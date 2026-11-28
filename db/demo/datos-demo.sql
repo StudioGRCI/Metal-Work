@@ -192,12 +192,18 @@ begin
     loop
       -- La supervisión es una por área: el banco local le cambia el correo a la
       -- de la demostración (`preparar.sh`), y al volver a cargar no se crea otra.
+      -- Lo mismo a la de Diseño y a la del colaborador, que se reconocen por el
+      -- nombre.
       if exists (select 1 from public.roles where codigo = v_persona.rol)
          and not exists (select 1 from public.usuarios where correo = v_persona.correo)
          and not (v_persona.rol = 'SUPERVISOR' and exists (
                select 1 from public.usuarios u join public.roles r on r.id = u.rol_id
                  join public.areas a on a.id = u.area_id
-                where u.activo and r.codigo = 'SUPERVISOR' and a.codigo = v_persona.area)) then
+                where u.activo and r.codigo = 'SUPERVISOR' and a.codigo = v_persona.area))
+         and not (v_persona.rol in ('DISENO', 'DISENO_COLABORADOR') and exists (
+               select 1 from public.usuarios u join public.roles r on r.id = u.rol_id
+                where r.codigo = v_persona.rol and u.nombres = v_persona.nombres
+                  and u.apellidos = v_persona.apellidos)) then
         v_cuenta := gen_random_uuid();
         insert into auth.users (id, email, raw_user_meta_data)
         values (v_cuenta, v_persona.correo,
@@ -811,6 +817,7 @@ begin
     from public.cotizaciones_pdf c where c.id = i.cotizacion_id and i.cotizacion_id = any (v_cot);
   update public.ordenes_trabajo o
      set creado_en = pg_temp.demo_en(x.carga, '11:00'),
+         fecha_registro = (pg_temp.demo_en(x.carga, '11:00') at time zone 'America/Lima')::date,
          fecha_inicio_real = case when x.empieza is not null then pg_temp.demo_en(x.empieza, '08:00') end
     from (values (1, 46, 44), (2, 42, 40), (3, 38, 36), (4, 34, 32), (5, 3, null), (6, 2, null)) as x(n, carga, empieza)
    where o.id = v_ot[x.n];
@@ -841,7 +848,7 @@ begin
            when b.descripcion like 'Etapa modificad%' then o.creado_en + interval '1 day 1 hour'
            when b.descripcion like '%→ PROGRAMADA' then o.creado_en + interval '1 day 3 hours'
            when b.descripcion like '%→ EN_PROCESO' then coalesce(o.fecha_inicio_real, o.creado_en + interval '2 days')
-           when b.descripcion like '%→ PAUSADA' then pg_temp.demo_en(9, '10:00')
+           when b.tipo_evento = 'PAUSA' or b.descripcion like '%→ PAUSADA' then pg_temp.demo_en(9, '10:00')
            else o.creado_en + interval '1 day 3 hours' end
     from public.ordenes_trabajo o
    where o.id = b.orden_id and b.orden_id = any (v_ot) and b.creado_en >= now()
@@ -2494,9 +2501,12 @@ begin
       perform pg_temp.demo_como(v_sup_acb);
       perform public.registrar_reporte_diario(gen_random_uuid(), v_d, v_cod4, 'Pintura de la plataforma',
         case v_i when 1 then 'Arenado del chasis y base epóxica.' else 'Acabado de poliuretano y retoques de las barandas.' end,
-        jsonb_build_array(jsonb_build_object(
-          'descripcion', case v_i when 1 then 'Arenado y base de la plataforma' else 'Acabado y retoques de la plataforma' end,
-          'avance', 50 * v_i, 'personal', (
+        jsonb_build_array(coalesce(
+          (select jsonb_build_object('actividad_id', a.id) from public.codigo_actividades a
+            where a.codigo_interno = public.normalizar_codigo_interno(v_cod4)
+              and a.descripcion = 'Arenado y pintura de la plataforma'),
+          jsonb_build_object('descripcion', 'Arenado y pintura de la plataforma'))
+          || jsonb_build_object('avance', 50 * v_i, 'personal', (
              select jsonb_agg(jsonb_build_object('trabajador_id', t.id, 'horas', 8))
                from public.trabajadores t
               where t.activo and t.apellidos in ('CCAMA FLORES', 'MENDOZA SALAS')))),
@@ -3157,17 +3167,18 @@ begin
     '(01) 000-0341', '[]'::jsonb);
 
   -- --------------------------------------------------------------- averías
-  -- La soldadora MS-02 se paró y Mantenimiento la arregló (quien la reportó
+  -- La soldadora MS-01 se paró y Mantenimiento la arregló (quien la reportó
   -- confirmó que quedó bien); la tronzadora 2 está en atención, y la amoladora
-  -- 3 se reportó hoy.
+  -- 1 se reportó hoy. Van sobre equipos que el padrón tiene operativos: la MS-02
+  -- y la amoladora 3 ya están paradas por otra causa.
   perform pg_temp.demo_como(v_sup_prd);
-  perform public.averias_reportar(v_av[1], (select id from public.equipos where codigo = 'MS-02'), 'AVERIA', true, false,
+  perform public.averias_reportar(v_av[1], (select id from public.equipos where codigo = 'MS-01'), 'AVERIA', true, false,
     'La soldadora no enciende: saltó la llave al prenderla y huele a quemado.', '[]'::jsonb);
   perform pg_temp.demo_como(v_sup_mtz);
   perform public.averias_reportar(v_av[2], (select id from public.equipos where codigo = 'TRO-14-02'), 'POSIBLE_AVERIA', false, false,
     'El disco vibra más de lo normal al cortar tubo de 100 x 50.', '[]'::jsonb);
   perform pg_temp.demo_como(v_sup_prd);
-  perform public.averias_reportar(v_av[3], (select id from public.equipos where codigo = 'AM-04-03'), 'AVERIA', true, false,
+  perform public.averias_reportar(v_av[3], (select id from public.equipos where codigo = 'AM-04-01'), 'AVERIA', true, false,
     'La amoladora se apaga sola a los pocos segundos de prenderla.', '[]'::jsonb);
   perform pg_temp.demo_como(v_mnt);
   perform public.averias_atender(v_av[1], 'El condensador del rectificador está reventado y el contactor quedó pegado.');
@@ -3299,6 +3310,12 @@ begin
      set creado_en = pg_temp.demo_en(4, '17:30'), actualizado_en = pg_temp.demo_en(2, '10:00'),
          fecha_limite = fecha_limite - (v_hoy - pg_temp.demo_habil(4))
    where id = v_tram;
+  -- El aviso de «Trámite nuevo» ya dijo la fecha límite al abrirse: con el
+  -- plazo corrido, dice la misma que el trámite.
+  update public.notificaciones n
+     set cuerpo = regexp_replace(n.cuerpo, 'Fecha límite: [0-9/]+', 'Fecha límite: ' || to_char(t.fecha_limite, 'DD/MM/YYYY'))
+    from public.tramites t
+   where n.origen_tabla = 'tramites' and n.origen_id = t.id and n.cuerpo like '%Fecha límite:%';
   update public.tramite_gestiones set creado_en = pg_temp.demo_en(1, '12:00'), actualizado_en = pg_temp.demo_en(1, '12:00')
    where tramite_id = v_tram;
   update public.tramites set creado_en = pg_temp.demo_en(10, '09:00'), actualizado_en = pg_temp.demo_en(10, '09:00')
@@ -3385,11 +3402,67 @@ begin
      and not (n.origen_tabla = 'diseno_evaluaciones' and n.origen_id = v_ev[2])
      and not (n.origen_tabla = 'diseno_informes' and n.origen_id = v_informes[2])
      and not (n.origen_tabla = 'garantia_reclamos');
+  -- La auditoría de las OT (el Historial de cada una la mezcla con la bitácora)
+  -- y la de los informes de Diseño (su recorrido lee de ahí quién y cuándo los
+  -- aprobó) se llevan a la hora de lo que anotan: el alta, al registro; cada
+  -- cambio de estado, a su evento de la bitácora; el plan, una hora antes de
+  -- programarla; la ficha, el día que empezó; y cada avance, al evento de etapa
+  -- que lo movió. Todas nacieron en esta carga (la última hora).
+  update public.audit_log l set creado_en = o.creado_en
+    from public.ordenes_trabajo o
+   where l.tabla = 'ordenes_trabajo' and l.registro_id = o.id and l.accion = 'INSERT'
+     and l.creado_en >= now() - interval '1 hour';
+  update public.audit_log l set creado_en = b.creado_en
+    from (select l2.id, row_number() over (partition by l2.registro_id, l2.datos_antes->>'estado', l2.datos_despues->>'estado' order by l2.id) as n
+            from public.audit_log l2
+           where l2.tabla = 'ordenes_trabajo' and l2.accion = 'UPDATE' and 'estado' = any (l2.campos_modificados)
+             and l2.creado_en >= now() - interval '1 hour') x,
+         lateral (select b.creado_en from public.ot_bitacora b
+                   where b.orden_id = (select registro_id from public.audit_log where id = x.id)
+                     and b.tipo_evento in ('CAMBIO_ESTADO', 'PAUSA', 'REANUDACION') and not (b.datos ? 'etapa')
+                     and b.datos->>'estado_anterior' = (select datos_antes->>'estado' from public.audit_log where id = x.id)
+                     and b.datos->>'estado_nuevo' = (select datos_despues->>'estado' from public.audit_log where id = x.id)
+                   order by b.creado_en offset x.n - 1 limit 1) b
+   where l.id = x.id;
+  update public.audit_log l set creado_en = b.creado_en - interval '1 hour'
+    from public.ot_bitacora b
+   where l.tabla = 'ordenes_trabajo' and l.accion = 'UPDATE' and l.creado_en >= now() - interval '1 hour'
+     and 'fecha_inicio_programada' = any (l.campos_modificados)
+     and b.orden_id = l.registro_id and b.tipo_evento = 'CAMBIO_ESTADO' and b.datos->>'estado_nuevo' = 'PROGRAMADA'
+     and not (b.datos ? 'etapa');
+  update public.audit_log l set creado_en = o.fecha_inicio_real + interval '2 hours'
+    from public.ordenes_trabajo o
+   where l.tabla = 'ordenes_trabajo' and l.registro_id = o.id and l.accion = 'UPDATE'
+     and l.creado_en >= now() - interval '1 hour' and 'largo_m' = any (l.campos_modificados);
+  update public.audit_log l set creado_en = b.creado_en
+    from (select l2.id, l2.registro_id, row_number() over (partition by l2.registro_id order by l2.id) as n
+            from public.audit_log l2
+           where l2.tabla = 'ordenes_trabajo' and l2.accion = 'UPDATE' and l2.campos_modificados = array['avance_porcentaje']
+             and l2.creado_en >= now() - interval '1 hour') x,
+         lateral (select b.creado_en from public.ot_bitacora b
+                   where b.orden_id = x.registro_id
+                     and (b.tipo_evento = 'AVANCE' or (b.tipo_evento = 'CAMBIO_ESTADO' and b.datos ? 'etapa'))
+                   order by b.creado_en offset x.n - 1 limit 1) b
+   where l.id = x.id;
+  update public.audit_log l
+     set creado_en = case when l.accion = 'INSERT' then i.creado_en
+                          when l.datos_despues->>'estado' = 'EN_REVISION' then i.enviado_en
+                          else i.revisado_en end
+    from public.diseno_informes i
+   where l.tabla = 'diseno_informes' and l.registro_id = i.id and l.creado_en >= now() - interval '1 hour';
   perform set_config('session_replication_role', 'origin', true);
   if exists (select 1 from public.notificaciones n where n.id = any (v_avisos) and n.creado_en >= now()) then
     raise exception 'Taller y documentos deja avisos con la hora de la carga: %',
       (select string_agg(distinct n.origen_tabla || ' · ' || n.titulo, ' | ')
          from public.notificaciones n where n.id = any (v_avisos) and n.creado_en >= now());
+  end if;
+
+  if exists (select 1 from public.audit_log l
+              where l.tabla in ('ordenes_trabajo', 'diseno_informes') and l.creado_en >= now() - interval '1 hour') then
+    raise exception 'Taller y documentos deja la auditoría de las OT o de los informes con la hora de la carga: %',
+      (select string_agg(l.tabla || ' ' || l.accion || ' ' || coalesce(array_to_string(l.campos_modificados, ','), ''), ' | ')
+         from public.audit_log l
+        where l.tabla in ('ordenes_trabajo', 'diseno_informes') and l.creado_en >= now() - interval '1 hour');
   end if;
 
   perform set_config('request.jwt.claim.sub', '', true);

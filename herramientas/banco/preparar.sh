@@ -83,7 +83,9 @@ PGOPTIONS="${PGOPTIONS:-} -c demo.base_de_prueba=si" ejecutar "$RAIZ/db/demo/dat
 # auditores: probar como ADMIN no prueba nada. `datos-demo.sql` conserva la
 # regla de no dar credenciales al personal; esto solo pasa en el banco.
 # La supervisión es una por área: si la demostración ya trae la de esa área, a
-# esa ficha se le cambia el correo y conserva su historia.
+# esa ficha se le cambia el correo y conserva su historia. Igual Diseño y el
+# primer colaborador, que en la demostración evalúan y escriben los informes;
+# el segundo colaborador nace vacío, para ver que no le llega lo del otro.
 echo "→ una cuenta local por puesto"
 psql -q -v ON_ERROR_STOP=1 -v clave="$CLAVE" -v admin="$CORREO" -d "$BASE" >/dev/null <<'SQL'
 select set_config('banco.clave', :'clave', false);
@@ -130,6 +132,12 @@ begin
         join public.roles r on r.id = u.rol_id
         join public.areas a on a.id = u.area_id
        where u.activo and r.codigo = 'SUPERVISOR' and a.codigo = c.area
+       limit 1;
+    elsif c.correo in ('diseno.local@metalwork.test', 'colaborador.local@metalwork.test') then
+      select u.id into v_id from public.usuarios u
+        join public.roles r on r.id = u.rol_id
+       where u.activo and r.codigo = c.rol and u.correo not like '%.local@metalwork.test'
+       order by u.creado_en, u.correo
        limit 1;
     end if;
     if v_id is not null then
