@@ -614,30 +614,10 @@ begin
     raise exception 'Venta y OT: la política de la ficha ya no deja a Administración dar el V°B° de los accesorios (dio % de 3).', v_n;
   end if;
 
-  -- El V°B° de cada paso lo da el supervisor de su área (el disparador anota
-  -- quién y cuándo, y rechaza a cualquier otro): los cinco primeros, Producción
-  -- y Maestranza; del 6 al 8, solo Producción. Va con la sesión de cada uno
-  -- pero sin `set local role`, porque hoy el supervisor no tiene `ordenes.ver`
-  -- y la política no le deja ver la OT (el hueco está en la skill `esquema`
-  -- › Datos de demostración). La hora
-  -- se corre después, a mano.
-  perform pg_temp.demo_como(v_sup_prd);
-  update public.ot_verificaciones set avance_1 = true
-   where orden_id = v_ot[1] and numero <= 8;
-  get diagnostics v_n = row_count;
-  perform pg_temp.demo_como(v_sup_mtz);
-  update public.ot_verificaciones set avance_2 = true
-   where orden_id = v_ot[1] and numero <= 5;
-  get diagnostics v_m = row_count;
-  if v_n <> 8 or v_m <> 5 then
-    raise exception 'Venta y OT: los supervisores no pudieron dar el V°B° de los pasos (Producción % de 8, Maestranza % de 5).', v_n, v_m;
-  end if;
-  perform set_config('session_replication_role', 'replica', true);
-  update public.ot_verificaciones
-     set avance_1_en = case when numero <= 5 then pg_temp.demo_en(12, '16:00') else pg_temp.demo_en(3, '16:00') end,
-         avance_2_en = case when numero <= 5 then pg_temp.demo_en(9, '16:00') end
-   where orden_id = v_ot[1] and numero <= 8;
-  perform set_config('session_replication_role', 'origin', true);
+  -- Los pasos quedan sin V°B°: el disparador solo se lo acepta a Supervisión,
+  -- que hoy no ve la OT (no tiene `ordenes.ver`) y ya no tiene el botón desde
+  -- la migración 20261016120000. Lo que la aplicación no deja hacer, la
+  -- demostración no lo muestra hecho (hueco anotado en la skill `esquema`).
 
   -- ------------------------------------------------------- Diseño por código
   -- Diseño pone el par de etapas de cada código (habilitado en Maestranza,
@@ -645,6 +625,16 @@ begin
   -- cada área y la lista de materiales, y manda al corte los DXF. Los
   -- semirremolques recién llegan: Diseño todavía les debe todo.
   perform pg_temp.demo_como(v_dis);
+  -- El colaborador entra al equipo de Diseño de cada OT en taller (pestaña
+  -- Planos): sin eso no puede anotar sus actividades del informe semanal.
+  set local role authenticated;
+  insert into public.ot_equipo_diseno (orden_id, nombre, funcion)
+  select x, 'IVÁN PALOMINO', 'COLABORADOR' from unnest(array[v_ot[1], v_ot[2], v_ot[3], v_ot[4]]) x;
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 4 then
+    raise exception 'Venta y OT: la política del equipo de Diseño ya no deja a Diseño armarlo (entraron % de 4).', v_n;
+  end if;
   for v_c in
     select * from (values
       (1, 44, 30, 30, -8), (2, 40, 30, 30, 5), (3, 36, -3, -4, -20), (4, 32, 24, 23, 10)
@@ -764,9 +754,9 @@ begin
   -- es lo que deja darla por terminada.
   for v_c in
     select * from (values
-      (4, 'MTZ', 'Habilitado de la plataforma y las barandas', array[30, 26], array[50, 50]),
-      (4, 'PRD', 'Ensamble de la plataforma', array[22, 16, 12], array[40, 30, 30]),
-      (4, 'ACB', 'Arenado y pintura', array[8, 6], array[50, 50])
+      (4, 'MTZ', 'Habilitado de la plataforma y las barandas', array[30, 25], array[50, 50]),
+      (4, 'PRD', 'Ensamble de la plataforma', array[22, 16, 11], array[40, 30, 30]),
+      (4, 'ACB', 'Arenado y pintura', array[6, 5], array[50, 50])
     ) as c(ot, area, tarea, dias, avances)
   loop
     v_unidad := case v_c.area when 'MTZ' then v_sup_mtz when 'PRD' then v_sup_prd else v_sup_acb end;
@@ -846,6 +836,8 @@ begin
   update public.ot_accesorios a set creado_en = o.creado_en + interval '1 day 2 hours'
     from public.ordenes_trabajo o where o.id = a.orden_id and a.orden_id = any (v_ot) and a.creado_en >= now();
   update public.ot_repuestos a set creado_en = o.creado_en + interval '1 day 2 hours'
+    from public.ordenes_trabajo o where o.id = a.orden_id and a.orden_id = any (v_ot);
+  update public.ot_equipo_diseno a set creado_en = o.creado_en + interval '1 day 3 hours'
     from public.ordenes_trabajo o where o.id = a.orden_id and a.orden_id = any (v_ot);
   update public.ot_verificaciones a set creado_en = o.creado_en + interval '1 day 2 hours'
     from public.ordenes_trabajo o where o.id = a.orden_id and a.orden_id = any (v_ot) and a.creado_en >= now();
@@ -3264,6 +3256,25 @@ begin
   -- El informe de hace dos semanas, aprobado, y el de la semana pasada, enviado
   -- a revisión. La de esta semana queda libre: el colaborador todavía la escribe.
   v_lunes := v_hoy - (extract(isodow from v_hoy)::int - 1);
+  -- Antes de enviar cada informe, el colaborador anota lo que hizo esa semana
+  -- (el informe lo lista): planos de la plataforma y del furgón, y sus DXF.
+  perform pg_temp.demo_como(v_col);
+  set local role authenticated;
+  insert into public.diseno_tareas (orden_id, integrante_id, tipo, componente, fecha_inicio, fecha_entrega, observacion, creado_por)
+  select e.orden_id, e.id, t.tipo, t.componente, v_lunes + t.inicio, v_lunes + t.fin, t.obs, v_col
+    from (values
+      ('0004-2026', 'CREACION_PLANO', 'Planos de ensamblaje de la plataforma', -14, -12, 'Con las cotas que pidió Producción.'),
+      ('0004-2026', 'MODIFICACION_PLANO', 'Detalle de las bisagras de las barandas', -11, -11, ''),
+      ('0003-2026', 'ENSAMBLE_3D', 'Ensamble 3D del furgón', -7, -5, ''),
+      ('0003-2026', 'PLANO_CORTE_DXF', 'DXF de las planchas del techo y los laterales', -4, -3, 'Enviados al corte.')
+    ) as t(ot, tipo, componente, inicio, fin, obs)
+    join public.ordenes_trabajo o on o.numero = t.ot
+    join public.ot_equipo_diseno e on e.orden_id = o.id and e.funcion = 'COLABORADOR';
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 4 then
+    raise exception 'Taller y documentos: la política de las actividades de Diseño ya no deja al colaborador anotarlas (entraron % de 4).', v_n;
+  end if;
   for v_c in
     select * from (values
       (v_lunes - 14, 'Se revisaron con Producción los planos de ensamblaje de la plataforma y se resolvieron sus consultas de cotas.',
@@ -3438,6 +3449,17 @@ begin
      set creado_en = case when n.titulo like '%aprobado%' then i.revisado_en else i.enviado_en end
     from public.diseno_informes i
    where n.id = any (v_avisos) and n.origen_tabla = 'diseno_informes' and n.origen_id = i.id;
+  -- El equipo parado por una avería lo está desde que se reportó; el que volvió
+  -- a operar, desde que Mantenimiento la cerró.
+  update public.averias a set equipo_parado_desde = a.creado_en
+   where a.id = any (v_av) and a.equipo_parado_desde is not null;
+  update public.equipos e set estado_desde = case when e.estado = 'OPERATIVO' then coalesce(a.cerrada_en, a.creado_en) else a.creado_en end
+    from public.averias a
+   where a.id = any (v_av) and a.equipo_id = e.id and e.estado_desde >= current_setting('demo.inicio')::timestamptz;
+  -- Las actividades de Diseño, la tarde de su entrega.
+  update public.diseno_tareas set creado_en = (fecha_entrega + time '17:00') at time zone 'America/Lima',
+                                  actualizado_en = (fecha_entrega + time '17:00') at time zone 'America/Lima'
+   where creado_en >= current_setting('demo.inicio')::timestamptz;
   -- El trabajo sin orden entró hace cuatro días; cada reporte, la tarde de su
   -- día, y Gerencia lo revisó el día hábil siguiente.
   update public.flota_unidades set ingreso = pg_temp.demo_en(4, '09:00'), creado_en = pg_temp.demo_en(4, '09:00')
@@ -3455,7 +3477,7 @@ begin
      set creado_en = case when l.accion = 'INSERT' then a.creado_en else a.revisado_en end,
          datos_despues = case when l.accion = 'INSERT'
                               then l.datos_despues || jsonb_build_object('creado_en', a.creado_en)
-                              else l.datos_despues || jsonb_build_object('revisado_en', a.revisado_en) end
+                              else l.datos_despues || jsonb_build_object('revisado_en', a.revisado_en, 'creado_en', a.creado_en, 'actualizado_en', a.revisado_en) end
     from public.flota_avances a
    where l.tabla = 'flota_avances' and l.registro_id = a.id and a.flota_id = v_flota;
   update public.audit_log l

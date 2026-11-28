@@ -94,8 +94,8 @@ npx tsc --noEmit && npx eslint && npx next build
   `confirmar_salida_porteria` y la de `ot_verificaciones` (el V°B° de los pasos
   de la ficha, que el disparador solo acepta de Supervisión) la rechazan aunque
   tenga `produccion.actividades` (visto al cargar la entrega 3; es de antes y no
-  se arregló en los datos). El V°B° de los pasos va con la sesión del
-  supervisor, sin `set local role`, para que la ficha diga quién lo dio.
+  se arregló en los datos). Los pasos de la ficha quedan sin V°B°: lo que la
+  aplicación no deja hacer, la demostración no lo muestra hecho.
 - **Un disparador diferido no corre hasta el `commit`**, y la demostración es
   una sola transacción. La aprobación de una OC se decide en un disparador
   diferido: sin `set constraints all immediate`, la OC se recibía y entregaba
