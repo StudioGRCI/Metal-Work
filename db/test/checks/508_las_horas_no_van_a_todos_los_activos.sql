@@ -1,4 +1,4 @@
--- Las horas no se cargan a TODOS LOS ACTIVOS (migración 20261128112000; DKS,
+-- Las horas no se cargan a TODOS LOS ACTIVOS (migraciones 20261128112000 y 113500; DKS,
 -- 2026-11-28: «No dejar cargar horas ahí»).
 --
 --   1. RR. HH., con su cuenta, no carga horas a TODOS LOS ACTIVOS, escrito de
@@ -40,6 +40,13 @@ select test.debe_fallar(format($q$select public.rrhh_registrar_tareo(%L, %L, (no
 select test.debe_fallar(format($q$select public.rrhh_registrar_tareo(%L, %L, (now() at time zone 'America/Lima')::date, ' todos  los activos ', 4, null)$q$,
                                gen_random_uuid(), current_setting('prueba.beto')),
   'tampoco escrito en minúsculas y con espacios', 'Las horas no se cargan a TODOS LOS ACTIVOS');
+-- Ni con guiones bajos ni con el espacio duro de un texto copiado (20261128113500).
+select test.debe_fallar(format($q$select public.rrhh_registrar_tareo(%L, %L, (now() at time zone 'America/Lima')::date, 'TODOS_LOS_ACTIVOS', 4, null)$q$,
+                               gen_random_uuid(), current_setting('prueba.beto')),
+  'tampoco con guiones bajos', 'Las horas no se cargan a TODOS LOS ACTIVOS');
+select test.debe_fallar(format($q$select public.rrhh_registrar_tareo(%L, %L, (now() at time zone 'America/Lima')::date, %L, 4, null)$q$,
+                               gen_random_uuid(), current_setting('prueba.beto'), 'TODOS' || chr(160) || 'LOS ACTIVOS'),
+  'tampoco con el espacio duro de un texto copiado', 'Las horas no se cargan a TODOS LOS ACTIVOS');
 select test.afirmar(public.rrhh_registrar_tareo(gen_random_uuid(), current_setting('prueba.beto')::uuid,
                                                 (now() at time zone 'America/Lima')::date, 'PLANTA', 4, null) is not null,
   'a PLANTA sí');
