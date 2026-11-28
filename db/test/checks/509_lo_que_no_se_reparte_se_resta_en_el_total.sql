@@ -8,10 +8,12 @@
 --   2. Dos gastos del mes de antes, uno en partes iguales (400) y otro con tasa
 --      del 10 % (200): ningún código trabajó ese mes. Salen en los gastos del
 --      mes sin repartir, enteros: 600.
---   3. Alguien carga horas a una unidad ese mes: el costeo reparte la planilla y
---      el gasto en partes iguales a esa unidad, que dejan de salir sin repartir;
---      del gasto con tasa la unidad lleva su 10 % (20) y los otros 180 siguen
---      sin repartir. Cada peso se cuenta una vez.
+--   3. Alguien carga 2 h a OFICINA: los gastos de antes van a OFICINA (que el
+--      total resta como gasto de oficina) y dejan de salir sin repartir. La
+--      planilla sigue sin repartir: OFICINA no es una unidad.
+--   4. Carga horas a una unidad: la planilla va entera a esa unidad, y de los
+--      gastos la unidad lleva su parte (200 de 400 y el 10 % de 200). Nada sale
+--      sin repartir: cada peso se cuenta una vez.
 --
 -- Noviembre de 2026 porque desde ahí la planilla de taller ajusta el costo
 -- (planilla_ajuste_desde). Los gastos con tasa o en partes iguales ya no se
@@ -81,9 +83,9 @@ select test.afirmar(pg_temp.sin_repartir('PLANILLA_TALLER') = 1500 and pg_temp.s
   'Contabilidad ve lo mismo');
 reset role;
 
--- --------------------------------------- 3. Con horas, el costeo los reparte solo
--- 10 h a la unidad, cargadas a mano: rrhh_registrar_tareo no acepta días de hace
--- más de un año y la prueba tiene que seguir valiendo.
+-- ------------------------------ 3. Con horas en OFICINA, los gastos van a OFICINA
+-- Las horas se cargan a mano: rrhh_registrar_tareo no acepta días de hace más de
+-- un año y la prueba tiene que seguir valiendo.
 select test.como_usuario(:'admin_id');
 do $$
 declare v_id uuid;
@@ -92,22 +94,39 @@ begin
   values ('Beto', 'Check 509', '50900001', true, 'TALLER', (select id from public.areas where codigo = 'MTZ'), date '2026-01-05')
   returning id into v_id;
   insert into public.trabajador_costos (trabajador_id, costo_mensual) values (v_id, 2400);
+  perform set_config('prueba.beto', v_id::text, true);
   insert into public.tareos (trabajador_id, fecha, codigo_interno, horas, labor, costo_hora, costo)
-  values (v_id, date '2026-11-12', 'CHK509_U_26/11', 10, 'Armado', 10, 100);
+  values (v_id, date '2026-11-11', 'OFICINA', 2, 'Inventario', 10, 20);
 end $$;
 
 select test.como_usuario(:'gerente_id');
 set local role authenticated;
-select test.afirmar(pg_temp.sin_repartir('PLANILLA_TALLER') is null and pg_temp.sin_repartir('GASTOS_DEL_MES') = 180,
-  format('con horas la planilla ya no sale sin repartir, y de los gastos solo lo que la tasa no cubre: planilla %s, gastos %s',
+select test.afirmar(pg_temp.sin_repartir('GASTOS_DEL_MES') is null,
+  format('con horas en OFICINA los gastos de antes ya no salen sin repartir: %s', pg_temp.sin_repartir('GASTOS_DEL_MES')));
+select test.afirmar((select sum(l.monto) from public.codigo_interno_costeo('OFICINA') l
+                      where l.referencia_id in ('50900000-0000-4000-8000-000000000001', '50900000-0000-4000-8000-000000000002')) = 420,
+  'los lleva OFICINA, como se registraron: 400 entero y el 10 % de 200');
+select test.afirmar(pg_temp.sin_repartir('PLANILLA_TALLER') = 1500,
+  'la planilla sigue sin repartir: OFICINA no es una unidad');
+reset role;
+
+-- ------------------------------------ 4. Con horas en una unidad, nada sin repartir
+select test.como_usuario(:'admin_id');
+insert into public.tareos (trabajador_id, fecha, codigo_interno, horas, labor, costo_hora, costo)
+values (current_setting('prueba.beto')::uuid, date '2026-11-12', 'CHK509_U_26/11', 10, 'Armado', 10, 100);
+
+select test.como_usuario(:'gerente_id');
+set local role authenticated;
+select test.afirmar(not exists (select 1 from public.resultados_metal_work(date '2026-11-01', date '2026-11-30') r
+                                 where r.tipo = 'SIN_REPARTIR' and r.clave in ('PLANILLA_TALLER', 'GASTOS_DEL_MES')),
+  format('con horas en una unidad no sale nada sin repartir: planilla %s, gastos %s',
          pg_temp.sin_repartir('PLANILLA_TALLER'), pg_temp.sin_repartir('GASTOS_DEL_MES')));
 select test.afirmar((select sum(l.monto) from public.codigo_interno_costeo('CHK509_U_26/11') l
                       where l.concepto = 'Ajuste de la planilla de taller 11/2026') = 1500,
   'el ajuste de la planilla va entero a la unidad con horas');
 select test.afirmar((select sum(l.monto) from public.codigo_interno_costeo('CHK509_U_26/11') l
-                      where l.fuente = 'GASTOS_DEL_MES'
-                        and l.referencia_id in ('50900000-0000-4000-8000-000000000001', '50900000-0000-4000-8000-000000000002')) = 420,
-  'y los dos gastos de antes también, como se registraron: 400 entero y el 10 % de 200');
+                      where l.referencia_id in ('50900000-0000-4000-8000-000000000001', '50900000-0000-4000-8000-000000000002')) = 220,
+  'y de los gastos de antes, su parte: 200 de los 400 y el 10 % de 200');
 reset role;
 
 select 'CHECK 509 OK' as resultado;

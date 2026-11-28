@@ -16,10 +16,10 @@
 --     fecha de su línea del costeo, el 1 del mes.
 --   · Los gastos del mes registrados antes con tasa o en partes iguales (ya no se
 --     registran así): se reparten entre los códigos que trabajaron ese mes, y en
---     un mes en que ninguno trabajó se quedaban sin dueño. Con tasa, además, cada
---     código lleva solo su tasa y el resto no lo llevaba nadie. Lo que de cada uno
---     no llegó a ningún código se suma a «Gastos del mes sin horas», con el día en
---     que se registró, como su línea: así cada gasto se resta una vez y entero.
+--     un mes en que ninguno trabajó se quedaban sin dueño. Se suman enteros a
+--     «Gastos del mes sin horas», con el día en que se registraron, como su línea.
+--     Con tasa, en un mes en que sí trabajaron códigos, cada uno lleva su tasa y
+--     el resto no lo lleva nadie: eso es de antes, va aparte y no se toca aquí.
 --
 -- Cuando alguien reporta horas de ese mes, el costeo los reparte solo y dejan de
 -- salir aquí: nada se cuenta dos veces.
@@ -38,7 +38,7 @@ begin
   select md5(replace(p.prosrc, E'\r', '')) into v_md5
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.proname = 'resultados_metal_work';
-  if v_md5 is null or v_md5 not in ('7f30f39a7f666e0ecd1a4f297a137bc7', 'e5705f7787a28105bef74eab44f34adc') then
+  if v_md5 is null or v_md5 not in ('7f30f39a7f666e0ecd1a4f297a137bc7', '273b7226ad420a0ca0865394ed78e7c4') then
     raise exception 'resultados_metal_work no es la que esta migración espera (md5 %): revisar antes de aplicar', v_md5;
   end if;
 end $$;
@@ -157,28 +157,26 @@ begin
        and not exists (select 1 from public.horas_por_codigo_del_mes(o.periodo) h)
   ), gasto_antiguo as (
     -- Los gastos del mes registrados antes con tasa o en partes iguales (ya no se
-    -- registran así): se reparten entre los códigos que trabajaron ese mes, cada
-    -- uno con su tasa o su parte (DKS, 2026-11-28, 20261128140000).
+    -- registran así): se reparten entre los códigos que trabajaron ese mes, y en un
+    -- mes en que ninguno trabajó no los lleva nadie (DKS, 2026-11-28, 20261128140000).
     select g.id, g.monto, g.moneda::text as moneda, g.periodo, (g.creado_en at time zone 'America/Lima')::date as fecha
       from public.gastos_generales_mes g
      where g.estado = 'ACTIVO' and g.reparto <> 'HORAS'
        and (g.creado_en at time zone 'America/Lima')::date between p_desde and p_hasta
-  ), repartido_de_gastos_antiguos as materialized (
-    -- Lo que el costeo les dio, a cualquier código (OFICINA también: eso ya lo
-    -- resta el gasto de oficina), en la moneda del gasto. El costeo entero se arma
-    -- una sola vez y solo si hay alguno de esos gastos en el periodo (hoy no hay).
-    select k.referencia_id, sum(k.monto) as monto
+  ), lineas_de_gastos_antiguos as materialized (
+    -- Los que el costeo repartió a algún código (OFICINA también: eso ya lo resta
+    -- el gasto de oficina). El costeo entero se arma una sola vez y solo si hay
+    -- alguno de esos gastos en el periodo (hoy no hay ninguno).
+    select distinct k.referencia_id
       from public.codigo_interno_lineas(null, true) k
      where k.fuente = 'GASTOS_DEL_MES' and exists (select 1 from gasto_antiguo)
-     group by k.referencia_id
   ), gasto_antiguo_sin_repartir as (
-    -- Lo que de cada uno no llegó a ningún código: entero si ese mes no trabajó
-    -- ninguno, y con tasa lo que las tasas no cubren. Así el total resta cada
-    -- gasto una sola vez y entero, trabaje uno, varios o ningún código.
-    select g.monto - coalesce(k.monto, 0) as monto, g.moneda, g.periodo, g.fecha
+    -- Sin ninguna línea: ningún código trabajó ese mes y el gasto no lo lleva
+    -- nadie. Se resta entero, también el de tasa (la tasa es la parte de cada
+    -- código, y no hubo ninguno).
+    select g.monto, g.moneda, g.periodo, g.fecha
       from gasto_antiguo g
-      left join repartido_de_gastos_antiguos k on k.referencia_id = g.id
-     where g.monto - coalesce(k.monto, 0) <> 0
+     where not exists (select 1 from lineas_de_gastos_antiguos k where k.referencia_id = g.id)
   ), planilla_sin_horas as (
     -- El ajuste de la planilla de taller de quien no cargó horas propias (o no
     -- tiene ficha), en un mes en que ninguna unidad tiene horas: se reparte por

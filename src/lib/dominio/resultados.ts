@@ -122,7 +122,7 @@ const SIN_REPARTIR: Record<string, { etiqueta: string; porque: string }> = {
   },
   GASTOS_DEL_MES: {
     etiqueta: 'Gastos del mes sin horas',
-    porque: 'Luz, agua y los demás gastos por horas de un mes en que ninguna carrocería tiene horas, que se reparten solos cuando alguien las reporte; y de los antiguos por tasa o en partes iguales, lo que no llegó a ninguna carrocería.',
+    porque: 'Luz, agua y los demás gastos de un mes en que ninguna carrocería tiene horas (también los antiguos por tasa o en partes iguales): se reparten solos cuando alguien las reporte.',
   },
   SUELDOS_OFICINA: {
     etiqueta: 'Sueldos de la oficina sin horas',
