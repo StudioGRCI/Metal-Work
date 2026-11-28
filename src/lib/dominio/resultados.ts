@@ -122,11 +122,15 @@ const SIN_REPARTIR: Record<string, { etiqueta: string; porque: string }> = {
   },
   GASTOS_DEL_MES: {
     etiqueta: 'Gastos del mes sin horas',
-    porque: 'Luz, agua y los demás gastos por horas de un mes en que ninguna carrocería tiene horas: se reparten solos cuando alguien las reporte.',
+    porque: 'Luz, agua y los demás gastos de un mes en que ninguna carrocería tiene horas (también los antiguos por tasa o en partes iguales): se reparten solos cuando alguien las reporte.',
   },
   SUELDOS_OFICINA: {
     etiqueta: 'Sueldos de la oficina sin horas',
     porque: 'El sueldo de la oficina de un mes en que ninguna carrocería tiene horas: se reparte solo cuando alguien las reporte.',
+  },
+  PLANILLA_TALLER: {
+    etiqueta: 'Planilla de taller sin horas',
+    porque: 'Lo que la planilla de taller pagó a quien no cargó horas propias, de un mes en que ninguna carrocería tiene horas: se reparte solo cuando alguien las reporte.',
   },
 }
 export const sinRepartirDe = (clave: string | null) => (clave && SIN_REPARTIR[clave]) || { etiqueta: 'Otros', porque: '' }
