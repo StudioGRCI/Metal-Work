@@ -32,7 +32,13 @@ const id = crypto.randomUUID()
 const [reporte] = await b.como('sup.mtz', `select * from public.averias_reportar($1, $2, 'AVERIA', true, false, $3, '[]')`, [id, equipo.id, FALLA])
 const NUMERO = reporte.numero_averia
 
-const { pagina, ir, tomar } = await abrir({ video: import.meta.url, formato, cuenta: 'mantenimiento' })
+const { pagina, ir, tomar } = await abrir({
+  video: import.meta.url,
+  formato,
+  cuenta: 'mantenimiento',
+  // La serie de fábrica de una máquina tiene siete u ocho cifras y se lee como un teléfono: sale borrosa.
+  tapar: (p) => p.locator('main').getByText(/Serie\s+[A-Z0-9-]+/),
+})
 const nav = pagina.locator('nav[aria-label="Menú principal"]')
 const ventana = () => pagina.getByRole('dialog')
 

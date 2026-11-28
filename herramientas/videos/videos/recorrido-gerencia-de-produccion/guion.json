@@ -84,7 +84,7 @@
         "En Reporte diario está lo que cada supervisor reporta en el día, por código interno.",
         "Los trabajos con su avance, el personal con sus horas y sus fotos.",
         "Filtra Falta Gerencia, abre cada reporte y da el visto de Gerencia, u obsérvalo para que el supervisor lo corrija.",
-        "Con tu visto y el de RR. HH., sus horas pasan a la planilla diaria. Si Gerencia General ya lo dio, la pantalla dice de quién es."
+        "Con tu visto y el de Recursos Humanos, sus horas pasan a la planilla diaria. Si Gerencia General ya lo dio, la pantalla dice de quién es."
       ]
     },
     {
@@ -161,7 +161,7 @@
         }
       ],
       "frases": [
-        "Lo que no te toca: el visto de RR. HH., que lo da Recursos Humanos.",
+        "Lo que no te toca: el visto de Recursos Humanos, que lo da Recursos Humanos.",
         "Tampoco ves costos, precios, márgenes, cotizaciones, clientes ni OT.",
         "Y el visto que ya dio Gerencia General no se cambia."
       ]

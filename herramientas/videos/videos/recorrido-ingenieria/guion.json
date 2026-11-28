@@ -8,7 +8,7 @@
     "velocidad": "-5%"
   },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Ingeniería, Diseño, Calidad, observación, marcar corregido, SSOMA, acción correctiva, evidencia, avería, laptop, plotter, Mantenimiento.",
+  "pista_whisper": "Metal Work. Ingeniería, tu Dashboard, Diseño, Calidad, observación, marcar corregido, SSOMA, acción correctiva, evidencia, avería, laptop, plotter, Mantenimiento.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -36,7 +36,7 @@
       },
       "frases": [
         {
-          "texto": "Antes, Ingeniería no tenía cuenta, y los avisos de esa área se perdían.",
+          "texto": "Antes, Ingeniería no tenía cuenta propia, y los avisos de esa área se perdían.",
           "vertical": ""
         },
         {

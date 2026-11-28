@@ -208,8 +208,8 @@
       "frases": [
         "Anota la tarea,",
         "y en cuánto va.",
-        "Elige a cada persona y sus horas. Solo salen las que RR. HH. registró en Mantenimiento.",
-        "Pon las fotos y toca Subir reporte. Lo validan Gerencia y RR. HH.",
+        "Elige a cada persona y sus horas. Solo salen las que Recursos Humanos registró en Mantenimiento.",
+        "Pon las fotos y toca Subir reporte. Lo validan Gerencia y Recursos Humanos",
         "La tarjeta dice que el último reporte es de hoy."
       ]
     },
@@ -257,7 +257,7 @@
       ],
       "frases": [
         "Lo que no te toca: crear la OT ni darla por terminada. Lo hace Administración.",
-        "El ingreso del vehículo lo registra Requerimientos, y el reporte diario lo validan Gerencia y RR. HH.",
+        "El ingreso del vehículo lo registra Requerimientos, y el reporte diario lo validan Gerencia y Recursos Humanos",
         "Y en estas pantallas no ves montos."
       ]
     },

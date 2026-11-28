@@ -105,8 +105,8 @@
         "En tu Dashboard, Portería hoy dice cuántos marcaron ingreso, de todo el personal activo, y cuántos ya marcaron salida.",
         "Y las tardanzas de hoy: las que pasaron la tolerancia.",
         "Arriba, Te toca: si no hay nada pendiente, dice que nada te espera por ahora. Cuando llega algo nuevo, aparece ahí, con su enlace.",
-        "Con el horario que registra RR. HH. en la ficha de cada persona, el sistema sabe si llegó tarde.",
-        "Tú solo marcas: el descuento lo calcula el sistema, y lo revisa RR. HH. en Tardanzas."
+        "Con el horario que registra Recursos Humanos en la ficha de cada persona, el sistema sabe si llegó tarde.",
+        "Tú solo marcas: el descuento lo calcula el sistema, y lo revisa Recursos Humanos en Tardanzas."
       ]
     },
     {
@@ -156,7 +156,7 @@
         }
       ],
       "frases": [
-        "Lo que no te toca: anular marcas de otros días. Lo hace RR. HH.",
+        "Lo que no te toca: anular marcas de otros días. Lo hace Recursos Humanos",
         "Y descontar la tardanza: sale sola en el pago.",
         "Tú marcas la entrada y la salida."
       ]

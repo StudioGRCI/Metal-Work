@@ -83,7 +83,7 @@
       "frases": [
         "En Reporte diario reportas lo que hizo tu área en el día, por código interno.",
         "Los trabajos con su avance, quién trabajó y cuántas horas, y hasta tres fotos.",
-        "Las horas pasan solas al costeo. Gerencia y RR. HH. lo validan, o te lo observan para que lo corrijas."
+        "Las horas pasan solas al costeo. Gerencia y Recursos Humanos lo validan, o te lo observan para que lo corrijas."
       ]
     },
     {
@@ -230,7 +230,7 @@
         }
       ],
       "frases": [
-        "Lo que no te toca: validar tu reporte. Lo validan Gerencia y RR. HH.",
+        "Lo que no te toca: validar tu reporte. Lo validan Gerencia y Recursos Humanos",
         "Los planos y las etapas principales los carga Diseño e Ingeniería.",
         "Y los montos de los subcontratos los lleva Administración."
       ]
