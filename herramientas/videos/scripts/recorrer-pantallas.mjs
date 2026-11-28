@@ -16,9 +16,51 @@
  * `filas` (opcional) resalta el primer renglón de la lista: `{ filas: 'tbody tr' }`.
  */
 
-/** Lo que una pantalla de dinero o de personal trae y el video no muestra: sale borroso. */
-export const taparDatos = (pagina) =>
-  pagina.locator('main').getByText(/(S\/|US\$)\s*-?[\d.,]+|(?<![\w/-])\d{8}(?![\w/-])|(?<![\w/-])\d{11}(?![\w/-])|(?<![\w/-])9\d{2} ?\d{3} ?\d{3}(?![\w/-])|@[a-z0-9-]+\.[a-z.]+/i)
+/**
+ * Lo que una pantalla de dinero, de clientes o de personal trae y el video no
+ * muestra: sale borroso. La revisión del video lee cada cuadro con OCR y marca,
+ * ante la duda, toda cifra con decimales como monto y toda serie de siete
+ * cifras como teléfono; por eso se tapa también lo que solo se le parece:
+ * montos; series de siete cifras o más, juntas o en grupos (RUC, DNI, teléfono,
+ * la serie del chasis o del motor); teléfonos con su código entre paréntesis;
+ * números con decimales y fracciones de pulgada (medidas que el OCR toma por
+ * montos); una celda que es solo un número de cuatro cifras (modelo o año);
+ * correos; y las casillas de monto de una ventana. Recorre el texto de toda la
+ * página, ventanas incluidas, y desenfoca el elemento que lo tiene.
+ */
+const DATO = [
+  /(S\/|US\$)\s*-?[\d.,]+/,
+  /(?:\d[\s()]*){7,}/,
+  /\(0?\d{1,3}\)\s?\d{3}[ -]?\d{4}/,
+  /\d\.\d/,
+  /(?<![\d/])\d{1,2}\/\d{1,2}(?![\d/])/,
+  /^\s*\d{4}\s*$/,
+  /@[a-z0-9-]+\.[a-z.]+/i,
+]
+  .map((r) => `(?:${r.source})`)
+  .join('|')
+
+export const taparDatos = (pagina) => ({
+  evaluateAll: () =>
+    pagina.evaluate((fuente) => {
+      const dato = new RegExp(fuente, 'i')
+      const caminante = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      for (let nodo = caminante.nextNode(); nodo; nodo = caminante.nextNode()) {
+        const el = nodo.parentElement
+        if (!el || el.closest('nav[aria-label="Menú principal"]') || !dato.test(nodo.textContent)) continue
+        el.style.filter = 'blur(7px)'
+      }
+      // Una lista desplegable muestra su opción elegida: desenfocar la opción no se ve, se desenfoca la lista.
+      for (const lista of document.querySelectorAll('select')) {
+        if (dato.test(lista.selectedOptions[0]?.textContent ?? '')) lista.style.filter = 'blur(7px)'
+      }
+      for (const campo of document.querySelectorAll('input, textarea')) {
+        if (campo.matches('[inputmode="decimal"], [type="number"]') || dato.test(campo.value) || dato.test(campo.placeholder)) {
+          campo.style.filter = 'blur(7px)'
+        }
+      }
+    }, DATO),
+})
 
 export async function recorrer({ pagina, ir, tomar }, pantallas) {
   const nav = pagina.locator('nav[aria-label="Menú principal"]')

@@ -14,7 +14,17 @@ if (formato !== 'horizontal') {
   console.error('Este video se entrega solo en horizontal.')
   process.exit(2)
 }
-const { pagina, ir, tomar } = await abrir({ video: import.meta.url, formato, cuenta: 'logistica', tapar: taparDatos })
+const { pagina, ir: irEsperando, tomar } = await abrir({ video: import.meta.url, formato, cuenta: 'logistica', tapar: taparDatos })
+// Adquisiciones sigue pidiendo datos un buen rato: si la red no se calma, basta con la página cargada.
+const ir = async (ruta) => {
+  try {
+    await irEsperando(ruta)
+  } catch (e) {
+    if (e.name !== 'TimeoutError') throw e
+    await pagina.waitForLoadState('load')
+    await pagina.waitForTimeout(3000)
+  }
+}
 const nav = pagina.locator('nav[aria-label="Menú principal"]')
 await ir('/')
 await tomar('01-dashboard', { teToca: pagina.locator('[data-te-toca]'), menu: nav })
