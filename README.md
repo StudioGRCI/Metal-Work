@@ -116,12 +116,16 @@ PGOPTIONS='-c demo.base_de_prueba=si' psql "$URL_DE_LA_BASE_DE_PRUEBA" -f db/dem
 Sin esa marca el archivo se detiene antes de cargar nada. El banco local
 (`herramientas/banco/preparar.sh`) la pone solo.
 
-Carga un taller de ejemplo: cinco clientes con sus unidades, dieciocho
-materiales con existencia valorizada y cinco órdenes de trabajo en distintos
-estados —una en proceso con material consumido y horas registradas, otra pausada
-por falta de material, una urgente programada, una ya entregada con su acta de
-conformidad y una en borrador—. El script es idempotente y no toca nada de lo
-que ya exista.
+Carga un taller de ejemplo, cada paso con la función real y el puesto que lo
+da: cinco clientes con sus unidades y contactos, una cotización en cada estado
+(por revisar, aprobada, rechazada, corregida y anulada) y seis órdenes de trabajo
+que nacen de ellas —dos en proceso, una pausada por falta de material, una
+programada, una en borrador sin cotización y una terminada y entregada con su
+acta, su factura cobrada y su costo cerrado—. Trae también lo de Diseño (etapas,
+planos, DXF, la lista de materiales, evaluaciones e informes), el avance del
+taller, calidad, garantías, trámites, averías, los vehículos en la planta,
+compras y almacén, la plata y el personal. El script es idempotente y no toca
+nada de lo que ya exista.
 
 Trae además un circuito de compras y almacén, con dos o tres documentos en cada
 estado: seis proveedores; quince requerimientos, de «por revisar» a «entregado»

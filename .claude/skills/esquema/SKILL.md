@@ -84,9 +84,22 @@ npx tsc --noEmit && npx eslint && npx next build
   paso (`pg_temp.demo_como`, `pg_temp.demo_puesto` en la sección de compras y
   almacén): así cada número sale de su serie y la regla se cumple. Copiar a mano
   queda para lo que no se puede llamar desde SQL (un archivo que tiene que estar
-  en Storage), con un comentario que explica por qué. La sección vieja del
-  taller (las etapas de las OT) todavía copia a mano lo que hace una función con
-  sesión: se pasa a la función en la entrega 3 del plan de datos de demostración.
+  en Storage), con un comentario que explica por qué. Desde la entrega 3 del
+  plan de datos de demostración (2026-11-28) eso vale para todo el archivo: la
+  OT nace de su cotización aprobada, Diseño pone las etapas y el taller avanza.
+- **Lo que solo da la jefatura de taller va con la sesión del administrador**, y
+  lo dice el comentario: cambiar el estado de la OT, el acta, confirmar la
+  salida, la salida física y el reporte de la hoja de la OT. La supervisión no
+  tiene `ordenes.ver`: la política de `ot_actividad_avances` y
+  `confirmar_salida_porteria` la rechazan aunque tenga
+  `produccion.actividades` (visto al cargar la entrega 3; es de antes y no se
+  arregló en los datos).
+- **Las fechas van hacia atrás al final de cada sección**, con
+  `session_replication_role = replica` y solo fechas. Dentro de un `do` todo lo
+  que nace lleva el mismo `now()`, así que `creado_en >= now()` dice qué nació
+  en esa sección; la sección termina con una guarda que se detiene si un aviso
+  quedó con la hora de la carga. La fecha que la base calcula de otra (la
+  garantía del acta, el plazo del trámite) se pasa al llamar o se corre igual.
 - **Un disparador diferido no corre hasta el `commit`**, y la demostración es
   una sola transacción. La aprobación de una OC se decide en un disparador
   diferido: sin `set constraints all immediate`, la OC se recibía y entregaba

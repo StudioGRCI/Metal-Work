@@ -19,9 +19,11 @@
  *   5. Gerencia: consulta todo, sin «Registrar» ni botones en la ficha.
  *   6. Diseño: no tiene Calidad en su menú ni ve nada.
  *
- * Arma lo que el banco no trae: le pone código interno a la unidad de dos OT
- * abiertas que no lo tienen (QA-CAL-1 y QA-CAL-2) y dos etapas al primero. Lo
- * deja en el banco, como las inspecciones: una inspección no se borra.
+ * Arma lo que el banco no trae: le pone código interno (QA-CAL-1) a la unidad
+ * de la OT 0005-2026, que se registró sin cotización y no lo tiene, y le da dos
+ * etapas. El código sin etapas es el de los semirremolques de la OT 0006-2026,
+ * que Diseño todavía no divide. Lo deja en el banco, como las inspecciones: una
+ * inspección no se borra.
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
  */
@@ -80,16 +82,14 @@ async function hasta(leer, cumple, ms = 20000) {
 
 // ------------------------------------------------------------ lo que el banco no trae
 const CODIGO = 'QA-CAL-1'
-const SIN_ETAPAS = 'QA-CAL-2'
+// El de los semirremolques, que todavía no tiene etapas (se lee de la base).
+let SIN_ETAPAS = ''
 {
   const [diseno] = await consulta(`select id from public.usuarios where correo = $1`, [CUENTAS.diseno])
   await base.query('begin')
   // Solo los disparadores de la unidad: el código se pone como si viniera de la orden.
   await base.query(`set local session_replication_role = replica`)
-  for (const [codigo, numero] of [
-    [CODIGO, '0001-2026'],
-    [SIN_ETAPAS, '0003-2026'],
-  ]) {
+  for (const [codigo, numero] of [[CODIGO, '0005-2026']]) {
     const ya = await consulta(`select 1 from public.unidades where codigo_interno = $1`, [codigo])
     if (ya.length === 0) {
       const { rowCount } = await base.query(
@@ -102,6 +102,12 @@ const SIN_ETAPAS = 'QA-CAL-2'
     }
   }
   await base.query('commit')
+  const [semirremolques] = await consulta(
+    `select u.codigo_interno from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
+      where o.numero = '0006-2026' and not exists (select 1 from public.codigo_etapas e where e.codigo_interno = u.codigo_interno)`,
+  )
+  if (!semirremolques?.codigo_interno) throw new Error('El banco no tiene la OT 0006-2026 con su código sin etapas: rehaz la base con preparar.sh.')
+  SIN_ETAPAS = semirremolques.codigo_interno
   const etapas = await consulta(`select 1 from public.codigo_etapas where codigo_interno = $1 and quitada_en is null`, [CODIGO])
   if (etapas.length === 0) {
     await base.query(
@@ -406,7 +412,7 @@ let anuladaId = null
   await v.waitFor({ timeout: 15000 })
   await v.locator('#calidad-codigo').click()
   await pagina.getByPlaceholder('Código, OT, cliente o unidad…').fill(SIN_ETAPAS)
-  await pagina.getByRole('option', { name: new RegExp(SIN_ETAPAS) }).click()
+  await pagina.getByRole('option', { name: new RegExp(SIN_ETAPAS.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')) }).click()
   comprobar((await v.locator('#calidad-etapa').count()) === 0 && (await v.locator('#calidad-area').count()) === 1, '[Calidad 1440] un código sin etapas pide el área')
   await v.locator('#calidad-area').selectOption({ label: 'Maestranza' })
   await v.locator('input[name="resultado"][value="CONFORME"]').check()
@@ -470,7 +476,7 @@ let anuladaId = null
   await ir(pagina, `${BASE}/calidad?vista=vigentes`)
   comprobar((await pagina.locator(`[data-inspeccion-calidad="${observada?.id}"]`).count()) === 1, '[Gerencia 1440] ve las inspecciones')
   comprobar((await pagina.getByRole('button', { name: 'Registrar inspección' }).count()) === 0, '[Gerencia 1440] no registra')
-  await ir(pagina, `${BASE}/calidad?vista=vigentes&codigo=${SIN_ETAPAS}`)
+  await ir(pagina, `${BASE}/calidad?vista=vigentes&codigo=${encodeURIComponent(SIN_ETAPAS)}`)
   comprobar(
     (await pagina.locator(`[data-inspeccion-calidad="${observada?.id}"]`).count()) === 0 &&
       (await pagina.getByRole('searchbox').or(pagina.getByLabel('Buscar inspecciones')).count()) > 0,

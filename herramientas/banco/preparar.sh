@@ -175,7 +175,7 @@ SQL
 # Los datos de demostración anotan en Storage la foto de cada salida del kardex
 # y el PDF de cada factura, documento de OS y contrato de subcontrato, pero el
 # archivo no viaja en el SQL. En el banco se
-# les pone uno de muestra, para que «Ver la foto» y «Ver el PDF» abran algo.
+# les pone uno de muestra, para que «Ver la foto», «Ver el PDF» y el DXF abran algo.
 # Sin ImageMagick (`convert`), o si su política no deja escribir PDF (la de
 # serie en Ubuntu), se saltan: la fila sigue y el archivo no se ve.
 ARCHIVOS="${BANCO_ARCHIVOS:-/tmp/banco-archivos}"
@@ -186,6 +186,8 @@ if command -v convert >/dev/null 2>&1; then
   convert -size 1240x1754 xc:white -gravity north -pointsize 48 -fill '#3b4350' \
     -annotate +0+200 'Documento de muestra\nbanco local' "$MUESTRAS/muestra.pdf" 2>/dev/null || true
 fi
+# Un DXF vacío (sin entidades), para que «Descargar el DXF» de Diseño baje algo.
+printf '0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n' > "$MUESTRAS/muestra.dxf"
 [ -s "$MUESTRAS/muestra.jpg" ] || echo "→ sin ImageMagick que escriba JPG: las fotos de la demostración no tendrán archivo"
 [ -s "$MUESTRAS/muestra.pdf" ] || echo "→ sin ImageMagick que escriba PDF: los PDF de la demostración no tendrán archivo"
 echo "→ fotos y PDF de muestra"
@@ -194,6 +196,7 @@ psql -Atd "$BASE" -c "select bucket_id || '/' || name, metadata->>'mimetype' fro
     case "$tipo" in
       application/pdf) muestra="$MUESTRAS/muestra.pdf" ;;
       image/*) muestra="$MUESTRAS/muestra.jpg" ;;
+      application/dxf) muestra="$MUESTRAS/muestra.dxf" ;;
       *) continue ;;
     esac
     destino="$ARCHIVOS/$camino"
