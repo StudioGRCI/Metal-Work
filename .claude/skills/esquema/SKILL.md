@@ -90,10 +90,12 @@ npx tsc --noEmit && npx eslint && npx next build
 - **Lo que solo da la jefatura de taller va con la sesión del administrador**, y
   lo dice el comentario: cambiar el estado de la OT, el acta, confirmar la
   salida, la salida física y el reporte de la hoja de la OT. La supervisión no
-  tiene `ordenes.ver`: la política de `ot_actividad_avances` y
-  `confirmar_salida_porteria` la rechazan aunque tenga
-  `produccion.actividades` (visto al cargar la entrega 3; es de antes y no se
-  arregló en los datos).
+  tiene `ordenes.ver`: la política de `ot_actividad_avances`,
+  `confirmar_salida_porteria` y la de `ot_verificaciones` (el V°B° de los pasos
+  de la ficha, que el disparador solo acepta de Supervisión) la rechazan aunque
+  tenga `produccion.actividades` (visto al cargar la entrega 3; es de antes y no
+  se arregló en los datos). El V°B° de los pasos va con la sesión del
+  supervisor, sin `set local role`, para que la ficha diga quién lo dio.
 - **Un disparador diferido no corre hasta el `commit`**, y la demostración es
   una sola transacción. La aprobación de una OC se decide en un disparador
   diferido: sin `set constraints all immediate`, la OC se recibía y entregaba

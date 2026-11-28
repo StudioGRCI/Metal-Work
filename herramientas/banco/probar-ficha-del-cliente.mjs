@@ -100,7 +100,9 @@ for (const [i, u] of sembradas.entries()) {
 await base.query(`insert into public.unidades (cliente_id, placa, tipo_vehiculo) values ($1, $2, 'CAMION')`, [cliente.id, sinOt])
 await base.query('commit')
 
-if (!(await uno(`select 1 as hay from public.cotizaciones_pdf where cliente_id = $1 limit 1`, [cliente.id]))) {
+// Una que espera a alguien, para ver «quién la tiene»: la demostración le deja
+// a este cliente cotizaciones ya resueltas.
+if (!(await uno(`select 1 as hay from public.cotizaciones_pdf where cliente_id = $1 and estado = 'POR_REVISAR' limit 1`, [cliente.id]))) {
   const ventas = await uno('select id from public.usuarios where correo = $1', [correoDe('ventas')])
   const cot = randomUUID()
   await base.query(`insert into storage.objects (bucket_id, name, owner_id, metadata) values ('cotizaciones-pdf', $1, $2, '{"mimetype": "application/pdf", "size": 1200}')`, [`cot/${cot}/v1.pdf`, ventas.id])

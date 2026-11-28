@@ -128,7 +128,7 @@ compras y almacén, la plata y el personal. El script es idempotente y no toca
 nada de lo que ya exista.
 
 Trae además un circuito de compras y almacén, con dos o tres documentos en cada
-estado: seis proveedores; quince requerimientos, de «por revisar» a «entregado»
+estado: seis proveedores; dieciséis requerimientos, de «por revisar» a «entregado»
 (uno con faltante) y anulados; veinte órdenes de compra en cada paso, de la
 aprobación de Gerencia (aprobadas, rechazadas, anuladas) al recojo del conductor
 y la validación en el kardex; doce órdenes de servicio, de por aprobar a

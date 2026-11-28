@@ -80,7 +80,10 @@ tiene acceso en producción, con la clave de `BANCO_CLAVE`: `gerencia`,
 `contabilidad`, `diseno`, `colaborador`, `porteria`, `rrhh`, `requerimientos`,
 `sup.prd`, `sup.mtz`, `sup.acb`, `tesoreria`, `tramitador` y `ventas`. Son las que usan los `probar-*.mjs` y los
 auditores. La supervisión es una por área: la de la demostración pasa a llamarse
-`sup.prd.local` y conserva su historia.
+`sup.prd.local` y conserva su historia. Lo mismo `diseno.local` y `colaborador.local`,
+que heredan la ficha de Diseño y la del colaborador de la demostración (con sus
+evaluaciones e informes); `colaborador2.local` nace vacío, para ver que no le
+llega lo del otro.
 
 Los datos de demostración anotan en Storage la foto de cada salida del kardex,
 el PDF de cada factura de compra, los documentos de las órdenes de servicio y
