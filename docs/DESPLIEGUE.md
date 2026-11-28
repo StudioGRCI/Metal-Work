@@ -138,8 +138,8 @@ Para recorrer el sistema en una base de prueba, aparte de la de la empresa:
 PGOPTIONS='-c demo.base_de_prueba=si' psql "$URL_DE_LA_BASE_DE_PRUEBA" -f db/demo/datos-demo.sql
 ```
 
-Carga cinco clientes con su flota, una cotización en cada estado y seis órdenes
-que nacen de ellas (una ya entregada, con su factura cobrada y su costo
+Carga cinco clientes con su flota, una cotización en cada estado y seis órdenes,
+cinco nacidas de ellas (una ya entregada, con su factura cobrada y su costo
 cerrado), con lo de Diseño, el avance del taller, calidad, garantías, trámites,
 averías y los vehículos en la planta, y un circuito de compras y
 almacén: requerimientos, órdenes de compra y de servicio y subcontratos en cada

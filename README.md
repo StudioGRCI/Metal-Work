@@ -118,8 +118,8 @@ Sin esa marca el archivo se detiene antes de cargar nada. El banco local
 
 Carga un taller de ejemplo, cada paso con la función real y el puesto que lo
 da: cinco clientes con sus unidades y contactos, una cotización en cada estado
-(por revisar, aprobada, rechazada, corregida y anulada) y seis órdenes de trabajo
-que nacen de ellas —dos en proceso, una pausada por falta de material, una
+(por revisar, aprobada, rechazada, corregida y anulada) y seis órdenes de trabajo,
+cinco nacidas de ellas —dos en proceso, una pausada por falta de material, una
 programada, una en borrador sin cotización y una terminada y entregada con su
 acta, su factura cobrada y su costo cerrado—. Trae también lo de Diseño (etapas,
 planos, DXF, la lista de materiales, evaluaciones e informes), el avance del

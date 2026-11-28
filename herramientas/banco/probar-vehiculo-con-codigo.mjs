@@ -76,9 +76,10 @@ const [unidad] = await consulta(
   [CODIGO],
 )
 if (!unidad) throw new Error(`El banco no tiene la unidad V2G-841 con su OT: rehaz la base con preparar.sh.`)
-// Si una vuelta anterior lo dejó en la planta, se anula ese ingreso (no se borra).
+// Si la demostración o una vuelta anterior lo dejó en la planta, se anula ese
+// ingreso (no se borra) para que la prueba lo vuelva a hacer entrar.
 await consulta(
-  `update public.registro_vehiculos set anulado_en = now(), anulado_por = ingreso_por, motivo_anulacion = 'Vuelta anterior del banco'
+  `update public.registro_vehiculos set anulado_en = now(), anulado_por = ingreso_por, motivo_anulacion = 'Lo deja libre la prueba del banco: vuelve a entrar'
     where codigo_interno = $1 and salida_en is null and anulado_en is null`,
   [CODIGO],
 )
