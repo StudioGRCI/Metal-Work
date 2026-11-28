@@ -1,0 +1,280 @@
+{
+  "id": "recorrido-contabilidad",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Contabilidad",
+  "puesto": "Contabilidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Contabilidad, adquisiciones, factura de compra, guía de remisión, facturación, SUNAT, código interno, Tesorería, órdenes de servicio, detracción, kardex, control de compras, recibos por honorarios, proveedores, tipo de cambio, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada factura, **con su orden**",
+      "frases": [
+        "Cada factura, con su orden y su código."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La factura se cruzaba a mano",
+        "No se sabía qué faltaba cobrar"
+      ],
+      "ahora": {
+        "captura": "02-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Cada factura con sus órdenes",
+          "Cada venta facturada por unidad"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, la factura se cruzaba a mano con la orden, y no se sabía qué faltaba cobrar.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada factura va con sus órdenes, y cada venta se factura por unidad.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca: guías por cargar, compras sin factura y cotizaciones aprobadas por facturar. Debajo, lo facturado en el mes.",
+        "Tu menú tiene dos grupos: Contabilidad, con Adquisiciones, Facturación y Órdenes de servicio; y Consultas, que empieza por Resultados."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 8",
+      "rotulo": "Adquisiciones",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Adquisiciones sigues cada orden de compra y de servicio hasta su pago.",
+        "En Facturas registras cada factura con las órdenes que cubre, y ves si su total calza. También cargas la guía de remisión."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 8",
+      "rotulo": "Facturación",
+      "tomas": [
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "03-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Facturación están las cotizaciones aprobadas, por código interno.",
+        "Toca Registrar factura: el número, las fechas, la moneda, el total y el archivo. Tesorería la tiene por cobrar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 8",
+      "rotulo": "Órdenes de servicio",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Órdenes de servicio anotas la detracción de cada una."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 8",
+      "rotulo": "Resultados",
+      "tomas": [
+        {
+          "captura": "05-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "05-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Consultas, Resultados muestra lo que deja cada carrocería, por su código interno.",
+        "Lo facturado sin IGV y en soles, el costo que le toca y la ganancia. Por día, por mes o por año.",
+        "Una factura lleva la parte del costo que factura: un adelanto del cincuenta por ciento lleva la mitad del costo de la unidad.",
+        "El costo es el que Gerencia cerró o, si sigue abierto, el de hoy. Por eso un periodo cambia hasta que se cierra el costeo.",
+        "Abajo, el total de Metal Work: lo que dejan las carrocerías, menos el gasto de las áreas y de la oficina.",
+        "Las facturas en dólares pasan a soles con el cambio de compra de su día."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 5 de 8",
+      "rotulo": "Kardex y control de compras",
+      "tomas": [
+        {
+          "captura": "06-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "07-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Kardex muestra los movimientos del almacén.",
+        "Y Control de compras, lo que se compró y si Almacén ya lo recibió."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 6 de 8",
+      "rotulo": "Recibos por honorarios",
+      "tomas": [
+        {
+          "captura": "08-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Recibos por honorarios, los de los subcontratos, con su retención y lo que pagó Tesorería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 7 de 8",
+      "rotulo": "Proveedores",
+      "tomas": [
+        {
+          "captura": "09-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "09-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Proveedores llevas el padrón que usa la orden de compra.",
+        "Toca Nuevo proveedor para registrar uno."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 8 de 8",
+      "rotulo": "Tipo de cambio",
+      "tomas": [
+        {
+          "captura": "10-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Y en Tipo de cambio guardas el cambio del dólar de cada día. Con él, Resultados pasa a soles cada factura en dólares."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "11-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "12-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: cobrar y pagar. Lo hace Tesorería.",
+        "Emitir la orden de compra o de servicio lo hace Logística.",
+        "Tú registras los documentos."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada factura calza con su orden",
+        "Nada queda sin facturar"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada factura calza con su orden,",
+        "y ninguna unidad entregada se queda sin facturar.",
+        "El sistema te guía; tú llevas las cuentas claras."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Registra la factura de compra",
+        "Factura cada unidad",
+        "Anota la detracción y el cambio"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: registra cada factura de compra con sus órdenes.",
+        "Dos: factura cada unidad aprobada.",
+        "Tres: anota la detracción y el tipo de cambio del día."
+      ]
+    }
+  ]
+}

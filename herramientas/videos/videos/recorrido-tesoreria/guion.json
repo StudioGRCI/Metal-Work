@@ -1,0 +1,270 @@
+{
+  "id": "recorrido-tesoreria",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Tesorería",
+  "puesto": "Tesorería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tesorería, adquisiciones, caja diaria, transferir entre cuentas, cuentas por cobrar, cobro, voucher, cuentas por pagar, pagos de servicio, recibos por honorarios, retención, planilla diaria, boleta, cotización, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cobrar, pagar **y cerrar el día**",
+      "frases": [
+        "Cobrar, pagar y cerrar la caja de cada día."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los pagos se anotaban aparte",
+        "La caja no cuadraba con el banco"
+      ],
+      "ahora": {
+        "captura": "03-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Cada pago con su voucher",
+          "Cada día cerrado contra el banco"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, los pagos se anotaban aparte, y la caja no siempre cuadraba con el banco.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada pago va con su voucher, y cada día se cierra contra el banco.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca: lo que vence y los días sin cerrar.",
+        "Tu menú tiene dos grupos: Tesorería, y Consultas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 8",
+      "rotulo": "Adquisiciones",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Adquisiciones sigues cada orden de compra y de servicio hasta su pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 8",
+      "rotulo": "Caja diaria",
+      "tomas": [
+        {
+          "captura": "03-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En Caja diaria está el saldo de cada cuenta, día por día.",
+        "Los pagos y cobros del sistema entran solos. Cada día se cierra contra el estado de cuenta del banco.",
+        "Para mover plata entre cuentas, Transferir entre cuentas. Para lo demás, Registrar ingreso o egreso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 8",
+      "rotulo": "Cuentas por cobrar",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "04-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Cuentas por cobrar, las facturas que registró Contabilidad, de la que vence antes a la que vence después.",
+        "Toca Registrar cobro: el día, lo cobrado, la cuenta y el voucher."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 8",
+      "rotulo": "Cuentas por pagar",
+      "tomas": [
+        {
+          "captura": "05-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "05-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Cuentas por pagar, las facturas de compra y las boletas, por vencimiento.",
+        "Toca Registrar pago: el día, lo pagado, la operación, la cuenta y el voucher."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 5 de 8",
+      "rotulo": "Pagos de servicio",
+      "tomas": [
+        {
+          "captura": "06-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Pagos de servicio, las órdenes de servicio que aprobó Gerencia. Primero las que ya volvieron conformes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 6 de 8",
+      "rotulo": "Recibos por honorarios",
+      "tomas": [
+        {
+          "captura": "07-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Recibos por honorarios pagas el neto de cada recibo y adjuntas el voucher: Administración lo ve en el subcontrato."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 7 de 8",
+      "rotulo": "Planilla diaria",
+      "tomas": [
+        {
+          "captura": "08-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Planilla diaria, las que manda Recursos Humanos. Pagas a cada persona y adjuntas su comprobante y su boleta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 8 de 8",
+      "rotulo": "Consultas",
+      "tomas": [
+        {
+          "captura": "09-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Consultas, Cotización y Control de compras, para saber qué se vendió y qué se compró."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "11-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "12-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: registrar las facturas. Lo hace Contabilidad.",
+        "Aprobar compras es de Gerencia General, y armar la planilla, de RR. HH.",
+        "Tú cobras, pagas y cierras la caja."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Nada se paga sin su voucher",
+        "La caja cuadra cada día"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque nada se cobra ni se paga sin su voucher,",
+        "y la caja cuadra con el banco cada día.",
+        "El sistema te guía; tú cuidas la plata."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Cobra con voucher",
+        "Paga lo que vence",
+        "Cierra cada día"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: registra cada cobro con su voucher.",
+        "Dos: paga lo que vence, empezando por lo más antiguo.",
+        "Tres: cierra la caja de cada día contra el banco."
+      ]
+    }
+  ]
+}

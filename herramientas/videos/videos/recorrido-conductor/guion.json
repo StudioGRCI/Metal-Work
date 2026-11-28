@@ -1,0 +1,208 @@
+{
+  "id": "recorrido-conductor",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene el conductor",
+  "puesto": "Conductor",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Conductor, recojos, Logística, orden de compra, proveedor, guía de remisión, peso, salgo a recoger, ya la recogí, la dejé en almacén, no se pudo recoger, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Tus recojos, **en orden**",
+      "frases": [
+        "Tus recojos del día, en orden, desde el teléfono."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La ruta se daba por teléfono",
+        "No se sabía si ya se recogió"
+      ],
+      "ahora": {
+        "captura": "02-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Tu lista en orden, con su peso",
+          "Cada paso queda marcado"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, la ruta se daba por teléfono, y nadie sabía si la compra ya se había recogido.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora tienes tu lista en orden, con su peso, y cada paso queda marcado.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca: tus recojos.",
+        "Tu menú tiene el grupo Logística, con Recojos, y abajo, Reportar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 3",
+      "rotulo": "Recojos",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Recojos están las compras que Logística te programó.",
+        "En el orden en que tienes que recogerlas, con su peso y su guía de remisión.",
+        "Toca Salgo a recoger cuando vas al proveedor.",
+        "Toca Ya la recogí al salir con el material. Si quieres, con una foto de la guía firmada o del bulto.",
+        "Y toca La dejé en almacén al entregarla.",
+        "Si no se pudo, toca No se pudo recoger y escribe el motivo. La compra vuelve a Logística, y el requerimiento muestra en qué va.",
+        "Cuando la dejas, Almacén valida el ingreso sin volver a registrarlo.",
+        "Desde cada parada puedes llamar al proveedor, abrir su dirección en el mapa y abrir la guía de remisión en PDF."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 3",
+      "rotulo": "Tu Dashboard",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        }
+      ],
+      "frases": [
+        "Tu Dashboard cuenta las que tienes por recoger hoy, las que van en camino al almacén, y las que dejaste este mes.",
+        "Cuando Logística te programa una nueva, aparece ahí, y el globo de Recojos sube."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 3",
+      "rotulo": "Lo de hoy y la semana",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        }
+      ],
+      "frases": [
+        "Arriba están las que tienes por hacer, cada una con su número de orden y su proveedor.",
+        "Debajo, lo que recogiste y dejaste hoy, y lo que dejaste en almacén esta semana.",
+        "Así Logística y Almacén saben dónde está cada compra, sin llamarte.",
+        "La lista se lee bien en el teléfono: cada botón es grande y está debajo de su parada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "En la ruta",
+      "rotulo": "Si algo pasa en el camino",
+      "tomas": [
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Si en el camino pasa un accidente, o ves algo inseguro, repórtalo en el momento, con una foto si puedes.",
+        "Le llega a SSOMA al instante, con su número. Quién reportó lo ven solo SSOMA y Gerencia.",
+        "Y abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "03-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "04-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: decidir qué se recoge y en qué orden. Lo decide Logística.",
+        "Y recibir el material en el almacén lo hace Almacén.",
+        "Tú lo recoges y lo entregas."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Nada se queda sin recoger",
+        "Se sabe dónde está cada compra"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque ninguna compra se queda sin recoger,",
+        "y todos saben dónde está cada una.",
+        "El sistema te guía; tú haces llegar el material."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Sigue tu lista en orden",
+        "Marca cada paso",
+        "Avisa si no se pudo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: sigue tu lista en el orden que te dieron.",
+        "Dos: marca cada paso: salgo, la recogí, la dejé.",
+        "Tres: si no se pudo, avisa con su motivo."
+      ]
+    }
+  ]
+}

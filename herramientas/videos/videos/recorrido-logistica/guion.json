@@ -1,0 +1,271 @@
+{
+  "id": "recorrido-logistica",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Logística",
+  "puesto": "Logística",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Logística, requerimiento, lo estoy comprando, orden de compra, OC, orden de servicio, OS, detracción, gestión de compras, conductor, recojo, peso, guía, proveedores, cumplimiento, valorización, Gerencia, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada compra, **contra su fecha**",
+      "frases": [
+        "Cada compra, contra su fecha, hasta el almacén."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Las compras se seguían por teléfono",
+        "Nadie sabía por qué se atrasó"
+      ],
+      "ahora": {
+        "captura": "02-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Cada orden con su plazo",
+          "Cada atraso con su motivo"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, las compras se seguían por teléfono, y nadie sabía por qué se atrasaban.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada orden tiene su plazo, y cada atraso su motivo.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca: lo que espera compra.",
+        "Tu menú tiene dos grupos: Logística, y Consultas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 8",
+      "rotulo": "Atención de requerimiento",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Atención de requerimiento ves lo que Almacén no tiene.",
+        "Lo de operación lo compras tú: toca Lo estoy comprando y emite su orden de compra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 8",
+      "rotulo": "Reposición de stock",
+      "tomas": [
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Reposición de stock, lo que está bajo el mínimo y lo que ya viene en camino."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 8",
+      "rotulo": "Gestión de compras",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Gestión de compras decides qué órdenes recoge el conductor y en qué orden, con su peso.",
+        "Con ese peso Contabilidad emite la guía, y el conductor la ve antes de salir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 8",
+      "rotulo": "Órdenes de compra",
+      "tomas": [
+        {
+          "captura": "05-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "05-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Órdenes de compra, todas, con su número y su código interno: si esperan a Gerencia, si ya se recogieron y si falta el comprobante.",
+        "Para comprar sin requerimiento, toca Nueva OC directa: el proveedor, por qué, el código y cada material."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 5 de 8",
+      "rotulo": "Órdenes de servicio",
+      "tomas": [
+        {
+          "captura": "06-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "06-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Órdenes de servicio, los trabajos que hace un tercero: torno, pintura, doblez.",
+        "Toca Nueva orden de servicio. Gerencia la aprueba; tú marcas En ejecución y Conforme."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 6 de 8",
+      "rotulo": "Adquisiciones",
+      "tomas": [
+        {
+          "captura": "07-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Consultas, Adquisiciones sigue cada orden de punta a punta: la cotización, la factura, la guía y el voucher."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 7 de 8",
+      "rotulo": "Proveedores",
+      "tomas": [
+        {
+          "captura": "08-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "08-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Proveedores llevas el padrón, con el cumplimiento de cada uno: cuántas órdenes llegaron a tiempo.",
+        "Toca Nuevo proveedor para registrar uno."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 8 de 8",
+      "rotulo": "Valorización del almacén",
+      "tomas": [
+        {
+          "captura": "09-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Y en Valorización del almacén fijas el precio de los consumibles que nunca pasaron por una compra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "10-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "11-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: aprobar la orden. La aprueba Gerencia General.",
+        "Pagar lo hace Tesorería, y registrar la factura y la guía, Contabilidad.",
+        "Y recepcionar el material lo hace Almacén."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Se compra a tiempo",
+        "Se ve qué proveedor cumple"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada compra llega a tiempo, contra su fecha,",
+        "y se ve qué proveedor cumple y cuál no.",
+        "El sistema te guía; tú consigues el material."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Compra lo que falta",
+        "Programa el recojo",
+        "Cuida a tus proveedores"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: compra lo que Almacén no tiene.",
+        "Dos: programa el recojo del conductor.",
+        "Tres: lleva tus proveedores y su cumplimiento."
+      ]
+    }
+  ]
+}

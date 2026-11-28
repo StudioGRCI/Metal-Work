@@ -1,0 +1,194 @@
+{
+  "id": "recorrido-porteria",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene la portería",
+  "puesto": "Portería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Portería, asistencia, ingreso, salida, tardanza, anular, dentro ahora, todavía no llegan, RR. HH., SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "La asistencia, **con un toque**",
+      "frases": [
+        "La asistencia de cada día, con un toque."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La hora se anotaba en un cuaderno",
+        "La tardanza se discutía"
+      ],
+      "ahora": {
+        "captura": "02-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "La hora la pone el sistema",
+          "La tardanza queda sola"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, la hora se anotaba en un cuaderno, y la tardanza se discutía.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora la hora la pone el sistema, y la tardanza queda sola.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca y la portería de hoy.",
+        "Tu menú tiene el grupo Portería, con Asistencia, y abajo, Reportar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 2",
+      "rotulo": "Asistencia",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Asistencia está la gente de la planta y la oficina.",
+        "Toca Ingreso cuando la persona entra, y Salida cuando se va.",
+        "La hora la pone el sistema. Si entra después de su hora, queda la tardanza.",
+        "Cada fila lleva el nombre de la persona, con su botón de Ingreso y su botón de Salida.",
+        "Apenas entra la marca, arriba sale de quién fue y a qué hora.",
+        "Si no era esa persona, anúlala con su botón, en el momento.",
+        "Dentro ahora y Todavía no llegan son listas para mirar. Se marca en Todos.",
+        "Sin señal, Reintentar no marca dos veces."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 2",
+      "rotulo": "Tu Dashboard de hoy",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        }
+      ],
+      "frases": [
+        "En tu Dashboard, Portería hoy dice cuántos marcaron ingreso, de todo el personal activo, y cuántos ya marcaron salida.",
+        "Y las tardanzas de hoy: las que pasaron la tolerancia.",
+        "Arriba, Te toca: si no hay nada pendiente, dice que nada te espera por ahora. Cuando llega algo nuevo, aparece ahí, con su enlace.",
+        "Con el horario que registra RR. HH. en la ficha de cada persona, el sistema sabe si llegó tarde.",
+        "Tú solo marcas: el descuento lo calcula el sistema, y lo revisa RR. HH. en Tardanzas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "En la puerta",
+      "rotulo": "Si algo pasa en la puerta",
+      "tomas": [
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Si en la puerta pasa un accidente, o ves algo inseguro, repórtalo en el momento, con una foto si puedes.",
+        "Le llega a SSOMA al instante, con su número. Quién reportó lo ven solo SSOMA y Gerencia.",
+        "Y abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "03-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "04-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: anular marcas de otros días. Lo hace RR. HH.",
+        "Y descontar la tardanza: sale sola en el pago.",
+        "Tú marcas la entrada y la salida."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada hora queda registrada",
+        "Nadie discute la tardanza"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada entrada y cada salida quedan registradas,",
+        "y nadie discute la hora de una tardanza.",
+        "El sistema te guía; tú cuidas la puerta."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Marca cada ingreso",
+        "Marca cada salida",
+        "Anula si no era"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: marca cada ingreso.",
+        "Dos: marca cada salida.",
+        "Tres: si te equivocaste, anula la marca en el momento."
+      ]
+    }
+  ]
+}

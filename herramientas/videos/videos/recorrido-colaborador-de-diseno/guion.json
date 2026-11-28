@@ -1,0 +1,227 @@
+{
+  "id": "recorrido-colaborador-de-diseno",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene el colaborador de Diseño",
+  "puesto": "Colaborador de Diseño",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Colaborador de Diseño, informe semanal, resumen, Diseño e Ingeniería, órdenes de trabajo, Calidad, requerimiento, Almacén, stock, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Tu semana de Diseño, **en un solo lugar**",
+      "frases": [
+        "Tu semana de Diseño, en un solo lugar."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El informe se llenaba en papel",
+        "No se veía el trabajo por OT"
+      ],
+      "ahora": {
+        "captura": "03-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Tu informe con su recorrido",
+          "Tu trabajo reunido por OT"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, el informe se llenaba en papel, y no se veía lo hecho en cada OT.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora tu informe tiene su recorrido, y tu trabajo se reúne por OT.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca: tu informe de la semana y lo que te observaron.",
+        "Tu menú tiene dos grupos: Diseño e Ingeniería, y Material."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 5",
+      "rotulo": "Informe semanal",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Informe semanal llenas el tuyo, en el formato de siempre.",
+        "Toca Ver semana, anota cada actividad con su OT y guarda el informe.",
+        "Si dudas qué va en Resumen, toca Qué es Resumen: te lo explica ahí mismo.",
+        "Lo aprueba Diseño e Ingeniería. Si lo observa, el motivo sale arriba y te llega el aviso. Lo corriges y lo vuelves a guardar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 5",
+      "rotulo": "Órdenes de trabajo",
+      "tomas": [
+        {
+          "captura": "03-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Órdenes de trabajo ves lo que anotaste en tus informes, de todas las semanas, reunido por OT.",
+        "Primero la de lo último que hiciste. Es solo para leer: las actividades se anotan en el informe."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 5",
+      "rotulo": "Observaciones de calidad",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Observaciones de calidad te llega lo que Calidad marca no conforme en tu área.",
+        "Lo corriges y lo marcas corregido, con una nota o una foto. Calidad lo revisa y lo levanta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 5",
+      "rotulo": "Requerimientos",
+      "tomas": [
+        {
+          "captura": "05-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "05-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el grupo Material, Requerimientos es donde pides lo que necesitas, con el código interno y su justificación.",
+        "Toca Nuevo requerimiento: para qué es, el código, la justificación y cada insumo.",
+        "Si lo que pides se pasa del metrado de Diseño, escribe por qué: espera el visto de Diseño antes de que Almacén lo revise.",
+        "La barra de cada insumo dice cuánto ya puedes recoger en Almacén, en verde, y cuánto falta que llegue."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 5 de 5",
+      "rotulo": "Stock en almacén",
+      "tomas": [
+        {
+          "captura": "06-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Y en Stock en almacén miras cuánto hay antes de pedirlo. Libre es lo que se puede usar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "07-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "08-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: aprobar el informe. Lo aprueba Diseño e Ingeniería.",
+        "Cargar planos, metrado o etapas también es de Diseño e Ingeniería.",
+        "Tú anotas tu trabajo y pides lo que necesitas."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Tu trabajo queda registrado",
+        "Pides con sustento"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque tu trabajo de cada semana queda registrado en su OT,",
+        "y lo que pides llega con su sustento.",
+        "El sistema te guía; tú diseñas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Llena tu informe",
+        "Corrige lo observado",
+        "Pide con su código"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: llena tu informe cada semana.",
+        "Dos: corrige lo que Calidad te observa.",
+        "Tres: pide el material con su código y su justificación."
+      ]
+    }
+  ]
+}

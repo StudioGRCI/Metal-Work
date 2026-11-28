@@ -1,0 +1,268 @@
+{
+  "id": "recorrido-supervision",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene la Supervisión",
+  "puesto": "Supervisión de área",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Supervisor, Maestranza, Producción, Acabados, reporte diario, planos y etapas, recibido, subetapas, DXF, subcontratos, RQ por unidad, requerimientos, gasto operativo, stock, Calidad, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Tu área, **día por día**",
+      "frases": [
+        "Tu área, día por día, con su reporte y su material."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El avance se anotaba en un cuaderno",
+        "El material se pedía sin su unidad"
+      ],
+      "ahora": {
+        "captura": "02-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Cada día con su reporte",
+          "Cada RQ con su unidad"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, el avance se anotaba en un cuaderno, y el material se pedía sin decir para qué unidad.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada día tiene su reporte, y cada requerimiento va con su unidad.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca: el reporte de hoy, los planos por recibir y lo que te observaron.",
+        "Las cuentas de Maestranza, Producción y Acabados tienen el mismo menú, Supervisión. Este video es de Maestranza."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 8",
+      "rotulo": "Reporte diario",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Reporte diario reportas lo que hizo tu área en el día, por código interno.",
+        "Los trabajos con su avance, quién trabajó y cuántas horas, y hasta tres fotos.",
+        "Las horas pasan solas al costeo. Gerencia y RR. HH. lo validan, o te lo observan para que lo corrijas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 8",
+      "rotulo": "Planos y etapas",
+      "tomas": [
+        {
+          "captura": "03-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Planos y etapas están los planos que Diseño cargó para tu área.",
+        "Ábrelos y marca Recibido. Agrega las subetapas de tu área y marca cuándo empezó y terminó cada una. Aquí se descargan los DXF."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 8",
+      "rotulo": "Subcontratos",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Subcontratos ves los trabajos que Administración encargó a gente de fuera para tu área, sin montos.",
+        "Su avance lo reportas en el reporte diario, eligiendo el subcontrato."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 8",
+      "rotulo": "RQ por unidad",
+      "tomas": [
+        {
+          "captura": "05-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "05-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En RQ por unidad está cada unidad con trabajo en tu área, con sus etapas y sus requerimientos.",
+        "Pide el material con Nuevo RQ: el código y el área ya van puestos. Escribe la justificación y cada insumo.",
+        "Si se pasa del metrado de Diseño, escribe por qué: espera el visto de Diseño."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 5 de 8",
+      "rotulo": "Requerimientos",
+      "tomas": [
+        {
+          "captura": "06-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Requerimientos sigues lo que pidió tu área. La barra de cada insumo dice cuánto ya puedes recoger en Almacén.",
+        "Para lo que necesita el área y no una unidad, elige que es para el área: va a gasto operativo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 6 de 8",
+      "rotulo": "Gasto operativo",
+      "tomas": [
+        {
+          "captura": "07-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Gasto operativo ves, mes por mes, lo que tu área gastó para trabajar y no se cargó a ninguna carrocería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 7 de 8",
+      "rotulo": "Stock en almacén",
+      "tomas": [
+        {
+          "captura": "08-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Stock en almacén miras cuánto hay antes de pedirlo, sin precios."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 8 de 8",
+      "rotulo": "Observaciones de calidad",
+      "tomas": [
+        {
+          "captura": "09-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Y en Observaciones de calidad te llega lo que Calidad marca no conforme en tu área. Lo corriges y lo marcas corregido."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "10-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "11-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: validar tu reporte. Lo validan Gerencia y RR. HH.",
+        "Los planos y las etapas principales los carga Diseño e Ingeniería.",
+        "Y los montos de los subcontratos los lleva Administración."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada hora llega a su unidad",
+        "El material llega a tiempo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada hora de tu gente llega al costo de su unidad,",
+        "y el material llega a tiempo porque se pidió con su código.",
+        "El sistema te guía; tú sacas el trabajo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Reporta cada día",
+        "Recibe planos y lleva etapas",
+        "Pide por unidad"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: reporta cada día lo que hizo tu área.",
+        "Dos: recibe los planos y lleva tus etapas.",
+        "Tres: pide el material de cada unidad con su RQ."
+      ]
+    }
+  ]
+}
