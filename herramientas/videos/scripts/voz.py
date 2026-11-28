@@ -301,6 +301,15 @@ def partir_subtitulos(palabras: list[dict], maximo: int) -> list[dict]:
 VOCES = {'es-PE-CamilaNeural': ('+0%', '-5%')}
 
 
+# Un recorrido cuenta todo lo que tiene un puesto, como su manual: dura más que una tarea.
+DURACION_RECORRIDO = {'minimo': 150, 'maximo': 600}
+
+
+def limites_de(guion: dict, formato: str) -> dict:
+    """Cuánto puede durar este video: lo del formato, o lo de un recorrido."""
+    return DURACION_RECORRIDO if guion.get('clase') == 'recorrido' else FORMATOS[formato]['duracion']
+
+
 def validar_guion(guion: dict) -> list[str]:
     """Lo que el formato fija y un guion no puede cambiar. Devuelve lo que no cumple."""
     faltas = []
@@ -320,6 +329,8 @@ def validar_guion(guion: dict) -> list[str]:
             faltas.append(f'el paso de la escena {n} necesita su rótulo y al menos una toma')
         if tipo == 'antes-despues' and (not e.get('antes') or not e.get('ahora', {}).get('captura')):
             faltas.append('«antes y después» necesita cómo estaba y la captura de cómo se ve ahora')
+    if guion.get('clase', 'tarea') not in ('tarea', 'recorrido'):
+        faltas.append(f"la clase es «tarea» o «recorrido» (el guion trae: {guion.get('clase')})")
     if not guion.get('tarea') or not guion.get('puesto'):
         faltas.append('faltan la tarea o el puesto: el título del video es la tarea')
     return faltas
@@ -441,7 +452,7 @@ def hacer(carpeta: Path, formato: str) -> bool:
     }
     (salida / 'linea.json').write_text(json.dumps(linea, ensure_ascii=False, indent=1) + '\n')
 
-    limites = FORMATOS[formato]['duracion']
+    limites = limites_de(guion, formato)
     print(f"  duración {duracion_total:.1f} s (el formato pide de {limites['minimo']} a {limites['maximo']} s)")
     if not limites['minimo'] <= duracion_total <= limites['maximo']:
         print('  FALLA: la duración se sale del formato: alargar o recortar el guion.')

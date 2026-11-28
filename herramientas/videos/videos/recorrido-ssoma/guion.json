@@ -1,0 +1,322 @@
+{
+  "id": "recorrido-ssoma",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene SSOMA",
+  "puesto": "SSOMA",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. SSOMA, reporte de seguridad, condición insegura, causa, acción correctiva, inspección, conforme, no conforme, charla, inducción, EPP, Almacén, plegadora, guarda, Maestranza, extintor.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "La seguridad de la planta, **con dueño y con fecha**",
+      "frases": [
+        "La seguridad de toda la planta, con un dueño y una fecha para cada corrección."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El riesgo se contaba en el pasillo",
+        "Las charlas y el EPP iban en papeles sueltos"
+      ],
+      "ahora": {
+        "captura": "01-cifras",
+        "resalte": "cifras",
+        "puntos": [
+          "Cada reporte con su causa y su corrección",
+          "Charlas y EPP de cada persona, al día"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, el riesgo se contaba en el pasillo, y las charlas y el equipo de protección iban en papeles sueltos.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada reporte tiene su causa y su corrección, y las charlas y el EPP de cada persona están al día.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tus cifras y tu menú",
+      "tomas": [
+        {
+          "captura": "01-cifras",
+          "resalte": "cifras"
+        },
+        {
+          "captura": "01-cifras",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Arriba de Reportes de seguridad tienes tres cifras: días sin accidentes, reportes abiertos y acciones vencidas.",
+        "Tu menú tiene Reportes de seguridad, Inspecciones de seguridad, Charlas e inducciones, y EPP por persona."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 1 de 5",
+      "rotulo": "Clasifica el reporte y anota la causa",
+      "tomas": [
+        {
+          "captura": "02-lista",
+          "resalte": "fila"
+        },
+        {
+          "captura": "03-ficha",
+          "resalte": "clasificar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-clasificar",
+          "resalte": "clase",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "04-clasificar",
+          "resalte": "causa",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Cualquier persona reporta desde su teléfono. Lo nuevo llega Por clasificar, primero en la lista.",
+        "Ábrelo y toca Clasificar.",
+        "Elige qué fue: accidente, incidente o condición insegura.",
+        "Y escribe la causa: por qué pasó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 1 de 5",
+      "rotulo": "Encarga la corrección",
+      "tomas": [
+        {
+          "captura": "05-accion",
+          "resalte": "descripcion"
+        },
+        {
+          "captura": "05-accion",
+          "resalte": "responsable",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "06-encargada",
+          "resalte": "accion",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Toca Agregar acción y escribe qué se tiene que hacer.",
+        "Elige al responsable y la fecha límite: le llega el aviso.",
+        "Él la cierra con fotos. Si la evidencia no basta, tú la reabres con una fecha nueva."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 2 de 5",
+      "rotulo": "Sigue las acciones correctivas",
+      "tomas": [
+        {
+          "captura": "07-acciones",
+          "resalte": "vencida"
+        },
+        {
+          "captura": "07-acciones",
+          "resalte": "cifras",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Acciones correctivas, las vencidas van arriba, con quién la tiene y desde cuándo.",
+        "Ábrela para reasignarla, cambiar su fecha o reabrirla. Cuando todas se cierran, el reporte se cierra solo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 3 de 5",
+      "rotulo": "Inspecciona un área",
+      "tomas": [
+        {
+          "captura": "08-inspecciones",
+          "resalte": "nueva"
+        },
+        {
+          "captura": "09-area-y-puntos",
+          "resalte": "area",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "09-area-y-puntos",
+          "resalte": "punto",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cuando recorres un área, entra a Inspecciones de seguridad y toca Nueva inspección.",
+        "Elige el área, la fecha y si fue planeada.",
+        "Marca cada punto de la lista: conforme, no conforme o no aplica."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 3 de 5",
+      "rotulo": "Lo no conforme nace con su acción",
+      "tomas": [
+        {
+          "captura": "10-no-conforme",
+          "resalte": "hallazgo"
+        },
+        {
+          "captura": "10-no-conforme",
+          "resalte": "que",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "11-inspeccion-registrada",
+          "resalte": "verde",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En cada punto no conforme, escribe qué encontraste,",
+        "qué se tiene que hacer, el responsable y la fecha.",
+        "Registra la inspección: su acción correctiva ya quedó encargada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 4 de 5",
+      "rotulo": "Registra la charla y sus asistentes",
+      "tomas": [
+        {
+          "captura": "12-charlas",
+          "resalte": "noAsistieron"
+        },
+        {
+          "captura": "13-charla",
+          "resalte": "tema",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "14-asistentes",
+          "resalte": "area",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "15-charla-registrada",
+          "resalte": "verde",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "En Charlas e inducciones ves quién no asistió a ninguna en el mes.",
+        "Toca Registrar charla: el tema, quién la dio y la fecha.",
+        "Marca a los asistentes, uno por uno o un área entera. Salen de la lista de RR. HH.",
+        "Pon la foto del grupo o de la hoja firmada, y registra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 5 de 5",
+      "rotulo": "Anota a quién se le entregó el EPP",
+      "tomas": [
+        {
+          "captura": "16-epp",
+          "resalte": "porAsignar"
+        },
+        {
+          "captura": "17-salidas",
+          "resalte": "asignar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "18-a-quien",
+          "resalte": "duracion",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "18-a-quien",
+          "resalte": "persona",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "En EPP por persona, la pantalla te avisa cuando Almacén entregó equipo que falta anotar.",
+        "En Salidas de Almacén, toca Anotar a quién.",
+        "Elige hasta cuándo dura: un mes, tres, seis o un año.",
+        "Marca a cada persona y su cantidad, y toca Anotar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 5 de 5",
+      "rotulo": "Renueva a tiempo",
+      "tomas": [
+        {
+          "captura": "19-por-renovar",
+          "resalte": "porRenovar"
+        }
+      ],
+      "frases": [
+        "En Por renovar sale lo vencido y lo que vence en quince días. Si no se renueva, toca No se renueva y escribe el motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "06-encargada",
+          "resalte": "accion"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: cerrar la acción. La cierra su responsable, con evidencia, y tú la revisas.",
+        "Los diagnósticos médicos no se guardan: solo si hubo atención médica y los días perdidos.",
+        "La salida del EPP la registra Almacén. Y nada se borra: se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ningún riesgo queda sin dueño",
+        "Cada persona con su charla y su EPP"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque ningún riesgo queda sin dueño,",
+        "y cada persona tiene su charla y su equipo de protección al día.",
+        "El sistema te guía; tú cuidas a la gente."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Clasifica y encarga la corrección",
+        "Inspecciona y da tus charlas",
+        "Anota el EPP de cada persona"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: clasifica cada reporte y encarga su corrección.",
+        "Dos: inspecciona las áreas y registra tus charlas.",
+        "Tres: anota el equipo de protección de cada persona."
+      ]
+    }
+  ]
+}

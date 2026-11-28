@@ -1,0 +1,294 @@
+{
+  "id": "recorrido-mantenimiento-de-unidades",
+  "clase": "recorrido",
+  "tarea": "Todo lo de las unidades de los clientes",
+  "puesto": "Mantenimiento de unidades",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Mantenimiento, OT de mantenimiento, requerimiento, RQ, reporte diario, bocinas, eje posterior, pernos, gasto operativo, Almacén, brocas, RR. HH.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada mantenimiento, **con su OT, su RQ y su reporte**",
+      "frases": [
+        "Cada mantenimiento de un cliente, con su OT, sus materiales y su reporte del día."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El material se pedía sin decir para qué unidad",
+        "Las horas no llegaban al costo de la OT"
+      ],
+      "ahora": {
+        "captura": "13-ultimo-reporte",
+        "resalte": "ultimo",
+        "puntos": [
+          "Todo se pide con el N.º de la OT",
+          "Las horas del reporte van a su costo"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, el material se pedía sin decir para qué unidad, y las horas no llegaban al costo de la OT.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora todo se pide con el número de la OT, y las horas del reporte van a su costo.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard te recuerda lo que falta: aquí, el reporte diario de hoy.",
+        "Tu menú tiene dos grupos. Este video es de Unidades de clientes: OT de mantenimiento, Reporte diario y Requerimientos. Aquí no hay montos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 1 de 4",
+      "rotulo": "Mira tus OT de mantenimiento",
+      "tomas": [
+        {
+          "captura": "02-lista",
+          "resalte": "menu"
+        },
+        {
+          "captura": "03-en-planta",
+          "resalte": "tarjeta",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-en-planta",
+          "resalte": "vehiculo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "02-lista",
+          "resalte": "espera",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Al empezar el día, entra a OT de mantenimiento. En Abiertas están las que Gerencia aprobó.",
+        "Cada tarjeta dice el cliente, la unidad, qué hay que hacer y la entrega comprometida.",
+        "Y si el vehículo ya está en la planta.",
+        "Esta otra espera el vehículo: lo registra Requerimientos cuando llega."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 2 de 4",
+      "rotulo": "Pide los materiales de la OT",
+      "tomas": [
+        {
+          "captura": "04-nuevo-rq",
+          "resalte": "nuevoRq"
+        },
+        {
+          "captura": "05-rq-para",
+          "resalte": "para",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-rq-para",
+          "resalte": "justificacion",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "06-rq-insumo",
+          "resalte": "insumo",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Si el trabajo necesita repuestos, toca Nuevo RQ en su tarjeta.",
+        "La ventana ya trae tu área y el número de la OT: el mantenimiento no lleva código interno.",
+        "Escribe para qué se necesita.",
+        "Y elige cada insumo del catálogo de Almacén, con su cantidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 2 de 4",
+      "rotulo": "Toca «Registrar y mandar a Almacén»",
+      "tomas": [
+        {
+          "captura": "06-rq-insumo",
+          "resalte": "enviar"
+        },
+        {
+          "captura": "07-rq-en-la-ot",
+          "resalte": "verde",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Registrar y mandar a Almacén.",
+        "Sale con su número, y la tarjeta de la OT lo muestra. Su avance lo sigues en Requerimientos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 3 de 4",
+      "rotulo": "Reporta el día",
+      "tomas": [
+        {
+          "captura": "08-reportar",
+          "resalte": "reportar"
+        },
+        {
+          "captura": "09-reporte",
+          "resalte": "codigo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "09-reporte",
+          "resalte": "asunto",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Al terminar la jornada, toca Reportar el día en la OT donde se trabajó.",
+        "El reporte ya trae el número de la OT.",
+        "Escribe el asunto y una breve descripción de lo que se hizo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 3 de 4",
+      "rotulo": "La tarea, su avance y tu gente",
+      "tomas": [
+        {
+          "captura": "10-trabajo",
+          "resalte": "tarea"
+        },
+        {
+          "captura": "10-trabajo",
+          "resalte": "avance",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "11-personal",
+          "resalte": "persona",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "12-subir",
+          "resalte": "subir",
+          "desdeFrase": 3
+        },
+        {
+          "captura": "13-ultimo-reporte",
+          "resalte": "ultimo",
+          "desdeFrase": 4
+        }
+      ],
+      "frases": [
+        "Anota la tarea,",
+        "y en cuánto va.",
+        "Elige a cada persona y sus horas. Solo salen las que RR. HH. registró en Mantenimiento.",
+        "Pon las fotos y toca Subir reporte. Lo validan Gerencia y RR. HH.",
+        "La tarjeta dice que el último reporte es de hoy."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 4 de 4",
+      "rotulo": "Pide lo que el área necesita para trabajar",
+      "tomas": [
+        {
+          "captura": "14-para-el-area",
+          "resalte": "area"
+        },
+        {
+          "captura": "14-para-el-area",
+          "resalte": "justificacion",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "15-gasto-operativo",
+          "resalte": "insignia",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "15-gasto-operativo",
+          "resalte": "gasto",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Si lo que falta no es para una unidad, en Requerimientos toca Nuevo requerimiento y elige Para Mantenimiento, gasto operativo.",
+        "Escribe para qué lo necesita el área, y agrega cada insumo.",
+        "Su tarjeta dice Gasto operativo: no se carga a ninguna OT.",
+        "Lo que salió para tu área lo ves en Gasto operativo, mes por mes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-lista",
+          "resalte": "espera"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: crear la OT ni darla por terminada. Lo hace Administración.",
+        "El ingreso del vehículo lo registra Requerimientos, y el reporte diario lo validan Gerencia y RR. HH.",
+        "Y en estas pantallas no ves montos."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada OT sabe cuánto costó",
+        "Cada unidad lleva solo lo suyo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada OT sabe cuánto material y cuántas horas llevó,",
+        "y cada unidad lleva solo lo suyo.",
+        "El sistema te guía; tú dejas cada unidad lista."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Pide con el N.º de la OT",
+        "Reporta cada día",
+        "Lo del área, como gasto operativo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: pide los materiales con el número de la OT.",
+        "Dos: reporta cada día lo trabajado, con tu gente y sus horas.",
+        "Tres: lo que el área necesita, pídelo como gasto operativo."
+      ]
+    }
+  ]
+}

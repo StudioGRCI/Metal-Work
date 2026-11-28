@@ -1,0 +1,297 @@
+{
+  "id": "recorrido-calidad",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Calidad",
+  "puesto": "Calidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Calidad, inspección, conforme, no conforme, observación, Maestranza, levantar, volver a observar, reclamo de garantía, causa, RG, código interno, seguimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada observación, **hasta que quede corregida**",
+      "frases": [
+        "Que cada observación de calidad llegue al área y vuelva corregida."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La observación se decía de palabra",
+        "Nadie sabía si se corrigió"
+      ],
+      "ahora": {
+        "captura": "07-lista",
+        "resalte": "fila",
+        "puntos": [
+          "Cada observación le llega al área",
+          "Tú la levantas cuando quedó bien"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, la observación se decía de palabra, y nadie sabía si se había corregido.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada observación le llega al área, y tú la levantas cuando quedó bien.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "00-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "00-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al entrar, tu Dashboard dice qué te toca: aquí, un reclamo de garantía que espera su causa.",
+        "Tu menú tiene Inspecciones de calidad y Garantías. Seguimiento por código y Órdenes de trabajo son para consultar, sin montos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 1 de 3",
+      "rotulo": "Registra una inspección",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "registrar"
+        },
+        {
+          "captura": "02-codigo",
+          "resalte": "codigo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-etapa",
+          "resalte": "etapa",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En Inspecciones de calidad, toca Registrar inspección.",
+        "Elige el código interno que revisaste.",
+        "Y la etapa: dice qué área la hizo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 1 de 3",
+      "rotulo": "Conforme o no conforme, con su foto",
+      "tomas": [
+        {
+          "captura": "04-resultado",
+          "resalte": "ambos"
+        },
+        {
+          "captura": "05-observacion",
+          "resalte": "observacion",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-observacion",
+          "resalte": "enviar",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "06-registrada",
+          "resalte": "verde",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Marca el resultado. Conforme queda anotado y no le llega nada al área.",
+        "Si es no conforme, escribe qué está mal y pon la foto de lo observado.",
+        "Toca Registrar.",
+        "Al área le llega el aviso en su campana. La etapa siguiente no se detiene."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 2 de 3",
+      "rotulo": "Revisa lo que el área corrigió",
+      "tomas": [
+        {
+          "captura": "07-lista",
+          "resalte": "fila"
+        },
+        {
+          "captura": "09-recorrido",
+          "resalte": "nota",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "08-corregida",
+          "resalte": "levantar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "La observación espera en Abiertas, Por corregir, desde el día que la registraste.",
+        "Cuando el área la corrige, te lo dice en el recorrido, con su nota y su foto.",
+        "Ve a revisar el trabajo, y decide."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 2 de 3",
+      "rotulo": "Levántala o vuelve a observarla",
+      "tomas": [
+        {
+          "captura": "08-corregida",
+          "resalte": "levantar"
+        },
+        {
+          "captura": "08-corregida",
+          "resalte": "deNuevo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "10-levantar",
+          "resalte": "enviar",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "11-levantada",
+          "resalte": "anular",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Si quedó bien, toca Levantar.",
+        "Si no, Volver a observar, y escribe qué falta: vuelve al área.",
+        "Al levantarla, la observación se cierra.",
+        "Una inspección registrada por error no se borra: se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 3 de 3",
+      "rotulo": "Anota la causa del reclamo de garantía",
+      "tomas": [
+        {
+          "captura": "12-garantias",
+          "resalte": "fila"
+        },
+        {
+          "captura": "13-reclamo",
+          "resalte": "causa",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "14-causa",
+          "resalte": "causa",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "14-causa",
+          "resalte": "detalle",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Cuando Administración da por terminada una garantía, te llega el reclamo en Garantías.",
+        "Ábrelo y toca Anotar la causa.",
+        "Elige la causa: fabricación, material, montaje, uso del cliente, desgaste u otra.",
+        "Escribe qué pasó: qué falló y por qué."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 3 de 3",
+      "rotulo": "Toca «Anotar y cerrar»",
+      "tomas": [
+        {
+          "captura": "15-cerrar",
+          "resalte": "enviar"
+        },
+        {
+          "captura": "16-cerrado",
+          "resalte": "causa",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Anotar y cerrar.",
+        "El reclamo queda cerrado con su causa, y ya no se cambia. A quien lo registró le llega el aviso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para consultar",
+      "rotulo": "Seguimiento por código",
+      "tomas": [
+        {
+          "captura": "17-seguimiento",
+          "resalte": "menu"
+        }
+      ],
+      "frases": [
+        "En Seguimiento por código ves en qué etapa va cada unidad, para saber qué revisar.",
+        "Y en Órdenes de trabajo consultas cada OT. En ninguna de las dos ves montos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "11-levantada",
+          "resalte": "anular"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: corregir el trabajo. Lo corrige el área y lo marca corregido.",
+        "La observación no detiene la etapa siguiente, y la OT de garantía la abre Administración.",
+        "Y nada se borra: una inspección mal registrada se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ninguna observación se pierde",
+        "Se ve qué causa se repite"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque ninguna observación se pierde en el camino,",
+        "y con las causas anotadas se ve qué falla se repite.",
+        "El sistema te guía; tú cuidas lo que sale del taller."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Registra cada inspección",
+        "Levanta lo que quedó bien",
+        "Anota la causa de cada garantía"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: registra cada inspección, con su foto si hay algo mal.",
+        "Dos: levanta lo que quedó bien, o vuelve a observarlo.",
+        "Tres: anota la causa de cada garantía terminada."
+      ]
+    }
+  ]
+}

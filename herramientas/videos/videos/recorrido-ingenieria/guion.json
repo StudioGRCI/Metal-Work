@@ -1,0 +1,265 @@
+{
+  "id": "recorrido-ingenieria",
+  "clase": "recorrido",
+  "tarea": "Todo lo que le llega a Ingeniería",
+  "puesto": "Ingeniería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Ingeniería, Diseño, Calidad, observación, marcar corregido, SSOMA, acción correctiva, evidencia, avería, laptop, plotter, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Lo que llega a Ingeniería, **en la cuenta de Diseño**",
+      "frases": [
+        "Todo lo que le llega al área de Ingeniería, en la misma cuenta de Diseño."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Ingeniería no tenía a quién avisarle",
+        "Los avisos del área se perdían"
+      ],
+      "ahora": {
+        "captura": "01-dashboard",
+        "resalte": "teToca",
+        "puntos": [
+          "La cuenta de Diseño responde por Ingeniería",
+          "Cada aviso llega a «Te toca»"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, Ingeniería no tenía cuenta, y los avisos de esa área se perdían.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora la cuenta de Diseño responde también por Ingeniería, y cada aviso llega a Te toca.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu menú de siempre, con lo nuevo",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard dice qué te toca: los planos, la observación de Calidad y la acción correctiva que te encargó SSOMA.",
+        "El menú es el de Diseño e Ingeniería de siempre: planos, materiales, etapas, DXF e informe semanal. Se suma Observaciones de calidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 1 de 3",
+      "rotulo": "Recibe la observación de Calidad",
+      "tomas": [
+        {
+          "captura": "02-campana",
+          "resalte": "aviso"
+        },
+        {
+          "captura": "03-lista",
+          "resalte": "fila",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-observacion",
+          "resalte": "que",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cuando Calidad deja algo no conforme en una etapa de Ingeniería, te avisa la campana.",
+        "Entra a Observaciones de calidad: en Por corregir está lo que espera a tu área.",
+        "Ábrela y lee qué está no conforme."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 1 de 3",
+      "rotulo": "Corrige y toca «Marcar corregido»",
+      "tomas": [
+        {
+          "captura": "04-observacion",
+          "resalte": "marcar"
+        },
+        {
+          "captura": "05-nota",
+          "resalte": "nota",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "06-por-revisar",
+          "resalte": "estado",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Corrige el trabajo y toca Marcar corregido.",
+        "Escribe qué se hizo, o pon una foto.",
+        "Vuelve a Calidad, que la levanta o la vuelve a observar. La etapa siguiente no se detiene."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 2 de 3",
+      "rotulo": "Tus acciones correctivas de SSOMA",
+      "tomas": [
+        {
+          "captura": "07-tus-acciones",
+          "resalte": "tus"
+        },
+        {
+          "captura": "08-accion",
+          "resalte": "que",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cuando SSOMA te encarga una corrección, la ves en Reportar incidente, arriba, en Tus acciones correctivas.",
+        "Ábrela: dice qué se tiene que hacer y hasta cuándo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 2 de 3",
+      "rotulo": "Ciérrala con evidencia",
+      "tomas": [
+        {
+          "captura": "08-accion",
+          "resalte": "conEvidencia"
+        },
+        {
+          "captura": "09-evidencia",
+          "resalte": "hecho",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "10-cerrada",
+          "resalte": "hecho",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cuando esté hecho, toca Cerrar con evidencia.",
+        "Escribe qué se hizo y pon de una a cuatro fotos.",
+        "SSOMA la revisa. Si la evidencia no basta, la reabre con una fecha nueva."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 3 de 3",
+      "rotulo": "Reporta la avería de un equipo del área",
+      "tomas": [
+        {
+          "captura": "11-averias",
+          "resalte": "reportar"
+        },
+        {
+          "captura": "12-reporte",
+          "resalte": "equipo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "12-reporte",
+          "resalte": "falla",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "12b-enviar",
+          "resalte": "enviar",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Si un equipo del área falla, como una laptop o el plotter, toca Reportar avería.",
+        "Elige el equipo,",
+        "y cuenta qué hace.",
+        "Toca Enviar el reporte: le llega a Mantenimiento."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 3 de 3",
+      "rotulo": "Confirma si quedó bien",
+      "tomas": [
+        {
+          "captura": "13-quedo-bien",
+          "resalte": "trabajo"
+        },
+        {
+          "captura": "14-confirmar",
+          "resalte": "si",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cuando Mantenimiento la cierra, ves qué se hizo. Prueba el equipo y toca Quedó bien.",
+        "Di si quedó bien o si sigue fallando. Si quien la reportó ya no tiene cuenta, esto te toca a ti como responsable del área."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "06-por-revisar",
+          "resalte": "estado"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: levantar la observación. La levanta Calidad cuando revisa tu corrección.",
+        "Asignar al responsable de un área lo hace el administrador del sistema, en Configuración.",
+        "Y no hay un menú aparte de Ingeniería: todo llega a la cuenta de Diseño.",
+        "Si un día Ingeniería tiene su propia persona, se le asigna su cuenta y los avisos le llegan a ella."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Nada de Ingeniería se queda sin dueño",
+        "Cada corrección queda con su evidencia"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque nada de Ingeniería se queda sin dueño,",
+        "y cada corrección queda con su evidencia.",
+        "El sistema te guía; tú respondes por tu área."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Corrige lo que observó Calidad",
+        "Cierra con evidencia lo de SSOMA",
+        "Confirma las averías del área"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: corrige lo que observó Calidad y márcalo corregido.",
+        "Dos: cierra con evidencia lo que te encargó SSOMA.",
+        "Tres: reporta y confirma las averías de tu área."
+      ]
+    }
+  ]
+}

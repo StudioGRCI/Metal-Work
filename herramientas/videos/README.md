@@ -22,6 +22,16 @@ pide por su nombre.
 **Un video por tarea, no por puesto.** El título es la tarea («Cómo pedir un
 RQ»). Si un cambio toca a varios puestos, un video por puesto y por tarea.
 
+**Y uno por puesto, el recorrido, cuando se pide «todo lo del usuario».** DKS lo
+pidió el 28/11/2026 («videos que expliquen todo lo que contiene el usuario, no
+solo el proceso, igual que los manuales»). Un recorrido lleva `"clase":
+"recorrido"` en su guion y sigue su manual: lo que tiene (Dashboard y menú),
+cada tarea del manual (`"insignia": "Tarea 2 de 5"` en el paso, en vez de
+«Paso 2 de 9»), lo que no le toca, por qué importa y el cierre. Dura de 150 a
+600 s, no de 1 a 2 min. Si la tarea la hacen varios puestos (Garantías:
+Ventas, Administración y Calidad), `cambiarA(cuenta)` de `captura.mjs` entra
+con la cuenta de prueba del siguiente y las capturas siguen.
+
 Todo video tiene estas seis partes, en este orden. La plantilla las arma, y
 `voz.py` y `revisar.py` no dejan pasar un guion al que le falte una, que las
 traiga en otro orden, que cierre con otra cantidad de puntos o que use otra voz:

@@ -196,7 +196,7 @@ export function unirCajas(cajas: Caja[]): Caja | null {
 // -------------------------------------------------------------------- rótulo
 
 /** El rótulo corto de cada paso, debajo de la pantalla: el número y qué hacer. */
-export function Rotulo({ paso, total, texto }: { paso: number; total: number; texto: string }) {
+export function Rotulo({ paso, total, texto, insignia }: { paso: number; total: number; texto: string; insignia?: string }) {
   const m = useMedidas()
   const cuadro = useCurrentFrame()
   const { fps } = useVideoConfig()
@@ -242,7 +242,7 @@ export function Rotulo({ paso, total, texto }: { paso: number; total: number; te
             whiteSpace: 'nowrap',
           }}
         >
-          Paso {paso} de {total}
+          {insignia ?? `Paso ${paso} de ${total}`}
         </span>
         <span style={{ fontFamily: LETRA.texto, fontWeight: 700, fontSize: letra, lineHeight: 1.15, color: COLOR.texto, textWrap: 'balance' } as React.CSSProperties}>{texto}</span>
       </div>

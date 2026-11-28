@@ -1,0 +1,251 @@
+{
+  "id": "recorrido-mantenimiento-de-equipos",
+  "clase": "recorrido",
+  "tarea": "Todo lo de equipos y averías",
+  "puesto": "Mantenimiento de equipos",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Mantenimiento, equipos, padrón, avería, AV, diagnóstico, relé térmico, inversora, MS-03, horas parado, RQ, operativo, parado.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada máquina de la planta, **con su historia de averías**",
+      "frases": [
+        "Cada máquina de la planta, con su estado y su historia de averías."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La avería se avisaba a gritos",
+        "Nadie sabía qué máquina fallaba más"
+      ],
+      "ahora": {
+        "captura": "11-historia",
+        "resalte": "averia",
+        "puntos": [
+          "Cada avería llega a tu bandeja",
+          "Cada equipo guarda su historia"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, la avería se avisaba a gritos, y nadie sabía qué máquina fallaba más.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada avería llega a tu bandeja, y cada equipo guarda su historia.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard dice qué te toca: aquí, una avería por atender.",
+        "Tu menú tiene dos grupos: Unidades de clientes, y Mantenimiento, con Averías, Equipos y Gasto operativo. Este video es del segundo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 1 de 3",
+      "rotulo": "Lleva el padrón de equipos",
+      "tomas": [
+        {
+          "captura": "02-padron",
+          "resalte": "menu"
+        },
+        {
+          "captura": "03-botones",
+          "resalte": "fila",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-botones",
+          "resalte": "estado",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "03-botones",
+          "resalte": "cargo",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "En Equipos está el padrón de máquinas y herramientas, con los parados de hoy y los que más fallan.",
+        "Cada equipo dice su área, quién lo tiene y su estado.",
+        "Con Estado lo marcas operativo, con observación o parado. Con Editar corriges sus datos y su área.",
+        "Y con A cargo de, quién lo tiene."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 1 de 3",
+      "rotulo": "Da de alta un equipo nuevo",
+      "tomas": [
+        {
+          "captura": "02-padron",
+          "resalte": "nuevo"
+        },
+        {
+          "captura": "04-nuevo",
+          "resalte": "categoria",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-nuevo",
+          "resalte": "codigo",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cuando llega uno nuevo, toca Nuevo equipo.",
+        "Elige su categoría,",
+        "y el sistema propone el código que sigue. Un equipo no se borra: si deja de usarse, se da de baja con su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 2 de 3",
+      "rotulo": "Atiende la avería",
+      "tomas": [
+        {
+          "captura": "05-bandeja",
+          "resalte": "fila"
+        },
+        {
+          "captura": "06-ficha",
+          "resalte": "falla",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "07-diagnostico",
+          "resalte": "diagnostico",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En Averías, Por atender, van arriba las que detienen el trabajo o son un riesgo para las personas.",
+        "Abre el reporte y revisa el equipo.",
+        "Toca Atender y escribe tu diagnóstico."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 2 de 3",
+      "rotulo": "Enlaza el RQ y ciérrala",
+      "tomas": [
+        {
+          "captura": "08-en-atencion",
+          "resalte": "enlazar"
+        },
+        {
+          "captura": "08-en-atencion",
+          "resalte": "cerrar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "09-trabajo",
+          "resalte": "trabajo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "10-cerrada",
+          "resalte": "verde",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Si necesitas repuestos, pídelos con un RQ y toca Enlazar RQ: quien reportó ve cómo va, sin precios.",
+        "Al terminar, toca Cerrar la avería.",
+        "Escribe el trabajo hecho y las horas que estuvo parado.",
+        "El equipo vuelve a operativo, y quien la reportó confirma si quedó bien."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 3 de 3",
+      "rotulo": "Lee la historia del equipo",
+      "tomas": [
+        {
+          "captura": "11-historia",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "11-historia",
+          "resalte": "averia",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca el código de un equipo para ver su historia: cuántas averías tuvo, cuánto estuvo parado y cuáles se repiten.",
+        "Abajo está cada reporte, con lo que hizo Mantenimiento. Si alguien dice que no quedó bien, vuelve a tu bandeja."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "10-cerrada",
+          "resalte": "verde"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: confirmar que el equipo quedó bien. Lo confirma quien reportó la avería.",
+        "Si quien la reportó ya no tiene cuenta, la confirma el responsable de su área, o tú desde Quedaron bien.",
+        "Comprar el repuesto tampoco: se pide con un RQ, como siempre.",
+        "Y nada se borra: el equipo se da de baja y el reporte se anula, cada uno con su motivo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ninguna avería se queda sin atender",
+        "Se ve qué equipo conviene cambiar"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque ninguna avería se queda sin atender,",
+        "y con la historia de cada equipo se ve cuál conviene cambiar.",
+        "El sistema te guía; tú mantienes la planta trabajando."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Lleva el padrón al día",
+        "Atiende y cierra cada avería",
+        "Mira la historia de cada equipo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: lleva el padrón de equipos al día.",
+        "Dos: atiende y cierra cada avería, con su diagnóstico y su trabajo hecho.",
+        "Tres: mira la historia de cada equipo."
+      ]
+    }
+  ]
+}
