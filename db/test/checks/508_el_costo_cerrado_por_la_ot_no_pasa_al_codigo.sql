@@ -1,15 +1,16 @@
 \set ON_ERROR_STOP on
 -- Un costo cerrado no cambia de lado (migración 20261128160000).
 --
--- Administración cierra en la OT el costo de la OT A (fabricación, del taller
--- y sin cliente, en una unidad sin código). Y el código QA_508_K tiene su costo
--- cerrado en Códigos internos, como el de la garantía G («OT 9524-2099»).
+-- Administración cierra en la OT el costo de la OT A (fabricación, en una
+-- unidad sin código). Y el código QA_508_K tiene su costo cerrado en Códigos
+-- internos, como el de la garantía G («OT 9524-2099»). La OT T la abrió el
+-- taller sin cliente, en una unidad cuya placa ese cliente ya tiene con código.
 -- Se intenta cambiarlas de lado por cada puerta, cada una con el puesto que de
 -- verdad la usa y su rol real:
 --   1. Diseño le pone código interno a la unidad de A             → la rechaza
 --   2. Administración cambia A a mantenimiento                    → la rechaza
---   3. Administración le pone cliente a A y la OT pasa a la unidad
---      con código de ese cliente (`poner_cliente_a_orden`)        → la rechaza
+--   3. Administración cierra en la OT el costo de T, sin cliente: al
+--      ponérselo pasaría a la unidad con código              → la rechaza
 --   4. Administración le pone código desde Editar OT
 --      (`editar_ot_con_historial`)                                → la rechaza
 --   5. Diseño le quita el código QA_508_K a su unidad             → la rechaza
@@ -19,6 +20,8 @@
 --   8. Diseño le pone código a la unidad de B, que no tiene cierre
 --   9. Administración cambia la descripción de A
 --  10. Con el código QA_508_K reabierto, Diseño sí le cambia el código
+--  11. Administración le pone cliente a T (`poner_cliente_a_orden`) y la
+--      OT pasa a la unidad con código: no quedó sin salida
 -- Cada rechazo se compara con su mensaje exacto: si otra regla cortara antes,
 -- este check no probaría la suya.
 begin;
@@ -34,6 +37,8 @@ select set_config('prueba.c.a', gen_random_uuid()::text, true);
 select set_config('prueba.c.b', gen_random_uuid()::text, true);
 select set_config('prueba.c.k', gen_random_uuid()::text, true);
 select set_config('prueba.c.g', gen_random_uuid()::text, true);
+select set_config('prueba.c.t', gen_random_uuid()::text, true);
+select set_config('prueba.c.u_t', gen_random_uuid()::text, true);
 select set_config('prueba.c.u_a', gen_random_uuid()::text, true);
 select set_config('prueba.c.u_b', gen_random_uuid()::text, true);
 select set_config('prueba.c.u_k', gen_random_uuid()::text, true);
@@ -48,6 +53,8 @@ declare
   v_b uuid := current_setting('prueba.c.b')::uuid;
   v_k uuid := current_setting('prueba.c.k')::uuid;
   v_g uuid := current_setting('prueba.c.g')::uuid;
+  v_t uuid := current_setting('prueba.c.t')::uuid;
+  v_u_t uuid := current_setting('prueba.c.u_t')::uuid;
   v_u_a uuid := current_setting('prueba.c.u_a')::uuid;
   v_u_b uuid := current_setting('prueba.c.u_b')::uuid;
   v_u_k uuid := current_setting('prueba.c.u_k')::uuid;
@@ -60,16 +67,18 @@ begin
   insert into public.clientes (id, tipo_documento, numero_documento, razon_social)
   values (v_cliente, 'RUC', '20990000508', 'QA COSTO CERRADO');
 
-  -- La unidad de A es del taller (sin cliente); la del cliente con la misma
-  -- placa tiene código: «poner cliente» pasaría A a esa unidad.
+  -- La unidad de T es del taller (sin cliente); la del cliente con la misma
+  -- placa tiene código: «poner cliente» pasa T a esa unidad.
   insert into public.unidades (id, cliente_id, placa, codigo_interno)
-  values (v_u_a, null, 'QA5-081', null),
+  values (v_u_a, v_cliente, 'QA5-080', null),
+         (v_u_t, null, 'QA5-081', null),
          (v_u_b, v_cliente, 'QA5-082', null),
          (v_u_codigo, v_cliente, 'QA5-081', 'QA_508_CODIGO'),
          (v_u_k, v_cliente, 'QA5-084', 'QA_508_K');
 
   insert into public.ordenes_trabajo (id, numero, cliente_id, sede_id, unidad_id, tipo_trabajo, prioridad, descripcion, estado, fecha_registro, fecha_entrega_comprometida, abierta_en_taller)
-  values (v_a, '9521-2099', null, v_sede, v_u_a, 'FABRICACION', 'NORMAL', 'ORDEN QA CERRADA EN LA OT', 'TERMINADA', current_date, current_date, true),
+  values (v_a, '9521-2099', v_cliente, v_sede, v_u_a, 'FABRICACION', 'NORMAL', 'ORDEN QA CERRADA EN LA OT', 'TERMINADA', current_date, current_date, false),
+         (v_t, '9525-2099', null, v_sede, v_u_t, 'REPARACION', 'NORMAL', 'ORDEN QA DEL TALLER SIN CLIENTE', 'TERMINADA', current_date, current_date, true),
          (v_b, '9522-2099', v_cliente, v_sede, v_u_b, 'FABRICACION', 'NORMAL', 'ORDEN QA SIN CIERRE', 'TERMINADA', current_date, current_date, false),
          (v_k, '9523-2099', v_cliente, v_sede, v_u_k, 'FABRICACION', 'NORMAL', 'ORDEN QA DEL CODIGO CERRADO', 'TERMINADA', current_date, current_date, false),
          (v_g, '9524-2099', v_cliente, v_sede, null, 'GARANTIA', 'NORMAL', 'ORDEN QA DE GARANTIA CERRADA', 'TERMINADA', current_date, current_date, false);
@@ -77,7 +86,7 @@ begin
   insert into public.ot_gastos_areas (id, orden_id, area_id, tipo, descripcion, fecha, monto, moneda, comprobante_ruta, comprobante_nombre, estado, revisado_por, revisado_en)
   select g.id, g.o, v_mtz, 'SERVICIO', 'Servicio QA del cierre', current_date, 500, 'PEN',
          'ot/' || g.o || '/gastos/' || g.id || '.pdf', 'F-QA-508.pdf', 'APROBADO', v_quien, now()
-    from (select gen_random_uuid() as id, o from unnest(array[v_a, v_b]) as o) g;
+    from (select gen_random_uuid() as id, o from unnest(array[v_a, v_b, v_t]) as o) g;
 
   -- Los dos códigos con el costo cerrado en Códigos internos, como lo deja
   -- `cerrar_costeo_codigo` (el código, normalizado).
@@ -132,8 +141,8 @@ begin
        'La OT 9521-2099 de esta unidad ya tiene el costo cerrado en la OT: la unidad no puede tomar el código QA_508 NUEVO.'),
       ('2', 'oficina', format('update public.ordenes_trabajo set tipo_trabajo = %L where id = %L', 'MANTENIMIENTO', v_a),
        'La OT 9521-2099 ya tiene el costo cerrado en la OT: no puede pasar a un tipo de trabajo ni a una unidad que se costean por código.'),
-      ('3', 'oficina', format('select public.poner_cliente_a_orden(%L, %L)', v_a, current_setting('prueba.c.cliente')),
-       'La OT 9521-2099 ya tiene el costo cerrado en la OT: no puede pasar a un tipo de trabajo ni a una unidad que se costean por código.'),
+      ('3', 'oficina', format('select public.cerrar_costo_ot(%L, %L)', current_setting('prueba.c.t'), 'Cierre QA sin cliente'),
+       'La OT 9525-2099 todavía no tiene cliente: ponle su cliente antes de cerrar el costo.'),
       ('4', 'oficina', format('select public.editar_ot_con_historial(%L, %L, %L::jsonb, %L)', v_a, v_ot_version,
          jsonb_build_object('descripcion', 'ORDEN QA CERRADA EN LA OT', 'prioridad', 'NORMAL',
            'fecha_entrega_comprometida', current_date::text, 'codigo_interno', 'QA_508_EDITAR',
@@ -160,8 +169,10 @@ begin
   end loop;
 
   select count(*) into v_n from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
-   where o.id = v_a and o.tipo_trabajo::text = 'FABRICACION' and o.unidad_id = v_u_a and o.cliente_id is null and u.codigo_interno is null;
-  perform test.afirmar(v_n = 1, 'la OT A sigue de fabricación, sin cliente, en su unidad y sin código');
+   where o.id = v_a and o.tipo_trabajo::text = 'FABRICACION' and o.unidad_id = v_u_a and u.codigo_interno is null;
+  perform test.afirmar(v_n = 1, 'la OT A sigue de fabricación, en su unidad y sin código');
+  select count(*) into v_n from public.ot_cierres_costo where orden_id = current_setting('prueba.c.t')::uuid;
+  perform test.afirmar(v_n = 0, format('la OT T, sin cliente, no quedó cerrada (hay %s)', v_n));
 
   -- Y la OT del código cerrado sigue sin cerrarse en la OT.
   perform test.como_usuario(v_oficina);
@@ -214,6 +225,16 @@ begin
   get diagnostics v_n = row_count;
   reset role;
   perform test.afirmar(v_n = 1, format('reabierto el código, Diseño se lo cambia a su unidad (afectó %s)', v_n));
+
+  -- 11. T recibe su cliente y pasa a la unidad con código de ese cliente.
+  perform test.como_usuario(v_oficina);
+  set local role authenticated;
+  perform public.poner_cliente_a_orden(current_setting('prueba.c.t')::uuid, current_setting('prueba.c.cliente')::uuid);
+  reset role;
+  select count(*) into v_n from public.ordenes_trabajo
+   where id = current_setting('prueba.c.t')::uuid and cliente_id = current_setting('prueba.c.cliente')::uuid
+     and unidad_id = current_setting('prueba.c.u_codigo')::uuid;
+  perform test.afirmar(v_n = 1, 'Administración le pone cliente a T y pasa a la unidad con código de su cliente');
 end;
 $test$;
 

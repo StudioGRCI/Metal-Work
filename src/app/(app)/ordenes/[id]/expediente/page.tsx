@@ -663,6 +663,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
                 estado={orden.estado}
                 ordenId={orden.id}
                 puedeCerrar={puedeCerrarCosto}
+                sinCliente={!orden.cliente_id}
                 pendientes={composicion.sinPrecio + enSoles.sinCambio}
               />
               {expediente.costo.lineas.length > 0 && <DetalleDelCosto lineas={expediente.costo.lineas} />}
@@ -1310,6 +1311,7 @@ function CierreDelCosto({
   estado,
   ordenId,
   puedeCerrar,
+  sinCliente,
   pendientes,
 }: {
   cierre: NonNullable<Expediente['costo']>['cierre']
@@ -1317,6 +1319,7 @@ function CierreDelCosto({
   estado: string
   ordenId: string
   puedeCerrar: boolean
+  sinCliente: boolean
   pendientes: number
 }) {
   if (cierre) {
@@ -1339,6 +1342,15 @@ function CierreDelCosto({
   }
   const termino = (ESTADOS_DE_COSTO_CERRABLE as readonly string[]).includes(estado)
   if (!termino || !puedeCerrar) return null
+  // Al ponerle cliente puede pasar a la unidad con código de ese cliente: la
+  // base no la cierra antes (20261128160000).
+  if (sinCliente) {
+    return (
+      <p className="text-sm text-texto-suave print:hidden">
+        El costo se podrá cerrar cuando la OT tenga su cliente.
+      </p>
+    )
+  }
   if (pendientes > 0) {
     return (
       <p className="text-sm text-texto-suave print:hidden">

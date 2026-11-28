@@ -32,6 +32,12 @@
 -- sola función, `codigo_de_costeo_de_la_ot`, que ahora usa también
 -- `cerrar_costo_ot`.
 --
+-- Y una OT que abrió el taller sin cliente ya no se cierra hasta tenerlo: al
+-- ponerle cliente puede pasar a la unidad con código que ese cliente ya tiene
+-- (un vehículo que Metal Work fabricó y vuelve a reparación), y con el costo
+-- cerrado en la OT quedaría sin poder recibir su cliente nunca. Lo encontró
+-- también la auditoría de este cambio. En producción no hay OT sin cliente.
+--
 -- `cerrar_costo_ot` leía el código de la unidad sin bloquearla: si alguien le
 -- cambiaba el código a la vez, cerraba con el de antes (la auditoría lo
 -- reprodujo con dos sesiones). Ahora bloquea la OT y después lee la unidad con
@@ -54,7 +60,7 @@ begin
   select md5(replace(p.prosrc, E'\r', '')) into v_md5
     from pg_proc p
    where p.oid = 'public.cerrar_costo_ot(uuid,text)'::regprocedure;
-  if v_md5 not in ('9497829153e58213448cd819b48143ce', '3988af07404c2cdd867ff480432b1e26') then
+  if v_md5 not in ('9497829153e58213448cd819b48143ce', 'd682fb105df82f7d7fcae6543545b886') then
     raise exception 'cerrar_costo_ot cambió fuera del repositorio (md5 %): revisarla antes de reemplazarla.', v_md5;
   end if;
 end;
@@ -87,6 +93,7 @@ declare
   v_numero text;
   v_tipo text;
   v_unidad uuid;
+  v_cliente uuid;
   v_codigo_unidad text;
   v_sin_precio integer;
   v_sin_cambio integer;
@@ -104,8 +111,8 @@ begin
       using errcode = 'insufficient_privilege';
   end if;
 
-  select o.estado::text, o.numero, o.tipo_trabajo::text, o.unidad_id
-    into v_estado, v_numero, v_tipo, v_unidad
+  select o.estado::text, o.numero, o.tipo_trabajo::text, o.unidad_id, o.cliente_id
+    into v_estado, v_numero, v_tipo, v_unidad, v_cliente
     from public.ordenes_trabajo o
    where o.id = p_orden
      for update;
@@ -129,6 +136,13 @@ begin
   end if;
   if exists (select 1 from public.ot_cierres_costo c where c.orden_id = p_orden) then
     raise exception 'El costo de la OT % ya está cerrado.', v_numero;
+  end if;
+  -- La OT que abrió el taller sin cliente puede pasar, al ponérselo, a la unidad
+  -- con código que ese cliente ya tiene: hasta saber de quién es, no se sabe de
+  -- qué lado se cierra (20261128160000).
+  if v_cliente is null then
+    raise exception 'La OT % todavía no tiene cliente: ponle su cliente antes de cerrar el costo.', v_numero
+      using errcode = 'check_violation';
   end if;
 
   select count(*) filter (where s.fuente = 'MATERIALES_SIN_PRECIO'),
@@ -164,7 +178,7 @@ end;
 $function$;
 
 comment on function public.cerrar_costo_ot(uuid, text) is
-  'Congela el costo en soles de una OT terminada que se costea por la OT (sin código interno, o con PLANTA). La que se costea por su código se cierra en Códigos internos (20261128150000). Lo cierra quien controla el costo (costos.controlar_ot u ordenes.editar) y además lo ve (costos.ver): Costos y Materiales y Administración (20261128100000). Bloquea la OT y después su unidad, para que un cambio de código a la vez no se cruce (20261128160000).';
+  'Congela el costo en soles de una OT terminada que se costea por la OT (sin código interno, o con PLANTA). La que se costea por su código se cierra en Códigos internos (20261128150000). Lo cierra quien controla el costo (costos.controlar_ot u ordenes.editar) y además lo ve (costos.ver): Costos y Materiales y Administración (20261128100000). Bloquea la OT y después su unidad, para que un cambio de código a la vez no se cruce, y espera a que la OT tenga cliente (20261128160000).';
 
 -- La unidad: no toma un código si una de sus OT ya tiene el costo cerrado en la
 -- OT, ni deja un código cuyo costo ya está cerrado.

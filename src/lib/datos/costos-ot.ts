@@ -34,7 +34,9 @@ export const ordenesConCostoPorCerrar = cache(async (): Promise<string[]> => {
       supabase
         .from('ordenes_trabajo')
         .select('id, numero, tipo_trabajo, fecha_registro, unidad:unidades(codigo_interno)')
-        .in('estado', [...ESTADOS_DE_COSTO_CERRABLE]),
+        .in('estado', [...ESTADOS_DE_COSTO_CERRABLE])
+        // La OT del taller sin cliente no se cierra hasta tenerlo (20261128160000).
+        .not('cliente_id', 'is', null),
     // En el orden de la lista de órdenes: la más reciente primero.
     ['fecha_registro.desc', 'numero.desc', 'id'],
   )
