@@ -3,8 +3,9 @@
 --
 --   1. RR. HH., con su cuenta, no carga horas a TODOS LOS ACTIVOS, escrito de
 --      cualquier forma; a PLANTA y a una unidad sí.
---   2. Un reporte diario con TODOS LOS ACTIVOS no entra (uno ya subido no se
---      corrige: se anula, así que no hay cambio de código que probar).
+--   2. La supervisora no sube un reporte diario con TODOS LOS ACTIVOS, ni entre
+--      varios códigos (uno ya subido no se corrige: se anula); a PLANTA sí. Y el
+--      buscador del reporte no lo ofrece.
 --   3. Una fila que ya tuviera el código (de antes de la regla) se puede anular.
 --
 -- Con la cuenta del puesto —nunca ADMIN— y `set local role authenticated`.
@@ -15,14 +16,17 @@ begin;
 insert into public.sedes (codigo, nombre) values ('QA01', 'Taller prueba de las horas a todos') on conflict (codigo) do nothing;
 select test.crear_usuario('Rita', 'Humanos', 'rrhh508@demo.pe', 'RECURSOS_HUMANOS', (select id from public.sedes where codigo = 'QA01')) as rrhh_id \gset
 select test.crear_usuario('Ada', 'Admin', 'admin508@demo.pe', 'ADMIN', (select id from public.sedes where codigo = 'QA01')) as admin_id \gset
+select test.crear_usuario('Sara', 'Supervisora', 'sup508@demo.pe', 'SUPERVISOR', (select id from public.sedes where codigo = 'QA01')) as sup_id \gset
 
--- Armazón (ADMIN): una persona de taller con costo mensual.
+-- Armazón (ADMIN): la supervisora es de Maestranza, y una persona de taller de
+-- Maestranza con costo mensual.
 select test.como_usuario(:'admin_id');
+update public.usuarios set area_id = (select id from public.areas where codigo = 'MTZ') where id = :'sup_id';
 do $$
 declare v_id uuid;
 begin
-  insert into public.trabajadores (nombres, apellidos, dni, activo, planilla)
-  values ('Beto', 'Check 508', '50800001', true, 'TALLER') returning id into v_id;
+  insert into public.trabajadores (nombres, apellidos, dni, activo, planilla, area_id)
+  values ('Beto', 'Check 508', '50800001', true, 'TALLER', (select id from public.areas where codigo = 'MTZ')) returning id into v_id;
   insert into public.trabajador_costos (trabajador_id, costo_mensual) values (v_id, 2400);
   perform set_config('prueba.beto', v_id::text, true);
 end $$;
@@ -47,10 +51,29 @@ select test.afirmar((select count(*) from public.tareos where trabajador_id = cu
   'entraron solo las dos cargas buenas');
 
 -- ------------------------------------------------------------ 2. Reporte diario
-select test.como_usuario(:'admin_id');
-select test.debe_fallar($q$insert into public.reportes_diarios (fecha, codigo_interno, asunto, descripcion)
-                           values ((now() at time zone 'America/Lima')::date, 'Todos los activos', 'Limpieza', 'Orden del taller')$q$,
+-- La supervisora de Maestranza sube el reporte por su función, como desde la pantalla.
+create or replace function pg_temp.cod(p_codigo text) returns jsonb language sql as $$
+  select jsonb_build_object('id', gen_random_uuid(), 'codigo_interno', p_codigo,
+    'trabajos', jsonb_build_array(jsonb_build_object('descripcion', 'Limpieza', 'avance', 10, 'personal',
+       jsonb_build_array(jsonb_build_object('trabajador_id', current_setting('prueba.beto'), 'horas', 2)))),
+    'personal_general', '[]'::jsonb, 'fotos', '[]'::jsonb);
+$$;
+select test.como_usuario(:'sup_id');
+set local role authenticated;
+select test.debe_fallar($q$select public.registrar_reportes_diarios((now() at time zone 'America/Lima')::date - 1, 'Orden', 'Orden del taller',
+                                                                jsonb_build_array(pg_temp.cod('Todos los activos')))$q$,
   'un reporte diario con TODOS LOS ACTIVOS no entra', 'Las horas no se cargan a TODOS LOS ACTIVOS');
+select test.debe_fallar($q$select public.registrar_reportes_diarios((now() at time zone 'America/Lima')::date - 1, 'Orden', 'Orden del taller',
+                                                                jsonb_build_array(pg_temp.cod('PLANTA'), pg_temp.cod(' todos  los activos ')))$q$,
+  'con varios códigos tampoco, y no entra ninguno', 'Las horas no se cargan a TODOS LOS ACTIVOS');
+reset role;
+select test.afirmar(not exists (select 1 from public.reportes_diarios where registrado_por = current_setting('request.jwt.claim.sub')::uuid),
+  'del reporte con varios códigos no quedó nada');
+set local role authenticated;
+select test.afirmar(cardinality(public.registrar_reportes_diarios((now() at time zone 'America/Lima')::date - 1, 'Orden', 'Orden del taller',
+                                                                  jsonb_build_array(pg_temp.cod('PLANTA')))) = 1,
+  'a PLANTA el reporte sí entra');
+reset role;
 
 -- ------------------------------------------- 3. La fila de antes se puede anular
 -- Un tareo con el código, sembrado como si fuera de antes de la regla.
@@ -59,6 +82,13 @@ insert into public.tareos (id, trabajador_id, fecha, codigo_interno, horas, labo
 values ('50800000-0000-4000-8000-000000000002', current_setting('prueba.beto')::uuid,
         (now() at time zone 'America/Lima')::date - 1, 'TODOS LOS ACTIVOS', 2, 'De antes', 10, 20);
 set local session_replication_role = origin;
+-- La lista del reporte diario junta los códigos de los tareos: este no se ofrece (20261128113000).
+select test.como_usuario(:'sup_id');
+set local role authenticated;
+select test.afirmar(not exists (select 1 from public.rrhh_codigos_internos() c where c.codigo = 'TODOS LOS ACTIVOS')
+                    and exists (select 1 from public.rrhh_codigos_internos() c where c.codigo = 'PLANTA'),
+  'el buscador del reporte diario no ofrece TODOS LOS ACTIVOS, y PLANTA sí');
+reset role;
 select test.como_usuario(:'rrhh_id');
 set local role authenticated;
 select public.rrhh_anular_tareo('50800000-0000-4000-8000-000000000002', 'Era de PLANTA');
