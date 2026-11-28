@@ -17,9 +17,10 @@
  * El desbloqueo con el 100 % y Tesorería lo prueba la base en el check 405: el
  * banco no tiene un código con todo su avance reportado.
  *
- * Arma, como dueño de la base del banco, dos códigos: BANCO_VEH_26/41 en la
- * unidad V2G-841 (con su OT de la demostración) y BANCO_SINOT_26/42 en la
- * B7T-329 (sin OT).
+ * Arma, como dueño de la base del banco, dos códigos: el de la unidad V2G-841
+ * (el que le dio su OT en la demostración; BANCO_VEH_26/41 si no tiene) y
+ * BANCO_SINOT_26/42 en la B7T-329 (sin OT). Si la unidad sigue en la planta
+ * (la demostración la deja adentro), anula ese ingreso: no se borra.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE, CAPTURAS.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -32,7 +33,9 @@ const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
-const CODIGO = 'BANCO_VEH_26/41'
+// El de la unidad V2G-841: el que le dio su OT en la demostración o, si no
+// tiene, este.
+let CODIGO = 'BANCO_VEH_26/41'
 const SIN_OT = 'BANCO_SINOT_26/42'
 const CUENTAS = {
   requerimientos: 'requerimientos.local@metalwork.test',
@@ -63,6 +66,7 @@ const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 
 // ------------------------------------------------------------ armazón
 await consulta(`update public.unidades set codigo_interno = $1 where placa = 'V2G-841' and codigo_interno is null`, [CODIGO])
+CODIGO = (await consulta(`select codigo_interno from public.unidades where placa = 'V2G-841'`))[0]?.codigo_interno ?? CODIGO
 await consulta(`update public.unidades set codigo_interno = $1 where placa = 'B7T-329' and codigo_interno is null`, [SIN_OT])
 const [unidad] = await consulta(
   `select u.id, o.id as orden_id, o.numero, c.razon_social

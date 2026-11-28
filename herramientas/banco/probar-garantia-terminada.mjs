@@ -17,8 +17,9 @@
  *
  * El visto de Tesorería y la salida los prueba la base en el check 416.
  *
- * Arma, como dueño de la base del banco, el código BANCO_GAR_26/43 en la unidad
- * F3P-772 y su OT de garantía 9443-AAAA aprobada. Si una vuelta anterior la dio
+ * Arma, como dueño de la base del banco, el código de la unidad F3P-772 (el que
+ * le dio su OT en la demostración; BANCO_GAR_26/43 si no tiene) y su OT de
+ * garantía 9443-AAAA aprobada. Si una vuelta anterior la dio
  * por terminada, quita esa marca (es la base local del banco).
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE, CAPTURAS.
  */
@@ -32,7 +33,9 @@ const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
-const CODIGO = 'BANCO_GAR_26/43'
+// El de la unidad F3P-772: el que le dio su OT en la demostración o, si no
+// tiene, este.
+let CODIGO = 'BANCO_GAR_26/43'
 const CUENTAS = {
   requerimientos: 'requerimientos.local@metalwork.test',
   administracion: 'administracion.local@metalwork.test',
@@ -64,6 +67,7 @@ const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 const anio = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' }).format(new Date())
 const NUMERO = `9443-${anio}`
 await consulta(`update public.unidades set codigo_interno = $1 where placa = 'F3P-772' and codigo_interno is null`, [CODIGO])
+CODIGO = (await consulta(`select codigo_interno from public.unidades where placa = 'F3P-772'`))[0]?.codigo_interno ?? CODIGO
 const [unidad] = await consulta(
   `select u.id, u.cliente_id, c.razon_social, (select o.sede_id from public.ordenes_trabajo o where o.unidad_id = u.id limit 1) as sede_id
      from public.unidades u join public.clientes c on c.id = u.cliente_id where u.codigo_interno = $1`,

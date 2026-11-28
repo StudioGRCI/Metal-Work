@@ -3095,22 +3095,24 @@ begin
   set local role authenticated;
   update public.diseno_evaluaciones set estado = 'RECIBIDA' where id = v_ev[1];
   reset role;
-  -- El informe de la semana pasada, aprobado, y el de esta, enviado a revisión.
+  -- El informe de hace dos semanas, aprobado, y el de la semana pasada, enviado
+  -- a revisión. La de esta semana queda libre: el colaborador todavía la escribe.
   v_lunes := v_hoy - (extract(isodow from v_hoy)::int - 1);
   for v_c in
     select * from (values
-      (v_lunes - 7, 'Se terminaron los planos de ensamblaje del furgón y se mandaron los DXF del corte de paneles.',
-       'Producción pidió subir 10 cm el frontal de la tolva: se hizo la revisión B del plano P-01.', 'APROBADO'),
-      (v_lunes, 'Despiece de los semirremolques: se avanzó el chasis; falta la caja.',
-       'Ninguna.', 'EN_REVISION')
-    ) as c(semana, resumen, incidencias, estado)
+      (v_lunes - 14, 'Se revisaron con Producción los planos de ensamblaje de la plataforma y se resolvieron sus consultas de cotas.',
+       'Producción pidió aclarar el detalle de las bisagras de las barandas: se respondió en el mismo plano.',
+       'Preparar los planos del furgón para su ensamblaje.', 'APROBADO'),
+      (v_lunes - 7, 'Se preparó el ensamblaje del furgón y se ordenó el archivo de los DXF enviados al corte.',
+       'Ninguna.', 'Empezar los planos de los semirremolques en cuanto llegue su OT.', 'EN_REVISION')
+    ) as c(semana, resumen, incidencias, plan, estado)
   loop
     perform pg_temp.demo_como(v_col);
     set local role authenticated;
     insert into public.diseno_informes (semana_inicio, responsable, resumen, incidencias, acciones, no_conformidades,
                                         indicadores, plan_siguiente, conclusiones, creado_por, actualizado_por)
     values (v_c.semana, 'IVÁN PALOMINO', v_c.resumen, v_c.incidencias, 'Se revisó cada plano con su supervisor antes de enviarlo.',
-            'Ninguna.', 'Planos entregados a tiempo: 4 de 5.', 'Terminar el despiece de la caja de los semirremolques.',
+            'Ninguna.', 'Planos entregados a tiempo: 4 de 5.', v_c.plan,
             'Semana sin retrasos de Diseño.', v_col, v_col)
     returning id into v_inf;
     reset role;
@@ -3212,8 +3214,8 @@ begin
          actualizado_en = case p.paso when 'ATENCION' then a.atendida_en when 'CIERRE' then a.cerrada_en else a.confirmada_en end
     from public.averias a where a.id = p.averia_id and a.id = any (v_av);
   -- Diseño: cada evaluación enviada en la tarde de su fecha, la de Iván
-  -- recibida al día siguiente; el informe de la semana pasada, enviado el
-  -- sábado y aprobado el lunes, y el de esta semana, enviado hoy.
+  -- recibida al día siguiente; cada informe, enviado el sábado de su semana, y
+  -- el de hace dos semanas aprobado el lunes siguiente.
   update public.diseno_evaluaciones
      set creado_en = (fecha_evaluacion + time '16:00') at time zone 'America/Lima',
          enviada_en = (fecha_evaluacion + time '16:30') at time zone 'America/Lima',
@@ -3222,13 +3224,15 @@ begin
                                else (fecha_evaluacion + time '16:30') at time zone 'America/Lima' end
    where id = any (v_ev);
   update public.diseno_informes
-     set creado_en = ((v_lunes - 2) + time '16:00') at time zone 'America/Lima',
-         enviado_en = ((v_lunes - 2) + time '17:00') at time zone 'America/Lima',
-         revisado_en = (v_lunes + time '09:30') at time zone 'America/Lima',
-         actualizado_en = (v_lunes + time '09:30') at time zone 'America/Lima'
+     set creado_en = ((v_lunes - 9) + time '16:00') at time zone 'America/Lima',
+         enviado_en = ((v_lunes - 9) + time '17:00') at time zone 'America/Lima',
+         revisado_en = ((v_lunes - 7) + time '09:30') at time zone 'America/Lima',
+         actualizado_en = ((v_lunes - 7) + time '09:30') at time zone 'America/Lima'
    where id = v_informes[1];
   update public.diseno_informes
-     set creado_en = pg_temp.demo_en(0, '10:00'), enviado_en = pg_temp.demo_en(0, '11:00'), actualizado_en = pg_temp.demo_en(0, '11:00')
+     set creado_en = ((v_lunes - 2) + time '16:00') at time zone 'America/Lima',
+         enviado_en = ((v_lunes - 2) + time '17:00') at time zone 'America/Lima',
+         actualizado_en = ((v_lunes - 2) + time '17:00') at time zone 'America/Lima'
    where id = v_informes[2];
 
   -- Cada aviso con la hora del paso que anuncia.
@@ -3263,8 +3267,8 @@ begin
     from public.diseno_informes i
    where n.id = any (v_avisos) and n.origen_tabla = 'diseno_informes' and n.origen_id = i.id;
   -- Lo ya atendido va leído; lo que sigue esperando, no: la porosidad de la
-  -- tolva, la amoladora de hoy, la evaluación por recibir, el informe de esta
-  -- semana y el reclamo de garantía.
+  -- tolva, la amoladora de hoy, la evaluación por recibir, el informe por
+  -- revisar y el reclamo de garantía.
   update public.notificaciones n
      set leida_en = least(n.creado_en + interval '1 hour', now() - interval '5 minutes')
    where n.id = any (v_avisos) and n.leida_en is null and n.creado_en < now() - interval '2 hours'
