@@ -140,8 +140,8 @@ la marca de base de prueba.
 
 Y la plata y el personal: Contabilidad registra cinco facturas de compra (una
 pagada, dos en parte, una por pagar y dos vencidas, una de ellas en parte),
-emite cinco guías de remisión (una anulada), dos notas de crédito y cinco
-facturas de venta (dos cobradas, dos a cuenta, una de ellas vencida, y una
+emite cinco guías de remisión (una anulada), dos notas de crédito y seis
+facturas de venta (tres cobradas, dos a cuenta, una de ellas vencida, y una
 anulada);
 Tesorería lleva tres cajas, abiertas hace un mes, con los movimientos de las
 dos últimas semanas y días cerrados (uno con diferencia), paga compras con

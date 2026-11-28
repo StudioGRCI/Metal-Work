@@ -618,7 +618,8 @@ begin
   -- quién y cuándo, y rechaza a cualquier otro): los cinco primeros, Producción
   -- y Maestranza; del 6 al 8, solo Producción. Va con la sesión de cada uno
   -- pero sin `set local role`, porque hoy el supervisor no tiene `ordenes.ver`
-  -- y la política no le deja ver la OT: el hueco va anotado en el PR. La hora
+  -- y la política no le deja ver la OT (el hueco está en la skill `esquema`
+  -- › Datos de demostración). La hora
   -- se corre después, a mano.
   perform pg_temp.demo_como(v_sup_prd);
   update public.ot_verificaciones set avance_1 = true
@@ -3438,25 +3439,33 @@ begin
     from public.diseno_informes i
    where n.id = any (v_avisos) and n.origen_tabla = 'diseno_informes' and n.origen_id = i.id;
   -- El trabajo sin orden entró hace cuatro días; cada reporte, la tarde de su
-  -- día, y Gerencia lo revisó a la mañana siguiente.
+  -- día, y Gerencia lo revisó el día hábil siguiente.
   update public.flota_unidades set ingreso = pg_temp.demo_en(4, '09:00'), creado_en = pg_temp.demo_en(4, '09:00')
    where id = v_flota;
   update public.flota_avances
      set creado_en = (fecha + time '17:30') at time zone 'America/Lima',
-         revisado_en = (fecha + 1 + time '10:00') at time zone 'America/Lima'
+         revisado_en = case when id = v_fa[1] then pg_temp.demo_en(2, '10:00') else pg_temp.demo_en(1, '10:00') end
    where flota_id = v_flota;
   update public.notificaciones n set creado_en = a.revisado_en
     from public.flota_avances a
    where n.id = any (v_avisos) and n.origen_tabla = 'flota_avances' and n.origen_id = a.id;
+  -- «Decisiones tomadas» lee la devolución de la auditoría, con la hora que
+  -- anotó la fila (`datos_despues`): se corre también ahí.
   update public.audit_log l
-     set creado_en = case when l.accion = 'INSERT' then a.creado_en else a.revisado_en end
+     set creado_en = case when l.accion = 'INSERT' then a.creado_en else a.revisado_en end,
+         datos_despues = case when l.accion = 'INSERT'
+                              then l.datos_despues || jsonb_build_object('creado_en', a.creado_en)
+                              else l.datos_despues || jsonb_build_object('revisado_en', a.revisado_en) end
     from public.flota_avances a
    where l.tabla = 'flota_avances' and l.registro_id = a.id and a.flota_id = v_flota;
-  update public.audit_log l set creado_en = f.creado_en
+  update public.audit_log l
+     set creado_en = f.creado_en,
+         datos_despues = l.datos_despues || jsonb_build_object('creado_en', f.creado_en, 'ingreso', f.ingreso)
     from public.flota_unidades f where l.tabla = 'flota_unidades' and l.registro_id = f.id and f.id = v_flota;
   -- Lo ya atendido va leído; lo que sigue esperando, no: la porosidad de la
   -- tolva, la amoladora de hoy, la evaluación por recibir, el informe por
-  -- revisar y el reclamo de garantía.
+  -- revisar, el reclamo de garantía y el reporte observado del trabajo sin
+  -- orden.
   update public.notificaciones n
      set leida_en = least(n.creado_en + interval '1 hour', now() - interval '5 minutes')
    where n.id = any (v_avisos) and n.leida_en is null and n.creado_en < now() - interval '2 hours'
@@ -3523,11 +3532,15 @@ begin
   end if;
 
   if exists (select 1 from public.audit_log l
-              where l.tabla in ('ordenes_trabajo', 'diseno_informes') and l.creado_en >= current_setting('demo.inicio')::timestamptz) then
-    raise exception 'Taller y documentos deja la auditoría de las OT o de los informes con la hora de la carga: %',
+              where (l.tabla in ('ordenes_trabajo', 'diseno_informes', 'flota_unidades') and l.creado_en >= current_setting('demo.inicio')::timestamptz)
+                 or (l.tabla = 'flota_avances' and (l.creado_en >= current_setting('demo.inicio')::timestamptz
+                     or (l.datos_despues->>'revisado_en')::timestamptz >= current_setting('demo.inicio')::timestamptz))) then
+    raise exception 'Taller y documentos deja la auditoría de las OT, de los informes o del trabajo sin orden con la hora de la carga: %',
       (select string_agg(l.tabla || ' ' || l.accion || ' ' || coalesce(array_to_string(l.campos_modificados, ','), ''), ' | ')
          from public.audit_log l
-        where l.tabla in ('ordenes_trabajo', 'diseno_informes') and l.creado_en >= current_setting('demo.inicio')::timestamptz);
+        where l.tabla in ('ordenes_trabajo', 'diseno_informes', 'flota_unidades', 'flota_avances')
+          and (l.creado_en >= current_setting('demo.inicio')::timestamptz
+               or (l.datos_despues->>'revisado_en')::timestamptz >= current_setting('demo.inicio')::timestamptz));
   end if;
 
   perform set_config('request.jwt.claim.sub', '', true);
