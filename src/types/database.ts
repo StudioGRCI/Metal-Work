@@ -14762,6 +14762,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      area_del_vobo_de_verificacion: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       armar_ficha_ot: {
         Args: {
           p_orden: string | null
@@ -15630,6 +15634,14 @@ export type Database = {
           cotizacion_id: string | null
           cliente: string | null
         }[]
+      }
+      codigo_de_costeo_de_la_ot: {
+        Args: {
+          p_tipo_trabajo: string | null
+          p_numero: string | null
+          p_codigo_unidad: string | null
+        }
+        Returns: string
       }
       codigo_de_la_ot: {
         Args: {
@@ -18630,6 +18642,14 @@ export type Database = {
           p_id: string | null
           p_compra: string | null
           p_motivo: string | null
+        }
+        Returns: string
+      }
+      marcar_vobo_verificacion: {
+        Args: {
+          p_paso: string | null
+          p_avance: number | null
+          p_valor: boolean | null
         }
         Returns: string
       }
@@ -23197,6 +23217,30 @@ export type Database = {
         Returns: {
           cotizacion_id: string | null
           ordenes: string[] | null
+        }[]
+      }
+      verificacion_del_codigo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          orden_id: string | null
+          orden_numero: string | null
+          orden_estado: string | null
+          orden_cerrada: boolean | null
+          mi_avance: number | null
+          id: string | null
+          numero: number | null
+          descripcion: string | null
+          observaciones: string | null
+          avance_1: boolean | null
+          avance_1_en: string | null
+          avance_1_por: string | null
+          avance_1_puesto: string | null
+          avance_2: boolean | null
+          avance_2_en: string | null
+          avance_2_por: string | null
+          avance_2_puesto: string | null
         }[]
       }
     }

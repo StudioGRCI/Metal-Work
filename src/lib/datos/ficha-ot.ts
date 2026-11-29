@@ -37,8 +37,9 @@ export type PasoVerificacion = {
   avance_2_por: string | null
   observaciones: string | null
   responsable: { puesto: string | null } | null
-  jefe_produccion: { nombres: string; apellidos: string } | null
-  jefe_taller: { nombres: string; apellidos: string } | null
+  /** Quién dio cada V°B°, por su puesto (migración 109: las cuentas son por puesto). */
+  jefe_produccion: { puesto: string | null } | null
+  jefe_taller: { puesto: string | null } | null
 }
 
 /** Sección 6 del formato: el equipamiento a montar, con su visto bueno. */
@@ -78,13 +79,75 @@ export async function verificacionesDeOrden(ordenId: string): Promise<PasoVerifi
   const { data, error } = await supabase
     .from('ot_verificaciones')
     .select(
-      'id, numero, descripcion, responsable_id, avance_1, avance_1_en, avance_1_por, avance_2, avance_2_en, avance_2_por, observaciones, responsable:usuarios!ot_verificaciones_responsable_id_fkey(puesto), jefe_produccion:usuarios!ot_verificaciones_avance_1_por_fkey(nombres,apellidos), jefe_taller:usuarios!ot_verificaciones_avance_2_por_fkey(nombres,apellidos)',
+      'id, numero, descripcion, responsable_id, avance_1, avance_1_en, avance_1_por, avance_2, avance_2_en, avance_2_por, observaciones, responsable:usuarios!ot_verificaciones_responsable_id_fkey(puesto), jefe_produccion:usuarios!ot_verificaciones_avance_1_por_fkey(puesto), jefe_taller:usuarios!ot_verificaciones_avance_2_por_fkey(puesto)',
     )
     .eq('orden_id', ordenId)
     .order('numero')
 
   if (error) throw new Error(`No se pudo leer la verificación: ${error.message}`)
   return (data ?? []) as unknown as PasoVerificacion[]
+}
+
+/**
+ * El área cuyo V°B° de la verificación da quien tiene la sesión: 'PRD' o 'MTZ'
+ * si es ese supervisor, `null` si no. Lo decide la base
+ * (`area_del_vobo_de_verificacion`), con la misma regla que el disparador.
+ */
+export async function areaDelVoboDeVerificacion(): Promise<'PRD' | 'MTZ' | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('area_del_vobo_de_verificacion')
+  if (error) throw new Error(`No se pudo saber qué visto bueno te toca: ${error.message}`)
+  return data === 'PRD' || data === 'MTZ' ? data : null
+}
+
+export type VerificacionDelCodigo = {
+  orden: { id: string; numero: string; estado: string; cerrada: boolean }
+  /** La columna que marca quien pregunta: 1 Producción, 2 Maestranza. */
+  miAvance: 1 | 2 | null
+  pasos: PasoVerificacion[]
+}
+
+/**
+ * La sección 11 de la ficha desde el código interno, para la supervisión que da
+ * los V°B° y no lee la OT (migración 20261129100000). `null` si el código no
+ * tiene OT; la OT sin pasos viene con la lista vacía.
+ */
+export async function verificacionDelCodigo(codigo: string): Promise<VerificacionDelCodigo | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('verificacion_del_codigo', { p_codigo: codigo })
+  if (error) throw new Error(`No se pudo leer la verificación del código: ${error.message}`)
+  const filas = data ?? []
+  const primera = filas[0]
+  if (!primera?.orden_id) return null
+  return {
+    orden: {
+      id: primera.orden_id,
+      numero: primera.orden_numero ?? '',
+      estado: primera.orden_estado ?? '',
+      cerrada: primera.orden_cerrada === true,
+    },
+    miAvance: primera.mi_avance === 1 || primera.mi_avance === 2 ? primera.mi_avance : null,
+    pasos: filas.flatMap((f) =>
+      f.id === null
+        ? []
+        : [{
+        id: f.id,
+        numero: f.numero ?? 0,
+        descripcion: f.descripcion ?? '',
+        responsable_id: null,
+        avance_1: f.avance_1 === true,
+        avance_1_en: f.avance_1_en,
+        avance_1_por: f.avance_1_por,
+        avance_2: f.avance_2 === true,
+        avance_2_en: f.avance_2_en,
+        avance_2_por: f.avance_2_por,
+        observaciones: f.observaciones,
+        responsable: null,
+        jefe_produccion: f.avance_1_por ? { puesto: f.avance_1_puesto } : null,
+        jefe_taller: f.avance_2_por ? { puesto: f.avance_2_puesto } : null,
+      }],
+    ),
+  }
 }
 
 /** Cuánto lleva verificado la orden, para el encabezado de la pestaña. */

@@ -4,11 +4,14 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { SeccionesDelDocumento } from '@/components/estructura/secciones-del-documento'
 import { Indicador } from '@/components/ui/indicador'
 import { codigosDeDiseno } from '@/lib/datos/diseno-codigos'
-import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
+import { areaDelVoboDeVerificacion } from '@/lib/datos/ficha-ot'
+import { esUnidadDeDiseno, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { VISTAS_SEGUIMIENTO, vistaSeguimientoValida } from '@/lib/dominio/diseno-codigos'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { VistaEtapas, VistaMateriales, VistaPlanos } from '../../codigos-internos/detalle/vistas-diseno'
+
+import { VistaVerificacion } from './vista-verificacion'
 
 export const metadata = { title: 'Código interno · Seguimiento' }
 
@@ -19,14 +22,24 @@ export const metadata = { title: 'Código interno · Seguimiento' }
  * también el supervisor de un área desde «Planos y etapas», para ver los
  * materiales y lo pedido del código; a él la base le muestra solo los planos de
  * su área. Solo lectura: lo escriben Diseño y el supervisor del área.
+ *
+ * La Supervisión de Producción y la de Maestranza ven además «Verificación»:
+ * los pasos de la ficha de la unidad, donde dan su V°B° (DKS, 2026-11-29). Es
+ * lo único de la ficha que les toca, y no les abre la OT.
  */
 export default async function PaginaSeguimientoDeCodigo({ searchParams }: PageProps<'/seguimiento/codigo'>) {
   const perfil = await exigirPermiso(['codigos_internos.seguimiento', 'codigos_internos.area'])
   const params = await searchParams
   const codigo = typeof params.codigo === 'string' ? normalizarCodigo(params.codigo) : ''
   if (codigo.length < 2 || codigo.length > 60 || codigo === 'PLANTA') notFound()
-  const vista = vistaSeguimientoValida(params.vista)
   const sigue = puede(perfil, 'codigos_internos.seguimiento')
+  // La verificación es de una unidad: PLANTA, TODOS LOS ACTIVOS y OFICINA no la llevan.
+  const daVobo = puede(perfil, 'codigos_internos.area') && esUnidadDeDiseno(codigo) && (await areaDelVoboDeVerificacion()) !== null
+  const vista = daVobo && params.vista === 'verificacion' ? 'verificacion' : vistaSeguimientoValida(params.vista)
+  const secciones = [
+    ...VISTAS_SEGUIMIENTO.map((v) => ({ valor: v.valor as string, etiqueta: v.etiqueta as string })),
+    ...(daVobo ? [{ valor: 'verificacion', etiqueta: 'Verificación' }] : []),
+  ]
 
   // La lista de códigos es de quien sigue todos; el supervisor llega desde lo de su área.
   const resumen = sigue ? (await codigosDeDiseno()).find((c) => c.codigo === codigo) : undefined
@@ -51,7 +64,7 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
           activa={vista}
           pegada
           className="-mb-1"
-          secciones={VISTAS_SEGUIMIENTO.map((v) => ({
+          secciones={secciones.map((v) => ({
             clave: v.valor,
             titulo: v.etiqueta,
             href: `/seguimiento/codigo?${new URLSearchParams({ codigo, ...(v.valor === 'etapas' ? {} : { vista: v.valor }) })}#seccion-elegida`,
@@ -83,7 +96,9 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
         )}
 
         <div id="seccion-elegida" className="space-y-5">
-          {vista === 'materiales' ? (
+          {vista === 'verificacion' ? (
+            <VistaVerificacion codigo={codigo} />
+          ) : vista === 'materiales' ? (
             <VistaMateriales codigo={codigo} />
           ) : vista === 'planos' ? (
             <VistaPlanos codigo={codigo} />

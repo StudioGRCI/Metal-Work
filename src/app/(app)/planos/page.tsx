@@ -13,6 +13,7 @@ import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
+import { areaDelVoboDeVerificacion } from '@/lib/datos/ficha-ot'
 import { esDiaDeTaller } from '@/lib/datos/reportes-diarios'
 import { codigosPausadosDeMiArea, etapasAbiertasDeMiArea, responsablesDeEtapas, type EtapaAbiertaDelArea } from '@/lib/datos/tiempos-entrega'
 import {
@@ -27,7 +28,7 @@ import {
   type PlanoDeCodigo,
 } from '@/lib/datos/diseno-codigos'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
-import { llaveParecido } from '@/lib/dominio/codigos-internos'
+import { esUnidadDeDiseno, llaveParecido } from '@/lib/dominio/codigos-internos'
 import { enlaceSeguimientoCodigo } from '@/lib/dominio/diseno-codigos'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { pideReporteHoy } from '@/lib/dominio/tiempos-entrega'
@@ -101,6 +102,9 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   const hoy = hoyLima()
 
   const veOt = puede(perfil, 'ordenes.ver')
+  // Supervisión de Producción y de Maestranza dan el V°B° de los pasos de la
+  // ficha desde el código (DKS, 2026-11-29): cada tarjeta lleva a ellos.
+  const daVobo = (await areaDelVoboDeVerificacion()) !== null
   const cualquierArea = puede(perfil, 'produccion.cualquier_area')
   // «Sin reporte de hoy» es del supervisor que reporta su área (Plan 1, 1.3):
   // quien ve todas las áreas no lee los reportes de las otras, y en la búsqueda
@@ -272,9 +276,20 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                   descripcion={deQueOt(codigo, ots.get(codigo))}
                   acciones={
                     // Lo que Diseño puso en la lista y lo que las áreas pidieron por RQ para este código.
-                    <EnlaceBoton href={enlaceSeguimientoCodigo(codigo, 'materiales')} variante="secundario" tamano="sm">
-                      Materiales y pedidos
-                    </EnlaceBoton>
+                    <div className="flex flex-wrap gap-2">
+                      {daVobo && esUnidadDeDiseno(codigo) && (
+                        <EnlaceBoton
+                          href={`/seguimiento/codigo?${new URLSearchParams({ codigo, vista: 'verificacion' })}#seccion-elegida`}
+                          variante="secundario"
+                          tamano="sm"
+                        >
+                          Verificación
+                        </EnlaceBoton>
+                      )}
+                      <EnlaceBoton href={enlaceSeguimientoCodigo(codigo, 'materiales')} variante="secundario" tamano="sm">
+                        Materiales y pedidos
+                      </EnlaceBoton>
+                    </div>
                   }
                 />
                 <TarjetaCuerpo className="space-y-4">

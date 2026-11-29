@@ -139,6 +139,7 @@ export async function AvanceDeOrden({
                             impedimento: a.impedimento,
                           }}
                           observacion={a.revision === 'OBSERVADO' ? a.observacion : null}
+                          observadoPor={a.revisado_por_nombre}
                           destacado={a.revision === 'OBSERVADO'}
                         />
                       )}

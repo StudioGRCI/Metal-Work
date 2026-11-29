@@ -41,12 +41,19 @@ export type ReporteACorregir =
 export function CorregirReporte({
   reporte,
   observacion,
+  observadoPor,
   etiqueta = 'Corregir',
   destacado = false,
 }: {
   reporte: ReporteACorregir
   /** Lo que pidió el jefe, si lo observó. */
   observacion?: string | null
+  /**
+   * El puesto de quien lo observó (`revisado_por_nombre`, que la vista saca con
+   * `puesto_de`): el trabajo sin orden lo observa Administración o Gerencia, y
+   * la ventana no puede dar por hecho cuál de las dos fue.
+   */
+  observadoPor?: string | null
   etiqueta?: string
   /** Observado: el botón se ve, no se esconde entre los demás. */
   destacado?: boolean
@@ -99,7 +106,7 @@ export function CorregirReporte({
             ? `${reporte.actividad}: el reporte del ${formatearFecha(reporte.fecha)}`
             : `El reporte del ${formatearFecha(reporte.fecha)}`
         }
-        descripcion="Corrige lo que haga falta. Si Administración lo observó, vuelve a pedirle el visto."
+        descripcion="Corrige lo que haga falta. Si lo observaron, al guardar vuelve a esperar su visto."
         ancho="lg"
       >
         <form onSubmit={alEnviar} className="space-y-3">
@@ -110,7 +117,7 @@ export function CorregirReporte({
             <p className="flex items-start gap-1.5 rounded-[var(--radius-base)] bg-peligro-suave px-3 py-2 text-sm text-peligro">
               <MessageSquareWarning aria-hidden className="mt-0.5 size-4 shrink-0" />
               <span>
-                <span className="font-medium">Administración pidió:</span> {observacion}
+                <span className="font-medium">{observadoPor?.trim() || 'Quien lo revisó'} pidió:</span> {observacion}
               </span>
             </p>
           )}

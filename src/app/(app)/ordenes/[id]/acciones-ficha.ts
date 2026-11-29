@@ -384,21 +384,23 @@ export async function marcarVerificacion(
     return { ok: false, error: 'Solo Supervisión del área correspondiente puede marcar este visto bueno.' }
   }
   const pone = v.valor === 'si'
-  const cambio = v.avance === '1' ? { avance_1: pone } : { avance_2: pone }
 
-  const { data, error } = await supabase
-    .from('ot_verificaciones')
-    .update(cambio)
-    .eq('id', v.id)
-    .eq('orden_id', v.orden_id)
-    .select('id')
-    .maybeSingle()
+  // Por la función y no por la tabla: la supervisión no tiene `ordenes.ver`
+  // desde la 20261016120000 y la política de `ot_verificaciones` le escondía
+  // la fila (cero filas sin error). La función exige lo mismo que esta guarda
+  // y el disparador, que sella quién y cuándo (migración 20261129100000).
+  const { data, error } = await supabase.rpc('marcar_vobo_verificacion', {
+    p_paso: v.id,
+    p_avance: Number(v.avance),
+    p_valor: pone,
+  })
 
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (!data) return { ok: false, error: NO_TOCO_NADA }
 
   revalidatePath(`/ordenes/${v.orden_id}`)
   revalidatePath('/codigos-internos/detalle')
+  revalidatePath('/seguimiento/codigo')
   return { ok: true }
 }
 

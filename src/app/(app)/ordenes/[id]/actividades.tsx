@@ -442,6 +442,7 @@ export function ActividadesDeOrden({
                               tope: 100 - (Number(r.acumulado_pct ?? 0) - Number(r.avance_pct)),
                             }}
                             observacion={r.revision === 'OBSERVADO' ? r.observacion : null}
+                            observadoPor={r.revisado_por_nombre}
                             destacado={r.revision === 'OBSERVADO'}
                           />
                         )}
@@ -678,6 +679,7 @@ function AccionesActividad({
                 tope: 100 - (Number(actividad.avance_pct) - Number(deHoy.avance_pct)),
               }}
               observacion={deHoy.revision === 'OBSERVADO' ? deHoy.observacion : null}
+              observadoPor={deHoy.revisado_por_nombre}
               etiqueta="Corregir el de hoy"
               destacado={deHoy.revision === 'OBSERVADO'}
             />

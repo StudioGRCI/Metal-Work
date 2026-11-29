@@ -111,6 +111,7 @@ export async function AvanceDeFlota({ flotaId, perfil }: { flotaId: string; perf
                           impedimento: r.impedimento,
                         }}
                         observacion={r.revision === 'OBSERVADO' ? r.observacion : null}
+                        observadoPor={r.revisado_por_nombre}
                         destacado={r.revision === 'OBSERVADO'}
                       />
                     )}
