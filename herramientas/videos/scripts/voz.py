@@ -149,11 +149,24 @@ def whisper():
 
 
 def oir(audio16k: np.ndarray, pista: str = '') -> list[dict]:
-    """Las palabras que Whisper oye, con su inicio y su fin en segundos."""
-    segmentos, _ = whisper().transcribe(
-        audio16k, language='es', word_timestamps=True, initial_prompt=pista or None, condition_on_previous_text=False, vad_filter=False
-    )
-    return [{'t': p.word.strip(), 'i': float(p.start), 'f': float(p.end), 'p': float(p.probability)} for s in segmentos for p in (s.words or [])]
+    """Las palabras que Whisper oye, con su inicio y su fin en segundos.
+
+    faster-whisper a veces se cae al alinear las palabras de un tramo
+    (IndexError en find_alignment) y se cae siempre igual con ese audio.
+    Entonces se vuelve a oír con otro ancho de búsqueda: el oído sigue
+    siendo el mismo modelo, con la misma pista, y la comprobación no se
+    afloja (pasó el 2026-11-29 con el recorrido del conductor).
+    """
+    for ancho in (5, 4, 3):
+        segmentos, _ = whisper().transcribe(
+            audio16k, language='es', word_timestamps=True, initial_prompt=pista or None, condition_on_previous_text=False, vad_filter=False, beam_size=ancho
+        )
+        try:
+            return [{'t': p.word.strip(), 'i': float(p.start), 'f': float(p.end), 'p': float(p.probability)} for s in segmentos for p in (s.words or [])]
+        except IndexError:
+            if ancho == 3:
+                raise
+    return []
 
 
 def alinear(escritas: list[str], oidas: list[dict], duracion: float) -> list[dict]:
