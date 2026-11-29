@@ -166,16 +166,27 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   for (const p of planos) de(p.codigo).planos.push(p)
   for (const e of todasLasEtapas) if (e.area_id !== null && puedeHojaDeArea(perfil, e.area_id)) de(e.codigo).etapas.push(e)
   for (const d of dxf) de(d.codigo).dxf.push(d)
+  // La verificación de la ficha llega con el trabajo del área ya terminado: el
+  // código que espera el V°B° de este supervisor sigue en «Por hacer» hasta que
+  // lo dé, aunque su área no tenga planos ni etapas en él. Si no, «Te toca»
+  // llevaba aquí y el código estaba en «Terminados» (auditoría, 2026-11-29).
+  const porMarcarEn = (codigo: string) => porVerificar.get(codigo)?.porMarcar ?? 0
+  for (const [codigo, v] of porVerificar) if (v.porMarcar > 0) de(codigo)
 
   // Un código con solo planos anulados no le deja nada al área.
   const codigos = [...delCodigo.entries()]
-    .filter(([codigo, c]) => (c.etapas.length > 0 || c.dxf.length > 0 || c.planos.some((p) => !p.anulado_en)) && (buscado(codigo) || buscadoPorOt(codigo)))
+    .filter(([codigo, c]) => (c.etapas.length > 0 || c.dxf.length > 0 || c.planos.some((p) => !p.anulado_en) || porMarcarEn(codigo) > 0) && (buscado(codigo) || buscadoPorOt(codigo)))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  // Primero lo que ya corre; después lo que todavía no tiene fecha.
-  const abiertos = [...codigos.filter(([, c]) => enMarcha(c)), ...codigos.filter(([, c]) => porHacer(c) && !enMarcha(c))]
+  // Primero lo que ya corre; después lo que todavía no tiene fecha; al final, lo
+  // que solo espera el V°B° de la verificación.
+  const abiertos = [
+    ...codigos.filter(([, c]) => enMarcha(c)),
+    ...codigos.filter(([, c]) => porHacer(c) && !enMarcha(c)),
+    ...codigos.filter(([codigo, c]) => !porHacer(c) && porMarcarEn(codigo) > 0),
+  ]
   // Lo último que se terminó, arriba.
   const terminados = codigos
-    .filter(([, c]) => !porHacer(c))
+    .filter(([codigo, c]) => !porHacer(c) && porMarcarEn(codigo) === 0)
     .map(([codigo, c]) => [codigo, c, terminadoEn(c)] as const)
     .sort((a, b) => (a[2] < b[2] ? 1 : a[2] > b[2] ? -1 : 0))
     .map(([codigo, c]) => [codigo, c] as const)

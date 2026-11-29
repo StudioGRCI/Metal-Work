@@ -195,9 +195,12 @@ for (const ancho of [1440, 390]) {
 // 2. Maestranza
 {
   const { pagina, contexto, errores } = await entrar('sup.mtz', 390)
-  const faltanMtz = Number((await uno(
-    `select count(*) filter (where not v.avance_2) as n from public.ot_verificaciones v join public.ordenes_trabajo o on o.id = v.orden_id
-      where o.estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA')`)).n)
+  // Lo que la base le cuenta a sup.mtz, con su sesión (la misma regla que «Te toca»).
+  await base.query('begin')
+  await base.query(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`, [await cuenta('sup.mtz')])
+  await base.query('set local role authenticated')
+  const faltanMtz = Number((await uno('select coalesce(sum(por_marcar), 0) as n from public.verificacion_por_marcar()')).n)
+  await base.query('rollback')
   await ir(pagina, '/')
   const teToca = faltanMtz === 1 ? '1 paso de verificación espera tu V°B°' : `${faltanMtz} pasos de verificación esperan tu V°B°`
   comprobar((await pagina.getByText(teToca).count()) >= 1, `390 · «Te toca» de sup.mtz dice «${teToca}»`)
@@ -207,6 +210,38 @@ for (const ancho of [1440, 390]) {
     comprobar((await pagina.getByText('Todavía no hay pasos de verificación').count()) === 1
       && (await pagina.getByText('Marca tu V°B°').count()) === 0, '390 · el código sin pasos lo dice una vez, sin pedir que marque')
   }
+  // Con dos códigos por marcar, «Te toca» lleva a Planos y etapas, y los dos
+  // están en «Por hacer» con su botón (aunque el trabajo del área ya terminó).
+  if (sinPasos) {
+    const otraOt = (await uno(`
+      select o.id from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
+       where u.codigo_interno = $1 and o.cotizacion_pdf_id is not null and o.estado <> 'ANULADA'
+       order by o.fecha_registro desc, o.numero desc limit 1`, [sinPasos])).id
+    const comoAdministracion = async (sql, valores) => {
+      await base.query('begin')
+      await base.query(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`, [await cuenta('administracion')])
+      await base.query('set local role authenticated')
+      const r = await base.query(sql, valores)
+      await base.query('commit')
+      return r.rowCount
+    }
+    await comoAdministracion(`insert into public.ot_verificaciones (orden_id, numero, descripcion) values ($1, 1, 'QA PASO DE OTRO CÓDIGO')`, [otraOt])
+    try {
+      await ir(pagina, '/')
+      await pagina.getByRole('link', { name: /pasos de verificación esperan tu V°B°/ }).first().click()
+      await pagina.waitForURL((u) => u.pathname === '/planos', { timeout: 30000 })
+      await pagina.waitForSelector('main h1')
+      for (const codigo of [ficha.codigo, sinPasos]) {
+        const enLista = pagina.locator(`[data-codigo="${codigo}"]`).getByRole('link', { name: /^Verificación \(\d+ por marcar\)$/ })
+        comprobar((await enLista.count()) === 1, `390 · con dos códigos, «Te toca» lleva a Planos y ${codigo} está en «Por hacer» con su botón`)
+      }
+      await pagina.screenshot({ path: `${CAPTURAS}/planos-dos-codigos-maestranza-390.png`, fullPage: true })
+    } finally {
+      const quitados = await comoAdministracion(`delete from public.ot_verificaciones where orden_id = $1 and descripcion = 'QA PASO DE OTRO CÓDIGO'`, [otraOt])
+      if (quitados !== 1) console.error(`No se quitó el paso de prueba de ${sinPasos} (${quitados}).`)
+    }
+  }
+
   await ir(pagina, rutaVerificacion)
   comprobar(await casilla(pagina, 'Producción').isDisabled(), '390 · sup.mtz no toca la casilla de Producción')
   await casilla(pagina, 'Maestranza').click()

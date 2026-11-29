@@ -147,6 +147,12 @@ begin
   delete from public.ot_verificaciones where id = v_paso;
   get diagnostics n = row_count;
   perform test.afirmar(n = 0, 'Administración no borra un paso con V°B°');
+  -- Y el paso sin ningún V°B° sí lo borra: la política no cerró todo.
+  insert into public.ot_verificaciones(orden_id, numero, descripcion)
+    values (current_setting('prueba.orden')::uuid, 2, 'QA PASO SOBRANTE');
+  delete from public.ot_verificaciones where orden_id = current_setting('prueba.orden')::uuid and numero = 2;
+  get diagnostics n = row_count;
+  perform test.afirmar(n = 1, 'Administración borra un paso que no tiene V°B°');
   reset role;
 
   -- Producción quita el suyo: se borra quién y cuándo.

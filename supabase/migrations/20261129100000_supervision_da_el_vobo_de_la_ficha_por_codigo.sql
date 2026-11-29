@@ -33,7 +33,7 @@
 -- Y la política `ficha_diseno_delete` deja de permitir borrar un paso que ya
 -- tiene un V°B°, como ya pedía `borrar_ot_verificaciones`.
 --
--- Las políticas de `ot_verificaciones` no cambian: la supervisión sigue sin
+-- Las demás políticas de `ot_verificaciones` no cambian: la supervisión sigue sin
 -- leer la OT ni su ficha por la API. Administración crea los pasos y anota sus
 -- observaciones como antes; Gerencia los ve en el código interno.
 -- =============================================================================
