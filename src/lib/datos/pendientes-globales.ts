@@ -6,6 +6,7 @@ import type { Tono } from '@/components/ui/etiqueta-estado'
 import { ordenesConCostoPorCerrar } from '@/lib/datos/costos-ot'
 import { codigosDeDiseno, planosDeCodigo } from '@/lib/datos/diseno-codigos'
 import { unidadesDeCotizaciones } from '@/lib/datos/facturacion'
+import { verificacionPorMarcar } from '@/lib/datos/ficha-ot'
 import { otsDeMantenimiento } from '@/lib/datos/mantenimiento'
 import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
 import { cargarRequerimientos } from '@/lib/datos/requerimientos'
@@ -792,6 +793,26 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     clave: 'planos_por_recibir', ruta: '/planos?ver=por-recibir', tono: 'aviso',
     texto: n => plural(n, 'plano de tu área por recibir', 'planos de tu área por recibir'),
     contar: async () => (await planosDeCodigo(null, { conPeso: false })).filter((p) => !p.anulado_en && !p.recibido_en).length,
+  })
+
+  // Los pasos de la ficha que esperan el V°B° de Supervisión de Producción o de
+  // Maestranza (migración 20261129100000). La verificación llega con el trabajo
+  // del área ya terminado, cuando el código está en «Terminados»: sin esta
+  // cuenta no la veía nadie. Con un solo código, el enlace va directo a él.
+  if (puede(perfil, 'codigos_internos.area') && perfil.rol.codigo === 'SUPERVISOR') tareas.push({
+    clave: 'verificacion_por_marcar', ruta: '/planos', tono: 'aviso',
+    texto: n => plural(n, 'paso de verificación espera tu V°B°', 'pasos de verificación esperan tu V°B°'),
+    contar: async () => {
+      const conAlgo = [...(await verificacionPorMarcar()).entries()].filter(([, v]) => v.porMarcar > 0)
+      const cantidad = conAlgo.reduce((suma, [, v]) => suma + v.porMarcar, 0)
+      const [primero] = conAlgo
+      return {
+        cantidad,
+        ruta: conAlgo.length === 1 && primero
+          ? `/seguimiento/codigo?${new URLSearchParams({ codigo: primero[0], vista: 'verificacion' })}#seccion-elegida`
+          : undefined,
+      }
+    },
   })
 
   // Los requerimientos abiertos se leen una vez: Almacén, Logística, la

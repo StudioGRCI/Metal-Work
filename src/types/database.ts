@@ -23243,6 +23243,14 @@ export type Database = {
           avance_2_puesto: string | null
         }[]
       }
+      verificacion_por_marcar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          codigo: string | null
+          pasos: number | null
+          por_marcar: number | null
+        }[]
+      }
     }
     Enums: {
       accion_auditoria: "INSERT" | "UPDATE" | "DELETE"

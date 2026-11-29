@@ -389,7 +389,8 @@ export function Verificacion({
                   <tr key={paso.id} className="border-b border-borde align-top last:border-0">
                     <td className="tabular px-2 py-2 text-right text-texto-suave">{paso.numero}</td>
                     <td className="px-3 py-2">
-                      <span className={cn('text-texto', paso.avance_2 && 'text-texto-suave line-through')}>
+                      {/* Tachado solo con los dos V°B°: con uno, el otro supervisor se lo saltaba. */}
+                      <span className={cn('text-texto', paso.avance_1 && paso.avance_2 && 'text-texto-suave line-through')}>
                         {paso.descripcion}
                       </span>
                       {paso.observaciones && (

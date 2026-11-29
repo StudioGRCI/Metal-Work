@@ -353,7 +353,12 @@ export async function agregarVerificacion(
   return { ok: true, mensaje: `Paso ${numeroPaso} agregado.` }
 }
 
-/** Cada supervisor marca el visto bueno de su área. */
+/**
+ * Cada supervisor marca el visto bueno de su área: Producción el 1, Maestranza
+ * el 2. La regla manda en el disparador `fn_guardar_marcas_verificacion`; esta
+ * guarda y `marcar_vobo_verificacion` la repiten para contestar antes. Si
+ * cambia, se cambia en los tres sitios.
+ */
 export async function marcarVerificacion(
   _previo: unknown,
   datos: FormData,

@@ -2,12 +2,14 @@
  * El V°B° de los pasos de verificación de la ficha y quién observó el reporte
  * (migración 20261129100000), con la cuenta de cada puesto, en 1440 y 390:
  *
- *   1. sup.prd ve «Verificación» en la tarjeta del código en Planos y etapas y
+ *   1. sup.prd ve «Verificación (N por marcar)» en la tarjeta del código en
+ *      Planos y etapas (y no en la de un código sin pasos), y
  *      la pestaña «Verificación» en el seguimiento del código; sus casillas de
  *      Producción se tocan y las de Maestranza no. Un toque pone el V°B° en la
  *      base, con su cuenta como autor, y la casilla lo nombra por su puesto.
- *   2. sup.mtz marca la columna de Maestranza del mismo paso; las de
- *      Producción no se le dejan tocar.
+ *   2. sup.mtz ve en «Te toca» los pasos que esperan su V°B°, marca la
+ *      columna de Maestranza del mismo paso; las de Producción no se le dejan
+ *      tocar. En un código sin pasos, la pestaña lo dice sin contradecirse.
  *   3. sup.acb no tiene la pestaña ni el botón, y por su dirección le sale
  *      «Etapas».
  *   4. Gerencia ve los dos V°B° en Códigos internos › Ficha, sin casillas que
@@ -71,6 +73,13 @@ if (!ficha) {
 }
 console.log(`→ código ${ficha.codigo}, paso ${ficha.numero}`)
 
+// Un código con OT abierta y sin pasos, para el vacío y para ver que no lleva botón.
+const sinPasos = (await uno(`
+  select u.codigo_interno as codigo
+    from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
+   where o.estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA') and o.cotizacion_pdf_id is not null
+     and not exists (select 1 from public.ot_verificaciones v where v.orden_id = o.id)
+   limit 1`))?.codigo
 const supPrd = await cuenta('sup.prd')
 const gerencia = await cuenta('gerencia')
 
@@ -150,9 +159,17 @@ const casilla = (pagina, area) =>
 // 1. Producción
 for (const ancho of [1440, 390]) {
   const { pagina, contexto, errores } = await entrar('sup.prd', ancho)
+  const faltanPrd = Number((await uno(
+    `select count(*) filter (where not avance_1) as n from public.ot_verificaciones where orden_id = $1`, [ficha.orden])).n)
   await ir(pagina, `/planos?q=${encodeURIComponent(ficha.codigo)}`)
-  const boton = pagina.locator(`[data-codigo="${ficha.codigo}"]`).getByRole('link', { name: 'Verificación' })
-  comprobar((await boton.count()) === 1, `${ancho} · sup.prd ve «Verificación» en la tarjeta del código en Planos y etapas`)
+  const boton = pagina.locator(`[data-codigo="${ficha.codigo}"]`).getByRole('link', { name: `Verificación (${faltanPrd} por marcar)` })
+  comprobar((await boton.count()) === 1, `${ancho} · sup.prd ve «Verificación (${faltanPrd} por marcar)» en la tarjeta del código`)
+  if (sinPasos) {
+    await ir(pagina, `/planos?q=${encodeURIComponent(sinPasos)}`)
+    const otro = pagina.locator(`[data-codigo="${sinPasos}"]`)
+    comprobar((await otro.count()) === 0 || (await otro.getByRole('link', { name: /^Verificación/ }).count()) === 0,
+      `${ancho} · el código sin pasos (${sinPasos}) no lleva el botón`)
+  }
   await ir(pagina, rutaVerificacion)
   comprobar((await pagina.getByRole('link', { name: 'Verificación' }).count()) >= 1, `${ancho} · la pestaña «Verificación» está en el seguimiento del código`)
   comprobar(await casilla(pagina, 'Producción').isEnabled(), `${ancho} · su casilla de Producción se puede tocar`)
@@ -178,6 +195,18 @@ for (const ancho of [1440, 390]) {
 // 2. Maestranza
 {
   const { pagina, contexto, errores } = await entrar('sup.mtz', 390)
+  const faltanMtz = Number((await uno(
+    `select count(*) filter (where not v.avance_2) as n from public.ot_verificaciones v join public.ordenes_trabajo o on o.id = v.orden_id
+      where o.estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA')`)).n)
+  await ir(pagina, '/')
+  const teToca = faltanMtz === 1 ? '1 paso de verificación espera tu V°B°' : `${faltanMtz} pasos de verificación esperan tu V°B°`
+  comprobar((await pagina.getByText(teToca).count()) >= 1, `390 · «Te toca» de sup.mtz dice «${teToca}»`)
+  await pagina.screenshot({ path: `${CAPTURAS}/te-toca-maestranza-390.png`, fullPage: true })
+  if (sinPasos) {
+    await ir(pagina, `/seguimiento/codigo?${new URLSearchParams({ codigo: sinPasos, vista: 'verificacion' })}`)
+    comprobar((await pagina.getByText('Todavía no hay pasos de verificación').count()) === 1
+      && (await pagina.getByText('Marca tu V°B°').count()) === 0, '390 · el código sin pasos lo dice una vez, sin pedir que marque')
+  }
   await ir(pagina, rutaVerificacion)
   comprobar(await casilla(pagina, 'Producción').isDisabled(), '390 · sup.mtz no toca la casilla de Producción')
   await casilla(pagina, 'Maestranza').click()
@@ -210,8 +239,9 @@ for (const ancho of [1440, 390]) {
 {
   const { pagina, contexto, errores } = await entrar('gerencia', 1440)
   await ir(pagina, `/codigos-internos/detalle?${new URLSearchParams({ codigo: ficha.codigo, vista: 'ficha' })}`)
-  comprobar((await pagina.getByText('Supervisor de producción ·').count()) >= 1 && (await pagina.getByText('Supervisor de maestranza ·').count()) >= 1,
-    '1440 · Gerencia ve los dos V°B° por su puesto')
+  const filaDelPaso = pagina.locator('tr', { has: casilla(pagina, 'Producción') })
+  comprobar((await filaDelPaso.getByText('Supervisor de producción ·').count()) === 1 && (await filaDelPaso.getByText('Supervisor de maestranza ·').count()) === 1,
+    `1440 · Gerencia ve los dos V°B° del paso ${ficha.numero} por su puesto`)
   comprobar(await casilla(pagina, 'Producción').isDisabled() && (await casilla(pagina, 'Maestranza').isDisabled()), '1440 · Gerencia no toca las casillas')
   await pagina.getByText('Verificación y funcionamiento').first().scrollIntoViewIfNeeded()
   await pagina.screenshot({ path: `${CAPTURAS}/verificacion-gerencia-1440.png`, fullPage: true })

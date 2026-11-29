@@ -96,8 +96,29 @@ export async function verificacionesDeOrden(ordenId: string): Promise<PasoVerifi
 export async function areaDelVoboDeVerificacion(): Promise<'PRD' | 'MTZ' | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('area_del_vobo_de_verificacion')
+  // Si la base todavía no tiene la función (el código llegó antes que la
+  // migración), Planos y etapas abre igual, sin el botón: solo eso falta.
+  if (error && funcionQueNoExiste(error)) return null
   if (error) throw new Error(`No se pudo saber qué visto bueno te toca: ${error.message}`)
   return data === 'PRD' || data === 'MTZ' ? data : null
+}
+
+const funcionQueNoExiste = (error: { code?: string }) => error.code === 'PGRST202' || error.code === '42883'
+
+/**
+ * Por código, cuántos pasos tiene la verificación de su OT abierta y cuántos
+ * esperan el V°B° de quien pregunta. Vacío para quien no da ninguno.
+ */
+export async function verificacionPorMarcar(): Promise<Map<string, { pasos: number; porMarcar: number }>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('verificacion_por_marcar')
+  if (error && funcionQueNoExiste(error)) return new Map()
+  if (error) throw new Error(`No se pudo contar la verificación por marcar: ${error.message}`)
+  return new Map(
+    (data ?? [])
+      .filter((f) => f.codigo)
+      .map((f) => [f.codigo as string, { pasos: f.pasos ?? 0, porMarcar: f.por_marcar ?? 0 }]),
+  )
 }
 
 export type VerificacionDelCodigo = {

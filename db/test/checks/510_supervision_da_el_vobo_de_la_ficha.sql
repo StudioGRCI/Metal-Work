@@ -90,6 +90,23 @@ begin
     'Producción no marca la columna de Maestranza', 'área correspondiente');
   reset role;
 
+  -- Lo que le falta a cada uno: a Producción nada; a Maestranza, su paso.
+  perform test.como_usuario(current_setting('prueba.prd')::uuid);
+  set local role authenticated;
+  select * into r from public.verificacion_por_marcar() where codigo = 'MW-QA-510';
+  perform test.afirmar(r.pasos = 1 and r.por_marcar = 0, 'a Producción no le queda nada por marcar');
+  reset role;
+  perform test.como_usuario(current_setting('prueba.mtz')::uuid);
+  set local role authenticated;
+  select * into r from public.verificacion_por_marcar() where codigo = 'MW-QA-510';
+  perform test.afirmar(r.pasos = 1 and r.por_marcar = 1, 'a Maestranza le queda su paso por marcar');
+  reset role;
+  perform test.como_usuario(current_setting('prueba.almacen')::uuid);
+  set local role authenticated;
+  select count(*) into n from public.verificacion_por_marcar();
+  perform test.afirmar(n = 0, 'a quien no da el V°B° no se le cuenta nada');
+  reset role;
+
   -- Maestranza marca la suya y ve quién dio cada uno, por su puesto.
   perform test.como_usuario(current_setting('prueba.mtz')::uuid);
   set local role authenticated;
@@ -126,6 +143,10 @@ begin
   perform test.afirmar(r.id = v_paso and r.mi_avance is null, 'Administración lee sin columna propia');
   perform test.debe_fallar(format('select public.marcar_vobo_verificacion(%L, 1::smallint, false)', v_paso),
     'Administración no da el V°B°', 'área correspondiente');
+  -- Un paso con V°B° es evidencia: no se borra (antes `ficha_diseno_delete` lo dejaba).
+  delete from public.ot_verificaciones where id = v_paso;
+  get diagnostics n = row_count;
+  perform test.afirmar(n = 0, 'Administración no borra un paso con V°B°');
   reset role;
 
   -- Producción quita el suyo: se borra quién y cuándo.

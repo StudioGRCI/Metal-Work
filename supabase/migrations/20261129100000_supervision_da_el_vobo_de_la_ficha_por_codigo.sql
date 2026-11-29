@@ -25,7 +25,13 @@
 --   * `marcar_vobo_verificacion(paso, avance, valor)`: pone o quita un V°B°.
 --     Exige la misma regla que el disparador —SUPERVISOR activo del área de esa
 --     columna—, y el disparador vuelve a mirarla, sella quién y cuándo y
---     rechaza la OT cerrada.
+--     rechaza la OT cerrada. Manda el disparador: si la regla cambia, cambia
+--     allí y en `area_del_vobo_de_verificacion`, que la copia.
+--   * `verificacion_por_marcar()`: por código, cuántos pasos esperan el V°B°
+--     de quien pregunta, para el botón de Planos y etapas y «Te toca».
+--
+-- Y la política `ficha_diseno_delete` deja de permitir borrar un paso que ya
+-- tiene un V°B°, como ya pedía `borrar_ot_verificaciones`.
 --
 -- Las políticas de `ot_verificaciones` no cambian: la supervisión sigue sin
 -- leer la OT ni su ficha por la API. Administración crea los pasos y anota sus
@@ -189,3 +195,68 @@ comment on function public.marcar_vobo_verificacion(uuid, smallint, boolean) is
 
 revoke all on function public.marcar_vobo_verificacion(uuid, smallint, boolean) from public, anon;
 grant execute on function public.marcar_vobo_verificacion(uuid, smallint, boolean) to authenticated;
+
+
+-- Lo que le falta marcar a cada supervisor, por código: el botón «Verificación»
+-- de Planos y etapas solo sale donde hay pasos y dice cuántos esperan su V°B°,
+-- y «Te toca» lo cuenta. La verificación llega cuando el trabajo del área ya
+-- terminó y el código está en «Terminados»: sin esta cuenta nadie lo veía.
+-- La OT de cada código es la misma que elige `verificacion_del_codigo`.
+create or replace function public.verificacion_por_marcar()
+returns table (codigo text, pasos integer, por_marcar integer)
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+rows 20
+as $$
+#variable_conflict use_column
+declare
+  v_area text := public.area_del_vobo_de_verificacion();
+begin
+  if v_area is null then
+    return;
+  end if;
+  return query
+  with ot_del_codigo as (
+    select distinct on (u.codigo_interno) u.codigo_interno as cod, o.id as orden_id, o.estado
+      from public.ordenes_trabajo o
+      join public.unidades u on u.id = o.unidad_id
+     where u.codigo_interno is not null
+       and o.cotizacion_pdf_id is not null
+       and o.estado <> 'ANULADA'
+     order by u.codigo_interno, o.fecha_registro desc, o.numero desc
+  )
+  select c.cod,
+         count(v.id)::integer,
+         (count(v.id) filter (where case v_area when 'PRD' then not v.avance_1 else not v.avance_2 end))::integer
+    from ot_del_codigo c
+    join public.ot_verificaciones v on v.orden_id = c.orden_id
+   where c.estado not in ('ENTREGADA', 'FACTURADA')
+   group by c.cod;
+end;
+$$;
+
+comment on function public.verificacion_por_marcar() is
+  'Por código, cuántos pasos de verificación tiene su OT abierta y cuántos esperan el V°B° de quien pregunta (Supervisión de Producción o de Maestranza); vacío para los demás.';
+
+revoke all on function public.verificacion_por_marcar() from public, anon;
+grant execute on function public.verificacion_por_marcar() to authenticated;
+
+
+-- Un paso con V°B° es evidencia: no se borra. `borrar_ot_verificaciones` ya lo
+-- exigía, pero `ficha_diseno_delete` (20261001222000) es otra política
+-- permisiva y la dejaba sin efecto: Administración podía borrar por la API un
+-- paso con los dos vistos buenos (lo vio la auditoría de este cambio).
+alter policy ficha_diseno_delete on public.ot_verificaciones
+  using (
+    (public.es_admin() or public.tiene_permiso('ordenes.editar'))
+    and public.puede_ver_orden(orden_id)
+    and not avance_1
+    and not avance_2
+    and exists (
+      select 1 from public.ordenes_trabajo o
+       where o.id = ot_verificaciones.orden_id
+         and o.estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA')
+    )
+  );

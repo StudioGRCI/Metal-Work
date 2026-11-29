@@ -106,7 +106,7 @@ export function CorregirReporte({
             ? `${reporte.actividad}: el reporte del ${formatearFecha(reporte.fecha)}`
             : `El reporte del ${formatearFecha(reporte.fecha)}`
         }
-        descripcion="Corrige lo que haga falta. Si lo observaron, al guardar vuelve a esperar su visto."
+        descripcion="Corrige lo que haga falta. Si lo observaron, al guardar vuelve a esperar su visto bueno."
         ancho="lg"
       >
         <form onSubmit={alEnviar} className="space-y-3">

@@ -20,24 +20,35 @@ export async function VistaVerificacion({ codigo }: { codigo: string }) {
         <SinDatos
           enTabla={false}
           titulo="Este código todavía no tiene su OT"
-          descripcion="Los pasos de verificación aparecen cuando Gerencia aprueba la cotización con su código y su OT."
+          descripcion="Los pasos de verificación aparecen cuando Administración le da su código y carga su OT."
         />
       </Tarjeta>
     )
   }
 
   const { orden, miAvance, pasos } = verificacion
+  if (pasos.length === 0) {
+    return (
+      <Tarjeta>
+        <SinDatos
+          enTabla={false}
+          titulo="Todavía no hay pasos de verificación"
+          descripcion="Administración los agrega en la ficha de la unidad; cuando estén, márcalos aquí."
+        />
+      </Tarjeta>
+    )
+  }
   const columna = miAvance === 1 ? 'Producción' : miAvance === 2 ? 'Maestranza' : null
 
   return (
     <div className="space-y-3">
       <p className="pt-2 text-sm text-texto-suave">
-        Los pasos de la OT <span className="font-medium text-texto">{orden.numero}</span>.{' '}
+        {/* Sin el número de la OT: la supervisión trabaja por código y no la lee. */}
         {orden.cerrada
           ? 'La OT ya está cerrada: los vistos buenos quedan como están.'
           : columna
             ? `Marca tu V°B° en la columna de ${columna} cuando hayas comprobado cada paso en la unidad.`
-            : null}
+            : 'Los vistos buenos de los pasos de verificación de esta unidad.'}
       </p>
       <Verificacion
         ordenId={orden.id}

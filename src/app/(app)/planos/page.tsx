@@ -13,7 +13,7 @@ import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
-import { areaDelVoboDeVerificacion } from '@/lib/datos/ficha-ot'
+import { verificacionPorMarcar } from '@/lib/datos/ficha-ot'
 import { esDiaDeTaller } from '@/lib/datos/reportes-diarios'
 import { codigosPausadosDeMiArea, etapasAbiertasDeMiArea, responsablesDeEtapas, type EtapaAbiertaDelArea } from '@/lib/datos/tiempos-entrega'
 import {
@@ -28,7 +28,7 @@ import {
   type PlanoDeCodigo,
 } from '@/lib/datos/diseno-codigos'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
-import { esUnidadDeDiseno, llaveParecido } from '@/lib/dominio/codigos-internos'
+import { llaveParecido } from '@/lib/dominio/codigos-internos'
 import { enlaceSeguimientoCodigo } from '@/lib/dominio/diseno-codigos'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { pideReporteHoy } from '@/lib/dominio/tiempos-entrega'
@@ -102,16 +102,13 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   const hoy = hoyLima()
 
   const veOt = puede(perfil, 'ordenes.ver')
-  // Supervisión de Producción y de Maestranza dan el V°B° de los pasos de la
-  // ficha desde el código (2026-11-29): cada tarjeta lleva a ellos.
-  const daVobo = (await areaDelVoboDeVerificacion()) !== null
   const cualquierArea = puede(perfil, 'produccion.cualquier_area')
   // «Sin reporte de hoy» es del supervisor que reporta su área (Plan 1, 1.3):
   // quien ve todas las áreas no lee los reportes de las otras, y en la búsqueda
   // o en otra pestaña estorbaría. Solo en día de taller.
   const reportaSuArea = puede(perfil, 'reporte_diario.registrar') && !cualquierArea
   const conBandeja = reportaSuArea && !q && !vista
-  const [limite, responsables, planos, todasLasEtapas, dxf, ots, codigosConocidos, todasLasAreas, hayTaller, abiertasDelArea, pausados] = await Promise.all([
+  const [limite, responsables, planos, todasLasEtapas, dxf, ots, codigosConocidos, todasLasAreas, hayTaller, abiertasDelArea, pausados, porVerificar] = await Promise.all([
     limitePorVencer(),
     responsablesDeEtapas(null),
     planosDeCodigo(null),
@@ -145,6 +142,14 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
           return null
         })
       : Promise.resolve(new Set<string>()),
+    // Supervisión de Producción y de Maestranza dan el V°B° de los pasos de la
+    // ficha desde el código (2026-11-29): la tarjeta del código que tiene pasos
+    // lleva a ellos y dice cuántos esperan el suyo. Vacío para los demás; si no
+    // se pudo leer, la página abre sin el botón.
+    verificacionPorMarcar().catch((e: unknown) => {
+      console.error('Planos y etapas: no se pudo contar la verificación por marcar.', e)
+      return new Map<string, { pasos: number; porMarcar: number }>()
+    }),
   ])
   const misAreas = todasLasAreas.filter((a) => puedeHojaDeArea(perfil, a.id))
 
@@ -277,13 +282,15 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                   acciones={
                     // Lo que Diseño puso en la lista y lo que las áreas pidieron por RQ para este código.
                     <div className="flex flex-wrap gap-2">
-                      {daVobo && esUnidadDeDiseno(codigo) && (
+                      {(porVerificar.get(codigo)?.pasos ?? 0) > 0 && (
                         <EnlaceBoton
                           href={`/seguimiento/codigo?${new URLSearchParams({ codigo, vista: 'verificacion' })}#seccion-elegida`}
                           variante="secundario"
                           tamano="sm"
                         >
-                          Verificación
+                          {porVerificar.get(codigo)?.porMarcar
+                            ? `Verificación (${porVerificar.get(codigo)?.porMarcar} por marcar)`
+                            : 'Verificación'}
                         </EnlaceBoton>
                       )}
                       <EnlaceBoton href={enlaceSeguimientoCodigo(codigo, 'materiales')} variante="secundario" tamano="sm">
