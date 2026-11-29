@@ -24,7 +24,7 @@ export const metadata = { title: 'Código interno · Seguimiento' }
  * su área. Solo lectura: lo escriben Diseño y el supervisor del área.
  *
  * La Supervisión de Producción y la de Maestranza ven además «Verificación»:
- * los pasos de la ficha de la unidad, donde dan su V°B° (DKS, 2026-11-29). Es
+ * los pasos de la ficha de la unidad, donde dan su V°B° (2026-11-29). Es
  * lo único de la ficha que les toca, y no les abre la OT.
  */
 export default async function PaginaSeguimientoDeCodigo({ searchParams }: PageProps<'/seguimiento/codigo'>) {

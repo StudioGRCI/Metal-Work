@@ -13,7 +13,8 @@
 -- `puede_ver_orden`. Resultado: en producción nadie podía dar el V°B°. Lo
 -- encontró la entrega 3 de los datos de demostración (2026-11-28).
 --
--- DKS eligió que lo den los dos supervisores, sin volver a abrirles la OT.
+-- Lo dan los dos supervisores, como en el formato impreso, sin volver a
+-- abrirles la OT.
 -- Lo ven y lo marcan en el seguimiento de su código («Planos y etapas» › el
 -- código › Verificación), con dos funciones que hacen solo eso:
 --

@@ -103,7 +103,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
 
   const veOt = puede(perfil, 'ordenes.ver')
   // Supervisión de Producción y de Maestranza dan el V°B° de los pasos de la
-  // ficha desde el código (DKS, 2026-11-29): cada tarjeta lleva a ellos.
+  // ficha desde el código (2026-11-29): cada tarjeta lleva a ellos.
   const daVobo = (await areaDelVoboDeVerificacion()) !== null
   const cualquierArea = puede(perfil, 'produccion.cualquier_area')
   // «Sin reporte de hoy» es del supervisor que reporta su área (Plan 1, 1.3):

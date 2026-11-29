@@ -7,8 +7,8 @@ import { Verificacion } from '../../ordenes/[id]/ficha-taller'
 /**
  * La verificación y funcionamiento de la ficha (sección 11 del formato), desde
  * el código: aquí la Supervisión de Producción y la de Maestranza dan su V°B°
- * sin leer la OT, que desde el 2026-10-15 es un documento de Diseño (DKS,
- * 2026-11-29; migración 20261129100000). Cada uno marca solo su columna; los
+ * sin leer la OT, que desde el 2026-10-15 es un documento de Diseño
+ * (migración 20261129100000). Cada uno marca solo su columna; los
  * pasos y sus observaciones los escribe Administración en la ficha.
  */
 export async function VistaVerificacion({ codigo }: { codigo: string }) {
