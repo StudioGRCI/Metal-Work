@@ -4,13 +4,24 @@
 -- ADMIN— y `set local role authenticated`. Termina en rollback.
 --
 -- Las fechas salen de hoy y del calendario laboral, no escritas a mano, para
--- que la prueba valga cualquier día del año.
+-- que la prueba valga cualquier día del año. La vencida no es «ayer»: un
+-- domingo, ayer es sábado, y del sábado al domingo el único día que se cuenta
+-- es el domingo, que no es hábil: le daba 0 días y no negativo (falló el
+-- domingo 2026-11-29). Es el día anterior al último día de taller hasta hoy, y
+-- así le toca exactamente -1 cualquier día, también un feriado.
 \set ON_ERROR_STOP on
 begin;
 
 do $$
-declare v text; v_id uuid; v_cli uuid; v_uni uuid;
+declare v text; v_id uuid; v_cli uuid; v_uni uuid; v_vencida date;
 begin
+  select max(d::date) - 1 into v_vencida
+    from generate_series(current_date - 30, current_date, interval '1 day') d
+   where public.es_laborable(d::date);
+  perform set_config('prueba.vencida', v_vencida::text, true);
+  perform test.afirmar(public.dias_habiles_entre(current_date, v_vencida) = -1,
+    'la fecha vencida de la prueba está a un día hábil hacia atrás');
+
   foreach v in array array['RECURSOS_HUMANOS:RRH', 'GERENTE:GGE', 'DISENO:DIS', 'ALMACENERO:ALM'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, lower(split_part(v, ':', 1)) || '.460@prueba.local');
@@ -30,7 +41,7 @@ begin
          null, x.fin_plan, x.inicio_real, x.fin_real, current_setting('prueba.diseno')::uuid
     from (values
       (1::smallint, 'Terminada tarde', current_date - 10, current_date - 12, current_date - 5),
-      (2::smallint, 'Vencida ayer',    current_date - 1,  current_date - 3,  null::date),
+      (2::smallint, 'Vencida',         v_vencida,         v_vencida - 2,     null::date),
       (3::smallint, 'Vence hoy',       current_date,      null::date,        null::date),
       (4::smallint, 'En el limite',    public.sumar_dias_habiles(current_date, 3), null::date, null::date),
       (5::smallint, 'Con holgura',     public.sumar_dias_habiles(current_date, 4), null::date, null::date),
@@ -39,8 +50,8 @@ begin
 
   -- Una subetapa vencida debajo de la vencida: la etapa cuenta una sola vez.
   insert into public.codigo_etapas (codigo_interno, orden, nombre, area_id, fin_plan, padre_id, de_area, creado_por)
-  select 'CHK460_A', 7, 'Subetapa vencida', e.area_id, current_date - 2, e.id, true, current_setting('prueba.diseno')::uuid
-    from public.codigo_etapas e where e.codigo_interno = 'CHK460_A' and e.nombre = 'Vencida ayer';
+  select 'CHK460_A', 7, 'Subetapa vencida', e.area_id, v_vencida - 1, e.id, true, current_setting('prueba.diseno')::uuid
+    from public.codigo_etapas e where e.codigo_interno = 'CHK460_A' and e.nombre = 'Vencida';
 
   -- Código B: solo etapas con holgura, y una OT con su fecha de entrega lejos.
   insert into public.codigo_etapas (codigo_interno, orden, nombre, area_id, fin_plan, creado_por)
@@ -104,7 +115,7 @@ select test.afirmar(
 select test.afirmar(
   (select string_agg(e.semaforo, ',' order by e.orden) from public.tiempos_de_entrega_etapas('CHK460_A') e)
     = 'TERMINADA,ROJO,AMBAR,AMBAR,VERDE,SIN_FECHA,ROJO',
-  'terminada, vencida ayer, vence hoy, a 3 días hábiles, a 4 días hábiles y sin fecha: cada una con su color');
+  'terminada, vencida, vence hoy, a 3 días hábiles, a 4 días hábiles y sin fecha: cada una con su color');
 select test.afirmar(
   (select e.dias_habiles = 0 from public.tiempos_de_entrega_etapas('CHK460_A') e where e.nombre = 'Vence hoy'),
   'a la que vence hoy le faltan 0 días hábiles');
@@ -112,8 +123,8 @@ select test.afirmar(
   (select e.dias_habiles = 3 from public.tiempos_de_entrega_etapas('CHK460_A') e where e.nombre = 'En el limite'),
   'a la del límite le faltan 3 días hábiles');
 select test.afirmar(
-  (select e.dias_habiles < 0 from public.tiempos_de_entrega_etapas('CHK460_A') e where e.nombre = 'Vencida ayer'),
-  'la vencida lleva los días en negativo');
+  (select e.dias_habiles = -1 from public.tiempos_de_entrega_etapas('CHK460_A') e where e.nombre = 'Vencida'),
+  'la vencida lleva los días en negativo: -1, un día hábil pasado');
 select test.afirmar(
   (select e.dias_habiles is null from public.tiempos_de_entrega_etapas('CHK460_A') e where e.nombre = 'Terminada tarde'),
   'la terminada ya no cuenta días');
@@ -121,8 +132,8 @@ select test.afirmar(
 -- ============================================ 3. El tablero
 select test.afirmar(
   (select t.semaforo = 'ROJO' and t.etapas = 6 and t.etapas_terminadas = 1 and t.etapas_vencidas = 1
-          and t.etapas_por_vencer = 2 and t.etapas_sin_fecha = 1 and t.etapa_en_curso = 'Vencida ayer'
-          and t.proxima_fecha = current_date - 2 and t.ot_numero is null and t.semaforo_entrega = 'SIN_FECHA'
+          and t.etapas_por_vencer = 2 and t.etapas_sin_fecha = 1 and t.etapa_en_curso = 'Vencida'
+          and t.proxima_fecha = current_setting('prueba.vencida')::date - 1 and t.ot_numero is null and t.semaforo_entrega = 'SIN_FECHA'
      from public.tiempos_de_entrega_codigos() t where t.codigo = 'CHK460_A'),
   'el código A sale en rojo: 1 de 6 terminada, 1 vencida (ella y su subetapa cuentan una vez), 2 por vencer, 1 sin fecha, va en la empezada, y entra sin OT abierta');
 select test.afirmar(
@@ -184,7 +195,7 @@ select test.debe_fallar(
   'RR. HH. no mueve las fechas de las etapas');
 reset role;
 select test.afirmar(
-  (select fin_plan = current_date - 1 from public.codigo_etapas where codigo_interno = 'CHK460_A' and nombre = 'Vencida ayer'),
+  (select fin_plan = current_setting('prueba.vencida')::date from public.codigo_etapas where codigo_interno = 'CHK460_A' and nombre = 'Vencida'),
   'la fecha comprometida sigue como la puso Diseño');
 
 -- ============================================ 4. Gerencia consulta
