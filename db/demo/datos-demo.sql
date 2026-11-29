@@ -3144,10 +3144,13 @@ begin
 
   -- El costo de la plataforma no se cierra en su expediente: se costea por su
   -- código interno, y `cerrar_costo_ot` lo rechaza (20261128150000). Se cierra en
-  -- Códigos internos, y todavía no se puede: los gastos del mes y el sueldo de la
-  -- oficina se reparten por las horas de todo el mes, y RR. HH. no registró los
-  -- pagos de la oficina de este mes. `cerrar_costeo_codigo` lo dice así, y la
-  -- pantalla también; Gerencia lo cerrará cuando termine el mes.
+  -- Códigos internos, y la demostración lo deja abierto: con las horas del
+  -- código en el mes en curso, `cerrar_costeo_codigo` espera a que termine el
+  -- mes (los gastos del mes y el sueldo de la oficina se reparten por las horas
+  -- de todo el mes) y a que RR. HH. registre los pagos de la oficina de ese mes,
+  -- y la pantalla de Gerencia dice eso mismo. Si la carga cae en los primeros
+  -- días hábiles del mes, las horas quedan en el mes anterior y Gerencia ya
+  -- podría cerrarlo desde la pantalla.
 
   -- -------------------------------------------------------------- trámites
   -- La tarjeta de propiedad de la plataforma se abrió sola al terminarla: la
