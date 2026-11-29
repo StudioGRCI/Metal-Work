@@ -310,7 +310,12 @@ let idReporte2 = null
 {
   const { pagina, contexto } = await entrar(CUENTAS.acb, CELULAR)
   await pagina.goto(`${BASE}/reportes-diarios`, { waitUntil: 'networkidle' })
-  comprobar((await pagina.locator('[data-reporte]').count()) === 0, 'el supervisor de Acabados no ve los reportes de Maestranza')
+  // Ninguno de los de Maestranza de esta vuelta, y los suyos sí: la demostración
+  // trae los de Acabados en la plataforma y ninguno de la tolva ni del furgón.
+  comprobar((await pagina.locator('[data-reporte]', { hasText: sello }).count()) === 0, 'el supervisor de Acabados no ve los reportes de Maestranza')
+  const propios = await pagina.locator('[data-reporte]', { hasText: 'Pintura de la plataforma' }).count()
+  const ajenos = await pagina.locator('[data-reporte]').filter({ hasText: /Avance de la tolva|Avance del furgón/ }).count()
+  comprobar(propios >= 1 && ajenos === 0, `ve los suyos y solo los suyos (${propios} de Acabados, ${ajenos} de otras áreas)`)
   // Con `loading.tsx` la respuesta ya salió con 200 cuando llega el «no existe»: se mira el texto.
   await pagina.goto(`${BASE}/reportes-diarios/${idReporte1}`, { waitUntil: 'networkidle' })
   const texto = limpio(await pagina.locator('body').textContent())

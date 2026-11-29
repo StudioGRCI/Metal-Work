@@ -83,7 +83,9 @@ PGOPTIONS="${PGOPTIONS:-} -c demo.base_de_prueba=si" ejecutar "$RAIZ/db/demo/dat
 # auditores: probar como ADMIN no prueba nada. `datos-demo.sql` conserva la
 # regla de no dar credenciales al personal; esto solo pasa en el banco.
 # La supervisión es una por área: si la demostración ya trae la de esa área, a
-# esa ficha se le cambia el correo y conserva su historia.
+# esa ficha se le cambia el correo y conserva su historia. Igual Diseño y el
+# primer colaborador, que en la demostración evalúan y escriben los informes;
+# el segundo colaborador nace vacío, para ver que no le llega lo del otro.
 echo "→ una cuenta local por puesto"
 psql -q -v ON_ERROR_STOP=1 -v clave="$CLAVE" -v admin="$CORREO" -d "$BASE" >/dev/null <<'SQL'
 select set_config('banco.clave', :'clave', false);
@@ -131,6 +133,12 @@ begin
         join public.areas a on a.id = u.area_id
        where u.activo and r.codigo = 'SUPERVISOR' and a.codigo = c.area
        limit 1;
+    elsif c.correo in ('diseno.local@metalwork.test', 'colaborador.local@metalwork.test') then
+      select u.id into v_id from public.usuarios u
+        join public.roles r on r.id = u.rol_id
+       where u.activo and r.codigo = c.rol and u.correo not like '%.local@metalwork.test'
+       order by u.creado_en, u.correo
+       limit 1;
     end if;
     if v_id is not null then
       update auth.users set email = c.correo where id = v_id;
@@ -175,7 +183,7 @@ SQL
 # Los datos de demostración anotan en Storage la foto de cada salida del kardex
 # y el PDF de cada factura, documento de OS y contrato de subcontrato, pero el
 # archivo no viaja en el SQL. En el banco se
-# les pone uno de muestra, para que «Ver la foto» y «Ver el PDF» abran algo.
+# les pone uno de muestra, para que «Ver la foto», «Ver el PDF» y el DXF abran algo.
 # Sin ImageMagick (`convert`), o si su política no deja escribir PDF (la de
 # serie en Ubuntu), se saltan: la fila sigue y el archivo no se ve.
 ARCHIVOS="${BANCO_ARCHIVOS:-/tmp/banco-archivos}"
@@ -186,6 +194,8 @@ if command -v convert >/dev/null 2>&1; then
   convert -size 1240x1754 xc:white -gravity north -pointsize 48 -fill '#3b4350' \
     -annotate +0+200 'Documento de muestra\nbanco local' "$MUESTRAS/muestra.pdf" 2>/dev/null || true
 fi
+# Un DXF vacío (sin entidades), para que «Descargar el DXF» de Diseño baje algo.
+printf '0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n' > "$MUESTRAS/muestra.dxf"
 [ -s "$MUESTRAS/muestra.jpg" ] || echo "→ sin ImageMagick que escriba JPG: las fotos de la demostración no tendrán archivo"
 [ -s "$MUESTRAS/muestra.pdf" ] || echo "→ sin ImageMagick que escriba PDF: los PDF de la demostración no tendrán archivo"
 echo "→ fotos y PDF de muestra"
@@ -194,6 +204,7 @@ psql -Atd "$BASE" -c "select bucket_id || '/' || name, metadata->>'mimetype' fro
     case "$tipo" in
       application/pdf) muestra="$MUESTRAS/muestra.pdf" ;;
       image/*) muestra="$MUESTRAS/muestra.jpg" ;;
+      application/dxf) muestra="$MUESTRAS/muestra.dxf" ;;
       *) continue ;;
     esac
     destino="$ARCHIVOS/$camino"

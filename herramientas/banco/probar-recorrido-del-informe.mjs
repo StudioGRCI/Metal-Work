@@ -141,7 +141,12 @@ const puestoDe = async (p) => (await uno('select public.puesto(u) as p from publ
 const PUESTO_COLAB = await puestoDe('colaborador')
 // «Lo tiene …» nombra a Diseño por el puesto de su cuenta, como los pasos hechos.
 const PUESTO_DISENO_CUENTA = await puestoDe('diseno')
-const PUESTO_DISENO = PUESTO_DISENO_CUENTA
+// Lo que falta lo tiene Diseño, nombrado por la primera cuenta de Diseño que se
+// creó (la jefa de la demostración, si la base la tiene), como hace la base.
+const PUESTO_DISENO = (await uno(
+  `select public.puesto(u) as p from public.usuarios u join public.roles r on r.id = u.rol_id
+    where r.codigo = 'DISENO' and u.activo order by u.creado_en limit 1`,
+)).p
 const MOTIVO = 'Falta anotar el ploteo del martes y el plano de corte de la tolva.'
 
 // 0. El armazón: una OT con un colaborador de Diseño en su equipo, como lo

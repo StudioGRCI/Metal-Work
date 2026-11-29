@@ -84,9 +84,18 @@ npx tsc --noEmit && npx eslint && npx next build
   paso (`pg_temp.demo_como`, `pg_temp.demo_puesto` en la sección de compras y
   almacén): así cada número sale de su serie y la regla se cumple. Copiar a mano
   queda para lo que no se puede llamar desde SQL (un archivo que tiene que estar
-  en Storage), con un comentario que explica por qué. La sección vieja del
-  taller (las etapas de las OT) todavía copia a mano lo que hace una función con
-  sesión: se pasa a la función en la entrega 3 del plan de datos de demostración.
+  en Storage), con un comentario que explica por qué. Desde la entrega 3 del
+  plan de datos de demostración (2026-11-28) eso vale para todo el archivo: la
+  OT nace de su cotización aprobada, Diseño pone las etapas y el taller avanza.
+- **Lo que solo da la jefatura de taller va con la sesión del administrador**, y
+  lo dice el comentario: cambiar el estado de la OT, el acta, confirmar la
+  salida, la salida física y el reporte de la hoja de la OT. La supervisión no
+  tiene `ordenes.ver`: la política de `ot_actividad_avances`,
+  `confirmar_salida_porteria` y la de `ot_verificaciones` (el V°B° de los pasos
+  de la ficha, que el disparador solo acepta de Supervisión) la rechazan aunque
+  tenga `produccion.actividades` (visto al cargar la entrega 3; es de antes y no
+  se arregló en los datos). Los pasos de la ficha quedan sin V°B°: lo que la
+  aplicación no deja hacer, la demostración no lo muestra hecho.
 - **Un disparador diferido no corre hasta el `commit`**, y la demostración es
   una sola transacción. La aprobación de una OC se decide en un disparador
   diferido: sin `set constraints all immediate`, la OC se recibía y entregaba
@@ -112,7 +121,10 @@ npx tsc --noEmit && npx eslint && npx next build
   costaron una vuelta en la entrega 2 (2026-11-28): el pago de una compra sella
   `creado_en` con `clock_timestamp()`, no con `now()`, así que ese bloque busca
   `creado_en >= now()`; y un aviso que dejó otra sección (la guía por emitir de
-  compras) se marca leído aquí, cuando esta sección lo atiende.
+  compras) se marca leído aquí, cuando esta sección lo atiende. Dentro de un
+  `do` todo lo que nace lleva el mismo `now()`, así que `creado_en >= now()`
+  dice qué nació en esa sección; y la fecha que la base calcula de otra (la
+  garantía del acta, el plazo del trámite) se pasa al llamar o se corre igual.
 - **Lo que una función solo hace hoy se carga a mano para los días de atrás.**
   `marcar_asistencia` sella `now()`: el mes de asistencia va con `insert`,
   registrado por Portería. Y el DNI de `trabajadores` no se lee con
@@ -120,16 +132,14 @@ npx tsc --noEmit && npx eslint && npx next build
   después.
 - **Una OT entregada ya no se engancha a su cotización**
   (`enganchar_ot_a_su_cotizacion`), y sin cotización aprobada no se factura.
-  La factura de venta de la demostración va sobre OT que siguen en taller; la
-  de la entregada queda para cuando la sección del taller nazca con su
-  cotización (entrega 3). Cuando eso pase, el enganche de las OT 1 a 3 en la
-  sección de plata (`enganchar_ot_a_su_cotizacion`) caerá con «ya es de otra
-  cotización»: se quita ahí y la factura toma la cotización con que nació la OT.
+  Desde la entrega 3 cada OT de la demostración nace de su cotización aprobada
+  (menos la quinta, que sigue en borrador), y la factura toma esa: el enganche que
+  hacía la sección de plata se quitó.
 - **Una sección que depende de lo que otra agrega en una versión nueva se
   detiene en una base vieja.** La sección de compras no vuelve a correr (su
   centinela ya está), así que lo que se le sumó después no existe. El primer
-  bloque del archivo mira si la base tiene la demostración sin los recibos por
-  honorarios y, si es así, pide rehacerla antes de cargar nada (auditoría de la
+  bloque del archivo mira si la base tiene órdenes pero no la cotización
+  `9583-2026`, que nace con la versión de ahora, y si es así pide rehacerla antes de cargar nada (auditoría de la
   entrega 2: caía a media carga con un mensaje que no decía qué hacer).
 
 ## Numeración y datos reales

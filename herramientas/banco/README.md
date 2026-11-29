@@ -80,14 +80,19 @@ tiene acceso en producción, con la clave de `BANCO_CLAVE`: `gerencia`,
 `contabilidad`, `diseno`, `colaborador`, `porteria`, `rrhh`, `requerimientos`,
 `sup.prd`, `sup.mtz`, `sup.acb`, `tesoreria`, `tramitador` y `ventas`. Son las que usan los `probar-*.mjs` y los
 auditores. La supervisión es una por área: la de la demostración pasa a llamarse
-`sup.prd.local` y conserva su historia.
+`sup.prd.local` y conserva su historia. Lo mismo `diseno.local` y `colaborador.local`,
+que heredan la ficha de Diseño y la del colaborador de la demostración (con sus
+evaluaciones e informes); `colaborador2.local` nace vacío, para ver que no le
+llega lo del otro.
 
 Los datos de demostración anotan en Storage la foto de cada salida del kardex,
 el PDF de cada factura de compra, los documentos de las órdenes de servicio y
 los contratos de los subcontratos, y de la plata y el personal, las guías de
 remisión, las notas de crédito, los recibos por honorarios, las capturas de las
-cajas y los comprobantes de cada pago y cobro. `preparar.sh` les pone un archivo de muestra
-(«Foto de muestra», «Documento de muestra», con ImageMagick) en
+cajas y los comprobantes de cada pago y cobro, y del taller, los PDF de las
+cotizaciones y de los planos, los DXF, las fotos del avance y de los vehículos y
+la ficha de control vehicular. `preparar.sh` les pone un archivo de muestra
+(«Foto de muestra», «Documento de muestra», con ImageMagick, y un DXF vacío) en
 `BANCO_ARCHIVOS`, para que «Ver la foto» y «Ver el PDF» abran algo.
 
 ## Si `preparar.sh` se cae

@@ -853,6 +853,28 @@ const sello = Date.now().toString().slice(-6)
 const archivos = join(CAPTURAS, 'pestana-vieja')
 mkdirSync(archivos, { recursive: true })
 
+// Desde la entrega 3 de la demostración toda OT en taller nace de su
+// cotización, y varias partes de esta prueba piden una sin cotización (la de
+// antes del plan manual). Si el banco no la trae, se siembra una en proceso,
+// con las etapas de la tolva, con los disparadores apagados: solo en el banco.
+if (!(await consulta(`select 1 from ordenes_trabajo where cotizacion_pdf_id is null
+                        and estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA', 'BORRADOR') limit 1`)).length) {
+  const [modelo] = await consulta(`select o.id, o.cliente_id, o.sede_id, o.tipo_carroceria_id from ordenes_trabajo o
+                                    where o.estado = 'EN_PROCESO' order by o.numero limit 1`)
+  if (!modelo) throw new Error('El banco no tiene una OT en proceso: rehaz la base con preparar.sh.')
+  await base.query('begin')
+  await base.query('set local session_replication_role = replica')
+  const [unidad] = (await base.query(`insert into public.unidades (cliente_id, placa, tipo_vehiculo) values ($1, $2, 'CAMION') returning id`,
+    [modelo.cliente_id, `CRN-${sello.slice(-3)}`])).rows
+  const [orden] = (await base.query(`insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo_carroceria_id, estado, descripcion, fecha_inicio_real)
+      values ($1, $2, $3, $4, $5, 'EN_PROCESO', 'Orden sin cotización del banco', now() - interval '3 days') returning id`,
+    [`${sello}8-2026`, modelo.cliente_id, unidad.id, modelo.sede_id, modelo.tipo_carroceria_id])).rows
+  await base.query(`insert into public.ot_etapas (orden_id, etapa_catalogo_id, estado, orden_secuencia, area_id, peso_pct, nombre, requiere_inspeccion)
+      select $1, e.etapa_catalogo_id, 'PENDIENTE', e.orden_secuencia, e.area_id, e.peso_pct, e.nombre, e.requiere_inspeccion
+        from ot_etapas e where e.orden_id = $2`, [orden.id, modelo.id])
+  await base.query('commit')
+}
+
 /**
  * La orden donde Diseño carga un cronograma: de las de antes del plan manual,
  * como en probar-documentos-al-elegir. En el banco, y solo aquí, vuelve a ser

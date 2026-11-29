@@ -1,9 +1,11 @@
 -- =============================================================================
 -- DATOS DE DEMOSTRACIÓN
 -- -----------------------------------------------------------------------------
--- Carga un taller de ejemplo con clientes, unidades, el catálogo de materiales
--- y órdenes de trabajo en distintos estados, para poder recorrer el sistema
--- antes de cargar la información real.
+-- Carga un taller de ejemplo para recorrer el sistema antes de cargar la
+-- información real: el personal, los clientes y sus unidades, las cotizaciones
+-- y las OT que salieron de ellas, lo que Diseño lleva de cada código, el
+-- almacén y las compras, la plata y el personal, y lo que el taller hace hasta
+-- entregar una unidad.
 --
 --   PGOPTIONS='-c demo.base_de_prueba=si' psql "$URL_DE_LA_BASE_DE_PRUEBA" -f db/demo/datos-demo.sql
 --
@@ -14,6 +16,15 @@
 -- las series reales, y un documento numerado no se borra nunca: cargados en la
 -- base de la empresa, dejarían huecos que nadie podría explicar. Por eso el
 -- archivo se detiene si no se le dice a propósito que la base es de prueba.
+--
+-- Cada paso va con las funciones reales y la sesión del puesto que lo da, para
+-- que cada número salga de su serie y cada regla se cumpla; lo que solo da la
+-- jefatura de taller, que la demostración no tiene, va con la sesión del
+-- administrador, y cada sección lo dice. Al final de cada una, las fechas van
+-- hacia atrás, a su día de la historia. Las personas, las
+-- empresas, los RUC, los DNI y los teléfonos son inventados: los RUC de
+-- empresa llevan el prefijo 2099 y los DNI son de la serie 999999xx, que la
+-- SUNAT y el RENIEC no han asignado.
 -- =============================================================================
 
 \set ON_ERROR_STOP on
@@ -22,104 +33,159 @@ begin
   if coalesce(current_setting('demo.base_de_prueba', true), '') <> 'si' then
     raise exception 'Los datos de demostración van solo en una base de prueba: toman números de las series reales y no se borran. Si esta es una base de prueba, cárgalos con PGOPTIONS=''-c demo.base_de_prueba=si''.';
   end if;
-  -- La sección de plata y personal cuenta con lo que la de compras deja desde
-  -- la entrega 2 (los recibos por honorarios, la fecha de cada factura). Sobre
-  -- una base con la demostración de antes, la de compras no vuelve a correr (su
-  -- centinela ya está): mejor detenerse aquí diciendo qué hacer que caer a medio
-  -- camino. Los proveedores 2099… son los de la demostración.
-  if exists (select 1 from public.proveedores where numero_documento like '2099%')
-     and not exists (select 1 from public.recibos_honorarios where numero in ('E001-27', 'E001-14')) then
+  -- Sobre una base con la demostración de antes (las OT sin cotización, los
+  -- clientes con RUC 2051…) las secciones nuevas no vuelven a correr porque su
+  -- centinela ya está: mejor detenerse aquí diciendo qué hacer que dejar media
+  -- historia de una versión y media de otra.
+  -- La hora en que empezó esta carga: la sección final la usa para hallar lo
+  -- que nació en ella, aunque se vuelva a correr más tarde.
+  perform set_config('demo.inicio', now()::text, false);
+  if exists (select 1 from public.ordenes_trabajo)
+     and not exists (select 1 from public.cotizaciones_pdf where numero = '9583-2026') then
     raise exception 'Esta base tiene los datos de demostración de una versión anterior: rehazla (en el banco, herramientas/banco/preparar.sh) antes de cargar esta.';
   end if;
 end $$;
 
--- Desde la migración 20260928130000 Diseño define las etapas de cada OT, con su
--- peso, y Administración les pone inicio y fin, antes de que el taller empiece.
--- La demostración no tiene sesión para llamar a definir_etapas_ponderadas, así
--- que copia aquí lo que esa función deja: todas las etapas del catálogo, el peso
--- repartido por sus días estándar (suma exactamente 100) y las fechas seguidas
--- entre el inicio y el fin de la orden.
-create or replace function pg_temp.demo_plan_etapas(p_orden uuid, p_inicio date, p_fin date)
-returns void language plpgsql as $f$
-declare
-  v_total numeric;
-  v_dias integer := greatest(p_fin - p_inicio, 1);
+-- ---------------------------------------------------------------- ayudantes
+-- Toda la carga va con la sesión del puesto que da cada paso.
+create or replace function pg_temp.demo_como(p_usuario uuid) returns void language plpgsql as $f$
 begin
-  select sum(greatest(dias_estandar, 1)) into v_total from public.etapas_catalogo where activo;
-  insert into public.ot_etapas
-    (orden_id, etapa_catalogo_id, orden_secuencia, horas_estimadas, requiere_inspeccion,
-     area_id, peso_pct, fecha_inicio_programada, fecha_fin_programada)
-  -- Solo Administración, Diseño, Producción, Maestranza y Acabados llevan
-  -- etapas (migración 20260929100004): las de Logística o Almacén van a
-  -- Administración, como las reparte Diseño.
-  select p_orden, c.id, row_number() over w, c.horas_estandar, c.requiere_inspeccion,
-         case when a.codigo in ('ADM', 'DIS', 'PRD', 'MTZ', 'ACB') then a.id
-              else (select id from public.areas where codigo = 'ADM') end,
-         round(100 * greatest(c.dias_estandar, 1) / v_total, 2),
-         p_inicio + floor(v_dias * (sum(greatest(c.dias_estandar, 1)) over w - greatest(c.dias_estandar, 1)) / v_total)::integer,
-         p_inicio + floor(v_dias * (sum(greatest(c.dias_estandar, 1)) over w) / v_total)::integer
-    from public.etapas_catalogo c
-    left join public.areas a on a.id = c.area_id
-   where c.activo
-  window w as (order by c.orden_secuencia)
-  on conflict (orden_id, etapa_catalogo_id) do nothing;
-  -- El redondeo deja unas centésimas sueltas: van a la etapa más larga.
-  update public.ot_etapas e
-     set peso_pct = e.peso_pct + 100 - (select sum(peso_pct) from public.ot_etapas where orden_id = p_orden)
-   where e.id = (select id from public.ot_etapas where orden_id = p_orden order by peso_pct desc limit 1);
+  perform set_config('request.jwt.claim.sub', coalesce(p_usuario::text, ''), true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_usuario, 'role', 'authenticated')::text, true);
 end;
 $f$;
 
+-- La ficha del puesto que da cada paso: la de la demostración
+-- (@metalworkperusac.com) antes que cualquier otra del mismo puesto.
+create or replace function pg_temp.demo_puesto(p_rol text, p_area text) returns uuid language sql as $f$
+  select u.id from public.usuarios u
+    join public.roles r on r.id = u.rol_id
+    left join public.areas a on a.id = u.area_id
+   where u.activo and r.codigo = p_rol and a.codigo is not distinct from p_area
+   order by (u.correo like '%@metalworkperusac.com') desc, u.creado_en
+   limit 1;
+$f$;
+
+-- Un RUC inventado que pasa el dígito verificador. Los de empresa llevan el
+-- prefijo 2099, que la SUNAT no ha llegado a asignar; los de persona natural
+-- llevan dentro los DNI 99999990 y 99999989, que el RENIEC tampoco (va por los
+-- 80 millones).
+-- Así no se escribe el número de nadie.
+create or replace function pg_temp.demo_ruc(p_base text) returns text language plpgsql as $f$
+declare d int;
+begin
+  for d in 0..9 loop
+    if public.ruc_es_valido(p_base || d) then return p_base || d; end if;
+  end loop;
+  raise exception 'No hay dígito verificador para %', p_base;
+end;
+$f$;
+
+-- Un archivo en Storage a nombre de quien lo sube, con el rol de la sesión
+-- (`authenticated`) para que pase por la política de su cubeta como desde la
+-- pantalla: si la política deja de aceptar al puesto, la carga se detiene. El
+-- banco local le pone el archivo de muestra (`herramientas/banco/preparar.sh`).
+create or replace function pg_temp.demo_archivo(p_cubeta text, p_ruta text, p_dueno uuid, p_tipo text)
+returns void language plpgsql as $f$
+begin
+  perform pg_temp.demo_como(p_dueno);
+  set local role authenticated;
+  insert into storage.objects (bucket_id, name, owner_id, metadata)
+  values (p_cubeta, p_ruta, p_dueno::text, jsonb_build_object('mimetype', p_tipo, 'size', 4096));
+  reset role;
+end;
+$f$;
+
+-- El día de trabajo (de lunes a sábado) que va `p_atras` días hábiles antes de
+-- hoy; con 0, hoy, y con un número negativo, los días hábiles que vienen (lo
+-- planeado que todavía no llega).
+create or replace function pg_temp.demo_habil(p_atras int) returns date language sql as $f$
+  select case
+    when p_atras = 0 then (now() at time zone 'America/Lima')::date
+    when p_atras > 0 then (
+      select d::date
+        from generate_series((now() at time zone 'America/Lima')::date - 1,
+                             (now() at time zone 'America/Lima')::date - 180, interval '-1 day') d
+       where extract(isodow from d) < 7
+       offset p_atras - 1 limit 1)
+    else (
+      select d::date
+        from generate_series((now() at time zone 'America/Lima')::date + 1,
+                             (now() at time zone 'America/Lima')::date + 180, interval '1 day') d
+       where extract(isodow from d) < 7
+       offset -p_atras - 1 limit 1) end;
+$f$;
+
+-- Un archivo de muestra en la carpeta que pide la función que lo recibe
+-- (`<carpeta>/<uuid>.pdf`), a nombre de quien lo sube. Devuelve la ruta.
+create or replace function pg_temp.demo_subir(p_cubeta text, p_carpeta text, p_dueno uuid, p_ext text default 'pdf')
+returns text language plpgsql as $f$
+declare v_ruta text := p_carpeta || '/' || gen_random_uuid() || '.' || p_ext;
+begin
+  perform pg_temp.demo_archivo(p_cubeta, v_ruta, p_dueno,
+                               case p_ext when 'pdf' then 'application/pdf' when 'dxf' then 'application/dxf'
+                                          else 'image/jpeg' end);
+  return v_ruta;
+end;
+$f$;
+
+-- Si un evento de la bitácora lo dejó la hoja del taller (la tarea, el reporte
+-- o lo que el reporte le cambió a la etapa): esos van al día del reporte.
+create or replace function pg_temp.demo_de_la_hoja(p_tipo text, p_etapa uuid, p_descripcion text, p_datos jsonb)
+returns boolean language sql immutable as $f$
+  select coalesce(p_datos->>'tabla', '') in ('ot_actividad_avances', 'ot_actividades')
+      or (p_etapa is not null and p_tipo in ('CAMBIO_ESTADO', 'AVANCE'))
+      or (p_datos->>'tabla' = 'ot_etapas' and p_descripcion like '%avance_porcentaje%');
+$f$;
+
+-- La hora de un día hábil de la historia, en Lima.
+create or replace function pg_temp.demo_en(p_atras int, p_hora time) returns timestamptz language sql as $f$
+  select least((pg_temp.demo_habil(p_atras) + p_hora) at time zone 'America/Lima', now() - interval '1 minute');
+$f$;
+
+-- ------------------------------------------------- personal y materiales
+-- Las fichas del personal, como Recursos Humanos las da de alta: la cuenta queda
+-- sin contraseña, así que ninguna de estas personas puede entrar hasta que
+-- Administración le asigne una. El costo por hora lo pone Recursos Humanos
+-- (migración 20261020165000): la carga va sin sesión, como dueño de la base.
+-- Los roles de almacén, compras, calidad y costos siguen en el catálogo aunque
+-- sus módulos se fueron: son gente del organigrama, no del sistema.
 do $$
 declare
-  v_sede      uuid;
-  v_usuario   uuid;
-  v_cliente   uuid;
-  v_unidad    uuid;
-  v_orden     uuid;
-  v_cuenta    uuid;
-  v_persona   record;
-  v_jefe          uuid;
-  v_plantilla     uuid;
+  v_sede    uuid;
+  v_usuario uuid;
+  v_cuenta  uuid;
+  v_persona record;
 begin
   select id into v_sede from public.sedes where activo order by creado_en limit 1;
   -- El administrador del sistema, no la primera cuenta: la migración 042 crea
-  -- antes la de Administración, que no aprueba órdenes.
+  -- antes la de Administración.
   select u.id into v_usuario from public.usuarios u
     join public.roles r on r.id = u.rol_id
    where u.activo and r.codigo = 'ADMIN' order by u.creado_en limit 1;
-
   if v_sede is null or v_usuario is null then
     raise exception 'Antes de cargar la demostración hay que registrar la empresa, una sede y un usuario. Ver el README.';
   end if;
 
-  -- Los disparadores de la OT anotan quién hizo cada cambio y exigen que lo
-  -- vea (`ot_registrar_evento`, migración 013): la carga va con la sesión del
-  -- administrador.
-  perform set_config('request.jwt.claim.sub', v_usuario::text, true);
-
-  -- --------------------------------------------------------------- personal
-  -- Se crean como fichas de personal, no como accesos: la cuenta queda sin
-  -- contraseña, así que ninguna de estas personas puede entrar hasta que
-  -- administración le asigne una. Los roles de almacén, compras, calidad y
-  -- costos siguen en el catálogo aunque sus módulos se fueron: son gente del
-  -- organigrama, no del sistema.
   if to_regclass('auth.users') is not null then
-    -- El costo por hora lo pone Recursos Humanos (migración 20261020165000):
-    -- la carga de las fichas va sin la sesión del administrador, como dueño de
-    -- la base, y la recupera al terminar.
     perform set_config('request.jwt.claim.sub', '', true);
     for v_persona in
       select * from (values
         ('gerencia@metalworkperusac.com',     'Aníbal',   'Sologuren','GERENTE',     'GGE', false,  0.0, 'Gerente general'),
         ('ventas@metalworkperusac.com',       'Karina',   'Bardales', 'VENDEDOR',    'GCO', false,  0.0, 'Ejecutiva comercial'),
+        ('diseno@metalworkperusac.com',       'Fiorella', 'Cárdenas', 'DISENO',      'DIS', false,  0.0, 'Jefa de diseño'),
+        ('diseno.colaborador@metalworkperusac.com', 'Iván', 'Palomino', 'DISENO_COLABORADOR', 'DIS', false, 0.0, 'Dibujante proyectista'),
         ('supervisor.maestranza@metalworkperusac.com', 'Aurelio', 'Ramírez', 'SUPERVISOR', 'MTZ', false, 22.0, 'Supervisor de maestranza'),
         ('supervisor@metalworkperusac.com',   'Teodoro',  'Alva',     'SUPERVISOR',  'PRD', false, 18.0, 'Supervisor de producción'),
+        ('supervisor.acabados@metalworkperusac.com', 'Rocío', 'Benavides', 'SUPERVISOR', 'ACB', false, 18.0, 'Supervisora de acabados'),
         ('soldador1@metalworkperusac.com',    'Elmer',    'Chávez',   'OPERARIO',    'PRD', true,  14.0, 'Soldador estructural'),
         ('soldador2@metalworkperusac.com',    'Máximo',   'Vargas',   'OPERARIO',    'PRD', true,  14.0, 'Soldador estructural'),
         ('almacen@metalworkperusac.com',      'Rosa',     'Yupanqui', 'ALMACENERO',  'ALM', false, 12.0, 'Almacenera'),
         ('compras@metalworkperusac.com',      'Nelson',   'Ibáñez',   'COMPRADOR',   'LOG', false,  0.0, 'Comprador'),
         ('calidad@metalworkperusac.com',      'Lucía',    'Ferrer',   'CALIDAD',     'CAL', false,  0.0, 'Inspectora de calidad'),
+        ('requerimientos@metalworkperusac.com', 'Gloria', 'Huamaní',  'REQUERIMIENTOS', 'REQ', false, 0.0, 'Asistente de requerimientos'),
         ('costos@metalworkperusac.com',       'Gabriel',  'Ponce',    'COSTOS',      'CON', false,  0.0, 'Analista de costos'),
         -- Los puestos de la plata y el personal, sin área en el organigrama.
         ('contabilidad@metalworkperusac.com', 'Patricia', 'Lozano',   'CONTABILIDAD', null, false, 0.0, 'Contadora'),
@@ -129,18 +195,23 @@ begin
     loop
       -- La supervisión es una por área: el banco local le cambia el correo a la
       -- de la demostración (`preparar.sh`), y al volver a cargar no se crea otra.
-      if not exists (select 1 from public.usuarios where correo = v_persona.correo)
+      -- Lo mismo a la de Diseño y a la del colaborador, que se reconocen por el
+      -- nombre.
+      if exists (select 1 from public.roles where codigo = v_persona.rol)
+         and not exists (select 1 from public.usuarios where correo = v_persona.correo)
          and not (v_persona.rol = 'SUPERVISOR' and exists (
                select 1 from public.usuarios u join public.roles r on r.id = u.rol_id
                  join public.areas a on a.id = u.area_id
-                where u.activo and r.codigo = 'SUPERVISOR' and a.codigo = v_persona.area)) then
+                where u.activo and r.codigo = 'SUPERVISOR' and a.codigo = v_persona.area))
+         and not (v_persona.rol in ('DISENO', 'DISENO_COLABORADOR') and exists (
+               select 1 from public.usuarios u join public.roles r on r.id = u.rol_id
+                where r.codigo = v_persona.rol and u.nombres = v_persona.nombres
+                  and u.apellidos = v_persona.apellidos)) then
         v_cuenta := gen_random_uuid();
-
         insert into auth.users (id, email, raw_user_meta_data)
         values (v_cuenta, v_persona.correo,
                 jsonb_build_object('nombres', v_persona.nombres, 'apellidos', v_persona.apellidos))
         on conflict do nothing;
-
         insert into public.usuarios
           (id, nombres, apellidos, correo, cargo, rol_id, sede_id, area_id, es_operario, costo_hora)
         values (v_cuenta, v_persona.nombres, v_persona.apellidos, v_persona.correo, v_persona.cargo,
@@ -150,10 +221,8 @@ begin
                 v_persona.operario, v_persona.costo);
       end if;
     end loop;
-    perform set_config('request.jwt.claim.sub', v_usuario::text, true);
   end if;
 
-  -- ------------------------------------------------------------- materiales
   -- El catálogo chico del que Diseño elige al desglosar una unidad.
   insert into public.materiales
     (codigo, descripcion, categoria_id, unidad_medida_id, espesor_mm, calidad_acero)
@@ -181,290 +250,721 @@ begin
     join public.categorias_material c on c.codigo = v.cat
     join public.unidades_medida u     on u.codigo = v.um
   on conflict (codigo) do nothing;
+end;
+$$;
 
-  -- --------------------------------------------------------------- clientes
+-- ---------------------------------------------- venta, OT y Diseño
+-- Cómo llega una unidad al taller: Ventas da de alta al cliente con sus
+-- contactos y sube la cotización firmada; Gerencia la aprueba, la rechaza (y
+-- Ventas la corrige) o la anula; Administración carga el código interno y la
+-- OT de la cotización aprobada, con el PDF de su papel, y le pone fechas; Ventas
+-- completa la placa y los datos del vehículo; Diseño pone las etapas de cada
+-- código, sube los planos y la lista de materiales y manda los DXF al corte, y
+-- cada área recibe sus planos y marca sus etapas. Una cotización de cada
+-- estado: aprobadas con su OT, una de dos unidades con una OT por cargar, una
+-- rechazada, una corregida que espera otra vez a Gerencia, una anulada y dos
+-- recién subidas. Y una orden sin cotización (una reparación de una persona
+-- natural), que espera la aprobación de Gerencia.
+-- Las fechas son las de la historia: lo que se registra hoy se corre al día en
+-- que pasó al final del bloque. Centinela: las cotizaciones, que solo llena
+-- esta sección.
+do $$
+declare
+  v_hoy   date := (now() at time zone 'America/Lima')::date;
+  v_admin uuid;
+  v_sede  uuid := (select id from public.sedes where activo order by creado_en limit 1);
+  v_ven   uuid := pg_temp.demo_puesto('VENDEDOR', 'GCO');
+  v_ger   uuid := pg_temp.demo_puesto('GERENTE', 'GGE');
+  v_adm   uuid := pg_temp.demo_puesto('ADMINISTRACION', 'ADM');
+  v_dis   uuid := pg_temp.demo_puesto('DISENO', 'DIS');
+  v_sup_prd uuid := pg_temp.demo_puesto('SUPERVISOR', 'PRD');
+  v_sup_mtz uuid := pg_temp.demo_puesto('SUPERVISOR', 'MTZ');
+  v_sup_acb uuid := pg_temp.demo_puesto('SUPERVISOR', 'ACB');
+  v_mtz   uuid := (select id from public.areas where codigo = 'MTZ');
+  v_prd   uuid := (select id from public.areas where codigo = 'PRD');
+  v_acb   uuid := (select id from public.areas where codigo = 'ACB');
+  -- Los clientes: cuatro empresas y una persona natural.
+  v_ruc   text[];
+  v_cli   uuid[];
+  -- Las cotizaciones, en el orden de su número.
+  v_cot   uuid[] := array(select gen_random_uuid() from generate_series(1, 10));
+  -- Las OT 0001 a 0006.
+  v_ot    uuid[] := array(select gen_random_uuid() from generate_series(1, 6));
+  v_cod   text[] := array['VPP_CM_N3_10_26/41', 'REP_CM_N3_10_26/42', 'FUL_CM_N3_10_26/43',
+                          'PLA_CM_N3_10_26/44', null, 'VSC_SR_O4_11_26/45'];
+  v_c     record;
+  v_e     record;
+  v_i     int;
+  v_n     int;
+  v_m     int;
+  v_id    uuid;
+  v_id2   uuid;
+  v_ruta  text;
+  v_env   uuid;
+  v_unidad uuid;
+  v_avisos uuid[];
+begin
+  if exists (select 1 from public.cotizaciones_pdf) then
+    return;
+  end if;
+  select u.id into v_admin from public.usuarios u join public.roles r on r.id = u.rol_id
+   where u.activo and r.codigo = 'ADMIN' order by u.creado_en limit 1;
+  if num_nulls(v_admin, v_ven, v_ger, v_adm, v_dis, v_sup_prd, v_sup_mtz, v_sup_acb) > 0 then
+    raise exception 'Venta y OT: faltan las fichas del personal de la demostración (Ventas, Gerencia, Administración, Diseño y las supervisiones de Producción, Maestranza y Acabados).';
+  end if;
+  v_ruc := array[pg_temp.demo_ruc('2099200001'), pg_temp.demo_ruc('2099200002'), pg_temp.demo_ruc('2099200003'),
+                 pg_temp.demo_ruc('2099200004'), '99999968'];
+
+  -- ------------------------------------------------------------ clientes
+  -- Ventas da de alta a cada cliente (razón social en mayúsculas, como en la
+  -- empresa) con su contacto, y la flota que ya conoce. Teléfonos de la serie
+  -- 000 y correos .example: no son de nadie. Entra con el rol de la sesión, por
+  -- la política de Ventas.
+  perform pg_temp.demo_como(v_ven);
+  set local role authenticated;
   insert into public.clientes
-    (tipo_documento, numero_documento, razon_social, direccion_fiscal, distrito, provincia, departamento, telefono, correo)
+    (tipo_documento, numero_documento, razon_social, nombre_comercial, direccion_fiscal, distrito, provincia,
+     departamento, telefono, correo)
   values
-    ('RUC', '20512345671', 'TRANSPORTES ANDINOS S.A.C.',      'Av. Néstor Gambetta 1450', 'Callao',      'Callao',   'Callao',    '014521200', 'logistica@transandinos.pe'),
-    ('RUC', '20512345672', 'MINERA CERRO VERDE CONTRATISTAS', 'Carretera Variante 12',    'Uchumayo',    'Arequipa', 'Arequipa',  '054387100', 'compras@mcvcontratistas.pe'),
-    ('RUC', '20512345673', 'CONSTRUCTORA DEL SUR E.I.R.L.',   'Av. Los Constructores 890','Ate',         'Lima',     'Lima',      '013489900', 'admin@construsur.pe'),
-    ('RUC', '20512345674', 'AGROINDUSTRIAS LA JOYA S.A.',     'Fundo La Joya s/n',        'La Joya',     'Arequipa', 'Arequipa',  '054290030', 'operaciones@agrolajoya.pe'),
-    ('DNI', '45678912',    'CARLOS MENDOZA QUISPE',           'Jr. Los Olivos 235',       'San Martín',  'Lima',     'Lima',      '987654321', 'cmendoza@gmail.com')
-  on conflict (tipo_documento, numero_documento) do nothing;
+    ('RUC', v_ruc[1], 'TRANSPORTES ANDINOS S.A.C.', 'TRANSANDINOS', 'Av. Néstor Gambetta 1450', 'Callao', 'Callao', 'Callao',
+     '(01) 000-0201', 'logistica@transandinos.example'),
+    ('RUC', v_ruc[2], 'CONTRATISTAS MINEROS ALTIPLANO S.A.C.', 'CMA', 'Carretera Variante de Uchumayo km 12', 'Uchumayo',
+     'Arequipa', 'Arequipa', '(054) 000-0202', 'compras@cmaltiplano.example'),
+    ('RUC', v_ruc[3], 'CONSTRUCTORA DEL SUR E.I.R.L.', 'CONSTRUSUR', 'Av. Los Constructores 890', 'Ate', 'Lima', 'Lima',
+     '(01) 000-0203', 'administracion@construsur.example'),
+    ('RUC', v_ruc[4], 'AGROINDUSTRIAS LA JOYA S.A.', 'AGRO LA JOYA', 'Fundo La Joya s/n', 'La Joya', 'Arequipa', 'Arequipa',
+     '(054) 000-0204', 'operaciones@agrolajoya.example'),
+    ('DNI', v_ruc[5], 'CARLOS MENDOZA QUISPE', null, 'Jr. Los Olivos 235', 'San Martín de Porres', 'Lima', 'Lima',
+     '(01) 000-0305', 'cmendoza@correo.example');
+  reset role;
+  v_cli := array(select (select id from public.clientes where numero_documento = r) from unnest(v_ruc) with ordinality x(r, n) order by n);
+  perform pg_temp.demo_como(v_ven);
+  set local role authenticated;
+  insert into public.contactos_cliente (cliente_id, nombre, cargo, telefono, correo, es_principal, observaciones)
+  values
+    (v_cli[1], 'JULIO RAMÍREZ SOTO', 'Jefe de flota', '(01) 000-0311', 'jramirez@transandinos.example', true, null),
+    (v_cli[1], 'MÓNICA SALAS VERA', 'Asistente de compras', '(01) 000-0312', 'compras@transandinos.example', false,
+     'Pide las cotizaciones y lleva las facturas.'),
+    (v_cli[2], 'ERNESTO QUISPE LAURA', 'Superintendente de equipos', '(01) 000-0321', 'equipos@cmaltiplano.example', true,
+     'Atiende en la mina de lunes a viernes; los sábados, por correo.'),
+    (v_cli[3], 'ROSARIO PAREDES DÍAZ', 'Gerente general', '(01) 000-0331', 'gerencia@construsur.example', true, null),
+    (v_cli[4], 'MANUEL TICONA CHOQUE', 'Jefe de operaciones', '(01) 000-0341', 'mticona@agrolajoya.example', true, null),
+    (v_cli[4], 'LIZ ZEVALLOS ARCE', 'Tesorería', '(01) 000-0342', 'tesoreria@agrolajoya.example', false,
+     'A quien se le envía la factura para el pago.'),
+    (v_cli[5], 'CARLOS MENDOZA QUISPE', 'Propietario', '(01) 000-0305', 'cmendoza@correo.example', true, null);
+  -- La flota que Ventas ya conoce: un tracto y un semirremolque sin trabajo, y
+  -- el remolque de la reparación.
+  insert into public.unidades (cliente_id, placa, tipo_vehiculo, marca, modelo, anio, numero_chasis, capacidad_toneladas)
+  values (v_cli[1], 'B7T-329', 'TRACTO', 'SCANIA', 'R450', 2020, '9BSR4X200000000X2', 40),
+         (v_cli[2], 'D8M-506', 'SEMIRREMOLQUE', 'RANDON', 'SR CA', 2022, '9AJSR34280000000X4', 35),
+         (v_cli[5], 'H5R-903', 'REMOLQUE', 'FAMECO', 'RC 3E', 2018, '9AFRC3E0000000X07', 28);
+  reset role;
 
-  -- --------------------------------------------------------------- unidades
-  insert into public.unidades
-    (cliente_id, placa, tipo_vehiculo, marca, modelo, anio, numero_chasis, capacidad_m3, capacidad_toneladas)
-  select c.id, v.placa, v.tipo::public.tipo_vehiculo, v.marca, v.modelo, v.anio, v.chasis, v.m3, v.ton
+  -- --------------------------------------------------------- cotizaciones
+  -- Ventas sube cada cotización firmada con su PDF y confirma si su monto va
+  -- con IGV, como en su pantalla.
+  for v_c in
+    select * from (values
+      (1,  '9571-2026', 1, 'VPP', 80240,  'Tolva volquete de 18 m³ con piso Hardox'),
+      (2,  '9574-2026', 2, 'REPOTENCIACION', 23600, 'Repotenciación de la tolva'),
+      (3,  '9578-2026', 3, 'FUL', 59000,  'Furgón liso de 6.20 m con puerta lateral'),
+      (4,  '9580-2026', 4, 'PLA', 38940,  'Plataforma con barandas abatibles de 5.00 m'),
+      (5,  '9581-2026', 3, 'BAR', 27500,  'Baranda para el segundo camión'),
+      (6,  '9583-2026', 1, 'VSC', 171100, 'Dos semirremolques tolva de piso semicircular'),
+      (7,  '9585-2026', 2, 'VOM', 96760,  'Tolva metalera para el volquete nuevo'),
+      (8,  '9586-2026', 4, 'FRG', 74340,  'Furgón frigorífico para la fruta'),
+      (9,  '9590-2026', 1, 'CIA', 64900,  'Cisterna de agua de 5 000 galones'),
+      (10, '9591-2026', 3, 'VPC', 88500,  'Tolva de piso circular')
+    ) as c(n, numero, cliente, tipo, monto, que)
+  loop
+    v_ruta := 'cot/' || v_cot[v_c.n] || '/' || gen_random_uuid() || '.pdf';
+    perform pg_temp.demo_archivo('cotizaciones-pdf', v_ruta, v_ven, 'application/pdf');
+    set local role authenticated;
+    insert into public.cotizaciones_pdf (id, numero, cantidad_unidades, cliente_id, tipo_carroceria_id, monto_venta, moneda,
+                                         nombre_archivo, ruta_storage, mime_type, tamano_bytes, registrado_por)
+    values (v_cot[v_c.n], v_c.numero, case when v_c.n = 6 then 2 else 1 end, v_cli[v_c.cliente],
+            (select id from public.tipos_carroceria where codigo = v_c.tipo), v_c.monto, 'PEN',
+            'Cotización ' || v_c.numero || '.pdf', v_ruta, 'application/pdf', 4096, v_ven);
+    reset role;
+    perform public.confirmar_igv_cotizacion(v_cot[v_c.n], true);
+  end loop;
+
+  -- Gerencia revisa: aprueba seis (la de los semirremolques es de dos unidades),
+  -- rechaza dos y deja tres por revisar.
+  perform pg_temp.demo_como(v_ger);
+  set local role authenticated;
+  update public.cotizaciones_pdf set estado = 'APROBADA' where id in (v_cot[1], v_cot[2], v_cot[3], v_cot[4], v_cot[6], v_cot[8]);
+  get diagnostics v_n = row_count;
+  update public.cotizaciones_pdf
+     set estado = 'RECHAZADA',
+         observacion = case id when v_cot[5] then 'El precio no es el que se conversó con el cliente: tenía 10 % de descuento por ser su segunda unidad.'
+                               else 'Falta el detalle del piso: el cliente pidió Hardox de 10 mm y la cotización dice 8 mm.' end
+   where id in (v_cot[5], v_cot[7]);
+  get diagnostics v_i = row_count;
+  reset role;
+  if v_n <> 6 or v_i <> 2 then
+    raise exception 'Venta y OT: la política de cotizaciones ya no deja a Gerencia revisarlas (aprobó % de 6 y rechazó % de 2).', v_n, v_i;
+  end if;
+
+  -- Ventas corrige la tolva metalera con el piso que pidió el cliente: vuelve a
+  -- esperar a Gerencia, con su versión anterior guardada.
+  v_ruta := 'cot/' || v_cot[7] || '/' || gen_random_uuid() || '.pdf';
+  perform pg_temp.demo_archivo('cotizaciones-pdf', v_ruta, v_ven, 'application/pdf');
+  set local role authenticated;
+  update public.cotizaciones_pdf
+     set estado = 'POR_REVISAR', motivo_correccion = 'Piso en Hardox de 10 mm, como pidió el cliente; el precio sube por la plancha.',
+         nombre_archivo = 'Cotización 9585-2026 corregida.pdf', ruta_storage = v_ruta, mime_type = 'application/pdf',
+         tamano_bytes = 4096, monto_venta = 101480, moneda = 'PEN'
+   where id = v_cot[7] and version = 1;
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 1 then
+    raise exception 'Venta y OT: la política de cotizaciones ya no deja a Ventas corregir la rechazada.';
+  end if;
+
+  -- El cliente del frigorífico desistió antes de que se cargara su OT: Gerencia
+  -- la anula con su motivo, y queda como evidencia.
+  perform pg_temp.demo_como(v_ger);
+  set local role authenticated;
+  update public.cotizaciones_pdf
+     set estado = 'ANULADA', observacion = 'El cliente desistió de la compra: consiguió un furgón frigorífico de segunda.'
+   where id = v_cot[8];
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 1 then
+    raise exception 'Venta y OT: la política de cotizaciones ya no deja a Gerencia anular la aprobada.';
+  end if;
+
+  -- ----------------------------------------------------- las OT aprobadas
+  -- Administración carga el código interno y la OT de cada cotización aprobada,
+  -- con el número que trae su papel y el PDF; de los semirremolques, la primera
+  -- unidad (la segunda espera su chasis). Después le pone a cada una sus fechas
+  -- y lo que pide el cliente.
+  for v_c in
+    select * from (values
+      (1, 1, '0001-2026', 'CARROCERIA_MONTADA', 12, 'VOLVO', 'FMX 440'),
+      (2, 2, '0002-2026', 'CARROCERIA_MONTADA', -3, 'MERCEDES-BENZ', 'AXOR 3344'),
+      (3, 3, '0003-2026', 'CARROCERIA_MONTADA', 28, 'HINO', 'GH 500'),
+      (4, 4, '0004-2026', 'CARROCERIA_MONTADA', -3, 'HYUNDAI', 'HD 120'),
+      (6, 6, '0006-2026', 'SEMIRREMOLQUE', 45, null, null)
+    ) as c(ot, cot, numero, tipo, entrega, marca, modelo)
+  loop
+    v_ruta := 'ot/' || v_ot[v_c.ot] || '/' || gen_random_uuid() || '.pdf';
+    perform pg_temp.demo_archivo('adjuntos-ot', v_ruta, v_adm, 'application/pdf');
+    perform public.cargar_codigo_y_ot_de_cotizacion(v_cot[v_c.cot], v_ot[v_c.ot], v_cod[v_c.ot], v_c.numero,
+      v_c.tipo::public.tipo_unidad_carroceria, v_hoy + v_c.entrega, v_ruta, 'OT ' || v_c.numero || '.pdf', 4096,
+      v_c.marca, v_c.modelo, case when v_c.ot = 6 then 1 end);
+  end loop;
+
+  perform pg_temp.demo_como(v_adm);
+  set local role authenticated;
+  update public.ordenes_trabajo o
+     set prioridad = x.prioridad::public.prioridad_ot,
+         fecha_inicio_programada = pg_temp.demo_habil(x.inicio), fecha_fin_programada = v_hoy + x.fin,
+         especificaciones_tecnicas = x.especificaciones
     from (values
-      ('20512345671', 'V2G-841', 'VOLQUETE',      'VOLVO',      'FMX 440',   2021, '9BVRW40A8MEXXXX01', 18.0, 30.0),
-      ('20512345671', 'B7T-329', 'TRACTO',        'SCANIA',     'R450',      2020, 'YS2R4X20005XXXX02', null, 40.0),
-      ('20512345672', 'C4L-118', 'VOLQUETE',      'MERCEDES',   'AXOR 3344', 2019, 'WDB9583211LXXXX03', 15.0, 25.0),
-      ('20512345672', 'D8M-506', 'SEMIRREMOLQUE', 'RANDON',     'SR CA',     2022, '9AJSR3428NBXXXX04', null, 35.0),
-      ('20512345673', 'F3P-772', 'CAMION',        'HINO',       'GH 500',    2021, 'JHDGH8JMT1XXXXX05', null, 12.0),
-      ('20512345674', 'G9K-284', 'CAMION',        'HYUNDAI',    'HD 120',    2023, 'KMFGA17JPPCXXXX06', null,  8.0),
-      ('45678912',    'H5R-903', 'REMOLQUE',      'FAMECO',     'RC 3E',     2018, '9AFRC3E00JBXXXX07', null, 28.0)
-    ) as v(doc, placa, tipo, marca, modelo, anio, chasis, m3, ton)
-    join public.clientes c on c.numero_documento = v.doc
-  on conflict do nothing;
-
-  -- ----------------------------------------------------------------- órdenes
-  -- Se crean solo si el taller aún no tiene ninguna, para no duplicar.
-  if not exists (select 1 from public.ordenes_trabajo) then
-
-    -- 1) Orden en pleno proceso.
-    select c.id, u.id into v_cliente, v_unidad
-      from public.clientes c
-      join public.unidades u on u.cliente_id = c.id
-     where c.numero_documento = '20512345671' and u.placa = 'V2G-841';
-
-    insert into public.ordenes_trabajo
-      (cliente_id, unidad_id, sede_id, tipo_carroceria_id, tipo_trabajo, prioridad, descripcion,
-       especificaciones_tecnicas, fecha_inicio_programada, fecha_fin_programada,
-       fecha_entrega_comprometida, responsable_id)
-    select v_cliente, v_unidad, v_sede, tc.id, 'FABRICACION', 'ALTA',
-      'Fabricación de tolva de volquete de 18 m3 en acero A36 con piso Hardox',
-      E'Largo 5.60 m, ancho 2.40 m, alto 1.55 m.\nPiso en Hardox 450 de 8 mm, laterales en A36 de 6 mm.\nCompuerta trasera con seguros hidráulicos.\nPistón telescópico de 5 etapas.\nPintura: base epóxica y acabado poliuretano color del cliente.',
-      current_date - 20, current_date + 10, current_date + 12, v_usuario
-      from public.tipos_carroceria tc where tc.codigo = 'TOLVA_VOLQUETE'
-    returning id into v_orden;
-
-    update public.ordenes_trabajo set estado = 'APROBADA'   where id = v_orden;
-    perform pg_temp.demo_plan_etapas(v_orden, current_date - 20, current_date + 10);
-    update public.ordenes_trabajo set estado = 'EN_PROCESO' where id = v_orden;
-
-    -- Avance real de taller: las primeras etapas terminadas, producción en curso.
-    update public.ot_etapas e set avance_porcentaje = 100, estado = 'TERMINADA'
-      from public.etapas_catalogo c
-     where e.etapa_catalogo_id = c.id and e.orden_id = v_orden
-       and c.codigo in ('HABILITADO_MP', 'DISENO');
-
-    update public.ot_etapas e set avance_porcentaje = 60, estado = 'EN_PROCESO'
-      from public.etapas_catalogo c
-     where e.etapa_catalogo_id = c.id and e.orden_id = v_orden and c.codigo = 'PRODUCCION';
-
-    -- 2) Orden pausada por falta de material.
-    select c.id, u.id into v_cliente, v_unidad
-      from public.clientes c join public.unidades u on u.cliente_id = c.id
-     where c.numero_documento = '20512345672' and u.placa = 'C4L-118';
-
-    insert into public.ordenes_trabajo
-      (cliente_id, unidad_id, sede_id, tipo_carroceria_id, tipo_trabajo, prioridad, descripcion,
-       fecha_entrega_comprometida, responsable_id)
-    select v_cliente, v_unidad, v_sede, tc.id, 'REPOTENCIACION', 'NORMAL',
-      'Repotenciación de tolva: cambio de piso y refuerzo de laterales',
-      current_date - 3, v_usuario
-      from public.tipos_carroceria tc where tc.codigo = 'REPOTENCIACION'
-    returning id into v_orden;
-
-    update public.ordenes_trabajo set estado = 'APROBADA'   where id = v_orden;
-    perform pg_temp.demo_plan_etapas(v_orden, current_date - 30, current_date - 3);
-    update public.ordenes_trabajo set estado = 'EN_PROCESO' where id = v_orden;
-    update public.ordenes_trabajo
-       set estado = 'PAUSADA',
-           motivo_pausa = 'Se agotó la plancha Hardox de 8 mm; el proveedor confirma entrega en 5 días'
-     where id = v_orden;
-
-    -- 3) Orden urgente recién programada.
-    select c.id, u.id into v_cliente, v_unidad
-      from public.clientes c join public.unidades u on u.cliente_id = c.id
-     where c.numero_documento = '20512345673' and u.placa = 'F3P-772';
-
-    insert into public.ordenes_trabajo
-      (cliente_id, unidad_id, sede_id, tipo_carroceria_id, tipo_trabajo, prioridad, descripcion,
-       fecha_inicio_programada, fecha_fin_programada, fecha_entrega_comprometida,
-       responsable_id)
-    select v_cliente, v_unidad, v_sede, tc.id, 'FABRICACION', 'URGENTE',
-      'Fabricación de furgón cerrado de 6.20 m con puerta lateral',
-      current_date + 2, current_date + 25, current_date + 28, v_usuario
-      from public.tipos_carroceria tc where tc.codigo = 'FURGON'
-    returning id into v_orden;
-
-    update public.ordenes_trabajo set estado = 'APROBADA'   where id = v_orden;
-    perform pg_temp.demo_plan_etapas(v_orden, current_date + 2, current_date + 25);
-    update public.ordenes_trabajo set estado = 'PROGRAMADA' where id = v_orden;
-
-    -- 4) Orden ya entregada, con su acta de conformidad.
-    select c.id, u.id into v_cliente, v_unidad
-      from public.clientes c join public.unidades u on u.cliente_id = c.id
-     where c.numero_documento = '20512345674' and u.placa = 'G9K-284';
-
-    insert into public.ordenes_trabajo
-      (cliente_id, unidad_id, sede_id, tipo_carroceria_id, tipo_trabajo, descripcion,
-       fecha_entrega_comprometida, responsable_id)
-    select v_cliente, v_unidad, v_sede, tc.id, 'FABRICACION',
-      'Fabricación de plataforma con barandas abatibles de 5.00 m',
-      current_date - 5, v_usuario
-      from public.tipos_carroceria tc where tc.codigo = 'BARANDA'
-    returning id into v_orden;
-
-    update public.ordenes_trabajo set estado = 'APROBADA'   where id = v_orden;
-    perform pg_temp.demo_plan_etapas(v_orden, current_date - 40, current_date - 5);
-    update public.ordenes_trabajo set estado = 'EN_PROCESO' where id = v_orden;
-
-    update public.ot_etapas set avance_porcentaje = 100, estado = 'TERMINADA'
-     where orden_id = v_orden;
-
-    update public.ordenes_trabajo set estado = 'TERMINADA' where id = v_orden;
-
-    -- Tesorería confirma que el cliente está al día; sin esto el acta no entra.
-    insert into public.liberaciones_tesoreria (orden_id, liberado_por, observacion)
-    values (v_orden, v_usuario, 'Cliente al día: canceló el saldo con la factura F001-2210.');
-
-    insert into public.ot_entregas
-      (orden_id, fecha_entrega, recibe_nombre, recibe_documento, recibe_cargo, garantia_meses,
-       entregado_por, salida_confirmada_por, salida_confirmada_en)
-    values (v_orden, current_date - 5, 'Julio Ramírez Soto', '41255678', 'Jefe de flota', 12,
-            v_usuario, v_usuario, now() - interval '5 days');
-
-    -- 5) Orden en borrador, todavía sin liberar a taller.
-    select c.id, u.id into v_cliente, v_unidad
-      from public.clientes c join public.unidades u on u.cliente_id = c.id
-     where c.numero_documento = '45678912' and u.placa = 'H5R-903';
-
-    insert into public.ordenes_trabajo
-      (cliente_id, unidad_id, sede_id, tipo_carroceria_id, tipo_trabajo, prioridad, descripcion,
-       responsable_id)
-    select v_cliente, v_unidad, v_sede, tc.id, 'REPARACION', 'BAJA',
-      'Reparación de estructura y cambio de barandas del remolque',
-      v_usuario
-      from public.tipos_carroceria tc where tc.codigo = 'BARANDA';
+      (v_ot[1], 'ALTA', 44, 10,
+       E'Largo 5.60 m, ancho 2.40 m, alto 1.55 m.\nPiso en Hardox 450 de 8 mm, laterales en A36 de 6 mm.\nCompuerta trasera con seguros hidráulicos.\nPistón telescópico de 5 etapas.\nPintura: base epóxica y acabado poliuretano rojo institucional.'),
+      (v_ot[2], 'NORMAL', 40, -5,
+       E'Cambio del piso por Hardox 450 de 8 mm.\nRefuerzo de laterales con perfiles de 4 mm.\nCambio de seguros de la compuerta.'),
+      (v_ot[3], 'URGENTE', 36, 25,
+       E'Furgón liso de 6.20 x 2.45 x 2.40 m.\nPuerta lateral de 1.20 m y puertas posteriores de dos hojas.\nPiso de madera tornillo con refuerzo de ángulo.\nLuces LED perimétricas.'),
+      (v_ot[4], 'NORMAL', 32, -5,
+       E'Plataforma de 5.00 x 2.40 m en A36.\nBarandas abatibles de 0.60 m en tubo de 100 x 50.\nGanchos de amarre a cada lado.\nPintura negra en el chasis y gris en las barandas.'),
+      (v_ot[6], 'NORMAL', -5, 40,
+       E'Semirremolque tolva de 3 ejes, piso semicircular en Hardox 450 de 6 mm.\nSuspensión neumática y frenos ABS.\nCompuerta de descarga posterior.')
+    ) as x(id, prioridad, inicio, fin, especificaciones)
+   where o.id = x.id;
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 5 then
+    raise exception 'Venta y OT: la política de órdenes ya no deja a Administración completar las OT (completó % de 5).', v_n;
   end if;
 
-  -- ------------------------------------------------------------ avance diario
-  -- Lo que se hizo cada día en la unidad. Sin fotos, porque el archivo vive en
-  -- Storage y la demostración solo carga base de datos; el texto igual arma el
-  -- tablero del taller y la línea de tiempo de la orden.
-  -- Desde la migración 20260928130000 una OT con plan de Diseño reporta su
-  -- avance en Avance de Taller, con tarea y foto, y `ot_avances` la rechaza:
-  -- este diario solo se carga si las órdenes de la demostración son del plan
-  -- histórico. La supervisión de cada área es hoy quien reporta.
-  select u.id into v_jefe from public.usuarios u
-    join public.roles r on r.id = u.rol_id
-   where u.activo and r.codigo = 'SUPERVISOR' order by u.creado_en limit 1;
-  v_jefe := coalesce(v_jefe, v_usuario);
-
-  if not exists (select 1 from public.ot_avances)
-     and not exists (select 1 from public.ordenes_trabajo where plan_etapas_manual) then
-
-    -- Quien registra el avance tiene que estar identificado: la bitácora de la
-    -- OT no acepta anotaciones anónimas.
-    perform set_config('request.jwt.claim.sub', v_jefe::text, true);
-
-    select o.id into v_orden
-      from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
-     where u.placa = 'V2G-841';
-
-    insert into public.ot_avances (orden_id, etapa_id, fecha, descripcion, avance_porcentaje, registrado_por)
-    select v_orden, e.id, current_date - 6,
-      'Se trazó y cortó la plancha del piso en Hardox 450 y se armó el bastidor sobre la mesa.',
-      100, v_jefe
-      from public.ot_etapas e
-      join public.etapas_catalogo ec on ec.id = e.etapa_catalogo_id
-     where e.orden_id = v_orden and ec.codigo in ('HABILITADO_MP', 'HABILITADO')
-     order by e.orden_secuencia limit 1;
-
-    insert into public.ot_avances (orden_id, etapa_id, fecha, descripcion, avance_porcentaje, registrado_por)
-    select v_orden, e.id, current_date - 3,
-      'Se soldaron los travesaños del piso y se levantaron los laterales. Falta el frontal.',
-      55, v_jefe
-      from public.ot_etapas e
-      join public.etapas_catalogo ec on ec.id = e.etapa_catalogo_id
-     where e.orden_id = v_orden and ec.codigo in ('PRODUCCION', 'ARMADO')
-     order by e.orden_secuencia limit 1;
-
-    insert into public.ot_avances (orden_id, fecha, descripcion, impedimento, registrado_por)
-    values (v_orden, current_date - 1,
-      'La tolva salió al arenado. Se aprovechó para adelantar los seguros de la compuerta.',
-      'Falta la plancha Hardox de 8 mm del refuerzo trasero; el proveedor la entrega el jueves.',
-      v_jefe);
-
-    -- Una unidad que hace días que nadie toca: es lo que el tablero resalta.
-    select o.id into v_orden
-      from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
-     where u.placa = 'C4L-118';
-
-    if v_orden is not null then
-      insert into public.ot_avances (orden_id, fecha, descripcion, impedimento, registrado_por)
-      values (v_orden, current_date - 9,
-        'Se desmontó la tolva vieja y se revisó el estado del chasis.',
-        'El cliente todavía no aprueba el cambio de compuerta; sin eso no se puede seguir.',
-        v_jefe);
-    end if;
-
-    perform set_config('request.jwt.claim.sub', '', true);
+  -- Ventas completa la placa y los datos del vehículo que el cliente trajo.
+  perform pg_temp.demo_como(v_ven);
+  set local role authenticated;
+  update public.unidades u
+     set placa = x.placa, tipo_vehiculo = x.tipo::public.tipo_vehiculo, anio = x.anio, numero_chasis = x.chasis,
+         capacidad_toneladas = x.ton, color = x.color
+    from (values
+      ('VPP_CM_N3_10_26/41', 'V2G-841', 'VOLQUETE', 2021, '9BVRW40A0000000X1', 30, 'BLANCO'),
+      ('REP_CM_N3_10_26/42', 'C4L-118', 'VOLQUETE', 2019, 'WDB95832100000X03', 25, 'AMARILLO'),
+      ('FUL_CM_N3_10_26/43', 'F3P-772', 'CAMION',   2021, 'JHDGH8JM00000X005', 12, 'BLANCO'),
+      ('PLA_CM_N3_10_26/44', 'G9K-284', 'CAMION',   2023, 'KMFGA17JP0000X006',  8, 'AZUL')
+    ) as x(codigo, placa, tipo, anio, chasis, ton, color)
+   where u.codigo_interno = x.codigo;
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 4 then
+    raise exception 'Venta y OT: la política de unidades ya no deja a Ventas completar la placa (completó % de 4).', v_n;
   end if;
 
-  -- ------------------------------------------------ la ficha de taller de la OT
-  -- Los accesorios de la cotización recién existen unas líneas más arriba, así
-  -- que las órdenes que ya se aprobaron todavía no los tienen. Se arma la ficha
-  -- ahora y se deja a medio llenar, que es como se ve una unidad en planta.
-  if not exists (select 1 from public.ot_repuestos) then
-    for v_orden in
-      select id from public.ordenes_trabajo
-       where estado not in ('BORRADOR', 'ANULADA', 'ENTREGADA', 'FACTURADA')
+  -- La reparación del remolque de una persona natural: no tiene cotización,
+  -- Administración la registra con el PDF de su papel y espera la aprobación de
+  -- Gerencia.
+  v_ruta := 'ot/' || v_ot[5] || '/' || gen_random_uuid() || '.pdf';
+  perform pg_temp.demo_archivo('adjuntos-ot', v_ruta, v_adm, 'application/pdf');
+  perform public.registrar_orden_sin_cotizacion(v_ot[5], '0005-2026', v_cli[5],
+    (select id from public.unidades where placa = 'H5R-903'), v_sede,
+    (select id from public.tipos_carroceria where codigo = 'BAR'), 'REPARACION', 'BAJA',
+    'Reparación de estructura y cambio de barandas del remolque',
+    E'Enderezar el larguero izquierdo.\nCambiar las cuatro barandas por tubo de 100 x 50.\nPintura del chasis.',
+    v_hoy + 3, v_hoy + 12, v_hoy + 14, null, 'El cliente trae el remolque el lunes.', v_ruta, 'OT 0005-2026.pdf', 4096);
+
+  -- --------------------------------------------------------- el taller
+  -- Antes de que el taller empiece, Diseño reparte la OT en etapas por área de
+  -- la planta (habilitado, ensamblaje y pintura), con su peso, y Administración le pone inicio y fin a cada una, seguidas
+  -- entre el inicio y el fin de la orden.
+  for v_id in select unnest(array[v_ot[1], v_ot[2], v_ot[3], v_ot[4], v_ot[6]]) loop
+    perform pg_temp.demo_como(v_dis);
+    perform public.guardar_etapas_libres(v_id, (
+      select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'nombre', e.nombre,
+                                          'area_id', (select id from public.areas where codigo = e.area), 'peso_pct', e.peso)
+                       order by e.n)
+        from (values (1, 'Habilitado', 'MTZ', 30), (2, 'Ensamblaje', 'PRD', 45), (3, 'Arenado y pintura', 'ACB', 25))
+             as e(n, nombre, area, peso)),
+      null);
+    perform pg_temp.demo_como(v_adm);
+    for v_e in
+      select e.id, o.fecha_inicio_programada as ini, o.fecha_fin_programada as fin,
+             sum(e.peso_pct) over (order by e.orden_secuencia) as hasta, e.peso_pct
+        from public.ot_etapas e join public.ordenes_trabajo o on o.id = e.orden_id
+       where e.orden_id = v_id
+       order by e.orden_secuencia
     loop
-      perform public.armar_ficha_ot(v_orden);
+      perform public.programar_etapa_administracion(v_e.id,
+        v_e.ini + floor((v_e.fin - v_e.ini) * (v_e.hasta - v_e.peso_pct) / 100)::int,
+        v_e.ini + floor((v_e.fin - v_e.ini) * v_e.hasta / 100)::int);
     end loop;
+  end loop;
 
-    -- La unidad que está en proceso: medidas tomadas y media lista marcada.
-    select o.id into v_orden
-      from public.ordenes_trabajo o
-     where o.estado = 'EN_PROCESO'
-     order by o.creado_en
-     limit 1;
-
-    if v_orden is not null then
-      update public.ordenes_trabajo
-         set largo_m = 5.60, ancho_m = 2.40, alto_m = 1.55,
-             capacidad_carga = '18 M3', ruedas = '10 ruedas',
-             tipo_llantas = '295/80 R22.5', cantidad_ejes = 3,
-             tipo_suspension = 'Muelles reforzados',
-             colores = 'Cabina blanca, tolva rojo institucional',
-             caracteristicas_especiales =
-               'Compuerta posterior con apertura mecánica automática. '
-               || 'Visera protectora de cabina en plancha de 2.5 mm.',
-             encargado_produccion_id = v_jefe
-       where id = v_orden;
-
-      insert into public.ot_repuestos (orden_id, orden, cantidad, descripcion, marca)
-      values (v_orden, 1, 2, 'Pistón hidráulico telescópico de repuesto', 'HYVA'),
-             (v_orden, 2, 4, 'Faro lateral LED 24V',                     'HELLA'),
-             (v_orden, 3, 1, 'Kit de mangueras hidráulicas',             'PARKER');
-
-      -- Los primeros pasos ya pasaron las dos revisiones; los del medio, solo
-      -- la primera. Lo que sigue está sin tocar.
-      update public.ot_verificaciones
-         set avance_1 = true, avance_1_en = now() - interval '9 days',
-             avance_2 = true, avance_2_en = now() - interval '7 days',
-             responsable_id = v_jefe
-       where orden_id = v_orden and numero <= 5;
-
-      update public.ot_verificaciones
-         set avance_1 = true, avance_1_en = now() - interval '3 days',
-             responsable_id = v_jefe
-       where orden_id = v_orden and numero between 6 and 8;
-
-      update public.ot_verificaciones
-         set observaciones = 'Falta el sello de la válvula; se pidió al proveedor.'
-       where orden_id = v_orden and numero = 9;
-
-      -- El V°B° de los accesorios ya montados.
-      update public.ot_accesorios
-         set verificado = true, verificado_en = now() - interval '2 days',
-             verificado_por = v_jefe
-       where orden_id = v_orden
-         and id in (select id from public.ot_accesorios
-                     where orden_id = v_orden order by orden limit 3);
-    end if;
+  -- El paso de la OT por el taller (programada, en proceso) lo dan la jefatura
+  -- de taller y la de producción, que la demostración no tiene: va con la
+  -- sesión del administrador. La pausa es de Administración.
+  perform pg_temp.demo_como(v_admin);
+  update public.ordenes_trabajo set estado = 'PROGRAMADA' where id in (v_ot[1], v_ot[2], v_ot[3], v_ot[4], v_ot[6]);
+  update public.ordenes_trabajo set estado = 'EN_PROCESO' where id in (v_ot[1], v_ot[2], v_ot[3], v_ot[4]);
+  perform pg_temp.demo_como(v_adm);
+  set local role authenticated;
+  update public.ordenes_trabajo
+     set estado = 'PAUSADA', motivo_pausa = 'Se agotó la plancha Hardox de 8 mm; el proveedor confirma entrega en 5 días'
+   where id = v_ot[2];
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 1 then
+    raise exception 'Venta y OT: la política de órdenes ya no deja a Administración pausar la OT.';
   end if;
 
-  raise notice 'Datos de demostración cargados: % clientes, % unidades, % órdenes, % materiales',
-    (select count(*) from public.clientes),
-    (select count(*) from public.unidades),
-    (select count(*) from public.ordenes_trabajo),
-    (select count(*) from public.materiales);
+  -- La ficha de taller de cada OT en el taller; la de la tolva, a medio llenar:
+  -- medidas tomadas, media lista de verificación marcada y los accesorios ya
+  -- montados con su V°B°. Diseño la arma (`diseno.planos`) y la llena
+  -- Administración (`ordenes.editar`), como en la pantalla; cada paso cuenta
+  -- las filas: una política que no la deje escribir no pasa en silencio.
+  perform pg_temp.demo_como(v_dis);
+  for v_id in select unnest(array[v_ot[1], v_ot[2], v_ot[3], v_ot[4], v_ot[6]]) loop
+    perform public.armar_ficha_ot(v_id);
+  end loop;
+  perform pg_temp.demo_como(v_adm);
+  set local role authenticated;
+  update public.ordenes_trabajo
+     set largo_m = 5.60, ancho_m = 2.40, alto_m = 1.55,
+         capacidad_carga = '18 M3', ruedas = '10 ruedas',
+         tipo_llantas = '295/80 R22.5', cantidad_ejes = 3,
+         tipo_suspension = 'Muelles reforzados',
+         colores = 'Cabina blanca, tolva rojo institucional',
+         caracteristicas_especiales = 'Compuerta posterior con apertura mecánica automática. '
+                                      || 'Visera protectora de cabina en plancha de 2.5 mm.',
+         encargado_produccion_id = v_sup_prd
+   where id = v_ot[1];
+  get diagnostics v_n = row_count;
+  if v_n <> 1 then
+    raise exception 'Venta y OT: la política de órdenes ya no deja a Administración llenar la ficha de taller.';
+  end if;
+  insert into public.ot_repuestos (orden_id, orden, cantidad, descripcion, marca)
+  values (v_ot[1], 1, 2, 'Pistón hidráulico telescópico de repuesto', 'HYVA'),
+         (v_ot[1], 2, 4, 'Faro lateral LED 24V',                     'HELLA'),
+         (v_ot[1], 3, 1, 'Kit de mangueras hidráulicas',             'PARKER');
+  -- La lista de pasos ya no la arma `armar_ficha_ot` (migración 20260928131100):
+  -- la escribe Administración paso por paso, como «Agregar paso» de la ficha;
+  -- aquí, la de su tipo de carrocería, con el responsable de los ocho primeros.
+  insert into public.ot_verificaciones (orden_id, numero, descripcion, responsable_id)
+  select v_ot[1], p.numero, p.descripcion, case when p.numero <= 8 then v_sup_prd end
+    from public.plantillas_verificacion p
+   where p.tipo_carroceria_id = (select tipo_carroceria_id from public.ordenes_trabajo where id = v_ot[1])
+   order by p.numero;
+  get diagnostics v_n = row_count;
+  if v_n < 9 then
+    raise exception 'Venta y OT: Administración no pudo escribir los pasos de verificación de la tolva (escribió % de al menos 9).', v_n;
+  end if;
+  update public.ot_verificaciones
+     set observaciones = 'Falta el sello de la válvula; se pidió al proveedor.'
+   where orden_id = v_ot[1] and numero = 9;
+  get diagnostics v_n = row_count;
+  if v_n <> 1 then
+    raise exception 'Venta y OT: la política de la ficha ya no deja a Administración anotar la observación de un paso.';
+  end if;
+  update public.ot_accesorios
+     set verificado = true, verificado_en = pg_temp.demo_en(2, '11:00'), verificado_por = v_adm
+   where orden_id = v_ot[1]
+     and id in (select id from public.ot_accesorios where orden_id = v_ot[1] order by orden limit 3);
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 3 then
+    raise exception 'Venta y OT: la política de la ficha ya no deja a Administración dar el V°B° de los accesorios (dio % de 3).', v_n;
+  end if;
+
+  -- Los pasos quedan sin V°B°: el disparador solo se lo acepta a Supervisión,
+  -- que hoy no ve la OT (no tiene `ordenes.ver`) y ya no tiene el botón desde
+  -- la migración 20261016120000. Lo que la aplicación no deja hacer, la
+  -- demostración no lo muestra hecho (hueco anotado en la skill `esquema`).
+
+  -- ------------------------------------------------------- Diseño por código
+  -- Diseño pone el par de etapas de cada código (habilitado en Maestranza,
+  -- ensamblaje en Producción) con su fecha comprometida, sube los planos de
+  -- cada área y la lista de materiales, y manda al corte los DXF. Los
+  -- semirremolques recién llegan: Diseño todavía les debe todo.
+  perform pg_temp.demo_como(v_dis);
+  -- El colaborador entra al equipo de Diseño de cada OT en taller (pestaña
+  -- Planos): sin eso no puede anotar sus actividades del informe semanal.
+  set local role authenticated;
+  insert into public.ot_equipo_diseno (orden_id, nombre, funcion)
+  select x, 'IVÁN PALOMINO', 'COLABORADOR' from unnest(array[v_ot[1], v_ot[2], v_ot[3], v_ot[4]]) x;
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 4 then
+    raise exception 'Venta y OT: la política del equipo de Diseño ya no deja a Diseño armarlo (entraron % de 4).', v_n;
+  end if;
+  for v_c in
+    select * from (values
+      (1, 44, 30, 30, -8), (2, 40, 30, 30, 5), (3, 36, -3, -4, -20), (4, 32, 24, 23, 10)
+    ) as c(ot, hab_ini, hab_fin, ens_ini, ens_fin)
+  loop
+    perform public.par_de_etapas_codigo(v_cod[v_c.ot], null);
+    for v_e in select id, nombre, area_id from public.codigo_etapas where codigo_interno = v_cod[v_c.ot] and quitada_en is null loop
+      perform public.guardar_etapa_codigo(v_e.id, v_cod[v_c.ot], v_e.nombre, v_e.area_id,
+        case when v_e.area_id = v_mtz then pg_temp.demo_habil(v_c.hab_ini) else pg_temp.demo_habil(v_c.ens_ini) end,
+        case when v_e.area_id = v_mtz then pg_temp.demo_habil(v_c.hab_fin) else pg_temp.demo_habil(v_c.ens_fin) end);
+    end loop;
+  end loop;
+
+  -- Los planos: el de habilitado para Maestranza y el de ensamblaje para
+  -- Producción. El de la tolva tuvo una segunda revisión.
+  for v_c in
+    select * from (values
+      (1, 'P-01', 'Habilitado de piso, laterales y frontal', 'MTZ'),
+      (1, 'P-02', 'Ensamble de la tolva y compuerta', 'PRD'),
+      (2, 'P-01', 'Despiece del piso nuevo y refuerzos', 'MTZ'),
+      (3, 'P-01', 'Habilitado de paneles y marcos del furgón', 'MTZ'),
+      (3, 'P-02', 'Ensamble de la caja y puertas', 'PRD'),
+      (4, 'P-01', 'Habilitado de la plataforma y barandas', 'MTZ'),
+      (4, 'P-02', 'Ensamble de la plataforma', 'PRD')
+    ) as c(ot, numero, nombre, area)
+  loop
+    v_id := gen_random_uuid();
+    v_id2 := gen_random_uuid();
+    perform pg_temp.demo_archivo('planos-codigo', v_id || '/' || v_id2 || '.pdf', v_dis, 'application/pdf');
+    perform pg_temp.demo_como(v_dis);
+    perform public.registrar_plano_codigo(v_id, v_id2, v_cod[v_c.ot], v_c.numero, v_c.nombre,
+      (select id from public.areas where codigo = v_c.area), null,
+      replace(v_cod[v_c.ot], '/', '-') || ' ' || v_c.numero || '.pdf', case v_c.area when 'MTZ' then 30 else 40 end);
+    -- El área lo recibe (el ensamblaje del furgón todavía no le toca).
+    if not (v_c.ot = 3 and v_c.area = 'PRD') then
+      perform pg_temp.demo_como(case v_c.area when 'MTZ' then v_sup_mtz else v_sup_prd end);
+      perform public.recibir_plano_codigo(v_id2);
+    end if;
+    if v_c.ot = 1 and v_c.numero = 'P-01' then
+      v_id2 := gen_random_uuid();
+      perform pg_temp.demo_archivo('planos-codigo', v_id || '/' || v_id2 || '.pdf', v_dis, 'application/pdf');
+      perform pg_temp.demo_como(v_dis);
+      perform public.subir_revision_plano(v_id, v_id2,
+        'El frontal sube 10 cm para la visera de la cabina, como pidió el cliente.',
+        replace(v_cod[1], '/', '-') || ' P-01 rev B.pdf');
+      perform pg_temp.demo_como(v_sup_mtz);
+      perform public.recibir_plano_codigo(v_id2);
+    end if;
+  end loop;
+
+  -- La lista de materiales (el metrado) de la tolva y de la plataforma: lo que
+  -- el taller pide para esos códigos tiene que caber en ella.
+  perform pg_temp.demo_como(v_dis);
+  for v_c in
+    select * from (values
+      (1, 'PL-HRD-8', 1450), (1, 'PL-A36-6', 1820), (1, 'TUB-100x50', 36), (1, 'ANG-2X2', 24), (1, 'PIS-HID-5', 1),
+      (1, 'ELE-7018', 45), (1, 'DIS-CORTE', 10), (1, 'DIS-DESB', 12), (1, 'PIN-BASE', 8), (1, 'THI-ACR', 6), (1, 'PIN-ESM', 5),
+      (4, 'PL-A36-4', 980), (4, 'TUB-100x50', 48), (4, 'ANG-2X2', 30), (4, 'ALA-MIG', 15), (4, 'PIN-ESM', 4),
+      (4, 'ELE-7018', 25), (4, 'DIS-CORTE', 12)
+    ) as c(ot, material, cantidad)
+  loop
+    perform public.guardar_material_codigo(null, v_cod[v_c.ot], (select id from public.materiales where codigo = v_c.material),
+      v_c.cantidad, null, null);
+  end loop;
+
+  -- Un envío de DXF al corte para la tolva y otro para el furgón.
+  for v_c in
+    select * from (values
+      (1, 'Corte de planchas del piso y laterales', array['piso-hardox.dxf', 'laterales-a36.dxf']),
+      (3, 'Corte de paneles del furgón', array['paneles-laterales.dxf', 'techo.dxf', 'marcos-puerta.dxf'])
+    ) as c(ot, descripcion, archivos)
+  loop
+    v_env := gen_random_uuid();
+    for v_i in 1..cardinality(v_c.archivos) loop
+      v_id := gen_random_uuid();
+      perform pg_temp.demo_archivo('dxf-codigo', v_id || '.dxf', v_dis, 'application/dxf');
+      perform pg_temp.demo_como(v_dis);
+      perform public.registrar_dxf_codigo(v_id, v_cod[v_c.ot], v_c.descripcion, v_c.archivos[v_i], v_env);
+    end loop;
+  end loop;
+
+  -- Cada área marca sus etapas: la tolva terminó el habilitado y está en
+  -- ensamblaje; la repotenciación quedó a medio ensamblar cuando se pausó; el
+  -- furgón está en habilitado; la plataforma terminó las dos, y Acabados le
+  -- agregó su etapa de pintura, que también terminó.
+  for v_c in
+    select * from (values
+      (1, 'MTZ', 44, 31, null::text),
+      (1, 'PRD', 29, null, null),
+      (2, 'MTZ', 40, 32, null),
+      (2, 'PRD', 28, null, null),
+      (3, 'MTZ', 30, null, null),
+      (4, 'MTZ', 32, 25, null),
+      (4, 'PRD', 23, 11, 'Se esperó dos días el tubo de las barandas.')
+    ) as c(ot, area, inicio, fin, nota)
+  loop
+    select e.id into v_id from public.codigo_etapas e
+      join public.areas a on a.id = e.area_id
+     where e.codigo_interno = v_cod[v_c.ot] and a.codigo = v_c.area and e.quitada_en is null and not e.de_area;
+    perform pg_temp.demo_como(case v_c.area when 'MTZ' then v_sup_mtz else v_sup_prd end);
+    perform public.marcar_etapa_codigo(v_id, 'INICIO', pg_temp.demo_habil(v_c.inicio), null);
+    if v_c.fin is not null then
+      perform public.marcar_etapa_codigo(v_id, 'FIN', pg_temp.demo_habil(v_c.fin), v_c.nota);
+    end if;
+  end loop;
+  perform pg_temp.demo_como(v_sup_acb);
+  v_id := public.guardar_etapa_de_area(null, v_cod[4], null, v_acb, 'Arenado y pintura', pg_temp.demo_habil(10), pg_temp.demo_habil(5));
+  perform public.marcar_etapa_codigo(v_id, 'INICIO', pg_temp.demo_habil(10), null);
+  perform public.marcar_etapa_codigo(v_id, 'FIN', pg_temp.demo_habil(5), null);
+  perform public.guardar_etapa_de_area(null, v_cod[1], null, v_acb, 'Arenado y pintura', pg_temp.demo_habil(0) + 4, v_hoy + 9);
+
+  -- La hoja de cada área en la OT: el supervisor pone su tarea en la etapa de
+  -- su área, y lo que se avanzó cada día lo reporta la jefatura de taller, con
+  -- la foto (la supervisión no ve las OT: lleva su avance en el reporte diario
+  -- de su código). La demostración no tiene esa jefatura: el reporte va con la
+  -- sesión del administrador. La plataforma completó así sus tres etapas, que
+  -- es lo que deja darla por terminada.
+  for v_c in
+    select * from (values
+      (4, 'MTZ', 'Habilitado de la plataforma y las barandas', array[30, 25], array[50, 50]),
+      (4, 'PRD', 'Ensamble de la plataforma', array[22, 16, 11], array[40, 30, 30]),
+      (4, 'ACB', 'Arenado y pintura', array[6, 5], array[50, 50])
+    ) as c(ot, area, tarea, dias, avances)
+  loop
+    v_unidad := case v_c.area when 'MTZ' then v_sup_mtz when 'PRD' then v_sup_prd else v_sup_acb end;
+    perform pg_temp.demo_como(v_unidad);
+    v_id := gen_random_uuid();
+    select e.id into v_id2 from public.ot_etapas e join public.areas a on a.id = e.area_id
+     where e.orden_id = v_ot[v_c.ot] and a.codigo = v_c.area;
+    set local role authenticated;
+    insert into public.ot_actividades (id, orden_id, area_id, etapa_id, nombre, peso_pct, orden_secuencia, creado_por)
+    values (v_id, v_ot[v_c.ot], (select id from public.areas where codigo = v_c.area), v_id2, v_c.tarea, 100, 1, v_unidad);
+    reset role;
+    for v_i in 1..cardinality(v_c.dias) loop
+      v_ruta := pg_temp.demo_subir('fotos-avance', 'ot/' || v_ot[v_c.ot] || '/taller', v_admin, 'jpg');
+      perform pg_temp.demo_como(v_admin);
+      set local role authenticated;
+      insert into public.ot_actividad_avances (actividad_id, orden_id, fecha, avance_pct, nota, foto_ruta, reportado_por)
+      values (v_id, v_ot[v_c.ot], pg_temp.demo_habil(v_c.dias[v_i]), v_c.avances[v_i],
+              case when v_i = cardinality(v_c.dias) and v_c.avances[v_i] + coalesce((select sum(x) from unnest(v_c.avances[1:v_i - 1]) x), 0) = 100
+                   then 'Tarea terminada.' else 'Avance del día.' end,
+              v_ruta, v_admin);
+      reset role;
+    end loop;
+  end loop;
+
+  -- Solo en la demostración: lo de este bloque no nació hoy. Cada paso va a su
+  -- día de la historia (en días hábiles hacia atrás): el cliente se registró
+  -- antes de cotizar, la cotización se subió en la mañana y Gerencia la revisó
+  -- al día siguiente, la OT se cargó dos días después de aprobada, Diseño puso
+  -- las etapas al otro día y el taller la empezó cuando la programó. Con
+  -- `session_replication_role = replica` no corren los disparadores (los que
+  -- congelan lo registrado): por eso va al final y solo toca fechas.
+  v_avisos := array(select id from public.notificaciones where creado_en >= now());
+  perform set_config('session_replication_role', 'replica', true);
+  update public.clientes set creado_en = pg_temp.demo_en(case when tipo_documento = 'DNI' then 4 else 50 end, '10:00')
+   where id = any (v_cli);
+  update public.contactos_cliente k set creado_en = c.creado_en + interval '10 minutes'
+    from public.clientes c where c.id = k.cliente_id and k.creado_en >= now();
+  update public.unidades set creado_en = pg_temp.demo_en(case placa when 'H5R-903' then 4 else 50 end, '10:30')
+   where placa in ('B7T-329', 'D8M-506', 'H5R-903');
+  update public.cotizaciones_pdf c
+     set creado_en = pg_temp.demo_en(x.sube, '10:00'),
+         archivo_subido_en = pg_temp.demo_en(coalesce(x.corrige, x.sube), case when x.corrige is null then time '10:00' else time '15:00' end),
+         revisado_en = case when c.revisado_en is not null then pg_temp.demo_en(x.revisa, '09:30') end,
+         anulado_en = case when c.anulado_en is not null then pg_temp.demo_en(x.anula, '12:00') end
+    from (values (1, 48, 47, null::int, null::int), (2, 44, 43, null, null), (3, 40, 39, null, null), (4, 36, 35, null, null),
+                 (5, 30, 29, null, null), (6, 12, 11, null, null), (7, 10, 9, 6, null), (8, 8, 7, null, 4),
+                 (9, 2, null, null, null), (10, 0, null, null, null)) as x(n, sube, revisa, corrige, anula)
+   where c.id = v_cot[x.n];
+  -- La de hoy, en la mañana.
+  update public.cotizaciones_pdf set creado_en = now() - interval '3 hours', archivo_subido_en = now() - interval '3 hours'
+   where id = v_cot[10];
+  update public.cotizaciones_pdf_versiones v
+     set subido_en = pg_temp.demo_en(10, '10:00'), rechazado_en = pg_temp.demo_en(9, '09:30'), creado_en = pg_temp.demo_en(6, '15:00')
+   where v.cotizacion_id = v_cot[7];
+  update public.cotizaciones_pdf_igv i set creado_en = c.creado_en, confirmado_en = c.creado_en
+    from public.cotizaciones_pdf c where c.id = i.cotizacion_id and i.cotizacion_id = any (v_cot);
+  update public.ordenes_trabajo o
+     set creado_en = pg_temp.demo_en(x.carga, '11:00'),
+         fecha_registro = (pg_temp.demo_en(x.carga, '11:00') at time zone 'America/Lima')::date,
+         fecha_inicio_real = case when x.empieza is not null then pg_temp.demo_en(x.empieza, '08:00') end
+    from (values (1, 46, 44), (2, 42, 40), (3, 38, 36), (4, 34, 32), (5, 3, null), (6, 2, null)) as x(n, carga, empieza)
+   where o.id = v_ot[x.n];
+  -- La unidad que nace con la OT (y su alta con el código en la auditoría, que
+  -- el recorrido de la cotización lee para saber desde cuándo espera) es de
+  -- ese día; lo que Ventas le completó, de una hora después.
+  update public.unidades u set creado_en = o.creado_en
+    from public.ordenes_trabajo o where o.unidad_id = u.id and o.id = any (v_ot) and u.creado_en >= now();
+  update public.audit_log a
+     set creado_en = u.creado_en + case when a.accion = 'INSERT' then interval '0' else interval '1 hour' end
+    from public.unidades u
+   where a.tabla = 'unidades' and a.registro_id = u.id and a.creado_en >= now()
+     and u.id in (select o.unidad_id from public.ordenes_trabajo o where o.id = any (v_ot));
+  update public.ot_adjuntos a set creado_en = o.creado_en from public.ordenes_trabajo o
+   where o.id = a.orden_id and a.orden_id = any (v_ot);
+  update public.ot_etapas e set creado_en = o.creado_en + interval '1 day'
+    from public.ordenes_trabajo o where o.id = e.orden_id and e.orden_id = any (v_ot);
+  update public.ot_accesorios a set creado_en = o.creado_en + interval '1 day 2 hours'
+    from public.ordenes_trabajo o where o.id = a.orden_id and a.orden_id = any (v_ot) and a.creado_en >= now();
+  update public.ot_repuestos a set creado_en = o.creado_en + interval '1 day 2 hours'
+    from public.ordenes_trabajo o where o.id = a.orden_id and a.orden_id = any (v_ot);
+  update public.ot_equipo_diseno a set creado_en = o.creado_en + interval '1 day 3 hours'
+    from public.ordenes_trabajo o where o.id = a.orden_id and a.orden_id = any (v_ot);
+  update public.ot_verificaciones a set creado_en = o.creado_en + interval '1 day 2 hours'
+    from public.ordenes_trabajo o where o.id = a.orden_id and a.orden_id = any (v_ot) and a.creado_en >= now();
+  update public.ot_bitacora b
+     set creado_en = case
+           when b.tipo_evento = 'CREACION' then o.creado_en
+           when b.descripcion like 'Etapa agregad%' then o.creado_en + interval '1 day'
+           when b.descripcion like 'Etapa modificad%' then o.creado_en + interval '1 day 1 hour'
+           when b.descripcion like '%→ PROGRAMADA' then o.creado_en + interval '1 day 3 hours'
+           when b.descripcion like '%→ EN_PROCESO' then coalesce(o.fecha_inicio_real, o.creado_en + interval '2 days')
+           when b.tipo_evento = 'PAUSA' or b.descripcion like '%→ PAUSADA' then pg_temp.demo_en(9, '10:00')
+           else o.creado_en + interval '1 day 3 hours' end
+    from public.ordenes_trabajo o
+   where o.id = b.orden_id and b.orden_id = any (v_ot) and b.creado_en >= now()
+     and not pg_temp.demo_de_la_hoja(b.tipo_evento::text, b.etapa_id, b.descripcion, b.datos);
+  update public.ot_actividad_avances set creado_en = (fecha + time '17:30') at time zone 'America/Lima'
+   where orden_id = any (v_ot) and creado_en >= now();
+  update public.ot_actividades a
+     set creado_en = coalesce((select min(x.creado_en) - interval '1 hour' from public.ot_actividad_avances x where x.actividad_id = a.id),
+                              now() - interval '6 hours')
+   where a.orden_id = any (v_ot) and a.creado_en >= now();
+  update public.ot_etapas e
+     set fecha_inicio_real = case when e.fecha_inicio_real is not null then
+           (select (min(x.fecha) + time '08:00') at time zone 'America/Lima' from public.ot_actividad_avances x
+              join public.ot_actividades a on a.id = x.actividad_id where a.etapa_id = e.id) end,
+         fecha_fin_real = case when e.fecha_fin_real is not null then
+           (select (max(x.fecha) + time '17:30') at time zone 'America/Lima' from public.ot_actividad_avances x
+              join public.ot_actividades a on a.id = x.actividad_id where a.etapa_id = e.id) end
+   where e.orden_id = any (v_ot);
+  -- Lo que la hoja dejó en la bitácora, al día de cada reporte: la etapa
+  -- empezada y terminada cuando lo dice ella, su avance a medio camino, y la
+  -- tarea y cada reporte a su hora.
+  update public.ot_bitacora b
+     set creado_en = coalesce(case
+           when b.descripcion like '%fecha_fin_real%' or b.datos->>'estado_nuevo' = 'TERMINADA' then e.fecha_fin_real
+           when b.descripcion like '%fecha_inicio_real%' or b.datos->>'estado_nuevo' = 'EN_PROCESO' then e.fecha_inicio_real
+           -- Un avance a medio camino: el reporte que dejó la etapa en esa cifra
+           -- (el que no la empezó ni la terminó).
+           else (select x.creado_en from public.ot_actividad_avances x join public.ot_actividades a on a.id = x.actividad_id
+                  where a.etapa_id = e.id order by x.fecha desc offset 1 limit 1) end,
+         o.fecha_inicio_real, b.creado_en)
+    from public.ot_etapas e, public.ordenes_trabajo o
+   where o.id = b.orden_id and e.id = coalesce(b.etapa_id, (b.datos->>'registro_id')::uuid)
+     and b.orden_id = any (v_ot) and b.creado_en >= now()
+     and pg_temp.demo_de_la_hoja(b.tipo_evento::text, b.etapa_id, b.descripcion, b.datos);
+  update public.ot_bitacora b set creado_en = x.creado_en
+    from public.ot_actividad_avances x
+   where b.orden_id = any (v_ot) and b.creado_en >= now() and b.datos->>'tabla' = 'ot_actividad_avances'
+     and x.id = (b.datos->>'registro_id')::uuid;
+  update public.ot_bitacora b set creado_en = a.creado_en
+    from public.ot_actividades a
+   where b.orden_id = any (v_ot) and b.creado_en >= now() and b.datos->>'tabla' = 'ot_actividades'
+     and a.id = (b.datos->>'registro_id')::uuid;
+  -- Lo de Diseño de cada código: las etapas al día siguiente de la OT, los
+  -- planos y la lista de materiales dos días después, recibidos al otro día.
+  update public.codigo_etapas e set creado_en = o.creado_en + interval '1 day'
+    from public.unidades u join public.ordenes_trabajo o on o.unidad_id = u.id
+   where u.codigo_interno = e.codigo_interno and e.creado_en >= now() and o.id = any (v_ot) and not e.de_area;
+  update public.codigo_etapas e
+     set creado_en = case when e.inicio_real is not null then (e.inicio_real - 1 + time '16:00') at time zone 'America/Lima'
+                          else now() - interval '5 hours' end
+   where e.de_area and e.creado_en >= now();
+  update public.codigo_planos p set creado_en = o.creado_en + interval '2 days'
+    from public.unidades u join public.ordenes_trabajo o on o.unidad_id = u.id
+   where u.codigo_interno = p.codigo_interno and o.id = any (v_ot) and p.creado_en >= now();
+  update public.codigo_plano_revisiones r
+     set subido_en = case when r.revision = 1 then p.creado_en else pg_temp.demo_en(35, '15:00') end,
+         creado_en = case when r.revision = 1 then p.creado_en else pg_temp.demo_en(35, '15:00') end,
+         recibido_en = case when r.recibido_en is null then null
+                            when r.revision = 1 then p.creado_en + interval '1 day' else pg_temp.demo_en(35, '17:00') end
+    from public.codigo_planos p where p.id = r.plano_id and r.creado_en >= now();
+  update public.codigo_materiales m set creado_en = o.creado_en + interval '2 days 1 hour'
+    from public.unidades u join public.ordenes_trabajo o on o.unidad_id = u.id
+   where u.codigo_interno = m.codigo_interno and o.id = any (v_ot) and m.creado_en >= now();
+  update public.codigo_dxf d set subido_en = o.creado_en + interval '3 days'
+    from public.unidades u join public.ordenes_trabajo o on o.unidad_id = u.id
+   where u.codigo_interno = d.codigo_interno and o.id = any (v_ot) and d.subido_en >= now();
+
+  -- Cada aviso con la hora del paso que anuncia.
+  update public.notificaciones n
+     set creado_en = case
+           when n.titulo like 'Cotización corregida%' then c.archivo_subido_en
+           when n.titulo like 'Gerencia rechazó%' then coalesce((select max(v.rechazado_en) from public.cotizaciones_pdf_versiones v
+                                                                  where v.cotizacion_id = c.id), c.revisado_en)
+           when n.titulo like 'Gerencia anuló%' then c.anulado_en
+           when n.titulo like 'Gerencia aprobó%' or n.titulo like 'Cotización aprobada%' then
+             coalesce(c.revisado_en, c.creado_en + interval '1 day')
+           when n.titulo like 'Tu cotización ya tiene%' then (select min(o.creado_en) from public.ordenes_trabajo o
+                                                               where o.cotizacion_pdf_id = c.id)
+           else c.creado_en end
+    from public.cotizaciones_pdf c
+   where n.id = any (v_avisos) and n.origen_tabla = 'cotizaciones_pdf' and n.origen_id = c.id;
+  update public.notificaciones n set creado_en = o.creado_en
+    from public.ordenes_trabajo o
+   where n.id = any (v_avisos) and n.origen_tabla = 'ordenes_trabajo' and n.origen_id = o.id;
+  update public.notificaciones n
+     set creado_en = case when n.titulo like 'Plano recibido%'
+                          then (select max(r.recibido_en) from public.codigo_plano_revisiones r where r.plano_id = p.id)
+                          when n.titulo like 'Revisión%'
+                          then (select max(r.subido_en) from public.codigo_plano_revisiones r where r.plano_id = p.id)
+                          else p.creado_en end
+    from public.codigo_planos p
+   where n.id = any (v_avisos) and n.origen_tabla = 'codigo_planos' and n.origen_id = p.id;
+  update public.notificaciones n set creado_en = d.subido_en
+    from public.codigo_dxf d where n.id = any (v_avisos) and n.origen_tabla = 'codigo_dxf' and n.origen_id = d.id;
+  update public.notificaciones n set creado_en = (e.fin_real + time '17:00') at time zone 'America/Lima'
+    from public.codigo_etapas e
+   where n.id = any (v_avisos) and n.origen_tabla = 'codigo_etapas' and n.origen_id = e.id and e.fin_real is not null;
+  -- Lo ya atendido va leído; lo que sigue esperando a quien lo recibe, no: las
+  -- cotizaciones por revisar, la de dos unidades que espera su segunda OT, la
+  -- orden sin cotización por aprobar y el código de los semirremolques.
+  update public.notificaciones n
+     set leida_en = least(n.creado_en + interval '1 hour', now() - interval '5 minutes')
+   where n.id = any (v_avisos) and n.leida_en is null and n.creado_en < now() - interval '2 hours'
+     and not (n.origen_tabla = 'cotizaciones_pdf' and n.origen_id in (v_cot[6], v_cot[7], v_cot[9], v_cot[10])
+              and (n.titulo like 'Cotización por revisar%' or n.titulo like 'Cotización corregida%'
+                   or n.titulo like 'Cotización aprobada: faltan%'))
+     and not (n.origen_tabla = 'ordenes_trabajo' and n.origen_id in (v_ot[5], v_ot[6]));
+  perform set_config('session_replication_role', 'origin', true);
+  if exists (select 1 from public.notificaciones n where n.id = any (v_avisos) and n.creado_en >= now()) then
+    raise exception 'Venta y OT deja avisos con la hora de la carga: %',
+      (select string_agg(distinct n.origen_tabla || ' · ' || n.titulo, ' | ')
+         from public.notificaciones n where n.id = any (v_avisos) and n.creado_en >= now());
+  end if;
+
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '', true);
 end;
 $$;
 
@@ -638,21 +1138,21 @@ begin
     insert into public.trabajadores (nombres, apellidos, dni, cargo, area_id)
     select t.nombres, t.apellidos, t.dni, t.cargo, (select id from public.areas where codigo = t.area)
       from (values
-        ('JORGE',   'QUISPE MAMANI',   '70000001', 'Soldador',             'PRD'),
-        ('LUIS',    'TORRES CHÁVEZ',   '70000002', 'Soldador',             'PRD'),
-        ('MARCO',   'HUAMÁN ROJAS',    '70000003', 'Armador',              'PRD'),
-        ('PEDRO',   'CCAMA FLORES',    '70000004', 'Pintor',               'ACB'),
-        ('RAÚL',    'MENDOZA SALAS',   '70000005', 'Masillador',           'ACB'),
-        ('ÓSCAR',   'NÚÑEZ PAREDES',   '70000006', 'Operario de plegadora','MTZ'),
-        ('CARLOS',  'VARGAS LEÓN',     '70000007', 'Cortador',             'MTZ'),
-        ('ANA',     'RAMOS QUISPE',    '70000008', 'Auxiliar de almacén',  'ALM'),
-        ('WILMER',  'CHOQUE APAZA',    '70000009', 'Electricista',         'MNT'),
-        ('JULIO',   'PARI CONDORI',    '70000010', 'Ayudante',             'PRD')
+        ('JORGE',   'QUISPE MAMANI',   '99999901', 'Soldador',             'PRD'),
+        ('LUIS',    'TORRES CHÁVEZ',   '99999902', 'Soldador',             'PRD'),
+        ('MARCO',   'HUAMÁN ROJAS',    '99999903', 'Armador',              'PRD'),
+        ('PEDRO',   'CCAMA FLORES',    '99999904', 'Pintor',               'ACB'),
+        ('RAÚL',    'MENDOZA SALAS',   '99999905', 'Masillador',           'ACB'),
+        ('ÓSCAR',   'NÚÑEZ PAREDES',   '99999906', 'Operario de plegadora','MTZ'),
+        ('CARLOS',  'VARGAS LEÓN',     '99999907', 'Cortador',             'MTZ'),
+        ('ANA',     'RAMOS QUISPE',    '99999908', 'Auxiliar de almacén',  'ALM'),
+        ('WILMER',  'CHOQUE APAZA',    '99999909', 'Electricista',         'MNT'),
+        ('JULIO',   'PARI CONDORI',    '99999910', 'Ayudante',             'PRD')
       ) as t(nombres, apellidos, dni, cargo, area);
     -- Alguien que se fue hace veinte días: en la lista para marcar va aparte, y
     -- cuenta en «No asistieron» del mes en que estuvo.
     insert into public.trabajadores (nombres, apellidos, dni, cargo, area_id, activo, fecha_ingreso, fecha_baja)
-    values ('ELSA', 'ROJAS VERA', '70000011', 'Ayudante', (select id from public.areas where codigo = 'PRD'),
+    values ('ELSA', 'ROJAS VERA', '99999911', 'Ayudante', (select id from public.areas where codigo = 'PRD'),
             false, v_hoy - 400, v_hoy - 20);
   end if;
 
@@ -663,9 +1163,9 @@ begin
           (date_trunc('month', v_hoy) - interval '10 days')::date, v_quien);
   insert into public.ssoma_charla_asistentes (charla_id, trabajador_id)
   select v_charla, t.id from public.trabajadores t where t.activo and t.dni in
-    ('70000001', '70000002', '70000003', '70000004', '70000006', '70000008');
+    ('99999901', '99999902', '99999903', '99999904', '99999906', '99999908');
   insert into public.ssoma_charla_asistentes (charla_id, trabajador_id)
-  select v_induccion, t.id from public.trabajadores t where t.activo and t.dni in ('70000009', '70000010');
+  select v_induccion, t.id from public.trabajadores t where t.activo and t.dni in ('99999909', '99999910');
 
   perform set_config('request.jwt.claim.sub', '', true);
 end;
@@ -763,7 +1263,7 @@ begin
   select u.id into v_admin from public.usuarios u join public.roles r on r.id = u.rol_id where r.codigo = 'ADMIN' and u.activo limit 1;
   select u.id into v_alm from public.usuarios u where u.correo = 'almacen@metalworkperusac.com' and u.activo;
   if v_admin is null or v_alm is null or v_casco is null or v_guante is null or v_lente is null or v_resp is null or v_luna is null
-     or (select count(*) from public.trabajadores where dni between '70000001' and '70000011') < 11 then
+     or (select count(*) from public.trabajadores where dni between '99999901' and '99999911') < 11 then
     return;
   end if;
 
@@ -784,21 +1284,21 @@ begin
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   -- Cascos de hace más de un año, por un año: vencidos. A Jorge ya se le dio otro.
   perform public.ssoma_registrar_entregas_epp(gen_random_uuid(), v_s1, ((now() - interval '400 days') at time zone 'America/Lima')::date + 365,
-    (select jsonb_agg(jsonb_build_object('trabajador', id, 'cantidad', 1)) from public.trabajadores where dni in ('70000001', '70000002', '70000003')));
+    (select jsonb_agg(jsonb_build_object('trabajador', id, 'cantidad', 1)) from public.trabajadores where dni in ('99999901', '99999902', '99999903')));
   perform public.ssoma_registrar_entregas_epp(gen_random_uuid(), v_s2, v_hoy - 5 + 365,
-    (select jsonb_agg(jsonb_build_object('trabajador', id, 'cantidad', 1)) from public.trabajadores where dni = '70000001'));
+    (select jsonb_agg(jsonb_build_object('trabajador', id, 'cantidad', 1)) from public.trabajadores where dni = '99999901'));
   -- Guantes de hace 80 días, por 90: vencen en 10. Elsa ya dejó la planta; Óscar pasó a otra máquina.
   perform public.ssoma_registrar_entregas_epp(gen_random_uuid(), v_s3, v_hoy - 80 + 90,
     (select jsonb_agg(jsonb_build_object('trabajador', id, 'cantidad', 1)) from public.trabajadores
-      where dni in ('70000001', '70000002', '70000010', '70000011', '70000006')));
+      where dni in ('99999901', '99999902', '99999910', '99999911', '99999906')));
   perform public.ssoma_epp_no_se_renueva(
-    (select e.id from public.ssoma_epp_entregas e join public.trabajadores t on t.id = e.trabajador_id where e.movimiento_id = v_s3 and t.dni = '70000006'),
+    (select e.id from public.ssoma_epp_entregas e join public.trabajadores t on t.id = e.trabajador_id where e.movimiento_id = v_s3 and t.dni = '99999906'),
     'Pasó a la plegadora y ya no suelda.');
   -- Lentes de anteayer: dos repartidos y uno anotado a quien no era; quedan tres por asignar.
   perform public.ssoma_registrar_entregas_epp(v_e4, v_s4, v_hoy - 2 + 180,
-    (select jsonb_agg(jsonb_build_object('trabajador', id, 'cantidad', 1)) from public.trabajadores where dni in ('70000004', '70000005', '70000008')));
+    (select jsonb_agg(jsonb_build_object('trabajador', id, 'cantidad', 1)) from public.trabajadores where dni in ('99999904', '99999905', '99999908')));
   perform public.ssoma_anular_entrega_epp(
-    (select e.id from public.ssoma_epp_entregas e join public.trabajadores t on t.id = e.trabajador_id where e.envio_id = v_e4 and t.dni = '70000008'),
+    (select e.id from public.ssoma_epp_entregas e join public.trabajadores t on t.id = e.trabajador_id where e.envio_id = v_e4 and t.dni = '99999908'),
     'Se anotó a Ana por error: esos lentes siguen en la caseta.');
   -- Las lunas son del área, no de una persona.
   perform public.ssoma_epp_salida_sin_reparto(v_s6, 'Lunas de repuesto del área de soldadura.');
@@ -823,40 +1323,6 @@ $$;
 -- nunca: esta sección corre solo donde se pide a propósito, con
 -- `PGOPTIONS='-c demo.base_de_prueba=si'` (lo pone `herramientas/banco/preparar.sh`).
 -- Centinela: los requerimientos, que solo llena esta sección.
-create or replace function pg_temp.demo_como(p_usuario uuid) returns void language plpgsql as $f$
-begin
-  perform set_config('request.jwt.claim.sub', coalesce(p_usuario::text, ''), true);
-  perform set_config('request.jwt.claim.role', 'authenticated', true);
-  perform set_config('request.jwt.claims',
-    json_build_object('sub', p_usuario, 'role', 'authenticated')::text, true);
-end;
-$f$;
-
--- La ficha del puesto que da cada paso: la de la demostración
--- (@metalworkperusac.com) antes que cualquier otra del mismo puesto.
-create or replace function pg_temp.demo_puesto(p_rol text, p_area text) returns uuid language sql as $f$
-  select u.id from public.usuarios u
-    join public.roles r on r.id = u.rol_id
-    left join public.areas a on a.id = u.area_id
-   where u.activo and r.codigo = p_rol and a.codigo is not distinct from p_area
-   order by (u.correo like '%@metalworkperusac.com') desc, u.creado_en
-   limit 1;
-$f$;
-
--- Un RUC inventado que pasa el dígito verificador. Los de empresa llevan el
--- prefijo 2099, que la SUNAT no ha llegado a asignar; los de persona natural
--- llevan dentro los DNI 99999990 y 99999989, que el RENIEC tampoco (va por los
--- 80 millones).
--- Así no se escribe el número de nadie.
-create or replace function pg_temp.demo_ruc(p_base text) returns text language plpgsql as $f$
-declare d int;
-begin
-  for d in 0..9 loop
-    if public.ruc_es_valido(p_base || d) then return p_base || d; end if;
-  end loop;
-  raise exception 'No hay dígito verificador para %', p_base;
-end;
-$f$;
 
 -- El material del catálogo por su código.
 create or replace function pg_temp.demo_mat(p_codigo text) returns uuid language sql as $f$
@@ -873,21 +1339,6 @@ create or replace function pg_temp.demo_linea_nueva(p_nombre text, p_cantidad nu
   select jsonb_build_object('descripcion', p_nombre, 'cantidad', p_cantidad,
     'unidad_medida_id', (select id from public.unidades_medida where codigo = 'UND'),
     'categoria_id', (select id from public.categorias_material where codigo = 'ALM_CONSUMIBLES_E_INSUMOS'));
-$f$;
-
--- Un archivo en Storage a nombre de quien lo sube, con el rol de la sesión
--- (`authenticated`) para que pase por la política de su cubeta como desde la
--- pantalla: si la política deja de aceptar al puesto, la carga se detiene. El
--- banco local le pone el archivo de muestra (`herramientas/banco/preparar.sh`).
-create or replace function pg_temp.demo_archivo(p_cubeta text, p_ruta text, p_dueno uuid, p_tipo text)
-returns void language plpgsql as $f$
-begin
-  perform pg_temp.demo_como(p_dueno);
-  set local role authenticated;
-  insert into storage.objects (bucket_id, name, owner_id, metadata)
-  values (p_cubeta, p_ruta, p_dueno::text, jsonb_build_object('mimetype', p_tipo, 'size', 4096));
-  reset role;
-end;
 $f$;
 
 -- La salida del kardex de lo pendiente de un RQ, como Almacén, con su foto.
@@ -953,6 +1404,8 @@ declare
   v_ot3     uuid;
   v_cod1    text;
   v_cod3    text;
+  v_cod4    text;
+  v_rq4     uuid := gen_random_uuid();
   v_aceros  uuid;
   v_ferre   uuid;
   v_pintu   uuid;
@@ -1013,21 +1466,18 @@ begin
   -- en cada paso, como cuando Logística la emite desde su pantalla.
   set constraints all immediate;
 
-  -- El código interno de cada unidad que tiene OT: es la llave con la que el
-  -- RQ, la compra y la salida le cargan el costo. En la empresa se lo da
-  -- Administración al cargar la OT desde la cotización aprobada; las OT de la
-  -- demostración nacen sin cotización, así que se escribe aquí. Va en las cuatro
-  -- unidades con OT, aunque esta sección cargue documentos solo a dos: así
-  -- ninguna OT de la demostración queda sin la llave del costo.
-  update public.unidades u
-     set codigo_interno = v.codigo
-    from (values ('V2G-841', 'VOL_TA_O4_1_26/18'), ('C4L-118', 'VOL_MC_O4_2_26/15'),
-                 ('F3P-772', 'FUR_CS_N3_3_26/12'), ('G9K-284', 'FUR_AJ_N3_4_26/08')) as v(placa, codigo)
-   where u.placa = v.placa and u.codigo_interno is null;
+  -- La tolva y el furgón, por el número de su OT, con el código interno que les
+  -- dio Administración al cargarlas: es la llave con la que el RQ, la compra y
+  -- la salida les cargan el costo.
   select o.id, u.codigo_interno into v_ot1, v_cod1
-    from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where u.placa = 'V2G-841';
+    from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.numero = '0001-2026';
   select o.id, u.codigo_interno into v_ot3, v_cod3
-    from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where u.placa = 'F3P-772';
+    from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.numero = '0003-2026';
+  select u.codigo_interno into v_cod4
+    from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.numero = '0004-2026';
+  if v_cod1 is null or v_cod3 is null or v_cod4 is null then
+    raise exception 'Compras y almacén: faltan las OT 0001-2026, 0003-2026 y 0004-2026, con su código, de la sección de venta.';
+  end if;
 
   -- ------------------------------------------------------- proveedores
   -- Logística los da de alta; razón social en mayúsculas, como en la empresa.
@@ -1079,6 +1529,19 @@ begin
                   ('ALA-MIG', 20), ('PER-58', 30)) as v(codigo, minimo);
 
   -- ------------------------------------------------- los requerimientos
+  -- El de la plataforma va primero y aparte: el electrodo y los discos para
+  -- soldar los ganchos de amarre, del stock, entregados el último día de su
+  -- ensamblaje (hace dos semanas), para que su costo lleve materiales.
+  perform pg_temp.demo_como(v_sup_prd);
+  perform public.emitir_requerimiento(v_rq4, 'OPERACION', v_prd, v_cod4,
+    'Electrodo y discos para los ganchos de amarre y los refuerzos de las barandas', null,
+    jsonb_build_array(pg_temp.demo_linea('ELE-7018', 15), pg_temp.demo_linea('DIS-CORTE', 10)));
+  perform pg_temp.demo_como(v_alm);
+  perform public.rq_marcar_listo_en_almacen(v_rq4, 'En el estante C, con el electrodo');
+  perform pg_temp.demo_sacar(v_rq4, v_alm, 'Teodoro Alva');
+  perform pg_temp.demo_como(v_alm);
+  perform public.rq_marcar_entregado(v_rq4, 'Teodoro Alva');
+
   -- Trece RQ de las supervisiones y dos de Administración, emitidos del más
   -- antiguo al más nuevo. Lo que pasa con cada uno (los anulados no cuentan en
   -- esta lista: van después del 4 y del 9):
@@ -1175,6 +1638,8 @@ begin
   -- cada una con la fecha que prometió el proveedor (tres ya vencidas, para que
   -- Control de compras muestre atrasos).
   perform pg_temp.demo_como(v_log);
+  -- (Los números de estas notas son el orden en `v_rq`; en la pantalla van uno
+  -- más, porque el RQ-0001-2026 es el de la plataforma: el RQ 1 es el RQ-0002.)
   -- RQ 1: llega entera y sale al área.
   v_pint := public.emitir_compra_del_requerimiento(gen_random_uuid(), v_rq[1], null, v_pintu, 'PROF-2207',
     jsonb_build_array(
@@ -1455,7 +1920,7 @@ begin
   perform set_config('session_replication_role', 'replica', true);
   with d(id, dias) as (
     select v_rq[i], (array[14, 11, 10, 9, 8, 6, 5, 4, 3, 1, 0])[i] from generate_subscripts(v_rq, 1) i
-    union all values (v_rqa[1], 6), (v_rqa[2], 2), (v_rqn[1], 9), (v_rqn[2], 3)
+    union all values (v_rqa[1], 6), (v_rqa[2], 2), (v_rqn[1], 9), (v_rqn[2], 3), (v_rq4, 15)
   )
   update public.requerimientos q
      set creado_en           = now() - make_interval(days => d.dias),
@@ -1566,6 +2031,10 @@ begin
                                     else listo_en_almacen_en end,
          entregado_en        = case when entregado_en = now() then now() - interval '25 minutes' else entregado_en end
    where now() in (listo_en_almacen_en, entregado_en);
+  -- El de la plataforma salió hace dos semanas, después del inventario inicial.
+  update public.requerimientos set entregado_en = now() - interval '14 days' + interval '70 minutes' where id = v_rq4;
+  update public.movimientos_materiales m set registrado_en = now() - interval '14 days' + interval '1 hour'
+   where m.requerimiento_linea_id in (select l.id from public.requerimiento_lineas l where l.requerimiento_id = v_rq4);
   update public.requerimiento_lineas l
      set atendida_en = coalesce(q.entregado_en, q.listo_en_almacen_en, q.en_atencion_en)
     from public.requerimientos q
@@ -1675,8 +2144,8 @@ end $$;
 -- Lo que sigue a las compras: Contabilidad registra las facturas que anexó
 -- Logística y carga las guías de remisión, Tesorería abre sus cuentas, paga
 -- (facturas, servicios, una OC con boleta, recibos por honorarios y la planilla
--- diaria), cobra y cierra los días; Ventas sube la cotización de tres OT,
--- Gerencia la aprueba y Contabilidad factura su adelanto; Recursos Humanos pone
+-- diaria), cobra y cierra los días; Contabilidad factura el adelanto de tres
+-- OT y la venta entera de la que se termina; Recursos Humanos pone
 -- el costo y la remuneración del personal, la portería marca un mes de
 -- asistencia, la supervisión sube sus reportes diarios y de ahí salen las horas
 -- extras, la planilla diaria y el costeo; y una planilla del mes cerrada y otra
@@ -1685,27 +2154,6 @@ end $$;
 -- movimientos, así que cada pago va antes del cierre de su día.
 -- Lo que se escribe a mano lo dice en su sitio, con el porqué.
 -- Centinela: las cuentas de Tesorería, que solo llena esta sección.
-
--- El día de trabajo (de lunes a sábado) que va `p_atras` días hábiles antes de hoy.
-create or replace function pg_temp.demo_habil(p_atras int) returns date language sql as $f$
-  select d::date
-    from generate_series((now() at time zone 'America/Lima')::date - 1,
-                         (now() at time zone 'America/Lima')::date - 90, interval '-1 day') d
-   where extract(isodow from d) < 7
-   offset p_atras - 1 limit 1;
-$f$;
-
--- Un archivo de muestra en la carpeta que pide la función que lo recibe
--- (`<carpeta>/<uuid>.pdf`), a nombre de quien lo sube. Devuelve la ruta.
-create or replace function pg_temp.demo_subir(p_cubeta text, p_carpeta text, p_dueno uuid, p_ext text default 'pdf')
-returns text language plpgsql as $f$
-declare v_ruta text := p_carpeta || '/' || gen_random_uuid() || '.' || p_ext;
-begin
-  perform pg_temp.demo_archivo(p_cubeta, v_ruta, p_dueno,
-                               case p_ext when 'pdf' then 'application/pdf' else 'image/jpeg' end);
-  return v_ruta;
-end;
-$f$;
 
 -- El cierre del día de una cuenta, como Tesorería: con el saldo que da la caja
 -- (o el del banco, si no cuadra, con su porqué) y la captura del aplicativo.
@@ -1773,7 +2221,11 @@ declare
   v_nc_ele  uuid := gen_random_uuid();
   v_bol1    uuid;
   v_bol2    uuid;
-  v_cot     uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
+  -- Las cotizaciones de la tolva, la repotenciación, el furgón y la plataforma,
+  -- de la sección de venta.
+  v_cot     uuid[] := array(select (select id from public.cotizaciones_pdf where numero = n)
+                              from unnest(array['9571-2026', '9574-2026', '9578-2026', '9580-2026']) with ordinality x(n, i)
+                             order by i);
   v_fv      uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
   v_rec     uuid;
   v_rec_sc5 uuid := gen_random_uuid();
@@ -1800,6 +2252,9 @@ declare
   v_pag     uuid := gen_random_uuid();
   v_mov     uuid := gen_random_uuid();
   v_fv4     uuid := gen_random_uuid();
+  v_fv5     uuid := gen_random_uuid();
+  v_sup_acb uuid;
+  v_cod4    text;
   v_guia0   uuid := gen_random_uuid();
 begin
   if exists (select 1 from public.cajas) then
@@ -1815,14 +2270,17 @@ begin
   v_por     := pg_temp.demo_puesto('PORTERO', 'RRH');
   v_sup_prd := pg_temp.demo_puesto('SUPERVISOR', 'PRD');
   v_sup_mtz := pg_temp.demo_puesto('SUPERVISOR', 'MTZ');
-  if num_nulls(v_con, v_tes, v_rrhh, v_adm, v_ger, v_alm, v_ven, v_por, v_sup_prd, v_sup_mtz) > 0 then
-    raise exception 'Plata y personal: faltan las fichas del personal de la demostración (Contabilidad, Tesorería, Recursos Humanos, Administración, Gerencia, Almacén, Ventas, la portería y las supervisiones de Producción y Maestranza).';
+  v_sup_acb := pg_temp.demo_puesto('SUPERVISOR', 'ACB');
+  if num_nulls(v_con, v_tes, v_rrhh, v_adm, v_ger, v_alm, v_ven, v_por, v_sup_prd, v_sup_mtz, v_sup_acb) > 0 then
+    raise exception 'Plata y personal: faltan las fichas del personal de la demostración (Contabilidad, Tesorería, Recursos Humanos, Administración, Gerencia, Almacén, Ventas, la portería y las supervisiones de Producción, Maestranza y Acabados).';
   end if;
-  if num_nulls(v_pint, v_pl4, v_ele, v_disc, v_mig, v_plan, v_esm, v_os1, v_os2, v_sc1, v_sc5, v_ot1, v_ot2, v_ot3, v_ot4) > 0 then
-    raise exception 'Plata y personal: faltan las compras, los servicios o las OT de las secciones anteriores.';
+  if num_nulls(v_pint, v_pl4, v_ele, v_disc, v_mig, v_plan, v_esm, v_os1, v_os2, v_sc1, v_sc5, v_ot1, v_ot2, v_ot3, v_ot4) > 0
+     or cardinality(array_remove(v_cot, null)) <> 4 then
+    raise exception 'Plata y personal: faltan las compras, los servicios, las cotizaciones o las OT de las secciones anteriores.';
   end if;
   select u.codigo_interno into v_cod1 from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = v_ot1;
   select u.codigo_interno into v_cod3 from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = v_ot3;
+  select u.codigo_interno into v_cod4 from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = v_ot4;
   set constraints all immediate;
 
   -- ----------------------------------------------------- tipo de cambio
@@ -1902,38 +2360,8 @@ begin
   perform public.guardar_caja(v_chica, 'Caja chica', 'EFECTIVO', null, 'PEN', 1500, v_hoy - 30, true, null, true);
 
   -- ------------------------------------------------------------ venta
-  -- Ventas sube la cotización firmada de tres OT que se abrieron con ella en
-  -- papel, Gerencia la aprueba y Administración engancha cada OT a la suya. La
-  -- OT ya entregada no se engancha después de su entrega (la base lo impide):
-  -- su venta va con la sección del taller.
-  for v_i in 1..3 loop
-    select o.id, o.cliente_id, o.tipo_carroceria_id, o.actualizado_en into v_t
-      from public.ordenes_trabajo o where o.id = (array[v_ot1, v_ot2, v_ot3])[v_i];
-    v_ruta := 'cot/' || v_cot[v_i] || '/' || v_cot[v_i] || '.pdf';
-    perform pg_temp.demo_archivo('cotizaciones-pdf', v_ruta, v_ven, 'application/pdf');
-    set local role authenticated;
-    insert into public.cotizaciones_pdf (id, numero, cantidad_unidades, cliente_id, tipo_carroceria_id, monto_venta, moneda,
-                                         nombre_archivo, ruta_storage, mime_type, tamano_bytes, registrado_por)
-    values (v_cot[v_i], (array['9571-2026', '9574-2026', '9578-2026'])[v_i], 1, v_t.cliente_id, v_t.tipo_carroceria_id,
-            (array[80240, 23600, 59000])[v_i], 'PEN', (array['9571-2026', '9574-2026', '9578-2026'])[v_i] || '.pdf',
-            v_ruta, 'application/pdf', 4096, v_ven);
-    reset role;
-    perform public.confirmar_igv_cotizacion(v_cot[v_i], true);
-  end loop;
-  perform pg_temp.demo_como(v_ger);
-  set local role authenticated;
-  update public.cotizaciones_pdf set estado = 'APROBADA' where id = any (v_cot);
-  get diagnostics v_n = row_count;
-  if v_n <> 3 then
-    raise exception 'Plata y personal: la política de cotizaciones ya no deja a Gerencia aprobarlas (aprobó % de 3).', v_n;
-  end if;
-  reset role;
-  perform pg_temp.demo_como(v_adm);
-  for v_i in 1..3 loop
-    perform public.enganchar_ot_a_su_cotizacion((array[v_ot1, v_ot2, v_ot3])[v_i], v_cot[v_i], 1,
-      (select actualizado_en from public.ordenes_trabajo where id = (array[v_ot1, v_ot2, v_ot3])[v_i]),
-      'La OT se abrió con la cotización firmada en papel; Ventas la subió después');
-  end loop;
+  -- Contabilidad factura lo que vendió Ventas, por la cotización aprobada de
+  -- cada OT (sección de venta).
   -- La primera factura de la repotenciación salió por el total y Contabilidad
   -- la anuló: la que vale es la del adelanto.
   v_ruta := pg_temp.demo_subir('facturas-venta', v_fva::text, v_con);
@@ -1955,6 +2383,11 @@ begin
   v_ruta := pg_temp.demo_subir('facturas-venta', v_fv4::text, v_con);
   perform public.registrar_factura_venta_de_unidad(v_fv4, v_cot[1], 'E001-9426', pg_temp.demo_habil(4), pg_temp.demo_habil(4),
     'PEN', 40120, 'Saldo 50 %', v_ruta, 'E001-9426.pdf', 1);
+  -- La plataforma, que termina esta semana, se factura entera y al contado: el
+  -- cliente la paga para que Tesorería libere la entrega.
+  v_ruta := pg_temp.demo_subir('facturas-venta', v_fv5::text, v_con);
+  perform public.registrar_factura_venta_de_unidad(v_fv5, v_cot[4], 'E001-9417', pg_temp.demo_habil(6), pg_temp.demo_habil(6),
+    'PEN', 38940, 'Plataforma con barandas abatibles: valor total', v_ruta, 'E001-9417.pdf', 1);
 
   -- ---------------------------------------------- OC con boleta, de hoy
   -- Dos compras chicas a la ferretería y a la de pinturas que van con boleta:
@@ -2060,11 +2493,27 @@ begin
    where m.fecha < v_hoy or m.fecha + m.hora <= (now() at time zone 'America/Lima') - interval '10 minutes';
 
   -- Los reportes diarios de la última semana de trabajo (se suben hasta siete
-  -- días después): Producción en la tolva y Maestranza en el furgón, con las
-  -- horas de cada persona. Jorge y Luis se quedan dos horas más dos días. Marco
+  -- días después): Producción en la tolva, Maestranza en el furgón y, los dos
+  -- primeros días, Acabados en la pintura de la plataforma, con las horas de
+  -- cada persona. Jorge y Luis se quedan dos horas más dos días. Marco
   -- pidió dos horas de permiso el segundo día.
   for v_i in 1..6 loop
     v_d := v_dias[v_i];
+    if v_i <= 2 then
+      perform pg_temp.demo_como(v_sup_acb);
+      perform public.registrar_reporte_diario(gen_random_uuid(), v_d, v_cod4, 'Pintura de la plataforma',
+        case v_i when 1 then 'Arenado del chasis y base epóxica.' else 'Acabado de poliuretano y retoques de las barandas.' end,
+        jsonb_build_array(coalesce(
+          (select jsonb_build_object('actividad_id', a.id) from public.codigo_actividades a
+            where a.codigo_interno = public.normalizar_codigo_interno(v_cod4)
+              and a.descripcion = 'Arenado y pintura de la plataforma'),
+          jsonb_build_object('descripcion', 'Arenado y pintura de la plataforma'))
+          || jsonb_build_object('avance', 50 * v_i, 'personal', (
+             select jsonb_agg(jsonb_build_object('trabajador_id', t.id, 'horas', 8))
+               from public.trabajadores t
+              where t.activo and t.apellidos in ('CCAMA FLORES', 'MENDOZA SALAS')))),
+        null, null);
+    end if;
     perform pg_temp.demo_como(v_sup_prd);
     select coalesce(jsonb_agg(jsonb_build_object('actividad_id', a.id)), '[]') into v_act
       from public.codigo_actividades a
@@ -2153,9 +2602,9 @@ begin
   perform public.rrhh_registrar_pago_oficina(gen_random_uuid(), v_ofi2, (date_trunc('month', v_hoy) - interval '1 month')::date,
     (date_trunc('month', v_hoy) - interval '1 day')::date, 2300, 207, null);
 
-  -- La planilla del taller del mes pasado, repartida entre las tres OT que
-  -- estaban en el taller (la tolva, la repotenciación hoy en pausa y la que ya
-  -- se entregó; el furgón todavía no empezaba) y cerrada, con quien
+  -- La planilla del taller del mes pasado, repartida entre las cuatro OT que
+  -- estaban en el taller (la tolva, la repotenciación hoy en pausa, el furgón y
+  -- la plataforma que se entrega esta semana) y cerrada, con quien
   -- trabajó ese mes aunque ya no esté (Elsa salió en noviembre); la de la oficina de este mes, en borrador. La pantalla
   -- inserta la planilla y sus personas en la tabla, por sus políticas: va igual.
   -- El DNI de cada persona lo trae la pantalla, que lo lee por su función: aquí
@@ -2177,7 +2626,7 @@ begin
     from jsonb_to_recordset(v_act) as x(planilla_id uuid, nombre text, documento text, monto numeric);
   reset role;
   perform public.repartir_planilla_en_partes_iguales(v_pla_taller,
-    array(select id from public.planilla_personas where planilla_id = v_pla_taller), array[v_ot1, v_ot2, v_ot4]);
+    array(select id from public.planilla_personas where planilla_id = v_pla_taller), array[v_ot1, v_ot2, v_ot3, v_ot4]);
   perform public.cerrar_planilla(v_pla_taller);
 
   -- ---------------------------------------------------------- costeo
@@ -2191,9 +2640,8 @@ begin
        ((date_trunc('month', v_hoy) - interval '1 month')::date, 'ELECTRICIDAD', 'Recibo de Hidrandina del mes', 1924.10),
        ((date_trunc('month', v_hoy) - interval '1 month')::date, 'SEGURIDAD', 'Monitoreo de las cámaras y la alarma', 450.00))
        as g(periodo, concepto, descripcion, monto);
-  -- El costeo de la unidad entregada no se cierra aquí: su código no tiene
-  -- consumos ni horas (la sección del taller los cargará en la entrega 3), y
-  -- cerrarlo en cero congelaría una evidencia falsa.
+  -- El costeo de la plataforma se cierra en la sección del taller, cuando se
+  -- entrega: antes de eso todavía le llegan horas.
 
   -- -------------------------------------------------- la caja, día por día
   -- Cada pago y cobro mueve su cuenta en su fecha, de lunes a sábado; los días
@@ -2213,6 +2661,9 @@ begin
     'Movilidad del conductor para los recojos', 'PLANTA', null, null);
   perform public.registrar_movimiento_caja(gen_random_uuid(), v_chica, pg_temp.demo_habil(6), 'EGRESO', 68.50,
     'Útiles de oficina', null, null, null);
+  -- Hace seis: el cliente de la plataforma paga su factura entera.
+  v_ruta := pg_temp.demo_subir('cobros-venta', v_fv5::text, v_tes);
+  perform public.registrar_cobro_factura(gen_random_uuid(), v_fv5, pg_temp.demo_habil(5), 38940, true, '004130870', v_ruta, v_bcp, null);
   -- Hace cinco: la factura de los electrodos, al contado.
   v_ruta := pg_temp.demo_subir('pagos-facturas', (v_adq->>v_ele::text), v_tes);
   perform public.registrar_pago_factura(gen_random_uuid(), (v_adq->>v_ele::text)::uuid, pg_temp.demo_habil(4), 859.04, '004131562', v_ruta, v_bcp, null);
@@ -2295,7 +2746,8 @@ begin
   -- y la cuenta en dólares hasta hace tres. Del BCP quedan abiertos los tres
   -- últimos días, y de la caja chica, hoy.
   perform pg_temp.demo_cerrar(v_bcp, d, v_tes)
-     from unnest(array[pg_temp.demo_habil(9), pg_temp.demo_habil(8), pg_temp.demo_habil(7), pg_temp.demo_habil(4)]) d;
+     from unnest(array[pg_temp.demo_habil(9), pg_temp.demo_habil(8), pg_temp.demo_habil(7), pg_temp.demo_habil(5),
+                       pg_temp.demo_habil(4)]) d;
   perform pg_temp.demo_cerrar(v_bcp, pg_temp.demo_habil(3), v_tes, -12.50,
     'El banco cobró S/ 12,50 de comisión por el cambio; sale en el estado de cuenta de mañana.');
   perform pg_temp.demo_cerrar(v_chica, d, v_tes) from unnest(array[pg_temp.demo_habil(7), pg_temp.demo_habil(6)]) d;
@@ -2339,12 +2791,6 @@ begin
    where creado_en = now();
   update public.facturas_venta set creado_en = (fecha_emision + time '12:00') at time zone 'America/Lima'
    where creado_en = now();
-  update public.cotizaciones_pdf c
-     set creado_en = (f.fecha_emision - 2 + time '10:00') at time zone 'America/Lima',
-         archivo_subido_en = (f.fecha_emision - 2 + time '10:00') at time zone 'America/Lima',
-         revisado_en = (f.fecha_emision - 1 + time '09:30') at time zone 'America/Lima'
-    from public.facturas_venta f
-   where f.cotizacion_pdf_id = c.id and f.anulada_en is null and c.creado_en = now();
   update public.facturas_venta set anulada_en = (fecha_emision + 1 + time '10:00') at time zone 'America/Lima'
    where anulada_en >= now();
   update public.observaciones_personal set creado_en = (fecha + time '12:00') at time zone 'America/Lima'
@@ -2420,8 +2866,6 @@ begin
    where id in (v_bol1, v_bol2);
   update public.orden_compra_material_detalles set creado_en = now() - interval '7 hours' where orden_compra_id in (v_bol1, v_bol2);
   update public.guias_remision_compra set anulada_en = creado_en + interval '3 minutes' where anulada_en >= now();
-  update public.cotizaciones_pdf_igv i set creado_en = c.creado_en, confirmado_en = c.creado_en
-    from public.cotizaciones_pdf c where c.id = i.cotizacion_id and i.creado_en = now();
   update public.facturas_venta_unidades u set creado_en = f.creado_en
     from public.facturas_venta f where f.id = u.factura_id and u.creado_en = now();
   update public.adquisiciones_ordenes_compra l set creado_en = a.creado_en
@@ -2451,12 +2895,6 @@ begin
                           else r.creado_en end
     from public.recibos_honorarios r
    where n.id = any (v_avisos) and n.origen_tabla = 'recibos_honorarios' and n.origen_id = r.id;
-  update public.notificaciones n
-     set creado_en = case when n.titulo like 'Gerencia aprobó%' or n.titulo like 'Cotización aprobada%' then c.revisado_en
-                          when n.titulo like 'Tu cotización ya tiene su OT%' then now() - interval '7 hours'
-                          else c.creado_en end
-    from public.cotizaciones_pdf c
-   where n.id = any (v_avisos) and n.origen_tabla = 'cotizaciones_pdf' and n.origen_id = c.id;
   update public.notificaciones n
      set creado_en = coalesce(case when n.titulo like 'Guía de remisión lista%'
                                    then (select max(g.creado_en) from public.guias_remision_compra g where g.orden_compra_id = c.id)
@@ -2514,3 +2952,620 @@ begin
   perform set_config('request.jwt.claim.sub', '', true);
   perform set_config('request.jwt.claims', '', true);
 end $$;
+
+-- ------------------------------------------------------ taller y documentos
+-- Lo que el taller hace hasta que la unidad sale, y lo que sigue después:
+-- Calidad inspecciona las etapas (una observación se corrige y se levanta, otra
+-- sigue abierta); la plataforma termina, Tesorería la libera porque el cliente
+-- pagó, sale con su acta de conformidad y Requerimientos registra la salida
+-- del vehículo; Administración cierra el costo de la OT. Al terminar se
+-- abre su trámite de la tarjeta de propiedad, que la tramitadora presenta; el
+-- certificado de Defensa Civil de la empresa está por vencer. Ventas registra el
+-- primer reclamo de garantía de la plataforma. Requerimientos anota los
+-- vehículos que entran y salen de la planta; tres reportes de avería, cada uno
+-- en un punto de su atención, y Diseño evalúa a su personal y recibe el informe
+-- semanal de su colaborador.
+-- Cada paso con las funciones reales y la sesión del puesto que lo da. Lo que
+-- solo da la jefatura de taller (terminar la OT, el acta, confirmar la salida y
+-- la salida física) va con la sesión del administrador: la demostración no
+-- tiene esa jefatura, y la supervisión no ve las OT para confirmarla.
+-- Al final, cada paso va a su día de la historia, como en la venta.
+-- Centinela: las inspecciones de calidad, que solo llena esta sección.
+
+-- Las fotos de muestra que pide un registro (`<carpeta>/<uuid>.jpg`), a nombre
+-- de quien las toma: la lista de rutas que recibe su función.
+create or replace function pg_temp.demo_fotos(p_cubeta text, p_carpeta text, p_dueno uuid, p_cuantas int default 1)
+returns jsonb language sql as $f$
+  select jsonb_agg(pg_temp.demo_subir(p_cubeta, p_carpeta, p_dueno, 'jpg')) from generate_series(1, p_cuantas);
+$f$;
+
+do $$
+declare
+  v_hoy     date := (now() at time zone 'America/Lima')::date;
+  v_admin   uuid;
+  v_ven     uuid := pg_temp.demo_puesto('VENDEDOR', 'GCO');
+  v_ger     uuid := pg_temp.demo_puesto('GERENTE', 'GGE');
+  v_adm     uuid := pg_temp.demo_puesto('ADMINISTRACION', 'ADM');
+  v_tes     uuid := pg_temp.demo_puesto('TESORERIA', null);
+  v_cal     uuid := pg_temp.demo_puesto('CALIDAD', 'CAL');
+  v_dis     uuid := pg_temp.demo_puesto('DISENO', 'DIS');
+  v_col     uuid := pg_temp.demo_puesto('DISENO_COLABORADOR', 'DIS');
+  v_req     uuid := pg_temp.demo_puesto('REQUERIMIENTOS', 'REQ');
+  v_tra     uuid := pg_temp.demo_puesto('TRAMITADOR', 'ADM');
+  v_mnt     uuid := pg_temp.demo_puesto('MANTENIMIENTO', 'MNT');
+  v_sup_prd uuid := pg_temp.demo_puesto('SUPERVISOR', 'PRD');
+  v_sup_mtz uuid := pg_temp.demo_puesto('SUPERVISOR', 'MTZ');
+  v_sup_acb uuid := pg_temp.demo_puesto('SUPERVISOR', 'ACB');
+  v_ot1     uuid := (select id from public.ordenes_trabajo where numero = '0001-2026');
+  v_ot3     uuid := (select id from public.ordenes_trabajo where numero = '0003-2026');
+  v_ot4     uuid := (select id from public.ordenes_trabajo where numero = '0004-2026');
+  v_cod1    text;
+  v_cod4    text;
+  v_ins     uuid := gen_random_uuid();
+  v_entrega uuid;
+  v_rev     uuid;
+  v_tram    uuid;
+  v_id      uuid;
+  v_av      uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
+  v_veh     uuid[] := array(select gen_random_uuid() from generate_series(1, 4));
+  v_ev      uuid[] := array[gen_random_uuid(), gen_random_uuid()];
+  v_tram2   uuid := gen_random_uuid();
+  v_gar     uuid := gen_random_uuid();
+  v_informes uuid[] := '{}';
+  v_inf     uuid;
+  v_c       record;
+  v_avisos  uuid[];
+  v_lunes   date;
+  v_n       integer;
+  v_m       integer;
+  v_flota   uuid := gen_random_uuid();
+  v_fa      uuid[] := array[gen_random_uuid(), gen_random_uuid()];
+begin
+  if exists (select 1 from public.calidad_inspecciones) then
+    return;
+  end if;
+  select u.id into v_admin from public.usuarios u join public.roles r on r.id = u.rol_id
+   where u.activo and r.codigo = 'ADMIN' order by u.creado_en limit 1;
+  if num_nulls(v_admin, v_ven, v_ger, v_adm, v_tes, v_cal, v_dis, v_col, v_req, v_tra, v_mnt, v_sup_prd, v_sup_mtz, v_sup_acb) > 0 then
+    raise exception 'Taller y documentos: faltan las fichas del personal de la demostración (Ventas, Gerencia, Administración, Tesorería, Calidad, Diseño y su colaborador, Requerimientos, Trámites, Mantenimiento y las tres supervisiones).';
+  end if;
+  if num_nulls(v_ot1, v_ot3, v_ot4) > 0 then
+    raise exception 'Taller y documentos: faltan las OT 0001, 0003 y 0004 de la sección de venta.';
+  end if;
+  if not exists (select 1 from public.facturas_venta f where f.numero = 'E001-9417' and f.anulada_en is null)
+     or not exists (select 1 from public.cobros_factura_venta c join public.facturas_venta f on f.id = c.factura_id
+                     where f.numero = 'E001-9417' and c.anulado_en is null) then
+    raise exception 'Taller y documentos: falta la factura E001-9417 de la plataforma, cobrada, de la sección de plata y personal.';
+  end if;
+  select u.codigo_interno into v_cod1 from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = v_ot1;
+  select u.codigo_interno into v_cod4 from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = v_ot4;
+
+  -- ---------------------------------------------------------- vehículos
+  -- Requerimientos anota la entrada de cada vehículo que viene a montar su
+  -- carrocería, con su código interno (el registro va hasta 30 días atrás).
+  perform pg_temp.demo_como(v_req);
+  for v_c in
+    select * from (values
+      (1, 'V2G-841', v_cod1, 'TRANSPORTES ANDINOS S.A.C.', 24),
+      (2, 'G9K-284', v_cod4, 'AGROINDUSTRIAS LA JOYA S.A.', 23),
+      (3, 'F3P-772', (select codigo_interno from public.unidades where placa = 'F3P-772'), 'CONSTRUCTORA DEL SUR E.I.R.L.', 6)
+    ) as c(n, placa, codigo, empresa, dia)
+  loop
+    perform public.registrar_ingreso_vehiculo(v_veh[v_c.n], v_c.placa, null, v_c.codigo, null, v_c.empresa, 'FABRICACION',
+      pg_temp.demo_en(v_c.dia, '08:20'), 'Llega con su conductor; se le toman las fotos de ingreso en la puerta.',
+      pg_temp.demo_fotos('fotos-vehiculos', v_req || '/' || v_veh[v_c.n] || '/ingreso', v_req, 2), null);
+    perform pg_temp.demo_como(v_req);
+  end loop;
+  -- Un camión del cliente que solo dejó planos y se fue.
+  perform public.registrar_ingreso_vehiculo(v_veh[4], 'B7T-329', null, null, 'Tracto Scania R450', 'TRANSPORTES ANDINOS S.A.C.',
+    'OTRO', pg_temp.demo_en(4, '09:10'), 'Trae los planos de la segunda tolva.',
+    pg_temp.demo_fotos('fotos-vehiculos', v_req || '/' || v_veh[4] || '/ingreso', v_req), null);
+  perform pg_temp.demo_como(v_req);
+  perform public.registrar_salida_vehiculo(v_veh[4], pg_temp.demo_en(4, '09:55'), 'Dejó los planos en Diseño.',
+    pg_temp.demo_fotos('fotos-vehiculos', v_req || '/' || v_veh[4] || '/salida', v_req));
+
+  -- -------------------------------------------------------------- calidad
+  -- Calidad inspecciona: el habilitado de la tolva, conforme; el ensamblaje de
+  -- la plataforma, conforme; su pintura, con un escurrido que Acabados corrige
+  -- y Calidad levanta; y el ensamblaje de la tolva, con una porosidad que
+  -- Producción todavía no corrige.
+  perform pg_temp.demo_como(v_cal);
+  for v_c in
+    select * from (values
+      (v_cod1, 'MTZ', false, 'CONFORME', null::text),
+      (v_cod4, 'PRD', false, 'CONFORME', null),
+      (v_cod4, 'ACB', true, 'NO_CONFORME', 'Escurrido de pintura en la baranda izquierda y un retoque sin lijar en el gancho trasero.'),
+      (v_cod1, 'PRD', false, 'NO_CONFORME', 'Cordón con porosidad en el travesaño 3 del piso: hay que esmerilar y volver a soldar.')
+    ) as c(codigo, area, de_area, resultado, observacion)
+  loop
+    v_id := case when v_c.codigo = v_cod4 and v_c.area = 'ACB' then v_ins else gen_random_uuid() end;
+    perform public.calidad_inspeccionar(v_id, v_c.codigo,
+      (select e.id from public.codigo_etapas e join public.areas a on a.id = e.area_id
+        where e.codigo_interno = v_c.codigo and a.codigo = v_c.area and e.quitada_en is null and e.de_area = v_c.de_area
+        order by e.orden limit 1),
+      (select id from public.areas where codigo = v_c.area), v_c.resultado, v_c.observacion, '[]'::jsonb);
+  end loop;
+  perform pg_temp.demo_como(v_sup_acb);
+  perform public.calidad_registrar_paso(gen_random_uuid(), v_ins, 'CORREGIDA',
+    'Se lijó y se volvió a pintar la baranda; el gancho quedó retocado.', '[]'::jsonb);
+  perform pg_temp.demo_como(v_cal);
+  perform public.calidad_registrar_paso(gen_random_uuid(), v_ins, 'LEVANTADA', 'Revisado en la unidad: queda conforme.', '[]'::jsonb);
+
+  -- ----------------------------------------- el certificado por vencer
+  -- La renovación del certificado de Defensa Civil de la empresa se registró
+  -- hace diez días hábiles (antes que el trámite de la plataforma, por eso su
+  -- número va primero) y vence en seis días.
+  perform pg_temp.demo_como(v_tra);
+  perform public.tramites_registrar(v_tram2, (select id from public.tramite_tipos where nombre = 'Certificado de Defensa Civil (ITSE)'),
+    null, null, 'Renovación del certificado ITSE del local de la planta', 'Municipalidad', null, null, v_hoy + 6,
+    'El inspector pide los extintores recargados y la señalización de las salidas.');
+
+  -- ------------------------------------------------- la plataforma sale
+  -- Termina, Tesorería la libera porque el cliente ya pagó su factura y sale
+  -- con su acta de conformidad (con quién la recibe y su garantía).
+  perform pg_temp.demo_como(v_admin);
+  update public.ordenes_trabajo set estado = 'TERMINADA' where id = v_ot4;
+  perform pg_temp.demo_como(v_tes);
+  set local role authenticated;
+  insert into public.liberaciones_tesoreria (orden_id, liberado_por, observacion)
+  values (v_ot4, v_tes, 'Cliente al día: canceló la factura E001-9417 al contado.');
+  reset role;
+  perform pg_temp.demo_como(v_admin);
+  set local role authenticated;
+  insert into public.ot_entregas (orden_id, fecha_entrega, recibe_nombre, recibe_documento, recibe_cargo, garantia_meses, conforme, observaciones)
+  values (v_ot4, pg_temp.demo_habil(3), 'MANUEL TICONA CHOQUE', '99999967', 'Jefe de operaciones', 12, true,
+          'Recibe conforme; se le entregan el manual de las barandas y el certificado de pintura.')
+  returning id into v_entrega;
+  reset role;
+  perform public.confirmar_salida_porteria(v_entrega);
+  perform public.registrar_salida_fisica(v_entrega, 'La plataforma salió manejada por el conductor del cliente a las 4 de la tarde.');
+  -- Requerimientos llena la ficha de control vehicular (lo que trajo al entrar
+  -- y con qué sale), adjunta el escaneo firmado y le pide a Tesorería revisar
+  -- la salida; Tesorería la da por revisada y recién entonces sale.
+  perform pg_temp.demo_como(v_req);
+  perform public.guardar_ficha_vehiculo(v_veh[2], 'CERRAR_INGRESO', jsonb_build_object(
+    'marca', (select marca from public.unidades where placa = 'G9K-284'), 'conductor_ingreso', 'JULIO QUISPE MAMANI', 'dni_ingreso', '99999966',
+    'fecha_ingreso', pg_temp.demo_habil(23), 'combustible_ingreso', '1/2',
+    'observacion_ingreso', 'Entra el chasis con su cabina, sin carrocería.',
+    'items', (select jsonb_object_agg(codigo, jsonb_build_object('ingreso', 'CONFORME')) from public.control_vehicular_items)));
+  perform public.guardar_ficha_vehiculo(v_veh[2], 'CERRAR_SALIDA', jsonb_build_object(
+    'conductor_salida', 'JULIO QUISPE MAMANI', 'dni_salida', '99999966', 'fecha_salida', pg_temp.demo_habil(3),
+    'combustible_salida', '1/4', 'trabajos', 'Plataforma con barandas abatibles, arenada y pintada.',
+    'items', (select jsonb_object_agg(codigo, jsonb_build_object('salida', 'CONFORME')) from public.control_vehicular_items)));
+  perform public.adjuntar_ficha_vehiculo_firmada(v_veh[2],
+    pg_temp.demo_subir('fichas-vehiculos', v_veh[2]::text, v_req), 'Ficha de control vehicular firmada.pdf');
+  v_rev := gen_random_uuid();
+  perform public.solicitar_revision_salida(v_rev, v_veh[2], 'Sale la plataforma entregada: revisar que la factura E001-9417 esté cobrada.');
+  perform pg_temp.demo_como(v_tes);
+  perform public.responder_revision_salida(v_rev, 'ATENDIDA', 'Cobrada al contado; puede salir.');
+  perform pg_temp.demo_como(v_req);
+  perform public.registrar_salida_vehiculo(v_veh[2], pg_temp.demo_en(3, '16:00'), 'Sale entregada con su acta.',
+    pg_temp.demo_fotos('fotos-vehiculos', v_req || '/' || v_veh[2] || '/salida', v_req, 2));
+
+  -- Administración cierra el costo de la OT entregada. El costeo del código lo
+  -- cierra Gerencia cuando termine noviembre: hasta entonces los gastos del mes
+  -- y el sueldo de la oficina no se pueden repartir, y la pantalla lo dice.
+  perform pg_temp.demo_como(v_adm);
+  perform public.cerrar_costo_ot(v_ot4, 'Costo a la entrega: los materiales que salieron del almacén y la mano de obra y los gastos de octubre; lo de noviembre entra al costeo del código cuando cierre el mes.');
+
+  -- -------------------------------------------------------------- trámites
+  -- La tarjeta de propiedad de la plataforma se abrió sola al terminarla: la
+  -- tramitadora la presenta en SUNARP y anota lo que hizo.
+  perform pg_temp.demo_como(v_tra);
+  select id into v_tram from public.tramites where orden_id = v_ot4 and estado = 'POR_INICIAR' order by creado_en limit 1;
+  if v_tram is null then
+    raise exception 'Taller y documentos: al terminar la plataforma no se abrió su trámite de la tarjeta de propiedad.';
+  end if;
+  perform public.tramites_actualizar(v_tram, 'EN_TRAMITE', (select asunto from public.tramites where id = v_tram), 'SUNARP',
+    '2026-0418833', pg_temp.demo_habil(2), (select fecha_limite from public.tramites where id = v_tram),
+    'Se presentó con el acta de conformidad y la factura.', (select actualizado_en from public.tramites where id = v_tram));
+  perform public.tramites_anotar_gestion(gen_random_uuid(), v_tram, pg_temp.demo_habil(1),
+    'SUNARP pidió copia legalizada del DNI del representante: se llevó el mismo día.');
+
+  -- -------------------------------------------------------------- garantía
+  -- Dos días después de la entrega, el cliente de la plataforma reclama: una
+  -- baranda no traba. Ventas lo registra; Administración todavía no le abre la
+  -- OT de garantía.
+  perform pg_temp.demo_como(v_ven);
+  perform public.garantias_registrar(v_gar, (select unidad_id from public.ordenes_trabajo where id = v_ot4),
+    'La baranda derecha no traba: el pestillo se abre con la vibración en la carretera.', 'MANUEL TICONA CHOQUE',
+    '(01) 000-0341', '[]'::jsonb);
+
+  -- ------------------------------------------------------ trabajo sin orden
+  -- Un cliente trajo su volquete para cambiar las bisagras de la compuerta,
+  -- sin cotización ni OT: Producción lo da de alta en «Trabajos sin orden» y
+  -- reporta dos días. Gerencia aprueba el primero y observa el segundo, que
+  -- espera la corrección. Todo como en la pantalla, con el RLS de cada puesto.
+  perform pg_temp.demo_como(v_sup_prd);
+  set local role authenticated;
+  insert into public.flota_unidades (id, placa, cliente, trajo, trabajo, sede_id, registrado_por)
+  values (v_flota, 'F5W-731', 'AGROINDUSTRIAS LA JOYA S.A.', 'Su conductor, Rubén Salas',
+          'Cambio de las bisagras y del pasador de la compuerta de la tolva',
+          (select sede_id from public.usuarios where id = v_sup_prd), v_sup_prd);
+  insert into public.flota_avances (id, flota_id, area_id, fecha, descripcion, avance_porcentaje, registrado_por)
+  values (v_fa[1], v_flota, (select id from public.areas where codigo = 'PRD'), pg_temp.demo_habil(3),
+          'Se desmontó la compuerta y se cortaron las bisagras gastadas.', 40, v_sup_prd),
+         (v_fa[2], v_flota, (select id from public.areas where codigo = 'PRD'), pg_temp.demo_habil(2),
+          'Se soldaron las bisagras nuevas y se montó la compuerta.', 90, v_sup_prd);
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 2 then
+    raise exception 'Taller y documentos: la política de los trabajos sin orden ya no deja a Producción reportar (entraron % de 2).', v_n;
+  end if;
+  perform pg_temp.demo_como(v_ger);
+  set local role authenticated;
+  update public.flota_avances set revision = 'APROBADO' where id = v_fa[1];
+  get diagnostics v_n = row_count;
+  update public.flota_avances
+     set revision = 'OBSERVADO', observacion = 'Falta la foto de la compuerta montada con las bisagras nuevas.'
+   where id = v_fa[2];
+  get diagnostics v_m = row_count;
+  reset role;
+  if v_n <> 1 or v_m <> 1 then
+    raise exception 'Taller y documentos: la política de los trabajos sin orden ya no deja a Gerencia revisarlos (aprobó %, observó %).', v_n, v_m;
+  end if;
+
+  -- --------------------------------------------------------------- averías
+  -- La soldadora MS-01 se paró y Mantenimiento la arregló (quien la reportó
+  -- confirmó que quedó bien); la tronzadora 2 está en atención, y la amoladora
+  -- 1 se reportó hoy. Van sobre equipos que el padrón tiene operativos: la MS-02
+  -- y la amoladora 3 ya están paradas por otra causa.
+  perform pg_temp.demo_como(v_sup_prd);
+  perform public.averias_reportar(v_av[1], (select id from public.equipos where codigo = 'MS-01'), 'AVERIA', true, false,
+    'La soldadora no enciende: saltó la llave al prenderla y huele a quemado.', '[]'::jsonb);
+  perform pg_temp.demo_como(v_sup_mtz);
+  perform public.averias_reportar(v_av[2], (select id from public.equipos where codigo = 'TRO-14-02'), 'POSIBLE_AVERIA', false, false,
+    'El disco vibra más de lo normal al cortar tubo de 100 x 50.', '[]'::jsonb);
+  perform pg_temp.demo_como(v_sup_prd);
+  perform public.averias_reportar(v_av[3], (select id from public.equipos where codigo = 'AM-04-01'), 'AVERIA', true, false,
+    'La amoladora se apaga sola a los pocos segundos de prenderla.', '[]'::jsonb);
+  perform pg_temp.demo_como(v_mnt);
+  perform public.averias_atender(v_av[1], 'El condensador del rectificador está reventado y el contactor quedó pegado.');
+  perform public.averias_cerrar(v_av[1], 'Se cambió el condensador y el contactor; se probó con electrodo y alambre.', 6);
+  perform public.averias_atender(v_av[2], 'El eje tiene juego en el rodamiento: hay que cambiarlo.');
+  perform pg_temp.demo_como(v_sup_prd);
+  perform public.averias_confirmar(v_av[1], true, 'Ya suelda bien.');
+
+  -- ---------------------------------------------------------------- Diseño
+  -- La jefa de Diseño evalúa a su colaborador (enviada a Administración, que
+  -- la recibe) y a un practicante (enviada, espera a Administración).
+  perform pg_temp.demo_como(v_dis);
+  set local role authenticated;
+  insert into public.diseno_evaluaciones (id, evaluado_nombre, puesto, area_servicio, evaluador_cargo, fecha_ingreso,
+                                          fecha_evaluacion, respuestas, comentarios, evaluador_id)
+  values (v_ev[1], 'IVÁN PALOMINO', 'Dibujante proyectista', 'Diseño', 'Jefa de diseño', date '2025-03-01',
+          pg_temp.demo_habil(9), '{5,4,4,4,5,4,5,5,5,4,5,4,4,5,4,4,5,4,4,5}'::smallint[],
+          'Cumple con los planos a tiempo; tiene que revisar mejor las cotas antes de enviarlos.', v_dis),
+         (v_ev[2], 'DIANA SOTO', 'Practicante de diseño', 'Diseño', 'Jefa de diseño', date '2026-08-01',
+          pg_temp.demo_habil(3), '{4,4,3,3,4,3,4,5,5,4,5,3,4,4,3,4,4,3,4,4}'::smallint[],
+          'Aprende rápido; todavía necesita que se le revise el despiece.', v_dis);
+  update public.diseno_evaluaciones set estado = 'ENVIADA' where id in (v_ev[1], v_ev[2]);
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 2 then
+    raise exception 'Taller y documentos: la política de evaluaciones ya no deja a Diseño enviarlas (envió % de 2).', v_n;
+  end if;
+  perform pg_temp.demo_como(v_adm);
+  set local role authenticated;
+  update public.diseno_evaluaciones set estado = 'RECIBIDA' where id = v_ev[1];
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 1 then
+    raise exception 'Taller y documentos: la política de evaluaciones ya no deja a Administración recibirlas.';
+  end if;
+  -- El informe de hace dos semanas, aprobado, y el de la semana pasada, enviado
+  -- a revisión. La de esta semana queda libre: el colaborador todavía la escribe.
+  v_lunes := v_hoy - (extract(isodow from v_hoy)::int - 1);
+  -- Antes de enviar cada informe, el colaborador anota lo que hizo esa semana
+  -- (el informe lo lista): planos de la plataforma y del furgón, y sus DXF.
+  perform pg_temp.demo_como(v_col);
+  set local role authenticated;
+  insert into public.diseno_tareas (orden_id, integrante_id, tipo, componente, fecha_inicio, fecha_entrega, observacion, creado_por)
+  select e.orden_id, e.id, t.tipo, t.componente, v_lunes + t.inicio, v_lunes + t.fin, t.obs, v_col
+    from (values
+      ('0004-2026', 'CREACION_PLANO', 'Planos de ensamblaje de la plataforma', -14, -12, 'Con las cotas que pidió Producción.'),
+      ('0004-2026', 'MODIFICACION_PLANO', 'Detalle de las bisagras de las barandas', -11, -11, ''),
+      ('0003-2026', 'ENSAMBLE_3D', 'Ensamble 3D del furgón', -7, -5, ''),
+      ('0003-2026', 'PLANO_CORTE_DXF', 'DXF de las planchas del techo y los laterales', -4, -3, 'Enviados al corte.')
+    ) as t(ot, tipo, componente, inicio, fin, obs)
+    join public.ordenes_trabajo o on o.numero = t.ot
+    join public.ot_equipo_diseno e on e.orden_id = o.id and e.funcion = 'COLABORADOR';
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 4 then
+    raise exception 'Taller y documentos: la política de las actividades de Diseño ya no deja al colaborador anotarlas (entraron % de 4).', v_n;
+  end if;
+  for v_c in
+    select * from (values
+      (v_lunes - 14, 'Se revisaron con Producción los planos de ensamblaje de la plataforma y se resolvieron sus consultas de cotas.',
+       'Producción pidió aclarar el detalle de las bisagras de las barandas: se respondió en el mismo plano.',
+       'Preparar los planos del furgón para su ensamblaje.', 'APROBADO'),
+      (v_lunes - 7, 'Se preparó el ensamblaje del furgón y se ordenó el archivo de los DXF enviados al corte.',
+       'Ninguna.', 'Empezar los planos de los semirremolques en cuanto llegue su OT.', 'EN_REVISION')
+    ) as c(semana, resumen, incidencias, plan, estado)
+  loop
+    perform pg_temp.demo_como(v_col);
+    set local role authenticated;
+    insert into public.diseno_informes (semana_inicio, responsable, resumen, incidencias, acciones, no_conformidades,
+                                        indicadores, plan_siguiente, conclusiones, creado_por, actualizado_por)
+    values (v_c.semana, 'IVÁN PALOMINO', v_c.resumen, v_c.incidencias, 'Se revisó cada plano con su supervisor antes de enviarlo.',
+            'Ninguna.', 'Planos entregados a tiempo: 4 de 5.', v_c.plan,
+            'Semana sin retrasos de Diseño.', v_col, v_col)
+    returning id into v_inf;
+    reset role;
+    v_informes := v_informes || v_inf;
+    perform public.transitar_informe_diseno(v_inf, 'EN_REVISION', null);
+    if v_c.estado = 'APROBADO' then
+      perform pg_temp.demo_como(v_dis);
+      perform public.transitar_informe_diseno(v_inf, 'APROBADO', null);
+    end if;
+  end loop;
+
+
+  -- Solo en la demostración: cada paso a su día de la historia (días hábiles
+  -- hacia atrás). La plataforma: Calidad observó su pintura, se corrigió al día
+  -- siguiente y se terminó esa misma tarde, salió con su acta al otro día y Administración cerró
+  -- su costo después; dos días después de la entrega el cliente reclamó. Con
+  -- `session_replication_role = replica` no corren los disparadores: solo se
+  -- tocan fechas.
+  v_avisos := array(select id from public.notificaciones where creado_en >= now());
+  perform set_config('session_replication_role', 'replica', true);
+  -- Los vehículos: el registro y sus fotos, a la hora de su entrada y salida;
+  -- la ficha se cerró al entrar y al salir, y Tesorería revisó la salida antes.
+  update public.registro_vehiculos set creado_en = ingreso_en, actualizado_en = coalesce(salida_en, ingreso_en)
+   where id = any (v_veh);
+  update public.registro_vehiculo_fotos f
+     set creado_en = case f.momento when 'SALIDA' then r.salida_en else r.ingreso_en end,
+         actualizado_en = case f.momento when 'SALIDA' then r.salida_en else r.ingreso_en end
+    from public.registro_vehiculos r where r.id = f.registro_id and r.id = any (v_veh);
+  update public.registro_vehiculo_fichas
+     set ingreso_cerrado_en = pg_temp.demo_en(23, '08:40'), salida_cerrada_en = pg_temp.demo_en(3, '15:20'),
+         creado_en = pg_temp.demo_en(23, '08:40'), actualizado_en = pg_temp.demo_en(3, '15:25')
+   where registro_id = v_veh[2];
+  update public.registro_vehiculo_revisiones
+     set creado_en = pg_temp.demo_en(3, '15:30'), atendido_en = pg_temp.demo_en(3, '15:45'), actualizado_en = pg_temp.demo_en(3, '15:45')
+   where id = v_rev;
+  -- Calidad: el habilitado de la tolva al terminarlo, el ensamblaje de la
+  -- plataforma al suyo, su pintura dos días antes de la salida (corregida y
+  -- levantada al día siguiente) y el ensamblaje de la tolva anteayer.
+  update public.calidad_inspecciones i
+     set creado_en = pg_temp.demo_en(x.dia, x.hora), actualizado_en = pg_temp.demo_en(x.dia, x.hora)
+    from (values (v_cod1, 'MTZ', 31, time '15:00'), (v_cod4, 'PRD', 11, time '15:00'),
+                 (v_cod4, 'ACB', 5, time '11:00'), (v_cod1, 'PRD', 2, time '10:00')) as x(codigo, area, dia, hora)
+   where i.codigo_interno = x.codigo and i.area_id = (select id from public.areas where codigo = x.area);
+  update public.calidad_inspeccion_pasos
+     set creado_en = pg_temp.demo_en(4, case tipo when 'CORREGIDA' then time '16:00' else time '17:00' end),
+         actualizado_en = pg_temp.demo_en(4, case tipo when 'CORREGIDA' then time '16:00' else time '17:00' end)
+   where inspeccion_id = v_ins;
+  update public.calidad_inspecciones set actualizado_en = pg_temp.demo_en(4, '17:00') where id = v_ins;
+  -- La plataforma: terminada la tarde en que se levantó la observación,
+  -- liberada y entregada al día siguiente, con su costo cerrado después.
+  update public.ordenes_trabajo set fecha_fin_real = pg_temp.demo_en(4, '17:30'), actualizado_en = pg_temp.demo_en(3, '16:00')
+   where id = v_ot4;
+  update public.liberaciones_tesoreria
+     set liberado_en = pg_temp.demo_en(3, '09:00'), creado_en = pg_temp.demo_en(3, '09:00'), actualizado_en = pg_temp.demo_en(3, '09:00')
+   where orden_id = v_ot4;
+  update public.ot_entregas
+     set creado_en = pg_temp.demo_en(3, '15:00'), actualizado_en = pg_temp.demo_en(3, '15:50'),
+         salida_confirmada_en = pg_temp.demo_en(3, '15:50')
+   where id = v_entrega;
+  update public.ot_salidas set creado_en = pg_temp.demo_en(3, '16:00'), actualizado_en = pg_temp.demo_en(3, '16:00')
+   where entrega_id = v_entrega;
+  update public.ot_cierres_costo
+     set cerrado_en = pg_temp.demo_en(2, '11:00'), creado_en = pg_temp.demo_en(2, '11:00'), actualizado_en = pg_temp.demo_en(2, '11:00')
+   where orden_id = v_ot4;
+  update public.ot_bitacora
+     set creado_en = case
+           when descripcion like '%→ TERMINADA' then pg_temp.demo_en(4, '17:30')
+           when descripcion like '%→ ENTREGADA' or descripcion like 'Acta %' then pg_temp.demo_en(3, '15:00')
+           when descripcion like 'Salida física%' then pg_temp.demo_en(3, '16:00')
+           when descripcion like 'Costo cerrado%' then pg_temp.demo_en(2, '11:00')
+           else creado_en end
+   where orden_id = v_ot4 and creado_en >= now();
+  -- Los trámites: el de la tarjeta se abrió al terminar la plataforma (y su
+  -- plazo corre desde ese día); el del ITSE se registró hace diez días hábiles.
+  update public.tramites
+     set creado_en = pg_temp.demo_en(4, '17:30'), actualizado_en = pg_temp.demo_en(2, '10:00'),
+         fecha_limite = fecha_limite - (v_hoy - pg_temp.demo_habil(4))
+   where id = v_tram;
+  -- El aviso de «Trámite nuevo» ya dijo la fecha límite al abrirse: con el
+  -- plazo corrido, dice la misma que el trámite.
+  update public.notificaciones n
+     set cuerpo = regexp_replace(n.cuerpo, 'Fecha límite: [0-9/]+', 'Fecha límite: ' || to_char(t.fecha_limite, 'DD/MM/YYYY'))
+    from public.tramites t
+   where n.origen_tabla = 'tramites' and n.origen_id = t.id and t.id = v_tram and n.cuerpo like '%Fecha límite:%';
+  update public.tramite_gestiones set creado_en = pg_temp.demo_en(1, '12:00'), actualizado_en = pg_temp.demo_en(1, '12:00')
+   where tramite_id = v_tram;
+  update public.tramites set creado_en = pg_temp.demo_en(10, '09:00'), actualizado_en = pg_temp.demo_en(10, '09:00')
+   where id = v_tram2;
+  update public.garantia_reclamos set creado_en = pg_temp.demo_en(1, '10:00'), actualizado_en = pg_temp.demo_en(1, '10:00')
+   where id = v_gar;
+  -- Las averías: la soldadora, hace ocho días y arreglada al otro; la
+  -- tronzadora, hace tres y en atención desde anteayer; la amoladora, hoy.
+  update public.averias a
+     set creado_en = pg_temp.demo_en(x.reporta, x.hora), actualizado_en = pg_temp.demo_en(coalesce(x.cierra, x.atiende, x.reporta), x.hora),
+         diagnostico_en = case when a.diagnostico_en is not null then pg_temp.demo_en(x.atiende, '10:00') end,
+         atendida_en = case when a.atendida_en is not null then pg_temp.demo_en(x.atiende, '10:00') end,
+         cerrada_en = case when a.cerrada_en is not null then pg_temp.demo_en(x.cierra, '15:00') end,
+         confirmada_en = case when a.confirmada_en is not null then pg_temp.demo_en(x.cierra, '16:00') end
+    from (values (1, 8, 8, 7, time '08:30'), (2, 3, 2, null, time '10:00'), (3, 0, null, null, time '08:40'))
+         as x(n, reporta, atiende, cierra, hora)
+   where a.id = v_av[x.n];
+  update public.averia_pasos p
+     set hecho_en = case p.paso when 'ATENCION' then a.atendida_en when 'CIERRE' then a.cerrada_en else a.confirmada_en end,
+         creado_en = case p.paso when 'ATENCION' then a.atendida_en when 'CIERRE' then a.cerrada_en else a.confirmada_en end,
+         actualizado_en = case p.paso when 'ATENCION' then a.atendida_en when 'CIERRE' then a.cerrada_en else a.confirmada_en end
+    from public.averias a where a.id = p.averia_id and a.id = any (v_av);
+  -- Diseño: cada evaluación enviada en la tarde de su fecha, la de Iván
+  -- recibida al día siguiente; cada informe, enviado el sábado de su semana, y
+  -- el de hace dos semanas aprobado el lunes siguiente.
+  update public.diseno_evaluaciones
+     set creado_en = (fecha_evaluacion + time '16:00') at time zone 'America/Lima',
+         enviada_en = (fecha_evaluacion + time '16:30') at time zone 'America/Lima',
+         recibida_en = case when recibida_en is not null then pg_temp.demo_en(8, '10:00') end,
+         actualizado_en = case when recibida_en is not null then pg_temp.demo_en(8, '10:00')
+                               else (fecha_evaluacion + time '16:30') at time zone 'America/Lima' end
+   where id = any (v_ev);
+  update public.diseno_informes
+     set creado_en = ((v_lunes - 9) + time '16:00') at time zone 'America/Lima',
+         enviado_en = ((v_lunes - 9) + time '17:00') at time zone 'America/Lima',
+         revisado_en = ((v_lunes - 7) + time '09:30') at time zone 'America/Lima',
+         actualizado_en = ((v_lunes - 7) + time '09:30') at time zone 'America/Lima'
+   where id = v_informes[1];
+  update public.diseno_informes
+     set creado_en = ((v_lunes - 2) + time '16:00') at time zone 'America/Lima',
+         enviado_en = ((v_lunes - 2) + time '17:00') at time zone 'America/Lima',
+         actualizado_en = ((v_lunes - 2) + time '17:00') at time zone 'America/Lima'
+   where id = v_informes[2];
+
+  -- Cada aviso con la hora del paso que anuncia.
+  update public.notificaciones n
+     set creado_en = case
+           when n.titulo like '%terminada: falta liberar%' then pg_temp.demo_en(4, '17:30')
+           else pg_temp.demo_en(3, '15:00') end
+   where n.id = any (v_avisos) and n.origen_tabla = 'ordenes_trabajo' and n.origen_id = v_ot4;
+  update public.notificaciones n
+     set creado_en = case when n.titulo like 'Revisar%' then r.creado_en else r.atendido_en end
+    from public.registro_vehiculo_revisiones r
+   where n.id = any (v_avisos) and n.origen_tabla = 'registro_vehiculo_revisiones' and n.origen_id = r.id;
+  update public.notificaciones n
+     set creado_en = case
+           when n.titulo like 'El área corrigió%' then pg_temp.demo_en(4, '16:00')
+           when n.titulo like 'Calidad levantó%' then pg_temp.demo_en(4, '17:00')
+           else i.creado_en end
+    from public.calidad_inspecciones i
+   where n.id = any (v_avisos) and n.origen_tabla = 'calidad_inspecciones' and n.origen_id = i.id;
+  update public.notificaciones n set creado_en = t.creado_en
+    from public.tramites t where n.id = any (v_avisos) and n.origen_tabla = 'tramites' and n.origen_id = t.id;
+  update public.notificaciones n set creado_en = g.creado_en
+    from public.garantia_reclamos g where n.id = any (v_avisos) and n.origen_tabla = 'garantia_reclamos' and n.origen_id = g.id;
+  update public.notificaciones n
+     set creado_en = case when n.titulo like 'Mantenimiento cerró%' then a.cerrada_en else a.creado_en end
+    from public.averias a where n.id = any (v_avisos) and n.origen_tabla = 'averias' and n.origen_id = a.id;
+  update public.notificaciones n set creado_en = e.enviada_en
+    from public.diseno_evaluaciones e
+   where n.id = any (v_avisos) and n.origen_tabla = 'diseno_evaluaciones' and n.origen_id = e.id;
+  update public.notificaciones n
+     set creado_en = case when n.titulo like '%aprobado%' then i.revisado_en else i.enviado_en end
+    from public.diseno_informes i
+   where n.id = any (v_avisos) and n.origen_tabla = 'diseno_informes' and n.origen_id = i.id;
+  -- El equipo parado por una avería lo está desde que se reportó; el que volvió
+  -- a operar, desde que Mantenimiento la cerró.
+  update public.averias a set equipo_parado_desde = a.creado_en
+   where a.id = any (v_av) and a.equipo_parado_desde is not null;
+  update public.equipos e set estado_desde = case when e.estado = 'OPERATIVO' then coalesce(a.cerrada_en, a.creado_en) else a.creado_en end
+    from public.averias a
+   where a.id = any (v_av) and a.equipo_id = e.id and e.estado_desde >= current_setting('demo.inicio')::timestamptz;
+  -- Las actividades de Diseño, la tarde de su entrega.
+  update public.diseno_tareas set creado_en = (fecha_entrega + time '17:00') at time zone 'America/Lima',
+                                  actualizado_en = (fecha_entrega + time '17:00') at time zone 'America/Lima'
+   where creado_en >= current_setting('demo.inicio')::timestamptz;
+  -- El trabajo sin orden entró hace cuatro días; cada reporte, la tarde de su
+  -- día, y Gerencia lo revisó el día hábil siguiente.
+  update public.flota_unidades set ingreso = pg_temp.demo_en(4, '09:00'), creado_en = pg_temp.demo_en(4, '09:00')
+   where id = v_flota;
+  update public.flota_avances
+     set creado_en = (fecha + time '17:30') at time zone 'America/Lima',
+         revisado_en = case when id = v_fa[1] then pg_temp.demo_en(2, '10:00') else pg_temp.demo_en(1, '10:00') end
+   where flota_id = v_flota;
+  update public.notificaciones n set creado_en = a.revisado_en
+    from public.flota_avances a
+   where n.id = any (v_avisos) and n.origen_tabla = 'flota_avances' and n.origen_id = a.id;
+  -- «Decisiones tomadas» lee la devolución de la auditoría, con la hora que
+  -- anotó la fila (`datos_despues`): se corre también ahí.
+  update public.audit_log l
+     set creado_en = case when l.accion = 'INSERT' then a.creado_en else a.revisado_en end,
+         datos_despues = case when l.accion = 'INSERT'
+                              then l.datos_despues || jsonb_build_object('creado_en', a.creado_en)
+                              else l.datos_despues || jsonb_build_object('revisado_en', a.revisado_en, 'creado_en', a.creado_en, 'actualizado_en', a.revisado_en) end
+    from public.flota_avances a
+   where l.tabla = 'flota_avances' and l.registro_id = a.id and a.flota_id = v_flota;
+  update public.audit_log l
+     set creado_en = f.creado_en,
+         datos_despues = l.datos_despues || jsonb_build_object('creado_en', f.creado_en, 'ingreso', f.ingreso)
+    from public.flota_unidades f where l.tabla = 'flota_unidades' and l.registro_id = f.id and f.id = v_flota;
+  -- Lo ya atendido va leído; lo que sigue esperando, no: la porosidad de la
+  -- tolva, la amoladora de hoy, la evaluación por recibir, el informe por
+  -- revisar, el reclamo de garantía y el reporte observado del trabajo sin
+  -- orden.
+  update public.notificaciones n
+     set leida_en = least(n.creado_en + interval '1 hour', now() - interval '5 minutes')
+   where n.id = any (v_avisos) and n.leida_en is null and n.creado_en < now() - interval '2 hours'
+     and not (n.origen_tabla = 'calidad_inspecciones' and n.origen_id <> v_ins)
+     and not (n.origen_tabla = 'averias' and n.origen_id = v_av[3])
+     and not (n.origen_tabla = 'diseno_evaluaciones' and n.origen_id = v_ev[2])
+     and not (n.origen_tabla = 'diseno_informes' and n.origen_id = v_informes[2])
+     and not (n.origen_tabla = 'garantia_reclamos')
+     and not (n.origen_tabla = 'flota_avances' and n.origen_id = v_fa[2]);
+  -- La auditoría de las OT (el Historial de cada una la mezcla con la bitácora)
+  -- y la de los informes de Diseño (su recorrido lee de ahí quién y cuándo los
+  -- aprobó) se llevan a la hora de lo que anotan: el alta, al registro; cada
+  -- cambio de estado, a su evento de la bitácora; el plan, una hora antes de
+  -- programarla; la ficha, el día que empezó; y cada avance, al evento de etapa
+  -- que lo movió. Todas nacieron en esta carga: desde `demo.inicio`, que pone
+  -- el primer bloque del archivo.
+  update public.audit_log l set creado_en = o.creado_en
+    from public.ordenes_trabajo o
+   where l.tabla = 'ordenes_trabajo' and l.registro_id = o.id and l.accion = 'INSERT'
+     and l.creado_en >= current_setting('demo.inicio')::timestamptz;
+  update public.audit_log l set creado_en = b.creado_en
+    from (select l2.id, row_number() over (partition by l2.registro_id, l2.datos_antes->>'estado', l2.datos_despues->>'estado' order by l2.id) as n
+            from public.audit_log l2
+           where l2.tabla = 'ordenes_trabajo' and l2.accion = 'UPDATE' and 'estado' = any (l2.campos_modificados)
+             and l2.creado_en >= current_setting('demo.inicio')::timestamptz) x,
+         lateral (select b.creado_en from public.ot_bitacora b
+                   where b.orden_id = (select registro_id from public.audit_log where id = x.id)
+                     and b.tipo_evento in ('CAMBIO_ESTADO', 'PAUSA', 'REANUDACION') and not (b.datos ? 'etapa')
+                     and b.datos->>'estado_anterior' = (select datos_antes->>'estado' from public.audit_log where id = x.id)
+                     and b.datos->>'estado_nuevo' = (select datos_despues->>'estado' from public.audit_log where id = x.id)
+                   order by b.creado_en offset x.n - 1 limit 1) b
+   where l.id = x.id;
+  update public.audit_log l set creado_en = b.creado_en - interval '1 hour'
+    from public.ot_bitacora b
+   where l.tabla = 'ordenes_trabajo' and l.accion = 'UPDATE' and l.creado_en >= current_setting('demo.inicio')::timestamptz
+     and 'fecha_inicio_programada' = any (l.campos_modificados)
+     and b.orden_id = l.registro_id and b.tipo_evento = 'CAMBIO_ESTADO' and b.datos->>'estado_nuevo' = 'PROGRAMADA'
+     and not (b.datos ? 'etapa');
+  update public.audit_log l set creado_en = o.fecha_inicio_real + interval '2 hours'
+    from public.ordenes_trabajo o
+   where l.tabla = 'ordenes_trabajo' and l.registro_id = o.id and l.accion = 'UPDATE'
+     and l.creado_en >= current_setting('demo.inicio')::timestamptz and 'largo_m' = any (l.campos_modificados);
+  update public.audit_log l set creado_en = b.creado_en
+    from (select l2.id, l2.registro_id, row_number() over (partition by l2.registro_id order by l2.id) as n
+            from public.audit_log l2
+           where l2.tabla = 'ordenes_trabajo' and l2.accion = 'UPDATE' and l2.campos_modificados = array['avance_porcentaje']
+             and l2.creado_en >= current_setting('demo.inicio')::timestamptz) x,
+         lateral (select b.creado_en from public.ot_bitacora b
+                   where b.orden_id = x.registro_id
+                     and (b.tipo_evento = 'AVANCE' or (b.tipo_evento = 'CAMBIO_ESTADO' and b.datos ? 'etapa'))
+                   order by b.creado_en offset x.n - 1 limit 1) b
+   where l.id = x.id;
+  update public.audit_log l
+     set creado_en = case when l.accion = 'INSERT' then i.creado_en
+                          when l.datos_despues->>'estado' = 'EN_REVISION' then i.enviado_en
+                          else i.revisado_en end
+    from public.diseno_informes i
+   where l.tabla = 'diseno_informes' and l.registro_id = i.id and l.creado_en >= current_setting('demo.inicio')::timestamptz;
+  perform set_config('session_replication_role', 'origin', true);
+  if exists (select 1 from public.notificaciones n where n.id = any (v_avisos) and n.creado_en >= now()) then
+    raise exception 'Taller y documentos deja avisos con la hora de la carga: %',
+      (select string_agg(distinct n.origen_tabla || ' · ' || n.titulo, ' | ')
+         from public.notificaciones n where n.id = any (v_avisos) and n.creado_en >= now());
+  end if;
+
+  if exists (select 1 from public.audit_log l
+              where (l.tabla in ('ordenes_trabajo', 'diseno_informes', 'flota_unidades') and l.creado_en >= current_setting('demo.inicio')::timestamptz)
+                 or (l.tabla = 'flota_avances' and (l.creado_en >= current_setting('demo.inicio')::timestamptz
+                     or (l.datos_despues->>'revisado_en')::timestamptz >= current_setting('demo.inicio')::timestamptz))) then
+    raise exception 'Taller y documentos deja la auditoría de las OT, de los informes o del trabajo sin orden con la hora de la carga: %',
+      (select string_agg(l.tabla || ' ' || l.accion || ' ' || coalesce(array_to_string(l.campos_modificados, ','), ''), ' | ')
+         from public.audit_log l
+        where l.tabla in ('ordenes_trabajo', 'diseno_informes', 'flota_unidades', 'flota_avances')
+          and (l.creado_en >= current_setting('demo.inicio')::timestamptz
+               or (l.datos_despues->>'revisado_en')::timestamptz >= current_setting('demo.inicio')::timestamptz));
+  end if;
+
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '', true);
+end;
+$$;
