@@ -1,0 +1,207 @@
+{
+  "id": "como-seguir-los-tiempos-de-cada-area",
+  "tarea": "Cómo seguir los tiempos de cada área por código",
+  "puesto": "Recursos Humanos",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tiempos de entrega, código interno, OT, semáforo, Vencidos, Por vencer, etapa, Producción, Maestranza, Diseño, supervisor, reporte diario, Asignar persona, Por persona.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Sabe en qué área se atrasa cada unidad, **sin preguntar a nadie**",
+      "frases": [
+        "Sabe en qué área se atrasa cada unidad, sin preguntar a nadie."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Preguntabas área por área",
+        "El atraso se sabía tarde"
+      ],
+      "ahora": {
+        "captura": "04-codigo",
+        "resalte": "etapas",
+        "puntos": [
+          "Cada código con su semáforo",
+          "Cada área con su fecha y su avance"
+        ]
+      },
+      "frases": [
+        "Antes, había que preguntar área por área, y el atraso se sabía tarde.",
+        "Ahora cada código interno tiene su semáforo, y cada área, su fecha y su avance."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Tiempos de entrega»",
+      "tomas": [
+        {
+          "captura": "01-tablero",
+          "resalte": "menu"
+        },
+        {
+          "captura": "01-tablero",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En tu menú, entra a Tiempos de entrega.",
+        "Cada código interno sin entregar sale en una fila, con su OT y la fecha de entrega al cliente."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee el semáforo",
+      "tomas": [
+        {
+          "captura": "01-tablero",
+          "resalte": "rojo"
+        },
+        {
+          "captura": "01-tablero",
+          "resalte": "ambar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "01-tablero",
+          "resalte": "verde",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Rojo: una etapa o la entrega ya venció.",
+        "Ámbar: vence hoy o en tres días hábiles.",
+        "Verde: va a tiempo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Vencidos» y abre el código",
+      "tomas": [
+        {
+          "captura": "02-vencidos",
+          "resalte": "filtro"
+        },
+        {
+          "captura": "02-vencidos",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Vencidos para ver primero lo urgente.",
+        "Luego abre el código."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira cada área: plan, real y avance",
+      "tomas": [
+        {
+          "captura": "04-codigo",
+          "resalte": "indicadores"
+        },
+        {
+          "captura": "04-codigo",
+          "resalte": "etapa",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-codigo",
+          "resalte": "actividad",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Aquí ves la trazabilidad del código, área por área.",
+        "Cada etapa dice su área, la fecha comprometida y la fecha real.",
+        "El avance sale del reporte diario que sube el supervisor del área."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Asigna quién lleva la etapa",
+      "tomas": [
+        {
+          "captura": "04-codigo",
+          "resalte": "asignar"
+        },
+        {
+          "captura": "05-ventana",
+          "resalte": [
+            "persona",
+            "boton"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "06-asignada",
+          "resalte": "lleva",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En la etapa vencida, toca Asignar persona.",
+        "Elige a quien la lleva y toca Asignar.",
+        "Las fechas no cambian: las pone Diseño y las marca el supervisor."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Por persona»",
+      "tomas": [
+        {
+          "captura": "01-tablero",
+          "resalte": "porpersona"
+        },
+        {
+          "captura": "07-personas",
+          "resalte": "vencida",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Por persona.",
+        "Ves lo que lleva cada uno, lo vencido primero.",
+        "Así sabes a quién llamar primero."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Te enteras del atraso a tiempo",
+        "Hablas con quien lleva la etapa"
+      ],
+      "lema": "El sistema te avisa. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque te enteras del atraso antes de que llegue al cliente.",
+        "Cada mañana, a las siete, la campana te avisa lo que está por vencer.",
+        "El sistema te avisa; tú decides con quién hablar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Lee el semáforo",
+        "Abre el código y mira cada área",
+        "Asigna quién lleva cada etapa"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: lee el semáforo.",
+        "Dos: abre el código y mira cada área.",
+        "Tres: asigna quién lleva cada etapa."
+      ]
+    }
+  ]
+}
