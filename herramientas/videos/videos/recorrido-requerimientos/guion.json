@@ -1,0 +1,218 @@
+{
+  "id": "recorrido-requerimientos",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Requerimientos",
+  "puesto": "Requerimientos",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Requerimientos, RQ, código interno, justificación, metrado, Diseño, Almacén, vehículos, ingreso, salida, arenado, mantenimiento, garantía, OT, stock, gasto por código, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Lo que pide cada área, **y cada vehículo**",
+      "frases": [
+        "Lo que pide cada área, y cada vehículo que entra."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El pedido iba en un papel",
+        "Los vehículos se anotaban en Excel"
+      ],
+      "ahora": {
+        "captura": "02-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Cada RQ con su código",
+          "Cada vehículo con sus fotos"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, el pedido iba en un papel, y los vehículos se anotaban en un Excel.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada requerimiento lleva su código, y cada vehículo entra con sus fotos.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca.",
+        "Tu menú tiene dos grupos: Requerimientos, con Requerimientos y Vehículos, y Consultas, con el stock y el gasto por código."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 4",
+      "rotulo": "Requerimientos",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En Requerimientos está lo que cada área necesita, con el código interno y su justificación.",
+        "La materia prima y los accesorios de una unidad se comparan con el metrado de Diseño. Lo que se pasa necesita sustento y el visto de Diseño.",
+        "Toca Nuevo requerimiento: el área, para qué es, el código, la justificación y cada insumo.",
+        "Almacén lo revisa insumo por insumo: lo que tiene lo separa y solo lo que falta se compra. Te avisa cuando llega."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 4",
+      "rotulo": "Vehículos",
+      "tomas": [
+        {
+          "captura": "03-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En Vehículos registras cada vez que un vehículo entra a la planta y cuándo sale.",
+        "Para fabricación, con su código interno; para mantenimiento o garantía, con el número de su OT; o de vuelta del arenado.",
+        "Toca Registrar ingreso: el motivo, la fecha y hora, y las fotos de cómo entró.",
+        "En planta va primero el que lleva más días, y cada uno dice qué le falta para salir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 4",
+      "rotulo": "Stock en almacén",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Consultas, Stock en almacén dice cuánto hay de cada material, sin precios."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 4",
+      "rotulo": "Gasto por código interno",
+      "tomas": [
+        {
+          "captura": "05-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Y Gasto por código interno, lo que salió del almacén para cada código y lo que se compró con ese código.",
+        "Las compras se muestran aparte y no se suman: lo comprado se cuenta cuando sale del almacén para el código.",
+        "La mano de obra no está aquí: la llevan Recursos Humanos y el reporte diario."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "06-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "07-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: revisar el stock y entregar. Lo hace Almacén.",
+        "Comprar lo hace Logística.",
+        "Y lo que se pasa del metrado lo autoriza Diseño."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada pedido con su sustento",
+        "Se sabe qué hay en la planta"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada pedido llega con su código y su sustento,",
+        "y siempre se sabe qué vehículos hay en la planta y qué les falta.",
+        "El sistema te guía; tú ordenas los pedidos."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Registra cada RQ",
+        "Registra cada vehículo",
+        "Consulta antes de pedir"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: registra cada requerimiento con su código y su justificación.",
+        "Dos: registra el ingreso y la salida de cada vehículo.",
+        "Tres: consulta el stock y el gasto antes de pedir."
+      ]
+    }
+  ]
+}

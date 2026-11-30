@@ -22,6 +22,16 @@ pide por su nombre.
 **Un video por tarea, no por puesto.** El título es la tarea («Cómo pedir un
 RQ»). Si un cambio toca a varios puestos, un video por puesto y por tarea.
 
+**Y uno por puesto, el recorrido, cuando se pide «todo lo del usuario».** DKS lo
+pidió el 28/11/2026 («videos que expliquen todo lo que contiene el usuario, no
+solo el proceso, igual que los manuales»). Un recorrido lleva `"clase":
+"recorrido"` en su guion y sigue su manual: lo que tiene (Dashboard y menú),
+cada tarea del manual (`"insignia": "Tarea 2 de 5"` en el paso, en vez de
+«Paso 2 de 9»), lo que no le toca, por qué importa y el cierre. Dura de 150 a
+600 s, no de 1 a 2 min. Si la tarea la hacen varios puestos (Garantías:
+Ventas, Administración y Calidad), `cambiarA(cuenta)` de `captura.mjs` entra
+con la cuenta de prueba del siguiente y las capturas siguen.
+
 Todo video tiene estas seis partes, en este orden. La plantilla las arma, y
 `voz.py` y `revisar.py` no dejan pasar un guion al que le falte una, que las
 traiga en otro orden, que cierre con otra cantidad de puntos o que use otra voz:
@@ -66,6 +76,13 @@ Hay cuatro hechos, que sirven de ejemplo:
 | `videos/como-cargar-la-ot-de-cada-unidad/` | Administración | otros puestos preparan el caso fuera de cámara; una ventana con error a propósito |
 | `videos/como-registrar-la-factura-de-cada-unidad/` | Contabilidad | tapar un dato que la pantalla trae (el RUC del cliente de demostración) |
 | `videos/como-pedir-un-rq/` | Supervisor de área | llenar un formulario y que otro puesto actúe fuera de cámara |
+
+Los siete de los puestos nuevos (Tramitador, Calidad, Garantías, Ingeniería,
+Mantenimiento de unidades, Mantenimiento de equipos y SSOMA) preparan lo de
+fuera de cámara con `scripts/banco.mjs`: `como(puesto, sql)` corre el SQL con la
+sesión de la cuenta de prueba del puesto, y `fotoInventada` hace la foto que la
+tarea pide. Cada uno se toma sobre el banco recién preparado: lo que registra
+(una inspección, un reclamo, un reporte) no se borra.
 
 Las órdenes de abajo usan el primero; con los otros son iguales.
 

@@ -1,0 +1,267 @@
+{
+  "id": "recorrido-almacen",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Almacén",
+  "puesto": "Almacén",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Almacén, requerimiento, RQ, revisar stock, listo en almacén, kardex, salida, ingreso, conteo físico, control de compras, guía, factura, reposición de stock, mínimo, equipos, Calidad, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Todo el almacén, **pantalla por pantalla**",
+      "frases": [
+        "Todo lo que tiene Almacén, pantalla por pantalla."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Se compraba lo que había en el almacén",
+        "Las salidas no tenían unidad"
+      ],
+      "ahora": {
+        "captura": "02-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Lo que tienes se separa",
+          "Cada salida con su unidad"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, se compraba lo que ya había en el almacén, y las salidas no decían para qué unidad.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora lo que tienes se separa primero, y cada salida va con su unidad.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca: los requerimientos por atender y los ingresos por validar.",
+        "Tu menú tiene dos grupos: Por atender, y Almacén."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 8",
+      "rotulo": "Atención de requerimiento",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En Atención de requerimiento llega cada requerimiento, insumo por insumo.",
+        "Lo que tienes lo separas y solo lo que falta se compra. Cuando llega, lo recepcionas y lo entregas.",
+        "Toca Revisar stock y anota cuánto tienes de cada insumo. Luego, Listo en almacén."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 8",
+      "rotulo": "Materiales por código",
+      "tomas": [
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Materiales por código ves lo que lleva cada unidad según Diseño, contra lo pedido, lo comprado y lo salido."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 8",
+      "rotulo": "Kardex",
+      "tomas": [
+        {
+          "captura": "04-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "04-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Kardex están los ingresos, las salidas y el saldo de cada material.",
+        "Toca Registrar salida: el material, la cantidad, a qué unidad va, quién recibe y la foto.",
+        "Para un ingreso, Registrar ingreso; para contar, Conteo físico. Toda salida queda con su vehículo o su código."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 8",
+      "rotulo": "Control de compras",
+      "tomas": [
+        {
+          "captura": "05-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Control de compras sale sola cada orden de compra y de servicio que emite Logística.",
+        "Cuando llega, anotas lo recibido: la factura y la guía."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 5 de 8",
+      "rotulo": "Reposición de stock",
+      "tomas": [
+        {
+          "captura": "06-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Reposición de stock: Hay es la existencia del kardex, libre lo que no está separado, y En camino lo que una orden ya pidió.",
+        "Cambia el mínimo de un material con su botón. Lo que baja del mínimo se repone."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 6 de 8",
+      "rotulo": "Stock en almacén",
+      "tomas": [
+        {
+          "captura": "07-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Stock en almacén, cuánto hay de cada material en los cuatro almacenes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 7 de 8",
+      "rotulo": "Equipos",
+      "tomas": [
+        {
+          "captura": "08-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Equipos, el padrón de máquinas y herramientas que lleva Mantenimiento. Tú anotas quién tiene cada uno."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 8 de 8",
+      "rotulo": "Observaciones de calidad",
+      "tomas": [
+        {
+          "captura": "09-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Y en Observaciones de calidad te llega lo que Calidad marca no conforme en tu área."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "10-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "11-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: comprar. Lo compra Logística, o la administradora lo de Administración.",
+        "Lo que se pasa del metrado lo autoriza Diseño.",
+        "Y el precio de los consumibles lo fija Logística."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Se compra solo lo que falta",
+        "Cada salida va a su costo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque se compra solo lo que de verdad falta,",
+        "y cada salida llega al costo de su unidad.",
+        "El sistema te guía; tú cuidas el material."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Atiende cada RQ",
+        "Lleva el kardex",
+        "Cuida el mínimo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: atiende cada requerimiento, separando lo que tienes.",
+        "Dos: registra cada ingreso y cada salida en el kardex.",
+        "Tres: cuida el stock mínimo."
+      ]
+    }
+  ]
+}

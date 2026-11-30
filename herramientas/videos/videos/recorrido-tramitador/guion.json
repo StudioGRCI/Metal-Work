@@ -1,0 +1,361 @@
+{
+  "id": "recorrido-tramitador",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene el Tramitador",
+  "puesto": "Tramitador",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tramitador, trámite, TR, expediente, SUNARP, MTC, Defensa Civil, ITSE, tarjeta de propiedad, placas, cargo, gestión, renovación, anulación, Gerencia.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Todos tus trámites, **con su expediente y su fecha límite**",
+      "frases": [
+        "Todos tus trámites en un solo lugar, con su expediente y su fecha límite."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Cada trámite en una carpeta distinta",
+        "La fecha límite se pasaba sin que nadie avisara"
+      ],
+      "ahora": {
+        "captura": "02-lista",
+        "resalte": "vistas",
+        "puntos": [
+          "Cada trámite con su número y su expediente",
+          "El sistema te avisa lo que vence"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, cada trámite estaba en una carpeta distinta, y la fecha límite se pasaba sin que nadie avisara.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada trámite tiene su número y su expediente, y el sistema te avisa lo que vence.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard, tu menú y tu campana",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "campana",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Al entrar, tu Dashboard dice qué te toca: aquí, un trámite que pasó su fecha límite.",
+        "Tu menú tiene Trámites, y abajo Reportar incidente y Reportar avería, como todos.",
+        "La campana junta tus avisos: lo nuevo, lo que vence y lo vencido."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Trámites, en siete vistas",
+      "tomas": [
+        {
+          "captura": "02-lista",
+          "resalte": "vistas"
+        },
+        {
+          "captura": "02-lista",
+          "resalte": "vencido",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Trámites ves todo en siete vistas: en curso, por vencer, vencidos, observados, concluidos, por anular y anulados.",
+        "Cada fila dice de quién es, la entidad, la fecha límite y cuántos días le quedan. Lo vencido sale en rojo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 1 de 5",
+      "rotulo": "Registra un trámite",
+      "tomas": [
+        {
+          "captura": "03-registrar",
+          "resalte": "registrar"
+        },
+        {
+          "captura": "04-tipo-y-unidad",
+          "resalte": "tipo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-tipo-y-unidad",
+          "resalte": "cliente",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Para empezar uno, toca Registrar trámite.",
+        "Elige el tipo: propone la entidad.",
+        "Si es de una unidad, elígela, y su cliente sale solo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 1 de 5",
+      "rotulo": "Qué se tramita, el expediente y la fecha límite",
+      "tomas": [
+        {
+          "captura": "05-datos",
+          "resalte": "asunto"
+        },
+        {
+          "captura": "05-datos",
+          "resalte": "expediente",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-datos",
+          "resalte": "fechas",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "05-enviar",
+          "resalte": "enviar",
+          "desdeFrase": 3
+        },
+        {
+          "captura": "06-registrado",
+          "resalte": "aviso",
+          "desdeFrase": 4
+        }
+      ],
+      "frases": [
+        "Escribe qué se tramita, en una línea.",
+        "Anota el número de expediente, si ya lo tienes.",
+        "Pon la fecha límite. Si todavía no lo presentas, deja vacía la fecha de presentación.",
+        "Toca Registrar el trámite.",
+        "Sale con su número TR."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 2 de 5",
+      "rotulo": "Actualiza en qué va",
+      "tomas": [
+        {
+          "captura": "07-ficha",
+          "resalte": "actualizar"
+        },
+        {
+          "captura": "08-observado",
+          "resalte": "estado",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "08-observado",
+          "resalte": "nota",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Ábrelo y toca Actualizar cuando lo presentes o cuando cambie algo.",
+        "Marca en qué va. Si la entidad lo observó, elige Observado,",
+        "y escribe qué pidió subsanar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 2 de 5",
+      "rotulo": "Sube el cargo y anota cada gestión",
+      "tomas": [
+        {
+          "captura": "09-expediente",
+          "resalte": "subir"
+        },
+        {
+          "captura": "10-subir",
+          "resalte": "clase",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "11-gestion",
+          "resalte": "detalle",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "12-con-todo",
+          "resalte": "retirar",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "En el expediente toca Subir archivo.",
+        "Elige si es el cargo, un recibo u otro documento, y súbelo en PDF o en foto.",
+        "Con Anotar gestión dejas cada ida a la entidad, con su fecha.",
+        "Si subiste un archivo equivocado, toca Retirar y escribe el motivo: no se borra, queda como retirado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 3 de 5",
+      "rotulo": "Ciérralo con el documento final",
+      "tomas": [
+        {
+          "captura": "13-cerrar",
+          "resalte": "cerrarCon"
+        },
+        {
+          "captura": "14-documento-final",
+          "resalte": "archivo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "15-concluido",
+          "resalte": "estado",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cuando la entidad te entrega lo que se tramitó, toca Cerrar con el documento final.",
+        "Pon su fecha y súbelo. Si el tipo se renueva, también hasta cuándo vale.",
+        "Queda Concluido y deja de contar su plazo. No pasa por Gerencia."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 4 de 5",
+      "rotulo": "Atiende los avisos",
+      "tomas": [
+        {
+          "captura": "16-avisos",
+          "resalte": "panel"
+        }
+      ],
+      "frases": [
+        "Cada mañana el sistema revisa las fechas y te avisa en la campana: lo que está por vencer, lo vencido, y cada trámite nuevo.",
+        "Cada aviso abre su trámite. La tarjeta y las placas de una unidad terminada las abre el sistema solo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 4 de 5",
+      "rotulo": "Renueva lo que vence",
+      "tomas": [
+        {
+          "captura": "17-renovar",
+          "resalte": "vigencia"
+        },
+        {
+          "captura": "17-renovar",
+          "resalte": "renovar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "18-abrir-renovacion",
+          "resalte": "abrir",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "19-tipos",
+          "resalte": "agregar",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Un certificado concluido que se renueva dice hasta cuándo vale.",
+        "Toca Renovar ahora,",
+        "y Abrir la renovación: sale otro trámite, enlazado al anterior. Si no lo abres, lo abre el sistema al primer día de aviso.",
+        "Los días de aviso de cada tipo se fijan en Tipos de trámite, al pie de la lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Tarea 5 de 5",
+      "rotulo": "Pide la anulación de lo que no va",
+      "tomas": [
+        {
+          "captura": "20-pedir",
+          "resalte": "pedir"
+        },
+        {
+          "captura": "21-motivo",
+          "resalte": "motivo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "22-por-anular",
+          "resalte": "fila",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Si un trámite se registró por error, toca Pedir anulación.",
+        "Escribe por qué se anula.",
+        "Pasa a Por anular y espera el visto de Gerencia. Anular no te toca a ti, y nada se borra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "22-por-anular",
+          "resalte": "fila"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: anular. Lo pides tú y lo decide Gerencia.",
+        "Borrar tampoco: ni un trámite, ni un archivo, ni una gestión.",
+        "Y el gasto del trámite lo carga Administración."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ningún trámite se vence sin aviso",
+        "Cada papel queda en su expediente"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque ningún trámite se vence sin que alguien lo sepa,",
+        "y cada papel queda en su expediente, para quien lo necesite después.",
+        "El sistema te guía; tú llevas cada trámite hasta el final."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Registra y lleva el expediente",
+        "Cierra con el documento final",
+        "Atiende los avisos y renueva"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: registra cada trámite y lleva su expediente.",
+        "Dos: ciérralo con el documento final.",
+        "Tres: atiende los avisos y renueva a tiempo."
+      ]
+    }
+  ]
+}

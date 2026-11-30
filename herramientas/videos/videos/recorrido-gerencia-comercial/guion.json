@@ -1,0 +1,235 @@
+{
+  "id": "recorrido-gerencia-comercial",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Gerencia Comercial",
+  "puesto": "Gerencia Comercial",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia Comercial, Ventas, cotización, Gerencia General, OT, clientes, unidades, garantías, reclamo, RG, trámites, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Todo el trabajo de Ventas, **a la vista**",
+      "frases": [
+        "Todo el trabajo de Ventas, a la vista de Gerencia Comercial."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Las ventas se seguían por teléfono",
+        "No se sabía qué OT tenía cada venta"
+      ],
+      "ahora": {
+        "captura": "02-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Cada cotización lleva a su OT",
+          "Las cifras son de todo Ventas"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, las ventas se seguían por teléfono, y no se sabía qué OT tenía cada una.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada cotización lleva a su OT, y las cifras son de todo el equipo de Ventas.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca, y debajo las cifras de todo el equipo de Ventas.",
+        "Tu menú tiene el grupo Ventas: Cotización, Clientes, Unidades, Órdenes de trabajo, Garantías y Trámites."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 6",
+      "rotulo": "Cotización",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Cotización ves cada una con su precio y el visto de Gerencia General.",
+        "Ventas la sube, Gerencia General la aprueba y Administración le da su código y su OT. Tú la sigues, sin aprobarla."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 6",
+      "rotulo": "Clientes",
+      "tomas": [
+        {
+          "captura": "03-menu",
+          "resalte": "menu"
+        }
+      ],
+      "frases": [
+        "En Clientes ves las empresas a las que vende Ventas, y cómo va cada unidad.",
+        "Abre uno: su ficha dice sus unidades y sus cotizaciones."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 6",
+      "rotulo": "Unidades",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Unidades, los vehículos de los clientes sobre los que trabaja el taller.",
+        "Cada una con su placa, su cliente y su carrocería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 6",
+      "rotulo": "Órdenes de trabajo",
+      "tomas": [
+        {
+          "captura": "05-menu",
+          "resalte": "menu"
+        }
+      ],
+      "frases": [
+        "En Órdenes de trabajo ves cada OT con su documento comercial.",
+        "Como Gerencia General, puedes anotar una observación en la bitácora de la OT."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 5 de 6",
+      "rotulo": "Garantías",
+      "tomas": [
+        {
+          "captura": "06-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "06-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Garantías registras el reclamo de un cliente, igual que Ventas.",
+        "Toca Registrar reclamo: la unidad, qué reclama el cliente, quién lo trae y sus fotos.",
+        "Sale con su número y le llega a Administración, que abre su OT de garantía. Al final, Calidad anota la causa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 6 de 6",
+      "rotulo": "Trámites",
+      "tomas": [
+        {
+          "captura": "07-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Trámites consultas los de las unidades de los clientes: la tarjeta de propiedad, las placas y los certificados.",
+        "Los registra el Tramitador; tú ves en qué va cada uno y su fecha límite."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "08-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "09-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: aprobar o rechazar la cotización. Sigue siendo de Gerencia General.",
+        "Registrar o corregir clientes y cotizaciones lo hace Ventas.",
+        "Y los trámites solo los consultas."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Se ve cada venta hasta su OT",
+        "Ningún reclamo se pierde"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque ves cada venta del equipo hasta su OT,",
+        "y ningún reclamo del cliente se queda sin respuesta.",
+        "El sistema te guía; tú diriges las ventas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Sigue cada cotización",
+        "Revisa cada OT",
+        "Registra cada reclamo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: sigue cada cotización hasta su OT.",
+        "Dos: revisa cada OT con su documento comercial.",
+        "Tres: registra cada reclamo de garantía."
+      ]
+    }
+  ]
+}

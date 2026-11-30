@@ -1,0 +1,422 @@
+{
+  "id": "recorrido-administracion",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Administración",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, código interno, OT, cotización, Gerencia, garantías, subcontratos, recibos por honorarios, gastos del mes, gasto operativo, tipo de cambio, RQA, Almacén, Logística, kardex, tardanzas, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Todo lo de Administración, **pantalla por pantalla**",
+      "frases": [
+        "Todo lo que tiene Administración, pantalla por pantalla."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La OT se armaba en Excel",
+        "Nadie sabía qué esperaba su código"
+      ],
+      "ahora": {
+        "captura": "04-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Cada cotización aprobada te espera",
+          "Cada OT con su código y su fecha"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, la OT se armaba en Excel, y nadie sabía qué unidad esperaba su código.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada cotización aprobada te espera aquí, y cada OT sale con su código y su fecha.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca, con el enlace a cada pendiente.",
+        "Tu menú: Códigos internos arriba, el grupo Administración, el de Requerimiento de Administración, y Consultas, plegado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 17",
+      "rotulo": "Códigos internos",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Códigos internos ves cada código con cómo va, lo que lleva costado y su margen.",
+        "De entrada salen los abiertos. El que Gerencia cerró al entregar la unidad está en Costeo cerrado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 17",
+      "rotulo": "Cotización",
+      "tomas": [
+        {
+          "captura": "03-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Cotización ves las que aprobó Gerencia.",
+        "A cada una le das el código interno de la unidad y subes su OT."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 17",
+      "rotulo": "Órdenes de trabajo",
+      "tomas": [
+        {
+          "captura": "04-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Órdenes de trabajo están todas las OT. En Por completar, las cotizaciones sin OT y las OT sin código o sin fecha.",
+        "Sin la OT, el código y la fecha de entrega, Diseño y el taller no tienen con qué trabajar. Una OT se pausa o se reanuda con su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 17",
+      "rotulo": "Garantías",
+      "tomas": [
+        {
+          "captura": "05-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Garantías te llega cada reclamo que registra Ventas.",
+        "Si procede, abres su OT de garantía; si no, lo cierras como No procede, con su motivo. Al terminar, la das por terminada y Calidad anota la causa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 5 de 17",
+      "rotulo": "Trabajos sin orden",
+      "tomas": [
+        {
+          "captura": "06-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Trabajos sin orden ves lo que el taller hace sin OT: unidades que entraron sin orden, o lo que el propio taller implementa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 6 de 17",
+      "rotulo": "Subcontratos",
+      "tomas": [
+        {
+          "captura": "07-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "07-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Subcontratos encargas un trabajo a una persona de fuera, por código interno y por área.",
+        "Toca Nuevo subcontrato: el subcontratista, el trabajo, el área, el código y lo pactado.",
+        "Contra cada uno subes sus recibos por honorarios, y Tesorería los paga."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 7 de 17",
+      "rotulo": "Gastos del mes",
+      "tomas": [
+        {
+          "captura": "08-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "08-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Gastos del mes registras los servicios del local y los gastos de operación.",
+        "Cada gasto se reparte solo por horas entre las unidades que trabajaron ese mes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 8 de 17",
+      "rotulo": "Gasto operativo",
+      "tomas": [
+        {
+          "captura": "09-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Gasto operativo ves lo que cada área gastó para trabajar y no se cargó a ninguna carrocería, por área y por mes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 9 de 17",
+      "rotulo": "Tipo de cambio",
+      "tomas": [
+        {
+          "captura": "10-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Tipo de cambio guardas el cambio del dólar de cada día. Con él, el costo de cada OT pasa a soles lo comprado en dólares."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 10 de 17",
+      "rotulo": "Requerimientos",
+      "tomas": [
+        {
+          "captura": "11-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "11-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el grupo Requerimiento de Administración pides lo que necesita la oficina.",
+        "Toca Nuevo requerimiento de Administración: el área, a qué se carga, la justificación y cada insumo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 11 de 17",
+      "rotulo": "Atención de requerimiento",
+      "tomas": [
+        {
+          "captura": "12-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Tu RQ pasa primero por Almacén. Lo que falta lo compras tú, con Lo estoy comprando."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 12 de 17",
+      "rotulo": "Órdenes de compra",
+      "tomas": [
+        {
+          "captura": "13-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Órdenes de compra ves si cada orden espera a Gerencia, si ya se recogió y si falta el comprobante."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 13 de 17",
+      "rotulo": "Stock en almacén",
+      "tomas": [
+        {
+          "captura": "14-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Stock en almacén ves cuánto hay de cada material antes de pedirlo, sin precios."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 14 de 17",
+      "rotulo": "Evaluación de desempeño",
+      "tomas": [
+        {
+          "captura": "15-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Consultas, Evaluación de desempeño trae las evaluaciones que Diseño te envía. Solo las ven quien las hizo y tú."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 15 de 17",
+      "rotulo": "Tardanzas y observaciones",
+      "tomas": [
+        {
+          "captura": "16-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "17-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Tardanzas ves cuántas veces llegó tarde cada persona en el mes.",
+        "Y en Observaciones, lo que se le observó a cada una. No se borran: se anulan con su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 16 de 17",
+      "rotulo": "Vehículos",
+      "tomas": [
+        {
+          "captura": "18-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Vehículos, cada ingreso y salida de la planta, con sus fotos, y qué le falta a cada uno para salir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 17 de 17",
+      "rotulo": "Clientes y trámites",
+      "tomas": [
+        {
+          "captura": "19-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "20-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Clientes consultas las empresas y sus unidades.",
+        "Y en Trámites, todos los de las unidades y los de la empresa, con su fecha límite."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "21-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "22-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: aprobar cotizaciones, OT, compras o servicios. Eso es de Gerencia General.",
+        "Pagar lo hace Tesorería. Personal y Configuración son del administrador del sistema.",
+        "Y nada se borra: un documento numerado se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada unidad sale con su OT",
+        "Cada gasto llega a su costo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada unidad aprobada sale con su OT, su código y su fecha,",
+        "y cada gasto llega al costo de la unidad que lo usó.",
+        "El sistema te guía; tú mantienes el orden de la empresa."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Código y OT a cada venta",
+        "Atiende cada garantía",
+        "Registra gastos y subcontratos"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: a cada cotización aprobada, su código interno y su OT.",
+        "Dos: atiende cada reclamo de garantía.",
+        "Tres: registra los gastos, los subcontratos y lo que pide la oficina."
+      ]
+    }
+  ]
+}

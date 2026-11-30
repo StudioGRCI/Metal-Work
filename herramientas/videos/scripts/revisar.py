@@ -49,7 +49,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from voz import FRECUENCIA, GANCHO_MAXIMO, ajustar_al_sonido, alinear, normalizar, oir, palabras_de, texto_del_formato, validar_guion  # noqa: E402
+from voz import FRECUENCIA, GANCHO_MAXIMO, ajustar_al_sonido, alinear, normalizar, oir, palabras_de, texto_del_formato, validar_guion, limites_de  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
 FORMATOS = json.loads((RAIZ / 'src' / 'plantilla' / 'formatos.json').read_text())
@@ -364,7 +364,8 @@ def revisar(carpeta: Path, formato: str) -> bool:
     # Una pista que arranca tarde corre la voz contra la imagen en cualquier reproductor.
     arranques = {s['codec_type']: float(s.get('start_time') or 0) for s in sonda['streams']}
     inf.paso(all(abs(t) <= 0.05 for t in arranques.values()), 'el video y el audio arrancan juntos, en cero' if all(abs(t) <= 0.05 for t in arranques.values()) else f"las pistas no arrancan juntas: {', '.join(f'{c} en {t:.2f} s' for c, t in arranques.items())}")
-    inf.paso(f['duracion']['minimo'] <= duracion <= f['duracion']['maximo'], f"dura {duracion:.1f} s (el formato pide de {f['duracion']['minimo']} a {f['duracion']['maximo']} s)")
+    limites = limites_de(guion, formato)
+    inf.paso(limites['minimo'] <= duracion <= limites['maximo'], f"dura {duracion:.1f} s ({'un recorrido' if guion.get('clase') == 'recorrido' else 'el formato'} pide de {limites['minimo']} a {limites['maximo']} s)")
 
     # ---------------------------------------------------- 2. voz contra guion
     inf.seccion('2. La voz del video final contra el guion (Whisper)')
@@ -413,7 +414,8 @@ def revisar(carpeta: Path, formato: str) -> bool:
     origen_archivo = carpeta / 'capturas' / formato / 'origen.json'
     origen = json.loads(origen_archivo.read_text()) if origen_archivo.exists() else {}
     local = bool(re.match(r'^https?://(localhost|127\.0\.0\.1)(:\d+)?$', origen.get('base', '')))
-    inf.paso(local and origen.get('cuenta', '').endswith('.local@metalwork.test'), f"las capturas salieron del banco local ({origen.get('base', 'sin origen')}) con la cuenta de prueba {origen.get('cuenta', '—')}")
+    cuentas = origen.get('cuentas') or [origen.get('cuenta', '')]
+    inf.paso(local and all(c.endswith('.local@metalwork.test') for c in cuentas), f"las capturas salieron del banco local ({origen.get('base', 'sin origen')}) con las cuentas de prueba {', '.join(cuentas) or '—'}")
 
     # Los montos que el video inventó y declaró: una cotización de prueba no se entiende sin su total.
     declarados = origen.get('montosInventados', [])

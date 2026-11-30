@@ -1,0 +1,379 @@
+{
+  "id": "recorrido-gerencia-general",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Gerencia General",
+  "puesto": "Gerencia General",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia General, códigos internos, resultados, por decidir, cotización, OT, aprobación de compras, reporte diario, trabajos sin orden, garantías, seguimiento, stock, órdenes de compra, caja diaria, gasto operativo, tiempos de entrega, SSOMA, Calidad, equipos, trámites.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Lo que espera tu decisión, **y todo el negocio**",
+      "frases": [
+        "Lo que espera tu decisión, y todo el negocio a la vista."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Las aprobaciones llegaban por WhatsApp",
+        "Para saber algo había que preguntar"
+      ],
+      "ahora": {
+        "captura": "04-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Todo lo que espera, en un lugar",
+          "Cada área, a un toque"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, las aprobaciones llegaban por mensaje, y para saber algo había que preguntar.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora todo lo que espera tu decisión está en un solo lugar, y cada área está a un toque.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que espera tu aprobación, con el enlace a cada pendiente.",
+        "Tu menú empieza por Códigos internos, Resultados y el grupo Por aprobar. Debajo, plegadas, las consultas de cada área, en el orden del circuito."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 14",
+      "rotulo": "Códigos internos",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Códigos internos ves cada unidad con cómo va, lo que lleva costado y su margen.",
+        "Al entregar la unidad, cierras su costeo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 14",
+      "rotulo": "Resultados",
+      "tomas": [
+        {
+          "captura": "03-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Resultados, el ingreso y la ganancia de cada carrocería, y el total de Metal Work.",
+        "Por día, por mes o por año."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 14",
+      "rotulo": "Por decidir",
+      "tomas": [
+        {
+          "captura": "04-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Por aprobar, empieza por Por decidir.",
+        "Reúne todo lo que espera tu decisión, lo más antiguo primero y con sus días. Cada fila te lleva a su pantalla, donde apruebas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 14",
+      "rotulo": "Cotización y OT",
+      "tomas": [
+        {
+          "captura": "05-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "06-menu",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Cotización apruebas la que sube Ventas, o la observas con su motivo.",
+        "Y en Órdenes de trabajo apruebas la OT que sube Administración. Las que esperan suman en tu globo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 5 de 14",
+      "rotulo": "Aprobación de compras",
+      "tomas": [
+        {
+          "captura": "07-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "07-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Aprobación de compras y servicios apruebas o rechazas cada orden que emite Logística.",
+        "Cada una dice cuántos días espera. Un pago se detiene mientras su orden no esté aprobada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 6 de 14",
+      "rotulo": "Reporte diario",
+      "tomas": [
+        {
+          "captura": "08-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Reporte diario das el visto de Gerencia a lo que reporta cada supervisor, o lo observas.",
+        "Con tu visto y el de Recursos Humanos, las horas pasan a la planilla diaria."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 7 de 14",
+      "rotulo": "Trabajos sin orden",
+      "tomas": [
+        {
+          "captura": "09-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Trabajos sin orden apruebas lo que el taller hace sin OT."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 8 de 14",
+      "rotulo": "Ventas y garantías",
+      "tomas": [
+        {
+          "captura": "10-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En las consultas de Ventas ves los clientes, las unidades y los reclamos de garantía, con su causa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 9 de 14",
+      "rotulo": "Diseño y avance",
+      "tomas": [
+        {
+          "captura": "11-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Diseño, el seguimiento de cada código: sus etapas, sus materiales y sus planos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 10 de 14",
+      "rotulo": "Almacén y Logística",
+      "tomas": [
+        {
+          "captura": "12-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "13-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Almacén, el stock de cada material.",
+        "En Logística, cada orden de compra y si ya llegó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 11 de 14",
+      "rotulo": "Finanzas",
+      "tomas": [
+        {
+          "captura": "14-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "15-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Finanzas, la caja diaria de cada cuenta, lo que se cobra y lo que se paga.",
+        "Y el gasto operativo: lo que cada área gastó para trabajar, por mes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 12 de 14",
+      "rotulo": "Recursos Humanos",
+      "tomas": [
+        {
+          "captura": "16-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Recursos Humanos, los tiempos de entrega de cada código con su semáforo, la asistencia y la planilla."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 13 de 14",
+      "rotulo": "SSOMA y Calidad",
+      "tomas": [
+        {
+          "captura": "17-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "18-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En SSOMA y Calidad, los reportes de seguridad, las charlas, las inspecciones y el EPP.",
+        "Y las inspecciones de calidad de cada etapa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 14 de 14",
+      "rotulo": "Mantenimiento y trámites",
+      "tomas": [
+        {
+          "captura": "19-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "20-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Mantenimiento, los equipos de la planta y sus averías.",
+        "Y en Trámites, todos, con su fecha límite. Si alguien pide anular uno, tú lo apruebas o no."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "El manual",
+      "rotulo": "Cada pantalla, en el manual",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        }
+      ],
+      "frases": [
+        "Tus consultas son más de cincuenta pantallas. El manual de Gerencia trae cada una, con su para qué sirve."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: registrar en las pantallas de consulta. Ahí solo lees; cada área registra lo suyo.",
+        "Pagar lo hace Tesorería, y comprar, Logística.",
+        "Y nada se borra: un documento numerado se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Nada espera sin que lo sepas",
+        "Ves el negocio entero"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque nada espera tu decisión sin que lo sepas,",
+        "y ves el negocio entero sin tener que preguntar.",
+        "El sistema te guía; tú decides."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Empieza por Por decidir",
+        "Aprueba en su pantalla",
+        "Consulta cada área"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: empieza cada día por Por decidir.",
+        "Dos: aprueba cada cosa en su pantalla.",
+        "Tres: consulta cada área cuando lo necesites."
+      ]
+    }
+  ]
+}

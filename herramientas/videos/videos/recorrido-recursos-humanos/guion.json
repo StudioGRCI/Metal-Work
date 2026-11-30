@@ -1,0 +1,305 @@
+{
+  "id": "recorrido-recursos-humanos",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Recursos Humanos",
+  "puesto": "Recursos Humanos",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, RR. HH., reporte diario, horas extras, planilla diaria, Tesorería, tiempos de entrega, semáforo, personal, asistencia, portería, tardanzas, permisos, observaciones, amonestaciones, planillas, Excel, costeo por código, pagos de la oficina, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Tu gente, **sus horas y su pago**",
+      "frases": [
+        "Tu gente, sus horas y su pago, en un solo lugar."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Las horas se sumaban en Excel",
+        "Las tardanzas se contaban a mano"
+      ],
+      "ahora": {
+        "captura": "02-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Las horas llegan del reporte",
+          "La tardanza sale de la portería"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, las horas se sumaban en Excel, y las tardanzas se contaban a mano.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora las horas llegan del reporte diario, y la tardanza sale sola de la portería.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba lo que te toca: reportes por validar, horas extras por decidir y la planilla por armar.",
+        "Tu menú tiene cuatro grupos: Recursos Humanos, Entregas, Control del personal, y Planillas y costeo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 10",
+      "rotulo": "Reporte diario",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Reporte diario das el visto de Recursos Humanos a lo que reporta cada supervisor.",
+        "Con tu visto y el de Gerencia, sus horas pasan a la planilla diaria."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 10",
+      "rotulo": "Horas extras",
+      "tomas": [
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Horas extras, lo que pasa de ocho horas en un día. Decides si se paga o se reserva para otra ocasión."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 10",
+      "rotulo": "Planilla diaria",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Planilla diaria la armas con las horas validadas y la mandas a Tesorería, que paga y adjunta comprobante y boleta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 10",
+      "rotulo": "Tiempos de entrega",
+      "tomas": [
+        {
+          "captura": "05-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Entregas, Tiempos de entrega tiene cada código con su semáforo. Asignas quién lleva cada etapa, y avisa solo cada mañana."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 5 de 10",
+      "rotulo": "Personal",
+      "tomas": [
+        {
+          "captura": "06-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "06-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Control del personal, Personal tiene la ficha de cada persona.",
+        "Toca Registrar persona: sus datos, su horario, dónde se le paga, lo que gana y lo que cuesta.",
+        "Con el horario se sabe si llegó tarde; con el costo, cuánto vale su hora en cada código."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 6 de 10",
+      "rotulo": "Asistencia y tardanzas",
+      "tomas": [
+        {
+          "captura": "07-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "08-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Asistencia, lo que marcó la portería cada día.",
+        "En Tardanzas, cuántas veces llegó tarde cada persona en el mes. El descuento se resta solo del pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 7 de 10",
+      "rotulo": "Permisos",
+      "tomas": [
+        {
+          "captura": "09-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "09-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Permisos registras las horas que pide cada persona; se justifican con sus horas extras reservadas.",
+        "Toca Registrar permiso: la persona, el día, las horas y para qué."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 8 de 10",
+      "rotulo": "Observaciones",
+      "tomas": [
+        {
+          "captura": "10-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Observaciones, lo que se le observa a cada persona, con su motivo. No se borran: se anulan con su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 9 de 10",
+      "rotulo": "Planillas",
+      "tomas": [
+        {
+          "captura": "11-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Planillas y costeo, Planillas trae las tres del mes: taller, administrativa y subcontratos. Se importan del Excel."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 10 de 10",
+      "rotulo": "Costeo y pagos de la oficina",
+      "tomas": [
+        {
+          "captura": "12-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "13-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Costeo por código, las horas de cada persona en cada unidad y lo que cuestan.",
+        "Y en Pagos de la oficina registras lo que se le paga a cada persona de planilla administrativa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "14-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "15-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: marcar la asistencia. La marca la portería.",
+        "Pagar lo hace Tesorería.",
+        "Y el visto de Gerencia lo da Gerencia General o de Producción."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada hora se paga bien",
+        "Cada costo llega a su unidad"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada hora trabajada se paga bien,",
+        "y cada costo de la gente llega a la unidad donde trabajó.",
+        "El sistema te guía; tú cuidas a la gente."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Valida y decide las horas",
+        "Arma la planilla",
+        "Lleva el control del personal"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: valida el reporte y decide las horas extras.",
+        "Dos: arma la planilla diaria y mándala a Tesorería.",
+        "Tres: lleva la ficha, los permisos y las observaciones de cada persona."
+      ]
+    }
+  ]
+}

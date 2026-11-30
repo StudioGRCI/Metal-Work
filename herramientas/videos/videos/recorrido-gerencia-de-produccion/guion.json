@@ -1,0 +1,199 @@
+{
+  "id": "recorrido-gerencia-de-produccion",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Gerencia de Producción",
+  "puesto": "Gerencia de Producción",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia de Producción, reporte diario, visto de Gerencia, supervisor, RR. HH., planilla diaria, seguimiento por código, etapas, planos, tiempos de entrega, semáforo, SSOMA, Mantenimiento.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "El avance del taller, **cada día**",
+      "frases": [
+        "El avance del taller, cada día, en tus manos."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El avance se contaba de palabra",
+        "Las horas no se revisaban"
+      ],
+      "ahora": {
+        "captura": "02-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Cada reporte espera tu visto",
+          "Cada código con su semáforo"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, el avance se contaba de palabra, y nadie revisaba las horas del reporte.",
+          "vertical": ""
+        },
+        {
+          "texto": "Ahora cada reporte espera tu visto, y cada código tiene su semáforo de entrega.",
+          "vertical": ""
+        }
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu Dashboard pone arriba los reportes diarios que esperan el visto de Gerencia.",
+        "Tu menú tiene dos grupos: Por validar, con el Reporte diario, y Avance, con Seguimiento por código y Tiempos de entrega."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 3",
+      "rotulo": "Reporte diario",
+      "tomas": [
+        {
+          "captura": "02-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Reporte diario está lo que cada supervisor reporta en el día, por código interno.",
+        "Los trabajos con su avance, el personal con sus horas y sus fotos.",
+        "Filtra Falta Gerencia, abre cada reporte y da el visto de Gerencia, u obsérvalo para que el supervisor lo corrija.",
+        "Con tu visto y el de Recursos Humanos, sus horas pasan a la planilla diaria. Si Gerencia General ya lo dio, la pantalla dice de quién es."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 3",
+      "rotulo": "Seguimiento por código",
+      "tomas": [
+        {
+          "captura": "03-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Seguimiento por código buscas una unidad por su código interno.",
+        "Ves sus etapas con su avance, los materiales contra lo pedido y los planos de cada área.",
+        "Es para consultar: lo cargan Diseño y el supervisor de cada área. Aquí no hay costos ni precios."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 3",
+      "rotulo": "Tiempos de entrega",
+      "tomas": [
+        {
+          "captura": "04-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Tiempos de entrega, cada código que todavía no se entrega, con su fecha de entrega al cliente.",
+        "Rojo si una etapa o la entrega ya venció, ámbar si vence en tres días hábiles o menos, y verde si va a tiempo.",
+        "Lo lleva Recursos Humanos; tú lo consultas para saber dónde apurar.",
+        "Las fechas de cada etapa salen del control de etapas de Diseño y de lo que reportan los supervisores."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "05-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "06-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: el visto de Recursos Humanos, que lo da Recursos Humanos.",
+        "Tampoco ves costos, precios, márgenes, cotizaciones, clientes ni OT.",
+        "Y el visto que ya dio Gerencia General no se cambia."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Las horas llegan validadas",
+        "Se ve dónde apurar"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque las horas del taller llegan validadas a la planilla,",
+        "y con el semáforo se ve a tiempo dónde apurar.",
+        "El sistema te guía; tú llevas el ritmo de la planta."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Da tu visto cada día",
+        "Sigue cada código",
+        "Mira el semáforo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: da tu visto al reporte de cada supervisor, cada día.",
+        "Dos: sigue cada código por sus etapas y sus planos.",
+        "Tres: mira el semáforo de entregas y apura lo que está en rojo."
+      ]
+    }
+  ]
+}
