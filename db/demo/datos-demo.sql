@@ -3142,11 +3142,15 @@ begin
   perform public.registrar_salida_vehiculo(v_veh[2], pg_temp.demo_en(3, '16:00'), 'Sale entregada con su acta.',
     pg_temp.demo_fotos('fotos-vehiculos', v_req || '/' || v_veh[2] || '/salida', v_req, 2));
 
-  -- Administración cierra el costo de la OT entregada. El costeo del código lo
-  -- cierra Gerencia cuando termine noviembre: hasta entonces los gastos del mes
-  -- y el sueldo de la oficina no se pueden repartir, y la pantalla lo dice.
-  perform pg_temp.demo_como(v_adm);
-  perform public.cerrar_costo_ot(v_ot4, 'Costo a la entrega: los materiales que salieron del almacén y la mano de obra y los gastos de octubre; lo de noviembre entra al costeo del código cuando cierre el mes.');
+  -- El costo de la plataforma no se cierra en su expediente: se costea por su
+  -- código interno, y `cerrar_costo_ot` lo rechaza (20261128150000). Se cierra en
+  -- Códigos internos, y la demostración lo deja abierto: con las horas del
+  -- código en el mes en curso, `cerrar_costeo_codigo` espera a que termine el
+  -- mes (los gastos del mes y el sueldo de la oficina se reparten por las horas
+  -- de todo el mes) y a que RR. HH. registre los pagos de la oficina de ese mes,
+  -- y la pantalla de Gerencia dice eso mismo. Si la carga cae en los primeros
+  -- días hábiles del mes, las horas quedan en el mes anterior y Gerencia ya
+  -- podría cerrarlo desde la pantalla.
 
   -- -------------------------------------------------------------- trámites
   -- La tarjeta de propiedad de la plataforma se abrió sola al terminarla: la
@@ -3339,7 +3343,7 @@ begin
    where inspeccion_id = v_ins;
   update public.calidad_inspecciones set actualizado_en = pg_temp.demo_en(4, '17:00') where id = v_ins;
   -- La plataforma: terminada la tarde en que se levantó la observación,
-  -- liberada y entregada al día siguiente, con su costo cerrado después.
+  -- liberada y entregada al día siguiente.
   update public.ordenes_trabajo set fecha_fin_real = pg_temp.demo_en(4, '17:30'), actualizado_en = pg_temp.demo_en(3, '16:00')
    where id = v_ot4;
   update public.liberaciones_tesoreria
@@ -3351,15 +3355,11 @@ begin
    where id = v_entrega;
   update public.ot_salidas set creado_en = pg_temp.demo_en(3, '16:00'), actualizado_en = pg_temp.demo_en(3, '16:00')
    where entrega_id = v_entrega;
-  update public.ot_cierres_costo
-     set cerrado_en = pg_temp.demo_en(2, '11:00'), creado_en = pg_temp.demo_en(2, '11:00'), actualizado_en = pg_temp.demo_en(2, '11:00')
-   where orden_id = v_ot4;
   update public.ot_bitacora
      set creado_en = case
            when descripcion like '%→ TERMINADA' then pg_temp.demo_en(4, '17:30')
            when descripcion like '%→ ENTREGADA' or descripcion like 'Acta %' then pg_temp.demo_en(3, '15:00')
            when descripcion like 'Salida física%' then pg_temp.demo_en(3, '16:00')
-           when descripcion like 'Costo cerrado%' then pg_temp.demo_en(2, '11:00')
            else creado_en end
    where orden_id = v_ot4 and creado_en >= now();
   -- Los trámites: el de la tarjeta se abrió al terminar la plataforma (y su

@@ -139,8 +139,8 @@ PGOPTIONS='-c demo.base_de_prueba=si' psql "$URL_DE_LA_BASE_DE_PRUEBA" -f db/dem
 ```
 
 Carga cinco clientes con su flota, una cotización en cada estado y seis órdenes,
-cinco nacidas de ellas (una ya entregada, con su factura cobrada y su costo
-cerrado), con lo de Diseño, el avance del taller, calidad, garantías, trámites,
+cinco nacidas de ellas (una ya entregada, con su factura cobrada y su costeo
+esperando el cierre del mes en Códigos internos), con lo de Diseño, el avance del taller, calidad, garantías, trámites,
 averías y los vehículos en la planta, y un circuito de compras y
 almacén: requerimientos, órdenes de compra y de servicio y subcontratos en cada
 estado. Trae también la plata y el personal: facturas de compra y de venta,

@@ -153,6 +153,10 @@ try {
   } else {
     await adm.pagina.goto(`${BASE}/ordenes/${id0005}/expediente#costo`, { waitUntil: 'networkidle' })
   }
+  // La tarjeta del costo llega después del resto del expediente: con la red ya
+  // quieta no estaba todavía, y la prueba daba cinco fallas que no eran de la
+  // pantalla (2026-11-29, con los datos de la entrega 3).
+  await adm.pagina.waitForSelector('#costo', { timeout: 30000 }).catch(() => {})
   const aLaVista = await adm.pagina.evaluate(() => {
     const t = document.getElementById('costo')?.getBoundingClientRect()
     return t ? t.top < window.innerHeight && t.bottom > 0 : false
