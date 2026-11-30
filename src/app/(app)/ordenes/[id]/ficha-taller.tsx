@@ -304,7 +304,7 @@ function Medidas({
   )
 }
 
-function Verificacion({
+export function Verificacion({
   ordenId,
   pasos,
   puedeEditar,
@@ -370,11 +370,17 @@ function Verificacion({
                   <th className="px-3 py-2 text-left text-xs font-semibold text-texto-suave uppercase">
                     Descripción
                   </th>
-                  <th className="w-20 px-2 py-2 text-center text-xs font-semibold text-texto-suave uppercase">
-                    Supervisión de Producción
+                  {/* En el teléfono, «Supervisión de …» en mayúsculas no cabe en
+                      la columna y la tabla se salía de su tarjeta. */}
+                  <th className="w-20 px-1 py-2 text-center text-xs font-semibold text-texto-suave sm:px-2 sm:uppercase">
+                    <span className="sm:hidden">V°B°<br />Producción</span>
+                    <span className="hidden sm:inline">Supervisión de Producción</span>
                   </th>
-                  <th className="w-20 px-2 py-2 text-center text-xs font-semibold text-texto-suave uppercase">
-                    Supervisión de Maestranza
+                  {/* En el teléfono, «Supervisión de …» en mayúsculas no cabe en
+                      la columna y la tabla se salía de su tarjeta. */}
+                  <th className="w-20 px-1 py-2 text-center text-xs font-semibold text-texto-suave sm:px-2 sm:uppercase">
+                    <span className="sm:hidden">V°B°<br />Maestranza</span>
+                    <span className="hidden sm:inline">Supervisión de Maestranza</span>
                   </th>
                 </tr>
               </thead>
@@ -383,7 +389,8 @@ function Verificacion({
                   <tr key={paso.id} className="border-b border-borde align-top last:border-0">
                     <td className="tabular px-2 py-2 text-right text-texto-suave">{paso.numero}</td>
                     <td className="px-3 py-2">
-                      <span className={cn('text-texto', paso.avance_2 && 'text-texto-suave line-through')}>
+                      {/* Tachado solo con los dos V°B°: con uno, el otro supervisor se lo saltaba. */}
+                      <span className={cn('text-texto', paso.avance_1 && paso.avance_2 && 'text-texto-suave line-through')}>
                         {paso.descripcion}
                       </span>
                       {paso.observaciones && (
@@ -515,7 +522,7 @@ function Casilla({
   avance: '1' | '2'
   marcado: boolean
   cuando: string | null
-  actor: { nombres: string; apellidos: string } | null
+  actor: { puesto: string | null } | null
   puedeEditar: boolean
   etiqueta: string
 }) {
@@ -539,7 +546,7 @@ function Casilla({
       />
       {marcado && (
         <p className="mt-0.5 text-xs text-texto-tenue">
-          {actor ? `${actor.nombres} ${actor.apellidos}` : 'Registro anterior · autor sin identificar'}
+          {actor ? puesto(actor) : 'Registro anterior · autor sin identificar'}
           {cuando ? ` · ${fecha(cuando)}` : ''}
         </p>
       )}

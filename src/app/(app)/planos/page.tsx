@@ -13,6 +13,7 @@ import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
+import { verificacionPorMarcar } from '@/lib/datos/ficha-ot'
 import { esDiaDeTaller } from '@/lib/datos/reportes-diarios'
 import { codigosPausadosDeMiArea, etapasAbiertasDeMiArea, responsablesDeEtapas, type EtapaAbiertaDelArea } from '@/lib/datos/tiempos-entrega'
 import {
@@ -107,7 +108,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   // o en otra pestaña estorbaría. Solo en día de taller.
   const reportaSuArea = puede(perfil, 'reporte_diario.registrar') && !cualquierArea
   const conBandeja = reportaSuArea && !q && !vista
-  const [limite, responsables, planos, todasLasEtapas, dxf, ots, codigosConocidos, todasLasAreas, hayTaller, abiertasDelArea, pausados] = await Promise.all([
+  const [limite, responsables, planos, todasLasEtapas, dxf, ots, codigosConocidos, todasLasAreas, hayTaller, abiertasDelArea, pausados, porVerificar] = await Promise.all([
     limitePorVencer(),
     responsablesDeEtapas(null),
     planosDeCodigo(null),
@@ -141,6 +142,14 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
           return null
         })
       : Promise.resolve(new Set<string>()),
+    // Supervisión de Producción y de Maestranza dan el V°B° de los pasos de la
+    // ficha desde el código (2026-11-29): la tarjeta del código que tiene pasos
+    // lleva a ellos y dice cuántos esperan el suyo. Vacío para los demás; si no
+    // se pudo leer, la página abre sin el botón.
+    verificacionPorMarcar().catch((e: unknown) => {
+      console.error('Planos y etapas: no se pudo contar la verificación por marcar.', e)
+      return new Map<string, { pasos: number; porMarcar: number }>()
+    }),
   ])
   const misAreas = todasLasAreas.filter((a) => puedeHojaDeArea(perfil, a.id))
 
@@ -157,16 +166,27 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   for (const p of planos) de(p.codigo).planos.push(p)
   for (const e of todasLasEtapas) if (e.area_id !== null && puedeHojaDeArea(perfil, e.area_id)) de(e.codigo).etapas.push(e)
   for (const d of dxf) de(d.codigo).dxf.push(d)
+  // La verificación de la ficha llega con el trabajo del área ya terminado: el
+  // código que espera el V°B° de este supervisor sigue en «Por hacer» hasta que
+  // lo dé, aunque su área no tenga planos ni etapas en él. Si no, «Te toca»
+  // llevaba aquí y el código estaba en «Terminados» (auditoría, 2026-11-29).
+  const porMarcarEn = (codigo: string) => porVerificar.get(codigo)?.porMarcar ?? 0
+  for (const [codigo, v] of porVerificar) if (v.porMarcar > 0) de(codigo)
 
   // Un código con solo planos anulados no le deja nada al área.
   const codigos = [...delCodigo.entries()]
-    .filter(([codigo, c]) => (c.etapas.length > 0 || c.dxf.length > 0 || c.planos.some((p) => !p.anulado_en)) && (buscado(codigo) || buscadoPorOt(codigo)))
+    .filter(([codigo, c]) => (c.etapas.length > 0 || c.dxf.length > 0 || c.planos.some((p) => !p.anulado_en) || porMarcarEn(codigo) > 0) && (buscado(codigo) || buscadoPorOt(codigo)))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  // Primero lo que ya corre; después lo que todavía no tiene fecha.
-  const abiertos = [...codigos.filter(([, c]) => enMarcha(c)), ...codigos.filter(([, c]) => porHacer(c) && !enMarcha(c))]
+  // Primero lo que ya corre; después lo que todavía no tiene fecha; al final, lo
+  // que solo espera el V°B° de la verificación.
+  const abiertos = [
+    ...codigos.filter(([, c]) => enMarcha(c)),
+    ...codigos.filter(([, c]) => porHacer(c) && !enMarcha(c)),
+    ...codigos.filter(([codigo, c]) => !porHacer(c) && porMarcarEn(codigo) > 0),
+  ]
   // Lo último que se terminó, arriba.
   const terminados = codigos
-    .filter(([, c]) => !porHacer(c))
+    .filter(([codigo, c]) => !porHacer(c) && porMarcarEn(codigo) === 0)
     .map(([codigo, c]) => [codigo, c, terminadoEn(c)] as const)
     .sort((a, b) => (a[2] < b[2] ? 1 : a[2] > b[2] ? -1 : 0))
     .map(([codigo, c]) => [codigo, c] as const)
@@ -272,9 +292,22 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                   descripcion={deQueOt(codigo, ots.get(codigo))}
                   acciones={
                     // Lo que Diseño puso en la lista y lo que las áreas pidieron por RQ para este código.
-                    <EnlaceBoton href={enlaceSeguimientoCodigo(codigo, 'materiales')} variante="secundario" tamano="sm">
-                      Materiales y pedidos
-                    </EnlaceBoton>
+                    <div className="flex flex-wrap gap-2">
+                      {(porVerificar.get(codigo)?.pasos ?? 0) > 0 && (
+                        <EnlaceBoton
+                          href={`/seguimiento/codigo?${new URLSearchParams({ codigo, vista: 'verificacion' })}#seccion-elegida`}
+                          variante="secundario"
+                          tamano="sm"
+                        >
+                          {porVerificar.get(codigo)?.porMarcar
+                            ? `Verificación (${porVerificar.get(codigo)?.porMarcar} por marcar)`
+                            : 'Verificación'}
+                        </EnlaceBoton>
+                      )}
+                      <EnlaceBoton href={enlaceSeguimientoCodigo(codigo, 'materiales')} variante="secundario" tamano="sm">
+                        Materiales y pedidos
+                      </EnlaceBoton>
+                    </div>
                   }
                 />
                 <TarjetaCuerpo className="space-y-4">

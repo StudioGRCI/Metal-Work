@@ -34,6 +34,17 @@ import {
 } from './acciones-actividades'
 import { CargarCronograma, EstadoDelCronograma } from './cargar-cronograma'
 
+/**
+ * Quién observó, por su puesto (`revisado_por_nombre`): desde la 20261026160000
+ * las hojas no las revisa Administración, y el aviso no puede darlo por hecho.
+ * Si fueron dos puestos distintos, o no se sabe, lo dice sin nombrar a nadie.
+ */
+function quienObservo(reportes: { revisado_por_nombre: string | null }[]): string {
+  const puestos = new Set(reportes.map((r) => r.revisado_por_nombre?.trim() || ''))
+  const [unico] = [...puestos]
+  return puestos.size === 1 && unico ? `${unico} observó` : 'Observaron'
+}
+
 function Error_({ texto }: { texto: string | null }) {
   if (!texto) return null
   return (
@@ -124,7 +135,7 @@ export function ActividadesDeOrden({
       {observadosMios.length > 0 && (
         <div className="rounded-[var(--radius-base)] border border-peligro/30 bg-peligro-suave px-4 py-3" role="status">
           <p className="text-xs font-semibold text-peligro">
-            Administración observó {observadosMios.length === 1 ? 'un reporte tuyo' : `${observadosMios.length} reportes tuyos`}: corrígelo{observadosMios.length === 1 ? '' : 's'} y vuelve{observadosMios.length === 1 ? '' : 'n'} a la cola.
+            {quienObservo(observadosMios)} {observadosMios.length === 1 ? 'un reporte tuyo' : `${observadosMios.length} reportes tuyos`}: corrígelo{observadosMios.length === 1 ? '' : 's'} y vuelve{observadosMios.length === 1 ? '' : 'n'} a la cola.
           </p>
           <ul className="mt-1 space-y-1">
             {observadosMios.map((r) => (
@@ -387,7 +398,7 @@ export function ActividadesDeOrden({
         <Tarjeta>
           <TarjetaCabecera
             titulo="Diario de la unidad"
-            ayuda="Lo reportado día por día, lo más reciente arriba, con la revisión de Administración."
+            ayuda="Lo reportado día por día, lo más reciente arriba, con su revisión."
             acciones={
               aprueba &&
               diario.some((r) => r.revision === 'PENDIENTE') && (
@@ -442,6 +453,7 @@ export function ActividadesDeOrden({
                               tope: 100 - (Number(r.acumulado_pct ?? 0) - Number(r.avance_pct)),
                             }}
                             observacion={r.revision === 'OBSERVADO' ? r.observacion : null}
+                            observadoPor={r.revisado_por_nombre}
                             destacado={r.revision === 'OBSERVADO'}
                           />
                         )}
@@ -678,6 +690,7 @@ function AccionesActividad({
                 tope: 100 - (Number(actividad.avance_pct) - Number(deHoy.avance_pct)),
               }}
               observacion={deHoy.revision === 'OBSERVADO' ? deHoy.observacion : null}
+              observadoPor={deHoy.revisado_por_nombre}
               etiqueta="Corregir el de hoy"
               destacado={deHoy.revision === 'OBSERVADO'}
             />
