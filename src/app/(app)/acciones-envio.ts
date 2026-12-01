@@ -368,6 +368,10 @@ async function queQuedo(supabase: Cliente, clave: ClaveDelEnvio, id: string, yo:
         }
       )
     }
+    case 'evidencia_informe': {
+      const { data } = await supabase.from('informe_mensual_archivos').select('descripcion, subido_por').eq('id', id).maybeSingle()
+      return data && { por: data.subido_por, lo: dicho('La evidencia', 'Las evidencias', 'otra', `«${data.descripcion}»`) }
+    }
     case 'reporte_averia': {
       const { data } = await supabase.from('averias').select('numero, registrado_por').eq('id', id).maybeSingle()
       return data && { por: data.registrado_por, lo: dicho('El reporte', 'Los reportes', 'otro', data.numero) }

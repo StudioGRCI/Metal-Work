@@ -67,6 +67,9 @@ export const CLAVES_DEL_ENVIO = [
   // Las funciones y objetivos de cada área (informes mensuales, entrega 1): reabrir
   // tras «No llegó la respuesta» no registra dos veces el mismo objetivo.
   'objetivo_area',
+  // La evidencia del informe mensual del jefe (entrega 2): reabrir tras «No llegó la
+  // respuesta» no suma dos veces el mismo archivo.
+  'evidencia_informe',
 ] as const
 
 export type ClaveDelEnvio = (typeof CLAVES_DEL_ENVIO)[number]
