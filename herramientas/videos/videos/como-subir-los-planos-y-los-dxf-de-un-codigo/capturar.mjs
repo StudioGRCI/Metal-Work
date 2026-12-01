@@ -6,7 +6,7 @@
  *
  * Sobre un banco recién preparado: parte del código de la OT 0006-2026 de la
  * demostración, que llega sin planos ni DXF. Es el primero de la cadena de
- * Diseño; después van `como-armar-las-etapas-de-un-codigo`,
+ * Diseño; después van las etapas Habilitado y Ensamblaje con fecha,
  * `como-armar-la-lista-de-materiales-y-fijar-la-merma` y
  * `como-recibir-el-plano-y-marcar-las-etapas-de-mi-area`.
  *

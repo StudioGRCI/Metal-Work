@@ -6,7 +6,7 @@
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-recibir-el-plano-y-marcar-las-etapas-de-mi-area/capturar.mjs horizontal
  *
  * Antes, el banco recién preparado y, sobre él, `como-subir-los-planos-y-los-dxf-de-un-codigo`
- * y `como-armar-las-etapas-de-un-codigo` (y, si se quiere, el de materiales): parte del
+ * y las etapas Habilitado y Ensamblaje con fecha (y, si se quiere, el de materiales): parte del
  * código de la OT 0006-2026 con el plano 001 por recibir y la etapa Habilitado
  * con fecha. Si el plano ya está recibido, se detiene y lo dice.
  *

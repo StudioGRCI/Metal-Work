@@ -5,7 +5,7 @@
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-armar-la-lista-de-materiales-y-fijar-la-merma/capturar.mjs horizontal
  *
  * Antes, el banco recién preparado y, sobre él, `como-subir-los-planos-y-los-dxf-de-un-codigo`
- * y `como-armar-las-etapas-de-un-codigo`: parte del código de la OT 0006-2026
+ * y las etapas Habilitado y Ensamblaje con fecha: parte del código de la OT 0006-2026
  * con su plano 001 y sin lista de materiales. Si ya la tiene, se detiene y lo dice.
  *
  * En cámara, Diseño agrega materiales del catálogo de la demostración a la lista

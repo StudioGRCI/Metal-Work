@@ -80,8 +80,8 @@ preparado, porque al final de la captura esa OT ya tiene código.
 
 La cadena de Diseño sale del código de la OT 0006-2026, que en la demostración
 nace sin nada de Diseño: primero `como-subir-los-planos-y-los-dxf-de-un-codigo`
-(plano 001 a Maestranza y dos DXF), después `como-armar-las-etapas-de-un-codigo`
-(Habilitado y Ensamblaje con fecha), después
+(plano 001 a Maestranza y dos DXF), después las etapas Habilitado y Ensamblaje
+con fecha (las crea RR. HH.; su video sale con ese cambio), después
 `como-armar-la-lista-de-materiales-y-fijar-la-merma` y al final
 `como-recibir-el-plano-y-marcar-las-etapas-de-mi-area` (el supervisor de
 Maestranza recibe el plano 001 y empieza Habilitado). `como-llenar-el-informe-semanal`
