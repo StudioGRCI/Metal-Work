@@ -154,9 +154,11 @@ export async function abrir({ video, formato, cuenta, montosInventados = [], tap
   async function tomar(nombre, resaltes = {}, { arriba } = {}) {
     const primero = Object.values(resaltes).map((lugar) => lugar.cenido ?? lugar)[0]
     if (arriba) {
+      // Debajo de la barra (76 px); al pie de la página, hasta donde llega: restar
+      // la barra después de tocar fondo dejaba fuera lo de abajo.
       await arriba.evaluate((el) => {
-        el.scrollIntoView({ block: 'start' })
-        window.scrollBy(0, -76)
+        const tope = document.documentElement.scrollHeight - window.innerHeight
+        window.scrollTo(0, Math.max(0, Math.min(tope, el.getBoundingClientRect().top + window.scrollY - 76)))
       })
     } else if (primero) await primero.scrollIntoViewIfNeeded()
     // Lo que la pantalla trae y un video no muestra (el RUC del cliente de demostración) sale borroso, como se tapa en cualquier video.

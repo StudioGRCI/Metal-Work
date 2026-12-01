@@ -1,0 +1,106 @@
+{
+  "id": "como-recibir-el-plano-y-marcar-las-etapas-de-mi-area",
+  "tarea": "Cómo recibir el plano y marcar las etapas de mi área",
+  "puesto": "Supervisor de área",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Planos y etapas, Marcar recibido, Diseño, Habilitado, Maestranza, subetapa, Agregar subetapa, Empezó, Marcar empezada, En proceso.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Recibe el plano **y marca tu avance**",
+      "frases": ["Con un toque, Diseño sabe que tienes el plano, y Gerencia ve tu avance."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["¿Te llegó el plano?", "¿En qué va tu etapa?"],
+      "ahora": { "captura": "07-en-proceso", "resalte": ["estado", "real"], "puntos": ["Plano recibido", "Etapa en proceso, con fecha"] },
+      "frases": [
+        "Antes, Diseño llamaba para saber si te llegó el plano, y nadie sabía en qué iba tu etapa.",
+        "Ahora lo marcas tú, y queda la fecha real."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira los planos por recibir",
+      "tomas": [
+        { "captura": "01-planos", "resalte": "entrada" },
+        { "captura": "01-planos", "resalte": "porRecibir", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Planos y etapas.",
+        "Arriba, toca Con planos por recibir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ábrelo y márcalo recibido",
+      "tomas": [
+        { "captura": "02-plano", "resalte": ["plano", "pdf"] },
+        { "captura": "02-plano", "resalte": "nota", "desdeFrase": 1 },
+        { "captura": "02-plano", "resalte": "recibir", "desdeFrase": 2 },
+        { "captura": "03-recibido", "resalte": "recibido", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "Abre el PDF del plano.",
+        "Lee la nota que dejó Diseño.",
+        "Toca Marcar recibido.",
+        "Queda quién lo recibió y cuándo, y Diseño se entera."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Divide la etapa en subetapas",
+      "tomas": [
+        { "captura": "04-subetapa", "resalte": ["nombre", "fechas"] },
+        { "captura": "04-subetapa", "resalte": "agregar", "desdeFrase": 1 },
+        { "captura": "05-subetapas", "resalte": ["primera", "segunda"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "En la etapa de tu área, toca Subetapa: ponle nombre, inicio y fecha comprometida.",
+        "Toca Agregar subetapa.",
+        "Repite según el material que vas a procesar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuando empieces, marca Empezó",
+      "tomas": [
+        { "captura": "06-empezo", "resalte": ["fecha", "marcar"] }
+      ],
+      "frases": [
+        "Cuando empieces, toca Empezó. Revisa la fecha y marca empezada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La etapa queda en proceso",
+      "tomas": [{ "captura": "07-en-proceso", "resalte": ["estado", "real"] }],
+      "frases": [
+        "La etapa queda en proceso, con su fecha real. Al terminar, marca Terminó."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Diseño sabe que llegó", "Tu avance se ve solo"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque nadie trabaja con un plano que no recibió.",
+        "Y tu avance se ve sin que tengas que reportarlo por teléfono."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Marca recibido el plano", "Agrega tus subetapas", "Marca cuando empiezas"],
+      "frases": [
+        "En resumen.",
+        "Uno: marca recibido el plano.",
+        "Dos: agrega las subetapas de tu área.",
+        "Tres: marca cuándo empiezas y cuándo terminas."
+      ]
+    }
+  ]
+}

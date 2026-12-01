@@ -1,0 +1,108 @@
+{
+  "id": "como-subir-los-planos-y-los-dxf-de-un-codigo",
+  "tarea": "Cómo subir los planos y los DXF de un código",
+  "puesto": "Diseño e Ingeniería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Diseño, Planos, DXF, PDF, Maestranza, Producción, código interno, Cargar plano, Cargar DXF, Por recibir, supervisor.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "El plano llega al taller **con su aviso**",
+      "frases": ["Subes el plano una vez, y el supervisor del área recibe el aviso al momento."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Planos por correo o en USB", "Nadie sabe cuál es el último"],
+      "ahora": { "captura": "06-por-recibir", "resalte": "plano", "puntos": ["Cada plano en su código", "El área sabe que le toca"] },
+      "frases": [
+        "Un plano que se manda por correo se pierde, o se corta con una versión vieja.",
+        "Aquí cada plano queda en su código, y el área sabe que le toca."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca el código sin planos",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "fila", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Planos y filtra los que no tienen.",
+        "Cada fila dice qué le falta a la unidad. Ábrela."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Llena los datos del plano",
+      "tomas": [
+        { "captura": "02-plano", "resalte": ["numero", "nombre"] },
+        { "captura": "02-plano", "resalte": "area", "desdeFrase": 1 },
+        { "captura": "03-peso", "resalte": "peso", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Escribe el número y el nombre del plano.",
+        "Elige a qué área va: Maestranza, Producción o Acabados.",
+        "Y cuánto de la unidad representa, para medir su avance."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el PDF y cárgalo",
+      "tomas": [
+        { "captura": "03-peso", "resalte": ["pdf", "observacion"] },
+        { "captura": "04-cargar", "resalte": "cargar", "desdeFrase": 1 },
+        { "captura": "05-aviso", "resalte": "aviso", "desdeFrase": 2 },
+        { "captura": "06-por-recibir", "resalte": "porRecibir", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "Elige el PDF ya revisado, y anota lo que el área tiene que saber.",
+        "Toca Cargar plano.",
+        "Al supervisor del área le llega el aviso.",
+        "El plano queda por recibir, hasta que él lo marque."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube los DXF para el corte",
+      "tomas": [
+        { "captura": "07-dxf", "resalte": ["que", "archivos"] },
+        { "captura": "08-dxf-cargado", "resalte": ["aviso", "envio"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En la pestaña DXF, di qué traen y elige los archivos.",
+        "Al cargarlos, Maestranza y Producción los pueden descargar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira lo que falta entregar",
+      "tomas": [{ "captura": "09-entrega", "resalte": "entrega" }],
+      "frases": [
+        "Arriba, Lo que Diseño entrega marca lo que ya cumpliste y lo que falta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Un solo plano vigente", "El área se entera sola"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque el taller corta con el plano vigente, no con uno viejo.",
+        "Y no tienes que avisarle a nadie: el sistema lo hace por ti."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre el código", "Carga el plano con su área", "Sube los DXF"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el código en Planos.",
+        "Dos: carga el plano con su área y su porcentaje.",
+        "Tres: sube los DXF para el corte."
+      ]
+    }
+  ]
+}
