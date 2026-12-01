@@ -1,6 +1,6 @@
 /**
  * Las funciones (MOF) y los objetivos mensuales de cada área (migración
- * 20261201100000, plan de informes mensuales, entrega 1). Lo que no es
+ * 20261201200000, plan de informes mensuales, entrega 1). Lo que no es
  * consulta: los nombres de cada valor, cómo se dice una meta y en qué mes está
  * cada renglón. Las reglas las pone la base; esto solo las nombra.
  */

@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 -- Las funciones (MOF) y los objetivos mensuales de cada área (migración
--- 20261201100000, entrega 1 del plan de informes mensuales). Cada puesto con su
+-- 20261201200000, entrega 1 del plan de informes mensuales). Cada puesto con su
 -- rol real y `set local role authenticated`: RR. HH. registra, corrige y retira;
 -- el administrador mira y no cambia; Gerencia consulta; el jefe del área lee
 -- solo las suyas; otro puesto no lee nada. Todo se deshace al final.

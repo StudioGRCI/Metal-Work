@@ -70,7 +70,7 @@ returns boolean language sql immutable set search_path to 'public' as $$
   select coalesce(upper(btrim(p_codigo)) not in ('GGE', 'TIC', 'SAP'), false);
 $$;
 comment on function public.area_tiene_objetivos(text) is
-  'Si un área lleva funciones y objetivos mensuales: todas menos Gerencia General (aprueba los informes), TI / Soporte (la cuenta del administrador del sistema) y Servicios de apoyo (la bolsa de los RQ, sin jefe que informe). Decisión 1 del plan de informes mensuales, migración 20261201100000.';
+  'Si un área lleva funciones y objetivos mensuales: todas menos Gerencia General (aprueba los informes), TI / Soporte (la cuenta del administrador del sistema) y Servicios de apoyo (la bolsa de los RQ, sin jefe que informe). Decisión 1 del plan de informes mensuales, migración 20261201200000.';
 revoke all on function public.area_tiene_objetivos(text) from public, anon;
 grant execute on function public.area_tiene_objetivos(text) to authenticated;
 
@@ -80,7 +80,7 @@ returns date language sql stable set search_path to 'public' as $$
   select date_trunc('month', now() at time zone 'America/Lima')::date;
 $$;
 comment on function public.mes_en_curso_lima() is
-  'El día 1 del mes en curso en Lima. Migración 20261201100000.';
+  'El día 1 del mes en curso en Lima. Migración 20261201200000.';
 revoke all on function public.mes_en_curso_lima() from public, anon;
 grant execute on function public.mes_en_curso_lima() to authenticated;
 
@@ -121,7 +121,7 @@ create table if not exists public.area_objetivos (
         and retirado_por is not null and retirado_en is not null))
 );
 comment on table public.area_objetivos is
-  'Las funciones (MOF) y los objetivos mensuales de cada área, con el mes desde el que rigen y, si se retiraron, desde cuándo y por qué. Los registra Recursos Humanos; el jefe del área los presenta en su informe mensual. No se borran. Migración 20261201100000.';
+  'Las funciones (MOF) y los objetivos mensuales de cada área, con el mes desde el que rigen y, si se retiraron, desde cuándo y por qué. Los registra Recursos Humanos; el jefe del área los presenta en su informe mensual. No se borran. Migración 20261201200000.';
 
 -- La pantalla lee por área, en su orden. Cumple (a) y (b): no hay índice que
 -- empiece por area_id, y cada consulta filtra por área.
@@ -144,7 +144,7 @@ returns boolean language sql stable security definer set search_path to 'public'
     false);
 $$;
 comment on function public.puede_ver_objetivos_del_area(uuid) is
-  'Quién lee las funciones y objetivos de un área: Recursos Humanos, Gerencia General, el administrador y el jefe de esa área (su cuenta responsable). Migración 20261201100000.';
+  'Quién lee las funciones y objetivos de un área: Recursos Humanos, Gerencia General, el administrador y el jefe de esa área (su cuenta responsable). Migración 20261201200000.';
 revoke all on function public.puede_ver_objetivos_del_area(uuid) from public, anon;
 grant execute on function public.puede_ver_objetivos_del_area(uuid) to authenticated;
 
@@ -287,7 +287,7 @@ begin
 end;
 $$;
 comment on function public.rrhh_registrar_objetivo_area(uuid, uuid, text, text, text, numeric, text, text, numeric, date) is
-  'Recursos Humanos registra una función (MOF) o un objetivo mensual de un área, desde el mes en curso o uno siguiente. El id es el del envío: el mismo envío repetido devuelve lo que ya quedó. Exige rrhh.objetivos sin el atajo del administrador. Migración 20261201100000.';
+  'Recursos Humanos registra una función (MOF) o un objetivo mensual de un área, desde el mes en curso o uno siguiente. El id es el del envío: el mismo envío repetido devuelve lo que ya quedó. Exige rrhh.objetivos sin el atajo del administrador. Migración 20261201200000.';
 revoke all on function public.rrhh_registrar_objetivo_area(uuid, uuid, text, text, text, numeric, text, text, numeric, date) from public, anon;
 grant execute on function public.rrhh_registrar_objetivo_area(uuid, uuid, text, text, text, numeric, text, text, numeric, date) to authenticated;
 
@@ -330,7 +330,7 @@ begin
 end;
 $$;
 comment on function public.rrhh_corregir_objetivo_area(uuid, text, text, numeric, text, text, numeric) is
-  'Recursos Humanos corrige el texto, el indicador, la meta o el peso de una función u objetivo que no se retiró. El cambio queda en audit_log; el informe de cada mes guarda los valores con que se presentó. Migración 20261201100000.';
+  'Recursos Humanos corrige el texto, el indicador, la meta o el peso de una función u objetivo que no se retiró. El cambio queda en audit_log; el informe de cada mes guarda los valores con que se presentó. Migración 20261201200000.';
 revoke all on function public.rrhh_corregir_objetivo_area(uuid, text, text, numeric, text, text, numeric) from public, anon;
 grant execute on function public.rrhh_corregir_objetivo_area(uuid, text, text, numeric, text, text, numeric) to authenticated;
 
@@ -374,6 +374,6 @@ begin
 end;
 $$;
 comment on function public.rrhh_retirar_objetivo_area(uuid, date, text) is
-  'Recursos Humanos retira una función u objetivo desde un mes (el en curso o uno siguiente), con motivo; queda en el historial. Retirarlo desde su mismo mes de inicio es «nunca rigió». Migración 20261201100000.';
+  'Recursos Humanos retira una función u objetivo desde un mes (el en curso o uno siguiente), con motivo; queda en el historial. Retirarlo desde su mismo mes de inicio es «nunca rigió». Migración 20261201200000.';
 revoke all on function public.rrhh_retirar_objetivo_area(uuid, date, text) from public, anon;
 grant execute on function public.rrhh_retirar_objetivo_area(uuid, date, text) to authenticated;

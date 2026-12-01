@@ -1,6 +1,6 @@
 /**
  * Las funciones (MOF) y los objetivos mensuales de cada área (informes
- * mensuales, entrega 1, migración 20261201100000), con la cuenta de cada puesto,
+ * mensuales, entrega 1, migración 20261201200000), con la cuenta de cada puesto,
  * en monitor y en teléfono:
  *
  *  - RR. HH. lo encuentra en su menú, ve las áreas con su responsable y su
