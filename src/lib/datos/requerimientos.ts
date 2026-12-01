@@ -94,6 +94,10 @@ export type RequerimientoListado = {
   /** Lo que no salió del kardex cuando Almacén lo entregó con faltante, y por qué. */
   faltante_al_entregar: string | null
   motivo_del_faltante: string | null
+  /** Cuándo Requerimientos validó el pedido del área; vacío en el que registró Requerimientos y en el pedido por validar (migración 20261201100000). */
+  validado_en: string | null
+  /** Lo que Requerimientos anotó al validarlo. */
+  nota_validacion: string | null
   revision_stock_en: string | null
   en_atencion_en: string | null
   listo_en_almacen_en: string | null
@@ -121,7 +125,7 @@ export type OpcionCatalogo = { id: string; codigo: string; nombre: string }
 export type AreaParaRequerimiento = OpcionCatalogo & { requerimiento: string }
 
 const SELECT_RQ =
-  'id, numero, tipo, area_id, creado_por, codigo_interno, para_el_area, justificacion, fecha_requerida, estado, motivo_anulacion, nota_almacen, nota_logistica, nota_entrega, faltante_al_entregar, motivo_del_faltante, revision_stock_en, en_atencion_en, listo_en_almacen_en, entregado_en, creado_en, area:areas(nombre), lineas:requerimiento_lineas(id, item, descripcion, cantidad, cantidad_en_stock, sin_salida_al_entregar, material_id, material_nuevo, recompra_de, material:materiales(codigo, descripcion, unidad_pendiente), unidad:unidades_medida(codigo), categoria:categorias_material(nombre), orden_compra:ordenes_compra_materiales(id, numero, referencia, aprobacion, fecha_estimada))'
+  'id, numero, tipo, area_id, creado_por, codigo_interno, para_el_area, justificacion, fecha_requerida, estado, motivo_anulacion, nota_almacen, nota_logistica, nota_entrega, faltante_al_entregar, motivo_del_faltante, validado_en, nota_validacion, revision_stock_en, en_atencion_en, listo_en_almacen_en, entregado_en, creado_en, area:areas(nombre), lineas:requerimiento_lineas(id, item, descripcion, cantidad, cantidad_en_stock, sin_salida_al_entregar, material_id, material_nuevo, recompra_de, material:materiales(codigo, descripcion, unidad_pendiente), unidad:unidades_medida(codigo), categoria:categorias_material(nombre), orden_compra:ordenes_compra_materiales(id, numero, referencia, aprobacion, fecha_estimada))'
 
 /**
  * Cuántos RQ en camino (por entregar) se necesitan entre esas fechas, con los
@@ -157,10 +161,15 @@ export async function contarRequerimientosAbiertos(opciones: {
  * `area`, los que pidió esa área (el supervisor ve primero los de la suya); con
  * `codigo`, los de ese código interno. Con `conEntregado`, también lo que ya
  * salió del almacén de cada insumo: lo pintan la lista de RQ y la bandeja.
+ * Con `sinPedidos`, sin el pedido que Requerimientos todavía valida: Almacén y
+ * quien compra no lo atienden (migración 20261201100000). Con `soloPedidos`,
+ * solo esos: la bandeja «Por validar» de Requerimientos.
  */
 export async function cargarRequerimientos(
   opciones: {
     soloAbiertos?: boolean
+    sinPedidos?: boolean
+    soloPedidos?: boolean
     tipo?: 'OPERACION' | 'ADMINISTRACION'
     id?: string
     /** Solo estos RQ: los que esperan el visto de Diseño, por ejemplo. */
@@ -180,6 +189,8 @@ export async function cargarRequerimientos(
   const supabase = await createClient()
   let consulta = supabase.from('requerimientos').select(SELECT_RQ)
   if (opciones.soloAbiertos) consulta = consulta.in('estado', [...ESTADOS_RQ_ABIERTOS])
+  if (opciones.sinPedidos) consulta = consulta.neq('estado', 'PEDIDO')
+  if (opciones.soloPedidos) consulta = consulta.eq('estado', 'PEDIDO')
   if (opciones.tipo) consulta = consulta.eq('tipo', opciones.tipo)
   if (opciones.id) consulta = consulta.eq('id', opciones.id)
   if (opciones.ids) consulta = consulta.in('id', opciones.ids)
@@ -247,6 +258,8 @@ export async function cargarRequerimientos(
       nota_entrega: r.nota_entrega,
       faltante_al_entregar: r.faltante_al_entregar,
       motivo_del_faltante: r.motivo_del_faltante,
+      validado_en: r.validado_en,
+      nota_validacion: r.nota_validacion,
       revision_stock_en: r.revision_stock_en,
       en_atencion_en: r.en_atencion_en,
       listo_en_almacen_en: r.listo_en_almacen_en,

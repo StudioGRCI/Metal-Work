@@ -29,6 +29,8 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { REGISTRAR_RQ } from './pedido-de-area.mjs'
+
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
@@ -314,7 +316,7 @@ let registroId = null
     `con SISTEMA ELECTRICO salen sus ${electricos} insumos, también los de «Sistema eléctrico» (${electricas.length})`)
   await v.getByRole('listbox').getByRole('option').first().click()
   await v.locator('[id^="rq-cant-"]').first().fill('2')
-  await v.getByRole('button', { name: 'Registrar y mandar a Almacén' }).click()
+  await v.getByRole('button', { name: REGISTRAR_RQ }).click()
   await pagina.locator('[role="status"]').filter({ hasText: /RQ/ }).first().waitFor({ timeout: 20000 }).catch(() => {})
   const rqs = await consulta(
     `select r.numero, r.codigo_interno, c.nombre as categoria from public.requerimientos r

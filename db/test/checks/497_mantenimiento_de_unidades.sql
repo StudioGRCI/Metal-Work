@@ -202,10 +202,20 @@ select public.emitir_requerimiento(pg_temp.id('rq1'), 'OPERACION', pg_temp.area(
 select public.emitir_requerimiento(pg_temp.id('rq1'), 'OPERACION', pg_temp.area('MNT'), 'OT 9497-2026',
   'Grasa para el engrase de la unidad', null, pg_temp.lineas(2));
 select test.afirmar(
-  (select count(*) = 1 and bool_and(estado = 'POR_ATENDER' and tipo = 'OPERACION' and creado_por = pg_temp.id('mnt')
+  (select count(*) = 1 and bool_and(estado = 'PEDIDO' and tipo = 'OPERACION' and creado_por = pg_temp.id('mnt')
                                     and area_id = pg_temp.area('MNT') and public.normalizar_codigo_interno(codigo_interno) = 'OT 9497-2026')
      from public.requerimientos where id = pg_temp.id('rq1')),
-  '3. Mantenimiento registró el RQ de operación de su área con el N.º de la OT, y quedó por atender en Almacén');
+  '3. Mantenimiento registró el RQ de operación de su área con el N.º de la OT, como pedido para Requerimientos');
+-- Requerimientos lo valida y pasa a Almacén (20261201100000).
+reset role;
+select pg_temp.como('req');
+set local role authenticated;
+select public.validar_requerimiento(pg_temp.id('rq1'), null);
+select test.afirmar((select estado = 'POR_ATENDER' from public.requerimientos where id = pg_temp.id('rq1')),
+  '3. Requerimientos lo validó y quedó por atender en Almacén');
+reset role;
+select pg_temp.como('mnt');
+set local role authenticated;
 select test.debe_fallar(format($q$select public.emitir_requerimiento(%L, 'OPERACION', %L, 'OT 9497-2026', 'Grasa pedida para Producción', null, %L)$q$,
                                pg_temp.id('rq2'), pg_temp.area('PRD'), pg_temp.lineas(1)),
                         '3. no registra un RQ para otra área', 'de otra área');
@@ -350,6 +360,10 @@ select pg_temp.como('sup');
 set local role authenticated;
 select public.emitir_requerimiento(pg_temp.id('rq5'), 'OPERACION', pg_temp.area('PRD'), 'OT 9497-2026',
   'Soldadura para el apoyo en el chasis', null, pg_temp.lineas(3));
+reset role;
+select pg_temp.como('req');
+set local role authenticated;
+select public.validar_requerimiento(pg_temp.id('rq5'), null);
 reset role;
 -- Un sustento y una corrección en cada RQ, por debajo: aquí se prueba quién los lee.
 do $$

@@ -30,6 +30,7 @@ import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
 import { escribirCodigo } from './campo-codigo.mjs'
+import { REGISTRAR_RQ } from './pedido-de-area.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -98,7 +99,7 @@ async function registrar(pagina, { area, codigo, justificacion, insumos }) {
     await ventana.locator('[id^="rq-cant-"]').nth(i).fill(String(cantidad))
     await ventana.locator('[id^="rq-cat-"]').nth(i).selectOption({ index: 1 })
   }
-  await ventana.getByRole('button', { name: 'Registrar y mandar a Almacén' }).click()
+  await ventana.getByRole('button', { name: REGISTRAR_RQ }).click()
   await pagina.locator('[role="status"]').filter({ hasText: /\S/ }).first().waitFor({ timeout: 20000 })
   const aviso = await pagina.locator('[role="status"]').filter({ hasText: /\S/ }).first().innerText()
   return { aviso, numero: (aviso.match(/RQA?-\d{4}-\d{4}/) ?? [''])[0] }

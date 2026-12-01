@@ -1,8 +1,9 @@
 -- El supervisor registra el RQ de cada unidad de su área (migración
 -- 20261120300000), pedido de supervisión de Acabados el 20/11/2026.
 --
---   1. El supervisor de Acabados registra un RQ de operación para su área,
---      y le llega a Almacén como cualquier otro.
+--   1. El supervisor de Acabados registra un RQ de operación para su área:
+--      es un pedido que Requerimientos valida, y entonces le llega a Almacén
+--      como cualquier otro (20261201100000).
 --   2. No registra para otra área, ni un RQ de Administración.
 --   3. Corrige y anula los suyos; no los que registró Requerimientos para su
 --      área, ni los del supervisor de otra área.
@@ -80,9 +81,20 @@ select public.emitir_requerimiento(pg_temp.id('rq1'), 'OPERACION', pg_temp.id('a
   'Pintura para el acabado de la unidad de prueba', null, pg_temp.lineas(4));
 select public.emitir_requerimiento(pg_temp.id('rq2'), 'OPERACION', pg_temp.id('area_acb'), 'PLANTA',
   'Pintura para retoques generales del área', null, pg_temp.lineas(1));
-select test.afirmar((select count(*) = 2 and bool_and(estado = 'POR_ATENDER' and creado_por = pg_temp.id('acb'))
+-- Desde la 20261201100000 el RQ del supervisor es un pedido: Requerimientos lo valida y pasa a Almacén.
+select test.afirmar((select count(*) = 2 and bool_and(estado = 'PEDIDO' and creado_por = pg_temp.id('acb'))
                        from public.requerimientos where id in (pg_temp.id('rq1'), pg_temp.id('rq2'))),
-                    '1. el supervisor de Acabados registró dos RQ de su área y quedaron por atender en Almacén');
+                    '1. el supervisor de Acabados registró dos RQ de su área y quedaron como pedido para Requerimientos');
+reset role;
+select pg_temp.como('req');
+set local role authenticated;
+select public.validar_requerimiento(pg_temp.id('rq1'), null), public.validar_requerimiento(pg_temp.id('rq2'), null);
+select test.afirmar((select count(*) = 2 and bool_and(estado = 'POR_ATENDER')
+                       from public.requerimientos where id in (pg_temp.id('rq1'), pg_temp.id('rq2'))),
+                    '1. Requerimientos validó los dos y quedaron por atender en Almacén');
+reset role;
+select pg_temp.como('acb');
+set local role authenticated;
 select test.afirmar((select numero like 'RQ-%' or numero ~ '^[0-9]' from public.requerimientos where id = pg_temp.id('rq1')),
                     '1. el RQ del supervisor lleva número de la serie de operación');
 
@@ -138,8 +150,8 @@ select test.afirmar((select estado = 'ANULADO' and anulado_por = pg_temp.id('acb
 select test.afirmar((select estado = 'POR_ATENDER' and justificacion = 'Pintura que pidió Acabados por teléfono'
                        from public.requerimientos where id = pg_temp.id('rq4')),
                     '3. el RQ de Requerimientos quedó como estaba');
-select test.afirmar((select estado = 'POR_ATENDER' from public.requerimientos where id = pg_temp.id('rq6')),
-                    '3. el RQ del supervisor de Maestranza quedó como estaba');
+select test.afirmar((select estado = 'PEDIDO' from public.requerimientos where id = pg_temp.id('rq6')),
+                    '3. el RQ del supervisor de Maestranza quedó como estaba (un pedido para Requerimientos)');
 
 -- Requerimientos sí anula el del supervisor: lleva todos los de operación.
 select pg_temp.como('req');

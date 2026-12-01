@@ -45,6 +45,8 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { REGISTRAR_RQ } from './pedido-de-area.mjs'
+
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
@@ -243,7 +245,7 @@ let numero = ''
   await pagina.locator('[role="option"]').filter({ hasText: MATERIAL }).first().click()
   await v.locator('input[type="number"]').first().fill('15')
   const antes = (await uno(`select count(*)::int as n from public.requerimientos where justificacion = $1`, [`Aceite para la unidad del banco ${sufijo}`])).n
-  await v.getByRole('button', { name: 'Registrar y mandar a Almacén' }).click()
+  await v.getByRole('button', { name: REGISTRAR_RQ }).click()
   await pagina.waitForTimeout(1500)
   const despues = (await uno(`select count(*)::int as n from public.requerimientos where justificacion = $1`, [`Aceite para la unidad del banco ${sufijo}`])).n
   comprobar(despues === antes && (await v.isVisible()), 'con «volvo y la placa» escrito y sin elegir, el RQ no se registra')
@@ -261,7 +263,7 @@ let numero = ''
     `debajo dice de qué unidad es y avisa la variante («${elegido}»)`)
   comprobar(!(await campo.evaluate((e) => e.validity.customError)), 'con el código elegido, nada para el envío')
 
-  await v.getByRole('button', { name: 'Registrar y mandar a Almacén' }).click()
+  await v.getByRole('button', { name: REGISTRAR_RQ }).click()
   await pagina.locator('[role="status"]').filter({ hasText: /\S/ }).first().waitFor({ timeout: 20000 })
   numero = ((await pagina.locator('[role="status"]').filter({ hasText: /\S/ }).first().innerText()).match(/RQ-\d{4}-\d{4}/) ?? [''])[0]
   const rq = await uno(`select codigo_interno from public.requerimientos where numero = $1`, [numero])

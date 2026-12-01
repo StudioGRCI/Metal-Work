@@ -11,7 +11,8 @@
  *   2. Registra el del área con un insumo del catálogo que hay en el almacén:
  *      en la base queda de operación, de Producción, con PLANTA, marcado
  *      `para_el_area` y a su nombre. Su tarjeta dice «Gasto operativo».
- *   3. Almacén lo recibe en Atención con la misma insignia y registra la
+ *   3. Requerimientos lo valida (desde la 20261201100000 nace como pedido) y
+ *      Almacén lo recibe en Atención con la misma insignia y registra la
  *      salida desde el enlace: la ventana dice que va a PLANTA como gasto
  *      operativo, no ofrece elegir vehículo ni código, y en la base la salida
  *      queda con PLANTA, sin unidad ni OT.
@@ -27,6 +28,8 @@ import { join } from 'node:path'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
+
+import { REGISTRAR_RQ, validarElPedido } from './pedido-de-area.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -133,7 +136,7 @@ for (const ancho of [390, 1440]) {
     await pagina.keyboard.type(insumo.codigo)
     await pagina.getByRole('option').filter({ hasText: insumo.codigo }).first().click()
     await ventana.locator('[id^="rq-cant-"]').first().fill('2')
-    const enviar = ventana.getByRole('button', { name: 'Registrar y mandar a Almacén' })
+    const enviar = ventana.getByRole('button', { name: REGISTRAR_RQ })
     await enviar.click()
     // Un segundo toque mientras envía no debe registrar otro.
     await enviar.click({ timeout: 800 }).catch(() => {})
@@ -162,6 +165,10 @@ for (const ancho of [390, 1440]) {
   await contexto.close()
 }
 if (!rqId) throw new Error('No se registró el RQ del área: lo demás no tiene qué mirar.')
+// Desde la 20261201100000 el RQ de un área nace como pedido y no le llega a
+// Almacén hasta que Requerimientos lo valida (lo prueba con clic
+// probar-rq-pasa-por-requerimientos.mjs): aquí se valida para seguir.
+comprobar(await validarElPedido(consulta, numero), `el ${numero} nace como pedido y Requerimientos lo valida`)
 
 // La tarjeta, con la cuenta de Producción, a 390 y 1440.
 for (const ancho of [390, 1440]) {

@@ -207,6 +207,8 @@ type Frases = {
 
 const PASOS_DEL_REQUERIMIENTO: Record<string, Frases> = {
   REGISTRO: { hecho: 'Registrado', falta: 'Registro', nota: (area) => `Para ${area}` },
+  // El pedido de un área pasa primero por Requerimientos (migración 20261201100000).
+  VALIDACION: { hecho: 'Requerimientos validó el pedido', falta: 'Validación de Requerimientos' },
   SUSTENTO: {
     hecho: 'Sustentó lo que se pasa del metrado',
     falta: 'Sustento de lo que se pasa del metrado',
@@ -230,6 +232,7 @@ const PASOS_DEL_REQUERIMIENTO: Record<string, Frases> = {
 
 /** Qué se espera de quien tiene el RQ. `oc` es la orden de compra del insumo más atrasado, si ya va en una. */
 const ESPERAS_DEL_REQUERIMIENTO: Record<string, (oc: string | null) => string> = {
+  VALIDACION: () => 'Valida el pedido del área: lo pasa a Almacén, lo corrige o lo rechaza.',
   SUSTENTO: () => 'Falta que sustente lo que se pasa del metrado de Diseño.',
   VISTO_DISENO: () => 'Revisa el sustento de lo que se pasa del metrado.',
   REVISION_STOCK: () => 'Revisa si hay stock.',

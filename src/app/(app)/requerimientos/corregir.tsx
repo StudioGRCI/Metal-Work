@@ -31,10 +31,13 @@ export function CorregirRequerimiento({
   rq,
   materiales,
   codigos,
+  valida = false,
 }: {
   rq: RequerimientoListado
   materiales: MaterialParaRequerimiento[]
   codigos: CodigoParaElegir[] | null
+  /** Quien corrige valida los pedidos (Requerimientos): lo validado sigue cambiando para él. */
+  valida?: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   // Lo que respondió la base al corregir, con a quién le llegó el aviso: la ventana se cierra y queda dicho aquí.
@@ -64,6 +67,7 @@ export function CorregirRequerimiento({
         {abierta && (
           <Formulario
             rq={rq}
+            valida={valida}
             materiales={materiales}
             codigos={codigos}
             alTerminar={(mensaje) => {
@@ -84,11 +88,13 @@ export function CorregirRequerimiento({
 
 function Formulario({
   rq,
+  valida,
   materiales,
   codigos,
   alTerminar,
 }: {
   rq: RequerimientoListado
+  valida: boolean
   materiales: MaterialParaRequerimiento[]
   codigos: CodigoParaElegir[] | null
   alTerminar: (mensaje: string | null) => void
@@ -114,8 +120,11 @@ function Formulario({
       materiales.map((m) => ({ valor: m.id, etiqueta: m.descripcion, detalle: detalleDelMaterial(m) })),
     [materiales],
   )
-  // El material cambia mientras Almacén no revisó; nada cambia en un insumo que ya va en una OC viva.
-  const cambiaMaterial = rq.estado === 'POR_ATENDER'
+  // El material cambia mientras Almacén no revisó (también en el pedido que Requerimientos
+  // todavía valida); nada cambia en un insumo que ya va en una OC viva.
+  // Lo que Requerimientos ya validó no cambia de material sin él (migración 20261201100000).
+  const validadoPorOtro = Boolean(rq.validado_en) && !valida
+  const cambiaMaterial = (rq.estado === 'PEDIDO' || rq.estado === 'POR_ATENDER') && !validadoPorOtro
   const enCompra = (item: number) => {
     const l = rq.lineas.find((x) => x.item === item)
     return Boolean(l?.orden_compra && !l.compra_rechazada)
@@ -156,16 +165,24 @@ function Formulario({
       <input type="hidden" name="cambios" value={JSON.stringify(cambios)} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo etiqueta="Código interno" htmlFor={`rq-corr-codigo-${rq.id}`} requerido ayuda="El de la unidad, o el N.º de la OT de mantenimiento o garantía. Busca por el código, la OT, la placa o la marca.">
-          <EntradaCodigoInterno
-            id={`rq-corr-codigo-${rq.id}`}
-            requerido
-            valor={codigo}
-            onChange={setCodigo}
-            aceptadoInicial={rq.codigo_interno}
-            codigos={codigos}
-            fijos={fijos}
-            vetados={vetados}
-          />
+          {validadoPorOtro ? (
+            // Requerimientos lo validó para esta unidad: no pasa a otra sin él (la base tampoco lo deja).
+            <p id={`rq-corr-codigo-${rq.id}`} className="text-sm text-texto" data-codigo-validado>
+              <span className="font-mono">{rq.codigo_interno}</span>
+              <span className="block text-xs text-texto-suave">Requerimientos ya lo validó para este código: no cambia.</span>
+            </p>
+          ) : (
+            <EntradaCodigoInterno
+              id={`rq-corr-codigo-${rq.id}`}
+              requerido
+              valor={codigo}
+              onChange={setCodigo}
+              aceptadoInicial={rq.codigo_interno}
+              codigos={codigos}
+              fijos={fijos}
+              vetados={vetados}
+            />
+          )}
           {dejaDeSerDelArea && (
             <p className="text-xs text-aviso" data-deja-de-ser-del-area>
               Con otro código deja de ser gasto operativo del área: lo que salga para él se carga a esa unidad.
@@ -222,7 +239,9 @@ function Formulario({
                   <p className="text-xs text-texto-suave">
                     {fijo
                       ? `Va en la ${original.orden_compra}: se corrige la orden de compra.`
-                      : 'Almacén ya revisó el stock: el material no cambia.'}
+                      : validadoPorOtro
+                        ? 'Requerimientos ya validó el pedido: el material no cambia y la cantidad solo puede bajar.'
+                        : 'Almacén ya revisó el stock: el material no cambia.'}
                   </p>
                 </div>
               )}
@@ -232,6 +251,7 @@ function Formulario({
                   type="number"
                   inputMode="decimal"
                   min="0.001"
+                  max={validadoPorOtro ? original.cantidad : undefined}
                   step="0.001"
                   value={l.cantidad}
                   onChange={(e) => cambiar({ cantidad: e.target.value })}
