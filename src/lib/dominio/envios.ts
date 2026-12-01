@@ -64,6 +64,9 @@ export const CLAVES_DEL_ENVIO = [
   // Su expediente (entrega 2): reabrir tras «No llegó la respuesta» no sube dos veces el mismo archivo ni anota dos veces la misma gestión.
   'archivo_tramite',
   'gestion_tramite',
+  // Las funciones y objetivos de cada área (informes mensuales, entrega 1): reabrir
+  // tras «No llegó la respuesta» no registra dos veces el mismo objetivo.
+  'objetivo_area',
 ] as const
 
 export type ClaveDelEnvio = (typeof CLAVES_DEL_ENVIO)[number]

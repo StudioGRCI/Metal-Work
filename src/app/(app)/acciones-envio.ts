@@ -356,6 +356,18 @@ async function queQuedo(supabase: Cliente, clave: ClaveDelEnvio, id: string, yo:
       const { data } = await supabase.from('tramite_gestiones').select('fecha, registrado_por').eq('id', id).maybeSingle()
       return data && { por: data.registrado_por, lo: dicho('La gestión', 'Las gestiones', 'otra', `del ${fecha(data.fecha)}`) }
     }
+    case 'objetivo_area': {
+      const { data } = await supabase.from('area_objetivos').select('tipo, descripcion, registrado_por').eq('id', id).maybeSingle()
+      return (
+        data && {
+          por: data.registrado_por,
+          lo:
+            data.tipo === 'OBJETIVO'
+              ? dicho('El objetivo', 'Los objetivos', 'otro', `«${data.descripcion}»`)
+              : dicho('La función', 'Las funciones', 'otra', `«${data.descripcion}»`),
+        }
+      )
+    }
     case 'reporte_averia': {
       const { data } = await supabase.from('averias').select('numero, registrado_por').eq('id', id).maybeSingle()
       return data && { por: data.registrado_por, lo: dicho('El reporte', 'Los reportes', 'otro', data.numero) }

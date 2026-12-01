@@ -59,6 +59,7 @@ import {
   ShieldCheck,
   Stamp,
   Tag,
+  Target,
   Timer,
   TrendingUp,
   Truck,
@@ -691,6 +692,9 @@ export const NAVEGACION = [
       { titulo: 'Costeo por código', ruta: '/rrhh/costeo', icono: Calculator, permiso: 'rrhh.personal', descripcion: 'Horas de cada persona por código interno y lo que cuestan', disponible: true },
       { titulo: 'Pagos de la oficina', ruta: '/rrhh/pagos-oficina', icono: Wallet, permiso: 'rrhh.personal', descripcion: 'Lo que se le paga a cada persona de la oficina, semana, quincena o mes', disponible: true },
       { titulo: 'Observaciones', ruta: '/rrhh/observaciones', icono: MessageSquareWarning, permiso: ['rrhh.personal', 'asistencia.ver'], descripcion: 'Observaciones, amonestaciones y suspensiones del personal', disponible: true },
+      // Las funciones (MOF) y los objetivos mensuales de cada área (informes mensuales,
+      // entrega 1, migración 20261201200000): los registra RR. HH.; Gerencia consulta.
+      { titulo: 'Funciones y objetivos', ruta: '/rrhh/objetivos', icono: Target, permiso: ['rrhh.objetivos', 'rrhh.objetivos_ver'], descripcion: 'Lo que cada área hace según el MOF y los objetivos que mide cada mes', disponible: true },
       { titulo: 'Planillas', ruta: '/rrhh', icono: UserCog, permiso: 'rrhh.ver_planillas', descripcion: 'Planillas del mes y su distribución por unidad', disponible: true },
     ],
   },
@@ -1047,6 +1051,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           '/planilla-diaria',
           '/rrhh/observaciones',
           '/rrhh/tiempos-de-entrega',
+          // Las funciones y objetivos de cada área (informes mensuales, entrega 1), en consulta.
+          '/rrhh/objetivos',
         ],
       },
       // Los reportes de seguridad, las charlas (Plan 15) y las inspecciones de calidad (A.1),
@@ -1200,6 +1206,10 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // RR. HH. no entraba a 760 px. Es trabajo de fin de mes y se abre solo si
       // la pantalla que se abre está dentro.
       { titulo: 'Planillas y costeo', pliegue: 'plegado', rutas: ['/rrhh', '/rrhh/costeo', '/rrhh/pagos-oficina'] },
+      // Las funciones (MOF) y los objetivos de cada área, de los que sale el
+      // informe mensual de cada jefe (StudioGRCI, 2026-12-01). Plegado como el de
+      // arriba: con un grupo más abierto, el menú no entra a 760 px.
+      { titulo: 'Informes de las áreas', pliegue: 'plegado', rutas: ['/rrhh/objetivos'] },
     ],
     telefono: ['/reportes-diarios', '/planilla-diaria', '/rrhh/personal', '/rrhh/asistencia'],
   },
