@@ -1,0 +1,104 @@
+{
+  "id": "como-armar-la-lista-de-materiales-y-fijar-la-merma",
+  "tarea": "Cómo armar la lista de materiales y fijar la merma",
+  "puesto": "Diseño e Ingeniería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gestión de materiales, catálogo, plancha, ángulo, Agregar a la lista, merma, Fijar merma, Guardar merma, Logística, almacén, costeo, OT.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Lo que lleva la unidad, **antes de comprar**",
+      "frases": ["Con tu lista, Logística sabe qué comprar y el costeo sabe cuánto se pierde."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Cada área pide a ojo", "La merma no se cuenta"],
+      "ahora": { "captura": "04-lista", "resalte": "lista", "puntos": ["La lista de la unidad", "Y su merma fijada"] },
+      "frases": [
+        "Sin lista, cada área pide a ojo y nadie sabe si sobra o falta.",
+        "Con ella, lo comprado y lo salido del almacén se comparan contra lo que dijo Diseño."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el código sin lista",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "fila", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Gestión de materiales y filtra los que no tienen lista.",
+        "Abre el código de la unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca el material en el catálogo",
+      "tomas": [{ "captura": "02-buscar", "resalte": ["buscar", "opcion"] }],
+      "frases": [
+        "Escribe parte del nombre o del código, y elige el material del catálogo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Di cuánto y de qué plano sale",
+      "tomas": [
+        { "captura": "03-linea", "resalte": ["cantidad", "plano"] },
+        { "captura": "03-linea", "resalte": "observacion", "desdeFrase": 1 },
+        { "captura": "03-linea", "resalte": "agregar", "desdeFrase": 2 },
+        { "captura": "04-lista", "resalte": "lista", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "Pon la cantidad y el plano del que sale.",
+        "Si hace falta, anota para qué va.",
+        "Toca Agregar a la lista.",
+        "Repite con cada material, y la lista de la unidad queda completa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En la OT, toca «Fijar merma»",
+      "tomas": [{ "captura": "05-merma", "resalte": ["merma", "fijar"] }],
+      "frases": [
+        "La merma se fija en la orden: en su pestaña Materiales, toca Fijar merma."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el porcentaje y cómo se evaluó",
+      "tomas": [
+        { "captura": "06-ventana", "resalte": ["porcentaje", "motivo"] },
+        { "captura": "06-ventana", "resalte": "guardar", "desdeFrase": 1 },
+        { "captura": "07-fijada", "resalte": "merma", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Pon el porcentaje que se pierde al cortar y armar, y cómo lo evaluaste.",
+        "Toca Guardar merma.",
+        "Queda quién la fijó y cuándo, y el costeo la aplica."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Se compra lo que hace falta", "El costo incluye lo que se pierde"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque se compra lo que la unidad lleva, ni más ni menos.",
+        "Y el costo real incluye lo que se pierde en el corte."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Busca en el catálogo", "Agrega cada material", "Fija la merma en la OT"],
+      "frases": [
+        "En resumen.",
+        "Uno: busca el material en el catálogo.",
+        "Dos: agrega cada uno con su cantidad.",
+        "Tres: fija la merma en la orden de trabajo."
+      ]
+    }
+  ]
+}
