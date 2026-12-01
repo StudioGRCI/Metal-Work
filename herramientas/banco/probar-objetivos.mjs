@@ -17,7 +17,7 @@
  * Pone como responsables de Almacén y Logística a sus cuentas del banco (lo que
  * el administrador hace en Configuración). Lo registrado se queda: no se borra.
  *
- * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE, BANCO_CHROMIUM.
+ * Variables: BANCO_CLAVE, BANCO_CORREO, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE, BANCO_CHROMIUM.
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,7 +29,7 @@ const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
-const ADMIN = process.env.BANCO_CORREO ?? 'studiogrci@gmail.com'
+const ADMIN = process.env.BANCO_CORREO
 const CUENTAS = {
   rrhh: 'rrhh.local@metalwork.test',
   gerencia: 'gerencia.local@metalwork.test',
@@ -37,8 +37,8 @@ const CUENTAS = {
   logistica: 'logistica.local@metalwork.test',
   ventas: 'ventas.local@metalwork.test',
 }
-if (!CLAVE) {
-  console.error('Falta BANCO_CLAVE.')
+if (!CLAVE || !ADMIN) {
+  console.error('Faltan BANCO_CLAVE o BANCO_CORREO (la cuenta del administrador del banco).')
   process.exit(1)
 }
 mkdirSync(CAPTURAS, { recursive: true })
@@ -144,6 +144,7 @@ const sello = Date.now().toString().slice(-5)
 const OBJ1 = `Atender a tiempo los requerimientos de las áreas (${sello})`
 const OBJ2 = `Mantener el inventario cuadrado con el sistema (${sello})`
 const FUN1 = `Recibir, guardar y entregar los materiales con su documento (${sello})`
+const FUN2 = `Llevar el kardex de cada material al día (${sello})`
 
 // ============================================================ 1. RR. HH. registra
 {
@@ -201,12 +202,27 @@ const FUN1 = `Recibir, guardar y entregar los materiales con su documento (${sel
   await pagina.getByRole('button', { name: 'Agregar función' }).click()
   v = ventanaDe(pagina)
   comprobar(!(await v.getByLabel(/Meta del mes/).count()), '[RR. HH.] la función no pide meta')
+  // Puros espacios: el rechazo se dice junto al campo y el cursor va ahí.
+  await v.getByLabel('Función').fill('          ')
+  await v.getByRole('button', { name: 'Registrar' }).click()
+  const enElCampo = await hasta(
+    () => v.getByLabel('Función').evaluate((e) => ({ invalido: e.getAttribute('aria-invalid'), foco: document.activeElement === e })),
+    (x) => x.invalido === 'true' && x.foco,
+    8000,
+  )
+  comprobar(enElCampo.invalido === 'true' && enElCampo.foco, `[RR. HH.] el rechazo se dice en su campo, con el cursor ahí (${JSON.stringify(enElCampo)})`)
   await v.getByLabel('Función').fill(FUN1)
   await v.getByRole('button', { name: 'Registrar' }).click()
   await hasta(() => v.isVisible(), (x) => !x)
   const f1 = await hasta(() => renglones(FUN1), (x) => x.length > 0)
   comprobar(f1.length === 1 && f1[0].meta === null, '[RR. HH.] la función queda sin medida')
-  const detalle = await aparece(pagina, (t) => t.includes(FUN1))
+  await aparece(pagina, (t) => t.includes(FUN1))
+  await pagina.getByRole('button', { name: 'Agregar función' }).click()
+  v = ventanaDe(pagina)
+  await v.getByLabel('Función').fill(FUN2)
+  await v.getByRole('button', { name: 'Registrar' }).click()
+  await hasta(() => v.isVisible(), (x) => !x)
+  const detalle = await aparece(pagina, (t) => t.includes(FUN2))
   comprobar(/Al menos 95 %/.test(detalle) && /Como máximo 3 unidades/.test(detalle), '[RR. HH.] las metas se leen con su sentido')
   comprobar(/suman 100 %\./.test(detalle), '[RR. HH.] los pesos suman 100 %')
   await captura(pagina, 'objetivos-rrhh-almacen-1440.png')
@@ -230,8 +246,8 @@ const FUN1 = `Recibir, guardar y entregar los materiales con su documento (${sel
   await hasta(() => v.isVisible(), (x) => !x)
   const f2 = await hasta(() => renglones(FUN1), (x) => x[0]?.retirado_desde !== null)
   comprobar(f2[0]?.retirado_desde !== null, '[RR. HH.] retira la función')
-  const conRetirados = await aparece(pagina, (t) => /Retirados \(\d+\)/.test(t))
-  comprobar(/Retirados \(\d+\)/.test(conRetirados), '[RR. HH.] lo retirado pasa a «Retirados»')
+  const conRetirados = await aparece(pagina, (t) => /Retirados \(\d+\)/.test(t) && !t.includes(FUN1))
+  comprobar(/Retirados \(\d+\)/.test(conRetirados) && !conRetirados.includes(FUN1), '[RR. HH.] lo retirado deja la tabla y pasa a «Retirados»')
 
   await ir(pagina, `${BASE}/rrhh/objetivos`)
   const fila2 = limpio(await pagina.locator('tr', { hasText: 'Almacén' }).first().innerText())

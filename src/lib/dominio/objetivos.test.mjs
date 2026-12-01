@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { menuDe } from '../navegacion.ts'
-import { areaTieneObjetivos, momentoDelRenglon } from './objetivos.ts'
+import { RECHAZO, areaTieneObjetivos, campoDelRechazo, momentoDelRenglon } from './objetivos.ts'
 
 test('Gerencia General y TI no llevan objetivos; las demás sí (gemelo de area_tiene_objetivos)', () => {
   assert.equal(areaTieneObjetivos('GGE'), false)
@@ -19,6 +19,10 @@ test('cada renglón está en su mes: rige, por empezar o retirado', () => {
   assert.equal(momentoDelRenglon({ vigente_desde: '2026-12-01', retirado_desde: '2027-01-01' }, mes), 'rige')
   // Retirado desde su mismo mes: nunca rigió.
   assert.equal(momentoDelRenglon({ vigente_desde: '2026-12-01', retirado_desde: '2026-12-01' }, mes), 'retirado')
+  // Iba a empezar en enero y se retiró desde enero: nunca rigió, ya es retirado.
+  assert.equal(momentoDelRenglon({ vigente_desde: '2027-01-01', retirado_desde: '2027-01-01' }, mes), 'retirado')
+  // Empieza en enero y se retira desde marzo: todavía por empezar.
+  assert.equal(momentoDelRenglon({ vigente_desde: '2027-01-01', retirado_desde: '2027-03-01' }, mes), 'por_empezar')
 })
 
 test('«Funciones y objetivos» está en el menú de RR. HH. y en la consulta de Gerencia, no en el de un jefe', () => {
@@ -26,4 +30,13 @@ test('«Funciones y objetivos» está en el menú de RR. HH. y en la consulta de
   assert.ok(rutas(['rrhh.objetivos', 'rrhh.personal'], 'RECURSOS_HUMANOS').includes('/rrhh/objetivos'))
   assert.ok(rutas(['rrhh.objetivos_ver', 'asistencia.ver'], 'GERENTE').includes('/rrhh/objetivos'))
   assert.ok(!rutas(['almacen.ver', 'almacen.recibir'], 'ALMACENERO').includes('/rrhh/objetivos'))
+})
+
+test('cada rechazo de la acción sabe de qué campo es; el de la base, de ninguno', () => {
+  assert.equal(campoDelRechazo(RECHAZO.descripcionCorta), 'descripcion')
+  assert.equal(campoDelRechazo(RECHAZO.metaPorcentaje), 'meta')
+  assert.equal(campoDelRechazo(RECHAZO.peso), 'peso')
+  assert.equal(campoDelRechazo(RECHAZO.motivoCorto), 'motivo')
+  assert.equal(campoDelRechazo('El área no lleva objetivos.'), null)
+  assert.equal(campoDelRechazo(null), null)
 })

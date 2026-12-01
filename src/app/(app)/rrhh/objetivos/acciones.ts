@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
-import { SENTIDOS_META, TIPOS_OBJETIVO, UNIDADES_META } from '@/lib/dominio/objetivos'
+import { RECHAZO, SENTIDOS_META, TIPOS_OBJETIVO, UNIDADES_META } from '@/lib/dominio/objetivos'
 import { editaComoRrhh, exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -26,14 +26,14 @@ const numero = (mensaje: string) =>
 
 /** Lo que mide un objetivo; la función no lleva nada de esto y se manda vacío. */
 const medida = z.object({
-  indicador: z.string().min(3, 'Escribe cómo se mide el objetivo, en al menos 3 caracteres.').max(300, 'El indicador pasa de 300 caracteres.'),
-  meta: numero('La meta es un número de 0 para arriba, con hasta dos decimales.'),
-  unidad: z.enum(UNIDADES_META, { message: 'Elige en qué se mide la meta.' }),
-  sentido: z.enum(SENTIDOS_META, { message: 'Elige si se busca llegar a la meta o no pasarla.' }),
-  peso: numero('El peso va de 1 a 100.').refine((v) => v >= 1 && v <= 100, 'El peso va de 1 a 100.'),
+  indicador: z.string().min(3, RECHAZO.indicadorCorto).max(300, RECHAZO.indicadorLargo),
+  meta: numero(RECHAZO.meta),
+  unidad: z.enum(UNIDADES_META, { message: RECHAZO.unidad }),
+  sentido: z.enum(SENTIDOS_META, { message: RECHAZO.sentido }),
+  peso: numero(RECHAZO.peso).refine((v) => v >= 1 && v <= 100, RECHAZO.peso),
 })
 
-const descripcion = z.string().min(5, 'Escribe la función u objetivo en al menos 5 caracteres.').max(500, 'Pasa de 500 caracteres.')
+const descripcion = z.string().min(5, RECHAZO.descripcionCorta).max(500, RECHAZO.descripcionLarga)
 
 function leerMedida(tipo: string, formulario: FormData) {
   if (tipo !== 'OBJETIVO') return { ok: true as const, valor: null }
@@ -45,13 +45,13 @@ function leerMedida(tipo: string, formulario: FormData) {
     peso: dato(formulario, 'peso'),
   })
   if (!r.success) return { ok: false as const, error: r.error.issues[0]?.message ?? 'Revisa el objetivo.' }
-  if (r.data.unidad === 'PORCENTAJE' && r.data.meta > 100) return { ok: false as const, error: 'Una meta en porcentaje va de 0 a 100.' }
+  if (r.data.unidad === 'PORCENTAJE' && r.data.meta > 100) return { ok: false as const, error: RECHAZO.metaPorcentaje }
   return { ok: true as const, valor: r.data }
 }
 
-function alDia(codigo: string) {
+// La lista y cada área son la misma ruta (`?area=`): se pone al día entera.
+function alDia() {
   revalidatePath('/rrhh/objetivos')
-  revalidatePath(`/rrhh/objetivos?area=${codigo}`)
 }
 
 /** Registra una función del MOF o un objetivo del mes de un área. Mismo permiso que `rrhh_registrar_objetivo_area`. */
@@ -97,7 +97,7 @@ export async function registrarObjetivo(_previo: unknown, formulario: FormData):
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.id) return { ok: false, error: 'No quedó registrado. Recarga la pantalla.' }
 
-  alDia(d.area_codigo)
+  alDia()
   return { ok: true, mensaje: d.tipo === 'OBJETIVO' ? 'Objetivo registrado.' : 'Función registrada.' }
 }
 
@@ -137,7 +137,7 @@ export async function corregirObjetivo(_previo: unknown, formulario: FormData): 
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.id) return { ok: false, error: 'No se corrigió. Recarga la pantalla.' }
 
-  alDia(d.area_codigo)
+  alDia()
   return { ok: true, mensaje: 'Corregido.' }
 }
 
@@ -151,7 +151,7 @@ export async function retirarObjetivo(_previo: unknown, formulario: FormData): P
       id: z.guid(),
       area_codigo: z.string().regex(/^[A-Z]{3}$/),
       desde: z.string().regex(MES, 'Elige el mes desde el que deja de regir.'),
-      motivo: z.string().min(10, 'Cuenta por qué se retira, en al menos 10 caracteres.').max(500, 'El motivo pasa de 500 caracteres.'),
+      motivo: z.string().min(10, RECHAZO.motivoCorto).max(500, RECHAZO.motivoLargo),
     })
     .safeParse({
       id: dato(formulario, 'id'),
@@ -167,6 +167,6 @@ export async function retirarObjetivo(_previo: unknown, formulario: FormData): P
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.id) return { ok: false, error: 'No se retiró. Recarga la pantalla.' }
 
-  alDia(d.area_codigo)
+  alDia()
   return { ok: true, mensaje: 'Retirado. Queda en el historial con su motivo.' }
 }

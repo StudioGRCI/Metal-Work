@@ -168,7 +168,7 @@ declare n int;
 begin
   perform test.como_usuario(current_setting('prueba.admin')::uuid);
   set local role authenticated;
-  select count(*) into n from public.area_objetivos where area_id in (current_setting('prueba.alm')::uuid, current_setting('prueba.log')::uuid);
+  select count(*) into n from public.area_objetivos where area_id in (current_setting('prueba.alm')::uuid, current_setting('prueba.log')::uuid) and registrado_por = current_setting('prueba.rrhh')::uuid;
   perform test.afirmar(n = 3, 'el administrador lee las de todas las áreas');
   perform test.debe_fallar(
     format($q$select public.rrhh_registrar_objetivo_area(%L, %L, 'FUNCION', 'Lo escribe el administrador', null, null, null, null, null, %L)$q$,
@@ -183,7 +183,7 @@ declare n int;
 begin
   perform test.como_usuario(current_setting('prueba.gerencia')::uuid);
   set local role authenticated;
-  select count(*) into n from public.area_objetivos where area_id in (current_setting('prueba.alm')::uuid, current_setting('prueba.log')::uuid);
+  select count(*) into n from public.area_objetivos where area_id in (current_setting('prueba.alm')::uuid, current_setting('prueba.log')::uuid) and registrado_por = current_setting('prueba.rrhh')::uuid;
   perform test.afirmar(n = 3, 'Gerencia lee las de todas las áreas');
   perform test.debe_fallar(
     format($q$select public.rrhh_corregir_objetivo_area(%L, 'Gerencia corrige', 'Algo', 1, 'DIAS', 'MAS', 10)$q$, current_setting('prueba.obj')),
@@ -197,7 +197,7 @@ declare n int;
 begin
   perform test.como_usuario(current_setting('prueba.jefe')::uuid);
   set local role authenticated;
-  select count(*) into n from public.area_objetivos where area_id = current_setting('prueba.alm')::uuid;
+  select count(*) into n from public.area_objetivos where area_id = current_setting('prueba.alm')::uuid and registrado_por = current_setting('prueba.rrhh')::uuid;
   perform test.afirmar(n = 2, 'el jefe de Almacén lee las de su área');
   select count(*) into n from public.area_objetivos where area_id = current_setting('prueba.log')::uuid;
   perform test.afirmar(n = 0, 'el jefe de Almacén no lee las de Logística');
@@ -231,7 +231,7 @@ begin
   reset role;
   perform test.como_usuario(current_setting('prueba.ventas')::uuid);
   set local role authenticated;
-  select count(*) into n from public.area_objetivos where area_id = current_setting('prueba.alm')::uuid;
+  select count(*) into n from public.area_objetivos where area_id = current_setting('prueba.alm')::uuid and registrado_por = current_setting('prueba.rrhh')::uuid;
   perform test.afirmar(n = 2, 'el nuevo responsable las lee');
   reset role;
 end $$;

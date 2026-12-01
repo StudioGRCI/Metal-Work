@@ -35,13 +35,16 @@ function estadoDelArea(renglones: RenglonDeArea[], mes: string) {
   if (funciones === 0 && objetivos === 0) return { funciones, objetivos, peso, tono: 'neutro' as const, texto: 'Sin registrar' }
   if (objetivos === 0) return { funciones, objetivos, peso, tono: 'aviso' as const, texto: 'Sin objetivos' }
   if (peso !== 100) return { funciones, objetivos, peso, tono: 'aviso' as const, texto: `Pesos suman ${cantidad(peso)} %` }
+  if (funciones === 0) return { funciones, objetivos, peso, tono: 'aviso' as const, texto: 'Sin funciones' }
   return { funciones, objetivos, peso, tono: 'exito' as const, texto: 'Listo' }
 }
 
 function Responsable({ area }: { area: AreaConObjetivos }) {
   if (!area.responsable) {
     return (
-      <span className="text-aviso">
+      // Sin color: le pasa a casi todas las áreas hasta que el administrador
+      // asigne las cuentas, y un aviso en cada fila deja de avisar.
+      <span className="text-texto-tenue">
         Sin cuenta responsable{area.encargado ? ` (organigrama: ${area.encargado})` : ''}
       </span>
     )
@@ -60,13 +63,14 @@ export default async function PaginaObjetivos({ searchParams }: PageProps<'/rrhh
   const params = await searchParams
   const mes = mesDeLima(hoyLima())
 
-  const areas = await areasConObjetivos()
   const pedida = typeof params.area === 'string' ? params.area.toUpperCase() : null
+  // Sin área pedida hacen falta las dos lecturas: van a la vez.
+  const [areas, todos] = await Promise.all([areasConObjetivos(), pedida ? null : renglonesDeLasAreas()])
   const area = pedida ? areas.find((a) => a.codigo === pedida) : undefined
 
   if (area) return <DetalleDelArea area={area} mes={mes} registra={registra} />
 
-  const renglones = await renglonesDeLasAreas()
+  const renglones = todos ?? (await renglonesDeLasAreas())
   const porArea = new Map<string, RenglonDeArea[]>()
   for (const r of renglones) porArea.set(r.area_id, [...(porArea.get(r.area_id) ?? []), r])
   const estados = areas.map((a) => ({ area: a, ...estadoDelArea(porArea.get(a.id) ?? [], mes) }))
@@ -83,8 +87,8 @@ export default async function PaginaObjetivos({ searchParams }: PageProps<'/rrhh
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="Áreas"
-          descripcion="Toca un área para ver o registrar sus funciones y objetivos."
-          ayuda="«Listo» es un área con al menos un objetivo y con los pesos de sus objetivos sumando 100 %. Cuenta lo que rige este mes."
+          descripcion="Elige un área para ver o registrar sus funciones y objetivos."
+          ayuda="«Listo» es un área con al menos una función del MOF, al menos un objetivo y los pesos de sus objetivos sumando 100 %. Cuenta lo que rige este mes."
         />
         <Tabla>
           <TablaCabecera>
@@ -203,17 +207,17 @@ async function DetalleDelArea({ area, mes, registra }: { area: AreaConObjetivos;
             titulo="Objetivos del mes"
             descripcion={
               objetivos.length === 0
-                ? 'Lo que el área tiene que lograr cada mes, con su meta y su peso.'
+                ? undefined
                 : `Este mes los pesos suman ${cantidad(peso)} %${peso === 100 ? '.' : ': tienen que sumar 100 %.'}`
             }
-            ayuda="El % de logro del área sale de cada objetivo ponderado por su peso. Con «Al menos», más es mejor; con «Como máximo», menos es mejor."
+            ayuda="Lo que el área tiene que lograr cada mes, con su meta y su peso. El % de logro del área sale de cada objetivo ponderado por su peso. Con «Al menos», más es mejor; con «Como máximo», menos es mejor."
           />
           <Tabla apilada>
             <TablaCabecera>
               <tr>
                 <TH className="md:w-1/2">Objetivo</TH>
                 <TH data-rotulo="Meta">Meta</TH>
-                <TH className="text-right">Peso</TH>
+                <TH className="md:text-right">Peso</TH>
                 {registra && <TH className="md:w-56">Acciones</TH>}
               </tr>
             </TablaCabecera>
@@ -243,7 +247,7 @@ async function DetalleDelArea({ area, mes, registra }: { area: AreaConObjetivos;
                     <TD data-rotulo="Meta" className="whitespace-nowrap">
                       {r.meta !== null && r.unidad && r.sentido ? metaEnPalabras(r.meta, r.unidad, r.sentido) : '—'}
                     </TD>
-                    <TD data-rotulo="Peso" className="tabular text-right">
+                    <TD data-rotulo="Peso" className="tabular md:text-right">
                       {cantidad(r.peso ?? 0)} %
                     </TD>
                     {registra && <TD>{botones(r)}</TD>}
@@ -257,12 +261,12 @@ async function DetalleDelArea({ area, mes, registra }: { area: AreaConObjetivos;
         <Tarjeta className="overflow-hidden">
           <TarjetaCabecera
             titulo="Funciones del MOF"
-            descripcion="Lo que el área hace según el Manual de Organización y Funciones. En el informe, el jefe dice si cada una se cumplió."
+            ayuda="Lo que el área hace según el Manual de Organización y Funciones. En el informe, el jefe dice si cada una se cumplió."
           />
           <Tabla apilada>
             <TablaCabecera>
               <tr>
-                <TH className="w-10 text-right">N.º</TH>
+                <TH className="hidden w-10 text-right md:table-cell">N.º</TH>
                 <TH>Función</TH>
                 {registra && <TH className="md:w-56">Acciones</TH>}
               </tr>
@@ -277,9 +281,12 @@ async function DetalleDelArea({ area, mes, registra }: { area: AreaConObjetivos;
               ) : (
                 funciones.map((r, i) => (
                   <TR key={r.id}>
-                    <TD className="tabular text-right text-texto-suave">{i + 1}</TD>
+                    <TD className="tabular hidden text-right text-texto-suave md:table-cell">{i + 1}</TD>
                     <TD>
-                      <p className="text-pretty">{r.descripcion}</p>
+                      <p className="text-pretty">
+                        <span className="tabular text-texto-suave md:hidden">{i + 1}. </span>
+                        {r.descripcion}
+                      </p>
                       {vigencia(r).length > 0 && (
                         <p className="mt-1 flex flex-wrap gap-1">
                           {vigencia(r).map((v) => (

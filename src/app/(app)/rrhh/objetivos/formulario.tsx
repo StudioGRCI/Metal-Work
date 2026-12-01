@@ -8,8 +8,16 @@ import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
-import { SENTIDO_META, UNIDAD_META, type SentidoMeta, type TipoObjetivo, type UnidadMeta } from '@/lib/dominio/objetivos'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import {
+  campoDelRechazo,
+  SENTIDO_META,
+  UNIDAD_META,
+  type CampoDelRenglon,
+  type SentidoMeta,
+  type TipoObjetivo,
+  type UnidadMeta,
+} from '@/lib/dominio/objetivos'
+import { useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 
 import { corregirObjetivo, registrarObjetivo, retirarObjetivo } from './acciones'
 
@@ -28,14 +36,46 @@ type Valores = {
 
 const VACIO: Valores = { descripcion: '', indicador: null, meta: null, unidad: null, sentido: 'MAS', peso: null }
 
-/** Lo que se escribe de una función o de un objetivo. La función no se mide: solo su texto. */
-function CamposDelRenglon({ tipo, id, inicial, pesoDeLosDemas }: { tipo: TipoObjetivo; id: string; inicial: Valores; pesoDeLosDemas: number }) {
+const ID_DEL_CAMPO: Record<Exclude<CampoDelRenglon, 'motivo'>, string> = {
+  descripcion: 'desc',
+  indicador: 'ind',
+  meta: 'meta',
+  unidad: 'unidad',
+  sentido: 'sentido',
+  peso: 'peso',
+}
+
+/**
+ * Lo que se escribe de una función o de un objetivo. La función no se mide:
+ * solo su texto. El rechazo de un campo se dice junto a él y el cursor va ahí;
+ * el que no es de un campo lo dice el pie de la ventana.
+ */
+function CamposDelRenglon({
+  tipo,
+  id,
+  inicial,
+  pesoDeLosDemas,
+  error,
+  enviando,
+}: {
+  tipo: TipoObjetivo
+  id: string
+  inicial: Valores
+  pesoDeLosDemas: number
+  error: string | null
+  enviando: boolean
+}) {
   const objetivo = tipo === 'OBJETIVO'
   const [unidad, setUnidad] = useState<string>(inicial.unidad ?? '')
   const libre = Math.max(0, 100 - pesoDeLosDemas)
+  const campo = campoDelRechazo(error)
+  const de = (c: CampoDelRenglon) => (campo === c ? (error ?? undefined) : undefined)
+  useCursorAlRechazo(enviando, campo && campo !== 'motivo' ? error : null, () =>
+    campo && campo !== 'motivo' ? document.getElementById(`renglon-${ID_DEL_CAMPO[campo]}-${id}`) : null,
+  )
   return (
     <>
-      <Campo etiqueta={objetivo ? 'Objetivo' : 'Función'} htmlFor={`renglon-desc-${id}`} requerido>
+      <Campo etiqueta={objetivo ? 'Objetivo' : 'Función'} htmlFor={`renglon-desc-${id}`} requerido error={de('descripcion')}>
         <AreaTexto
           id={`renglon-desc-${id}`}
           name="descripcion"
@@ -58,6 +98,7 @@ function CamposDelRenglon({ tipo, id, inicial, pesoDeLosDemas }: { tipo: TipoObj
             htmlFor={`renglon-ind-${id}`}
             requerido
             ayuda="Lo que el jefe va a contar al cerrar el mes."
+            error={de('indicador')}
           >
             <Entrada
               id={`renglon-ind-${id}`}
@@ -66,11 +107,11 @@ function CamposDelRenglon({ tipo, id, inicial, pesoDeLosDemas }: { tipo: TipoObj
               minLength={3}
               maxLength={300}
               defaultValue={inicial.indicador ?? ''}
-              placeholder="Por ejemplo: RQ atendidos en 48 horas entre RQ recibidos"
+              placeholder="Por ejemplo: RQ atendidos en 48 h / RQ recibidos"
             />
           </Campo>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Campo etiqueta="Se busca" htmlFor={`renglon-sentido-${id}`} requerido>
+            <Campo etiqueta="Se busca" htmlFor={`renglon-sentido-${id}`} requerido error={de('sentido')}>
               <Seleccion id={`renglon-sentido-${id}`} name="sentido" required defaultValue={inicial.sentido ?? 'MAS'}>
                 {Object.entries(SENTIDO_META).map(([valor, etiqueta]) => (
                   <option key={valor} value={valor}>
@@ -79,7 +120,7 @@ function CamposDelRenglon({ tipo, id, inicial, pesoDeLosDemas }: { tipo: TipoObj
                 ))}
               </Seleccion>
             </Campo>
-            <Campo etiqueta="Se mide en" htmlFor={`renglon-unidad-${id}`} requerido>
+            <Campo etiqueta="Se mide en" htmlFor={`renglon-unidad-${id}`} requerido error={de('unidad')}>
               <Seleccion id={`renglon-unidad-${id}`} name="unidad" required value={unidad} onChange={(e) => setUnidad(e.target.value)}>
                 <option value="" disabled>
                   Elige la unidad
@@ -91,7 +132,7 @@ function CamposDelRenglon({ tipo, id, inicial, pesoDeLosDemas }: { tipo: TipoObj
                 ))}
               </Seleccion>
             </Campo>
-            <Campo etiqueta="Meta del mes" htmlFor={`renglon-meta-${id}`} requerido>
+            <Campo etiqueta="Meta del mes" htmlFor={`renglon-meta-${id}`} requerido error={de('meta')}>
               <Entrada
                 id={`renglon-meta-${id}`}
                 name="meta"
@@ -112,8 +153,9 @@ function CamposDelRenglon({ tipo, id, inicial, pesoDeLosDemas }: { tipo: TipoObj
               ayuda={
                 pesoDeLosDemas === 0
                   ? 'Los pesos de los objetivos del área suman 100.'
-                  : `Los demás objetivos del área ya pesan ${pesoDeLosDemas} %: quedan ${libre} %.`
+                  : `Los demás objetivos que rigen este mes ya pesan ${pesoDeLosDemas} %: quedan ${libre} %.`
               }
+              error={de('peso')}
             >
               <Entrada
                 id={`renglon-peso-${id}`}
@@ -173,7 +215,7 @@ export function AgregarRenglon({
         {objetivo ? <Target aria-hidden className="size-4" /> : <ListChecks aria-hidden className="size-4" />}
         {objetivo ? 'Agregar objetivo' : 'Agregar función'}
       </Boton>
-      <p role="status" className={aviso ? 'basis-full text-sm text-exito' : 'sr-only'}>
+      <p role="status" className={aviso ? 'order-last basis-full text-sm text-exito' : 'sr-only'}>
         {aviso}
       </p>
       <Ventana
@@ -243,7 +285,7 @@ function FormularioNuevo({
       <input type="hidden" name="area_id" value={area.id} />
       <input type="hidden" name="area_codigo" value={area.codigo} />
       <input type="hidden" name="tipo" value={tipo} />
-      <CamposDelRenglon tipo={tipo} id={id} inicial={VACIO} pesoDeLosDemas={pesoDeLosDemas} />
+      <CamposDelRenglon tipo={tipo} id={id} inicial={VACIO} pesoDeLosDemas={pesoDeLosDemas} error={error} enviando={enviando} />
       <Campo
         etiqueta="Rige desde"
         htmlFor={`renglon-desde-${id}`}
@@ -258,7 +300,7 @@ function FormularioNuevo({
           ))}
         </Seleccion>
       </Campo>
-      <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Registrar" />
+      <PieDeVentana error={campoDelRechazo(error) ? null : error} enviando={enviando} alCancelar={alCancelar} texto="Registrar" />
     </form>
   )
 }
@@ -279,7 +321,17 @@ export function CorregirRenglon({
 }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
-  const { alEnviar, enviando, error } = useEnvio(corregirObjetivo, () => setAbierta(false))
+  const [aviso, setAviso] = useState<string | null>(null)
+  // Corrige la fila que la pantalla muestra: la ventana se cierra con la fila
+  // ya al día (`corrige`); vuelta a abrir antes, traería lo de antes.
+  const { alEnviar, enviando, error } = useEnvio(
+    corregirObjetivo,
+    (r) => {
+      setAbierta(false)
+      setAviso(r.mensaje ?? 'Corregido.')
+    },
+    { corrige: true, documento: id },
+  )
   const objetivo = tipo === 'OBJETIVO'
   return (
     <>
@@ -289,6 +341,7 @@ export function CorregirRenglon({
         tamano="sm"
         aria-label={`Corregir ${objetivo ? 'el objetivo' : 'la función'}: ${inicial.descripcion}`}
         onClick={() => {
+          setAviso(null)
           setVez((v) => v + 1)
           setAbierta(true)
         }}
@@ -296,6 +349,9 @@ export function CorregirRenglon({
         <Pencil aria-hidden className="size-3.5" />
         Corregir
       </Boton>
+      <span role="status" className="sr-only">
+        {aviso}
+      </span>
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
@@ -307,8 +363,15 @@ export function CorregirRenglon({
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="area_codigo" value={areaCodigo} />
           <input type="hidden" name="tipo" value={tipo} />
-          <CamposDelRenglon tipo={tipo} id={`${id}-corregir`} inicial={inicial} pesoDeLosDemas={pesoDeLosDemas} />
-          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Guardar" />
+          <CamposDelRenglon
+            tipo={tipo}
+            id={`${id}-corregir`}
+            inicial={inicial}
+            pesoDeLosDemas={pesoDeLosDemas}
+            error={error}
+            enviando={enviando}
+          />
+          <PieDeVentana error={campoDelRechazo(error) ? null : error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Guardar" />
         </form>
       </Ventana>
     </>
@@ -330,7 +393,19 @@ export function RetirarRenglon({
 }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
-  const { alEnviar, enviando, error } = useEnvio(retirarObjetivo, () => setAbierta(false))
+  const [aviso, setAviso] = useState<string | null>(null)
+  // La fila deja la tabla y pasa a «Retirados»: la ventana se cierra con la
+  // pantalla ya al día (`corrige`).
+  const { alEnviar, enviando, error } = useEnvio(
+    retirarObjetivo,
+    (r) => {
+      setAbierta(false)
+      setAviso(r.mensaje ?? 'Retirado.')
+    },
+    { corrige: true, documento: id },
+  )
+  const delMotivo = campoDelRechazo(error) === 'motivo' ? error : null
+  useCursorAlRechazo(enviando, delMotivo, () => document.getElementById(`retirar-motivo-${id}`))
   return (
     <>
       <Boton
@@ -339,6 +414,7 @@ export function RetirarRenglon({
         tamano="sm"
         aria-label={`Retirar: ${descripcion}`}
         onClick={() => {
+          setAviso(null)
           setVez((v) => v + 1)
           setAbierta(true)
         }}
@@ -346,6 +422,9 @@ export function RetirarRenglon({
         <Undo2 aria-hidden className="size-3.5" />
         Retirar
       </Boton>
+      <span role="status" className="sr-only">
+        {aviso}
+      </span>
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
@@ -370,7 +449,7 @@ export function RetirarRenglon({
               ))}
             </Seleccion>
           </Campo>
-          <Campo etiqueta="Motivo" htmlFor={`retirar-motivo-${id}`} requerido>
+          <Campo etiqueta="Motivo" htmlFor={`retirar-motivo-${id}`} requerido error={delMotivo ?? undefined}>
             <AreaTexto
               id={`retirar-motivo-${id}`}
               name="motivo"
@@ -381,7 +460,13 @@ export function RetirarRenglon({
               placeholder="Por ejemplo: desde enero se mide por semana."
             />
           </Campo>
-          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Retirar" variante="peligro" />
+          <PieDeVentana
+            error={delMotivo ? null : error}
+            enviando={enviando}
+            alCancelar={() => setAbierta(false)}
+            texto="Retirar"
+            variante="peligro"
+          />
         </form>
       </Ventana>
     </>

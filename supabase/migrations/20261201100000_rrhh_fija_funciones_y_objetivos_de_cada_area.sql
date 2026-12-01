@@ -146,13 +146,9 @@ comment on function public.puede_ver_objetivos_del_area(uuid) is
 revoke all on function public.puede_ver_objetivos_del_area(uuid) from public, anon;
 grant execute on function public.puede_ver_objetivos_del_area(uuid) to authenticated;
 
-do $$ begin
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'area_objetivos'
-                    and policyname = 'ver_area_objetivos') then
-    create policy ver_area_objetivos on public.area_objetivos for select to authenticated
-      using (public.puede_ver_objetivos_del_area(area_id));
-  end if;
-end $$;
+drop policy if exists ver_area_objetivos on public.area_objetivos;
+create policy ver_area_objetivos on public.area_objetivos for select to authenticated
+  using (public.puede_ver_objetivos_del_area(area_id));
 -- Nadie escribe directo: se registra, corrige y retira por las funciones de
 -- abajo, que exigen el permiso. Sin grant de insert, update ni delete.
 
