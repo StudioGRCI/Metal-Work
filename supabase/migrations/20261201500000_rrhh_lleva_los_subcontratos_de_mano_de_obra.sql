@@ -13,6 +13,8 @@
 --      registran.
 --   3. La planilla «Subcontratos» de RR. HH. queda como registro.
 --   4. Los subcontratos ya registrados quedan como «otro»: no se reclasifican solos.
+--      Quien lleva a un subcontratista lo puede pasar a la otra oficina, a mano y con
+--      su motivo (pasar_subcontratista_de_tipo): él y sus subcontratos vigentes.
 --
 -- Lo que ya existía y NO cambia: el subcontrato lleva su código interno y su
 -- área; el supervisor del área lo ve sin montos y reporta su avance en el
@@ -20,7 +22,8 @@
 --
 -- Lo que cambia, en la base:
 --   * Cada subcontratista y cada subcontrato lleva un TIPO: 'OTRO' (todo lo
---     que ya hay) o 'MANO_OBRA'. El tipo lo fija quien lo registra y no cambia.
+--     que ya hay) o 'MANO_OBRA'. El tipo lo fija quien lo registra; solo cambia por
+--     pasar_subcontratista_de_tipo, con motivo.
 --   * Permiso nuevo `subcontratos.mano_obra` (RR. HH.). Quien lo tiene da de
 --     alta al subcontratista de mano de obra, registra, corrige, termina y
 --     anula SOLO los subcontratos de mano de obra, sube sus recibos y su
@@ -39,6 +42,42 @@
 -- Nada se borra ni se reemplaza por otra firma: las funciones de Administración
 -- conservan su firma y ahora llaman a una interna que lleva el tipo.
 -- =============================================================================
+
+-- 0. Antes de reemplazar nada --------------------------------------------------------------
+-- Esta migración vuelve a definir funciones que ya existen. Se mira que cada una sea la
+-- que el repositorio conoce (su texto antes o después de este cambio, sin los `\r` de un
+-- pegado desde Windows). Si alguna se cambió a mano en la base, se detiene en vez de
+-- pisar ese cambio sin que nadie lo vea.
+do $$
+declare
+  conocidas constant jsonb := '{
+    "adjuntar_contrato_subcontrato(uuid,uuid,text,text)": ["bfbf4f75c39dc77802c42298736b8b15", "20e027c68d7546807e8e9dbb61e66e29"],
+    "anular_pago_recibo_honorarios(uuid,text)": ["6f7ced3520ba0fe873b3daa1fd2ca52f", "ba5a0cdb2891587d57e0258fe2ce2b41"],
+    "anular_recibo_honorarios(uuid,text)": ["5447b37572d4e37ed7d0a08523fc1a88", "fa834844fd44d651fd74e9bebd4c6fc0"],
+    "anular_subcontrato(uuid,text)": ["eeb08ef75a60813a0f3c397450265792", "4b9d645809094d437f329a0a2938ea00"],
+    "cambiar_estado_subcontrato(uuid,text)": ["7eab847403f7101b6bbd1b2ee9d576e2", "75dd33c13c1947e6aae1e9764c7b8945"],
+    "corregir_subcontrato(uuid,text,text,numeric,date,date,text)": ["bb5f5b363ca21325e7b1dcc0ce0b6624", "e7da1bf805440f5a18e9fd29fcfbbae1"],
+    "fn_subcontrato_guardia()": ["aed10aaf23de85231bf0ea85d053c95d", "14cbb0c0fd14f1caf63ea18b84a9435a"],
+    "guardar_subcontratista(uuid,text,text,text,text,text,text,boolean)": ["46f7fdbcfdd1d668f1605e0d91898b45", "15c55499b918ccf561684006edfaccb9"],
+    "registrar_pago_recibo_honorarios(uuid,uuid,date,text,text,uuid,numeric)": ["e8c051e3408b46dfed90657bdc376ad8", "d3efeefa2160333510673dc6b310b201"],
+    "registrar_recibo_honorarios(uuid,uuid,text,date,text,numeric,boolean,text)": ["4610aa9540281a7c903f02a47c652489", "8293384d5d755ebd33776e3bac2c6f97"],
+    "registrar_subcontrato(uuid,uuid,text,text,text,numeric,date,date,text)": ["da2f9df149963d09e28c2c933ec4241e", "4143d82701b2b342b8c693561e8de528"],
+    "subcontratos_codigos_internos()": ["c62b74d06eac8273c4dacd59e444b8df", "c8e14a3c31fef98ed373ef1f50eef2d7"]
+  }';
+  firma text;
+  huella text;
+begin
+  for firma in select jsonb_object_keys(conocidas) loop
+    select md5(replace(p.prosrc, E'\r', '')) into huella
+      from pg_proc p where p.oid = to_regprocedure('public.' || firma);
+    if huella is null then
+      raise exception 'Falta la función %: esta base no tiene las migraciones anteriores.', firma;
+    end if;
+    if not conocidas -> firma ? huella then
+      raise exception 'La función % no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.', firma;
+    end if;
+  end loop;
+end $$;
 
 -- 1. El permiso, con su rol ---------------------------------------------------------------
 insert into public.permisos (codigo, modulo, descripcion) values
@@ -63,17 +102,18 @@ do $$ begin
   end if;
 end $$;
 comment on column public.subcontratistas.tipo is
-  'MANO_OBRA: lo lleva Recursos Humanos (soldadores y demás oficios para producción). OTRO: lo lleva Administración. Lo fija quien lo da de alta y no cambia.';
+  'MANO_OBRA: lo lleva Recursos Humanos (soldadores y demás oficios para producción). OTRO: lo lleva Administración. Lo fija quien lo da de alta; solo cambia con pasar_subcontratista_de_tipo, que lo pasa de una oficina a la otra con su motivo.';
 comment on column public.subcontratos.tipo is
-  'MANO_OBRA: lo lleva Recursos Humanos. OTRO: lo lleva Administración. Es el del subcontratista y no cambia.';
+  'MANO_OBRA: lo lleva Recursos Humanos. OTRO: lo lleva Administración. Es el del subcontratista: solo cambia junto con el suyo (pasar_subcontratista_de_tipo).';
 
--- Ni el tipo del subcontratista ni el del subcontrato cambian (el del subcontrato
--- lo vigila la guarda de abajo, que ya mira lo que no se mueve).
+-- El tipo del subcontratista y el del subcontrato cambian solo por
+-- pasar_subcontratista_de_tipo (la sección 9), que levanta esta puerta dentro de
+-- su propia transacción. El del subcontrato lo vigila la guarda de abajo.
 create or replace function public.fn_subcontratista_tipo_guardia()
 returns trigger language plpgsql set search_path to 'public' as $$
 begin
-  if new.tipo is distinct from old.tipo then
-    raise exception 'El tipo del subcontratista no cambia: es de %.',
+  if new.tipo is distinct from old.tipo and coalesce(current_setting('metalwork.pasando_tipo', true), '') <> 'si' then
+    raise exception 'El tipo del subcontratista no cambia así: pásalo con «Pasar a …» y su motivo (es de %).',
       case when old.tipo = 'MANO_OBRA' then 'mano de obra (Recursos Humanos)' else 'Administración' end
       using errcode = 'check_violation';
   end if;
@@ -94,7 +134,8 @@ begin
   if old.estado = 'ANULADO' then
     raise exception 'El subcontrato % está anulado: queda como evidencia.', old.numero using errcode = 'check_violation';
   end if;
-  if row(new.numero, new.subcontratista_id, new.moneda, new.tipo, new.creado_por, new.creado_en)
+  if row(new.numero, new.subcontratista_id, new.moneda,
+         case when coalesce(current_setting('metalwork.pasando_tipo', true), '') = 'si' then old.tipo else new.tipo end, new.creado_por, new.creado_en)
      is distinct from row(old.numero, old.subcontratista_id, old.moneda, old.tipo, old.creado_por, old.creado_en) then
     raise exception 'El número, el subcontratista, la moneda y el tipo del subcontrato % no cambian: anúlalo y registra otro.', old.numero
       using errcode = 'check_violation';
@@ -247,7 +288,7 @@ begin
   -- Cada tipo corrige solo lo suyo: el padrón de la otra área no se toca ni se revela.
   select * into v_propio from public.subcontratistas where id = p_id;
   if found and v_propio.tipo <> p_tipo then
-    raise exception 'Ese subcontratista lo lleva % : no lo puedes corregir aquí.',
+    raise exception 'Ese subcontratista lo lleva %: no lo puedes corregir aquí; si no es de esa oficina, quien lo lleva lo pasa con «Pasar a …».',
       case when v_propio.tipo = 'MANO_OBRA' then 'Recursos Humanos' else 'Administración' end using errcode = 'check_violation';
   end if;
   select * into v_otro from public.subcontratistas where ruc = v_ruc and id <> p_id;
@@ -256,7 +297,7 @@ begin
       raise exception 'El RUC % ya está en el padrón, como %.', v_ruc, v_otro.nombre using errcode = 'unique_violation';
     end if;
     v_lleva := case when v_otro.tipo = 'MANO_OBRA' then 'Recursos Humanos' else 'Administración' end;
-    raise exception 'El RUC % ya está en el padrón de %.', v_ruc, v_lleva using errcode = 'unique_violation';
+    raise exception 'El RUC % ya está en el padrón de %. Pídele a % que lo pase a tu oficina, desde su padrón, con «Pasar a …».', v_ruc, v_lleva, v_lleva using errcode = 'unique_violation';
   end if;
 
   insert into public.subcontratistas (id, ruc, nombre, telefono, banco, numero_cuenta, cci, activo, tipo)
@@ -654,3 +695,92 @@ revoke all on function public.subcontratos_de_mano_obra_con_avance() from public
 grant execute on function public.subcontratos_de_mano_obra_con_avance() to authenticated;
 comment on function public.subcontratos_de_mano_obra_con_avance() is
   'De cada subcontrato de mano de obra sin anular: el último avance que el área reportó en el reporte diario, el día del último reporte y cuántos reportes lo llevan (terminado, 100). Exige subcontratos.mano_obra.';
+
+-- 9. Pasar un subcontratista de una oficina a la otra, a mano --------------------------------------
+-- Los soldadores que ya estaban en el padrón de Administración quedaron como «otro»
+-- (decisión 4). Para que RR. HH. pueda llevarlos, quien lo lleva hoy lo pasa, con su
+-- motivo: pasan él y sus subcontratos que siguen en pie (vigentes o terminados).
+-- Los anulados quedan como evidencia en la oficina que los anuló. Los recibos y los
+-- pagos siguen a su subcontrato; Tesorería paga igual. Repetir lo ya hecho no hace nada.
+create or replace function public.pasar_subcontratista_de_tipo(p_id uuid, p_tipo text, p_motivo text)
+returns uuid language plpgsql security definer set search_path to 'public' as $$
+declare
+  v_s      public.subcontratistas%rowtype;
+  v_n      integer;
+  v_destino text;
+begin
+  if p_tipo is null or p_tipo not in ('MANO_OBRA', 'OTRO') then
+    raise exception 'Elige a qué oficina se pasa: Recursos Humanos (mano de obra) o Administración.' using errcode = 'check_violation';
+  end if;
+  select * into v_s from public.subcontratistas where id = p_id for update;
+  if not found then raise exception 'Ese subcontratista no existe.' using errcode = 'check_violation'; end if;
+  -- Lo pasa quien lo lleva hoy: el permiso es el de su tipo actual.
+  perform public.exigir_gestion_de_subcontrato(v_s.tipo);
+  if v_s.tipo = p_tipo then return p_id; end if;
+  if char_length(btrim(coalesce(p_motivo, ''))) not between 10 and 500 then
+    raise exception 'Cuenta por qué se pasa, en 10 a 500 caracteres.' using errcode = 'check_violation';
+  end if;
+
+  perform set_config('metalwork.pasando_tipo', 'si', true);
+  update public.subcontratistas set tipo = p_tipo where id = p_id;
+  update public.subcontratos set tipo = p_tipo where subcontratista_id = p_id and estado <> 'ANULADO' and tipo <> p_tipo;
+  get diagnostics v_n = row_count;
+  perform set_config('metalwork.pasando_tipo', 'no', true);
+
+  v_destino := case when p_tipo = 'MANO_OBRA' then 'Recursos Humanos' else 'Administración' end;
+  perform public.notificar_a_permiso(
+    case when p_tipo = 'MANO_OBRA' then 'subcontratos.mano_obra' else 'subcontratos.gestionar' end,
+    'Subcontratista pasado a ' || v_destino || ': ' || v_s.nombre,
+    'RUC ' || v_s.ruc || ' · ' || v_n || ' subcontrato(s) en pie. Motivo: ' || btrim(p_motivo),
+    case when p_tipo = 'MANO_OBRA' then '/rrhh/subcontratos?vista=subcontratistas' else '/subcontratos?vista=subcontratistas' end,
+    'subcontratistas', p_id, public.usuario_actual());
+  return p_id;
+end;
+$$;
+comment on function public.pasar_subcontratista_de_tipo(uuid, text, text) is
+  'Quien lleva a un subcontratista (RR. HH. si es de mano de obra, Administración si no) lo pasa a la otra oficina con su motivo: pasan él y sus subcontratos vigentes o terminados. Avisa a la oficina que lo recibe.';
+revoke all on function public.pasar_subcontratista_de_tipo(uuid, text, text) from public, anon;
+grant execute on function public.pasar_subcontratista_de_tipo(uuid, text, text) to authenticated;
+
+-- 10. El aviso del pago va a quien lleva el recibo -------------------------------------------------
+-- «Recibo por honorarios pagado» y «Pago anulado» iban siempre a Administración
+-- (subcontratos.gestionar). Con un recibo de mano de obra, quien lo sube y lo sigue es
+-- RR. HH.: el aviso va al permiso de su tipo y lleva a la pantalla de su tipo. Solo cambia
+-- el destino del aviso; el resto de las dos funciones queda como estaba. Si el texto ya
+-- está cambiado (volver a correr la migración), no se toca; si no es el que se espera, se
+-- detiene en vez de dejar el aviso mal dirigido sin que nadie lo vea.
+do $$
+declare
+  v_def   text;
+  v_nuevo text;
+begin
+  -- registrar_pago_recibo_honorarios (con la caja): v_sc ya tiene el subcontrato.
+  v_def := pg_get_functiondef('public.registrar_pago_recibo_honorarios(uuid, uuid, date, text, text, uuid, numeric)'::regprocedure);
+  if position('subcontratos.mano_obra' in v_def) = 0 then
+    v_nuevo := replace(v_def,
+      $a$perform public.notificar_a_permiso('subcontratos.gestionar', 'Recibo por honorarios pagado: '$a$,
+      $a$perform public.notificar_a_permiso(case when v_sc.tipo = 'MANO_OBRA' then 'subcontratos.mano_obra' else 'subcontratos.gestionar' end, 'Recibo por honorarios pagado: '$a$);
+    v_nuevo := replace(v_nuevo,
+      $a$'/subcontratos/' || v_sc.id, 'recibos_honorarios', p_recibo_id, v_yo);$a$,
+      $a$case when v_sc.tipo = 'MANO_OBRA' then '/rrhh/subcontratos/' else '/subcontratos/' end || v_sc.id, 'recibos_honorarios', p_recibo_id, v_yo);$a$);
+    if v_nuevo = v_def or position('v_sc.tipo' in v_nuevo) = 0 then
+      raise exception 'registrar_pago_recibo_honorarios no tiene el aviso que se esperaba: no se cambia. Avisa antes de seguir.';
+    end if;
+    execute v_nuevo;
+  end if;
+
+  -- anular_pago_recibo_honorarios: busca el tipo del subcontrato del recibo.
+  v_def := pg_get_functiondef('public.anular_pago_recibo_honorarios(uuid, text)'::regprocedure);
+  if position('subcontratos.mano_obra' in v_def) = 0 then
+    v_nuevo := replace(v_def,
+      $a$perform public.notificar_a_permiso('subcontratos.gestionar', 'Pago anulado: recibo '$a$,
+      $a$perform public.notificar_a_permiso(case when exists (select 1 from public.subcontratos s where s.id = v_rec.subcontrato_id and s.tipo = 'MANO_OBRA') then 'subcontratos.mano_obra' else 'subcontratos.gestionar' end, 'Pago anulado: recibo '$a$);
+    v_nuevo := replace(v_nuevo,
+      $a$'/subcontratos/' || v_rec.subcontrato_id, 'recibos_honorarios', v_rec.id, public.usuario_actual());$a$,
+      $a$case when exists (select 1 from public.subcontratos s where s.id = v_rec.subcontrato_id and s.tipo = 'MANO_OBRA') then '/rrhh/subcontratos/' else '/subcontratos/' end || v_rec.subcontrato_id, 'recibos_honorarios', v_rec.id, public.usuario_actual());$a$);
+    if v_nuevo = v_def or position('subcontratos.mano_obra' in v_nuevo) = 0 then
+      raise exception 'anular_pago_recibo_honorarios no tiene el aviso que se esperaba: no se cambia. Avisa antes de seguir.';
+    end if;
+    execute v_nuevo;
+  end if;
+end $$;

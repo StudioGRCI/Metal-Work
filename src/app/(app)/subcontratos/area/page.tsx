@@ -30,8 +30,8 @@ function dias(desde: string, hasta: string) {
 /** Dónde está el plazo hoy, en palabras del taller, y si ya se pasó. */
 function plazo(s: SubcontratoDelArea, hoy: string): { texto: string; vencido: boolean } | null {
   if (s.estado !== 'VIGENTE') return null
-  // Ya marcó que terminó: el plazo no corre, y cerrarlo le toca a Administración.
-  if (s.fin_real) return { texto: `Terminó el ${fecha(s.fin_real)}: falta que Administración lo cierre`, vencido: false }
+  // Ya marcó que terminó: el plazo no corre, y cerrarlo le toca a quien lleva el subcontrato (Administración o Recursos Humanos).
+  if (s.fin_real) return { texto: `Terminó el ${fecha(s.fin_real)}: falta que quien lo lleva lo cierre`, vencido: false }
   if (s.fecha_inicio && hoy < s.fecha_inicio) {
     const n = dias(hoy, s.fecha_inicio)
     return { texto: n === 1 ? 'Empieza mañana' : `Empieza en ${n} días`, vencido: false }
@@ -49,7 +49,7 @@ function plazo(s: SubcontratoDelArea, hoy: string): { texto: string; vencido: bo
 }
 
 /**
- * Los subcontratos que Administración registró para el área del supervisor
+ * Los subcontratos que Administración o Recursos Humanos registraron para el área del supervisor
  * (Maestranza, Producción o Acabados), por código interno: quién hace el
  * trabajo, qué es, su inicio, su fin y en cuánto va según lo que el área
  * reportó en el reporte diario. Sin montos ni recibos: DKS lo pidió así el
@@ -86,7 +86,7 @@ export default async function PaginaSubcontratosDelArea({ searchParams }: PagePr
     <>
       <EncabezadoPagina
         titulo="Subcontratos"
-        ayuda={`Los trabajos que Administración le encargó a gente de fuera para ${deQuien}, por código interno: quién lo hace, su inicio y su fin según el contrato, y en cuánto va. El avance lo reportas en el reporte diario, eligiendo el subcontrato en «Sobre qué». Cuándo empezó y terminó de verdad lo marcas tú: queda de referencia, sin cambiar las fechas del contrato. Los montos los lleva Administración.`}
+        ayuda={`Los trabajos que Administración o Recursos Humanos le encargaron a gente de fuera para ${deQuien}, por código interno: quién lo hace, su inicio y su fin según el contrato, y en cuánto va. El avance lo reportas en el reporte diario, eligiendo el subcontrato en «Sobre qué». Cuándo empezó y terminó de verdad lo marcas tú: queda de referencia, sin cambiar las fechas del contrato. Los montos los llevan ellos.`}
         migas={[{ titulo: 'Supervisión' }, { titulo: 'Subcontratos' }]}
       />
 
@@ -122,7 +122,7 @@ export default async function PaginaSubcontratosDelArea({ searchParams }: PagePr
             descripcion={
               buscado
                 ? 'Revisa cómo está escrito o borra la búsqueda para ver todos.'
-                : 'Cuando Administración registre uno para tu área te llega el aviso, y aparece aquí con su código interno.'
+                : 'Cuando Administración o Recursos Humanos registren uno para tu área te llega el aviso, y aparece aquí con su código interno.'
             }
           />
         </Tarjeta>
@@ -177,7 +177,7 @@ function Subcontrato({ s, hoy, conArea, reporta }: { s: SubcontratoDelArea; hoy:
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-texto-suave">{s.terminado_en ? 'Administración lo terminó' : 'Fin según contrato'}</dt>
+          <dt className="text-xs text-texto-suave">{s.terminado_en ? 'Lo terminó quien lo lleva' : 'Fin según contrato'}</dt>
           <dd className="tabular text-texto">
             {s.terminado_en ? fecha(s.terminado_en) : s.fecha_fin ? fecha(s.fecha_fin) : 'Sin fecha'}
           </dd>
@@ -200,7 +200,7 @@ function Subcontrato({ s, hoy, conArea, reporta }: { s: SubcontratoDelArea; hoy:
         <Progreso valor={s.avance} mostrarValor etiqueta={`Avance de ${s.numero}`} />
         <p className="text-xs text-texto-suave">
           {s.estado === 'TERMINADO'
-            ? 'Administración lo dio por terminado.'
+            ? 'Quien lleva el subcontrato lo dio por terminado.'
             : s.avance === null
               ? 'Todavía nadie reportó su avance.'
               : `Último avance reportado el ${fecha(s.ultimo_reporte)}${s.reportes > 1 ? `, en ${s.reportes} reportes` : ''}.`}

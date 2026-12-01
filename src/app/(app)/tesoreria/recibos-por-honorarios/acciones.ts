@@ -26,6 +26,8 @@ function repintar(subcontratoId: string) {
   revalidatePath('/tesoreria/recibos-por-honorarios')
   revalidatePath('/subcontratos')
   revalidatePath(`/subcontratos/${subcontratoId}`)
+  revalidatePath('/rrhh/subcontratos')
+  revalidatePath(`/rrhh/subcontratos/${subcontratoId}`)
   revalidatePath('/tesoreria/caja-diaria')
 }
 

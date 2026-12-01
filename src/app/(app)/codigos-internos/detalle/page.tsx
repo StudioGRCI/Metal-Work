@@ -1408,7 +1408,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
           </TablaCabecera>
           <tbody>
             {recibos.length === 0 ? (
-              <SinDatos titulo="Ningún recibo por honorarios con este código" descripcion="Administración registra el subcontrato con el código interno y sube cada recibo." />
+              <SinDatos titulo="Ningún recibo por honorarios con este código" descripcion="Administración registra el subcontrato con el código interno y sube cada recibo; Recursos Humanos, el de mano de obra." />
             ) : (
               <>
                 {recibos.map((l) => {
@@ -1418,7 +1418,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                     <TR key={l.referencia_id ?? l.documento} data-recibo={l.documento}>
                       <TD className="align-top">
                         {abreSubcontratos ? (
-                          <Link href={`/subcontratos?codigo=${encodeURIComponent(codigo)}`} className="font-medium text-acento hover:underline">
+                          <Link href={`/subcontratos?tipo=todos&codigo=${encodeURIComponent(codigo)}`} className="font-medium text-acento hover:underline">
                             {l.documento}
                           </Link>
                         ) : (

@@ -5,8 +5,7 @@ import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { Insignia, type Tono } from '@/components/ui/etiqueta-estado'
-import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
-import { Progreso } from '@/components/ui/progreso'
+import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import {
@@ -29,7 +28,7 @@ import {
   nombreDeAreaSubcontrato,
   nombreDeTipoSubcontrato,
   permisoDelTipoSubcontrato,
-  rutaDelTipoSubcontrato,
+  rutaDelSubcontratoParaQuien,
   tipoDeSubcontrato,
   vencePronto,
   type TipoSubcontrato,
@@ -37,7 +36,8 @@ import {
 import { fecha, hoyLima, moneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
-import { FormularioSubcontratista, NuevoSubcontrato } from './formularios'
+import { AvanceReportado } from './avance-reportado'
+import { FormularioSubcontratista, NuevoSubcontrato, PasarDeOficina } from './formularios'
 
 export type ParamsSubcontratos = { vista?: string; codigo?: string; estado?: string; tipo?: string }
 
@@ -75,9 +75,12 @@ export async function ListaDeSubcontratos({
       : puede(perfil, 'subcontratos.gestionar')
         ? 'OTRO'
         : 'todos'
+  // La base filtra por tipo: el corte de 300 de los ya cerrados no se come los del otro tipo.
+  const tipoLeido = tipo === 'todos' ? undefined : tipo
   // Registra quien tiene el permiso del tipo que está viendo; en «Todos» no se registra: no se sabría de qué tipo.
   const gestiona = tipo !== 'todos' && puede(perfil, permisoDelTipoSubcontrato(tipo))
-  const conAvance = tipo === 'MANO_OBRA' && puede(perfil, 'subcontratos.mano_obra')
+  const llevaManoObra = puede(perfil, 'subcontratos.mano_obra')
+  const conAvance = tipo === 'MANO_OBRA' && llevaManoObra
   const vista = params.vista === 'subcontratistas' ? 'subcontratistas' : 'subcontratos'
   const delTipo = (t: { tipo: string }) => tipo === 'todos' || tipoDeSubcontrato(t.tipo) === tipo
   const titulo = tipo === 'MANO_OBRA' ? 'Subcontratos de mano de obra' : 'Subcontratos'
@@ -89,12 +92,12 @@ export async function ListaDeSubcontratos({
       clave="tipo"
       etiqueta="Tipo de subcontrato"
       opciones={[
-        { valor: null, etiqueta: 'Otros terceros (Administración)' },
+        { valor: 'OTRO', etiqueta: 'Otros terceros (Administración)' },
         { valor: 'MANO_OBRA', etiqueta: 'Mano de obra (RR. HH.)' },
         { valor: 'todos', etiqueta: 'Todos' },
       ]}
       params={params}
-      activo={tipo === 'OTRO' ? null : tipo}
+      activo={tipo}
       className="mb-4"
     />
   )
@@ -115,7 +118,7 @@ export async function ListaDeSubcontratos({
   )
 
   if (vista === 'subcontratistas') {
-    const subcontratistas = (await listarSubcontratistas()).filter(delTipo)
+    const subcontratistas = (await listarSubcontratistas(tipoLeido)).filter(delTipo)
     return (
       <>
         <EncabezadoPagina
@@ -145,8 +148,8 @@ export async function ListaDeSubcontratos({
   // no anotó que terminaron. Por fecha de Lima, y el que vence antes arriba.
   const hoy = hoyLima()
   const [todos, padron, codigos, avances] = await Promise.all([
-    listarSubcontratos(),
-    gestiona ? listarSubcontratistas() : Promise.resolve([]),
+    listarSubcontratos(tipoLeido),
+    gestiona ? listarSubcontratistas(tipoLeido) : Promise.resolve([]),
     gestiona ? codigosParaElegir() : Promise.resolve(null),
     conAvance ? avanceDeSubcontratosManoObra() : Promise.resolve(new Map<string, AvanceDeManoObra>()),
   ])
@@ -270,7 +273,7 @@ export async function ListaDeSubcontratos({
               />
             ) : (
               visibles.map((s) => (
-                <FilaSubcontrato key={s.id} s={s} dias={dias.get(s.id) ?? null} avance={conAvance ? (avances.get(s.id) ?? null) : undefined} mostrarTipo={tipo === 'todos'} />
+                <FilaSubcontrato key={s.id} s={s} dias={dias.get(s.id) ?? null} avance={conAvance ? (avances.get(s.id) ?? null) : undefined} mostrarTipo={tipo === 'todos'} llevaManoObra={llevaManoObra} />
               ))
             )}
           </tbody>
@@ -285,12 +288,14 @@ function FilaSubcontrato({
   dias,
   avance,
   mostrarTipo,
+  llevaManoObra,
 }: {
   s: SubcontratoListado
   dias: number | null
   /** El avance que Producción reportó (solo en la mano de obra, para RR. HH.); `null`, nadie lo reportó; `undefined`, no se muestra. */
   avance?: AvanceDeManoObra | null
   mostrarTipo: boolean
+  llevaManoObra: boolean
 }) {
   const c = cuentasDeSubcontrato(s.monto, s.recibos)
   const def = ESTADO_SUBCONTRATO[estadoDeSubcontrato(s.estado)]
@@ -298,11 +303,11 @@ function FilaSubcontrato({
   return (
     <TR data-subcontrato={s.numero}>
       <TD>
-        <Link href={`${rutaDelTipoSubcontrato(s.tipo)}/${s.id}`} className={`tabular font-semibold text-acento hover:underline ${anulado ? 'line-through' : ''}`}>
+        <Link href={`${rutaDelSubcontratoParaQuien(tipoDeSubcontrato(s.tipo), llevaManoObra)}/${s.id}`} className={`tabular font-semibold text-acento hover:underline ${anulado ? 'line-through' : ''}`}>
           {s.numero}
         </Link>
         {mostrarTipo && (
-          <Insignia tono={s.tipo === 'MANO_OBRA' ? 'info' : 'neutro'} className="ml-2" data-tipo={s.tipo}>
+          <Insignia tono="neutro" className="ml-2" data-tipo={s.tipo}>
             {nombreDeTipoSubcontrato(s.tipo)}
           </Insignia>
         )}
@@ -320,16 +325,7 @@ function FilaSubcontrato({
           </p>
         )}
         {avance !== undefined && s.estado !== 'ANULADO' && (
-          <div className="mt-2 max-w-xs space-y-1" data-avance={avance?.avance ?? ''}>
-            <Progreso valor={avance?.avance ?? null} mostrarValor alto="sm" etiqueta={`Avance de ${s.numero}`} />
-            <p className="text-xs text-texto-suave">
-              {s.estado === 'TERMINADO'
-                ? 'Terminado.'
-                : !avance || avance.avance === null
-                  ? 'Producción todavía no reportó su avance.'
-                  : `Producción lo reportó el ${fecha(avance.ultimo_reporte)}${avance.reportes > 1 ? `, en ${avance.reportes} reportes` : ''}.`}
-            </p>
-          </div>
+          <AvanceReportado numero={s.numero} estado={s.estado} areaCodigo={s.area_codigo} avance={avance} />
         )}
         {vencePronto(dias) && dias !== null && (
           <p className="mt-1" data-vence>
@@ -478,7 +474,7 @@ function Padron({ subcontratistas, gestiona, mezclado }: { subcontratistas: Subc
                   <p className="font-medium text-texto">
                     {s.nombre}
                     {mezclado && (
-                      <Insignia tono={s.tipo === 'MANO_OBRA' ? 'info' : 'neutro'} className="ml-2">
+                      <Insignia tono="neutro" className="ml-2">
                         {nombreDeTipoSubcontrato(s.tipo)}
                       </Insignia>
                     )}
@@ -501,7 +497,10 @@ function Padron({ subcontratistas, gestiona, mezclado }: { subcontratistas: Subc
                 </TD>
                 {gestiona && (
                   <TD className="text-right">
-                    <FormularioSubcontratista subcontratista={s} tipo={s.tipo} />
+                    <AccionesDeFila>
+                      <FormularioSubcontratista subcontratista={s} tipo={s.tipo} />
+                      {s.activo && <PasarDeOficina subcontratista={s} />}
+                    </AccionesDeFila>
                   </TD>
                 )}
               </TR>

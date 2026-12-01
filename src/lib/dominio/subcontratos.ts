@@ -197,3 +197,12 @@ export function permisoDelTipoSubcontrato(tipo: TipoSubcontrato): string {
 export function rutaDelTipoSubcontrato(tipo: TipoSubcontrato): string {
   return tipo === 'MANO_OBRA' ? '/rrhh/subcontratos' : '/subcontratos'
 }
+
+/**
+ * Dónde abre cada quien el subcontrato: quien lleva la mano de obra (RR. HH.) lo
+ * abre en su pantalla; quien solo consulta (Administración, Tesorería, Gerencia,
+ * Contabilidad) lo abre en `/subcontratos`, con su menú y su camino de vuelta.
+ */
+export function rutaDelSubcontratoParaQuien(tipo: TipoSubcontrato, llevaManoObra: boolean): string {
+  return tipo === 'MANO_OBRA' && llevaManoObra ? '/rrhh/subcontratos' : '/subcontratos'
+}

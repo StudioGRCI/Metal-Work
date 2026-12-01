@@ -216,6 +216,16 @@ export default async function PaginaRRHH() {
                   </p>
                 )}
 
+                {p.tipo === 'SUBCONTRATOS' && veSubcontratosDeManoDeObra && (
+                  <p className="text-sm text-texto" data-aviso-mano-de-obra>
+                    Los soldadores y demás oficios subcontratados no se agregan aquí: se llevan en{' '}
+                    <Link href="/rrhh/subcontratos" className="font-medium text-acento underline-offset-2 hover:underline">
+                      Subcontratos de mano de obra
+                    </Link>
+                    , con su código interno, su avance y sus recibos por honorarios.
+                  </p>
+                )}
+
                 {!deTaller && deEsta.length > 0 && (
                   <p className="text-xs text-texto-suave">
                     {p.tipo === 'ADMINISTRATIVA'
@@ -223,16 +233,6 @@ export default async function PaginaRRHH() {
                       : p.tipo === 'SUBCONTRATOS'
                         ? 'Queda como registro: los subcontratos entran al costo por Subcontratos.'
                         : 'Queda como registro: solo la planilla de taller en soles ajusta la mano de obra de los códigos.'}
-                    {p.tipo === 'SUBCONTRATOS' && veSubcontratosDeManoDeObra && (
-                      <>
-                        {' '}
-                        Los soldadores y demás oficios subcontratados se llevan en{' '}
-                        <Link href="/rrhh/subcontratos" className="font-medium text-acento underline-offset-2 hover:underline">
-                          Subcontratos de mano de obra
-                        </Link>
-                        , con su código interno y su avance.
-                      </>
-                    )}
                   </p>
                 )}
 

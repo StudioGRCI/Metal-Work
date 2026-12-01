@@ -10,7 +10,7 @@ import { SinDatos } from '@/components/ui/tabla'
 import { cajaDeLosPagos, cuentasParaPagar, type CajaDelPago } from '@/lib/datos/caja'
 import { recibosParaTesoreria, type ReciboParaPagar } from '@/lib/datos/subcontratos'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
-import { rutaDelTipoSubcontrato, tipoDeSubcontrato } from '@/lib/dominio/subcontratos'
+import { rutaDelSubcontratoParaQuien, tipoDeSubcontrato } from '@/lib/dominio/subcontratos'
 import { resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -132,7 +132,7 @@ function Fila({
           </p>
           {sc && (
             <p className="text-xs text-texto-suave">
-              <Link href={`${rutaDelTipoSubcontrato(tipoDeSubcontrato(sc.tipo))}/${sc.id}`} className="tabular text-acento hover:underline">
+              <Link href={`${rutaDelSubcontratoParaQuien(tipoDeSubcontrato(sc.tipo), false)}/${sc.id}`} className="tabular text-acento hover:underline">
                 {sc.numero}
               </Link>{' '}
               · <span className="tabular font-medium text-texto" data-codigo>{sc.codigo_interno}</span>

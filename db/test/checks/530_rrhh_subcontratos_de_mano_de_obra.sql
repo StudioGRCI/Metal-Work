@@ -364,4 +364,99 @@ begin
   reset role;
 end $$;
 
+-- ============================================ 8. Los avisos del pago van a quien lleva el recibo
+do $$
+declare v_pago uuid;
+begin
+  perform test.afirmar((select count(*) from public.notificaciones
+                         where usuario_id = current_setting('prueba.recursos_humanos')::uuid
+                           and ruta = '/rrhh/subcontratos/' || current_setting('prueba.sc_mo')
+                           and titulo like 'Recibo por honorarios pagado:%') = 1,
+    'el aviso «recibo pagado» de un recibo de mano de obra le llega a RR. HH., a su pantalla');
+  perform test.afirmar((select count(*) from public.notificaciones
+                         where usuario_id = current_setting('prueba.administracion')::uuid
+                           and ruta = '/subcontratos/' || current_setting('prueba.sc_mo')
+                           and titulo like 'Recibo por honorarios pagado:%') = 0,
+    'y a Administración no');
+  -- La anulación del pago avisa igual.
+  perform pg_temp.como('tesoreria');
+  set local role authenticated;
+  select id into v_pago from public.pagos_recibo_honorarios where recibo_id = current_setting('prueba.rec1')::uuid and anulado_en is null;
+  perform public.anular_pago_recibo_honorarios(v_pago, 'El voucher era de otra transferencia');
+  reset role;
+  perform test.afirmar((select count(*) from public.notificaciones
+                         where usuario_id = current_setting('prueba.recursos_humanos')::uuid
+                           and ruta = '/rrhh/subcontratos/' || current_setting('prueba.sc_mo')
+                           and titulo like 'Pago anulado:%') = 1
+    and (select count(*) from public.notificaciones
+          where usuario_id = current_setting('prueba.administracion')::uuid
+            and titulo like 'Pago anulado:%' and ruta like '%' || current_setting('prueba.sc_mo')) = 0,
+    'el aviso «pago anulado» también va a RR. HH. y no a Administración');
+end $$;
+
+-- ============================================ 9. Pasar un subcontratista de una oficina a la otra
+do $$
+begin
+  -- Quien no lo lleva, no lo pasa; quien lo lleva, sí, con su motivo.
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''MANO_OBRA'', ''Lo llevamos nosotros desde ahora'')', current_setting('prueba.sub_ot')),
+    'RR. HH. no puede quitarle a Administración un subcontratista', 'subcontratos.gestionar');
+  reset role;
+  perform pg_temp.como('administracion');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''MANO_OBRA'', ''corto'')', current_setting('prueba.sub_ot')),
+    'pasarlo pide su motivo', 'por qué se pasa');
+  perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''OTRA_COSA'', ''Es soldador de planta, lo lleva RR. HH.'')', current_setting('prueba.sub_ot')),
+    'ni a una oficina que no existe', 'Elige a qué oficina');
+  perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''OTRO'', ''Es soldador de planta, lo lleva RR. HH.'')', current_setting('prueba.sub_mo')),
+    'Administración no pasa uno de RR. HH.', 'subcontratos.mano_obra');
+  reset role;
+  -- Directo a la tabla no se puede cambiar el tipo.
+  perform test.debe_fallar(format('update public.subcontratistas set tipo = ''MANO_OBRA'' where id = %L', current_setting('prueba.sub_ot')),
+    'el tipo no cambia por un UPDATE suelto', 'pásalo con');
+  perform test.debe_fallar(format('update public.subcontratos set tipo = ''MANO_OBRA'' where id = %L', current_setting('prueba.sc_ot')),
+    'ni el del subcontrato', 'no cambian');
+
+  perform pg_temp.como('administracion');
+  set local role authenticated;
+  perform public.pasar_subcontratista_de_tipo(current_setting('prueba.sub_ot')::uuid, 'MANO_OBRA', 'Es soldador de planta: lo lleva RR. HH.');
+  reset role;
+  -- Repetirlo (ya lo lleva RR. HH. y pide lo mismo) no cambia nada ni avisa otra vez.
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.pasar_subcontratista_de_tipo(current_setting('prueba.sub_ot')::uuid, 'MANO_OBRA', 'Repetirlo no hace nada');
+  reset role;
+  perform test.afirmar((select tipo = 'MANO_OBRA' from public.subcontratistas where id = current_setting('prueba.sub_ot')::uuid)
+    and (select tipo = 'MANO_OBRA' from public.subcontratos where id = current_setting('prueba.sc_ot')::uuid),
+    'Administración pasó al subcontratista y a su subcontrato vigente a mano de obra');
+  perform test.afirmar((select count(*) from public.notificaciones
+                         where usuario_id = current_setting('prueba.recursos_humanos')::uuid
+                           and titulo like 'Subcontratista pasado a Recursos Humanos:%') = 1,
+    'RR. HH. recibe el aviso, con una sola vez aunque se repita la orden');
+
+  -- Ahora lo lleva RR. HH. y Administración ya no lo toca.
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform test.afirmar((select count(*) from public.subcontratos where id = current_setting('prueba.sc_ot')::uuid) = 1
+    and (select count(*) from public.subcontratistas where id = current_setting('prueba.sub_ot')::uuid) = 1,
+    'RR. HH. ya lo ve');
+  perform public.cambiar_estado_subcontrato(current_setting('prueba.sc_ot')::uuid, 'TERMINADO');
+  reset role;
+  perform pg_temp.como('administracion');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.cambiar_estado_subcontrato(%L, ''VIGENTE'')', current_setting('prueba.sc_ot')),
+    'y Administración ya no lo reabre', 'subcontratos.mano_obra');
+  reset role;
+
+  -- Y se puede devolver: lo pasa quien lo lleva ahora.
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.pasar_subcontratista_de_tipo(current_setting('prueba.sub_ot')::uuid, 'OTRO', 'Se pasó por error a RR. HH.');
+  reset role;
+  perform test.afirmar((select tipo = 'OTRO' from public.subcontratistas where id = current_setting('prueba.sub_ot')::uuid)
+    and (select tipo = 'OTRO' from public.subcontratos where id = current_setting('prueba.sc_ot')::uuid),
+    'RR. HH. lo devolvió a Administración, y su subcontrato con él');
+end $$;
+
 rollback;

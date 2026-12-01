@@ -1,6 +1,6 @@
 'use client'
 
-import { Pencil, Plus, UserPlus } from 'lucide-react'
+import { ArrowRightLeft, Pencil, Plus, UserPlus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
@@ -28,7 +28,7 @@ import {
 import { BANCOS_SUGERIDOS, rucEsValido } from '@/lib/dominio/proveedores'
 import { navegarSiEsDeLaPestana, pasoTrasLoQueQuedo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 
-import { adjuntarContratoSubcontrato, guardarSubcontratista, registrarSubcontrato } from './acciones'
+import { adjuntarContratoSubcontrato, guardarSubcontratista, pasarSubcontratista, registrarSubcontrato } from './acciones'
 
 /** El código interno con el buscador de todos los formularios: por el código, la placa o la marca. */
 export function CampoCodigoInterno({ id, codigos, valor }: { id: string; codigos: CodigoParaElegir[] | null; valor?: string }) {
@@ -410,6 +410,61 @@ function DatosSubcontratista({ subcontratista: s, tipo, alTerminar }: { subcontr
           {s ? 'Guardar' : 'Dar de alta'}
         </Boton>
       </div>
+    </form>
+  )
+}
+
+/**
+ * Pasar al subcontratista a la otra oficina (Administración ↔ Recursos Humanos),
+ * con su motivo. Los soldadores que ya estaban en el padrón de Administración
+ * quedaron como «otro»: así los pasa Administración a RR. HH. a mano. Lo hace
+ * quien lo lleva hoy.
+ */
+export function PasarDeOficina({ subcontratista: s }: { subcontratista: Subcontratista }) {
+  const [abierta, setAbierta] = useState(false)
+  const [vez, setVez] = useState(0)
+  const destino: TipoSubcontrato = s.tipo === 'MANO_OBRA' ? 'OTRO' : 'MANO_OBRA'
+  const aDonde = destino === 'MANO_OBRA' ? 'Recursos Humanos' : 'Administración'
+  return (
+    <>
+      <Boton
+        type="button"
+        variante="fantasma"
+        tamano="sm"
+        onClick={() => {
+          setVez((v) => v + 1)
+          setAbierta(true)
+        }}
+        aria-label={`Pasar a ${s.nombre} a ${aDonde}`}
+        data-pasar={destino}
+      >
+        <ArrowRightLeft aria-hidden className="size-4" />
+        Pasar a {destino === 'MANO_OBRA' ? 'RR. HH.' : aDonde}
+      </Boton>
+      <Ventana
+        abierta={abierta}
+        alCerrar={() => setAbierta(false)}
+        titulo={`Pasar a ${s.nombre} a ${aDonde}`}
+        descripcion={`Pasa él y sus subcontratos vigentes o terminados a ${aDonde}, que los lleva desde ahora: sus recibos y pagos van con ellos. Los anulados se quedan donde estaban, como evidencia.`}
+        ancho="md"
+      >
+        <DatosDelPase key={vez} subcontratista={s} destino={destino} aDonde={aDonde} alTerminar={() => setAbierta(false)} />
+      </Ventana>
+    </>
+  )
+}
+
+function DatosDelPase({ subcontratista: s, destino, aDonde, alTerminar }: { subcontratista: Subcontratista; destino: TipoSubcontrato; aDonde: string; alTerminar: () => void }) {
+  // Lo pasado sale de esta lista: se cierra con la lista ya al día (`corrige`).
+  const { alEnviar, enviando, error } = useEnvio(pasarSubcontratista, alTerminar, { corrige: true })
+  return (
+    <form onSubmit={alEnviar} className="space-y-4">
+      <input type="hidden" name="id" value={s.id} />
+      <input type="hidden" name="tipo" value={destino} />
+      <Campo etiqueta="Motivo" htmlFor={`pasar-${s.id}`} requerido ayuda={`Se le avisa a ${aDonde}.`}>
+        <AreaTexto id={`pasar-${s.id}`} name="motivo" required minLength={10} maxLength={500} />
+      </Campo>
+      <PieDeVentana error={error} enviando={enviando} alCancelar={alTerminar} texto={`Pasar a ${aDonde}`} />
     </form>
   )
 }

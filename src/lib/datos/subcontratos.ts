@@ -37,9 +37,10 @@ export type Subcontratista = {
 const COLUMNAS_SUBCONTRATISTA = 'id, ruc, nombre, telefono, banco, numero_cuenta, cci, activo, tipo'
 
 /** El padrón, por nombre. */
-export async function listarSubcontratistas(): Promise<Subcontratista[]> {
+export async function listarSubcontratistas(tipo?: TipoSubcontrato): Promise<Subcontratista[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('subcontratistas').select(COLUMNAS_SUBCONTRATISTA).order('nombre')
+  const consulta = supabase.from('subcontratistas').select(COLUMNAS_SUBCONTRATISTA).order('nombre')
+  const { data, error } = await (tipo ? consulta.eq('tipo', tipo) : consulta)
   if (error) throw new Error(`No se pudo leer el padrón de subcontratistas: ${error.message}`)
   return (data ?? []).map((s) => ({ ...s, tipo: tipoDeSubcontrato(s.tipo) }))
 }
@@ -93,12 +94,13 @@ function resumen(r: FilaResumen): ReciboResumen {
  * ser de los más viejos, y con el tope de 300 salía de «Vencen pronto» y de su
  * cuenta sin aviso. Los terminados y anulados, los 300 más recientes.
  */
-export async function listarSubcontratos(): Promise<SubcontratoListado[]> {
-  const [vigentes, otros] = await Promise.all([leerSubcontratos('VIGENTE'), leerSubcontratos('OTROS')])
+/** Con `tipo`, solo ese: el corte de 300 de los que ya no están vigentes se aplica dentro de él, no antes de filtrar. */
+export async function listarSubcontratos(tipo?: TipoSubcontrato): Promise<SubcontratoListado[]> {
+  const [vigentes, otros] = await Promise.all([leerSubcontratos('VIGENTE', tipo), leerSubcontratos('OTROS', tipo)])
   return [...vigentes, ...otros].sort((a, b) => Date.parse(b.creado_en) - Date.parse(a.creado_en))
 }
 
-async function leerSubcontratos(cuales: 'VIGENTE' | 'OTROS'): Promise<SubcontratoListado[]> {
+async function leerSubcontratos(cuales: 'VIGENTE' | 'OTROS', tipo?: TipoSubcontrato): Promise<SubcontratoListado[]> {
   const supabase = await createClient()
   const consulta = supabase
     .from('subcontratos')
@@ -110,7 +112,8 @@ async function leerSubcontratos(cuales: 'VIGENTE' | 'OTROS'): Promise<Subcontrat
         ' pagos:pagos_recibo_honorarios!pagos_recibo_honorarios_recibo_id_fkey(anulado_en))',
     )
     .order('creado_en', { ascending: false })
-  const { data, error } = await (cuales === 'VIGENTE' ? consulta.eq('estado', 'VIGENTE') : consulta.neq('estado', 'VIGENTE').limit(300))
+  const delTipo = tipo ? consulta.eq('tipo', tipo) : consulta
+  const { data, error } = await (cuales === 'VIGENTE' ? delTipo.eq('estado', 'VIGENTE') : delTipo.neq('estado', 'VIGENTE').limit(300))
   if (error) throw new Error(`No se pudieron leer los subcontratos: ${error.message}`)
   type Fila = Omit<SubcontratoListado, 'area_codigo' | 'monto' | 'moneda' | 'tipo' | 'subcontratista' | 'recibos'> & {
     area: Uno<{ codigo: string }>

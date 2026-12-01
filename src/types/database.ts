@@ -19838,6 +19838,14 @@ export type Database = {
         }
         Returns: string
       }
+      pasar_subcontratista_de_tipo: {
+        Args: {
+          p_id: string | null
+          p_tipo: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
       pascua: {
         Args: {
           p_anio: number | null

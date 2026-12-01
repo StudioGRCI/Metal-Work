@@ -5,7 +5,7 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
-import { subcontratoDetalle, type ReciboHonorarios } from '@/lib/datos/subcontratos'
+import { avanceDeSubcontratosManoObra, subcontratoDetalle, type ReciboHonorarios } from '@/lib/datos/subcontratos'
 import {
   BUCKET_SUBCONTRATOS,
   ESTADO_RECIBO,
@@ -17,6 +17,7 @@ import {
   nombreDeAreaSubcontrato,
   nombreDeTipoSubcontrato,
   permisoDelTipoSubcontrato,
+  rutaDelSubcontratoParaQuien,
   rutaDelTipoSubcontrato,
   type TipoSubcontrato,
 } from '@/lib/dominio/subcontratos'
@@ -24,6 +25,7 @@ import { fecha, fechaHora, hoyLima, moneda, parteDe, porcentaje, porcentajeCorto
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { adjuntarContratoSubcontrato } from '../acciones'
+import { AvanceReportado } from '../avance-reportado'
 import { EnlaceArchivo } from '../enlace-archivo'
 import { AnularConMotivo, CambiarEstado, CorregirSubcontrato, SubirRecibo } from './controles'
 
@@ -51,9 +53,17 @@ export async function DetalleDeSubcontrato({
   if (!GUID.test(id)) notFound()
   const s = await subcontratoDetalle(id)
   if (!s) notFound()
-  if (s.tipo !== tipoDeLaRuta) redirect(`${rutaDelTipoSubcontrato(s.tipo)}/${id}${contratoPendiente ? '?contrato=pendiente' : ''}`)
+  // Cada quien lo abre en su pantalla: RR. HH. el de mano de obra en la suya; los demás, en /subcontratos.
+  const llevaManoObra = puede(perfil, 'subcontratos.mano_obra')
+  const rutaActual = rutaDelTipoSubcontrato(tipoDeLaRuta)
+  const rutaPropia = rutaDelSubcontratoParaQuien(s.tipo, llevaManoObra)
+  if (rutaPropia !== rutaActual) redirect(`${rutaPropia}/${id}${contratoPendiente ? '?contrato=pendiente' : ''}`)
+  const enRrhh = rutaActual === '/rrhh/subcontratos'
   const gestiona = puede(perfil, permisoDelTipoSubcontrato(s.tipo))
-  const codigos = gestiona ? await codigosParaElegir() : null
+  const [codigos, avances] = await Promise.all([
+    gestiona ? codigosParaElegir() : Promise.resolve(null),
+    s.tipo === 'MANO_OBRA' && llevaManoObra && s.estado !== 'ANULADO' ? avanceDeSubcontratosManoObra() : Promise.resolve(null),
+  ])
 
   const estado = estadoDeSubcontrato(s.estado)
   const vigente = estado === 'VIGENTE'
@@ -74,14 +84,17 @@ export async function DetalleDeSubcontrato({
           </>
         }
         migas={[
-          ...(s.tipo === 'MANO_OBRA' ? [{ titulo: 'Recursos Humanos' }] : []),
-          { titulo: s.tipo === 'MANO_OBRA' ? 'Subcontratos de mano de obra' : 'Subcontratos', ruta: rutaDelTipoSubcontrato(s.tipo) },
+          ...(enRrhh ? [{ titulo: 'Recursos Humanos' }] : []),
+          {
+            titulo: enRrhh ? 'Subcontratos de mano de obra' : 'Subcontratos',
+            ruta: enRrhh ? '/rrhh/subcontratos' : s.tipo === 'MANO_OBRA' ? '/subcontratos?tipo=MANO_OBRA' : '/subcontratos',
+          },
           { titulo: s.numero },
         ]}
         acciones={
           <>
             <Insignia tono={ESTADO_SUBCONTRATO[estado].tono}>{ESTADO_SUBCONTRATO[estado].etiqueta}</Insignia>
-            {s.tipo === 'MANO_OBRA' && <Insignia tono="info">{nombreDeTipoSubcontrato(s.tipo)}</Insignia>}
+            {s.tipo === 'MANO_OBRA' && <Insignia tono="neutro">{nombreDeTipoSubcontrato(s.tipo)}</Insignia>}
             {gestiona && vigente && <SubirRecibo subcontratoId={s.id} hoy={hoyLima()} moneda={s.moneda} />}
             {gestiona && vigente && <CorregirSubcontrato subcontrato={s} codigos={codigos} />}
             {gestiona && !anulado && <CambiarEstado id={s.id} terminar={vigente} />}
@@ -179,6 +192,12 @@ export async function DetalleDeSubcontrato({
                 />
               )}
             </dl>
+            {avances && (
+              <div className="mt-4 border-t border-borde pt-4">
+                <p className="text-sm font-medium text-texto">Avance que reportó el área</p>
+                <AvanceReportado numero={s.numero} estado={s.estado} areaCodigo={s.area_codigo} avance={avances.get(s.id) ?? null} />
+              </div>
+            )}
           </TarjetaCuerpo>
         </Tarjeta>
 

@@ -846,7 +846,8 @@ const CIFRAS = {
   subcontratos_vigentes: {
     ruta: '/subcontratos',
     calcular: async (c) => {
-      const r = await c.supabase.from('subcontratos').select('id', { count: 'exact', head: true }).eq('estado', 'VIGENTE')
+      // Los de mano de obra los lleva Recursos Humanos: la lista a la que lleva esta cifra abre en los de Administración.
+      const r = await c.supabase.from('subcontratos').select('id', { count: 'exact', head: true }).eq('estado', 'VIGENTE').eq('tipo', 'OTRO')
       fallo(r)
       return { titulo: 'Subcontratos vigentes', valor: String(r.count ?? 0), icono: Handshake }
     },

@@ -366,3 +366,36 @@ export async function marcarFechasReales(_previo: unknown, formulario: FormData)
   repintar(d.id)
   return { ok: true, mensaje: d.inicio ? 'Fechas reales marcadas.' : 'Fechas reales borradas.' }
 }
+
+/**
+ * Pasar un subcontratista (y sus subcontratos vigentes o terminados) de una
+ * oficina a la otra: lo hace quien lo lleva hoy, con su motivo. La base pide el
+ * permiso del tipo actual del subcontratista (`pasar_subcontratista_de_tipo`);
+ * aquí se mira que tenga alguno de los dos y se comprueba que devolvió el id.
+ */
+export async function pasarSubcontratista(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  if (!(await puedeGestionar())) return { ok: false, error: NO_GESTIONA }
+  const analisis = z
+    .object({
+      id: z.guid(),
+      tipo: z.enum(['MANO_OBRA', 'OTRO'], { message: 'Elige a qué oficina se pasa.' }),
+      motivo: z.string().trim().min(10, 'Cuenta por qué se pasa, en al menos 10 caracteres.').max(500, 'El motivo pasa de 500 caracteres.'),
+    })
+    .safeParse({ id: dato(formulario, 'id'), tipo: dato(formulario, 'tipo'), motivo: dato(formulario, 'motivo') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('pasar_subcontratista_de_tipo', {
+    p_id: analisis.data.id,
+    p_tipo: analisis.data.tipo,
+    p_motivo: analisis.data.motivo,
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== analisis.data.id) return { ok: false, error: 'El subcontratista no se pasó. Recarga la pantalla.' }
+
+  repintar()
+  return {
+    ok: true,
+    mensaje: `Pasó a ${analisis.data.tipo === 'MANO_OBRA' ? 'Recursos Humanos' : 'Administración'}, con sus subcontratos vigentes y terminados.`,
+  }
+}
