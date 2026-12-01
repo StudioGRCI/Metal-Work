@@ -31,7 +31,7 @@ function dias(desde: string, hasta: string) {
 function plazo(s: SubcontratoDelArea, hoy: string): { texto: string; vencido: boolean } | null {
   if (s.estado !== 'VIGENTE') return null
   // Ya marcó que terminó: el plazo no corre, y cerrarlo le toca a quien lleva el subcontrato (Administración o Recursos Humanos).
-  if (s.fin_real) return { texto: `Terminó el ${fecha(s.fin_real)}: falta que quien lo lleva lo cierre`, vencido: false }
+  if (s.fin_real) return { texto: `Terminó el ${fecha(s.fin_real)}: falta que Administración o Recursos Humanos lo cierre`, vencido: false }
   if (s.fecha_inicio && hoy < s.fecha_inicio) {
     const n = dias(hoy, s.fecha_inicio)
     return { texto: n === 1 ? 'Empieza mañana' : `Empieza en ${n} días`, vencido: false }
@@ -197,7 +197,7 @@ function Subcontrato({ s, hoy, conArea, reporta }: { s: SubcontratoDelArea; hoy:
       </dl>
 
       <div className="space-y-1" data-avance={s.avance ?? ''}>
-        <Progreso valor={s.avance} mostrarValor etiqueta={`Avance de ${s.numero}`} />
+        {(s.avance !== null || s.estado === 'TERMINADO') && <Progreso valor={s.avance} mostrarValor etiqueta={`Avance de ${s.numero}`} />}
         <p className="text-xs text-texto-suave">
           {s.estado === 'TERMINADO'
             ? 'Quien lleva el subcontrato lo dio por terminado.'

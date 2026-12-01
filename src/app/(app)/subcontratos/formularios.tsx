@@ -26,6 +26,7 @@ import {
   type TipoSubcontrato,
 } from '@/lib/dominio/subcontratos'
 import { BANCOS_SUGERIDOS, rucEsValido } from '@/lib/dominio/proveedores'
+import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { navegarSiEsDeLaPestana, pasoTrasLoQueQuedo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 
 import { adjuntarContratoSubcontrato, guardarSubcontratista, pasarSubcontratista, registrarSubcontrato } from './acciones'
@@ -414,6 +415,18 @@ function DatosSubcontratista({ subcontratista: s, tipo, alTerminar }: { subcontr
   )
 }
 
+const CLAVE_DEL_PASE = 'subcontratos-pase-de-oficina'
+
+/** Dice a quién se pasó, cuando su fila ya salió del padrón. Siempre puesto: lo que nace con su texto no se anuncia. */
+export function AvisoDelPase() {
+  const [texto] = useEstadoCompartido<string>(CLAVE_DEL_PASE, '')
+  return (
+    <p role="status" data-aviso-pase className={texto ? 'mb-4 rounded-[var(--radius-base)] border bg-exito-suave px-3 py-2 text-sm text-texto' : 'sr-only'}>
+      {texto}
+    </p>
+  )
+}
+
 /**
  * Pasar al subcontratista a la otra oficina (Administración ↔ Recursos Humanos),
  * con su motivo. Los soldadores que ya estaban en el padrón de Administración
@@ -425,6 +438,7 @@ export function PasarDeOficina({ subcontratista: s }: { subcontratista: Subcontr
   const [vez, setVez] = useState(0)
   const destino: TipoSubcontrato = s.tipo === 'MANO_OBRA' ? 'OTRO' : 'MANO_OBRA'
   const aDonde = destino === 'MANO_OBRA' ? 'Recursos Humanos' : 'Administración'
+  const corto = destino === 'MANO_OBRA' ? 'RR. HH.' : aDonde
   return (
     <>
       <Boton
@@ -435,11 +449,11 @@ export function PasarDeOficina({ subcontratista: s }: { subcontratista: Subcontr
           setVez((v) => v + 1)
           setAbierta(true)
         }}
-        aria-label={`Pasar a ${s.nombre} a ${aDonde}`}
+        aria-label={`Pasar a ${corto}: ${s.nombre}`}
         data-pasar={destino}
       >
         <ArrowRightLeft aria-hidden className="size-4" />
-        Pasar a {destino === 'MANO_OBRA' ? 'RR. HH.' : aDonde}
+        Pasar a {corto}
       </Boton>
       <Ventana
         abierta={abierta}
@@ -456,7 +470,16 @@ export function PasarDeOficina({ subcontratista: s }: { subcontratista: Subcontr
 
 function DatosDelPase({ subcontratista: s, destino, aDonde, alTerminar }: { subcontratista: Subcontratista; destino: TipoSubcontrato; aDonde: string; alTerminar: () => void }) {
   // Lo pasado sale de esta lista: se cierra con la lista ya al día (`corrige`).
-  const { alEnviar, enviando, error } = useEnvio(pasarSubcontratista, alTerminar, { corrige: true })
+  // La fila pasada sale de la lista: el aviso vive aparte (`AvisoDelPase`), que sigue montado.
+  const [, decir] = useEstadoCompartido<string>(CLAVE_DEL_PASE, '')
+  const { alEnviar, enviando, error } = useEnvio(
+    pasarSubcontratista,
+    () => {
+      decir(`${s.nombre} pasó a ${aDonde}, con sus subcontratos vigentes y terminados.`)
+      alTerminar()
+    },
+    { corrige: true },
+  )
   return (
     <form onSubmit={alEnviar} className="space-y-4">
       <input type="hidden" name="id" value={s.id} />

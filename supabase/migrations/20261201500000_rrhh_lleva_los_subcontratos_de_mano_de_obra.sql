@@ -371,7 +371,7 @@ begin
     raise exception 'Este subcontrato ya quedó registrado como % la primera vez que lo enviaste: recarga la pantalla para ver cómo quedó.',
       v_actual.numero;
   end if;
-  select * into v_sub from public.subcontratistas where id = p_subcontratista_id;
+  select * into v_sub from public.subcontratistas where id = p_subcontratista_id for share;
   if not found then raise exception 'Elige un subcontratista del padrón.' using errcode = 'check_violation'; end if;
   if v_sub.tipo <> p_tipo then
     raise exception 'Ese subcontratista lo lleva %: elige uno de tu padrón.',
@@ -715,6 +715,13 @@ begin
   select * into v_s from public.subcontratistas where id = p_id for update;
   if not found then raise exception 'Ese subcontratista no existe.' using errcode = 'check_violation'; end if;
   -- Lo pasa quien lo lleva hoy: el permiso es el de su tipo actual.
+  -- Repetir un pase que ya entró (la respuesta se perdió): ya está en el destino, y quien lo
+  -- hizo ya no lleva a ese subcontratista. Contesta lo mismo, sin tocar nada ni pedir el permiso
+  -- del tipo de ahora; basta que lleve alguno de los dos tipos.
+  if v_s.tipo = p_tipo
+     and (public.es_admin() or public.tiene_permiso('subcontratos.gestionar') or public.tiene_permiso('subcontratos.mano_obra')) then
+    return p_id;
+  end if;
   perform public.exigir_gestion_de_subcontrato(v_s.tipo);
   if v_s.tipo = p_tipo then return p_id; end if;
   if char_length(btrim(coalesce(p_motivo, ''))) not between 10 and 500 then

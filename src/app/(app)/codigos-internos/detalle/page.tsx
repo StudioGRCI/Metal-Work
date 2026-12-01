@@ -1031,7 +1031,7 @@ async function VistaAvance({ codigo, perfil, avance }: { codigo: string; perfil:
       <Tarjeta>
         <TarjetaCabecera
           titulo="Cada trabajo con su último avance"
-          ayuda={`El porcentaje que el supervisor de cada área puso la última vez que reportó cada trabajo; el subcontrato que Administración dio por terminado vale 100 %. ${
+          ayuda={`El porcentaje que el supervisor de cada área puso la última vez que reportó cada trabajo; el subcontrato que quien lo lleva (Administración o Recursos Humanos) dio por terminado vale 100 %. ${
             avance?.fuente === 'ETAPAS' || avance?.fuente === 'PLANOS'
               ? `El de un plano con % de la unidad cuenta por su plano; ${
                   (avance?.etapas ?? 0) > 0
@@ -1059,7 +1059,7 @@ async function VistaAvance({ codigo, perfil, avance }: { codigo: string; perfil:
                   {t.historial.length > 1
                     ? t.historial.map((h) => `${porcentaje(h.avance)} el ${fecha(h.fecha)}`).join(' → ')
                     : `Reportado el ${fecha(t.ultima_fecha)}`}
-                  {t.tipo === 'SUBCONTRATO' && t.avance === 100 && t.historial.at(-1)?.avance !== 100 && ' · terminado por Administración'}
+                  {t.tipo === 'SUBCONTRATO' && t.avance === 100 && t.historial.at(-1)?.avance !== 100 && ' · terminado por quien lo lleva'}
                 </p>
               </li>
             ))}

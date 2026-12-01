@@ -37,7 +37,7 @@ import { fecha, hoyLima, moneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { AvanceReportado } from './avance-reportado'
-import { FormularioSubcontratista, NuevoSubcontrato, PasarDeOficina } from './formularios'
+import { AvisoDelPase, FormularioSubcontratista, NuevoSubcontrato, PasarDeOficina } from './formularios'
 
 export type ParamsSubcontratos = { vista?: string; codigo?: string; estado?: string; tipo?: string }
 
@@ -67,7 +67,11 @@ export async function ListaDeSubcontratos({
   const params = await searchParams
   const veTodos = puede(perfil, ['subcontratos.gestionar', 'subcontratos.ver', 'subcontratos.pagar'])
   // Quien solo lleva la mano de obra no tiene nada que ver con la de Administración: va a la suya.
-  if (!tipoFijo && !veTodos) redirect('/rrhh/subcontratos')
+  if (!tipoFijo && !veTodos) {
+    const resto = new URLSearchParams()
+    for (const [clave, valor] of Object.entries(params)) if (clave !== 'tipo' && typeof valor === 'string' && valor) resto.set(clave, valor)
+    redirect(`/rrhh/subcontratos${resto.size ? `?${resto}` : ''}`)
+  }
   const tipo: TipoSubcontrato | 'todos' = tipoFijo
     ? tipoFijo
     : params.tipo === 'MANO_OBRA' || params.tipo === 'OTRO' || params.tipo === 'todos'
@@ -80,6 +84,8 @@ export async function ListaDeSubcontratos({
   // Registra quien tiene el permiso del tipo que está viendo; en «Todos» no se registra: no se sabría de qué tipo.
   const gestiona = tipo !== 'todos' && puede(perfil, permisoDelTipoSubcontrato(tipo))
   const llevaManoObra = puede(perfil, 'subcontratos.mano_obra')
+  // Quien solo consulta la mano de obra la mira en su lista de siempre, con el filtro puesto.
+  if (tipoFijo && !llevaManoObra) redirect('/subcontratos?tipo=MANO_OBRA')
   const conAvance = tipo === 'MANO_OBRA' && llevaManoObra
   const vista = params.vista === 'subcontratistas' ? 'subcontratistas' : 'subcontratos'
   const delTipo = (t: { tipo: string }) => tipo === 'todos' || tipoDeSubcontrato(t.tipo) === tipo
@@ -87,6 +93,10 @@ export async function ListaDeSubcontratos({
   const migas = tipo === 'MANO_OBRA' ? [{ titulo: 'Recursos Humanos' }] : [{ titulo: 'Administración' }]
 
   const pestanaTipo = !tipoFijo && veTodos && (
+    <div>
+      <p className="mb-1 text-xs font-medium text-texto-suave" aria-hidden>
+        Tipo de subcontrato
+      </p>
     <PastillaFiltro
       ruta={ruta}
       clave="tipo"
@@ -100,6 +110,7 @@ export async function ListaDeSubcontratos({
       activo={tipo}
       className="mb-4"
     />
+    </div>
   )
 
   const pestanas = (
@@ -133,6 +144,7 @@ export async function ListaDeSubcontratos({
         />
         {pestanaTipo}
         {pestanas}
+        <AvisoDelPase />
         <Padron subcontratistas={subcontratistas} gestiona={gestiona} mezclado={tipo === 'todos'} />
       </>
     )
@@ -206,7 +218,7 @@ export async function ListaDeSubcontratos({
           {porPagar > 0 && (
             <>
               {' '}
-              por <span className="tabular font-semibold">{moneda(porPagar)}</span> neto
+              por <span className="tabular whitespace-nowrap font-semibold">{moneda(porPagar)}</span> neto
             </>
           )}
           .
@@ -311,7 +323,7 @@ function FilaSubcontrato({
             {nombreDeTipoSubcontrato(s.tipo)}
           </Insignia>
         )}
-        <p className="text-xs text-texto">{s.subcontratista?.nombre ?? 'Subcontratista'}</p>
+        <p className="text-xs text-texto">{s.subcontratista?.nombre ?? 'Subcontratista de la otra oficina'}</p>
         <p className="mt-1 line-clamp-2 text-xs text-texto-suave">{s.descripcion}</p>
         {(s.fecha_inicio || s.fecha_fin) && (
           <p className="tabular text-xs text-texto-suave" data-fechas-contrato>
@@ -449,11 +461,11 @@ function EnQueVa({
 function Padron({ subcontratistas, gestiona, mezclado }: { subcontratistas: Subcontratista[]; gestiona: boolean; mezclado: boolean }) {
   return (
     <Tarjeta className="overflow-hidden">
-      <Tabla>
+      <Tabla apilada>
         <TablaCabecera>
           <tr>
             <TH>Subcontratista</TH>
-            <TH className="hidden sm:table-cell">Cuenta donde se le paga</TH>
+            <TH className="hidden md:table-cell">Cuenta donde se le paga</TH>
             {gestiona && (
               <TH className="text-right">
                 <span className="sr-only">Acciones</span>
@@ -488,15 +500,15 @@ function Padron({ subcontratistas, gestiona, mezclado }: { subcontratistas: Subc
                       Dado de baja
                     </Insignia>
                   )}
-                  <p className="mt-1 text-xs text-texto-suave sm:hidden">
+                  <p className="mt-1 text-xs text-texto-suave md:hidden">
                     <Cuenta s={s} />
                   </p>
                 </TD>
-                <TD className="hidden text-sm sm:table-cell">
+                <TD className="hidden text-sm md:table-cell">
                   <Cuenta s={s} />
                 </TD>
                 {gestiona && (
-                  <TD className="text-right">
+                  <TD className="md:text-right">
                     <AccionesDeFila>
                       <FormularioSubcontratista subcontratista={s} tipo={s.tipo} />
                       {s.activo && <PasarDeOficina subcontratista={s} />}

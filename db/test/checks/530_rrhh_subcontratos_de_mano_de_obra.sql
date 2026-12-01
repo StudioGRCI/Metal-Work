@@ -364,6 +364,34 @@ begin
   reset role;
 end $$;
 
+-- ============================================ 7b. Producción reporta y RR. HH. lo ve (la cadena que DKS preguntó)
+-- «Producción agarra al subcontratista y reporta su avance; RR. HH. lo gestiona»: el
+-- supervisor del área elige el subcontrato de mano de obra en su reporte diario, y el
+-- avance que puso llega a quien lo lleva. Con el rol de cada puesto, no con ADMIN.
+do $$
+declare v_dia date := (now() at time zone 'America/Lima')::date - 1;
+begin
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.registrar_subcontrato_mano_obra(current_setting('prueba.sc_mo2')::uuid, current_setting('prueba.sub_mo')::uuid,
+    'PLANTA', 'Soldadura del piso del cajón', 'PEN', 1500, null, null, 'MTZ');
+  reset role;
+  perform pg_temp.como('supervisor');
+  set local role authenticated;
+  perform test.afirmar((select count(*) from public.subcontratos_del_area() where id = current_setting('prueba.sc_mo2')::uuid) = 1,
+    'el supervisor de Maestranza ve el subcontrato de mano de obra de su área');
+  perform public.registrar_reportes_diarios(v_dia, 'Avance del día', 'La soldadura del piso', jsonb_build_array(
+    jsonb_build_object('id', gen_random_uuid()::text, 'codigo_interno', 'PLANTA', 'personal_general', '[]'::jsonb, 'fotos', '[]'::jsonb,
+      'trabajos', jsonb_build_array(jsonb_build_object('subcontrato_id', current_setting('prueba.sc_mo2'), 'avance', 25, 'personal', '[]'::jsonb)))));
+  reset role;
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform test.afirmar((select avance = 25 and reportes = 1 and ultimo_reporte = v_dia
+                          from public.subcontratos_de_mano_obra_con_avance() where id = current_setting('prueba.sc_mo2')::uuid),
+    'RR. HH. ve el 25 % que reportó el supervisor, con su fecha y su único reporte');
+  reset role;
+end $$;
+
 -- ============================================ 8. Los avisos del pago van a quien lleva el recibo
 do $$
 declare v_pago uuid;
@@ -421,6 +449,9 @@ begin
   perform pg_temp.como('administracion');
   set local role authenticated;
   perform public.pasar_subcontratista_de_tipo(current_setting('prueba.sub_ot')::uuid, 'MANO_OBRA', 'Es soldador de planta: lo lleva RR. HH.');
+  -- Si la respuesta se perdió y repite el envío, no le dice «sin permiso»: ya quedó, y contesta lo mismo.
+  perform test.afirmar(public.pasar_subcontratista_de_tipo(current_setting('prueba.sub_ot')::uuid, 'MANO_OBRA', 'Es soldador de planta: lo lleva RR. HH.')
+    = current_setting('prueba.sub_ot')::uuid, 'quien hizo el pase puede repetirlo y recibe el mismo resultado');
   reset role;
   -- Repetirlo (ya lo lleva RR. HH. y pide lo mismo) no cambia nada ni avisa otra vez.
   perform pg_temp.como('recursos_humanos');

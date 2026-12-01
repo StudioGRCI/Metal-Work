@@ -10,7 +10,7 @@ import { SinDatos } from '@/components/ui/tabla'
 import { cajaDeLosPagos, cuentasParaPagar, type CajaDelPago } from '@/lib/datos/caja'
 import { recibosParaTesoreria, type ReciboParaPagar } from '@/lib/datos/subcontratos'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
-import { rutaDelSubcontratoParaQuien, tipoDeSubcontrato } from '@/lib/dominio/subcontratos'
+import { llevaElTipoSubcontrato, rutaDelSubcontratoParaQuien, tipoDeSubcontrato } from '@/lib/dominio/subcontratos'
 import { resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -139,7 +139,7 @@ function Fila({
               {sc.tipo === 'MANO_OBRA' && (
                 <>
                   {' · '}
-                  <Insignia tono="info" data-tipo="MANO_OBRA">
+                  <Insignia tono="neutro" data-tipo="MANO_OBRA">
                     Mano de obra
                   </Insignia>
                 </>
@@ -206,6 +206,7 @@ function Fila({
               fechaEmision: r.fecha_emision,
               neto: r.monto_neto,
               moneda: r.moneda,
+              llevaElSubcontrato: llevaElTipoSubcontrato(tipoDeSubcontrato(sc?.tipo)),
             }}
           />
         )}

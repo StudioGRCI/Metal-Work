@@ -236,6 +236,8 @@ const nombre2 = `Soldador pasado ${sello}`
   comprobar(!error, `Administración da de alta un soldador en su padrón${error ? `: ${error}` : ''}`)
   const fila = pagina.locator(`[data-subcontratista="${ruc2}"]`)
   await fila.waitFor({ timeout: 15000 }).catch(() => {})
+  const nombreDelBoton = (await fila.locator('[data-pasar="MANO_OBRA"]').getAttribute('aria-label')) ?? ''
+  comprobar(nombreDelBoton.startsWith('Pasar a RR. HH.'), `el nombre del botón empieza con lo que se lee (${nombreDelBoton})`)
   await fila.locator('[data-pasar="MANO_OBRA"]').click()
   await v.locator('textarea[name="motivo"]').fill('corto')
   await v.getByRole('button', { name: /Pasar a Recursos Humanos/ }).click().catch(() => {})
@@ -247,6 +249,8 @@ const nombre2 = `Soldador pasado ${sello}`
   error = await esperarVentana(pagina)
   comprobar(!error, `lo pasa a Recursos Humanos con su motivo${error ? `: ${error}` : ''}`)
   await fila.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  const avisoPase = (await pagina.locator('[data-aviso-pase]').first().innerText().catch(() => '')).trim()
+  comprobar(avisoPase.includes('pasó a Recursos Humanos'), `al salir la fila, el padrón dice a quién pasó (${avisoPase.slice(0, 80)})`)
   const [pasado] = await consulta('select tipo from subcontratistas where ruc = $1', [ruc2])
   comprobar(pasado?.tipo === 'MANO_OBRA' && (await fila.count()) === 0, 'queda de mano de obra en la base y sale de su padrón')
   await contexto.close()
