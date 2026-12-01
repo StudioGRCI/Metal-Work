@@ -709,7 +709,7 @@ export const NAVEGACION = [
       // Las funciones (MOF) y los objetivos mensuales de cada área (informes mensuales,
       // entrega 1, migración 20261201200000): los registra RR. HH.; Gerencia consulta.
       { titulo: 'Funciones y objetivos', ruta: '/rrhh/objetivos', icono: Target, permiso: ['rrhh.objetivos', 'rrhh.objetivos_ver'], descripcion: 'Lo que cada área hace según el MOF y los objetivos que mide cada mes', disponible: true },
-      // El informe mensual que envía el jefe de cada área (entrega 2, migración 20261201300000).
+      // El informe mensual que envía el jefe de cada área (entrega 2, migración 20261201400000).
       { titulo: 'Informes del mes', ruta: '/rrhh/informes', icono: FileChartColumnIncreasing, permiso: ['rrhh.objetivos', 'rrhh.objetivos_ver'], descripcion: 'El informe de logro de objetivos de cada área, mes por mes', disponible: true },
       { titulo: 'Planillas', ruta: '/rrhh', icono: UserCog, permiso: 'rrhh.ver_planillas', descripcion: 'Planillas del mes y su distribución por unidad', disponible: true },
     ],

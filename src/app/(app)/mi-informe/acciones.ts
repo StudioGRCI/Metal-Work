@@ -10,7 +10,7 @@ import { createClient } from '@/lib/supabase/server'
 
 /*
  * Lo que hace el jefe de un área con su informe mensual (migración
- * 20261201300000). No hay permiso de puesto que mirar aquí: quién lo elabora lo
+ * 20261201400000). No hay permiso de puesto que mirar aquí: quién lo elabora lo
  * decide la base con `es_responsable_del_area`, la misma función que la
  * política de su evidencia, y lo rechaza con un mensaje que se entiende (el
  * administrador mira y no elabora). La acción solo exige una sesión activa.

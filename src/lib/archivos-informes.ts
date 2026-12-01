@@ -7,7 +7,7 @@ import { anotarSinDejarloSuelto } from '@/lib/subida-privada'
 
 /**
  * Subir un archivo de evidencia al informe mensual de un área, desde el
- * navegador (migración 20261201300000). Igual que el expediente del trámite
+ * navegador (migración 20261201400000). Igual que el expediente del trámite
  * (`archivos-tramites.ts`): el archivo va directo a Storage —bucket
  * `informes-mensuales`, ruta `{informe}/{archivo}`, que es de donde la política
  * saca de qué informe es— y después `anotar` lo registra con la ruta. Si la

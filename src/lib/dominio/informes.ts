@@ -1,6 +1,6 @@
 /**
  * El informe mensual de logro de objetivos que elabora el jefe de cada área
- * (migración 20261201300000, plan de informes mensuales, entrega 2). Lo que no
+ * (migración 20261201400000, plan de informes mensuales, entrega 2). Lo que no
  * es consulta: los nombres de cada valor, el % de logro y lo que falta para
  * enviarlo. Las reglas las pone la base; esto solo las nombra y las adelanta en
  * la pantalla. No importa nada: se prueba con node solo.

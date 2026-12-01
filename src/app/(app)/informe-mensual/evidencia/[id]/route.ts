@@ -10,7 +10,7 @@ import { createClient } from '@/lib/supabase/server'
  * en el momento del toque, no al pintar el informe: un enlace de hace una hora
  * ya no abriría. Quién lo ve lo deciden la política de
  * `informe_mensual_archivos` y la de su archivo en Storage (migración
- * 20261201300000): el jefe del área, RR. HH., Gerencia y el administrador. Si
+ * 20261201400000): el jefe del área, RR. HH., Gerencia y el administrador. Si
  * no se puede, vuelve al informe con un aviso, o a «Mi informe mensual» si ni
  * el informe se puede leer.
  */

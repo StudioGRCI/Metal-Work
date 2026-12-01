@@ -1,6 +1,6 @@
 /**
  * El informe mensual del jefe de cada área (informes mensuales, entrega 2,
- * migración 20261201300000), con la cuenta de cada puesto, en monitor y en
+ * migración 20261201400000), con la cuenta de cada puesto, en monitor y en
  * teléfono:
  *
  *  - El jefe de Almacén, que también lo es de Requerimientos, lo encuentra en su

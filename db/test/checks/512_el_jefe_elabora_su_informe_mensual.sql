@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
--- El informe mensual del jefe de cada área (migración 20261201300000, entrega 2
+-- El informe mensual del jefe de cada área (migración 20261201400000, entrega 2
 -- del plan de informes mensuales). Cada puesto con su rol real y `set local
 -- role authenticated`: el informe se abre solo cuando RR. HH. registra lo que
 -- rige este mes y le avisa al jefe; el jefe guarda, adjunta evidencia y envía;

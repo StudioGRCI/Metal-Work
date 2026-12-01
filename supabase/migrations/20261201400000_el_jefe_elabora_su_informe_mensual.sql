@@ -35,7 +35,7 @@ returns boolean language sql stable set search_path to 'public' as $$
      and public.es_usuario_activo();
 $$;
 comment on function public.es_responsable_del_area(uuid) is
-  'Si la cuenta de la sesión es la responsable (jefe) de esa área, y está activa. La usan las funciones que escriben el informe mensual y las políticas de su archivo. Migración 20261201300000.';
+  'Si la cuenta de la sesión es la responsable (jefe) de esa área, y está activa. La usan las funciones que escriben el informe mensual y las políticas de su archivo. Migración 20261201400000.';
 revoke all on function public.es_responsable_del_area(uuid) from public, anon;
 grant execute on function public.es_responsable_del_area(uuid) to authenticated;
 
@@ -45,7 +45,7 @@ returns boolean language sql immutable set search_path to 'public' as $$
   select p_vigente_desde <= p_mes and (p_retirado_desde is null or p_retirado_desde > p_mes);
 $$;
 comment on function public.renglon_rige_en(date, date, date) is
-  'Si una función u objetivo de un área (area_objetivos) rige en el mes que empieza ese día. Migración 20261201300000.';
+  'Si una función u objetivo de un área (area_objetivos) rige en el mes que empieza ese día. Migración 20261201400000.';
 revoke all on function public.renglon_rige_en(date, date, date) from public, anon;
 grant execute on function public.renglon_rige_en(date, date, date) to authenticated;
 
@@ -64,7 +64,7 @@ returns numeric language sql immutable set search_path to 'public' as $$
   end;
 $$;
 comment on function public.logro_del_objetivo(numeric, numeric, text) is
-  'El % de logro de un objetivo, de 0 a 100. Más es mejor: resultado / meta. Menos es mejor: 100 si no pasó la meta, si no meta / resultado. Gemelo de logroDelObjetivo (src/lib/dominio/informes.ts). Migración 20261201300000.';
+  'El % de logro de un objetivo, de 0 a 100. Más es mejor: resultado / meta. Menos es mejor: 100 si no pasó la meta, si no meta / resultado. Gemelo de logroDelObjetivo (src/lib/dominio/informes.ts). Migración 20261201400000.';
 revoke all on function public.logro_del_objetivo(numeric, numeric, text) from public, anon;
 grant execute on function public.logro_del_objetivo(numeric, numeric, text) to authenticated;
 
@@ -102,7 +102,7 @@ create table if not exists public.informes_mensuales (
 -- envió y quién lo abrió no llevan índice: ninguna pantalla filtra por ellas y
 -- una cuenta no se borra.
 comment on table public.informes_mensuales is
-  'El informe mensual de logro de objetivos de cada área: uno por área y mes (IM-<ÁREA>-AAAA-MM). Lo elabora y envía el jefe del área (areas.jefe_id); lo leen RR. HH., Gerencia, el administrador y el jefe. No se borra. Migración 20261201300000.';
+  'El informe mensual de logro de objetivos de cada área: uno por área y mes (IM-<ÁREA>-AAAA-MM). Lo elabora y envía el jefe del área (areas.jefe_id); lo leen RR. HH., Gerencia, el administrador y el jefe. No se borra. Migración 20261201400000.';
 
 -- Lo que el jefe anota de cada renglón, y lo que decía el renglón al enviarse.
 create table if not exists public.informe_mensual_renglones (
@@ -134,7 +134,7 @@ create table if not exists public.informe_mensual_renglones (
 -- `uq_informe_renglon` empieza por el informe: cubre su llave. La del objetivo
 -- no lleva índice: un renglón de área no se borra y nadie filtra por él aquí.
 comment on table public.informe_mensual_renglones is
-  'Lo que el jefe anota de cada función u objetivo en su informe mensual (resultado, cumplimiento, comentario) y, al enviarse, lo que decía el renglón y su % de logro. Migración 20261201300000.';
+  'Lo que el jefe anota de cada función u objetivo en su informe mensual (resultado, cumplimiento, comentario) y, al enviarse, lo que decía el renglón y su % de logro. Migración 20261201400000.';
 
 -- La evidencia: archivos en el bucket informes-mensuales.
 create table if not exists public.informe_mensual_archivos (
@@ -156,7 +156,7 @@ create table if not exists public.informe_mensual_archivos (
 -- La pantalla lista la evidencia de un informe: por él y en su orden.
 create index if not exists ix_informe_mensual_archivos_informe on public.informe_mensual_archivos (informe_id, creado_en);
 comment on table public.informe_mensual_archivos is
-  'La evidencia del informe mensual: archivos en el bucket informes-mensuales que sube el jefe mientras el informe está en borrador. No se borran: la que subió por error se retira. Migración 20261201300000.';
+  'La evidencia del informe mensual: archivos en el bucket informes-mensuales que sube el jefe mientras el informe está en borrador. No se borran: la que subió por error se retira. Migración 20261201400000.';
 
 do $$ begin
   perform public.activar_timestamps('informes_mensuales');
@@ -266,7 +266,7 @@ begin
   return v_id;
 end $$;
 comment on function public.informe_mensual_abrir(uuid, date) is
-  'Abre el informe mensual de un área para ese mes si corresponde (área activa que lleva objetivos, con jefe y algo que rige ese mes) y le avisa al jefe. No hace nada si ya estaba abierto. La llaman la revisión de cada mañana y el registro de un renglón; cerrada a la gente. Migración 20261201300000.';
+  'Abre el informe mensual de un área para ese mes si corresponde (área activa que lleva objetivos, con jefe y algo que rige ese mes) y le avisa al jefe. No hace nada si ya estaba abierto. La llaman la revisión de cada mañana y el registro de un renglón; cerrada a la gente. Migración 20261201400000.';
 revoke all on function public.informe_mensual_abrir(uuid, date) from public, anon, authenticated;
 
 -- «diciembre de 2026», para los avisos.
@@ -275,7 +275,7 @@ returns text language sql immutable set search_path to 'public' as $$
   select (array['enero','febrero','marzo','abril','mayo','junio','julio','agosto','setiembre','octubre','noviembre','diciembre'])[extract(month from p_mes)::int]
          || ' de ' || extract(year from p_mes)::int;
 $$;
-comment on function public.mes_en_palabras(date) is 'El mes de esa fecha en palabras, como «diciembre de 2026». Migración 20261201300000.';
+comment on function public.mes_en_palabras(date) is 'El mes de esa fecha en palabras, como «diciembre de 2026». Migración 20261201400000.';
 revoke all on function public.mes_en_palabras(date) from public, anon;
 grant execute on function public.mes_en_palabras(date) to authenticated;
 
@@ -293,7 +293,7 @@ begin
   return v_n;
 end $$;
 comment on function public.abrir_informes_mensuales() is
-  'Abre el informe mensual del mes en curso de cada área que corresponda y le avisa a su jefe; devuelve cuántos abrió. La corre pg_cron cada mañana; cerrada a la gente. Migración 20261201300000.';
+  'Abre el informe mensual del mes en curso de cada área que corresponda y le avisa a su jefe; devuelve cuántos abrió. La corre pg_cron cada mañana; cerrada a la gente. Migración 20261201400000.';
 revoke all on function public.abrir_informes_mensuales() from public, anon, authenticated;
 
 -- Un renglón que RR. HH. registra y rige este mes abre el informe en el acto.
@@ -418,7 +418,7 @@ begin
   return v_i.id;
 end $$;
 comment on function public.informe_mensual_guardar(uuid, jsonb, text, text) is
-  'El jefe del área guarda el borrador de su informe mensual: el resultado de cada objetivo, si cumplió cada función, sus comentarios, las dificultades y el plan del mes siguiente. Lo que no manda queda como estaba. Solo en borrador. Migración 20261201300000.';
+  'El jefe del área guarda el borrador de su informe mensual: el resultado de cada objetivo, si cumplió cada función, sus comentarios, las dificultades y el plan del mes siguiente. Lo que no manda queda como estaba. Solo en borrador. Migración 20261201400000.';
 revoke all on function public.informe_mensual_guardar(uuid, jsonb, text, text) from public, anon;
 grant execute on function public.informe_mensual_guardar(uuid, jsonb, text, text) to authenticated;
 
@@ -512,7 +512,7 @@ begin
   return v_i.id;
 end $$;
 comment on function public.informe_mensual_enviar(uuid) is
-  'El jefe del área envía su informe mensual completo a RR. HH.: copia lo que decía cada renglón, calcula el logro por peso y los días de atraso contra el plazo, y avisa a RR. HH. El mismo envío repetido devuelve el informe. Migración 20261201300000.';
+  'El jefe del área envía su informe mensual completo a RR. HH.: copia lo que decía cada renglón, calcula el logro por peso y los días de atraso contra el plazo, y avisa a RR. HH. El mismo envío repetido devuelve el informe. Migración 20261201400000.';
 revoke all on function public.informe_mensual_enviar(uuid) from public, anon;
 grant execute on function public.informe_mensual_enviar(uuid) to authenticated;
 
@@ -534,7 +534,7 @@ $$;
 revoke all on function public.informe_ruta_adjunta(text) from public, anon;
 grant execute on function public.informe_ruta_adjunta(text) to authenticated;
 comment on function public.informe_ruta_adjunta(text) is
-  'Si la evidencia de un informe mensual nombra esa ruta del bucket informes-mensuales. Solo responde sí o no: la usan las políticas del bucket. Migración 20261201300000.';
+  'Si la evidencia de un informe mensual nombra esa ruta del bucket informes-mensuales. Solo responde sí o no: la usan las políticas del bucket. Migración 20261201400000.';
 
 -- Si esa ruta es de un informe en borrador del que la sesión es jefe.
 create or replace function public.informe_ruta_del_jefe(p_ruta text)
@@ -546,7 +546,7 @@ $$;
 revoke all on function public.informe_ruta_del_jefe(text) from public, anon;
 grant execute on function public.informe_ruta_del_jefe(text) to authenticated;
 comment on function public.informe_ruta_del_jefe(text) is
-  'Si esa ruta del bucket informes-mensuales es de un informe en borrador del que la sesión es jefe. La usa la política de subida. Migración 20261201300000.';
+  'Si esa ruta del bucket informes-mensuales es de un informe en borrador del que la sesión es jefe. La usa la política de subida. Migración 20261201400000.';
 
 do $$ begin
   if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'informes_mensuales_subir') then
@@ -633,7 +633,7 @@ begin
   return p_id;
 end $$;
 comment on function public.informe_mensual_adjuntar(uuid, uuid, text, text, text) is
-  'El jefe del área suma a su informe mensual en borrador un archivo de evidencia ya subido a Storage, con qué muestra. El mismo envío repetido devuelve el que ya entró. Migración 20261201300000.';
+  'El jefe del área suma a su informe mensual en borrador un archivo de evidencia ya subido a Storage, con qué muestra. El mismo envío repetido devuelve el que ya entró. Migración 20261201400000.';
 revoke all on function public.informe_mensual_adjuntar(uuid, uuid, text, text, text) from public, anon;
 grant execute on function public.informe_mensual_adjuntar(uuid, uuid, text, text, text) to authenticated;
 
@@ -656,7 +656,7 @@ begin
   return v_a.id;
 end $$;
 comment on function public.informe_mensual_retirar_evidencia(uuid) is
-  'El jefe del área quita de su informe en borrador un archivo de evidencia: no se borra, queda retirado con quién y cuándo. Repetido, devuelve el mismo. Migración 20261201300000.';
+  'El jefe del área quita de su informe en borrador un archivo de evidencia: no se borra, queda retirado con quién y cuándo. Repetido, devuelve el mismo. Migración 20261201400000.';
 revoke all on function public.informe_mensual_retirar_evidencia(uuid) from public, anon;
 grant execute on function public.informe_mensual_retirar_evidencia(uuid) to authenticated;
 
@@ -737,7 +737,7 @@ begin
 end;
 $$;
 comment on function public.rrhh_corregir_objetivo_area(uuid, text, text, numeric, text, text, numeric) is
-  'Recursos Humanos corrige el texto, el indicador, la meta o el peso de una función u objetivo que no se retiró. La meta, el peso, la unidad y el sentido no se cambian mientras el informe de un mes pasado que lo mide siga en elaboración (migración 20261201300000). El cambio queda en audit_log; el informe de cada mes guarda los valores con que se presentó. Migración 20261201200000.';
+  'Recursos Humanos corrige el texto, el indicador, la meta o el peso de una función u objetivo que no se retiró. La meta, el peso, la unidad y el sentido no se cambian mientras el informe de un mes pasado que lo mide siga en elaboración (migración 20261201400000). El cambio queda en audit_log; el informe de cada mes guarda los valores con que se presentó. Migración 20261201200000.';
 revoke all on function public.rrhh_corregir_objetivo_area(uuid, text, text, numeric, text, text, numeric) from public, anon;
 grant execute on function public.rrhh_corregir_objetivo_area(uuid, text, text, numeric, text, text, numeric) to authenticated;
 
