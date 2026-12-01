@@ -1,0 +1,180 @@
+{
+  "id": "como-completar-la-ot-sin-codigo-o-sin-fecha",
+  "tarea": "Cómo completar la OT sin código o sin fecha",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Órdenes de trabajo, Por completar, Administración, código interno, fecha de entrega, Poner el código, Cargar la OT, Editar OT, Guardar con historial.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Ninguna OT **se queda a medias**",
+      "frases": [
+        "Ves de un vistazo qué orden se quedó sin código o sin fecha."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Una OT sin código interno",
+        "Esperando hace días"
+      ],
+      "ahora": {
+        "captura": "07-lista",
+        "resalte": "pendientes",
+        "puntos": [
+          "Con su código",
+          "Sale de Por completar"
+        ]
+      },
+      "frases": [
+        "Una orden sin código o sin fecha deja esperando a otros puestos.",
+        "Cuando la completas, sale de la lista y el trabajo sigue."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Órdenes de trabajo",
+      "tomas": [
+        {
+          "captura": "01-por-completar",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-por-completar",
+          "resalte": "pendientes",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Órdenes de trabajo.",
+        "Arriba está Por completar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee qué le falta a cada una",
+      "tomas": [
+        {
+          "captura": "02-filas",
+          "resalte": "sinOt"
+        },
+        {
+          "captura": "02-filas",
+          "resalte": "sinCodigo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-dias",
+          "resalte": "dias",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cada fila dice qué falta: una cotización aprobada sin su orden,",
+        "o una orden sin código interno o sin fecha de entrega.",
+        "Y cuántos días lleva esperando."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca el botón de la fila",
+      "tomas": [
+        {
+          "captura": "03-dias",
+          "resalte": "poner"
+        },
+        {
+          "captura": "04-editar",
+          "resalte": [
+            "titulo",
+            "codigo"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca el botón de la fila: aquí, Poner el código.",
+        "Se abre la orden, con su ventana de edición lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe el código y revisa la fecha",
+      "tomas": [
+        {
+          "captura": "05-codigo",
+          "resalte": "codigo"
+        },
+        {
+          "captura": "04-editar",
+          "resalte": "fecha",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-codigo",
+          "resalte": "motivo",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Escribe el código interno de la unidad.",
+        "Revisa la fecha de entrega al cliente.",
+        "Y anota el motivo del cambio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Guardar con historial»",
+      "tomas": [
+        {
+          "captura": "06-guardar",
+          "resalte": "guardar"
+        },
+        {
+          "captura": "07-lista",
+          "resalte": "pendientes",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Guardar con historial: queda quién lo cambió y qué había antes.",
+        "La orden sale de Por completar. Queda solo lo que falta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Sin código no se factura",
+        "Sin fecha no se mide el atraso"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque sin código interno no se factura ni empieza Diseño.",
+        "Y sin fecha de entrega, nadie sabe si la unidad va a tiempo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Revisa Por completar",
+        "Usa el botón de la fila",
+        "Guarda con el motivo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa Por completar cada día.",
+        "Dos: usa el botón de cada fila.",
+        "Tres: guarda con el motivo."
+      ]
+    }
+  ]
+}

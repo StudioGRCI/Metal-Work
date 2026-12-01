@@ -69,6 +69,15 @@ Hay cuatro hechos, que sirven de ejemplo:
 
 Las órdenes de abajo usan el primero; con los otros son iguales.
 
+Algunos videos parten de lo que dejó otro, y entonces se capturan en orden sobre
+un banco recién preparado. La cadena de la cotización va así: primero
+`como-aprobar-o-rechazar-una-cotizacion` (sube 9001 y 9002, aprueba una y
+rechaza la otra), después `como-subir-la-correccion-de-una-cotizacion` (corrige
+la 9002) y al final `como-saber-donde-va-la-cotizacion-del-cliente` (le carga su
+OT a la 9001 fuera de cámara). `como-completar-la-ot-sin-codigo-o-sin-fecha` usa
+la OT 0005-2026 de la demostración tal como viene: va sobre un banco recién
+preparado, porque al final de la captura esa OT ya tiene código.
+
 **1. El guion.** `videos/<video>/guion.json`, empezando por el gancho. Cada
 frase es un subtítulo; el vertical puede decir una versión más corta
 (`"vertical": "…"`) o saltarse una frase (`"vertical": ""`). Se revisa antes de

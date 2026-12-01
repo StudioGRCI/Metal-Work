@@ -1,0 +1,102 @@
+{
+  "id": "como-subir-la-correccion-de-una-cotizacion",
+  "tarea": "Cómo subir la corrección de una cotización",
+  "puesto": "Ventas",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Cotización, Gerencia, Ventas, Rechazada, Subir corrección, Por revisar, versión, historial, recorrido, PDF.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Rechazada: **corrígela sin perder el número**",
+      "frases": ["Si Gerencia rechaza tu cotización, la corriges con el mismo número."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Rechazada, con su observación", "La tienes tú"],
+      "ahora": { "captura": "07-enviada", "resalte": ["version", "ahora"], "puntos": ["Versión 2, el mismo número", "La tiene Gerencia otra vez"] },
+      "frases": [
+        "Una cotización rechazada vuelve a ti con lo que Gerencia observó.",
+        "Al corregirla, conserva su número y vuelve a Gerencia."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee lo que observó Gerencia",
+      "tomas": [
+        { "captura": "01-rechazada", "resalte": "entrada" },
+        { "captura": "01-rechazada", "resalte": "observacion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Cotización.",
+        "En la rechazada, arriba, lees qué pidió corregir Gerencia."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Subir corrección»",
+      "tomas": [
+        { "captura": "02-boton", "resalte": "subir" },
+        { "captura": "03-ventana", "resalte": ["titulo", "observo"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Subir corrección.",
+        "La ventana te repite la observación, para que no se te pase."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el archivo corregido",
+      "tomas": [{ "captura": "04-archivo", "resalte": "archivo" }],
+      "frases": [
+        "Elige el PDF o el Word ya corregido.",
+        "El archivo anterior no se pierde: queda en el historial."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe qué corregiste",
+      "tomas": [{ "captura": "05-motivo", "resalte": "motivo" }],
+      "frases": [
+        "Escribe en pocas palabras qué corregiste.",
+        "Así Gerencia revisa solo eso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Guardar versión y enviar a Gerencia»",
+      "tomas": [
+        { "captura": "06-guardar", "resalte": "guardar" },
+        { "captura": "07-enviada", "resalte": ["version", "historial"], "desdeFrase": 1 },
+        { "captura": "07-enviada", "resalte": "ahora", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Toca Guardar versión y enviar a Gerencia.",
+        "La cotización pasa a versión dos, con el mismo número.",
+        "Y el recorrido muestra que ahora la tiene Gerencia."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Un número por venta", "Cada versión queda guardada"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada venta tiene un solo número, de principio a fin.",
+        "Y cada versión queda guardada, con lo que se corrigió y por qué."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Lee la observación", "Sube el archivo corregido", "Di qué corregiste"],
+      "frases": [
+        "En resumen.",
+        "Uno: lee la observación de Gerencia.",
+        "Dos: sube el archivo corregido.",
+        "Tres: di qué corregiste y envíala."
+      ]
+    }
+  ]
+}
