@@ -47,3 +47,9 @@ export function mesesParaElegir(desde: string, cuantos = 12): { valor: string; e
 export function ultimoMes(retiradoDesde: string): string {
   return mesLargo(diaUno(mesVecino(retiradoDesde.slice(0, 7), -1)))
 }
+
+/** «Diciembre de 2026»: el mes de una fecha, con mayúscula, para encabezar un renglón o un título. */
+export function mesConMayuscula(valor: string): string {
+  const t = mesLargo(valor)
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}

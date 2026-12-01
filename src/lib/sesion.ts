@@ -1,6 +1,8 @@
 import { cache } from 'react'
 import { redirect } from 'next/navigation'
 
+import { JEFE_DE_AREA } from '@/lib/dominio/informes'
+import { areaTieneObjetivos } from '@/lib/dominio/objetivos'
 import { sumarDias } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
@@ -37,7 +39,9 @@ export const obtenerSesion = cache(async (): Promise<PerfilSesion | null> => {
   const { data, error } = await supabase
     .from('usuarios')
     .select(
-      'id, nombres, apellidos, correo, cargo, activo, es_operario, sede_id, area_id, rol:roles!inner(codigo, nombre, nivel, roles_permisos(permiso_codigo))',
+      // Las áreas de las que es responsable: entre `usuarios` y `areas` hay dos
+      // llaves, y se nombra la del jefe (la otra es su área del taller).
+      'id, nombres, apellidos, correo, cargo, activo, es_operario, sede_id, area_id, rol:roles!inner(codigo, nombre, nivel, roles_permisos(permiso_codigo)), jefe_de:areas!areas_jefe_id_fkey(codigo, activo)',
     )
     .eq('id', user.id)
     .maybeSingle()
@@ -67,9 +71,21 @@ export const obtenerSesion = cache(async (): Promise<PerfilSesion | null> => {
     sede_id: data.sede_id,
     area_id: data.area_id,
     rol: { codigo: rol.codigo, nombre: rol.nombre, nivel: rol.nivel },
-    permisos: (rol.roles_permisos ?? []).map((p) => p.permiso_codigo),
+    permisos: [
+      ...(rol.roles_permisos ?? []).map((p) => p.permiso_codigo),
+      // El jefe de un área que presenta informe mensual (entrega 2 de los
+      // informes mensuales): no es un permiso de la base, sino lo que hace que
+      // el menú le muestre «Mi informe mensual». Quién lo elabora lo decide la
+      // base con `es_responsable_del_area`.
+      ...(esJefeDeUnAreaConInforme(data.jefe_de) ? [JEFE_DE_AREA] : []),
+    ],
   }
 })
+
+function esJefeDeUnAreaConInforme(areas: unknown): boolean {
+  const lista = (Array.isArray(areas) ? areas : areas ? [areas] : []) as { codigo: string; activo: boolean }[]
+  return lista.some((a) => a.activo && areaTieneObjetivos(a.codigo))
+}
 
 /** Igual que obtenerSesion, pero corta la petición si no hay sesión válida. */
 export async function exigirSesion(): Promise<PerfilSesion> {

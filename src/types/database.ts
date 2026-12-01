@@ -4547,6 +4547,230 @@ export type Database = {
         }
         Relationships: []
       }
+      informe_mensual_archivos: {
+        Row: {
+          id: string
+          informe_id: string
+          descripcion: string
+          archivo_ruta: string
+          archivo_nombre: string | null
+          archivo_mime: string
+          archivo_tamano: number
+          subido_por: string
+          retirado_por: string | null
+          retirado_en: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          informe_id: string
+          descripcion: string
+          archivo_ruta: string
+          archivo_nombre?: string | null
+          archivo_mime: string
+          archivo_tamano: number
+          subido_por?: string
+          retirado_por?: string | null
+          retirado_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          informe_id?: string
+          descripcion?: string
+          archivo_ruta?: string
+          archivo_nombre?: string | null
+          archivo_mime?: string
+          archivo_tamano?: number
+          subido_por?: string
+          retirado_por?: string | null
+          retirado_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "informe_mensual_archivos_informe_id_fkey"
+            columns: ["informe_id"]
+            isOneToOne: false
+            referencedRelation: "informes_mensuales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "informe_mensual_archivos_retirado_por_fkey"
+            columns: ["retirado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "informe_mensual_archivos_subido_por_fkey"
+            columns: ["subido_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      informe_mensual_renglones: {
+        Row: {
+          id: string
+          informe_id: string
+          objetivo_id: string
+          resultado: number | null
+          cumplimiento: string | null
+          comentario: string | null
+          en_el_informe: boolean
+          tipo: string | null
+          descripcion: string | null
+          indicador: string | null
+          meta: number | null
+          unidad: string | null
+          sentido: string | null
+          peso: number | null
+          orden: number | null
+          logro_pct: number | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          informe_id: string
+          objetivo_id: string
+          resultado?: number | null
+          cumplimiento?: string | null
+          comentario?: string | null
+          en_el_informe?: boolean
+          tipo?: string | null
+          descripcion?: string | null
+          indicador?: string | null
+          meta?: number | null
+          unidad?: string | null
+          sentido?: string | null
+          peso?: number | null
+          orden?: number | null
+          logro_pct?: number | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          informe_id?: string
+          objetivo_id?: string
+          resultado?: number | null
+          cumplimiento?: string | null
+          comentario?: string | null
+          en_el_informe?: boolean
+          tipo?: string | null
+          descripcion?: string | null
+          indicador?: string | null
+          meta?: number | null
+          unidad?: string | null
+          sentido?: string | null
+          peso?: number | null
+          orden?: number | null
+          logro_pct?: number | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "informe_mensual_renglones_informe_id_fkey"
+            columns: ["informe_id"]
+            isOneToOne: false
+            referencedRelation: "informes_mensuales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "informe_mensual_renglones_objetivo_id_fkey"
+            columns: ["objetivo_id"]
+            isOneToOne: false
+            referencedRelation: "area_objetivos"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      informes_mensuales: {
+        Row: {
+          id: string
+          area_id: string
+          mes: string
+          version: number
+          codigo: string
+          estado: string
+          vence_el: string
+          dificultades: string | null
+          plan_siguiente: string | null
+          logro_pct: number | null
+          dias_de_atraso: number | null
+          enviado_por: string | null
+          enviado_en: string | null
+          abierto_por: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          area_id: string
+          mes: string
+          version?: number
+          codigo: string
+          estado?: string
+          vence_el: string
+          dificultades?: string | null
+          plan_siguiente?: string | null
+          logro_pct?: number | null
+          dias_de_atraso?: number | null
+          enviado_por?: string | null
+          enviado_en?: string | null
+          abierto_por?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          area_id?: string
+          mes?: string
+          version?: number
+          codigo?: string
+          estado?: string
+          vence_el?: string
+          dificultades?: string | null
+          plan_siguiente?: string | null
+          logro_pct?: number | null
+          dias_de_atraso?: number | null
+          enviado_por?: string | null
+          enviado_en?: string | null
+          abierto_por?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "informes_mensuales_abierto_por_fkey"
+            columns: ["abierto_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "informes_mensuales_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "informes_mensuales_enviado_por_fkey"
+            columns: ["enviado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       ingresos_pendientes_almacen: {
         Row: {
           id: string
@@ -14487,6 +14711,10 @@ export type Database = {
       }
     }
     Functions: {
+      abrir_informes_mensuales: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       abrir_orden_del_taller: {
         Args: {
           p_placa: string | null
@@ -17759,6 +17987,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      es_responsable_del_area: {
+        Args: {
+          p_area: string | null
+        }
+        Returns: boolean
+      }
       es_usuario_activo: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -18485,6 +18719,69 @@ export type Database = {
           por_estado: Json | null
         }[]
       }
+      informe_archivo_subido: {
+        Args: {
+          p_informe: string | null
+          p_ruta: string | null
+        }
+        Returns: string
+      }
+      informe_mensual_abrir: {
+        Args: {
+          p_area: string | null
+          p_mes: string | null
+        }
+        Returns: string
+      }
+      informe_mensual_adjuntar: {
+        Args: {
+          p_id: string | null
+          p_informe: string | null
+          p_descripcion: string | null
+          p_ruta: string | null
+          p_nombre: string | null
+        }
+        Returns: string
+      }
+      informe_mensual_del_jefe: {
+        Args: {
+          p_informe: string | null
+        }
+        Returns: string
+      }
+      informe_mensual_enviar: {
+        Args: {
+          p_informe: string | null
+        }
+        Returns: string
+      }
+      informe_mensual_guardar: {
+        Args: {
+          p_informe: string | null
+          p_renglones: Json | null
+          p_dificultades: string | null
+          p_plan: string | null
+        }
+        Returns: string
+      }
+      informe_mensual_retirar_evidencia: {
+        Args: {
+          p_archivo: string | null
+        }
+        Returns: string
+      }
+      informe_ruta_adjunta: {
+        Args: {
+          p_ruta: string | null
+        }
+        Returns: boolean
+      }
+      informe_ruta_del_jefe: {
+        Args: {
+          p_ruta: string | null
+        }
+        Returns: boolean
+      }
       informes_de_diseno_propios: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -18657,6 +18954,14 @@ export type Database = {
           por_vencer: boolean | null
         }[]
       }
+      logro_del_objetivo: {
+        Args: {
+          p_resultado: number | null
+          p_meta: number | null
+          p_sentido: string | null
+        }
+        Returns: number
+      }
       lote_de_prueba: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -18804,6 +19109,12 @@ export type Database = {
       }
       mes_en_curso_lima: {
         Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      mes_en_palabras: {
+        Args: {
+          p_mes: string | null
+        }
         Returns: string
       }
       mes_en_texto: {
@@ -20662,6 +20973,14 @@ export type Database = {
           p_nota: string | null
         }
         Returns: string
+      }
+      renglon_rige_en: {
+        Args: {
+          p_vigente_desde: string | null
+          p_retirado_desde: string | null
+          p_mes: string | null
+        }
+        Returns: boolean
       }
       repartir_planilla_en_partes_iguales: {
         Args: {
