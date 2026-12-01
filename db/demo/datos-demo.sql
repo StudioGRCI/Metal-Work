@@ -277,6 +277,7 @@ declare
   v_ger   uuid := pg_temp.demo_puesto('GERENTE', 'GGE');
   v_adm   uuid := pg_temp.demo_puesto('ADMINISTRACION', 'ADM');
   v_dis   uuid := pg_temp.demo_puesto('DISENO', 'DIS');
+  v_rrh   uuid := pg_temp.demo_puesto('RECURSOS_HUMANOS', null);
   v_sup_prd uuid := pg_temp.demo_puesto('SUPERVISOR', 'PRD');
   v_sup_mtz uuid := pg_temp.demo_puesto('SUPERVISOR', 'MTZ');
   v_sup_acb uuid := pg_temp.demo_puesto('SUPERVISOR', 'ACB');
@@ -620,9 +621,10 @@ begin
   -- demostración no lo muestra hecho (hueco anotado en la skill `esquema`).
 
   -- ------------------------------------------------------- Diseño por código
-  -- Diseño pone el par de etapas de cada código (habilitado en Maestranza,
-  -- ensamblaje en Producción) con su fecha comprometida, sube los planos de
-  -- cada área y la lista de materiales, y manda al corte los DXF. Los
+  -- Recursos Humanos reparte el trabajo de cada código entre las áreas
+  -- (habilitado en Maestranza, ensamblaje en Producción) con su fecha
+  -- comprometida (migración 20261201300000). Diseño sube los planos de cada
+  -- área y la lista de materiales, y manda al corte los DXF. Los
   -- semirremolques recién llegan: Diseño todavía les debe todo.
   perform pg_temp.demo_como(v_dis);
   -- El colaborador entra al equipo de Diseño de cada OT en taller (pestaña
@@ -640,6 +642,7 @@ begin
       (1, 44, 30, 30, -8), (2, 40, 30, 30, 5), (3, 36, -3, -4, -20), (4, 32, 24, 23, 10)
     ) as c(ot, hab_ini, hab_fin, ens_ini, ens_fin)
   loop
+    perform pg_temp.demo_como(v_rrh);
     perform public.par_de_etapas_codigo(v_cod[v_c.ot], null);
     for v_e in select id, nombre, area_id from public.codigo_etapas where codigo_interno = v_cod[v_c.ot] and quitada_en is null loop
       perform public.guardar_etapa_codigo(v_e.id, v_cod[v_c.ot], v_e.nombre, v_e.area_id,
@@ -647,6 +650,7 @@ begin
         case when v_e.area_id = v_mtz then pg_temp.demo_habil(v_c.hab_fin) else pg_temp.demo_habil(v_c.ens_fin) end);
     end loop;
   end loop;
+  perform pg_temp.demo_como(v_dis);
 
   -- Los planos: el de habilitado para Maestranza y el de ensamblaje para
   -- Producción. El de la tolva tuvo una segunda revisión.
@@ -718,8 +722,8 @@ begin
 
   -- Cada área marca sus etapas: la tolva terminó el habilitado y está en
   -- ensamblaje; la repotenciación quedó a medio ensamblar cuando se pausó; el
-  -- furgón está en habilitado; la plataforma terminó las dos, y Acabados le
-  -- agregó su etapa de pintura, que también terminó.
+  -- furgón está en habilitado; la plataforma terminó las dos, y la etapa de
+  -- pintura que Recursos Humanos le dio a Acabados también terminó.
   for v_c in
     select * from (values
       (1, 'MTZ', 44, 31, null::text),
@@ -740,11 +744,13 @@ begin
       perform public.marcar_etapa_codigo(v_id, 'FIN', pg_temp.demo_habil(v_c.fin), v_c.nota);
     end if;
   end loop;
+  -- La etapa de Acabados también la da Recursos Humanos; la marca su supervisor.
+  perform pg_temp.demo_como(v_rrh);
+  v_id := public.guardar_etapa_codigo(null, v_cod[4], 'Arenado y pintura', v_acb, pg_temp.demo_habil(10), pg_temp.demo_habil(5));
+  perform public.guardar_etapa_codigo(null, v_cod[1], 'Arenado y pintura', v_acb, pg_temp.demo_habil(0) + 4, v_hoy + 9);
   perform pg_temp.demo_como(v_sup_acb);
-  v_id := public.guardar_etapa_de_area(null, v_cod[4], null, v_acb, 'Arenado y pintura', pg_temp.demo_habil(10), pg_temp.demo_habil(5));
   perform public.marcar_etapa_codigo(v_id, 'INICIO', pg_temp.demo_habil(10), null);
   perform public.marcar_etapa_codigo(v_id, 'FIN', pg_temp.demo_habil(5), null);
-  perform public.guardar_etapa_de_area(null, v_cod[1], null, v_acb, 'Arenado y pintura', pg_temp.demo_habil(0) + 4, v_hoy + 9);
 
   -- La hoja de cada área en la OT: el supervisor pone su tarea en la etapa de
   -- su área, y lo que se avanzó cada día lo reporta la jefatura de taller, con
@@ -946,6 +952,12 @@ begin
   update public.notificaciones n set creado_en = (e.fin_real + time '17:00') at time zone 'America/Lima'
     from public.codigo_etapas e
    where n.id = any (v_avisos) and n.origen_tabla = 'codigo_etapas' and n.origen_id = e.id and e.fin_real is not null;
+  -- Los de Recursos Humanos al área (etapa nueva, su fecha): cuando armó las etapas.
+  update public.notificaciones n
+     set creado_en = e.creado_en + case when n.titulo like 'Etapa nueva%' then interval '0' else interval '10 minutes' end
+    from public.codigo_etapas e
+   where n.id = any (v_avisos) and n.origen_tabla = 'codigo_etapas' and n.origen_id = e.id
+     and (n.titulo like 'Etapa nueva%' or n.titulo like 'Fecha para%' or n.titulo like 'Cambió la fecha%');
   -- Lo ya atendido va leído; lo que sigue esperando a quien lo recibe, no: las
   -- cotizaciones por revisar, la de dos unidades que espera su segunda OT, la
   -- orden sin cotización por aprobar y el código de los semirremolques.
@@ -3097,7 +3109,7 @@ begin
     select * from (values
       (v_cod1, 'MTZ', false, 'CONFORME', null::text),
       (v_cod4, 'PRD', false, 'CONFORME', null),
-      (v_cod4, 'ACB', true, 'NO_CONFORME', 'Escurrido de pintura en la baranda izquierda y un retoque sin lijar en el gancho trasero.'),
+      (v_cod4, 'ACB', false, 'NO_CONFORME', 'Escurrido de pintura en la baranda izquierda y un retoque sin lijar en el gancho trasero.'),
       (v_cod1, 'PRD', false, 'NO_CONFORME', 'Cordón con porosidad en el travesaño 3 del piso: hay que esmerilar y volver a soldar.')
     ) as c(codigo, area, de_area, resultado, observacion)
   loop

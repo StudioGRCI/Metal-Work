@@ -11,6 +11,7 @@ import { otsDeMantenimiento } from '@/lib/datos/mantenimiento'
 import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
 import { cargarRequerimientos } from '@/lib/datos/requerimientos'
 import { planillaAjusteDesde } from '@/lib/datos/rrhh'
+import { codigosConTiempos } from '@/lib/datos/tiempos-entrega'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { ESTADOS_ACTIVOS_OT } from '@/lib/dominio/estados'
 import { FILTRO_COSTO_POR_CERRAR } from '@/lib/dominio/expediente'
@@ -22,7 +23,7 @@ import { estadoDePlanilla } from '@/lib/dominio/planilla-diaria'
 import { ESTADOS_RQ_ABIERTOS, leTocaAtender, loTieneQuienAtiende, quienAtiende, tieneParaRecoger, tipoDeRequerimiento } from '@/lib/dominio/requerimientos'
 import { hoyLima, sumarDias } from '@/lib/format'
 import { rutasDeTrabajo } from '@/lib/navegacion'
-import { apruebaSinOrden, cierraElCostoDeLaOt, puede, type PerfilSesion } from '@/lib/sesion'
+import { apruebaSinOrden, cierraElCostoDeLaOt, editaComoRrhh, puede, type PerfilSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -1134,20 +1135,32 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     },
   })
 
-  // Diseño y Supervisión general: los códigos con una etapa que pasó su fecha.
-  for (const de of [
-    { permiso: 'diseno.codigos', ruta: '/diseno/etapas?ver=vencidas' },
-    { permiso: 'supervision.general', ruta: '/seguimiento?ver=vencidas' },
-  ]) {
-    if (!puede(perfil, de.permiso)) continue
+  // Recursos Humanos reparte las etapas por área y mueve sus fechas (migración
+  // 20261201300000): le esperan los códigos sin repartir y los vencidos. Diseño
+  // ya no: las etapas las consulta.
+  if (editaComoRrhh(perfil, 'rrhh.tiempos_entrega_asignar')) {
+    const deRrhh = cache(codigosConTiempos)
     tareas.push({
-      clave: `etapas_vencidas_${de.permiso}`, ruta: de.ruta, tono: 'peligro',
+      clave: 'codigos_sin_etapas_rrhh', ruta: '/rrhh/tiempos-de-entrega?ver=sin-etapas', tono: 'aviso',
+      texto: n => plural(n, 'código sin etapas repartidas', 'códigos sin etapas repartidas'),
+      contar: async () => (await deRrhh()).filter((c) => c.etapas === 0).length,
+    })
+    tareas.push({
+      clave: 'codigos_vencidos_rrhh', ruta: '/rrhh/tiempos-de-entrega?ver=vencidos', tono: 'peligro',
+      texto: n => plural(n, 'código con una etapa o la entrega vencida', 'códigos con una etapa o la entrega vencida'),
+      contar: async () => (await deRrhh()).filter((c) => c.semaforo === 'ROJO').length,
+    })
+  }
+
+  // Supervisión general: los códigos con una etapa que pasó su fecha.
+  if (puede(perfil, 'supervision.general')) {
+    tareas.push({
+      clave: 'etapas_vencidas_supervision.general', ruta: '/seguimiento?ver=vencidas', tono: 'peligro',
       texto: n => plural(n, 'código con etapas vencidas', 'códigos con etapas vencidas'),
       contar: async () => {
         return (await codigosDeDiseno()).filter((c) => c.etapas_vencidas > 0).length
       },
     })
-    break
   }
 
   // Averías (Plan 16.3): a Mantenimiento, las que esperan su atención; a quien

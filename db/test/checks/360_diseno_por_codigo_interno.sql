@@ -1,8 +1,8 @@
 -- Diseño trabaja por código interno (migración 20261015200000): carga cada plano
 -- con el área de producción a la que va y su PDF, le sube revisiones, lo anula
--- con motivo; arma la lista de materiales y las etapas de la unidad. El
--- supervisor ve solo los planos de su área, marca que los recibió y marca sus
--- etapas; Gerencia ve todo; Logística no ve nada. Cada paso con el rol que lo
+-- con motivo; arma la lista de materiales. Las etapas de la unidad las reparte
+-- Recursos Humanos (migración 20261201300000). El supervisor ve solo los planos
+-- de su área, marca que los recibió y marca sus etapas; Gerencia ve todo; Logística no ve nada. Cada paso con el rol que lo
 -- da —nunca ADMIN— y `set local role authenticated`. Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -14,7 +14,7 @@ begin
   -- cuentas. Y cada área tiene una sola Supervisión activa: si la base ya tiene
   -- la de Maestranza o la de Producción, el check usa esa.
   foreach v in array array['DISENO:DIS', 'DISENO_COLABORADOR:DIS', 'SUPERVISOR:MTZ', 'SUPERVISOR:PRD',
-                           'GERENTE:GGE', 'COMPRADOR:LOG', 'REQUERIMIENTOS:REQ', 'ALMACENERO:ALM'] loop
+                           'RECURSOS_HUMANOS:RRHH', 'GERENTE:GGE', 'COMPRADOR:LOG', 'REQUERIMIENTOS:REQ', 'ALMACENERO:ALM'] loop
     if split_part(v, ':', 1) = 'SUPERVISOR' then
       select u.id into v_id from public.usuarios u
         join public.roles r on r.id = u.rol_id and r.codigo = 'SUPERVISOR'
@@ -356,29 +356,40 @@ select test.afirmar(
 reset role;
 
 -- ============================================ 5. Las etapas
+-- Desde la 20261201300000 las reparte Recursos Humanos, una por área, con su
+-- fecha comprometida. Diseño las consulta.
 select pg_temp.como('diseno_dis');
 set local role authenticated;
--- Desde la 20261106100000 Diseño arma el par Habilitado (Maestranza) y Ensamblaje (Producción).
-select test.afirmar(public.etapas_de_siempre_codigo(lower(current_setting('prueba.codigo'))) = 2, 'el par de Diseño: Habilitado y Ensamblaje');
+select test.debe_fallar($q$select public.etapas_de_siempre_codigo(current_setting('prueba.codigo'))$q$,
+  'Diseño ya no arma las etapas', 'rrhh.tiempos_entrega_asignar');
+select test.debe_fallar($q$select public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Prueba de carga', pg_temp.id('prd'), null, null)$q$,
+  'Diseño no agrega etapas', 'rrhh.tiempos_entrega_asignar');
+reset role;
+select pg_temp.como('recursos_humanos_rrhh');
+set local role authenticated;
+select test.afirmar(public.etapas_de_siempre_codigo(lower(current_setting('prueba.codigo'))) = 2, 'Recursos Humanos reparte el par: Habilitado y Ensamblaje');
 select test.debe_fallar($q$select public.etapas_de_siempre_codigo(current_setting('prueba.codigo'))$q$,
   'no se repiten', 'ya tiene las etapas');
--- Solo esas dos por juego de planos: una etapa suelta ya no la pone Diseño.
-select test.debe_fallar($q$select public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Prueba de carga', pg_temp.id('prd'), null, null)$q$,
-  'Diseño no agrega etapas sueltas', 'dos etapas por juego de planos');
 reset role;
--- La etapa de más la agrega el área, y la ordena su supervisor.
+-- El supervisor ya no agrega etapas sueltas: las parte en subetapas.
 select pg_temp.como('supervisor_prd');
 set local role authenticated;
-select set_config('prueba.e7', public.guardar_etapa_de_area(null, current_setting('prueba.codigo'), null, pg_temp.id('prd'),
-  'Prueba de carga', null, null)::text, true);
+select test.debe_fallar($q$select public.guardar_etapa_de_area(null, current_setting('prueba.codigo'), null, pg_temp.id('prd'), 'Prueba de carga', null, null)$q$,
+  'el supervisor no agrega etapas de primer nivel', 'las arma Recursos Humanos');
+reset role;
+select pg_temp.como('recursos_humanos_rrhh');
+set local role authenticated;
+select set_config('prueba.e7', public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Prueba de carga', pg_temp.id('prd'),
+  null, null)::text, true);
 select public.mover_etapa_codigo(pg_temp.id('e7'), true);
 reset role;
-select pg_temp.como('diseno_dis');
-set local role authenticated;
+-- Recursos Humanos no lee la tabla: trabaja con las etapas que le da su pantalla.
 select set_config('prueba.hab', (select id::text from public.codigo_etapas where codigo_interno = current_setting('prueba.codigo')
   and nombre = 'Habilitado'), true);
 select set_config('prueba.arm', (select id::text from public.codigo_etapas where codigo_interno = current_setting('prueba.codigo')
   and nombre = 'Ensamblaje'), true);
+select pg_temp.como('recursos_humanos_rrhh');
+set local role authenticated;
 select public.guardar_etapa_codigo(pg_temp.id('hab'), null, 'Habilitado', pg_temp.id('mtz'),
   (now() at time zone 'America/Lima')::date - 10, (now() at time zone 'America/Lima')::date - 3);
 select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.id('arm'), null, 'Ensamblaje', pg_temp.id('prd'),
@@ -387,8 +398,8 @@ reset role;
 select test.afirmar(
   (select array_agg(nombre order by orden) from public.codigo_etapas where codigo_interno = current_setting('prueba.codigo')
       and quitada_en is null)
-  = array['Habilitado', 'Ensamblaje', 'Prueba de carga'],
-  'la etapa del área va después; subirla no la pasa delante de las de Diseño (se mueve entre las de su área)');
+  = array['Habilitado', 'Prueba de carga', 'Ensamblaje'],
+  'Recursos Humanos agrega la etapa al final y la sube un lugar');
 
 select pg_temp.como('supervisor_mtz');
 set local role authenticated;
@@ -405,7 +416,7 @@ select test.debe_fallar($q$select public.marcar_etapa_codigo(pg_temp.id('hab'), 
 select test.debe_fallar($q$select public.marcar_etapa_codigo(pg_temp.id('hab'), 'REABRIR', null, null)$q$,
   'reabrir pide el porqué', 'por qué se reabre');
 select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.id('hab'), null, 'Otra', null, null, null)$q$,
-  'el supervisor no arma las etapas', 'diseno.codigos');
+  'el supervisor no arma las etapas', 'rrhh.tiempos_entrega_asignar');
 reset role;
 select test.afirmar(
   (select fin_real from public.codigo_etapas where id = pg_temp.id('hab')) = (now() at time zone 'America/Lima')::date
@@ -442,21 +453,31 @@ select test.afirmar(
 select test.afirmar(
   (select etapas from public.codigos_internos_de_diseno() where codigo = current_setting('prueba.codigo')) = 3
   and (select etapas_terminadas from public.codigos_internos_de_diseno() where codigo = current_setting('prueba.codigo')) = 1
-  and (select etapa_actual from public.codigos_internos_de_diseno() where codigo = current_setting('prueba.codigo')) = 'Ensamblaje'
+  and (select etapa_actual from public.codigos_internos_de_diseno() where codigo = current_setting('prueba.codigo')) = 'Prueba de carga'
   and (select materiales from public.codigos_internos_de_diseno() where codigo = current_setting('prueba.codigo')) = 2
   and not exists (select 1 from public.codigos_internos_de_diseno() where codigo = 'PLANTA'),
   'en la lista de Gerencia: tres etapas, una terminada, la que sigue abierta primero y dos materiales; PLANTA no sale');
 select test.debe_fallar($q$select public.marcar_etapa_codigo(pg_temp.id('arm'), 'INICIO', current_date, null)$q$,
-  'Gerencia mira, no marca', 'la marca Diseño');
+  'Gerencia mira, no marca', 'la marca el supervisor');
 reset role;
 
 select pg_temp.como('diseno_dis');
 set local role authenticated;
-select public.marcar_etapa_codigo(pg_temp.id('hab'), 'REABRIR', null, 'Hay que rehacer el doblez');
+select test.debe_fallar($q$select public.marcar_etapa_codigo(pg_temp.id('hab'), 'REABRIR', null, 'Hay que rehacer el doblez')$q$,
+  'Diseño no reabre la etapa de Maestranza', 'supervisor de Maestranza');
 select test.debe_fallar($q$select public.quitar_etapa_codigo(pg_temp.id('e7'))$q$,
-  'la etapa que agregó el área no la quita Diseño', 'supervisor de su área');
+  'Diseño no quita etapas', 'Recursos Humanos');
+reset role;
+select pg_temp.como('supervisor_mtz');
+set local role authenticated;
+select public.marcar_etapa_codigo(pg_temp.id('hab'), 'REABRIR', null, 'Hay que rehacer el doblez');
 reset role;
 select pg_temp.como('supervisor_prd');
+set local role authenticated;
+select test.debe_fallar($q$select public.quitar_etapa_codigo(pg_temp.id('e7'))$q$,
+  'el supervisor no quita la etapa que dio Recursos Humanos', 'Recursos Humanos');
+reset role;
+select pg_temp.como('recursos_humanos_rrhh');
 set local role authenticated;
 select public.quitar_etapa_codigo(pg_temp.id('e7'));
 reset role;
@@ -465,7 +486,7 @@ set local role authenticated;
 select test.afirmar(
   (select fin_real from public.codigo_etapas where id = pg_temp.id('hab')) is null
   and (select count(*) from public.codigo_interno_etapas(current_setting('prueba.codigo'))) = 2,
-  'Diseño reabre con su porqué, y Producción quita la etapa que sobraba');
+  'Maestranza reabre con su porqué, Recursos Humanos quita la etapa que sobraba y Diseño lo consulta');
 reset role;
 select test.debe_fallar($q$delete from public.codigo_etapas where id = pg_temp.id('e7')$q$, 'una etapa no se borra', 'no se borra');
 

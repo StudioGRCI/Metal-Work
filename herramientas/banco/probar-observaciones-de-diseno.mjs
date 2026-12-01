@@ -49,6 +49,25 @@ const base = new pg.Client({
 await base.connect()
 const consulta = async (sql, valores = []) => (await base.query(sql, valores)).rows
 const uno = async (sql, valores = []) => (await consulta(sql, valores))[0]
+/** `sql` con la sesión de un puesto del banco, con su rol: nunca como dueño de las tablas. */
+async function como(correo, sql, valores = []) {
+  await base.query('begin')
+  try {
+    const u = await uno('select id::text from usuarios where correo = $1', [correo])
+    await base.query(
+      `select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claim.role', 'authenticated', true),
+              set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`,
+      [u.id],
+    )
+    await base.query('set local role authenticated')
+    const filas = await consulta(sql, valores)
+    await base.query('commit')
+    return filas
+  } catch (e) {
+    await base.query('rollback')
+    throw e
+  }
+}
 
 const fallas = []
 function comprobar(cond, texto) {
@@ -217,16 +236,16 @@ const idDe = async (correo) => (await uno(`select id from usuarios where correo 
   comprobar(Number(avisoMtz.n) >= 1, 'al supervisor de Maestranza le llega el aviso')
   await pagina.screenshot({ path: `${CAPTURAS}/diseno-dxf.png`, fullPage: true })
 
-  // El par de etapas de otro juego de planos, y solo Maestranza o Producción.
+  // Las etapas las reparte Recursos Humanos (migración 20261201300000): Diseño
+  // las consulta, sin botones para armarlas.
   await ir(pagina, codigoEn('/diseno/codigo', A, 'etapas'))
-  comprobar((await pagina.locator('#etapa-area-nueva').count()) === 0 && (await pagina.getByText('Agregar una etapa', { exact: true }).count()) === 0,
-    'Diseño ya no agrega etapas sueltas: solo el par de cada juego')
+  comprobar((await pagina.locator('#etapa-area-nueva, #par-juego').count()) === 0
+      && (await pagina.getByRole('button', { name: /Cargar Habilitado y Ensamblaje|Agregar una etapa/ }).count()) === 0,
+    'Diseño ya no arma etapas: las consulta')
   comprobar((await pagina.locator('[data-subetapa]').count()) >= 4, 'las subetapas de Maestranza y Producción salen debajo de su etapa')
+  // El par de otro juego de planos, con la sesión de Recursos Humanos.
   const juego = `Caja ${sello}`
-  await pagina.locator('#par-juego').fill(juego)
-  await pagina.getByRole('button', { name: 'Cargar Habilitado y Ensamblaje' }).click()
-  const avisoPar = await estado(pagina)
-  comprobar(avisoPar.includes(`Habilitado y Ensamblaje de «${juego}»`), `aviso: «${avisoPar}»`)
+  await como('rrhh.local@metalwork.test', 'select public.par_de_etapas_codigo($1, $2)', [A, juego])
   const par = await consulta(`select e.nombre, a.codigo area from codigo_etapas e join areas a on a.id = e.area_id
                                where e.codigo_interno = $1 and e.nombre like '%: ' || $2 and e.quitada_en is null order by e.orden`, [A, juego])
   comprobar(par.map((p) => `${p.nombre}/${p.area}`).join() === `Habilitado: ${juego}/MTZ,Ensamblaje: ${juego}/PRD`, `el par del juego «${juego}» (${par.map((p) => p.nombre).join(', ')})`)
@@ -293,18 +312,14 @@ const idDe = async (correo) => (await uno(`select id from usuarios where correo 
   await ir(pagina, `/planos?q=${encodeURIComponent(A)}`)
   comprobar((await pagina.locator('[data-dxf]').count()) === 0, 'Acabados no ve los DXF')
   await ir(pagina, '/planos')
-  await pagina.locator('summary', { hasText: 'Agregar una etapa de' }).click()
-  await pagina.getByRole('combobox', { name: 'Unidad' }).click()
-  await pagina.locator('input[type="search"]:focus').waitFor({ timeout: 10000 })
-  await pagina.keyboard.type(C.slice(0, 6))
-  await pagina.getByRole('option', { name: new RegExp(C.slice(0, 6), 'i') }).first().click()
-  const nombre = `Arenado de la tolva ${sello}`
-  await pagina.locator('#etapa-de-area-nombre-propia').fill(nombre)
-  await pagina.getByRole('button', { name: 'Agregar etapa' }).click()
-  const aviso = await estado(pagina)
-  comprobar(aviso.includes('Etapa agregada'), `aviso: «${aviso}»`)
-  const propia = await uno(`select e.codigo_interno, e.padre_id, e.de_area, a.codigo area from codigo_etapas e join areas a on a.id = e.area_id where e.nombre = $1`, [nombre])
-  comprobar(propia?.codigo_interno === C && propia.padre_id === null && propia.de_area && propia.area === 'ACB', `Acabados agrega su propia etapa (${JSON.stringify(propia)})`)
+  // Desde la migración 20261201300000 el supervisor parte en subetapas la etapa
+  // que le dio Recursos Humanos, pero ya no crea etapas sueltas de su área.
+  comprobar((await pagina.locator('summary', { hasText: 'Agregar una etapa de' }).count()) === 0,
+    'Acabados ya no agrega etapas sueltas: las reparte Recursos Humanos')
+  const rechazo = await como('sup.acb.local@metalwork.test',
+    `select public.guardar_etapa_de_area(null, $1, null, (select id from areas where codigo = 'ACB'), $2, null, null)`,
+    [C, `Arenado de la tolva ${sello}`]).then(() => '', (e) => e.message)
+  comprobar(/Recursos Humanos/.test(rechazo), `y la base tampoco lo deja («${rechazo}»)`)
   await pagina.screenshot({ path: `${CAPTURAS}/sup-acb.png`, fullPage: true })
   comprobar(errores.length === 0, `sin errores de consola como Acabados ${errores.join(' | ')}`)
   await contexto.close()

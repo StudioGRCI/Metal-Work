@@ -1,0 +1,108 @@
+{
+  "id": "como-llenar-el-informe-semanal",
+  "tarea": "Cómo llenar el informe semanal",
+  "puesto": "Colaborador de Diseño",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Informe semanal, Diseño, Anotar actividad, código interno, OT, componente, Guardar informe, Enviar a Diseño, Descargar Word.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "El informe del viernes, **ya casi hecho**",
+      "frases": ["Anota un poco cada día, y el viernes el informe ya está casi listo."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Un Word desde cero", "Lo de la semana, de memoria"],
+      "ahora": { "captura": "08-enviado", "resalte": "semana", "puntos": ["Las actividades, día a día", "Enviado a Diseño"] },
+      "frases": [
+        "Armar el informe el viernes, de memoria, toma tiempo y se olvidan cosas.",
+        "Aquí las actividades entran solas, y el informe se envía con un toque."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el informe de la semana",
+      "tomas": [
+        { "captura": "01-semana", "resalte": "entrada" },
+        { "captura": "01-semana", "resalte": "semana", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Informe semanal de Diseño.",
+        "El número, la semana y el área los pone el sistema."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Anota la actividad del día",
+      "tomas": [
+        { "captura": "02-actividad", "resalte": ["ot", "persona"] },
+        { "captura": "02-actividad", "resalte": ["tipo", "componente"], "desdeFrase": 1 },
+        { "captura": "03-anotar", "resalte": ["dia", "anotar"], "desdeFrase": 2 },
+        { "captura": "04-anotada", "resalte": "fila", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "Cada día, elige la orden y quién hizo el trabajo.",
+        "Elige la actividad y escribe en qué componente.",
+        "Revisa el día y toca Anotar actividad.",
+        "Queda en la tabla de la semana."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Llena el contenido del informe",
+      "tomas": [
+        { "captura": "05-contenido", "resalte": ["responsable", "resumen"] },
+        { "captura": "06-secciones", "resalte": ["incidencias", "acciones"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Al cierre de la semana, escribe el resumen: una idea por línea.",
+        "Sigue con los problemas, cómo se resolvieron y el plan de la semana que viene."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Guárdalo y envíalo a Diseño",
+      "tomas": [
+        { "captura": "06-secciones", "resalte": "guardar" },
+        { "captura": "07-enviar", "resalte": "enviar", "desdeFrase": 1 },
+        { "captura": "08-enviado", "resalte": "semana", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Toca Guardar informe.",
+        "Guardado todavía no es enviado: toca Enviar a Diseño.",
+        "La semana queda enviada, y Diseño la revisa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Descarga el Word si lo necesitas",
+      "tomas": [{ "captura": "09-word", "resalte": "descargar" }],
+      "frases": [
+        "Si necesitas el Word, descárgalo arriba, con las tablas ya llenas."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Nada se olvida", "Diseño revisa a tiempo"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque lo que hiciste cada día no se olvida.",
+        "Y Diseño revisa tu semana a tiempo, sin pedírtela."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Anota cada día", "Llena el contenido", "Guarda y envía"],
+      "frases": [
+        "En resumen.",
+        "Uno: anota tu actividad cada día.",
+        "Dos: llena el contenido al cierre de la semana.",
+        "Tres: guárdalo y envíalo a Diseño."
+      ]
+    }
+  ]
+}

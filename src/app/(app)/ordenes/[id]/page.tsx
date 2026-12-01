@@ -419,8 +419,8 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                     <TarjetaCabecera titulo="Etapas de producción" />
                     <TarjetaCuerpo>
                       <p className="text-sm text-texto-suave">
-                        Se llevan por el código interno <span className="font-mono">{orden.avance_del_codigo}</span>: Diseño las
-                        marca y Supervisión reporta por código.
+                        Se llevan por el código interno <span className="font-mono">{orden.avance_del_codigo}</span>: Recursos Humanos las
+                        reparte por área, y cada supervisor las marca y reporta por código.
                       </p>
                     </TarjetaCuerpo>
                   </Tarjeta>
@@ -612,8 +612,8 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
             <TarjetaCabecera titulo="Etapas de producción" />
             <TarjetaCuerpo>
               <p className="text-sm text-texto-suave">
-                Se llevan por el código interno <span className="font-mono">{orden.avance_del_codigo}</span>: Diseño las
-                marca y Supervisión reporta por código.
+                Se llevan por el código interno <span className="font-mono">{orden.avance_del_codigo}</span>: Recursos Humanos las
+                reparte por área, y cada supervisor las marca y reporta por código.
               </p>
             </TarjetaCuerpo>
           </Tarjeta>

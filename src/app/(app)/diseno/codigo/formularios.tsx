@@ -33,9 +33,7 @@ import { subirArchivoPrivado } from '@/lib/subida-privada'
 
 import {
   anularPlano,
-  cargarParDeEtapas,
   fijarPesoPlano,
-  guardarEtapa,
   guardarEtapaDeArea,
   guardarMaterial,
   marcarEtapa,
@@ -555,142 +553,7 @@ export function QuitarMaterial({ id, nombre }: { id: string; nombre: string }) {
 
 // ------------------------------------------------------------------ Etapas
 
-/**
- * El par de Diseño por cada juego de planos: Habilitado (Maestranza) y
- * Ensamblaje (Producción). El primer juego va sin nombre; el segundo de la
- * misma unidad lleva el suyo («Caja», «Chasis»).
- */
-export function ParDeEtapas({ codigo, primero }: { codigo: string; primero: boolean }) {
-  const [mensaje, setMensaje] = useState<string | null>(null)
-  const [vuelta, setVuelta] = useState(0)
-  const { alEnviar, enviando, error } = useEnvio(cargarParDeEtapas, (r) => {
-    setMensaje(r.mensaje ?? null)
-    setVuelta((v) => v + 1)
-  })
-  return (
-    <form
-      key={vuelta}
-      onSubmit={(e) => {
-        setMensaje(null)
-        alEnviar(e)
-      }}
-      className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
-    >
-      <input type="hidden" name="codigo" value={codigo} />
-      <Campo
-        etiqueta="Juego de planos"
-        htmlFor="par-juego"
-        requerido={!primero}
-        ayuda={primero ? 'Déjalo vacío si la unidad lleva un solo juego.' : 'El nombre del otro juego, para no confundir sus etapas.'}
-      >
-        <Entrada id="par-juego" name="juego" maxLength={60} autoComplete="off" placeholder="Caja" required={!primero} disabled={enviando} />
-      </Campo>
-      <Boton type="submit" cargando={enviando}>
-        <ListPlus aria-hidden className="size-4" />
-        Cargar Habilitado y Ensamblaje
-      </Boton>
-      <div className="sm:col-span-2">
-        <Alerta error={error} mensaje={mensaje} />
-      </div>
-    </form>
-  )
-}
-
 type EtapaEditable = { id: string; nombre: string; area_id: string | null; inicio_plan: string | null; fin_plan: string | null }
-
-/**
- * Agregar una etapa de Diseño (al final) o corregir nombre, área y fechas (con
- * `etapa`). Diseño solo pone etapas de Maestranza y de Producción: `areas` trae esas dos.
- */
-export function FormularioEtapa({
-  codigo,
-  areas,
-  etapa,
-  alTerminar,
-}: {
-  codigo: string
-  areas: Area[]
-  etapa?: EtapaEditable
-  alTerminar?: () => void
-}) {
-  const [mensaje, setMensaje] = useState<string | null>(null)
-  const [vuelta, setVuelta] = useState(0)
-  // Con `etapa` corrige la fila y se cierra con ella ya al día (`corrige`).
-  const { alEnviar, enviando, error } = useEnvio(
-    guardarEtapa,
-    (r) => {
-      if (alTerminar) return alTerminar()
-      setMensaje(r.mensaje ?? null)
-      setVuelta((v) => v + 1)
-    },
-    { corrige: Boolean(etapa) },
-  )
-  const id = etapa?.id ?? 'nueva'
-  return (
-    <form
-      key={vuelta}
-      onSubmit={(e) => {
-        setMensaje(null)
-        alEnviar(e)
-      }}
-      className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_12rem_10rem_10rem_auto] lg:items-end"
-    >
-      {etapa && <input type="hidden" name="id" value={etapa.id} />}
-      <input type="hidden" name="codigo" value={codigo} />
-      <Campo etiqueta="Etapa" htmlFor={`etapa-nombre-${id}`} requerido>
-        <Entrada
-          id={`etapa-nombre-${id}`}
-          name="nombre"
-          maxLength={120}
-          autoComplete="off"
-          placeholder="Habilitado"
-          defaultValue={etapa?.nombre ?? ''}
-          required
-          disabled={enviando}
-        />
-      </Campo>
-      <Campo etiqueta="La hace" htmlFor={`etapa-area-${id}`} requerido>
-        <Seleccion id={`etapa-area-${id}`} name="area" defaultValue={etapa?.area_id ?? ''} required disabled={enviando}>
-          <option value="" disabled>
-            Elige el área
-          </option>
-          {areas.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.nombre}
-            </option>
-          ))}
-        </Seleccion>
-      </Campo>
-      <Campo etiqueta="Empieza" htmlFor={`etapa-inicio-${id}`}>
-        <Entrada id={`etapa-inicio-${id}`} name="inicio_plan" type="date" defaultValue={etapa?.inicio_plan ?? ''} disabled={enviando} />
-      </Campo>
-      <Campo etiqueta="Comprometida" htmlFor={`etapa-fin-${id}`}>
-        <Entrada id={`etapa-fin-${id}`} name="fin_plan" type="date" defaultValue={etapa?.fin_plan ?? ''} disabled={enviando} />
-      </Campo>
-      <Boton type="submit" cargando={enviando}>
-        {etapa ? <Pencil aria-hidden className="size-4" /> : <ListPlus aria-hidden className="size-4" />}
-        {etapa ? 'Guardar' : 'Agregar etapa'}
-      </Boton>
-      <div className="sm:col-span-2 lg:col-span-5">
-        <Alerta error={error} mensaje={mensaje} />
-      </div>
-    </form>
-  )
-}
-
-export function CorregirEtapa({ codigo, areas, etapa }: { codigo: string; areas: Area[]; etapa: EtapaEditable }) {
-  const [abierta, setAbierta] = useState(false)
-  return (
-    <>
-      <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Corregir la etapa ${etapa.nombre}`}>
-        <Pencil aria-hidden className="size-4" />
-      </Boton>
-      <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`Corregir «${etapa.nombre}»`} ancho="xl">
-        <FormularioEtapa codigo={codigo} areas={areas} etapa={etapa} alTerminar={() => setAbierta(false)} />
-      </Ventana>
-    </>
-  )
-}
 
 export function MoverEtapa({ id, nombre, primera, ultima }: { id: string; nombre: string; primera: boolean; ultima: boolean }) {
   const { ejecutar, enviando, error } = useAccion(moverEtapa, undefined, { documento: id })
@@ -834,39 +697,32 @@ export function MarcarEtapa({
 // ------------------------------------------------------------------ Etapas de cada área
 
 /**
- * Lo que agrega el supervisor: una subetapa debajo de la etapa de Diseño de su
- * área (con `padre`), una etapa propia de su área para un código (con `codigos`
- * y `areas`), o corrige una de las suyas (con `etapa`).
+ * Lo que agrega el supervisor: una subetapa debajo de la etapa que Recursos
+ * Humanos le dio a su área (con `padre`), o corrige una de las suyas (con
+ * `etapa`). Las etapas de arriba las arma Recursos Humanos (migración
+ * 20261201300000).
  */
 export function FormularioEtapaDeArea({
   padre,
-  codigos,
-  areas,
   etapa,
   alTerminar,
 }: {
   padre?: { id: string; nombre: string }
-  /** Las unidades a las que el área puede ponerle una etapa: el código, con su OT y su placa. */
-  codigos?: OpcionBuscable[]
-  areas?: Area[]
   etapa?: EtapaEditable
   alTerminar?: () => void
 }) {
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [vuelta, setVuelta] = useState(0)
-  const [codigo, setCodigo] = useState('')
   const { alEnviar, enviando, error } = useEnvio(
     guardarEtapaDeArea,
     (r) => {
       if (alTerminar) return alTerminar()
       setMensaje(r.mensaje ?? null)
       setVuelta((v) => v + 1)
-      setCodigo('')
     },
     { corrige: Boolean(etapa) },
   )
-  const id = etapa?.id ?? padre?.id ?? 'propia'
-  const propia = !etapa && !padre
+  const id = etapa?.id ?? padre?.id ?? 'nueva'
   return (
     <form
       key={vuelta}
@@ -878,46 +734,13 @@ export function FormularioEtapaDeArea({
     >
       {etapa && <input type="hidden" name="id" value={etapa.id} />}
       {padre && <input type="hidden" name="padre" value={padre.id} />}
-      {propia && (
-        <>
-          <Campo etiqueta="Unidad" htmlFor="etapa-area-codigo" requerido className="sm:col-span-2 lg:col-span-2">
-            <SeleccionBuscable
-              id="etapa-area-codigo"
-              name="codigo"
-              opciones={codigos ?? []}
-              valor={codigo}
-              onChange={setCodigo}
-              marcador="Elige el código interno"
-              marcadorBusqueda="Código, OT o placa"
-              requerido
-              deshabilitado={enviando}
-            />
-          </Campo>
-          {areas && areas.length === 1 ? (
-            <input type="hidden" name="area" value={areas[0].id} />
-          ) : (
-            <Campo etiqueta="Área" htmlFor="etapa-area-area" requerido className="sm:col-span-2 lg:col-span-2">
-              <Seleccion id="etapa-area-area" name="area" required defaultValue="" disabled={enviando}>
-                <option value="" disabled>
-                  Elige el área
-                </option>
-                {(areas ?? []).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.nombre}
-                  </option>
-                ))}
-              </Seleccion>
-            </Campo>
-          )}
-        </>
-      )}
-      <Campo etiqueta={padre ? `Subetapa de ${padre.nombre}` : 'Etapa'} htmlFor={`etapa-de-area-nombre-${id}`} requerido>
+      <Campo etiqueta={padre ? `Subetapa de ${padre.nombre}` : 'Subetapa'} htmlFor={`etapa-de-area-nombre-${id}`} requerido>
         <Entrada
           id={`etapa-de-area-nombre-${id}`}
           name="nombre"
           maxLength={120}
           autoComplete="off"
-          placeholder={padre ? 'Corte de planchas' : 'Arenado y pintura'}
+          placeholder="Corte de planchas"
           defaultValue={etapa?.nombre ?? ''}
           required
           disabled={enviando}
@@ -931,7 +754,7 @@ export function FormularioEtapaDeArea({
       </Campo>
       <Boton type="submit" cargando={enviando}>
         {etapa ? <Pencil aria-hidden className="size-4" /> : <ListPlus aria-hidden className="size-4" />}
-        {etapa ? 'Guardar' : padre ? 'Agregar subetapa' : 'Agregar etapa'}
+        {etapa ? 'Guardar' : 'Agregar subetapa'}
       </Boton>
       <div className="sm:col-span-2 lg:col-span-4">
         <Alerta error={error} mensaje={mensaje} />

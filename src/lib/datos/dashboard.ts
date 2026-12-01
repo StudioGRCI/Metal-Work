@@ -687,7 +687,7 @@ const CIFRAS = {
     ruta: '/diseno/etapas?ver=sin',
     calcular: async (c) => {
       const n = (await deDiseno(c)).filter((k) => k.etapas === 0).length
-      return { titulo: 'Sin etapas', valor: String(n), pie: 'códigos por programar', icono: CalendarClock }
+      return { titulo: 'Sin etapas', valor: String(n), pie: 'las reparte Recursos Humanos', icono: CalendarClock }
     },
   },
   planos_sin_recibir: {

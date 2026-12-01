@@ -98,6 +98,7 @@ export type EtapaConTiempos = {
   orden: number
   nombre: string
   padre_id: string | null
+  area_id: string | null
   area: string | null
   inicio_plan: string | null
   fin_plan: string | null
@@ -128,6 +129,7 @@ export async function etapasConTiempos(codigo: string | null): Promise<EtapaConT
             orden: n(e.orden),
             nombre: e.nombre ?? '',
             padre_id: e.padre_id,
+            area_id: e.area_id,
             area: e.area,
             inicio_plan: e.inicio_plan,
             fin_plan: e.fin_plan,
@@ -340,4 +342,66 @@ export async function ultimaRevisionDeAvisos(): Promise<{ fecha: string; hora: s
     .maybeSingle()
   if (error) throw new Error(`No se pudo leer la última revisión de avisos: ${error.message}`)
   return data ? { fecha: data.fecha, hora: data.actualizado_en } : null
+}
+
+/**
+ * La primera fecha comprometida de cada etapa del código (migración
+ * 20261201300000), para decir de cuál a cuál se movió. La leen RR. HH. y
+ * Gerencia, como los tiempos de entrega.
+ */
+export async function primerasFechasDeEtapas(codigo: string): Promise<Map<string, string>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('tiempos_de_entrega_primera_fecha', { p_codigo: normalizarCodigo(codigo) })
+  if (error) throw new Error(`No se pudo leer la primera fecha de cada etapa: ${error.message}`)
+  return new Map((data ?? []).flatMap((f): [string, string][] => (f.etapa_id && f.fin_plan_inicial ? [[f.etapa_id, f.fin_plan_inicial]] : [])))
+}
+
+/**
+ * Las áreas a las que Recursos Humanos les puede dar una etapa: las que tienen
+ * quien marque su avance (un supervisor activo, o Diseño la suya). La base lo
+ * decide (`areas_para_repartir_etapas`) y lo vuelve a mirar al guardar.
+ */
+export async function areasParaRepartir(): Promise<{ id: string; codigo: string; nombre: string }[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('areas_para_repartir_etapas')
+  if (error) throw new Error(`No se pudieron leer las áreas: ${error.message}`)
+  return (data ?? []).flatMap((a) => (a.id ? [{ id: a.id, codigo: a.codigo ?? '', nombre: a.nombre ?? '' }] : []))
+}
+
+export type CambioDeFechaDeEtapa = {
+  inicio_antes: string | null
+  inicio_despues: string | null
+  fin_antes: string | null
+  fin_despues: string | null
+  motivo: string
+  puesto: string | null
+  cambiado_en: string
+}
+
+/**
+ * Cada vez que Recursos Humanos movió una fecha ya puesta, con su motivo y su
+ * puesto (migración 20261201300000), por etapa y del más nuevo al más viejo.
+ * Lo leen RR. HH. y Gerencia, como los tiempos de entrega.
+ */
+export async function cambiosDeFechaDeEtapas(codigo: string): Promise<Map<string, CambioDeFechaDeEtapa[]>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('tiempos_de_entrega_cambios_de_fecha', { p_codigo: normalizarCodigo(codigo) })
+  if (error) throw new Error(`No se pudo leer el historial de fechas de las etapas: ${error.message}`)
+  const porEtapa = new Map<string, CambioDeFechaDeEtapa[]>()
+  for (const c of data ?? []) {
+    if (!c.etapa_id || !c.cambiado_en) continue
+    const lista = porEtapa.get(c.etapa_id) ?? []
+    lista.push({
+      inicio_antes: c.inicio_antes,
+      inicio_despues: c.inicio_despues,
+      fin_antes: c.fin_antes,
+      fin_despues: c.fin_despues,
+      motivo: c.motivo ?? '',
+      puesto: c.puesto,
+      cambiado_en: c.cambiado_en,
+    })
+    porEtapa.set(c.etapa_id, lista)
+  }
+  for (const lista of porEtapa.values()) lista.sort((a, b) => b.cambiado_en.localeCompare(a.cambiado_en))
+  return porEtapa
 }

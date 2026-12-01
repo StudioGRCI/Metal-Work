@@ -14,7 +14,7 @@ declare v text; v_id uuid;
 begin
   -- Sin jefatura de taller (la migración 20260929110100 no deja activarlas) y con
   -- una sola Supervisión activa por área: si la base ya trae la de Maestranza, se usa esa.
-  foreach v in array array['DISENO:DIS', 'SUPERVISOR:MTZ', 'SUPERVISOR_GENERAL:GOP', 'ALMACENERO:ALM',
+  foreach v in array array['DISENO:DIS', 'RECURSOS_HUMANOS:RRHH', 'SUPERVISOR:MTZ', 'SUPERVISOR:PRD', 'SUPERVISOR_GENERAL:GOP', 'ALMACENERO:ALM',
                            'REQUERIMIENTOS:REQ', 'TESORERIA:TES', 'VENDEDOR:GCO', 'GERENTE:GGE'] loop
     if split_part(v, ':', 1) = 'SUPERVISOR' then
       select u.id into v_id from public.usuarios u
@@ -93,7 +93,8 @@ grant select, insert, delete on storage.objects to authenticated;
 
 -- ======================================================= 1. Lo que Diseño lleva en el código
 -- Diseño carga un plano para Maestranza y otro para Producción, una línea de
--- materiales y su par de etapas; Requerimientos emite el RQ del código.
+-- materiales; Recursos Humanos reparte el par de etapas; Requerimientos emite
+-- el RQ del código.
 select pg_temp.como('diseno_dis');
 set local role authenticated;
 insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values
@@ -106,7 +107,10 @@ select public.registrar_plano_codigo(pg_temp.id('p1'), pg_temp.id('r1'), pg_temp
 select public.registrar_plano_codigo(pg_temp.id('p2'), pg_temp.id('r2'), pg_temp.txt('codigo'), '002', 'Bastidor',
   pg_temp.id('prd'), null, 'bastidor.pdf', 30);
 select public.guardar_material_codigo(null, pg_temp.txt('codigo'), pg_temp.id('mat1'), 4.5, pg_temp.id('p1'), 'Para el piso');
-select test.afirmar(public.etapas_de_siempre_codigo(pg_temp.txt('codigo')) = 2, 'Diseño arma su par de etapas del código');
+reset role;
+select pg_temp.como('recursos_humanos_rrhh');
+set local role authenticated;
+select test.afirmar(public.etapas_de_siempre_codigo(pg_temp.txt('codigo')) = 2, 'Recursos Humanos reparte el par de etapas del código');
 reset role;
 
 select pg_temp.como('requerimientos_req');
@@ -150,12 +154,12 @@ begin
       v_clave || ' no recibe planos', 'codigos_internos.area');
     perform test.debe_fallar(format($q$select public.marcar_etapa_codigo(%L, 'INICIO', current_date, null)$q$,
         (select id from public.codigo_etapas where codigo_interno = pg_temp.txt('codigo') and nombre = 'Habilitado')),
-      v_clave || ' no marca etapas', 'la marca Diseño');
+      v_clave || ' no marca etapas', 'la marca el supervisor');
     perform test.debe_fallar(format('select public.guardar_material_codigo(null, %L, %L, 3, null, null)',
         pg_temp.txt('codigo'), pg_temp.txt('mat1')),
       v_clave || ' no toca la lista de materiales', 'diseno.codigos');
     perform test.debe_fallar(format($q$select public.guardar_etapa_codigo(null, %L, 'Otra', null, null, null)$q$, pg_temp.txt('codigo')),
-      v_clave || ' no arma etapas', 'diseno.codigos');
+      v_clave || ' no arma etapas', 'rrhh.tiempos_entrega_asignar');
     reset role;
   end loop;
 end $$;
