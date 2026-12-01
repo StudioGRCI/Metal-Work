@@ -3,11 +3,11 @@
  * Diseño le debe a cada código. Con la cuenta de cada puesto, nunca ADMIN:
  *
  *   1. Diseño, en sus listas (Planos, Gestión de materiales, Control de etapas
- *      y Archivos DXF), ve en cada código los cinco puntos con hecho o
+ *      y Archivos DXF), ve en cada código los cuatro puntos con hecho o
  *      pendiente y, del plano, solo lo vencido o por vencer; en el código, la
  *      tarjeta junto a las cifras, con el plano de cada área contra el día en
  *      que lo necesita. Lo esperado sale de las tablas, no de la función.
- *   2. Administración, en Códigos internos y en el detalle, ve los cinco puntos
+ *   2. Administración, en Códigos internos y en el detalle, ve los cuatro puntos
  *      en lectura donde antes decía «Diseño todavía no cargó planos ni etapas».
  *   3. El supervisor de Maestranza, en Planos y etapas, los ve en lectura, con
  *      el plano solo de su área. El seguimiento por código (Gerente de
@@ -117,7 +117,7 @@ async function sinDesborde(pagina, donde) {
   comprobar(sobra <= 0, `${donde}: nada se sale de la pantalla (sobran ${sobra} px)`)
 }
 
-/** De cada lista de cinco puntos de la página: el código y qué punto está hecho. */
+/** De cada lista de cuatro puntos de la página: el código y qué punto está hecho. */
 const listas = (pagina) =>
   pagina.locator('[data-lo-que-debe-diseno]').evaluateAll((es) =>
     es.map((e) => ({
@@ -158,8 +158,8 @@ async function esperadoDeLasTablas() {
   )
   const por = new Map()
   for (const f of filas) {
-    const c = por.get(f.codigo) ?? { puntos: { ficha: f.ficha, planos: f.planos, materiales: f.materiales, etapas: true, dxf: f.dxf }, areas: {} }
-    c.puntos.etapas &&= f.etapa
+    // Las etapas ya no son un punto de Diseño: las reparte Recursos Humanos (migración 20261201300000).
+    const c = por.get(f.codigo) ?? { puntos: { ficha: f.ficha, planos: f.planos, materiales: f.materiales, dxf: f.dxf }, areas: {} }
     const situacion = !f.necesita
       ? f.subido ? 'ENTREGADO_SIN_FECHA' : 'SIN_FECHA'
       : f.subido ? (f.subido <= f.necesita ? 'A_TIEMPO' : 'TARDE') : f.necesita < f.hoy ? 'VENCIDO' : 'PENDIENTE'
@@ -178,8 +178,8 @@ const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const tablas = await esperadoDeLasTablas()
 
 // ------------------------------------------------ 1. Diseño
-comprobar(igual(tablas.get('SR-101')?.puntos, { ficha: true, planos: true, materiales: true, etapas: true, dxf: true }),
-  'las tablas dan a SR-101 los cinco puntos hechos')
+comprobar(igual(tablas.get('SR-101')?.puntos, { ficha: true, planos: true, materiales: true, dxf: true }),
+  'las tablas dan a SR-101 los cuatro puntos hechos')
 comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('SR-102')?.areas.MTZ.situacion === 'VENCIDO',
   'y el plano de Maestranza de SR-101 tarde, el de SR-102 vencido')
 {
@@ -191,19 +191,19 @@ comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('S
       const fila = enPantalla.find((l) => l.codigo === codigo)
       const t = tablas.get(codigo)
       comprobar(fila && igual(fila.puntos, t.puntos) && igual(fila.compromisos, urgenteEsperado(t)),
-        `/diseno/${vista}: ${codigo} con los cinco puntos y solo el plano urgente, como dicen las tablas (${JSON.stringify(fila?.puntos)} ${JSON.stringify(fila?.compromisos)})`)
+        `/diseno/${vista}: ${codigo} con los cuatro puntos y solo el plano urgente, como dicen las tablas (${JSON.stringify(fila?.puntos)} ${JSON.stringify(fila?.compromisos)})`)
     }
     // La línea va fuera del enlace: el nombre del enlace no la lleva.
     const nombre = await pagina.locator('a[data-codigo="SR-101"]').first().evaluate((a) => a.textContent.length)
     comprobar(nombre < 250 && (await pagina.locator('a[data-codigo] [data-lo-que-debe-diseno]').count()) === 0,
-      `/diseno/${vista}: la lista de cinco puntos queda fuera del enlace de la fila (${nombre} caracteres en el enlace)`)
+      `/diseno/${vista}: la lista de cuatro puntos queda fuera del enlace de la fila (${nombre} caracteres en el enlace)`)
   }
   await ir(pagina, '/diseno/codigo?codigo=SR-101')
   const tarjeta = (await listas(pagina)).find((l) => l.codigo === 'SR-101')
   comprobar(
-    tarjeta && /5 de 5/.test(tarjeta.texto) && igual(tarjeta.compromisos, todas(tablas.get('SR-101'))) &&
+    tarjeta && /4 de 4/.test(tarjeta.texto) && igual(tarjeta.compromisos, todas(tablas.get('SR-101'))) &&
       /Plano de Maestranza: lo necesita el .*, cuando empieza Habilitado: Chasis y piso; se subió el .*Subido 3 días tarde/.test(tarjeta.texto),
-    `el código SR-101 en Diseño dice «5 de 5», las dos áreas y el plano de Maestranza 3 días tarde («${tarjeta?.texto.slice(0, 200)}»)`)
+    `el código SR-101 en Diseño dice «4 de 4», las dos áreas y el plano de Maestranza 3 días tarde («${tarjeta?.texto.slice(0, 200)}»)`)
   // Junto a las cifras: va después de ellas y antes de las secciones.
   const orden = await pagina.evaluate(() => {
     const t = document.querySelector('[data-tarjeta-lo-que-debe]')
@@ -217,16 +217,16 @@ comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('S
   comprobar(orden.despuesDeCifras, `la tarjeta va junto a las cifras, después de ellas (${JSON.stringify(orden)})`)
   await ir(pagina, '/diseno/codigo?codigo=SR-103')
   const nada = (await listas(pagina)).find((l) => l.codigo === 'SR-103')
-  comprobar(nada && /0 de 5/.test(nada.texto) && /Falta adjuntarla a la OT/.test(nada.texto) && /Faltan Habilitado y Ensamblaje/.test(nada.texto),
-    'SR-103 dice «0 de 5», que falta adjuntar la ficha a la OT y las dos etapas')
+  comprobar(nada && /0 de 4/.test(nada.texto) && /Falta adjuntarla a la OT/.test(nada.texto),
+    'SR-103 dice «0 de 4» y que falta adjuntar la ficha a la OT')
   // Lo que ya tenía la pantalla sigue: la OT, las cifras y las secciones.
   comprobar((await pagina.getByText('OT 0003-2026').count()) > 0 && (await pagina.getByRole('link', { name: 'Materiales' }).count()) > 0,
     'el código sigue con su OT y sus secciones')
   // La oficina y «todos los activos» no son unidad: no llevan la tarjeta.
   for (const codigo of ['OFICINA', 'TODOS LOS ACTIVOS', 'PLANTA']) {
     await ir(pagina, `/diseno/codigo?codigo=${encodeURIComponent(codigo)}`)
-    comprobar((await pagina.locator('[data-tarjeta-lo-que-debe]').count()) === 0 && (await pagina.getByText(/de 5 ·/).count()) === 0,
-      `/diseno/codigo?codigo=${codigo} no lleva la tarjeta de los cinco puntos`)
+    comprobar((await pagina.locator('[data-tarjeta-lo-que-debe]').count()) === 0 && (await pagina.getByText(/de 4 ·/).count()) === 0,
+      `/diseno/codigo?codigo=${codigo} no lleva la tarjeta de los cuatro puntos`)
   }
   await contexto.close()
 }
@@ -238,7 +238,7 @@ comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('S
   const enPantalla = await listas(pagina)
   for (const codigo of CODIGOS) {
     const fila = enPantalla.find((l) => l.codigo === codigo)
-    comprobar(fila && igual(fila.puntos, tablas.get(codigo).puntos), `Códigos internos: ${codigo} con sus cinco puntos (Administración)`)
+    comprobar(fila && igual(fila.puntos, tablas.get(codigo).puntos), `Códigos internos: ${codigo} con sus cuatro puntos (Administración)`)
   }
   comprobar(!enPantalla.some((l) => ['OFICINA', 'PLANTA', 'TODOS LOS ACTIVOS'].includes(l.codigo)), 'ni la oficina ni la planta llevan la lista')
   comprobar((await pagina.getByText('Diseño todavía no cargó planos ni etapas').count()) === 0,
@@ -261,7 +261,7 @@ comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('S
     const fila = enPantalla.find((l) => l.codigo === codigo)
     const t = tablas.get(codigo)
     comprobar(fila && igual(fila.puntos, t.puntos) && igual(fila.compromisos, urgenteEsperado(t, ['MTZ'])),
-      `Planos y etapas: el supervisor de Maestranza ve los cinco puntos de ${codigo} y, del plano, solo lo urgente de su área (${JSON.stringify(fila?.compromisos)})`)
+      `Planos y etapas: el supervisor de Maestranza ve los cuatro puntos de ${codigo} y, del plano, solo lo urgente de su área (${JSON.stringify(fila?.compromisos)})`)
   }
   comprobar(enPantalla.length > 0 && enPantalla.every((l) => l.codigo), 'cada tarjeta de código lleva su lista')
   // Va después de su trabajo: los planos que recibe y sus etapas.

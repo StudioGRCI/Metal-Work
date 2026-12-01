@@ -20,14 +20,6 @@ export function rutaPlanoCodigo(plano: string, revision: string) {
 }
 
 /**
- * Las dos áreas a las que Diseño les pone su etapa, por cada juego de planos:
- * Maestranza (habilitado) y Producción (ensamblaje). Las subetapas y las etapas
- * de las demás áreas las agrega el supervisor de cada una (observaciones de
- * Diseño, 2026-11-06; migración 20261106100000).
- */
-export const AREAS_DE_ETAPA_DE_DISENO = ['MTZ', 'PRD'] as const
-
-/**
  * Los DXF de cada código para el corte en plasma (`dxf-codigo/{id}.{dxf|zip|rar|7z}`):
  * el .dxf suelto, varios a la vez, o comprimidos. Los sube Diseño; los ven
  * Diseño, Maestranza y Producción (DKS, 2026-11-06 y 2026-11-20).

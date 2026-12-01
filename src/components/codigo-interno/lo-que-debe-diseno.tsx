@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * Lo que Diseño entrega por código interno, en una línea para las listas: los
- * cinco puntos con hecho o pendiente y, si hay, el plano vencido o por vencer
+ * cuatro puntos con hecho o pendiente y, si hay, el plano vencido o por vencer
  * más urgente. El detalle (cuántos, desde cuándo, la fecha de cada área) va en
  * el código. Va en las listas de Diseño, en Códigos internos (Administración y
  * Gerencia) y en Planos y
@@ -41,11 +41,11 @@ export function LineaLoQueDebeDiseno({
   const puntos = puntosDeDiseno(d)
   const resumen = resumenDeLoQueFalta(puntos)
   const urgente = planoMasUrgente((d?.compromisos ?? []).filter((c) => !areas || areas.includes(c.area)))
-  // Sin nada cargado, una línea en letra suave y no cinco casillas vacías: con
+  // Sin nada cargado, una línea en letra suave y no cuatro casillas vacías: con
   // casi todos los códigos así (188 de 191 en el banco local), las casillas se
   // repetían en toda la lista y la
   // fila que sí tenía algo no se distinguía (hallazgo 4 del plan de orden y
-  // diseño; entrega 5). Los cinco puntos siguen dichos, y con sus marcas.
+  // diseño; entrega 5). Los cuatro puntos siguen dichos, y con sus marcas.
   if (!urgente && puntos.every((p) => !p.hecho)) {
     return (
       <div className={className} data-lo-que-debe-diseno={d?.codigo} data-sin-nada="">
@@ -55,9 +55,6 @@ export function LineaLoQueDebeDiseno({
           {puntos.map((p, i) => (
             <li key={p.clave} data-punto={p.clave} data-hecho={p.hecho}>
               {p.etiqueta === p.etiqueta.toUpperCase() ? p.etiqueta : p.etiqueta.toLowerCase()}
-              {/* Con una etapa ya puesta (la del área, o una sola de las dos de
-                  Diseño), «etapas» a secas contradecía lo que se ve en la tarjeta. */}
-              {p.clave === 'etapas' && (d?.etapas ?? 0) > 0 && ` (${p.detalle.charAt(0).toLowerCase()}${p.detalle.slice(1)})`}
               {i < puntos.length - 1 ? ',' : '.'}
             </li>
           ))}
@@ -93,7 +90,7 @@ export function LineaLoQueDebeDiseno({
 }
 
 /**
- * La tarjeta del código en Diseño, junto a sus cifras: los cinco puntos en una
+ * La tarjeta del código en Diseño, junto a sus cifras: los cuatro puntos en una
  * fila, el plano de cada área contra el día en que lo necesita, y el detalle de
  * cada punto plegado.
  */
@@ -105,7 +102,7 @@ export function TarjetaLoQueDebeDiseno({ d }: { d: LoQueDebeDiseno | undefined |
       <TarjetaCabecera
         titulo="Lo que Diseño entrega"
         descripcion={d === null ? undefined : `${hechos} de ${puntos.length} · ${resumenDeLoQueFalta(puntos)}.`}
-        ayuda="Los cinco puntos que Diseño le entrega al taller por cada unidad, y el plano de Maestranza y de Producción contra el día en que el área lo necesita: cuando empieza la etapa que Diseño le puso (Habilitado o Ensamblaje). El plano no dice de qué juego es: con varios juegos se mide el primero. Supervisión y Administración ven lo mismo, sin poder cambiarlo."
+        ayuda="Los cuatro puntos que Diseño le entrega al taller por cada unidad, y el plano de Maestranza y de Producción contra el día en que el área lo necesita: cuando empieza la etapa que Recursos Humanos le dio al área (Habilitado o Ensamblaje). El plano no dice de qué juego es: con varios juegos se mide el primero. Supervisión y Administración ven lo mismo, sin poder cambiarlo."
       />
       <TarjetaCuerpo className="space-y-3">
         {d === null ? (

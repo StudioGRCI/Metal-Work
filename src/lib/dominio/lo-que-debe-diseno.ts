@@ -3,7 +3,8 @@ import { fecha } from '@/lib/format'
 
 /**
  * Lo que Diseño entrega por código interno (plan 6, entrega 6.1; migración
- * 20261126910000): cinco puntos con hecho o pendiente, y el plano de cada área
+ * 20261126910000): cuatro puntos con hecho o pendiente (las etapas salieron de
+ * Diseño con la migración 20261201300000: las reparte Recursos Humanos), y el plano de cada área
  * contra la fecha en que el área lo necesita. Puro: lo usan Diseño, Códigos
  * internos (Administración y Gerencia) y Planos y etapas (el supervisor de
  * cada área).
@@ -15,9 +16,9 @@ export type SituacionDelPlano = 'A_TIEMPO' | 'TARDE' | 'PENDIENTE' | 'VENCIDO' |
 export type CompromisoDelPlano = {
   area: string
   areaNombre: string
-  /** Si Diseño ya le puso su etapa a esa área (Habilitado o Ensamblaje). */
+  /** Si esa área ya tiene su etapa (la que le dio Recursos Humanos). */
   tieneEtapa: boolean
-  /** La etapa de Diseño que da la fecha: la que empieza primero («Habilitado: Chasis»). */
+  /** La etapa del área que da la fecha: la que empieza primero («Habilitado: Chasis»). */
   etapa: string | null
   /**
    * El primer inicio de esa etapa (YYYY-MM-DD): el día en que el área necesita
@@ -49,7 +50,7 @@ export type LoQueDebeDiseno = {
 }
 
 export type PuntoDeDiseno = {
-  clave: 'ficha' | 'planos' | 'materiales' | 'etapas' | 'dxf'
+  clave: 'ficha' | 'planos' | 'materiales' | 'dxf'
   etiqueta: string
   hecho: boolean
   /** Lo que se dice al lado: cuántos y desde cuándo, o qué falta. */
@@ -58,10 +59,7 @@ export type PuntoDeDiseno = {
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
-/** La etapa que Diseño pone en cada área. */
-const ETAPA_DEL_AREA: Record<string, string> = { MTZ: 'Habilitado', PRD: 'Ensamblaje' }
-
-/** Los cinco puntos, en el orden en que Diseño los entrega. */
+/** Los cuatro puntos, en el orden en que Diseño los entrega. */
 export function puntosDeDiseno(d: LoQueDebeDiseno | undefined): PuntoDeDiseno[] {
   const desde = (en: string | null) => (en ? ` desde el ${fecha(en)}` : '')
   return [
@@ -87,7 +85,6 @@ export function puntosDeDiseno(d: LoQueDebeDiseno | undefined): PuntoDeDiseno[] 
       hecho: (d?.materiales ?? 0) > 0,
       detalle: d && d.materiales > 0 ? `${plural(d.materiales, 'línea', 'líneas')} en la lista${desde(d.materialesEn)}` : 'Falta la lista',
     },
-    etapas(d, desde),
     {
       clave: 'dxf',
       etiqueta: 'DXF',
@@ -97,24 +94,12 @@ export function puntosDeDiseno(d: LoQueDebeDiseno | undefined): PuntoDeDiseno[] 
   ]
 }
 
-/** Las etapas están solo con las dos: Habilitado en Maestranza y Ensamblaje en Producción. */
-function etapas(d: LoQueDebeDiseno | undefined, desde: (en: string | null) => string): PuntoDeDiseno {
-  const faltan = (d?.compromisos ?? []).filter((c) => !c.tieneEtapa)
-  const hecho = Boolean(d) && d!.compromisos.length > 0 && faltan.length === 0
-  const detalle = hecho
-    ? `${plural(d!.etapas, 'etapa', 'etapas')} de Diseño${desde(d!.etapasEn)}`
-    : faltan.length === 1 && d!.etapas > 0
-      ? `Falta ${ETAPA_DEL_AREA[faltan[0].area] ?? 'la etapa'}, de ${faltan[0].areaNombre}`
-      : 'Faltan Habilitado y Ensamblaje'
-  return { clave: 'etapas', etiqueta: 'Etapas', hecho, detalle }
-}
-
-/** «Falta la ficha técnica y los DXF», o «Diseño entregó los cinco puntos». */
+/** «Falta la ficha técnica y los DXF», o «Diseño entregó los cuatro puntos». */
 export function resumenDeLoQueFalta(puntos: readonly PuntoDeDiseno[]): string {
   // «DXF» es sigla: se queda en mayúsculas.
   const faltan = puntos.filter((p) => !p.hecho).map((p) => (p.etiqueta === p.etiqueta.toUpperCase() ? p.etiqueta : p.etiqueta.toLowerCase()))
-  if (faltan.length === 0) return 'Diseño entregó los cinco puntos'
-  if (faltan.length === puntos.length) return 'Diseño todavía no entregó ninguno de los cinco puntos'
+  if (faltan.length === 0) return 'Diseño entregó los cuatro puntos'
+  if (faltan.length === puntos.length) return 'Diseño todavía no entregó ninguno de los cuatro puntos'
   const lista = faltan.length === 1 ? faltan[0] : `${faltan.slice(0, -1).join(', ')} y ${faltan.at(-1)}`
   return `Falta: ${lista}`
 }
@@ -145,7 +130,7 @@ export function compromisoEnPalabras(c: CompromisoDelPlano): { texto: string; in
       return {
         texto: c.tieneEtapa
           ? `se subió el ${fecha(c.entregadoEn)}; su etapa todavía no tiene fecha de inicio`
-          : `se subió el ${fecha(c.entregadoEn)}; falta la etapa ${ETAPA_DEL_AREA[c.area] ?? 'de Diseño'} de esta área`,
+          : `se subió el ${fecha(c.entregadoEn)}; Recursos Humanos todavía no le da su etapa a esta área`,
         insignia: null,
         tono: 'neutro',
       }
@@ -153,7 +138,7 @@ export function compromisoEnPalabras(c: CompromisoDelPlano): { texto: string; in
       return {
         texto: c.tieneEtapa
           ? `todavía sin fecha, se toma del inicio de ${c.etapa ?? 'su etapa'}`
-          : `todavía sin fecha, falta la etapa ${ETAPA_DEL_AREA[c.area] ?? 'de Diseño'} de esta área`,
+          : 'sin fecha: Recursos Humanos todavía no le da su etapa a esta área',
         insignia: null,
         tono: 'neutro',
       }

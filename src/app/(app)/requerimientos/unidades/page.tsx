@@ -207,10 +207,10 @@ export default async function PaginaRqPorUnidad({ searchParams }: PageProps<'/re
               q && otras.length > 0
                 ? 'Está entre las demás unidades del taller: pide desde ahí.'
                 : otras.length > 0
-                ? 'Aparecen aquí cuando Diseño carga una etapa o un plano de tu área. Mientras tanto, pide desde las demás unidades del taller.'
+                ? 'Aparecen aquí cuando Recursos Humanos le da una etapa a tu área o Diseño carga un plano de tu área. Mientras tanto, pide desde las demás unidades del taller.'
                 : q
                   ? 'Borra la búsqueda con «Limpiar», o pide con «Nuevo RQ con otro código» si la unidad todavía no llega al taller.'
-                  : 'Aparecen aquí cuando Diseño carga una etapa o un plano de tu área. Si necesitas material para una unidad, pídelo con «Nuevo RQ con otro código».'
+                  : 'Aparecen aquí cuando Recursos Humanos le da una etapa a tu área o Diseño carga un plano de tu área. Si necesitas material para una unidad, pídelo con «Nuevo RQ con otro código».'
             }
             accion={
               otras.length > 0 ? (

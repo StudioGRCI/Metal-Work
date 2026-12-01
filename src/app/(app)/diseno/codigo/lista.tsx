@@ -52,12 +52,12 @@ const DESCRIPCION: Record<VistaDiseno, string> = {
   materiales:
     'Lo que lleva cada unidad según Diseño, por código interno: contra esa lista se mira lo que Logística compró y lo que salió del almacén. No genera requerimientos: los sigue pidiendo cada área.',
   etapas:
-    'Por cada juego de planos, Diseño pone dos etapas: Habilitado para Maestranza y Ensamblaje para Producción, con su fecha comprometida. Cada supervisor les agrega sus subetapas, y Acabados y las demás áreas agregan las suyas.',
+    'Las etapas de cada unidad, para consultar: las reparte Recursos Humanos, una por área, con su fecha comprometida, y cada supervisor las parte en subetapas y marca su avance. Diseño marca solo las de Diseño.',
   dxf: 'Los DXF de cada unidad para el corte en plasma, sueltos o comprimidos. Los sube Diseño y los descargan Maestranza y Producción; Gerencia los consulta. Nadie más los ve.',
 }
 
 const DESCRIPCION_SEGUIMIENTO =
-  'Lo que Diseño lleva en cada unidad por su código interno: las etapas con su avance, la lista de materiales contra lo pedido, lo comprado y lo salido del almacén, y los planos de cada área. Para consultar: lo cargan Diseño y el supervisor de cada área.'
+  'Lo que Diseño lleva en cada unidad por su código interno: las etapas con su avance, la lista de materiales contra lo pedido, lo comprado y lo salido del almacén, y los planos de cada área. Para consultar: lo cargan Diseño, Recursos Humanos (las etapas) y el supervisor de cada área.'
 
 /**
  * La lista de códigos de Diseño, la misma para Planos, Gestión de materiales y

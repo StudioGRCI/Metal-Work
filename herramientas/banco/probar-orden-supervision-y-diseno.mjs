@@ -22,8 +22,8 @@
  *   4. Carrocerías con un código de 40 letras sin espacios (sembrado y borrado
  *      al terminar): a 768, 1024 y 390 nada se sale por el costado.
  *   5. Códigos internos, con la de Gerencia: el código sin nada de Diseño lo
- *      dice en una línea, con los cinco puntos nombrados, y no en cinco
- *      casillas; el filtro «Sin planos, materiales ni etapas de Diseño (N)»
+ *      dice en una línea, con los cuatro puntos nombrados, y no en cuatro
+ *      casillas; el filtro «Sin planos, materiales ni etapas (N)»
  *      deja solo esos. Lo mismo en la lista de Planos de Diseño.
  *   6. La escala de separaciones: 20 px entre los filtros y la lista en
  *      Códigos internos, Planos de Diseño y Reporte diario; 12 px entre las
@@ -383,23 +383,23 @@ try {
     const { pagina, contexto, errores } = await entrar('gerencia', ancho)
     await ir(pagina, '/codigos-internos')
     const lineas = await leerLineas(pagina)
-    const vacias = lineas.filter((l) => l.puntos.length === 5 && l.puntos.every((p) => !p.hecho))
+    const vacias = lineas.filter((l) => l.puntos.length === 4 && l.puntos.every((p) => !p.hecho))
     comprobar(vacias.length > 0 && vacias.every((l) => l.sinNada && l.insignias === 0), `Códigos internos ${ancho}: el código sin nada de Diseño lo dice en una línea, sin casillas (${vacias.length})`)
-    comprobar(vacias.every((l) => /^Diseño todavía no carga: ficha técnica, planos, materiales, etapas( \([^)]*\))?, DXF\.$/.test(l.texto)), `Códigos internos ${ancho}: la línea nombra los cinco puntos («${vacias[0]?.texto}»)`)
-    comprobar(lineas.filter((l) => l.puntos.some((p) => p.hecho)).every((l) => !l.sinNada && l.puntos.length === 5), `Códigos internos ${ancho}: el que tiene algo cargado conserva sus cinco casillas`)
+    comprobar(vacias.every((l) => /^Diseño todavía no carga: ficha técnica, planos, materiales, DXF\.$/.test(l.texto)), `Códigos internos ${ancho}: la línea nombra los cuatro puntos («${vacias[0]?.texto}»)`)
+    comprobar(lineas.filter((l) => l.puntos.some((p) => p.hecho)).every((l) => !l.sinNada && l.puntos.length === 4), `Códigos internos ${ancho}: el que tiene algo cargado conserva sus cuatro casillas`)
     comprobar((await separacion(pagina, 'main ul:has(> li > a[data-codigo])')) === 20, `Códigos internos ${ancho}: 20 px entre los filtros y la lista`)
     const t = await leerTabla(pagina)
     comprobarCaja(t, errores, `Códigos internos ${ancho}`)
     if (ancho === 1440) {
-      const pastilla = pagina.getByRole('link', { name: /^Sin planos, materiales ni etapas de Diseño \(\d+\)$/ })
-      comprobar((await pastilla.count()) === 1, 'Códigos internos: el filtro «Sin planos, materiales ni etapas de Diseño (N)» está')
+      const pastilla = pagina.getByRole('link', { name: /^Sin planos, materiales ni etapas \(\d+\)$/ })
+      comprobar((await pastilla.count()) === 1, 'Códigos internos: el filtro «Sin planos, materiales ni etapas (N)» está')
       const cuenta = Number(((await pastilla.textContent()) ?? '').match(/\((\d+)\)/)?.[1] ?? -1)
       await Promise.all([pagina.waitForURL(/ver=sin-diseno/), pastilla.click()])
       await pagina.waitForLoadState('networkidle')
       const filtradas = await leerLineas(pagina)
       const filas = await pagina.locator('main a[data-codigo]').count()
       comprobar(filas > 0 && filtradas.length === filas, `el filtro deja códigos de unidad, cada uno con lo que Diseño entrega (${filtradas.length} de ${filas})`)
-      comprobar(filtradas.every((l) => l.puntos.filter((p) => ['planos', 'materiales', 'etapas'].includes(p.clave)).every((p) => !p.hecho)), 'ninguno de los filtrados tiene planos, materiales ni etapas')
+      comprobar(filtradas.every((l) => l.puntos.filter((p) => ['planos', 'materiales'].includes(p.clave)).every((p) => !p.hecho)), 'ninguno de los filtrados tiene planos, materiales ni etapas')
       const total = Number(((await pagina.locator('main p', { hasText: /^\d[\d,]* códigos? ·/ }).first().textContent()) ?? '').match(/^([\d,]+)/)?.[1].replace(/,/g, '') ?? -2)
       comprobar(total === cuenta, `la cuenta del filtro (${cuenta}) es la de la lista filtrada (${total})`)
       comprobar(errores.length === 0, `Códigos internos, filtrado: sin errores de consola${errores.length ? ` (${errores[0]})` : ''}`)
@@ -410,9 +410,9 @@ try {
     const { pagina, contexto, errores } = await entrar('diseno', ancho)
     await ir(pagina, '/diseno/planos')
     const lineas = await leerLineas(pagina)
-    const vacias = lineas.filter((l) => l.puntos.length === 5 && l.puntos.every((p) => !p.hecho))
+    const vacias = lineas.filter((l) => l.puntos.length === 4 && l.puntos.every((p) => !p.hecho))
     comprobar(vacias.length > 0 && vacias.every((l) => l.sinNada && l.insignias === 0), `Planos de Diseño ${ancho}: el código sin nada lo dice en una línea, sin casillas (${vacias.length})`)
-    comprobar(vacias.every((l) => l.texto.startsWith('Falta cargar: ficha técnica, planos, materiales, etapas')), `Planos de Diseño ${ancho}: a Diseño se lo dice como suyo («${vacias[0]?.texto}»)`)
+    comprobar(vacias.every((l) => l.texto.startsWith('Falta cargar: ficha técnica, planos, materiales, DXF')), `Planos de Diseño ${ancho}: a Diseño se lo dice como suyo («${vacias[0]?.texto}»)`)
     comprobar((await separacion(pagina, 'main ul:has(> li [data-codigo])')) === 20, `Planos de Diseño ${ancho}: 20 px entre los filtros y la lista`)
     const entreFichas = await pagina.evaluate(() => {
       const [a, b] = document.querySelectorAll('main ul:has(> li [data-codigo]) > li')
@@ -487,7 +487,7 @@ try {
     const enlace = await pagina.locator('main a[data-codigo]').first().getAttribute('href')
     await ir(pagina, enlace)
     const linea = await leerLineas(pagina)
-    comprobar(linea.length >= 1 && linea.every((l) => l.puntos.length === 5), `el detalle del código nombra los cinco puntos (${linea[0]?.texto})`)
+    comprobar(linea.length >= 1 && linea.every((l) => l.puntos.length === 4), `el detalle del código nombra los cuatro puntos (${linea[0]?.texto})`)
     comprobarCaja(await leerTabla(pagina), errores, 'Detalle del código (Gerencia) 1440')
     await contexto.close()
   }

@@ -81,7 +81,7 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
   const estado = typeof params.costeo === 'string' && Object.hasOwn(ESTADOS, params.costeo) ? params.costeo : null
 
   const { codigos: conDocumentos, diseno: deDiseno, avances } = await leerListaDeCodigos()
-  // Un código puede tener planos o etapas de Diseño antes que cualquier documento.
+  // Un código puede tener planos o etapas antes que cualquier documento.
   const todos = sumarCodigosDeDiseno(conDocumentos, deDiseno)
   const diseno = new Map(deDiseno.map((d) => [d.codigo, d]))
   // Los parecidos se buscan entre todos, no solo entre los que deja la búsqueda.
@@ -197,7 +197,7 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
               { valor: 'costo', etiqueta: `Con costo (${cantidad(cuantos('costo'))})` },
               { valor: 'parecidos', etiqueta: `Parecidos a otro (${cantidad(cuantos('parecidos'))})` },
               { valor: 'por-completar', etiqueta: `Sin precio, sin costo o sin cambio (${cantidad(cuantos('por-completar'))})` },
-              { valor: 'sin-diseno', etiqueta: `Sin planos, materiales ni etapas de Diseño (${cantidad(cuantos('sin-diseno'))})` },
+              { valor: 'sin-diseno', etiqueta: `Sin planos, materiales ni etapas (${cantidad(cuantos('sin-diseno'))})` },
             ]}
           />
           <p className="text-xs text-texto-suave">

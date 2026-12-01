@@ -1,8 +1,9 @@
 -- Las observaciones de Diseño (migración 20261106100000): el colaborador pide
 -- material por requerimiento y ya no sube planos; los DXF (sueltos o
 -- comprimidos, varios en un envío y un solo aviso) son solo de Diseño,
--- Maestranza y Producción; Diseño arma el par Habilitado (Maestranza) y
--- Ensamblaje (Producción); cada área agrega sus subetapas o sus etapas, y el
+-- Maestranza y Producción. Las etapas las reparte Recursos Humanos desde la
+-- 20261201300000 (el par Habilitado y Ensamblaje, y una por área); cada área
+-- agrega sus subetapas, y el
 -- avance cuenta las etapas de arriba con el promedio de sus subetapas. Cada
 -- paso con el rol que lo da —nunca ADMIN— y `set local role authenticated`.
 -- Termina en rollback.
@@ -14,7 +15,7 @@ declare v text; v_id uuid;
 begin
   -- Cada área tiene una sola Supervisión activa: si la base ya la tiene, se usa esa.
   foreach v in array array['DISENO:DIS', 'DISENO_COLABORADOR:DIS', 'SUPERVISOR:MTZ', 'SUPERVISOR:PRD', 'SUPERVISOR:ACB',
-                           'GERENTE:GGE', 'COMPRADOR:LOG'] loop
+                           'RECURSOS_HUMANOS:RRHH', 'GERENTE:GGE', 'COMPRADOR:LOG'] loop
     if split_part(v, ':', 1) = 'SUPERVISOR' then
       select u.id into v_id from public.usuarios u
         join public.roles r on r.id = u.rol_id and r.codigo = 'SUPERVISOR'
@@ -228,27 +229,31 @@ select test.afirmar((select count(*) from storage.objects where bucket_id = 'dxf
   'y el archivo quitado ya no lo abre Maestranza');
 reset role;
 
--- ============================================ 3. Diseño arma el par de etapas
+-- ============================================ 3. Recursos Humanos reparte las etapas
 select pg_temp.como('diseno_dis');
+set local role authenticated;
+select test.debe_fallar($q$select public.etapas_de_siempre_codigo(current_setting('prueba.codigo'))$q$,
+  'Diseño ya no arma el par', 'rrhh.tiempos_entrega_asignar');
+reset role;
+select pg_temp.como('recursos_humanos_rrhh');
 set local role authenticated;
 select test.afirmar(public.etapas_de_siempre_codigo(current_setting('prueba.codigo')) = 2, 'el botón de siempre arma dos etapas');
 select test.debe_fallar($q$select public.etapas_de_siempre_codigo(current_setting('prueba.codigo'))$q$,
   'el mismo par no se arma dos veces', 'ya tiene las etapas de ese juego');
 select test.afirmar(public.par_de_etapas_codigo(current_setting('prueba.codigo'), ' Caja ') = 2, 'otro juego de planos, otro par');
-select test.debe_fallar($q$select public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Arenado y pintura', pg_temp.id('acb'), null, null)$q$,
-  'Diseño no pone etapas sueltas: solo el par de cada juego', 'dos etapas por juego de planos');
-select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.etapa('Habilitado'), null, 'Habilitado', pg_temp.id('acb'), null, null)$q$,
-  'ni pasa una suya a Acabados', 'Las demás las agrega cada área');
-select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.etapa('Habilitado'), null, 'Habilitado', null, null, null)$q$,
-  'ni la deja sin área', 'Maestranza (habilitado) o de Producción');
+select public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Arenado y pintura', pg_temp.id('acb'), null, null);
 reset role;
 select test.afirmar(
   (select string_agg(e.nombre || '>' || a.codigo, ', ' order by e.orden) from public.codigo_etapas e join public.areas a on a.id = e.area_id
     where e.codigo_interno = current_setting('prueba.codigo') and e.quitada_en is null)
-  = 'Habilitado>MTZ, Ensamblaje>PRD, Habilitado: Caja>MTZ, Ensamblaje: Caja>PRD',
-  'Habilitado de Maestranza y Ensamblaje de Producción, por cada juego, en orden');
+  = 'Habilitado>MTZ, Ensamblaje>PRD, Habilitado: Caja>MTZ, Ensamblaje: Caja>PRD, Arenado y pintura>ACB',
+  'Habilitado de Maestranza y Ensamblaje de Producción por cada juego, y la de Acabados, en orden');
+select test.afirmar(
+  (select count(*) from public.notificaciones where usuario_id = pg_temp.id('supervisor_acb')
+     and titulo like 'Etapa nueva para tu área: Arenado y pintura%') = 1,
+  'a Acabados le llega el aviso de su etapa nueva');
 
--- ============================================ 4. Cada área agrega lo suyo
+-- ============================================ 4. Cada área agrega sus subetapas
 select pg_temp.como('supervisor_mtz');
 set local role authenticated;
 select public.guardar_etapa_de_area(null, null, pg_temp.etapa('Habilitado'), null, 'Corte de planchas', null, null);
@@ -258,48 +263,54 @@ select test.debe_fallar($q$select public.guardar_etapa_de_area(null, null, pg_te
 select test.debe_fallar($q$select public.guardar_etapa_de_area(null, null, pg_temp.etapa('Corte de planchas'), null, 'Algo', null, null)$q$,
   'una subetapa no lleva subetapas', 'no lleva subetapas');
 select test.debe_fallar($q$select public.guardar_etapa_de_area(pg_temp.etapa('Habilitado'), null, null, null, 'Otro nombre', null, null)$q$,
-  'la etapa de Diseño la corrige Diseño', 'la corrige Diseño');
+  'la etapa de Recursos Humanos la corrige Recursos Humanos', 'Recursos Humanos');
 select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.etapa('Habilitado'), null, 'Otro', pg_temp.id('mtz'), null, null)$q$,
-  'ni por la función de Diseño', 'diseno.codigos');
+  'ni por la función de Recursos Humanos', 'rrhh.tiempos_entrega_asignar');
 reset role;
 
 select pg_temp.como('supervisor_acb');
 set local role authenticated;
-select public.guardar_etapa_de_area(null, current_setting('prueba.codigo'), null, pg_temp.id('acb'), 'Arenado y pintura', null, null);
-select test.debe_fallar($q$select public.guardar_etapa_de_area(null, current_setting('prueba.codigo'), null, pg_temp.id('mtz'), 'Algo', null, null)$q$,
-  'Acabados solo agrega etapas de su área', 'Solo agregas etapas de tu área');
+select test.debe_fallar($q$select public.guardar_etapa_de_area(null, current_setting('prueba.codigo'), null, pg_temp.id('acb'), 'Otra de Acabados', null, null)$q$,
+  'Acabados ya no agrega etapas de arriba', 'las arma Recursos Humanos');
+select public.guardar_etapa_de_area(null, null, pg_temp.etapa('Arenado y pintura'), null, 'Arenado', null, null);
 select test.debe_fallar($q$select public.quitar_etapa_codigo(pg_temp.etapa('Corte de planchas'))$q$,
   'ni quita las de Maestranza', 'el supervisor de su área');
 reset role;
 
 select pg_temp.como('comprador_log');
 set local role authenticated;
-select test.debe_fallar($q$select public.guardar_etapa_de_area(null, current_setting('prueba.codigo'), null, pg_temp.id('acb'), 'Algo', null, null)$q$,
+select test.debe_fallar($q$select public.guardar_etapa_de_area(null, null, pg_temp.etapa('Arenado y pintura'), null, 'Algo', null, null)$q$,
   'Logística no agrega etapas', 'supervisor de esa área');
 reset role;
 
 select test.afirmar(
   (select count(*) from public.codigo_etapas e where e.padre_id = pg_temp.etapa('Habilitado') and e.de_area and e.area_id = pg_temp.id('mtz')) = 2
-  and (select de_area and padre_id is null from public.codigo_etapas where id = pg_temp.etapa('Arenado y pintura'))
+  and (select not de_area and padre_id is null from public.codigo_etapas where id = pg_temp.etapa('Arenado y pintura'))
   and (select count(*) from public.codigo_etapas where id = pg_temp.etapa('Plegado y rolado')) = 1,
-  'las subetapas de Maestranza quedan debajo de su Habilitado, y la de Acabados arriba, como etapa propia');
+  'las subetapas de Maestranza quedan debajo de su Habilitado, y la de Acabados arriba, como etapa de Recursos Humanos');
 
--- Diseño no quita su etapa con subetapas, ni las del área.
+-- Recursos Humanos no quita una etapa con subetapas, ni le cambia el área; Diseño no toca nada.
 select pg_temp.como('diseno_dis');
 set local role authenticated;
-select test.debe_fallar($q$select public.quitar_etapa_codigo(pg_temp.etapa('Habilitado'))$q$,
-  'Diseño no quita el Habilitado con subetapas', 'primero las quita su supervisor');
-select test.debe_fallar($q$select public.quitar_etapa_codigo(pg_temp.etapa('Arenado y pintura'))$q$,
-  'ni la etapa de Acabados', 'el supervisor de su área');
-select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.etapa('Habilitado'), null, 'Habilitado', pg_temp.id('prd'), null, null)$q$,
+select test.debe_fallar($q$select public.mover_etapa_codigo(pg_temp.etapa('Ensamblaje'), true)$q$,
+  'Diseño no mueve etapas', 'Recursos Humanos');
+reset role;
+-- Recursos Humanos no lee la tabla: trabaja con las etapas que le da su pantalla.
+select set_config('prueba.e_hab', pg_temp.etapa('Habilitado')::text, true),
+       set_config('prueba.e_ens', pg_temp.etapa('Ensamblaje')::text, true);
+select pg_temp.como('recursos_humanos_rrhh');
+set local role authenticated;
+select test.debe_fallar($q$select public.quitar_etapa_codigo(pg_temp.id('e_hab'))$q$,
+  'Recursos Humanos no quita el Habilitado con subetapas', 'primero las quita su supervisor');
+select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.id('e_hab'), null, 'Habilitado', pg_temp.id('prd'), null, null)$q$,
   'ni le cambia el área con subetapas', 'no se cambia de área');
 -- Mover entre hermanas: el Ensamblaje sube sobre el Habilitado.
-select public.mover_etapa_codigo(pg_temp.etapa('Ensamblaje'), true);
+select public.mover_etapa_codigo(pg_temp.id('e_ens'), true);
 reset role;
 select test.afirmar(
   (select orden from public.codigo_etapas where id = pg_temp.etapa('Ensamblaje'))
     < (select orden from public.codigo_etapas where id = pg_temp.etapa('Habilitado')),
-  'Diseño mueve sus etapas de arriba');
+  'Recursos Humanos mueve las etapas de arriba');
 
 select pg_temp.como('supervisor_mtz');
 set local role authenticated;
@@ -312,14 +323,16 @@ select test.afirmar(
 
 -- ============================================ 5. El avance, a mano
 -- Etapas de arriba: Ensamblaje (0), Habilitado con 2 subetapas (una terminada:
--- 50), Habilitado: Caja (0), Ensamblaje: Caja (0), Arenado y pintura terminada
--- (100). Sin reportes. Resto = (0 + 50 + 0 + 0 + 100) / 5 = 30; 5 etapas, 1 terminada.
+-- 50), Habilitado: Caja (0), Ensamblaje: Caja (0), Arenado y pintura con su
+-- única subetapa terminada y ella también terminada (100). Sin reportes. Resto = (0 + 50 + 0 + 0 + 100) / 5 = 30; 5 etapas, 1 terminada.
 select pg_temp.como('supervisor_mtz');
 set local role authenticated;
 select public.marcar_etapa_codigo(pg_temp.etapa('Corte de planchas'), 'FIN', (now() at time zone 'America/Lima')::date, null);
 reset role;
 select pg_temp.como('supervisor_acb');
 set local role authenticated;
+select public.marcar_etapa_codigo(pg_temp.etapa('Arenado'), 'FIN', (now() at time zone 'America/Lima')::date, null);
+-- La etapa que le dio Recursos Humanos también la marca el supervisor de Acabados.
 select public.marcar_etapa_codigo(pg_temp.etapa('Arenado y pintura'), 'FIN', (now() at time zone 'America/Lima')::date, null);
 reset role;
 select test.afirmar(
@@ -334,20 +347,20 @@ select test.afirmar(
   'la lista de Diseño cuenta las mismas etapas de arriba');
 reset role;
 
--- Maestranza quita su subetapa; ahí Diseño ya puede quitar el Habilitado si quiere.
+-- Maestranza quita su subetapa; ahí Recursos Humanos ya puede quitar el Habilitado.
 select pg_temp.como('supervisor_mtz');
 set local role authenticated;
 select public.quitar_etapa_codigo(pg_temp.etapa('Corte de planchas'));
 select public.quitar_etapa_codigo(pg_temp.etapa('Plegado y rolado'));
 reset role;
-select pg_temp.como('diseno_dis');
+select pg_temp.como('recursos_humanos_rrhh');
 set local role authenticated;
-select public.quitar_etapa_codigo(pg_temp.etapa('Habilitado'));
+select public.quitar_etapa_codigo(pg_temp.id('e_hab'));
 select test.debe_fallar($q$delete from public.codigo_etapas where codigo_interno = current_setting('prueba.codigo')$q$,
   'nadie borra etapas', 'permission denied');
 reset role;
 select test.afirmar(
-  (select count(*) from public.codigo_etapas where codigo_interno = current_setting('prueba.codigo') and quitada_en is null) = 4,
-  'quitadas, no borradas: quedan Ensamblaje, el par de la caja y Arenado y pintura');
+  (select count(*) from public.codigo_etapas where codigo_interno = current_setting('prueba.codigo') and quitada_en is null) = 5,
+  'quitadas, no borradas: quedan Ensamblaje, el par de la caja y Arenado y pintura con su subetapa');
 
 rollback;

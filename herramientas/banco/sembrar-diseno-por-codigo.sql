@@ -15,6 +15,7 @@
 do $$
 declare
   v_diseno uuid := (select id from public.usuarios where correo = 'diseno.local@metalwork.test');
+  v_rrhh   uuid := (select id from public.usuarios where correo = 'rrhh.local@metalwork.test');
   v_mtz    uuid := (select id from public.areas where codigo = 'MTZ');
   v_prd    uuid := (select id from public.areas where codigo = 'PRD');
   v_hoy    date := (now() at time zone 'America/Lima')::date;
@@ -24,8 +25,8 @@ declare
   v_mat uuid[];
   v_orden uuid;
 begin
-  if v_diseno is null then
-    raise exception 'Falta la cuenta diseno.local: corre antes preparar.sh.';
+  if v_diseno is null or v_rrhh is null then
+    raise exception 'Faltan las cuentas diseno.local o rrhh.local: corre antes preparar.sh.';
   end if;
   if exists (select 1 from public.codigo_planos where codigo_interno = 'SR-101') then
     raise notice 'SR-101 ya tiene planos: no se siembra otra vez.';
@@ -40,11 +41,11 @@ begin
     raise exception 'Alguna de las unidades V2G-841, C4L-118 o F3P-772 ya tiene otro código interno: rehaz mw_demo.';
   end if;
 
-  perform set_config('request.jwt.claim.sub', v_diseno::text, true);
+  -- Las etapas las reparte Recursos Humanos (migración 20261201300000): el par
+  -- de cada juego, con su fecha comprometida. Diseño solo las consulta.
+  perform set_config('request.jwt.claim.sub', v_rrhh::text, true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);
-  perform set_config('request.jwt.claims', json_build_object('sub', v_diseno, 'role', 'authenticated')::text, true);
-
-  -- Las etapas de Diseño: el par de cada juego, con su fecha comprometida.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_rrhh, 'role', 'authenticated')::text, true);
   perform public.par_de_etapas_codigo('SR-101', 'Chasis y piso');
   perform public.par_de_etapas_codigo('SR-102', 'Chasis y piso');
   update public.codigo_etapas set inicio_plan = v_hoy - 3, fin_plan = v_hoy + 4
@@ -55,6 +56,9 @@ begin
    where codigo_interno = 'SR-102' and area_id = v_mtz;
   update public.codigo_etapas set inicio_plan = v_hoy + 3, fin_plan = v_hoy + 10
    where codigo_interno = 'SR-102' and area_id = v_prd;
+
+  perform set_config('request.jwt.claim.sub', v_diseno::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_diseno, 'role', 'authenticated')::text, true);
 
   -- Los planos de SR-101: lo que hace Storage al subir, y la función de Diseño.
   insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values

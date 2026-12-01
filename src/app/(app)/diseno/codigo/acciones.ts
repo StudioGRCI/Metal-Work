@@ -277,89 +277,18 @@ export async function quitarMaterial(_previo: unknown, formulario: FormData): Pr
   return { ok: true, mensaje: 'Línea quitada de la lista.' }
 }
 
-/**
- * El par de etapas de Diseño para un juego de planos: Habilitado (Maestranza) y
- * Ensamblaje (Producción). Sin juego es el del código; con juego («Caja»,
- * «Chasis») van con su nombre, para el segundo juego de la misma unidad.
- */
-export async function cargarParDeEtapas(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
-  const perfil = await exigirSesion()
-  if (!puede(perfil, 'diseno.codigos')) return { ok: false, error: SOLO_DISENO }
-  const datos = z.object({ codigo: texto(60).min(2), juego: texto(60).nullable() }).safeParse({
-    codigo: formulario.get('codigo'),
-    juego: opcional(formulario.get('juego')),
-  })
-  if (!datos.success) {
-    return { ok: false, error: datos.error.issues[0]?.path[0] === 'juego' ? 'El nombre del juego de planos pasa de 60 letras.' : NO_SE_RECONOCE }
-  }
-  const supabase = await createClient()
-  const { error } = await supabase.rpc('par_de_etapas_codigo', { p_codigo: datos.data.codigo, p_juego: datos.data.juego as string })
-  if (error) return { ok: false, error: mensajeDeError(error) }
-  repintar()
-  return {
-    ok: true,
-    mensaje: `Habilitado y Ensamblaje${datos.data.juego ? ` de «${datos.data.juego}»` : ''} cargados. Ponles su fecha comprometida; Maestranza y Producción les agregan sus subetapas.`,
-  }
-}
-
 const FECHA = z.preprocess((v) => (v === '' || v === null ? null : v), z.iso.date().nullable())
-
-const ETAPA = z.object({
-  id: z.guid().nullable(),
-  codigo: texto(60).nullable(),
-  nombre: texto(120).min(2),
-  area: z.guid().nullable(),
-  inicio_plan: FECHA,
-  fin_plan: FECHA,
-})
-
-/** Agregar una etapa al código, o corregir su nombre, su área y sus fechas. */
-export async function guardarEtapa(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
-  const perfil = await exigirSesion()
-  if (!puede(perfil, 'diseno.codigos')) return { ok: false, error: SOLO_DISENO }
-  const datos = ETAPA.safeParse({
-    id: opcional(formulario.get('id')),
-    codigo: opcional(formulario.get('codigo')),
-    nombre: formulario.get('nombre'),
-    area: opcional(formulario.get('area')),
-    inicio_plan: formulario.get('inicio_plan'),
-    fin_plan: formulario.get('fin_plan'),
-  })
-  if (!datos.success) {
-    const campo = datos.error.issues[0]?.path[0]
-    return {
-      ok: false,
-      error:
-        campo === 'nombre'
-          ? 'Escribe el nombre de la etapa, por ejemplo Habilitado o Ensamblaje.'
-          : campo === 'inicio_plan' || campo === 'fin_plan'
-            ? 'Revisa las fechas de la etapa.'
-            : NO_SE_RECONOCE,
-    }
-  }
-  const supabase = await createClient()
-  const { error } = await supabase.rpc('guardar_etapa_codigo', {
-    p_id: datos.data.id as string,
-    p_codigo: datos.data.codigo ?? '',
-    p_nombre: datos.data.nombre,
-    p_area: datos.data.area as string,
-    p_inicio_plan: datos.data.inicio_plan as string,
-    p_fin_plan: datos.data.fin_plan as string,
-  })
-  if (error) return { ok: false, error: mensajeDeError(error) }
-  repintar()
-  return { ok: true, mensaje: datos.data.id ? 'Etapa corregida.' : 'Etapa agregada al final.' }
-}
 
 const NO_ES_TUYA = 'No tienes permiso para cambiar esta etapa.'
 
 /**
- * Subir o bajar una etapa un lugar entre las de su nivel. Diseño mueve las
- * suyas; el supervisor, las que agregó su área (la base mira cuál es cuál).
+ * Subir o bajar una subetapa un lugar entre las de su etapa: el supervisor las
+ * que agregó su área (la base mira cuál es cuál). Las etapas de arriba las
+ * ordena Recursos Humanos, en Tiempos de entrega.
  */
 export async function moverEtapa(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, ['diseno.codigos', 'codigos_internos.area'])) return { ok: false, error: NO_ES_TUYA }
+  if (!puede(perfil, 'codigos_internos.area')) return { ok: false, error: NO_ES_TUYA }
   const datos = z.object({ id: z.guid(), arriba: z.enum(['1', '0']) }).safeParse({ id: formulario.get('id'), arriba: formulario.get('arriba') })
   if (!datos.success) return { ok: false, error: NO_SE_RECONOCE }
   const supabase = await createClient()
@@ -377,12 +306,13 @@ const MARCA = z.object({
 })
 
 /**
- * Marcar que una etapa empezó, terminó o se reabre. Lo hace Diseño, o el
- * supervisor del área de la etapa: la base comprueba el área.
+ * Marcar que una etapa empezó, terminó o se reabre. Lo hace el supervisor del
+ * área de la etapa (la base comprueba el área); Diseño solo consulta
+ * (migración 20261201300000).
  */
 export async function marcarEtapa(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, ['diseno.codigos', 'codigos_internos.area'])) {
+  if (!puede(perfil, 'codigos_internos.area')) {
     return { ok: false, error: 'No tienes permiso para marcar esta etapa.' }
   }
   const datos = MARCA.safeParse({
@@ -410,10 +340,10 @@ export async function marcarEtapa(_previo: unknown, formulario: FormData): Promi
   }
 }
 
-/** Quitar una etapa que sobra: Diseño las suyas, el supervisor las de su área. Queda en el historial. */
+/** Quitar una subetapa que sobra: el supervisor, las de su área. Queda en el historial. */
 export async function quitarEtapa(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, ['diseno.codigos', 'codigos_internos.area'])) return { ok: false, error: NO_ES_TUYA }
+  if (!puede(perfil, 'codigos_internos.area')) return { ok: false, error: NO_ES_TUYA }
   const id = z.guid().safeParse(formulario.get('id'))
   if (!id.success) return { ok: false, error: NO_SE_RECONOCE }
   const supabase = await createClient()
@@ -434,9 +364,10 @@ const ETAPA_DE_AREA = z.object({
 })
 
 /**
- * Lo que agrega el supervisor de cada área (migración 20261106100000): una
- * subetapa debajo de la etapa de Diseño de su área (con `padre`), una etapa
- * propia de su área (con `codigo` y `area`), o corrige una de las suyas (con `id`).
+ * Lo que agrega el supervisor de cada área (migraciones 20261106100000 y
+ * 20261201300000): una subetapa debajo de la etapa que Recursos Humanos le dio
+ * a su área (con `padre`), o corrige una de las suyas (con `id`). Las etapas
+ * de arriba ya no las crea: la base lo rechaza.
  */
 export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -464,7 +395,7 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
               : NO_SE_RECONOCE,
     }
   }
-  if (!datos.data.id && !datos.data.padre && !datos.data.codigo) return { ok: false, error: 'Elige el código interno de la unidad.' }
+  if (!datos.data.id && !datos.data.padre) return { ok: false, error: 'Las etapas de cada área las arma Recursos Humanos. Agrega tus subetapas debajo de la etapa de tu área.' }
   const supabase = await createClient()
   const { error } = await supabase.rpc('guardar_etapa_de_area', {
     p_id: datos.data.id as string,
