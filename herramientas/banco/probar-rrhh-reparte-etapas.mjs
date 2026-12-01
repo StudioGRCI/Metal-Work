@@ -5,8 +5,9 @@
  *
  *   1. RR. HH. abre un código sin etapas y ve «Repartir el trabajo entre las
  *      áreas»; da tres etapas (Maestranza, Producción y Acabados) con su fecha.
- *   2. Mueve la fecha comprometida de Habilitado con «Cambiar»: la etapa dice
- *      de cuál a cuál se movió, y al supervisor le llega el aviso.
+ *   2. Mueve la fecha comprometida de Habilitado con «Cambiar»: sin motivo no
+ *      se guarda; con motivo, la etapa dice de cuál a cuál se movió, guarda el
+ *      historial y al supervisor le llega el aviso con el motivo.
  *   3. Sube una etapa con la flecha y quita otra con su confirmación.
  *   4. En el teléfono (390) la pantalla no se sale de costado.
  *   5. Gerencia consulta: sin formulario ni botones.
@@ -93,7 +94,7 @@ async function agregar(pagina, nombre, area, inicio, fin) {
   await form.getByLabel('Etapa').fill(nombre)
   await form.getByLabel('Área que la hace').selectOption({ label: area })
   await form.getByLabel('Empieza').fill(inicio)
-  await form.getByLabel('Comprometida').fill(fin)
+  await form.getByLabel('Fecha comprometida').fill(fin)
   await form.getByRole('button', { name: 'Agregar etapa' }).click()
   await etapa(pagina, nombre).first().waitFor({ timeout: 30000 })
 }
@@ -102,14 +103,21 @@ async function agregar(pagina, nombre, area, inicio, fin) {
 {
   const { pagina, contexto, errores } = await entrar('rrhh.local@metalwork.test')
   await pagina.goto(DETALLE, { waitUntil: 'networkidle' })
-  comprobar(await pagina.getByRole('heading', { name: 'Repartir el trabajo entre las áreas' }).isVisible(), 'sin etapas, RR. HH. ve «Repartir el trabajo entre las áreas»')
+  const seccion = pagina.locator('details#repartir')
+  comprobar(
+    (await seccion.locator('summary').innerText()).includes('Repartir el trabajo entre las áreas') && (await seccion.getAttribute('open')) !== null,
+    'sin etapas, RR. HH. ve «Repartir el trabajo entre las áreas», abierta',
+  )
   const opciones = await pagina.locator('[data-formulario-etapa="agregar"] select option').allInnerTexts()
   comprobar(opciones.includes('Maestranza') && opciones.includes('Acabados') && !opciones.includes('Calidad'), `ofrece las áreas con quien marque, sin Calidad (${opciones.join(', ')})`)
   await pagina.screenshot({ path: `${CAPTURAS}/rrhh-repartir-vacio-1440.png`, fullPage: true })
 
   await agregar(pagina, 'Habilitado', 'Maestranza', fechas.hoy, fechas.mas5)
-  comprobar((await pagina.getByRole('status').filter({ hasText: /.+/ }).allInnerTexts()).some((t) => /etapa/i.test(t)), 'dice que la etapa quedó')
-  comprobar(await pagina.getByRole('heading', { name: 'Agregar otra etapa' }).isVisible(), 'con una etapa, la tarjeta pasa a «Agregar otra etapa»')
+  comprobar(/Etapa agregada/.test(await pagina.locator('[data-lo-que-paso]').innerText()), 'dice que la etapa quedó')
+  comprobar(
+    (await seccion.locator('summary').innerText()).includes('Agregar otra etapa') && (await seccion.getAttribute('open')) !== null,
+    'con una etapa pasa a «Agregar otra etapa» y sigue abierta para la siguiente',
+  )
   await agregar(pagina, 'Ensamblaje', 'Producción', fechas.mas5, fechas.mas12)
   await agregar(pagina, 'Arenado y pintura', 'Acabados', fechas.mas12, fechas.mas16)
   await agregar(pagina, 'Etapa de sobra', 'Diseño', fechas.hoy, fechas.mas5)
@@ -118,13 +126,27 @@ async function agregar(pagina, nombre, area, inicio, fin) {
   // Mover la fecha comprometida de Habilitado.
   await etapa(pagina, 'Habilitado').getByRole('button', { name: /Corregir o mover la fecha/ }).click()
   const ventana = pagina.getByRole('dialog')
-  await ventana.getByLabel('Comprometida').fill(fechas.mas7)
+  await ventana.getByLabel('Fecha comprometida').fill(fechas.mas7)
+  // Sin motivo, la base no la mueve y el cursor va al campo del motivo con su porqué.
+  await ventana.getByRole('button', { name: 'Guardar' }).click()
+  const motivo = ventana.getByLabel('Motivo del cambio')
+  await pagina.waitForFunction(() => document.activeElement?.getAttribute('name') === 'motivo', null, { timeout: 30000 }).catch(() => {})
+  comprobar(
+    (await motivo.getAttribute('aria-invalid')) === 'true' && (await motivo.evaluate((el) => el === document.activeElement)),
+    'sin motivo no se mueve: el campo lo pide y tiene el cursor',
+  )
+  await motivo.fill('Falta la plancha de 6 mm')
   await ventana.getByRole('button', { name: 'Guardar' }).click()
   await ventana.waitFor({ state: 'hidden', timeout: 30000 })
   const movida = etapa(pagina, 'Habilitado').locator('[data-fecha-movida]')
   await movida.waitFor({ timeout: 30000 }).catch(() => {})
   const textoMovida = (await movida.count()) ? (await movida.innerText()).replace(/\s+/g, ' ') : ''
   comprobar(textoMovida.includes(fechas.mas5Texto) && textoMovida.includes(fechas.mas7Texto), `la etapa dice de cuál a cuál se movió («${textoMovida}»)`)
+  const historial = pagina.locator('[data-historial-fechas="Habilitado"]')
+  await historial.locator('summary').click()
+  const textoHistorial = (await historial.innerText()).replace(/\s+/g, ' ')
+  comprobar(/1 cambio/.test(textoHistorial) && textoHistorial.includes('Falta la plancha de 6 mm') && textoHistorial.includes(fechas.mas7Texto),
+    `el historial dice el cambio con su motivo («${textoHistorial.slice(0, 160)}»)`)
 
   // Subir Arenado y pintura sobre Ensamblaje.
   await pagina.getByRole('button', { name: 'Subir Arenado y pintura' }).click()
@@ -137,6 +159,11 @@ async function agregar(pagina, nombre, area, inicio, fin) {
   await pagina.getByRole('dialog').getByRole('button', { name: 'Sí, quitar' }).click()
   await etapa(pagina, 'Etapa de sobra').waitFor({ state: 'detached', timeout: 30000 }).catch(() => {})
   comprobar((await etapa(pagina, 'Etapa de sobra').count()) === 0, 'quita la etapa que sobra')
+  comprobar(
+    /quitada/.test(await pagina.locator('[data-lo-que-paso]').innerText()) &&
+      (await pagina.locator('[data-lo-que-paso]').evaluate((el) => el === document.activeElement)),
+    'dice que la quitó y el cursor queda en ese aviso',
+  )
 
   comprobar(errores.length === 0, `sin errores en la consola (${errores.join(' | ')})`)
   await pagina.locator('[data-etapa="Habilitado"]').scrollIntoViewIfNeeded()
@@ -159,11 +186,19 @@ async function agregar(pagina, nombre, area, inicio, fin) {
       'nueva', (select count(*) from public.notificaciones n join public.usuarios u on u.id = n.usuario_id
                  where u.correo = 'sup.mtz.local@metalwork.test' and n.titulo like 'Etapa nueva para tu área: Habilitado%' and n.creado_en >= '${desde}'),
       'cambio', (select count(*) from public.notificaciones n join public.usuarios u on u.id = n.usuario_id
-                 where u.correo = 'sup.mtz.local@metalwork.test' and n.titulo like 'Cambió la fecha de Habilitado%' and n.creado_en >= '${desde}'))`),
+                 where u.correo = 'sup.mtz.local@metalwork.test' and n.titulo like 'Cambió la fecha de Habilitado%'
+                   and n.cuerpo like '%Motivo: Falta la plancha de 6 mm%' and n.creado_en >= '${desde}'),
+      'historial', (select count(*) from public.codigo_etapa_cambios_de_fecha c join public.codigo_etapas e on e.id = c.etapa_id
+                     where e.codigo_interno = '${CODIGO}' and e.nombre = 'Habilitado' and c.motivo = 'Falta la plancha de 6 mm' and c.cambiado_en >= '${desde}'),
+      'diseno', (select count(*) from public.notificaciones n join public.usuarios u on u.id = n.usuario_id
+                  where u.correo = 'diseno.local@metalwork.test' and n.creado_en >= '${desde}'
+                    and (n.titulo like 'Etapa nueva para tu área: Etapa de sobra%' or n.titulo like 'Etapa quitada: Etapa de sobra%')))`),
   )
   comprobar(r.etapas === 'Habilitado>MTZ, Arenado y pintura>ACB, Ensamblaje>PRD', `en la base quedan las tres, en su orden (${r.etapas})`)
   comprobar(r.primera === fechas.mas5 && r.fin === fechas.mas7, `la base guarda la primera fecha (${r.primera}) y la nueva (${r.fin})`)
-  comprobar(r.nueva === 1 && r.cambio === 1, `a Maestranza le llegó la etapa nueva (${r.nueva}) y el cambio de fecha (${r.cambio})`)
+  comprobar(r.nueva === 1 && r.cambio === 1, `a Maestranza le llegó la etapa nueva (${r.nueva}) y el cambio de fecha con su motivo (${r.cambio})`)
+  comprobar(r.historial === 1, `el historial guarda el cambio con su motivo (${r.historial})`)
+  comprobar(r.diseno === 2, `a Diseño le llegó su etapa y que se quitó (${r.diseno} de 2)`)
 }
 
 // ------------------------------------------------------------------ 4. Recursos Humanos, teléfono
@@ -171,6 +206,7 @@ async function agregar(pagina, nombre, area, inicio, fin) {
   const { pagina, contexto } = await entrar('rrhh.local@metalwork.test', 390, 844)
   await pagina.goto(DETALLE, { waitUntil: 'networkidle' })
   comprobar((await desborda(pagina)) <= 0, 'en el teléfono no se sale de costado')
+  comprobar((await pagina.locator('details#repartir').getAttribute('open')) === null, 'con etapas, «Agregar otra etapa» sale cerrada y la lista queda arriba')
   await pagina.screenshot({ path: `${CAPTURAS}/rrhh-etapas-390.png`, fullPage: true })
   await contexto.close()
 }
