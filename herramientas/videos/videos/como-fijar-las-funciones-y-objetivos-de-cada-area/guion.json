@@ -1,0 +1,171 @@
+{
+  "id": "como-fijar-las-funciones-y-objetivos-de-cada-area",
+  "tarea": "Cómo fijar las funciones y objetivos de cada área",
+  "puesto": "Recursos Humanos",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, Funciones y objetivos, Agregar objetivo, Agregar función, MOF, indicador, meta del mes, peso, Registrar, informe mensual, jefe del área, Almacén.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Fija lo que cada jefe debe lograr, **y su informe se arma solo**",
+      "frases": [
+        "Fija lo que cada jefe debe lograr, y su informe del mes se abre solo."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los objetivos vivían en papeles sueltos",
+        "El jefe no sabía contra qué se medía"
+      ],
+      "ahora": {
+        "captura": "04-objetivos",
+        "resalte": "tabla",
+        "puntos": [
+          "Cada área tiene sus objetivos, con meta y peso",
+          "El jefe recibe su informe listo para llenar"
+        ]
+      },
+      "frases": [
+        "Antes, los objetivos vivían en papeles sueltos, y el jefe no sabía contra qué se medía.",
+        "Ahora cada área tiene sus objetivos, con su meta y su peso, y el jefe recibe su informe listo para llenar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Funciones y objetivos»",
+      "tomas": [
+        {
+          "captura": "01-lista",
+          "resalte": "menu"
+        },
+        {
+          "captura": "01-lista",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En tu menú, entra a Funciones y objetivos.",
+        "Elige el área, por ejemplo Almacén."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Agrega un objetivo con su meta y su peso",
+      "tomas": [
+        {
+          "captura": "02-area",
+          "resalte": "objetivo"
+        },
+        {
+          "captura": "03-ventana-objetivo",
+          "resalte": "meta",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-ventana-objetivo",
+          "resalte": "peso",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "03-ventana-objetivo",
+          "resalte": "boton",
+          "desdeFrase": 3
+        },
+        {
+          "captura": "04-objetivos",
+          "resalte": "pesos",
+          "desdeFrase": 4
+        }
+      ],
+      "frases": [
+        "Toca Agregar objetivo.",
+        "Escribe qué se logra y cómo se mide, y pon la meta del mes.",
+        "Dale su peso en el área: los pesos de todos los objetivos suman cien.",
+        "Toca Registrar.",
+        "Repite con cada objetivo, hasta que los pesos sumen cien."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Agrega las funciones del MOF",
+      "tomas": [
+        {
+          "captura": "02-area",
+          "resalte": "funcion"
+        },
+        {
+          "captura": "05-ventana-funcion",
+          "resalte": "campo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-ventana-funcion",
+          "resalte": "boton",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "06-funciones",
+          "resalte": "tabla",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Ahora toca Agregar función.",
+        "Copia la función tal como está en el MOF.",
+        "Toca Registrar.",
+        "Así queda la lista: el jefe dirá en su informe si cada función se cumplió."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira que el área quede lista",
+      "tomas": [
+        {
+          "captura": "07-lista",
+          "resalte": "fila"
+        }
+      ],
+      "frases": [
+        "Vuelve a la lista: el área sale Lista, y a su jefe le llega el aviso para elaborar su informe."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El jefe sabe contra qué se mide su mes",
+        "El informe sale de lo que tú fijaste"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque el jefe sabe, desde el primer día, contra qué se mide su mes.",
+        "Y su informe sale de lo que tú fijaste, sin volver a escribirlo.",
+        "El sistema te guía; tú decides las metas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre Funciones y objetivos",
+        "Agrega objetivos con meta y peso",
+        "Agrega las funciones del MOF"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Funciones y objetivos y elige el área.",
+        "Dos: agrega sus objetivos, con meta y peso.",
+        "Tres: agrega las funciones del MOF."
+      ]
+    }
+  ]
+}

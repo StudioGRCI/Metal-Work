@@ -58,7 +58,7 @@ pip install edge-tts faster-whisper speechmos librosa pillow numpy
 
 ## Hacer un video
 
-Hay cuatro hechos, que sirven de ejemplo:
+Hay cuatro hechos que sirven de ejemplo (hay más en `videos/`):
 
 | Video | Puesto | Muestra cómo |
 | --- | --- | --- |
@@ -87,6 +87,16 @@ con fecha (las crea RR. HH.; su video sale con ese cambio), después
 Maestranza recibe el plano 001 y empieza Habilitado). `como-llenar-el-informe-semanal`
 no depende de ninguno, pero va sobre un banco recién preparado: la semana de hoy
 tiene que estar sin informe.
+
+Los tres del informe mensual —`como-fijar-las-funciones-y-objetivos-de-cada-area`
+(RR. HH.), `como-elaborar-y-enviar-tu-informe-mensual` (el jefe de Almacén) y
+`como-leer-los-informes-del-mes` (RR. HH.)— no dependen uno del otro, pero cada
+uno va sobre un banco **recién preparado** (`herramientas/banco/preparar.sh`
+antes de cada `capturar.mjs`): lo que registran no se borra y
+`scripts/escenario-informe.mjs` se niega a sembrar si ya hay objetivos. Ese
+archivo hace fuera de cámara lo que no es de la tarea (el administrador pone a
+los jefes; RR. HH. registra los objetivos; el jefe de Almacén envía su informe),
+siempre con la sesión del puesto.
 
 **1. El guion.** `videos/<video>/guion.json`, empezando por el gancho. Cada
 frase es un subtítulo; el vertical puede decir una versión más corta
