@@ -91,6 +91,7 @@ export default async function PaginaRRHH() {
   // Los reportes del mes que faltan los lee quien lee los reportes; «tu visto» y
   // «Darles el visto» son solo para quien lo da (no el administrador, que mira).
   const veReportes = puede(perfil, 'reporte_diario.ver')
+  const veSubcontratosDeManoDeObra = puede(perfil, 'subcontratos.mano_obra')
   // Quién no tiene cuenta lo lee quien lee las cuentas, como en la base: solo
   // RR. HH., sin el atajo del administrador (migración 20261126620000).
   const veCuentas = editaComoRrhh(perfil, 'rrhh.personal')
@@ -222,6 +223,16 @@ export default async function PaginaRRHH() {
                       : p.tipo === 'SUBCONTRATOS'
                         ? 'Queda como registro: los subcontratos entran al costo por Subcontratos.'
                         : 'Queda como registro: solo la planilla de taller en soles ajusta la mano de obra de los códigos.'}
+                    {p.tipo === 'SUBCONTRATOS' && veSubcontratosDeManoDeObra && (
+                      <>
+                        {' '}
+                        Los soldadores y demás oficios subcontratados se llevan en{' '}
+                        <Link href="/rrhh/subcontratos" className="font-medium text-acento underline-offset-2 hover:underline">
+                          Subcontratos de mano de obra
+                        </Link>
+                        , con su código interno y su avance.
+                      </>
+                    )}
                   </p>
                 )}
 

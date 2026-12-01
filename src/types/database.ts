@@ -12338,6 +12338,7 @@ export type Database = {
           creado_por: string | null
           creado_en: string
           actualizado_en: string
+          tipo: string
         }
         Insert: {
           id?: string
@@ -12351,6 +12352,7 @@ export type Database = {
           creado_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          tipo?: string
         }
         Update: {
           id?: string
@@ -12364,6 +12366,7 @@ export type Database = {
           creado_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          tipo?: string
         }
         Relationships: [
           {
@@ -12451,6 +12454,7 @@ export type Database = {
           fin_real: string | null
           fechas_reales_por: string | null
           fechas_reales_en: string | null
+          tipo: string
         }
         Insert: {
           id?: string
@@ -12476,6 +12480,7 @@ export type Database = {
           fin_real?: string | null
           fechas_reales_por?: string | null
           fechas_reales_en?: string | null
+          tipo?: string
         }
         Update: {
           id?: string
@@ -12501,6 +12506,7 @@ export type Database = {
           fin_real?: string | null
           fechas_reales_por?: string | null
           fechas_reales_en?: string | null
+          tipo?: string
         }
         Relationships: [
           {
@@ -17890,6 +17896,18 @@ export type Database = {
         }
         Returns: string
       }
+      exigir_gestion_de_subcontrato: {
+        Args: {
+          p_tipo: string | null
+        }
+        Returns: null
+      }
+      exigir_gestion_del_subcontrato: {
+        Args: {
+          p_subcontrato: string | null
+        }
+        Returns: null
+      }
       exigir_permiso: {
         Args: {
           p_permiso: string | null
@@ -18442,6 +18460,33 @@ export type Database = {
         Returns: string
       }
       guardar_subcontratista: {
+        Args: {
+          p_id: string | null
+          p_ruc: string | null
+          p_nombre: string | null
+          p_telefono: string | null
+          p_banco: string | null
+          p_numero_cuenta: string | null
+          p_cci: string | null
+          p_activo: boolean | null
+        }
+        Returns: string
+      }
+      guardar_subcontratista_de_tipo: {
+        Args: {
+          p_tipo: string | null
+          p_id: string | null
+          p_ruc: string | null
+          p_nombre: string | null
+          p_telefono: string | null
+          p_banco: string | null
+          p_numero_cuenta: string | null
+          p_cci: string | null
+          p_activo: boolean | null
+        }
+        Returns: string
+      }
+      guardar_subcontratista_mano_obra: {
         Args: {
           p_id: string | null
           p_ruc: string | null
@@ -19865,6 +19910,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      puede_ver_recibo_de_mano_obra: {
+        Args: {
+          p_recibo: string | null
+        }
+        Returns: boolean
+      }
       puede_ver_reportes_ssoma: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -19875,6 +19926,12 @@ export type Database = {
       }
       puede_ver_responsables_de_etapa: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      puede_ver_subcontrato_de_mano_obra: {
+        Args: {
+          p_subcontrato: string | null
+        }
         Returns: boolean
       }
       puede_ver_subcontratos: {
@@ -20700,6 +20757,35 @@ export type Database = {
         Returns: string
       }
       registrar_subcontrato: {
+        Args: {
+          p_id: string | null
+          p_subcontratista_id: string | null
+          p_codigo_interno: string | null
+          p_descripcion: string | null
+          p_moneda: string | null
+          p_monto: number | null
+          p_fecha_inicio: string | null
+          p_fecha_fin: string | null
+          p_area: string | null
+        }
+        Returns: string
+      }
+      registrar_subcontrato_de_tipo: {
+        Args: {
+          p_tipo: string | null
+          p_id: string | null
+          p_subcontratista_id: string | null
+          p_codigo_interno: string | null
+          p_descripcion: string | null
+          p_moneda: string | null
+          p_monto: number | null
+          p_fecha_inicio: string | null
+          p_fecha_fin: string | null
+          p_area: string | null
+        }
+        Returns: string
+      }
+      registrar_subcontrato_mano_obra: {
         Args: {
           p_id: string | null
           p_subcontratista_id: string | null
@@ -22596,6 +22682,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: {
           codigo: string | null
+        }[]
+      }
+      subcontratos_de_mano_obra_con_avance: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string | null
+          avance: number | null
+          ultimo_reporte: string | null
+          reportes: number | null
         }[]
       }
       subcontratos_de_mi_area: {

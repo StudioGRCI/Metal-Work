@@ -160,3 +160,40 @@ export function cuandoVence(dias: number): string {
   if (dias > 1) return `Vence en ${dias} días`
   return dias === -1 ? 'Venció ayer' : `Venció hace ${-dias} días`
 }
+
+/**
+ * El tipo del subcontrato (migración 20261201500000). La mano de obra (los
+ * soldadores y demás oficios que el taller contrata por fuera para producción)
+ * la lleva Recursos Humanos; los demás trabajos de terceros, Administración.
+ * El tipo lo fija quien lo registra y no cambia.
+ */
+export type TipoSubcontrato = 'MANO_OBRA' | 'OTRO'
+
+export const TIPOS_SUBCONTRATO: { codigo: TipoSubcontrato; nombre: string; lleva: string; permiso: string }[] = [
+  { codigo: 'MANO_OBRA', nombre: 'Mano de obra', lleva: 'Recursos Humanos', permiso: 'subcontratos.mano_obra' },
+  { codigo: 'OTRO', nombre: 'Otros terceros', lleva: 'Administración', permiso: 'subcontratos.gestionar' },
+]
+
+/** El tipo de lo que llegó de la base o de la dirección; lo que no se reconoce es «otro», como los de antes. */
+export function tipoDeSubcontrato(valor: string | null | undefined): TipoSubcontrato {
+  return valor === 'MANO_OBRA' ? 'MANO_OBRA' : 'OTRO'
+}
+
+export function nombreDeTipoSubcontrato(tipo: TipoSubcontrato): string {
+  return TIPOS_SUBCONTRATO.find((t) => t.codigo === tipo)?.nombre ?? 'Otros terceros'
+}
+
+/** Quién lleva los subcontratos de ese tipo. */
+export function llevaElTipoSubcontrato(tipo: TipoSubcontrato): string {
+  return TIPOS_SUBCONTRATO.find((t) => t.codigo === tipo)?.lleva ?? 'Administración'
+}
+
+/** El permiso que pide registrar y corregir los de ese tipo, el mismo que pide la función de la base. */
+export function permisoDelTipoSubcontrato(tipo: TipoSubcontrato): string {
+  return TIPOS_SUBCONTRATO.find((t) => t.codigo === tipo)?.permiso ?? 'subcontratos.gestionar'
+}
+
+/** Dónde vive la pantalla de cada tipo: la de mano de obra, en Recursos Humanos. */
+export function rutaDelTipoSubcontrato(tipo: TipoSubcontrato): string {
+  return tipo === 'MANO_OBRA' ? '/rrhh/subcontratos' : '/subcontratos'
+}

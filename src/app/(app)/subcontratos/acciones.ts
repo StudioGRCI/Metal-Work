@@ -5,18 +5,23 @@ import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { CODIGO_INTERNO_LARGO, FALTA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
+import { permisoDelTipoSubcontrato, tipoDeSubcontrato, llevaElTipoSubcontrato, type TipoSubcontrato } from '@/lib/dominio/subcontratos'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
 /*
- * Lo que hace Administración con los subcontratos (migraciones 20261015221000
- * y 20261017100000, la del área: Producción o Acabados; 20261020180000 suma Maestranza).
- * Todas exigen `subcontratos.gestionar`, el mismo permiso que piden las
- * funciones de la base, y comprueban que la función devolvió el id: si no
- * vuelve, no se hizo, y la pantalla no dice «listo».
+ * Lo que hacen Administración y Recursos Humanos con los subcontratos
+ * (migraciones 20261015221000 y 20261017100000, la del área: Producción o
+ * Acabados; 20261020180000 suma Maestranza; 20261201500000 reparte los tipos).
+ * La mano de obra (soldadores y demás oficios) la lleva Recursos Humanos con
+ * `subcontratos.mano_obra`; los demás terceros, Administración con
+ * `subcontratos.gestionar`. Cada función de la base exige el permiso del TIPO del
+ * subcontrato que toca: aquí se mira el mismo antes de llamarla, y se comprueba
+ * que la función devolvió el id: si no vuelve, no se hizo, y la pantalla no
+ * dice «listo».
  */
 
-const NO_GESTIONA = 'Los subcontratos los lleva Administración.'
+const NO_GESTIONA = 'No tienes permiso para llevar subcontratos.'
 const MOTIVO = z.string().trim().min(10, 'Cuenta por qué se anula, en al menos 10 caracteres.').max(500, 'El motivo pasa de 500 caracteres.')
 const MONTO = z.coerce
   .number({ message: 'Escribe el monto.' })
@@ -38,19 +43,34 @@ function dato(formulario: FormData, nombre: string) {
 
 function repintar(subcontratoId?: string) {
   revalidatePath('/subcontratos')
-  if (subcontratoId) revalidatePath(`/subcontratos/${subcontratoId}`)
+  revalidatePath('/rrhh/subcontratos')
+  if (subcontratoId) {
+    revalidatePath(`/subcontratos/${subcontratoId}`)
+    revalidatePath(`/rrhh/subcontratos/${subcontratoId}`)
+  }
   revalidatePath('/tesoreria/recibos-por-honorarios')
   revalidatePath('/subcontratos/area')
 }
 
+/** Quien lleva alguno de los dos tipos: la base decide, por el tipo del subcontrato que toca, cuál de los dos pide. */
 async function puedeGestionar() {
   const perfil = await exigirSesion()
-  return puede(perfil, 'subcontratos.gestionar')
+  return puede(perfil, ['subcontratos.gestionar', 'subcontratos.mano_obra'])
 }
+
+/** Quien lleva este tipo (alta del subcontratista y del subcontrato): el permiso del tipo, como en la base. */
+async function puedeGestionarTipo(tipo: TipoSubcontrato) {
+  const perfil = await exigirSesion()
+  return puede(perfil, permisoDelTipoSubcontrato(tipo))
+}
+
+const NO_LLEVA = (tipo: TipoSubcontrato) =>
+  tipo === 'MANO_OBRA' ? 'Los subcontratos de mano de obra los lleva Recursos Humanos.' : `Estos subcontratos los lleva ${llevaElTipoSubcontrato(tipo)}.`
 
 /** Dar de alta o corregir un subcontratista del padrón, o darlo de baja. Mismo permiso que `guardar_subcontratista`. */
 export async function guardarSubcontratista(_previo: unknown, formulario: FormData): Promise<ResultadoAccion<{ id: string }>> {
-  if (!(await puedeGestionar())) return { ok: false, error: NO_GESTIONA }
+  const tipo = tipoDeSubcontrato(dato(formulario, 'tipo'))
+  if (!(await puedeGestionarTipo(tipo))) return { ok: false, error: NO_LLEVA(tipo) }
   const analisis = z
     .object({
       id: z.guid(),
@@ -76,7 +96,7 @@ export async function guardarSubcontratista(_previo: unknown, formulario: FormDa
   const d = analisis.data
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('guardar_subcontratista', {
+  const { data, error } = await supabase.rpc(tipo === 'MANO_OBRA' ? 'guardar_subcontratista_mano_obra' : 'guardar_subcontratista', {
     p_id: d.id,
     p_ruc: d.ruc,
     p_nombre: d.nombre,
@@ -95,7 +115,8 @@ export async function guardarSubcontratista(_previo: unknown, formulario: FormDa
 
 /** Registrar un subcontrato: el número SC-… lo pone la base. Mismo permiso que `registrar_subcontrato`. */
 export async function registrarSubcontrato(_previo: unknown, formulario: FormData): Promise<ResultadoAccion<{ id: string }>> {
-  if (!(await puedeGestionar())) return { ok: false, error: NO_GESTIONA }
+  const tipo = tipoDeSubcontrato(dato(formulario, 'tipo'))
+  if (!(await puedeGestionarTipo(tipo))) return { ok: false, error: NO_LLEVA(tipo) }
   const analisis = z
     .object({
       id: z.guid(),
@@ -123,7 +144,7 @@ export async function registrarSubcontrato(_previo: unknown, formulario: FormDat
   const d = analisis.data
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('registrar_subcontrato', {
+  const { data, error } = await supabase.rpc(tipo === 'MANO_OBRA' ? 'registrar_subcontrato_mano_obra' : 'registrar_subcontrato', {
     p_id: d.id,
     p_subcontratista_id: d.subcontratista_id,
     p_codigo_interno: d.codigo_interno,

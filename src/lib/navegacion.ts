@@ -691,6 +691,10 @@ export const NAVEGACION = [
       { titulo: 'Planilla diaria', ruta: '/planilla-diaria', icono: Banknote, permiso: ['planilla_diaria.preparar', 'planilla_diaria.ver'], descripcion: 'Las horas validadas que se pagan, enviadas a Tesorería', disponible: true },
       { titulo: 'Costeo por código', ruta: '/rrhh/costeo', icono: Calculator, permiso: 'rrhh.personal', descripcion: 'Horas de cada persona por código interno y lo que cuestan', disponible: true },
       { titulo: 'Pagos de la oficina', ruta: '/rrhh/pagos-oficina', icono: Wallet, permiso: 'rrhh.personal', descripcion: 'Lo que se le paga a cada persona de la oficina, semana, quincena o mes', disponible: true },
+      // Los soldadores y demás oficios que el taller contrata por fuera para producción
+      // (StudioGRCI, 2026-12-01, migración 20261201500000): RR. HH. los registra por
+      // código interno y área y sube sus recibos; Producción reporta su avance.
+      { titulo: 'Subcontratos de mano de obra', ruta: '/rrhh/subcontratos', icono: Handshake, permiso: 'subcontratos.mano_obra', descripcion: 'Soldadores y demás oficios contratados por fuera: su padrón, su subcontrato por código interno y área, su avance y sus recibos', disponible: true },
       { titulo: 'Observaciones', ruta: '/rrhh/observaciones', icono: MessageSquareWarning, permiso: ['rrhh.personal', 'asistencia.ver'], descripcion: 'Observaciones, amonestaciones y suspensiones del personal', disponible: true },
       // Las funciones (MOF) y los objetivos mensuales de cada área (informes mensuales,
       // entrega 1, migración 20261201200000): los registra RR. HH.; Gerencia consulta.
@@ -1205,7 +1209,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // Nace plegado desde el 2026-11-26: con «Reportar» al final, el menú de
       // RR. HH. no entraba a 760 px. Es trabajo de fin de mes y se abre solo si
       // la pantalla que se abre está dentro.
-      { titulo: 'Planillas y costeo', pliegue: 'plegado', rutas: ['/rrhh', '/rrhh/costeo', '/rrhh/pagos-oficina'] },
+      { titulo: 'Planillas y costeo', pliegue: 'plegado', rutas: ['/rrhh', '/rrhh/costeo', '/rrhh/pagos-oficina', '/rrhh/subcontratos'] },
       // Las funciones (MOF) y los objetivos de cada área, de los que sale el
       // informe mensual de cada jefe (StudioGRCI, 2026-12-01). Plegado como el de
       // arriba: con un grupo más abierto, el menú no entra a 760 px.
@@ -1535,6 +1539,7 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/proveedores', corto: 'Proveedores' },
   { ruta: '/subcontratos', corto: 'Subcontratos' },
   { ruta: '/subcontratos/area', corto: 'Subcontratos' },
+  { ruta: '/rrhh/subcontratos', corto: 'Mano de obra' },
   { ruta: '/tesoreria/recibos-por-honorarios', corto: 'Honorarios' },
   { ruta: '/tesoreria/caja-diaria', corto: 'Caja' },
   // Al final: así no le quita la pestaña a nadie que no tenga menú propio.
