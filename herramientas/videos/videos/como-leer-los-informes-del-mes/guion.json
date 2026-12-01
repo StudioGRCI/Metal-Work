@@ -1,0 +1,159 @@
+{
+  "id": "como-leer-los-informes-del-mes",
+  "tarea": "Cómo leer los informes del mes",
+  "puesto": "Recursos Humanos",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, Informes del mes, informe mensual, jefe de área, logro, objetivos, funciones del MOF, En elaboración, Enviado a RR. HH., plan, dificultades, Almacén, Logística.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Mira de un vistazo **qué áreas ya enviaron su informe**",
+      "frases": [
+        "Mira de un vistazo qué áreas ya enviaron su informe, y cuánto lograron."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los informes llegaban por correo",
+        "Nadie sabía quién faltaba"
+      ],
+      "ahora": {
+        "captura": "02-areas",
+        "resalte": "enviado",
+        "puntos": [
+          "Todas las áreas en una sola lista",
+          "Cada una con su estado, su logro y su envío"
+        ]
+      },
+      "frases": [
+        "Antes, los informes llegaban sueltos, y nadie sabía quién faltaba.",
+        "Ahora ves todas las áreas en una sola lista, cada una con su estado, su logro y su envío."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Informes del mes»",
+      "tomas": [
+        {
+          "captura": "01-resumen",
+          "resalte": "menu"
+        },
+        {
+          "captura": "01-resumen",
+          "resalte": "enviados",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "01-resumen",
+          "resalte": "logro",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En tu menú, entra a Informes del mes.",
+        "Arriba ves cuántos informes ya llegaron.",
+        "Y el logro promedio de los enviados."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira el estado de cada área",
+      "tomas": [
+        {
+          "captura": "02-areas",
+          "resalte": "elaboracion"
+        },
+        {
+          "captura": "02-areas",
+          "resalte": "enviado",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si un área dice En elaboración, su jefe todavía lo está armando, y ves cuándo vence.",
+        "Si dice Enviado, ya puedes leerlo: toca el nombre del área."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee el informe enviado",
+      "tomas": [
+        {
+          "captura": "03-informe",
+          "resalte": "logro"
+        },
+        {
+          "captura": "04-objetivos",
+          "resalte": "tabla",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-funciones",
+          "resalte": "tabla",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "06-plan",
+          "resalte": "plan",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Arriba está el logro del área y si llegó a tiempo.",
+        "Después, cada objetivo con su resultado contra la meta.",
+        "Las funciones del MOF, con el comentario de las que no se cumplieron del todo.",
+        "Y al final, las dificultades y el plan del mes siguiente."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lo que sigue elaborándose no se lee",
+      "tomas": [
+        {
+          "captura": "07-elaboracion",
+          "resalte": "aviso"
+        }
+      ],
+      "frases": [
+        "Un informe en elaboración no muestra lo escrito, solo su plazo, y te llega un aviso cuando el jefe lo envía."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Sabes a tiempo qué área falta",
+        "Lees todos los informes con el mismo orden"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque sabes a tiempo qué área falta.",
+        "Y lees todos los informes con el mismo orden, sin buscar en correos.",
+        "El sistema te guía; tú sacas tus conclusiones."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre Informes del mes",
+        "Mira el estado de cada área",
+        "Lee el informe enviado"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Informes del mes.",
+        "Dos: mira el estado de cada área.",
+        "Tres: lee el informe de las que ya enviaron."
+      ]
+    }
+  ]
+}

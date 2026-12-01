@@ -1,0 +1,215 @@
+{
+  "id": "como-elaborar-y-enviar-tu-informe-mensual",
+  "tarea": "Cómo elaborar y enviar tu informe mensual",
+  "puesto": "Jefe de área",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Mi informe mensual, Elaborar el informe, objetivos, resultado, logro, funciones del MOF, Cumplida, En parte, plan para el mes siguiente, evidencia, Adjuntar evidencia, Revisar y enviar a RR. HH., Recursos Humanos, Almacén.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Arma el informe de tu área **en pocos minutos**",
+      "frases": [
+        "Arma el informe de tu área en pocos minutos, y el logro se calcula solo."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El informe se armaba a mano",
+        "Nadie sabía qué le faltaba"
+      ],
+      "ahora": {
+        "captura": "04-resultados",
+        "resalte": "primero",
+        "puntos": [
+          "Solo anotas el resultado de cada objetivo",
+          "El sistema calcula el logro y te dice qué falta"
+        ]
+      },
+      "frases": [
+        "Antes, el informe se armaba a mano, y nadie sabía qué le faltaba.",
+        "Ahora solo anotas el resultado de cada objetivo, y el sistema calcula el logro y te dice qué falta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Mi informe mensual»",
+      "tomas": [
+        {
+          "captura": "01-aviso",
+          "resalte": "aviso"
+        },
+        {
+          "captura": "02-lista",
+          "resalte": "menu",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-lista",
+          "resalte": "informe",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cuando Recursos Humanos fija tus objetivos, te llega un aviso en la campana.",
+        "En tu menú, entra a Mi informe mensual.",
+        "Toca Elaborar el informe: ahí ves hasta cuándo vence."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Anota el resultado de cada objetivo",
+      "tomas": [
+        {
+          "captura": "03-objetivos",
+          "resalte": "objetivo"
+        },
+        {
+          "captura": "03-objetivos",
+          "resalte": "resultado",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-resultados",
+          "resalte": "segundo",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cada objetivo trae su meta y su peso.",
+        "Escribe el resultado que lograste en el mes.",
+        "El logro sale al momento, contra la meta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Di si cada función se cumplió",
+      "tomas": [
+        {
+          "captura": "05-funciones",
+          "resalte": "cumplida"
+        },
+        {
+          "captura": "05-funciones",
+          "resalte": "enParte",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-funciones",
+          "resalte": "porque",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En las funciones del MOF, marca Cumplida si la hiciste.",
+        "Si la hiciste en parte, marca En parte.",
+        "Y cuenta por qué: así Recursos Humanos entiende el resultado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuenta las dificultades y tu plan",
+      "tomas": [
+        {
+          "captura": "06-plan",
+          "resalte": "dificultades"
+        },
+        {
+          "captura": "06-plan",
+          "resalte": "plan",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Escribe lo que te impidió llegar a la meta.",
+        "Y el plan para el mes siguiente: este sí es obligatorio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Adjunta tu evidencia, si la tienes",
+      "tomas": [
+        {
+          "captura": "07-evidencia",
+          "resalte": "descripcion"
+        },
+        {
+          "captura": "07-evidencia",
+          "resalte": "boton",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "08-adjunta",
+          "resalte": "evidencia",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Si tienes un reporte o una foto, toca Adjuntar evidencia y di qué muestra.",
+        "Toca Adjuntar.",
+        "Queda en tu informe, y la puedes quitar si te equivocaste."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa y envía a RR. HH.",
+      "tomas": [
+        {
+          "captura": "09-confirmar",
+          "resalte": "resumen"
+        },
+        {
+          "captura": "09-confirmar",
+          "resalte": "boton",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "10-enviado",
+          "resalte": "enviado",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Toca Revisar y enviar: ves tu logro y si vas a tiempo.",
+        "Si todo está bien, toca Enviar a Recursos Humanos.",
+        "Listo: el informe le llega a Recursos Humanos y ya no se cambia."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Tu logro se mide con las mismas reglas cada mes",
+        "Recursos Humanos recibe tu informe completo, a tiempo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque tu logro se mide con las mismas reglas cada mes.",
+        "Y Recursos Humanos recibe tu informe completo y a tiempo.",
+        "El sistema te guía; tú cuentas cómo te fue."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre Mi informe mensual",
+        "Anota resultados, funciones y plan",
+        "Revisa y envía a RR. HH."
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Mi informe mensual.",
+        "Dos: anota los resultados, las funciones y tu plan.",
+        "Tres: revisa y envía a Recursos Humanos."
+      ]
+    }
+  ]
+}

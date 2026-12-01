@@ -168,7 +168,8 @@ export async function abrir({ video, formato, cuenta, montosInventados = [], tap
       })
     }
     // El cursor de texto parpadea: sin él, dos corridas dan la misma imagen.
-    await pagina.addStyleTag({ content: '*{caret-color:transparent!important}' }).catch(() => {})
+    // Y la insignia de `next dev` («N», «Compiling…») no es de la pantalla: no sale en ninguna captura.
+    await pagina.addStyleTag({ content: '*{caret-color:transparent!important}nextjs-portal{display:none!important}' }).catch(() => {})
     await pagina.waitForTimeout(350)
     const cajas = {}
     for (const [clave, lugar] of Object.entries(resaltes)) {
