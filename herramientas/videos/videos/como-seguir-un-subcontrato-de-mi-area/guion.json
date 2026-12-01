@@ -1,0 +1,86 @@
+{
+  "id": "como-seguir-un-subcontrato-de-mi-area",
+  "tarea": "Cómo seguir un subcontrato de mi área",
+  "puesto": "Supervisor de área",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Subcontratos, plazo, inicio real, Marcar inicio real, Reportar avance, reporte diario, subcontratista.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Sabe cómo va el trabajo **que hace el subcontratista**",
+      "frases": ["Sigue el subcontrato de tu área: su plazo, su inicio y su avance."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Se pregunta por teléfono", "No hay fecha de inicio real"],
+      "ahora": { "captura": "07-avance-subido", "resalte": "subido", "puntos": ["Plazo y avance a la vista", "Inicio real marcado"] },
+      "frases": [
+        "Antes, para saber cómo iba el subcontratista, había que llamarlo.",
+        "Ahora ves el plazo y el avance en pantalla, y tú los mantienes al día."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre Subcontratos y mira el plazo",
+      "tomas": [
+        { "captura": "01-lista", "resalte": ["entrada", "subcontrato"] },
+        { "captura": "02-plazo", "resalte": ["plazo", "avance"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En tu menú, entra a Subcontratos: salen solo los de tu área.",
+        "Mira cuánto del plazo ya pasó, y cuánto lleva de avance."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Marca cuándo empezó de verdad",
+      "tomas": [
+        { "captura": "03-inicio", "resalte": ["titulo", "empezo"] },
+        { "captura": "03-inicio", "resalte": "guardar", "desdeFrase": 1 },
+        { "captura": "04-marcado", "resalte": "real", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Cuando el subcontratista empiece, toca Marcar inicio real, y pon el día en que empezó.",
+        "Toca Guardar.",
+        "Las fechas del contrato no cambian: la real queda aparte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Reporta su avance",
+      "tomas": [
+        { "captura": "05-reportar", "resalte": "reportar" },
+        { "captura": "06-avance", "resalte": ["sobre", "avance"], "desdeFrase": 1 },
+        { "captura": "07-avance-subido", "resalte": "subido", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Para anotar su avance, toca Reportar avance.",
+        "Ya viene con el subcontrato elegido: pon en cuánto va.",
+        "Al subir el reporte, el avance se ve en el subcontrato."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El plazo se vigila", "El avance lo pones tú"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque un subcontrato también tiene fecha de entrega.",
+        "Y quien lo ve de cerca eres tú: tu reporte es lo que se mira después."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Mira el plazo", "Marca el inicio real", "Reporta su avance"],
+      "frases": [
+        "En resumen.",
+        "Uno: mira el plazo del subcontrato.",
+        "Dos: marca el día en que empezó de verdad.",
+        "Tres: reporta su avance."
+      ]
+    }
+  ]
+}

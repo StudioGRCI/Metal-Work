@@ -1,0 +1,128 @@
+{
+  "id": "como-dar-el-visto-de-rrhh-al-reporte-diario",
+  "tarea": "Cómo dar el visto de RR. HH. al reporte diario",
+  "puesto": "Recursos Humanos",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Reporte diario, Por validar, visto bueno, Observar, Gerencia, Recursos Humanos, planilla diaria, costeo.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Con tu visto, las horas **pasan a la planilla**",
+      "frases": [
+        "Con tu visto, las horas del reporte pasan a la planilla diaria."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Horas sin revisar",
+        "Planilla con datos dudosos"
+      ],
+      "ahora": {
+        "captura": "05-validado",
+        "resalte": "validacion",
+        "puntos": [
+          "Validado por las dos áreas",
+          "Sus horas van a la planilla"
+        ]
+      },
+      "frases": [
+        "Antes, las horas llegaban a la planilla sin que nadie las revisara.",
+        "Ahora las ve Recursos Humanos, y pasan solo con los dos vistos.",
+        "Así la planilla diaria sale con horas que alguien revisó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre un reporte por validar",
+      "tomas": [
+        {
+          "captura": "01-lista",
+          "resalte": [
+            "entrada",
+            "falta"
+          ]
+        },
+        {
+          "captura": "02-reporte",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Reporte diario, y toca Por validar.",
+        "Abre el reporte.",
+        "Ahí salen los reportes que todavía esperan tu visto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa las horas",
+      "tomas": [
+        {
+          "captura": "03-trabajos",
+          "resalte": "trabajos"
+        }
+      ],
+      "frases": [
+        "Mira quién trabajó y cuántas horas: de ahí sale el costeo del código.",
+        "Si ves un error, no lo corrijas tú: el supervisor es quien conoce el trabajo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Da tu visto bueno",
+      "tomas": [
+        {
+          "captura": "04-visto",
+          "resalte": "visto"
+        },
+        {
+          "captura": "05-validado",
+          "resalte": "validacion",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si las horas cuadran, toca Dar visto bueno. Si no, toca Observar.",
+        "Con el visto de Gerencia y el tuyo, el reporte queda validado.",
+        "Queda anotado quién dio el visto y cuándo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Dos áreas revisan",
+        "La planilla sale con datos buenos"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque las horas son dinero, y las revisan dos áreas.",
+        "Si algo no cuadra, el supervisor lo corrige antes de que llegue a la planilla."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre el reporte",
+        "Revisa las horas",
+        "Da tu visto"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre un reporte por validar.",
+        "Dos: revisa las horas de cada persona.",
+        "Tres: da tu visto bueno, o haz tu observación."
+      ]
+    }
+  ]
+}

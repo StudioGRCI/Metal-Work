@@ -1,0 +1,125 @@
+{
+  "id": "como-dar-el-visto-de-gerencia-al-reporte-diario",
+  "tarea": "Cómo dar el visto de Gerencia al reporte diario",
+  "puesto": "Gerencia de Producción",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Reporte diario, Falta Gerencia, visto bueno, Observar, Recursos Humanos, planilla diaria, supervisor.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Dale tu visto al reporte **de un toque**",
+      "frases": [
+        "Con un toque, el reporte del día tiene el visto de Gerencia."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Reportes que nadie revisa",
+        "No se sabe qué falta"
+      ],
+      "ahora": {
+        "captura": "05-dado",
+        "resalte": "validacion",
+        "puntos": [
+          "Ves lo que te falta",
+          "Tu visto queda registrado"
+        ]
+      },
+      "frases": [
+        "Antes, nadie sabía qué reportes esperaban su visto.",
+        "Ahora el sistema te muestra los que faltan, y tu visto queda registrado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira lo que falta de Gerencia",
+      "tomas": [
+        {
+          "captura": "01-lista",
+          "resalte": [
+            "entrada",
+            "falta"
+          ]
+        },
+        {
+          "captura": "02-reporte",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Reporte diario, y toca Falta Gerencia.",
+        "Abre el reporte que quieres revisar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee lo que se hizo",
+      "tomas": [
+        {
+          "captura": "03-trabajos",
+          "resalte": "trabajos"
+        }
+      ],
+      "frases": [
+        "Lee los trabajos del día, su avance y la gente con sus horas.",
+        "Si ves un error, no lo corrijas tú: el supervisor es quien conoce el trabajo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Da tu visto bueno",
+      "tomas": [
+        {
+          "captura": "04-visto",
+          "resalte": "visto"
+        },
+        {
+          "captura": "05-dado",
+          "resalte": "validacion",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si todo está bien, toca Dar visto bueno. Si algo no cuadra, toca Observar.",
+        "Queda quién dio el visto y cuándo. Falta el de Recursos Humanos."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Nada pasa sin revisarse",
+        "Las horas entran con dos vistos"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque las horas del reporte van al costeo, y alguien las tiene que revisar.",
+        "Con tu visto y el de Recursos Humanos, entran a la planilla diaria."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Mira lo que falta",
+        "Lee el reporte",
+        "Da tu visto"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: mira los reportes que esperan a Gerencia.",
+        "Dos: lee lo que se hizo.",
+        "Tres: da tu visto bueno, o haz tu observación."
+      ]
+    }
+  ]
+}

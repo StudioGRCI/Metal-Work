@@ -88,6 +88,17 @@ Maestranza recibe el plano 001 y empieza Habilitado). `como-llenar-el-informe-se
 no depende de ninguno, pero va sobre un banco recién preparado: la semana de hoy
 tiene que estar sin informe.
 
+La cadena del código interno en el taller (entrega 3) usa el código
+FUL_CM_N3_10_26/43 de la demostración, sobre un banco recién preparado y en este
+orden: `como-enviar-el-reporte-diario` (el supervisor de Maestranza sube el
+reporte de hoy), `como-dar-el-visto-de-gerencia-al-reporte-diario` y
+`como-dar-el-visto-de-rrhh-al-reporte-diario` (cada uno da su visto; el segundo
+tapa el costo del mes con `tapar`). `como-seguir-un-subcontrato-de-mi-area` y
+`como-aprobar-un-trabajo-sin-orden` piden cada uno un banco recién preparado
+(el primero se detiene si el supervisor ya reportó; el segundo hace fuera de
+cámara el reporte del supervisor de flota). `como-seguir-el-avance-de-un-codigo`
+solo mira: va en cualquier momento.
+
 **1. El guion.** `videos/<video>/guion.json`, empezando por el gancho. Cada
 frase es un subtítulo; el vertical puede decir una versión más corta
 (`"vertical": "…"`) o saltarse una frase (`"vertical": ""`). Se revisa antes de

@@ -1,0 +1,82 @@
+{
+  "id": "como-seguir-el-avance-de-un-codigo",
+  "tarea": "Cómo seguir el avance de un código",
+  "puesto": "Gerencia de Producción",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Seguimiento por código, etapas vencidas, Habilitado, Ensamblaje, Maestranza, Producción, planos, materiales, Diseño.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Ve qué etapa se atrasa **antes de que sea tarde**",
+      "frases": ["Mira qué etapa se atrasa, antes de que sea tarde."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Preguntar área por área", "El atraso se sabe al final"],
+      "ahora": { "captura": "04-etapas", "resalte": "etapas", "puntos": ["Todas las etapas en una pantalla", "Las vencidas, a la vista"] },
+      "frases": [
+        "Antes, había que preguntarle a cada área en qué iba su trabajo.",
+        "Ahora ves todas las etapas de un código en una sola pantalla, con las vencidas a la vista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Filtra las etapas vencidas",
+      "tomas": [
+        { "captura": "01-lista", "resalte": ["entrada", "vencidas"] },
+        { "captura": "02-fila", "resalte": "fila", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Seguimiento por código, y toca Con etapas vencidas.",
+        "Abre el código que se atrasó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira cuánto va y cuál se atrasó",
+      "tomas": [
+        { "captura": "03-resumen", "resalte": "resumen" },
+        { "captura": "04-etapas", "resalte": "etapas", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Arriba ves cuántas etapas van terminadas y cuántas están vencidas.",
+        "Abajo, cada etapa dice qué área la hace, sus fechas del plan y las reales."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa sus planos y sus materiales",
+      "tomas": [
+        { "captura": "05-planos", "resalte": "planos" },
+        { "captura": "06-materiales", "resalte": "materiales", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En Planos ves los de cada área, y si ya los recibió.",
+        "En Materiales ves lo que lleva la unidad, contra lo comprado y lo salido."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El atraso se ve a tiempo", "Hablas con cada área con datos"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque un atraso que se ve a tiempo todavía se puede arreglar.",
+        "Y hablas con cada área con la fecha delante, no de memoria."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Filtra las vencidas", "Abre el código", "Revisa planos y materiales"],
+      "frases": [
+        "En resumen.",
+        "Uno: filtra las etapas vencidas.",
+        "Dos: abre el código y mira qué etapa se atrasó.",
+        "Tres: revisa sus planos y sus materiales."
+      ]
+    }
+  ]
+}

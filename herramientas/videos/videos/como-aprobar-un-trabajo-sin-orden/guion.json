@@ -1,0 +1,125 @@
+{
+  "id": "como-aprobar-un-trabajo-sin-orden",
+  "tarea": "Cómo aprobar un trabajo sin orden",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Trabajos sin orden, Por aprobar, Aprobar, Observar, supervisor, Administración, reporte del día.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Aprueba el reporte del día **sin orden de trabajo**",
+      "frases": [
+        "Aprueba lo que se hizo hoy en un trabajo sin orden, de un toque."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Trabajos sin orden sin revisar",
+        "Nadie sabe en cuánto van"
+      ],
+      "ahora": {
+        "captura": "04-aprobado",
+        "resalte": "aprobado",
+        "puntos": [
+          "Reporte aprobado",
+          "Queda quién y cuándo"
+        ]
+      },
+      "frases": [
+        "Antes, un trabajo sin orden se hacía sin que nadie revisara lo reportado.",
+        "Ahora cada reporte del supervisor pasa por Administración, y queda quién lo aprobó.",
+        "Así el costo de ese trabajo no se pierde en el camino."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el trabajo con reportes por aprobar",
+      "tomas": [
+        {
+          "captura": "01-lista",
+          "resalte": [
+            "entrada",
+            "tarjeta"
+          ]
+        }
+      ],
+      "frases": [
+        "Entra a Trabajos sin orden. El que tiene reportes por aprobar va primero: ábrelo.",
+        "Lo que reporta el supervisor llega aquí cada día."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee el reporte del día",
+      "tomas": [
+        {
+          "captura": "02-reporte",
+          "resalte": "reporte"
+        }
+      ],
+      "frases": [
+        "Lee qué se hizo, en cuánto va y quién lo subió.",
+        "Si algo no te cuadra, puedes preguntarle antes de decidir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Apruébalo, o pide que lo corrijan",
+      "tomas": [
+        {
+          "captura": "03-aprobar",
+          "resalte": [
+            "aprobar",
+            "observar"
+          ]
+        },
+        {
+          "captura": "04-aprobado",
+          "resalte": "aprobado",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si está bien, toca Aprobar. Si falta algo, toca Observar y di qué corregir.",
+        "El reporte queda aprobado, con tu nombre y la fecha.",
+        "Si lo observas, el supervisor lo corrige y lo vuelve a subir."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Todo trabajo se revisa",
+        "Queda el rastro de quién aprobó"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque un trabajo sin orden también cuesta tiempo y material.",
+        "Y si el supervisor tiene que corregir, le llega tu observación."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre el trabajo",
+        "Lee el reporte",
+        "Aprueba u observa"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el trabajo con reportes por aprobar.",
+        "Dos: lee lo que se hizo.",
+        "Tres: apruébalo, o pide que lo corrijan."
+      ]
+    }
+  ]
+}

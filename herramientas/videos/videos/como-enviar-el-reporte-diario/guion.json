@@ -1,0 +1,106 @@
+{
+  "id": "como-enviar-el-reporte-diario",
+  "tarea": "Cómo enviar el reporte diario",
+  "puesto": "Supervisor de área",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Reporte diario, Nuevo reporte, código interno, plano, Subir reporte, Gerencia, Recursos Humanos, costeo, planilla diaria.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Un reporte al día, **y sus horas llegan al costeo**",
+      "frases": ["Sube el reporte del día, y sus horas llegan solas al costeo."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Horas en papeles sueltos", "Nadie sabía en cuánto iba cada plano"],
+      "ahora": { "captura": "07-subido", "resalte": "validacion", "puntos": ["Un reporte por código", "Gerencia y RR. HH. lo validan"] },
+      "frases": [
+        "Antes, las horas del día se contaban a mano, en papeles sueltos.",
+        "Ahora subes un solo reporte, y Gerencia y Recursos Humanos lo validan."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre Reporte diario",
+      "tomas": [
+        { "captura": "01-lista", "resalte": ["entrada", "nuevo"] }
+      ],
+      "frases": [
+        "En tu menú, entra a Reporte diario, y toca Nuevo reporte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuenta qué pasó hoy",
+      "tomas": [
+        { "captura": "02-cabecera", "resalte": ["dia", "asunto"] },
+        { "captura": "02-cabecera", "resalte": "descripcion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Revisa el día y escribe el asunto del reporte.",
+        "Cuenta en breve qué se avanzó y qué falta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el código interno",
+      "tomas": [
+        { "captura": "03-codigo", "resalte": "codigo" },
+        { "captura": "03-codigo", "resalte": "cosas", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe el código interno de la unidad.",
+        "El sistema te muestra los planos y las tareas de tu área."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Di en qué trabajaste y quién",
+      "tomas": [
+        { "captura": "04-trabajo", "resalte": "sobre" },
+        { "captura": "04-trabajo", "resalte": "avance", "desdeFrase": 1 },
+        { "captura": "05-gente", "resalte": ["persona", "horas"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Elige el plano en que trabajaste.",
+        "Pon en cuánto va.",
+        "Agrega a cada persona con sus horas: de ahí sale el costeo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Súbelo y queda por validar",
+      "tomas": [
+        { "captura": "06-subir", "resalte": "subir" },
+        { "captura": "07-subido", "resalte": "validacion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Subir reporte.",
+        "Queda por validar: Gerencia y Recursos Humanos le dan su visto."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Las horas llegan al costeo", "Nadie cuenta a mano"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque de tu reporte salen las horas de cada código.",
+        "Y nadie las cuenta a mano: el avance de cada plano queda a la vista."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Cuenta qué pasó", "Elige código y plano", "Pon la gente y sube"],
+      "frases": [
+        "En resumen.",
+        "Uno: cuenta qué pasó hoy.",
+        "Dos: elige el código y el plano en que trabajaste.",
+        "Tres: pon a la gente con sus horas y sube el reporte."
+      ]
+    }
+  ]
+}
