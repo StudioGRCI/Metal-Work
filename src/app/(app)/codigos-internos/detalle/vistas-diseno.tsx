@@ -35,11 +35,11 @@ export async function VistaEtapas({ codigo }: { codigo: string }) {
       <TarjetaCabecera
         titulo="Etapas de la unidad"
         descripcion={etapas.length > 0 ? `${resumenEtapas(etapas, hoy)}.` : undefined}
-        ayuda="Las arma Diseño con su fecha comprometida; el supervisor de cada área marca cuándo empezó y terminó la suya, y el avance sale de su reporte diario."
+        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida; el supervisor de cada área marca cuándo empezó y terminó la suya, y el avance sale de su reporte diario."
       />
       <TarjetaCuerpo>
         {etapas.length === 0 ? (
-          <SinDatos compacto titulo="Diseño todavía no armó las etapas de este código" descripcion="Las carga en «Control de etapas»." />
+          <SinDatos compacto titulo="Este código todavía no tiene etapas" descripcion="Las reparte Recursos Humanos en «Tiempos de entrega», una por área." />
         ) : (
           <ListaEtapas etapas={etapas} hoy={hoy} limite={limite} responsables={responsables} conPlanosConPeso={planos.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)} />
         )}

@@ -1442,6 +1442,7 @@ export type Database = {
           actualizado_en: string
           padre_id: string | null
           de_area: boolean
+          fin_plan_inicial: string | null
         }
         Insert: {
           id?: string
@@ -1462,6 +1463,7 @@ export type Database = {
           actualizado_en?: string
           padre_id?: string | null
           de_area?: boolean
+          fin_plan_inicial?: string | null
         }
         Update: {
           id?: string
@@ -1482,6 +1484,7 @@ export type Database = {
           actualizado_en?: string
           padre_id?: string | null
           de_area?: boolean
+          fin_plan_inicial?: string | null
         }
         Relationships: [
           {
@@ -14768,6 +14771,12 @@ export type Database = {
         }
         Returns: string
       }
+      area_con_quien_marque: {
+        Args: {
+          p_area: string | null
+        }
+        Returns: boolean
+      }
       area_de_etapa_de_diseno: {
         Args: {
           p_area: string | null
@@ -14781,6 +14790,14 @@ export type Database = {
       area_del_vobo_de_verificacion: {
         Args: Record<PropertyKey, never>
         Returns: string
+      }
+      areas_para_repartir_etapas: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string | null
+          codigo: string | null
+          nombre: string | null
+        }[]
       }
       armar_ficha_ot: {
         Args: {
@@ -15153,6 +15170,16 @@ export type Database = {
           p_excepto?: string | null
         }
         Returns: null
+      }
+      avisar_area_de_la_etapa: {
+        Args: {
+          p_area: string | null
+          p_codigo: string | null
+          p_titulo: string | null
+          p_cuerpo: string | null
+          p_etapa: string | null
+        }
+        Returns: number
       }
       avisar_area_del_plano: {
         Args: {
@@ -22617,6 +22644,15 @@ export type Database = {
           inicio_real: string | null
           semaforo: string | null
           dias_habiles: number | null
+        }[]
+      }
+      tiempos_de_entrega_primera_fecha: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          etapa_id: string | null
+          fin_plan_inicial: string | null
         }[]
       }
       tiene_permiso: {

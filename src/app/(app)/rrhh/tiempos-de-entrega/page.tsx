@@ -148,7 +148,7 @@ export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps
             </p>
             <p className="text-sm text-texto-suave">
               {todos.length === 0
-                ? 'Aparecen aquí cuando Administración carga la OT de una unidad con su código interno, o cuando Diseño arma sus etapas en «Control de etapas».'
+                ? 'Aparecen aquí cuando Administración carga la OT de una unidad con su código interno, o cuando Recursos Humanos le reparte sus etapas.'
                 : 'Borra la búsqueda o quita el filtro con «Todos».'}
             </p>
           </TarjetaCuerpo>

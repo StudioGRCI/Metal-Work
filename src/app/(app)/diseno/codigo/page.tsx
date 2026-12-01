@@ -34,7 +34,7 @@ import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
 import { esUnidadDeDiseno, normalizarCodigo } from '@/lib/dominio/codigos-internos'
-import { AREAS_DE_ETAPA_DE_DISENO, VISTAS_DISENO, vistaDisenoValida, type VistaDiseno } from '@/lib/dominio/diseno-codigos'
+import { VISTAS_DISENO, vistaDisenoValida, type VistaDiseno } from '@/lib/dominio/diseno-codigos'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { cantidad, fecha, fechaHora, hoyLima } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
@@ -44,15 +44,11 @@ import {
   CambiarPeso,
   CargarDxf,
   CargarPlano,
-  CorregirEtapa,
   CorregirMaterial,
   FormularioMaterial,
   MarcarEtapa,
-  MoverEtapa,
-  ParDeEtapas,
   QuitarDxf,
   QuitarEnvioDxf,
-  QuitarEtapa,
   QuitarFicha,
   QuitarMaterial,
   SubirFicha,
@@ -362,61 +358,43 @@ async function VistaMateriales({ codigo }: { codigo: string }) {
 }
 
 async function VistaEtapas({ codigo }: { codigo: string }) {
-  const [etapas, todasLasAreas, planos, limite, responsables] = await Promise.all([
+  const [etapas, areas, planos, limite, responsables] = await Promise.all([
     etapasDeCodigo(codigo),
     areasParaEtapas(),
     planosDeCodigo(codigo),
     limitePorVencer(),
     responsablesDeEtapas(codigo),
   ])
-  // Diseño solo pone etapas de Maestranza (habilitado) y de Producción (ensamblaje).
-  const areas = todasLasAreas.filter((a) => (AREAS_DE_ETAPA_DE_DISENO as readonly string[]).includes(a.codigo))
+  // Desde la migración 20261201300000 las etapas las arma Recursos Humanos:
+  // Diseño las consulta y marca solo las de su propia área.
+  const deDiseno = areas.find((a) => a.codigo === 'DIS')?.id ?? null
   const hoy = hoyLima()
-  const deDiseno = etapas.filter((e) => !e.padre_id && !e.de_area)
   return (
-    <>
-      <Tarjeta>
-        <TarjetaCabecera
-          titulo={deDiseno.length === 0 ? 'Las etapas del juego de planos' : 'Otro juego de planos'}
-          ayuda="Por cada juego de planos, Diseño pone dos etapas: Habilitado para Maestranza y Ensamblaje para Producción. Cada supervisor les agrega sus subetapas; Acabados y las demás áreas agregan las suyas."
-        />
-        <TarjetaCuerpo>
-          <ParDeEtapas codigo={codigo} primero={deDiseno.length === 0} />
-        </TarjetaCuerpo>
-      </Tarjeta>
-
-      {etapas.length > 0 && (
-        <Tarjeta>
-          <TarjetaCabecera
-            titulo="Etapas de la unidad"
-            descripcion={`${resumenEtapas(etapas, hoy)}.`}
-            ayuda="Debajo de cada etapa, las subetapas que puso su área. Las etapas y subetapas que agregó un área las corrige y las quita su supervisor; el avance sale de su reporte diario."
+    <Tarjeta>
+      <TarjetaCabecera
+        titulo="Etapas de la unidad"
+        descripcion={etapas.length > 0 ? `${resumenEtapas(etapas, hoy)}.` : undefined}
+        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida, y las puede mover. Debajo de cada etapa van las subetapas que puso su área; su supervisor marca cuándo empezó y terminó, y el avance sale de su reporte diario. Diseño las consulta y marca solo las de Diseño."
+      />
+      <TarjetaCuerpo>
+        {etapas.length === 0 ? (
+          <SinDatos
+            compacto
+            titulo="Este código todavía no tiene etapas"
+            descripcion="Las reparte Recursos Humanos en Tiempos de entrega, una por área, con su fecha comprometida."
           />
-          <TarjetaCuerpo>
-            <ListaEtapas
-              etapas={etapas}
-              hoy={hoy}
-              limite={limite}
-              responsables={responsables}
-              conPlanosConPeso={planos.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)}
-              acciones={(e, lugar) =>
-                e.de_area || e.padre_id ? (
-                  <MarcarEtapa etapa={e} hoy={hoy} />
-                ) : (
-                  <>
-                    <MarcarEtapa etapa={e} hoy={hoy} />
-                    <MoverEtapa id={e.id} nombre={e.nombre} primera={lugar.primera} ultima={lugar.ultima} />
-                    <CorregirEtapa codigo={codigo} areas={areas} etapa={e} />
-                    {lugar.subetapas.length === 0 && <QuitarEtapa id={e.id} nombre={e.nombre} />}
-                  </>
-                )
-              }
-            />
-          </TarjetaCuerpo>
-        </Tarjeta>
-      )}
-
-    </>
+        ) : (
+          <ListaEtapas
+            etapas={etapas}
+            hoy={hoy}
+            limite={limite}
+            responsables={responsables}
+            conPlanosConPeso={planos.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)}
+            acciones={(e) => (deDiseno !== null && e.area_id === deDiseno ? <MarcarEtapa etapa={e} hoy={hoy} /> : null)}
+          />
+        )}
+      </TarjetaCuerpo>
+    </Tarjeta>
   )
 }
 

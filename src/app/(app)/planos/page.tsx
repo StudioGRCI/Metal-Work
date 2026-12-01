@@ -9,8 +9,6 @@ import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
-import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
-import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { verificacionPorMarcar } from '@/lib/datos/ficha-ot'
@@ -37,7 +35,7 @@ import { cantidad, hoyLima } from '@/lib/format'
 import { exigirPermiso, puede, puedeHojaDeArea } from '@/lib/sesion'
 
 import { SinReporteDeHoy, type CodigoSinReporte } from './sin-reporte'
-import { FormularioEtapaDeArea, MarcarEtapa, MoverEtapa, QuitarEtapa, RecibirPlano, VentanaEtapaDeArea } from '../diseno/codigo/formularios'
+import { MarcarEtapa, MoverEtapa, QuitarEtapa, RecibirPlano, VentanaEtapaDeArea } from '../diseno/codigo/formularios'
 
 export const metadata = { title: 'Planos y etapas' }
 
@@ -73,11 +71,10 @@ const terminadoEn = (c: DelCodigo) =>
   )
 
 /**
- * Lo que Diseño le dejó al área, por código interno: los planos que van a su
- * área, para abrirlos y marcar que los recibió, las etapas que hace su área,
- * para marcar cuándo empezó y cuándo terminó y agregarles sus subetapas, y a
- * Maestranza y Producción los DXF. Cada área agrega también sus propias etapas
- * (observaciones de Diseño, 2026-11-06). Desde el 2026-10-15 el supervisor
+ * Lo que le toca al área, por código interno: los planos que Diseño cargó para
+ * su área, para abrirlos y marcar que los recibió, las etapas que Recursos
+ * Humanos le dio (migración 20261201300000), para partirlas en subetapas y
+ * marcar cuándo empezó y cuándo terminó, y a Maestranza y Producción los DXF. Desde el 2026-10-15 el supervisor
  * ya no abre la OT: los materiales y lo pedido de cada código los ve en
  * «Materiales y pedidos». El supervisor ve solo lo de su
  * área (la base lo filtra); con `produccion.cualquier_area`, el de todas.
@@ -108,7 +105,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   // o en otra pestaña estorbaría. Solo en día de taller.
   const reportaSuArea = puede(perfil, 'reporte_diario.registrar') && !cualquierArea
   const conBandeja = reportaSuArea && !q && !vista
-  const [limite, responsables, planos, todasLasEtapas, dxf, ots, codigosConocidos, todasLasAreas, hayTaller, abiertasDelArea, pausados, porVerificar] = await Promise.all([
+  const [limite, responsables, planos, todasLasEtapas, dxf, ots, todasLasAreas, hayTaller, abiertasDelArea, pausados, porVerificar] = await Promise.all([
     limitePorVencer(),
     responsablesDeEtapas(null),
     planosDeCodigo(null),
@@ -118,7 +115,6 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
     // La OT la ve quien tiene `ordenes.ver` (el jefe de producción); el supervisor
     // de área trabaja por código y no la lee: no se le pregunta a la base.
     veOt ? otPorCodigo() : Promise.resolve(new Map<string, OtDeCodigo>()),
-    codigosParaElegir(),
     areasParaEtapas(),
     // Si no se pudo saber, se muestra: en un feriado sobra; en un día de taller, faltaría.
     conBandeja
@@ -203,11 +199,6 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   })
   // Del plano que Diseño debe, el supervisor ve el de su área; quien ve todas, todos.
   const areasDelPlano = cualquierArea ? undefined : misAreas.map((a) => a.codigo)
-  // Para la etapa propia: las unidades que el sistema conoce, con su OT y su placa.
-  const opcionesDeCodigo = (codigosConocidos ?? [])
-    .filter((c) => !c.cerrado)
-    .map((c) => ({ valor: c.codigo, etiqueta: c.codigo, detalle: deQueOt(c.codigo, ots.get(c.codigo)) ?? c.unidad ?? undefined }))
-
   // Los códigos con una etapa del área que pide el reporte de hoy, y cuáles no
   // lo tienen. Las etapas, su semáforo y el último reporte del área los da la
   // base (`etapas_abiertas_de_mi_area`): ni el atraso ni el reporte se cuentan
@@ -236,13 +227,13 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
         ? { titulo: 'Ningún código terminado todavía', texto: 'Aquí pasa el código con todos sus planos recibidos y sus etapas terminadas.' }
         : terminados.length > 0
           ? { titulo: 'Nada por hacer', texto: 'Recibiste todos los planos y terminaste todas las etapas. Los códigos están en «Terminados».' }
-          : { titulo: 'Diseño todavía no te dejó planos ni etapas', texto: 'Cuando Diseño cargue un plano o una etapa para tu área te llega el aviso, y aparece aquí.' }
+          : { titulo: 'Todavía no hay planos ni etapas para tu área', texto: 'Cuando Diseño cargue un plano o Recursos Humanos le dé una etapa a tu área te llega el aviso, y aparece aquí.' }
 
   return (
     <>
       <EncabezadoPagina
         titulo="Planos y etapas"
-        ayuda={`Los planos que Diseño cargó para ${cualquierArea ? 'cada área' : 'tu área'} en cada código interno: ábrelos y marca «Recibido». Y las etapas que hace ${cualquierArea ? 'cada área' : 'tu área'}: agrégales sus subetapas y marca cuándo empezó y cuándo terminó cada una. Maestranza y Producción descargan aquí los DXF. Cuando un código tiene todos sus planos recibidos y sus etapas terminadas, pasa a «Terminados».${conBandeja ? ' Arriba, en día de taller, los códigos con una etapa en marcha que todavía no tienen el reporte diario de hoy de tu área.' : ''}`}
+        ayuda={`Los planos que Diseño cargó para ${cualquierArea ? 'cada área' : 'tu área'} en cada código interno: ábrelos y marca «Recibido». Y las etapas que Recursos Humanos le dio a ${cualquierArea ? 'cada área' : 'tu área'}, con su fecha comprometida: pártelas en subetapas y marca cuándo empezó y cuándo terminó cada una. Maestranza y Producción descargan aquí los DXF. Cuando un código tiene todos sus planos recibidos y sus etapas terminadas, pasa a «Terminados».${conBandeja ? ' Arriba, en día de taller, los códigos con una etapa en marcha que todavía no tienen el reporte diario de hoy de tu área.' : ''}`}
         migas={[{ titulo: 'Supervisión' }, { titulo: 'Planos y etapas' }]}
       />
 
@@ -266,17 +257,6 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
           ]}
         />
       </div>
-
-      {misAreas.length > 0 && (
-        <SeccionDesplegable className="mb-5" titulo={`Agregar una etapa de ${misAreas.length === 1 ? misAreas[0].nombre : 'un área'}`}>
-          <div className="space-y-2">
-            <p className="text-sm text-texto-suave">
-              Una etapa de tu área para una unidad, después o en paralelo a las que puso Diseño. Para dividir la etapa de Diseño, usa «Subetapa» en ella.
-            </p>
-            <FormularioEtapaDeArea codigos={opcionesDeCodigo} areas={misAreas} />
-          </div>
-        </SeccionDesplegable>
-      )}
 
       {enPagina.length === 0 ? (
         <Tarjeta>

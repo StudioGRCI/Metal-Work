@@ -5,13 +5,15 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
 import { Progreso } from '@/components/ui/progreso'
 import type { OpcionBuscable } from '@/components/ui/seleccion-buscable'
-import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
+import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   actividadesConAvance,
+  areasParaRepartir,
   codigoConTiempos,
   etapasConTiempos,
   personasParaAsignar,
+  primerasFechasDeEtapas,
   responsablesDeEtapas,
   type ActividadConAvance,
   type EtapaConTiempos,
@@ -23,29 +25,40 @@ import { fecha, hoyLima } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
 import { AsignarResponsable } from '../asignar-responsable'
+import {
+  CorregirEtapaDelCodigo,
+  FormularioEtapaDelCodigo,
+  MoverEtapaDelCodigo,
+  QuitarEtapaDelCodigo,
+  type AreaParaEtapa,
+} from '../etapas-del-codigo'
 
 export const metadata = { title: 'Tiempos de entrega del código' }
 
 /**
  * Los tiempos de un código interno, para Recursos Humanos: la entrega al
  * cliente, cada etapa contra su fecha comprometida y lo que cada área reporta.
- * Las fechas las pone Diseño y las marca el supervisor del área; aquí RR. HH.
- * solo asigna quién lleva cada etapa (migración 20261125310000).
+ * Recursos Humanos arma aquí las etapas por área con sus fechas, las mueve y
+ * asigna quién lleva cada una (migraciones 20261125310000 y 20261201300000);
+ * el supervisor del área las parte en subetapas y marca cuándo empezó y
+ * terminó. Gerencia consulta.
  */
 export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps<'/rrhh/tiempos-de-entrega/codigo'>) {
   const perfil = await exigirPermiso('rrhh.tiempos_entrega')
-  // Asigna solo Recursos Humanos; Gerencia consulta (migración 20261125310000).
+  // Arma las etapas y asigna solo Recursos Humanos; Gerencia consulta.
   const asigna = editaComoRrhh(perfil, 'rrhh.tiempos_entrega_asignar')
   const params = await searchParams
   if (typeof params.codigo !== 'string' || !params.codigo.trim()) notFound()
   const codigo = normalizarCodigo(params.codigo)
 
-  const [resumen, etapas, actividades, responsables, personas] = await Promise.all([
+  const [resumen, etapas, actividades, responsables, personas, primeras, areas] = await Promise.all([
     codigoConTiempos(codigo),
     etapasConTiempos(codigo),
     actividadesConAvance(codigo),
     responsablesDeEtapas(codigo),
     asigna ? personasParaAsignar() : Promise.resolve([]),
+    primerasFechasDeEtapas(codigo),
+    asigna ? areasParaRepartir() : Promise.resolve([]),
   ])
   const opciones = personas.map((p) => ({ valor: p.id, etiqueta: p.nombre, detalle: p.detalle }))
   // Ni está por entregar ni tiene etapas ni reportes: ese código no es de aquí.
@@ -88,26 +101,49 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
           <Indicador
             titulo="Etapas"
             valor={arriba.length > 0 ? `${terminadas} de ${arriba.length}` : '0'}
-            pie={arriba.length > 0 ? 'Terminadas' : 'Diseño todavía no las cargó'}
+            pie={arriba.length > 0 ? 'Terminadas' : 'Todavía no se reparten'}
           />
           <Indicador titulo="Vencidas" valor={String(vencidas)} tono={vencidas > 0 ? 'peligro' : 'neutro'} pie="Ellas o una subetapa pasaron su fecha" />
           <Indicador titulo="Por vencer" valor={String(porVencer)} tono={porVencer > 0 ? 'aviso' : 'neutro'} pie="Hoy o en 3 días hábiles" />
         </div>
 
+        {asigna && (
+          <Tarjeta id="repartir">
+            <TarjetaCabecera
+              titulo={arriba.length === 0 ? 'Repartir el trabajo entre las áreas' : 'Agregar otra etapa'}
+              ayuda="Cada etapa es el trabajo de un área en esta unidad, con el día en que empieza y la fecha comprometida. Va al final de la lista; con las flechas la cambias de lugar. Al supervisor del área le llega el aviso, y él la parte en subetapas."
+            />
+            <TarjetaCuerpo>
+              <FormularioEtapaDelCodigo codigo={codigo} areas={areas} />
+            </TarjetaCuerpo>
+          </Tarjeta>
+        )}
+
         <Tarjeta>
           <TarjetaCabecera
             titulo="Etapas de la unidad"
-            ayuda="Las arma Diseño con su fecha comprometida; el supervisor de cada área marca cuándo empezó y terminó la suya, y el avance sale de su reporte diario. Debajo de cada etapa van las subetapas que agregó su área. Recursos Humanos pone a la persona que lleva cada una."
+            ayuda="Las arma Recursos Humanos, una por área, con su fecha comprometida, y la puede mover: la etapa dice de cuál a cuál se movió. El supervisor de cada área la parte en subetapas y marca cuándo empezó y terminó, y el avance sale de su reporte diario. Recursos Humanos pone también a la persona que lleva cada una."
           />
           <TarjetaCuerpo>
             {etapas.length === 0 ? (
               <SinDatos
                 enTabla={false}
                 titulo="Este código todavía no tiene etapas"
-                descripcion="Diseño las arma en «Control de etapas» con su fecha comprometida. Hasta entonces el semáforo sale solo de la fecha de entrega al cliente."
+                descripcion={
+                  asigna
+                    ? 'Reparte el trabajo con el formulario de arriba: una etapa por área, con su fecha comprometida. Hasta entonces el semáforo sale solo de la fecha de entrega al cliente.'
+                    : 'Las reparte Recursos Humanos, una por área, con su fecha comprometida. Hasta entonces el semáforo sale solo de la fecha de entrega al cliente.'
+                }
               />
             ) : (
-              <ListaDeEtapas etapas={etapas} hoy={hoy} responsables={responsables} opciones={asigna ? opciones : null} />
+              <ListaDeEtapas
+                etapas={etapas}
+                hoy={hoy}
+                responsables={responsables}
+                opciones={asigna ? opciones : null}
+                primeras={primeras}
+                arma={asigna ? { codigo, areas } : null}
+              />
             )}
           </TarjetaCuerpo>
         </Tarjeta>
@@ -134,7 +170,13 @@ type PropsDeLista = {
   responsables: Map<string, ResponsableDeEtapa>
   /** El personal para elegir; vacío si quien mira no asigna. */
   opciones: OpcionBuscable[] | null
+  /** La primera fecha comprometida de cada etapa, para decir si se movió. */
+  primeras: Map<string, string>
+  /** Con qué arma las etapas Recursos Humanos; `null` para quien consulta. */
+  arma: { codigo: string; areas: AreaParaEtapa[] } | null
 }
+
+type LugarDeLaEtapa = { primera: boolean; ultima: boolean; conSubetapas: boolean }
 
 function ListaDeEtapas({ etapas, ...props }: { etapas: EtapaConTiempos[] } & PropsDeLista) {
   const ids = new Set(etapas.map((e) => e.id))
@@ -145,7 +187,12 @@ function ListaDeEtapas({ etapas, ...props }: { etapas: EtapaConTiempos[] } & Pro
         const subetapas = etapas.filter((s) => s.padre_id === etapa.id)
         return (
           <li key={etapa.id}>
-            <FilaDeEtapa e={etapa} numero={`${i + 1}.`} {...props} />
+            <FilaDeEtapa
+              e={etapa}
+              numero={`${i + 1}.`}
+              lugar={{ primera: i === 0, ultima: i === arriba.length - 1, conSubetapas: subetapas.length > 0 }}
+              {...props}
+            />
             {subetapas.length > 0 && (
               <ol aria-label={`Subetapas de ${etapa.nombre}`} className="ml-6 border-l-2 border-borde pb-1">
                 {subetapas.map((s, j) => (
@@ -162,8 +209,20 @@ function ListaDeEtapas({ etapas, ...props }: { etapas: EtapaConTiempos[] } & Pro
   )
 }
 
-function FilaDeEtapa({ e, numero, hoy, responsables, opciones, sub = false }: { e: EtapaConTiempos; numero: string; sub?: boolean } & PropsDeLista) {
+function FilaDeEtapa({
+  e,
+  numero,
+  hoy,
+  responsables,
+  opciones,
+  primeras,
+  arma,
+  lugar,
+  sub = false,
+}: { e: EtapaConTiempos; numero: string; sub?: boolean; lugar?: LugarDeLaEtapa } & PropsDeLista) {
   const responsable = responsables.get(e.id) ?? null
+  const primera = primeras.get(e.id) ?? null
+  const seMovio = primera !== null && e.fin_plan !== primera
   // Una sola insignia por etapa: cómo terminó, o cómo va contra su fecha.
   const estado = e.fin_real
     ? comoTermino(e.fin_plan, e.fin_real)
@@ -179,7 +238,7 @@ function FilaDeEtapa({ e, numero, hoy, responsables, opciones, sub = false }: { 
           {!e.fin_real && <span className="text-xs text-texto-suave">{e.inicio_real ? 'En proceso' : 'Por empezar'}</span>}
         </div>
         <p className="text-xs text-texto-suave">
-          Plan: {e.inicio_plan ? fecha(e.inicio_plan) : 'sin inicio'} → {e.fin_plan ? fecha(e.fin_plan) : 'sin fin'}
+          Plan: {e.inicio_plan ? fecha(e.inicio_plan) : 'sin inicio'} → {e.fin_plan ? fecha(e.fin_plan) : 'sin fecha comprometida'}
           {(e.inicio_real || e.fin_real) && (
             <span className="text-texto">
               {' '}
@@ -187,6 +246,12 @@ function FilaDeEtapa({ e, numero, hoy, responsables, opciones, sub = false }: { 
             </span>
           )}
         </p>
+        {seMovio && (
+          <p className="text-xs text-aviso" data-fecha-movida={primera}>
+            Fecha movida: era el {fecha(primera)}
+            {e.fin_plan ? `, ahora el ${fecha(e.fin_plan)}` : ', ahora sin fecha'}
+          </p>
+        )}
         {!e.fin_real && e.avance_reportado !== null && (
           <div className="flex max-w-sm items-center gap-2">
             <Progreso valor={e.avance_reportado} mostrarValor alto="sm" etiqueta={`Avance de ${e.nombre}`} className="flex-1" />
@@ -208,14 +273,25 @@ function FilaDeEtapa({ e, numero, hoy, responsables, opciones, sub = false }: { 
           </p>
         )}
       </div>
-      {opciones && !e.fin_real && (
-        <div className="flex flex-wrap items-center gap-1">
-          <AsignarResponsable
-            etapa={{ id: e.id, nombre: e.nombre }}
-            actual={responsable ? { trabajador_id: responsable.trabajador_id, nombre: responsable.nombre } : null}
-            personas={opciones}
-          />
-        </div>
+      {((opciones && !e.fin_real) || (arma && !sub && lugar)) && (
+        <AccionesDeFila>
+          {arma && !sub && !e.fin_real && (
+            <CorregirEtapaDelCodigo
+              codigo={arma.codigo}
+              areas={arma.areas}
+              etapa={{ id: e.id, nombre: e.nombre, area_id: e.area_id, inicio_plan: e.inicio_plan, fin_plan: e.fin_plan }}
+            />
+          )}
+          {opciones && !e.fin_real && (
+            <AsignarResponsable
+              etapa={{ id: e.id, nombre: e.nombre }}
+              actual={responsable ? { trabajador_id: responsable.trabajador_id, nombre: responsable.nombre } : null}
+              personas={opciones}
+            />
+          )}
+          {arma && !sub && lugar && <MoverEtapaDelCodigo id={e.id} nombre={e.nombre} primera={lugar.primera} ultima={lugar.ultima} />}
+          {arma && !sub && lugar && !lugar.conSubetapas && <QuitarEtapaDelCodigo id={e.id} nombre={e.nombre} />}
+        </AccionesDeFila>
       )}
     </div>
   )

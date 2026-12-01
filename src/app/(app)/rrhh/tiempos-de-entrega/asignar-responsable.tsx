@@ -53,7 +53,7 @@ export function AsignarResponsable({
         abierta={abierta}
         alCerrar={cerrar}
         titulo={`Quién lleva «${etapa.nombre}»`}
-        descripcion="La persona del personal a cargo de la etapa. Las fechas las sigue poniendo Diseño."
+        descripcion="La persona del personal a cargo de la etapa. Sus fechas se cambian con «Cambiar»."
         ancho="sm"
       >
         <form onSubmit={asignar.alEnviar} className="space-y-4">

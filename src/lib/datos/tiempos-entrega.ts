@@ -98,6 +98,7 @@ export type EtapaConTiempos = {
   orden: number
   nombre: string
   padre_id: string | null
+  area_id: string | null
   area: string | null
   inicio_plan: string | null
   fin_plan: string | null
@@ -128,6 +129,7 @@ export async function etapasConTiempos(codigo: string | null): Promise<EtapaConT
             orden: n(e.orden),
             nombre: e.nombre ?? '',
             padre_id: e.padre_id,
+            area_id: e.area_id,
             area: e.area,
             inicio_plan: e.inicio_plan,
             fin_plan: e.fin_plan,
@@ -340,4 +342,28 @@ export async function ultimaRevisionDeAvisos(): Promise<{ fecha: string; hora: s
     .maybeSingle()
   if (error) throw new Error(`No se pudo leer la última revisión de avisos: ${error.message}`)
   return data ? { fecha: data.fecha, hora: data.actualizado_en } : null
+}
+
+/**
+ * La primera fecha comprometida de cada etapa del código (migración
+ * 20261201300000), para decir de cuál a cuál se movió. La leen RR. HH. y
+ * Gerencia, como los tiempos de entrega.
+ */
+export async function primerasFechasDeEtapas(codigo: string): Promise<Map<string, string>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('tiempos_de_entrega_primera_fecha', { p_codigo: normalizarCodigo(codigo) })
+  if (error) throw new Error(`No se pudo leer la primera fecha de cada etapa: ${error.message}`)
+  return new Map((data ?? []).flatMap((f): [string, string][] => (f.etapa_id && f.fin_plan_inicial ? [[f.etapa_id, f.fin_plan_inicial]] : [])))
+}
+
+/**
+ * Las áreas a las que Recursos Humanos les puede dar una etapa: las que tienen
+ * quien marque su avance (un supervisor activo, o Diseño la suya). La base lo
+ * decide (`areas_para_repartir_etapas`) y lo vuelve a mirar al guardar.
+ */
+export async function areasParaRepartir(): Promise<{ id: string; codigo: string; nombre: string }[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('areas_para_repartir_etapas')
+  if (error) throw new Error(`No se pudieron leer las áreas: ${error.message}`)
+  return (data ?? []).flatMap((a) => (a.id ? [{ id: a.id, codigo: a.codigo ?? '', nombre: a.nombre ?? '' }] : []))
 }

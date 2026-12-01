@@ -4,7 +4,7 @@
  *
  *   1. Diseño carga tres planos con su % de la unidad: el que pasa del 100 %
  *      no entra y lo escrito no se pierde; después le baja el % a uno con
- *      «Cambiar %» y carga el par Habilitado y Ensamblaje.
+ *      «Cambiar %» y ve el par Habilitado y Ensamblaje que reparte RR. HH.
  *   2. El supervisor de Maestranza, en el teléfono, reporta el plano de su
  *      área y abre su propia actividad «Corte de materia prima» en 9 %.
  *   3. Al día siguiente la continúa: el formulario pide de 10 a 100; un 9 no
@@ -186,10 +186,18 @@ await base.query('commit')
   comprobar(limpio(await pagina.locator('main').innerText()).includes('el 30 % restante se mide por las actividades del reporte diario'), 'sin etapas todavía, la lista dice que el 30 % restante va por las actividades')
   await pagina.screenshot({ path: join(CAPTURAS, 'avance-real-diseno-planos.png'), fullPage: true })
 
+  // El par lo reparte Recursos Humanos desde la 20261201300000 (su pantalla la
+  // prueba probar-rrhh-reparte-etapas.mjs): aquí, con su sesión, por la función.
+  await consulta(
+    `select set_config('request.jwt.claims', json_build_object('sub', u.id, 'role', 'authenticated')::text, true),
+            set_config('request.jwt.claim.sub', u.id::text, true),
+            public.etapas_de_siempre_codigo($1)
+       from public.usuarios u where u.correo = 'rrhh.local@metalwork.test'`,
+    [CODIGO],
+  )
   await pagina.goto(enlace('etapas'), { waitUntil: 'networkidle' })
-  await pagina.getByRole('button', { name: 'Cargar Habilitado y Ensamblaje' }).click()
   await pagina.locator('[data-etapa="Ensamblaje"]').waitFor({ timeout: 30000 })
-  comprobar((await pagina.locator('[data-etapa]').count()) === 2, 'Diseño carga el par: Habilitado y Ensamblaje')
+  comprobar((await pagina.locator('[data-etapa]').count()) === 2, 'Diseño ve el par que repartió RR. HH.: Habilitado y Ensamblaje')
   comprobar(errores.length === 0, `Diseño sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
   await contexto.close()
 }

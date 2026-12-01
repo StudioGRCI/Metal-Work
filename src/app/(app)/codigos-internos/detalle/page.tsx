@@ -162,8 +162,8 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
           <TarjetaCuerpo>
             <p className="text-sm font-medium text-texto">Este código no aparece en el sistema</p>
             <p className="text-sm text-texto-suave">
-              Ningún reporte diario, salida del almacén, requerimiento, compra, unidad ni carga de horas lo lleva, y Diseño no le cargó planos,
-              materiales ni etapas.
+              Ningún reporte diario, salida del almacén, requerimiento, compra, unidad ni carga de horas lo lleva, Diseño no le cargó planos ni
+              materiales, y Recursos Humanos no le repartió etapas.
             </p>
             {sugeridos.length > 0 && (
               <p className="mt-2 text-sm text-texto">
@@ -831,8 +831,8 @@ async function ComoSaleElAvance({ codigo, avance }: { codigo: string; avance: Av
         <TarjetaCuerpo>
           <p className="text-sm font-medium text-texto">Avance en {porcentaje(0)}</p>
           <p className="text-sm text-texto-suave">
-            Diseño todavía no armó las etapas de este código y ningún supervisor subió un reporte diario de él. El avance sale de las etapas que
-            Diseño carga en «Control de etapas» y de lo que cada área reporta.
+            Recursos Humanos todavía no repartió las etapas de este código y ningún supervisor subió un reporte diario de él. El avance sale de
+            las etapas que Recursos Humanos le da a cada área en «Tiempos de entrega» y de lo que cada área reporta.
           </p>
         </TarjetaCuerpo>
       </Tarjeta>
@@ -844,8 +844,8 @@ async function ComoSaleElAvance({ codigo, avance }: { codigo: string; avance: Av
         <TarjetaCuerpo>
           <p className="text-sm font-medium text-texto">Cómo sale el {porcentaje(avance.avance)}</p>
           <p className="text-sm text-texto-suave">
-            Diseño todavía no armó las etapas de este código, así que el avance es el promedio del último avance de cada trabajo del reporte
-            diario, área por área (abajo). Cuando Diseño las arme, el avance saldrá de ellas.
+            Recursos Humanos todavía no repartió las etapas de este código, así que el avance es el promedio del último avance de cada trabajo
+            del reporte diario, área por área (abajo). Cuando las reparta, el avance saldrá de ellas.
           </p>
         </TarjetaCuerpo>
       </Tarjeta>
@@ -908,7 +908,7 @@ async function ComoSaleElAvance({ codigo, avance }: { codigo: string; avance: Av
       <Tarjeta data-como-sale>
         <TarjetaCabecera
           titulo={`Cómo sale el ${porcentaje(avance.avance)}`}
-          ayuda="Es el promedio de las etapas de la unidad (las de Diseño y las que agregó cada área), todas con el mismo peso. La etapa terminada vale 100 %; la que tiene subetapas, el promedio de ellas; las demás, lo que su área reporta de este código en el reporte diario (el promedio del último avance de cada una de sus actividades); sin reporte, o sin empezar cuando el área tiene otras etapas, 0 %. Cuando Diseño ponga a cada plano su porcentaje de la unidad, lo repartido en planos se medirá plano por plano."
+          ayuda="Es el promedio de las etapas de la unidad (las que Recursos Humanos le dio a cada área), todas con el mismo peso. La etapa terminada vale 100 %; la que tiene subetapas, el promedio de ellas; las demás, lo que su área reporta de este código en el reporte diario (el promedio del último avance de cada una de sus actividades); sin reporte, o sin empezar cuando el área tiene otras etapas, 0 %. Cuando Diseño ponga a cada plano su porcentaje de la unidad, lo repartido en planos se medirá plano por plano."
         />
         <TarjetaCuerpo>{listaEtapas}</TarjetaCuerpo>
       </Tarjeta>
@@ -973,7 +973,7 @@ async function ComoSaleElAvance({ codigo, avance }: { codigo: string; avance: Av
             {etapas.length > 0 ? (
               listaEtapas
             ) : (
-              <p className="text-sm text-texto-suave">Diseño todavía no armó las etapas: se mide por el promedio de las actividades del reporte diario que no son de un plano.</p>
+              <p className="text-sm text-texto-suave">Recursos Humanos todavía no repartió las etapas: se mide por el promedio de las actividades del reporte diario que no son de un plano.</p>
             )}
           </div>
         )}

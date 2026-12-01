@@ -233,14 +233,14 @@ export function origenDelAvance(
 ): string {
   if (codigo === CODIGO_SIN_AVANCE) return 'PLANTA no es una unidad: no lleva avance'
   if (codigo === CODIGO_TODOS_LOS_ACTIVOS) return 'No es una unidad: lo que sale con él se reparte entre los códigos que trabajaron ese mes'
-  if (!a) return 'Sin etapas de Diseño ni reporte diario: todavía no avanza'
+  if (!a) return 'Sin etapas ni reporte diario: todavía no avanza'
   if (a.fuente === 'PLANOS') {
     return `Por los planos de Diseño, cada uno con su % de la unidad${a.etapas > 0 ? `, y el resto por sus ${plural(a.etapas, 'etapa', 'etapas')}` : ''}`
   }
   if (a.fuente === 'ETAPAS') {
-    return `Por sus ${plural(a.etapas, 'etapa', 'etapas')} de Diseño: ${a.etapas_terminadas} ${a.etapas_terminadas === 1 ? 'terminada' : 'terminadas'}`
+    return `Por sus ${plural(a.etapas, 'etapa', 'etapas')}: ${a.etapas_terminadas} ${a.etapas_terminadas === 1 ? 'terminada' : 'terminadas'}`
   }
-  return `Por el reporte diario, sin etapas de Diseño: ${a.trabajos_terminados} de ${plural(a.trabajos, 'trabajo terminado', 'trabajos terminados')}`
+  return `Por el reporte diario, sin etapas: ${a.trabajos_terminados} de ${plural(a.trabajos, 'trabajo terminado', 'trabajos terminados')}`
 }
 
 type Def = { etiqueta: string; tono: Tono }

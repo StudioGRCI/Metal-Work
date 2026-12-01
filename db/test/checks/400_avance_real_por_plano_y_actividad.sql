@@ -151,7 +151,11 @@ select test.afirmar((select peso from public.codigo_planos where id = pg_temp.id
   'la compuerta queda en 0 % (corregir dos veces da lo mismo)');
 select test.debe_fallar(format('update public.codigo_planos set nombre = ''Otra'' where id = %L', pg_temp.txt('p1')),
   'el resto del plano sigue sin corregirse por debajo', 'permission denied');
-select test.afirmar(public.etapas_de_siempre_codigo(pg_temp.txt('codigo')) = 2, 'Diseño arma su par: Habilitado y Ensamblaje');
+reset role;
+-- El par Habilitado y Ensamblaje lo reparte Recursos Humanos (20261201300000).
+select pg_temp.como('rrhh');
+set local role authenticated;
+select test.afirmar(public.etapas_de_siempre_codigo(pg_temp.txt('codigo')) = 2, 'Recursos Humanos reparte el par: Habilitado y Ensamblaje');
 reset role;
 -- Las otras cuatro etapas de arriba, sin actividades, como las de un código de
 -- antes de la 20261106100000 (armazón como dueño): el resto se reparte en seis.

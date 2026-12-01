@@ -13,7 +13,7 @@ do $$
 declare v text; v_id uuid;
 begin
   foreach v in array array['DISENO:DIS', 'SUPERVISOR:MTZ', 'ADMINISTRACION:ADM', 'COMPRADOR:LOG', 'ALMACENERO:ALM',
-                           'VENDEDOR:VEN', 'GERENTE_PRODUCCION:PRD'] loop
+                           'VENDEDOR:VEN', 'GERENTE_PRODUCCION:PRD', 'RECURSOS_HUMANOS:RRHH'] loop
     if split_part(v, ':', 1) = 'SUPERVISOR' then
       select u.id into v_id from public.usuarios u
         join public.roles r on r.id = u.rol_id and r.codigo = 'SUPERVISOR'
@@ -80,10 +80,13 @@ select test.afirmar(
 select test.afirmar((select count(*) from public.lo_que_debe_diseno(null)) = 0
   and (select count(*) from public.lo_que_debe_diseno('{}')) = 0, 'sin códigos no devuelve nada');
 
--- ============================================ 2. Diseño arma el par de etapas y carga el plano de Maestranza
+-- ============================================ 2. Recursos Humanos reparte el par de etapas y Diseño carga el plano de Maestranza
+reset role;
+select pg_temp.como('recursos_humanos');
+set local role authenticated;
 select public.par_de_etapas_codigo(current_setting('prueba.codigo'), 'Chasis');
 reset role;
--- La fecha la pone Diseño en su etapa: aquí, a mano, para fijar el día.
+-- La fecha la pone Recursos Humanos en la etapa: aquí, a mano, para fijar el día.
 update public.codigo_etapas set inicio_plan = pg_temp.hoy() - 3, fin_plan = pg_temp.hoy() + 4
  where codigo_interno = current_setting('prueba.codigo') and area_id = pg_temp.id('mtz');
 update public.codigo_etapas set inicio_plan = pg_temp.hoy() + 30, fin_plan = pg_temp.hoy() + 40
@@ -100,7 +103,7 @@ select public.registrar_plano_codigo(pg_temp.id('p1'), pg_temp.id('r1'), current
 select test.afirmar(
   (select count(*) = 2 and bool_and(planos = 1 and etapas = 2 and materiales = 0 and dxf = 0 and tiene_etapa)
      from public.lo_que_debe_diseno(array[current_setting('prueba.codigo')])),
-  'con el par de etapas: las dos áreas tienen su etapa, un plano y dos etapas de Diseño');
+  'con el par de etapas: las dos áreas tienen su etapa, un plano y dos etapas');
 select test.afirmar(
   (select situacion = 'TARDE' and dias = 3 and comprometido = pg_temp.hoy() - 3 and etapa = 'Habilitado: Chasis' and entregado_en is not null
      from pg_temp.fila('MTZ')),
