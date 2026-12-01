@@ -15,12 +15,13 @@ import { codigosConTiempos } from '@/lib/datos/tiempos-entrega'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { ESTADOS_ACTIVOS_OT } from '@/lib/dominio/estados'
 import { FILTRO_COSTO_POR_CERRAR } from '@/lib/dominio/expediente'
+import { DIAS_DE_AVISO_DEL_INFORME, JEFE_DE_AREA } from '@/lib/dominio/informes'
 import { esperaFactura, totalConIgv } from '@/lib/dominio/finanzas'
 import { PERMISO_OTS_DE_MANTENIMIENTO, tieneTrabajoHoy } from '@/lib/dominio/mantenimiento'
 import { devueltaEntera } from '@/lib/dominio/pago-de-boleta'
 import { estadoDePlanilla } from '@/lib/dominio/planilla-diaria'
 import { ESTADOS_RQ_ABIERTOS, leTocaAtender, loTieneQuienAtiende, quienAtiende, tieneParaRecoger, tipoDeRequerimiento } from '@/lib/dominio/requerimientos'
-import { hoyLima } from '@/lib/format'
+import { hoyLima, sumarDias } from '@/lib/format'
 import { rutasDeTrabajo } from '@/lib/navegacion'
 import { apruebaSinOrden, cierraElCostoDeLaOt, editaComoRrhh, puede, type PerfilSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -72,7 +73,7 @@ const enMonedas = <T,>(filas: T[], moneda: (f: T) => string | null, monto: (f: T
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 /** Pendientes que son de la persona y no de su puesto: se cuentan aunque su pantalla no esté en su menú de trabajo. */
-const DE_CUALQUIER_PUESTO = new Set(['ssoma_acciones_vencidas', 'ssoma_acciones_abiertas', 'averias_por_confirmar'])
+const DE_CUALQUIER_PUESTO = new Set(['ssoma_acciones_vencidas', 'ssoma_acciones_abiertas', 'averias_por_confirmar', 'informes_mensuales_vencidos', 'informes_mensuales_por_vencer'])
 
 /**
  * Con `cache`: el layout lo lee para los globos y el Dashboard para su cifra
@@ -1322,6 +1323,36 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       clave: 'ssoma_epp_vencidos', ruta: '/ssoma/epp', tono: 'peligro',
       texto: n => plural(n, 'equipo de protección vencido por renovar', 'equipos de protección vencidos por renovar'),
       contar: async () => (await contarEpp()).vencidos,
+    })
+  }
+
+  // El informe mensual del jefe de área (plan de informes mensuales, entrega 2):
+  // el que sigue en elaboración cuando faltan cinco días o menos para su día 5,
+  // y aparte, en rojo, el que ya venció. Fuera de eso solo lo recordaba la
+  // campana del día en que se abrió. Lo es de la persona, no del puesto: el jefe
+  // de un área puede tener cualquier puesto.
+  if (perfil.permisos.includes(JEFE_DE_AREA)) {
+    let borradores: Promise<{ vence_el: string }[]> | null = null
+    const leerBorradores = () =>
+      (borradores ??= (async () => {
+        const { data: areas, error: e1 } = await supabase.from('areas').select('id').eq('jefe_id', perfil.id)
+        if (e1) throw new Error('No se pudo consultar el pendiente.')
+        const ids = (areas ?? []).map((a) => a.id)
+        if (ids.length === 0) return []
+        const { data, error } = await supabase.from('informes_mensuales').select('vence_el').in('area_id', ids).eq('estado', 'BORRADOR')
+        if (error) throw new Error('No se pudo consultar el pendiente.')
+        return data ?? []
+      })())
+    const limite = sumarDias(hoy, DIAS_DE_AVISO_DEL_INFORME)
+    tareas.push({
+      clave: 'informes_mensuales_vencidos', ruta: '/mi-informe', tono: 'peligro',
+      texto: n => plural(n, 'informe mensual vencido por enviar', 'informes mensuales vencidos por enviar'),
+      contar: async () => (await leerBorradores()).filter((i) => i.vence_el < hoy).length,
+    })
+    tareas.push({
+      clave: 'informes_mensuales_por_vencer', ruta: '/mi-informe', tono: 'aviso',
+      texto: n => plural(n, 'informe mensual por enviar antes de su día 5', 'informes mensuales por enviar antes de su día 5'),
+      contar: async () => (await leerBorradores()).filter((i) => i.vence_el >= hoy && i.vence_el <= limite).length,
     })
   }
 

@@ -13,9 +13,11 @@ import {
   CarFront,
   ClipboardCheck,
   ClipboardList,
+  ClipboardPenLine,
   Clock,
   ClockAlert,
   Cog,
+  FileChartColumnIncreasing,
   Contact,
   Coins,
   CreditCard,
@@ -72,6 +74,12 @@ import {
 } from 'lucide-react'
 
 /**
+ * `JEFE_DE_AREA` de `dominio/informes.ts`, escrito aquí: este archivo lo prueba
+ * node solo (sin el alias `@/`), y el test de informes comprueba que son iguales.
+ */
+const JEFE_DE_AREA = 'jefe_de_area'
+
+/**
  * Quién entra a «Por decidir» (plan 12): la Gerencia General, que revisa las
  * cotizaciones y cierra el costeo de los códigos. El menú y la puerta de la
  * pantalla piden lo mismo; los grupos de adentro, cada uno el suyo.
@@ -96,6 +104,12 @@ export type ItemNavegacion = {
   descripcion?: string
   /** Los módulos aún no construidos se muestran atenuados y sin enlace. */
   disponible?: boolean
+  /**
+   * Solo con el permiso, también para el administrador: lo que es de una
+   * persona y no de un puesto («Mi informe mensual», del jefe de cada área).
+   * Al administrador que no es jefe de ningún área le saldría una pantalla vacía.
+   */
+  soloConElPermiso?: boolean
 }
 
 /**
@@ -695,6 +709,8 @@ export const NAVEGACION = [
       // Las funciones (MOF) y los objetivos mensuales de cada área (informes mensuales,
       // entrega 1, migración 20261201200000): los registra RR. HH.; Gerencia consulta.
       { titulo: 'Funciones y objetivos', ruta: '/rrhh/objetivos', icono: Target, permiso: ['rrhh.objetivos', 'rrhh.objetivos_ver'], descripcion: 'Lo que cada área hace según el MOF y los objetivos que mide cada mes', disponible: true },
+      // El informe mensual que envía el jefe de cada área (entrega 2, migración 20261201400000).
+      { titulo: 'Informes del mes', ruta: '/rrhh/informes', icono: FileChartColumnIncreasing, permiso: ['rrhh.objetivos', 'rrhh.objetivos_ver'], descripcion: 'El informe de logro de objetivos de cada área, mes por mes', disponible: true },
       { titulo: 'Planillas', ruta: '/rrhh', icono: UserCog, permiso: 'rrhh.ver_planillas', descripcion: 'Planillas del mes y su distribución por unidad', disponible: true },
     ],
   },
@@ -833,6 +849,18 @@ export const NAVEGACION = [
   {
     titulo: 'Reportar',
     items: [
+      // El jefe de cada área presenta aquí su informe mensual (entrega 2 de los
+      // informes mensuales). No es de un puesto sino de quien es responsable de
+      // un área: lo ve quien lo es, también si es el administrador, y nadie más.
+      {
+        titulo: 'Mi informe mensual',
+        ruta: '/mi-informe',
+        icono: ClipboardPenLine,
+        permiso: JEFE_DE_AREA,
+        soloConElPermiso: true,
+        descripcion: 'El logro de los objetivos y funciones de tu área en el mes, para Recursos Humanos',
+        disponible: true,
+      },
       {
         titulo: 'Reportar incidente',
         ruta: '/ssoma',
@@ -1051,8 +1079,9 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           '/planilla-diaria',
           '/rrhh/observaciones',
           '/rrhh/tiempos-de-entrega',
-          // Las funciones y objetivos de cada área (informes mensuales, entrega 1), en consulta.
+          // Las funciones y objetivos de cada área y sus informes del mes (informes mensuales), en consulta.
           '/rrhh/objetivos',
+          '/rrhh/informes',
         ],
       },
       // Los reportes de seguridad, las charlas (Plan 15) y las inspecciones de calidad (A.1),
@@ -1209,7 +1238,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // Las funciones (MOF) y los objetivos de cada área, de los que sale el
       // informe mensual de cada jefe (StudioGRCI, 2026-12-01). Plegado como el de
       // arriba: con un grupo más abierto, el menú no entra a 760 px.
-      { titulo: 'Informes de las áreas', pliegue: 'plegado', rutas: ['/rrhh/objetivos'] },
+      { titulo: 'Informes de las áreas', pliegue: 'plegado', rutas: ['/rrhh/informes', '/rrhh/objetivos'] },
     ],
     telefono: ['/reportes-diarios', '/planilla-diaria', '/rrhh/personal', '/rrhh/asistencia'],
   },
@@ -1333,13 +1362,13 @@ MENU_POR_PUESTO.DISENO_LIDER = MENU_POR_PUESTO.DISENO
  * no se repite en cada entrada de `MENU_POR_PUESTO`. Una pantalla que cualquier
  * puesto usa para avisar de algo (un incidente, una avería) se suma aquí.
  */
-const RUTAS_PARA_TODOS: readonly RutaDeModulo[] = ['/ssoma', '/averias']
+const RUTAS_PARA_TODOS: readonly RutaDeModulo[] = ['/mi-informe', '/ssoma', '/averias']
 
 const comoLista = (p: string | readonly string[] | undefined): readonly string[] => (p === undefined ? [] : typeof p === 'string' ? [p] : p)
 
 /** Con `conLectura`, también la deja ver un permiso de solo lectura: solo para el menú propio de un puesto. */
 function lePermite(item: ItemNavegacion, permisos: readonly string[], esAdmin: boolean, conLectura = false) {
-  if (!item.permiso || esAdmin) return true
+  if (!item.permiso || (esAdmin && !item.soloConElPermiso)) return true
   const pide = [...comoLista(item.permiso), ...(conLectura ? comoLista(item.lectura) : [])]
   return pide.some((p) => permisos.includes(p))
 }
