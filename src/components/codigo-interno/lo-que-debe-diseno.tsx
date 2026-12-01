@@ -102,7 +102,7 @@ export function TarjetaLoQueDebeDiseno({ d }: { d: LoQueDebeDiseno | undefined |
       <TarjetaCabecera
         titulo="Lo que Diseño entrega"
         descripcion={d === null ? undefined : `${hechos} de ${puntos.length} · ${resumenDeLoQueFalta(puntos)}.`}
-        ayuda="Los cuatro puntos que Diseño le entrega al taller por cada unidad, y el plano de Maestranza y de Producción contra el día en que el área lo necesita: cuando empieza la etapa que Diseño le puso (Habilitado o Ensamblaje). El plano no dice de qué juego es: con varios juegos se mide el primero. Supervisión y Administración ven lo mismo, sin poder cambiarlo."
+        ayuda="Los cuatro puntos que Diseño le entrega al taller por cada unidad, y el plano de Maestranza y de Producción contra el día en que el área lo necesita: cuando empieza la etapa que Recursos Humanos le dio al área (Habilitado o Ensamblaje). El plano no dice de qué juego es: con varios juegos se mide el primero. Supervisión y Administración ven lo mismo, sin poder cambiarlo."
       />
       <TarjetaCuerpo className="space-y-3">
         {d === null ? (

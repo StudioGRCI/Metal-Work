@@ -4,36 +4,44 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
 import { Progreso } from '@/components/ui/progreso'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import type { OpcionBuscable } from '@/components/ui/seleccion-buscable'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   actividadesConAvance,
   areasParaRepartir,
+  cambiosDeFechaDeEtapas,
   codigoConTiempos,
   etapasConTiempos,
   personasParaAsignar,
   primerasFechasDeEtapas,
   responsablesDeEtapas,
   type ActividadConAvance,
+  type CambioDeFechaDeEtapa,
   type EtapaConTiempos,
   type ResponsableDeEtapa,
 } from '@/lib/datos/tiempos-entrega'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { RUTA_TIEMPOS, SEMAFORO_DE_CODIGO, comoTermino, plazoEnPalabras } from '@/lib/dominio/tiempos-entrega'
-import { fecha, hoyLima } from '@/lib/format'
+import { fecha, fechaHora, hoyLima } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
 import { AsignarResponsable } from '../asignar-responsable'
 import {
   CorregirEtapaDelCodigo,
-  FormularioEtapaDelCodigo,
+  LineaDeLoQuePaso,
+  LoQuePasoConLasEtapas,
   MoverEtapaDelCodigo,
   QuitarEtapaDelCodigo,
+  SeccionAgregarEtapa,
   type AreaParaEtapa,
 } from '../etapas-del-codigo'
 
 export const metadata = { title: 'Tiempos de entrega del código' }
+
+const AYUDA_REPARTIR =
+  'Una etapa por área, con el día en que empieza y la fecha comprometida. Va al final de la lista; con las flechas la cambias de lugar. Al área le llega el aviso, y su supervisor la parte en subetapas.'
 
 /**
  * Los tiempos de un código interno, para Recursos Humanos: la entrega al
@@ -51,7 +59,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   if (typeof params.codigo !== 'string' || !params.codigo.trim()) notFound()
   const codigo = normalizarCodigo(params.codigo)
 
-  const [resumen, etapas, actividades, responsables, personas, primeras, areas] = await Promise.all([
+  const [resumen, etapas, actividades, responsables, personas, primeras, areas, cambios] = await Promise.all([
     codigoConTiempos(codigo),
     etapasConTiempos(codigo),
     actividadesConAvance(codigo),
@@ -59,6 +67,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
     asigna ? personasParaAsignar() : Promise.resolve([]),
     primerasFechasDeEtapas(codigo),
     asigna ? areasParaRepartir() : Promise.resolve([]),
+    cambiosDeFechaDeEtapas(codigo),
   ])
   const opciones = personas.map((p) => ({ valor: p.id, etiqueta: p.nombre, detalle: p.detalle }))
   // Ni está por entregar ni tiene etapas ni reportes: ese código no es de aquí.
@@ -86,6 +95,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
         acciones={resumen && <Insignia tono={SEMAFORO_DE_CODIGO[resumen.semaforo].tono}>{SEMAFORO_DE_CODIGO[resumen.semaforo].etiqueta}</Insignia>}
       />
 
+      <LoQuePasoConLasEtapas>
       <div className="space-y-5">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Indicador
@@ -107,24 +117,15 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
           <Indicador titulo="Por vencer" valor={String(porVencer)} tono={porVencer > 0 ? 'aviso' : 'neutro'} pie="Hoy o en 3 días hábiles" />
         </div>
 
-        {asigna && (
-          <Tarjeta id="repartir">
-            <TarjetaCabecera
-              titulo={arriba.length === 0 ? 'Repartir el trabajo entre las áreas' : 'Agregar otra etapa'}
-              ayuda="Cada etapa es el trabajo de un área en esta unidad, con el día en que empieza y la fecha comprometida. Va al final de la lista; con las flechas la cambias de lugar. Al supervisor del área le llega el aviso, y él la parte en subetapas."
-            />
-            <TarjetaCuerpo>
-              <FormularioEtapaDelCodigo codigo={codigo} areas={areas} />
-            </TarjetaCuerpo>
-          </Tarjeta>
-        )}
+        {asigna && <SeccionAgregarEtapa codigo={codigo} areas={areas} hayEtapas={arriba.length > 0} ayuda={AYUDA_REPARTIR} />}
 
         <Tarjeta>
           <TarjetaCabecera
             titulo="Etapas de la unidad"
-            ayuda="Las arma Recursos Humanos, una por área, con su fecha comprometida, y la puede mover: la etapa dice de cuál a cuál se movió. El supervisor de cada área la parte en subetapas y marca cuándo empezó y terminó, y el avance sale de su reporte diario. Recursos Humanos pone también a la persona que lleva cada una."
+            ayuda="Las arma Recursos Humanos, una por área, con su fecha comprometida, y la puede mover con su motivo: la etapa dice de cuál a cuál se movió y guarda el historial. El supervisor de cada área la parte en subetapas y marca cuándo empezó y terminó, y el avance sale de su reporte diario. Recursos Humanos pone también a la persona que lleva cada una."
           />
-          <TarjetaCuerpo>
+          <TarjetaCuerpo className="space-y-3">
+            <LineaDeLoQuePaso />
             {etapas.length === 0 ? (
               <SinDatos
                 enTabla={false}
@@ -142,6 +143,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
                 responsables={responsables}
                 opciones={asigna ? opciones : null}
                 primeras={primeras}
+                cambios={cambios}
                 arma={asigna ? { codigo, areas } : null}
               />
             )}
@@ -161,6 +163,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
           <TablaDeActividades actividades={actividades} />
         </Tarjeta>
       </div>
+      </LoQuePasoConLasEtapas>
     </>
   )
 }
@@ -172,6 +175,8 @@ type PropsDeLista = {
   opciones: OpcionBuscable[] | null
   /** La primera fecha comprometida de cada etapa, para decir si se movió. */
   primeras: Map<string, string>
+  /** Cada fecha que se movió, con su motivo, por etapa. */
+  cambios: Map<string, CambioDeFechaDeEtapa[]>
   /** Con qué arma las etapas Recursos Humanos; `null` para quien consulta. */
   arma: { codigo: string; areas: AreaParaEtapa[] } | null
 }
@@ -216,6 +221,7 @@ function FilaDeEtapa({
   responsables,
   opciones,
   primeras,
+  cambios,
   arma,
   lugar,
   sub = false,
@@ -252,6 +258,7 @@ function FilaDeEtapa({
             {e.fin_plan ? `, ahora el ${fecha(e.fin_plan)}` : ', ahora sin fecha'}
           </p>
         )}
+        {(cambios.get(e.id)?.length ?? 0) > 0 && <HistorialDeFechas nombre={e.nombre} cambios={cambios.get(e.id) ?? []} />}
         {!e.fin_real && e.avance_reportado !== null && (
           <div className="flex max-w-sm items-center gap-2">
             <Progreso valor={e.avance_reportado} mostrarValor alto="sm" etiqueta={`Avance de ${e.nombre}`} className="flex-1" />
@@ -279,7 +286,7 @@ function FilaDeEtapa({
             <CorregirEtapaDelCodigo
               codigo={arma.codigo}
               areas={arma.areas}
-              etapa={{ id: e.id, nombre: e.nombre, area_id: e.area_id, inicio_plan: e.inicio_plan, fin_plan: e.fin_plan }}
+              etapa={{ id: e.id, nombre: e.nombre, area_id: e.area_id, area: e.area, inicio_plan: e.inicio_plan, fin_plan: e.fin_plan }}
             />
           )}
           {opciones && !e.fin_real && (
@@ -291,9 +298,36 @@ function FilaDeEtapa({
           )}
           {arma && !sub && lugar && <MoverEtapaDelCodigo id={e.id} nombre={e.nombre} primera={lugar.primera} ultima={lugar.ultima} />}
           {arma && !sub && lugar && !lugar.conSubetapas && <QuitarEtapaDelCodigo id={e.id} nombre={e.nombre} />}
+          {arma && !sub && lugar?.conSubetapas && !e.fin_real && (
+            <p className="order-last basis-full text-xs text-texto-suave md:text-right" data-sin-quitar>
+              Para quitarla, su supervisor quita antes las subetapas.
+            </p>
+          )}
         </AccionesDeFila>
       )}
     </div>
+  )
+}
+
+/** Cada vez que se movió una fecha de la etapa, del más nuevo al más viejo, con su motivo. */
+function HistorialDeFechas({ nombre, cambios }: { nombre: string; cambios: CambioDeFechaDeEtapa[] }) {
+  const tramo = (antes: string | null, despues: string | null) => `${antes ? fecha(antes) : 'sin fecha'} → ${despues ? fecha(despues) : 'sin fecha'}`
+  return (
+    <Pliegue titulo={`Historial de fechas (${cambios.length} ${cambios.length === 1 ? 'cambio' : 'cambios'})`} data-historial-fechas={nombre}>
+      <ol className="space-y-3 text-xs">
+        {cambios.map((c) => (
+          <li key={c.cambiado_en} className="space-y-1">
+            <p className="text-texto-suave">
+              {fechaHora(c.cambiado_en)}
+              {c.puesto ? ` · ${c.puesto}` : ''}
+            </p>
+            {c.fin_antes !== c.fin_despues && <p className="text-texto">Comprometida: {tramo(c.fin_antes, c.fin_despues)}</p>}
+            {c.inicio_antes !== c.inicio_despues && <p className="text-texto">Inicio: {tramo(c.inicio_antes, c.inicio_despues)}</p>}
+            <p className="text-texto">Motivo: {c.motivo}</p>
+          </li>
+        ))}
+      </ol>
+    </Pliegue>
   )
 }
 

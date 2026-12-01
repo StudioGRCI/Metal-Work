@@ -367,3 +367,41 @@ export async function areasParaRepartir(): Promise<{ id: string; codigo: string;
   if (error) throw new Error(`No se pudieron leer las áreas: ${error.message}`)
   return (data ?? []).flatMap((a) => (a.id ? [{ id: a.id, codigo: a.codigo ?? '', nombre: a.nombre ?? '' }] : []))
 }
+
+export type CambioDeFechaDeEtapa = {
+  inicio_antes: string | null
+  inicio_despues: string | null
+  fin_antes: string | null
+  fin_despues: string | null
+  motivo: string
+  puesto: string | null
+  cambiado_en: string
+}
+
+/**
+ * Cada vez que Recursos Humanos movió una fecha ya puesta, con su motivo y su
+ * puesto (migración 20261201300000), por etapa y del más nuevo al más viejo.
+ * Lo leen RR. HH. y Gerencia, como los tiempos de entrega.
+ */
+export async function cambiosDeFechaDeEtapas(codigo: string): Promise<Map<string, CambioDeFechaDeEtapa[]>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('tiempos_de_entrega_cambios_de_fecha', { p_codigo: normalizarCodigo(codigo) })
+  if (error) throw new Error(`No se pudo leer el historial de fechas de las etapas: ${error.message}`)
+  const porEtapa = new Map<string, CambioDeFechaDeEtapa[]>()
+  for (const c of data ?? []) {
+    if (!c.etapa_id || !c.cambiado_en) continue
+    const lista = porEtapa.get(c.etapa_id) ?? []
+    lista.push({
+      inicio_antes: c.inicio_antes,
+      inicio_despues: c.inicio_despues,
+      fin_antes: c.fin_antes,
+      fin_despues: c.fin_despues,
+      motivo: c.motivo ?? '',
+      puesto: c.puesto,
+      cambiado_en: c.cambiado_en,
+    })
+    porEtapa.set(c.etapa_id, lista)
+  }
+  for (const lista of porEtapa.values()) lista.sort((a, b) => b.cambiado_en.localeCompare(a.cambiado_en))
+  return porEtapa
+}

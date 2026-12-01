@@ -1422,6 +1422,60 @@ export type Database = {
           }
         ]
       }
+      codigo_etapa_cambios_de_fecha: {
+        Row: {
+          id: string
+          etapa_id: string
+          inicio_antes: string | null
+          inicio_despues: string | null
+          fin_antes: string | null
+          fin_despues: string | null
+          motivo: string
+          cambiado_por: string | null
+          cambiado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          etapa_id: string
+          inicio_antes?: string | null
+          inicio_despues?: string | null
+          fin_antes?: string | null
+          fin_despues?: string | null
+          motivo: string
+          cambiado_por?: string | null
+          cambiado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          etapa_id?: string
+          inicio_antes?: string | null
+          inicio_despues?: string | null
+          fin_antes?: string | null
+          fin_despues?: string | null
+          motivo?: string
+          cambiado_por?: string | null
+          cambiado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "codigo_etapa_cambios_de_fecha_cambiado_por_fkey"
+            columns: ["cambiado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "codigo_etapa_cambios_de_fecha_etapa_id_fkey"
+            columns: ["etapa_id"]
+            isOneToOne: false
+            referencedRelation: "codigo_etapas"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       codigo_etapas: {
         Row: {
           id: string
@@ -18236,6 +18290,7 @@ export type Database = {
           p_area: string | null
           p_inicio_plan: string | null
           p_fin_plan: string | null
+          p_motivo: string | null
         }
         Returns: string
       }
@@ -22516,6 +22571,21 @@ export type Database = {
           avance: number | null
           ultima_fecha: string | null
           reportes: number | null
+        }[]
+      }
+      tiempos_de_entrega_cambios_de_fecha: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          etapa_id: string | null
+          inicio_antes: string | null
+          inicio_despues: string | null
+          fin_antes: string | null
+          fin_despues: string | null
+          motivo: string | null
+          puesto: string | null
+          cambiado_en: string | null
         }[]
       }
       tiempos_de_entrega_codigos: {

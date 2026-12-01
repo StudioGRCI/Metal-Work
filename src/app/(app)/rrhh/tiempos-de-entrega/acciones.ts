@@ -73,12 +73,14 @@ const ETAPA = z.object({
   area: z.guid(),
   inicio_plan: FECHA,
   fin_plan: FECHA,
+  motivo: z.string().trim().max(500).nullable(),
 })
 
 /**
  * Agregar una etapa al código (al final) o corregir su nombre, su área y sus
- * fechas. La fecha comprometida se puede mover: la base guarda la primera y le
- * avisa al área.
+ * fechas. Mover una fecha ya puesta pide el motivo, como la fecha de entrega de
+ * la OT: la base lo exige, guarda la primera fecha y el historial, y le avisa al
+ * área con el motivo.
  */
 export async function guardarEtapa(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -90,6 +92,7 @@ export async function guardarEtapa(_previo: unknown, formulario: FormData): Prom
     area: formulario.get('area'),
     inicio_plan: formulario.get('inicio_plan'),
     fin_plan: formulario.get('fin_plan'),
+    motivo: opcional(formulario.get('motivo')),
   })
   if (!datos.success) {
     const campo = datos.error.issues[0]?.path[0]
@@ -102,7 +105,9 @@ export async function guardarEtapa(_previo: unknown, formulario: FormData): Prom
             ? 'Elige el área que hace la etapa.'
             : campo === 'inicio_plan' || campo === 'fin_plan'
               ? 'Revisa las fechas de la etapa.'
-              : NO_SE_RECONOCE,
+              : campo === 'motivo'
+                ? 'El motivo del cambio puede tener hasta 500 letras.'
+                : NO_SE_RECONOCE,
     }
   }
   if (!datos.data.id && !datos.data.codigo) return { ok: false, error: 'No se reconoce el código interno. Recarga la pantalla.' }
@@ -118,12 +123,13 @@ export async function guardarEtapa(_previo: unknown, formulario: FormData): Prom
     p_area: datos.data.area,
     p_inicio_plan: inicio_plan as string,
     p_fin_plan: fin_plan as string,
+    p_motivo: datos.data.motivo as string,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   repintar()
   return {
     ok: true,
-    mensaje: datos.data.id ? 'Etapa corregida. Si cambió la fecha o el área, al área le llegó el aviso.' : 'Etapa agregada al final. Al área le llegó el aviso.',
+    mensaje: datos.data.id ? 'Etapa guardada. Si cambió la fecha o el área, al área le llegó el aviso.' : 'Etapa agregada al final. Al área le llegó el aviso.',
   }
 }
 

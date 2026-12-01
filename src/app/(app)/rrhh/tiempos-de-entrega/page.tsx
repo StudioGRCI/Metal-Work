@@ -21,18 +21,21 @@ export const metadata = { title: 'Tiempos de entrega' }
 const POR_PAGINA = 50
 
 const AYUDA =
-  'Cada código interno que todavía no se entrega, con la fecha de entrega al cliente de su OT, la etapa en que va y su semáforo: rojo si una etapa o la entrega ya venció, ámbar si vence hoy o en 3 días hábiles o menos, verde si va a tiempo. Las fechas de cada etapa las pone Diseño y las marca el supervisor del área; aquí se consultan. Cada día laborable a las 7:00 a. m. el sistema avisa en la campana a Recursos Humanos y al supervisor del área cuando una etapa pasa a ámbar y cuando vence, y la recuerda cada 2 días hábiles mientras siga vencida; a Gerencia, cuando vence y con un resumen los lunes. La fecha de entrega al cliente avisa igual a Recursos Humanos, y a Gerencia cuando vence. El código cuya única OT se anuló sale del tablero.'
+  'Cada código interno que todavía no se entrega, con la fecha de entrega al cliente de su OT, la etapa en que va y su semáforo: rojo si una etapa o la entrega ya venció, ámbar si vence hoy o en 3 días hábiles o menos, verde si va a tiempo. Las etapas de cada código las reparte Recursos Humanos, una por área con su fecha comprometida, desde el código; el supervisor del área las parte en subetapas y marca cuándo empezó y terminó. Cada día laborable a las 7:00 a. m. el sistema avisa en la campana a Recursos Humanos y al supervisor del área cuando una etapa pasa a ámbar y cuando vence, y la recuerda cada 2 días hábiles mientras siga vencida; a Gerencia, cuando vence y con un resumen los lunes. La fecha de entrega al cliente avisa igual a Recursos Humanos, y a Gerencia cuando vence. El código cuya única OT se anuló sale del tablero.'
 
 /**
  * El tablero de tiempos de entrega que lleva Recursos Humanos (DKS,
- * 2026-11-25): un renglón por código sin entregar, lo vencido primero. Solo
- * lectura; el semáforo lo decide la base con días hábiles.
+ * 2026-11-25): un renglón por código sin entregar, lo vencido primero. Al
+ * abrir un código, Recursos Humanos reparte sus etapas por área (migración
+ * 20261201300000); el semáforo lo decide la base con días hábiles.
  */
 export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps<'/rrhh/tiempos-de-entrega'>) {
   await exigirPermiso('rrhh.tiempos_entrega')
   const params = await searchParams
   const q = typeof params.q === 'string' ? params.q.trim() : ''
   const filtro = FILTROS_DE_TIEMPOS.find((f) => f.valor === params.ver) ?? null
+  // Lo que le falta repartir a Recursos Humanos: códigos que todavía no tienen etapas.
+  const soloSinEtapas = params.ver === 'sin-etapas'
   const areaPedida = typeof params.area === 'string' ? params.area : ''
 
   const [todos, revision] = await Promise.all([codigosConTiempos(), ultimaRevisionDeAvisos()])
@@ -55,7 +58,7 @@ export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps
   const areas = [...new Set(buscados.map((c) => c.area_en_curso).filter((a): a is string => Boolean(a)))].sort((a, b) => a.localeCompare(b))
   const area = areas.includes(areaPedida) ? areaPedida : ''
   const delArea = area ? buscados.filter((c) => c.area_en_curso === area) : buscados
-  const codigos = filtro ? delArea.filter((c) => c.semaforo === filtro.semaforo) : delArea
+  const codigos = soloSinEtapas ? delArea.filter((c) => c.etapas === 0) : filtro ? delArea.filter((c) => c.semaforo === filtro.semaforo) : delArea
   const cuantos = (semaforo: string) => delArea.filter((c) => c.semaforo === semaforo).length
   const paginas = Math.max(1, Math.ceil(codigos.length / POR_PAGINA))
   const pagina = Math.min(Math.max(1, Math.trunc(Number(params.pagina)) || 1), paginas)
@@ -111,7 +114,7 @@ export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps
             href={ver('por-vencer')}
           />
           <Indicador titulo="A tiempo" valor={String(cuantos('VERDE'))} tono={cuantos('VERDE') > 0 ? 'exito' : 'neutro'} pie="Más de 3 días hábiles" href={ver('a-tiempo')} />
-          <Indicador titulo="Sin fechas" valor={String(cuantos('SIN_FECHA'))} pie="Falta la de la OT o las de Diseño" href={ver('sin-fechas')} />
+          <Indicador titulo="Sin fechas" valor={String(cuantos('SIN_FECHA'))} pie="Falta la de la OT o la de las etapas" href={ver('sin-fechas')} />
         </div>
       )}
 
@@ -121,11 +124,12 @@ export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps
           ruta={RUTA_TIEMPOS}
           clave="ver"
           params={params}
-          activo={filtro?.valor ?? null}
-          etiqueta="Qué códigos mostrar según su semáforo"
+          activo={soloSinEtapas ? 'sin-etapas' : (filtro?.valor ?? null)}
+          etiqueta="Qué códigos mostrar según su semáforo o si faltan sus etapas"
           opciones={[
             { valor: null, etiqueta: `Todos (${delArea.length})` },
             ...FILTROS_DE_TIEMPOS.map((f) => ({ valor: f.valor, etiqueta: `${f.etiqueta} (${cuantos(f.semaforo)})` })),
+            { valor: 'sin-etapas', etiqueta: `Sin etapas (${delArea.filter((c) => c.etapas === 0).length})` },
           ]}
         />
         {areas.length > 1 && (
@@ -214,7 +218,7 @@ function Fila({ c, hoy }: { c: CodigoConTiempos; hoy: string }) {
         </p>
         <p className="text-xs text-texto">
           {c.etapas === 0 ? (
-            <span className="text-texto-suave">Sin etapas cargadas</span>
+            <span className="text-texto-suave">Sin etapas: Recursos Humanos las reparte al abrir el código</span>
           ) : (
             <>
               <span className="tabular">

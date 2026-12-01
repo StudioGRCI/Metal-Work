@@ -19,11 +19,49 @@
 --   * El supervisor ya no crea etapas sueltas de su área: solo subetapas.
 --   * Cada etapa guarda su primera fecha comprometida (`fin_plan_inicial`):
 --     si la fecha se mueve, se ve de cuál a cuál.
---   * Al supervisor del área le llega un aviso cuando Recursos Humanos le da
---     una etapa o le mueve la fecha.
+--   * Mover una fecha que ya estaba puesta pide el motivo, como la fecha de
+--     entrega de la OT, y cada cambio queda en `codigo_etapa_cambios_de_fecha`
+--     con quién y cuándo.
+--   * Al área le llega un aviso cuando Recursos Humanos le da una etapa, le
+--     mueve una fecha, se la pasa a otra área o se la quita. A Diseño, por
+--     `avisar_a_diseno`; a las demás, a su supervisor.
+--   * Diseño marca solo la etapa de su propia área (si Recursos Humanos le da
+--     una): es su trabajo, y nadie más la puede marcar. Las de las otras áreas
+--     las consulta.
+--   * El administrador mira: ni arma, ni mueve, ni quita etapas de Recursos
+--     Humanos (como todo lo de RR. HH., migración 20261020167000).
 --
--- En producción no había ninguna etapa cargada al aplicarla (2026-12-01): no
--- cambia de dueño nada que ya exista.
+-- En producción no había ninguna etapa cargada al aplicarla (0 filas el
+-- 2026-12-01, contado por la Management API): no cambia de dueño nada que ya
+-- exista. Las funciones que se reescriben enteras se comparan antes con el
+-- texto que el repositorio conoce.
+
+do $$
+declare
+  v_esperado constant jsonb := jsonb_build_object(
+    'puede_tocar_etapa', '03cbafa7983fb65663c53fc687cc15d1',
+    'guardar_etapa_codigo', 'be6aa867bebf9e2a72ccae1364d060f4',
+    'par_de_etapas_codigo', '645a72a6152fd35efa0303de52c0fc9b',
+    'guardar_etapa_de_area', 'f815d3166913aa9bf30fdda7ae052717',
+    'mover_etapa_codigo', 'b5d29bc3b434f2328b6ffdaa803aa3f0',
+    'quitar_etapa_codigo', '6e446530e547015d2ae17733baaa1a9d',
+    'marcar_etapa_codigo', '3cb04259291d2917b98e4cea38f1f7e3');
+  f record;
+begin
+  for f in select p.proname, md5(replace(p.prosrc, E'\r', '')) as huella
+             from pg_proc p
+            where p.pronamespace = 'public'::regnamespace
+              and p.proname in (select jsonb_object_keys(v_esperado)) loop
+    -- Volver a correr la migración encuentra su propio texto: el comentario
+    -- `rrhh-arma-etapas-2026-12-01` que lleva cada una lo deja pasar.
+    if f.huella <> v_esperado->>f.proname
+       and not exists (select 1 from pg_proc p where p.proname = f.proname and p.pronamespace = 'public'::regnamespace
+                          and p.prosrc like '%rrhh-arma-etapas-2026-12-01%') then
+      raise exception 'La función % de producción no es la que conoce el repositorio (huella %): revisarla antes de reescribirla.',
+        f.proname, f.huella;
+    end if;
+  end loop;
+end $$;
 
 -- 1. La primera fecha comprometida ---------------------------------------------
 alter table public.codigo_etapas add column if not exists fin_plan_inicial date;
@@ -60,6 +98,51 @@ begin
    where fin_plan_inicial is null and fin_plan is not null;
 end $$;
 
+-- Cada cambio de una fecha ya puesta, con su motivo: como la fecha de entrega
+-- de la OT, se mueve con un porqué y queda quién y cuándo. Solo la escribe
+-- `guardar_etapa_codigo`; se lee por `tiempos_de_entrega_cambios_de_fecha`.
+create table if not exists public.codigo_etapa_cambios_de_fecha (
+  id              uuid primary key default gen_random_uuid(),
+  etapa_id        uuid not null references public.codigo_etapas(id),
+  inicio_antes    date,
+  inicio_despues  date,
+  fin_antes       date,
+  fin_despues     date,
+  motivo          text not null check (char_length(motivo) between 5 and 500),
+  cambiado_por    uuid references public.usuarios(id),
+  cambiado_en     timestamptz not null default now(),
+  actualizado_en  timestamptz not null default now()
+);
+-- (a) ningún índice empieza por etapa_id, y (b) la pantalla lee por etapa.
+create index if not exists ix_codigo_etapa_cambios_de_fecha_etapa on public.codigo_etapa_cambios_de_fecha (etapa_id, cambiado_en);
+comment on table public.codigo_etapa_cambios_de_fecha is
+  'Cada vez que Recursos Humanos mueve una fecha ya puesta de una etapa: de cuál a cuál, el motivo, quién y cuándo. No se corrige ni se borra.';
+alter table public.codigo_etapa_cambios_de_fecha enable row level security;
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'codigo_etapa_cambios_de_fecha' and policyname = 'ver_cambios_de_fecha') then
+    create policy ver_cambios_de_fecha on public.codigo_etapa_cambios_de_fecha for select to authenticated
+      using ((select public.tiene_permiso('rrhh.tiempos_entrega')) or (select public.puede_ver_codigos_de_diseno()));
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'codigo_etapa_cambios_de_fecha' and policyname = 'nadie_escribe_cambios_de_fecha') then
+    create policy nadie_escribe_cambios_de_fecha on public.codigo_etapa_cambios_de_fecha for insert to authenticated with check (false);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'codigo_etapa_cambios_de_fecha' and policyname = 'nadie_corrige_cambios_de_fecha') then
+    create policy nadie_corrige_cambios_de_fecha on public.codigo_etapa_cambios_de_fecha for update to authenticated using (false);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'codigo_etapa_cambios_de_fecha' and policyname = 'nadie_borra_cambios_de_fecha') then
+    create policy nadie_borra_cambios_de_fecha on public.codigo_etapa_cambios_de_fecha for delete to authenticated using (false);
+  end if;
+end $$;
+revoke all on public.codigo_etapa_cambios_de_fecha from public, anon, authenticated;
+grant select on public.codigo_etapa_cambios_de_fecha to authenticated;
+do $$
+begin
+  perform public.activar_timestamps('codigo_etapa_cambios_de_fecha');
+  perform public.activar_auditoria('codigo_etapa_cambios_de_fecha');
+  perform public.activar_registro_de_prueba('codigo_etapa_cambios_de_fecha');
+end $$;
+
 -- 2. El aviso al área ---------------------------------------------------------------
 -- A los supervisores del área de la etapa (y a quien supervisa todas), con el
 -- enlace a su bandeja de Planos y etapas.
@@ -76,6 +159,12 @@ begin
   if p_area is null then
     return 0;
   end if;
+  -- La etapa de Diseño la lleva Diseño: no tiene supervisor de área.
+  if exists (select 1 from public.areas a where a.id = p_area and a.codigo = 'DIS') then
+    perform public.avisar_a_diseno(p_titulo, p_cuerpo,
+      '/diseno/codigo?codigo=' || replace(replace(p_codigo, '/', '%2F'), ' ', '+') || '&vista=etapas', 'codigo_etapas', p_etapa);
+    return 1;
+  end if;
   insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id, creado_en)
   select u.id, p_titulo, p_cuerpo, '/planos?q=' || v_codigo, 'codigo_etapas', p_etapa, clock_timestamp()
     from public.usuarios u
@@ -89,7 +178,7 @@ begin
 end;
 $$;
 comment on function public.avisar_area_de_la_etapa(uuid, text, text, text, uuid) is
-  'Avisa a los supervisores del área (y a quien supervisa todas) que Recursos Humanos le dio una etapa o le movió la fecha. Interna.';
+  'Avisa al área de la etapa lo que Recursos Humanos hizo con ella: a sus supervisores (y a quien supervisa todas), o a Diseño si es suya. Interna.';
 revoke all on function public.avisar_area_de_la_etapa(uuid, text, text, text, uuid) from public, anon, authenticated;
 
 -- 3. Quién toca cada etapa ------------------------------------------------------
@@ -101,14 +190,19 @@ language sql
 stable security definer
 set search_path to 'public'
 as $$
-  select public.usuario_actual() is null or public.es_admin()
-      or (not p_etapa.de_area and p_etapa.padre_id is null and public.tiene_permiso('rrhh.tiempos_entrega_asignar'))
-      or (p_etapa.de_area and public.tiene_permiso('codigos_internos.area') and p_etapa.area_id is not null
-          and public.puede_hoja_de_area(p_etapa.area_id));
+  -- rrhh-arma-etapas-2026-12-01
+  -- Lo de Recursos Humanos lo cambia Recursos Humanos: el administrador mira.
+  select public.usuario_actual() is null
+      or (not p_etapa.de_area and p_etapa.padre_id is null and not public.es_admin()
+          and public.tiene_permiso('rrhh.tiempos_entrega_asignar'))
+      or (p_etapa.de_area and (public.es_admin() or (public.tiene_permiso('codigos_internos.area') and p_etapa.area_id is not null
+          and public.puede_hoja_de_area(p_etapa.area_id))));
 $$;
 
 -- 4. Agregar o corregir una etapa: Recursos Humanos ------------------------------
-create or replace function public.guardar_etapa_codigo(p_id uuid, p_codigo text, p_nombre text, p_area uuid, p_inicio_plan date, p_fin_plan date)
+-- Mover una fecha que ya estaba puesta pide el motivo y queda en el historial.
+create or replace function public.guardar_etapa_codigo(p_id uuid, p_codigo text, p_nombre text, p_area uuid, p_inicio_plan date,
+                                                       p_fin_plan date, p_motivo text)
 returns uuid
 language plpgsql
 security definer
@@ -120,8 +214,12 @@ declare
   v_codigo text;
   v_etapa  public.codigo_etapas%rowtype;
   v_nombre text := regexp_replace(btrim(coalesce(p_nombre, '')), '\s+', ' ', 'g');
+  v_motivo text := nullif(regexp_replace(btrim(coalesce(p_motivo, '')), '\s+', ' ', 'g'), '');
   v_area   text;
+  v_antes  text;
   v_id     uuid;
+  v_mueve  boolean;
+  v_fechas text;
 begin
   perform public.exigir_permiso_del_puesto('rrhh.tiempos_entrega_asignar');
   if p_id is not null then
@@ -150,6 +248,9 @@ begin
   if p_inicio_plan is not null and p_fin_plan is not null and p_fin_plan < p_inicio_plan then
     raise exception 'La fecha comprometida no puede ser anterior al inicio de la etapa.' using errcode = 'check_violation';
   end if;
+  if char_length(coalesce(v_motivo, '')) > 500 then
+    raise exception 'El motivo va hasta 500 caracteres.' using errcode = 'check_violation';
+  end if;
 
   if p_id is null then
     perform pg_advisory_xact_lock(hashtext('codigo_etapas:' || v_codigo));
@@ -175,6 +276,12 @@ begin
      and exists (select 1 from public.codigo_etapas s where s.padre_id = p_id and s.quitada_en is null) then
     raise exception 'La etapa «%» ya tiene subetapas de su área: no se cambia de área.', v_etapa.nombre using errcode = 'check_violation';
   end if;
+  -- Mover una fecha que ya estaba puesta es como mover la de entrega de la OT: con su porqué.
+  v_mueve := (v_etapa.inicio_plan is not null and p_inicio_plan is distinct from v_etapa.inicio_plan)
+          or (v_etapa.fin_plan is not null and p_fin_plan is distinct from v_etapa.fin_plan);
+  if v_mueve and char_length(coalesce(v_motivo, '')) < 5 then
+    raise exception 'Escribe por qué se mueve la fecha de «%».', v_etapa.nombre using errcode = 'check_violation';
+  end if;
 
   -- La que había agregado un área antes de este cambio pasa a Recursos Humanos al corregirla.
   update public.codigo_etapas
@@ -183,33 +290,62 @@ begin
    where id = p_id
   returning id into v_id;
 
+  if p_inicio_plan is distinct from v_etapa.inicio_plan or p_fin_plan is distinct from v_etapa.fin_plan then
+    if v_mueve then
+      insert into public.codigo_etapa_cambios_de_fecha (etapa_id, inicio_antes, inicio_despues, fin_antes, fin_despues, motivo, cambiado_por)
+      values (p_id, v_etapa.inicio_plan, p_inicio_plan, v_etapa.fin_plan, p_fin_plan, v_motivo, v_yo);
+    end if;
+  end if;
+
   if p_area is distinct from v_etapa.area_id then
+    select a.nombre into v_antes from public.areas a where a.id = v_etapa.area_id;
+    perform public.avisar_area_de_la_etapa(v_etapa.area_id, v_codigo,
+      'Etapa que pasó a otra área: ' || v_etapa.nombre,
+      'Recursos Humanos le pasó la etapa «' || v_etapa.nombre || '» de ' || v_codigo || ' a ' || v_area
+        || '. Ya no la lleva ' || coalesce(v_antes, 'tu área') || '.',
+      v_id);
     perform public.avisar_area_de_la_etapa(p_area, v_codigo,
       'Etapa nueva para tu área: ' || v_nombre,
       'Recursos Humanos le pasó a ' || v_area || ' la etapa «' || v_nombre || '» de ' || v_codigo
         || coalesce(', comprometida para el ' || to_char(p_fin_plan, 'DD/MM/YYYY'), ', todavía sin fecha comprometida') || '.',
       v_id);
-  elsif p_fin_plan is distinct from v_etapa.fin_plan then
-    perform public.avisar_area_de_la_etapa(p_area, v_codigo,
-      case when v_etapa.fin_plan is null then 'Fecha para ' else 'Cambió la fecha de ' end || v_nombre,
-      case
-        when v_etapa.fin_plan is null then
-          'Recursos Humanos le puso a «' || v_nombre || '» de ' || v_codigo || ' su fecha comprometida: el '
-            || to_char(p_fin_plan, 'DD/MM/YYYY') || '.'
-        when p_fin_plan is null then
-          'Recursos Humanos le quitó la fecha comprometida a «' || v_nombre || '» de ' || v_codigo
-            || ' (era el ' || to_char(v_etapa.fin_plan, 'DD/MM/YYYY') || ').'
-        else
-          'Recursos Humanos movió la fecha comprometida de «' || v_nombre || '» de ' || v_codigo || ' del '
-            || to_char(v_etapa.fin_plan, 'DD/MM/YYYY') || ' al ' || to_char(p_fin_plan, 'DD/MM/YYYY') || '.'
+  elsif p_fin_plan is distinct from v_etapa.fin_plan or p_inicio_plan is distinct from v_etapa.inicio_plan then
+    v_fechas := concat_ws(' y ',
+      case when p_inicio_plan is distinct from v_etapa.inicio_plan then
+        'el inicio ' || case when v_etapa.inicio_plan is null then 'queda el ' || to_char(p_inicio_plan, 'DD/MM/YYYY')
+                             when p_inicio_plan is null then 'ya no tiene fecha (era el ' || to_char(v_etapa.inicio_plan, 'DD/MM/YYYY') || ')'
+                             else 'pasa del ' || to_char(v_etapa.inicio_plan, 'DD/MM/YYYY') || ' al ' || to_char(p_inicio_plan, 'DD/MM/YYYY') end
       end,
+      case when p_fin_plan is distinct from v_etapa.fin_plan then
+        'la fecha comprometida ' || case when v_etapa.fin_plan is null then 'queda el ' || to_char(p_fin_plan, 'DD/MM/YYYY')
+                                         when p_fin_plan is null then 'ya no tiene fecha (era el ' || to_char(v_etapa.fin_plan, 'DD/MM/YYYY') || ')'
+                                         else 'pasa del ' || to_char(v_etapa.fin_plan, 'DD/MM/YYYY') || ' al ' || to_char(p_fin_plan, 'DD/MM/YYYY') end
+      end);
+    perform public.avisar_area_de_la_etapa(p_area, v_codigo,
+      case when v_mueve then 'Cambió la fecha de ' else 'Fecha para ' end || v_nombre,
+      'En «' || v_nombre || '» de ' || v_codigo || ', ' || v_fechas || '.' || coalesce(' Motivo: ' || v_motivo, ''),
       v_id);
   end if;
   return v_id;
 end;
 $$;
+comment on function public.guardar_etapa_codigo(uuid, text, text, uuid, date, date, text) is
+  'Recursos Humanos agrega (p_id vacío) o corrige una etapa de arriba de un código interno: nombre, área, inicio y fecha comprometida. Mover una fecha ya puesta pide el motivo y queda en codigo_etapa_cambios_de_fecha. Avisa al área. Exige rrhh.tiempos_entrega_asignar.';
+revoke all on function public.guardar_etapa_codigo(uuid, text, text, uuid, date, date, text) from public, anon;
+grant execute on function public.guardar_etapa_codigo(uuid, text, text, uuid, date, date, text) to authenticated;
+
+-- La de seis datos, para lo que la llamaba antes: sin motivo, no mueve una fecha ya puesta.
+create or replace function public.guardar_etapa_codigo(p_id uuid, p_codigo text, p_nombre text, p_area uuid, p_inicio_plan date, p_fin_plan date)
+returns uuid
+language sql
+security definer
+set search_path to 'public'
+as $$
+  -- rrhh-arma-etapas-2026-12-01
+  select public.guardar_etapa_codigo(p_id, p_codigo, p_nombre, p_area, p_inicio_plan, p_fin_plan, null::text);
+$$;
 comment on function public.guardar_etapa_codigo(uuid, text, text, uuid, date, date) is
-  'Recursos Humanos agrega (p_id vacío) o corrige una etapa de arriba de un código interno: nombre, área, inicio y fecha comprometida. Avisa al área. Exige rrhh.tiempos_entrega_asignar.';
+  'La misma de siete datos, sin motivo: agrega o corrige sin mover una fecha ya puesta. Exige rrhh.tiempos_entrega_asignar.';
 revoke all on function public.guardar_etapa_codigo(uuid, text, text, uuid, date, date) from public, anon;
 grant execute on function public.guardar_etapa_codigo(uuid, text, text, uuid, date, date) to authenticated;
 
@@ -409,6 +545,13 @@ begin
       using errcode = 'check_violation';
   end if;
   update public.codigo_etapas set quitada_en = now(), quitada_por = public.usuario_actual() where id = p_id;
+  -- La etapa de arriba que quita Recursos Humanos: el área deja de esperarla.
+  if not v_etapa.de_area and v_etapa.padre_id is null then
+    perform public.avisar_area_de_la_etapa(v_etapa.area_id, v_etapa.codigo_interno,
+      'Etapa quitada: ' || v_etapa.nombre,
+      'Recursos Humanos quitó la etapa «' || v_etapa.nombre || '» de ' || v_etapa.codigo_interno || '. Queda en el historial.',
+      p_id);
+  end if;
   return p_id;
 end;
 $$;
@@ -436,6 +579,33 @@ comment on function public.tiempos_de_entrega_primera_fecha(text) is
 revoke all on function public.tiempos_de_entrega_primera_fecha(text) from public, anon;
 grant execute on function public.tiempos_de_entrega_primera_fecha(text) to authenticated;
 
+-- Cada cambio de fecha de las etapas del código, con su motivo y el puesto de
+-- quien lo hizo (nunca su nombre), lo último primero.
+create or replace function public.tiempos_de_entrega_cambios_de_fecha(p_codigo text)
+returns table (etapa_id uuid, inicio_antes date, inicio_despues date, fin_antes date, fin_despues date, motivo text,
+               puesto text, cambiado_en timestamptz)
+language plpgsql
+stable security definer
+set search_path to 'public'
+as $$
+begin
+  perform public.exigir_ver_tiempos_de_entrega();
+  return query
+    select c.etapa_id, c.inicio_antes, c.inicio_despues, c.fin_antes, c.fin_despues, c.motivo,
+           coalesce(r.nombre, 'Recursos Humanos')::text, c.cambiado_en
+      from public.codigo_etapa_cambios_de_fecha c
+      join public.codigo_etapas e on e.id = c.etapa_id
+      left join public.usuarios u on u.id = c.cambiado_por
+      left join public.roles r on r.id = u.rol_id
+     where e.codigo_interno = public.normalizar_codigo_interno(p_codigo)
+     order by c.cambiado_en desc;
+end;
+$$;
+comment on function public.tiempos_de_entrega_cambios_de_fecha(text) is
+  'Los cambios de fecha de las etapas de un código, con su motivo y el puesto de quien los hizo. Exige rrhh.tiempos_entrega.';
+revoke all on function public.tiempos_de_entrega_cambios_de_fecha(text) from public, anon;
+grant execute on function public.tiempos_de_entrega_cambios_de_fecha(text) to authenticated;
+
 -- 8. Solo a un área que tenga quien marque su avance ----------------------------
 -- Una etapa la marca el supervisor de su área (o quien supervisa todas), y la de
 -- Diseño, Diseño. A un área sin nadie así (Calidad, Administración hoy) la etapa
@@ -453,11 +623,14 @@ as $$
             where u.activo
               and exists (select 1 from public.roles_permisos rp where rp.rol_id = u.rol_id and rp.permiso_codigo = 'codigos_internos.area')
               and (u.area_id = p_area
-                   or exists (select 1 from public.roles_permisos rp where rp.rol_id = u.rol_id and rp.permiso_codigo = 'produccion.cualquier_area'))
+                   -- Quien supervisa todas cubre las del taller, no las oficinas
+                   -- (Tesorería, Gerencia): ahí no hay avance que marcar.
+                   or (exists (select 1 from public.roles_permisos rp where rp.rol_id = u.rol_id and rp.permiso_codigo = 'produccion.cualquier_area')
+                       and exists (select 1 from public.areas x where x.id = p_area and x.activo and not x.es_oficina)))
          );
 $$;
 comment on function public.area_con_quien_marque(uuid) is
-  'Si el área tiene quien marque el avance de sus etapas: Diseño, o un supervisor activo de esa área (o de todas). Interna.';
+  'Si el área tiene quien marque el avance de sus etapas: Diseño, o un supervisor activo de esa área (o de todas las del taller). Interna.';
 revoke all on function public.area_con_quien_marque(uuid) from public, anon, authenticated;
 
 -- Las áreas que Recursos Humanos puede elegir al repartir.
@@ -563,6 +736,9 @@ begin
         coalesce(v_area, 'El área') || ' la marcó terminada el ' || to_char(p_fecha, 'DD/MM/YYYY') || '.',
         '/diseno/codigo?codigo=' || replace(replace(v_etapa.codigo_interno, '/', '%2F'), ' ', '+') || '&vista=etapas',
         'codigo_etapas', p_id);
+    end if;
+    -- Recursos Humanos lleva los tiempos de las etapas que repartió, no de cada subetapa.
+    if not v_sin_sesion and v_etapa.padre_id is null then
       perform public.avisar_a_permiso('rrhh.tiempos_entrega_asignar',
         'Etapa terminada: ' || v_etapa.nombre || ' de ' || v_etapa.codigo_interno,
         coalesce(v_area, 'El área') || ' la marcó terminada el ' || to_char(p_fecha, 'DD/MM/YYYY')
@@ -589,3 +765,11 @@ begin
      set descripcion = 'Ver los planos de su área y las etapas que Recursos Humanos le dio en cada código interno, marcar el plano recibido, partir la etapa en subetapas y marcarla empezada o terminada'
    where codigo = 'codigos_internos.area';
 end $$;
+
+-- 11. Lo que dice cada objeto -------------------------------------------------------
+comment on table public.codigo_etapas is
+  'Las etapas de la unidad de un código interno, una por área, con su inicio, la fecha comprometida y las reales. Las reparte Recursos Humanos; el supervisor del área las parte en subetapas y las marca (la de Diseño, Diseño). Se quitan, no se borran.';
+comment on function public.guardar_etapa_de_area(uuid, text, uuid, uuid, text, date, date) is
+  'El supervisor de un área agrega una subetapa debajo de una etapa de su área (p_padre) o corrige una que su área agregó (p_id). Las etapas de arriba las reparte Recursos Humanos. Exige codigos_internos.area.';
+comment on function public.marcar_etapa_codigo(uuid, text, date, text) is
+  'Marca que una etapa de un código interno empezó (INICIO), terminó (FIN, con nota si va tarde) o se reabre (REABRIR, con nota). El supervisor del área de la etapa (codigos_internos.area); Diseño, solo la de su área.';

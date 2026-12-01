@@ -73,8 +73,22 @@ select set_config('prueba.e2', public.guardar_etapa_codigo(null, current_setting
   pg_temp.dia(10), pg_temp.dia(15))::text, true);
 select set_config('prueba.e3', public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Planos de taller', pg_temp.id('dis'),
   null, pg_temp.dia(3))::text, true);
--- Mueve la fecha comprometida, como una fecha de entrega.
-select public.guardar_etapa_codigo(pg_temp.id('e1'), null, 'Armado de chasis', pg_temp.id('mtz'), pg_temp.dia(0), pg_temp.dia(14));
+-- Mueve la fecha comprometida, como una fecha de entrega: con su motivo.
+select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.id('e1'), null, 'Armado de chasis', pg_temp.id('mtz'), pg_temp.dia(0), pg_temp.dia(14), null)$q$,
+  'mover una fecha ya puesta pide el motivo', 'Escribe por qué');
+select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.id('e1'), null, 'Armado de chasis', pg_temp.id('mtz'), pg_temp.dia(0), pg_temp.dia(14))$q$,
+  'ni por la de seis datos', 'Escribe por qué');
+select public.guardar_etapa_codigo(pg_temp.id('e1'), null, 'Armado de chasis', pg_temp.id('mtz'), pg_temp.dia(0), pg_temp.dia(14),
+  'Falta la plancha de 6 mm');
+-- Poner por primera vez la fecha que faltaba no pide motivo.
+select public.guardar_etapa_codigo(pg_temp.id('e3'), null, 'Planos de taller', pg_temp.id('dis'), pg_temp.dia(0), pg_temp.dia(3), null);
+select test.afirmar(
+  (select count(*) = 1 and bool_and(fin_antes = pg_temp.dia(10) and fin_despues = pg_temp.dia(14) and motivo = 'Falta la plancha de 6 mm'
+                                     and puesto is not null)
+     from public.tiempos_de_entrega_cambios_de_fecha(current_setting('prueba.codigo'))),
+  'el cambio queda en el historial con su motivo y el puesto; poner la primera fecha no cuenta como cambio');
+select test.debe_fallar($q$insert into public.codigo_etapa_cambios_de_fecha (etapa_id, motivo) values (pg_temp.id('e1'), 'a mano')$q$,
+  'el historial no se escribe a mano', 'permission denied');
 select test.afirmar(
   (select fin_plan_inicial from public.tiempos_de_entrega_primera_fecha(current_setting('prueba.codigo')) where etapa_id = pg_temp.id('e1'))
     = pg_temp.dia(10),
@@ -93,8 +107,14 @@ select test.afirmar(
   pg_temp.avisos('supervisor_mtz', 'e1', 'Etapa nueva para tu área') = 1
   and pg_temp.avisos('supervisor_mtz', 'e1', 'Cambió la fecha') = 1
   and pg_temp.avisos('supervisor_acb', 'e2', 'Etapa nueva para tu área') = 1
-  and pg_temp.avisos('recursos_humanos_rrh', 'e1', 'Etapa nueva') = 0,
-  'al área le llega la etapa nueva y el cambio de fecha; a quien la reparte, no');
+  and pg_temp.avisos('recursos_humanos_rrh', 'e1', 'Etapa nueva') = 0
+  and (select count(*) from public.notificaciones where origen_id = pg_temp.id('e1') and titulo like 'Cambió la fecha%'
+         and cuerpo like '%Motivo: Falta la plancha de 6 mm%') >= 1,
+  'al área le llega la etapa nueva y el cambio de fecha con su motivo; a quien la reparte, no');
+select test.afirmar(
+  (select count(*) from public.notificaciones n join public.usuarios u on u.id = n.usuario_id join public.roles r on r.id = u.rol_id
+    where n.origen_id = pg_temp.id('e3') and n.titulo like 'Etapa nueva para tu área%' and r.codigo in ('DISENO', 'DISENO_LIDER')) >= 1,
+  'la etapa de Diseño le avisa a Diseño');
 
 -- ============================================ 2. Diseño y Gerencia consultan
 select pg_temp.como('diseno_dis');
@@ -150,7 +170,23 @@ select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.id('e3'), 
   'la fecha de una etapa terminada ya no se mueve', 'terminó');
 select public.quitar_etapa_codigo(pg_temp.id('e2'));
 reset role;
+select test.afirmar(pg_temp.avisos('supervisor_acb', 'e2', 'Etapa quitada') = 1, 'al área le llega que se quitó su etapa');
 select test.afirmar((select quitada_en is not null and quitada_por = pg_temp.id('recursos_humanos_rrh') from public.codigo_etapas where id = pg_temp.id('e2')),
   'la etapa quitada queda con quién la quitó');
+
+-- El administrador mira: no mueve ni quita lo de Recursos Humanos.
+do $$
+declare v_id uuid := gen_random_uuid();
+begin
+  insert into auth.users (id, email) values (v_id, 'admin.525@prueba.local');
+  insert into public.usuarios (id, nombres, apellidos, correo, rol_id)
+  select v_id, 'ADMIN', 'Check 525', 'admin.525@prueba.local', r.id from public.roles r where r.codigo = 'ADMIN';
+  perform set_config('prueba.admin', v_id::text, true);
+end $$;
+select pg_temp.como('admin');
+set local role authenticated;
+select test.debe_fallar($q$select public.quitar_etapa_codigo(pg_temp.id('e3'))$q$, 'el administrador no quita la etapa', 'Recursos Humanos');
+select test.debe_fallar($q$select public.mover_etapa_codigo(pg_temp.id('e3'), true)$q$, 'ni la mueve', 'Recursos Humanos');
+reset role;
 
 rollback;
