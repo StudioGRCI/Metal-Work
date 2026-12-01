@@ -29,9 +29,13 @@ export const SENTIDO_META: Record<SentidoMeta, string> = {
   MENOS: 'No pasar de la meta',
 }
 
-/** Gerencia General aprueba los informes y TI / Soporte es la cuenta del administrador: gemelo de `area_tiene_objetivos`. */
+/**
+ * Gerencia General aprueba los informes, TI / Soporte es la cuenta del
+ * administrador y Servicios de apoyo es la bolsa de los RQ, sin jefe que
+ * informe: gemelo de `area_tiene_objetivos`.
+ */
 export function areaTieneObjetivos(codigo: string): boolean {
-  return !['GGE', 'TIC'].includes(codigo.trim().toUpperCase())
+  return !['GGE', 'TIC', 'SAP'].includes(codigo.trim().toUpperCase())
 }
 
 /** `YYYY-MM-01` de un `YYYY-MM`. */

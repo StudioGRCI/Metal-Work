@@ -4,9 +4,10 @@ import assert from 'node:assert/strict'
 import { menuDe } from '../navegacion.ts'
 import { RECHAZO, areaTieneObjetivos, campoDelRechazo, momentoDelRenglon } from './objetivos.ts'
 
-test('Gerencia General y TI no llevan objetivos; las demás sí (gemelo de area_tiene_objetivos)', () => {
+test('Gerencia General, TI y Servicios de apoyo no llevan objetivos; las demás sí (gemelo de area_tiene_objetivos)', () => {
   assert.equal(areaTieneObjetivos('GGE'), false)
   assert.equal(areaTieneObjetivos('tic'), false)
+  assert.equal(areaTieneObjetivos('SAP'), false)
   assert.equal(areaTieneObjetivos('ALM'), true)
   assert.equal(areaTieneObjetivos('GCO'), true)
 })

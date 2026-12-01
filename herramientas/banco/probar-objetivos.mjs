@@ -153,8 +153,9 @@ const FUN2 = `Llevar el kardex de cada material al día (${sello})`
   comprobar(/Informes de las áreas/.test(menu), `[RR. HH. 1440] su menú trae «Informes de las áreas»`)
   await ir(pagina, `${BASE}/rrhh/objetivos`)
   const lista = limpio(await pagina.locator('main').innerText())
-  comprobar(/Almacén/.test(lista) && !/Gerencia General/.test(lista) && !/TI \/ Soporte/.test(lista),
-    '[RR. HH.] la lista trae Almacén y no Gerencia General ni TI / Soporte')
+  comprobar(/Almacén/.test(lista) && !/Gerencia General/.test(lista) && !/TI \/ Soporte/.test(lista) && !/Servicios de apoyo/.test(lista),
+    '[RR. HH.] la lista trae Almacén y no Gerencia General, TI / Soporte ni Servicios de apoyo')
+  comprobar(/Calidad/.test(lista) && /Sin cuenta responsable/.test(lista), '[RR. HH.] un área sin jefe se lista igual, «Sin cuenta responsable»')
   comprobar(/Almacenero|Almacén/.test(lista), '[RR. HH.] la lista nombra al responsable por su puesto')
   await captura(pagina, 'objetivos-rrhh-lista-antes-1440.png')
 
@@ -249,6 +250,9 @@ const FUN2 = `Llevar el kardex de cada material al día (${sello})`
   const conRetirados = await aparece(pagina, (t) => /Retirados \(\d+\)/.test(t) && !t.includes(FUN1))
   comprobar(/Retirados \(\d+\)/.test(conRetirados) && !conRetirados.includes(FUN1), '[RR. HH.] lo retirado deja la tabla y pasa a «Retirados»')
 
+  await ir(pagina, `${BASE}/rrhh/objetivos?area=SAP`)
+  comprobar(/no existe|no se encontr|404/i.test(await textoDe(pagina)) || (await pagina.title()).includes('404') || /no encontr|404/i.test(limpio(await pagina.locator('body').innerText())),
+    '[RR. HH.] un área que no lleva objetivos no cae callada en la lista')
   await ir(pagina, `${BASE}/rrhh/objetivos`)
   const fila2 = limpio(await pagina.locator('tr', { hasText: 'Almacén' }).first().innerText())
   comprobar(/Listo/.test(fila2), `[RR. HH.] Almacén sale «Listo» en la lista: «${fila2}»`)

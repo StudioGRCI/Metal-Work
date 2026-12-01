@@ -65,10 +65,10 @@ on conflict do nothing;
 -- 2. Qué áreas tienen objetivos --------------------------------------------------------
 create or replace function public.area_tiene_objetivos(p_codigo text)
 returns boolean language sql immutable set search_path to 'public' as $$
-  select coalesce(upper(btrim(p_codigo)) not in ('GGE', 'TIC'), false);
+  select coalesce(upper(btrim(p_codigo)) not in ('GGE', 'TIC', 'SAP'), false);
 $$;
 comment on function public.area_tiene_objetivos(text) is
-  'Si un área lleva funciones y objetivos mensuales: todas menos Gerencia General (aprueba los informes) y TI / Soporte (la cuenta del administrador del sistema). Decisión 1 del plan de informes mensuales, migración 20261201100000.';
+  'Si un área lleva funciones y objetivos mensuales: todas menos Gerencia General (aprueba los informes), TI / Soporte (la cuenta del administrador del sistema) y Servicios de apoyo (la bolsa de los RQ, sin jefe que informe). Decisión 1 del plan de informes mensuales, migración 20261201100000.';
 revoke all on function public.area_tiene_objetivos(text) from public, anon;
 grant execute on function public.area_tiene_objetivos(text) to authenticated;
 
@@ -146,8 +146,16 @@ comment on function public.puede_ver_objetivos_del_area(uuid) is
 revoke all on function public.puede_ver_objetivos_del_area(uuid) from public, anon;
 grant execute on function public.puede_ver_objetivos_del_area(uuid) to authenticated;
 
-drop policy if exists ver_area_objetivos on public.area_objetivos;
-create policy ver_area_objetivos on public.area_objetivos for select to authenticated
+-- Sin DROP (cuelga el conector de Supabase, skill `datos`): se crea si falta y
+-- se fija con ALTER, así queda igual aunque ya existiera con otra condición.
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'area_objetivos'
+                    and policyname = 'ver_area_objetivos') then
+    create policy ver_area_objetivos on public.area_objetivos for select to authenticated
+      using (public.puede_ver_objetivos_del_area(area_id));
+  end if;
+end $$;
+alter policy ver_area_objetivos on public.area_objetivos to authenticated
   using (public.puede_ver_objetivos_del_area(area_id));
 -- Nadie escribe directo: se registra, corrige y retira por las funciones de
 -- abajo, que exigen el permiso. Sin grant de insert, update ni delete.
@@ -251,7 +259,9 @@ begin
   end if;
   if not public.area_tiene_objetivos(v_area.codigo) then
     raise exception '% no lleva funciones ni objetivos en el informe mensual: %.', v_area.nombre,
-      case when v_area.codigo = 'GGE' then 'es quien aprueba los informes' else 'es la cuenta del administrador del sistema' end
+      case v_area.codigo when 'GGE' then 'es quien aprueba los informes'
+                         when 'SAP' then 'no es un área con jefe, es la bolsa de los requerimientos'
+                         else 'es la cuenta del administrador del sistema' end
       using errcode = 'check_violation';
   end if;
   perform public.revisar_objetivo_de_area(p_tipo, v_desc, v_ind, v_meta, p_unidad, p_sentido, v_peso);

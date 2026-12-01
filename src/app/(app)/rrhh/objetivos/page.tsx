@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
@@ -69,6 +70,8 @@ export default async function PaginaObjetivos({ searchParams }: PageProps<'/rrhh
   const area = pedida ? areas.find((a) => a.codigo === pedida) : undefined
 
   if (area) return <DetalleDelArea area={area} mes={mes} registra={registra} />
+  // Un área que no lleva objetivos (o un código mal escrito) no cae callada en la lista.
+  if (pedida) notFound()
 
   const renglones = todos ?? (await renglonesDeLasAreas())
   const porArea = new Map<string, RenglonDeArea[]>()

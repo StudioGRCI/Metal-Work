@@ -15,6 +15,7 @@ select test.crear_usuario('QA', 'Ventas', 'qa-obj-ventas@demo.pe', 'VENDEDOR', :
 select id as alm_id from public.areas where codigo = 'ALM' \gset
 select id as log_id from public.areas where codigo = 'LOG' \gset
 select id as gge_id from public.areas where codigo = 'GGE' \gset
+select id as sap_id from public.areas where codigo = 'SAP' \gset
 
 -- El responsable de Almacén lo asigna el administrador en Configuración.
 select test.como_usuario(:'admin_id');
@@ -29,6 +30,7 @@ select set_config('prueba.ventas', :'ventas_id', true);
 select set_config('prueba.alm', :'alm_id', true);
 select set_config('prueba.log', :'log_id', true);
 select set_config('prueba.gge', :'gge_id', true);
+select set_config('prueba.sap', :'sap_id', true);
 
 -- Los permisos: cada uno en su puesto, y nadie más los tiene.
 do $$
@@ -90,6 +92,10 @@ begin
     format($q$select public.rrhh_registrar_objetivo_area(%L, %L, 'FUNCION', 'Aprobar los informes', null, null, null, null, null, %L)$q$,
       gen_random_uuid(), current_setting('prueba.gge'), v_mes),
     'Gerencia General no lleva objetivos');
+  perform test.debe_fallar(
+    format($q$select public.rrhh_registrar_objetivo_area(%L, %L, 'FUNCION', 'Atender los RQ sueltos', null, null, null, null, null, %L)$q$,
+      gen_random_uuid(), current_setting('prueba.sap'), v_mes),
+    'Servicios de apoyo no lleva objetivos');
   perform test.debe_fallar(
     format($q$select public.rrhh_registrar_objetivo_area(%L, %L, 'FUNCION', 'Algo del mes pasado', null, null, null, null, null, %L)$q$,
       gen_random_uuid(), current_setting('prueba.alm'), (v_mes - interval '1 month')::date),

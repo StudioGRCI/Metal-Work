@@ -39,10 +39,11 @@ const COLUMNAS =
   'id, area_id, tipo, descripcion, indicador, meta, unidad, sentido, peso, orden, vigente_desde, retirado_desde, motivo_retiro, retirado_en, retirado_por'
 
 /**
- * Las áreas activas con jefe que llevan funciones y objetivos (todas menos
- * Gerencia General, que aprueba, y TI / Soporte), en el orden del organigrama,
- * con su responsable: el informe mensual lo hace el jefe, y un área sin jefe
- * (Servicios de apoyo, la bolsa de los RQ) no tiene quién lo haga. Lo
+ * Las áreas activas que llevan funciones y objetivos (todas menos Gerencia
+ * General, TI / Soporte y Servicios de apoyo: `areaTieneObjetivos`), en el
+ * orden del organigrama, con su responsable. Un área sin jefe se lista igual,
+ * con «Sin cuenta responsable»: RR. HH. puede prepararla antes de que el
+ * administrador la asigne, y lo registrado no desaparece si se la quita. Lo
  * leen RR. HH., Gerencia y el administrador: `areas` y `usuarios` los lee toda
  * cuenta activa.
  */
@@ -51,13 +52,13 @@ export async function areasConObjetivos(): Promise<AreaConObjetivos[]> {
   const { data, error } = await supabase
     .from('areas')
     // Entre `areas` y `usuarios` hay dos llaves, una por lado: se nombra la del responsable.
-    .select('id, codigo, nombre, encargado, jefe_id, responsable:usuarios!areas_jefe_id_fkey(id, puesto, correo, activo)')
+    .select('id, codigo, nombre, encargado, responsable:usuarios!areas_jefe_id_fkey(id, puesto, correo, activo)')
     .eq('activo', true)
     .order('orden_secuencia')
   if (error) throw new Error(`No se pudieron leer las áreas: ${error.message}`)
 
   type Cuenta = { id: string; puesto: string | null; correo: string | null; activo: boolean }
-  const filas = (data ?? []).filter((a) => a.jefe_id && areaTieneObjetivos(a.codigo as string))
+  const filas = (data ?? []).filter((a) => areaTieneObjetivos(a.codigo as string))
   const cuentas = filas.map((a) => a.responsable as unknown as Cuenta | null).filter((c): c is Cuenta => Boolean(c))
   // Dos cuentas con el mismo puesto (las supervisiones) se distinguen por su correo.
   const etiquetas = etiquetasDePuesto(cuentas)
