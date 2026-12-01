@@ -20,6 +20,7 @@ import { hoyLima } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { esUuid } from '@/lib/utils'
 
+import { AvisoDelPedido } from './controles'
 import { NuevoRequerimiento } from './formulario'
 import { ResumenDeRequerimientos, TarjetaRequerimiento, tieneNotaAbierta } from './tarjeta'
 
@@ -54,6 +55,8 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
     ...(puede(perfil, 'requerimientos.administracion') ? (['ADMINISTRACION'] as const) : []),
   ]
   const emite = tipos.length > 0
+  // Requerimientos valida el pedido de cada área antes de que pase a Almacén (migración 20261201100000).
+  const valida = puede(perfil, 'requerimientos.validar')
   // Quien lleva uno solo abre en el suyo; los demás, en todos.
   const params = await searchParams
   const pedida = VISTAS.find((v) => v.valor === params.tipo)?.valor
@@ -79,8 +82,11 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   // tu sustento»: son otra pregunta, y sus cifras no contarían lo que se ve.
   const plazo = !soloUno && esFiltroDePlazo(params.plazo) ? params.plazo : null
   const hoy = hoyLima()
+  // `?ver=validar` deja solo los pedidos que esperan a Requerimientos: el enlace
+  // del pendiente y de la cifra del inicio. Se piden aparte, sin el tope de la lista.
+  const soloValidar = valida && !soloUno && !plazo && params.ver === 'validar'
   const filtrosDeLista = { tipo: supervisaArea || vista === 'todos' ? undefined : vista, area: deSuArea, codigo, paraElArea: gasto ? gasto === 'area' : undefined } as const
-  const [requerimientos, catalogos, enPlazo, cuentasDePlazo] = await Promise.all([
+  const [requerimientos, catalogos, enPlazo, cuentasDePlazo, pedidos] = await Promise.all([
     cargarRequerimientos(soloUno ? { id: soloUno, conEntregado: true } : { ...filtrosDeLista, conEntregado: true }),
     emite ? catalogosDelRequerimiento() : Promise.resolve(null),
     plazo
@@ -101,11 +107,12 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
             return [f, await contarRequerimientosAbiertos({ ...filtrosDeLista, necesitadoDesde: desde, necesitadoHasta: hasta })] as const
           }),
         ).then((cuentas) => new Map(cuentas)),
+    valida && !soloUno ? cargarRequerimientos({ soloPedidos: true, conEntregado: true }) : Promise.resolve([]),
   ])
   // `?ver=recoger` deja solo los que tienen algo para recoger en Almacén: es la
   // cifra verde de arriba. Las cifras siguen contando todos.
   const soloRecoger = !soloUno && !plazo && params.ver === 'recoger'
-  const recogen = enPlazo ?? (soloRecoger ? requerimientos.filter(tieneParaRecoger) : requerimientos)
+  const recogen = soloValidar ? pedidos : (enPlazo ?? (soloRecoger ? requerimientos.filter(tieneParaRecoger) : requerimientos))
   // Cómo va cada insumo del RQ de Administración, de principio a fin (plan 8,
   // entrega 8.3), para quien lo lleva.
   const llevaElRqa = puede(perfil, 'requerimientos.administracion')
@@ -113,7 +120,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
     correccionesDe('REQUERIMIENTO', recogen.map((r) => r.id)),
     // De todos, no solo de los mostrados: las cifras de arriba y «esperan tu sustento» los cuentan.
     // Sin el metrado, la tarjeta sigue: solo no dice qué insumo se pasa, y arriba se avisa.
-    metradoDeRequerimientos([...new Set([...requerimientos, ...(enPlazo ?? [])].map((r) => r.id))]).catch((e: unknown) => {
+    metradoDeRequerimientos([...new Set([...requerimientos, ...(enPlazo ?? []), ...pedidos].map((r) => r.id))]).catch((e: unknown) => {
       console.error('Requerimientos: no se pudo leer el metrado de Diseño.', e)
       return null
     }),
@@ -139,7 +146,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   // El colaborador de Diseño corrige, sustenta y anula solo los que registró él (migración 20261106100000).
   const esSuyo = (r: (typeof requerimientos)[number]) => loLleva(r) && (perfil.rol.codigo !== 'DISENO_COLABORADOR' || r.creado_por === perfil.id)
   const porSustentar = metrado ? requerimientos.filter((r) => esSuyo(r) && esperaSuSustento(r, metrado)) : []
-  const soloSustentar = !soloUno && !plazo && !soloRecoger && params.ver === 'sustentar'
+  const soloSustentar = !soloUno && !plazo && !soloRecoger && !soloValidar && params.ver === 'sustentar'
   const mostrados = soloSustentar ? porSustentar : recogen
   // La dirección de esta misma lista, sin el filtro de recoger ni el de la fecha: para quitarlos y para ponerlos.
   const filtros = new URLSearchParams()
@@ -152,8 +159,10 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   const conSustentar = `/requerimientos?${filtros}`
   filtros.set('ver', 'recoger')
   const conRecoger = `/requerimientos?${filtros}`
+  filtros.set('ver', 'validar')
+  const conValidar = `/requerimientos?${filtros}`
   const verTodos = supervisaArea && !deSuArea ? '/requerimientos?area=todas' : '/requerimientos'
-  const vacio = listaVacia({ plazo, soloRecoger, soloSustentar, codigo, deSuArea: Boolean(deSuArea), emite, pideSuArea, porOt, sinRecoger, verTodos })
+  const vacio = listaVacia({ plazo, soloRecoger, soloSustentar, soloValidar, codigo, deSuArea: Boolean(deSuArea), emite, pideSuArea, porOt, sinRecoger, verTodos })
   // Las pestañas y el «Ver todos» del código conservan la fecha elegida.
   const conPlazo = (href: string) => (plazo ? `${href}${href.includes('?') ? '&' : '?'}plazo=${plazo}` : href)
   // La pastilla de la fecha quita «para recoger» y «esperan tu sustento»: no se suman.
@@ -165,11 +174,11 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
         titulo="Requerimientos"
         ayuda={
           porOt
-            ? 'Lo que pidió tu área. Pide los materiales de cada OT de mantenimiento desde «Por OT», con su número ya puesto, o aquí con «Nuevo requerimiento». La barra de cada insumo dice cuánto ya puedes recoger en Almacén (verde), cuánto falta que traiga Logística y en qué va, y cuánto ya se entregó. Corriges y anulas solo los que registraste tú.'
+            ? 'Lo que pidió tu área. Pide los materiales de cada OT de mantenimiento desde «Por OT», con su número ya puesto, o aquí con «Nuevo requerimiento». La barra de cada insumo dice cuánto ya puedes recoger en Almacén (verde), cuánto falta que traiga Logística y en qué va, y cuánto ya se entregó. Lo que pides le llega primero a Requerimientos, que lo valida y lo pasa a Almacén. Corriges y anulas solo los que registraste tú.'
             : pideSuArea
-            ? 'Lo que pidió tu área, y con «Todas las áreas» lo de las demás. Registra el requerimiento de cada unidad desde «Por unidad», o aquí con «Nuevo requerimiento». La materia prima y los accesorios de una unidad se comparan con el metrado de Diseño de su código, si Diseño ya lo cargó: lo que se pasa necesita tu sustento y el visto de Diseño antes de que Almacén lo revise. La barra de cada insumo dice cuánto ya puedes recoger en Almacén (verde), cuánto falta que traiga Logística y en qué va, y cuánto ya se entregó. Corriges, sustentas y anulas solo los que registraste tú.'
+            ? 'Lo que pidió tu área, y con «Todas las áreas» lo de las demás. Registra el requerimiento de cada unidad desde «Por unidad», o aquí con «Nuevo requerimiento». La materia prima y los accesorios de una unidad se comparan con el metrado de Diseño de su código, si Diseño ya lo cargó: lo que se pasa necesita tu sustento y el visto de Diseño antes de que Almacén lo revise. Lo que pides le llega primero a Requerimientos, que lo valida y lo pasa a Almacén. La barra de cada insumo dice cuánto ya puedes recoger en Almacén (verde), cuánto falta que traiga Logística y en qué va, y cuánto ya se entregó. Corriges, sustentas y anulas solo los que registraste tú.'
             : emite
-            ? 'Lo que cada área necesita, con el código interno y su justificación. La materia prima y los accesorios de una unidad se comparan con el metrado de Diseño de su código, si Diseño ya lo cargó: lo que se pasa necesita tu sustento y el visto de Diseño antes de que Almacén lo revise. Almacén lo revisa insumo por insumo: lo que tiene lo separa y solo lo que falta se compra. La barra de cada insumo dice cuánto ya se puede recoger en Almacén (verde) y cuánto falta que llegue. El «Avance %» de cada RQ es el promedio de las etapas de sus insumos, no lo recibido.'
+            ? (valida ? 'El requerimiento que registra un área (la supervisión, Mantenimiento, el colaborador de Diseño) te llega primero como pedido: valídalo para que pase a Almacén, corrígelo o recházalo con su motivo. ' : '') + 'Lo que cada área necesita, con el código interno y su justificación. La materia prima y los accesorios de una unidad se comparan con el metrado de Diseño de su código, si Diseño ya lo cargó: lo que se pasa necesita tu sustento y el visto de Diseño antes de que Almacén lo revise. Almacén lo revisa insumo por insumo: lo que tiene lo separa y solo lo que falta se compra. La barra de cada insumo dice cuánto ya se puede recoger en Almacén (verde) y cuánto falta que llegue. El «Avance %» de cada RQ es el promedio de las etapas de sus insumos, no lo recibido.'
             : supervisaArea
               ? 'Lo que pidió tu área, y con «Todas las áreas» lo de las demás. La barra de cada insumo dice cuánto ya puedes recoger en Almacén (verde), cuánto falta que traiga Logística y en qué va, y cuánto ya se entregó. El código interno muestra solo los RQ de esa unidad. El «Avance %» de cada RQ es el promedio de las etapas de sus insumos, no lo recibido.'
               : 'Los requerimientos de operación y de Administración. La barra de cada insumo dice cuánto ya se puede recoger en Almacén (verde), cuánto falta que llegue y en qué va, y cuánto ya se entregó. El «Avance %» de cada RQ es el promedio de las etapas de sus insumos, no lo recibido.'
@@ -178,13 +187,14 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
         acciones={
           // Sin un área que pida por el RQ de operación, el supervisor no tiene
           // para quién pedir: la base le rechazaría cualquier otra.
-          catalogos && !(pideSuArea && !areaFija) && <NuevoRequerimiento {...catalogos} tipos={tipos} areaFija={areaFija} />
+          catalogos && !(pideSuArea && !areaFija) && <NuevoRequerimiento {...catalogos} tipos={tipos} areaFija={areaFija} pasaPorRequerimientos={!valida} />
         }
       />
 
       {/* 20 px entre bloques, como dice la escala de la skill diseno (iban a 12).
           Las tarjetas de la lista siguen a 12: son filas de una misma lista. */}
       <div className="space-y-5">
+      {valida && <AvisoDelPedido />}
       <Vistas
         etiqueta="Requerimiento"
         vistas={(supervisaArea
@@ -259,6 +269,26 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
         </p>
       )}
 
+      {!soloUno && !soloValidar && pedidos.length > 0 && (
+        <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-pedidos-por-validar>
+          {pedidos.length === 1
+            ? `El pedido ${pedidos[0].numero} de ${pedidos[0].area} espera que lo valides para pasar a Almacén.`
+            : `${pedidos.length} pedidos de las áreas esperan que los valides para pasar a Almacén.`}{' '}
+          <Link href={conValidar} className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0">
+            {pedidos.length === 1 ? 'Ver solo ese' : 'Ver solo esos'}
+          </Link>
+        </p>
+      )}
+
+      {soloValidar && (
+        <p className="text-sm text-texto-suave">
+          Solo los pedidos de las áreas que esperan tu validación.{' '}
+          <Link href={sinRecoger} className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0">
+            Ver todos
+          </Link>
+        </p>
+      )}
+
       {soloSustentar && (
         <p className="text-sm text-texto-suave">
           Solo los que se pasan del metrado y esperan tu sustento.{' '}
@@ -318,6 +348,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
               enlaceCodigo={supervisaArea && !deSuArea ? '/requerimientos?area=todas&codigo=' : '/requerimientos?codigo='}
               // El colaborador de Diseño solo pide: corrige y anula los suyos (migración 20261106100000).
               anula={esSuyo(r)}
+              valida={valida}
               materiales={catalogos?.materiales ?? []}
               codigos={catalogos?.codigos ?? null}
               correcciones={correcciones.get(r.id)}
@@ -342,6 +373,7 @@ function listaVacia({
   plazo,
   soloRecoger,
   soloSustentar,
+  soloValidar,
   codigo,
   deSuArea,
   emite,
@@ -354,6 +386,7 @@ function listaVacia({
   plazo: FiltroDePlazo | null
   soloRecoger: boolean
   soloSustentar: boolean
+  soloValidar: boolean
   codigo: string | undefined
   deSuArea: boolean
   emite: boolean
@@ -379,6 +412,13 @@ function listaVacia({
           ? `Ningún requerimiento en camino${deSuArea ? ' de tu área' : ''} tiene su fecha vencida.`
           : `Ningún requerimiento en camino${deSuArea ? ' de tu área' : ''} se necesita entre hoy y el domingo.`,
       accion: enlace(sinRecoger, 'Ver de cualquier fecha'),
+    }
+  }
+  if (soloValidar) {
+    return {
+      titulo: 'Ningún pedido por validar',
+      descripcion: 'El requerimiento que registra un área te llega aquí antes de pasar a Almacén.',
+      accion: enlace(sinRecoger, 'Ver todos'),
     }
   }
   if (soloSustentar) {

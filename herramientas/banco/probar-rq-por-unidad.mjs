@@ -23,6 +23,8 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { REGISTRAR_RQ } from './pedido-de-area.mjs'
+
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
@@ -107,11 +109,11 @@ async function registrar(pagina, justificacion, cantidad) {
   await pagina.keyboard.type(material.descripcion.slice(0, 20))
   await pagina.getByRole('option', { name: material.descripcion }).first().click()
   await ventana.locator('[id^="rq-cant-"]').first().fill(String(cantidad))
-  const enviar = ventana.getByRole('button', { name: 'Registrar y mandar a Almacén' })
+  const enviar = ventana.getByRole('button', { name: REGISTRAR_RQ })
   await enviar.click()
   await enviar.click({ timeout: 800 }).catch(() => {})
   await ventana.waitFor({ state: 'detached', timeout: 20000 })
-  const aviso = pagina.locator('p[role="status"]', { hasText: /Requerimiento RQ-/ })
+  const aviso = pagina.locator('p[role="status"]', { hasText: /(Requerimiento|Pedido) RQ-/ })
   await aviso.waitFor({ timeout: 20000 })
   return (await aviso.innerText()).trim()
 }
@@ -209,8 +211,9 @@ writeFileSync(justificante, pdfConTexto(['Pedido de Acabados', 'Bastan tres']))
     `select r.numero, a.codigo area, r.codigo_interno, r.estado, r.creado_por from requerimientos r join areas a on a.id = r.area_id
       where r.codigo_interno = 'BCO-ACB-01' order by r.creado_en desc`)
   comprobar(filas.length === antes + 1, `un solo RQ nuevo aunque se tocó dos veces (${antes} → ${filas.length})`)
-  comprobar(filas[0]?.area === 'ACB' && filas[0]?.estado === 'POR_ATENDER' && filas[0]?.creado_por === usuarios[CUENTAS.acb],
-    `en la base: ${filas[0]?.numero}, Acabados, por revisar en Almacén, registrado por el supervisor`)
+  // Desde la 20261201100000 el RQ de un área nace como pedido: primero lo valida Requerimientos.
+  comprobar(filas[0]?.area === 'ACB' && filas[0]?.estado === 'PEDIDO' && filas[0]?.creado_por === usuarios[CUENTAS.acb],
+    `en la base: ${filas[0]?.numero}, Acabados, en Requerimientos, registrado por el supervisor (${filas[0]?.estado})`)
   await tarjeta(pagina, 'BCO-ACB-01').getByText(numero).waitFor({ timeout: 15000 }).catch(() => {})
   comprobar((await tarjeta(pagina, 'BCO-ACB-01').innerText()).includes(numero), `la tarjeta de la unidad ya muestra ${numero}`)
   await pagina.screenshot({ path: join(carpeta, '3-unidad-con-su-rq.png'), fullPage: true })
@@ -286,7 +289,8 @@ writeFileSync(justificante, pdfConTexto(['Pedido de Acabados', 'Bastan tres']))
     'Requerimientos elige el área y escribe el código, como antes')
   const deAcabados = pagina.locator(`[data-rq="${globalThis.rqAcb}"]`)
   await pagina.keyboard.press('Escape')
-  comprobar((await deAcabados.getByRole('button', { name: 'Anular' }).count()) === 1, `Requerimientos puede anular el ${globalThis.rqAcb} del supervisor`)
+  // Es un pedido por validar: Requerimientos lo rechaza (queda anulado con su motivo), no lo «anula».
+  comprobar((await deAcabados.getByRole('button', { name: /^Rechazar el pedido/ }).count()) === 1, `Requerimientos puede rechazar el pedido ${globalThis.rqAcb} del supervisor`)
   const directo = await pagina.goto(`${BASE}/requerimientos/unidades`, { waitUntil: 'networkidle' })
   comprobar(!pagina.url().endsWith('/requerimientos/unidades') || (directo?.status() ?? 200) >= 400,
     `«RQ por unidad» no se abre sin el permiso del supervisor (${pagina.url().replace(BASE, '')})`)

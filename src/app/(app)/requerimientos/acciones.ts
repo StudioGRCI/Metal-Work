@@ -80,7 +80,10 @@ const PERMISO_DEL_TIPO = {
 
 /**
  * El requerimiento (RQ o RQA) que se registra y le llega primero a Almacén.
- * Exige el permiso de su tipo, el mismo que `emitir_requerimiento`.
+ * Exige el permiso de su tipo, el mismo que `emitir_requerimiento`. El RQ de
+ * operación de quien no valida (la supervisión, Mantenimiento, el colaborador
+ * de Diseño) nace como pedido y le llega primero a Requerimientos: lo decide la
+ * base (migración 20261201100000), y el mensaje dice a quién le llegó.
  */
 export async function emitirRequerimiento(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -152,7 +155,7 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   if (data !== cabecera.data.operacion_id) return { ok: false, error: 'El requerimiento no quedó registrado. Recarga la pantalla.' }
 
   const [{ data: emitido }, { data: metrado, error: sinMetrado }] = await Promise.all([
-    supabase.from('requerimientos').select('numero').eq('id', cabecera.data.operacion_id).maybeSingle(),
+    supabase.from('requerimientos').select('numero, estado').eq('id', cabecera.data.operacion_id).maybeSingle(),
     // Lo que se pasa del metrado de Diseño espera su sustento antes de que Almacén lo revise.
     supabase.rpc('metrado_de_requerimientos', { p_requerimientos: [cabecera.data.operacion_id] }),
   ])
@@ -162,6 +165,7 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   revalidatePath('/requerimientos/unidades')
   revalidatePath('/requerimientos/atencion')
   const numero = emitido?.numero ?? ''
+  const esPedido = emitido?.estado === 'PEDIDO'
   // Ya quedó registrado: sin el metrado no se sabe si Almacén lo revisa ya o espera el sustento.
   if (sinMetrado) {
     return {
@@ -173,8 +177,11 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
     const cuales = sePasan.length === 1 ? `El insumo ${sePasan[0]} se pasa` : `Los insumos ${sePasan.slice(0, -1).join(', ')} y ${sePasan.at(-1)} se pasan`
     return {
       ok: true,
-      mensaje: `Requerimiento ${numero} registrado. ${cuales} del metrado de Diseño: escribe por qué en su tarjeta, con «Escribir el sustento». Almacén lo revisa cuando Diseño lo autorice.`,
+      mensaje: `Requerimiento ${numero} registrado. ${cuales} del metrado de Diseño: escribe por qué en su tarjeta, con «Escribir el sustento». ${esPedido ? 'Requerimientos valida el pedido, y Almacén' : 'Almacén'} lo revisa cuando Diseño lo autorice.`,
     }
+  }
+  if (esPedido) {
+    return { ok: true, mensaje: `Pedido ${numero} registrado. Le llegó a Requerimientos para validarlo; cuando lo valide, pasa a Almacén.` }
   }
   return { ok: true, mensaje: `Requerimiento ${numero} registrado. Ya le llegó a Almacén para revisar el stock.` }
 }
@@ -203,6 +210,8 @@ export async function anularRequerimiento(_previo: unknown, formulario: FormData
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
 
   const supabase = await createClient()
+  // El pedido de otro que anula Requerimientos es un rechazo: a quien lo pidió le llega el motivo.
+  const { data: antes } = await supabase.from('requerimientos').select('estado, creado_por').eq('id', analisis.data.id).maybeSingle()
   const { data, error } = await supabase.rpc('anular_requerimiento', { p_id: analisis.data.id, p_motivo: analisis.data.motivo })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== analisis.data.id) return { ok: false, error: 'El requerimiento no se anuló. Recarga la pantalla.' }
@@ -210,6 +219,9 @@ export async function anularRequerimiento(_previo: unknown, formulario: FormData
   revalidatePath('/requerimientos')
   revalidatePath('/requerimientos/unidades')
   revalidatePath('/requerimientos/atencion')
+  if (antes?.estado === 'PEDIDO' && antes.creado_por !== perfil.id) {
+    return { ok: true, mensaje: 'Pedido rechazado. Queda anulado con su número y su motivo, y a quien lo pidió le llegó el motivo.' }
+  }
   return { ok: true, mensaje: 'Requerimiento anulado. Queda con su número y su motivo.' }
 }
 
@@ -289,9 +301,14 @@ export async function corregirRequerimiento(_previo: unknown, formulario: FormDa
     // (migración 20261126920000): lo que se pasa del metrado nuevo se sustenta otra vez.
     supabase.rpc('metrado_de_requerimientos', { p_requerimientos: [id.data] }),
   ])
+  // El pedido por validar: lo de Almacén le llega a Requerimientos, y a quien lo
+  // pidió, lo que le cambió Requerimientos (`corregir_requerimiento`).
+  const avisoDelPedido = rq?.estado === 'PEDIDO'
+    ? puede(perfil, 'requerimientos.validar') ? ' A quien lo pidió le llegó lo que cambiaste.' : ' A Requerimientos le llegó el aviso.'
+    : null
   const aviso =
     (dejaDeSerDelArea ? ` Ya no es gasto operativo del área: lo que salga para él va a ${rq?.codigo_interno ?? codigoNuevo}.` : '')
-    + (rq?.estado === 'POR_ATENDER' || rq?.estado === 'LISTO_EN_ALMACEN' ? ' A Almacén le llegó el aviso.' : rq && rq.tipo !== 'ADMINISTRACION' ? ' A Logística le llegó el aviso.' : '')
+    + (avisoDelPedido !== null ? avisoDelPedido : rq?.estado === 'POR_ATENDER' || rq?.estado === 'LISTO_EN_ALMACEN' ? ' A Almacén le llegó el aviso.' : rq && rq.tipo !== 'ADMINISTRACION' ? ' A Logística le llegó el aviso.' : '')
   const sePasan = (metrado ?? []).filter((m) => m.estado === 'SIN_SUSTENTO').map((m) => m.item)
   if (sePasan.length > 0) {
     const cuales = sePasan.length === 1 ? `El insumo ${sePasan[0]} se pasa` : `Los insumos ${sePasan.slice(0, -1).join(', ')} y ${sePasan.at(-1)} se pasan`
@@ -349,4 +366,46 @@ export async function anotarConformidad(_previo: unknown, formulario: FormData):
   revalidatePath('/requerimientos')
   revalidatePath('/requerimientos/atencion')
   return { ok: true, mensaje: 'Anotado. Almacén recibió el aviso.' }
+}
+
+const VALIDACION = z.object({
+  id: z.guid('Vuelve a cargar la pantalla.'),
+  nota: z.string().trim().max(500, 'La nota pasa de 500 caracteres.'),
+})
+
+/**
+ * Requerimientos valida el pedido de un área y lo pasa a Almacén (migración
+ * 20261201100000). Exige `requerimientos.validar`, el mismo permiso que
+ * `validar_requerimiento` en la base; la nota es opcional y la leen Almacén y
+ * quien lo pidió.
+ */
+export async function validarRequerimiento(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'requerimientos.validar')) {
+    return { ok: false, error: 'No tienes permiso: el pedido de material de un área lo valida Requerimientos.' }
+  }
+  const analisis = VALIDACION.safeParse({ id: formulario.get('id'), nota: dato(formulario, 'nota') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('validar_requerimiento', { p_id: analisis.data.id, p_nota: analisis.data.nota || null })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== analisis.data.id) return { ok: false, error: 'El pedido no se validó. Recarga la pantalla.' }
+
+  revalidatePath('/requerimientos')
+  revalidatePath('/requerimientos/unidades')
+  revalidatePath('/requerimientos/atencion')
+  const [{ data: rq }, { data: metrado }] = await Promise.all([
+    supabase.from('requerimientos').select('numero').eq('id', analisis.data.id).maybeSingle(),
+    supabase.rpc('metrado_de_requerimientos', { p_requerimientos: [analisis.data.id] }),
+  ])
+  const numero = rq?.numero ?? ''
+  // Lo que se pasa del metrado espera el visto de Diseño: el aviso a Almacén sale cuando lo autoriza.
+  const frenado = (metrado ?? []).some((m) => ['SIN_SUSTENTO', 'POR_AUTORIZAR', 'RECHAZADO'].includes(m.estado ?? ''))
+  return {
+    ok: true,
+    mensaje: frenado
+      ? `Pedido ${numero} validado. Se pasa del metrado de Diseño: Almacén lo revisa cuando Diseño lo autorice. A quien lo pidió le llegó el aviso.`
+      : `Pedido ${numero} validado: ya le llegó a Almacén para revisar el stock, y a quien lo pidió, el aviso.`,
+  }
 }

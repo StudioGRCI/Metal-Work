@@ -114,8 +114,9 @@ function Formulario({
       materiales.map((m) => ({ valor: m.id, etiqueta: m.descripcion, detalle: detalleDelMaterial(m) })),
     [materiales],
   )
-  // El material cambia mientras Almacén no revisó; nada cambia en un insumo que ya va en una OC viva.
-  const cambiaMaterial = rq.estado === 'POR_ATENDER'
+  // El material cambia mientras Almacén no revisó (también en el pedido que Requerimientos
+  // todavía valida); nada cambia en un insumo que ya va en una OC viva.
+  const cambiaMaterial = rq.estado === 'PEDIDO' || rq.estado === 'POR_ATENDER'
   const enCompra = (item: number) => {
     const l = rq.lineas.find((x) => x.item === item)
     return Boolean(l?.orden_compra && !l.compra_rechazada)

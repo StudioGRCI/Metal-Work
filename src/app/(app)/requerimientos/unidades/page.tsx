@@ -174,7 +174,7 @@ export default async function PaginaRqPorUnidad({ searchParams }: PageProps<'/re
   }
 
   return (
-    <PedirPorUnidad {...catalogos} tipos={['OPERACION']} areaFija={areaFija}>
+    <PedirPorUnidad {...catalogos} tipos={['OPERACION']} areaFija={areaFija} pasaPorRequerimientos={!puede(perfil, 'requerimientos.validar')}>
       <EncabezadoPagina
         titulo="RQ por unidad"
         descripcion={`${areaFija.nombre} · ${enElArea.length} ${enElArea.length === 1 ? 'unidad' : 'unidades'}${

@@ -4,8 +4,8 @@
  * vencido, y qué insumos lo tienen así.
  *
  * Vencido es la fecha pasada con algo por entregar (decisión del plan): un RQ
- * abierto —por atender, en compra o listo en almacén— cuya fecha ya pasó. El
- * entregado y el anulado no tienen plazo.
+ * abierto —en Requerimientos, por atender, en compra o listo en almacén— cuya
+ * fecha ya pasó. El entregado y el anulado no tienen plazo.
  *
  * Los días se cuentan por fecha de Lima (`diasHasta` de `format.ts`): 0 es hoy.
  * Sin alias de importación, para que la prueba lo corra con `node --test`.
@@ -14,9 +14,11 @@
 /**
  * Los estados en que el RQ todavía tiene algo por entregar. Es la misma lista de
  * `ESTADOS_RQ_ABIERTOS` (`requerimientos.ts` la toma de aquí): si se suma un
- * estado, el plazo y la cifra de «en camino» siguen contando lo mismo.
+ * estado, el plazo y la cifra de «en camino» siguen contando lo mismo. El
+ * pedido que Requerimientos todavía valida (PEDIDO, migración 20261201100000)
+ * también está en camino: quien lo pidió lo espera igual.
  */
-export const ESTADOS_CON_ALGO_POR_ENTREGAR = ['POR_ATENDER', 'SIN_STOCK', 'EN_ATENCION', 'LISTO_EN_ALMACEN'] as const
+export const ESTADOS_CON_ALGO_POR_ENTREGAR = ['PEDIDO', 'POR_ATENDER', 'SIN_STOCK', 'EN_ATENCION', 'LISTO_EN_ALMACEN'] as const
 
 /** Los días que le faltan a un RQ (negativo si ya venció), o `null` si no tiene plazo. */
 export function plazoDelRq(estado: string, dias: number | null): number | null {

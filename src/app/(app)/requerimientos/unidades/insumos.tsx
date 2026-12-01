@@ -8,6 +8,7 @@ import {
   PASOS_DEL_INSUMO,
   cuandoLlega,
   ESPERA_LA_COMPRA,
+  pasaPorRequerimientos,
   pasoDelInsumo,
   quienCompra,
   TITULO_PASO_DEL_INSUMO,
@@ -37,6 +38,7 @@ type EnElResumen = PasoDelInsumo | 'SUSTENTO'
 const ORDEN_DEL_RESUMEN: readonly EnElResumen[] = ['SUSTENTO', ...PASOS_DEL_INSUMO]
 const EN_EL_RESUMEN: Record<EnElResumen, string> = {
   SUSTENTO: 'esperando el sustento',
+  VALIDACION: 'en Requerimientos',
   VISTO_DISENO: 'esperando a Diseño',
   POR_ATENDER: 'por atender',
   EN_COMPRA: 'en compra',
@@ -82,7 +84,7 @@ export function InsumosDelRequerimiento({
   const hoy = hoyLima()
   const insumos: Insumo[] = rq.lineas.map((l) => {
     const s = seguimiento?.get(`${rq.id}:${l.item}`) ?? null
-    const paso = pasoDelInsumo(l, s?.visto_diseno ?? null)
+    const paso = pasoDelInsumo(l, s?.visto_diseno ?? null, pasaPorRequerimientos(rq))
     const llega = paso !== null && ESPERA_LA_COMPRA.includes(paso.actual) ? (s?.fecha_esperada ?? null) : null
     return { linea: l, seguimiento: s, paso, llega, porAprobar: l.etapa === 'OC_POR_APROBAR' }
   })

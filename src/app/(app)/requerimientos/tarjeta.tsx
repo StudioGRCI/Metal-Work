@@ -24,6 +24,7 @@ import {
   FALTA_LO_NO_COMPRADO,
   GASTO_OPERATIVO,
   laCompraQuedoCorta,
+  pasaPorRequerimientos,
   PASOS_DEL_RQ,
   partesDelInsumo,
   pasoDelRequerimiento,
@@ -40,7 +41,7 @@ import { cn } from '@/lib/utils'
 
 import { MaterialDelInsumo } from './avance'
 import { AnotarConformidad } from './conformidad'
-import { AnularRequerimiento } from './controles'
+import { AnularRequerimiento, ValidarRequerimiento } from './controles'
 import { CorregirRequerimiento } from './corregir'
 import { ComoVaElInsumo } from './pasos-del-insumo'
 import { SustentarInsumos } from './metrado/sustentar'
@@ -126,6 +127,9 @@ export function ResumenDeRequerimientos({
   let revisar = 0
   let frenados = 0
   const rqFrenados = new Set<string>()
+  // Lo del pedido que Requerimientos todavía valida: Almacén no lo revisa aún.
+  let enRequerimientos = 0
+  const pedidos = new Set<string>()
   // Lo que Gerencia pidió distinguir de un vistazo (PR #76): los dos momentos del recojo del proveedor.
   let esperanRecojo = 0
   let enRecojo = 0
@@ -137,7 +141,11 @@ export function ResumenDeRequerimientos({
       const p = partesDelInsumo(l, rq.estado)
       if (!p) continue
       if (p.recoger > 0) recoger++
-      if (p.revisar > 0 && frenado) {
+      if (p.revisar > 0 && rq.estado === 'PEDIDO') {
+        enRequerimientos++
+        pedidos.add(rq.id)
+      }
+      else if (p.revisar > 0 && frenado) {
         frenados++
         rqFrenados.add(rq.id)
       }
@@ -209,6 +217,12 @@ export function ResumenDeRequerimientos({
                 {rqFrenados.size === 1 ? 'un RQ que espera' : `${rqFrenados.size} RQ que esperan`} el sustento o a Diseño
               </span>
             )}
+            {enRequerimientos > 0 && (
+              <span className="block text-aviso" data-en-requerimientos>
+                y {enRequerimientos} {enRequerimientos === 1 ? 'insumo' : 'insumos'} de{' '}
+                {pedidos.size === 1 ? 'un pedido que valida' : `${pedidos.size} pedidos que valida`} Requerimientos
+              </span>
+            )}
           </>
         }
       />
@@ -242,6 +256,7 @@ export function TarjetaRequerimiento({
   recorrido,
   conformidad,
   pasosPorInsumo = false,
+  valida = false,
 }: {
   rq: RequerimientoListado
   insumosAbiertos: boolean
@@ -249,6 +264,8 @@ export function TarjetaRequerimiento({
   enlaceCodigo: string
   /** Quien lleva su tipo: lo anula y lo corrige. */
   anula: boolean
+  /** Requerimientos: valida o rechaza el pedido de un área (migración 20261201100000). */
+  valida?: boolean
   materiales: MaterialParaRequerimiento[]
   codigos: CodigoParaElegir[] | null
   correcciones: CorreccionVista[] | undefined
@@ -265,7 +282,11 @@ export function TarjetaRequerimiento({
   // Por atender y frenado por el metrado: la insignia y el primer paso dicen quién lo tiene, no «Almacén revisa».
   const freno = metrado ? frenoDelRq(rq, metrado) : null
   const enEspera = freno ? FRENO_DEL_RQ[freno.freno] : null
-  const estado = enEspera
+  // El pedido que le toca validar a quien mira se dice como lo que espera de él.
+  const porValidar = valida && rq.estado === 'PEDIDO'
+  const estado = porValidar
+    ? { etiqueta: 'Por validar', tono: 'aviso' as const, descripcion: 'Pedido de un área: valídalo para que pase a Almacén, corrígelo o recházalo.' }
+    : enEspera
     ? { ...enEspera, descripcion: enEspera.etapa }
     : llegoTodo(rq)
       ? YA_LLEGO_TODO
@@ -276,7 +297,7 @@ export function TarjetaRequerimiento({
   const plazo = plazoDelRq(rq.estado, diasHasta(rq.fecha_requerida))
   const textoPlazo = plazo !== null ? textoDelPlazo(plazo) : null
   const corrige = anula && rq.estado !== 'ENTREGADO' && rq.estado !== 'ANULADO'
-  const anulable = anula && (rq.estado === 'POR_ATENDER' || rq.estado === 'SIN_STOCK')
+  const anulable = (anula || porValidar) && (rq.estado === 'PEDIDO' || rq.estado === 'POR_ATENDER' || rq.estado === 'SIN_STOCK')
   return (
     <Tarjeta className="overflow-hidden" data-rq={rq.numero}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 pt-4 pb-3">
@@ -324,10 +345,11 @@ export function TarjetaRequerimiento({
               .join(' · ')}
           </p>
         </div>
-        {(corrige || anulable) && (
+        {(corrige || anulable || porValidar) && (
           <div className="flex flex-wrap items-center gap-2">
+            {porValidar && <ValidarRequerimiento id={rq.id} numero={rq.numero} area={rq.area} />}
             {corrige && <CorregirRequerimiento rq={rq} materiales={materiales} codigos={codigos} />}
-            {anulable && <AnularRequerimiento id={rq.id} numero={rq.numero} />}
+            {anulable && <AnularRequerimiento id={rq.id} numero={rq.numero} rechazo={porValidar} />}
           </div>
         )}
       </div>
@@ -347,8 +369,9 @@ export function TarjetaRequerimiento({
       {/* Para consultar: quién hizo cada paso, quién lo tiene ahora y hace cuántos días. */}
       <Recorrido pasos={recorrido} className="border-t border-borde" />
 
-      {(rq.nota_almacen || rq.entregado_en || (correcciones && correcciones.length > 0)) && (
+      {(rq.nota_validacion || rq.nota_almacen || rq.entregado_en || (correcciones && correcciones.length > 0)) && (
         <div className="space-y-0.5 border-t border-borde bg-superficie-2 px-4 py-2 text-xs text-texto-suave">
+          {rq.nota_validacion && <p className="break-words" data-nota-validacion>Requerimientos: {rq.nota_validacion}</p>}
           {rq.nota_almacen && <p className="break-words">Almacén: {rq.nota_almacen}</p>}
           {rq.entregado_en && (
             <p>
@@ -410,6 +433,7 @@ function LoQueLoTieneVencido({ rq, freno }: { rq: RequerimientoListado; freno: R
 }
 
 const TITULO_PASO: Record<PasoDelRq, string> = {
+  VALIDACION: 'Requerimientos valida',
   REVISION: 'Almacén revisa',
   COMPRA: 'compra',
   EN_ALMACEN: 'Para recoger',
@@ -417,25 +441,34 @@ const TITULO_PASO: Record<PasoDelRq, string> = {
 }
 
 /**
- * Los cuatro pasos del RQ: Almacén lo revisa, Logística compra lo que falta, el
- * área lo recoge y queda entregado. El de ahora va marcado; la compra dice «no
+ * Los pasos del RQ: en el pedido de un área, primero Requerimientos lo valida;
+ * Almacén lo revisa, Logística compra lo que falta, el área lo recoge y queda
+ * entregado. El de ahora va marcado; la compra dice «no
  * hizo falta» cuando Almacén tenía todo.
  */
 function PasosDelRequerimiento({ rq, enEspera }: { rq: RequerimientoListado; enEspera?: string }) {
   const actual = pasoDelRequerimiento(rq.estado, partesParaElPaso(rq))
   if (!actual) return null
-  const indice = PASOS_DEL_RQ.indexOf(actual)
+  // La validación de Requerimientos va solo en el pedido de un área.
+  const pasos = PASOS_DEL_RQ.filter((p) => p !== 'VALIDACION' || pasaPorRequerimientos(rq))
+  const indice = pasos.indexOf(actual)
   const sinCompra =
-    indice >= PASOS_DEL_RQ.indexOf('EN_ALMACEN') && rq.lineas.every((l) => !l.orden_compra && l.en_stock !== null && l.en_stock >= l.cantidad)
+    indice >= pasos.indexOf('EN_ALMACEN') && rq.lineas.every((l) => !l.orden_compra && l.en_stock !== null && l.en_stock >= l.cantidad)
   // Mientras se compra el resto, lo que Almacén ya tenía se puede ir recogiendo:
   // el paso queda a medias, como dice la barra de cada insumo.
-  const aMedias = indice < PASOS_DEL_RQ.indexOf('EN_ALMACEN') && tieneParaRecoger(rq)
+  const aMedias = indice < pasos.indexOf('EN_ALMACEN') && tieneParaRecoger(rq)
   const etiqueta = (p: PasoDelRq) =>
     p === 'COMPRA' ? (
       <>
         {/* En el teléfono la columna mide unos 77 px: «Administración» no entra. */}
         <span className="sm:hidden">Compra</span>
         <span className="hidden sm:inline">{quienCompra(rq)} compra</span>
+      </>
+    ) : p === 'VALIDACION' ? (
+      <>
+        {/* En el teléfono la columna de cinco pasos mide unos 66 px. */}
+        <span className="sm:hidden">Validación</span>
+        <span className="hidden sm:inline">{TITULO_PASO[p]}</span>
       </>
     ) : p === 'REVISION' && enEspera ? (
       enEspera
@@ -444,8 +477,8 @@ function PasosDelRequerimiento({ rq, enEspera }: { rq: RequerimientoListado; enE
     )
   return (
     <div className="px-4 pb-3">
-      <ol className="grid grid-cols-4 gap-1.5" aria-label={`En qué va ${rq.numero}`}>
-        {PASOS_DEL_RQ.map((p, i) => {
+      <ol className={cn('grid gap-1.5', pasos.length === 5 ? 'grid-cols-5' : 'grid-cols-4')} aria-label={`En qué va ${rq.numero}`}>
+        {pasos.map((p, i) => {
           const hecho = i < indice || actual === 'ENTREGADO'
           const ahora = i === indice && actual !== 'ENTREGADO'
           const saltado = p === 'COMPRA' && sinCompra
@@ -655,7 +688,9 @@ function InsumoConPartes({
                       : 'por revisar cuando se sustente y Diseño lo autorice'
                     : frenanElRq.length > 0
                       ? `por revisar cuando Diseño autorice ${frenanElRq.length === 1 ? 'el insumo' : 'los insumos'} ${listaDeItems(frenanElRq)}`
-                      : 'por revisar: Almacén ve si lo tiene'}
+                      : rq.estado === 'PEDIDO'
+                        ? 'por revisar: primero lo valida Requerimientos'
+                        : 'por revisar: Almacén ve si lo tiene'}
                 </span>
               </Parte>
             )}
@@ -859,7 +894,7 @@ function FrenoDelMetrado({
   const esperan = frenados.filter((l) => metrado.get(l.id)?.estado === 'POR_AUTORIZAR')
   const rechazados = frenados.filter((l) => metrado.get(l.id)?.estado === 'RECHAZADO')
   const queFrena =
-    rq.estado === 'POR_ATENDER'
+    rq.estado === 'PEDIDO' || rq.estado === 'POR_ATENDER'
       ? 'Almacén revisa el requerimiento cuando Diseño lo autorice.'
       : frenados.length === 1
         ? 'Ese insumo no se compra ni sale del almacén hasta que Diseño lo autorice.'

@@ -33,6 +33,8 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { REGISTRAR_RQ } from './pedido-de-area.mjs'
+
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
@@ -276,7 +278,7 @@ async function elegir(pagina, etiqueta, texto) {
   await pagina.keyboard.type(material.descripcion.slice(0, 20))
   await pagina.getByRole('option', { name: material.descripcion }).first().click()
   await ventana.locator('[id^="rq-cant-"]').first().fill('2')
-  const enviar = ventana.getByRole('button', { name: 'Registrar y mandar a Almacén' })
+  const enviar = ventana.getByRole('button', { name: REGISTRAR_RQ })
   await enviar.click()
   await enviar.click({ timeout: 800 }).catch(() => {})
   await ventana.waitFor({ state: 'detached', timeout: 20000 })

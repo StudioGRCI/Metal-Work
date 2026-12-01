@@ -144,7 +144,7 @@ export default async function PaginaOtsDeMantenimiento({ searchParams }: PagePro
 
   // La ventana del RQ es una sola para todas las tarjetas, como en «RQ por unidad».
   return catalogos && areaFija ? (
-    <PedirPorUnidad {...catalogos} tipos={['OPERACION']} areaFija={areaFija}>
+    <PedirPorUnidad {...catalogos} tipos={['OPERACION']} areaFija={areaFija} pasaPorRequerimientos={!puede(perfil, 'requerimientos.validar')}>
       {lista}
     </PedirPorUnidad>
   ) : (

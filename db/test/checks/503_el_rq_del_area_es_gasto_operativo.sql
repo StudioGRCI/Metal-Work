@@ -16,7 +16,7 @@ begin;
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['ALMACENERO:ALM:almacenero', 'SUPERVISOR:PRD:supervisor'] loop
+  foreach v in array array['ALMACENERO:ALM:almacenero', 'SUPERVISOR:PRD:supervisor', 'REQUERIMIENTOS:REQ:requerimientos'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, lower(split_part(v, ':', 3)) || '.503@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -124,6 +124,12 @@ begin
 end $$;
 
 -- 3. Lo que sale para él va a PLANTA ------------------------------------------------------
+-- El del supervisor es un pedido: Requerimientos lo valida antes de que salga nada (20261201100000).
+select pg_temp.como('requerimientos');
+set local role authenticated;
+select public.validar_requerimiento(current_setting('prueba.rq')::uuid, null),
+       public.validar_requerimiento(current_setting('prueba.otro')::uuid, null);
+reset role;
 select test.metrado_autorizado();
 do $$
 declare k text;
