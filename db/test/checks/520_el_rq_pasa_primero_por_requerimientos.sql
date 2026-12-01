@@ -12,7 +12,8 @@
 --   5. Validado pasa a Almacén con quién, cuándo y su nota; a Almacén le llega
 --      «por revisar» y a quien lo pidió, «validado». El mismo envío repetido
 --      devuelve lo de antes; con otra nota, «la primera vez». No vuelve a ser
---      pedido y quién lo validó no se cambia.
+--      pedido y quién lo validó no se cambia. Validado, quien lo pidió solo
+--      baja la cantidad: no la sube ni cambia el material sin Requerimientos.
 --   6. Requerimientos rechaza un pedido anulándolo con su motivo: a quien lo
 --      pidió le llega el motivo, y nada a Almacén ni a Logística. Si lo anula
 --      quien lo pidió, le llega a Requerimientos.
@@ -56,7 +57,7 @@ begin
   perform set_config('prueba.area_prd', (select id::text from public.areas where codigo = 'PRD'), true);
   perform set_config('prueba.area_mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
   perform set_config('prueba.area_rrh', (select id::text from public.areas where codigo = 'RRH'), true);
-  foreach v in array array['rq1', 'rq2', 'rq3', 'rq4', 'rq5', 'rq6', 'rq7', 'c1', 's1'] loop
+  foreach v in array array['rq1', 'rq2', 'rq3', 'rq4', 'rq5', 'rq6', 'rq7', 'c1', 'c2', 's1'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id) values
@@ -221,6 +222,28 @@ select test.debe_fallar(format($q$update public.requerimientos set estado = 'POR
                         '5. un pedido no pasa a Almacén sin la validación', 'cuando Requerimientos lo valida');
 select test.debe_fallar(format($q$update public.requerimientos set estado = 'SIN_STOCK' where id = %L$q$, pg_temp.id('rq2')),
                         '5. ni salta a compra', 'primero lo valida Requerimientos');
+
+-- Validado, quien lo pidió no le saca la vuelta a Requerimientos corrigiéndolo:
+-- ni sube la cantidad ni cambia el material; bajarla, sí (auditoría del 2026-12-01).
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+values ('justificantes-correccion', current_setting('prueba.rq1') || '/' || current_setting('prueba.c2') || '.pdf', current_setting('prueba.sup'),
+        '{"mimetype": "application/pdf", "size": 1000}');
+select pg_temp.como('sup');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.corregir_requerimiento(gen_random_uuid(), %L, 'Al final hacen falta más brocas', null, null,
+                                  '{"lineas": [{"item": 1, "cantidad": 900}]}')$q$, pg_temp.id('rq1')),
+                        '5. validado, quien lo pidió no sube la cantidad', 'solo puede bajar');
+select test.debe_fallar(format($q$select public.corregir_requerimiento(gen_random_uuid(), %L, 'Mejor discos que brocas, al final', null, null,
+                                  jsonb_build_object('lineas', jsonb_build_array(jsonb_build_object('item', 1, 'material_id', %L))))$q$,
+                               pg_temp.id('rq1'), pg_temp.id('dis_mat')),
+                        '5. ni cambia el material', 'ya no cambia');
+select public.corregir_requerimiento(pg_temp.id('c2'), pg_temp.id('rq1'), 'Con dos brocas alcanza para el trabajo',
+  current_setting('prueba.rq1') || '/' || current_setting('prueba.c2') || '.pdf', 'justificante-520-b.pdf',
+  '{"lineas": [{"item": 1, "cantidad": 2}]}');
+reset role;
+select test.afirmar((select cantidad = 2 and material_id = pg_temp.id('bro_mat') from public.requerimiento_lineas
+                      where requerimiento_id = pg_temp.id('rq1') and item = 1),
+                    '5. bajar la cantidad sí puede: queda en 2, con la broca');
 
 -- Validado, Almacén ya lo revisa como a cualquiera.
 select test.metrado_autorizado();

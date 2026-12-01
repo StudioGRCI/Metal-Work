@@ -51,10 +51,10 @@ declare
 begin
   for r in
     select * from (values
-      ('public.fn_rq_avisar(public.requerimientos,text,text,text)', '29b9f19b5b329000371c87a4844faab2', '87ee3117eb5652ba49b73bafb165296c'),
+      ('public.fn_rq_avisar(public.requerimientos,text,text,text)', '29b9f19b5b329000371c87a4844faab2', '0d519363d2b60da1d8bdad16eea28819'),
       ('public.emitir_requerimiento(uuid,text,uuid,text,text,date,jsonb)', '1bc381d7302a250239334f7669d3847e', 'cfa65d372dddd2ad16ea05a4088dcd5f'),
       ('public.anular_requerimiento(uuid,text)', '5b18bc6a774e85ce954773081b4f2259', '4b291994773b938b7d722574fa0ecaf4'),
-      ('public.corregir_requerimiento(uuid,uuid,text,text,text,jsonb)', 'bddf2492d43fe67ee89f3d748e1da8f6', 'd9e43e8d7cc55eaa2e36b42d77eeb7e1'),
+      ('public.corregir_requerimiento(uuid,uuid,text,text,text,jsonb)', 'bddf2492d43fe67ee89f3d748e1da8f6', '94f196d89f7230b27e3bbb553fc48ceb'),
       ('public.avance_de_requerimientos(uuid[])', '03e1446b2fb178c6bd4516a571d20ce1', '32b7dda83f10d03b924edbfe21ba1ae3'),
       ('public.recorrido_de_requerimientos(uuid[])', '48f71e4188ae7798592004ab58e2dadf', '4f2e00d6d39c90a3a2b60450fac4e858')
     ) as x(firma, antes, despues)
@@ -207,7 +207,8 @@ begin
   insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
   select u.id, p_titulo, p_cuerpo,
          case when p_a in ('LOGISTICA', 'ALMACEN') then '/requerimientos/atencion'
-              when p_a = 'REQUERIMIENTOS' then '/requerimientos?ver=validar'
+              -- Al pedido mismo, no a «Por validar»: el que quien pidió anuló ya no está en esa lista.
+              when p_a = 'REQUERIMIENTOS' then '/requerimientos?rq=' || p_rq.id
               else '/requerimientos' end,
          'requerimientos', p_rq.id
     from public.usuarios u
@@ -508,6 +509,7 @@ declare
   v_fecha    date;
   v_oc       text;
   v_cargado  text;
+  v_validado boolean;
 begin
   select * into v_rq from public.requerimientos where id = p_id for update;
   if not found then raise exception 'El requerimiento no existe.'; end if;
@@ -577,6 +579,9 @@ begin
     raise exception 'La fecha en que se necesita no puede ser anterior a hoy.' using errcode = 'check_violation';
   end if;
 
+  -- El pedido que Requerimientos ya validó, corregido por quien no valida.
+  v_validado := v_rq.validado_en is not null and not (public.es_admin() or public.tiene_permiso('requerimientos.validar'));
+
   perform set_config('metalwork.corrigiendo', 'requerimiento', true);
   update public.requerimientos set codigo_interno = v_codigo, justificacion = v_just, fecha_requerida = v_fecha
    where id = p_id
@@ -608,6 +613,17 @@ begin
     if v_cant is not null and (v_cant <= 0 or v_cant > 999999999 or v_cant <> round(v_cant, 3)) then
       raise exception 'La cantidad del insumo % debe ser mayor que cero, con hasta tres decimales.', v_linea.item
         using errcode = 'check_violation';
+    end if;
+    -- Lo que Requerimientos validó no crece ni cambia de material sin que lo
+    -- vea: quien lo pidió solo puede bajar la cantidad. Para más, otro RQ, que
+    -- nace como pedido (auditoría del 2026-12-01: se saltaba la validación).
+    if v_validado and v_cant is not null and v_cant > v_linea.cantidad then
+      raise exception 'Requerimientos ya validó el pedido % con lo pedido del insumo %: la cantidad solo puede bajar. Para pedir más, registra otro requerimiento.',
+        v_rq.numero, v_linea.item using errcode = 'check_violation';
+    end if;
+    if v_validado and v_mat is not null and v_mat is distinct from v_linea.material_id then
+      raise exception 'Requerimientos ya validó el pedido %: el material del insumo % ya no cambia. Corrige la cantidad, o anúlalo y registra otro.',
+        v_rq.numero, v_linea.item using errcode = 'check_violation';
     end if;
     -- Un RQ listo en almacén tiene separado todo lo pedido: lo de más no lo
     -- separó nadie. Se pide en otro RQ, y lo listo se entrega sin esperar.

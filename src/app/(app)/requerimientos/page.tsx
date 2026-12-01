@@ -159,8 +159,8 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   const conSustentar = `/requerimientos?${filtros}`
   filtros.set('ver', 'recoger')
   const conRecoger = `/requerimientos?${filtros}`
-  filtros.set('ver', 'validar')
-  const conValidar = `/requerimientos?${filtros}`
+  // Los pedidos son de operación y de cualquier código: su lista va sin la pestaña ni el código puestos.
+  const conValidar = '/requerimientos?ver=validar'
   const verTodos = supervisaArea && !deSuArea ? '/requerimientos?area=todas' : '/requerimientos'
   const vacio = listaVacia({ plazo, soloRecoger, soloSustentar, soloValidar, codigo, deSuArea: Boolean(deSuArea), emite, pideSuArea, porOt, sinRecoger, verTodos })
   // Las pestañas y el «Ver todos» del código conservan la fecha elegida.
@@ -307,9 +307,17 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
         </p>
       )}
 
-      {!soloUno && requerimientos.length > 0 && <ResumenDeRequerimientos requerimientos={requerimientos} enlaceRecoger={soloRecoger ? null : conRecoger} metrado={metrado} />}
+      {/* En «Por validar» lo que espera va primero: las cifras de todos los RQ y la fecha son para consultar, no para validar (en el teléfono la lista empezaba bajo el borde). */}
+      {!soloUno && !soloValidar && requerimientos.length > 0 && (
+        <ResumenDeRequerimientos
+          requerimientos={requerimientos}
+          enlaceRecoger={soloRecoger ? null : conRecoger}
+          metrado={metrado}
+          enlaceValidar={valida ? conValidar : null}
+        />
+      )}
 
-      {!soloUno && requerimientos.length > 0 && (
+      {!soloUno && !soloValidar && requerimientos.length > 0 && (
         <PastillaFiltro
           etiqueta="Por la fecha en que se necesita"
           className="mb-3"

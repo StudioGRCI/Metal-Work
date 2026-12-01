@@ -175,6 +175,10 @@ for (const ancho of [390, 1440]) {
   await pagina.locator('h1').first().waitFor({ timeout: 15000 })
   comprobar((await pagina.locator(`[data-rq="${numero}"]`).count()) === 0 && !limpio(await pagina.locator('main').innerText()).includes(numero),
     `Almacén no tiene el ${numero} en su bandeja`)
+  // Ni en «Historial» (?vista=todos): el pedido no es de Almacén hasta que se valida.
+  await ir(pagina, `${BASE}/requerimientos/atencion?vista=todos`)
+  await pagina.locator('h1').first().waitFor({ timeout: 15000 })
+  comprobar(!limpio(await pagina.locator('main').innerText()).includes(numero), `ni en «Historial» (?vista=todos)`)
   comprobar(errores.length === 0, `sin errores de consola como Almacén ${errores.join(' | ')}`)
   await contexto.close()
 }
@@ -198,6 +202,9 @@ for (const ancho of [390, 1440]) {
   await tarjetas.first().waitFor({ timeout: 15000 })
   const numeros = await tarjetas.evaluateAll((ts) => ts.map((t) => t.getAttribute('data-rq')))
   comprobar(numeros.includes(numero) && numeros.includes(deMaestranza.numero), `«Por validar» trae los dos pedidos (${numeros.join(', ')}) (${ancho})`)
+  // Lo que espera va primero: la primera tarjeta se ve al entrar, sin las cifras de todos los RQ encima.
+  const arriba = (await tarjetas.first().boundingBox())?.y ?? 9999
+  comprobar(arriba < (ancho === 390 ? 700 : 600), `la primera tarjeta empieza a la vista (${Math.round(arriba)} px) (${ancho})`)
   const suya = pagina.locator(`[data-rq="${numero}"]`)
   const textoSuyo = limpio(await suya.innerText())
   comprobar(textoSuyo.includes('Por validar'), `la tarjeta dice «Por validar» (${ancho})`)
@@ -249,8 +256,9 @@ for (const ancho of [390, 1440]) {
   await capturar(ventana, 'ventana-rechazar-1440.png')
   await ventana.getByRole('button', { name: 'Rechazar', exact: true }).click()
   await ventana.waitFor({ state: 'detached', timeout: 20000 })
-  await otra.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
-  comprobar(limpio(await aviso.innerText()).includes('Pedido rechazado'), `arriba dice que se rechazó: «${limpio(await aviso.innerText())}»`)
+  // El rechazo corrige lo que se ve: al cerrarse la ventana, la tarjeta ya no está en «Por validar».
+  comprobar((await otra.count()) === 0, `al cerrarse la ventana el ${deMaestranza.numero} ya salió de la lista`)
+  comprobar(limpio(await aviso.innerText()).includes(`Pedido ${deMaestranza.numero} rechazado`), `arriba dice que se rechazó: «${limpio(await aviso.innerText())}»`)
   const [rechazado] = await consulta(`select estado, motivo_anulacion, anulado_por::text from public.requerimientos where id = $1`, [deMaestranza.id])
   comprobar(rechazado.estado === 'ANULADO' && rechazado.motivo_anulacion.includes(sello) && rechazado.anulado_por === usuarios.requerimientos,
     `el de Maestranza queda anulado con su motivo (${JSON.stringify(rechazado)})`)

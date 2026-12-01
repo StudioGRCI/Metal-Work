@@ -85,11 +85,11 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
     // Con lo entregado de cada insumo: Almacén ve qué falta entregar de cada RQ
     // (plan 2, entrega 2.1). Si eso no se pudo leer, la bandeja sigue sin las
     // cifras y lo dice, como el metrado y el recorrido.
-    cargarRequerimientos({ soloAbiertos: vista !== 'todos', sinPedidos: vista !== 'todos', conEntregado: true }).then(
+    cargarRequerimientos({ soloAbiertos: vista !== 'todos', sinPedidos: true, conEntregado: true }).then(
       (requerimientos) => ({ requerimientos, sinEntregado: false }),
       async (e: unknown) => {
         console.error('Atención: no se pudo leer lo entregado de cada insumo.', e)
-        return { requerimientos: await cargarRequerimientos({ soloAbiertos: vista !== 'todos', sinPedidos: vista !== 'todos' }), sinEntregado: true }
+        return { requerimientos: await cargarRequerimientos({ soloAbiertos: vista !== 'todos', sinPedidos: true }), sinEntregado: true }
       },
     ),
     compra ? proveedoresParaCompra() : Promise.resolve([]),

@@ -237,8 +237,8 @@ const CIFRAS = {
         // La administradora lleva solo el RQA: que la cifra lo diga, o «0» con tres RQ en Atención se leía como un error.
         titulo: c.perfil.rol.codigo === 'ADMINISTRACION' ? 'Requerimientos de Administración' : 'Requerimientos abiertos',
         valor: String(mios.length),
-        pie: porValidar > 0 ? `${porValidar} por validar · ${enListos}` : enListos,
-        ...(porValidar > 0 ? { href: '/requerimientos?ver=validar' } : {}),
+        // La cifra cuenta todos y lleva a todos; el camino a los pedidos va en «Te toca».
+        pie: porValidar > 0 ? `${porValidar} por validar, ${enListos}` : enListos,
         icono: ClipboardList,
         tono: mios.length > 0 ? 'acento' : 'neutro',
       }

@@ -170,7 +170,7 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   if (sinMetrado) {
     return {
       ok: true,
-      mensaje: `Requerimiento ${numero} registrado. Mira su tarjeta: si algún insumo se pasa del metrado de Diseño, ahí te pide el sustento.`,
+      mensaje: `${esPedido ? 'Pedido' : 'Requerimiento'} ${numero} registrado. Mira su tarjeta: si algún insumo se pasa del metrado de Diseño, ahí te pide el sustento.`,
     }
   }
   if (sePasan.length > 0) {
@@ -211,7 +211,11 @@ export async function anularRequerimiento(_previo: unknown, formulario: FormData
 
   const supabase = await createClient()
   // El pedido de otro que anula Requerimientos es un rechazo: a quien lo pidió le llega el motivo.
-  const { data: antes } = await supabase.from('requerimientos').select('estado, creado_por').eq('id', analisis.data.id).maybeSingle()
+  const { data: antes } = await supabase.from('requerimientos').select('numero, estado, creado_por').eq('id', analisis.data.id).maybeSingle()
+  // La base contesta igual al que ya estaba anulado: el motivo que se escribió no quedaría (auditoría del 2026-12-01).
+  if (antes?.estado === 'ANULADO') {
+    return { ok: false, error: `El ${antes.numero} ya estaba anulado, con el motivo de quien lo anuló. Recarga la pantalla.` }
+  }
   const { data, error } = await supabase.rpc('anular_requerimiento', { p_id: analisis.data.id, p_motivo: analisis.data.motivo })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== analisis.data.id) return { ok: false, error: 'El requerimiento no se anuló. Recarga la pantalla.' }
@@ -220,7 +224,7 @@ export async function anularRequerimiento(_previo: unknown, formulario: FormData
   revalidatePath('/requerimientos/unidades')
   revalidatePath('/requerimientos/atencion')
   if (antes?.estado === 'PEDIDO' && antes.creado_por !== perfil.id) {
-    return { ok: true, mensaje: 'Pedido rechazado. Queda anulado con su número y su motivo, y a quien lo pidió le llegó el motivo.' }
+    return { ok: true, mensaje: `Pedido ${antes.numero} rechazado. Queda anulado con su número y su motivo, y a quien lo pidió le llegó el motivo.` }
   }
   return { ok: true, mensaje: 'Requerimiento anulado. Queda con su número y su motivo.' }
 }
@@ -395,11 +399,15 @@ export async function validarRequerimiento(_previo: unknown, formulario: FormDat
   revalidatePath('/requerimientos')
   revalidatePath('/requerimientos/unidades')
   revalidatePath('/requerimientos/atencion')
-  const [{ data: rq }, { data: metrado }] = await Promise.all([
+  const [{ data: rq }, { data: metrado, error: sinMetrado }] = await Promise.all([
     supabase.from('requerimientos').select('numero').eq('id', analisis.data.id).maybeSingle(),
     supabase.rpc('metrado_de_requerimientos', { p_requerimientos: [analisis.data.id] }),
   ])
   const numero = rq?.numero ?? ''
+  // Ya quedó validado: sin el metrado no se sabe si Almacén lo revisa ya o espera a Diseño.
+  if (sinMetrado) {
+    return { ok: true, mensaje: `Pedido ${numero} validado. Mira su tarjeta: dice si ya lo revisa Almacén o espera el visto de Diseño.` }
+  }
   // Lo que se pasa del metrado espera el visto de Diseño: el aviso a Almacén sale cuando lo autoriza.
   const frenado = (metrado ?? []).some((m) => ['SIN_SUSTENTO', 'POR_AUTORIZAR', 'RECHAZADO'].includes(m.estado ?? ''))
   return {

@@ -15,13 +15,14 @@ import { anularRequerimiento, validarRequerimiento } from './acciones'
 /**
  * Lo que contestó la base al validar o rechazar un pedido. La tarjeta deja de
  * ser un pedido (y en «Por validar» se va de la lista), así que el aviso vive en
- * la página (`AvisoDelPedido`), no junto al botón que se va con ella.
+ * la página (`AvisoDelPedido`), no junto al botón que se va con ella. No se
+ * guarda (`guardar`): dice que algo se hizo, y vive mientras la página está abierta.
  */
 const CLAVE_DEL_AVISO = 'rq-pedido-resuelto'
 
 /** El aviso de lo último que se validó o rechazó, arriba de la lista. Siempre puesto: el que nace con su texto no se anuncia. */
 export function AvisoDelPedido() {
-  const [aviso] = useEstadoCompartido<string | null>(CLAVE_DEL_AVISO, null, { guardar: true })
+  const [aviso] = useEstadoCompartido<string | null>(CLAVE_DEL_AVISO, null)
   return (
     <p role="status" className={aviso ? 'rounded-lg border border-exito bg-exito-suave px-4 py-3 text-sm text-texto' : 'sr-only'} data-aviso-del-pedido>
       {aviso}
@@ -36,11 +37,16 @@ export function AvisoDelPedido() {
  */
 export function AnularRequerimiento({ id, numero, rechazo = false }: { id: string; numero: string; rechazo?: boolean }) {
   const [abierta, setAbierta] = useState(false)
-  const [, setAviso] = useEstadoCompartido<string | null>(CLAVE_DEL_AVISO, null, { guardar: true })
-  const { alEnviar, enviando, error } = useEnvio(anularRequerimiento, (r) => {
-    setAbierta(false)
-    if (rechazo) setAviso(r.mensaje ?? `Pedido ${numero} rechazado.`)
-  })
+  const [, setAviso] = useEstadoCompartido<string | null>(CLAVE_DEL_AVISO, null)
+  // El rechazo corrige lo que se ve: la ventana se cierra con la tarjeta ya fuera de «Por validar».
+  const { alEnviar, enviando, error } = useEnvio(
+    anularRequerimiento,
+    (r) => {
+      setAbierta(false)
+      if (rechazo) setAviso(r.mensaje ?? `Pedido ${numero} rechazado.`)
+    },
+    { corrige: rechazo, documento: id },
+  )
   return (
     <>
       <Boton
@@ -107,7 +113,7 @@ export function AnularRequerimiento({ id, numero, rechazo = false }: { id: strin
  */
 export function ValidarRequerimiento({ id, numero, area }: { id: string; numero: string; area: string }) {
   const [abierta, setAbierta] = useState(false)
-  const [, setAviso] = useEstadoCompartido<string | null>(CLAVE_DEL_AVISO, null, { guardar: true })
+  const [, setAviso] = useEstadoCompartido<string | null>(CLAVE_DEL_AVISO, null)
   const { alEnviar, enviando, error } = useEnvio(
     validarRequerimiento,
     (r) => {

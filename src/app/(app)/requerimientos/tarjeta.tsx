@@ -114,12 +114,15 @@ export function ResumenDeRequerimientos({
   requerimientos,
   enlaceRecoger,
   metrado,
+  enlaceValidar = null,
 }: {
   requerimientos: RequerimientoListado[]
   /** La lista con solo los RQ que tienen algo para recoger; `null` si ya es esa lista. */
   enlaceRecoger: string | null
   /** El metrado de cada insumo: lo frenado no lo revisa Almacén todavía. `null` si no se pudo leer. */
   metrado: Map<string, MetradoDelInsumo> | null
+  /** A Requerimientos, la lista de los pedidos que valida él; `null` a los demás (o si ya es esa lista). */
+  enlaceValidar?: string | null
 }) {
   let recoger = 0
   let porLlegar = 0
@@ -220,7 +223,13 @@ export function ResumenDeRequerimientos({
             {enRequerimientos > 0 && (
               <span className="block text-aviso" data-en-requerimientos>
                 y {enRequerimientos} {enRequerimientos === 1 ? 'insumo' : 'insumos'} de{' '}
-                {pedidos.size === 1 ? 'un pedido que valida' : `${pedidos.size} pedidos que valida`} Requerimientos
+                {enlaceValidar ? (
+                  <Link href={enlaceValidar} className="font-medium text-acento hover:underline">
+                    {pedidos.size === 1 ? 'un pedido que validas tú' : `${pedidos.size} pedidos que validas tú`}
+                  </Link>
+                ) : (
+                  <>{pedidos.size === 1 ? 'un pedido que valida' : `${pedidos.size} pedidos que valida`} Requerimientos</>
+                )}
               </span>
             )}
           </>
@@ -348,7 +357,7 @@ export function TarjetaRequerimiento({
         {(corrige || anulable || porValidar) && (
           <div className="flex flex-wrap items-center gap-2">
             {porValidar && <ValidarRequerimiento id={rq.id} numero={rq.numero} area={rq.area} />}
-            {corrige && <CorregirRequerimiento rq={rq} materiales={materiales} codigos={codigos} />}
+            {corrige && <CorregirRequerimiento rq={rq} materiales={materiales} codigos={codigos} valida={valida} />}
             {anulable && <AnularRequerimiento id={rq.id} numero={rq.numero} rechazo={porValidar} />}
           </div>
         )}
@@ -423,11 +432,14 @@ function LoQueLoTieneVencido({ rq, freno }: { rq: RequerimientoListado; freno: R
     <p className="border-t border-borde bg-peligro-suave px-4 py-2 text-xs text-texto" data-lo-vencido={rq.numero}>
       <span className="font-medium text-peligro">Se necesitaba el {fecha(rq.fecha_requerida)}.</span>{' '}
       {/* Frenado por el metrado, Almacén no lo puede revisar: decir «por revisar en Almacén» lo culpaba. */}
-      {freno
-        ? `Lo detiene el metrado de Diseño. ${queFaltaDelFreno(freno)}.`
-        : falta.length > 0
-          ? `Lo que falta: ${falta.join('; ')}.`
-          : 'Ya salió todo de Almacén: falta que Almacén lo dé por entregado.'}
+      {/* El pedido lo tiene Requerimientos: «por revisar en Almacén» también culpaba a otro. */}
+      {rq.estado === 'PEDIDO'
+        ? 'Lo tiene Requerimientos: falta que valide el pedido para que pase a Almacén.'
+        : freno
+          ? `Lo detiene el metrado de Diseño. ${queFaltaDelFreno(freno)}.`
+          : falta.length > 0
+            ? `Lo que falta: ${falta.join('; ')}.`
+            : 'Ya salió todo de Almacén: falta que Almacén lo dé por entregado.'}
     </p>
   )
 }
