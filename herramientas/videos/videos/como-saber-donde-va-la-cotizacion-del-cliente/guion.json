@@ -1,0 +1,99 @@
+{
+  "id": "como-saber-donde-va-la-cotizacion-del-cliente",
+  "tarea": "Cómo saber dónde va la cotización del cliente",
+  "puesto": "Ventas",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Cotización, Recorrido, Gerencia, Administración, Contabilidad, Clientes, unidades, entrega comprometida, código interno, orden de trabajo.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Respóndele al cliente **sin llamar a nadie**",
+      "frases": ["Cuando el cliente pregunte, le respondes en segundos, sin llamar a nadie."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["¿Ya la aprobaron?", "¿Para cuándo es mi unidad?"],
+      "ahora": { "captura": "04-unidad", "resalte": "unidad", "puntos": ["Quién la tiene y desde cuándo", "La fecha que se le prometió"] },
+      "frases": [
+        "El cliente pregunta si ya aprobaron su cotización y para cuándo es su unidad.",
+        "La respuesta está en el recorrido y en la ficha del cliente."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira el recorrido de la cotización",
+      "tomas": [
+        { "captura": "01-cerrado", "resalte": "entrada" },
+        { "captura": "01-cerrado", "resalte": "resumen", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Cotización y busca su número.",
+        "Sin abrir nada, el recorrido dice quién la tiene y desde cuándo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ábrelo para ver cada paso",
+      "tomas": [
+        { "captura": "02-abierto", "resalte": "pasos" },
+        { "captura": "02-abierto", "resalte": "ahora", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Ábrelo: cada paso dice quién lo dio, cuándo y cuánto tardó.",
+        "Esta ya tiene código y orden; ahora la tiene Contabilidad, para su factura."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Una que espera, dice a quién",
+      "tomas": [{ "captura": "03-corregida", "resalte": "ahora" }],
+      "frases": [
+        "Una que espera dice a quién espera.",
+        "Esta la tiene Gerencia, desde hoy."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En Clientes, cómo va su unidad",
+      "tomas": [
+        { "captura": "04-unidad", "resalte": "entrada" },
+        { "captura": "04-unidad", "resalte": "unidad", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En Clientes, abre la ficha del cliente.",
+        "Cada unidad con orden dice cómo va, y su fecha de entrega comprometida."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Y todas sus cotizaciones",
+      "tomas": [{ "captura": "05-cotizaciones", "resalte": ["corregida", "aprobada"] }],
+      "frases": [
+        "Más abajo, sus cotizaciones, cada una con quién la tiene y desde hace cuánto."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Respuesta al momento", "Sin llamar a la oficina"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque el cliente recibe una respuesta al momento.",
+        "Y no tienes que llamar a Gerencia ni a Administración."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Mira el recorrido", "Abre la ficha del cliente", "Responde con la fecha"],
+      "frases": [
+        "En resumen.",
+        "Uno: mira el recorrido de la cotización.",
+        "Dos: abre la ficha del cliente.",
+        "Tres: respóndele con la fecha comprometida."
+      ]
+    }
+  ]
+}
