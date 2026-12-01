@@ -184,6 +184,94 @@ export type Database = {
           }
         ]
       }
+      area_objetivos: {
+        Row: {
+          id: string
+          area_id: string
+          tipo: string
+          descripcion: string
+          indicador: string | null
+          meta: number | null
+          unidad: string | null
+          sentido: string | null
+          peso: number | null
+          orden: number
+          vigente_desde: string
+          retirado_desde: string | null
+          motivo_retiro: string | null
+          retirado_por: string | null
+          retirado_en: string | null
+          registrado_por: string
+          registrado_en: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id: string
+          area_id: string
+          tipo: string
+          descripcion: string
+          indicador?: string | null
+          meta?: number | null
+          unidad?: string | null
+          sentido?: string | null
+          peso?: number | null
+          orden?: number
+          vigente_desde: string
+          retirado_desde?: string | null
+          motivo_retiro?: string | null
+          retirado_por?: string | null
+          retirado_en?: string | null
+          registrado_por?: string
+          registrado_en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          area_id?: string
+          tipo?: string
+          descripcion?: string
+          indicador?: string | null
+          meta?: number | null
+          unidad?: string | null
+          sentido?: string | null
+          peso?: number | null
+          orden?: number
+          vigente_desde?: string
+          retirado_desde?: string | null
+          motivo_retiro?: string | null
+          retirado_por?: string | null
+          retirado_en?: string | null
+          registrado_por?: string
+          registrado_en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "area_objetivos_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "area_objetivos_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "area_objetivos_retirado_por_fkey"
+            columns: ["retirado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       areas: {
         Row: {
           id: string
@@ -14782,6 +14870,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      area_tiene_objetivos: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: boolean
+      }
       armar_ficha_ot: {
         Args: {
           p_orden: string | null
@@ -18708,6 +18802,10 @@ export type Database = {
         }
         Returns: string
       }
+      mes_en_curso_lima: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       mes_en_texto: {
         Args: {
           p_mes: string | null
@@ -19657,6 +19755,12 @@ export type Database = {
       }
       puede_ver_los_reclamos_de_garantia: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      puede_ver_objetivos_del_area: {
+        Args: {
+          p_area: string | null
+        }
         Returns: boolean
       }
       puede_ver_orden: {
@@ -20790,6 +20894,18 @@ export type Database = {
           cuentas: number | null
         }[]
       }
+      revisar_objetivo_de_area: {
+        Args: {
+          p_tipo: string | null
+          p_descripcion: string | null
+          p_indicador: string | null
+          p_meta: number | null
+          p_unidad: string | null
+          p_sentido: string | null
+          p_peso: number | null
+        }
+        Returns: null
+      }
       revisar_stock_requerimiento: {
         Args: {
           p_detalle: string | null
@@ -20962,6 +21078,18 @@ export type Database = {
         Returns: {
           codigo: string | null
         }[]
+      }
+      rrhh_corregir_objetivo_area: {
+        Args: {
+          p_id: string | null
+          p_descripcion: string | null
+          p_indicador: string | null
+          p_meta: number | null
+          p_unidad: string | null
+          p_sentido: string | null
+          p_peso: number | null
+        }
+        Returns: string
       }
       rrhh_dar_de_alta_trabajador: {
         Args: {
@@ -21209,6 +21337,21 @@ export type Database = {
           monto: number | null
         }[]
       }
+      rrhh_registrar_objetivo_area: {
+        Args: {
+          p_id: string | null
+          p_area: string | null
+          p_tipo: string | null
+          p_descripcion: string | null
+          p_indicador: string | null
+          p_meta: number | null
+          p_unidad: string | null
+          p_sentido: string | null
+          p_peso: number | null
+          p_desde: string | null
+        }
+        Returns: string
+      }
       rrhh_registrar_observacion: {
         Args: {
           p_id: string | null
@@ -21261,6 +21404,14 @@ export type Database = {
           p_permiso_id: string | null
           p_tipo: string | null
           p_nota?: string | null
+        }
+        Returns: string
+      }
+      rrhh_retirar_objetivo_area: {
+        Args: {
+          p_id: string | null
+          p_desde: string | null
+          p_motivo: string | null
         }
         Returns: string
       }
