@@ -181,7 +181,7 @@ export function VistaDelInforme({ informe: i }: { informe: InformeCompleto }) {
           {i.evidencia.some((e) => !e.retirado_en) ? (
             <ListaDeEvidencia evidencia={i.evidencia} />
           ) : (
-            <p className="text-sm text-texto-suave">Se envió sin archivos de evidencia.</p>
+            <SinDatos compacto titulo="Sin evidencia" descripcion="Se envió sin archivos adjuntos." />
           )}
         </TarjetaCuerpo>
       </Tarjeta>

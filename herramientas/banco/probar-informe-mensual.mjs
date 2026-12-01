@@ -190,6 +190,14 @@ const informe = async (id) => (await consulta(`select * from public.informes_men
   comprobar(/Para enviarlo, falta/.test(t) && /resultado de/.test(t) && /plan del mes siguiente/.test(t), '[Almacén] «Revisar y enviar» dice lo que falta')
   const enfocado = await pagina.evaluate(() => document.activeElement?.id ?? '')
   comprobar(enfocado === `resultado-${objetivos[0].id}`, `[Almacén] el cursor va al primer resultado (${enfocado})`)
+  // Y ese campo dice qué le falta, no solo la lista del fondo (auditoría de diseño de la entrega 2).
+  const delCampo = await pagina.evaluate((id) => {
+    const campo = document.getElementById(id)
+    const ayuda = document.getElementById(campo?.getAttribute('aria-describedby') ?? '')
+    return { invalido: campo?.getAttribute('aria-invalid'), texto: ayuda?.textContent ?? '' }
+  }, `resultado-${objetivos[0].id}`)
+  comprobar(delCampo.invalido === 'true' && /Falta el resultado/.test(delCampo.texto), `[Almacén] el campo al que va el cursor dice qué falta («${delCampo.texto}»)`)
+  await captura(pagina, 'informe-jefe-falta-1440.png')
 
   // Los resultados: el logro sale al momento.
   for (const o of objetivos) await pagina.locator(`#resultado-${o.id}`).fill(String(resultado(o)))

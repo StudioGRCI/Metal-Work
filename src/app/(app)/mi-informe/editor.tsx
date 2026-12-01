@@ -10,6 +10,7 @@ import { ElegirArchivo, revisarArchivo } from '@/components/ui/elegir-archivo'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
+import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
@@ -26,6 +27,7 @@ import {
   MINIMO_PLAN,
   type Cumplimiento,
 } from '@/lib/dominio/informes'
+import type { UnidadMeta } from '@/lib/dominio/objetivos'
 import { metaEnPalabras, valorConUnidad } from '@/lib/dominio/objetivos-texto'
 import { refrescarSiEsDeLaPestana, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, porcentajeCorto } from '@/lib/format'
@@ -54,6 +56,16 @@ type Datos = {
   plan_siguiente: string | null
   renglones: RenglonDelInforme[]
   evidencia: EvidenciaDelInforme[]
+}
+
+/** Cómo se rotula la unidad junto a «Resultado»: «%», «S/», «días». */
+const SIMBOLO_DE_UNIDAD: Record<UnidadMeta, string> = {
+  PORCENTAJE: '%',
+  SOLES: 'S/',
+  UNIDADES: 'unidades',
+  DIAS: 'días',
+  HORAS: 'horas',
+  VECES: 'veces',
 }
 
 const tonoDelLogro = (v: number | null) => (v === null ? 'neutro' : v >= 90 ? 'exito' : v >= 70 ? 'aviso' : 'peligro')
@@ -170,14 +182,15 @@ export function EditorDelInforme({ informe }: { informe: Datos }) {
               ayuda="Con «Al menos», el logro es el resultado entre la meta. Con «Como máximo», es 100 % si no pasaste la meta; si la pasaste, baja en proporción. Ninguno pasa de 100 %."
             />
             <TarjetaCuerpo className="space-y-0 divide-y divide-borde">
-              {objetivos.length === 0 && <p className="text-sm text-texto-suave">Este mes tu área no tiene objetivos registrados.</p>}
+              {objetivos.length === 0 && <SinDatos compacto titulo="Sin objetivos este mes" descripcion="Recursos Humanos no registró objetivos que rijan este mes para tu área." />}
               {objetivos.map((r) => {
                 const texto = resultados[r.objetivo_id] ?? ''
                 const leido = leerResultado(texto)
                 const logro = logros.get(r.objetivo_id) ?? null
                 return (
+                  // En el teléfono, lo que se pide (el resultado) va antes que el comentario opcional.
                   <div key={r.objetivo_id} className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[1fr_16rem]">
-                    <div className="min-w-0 space-y-1">
+                    <div className="min-w-0 space-y-1 md:col-start-1 md:row-start-1">
                       <p className="font-medium text-pretty text-texto">{r.descripcion}</p>
                       {r.indicador && <p className="text-xs text-pretty text-texto-suave">Se mide: {r.indicador}</p>}
                       <p className="flex flex-wrap items-center gap-1.5 text-xs text-texto-suave">
@@ -185,22 +198,19 @@ export function EditorDelInforme({ informe }: { informe: Datos }) {
                         <span aria-hidden>·</span>
                         <span>Peso {porcentajeCorto(r.peso ?? 0)}</span>
                       </p>
-                      <Campo etiqueta="Comentario" htmlFor={`comentario-${r.objetivo_id}`} className="pt-1" ayuda="Opcional: lo que explique el resultado." ayudaEnIcono={false}>
-                        <Entrada
-                          id={`comentario-${r.objetivo_id}`}
-                          name={`comentario:${r.objetivo_id}`}
-                          maxLength={1000}
-                          value={comentarios[r.objetivo_id] ?? ''}
-                          onChange={(e) => setComentarios((c) => ({ ...c, [r.objetivo_id]: e.target.value }))}
-                        />
-                      </Campo>
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-2 md:col-start-2 md:row-span-2 md:row-start-1">
                       <Campo
-                        etiqueta={`Resultado${r.unidad ? ` (${r.unidad === 'PORCENTAJE' ? '%' : r.unidad === 'SOLES' ? 'S/' : r.unidad.toLowerCase()})` : ''}`}
+                        etiqueta={`Resultado${r.unidad ? ` (${SIMBOLO_DE_UNIDAD[r.unidad]})` : ''}`}
                         htmlFor={`resultado-${r.objetivo_id}`}
                         requerido
-                        error={leido === 'no-es-numero' ? 'Escribe un número, con hasta dos decimales.' : undefined}
+                        error={
+                          leido === 'no-es-numero'
+                            ? 'Escribe un número, con hasta dos decimales.'
+                            : mostrarFalta && leido === null
+                              ? 'Falta el resultado del mes.'
+                              : undefined
+                        }
                       >
                         <Entrada
                           id={`resultado-${r.objetivo_id}`}
@@ -219,6 +229,21 @@ export function EditorDelInforme({ informe }: { informe: Datos }) {
                         <Insignia tono={tonoDelLogro(logro)}>{logro === null ? 'Logro —' : `Logro ${porcentajeCorto(logro)}`}</Insignia>
                       </p>
                     </div>
+                    <Campo
+                      etiqueta="Comentario"
+                      htmlFor={`comentario-${r.objetivo_id}`}
+                      className="min-w-0 md:col-start-1 md:row-start-2"
+                      ayuda="Opcional: lo que explique el resultado."
+                      ayudaEnIcono={false}
+                    >
+                      <Entrada
+                        id={`comentario-${r.objetivo_id}`}
+                        name={`comentario:${r.objetivo_id}`}
+                        maxLength={1000}
+                        value={comentarios[r.objetivo_id] ?? ''}
+                        onChange={(e) => setComentarios((c) => ({ ...c, [r.objetivo_id]: e.target.value }))}
+                      />
+                    </Campo>
                   </div>
                 )
               })}
@@ -231,12 +256,18 @@ export function EditorDelInforme({ informe }: { informe: Datos }) {
               descripcion="Di si cada una se cumplió en el mes. Si fue en parte o no, cuenta por qué."
             />
             <TarjetaCuerpo className="space-y-0 divide-y divide-borde">
-              {funciones.length === 0 && <p className="text-sm text-texto-suave">Este mes tu área no tiene funciones registradas.</p>}
+              {funciones.length === 0 && <SinDatos compacto titulo="Sin funciones este mes" descripcion="Recursos Humanos no registró funciones del MOF que rijan este mes para tu área." />}
               {funciones.map((r, n) => {
                 const elegido = cumplimientos[r.objetivo_id] ?? ''
                 const pideComentario = elegido === 'PARCIAL' || elegido === 'NO_CUMPLIDA'
+                const faltaElegir = mostrarFalta && !elegido
                 return (
-                  <fieldset key={r.objetivo_id} className="min-w-0 space-y-3 py-4 first:pt-0 last:pb-0">
+                  <fieldset
+                    key={r.objetivo_id}
+                    className="min-w-0 space-y-3 py-4 first:pt-0 last:pb-0"
+                    aria-invalid={faltaElegir || undefined}
+                    aria-describedby={faltaElegir ? `falta-${r.objetivo_id}` : undefined}
+                  >
                     <legend className="sr-only">{`Función ${n + 1}: ${r.descripcion}`}</legend>
                     <p className="text-sm text-pretty text-texto" aria-hidden>
                       <span className="tabular text-texto-suave">{n + 1}. </span>
@@ -257,10 +288,16 @@ export function EditorDelInforme({ informe }: { informe: Datos }) {
                         </label>
                       ))}
                     </div>
+                    {faltaElegir && (
+                      <p id={`falta-${r.objetivo_id}`} className="text-xs text-peligro">
+                        Elige si se cumplió.
+                      </p>
+                    )}
                     <Campo
                       etiqueta={pideComentario ? 'Por qué no se cumplió del todo' : 'Comentario'}
                       htmlFor={`comentario-${r.objetivo_id}`}
                       requerido={pideComentario}
+                      error={mostrarFalta && pideComentario && !comentarios[r.objetivo_id]?.trim() ? 'Cuenta por qué no se cumplió del todo.' : undefined}
                       ayuda={pideComentario ? undefined : 'Opcional.'}
                       ayudaEnIcono={false}
                     >
@@ -302,6 +339,7 @@ export function EditorDelInforme({ informe }: { informe: Datos }) {
                 requerido
                 ayuda={`Qué vas a hacer para mejorar o mantener el logro. Al menos ${MINIMO_PLAN} caracteres.`}
                 ayudaEnIcono={false}
+                error={mostrarFalta && plan.trim().length < MINIMO_PLAN ? `Escribe el plan, con al menos ${MINIMO_PLAN} caracteres.` : undefined}
               >
                 <AreaTexto id="plan-siguiente" name="plan_siguiente" rows={5} maxLength={2000} value={plan} onChange={(e) => setPlan(e.target.value)} />
               </Campo>
@@ -435,7 +473,7 @@ function EvidenciaDelBorrador({ informeId, evidencia }: { informeId: string; evi
       />
       <TarjetaCuerpo className="space-y-2">
         {vigentes === 0 ? (
-          <p className="text-sm text-texto-suave">Todavía sin archivos.</p>
+          <SinDatos compacto titulo="Todavía sin archivos" descripcion="Adjunta lo que respalde el informe, si tienes algo." />
         ) : (
           <ListaDeEvidencia evidencia={evidencia} acciones={(e) => <QuitarEvidencia informeId={informeId} evidencia={e} alTerminar={setAviso} />} />
         )}

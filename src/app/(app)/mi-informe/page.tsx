@@ -15,8 +15,17 @@ import { exigirSesion } from '@/lib/sesion'
 
 export const metadata = { title: 'Mi informe mensual' }
 
-/** El informe que espera al jefe: el más reciente en elaboración; si no hay, el más reciente. */
-const elDeAhora = (informes: InformeResumen[]) => informes.find((i) => i.estado === 'BORRADOR') ?? informes[0]
+/**
+ * Los informes que esperan al jefe: los que están en elaboración, el que vence
+ * antes primero. Del 1 al 5 de cada mes son dos —el del mes que terminó y el
+ * del que empieza— y el que vence primero va arriba (auditoría de la entrega
+ * 2). Si no hay ninguno, el más reciente.
+ */
+function losDeAhora(informes: InformeResumen[]): InformeResumen[] {
+  const enElaboracion = informes.filter((i) => i.estado === 'BORRADOR').sort((a, b) => a.vence_el.localeCompare(b.vence_el))
+  if (enElaboracion.length > 0) return enElaboracion
+  return informes.length > 0 ? [informes[0]] : []
+}
 
 export default async function PaginaMiInforme({ searchParams }: PageProps<'/mi-informe'>) {
   const perfil = await exigirSesion()
@@ -36,6 +45,11 @@ export default async function PaginaMiInforme({ searchParams }: PageProps<'/mi-i
         ayuda={AYUDA_DEL_INFORME}
         migas={[{ titulo: 'Mi informe mensual' }]}
       />
+      {params.evidencia === 'error' && (
+        <AvisoEnfocado rol="alert" className="mb-4">
+          No se pudo abrir el archivo: falló la consulta, no el archivo. Vuelve a tocar «Ver» en un momento.
+        </AvisoEnfocado>
+      )}
       {params.evidencia === 'fallo' && (
         <AvisoEnfocado rol="alert" className="mb-4">
           Ese archivo no está disponible: pudo quitarse del informe, o no te corresponde verlo.
@@ -54,23 +68,38 @@ export default async function PaginaMiInforme({ searchParams }: PageProps<'/mi-i
       ) : (
         <div className="space-y-5">
           {areas.map(({ area, informes }) => {
-            const ahora = elDeAhora(informes)
-            const anteriores = informes.filter((i) => i !== ahora)
+            const ahora = losDeAhora(informes)
+            const anteriores = informes.filter((i) => !ahora.includes(i))
             return (
               <section key={area.id} aria-labelledby={`area-${area.codigo}`} className="space-y-3">
                 <Tarjeta>
                   <TarjetaCabecera
                     titulo={<span id={`area-${area.codigo}`}>{area.nombre}</span>}
-                    descripcion={ahora ? `${ahora.codigo} · ${mesLargo(ahora.mes)}` : 'Todavía sin informe'}
+                    descripcion={
+                      ahora.length === 0
+                        ? 'Todavía sin informe'
+                        : ahora.length === 1
+                          ? `${ahora[0].codigo} · ${mesLargo(ahora[0].mes)}`
+                          : `${ahora.length} informes en elaboración`
+                    }
                   />
-                  <TarjetaCuerpo>
-                    {!ahora ? (
+                  <TarjetaCuerpo className="space-y-0 divide-y divide-borde">
+                    {ahora.length === 0 ? (
                       <p className="text-sm text-pretty text-texto-suave">
-                        El informe se abre solo cuando Recursos Humanos registra las funciones y los objetivos de tu área para el mes. Te llegará un
-                        aviso a la campana.
+                        El informe se abre solo el primer día de cada mes, cuando tu área tiene funciones u objetivos que rigen ese mes. Si
+                        Recursos Humanos todavía no los registra, se abre en cuanto lo haga. Te llegará un aviso a la campana.
                       </p>
                     ) : (
-                      <InformeDeAhora informe={ahora} hoy={hoy} />
+                      ahora.map((i) => (
+                        <div key={i.id} className="py-4 first:pt-0 last:pb-0">
+                          {ahora.length > 1 && (
+                            <p className="mb-2 text-sm font-medium text-texto first-letter:uppercase">
+                              {mesLargo(i.mes)} <span className="tabular font-normal text-texto-suave">· {i.codigo}</span>
+                            </p>
+                          )}
+                          <InformeDeAhora informe={i} hoy={hoy} />
+                        </div>
+                      ))
                     )}
                   </TarjetaCuerpo>
                 </Tarjeta>

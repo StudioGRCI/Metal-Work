@@ -372,8 +372,14 @@ begin
       raise exception 'Vuelve a cargar la pantalla.' using errcode = 'check_violation';
     end;
     select * into v_o from public.area_objetivos where id = v_obj;
-    if not found or v_o.area_id <> v_i.area_id or not public.renglon_rige_en(v_o.vigente_desde, v_o.retirado_desde, v_i.mes) then
-      raise exception 'Un renglón ya no rige en este informe (RR. HH. lo cambió): recarga la pantalla.' using errcode = 'check_violation';
+    if not found or v_o.area_id <> v_i.area_id then
+      raise exception 'Vuelve a cargar la pantalla.' using errcode = 'check_violation';
+    end if;
+    -- RR. HH. lo retiró con la pantalla abierta: se guarda lo demás y ese se
+    -- salta. Rechazarlo todo dejaba al jefe sin guardar, y recargar le borraba
+    -- lo escrito (auditoría de la entrega 2).
+    if not public.renglon_rige_en(v_o.vigente_desde, v_o.retirado_desde, v_i.mes) then
+      continue;
     end if;
     v_com := nullif(btrim(regexp_replace(coalesce(v_r->>'comentario', ''), '[ \t]+', ' ', 'g')), '');
     if char_length(coalesce(v_com, '')) > 1000 then
@@ -560,6 +566,16 @@ do $$ begin
   end if;
 end $$;
 
+alter policy informes_mensuales_subir on storage.objects to authenticated with check (
+  bucket_id = 'informes-mensuales' and owner_id = (select auth.uid())::text and public.informe_ruta_del_jefe(objects.name));
+alter policy informes_mensuales_ver on storage.objects to authenticated using (
+  bucket_id = 'informes-mensuales'
+  and ((owner_id = (select auth.uid())::text and not public.informe_ruta_adjunta(objects.name))
+       or exists (select 1 from public.informe_mensual_archivos a where a.archivo_ruta = objects.name)));
+alter policy informes_mensuales_quitar_suelto on storage.objects to authenticated using (
+  bucket_id = 'informes-mensuales' and owner_id = (select auth.uid())::text
+  and not public.informe_ruta_adjunta(objects.name));
+
 create or replace function public.informe_archivo_subido(p_informe uuid, p_ruta text)
 returns storage.objects language plpgsql stable set search_path to 'public' as $$
 declare v_obj storage.objects%rowtype;
@@ -596,7 +612,7 @@ begin
   select * into v_a from public.informe_mensual_archivos where id = p_id;
   if found then
     if v_a.informe_id = p_informe and v_a.subido_por = v_yo then
-      if v_a.archivo_ruta = p_ruta then return p_id; end if;
+      if v_a.archivo_ruta = p_ruta and v_a.descripcion = v_desc then return p_id; end if;
       raise exception 'Esa evidencia ya quedó en el informe la primera vez que la enviaste: recarga la pantalla para ver cómo quedó.'
         using errcode = 'check_violation';
     end if;
@@ -644,7 +660,89 @@ comment on function public.informe_mensual_retirar_evidencia(uuid) is
 revoke all on function public.informe_mensual_retirar_evidencia(uuid) from public, anon;
 grant execute on function public.informe_mensual_retirar_evidencia(uuid) to authenticated;
 
--- 8. La revisión de cada mañana ---------------------------------------------------
+-- 8. Al asignar el jefe, el informe se abre en el acto ------------------------------
+-- Sin esto el área que recibe jefe esperaba a la revisión de la mañana siguiente,
+-- y si se asignaba el último día del mes después de las 7:05, ese mes no se
+-- abría nunca (auditoría de la entrega 2). Lo mismo al reactivar un área.
+-- `after update` a secas y la decisión adentro: la columna la puede poner otro
+-- disparador (skill `esquema`, «after update of columna mira el SET»).
+create or replace function public.fn_area_abre_su_informe()
+returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  if new.jefe_id is not null and new.activo
+     and (new.jefe_id is distinct from old.jefe_id or (new.activo and not old.activo)) then
+    perform public.informe_mensual_abrir(new.id, public.mes_en_curso_lima());
+  end if;
+  return new;
+end $$;
+revoke all on function public.fn_area_abre_su_informe() from public, anon, authenticated;
+drop trigger if exists trg_area_abre_su_informe on public.areas;
+create trigger trg_area_abre_su_informe after update on public.areas
+  for each row execute function public.fn_area_abre_su_informe();
+
+-- 9. Corregir la meta con el informe de un mes pasado en elaboración ------------------
+-- El informe guarda lo que decía cada renglón al enviarse. Si RR. HH. corrige la
+-- meta, el peso, la unidad o el sentido entre el día 1 y el 5, el informe del
+-- mes anterior —que todavía no se envía— saldría medido contra la meta nueva:
+-- con 85 de meta daba 94 %, con 100 da 80 % (auditoría de la entrega 2). El
+-- texto sí se corrige: es una errata y no cambia el logro. Para cambiar la meta
+-- desde este mes, se retira y se registra otro.
+create or replace function public.rrhh_corregir_objetivo_area(
+  p_id uuid, p_descripcion text, p_indicador text, p_meta numeric, p_unidad text, p_sentido text, p_peso numeric)
+returns uuid language plpgsql security definer set search_path to 'public' as $$
+declare
+  v_fila public.area_objetivos%rowtype;
+  v_desc text := btrim(coalesce(p_descripcion, ''));
+  v_ind  text;
+  v_meta numeric;
+  v_peso numeric;
+  v_inf  public.informes_mensuales%rowtype;
+begin
+  perform public.exigir_permiso_del_puesto('rrhh.objetivos');
+  select * into v_fila from public.area_objetivos where id = p_id for update;
+  if not found then
+    raise exception 'No se encontró esa función u objetivo. Recarga la pantalla.' using errcode = 'no_data_found';
+  end if;
+  if v_fila.retirado_desde is not null then
+    raise exception 'Ya se retiró desde %: no se corrige. Registra otro si hace falta.',
+      to_char(v_fila.retirado_desde, 'MM/YYYY') using errcode = 'check_violation';
+  end if;
+  v_ind  := case when v_fila.tipo = 'OBJETIVO' then btrim(coalesce(p_indicador, '')) end;
+  v_meta := case when v_fila.tipo = 'OBJETIVO' then round(p_meta, 2) end;
+  v_peso := case when v_fila.tipo = 'OBJETIVO' then round(p_peso, 2) end;
+  perform public.revisar_objetivo_de_area(v_fila.tipo, v_desc, v_ind, v_meta, p_unidad, p_sentido, v_peso);
+
+  if v_fila.tipo = 'OBJETIVO'
+     and (v_meta is distinct from v_fila.meta or v_peso is distinct from v_fila.peso
+          or p_unidad is distinct from v_fila.unidad or p_sentido is distinct from v_fila.sentido) then
+    select * into v_inf from public.informes_mensuales i
+     where i.area_id = v_fila.area_id and i.estado = 'BORRADOR' and i.mes < public.mes_en_curso_lima()
+       and public.renglon_rige_en(v_fila.vigente_desde, v_fila.retirado_desde, i.mes)
+     order by i.mes limit 1;
+    if found then
+      raise exception 'El informe % todavía no se envía y se mide con esta meta y este peso: cámbialos cuando el jefe lo envíe (vence el %), o retira este objetivo desde este mes y registra otro con lo nuevo. El texto sí se corrige.',
+        v_inf.codigo, to_char(v_inf.vence_el, 'DD/MM/YYYY') using errcode = 'check_violation';
+    end if;
+  end if;
+
+  update public.area_objetivos
+     set descripcion = v_desc,
+         indicador = v_ind,
+         meta = v_meta,
+         unidad = case when v_fila.tipo = 'OBJETIVO' then p_unidad end,
+         sentido = case when v_fila.tipo = 'OBJETIVO' then p_sentido end,
+         peso = v_peso
+   where id = p_id;
+  return p_id;
+end;
+$$;
+comment on function public.rrhh_corregir_objetivo_area(uuid, text, text, numeric, text, text, numeric) is
+  'Recursos Humanos corrige el texto, el indicador, la meta o el peso de una función u objetivo que no se retiró. La meta, el peso, la unidad y el sentido no se cambian mientras el informe de un mes pasado que lo mide siga en elaboración (migración 20261201300000). El cambio queda en audit_log; el informe de cada mes guarda los valores con que se presentó. Migración 20261201200000.';
+revoke all on function public.rrhh_corregir_objetivo_area(uuid, text, text, numeric, text, text, numeric) from public, anon;
+grant execute on function public.rrhh_corregir_objetivo_area(uuid, text, text, numeric, text, text, numeric) to authenticated;
+
+-- 10. La revisión de cada mañana ---------------------------------------------------
+
 -- pg_cron corre en UTC: las 12:05 son las 7:05 de Lima. Volver a programar con
 -- el mismo nombre reemplaza el horario. Donde no hay pg_cron, solo se avisa.
 do $$

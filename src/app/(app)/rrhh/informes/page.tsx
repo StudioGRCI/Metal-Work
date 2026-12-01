@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
 import { DetalleEnTelefono, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -24,8 +25,21 @@ const AYUDA =
 
 type Fila = { area: AreaConObjetivos; informe: InformeResumen | undefined }
 
-function Estado({ informe, hoy }: { informe: InformeResumen | undefined; hoy: string }) {
-  if (!informe) return <span className="text-texto-tenue">Sin abrir</span>
+/** Por qué un área no tiene informe del mes: lo que falta para que se abra. */
+function motivoSinAbrir(area: AreaConObjetivos): string {
+  if (!area.responsable) return 'Sin jefe asignado'
+  if (!area.responsable.activo) return 'Su jefe tiene la cuenta inactiva'
+  return 'Sin funciones ni objetivos que rijan'
+}
+
+function Estado({ area, informe, hoy }: { area: AreaConObjetivos; informe: InformeResumen | undefined; hoy: string }) {
+  if (!informe)
+    return (
+      <span className="inline-flex flex-col items-end">
+        <span className="text-texto-suave">Sin abrir</span>
+        <span className="text-xs text-texto-tenue">{motivoSinAbrir(area)}</span>
+      </span>
+    )
   if (informe.estado === 'BORRADOR') {
     const plazo = plazoEnPalabras(informe.vence_el, hoy)
     return (
@@ -50,7 +64,9 @@ export default async function PaginaInformesDelMes({ searchParams }: PageProps<'
   const porArea = new Map<string, InformeResumen>()
   for (const i of informes) if (!porArea.has(i.area_id)) porArea.set(i.area_id, i)
   // Las áreas sin informe de un mes pasado que no tenían jefe ni renglones no cuentan: se listan igual, «Sin abrir».
-  const filas: Fila[] = areas.map((a) => ({ area: a, informe: porArea.get(a.id) }))
+  // Primero las que tienen informe, en el orden del organigrama; las sin abrir, al final, con lo que les falta.
+  const todas: Fila[] = areas.map((a) => ({ area: a, informe: porArea.get(a.id) }))
+  const filas = [...todas.filter((f) => f.informe), ...todas.filter((f) => !f.informe)]
   const enviados = filas.filter((f) => f.informe && f.informe.estado !== 'BORRADOR')
   const abiertos = filas.filter((f) => f.informe).length
   const conAtraso = enviados.filter((f) => (f.informe?.dias_de_atraso ?? 0) > 0).length
@@ -66,6 +82,16 @@ export default async function PaginaInformesDelMes({ searchParams }: PageProps<'
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Informes del mes' }]}
       />
 
+      {params.evidencia === 'error' && (
+        <AvisoEnfocado rol="alert" className="mb-4">
+          No se pudo abrir el archivo: falló la consulta, no el archivo. Vuelve a intentarlo en un momento.
+        </AvisoEnfocado>
+      )}
+      {params.evidencia === 'fallo' && (
+        <AvisoEnfocado rol="alert" className="mb-4">
+          Ese archivo no está disponible: pudo quitarse del informe antes de enviarse.
+        </AvisoEnfocado>
+      )}
       <div className="mb-3 flex items-center gap-1">
         {mes > PRIMER_MES ? (
           <Link
@@ -99,7 +125,7 @@ export default async function PaginaInformesDelMes({ searchParams }: PageProps<'
         </div>
 
         <Tarjeta className="overflow-hidden">
-          <TarjetaCabecera titulo="Áreas" descripcion="Toca un informe enviado para leerlo." />
+          <TarjetaCabecera titulo="Áreas" descripcion="Abre un informe enviado para leerlo. Las áreas sin informe van al final, con lo que les falta para abrirse." />
           <Tabla>
             <TablaCabecera>
               <tr>
@@ -157,7 +183,7 @@ export default async function PaginaInformesDelMes({ searchParams }: PageProps<'
                         )}
                       </TD>
                       <TD className="text-right">
-                        <Estado informe={informe} hoy={hoy} />
+                        <Estado area={area} informe={informe} hoy={hoy} />
                       </TD>
                     </TR>
                   )

@@ -83,6 +83,12 @@ export function diasEntre(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000)
 }
 
+/**
+ * Desde cuántos días antes del vencimiento el informe en elaboración se le
+ * recuerda al jefe en «Te toca» y su plazo sale en ámbar: desde fin de mes.
+ */
+export const DIAS_DE_AVISO_DEL_INFORME = 5
+
 /** Cómo va el plazo de un informe en borrador, hoy: «Vence hoy», «Vence en 4 días», «Venció hace 2 días». */
 export function plazoEnPalabras(venceEl: string, hoy: string): { texto: string; tono: 'neutro' | 'aviso' | 'peligro' } {
   const faltan = diasEntre(hoy, venceEl)
@@ -91,7 +97,7 @@ export function plazoEnPalabras(venceEl: string, hoy: string): { texto: string; 
     return { texto: `Venció hace ${n} ${n === 1 ? 'día' : 'días'}`, tono: 'peligro' }
   }
   if (faltan === 0) return { texto: 'Vence hoy', tono: 'aviso' }
-  if (faltan <= 3) return { texto: `Vence en ${faltan} ${faltan === 1 ? 'día' : 'días'}`, tono: 'aviso' }
+  if (faltan <= DIAS_DE_AVISO_DEL_INFORME) return { texto: `Vence en ${faltan} ${faltan === 1 ? 'día' : 'días'}`, tono: 'aviso' }
   return { texto: `Vence en ${faltan} días`, tono: 'neutro' }
 }
 

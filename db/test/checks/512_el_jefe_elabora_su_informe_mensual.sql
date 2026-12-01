@@ -203,10 +203,12 @@ begin
 
   perform test.debe_fallar(format($q$select public.informe_mensual_guardar(%L, %L, null, null)$q$, v_inf,
       jsonb_build_array(jsonb_build_object('objetivo', v_otra, 'cumplimiento', 'CUMPLIDA'))),
-    'un renglón de otra área no entra', 'ya no rige');
-  perform test.debe_fallar(format($q$select public.informe_mensual_guardar(%L, %L, null, null)$q$, v_inf,
-      jsonb_build_array(jsonb_build_object('objetivo', v_futuro, 'resultado', '3'))),
-    'lo que rige desde el mes que viene no entra en este', 'ya no rige');
+    'un renglón de otra área no entra', 'Vuelve a cargar');
+  -- Lo que no rige en este mes se salta, no se guarda: así un renglón que RR. HH.
+  -- retira con la pantalla abierta no impide guardar lo demás.
+  perform public.informe_mensual_guardar(v_inf, jsonb_build_array(jsonb_build_object('objetivo', v_futuro, 'resultado', '3')), null, null);
+  perform test.afirmar(not exists (select 1 from public.informe_mensual_renglones where informe_id = v_inf and objetivo_id = v_futuro),
+    'lo que rige desde el mes que viene no entra en este');
   perform test.debe_fallar(format($q$select public.informe_mensual_guardar(%L, %L, null, null)$q$, v_inf,
       jsonb_build_array(jsonb_build_object('objetivo', v_o1, 'resultado', 'muchos'))),
     'el resultado es un número', 'es un número');
@@ -364,6 +366,76 @@ begin
     'el informe no se borra, ni por el dueño de la base', 'no se borran');
   perform test.debe_fallar(format('delete from public.informe_mensual_renglones where informe_id = %L', v_inf.id),
     'sus renglones tampoco', 'no se borran');
+end $$;
+
+-- Lo que encontró la auditoría de la entrega 2.
+do $$
+declare
+  v_mes  date := public.mes_en_curso_lima();
+  v_inf  uuid;
+  v_fun  uuid;
+  v_obj  uuid := gen_random_uuid();
+  v_n    integer;
+begin
+  -- Asignar el jefe abre el informe en el acto, con su aviso: sin esperar a la mañana siguiente.
+  update public.areas set jefe_id = current_setting('prueba.jefe')::uuid where id = current_setting('prueba.sin_jefe')::uuid;
+  select id into v_inf from public.informes_mensuales where area_id = current_setting('prueba.sin_jefe')::uuid and mes = v_mes;
+  perform test.afirmar(v_inf is not null, 'asignar el jefe abre el informe del mes en el acto');
+  select count(*) into v_n from public.notificaciones where usuario_id = current_setting('prueba.jefe')::uuid and origen_id = v_inf;
+  perform test.afirmar(v_n = 1, 'y al jefe nuevo le llega su aviso');
+  update public.areas set nombre = nombre where id = current_setting('prueba.sin_jefe')::uuid;
+  perform test.afirmar((select count(*) from public.informes_mensuales where area_id = current_setting('prueba.sin_jefe')::uuid) = 1,
+    'otro cambio del área no abre otro');
+
+  -- RR. HH. suma un objetivo y retira la función con la pantalla del jefe abierta:
+  -- guardar salta lo que ya no rige y guarda lo demás.
+  select id into v_fun from public.area_objetivos where area_id = current_setting('prueba.sin_jefe')::uuid and tipo = 'FUNCION';
+  perform test.como_usuario(current_setting('prueba.rrhh')::uuid);
+  set local role authenticated;
+  perform public.rrhh_registrar_objetivo_area(v_obj, current_setting('prueba.sin_jefe')::uuid, 'OBJETIVO',
+    'Objetivo del área recién asignada', 'Cumplidos / programados', 90, 'PORCENTAJE', 'MAS', 100, v_mes);
+  perform public.rrhh_retirar_objetivo_area(v_fun, v_mes, 'Se registró por error en esta área');
+  reset role;
+  perform test.como_usuario(current_setting('prueba.jefe')::uuid);
+  set local role authenticated;
+  perform test.afirmar(public.informe_mensual_guardar(v_inf,
+      jsonb_build_array(jsonb_build_object('objetivo', v_fun, 'cumplimiento', 'CUMPLIDA'),
+                        jsonb_build_object('objetivo', v_obj, 'resultado', '45')),
+      null, 'Seguir el programa de cada semana') = v_inf,
+    'con un renglón que RR. HH. retiró, guardar no se cae');
+  reset role;
+  perform set_config('prueba.qis_inf', v_inf::text, true);
+  perform set_config('prueba.qis_obj', v_obj::text, true);
+  perform set_config('prueba.qis_fun', v_fun::text, true);
+end $$;
+
+do $$
+begin
+  perform test.afirmar((select resultado = 45 from public.informe_mensual_renglones
+                         where informe_id = current_setting('prueba.qis_inf')::uuid and objetivo_id = current_setting('prueba.qis_obj')::uuid)
+    and not exists (select 1 from public.informe_mensual_renglones
+                     where informe_id = current_setting('prueba.qis_inf')::uuid and objetivo_id = current_setting('prueba.qis_fun')::uuid)
+    and (select plan_siguiente = 'Seguir el programa de cada semana' from public.informes_mensuales where id = current_setting('prueba.qis_inf')::uuid),
+    'lo que rige quedó guardado y el retirado se saltó');
+end $$;
+
+-- Ya en el mes siguiente (se simula dentro de la transacción), con el informe
+-- del mes pasado todavía en elaboración: la meta que lo mide no se corrige; el texto sí.
+create or replace function public.mes_en_curso_lima()
+returns date language sql stable set search_path to 'public' as $$
+  select (date_trunc('month', now() at time zone 'America/Lima') + interval '1 month')::date;
+$$;
+do $$
+begin
+  perform test.como_usuario(current_setting('prueba.rrhh')::uuid);
+  set local role authenticated;
+  perform test.debe_fallar(format($q$select public.rrhh_corregir_objetivo_area(%L, 'Objetivo del área recién asignada',
+      'Cumplidos / programados', 100, 'PORCENTAJE', 'MAS', 100)$q$, current_setting('prueba.qis_obj')),
+    'con el informe del mes pasado en elaboración, la meta que lo mide no se corrige', 'todavía no se envía');
+  perform test.afirmar(public.rrhh_corregir_objetivo_area(current_setting('prueba.qis_obj')::uuid, 'Objetivo del área, con su nombre corregido',
+      'Cumplidos / programados', 90, 'PORCENTAJE', 'MAS', 100) = current_setting('prueba.qis_obj')::uuid,
+    'el texto sí se corrige: no cambia el logro');
+  reset role;
 end $$;
 
 rollback;

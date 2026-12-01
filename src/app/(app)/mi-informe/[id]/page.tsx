@@ -48,6 +48,11 @@ export default async function PaginaDelInforme({ params, searchParams }: PagePro
         ayuda={AYUDA_DEL_INFORME}
         migas={[{ titulo: 'Mi informe mensual', ruta: '/mi-informe' }, { titulo: informe.codigo }]}
       />
+      {busqueda.evidencia === 'error' && (
+        <AvisoEnfocado rol="alert" className="mb-4">
+          No se pudo abrir el archivo: falló la consulta, no el archivo. Vuelve a tocar «Ver» en un momento.
+        </AvisoEnfocado>
+      )}
       {busqueda.evidencia === 'fallo' && (
         <AvisoEnfocado rol="alert" className="mb-4">
           Ese archivo no está disponible: pudo quitarse del informe. Recarga la pantalla y vuelve a tocar «Ver».

@@ -155,10 +155,17 @@ export async function informeCompleto(id: string): Promise<InformeCompleto | nul
   const area = f.area as unknown as InformeCompleto['area']
   const porObjetivo = new Map((anotados.data ?? []).map((r) => [r.objetivo_id as string, r]))
 
+  // Los renglones que rigen (en borrador) y el puesto de quien lo envió solo dependen del informe: van juntos.
+  const enviadoPor = (f.enviado_por as string | null) ?? null
+  const [deLaArea, puestos] = await Promise.all([
+    base.estado === 'BORRADOR' ? renglonesDeLasAreas(area.id) : Promise.resolve([]),
+    enviadoPor ? puestosDe([enviadoPor]) : Promise.resolve(new Map<string, string>()),
+  ])
+
   let renglones: RenglonDelInforme[]
   if (base.estado === 'BORRADOR') {
     const mes = base.mes.slice(0, 7)
-    const rigen = (await renglonesDeLasAreas(area.id)).filter((r) => momentoDelRenglon(r, mes) === 'rige')
+    const rigen = deLaArea.filter((r) => momentoDelRenglon(r, mes) === 'rige')
     renglones = rigen.map((r) => {
       const a = porObjetivo.get(r.id)
       return {
@@ -198,8 +205,6 @@ export async function informeCompleto(id: string): Promise<InformeCompleto | nul
   }
   renglones.sort((a, b) => (a.tipo === b.tipo ? a.orden - b.orden : a.tipo === 'OBJETIVO' ? -1 : 1))
 
-  const enviadoPor = (f.enviado_por as string | null) ?? null
-  const puestos = enviadoPor ? await puestosDe([enviadoPor]) : new Map<string, string>()
   return {
     ...base,
     area,

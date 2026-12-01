@@ -44,6 +44,11 @@ export default async function PaginaInformeDeArea({ params, searchParams }: Page
         }
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Informes del mes', ruta: `/rrhh/informes?mes=${mes}` }, { titulo: informe.codigo }]}
       />
+      {busqueda.evidencia === 'error' && (
+        <AvisoEnfocado rol="alert" className="mb-4">
+          No se pudo abrir el archivo: falló la consulta, no el archivo. Vuelve a tocar «Ver» en un momento.
+        </AvisoEnfocado>
+      )}
       {busqueda.evidencia === 'fallo' && (
         <AvisoEnfocado rol="alert" className="mb-4">
           Ese archivo no está disponible: pudo quitarse del informe antes de enviarse. Recarga la pantalla y vuelve a tocar «Ver».

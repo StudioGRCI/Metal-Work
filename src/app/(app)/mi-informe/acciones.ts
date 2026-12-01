@@ -55,6 +55,39 @@ function leerRenglones(formulario: FormData): { ok: true; renglones: RenglonEnvi
   return { ok: true, renglones }
 }
 
+const normal = (t: string | null | undefined) => (t ?? '').replace(/[ \t]+/g, ' ').trim() || null
+
+/**
+ * Si el informe ya está enviado: lo envió quien mira y con **lo mismo** que
+ * trae este envío (el reintento de uno cuya respuesta se perdió), o no. Otra
+ * pestaña con otro plan u otros resultados no es el mismo envío: lo cambiado
+ * no entró, y decir «ya quedó» le haría creer que sí (auditoría de la entrega 2).
+ */
+async function yaSeEnvio(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  id: string,
+  envio: { renglones: RenglonEnviado[]; dificultades: string; plan: string },
+): Promise<'igual' | 'distinto' | 'no'> {
+  const perfil = await exigirSesion()
+  const [inf, ren] = await Promise.all([
+    supabase.from('informes_mensuales').select('estado, enviado_por, dificultades, plan_siguiente').eq('id', id).maybeSingle(),
+    supabase.from('informe_mensual_renglones').select('objetivo_id, resultado, cumplimiento, comentario').eq('informe_id', id),
+  ])
+  if (inf.error || ren.error || !inf.data || inf.data.estado !== 'ENVIADO') return 'no'
+  if (inf.data.enviado_por !== perfil.id) return 'distinto'
+  if (normal(inf.data.plan_siguiente) !== normal(envio.plan) || normal(inf.data.dificultades) !== normal(envio.dificultades)) return 'distinto'
+  const guardados = new Map((ren.data ?? []).map((r) => [r.objetivo_id as string, r]))
+  for (const r of envio.renglones) {
+    const g = guardados.get(r.objetivo)
+    const resultado = g?.resultado === null || g?.resultado === undefined ? null : Number(g.resultado)
+    const enviado = r.resultado === null || r.resultado === undefined ? null : Number(r.resultado)
+    if (resultado !== enviado || (g?.cumplimiento ?? null) !== (r.cumplimiento ?? null) || normal(g?.comentario as string | null) !== normal(r.comentario)) {
+      return 'distinto'
+    }
+  }
+  return 'igual'
+}
+
 /**
  * Guarda el borrador y, con `intencion=enviar`, lo envía a RR. HH. en el mismo
  * paso: lo que estaba escrito en la pantalla entra antes de enviar. Si guardar
@@ -79,7 +112,25 @@ export async function guardarInforme(_previo: unknown, formulario: FormData): Pr
     p_dificultades: dificultades || null,
     p_plan: plan || null,
   })
-  if (guardado.error) return { ok: false, error: mensajeDeError(guardado.error) }
+  if (guardado.error) {
+    // La respuesta del primer envío se perdió y se volvió a tocar «Enviar»: ya
+    // no se puede guardar porque ya entró. Si lo envió esta misma persona, no es
+    // un rechazo.
+    const enviado = await yaSeEnvio(supabase, id, { renglones: leidos.renglones, dificultades, plan })
+    if (enviar && enviado === 'igual') {
+      alDia(id)
+      return { ok: true, mensaje: 'El informe ya había quedado enviado a Recursos Humanos la primera vez.' }
+    }
+    if (enviado === 'distinto') {
+      // No se revalida: la pantalla se queda con lo escrito y este aviso, y la persona decide.
+      return {
+        ok: false,
+        error:
+          'Este informe ya se había enviado a Recursos Humanos, desde esta u otra pestaña, y lo que cambiaste aquí no entró. Recarga la pantalla para ver lo que se envió; si hay que corregir algo, avísale a Recursos Humanos.',
+      }
+    }
+    return { ok: false, error: mensajeDeError(guardado.error) }
+  }
   if (guardado.data !== id) return { ok: false, error: 'No quedó guardado. Recarga la pantalla.' }
   if (!enviar) {
     alDia(id)
@@ -88,7 +139,12 @@ export async function guardarInforme(_previo: unknown, formulario: FormData): Pr
 
   const enviado = await supabase.rpc('informe_mensual_enviar', { p_informe: id })
   alDia(id)
-  if (enviado.error) return { ok: false, error: `Lo escrito quedó guardado, pero no se envió: ${mensajeDeError(enviado.error)}` }
+  if (enviado.error) {
+    const motivo = mensajeDeError(enviado.error)
+    // Si RR. HH. sumó un renglón con la pantalla abierta, lo que falta no se ve en ella.
+    const recargar = motivo.startsWith('Falta') ? ' Si no lo ves en la pantalla, recárgala: Recursos Humanos pudo sumar un renglón.' : ''
+    return { ok: false, error: `Lo escrito quedó guardado, pero no se envió: ${motivo}${recargar}` }
+  }
   if (enviado.data !== id) return { ok: false, error: 'Lo escrito quedó guardado, pero no se sabe si se envió. Recarga la pantalla.' }
   return { ok: true, mensaje: 'Informe enviado a Recursos Humanos.' }
 }
