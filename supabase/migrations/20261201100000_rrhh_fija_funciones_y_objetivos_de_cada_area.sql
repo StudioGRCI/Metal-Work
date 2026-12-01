@@ -31,7 +31,9 @@
 --     es un permiso de rol: si cambia el responsable en Configuración, lo ve el
 --     nuevo, sin tocar permisos.
 --   * Gerencia General no tiene objetivos (es quien aprueba) ni TI / Soporte (es
---     la cuenta del administrador del sistema): decisión 1 del plan.
+--     la cuenta del administrador del sistema): decisión 1 del plan, que habla
+--     de las áreas con jefe. Tampoco Servicios de apoyo, la bolsa de los RQ, que
+--     no tiene jefe ni presenta informe.
 --   * Cada renglón rige desde un mes (`vigente_desde`, el día 1). Se registra
 --     para el mes en curso o uno siguiente, nunca para atrás. Dejar de aplicarlo
 --     es retirarlo desde un mes, con motivo, quién y cuándo
@@ -260,7 +262,7 @@ begin
   if not public.area_tiene_objetivos(v_area.codigo) then
     raise exception '% no lleva funciones ni objetivos en el informe mensual: %.', v_area.nombre,
       case v_area.codigo when 'GGE' then 'es quien aprueba los informes'
-                         when 'SAP' then 'no es un área con jefe, es la bolsa de los requerimientos'
+                         when 'SAP' then 'es la bolsa de los requerimientos, no un área que presente informe'
                          else 'es la cuenta del administrador del sistema' end
       using errcode = 'check_violation';
   end if;
