@@ -837,7 +837,8 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   let esperas: Promise<{ tipo: string | null; area_id: string | null; espera: string | undefined }[]> | null = null
   const queEspera = () =>
     (esperas ??= (async () => {
-      const despues = (await rqAbiertos()).filter((r) => r.estado !== 'POR_ATENDER')
+      // El pedido que Requerimientos todavía valida tampoco: no lo tiene nadie de la bandeja.
+      const despues = (await rqAbiertos()).filter((r) => r.estado !== 'POR_ATENDER' && r.estado !== 'PEDIDO')
       if (despues.length === 0) return []
       const recorridos = await recorridoDeRequerimientos(despues.map((r) => r.id))
       return despues.map((r) => ({
@@ -865,6 +866,13 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       }
     })())
 
+  // Requerimientos: el pedido de un área espera que lo valide antes de pasar a
+  // Almacén (migración 20261201100000). ADMIN no: lo registra directo.
+  if (perfil.rol.codigo !== 'ADMIN' && puede(perfil, 'requerimientos.validar')) tareas.push({
+    clave: 'rq_por_validar', ruta: '/requerimientos?ver=validar', tono: 'aviso',
+    texto: n => plural(n, 'pedido de un área espera que lo valides', 'pedidos de las áreas esperan que los valides'),
+    contar: async () => (await rqAbiertos()).filter((r) => r.estado === 'PEDIDO').length,
+  })
   if (atiende.recibe) tareas.push({
     clave: 'rq_por_revisar', ruta: '/requerimientos/atencion', tono: 'aviso',
     texto: n => plural(n, 'requerimiento por revisar insumo por insumo', 'requerimientos por revisar insumo por insumo'),

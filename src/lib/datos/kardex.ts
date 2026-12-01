@@ -241,12 +241,14 @@ export type LineaRqParaSalida = {
   para_el_area: boolean
 }
 
-/** Lo que piden los requerimientos vivos y todavía no se entregó, por número e ítem. */
+/** Lo que piden los requerimientos vivos y todavía no se entregó, por número e ítem; sin el pedido por validar. */
 export async function lineasDeRequerimientoParaSalida(): Promise<LineaRqParaSalida[]> {
   const db = await createClient()
   const { data, error } = await db.from('v_rq_lineas_para_salida')
     .select('linea_id,requerimiento_id,numero,codigo_interno,area,item,descripcion,cantidad,unidad,categoria,almacen,entregado,pendiente,material_id,material_comprado')
     .gt('pendiente', 0)
+    // El pedido que Requerimientos todavía no valida no sale del kardex (`fn_salida_espera_la_validacion`).
+    .neq('estado', 'PEDIDO')
     .order('numero', { ascending: false })
     .order('item')
     .limit(500)

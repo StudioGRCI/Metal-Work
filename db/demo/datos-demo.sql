@@ -1414,6 +1414,8 @@ declare
   v_torno   uuid;
   v_sub     uuid;
   v_sub2    uuid;
+  -- Requerimientos valida el pedido de cada supervisión antes de que pase a Almacén (20261201100000).
+  v_req     uuid;
   -- Los RQ en el orden en que se emiten, que es el de su número y su fecha.
   v_rq      uuid[] := array(select gen_random_uuid() from generate_series(1, 11));
   v_rqa     uuid[] := array[gen_random_uuid(), gen_random_uuid()];
@@ -1456,8 +1458,9 @@ begin
   v_cond    := pg_temp.demo_puesto('CONDUCTOR', 'LOG');
   v_sup_prd := pg_temp.demo_puesto('SUPERVISOR', 'PRD');
   v_sup_mtz := pg_temp.demo_puesto('SUPERVISOR', 'MTZ');
+  v_req     := pg_temp.demo_puesto('REQUERIMIENTOS', 'REQ');
   if v_log is null or v_alm is null or v_cond is null or v_sup_prd is null or v_sup_mtz is null
-     or v_adm is null or v_ger is null then
+     or v_adm is null or v_ger is null or v_req is null then
     raise exception 'Compras y almacén: faltan las fichas del personal de la demostración (Gerencia, Logística, Almacén, Administración, el conductor y las supervisiones de Producción y Maestranza).';
   end if;
   -- Si una compra necesita el visto de Gerencia lo decide un disparador
@@ -1536,6 +1539,9 @@ begin
   perform public.emitir_requerimiento(v_rq4, 'OPERACION', v_prd, v_cod4,
     'Electrodo y discos para los ganchos de amarre y los refuerzos de las barandas', null,
     jsonb_build_array(pg_temp.demo_linea('ELE-7018', 15), pg_temp.demo_linea('DIS-CORTE', 10)));
+  -- El RQ de la supervisión es un pedido: Requerimientos lo valida y pasa a Almacén.
+  perform pg_temp.demo_como(v_req);
+  perform public.validar_requerimiento(v_rq4, null);
   perform pg_temp.demo_como(v_alm);
   perform public.rq_marcar_listo_en_almacen(v_rq4, 'En el estante C, con el electrodo');
   perform pg_temp.demo_sacar(v_rq4, v_alm, 'Teodoro Alva');
@@ -1551,7 +1557,10 @@ begin
   --           al conductor
   --   6, 7    por comprar, y el RQA 1
   --   8, 9    listos en almacén
-  --   10, 11  por revisar, y el RQA 2
+  --   10      por revisar, y el RQA 2
+  --   11      pedido que Requerimientos todavía no valida (20261201100000)
+  -- Requerimientos valida cada pedido de las supervisiones antes que Almacén;
+  -- el que anula su supervisor el mismo día no llega a validarse.
   --   los dos anulados por su supervisor: uno se pidió dos veces, el otro lo
   --           trae el cliente
   perform pg_temp.demo_como(v_sup_prd);
@@ -1600,6 +1609,8 @@ begin
   perform public.emitir_requerimiento(v_rqn[2], 'OPERACION', v_mtz, v_cod1,
     'Plancha antidesgaste para el piso de la tolva', null,
     jsonb_build_array(pg_temp.demo_linea('PL-HRD-8', 6)));
+  perform pg_temp.demo_como(v_req);
+  perform public.validar_requerimiento(v_rqn[2], null);
   perform pg_temp.demo_como(v_alm);
   perform public.rq_marcar_sin_stock(v_rqn[2], 'No se tiene Hardox de 8 mm');
   perform pg_temp.demo_como(v_sup_mtz);
@@ -1618,6 +1629,11 @@ begin
     'Arnés eléctrico para la instalación de luces del furgón', null,
     jsonb_build_array(pg_temp.demo_linea('ARN-ELE', 1)));
 
+  -- Requerimientos valida los pedidos: el último (el arnés) todavía espera.
+  perform pg_temp.demo_como(v_req);
+  perform public.validar_requerimiento(v_rq[i],
+            case i when 7 then 'Confirmado con Maestranza: van las vigas transversales de las dos tolvas' end)
+     from generate_series(1, 10) i;
   -- Almacén revisa el stock de los que no están por revisar.
   perform pg_temp.demo_como(v_alm);
   perform public.rq_marcar_sin_stock(v_rq[1], 'No queda base epóxica ni thinner');
@@ -1924,6 +1940,8 @@ begin
   )
   update public.requerimientos q
      set creado_en           = now() - make_interval(days => d.dias),
+         -- Requerimientos valida el pedido tres horas después de que se registró.
+         validado_en         = case when q.validado_en is not null then now() - make_interval(days => d.dias) + interval '3 hours' end,
          revision_stock_en   = case when q.revision_stock_en is not null then now() - make_interval(days => d.dias - 1) end,
          en_atencion_en      = case when q.en_atencion_en is not null then now() - make_interval(days => d.dias - 2) end,
          listo_en_almacen_en = case when q.listo_en_almacen_en is not null and q.en_atencion_en is null
@@ -2082,7 +2100,10 @@ begin
    where n.origen_tabla = 'ordenes_servicio' and n.origen_id = s.id and n.creado_en = now();
   update public.notificaciones n
      set creado_en = coalesce(case
-           when n.titulo like 'Requerimiento por revisar%' then q.creado_en
+           when n.titulo like 'Requerimiento por revisar%' then coalesce(q.validado_en, q.creado_en)
+           when n.titulo like 'Pedido por validar%'        then q.creado_en
+           when n.titulo like 'Pedido validado%'           then q.validado_en
+           when n.titulo like 'Pedido anulado%' or n.titulo like 'Pedido rechazado%' then q.anulado_en
            when n.titulo like 'Requerimiento por comprar%' or n.titulo like 'Por comprar%' then q.revision_stock_en
            when n.titulo like 'Listo en almacén%'      then q.listo_en_almacen_en
            when n.titulo like 'Requerimiento anulado%' then q.anulado_en
@@ -2114,6 +2135,8 @@ begin
                 where s.id = n.origen_id and s.aprobacion <> 'POR_APROBAR'))
           or (n.titulo like 'Requerimiento por revisar%' and exists (select 1 from public.requerimientos q
                 where q.id = n.origen_id and q.estado <> 'POR_ATENDER'))
+          or (n.titulo like 'Pedido por validar%' and exists (select 1 from public.requerimientos q
+                where q.id = n.origen_id and q.estado <> 'PEDIDO'))
           or ((n.titulo like 'Recojo programado%' or n.titulo like 'Guía de remisión por emitir%')
               and exists (select 1 from public.ordenes_compra_materiales c
                 where c.id = n.origen_id and c.recojo in ('EN_RECOJO', 'RECOGIDO', 'DEJADO')))

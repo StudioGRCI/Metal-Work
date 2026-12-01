@@ -10930,6 +10930,9 @@ export type Database = {
           con_metrado: boolean
           codigo_desde: string | null
           para_el_area: boolean
+          validado_en: string | null
+          validado_por: string | null
+          nota_validacion: string | null
         }
         Insert: {
           id?: string
@@ -10962,6 +10965,9 @@ export type Database = {
           con_metrado?: boolean
           codigo_desde?: string | null
           para_el_area?: boolean
+          validado_en?: string | null
+          validado_por?: string | null
+          nota_validacion?: string | null
         }
         Update: {
           id?: string
@@ -10994,6 +11000,9 @@ export type Database = {
           con_metrado?: boolean
           codigo_desde?: string | null
           para_el_area?: boolean
+          validado_en?: string | null
+          validado_por?: string | null
+          nota_validacion?: string | null
         }
         Relationships: [
           {
@@ -11041,6 +11050,13 @@ export type Database = {
           {
             foreignKeyName: "requerimientos_revision_stock_por_fkey"
             columns: ["revision_stock_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "requerimientos_validado_por_fkey"
+            columns: ["validado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -23249,6 +23265,13 @@ export type Database = {
         Args: {
           p_id: string | null
           p_lado: string | null
+        }
+        Returns: string
+      }
+      validar_requerimiento: {
+        Args: {
+          p_id: string | null
+          p_nota: string | null
         }
         Returns: string
       }

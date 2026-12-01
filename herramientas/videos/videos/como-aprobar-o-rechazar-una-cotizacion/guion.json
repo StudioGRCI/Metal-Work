@@ -1,0 +1,169 @@
+{
+  "id": "como-aprobar-o-rechazar-una-cotizacion",
+  "tarea": "Cómo aprobar o rechazar una cotización",
+  "puesto": "Gerencia",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Cotización, Gerencia, Ventas, Administración, Aprobar, Rechazar, Por revisar, código interno, orden de trabajo, recorrido, PDF.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Una cotización: **un toque para aprobarla**",
+      "frases": [
+        "Con un toque la apruebas, y si algo falla, Ventas sabe qué corregir."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Por revisar: nadie avanza",
+        "La unidad espera tu decisión"
+      ],
+      "ahora": {
+        "captura": "04-aprobada",
+        "resalte": "falta",
+        "puntos": [
+          "Aprobada en el sistema",
+          "Administración sabe que le toca"
+        ]
+      },
+      "frases": [
+        "Mientras la cotización espera tu revisión, nadie más puede avanzar.",
+        "Cuando la apruebas, el siguiente puesto sabe que le toca."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Cotización, en «Por revisar»",
+      "tomas": [
+        {
+          "captura": "01-por-revisar",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-por-revisar",
+          "resalte": "tarjeta",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Cotización.",
+        "En Por revisar están las que Ventas te mandó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa el PDF y el total",
+      "tomas": [
+        {
+          "captura": "02-pdf",
+          "resalte": "pdf"
+        },
+        {
+          "captura": "02-pdf",
+          "resalte": "total",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Abre el PDF que se envió al cliente.",
+        "Revisa el total de venta antes de decidir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Aprobar»",
+      "tomas": [
+        {
+          "captura": "03-aprobar",
+          "resalte": "aprobar"
+        },
+        {
+          "captura": "04-aprobada",
+          "resalte": "falta",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si está bien, toca Aprobar.",
+        "La tarjeta te dice que ahora Administración le da su código interno y carga la orden de trabajo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si algo falla, toca «Rechazar»",
+      "tomas": [
+        {
+          "captura": "05-rechazar",
+          "resalte": "rechazar"
+        },
+        {
+          "captura": "06-por-que",
+          "resalte": "porque",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si algo no está bien, toca Rechazar.",
+        "Escribe qué hay que corregir: el precio, el plazo o una condición."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Confirma: vuelve a Ventas",
+      "tomas": [
+        {
+          "captura": "06-por-que",
+          "resalte": "confirmar"
+        },
+        {
+          "captura": "07-rechazada",
+          "resalte": [
+            "observacion",
+            "ahora"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Rechazar la cotización.",
+        "Tu observación queda arriba, y el recorrido muestra que ahora la tiene Ventas."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Sin aprobación no hay OT",
+        "Ventas sabe qué corregir"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque sin tu aprobación no se carga la orden ni empieza Diseño.",
+        "Y si rechazas, Ventas corrige justo lo que dijiste.",
+        "El sistema lleva el paso; la decisión es tuya."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Revisa el PDF y el total",
+        "Aprueba con un toque",
+        "Si rechazas, di por qué"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa el PDF y el total.",
+        "Dos: aprueba con un toque.",
+        "Tres: si rechazas, di qué corregir."
+      ]
+    }
+  ]
+}

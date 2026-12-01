@@ -10,9 +10,12 @@ type Def = { etiqueta: string; tono: Tono; descripcion: string }
 /**
  * En qué va el requerimiento. Primero lo revisa Almacén; si no hay stock lo
  * compra Logística; cuando está en almacén, Supervisión lo recoge y Almacén lo
- * entrega (migración 20261013100000).
+ * entrega (migración 20261013100000). El RQ de operación que no registra
+ * Requerimientos nace como pedido y Requerimientos lo valida antes de que pase
+ * a Almacén (migración 20261201100000).
  */
 export const ESTADO_REQUERIMIENTO: Record<string, Def> = {
+  PEDIDO: { etiqueta: 'En Requerimientos', tono: 'aviso', descripcion: 'Requerimientos valida el pedido antes de que pase a Almacén.' },
   POR_ATENDER: { etiqueta: 'Por revisar', tono: 'aviso', descripcion: 'Almacén revisa si hay stock.' },
   SIN_STOCK: { etiqueta: 'Por comprar', tono: 'aviso', descripcion: 'Almacén no tiene todo: se compra solo lo que falta.' },
   EN_ATENCION: { etiqueta: 'En compra', tono: 'info', descripcion: 'Se está comprando lo que falta.' },
@@ -133,10 +136,10 @@ export function quienAtiende(perfil: Pick<PerfilSesion, 'permisos' | 'rol'>): Qu
   }
 }
 
-// Lo que espera a otro puesto: a quien pidió (el sustento, lo que la compra no
+// Lo que espera a otro puesto: a Requerimientos (el pedido por validar), a quien pidió (el sustento, lo que la compra no
 // alcanzó), a Diseño, a Gerencia o al conductor. El recojo es del área que pidió.
 const ESPERAS_DE_OTROS = new Set([
-  'SUSTENTO', 'VISTO_DISENO', 'COMPRA_CORTA', 'OC_POR_APROBAR', 'PENDIENTE_RECOJO', 'EN_RECOJO', 'RECOGIDO',
+  'VALIDACION', 'SUSTENTO', 'VISTO_DISENO', 'COMPRA_CORTA', 'OC_POR_APROBAR', 'PENDIENTE_RECOJO', 'EN_RECOJO', 'RECOGIDO',
 ])
 
 /**
@@ -198,6 +201,7 @@ export const PUESTO_ALMACEN = 'Almacén'
  * no se compra. Las etiquetas viven aquí.
  */
 export const ETAPA_AVANCE_RQ: Record<string, Def> = {
+  PEDIDO: { etiqueta: 'Requerimientos valida el pedido', tono: 'aviso', descripcion: 'Todavía no pasa a Almacén.' },
   POR_REVISAR: { etiqueta: 'Almacén revisa el stock', tono: 'aviso', descripcion: 'Almacén todavía no dice si lo tiene.' },
   POR_COMPRAR: { etiqueta: 'Por comprar', tono: 'aviso', descripcion: 'Almacén no lo tiene completo y todavía no va en una orden de compra.' },
   OC_POR_APROBAR: { etiqueta: 'OC por aprobar', tono: 'aviso', descripcion: 'La orden de compra espera a Gerencia.' },
@@ -251,7 +255,7 @@ export function partesDelInsumo(
   // kardex no se entregó, y la tarjeta lo dice aparte.
   if (estadoRq === 'ENTREGADO') return { entregado: pedido - Math.min(Math.max(l.sin_salida ?? 0, 0), pedido), recoger: 0, porLlegar: 0, revisar: 0 }
   const entregado = Math.min(Math.max(l.entregado, 0), pedido)
-  if (estadoRq === 'POR_ATENDER') return { entregado, recoger: 0, porLlegar: 0, revisar: pedido - entregado }
+  if (estadoRq === 'PEDIDO' || estadoRq === 'POR_ATENDER') return { entregado, recoger: 0, porLlegar: 0, revisar: pedido - entregado }
   // Lo que Almacén separó de su stock más lo que ya entró de su compra.
   const deStock = l.en_stock === null ? 0 : Math.min(Math.max(l.en_stock, 0), pedido)
   let llegado: number
@@ -278,14 +282,23 @@ export function tieneParaRecoger(rq: {
   return rq.lineas.some((l) => (partesDelInsumo(l, rq.estado)?.recoger ?? 0) > 0)
 }
 
+/**
+ * El RQ pasó (o pasa) por la validación de Requerimientos: es el pedido de un
+ * área (migración 20261201100000). El que registró Requerimientos no la lleva.
+ */
+export const pasaPorRequerimientos = (rq: { estado: string | null; validado_en?: string | null }) =>
+  rq.estado === 'PEDIDO' || Boolean(rq.validado_en)
+
 /** Quién trae lo que falta: Logística en el RQ de operación, la administradora en el de Administración. */
 export const quienCompra = (rq: { tipo: string | null }) => (tipoDeRequerimiento(rq) === 'ADMINISTRACION' ? 'Administración' : 'Logística')
 
 /**
- * Los cuatro pasos del RQ, para la línea de pasos de cada tarjeta. La compra se
- * salta cuando Almacén tenía todo: el RQ pasa de la revisión a estar listo.
+ * Los pasos del RQ, para la línea de pasos de cada tarjeta. La validación de
+ * Requerimientos va solo en el pedido de un área (`pasaPorRequerimientos`). La
+ * compra se salta cuando Almacén tenía todo: el RQ pasa de la revisión a estar
+ * listo.
  */
-export const PASOS_DEL_RQ = ['REVISION', 'COMPRA', 'EN_ALMACEN', 'ENTREGADO'] as const
+export const PASOS_DEL_RQ = ['VALIDACION', 'REVISION', 'COMPRA', 'EN_ALMACEN', 'ENTREGADO'] as const
 export type PasoDelRq = (typeof PASOS_DEL_RQ)[number]
 
 /**
@@ -333,6 +346,7 @@ export const YA_LLEGO_TODO: Def = {
  * sus insumos, el RQ en compra al que ya le llegó todo va en «Para recoger».
  */
 export function pasoDelRequerimiento(estado: string, partes?: readonly (PartesDelInsumo | null)[]): PasoDelRq | null {
+  if (estado === 'PEDIDO') return 'VALIDACION'
   if (estado === 'POR_ATENDER') return 'REVISION'
   if (estado === 'SIN_STOCK' || estado === 'EN_ATENCION') return partes && yaLlegoTodo(partes) ? 'EN_ALMACEN' : 'COMPRA'
   if (estado === 'LISTO_EN_ALMACEN') return 'EN_ALMACEN'
@@ -342,14 +356,15 @@ export function pasoDelRequerimiento(estado: string, partes?: readonly (PartesDe
 
 /**
  * Los pasos de un insumo, de principio a fin, como los sigue el supervisor en
- * «RQ por unidad» (Plan 1, entrega 1.2). El visto de Diseño va primero y solo
- * cuando lo pedido se pasa del metrado: mientras no lo da, Almacén no lo
- * revisa. La compra y el camino se saltan cuando Almacén ya lo tenía.
+ * «RQ por unidad» (Plan 1, entrega 1.2). El pedido de un área pasa primero por
+ * Requerimientos (migración 20261201100000). El visto de Diseño va solo cuando
+ * lo pedido se pasa del metrado: mientras no lo da, Almacén no lo revisa. La compra y el camino se saltan cuando Almacén ya lo tenía.
  */
-export const PASOS_DEL_INSUMO = ['VISTO_DISENO', 'POR_ATENDER', 'EN_COMPRA', 'EN_CAMINO', 'EN_ALMACEN', 'ENTREGADO'] as const
+export const PASOS_DEL_INSUMO = ['VALIDACION', 'VISTO_DISENO', 'POR_ATENDER', 'EN_COMPRA', 'EN_CAMINO', 'EN_ALMACEN', 'ENTREGADO'] as const
 export type PasoDelInsumo = (typeof PASOS_DEL_INSUMO)[number]
 
 export const TITULO_PASO_DEL_INSUMO: Record<PasoDelInsumo, string> = {
+  VALIDACION: 'En Requerimientos',
   VISTO_DISENO: 'Visto de Diseño',
   POR_ATENDER: 'Por atender',
   EN_COMPRA: 'En compra',
@@ -360,6 +375,7 @@ export const TITULO_PASO_DEL_INSUMO: Record<PasoDelInsumo, string> = {
 
 /** A qué paso del insumo corresponde cada etapa de `avance_de_requerimientos`. */
 const PASO_DE_LA_ETAPA: Record<string, PasoDelInsumo> = {
+  PEDIDO: 'VALIDACION',
   POR_REVISAR: 'POR_ATENDER',
   POR_COMPRAR: 'EN_COMPRA',
   OC_POR_APROBAR: 'EN_COMPRA',
@@ -416,6 +432,8 @@ export const VISTO_QUE_PIDE_SUSTENTO = ['SIN_SUSTENTO', 'RECHAZADO']
  *   revisión de Almacén (`frenado`). Si el metrado cambió después de revisado,
  *   el insumo sigue su camino sin ese paso, pero no sale del almacén hasta el
  *   visto (`frenaLaSalida`).
+ * - La validación de Requerimientos es un paso solo en el pedido de un área
+ *   (`validado`, de `pasaPorRequerimientos`).
  * - La compra y el camino no le tocan si Almacén ya lo tenía entero.
  * - Entregado es por insumo: el que ya salió entero va entregado aunque otro
  *   del mismo RQ siga en compra (`entregado`, de `entregado_de_requerimientos`).
@@ -425,6 +443,7 @@ export const VISTO_QUE_PIDE_SUSTENTO = ['SIN_SUSTENTO', 'RECHAZADO']
 export function pasoDelInsumo(
   l: { etapa: string | null; cantidad: number; en_stock: number | null; entregado: number | null; sin_salida?: number | null },
   visto: string | null,
+  validado = false,
 ): {
   pasos: PasoDelInsumo[]
   actual: PasoDelInsumo
@@ -441,14 +460,16 @@ export function pasoDelInsumo(
   const frenado = sinVisto && segun === 'POR_ATENDER'
   // Si el metrado cambió después de la revisión, sigue su camino (se compra,
   // llega), pero no sale del almacén hasta el visto (migración 20261120410000).
-  const frenaLaSalida = sinVisto && !frenado && segun !== 'ENTREGADO' && !salioEntero
-  const conVisto = visto === 'AUTORIZADO' || frenado
+  const enRequerimientos = segun === 'VALIDACION'
+  const frenaLaSalida = sinVisto && !frenado && !enRequerimientos && segun !== 'ENTREGADO' && !salioEntero
+  // En Requerimientos, el visto que falta es el paso que sigue.
+  const conVisto = visto === 'AUTORIZADO' || frenado || (sinVisto && enRequerimientos)
   const deStock = l.etapa === 'EN_STOCK' || (l.en_stock !== null && l.en_stock >= l.cantidad)
   const actual: PasoDelInsumo = frenado ? 'VISTO_DISENO' : salioEntero ? 'ENTREGADO' : segun
   // El RQ se entregó con faltante y de este insumo no salió todo: no se pinta
   // como entregado entero (`sin_salida_al_entregar`, lo que no salió del kardex).
   const faltante = segun === 'ENTREGADO' && !salioEntero && l.sin_salida != null && l.sin_salida > 0 ? l.sin_salida : null
-  const pasos = PASOS_DEL_INSUMO.filter((p) => (p !== 'VISTO_DISENO' || conVisto) && ((p !== 'EN_COMPRA' && p !== 'EN_CAMINO') || !deStock))
+  const pasos = PASOS_DEL_INSUMO.filter((p) => (p !== 'VALIDACION' || validado || enRequerimientos) && (p !== 'VISTO_DISENO' || conVisto) && ((p !== 'EN_COMPRA' && p !== 'EN_CAMINO') || !deStock))
   return { pasos, actual, terminado: actual === 'ENTREGADO' && faltante === null, frenado, frenaLaSalida, faltante }
 }
 

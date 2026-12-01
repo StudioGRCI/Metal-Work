@@ -26,7 +26,8 @@ do $$
 declare v text; v_id uuid;
 begin
   foreach v in array array['GERENTE:GGE:gerente', 'ADMINISTRACION:ADM:administracion', 'SUPERVISOR:PRD:sup_prd',
-                           'SUPERVISOR:MTZ:sup_mtz', 'SUPERVISOR::sup_sin_area', 'ALMACENERO:ALM:almacenero'] loop
+                           'SUPERVISOR:MTZ:sup_mtz', 'SUPERVISOR::sup_sin_area', 'ALMACENERO:ALM:almacenero',
+                           'REQUERIMIENTOS:REQ:requerimientos'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, replace(split_part(v, ':', 3), '_', '.') || '.504@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -70,6 +71,11 @@ set local role authenticated;
 select public.emitir_requerimiento_del_area(current_setting('prueba.rq')::uuid, current_setting('prueba.prd')::uuid,
   'Brocas para el área de Producción, se deshace', null,
   jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 2)));
+reset role;
+-- El del supervisor es un pedido: Requerimientos lo valida antes de que salga nada (20261201100000).
+select pg_temp.como('requerimientos');
+set local role authenticated;
+select public.validar_requerimiento(current_setting('prueba.rq')::uuid, null);
 reset role;
 
 select test.metrado_autorizado();

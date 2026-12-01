@@ -26,6 +26,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 
 import { escribirCodigo } from './campo-codigo.mjs'
+import { AVISO_RQ, REGISTRAR_RQ } from './pedido-de-area.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -113,16 +114,16 @@ const idDe = async (correo) => (await uno(`select id from usuarios where correo 
   await v.locator('[id^="rq-desc-"]').first().fill(`Plancha LAF 3 mm 4x8 ${sello}`)
   await v.locator('[id^="rq-cant-"]').first().fill('4')
   await v.locator('[id^="rq-cat-"]').first().selectOption({ index: 1 })
-  await v.getByRole('button', { name: 'Registrar y mandar a Almacén' }).click()
+  await v.getByRole('button', { name: REGISTRAR_RQ }).click()
   const avisoRq = await estado(pagina)
-  comprobar(/Requerimiento RQ-\d{4}-\d{4} registrado/.test(avisoRq), `el colaborador emite su RQ: «${avisoRq}»`)
+  comprobar(AVISO_RQ.test(avisoRq), `el colaborador emite su RQ: «${avisoRq}»`)
   await pagina.waitForTimeout(800)
   const rqDespues = Number((await uno(`select count(*) n from requerimientos where creado_por = $1`, [colaborador])).n)
   comprobar(rqDespues === rqAntes + 1, `y queda en la base a su nombre (${rqAntes} → ${rqDespues})`)
 
   // Corrige y anula solo los suyos: en el RQ de otra persona no tiene los botones.
-  const ajeno = await uno(`select numero from requerimientos where tipo = 'OPERACION' and creado_por <> $1 and estado in ('POR_ATENDER','SIN_STOCK') limit 1`, [colaborador])
-  const suyo = await uno(`select numero from requerimientos where creado_por = $1 and estado = 'POR_ATENDER' order by creado_en desc limit 1`, [colaborador])
+  const ajeno = await uno(`select numero from requerimientos where tipo = 'OPERACION' and creado_por <> $1 and estado in ('PEDIDO','POR_ATENDER','SIN_STOCK') limit 1`, [colaborador])
+  const suyo = await uno(`select numero from requerimientos where creado_por = $1 and estado in ('PEDIDO','POR_ATENDER') order by creado_en desc limit 1`, [colaborador])
   await ir(pagina, '/requerimientos')
   if (ajeno) {
     const t = pagina.locator(`[data-rq="${ajeno.numero}"]`)

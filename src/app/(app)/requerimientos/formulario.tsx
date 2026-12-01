@@ -37,6 +37,12 @@ type Catalogos = {
   codigos: CodigoParaElegir[] | null
   /** Los requerimientos que esta persona registra: el de operación, el de Administración o los dos. */
   tipos: TipoRequerimiento[]
+  /**
+   * Quien no valida (la supervisión, Mantenimiento, el colaborador de Diseño):
+   * su RQ de operación le llega primero a Requerimientos como pedido
+   * (migración 20261201100000). Lo decide la base; aquí solo se dice.
+   */
+  pasaPorRequerimientos?: boolean
 }
 
 /** El botón «Nuevo requerimiento» y su ventana. */
@@ -117,9 +123,9 @@ export function VentanaDelRequerimiento({
       abierta={ventana.abierta}
       alCerrar={ventana.cerrar}
       titulo={titulo}
-      descripcion={`Lo que ${areaFija ? `${areaFija.nombre} necesita` : 'un área necesita'}. El número lo pone el sistema y le llega primero a Almacén: lo que tiene lo separa y lo que falta lo compra ${
-        soloAdministracion ? 'la administradora' : 'Logística'
-      }.`}
+      descripcion={`Lo que ${areaFija ? `${areaFija.nombre} necesita` : 'un área necesita'}. El número lo pone el sistema y le llega primero a ${
+        catalogos.pasaPorRequerimientos && !soloAdministracion ? 'Requerimientos, que lo valida y lo pasa a Almacén' : 'Almacén'
+      }: lo que tiene lo separa y lo que falta lo compra ${soloAdministracion ? 'la administradora' : 'Logística'}.`}
       ancho="xl"
     >
       <EnvioAnterior texto={ventana.envio.anterior} />
@@ -173,6 +179,7 @@ function FormularioRequerimiento({
   materiales,
   codigos,
   tipos,
+  pasaPorRequerimientos = false,
   areaFija,
   codigoFijo,
   envio,
@@ -595,7 +602,13 @@ function FormularioRequerimiento({
         )}
       </fieldset>
 
-      <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Registrar y mandar a Almacén" disabled={!completos} />
+      <PieDeVentana
+        error={error}
+        enviando={enviando}
+        alCancelar={alCancelar}
+        texto={tipo === 'OPERACION' && pasaPorRequerimientos ? 'Registrar y mandar a Requerimientos' : 'Registrar y mandar a Almacén'}
+        disabled={!completos}
+      />
     </form>
   )
 }

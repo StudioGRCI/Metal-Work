@@ -107,6 +107,11 @@ select public.emitir_requerimiento(current_setting('prueba.rq2')::uuid, 'OPERACI
   'CHK480_B', 'Pintura del furgón de prueba 480', null,
   format('[{"material_id": "%s", "cantidad": 3}]', current_setting('prueba.pla'))::jsonb);
 reset role;
+-- El del supervisor es un pedido: Requerimientos lo valida y pasa a Almacén (20261201100000).
+select pg_temp.como('requerimientos');
+set local role authenticated;
+select public.validar_requerimiento(current_setting('prueba.rq2')::uuid, null);
+reset role;
 
 select pg_temp.como('almacenero');
 set local role authenticated;

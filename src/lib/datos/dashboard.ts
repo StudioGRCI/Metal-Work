@@ -230,11 +230,15 @@ const CIFRAS = {
         }
       }
       const listos = mios.filter((r) => r.estado === 'LISTO_EN_ALMACEN').length
+      const enListos = listos > 0 ? `${plural(listos, 'listo', 'listos')} en almacén` : 'ninguno listo en almacén'
+      // A Requerimientos, cuántos pedidos de las áreas esperan su validación (migración 20261201100000).
+      const porValidar = puede(c.perfil, 'requerimientos.validar') ? mios.filter((r) => r.estado === 'PEDIDO').length : 0
       return {
         // La administradora lleva solo el RQA: que la cifra lo diga, o «0» con tres RQ en Atención se leía como un error.
         titulo: c.perfil.rol.codigo === 'ADMINISTRACION' ? 'Requerimientos de Administración' : 'Requerimientos abiertos',
         valor: String(mios.length),
-        pie: listos > 0 ? `${plural(listos, 'listo', 'listos')} en almacén` : 'ninguno listo en almacén',
+        // La cifra cuenta todos y lleva a todos; el camino a los pedidos va en «Te toca».
+        pie: porValidar > 0 ? `${porValidar} por validar, ${enListos}` : enListos,
         icono: ClipboardList,
         tono: mios.length > 0 ? 'acento' : 'neutro',
       }
