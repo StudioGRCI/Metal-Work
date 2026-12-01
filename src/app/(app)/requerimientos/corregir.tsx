@@ -165,16 +165,24 @@ function Formulario({
       <input type="hidden" name="cambios" value={JSON.stringify(cambios)} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo etiqueta="Código interno" htmlFor={`rq-corr-codigo-${rq.id}`} requerido ayuda="El de la unidad, o el N.º de la OT de mantenimiento o garantía. Busca por el código, la OT, la placa o la marca.">
-          <EntradaCodigoInterno
-            id={`rq-corr-codigo-${rq.id}`}
-            requerido
-            valor={codigo}
-            onChange={setCodigo}
-            aceptadoInicial={rq.codigo_interno}
-            codigos={codigos}
-            fijos={fijos}
-            vetados={vetados}
-          />
+          {validadoPorOtro ? (
+            // Requerimientos lo validó para esta unidad: no pasa a otra sin él (la base tampoco lo deja).
+            <p id={`rq-corr-codigo-${rq.id}`} className="text-sm text-texto" data-codigo-validado>
+              <span className="font-mono">{rq.codigo_interno}</span>
+              <span className="block text-xs text-texto-suave">Requerimientos ya lo validó para este código: no cambia.</span>
+            </p>
+          ) : (
+            <EntradaCodigoInterno
+              id={`rq-corr-codigo-${rq.id}`}
+              requerido
+              valor={codigo}
+              onChange={setCodigo}
+              aceptadoInicial={rq.codigo_interno}
+              codigos={codigos}
+              fijos={fijos}
+              vetados={vetados}
+            />
+          )}
           {dejaDeSerDelArea && (
             <p className="text-xs text-aviso" data-deja-de-ser-del-area>
               Con otro código deja de ser gasto operativo del área: lo que salga para él se carga a esa unidad.
@@ -243,6 +251,7 @@ function Formulario({
                   type="number"
                   inputMode="decimal"
                   min="0.001"
+                  max={validadoPorOtro ? original.cantidad : undefined}
                   step="0.001"
                   value={l.cantidad}
                   onChange={(e) => cambiar({ cantidad: e.target.value })}

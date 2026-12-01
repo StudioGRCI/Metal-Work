@@ -225,7 +225,7 @@ export function ResumenDeRequerimientos({
                 y {enRequerimientos} {enRequerimientos === 1 ? 'insumo' : 'insumos'} de{' '}
                 {enlaceValidar ? (
                   <Link href={enlaceValidar} className="font-medium text-acento hover:underline">
-                    {pedidos.size === 1 ? 'un pedido que validas tú' : `${pedidos.size} pedidos que validas tú`}
+                    los pedidos que validas tú
                   </Link>
                 ) : (
                   <>{pedidos.size === 1 ? 'un pedido que valida' : `${pedidos.size} pedidos que valida`} Requerimientos</>

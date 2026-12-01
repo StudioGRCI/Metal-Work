@@ -57,7 +57,7 @@ begin
   perform set_config('prueba.area_prd', (select id::text from public.areas where codigo = 'PRD'), true);
   perform set_config('prueba.area_mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
   perform set_config('prueba.area_rrh', (select id::text from public.areas where codigo = 'RRH'), true);
-  foreach v in array array['rq1', 'rq2', 'rq3', 'rq4', 'rq5', 'rq6', 'rq7', 'c1', 'c2', 's1'] loop
+  foreach v in array array['rq1', 'rq2', 'rq3', 'rq4', 'rq5', 'rq6', 'rq7', 'c1', 'c2', 'c3', 's1'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id) values
@@ -244,6 +244,32 @@ reset role;
 select test.afirmar((select cantidad = 2 and material_id = pg_temp.id('bro_mat') from public.requerimiento_lineas
                       where requerimiento_id = pg_temp.id('rq1') and item = 1),
                     '5. bajar la cantidad sí puede: queda en 2, con la broca');
+select pg_temp.como('sup');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.corregir_requerimiento(gen_random_uuid(), %L, 'Las brocas van para otra unidad', null, null,
+                                  '{"codigo_interno": "CHK520-OTRA"}')$q$, pg_temp.id('rq1')),
+                        '5. ni lo pasa a otra unidad', 'el código interno ya no cambia');
+reset role;
+-- Requerimientos sí sigue corrigiendo lo que validó: es suyo. (El aviso del
+-- paso 4 se corre un minuto atrás: dentro del check todo lleva el mismo now(),
+-- y el aviso repetido en el mismo instante no sale dos veces.)
+update public.notificaciones set creado_en = now() - interval '1 minute'
+ where origen_id = pg_temp.id('rq1') and titulo like 'Requerimientos corrigió tu pedido: %';
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+values ('justificantes-correccion', current_setting('prueba.rq1') || '/' || current_setting('prueba.c3') || '.pdf', current_setting('prueba.req'),
+        '{"mimetype": "application/pdf", "size": 1000}');
+select pg_temp.como('req');
+set local role authenticated;
+select public.corregir_requerimiento(pg_temp.id('c3'), pg_temp.id('rq1'), 'El área confirmó que son cuatro brocas',
+  current_setting('prueba.rq1') || '/' || current_setting('prueba.c3') || '.pdf', 'justificante-520-c.pdf',
+  '{"lineas": [{"item": 1, "cantidad": 4}]}');
+reset role;
+select test.afirmar((select cantidad = 4 from public.requerimiento_lineas where requerimiento_id = pg_temp.id('rq1') and item = 1),
+                    '5. Requerimientos sí sube la cantidad de lo que validó');
+select test.afirmar(exists (select 1 from public.notificaciones n
+                             where n.usuario_id = pg_temp.id('sup') and n.origen_id = pg_temp.id('rq1')
+                               and n.titulo like 'Requerimientos corrigió tu pedido: %' and n.cuerpo = 'El área confirmó que son cuatro brocas'),
+                    '5. y a quien lo pidió le llega lo que le cambió');
 
 -- Validado, Almacén ya lo revisa como a cualquiera.
 select test.metrado_autorizado();
@@ -267,6 +293,15 @@ select test.afirmar(pg_temp.avisos('sup', 'rq2', 'Pedido rechazado: %') = 1
                     '6. a quien lo pidió le llega el motivo; a Almacén y Logística, nada');
 select test.debe_fallar(format($q$select public.validar_requerimiento(%L, null)$q$, pg_temp.id('rq2')),
                         '6. rechazado ya no se valida', 'se anuló');
+-- El mismo envío repetido devuelve lo de antes; otro motivo, o quien no lo anuló, no:
+-- el motivo escrito no quedaría y la pantalla diría «rechazado» sin que llegue.
+select pg_temp.como('req');
+set local role authenticated;
+select test.afirmar(public.anular_requerimiento(pg_temp.id('rq2'), 'No procede: el área ya tiene discos separados en su código') = pg_temp.id('rq2'),
+                    '6. el mismo rechazo repetido devuelve lo de antes');
+select test.debe_fallar(format($q$select public.anular_requerimiento(%L, 'Otro motivo para el mismo pedido')$q$, pg_temp.id('rq2')),
+                        '6. con otro motivo ya no es el mismo envío', 'ya estaba anulado');
+reset role;
 
 select pg_temp.como('sup');
 set local role authenticated;
@@ -274,6 +309,11 @@ select public.anular_requerimiento(pg_temp.id('rq3'), 'Se pidió dos veces en la
 reset role;
 select test.afirmar(pg_temp.avisos('req', 'rq3', 'Pedido anulado: %') = 1 and pg_temp.avisos('alm', 'rq3', '%') = 0,
                     '6. si lo anula quien lo pidió, le llega a Requerimientos y no a Almacén');
+select pg_temp.como('req');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.anular_requerimiento(%L, 'No procede, lo rechaza Requerimientos')$q$, pg_temp.id('rq3')),
+                        '6. rechazar el que ya anuló quien lo pidió no da «listo»', 'ya estaba anulado');
+reset role;
 
 -- ======================================== 7. Recorrido y avance
 select pg_temp.como('sup');

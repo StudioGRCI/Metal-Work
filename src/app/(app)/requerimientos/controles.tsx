@@ -93,7 +93,8 @@ export function AnularRequerimiento({ id, numero, rechazo = false }: { id: strin
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <Boton type="button" variante="contorno" onClick={() => setAbierta(false)}>
+            {/* El rechazo corrige lo que se ve: mientras envía no se cancela (src/lib/envio.ts, `corrige`). */}
+            <Boton type="button" variante="contorno" onClick={() => setAbierta(false)} disabled={rechazo && enviando}>
               Cancelar
             </Boton>
             <Boton type="submit" variante="peligro" cargando={enviando}>

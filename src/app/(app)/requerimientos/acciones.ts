@@ -164,8 +164,12 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   revalidatePath('/requerimientos')
   revalidatePath('/requerimientos/unidades')
   revalidatePath('/requerimientos/atencion')
-  const numero = emitido?.numero ?? ''
-  const esPedido = emitido?.estado === 'PEDIDO'
+  // Ya quedó registrado: si no se pudo leer, no se sabe si nació como pedido.
+  if (!emitido) {
+    return { ok: true, mensaje: 'Requerimiento registrado. Mira su tarjeta: dice si lo valida Requerimientos o ya lo revisa Almacén.' }
+  }
+  const numero = emitido.numero
+  const esPedido = emitido.estado === 'PEDIDO'
   // Ya quedó registrado: sin el metrado no se sabe si Almacén lo revisa ya o espera el sustento.
   if (sinMetrado) {
     return {
@@ -212,10 +216,6 @@ export async function anularRequerimiento(_previo: unknown, formulario: FormData
   const supabase = await createClient()
   // El pedido de otro que anula Requerimientos es un rechazo: a quien lo pidió le llega el motivo.
   const { data: antes } = await supabase.from('requerimientos').select('numero, estado, creado_por').eq('id', analisis.data.id).maybeSingle()
-  // La base contesta igual al que ya estaba anulado: el motivo que se escribió no quedaría (auditoría del 2026-12-01).
-  if (antes?.estado === 'ANULADO') {
-    return { ok: false, error: `El ${antes.numero} ya estaba anulado, con el motivo de quien lo anuló. Recarga la pantalla.` }
-  }
   const { data, error } = await supabase.rpc('anular_requerimiento', { p_id: analisis.data.id, p_motivo: analisis.data.motivo })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== analisis.data.id) return { ok: false, error: 'El requerimiento no se anuló. Recarga la pantalla.' }
@@ -403,7 +403,9 @@ export async function validarRequerimiento(_previo: unknown, formulario: FormDat
     supabase.from('requerimientos').select('numero').eq('id', analisis.data.id).maybeSingle(),
     supabase.rpc('metrado_de_requerimientos', { p_requerimientos: [analisis.data.id] }),
   ])
-  const numero = rq?.numero ?? ''
+  // Ya quedó validado: sin poder leerlo, la tarjeta dice cómo sigue.
+  if (!rq) return { ok: true, mensaje: 'Pedido validado. Mira su tarjeta: dice si ya lo revisa Almacén o espera el visto de Diseño.' }
+  const numero = rq.numero
   // Ya quedó validado: sin el metrado no se sabe si Almacén lo revisa ya o espera a Diseño.
   if (sinMetrado) {
     return { ok: true, mensaje: `Pedido ${numero} validado. Mira su tarjeta: dice si ya lo revisa Almacén o espera el visto de Diseño.` }

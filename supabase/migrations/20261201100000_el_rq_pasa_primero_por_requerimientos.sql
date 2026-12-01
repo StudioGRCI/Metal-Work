@@ -53,8 +53,8 @@ begin
     select * from (values
       ('public.fn_rq_avisar(public.requerimientos,text,text,text)', '29b9f19b5b329000371c87a4844faab2', '0d519363d2b60da1d8bdad16eea28819'),
       ('public.emitir_requerimiento(uuid,text,uuid,text,text,date,jsonb)', '1bc381d7302a250239334f7669d3847e', 'cfa65d372dddd2ad16ea05a4088dcd5f'),
-      ('public.anular_requerimiento(uuid,text)', '5b18bc6a774e85ce954773081b4f2259', '4b291994773b938b7d722574fa0ecaf4'),
-      ('public.corregir_requerimiento(uuid,uuid,text,text,text,jsonb)', 'bddf2492d43fe67ee89f3d748e1da8f6', '94f196d89f7230b27e3bbb553fc48ceb'),
+      ('public.anular_requerimiento(uuid,text)', '5b18bc6a774e85ce954773081b4f2259', 'c140223d6ef111f4c465c1dc9792c159'),
+      ('public.corregir_requerimiento(uuid,uuid,text,text,text,jsonb)', 'bddf2492d43fe67ee89f3d748e1da8f6', '5ebfcddb44fcc63f540c6a2cf7aaad7a'),
       ('public.avance_de_requerimientos(uuid[])', '03e1446b2fb178c6bd4516a571d20ce1', '32b7dda83f10d03b924edbfe21ba1ae3'),
       ('public.recorrido_de_requerimientos(uuid[])', '48f71e4188ae7798592004ab58e2dadf', '4f2e00d6d39c90a3a2b60450fac4e858')
     ) as x(firma, antes, despues)
@@ -457,7 +457,15 @@ begin
   select * into v_rq from public.requerimientos where id = p_id for update;
   if not found then raise exception 'El requerimiento no existe.'; end if;
   perform public.rq_exigir_del_area(v_rq.tipo, 'ANULAR', v_rq.area_id, v_rq.creado_por);
-  if v_rq.estado = 'ANULADO' then return p_id; end if;
+  -- El mismo envío repetido (la respuesta se perdió) devuelve lo de antes; el
+  -- que anuló otra persona, u otro motivo, no: el motivo escrito no quedaría.
+  if v_rq.estado = 'ANULADO' then
+    if v_rq.anulado_por = public.usuario_actual() and v_rq.motivo_anulacion = btrim(p_motivo) then
+      return p_id;
+    end if;
+    raise exception 'El requerimiento % ya estaba anulado, con el motivo de quien lo anuló: recarga la pantalla.', v_rq.numero
+      using errcode = 'check_violation';
+  end if;
   if v_rq.estado not in ('PEDIDO', 'POR_ATENDER', 'SIN_STOCK') then
     raise exception 'El requerimiento % ya está %: ya no se anula.', v_rq.numero, lower(replace(v_rq.estado, '_', ' '))
       using errcode = 'check_violation';
@@ -559,6 +567,13 @@ begin
   -- el mismo código. Lo que volvió entero ya no está cargado a nadie (como al
   -- anular), y un RQ de PLANTA cuya salida fue a una unidad sí puede pasar al
   -- código de esa unidad: es donde quedó el costo.
+  -- El pedido que Requerimientos ya validó, corregido por quien no valida.
+  v_validado := v_rq.validado_en is not null and not (public.es_admin() or public.tiene_permiso('requerimientos.validar'));
+  -- Lo que Requerimientos validó no pasa a otra unidad sin que lo vea.
+  if v_validado and public.normalizar_codigo_interno(v_codigo) is distinct from public.normalizar_codigo_interno(v_rq.codigo_interno) then
+    raise exception 'Requerimientos ya validó el pedido % para %: el código interno ya no cambia. Si es para otra unidad, anúlalo y registra otro.',
+      v_rq.numero, v_rq.codigo_interno using errcode = 'check_violation';
+  end if;
   if public.normalizar_codigo_interno(v_codigo) is distinct from public.normalizar_codigo_interno(v_rq.codigo_interno) then
     select min(m.codigo_interno) into v_cargado
       from public.movimientos_materiales m
@@ -578,9 +593,6 @@ begin
   if v_fecha is distinct from v_rq.fecha_requerida and v_fecha < v_hoy then
     raise exception 'La fecha en que se necesita no puede ser anterior a hoy.' using errcode = 'check_violation';
   end if;
-
-  -- El pedido que Requerimientos ya validó, corregido por quien no valida.
-  v_validado := v_rq.validado_en is not null and not (public.es_admin() or public.tiene_permiso('requerimientos.validar'));
 
   perform set_config('metalwork.corrigiendo', 'requerimiento', true);
   update public.requerimientos set codigo_interno = v_codigo, justificacion = v_just, fecha_requerida = v_fecha
@@ -677,7 +689,8 @@ begin
   -- Requerimientos, a quien lo pidió, que tiene que saber qué le cambiaron.
   perform public.fn_rq_avisar(v_rq, 'Requerimiento corregido: ' || v_rq.numero, left(btrim(p_motivo), 200),
                               case when v_rq.estado in ('POR_ATENDER', 'LISTO_EN_ALMACEN') then 'ALMACEN' else 'LOGISTICA' end);
-  if v_rq.estado = 'PEDIDO' and v_rq.creado_por is distinct from public.usuario_actual() then
+  -- También después de validado: lo que Requerimientos cambió de lo que pidió, quien lo pidió tiene que saberlo.
+  if (v_rq.estado = 'PEDIDO' or v_rq.validado_en is not null) and v_rq.creado_por is distinct from public.usuario_actual() then
     perform public.fn_rq_avisar(v_rq, 'Requerimientos corrigió tu pedido: ' || v_rq.numero, left(btrim(p_motivo), 200), 'EMISOR');
   end if;
   return p_id;
