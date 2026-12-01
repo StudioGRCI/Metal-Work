@@ -1,0 +1,183 @@
+{
+  "id": "como-repartir-el-trabajo-entre-las-areas",
+  "tarea": "Cómo repartir el trabajo entre las áreas",
+  "puesto": "Recursos Humanos",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, Tiempos de entrega, código interno, etapa, Maestranza, Producción, Acabados, Diseño, supervisor, subetapas, fecha comprometida, Agregar etapa, Cambiar, motivo del cambio, historial, Guardar.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Reparte el trabajo de cada unidad, **área por área**",
+      "frases": [
+        "Reparte el trabajo de cada unidad, área por área, con su fecha."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Las etapas las ponía Diseño",
+        "Una fecha movida no dejaba rastro"
+      ],
+      "ahora": {
+        "captura": "05-movida",
+        "resalte": "etapa",
+        "puntos": [
+          "Recursos Humanos reparte cada etapa",
+          "Cada fecha movida guarda su motivo"
+        ]
+      },
+      "frases": [
+        "Antes, las etapas las ponía Diseño, y una fecha movida no dejaba rastro.",
+        "Ahora Recursos Humanos reparte cada etapa, y cada fecha movida guarda su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el código en «Tiempos de entrega»",
+      "tomas": [
+        {
+          "captura": "01-tablero",
+          "resalte": "menu"
+        },
+        {
+          "captura": "01-tablero",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En tu menú, entra a Tiempos de entrega.",
+        "Abre el código de la unidad que vas a repartir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Da su etapa a cada área",
+      "tomas": [
+        {
+          "captura": "02-formulario",
+          "resalte": "nombre"
+        },
+        {
+          "captura": "02-formulario",
+          "resalte": "area",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-formulario",
+          "resalte": "comprometida",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "02-formulario",
+          "resalte": "boton",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Escribe el nombre de la etapa.",
+        "Elige el área que la hace.",
+        "Pon el día en que empieza y la fecha comprometida.",
+        "Toca Agregar etapa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Repite con cada área",
+      "tomas": [
+        {
+          "captura": "03-repartidas",
+          "resalte": "etapas"
+        },
+        {
+          "captura": "03-repartidas",
+          "resalte": "aviso",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Repite con cada área: Maestranza, Producción y Acabados.",
+        "Al supervisor de cada área le llega el aviso, y él la parte en subetapas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mueve la fecha con su motivo",
+      "tomas": [
+        {
+          "captura": "03-repartidas",
+          "resalte": "cambiar"
+        },
+        {
+          "captura": "04-ventana",
+          "resalte": "comprometida",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-ventana",
+          "resalte": "motivo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "04-ventana",
+          "resalte": "guardar",
+          "desdeFrase": 3
+        },
+        {
+          "captura": "05-movida",
+          "resalte": "movida",
+          "desdeFrase": 4
+        },
+        {
+          "captura": "05-movida",
+          "resalte": "historial",
+          "desdeFrase": 5
+        }
+      ],
+      "frases": [
+        "Si un área necesita más tiempo, toca Cambiar.",
+        "Pon la nueva fecha comprometida.",
+        "Escribe el motivo del cambio.",
+        "Toca Guardar.",
+        "La etapa dice de cuál a cuál se movió, y al área le llega el aviso con el motivo.",
+        "Y el cambio queda en el historial de la etapa."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada área sabe qué le toca y para cuándo",
+        "Ningún cambio de fecha se pierde"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada área sabe qué le toca y para cuándo.",
+        "Y si una fecha se mueve, queda el motivo, la primera fecha y la nueva.",
+        "El sistema te guía; tú decides los tiempos."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre el código",
+        "Da su etapa a cada área",
+        "Mueve la fecha con su motivo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el código.",
+        "Dos: da su etapa a cada área, con su fecha.",
+        "Tres: si hace falta, muévela con su motivo."
+      ]
+    }
+  ]
+}

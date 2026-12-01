@@ -168,7 +168,7 @@ export function FormularioEtapaDelCodigo({
           error={errorDeMotivo ?? undefined}
           className="sm:col-span-2 lg:col-span-4"
         >
-          <Entrada id={`rrhh-etapa-motivo-${id}`} name="motivo" maxLength={500} autoComplete="off" placeholder="Falta la plancha de 6 mm" disabled={enviando} />
+          <Entrada id={`rrhh-etapa-motivo-${id}`} name="motivo" maxLength={500} autoComplete="off" placeholder="Por ejemplo, falta material" disabled={enviando} />
         </Campo>
       )}
       <Boton type="submit" cargando={enviando}>

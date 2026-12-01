@@ -129,7 +129,7 @@ async function agregar(pagina, nombre, area, inicio, fin) {
   await ventana.getByLabel('Fecha comprometida').fill(fechas.mas7)
   // Sin motivo, la base no la mueve y el cursor va al campo del motivo con su porqué.
   await ventana.getByRole('button', { name: 'Guardar' }).click()
-  const motivo = ventana.getByLabel('Motivo del cambio')
+  const motivo = ventana.getByRole('textbox', { name: 'Motivo del cambio' })
   await pagina.waitForFunction(() => document.activeElement?.getAttribute('name') === 'motivo', null, { timeout: 30000 }).catch(() => {})
   comprobar(
     (await motivo.getAttribute('aria-invalid')) === 'true' && (await motivo.evaluate((el) => el === document.activeElement)),
