@@ -46,7 +46,6 @@ import {
   CargarPlano,
   CorregirMaterial,
   FormularioMaterial,
-  MarcarEtapa,
   QuitarDxf,
   QuitarEnvioDxf,
   QuitarFicha,
@@ -358,23 +357,21 @@ async function VistaMateriales({ codigo }: { codigo: string }) {
 }
 
 async function VistaEtapas({ codigo }: { codigo: string }) {
-  const [etapas, areas, planos, limite, responsables] = await Promise.all([
+  const [etapas, planos, limite, responsables] = await Promise.all([
     etapasDeCodigo(codigo),
-    areasParaEtapas(),
     planosDeCodigo(codigo),
     limitePorVencer(),
     responsablesDeEtapas(codigo),
   ])
-  // Desde la migración 20261201300000 las etapas las arma Recursos Humanos:
-  // Diseño las consulta y marca solo las de su propia área.
-  const deDiseno = areas.find((a) => a.codigo === 'DIS')?.id ?? null
+  // Desde la migración 20261201300000 las etapas las arma Recursos Humanos y
+  // las marca el supervisor de cada área: Diseño solo las consulta.
   const hoy = hoyLima()
   return (
     <Tarjeta>
       <TarjetaCabecera
         titulo="Etapas de la unidad"
         descripcion={etapas.length > 0 ? `${resumenEtapas(etapas, hoy)}.` : undefined}
-        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida, y las puede mover. Debajo de cada etapa van las subetapas que puso su área; su supervisor marca cuándo empezó y terminó, y el avance sale de su reporte diario. Diseño las consulta y marca solo las de Diseño."
+        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida, y las puede mover. Debajo de cada etapa van las subetapas que puso su área; su supervisor marca cuándo empezó y terminó, y el avance sale de su reporte diario. Diseño las consulta."
       />
       <TarjetaCuerpo>
         {etapas.length === 0 ? (
@@ -390,7 +387,6 @@ async function VistaEtapas({ codigo }: { codigo: string }) {
             limite={limite}
             responsables={responsables}
             conPlanosConPeso={planos.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)}
-            acciones={(e) => (deDiseno !== null && e.area_id === deDiseno ? <MarcarEtapa etapa={e} hoy={hoy} /> : null)}
           />
         )}
       </TarjetaCuerpo>

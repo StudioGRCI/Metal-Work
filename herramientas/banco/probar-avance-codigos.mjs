@@ -3,7 +3,7 @@
  * (migración 20261016300000), con la cuenta de cada puesto (nunca ADMIN):
  *
  *   1. Gerencia ve en la lista el porcentaje de cada código y de dónde sale:
- *      por las etapas de Diseño, por el reporte diario si no hay etapas, 0 %
+ *      por las etapas, por el reporte diario si no hay etapas, 0 %
  *      si no hay ni lo uno ni lo otro; PLANTA sin porcentaje.
  *   2. En el detalle, el mismo porcentaje arriba; en «Avance», cómo sale etapa
  *      por etapa, y cada trabajo con su área («Soldadura» de dos áreas son dos).
@@ -66,10 +66,10 @@ const fila = (pagina, codigo) => pagina.locator(`[data-codigo="${codigo}"]`)
   const { pagina, contexto, errores } = await entrar(CORREOS.GERENTE)
   await pagina.goto(`${BASE}/codigos-internos`, { waitUntil: 'networkidle' })
   const casos = [
-    [ENSAYO, '33', 'Por sus 4 etapas de Diseño: 1 terminada'],
-    ['BANCO_REPORTES_26/01', '60', 'Por el reporte diario, sin etapas de Diseño: 1 de 2 trabajos terminados'],
-    ['BANCO_DISENO_26/03', '50', 'Por sus 2 etapas de Diseño: 1 terminada'],
-    ['BANCO_NADA_26/02', '0', 'Sin etapas de Diseño ni reporte diario'],
+    [ENSAYO, '33', 'Por sus 4 etapas: 1 terminada'],
+    ['BANCO_REPORTES_26/01', '60', 'Por el reporte diario, sin etapas: 1 de 2 trabajos terminados'],
+    ['BANCO_DISENO_26/03', '50', 'Por sus 2 etapas: 1 terminada'],
+    ['BANCO_NADA_26/02', '0', 'Sin etapas ni reporte diario'],
   ]
   for (const [codigo, pct, origen] of casos) {
     const f = fila(pagina, codigo)

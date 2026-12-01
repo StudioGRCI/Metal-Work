@@ -307,11 +307,12 @@ const MARCA = z.object({
 
 /**
  * Marcar que una etapa empezó, terminó o se reabre. Lo hace el supervisor del
- * área de la etapa, y Diseño solo las de Diseño: la base comprueba el área.
+ * área de la etapa (la base comprueba el área); Diseño solo consulta
+ * (migración 20261201300000).
  */
 export async function marcarEtapa(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, ['diseno.codigos', 'codigos_internos.area'])) {
+  if (!puede(perfil, 'codigos_internos.area')) {
     return { ok: false, error: 'No tienes permiso para marcar esta etapa.' }
   }
   const datos = MARCA.safeParse({

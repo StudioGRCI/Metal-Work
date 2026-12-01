@@ -25,9 +25,9 @@
 --   * Al área le llega un aviso cuando Recursos Humanos le da una etapa, le
 --     mueve una fecha, se la pasa a otra área o se la quita. A Diseño, por
 --     `avisar_a_diseno`; a las demás, a su supervisor.
---   * Diseño marca solo la etapa de su propia área (si Recursos Humanos le da
---     una): es su trabajo, y nadie más la puede marcar. Las de las otras áreas
---     las consulta.
+--   * Diseño solo consulta (respuesta de la empresa: «Nada, solo consulta»): ya
+--     no arma ni marca etapas, y no se le reparte una, porque no tendría quien
+--     la marque. Su trabajo se sigue por los planos, los materiales y los DXF.
 --   * El administrador mira: ni arma, ni mueve, ni quita etapas de Recursos
 --     Humanos (como todo lo de RR. HH., migración 20261020167000).
 --
@@ -368,6 +368,11 @@ begin
   if char_length(coalesce(v_juego, '')) > 100 then
     raise exception 'El nombre del juego de planos va hasta 100 caracteres.' using errcode = 'check_violation';
   end if;
+  -- Como `guardar_etapa_codigo`: solo a un área con quien marque su avance.
+  if exists (select 1 from public.areas a where a.codigo in ('MTZ', 'PRD') and not public.area_con_quien_marque(a.id)) then
+    raise exception 'Maestranza o Producción no tiene un supervisor que marque su avance: dale a cada área su etapa con «Agregar etapa».'
+      using errcode = 'check_violation';
+  end if;
   perform pg_advisory_xact_lock(hashtext('codigo_etapas:' || v_codigo));
   if exists (select 1 from public.codigo_etapas e
               where e.codigo_interno = v_codigo and e.quitada_en is null and not e.de_area and e.padre_id is null
@@ -507,7 +512,9 @@ begin
    limit 1
    for update;
   if not found then
-    return p_id;
+    -- La pantalla apaga la flecha en la punta; si llega igual, que lo diga.
+    raise exception '«%» ya es la % de su lista: no hay otra con qué cambiarla de lugar.', v_etapa.nombre,
+      case when p_arriba then 'primera' else 'última' end using errcode = 'check_violation';
   end if;
   update public.codigo_etapas set orden = v_otra.orden, actualizado_por = public.usuario_actual() where id = v_etapa.id;
   update public.codigo_etapas set orden = v_etapa.orden, actualizado_por = public.usuario_actual() where id = v_otra.id;
@@ -607,17 +614,17 @@ revoke all on function public.tiempos_de_entrega_cambios_de_fecha(text) from pub
 grant execute on function public.tiempos_de_entrega_cambios_de_fecha(text) to authenticated;
 
 -- 8. Solo a un área que tenga quien marque su avance ----------------------------
--- Una etapa la marca el supervisor de su área (o quien supervisa todas), y la de
--- Diseño, Diseño. A un área sin nadie así (Calidad, Administración hoy) la etapa
--- se le quedaría sin empezar ni terminar para siempre: no se le reparte.
+-- Una etapa la marca el supervisor de su área (o quien supervisa todas las del
+-- taller). A un área sin nadie así (Diseño, que solo consulta, Calidad o
+-- Administración hoy) la etapa se le quedaría sin empezar ni terminar para
+-- siempre: no se le reparte.
 create or replace function public.area_con_quien_marque(p_area uuid)
 returns boolean
 language sql
 stable security definer
 set search_path to 'public'
 as $$
-  select exists (select 1 from public.areas a where a.id = p_area and a.activo and a.codigo = 'DIS')
-      or exists (
+  select exists (
            select 1
              from public.usuarios u
             where u.activo
@@ -630,7 +637,7 @@ as $$
          );
 $$;
 comment on function public.area_con_quien_marque(uuid) is
-  'Si el área tiene quien marque el avance de sus etapas: Diseño, o un supervisor activo de esa área (o de todas las del taller). Interna.';
+  'Si el área tiene quien marque el avance de sus etapas: un supervisor activo de esa área (o de todas las del taller). Interna.';
 revoke all on function public.area_con_quien_marque(uuid) from public, anon, authenticated;
 
 -- Las áreas que Recursos Humanos puede elegir al repartir.
@@ -654,9 +661,9 @@ comment on function public.areas_para_repartir_etapas() is
 revoke all on function public.areas_para_repartir_etapas() from public, anon;
 grant execute on function public.areas_para_repartir_etapas() to authenticated;
 
--- 9. Marcar: el supervisor de su área, y Diseño solo la suya --------------------
--- Diseño ya no marca las etapas de otras áreas: solo consulta. Al terminar una,
--- se entera también Recursos Humanos, que lleva los tiempos.
+-- 9. Marcar: el supervisor de su área -----------------------------------------
+-- Diseño ya no marca etapas: solo consulta. Al terminar una, se entera también
+-- Recursos Humanos, que lleva los tiempos.
 create or replace function public.marcar_etapa_codigo(p_id uuid, p_paso text, p_fecha date, p_nota text)
 returns uuid
 language plpgsql
@@ -669,18 +676,15 @@ declare
   v_hoy   date := (now() at time zone 'America/Lima')::date;
   v_nota  text := nullif(regexp_replace(btrim(coalesce(p_nota, '')), '\s+', ' ', 'g'), '');
   v_area  text;
-  v_area_codigo text;
   v_sin_sesion boolean := public.usuario_actual() is null or public.es_admin();
-  v_disena boolean;
 begin
   perform public.exigir_ver_codigos_de_diseno();
   select * into v_etapa from public.codigo_etapas where id = p_id and quitada_en is null for update;
   if not found then
     raise exception 'Esa etapa ya no está. Vuelve a cargar la pantalla.' using errcode = 'check_violation';
   end if;
-  select nombre, codigo into v_area, v_area_codigo from public.areas where id = v_etapa.area_id;
-  v_disena := v_sin_sesion or (public.tiene_permiso('diseno.codigos') and v_area_codigo = 'DIS');
-  if not v_disena
+  select nombre into v_area from public.areas where id = v_etapa.area_id;
+  if not v_sin_sesion
      and not (public.tiene_permiso('codigos_internos.area') and v_etapa.area_id is not null and public.puede_hoja_de_area(v_etapa.area_id)) then
     raise exception 'La etapa «%» la marca %.', v_etapa.nombre,
       case when v_area is null then 'el supervisor de su área' else 'el supervisor de ' || v_area end using errcode = 'check_violation';
@@ -768,8 +772,8 @@ end $$;
 
 -- 11. Lo que dice cada objeto -------------------------------------------------------
 comment on table public.codigo_etapas is
-  'Las etapas de la unidad de un código interno, una por área, con su inicio, la fecha comprometida y las reales. Las reparte Recursos Humanos; el supervisor del área las parte en subetapas y las marca (la de Diseño, Diseño). Se quitan, no se borran.';
+  'Las etapas de la unidad de un código interno, una por área, con su inicio, la fecha comprometida y las reales. Las reparte Recursos Humanos; el supervisor del área las parte en subetapas y las marca; Diseño consulta. Se quitan, no se borran.';
 comment on function public.guardar_etapa_de_area(uuid, text, uuid, uuid, text, date, date) is
   'El supervisor de un área agrega una subetapa debajo de una etapa de su área (p_padre) o corrige una que su área agregó (p_id). Las etapas de arriba las reparte Recursos Humanos. Exige codigos_internos.area.';
 comment on function public.marcar_etapa_codigo(uuid, text, date, text) is
-  'Marca que una etapa de un código interno empezó (INICIO), terminó (FIN, con nota si va tarde) o se reabre (REABRIR, con nota). El supervisor del área de la etapa (codigos_internos.area); Diseño, solo la de su área.';
+  'Marca que una etapa de un código interno empezó (INICIO), terminó (FIN, con nota si va tarde) o se reabre (REABRIR, con nota). El supervisor del área de la etapa (codigos_internos.area); Diseño consulta.';

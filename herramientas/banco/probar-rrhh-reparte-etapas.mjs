@@ -11,7 +11,7 @@
  *   3. Sube una etapa con la flecha y quita otra con su confirmación.
  *   4. En el teléfono (390) la pantalla no se sale de costado.
  *   5. Gerencia consulta: sin formulario ni botones.
- *   6. Diseño consulta las etapas: sin «Cargar Habilitado y Ensamblaje».
+ *   6. Diseño solo consulta las etapas: ni las arma ni las marca, y no se le reparte una.
  *   7. El supervisor de Maestranza ve su etapa en Planos y etapas, le agrega
  *      una subetapa, y ya no tiene «Agregar una etapa».
  *
@@ -109,7 +109,10 @@ async function agregar(pagina, nombre, area, inicio, fin) {
     'sin etapas, RR. HH. ve «Repartir el trabajo entre las áreas», abierta',
   )
   const opciones = await pagina.locator('[data-formulario-etapa="agregar"] select option').allInnerTexts()
-  comprobar(opciones.includes('Maestranza') && opciones.includes('Acabados') && !opciones.includes('Calidad'), `ofrece las áreas con quien marque, sin Calidad (${opciones.join(', ')})`)
+  comprobar(
+    opciones.includes('Maestranza') && opciones.includes('Acabados') && !opciones.includes('Calidad') && !opciones.includes('Diseño'),
+    `ofrece las áreas con supervisor que marque, sin Diseño ni Calidad (${opciones.join(', ')})`,
+  )
   await pagina.screenshot({ path: `${CAPTURAS}/rrhh-repartir-vacio-1440.png`, fullPage: true })
 
   await agregar(pagina, 'Habilitado', 'Maestranza', fechas.hoy, fechas.mas5)
@@ -120,7 +123,7 @@ async function agregar(pagina, nombre, area, inicio, fin) {
   )
   await agregar(pagina, 'Ensamblaje', 'Producción', fechas.mas5, fechas.mas12)
   await agregar(pagina, 'Arenado y pintura', 'Acabados', fechas.mas12, fechas.mas16)
-  await agregar(pagina, 'Etapa de sobra', 'Diseño', fechas.hoy, fechas.mas5)
+  await agregar(pagina, 'Etapa de sobra', 'Producción', fechas.hoy, fechas.mas5)
   comprobar((await pagina.locator('[data-etapa]').count()) === 4, 'las cuatro etapas están en la lista')
 
   // Mover la fecha comprometida de Habilitado.
@@ -190,15 +193,15 @@ async function agregar(pagina, nombre, area, inicio, fin) {
                    and n.cuerpo like '%Motivo: Falta la plancha de 6 mm%' and n.creado_en >= '${desde}'),
       'historial', (select count(*) from public.codigo_etapa_cambios_de_fecha c join public.codigo_etapas e on e.id = c.etapa_id
                      where e.codigo_interno = '${CODIGO}' and e.nombre = 'Habilitado' and c.motivo = 'Falta la plancha de 6 mm' and c.cambiado_en >= '${desde}'),
-      'diseno', (select count(*) from public.notificaciones n join public.usuarios u on u.id = n.usuario_id
-                  where u.correo = 'diseno.local@metalwork.test' and n.creado_en >= '${desde}'
-                    and (n.titulo like 'Etapa nueva para tu área: Etapa de sobra%' or n.titulo like 'Etapa quitada: Etapa de sobra%')))`),
+      'quitada', (select count(*) from public.notificaciones n join public.usuarios u on u.id = n.usuario_id
+                   where u.correo = 'sup.prd.local@metalwork.test' and n.creado_en >= '${desde}'
+                     and (n.titulo like 'Etapa nueva para tu área: Etapa de sobra%' or n.titulo like 'Etapa quitada: Etapa de sobra%')))`),
   )
   comprobar(r.etapas === 'Habilitado>MTZ, Arenado y pintura>ACB, Ensamblaje>PRD', `en la base quedan las tres, en su orden (${r.etapas})`)
   comprobar(r.primera === fechas.mas5 && r.fin === fechas.mas7, `la base guarda la primera fecha (${r.primera}) y la nueva (${r.fin})`)
   comprobar(r.nueva === 1 && r.cambio === 1, `a Maestranza le llegó la etapa nueva (${r.nueva}) y el cambio de fecha con su motivo (${r.cambio})`)
   comprobar(r.historial === 1, `el historial guarda el cambio con su motivo (${r.historial})`)
-  comprobar(r.diseno === 2, `a Diseño le llegó su etapa y que se quitó (${r.diseno} de 2)`)
+  comprobar(r.quitada === 2, `a Producción le llegó la etapa de sobra y que se quitó (${r.quitada} de 2)`)
 }
 
 // ------------------------------------------------------------------ 4. Recursos Humanos, teléfono
@@ -228,7 +231,7 @@ async function agregar(pagina, nombre, area, inicio, fin) {
   comprobar((await pagina.locator('[data-etapa]').count()) >= 3, 'Diseño ve las etapas que repartió RR. HH.')
   comprobar((await pagina.getByRole('button', { name: /Cargar Habilitado y Ensamblaje|Agregar etapa|Editar o agregar etapa/ }).count()) === 0,
     'Diseño ya no tiene botones para armar etapas')
-  comprobar((await pagina.getByRole('button', { name: /Marcar/ }).count()) === 0, 'ni marca las etapas de otras áreas')
+  comprobar((await pagina.getByRole('button', { name: /Marcar/ }).count()) === 0, 'ni marca ninguna: solo consulta')
   comprobar(errores.length === 0, `sin errores en la consola (${errores.join(' | ')})`)
   await pagina.screenshot({ path: `${CAPTURAS}/diseno-etapas-1440.png`, fullPage: true })
   await contexto.close()

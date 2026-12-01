@@ -2,9 +2,9 @@
 -- (migración 20261201300000): le da a cada área su etapa con su fecha
 -- comprometida y la puede mover, como las fechas de entrega. La etapa guarda
 -- la primera fecha, y al área le llega el aviso de la etapa nueva y de cada
--- cambio de fecha. Diseño y Gerencia consultan; el supervisor parte la etapa
--- de su área en subetapas y la marca; Diseño marca solo las de Diseño. Solo se
--- reparte a un área con quien marque (Calidad no tiene supervisor de etapas).
+-- cambio de fecha. Diseño y Gerencia consultan («Nada, solo consulta»: Diseño
+-- no arma ni marca); el supervisor parte la etapa de su área en subetapas y la
+-- marca. Solo se reparte a un área con quien marque: ni a Diseño ni a Calidad.
 -- Cada paso con el rol que lo da —nunca ADMIN— y `set local role
 -- authenticated`. Termina en rollback.
 \set ON_ERROR_STOP on
@@ -62,16 +62,18 @@ grant execute on all functions in schema pg_temp to authenticated;
 select pg_temp.como('recursos_humanos_rrh');
 set local role authenticated;
 select test.afirmar(
-  (select array_agg(codigo order by codigo) from public.areas_para_repartir_etapas()) @> array['ACB', 'DIS', 'MTZ']
-  and not exists (select 1 from public.areas_para_repartir_etapas() where codigo = 'CAL'),
-  'se reparte a Diseño y a las áreas con supervisor; Calidad no sale');
+  (select array_agg(codigo order by codigo) from public.areas_para_repartir_etapas()) @> array['ACB', 'MTZ']
+  and not exists (select 1 from public.areas_para_repartir_etapas() where codigo in ('CAL', 'DIS')),
+  'se reparte a las áreas con supervisor; Diseño, que solo consulta, y Calidad no salen');
+select test.debe_fallar($q$select public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Planos', pg_temp.id('dis'), null, null)$q$,
+  'a Diseño no se le da etapa', 'Diseño');
 select test.debe_fallar($q$select public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Inspección', pg_temp.id('cal'), null, null)$q$,
   'a un área sin quien marque no se le da etapa', 'Calidad');
 select set_config('prueba.e1', public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Armado de chasis', pg_temp.id('mtz'),
   pg_temp.dia(0), pg_temp.dia(10))::text, true);
 select set_config('prueba.e2', public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Arenado y pintura', pg_temp.id('acb'),
   pg_temp.dia(10), pg_temp.dia(15))::text, true);
-select set_config('prueba.e3', public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Planos de taller', pg_temp.id('dis'),
+select set_config('prueba.e3', public.guardar_etapa_codigo(null, current_setting('prueba.codigo'), 'Pulido y retoque', pg_temp.id('acb'),
   null, pg_temp.dia(3))::text, true);
 -- Mueve la fecha comprometida, como una fecha de entrega: con su motivo.
 select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.id('e1'), null, 'Armado de chasis', pg_temp.id('mtz'), pg_temp.dia(0), pg_temp.dia(14), null)$q$,
@@ -81,7 +83,7 @@ select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.id('e1'), 
 select public.guardar_etapa_codigo(pg_temp.id('e1'), null, 'Armado de chasis', pg_temp.id('mtz'), pg_temp.dia(0), pg_temp.dia(14),
   'Falta la plancha de 6 mm');
 -- Poner por primera vez la fecha que faltaba no pide motivo.
-select public.guardar_etapa_codigo(pg_temp.id('e3'), null, 'Planos de taller', pg_temp.id('dis'), pg_temp.dia(0), pg_temp.dia(3), null);
+select public.guardar_etapa_codigo(pg_temp.id('e3'), null, 'Pulido y retoque', pg_temp.id('acb'), pg_temp.dia(0), pg_temp.dia(3), null);
 select test.afirmar(
   (select count(*) = 1 and bool_and(fin_antes = pg_temp.dia(10) and fin_despues = pg_temp.dia(14) and motivo = 'Falta la plancha de 6 mm'
                                      and puesto is not null)
@@ -94,6 +96,8 @@ select test.afirmar(
     = pg_temp.dia(10),
   'la etapa guarda la primera fecha comprometida aunque se mueva');
 select public.mover_etapa_codigo(pg_temp.id('e2'), true);
+select test.debe_fallar($q$select public.mover_etapa_codigo(pg_temp.id('e2'), true)$q$,
+  'la que ya es la primera no sube, y lo dice', 'ya es la primera');
 reset role;
 select test.afirmar(
   (select fin_plan from public.codigo_etapas where id = pg_temp.id('e1')) = pg_temp.dia(14)
@@ -111,10 +115,9 @@ select test.afirmar(
   and (select count(*) from public.notificaciones where origen_id = pg_temp.id('e1') and titulo like 'Cambió la fecha%'
          and cuerpo like '%Motivo: Falta la plancha de 6 mm%') >= 1,
   'al área le llega la etapa nueva y el cambio de fecha con su motivo; a quien la reparte, no');
-select test.afirmar(
-  (select count(*) from public.notificaciones n join public.usuarios u on u.id = n.usuario_id join public.roles r on r.id = u.rol_id
-    where n.origen_id = pg_temp.id('e3') and n.titulo like 'Etapa nueva para tu área%' and r.codigo in ('DISENO', 'DISENO_LIDER')) >= 1,
-  'la etapa de Diseño le avisa a Diseño');
+select test.afirmar(pg_temp.avisos('supervisor_acb', 'e3', 'Etapa nueva para tu área') = 1
+  and pg_temp.avisos('supervisor_acb', 'e3', 'Cambió la fecha') = 0,
+  'poner por primera vez la fecha de inicio no avisa como cambio');
 
 -- ============================================ 2. Diseño y Gerencia consultan
 select pg_temp.como('diseno_dis');
@@ -126,10 +129,15 @@ select test.debe_fallar($q$select public.par_de_etapas_codigo(current_setting('p
 select test.debe_fallar($q$select public.quitar_etapa_codigo(pg_temp.id('e2'))$q$,
   'ni quita', 'Recursos Humanos');
 select test.afirmar((select count(*) from public.codigo_interno_etapas(current_setting('prueba.codigo'))) = 3, 'pero las ve');
--- Marca solo las de Diseño.
-select public.marcar_etapa_codigo(pg_temp.id('e3'), 'INICIO', pg_temp.dia(0), null);
+-- Ni marca: eso lo hace el supervisor del área.
 select test.debe_fallar($q$select public.marcar_etapa_codigo(pg_temp.id('e1'), 'INICIO', pg_temp.dia(0), null)$q$,
   'Diseño no marca la de Maestranza', 'supervisor de Maestranza');
+select test.debe_fallar($q$select public.marcar_etapa_codigo(pg_temp.id('e3'), 'INICIO', pg_temp.dia(0), null)$q$,
+  'ni la de Acabados', 'supervisor de Acabados');
+reset role;
+select pg_temp.como('supervisor_acb');
+set local role authenticated;
+select public.marcar_etapa_codigo(pg_temp.id('e3'), 'INICIO', pg_temp.dia(0), null);
 select public.marcar_etapa_codigo(pg_temp.id('e3'), 'FIN', pg_temp.dia(0), null);
 reset role;
 select test.afirmar(pg_temp.avisos('recursos_humanos_rrh', 'e3', 'Etapa terminada') = 1,
@@ -166,7 +174,7 @@ select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.id('e1'), 
   'ni le cambia el área', 'no se cambia de área');
 select test.debe_fallar($q$select public.quitar_etapa_codigo(pg_temp.id('sub'))$q$,
   'ni quita la subetapa del supervisor', 'supervisor de su área');
-select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.id('e3'), null, 'Planos de taller', pg_temp.id('dis'), null, pg_temp.dia(9))$q$,
+select test.debe_fallar($q$select public.guardar_etapa_codigo(pg_temp.id('e3'), null, 'Pulido y retoque', pg_temp.id('acb'), null, pg_temp.dia(9), 'Otra fecha')$q$,
   'la fecha de una etapa terminada ya no se mueve', 'terminó');
 select public.quitar_etapa_codigo(pg_temp.id('e2'));
 reset role;

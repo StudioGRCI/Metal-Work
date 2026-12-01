@@ -14,7 +14,7 @@ declare v text; v_id uuid;
 begin
   -- Sin jefatura de taller (la migración 20260929110100 no deja activarlas) y con
   -- una sola Supervisión activa por área: si la base ya trae la de Maestranza, se usa esa.
-  foreach v in array array['DISENO:DIS', 'RECURSOS_HUMANOS:RRHH', 'SUPERVISOR:MTZ', 'SUPERVISOR_GENERAL:GOP', 'ALMACENERO:ALM',
+  foreach v in array array['DISENO:DIS', 'RECURSOS_HUMANOS:RRHH', 'SUPERVISOR:MTZ', 'SUPERVISOR:PRD', 'SUPERVISOR_GENERAL:GOP', 'ALMACENERO:ALM',
                            'REQUERIMIENTOS:REQ', 'TESORERIA:TES', 'VENDEDOR:GCO', 'GERENTE:GGE'] loop
     if split_part(v, ':', 1) = 'SUPERVISOR' then
       select u.id into v_id from public.usuarios u

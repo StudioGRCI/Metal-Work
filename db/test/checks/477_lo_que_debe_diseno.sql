@@ -12,7 +12,7 @@ begin;
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['DISENO:DIS', 'SUPERVISOR:MTZ', 'ADMINISTRACION:ADM', 'COMPRADOR:LOG', 'ALMACENERO:ALM',
+  foreach v in array array['DISENO:DIS', 'SUPERVISOR:MTZ', 'SUPERVISOR:PRD', 'ADMINISTRACION:ADM', 'COMPRADOR:LOG', 'ALMACENERO:ALM',
                            'VENDEDOR:VEN', 'GERENTE_PRODUCCION:PRD', 'RECURSOS_HUMANOS:RRHH'] loop
     if split_part(v, ':', 1) = 'SUPERVISOR' then
       select u.id into v_id from public.usuarios u

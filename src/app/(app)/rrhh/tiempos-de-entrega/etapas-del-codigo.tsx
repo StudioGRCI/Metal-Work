@@ -55,7 +55,7 @@ export function LoQuePasoConLasEtapas({ children }: { children: ReactNode }) {
 export function LineaDeLoQuePaso() {
   const paso = useContext(LoQuePaso)
   return (
-    <p ref={paso?.region} role="status" tabIndex={-1} className="text-sm text-exito empty:hidden focus:outline-none" data-lo-que-paso>
+    <p ref={paso?.region} role="status" tabIndex={-1} className="text-sm text-exito focus:outline-none" data-lo-que-paso>
       {paso?.texto}
     </p>
   )
