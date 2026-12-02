@@ -1,0 +1,81 @@
+{
+  "id": "como-revisar-la-salida-de-una-unidad",
+  "tarea": "Cómo revisar la salida de una unidad",
+  "puesto": "Tesorería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Cuentas por cobrar, Salidas de vehículos por revisar, Revisada: puede salir, Observada, Responder, Requerimientos, Tesorería, cotización.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Confirma que el cliente pagó **antes de que el vehículo salga**",
+      "frases": ["Confirma que el cliente pagó antes de que el vehículo salga."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Preguntar de palabra si ya pagó", "Sin respuesta escrita"],
+      "ahora": { "captura": "03-respuesta", "resalte": "resultado", "puntos": ["El pedido llega a tu pantalla", "Respondes con lo que comprobaste"] },
+      "frases": [
+        "Antes, Requerimientos preguntaba de palabra si el cliente ya había pagado.",
+        "Ahora el pedido llega a Cuentas por cobrar, y tu respuesta queda escrita.",
+        "Sin tu revisión, el sistema no deja registrar la salida del vehículo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre Cuentas por cobrar",
+      "tomas": [
+        { "captura": "01-lista", "resalte": ["entrada", "tarjeta"] }
+      ],
+      "frases": [
+        "Entra a Cuentas por cobrar.",
+        "Arriba están las salidas de vehículos por revisar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee el pedido y mira lo cobrado",
+      "tomas": [
+        { "captura": "02-pedido", "resalte": ["pedido", "cobrado"] }
+      ],
+      "frases": [
+        "Lee qué te pide Requerimientos.",
+        "Debajo, el sistema te muestra cuánto se cobró de la cotización de ese código."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Responde con lo que comprobaste",
+      "tomas": [
+        { "captura": "03-respuesta", "resalte": ["resultado", "respuesta", "responder"] }
+      ],
+      "frases": [
+        "Elige el resultado: Revisada, si puede salir, u Observada, si falta algo.",
+        "Escribe lo que comprobaste, y toca Responder.",
+        "La tarjeta sale de tu lista, y Requerimientos recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Nadie sale sin cobrar", "Queda tu respuesta escrita"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque un vehículo que sale sin cobrar casi nunca se recupera.",
+        "Y si pones Observada, Requerimientos sabe qué falta, sin llamadas ni malentendidos."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre Cuentas por cobrar", "Lee el pedido y lo cobrado", "Responde y envía"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Cuentas por cobrar.",
+        "Dos: lee el pedido y el monto cobrado.",
+        "Tres: elige el resultado, escribe lo que comprobaste y responde."
+      ]
+    }
+  ]
+}

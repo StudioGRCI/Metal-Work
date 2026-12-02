@@ -1,0 +1,94 @@
+{
+  "id": "como-costear-las-horas-por-codigo-interno",
+  "tarea": "Cómo costear las horas por código interno",
+  "puesto": "Recursos Humanos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Costeo por código, Cargar horas, código interno, Labor, reporte diario, Recursos Humanos, costo mensual.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada hora de trabajo **queda en el código de su unidad**",
+      "frases": ["Cada hora de trabajo queda en el código de su unidad."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Horas anotadas en papeles", "Nadie sabía cuánto costó cada unidad"],
+      "ahora": { "captura": "05-dia", "resalte": "fila", "puntos": ["Las horas del reporte entran solas", "Tú cargas las que faltan"] },
+      "frases": [
+        "Antes, las horas de cada persona se anotaban en papeles, y nadie sabía cuánto había costado cada unidad.",
+        "Ahora las horas de los reportes diarios entran solas al costeo.",
+        "Tú cargas solo las que no vinieron en ningún reporte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el costeo por código",
+      "tomas": [
+        { "captura": "01-costeo", "resalte": ["entrada", "cargar"] }
+      ],
+      "frases": [
+        "Entra a Costeo por código.",
+        "Aquí ves la mano de obra de cada unidad, mes por mes.",
+        "Para sumar horas que faltan, toca Cargar horas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige la persona, el código y las horas",
+      "tomas": [
+        { "captura": "02-ventana", "resalte": ["persona", "codigo", "horas"] }
+      ],
+      "frases": [
+        "Elige a la persona, el día que trabajó, el código de la unidad y las horas.",
+        "Puedes buscar el código por su número, la placa o la marca."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El sistema calcula lo que cuestan",
+      "tomas": [
+        { "captura": "03-costo", "resalte": "costo" }
+      ],
+      "frases": [
+        "Abajo, el sistema te dice cuánto vale la hora de esa persona y cuánto cuestan estas horas.",
+        "La hora sale de su costo mensual, y tú no haces ninguna cuenta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Carga y sigue con la siguiente",
+      "tomas": [
+        { "captura": "04-cargado", "resalte": "aviso" },
+        { "captura": "05-dia", "resalte": "fila" }
+      ],
+      "frases": [
+        "Toca Cargar horas. La ventana se queda abierta, para que sigas con la siguiente persona.",
+        "Al cerrarla, la carga ya está en el día, con su persona, su código y sus horas.",
+        "Si te equivocas, no se borra: se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Cada unidad sabe lo que costó", "Gerencia cierra con cifras completas"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque sin las horas, el costo de una unidad sale incompleto.",
+        "Y Gerencia no puede cerrar el costeo con cifras a medias."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre Costeo por código", "Persona, código y horas", "Carga; si te equivocas, anula"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Costeo por código y toca Cargar horas.",
+        "Dos: elige la persona, el código y las horas.",
+        "Tres: carga. Si te equivocas, anula con su motivo."
+      ]
+    }
+  ]
+}

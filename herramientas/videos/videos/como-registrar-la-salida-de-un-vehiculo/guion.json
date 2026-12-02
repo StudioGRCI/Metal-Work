@@ -1,0 +1,91 @@
+{
+  "id": "como-registrar-la-salida-de-un-vehiculo",
+  "tarea": "Cómo registrar la salida de un vehículo",
+  "puesto": "Requerimientos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Vehículos, En planta, Historial, Puede salir, Marcar salida, Registrar salida, Fotos al salir, Tesorería, Requerimientos.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Registra la salida del vehículo, **con las fotos de cómo se fue**",
+      "frases": ["Registra la salida del vehículo, con las fotos de cómo se fue."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El vehículo salía sin aviso", "Sin fotos de cómo se fue"],
+      "ahora": { "captura": "02-salida", "resalte": "observacion", "puntos": ["Sale con la revisión de Tesorería", "Con sus fotos al salir"] },
+      "frases": [
+        "Antes, un vehículo salía de la planta y nadie anotaba cuándo ni cómo.",
+        "Ahora la salida se registra con su fecha, su observación y sus fotos.",
+        "Y solo se habilita cuando la unidad está terminada y Tesorería ya la revisó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira que diga «Puede salir»",
+      "tomas": [
+        { "captura": "01-lista", "resalte": ["entrada", "estado", "marcar"] }
+      ],
+      "frases": [
+        "Entra a Vehículos y busca la unidad.",
+        "Si dice Puede salir, el botón Marcar salida está listo.",
+        "Si no, falta el avance o la revisión de Tesorería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Anota la observación y sube las fotos",
+      "tomas": [
+        { "captura": "02-salida", "resalte": ["observacion", "fotos"] }
+      ],
+      "frases": [
+        "Escribe una observación corta: a quién se entrega y cómo sale.",
+        "Sube las fotos al salir: lado, frente y parte de atrás. Son la evidencia de cómo se fue."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El vehículo deja la planta",
+      "tomas": [
+        { "captura": "03-planta", "resalte": "planta" }
+      ],
+      "frases": [
+        "Toca Registrar salida.",
+        "El vehículo deja de aparecer en la lista En planta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Búscalo en el Historial",
+      "tomas": [
+        { "captura": "04-historial", "resalte": "fila" }
+      ],
+      "frases": [
+        "En la pestaña Historial queda su salida, con el día, quién la registró y los días que estuvo en planta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Sale cobrado y revisado", "Queda la evidencia"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque con las fotos al salir, cualquier reclamo se resuelve mirando cómo se entregó.",
+        "Y el vehículo no sale por error, porque el sistema pide antes la revisión de Tesorería."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Confirma Puede salir", "Observación y fotos", "Registra la salida"],
+      "frases": [
+        "En resumen.",
+        "Uno: confirma que diga Puede salir.",
+        "Dos: escribe la observación y sube las fotos.",
+        "Tres: toca Registrar salida."
+      ]
+    }
+  ]
+}

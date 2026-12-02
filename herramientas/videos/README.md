@@ -99,6 +99,24 @@ tapa el costo del mes con `tapar`). `como-seguir-un-subcontrato-de-mi-area` y
 cámara el reporte del supervisor de flota). `como-seguir-el-avance-de-un-codigo`
 solo mira: va en cualquier momento.
 
+La cadena de la salida de la unidad (entrega 4) usa la OT 0004-2026 y el vehículo
+G9K284 (código PLA_CM_N3_10_26/44), sobre un banco recién preparado y en este
+orden: `como-registrar-el-ingreso-de-un-vehiculo` (en cualquier momento: es el
+código REP_CM_N3_10_26/42, aparte), después
+`herramientas/videos/preparar/salida-de-la-unidad.sql` (solo para el banco local:
+reabre la entrega de esa OT, que en producción no se deshace, para volver a
+contar el camino de la salida desde la OT terminada), y luego
+`como-liberar-una-ot-terminada` (Administración, porque Tesorería tiene el permiso
+pero no la lista de órdenes en su menú), `como-revisar-la-salida-de-una-unidad` (pide
+fuera de cámara la revisión como Requerimientos) y
+`como-registrar-la-salida-de-un-vehiculo`. Las fotos son una ilustración dibujada
+por `fotoDePrueba()` de `captura.mjs`, nunca una foto real. El aviso que sale al
+responder o registrar dura menos de un cuadro y no se captura: se muestra su
+resultado. `como-costear-las-horas-por-codigo-interno` y
+`como-cerrar-el-costeo-de-un-codigo-interno` piden cada uno un banco recién
+preparado (el primero carga horas que no se pueden repetir; el segundo cierra el
+costeo de PLA_CM_N3_10_26/44); `como-ver-el-gasto-de-cada-codigo-interno` solo mira.
+
 **1. El guion.** `videos/<video>/guion.json`, empezando por el gancho. Cada
 frase es un subtítulo; el vertical puede decir una versión más corta
 (`"vertical": "…"`) o saltarse una frase (`"vertical": ""`). Se revisa antes de

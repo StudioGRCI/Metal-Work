@@ -1,0 +1,91 @@
+{
+  "id": "como-cerrar-el-costeo-de-un-codigo-interno",
+  "tarea": "Cómo cerrar el costeo de un código interno",
+  "puesto": "Gerencia",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Códigos internos, Cerrar el costeo, Costeo cerrado, Reabrir, acta de entrega, margen, Gerencia.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Congela el costo de la unidad **el día que se entrega**",
+      "frases": ["Congela el costo de la unidad el día que se entrega."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El costo seguía cambiando", "Nadie sabía el costo final"],
+      "ahora": { "captura": "04-cerrado", "resalte": "cerrado", "puntos": ["El costo queda congelado", "Con quién y cuándo lo cerró"] },
+      "frases": [
+        "Antes, el costo de una unidad seguía cambiando después de entregarla, y nadie sabía cuál era el final.",
+        "Ahora, al cerrar el costeo, el costo y el margen de ese día quedan congelados.",
+        "Y queda anotado quién lo cerró y cuándo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el código de la unidad entregada",
+      "tomas": [
+        { "captura": "01-lista", "resalte": ["entrada", "codigo"] }
+      ],
+      "frases": [
+        "Entra a Códigos internos y abre el de la unidad que ya salió."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira el aviso del cierre",
+      "tomas": [
+        { "captura": "02-codigo", "resalte": ["cierre", "boton"] }
+      ],
+      "frases": [
+        "Más abajo está el cierre del costeo, con el botón Cerrar el costeo.",
+        "Te dice si el taller ya registró el acta de entrega.",
+        "El botón solo funciona con todo completo: salidas con precio, horas con costo y el mes terminado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe cómo y cuándo se entregó",
+      "tomas": [
+        { "captura": "03-ventana", "resalte": ["observacion", "confirmar"] }
+      ],
+      "frases": [
+        "La ventana te muestra cuánto suma hoy el código y cuál es su margen.",
+        "Escribe cómo y cuándo se entregó la unidad, y toca Cerrar el costeo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El costeo queda cerrado",
+      "tomas": [
+        { "captura": "04-cerrado", "resalte": ["cerrado", "reabrir"] }
+      ],
+      "frases": [
+        "El costo queda congelado, con tu puesto y la fecha.",
+        "Si algo cambia después, se verá como diferencia. Y si hace falta, puedes reabrirlo con su motivo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El costo final no se mueve", "El cierre queda como evidencia"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque así sabes cuánto costó de verdad cada unidad, y con qué margen se vendió.",
+        "Y reabrirlo no borra el cierre anterior: queda como evidencia."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre el código entregado", "Escribe cómo se entregó", "Cierra el costeo"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el código de la unidad entregada.",
+        "Dos: escribe cómo y cuándo se entregó.",
+        "Tres: cierra el costeo, y el costo queda congelado."
+      ]
+    }
+  ]
+}
