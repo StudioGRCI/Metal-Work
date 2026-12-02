@@ -1,11 +1,13 @@
 \set ON_ERROR_STOP on
--- Desde la migración 20261016120000 la base tampoco les da la OT a los cuatro
--- puestos que trabajan por código interno (decisión 15 de Gerencia: la OT es un
+-- Desde la migración 20261016120000 la base tampoco les da la OT a los puestos
+-- que trabajan por código interno (decisión 15 de Gerencia: la OT es un
 -- documento de Diseño). Con los roles reales y `set local role authenticated`:
---   · Supervisión de área, Supervisión general, Almacén y Requerimientos no
---     leen la OT, ni su resumen, ni sus etapas, y no tienen ningún permiso
---     `ordenes.*`;
---   · el supervisor ya no abre una OT desde el taller;
+--   · Supervisión general, Almacén y Requerimientos no leen la OT, ni su
+--     resumen, ni sus etapas, y no tienen ningún permiso `ordenes.*`;
+--   · la Supervisión de área volvió a CONSULTARLA el 2026-12-02 (migración
+--     20261202100000, pedido del puesto de Producción): solo `ordenes.listar`
+--     y `ordenes.ver`; no abre una OT desde el taller, no cambia su estado y no
+--     lee sus importes;
 --   · Diseño sigue leyendo la OT, y Gerencia también.
 -- Termina en rollback.
 begin;
@@ -45,7 +47,7 @@ select set_config('prueba.req', :'req_id', true);
 select set_config('prueba.diseno', :'diseno_id', true);
 select set_config('prueba.gerente', :'gerente_id', true);
 
--- ===================================== 1. LOS CUATRO PUESTOS NO TIENEN LA OT
+-- ===================================== 1. LOS TRES PUESTOS NO TIENEN LA OT
 do $$
 declare
   v_puesto text;
@@ -53,11 +55,16 @@ declare
 begin
   perform test.afirmar(not exists (
     select 1 from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
-     where r.codigo in ('SUPERVISOR', 'SUPERVISOR_GENERAL', 'ALMACENERO', 'REQUERIMIENTOS')
+     where r.codigo in ('SUPERVISOR_GENERAL', 'ALMACENERO', 'REQUERIMIENTOS')
        and rp.permiso_codigo like 'ordenes.%'),
-    'ninguno de los cuatro puestos tiene un permiso de la OT');
+    'ninguno de los tres puestos tiene un permiso de la OT');
+  perform test.afirmar((select array_agg(rp.permiso_codigo order by rp.permiso_codigo)
+                          from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
+                         where r.codigo = 'SUPERVISOR' and rp.permiso_codigo like 'ordenes.%')
+                       = array['ordenes.listar', 'ordenes.ver'],
+    'la Supervisión de área solo consulta la OT: ordenes.listar y ordenes.ver, nada más');
 
-  foreach v_puesto in array array['sup', 'general', 'almacen', 'req'] loop
+  foreach v_puesto in array array['general', 'almacen', 'req'] loop
     v_id := current_setting('prueba.' || v_puesto)::uuid;
     perform test.como_usuario(v_id);
     set local role authenticated;
@@ -73,11 +80,21 @@ begin
   end loop;
 end $$;
 
--- ============================== 2. EL SUPERVISOR YA NO ABRE UNA OT DESDE EL TALLER
+-- ============================== 2. EL SUPERVISOR CONSULTA LA OT, PERO NO TRABAJA EN ELLA
 do $$
 begin
   perform test.como_usuario(current_setting('prueba.sup')::uuid);
   set local role authenticated;
+  perform test.afirmar((select count(*) from public.ordenes_trabajo where id = current_setting('prueba.orden')::uuid) = 1,
+    'el supervisor lee la OT');
+  -- Los importes de la OT piden además `costos.ver` o `cotizaciones.ver_pdf_comercial`
+  -- (políticas de ot_presupuestos, ot_cierres_costo y ot_ventas_anteriores): sin
+  -- esos permisos no los lee aunque vea la OT. Se mira el permiso y no las filas,
+  -- que en una OT de prueba sin importes saldrían en cero aunque la política dejara pasar.
+  perform test.afirmar(not public.tiene_permiso('costos.ver') and not public.tiene_permiso('cotizaciones.ver_pdf_comercial')
+    and not public.tiene_permiso('ordenes.crear') and not public.tiene_permiso('ordenes.editar')
+    and not public.tiene_permiso('ordenes.cambiar_estado') and not public.tiene_permiso('ordenes.abrir_taller'),
+    'el supervisor no tiene permiso de costos, de importes ni para trabajar la OT');
   perform test.debe_fallar(
     $q$select public.abrir_orden_del_taller('QA-364', 'CAMION', 'Marca', 'Modelo', 'Tolva de prueba', 'FABRICACION', 'NORMAL')$q$,
     'el supervisor no abre una OT desde el taller');

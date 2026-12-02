@@ -461,7 +461,7 @@ export async function registrarDxf(_previo: unknown, formulario: FormData): Prom
   if (error) return { ok: false, error: mensajeDeError(error) }
   // De un envío de varios, la pantalla se repinta con el último: no una vez por archivo.
   if (formulario.get('ultimo') === '1') repintar()
-  return { ok: true, mensaje: 'DXF cargado. A los supervisores de Maestranza y Producción les llegó el aviso.' }
+  return { ok: true, mensaje: 'DXF cargado. Al supervisor de Maestranza le llegó el aviso.' }
 }
 
 /** Quitar un DXF que se subió por error o que ya no va. Queda en el historial. */

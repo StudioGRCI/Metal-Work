@@ -44,7 +44,7 @@ import {
   usePestanaDeLaVersionAnterior,
   vigilarLaVersion,
 } from '@/lib/envio'
-import { fecha as fechaCorta } from '@/lib/format'
+import { fecha as fechaCorta, porcentajeCorto } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { opcionesDelCodigo, registrarReporteCorregido, registrarReportesDiarios } from '../acciones'
@@ -147,9 +147,16 @@ function yaLleva(o: OpcionDeTrabajo, pasado: boolean) {
   return o.avance === null ? 'sin reportar todavía' : `${pasado ? 'iba' : 'va'} en ${o.avance} % (${fechaCorta(o.ultima_fecha)})`
 }
 
+/** Lo que Diseño le asignó al plano, para tenerlo a la mano al reportar («15 % de la unidad»). */
+function pesoDe(o: OpcionDeTrabajo) {
+  if (o.tipo !== 'PLANO') return null
+  return o.peso !== null && o.peso > 0 ? `${porcentajeCorto(o.peso)} de la unidad` : 'Sin % de la unidad asignado'
+}
+
 function detalleDe(o: OpcionDeTrabajo, pasado: boolean) {
   const tipo = o.tipo === 'PLANO' ? 'Plano de Diseño' : o.tipo === 'SUBCONTRATO' ? 'Subcontrato' : 'Tarea tuya que sigue'
-  return `${tipo} · ${yaLleva(o, pasado)}`
+  const peso = pesoDe(o)
+  return `${tipo} · ${peso ? `${peso} · ` : ''}${yaLleva(o, pasado)}`
 }
 
 /** Los trabajos, como los espera la acción. */
@@ -915,6 +922,11 @@ function SeccionDelCodigo({
                   </Campo>
                 ) : (
                   <p className="self-end text-xs text-texto-suave" id={`rd-lleva-${t.clave}`}>
+                    {elegida && pesoDe(elegida) && (
+                      <span className="mb-1 block text-sm font-medium text-texto" data-peso-del-plano>
+                        {pesoDe(elegida)}
+                      </span>
+                    )}
                     {elegida
                       ? tope !== null
                         ? `${lleva !== null ? `Iba en ${lleva} % el ${fechaCorta(elegida.ultima_fecha)} y el` : 'El'} ${fechaCorta(elegida.tope_fecha)} ya iba en ${tope} %: pon en cuánto iba este día, de ${desde} a ${hasta}.`

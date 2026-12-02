@@ -284,11 +284,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   // también lo sube ella (2026-10-19); la de una cotización nace con el suyo.
   // La orden anulada queda como evidencia: su PDF ya no cambia (migración 20261017402000).
   const anulada = orden.estado === 'ANULADA'
-  const puedeSubirArchivos =
-    !anulada &&
-    ((perfil.rol.codigo === 'SUPERVISOR' &&
-      puede(perfil, ['produccion.actividades', 'ordenes.editar', 'ordenes.crear', 'ordenes.abrir_taller'])) ||
-      (!orden.cotizacion_pdf_id && puede(perfil, 'ordenes.crear')))
+  // La Supervisión de área consulta la OT (desde el 2026-12-02) y no sube ni cambia su
+  // PDF: antes lo hacía con `produccion.actividades`, cuando abría la OT.
+  const puedeSubirArchivos = !anulada && !orden.cotizacion_pdf_id && puede(perfil, 'ordenes.crear')
   // Ver todas las áreas no basta para quitar lo ajeno: hace falta cargar
   // actividades (migración 20261020206000), y Gerencia solo consulta.
   const quitaCualquiera =

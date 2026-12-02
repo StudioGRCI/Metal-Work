@@ -74,7 +74,7 @@ const terminadoEn = (c: DelCodigo) =>
  * Lo que le toca al área, por código interno: los planos que Diseño cargó para
  * su área, para abrirlos y marcar que los recibió, las etapas que Recursos
  * Humanos le dio (migración 20261201300000), para partirlas en subetapas y
- * marcar cuándo empezó y cuándo terminó, y a Maestranza y Producción los DXF. Desde el 2026-10-15 el supervisor
+ * marcar cuándo empezó y cuándo terminó, y a Maestranza los DXF. Desde el 2026-10-15 el supervisor
  * ya no abre la OT: los materiales y lo pedido de cada código los ve en
  * «Materiales y pedidos». El supervisor ve solo lo de su
  * área (la base lo filtra); con `produccion.cualquier_area`, el de todas.
@@ -110,7 +110,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
     responsablesDeEtapas(null),
     planosDeCodigo(null),
     etapasDeCodigo(null),
-    // La base solo se los da a Maestranza y Producción (`puede_ver_dxf`): para Acabados sale vacío.
+    // La base solo se los da a Maestranza (`puede_ver_dxf`, desde la 20261202100000): para Producción y Acabados sale vacío.
     dxfDeCodigo(null),
     // La OT la ve quien tiene `ordenes.ver` (el jefe de producción); el supervisor
     // de área trabaja por código y no la lee: no se le pregunta a la base.
