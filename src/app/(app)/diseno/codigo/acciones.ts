@@ -227,7 +227,7 @@ const MATERIAL = z.object({
 /** Agregar una línea a la lista de materiales del código, o corregirla. */
 export async function guardarMaterial(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'diseno.codigos')) return { ok: false, error: SOLO_DISENO }
+  if (!puede(perfil, ['diseno.codigos', 'diseno.materiales'])) return { ok: false, error: SOLO_DISENO }
   const datos = MATERIAL.safeParse({
     id: opcional(formulario.get('id')),
     codigo: opcional(formulario.get('codigo')),
@@ -267,7 +267,7 @@ export async function guardarMaterial(_previo: unknown, formulario: FormData): P
 /** Quitar una línea de la lista. Queda en el historial. */
 export async function quitarMaterial(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'diseno.codigos')) return { ok: false, error: SOLO_DISENO }
+  if (!puede(perfil, ['diseno.codigos', 'diseno.materiales'])) return { ok: false, error: SOLO_DISENO }
   const id = z.guid().safeParse(formulario.get('id'))
   if (!id.success) return { ok: false, error: NO_SE_RECONOCE }
   const supabase = await createClient()

@@ -15,6 +15,7 @@ type Inicial = {
   evaluado_nombre: string
   puesto: string
   area_servicio: string
+  evaluador_nombre: string | null
   evaluador_cargo: string | null
   fecha_ingreso: string | null
   fecha_evaluacion: string
@@ -88,7 +89,16 @@ export function FormularioEvaluacion({ inicial, hoy, cargo, nombres }: {
           <Campo etiqueta="Área / servicio" htmlFor="ev-area" requerido>
             <Entrada id="ev-area" name="area_servicio" maxLength={60} required defaultValue={inicial?.area_servicio ?? 'Ingeniería'} />
           </Campo>
-          <Campo etiqueta="Tu cargo, como va bajo tu firma" htmlFor="ev-cargo">
+          <Campo
+            etiqueta="Evaluador"
+            htmlFor="ev-evaluador"
+            requerido
+            ayuda="Nombre y apellido de quien evalúa, como va bajo su firma: por ejemplo, el supervisor de Diseño. No es el de la cuenta."
+          >
+            <Entrada id="ev-evaluador" name="evaluador_nombre" list="ev-equipo" maxLength={120} required autoComplete="off"
+              defaultValue={inicial?.evaluador_nombre ?? ''} placeholder="Nombre y apellido de quien evalúa" />
+          </Campo>
+          <Campo etiqueta="Cargo del evaluador, como va bajo su firma" htmlFor="ev-cargo">
             <Entrada id="ev-cargo" name="evaluador_cargo" maxLength={100}
               defaultValue={inicial ? (inicial.evaluador_cargo ?? '') : cargo} placeholder="Ej.: Supervisor de diseño" />
           </Campo>

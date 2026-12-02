@@ -43,6 +43,7 @@ export default async function PaginaCorregirEvaluacion({ params }: PageProps<'/d
               evaluado_nombre: e.evaluado_nombre,
               puesto: e.puesto,
               area_servicio: e.area_servicio,
+              evaluador_nombre: e.evaluador_nombre,
               evaluador_cargo: e.evaluador_cargo,
               fecha_ingreso: e.fecha_ingreso,
               fecha_evaluacion: e.fecha_evaluacion,

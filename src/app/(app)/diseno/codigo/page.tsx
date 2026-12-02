@@ -37,7 +37,7 @@ import { esUnidadDeDiseno, normalizarCodigo } from '@/lib/dominio/codigos-intern
 import { VISTAS_DISENO, vistaDisenoValida, type VistaDiseno } from '@/lib/dominio/diseno-codigos'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { cantidad, fecha, fechaHora, hoyLima } from '@/lib/format'
-import { exigirPermiso } from '@/lib/sesion'
+import { exigirPermiso, puede } from '@/lib/sesion'
 
 import {
   AnularPlano,
@@ -65,11 +65,15 @@ export const metadata = { title: 'Código interno · Diseño' }
  * 20261015200000).
  */
 export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'/diseno/codigo'>) {
-  const perfil = await exigirPermiso('diseno.codigos')
+  // El colaborador de Diseño entra solo por la lista de materiales (`diseno.materiales`,
+  // observaciones de Diseño del 2026-12-02): los planos, los DXF y las etapas son de
+  // quien tiene `diseno.codigos`.
+  const perfil = await exigirPermiso(['diseno.codigos', 'diseno.materiales'])
+  const completo = puede(perfil, 'diseno.codigos')
   const params = await searchParams
   const codigo = typeof params.codigo === 'string' ? normalizarCodigo(params.codigo) : ''
   if (codigo.length < 2 || codigo.length > 60) notFound()
-  const vista = vistaDisenoValida(params.vista)
+  const vista = completo ? vistaDisenoValida(params.vista) : 'materiales'
   const titulo = VISTAS_DISENO.find((v) => v.valor === vista)?.titulo ?? 'Planos'
 
   const [codigos, ordenes, debe] = await Promise.all([
@@ -104,7 +108,7 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
         // El código lo elige la búsqueda: con otro, todo se monta de nuevo (X1).
         <DelDocumento documento={`codigo:${codigo}`}>
           <div className="space-y-5">
-            <OrdenesDelCodigo ordenes={ordenes} yo={perfil.id} />
+            <OrdenesDelCodigo ordenes={ordenes} yo={perfil.id} puedeAdjuntar={completo} />
 
             <div className="grid grid-cols-3 gap-3">
               <Indicador
@@ -124,14 +128,16 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
 
             {debe !== 'no-es-unidad' && <TarjetaLoQueDebeDiseno d={debe === null ? null : debe.get(codigo)} />}
 
-            <PastillaFiltro
-              ruta="/diseno/codigo"
-              clave="vista"
-              params={params}
-              activo={vista === 'planos' ? null : vista}
-              etiqueta="Secciones del código"
-              opciones={VISTAS_DISENO.map((v) => ({ valor: v.valor === 'planos' ? null : v.valor, etiqueta: v.etiqueta }))}
-            />
+            {completo && (
+              <PastillaFiltro
+                ruta="/diseno/codigo"
+                clave="vista"
+                params={params}
+                activo={vista === 'planos' ? null : vista}
+                etiqueta="Secciones del código"
+                opciones={VISTAS_DISENO.map((v) => ({ valor: v.valor === 'planos' ? null : v.valor, etiqueta: v.etiqueta }))}
+              />
+            )}
 
             <Vista vista={vista} codigo={codigo} />
           </div>
@@ -146,7 +152,7 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
  * de una (otro trabajo para la misma unidad): van todas, la más nueva primero.
  * Junto a cada una, la ficha técnica del camión o tracto que Diseño adjunta.
  */
-function OrdenesDelCodigo({ ordenes, yo }: { ordenes: OrdenDelCodigo[]; yo: string }) {
+function OrdenesDelCodigo({ ordenes, yo, puedeAdjuntar }: { ordenes: OrdenDelCodigo[]; yo: string; puedeAdjuntar: boolean }) {
   if (ordenes.length === 0) {
     return (
       <p className="rounded-[var(--radius-base)] bg-superficie-2 px-3 py-2 text-sm text-texto-suave">
@@ -185,7 +191,7 @@ function OrdenesDelCodigo({ ordenes, yo }: { ordenes: OrdenDelCodigo[]; yo: stri
                   ) : (
                     <span className="text-xs text-texto-tenue">{o.pdf_nombre ? 'No se pudo abrir el PDF: recarga la página.' : 'Sin PDF'}</span>
                   )}
-                  <SubirFicha ordenId={o.id} numero={o.numero} />
+                  {puedeAdjuntar && <SubirFicha ordenId={o.id} numero={o.numero} />}
                 </div>
               </div>
               {o.fichas.length > 0 && (

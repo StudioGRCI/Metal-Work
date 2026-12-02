@@ -243,7 +243,9 @@ export const NAVEGACION = [
         titulo: 'Gestión de materiales',
         ruta: '/diseno/materiales',
         icono: ListChecks,
-        permiso: 'diseno.codigos',
+        // La lista la carga el colaborador de Diseño, que es quien diseña (observaciones
+        // de Diseño, 2026-12-02): `diseno.materiales`. El supervisor la sigue viendo y corrigiendo.
+        permiso: ['diseno.codigos', 'diseno.materiales'],
         descripcion: 'Lo que lleva cada unidad según Diseño, contra lo comprado y lo salido del almacén',
         disponible: true,
       },
@@ -1196,7 +1198,10 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   DISENO_COLABORADOR: {
     grupos: [
       { titulo: 'Diseño e Ingeniería', rutas: ['/diseno/informe-semanal', '/ordenes', '/calidad'] },
-      { titulo: 'Material', rutas: ['/requerimientos', '/almacen/stock'] },
+      // Desde el 2026-12-02 (observaciones de Diseño): carga la lista de materiales de cada
+      // unidad —contra lo comprado y lo salido—, y consulta el catálogo para saber qué hay.
+      { titulo: 'Material', rutas: ['/diseno/materiales', '/requerimientos', '/almacen/stock'] },
+      { titulo: 'Catálogo', consulta: true, rutas: ['/materiales'] },
     ],
     telefono: ['/diseno/informe-semanal', '/ordenes', '/requerimientos', '/'],
   },
