@@ -95,9 +95,11 @@ type Vista = (typeof VISTAS)[number]
 
 export default async function PaginaOrden({ params, searchParams }: PageProps<'/ordenes/[id]'>) {
   const perfil = await exigirSesion()
-  // Supervisión, Almacén y Requerimientos ya no abren la OT (2026-10-15): un
+  // Supervisión general, Almacén y Requerimientos no abren la OT (2026-10-15): un
   // aviso o un enlace viejo los lleva a lo que la reemplaza para su puesto. Va
-  // antes del permiso, que la base ya no les da (migración 20261016120000).
+  // antes del permiso, que la base ya no les da (migración 20261016120000). La
+  // Supervisión de área sí la consulta desde el 2026-12-02 (migración
+  // 20261202100000): `seccionesDeOrden` le da solo Resumen, Expediente y Planos.
   if (trabajaPorCodigo(perfil)) redirect(reemplazoDeLaOrden(perfil))
   if (!puede(perfil, 'ordenes.ver')) redirect('/sin-permiso')
   const { id } = await params
@@ -122,7 +124,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const vista: Vista = VISTAS.includes(query.vista as Vista)
     ? (query.vista as Vista)
     : secciones.includes('resumen') ? 'resumen' : ((secciones[0] ?? 'resumen') as Vista)
-  if (!secciones.includes(vista)) redirect('/sin-permiso')
+  // La Supervisión de área solo consulta tres pestañas: un aviso viejo que la lleva a otra
+  // (la hoja de su área, `?vista=actividades`) abre el resumen en vez de «Sin permiso».
+  if (!secciones.includes(vista)) redirect(perfil.rol.codigo === 'SUPERVISOR' && secciones.length > 0 ? `/ordenes/${id}` : '/sin-permiso')
   if (orden.plan_etapas_manual && vista === 'avance') redirect(`/ordenes/${id}?vista=actividades`)
 
   // Por qué la hoja de Diseño no acepta planos: en borrador falta quien la

@@ -512,7 +512,9 @@ export async function registrarSalidaFisica(_previo: unknown, datos: FormData): 
 /** Avisar a portería que la unidad puede cruzar. */
 export async function confirmarSalida(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, ['ordenes.entregar', 'produccion.actividades'])) {
+  // La Supervisión de área tiene `produccion.actividades` pero consulta la OT: la
+  // base le rechaza la confirmación (migración 20261202110000) y acá se dice igual.
+  if (perfil.rol.codigo === 'SUPERVISOR' || !puede(perfil, ['ordenes.entregar', 'produccion.actividades'])) {
     return { ok: false, error: 'Confirmar la salida es de quien coordina la entrega.' }
   }
 

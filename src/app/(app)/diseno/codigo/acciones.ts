@@ -474,7 +474,7 @@ export async function quitarDxf(_previo: unknown, formulario: FormData): Promise
   const { error } = await supabase.rpc('quitar_dxf_codigo', { p_id: id.data })
   if (error) return { ok: false, error: mensajeDeError(error) }
   repintar()
-  return { ok: true, mensaje: 'Archivo quitado. Maestranza y Producción ya no lo ven.' }
+  return { ok: true, mensaje: 'Archivo quitado. Maestranza ya no lo ve.' }
 }
 
 /** Quitar de una vez todos los archivos de un envío que se subió por error. Quedan en el historial. */
@@ -487,5 +487,5 @@ export async function quitarEnvioDxf(_previo: unknown, formulario: FormData): Pr
   const { data, error } = await supabase.rpc('quitar_dxf_envio', { p_envio: envio.data })
   if (error) return { ok: false, error: mensajeDeError(error) }
   repintar()
-  return { ok: true, mensaje: `${cantidad(data ?? 0)} ${data === 1 ? 'archivo quitado' : 'archivos quitados'}. Maestranza y Producción ya no los ven.` }
+  return { ok: true, mensaje: `${cantidad(data ?? 0)} ${data === 1 ? 'archivo quitado' : 'archivos quitados'}. Maestranza ya no los ve.` }
 }

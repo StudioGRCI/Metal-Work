@@ -23,6 +23,11 @@
 --      además `costos.ver` o `cotizaciones.ver_pdf_comercial`, que el supervisor no
 --      tiene: no los lee aunque vea la OT. La aplicación le muestra solo el
 --      resumen, el expediente y los planos (`acceso-orden.ts`).
+--      OJO: ver la OT reabre por la API escrituras que piden `puede_ver_orden` y
+--      `produccion.actividades` (que el supervisor ya tenía). La auditoría las
+--      encontró: la 20261202110000 cierra confirmar la salida y subir el PDF; las
+--      que son de su propia área (recibir y revisar planos de su área, proponer
+--      material, el gasto del área por OT, el avance de sus actividades) quedan.
 --
 -- Es idempotente. Respaldo previo (funciones como estaban, avisos que se
 -- marcan leídos y el permiso que se agrega) en migraciones-produccion/

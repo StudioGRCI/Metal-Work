@@ -40,6 +40,7 @@ from public.clientes c cross join public.sedes s
 where c.numero_documento='20990000364' order by s.nombre limit 1;
 
 select set_config('prueba.orden', :'orden_id', true);
+select set_config('prueba.admin', :'admin_id', true);
 select set_config('prueba.sup', :'sup_id', true);
 select set_config('prueba.general', :'general_id', true);
 select set_config('prueba.almacen', :'almacen_id', true);
@@ -98,6 +99,55 @@ begin
   perform test.debe_fallar(
     $q$select public.abrir_orden_del_taller('QA-364', 'CAMION', 'Marca', 'Modelo', 'Tolva de prueba', 'FABRICACION', 'NORMAL')$q$,
     'el supervisor no abre una OT desde el taller');
+  reset role;
+end $$;
+
+-- ===== 2b. LO QUE LA CONSULTA NO LE DEVUELVE: CONFIRMAR LA SALIDA NI SUBIR EL PDF
+-- (migración 20261202110000). Pedir `ordenes.ver` reabría, por la API, dos
+-- escrituras de la OT que piden además `produccion.actividades`, que el
+-- supervisor sí tiene por su trabajo. Mirar los permisos no basta (ahí salía
+-- verde): cada escritura se intenta con el rol real y se espera su rechazo.
+do $$
+begin
+  perform test.como_usuario(current_setting('prueba.sup')::uuid);
+  set local role authenticated;
+  perform test.afirmar(public.tiene_permiso('produccion.actividades'),
+    'el supervisor sigue teniendo produccion.actividades: el cierre es por su puesto, no por el permiso');
+  perform test.afirmar(public.es_supervision_de_area(), 'es_supervision_de_area dice que sí para la Supervisión');
+  perform test.debe_fallar(
+    format($q$select public.confirmar_salida_porteria(%L::uuid)$q$, gen_random_uuid()),
+    'el supervisor no confirma la salida de una unidad',
+    'quien coordina la entrega');
+  perform test.debe_fallar(
+    format($q$insert into public.ot_adjuntos(orden_id, tipo, nombre_archivo, ruta_storage)
+              values (%L::uuid, 'ORDEN', 'orden.pdf', 'ot/' || %L || '/orden.pdf')$q$,
+           current_setting('prueba.orden'), current_setting('prueba.orden')),
+    'el supervisor no sube el PDF de la OT',
+    'row-level security');
+  reset role;
+
+  -- La jefatura de taller ya no se puede crear (la reemplazó la Supervisión), así que
+  -- el control es el administrador: sigue pasando el permiso de confirmar la salida:
+  -- el error que da con una entrega que no existe ya no es el de «no puede».
+  perform test.como_usuario(current_setting('prueba.admin')::uuid);
+  set local role authenticated;
+  perform test.afirmar(not public.es_supervision_de_area(), 'el administrador no es de la Supervisión de área');
+  begin
+    perform public.confirmar_salida_porteria(gen_random_uuid());
+    raise exception 'FALLA: se esperaba que la entrega no existiera' using errcode = 'assert_failure';
+  exception when assert_failure then raise;
+  when others then
+    perform test.afirmar(position('quien coordina la entrega' in sqlerrm) = 0,
+      'el administrador sí pasa el permiso de confirmar la salida (falla después, por la entrega: ' || sqlerrm || ')');
+  end;
+  reset role;
+
+  -- Y el administrador sigue pudiendo subir el PDF por la misma política.
+  perform test.como_usuario(current_setting('prueba.admin')::uuid);
+  set local role authenticated;
+  insert into public.ot_adjuntos(orden_id, tipo, nombre_archivo, ruta_storage)
+  values (current_setting('prueba.orden')::uuid, 'ORDEN', 'orden.pdf',
+          'ot/' || current_setting('prueba.orden') || '/orden.pdf');
   reset role;
 end $$;
 

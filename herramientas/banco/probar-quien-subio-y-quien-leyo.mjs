@@ -1,14 +1,15 @@
 /**
  * Clic real sobre la migración 20261126930000 (plan 6, entrega 6.3): en Planos
  * y en Archivos DXF de Diseño, cada versión con quién la subió (su puesto) y
- * cuándo, y si Maestranza y Producción leyeron su aviso. Con la cuenta de cada
+ * cuándo, y si Maestranza y Producción leyeron su aviso (el de cada DXF va solo a
+ * Maestranza desde el 2026-12-02). Con la cuenta de cada
  * puesto, nunca ADMIN:
  *
  *   1. Diseño ve en cada plano su revisión vigente con quién la subió y si el
  *      área leyó su aviso, y lo mismo en las revisiones anteriores. Lo
  *      esperado sale de las tablas (`notificaciones`), no de la función.
  *   2. En los DXF, cada envío con quién lo subió y el aviso de cada área.
- *   3. El supervisor de Producción abre su aviso en la campana, con clic, y
+ *   3. El supervisor de Maestranza abre su aviso de DXF en la campana, con clic, y
  *      Diseño lo ve leído al volver a cargar. Se deshace al final.
  *   4. El supervisor sigue viendo Planos y etapas como antes, sin esto.
  *      Logística no entra a la pantalla de Diseño.
@@ -141,7 +142,7 @@ async function esperado() {
                 where n.origen_tabla = 'codigo_dxf' and n.origen_id in (select id from public.codigo_dxf where envio = e.envio) and u.area_id = a.id
                   and n.leida_en is not null)
          from (select distinct envio from public.codigo_dxf where codigo_interno = $1 and quitado_en is null) e
-        cross join public.areas a where a.codigo in ('MTZ', 'PRD'))
+        cross join public.areas a where a.codigo = 'MTZ')
      select tipo, clave, revision, numero, area, dest::int, leidos::int from v`,
     [CODIGO],
   )
@@ -218,18 +219,18 @@ try {
     await contexto.close()
   }
 
-  // ------------------------------------------------ 3. Producción abre su aviso con clic; Diseño lo ve leído
+  // ------------------------------------------------ 3. Maestranza abre su aviso con clic; Diseño lo ve leído
   {
     const [aviso] = await consulta(
       `select n.id from public.notificaciones n join public.usuarios u on u.id = n.usuario_id
         where u.correo = $1 and n.origen_tabla = 'codigo_dxf' and n.leida_en is null
           and n.origen_id in (select id from public.codigo_dxf where codigo_interno = $2)`,
-      [correoDe('sup.prd'), CODIGO],
+      [correoDe('sup.mtz'), CODIGO],
     )
-    comprobar(Boolean(aviso), 'el supervisor de Producción tiene sin leer el aviso de los DXF')
+    comprobar(Boolean(aviso), 'el supervisor de Maestranza tiene sin leer el aviso de los DXF')
     if (aviso) {
       deshacer = aviso.id
-      const { pagina, contexto } = await entrar('sup.prd')
+      const { pagina, contexto } = await entrar('sup.mtz')
       await ir(pagina, '/')
       await pagina.getByRole('button', { name: /^Avisos/ }).click()
       await pagina.locator('#panel-avisos').getByRole('button', { name: new RegExp(`DXF nuevos: ${CODIGO}`) }).first().click()
@@ -245,10 +246,10 @@ try {
       tablas = await esperado()
       const d = await entrar('diseno')
       await ir(d.pagina, `/diseno/codigo?codigo=${CODIGO}&vista=dxf`)
-      const t = tablas.find((x) => x.tipo === 'DXF' && x.area === 'PRD')
+      const t = tablas.find((x) => x.tipo === 'DXF' && x.area === 'MTZ')
       const enPantalla = await avisosEn(d.pagina.locator(`li[data-envio="${t.clave}"]`))
-      comprobar(enPantalla.PRD === 'leido' && t.situacion === 'leido', `Diseño, al volver a cargar, ve que Producción leyó el aviso (${JSON.stringify(enPantalla)})`)
-      comprobar(/Producción leyó el aviso\s+el \d\d\/\d\d\/\d{4}/.test(await d.pagina.locator('main').innerText()), 'y lo dice con la fecha')
+      comprobar(enPantalla.MTZ === 'leido' && t.situacion === 'leido', `Diseño, al volver a cargar, ve que Maestranza leyó el aviso (${JSON.stringify(enPantalla)})`)
+      comprobar(/Maestranza leyó el aviso\s+el \d\d\/\d\d\/\d{4}/.test(await d.pagina.locator('main').innerText()), 'y lo dice con la fecha')
       await d.contexto.close()
     }
   }
