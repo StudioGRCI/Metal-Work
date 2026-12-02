@@ -19081,6 +19081,21 @@ export type Database = {
           por_vencer: boolean | null
         }[]
       }
+      logistica_alta_material: {
+        Args: {
+          p_id: string | null
+          p_descripcion: string | null
+          p_categoria_id: string | null
+          p_unidad_id: string | null
+          p_especificacion?: string | null
+        }
+        Returns: {
+          material_id: string | null
+          ya_estaba: boolean | null
+          codigo: string | null
+          descripcion: string | null
+        }[]
+      }
       logro_del_objetivo: {
         Args: {
           p_resultado: number | null

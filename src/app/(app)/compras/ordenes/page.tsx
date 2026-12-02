@@ -34,6 +34,8 @@ import { VerTodas } from '../ver-todas'
 
 import { AccionesCompra } from './acciones-compra'
 import { NuevaCompraDirecta } from './formulario-directa'
+import { NuevoMaterialDeCompra } from './nuevo-material'
+import { catalogosDeMateriales } from '@/lib/datos/materiales'
 
 export const metadata = { title: 'Órdenes de compra' }
 
@@ -48,11 +50,13 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
   const emite = compraComoLogistica(perfil)
   const llevaSuRqa = !emite && puede(perfil, 'compras.crear')
   const verAdquisiciones = puede(perfil, 'adquisiciones.ver')
-  const [compras, proveedores, materiales, codigos, porReponer] = await Promise.all([
+  const [compras, proveedores, materiales, codigos, altaDeMaterial, porReponer] = await Promise.all([
     cargarOrdenesCompra(),
     emite ? proveedoresParaCompra() : Promise.resolve([]),
     emite ? catalogoDeAlmacen() : Promise.resolve([]),
     emite ? codigosParaElegir() : Promise.resolve(null),
+    // Las categorías y unidades para dar de alta el material que no está en el catálogo.
+    emite ? catalogosDeMateriales().catch(() => null) : Promise.resolve(null),
     // Lo que Almacén devolvió al proveedor y espera reposición: Logística dice si ya no viene.
     puede(perfil, ['compras.crear', 'almacen.ver']) ? devolucionesPorReponer() : Promise.resolve([]),
   ])
@@ -93,12 +97,16 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
         migas={[{ titulo: 'Compras' }, { titulo: 'Órdenes de compra' }]}
         acciones={
           emite && (
-            <NuevaCompraDirecta
-              proveedores={proveedores}
-              materiales={materiales}
-              codigos={codigos}
-              puedeRegistrarProveedor={puede(perfil, 'proveedores.editar')}
-            />
+            <>
+              <NuevaCompraDirecta
+                proveedores={proveedores}
+                materiales={materiales}
+                codigos={codigos}
+                puedeRegistrarProveedor={puede(perfil, 'proveedores.editar')}
+                altaDeMaterial={altaDeMaterial}
+              />
+              {altaDeMaterial && <NuevoMaterialDeCompra catalogos={altaDeMaterial} />}
+            </>
           )
         }
       />

@@ -265,7 +265,17 @@ export function SeleccionBuscable({
       />
 
       {abierto && (
-        <div className="absolute z-30 mt-1 w-full min-w-56 rounded-[var(--radius-base)] border border-borde bg-superficie shadow-[var(--sombra)]">
+        <div
+          // Presionar la barra de desplazamiento de la lista (o el borde del
+          // panel) quita el foco de la caja de búsqueda y, como nada del panel
+          // lo recibe, `onBlur` cerraba la lista: no se podía bajar con la barra.
+          // Se corta el cambio de foco en todo lo que no es la caja; el clic en
+          // una opción y el arrastre de la barra siguen funcionando.
+          onMouseDown={(e) => {
+            if (e.target !== caja.current) e.preventDefault()
+          }}
+          className="absolute z-30 mt-1 w-full min-w-56 rounded-[var(--radius-base)] border border-borde bg-superficie shadow-[var(--sombra)]"
+        >
           <div className="relative border-b border-borde p-2">
             <Search
               aria-hidden

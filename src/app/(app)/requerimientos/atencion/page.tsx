@@ -13,6 +13,7 @@ import { catalogoDeAlmacen, type MaterialParaConteo } from '@/lib/datos/atencion
 import { notasAbiertasParaAlmacen } from '@/lib/datos/conformidad'
 import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
 import { insumosPorSacarDelKardex, type InsumoPorSacar } from '@/lib/datos/kardex'
+import { catalogosDeMateriales } from '@/lib/datos/materiales'
 import { metradoDeRequerimientos, type MetradoDelInsumo } from '@/lib/datos/metrado-rq'
 import { proveedoresParaCompra, type ProveedorParaCompra } from '@/lib/datos/proveedores'
 import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
@@ -31,8 +32,9 @@ import {
 } from '@/lib/dominio/requerimientos'
 import { describirRecorridoDelRequerimiento, type PasoDelRecorrido, type PasoDescrito } from '@/lib/dominio/recorrido'
 import { cantidad, fecha, fechaHora } from '@/lib/format'
-import { exigirPermiso, puede } from '@/lib/sesion'
+import { compraComoLogistica, exigirPermiso, puede } from '@/lib/sesion'
 
+import type { CatalogosDeAlta } from '@/app/(app)/compras/ordenes/nuevo-material'
 import { AvanceDelRequerimiento, CompraDelInsumo, EntregaDelInsumo, MaterialDelInsumo } from '../avance'
 import { ConAvisos } from './avisos'
 import { NotasDeLasEntregas } from './notas-de-entregas'
@@ -103,7 +105,10 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
         })
       : Promise.resolve([]),
   ])
-  const paraComprar = compra ? { proveedores, materiales, puedeRegistrarProveedor: puede(perfil, 'proveedores.editar') } : null
+  // Quien compra como Logística da de alta ahí mismo el material que no está en el
+  // catálogo; la administradora no (el de su RQ lo resuelve Almacén).
+  const altaDeMaterial = compra && compraComoLogistica(perfil) ? await catalogosDeMateriales().catch(() => null) : null
+  const paraComprar = compra ? { proveedores, materiales, puedeRegistrarProveedor: puede(perfil, 'proveedores.editar'), altaDeMaterial } : null
   // Almacén asocia o da de alta el material nuevo al revisar el stock: el catálogo
   // solo se carga si hay alguno por revisar.
   const hayNuevos = recibe && requerimientos.some((r) => r.estado === 'POR_ATENDER' && r.lineas.some((l) => l.material_nuevo && !l.material_id))
@@ -393,7 +398,7 @@ function insumosPorComprar(
     }))
 }
 
-type ParaComprar = { proveedores: ProveedorParaCompra[]; materiales: MaterialParaConteo[]; puedeRegistrarProveedor: boolean }
+type ParaComprar = { proveedores: ProveedorParaCompra[]; materiales: MaterialParaConteo[]; puedeRegistrarProveedor: boolean; altaDeMaterial: CatalogosDeAlta | null }
 
 function Fila({
   rq,
