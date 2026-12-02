@@ -116,8 +116,18 @@ for (const puesto of ['gerencia', 'administracion']) {
       const mas = pagina.getByRole('button', { name: /Más/ }).first()
       if (await mas.isVisible().catch(() => false)) await mas.click()
     } else {
-      const grupo = pagina.getByRole('button', { name: /Finanzas|Administración/ }).first()
-      if (!(await enlace.isVisible().catch(() => false)) && (await grupo.isVisible().catch(() => false))) await grupo.click()
+      // El grupo que contiene el enlace (hoy «Contabilidad» para Gerencia), no su nombre.
+      const lista = await pagina
+        .locator('nav[aria-label="Menú principal"] ul[id]', { has: pagina.locator('a[href="/gasto-operativo"]') })
+        .first()
+        .getAttribute('id')
+        .catch(() => null)
+      const grupo = pagina.locator(`nav[aria-label="Menú principal"] button[aria-controls="${lista}"]`)
+      for (let i = 0; i < 20 && (await grupo.getAttribute('aria-expanded').catch(() => null)) === 'false'; i++) {
+        await grupo.click()
+        await pagina.waitForTimeout(300)
+      }
+      comprobar(await enlace.isVisible().catch(() => false), `${quien}: «Gasto operativo» se ve en su menú`)
     }
     comprobar((await enlace.count()) > 0, `${quien}: «Gasto operativo» está en su menú`)
     await pagina.goto(`${BASE}/gasto-operativo`, { waitUntil: 'networkidle' })
