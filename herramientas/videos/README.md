@@ -117,6 +117,21 @@ resultado. `como-costear-las-horas-por-codigo-interno` y
 preparado (el primero carga horas que no se pueden repetir; el segundo cierra el
 costeo de PLA_CM_N3_10_26/44); `como-ver-el-gasto-de-cada-codigo-interno` solo mira.
 
+Los videos de los materiales con el camino del RQ (entrega 5) salen de la demostración
+tal como viene, sin sembrar nada a mano (salvo el último), sobre un banco recién
+preparado: desde el 2026-12-01 el pedido de un área nace «En Requerimientos» y Requerimientos
+lo valida antes de que llegue a Almacén. `como-pedir-un-rq` (supervisor de Maestranza) deja un
+pedido nuevo; `como-validar-el-rq-de-otra-area` valida el RQ-0014-2026 de la demostración
+(el título del plan decía «pasarlo a Logística», pero el botón dice «Validar y pasar a
+Almacén»: Almacén revisa el stock y Logística compra solo lo que falta);
+`como-registrar-un-rq` (Requerimientos registra, y por eso va directo a Almacén),
+`como-pedir-el-rq-de-administracion` (no pasa por Requerimientos; el material nuevo lo da de
+alta Almacén) y `como-avisar-que-lo-entregado-no-llego` (sobre el RQ-0004-2026 de la
+demostración, entregado con 12 pernos) dejan cada uno su rastro: rehacer el banco antes de otra
+corrida. `como-autorizar-los-insumos-de-un-rq` (Diseño) siembra fuera de cámara, con
+`sembrar.mjs` y la sesión de cada puesto, el pedido de más electrodos que el metrado y su
+sustento; la autorización la hace Diseño en cámara.
+
 **1. El guion.** `videos/<video>/guion.json`, empezando por el gancho. Cada
 frase es un subtítulo; el vertical puede decir una versión más corta
 (`"vertical": "…"`) o saltarse una frase (`"vertical": ""`). Se revisa antes de

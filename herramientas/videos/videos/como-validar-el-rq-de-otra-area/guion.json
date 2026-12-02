@@ -1,0 +1,104 @@
+{
+  "id": "como-validar-el-rq-de-otra-area",
+  "tarea": "Cómo validar el RQ de otra área",
+  "puesto": "Requerimientos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. RQ, requerimiento, Requerimientos, Almacén, Logística, Maestranza, validar, insumo.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Ningún pedido llega a Almacén **sin que lo hayas revisado**",
+      "frases": ["Ningún pedido de un área llega a Almacén sin que tú lo hayas revisado."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Los pedidos llegaban directo a Almacén", "Nadie revisaba si estaban completos"],
+      "ahora": { "captura": "05-validado", "resalte": ["etapas", "nota"], "puntos": ["Tú revisas cada pedido primero", "Almacén recibe tu nota"] },
+      "frases": [
+        "Antes, los pedidos de las áreas llegaban directo a Almacén, y nadie revisaba si venían completos.",
+        "Ahora los revisas tú primero, y Almacén recibe el pedido con tu nota."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre los pedidos por validar",
+      "tomas": [
+        { "captura": "01-aviso", "resalte": "banda" },
+        { "captura": "02-pedido", "resalte": "estado", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Arriba, el sistema te avisa cuántos pedidos esperan tu validación.",
+        "Tócalo y verás solo esos, cada uno marcado como Por validar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa lo que pide el área",
+      "tomas": [
+        { "captura": "03-detalle", "resalte": "area" },
+        { "captura": "03-detalle", "resalte": "insumo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Mira qué área lo pide y para qué unidad.",
+        "Y revisa que el insumo y la cantidad tengan sentido."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Valida, corrige o rechaza",
+      "tomas": [
+        { "captura": "02-pedido", "resalte": "validar" },
+        { "captura": "02-pedido", "resalte": "corregir", "desdeFrase": 1 },
+        { "captura": "02-pedido", "resalte": "rechazar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Si está bien, toca Validar.",
+        "Si algo está mal, corrígelo tú mismo.",
+        "Y si no corresponde, recházalo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Deja una nota para Almacén",
+      "tomas": [{ "captura": "04-ventana", "resalte": ["nota", "validar"] }],
+      "frases": [
+        "Escribe una nota para Almacén, por ejemplo qué revisar primero.",
+        "Después toca Validar y pasar a Almacén."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El pedido sigue su camino",
+      "tomas": [{ "captura": "05-validado", "resalte": ["etapas", "nota"] }],
+      "frases": [
+        "El pedido pasa a Almacén, que revisa el stock.",
+        "Lo que Almacén no tenga, lo compra Logística.",
+        "Tu nota queda visible, con quién validó y cuándo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Almacén recibe pedidos claros", "Queda quién validó y cuándo"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque Almacén recibe pedidos claros y completos,",
+        "y siempre queda quién los validó y cuándo.",
+        "El sistema te guía; tú decides qué pasa."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre los pedidos por validar", "Revisa y valida, corrige o rechaza", "Deja tu nota para Almacén"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre los pedidos por validar.",
+        "Dos: revisa, y valida, corrige o rechaza.",
+        "Tres: deja tu nota para Almacén."
+      ]
+    }
+  ]
+}
