@@ -1,0 +1,91 @@
+{
+  "id": "como-ver-el-gasto-de-cada-codigo-interno",
+  "tarea": "Cómo ver el gasto de cada código interno",
+  "puesto": "Requerimientos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gasto por código, Con algo sin precio, materiales, compras, OC, IGV, Requerimientos, almacén.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Mira **cuánto va gastando** cada unidad en materiales y compras",
+      "frases": ["Mira cuánto va gastando cada unidad en materiales y compras."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["No sabías cuánto llevaba cada unidad", "Los precios faltantes pasaban desapercibidos"],
+      "ahora": { "captura": "03-resumen", "resalte": ["materiales", "compras"], "puntos": ["Materiales y compras por código", "Avisa lo que falta de precio"] },
+      "frases": [
+        "Antes, para saber cuánto llevaba gastado una unidad, había que preguntar en el almacén.",
+        "Ahora lo ves tú, código por código, con lo que salió del almacén y lo que se compró.",
+        "Y el sistema te avisa lo que todavía no tiene precio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre Gasto por código",
+      "tomas": [
+        { "captura": "01-lista", "resalte": ["entrada", "codigo"] }
+      ],
+      "frases": [
+        "Entra a Gasto por código.",
+        "Cada tarjeta es una unidad: sus requerimientos, sus salidas del almacén y sus compras."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa lo que está sin precio",
+      "tomas": [
+        { "captura": "02-sin-precio", "resalte": ["filtro", "aviso"] }
+      ],
+      "frases": [
+        "Con el filtro Con algo sin precio, ves los códigos que tienen salidas sin valorizar.",
+        "Mientras falte ese precio, el gasto de la unidad sale incompleto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el código",
+      "tomas": [
+        { "captura": "03-resumen", "resalte": ["materiales", "compras"] }
+      ],
+      "frases": [
+        "Toca un código y verás el resumen.",
+        "Materiales es lo que salió del almacén, a su precio. Las compras van aparte, sin IGV, porque lo comprado se cuenta cuando sale al código."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira el detalle",
+      "tomas": [
+        { "captura": "04-detalle", "resalte": ["salidas", "compras"] }
+      ],
+      "frases": [
+        "Más abajo está cada material que salió y cada compra hecha con ese código.",
+        "La mano de obra no está aquí: la llevan Recursos Humanos y Gerencia."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Pides con el gasto a la vista", "Avisas lo que falta de precio"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque si ves cuánto lleva una unidad, pides con más criterio.",
+        "Y si un código sale sin precio, puedes avisar antes de que cierre su costeo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre Gasto por código", "Filtra lo sin precio", "Abre uno y mira el detalle"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Gasto por código.",
+        "Dos: filtra lo que tiene algo sin precio.",
+        "Tres: abre un código y mira sus materiales y sus compras."
+      ]
+    }
+  ]
+}

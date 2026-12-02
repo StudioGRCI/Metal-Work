@@ -1,0 +1,91 @@
+{
+  "id": "como-liberar-una-ot-terminada",
+  "tarea": "Cómo liberar una OT terminada",
+  "puesto": "Administración",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Órdenes de trabajo, Terminada, Entrega, Liberación de tesorería, Constancia, Liberar salida, acta de entrega, Administración.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Libera la salida de la unidad **cuando el cliente ya pagó**",
+      "frases": ["Libera la salida de la unidad cuando el cliente ya pagó."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La unidad podía salir sin pagar", "Nadie dejaba constancia"],
+      "ahora": { "captura": "04-liberada", "resalte": "paso", "puntos": ["Sale solo con cliente al día", "Queda quién y cuándo"] },
+      "frases": [
+        "Antes, una unidad podía salir sin que nadie revisara si el cliente había pagado.",
+        "Ahora la salida se libera con un toque, y queda anotado quién lo hizo y cuándo.",
+        "Sin esa liberación, no se puede registrar el acta de entrega."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la orden que ya terminó",
+      "tomas": [
+        { "captura": "01-lista", "resalte": ["entrada", "terminada"] }
+      ],
+      "frases": [
+        "Entra a Órdenes de trabajo. Las terminadas esperan tu liberación.",
+        "Abre la orden que quieres liberar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ve a la pestaña Entrega",
+      "tomas": [
+        { "captura": "02-entrega", "resalte": ["pestana", "paso"] }
+      ],
+      "frases": [
+        "Toca la pestaña Entrega.",
+        "Ahí está la salida de la unidad, en cuatro pasos. El primero es la liberación de tesorería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Anota cómo comprobaste el pago",
+      "tomas": [
+        { "captura": "03-constancia", "resalte": ["constancia", "liberar"] }
+      ],
+      "frases": [
+        "Primero revisa en Cuentas por cobrar que la factura esté cobrada.",
+        "En Constancia, escribe cómo lo comprobaste, y toca Liberar salida."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La salida queda liberada",
+      "tomas": [
+        { "captura": "04-liberada", "resalte": ["paso", "pasos"] }
+      ],
+      "frases": [
+        "El paso queda cumplido, con tu puesto, la fecha y tu constancia.",
+        "Ahora sigue el acta de entrega."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El cliente sale al día", "Queda la constancia"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque entregar una unidad sin cobrar es muy difícil de arreglar después.",
+        "Y con tu constancia, cualquiera puede ver cómo se comprobó."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre la orden terminada", "Ve a Entrega", "Constancia y Liberar"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre la orden terminada.",
+        "Dos: ve a la pestaña Entrega.",
+        "Tres: anota la constancia y libera la salida."
+      ]
+    }
+  ]
+}

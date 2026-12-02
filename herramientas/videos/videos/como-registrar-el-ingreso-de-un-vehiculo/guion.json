@@ -1,0 +1,93 @@
+{
+  "id": "como-registrar-el-ingreso-de-un-vehiculo",
+  "tarea": "Cómo registrar el ingreso de un vehículo",
+  "puesto": "Requerimientos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Vehículos, Registrar ingreso, motivo, Fabricación, código interno, OT, fotos, planta, Requerimientos.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Registra la entrada del vehículo **con sus fotos de llegada**",
+      "frases": ["Registra la entrada del vehículo, con las fotos de cómo llegó."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Nadie sabe cómo llegó", "Sin fotos, no hay prueba"],
+      "ahora": { "captura": "05-ingresado", "resalte": "fila", "puntos": ["Queda en la planta", "Con su código y sus fotos"] },
+      "frases": [
+        "Antes, un vehículo entraba al taller y nadie podía probar cómo llegó.",
+        "Ahora queda anotado con su código interno y con sus fotos de ingreso.",
+        "Así, si después hay un reclamo, hay con qué responder."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre Vehículos y toca Registrar ingreso",
+      "tomas": [
+        { "captura": "01-lista", "resalte": ["entrada", "registrar"] }
+      ],
+      "frases": [
+        "En tu menú, entra a Vehículos. Ahí ves los que están en la planta.",
+        "Toca Registrar ingreso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el motivo y el código interno",
+      "tomas": [
+        { "captura": "02-motivo", "resalte": "motivo" },
+        { "captura": "03-codigo", "resalte": "codigo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Primero elige el motivo. Si es fabricación, el sistema pide el código interno.",
+        "Elige el código: solo salen los que ya tienen su orden de trabajo.",
+        "El cliente y el vehículo se cargan solos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Anota cómo llega y sube las fotos",
+      "tomas": [
+        { "captura": "04-fotos", "resalte": ["observacion", "fotos"] }
+      ],
+      "frases": [
+        "Escribe cómo llega: un golpe, una luz rota, lo que falte.",
+        "Y sube las fotos de cada lado. Es la prueba de cómo estaba."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Registra el ingreso",
+      "tomas": [
+        { "captura": "05-ingresado", "resalte": "fila" }
+      ],
+      "frases": [
+        "Toca Registrar ingreso.",
+        "El vehículo queda en la planta, y ahí se queda hasta que se marque su salida."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Queda la prueba de cómo llegó", "Cada vehículo, con su código"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque las fotos de la llegada son la evidencia de cómo estaba el vehículo.",
+        "Y con su código, la salida se puede revisar contra su avance."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Toca Registrar ingreso", "Elige motivo y código", "Anota y sube fotos"],
+      "frases": [
+        "En resumen.",
+        "Uno: toca Registrar ingreso en Vehículos.",
+        "Dos: elige el motivo y el código interno.",
+        "Tres: anota cómo llega, sube las fotos y registra."
+      ]
+    }
+  ]
+}

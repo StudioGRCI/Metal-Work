@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { crc32, deflateSync } from 'node:zlib'
 
 import { chromium } from 'playwright-core'
 
@@ -116,6 +117,52 @@ export function pdfConTexto(lineas) {
   pdf += posiciones.map((p) => `${String(p).padStart(10, '0')} 00000 n \n`).join('')
   pdf += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
   return Buffer.from(pdf, 'latin1')
+}
+
+/**
+ * Una foto de prueba de un camión, dibujada aquí con rectángulos: para subir en
+ * el ingreso y la salida de un vehículo sin tocar una foto real (ni una placa).
+ * Devuelve un PNG de 640x400 listo para `setInputFiles`.
+ */
+export function fotoDePrueba() {
+  const ancho = 640
+  const alto = 400
+  const px = Buffer.alloc(ancho * alto * 3)
+  const caja = (x, y, w, h, [r, g, b]) => {
+    for (let j = Math.max(0, y); j < Math.min(alto, y + h); j++)
+      for (let i = Math.max(0, x); i < Math.min(ancho, x + w); i++) px.set([r, g, b], (j * ancho + i) * 3)
+  }
+  caja(0, 0, ancho, 250, [196, 220, 238]) // cielo
+  caja(0, 250, ancho, 150, [120, 124, 128]) // patio
+  caja(60, 120, 330, 150, [214, 218, 222]) // carrocería
+  caja(60, 120, 330, 12, [27, 79, 158]) // franja azul
+  caja(400, 160, 130, 110, [27, 79, 158]) // cabina
+  caja(430, 175, 70, 45, [170, 205, 232]) // ventana
+  caja(40, 270, 510, 22, [60, 62, 66]) // chasis
+  for (const x of [100, 220, 340, 450]) {
+    caja(x, 280, 62, 62, [28, 28, 30])
+    caja(x + 20, 300, 22, 22, [150, 150, 154])
+  }
+  const filas = Buffer.alloc((ancho * 3 + 1) * alto)
+  for (let j = 0; j < alto; j++) px.copy(filas, j * (ancho * 3 + 1) + 1, j * ancho * 3, (j + 1) * ancho * 3)
+  const trozo = (tipo, datos) => {
+    const cabeza = Buffer.alloc(8)
+    cabeza.writeUInt32BE(datos.length, 0)
+    cabeza.write(tipo, 4, 'latin1')
+    const cola = Buffer.alloc(4)
+    cola.writeUInt32BE(crc32(Buffer.concat([cabeza.subarray(4), datos])), 0)
+    return Buffer.concat([cabeza, datos, cola])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(ancho, 0)
+  ihdr.writeUInt32BE(alto, 4)
+  ihdr.set([8, 2, 0, 0, 0], 8)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    trozo('IHDR', ihdr),
+    trozo('IDAT', deflateSync(filas)),
+    trozo('IEND', Buffer.alloc(0)),
+  ])
 }
 
 /**
