@@ -5022,6 +5022,9 @@ export type Database = {
           unidad_pendiente: boolean
           stock_minimo: number | null
           compra_por_mayor: number | null
+          revision_almacen_pendiente: boolean
+          revisado_por: string | null
+          revisado_en: string | null
         }
         Insert: {
           id?: string
@@ -5048,6 +5051,9 @@ export type Database = {
           unidad_pendiente?: boolean
           stock_minimo?: number | null
           compra_por_mayor?: number | null
+          revision_almacen_pendiente?: boolean
+          revisado_por?: string | null
+          revisado_en?: string | null
         }
         Update: {
           id?: string
@@ -5074,6 +5080,9 @@ export type Database = {
           unidad_pendiente?: boolean
           stock_minimo?: number | null
           compra_por_mayor?: number | null
+          revision_almacen_pendiente?: boolean
+          revisado_por?: string | null
+          revisado_en?: string | null
         }
         Relationships: [
           {
@@ -5093,6 +5102,13 @@ export type Database = {
           {
             foreignKeyName: "materiales_creado_por_fkey"
             columns: ["creado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "materiales_revisado_por_fkey"
+            columns: ["revisado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -14865,6 +14881,39 @@ export type Database = {
         }
         Returns: string
       }
+      almacen_revisar_material: {
+        Args: {
+          p_id: string | null
+          p_descripcion: string | null
+          p_categoria_id: string | null
+          p_unidad_id: string | null
+          p_codigo: string | null
+          p_especificacion?: string | null
+        }
+        Returns: {
+          material_id: string | null
+          codigo: string | null
+          descripcion: string | null
+          unidad: string | null
+          en_ordenes: number | null
+          cambio: boolean | null
+          avisados: number | null
+        }[]
+      }
+      almacen_unir_material: {
+        Args: {
+          p_id: string | null
+          p_con: string | null
+        }
+        Returns: {
+          material_id: string | null
+          codigo: string | null
+          descripcion: string | null
+          unidad: string | null
+          en_ordenes: number | null
+          avisados: number | null
+        }[]
+      }
       anexos_de_la_factura: {
         Args: {
           p_factura: string | null
@@ -15580,6 +15629,14 @@ export type Database = {
           p_subcontrato: string | null
         }
         Returns: null
+      }
+      avisar_material_corregido: {
+        Args: {
+          p_id: string | null
+          p_titulo: string | null
+          p_cuerpo: string | null
+        }
+        Returns: number
       }
       avisar_pago_directo: {
         Args: {
@@ -19229,6 +19286,28 @@ export type Database = {
           lineas_sin_cambio: number | null
         }[]
       }
+      material_con_movimientos: {
+        Args: {
+          p_id: string | null
+        }
+        Returns: boolean
+      }
+      material_con_pedidos: {
+        Args: {
+          p_id: string | null
+        }
+        Returns: boolean
+      }
+      material_ordenes_vivas: {
+        Args: {
+          p_id: string | null
+        }
+        Returns: {
+          orden_id: string | null
+          nombre: string | null
+          creado_por: string | null
+        }[]
+      }
       materiales_para_valorizar: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -19242,6 +19321,24 @@ export type Database = {
           precio: number | null
           moneda: string | null
           valorizado_en: string | null
+        }[]
+      }
+      materiales_por_revisar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string | null
+          codigo: string | null
+          descripcion: string | null
+          especificacion: string | null
+          categoria_id: string | null
+          categoria: string | null
+          unidad_id: string | null
+          unidad: string | null
+          dado_de_alta_por: string | null
+          dado_de_alta_en: string | null
+          en_ordenes: number | null
+          con_movimientos: boolean | null
+          con_pedidos: boolean | null
         }[]
       }
       mensaje_compra_sin_aprobar: {

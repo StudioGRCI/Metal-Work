@@ -9,10 +9,9 @@
 --
 -- Como el requerimiento (`rq_revisar_stock`), el material nace con un código
 -- provisional (PROV-…) y una nota que dice quién lo dio de alta, y a Almacén le llega
--- un aviso de lo que entró. Almacén no corrige el catálogo (es de Diseño,
--- `diseno.planos`), así que el aviso no le pide cambiar nada: le dice qué entró, que lo
--- verá en el ingreso de la compra y que, si la unidad no es la correcta, lo avise a
--- Diseño. No se duplica: el mismo nombre en la misma unidad (sin importar mayúsculas,
+-- un aviso de lo que entró. El catálogo se escribe con `diseno.planos` y Almacén no lo
+-- tiene, así que lo revisa con una función propia (`almacen_revisar_material`, migración
+-- siguiente) que solo toca los materiales que Logística dio de alta. No se duplica: el mismo nombre en la misma unidad (sin importar mayúsculas,
 -- espacios ni tildes) es el mismo material y se devuelve el que ya estaba.
 --
 -- Es una función y no un permiso nuevo sobre la tabla: Logística no corrige ni retira
@@ -20,6 +19,14 @@
 -- es `compras.crear` y, como el resto de lo que Logística hace para el taller, no lo
 -- tiene Administración (su `compras.crear` es solo para la OC de su RQA y el material
 -- de su RQ lo resuelve Almacén).
+
+-- Lo que Almacén todavía tiene que revisar de lo que Logística dio de alta. La marca la
+-- pone esta función al crear el material y la quita `almacen_revisar_material`
+-- (migración 20261202110000), que deja quién lo revisó y cuándo.
+alter table public.materiales
+  add column if not exists revision_almacen_pendiente boolean not null default false,
+  add column if not exists revisado_por uuid references public.usuarios(id) on delete set null,
+  add column if not exists revisado_en timestamptz;
 
 create or replace function public.logistica_alta_material(
   p_id            uuid,
@@ -97,15 +104,15 @@ begin
   end if;
 
   insert into public.materiales (id, codigo, descripcion, categoria_id, unidad_medida_id, especificacion_tecnica,
-                                 unidad_pendiente, activo, creado_por, observaciones)
+                                 unidad_pendiente, activo, creado_por, observaciones, revision_almacen_pendiente)
   values (p_id, 'PROV-' || upper(left(replace(p_id::text, '-', ''), 10)), v_desc, p_categoria_id, p_unidad_id, v_espec,
           false, true, v_yo,
-          'Dado de alta por Logística desde una orden de compra; falta que Almacén lo revise.')
+          'Dado de alta por Logística desde una orden de compra; falta que Almacén lo revise.', true)
   returning * into v_material;
 
   perform public.avisar_a_permiso('almacen.recibir', 'Material nuevo en el catálogo',
-    left(v_material.descripcion || ' (' || v_unidad || ') lo dio de alta Logística para una orden de compra. Lo verás al recibir la compra; si su unidad no es la correcta, avisa a Diseño.', 500),
-    '/almacen/kardex', 'materiales', v_material.id);
+    left(v_material.descripcion || ' (' || v_unidad || ') lo dio de alta Logística para una orden de compra. Revísalo en el kardex: puedes corregir su nombre, unidad y código.', 500),
+    '/almacen/kardex#materiales-por-revisar', 'materiales', v_material.id);
 
   return query select v_material.id, false, v_material.codigo, v_material.descripcion, v_unidad;
 end;

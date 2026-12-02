@@ -18,6 +18,8 @@ import { cargarAtencionMateriales } from '@/lib/datos/atencion-materiales'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { CONTEOS_POR_PAGINA, conteosFisicos, type ConteoFisico } from '@/lib/datos/conteos'
 import { ingresosPorValidar } from '@/lib/datos/ingresos-por-validar'
+import { catalogosDeMateriales } from '@/lib/datos/materiales'
+import { materialesPorRevisar, type MaterialPorRevisar } from '@/lib/datos/materiales-por-revisar'
 import { cargarKardex, devolucionesPorReponer, FILAS_POR_PAGINA, filtrosDeKardex, ingresosParaDevolver, lineasDeRequerimientoParaSalida, materialesDelKardex, minimosDeStock, requerimientosConSalidaCargada, salidasPorCerrar, unidadesParaSalida } from '@/lib/datos/kardex'
 import { separadoEnAlmacen, stockEnAlmacen } from '@/lib/datos/stock-almacen'
 import { ALMACENES, MOVIMIENTO_KARDEX, ORDEN_ALMACENES, ORIGEN_KARDEX, almacenEnFrase, exigeFormato, topeDeCantidad } from '@/lib/dominio/almacen'
@@ -36,6 +38,7 @@ import { FiltroMaterial } from './filtro-material'
 import { IrALaConsulta } from './ir-a-la-consulta'
 import { NuevoIngreso } from './ingreso'
 import { SalidasPorCerrar } from './por-cerrar'
+import { BandejaPorRevisar } from './por-revisar'
 import { BandejaPorValidar } from './por-validar'
 import { NuevaSalida } from './salida'
 import { SinInternet } from './sin-internet'
@@ -70,7 +73,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
   const abreOt = seccionesDeOrden(perfil).includes('materiales')
   const db = await createClient()
 
-  const [kardex, materiales, unidades, catalogo, entregas, minimos, unidadesMedida, { entregas: porValidar, sinLeer: porValidarSinLeer }, porCerrar, lineasRq, codigos, stock, paraDevolver, porReponer, conteos] = await Promise.all([
+  const [kardex, materiales, unidades, catalogo, entregas, minimos, unidadesMedida, { entregas: porValidar, sinLeer: porValidarSinLeer }, porCerrar, lineasRq, codigos, stock, paraDevolver, porReponer, conteos, porRevisar, catalogoDeRevision] = await Promise.all([
     cargarKardex(filtros),
     materialesDelKardex(),
     puedeSalida ? unidadesParaSalida() : Promise.resolve([]),
@@ -114,9 +117,21 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
       console.error('Kardex: no se pudieron leer los conteos físicos.', e instanceof Error ? e.message : e)
       return null
     }),
+    // Lo que Logística dio de alta y Almacén todavía tiene que revisar. Sin leerlo, el kardex sigue y lo dice.
+    puedeIngreso
+      ? materialesPorRevisar().catch((e: unknown): MaterialPorRevisar[] | null => {
+          console.error('Kardex: no se pudieron leer los materiales por revisar.', e instanceof Error ? e.message : e)
+          return null
+        })
+      : Promise.resolve([] as MaterialPorRevisar[]),
+    // Las categorías y unidades para corregirlos. Si no se leen, la pantalla lo dice aparte.
+    puedeIngreso
+      ? catalogosDeMateriales().catch((e: unknown) => {
+          console.error('Kardex: no se pudieron leer las categorías y unidades para revisar materiales.', e instanceof Error ? e.message : e)
+          return null
+        })
+      : Promise.resolve(null),
   ])
-  if (entregas.error) throw new Error('No se pudieron cargar las entregas que se pueden devolver.')
-  if (unidadesMedida.error) throw new Error('No se pudieron cargar las unidades de medida.')
   // Un RQ cuyo código es la placa de un vehículo que tiene otro código: la
   // salida avisa que el gasto no va al de él y, si todavía se puede, que
   // Requerimientos corrija el RQ a ese código. Con una salida cargada a otro ya
@@ -261,6 +276,34 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
               </p>
             )}
             <BandejaPorValidar entregas={porValidar} puedeValidar={puedeIngreso} abreOt={abreOt} />
+          </TarjetaCuerpo>
+        </Tarjeta>
+      )}
+
+      {/* Lo que Logística dio de alta para una orden de compra: Almacén lo confirma, lo corrige o lo une al que ya estaba.
+          Siempre puesta para quien recibe: al confirmar el último, el aviso de que quedó se queda aquí. */}
+      {!elegido && puedeIngreso && (
+        <Tarjeta id="materiales-por-revisar" className="mb-5 scroll-mt-20">
+          <TarjetaCabecera
+            titulo={!porRevisar || porRevisar.length === 0 ? 'Materiales por revisar' : `Materiales por revisar · ${porRevisar.length === 1 ? '1 material' : `${porRevisar.length} materiales`}`}
+            ayuda="Lo que Logística dio de alta porque no estaba en el catálogo. Confírmalo si está bien, corrige su nombre, categoría, unidad, especificación o código, o únelo al que ya existía con otro nombre. Queda con tu nombre."
+          />
+          <TarjetaCuerpo>
+            {porRevisar === null ? (
+              <p role="status" className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-por-revisar-sin-leer>
+                No se pudieron leer los materiales por revisar. Vuelve a cargar la pantalla en un momento.
+              </p>
+            ) : porRevisar.length > 0 && !catalogoDeRevision ? (
+              <p role="status" className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-por-revisar-sin-leer>
+                Hay {porRevisar.length === 1 ? '1 material por revisar' : `${porRevisar.length} materiales por revisar`}, pero no se pudieron leer las categorías y unidades para corregirlos. Vuelve a cargar la pantalla en un momento.
+              </p>
+            ) : (
+              <BandejaPorRevisar
+                materiales={porRevisar}
+                catalogos={catalogoDeRevision ?? { categorias: [], unidades: [] }}
+                existentes={materiales.map((x) => ({ id: x.material_id, codigo: x.codigo, descripcion: x.descripcion, unidad: x.unidad }))}
+              />
+            )}
           </TarjetaCuerpo>
         </Tarjeta>
       )}
