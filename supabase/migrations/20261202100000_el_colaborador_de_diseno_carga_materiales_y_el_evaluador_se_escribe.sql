@@ -27,11 +27,14 @@
 --   * `guardar_material_codigo` y `quitar_material_codigo` aceptan
 --     `diseno.codigos` o `diseno.materiales`. Quien tiene solo el segundo no
 --     sube planos, DXF ni etapas: esas funciones siguen pidiendo `diseno.codigos`.
---   * `puede_ver_codigos_de_diseno` y la política de lectura de los planos
---     suman `diseno.materiales`: el colaborador lee la lista, lo comprado, lo
---     salido, lo pedido, y de cada plano su número y nombre (para decir de cuál
---     sale un material). El PDF del plano y los DXF tienen sus propias puertas
---     y no se abren.
+--   * `puede_ver_codigos_de_diseno` suma `diseno.materiales`: el colaborador lee la
+--     lista, lo comprado, lo salido y lo pedido, y también las etapas del código
+--     (la política `ver_codigo_etapas` se apoya en esa función: las ven ya los
+--     supervisores, Almacén y Gerencia; no tienen importes). De cada plano lee su
+--     número y nombre por `codigo_interno_planos` (para decir de cuál sale un
+--     material). La tabla de planos, sus revisiones, el PDF del plano y los DXF
+--     tienen sus propias puertas y NO se abren: la política `ver_codigo_planos`
+--     no cambia.
 --   * La evaluación guarda el nombre que se escribe como evaluador; sin
 --     escribirlo, el de la cuenta, como antes. Se corrige mientras la
 --     evaluación es borrador o está devuelta, igual que el resto: enviada, ya
@@ -98,21 +101,15 @@ $$;
 revoke all on function public.puede_ver_codigos_de_diseno() from public, anon;
 grant execute on function public.puede_ver_codigos_de_diseno() to authenticated;
 
-alter policy ver_codigo_planos on public.codigo_planos
-  using ((select public.es_admin()) or (select public.tiene_permiso('diseno.codigos'))
-         or (select public.tiene_permiso('diseno.materiales'))
-         or (select public.tiene_permiso('codigos_internos.ver'))
-         or (select public.tiene_permiso('codigos_internos.seguimiento'))
-         or ((select public.tiene_permiso('codigos_internos.area')) and public.puede_hoja_de_area(area_id)));
-
 -- 2b. Las otras funciones de lectura que tienen su propia puerta ------------------------------------------
--- Tres funciones que lee la pantalla de un código repiten la lista de permisos de
+-- Dos funciones que lee la pantalla de un código repiten la lista de permisos de
 -- `puede_ver_codigos_de_diseno` en vez de llamarla (y sin los que se sumaron
--- después): `lo_que_debe_diseno` (migración 20261126910000), `codigos_internos_de_diseno`
--- (20261106100000, la lista de códigos) y `codigo_interno_planos` (20261015200000,
--- los planos vigentes: el número y el nombre, para decir de cuál sale un material).
--- A cada una se le agrega solo `diseno.materiales` sobre el texto que tiene la base,
--- sin reescribirla entera; si el texto no es el que se espera, se detiene.
+-- después): `codigos_internos_de_diseno` (20261106100000, la lista de códigos) y
+-- `codigo_interno_planos` (20261015200000, los planos vigentes: el número y el nombre,
+-- para decir de cuál sale un material). A cada una se le agrega solo `diseno.materiales`
+-- sobre el texto que tiene la base, sin reescribirla entera; si el texto no es el que se
+-- espera, se detiene. `lo_que_debe_diseno` NO se toca: lo que Diseño entrega (ficha,
+-- planos, DXF) no es del colaborador y la pantalla no se lo muestra.
 do $$
 declare
   v_def text;
@@ -120,10 +117,6 @@ declare
 begin
   for f in
     select * from (values
-      ('lo_que_debe_diseno',
-       $v$or public.tiene_permiso('codigos_internos.area')) then$v$,
-       $v$or public.tiene_permiso('codigos_internos.area')
-          or public.tiene_permiso('diseno.materiales')) then$v$),
       ('codigos_internos_de_diseno',
        $v$or public.tiene_permiso('codigos_internos.seguimiento')) then$v$,
        $v$or public.tiene_permiso('codigos_internos.seguimiento')

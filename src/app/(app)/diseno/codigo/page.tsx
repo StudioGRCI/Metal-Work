@@ -78,10 +78,12 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
 
   const [codigos, ordenes, debe] = await Promise.all([
     codigosDeDiseno(),
-    codigo === 'PLANTA' ? Promise.resolve([]) : ordenesDelCodigo(codigo),
+    // La OT y lo que Diseño entrega son de quien tiene `diseno.codigos`: el colaborador no lee
+    // la unidad ni el cliente, y la pantalla le diría «sin OT» de una unidad que sí la tiene.
+    codigo === 'PLANTA' || !completo ? Promise.resolve([]) : ordenesDelCodigo(codigo),
     // Si no se puede leer, la tarjeta lo dice: el resto del código sigue a la vista.
     // La oficina y «todos los activos» no son unidad: no se les pide nada.
-    !esUnidadDeDiseno(codigo)
+    !completo || !esUnidadDeDiseno(codigo)
       ? Promise.resolve('no-es-unidad' as const)
       : loQueDebeDiseno([codigo]).catch((e: unknown) => {
           console.error('[diseno/codigo] lo que debe Diseño:', e)
@@ -108,22 +110,26 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
         // El código lo elige la búsqueda: con otro, todo se monta de nuevo (X1).
         <DelDocumento documento={`codigo:${codigo}`}>
           <div className="space-y-5">
-            <OrdenesDelCodigo ordenes={ordenes} yo={perfil.id} puedeAdjuntar={completo} />
+            {completo && <OrdenesDelCodigo ordenes={ordenes} yo={perfil.id} puedeAdjuntar />}
 
-            <div className="grid grid-cols-3 gap-3">
-              <Indicador
-                titulo="Planos"
-                valor={String(resumen?.planos ?? 0)}
-                tono={(resumen?.planos_por_recibir ?? 0) > 0 ? 'aviso' : 'neutro'}
-                pie={(resumen?.planos_por_recibir ?? 0) > 0 ? `${resumen?.planos_por_recibir} por recibir` : 'Vigentes'}
-              />
+            <div className={completo ? 'grid grid-cols-3 gap-3' : 'grid grid-cols-1 gap-3'}>
+              {completo && (
+                <Indicador
+                  titulo="Planos"
+                  valor={String(resumen?.planos ?? 0)}
+                  tono={(resumen?.planos_por_recibir ?? 0) > 0 ? 'aviso' : 'neutro'}
+                  pie={(resumen?.planos_por_recibir ?? 0) > 0 ? `${resumen?.planos_por_recibir} por recibir` : 'Vigentes'}
+                />
+              )}
               <Indicador titulo="Materiales" valor={String(resumen?.materiales ?? 0)} pie="Líneas en la lista" />
-              <Indicador
-                titulo="Etapas"
-                valor={`${resumen?.etapas_terminadas ?? 0} de ${resumen?.etapas ?? 0}`}
-                tono={(resumen?.etapas_vencidas ?? 0) > 0 ? 'peligro' : 'neutro'}
-                pie={(resumen?.etapas_vencidas ?? 0) > 0 ? `${resumen?.etapas_vencidas} ${resumen?.etapas_vencidas === 1 ? 'vencida' : 'vencidas'}` : 'Terminadas'}
-              />
+              {completo && (
+                <Indicador
+                  titulo="Etapas"
+                  valor={`${resumen?.etapas_terminadas ?? 0} de ${resumen?.etapas ?? 0}`}
+                  tono={(resumen?.etapas_vencidas ?? 0) > 0 ? 'peligro' : 'neutro'}
+                  pie={(resumen?.etapas_vencidas ?? 0) > 0 ? `${resumen?.etapas_vencidas} ${resumen?.etapas_vencidas === 1 ? 'vencida' : 'vencidas'}` : 'Terminadas'}
+                />
+              )}
             </div>
 
             {debe !== 'no-es-unidad' && <TarjetaLoQueDebeDiseno d={debe === null ? null : debe.get(codigo)} />}
@@ -139,7 +145,7 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
               />
             )}
 
-            <Vista vista={vista} codigo={codigo} />
+            <Vista vista={vista} codigo={codigo} completo={completo} />
           </div>
         </DelDocumento>
       )}
@@ -221,8 +227,8 @@ function OrdenesDelCodigo({ ordenes, yo, puedeAdjuntar }: { ordenes: OrdenDelCod
 }
 
 /** Cada pestaña carga solo lo suyo. */
-async function Vista({ vista, codigo }: { vista: VistaDiseno; codigo: string }) {
-  if (vista === 'materiales') return <VistaMateriales codigo={codigo} />
+async function Vista({ vista, codigo, completo }: { vista: VistaDiseno; codigo: string; completo: boolean }) {
+  if (vista === 'materiales') return <VistaMateriales codigo={codigo} completo={completo} />
   if (vista === 'etapas') return <VistaEtapas codigo={codigo} />
   if (vista === 'dxf') return <VistaDxf codigo={codigo} />
   return <VistaPlanos codigo={codigo} />
@@ -311,13 +317,14 @@ async function VistaPlanos({ codigo }: { codigo: string }) {
   )
 }
 
-async function VistaMateriales({ codigo }: { codigo: string }) {
+async function VistaMateriales({ codigo, completo }: { codigo: string; completo: boolean }) {
   const [lineas, comparados, pedido, catalogo, planos] = await Promise.all([
     listaDeMateriales(codigo),
     materialesComparados(codigo),
     loPedidoDelCodigo(codigo),
     materialesParaElegir(),
-    planosDeCodigo(codigo),
+    // Sin el peso: es de la tabla de planos, que el colaborador no lee; la función da el número y el nombre.
+    planosDeCodigo(codigo, { conPeso: false }),
   ])
   const opciones = catalogo.map((m) => ({ valor: m.id, etiqueta: m.descripcion, detalle: [m.codigo, m.unidad].filter(Boolean).join(' · ') }))
   const planosVigentes = planos.filter((p) => !p.anulado_en).map((p) => ({ id: p.id, etiqueta: `${p.numero} · ${p.nombre} (${p.area})` }))
@@ -326,7 +333,7 @@ async function VistaMateriales({ codigo }: { codigo: string }) {
       <Tarjeta>
         <TarjetaCabecera
           titulo="Agregar a la lista"
-          ayuda="El material del catálogo, cuánto lleva la unidad y, si sale de uno, el plano. Si un material no está en el catálogo, dalo de alta en Materiales."
+          ayuda={`El material del catálogo, cuánto lleva la unidad y, si sale de uno, el plano. Si un material no está en el catálogo, ${completo ? 'dalo de alta en Materiales' : 'pídele al supervisor de Diseño que lo dé de alta'}.`}
         />
         <TarjetaCuerpo>
           <FormularioMaterial codigo={codigo} materiales={opciones} planos={planosVigentes} />

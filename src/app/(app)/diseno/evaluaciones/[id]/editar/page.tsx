@@ -43,7 +43,8 @@ export default async function PaginaCorregirEvaluacion({ params }: PageProps<'/d
               evaluado_nombre: e.evaluado_nombre,
               puesto: e.puesto,
               area_servicio: e.area_servicio,
-              evaluador_nombre: e.evaluador_nombre,
+              // El de la cuenta del puesto («DISEÑO METAL WORK») no es quien evalúa: se deja en blanco para escribirlo.
+              evaluador_nombre: e.evaluador_nombre === `${perfil.nombres} ${perfil.apellidos}`.trim() ? '' : e.evaluador_nombre,
               evaluador_cargo: e.evaluador_cargo,
               fecha_ingreso: e.fecha_ingreso,
               fecha_evaluacion: e.fecha_evaluacion,

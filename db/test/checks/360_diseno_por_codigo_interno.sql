@@ -289,7 +289,7 @@ select test.debe_fallar($q$delete from public.codigo_materiales where id = pg_te
 select pg_temp.como('comprador_log');
 set local role authenticated;
 select test.debe_fallar($q$select public.guardar_material_codigo(null, current_setting('prueba.codigo'), pg_temp.id('mat3'), 3, null, null)$q$,
-  'Logística no toca la lista de Diseño', 'diseno.codigos');
+  'Logística no toca la lista de Diseño', 'permiso');
 select test.afirmar((select count(*) from public.codigo_materiales) = 0, 'ni la ve');
 reset role;
 

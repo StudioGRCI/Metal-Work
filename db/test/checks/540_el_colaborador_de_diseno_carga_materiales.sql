@@ -20,6 +20,7 @@ select test.crear_usuario('Iván', 'Colaborador', 'qa-540-colab@demo.pe', 'DISEN
 select test.crear_usuario('Fiorella', 'Supervisora', 'qa-540-diseno@demo.pe', 'DISENO', :'sede_id') as diseno_id \gset
 select test.crear_usuario('Vera', 'Ventas', 'qa-540-ventas@demo.pe', 'VENDEDOR', :'sede_id') as ventas_id \gset
 select test.crear_usuario('Alma', 'Almacen', 'qa-540-almacen@demo.pe', 'ALMACENERO', :'sede_id') as almacen_id \gset
+select id as area_id from public.areas where codigo = 'MTZ' limit 1 \gset
 select id as material_id from public.materiales where activo order by codigo limit 1 \gset
 select id as otro_id from public.materiales where activo and id <> :'material_id' order by codigo limit 1 \gset
 select set_config('prueba.material', :'material_id', true);
@@ -44,7 +45,17 @@ select test.afirmar(
     where rp.permiso_codigo = 'diseno.materiales' and r.codigo in ('VENDEDOR', 'ALMACENERO', 'GERENTE', 'ADMINISTRACION')),
   'Ventas, Almacén, Gerencia y Administración no cargan la lista');
 
+-- El PDF del plano, como lo deja Storage al subirlo (antes de cambiar de rol).
+select gen_random_uuid() as plano_id, gen_random_uuid() as rev_id \gset
+insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+values ('planos-codigo', :'plano_id' || '/' || :'rev_id' || '.pdf', :'diseno_id', :'diseno_id',
+        jsonb_build_object('mimetype', 'application/pdf', 'size', 81234));
+
 set local role authenticated;
+
+-- El supervisor sube un plano al código: el colaborador solo podrá leer su número y nombre.
+select test.como_usuario(:'diseno_id');
+select public.registrar_plano_codigo(:'plano_id', :'rev_id', 'PLA_540_26', '540', 'Plano de prueba', :'area_id', null, 'plano540.pdf', 10);
 
 -- El colaborador: agrega, corrige, quita y lee.
 select test.como_usuario(:'colab_id');
@@ -61,19 +72,22 @@ select test.afirmar(
 select test.afirmar(
   (select count(*) >= 1 from public.codigo_interno_materiales_comparados('PLA_540_26')),
   'el colaborador lee la lista contra lo comprado y lo salido');
-select test.afirmar(
-  exists (select 1 from public.lo_que_debe_diseno(array['PLA_540_26']) where materiales = 1),
-  'el colaborador lee «lo que Diseño entrega» del código: un material en la lista');
+select test.debe_fallar(
+  $$select * from public.lo_que_debe_diseno(array['PLA_540_26'])$$,
+  'el colaborador no lee «lo que Diseño entrega»: esa tarjeta es del supervisor', 'permiso');
 -- Las lecturas que la pantalla del código le pide, cada una con su propia puerta.
 select test.afirmar(
   exists (select 1 from public.codigos_internos_de_diseno() where codigo = 'PLA_540_26'),
   'el colaborador lee la lista de códigos de Diseño, con el suyo');
 select test.afirmar(
-  (select count(*) >= 0 from public.codigo_interno_planos('PLA_540_26')),
-  'el colaborador lee los planos vigentes del código (para decir de cuál sale un material)');
+  (select count(*) = 1 from public.codigo_interno_planos('PLA_540_26') where numero = '540'),
+  'el colaborador lee el número y el nombre de los planos vigentes (para decir de cuál sale un material)');
+select test.afirmar((select count(*) = 0 from public.codigo_planos), 'pero no lee la tabla de planos');
+select test.afirmar((select count(*) = 0 from public.codigo_plano_revisiones), 'ni sus revisiones, de las que cuelga el PDF del plano en Storage');
+select test.afirmar(
+  (select count(*) = 0 from storage.objects where bucket_id = 'planos-codigo' and name like :'plano_id' || '/%'),
+  'ni el PDF del plano en Storage');
 select test.afirmar(not public.puede_ver_dxf(), 'el colaborador no ve los DXF');
--- Si la base la rechazara, el check se detendría aquí.
-select count(*) from public.ordenes_de_codigo_interno('PLA_540_26');
 -- Lo que no es suyo sigue cerrado.
 select test.debe_fallar(
   $$select public.registrar_plano_codigo(gen_random_uuid(), gen_random_uuid(), 'PLA_540_26', '1', 'Plano', gen_random_uuid(), null, 'plano.pdf', null)$$,

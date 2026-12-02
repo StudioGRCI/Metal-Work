@@ -1201,7 +1201,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // Desde el 2026-12-02 (observaciones de Diseño): carga la lista de materiales de cada
       // unidad —contra lo comprado y lo salido—, y consulta el catálogo para saber qué hay.
       { titulo: 'Material', rutas: ['/diseno/materiales', '/requerimientos', '/almacen/stock'] },
-      { titulo: 'Catálogo', consulta: true, rutas: ['/materiales'] },
+      { titulo: 'Consultas', consulta: true, pliegue: 'abierto', rutas: ['/materiales'] },
     ],
     telefono: ['/diseno/informe-semanal', '/ordenes', '/requerimientos', '/'],
   },
