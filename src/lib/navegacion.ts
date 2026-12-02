@@ -1062,8 +1062,9 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // Gerencia los consulta, sin registrar. Gastos del mes y Gasto operativo van en
       // Contabilidad aunque ese puesto no las abre (las lleva Administración): Gerencia
       // las tenía en Finanzas y no son de Tesorería; lo confirma DKS en el PR.
-      // Con este grupo más, a 760 px de alto el final del menú (SSOMA y Calidad) se
-      // alcanza deslizándolo: ya pasaba 15 px en main (650 de 635).
+      // Con este grupo más el menú sumaba 32 px (682 de 635 a 760 px de alto); para
+      // que entre, la cabecera plegada mide 24 px con ratón (era 28; con el dedo, 44):
+      // queda en 642, por debajo de los 650 que ya medía en main.
       {
         titulo: 'Contabilidad',
         consulta: true,
@@ -1099,8 +1100,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       },
       // Los reportes de seguridad, las charlas (Plan 15) y las inspecciones de calidad (A.1),
       // en consulta: no registra ni anula. Van en un mismo grupo porque un grupo
-      // más no entra en un monitor de 1440 × 760 (ver Almacén, con Averías); desde el
-      // 2026-12-02, con Contabilidad y Tesorería por separado, el final se desliza.
+      // más no entra en un monitor de 1440 × 760 (ver Almacén, con Averías).
       { titulo: 'SSOMA y Calidad', consulta: true, rutas: ['/ssoma', '/ssoma/charlas', '/ssoma/inspecciones', '/ssoma/epp', '/calidad'] },
     ],
     // «Por decidir» en lugar de «Aprobar»: lo eligió DKS el 2026-11-26 (plan 12, entrega 12.1).
