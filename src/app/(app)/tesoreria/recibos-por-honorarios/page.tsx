@@ -10,6 +10,7 @@ import { SinDatos } from '@/components/ui/tabla'
 import { cajaDeLosPagos, cuentasParaPagar, type CajaDelPago } from '@/lib/datos/caja'
 import { recibosParaTesoreria, type ReciboParaPagar } from '@/lib/datos/subcontratos'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
+import { llevaElTipoSubcontrato, rutaDelSubcontratoParaQuien, tipoDeSubcontrato } from '@/lib/dominio/subcontratos'
 import { resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -62,7 +63,7 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
         descripcion={resumen && <span data-total-por-pagar>Por pagar: {resumen}, por su neto.</span>}
         ayuda={
           paga
-            ? 'Los recibos de los subcontratos que sube Administración. Paga el neto —el bruto menos la retención, si la lleva— a la cuenta del subcontratista y adjunta el voucher: Administración lo ve en el subcontrato.'
+            ? 'Los recibos de los subcontratos que suben Administración y, los de mano de obra, Recursos Humanos. Paga el neto —el bruto menos la retención, si la lleva— a la cuenta del subcontratista y adjunta el voucher: quien subió el recibo lo ve en el subcontrato.'
             : 'Los recibos de los subcontratos, con su retención y lo que Tesorería pagó.'
         }
         migas={[{ titulo: 'Tesorería' }, { titulo: 'Recibos por honorarios' }]}
@@ -131,10 +132,18 @@ function Fila({
           </p>
           {sc && (
             <p className="text-xs text-texto-suave">
-              <Link href={`/subcontratos/${sc.id}`} className="tabular text-acento hover:underline">
+              <Link href={`${rutaDelSubcontratoParaQuien(tipoDeSubcontrato(sc.tipo), false)}/${sc.id}`} className="tabular text-acento hover:underline">
                 {sc.numero}
               </Link>{' '}
               · <span className="tabular font-medium text-texto" data-codigo>{sc.codigo_interno}</span>
+              {sc.tipo === 'MANO_OBRA' && (
+                <>
+                  {' · '}
+                  <Insignia tono="neutro" data-tipo="MANO_OBRA">
+                    Mano de obra
+                  </Insignia>
+                </>
+              )}
               {r.concepto && ` · ${r.concepto}`}
             </p>
           )}
@@ -197,6 +206,7 @@ function Fila({
               fechaEmision: r.fecha_emision,
               neto: r.monto_neto,
               moneda: r.moneda,
+              llevaElSubcontrato: llevaElTipoSubcontrato(tipoDeSubcontrato(sc?.tipo)),
             }}
           />
         )}

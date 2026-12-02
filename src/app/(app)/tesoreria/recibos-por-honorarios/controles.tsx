@@ -38,6 +38,8 @@ type ReciboAPagar = {
   fechaEmision: string
   neto: number
   moneda: 'PEN' | 'USD'
+  /** Quien lleva el subcontrato y recibe el aviso del pago. */
+  llevaElSubcontrato: string
 }
 
 /**
@@ -74,7 +76,7 @@ export function PagarRecibo({ recibo, hoy, cuentas }: { recibo: ReciboAPagar; ho
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Pagar el recibo ${recibo.numero}`}
-        descripcion={`${recibo.subcontratista}: se paga el neto, ${moneda(recibo.neto, recibo.moneda)}. Administración recibe el aviso y ve el voucher.`}
+        descripcion={`${recibo.subcontratista}: se paga el neto, ${moneda(recibo.neto, recibo.moneda)}. ${recibo.llevaElSubcontrato} recibe el aviso y ve el voucher.`}
         ancho="sm"
       >
         <EnvioAnterior texto={pago.anterior} />

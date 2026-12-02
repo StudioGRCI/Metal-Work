@@ -705,6 +705,10 @@ export const NAVEGACION = [
       { titulo: 'Planilla diaria', ruta: '/planilla-diaria', icono: Banknote, permiso: ['planilla_diaria.preparar', 'planilla_diaria.ver'], descripcion: 'Las horas validadas que se pagan, enviadas a Tesorería', disponible: true },
       { titulo: 'Costeo por código', ruta: '/rrhh/costeo', icono: Calculator, permiso: 'rrhh.personal', descripcion: 'Horas de cada persona por código interno y lo que cuestan', disponible: true },
       { titulo: 'Pagos de la oficina', ruta: '/rrhh/pagos-oficina', icono: Wallet, permiso: 'rrhh.personal', descripcion: 'Lo que se le paga a cada persona de la oficina, semana, quincena o mes', disponible: true },
+      // Los soldadores y demás oficios que el taller contrata por fuera para producción
+      // (StudioGRCI, 2026-12-01, migración 20261201500000): RR. HH. los registra por
+      // código interno y área y sube sus recibos; Producción reporta su avance.
+      { titulo: 'Subcontratos', ruta: '/rrhh/subcontratos', icono: Handshake, permiso: 'subcontratos.mano_obra', descripcion: 'Soldadores y demás oficios contratados por fuera: su padrón, su subcontrato por código interno y área, su avance y sus recibos', disponible: true },
       { titulo: 'Observaciones', ruta: '/rrhh/observaciones', icono: MessageSquareWarning, permiso: ['rrhh.personal', 'asistencia.ver'], descripcion: 'Observaciones, amonestaciones y suspensiones del personal', disponible: true },
       // Las funciones (MOF) y los objetivos mensuales de cada área (informes mensuales,
       // entrega 1, migración 20261201200000): los registra RR. HH.; Gerencia consulta.
@@ -1224,7 +1228,9 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   // (2026-10-15).
   RECURSOS_HUMANOS: {
     grupos: [
-      { titulo: 'Recursos Humanos', rutas: ['/reportes-diarios', '/rrhh/horas-extras', '/planilla-diaria'] },
+      // Los subcontratos de mano de obra (soldadores y demás oficios) son trabajo de todos los días: alta,
+      // recibos y avance; no de fin de mes, así que no van en el grupo plegado.
+      { titulo: 'Recursos Humanos', rutas: ['/reportes-diarios', '/rrhh/horas-extras', '/planilla-diaria', '/rrhh/subcontratos'] },
       // Los tiempos de entrega por código, que RR. HH. lleva con el personal (DKS, 2026-11-25).
       { titulo: 'Entregas', rutas: ['/rrhh/tiempos-de-entrega'] },
       {
@@ -1564,6 +1570,7 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/proveedores', corto: 'Proveedores' },
   { ruta: '/subcontratos', corto: 'Subcontratos' },
   { ruta: '/subcontratos/area', corto: 'Subcontratos' },
+  { ruta: '/rrhh/subcontratos', corto: 'Mano de obra' },
   { ruta: '/tesoreria/recibos-por-honorarios', corto: 'Honorarios' },
   { ruta: '/tesoreria/caja-diaria', corto: 'Caja' },
   // Al final: así no le quita la pestaña a nadie que no tenga menú propio.

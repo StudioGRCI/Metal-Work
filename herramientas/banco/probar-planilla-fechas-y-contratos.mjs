@@ -282,7 +282,7 @@ try {
     comprobar(texto.includes(`Real: ${dd(sumarDias(hoy, -8))}`) && texto.includes(`Real: ${dd(hoy)}`), `la pantalla las muestra: «${texto.slice(0, 220)}»`)
     comprobar((await item.getByRole('button', { name: /Corregir fechas reales/ }).count()) === 1, 'el botón pasa a «Corregir fechas reales»')
     const plazo = limpio(await item.locator('[data-plazo]').innerText().catch(() => ''))
-    comprobar(plazo.includes('falta que Administración lo cierre'), `el plazo deja de contar y dice quién sigue: «${plazo}»`)
+    comprobar(plazo.includes('falta que Administración o Recursos Humanos lo cierre'), `el plazo deja de contar y dice quién sigue: «${plazo}»`)
     await pagina.screenshot({ path: join(CAPTURAS, 'contratos-03-supervisor.png'), fullPage: true })
     comprobar(errores.length === 0, `Supervisión de Maestranza, sin errores de consola (${errores.join(' | ')})`)
     await contexto.close()

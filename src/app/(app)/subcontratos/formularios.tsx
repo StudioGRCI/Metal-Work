@@ -1,6 +1,6 @@
 'use client'
 
-import { Pencil, Plus, UserPlus } from 'lucide-react'
+import { ArrowRightLeft, Pencil, Plus, UserPlus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
@@ -18,11 +18,18 @@ import type { Subcontratista } from '@/lib/datos/subcontratos'
 import { problemaDeContrato } from '@/lib/dominio/contratos'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import type { CodigoParaElegir } from '@/lib/dominio/codigos-internos'
-import { AREAS_SUBCONTRATO, AYUDA_AREA_SUBCONTRATO, BUCKET_SUBCONTRATOS } from '@/lib/dominio/subcontratos'
+import {
+  AREAS_SUBCONTRATO,
+  AYUDA_AREA_SUBCONTRATO,
+  BUCKET_SUBCONTRATOS,
+  rutaDelTipoSubcontrato,
+  type TipoSubcontrato,
+} from '@/lib/dominio/subcontratos'
 import { BANCOS_SUGERIDOS, rucEsValido } from '@/lib/dominio/proveedores'
+import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { navegarSiEsDeLaPestana, pasoTrasLoQueQuedo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 
-import { adjuntarContratoSubcontrato, guardarSubcontratista, registrarSubcontrato } from './acciones'
+import { adjuntarContratoSubcontrato, guardarSubcontratista, pasarSubcontratista, registrarSubcontrato } from './acciones'
 
 /** El código interno con el buscador de todos los formularios: por el código, la placa o la marca. */
 export function CampoCodigoInterno({ id, codigos, valor }: { id: string; codigos: CodigoParaElegir[] | null; valor?: string }) {
@@ -59,7 +66,16 @@ export function CampoAreaSubcontrato({ id, valor, opcional = false }: { id: stri
  * trabajo y cuánto se pactó, y su contrato si ya lo tienen. El número SC-… lo pone la
  * base; al salir bien se abre el subcontrato para subirle sus recibos.
  */
-export function NuevoSubcontrato({ subcontratistas, codigos }: { subcontratistas: Subcontratista[]; codigos: CodigoParaElegir[] | null }) {
+export function NuevoSubcontrato({
+  subcontratistas,
+  codigos,
+  tipo = 'OTRO',
+}: {
+  subcontratistas: Subcontratista[]
+  codigos: CodigoParaElegir[] | null
+  /** De mano de obra (RR. HH.) o de otros terceros (Administración): lo guarda la base y no cambia. */
+  tipo?: TipoSubcontrato
+}) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   // Los ids del subcontrato y de su contrato viven aquí, fuera del formulario que
@@ -87,8 +103,12 @@ export function NuevoSubcontrato({ subcontratistas, codigos }: { subcontratistas
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
-        titulo="Nuevo subcontrato"
-        descripcion="Un trabajo que se le encarga a una persona de fuera y que cobra con recibos por honorarios. El número SC-… lo pone el sistema."
+        titulo={tipo === 'MANO_OBRA' ? 'Nuevo subcontrato de mano de obra' : 'Nuevo subcontrato'}
+        descripcion={
+          tipo === 'MANO_OBRA'
+            ? 'Un oficio que se contrata por fuera para producción (soldador y demás), por código interno y área. Cobra con recibos por honorarios. El número SC-… lo pone el sistema.'
+            : 'Un trabajo que se le encarga a una persona de fuera y que cobra con recibos por honorarios. El número SC-… lo pone el sistema.'
+        }
         ancho="lg"
       >
         <EnvioAnterior texto={subcontrato.anterior} />
@@ -97,6 +117,7 @@ export function NuevoSubcontrato({ subcontratistas, codigos }: { subcontratistas
             key={vez}
             id={subcontrato.id}
             idContrato={contrato.id}
+            tipo={tipo}
             alSalir={() => {
               subcontrato.salio()
               contrato.salio()
@@ -118,6 +139,7 @@ export function NuevoSubcontrato({ subcontratistas, codigos }: { subcontratistas
 function FormularioSubcontrato({
   id,
   idContrato,
+  tipo,
   alSalir,
   alTerminar,
   subcontratistas,
@@ -127,6 +149,7 @@ function FormularioSubcontrato({
   /** Un reintento manda el mismo y la base no registra otro. */
   id: string
   idContrato: string
+  tipo: TipoSubcontrato
   /** Al enviar: los ids salieron con este envío. */
   alSalir: () => void
   /** Con el ok, o cuando la base dice que ya quedó: el próximo es otro. */
@@ -171,7 +194,7 @@ function FormularioSubcontrato({
       alTerminar()
       // Si la persona ya está en otra cosa (otra ventana, el menú), no se la lleva: se dice arriba.
       const pendiente = Boolean(r.datos?.contratoPendiente)
-      navegarSiEsDeLaPestana(router, `/subcontratos/${id}${pendiente ? '?contrato=pendiente' : ''}`, desde, {
+      navegarSiEsDeLaPestana(router, `${rutaDelTipoSubcontrato(tipo)}/${id}${pendiente ? '?contrato=pendiente' : ''}`, desde, {
         dice: pendiente ? 'El subcontrato quedó registrado, pero su contrato no se adjuntó.' : 'El subcontrato quedó registrado.',
         enlace: pendiente ? 'Adjuntarlo en el subcontrato' : 'Ver el subcontrato',
       })
@@ -201,6 +224,7 @@ function FormularioSubcontrato({
   return (
     <form onSubmit={alEnviar} className="space-y-4">
       <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="tipo" value={tipo} />
       <Campo etiqueta="Subcontratista" htmlFor="sc-subcontratista" requerido ayuda="Quien emite los recibos. Si no está, dalo de alta en «Subcontratistas».">
         <SeleccionBuscable
           id="sc-subcontratista"
@@ -220,7 +244,11 @@ function FormularioSubcontrato({
           minLength={10}
           maxLength={1000}
           rows={3}
-          placeholder="Por ejemplo: instalación eléctrica del furgón, con el material que entrega Metal Work."
+          placeholder={
+            tipo === 'MANO_OBRA'
+              ? 'Por ejemplo: soldadura de la tolva y los refuerzos del piso, con el material que entrega Metal Work.'
+              : 'Por ejemplo: instalación eléctrica del furgón, con el material que entrega Metal Work.'
+          }
         />
       </Campo>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -249,7 +277,7 @@ function FormularioSubcontrato({
 }
 
 /** Dar de alta a un subcontratista, o corregirlo y darlo de baja si ya está en el padrón. */
-export function FormularioSubcontratista({ subcontratista }: { subcontratista?: Subcontratista }) {
+export function FormularioSubcontratista({ subcontratista, tipo = 'OTRO' }: { subcontratista?: Subcontratista; tipo?: TipoSubcontrato }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   const nuevo = !subcontratista
@@ -286,16 +314,20 @@ export function FormularioSubcontratista({ subcontratista }: { subcontratista?: 
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={nuevo ? 'Nuevo subcontratista' : `Corregir a ${subcontratista.nombre}`}
-        descripcion="La persona natural que emite los recibos por honorarios, con la cuenta donde Tesorería le paga."
+        descripcion={
+          (subcontratista?.tipo ?? tipo) === 'MANO_OBRA'
+            ? 'El soldador u otro oficio que emite los recibos por honorarios: persona natural, con la cuenta donde Tesorería le paga.'
+            : 'La persona natural que emite los recibos por honorarios, con la cuenta donde Tesorería le paga.'
+        }
         ancho="md"
       >
-        <DatosSubcontratista key={vez} subcontratista={subcontratista} alTerminar={() => setAbierta(false)} />
+        <DatosSubcontratista key={vez} subcontratista={subcontratista} tipo={subcontratista?.tipo ?? tipo} alTerminar={() => setAbierta(false)} />
       </Ventana>
     </>
   )
 }
 
-function DatosSubcontratista({ subcontratista: s, alTerminar }: { subcontratista?: Subcontratista; alTerminar: () => void }) {
+function DatosSubcontratista({ subcontratista: s, tipo, alTerminar }: { subcontratista?: Subcontratista; tipo: TipoSubcontrato; alTerminar: () => void }) {
   const [id] = useState(() => s?.id ?? crypto.randomUUID())
   const [ruc, setRuc] = useState(s?.ruc ?? '')
   // Con `s` corrige la fila que la lista muestra: se cierra con la lista ya al
@@ -315,6 +347,7 @@ function DatosSubcontratista({ subcontratista: s, alTerminar }: { subcontratista
   return (
     <form onSubmit={alEnviar} className="space-y-4">
       <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="tipo" value={tipo} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo etiqueta="RUC" htmlFor={`${prefijo}-ruc`} requerido error={avisoRuc ?? undefined}>
           <Entrada
@@ -378,6 +411,83 @@ function DatosSubcontratista({ subcontratista: s, alTerminar }: { subcontratista
           {s ? 'Guardar' : 'Dar de alta'}
         </Boton>
       </div>
+    </form>
+  )
+}
+
+const CLAVE_DEL_PASE = 'subcontratos-pase-de-oficina'
+
+/** Dice a quién se pasó, cuando su fila ya salió del padrón. Siempre puesto: lo que nace con su texto no se anuncia. */
+export function AvisoDelPase() {
+  const [texto] = useEstadoCompartido<string>(CLAVE_DEL_PASE, '')
+  return (
+    <p role="status" data-aviso-pase className={texto ? 'mb-4 rounded-[var(--radius-base)] border bg-exito-suave px-3 py-2 text-sm text-texto' : 'sr-only'}>
+      {texto}
+    </p>
+  )
+}
+
+/**
+ * Pasar al subcontratista a la otra oficina (Administración ↔ Recursos Humanos),
+ * con su motivo. Los soldadores que ya estaban en el padrón de Administración
+ * quedaron como «otro»: así los pasa Administración a RR. HH. a mano. Lo hace
+ * quien lo lleva hoy.
+ */
+export function PasarDeOficina({ subcontratista: s }: { subcontratista: Subcontratista }) {
+  const [abierta, setAbierta] = useState(false)
+  const [vez, setVez] = useState(0)
+  const destino: TipoSubcontrato = s.tipo === 'MANO_OBRA' ? 'OTRO' : 'MANO_OBRA'
+  const aDonde = destino === 'MANO_OBRA' ? 'Recursos Humanos' : 'Administración'
+  const corto = destino === 'MANO_OBRA' ? 'RR. HH.' : aDonde
+  return (
+    <>
+      <Boton
+        type="button"
+        variante="fantasma"
+        tamano="sm"
+        onClick={() => {
+          setVez((v) => v + 1)
+          setAbierta(true)
+        }}
+        aria-label={`Pasar a ${corto}: ${s.nombre}`}
+        data-pasar={destino}
+      >
+        <ArrowRightLeft aria-hidden className="size-4" />
+        Pasar a {corto}
+      </Boton>
+      <Ventana
+        abierta={abierta}
+        alCerrar={() => setAbierta(false)}
+        titulo={`Pasar a ${s.nombre} a ${aDonde}`}
+        descripcion={`Pasa él y sus subcontratos vigentes o terminados a ${aDonde}, que los lleva desde ahora: sus recibos y pagos van con ellos. Los anulados se quedan donde estaban, como evidencia.`}
+        ancho="md"
+      >
+        <DatosDelPase key={vez} subcontratista={s} destino={destino} aDonde={aDonde} alTerminar={() => setAbierta(false)} />
+      </Ventana>
+    </>
+  )
+}
+
+function DatosDelPase({ subcontratista: s, destino, aDonde, alTerminar }: { subcontratista: Subcontratista; destino: TipoSubcontrato; aDonde: string; alTerminar: () => void }) {
+  // Lo pasado sale de esta lista: se cierra con la lista ya al día (`corrige`).
+  // La fila pasada sale de la lista: el aviso vive aparte (`AvisoDelPase`), que sigue montado.
+  const [, decir] = useEstadoCompartido<string>(CLAVE_DEL_PASE, '')
+  const { alEnviar, enviando, error } = useEnvio(
+    pasarSubcontratista,
+    () => {
+      decir(`${s.nombre} pasó a ${aDonde}, con sus subcontratos vigentes y terminados.`)
+      alTerminar()
+    },
+    { corrige: true },
+  )
+  return (
+    <form onSubmit={alEnviar} className="space-y-4">
+      <input type="hidden" name="id" value={s.id} />
+      <input type="hidden" name="tipo" value={destino} />
+      <Campo etiqueta="Motivo" htmlFor={`pasar-${s.id}`} requerido ayuda={`Se le avisa a ${aDonde}.`}>
+        <AreaTexto id={`pasar-${s.id}`} name="motivo" required minLength={10} maxLength={500} />
+      </Campo>
+      <PieDeVentana error={error} enviando={enviando} alCancelar={alTerminar} texto={`Pasar a ${aDonde}`} />
     </form>
   )
 }

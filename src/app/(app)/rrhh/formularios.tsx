@@ -13,7 +13,7 @@ import { crearPlanilla, agregarPersona, cerrarPlanilla, quitarPersona } from './
 export function NuevaPlanilla() {
   const {alEnviar,enviando,error,resultado}=useEnvio(crearPlanilla)
   return <form onSubmit={alEnviar} className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
-    <Campo etiqueta="Tipo" htmlFor="pl-tipo"><Seleccion id="pl-tipo" name="tipo"><option value="TALLER">Taller</option><option value="ADMINISTRATIVA">Administrativa</option><option value="SUBCONTRATOS">Subcontratos</option></Seleccion></Campo>
+    <Campo etiqueta="Tipo" htmlFor="pl-tipo" ayuda="La de Subcontratos queda solo como registro. A los soldadores y demás oficios subcontratados se les lleva en Subcontratos de mano de obra, con su código interno y sus recibos."><Seleccion id="pl-tipo" name="tipo"><option value="TALLER">Taller</option><option value="ADMINISTRATIVA">Administrativa</option><option value="SUBCONTRATOS">Subcontratos</option></Seleccion></Campo>
     <Campo etiqueta="Primer día del mes" htmlFor="pl-periodo" requerido><Entrada id="pl-periodo" name="periodo" type="date" required /></Campo>
     <Campo etiqueta="Moneda" htmlFor="pl-moneda"><Seleccion id="pl-moneda" name="moneda"><option value="PEN">Soles</option><option value="USD">Dólares</option></Seleccion></Campo>
     <input type="hidden" name="observacion" value="" /><Boton type="submit" cargando={enviando}>Crear planilla</Boton>
