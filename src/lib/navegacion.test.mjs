@@ -32,7 +32,7 @@ test('Gerencia ve por área las 57 pantallas que su permiso le abre, cada una un
   const grupos = menuDe(GERENCIA, false, 'GERENTE')
   assert.deepEqual(grupos.map((g) => g.titulo), [
     'Principal', 'Por aprobar', 'Ventas', 'Diseño e Ingeniería', 'Requerimientos', 'Almacén', 'Logística', 'Administración',
-    'Finanzas', 'Recursos Humanos', 'SSOMA y Calidad',
+    'Contabilidad', 'Tesorería', 'Recursos Humanos', 'SSOMA y Calidad',
   ])
   const todas = rutas(grupos)
   // 49 en main el 2026-11-26 (con Averías), más Por decidir (plan 12, entrega 12.1), el Control de compras de Almacén,
@@ -41,6 +41,14 @@ test('Gerencia ve por área las 57 pantallas que su permiso le abre, cada una un
   // las inspecciones de seguridad (plan 15, entrega 15.4) y el EPP por persona (plan 15, entrega 15.5).
   assert.equal(todas.length, 57)
   assert.equal(new Set(todas).size, 57)
+  // «Finanzas» se partió (Gerencia, 2026-12-02): Contabilidad con lo suyo y Tesorería con lo suyo, sin repetir ni perder ninguna.
+  assert.ok(!grupos.some((g) => g.titulo === 'Finanzas'))
+  assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Contabilidad')), [
+    '/adquisiciones', '/contabilidad/facturacion', '/tesoreria/tipo-de-cambio', '/costos/gastos-generales',
+  ])
+  assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Tesorería')), [
+    '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/tesoreria/pagos-de-servicio', '/tesoreria/recibos-por-honorarios', '/tesoreria/caja-diaria',
+  ])
   // Los trámites, con lo que consulta de Administración: un grupo más no entraba en el monitor.
   assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Administración')), ['/subcontratos', '/tramites'])
   // Los reclamos de garantía, en lo que consulta de Ventas: un grupo más no entraba en el monitor.
@@ -90,7 +98,7 @@ test('lo que Gerencia consulta no es su trabajo; lo que ya tenía en su menú, s
   assert.ok(rutasDeTrabajo(GERENCIA, false, 'GERENTE').has('/ordenes'))
   assert.deepEqual(rutas(modulosDelInicio(GERENCIA, false, 'GERENTE')), [
     '/', '/codigos-internos', '/por-decidir', '/cotizaciones/pdf', '/ordenes', '/compras/aprobacion', '/reportes-diarios', '/avance/trabajos',
-    '/tramites', '/adquisiciones', '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/costos/gastos-generales', '/rrhh/tiempos-de-entrega',
+    '/tramites', '/adquisiciones', '/costos/gastos-generales', '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/rrhh/tiempos-de-entrega',
   ])
   assert.deepEqual(pestanasDe(GERENCIA, false, 'GERENTE').map((p) => p.ruta), [
     '/codigos-internos', '/cotizaciones/pdf', '/por-decidir', '/reportes-diarios',
@@ -132,7 +140,7 @@ test('en Gerencia, lo que espera su visto va siempre abierto y cada área nace p
     [
       ['Principal', 'fijo'], ['Por aprobar', 'fijo'], ['Ventas', 'plegado'], ['Diseño e Ingeniería', 'plegado'], ['Requerimientos', 'plegado'],
       ['Almacén', 'plegado'],
-      ['Logística', 'plegado'], ['Administración', 'plegado'], ['Finanzas', 'plegado'], ['Recursos Humanos', 'plegado'],
+      ['Logística', 'plegado'], ['Administración', 'plegado'], ['Contabilidad', 'plegado'], ['Tesorería', 'plegado'], ['Recursos Humanos', 'plegado'],
       ['SSOMA y Calidad', 'plegado'],
     ],
   )
@@ -257,7 +265,7 @@ test('los trámites: el Tramitador los lleva, Gerencia aprueba su anulación, Ad
 
 test('el gasto operativo: Gerencia y Administración ven todas las áreas, el supervisor y Mantenimiento la suya; los demás no', () => {
   const menu = (rol, permisos) => rutas(menuDe(permisos, false, rol))
-  assert.ok(menu('GERENTE', [...GERENCIA, 'gasto_operativo.ver']).includes('/gasto-operativo'), 'Gerencia, en Finanzas')
+  assert.ok(menu('GERENTE', [...GERENCIA, 'gasto_operativo.ver']).includes('/gasto-operativo'), 'Gerencia, en Contabilidad')
   assert.ok(menu('ADMINISTRACION', ['cotizaciones.ver_aprobadas', 'costos.ver', 'gasto_operativo.ver']).includes('/gasto-operativo'), 'Administración')
   const supervisor = menu('SUPERVISOR', ['reporte_diario.registrar', 'requerimientos.ver', 'requerimientos.area', 'gasto_operativo.area'])
   assert.equal(supervisor[supervisor.indexOf('/requerimientos') + 1], '/gasto-operativo', 'el supervisor, después de sus RQ')

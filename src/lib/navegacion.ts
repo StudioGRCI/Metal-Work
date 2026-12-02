@@ -144,7 +144,7 @@ export const cookieDelMenu = (rol: string) => `mw-menu-${rol.toLowerCase()}`
  * El catálogo de módulos, agrupado por el área que los lleva y con las áreas en
  * el orden del circuito: Ventas cotiza → Gerencia aprueba → Diseño desglosa →
  * Requerimientos pide → Almacén revisa → Logística compra → el taller reporta →
- * Finanzas y RR. HH. pagan.
+ * Contabilidad, Tesorería y RR. HH. pagan.
  *
  * No es el menú de nadie en particular: cada puesto ve el suyo, en el orden de
  * su trabajo (`MENU_POR_PUESTO`, más abajo). Este catálogo completo, filtrado
@@ -588,7 +588,7 @@ export const NAVEGACION = [
   },
   // Los trabajos que se le encargan a una persona de fuera, por código interno:
   // Administración los registra y sube sus recibos por honorarios, que paga
-  // Tesorería (está en Finanzas, con su permiso).
+  // Tesorería (está en su grupo, con su permiso).
   {
     titulo: 'Administración',
     items: [
@@ -616,11 +616,11 @@ export const NAVEGACION = [
   },
   // La factura de venta cuelga del código interno (migración 20261015124000):
   // Contabilidad registra la factura de la cotización aprobada y Tesorería la
-  // cobra con su voucher. Tesorería trabaja en cuatro: Adquisiciones (todo lo
-  // comprado, por factura), Cuentas por cobrar, Cuentas por pagar y Pagos de
-  // servicio.
+  // cobra con su voucher. Desde el 2026-12-02 (Gerencia: «lo que tiene como
+  // finanzas, por contabilidad sus cosas y por tesorería las suyas») ya no hay
+  // un área «Finanzas»: son dos grupos, cada uno con lo que trabaja ese puesto.
   {
-    titulo: 'Finanzas',
+    titulo: 'Contabilidad',
     items: [
       { titulo: 'Facturación', ruta: '/contabilidad/facturacion', icono: ReceiptText, permiso: 'contabilidad.facturar', lectura: 'cotizaciones.ver_aprobadas', descripcion: 'Las cotizaciones aprobadas, por código interno: registrar su factura', disponible: true },
       // Contabilidad responde por la detracción de cada orden de servicio.
@@ -633,31 +633,6 @@ export const NAVEGACION = [
         disponible: true,
       },
       { titulo: 'Adquisiciones', ruta: '/adquisiciones', icono: Receipt, permiso: 'adquisiciones.ver', descripcion: 'Cada OC y OS de su RQ a su pago, con sus documentos; y cada factura con sus OC', disponible: true },
-      { titulo: 'Cuentas por cobrar', ruta: '/tesoreria/por-cobrar', icono: HandCoins, permiso: 'tesoreria.ver_documentos', descripcion: 'Las facturas de venta por código interno, cobradas con su voucher', disponible: true },
-      { titulo: 'Cuentas por pagar', ruta: '/tesoreria/por-pagar', icono: CreditCard, permiso: 'tesoreria.ver_documentos', descripcion: 'Las facturas de compra, al contado o a crédito, pagadas con su voucher', disponible: true },
-      { titulo: 'Pagos de servicio', ruta: '/tesoreria/pagos-de-servicio', icono: BanknoteArrowUp, permiso: ['tesoreria.pagar_servicios', 'tesoreria.ver_documentos'], descripcion: 'Las órdenes de servicio aprobadas, pagadas al proveedor con su voucher', disponible: true },
-      // La paga Tesorería; la arma RR. HH. (está también en su grupo, con su permiso).
-      { titulo: 'Planilla diaria', ruta: '/planilla-diaria', icono: Banknote, permiso: 'planilla_diaria.pagar', descripcion: 'Pagar a cada persona a su cuenta, con comprobante y boleta', disponible: true },
-      // Los sube Administración contra cada subcontrato; Contabilidad los consulta por la retención.
-      {
-        titulo: 'Recibos por honorarios',
-        ruta: '/tesoreria/recibos-por-honorarios',
-        icono: ScrollText,
-        permiso: ['subcontratos.pagar', 'subcontratos.ver'],
-        descripcion: 'Pagar los recibos de los subcontratos a la cuenta del subcontratista, con su voucher',
-        disponible: true,
-      },
-      // Donde termina cada pago y cada cobro: el saldo de cada cuenta día por día,
-      // con el cierre contra el estado de cuenta (migración 20261017200000).
-      {
-        titulo: 'Caja diaria',
-        ruta: '/tesoreria/caja-diaria',
-        icono: Landmark,
-        permiso: 'tesoreria.caja',
-        lectura: 'tesoreria.ver_caja',
-        descripcion: 'El saldo de cada cuenta día por día: ingresos, egresos y el cierre contra el estado de cuenta',
-        disponible: true,
-      },
       { titulo: 'Gastos del mes', ruta: '/costos/gastos-generales', icono: Wallet, permiso: ['costos.gastos_generales', 'costos.ver'], descripcion: 'Servicios del local y gastos de operación', disponible: true },
       // Lo que cada área gasta para trabajar y no carga a ninguna unidad (plan del
       // gasto operativo, entrega 2, migración 20261127190000): Gerencia y
@@ -681,6 +656,38 @@ export const NAVEGACION = [
         icono: TrendingUp,
         permiso: 'resultados.ver',
         descripcion: 'El ingreso y la ganancia de cada carrocería, y el total de Metal Work, por día, mes o año',
+        disponible: true,
+      },
+    ],
+  },
+  // Tesorería cobra y paga: lo que Contabilidad registra, ella lo mueve con su
+  // voucher, y la caja diaria es donde termina cada pago y cada cobro.
+  {
+    titulo: 'Tesorería',
+    items: [
+      { titulo: 'Cuentas por cobrar', ruta: '/tesoreria/por-cobrar', icono: HandCoins, permiso: 'tesoreria.ver_documentos', descripcion: 'Las facturas de venta por código interno, cobradas con su voucher', disponible: true },
+      { titulo: 'Cuentas por pagar', ruta: '/tesoreria/por-pagar', icono: CreditCard, permiso: 'tesoreria.ver_documentos', descripcion: 'Las facturas de compra, al contado o a crédito, pagadas con su voucher', disponible: true },
+      { titulo: 'Pagos de servicio', ruta: '/tesoreria/pagos-de-servicio', icono: BanknoteArrowUp, permiso: ['tesoreria.pagar_servicios', 'tesoreria.ver_documentos'], descripcion: 'Las órdenes de servicio aprobadas, pagadas al proveedor con su voucher', disponible: true },
+      // La paga Tesorería; la arma RR. HH. (está también en su grupo, con su permiso).
+      { titulo: 'Planilla diaria', ruta: '/planilla-diaria', icono: Banknote, permiso: 'planilla_diaria.pagar', descripcion: 'Pagar a cada persona a su cuenta, con comprobante y boleta', disponible: true },
+      // Los sube Administración contra cada subcontrato; Contabilidad los consulta por la retención.
+      {
+        titulo: 'Recibos por honorarios',
+        ruta: '/tesoreria/recibos-por-honorarios',
+        icono: ScrollText,
+        permiso: ['subcontratos.pagar', 'subcontratos.ver'],
+        descripcion: 'Pagar los recibos de los subcontratos a la cuenta del subcontratista, con su voucher',
+        disponible: true,
+      },
+      // Donde termina cada pago y cada cobro: el saldo de cada cuenta día por día,
+      // con el cierre contra el estado de cuenta (migración 20261017200000).
+      {
+        titulo: 'Caja diaria',
+        ruta: '/tesoreria/caja-diaria',
+        icono: Landmark,
+        permiso: 'tesoreria.caja',
+        lectura: 'tesoreria.ver_caja',
+        descripcion: 'El saldo de cada cuenta día por día: ingresos, egresos y el cierre contra el estado de cuenta',
         disponible: true,
       },
     ],
@@ -1051,20 +1058,22 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // Los trámites (plan «El puesto de Tramitador»), en consulta: aprueba su
       // anulación, y por eso le cuentan como suyos (`alInicio`).
       { titulo: 'Administración', consulta: true, rutas: ['/subcontratos', '/tramites'] },
+      // «Finanzas» se partió el 2026-12-02 (Gerencia): cada puesto con lo suyo.
+      // Gerencia consulta y aprueba los dos, sin registrar.
       {
-        titulo: 'Finanzas',
+        titulo: 'Contabilidad',
+        consulta: true,
+        rutas: ['/adquisiciones', '/contabilidad/facturacion', '/tesoreria/tipo-de-cambio', '/costos/gastos-generales', '/gasto-operativo'],
+      },
+      {
+        titulo: 'Tesorería',
         consulta: true,
         rutas: [
-          '/adquisiciones',
-          '/contabilidad/facturacion',
           '/tesoreria/por-cobrar',
           '/tesoreria/por-pagar',
           '/tesoreria/pagos-de-servicio',
           '/tesoreria/recibos-por-honorarios',
           '/tesoreria/caja-diaria',
-          '/tesoreria/tipo-de-cambio',
-          '/costos/gastos-generales',
-          '/gasto-operativo',
         ],
       },
       {
@@ -1295,7 +1304,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         titulo: 'Almacén',
         rutas: ['/almacen/kardex', '/compras/valorizacion'],
       },
-      { titulo: 'Finanzas', rutas: ['/costos/gastos-generales'] },
+      { titulo: 'Contabilidad', rutas: ['/costos/gastos-generales'] },
     ],
     telefono: ['/seguimiento', '/requerimientos', '/almacen/kardex', '/'],
   },
@@ -1432,7 +1441,7 @@ export function menuDe(permisos: readonly string[], esAdmin: boolean, rolCodigo:
  * Los grupos del menú que son trabajo del puesto, sin lo que solo consulta
  * (salvo lo que su puesto pone en `alInicio`): «Tus módulos» del dashboard. A
  * Gerencia le quedan el dashboard, Códigos internos, lo que espera su visto y
- * las cuatro de Finanzas que ya tenía; las demás áreas que consulta siguen en
+ * las cuatro de Contabilidad y Tesorería que ya tenía; las demás áreas que consulta siguen en
  * la barra y en «Más».
  */
 export function modulosDelInicio(permisos: readonly string[], esAdmin: boolean, rolCodigo: string): GrupoNavegacion[] {
