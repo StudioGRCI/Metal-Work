@@ -43,8 +43,9 @@ test('Gerencia ve por área las 57 pantallas que su permiso le abre, cada una un
   assert.equal(new Set(todas).size, 57)
   // «Finanzas» se partió (Gerencia, 2026-12-02): Contabilidad con lo suyo y Tesorería con lo suyo, sin repetir ni perder ninguna.
   assert.ok(!grupos.some((g) => g.titulo === 'Finanzas'))
-  assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Contabilidad')), [
-    '/adquisiciones', '/contabilidad/facturacion', '/tesoreria/tipo-de-cambio', '/costos/gastos-generales',
+  // Con `gasto_operativo.ver`, que Gerencia tiene en la base y la lista de arriba no trae.
+  assert.deepEqual(rutas(menuDe([...GERENCIA, 'gasto_operativo.ver'], false, 'GERENTE').filter((g) => g.titulo === 'Contabilidad')), [
+    '/adquisiciones', '/contabilidad/facturacion', '/tesoreria/tipo-de-cambio', '/costos/gastos-generales', '/gasto-operativo',
   ])
   assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Tesorería')), [
     '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/tesoreria/pagos-de-servicio', '/tesoreria/recibos-por-honorarios', '/tesoreria/caja-diaria',
