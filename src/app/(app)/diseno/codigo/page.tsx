@@ -336,7 +336,12 @@ async function VistaMateriales({ codigo, completo }: { codigo: string; completo:
           ayuda={`El material del catálogo, cuánto lleva la unidad y, si sale de uno, el plano. Si un material no está en el catálogo, ${completo ? 'dalo de alta en Materiales' : 'pídele al supervisor de Diseño que lo dé de alta'}.`}
         />
         <TarjetaCuerpo>
-          <FormularioMaterial codigo={codigo} materiales={opciones} planos={planosVigentes} />
+          <FormularioMaterial
+            codigo={codigo}
+            materiales={opciones}
+            planos={planosVigentes}
+            sinCoincidencias={completo ? 'Dalo de alta en Materiales.' : 'Pídele al supervisor de Diseño que lo dé de alta.'}
+          />
         </TarjetaCuerpo>
       </Tarjeta>
 

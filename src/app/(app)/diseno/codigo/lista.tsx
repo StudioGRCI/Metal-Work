@@ -83,7 +83,7 @@ export async function ListaDeCodigosDeDiseno({
   soloLectura?: boolean
   /**
    * `false` para quien solo carga la lista de materiales (el colaborador de Diseño,
-   * `diseno.materiales`): no lee la OT ni la unidad de cada código, y lo que Diseño
+   * `diseno.materiales`): no lee la OT de cada código, y lo que Diseño
    * entrega en planos, DXF y ficha no es suyo; la fila dice solo cuántos materiales lleva.
    */
   completo?: boolean

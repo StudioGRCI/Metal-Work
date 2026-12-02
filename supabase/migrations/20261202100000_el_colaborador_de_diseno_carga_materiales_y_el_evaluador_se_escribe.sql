@@ -30,11 +30,12 @@
 --   * `puede_ver_codigos_de_diseno` suma `diseno.materiales`: el colaborador lee la
 --     lista, lo comprado, lo salido y lo pedido, y también las etapas del código
 --     (la política `ver_codigo_etapas` se apoya en esa función: las ven ya los
---     supervisores, Almacén y Gerencia; no tienen importes). De cada plano lee su
---     número y nombre por `codigo_interno_planos` (para decir de cuál sale un
---     material). La tabla de planos, sus revisiones, el PDF del plano y los DXF
---     tienen sus propias puertas y NO se abren: la política `ver_codigo_planos`
---     no cambia.
+--     supervisores, Almacén y Gerencia; no tienen importes), quién lleva cada
+--     etapa y los datos que dan `codigo_interno_planos` y `codigo_plano_historial`
+--     (número, nombre, área, nombre del archivo, quién lo subió y lo recibió): los
+--     mismos que ya leen los supervisores. La tabla de planos, sus revisiones, el
+--     PDF del plano en Storage, los DXF y `lo_que_debe_diseno` tienen sus propias
+--     puertas y NO se abren: la política `ver_codigo_planos` no cambia.
 --   * La evaluación guarda el nombre que se escribe como evaluador; sin
 --     escribirlo, el de la cuenta, como antes. Se corrige mientras la
 --     evaluación es borrador o está devuelta, igual que el resto: enviada, ya
@@ -263,8 +264,15 @@ begin
       into v_nombre, v_cargo
       from public.usuarios u
      where u.id = new.evaluador_id;
-    new.evaluador_nombre := coalesce(nullif(btrim(new.evaluador_nombre), ''), v_nombre);
-    new.evaluador_cargo := coalesce(nullif(btrim(new.evaluador_cargo), ''), v_cargo);
+    -- El cargo de la cuenta solo acompaña al nombre de la cuenta: con otro nombre
+    -- escrito, el cargo es el que se escribió, o ninguno (no el de otra persona).
+    if nullif(btrim(new.evaluador_nombre), '') is null then
+      new.evaluador_nombre := v_nombre;
+      new.evaluador_cargo := coalesce(nullif(btrim(new.evaluador_cargo), ''), v_cargo);
+    else
+      new.evaluador_nombre := btrim(new.evaluador_nombre);
+      new.evaluador_cargo := nullif(btrim(new.evaluador_cargo), '');
+    end if;
     new.estado := 'BORRADOR';
     new.enviada_en := null; new.observacion := null; new.observada_por := null; new.observada_en := null;
     new.recibida_por := null; new.recibida_en := null;

@@ -136,6 +136,9 @@ select test.afirmar(
   (select evaluador_nombre = 'Carlos Supervisor de Diseño' from public.diseno_evaluaciones where id = current_setting('prueba.e.escrita')::uuid),
   'el nombre que se escribe como evaluador queda, sin espacios de más');
 select test.afirmar(
+  (select evaluador_cargo is null from public.diseno_evaluaciones where id = current_setting('prueba.e.escrita')::uuid),
+  'con otro nombre escrito, el cargo de la cuenta no se le pega a esa persona');
+select test.afirmar(
   (select evaluador_nombre = 'Fiorella Supervisora' from public.diseno_evaluaciones where id = current_setting('prueba.e.sola')::uuid),
   'sin escribirlo, queda el nombre de la cuenta, como antes');
 update public.diseno_evaluaciones set evaluador_nombre = 'Carla Jefa de Diseño' where id = current_setting('prueba.e.escrita')::uuid;
