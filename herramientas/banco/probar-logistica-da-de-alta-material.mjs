@@ -79,7 +79,10 @@ async function darDeAlta(ventana, nombre) {
 // --- 1. El botón «Nuevo material» de la lista -----------------------------------
 const log = await entrar('logistica.local@metalwork.test')
 await log.pagina.goto(`${BASE}/compras/ordenes`)
-await log.pagina.getByRole('button', { name: 'Nuevo material' }).click()
+const boton = log.pagina.getByRole('button', { name: 'Nuevo material' })
+await boton.waitFor()
+const sitioAntes = await boton.boundingBox()
+await boton.click()
 const v1 = log.pagina.getByRole('dialog', { name: 'Material nuevo' })
 await v1.waitFor()
 await log.pagina.screenshot({ path: join(CAPTURAS, 'logistica-material-nuevo-1440.png') })
@@ -87,6 +90,9 @@ await darDeAlta(v1, nombre1)
 await v1.waitFor({ state: 'detached', timeout: 15000 })
 await log.pagina.getByText('quedó en el catálogo').first().waitFor({ timeout: 15000 })
 await log.pagina.screenshot({ path: join(CAPTURAS, 'logistica-material-nuevo-listo-1440.png') })
+const sitioDespues = await boton.boundingBox()
+comprobar(Math.abs(sitioAntes.x - sitioDespues.x) < 2 && Math.abs(sitioAntes.y - sitioDespues.y) < 2,
+  'el aviso no corre el botón «Nuevo material» de sitio')
 const { rows: [m1] } = await base.query(
   `select m.id, m.codigo, m.activo, m.unidad_pendiente, m.categoria_id is not null as con_categoria, u.correo
      from public.materiales m left join public.usuarios u on u.id = m.creado_por where m.descripcion = $1`, [nombre1])
@@ -114,19 +120,25 @@ comprobar((await campo.innerText()).includes(nombre2), 'el material nuevo quedó
 comprobar(await orden.getByRole('dialog').count() === 0 && await orden.isVisible(), 'la orden sigue abierta y sin emitir')
 await log.pagina.screenshot({ path: join(CAPTURAS, 'logistica-oc-material-elegido-1440.png') })
 
-// --- 3. El mismo nombre en la misma unidad no se duplica ------------------------
+// --- 3. Buscar sin encontrar ofrece darlo de alta, con lo escrito; sin duplicar --
 await orden.getByRole('button', { name: 'Agregar material' }).click()
-await orden.getByRole('button', { name: /No está en el catálogo/ }).nth(1).click()
+const segunda = orden.locator('[id^="ocd-mat-"]').nth(1)
+comprobar((await orden.getByRole('button', { name: /No está en el catálogo/ }).count()) === 1,
+  'el enlace solo sale en la línea que todavía no tiene material')
+await segunda.click()
+await orden.getByRole('searchbox').fill(`zzqq ${sello} tubo`)
+await orden.getByRole('button', { name: new RegExp(`Darlo de alta «zzqq ${sello} tubo»`) }).click()
 const v3 = log.pagina.getByRole('dialog', { name: 'Material nuevo' })
 await v3.waitFor()
+comprobar((await v3.getByLabel('Nombre').inputValue()) === `zzqq ${sello} tubo`, 'lo que se buscó ya viene escrito en «Nombre»')
 await darDeAlta(v3, nombre2.toUpperCase())
 await v3.waitFor({ state: 'detached', timeout: 15000 })
 const { rows: [{ cuantos }] } = await base.query(
   `select count(*)::int as cuantos from public.materiales where public.nombre_de_material(descripcion) = public.nombre_de_material($1)`, [nombre2])
 comprobar(cuantos === 1, 'el mismo nombre en la misma unidad no se duplicó')
-await log.pagina.getByText('ya estaba en el catálogo').first().waitFor({ timeout: 5000 }).then(
-  () => comprobar(true, 'dice que ya estaba en el catálogo'),
-  () => comprobar(false, 'dice que ya estaba en el catálogo'),
+await orden.getByText('ya va en otra línea').waitFor({ timeout: 5000 }).then(
+  () => comprobar(true, 'dice que ya estaba y que ya va en otra línea de la orden'),
+  () => comprobar(false, 'dice que ya estaba y que ya va en otra línea de la orden'),
 )
 comprobar(log.errores.length === 0, `sin errores de consola (${log.errores.join(' | ').slice(0, 200)})`)
 await log.contexto.close()

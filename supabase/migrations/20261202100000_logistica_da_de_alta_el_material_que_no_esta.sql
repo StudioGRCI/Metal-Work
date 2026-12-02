@@ -9,8 +9,11 @@
 --
 -- Como el requerimiento (`rq_revisar_stock`), el material nace con un código
 -- provisional (PROV-…) y una nota que dice quién lo dio de alta, y a Almacén le llega
--- un aviso para que revise su código y su unidad. No se duplica: el mismo nombre en la
--- misma unidad es el mismo material y se devuelve el que ya estaba.
+-- un aviso de lo que entró. Almacén no corrige el catálogo (es de Diseño,
+-- `diseno.planos`), así que el aviso no le pide cambiar nada: le dice qué entró, que lo
+-- verá en el ingreso de la compra y que, si la unidad no es la correcta, lo avise a
+-- Diseño. No se duplica: el mismo nombre en la misma unidad (sin importar mayúsculas,
+-- espacios ni tildes) es el mismo material y se devuelve el que ya estaba.
 --
 -- Es una función y no un permiso nuevo sobre la tabla: Logística no corrige ni retira
 -- materiales ni abre el catálogo de Diseño, solo da de alta el que le falta. El permiso
@@ -25,7 +28,7 @@ create or replace function public.logistica_alta_material(
   p_unidad_id     uuid,
   p_especificacion text default null
 )
-returns table (material_id uuid, ya_estaba boolean, codigo text, descripcion text)
+returns table (material_id uuid, ya_estaba boolean, codigo text, descripcion text, unidad text)
 language plpgsql
 security definer
 set search_path to 'public'
@@ -65,25 +68,31 @@ begin
   if found then
     if v_material.creado_por is distinct from v_yo
        or public.nombre_de_material(v_material.descripcion) <> public.nombre_de_material(v_desc)
-       or v_material.unidad_medida_id <> p_unidad_id then
+       or v_material.unidad_medida_id <> p_unidad_id
+       or v_material.categoria_id <> p_categoria_id
+       or v_material.especificacion_tecnica is distinct from v_espec then
       raise exception 'Ese material ya quedó registrado la primera vez que lo enviaste con otros datos: busca "%" en el catálogo.',
         v_material.descripcion using errcode = 'check_violation';
     end if;
-    return query select v_material.id, false, v_material.codigo, v_material.descripcion;
+    return query select v_material.id, false, v_material.codigo, v_material.descripcion, v_unidad;
     return;
   end if;
+
+  -- Dos altas del mismo nombre al mismo tiempo se turnan: sin esto las dos no ven la
+  -- otra y quedan dos materiales (no hay índice único: el catálogo ya tiene pares repetidos).
+  perform pg_advisory_xact_lock(hashtextextended(public.unaccent(public.nombre_de_material(v_desc)) || '|' || p_unidad_id::text, 0));
 
   -- El mismo nombre en la misma unidad es el mismo material: no se duplica.
   select * into v_material from public.materiales m
    where m.activo and m.unidad_medida_id = p_unidad_id
-     and public.nombre_de_material(m.descripcion) = public.nombre_de_material(v_desc)
+     and public.unaccent(public.nombre_de_material(m.descripcion)) = public.unaccent(public.nombre_de_material(v_desc))
    order by m.unidad_pendiente, m.creado_en limit 1;
   if found then
     if v_material.unidad_pendiente then
       raise exception '«%» ya está en el catálogo, pero Almacén todavía no confirma su unidad: pídele que la confirme y vuelve a elegirlo.',
         v_material.descripcion using errcode = 'check_violation';
     end if;
-    return query select v_material.id, true, v_material.codigo, v_material.descripcion;
+    return query select v_material.id, true, v_material.codigo, v_material.descripcion, v_unidad;
     return;
   end if;
 
@@ -91,17 +100,17 @@ begin
                                  unidad_pendiente, activo, creado_por, observaciones)
   values (p_id, 'PROV-' || upper(left(replace(p_id::text, '-', ''), 10)), v_desc, p_categoria_id, p_unidad_id, v_espec,
           false, true, v_yo,
-          'Dado de alta por Logística desde una orden de compra; Almacén revisa su código y su unidad.')
+          'Dado de alta por Logística desde una orden de compra; falta que Almacén lo revise.')
   returning * into v_material;
 
-  perform public.avisar_a_permiso('almacen.recibir', 'Material nuevo por revisar',
-    left(v_material.descripcion || ' (' || v_unidad || ') lo dio de alta Logística para una orden de compra. Revisa su código y su unidad.', 500),
-    '/almacen/stock', 'materiales', v_material.id);
+  perform public.avisar_a_permiso('almacen.recibir', 'Material nuevo en el catálogo',
+    left(v_material.descripcion || ' (' || v_unidad || ') lo dio de alta Logística para una orden de compra. Lo verás al recibir la compra; si su unidad no es la correcta, avisa a Diseño.', 500),
+    '/almacen/kardex', 'materiales', v_material.id);
 
-  return query select v_material.id, false, v_material.codigo, v_material.descripcion;
+  return query select v_material.id, false, v_material.codigo, v_material.descripcion, v_unidad;
 end;
 $$;
 revoke all on function public.logistica_alta_material(uuid, text, uuid, uuid, text) from public, anon;
 grant execute on function public.logistica_alta_material(uuid, text, uuid, uuid, text) to authenticated;
 comment on function public.logistica_alta_material(uuid, text, uuid, uuid, text) is
-  'Logística (compras.crear, no Administración) da de alta el material que no está en el catálogo, con código PROV-… y aviso a Almacén. El mismo nombre en la misma unidad devuelve el que ya estaba.';
+  'Logística (compras.crear, no Administración) da de alta el material que no está en el catálogo, con código PROV-… y aviso a Almacén . El mismo nombre en la misma unidad devuelve el que ya estaba.';

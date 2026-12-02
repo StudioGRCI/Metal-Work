@@ -77,6 +77,11 @@ begin
     current_setting('prueba.mat2')::uuid, 'disco de corte norma   540', current_setting('prueba.cat')::uuid,
     current_setting('prueba.und')::uuid, null);
   perform test.afirmar(r.material_id = current_setting('prueba.mat1')::uuid and r.ya_estaba, 'el mismo nombre en la misma unidad devuelve el que ya estaba');
+  -- Una tilde de más o de menos tampoco abre otro material.
+  select * into r from public.logistica_alta_material(
+    gen_random_uuid(), 'Disco de córte norma 540', current_setting('prueba.cat')::uuid,
+    current_setting('prueba.und')::uuid, null);
+  perform test.afirmar(r.material_id = current_setting('prueba.mat1')::uuid and r.ya_estaba, 'con una tilde distinta es el mismo material');
   perform test.afirmar((select count(*) from public.materiales m where public.nombre_de_material(m.descripcion) = 'DISCO DE CORTE NORMA 540') = 1,
     'no queda un segundo material con el mismo nombre');
   -- El mismo id con otra unidad no se da por guardado.
@@ -84,11 +89,18 @@ begin
     $q$select * from public.logistica_alta_material(%L::uuid, 'Disco de corte norma 540', %L::uuid, %L::uuid, null)$q$,
     current_setting('prueba.mat1'), current_setting('prueba.cat'), current_setting('prueba.und2')),
     'ya quedó registrado');
+  -- El mismo id con otra categoría tampoco se da por guardado.
+  perform test.debe_fallar(format(
+    $q$select * from public.logistica_alta_material(%L::uuid, 'Disco de corte norma 540', %L::uuid, %L::uuid, null)$q$,
+    current_setting('prueba.mat1'), (select id from public.categorias_material where activo and id <> current_setting('prueba.cat')::uuid limit 1),
+    current_setting('prueba.und')), 'ya quedó registrado');
+  perform test.afirmar(r.unidad is not null, 'devuelve el código de la unidad');
   -- Con otra unidad es otro material.
   select * into r from public.logistica_alta_material(
     current_setting('prueba.mat3')::uuid, 'Disco de corte norma 540', current_setting('prueba.cat')::uuid,
     current_setting('prueba.und2')::uuid, null);
-  perform test.afirmar(r.material_id = current_setting('prueba.mat3')::uuid and not r.ya_estaba or current_setting('prueba.und') = current_setting('prueba.und2'),
+  perform test.afirmar(current_setting('prueba.und') = current_setting('prueba.und2')
+                       or (r.material_id = current_setting('prueba.mat3')::uuid and not r.ya_estaba),
     'con otra unidad se da de alta aparte');
 end $$;
 

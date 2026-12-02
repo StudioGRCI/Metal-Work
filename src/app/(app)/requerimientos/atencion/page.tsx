@@ -83,7 +83,7 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
   const vista = params.vista === 'todos' ? 'todos' : params.vista === 'comprar' && compra ? 'comprar' : 'abiertos'
   const preseleccion = typeof params.rq === 'string' ? params.rq : null
   // Logística genera la OC desde aquí: necesita el padrón y el catálogo de Almacén.
-  const [{ requerimientos, sinEntregado }, proveedores, materiales, notas] = await Promise.all([
+  const [{ requerimientos, sinEntregado }, proveedores, materiales, catalogoDeAlta, notas] = await Promise.all([
     // Con lo entregado de cada insumo: Almacén ve qué falta entregar de cada RQ
     // (plan 2, entrega 2.1). Si eso no se pudo leer, la bandeja sigue sin las
     // cifras y lo dice, como el metrado y el recorrido.
@@ -96,6 +96,14 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
     ),
     compra ? proveedoresParaCompra() : Promise.resolve([]),
     compra ? catalogoDeAlmacen() : Promise.resolve([]),
+    // Quien compra como Logística da de alta ahí mismo el material que no está en el
+    // catálogo; la administradora no (el de su RQ lo resuelve Almacén).
+    compra && compraComoLogistica(perfil)
+      ? catalogosDeMateriales().catch((e: unknown) => {
+          console.error('Atención: no se pudieron leer las categorías y unidades para dar de alta un material.', e)
+          return 'fallo' as const
+        })
+      : Promise.resolve(null),
     // Las notas abiertas de las entregas: quien pidió dice que una salida no
     // llegó o llegó incompleta (plan 2, entrega 2.2). Las ve Almacén arriba.
     recibe || despacha
@@ -105,9 +113,7 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
         })
       : Promise.resolve([]),
   ])
-  // Quien compra como Logística da de alta ahí mismo el material que no está en el
-  // catálogo; la administradora no (el de su RQ lo resuelve Almacén).
-  const altaDeMaterial = compra && compraComoLogistica(perfil) ? await catalogosDeMateriales().catch(() => null) : null
+  const altaDeMaterial = catalogoDeAlta && catalogoDeAlta !== 'fallo' ? catalogoDeAlta : null
   const paraComprar = compra ? { proveedores, materiales, puedeRegistrarProveedor: puede(perfil, 'proveedores.editar'), altaDeMaterial } : null
   // Almacén asocia o da de alta el material nuevo al revisar el stock: el catálogo
   // solo se carga si hay alguno por revisar.
@@ -240,7 +246,14 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
       {vista !== 'comprar' && notas && <NotasDeLasEntregas notas={notas} />}
 
       {vista === 'comprar' && paraComprar ? (
-        <PorComprar grupos={grupos} preseleccion={preseleccion} {...paraComprar} />
+        <>
+          {catalogoDeAlta === 'fallo' && (
+            <p role="status" className="mb-4 text-sm text-aviso">
+              No se pudieron leer las categorías y unidades para dar de alta un material: recarga la pantalla.
+            </p>
+          )}
+          <PorComprar grupos={grupos} preseleccion={preseleccion} {...paraComprar} />
+        </>
       ) : (
         <ConAvisos>
           <Tarjeta className="overflow-hidden">

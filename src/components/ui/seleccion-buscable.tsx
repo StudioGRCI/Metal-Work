@@ -39,6 +39,7 @@ export function SeleccionBuscable({
   etiquetaAccesible,
   className,
   permiteVaciar = true,
+  alNoEncontrar,
   'aria-describedby': descripcion,
   'aria-invalid': invalido,
 }: {
@@ -54,6 +55,12 @@ export function SeleccionBuscable({
   etiquetaAccesible?: string
   className?: string
   permiteVaciar?: boolean
+  /**
+   * Si lo escrito no coincide con nada, la lista ofrece darlo de alta («Darlo de
+   * alta «texto»») y llama a esto con lo escrito: quien busca el material que no
+   * está no tiene que cerrar la lista para encontrar la salida.
+   */
+  alNoEncontrar?: { etiqueta: string; alElegir: (texto: string) => void }
   'aria-describedby'?: string
   'aria-invalid'?: boolean | 'true' | 'false'
 }) {
@@ -303,6 +310,24 @@ export function SeleccionBuscable({
                 {/* Por la lista y no por lo escrito: vacía de origen, el consejo
                     de escribir menos no sirve (H3 de diseño, quincuagésima octava pasada). */}
                 {opciones.length > 0 ? 'Nada coincide. Prueba con menos palabras o con el número.' : 'No hay nada que elegir.'}
+              </li>
+            )}
+
+            {visibles.length === 0 && alNoEncontrar && filtro.trim() !== '' && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const texto = filtro.trim()
+                    cerrar(false)
+                    alNoEncontrar.alElegir(texto)
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-acento hover:bg-superficie-2 sm:min-h-0"
+                >
+                  <span className="line-clamp-2 min-w-0">
+                    {alNoEncontrar.etiqueta} «{filtro.trim()}»
+                  </span>
+                </button>
               </li>
             )}
 

@@ -26,7 +26,7 @@ import { NO_QUEDO_SIN_RESPUESTA, NO_SE_CONFIRMO, esOtroArchivoEnLaRuta, subirArc
 import { SelectorProveedor } from '../selector-proveedor'
 import { emitirCompraDeInsumos, emitirCompraDirecta } from './acciones'
 import type { MaterialDadoDeAlta } from './acciones-material'
-import { type CatalogosDeAlta, VentanaMaterialNuevo } from './nuevo-material'
+import { type CatalogosDeAlta, fraseDeLaOrden, VentanaMaterialNuevo } from './nuevo-material'
 import { AvisoFacturaDeLaOrden, CamposDeLaFactura, faltaEnLaFactura, useDatosDeFactura, useDetectorDeFactura } from './detector-oc'
 
 /** Una línea de la orden: un material, y los insumos de RQ que compra (vacío en la directa). */
@@ -343,6 +343,8 @@ function FormularioCompraDirecta({
   const [nuevos, setNuevos] = useState<MaterialParaConteo[]>([])
   // La línea que pidió el alta (queda con el material elegido) y la apertura de la ventana.
   const [altaPara, setAltaPara] = useState<string | null>(null)
+  // Lo que se buscó en la lista sin encontrarlo: ya viene escrito en «Nombre».
+  const [sugeridoAlta, setSugeridoAlta] = useState('')
   const [vezAlta, setVezAlta] = useState(0)
   const [avisoAlta, setAvisoAlta] = useState<string | null>(null)
   const catalogo = useMemo(() => {
@@ -354,13 +356,20 @@ function FormularioCompraDirecta({
     [catalogo],
   )
   const unidadDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.unidad])), [catalogo])
-  function materialDadoDeAlta(m: MaterialDadoDeAlta, mensaje: string) {
+  function pedirAlta(clave: string, texto: string) {
+    setAvisoAlta(null)
+    setSugeridoAlta(texto)
+    setAltaPara(clave)
+    setVezAlta((v) => v + 1)
+  }
+  function materialDadoDeAlta(m: MaterialDadoDeAlta) {
     setNuevos((n) => [...n.filter((x) => x.id !== m.id), { id: m.id, descripcion: m.descripcion, codigo: m.codigo, unidad: m.unidad }])
     // Queda elegido en la línea que lo pidió, salvo que otra ya lo lleve.
     const clave = altaPara
-    if (clave) setLineas((ls) => ls.map((l) => (l.clave === clave && !ls.some((x) => x.material_id === m.id) ? { ...l, material_id: m.id } : l)))
+    const quedoElegido = Boolean(clave) && !lineas.some((x) => x.material_id === m.id)
+    if (clave && quedoElegido) setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, material_id: m.id } : l)))
     setAltaPara(null)
-    setAvisoAlta(mensaje)
+    setAvisoAlta(fraseDeLaOrden(m, quedoElegido))
   }
   const total = lineas.reduce((suma, l) => suma + (Number(l.cantidad) || 0) * (Number(l.precio) || 0), 0)
   const detector = useDetectorDeFactura(ACEPTA_PDF, 20)
@@ -577,21 +586,8 @@ function FormularioCompraDirecta({
                   marcador="Elige del catálogo…"
                   marcadorBusqueda="Nombre o código…"
                   opciones={opcionesMaterial.filter((o) => o.valor === l.material_id || !lineas.some((x) => x.material_id === o.valor))}
+                  alNoEncontrar={altaDeMaterial ? { etiqueta: 'Darlo de alta', alElegir: (texto) => pedirAlta(l.clave, texto) } : undefined}
                 />
-                {altaDeMaterial && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAvisoAlta(null)
-                      setAltaPara(l.clave)
-                      setVezAlta((v) => v + 1)
-                    }}
-                    className="mt-1 inline-flex min-h-11 items-center gap-1 text-left text-xs font-medium text-acento underline-offset-2 hover:underline sm:min-h-0"
-                  >
-                    <Plus aria-hidden className="size-3.5" />
-                    ¿No está en el catálogo? Darlo de alta
-                  </button>
-                )}
               </Campo>
               <Campo etiqueta={`Cantidad${unidadDe.get(l.material_id) ? ` (${unidadDe.get(l.material_id)})` : ''}`} htmlFor={`ocd-cant-${l.clave}`}>
                 <Entrada
@@ -627,6 +623,18 @@ function FormularioCompraDirecta({
               >
                 <Trash2 aria-hidden className="size-4" />
               </Boton>
+              {altaDeMaterial && !l.material_id && (
+                <div className="sm:col-span-4">
+                  <button
+                    type="button"
+                    onClick={() => pedirAlta(l.clave, '')}
+                    className="inline-flex min-h-11 items-center gap-1 text-left text-xs font-medium text-acento underline-offset-2 hover:underline sm:min-h-0"
+                  >
+                    <Plus aria-hidden className="size-3.5" />
+                    ¿No está en el catálogo? Darlo de alta
+                  </button>
+                </div>
+              )}
               {l.insumos.length > 0 && (
                 <ul className="space-y-0.5 text-xs text-texto-suave sm:col-span-4">
                   {l.insumos.map((x) => (
@@ -660,11 +668,10 @@ function FormularioCompraDirecta({
               )}
             </p>
           </div>
-          {avisoAlta && (
-            <p role="status" className="text-xs text-exito">
-              {avisoAlta}
-            </p>
-          )}
+          {/* Siempre montado: el aviso que nace ya con su texto no se anuncia. */}
+          <p role="status" className={avisoAlta ? 'text-xs text-exito' : 'sr-only'}>
+            {avisoAlta}
+          </p>
           {catalogo.length === 0 && (
             <p className="text-sm text-texto-suave">
               {altaDeMaterial ? 'El catálogo está vacío: da de alta el primer material con «Darlo de alta».' : 'El catálogo de Almacén está vacío: Almacén da de alta los materiales.'}
@@ -724,6 +731,7 @@ function FormularioCompraDirecta({
           alCerrar={() => setAltaPara(null)}
           vez={vezAlta}
           catalogos={altaDeMaterial}
+          sugerido={sugeridoAlta}
           alCrear={materialDadoDeAlta}
         />
       )}

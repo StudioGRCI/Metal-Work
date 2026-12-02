@@ -8,6 +8,7 @@ import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import { useEnvio } from '@/lib/envio'
+import { useEstadoCompartido } from '@/lib/estado-compartido'
 
 import { altaMaterialDeCompra, type MaterialDadoDeAlta } from './acciones-material'
 
@@ -42,22 +43,18 @@ export function VentanaMaterialNuevo({
   catalogos: CatalogosDeAlta
   /** Lo que la persona había buscado en la lista sin encontrarlo: ya viene escrito. */
   sugerido?: string
-  alCrear: (material: MaterialDadoDeAlta, mensaje: string) => void
+  alCrear: (material: MaterialDadoDeAlta) => void
 }) {
   return (
     <Ventana
       abierta={abierta}
       alCerrar={alCerrar}
       titulo="Material nuevo"
-      descripcion="Queda en el catálogo y se puede elegir en la orden de inmediato. Almacén recibe un aviso para revisar su código y su unidad."
+      descripcion="Queda en el catálogo y se puede elegir de inmediato."
       ancho="md"
     >
-      {/* La ventana se pinta fuera del formulario de la orden, pero React hace
-          subir el envío por el árbol de componentes: sin este corte, guardar el
-          material emitiría también la orden. */}
-      <div onSubmit={(e) => e.stopPropagation()}>
-        <FormularioMaterialNuevo key={vez} catalogos={catalogos} sugerido={sugerido} alCancelar={alCerrar} alCrear={alCrear} />
-      </div>
+      {/* La `Ventana` corta el envío en su borde: guardar el material no emite la orden de detrás. */}
+      <FormularioMaterialNuevo key={vez} catalogos={catalogos} sugerido={sugerido} alCancelar={alCerrar} alCrear={alCrear} />
     </Ventana>
   )
 }
@@ -71,11 +68,11 @@ function FormularioMaterialNuevo({
   catalogos: CatalogosDeAlta
   sugerido: string
   alCancelar: () => void
-  alCrear: (material: MaterialDadoDeAlta, mensaje: string) => void
+  alCrear: (material: MaterialDadoDeAlta) => void
 }) {
   const [id] = useState(() => crypto.randomUUID())
   const { alEnviar, enviando, error } = useEnvio(altaMaterialDeCompra, (r) => {
-    if (r.datos) alCrear(r.datos, r.mensaje ?? '')
+    if (r.datos) alCrear(r.datos)
   })
 
   return (
@@ -127,21 +124,39 @@ function FormularioMaterialNuevo({
   )
 }
 
+/** Lo que se dice al terminar el alta desde la lista, donde no se elige nada. */
+function fraseDeLaLista(m: MaterialDadoDeAlta) {
+  return m.yaEstaba
+    ? `«${m.descripcion}» ya estaba en el catálogo con el código ${m.codigo}: no se creó otro.`
+    : `«${m.descripcion}» quedó en el catálogo con el código ${m.codigo}. Ya lo puedes elegir al hacer la orden de compra; Almacén recibe el aviso.`
+}
+
+/** Lo que se dice al terminar el alta dentro de la orden, donde el material queda elegido (o ya estaba en otra línea). */
+export function fraseDeLaOrden(m: MaterialDadoDeAlta, quedoElegido: boolean) {
+  if (!quedoElegido) return `«${m.descripcion}» ${m.yaEstaba ? 'ya estaba en el catálogo' : 'quedó en el catálogo'} y ya va en otra línea de esta orden.`
+  return m.yaEstaba
+    ? `«${m.descripcion}» ya estaba en el catálogo: quedó elegido ese, no se creó otro.`
+    : `«${m.descripcion}» quedó en el catálogo y elegido en esta línea. Almacén recibe el aviso.`
+}
+
+const CLAVE_AVISO_LISTA = 'material-nuevo:lista'
+
 /**
  * El botón «Nuevo material» de la lista de órdenes: da de alta el material sin
- * estar dentro de una orden. Dice qué quedó y que ya se puede elegir al hacerla.
+ * estar dentro de una orden. Lo que quedó lo dice `AvisoDelMaterialNuevo`, en la
+ * fila de estado del encabezado: junto al botón corría los botones de sitio.
  */
 export function NuevoMaterialDeCompra({ catalogos }: { catalogos: CatalogosDeAlta }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
-  const [aviso, setAviso] = useState<string | null>(null)
+  const [, avisar] = useEstadoCompartido<string | null>(CLAVE_AVISO_LISTA, null)
   return (
     <>
       <Boton
         type="button"
         variante="contorno"
         onClick={() => {
-          setAviso(null)
+          avisar(null)
           setVez((v) => v + 1)
           setAbierta(true)
         }}
@@ -149,19 +164,26 @@ export function NuevoMaterialDeCompra({ catalogos }: { catalogos: CatalogosDeAlt
         <Plus aria-hidden className="size-4" />
         Nuevo material
       </Boton>
-      <p role="status" className={aviso ? 'basis-full text-sm text-exito' : 'sr-only'}>
-        {aviso}
-      </p>
       <VentanaMaterialNuevo
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         vez={vez}
         catalogos={catalogos}
-        alCrear={(_material, mensaje) => {
+        alCrear={(material) => {
           setAbierta(false)
-          setAviso(`${mensaje} Ya lo puedes elegir al hacer la orden de compra.`)
+          avisar(fraseDeLaLista(material))
         }}
       />
     </>
+  )
+}
+
+/** La línea de estado del encabezado: siempre montada, para que el lector de pantalla la anuncie al llenarse. */
+export function AvisoDelMaterialNuevo() {
+  const [aviso] = useEstadoCompartido<string | null>(CLAVE_AVISO_LISTA, null)
+  return (
+    <p role="status" className={aviso ? 'text-sm text-exito' : 'sr-only'}>
+      {aviso}
+    </p>
   )
 }

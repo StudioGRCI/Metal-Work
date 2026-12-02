@@ -19094,6 +19094,7 @@ export type Database = {
           ya_estaba: boolean | null
           codigo: string | null
           descripcion: string | null
+          unidad: string | null
         }[]
       }
       logro_del_objetivo: {

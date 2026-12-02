@@ -60,30 +60,17 @@ export async function altaMaterialDeCompra(_previo: unknown, datos: FormData): P
   const fila = Array.isArray(data) ? data[0] : data
   if (!fila?.material_id) return { ok: false, error: 'No se pudo dar de alta el material: vuelve a intentarlo.' }
 
-  // La unidad se lee de la fila que quedó: así lo que la línea muestra es lo que la base guardó.
-  const { data: material } = await supabase
-    .from('materiales')
-    .select('id, codigo, descripcion, unidad:unidades_medida(codigo)')
-    .eq('id', fila.material_id)
-    .maybeSingle()
-
   revalidatePath('/compras/ordenes')
   revalidatePath('/requerimientos/atencion')
-  revalidatePath('/almacen/stock')
 
-  const descripcion = material?.descripcion ?? fila.descripcion ?? v.descripcion
-  const yaEstaba = fila.ya_estaba === true
   return {
     ok: true,
-    mensaje: yaEstaba
-      ? `«${descripcion}» ya estaba en el catálogo: quedó elegido ese.`
-      : `«${descripcion}» quedó en el catálogo. Almacén revisa su código y su unidad.`,
     datos: {
       id: fila.material_id,
-      descripcion,
-      codigo: material?.codigo ?? fila.codigo ?? '',
-      unidad: material?.unidad?.codigo ?? null,
-      yaEstaba,
+      descripcion: fila.descripcion ?? v.descripcion,
+      codigo: fila.codigo ?? '',
+      unidad: fila.unidad ?? null,
+      yaEstaba: fila.ya_estaba === true,
     },
   }
 }
