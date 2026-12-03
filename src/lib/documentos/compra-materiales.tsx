@@ -96,7 +96,7 @@ const s = StyleSheet.create({
   cDesc: { width: '36%' },
   cCant: { width: '9%', textAlign: 'right' },
   cUm: { width: '7%', textAlign: 'center' },
-  // El precio lleva hasta diez decimales (migración 20261203400000).
+  // El precio lleva hasta diez decimales (migración 20261203500000).
   cPrecio: { width: '13%', textAlign: 'right' },
   cTotal: { width: '12%', textAlign: 'right' },
   cDestino: { width: '17%', paddingLeft: 8 },

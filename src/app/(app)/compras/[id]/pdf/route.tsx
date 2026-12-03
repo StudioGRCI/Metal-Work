@@ -28,7 +28,7 @@ function lineasAnuladas(guardadas: unknown, codigo: string | null): LineaCompraP
       unidad: texto(l.unidad),
       cantidad: Number(l.cantidad ?? 0),
       precio: l.precio_unitario === null || l.precio_unitario === undefined ? null : Number(l.precio_unitario),
-      // Las anuladas antes de la migración 20261203400000 no lo guardaron: todas iban sin IGV.
+      // Las anuladas antes de la migración 20261203500000 no lo guardaron: todas iban sin IGV.
       precioConIgv: l.precio_con_igv === null || l.precio_con_igv === undefined ? null : Number(l.precio_con_igv),
       destino: texto(l.destino) || [orden ? `OT ${orden}` : null, codigo].filter(Boolean).join(' · ') || 'ALMACÉN',
     }

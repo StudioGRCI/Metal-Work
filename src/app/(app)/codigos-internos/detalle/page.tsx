@@ -1482,7 +1482,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                       </p>
                     </TD>
                     <TD className="tabular hidden text-right align-top whitespace-nowrap text-texto-suave sm:table-cell">
-                      {l.precio_unitario === null ? '—' : precioUnitario(l.precio_unitario, l.moneda ?? 'PEN')}
+                      {l.precio_unitario === null ? '—' : moneda(l.precio_unitario, l.moneda ?? 'PEN')}
                     </TD>
                     <TD className="tabular text-right align-top whitespace-nowrap">{moneda(l.monto, l.moneda ?? 'PEN')}</TD>
                   </TR>

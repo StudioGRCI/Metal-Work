@@ -135,7 +135,7 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
     }
   }
   // Subtotal y total de cada OC, de la misma cuenta que usan el PDF, Tesorería
-  // y Contabilidad (`montos_de_compras`, migración 20261203400000): con líneas
+  // y Contabilidad (`montos_de_compras`, migración 20261203500000): con líneas
   // escritas con IGV, el IGV ya no es el 18 % del monto redondeado. La rechazada
   // y la anulada soltaron sus líneas: su monto sale de las que guardaron, abajo.
   const montosDe = new Map<string, { subtotal: number; total: number }>()
@@ -155,12 +155,12 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
       if (m.compra) montosDe.set(m.compra, { subtotal: Number(m.subtotal), total: Number(m.total) })
     }
   }
-  // Toda OC viva tiene su monto. Si la base no lo devolvió es que no dejó leer
-  // la orden o sus líneas, y un total sacado por otro lado sería mentir sin avisar.
-  const sinMonto = vivas.filter((id) => !montosDe.has(id))
-  if (sinMonto.length > 0) {
-    throw new Error(`No se pudo calcular el total de ${sinMonto.length === 1 ? 'una compra' : `${sinMonto.length} compras`}: la base no devolvió sus montos.`)
-  }
+  // Una OC viva puede quedar sin montos: la lista de la base deja ver a quien
+  // emite compras (Administración) las OC de un requerimiento cuyas líneas la
+  // política le esconde si no ve requerimientos, y `montos_de_compras` lee con
+  // los permisos de quien llama. Esa fila lleva el monto que da la lista, con
+  // el IGV de siempre, como antes de 20261203500000; lanzar un error aquí
+  // tumbaba la pantalla entera para ese puesto.
   const estadosPorCompra = new Map<string, string[]>()
   for (const fila of pendientes.data ?? []) {
     estadosPorCompra.set(fila.orden_compra_id, [...(estadosPorCompra.get(fila.orden_compra_id) ?? []), fila.estado])

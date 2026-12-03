@@ -1,5 +1,5 @@
 -- El precio del insumo se escribe con IGV o sin IGV, con hasta diez decimales
--- (migración 20261203400000). Con la cuenta de cada puesto —nunca ADMIN— y
+-- (migración 20261203500000). Con la cuenta de cada puesto —nunca ADMIN— y
 -- `set local role authenticated`. Termina en rollback.
 --
 -- Las cuentas están hechas a mano, no con la fórmula de la base:
@@ -492,7 +492,9 @@ reset role;
 --   · a 14.28 con IGV: 7 × 14.28 = 99.96. Baja de los S/ 100.00 pagados: no entra.
 --   · a 24.999 con IGV: 7 × 24.999 = 174.993 → 174.99. Baja, y no de lo pagado: entra.
 -- El pago es armazón y se pone como dueño: registrarlo por su función pide la
--- caja del día y su constancia, que es lo que prueba el check 421.
+-- caja del día y su constancia, que es lo que prueba el check 421. Por la
+-- pantalla Tesorería solo paga OC sin factura, y con un pago vigente la OC ya
+-- no cambia de comprobante; la guarda igual vale para la que tenga factura.
 select set_config('prueba.oc12', gen_random_uuid()::text, true), set_config('prueba.c12', gen_random_uuid()::text, true);
 select pg_temp.como('comprador');
 set local role authenticated;
@@ -533,6 +535,34 @@ select test.afirmar(
   and (select (m.subtotal, m.igv, m.total) = (148.30, 26.69, 174.99) from public.montos_de_compras(array[pg_temp.id('oc12')]) m),
   format('lo que baja sin pasar de lo pagado sí entra: 7 × 24.999 con IGV = 174.99 (dice %s)',
          (select row(m.subtotal, m.igv, m.total)::text from public.montos_de_compras(array[pg_temp.id('oc12')]) m)));
+
+-- Sin líneas con IGV la guarda compara el total entero, con su IGV. Antes restaba
+-- el importe sin IGV de la línea al total con IGV y dejaba bajar de lo pagado:
+--   oc14, con factura: 1 × 100.00 sin IGV → 100.00 + 18.00 = 118.00, con S/ 100.00 pagados.
+--   · a 84.00: 84.00 + 15.12 = 99.12, menos de lo pagado: no entra (antes 118 − 100 + 84 = 102, y pasaba).
+--   · a 85.00: 85.00 + 15.30 = 100.30: entra.
+select set_config('prueba.oc14', gen_random_uuid()::text, true), set_config('prueba.c14', gen_random_uuid()::text, true);
+select public.emitir_compra_directa(pg_temp.id('oc14'), pg_temp.id('proveedor'), 'COT-543-14', 'Pernos para el almacén, con pago a cuenta',
+  jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('perno'), 'cantidad', 1, 'precio', 100)),
+  pg_temp.hoy() + 3, 'CONTADO', 0, 'PEN', true, 'PLANTA');
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+insert into public.pagos_orden_compra (orden_compra_id, fecha_pago, moneda, monto, cancela, registrado_por, pagado_fuera)
+values (pg_temp.id('oc14'), pg_temp.hoy(), 'PEN', 100.00, false, pg_temp.id('gerente'), 'Pago a cuenta de la prueba 543');
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.justificante('oc14', 'c14');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor rebajó el perno a 84',
+  '%s/%s.pdf', 'proforma.pdf', '{"lineas": [{"detalle_id": "%s", "precio_unitario": "84"}]}'::jsonb)$q$,
+  pg_temp.id('c14'), pg_temp.id('oc14'), pg_temp.id('oc14'), pg_temp.id('c14'), pg_temp.linea('oc14', 'perno')),
+  'sin líneas con IGV tampoco baja de lo pagado: 84.00 + IGV = 99.12 con S/ 100.00 pagados',
+  'Tesorería ya le pagó S/ 100.00 a la');
+select public.corregir_orden_compra(pg_temp.id('c14'), pg_temp.id('oc14'),
+  'El proveedor rebajó el perno a 85', current_setting('prueba.oc14') || '/' || current_setting('prueba.c14') || '.pdf',
+  'proforma.pdf', format('{"lineas": [{"detalle_id": "%s", "precio_unitario": "85"}]}', pg_temp.linea('oc14', 'perno'))::jsonb);
+select test.afirmar((select m.total = 100.30 from public.montos_de_compras(array[pg_temp.id('oc14')]) m),
+  'y lo que baja sin pasar de lo pagado entra: 85.00 + 15.30 = 100.30');
 
 -- ============================================ 10. Una OC con un monto enorme no tumba la lista de todas
 --   1000 × 900 000 000.00 sin IGV → subtotal 900 000 000 000.00 · IGV 162 000 000 000.00

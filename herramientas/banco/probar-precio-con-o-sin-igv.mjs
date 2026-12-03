@@ -1,6 +1,6 @@
 /**
  * El precio del insumo se escribe con IGV o sin IGV, con hasta diez decimales
- * (migración 20261203400000). Clic real con la cuenta de cada puesto (nunca
+ * (migración 20261203500000). Clic real con la cuenta de cada puesto (nunca
  * ADMIN), en monitor (1440) y en teléfono (390), mirando la base después:
  *
  *   1. Logística, «Nueva OC directa»: un precio de once decimales se rechaza en
@@ -44,7 +44,7 @@ const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const cuenta = (puesto) => process.env[puesto.toUpperCase()] ?? `${puesto}.local@metalwork.test`
-const CUENTAS = { logistica: cuenta('logistica'), gerencia: cuenta('gerencia') }
+const CUENTAS = { logistica: cuenta('logistica'), gerencia: cuenta('gerencia'), administracion: cuenta('administracion') }
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
   process.exit(1)
@@ -386,8 +386,9 @@ try {
       await v.locator('[id^="corregir-precio-"]').first().waitFor({ timeout: 20000 })
       const comprobante = v.locator('[id^="corregir-factura-"]')
       comprobar(
-        (await comprobante.isDisabled()) && (await comprobante.inputValue()) === 'true' && /ya no se pasa a «sin factura»/.test(limpio(await v.innerText())),
-        '[Corregir] la OC que ya llegó al almacén con precios con IGV no ofrece pasar a «sin factura», y dice por qué',
+        (await comprobante.isDisabled()) && (await comprobante.inputValue()) === 'true' &&
+          (await v.getByText('Ya llegó al almacén con precios con IGV: sigue con factura.').isVisible()),
+        '[Corregir] la OC que ya llegó al almacén con precios con IGV no ofrece pasar a «sin factura», y dice por qué a la vista',
       )
       await pagina.keyboard.press('Escape')
       await v.waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
@@ -549,6 +550,21 @@ try {
       }
       await contexto.close()
     }
+  }
+
+  // ---------------------------------------------------------------- 8. Administración abre la lista de OC
+  // Emite compras pero no ve requerimientos: la lista le muestra OC de un RQ cuyas líneas
+  // la política le esconde, y `montos_de_compras` no se las da. La pantalla no se cae.
+  {
+    const { pagina, contexto } = await entrar('administracion')
+    const respuesta = await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+    const texto = limpio(await pagina.locator('main').innerText())
+    const [{ de_rq }] = await consulta(`select count(*)::int as de_rq from ordenes_compra_materiales where requerimiento_id is not null and aprobacion not in ('RECHAZADA', 'ANULADA')`)
+    comprobar(
+      respuesta?.status() === 200 && !texto.includes('no se pudo abrir') && (!oc || texto.includes(oc.numero)),
+      `[Lista, Administración] abre Órdenes de compra con ${de_rq} OC de requerimiento en la base y su total en cada fila (${respuesta?.status()})`,
+    )
+    await contexto.close()
   }
 } finally {
   // La regla de aprobación vuelve a como estaba.

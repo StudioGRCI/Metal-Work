@@ -30,7 +30,7 @@ export function moneda(valor: number | string | null | undefined, codigo: Codigo
 
 /**
  * Un precio unitario con todos sus decimales, de dos a diez: «S/ 21.186440678».
- * Con `moneda()` un precio de 0.0035 se leía «S/ 0.00» (migración 20261203400000).
+ * Con `moneda()` un precio de 0.0035 se leía «S/ 0.00» (migración 20261203500000).
  */
 export function precioUnitario(valor: number | string | null | undefined, codigo: CodigoMoneda = 'PEN') {
   const n = Number(valor ?? 0)

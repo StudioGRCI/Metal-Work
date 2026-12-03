@@ -17,7 +17,7 @@ export type LineaParaAprobar = {
   cantidad: number
   /** El precio sin IGV (o el final, si la compra es con boleta). */
   precio_unitario: number | null
-  /** El precio como lo escribió Logística, si lo escribió con IGV (migración 20261203400000). */
+  /** El precio como lo escribió Logística, si lo escribió con IGV (migración 20261203500000). */
   precio_con_igv?: number | null
   /** Lo que la línea suma a la orden: su base sin IGV, o lo que se paga si es con boleta. Null si no tiene precio. */
   importe?: number | null

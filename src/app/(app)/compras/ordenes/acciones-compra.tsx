@@ -276,9 +276,10 @@ function CorregirCompra({
           tieneComprobante
             ? 'El comprobante ya está adjunto: esto ya no se cambia.'
             : yaNoPasaASinFactura
-              ? 'Ya llegó al almacén con precios escritos con IGV: quedaron en el kardex sin IGV, y la orden ya no se pasa a «sin factura».'
+              ? 'Ya llegó al almacén con precios con IGV: sigue con factura.'
               : comprobantePedido(factura).pide
         }
+        ayudaEnIcono={false}
       >
         <Seleccion
           id={`corregir-factura-${id}`}

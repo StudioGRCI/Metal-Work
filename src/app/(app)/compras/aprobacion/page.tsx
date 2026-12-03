@@ -348,7 +348,8 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
               <tr>
                 <TH>Insumo</TH>
                 <TH className="hidden sm:table-cell">OT</TH>
-                <TH className="text-right">Cantidad</TH>
+                {/* En el teléfono la cantidad baja a la primera celda: con un precio de diez decimales la tabla se salía de costado. */}
+                <TH className="hidden text-right sm:table-cell">Cantidad</TH>
                 <TH className="hidden text-right sm:table-cell">P. unitario</TH>
                 {/* Con factura es la base sin IGV: junto a un precio «con IGV», «Importe» a secas no cuadraba. */}
                 <TH className="text-right">
@@ -368,14 +369,17 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
                     {/* El precio unitario no salía en el teléfono: su columna aparece desde 640 px. */}
                     <p className="tabular text-xs text-texto-suave sm:hidden" data-precio-en-telefono>
                       {/* Cada pieza no se parte; la línea sí, entre ellas. */}
-                      P. unitario{' '}
                       <span className="whitespace-nowrap">
-                        {l.precio_unitario === null ? 'pendiente' : precioUnitario(l.precio_unitario, divisa(c.moneda))}
+                        {cantidad(l.cantidad)} {l.unidad}
+                      </span>
+                      {' × '}
+                      <span className="whitespace-nowrap">
+                        {l.precio_unitario === null ? 'precio pendiente' : precioUnitario(l.precio_unitario, divisa(c.moneda))}
                       </span>
                       {c.con_factura && l.precio_con_igv != null && (
                         <>
                           {' · '}
-                          <span className="whitespace-nowrap">{precioUnitario(l.precio_con_igv, divisa(c.moneda))} con IGV</span>
+                          <span className="whitespace-nowrap">{precioUnitario(l.precio_con_igv, divisa(c.moneda))}</span> con IGV
                         </>
                       )}
                     </p>
@@ -403,7 +407,7 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
                     {l.orden ?? (deRq ? '—' : 'Almacén')}
                     {l.area && <p className="text-xs">{NOMBRE_AREA[l.area] ?? l.area}</p>}
                   </TD>
-                  <TD className="tabular text-right whitespace-nowrap">
+                  <TD className="tabular hidden text-right whitespace-nowrap sm:table-cell">
                     {cantidad(l.cantidad)} {l.unidad}
                   </TD>
                   <TD className="tabular hidden text-right whitespace-nowrap sm:table-cell">

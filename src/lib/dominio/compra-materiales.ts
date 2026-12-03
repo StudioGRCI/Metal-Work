@@ -1,6 +1,6 @@
 /**
  * Las cuentas de una orden de compra, iguales a las de la base
- * (`montos_de_compras`, migración 20261203400000). El precio de cada insumo se
+ * (`montos_de_compras`, migración 20261203500000). El precio de cada insumo se
  * escribe como lo da el proveedor: con IGV o sin IGV, con hasta diez decimales.
  *
  * - La línea escrita SIN IGV suma su importe (cantidad × precio, a dos
@@ -17,7 +17,8 @@
  * Un límite conocido: lo que se ESCRIBE viaja como texto y es exacto siempre,
  * pero lo que se LEE de la base llega por la API como número de JavaScript,
  * exacto hasta unas quince cifras significativas (un precio escrito como
- * 1234567.1234567891 ya no lo es). Por eso el total de una OC viva se le pide
+ * 1234567.1234567891 ya no lo es). Se lee como lo escribe JavaScript, sin
+ * `toFixed`, que dejaba ver el error binario (766120.07 → 766120.0699999999). Por eso el total de una OC viva se le pide
  * a la base (`montos_de_compras`) donde se puede, y este espejo se usa donde
  * la base no lo da: mientras se escribe, en Aprobación —sobre el precio como
  * lo escribió Logística— y en la OC anulada o rechazada, que ya no tiene
@@ -67,7 +68,10 @@ function entero(valor: number | string | null | undefined, decimales: number): b
   let texto: string
   if (typeof valor === 'number') {
     if (!Number.isFinite(valor) || valor < 0) return null
-    texto = valor.toFixed(decimales + 2)
+    // Como lo escribe JavaScript (el decimal más corto que da ese número), y
+    // solo si sale en notación científica, con `toFixed`.
+    texto = String(valor)
+    if (/e/i.test(texto)) texto = valor.toFixed(decimales + 2)
   } else {
     texto = valor.trim()
   }
@@ -157,7 +161,7 @@ export function montosCompra(lineas: LineaDeCompra[], conFactura: boolean): Mont
 /**
  * Las líneas que guardó la OC al anularse o rechazarse (`lineas_anuladas`,
  * `lineas_rechazadas`), listas para `montosCompra`. Las guardadas antes de la
- * migración 20261203400000 no traen `precio_con_igv`: iban todas sin IGV.
+ * migración 20261203500000 no traen `precio_con_igv`: iban todas sin IGV.
  */
 export function lineasGuardadas(guardadas: unknown): LineaDeCompra[] {
   if (!Array.isArray(guardadas)) return []

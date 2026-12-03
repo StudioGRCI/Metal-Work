@@ -83,6 +83,13 @@ test('la OC anulada o rechazada saca sus montos de las líneas que guardó',()=>
  assert.deepEqual(lineasGuardadas([{cantidad:2,precio_unitario:null}]),[{cantidad:2,precio:null,conIgv:false}])
 })
 
+test('el número leído de la base se toma como lo escribe JavaScript, sin el error binario de toFixed',()=>{
+ // 766120.07.toFixed(12) es 766120.069999999949: con él, 0.5 × 530874.07 con IGV daba 265437.03.
+ assert.equal(precioEnTexto(766120.07),'766120.07')
+ assert.deepEqual(montosCompra([{cantidad:0.5,precio:530874.07,conIgv:true}],true),{subtotal:224946.64,igv:40490.4,total:265437.04})
+ assert.deepEqual(montosCompra([{cantidad:1,precio:766120.07}],true),montosCompra([{cantidad:1,precio:'766120.07'}],true))
+})
+
 test('el precio leído de la base vuelve al campo sin ceros de más ni notación científica',()=>{
  assert.equal(precioEnTexto(21.186440678),'21.186440678')
  assert.equal(precioEnTexto('25.0000000000'),'25')
