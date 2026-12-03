@@ -5,9 +5,9 @@ import { ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
 import { fechaHora, tamanoArchivo } from '@/lib/format'
 
 /**
- * La ficha técnica de una unidad para quien la consulta sin abrir la OT
+ * La ficha técnica de una unidad para quien la consulta fuera de la OT
  * (migración 20261203300000): el Tramitador en su trámite, los supervisores de
- * Acabados y de Producción en «Planos y etapas» y la Gerencia de Producción en
+ * área en «Planos y etapas» y la Gerencia de Producción, y quien ya la veía, en
  * «Seguimiento por código». Parte por parte, cada archivo
  * se abre en otra pestaña. Solo lectura: la adjunta y la quita Diseño, desde el
  * código interno.

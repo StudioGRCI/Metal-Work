@@ -34,17 +34,18 @@
 --      su área no se le dio.
 --   2. Una política más de lectura en `ot_adjuntos`, solo para las filas de la
 --      ficha (`tipo = 'FICHA_VEHICULO'`) de una OT que no está anulada
---      (`puede_ver_ficha_de_orden`: estos puestos no leen `ordenes_trabajo`, y
---      la política no puede mirar el estado de la OT por ellos). La de siempre
+--      (`puede_ver_ficha_de_orden`: el Tramitador y la Gerencia de Producción
+--      no leen `ordenes_trabajo`, y la política no puede mirar el estado de la
+--      OT por ellos). La de siempre
 --      (`ver_ot_adjuntos`) no se toca: el PDF de la orden y los demás adjuntos
 --      siguen pidiendo ver la OT. El archivo en Storage sigue a la fila
 --      (`mw_leer_adjuntos_ot` deja leer el que nombra una fila que la persona
 --      ve), así que no hace falta otra política allá. La fila trae el id de la
 --      orden y de quien la subió, pero nada de la orden: la OT sigue sin leerse.
 --   3. `ficha_tecnica_de_unidades(unidades, códigos, orden)`: los archivos de
---      la ficha de cada unidad, por parte. Estos puestos no leen
---      `ordenes_trabajo`, así que no pueden ir de la unidad o del código a
---      su OT: lo hace la función, sin devolver nada de la orden. Da la ficha de
+--      la ficha de cada unidad, por parte. Quien no lee `ordenes_trabajo` no
+--      puede ir de la unidad o del código a su OT: lo hace la función, sin
+--      devolver nada de la orden. Da la ficha de
 --      una sola OT no anulada, porque las partes de dos OT no se suman:
 --        * si se pide una orden (el trámite nace de una OT) y esa OT tiene
 --          ficha, la suya: son las medidas de ese trabajo;
@@ -142,7 +143,7 @@ begin
 end $$;
 
 comment on policy ver_ficha_tecnica_ot_adjuntos on public.ot_adjuntos is
-  'La ficha técnica de la unidad la leen también el Tramitador, los supervisores de Acabados y de Producción y la Gerencia de Producción, que no abren la OT. Solo esas filas y solo de una OT que no está anulada: el PDF de la orden sigue en ver_ot_adjuntos.';
+  'La ficha técnica de la unidad la leen también el Tramitador y la Gerencia de Producción, que no abren la OT, y los supervisores de Acabados y de Producción por su área, consulten o no la OT. Solo esas filas y solo de una OT que no está anulada: el PDF de la orden sigue en ver_ot_adjuntos.';
 
 -- ============================================================================
 -- 3. La ficha de cada unidad, sin pasar por la orden
@@ -210,4 +211,4 @@ revoke all on function public.ficha_tecnica_de_unidades(uuid[], text[], uuid) fr
 grant execute on function public.ficha_tecnica_de_unidades(uuid[], text[], uuid) to authenticated, service_role;
 
 comment on function public.ficha_tecnica_de_unidades(uuid[], text[], uuid) is
-  'Los archivos de la ficha técnica (medidas generales y vistas) de cada unidad, por su id o por su código interno, para quien no abre la OT: el Tramitador, los supervisores de Acabados y de Producción y la Gerencia de Producción. De una sola OT no anulada: la pedida si tiene ficha; si no, la de más partes y, entre iguales, la más nueva. No devuelve nada de la orden. Migración 20261203300000.';
+  'Los archivos de la ficha técnica (medidas generales y vistas) de cada unidad, por su id o por su código interno, para quien la consulta sin pasar por la OT: el Tramitador, los supervisores de área y la Gerencia de Producción. De una sola OT no anulada: la pedida si tiene ficha; si no, la de más partes y, entre iguales, la más nueva. No devuelve nada de la orden. Migración 20261203300000.';

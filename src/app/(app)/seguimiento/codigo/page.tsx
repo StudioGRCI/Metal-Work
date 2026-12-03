@@ -32,7 +32,8 @@ export const metadata = { title: 'Código interno · Seguimiento' }
  *
  * «Ficha técnica» es la sección de las medidas generales y las vistas de la
  * unidad, para quien la base deja verla: la Gerencia de Producción, que sigue
- * el código sin abrir la OT (2026-12-03), y quienes ya la veían. Va en su
+ * el código sin abrir la OT (2026-12-03), y quienes ya la veían en la OT
+ * (Gerencia, Calidad, los supervisores de área). Va en su
  * propia sección y no debajo de los planos: ahí quedaba a 867 px en el
  * teléfono y nadie sabía que estaba. A Almacén y a la Supervisión general, que
  * siguen los códigos con otro permiso, la sección no les sale.
@@ -48,9 +49,11 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
   // se le pregunta por quien tiene alguno de los permisos que la dan: a Almacén
   // no le toca, y así tampoco le sale un «no se pudo leer» de algo que no es suyo.
   const esUnidad = esUnidadDeDiseno(codigo)
-  const [areaDelVobo, veFicha] = await Promise.all([
+  // La lista de códigos es de quien sigue todos; el supervisor llega desde lo de su área.
+  const [areaDelVobo, veFicha, codigos] = await Promise.all([
     esUnidad && puede(perfil, 'codigos_internos.area') ? areaDelVoboDeVerificacion() : null,
     esUnidad && puede(perfil, [...PERMISOS_VER_FICHA]) ? puedeVerFichaTecnica() : false,
+    sigue ? codigosDeDiseno() : null,
   ])
   const daVobo = areaDelVobo !== null
   // `null`: no se pudo saber. La sección sale y lo dice, en vez de faltar como si no tocara.
@@ -67,8 +70,7 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
     ...(daVobo ? [{ valor: 'verificacion', etiqueta: 'Verificación' }] : []),
   ]
 
-  // La lista de códigos es de quien sigue todos; el supervisor llega desde lo de su área.
-  const resumen = sigue ? (await codigosDeDiseno()).find((c) => c.codigo === codigo) : undefined
+  const resumen = codigos?.find((c) => c.codigo === codigo)
   const volver = sigue
     ? { titulo: 'Seguimiento por código', ruta: vista === 'etapas' || vista === 'ficha' ? '/seguimiento' : `/seguimiento?vista=${vista}` }
     : { titulo: 'Planos y etapas', ruta: '/planos' }

@@ -78,9 +78,9 @@ const terminadoEn = (c: DelCodigo) =>
  * Humanos le dio (migración 20261201300000), para partirlas en subetapas y
  * marcar cuándo empezó y cuándo terminó, y a Maestranza los DXF. Con cada
  * código va, además, la ficha técnica de su unidad: sus medidas generales y sus
- * vistas, en solo lectura (migración 20261203300000). Desde el 2026-10-15 el supervisor
- * ya no abre la OT: los materiales y lo pedido de cada código los ve en
- * «Materiales y pedidos». El supervisor ve solo lo de su
+ * vistas, en solo lectura (migración 20261203300000). Los materiales y lo
+ * pedido de cada código los ve en «Materiales y pedidos»; la OT, desde el
+ * 2026-12-02, solo la consulta. El supervisor ve solo lo de su
  * área (la base lo filtra); con `produccion.cualquier_area`, el de todas.
  *
  * De entrada salen solo los códigos con algo por hacer; los que ya tienen todo
@@ -360,7 +360,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                       <ListaDxf archivos={susDxf} />
                     </section>
                   )}
-                  {/* Para consultar: las medidas y las vistas de la unidad, a Acabados y Producción. */}
+                  {/* Para consultar: las medidas y las vistas de la unidad, a quien la base deja verlas. */}
                   {(fichas?.get(normalizarCodigo(codigo))?.length ?? 0) > 0 && (
                     <section aria-label="Ficha técnica de la unidad" className="border-t border-borde pt-4" data-ficha-de-la-unidad>
                       <h3 className="mb-2 text-sm font-semibold text-texto">Ficha técnica de la unidad</h3>

@@ -253,6 +253,9 @@ for (const ancho of [1440, 390]) {
   comprobar((await seccionFicha(pagina).count()) === 1 && (await tarjeta.count()) === 0, `a ${ancho}: al abrir ${COMPLETA} ve la sección «Ficha técnica» junto a Etapas, Materiales y Planos`)
   const caja = await seccionFicha(pagina).boundingBox()
   comprobar(caja !== null && caja.y + caja.height <= (pagina.viewportSize()?.height ?? 0), `a ${ancho}: la sección está en la primera pantalla, sin deslizar (a ${Math.round(caja?.y ?? -1)} px)`)
+  // De costado la fila de secciones se desliza: en el teléfono la última puede asomar cortada, pero su nombre tiene que leerse.
+  const aLaVista = caja === null ? 0 : (Math.min(caja.x + caja.width, ancho) - Math.max(caja.x, 0)) / caja.width
+  comprobar(aLaVista >= 0.8, `a ${ancho}: y se lee sin deslizar de costado (${Math.round(aLaVista * 100)} % a la vista)`)
   await seccionFicha(pagina).click()
   await pagina.waitForURL((u) => u.searchParams.get('vista') === 'ficha', { timeout: 30000 })
   await tarjeta.waitFor({ timeout: 30000 })

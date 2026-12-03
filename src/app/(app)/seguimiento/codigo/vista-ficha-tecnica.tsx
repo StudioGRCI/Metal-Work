@@ -7,10 +7,11 @@ import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
 
 /**
  * La ficha técnica de la unidad (las medidas generales y las vistas que Diseño
- * adjunta a la OT) para quien sigue el código sin abrir la OT: la Gerencia de
- * Producción (`diseno.ver_ficha_tecnica`, migración 20261203300000, StudioGRCI
- * el 2026-12-03: «Sí, también la Gerencia»). Es la sección «Ficha técnica» del
- * código. Quién la ve lo decide la base (`puede_ver_ficha_tecnica`) y lo
+ * adjunta a la OT) para quien sigue el código. Se hizo por la Gerencia de
+ * Producción, que no abre la OT (`diseno.ver_ficha_tecnica`, migración
+ * 20261203300000, StudioGRCI el 2026-12-03: «Sí, también la Gerencia»); les
+ * sale también a quienes ya la veían en la OT: Gerencia, Calidad y los
+ * supervisores de área. Es la sección «Ficha técnica» del código. Quién la ve lo decide la base (`puede_ver_ficha_tecnica`) y lo
  * pregunta la página, que solo ofrece la sección a quien le toca: `ve` llega en
  * falso cuando no se pudo saber, y entonces se dice. Solo lectura.
  */
