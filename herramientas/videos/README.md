@@ -128,10 +128,9 @@ Almacén»: Almacén revisa el stock y Logística compra solo lo que falta);
 `como-pedir-el-rq-de-administracion` (no pasa por Requerimientos; el material nuevo lo da de
 alta Almacén) y `como-avisar-que-lo-entregado-no-llego` (sobre el RQ-0004-2026 de la
 demostración, entregado con 12 pernos) dejan cada uno su rastro: rehacer el banco antes de otra
-corrida. `como-autorizar-los-insumos-de-un-rq` (Requerimientos desde el 2026-12-03, cuando el
-visto pasó a ese puesto; antes era de Diseño) siembra fuera de cámara, con `sembrar.mjs` y la
-sesión de cada puesto, el pedido de más electrodos que el metrado, su sustento y la validación
-del pedido; la autorización la hace Requerimientos en cámara.
+corrida. `como-autorizar-los-insumos-de-un-rq` (Diseño) siembra fuera de cámara, con
+`sembrar.mjs` y la sesión de cada puesto, el pedido de más electrodos que el metrado y su
+sustento; la autorización la hace Diseño en cámara.
 
 Los videos de las compras (entrega 6) también salen de la demostración tal como viene, sin
 sembrar nada. Todos dejan rastro, así que cada uno pide un banco recién preparado, salvo donde
@@ -210,8 +209,8 @@ reclamo y el expediente de siete cifras del trámite de la demostración. Tambi�
 avería las dos tomas del reporte se hacen con el pliegue «Recorrido» abierto: con la página corta, la
 revisión leía el número AV sin sus guiones, como dos números de cuatro cifras.
 
-Los diecisiete de las correcciones de diciembre (lo que pidieron Logística, RR. HH., Diseño,
-Producción y Gerencia el 2 y el 3 de diciembre de 2026) van en cinco grupos. Cada grupo se captura
+Los dieciséis de las correcciones de diciembre (lo que pidieron Logística, RR. HH., Diseño,
+Producción y Gerencia el 2 y el 3 de diciembre de 2026) van en cuatro grupos. Cada grupo se captura
 en su orden sobre un banco recién preparado; los grupos no dependen entre sí.
 
 - **El material que no está en el catálogo (Logística y Almacén; piden el PR 328 unido):**
@@ -245,10 +244,6 @@ en su orden sobre un banco recién preparado; los grupos no dependen entre sí.
   chasis inventado) y `como-encontrar-contabilidad-y-tesoreria-en-el-menu-de-gerencia` (solo mira;
   se tapan todos los importes y espera a que la pantalla llegue entera antes de tapar, porque lo
   que llega después se pinta sin tapar).
-- **Requerimientos:** `como-autorizar-los-insumos-de-un-rq`, rehecho. Lo que se pasa del metrado lo
-  autoriza Requerimientos y Diseño solo consulta (migración `20261203400000`); el video que se
-  hizo para Diseño ya no vale. Pide el banco con esa migración y la aplicación construida con
-  ella.
 
 Cuatro cosas que la revisión enseñó aquí y valen para los que vengan. El guion no dice «¿Por qué
 importa? Porque…»: Whisper a veces lo oye «Porque importa» y la revisión cuenta dos palabras

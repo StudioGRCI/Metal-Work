@@ -4,11 +4,10 @@
  *
  *   - El supervisor de Producción pide más electrodos de los que le quedan por pedir según el metrado
  *     de Diseño para la unidad VPP_CM_N3_10_26/41 (la demostración trae 45 KG metrados y 10 ya pedidos).
+ *   - Requerimientos valida el pedido.
  *   - El supervisor escribe por qué hace falta (el sustento).
- *   - Requerimientos valida el pedido del área.
  *
- * En cámara, Requerimientos lo ve en «Insumos por autorizar» y le da su visto (desde la migración
- * 20261203400000 el visto es suyo; Diseño solo consulta). Todo es inventado y del banco local.
+ * En cámara, Diseño lo ve en «Insumos por autorizar» y le da su visto. Todo es inventado y del banco local.
  */
 import pg from 'pg'
 
@@ -66,7 +65,5 @@ export async function sembrar() {
   const [{ numero }] = await consulta('select numero from public.requerimientos where id = $1', [rq])
   // Quien lo pidió cuenta por qué hace falta (lo mismo que hace «Escribir el sustento» en su tarjeta).
   await como('sup.prd', `select public.sustentar_insumos($1, $2::jsonb)`, [rq, JSON.stringify([{ item: 1, sustento: PEDIDO.sustento }])])
-  // El pedido de un área lo valida primero Requerimientos; después le da el visto, que es lo que se ve en cámara.
-  await como('requerimientos', `select public.validar_requerimiento($1, null)`, [rq])
   return { rq, numero, como, cerrar: () => base.end(), consulta }
 }
