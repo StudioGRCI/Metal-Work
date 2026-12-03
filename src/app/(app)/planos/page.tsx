@@ -1,5 +1,6 @@
 import { ListaDxf } from '@/components/codigo-interno/dxf'
 import { ListaEtapas } from '@/components/codigo-interno/etapas'
+import { FichaTecnicaDeLaUnidad } from '@/components/codigo-interno/ficha-tecnica'
 import { LineaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
 import { ListaPlanos } from '@/components/codigo-interno/planos'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
@@ -12,6 +13,7 @@ import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { verificacionPorMarcar } from '@/lib/datos/ficha-ot'
+import { fichasTecnicasDeCodigos, puedeVerFichaTecnica } from '@/lib/datos/ficha-tecnica'
 import { esDiaDeTaller } from '@/lib/datos/reportes-diarios'
 import { codigosPausadosDeMiArea, etapasAbiertasDeMiArea, responsablesDeEtapas, type EtapaAbiertaDelArea } from '@/lib/datos/tiempos-entrega'
 import {
@@ -26,7 +28,7 @@ import {
   type PlanoDeCodigo,
 } from '@/lib/datos/diseno-codigos'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
-import { llaveParecido } from '@/lib/dominio/codigos-internos'
+import { llaveParecido, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { enlaceSeguimientoCodigo } from '@/lib/dominio/diseno-codigos'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { pideReporteHoy } from '@/lib/dominio/tiempos-entrega'
@@ -74,9 +76,11 @@ const terminadoEn = (c: DelCodigo) =>
  * Lo que le toca al área, por código interno: los planos que Diseño cargó para
  * su área, para abrirlos y marcar que los recibió, las etapas que Recursos
  * Humanos le dio (migración 20261201300000), para partirlas en subetapas y
- * marcar cuándo empezó y cuándo terminó, y a Maestranza los DXF. Desde el 2026-10-15 el supervisor
- * ya no abre la OT: los materiales y lo pedido de cada código los ve en
- * «Materiales y pedidos». El supervisor ve solo lo de su
+ * marcar cuándo empezó y cuándo terminó, y a Maestranza los DXF. Con cada
+ * código va, además, la ficha técnica de su unidad: sus medidas generales y sus
+ * vistas, en solo lectura (migración 20261203300000). Los materiales y lo
+ * pedido de cada código los ve en «Materiales y pedidos»; la OT, desde el
+ * 2026-12-02, solo la consulta. El supervisor ve solo lo de su
  * área (la base lo filtra); con `produccion.cualquier_area`, el de todas.
  *
  * De entrada salen solo los códigos con algo por hacer; los que ya tienen todo
@@ -105,7 +109,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   // o en otra pestaña estorbaría. Solo en día de taller.
   const reportaSuArea = puede(perfil, 'reporte_diario.registrar') && !cualquierArea
   const conBandeja = reportaSuArea && !q && !vista
-  const [limite, responsables, planos, todasLasEtapas, dxf, ots, todasLasAreas, hayTaller, abiertasDelArea, pausados, porVerificar] = await Promise.all([
+  const [limite, responsables, planos, todasLasEtapas, dxf, ots, todasLasAreas, hayTaller, abiertasDelArea, pausados, porVerificar, veFicha] = await Promise.all([
     limitePorVencer(),
     responsablesDeEtapas(null),
     planosDeCodigo(null),
@@ -146,6 +150,9 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
       console.error('Planos y etapas: no se pudo contar la verificación por marcar.', e)
       return new Map<string, { pasos: number; porMarcar: number }>()
     }),
+    // Quién ve la ficha técnica de la unidad lo dice la base: Acabados y
+    // Producción por su área, y hoy también Maestranza, porque consulta la OT.
+    puedeVerFichaTecnica(),
   ])
   const misAreas = todasLasAreas.filter((a) => puedeHojaDeArea(perfil, a.id))
 
@@ -193,10 +200,23 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   const pagina = Math.min(Math.max(1, Math.trunc(Number(params.pagina)) || 1), paginas)
   const enPagina = lista.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
   // Lo que Diseño le debe a cada unidad de esta página (plan 6.1), en lectura.
-  const debe = await loQueDebeDiseno(enPagina.map(([codigo]) => codigo)).catch((e: unknown) => {
-    console.error('[planos] lo que debe Diseño:', e)
-    return null
-  })
+  const [debe, fichas] = await Promise.all([
+    loQueDebeDiseno(enPagina.map(([codigo]) => codigo)).catch((e: unknown) => {
+      console.error('[planos] lo que debe Diseño:', e)
+      return null
+    }),
+    // Las medidas generales y las vistas de cada unidad de esta página, para
+    // quien las ve; `null` si no se pudieron leer, o si no se pudo saber si las
+    // ve, y la página abre igual.
+    veFicha === null
+      ? Promise.resolve(null)
+      : veFicha
+        ? fichasTecnicasDeCodigos(enPagina.map(([codigo]) => codigo)).catch((e: unknown) => {
+            console.error('[planos] la ficha técnica de las unidades:', e)
+            return null
+          })
+        : Promise.resolve(new Map<string, never[]>()),
+  ])
   // Del plano que Diseño debe, el supervisor ve el de su área; quien ve todas, todos.
   const areasDelPlano = cualquierArea ? undefined : misAreas.map((a) => a.codigo)
   // Los códigos con una etapa del área que pide el reporte de hoy, y cuáles no
@@ -233,7 +253,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
     <>
       <EncabezadoPagina
         titulo="Planos y etapas"
-        ayuda={`Los planos que Diseño cargó para ${cualquierArea ? 'cada área' : 'tu área'} en cada código interno: ábrelos y marca «Recibido». Y las etapas que Recursos Humanos le dio a ${cualquierArea ? 'cada área' : 'tu área'}, con su fecha comprometida: pártelas en subetapas y marca cuándo empezó y cuándo terminó cada una. ${areasDelPlano === undefined || areasDelPlano.includes('MTZ') ? 'Maestranza descarga aquí los DXF. ' : ''}Cuando un código tiene todos sus planos recibidos y sus etapas terminadas, pasa a «Terminados».${conBandeja ? ' Arriba, en día de taller, los códigos con una etapa en marcha que todavía no tienen el reporte diario de hoy de tu área.' : ''}`}
+        ayuda={`Los planos que Diseño cargó para ${cualquierArea ? 'cada área' : 'tu área'} en cada código interno: ábrelos y marca «Recibido». Y las etapas que Recursos Humanos le dio a ${cualquierArea ? 'cada área' : 'tu área'}, con su fecha comprometida: pártelas en subetapas y marca cuándo empezó y cuándo terminó cada una. ${areasDelPlano === undefined || areasDelPlano.includes('MTZ') ? 'Maestranza descarga aquí los DXF. ' : ''}${veFicha ? 'Con cada código va la ficha técnica de su unidad, cuando Diseño ya la adjuntó: las medidas generales y las vistas, para consultarlas. ' : ''}Cuando un código tiene todos sus planos recibidos y sus etapas terminadas, pasa a «Terminados».${conBandeja ? ' Arriba, en día de taller, los códigos con una etapa en marcha que todavía no tienen el reporte diario de hoy de tu área.' : ''}`}
         migas={[{ titulo: 'Supervisión' }, { titulo: 'Planos y etapas' }]}
       />
 
@@ -257,6 +277,13 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
           ]}
         />
       </div>
+
+      {/* Una vez, arriba de la lista, y no en cada código: lo demás de la página sí se leyó. */}
+      {fichas === null && enPagina.length > 0 && (
+        <p role="status" className="mb-5 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-ficha-sin-leer>
+          No se pudo leer la ficha técnica de las unidades. Recarga la página para verla.
+        </p>
+      )}
 
       {enPagina.length === 0 ? (
         <Tarjeta>
@@ -331,6 +358,13 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                     <section aria-label="DXF para cortar">
                       <h3 className="mb-2 text-sm font-semibold text-texto">DXF para cortar</h3>
                       <ListaDxf archivos={susDxf} />
+                    </section>
+                  )}
+                  {/* Para consultar: las medidas y las vistas de la unidad, a quien la base deja verlas. */}
+                  {(fichas?.get(normalizarCodigo(codigo))?.length ?? 0) > 0 && (
+                    <section aria-label="Ficha técnica de la unidad" className="border-t border-borde pt-4" data-ficha-de-la-unidad>
+                      <h3 className="mb-2 text-sm font-semibold text-texto">Ficha técnica de la unidad</h3>
+                      <FichaTecnicaDeLaUnidad archivos={fichas?.get(normalizarCodigo(codigo)) ?? []} />
                     </section>
                   )}
                   {/* Después del trabajo del supervisor; del plano, solo el de su área. */}
