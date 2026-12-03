@@ -14,11 +14,14 @@
 --
 -- La adjunta Diseño, como antes (`diseno.codigos`; la política no cambia). La ficha
 -- está entregada cuando la OT tiene las dos partes, y su fecha es la de la última
--- que llegó. Lo que ya estaba adjunto era la ficha del camión o tracto, que trae
--- las medidas: queda como MEDIDAS, y a esa OT le faltan las vistas.
+-- que llegó; «Lo que Diseño entrega» dice además cuál falta. Lo que ya estaba adjunto
+-- era la ficha del camión o tracto, que trae las medidas: queda como MEDIDAS, y a
+-- esa OT le faltan las vistas.
 --
 -- Idempotente. `lo_que_debe_diseno` se cambia sobre el texto que tiene la base, sin
 -- reescribirla entera; si ese texto no es el que conoce el repositorio, se detiene.
+-- Los permisos de la función se vuelven a poner como estaban: `authenticated` y
+-- `service_role`, nunca `anon`.
 -- =============================================================================
 
 -- 1. Cada archivo de la ficha dice qué parte es ------------------------------------------------
@@ -49,17 +52,18 @@ comment on column public.ot_adjuntos.parte is
 comment on column public.ot_adjuntos.tipo is
   'ORDEN: el PDF de la orden. CRONOGRAMA: el Excel que Diseño carga. FICHA_VEHICULO: la ficha técnica de la unidad, que Diseño adjunta en dos partes (columna `parte`): medidas generales y vistas.';
 
--- 2. «Lo que Diseño entrega»: la ficha está cuando están las dos partes ---------------------------
+-- 2. «Lo que Diseño entrega»: la ficha está cuando cada OT tiene las dos partes -----------------
+-- La función devuelve dos columnas más (cuándo quedaron las medidas y cuándo las
+-- vistas), para que el aviso diga cuál falta. Un `create or replace` no cambia las
+-- columnas de salida: se quita y se vuelve a crear con el texto que tiene la base,
+-- cambiando solo cuatro trozos; si alguno no está exactamente una vez, se detiene
+-- y no cambia nada. Con más de una OT viva en el código, cada parte cuenta cuando
+-- la tienen todas: la tarjeta de cada OT dice lo suyo y el código no puede decir
+-- «entregada» con las medidas en una OT y las vistas en otra.
 do $$
 declare
-  v_def   text;
-  c_viejo constant text := $v$min(a.creado_en) filter (where a.tipo = 'FICHA_VEHICULO') as ficha_en$v$;
-  c_nuevo constant text := $v$-- ficha-medidas-y-vistas-2026-12-03: entregada con las dos partes, en la fecha de la última.
-           case when min(a.creado_en) filter (where a.parte = 'MEDIDAS') is not null
-                 and min(a.creado_en) filter (where a.parte = 'VISTAS') is not null
-                then greatest(min(a.creado_en) filter (where a.parte = 'MEDIDAS'),
-                              min(a.creado_en) filter (where a.parte = 'VISTAS'))
-           end as ficha_en$v$;
+  v_def text;
+  t record;
 begin
   select replace(pg_get_functiondef(p.oid), E'\r', '') into v_def
     from pg_proc p
@@ -70,11 +74,64 @@ begin
   if position('ficha-medidas-y-vistas-2026-12-03' in v_def) > 0 then
     return;
   end if;
-  if (length(v_def) - length(replace(v_def, c_viejo, ''))) <> length(c_viejo) then
-    raise exception 'La función lo_que_debe_diseno de la base no es la que conoce el repositorio: revisarla antes de tocarla.';
-  end if;
-  execute replace(v_def, c_viejo, c_nuevo);
+  for t in
+    select * from (values
+      -- Las columnas de salida.
+      ($v$por_vencer boolean)$v$,
+       $v$por_vencer boolean, ficha_medidas_en timestamp with time zone, ficha_vistas_en timestamp with time zone)$v$),
+      -- La ficha de cada OT, y de ahí la del código.
+      ($v$  orden as (
+    select pe.codigo, true as tiene_ot,
+           min(a.creado_en) filter (where a.tipo = 'FICHA_VEHICULO') as ficha_en
+      from pedido pe
+      join public.unidades u on public.normalizar_codigo_interno(u.codigo_interno) = pe.codigo
+      join public.ordenes_trabajo o on o.unidad_id = u.id and o.estado <> 'ANULADA'
+      left join public.ot_adjuntos a on a.orden_id = o.id and a.tipo = 'FICHA_VEHICULO'
+     group by pe.codigo
+  ),$v$,
+       $v$  -- ficha-medidas-y-vistas-2026-12-03: cada parte cuenta cuando la tienen todas las OT del código.
+  orden as (
+    select x.codigo, true as tiene_ot,
+           case when bool_and(x.medidas_en is not null) then max(x.medidas_en) end as medidas_en,
+           case when bool_and(x.vistas_en is not null) then max(x.vistas_en) end as vistas_en
+      from (
+        select pe.codigo, o.id,
+               min(a.creado_en) filter (where a.parte = 'MEDIDAS') as medidas_en,
+               min(a.creado_en) filter (where a.parte = 'VISTAS') as vistas_en
+          from pedido pe
+          join public.unidades u on public.normalizar_codigo_interno(u.codigo_interno) = pe.codigo
+          join public.ordenes_trabajo o on o.unidad_id = u.id and o.estado <> 'ANULADA'
+          left join public.ot_adjuntos a on a.orden_id = o.id and a.tipo = 'FICHA_VEHICULO'
+         group by pe.codigo, o.id
+      ) x
+     group by x.codigo
+  ),$v$),
+      -- Entregada con las dos partes, en la fecha de la última que llegó.
+      ($v$         o.ficha_en,
+$v$,
+       $v$         case when o.medidas_en is not null and o.vistas_en is not null then greatest(o.medidas_en, o.vistas_en) end,
+$v$),
+      ($v$         ar.entregado_en is null and ar.comprometido >= v_hoy and ar.comprometido <= v_por_vencer
+    from pedido pe$v$,
+       $v$         ar.entregado_en is null and ar.comprometido >= v_hoy and ar.comprometido <= v_por_vencer,
+         o.medidas_en, o.vistas_en
+    from pedido pe$v$)
+    ) as x(viejo, nuevo)
+  loop
+    if (length(v_def) - length(replace(v_def, t.viejo, ''))) <> length(t.viejo) then
+      raise exception 'La función lo_que_debe_diseno de la base no es la que conoce el repositorio (no está una sola vez: %): revisarla antes de tocarla.',
+        left(btrim(t.viejo), 60);
+    end if;
+    v_def := replace(v_def, t.viejo, t.nuevo);
+  end loop;
+  drop function public.lo_que_debe_diseno(text[]);
+  execute v_def;
 end $$;
 
+-- Al quitarla y crearla de nuevo, los permisos vuelven a los de fábrica: se ponen
+-- otra vez los que tenía en producción (comprobado el 2026-12-03).
+revoke all on function public.lo_que_debe_diseno(text[]) from public, anon;
+grant execute on function public.lo_que_debe_diseno(text[]) to authenticated, service_role;
+
 comment on function public.lo_que_debe_diseno(text[]) is
-  'Lo que Diseño entrega por código interno, punto por punto (ficha técnica de la OT, planos, materiales, etapas de Diseño y DXF): cuántos hay y desde cuándo. La ficha técnica está entregada cuando la OT tiene sus dos partes, medidas generales y vistas (`ot_adjuntos.parte`), y `ficha_en` es la fecha de la última que llegó (desde el 2026-12-03). Una fila por área (Maestranza y Producción, siempre las dos): si tiene su etapa de Diseño y cuál da la fecha, la fecha en que el área necesita el plano —el primer inicio de esa etapa— contra la subida del primer plano vigente, con su situación (A_TIEMPO, TARDE, PENDIENTE, VENCIDO, SIN_FECHA, ENTREGADO_SIN_FECHA), los días de atraso o los que faltan y si está por vencer, por fecha de Lima. Con varios juegos de planos mide el primero. La leen Diseño, Gerencia, Administración y los supervisores de área; el seguimiento por código (Almacén, Gerente de producción) no. Sin contenido de planos ni DXF ni importes.';
+  'Lo que Diseño entrega por código interno, punto por punto (ficha técnica de la OT, planos, materiales, etapas de Diseño y DXF): cuántos hay y desde cuándo. La ficha técnica va en dos partes (`ot_adjuntos.parte`): `ficha_medidas_en` y `ficha_vistas_en` dicen desde cuándo está cada una —con varias OT vivas en el código, cuando la tienen todas—, y `ficha_en`, la fecha de la última cuando están las dos (desde el 2026-12-03). Una fila por área (Maestranza y Producción, siempre las dos): si tiene su etapa de Diseño y cuál da la fecha, la fecha en que el área necesita el plano —el primer inicio de esa etapa— contra la subida del primer plano vigente, con su situación (A_TIEMPO, TARDE, PENDIENTE, VENCIDO, SIN_FECHA, ENTREGADO_SIN_FECHA), los días de atraso o los que faltan y si está por vencer, por fecha de Lima. Con varios juegos de planos mide el primero. La leen Diseño, Gerencia, Administración y los supervisores de área; el seguimiento por código (Almacén, Gerente de producción) no. Sin contenido de planos ni DXF ni importes.';

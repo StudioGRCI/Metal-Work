@@ -7,6 +7,9 @@
 --     de la ficha no lleva parte;
 --   * «Lo que Diseño entrega» da la ficha por entregada solo con las dos partes,
 --     y su fecha es la de la última que llegó; al quitar una, vuelve a faltar;
+--     dice además desde cuándo está cada parte, para avisar cuál falta;
+--   * con dos OT vivas en el código, cada parte cuenta cuando la tienen las dos:
+--     las medidas en una y las vistas en la otra no hacen una ficha;
 --   * quien no es de Diseño (Almacén) no la adjunta, tampoco diciendo la parte.
 -- El armazón lo pone el administrador. Termina en rollback.
 \set ON_ERROR_STOP on
@@ -36,6 +39,7 @@ select set_config('prueba.orden', :'orden_id', true);
 select set_config('prueba.medidas', 'ot/' || :'orden_id' || '/ficha-' || gen_random_uuid() || '.pdf', true);
 select set_config('prueba.vistas', 'ot/' || :'orden_id' || '/ficha-' || gen_random_uuid() || '.jpg', true);
 select set_config('prueba.otra', 'ot/' || :'orden_id' || '/ficha-' || gen_random_uuid() || '.png', true);
+select set_config('prueba.medidas2', 'ot/' || :'orden_id' || '/ficha-' || gen_random_uuid() || '.pdf', true);
 
 -- Lo que hace la pantalla: el archivo a Storage y la fila con su parte.
 create or replace function pg_temp.adjuntar(p_ruta text, p_parte text, p_quien text) returns void language sql as $$
@@ -47,6 +51,11 @@ create or replace function pg_temp.adjuntar(p_ruta text, p_parte text, p_quien t
 $$;
 create or replace function pg_temp.ficha_en() returns timestamptz language sql as $$
   select max(ficha_en) from public.lo_que_debe_diseno(array['CHK541_A_26/41']);
+$$;
+-- Qué partes da por entregadas: «MV», «M», «V» o «».
+create or replace function pg_temp.partes() returns text language sql as $$
+  select case when max(ficha_medidas_en) is not null then 'M' else '' end || case when max(ficha_vistas_en) is not null then 'V' else '' end
+    from public.lo_que_debe_diseno(array['CHK541_A_26/41']);
 $$;
 grant execute on all functions in schema pg_temp to authenticated;
 
@@ -75,12 +84,14 @@ select test.afirmar(
   (select count(*) = 1 from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO' and parte = 'MEDIDAS'),
   'Diseño adjunta las medidas generales');
 select test.afirmar(pg_temp.ficha_en() is null, 'con las medidas solas, la ficha sigue faltando: faltan las vistas');
+select test.afirmar(pg_temp.partes() = 'M', 'y dice cuál está: las medidas sí, las vistas no');
 
 -- ============================================ 4. Con las dos, entregada, en la fecha de la última
 select pg_temp.adjuntar('vistas', 'VISTAS', 'diseno');
 select test.afirmar(
   pg_temp.ficha_en() = (select max(creado_en) from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO'),
   'con medidas y vistas la ficha está entregada, en la fecha de la última parte que llegó');
+select test.afirmar(pg_temp.partes() = 'MV', 'y da las dos partes por entregadas');
 select pg_temp.adjuntar('otra', 'VISTAS', 'diseno');
 select test.afirmar(
   (select count(*) = 3 from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO'),
@@ -89,9 +100,39 @@ select test.afirmar(
 -- ============================================ 5. Al quitar una parte entera, vuelve a faltar
 delete from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and ruta_storage = current_setting('prueba.medidas');
 select test.afirmar(pg_temp.ficha_en() is null, 'si Diseño quita las medidas, la ficha vuelve a faltar');
+select test.afirmar(pg_temp.partes() = 'V', 'y dice que quedan solo las vistas');
 reset role;
 
--- ============================================ 6. Quien no es de Diseño no la adjunta
+-- ============================================ 6. Dos OT vivas en el código: cada parte, en las dos
+-- La primera OT quedó solo con las vistas. La segunda, de la misma unidad, recibe solo las medidas.
+select test.como_usuario(:'admin_id');
+insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, tipo_carroceria_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
+values ('8542-2026', :'cliente_id', :'unidad_id', :'carroceria_id', :'sede_id', 'FABRICACION', 'NORMAL', 'Tolva 541 bis', 'APROBADA')
+returning id as orden2_id \gset
+select set_config('prueba.orden1', :'orden_id', true);
+select set_config('prueba.medidas_ot2', 'ot/' || :'orden2_id' || '/ficha-' || gen_random_uuid() || '.pdf', true);
+select set_config('prueba.vistas_ot2', 'ot/' || :'orden2_id' || '/ficha-' || gen_random_uuid() || '.jpg', true);
+select test.como_usuario(:'diseno_id');
+set local role authenticated;
+select test.afirmar(pg_temp.partes() = '', 'con una segunda OT sin ficha, ninguna parte está en todas');
+select set_config('prueba.orden', :'orden2_id', true);
+select pg_temp.adjuntar('medidas_ot2', 'MEDIDAS', 'diseno');
+select test.afirmar(pg_temp.ficha_en() is null and pg_temp.partes() = '',
+  'las vistas en una OT y las medidas en la otra no hacen una ficha: a cada OT le falta una parte');
+select pg_temp.adjuntar('vistas_ot2', 'VISTAS', 'diseno');
+select test.afirmar(pg_temp.ficha_en() is null and pg_temp.partes() = 'V',
+  'con las vistas en las dos OT, las vistas están; las medidas faltan en la primera');
+select set_config('prueba.orden', current_setting('prueba.orden1'), true);
+select pg_temp.adjuntar('medidas2', 'MEDIDAS', 'diseno');
+select test.afirmar(
+  pg_temp.partes() = 'MV'
+  and pg_temp.ficha_en() = (select max(a.creado_en) from public.ot_adjuntos a join public.ordenes_trabajo o on o.id = a.orden_id
+                             where o.unidad_id = (select unidad_id from public.ordenes_trabajo where id = current_setting('prueba.orden')::uuid)
+                               and a.tipo = 'FICHA_VEHICULO'),
+  'con las dos partes en las dos OT, la ficha está entregada, en la fecha de la última');
+reset role;
+
+-- ============================================ 7. Quien no es de Diseño no la adjunta
 select test.como_usuario(:'almacen_id');
 set local role authenticated;
 select test.debe_fallar(
@@ -102,7 +143,7 @@ select test.debe_fallar(
   'Almacén no adjunta la ficha técnica, tampoco diciendo la parte', 'row-level security');
 reset role;
 
--- ============================================ 7. Solo la ficha lleva parte
+-- ============================================ 8. Solo la ficha lleva parte
 select test.como_usuario(:'admin_id');
 select test.debe_fallar(
   format($q$insert into public.ot_adjuntos (orden_id, tipo, parte, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)

@@ -189,7 +189,7 @@ export function ArchivosDeOrden({
     <Tarjeta>
       <TarjetaCabecera
         titulo="Orden de trabajo"
-        ayuda="El PDF de la orden para tenerlo a mano en el taller, y lo que alguien encontró mal en ella."
+        ayuda="El PDF de la orden para tenerlo a mano en el taller, y lo que alguien encontró mal en ella. La ficha técnica de la unidad (medidas generales y vistas) la adjunta Diseño desde el código interno."
         acciones={
           sube &&
           !pide && (

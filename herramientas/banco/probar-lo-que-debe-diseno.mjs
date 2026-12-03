@@ -217,7 +217,7 @@ comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('S
   comprobar(orden.despuesDeCifras, `la tarjeta va junto a las cifras, después de ellas (${JSON.stringify(orden)})`)
   await ir(pagina, '/diseno/codigo?codigo=SR-103')
   const nada = (await listas(pagina)).find((l) => l.codigo === 'SR-103')
-  comprobar(nada && /0 de 4/.test(nada.texto) && /Faltan las medidas generales, las vistas o las dos/.test(nada.texto),
+  comprobar(nada && /0 de 4/.test(nada.texto) && /Faltan las medidas generales y las vistas/.test(nada.texto),
     'SR-103 dice «0 de 4» y que falta adjuntar la ficha a la OT')
   // Lo que ya tenía la pantalla sigue: la OT, las cifras y las secciones.
   comprobar((await pagina.getByText('OT 0003-2026').count()) > 0 && (await pagina.getByRole('link', { name: 'Materiales' }).count()) > 0,

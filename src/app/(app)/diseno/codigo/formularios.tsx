@@ -13,7 +13,7 @@ import { SeleccionBuscable, type OpcionBuscable } from '@/components/ui/seleccio
 import { ConfirmarAccion, Ventana } from '@/components/ui/ventana'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez, yaEntroSinVentana } from '@/lib/acciones'
 import { MAXIMO_ADJUNTO_MB, subirParteDeFicha } from '@/lib/adjuntos'
-import { ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
+import { esParteDeFicha, ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
 import {
   ACEPTA_DXF,
   BUCKET_DXF,
@@ -1066,8 +1066,14 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
       )
       try {
         if (elegidos.length === 0) return { ok: false, error: 'Elige al menos un archivo: las medidas generales o las vistas.' }
-        if (elegidos.length > MAXIMO_FICHAS) {
-          return { ok: false, error: `Son ${elegidos.length} archivos y el tope es ${MAXIMO_FICHAS} de una vez: adjúntalos en dos envíos.` }
+        // El tope es por parte, como lo dice cada campo.
+        const pasada = ORDEN_DE_PARTES.find((parte) => elegidos.filter((e) => e.parte === parte).length > MAXIMO_FICHAS)
+        if (pasada) {
+          const son = elegidos.filter((e) => e.parte === pasada).length
+          return {
+            ok: false,
+            error: `Son ${son} archivos de ${PARTES_DE_FICHA[pasada].falta} y el tope es ${MAXIMO_FICHAS} de una vez: adjúntalos en dos envíos.`,
+          }
         }
         const listos: string[] = []
         for (const [i, e] of elegidos.entries()) {
@@ -1086,14 +1092,17 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
             const este = duda ? `No llegó la respuesta de ${nombre}: no se sabe si quedó.` : `${nombre} no subió: ${r.error}`
             if (listos.length === 0 && elegidos.length === 1) return r
             const yaQuedo = listos.length === 0 ? '' : ` ${listos.length === 1 ? 'Ya quedó' : 'Ya quedaron'} ${listos.join(', ')}.`
-            const pendientes = elegidos.slice(i).map((x) => `«${x.archivo.name}»`).join(', ')
+            // El que quedó en duda no va entre «los que faltan»: elegirlo otra vez sin mirar lo repetiría.
+            const pendientes = elegidos.slice(duda ? i + 1 : i).map((x) => `«${x.archivo.name}»`).join(', ')
+            const enDuda = duda ? `De ${nombre} no se sabe si quedó: mira si ya está en la ficha de la OT antes de elegirlo otra vez.` : ''
             // Los que quedaron se ven ya junto a la OT.
             if (listos.length > 0) refrescarSiEsDeLaPestana(router)
             return {
               ok: false,
               error: `${este}${yaQuedo} Vuelve a tocar «Adjuntar» sin cambiar lo elegido ni recargar: los que ya quedaron no se repiten.`,
               // Si ya se fue de la pantalla, lo elegido se perdió: que elija solo lo que falta.
-              arriba: listos.length > 0 || duda ? `${duda ? `De ${nombre} no se sabe si quedó.` : ''}${yaQuedo} Elige solo los que faltan: ${pendientes}.`.trim() : undefined,
+              arriba:
+                listos.length > 0 || duda ? `${enDuda}${yaQuedo}${pendientes ? ` Elige solo los que faltan: ${pendientes}.` : ''}`.trim() : undefined,
             }
           }
           quedaron.current.add(e.huella)
@@ -1101,6 +1110,11 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
         }
         // El último pudo haber quedado en el intento de antes, y solo él repinta.
         refrescarSiEsDeLaPestana(router)
+        // Entraron todos: lo que se elija después es otro envío. Mientras no se sepa
+        // si un archivo quedó, su id se guarda —también al cerrar y volver a abrir—
+        // para que el mismo archivo vaya a la misma ruta y no entre dos veces.
+        ids.current = new Map()
+        quedaron.current = new Set()
         return {
           ok: true,
           mensaje: elegidos.length === 1 ? 'Archivo de la ficha técnica guardado en la orden.' : `${elegidos.length} archivos de la ficha técnica guardados en la orden.`,
@@ -1120,10 +1134,10 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
         tamano="sm"
         onClick={() => {
           limpiar()
-          // Otra apertura es otro envío: lo que se elija entra de nuevo.
-          ids.current = new Map()
+          // Los ids no se renuevan al abrir: si del envío de antes no se supo si un
+          // archivo quedó, elegirlo otra vez va a la misma ruta y la base lo reconoce.
+          // Lo que sí se olvida es qué se dio por hecho: se vuelve a preguntar.
           quedaron.current = new Set()
-          setEstado(null)
           setAbierta(true)
         }}
       >
@@ -1141,14 +1155,7 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
         }
         ancho="sm"
       >
-        <form
-          onSubmit={(e) => {
-            // Antes de la transición del envío: así «Subiendo…» se ve desde el primero.
-            setEstado('Subiendo…')
-            alEnviar(e)
-          }}
-          className="space-y-4"
-        >
+        <form onSubmit={alEnviar} className="space-y-4">
           <p className="text-xs text-texto-suave">En PDF o en foto (JPG o PNG). Puedes elegir varios archivos en cada parte.</p>
           {ORDEN_DE_PARTES.map((parte) => (
             <Campo
@@ -1172,27 +1179,28 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
           <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Adjuntar" />
         </form>
         {/* Fuera del formulario y siempre montada: así se anuncia cada archivo. */}
-        <p aria-live="polite" className="mt-2 text-sm text-texto-suave wrap-anywhere empty:hidden">
-          {estado}
+        <p aria-live="polite" className={enviando ? 'mt-2 text-sm text-texto-suave wrap-anywhere' : 'sr-only'}>
+          {enviando ? (estado ?? 'Subiendo…') : null}
         </p>
       </Ventana>
     </>
   )
 }
 
-export function QuitarFicha({ id, ordenId, nombre }: { id: string; ordenId: string; nombre: string }) {
+export function QuitarFicha({ id, ordenId, nombre, parte }: { id: string; ordenId: string; nombre: string; parte: string | null }) {
+  const deQue = esParteDeFicha(parte) ? PARTES_DE_FICHA[parte].falta : 'la ficha técnica'
   const [abierta, setAbierta] = useState(false)
   const { ejecutar, enviando, error } = useAccion(quitarAdjunto, () => setAbierta(false))
   return (
     <>
-      <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar la ficha ${nombre}`}>
+      <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar «${nombre}» de ${deQue}`}>
         <Trash2 aria-hidden className="size-4" />
       </Boton>
       <ConfirmarAccion
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
-        titulo="Quitar la ficha técnica"
-        detalle={`«${nombre}» sale de la OT. Si te equivocaste de archivo, adjunta el correcto después.`}
+        titulo="Quitar un archivo de la ficha técnica"
+        detalle={`«${nombre}» sale de ${deQue} de esta OT. Si es el único archivo de esa parte, a la ficha le vuelve a faltar. Si te equivocaste de archivo, adjunta el correcto después.`}
         trabajando={enviando}
         error={error}
         alConfirmar={() => {

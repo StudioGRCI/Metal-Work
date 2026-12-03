@@ -36,7 +36,7 @@ import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
 import { esUnidadDeDiseno, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { VISTAS_DISENO, vistaDisenoValida, type VistaDiseno } from '@/lib/dominio/diseno-codigos'
-import { esParteDeFicha, loQueFaltaDeLaFicha, ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
+import { loQueFaltaDeLaFicha, ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { cantidad, fecha, fechaHora, hoyLima } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
@@ -155,26 +155,48 @@ function FichaTecnicaDeLaOt({ numero, fichas, yo, ordenId }: { numero: string; f
         <span className="font-medium text-texto">Ficha técnica</span>
         {faltan ? <Insignia tono="aviso">Faltan {faltan}</Insignia> : <Insignia tono="exito">Medidas y vistas adjuntas</Insignia>}
       </p>
-      {fichas.length > 0 && (
-        <ul className="space-y-0.5">
-          {ORDEN_DE_PARTES.flatMap((parte) => fichas.filter((f) => f.parte === parte)).map((f) => (
-            <li key={f.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm" data-ficha={f.nombre} data-parte={f.parte}>
-              <Truck aria-hidden className="size-4 shrink-0 text-texto-suave" />
-              {f.url ? (
-                <a href={f.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-0 items-center break-all text-acento hover:underline sm:min-h-0">
-                  {f.nombre}
-                </a>
-              ) : (
-                <span className="min-w-0 break-all text-texto">{f.nombre}</span>
-              )}
-              <span className="text-xs text-texto-suave">
-                {esParteDeFicha(f.parte) ? PARTES_DE_FICHA[f.parte].etiqueta : 'Ficha técnica'} · {fechaHora(f.subido_en)}
-              </span>
-              {f.subido_por === yo && <QuitarFicha id={f.id} ordenId={ordenId} nombre={f.nombre} />}
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* Parte por parte: qué archivos tiene cada una, o que falta. */}
+      <dl className="space-y-1.5">
+        {ORDEN_DE_PARTES.map((parte) => {
+          const suyas = fichas.filter((f) => f.parte === parte)
+          return (
+            <div key={parte} className="sm:grid sm:grid-cols-[9.5rem_minmax(0,1fr)] sm:gap-x-3" data-parte-de-ficha={parte}>
+              <dt className="text-xs font-medium text-texto-suave sm:pt-2.5">{PARTES_DE_FICHA[parte].etiqueta}</dt>
+              <dd className="min-w-0">
+                {suyas.length === 0 ? (
+                  <span className="inline-flex items-center text-sm text-texto-tenue sm:min-h-9">Falta: {PARTES_DE_FICHA[parte].lleva.replace(/\.$/, '').toLowerCase()}</span>
+                ) : (
+                  <ul className="space-y-0.5">
+                    {suyas.map((f) => (
+                      <li key={f.id} className="flex items-center gap-2 text-sm" data-ficha={f.nombre} data-parte={f.parte}>
+                        <Truck aria-hidden className="size-4 shrink-0 text-texto-suave" />
+                        {/* En el teléfono el nombre y su fecha van uno sobre otro, y el tacho al lado: no queda solo en un renglón. */}
+                        {f.url ? (
+                          <a
+                            href={f.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="group flex min-h-11 min-w-0 flex-1 flex-col justify-center sm:min-h-0 sm:flex-initial sm:flex-row sm:flex-wrap sm:items-center sm:justify-start sm:gap-x-2 sm:pointer-coarse:min-h-11"
+                          >
+                            <span className="break-all text-acento group-hover:underline">{f.nombre}</span>
+                            <span className="text-xs text-texto-suave">{fechaHora(f.subido_en)}</span>
+                          </a>
+                        ) : (
+                          <span className="flex min-w-0 flex-1 flex-col sm:flex-initial sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
+                            <span className="break-all text-texto">{f.nombre}</span>
+                            <span className="text-xs text-texto-suave">{fechaHora(f.subido_en)}</span>
+                          </span>
+                        )}
+                        {f.subido_por === yo && <QuitarFicha id={f.id} ordenId={ordenId} nombre={f.nombre} parte={f.parte} />}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </dd>
+            </div>
+          )
+        })}
+      </dl>
     </div>
   )
 }

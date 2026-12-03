@@ -19082,6 +19082,8 @@ export type Database = {
           situacion: string | null
           dias: number | null
           por_vencer: boolean | null
+          ficha_medidas_en: string | null
+          ficha_vistas_en: string | null
         }[]
       }
       logro_del_objetivo: {
