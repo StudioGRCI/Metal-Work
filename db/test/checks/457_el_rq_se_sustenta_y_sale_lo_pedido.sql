@@ -1153,9 +1153,10 @@ set constraints all immediate;
 set constraints all deferred;
 select test.afirmar(pg_temp.a_almacen('g1', '') = 0,
                     'G1 se anuló sin haberle llegado nunca: a Almacén no le llegó «Requerimiento anulado»');
+-- Desde la 20261203800000 tampoco a Logística: nunca le llegó ni se pudo comprar.
 select test.afirmar((select count(*) from public.notificaciones
-                      where origen_id = current_setting('prueba.g1')::uuid and titulo like 'Requerimiento anulado: %') > 0,
-                    'El aviso de G1 anulado sigue saliendo a los demás (Logística)');
+                      where origen_id = current_setting('prueba.g1')::uuid and titulo like 'Requerimiento anulado: %') = 0,
+                    'G1 anulado mientras esperaba el visto: «Requerimiento anulado» no le llegó a nadie, tampoco a Logística');
 -- El RQ que Almacén ya recibió le sigue avisando aunque la corrección lo haga
 -- pasarse del metrado: L1 (con su «Ya puedes revisar») sube de 6 a 16 de 15.
 do $$ begin perform set_config('prueba.c6', gen_random_uuid()::text, true); end $$;
@@ -1174,10 +1175,12 @@ set constraints all immediate;
 set constraints all deferred;
 select test.afirmar(pg_temp.a_almacen('l1', 'Requerimiento corregido: ') = 1,
                     'L1 ya le había llegado: a Almacén le llegó «Requerimiento corregido» aunque ahora se pase del metrado');
--- Un RQ puede quedar libre sin aviso: el faro (accesorio, fuera del metrado)
--- pasa a consumibles y deja de medirse. Al corregirlo, Almacén recibe «Ya puedes
--- revisar» y no «corregido»; al anular otro igual, sí recibe «anulado», porque ya
--- lo ve en Atención.
+-- Un RQ pudo quedar libre sin aviso: el faro (accesorio, fuera del metrado)
+-- pasó a consumibles y dejó de medirse. Desde la 20261203800000 eso avisa (check
+-- 545); aquí se reproduce el RQ que quedó así antes, con el cambio de categoría
+-- sin disparadores. Al corregirlo, Almacén recibe «Ya puedes revisar» y no
+-- «corregido»; al anular otro igual, sí recibe «anulado», porque ya lo ve en
+-- Atención.
 do $$ begin
   perform set_config('prueba.' || x, gen_random_uuid()::text, true) from unnest(array['h1', 'h2', 'c7']) x;
 end $$;
@@ -1194,9 +1197,11 @@ end $$;
 reset role;
 set constraints all immediate;
 set constraints all deferred;
+set local session_replication_role = replica;
 update public.materiales
    set categoria_id = (select id from public.categorias_material where activo and almacen = 'CONSUMIBLES' order by codigo limit 1)
  where id = current_setting('prueba.far')::uuid;
+set local session_replication_role = origin;
 set constraints all immediate;
 set constraints all deferred;
 select test.afirmar(pg_temp.estado('h1', 1) = 'NO_APLICA' and pg_temp.a_almacen('h1', '') = 0 and pg_temp.a_almacen('h2', '') = 0,
