@@ -531,6 +531,10 @@ select test.afirmar(
                    pg_temp.id('vuelve_del_taller')))
   and (select c.aprobacion = 'APROBADA' from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2')),
   'el ingreso, el despacho y la devolución vuelven al precio sin IGV, y la OC sigue aprobada');
+select test.afirmar(
+  (select c.monto_aprobado_pen = 178.31 and c.monto_pen = 178.31 from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2')),
+  format('la ida y vuelta deja el monto aprobado donde estaba, 178.31: no se puede subir lo aprobado yendo y viniendo (dice %s)',
+    (select row(c.monto_pen, c.monto_aprobado_pen)::text from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2'))));
 select pg_temp.como('tesoreria');
 set local role authenticated;
 select test.afirmar(

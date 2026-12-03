@@ -39,8 +39,9 @@
 --     factura, Contabilidad con la nota de crédito. El aviso de cuando se
 --     devolvió le llegó al otro, así que sale uno nuevo, con lo que vale ahora.
 --   * La OC aprobada no vuelve a Aprobación por lo que ya entró: el monto
---     aprobado sube lo que sube el monto sin IGV de esas líneas. Lo que no
---     entró pasa por Aprobación como siempre.
+--     aprobado se mueve lo mismo que el monto sin IGV de esas líneas, con su
+--     signo, así que una ida y vuelta lo deja donde estaba. Lo que no entró
+--     pasa por Aprobación como siempre.
 --   * Lo que el taller devolvió de un despacho que se movió vuelve con el
 --     mismo precio: si no, sería el último ingreso del material con el precio
 --     viejo y la salida siguiente lo tomaría.
@@ -48,8 +49,13 @@
 --   * El kardex no tiene historial propio: el precio de antes queda en la
 --     corrección de la OC (antes y después de cada línea), y la bitácora de la
 --     OT anota «Ingreso a almacén actualizado» a nombre de quien lo registró.
---   * Con líneas sin IGV y decimales largos, × 1.18 y ÷ 1.18 redondean a diez
---     decimales: el total puede moverse un céntimo.
+--   * Con líneas sin IGV, × 1.18 y ÷ 1.18 redondean a diez decimales y el
+--     total se redondea por línea: puede moverse hasta medio céntimo por
+--     línea (seis líneas de 0.85 sin IGV: 6.02 con factura, 6.00 con boleta).
+--   * El aviso que ya le llegó a Tesorería o a Contabilidad por lo devuelto no
+--     se retira si la OC vuelve atrás: sale el del otro lado.
+--   * El despacho que congeló el precio de lo que volvió del taller, y no el
+--     del ingreso de la OC, no se mueve.
 --
 -- Sin `drop`, sin borrar filas, idempotente. Para deshacerla: el respaldo de
 -- antes de aplicarla trae la función como estaba.
@@ -63,7 +69,7 @@ declare
 begin
   select md5(replace(p.prosrc, E'\r', '')) into v_md5
     from pg_proc p where p.oid = 'public.fn_compra_sin_factura_precio_final()'::regprocedure;
-  if v_md5 is null or not (v_md5 = any (array['20e9716a4a44185c1b7d501dfa6a8c15', 'a20d0e77d89e8b86c21061df46060d69'])) then
+  if v_md5 is null or not (v_md5 = any (array['20e9716a4a44185c1b7d501dfa6a8c15', '6bef428d9d91a0d1bf55e5f16c124fa2'])) then
     raise exception 'fn_compra_sin_factura_precio_final cambió desde que se escribió esta migración (md5 %): revisarla antes de reemplazarla.', v_md5;
   end if;
 end $guarda$;
@@ -78,13 +84,18 @@ declare
   v_ing    record;
   v_dev    record;
   v_nombre text;
-  v_sube   numeric := 0;
+  v_antes  numeric;
+  v_cambia numeric := 0;
   v_tc     numeric;
+  v_m0     numeric;
+  v_m1     numeric;
 begin
   if old.con_factura is not distinct from new.con_factura then
     return null;
   end if;
   v_nombre := public.nombre_de_oc(new.numero, new.referencia);
+  select coalesce(sum(d.cantidad * coalesce(d.precio_unitario, 0)), 0) into v_antes
+    from public.orden_compra_material_detalles d where d.orden_compra_id = new.id;
 
   -- Lo que ya entró al almacén ya no se corrige (corregir_orden_compra), así
   -- que la base lo pasa sola y lo que se paga no cambia (20261203520000):
@@ -148,7 +159,7 @@ begin
     update public.orden_compra_material_detalles
        set precio_unitario = v_lin.nuevo, precio_con_igv = v_lin.con_igv
      where id = v_lin.id;
-    v_sube := v_sube + greatest(v_lin.cantidad * (v_lin.nuevo - v_lin.viejo), 0);
+    v_cambia := v_cambia + v_lin.cantidad * (v_lin.nuevo - v_lin.viejo);
   end loop;
 
   if not new.con_factura then
@@ -194,21 +205,20 @@ begin
   end loop;
 
   -- Lo que se paga por lo que ya entró no cambia, así que lo que Gerencia
-  -- aprobó sigue valiendo para eso: el monto aprobado sube solo lo que sube el
-  -- monto sin IGV de esas líneas. Lo que todavía no entró pasa por Aprobación
-  -- como siempre (`evaluar_aprobacion_compra` compara con el monto aprobado).
-  if new.aprobacion = 'APROBADA' and v_sube > 0 then
-    if new.moneda = 'USD' then
-      v_tc := public.tipo_cambio_venta(current_date);
-      v_sube := case when v_tc is null then null else ceil(v_sube * v_tc * 100) / 100 end;
-    else
-      -- Al céntimo de arriba: el monto sin IGV se redondea al comparar, y uno
-      -- de menos la mandaría a Gerencia por nada.
-      v_sube := ceil(v_sube * 100) / 100;
-    end if;
-    if v_sube is not null then
+  -- aprobó sigue valiendo para eso: el monto aprobado se mueve lo mismo que el
+  -- monto sin IGV de esas líneas, con su signo (sube al ir a boleta y baja lo
+  -- mismo al volver: una ida y vuelta lo deja donde estaba). Se parte del
+  -- monto de antes si es mayor, y los dos se pasan a soles con el cambio de
+  -- hoy: que suba el dólar no la manda a Gerencia por el comprobante. Lo que
+  -- todavía no entró pasa por Aprobación como siempre
+  -- (`evaluar_aprobacion_compra` compara con el monto aprobado).
+  if new.aprobacion = 'APROBADA' and v_cambia <> 0 then
+    v_tc := case when new.moneda = 'USD' then public.tipo_cambio_venta(current_date) else 1 end;
+    if v_tc is not null then
+      v_m0 := round(v_antes * v_tc, 2);
+      v_m1 := round((v_antes + v_cambia) * v_tc, 2);
       update public.ordenes_compra_materiales
-         set monto_aprobado_pen = coalesce(monto_aprobado_pen, 0) + v_sube
+         set monto_aprobado_pen = greatest(coalesce(monto_aprobado_pen, 0), v_m0) + v_m1 - v_m0
        where id = new.id;
     end if;
   end if;
