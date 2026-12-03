@@ -5749,6 +5749,7 @@ export type Database = {
           actualizado_en: string
           precio_unitario: number | null
           material_id: string | null
+          precio_con_igv: number | null
         }
         Insert: {
           id?: string
@@ -5760,6 +5761,7 @@ export type Database = {
           actualizado_en?: string
           precio_unitario?: number | null
           material_id?: string | null
+          precio_con_igv?: number | null
         }
         Update: {
           id?: string
@@ -5771,6 +5773,7 @@ export type Database = {
           actualizado_en?: string
           precio_unitario?: number | null
           material_id?: string | null
+          precio_con_igv?: number | null
         }
         Relationships: [
           {
@@ -13938,6 +13941,7 @@ export type Database = {
           vigente_desde: string
           creado_en: string
           actualizado_en: string
+          precio_con_igv: number | null
         }
         Insert: {
           id: string
@@ -13949,6 +13953,7 @@ export type Database = {
           vigente_desde?: string
           creado_en?: string
           actualizado_en?: string
+          precio_con_igv?: number | null
         }
         Update: {
           id?: string
@@ -13960,6 +13965,7 @@ export type Database = {
           vigente_desde?: string
           creado_en?: string
           actualizado_en?: string
+          precio_con_igv?: number | null
         }
         Relationships: [
           {
@@ -18355,6 +18361,7 @@ export type Database = {
         Args: {
           p_detalle: string | null
           p_precio: number | null
+          p_con_igv: boolean | null
         }
         Returns: string
       }
@@ -19365,6 +19372,17 @@ export type Database = {
           p_otro: string | null
         }
         Returns: boolean
+      }
+      montos_de_compras: {
+        Args: {
+          p_ids: string[] | null
+        }
+        Returns: {
+          compra: string | null
+          subtotal: number | null
+          igv: number | null
+          total: number | null
+        }[]
       }
       motivo_para_no_anular_compra: {
         Args: {
@@ -23851,7 +23869,8 @@ export type Database = {
           p_material: string | null
           p_precio: number | null
           p_moneda: string | null
-          p_observacion?: string | null
+          p_observacion: string | null
+          p_con_igv: boolean | null
         }
         Returns: string
       }

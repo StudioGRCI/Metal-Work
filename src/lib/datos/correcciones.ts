@@ -3,7 +3,7 @@ import 'server-only'
 import { enlaces } from '@/lib/datos/facturacion'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { BUCKET_JUSTIFICANTES, cambiosDeCorreccion, idsDeCorreccion, type DocumentoCorregible } from '@/lib/dominio/correcciones'
-import { cantidad, fecha, moneda } from '@/lib/format'
+import { cantidad, fecha, moneda, precioUnitario } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
 /** Una corrección como se muestra en el historial del documento. */
@@ -68,6 +68,7 @@ export async function correccionesDe(
   const nombreDe = new Map((mat.data ?? []).map((m) => [m.id, m.descripcion]))
   const formatos = {
     dinero: (n: number, m: 'PEN' | 'USD') => moneda(n, m),
+    precio: (n: number, m: 'PEN' | 'USD') => precioUnitario(n, m),
     cantidad: (n: number) => cantidad(n),
     fecha: (iso: string) => fecha(iso),
     oc: (id: string) => numeroDe.get(id) ?? null,

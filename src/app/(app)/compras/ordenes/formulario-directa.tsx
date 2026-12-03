@@ -1,10 +1,11 @@
 'use client'
 
 import { Plus, ShoppingCart, Trash2 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 
 import { registrarDocumentoCompra } from '@/app/(app)/materiales/atencion/acciones-documentos'
 import { CodigoInternoConLista } from '@/components/codigo-interno/elegir-codigo'
+import { PrecioConOSinIgv } from '@/components/compras/precio-con-o-sin-igv'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo } from '@/components/ui/elegir-archivo'
@@ -17,18 +18,21 @@ import type { MaterialParaConteo } from '@/lib/datos/atencion-materiales'
 import type { ProveedorParaCompra } from '@/lib/datos/proveedores'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
-import { igvCompra } from '@/lib/dominio/compra-materiales'
+import { importeDeLinea, montosCompra, precioSinIgv, precioValido } from '@/lib/dominio/compra-materiales'
 import { comprobantePedido } from '@/lib/dominio/proveedores'
 import { pasoTrasLoQueQuedo, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
-import { cantidad as formatoCantidad, moneda as formatoMoneda } from '@/lib/format'
+import { cantidad as formatoCantidad, moneda as formatoMoneda, precioUnitario } from '@/lib/format'
 import { NO_QUEDO_SIN_RESPUESTA, NO_SE_CONFIRMO, esOtroArchivoEnLaRuta, subirArchivoPrivado } from '@/lib/subida-privada'
 
 import { SelectorProveedor } from '../selector-proveedor'
 import { emitirCompraDeInsumos, emitirCompraDirecta } from './acciones'
 import { AvisoFacturaDeLaOrden, CamposDeLaFactura, faltaEnLaFactura, useDatosDeFactura, useDetectorDeFactura } from './detector-oc'
 
-/** Una línea de la orden: un material, y los insumos de RQ que compra (vacío en la directa). */
-type Linea = { clave: string; material_id: string; cantidad: string; precio: string; insumos: InsumoParaCompra[] }
+/**
+ * Una línea de la orden: un material, su precio como lo da el proveedor (con
+ * IGV o sin IGV) y los insumos de RQ que compra (vacío en la directa).
+ */
+type Linea = { clave: string; material_id: string; cantidad: string; precio: string; conIgv: boolean; insumos: InsumoParaCompra[] }
 
 /** Lo que se dice al emitir; `aRevisar` si la orden salió pero su comprobante no quedó, o no se sabe. */
 export type Emitida = { texto: string; aRevisar: boolean }
@@ -49,8 +53,8 @@ export type InsumoParaCompra = {
   material_id: string | null
 }
 
-function lineaVacia(): Linea {
-  return { clave: crypto.randomUUID(), material_id: '', cantidad: '', precio: '', insumos: [] }
+function lineaVacia(conIgv = false): Linea {
+  return { clave: crypto.randomUUID(), material_id: '', cantidad: '', precio: '', conIgv, insumos: [] }
 }
 
 const redondeo = (n: number) => Math.round(n * 1000) / 1000
@@ -106,7 +110,7 @@ async function esPdf(archivo: File) {
 
 /**
  * La orden de compra directa: proveedor del padrón, materiales del catálogo de
- * Almacén, cantidad y precio sin IGV, y por qué se compra. Dice si viene con
+ * Almacén, cantidad y precio (con IGV o sin IGV), y por qué se compra. Dice si viene con
  * factura o sin ella —sin factura igual se pide un comprobante— y para qué
  * unidad es (código interno, o PLANTA). El comprobante se puede adjuntar aquí
  * mismo o después, desde la lista.
@@ -331,7 +335,12 @@ function FormularioCompraDirecta({
     [materiales],
   )
   const unidadDe = useMemo(() => new Map(materiales.map((m) => [m.id, m.unidad])), [materiales])
-  const total = lineas.reduce((suma, l) => suma + (Number(l.cantidad) || 0) * (Number(l.precio) || 0), 0)
+  // La misma cuenta de la base (`montos_de_compras`): la línea escrita con IGV
+  // parte de lo que cobra el proveedor, y el total es el de su factura.
+  const montos = montosCompra(
+    lineas.map((l) => ({ cantidad: l.cantidad, precio: l.precio === '' ? null : l.precio, conIgv: l.conIgv })),
+    conFactura,
+  )
   const detector = useDetectorDeFactura(ACEPTA_PDF, 20)
   const datosFactura = useDatosDeFactura()
   // Con la factura elegida, su número y su fecha son obligatorios.
@@ -344,8 +353,13 @@ function FormularioCompraDirecta({
       setDias(p.dias_credito)
     }
   }
-  function cambiar(clave: string, campo: keyof Omit<Linea, 'clave'>, valor: string) {
+  function cambiar(clave: string, campo: 'material_id' | 'cantidad' | 'precio', valor: string) {
     setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, [campo]: valor } : l)))
+  }
+  // Una cotización viene toda con IGV o toda sin IGV: lo que se elige en una
+  // línea vale también para las que todavía no tienen precio.
+  function cambiarIgv(clave: string, conIgv: boolean) {
+    setLineas((ls) => ls.map((l) => (l.clave === clave || l.precio === '' ? { ...l, conIgv } : l)))
   }
 
   const { alEnviar, enviando, error, limpiar } = useEnvio(
@@ -375,7 +389,9 @@ function FormularioCompraDirecta({
           lineas.map((l) => ({
             material_id: l.material_id,
             cantidad: l.cantidad,
-            precio: l.precio,
+            // Como texto: con diez decimales, un número ya no es exacto.
+            precio: l.precio.trim(),
+            con_igv: conFactura && l.conIgv,
             ...(deInsumos ? { insumos: l.insumos.map((i) => i.id) } : {}),
           })),
         ),
@@ -431,7 +447,7 @@ function FormularioCompraDirecta({
     { alYaEntrar: ids.otros },
   )
 
-  const listas = lineas.every((l) => l.material_id && Number(l.cantidad) > 0 && l.precio !== '')
+  const listas = lineas.every((l) => l.material_id && Number(l.cantidad) > 0 && precioValido(l.precio))
   // Al volver de un rechazo por el archivo, el cursor va a él; si no, al aviso (`PieDeVentana`).
   const campoFactura = useRef<HTMLInputElement>(null)
   useCursorAlRechazo(enviando, error, () => (/ está vací|debe ser un PDF/.test(error ?? '') ? campoFactura.current : null))
@@ -535,7 +551,7 @@ function FormularioCompraDirecta({
         <fieldset className="space-y-3">
           <legend className="mb-3 font-semibold text-texto">Materiales · {lineas.length}</legend>
           {lineas.map((l, i) => (
-            <div key={l.clave} className="grid gap-3 rounded-xl border border-borde p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+            <div key={l.clave} className="grid gap-3 rounded-xl border border-borde p-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,0.7fr)_minmax(0,2fr)_auto] sm:items-end">
               <Campo etiqueta={`Material ${i + 1}`} htmlFor={`ocd-mat-${l.clave}`}>
                 <SeleccionBuscable
                   id={`ocd-mat-${l.clave}`}
@@ -559,18 +575,18 @@ function FormularioCompraDirecta({
                   onChange={(e) => cambiar(l.clave, 'cantidad', e.target.value)}
                 />
               </Campo>
-              <Campo etiqueta="Precio unitario sin IGV" htmlFor={`ocd-precio-${l.clave}`}>
-                <Entrada
-                  id={`ocd-precio-${l.clave}`}
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  step="0.01"
-                  required
-                  value={l.precio}
-                  onChange={(e) => cambiar(l.clave, 'precio', e.target.value)}
-                />
-              </Campo>
+              <PrecioConOSinIgv
+                id={`ocd-precio-${l.clave}`}
+                de={`el material ${i + 1}`}
+                valor={l.precio}
+                conIgv={l.conIgv}
+                conFactura={conFactura}
+                moneda={divisa}
+                requerido
+                sinEquivalencia
+                alCambiar={(v) => cambiar(l.clave, 'precio', v)}
+                alCambiarIgv={(v) => cambiarIgv(l.clave, v)}
+              />
               <Boton
                 type="button"
                 variante="fantasma"
@@ -581,6 +597,7 @@ function FormularioCompraDirecta({
               >
                 <Trash2 aria-hidden className="size-4" />
               </Boton>
+              <ImporteDeLaLinea linea={l} conFactura={conFactura} divisa={divisa} />
               {l.insumos.length > 0 && (
                 <ul className="space-y-0.5 text-xs text-texto-suave sm:col-span-4">
                   {l.insumos.map((x) => (
@@ -600,16 +617,35 @@ function FormularioCompraDirecta({
             {deInsumos ? (
               <p className="text-xs text-texto-suave">Para comprar otro insumo, márcalo en la lista y vuelve a abrir la orden.</p>
             ) : (
-              <Boton type="button" variante="contorno" tamano="sm" disabled={lineas.length >= 100} onClick={() => setLineas((ls) => [...ls, lineaVacia()])}>
+              <Boton
+                type="button"
+                variante="contorno"
+                tamano="sm"
+                disabled={lineas.length >= 100}
+                // La línea nueva sigue a la anterior: con IGV si así venía la cotización.
+                onClick={() => setLineas((ls) => [...ls, lineaVacia(ls[ls.length - 1]?.conIgv)])}
+              >
                 <Plus aria-hidden className="size-4" />
                 Agregar material
               </Boton>
             )}
-            <p className="text-sm text-texto">
-              {conFactura ? 'Subtotal sin IGV' : 'Total'} <span className="tabular font-semibold">{formatoMoneda(total, divisa)}</span>
-              {conFactura && (
-                <span className="ml-2 text-texto-suave">
-                  · con IGV <span className="tabular">{formatoMoneda(total + igvCompra(total), divisa)}</span>
+            {/* Cada pieza no se parte; la línea sí, entre ellas. */}
+            <p className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-sm text-texto" data-montos-de-la-orden>
+              {conFactura ? (
+                <>
+                  <span className="whitespace-nowrap">
+                    Subtotal sin IGV <span className="tabular font-semibold">{formatoMoneda(montos.subtotal, divisa)}</span>
+                  </span>
+                  <span className="whitespace-nowrap text-texto-suave">
+                    IGV <span className="tabular">{formatoMoneda(montos.igv, divisa)}</span>
+                  </span>
+                  <span className="whitespace-nowrap">
+                    Total con IGV <span className="tabular font-semibold">{formatoMoneda(montos.total, divisa)}</span>
+                  </span>
+                </>
+              ) : (
+                <span className="whitespace-nowrap">
+                  Total <span className="tabular font-semibold">{formatoMoneda(montos.total, divisa)}</span>
                 </span>
               )}
             </p>
@@ -655,7 +691,7 @@ function FormularioCompraDirecta({
         {conFactura && (
           <AvisoFacturaDeLaOrden
             lectura={detector.lectura}
-            total={total > 0 ? Math.round((total + igvCompra(total)) * 100) / 100 : null}
+            total={montos.total > 0 ? montos.total : null}
             moneda={divisa}
             anotada={datosFactura.numero}
           />
@@ -663,5 +699,35 @@ function FormularioCompraDirecta({
 
         <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de compra" disabled={!proveedorId || !listas} />
       </form>
+  )
+}
+
+/**
+ * Lo que suma la línea, en su propio renglón para no descuadrar los campos:
+ * su importe sin IGV y, si el precio se escribió con IGV, lo que cobra el
+ * proveedor y el precio sin IGV que sacó el sistema.
+ */
+function ImporteDeLaLinea({ linea, conFactura, divisa }: { linea: Linea; conFactura: boolean; divisa: 'PEN' | 'USD' }) {
+  if (!(Number(linea.cantidad) > 0) || !precioValido(linea.precio)) return null
+  const cuenta = { cantidad: linea.cantidad, precio: linea.precio, conIgv: linea.conIgv }
+  const importe = formatoMoneda(importeDeLinea(cuenta, conFactura), divisa)
+  let texto: ReactNode
+  if (!conFactura) {
+    texto = <>Importe <span className="tabular font-medium text-texto">{importe}</span> · sin factura, es el precio final</>
+  } else if (linea.conIgv) {
+    texto = (
+      <>
+        Importe sin IGV <span className="tabular font-medium text-texto">{importe}</span> · con IGV{' '}
+        <span className="tabular font-medium text-texto">{formatoMoneda(importeDeLinea(cuenta, false), divisa)}</span> · precio sin IGV{' '}
+        <span className="tabular">{precioUnitario(precioSinIgv(linea.precio), divisa)}</span>
+      </>
+    )
+  } else {
+    texto = <>Importe sin IGV <span className="tabular font-medium text-texto">{importe}</span></>
+  }
+  return (
+    <p className="text-xs text-texto-suave sm:col-span-4" data-importe-de-la-linea>
+      {texto}
+    </p>
   )
 }

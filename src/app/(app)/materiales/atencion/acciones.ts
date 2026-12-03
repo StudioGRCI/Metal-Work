@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
 import { CODIGO_INTERNO_LARGO, FALTA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
+import { CON_IGV_DEL_FORMULARIO, PRECIO_DE_COMPRA, precioParaLaBase } from '@/lib/precio-de-compra'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -90,12 +91,14 @@ export async function registrarConteo(_previo: unknown, formulario: FormData): P
 export async function registrarPrecioCompra(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'compras.crear')) return { ok: false, error: 'No tienes permiso para registrar el precio del insumo.' }
-  const v = z.object({ detalle_id: z.guid(), precio: z.coerce.number().min(0) })
-    .safeParse(Object.fromEntries(formulario))
-  if (!v.success) return { ok: false, error: 'Indica un precio unitario válido.' }
+  // El precio va como se escribió, con IGV o sin IGV y hasta diez decimales:
+  // la base saca el otro (migración 20261203510000).
+  const v = z.object({ detalle_id: z.guid(), precio: PRECIO_DE_COMPRA, con_igv: CON_IGV_DEL_FORMULARIO })
+    .safeParse({ detalle_id: dato(formulario, 'detalle_id'), precio: dato(formulario, 'precio'), con_igv: dato(formulario, 'con_igv') || undefined })
+  if (!v.success) return { ok: false, error: 'Indica el precio unitario, con punto decimal y hasta diez decimales.' }
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('fijar_precio_compra_material', {
-    p_detalle: v.data.detalle_id, p_precio: v.data.precio,
+    p_detalle: v.data.detalle_id, p_precio: precioParaLaBase(v.data.precio), p_con_igv: v.data.con_igv,
   })
   if (error) return { ok: false, error: errorDeMaterial(error) }
   if (!data) return { ok: false, error: 'El precio no quedó registrado. Recarga la pantalla.' }
@@ -153,14 +156,18 @@ export async function crearOrdenCompra(_previo: unknown, formulario: FormData): 
     codigo_interno: dato(formulario, 'codigo_interno'),
   })
   const ids = formulario.getAll('detalle_id')
+  // El precio de cada línea va como se escribió, con IGV o sin IGV: la base saca
+  // el otro. Sin factura no hay IGV que separar y la base lo toma como final.
   const lineas = z.array(z.object({
     id: z.guid(),
     cantidad: z.coerce.number().positive(),
-    precio: z.coerce.number().min(0).multipleOf(0.01),
+    precio: PRECIO_DE_COMPRA,
+    con_igv: CON_IGV_DEL_FORMULARIO,
   })).min(1).max(100).safeParse(ids.map((id) => ({
     id,
     cantidad: dato(formulario, `cantidad_${String(id)}`),
     precio: dato(formulario, `precio_${String(id)}`),
+    con_igv: dato(formulario, `con_igv_${String(id)}`) || undefined,
   })))
   if (!cabecera.success && cabecera.error.issues.some((i) => i.path[0] === 'proveedor_id')) {
     return { ok: false, error: 'Elige el proveedor del padrón. Si es nuevo, regístralo con «Nuevo proveedor».' }
@@ -168,7 +175,7 @@ export async function crearOrdenCompra(_previo: unknown, formulario: FormData): 
   const faltaCodigo = !cabecera.success && cabecera.error.issues.find((i) => i.path[0] === 'codigo_interno')
   if (faltaCodigo) return { ok: false, error: faltaCodigo.message }
   if (!cabecera.success || !lineas.success) {
-    return { ok: false, error: 'Revisa referencia, fecha, pago y cantidades a comprar.' }
+    return { ok: false, error: 'Revisa referencia, fecha, pago, cantidades y precios: el precio va con punto decimal y hasta diez decimales.' }
   }
   if ((cabecera.data.condicion === 'CONTADO' && cabecera.data.dias !== 0) ||
       (cabecera.data.condicion === 'CREDITO' && cabecera.data.dias === 0)) {

@@ -228,8 +228,8 @@ begin
   perform test.como_usuario(current_setting('prueba.teso')::uuid);
   set local role authenticated;
   perform test.afirmar((select total_estimado from public.v_compras_credito_sin_comprobante
-                         where orden_compra_id = current_setting('prueba.oc4')::uuid) = 50,
-    'Tesorería ve la OC a crédito que espera su factura');
+                         where orden_compra_id = current_setting('prueba.oc4')::uuid) = 59,
+    'Tesorería ve la OC a crédito que espera su factura, con su total con IGV (50.00 + 9.00)');
   reset role;
 
   perform test.como_usuario(current_setting('prueba.conta')::uuid);

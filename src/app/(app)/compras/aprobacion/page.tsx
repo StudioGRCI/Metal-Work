@@ -15,10 +15,9 @@ import {
 } from '@/lib/datos/aprobacion-compras'
 import { diasEnEspera } from '@/lib/datos/dias-en-espera'
 import { resumenDetraccion } from '@/lib/dominio/detraccion'
-import { igvCompra } from '@/lib/dominio/compra-materiales'
 import { ORIGEN_COMPRA, destinoDeCompra, situacionCompra } from '@/lib/dominio/logistica'
 import { APROBACION_COMPRA, condicionDePago } from '@/lib/dominio/proveedores'
-import { cantidad, fecha, fechaHora, moneda } from '@/lib/format'
+import { cantidad, fecha, fechaHora, moneda, precioUnitario } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 
 import { AnularCompra, DecisionCompra, FormularioRegla } from './controles'
@@ -318,7 +317,7 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
             {/* Lo que va a salir de la caja: el IGV del 18 % y el total, como en el PDF, que no lo suma a la compra con boleta (DKS, 27/10/2026: porcentaje y costo). */}
             <dd className="tabular text-xs text-texto-suave">
               {c.con_factura
-                ? `IGV ${moneda(igvCompra(c.monto), divisa(c.moneda))} · total ${moneda(c.monto + igvCompra(c.monto), divisa(c.moneda))}`
+                ? `IGV ${moneda(c.igv, divisa(c.moneda))} · total ${moneda(c.total, divisa(c.moneda))}`
                 : 'Con boleta: sin IGV, el total es el mismo'}
             </dd>
           </div>
@@ -349,9 +348,13 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
               <tr>
                 <TH>Insumo</TH>
                 <TH className="hidden sm:table-cell">OT</TH>
-                <TH className="text-right">Cantidad</TH>
+                {/* En el teléfono la cantidad baja a la primera celda: con un precio de diez decimales la tabla se salía de costado. */}
+                <TH className="hidden text-right sm:table-cell">Cantidad</TH>
                 <TH className="hidden text-right sm:table-cell">P. unitario</TH>
-                <TH className="text-right">Importe</TH>
+                {/* Con factura es la base sin IGV: junto a un precio «con IGV», «Importe» a secas no cuadraba. */}
+                <TH className="text-right">
+                  Importe{c.con_factura && <span className="block sm:inline"> sin IGV</span>}
+                </TH>
               </tr>
             </TablaCabecera>
             <tbody>
@@ -365,7 +368,20 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
                     </p>
                     {/* El precio unitario no salía en el teléfono: su columna aparece desde 640 px. */}
                     <p className="tabular text-xs text-texto-suave sm:hidden" data-precio-en-telefono>
-                      P. unitario {l.precio_unitario === null ? 'pendiente' : moneda(l.precio_unitario, divisa(c.moneda))}
+                      {/* Cada pieza no se parte; la línea sí, entre ellas. */}
+                      <span className="whitespace-nowrap">
+                        {cantidad(l.cantidad)} {l.unidad}
+                      </span>
+                      {' × '}
+                      <span className="whitespace-nowrap">
+                        {l.precio_unitario === null ? 'precio pendiente' : precioUnitario(l.precio_unitario, divisa(c.moneda))}
+                      </span>
+                      {c.con_factura && l.precio_con_igv != null && (
+                        <>
+                          {' · '}
+                          <span className="whitespace-nowrap">{precioUnitario(l.precio_con_igv, divisa(c.moneda))}</span> con IGV
+                        </>
+                      )}
                     </p>
                     {/* Para no aprobar dos veces la misma compra (Almacén, 20/11/2026): lo
                         que ya viene, aparte de lo que otras OC piden y también esperan. */}
@@ -391,14 +407,20 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
                     {l.orden ?? (deRq ? '—' : 'Almacén')}
                     {l.area && <p className="text-xs">{NOMBRE_AREA[l.area] ?? l.area}</p>}
                   </TD>
-                  <TD className="tabular text-right whitespace-nowrap">
+                  <TD className="tabular hidden text-right whitespace-nowrap sm:table-cell">
                     {cantidad(l.cantidad)} {l.unidad}
                   </TD>
                   <TD className="tabular hidden text-right whitespace-nowrap sm:table-cell">
-                    {l.precio_unitario === null ? 'Pendiente' : moneda(l.precio_unitario, divisa(c.moneda))}
+                    {l.precio_unitario === null ? 'Pendiente' : precioUnitario(l.precio_unitario, divisa(c.moneda))}
+                    {/* Logística lo escribió con IGV: va debajo, como en el PDF. */}
+                    {c.con_factura && l.precio_con_igv != null && (
+                      <span className="block text-xs text-texto-suave" data-precio-con-igv>
+                        {precioUnitario(l.precio_con_igv, divisa(c.moneda))} con IGV
+                      </span>
+                    )}
                   </TD>
                   <TD className="tabular text-right whitespace-nowrap">
-                    {l.precio_unitario === null ? '—' : moneda(Number(l.cantidad) * Number(l.precio_unitario), divisa(c.moneda))}
+                    {l.precio_unitario === null ? '—' : moneda(l.importe ?? Number(l.cantidad) * Number(l.precio_unitario), divisa(c.moneda))}
                   </TD>
                 </TR>
               ))}

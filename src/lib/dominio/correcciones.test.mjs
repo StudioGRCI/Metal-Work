@@ -46,6 +46,35 @@ test('la corrección de la OC nombra el material de la línea y su precio sin IG
   ])
 })
 
+test('la corrección de la OC dice el precio como se escribió: con IGV o sin IGV', () => {
+  const linea = (precio_unitario, precio_con_igv) => ({ detalle_id: 'd1', material_id: 'm1', cantidad: 7, precio_unitario, precio_con_igv })
+  const oc = (con_factura, l) => ({ con_factura, codigo_interno: 'PLANTA', lineas: [l] })
+  // De sin IGV a con IGV: se dice cómo estaba y cómo quedó.
+  assert.deepEqual(cambiosDeCorreccion('ORDEN_COMPRA', oc(true, linea(21.19, null)), oc(true, linea(21.186440678, 25)), f, 'PEN'), [
+    'Precio de Plancha LAC 2 mm: PEN 21.19 sin IGV → PEN 25.00 con IGV',
+  ])
+  // Los dos con IGV: el precio que se compara es el escrito, no el que saca la base.
+  assert.deepEqual(cambiosDeCorreccion('ORDEN_COMPRA', oc(true, linea(21.186440678, 25)), oc(true, linea(21.6101694915, 25.5)), f, 'PEN'), [
+    'Precio con IGV de Plancha LAC 2 mm: PEN 25.00 → PEN 25.50',
+  ])
+  // Solo cambió la cantidad: el precio con IGV sigue igual y no se nombra.
+  assert.deepEqual(
+    cambiosDeCorreccion('ORDEN_COMPRA', oc(true, linea(21.186440678, 25)), oc(true, { ...linea(21.186440678, 25), cantidad: 8 }), f, 'PEN'),
+    ['Cantidad de Plancha LAC 2 mm: 7 → 8'],
+  )
+  // Pasa a «sin factura»: el precio con IGV queda como precio final.
+  assert.deepEqual(cambiosDeCorreccion('ORDEN_COMPRA', oc(true, linea(21.186440678, 25)), oc(false, linea(25, null)), f, 'PEN'), [
+    'Comprobante: con factura → sin factura',
+    'Precio de Plancha LAC 2 mm: PEN 25.00 con IGV → PEN 25.00 como precio final',
+  ])
+  // Con `precio`, el precio sale con sus decimales.
+  const conDecimales = { ...f, precio: (n, m) => `${m} ${n}` }
+  assert.deepEqual(
+    cambiosDeCorreccion('ORDEN_COMPRA', oc(true, linea(10.12, null)), oc(true, linea(10.123456789, null)), conDecimales, 'PEN'),
+    ['Precio sin IGV de Plancha LAC 2 mm: PEN 10.12 → PEN 10.123456789'],
+  )
+})
+
 test('la corrección de la factura dice el total y qué OC entraron y salieron', () => {
   const antes = { proveedor: 'ACEROS', numero_documento: 'F001-1', moneda: 'PEN', total: 1180, condicion_pago: 'CONTADO', ruta_storage: 'x', ordenes: ['a', 'b'] }
   const despues = { ...antes, total: 1185.9, ruta_storage: 'y', ordenes: ['a', 'c'] }
