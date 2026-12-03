@@ -1,0 +1,182 @@
+{
+  "id": "como-atender-una-averia",
+  "tarea": "Cómo atender una avería",
+  "puesto": "Mantenimiento",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Averías, Mantenimiento, Atender, diagnóstico, En atención, Enlazar RQ, repuestos, Cerrar la avería, trabajo hecho, horas parado, operativo.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "De la avería al equipo **operativo**",
+      "frases": [
+        "Atiende la avería, y deja escrito qué tenía el equipo."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Se reparaba sin dejar nada escrito",
+        "Nadie sabía cuánto estuvo parado"
+      ],
+      "ahora": {
+        "captura": "07-cerrada",
+        "resalte": "trabajo",
+        "puntos": [
+          "Diagnóstico y trabajo, escritos",
+          "Se sabe cuántas horas paró"
+        ]
+      },
+      "frases": [
+        "Antes, se reparaba sin dejar nada escrito, y nadie sabía cuánto estuvo parado el equipo.",
+        "Ahora quedan el diagnóstico, el trabajo, y las horas que paró."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Averías»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Averías.",
+        "Arriba están las que esperan tu atención."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee el reporte",
+      "tomas": [
+        {
+          "captura": "02-reporte",
+          "resalte": "que"
+        },
+        {
+          "captura": "02-reporte",
+          "resalte": "parado",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Ábrela: dice qué equipo es, y qué le pasa.",
+        "Si detiene el trabajo, el equipo ya figura parado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Anota el diagnóstico",
+      "tomas": [
+        {
+          "captura": "02-atender",
+          "resalte": "atender"
+        },
+        {
+          "captura": "03-diagnostico",
+          "resalte": "diagnostico",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-en-atencion",
+          "resalte": "estado",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Revisa el equipo, y toca Atender.",
+        "Anota qué tiene.",
+        "La avería pasa a En atención, y quien la reportó lo ve."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Enlaza el RQ del repuesto",
+      "tomas": [
+        {
+          "captura": "05-rq",
+          "resalte": "enlazar"
+        }
+      ],
+      "frases": [
+        "Si pediste repuestos con un RQ, enlázalo: así se ve cómo va el pedido."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cierra con el trabajo hecho",
+      "tomas": [
+        {
+          "captura": "06-cerrar",
+          "resalte": [
+            "trabajo",
+            "horas"
+          ]
+        },
+        {
+          "captura": "07-cerrada",
+          "resalte": "operativo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cuando quede, ciérrala: anota el trabajo hecho, y las horas que estuvo parado.",
+        "El equipo vuelve a operativo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Confirma quien la reportó",
+      "tomas": [
+        {
+          "captura": "08-confirma",
+          "resalte": "quien"
+        }
+      ],
+      "frases": [
+        "Y a quien la reportó le llega el aviso, para que confirme si quedó bien."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada equipo guarda su historia",
+        "Se sabe cuánto costó cada paro"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada equipo va guardando su historia.",
+        "Y se sabe cuántas horas de trabajo costó cada paro.",
+        "El sistema te guía; tú decides el diagnóstico."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Anota el diagnóstico",
+        "Enlaza el RQ del repuesto",
+        "Cierra con el trabajo hecho"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: anota el diagnóstico.",
+        "Dos: enlaza el RQ del repuesto.",
+        "Tres: cierra con el trabajo hecho."
+      ]
+    }
+  ]
+}

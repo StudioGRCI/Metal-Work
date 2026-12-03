@@ -10,7 +10,8 @@
 --   P-01 (Maestranza): R1 hace 3 días, que el supervisor leyó y recibió;
 --                      R2 ayer, que todavía no lee.
 --   P-02 (Producción): R1 hace 2 días, sin leer.
---   Un envío de dos DXF hace 1 día: Maestranza lo leyó, Producción no.
+--   Un envío de dos DXF hace 1 día: va solo a Maestranza (desde el 2026-12-02
+--                      Producción no los ve) y todavía no lo lee.
 \set ON_ERROR_STOP on
 
 do $$
@@ -29,9 +30,9 @@ begin
   if exists (select 1 from public.codigo_planos where codigo_interno = 'SR-101') then
     raise exception 'SR-101 ya tiene planos: rehaz mw_demo para sembrar la entrega 6.3.';
   end if;
-  update public.unidades set codigo_interno = 'SR-101' where placa = 'V2G-841' and codigo_interno is null;
+  update public.unidades set codigo_interno = 'SR-101' where placa = 'B7T-329' and codigo_interno is null;
   if not exists (select 1 from public.unidades where codigo_interno = 'SR-101') then
-    raise exception 'La unidad V2G-841 ya tiene otro código interno: rehaz mw_demo.';
+    raise exception 'La unidad B7T-329 ya tiene otro código interno: rehaz mw_demo.';
   end if;
 
   -- Diseño sube: lo que hace Storage al subir, y su función, que avisa al área.
@@ -70,11 +71,10 @@ begin
   update public.codigo_dxf set subido_en = now() - interval '1 day' where envio = v_env;
   update public.notificaciones set creado_en = now() - interval '1 day'
    where origen_tabla = 'codigo_dxf' and origen_id in (v_d1, v_d2);
-  -- El supervisor de Maestranza leyó el aviso de la R1 y el de los DXF.
+  -- El supervisor de Maestranza leyó el aviso de la R1; el de los DXF sigue sin leer
+  -- (lo abre con clic `probar-quien-subio-y-quien-leyo.mjs`).
   update public.notificaciones set leida_en = now() - interval '3 days' + interval '2 hours'
    where usuario_id = v_sup_mtz and origen_tabla = 'codigo_planos' and origen_id = v_p1;
-  update public.notificaciones set leida_en = now() - interval '1 day' + interval '3 hours'
-   where usuario_id = v_sup_mtz and origen_tabla = 'codigo_dxf' and origen_id in (v_d1, v_d2);
   set local session_replication_role = origin;
 end $$;
 

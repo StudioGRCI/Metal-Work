@@ -19,6 +19,7 @@ export default async function PaginaCorregirEvaluacion({ params }: PageProps<'/d
   if (e.evaluador_id !== perfil.id || (e.estado !== 'BORRADOR' && e.estado !== 'OBSERVADA')) {
     redirect(`/diseno/evaluaciones/${id}`)
   }
+  const delaCuenta = e.evaluador_nombre === `${perfil.nombres} ${perfil.apellidos}`.trim()
   return (
     <>
       <EncabezadoPagina
@@ -36,14 +37,16 @@ export default async function PaginaCorregirEvaluacion({ params }: PageProps<'/d
         <TarjetaCuerpo>
           <FormularioEvaluacion
             hoy={hoyLima()}
-            cargo={perfil.cargo ?? ''}
             nombres={nombres}
             inicial={{
               id: e.id,
               evaluado_nombre: e.evaluado_nombre,
               puesto: e.puesto,
               area_servicio: e.area_servicio,
-              evaluador_cargo: e.evaluador_cargo,
+              // El de la cuenta del puesto («DISEÑO METAL WORK») no es quien evalúa: se deja en blanco para escribirlo.
+              evaluador_nombre: delaCuenta ? '' : e.evaluador_nombre,
+              // El cargo acompaña al nombre de la cuenta: si el nombre se deja para escribirlo, el cargo también.
+              evaluador_cargo: delaCuenta ? '' : e.evaluador_cargo,
               fecha_ingreso: e.fecha_ingreso,
               fecha_evaluacion: e.fecha_evaluacion,
               respuestas: e.respuestas,

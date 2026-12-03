@@ -1,0 +1,172 @@
+{
+  "id": "como-reportar-una-averia",
+  "tarea": "Cómo reportar una avería",
+  "puesto": "Cualquier puesto",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Reportar avería, avería, posible avería, equipo, tronzadora, Mantenimiento, Seguridad, padrón, parado, Enviar el reporte.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Reporta la avería **en un minuto**",
+      "frases": [
+        "Si una máquina falla, repórtala: Mantenimiento se entera al instante."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Las averías se avisaban de palabra",
+        "Nadie sabía qué equipo estaba parado"
+      ],
+      "ahora": {
+        "captura": "05-enviado",
+        "resalte": "fila",
+        "puntos": [
+          "El aviso llega al instante",
+          "Tú ves cómo va tu reporte"
+        ]
+      },
+      "frases": [
+        "Antes, las averías se avisaban de palabra, y nadie sabía qué equipo estaba parado.",
+        "Ahora el aviso llega al instante, y tú ves cómo va tu reporte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Reportar avería»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "reportar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Reportar avería está en el menú de todos los puestos.",
+        "Entra, y toca Reportar avería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el equipo",
+      "tomas": [
+        {
+          "captura": "02-equipo",
+          "resalte": "equipo"
+        }
+      ],
+      "frases": [
+        "Elige el equipo: búscalo por el código que lleva grabado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Di qué tan grave es",
+      "tomas": [
+        {
+          "captura": "03-tipo",
+          "resalte": "tipo"
+        },
+        {
+          "captura": "03-detiene",
+          "resalte": "detiene",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-detiene",
+          "resalte": "riesgo",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Marca si ya falla, o si solo anuncia que va a fallar.",
+        "Di si detiene el trabajo: si lo detiene, el equipo queda parado.",
+        "Y si es un riesgo para las personas, también se le avisa a Seguridad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuenta qué hace el equipo",
+      "tomas": [
+        {
+          "captura": "04-que",
+          "resalte": "descripcion"
+        },
+        {
+          "captura": "04-enviar",
+          "resalte": [
+            "foto",
+            "enviar"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cuenta con tus palabras qué hace el equipo, o qué dejó de hacer.",
+        "Si puedes, pon una foto, y toca Enviar el reporte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mantenimiento ya lo sabe",
+      "tomas": [
+        {
+          "captura": "05-enviado",
+          "resalte": "registrado"
+        },
+        {
+          "captura": "06-detalle",
+          "resalte": [
+            "quien",
+            "parado"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El reporte queda con su número, y a Mantenimiento le llega el aviso.",
+        "Ábrelo cuando quieras: dice quién lo tiene, y cómo va."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Una avería avisada se arregla antes",
+        "Nadie usa un equipo que falla"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque una avería que se avisa a tiempo, se arregla antes.",
+        "Y nadie usa un equipo que ya falla.",
+        "El sistema te guía; tú decides qué tan grave es."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Elige el equipo",
+        "Di qué tan grave es",
+        "Cuenta qué hace y envía"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: elige el equipo.",
+        "Dos: di qué tan grave es.",
+        "Tres: cuenta qué hace, y envía el reporte."
+      ]
+    }
+  ]
+}

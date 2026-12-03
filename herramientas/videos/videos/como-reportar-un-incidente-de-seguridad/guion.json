@@ -1,0 +1,163 @@
+{
+  "id": "como-reportar-un-incidente-de-seguridad",
+  "tarea": "Cómo reportar un incidente de seguridad",
+  "puesto": "Cualquier puesto",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Reportar incidente, Seguridad, accidente, incidente, condición insegura, área, lugar exacto, acciones correctivas, Enviar el reporte.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Lo inseguro se reporta **en el momento**",
+      "frases": [
+        "Si ves algo inseguro, repórtalo en el momento: toma un minuto."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Lo inseguro se comentaba y se olvidaba",
+        "Los incidentes no quedaban escritos"
+      ],
+      "ahora": {
+        "captura": "06-enviado",
+        "resalte": "fila",
+        "puntos": [
+          "Cada reporte llega a Seguridad",
+          "Tú ves qué se corrige"
+        ]
+      },
+      "frases": [
+        "Antes, lo inseguro se comentaba y se olvidaba, y los incidentes no quedaban escritos.",
+        "Ahora cada reporte llega a Seguridad, y tú ves qué se corrige."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Reportar incidente»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "reportar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Reportar incidente está en el menú de todos los puestos.",
+        "Entra, y toca Reportar incidente."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Di qué reportas",
+      "tomas": [
+        {
+          "captura": "02-que",
+          "resalte": "que"
+        }
+      ],
+      "frases": [
+        "Elige qué reportas: un accidente, un incidente, o una condición insegura."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon dónde pasó",
+      "tomas": [
+        {
+          "captura": "03-donde",
+          "resalte": [
+            "area",
+            "lugar"
+          ]
+        }
+      ],
+      "frases": [
+        "Pon el área, y el lugar exacto: la nave, la máquina, o la zona."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuenta qué viste",
+      "tomas": [
+        {
+          "captura": "04-viste",
+          "resalte": "descripcion"
+        },
+        {
+          "captura": "05-foto",
+          "resalte": [
+            "foto",
+            "enviar"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cuenta qué viste, con tus palabras, y sin escribir nombres.",
+        "Si puedes, pon una foto del lugar, y toca Enviar el reporte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Seguridad ya lo sabe",
+      "tomas": [
+        {
+          "captura": "06-enviado",
+          "resalte": "registrado"
+        },
+        {
+          "captura": "07-detalle",
+          "resalte": [
+            "estado",
+            "acciones"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El reporte queda con su número, y a Seguridad le llega el aviso.",
+        "Ábrelo cuando quieras: ahí verás qué se corrige, y quién."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Lo reportado hoy evita un accidente",
+        "Reportar no es acusar"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque lo que se reporta hoy, es el accidente que no pasa mañana.",
+        "Y reportar no es acusar: tu área lo lee sin tu nombre.",
+        "El sistema te guía; tú decides reportarlo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Di qué reportas",
+        "Pon dónde pasó",
+        "Cuenta qué viste y envía"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: di qué reportas.",
+        "Dos: pon dónde pasó.",
+        "Tres: cuenta qué viste, y envía el reporte."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "id": "como-hacer-la-oc-de-un-rq",
+  "tarea": "Cómo hacer la OC de un RQ",
+  "puesto": "Logística",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. RQ, requerimiento, orden de compra, Logística, Almacén, Gerencia, proveedor, padrón, insumo, código interno, IGV, Por comprar, Generar.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Compra lo que falta de un RQ **sin volver a escribirlo**",
+      "frases": ["Compra lo que falta de un RQ, sin volver a escribirlo."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Copiabas el pedido a mano", "Nadie sabía si ya se compró"],
+      "ahora": { "captura": "08-lista", "resalte": ["orden", "enCamino"], "puntos": ["La orden sale del mismo RQ", "Todos ven en qué va"] },
+      "frases": [
+        "Antes, copiabas el pedido a mano para armar la compra, y nadie sabía si ya se había comprado.",
+        "Ahora la orden de compra sale del mismo RQ, y todos ven en qué va."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Por comprar»",
+      "tomas": [
+        { "captura": "01-por-comprar", "resalte": "entrada" },
+        { "captura": "01-por-comprar", "resalte": "pestana", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Atención de requerimiento.",
+        "En Por comprar está lo que Almacén no tiene."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Marca lo que va al mismo proveedor",
+      "tomas": [
+        { "captura": "02-marcar", "resalte": "marca" },
+        { "captura": "02-marcar", "resalte": "generar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Marca los insumos que le vas a comprar al mismo proveedor.",
+        "Luego toca el botón Generar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el proveedor",
+      "tomas": [
+        { "captura": "03-proveedor", "resalte": "proveedor" },
+        { "captura": "03-proveedor", "resalte": "atiende", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Elige el proveedor de tu padrón.",
+        "El RQ y su código interno ya vienen puestos, así el gasto va a la unidad correcta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el comprobante, la fecha y el pago",
+      "tomas": [{ "captura": "04-condiciones", "resalte": ["comprobante", "fecha", "pago"] }],
+      "frases": [
+        "Indica si viene con factura, cuándo llega y cómo se paga.",
+        "Con esa fecha, el área sabe cuándo esperar su material."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el precio sin IGV",
+      "tomas": [
+        { "captura": "05-precio", "resalte": "precio" },
+        { "captura": "05-total", "resalte": "subtotal", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Pon el precio de cada insumo, sin IGV.",
+        "La cantidad ya viene del RQ, y el sistema calcula el total."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Emitir orden de compra»",
+      "tomas": [
+        { "captura": "06-emitir", "resalte": "emitir" },
+        { "captura": "07-emitida", "resalte": "aviso", "desdeFrase": 1 },
+        { "captura": "08-lista", "resalte": "enCamino", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Toca Emitir orden de compra.",
+        "El sistema le pone su número y le avisa a Gerencia.",
+        "Cuando Gerencia la aprueba, tú programas su recojo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Cada compra queda atada a su RQ", "El área ve cuándo llega su material"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada compra queda atada a su RQ y a su unidad,",
+        "y el área que pidió ve cuándo llega su material.",
+        "El sistema te guía; tú decides a quién comprarle."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Marca lo que falta", "Elige proveedor y precio", "Emite y espera a Gerencia"],
+      "frases": [
+        "En resumen.",
+        "Uno: marca lo que falta.",
+        "Dos: elige el proveedor y pon el precio.",
+        "Tres: emite la orden y espera la aprobación de Gerencia."
+      ]
+    }
+  ]
+}

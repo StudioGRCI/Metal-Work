@@ -3,14 +3,21 @@ import type { PerfilSesion } from '../sesion'
 /**
  * Los puestos que desde el 2026-10-15 trabajan por código interno y ya no abren
  * la OT, que queda como documento de Diseño (decisión de Gerencia, migración
- * 20261016110000): Supervisión sube su reporte diario y ve los planos y las
- * etapas de su área; Supervisión general y Almacén siguen cada código en
+ * 20261016110000): Supervisión general y Almacén siguen cada código en
  * «Seguimiento por código»; Requerimientos lleva la ficha del vehículo y la
  * revisión de Tesorería en Vehículos. Desde la migración 20261016120000 la
  * base tampoco les da ningún permiso de la OT; aquí se decide adónde van si
  * llegan a una por un aviso o un enlace viejo.
+ *
+ * La Supervisión de Producción, Maestranza y Acabados salió de esta lista el
+ * 2026-12-02 (pedido del puesto de Producción; migración 20261202100000): vuelve
+ * a **consultar** la OT —resumen, expediente y planos—, sin tareas con foto ni
+ * vistos buenos, que siguen siendo del reporte diario y de su código.
  */
-export const PUESTOS_POR_CODIGO = ['SUPERVISOR', 'SUPERVISOR_GENERAL', 'ALMACENERO', 'REQUERIMIENTOS'] as const
+export const PUESTOS_POR_CODIGO = ['SUPERVISOR_GENERAL', 'ALMACENERO', 'REQUERIMIENTOS'] as const
+
+/** Los supervisores de área consultan la OT, sin trabajar en ella. */
+const CONSULTA_DEL_SUPERVISOR = ['resumen', 'expediente', 'planos']
 
 export function trabajaPorCodigo(perfil: Pick<PerfilSesion, 'rol'>): boolean {
   return (PUESTOS_POR_CODIGO as readonly string[]).includes(perfil.rol.codigo)
@@ -19,8 +26,6 @@ export function trabajaPorCodigo(perfil: Pick<PerfilSesion, 'rol'>): boolean {
 /** Adónde va quien trabaja por código si llega a una OT: lo que la reemplaza para su puesto. */
 export function reemplazoDeLaOrden(perfil: Pick<PerfilSesion, 'rol'>): string {
   switch (perfil.rol.codigo) {
-    case 'SUPERVISOR':
-      return '/planos'
     case 'ALMACENERO':
       return '/seguimiento?vista=materiales'
     case 'REQUERIMIENTOS':
@@ -40,6 +45,7 @@ export function seccionesDeOrden(
   const tiene = (...permisos: string[]) =>
     perfil.rol.codigo === 'ADMIN' || permisos.some(p => perfil.permisos.includes(p))
   if (!tiene('ordenes.ver') || trabajaPorCodigo(perfil)) return []
+  if (perfil.rol.codigo === 'SUPERVISOR') return CONSULTA_DEL_SUPERVISOR
   const tecnico = tiene('diseno.planos', 'diseno.revisar', 'diseno.subir_pdf', 'produccion.registrar', 'produccion.cualquier_area', 'supervision.general')
     || ['COMPRADOR', 'CALIDAD'].includes(perfil.rol.codigo)
   // En la OT de una cotización, Administración lleva la ficha de taller y ve

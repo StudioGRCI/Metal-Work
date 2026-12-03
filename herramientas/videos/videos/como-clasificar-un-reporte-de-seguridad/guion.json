@@ -1,0 +1,176 @@
+{
+  "id": "como-clasificar-un-reporte-de-seguridad",
+  "tarea": "Cómo clasificar un reporte de seguridad",
+  "puesto": "SSOMA",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Reportes de seguridad, Clasificar, accidente, incidente peligroso, condición insegura, causa, Agregar acción, acción correctiva, responsable, fecha límite, En corrección.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada reporte termina en **una acción**",
+      "frases": [
+        "Clasifica el reporte, y encarga quién lo corrige."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los reportes se quedaban en aviso",
+        "Nadie quedaba a cargo de corregir"
+      ],
+      "ahora": {
+        "captura": "08-encargada",
+        "resalte": "accion",
+        "puntos": [
+          "Cada reporte con su causa",
+          "Cada acción con dueño y fecha"
+        ]
+      },
+      "frases": [
+        "Antes, los reportes se quedaban en aviso, y nadie quedaba a cargo de corregir.",
+        "Ahora cada reporte tiene su causa, y cada acción su responsable y su fecha."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Reportes de seguridad»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Reportes de seguridad.",
+        "Arriba están los que esperan tu clasificación."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee qué pasó",
+      "tomas": [
+        {
+          "captura": "02-reporte",
+          "resalte": "que"
+        },
+        {
+          "captura": "02-reporte",
+          "resalte": "clasificar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Ábrelo: dice qué pasó, dónde, y cuándo.",
+        "Toca Clasificar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Clasifica y anota la causa",
+      "tomas": [
+        {
+          "captura": "03-clasificacion",
+          "resalte": "opciones"
+        },
+        {
+          "captura": "04-causa",
+          "resalte": "causa",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-clasificado",
+          "resalte": "clasificacion",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Elige qué fue de verdad: un accidente, un incidente, o una condición insegura.",
+        "Y anota la causa: por qué pasó.",
+        "La clasificación la ven solo Seguridad y Gerencia."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Encarga la acción",
+      "tomas": [
+        {
+          "captura": "06-agregar",
+          "resalte": "agregar"
+        },
+        {
+          "captura": "07-accion",
+          "resalte": "que",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "07-accion",
+          "resalte": [
+            "responsable",
+            "limite"
+          ],
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Después toca Agregar acción.",
+        "Escribe qué se tiene que hacer.",
+        "Elige al responsable, y la fecha límite."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en corrección",
+      "tomas": [
+        {
+          "captura": "08-encargada",
+          "resalte": "accion"
+        }
+      ],
+      "frases": [
+        "Al responsable le llega el aviso, y la cierra con fotos de lo que hizo.",
+        "El reporte queda en corrección hasta entonces."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "La causa evita que se repita",
+        "Cada acción tiene dueño y fecha"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque corregir la causa evita que vuelva a pasar.",
+        "Y cada acción tiene un dueño, y una fecha.",
+        "El sistema te guía; tú decides qué se corrige, y quién."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Clasifica el reporte",
+        "Anota la causa",
+        "Encarga la acción"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: clasifica el reporte.",
+        "Dos: anota la causa.",
+        "Tres: encarga la acción, con responsable y fecha."
+      ]
+    }
+  ]
+}

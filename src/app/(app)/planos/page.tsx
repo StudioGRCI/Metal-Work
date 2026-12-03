@@ -76,9 +76,9 @@ const terminadoEn = (c: DelCodigo) =>
  * Lo que le toca al área, por código interno: los planos que Diseño cargó para
  * su área, para abrirlos y marcar que los recibió, las etapas que Recursos
  * Humanos le dio (migración 20261201300000), para partirlas en subetapas y
- * marcar cuándo empezó y cuándo terminó, y a Maestranza y Producción los DXF. A
- * Acabados y Producción, además, la ficha técnica de la unidad: sus medidas
- * generales y sus vistas, en solo lectura (migración 20261203300000). Desde el 2026-10-15 el supervisor
+ * marcar cuándo empezó y cuándo terminó, y a Maestranza los DXF. Con cada
+ * código va, además, la ficha técnica de su unidad: sus medidas generales y sus
+ * vistas, en solo lectura (migración 20261203300000). Desde el 2026-10-15 el supervisor
  * ya no abre la OT: los materiales y lo pedido de cada código los ve en
  * «Materiales y pedidos». El supervisor ve solo lo de su
  * área (la base lo filtra); con `produccion.cualquier_area`, el de todas.
@@ -114,10 +114,10 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
     responsablesDeEtapas(null),
     planosDeCodigo(null),
     etapasDeCodigo(null),
-    // La base solo se los da a Maestranza y Producción (`puede_ver_dxf`): para Acabados sale vacío.
+    // La base solo se los da a Maestranza (`puede_ver_dxf`, desde la 20261202100000): para Producción y Acabados sale vacío.
     dxfDeCodigo(null),
-    // La OT la ve quien tiene `ordenes.ver` (el jefe de producción); el supervisor
-    // de área trabaja por código y no la lee: no se le pregunta a la base.
+    // La OT la ve quien tiene `ordenes.ver`: el jefe de producción y, desde el
+    // 2026-12-02, el supervisor de área (consulta). Sin el permiso no se le pregunta a la base.
     veOt ? otPorCodigo() : Promise.resolve(new Map<string, OtDeCodigo>()),
     areasParaEtapas(),
     // Si no se pudo saber, se muestra: en un feriado sobra; en un día de taller, faltaría.
@@ -253,7 +253,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
     <>
       <EncabezadoPagina
         titulo="Planos y etapas"
-        ayuda={`Los planos que Diseño cargó para ${cualquierArea ? 'cada área' : 'tu área'} en cada código interno: ábrelos y marca «Recibido». Y las etapas que Recursos Humanos le dio a ${cualquierArea ? 'cada área' : 'tu área'}, con su fecha comprometida: pártelas en subetapas y marca cuándo empezó y cuándo terminó cada una. Maestranza y Producción descargan aquí los DXF.${veFicha ? ' Con cada código va la ficha técnica de su unidad, cuando Diseño ya la adjuntó: las medidas generales y las vistas, para consultarlas.' : ''} Cuando un código tiene todos sus planos recibidos y sus etapas terminadas, pasa a «Terminados».${conBandeja ? ' Arriba, en día de taller, los códigos con una etapa en marcha que todavía no tienen el reporte diario de hoy de tu área.' : ''}`}
+        ayuda={`Los planos que Diseño cargó para ${cualquierArea ? 'cada área' : 'tu área'} en cada código interno: ábrelos y marca «Recibido». Y las etapas que Recursos Humanos le dio a ${cualquierArea ? 'cada área' : 'tu área'}, con su fecha comprometida: pártelas en subetapas y marca cuándo empezó y cuándo terminó cada una. ${areasDelPlano === undefined || areasDelPlano.includes('MTZ') ? 'Maestranza descarga aquí los DXF. ' : ''}${veFicha ? 'Con cada código va la ficha técnica de su unidad, cuando Diseño ya la adjuntó: las medidas generales y las vistas, para consultarlas. ' : ''}Cuando un código tiene todos sus planos recibidos y sus etapas terminadas, pasa a «Terminados».${conBandeja ? ' Arriba, en día de taller, los códigos con una etapa en marcha que todavía no tienen el reporte diario de hoy de tu área.' : ''}`}
         migas={[{ titulo: 'Supervisión' }, { titulo: 'Planos y etapas' }]}
       />
 

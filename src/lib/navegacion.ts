@@ -243,7 +243,9 @@ export const NAVEGACION = [
         titulo: 'Gestión de materiales',
         ruta: '/diseno/materiales',
         icono: ListChecks,
-        permiso: 'diseno.codigos',
+        // La lista la carga el colaborador de Diseño, que es quien diseña (observaciones
+        // de Diseño, 2026-12-02): `diseno.materiales`. El supervisor la sigue viendo y corrigiendo.
+        permiso: ['diseno.codigos', 'diseno.materiales'],
         descripcion: 'Lo que lleva cada unidad según Diseño, contra lo comprado y lo salido del almacén',
         disponible: true,
       },
@@ -256,15 +258,15 @@ export const NAVEGACION = [
         disponible: true,
       },
       // Los DXF que Diseño genera para el corte en plasma: un acceso aparte,
-      // solo de Diseño, Maestranza y Producción (observaciones de Diseño,
-      // 2026-11-06). Los supervisores los bajan desde «Planos y etapas».
+      // solo de Diseño y Maestranza (observaciones de Diseño, 2026-11-06; desde
+      // el 2026-12-02 Producción ya no los ve). Maestranza los baja desde «Planos y etapas».
       {
         titulo: 'Archivos DXF',
         ruta: '/diseno/dxf',
         icono: FileArchive,
         permiso: 'diseno.codigos',
         lectura: 'diseno.ver_dxf',
-        descripcion: 'Los DXF de cada unidad para el corte, para Maestranza y Producción',
+        descripcion: 'Los DXF de cada unidad para el corte, para Maestranza',
         disponible: true,
       },
       // El visto de Diseño a lo que un RQ pide de más sobre el metrado del
@@ -1196,7 +1198,10 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   DISENO_COLABORADOR: {
     grupos: [
       { titulo: 'Diseño e Ingeniería', rutas: ['/diseno/informe-semanal', '/ordenes', '/calidad'] },
-      { titulo: 'Material', rutas: ['/requerimientos', '/almacen/stock'] },
+      // Desde el 2026-12-02 (observaciones de Diseño): carga la lista de materiales de cada
+      // unidad —contra lo comprado y lo salido—, y consulta el catálogo para saber qué hay.
+      { titulo: 'Material', rutas: ['/diseno/materiales', '/requerimientos', '/almacen/stock'] },
+      { titulo: 'Consultas', consulta: true, pliegue: 'abierto', rutas: ['/materiales'] },
     ],
     telefono: ['/diseno/informe-semanal', '/ordenes', '/requerimientos', '/'],
   },
@@ -1297,6 +1302,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         // Después de sus RQ, lo que su área gastó para trabajar (gasto operativo, entrega 2).
         rutas: ['/reportes-diarios', '/planos', '/subcontratos/area', '/requerimientos/unidades', '/requerimientos', '/gasto-operativo', '/almacen/stock', '/calidad'],
       },
+      // Desde el 2026-12-02 consulta las OT (pedido del puesto de Producción), sin trabajar en ellas.
+      { titulo: 'Consultas', consulta: true, rutas: ['/ordenes'] },
     ],
     // En el teléfono, RQ abre la lista, que lleva la cifra de lo listo para
     // recoger; «Por unidad» es su primera pestaña.

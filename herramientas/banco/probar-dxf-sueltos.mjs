@@ -4,14 +4,14 @@
  * con la cuenta de cada puesto (nunca ADMIN) y la base mirada después de cada paso:
  *
  *   1. Diseño elige tres .dxf sueltos de una vez y los carga: quedan tres
- *      archivos de un mismo envío, y a Maestranza y Producción les llega un
- *      solo aviso que los cuenta.
+ *      archivos de un mismo envío, y a Maestranza le llega un solo aviso que
+ *      los cuenta (a Producción ya no, desde el 2026-12-02).
  *   2. Un PDF con el nombre cambiado a .dxf se marca en rojo y no se envía.
  *   3. Diseño carga además un .zip, como antes, y quita de una vez un envío
  *      de dos .dxf que subió por error.
  *   4. El supervisor de Maestranza ve los DXF en Planos y etapas, bajo una sola
  *      descripción, y descarga cada .dxf con su nombre y su contenido; el de
- *      Producción también los ve; el de Acabados no.
+ *      Producción y el de Acabados no los ven.
  *   5. Gerencia no entra a los DXF.
  *
  * Usa la base del banco (`preparar.sh`, `mw_demo`) con un código de unidad
@@ -142,10 +142,10 @@ const enVista = `/diseno/codigo?${new URLSearchParams({ codigo: CODIGO, vista: '
   const mtz = await avisos('sup.mtz')
   const prd = await avisos('sup.prd')
   comprobar(
-    mtz.length === 1 && prd.length === 1 && /Cartelas y piso \d+ \(3 archivos: /.test(mtz[0].cuerpo) && mtz[0].leida_en === null,
-    `un solo aviso a Maestranza y a Producción que los cuenta: «${mtz[0]?.cuerpo}»`,
+    mtz.length === 1 && /Cartelas y piso \d+ \(3 archivos: /.test(mtz[0].cuerpo) && mtz[0].leida_en === null,
+    `un solo aviso a Maestranza que los cuenta: «${mtz[0]?.cuerpo}»`,
   )
-  comprobar((await avisos('sup.acb')).length === 0 && (await avisos('gerencia')).length === 0, 'Acabados y Gerencia no reciben el aviso')
+  comprobar(prd.length === 0 && (await avisos('sup.acb')).length === 0 && (await avisos('gerencia')).length === 0, 'Producción, Acabados y Gerencia no reciben el aviso')
   await ir(pagina, enVista)
   const lista = limpio(await pagina.locator('main').innerText())
   comprobar(lista.includes(`Cartelas y piso ${sello}`) && /3 archivos ·/.test(lista), 'Diseño ve el envío con sus tres archivos bajo una descripción')
@@ -236,7 +236,7 @@ const enVista = `/diseno/codigo?${new URLSearchParams({ codigo: CODIGO, vista: '
 
 // ------------------------------------------------ 4. Los supervisores
 const enPlanos = `/planos?${new URLSearchParams({ q: CODIGO })}`
-for (const [puesto, nombreArea] of [['sup.mtz', 'Maestranza'], ['sup.prd', 'Producción']]) {
+for (const [puesto, nombreArea] of [['sup.mtz', 'Maestranza']]) {
   const { pagina, contexto, errores } = await entrar(puesto, puesto === 'sup.mtz' ? 390 : 1280)
   await ir(pagina, enPlanos)
   const seccion = pagina.locator('section[aria-label="DXF para cortar"]')
@@ -258,11 +258,12 @@ for (const [puesto, nombreArea] of [['sup.mtz', 'Maestranza'], ['sup.prd', 'Prod
   comprobar(errores.length === 0, `sin errores en la consola de ${nombreArea} ${errores.join(' | ')}`)
   await contexto.close()
 }
-{
-  const { pagina, contexto } = await entrar('sup.acb')
+// Producción (desde el 2026-12-02) y Acabados no ven los DXF: ni la sección ni los archivos.
+for (const [puesto, nombreArea] of [['sup.prd', 'Producción'], ['sup.acb', 'Acabados']]) {
+  const { pagina, contexto } = await entrar(puesto)
   await ir(pagina, enPlanos)
   const texto = limpio(await pagina.locator('main').innerText())
-  comprobar(!texto.includes('DXF para cortar') && !texto.includes(nombre(DXFS[0])), 'Acabados no ve los DXF')
+  comprobar(!texto.includes('DXF para cortar') && !texto.includes(nombre(DXFS[0])), `${nombreArea} no ve los DXF`)
   await contexto.close()
 }
 

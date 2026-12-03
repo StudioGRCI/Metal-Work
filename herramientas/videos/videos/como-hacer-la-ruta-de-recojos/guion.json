@@ -1,0 +1,117 @@
+{
+  "id": "como-hacer-la-ruta-de-recojos",
+  "tarea": "Cómo hacer la ruta de recojos",
+  "puesto": "Conductor de Logística",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recojos, recojo, conductor, Logística, Almacén, proveedor, guía de remisión, Por hacer, Salgo a recoger, Ya la recogí, La dejé en almacén, No se pudo recoger.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Tu ruta del día, **en orden y en tu celular**",
+      "frases": ["Tu ruta del día, en orden y en tu celular."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Te dictaban la ruta por teléfono", "Nadie sabía por dónde ibas"],
+      "ahora": { "captura": "02-parada", "resalte": ["orden", "peso"], "puntos": ["Tu lista ya viene en orden", "Cada paso queda con su hora"] },
+      "frases": [
+        "Antes, te dictaban la ruta por teléfono, y nadie sabía por dónde ibas.",
+        "Ahora tu lista ya viene en orden, y cada paso queda con su hora."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Recojos»",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "seccion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Recojos.",
+        "En Por hacer está todo lo que te toca hoy."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira la parada: orden, peso y guía",
+      "tomas": [
+        { "captura": "02-parada", "resalte": "orden" },
+        { "captura": "02-parada", "resalte": ["peso", "guia"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Las paradas vienen numeradas, en el orden que puso Logística.",
+        "Cada una dice cuánto pesa y trae su guía de remisión."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el mapa o llama al proveedor",
+      "tomas": [{ "captura": "03-mapa", "resalte": ["mapa", "llamar"] }],
+      "frases": ["Con un toque abres el mapa, o llamas al proveedor."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Salgo a recoger»",
+      "tomas": [
+        { "captura": "04-salgo", "resalte": "salgo" },
+        { "captura": "05-en-recojo", "resalte": "estado", "desdeFrase": 1 },
+        { "captura": "04-salgo", "resalte": "noSePudo", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Al salir, toca el botón Salgo a recoger.",
+        "Logística ve al instante que ya vas en camino.",
+        "Si no te la entregan, toca No se pudo recoger y escribe el motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Ya la recogí»",
+      "tomas": [
+        { "captura": "05-en-recojo", "resalte": "recogi" },
+        { "captura": "06-fotos", "resalte": ["fotos", "siRecogi"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Con el material en el camión, toca Ya la recogí.",
+        "Si quieres, sube una foto de la guía firmada o del bulto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «La dejé en almacén»",
+      "tomas": [
+        { "captura": "07-recogida", "resalte": "deje" },
+        { "captura": "08-confirmar", "resalte": ["aviso", "siDeje"], "desdeFrase": 1 },
+        { "captura": "09-dejada", "resalte": ["recogida", "dejada"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Al llegar a planta, toca La dejé en almacén.",
+        "Confirma con cuidado, porque ese paso ya no se deshace.",
+        "Queda en tu día, con su hora, y Almacén recibe el ingreso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Nadie te llama para preguntar", "Almacén sabe qué le llega"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque nadie te llama para preguntar por dónde vas,",
+        "y Almacén sabe qué le está llegando.",
+        "El sistema te guía; tú decides cómo manejar tu ruta."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Sigue el orden de tu lista", "Marca cada paso al momento", "Deja el material en almacén"],
+      "frases": [
+        "En resumen.",
+        "Uno: sigue el orden de tu lista.",
+        "Dos: marca cada paso en el momento.",
+        "Tres: deja el material en almacén y confírmalo."
+      ]
+    }
+  ]
+}

@@ -15,6 +15,7 @@ type Inicial = {
   evaluado_nombre: string
   puesto: string
   area_servicio: string
+  evaluador_nombre: string | null
   evaluador_cargo: string | null
   fecha_ingreso: string | null
   fecha_evaluacion: string
@@ -30,10 +31,9 @@ const GRUPOS = criteriosPorGrupo()
  * El puntaje total se ve mientras se califica. Guardar no envía: la evaluación
  * se revisa en su ficha y desde ahí se manda a Administración.
  */
-export function FormularioEvaluacion({ inicial, hoy, cargo, nombres }: {
+export function FormularioEvaluacion({ inicial, hoy, nombres }: {
   inicial?: Inicial
   hoy: string
-  cargo: string
   nombres: string[]
 }) {
   const router = useRouter()
@@ -85,12 +85,21 @@ export function FormularioEvaluacion({ inicial, hoy, cargo, nombres }: {
             <Entrada id="ev-fecha" name="fecha_evaluacion" type="date" required max={hoy}
               defaultValue={inicial?.fecha_evaluacion ?? hoy} />
           </Campo>
+          <Campo
+            etiqueta="Evaluador"
+            htmlFor="ev-evaluador"
+            requerido
+            ayuda="Nombre y apellido de quien evalúa, como va bajo su firma: por ejemplo, el supervisor de Diseño. No es el de la cuenta."
+          >
+            <Entrada id="ev-evaluador" name="evaluador_nombre" maxLength={120} minLength={2} required autoComplete="off"
+              defaultValue={inicial?.evaluador_nombre ?? ''} placeholder="Nombre y apellido de quien evalúa" />
+          </Campo>
+          <Campo etiqueta="Cargo del evaluador, como va bajo su firma" htmlFor="ev-cargo">
+            <Entrada id="ev-cargo" name="evaluador_cargo" maxLength={100}
+              defaultValue={inicial?.evaluador_cargo ?? ''} placeholder="Ej.: Supervisor de diseño" />
+          </Campo>
           <Campo etiqueta="Área / servicio" htmlFor="ev-area" requerido>
             <Entrada id="ev-area" name="area_servicio" maxLength={60} required defaultValue={inicial?.area_servicio ?? 'Ingeniería'} />
-          </Campo>
-          <Campo etiqueta="Tu cargo, como va bajo tu firma" htmlFor="ev-cargo">
-            <Entrada id="ev-cargo" name="evaluador_cargo" maxLength={100}
-              defaultValue={inicial ? (inicial.evaluador_cargo ?? '') : cargo} placeholder="Ej.: Supervisor de diseño" />
           </Campo>
         </fieldset>
 
