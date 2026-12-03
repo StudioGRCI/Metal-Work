@@ -13,13 +13,14 @@
  *      con cada código, la ficha de su unidad: completa en una, y en la otra
  *      las medidas y «Diseño todavía no las adjunta» en las vistas. Abren el
  *      archivo.
- *   3b. La Gerencia de Producción ve en «Seguimiento por código», con los
- *      planos de cada código, la ficha de su unidad; abre el archivo; la OT
- *      sigue sin abrirla.
- *   4. El supervisor de Maestranza ve el mismo código sin la ficha, y el
- *      enlace directo del archivo le dice que no es de su puesto.
- *   5. Almacén, que sigue los códigos como la Gerencia de Producción, ve los
- *      planos del código sin la ficha, y no entra al enlace del archivo.
+ *   3b. La Gerencia de Producción abre un código en «Seguimiento por código»,
+ *      toca la sección «Ficha técnica» y ve la ficha de su unidad; abre el
+ *      archivo; la OT sigue sin abrirla.
+ *   4. El supervisor de Maestranza, que desde el 2026-12-02 consulta la OT como
+ *      los otros dos, ve la ficha con el código y abre el archivo; tampoco
+ *      tiene cómo adjuntar ni quitar.
+ *   5. Almacén, que sigue los códigos como la Gerencia de Producción, no tiene
+ *      la sección «Ficha técnica», y no entra al enlace del archivo.
  *   6. En el teléfono (390) las dos pantallas entran sin desbordarse.
  *   7. Nadie de los que consultan cambió nada: las filas son las de Diseño.
  *
@@ -242,12 +243,20 @@ for (const [puesto, nombre] of [['sup.acb', 'Acabados'], ['sup.prd', 'Producció
 
 // ───────────────────────────────────────────── 3b. La Gerencia de Producción
 console.log('\n3b) La Gerencia de Producción, en «Seguimiento por código»')
-const enSeguimiento = (codigo) => `${BASE}/seguimiento/codigo?${new URLSearchParams({ codigo, vista: 'planos' })}`
+const enSeguimiento = (codigo, vista) => `${BASE}/seguimiento/codigo?${new URLSearchParams({ codigo, ...(vista ? { vista } : {}) })}`
+const seccionFicha = (pagina) => pagina.locator('nav[aria-label^="Secciones del código"]').getByRole('link', { name: 'Ficha técnica', exact: true })
 for (const ancho of [1440, 390]) {
   const { contexto, pagina } = await entrar('gerencia.produccion', ancho, ancho < 500 ? 844 : 900)
+  // Entra como llega desde la lista: a «Etapas». La sección tiene que estar a la vista para tocarla.
   await pagina.goto(enSeguimiento(COMPLETA), { waitUntil: 'networkidle' })
   const tarjeta = pagina.locator('[data-ficha-de-la-unidad]')
-  comprobar((await tarjeta.count()) === 1, `a ${ancho}: con los planos de ${COMPLETA} ve la tarjeta «Ficha técnica de la unidad»`)
+  comprobar((await seccionFicha(pagina).count()) === 1 && (await tarjeta.count()) === 0, `a ${ancho}: al abrir ${COMPLETA} ve la sección «Ficha técnica» junto a Etapas, Materiales y Planos`)
+  const caja = await seccionFicha(pagina).boundingBox()
+  comprobar(caja !== null && caja.y + caja.height <= (pagina.viewportSize()?.height ?? 0), `a ${ancho}: la sección está en la primera pantalla, sin deslizar (a ${Math.round(caja?.y ?? -1)} px)`)
+  await seccionFicha(pagina).click()
+  await pagina.waitForURL((u) => u.searchParams.get('vista') === 'ficha', { timeout: 30000 })
+  await tarjeta.waitFor({ timeout: 30000 })
+  comprobar((await seccionFicha(pagina).getAttribute('aria-current')) === 'page', `a ${ancho}: al tocarla queda marcada`)
   const p = (await tarjeta.count()) === 1 ? await partes(tarjeta) : {}
   console.log(`     ${JSON.stringify(p)}`)
   comprobar(p.MEDIDAS?.archivos.length >= 1 && p.VISTAS?.archivos.length >= 1, `a ${ancho}: lista los archivos de cada parte`)
@@ -260,12 +269,12 @@ for (const ancho of [1440, 390]) {
     const href = await tarjeta.locator('[data-ficha] a').first().getAttribute('href')
     const r = await abre(pagina, href)
     comprobar(r.estado === 200 && /image\/png/.test(r.tipo), `abre el archivo (${href} → ${r.estado} ${r.tipo})`)
-    await pagina.goto(enSeguimiento(A_MEDIAS), { waitUntil: 'networkidle' })
+    await pagina.goto(enSeguimiento(A_MEDIAS, 'ficha'), { waitUntil: 'networkidle' })
     const q = (await tarjeta.count()) === 1 ? await partes(tarjeta) : {}
     comprobar(q.MEDIDAS?.archivos.length >= 1 && q.VISTAS?.archivos.length === 0 && /Faltan las vistas/.test(await tarjeta.innerText().catch(() => '')),
       `en ${A_MEDIAS} ve las medidas y que faltan las vistas (${JSON.stringify(q)})`)
-    await pagina.goto(`${BASE}/seguimiento/codigo?${new URLSearchParams({ codigo: COMPLETA })}`, { waitUntil: 'networkidle' })
-    comprobar((await pagina.locator('[data-ficha-de-la-unidad]').count()) === 0, 'en «Etapas» la tarjeta no sale: va con los planos')
+    await pagina.goto(enSeguimiento(COMPLETA, 'planos'), { waitUntil: 'networkidle' })
+    comprobar((await pagina.getByRole('heading', { name: 'Planos', exact: true }).count()) >= 1 && (await tarjeta.count()) === 0, 'en «Planos» siguen los planos, y la ficha ya no va repetida ahí')
     const [orden] = await consulta(`select o.id from public.ordenes_trabajo o where o.unidad_id = $1 limit 1`, [tramite.unidad_id])
     await pagina.goto(`${BASE}/ordenes/${orden.id}`, { waitUntil: 'networkidle' })
     comprobar(!new URL(pagina.url()).pathname.startsWith('/ordenes/'), `la OT sigue sin abrirla (lo lleva a ${new URL(pagina.url()).pathname})`)
@@ -273,7 +282,7 @@ for (const ancho of [1440, 390]) {
   await contexto.close()
 }
 
-// ───────────────────────────────────────────── 4. Maestranza no
+// ───────────────────────────────────────────── 4. Maestranza, que consulta la OT
 console.log('\n4) El supervisor de Maestranza')
 {
   const { contexto, pagina } = await entrar('sup.mtz')
@@ -284,26 +293,31 @@ console.log('\n4) El supervisor de Maestranza')
       const tarjeta = pagina.locator(`[data-codigo="${codigo}"]`)
       if ((await tarjeta.count()) !== 1) continue
       vio = true
-      comprobar((await tarjeta.locator('[data-ficha-de-la-unidad]').count()) === 0, `ve el código ${codigo} sin la ficha técnica`)
+      const seccion = tarjeta.locator('[data-ficha-de-la-unidad]')
+      comprobar((await seccion.count()) === 1, `ve el código ${codigo} con la ficha técnica: consulta la OT, como Acabados y Producción`)
+      comprobar((await seccion.getByRole('button').count()) === 0 && (await seccion.locator('input[type="file"]').count()) === 0, 'sin botones: solo se consulta')
       break
     }
   }
   comprobar(vio, 'alguno de los dos códigos está en su lista (si no, no se probó nada)')
   comprobar((await pagina.locator('[data-ficha-sin-leer]').count()) === 0, 'y no le sale ningún aviso de la ficha')
   const r = await abre(pagina, `/ficha-tecnica/${unArchivo.id}`)
-  comprobar(r.estado === 404 && /no es de tu puesto/.test(r.texto) && /Cierra esta pestaña/.test(r.texto), `el enlace directo del archivo no le abre, y le dice cómo seguir (${r.estado}: ${r.texto})`)
+  comprobar(r.estado === 200 && /image\/png/.test(r.tipo), `abre el archivo (${r.estado} ${r.tipo})`)
   await contexto.close()
 }
 
-// ───────────────────────────────────────────── 5. Almacén tampoco
+// ───────────────────────────────────────────── 5. Almacén no
 console.log('\n5) Almacén')
 {
   const { contexto, pagina } = await entrar('almacen')
-  await pagina.goto(enSeguimiento(COMPLETA), { waitUntil: 'networkidle' })
+  await pagina.goto(enSeguimiento(COMPLETA, 'planos'), { waitUntil: 'networkidle' })
   comprobar(new URL(pagina.url()).pathname === '/seguimiento/codigo' && (await pagina.getByRole('heading', { name: 'Planos', exact: true }).count()) >= 1,
     `sigue el código ${COMPLETA} y ve sus planos`)
+  comprobar((await seccionFicha(pagina).count()) === 0, 'sin la sección «Ficha técnica»')
+  // Escribiendo la dirección de la sección cae en «Etapas», como con cualquier sección que no existe.
+  await pagina.goto(enSeguimiento(COMPLETA, 'ficha'), { waitUntil: 'networkidle' })
   comprobar((await pagina.locator('[data-ficha-de-la-unidad]').count()) === 0 && (await pagina.locator('[data-ficha-sin-leer]').count()) === 0,
-    'sin la ficha técnica y sin ningún aviso de ella')
+    'y por su dirección tampoco: ni la ficha ni ningún aviso de ella')
   const r = await abre(pagina, `/ficha-tecnica/${unArchivo.id}`)
   comprobar(/\/sin-permiso/.test(r.url) || r.estado === 404, `el enlace directo del archivo no le abre (${r.estado}, ${new URL(r.url).pathname})`)
   await contexto.close()

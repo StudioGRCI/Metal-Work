@@ -150,8 +150,8 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
       console.error('Planos y etapas: no se pudo contar la verificación por marcar.', e)
       return new Map<string, { pasos: number; porMarcar: number }>()
     }),
-    // La ficha técnica de la unidad la ven Acabados y Producción, no Maestranza:
-    // lo dice la base, que sabe de qué área es quien mira.
+    // Quién ve la ficha técnica de la unidad lo dice la base: Acabados y
+    // Producción por su área, y hoy también Maestranza, porque consulta la OT.
     puedeVerFichaTecnica(),
   ])
   const misAreas = todasLasAreas.filter((a) => puedeHojaDeArea(perfil, a.id))

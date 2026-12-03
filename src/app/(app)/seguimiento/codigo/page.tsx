@@ -5,8 +5,10 @@ import { SeccionesDelDocumento } from '@/components/estructura/secciones-del-doc
 import { Indicador } from '@/components/ui/indicador'
 import { codigosDeDiseno } from '@/lib/datos/diseno-codigos'
 import { areaDelVoboDeVerificacion } from '@/lib/datos/ficha-ot'
+import { puedeVerFichaTecnica } from '@/lib/datos/ficha-tecnica'
 import { esUnidadDeDiseno, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { VISTAS_SEGUIMIENTO, vistaSeguimientoValida } from '@/lib/dominio/diseno-codigos'
+import { PERMISOS_VER_FICHA } from '@/lib/dominio/ficha-tecnica'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { VistaEtapas, VistaMateriales, VistaPlanos } from '../../codigos-internos/detalle/vistas-diseno'
@@ -28,10 +30,12 @@ export const metadata = { title: 'Código interno · Seguimiento' }
  * los pasos de la ficha de la unidad, donde dan su V°B° (2026-11-29). Es
  * lo único de la ficha que les toca, y no les abre la OT.
  *
- * Con los planos va la ficha técnica de la unidad (medidas generales y vistas),
- * para quien la base deja verla: la Gerencia de Producción, que sigue el código
- * sin abrir la OT (2026-12-03), y quienes ya la veían. A Almacén y a la
- * Supervisión general no les sale.
+ * «Ficha técnica» es la sección de las medidas generales y las vistas de la
+ * unidad, para quien la base deja verla: la Gerencia de Producción, que sigue
+ * el código sin abrir la OT (2026-12-03), y quienes ya la veían. Va en su
+ * propia sección y no debajo de los planos: ahí quedaba a 867 px en el
+ * teléfono y nadie sabía que estaba. A Almacén y a la Supervisión general, que
+ * siguen los códigos con otro permiso, la sección no les sale.
  */
 export default async function PaginaSeguimientoDeCodigo({ searchParams }: PageProps<'/seguimiento/codigo'>) {
   const perfil = await exigirPermiso(['codigos_internos.seguimiento', 'codigos_internos.area'])
@@ -39,18 +43,34 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
   const codigo = typeof params.codigo === 'string' ? normalizarCodigo(params.codigo) : ''
   if (codigo.length < 2 || codigo.length > 60 || codigo === 'PLANTA') notFound()
   const sigue = puede(perfil, 'codigos_internos.seguimiento')
-  // La verificación es de una unidad: PLANTA, TODOS LOS ACTIVOS y OFICINA no la llevan.
-  const daVobo = puede(perfil, 'codigos_internos.area') && esUnidadDeDiseno(codigo) && (await areaDelVoboDeVerificacion()) !== null
-  const vista = daVobo && params.vista === 'verificacion' ? 'verificacion' : vistaSeguimientoValida(params.vista)
+  // La verificación y la ficha técnica son de una unidad: PLANTA, TODOS LOS
+  // ACTIVOS y OFICINA no las llevan. Quién ve la ficha lo decide la base, y solo
+  // se le pregunta por quien tiene alguno de los permisos que la dan: a Almacén
+  // no le toca, y así tampoco le sale un «no se pudo leer» de algo que no es suyo.
+  const esUnidad = esUnidadDeDiseno(codigo)
+  const [areaDelVobo, veFicha] = await Promise.all([
+    esUnidad && puede(perfil, 'codigos_internos.area') ? areaDelVoboDeVerificacion() : null,
+    esUnidad && puede(perfil, [...PERMISOS_VER_FICHA]) ? puedeVerFichaTecnica() : false,
+  ])
+  const daVobo = areaDelVobo !== null
+  // `null`: no se pudo saber. La sección sale y lo dice, en vez de faltar como si no tocara.
+  const conFicha = veFicha !== false
+  const vista =
+    daVobo && params.vista === 'verificacion'
+      ? 'verificacion'
+      : conFicha && params.vista === 'ficha'
+        ? 'ficha'
+        : vistaSeguimientoValida(params.vista)
   const secciones = [
     ...VISTAS_SEGUIMIENTO.map((v) => ({ valor: v.valor as string, etiqueta: v.etiqueta as string })),
+    ...(conFicha ? [{ valor: 'ficha', etiqueta: 'Ficha técnica' }] : []),
     ...(daVobo ? [{ valor: 'verificacion', etiqueta: 'Verificación' }] : []),
   ]
 
   // La lista de códigos es de quien sigue todos; el supervisor llega desde lo de su área.
   const resumen = sigue ? (await codigosDeDiseno()).find((c) => c.codigo === codigo) : undefined
   const volver = sigue
-    ? { titulo: 'Seguimiento por código', ruta: vista === 'etapas' ? '/seguimiento' : `/seguimiento?vista=${vista}` }
+    ? { titulo: 'Seguimiento por código', ruta: vista === 'etapas' || vista === 'ficha' ? '/seguimiento' : `/seguimiento?vista=${vista}` }
     : { titulo: 'Planos y etapas', ruta: '/planos' }
 
   return (
@@ -106,12 +126,10 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
             <VistaVerificacion codigo={codigo} />
           ) : vista === 'materiales' ? (
             <VistaMateriales codigo={codigo} />
+          ) : vista === 'ficha' ? (
+            <VistaFichaTecnica codigo={codigo} ve={veFicha === true} />
           ) : vista === 'planos' ? (
-            <>
-              <VistaPlanos codigo={codigo} />
-              {/* La ficha es de una unidad: PLANTA, TODOS LOS ACTIVOS y OFICINA no la llevan. */}
-              {esUnidadDeDiseno(codigo) && <VistaFichaTecnica codigo={codigo} />}
-            </>
+            <VistaPlanos codigo={codigo} />
           ) : (
             <VistaEtapas codigo={codigo} />
           )}

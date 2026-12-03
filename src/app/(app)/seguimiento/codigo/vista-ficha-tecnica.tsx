@@ -1,7 +1,7 @@
 import { FichaTecnicaDeLaUnidad } from '@/components/codigo-interno/ficha-tecnica'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { fichasTecnicasDeCodigos, puedeVerFichaTecnica, type ArchivoDeFicha } from '@/lib/datos/ficha-tecnica'
+import { fichasTecnicasDeCodigos, type ArchivoDeFicha } from '@/lib/datos/ficha-tecnica'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
 
@@ -9,24 +9,20 @@ import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
  * La ficha técnica de la unidad (las medidas generales y las vistas que Diseño
  * adjunta a la OT) para quien sigue el código sin abrir la OT: la Gerencia de
  * Producción (`diseno.ver_ficha_tecnica`, migración 20261203300000, StudioGRCI
- * el 2026-12-03: «Sí, también la Gerencia»). Va con los planos, que es donde se
- * buscan los dibujos de la unidad. Quién la ve lo decide la base
- * (`puede_ver_ficha_tecnica`): a Almacén y a la Supervisión general, que siguen
- * los códigos con el mismo permiso, la tarjeta no les sale. Solo lectura.
+ * el 2026-12-03: «Sí, también la Gerencia»). Es la sección «Ficha técnica» del
+ * código. Quién la ve lo decide la base (`puede_ver_ficha_tecnica`) y lo
+ * pregunta la página, que solo ofrece la sección a quien le toca: `ve` llega en
+ * falso cuando no se pudo saber, y entonces se dice. Solo lectura.
  */
-export async function VistaFichaTecnica({ codigo }: { codigo: string }) {
-  const ve = await puedeVerFichaTecnica()
-  if (ve === false) return null
-  // `null`: no se pudo leer. Se dice, en vez de dejar la tarjeta fuera como si no tocara.
-  const archivos: ArchivoDeFicha[] | null =
-    ve === null
-      ? null
-      : await fichasTecnicasDeCodigos([codigo])
-          .then((porCodigo) => porCodigo.get(normalizarCodigo(codigo)) ?? [])
-          .catch((error: unknown) => {
-            console.error('Ficha técnica: no se pudo leer la del código.', error)
-            return null
-          })
+export async function VistaFichaTecnica({ codigo, ve }: { codigo: string; ve: boolean }) {
+  const archivos: ArchivoDeFicha[] | null = !ve
+    ? null
+    : await fichasTecnicasDeCodigos([codigo])
+        .then((porCodigo) => porCodigo.get(normalizarCodigo(codigo)) ?? [])
+        .catch((error: unknown) => {
+          console.error('Ficha técnica: no se pudo leer la del código.', error)
+          return null
+        })
   const falta = archivos && archivos.length > 0 ? loQueFaltaDeLaFicha(archivos.map((a) => a.parte)) : null
 
   return (

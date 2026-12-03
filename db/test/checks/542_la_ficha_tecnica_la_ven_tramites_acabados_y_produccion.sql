@@ -1,19 +1,24 @@
 -- La ficha técnica la ven el Tramitador, los supervisores de Acabados y de
 -- Producción y la Gerencia de Producción (migración 20261203300000, decisiones
--- de StudioGRCI del 2026-12-03).
+-- de StudioGRCI del 2026-12-03), abran o no la OT.
 --
 -- Con la cuenta de cada puesto y `set local role authenticated`, nunca como ADMIN:
---   * el Tramitador, los supervisores de Acabados y de Producción y la
---     Gerencia de Producción (`diseno.ver_ficha_tecnica`) leen las medidas y
---     las vistas de la unidad, por su id y por su código interno, y pueden
---     abrir su archivo en Storage;
---   * no ven nada más de la orden: ni la OT, ni su PDF, ni el archivo del PDF;
---   * no adjuntan ni quitan: eso sigue siendo de Diseño;
---   * el supervisor de Maestranza y Almacén no ven la ficha, ni por la función,
---     ni por la tabla, ni por Storage; Almacén sigue los códigos con el mismo
---     permiso que la Gerencia de Producción, y ese permiso no la da;
+--   * el Tramitador y la Gerencia de Producción (`diseno.ver_ficha_tecnica`)
+--     leen las medidas y las vistas de la unidad, por su id y por su código
+--     interno, y pueden abrir su archivo en Storage; no ven nada más de la
+--     orden: ni la OT, ni su PDF, ni el archivo del PDF;
+--   * la Supervisión de área consulta la OT desde el 2026-12-02 (migración
+--     20261202100000): los tres supervisores ven la ficha con ella, también el
+--     de Maestranza;
+--   * y sin esa consulta (se le quita al puesto dentro de la transacción), los
+--     supervisores de Acabados y de Producción conservan la ficha por su área,
+--     sin la OT ni su PDF; el de Maestranza y un supervisor sin área, no;
+--   * nadie de ellos adjunta ni quita: eso sigue siendo de Diseño;
+--   * Almacén no ve la ficha, ni por la función, ni por la tabla, ni por
+--     Storage: sigue los códigos con el mismo permiso que la Gerencia de
+--     Producción, y ese permiso no la da;
 --   * Diseño, que ya la veía por abrir la OT, la sigue viendo;
---   * un supervisor sin área y una cuenta dada de baja tampoco;
+--   * una cuenta dada de baja tampoco;
 --   * con dos OT en la unidad sale la ficha de una sola: la completa; si las dos
 --     están completas, la de la OT más nueva; y si se pide la de una orden (el
 --     trámite nace de una OT) y esa tiene ficha, la suya, diciendo que es de ella;
@@ -162,28 +167,74 @@ delete from public.ot_adjuntos where orden_id = current_setting('prueba.orden'):
 select test.afirmar(pg_temp.filas(true) = 4, 'ni la quita: el borrado no toca ninguna fila');
 reset role;
 
--- ============================================ 3. El supervisor de Acabados
-select test.como_usuario(:'acabados_id');
-set local role authenticated;
-select test.afirmar(pg_temp.partes_del_codigo('CHK542_A_26/42') = 'MV', 'el supervisor de Acabados ve las medidas y las vistas, por el código');
-select test.afirmar(pg_temp.filas(true) = 4 and pg_temp.filas(false) = 0, 'lee las filas de la ficha y no la del PDF de la orden');
-select test.afirmar(pg_temp.lee_archivo('medidas') and pg_temp.lee_archivo('vistas') and not pg_temp.lee_archivo('pdf'),
-  'puede abrir los archivos de la ficha y no el PDF de la orden');
-select test.afirmar((select count(*) = 0 from public.ordenes_trabajo where id = current_setting('prueba.orden')::uuid), 'la OT sigue sin verla');
-delete from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO';
-select test.afirmar(pg_temp.filas(true) = 4, 'y no la quita');
-reset role;
+-- ============================================ 3. La Supervisión de área, que consulta la OT
+-- Desde el 2026-12-02 (migración 20261202100000, a pedido del puesto de
+-- Producción) la Supervisión de área volvió a consultar la OT: los tres
+-- supervisores ven la ficha entre los archivos de la orden, también el de
+-- Maestranza. Ninguno la adjunta ni la quita.
+select set_config('prueba.acabados', :'acabados_id', true);
+select set_config('prueba.produccion', :'produccion_id', true);
+select set_config('prueba.maestranza', :'maestranza_id', true);
+do $$
+declare
+  v record;
+begin
+  for v in select * from (values ('acabados', 'Acabados'), ('produccion', 'Producción'), ('maestranza', 'Maestranza')) as t(llave, nombre) loop
+    perform test.como_usuario(current_setting('prueba.' || v.llave)::uuid);
+    set local role authenticated;
+    perform test.afirmar(public.puede_ver_ficha_tecnica() and pg_temp.partes_del_codigo('CHK542_A_26/42') = 'MV',
+      format('el supervisor de %s, que consulta la OT, ve las medidas y las vistas por el código', v.nombre));
+    perform test.afirmar(pg_temp.filas(true) = 4 and pg_temp.lee_archivo('medidas') and pg_temp.lee_archivo('vistas'),
+      format('%s: lee las filas de la ficha y puede abrir sus archivos', v.nombre));
+    perform test.debe_fallar(
+      format($q$insert into public.ot_adjuntos (orden_id, tipo, parte, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+                values (%L, 'FICHA_VEHICULO', 'MEDIDAS', 'ajena.pdf', %L, 'application/pdf', 10, %L)$q$,
+             current_setting('prueba.orden'), current_setting('prueba.ajena'), current_setting('prueba.' || v.llave)),
+      format('%s: no adjunta la ficha, la consulta', v.nombre), 'row-level security');
+    delete from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO';
+    perform test.afirmar(pg_temp.filas(true) = 4, format('%s: y no la quita', v.nombre));
+    reset role;
+  end loop;
+end $$;
 
--- ============================================ 4. El supervisor de Producción
-select test.como_usuario(:'produccion_id');
+-- ============================================ 4. Sin la OT, la ficha sigue siendo de Acabados y de Producción
+-- La OT de la Supervisión ya se quitó una vez (2026-10-15) y se devolvió
+-- (2026-12-02). La ficha no depende de eso: StudioGRCI se la dio a Acabados y a
+-- Producción el 2026-12-03. Se prueba quitándole la OT al puesto dentro de esta
+-- transacción: Acabados y Producción la conservan, sin nada más de la orden;
+-- Maestranza y un supervisor sin área, no.
+select test.como_usuario(:'admin_id');
+delete from public.roles_permisos rp using public.roles r
+ where r.id = rp.rol_id and r.codigo = 'SUPERVISOR' and rp.permiso_codigo in ('ordenes.ver', 'ordenes.listar');
+do $$
+declare
+  v record;
+begin
+  for v in select * from (values ('acabados', 'Acabados'), ('produccion', 'Producción')) as t(llave, nombre) loop
+    perform test.como_usuario(current_setting('prueba.' || v.llave)::uuid);
+    set local role authenticated;
+    perform test.afirmar((select count(*) = 0 from public.ordenes_trabajo where id = current_setting('prueba.orden')::uuid),
+      format('sin la OT, el supervisor de %s ya no ve la orden', v.nombre));
+    perform test.afirmar(pg_temp.partes_del_codigo('CHK542_A_26/42') = 'MV', format('%s: pero sigue viendo las medidas y las vistas, por el código', v.nombre));
+    perform test.afirmar(pg_temp.filas(true) = 4 and pg_temp.filas(false) = 0, format('%s: lee las filas de la ficha y no la del PDF de la orden', v.nombre));
+    perform test.afirmar(pg_temp.lee_archivo('medidas') and pg_temp.lee_archivo('vistas') and not pg_temp.lee_archivo('pdf'),
+      format('%s: puede abrir los archivos de la ficha y no el PDF de la orden', v.nombre));
+    delete from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO';
+    perform test.afirmar(pg_temp.filas(true) = 4, format('%s: y no la quita', v.nombre));
+    reset role;
+  end loop;
+end $$;
+select test.como_usuario(:'maestranza_id');
 set local role authenticated;
-select test.afirmar(pg_temp.partes_del_codigo('CHK542_A_26/42') = 'MV', 'el supervisor de Producción ve las medidas y las vistas, por el código');
-select test.afirmar(pg_temp.filas(true) = 4 and pg_temp.filas(false) = 0, 'lee las filas de la ficha y no la del PDF de la orden');
-select test.afirmar(pg_temp.lee_archivo('medidas') and pg_temp.lee_archivo('vistas') and not pg_temp.lee_archivo('pdf'),
-  'puede abrir los archivos de la ficha y no el PDF de la orden');
-select test.afirmar((select count(*) = 0 from public.ordenes_trabajo where id = current_setting('prueba.orden')::uuid), 'la OT sigue sin verla');
-delete from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO';
-select test.afirmar(pg_temp.filas(true) = 4, 'y no la quita');
+select test.afirmar(not public.puede_ver_ficha_tecnica() and pg_temp.partes() = '' and pg_temp.partes_del_codigo('CHK542_A_26/42') = '',
+  'sin la OT, el supervisor de Maestranza no ve la ficha');
+select test.afirmar(pg_temp.filas(true) = 0 and pg_temp.filas(false) = 0, 'ni lee sus filas en la tabla');
+select test.afirmar(not pg_temp.lee_archivo('medidas') and not pg_temp.lee_archivo('vistas'), 'ni puede abrir sus archivos');
+reset role;
+select test.como_usuario(:'sin_area_id');
+set local role authenticated;
+select test.afirmar(not public.puede_ver_ficha_tecnica() and pg_temp.partes() = '' and pg_temp.filas(true) = 0 and not pg_temp.lee_archivo('medidas'),
+  'ni un supervisor sin área: sin la OT, la ficha es de Acabados y de Producción');
 reset role;
 
 -- ============================================ 4b. La Gerencia de Producción
@@ -210,20 +261,9 @@ select test.afirmar(pg_temp.filas(true) = 4, 'y no la quita');
 reset role;
 
 -- ============================================ 5. A quien no se le dio, no le llega
-select test.como_usuario(:'maestranza_id');
-set local role authenticated;
-select test.afirmar(pg_temp.partes() = '' and pg_temp.partes_del_codigo('CHK542_A_26/42') = '', 'el supervisor de Maestranza no ve la ficha');
-select test.afirmar(pg_temp.filas(true) = 0 and pg_temp.filas(false) = 0, 'ni lee sus filas en la tabla');
-select test.afirmar(not pg_temp.lee_archivo('medidas') and not pg_temp.lee_archivo('vistas'), 'ni puede abrir sus archivos');
-reset role;
 select test.como_usuario(:'almacen_id');
 set local role authenticated;
 select test.afirmar(pg_temp.partes() = '' and pg_temp.filas(true) = 0 and not pg_temp.lee_archivo('medidas'), 'Almacén tampoco, aunque sigue los códigos como la Gerencia de Producción: ni la función, ni la tabla, ni el archivo');
-reset role;
-select test.como_usuario(:'sin_area_id');
-set local role authenticated;
-select test.afirmar(not public.puede_ver_ficha_tecnica() and pg_temp.partes() = '' and pg_temp.filas(true) = 0 and not pg_temp.lee_archivo('medidas'),
-  'un supervisor sin área tampoco: la ficha es de Acabados y de Producción');
 reset role;
 select test.como_usuario(:'baja_id');
 set local role authenticated;

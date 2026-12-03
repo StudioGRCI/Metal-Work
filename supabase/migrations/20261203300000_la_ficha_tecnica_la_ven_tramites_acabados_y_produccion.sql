@@ -7,6 +7,14 @@
 -- supervisores de área trabajan por código interno. La ficha se adjuntaba y no
 -- le llegaba a nadie de los dos.
 --
+-- Mientras esto se preparaba, la Supervisión de área volvió a consultar la OT
+-- (migración 20261202100000, a pedido del puesto de Producción): con eso los
+-- tres supervisores, también el de Maestranza, ya ven la ficha entre los
+-- archivos de la orden. Lo de aquí no depende de esa consulta, que ya se quitó
+-- una vez (2026-10-15): si se vuelve a quitar, Acabados y Producción conservan
+-- la ficha por su área, y el Tramitador y la Gerencia de Producción, que nunca
+-- abrieron la OT, la ven por lo suyo.
+--
 -- StudioGRCI lo decidió el 2026-12-03: la ven, en solo lectura, el Tramitador y
 -- los supervisores de Acabados y de Producción; y, preguntado el mismo día si
 -- «producción» era también su gerencia, respondió «Sí, también la Gerencia»: la
@@ -22,7 +30,8 @@
 --      abrir la OT (`ordenes.ver`), el Tramitador (`tramites.gestionar`), el
 --      supervisor de Acabados o de Producción (`codigos_internos.area` con su
 --      área, como `puede_ver_dxf`) y quien tiene `diseno.ver_ficha_tecnica`.
---      El de Maestranza no.
+--      El supervisor de Maestranza la ve hoy solo porque consulta la OT: por
+--      su área no se le dio.
 --   2. Una política más de lectura en `ot_adjuntos`, solo para las filas de la
 --      ficha (`tipo = 'FICHA_VEHICULO'`) de una OT que no está anulada
 --      (`puede_ver_ficha_de_orden`: estos puestos no leen `ordenes_trabajo`, y
