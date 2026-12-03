@@ -206,13 +206,16 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
       return null
     }),
     // Las medidas generales y las vistas de cada unidad de esta página, para
-    // quien las ve; `null` si no se pudieron leer, y la página abre igual.
-    veFicha
-      ? fichasTecnicasDeCodigos(enPagina.map(([codigo]) => codigo)).catch((e: unknown) => {
-          console.error('[planos] la ficha técnica de las unidades:', e)
-          return null
-        })
-      : Promise.resolve(new Map<string, never[]>()),
+    // quien las ve; `null` si no se pudieron leer, o si no se pudo saber si las
+    // ve, y la página abre igual.
+    veFicha === null
+      ? Promise.resolve(null)
+      : veFicha
+        ? fichasTecnicasDeCodigos(enPagina.map(([codigo]) => codigo)).catch((e: unknown) => {
+            console.error('[planos] la ficha técnica de las unidades:', e)
+            return null
+          })
+        : Promise.resolve(new Map<string, never[]>()),
   ])
   // Del plano que Diseño debe, el supervisor ve el de su área; quien ve todas, todos.
   const areasDelPlano = cualquierArea ? undefined : misAreas.map((a) => a.codigo)
@@ -275,20 +278,19 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
         />
       </div>
 
+      {/* Una vez, arriba de la lista, y no en cada código: lo demás de la página sí se leyó. */}
+      {fichas === null && enPagina.length > 0 && (
+        <p role="status" className="mb-5 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-ficha-sin-leer>
+          No se pudo leer la ficha técnica de las unidades. Recarga la página para verla.
+        </p>
+      )}
+
       {enPagina.length === 0 ? (
         <Tarjeta>
           <SinDatos enTabla={false} titulo={vacio.titulo} descripcion={vacio.texto} />
         </Tarjeta>
       ) : (
         <ul className="space-y-5">
-          {/* Una vez, arriba, y no en cada código: lo demás de la página sí se leyó. */}
-          {fichas === null && (
-            <li>
-              <p role="status" className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-ficha-sin-leer>
-                No se pudo leer la ficha técnica de las unidades. Recarga la página para verla.
-              </p>
-            </li>
-          )}
           {enPagina.map(([codigo, { planos: deCodigo, etapas: susEtapas, dxf: susDxf }]) => (
             <li key={codigo} data-codigo={codigo}>
               <Tarjeta>

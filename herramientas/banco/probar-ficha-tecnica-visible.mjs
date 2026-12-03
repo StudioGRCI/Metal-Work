@@ -20,7 +20,7 @@
  *   7. Nadie de los que consultan cambió nada: las filas son las de Diseño.
  *
  * Necesita en la base del banco las cuentas `*.local@metalwork.test` de Diseño,
- * Tramitador, los tres supervisores y Almacén, un trámite de una unidad con OT
+ * Tramitador, los tres supervisores y Almacén, un trámite de una unidad con su OT
  * y otro código con etapas de Acabados y de Producción (los datos de demostración).
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
  */
@@ -68,7 +68,7 @@ const [tramite] = await consulta(
      from public.tramites t
      join public.unidades u on u.id = t.unidad_id
     where t.ambito = 'UNIDAD' and t.estado <> 'ANULADO' and u.codigo_interno is not null
-      and exists (select 1 from public.ordenes_trabajo o where o.unidad_id = u.id and o.estado <> 'ANULADA')
+      and exists (select 1 from public.ordenes_trabajo o where o.id = t.orden_id and o.unidad_id = u.id and o.estado <> 'ANULADA')
     order by t.numero limit 1`,
 )
 const [deEmpresa] = await consulta(`select id, numero from public.tramites where ambito = 'EMPRESA' order by numero limit 1`)
@@ -142,7 +142,7 @@ async function partes(seccion) {
 /** Abre el archivo con la sesión de quien mira: el enlace firma en el momento y redirige. */
 async function abre(pagina, href) {
   const r = await pagina.request.get(new URL(href, BASE).toString())
-  return { estado: r.status(), tipo: r.headers()['content-type'] ?? '', texto: r.status() === 200 ? '' : (await r.text()).slice(0, 160), url: r.url() }
+  return { estado: r.status(), tipo: r.headers()['content-type'] ?? '', texto: r.status() === 200 ? '' : (await r.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), url: r.url() }
 }
 
 // ───────────────────────────────────────────── 1. Diseño adjunta, como siempre
@@ -168,6 +168,7 @@ console.log('\n1) Diseño adjunta la ficha desde el código')
   comprobar(aMediasPartes.includes('MEDIDAS') && !aMediasPartes.includes('VISTAS'), `${A_MEDIAS} queda con las medidas solas (${aMediasPartes.join(', ')})`)
   await contexto.close()
 }
+const [{ numero: ordenDelTramite }] = await consulta(`select o.numero from public.tramites t join public.ordenes_trabajo o on o.id = t.orden_id where t.id = $1`, [tramite.id])
 const antes = await huella()
 const unArchivo = (await fichas(COMPLETA))[0]
 
@@ -181,6 +182,7 @@ for (const ancho of [1440, 390]) {
   const texto = (await tarjeta.innerText()).replace(/\n+/g, ' | ')
   console.log(`     ${texto}`)
   comprobar(/Medidas generales y vistas adjuntas/.test(texto), `a ${ancho}: dice que están las medidas generales y las vistas`)
+  comprobar(new RegExp(`De la OT ${ordenDelTramite}`).test(texto) && (await tarjeta.locator('[data-ficha-de-otra-ot]').count()) === 0, `a ${ancho}: y que es la de la OT del trámite (${ordenDelTramite})`)
   const p = await partes(tarjeta)
   comprobar(p.MEDIDAS?.archivos.length >= 1 && p.VISTAS?.archivos.length >= 1, `a ${ancho}: lista los archivos de cada parte (${JSON.stringify(p)})`)
   comprobar((await tarjeta.getByRole('button').filter({ hasText: /Adjuntar|Quitar/ }).count()) === 0 && (await tarjeta.locator('input[type="file"]').count()) === 0,
@@ -252,7 +254,7 @@ console.log('\n4) El supervisor de Maestranza')
   comprobar(vio, 'alguno de los dos códigos está en su lista (si no, no se probó nada)')
   comprobar((await pagina.locator('[data-ficha-sin-leer]').count()) === 0, 'y no le sale ningún aviso de la ficha')
   const r = await abre(pagina, `/ficha-tecnica/${unArchivo.id}`)
-  comprobar(r.estado === 404 && /no es de tu puesto/.test(r.texto), `el enlace directo del archivo no le abre (${r.estado}: ${r.texto})`)
+  comprobar(r.estado === 404 && /no es de tu puesto/.test(r.texto) && /Cierra esta pestaña/.test(r.texto), `el enlace directo del archivo no le abre, y le dice cómo seguir (${r.estado}: ${r.texto})`)
   await contexto.close()
 }
 

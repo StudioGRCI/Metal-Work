@@ -14,13 +14,25 @@ import { createClient } from '@/lib/supabase/server'
  * migración 20261203300000): quien abre la OT, el Tramitador y los supervisores
  * de Acabados y de Producción. Solo la ficha: el PDF de la orden no sale por aquí.
  */
-const texto = (mensaje: string, status: number) =>
-  new NextResponse(mensaje, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+const escapar = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c)
+
+/**
+ * El aviso de que no abrió, como página y no como texto suelto: el archivo se
+ * abre en otra pestaña, y en el teléfono un texto sin `viewport` sale en letra
+ * de seis píxeles. Esa pestaña no tiene pantalla anterior: se cierra.
+ */
+const aviso = (mensaje: string, status: number) =>
+  new NextResponse(
+    `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Ficha técnica</title></head><body style="font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 24px; max-width: 34rem"><h1 style="font-size: 18px; margin: 0 0 8px">No se abrió el archivo</h1><p style="margin: 0">${escapar(mensaje)}</p></body></html>`,
+    { status, headers: { 'content-type': 'text/html; charset=utf-8' } },
+  )
+
+const COMO_SEGUIR = 'Cierra esta pestaña y recarga la pantalla desde la que lo abriste.'
 
 export async function GET(_request: Request, context: RouteContext<'/ficha-tecnica/[id]'>) {
   await exigirPermiso([...PERMISOS_VER_FICHA])
   const { id } = await context.params
-  if (!z.guid().safeParse(id).success) return texto('Este archivo de la ficha técnica no está disponible.', 404)
+  if (!z.guid().safeParse(id).success) return aviso(`Este archivo de la ficha técnica no está disponible. ${COMO_SEGUIR}`, 404)
   const supabase = await createClient()
   const { data: fila, error } = await supabase
     .from('ot_adjuntos')
@@ -28,11 +40,16 @@ export async function GET(_request: Request, context: RouteContext<'/ficha-tecni
     .eq('id', id)
     .eq('tipo', 'FICHA_VEHICULO')
     .maybeSingle()
-  if (error) return texto('No se pudo leer la ficha técnica. Vuelve a intentar en un momento.', 500)
-  // Texto llano y no JSON: es lo que ve quien tocó el archivo en una pantalla vieja.
-  if (!fila) return texto('Este archivo ya no está en la ficha técnica: Diseño lo quitó, o no es de tu puesto. Vuelve a la pantalla anterior y recárgala.', 404)
+  if (error) {
+    console.error('Ficha técnica: no se pudo leer la fila del archivo.', error.message)
+    return aviso(`No se pudo leer la ficha técnica. ${COMO_SEGUIR}`, 500)
+  }
+  if (!fila) return aviso(`Este archivo ya no está en la ficha técnica: Diseño lo quitó, o no es de tu puesto. ${COMO_SEGUIR}`, 404)
 
-  const { data: enlace } = await supabase.storage.from('adjuntos-ot').createSignedUrl(fila.ruta_storage, 300)
-  if (!enlace?.signedUrl) return texto(`No se pudo abrir ${fila.nombre_archivo}. Vuelve a intentar en un momento.`, 502)
+  const { data: enlace, error: errorDelEnlace } = await supabase.storage.from('adjuntos-ot').createSignedUrl(fila.ruta_storage, 300)
+  if (!enlace?.signedUrl) {
+    console.error('Ficha técnica: no se pudo firmar el enlace del archivo.', errorDelEnlace?.message)
+    return aviso(`No se pudo abrir ${fila.nombre_archivo}. ${COMO_SEGUIR}`, 502)
+  }
   return NextResponse.redirect(enlace.signedUrl, 303)
 }

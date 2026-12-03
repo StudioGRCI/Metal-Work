@@ -10,8 +10,12 @@
 --   * el supervisor de Maestranza y Almacén no ven la ficha, ni por la función,
 --     ni por la tabla, ni por Storage;
 --   * Diseño, que ya la veía por abrir la OT, la sigue viendo;
---   * con dos OT en la unidad sale la ficha de una sola, la completa; y la de
---     una OT anulada no sale.
+--   * un supervisor sin área y una cuenta dada de baja tampoco;
+--   * con dos OT en la unidad sale la ficha de una sola: la completa; si las dos
+--     están completas, la de la OT más nueva; y si se pide la de una orden (el
+--     trámite nace de una OT) y esa tiene ficha, la suya, diciendo que es de ella;
+--   * la ficha de una OT anulada no sale: ni por la función, ni por la tabla,
+--     ni por Storage.
 -- El armazón lo pone el administrador. Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -28,10 +32,13 @@ select test.crear_usuario('Abel', 'Acabados', 'acabados542@demo.pe', 'SUPERVISOR
 select test.crear_usuario('Pablo', 'Producción', 'produccion542@demo.pe', 'SUPERVISOR', :'sede_id') as produccion_id \gset
 select test.crear_usuario('Mario', 'Maestranza', 'maestranza542@demo.pe', 'SUPERVISOR', :'sede_id') as maestranza_id \gset
 select test.crear_usuario('Alan', 'Almacén', 'almacen542@demo.pe', 'ALMACENERO', :'sede_id') as almacen_id \gset
+select test.crear_usuario('Saúl', 'Sin área', 'sinarea542@demo.pe', 'SUPERVISOR', :'sede_id') as sin_area_id \gset
+select test.crear_usuario('Berta', 'De baja', 'baja542@demo.pe', 'TRAMITADOR', :'sede_id') as baja_id \gset
 select test.como_usuario(:'admin_id');
 update public.usuarios set area_id = (select id from public.areas where codigo = 'ACB') where id = :'acabados_id';
 update public.usuarios set area_id = (select id from public.areas where codigo = 'PRD') where id = :'produccion_id';
 update public.usuarios set area_id = (select id from public.areas where codigo = 'MTZ') where id = :'maestranza_id';
+update public.usuarios set activo = false where id = :'baja_id';
 select set_config('prueba.diseno', :'diseno_id', true);
 select set_config('prueba.admin', :'admin_id', true);
 select set_config('prueba.tramitador', :'tramitador_id', true);
@@ -60,6 +67,7 @@ select set_config('prueba.orden_b', :'orden_b_id', true);
 select set_config('prueba.medidas', 'ot/' || :'orden_id' || '/ficha-' || gen_random_uuid() || '.pdf', true);
 select set_config('prueba.vistas', 'ot/' || :'orden_id' || '/ficha-' || gen_random_uuid() || '.jpg', true);
 select set_config('prueba.medidas_ot2', 'ot/' || :'orden2_id' || '/ficha-' || gen_random_uuid() || '.pdf', true);
+select set_config('prueba.vistas_ot2', 'ot/' || :'orden2_id' || '/ficha-' || gen_random_uuid() || '.jpg', true);
 select set_config('prueba.medidas_b', 'ot/' || :'orden_b_id' || '/ficha-' || gen_random_uuid() || '.pdf', true);
 select set_config('prueba.pdf', 'ot/' || :'orden_id' || '/' || gen_random_uuid() || '.pdf', true);
 select set_config('prueba.ajena', 'ot/' || :'orden_id' || '/ficha-' || gen_random_uuid() || '.pdf', true);
@@ -87,6 +95,13 @@ $$;
 create or replace function pg_temp.partes_del_codigo(p_codigo text) returns text language sql as $$
   select coalesce(string_agg(left(parte, 1), '' order by parte, creado_en), '')
     from public.ficha_tecnica_de_unidades(null, array[p_codigo]);
+$$;
+-- Qué archivos le llegan de la unidad, y si son de la orden que pidió: «medidas.pdf,vistas.pdf|t».
+create or replace function pg_temp.archivos(p_orden text default null) returns text language sql as $$
+  select coalesce(string_agg(nombre_archivo, ',' order by nombre_archivo), '') || '|' || coalesce(bool_and(de_la_orden)::text, '')
+    from public.ficha_tecnica_de_unidades(
+           array[current_setting('prueba.unidad')::uuid], null,
+           case when p_orden is null then null else current_setting('prueba.' || p_orden)::uuid end);
 $$;
 -- Cuántas filas de `ot_adjuntos` ve quien mira, de la ficha y del resto.
 create or replace function pg_temp.filas(p_ficha boolean) returns integer language sql as $$
@@ -161,6 +176,9 @@ select test.afirmar(pg_temp.partes_del_codigo('CHK542_A_26/42') = 'MV', 'el supe
 select test.afirmar(pg_temp.filas(true) = 4 and pg_temp.filas(false) = 0, 'lee las filas de la ficha y no la del PDF de la orden');
 select test.afirmar(pg_temp.lee_archivo('medidas') and pg_temp.lee_archivo('vistas') and not pg_temp.lee_archivo('pdf'),
   'puede abrir los archivos de la ficha y no el PDF de la orden');
+select test.afirmar((select count(*) = 0 from public.ordenes_trabajo where id = current_setting('prueba.orden')::uuid), 'la OT sigue sin verla');
+delete from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO';
+select test.afirmar(pg_temp.filas(true) = 4, 'y no la quita');
 reset role;
 
 -- ============================================ 5. A quien no se le dio, no le llega
@@ -174,17 +192,59 @@ select test.como_usuario(:'almacen_id');
 set local role authenticated;
 select test.afirmar(pg_temp.partes() = '' and pg_temp.filas(true) = 0 and not pg_temp.lee_archivo('medidas'), 'Almacén tampoco: ni la función, ni la tabla, ni el archivo');
 reset role;
+select test.como_usuario(:'sin_area_id');
+set local role authenticated;
+select test.afirmar(not public.puede_ver_ficha_tecnica() and pg_temp.partes() = '' and pg_temp.filas(true) = 0 and not pg_temp.lee_archivo('medidas'),
+  'un supervisor sin área tampoco: la ficha es de Acabados y de Producción');
+reset role;
+select test.como_usuario(:'baja_id');
+set local role authenticated;
+select test.afirmar(not public.puede_ver_ficha_tecnica() and pg_temp.partes() = '' and pg_temp.filas(true) = 0 and not pg_temp.lee_archivo('medidas'),
+  'ni una cuenta de Tramitador dada de baja');
+reset role;
 
--- ============================================ 6. La ficha de una OT anulada no sale
+-- ============================================ 6. Dos OT con ficha en la misma unidad
+-- Hasta aquí la primera OT está completa y la segunda, más nueva, tiene las medidas solas.
+select test.como_usuario(:'tramitador_id');
+set local role authenticated;
+select test.afirmar(pg_temp.archivos() = 'medidas.pdf,vistas.pdf|', 'con una OT completa y otra a medias, le llega la completa');
+select test.afirmar(pg_temp.archivos('orden2') = 'medidas_ot2.pdf|true',
+  'si el trámite es de la otra OT y esa tiene algo de ficha, le llega la suya, aunque esté a medias: son las medidas de ese trabajo');
+reset role;
+select test.como_usuario(:'diseno_id');
+set local role authenticated;
+select pg_temp.adjuntar('orden2', 'vistas_ot2', 'VISTAS', 10);
+reset role;
+select test.como_usuario(:'tramitador_id');
+set local role authenticated;
+select test.afirmar(pg_temp.archivos() = 'medidas_ot2.pdf,vistas_ot2.pdf|',
+  'con las dos OT completas, sin pedir ninguna le llega la de la OT más nueva, no la que se completó primero');
+select test.afirmar(pg_temp.archivos('orden') = 'medidas.pdf,vistas.pdf|true', 'pidiendo la primera OT le llega la de esa, y dice que es de ella');
+select test.afirmar(pg_temp.archivos('orden2') = 'medidas_ot2.pdf,vistas_ot2.pdf|true', 'y pidiendo la segunda, la de la segunda');
+select test.afirmar(pg_temp.archivos('orden_b') = 'medidas_ot2.pdf,vistas_ot2.pdf|false',
+  'si la orden pedida no tiene ficha en esta unidad, le llega la de la otra OT y dice que no es de la pedida');
+reset role;
+
+-- ============================================ 7. La ficha de una OT anulada no sale
 select test.como_usuario(:'admin_id');
 update public.ordenes_trabajo set estado = 'ANULADA', motivo_anulacion = 'Prueba 542: orden repetida' where id = :'orden_b_id';
 select test.como_usuario(:'tramitador_id');
 set local role authenticated;
 select test.afirmar(pg_temp.partes('unidad_b') = '', 'anulada la única OT de la otra unidad, su ficha ya no le llega al Tramitador');
-select test.afirmar(pg_temp.partes() = 'MV', 'y la de la primera unidad sigue igual');
+select test.afirmar(
+  (select count(*) = 0 from public.ot_adjuntos where orden_id = current_setting('prueba.orden_b')::uuid),
+  'ni lee su fila en la tabla, aunque sepa de qué orden es');
+select test.afirmar(not pg_temp.lee_archivo('medidas_b'), 'ni puede abrir su archivo');
+select test.afirmar(pg_temp.partes() = 'MV' and pg_temp.filas(true) = 4, 'y la de la primera unidad sigue igual');
+reset role;
+select test.como_usuario(:'diseno_id');
+set local role authenticated;
+select test.afirmar(
+  (select count(*) = 1 from public.ot_adjuntos where orden_id = current_setting('prueba.orden_b')::uuid),
+  'Diseño, que abre la OT, sí sigue viendo la ficha de la anulada: queda como evidencia');
 reset role;
 
--- ============================================ 7. Sin sesión, nada
+-- ============================================ 8. Sin sesión, nada
 select set_config('request.jwt.claim.sub', '', true);
 set local role authenticated;
 select test.afirmar((select count(*) = 0 from public.ficha_tecnica_de_unidades(array[current_setting('prueba.unidad')::uuid], null)), 'sin usuario en la sesión no llega nada');

@@ -18302,6 +18302,7 @@ export type Database = {
         Args: {
           p_unidades?: string[] | null
           p_codigos?: string[] | null
+          p_orden?: string | null
         }
         Returns: {
           id: string | null
@@ -18311,6 +18312,7 @@ export type Database = {
           nombre_archivo: string | null
           tamano_bytes: number | null
           creado_en: string | null
+          de_la_orden: boolean | null
         }[]
       }
       fijar_condicion_pago_compra: {
@@ -20211,6 +20213,12 @@ export type Database = {
       }
       puede_ver_dxf: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      puede_ver_ficha_de_orden: {
+        Args: {
+          p_orden: string | null
+        }
         Returns: boolean
       }
       puede_ver_ficha_tecnica: {

@@ -35,17 +35,24 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
   if (!puede(perfil, [...PERMISOS_TRAMITES])) redirect('/sin-permiso')
   const { id } = await params
   if (!FORMA_DE_ID.test(id)) notFound()
-  const [t, archivos, gestiones, veFicha] = await Promise.all([cargarTramite(id), archivosDelTramite(id), gestionesDelTramite(id), puedeVerFichaTecnica()])
+  const elTramite = cargarTramite(id)
+  // Las medidas y las vistas de la unidad, para llenar el trámite: las de la OT
+  // del trámite si las tiene. Sale apenas se sabe de qué unidad es, sin esperar
+  // al expediente. `undefined` si no lleva ficha (de la empresa, o quien mira no
+  // la ve) y `null` si no se pudo leer.
+  const laFicha = Promise.all([elTramite, puedeVerFichaTecnica()]).then(([tramite, ve]) => {
+    if (!tramite || tramite.ambito !== 'UNIDAD' || !tramite.unidad_id || ve === false) return undefined
+    if (ve === null) return null
+    return fichaTecnicaDeUnidad(tramite.unidad_id, tramite.orden_id).catch((e: unknown) => {
+      console.error('Trámite: no se pudo leer la ficha técnica de la unidad.', e)
+      return null
+    })
+  })
+  const [t, archivos, gestiones, ficha] = await Promise.all([elTramite, archivosDelTramite(id), gestionesDelTramite(id), laFicha])
   if (!t) notFound()
-  // Las medidas y las vistas de la unidad, para llenar el trámite; `null` si no se pudieron leer.
-  const ficha =
-    veFicha && t.ambito === 'UNIDAD' && t.unidad_id
-      ? await fichaTecnicaDeUnidad(t.unidad_id).catch((e: unknown) => {
-          console.error('Trámite: no se pudo leer la ficha técnica de la unidad.', e)
-          return null
-        })
-      : undefined
-  const faltaDeLaFicha = ficha ? loQueFaltaDeLaFicha(ficha.map((a) => a.parte)) : null
+  const faltaDeLaFicha = ficha ? loQueFaltaDeLaFicha(ficha.archivos.map((a) => a.parte)) : null
+  // El trámite nace de una OT: si su ficha es de otra OT de la unidad, se dice.
+  const fichaDeOtraOt = Boolean(ficha && ficha.archivos.length > 0 && t.orden_numero && ficha.deLaOrden === false)
   const hoy = hoyLima()
   const enPie = archivos.filter((a) => !a.retirado_en)
   const retirados = archivos.filter((a) => a.retirado_en)
@@ -278,23 +285,40 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
           <Tarjeta id="ficha-tecnica" data-ficha-de-la-unidad>
             <TarjetaCabecera
               titulo="Ficha técnica de la unidad"
-              // A la vista, solo lo que cambia: si ya está completa o qué le falta.
-              descripcion={ficha === null || ficha.length === 0 ? undefined : faltaDeLaFicha ? `Faltan ${faltaDeLaFicha}` : 'Medidas generales y vistas adjuntas'}
+              // A la vista, solo lo que cambia: si ya está completa o qué le falta, y de qué OT es.
+              descripcion={
+                ficha === null || ficha.archivos.length === 0
+                  ? undefined
+                  : [
+                      faltaDeLaFicha ? `Faltan ${faltaDeLaFicha}` : 'Medidas generales y vistas adjuntas',
+                      t.orden_numero && ficha.deLaOrden ? `De la OT ${t.orden_numero}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+              }
               ayuda="Las medidas generales y las vistas de la unidad, que Diseño adjunta a su OT. Sirven para llenar los datos del trámite. Aquí solo se consultan: las adjunta y las cambia Diseño."
             />
-            <TarjetaCuerpo>
+            <TarjetaCuerpo className="space-y-3">
               {ficha === null ? (
-                <p role="status" className="text-sm text-texto" data-ficha-sin-leer>
+                <p role="status" className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-ficha-sin-leer>
                   No se pudo leer la ficha técnica. Recarga la página para verla.
                 </p>
-              ) : ficha.length === 0 ? (
+              ) : ficha.archivos.length === 0 ? (
                 <SinDatos
                   compacto
                   titulo="Diseño todavía no adjunta la ficha técnica"
-                  descripcion="Cuando Diseño adjunte las medidas generales y las vistas de la unidad a su OT, aparecen aquí."
+                  descripcion="Cuando Diseño adjunte las medidas generales y las vistas de la unidad a su OT, aparecen aquí. Si las necesitas antes, pídeselas a Diseño."
                 />
               ) : (
-                <FichaTecnicaDeLaUnidad archivos={ficha} />
+                <>
+                  {fichaDeOtraOt && (
+                    <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-ficha-de-otra-ot>
+                      La OT {t.orden_numero} de este trámite todavía no tiene ficha técnica: esta es de otra OT de la misma unidad. Confirma con Diseño que las
+                      medidas valen para este trabajo.
+                    </p>
+                  )}
+                  <FichaTecnicaDeLaUnidad archivos={ficha.archivos} />
+                </>
               )}
             </TarjetaCuerpo>
           </Tarjeta>

@@ -23,7 +23,11 @@ type Fila = {
   nombre_archivo: string | null
   tamano_bytes: number | null
   creado_en: string | null
+  de_la_orden: boolean | null
 }
+
+/** La ficha de una unidad y, si se pidió la de una orden, si es de esa o de otra OT de la unidad. */
+export type FichaDeUnidad = { archivos: ArchivoDeFicha[]; deLaOrden: boolean | null }
 
 const archivo = (f: Fila): ArchivoDeFicha | null =>
   f.id && f.nombre_archivo && f.creado_en && esParteDeFicha(f.parte)
@@ -35,12 +39,15 @@ const archivo = (f: Fila): ArchivoDeFicha | null =>
  * Diseño adjunta a su OT), para quien no abre la OT: la da
  * `ficha_tecnica_de_unidades` (migración 20261203300000) a quien
  * `puede_ver_ficha_tecnica()`, sin nada más de la orden. A quien no, vacío.
+ * Con `ordenId` (la OT del trámite) llega la ficha de esa OT si la tiene; si no,
+ * la de otra OT de la unidad, y `deLaOrden` lo dice.
  */
-export async function fichaTecnicaDeUnidad(unidadId: string): Promise<ArchivoDeFicha[]> {
+export async function fichaTecnicaDeUnidad(unidadId: string, ordenId: string | null = null): Promise<FichaDeUnidad> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('ficha_tecnica_de_unidades', { p_unidades: [unidadId] })
+  const { data, error } = await supabase.rpc('ficha_tecnica_de_unidades', { p_unidades: [unidadId], ...(ordenId ? { p_orden: ordenId } : {}) })
   if (error) throw new Error(`No se pudo leer la ficha técnica de la unidad: ${error.message}`)
-  return (data ?? []).flatMap((f) => archivo(f) ?? [])
+  const filas = data ?? []
+  return { archivos: filas.flatMap((f) => archivo(f) ?? []), deLaOrden: filas.length > 0 ? filas[0].de_la_orden : null }
 }
 
 /**
@@ -62,17 +69,22 @@ export async function fichasTecnicasDeCodigos(codigos: string[]): Promise<Map<st
   return porCodigo
 }
 
+const funcionQueNoExiste = (error: { code?: string }) => error.code === 'PGRST202' || error.code === '42883'
+
 /**
  * Si quien mira ve la ficha técnica: lo dice la base (`puede_ver_ficha_tecnica`),
- * que sabe de qué área es el supervisor. Si no se pudo preguntar, no: la
- * pantalla sigue sin la ficha en vez de caerse por algo que solo se consulta.
+ * que sabe de qué área es el supervisor. Si la base todavía no tiene la función
+ * (el código llegó antes que la migración), no: la pantalla abre igual, sin la
+ * ficha. Si no se pudo preguntar por otra cosa, `null`, y la pantalla lo dice:
+ * callado, la ficha desaparecía sin que nadie supiera por qué.
  */
-export async function puedeVerFichaTecnica(): Promise<boolean> {
+export async function puedeVerFichaTecnica(): Promise<boolean | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('puede_ver_ficha_tecnica')
+  if (error && funcionQueNoExiste(error)) return false
   if (error) {
     console.error('Ficha técnica: no se pudo saber si quien mira la ve.', error.message)
-    return false
+    return null
   }
   return data === true
 }

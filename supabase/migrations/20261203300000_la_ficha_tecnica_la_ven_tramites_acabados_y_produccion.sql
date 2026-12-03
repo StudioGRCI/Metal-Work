@@ -16,17 +16,26 @@
 --      supervisor de Acabados o de Producción (`codigos_internos.area` con su
 --      área, como `puede_ver_dxf`). El de Maestranza no.
 --   2. Una política más de lectura en `ot_adjuntos`, solo para las filas de la
---      ficha (`tipo = 'FICHA_VEHICULO'`). La de siempre (`ver_ot_adjuntos`) no
---      se toca: el PDF de la orden y los demás adjuntos siguen pidiendo ver la
---      OT. El archivo en Storage sigue a la fila (`mw_leer_adjuntos_ot` deja
---      leer el que nombra una fila que la persona ve), así que no hace falta
---      otra política allá.
---   3. `ficha_tecnica_de_unidades(unidades, códigos)`: los archivos de la ficha
---      de cada unidad, por parte. El Tramitador y el supervisor no leen
---      `ordenes_trabajo`, así que no pueden ir de la unidad o del código a su
---      OT: lo hace la función, sin devolver nada de la orden. Da la ficha de
---      una sola OT, la misma que cuenta «Lo que Diseño entrega»: la no anulada
---      con más partes, y entre iguales la que se completó primero.
+--      ficha (`tipo = 'FICHA_VEHICULO'`) de una OT que no está anulada
+--      (`puede_ver_ficha_de_orden`: estos puestos no leen `ordenes_trabajo`, y
+--      la política no puede mirar el estado de la OT por ellos). La de siempre
+--      (`ver_ot_adjuntos`) no se toca: el PDF de la orden y los demás adjuntos
+--      siguen pidiendo ver la OT. El archivo en Storage sigue a la fila
+--      (`mw_leer_adjuntos_ot` deja leer el que nombra una fila que la persona
+--      ve), así que no hace falta otra política allá. La fila trae el id de la
+--      orden y de quien la subió, pero nada de la orden: la OT sigue sin leerse.
+--   3. `ficha_tecnica_de_unidades(unidades, códigos, orden)`: los archivos de
+--      la ficha de cada unidad, por parte. El Tramitador y el supervisor no
+--      leen `ordenes_trabajo`, así que no pueden ir de la unidad o del código a
+--      su OT: lo hace la función, sin devolver nada de la orden. Da la ficha de
+--      una sola OT no anulada, porque las partes de dos OT no se suman:
+--        * si se pide una orden (el trámite nace de una OT) y esa OT tiene
+--          ficha, la suya: son las medidas de ese trabajo;
+--        * si no, la que tiene más partes, como cuenta «Lo que Diseño
+--          entrega», y entre iguales la de la OT más nueva: para consultar
+--          valen las medidas del último trabajo, no las del primero.
+--      `de_la_orden` dice si la ficha es de la orden pedida, para que la
+--      pantalla avise cuando es de otra OT de la misma unidad.
 --
 -- No crea permisos ni toca quién adjunta o quita: eso sigue siendo de Diseño.
 -- Idempotente.
@@ -66,18 +75,47 @@ comment on function public.puede_ver_ficha_tecnica() is
 -- ============================================================================
 -- 2. Las filas de la ficha, y con ellas su archivo
 -- ============================================================================
-drop policy if exists ver_ficha_tecnica_ot_adjuntos on public.ot_adjuntos;
-create policy ver_ficha_tecnica_ot_adjuntos on public.ot_adjuntos
-  for select to authenticated
-  using (tipo = 'FICHA_VEHICULO' and (select public.puede_ver_ficha_tecnica()));
+-- La ficha de una OT anulada no se consulta: quien no abre la OT no puede saber
+-- que se anuló, así que lo mira esta función por él. Pide el mismo permiso, para
+-- no decirle a cualquiera si una orden existe.
+create or replace function public.puede_ver_ficha_de_orden(p_orden uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select public.puede_ver_ficha_tecnica()
+     and exists (select 1 from public.ordenes_trabajo o where o.id = p_orden and o.estado <> 'ANULADA');
+$$;
+
+revoke all on function public.puede_ver_ficha_de_orden(uuid) from public, anon;
+grant execute on function public.puede_ver_ficha_de_orden(uuid) to authenticated, service_role;
+
+comment on function public.puede_ver_ficha_de_orden(uuid) is
+  'Si quien pregunta ve la ficha técnica y la OT no está anulada. La usa la política ver_ficha_tecnica_ot_adjuntos. Migración 20261203300000.';
+
+-- Sin `drop policy`: se crea si falta y, si ya está, se deja con la regla de ahora.
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'ot_adjuntos' and policyname = 'ver_ficha_tecnica_ot_adjuntos') then
+    create policy ver_ficha_tecnica_ot_adjuntos on public.ot_adjuntos
+      for select to authenticated
+      using (tipo = 'FICHA_VEHICULO' and (select public.puede_ver_ficha_tecnica()) and public.puede_ver_ficha_de_orden(orden_id));
+  else
+    alter policy ver_ficha_tecnica_ot_adjuntos on public.ot_adjuntos
+      to authenticated
+      using (tipo = 'FICHA_VEHICULO' and (select public.puede_ver_ficha_tecnica()) and public.puede_ver_ficha_de_orden(orden_id));
+  end if;
+end $$;
 
 comment on policy ver_ficha_tecnica_ot_adjuntos on public.ot_adjuntos is
-  'La ficha técnica de la unidad la leen también el Tramitador y los supervisores de Acabados y de Producción, que no abren la OT. Solo esas filas: el PDF de la orden sigue en ver_ot_adjuntos.';
+  'La ficha técnica de la unidad la leen también el Tramitador y los supervisores de Acabados y de Producción, que no abren la OT. Solo esas filas y solo de una OT que no está anulada: el PDF de la orden sigue en ver_ot_adjuntos.';
 
 -- ============================================================================
 -- 3. La ficha de cada unidad, sin pasar por la orden
 -- ============================================================================
-create or replace function public.ficha_tecnica_de_unidades(p_unidades uuid[] default null, p_codigos text[] default null)
+create or replace function public.ficha_tecnica_de_unidades(p_unidades uuid[] default null, p_codigos text[] default null, p_orden uuid default null)
 returns table (
   id uuid,
   unidad_id uuid,
@@ -85,7 +123,8 @@ returns table (
   parte text,
   nombre_archivo text,
   tamano_bytes bigint,
-  creado_en timestamptz
+  creado_en timestamptz,
+  de_la_orden boolean
 )
 language plpgsql
 stable
@@ -116,24 +155,27 @@ begin
       join public.ot_adjuntos a on a.orden_id = o.id and a.tipo = 'FICHA_VEHICULO'
      group by pe.unidad_id, pe.codigo, o.id, o.creado_en
   ),
-  -- Una sola por unidad, con el mismo orden que `lo_que_debe_diseno`: las partes de dos OT no se suman.
+  -- Una sola por unidad: las partes de dos OT no se suman. Primero la orden
+  -- pedida, si tiene ficha; después la que tiene más partes, como cuenta
+  -- `lo_que_debe_diseno`; entre iguales, la de la OT más nueva.
   elegida as (
     select distinct on (x.unidad_id) x.unidad_id, x.codigo, x.orden_id
       from por_ot x
      order by x.unidad_id,
+              (p_orden is not null and x.orden_id = p_orden) desc,
               (x.medidas_en is not null)::int + (x.vistas_en is not null)::int desc,
-              case when x.medidas_en is not null and x.vistas_en is not null then greatest(x.medidas_en, x.vistas_en) end asc nulls last,
               x.ot_en desc, x.orden_id
   )
-  select a.id, e.unidad_id, e.codigo, a.parte, a.nombre_archivo, a.tamano_bytes, a.creado_en
+  select a.id, e.unidad_id, e.codigo, a.parte, a.nombre_archivo, a.tamano_bytes, a.creado_en,
+         case when p_orden is not null then e.orden_id = p_orden end
     from elegida e
     join public.ot_adjuntos a on a.orden_id = e.orden_id and a.tipo = 'FICHA_VEHICULO'
    order by e.unidad_id, a.parte, a.creado_en desc, a.id;
 end;
 $$;
 
-revoke all on function public.ficha_tecnica_de_unidades(uuid[], text[]) from public, anon;
-grant execute on function public.ficha_tecnica_de_unidades(uuid[], text[]) to authenticated, service_role;
+revoke all on function public.ficha_tecnica_de_unidades(uuid[], text[], uuid) from public, anon;
+grant execute on function public.ficha_tecnica_de_unidades(uuid[], text[], uuid) to authenticated, service_role;
 
-comment on function public.ficha_tecnica_de_unidades(uuid[], text[]) is
-  'Los archivos de la ficha técnica (medidas generales y vistas) de cada unidad, por su id o por su código interno, para quien no abre la OT: el Tramitador y los supervisores de Acabados y de Producción. No devuelve nada de la orden. Migración 20261203300000.';
+comment on function public.ficha_tecnica_de_unidades(uuid[], text[], uuid) is
+  'Los archivos de la ficha técnica (medidas generales y vistas) de cada unidad, por su id o por su código interno, para quien no abre la OT: el Tramitador y los supervisores de Acabados y de Producción. De una sola OT no anulada: la pedida si tiene ficha; si no, la de más partes y, entre iguales, la más nueva. No devuelve nada de la orden. Migración 20261203300000.';
