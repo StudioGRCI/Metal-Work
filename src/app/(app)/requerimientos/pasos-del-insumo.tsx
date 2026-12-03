@@ -6,6 +6,14 @@ import { cn } from '@/lib/utils'
 const COLUMNAS: Record<number, string> = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5', 6: 'grid-cols-6', 7: 'grid-cols-7' }
 
 /**
+ * Con siete tramos (el pedido de un área que además se pasa del metrado) cada
+ * columna mide unos 68 px en la tarjeta del supervisor y «En Requerimientos» se
+ * montaba sobre «Visto de Requerimientos»: ahí los dos primeros van cortos. El
+ * nombre entero lo dice la línea de abajo del insumo.
+ */
+const TITULOS_CORTOS: Partial<Record<PasoDelInsumo, string>> = { VALIDACION: 'Validación', VISTO_DISENO: 'Visto' }
+
+/**
  * La línea de pasos del insumo: hecho en verde, el de ahora en acento (rojo si
  * no se autorizó lo que se pasa del metrado), lo que falta con su borde. En el teléfono los
  * nombres no entran bajo cada tramo: el de ahora se dice en la línea de abajo.
@@ -32,6 +40,7 @@ export function PasosDelInsumo({
   className?: string
 }) {
   const indice = pasos.indexOf(actual)
+  const titulo = (p: PasoDelInsumo) => (pasos.length >= 7 ? (TITULOS_CORTOS[p] ?? titulos[p]) : titulos[p])
   return (
     <ol className={cn('grid gap-1', COLUMNAS[pasos.length], className)} aria-label={`En qué va el insumo ${item}`}>
       {pasos.map((p, i) => {
@@ -48,11 +57,11 @@ export function PasosDelInsumo({
             />
             <span
               className={cn(
-                'mt-1 hidden text-xs leading-tight sm:block',
+                'mt-1 hidden break-words text-xs leading-tight sm:block',
                 ahora ? 'font-semibold text-texto' : hecho ? 'text-texto-suave' : 'text-texto-tenue',
               )}
             >
-              {titulos[p]}
+              {titulo(p)}
             </span>
             <span className="sr-only sm:hidden">{titulos[p]}</span>
             <span className="sr-only">{hecho ? ': hecho' : ahora ? (conFaltante ? ': con faltante' : ': ahora') : ': falta'}</span>

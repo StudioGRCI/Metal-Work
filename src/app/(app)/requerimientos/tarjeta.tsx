@@ -116,6 +116,7 @@ export function ResumenDeRequerimientos({
   enlaceRecoger,
   metrado,
   enlaceValidar = null,
+  autoriza = false,
 }: {
   requerimientos: RequerimientoListado[]
   /** La lista con solo los RQ que tienen algo para recoger; `null` si ya es esa lista. */
@@ -124,6 +125,8 @@ export function ResumenDeRequerimientos({
   metrado: Map<string, MetradoDelInsumo> | null
   /** A Requerimientos, la lista de los pedidos que valida él; `null` a los demás (o si ya es esa lista). */
   enlaceValidar?: string | null
+  /** Quien mira da el visto a lo que se pasa del metrado: se le dice «tu visto». */
+  autoriza?: boolean
 }) {
   let recoger = 0
   let porLlegar = 0
@@ -218,7 +221,7 @@ export function ResumenDeRequerimientos({
             {frenados > 0 && (
               <span className="block text-aviso" data-esperan-metrado>
                 y {frenados} {frenados === 1 ? 'insumo' : 'insumos'} de{' '}
-                {rqFrenados.size === 1 ? 'un RQ que espera' : `${rqFrenados.size} RQ que esperan`} el sustento o el visto de Requerimientos
+                {rqFrenados.size === 1 ? 'un RQ que espera' : `${rqFrenados.size} RQ que esperan`} el sustento o {autoriza ? 'tu visto' : 'el visto de Requerimientos'}
               </span>
             )}
             {enRequerimientos > 0 && (
@@ -962,7 +965,11 @@ function FrenoDelMetrado({
                   ? esperan.length > 0
                     ? `Escribe por qué ${sinSustento.length === 1 ? 'hace falta el' : 'hacen falta los'} ${items(sinSustento)}, y ${elVisto}.`
                     : `Escribe por qué ${sinSustento.length === 1 ? 'hace' : 'hacen'} falta y ${autoriza ? 'después dale tu visto' : elVisto}.`
-                  : `Quien registró el requerimiento escribe por qué hace falta, y ${elVisto}.`
+                  : rechazados.length === sinSustento.length
+                    ? '' // Ya lo dijo la frase del «no»: no se repite quién escribe.
+                    : esperan.length > 0
+                      ? `Quien registró el requerimiento escribe por qué ${sinSustento.length === 1 ? 'hace falta el' : 'hacen falta los'} ${items(sinSustento)}, y ${elVisto}.`
+                      : `Quien registró el requerimiento escribe por qué hace falta, y ${elVisto}.`
               }`
             : `${esperan.length === 1 ? 'El insumo' : 'Los insumos'} ${items(esperan)} ya ${esperan.length === 1 ? 'tiene' : 'tienen'} su sustento: falta ${autoriza ? 'tu visto' : 'el visto de Requerimientos'}.`}{' '}
           {queFrena}

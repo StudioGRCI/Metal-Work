@@ -23,7 +23,7 @@
  * Necesita lo que siembra `sembrar-insumos-por-autorizar.sql`. Variables: BANCO_CLAVE, BASE
  * (http://localhost:3111), BANCO_BASE (mw_demo), BANCO_CHROMIUM, CAPTURAS.
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
@@ -360,6 +360,50 @@ for (const ancho of [390, 1440]) {
     )
     await contexto.close()
   }
+}
+
+// ------------------------------------------------ 6c. Requerimientos corrige el pedido de un área y lo deja pasado del metrado
+{
+  // El RQ «F» de la siembra: 5 bisagras de 8 para SR-102, lo pidió Maestranza y ya está validado.
+  const [f] = await consulta(`select id, numero from public.requerimientos where justificacion = 'Bisagras para la tapa de la cisterna (banco e3)'`)
+  if (!f) throw new Error('Falta el RQ «F»: rehaz mw_demo y corre sembrar-insumos-por-autorizar.sql.')
+  const estadoDeF = async () => (await consulta('select estado from public.metrado_por_linea(array[$1::uuid]) where item = 1', [f.id]))[0]?.estado ?? null
+  const { pagina, contexto } = await entrar('requerimientos')
+  await ir(pagina, `/requerimientos?rq=${f.id}`)
+  if ((await estadoDeF()) === 'EN_METRADO') {
+    const pdf = `${CAPTURAS}/justificante-banco-e3.pdf`
+    writeFileSync(pdf, '%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n')
+    await pagina.getByRole('button', { name: `Corregir el requerimiento ${f.numero}` }).click()
+    const ventana = pagina.getByRole('dialog')
+    await ventana.waitFor()
+    await ventana.locator('[id^="rq-corr-cant-"]').first().fill('14')
+    await ventana.locator('[id^="correccion-motivo-"]').fill('El supervisor pidió por teléfono nueve bisagras más (banco e3)')
+    await ventana.locator('[id^="correccion-justificante-"]').setInputFiles(pdf)
+    await ventana.getByRole('button', { name: 'Corregir', exact: true }).click()
+    const aviso = pagina.locator('[role="status"]', { hasText: 'Requerimiento corregido' }).first()
+    await aviso.waitFor({ timeout: 30000 })
+    const texto = (await aviso.innerText()).replace(/\s+/g, ' ')
+    comprobar(
+      texto.includes('quien lo pidió escribe por qué en su tarjeta, y después lo autorizas o no en «Insumos por autorizar»') && !texto.includes('«Escribir el sustento»'),
+      `al corregir ${f.numero} por encima del metrado, a Requerimientos no se le manda a escribir el sustento: «${texto}»`,
+    )
+    await ir(pagina, `/requerimientos?rq=${f.id}`)
+  } else {
+    console.log(`  ·  ${f.numero} ya se corrigió en otra corrida: se mira solo su tarjeta`)
+  }
+  comprobar((await estadoDeF()) === 'SIN_SUSTENTO', `${f.numero} quedó pasado del metrado y sin sustento en la base (${await estadoDeF()})`)
+  comprobar(
+    (await pagina.locator(`[data-metrado-frena="${f.numero}"]`).getByRole('button', { name: /sustento/ }).count()) === 0,
+    `y la tarjeta de Requerimientos no le ofrece escribirlo`,
+  )
+  await contexto.close()
+  const sup = await entrar('sup.mtz')
+  await ir(sup.pagina, `/requerimientos?rq=${f.id}`)
+  comprobar(
+    (await sup.pagina.locator(`[data-metrado-frena="${f.numero}"]`).getByRole('button', { name: 'Escribir el sustento' }).count()) === 1,
+    `el supervisor que lo pidió sí tiene «Escribir el sustento» en ${f.numero}`,
+  )
+  await sup.contexto.close()
 }
 
 // ------------------------------------------------ 6b. Quien no autoriza ni consulta no entra

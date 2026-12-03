@@ -339,6 +339,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
           enlaceRecoger={soloRecoger ? null : conRecoger}
           metrado={metrado}
           enlaceValidar={valida ? conValidar : null}
+          autoriza={autoriza}
         />
       )}
 

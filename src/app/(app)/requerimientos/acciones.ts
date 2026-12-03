@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { cambiosDelFormulario, datosDeCorreccion } from '@/lib/correccion-accion'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
+import { pedidoPorUnArea } from '@/lib/dominio/metrado-rq'
 import { CODIGO_DEL_GASTO_OPERATIVO, MOTIVO_PLANTA_NO_ES_UNIDAD } from '@/lib/dominio/requerimientos'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -306,7 +307,7 @@ export async function corregirRequerimiento(_previo: unknown, formulario: FormDa
   // (corregir_requerimiento: por revisar o listo, Almacén; si no, quien compra).
   // El RQA en compra avisa a la administradora, que es quien lo corrige: no se dice.
   const [{ data: rq }, { data: metrado }] = await Promise.all([
-    supabase.from('requerimientos').select('estado, tipo, codigo_interno').eq('id', id.data).maybeSingle(),
+    supabase.from('requerimientos').select('estado, tipo, codigo_interno, creado_por, validado_en').eq('id', id.data).maybeSingle(),
     // Si pasó a otro código, el visto era para el de antes
     // (migración 20261126920000): lo que se pasa del metrado nuevo se sustenta otra vez.
     supabase.rpc('metrado_de_requerimientos', { p_requerimientos: [id.data] }),
@@ -321,10 +322,19 @@ export async function corregirRequerimiento(_previo: unknown, formulario: FormDa
     + (avisoDelPedido !== null ? avisoDelPedido : rq?.estado === 'POR_ATENDER' || rq?.estado === 'LISTO_EN_ALMACEN' ? ' A Almacén le llegó el aviso.' : rq && rq.tipo !== 'ADMINISTRACION' ? ' A Logística le llegó el aviso.' : '')
   const sePasan = (metrado ?? []).filter((m) => m.estado === 'SIN_SUSTENTO').map((m) => m.item)
   if (sePasan.length > 0) {
+    // El sustento del pedido de un área lo escribe quien lo pidió (migración
+    // 20261203400000): a quien da el visto no se le manda a un botón que no tiene.
+    const autoriza = puede(perfil, 'requerimientos.autorizar_metrado')
+    const loSustentaQuienPidio =
+      autoriza && perfil.rol.codigo !== 'ADMIN' && rq != null && rq.creado_por !== perfil.id && pedidoPorUnArea(rq)
     const cuales = sePasan.length === 1 ? `El insumo ${sePasan[0]} se pasa` : `Los insumos ${sePasan.slice(0, -1).join(', ')} y ${sePasan.at(-1)} se pasan`
     return {
       ok: true,
-      mensaje: `Requerimiento corregido, con su justificante.${aviso} ${cuales} del metrado de Diseño para ${rq?.codigo_interno ?? 'su código'} y no ${sePasan.length === 1 ? 'tiene' : 'tienen'} su visto: escribe por qué en su tarjeta, con «Escribir el sustento». No sale del almacén hasta que ${puede(perfil, 'requerimientos.autorizar_metrado') ? 'lo autorices en «Insumos por autorizar»' : 'Requerimientos lo autorice'}.`,
+      mensaje: `Requerimiento corregido, con su justificante.${aviso} ${cuales} del metrado de Diseño para ${rq?.codigo_interno ?? 'su código'} y no ${sePasan.length === 1 ? 'tiene' : 'tienen'} su visto: ${
+        loSustentaQuienPidio
+          ? 'quien lo pidió escribe por qué en su tarjeta, y después lo autorizas o no en «Insumos por autorizar». No sale del almacén hasta entonces.'
+          : `escribe por qué en su tarjeta, con «Escribir el sustento». No sale del almacén hasta que ${autoriza ? 'lo autorices en «Insumos por autorizar»' : 'Requerimientos lo autorice'}.`
+      }`,
     }
   }
   return { ok: true, mensaje: `Requerimiento corregido, con su justificante.${aviso}` }

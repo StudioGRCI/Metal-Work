@@ -12,6 +12,9 @@
 --   E · RQ registrado ayer con un insumo que espera el visto desde hoy y otro
 --       sin sustento: el recorrido dice que lo tiene quien pidió, aunque espere
 --       el visto. Se registra después que B para que sus bisagras se pasen.
+--   F · Pedido de Maestranza para SR-102 que entra en el metrado (5 bisagras de
+--       8) y ya está validado: la prueba de clic lo corrige por encima del
+--       metrado como Requerimientos. No lleva «(banco 6.2)»: no se cuenta arriba.
 \set ON_ERROR_STOP on
 
 create or replace function pg_temp.como(p_correo text) returns void language plpgsql as $$
@@ -45,11 +48,13 @@ select public.guardar_material_codigo(null, 'SR-101', (select id from public.mat
                     where c.codigo_interno = 'SR-101' and m.codigo = x.codigo and c.quitado_en is null);
 select public.guardar_material_codigo(null, 'SR-102', (select id from public.materiales where codigo = 'MP-PR-AC-AG-0076'), 10, null,
                                       'Metrado del plano de piso');
+select public.guardar_material_codigo(null, 'SR-102', (select id from public.materiales where codigo = 'AE-ET-AC-BI-00011'), 8, null,
+                                      'Bisagras de la tapa');
 reset role;
 
 -- Los supervisores piden de más ---------------------------------------------------
 create temp table rq_banco (clave text primary key, id uuid not null default gen_random_uuid());
-insert into rq_banco (clave) values ('a'), ('b'), ('c'), ('d'), ('e');
+insert into rq_banco (clave) values ('a'), ('b'), ('c'), ('d'), ('e'), ('f');
 grant select on rq_banco to authenticated;
 
 select pg_temp.como('sup.mtz.local@metalwork.test');
@@ -73,6 +78,9 @@ select public.emitir_requerimiento((select id from rq_banco where clave = 'e'), 
   jsonb_build_array(pg_temp.linea('MP-PR-AC-AG-0076', 2), pg_temp.linea('AE-ET-AC-BI-00011', 3)));
 select public.sustentar_insumos((select id from rq_banco where clave = 'e'),
   '[{"item":1,"sustento":"La compuerta trasera lleva dos ángulos de refuerzo que no están en el plano."}]');
+-- F: 5 bisagras de 8 en SR-102: entra en el metrado.
+select public.emitir_requerimiento((select id from rq_banco where clave = 'f'), 'OPERACION', pg_temp.area('MTZ'), 'SR-102',
+  'Bisagras para la tapa de la cisterna (banco e3)', null, jsonb_build_array(pg_temp.linea('AE-ET-AC-BI-00011', 5)));
 reset role;
 
 select pg_temp.como('sup.prd.local@metalwork.test');

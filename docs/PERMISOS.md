@@ -173,18 +173,23 @@ del puesto de Diseño (2026-12-02): «le corresponde a Requerimientos asumir la
 responsabilidad de la cantidad de material que solicita»; DKS lo decidió el
 2026-12-03. `requerimientos.autorizar_metrado` pasó de `DISENO` y
 `DISENO_LIDER` a `REQUERIMIENTOS`; Diseño recibió `requerimientos.ver_metrado`,
-la consulta que ya tenía Gerencia. Lo demás del circuito no cambió: qué se mide,
-quién escribe el sustento y que sin el visto Almacén no revisa, Logística no
-compra y nada sale del almacén. Si el RQ lo registró el propio puesto de
-Requerimientos, el sustento y el visto son del mismo puesto: queda escrito por
-qué se pasa y quién lo autorizó. El aviso «Por autorizar» no se le manda a quien
-escribió el sustento. En la base y en el código el paso se sigue llamando
+la consulta que ya tenía Gerencia. Lo demás del circuito no cambió: qué se mide
+y que sin el visto Almacén no revisa, Logística no compra y nada sale del
+almacén. **El sustento del pedido de un área lo escribe quien lo pidió, no
+quien lo autoriza:** si el RQ lo registró otro y es un pedido (está en `PEDIDO`
+o ya se validó), `sustentar_insumos` rechaza a quien tiene
+`requerimientos.autorizar_metrado` (el administrador no cambia), y la pantalla
+no se lo pide. Si el RQ lo registró el propio puesto de Requerimientos, el
+sustento y el visto son del mismo puesto, en dos pasos: queda escrito por qué
+se pasa y quién lo autorizó. Un RQ de supervisor de antes de la validación
+(PR #320, sin `validado_en`) lo puede sustentar Requerimientos, como antes. El
+aviso «Por autorizar» no se le manda a quien escribió el sustento. En la base y en el código el paso se sigue llamando
 `VISTO_DISENO` y la columna `visto_diseno`: son nombres internos, no se muestran.
 
 | Qué | Quién | Cómo lo exige la base |
 | --- | --- | --- |
 | Ver si cada insumo de un RQ entra en el metrado de Diseño de su código (`/requerimientos`, `/requerimientos/atencion`) | Quien ve los requerimientos (Diseño entre ellos, con `requerimientos.ver`) | `metrado_de_requerimientos` con `puede_ver_requerimientos()` o `requerimientos.autorizar_metrado` (desde la `20261126996500`, a quien lee solo los RQ de su área con `requerimientos.area` le da solo los de esos). Se mide la materia prima y los accesorios de un RQ de unidad, y solo si Diseño ya cargó la lista de materiales del código (lo pedido antes de su primer material no se mide); consumibles, EPP, PLANTA y los RQ de antes de la regla no se miden |
-| Escribir por qué un insumo se pasa del metrado | Quien registró el RQ: `requerimientos.emitir` o `requerimientos.administracion` según el tipo; el supervisor con `requerimientos.area` y el colaborador de Diseño, solo los que registraron ellos | `sustentar_insumos` → `rq_exigir_del_area` (el mismo permiso que corregir) |
+| Escribir por qué un insumo se pasa del metrado | Quien registró el RQ: `requerimientos.emitir` o `requerimientos.administracion` según el tipo; el supervisor con `requerimientos.area` y el colaborador de Diseño, solo los que registraron ellos | `sustentar_insumos` → `rq_exigir_del_area` (el mismo permiso que corregir). Desde la `20261203400000`, además, rechaza a quien tiene `requerimientos.autorizar_metrado` en el pedido de un área que registró otro (`PEDIDO` o ya validado); el administrador no cambia. Check 457 |
 | Autorizar, o no, lo que se pasa del metrado (`/requerimientos/metrado`) | Requerimientos (`REQUERIMIENTOS`), desde la `20261203400000`: `requerimientos.autorizar_metrado`. Hasta entonces, Diseño | `autorizar_insumos` con `requerimientos.autorizar_metrado`. No autorizar pide nota de 10 caracteres. Check 457: Diseño ya no autoriza ni rechaza, ni por la función ni escribiendo en la tabla |
 | Consultar lo que espera ese visto, sin autorizar (`/requerimientos/metrado`, sin casillas ni botones) | Diseño (`DISENO`, `DISENO_LIDER`, desde la `20261203400000`) y Gerencia (desde la `20261126310000`): `requerimientos.ver_metrado` | `requerimientos_por_autorizar` con `requerimientos.autorizar_metrado` o `requerimientos.ver_metrado`; los sustentos se leen con `requerimientos.ver` |
 | Revisar el stock, comprar o sacar un insumo que se pasa del metrado sin el visto | Nadie, ni el administrador | Disparadores `fn_rq_metrado_al_revisar` y `fn_rq_linea_metrado_al_comprar`, y la salida del kardex |
