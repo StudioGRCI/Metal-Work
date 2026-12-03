@@ -143,8 +143,8 @@ select test.afirmar(
   (select count(*) from public.codigo_dxf where id = pg_temp.id('dxf1') and codigo_interno = current_setting('prueba.codigo')
       and descripcion = 'Corte de planchas del chasis' and tamano_bytes = 512000 and ruta = current_setting('prueba.dxf1') || '.zip') = 1
   and pg_temp.avisos('supervisor_mtz', 'DXF nuevos') = 1
-  and pg_temp.avisos('supervisor_prd', 'DXF nuevos') = 1 and pg_temp.avisos('diseno_dis', 'DXF nuevos') = 0,
-  'queda una vez, con el código escrito siempre igual, y les avisa a Maestranza y a Producción');
+  and pg_temp.avisos('supervisor_prd', 'DXF nuevos') = 0 and pg_temp.avisos('diseno_dis', 'DXF nuevos') = 0,
+  'queda una vez, con el código escrito siempre igual, y avisa a Maestranza y a nadie más: Producción ya no recibe los DXF');
 select test.afirmar(pg_temp.cuerpo_aviso('supervisor_mtz') = 'Corte de planchas del chasis (chasis-dxf.zip).',
   'el aviso de un archivo dice qué trae y su nombre: ' || coalesce(pg_temp.cuerpo_aviso('supervisor_mtz'), '(nada)'));
 
@@ -168,11 +168,11 @@ select public.registrar_dxf_codigo(pg_temp.id('dxf5'), current_setting('prueba.c
 reset role;
 select test.afirmar(
   (select count(*) from public.codigo_dxf where envio = pg_temp.id('env2') and ruta ~ '\.dxf$') = 3
-  and pg_temp.avisos('supervisor_mtz', 'DXF nuevos') = 2 and pg_temp.avisos('supervisor_prd', 'DXF nuevos') = 2
-  and pg_temp.cuerpo_aviso('supervisor_prd') like '%Cartelas y refuerzos (3 archivos: cartela-a.DXF, cartela-b.dxf, cartela-c.dxf).%'
+  and pg_temp.avisos('supervisor_mtz', 'DXF nuevos') = 2 and pg_temp.avisos('supervisor_prd', 'DXF nuevos') = 0
+  and pg_temp.cuerpo_aviso('supervisor_mtz') like '%Cartelas y refuerzos (3 archivos: cartela-a.DXF, cartela-b.dxf, cartela-c.dxf).%'
   and (select count(*) from public.notificaciones where usuario_id = pg_temp.id('supervisor_mtz') and leida_en is null
           and cuerpo like 'Cartelas y refuerzos (3 archivos%') = 1,
-  'tres .dxf sueltos en un envío: tres archivos y un solo aviso que los cuenta: ' || coalesce(pg_temp.cuerpo_aviso('supervisor_prd'), '(nada)'));
+  'tres .dxf sueltos en un envío: tres archivos y un solo aviso que los cuenta: ' || coalesce(pg_temp.cuerpo_aviso('supervisor_mtz'), '(nada)'));
 
 select pg_temp.como('supervisor_mtz');
 set local role authenticated;
@@ -184,10 +184,11 @@ select test.debe_fallar($q$select pg_temp.subir_dxf('dxf2', 'zip', 'supervisor_m
 reset role;
 select pg_temp.como('supervisor_prd');
 set local role authenticated;
-select test.afirmar((select count(*) from public.codigo_dxf where codigo_interno = current_setting('prueba.codigo')) = 4
-  and (select count(*) from storage.objects where bucket_id = 'dxf-codigo' and name = current_setting('prueba.dxf1') || '.zip') = 1,
-  'el supervisor de Producción también ve el DXF y su archivo');
-select test.debe_fallar($q$select public.quitar_dxf_codigo(pg_temp.id('dxf1'))$q$, 'pero no lo quita', 'diseno.codigos');
+-- Producción ya no los ve (2026-12-02): ni la lista ni el archivo.
+select test.afirmar((select count(*) from public.codigo_dxf) = 0
+  and (select count(*) from storage.objects where bucket_id = 'dxf-codigo') = 0,
+  'el supervisor de Producción no ve los DXF ni sus archivos');
+select test.afirmar(not public.puede_ver_dxf(), 'puede_ver_dxf() le dice que no a Producción');
 reset role;
 select pg_temp.como('supervisor_acb');
 set local role authenticated;

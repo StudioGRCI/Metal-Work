@@ -22,7 +22,7 @@ export function rutaPlanoCodigo(plano: string, revision: string) {
 /**
  * Los DXF de cada código para el corte en plasma (`dxf-codigo/{id}.{dxf|zip|rar|7z}`):
  * el .dxf suelto, varios a la vez, o comprimidos. Los sube Diseño; los ven
- * Diseño, Maestranza y Producción (DKS, 2026-11-06 y 2026-11-20).
+ * Diseño y Maestranza (DKS, 2026-11-06 y 2026-11-20; Producción ya no los ve desde el 2026-12-02).
  */
 export const BUCKET_DXF = 'dxf-codigo'
 export const MAXIMO_MB_DXF = 50

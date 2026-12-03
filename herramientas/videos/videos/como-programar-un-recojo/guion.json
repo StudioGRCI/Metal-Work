@@ -1,0 +1,120 @@
+{
+  "id": "como-programar-un-recojo",
+  "tarea": "Cómo programar un recojo",
+  "puesto": "Logística",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gestión de compras, recojo, conductor, Logística, Contabilidad, Gerencia, guía de remisión, peso, kilos, Poner en la lista.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Arma la ruta del conductor **con solo dos datos**",
+      "frases": ["Arma la ruta del conductor con solo dos datos: el peso y el orden."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Llamabas al conductor", "La guía se pedía a última hora"],
+      "ahora": { "captura": "05-en-lista", "resalte": "orden", "puntos": ["El conductor ve su lista", "Contabilidad sabe qué guía emitir"] },
+      "frases": [
+        "Antes, llamabas al conductor para decirle qué recoger, y la guía se pedía a última hora.",
+        "Ahora el conductor ve su lista, y Contabilidad sabe qué guía emitir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Gestión de compras»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "seccion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Gestión de compras.",
+        "Arriba están las compras que Gerencia ya aprobó y falta programar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira dónde se recoge y qué trae",
+      "tomas": [
+        { "captura": "02-compra", "resalte": ["orden", "recoge"] },
+        { "captura": "02-compra", "resalte": "insumo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Cada compra dice dónde se recoge",
+        "y qué material trae.",
+        "Con eso decides qué conviene recoger primero."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el peso en kilos",
+      "tomas": [
+        { "captura": "03-peso", "resalte": "peso" },
+        { "captura": "03-peso", "resalte": "sinGuia", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Pon el peso en kilos.",
+        "Con ese peso, Contabilidad emite la guía de remisión."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige su lugar y toca «Poner en la lista»",
+      "tomas": [
+        { "captura": "04-lugar", "resalte": "lugar" },
+        { "captura": "04-lugar", "resalte": "poner", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Elige su lugar en la lista: si urge, la primera.",
+        "Luego toca Poner en la lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en la lista del conductor",
+      "tomas": [
+        { "captura": "05-en-lista", "resalte": ["seccion", "orden"] },
+        { "captura": "05-en-lista", "resalte": "guia", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La compra pasa a la lista del conductor, en el orden que elegiste.",
+        "Mientras diga Sin guía, Contabilidad todavía no la carga."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si cambia el plan, muévela o sácala",
+      "tomas": [
+        { "captura": "06-mover", "resalte": "bajar" },
+        { "captura": "06-mover", "resalte": "sacar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Si cambia el plan, súbela o bájala con las flechas,",
+        "o sácala de la lista, y al conductor le llega el aviso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El conductor sale con todo claro", "Nadie hace un viaje en vano"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque el conductor sale sabiendo qué recoger y en qué orden,",
+        "y nadie hace un viaje en vano.",
+        "El sistema te guía; tú decides la ruta."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Pon el peso", "Elige el orden", "Mira que tenga su guía"],
+      "frases": [
+        "En resumen.",
+        "Uno: pon el peso.",
+        "Dos: elige el orden.",
+        "Tres: revisa que cada compra tenga su guía antes de que salga el conductor."
+      ]
+    }
+  ]
+}

@@ -407,12 +407,15 @@ export function FormularioMaterial({
   planos,
   linea,
   alTerminar,
+  sinCoincidencias,
 }: {
   codigo: string
   materiales: OpcionBuscable[]
   planos: PlanoParaElegir[]
   linea?: { id: string; material_id: string; cantidad: number; plano_id: string | null; observacion: string | null }
   alTerminar?: () => void
+  /** Qué hacer si el material no está en el catálogo (depende de quién busca). */
+  sinCoincidencias?: string
 }) {
   const [material, setMaterial] = useState(linea?.material_id ?? '')
   const [mensaje, setMensaje] = useState<string | null>(null)
@@ -450,6 +453,7 @@ export function FormularioMaterial({
           onChange={setMaterial}
           marcador="Elige el material del catálogo"
           marcadorBusqueda="Escribe parte del nombre o del código"
+          sinCoincidencias={sinCoincidencias}
           requerido
           deshabilitado={enviando}
         />
@@ -805,7 +809,7 @@ const huellaDxf = (a: File) => `${a.name}|${a.size}|${a.lastModified}`
  * comprimido (.zip, .rar o .7z), hasta 50 MB cada uno. Cada archivo sube
  * primero a `dxf-codigo/{id}.{ext}` y después se registra; si el registro
  * falla, ese archivo suelto se retira (ver `subirArchivoPrivado`). Los que se
- * eligen juntos van con el mismo envío y a Maestranza y Producción les llega
+ * eligen juntos van con el mismo envío y a Maestranza le llega
  * un solo aviso. Si uno falla a medio camino, volver a enviar no duplica los
  * que ya quedaron: cada archivo conserva su id hasta que el envío termina.
  */
@@ -913,8 +917,8 @@ export function CargarDxf({ codigo }: { codigo: string }) {
         ok: true,
         mensaje:
           archivos.length === 1
-            ? 'DXF cargado. A los supervisores de Maestranza y Producción les llegó el aviso.'
-            : `${archivos.length} archivos cargados. A los supervisores de Maestranza y Producción les llegó un aviso con todos.`,
+            ? 'DXF cargado. Al supervisor de Maestranza le llegó el aviso.'
+            : `${archivos.length} archivos cargados. Al supervisor de Maestranza le llegó un aviso con todos.`,
       }
     },
     (r) => {
@@ -995,7 +999,7 @@ export function QuitarEnvioDxf({ envio, descripcion, cuantos }: { envio: string;
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Quitar los ${cuantos} archivos`}
-        detalle={`«${descripcion}» deja de verse en Maestranza y Producción, con sus ${cuantos} archivos. Queda en el historial.`}
+        detalle={`«${descripcion}» deja de verse en Maestranza, con sus ${cuantos} archivos. Queda en el historial.`}
         trabajando={enviando}
         error={error}
         alConfirmar={() => {
@@ -1020,7 +1024,7 @@ export function QuitarDxf({ id, nombre }: { id: string; nombre: string }) {
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Quitar el DXF"
-        detalle={`«${nombre}» deja de verse en Maestranza y Producción. Queda en el historial.`}
+        detalle={`«${nombre}» deja de verse en Maestranza. Queda en el historial.`}
         trabajando={enviando}
         error={error}
         alConfirmar={() => {

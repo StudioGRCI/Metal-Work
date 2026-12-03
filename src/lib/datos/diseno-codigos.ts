@@ -549,7 +549,7 @@ export type DxfDeCodigo = {
 
 /**
  * Los DXF de un código, o de todos los que la persona ve. Los ven
- * Diseño y los supervisores de Maestranza y Producción (`puede_ver_dxf`).
+ * Diseño y el supervisor de Maestranza (`puede_ver_dxf`).
  */
 export async function dxfDeCodigo(codigo: string | null): Promise<DxfDeCodigo[]> {
   const supabase = await createClient()

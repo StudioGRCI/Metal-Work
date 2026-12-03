@@ -86,29 +86,37 @@ select test.debe_fallar($$insert into public.ot_verificaciones (orden_id, numero
   'el operario no crea pasos');
 reset role;
 
+-- Desde la 20261203100000 la Supervisión no escribe la tabla de la OT: marca su
+-- columna por `marcar_vobo_verificacion` (la que usa la pantalla), que sella quién y cuándo.
+select id as paso1_id from public.ot_verificaciones where orden_id = :'orden_id'::uuid and numero = 1 \gset
+select id as paso2_id from public.ot_verificaciones where orden_id = :'orden_id'::uuid and numero = 2 \gset
+select set_config('prueba.paso1', :'paso1_id', true), set_config('prueba.paso2', :'paso2_id', true);
+
 select test.como_usuario(:'produccion_id');
 set local role authenticated;
-update public.ot_verificaciones set avance_1 = true
-where orden_id = :'orden_id'::uuid and numero = 1;
+select public.marcar_vobo_verificacion(:'paso1_id'::uuid, 1::smallint, true);
 select test.afirmar(exists (select 1 from public.ot_verificaciones
   where orden_id = :'orden_id'::uuid and avance_1 and not avance_2
     and avance_1_en is not null and avance_1_por = :'produccion_id'::uuid),
   'Supervisión de Producción marca solo su columna y queda identificada');
-select test.debe_fallar($$update public.ot_verificaciones set avance_2 = true
-  where orden_id = current_setting('prueba.ot')::uuid$$,
-  'Producción no firma por Maestranza', 'Solo Supervisión de Maestranza');
--- Firma su columna, pero no cambia lo que escribió Administración en el paso.
-select test.debe_fallar($$update public.ot_verificaciones set observaciones = 'La cambia Producción'
-  where orden_id = current_setting('prueba.ot')::uuid and numero = 2$$,
-  'Producción no cambia los datos del paso', 'No tienes permiso para modificar los datos del paso');
+select test.debe_fallar(format('select public.marcar_vobo_verificacion(%L, 2::smallint, true)', :'paso1_id'),
+  'Producción no firma por Maestranza', 'Solo Supervisión');
+-- Firma su columna, pero no cambia lo que escribió Administración en el paso:
+-- por la tabla ya no escribe nada (la política restrictiva no le deja ninguna fila).
+do $$
+declare n int;
+begin
+  update public.ot_verificaciones set observaciones = 'La cambia Producción'
+   where orden_id = current_setting('prueba.ot')::uuid and numero = 2;
+  get diagnostics n = row_count;
+  perform test.afirmar(n = 0, 'Producción no cambia los datos del paso por la tabla');
+end $$;
 reset role;
 
 select test.como_usuario(:'taller_id');
 set local role authenticated;
-update public.ot_verificaciones set avance_2 = true
-where orden_id = :'orden_id'::uuid and numero = 1;
-update public.ot_verificaciones set avance_2 = true
-where orden_id = :'orden_id'::uuid and numero = 2;
+select public.marcar_vobo_verificacion(:'paso1_id'::uuid, 2::smallint, true);
+select public.marcar_vobo_verificacion(:'paso2_id'::uuid, 2::smallint, true);
 select test.afirmar(exists (select 1 from public.ot_verificaciones
   where orden_id = :'orden_id'::uuid and avance_1 and avance_2
     and avance_2_en is not null and avance_2_por = :'taller_id'::uuid
@@ -118,8 +126,13 @@ select test.afirmar(exists (select 1 from public.ot_verificaciones
   where orden_id = :'orden_id'::uuid and numero = 2
     and not avance_1 and avance_2 and avance_2_por = :'taller_id'::uuid),
   'Maestranza puede firmar antes que Producción');
-select test.debe_fallar($$update public.ot_verificaciones set avance_1_por = null
-  where orden_id = current_setting('prueba.ot')::uuid$$,
-  'no se puede falsificar el autor de una firma');
+do $$
+declare n int;
+begin
+  update public.ot_verificaciones set avance_1_por = null
+   where orden_id = current_setting('prueba.ot')::uuid;
+  get diagnostics n = row_count;
+  perform test.afirmar(n = 0, 'no se puede falsificar el autor de una firma: la tabla no le deja ninguna fila');
+end $$;
 reset role;
 rollback;

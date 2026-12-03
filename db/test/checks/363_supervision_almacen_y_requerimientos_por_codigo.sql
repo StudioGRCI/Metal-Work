@@ -157,7 +157,7 @@ begin
       v_clave || ' no marca etapas', 'la marca el supervisor');
     perform test.debe_fallar(format('select public.guardar_material_codigo(null, %L, %L, 3, null, null)',
         pg_temp.txt('codigo'), pg_temp.txt('mat1')),
-      v_clave || ' no toca la lista de materiales', 'diseno.codigos');
+      v_clave || ' no toca la lista de materiales', 'permiso');
     perform test.debe_fallar(format($q$select public.guardar_etapa_codigo(null, %L, 'Otra', null, null, null)$q$, pg_temp.txt('codigo')),
       v_clave || ' no arma etapas', 'rrhh.tiempos_entrega_asignar');
     reset role;

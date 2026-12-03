@@ -105,8 +105,8 @@ select public.registrar_dxf_codigo(pg_temp.id('d1'), current_setting('prueba.cod
 select public.registrar_dxf_codigo(pg_temp.id('d2'), current_setting('prueba.codigo'), 'Corte del chasis', 'b.dxf', pg_temp.id('env'));
 
 select test.afirmar(
-  (select count(*) = 4 from public.quien_subio_y_quien_leyo(' ' || lower(current_setting('prueba.codigo')) || ' ')),
-  'dos revisiones (una fila cada una, su área) y un envío de DXF (dos filas, Maestranza y Producción), con el código normalizado');
+  (select count(*) = 3 from public.quien_subio_y_quien_leyo(' ' || lower(current_setting('prueba.codigo')) || ' ')),
+  'dos revisiones (una fila cada una, su área) y un envío de DXF (una fila, solo Maestranza), con el código normalizado');
 select test.afirmar(
   (select subido_por = public.puesto_de(pg_temp.id('diseno')) and subido_por not like '%Check 478%'
           and destinatarios = pg_temp.del_area('MTZ') and leidos = 0 and primera_lectura is null
@@ -118,8 +118,8 @@ select test.afirmar(
   'el plano de Producción se mide solo en Producción');
 select test.afirmar(
   (select destinatarios = pg_temp.del_area('MTZ') from pg_temp.fila('env', 'MTZ'))
-  and (select destinatarios = pg_temp.del_area('PRD') from pg_temp.fila('env', 'PRD')),
-  'el envío de dos DXF es una versión con un aviso por cuenta, en Maestranza y en Producción');
+  and not exists (select 1 from pg_temp.fila('env', 'PRD')),
+  'el envío de dos DXF es una versión con un aviso por cuenta, solo en Maestranza: Producción ya no los recibe (2026-12-02)');
 reset role;
 select test.afirmar(pg_temp.del_area('MTZ') >= 1 and pg_temp.del_area('PRD') >= 1, 'cada área tiene a quién avisar');
 -- Un aviso de la R1 a una cuenta de otra área, del mismo momento: como el que
@@ -149,8 +149,8 @@ select test.afirmar(
      from pg_temp.fila('r1', 'MTZ')),
   'Diseño ve que Maestranza leyó la R1; el aviso que abrió la cuenta de otra área no cuenta');
 select test.afirmar(
-  (select leidos = 1 from pg_temp.fila('env', 'MTZ')) and (select leidos = 0 from pg_temp.fila('env', 'PRD')),
-  'el envío de DXF: Maestranza lo leyó, Producción todavía no');
+  (select leidos = 1 from pg_temp.fila('env', 'MTZ')) and not exists (select 1 from pg_temp.fila('env', 'PRD')),
+  'el envío de DXF: Maestranza lo leyó, y Producción no figura');
 reset role;
 
 -- ============================================ 3. La R2 tiene su propio aviso; la R1 conserva el suyo
@@ -190,8 +190,8 @@ select test.afirmar(pg_temp.leer('sup_mtz', 'codigo_planos', array[pg_temp.id('p
 reset role;
 select pg_temp.como('sup_prd');
 set local role authenticated;
-select test.afirmar(pg_temp.leer('sup_prd', 'codigo_dxf', array[pg_temp.id('d1'), pg_temp.id('d2')]) = 1,
-  'el supervisor de Producción abre el aviso de los DXF');
+select test.afirmar(pg_temp.leer('sup_prd', 'codigo_dxf', array[pg_temp.id('d1'), pg_temp.id('d2')]) = 0,
+  'el supervisor de Producción no tiene aviso de DXF que abrir');
 reset role;
 select pg_temp.como('diseno');
 set local role authenticated;
@@ -199,14 +199,13 @@ select test.afirmar(
   (select leidos = 1 and destinatarios = pg_temp.del_area('MTZ') and ultima_lectura is not null from pg_temp.fila('r1b', 'MTZ'))
   and (select leidos = 1 from pg_temp.fila('r1', 'MTZ')),
   'la R2 ya sale leída por Maestranza, y la R1 sigue leída una sola vez');
-select test.afirmar((select leidos = 1 from pg_temp.fila('env', 'PRD')), 'Producción ya leyó el aviso de los DXF');
+select test.afirmar(not exists (select 1 from pg_temp.fila('env', 'PRD')), 'Producción no figura en los DXF');
 
 insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values
   ('dxf-codigo', current_setting('prueba.d3') || '.dxf', pg_temp.id('diseno'), current_setting('prueba.diseno'), '{"size":7000}');
 select public.registrar_dxf_codigo(pg_temp.id('d3'), current_setting('prueba.codigo'), 'Corte del chasis', 'c.dxf', pg_temp.id('env'));
 select test.afirmar(
-  (select leidos = 0 from pg_temp.fila('env', 'MTZ')) and (select leidos = 0 from pg_temp.fila('env', 'PRD'))
-  and (select destinatarios = pg_temp.del_area('PRD') from pg_temp.fila('env', 'PRD')),
+  (select leidos = 0 from pg_temp.fila('env', 'MTZ')) and not exists (select 1 from pg_temp.fila('env', 'PRD')),
   'un archivo más en el mismo envío vuelve el aviso a sin leer: lo que se ve es lo de ahora, sin un aviso de más');
 
 -- ============================================ 5. El envío quitado ya no es una versión; otro código no se mezcla
