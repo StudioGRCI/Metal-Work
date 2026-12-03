@@ -73,22 +73,18 @@ export async function ordenTienePdf(ordenId: string): Promise<boolean> {
  */
 export async function fichaCompletaEnOtraOrden(ordenId: string, unidadId: string): Promise<{ id: string; numero: string } | null> {
   const supabase = await createClient()
+  // En un solo viaje: las otras OT de la unidad con las partes de su ficha.
   const { data: otras, error } = await supabase
     .from('ordenes_trabajo')
-    .select('id, numero')
+    .select('id, numero, fichas:ot_adjuntos!ot_adjuntos_orden_id_fkey(tipo, parte)')
     .eq('unidad_id', unidadId)
     .neq('id', ordenId)
     .neq('estado', 'ANULADA')
     .order('creado_en', { ascending: false })
     .limit(20)
   if (error) throw new Error(`No se pudieron leer las otras órdenes de la unidad: ${error.message}`)
-  if (!otras || otras.length === 0) return null
-  const { data: partes, error: errorPartes } = await supabase
-    .from('ot_adjuntos')
-    .select('orden_id, parte')
-    .in('orden_id', otras.map((o) => o.id))
-    .eq('tipo', 'FICHA_VEHICULO')
-    .limit(500)
-  if (errorPartes) throw new Error(`No se pudo leer la ficha técnica de las otras órdenes de la unidad: ${errorPartes.message}`)
-  return otras.find((o) => loQueFaltaDeLaFicha((partes ?? []).filter((p) => p.orden_id === o.id).map((p) => p.parte)) === null) ?? null
+  const completa = (otras ?? []).find(
+    (o) => loQueFaltaDeLaFicha((o.fichas ?? []).filter((f) => f.tipo === 'FICHA_VEHICULO').map((f) => f.parte)) === null,
+  )
+  return completa ? { id: completa.id, numero: completa.numero } : null
 }

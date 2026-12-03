@@ -1092,7 +1092,7 @@ export function SubirFicha({
         const listos: string[] = []
         // Los que ya estaban anotados (mismo nombre y tamaño, por la misma persona) y no se repitieron.
         const yaEstaban: string[] = []
-        let copiaQuedo = false
+        let copiaSinConfirmar = false
         for (const [i, e] of elegidos.entries()) {
           const nombre = `«${e.archivo.name}»`
           if (quedaron.current.has(e.huella)) {
@@ -1103,12 +1103,14 @@ export function SubirFicha({
           ids.current.set(e.huella, id)
           setEstado(elegidos.length > 1 ? `Subiendo ${i + 1} de ${elegidos.length}: ${e.archivo.name}` : `Subiendo ${e.archivo.name}`)
           const subir = () => subirParteDeFicha(ordenId, e.archivo, e.parte, id, i === elegidos.length - 1)
-          const r = listos.length === 0 ? await subir() : await pasoTrasLoQueQuedo(subir)
+          const r = listos.length + yaEstaban.length === 0 ? await subir() : await pasoTrasLoQueQuedo(subir)
           if (!r.ok && !yaEntroLaPrimeraVez(r.error)) {
             const duda = pudoHaberEntrado(r.error)
             const este = duda ? `No llegó la respuesta de ${nombre}: no se sabe si quedó.` : `${nombre} no subió: ${r.error}`
             if (listos.length === 0 && elegidos.length === 1) return r
-            const yaQuedo = listos.length === 0 ? '' : ` ${listos.length === 1 ? 'Ya quedó' : 'Ya quedaron'} ${listos.join(', ')}.`
+            const yaQuedo =
+              (listos.length === 0 ? '' : ` ${listos.length === 1 ? 'Ya quedó' : 'Ya quedaron'} ${listos.join(', ')}.`) +
+              (yaEstaban.length === 0 ? '' : ` ${yaEstaban.join(', ')} ya ${yaEstaban.length === 1 ? 'estaba' : 'estaban'} en la ficha y no se ${yaEstaban.length === 1 ? 'repitió' : 'repitieron'}.`)
             // Los que venían después no se llegaron a enviar: se dicen, para que nadie crea que subieron.
             const sinEnviar = elegidos.slice(i + 1).map((x) => `«${x.archivo.name}»`).join(', ')
             const noSeEnviaron = sinEnviar ? ` No se ${elegidos.length - i - 1 === 1 ? 'llegó a enviar' : 'llegaron a enviar'} ${sinEnviar}.` : ''
@@ -1125,12 +1127,15 @@ export function SubirFicha({
                 listos.length > 0 || duda ? `${enDuda}${yaQuedo}${pendientes ? ` Elige solo los que faltan: ${pendientes}.` : ''}`.trim() : undefined,
             }
           }
-          quedaron.current.add(e.huella)
-          listos.push(nombre)
+          // El que ya estaba no se da por hecho ni se recuerda: si vuelven a tocar
+          // «Adjuntar», se pregunta otra vez y la respuesta es la misma, no «guardado».
           if (r.ok && r.datos?.yaEstaba) {
             yaEstaban.push(nombre)
-            copiaQuedo ||= r.datos.copiaQuedo
+            copiaSinConfirmar ||= r.datos.copiaSinConfirmar
+            continue
           }
+          quedaron.current.add(e.huella)
+          listos.push(nombre)
         }
         // El último pudo haber quedado en el intento de antes, y solo él repinta.
         refrescarSiEsDeLaPestana(router)
@@ -1138,13 +1143,13 @@ export function SubirFicha({
         // «guardado»: si era una versión corregida con el mismo nombre, tiene que
         // quitar primero la anterior.
         if (yaEstaban.length > 0) {
-          const nuevos = listos.length - yaEstaban.length
+          const nuevos = listos.length
           return {
             ok: false,
             error: `${yaEstaban.join(', ')} ya ${yaEstaban.length === 1 ? 'estaba' : 'estaban'} en la ficha de esta OT, con el mismo nombre y tamaño: no se ${yaEstaban.length === 1 ? 'repitió' : 'repitieron'}.${
               nuevos > 0 ? ` ${nuevos === 1 ? 'El otro archivo quedó guardado' : `Los otros ${nuevos} quedaron guardados`}.` : ''
             } Si es una versión corregida, quita primero la anterior y adjúntala otra vez.${
-              copiaQuedo ? ' La copia que se acaba de subir quedó guardada sin anotar: avisa al administrador para retirarla.' : ''
+              copiaSinConfirmar ? ' No se pudo confirmar que la copia que se acaba de subir se retiró: avisa al administrador.' : ''
             }`,
           }
         }

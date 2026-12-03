@@ -41,10 +41,10 @@ const esquemaAdjunto = z.object({
 
 /**
  * `datos.yaEstaba`: ese archivo de la ficha ya estaba anotado y no se repitió;
- * `copiaQuedo`, que la copia recién subida no se pudo quitar de Storage. La
- * pantalla lo dice: no es lo mismo que «guardado».
+ * `copiaSinConfirmar`, que Storage dio error al quitar la copia recién subida y
+ * no se sabe si se retiró. La pantalla lo dice: no es lo mismo que «guardado».
  */
-export type AdjuntoRepetido = { yaEstaba: true; copiaQuedo: boolean }
+export type AdjuntoRepetido = { yaEstaba: true; copiaSinConfirmar: boolean }
 
 export async function registrarAdjunto(_previo: unknown, datos: FormData): Promise<ResultadoAccion<AdjuntoRepetido>> {
   const perfil = await exigirSesion()
@@ -92,8 +92,10 @@ export async function registrarAdjunto(_previo: unknown, datos: FormData): Promi
       .limit(1)
     if (errorRepetido) return { ok: false, error: mensajeDeError(errorRepetido) }
     if (repetido && repetido.length > 0) {
-      // Si la política de Storage no lo deja, no hay error: la lista sale vacía.
-      const { data: quitados, error: errorQuitar } = await supabase.storage.from('adjuntos-ot').remove([v.ruta_storage])
+      // La lista vacía no dice nada: sale igual cuando la copia ya no está (el
+      // reintento de una respuesta perdida la quitó antes) y quien la subió siempre
+      // puede quitar lo que ninguna fila nombra. Solo el error se avisa.
+      const { error: errorQuitar } = await supabase.storage.from('adjuntos-ot').remove([v.ruta_storage])
       if (!v.sin_repintar) {
         revalidatePath(`/ordenes/${v.orden_id}`)
         revalidatePath('/diseno/codigo')
@@ -101,7 +103,7 @@ export async function registrarAdjunto(_previo: unknown, datos: FormData): Promi
       return {
         ok: true,
         mensaje: 'Ese archivo ya estaba en la ficha técnica: no se repite.',
-        datos: { yaEstaba: true, copiaQuedo: Boolean(errorQuitar) || !quitados?.length },
+        datos: { yaEstaba: true, copiaSinConfirmar: Boolean(errorQuitar) },
       }
     }
   }
