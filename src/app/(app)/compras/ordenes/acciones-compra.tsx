@@ -212,8 +212,8 @@ function CorregirCompra({
     factura === conFactura || !lista.some((l) => l.recibida)
       ? ''
       : factura
-        ? 'Con factura el IGV se recupera: lo que ya entró al almacén queda con su precio como precio con IGV. El total no cambia.'
-        : 'Sin factura el IGV es costo: lo que ya entró al almacén queda con su precio con IGV como precio final. El total no cambia.'
+        ? 'Con factura el IGV se recupera: lo que ya entró al almacén queda con su precio como precio con IGV, y se paga igual.'
+        : 'Sin factura el IGV es costo: lo que ya entró al almacén queda con su precio con IGV como precio final, y se paga igual.'
   const unidadDeMoneda = moneda === 'USD' ? 'USD' : 'PEN'
   const notaDeLaRecibida = (l: LineaParaCorregir) => {
     if (factura === conFactura) return 'Entró al almacén: su cantidad y su precio quedaron en el kardex y no se corrigen aquí.'

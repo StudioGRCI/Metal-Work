@@ -38,8 +38,12 @@
 --     lo pide: con boleta, Tesorería (`avisar_reembolso_a_tesoreria`); con
 --     factura, Contabilidad con la nota de crédito. El aviso de cuando se
 --     devolvió le llegó al otro, así que sale uno nuevo, con lo que vale ahora.
---   * La OC aprobada no vuelve a Aprobación: el monto aprobado acompaña al
---     nuevo monto sin IGV.
+--   * La OC aprobada no vuelve a Aprobación por lo que ya entró: el monto
+--     aprobado sube lo que sube el monto sin IGV de esas líneas. Lo que no
+--     entró pasa por Aprobación como siempre.
+--   * Lo que el taller devolvió de un despacho que se movió vuelve con el
+--     mismo precio: si no, sería el último ingreso del material con el precio
+--     viejo y la salida siguiente lo tomaría.
 --   * Con el comprobante ya adjunto no se cambia (corregir_orden_compra).
 --   * El kardex no tiene historial propio: el precio de antes queda en la
 --     corrección de la OC (antes y después de cada línea), y la bitácora de la
@@ -59,7 +63,7 @@ declare
 begin
   select md5(replace(p.prosrc, E'\r', '')) into v_md5
     from pg_proc p where p.oid = 'public.fn_compra_sin_factura_precio_final()'::regprocedure;
-  if v_md5 is null or not (v_md5 = any (array['20e9716a4a44185c1b7d501dfa6a8c15', 'f03338cada8a634cc6eec5b6036a8ab2'])) then
+  if v_md5 is null or not (v_md5 = any (array['20e9716a4a44185c1b7d501dfa6a8c15', 'a20d0e77d89e8b86c21061df46060d69'])) then
     raise exception 'fn_compra_sin_factura_precio_final cambió desde que se escribió esta migración (md5 %): revisarla antes de reemplazarla.', v_md5;
   end if;
 end $guarda$;
@@ -74,7 +78,7 @@ declare
   v_ing    record;
   v_dev    record;
   v_nombre text;
-  v_pen    numeric;
+  v_sube   numeric := 0;
   v_tc     numeric;
 begin
   if old.con_factura is not distinct from new.con_factura then
@@ -91,10 +95,11 @@ begin
   --     precio con IGV, y la línea saca de él su precio sin IGV.
   -- Con el precio de la línea se mueve lo que lo tomó del ingreso: el ingreso,
   -- el despacho que lo congeló al salir (el mismo criterio de
-  -- `identificar_material_movimiento`) y la devolución al proveedor de ese
-  -- ingreso. Un precio que alguien corrigió aparte no se pisa.
+  -- `identificar_material_movimiento`), lo que el taller devolvió de ese
+  -- despacho y la devolución al proveedor de ese ingreso. Un precio que
+  -- alguien corrigió aparte no se pisa.
   for v_lin in
-    select d.id, d.precio_unitario as viejo,
+    select d.id, d.cantidad, d.precio_unitario as viejo,
            case when new.con_factura then round(d.precio_unitario::numeric(40, 20) / 1.18, 10)
                 else coalesce(d.precio_con_igv, round(d.precio_unitario * 1.18, 10)) end as nuevo,
            case when new.con_factura then d.precio_unitario end as con_igv
@@ -110,18 +115,27 @@ begin
        where m.orden_compra_detalle_id = v_lin.id and m.tipo = 'INGRESO'
          and m.precio_unitario = v_lin.viejo
     loop
-      update public.movimientos_materiales s
+      with despachos as (
+        update public.movimientos_materiales s
+           set precio_unitario = v_lin.nuevo
+         where s.tipo = 'DESPACHO'
+           and s.material_id = v_ing.material_id
+           and s.precio_unitario = v_lin.viejo
+           and (select i.id
+                  from public.movimientos_materiales i
+                 where i.material_id = s.material_id and i.tipo = 'INGRESO' and i.precio_unitario is not null
+                   and i.moneda in ('PEN', 'USD') and i.registrado_en <= s.registrado_en
+                 order by case when i.requerimiento_detalle_id = s.requerimiento_detalle_id then 0 else 1 end,
+                          i.registrado_en desc, i.id
+                 limit 1) = v_ing.id
+        returning s.id)
+      -- Lo que el taller devolvió de ese despacho vuelve con su precio
+      -- (`registrar_ingreso_almacen`): si no, sería el último ingreso del
+      -- material con el precio viejo, y la salida siguiente lo tomaría.
+      update public.movimientos_materiales r
          set precio_unitario = v_lin.nuevo
-       where s.tipo = 'DESPACHO'
-         and s.material_id = v_ing.material_id
-         and s.precio_unitario = v_lin.viejo
-         and (select i.id
-                from public.movimientos_materiales i
-               where i.material_id = s.material_id and i.tipo = 'INGRESO' and i.precio_unitario is not null
-                 and i.moneda in ('PEN', 'USD') and i.registrado_en <= s.registrado_en
-               order by case when i.requerimiento_detalle_id = s.requerimiento_detalle_id then 0 else 1 end,
-                        i.registrado_en desc, i.id
-               limit 1) = v_ing.id;
+        from despachos x
+       where r.tipo = 'INGRESO' and r.devolucion_de = x.id and r.precio_unitario = v_lin.viejo;
       update public.movimientos_materiales s
          set precio_unitario = v_lin.nuevo
        where s.tipo = 'DEVOLUCION_PROVEEDOR'
@@ -134,6 +148,7 @@ begin
     update public.orden_compra_material_detalles
        set precio_unitario = v_lin.nuevo, precio_con_igv = v_lin.con_igv
      where id = v_lin.id;
+    v_sube := v_sube + greatest(v_lin.cantidad * (v_lin.nuevo - v_lin.viejo), 0);
   end loop;
 
   if not new.con_factura then
@@ -151,8 +166,8 @@ begin
   for v_dev in
     select m.id, coalesce(m.moneda, new.moneda)::text as moneda,
            round(x.falta * m.precio_unitario, 2) as vale,
-           format('Almacén devolvió %s %s de %s y el proveedor no lo repone; la OC pasó a %s.',
-                  trim(to_char(x.falta, 'FM999G999G990D999') , '.'), coalesce(um.codigo, ''), mt.descripcion,
+           format('Almacén devolvió %s de %s y el proveedor no lo repone; la OC pasó a %s.',
+                  concat_ws(' ', public.cantidad_en_texto(x.falta), um.codigo), mt.descripcion,
                   case when new.con_factura then 'con factura' else 'sin factura' end) as texto
       from public.movimientos_materiales m
       join public.orden_compra_material_detalles d on d.id = m.orden_compra_detalle_id
@@ -178,22 +193,23 @@ begin
     end if;
   end loop;
 
-  -- Lo que se paga no sube, así que lo que Gerencia aprobó sigue valiendo: el
-  -- monto aprobado acompaña al nuevo monto sin IGV, y la OC no vuelve a
-  -- Aprobación (`evaluar_aprobacion_compra` compara con él).
-  if new.aprobacion = 'APROBADA' then
-    select coalesce(sum(d.cantidad * coalesce(d.precio_unitario, 0)), 0) into v_pen
-      from public.orden_compra_material_detalles d where d.orden_compra_id = new.id;
+  -- Lo que se paga por lo que ya entró no cambia, así que lo que Gerencia
+  -- aprobó sigue valiendo para eso: el monto aprobado sube solo lo que sube el
+  -- monto sin IGV de esas líneas. Lo que todavía no entró pasa por Aprobación
+  -- como siempre (`evaluar_aprobacion_compra` compara con el monto aprobado).
+  if new.aprobacion = 'APROBADA' and v_sube > 0 then
     if new.moneda = 'USD' then
       v_tc := public.tipo_cambio_venta(current_date);
-      v_pen := case when v_tc is null then null else round(v_pen * v_tc, 2) end;
+      v_sube := case when v_tc is null then null else ceil(v_sube * v_tc * 100) / 100 end;
     else
-      v_pen := round(v_pen, 2);
+      -- Al céntimo de arriba: el monto sin IGV se redondea al comparar, y uno
+      -- de menos la mandaría a Gerencia por nada.
+      v_sube := ceil(v_sube * 100) / 100;
     end if;
-    if v_pen is not null then
+    if v_sube is not null then
       update public.ordenes_compra_materiales
-         set monto_aprobado_pen = greatest(coalesce(monto_aprobado_pen, 0), v_pen)
-       where id = new.id and monto_aprobado_pen is distinct from greatest(coalesce(monto_aprobado_pen, 0), v_pen);
+         set monto_aprobado_pen = coalesce(monto_aprobado_pen, 0) + v_sube
+       where id = new.id;
     end if;
   end if;
   return null;

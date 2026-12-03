@@ -396,7 +396,7 @@ try {
     }
     await recibir(true)
     try {
-      const aviso = /Sin factura el IGV es costo: lo que ya entró al almacén queda con su precio con IGV como precio final\. El total no cambia\./
+      const aviso = /Sin factura el IGV es costo: lo que ya entró al almacén queda con su precio con IGV como precio final, y se paga igual\./
       const nota = /Entró al almacén: queda en S\/ 25\.00, precio final, también en el kardex\./
       const mirar = async (pagina, archivo) => {
         const v = pagina.locator(VENTANA)
