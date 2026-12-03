@@ -1,0 +1,193 @@
+-- La ficha técnica la ven el Tramitador y los supervisores de Acabados y de
+-- Producción (migración 20261203300000, decisión de StudioGRCI del 2026-12-03).
+--
+-- Con la cuenta de cada puesto y `set local role authenticated`, nunca como ADMIN:
+--   * el Tramitador y los supervisores de Acabados y de Producción leen las
+--     medidas y las vistas de la unidad, por su id y por su código interno, y
+--     pueden abrir su archivo en Storage;
+--   * no ven nada más de la orden: ni la OT, ni su PDF, ni el archivo del PDF;
+--   * no adjuntan ni quitan: eso sigue siendo de Diseño;
+--   * el supervisor de Maestranza y Almacén no ven la ficha, ni por la función,
+--     ni por la tabla, ni por Storage;
+--   * Diseño, que ya la veía por abrir la OT, la sigue viendo;
+--   * con dos OT en la unidad sale la ficha de una sola, la completa; y la de
+--     una OT anulada no sale.
+-- El armazón lo pone el administrador. Termina en rollback.
+\set ON_ERROR_STOP on
+begin;
+
+alter table storage.objects enable row level security;
+grant select, insert, delete on storage.objects to authenticated;
+
+insert into public.sedes (codigo, nombre) values ('QA542', 'Taller prueba 542') on conflict (codigo) do nothing;
+select id as sede_id from public.sedes where codigo = 'QA542' \gset
+select test.crear_usuario('Ada', 'Admin', 'admin542@demo.pe', 'ADMIN', :'sede_id') as admin_id \gset
+select test.crear_usuario('Dina', 'Diseño', 'diseno542@demo.pe', 'DISENO', :'sede_id') as diseno_id \gset
+select test.crear_usuario('Tania', 'Trámites', 'tramites542@demo.pe', 'TRAMITADOR', :'sede_id') as tramitador_id \gset
+select test.crear_usuario('Abel', 'Acabados', 'acabados542@demo.pe', 'SUPERVISOR', :'sede_id') as acabados_id \gset
+select test.crear_usuario('Pablo', 'Producción', 'produccion542@demo.pe', 'SUPERVISOR', :'sede_id') as produccion_id \gset
+select test.crear_usuario('Mario', 'Maestranza', 'maestranza542@demo.pe', 'SUPERVISOR', :'sede_id') as maestranza_id \gset
+select test.crear_usuario('Alan', 'Almacén', 'almacen542@demo.pe', 'ALMACENERO', :'sede_id') as almacen_id \gset
+select test.como_usuario(:'admin_id');
+update public.usuarios set area_id = (select id from public.areas where codigo = 'ACB') where id = :'acabados_id';
+update public.usuarios set area_id = (select id from public.areas where codigo = 'PRD') where id = :'produccion_id';
+update public.usuarios set area_id = (select id from public.areas where codigo = 'MTZ') where id = :'maestranza_id';
+select set_config('prueba.diseno', :'diseno_id', true);
+select set_config('prueba.admin', :'admin_id', true);
+select set_config('prueba.tramitador', :'tramitador_id', true);
+
+insert into public.clientes (tipo_documento, numero_documento, razon_social)
+values ('RUC', '20990000542', 'QA CLIENTE 542') returning id as cliente_id \gset
+select id as carroceria_id from public.tipos_carroceria where activo order by orden_secuencia limit 1 \gset
+insert into public.unidades (cliente_id, codigo_interno, tipo_vehiculo)
+values (:'cliente_id', 'CHK542_A_26/42', 'CAMION') returning id as unidad_id \gset
+insert into public.unidades (cliente_id, codigo_interno, tipo_vehiculo)
+values (:'cliente_id', 'CHK542_B_26/42', 'CAMION') returning id as unidad_b_id \gset
+insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, tipo_carroceria_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
+values ('8543-2026', :'cliente_id', :'unidad_id', :'carroceria_id', :'sede_id', 'FABRICACION', 'NORMAL', 'Tolva 542', 'APROBADA')
+returning id as orden_id \gset
+insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, tipo_carroceria_id, sede_id, tipo_trabajo, prioridad, descripcion, estado, creado_en)
+values ('8544-2026', :'cliente_id', :'unidad_id', :'carroceria_id', :'sede_id', 'FABRICACION', 'NORMAL', 'Tolva 542 bis', 'APROBADA', now() + interval '1 minute')
+returning id as orden2_id \gset
+insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, tipo_carroceria_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
+values ('8545-2026', :'cliente_id', :'unidad_b_id', :'carroceria_id', :'sede_id', 'FABRICACION', 'NORMAL', 'Tolva 542 de la otra unidad', 'APROBADA')
+returning id as orden_b_id \gset
+select set_config('prueba.unidad', :'unidad_id', true);
+select set_config('prueba.unidad_b', :'unidad_b_id', true);
+select set_config('prueba.orden', :'orden_id', true);
+select set_config('prueba.orden2', :'orden2_id', true);
+select set_config('prueba.orden_b', :'orden_b_id', true);
+select set_config('prueba.medidas', 'ot/' || :'orden_id' || '/ficha-' || gen_random_uuid() || '.pdf', true);
+select set_config('prueba.vistas', 'ot/' || :'orden_id' || '/ficha-' || gen_random_uuid() || '.jpg', true);
+select set_config('prueba.medidas_ot2', 'ot/' || :'orden2_id' || '/ficha-' || gen_random_uuid() || '.pdf', true);
+select set_config('prueba.medidas_b', 'ot/' || :'orden_b_id' || '/ficha-' || gen_random_uuid() || '.pdf', true);
+select set_config('prueba.pdf', 'ot/' || :'orden_id' || '/' || gen_random_uuid() || '.pdf', true);
+select set_config('prueba.ajena', 'ot/' || :'orden_id' || '/ficha-' || gen_random_uuid() || '.pdf', true);
+
+-- El PDF de la orden, que sube Administración: de la orden, no de la ficha.
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+values ('adjuntos-ot', current_setting('prueba.pdf'), :'admin_id', '{"mimetype":"application/pdf","size":4096}'::jsonb);
+insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+values (:'orden_id', 'ORDEN', 'OT-8543.pdf', current_setting('prueba.pdf'), 'application/pdf', 4096, :'admin_id');
+
+-- Lo que hace la pantalla de Diseño: el archivo a Storage y la fila con su parte.
+create or replace function pg_temp.adjuntar(p_orden text, p_ruta text, p_parte text, p_hace integer) returns void language sql as $$
+  insert into storage.objects (bucket_id, name, owner_id, metadata)
+  values ('adjuntos-ot', current_setting('prueba.' || p_ruta), current_setting('prueba.diseno'), '{"mimetype":"application/pdf","size":4096}'::jsonb);
+  insert into public.ot_adjuntos (orden_id, tipo, parte, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por, creado_en)
+  values (current_setting('prueba.' || p_orden)::uuid, 'FICHA_VEHICULO', p_parte, p_ruta || '.pdf', current_setting('prueba.' || p_ruta),
+          'application/pdf', 4096, current_setting('prueba.diseno')::uuid, now() - make_interval(mins => p_hace));
+$$;
+-- Qué partes le llegan a quien mira, por la unidad: «MV», «M», «V» o «».
+create or replace function pg_temp.partes(p_unidad text default 'unidad') returns text language sql as $$
+  select coalesce(string_agg(left(parte, 1), '' order by parte, creado_en), '')
+    from public.ficha_tecnica_de_unidades(array[current_setting('prueba.' || p_unidad)::uuid], null);
+$$;
+-- Lo mismo, por el código interno, como lo pide «Planos y etapas».
+create or replace function pg_temp.partes_del_codigo(p_codigo text) returns text language sql as $$
+  select coalesce(string_agg(left(parte, 1), '' order by parte, creado_en), '')
+    from public.ficha_tecnica_de_unidades(null, array[p_codigo]);
+$$;
+-- Cuántas filas de `ot_adjuntos` ve quien mira, de la ficha y del resto.
+create or replace function pg_temp.filas(p_ficha boolean) returns integer language sql as $$
+  select count(*)::integer from public.ot_adjuntos
+   where orden_id in (current_setting('prueba.orden')::uuid, current_setting('prueba.orden2')::uuid, current_setting('prueba.orden_b')::uuid)
+     and (tipo = 'FICHA_VEHICULO') = p_ficha;
+$$;
+-- Si quien mira puede abrir ese archivo: Storage firma el enlace solo del que la persona lee.
+create or replace function pg_temp.lee_archivo(p_ruta text) returns boolean language sql as $$
+  select exists (select 1 from storage.objects where bucket_id = 'adjuntos-ot' and name = current_setting('prueba.' || p_ruta));
+$$;
+grant execute on all functions in schema pg_temp to authenticated;
+
+select test.como_usuario(:'diseno_id');
+set local role authenticated;
+select pg_temp.adjuntar('orden', 'medidas', 'MEDIDAS', 50);
+select pg_temp.adjuntar('orden', 'vistas', 'VISTAS', 40);
+-- La segunda OT de la misma unidad, más nueva, con las medidas solas.
+select pg_temp.adjuntar('orden2', 'medidas_ot2', 'MEDIDAS', 30);
+-- Y la otra unidad, con las medidas solas en su única OT.
+select pg_temp.adjuntar('orden_b', 'medidas_b', 'MEDIDAS', 20);
+
+-- ============================================ 1. Diseño la sigue viendo
+select test.afirmar(pg_temp.partes() = 'MV', 'Diseño, que abre la OT, sigue viendo la ficha: medidas y vistas');
+select test.afirmar(pg_temp.filas(true) = 4 and pg_temp.filas(false) = 1, 'y sigue viendo todos los archivos de sus órdenes');
+reset role;
+
+-- ============================================ 2. El Tramitador: la ficha y nada más de la orden
+select test.como_usuario(:'tramitador_id');
+set local role authenticated;
+select test.afirmar(pg_temp.partes() = 'MV', 'el Tramitador ve las medidas y las vistas de la unidad');
+select test.afirmar(pg_temp.partes_del_codigo('  chk542_a_26/42 ') = 'MV', 'también por el código interno, en minúsculas o con espacios de más');
+select test.afirmar(
+  (select count(*) = 2 and count(*) filter (where codigo = public.normalizar_codigo_interno('CHK542_A_26/42')) = 2
+     from public.ficha_tecnica_de_unidades(array[current_setting('prueba.unidad')::uuid], null)),
+  'con dos OT en la unidad le llega la ficha de una sola, la completa: dos archivos, con el código de la unidad');
+select test.afirmar(pg_temp.partes('unidad_b') = 'M', 'de la otra unidad le llega lo que hay: las medidas solas');
+select test.afirmar(
+  (select count(*) = 3 from public.ficha_tecnica_de_unidades(array[current_setting('prueba.unidad')::uuid, current_setting('prueba.unidad_b')::uuid], null)),
+  'y de varias unidades a la vez, lo de cada una');
+select test.afirmar((select count(*) = 0 from public.ficha_tecnica_de_unidades(null, null)), 'sin decir de qué unidad, no le llega nada');
+select test.afirmar(pg_temp.filas(true) = 4, 'lee las filas de la ficha en la tabla');
+select test.afirmar(pg_temp.filas(false) = 0, 'pero no la del PDF de la orden');
+select test.afirmar(pg_temp.lee_archivo('medidas') and pg_temp.lee_archivo('vistas'), 'puede abrir los archivos de la ficha');
+select test.afirmar(not pg_temp.lee_archivo('pdf'), 'y no el PDF de la orden');
+select test.afirmar((select count(*) = 0 from public.ordenes_trabajo where id = current_setting('prueba.orden')::uuid), 'la OT sigue sin verla');
+select test.debe_fallar(
+  format($q$insert into public.ot_adjuntos (orden_id, tipo, parte, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+            values (%L, 'FICHA_VEHICULO', 'MEDIDAS', 'ajena.pdf', %L, 'application/pdf', 10, %L)$q$,
+         current_setting('prueba.orden'), current_setting('prueba.ajena'), current_setting('prueba.tramitador')),
+  'el Tramitador no adjunta la ficha: la ve', 'row-level security');
+delete from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO';
+select test.afirmar(pg_temp.filas(true) = 4, 'ni la quita: el borrado no toca ninguna fila');
+reset role;
+
+-- ============================================ 3. El supervisor de Acabados
+select test.como_usuario(:'acabados_id');
+set local role authenticated;
+select test.afirmar(pg_temp.partes_del_codigo('CHK542_A_26/42') = 'MV', 'el supervisor de Acabados ve las medidas y las vistas, por el código');
+select test.afirmar(pg_temp.filas(true) = 4 and pg_temp.filas(false) = 0, 'lee las filas de la ficha y no la del PDF de la orden');
+select test.afirmar(pg_temp.lee_archivo('medidas') and pg_temp.lee_archivo('vistas') and not pg_temp.lee_archivo('pdf'),
+  'puede abrir los archivos de la ficha y no el PDF de la orden');
+select test.afirmar((select count(*) = 0 from public.ordenes_trabajo where id = current_setting('prueba.orden')::uuid), 'la OT sigue sin verla');
+delete from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO';
+select test.afirmar(pg_temp.filas(true) = 4, 'y no la quita');
+reset role;
+
+-- ============================================ 4. El supervisor de Producción
+select test.como_usuario(:'produccion_id');
+set local role authenticated;
+select test.afirmar(pg_temp.partes_del_codigo('CHK542_A_26/42') = 'MV', 'el supervisor de Producción ve las medidas y las vistas, por el código');
+select test.afirmar(pg_temp.filas(true) = 4 and pg_temp.filas(false) = 0, 'lee las filas de la ficha y no la del PDF de la orden');
+select test.afirmar(pg_temp.lee_archivo('medidas') and pg_temp.lee_archivo('vistas') and not pg_temp.lee_archivo('pdf'),
+  'puede abrir los archivos de la ficha y no el PDF de la orden');
+reset role;
+
+-- ============================================ 5. A quien no se le dio, no le llega
+select test.como_usuario(:'maestranza_id');
+set local role authenticated;
+select test.afirmar(pg_temp.partes() = '' and pg_temp.partes_del_codigo('CHK542_A_26/42') = '', 'el supervisor de Maestranza no ve la ficha');
+select test.afirmar(pg_temp.filas(true) = 0 and pg_temp.filas(false) = 0, 'ni lee sus filas en la tabla');
+select test.afirmar(not pg_temp.lee_archivo('medidas') and not pg_temp.lee_archivo('vistas'), 'ni puede abrir sus archivos');
+reset role;
+select test.como_usuario(:'almacen_id');
+set local role authenticated;
+select test.afirmar(pg_temp.partes() = '' and pg_temp.filas(true) = 0 and not pg_temp.lee_archivo('medidas'), 'Almacén tampoco: ni la función, ni la tabla, ni el archivo');
+reset role;
+
+-- ============================================ 6. La ficha de una OT anulada no sale
+select test.como_usuario(:'admin_id');
+update public.ordenes_trabajo set estado = 'ANULADA', motivo_anulacion = 'Prueba 542: orden repetida' where id = :'orden_b_id';
+select test.como_usuario(:'tramitador_id');
+set local role authenticated;
+select test.afirmar(pg_temp.partes('unidad_b') = '', 'anulada la única OT de la otra unidad, su ficha ya no le llega al Tramitador');
+select test.afirmar(pg_temp.partes() = 'MV', 'y la de la primera unidad sigue igual');
+reset role;
+
+-- ============================================ 7. Sin sesión, nada
+select set_config('request.jwt.claim.sub', '', true);
+set local role authenticated;
+select test.afirmar((select count(*) = 0 from public.ficha_tecnica_de_unidades(array[current_setting('prueba.unidad')::uuid], null)), 'sin usuario en la sesión no llega nada');
+reset role;
+
+rollback;

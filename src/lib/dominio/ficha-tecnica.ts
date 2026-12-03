@@ -28,3 +28,10 @@ export function loQueFaltaDeLaFicha(partes: readonly (string | null | undefined)
   const faltan = ORDEN_DE_PARTES.filter((p) => !partes.includes(p)).map((p) => PARTES_DE_FICHA[p].falta)
   return faltan.length === 0 ? null : faltan.join(' y ')
 }
+
+/**
+ * Quién ve la ficha técnica, como `puede_ver_ficha_tecnica()` (migración
+ * 20261203300000): quien abre la OT, el Tramitador y los supervisores de área.
+ * De estos últimos la base se la da solo a Acabados y a Producción.
+ */
+export const PERMISOS_VER_FICHA = ['ordenes.ver', 'tramites.gestionar', 'codigos_internos.area'] as const

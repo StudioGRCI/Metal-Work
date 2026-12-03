@@ -1,13 +1,16 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
+import { FichaTecnicaDeLaUnidad } from '@/components/codigo-interno/ficha-tecnica'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { AccionesDeFila, SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
+import { fichaTecnicaDeUnidad, puedeVerFichaTecnica } from '@/lib/datos/ficha-tecnica'
 import { archivosDelTramite, cargarTramite, gestionesDelTramite, type ArchivoDelTramite, type GestionDelTramite, type Tramite } from '@/lib/datos/tramites'
+import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
 import { AMBITO_TRAMITE, CLASE_DE_ARCHIVO, nombreDeLaUnidad, ORIGEN_TRAMITE, PERMISOS_TRAMITES, plazoDelTramite, SITUACION_TRAMITE } from '@/lib/dominio/tramites'
 import { fecha, fechaHora, hoyLima, tamanoArchivo } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -21,7 +24,9 @@ const FORMA_DE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 /**
  * Un trámite: en qué va, su plazo, su expediente (los archivos y las gestiones,
- * entrega 2), de quién es y lo que se sabe de él. Arriba, lo que le toca a
+ * entrega 2), de quién es y lo que se sabe de él. Si es de una unidad, su ficha
+ * técnica (las medidas generales y las vistas que adjunta Diseño, migración
+ * 20261203300000), para consultarla sin abrir la OT. Arriba, lo que le toca a
  * quien mira, como lo dice la base (`puede_*`), con el mismo permiso que la
  * función que escribe.
  */
@@ -30,8 +35,17 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
   if (!puede(perfil, [...PERMISOS_TRAMITES])) redirect('/sin-permiso')
   const { id } = await params
   if (!FORMA_DE_ID.test(id)) notFound()
-  const [t, archivos, gestiones] = await Promise.all([cargarTramite(id), archivosDelTramite(id), gestionesDelTramite(id)])
+  const [t, archivos, gestiones, veFicha] = await Promise.all([cargarTramite(id), archivosDelTramite(id), gestionesDelTramite(id), puedeVerFichaTecnica()])
   if (!t) notFound()
+  // Las medidas y las vistas de la unidad, para llenar el trámite; `null` si no se pudieron leer.
+  const ficha =
+    veFicha && t.ambito === 'UNIDAD' && t.unidad_id
+      ? await fichaTecnicaDeUnidad(t.unidad_id).catch((e: unknown) => {
+          console.error('Trámite: no se pudo leer la ficha técnica de la unidad.', e)
+          return null
+        })
+      : undefined
+  const faltaDeLaFicha = ficha ? loQueFaltaDeLaFicha(ficha.map((a) => a.parte)) : null
   const hoy = hoyLima()
   const enPie = archivos.filter((a) => !a.retirado_en)
   const retirados = archivos.filter((a) => a.retirado_en)
@@ -259,6 +273,32 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
             )}
           </TarjetaCuerpo>
         </Tarjeta>
+
+        {ficha !== undefined && (
+          <Tarjeta id="ficha-tecnica" data-ficha-de-la-unidad>
+            <TarjetaCabecera
+              titulo="Ficha técnica de la unidad"
+              // A la vista, solo lo que cambia: si ya está completa o qué le falta.
+              descripcion={ficha === null || ficha.length === 0 ? undefined : faltaDeLaFicha ? `Faltan ${faltaDeLaFicha}` : 'Medidas generales y vistas adjuntas'}
+              ayuda="Las medidas generales y las vistas de la unidad, que Diseño adjunta a su OT. Sirven para llenar los datos del trámite. Aquí solo se consultan: las adjunta y las cambia Diseño."
+            />
+            <TarjetaCuerpo>
+              {ficha === null ? (
+                <p role="status" className="text-sm text-texto" data-ficha-sin-leer>
+                  No se pudo leer la ficha técnica. Recarga la página para verla.
+                </p>
+              ) : ficha.length === 0 ? (
+                <SinDatos
+                  compacto
+                  titulo="Diseño todavía no adjunta la ficha técnica"
+                  descripcion="Cuando Diseño adjunte las medidas generales y las vistas de la unidad a su OT, aparecen aquí."
+                />
+              ) : (
+                <FichaTecnicaDeLaUnidad archivos={ficha} />
+              )}
+            </TarjetaCuerpo>
+          </Tarjeta>
+        )}
 
         <Tarjeta>
           <TarjetaCabecera titulo="De quién es" />
