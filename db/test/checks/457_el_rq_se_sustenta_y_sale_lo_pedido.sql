@@ -769,6 +769,37 @@ do $$ begin
   perform test.afirmar(pg_temp.estado('rqsup', 1) = 'SIN_SUSTENTO', 'El RQ del supervisor también se mide contra el metrado');
 end $$;
 reset role;
+-- Quien da el visto no escribe el sustento del pedido de un área (migración 20261203400000):
+-- ni mientras espera su validación ni después. Lo valida, y el aviso al que pidió no dice que
+-- ya le llegó a Almacén, porque espera el sustento y el visto.
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform test.afirmar((select estado from public.requerimientos where id = pg_temp.id('rqsup')) = 'PEDIDO', 'El pedido del supervisor espera la validación');
+  begin
+    perform public.sustentar_insumos(pg_temp.id('rqsup'), '[{"item": 1, "sustento": "Requerimientos no explica lo que pidió Maestranza"}]');
+    raise exception 'FALLA: Requerimientos sustentó el pedido de un área antes de validarlo';
+  exception when insufficient_privilege then null;
+  end;
+  perform public.validar_requerimiento(pg_temp.id('rqsup'), null);
+  begin
+    perform public.sustentar_insumos(pg_temp.id('rqsup'), '[{"item": 1, "sustento": "Requerimientos no explica lo que pidió Maestranza"}]');
+    raise exception 'FALLA: Requerimientos sustentó el pedido de un área ya validado, y después lo autorizaría él mismo';
+  exception when insufficient_privilege then
+    perform test.afirmar(sqlerrm like 'El sustento del requerimiento % lo escribe quien lo pidió: a ti te toca autorizarlo o no.', 'El rechazo dice de quién es el sustento: ' || sqlerrm);
+  end;
+  perform test.afirmar(pg_temp.estado('rqsup', 1) = 'SIN_SUSTENTO', 'El insumo del supervisor sigue sin sustento');
+end $$;
+reset role;
+select test.afirmar(
+  exists (select 1 from public.notificaciones
+           where usuario_id = pg_temp.id('sup_mtz') and titulo like 'Pedido validado: %'
+             and cuerpo like 'Requerimientos validó tu pedido: se pasa del metrado de Diseño, así que Almacén lo revisa cuando tenga su sustento y el visto de Requerimientos.%'),
+  'El aviso de «Pedido validado» no dice que ya le llegó a Almacén cuando el pedido se pasa del metrado');
+select test.afirmar(not exists (select 1 from public.notificaciones
+                                 where usuario_id = pg_temp.id('almacenero') and origen_id = pg_temp.id('rqsup')
+                                   and titulo like 'Requerimiento por revisar: %'),
+                    'Y a Almacén no le llegó «por revisar» de ese pedido');
 select pg_temp.como('sup_acb');
 set local role authenticated;
 do $$ begin

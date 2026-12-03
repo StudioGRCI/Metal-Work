@@ -16,8 +16,9 @@
  *      con el recorrido en Almacén. Al final se deshace, para poder repetir la
  *      sonda.
  *   6. Diseño consulta: ve lo mismo, sin casillas ni botones, y la base no le
- *      deja autorizar (migración 20261203400000). Logística y el supervisor no
- *      entran.
+ *      deja autorizar (migración 20261203400000). A Requerimientos no se le pide
+ *      el sustento del pedido de un área: lo escribe quien lo pidió. Logística y
+ *      el supervisor no entran.
  *
  * Necesita lo que siembra `sembrar-insumos-por-autorizar.sql`. Variables: BANCO_CLAVE, BASE
  * (http://localhost:3111), BANCO_BASE (mw_demo), BANCO_CHROMIUM, CAPTURAS.
@@ -331,6 +332,34 @@ for (const ancho of [390, 1440]) {
     (e) => e.message,
   )
   comprobar(/permiso/i.test(rechazo), `la base no deja autorizar a Diseño: «${rechazo}»`)
+}
+
+// ------------------------------------------------ 6a. El sustento del pedido de un área lo escribe quien lo pidió
+{
+  // El RQ «C» de la siembra: lo pidió Maestranza, se pasa del metrado y nadie escribió por qué.
+  const [c] = await consulta(`select id, numero from public.requerimientos where justificacion = 'Ángulos de reposición por corte mal hecho (banco 6.2)'`)
+  {
+    const { pagina, contexto } = await entrar('requerimientos', 390)
+    await ir(pagina, `/requerimientos?rq=${c.id}`)
+    const freno = pagina.locator(`[data-metrado-frena="${c.numero}"]`)
+    const texto = (await freno.textContent()).replace(/\s+/g, ' ')
+    comprobar(
+      (await freno.getByRole('button', { name: /sustento/ }).count()) === 0 && texto.includes('Quien registró el requerimiento escribe por qué hace falta, y tú lo autorizas o no'),
+      `a Requerimientos no se le pide el sustento de ${c.numero}, que pidió Maestranza: «${texto.slice(0, 220)}»`,
+    )
+    await ir(pagina, '/requerimientos?ver=sustentar')
+    comprobar((await pagina.locator(`[data-rq="${c.numero}"]`).count()) === 0, `y ${c.numero} no sale entre los que esperan su sustento`)
+    await contexto.close()
+  }
+  {
+    const { pagina, contexto } = await entrar('sup.mtz', 390)
+    await ir(pagina, `/requerimientos?rq=${c.id}`)
+    comprobar(
+      (await pagina.locator(`[data-metrado-frena="${c.numero}"]`).getByRole('button', { name: 'Escribir el sustento' }).count()) === 1,
+      `al supervisor que lo pidió sí: tiene «Escribir el sustento» en ${c.numero}`,
+    )
+    await contexto.close()
+  }
 }
 
 // ------------------------------------------------ 6b. Quien no autoriza ni consulta no entra

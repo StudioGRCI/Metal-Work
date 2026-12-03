@@ -18,6 +18,7 @@ import { FILTRO_COSTO_POR_CERRAR } from '@/lib/dominio/expediente'
 import { DIAS_DE_AVISO_DEL_INFORME, JEFE_DE_AREA } from '@/lib/dominio/informes'
 import { esperaFactura, totalConIgv } from '@/lib/dominio/finanzas'
 import { PERMISO_OTS_DE_MANTENIMIENTO, tieneTrabajoHoy } from '@/lib/dominio/mantenimiento'
+import { pedidoPorUnArea } from '@/lib/dominio/metrado-rq'
 import { devueltaEntera } from '@/lib/dominio/pago-de-boleta'
 import { estadoDePlanilla } from '@/lib/dominio/planilla-diaria'
 import { ESTADOS_RQ_ABIERTOS, leTocaAtender, loTieneQuienAtiende, quienAtiende, tieneParaRecoger, tipoDeRequerimiento } from '@/lib/dominio/requerimientos'
@@ -819,12 +820,12 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
 
   // Los requerimientos abiertos se leen una vez: Almacén, Logística, la
   // administradora y el supervisor cuentan cosas distintas de la misma lista.
-  let abiertos: Promise<{ id: string; estado: string; tipo: string | null; area_id: string | null; creado_por: string | null }[]> | null = null
+  let abiertos: Promise<{ id: string; estado: string; tipo: string | null; area_id: string | null; creado_por: string | null; validado_en: string | null }[]> | null = null
   const rqAbiertos = () =>
     (abiertos ??= (async () => {
       const { data, error } = await supabase
         .from('requerimientos')
-        .select('id, estado, tipo, area_id, creado_por')
+        .select('id, estado, tipo, area_id, creado_por, validado_en')
         .in('estado', [...ESTADOS_RQ_ABIERTOS])
         .limit(1000)
       if (error) throw new Error('No se pudo consultar el pendiente.')
@@ -893,8 +894,13 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   const sustentaLosSuyos = puede(perfil, 'requerimientos.area')
   // El colaborador de Diseño pide con `requerimientos.emitir`, pero sustenta solo los suyos (20261106100000).
   const soloLosSuyos = perfil.rol.codigo === 'DISENO_COLABORADOR'
-  const leTocaSustentar = (r: { tipo: string | null; creado_por: string | null }) =>
-    (sustentaDe[tipoDeRequerimiento(r)] && (!soloLosSuyos || r.creado_por === perfil.id)) ||
+  // Quien da el visto (Requerimientos, 20261203400000): el sustento del pedido de un área lo escribe quien
+  // lo pidió; a él le toca autorizarlo, que es otra cuenta de más abajo.
+  const daElVisto = puede(perfil, 'requerimientos.autorizar_metrado')
+  const leTocaSustentar = (r: { estado: string; tipo: string | null; creado_por: string | null; validado_en: string | null }) =>
+    (sustentaDe[tipoDeRequerimiento(r)] &&
+      (!soloLosSuyos || r.creado_por === perfil.id) &&
+      (!daElVisto || r.creado_por === perfil.id || !pedidoPorUnArea(r))) ||
     (sustentaLosSuyos && tipoDeRequerimiento(r) === 'OPERACION' && r.creado_por === perfil.id)
   if (perfil.rol.codigo !== 'ADMIN' && (sustentaDe.OPERACION || sustentaDe.ADMINISTRACION || sustentaLosSuyos)) tareas.push({
     clave: 'rq_por_sustentar', ruta: '/requerimientos?ver=sustentar', tono: 'peligro',

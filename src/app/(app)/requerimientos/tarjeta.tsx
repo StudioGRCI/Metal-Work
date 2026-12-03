@@ -259,6 +259,7 @@ export function TarjetaRequerimiento({
   insumosAbiertos,
   enlaceCodigo,
   anula,
+  sustenta = anula,
   materiales,
   codigos,
   correcciones,
@@ -275,6 +276,12 @@ export function TarjetaRequerimiento({
   enlaceCodigo: string
   /** Quien lleva su tipo: lo anula y lo corrige. */
   anula: boolean
+  /**
+   * Quien escribe el sustento de lo que se pasa del metrado. Por defecto, quien
+   * lo lleva; a quien da el visto se le pide solo el de los RQ que registró él:
+   * el de un área lo escribe quien lo pidió, y él lo autoriza o no.
+   */
+  sustenta?: boolean
   /** Requerimientos: valida o rechaza el pedido de un área (migración 20261201100000). */
   valida?: boolean
   /** Quien mira da el visto a lo que se pasa del metrado (`requerimientos.autorizar_metrado`). */
@@ -380,9 +387,9 @@ export function TarjetaRequerimiento({
 
       {estaVencido(plazo) && <LoQueLoTieneVencido rq={rq} freno={freno} />}
 
-      {metrado && <FrenoDelMetrado rq={rq} metrado={metrado} sustenta={anula} autoriza={autoriza} />}
+      {metrado && <FrenoDelMetrado rq={rq} metrado={metrado} sustenta={sustenta} autoriza={autoriza} />}
 
-      <InsumosConPartes rq={rq} abierto={insumosAbiertos} metrado={metrado} conformidad={conformidad} pasosPorInsumo={pasosPorInsumo} />
+      <InsumosConPartes rq={rq} abierto={insumosAbiertos} metrado={metrado} conformidad={conformidad} pasosPorInsumo={pasosPorInsumo} autoriza={autoriza} />
 
       {/* Para consultar: quién hizo cada paso, quién lo tiene ahora y hace cuántos días. */}
       <Recorrido pasos={recorrido} className="border-t border-borde" />
@@ -552,12 +559,15 @@ function InsumosConPartes({
   metrado,
   conformidad,
   pasosPorInsumo,
+  autoriza,
 }: {
   rq: RequerimientoListado
   abierto: boolean
   metrado: Map<string, MetradoDelInsumo> | null
   conformidad: ConformidadDeLosRq | null
   pasosPorInsumo: boolean
+  /** Quien mira da el visto: sus insumos dicen «tu visto». */
+  autoriza: boolean
 }) {
   const hoy = hoyLima()
   const partes = rq.lineas.map((l) => partesDelInsumo(l, rq.estado))
@@ -599,6 +609,7 @@ function InsumosConPartes({
             rq={rq}
             metrado={metrado?.get(l.id)}
             frenanElRq={frenanElRq}
+            autoriza={autoriza}
             salidas={conformidad?.salidas.get(l.id) ?? []}
             notas={conformidad?.notas}
             comoVa={
@@ -628,6 +639,7 @@ function InsumoConPartes({
   salidas,
   notas,
   comoVa,
+  autoriza,
 }: {
   linea: LineaRequerimiento
   partes: PartesDelInsumo | null
@@ -639,6 +651,7 @@ function InsumoConPartes({
   notas: Map<string, NotaDeConformidad[]> | undefined
   /** Los pasos del insumo de principio a fin, en el RQ de Administración (plan 8, entrega 8.3). */
   comoVa: React.ReactNode
+  autoriza: boolean
 }) {
   const frena = frenaElRq(metrado?.estado) && rq.estado !== 'ANULADO' && rq.estado !== 'ENTREGADO'
   const tono = tonoPorLlegar(l, partes)
@@ -660,7 +673,7 @@ function InsumoConPartes({
         <MaterialDelInsumo linea={l} />
         {l.categoria}
       </p>
-      {metrado && metrado.estado !== 'NO_APLICA' && <MetradoDeLaLinea metrado={metrado} unidad={u} />}
+      {metrado && metrado.estado !== 'NO_APLICA' && <MetradoDeLaLinea metrado={metrado} unidad={u} autoriza={autoriza} />}
       {comoVa}
       {partes && (
         <>
@@ -705,10 +718,10 @@ function InsumoConPartes({
                 <span className="text-texto-suave">
                   {frena
                     ? metrado?.estado === 'POR_AUTORIZAR'
-                      ? 'por revisar cuando Requerimientos lo autorice'
-                      : 'por revisar cuando se sustente y Requerimientos lo autorice'
+                      ? `por revisar cuando ${autoriza ? 'lo autorices' : 'Requerimientos lo autorice'}`
+                      : `por revisar cuando se sustente y ${autoriza ? 'lo autorices' : 'Requerimientos lo autorice'}`
                     : frenanElRq.length > 0
-                      ? `por revisar cuando Requerimientos autorice ${frenanElRq.length === 1 ? 'el insumo' : 'los insumos'} ${listaDeItems(frenanElRq)}`
+                      ? `por revisar cuando ${autoriza ? 'autorices' : 'Requerimientos autorice'} ${frenanElRq.length === 1 ? 'el insumo' : 'los insumos'} ${listaDeItems(frenanElRq)}`
                       : rq.estado === 'PEDIDO'
                         ? 'por revisar: primero lo valida Requerimientos'
                         : 'por revisar: Almacén ve si lo tiene'}
@@ -960,7 +973,7 @@ function FrenoDelMetrado({
           {autoriza && esperan.length > 0 && (
             <EnlaceBoton
               href={`/requerimientos/metrado?codigo=${encodeURIComponent(rq.numero)}`}
-              variante={sinSustento.length > 0 ? 'contorno' : 'primario'}
+              variante={sustenta && sinSustento.length > 0 ? 'contorno' : 'primario'}
               tamano="sm"
               data-dar-el-visto={rq.numero}
             >
@@ -1003,8 +1016,9 @@ function FrenoDelMetrado({
  * El insumo contra el metrado: en qué quedó, la cuenta y, si se pasa, el
  * sustento de quien pidió y el visto de Requerimientos.
  */
-function MetradoDeLaLinea({ metrado: m, unidad }: { metrado: MetradoDelInsumo; unidad: string }) {
-  const e = ESTADO_METRADO[m.estado]
+function MetradoDeLaLinea({ metrado: m, unidad, autoriza = false }: { metrado: MetradoDelInsumo; unidad: string; autoriza?: boolean }) {
+  // A quien da el visto se le habla de «tu visto», como en la cabecera de la tarjeta.
+  const e = autoriza && m.estado === 'POR_AUTORIZAR' ? { ...ESTADO_METRADO.POR_AUTORIZAR, etiqueta: 'Espera tu visto' } : ESTADO_METRADO[m.estado]
   // Sin sustento con uno ya escrito: el código del RQ, la cantidad o el material
   // cambiaron después, y lo escrito y el visto eran para lo de antes.
   const anterior = m.estado === 'SIN_SUSTENTO'

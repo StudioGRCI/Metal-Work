@@ -10,7 +10,7 @@ import { conformidadDeRequerimientos } from '@/lib/datos/conformidad'
 import { metradoDeRequerimientos } from '@/lib/datos/metrado-rq'
 import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
 import { PERMISO_OTS_DE_MANTENIMIENTO } from '@/lib/dominio/mantenimiento'
-import { esperaSuSustento } from '@/lib/dominio/metrado-rq'
+import { esperaSuSustento, pedidoPorUnArea } from '@/lib/dominio/metrado-rq'
 import { esFiltroDePlazo, fechasDelFiltro, FILTROS_DE_PLAZO, type FiltroDePlazo } from '@/lib/dominio/plazo-rq'
 import { describirRecorridoDelRequerimiento } from '@/lib/dominio/recorrido'
 import { cargarRequerimientos, catalogosDelRequerimiento, contarRequerimientosAbiertos } from '@/lib/datos/requerimientos'
@@ -147,7 +147,12 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   // enlace del pendiente «se pasa del metrado y espera tu sustento».
   // El colaborador de Diseño corrige, sustenta y anula solo los que registró él (migración 20261106100000).
   const esSuyo = (r: (typeof requerimientos)[number]) => loLleva(r) && (perfil.rol.codigo !== 'DISENO_COLABORADOR' || r.creado_por === perfil.id)
-  const porSustentar = metrado ? requerimientos.filter((r) => esSuyo(r) && esperaSuSustento(r, metrado)) : []
+  // A quien da el visto no se le pide el sustento del pedido de un área (el que pasó por su validación):
+  // lo escribe quien lo pidió, y él lo autoriza o no. Si no, dos puestos creerían que la tarea es suya, y el
+  // mismo puesto escribiría el porqué de otra área y lo autorizaría. Los que registró su puesto, sí. ADMIN no cambia.
+  const loSustenta = (r: (typeof requerimientos)[number]) =>
+    esSuyo(r) && (!autoriza || perfil.rol.codigo === 'ADMIN' || r.creado_por === perfil.id || !pedidoPorUnArea(r))
+  const porSustentar = metrado ? requerimientos.filter((r) => loSustenta(r) && esperaSuSustento(r, metrado)) : []
   // Los de esta lista que ya tienen su sustento y esperan el visto de quien mira.
   const esperanSuVisto =
     autoriza && metrado
@@ -376,6 +381,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
               enlaceCodigo={supervisaArea && !deSuArea ? '/requerimientos?area=todas&codigo=' : '/requerimientos?codigo='}
               // El colaborador de Diseño solo pide: corrige y anula los suyos (migración 20261106100000).
               anula={esSuyo(r)}
+              sustenta={loSustenta(r)}
               valida={valida}
               autoriza={autoriza}
               materiales={catalogos?.materiales ?? []}

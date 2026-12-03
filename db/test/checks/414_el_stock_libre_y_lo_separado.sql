@@ -159,7 +159,7 @@ select test.afirmar((select existencia = 9 and separado = 3 and libre = 6
 select public.rq_revisar_stock(current_setting('prueba.rq1')::uuid, '[{"item": 1, "en_stock": 8}, {"item": 2, "en_stock": 5}]', null);
 -- RQ2: de los 10 discos tiene 4.
 select public.rq_revisar_stock(current_setting('prueba.rq2')::uuid, '[{"item": 1, "en_stock": 4}]', null);
-select test.metrado_autorizado();  -- Diseño da su visto a lo que se pasa del metrado (20261120400000)
+select test.metrado_autorizado();  -- El visto a lo que se pasa del metrado (20261120400000; lo da Requerimientos desde la 20261203400000)
 select public.rq_revisar_stock(current_setting('prueba.rq3')::uuid, '[{"item": 1, "en_stock": 0}]', null);
 select public.rq_revisar_stock(current_setting('prueba.rq4')::uuid, '[{"item": 1, "en_stock": 0}]', null);
 select public.rq_revisar_stock(current_setting('prueba.rq5')::uuid, '[{"item": 1, "en_stock": 2}]', null);

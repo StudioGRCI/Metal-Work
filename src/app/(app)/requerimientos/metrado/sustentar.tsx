@@ -85,8 +85,10 @@ export function SustentarInsumos({
         alCerrar={() => setAbierta(false)}
         titulo={`Sustento · ${numero}`}
         descripcion={`Cuenta por qué cada insumo necesita más de lo que dice el metrado de Diseño: el plano que cambió, la merma, la pieza que se repone. ${
-          autoriza ? 'Después le das tu visto en «Insumos por autorizar»' : 'Requerimientos lo autoriza o no'
-        }, y Almacén revisa el requerimiento después.`}
+          autoriza
+            ? 'Después le das tu visto en «Insumos por autorizar», y con él Almacén revisa el requerimiento.'
+            : 'Requerimientos lo autoriza o no, y Almacén revisa el requerimiento después.'
+        }`}
         ancho="lg"
       >
         <form onSubmit={alEnviar} className="space-y-5">

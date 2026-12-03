@@ -27,15 +27,39 @@
 --     Requerimientos, el sustento y el visto son del mismo puesto: queda
 --     escrito por qué se pasa y quién lo autorizó, que es lo que pide la
 --     observación.
+--   * El pedido de un área (el que registra un supervisor y Requerimientos
+--     valida, migración 20261201100000) lo sigue sustentando quien lo pidió.
+--     Hasta hoy Requerimientos también podía escribir ese sustento, y lo
+--     autorizaba Diseño; ahora que autoriza Requerimientos, el mismo puesto
+--     explicaría lo que pidió otro y se lo autorizaría. `sustentar_insumos` ya
+--     no se lo deja a quien da el visto (lo vieron los tres auditores del PR).
+--     El administrador no cambia.
 --   * Los avisos y los rechazos de la base dejan de decir que autoriza Diseño.
---     Las funciones se reemplazan con su mismo cuerpo y solo esos textos
---     cambiados. El metrado sigue siendo «de Diseño»: eso no se toca.
+--     Las funciones se reemplazan con su mismo cuerpo y esos textos
+--     cambiados; `sustentar_insumos` suma además la guarda del punto anterior.
+--     De paso, dos avisos de esas mismas funciones dejan de mentir: el de
+--     «Pedido validado» ya no dice que le llegó a Almacén cuando el pedido se
+--     pasa del metrado y espera el visto, y el del visto de un solo insumo
+--     concuerda en singular. El metrado sigue siendo «de Diseño»: eso no se toca.
 --
 -- En producción, al escribir esta migración, no había ningún sustento escrito
 -- ni ningún insumo esperando el visto: nada en curso cambia de manos.
 --
--- Idempotente. Sin `drop`. Quita dos filas de `roles_permisos` (las de Diseño);
--- el respaldo de antes de aplicarla las lleva.
+-- Idempotente. Sin `drop` y sin borrar filas: las dos de Diseño en
+-- `roles_permisos` cambian de permiso (de autorizar a consultar) y
+-- Requerimientos gana una. El respaldo de antes de aplicarla lleva cómo estaban.
+-- Para deshacerla (las funciones vuelven con sus definiciones de las
+-- migraciones anteriores, que el respaldo también guarda):
+--
+--   update public.roles_permisos rp set permiso_codigo = 'requerimientos.autorizar_metrado'
+--     from public.roles r
+--    where r.id = rp.rol_id and r.codigo in ('DISENO', 'DISENO_LIDER')
+--      and rp.permiso_codigo = 'requerimientos.ver_metrado';
+--   update public.roles_permisos rp set permiso_codigo = 'requerimientos.ver_metrado'
+--     from public.roles r
+--    where r.id = rp.rol_id and r.codigo = 'REQUERIMIENTOS'
+--      and rp.permiso_codigo = 'requerimientos.autorizar_metrado';
+--   (y después quitar a Requerimientos esa consulta, que no tenía)
 -- =============================================================================
 
 -- Las funciones que se reemplazan tienen que estar como se las conoce: la de
@@ -47,14 +71,14 @@ declare
 begin
   for r in
     select * from (values
-      ('public.autorizar_insumos(uuid,smallint[],boolean,text)', '85beec643b5d212dbba2663d5a000636', '475cd58a059a6c799b1bb83d39a62ebd'),
+      ('public.autorizar_insumos(uuid,smallint[],boolean,text)', '85beec643b5d212dbba2663d5a000636', 'a40df8e5014cc09660fe2606c525a5a4'),
       ('public.fn_requerimiento_sustento_guardia()', '60c952553da5e8d0df22649a33b8fc0a', 'ca7769a61ad07b42215d4b993d735649'),
       ('public.fn_rq_linea_metrado_al_comprar()', '05a8cd69fcf17d5cb189e53bca151641', '64cc9890853a6a7452156a7e98ebbee4'),
       ('public.fn_rq_metrado_al_revisar()', '8593e9ff7b413a47bc89f04105953dcb', '64167052bc547d8833b9e0cc5b63970a'),
       ('public.fn_salida_es_lo_que_pidio_el_rq()', '1253fc21065da5cb5fa669cc72003dac', 'e3ef8df372b62651ac2eff6fac5f4cce'),
-      ('public.sustentar_insumos(uuid,jsonb)', 'f25d9f53948c6c5e0fb143545743e7a3', 'ae63fcf67d98a451173e95e1c8327ff1'),
+      ('public.sustentar_insumos(uuid,jsonb)', 'f25d9f53948c6c5e0fb143545743e7a3', '86eafa52801b1c3ab000c668c0428fb8'),
       ('public.recorrido_de_requerimientos(uuid[])', '4f2e00d6d39c90a3a2b60450fac4e858', 'bcec9cd30cf6b255f99c1e0e5c660643'),
-      ('public.validar_requerimiento(uuid,text)', 'b0ce1abc89ff1027e17b993b81fe59df', '5920417af3b366072064ab1d3be495bb')
+      ('public.validar_requerimiento(uuid,text)', 'b0ce1abc89ff1027e17b993b81fe59df', '7a8c1ce80994f481c9a8bec09ff24da3')
     ) as x(firma, antes, despues)
   loop
     select md5(replace(prosrc, E'\r', '')) into v from pg_proc where oid = r.firma::regprocedure;
@@ -76,16 +100,22 @@ insert into public.roles_permisos (rol_id, permiso_codigo)
 select r.id, 'requerimientos.autorizar_metrado' from public.roles r where r.codigo = 'REQUERIMIENTOS'
 on conflict do nothing;
 
--- Diseño consulta: el mismo permiso de solo lectura que ya tiene Gerencia.
+-- Diseño consulta: su fila pasa de autorizar a consultar, con el mismo permiso
+-- de solo lectura que ya tiene Gerencia. Se cambia la fila, no se borra: una
+-- segunda corrida no encuentra nada que cambiar.
+update public.roles_permisos rp
+   set permiso_codigo = 'requerimientos.ver_metrado'
+  from public.roles r
+ where r.id = rp.rol_id
+   and r.codigo in ('DISENO', 'DISENO_LIDER')
+   and rp.permiso_codigo = 'requerimientos.autorizar_metrado'
+   and not exists (select 1 from public.roles_permisos x
+                    where x.rol_id = rp.rol_id and x.permiso_codigo = 'requerimientos.ver_metrado');
+
+-- Y en una base donde Diseño no tuviera ninguna de las dos, la consulta se asegura.
 insert into public.roles_permisos (rol_id, permiso_codigo)
 select r.id, 'requerimientos.ver_metrado' from public.roles r where r.codigo in ('DISENO', 'DISENO_LIDER')
 on conflict do nothing;
-
-delete from public.roles_permisos rp
- using public.roles r
- where r.id = rp.rol_id
-   and r.codigo in ('DISENO', 'DISENO_LIDER')
-   and rp.permiso_codigo = 'requerimientos.autorizar_metrado';
 
 -- Un permiso sin puesto es una puerta tapiada: si el visto se quedó sin nadie, se detiene.
 do $$
@@ -96,7 +126,7 @@ begin
   end if;
   if exists (select 1 from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
               where r.codigo in ('DISENO', 'DISENO_LIDER') and rp.permiso_codigo = 'requerimientos.autorizar_metrado') then
-    raise exception 'Diseño sigue con el permiso de autorizar lo que se pasa del metrado.';
+    raise exception 'Diseño sigue con el permiso de autorizar lo que se pasa del metrado (tenía también el de consulta): revisar roles_permisos a mano.';
   end if;
 end $$;
 
@@ -112,8 +142,9 @@ comment on function public.seguimiento_de_insumos(uuid[]) is
   'Lo que el supervisor no lee de cada insumo de sus RQ: el visto de Requerimientos si se pasa del metrado, la fecha en que se espera su compra (la corregida por Logística si la corrigió, 20261126946000; solo la fecha: ni proveedor ni precio) y quién lo recibió del almacén y cuándo. Solo los RQ del área de quien llama (requerimientos.area) y los de tipo ADMINISTRACION para quien tiene requerimientos.administracion.';
 
 -- ── 2. Los avisos y los rechazos dicen quién autoriza ────────────────────────
--- Cada función va con su cuerpo de siempre; cambia solo el texto que nombraba a
--- Diseño como quien da el visto.
+-- Cada función va con su cuerpo de siempre; cambia el texto que nombraba a
+-- Diseño como quien da el visto, y lo que dice la cabecera: la guarda de
+-- `sustentar_insumos` y los dos avisos que mentían.
 
 CREATE OR REPLACE FUNCTION public.autorizar_insumos(p_requerimiento uuid, p_items smallint[], p_autoriza boolean, p_nota text)
  RETURNS uuid
@@ -178,7 +209,7 @@ begin
     case when p_autoriza then 'Autorizado: ' else 'No autorizado: ' end || v_rq.numero,
     case when v_n = 1 then 'Requerimientos ' || case when p_autoriza then 'autorizó' else 'no autorizó' end || ' el insumo ' || v_items
          else 'Requerimientos ' || case when p_autoriza then 'autorizó' else 'no autorizó' end || ' los insumos ' || v_items end
-      || ' que se pasaban del metrado.'
+      || case when v_n = 1 then ' que se pasaba del metrado.' else ' que se pasaban del metrado.' end
       || case when p_autoriza then '' else ' Corrige la cantidad o el material con su justificante, o anula el requerimiento.' end
       || coalesce(' Nota: ' || v_nota, ''),
     'EMISOR');
@@ -359,6 +390,17 @@ begin
   -- y sustenta solo los RQ que registró él (migración 20261106100000).
   if public.mi_rol() = 'DISENO_COLABORADOR' and v_rq.creado_por is distinct from public.usuario_actual() then
     raise exception 'Ese requerimiento lo registró otra persona: tú sustentas solo los tuyos.' using errcode = 'insufficient_privilege';
+  end if;
+  -- Quien da el visto no escribe el sustento del pedido de un área (el que pasó,
+  -- o espera pasar, por la validación de Requerimientos: 20261201100000): lo
+  -- escribe quien lo pidió, y él lo autoriza o no. Si no, el mismo puesto
+  -- explicaría lo que pidió otro y se lo autorizaría (migración 20261203400000).
+  -- Los que registra su propio puesto sí los sustenta. El administrador no cambia.
+  if not public.es_admin() and public.tiene_permiso('requerimientos.autorizar_metrado')
+     and v_rq.creado_por is distinct from public.usuario_actual()
+     and (v_rq.estado = 'PEDIDO' or v_rq.validado_en is not null) then
+    raise exception 'El sustento del requerimiento % lo escribe quien lo pidió: a ti te toca autorizarlo o no.', v_rq.numero
+      using errcode = 'insufficient_privilege';
   end if;
   if v_rq.estado in ('ANULADO', 'ENTREGADO') then
     raise exception 'El requerimiento % ya está %: no se sustenta.', v_rq.numero,
@@ -802,7 +844,10 @@ begin
   select a.nombre into v_area from public.areas a where a.id = v_rq.area_id;
   select count(*) into v_n from public.requerimiento_lineas l where l.requerimiento_id = p_id;
   perform public.fn_rq_avisar(v_rq, 'Pedido validado: ' || v_rq.numero,
-    'Requerimientos validó tu pedido y ya le llegó a Almacén para revisar el stock.' || coalesce(' Nota: ' || v_nota, ''),
+    'Requerimientos validó tu pedido'
+      || case when public.insumos_fuera_de_metrado(p_id) is null then ' y ya le llegó a Almacén para revisar el stock.'
+              else ': se pasa del metrado de Diseño, así que Almacén lo revisa cuando tenga su sustento y el visto de Requerimientos.' end
+      || coalesce(' Nota: ' || v_nota, ''),
     'EMISOR');
   -- Lo que se pasa del metrado espera el visto de quien autoriza: el aviso a Almacén
   -- sale cuando lo autoriza (`autorizar_insumos`).

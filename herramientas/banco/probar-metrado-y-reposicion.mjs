@@ -159,7 +159,7 @@ try {
   const linea1 = limpio(await tarjeta.locator('[data-insumo="1"]').innerText())
   comprobar(linea1.includes('Se pasa del metrado') && linea1.includes('Diseño metró 10') && linea1.includes('se pasa 5'),
     `el insumo 1 dice la cuenta: «${linea1.slice(0, 200)}»`)
-  comprobar(linea1.includes('por revisar cuando se sustente y Requerimientos lo autorice'), 'y su parte por revisar espera el sustento, no a Almacén')
+  comprobar(linea1.includes('por revisar cuando se sustente y lo autorices'), 'y su parte por revisar espera el sustento y su visto, no a Almacén')
   const escribir = freno.getByRole('button', { name: 'Escribir el sustento' })
   await hidratado(escribir)
   await escribir.click()

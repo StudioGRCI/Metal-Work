@@ -604,7 +604,7 @@ reset role;
 select pg_temp.como('almacenero');
 set local role authenticated;
 select public.rq_revisar_stock(current_setting('prueba.rq14')::uuid, '[{"item": 1, "en_stock": 2}]', null);
-select test.metrado_autorizado();  -- Diseño da su visto a lo que se pasa del metrado (20261120400000)
+select test.metrado_autorizado();  -- El visto a lo que se pasa del metrado (20261120400000; lo da Requerimientos desde la 20261203400000)
 select public.rq_revisar_stock(current_setting('prueba.rq15')::uuid, '[{"item": 1, "en_stock": 1}]', null);
 select test.afirmar((select libre = 0 and separado = 5 from public.stock_libre_en_almacen(array[current_setting('prueba.fa2')::uuid]))
                     and pg_temp.separado('fa2', 'CHK416-U') = 3 and pg_temp.separado('fa2', 'PLANTA') = 2,
@@ -1140,7 +1140,7 @@ select pg_temp.emitir('rq30', 'CHK416-U', 'f17', 2);
 reset role;
 select pg_temp.como('almacenero');
 set local role authenticated;
-select test.metrado_autorizado();  -- Diseño da su visto a lo que se pasa del metrado (20261120400000)
+select test.metrado_autorizado();  -- El visto a lo que se pasa del metrado (20261120400000; lo da Requerimientos desde la 20261203400000)
 select public.rq_revisar_stock(current_setting('prueba.rq30')::uuid, '[{"item": 1, "en_stock": 2}]', null);
 select pg_temp.salida('s44', 'f17', 2, 'rq30');
 select set_config('prueba.cifras_s44', pg_temp.cifras('f17'), true);

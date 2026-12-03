@@ -566,8 +566,11 @@ function Fila({
                 {freno.freno === 'VISTO' ? 'Espera el visto de Requerimientos.' : 'Espera el sustento de quien pidió.'}
               </span>{' '}
               {freno.items.length === 1 ? `El insumo ${freno.items[0]} se pasa` : `Los insumos ${listaDeItems(freno.items)} se pasan`} del
-              metrado de Diseño. {queFaltaDelFreno(freno)}. Cuando Requerimientos {freno.items.length === 1 ? 'lo' : 'los'} autorice te llega el aviso; si
-              en cambio Diseño amplía el metrado, queda para revisar aquí.
+              metrado de Diseño
+              {freno.sinSustento.length === 0
+                ? ` y ya ${freno.items.length === 1 ? 'tiene' : 'tienen'} su sustento. Te llega el aviso cuando ${freno.items.length === 1 ? 'lo' : 'los'} autorice`
+                : `. ${queFaltaDelFreno(freno)}. Cuando Requerimientos ${freno.items.length === 1 ? 'lo' : 'los'} autorice te llega el aviso`}
+              ; si en cambio Diseño amplía el metrado, queda para revisar aquí.
             </p>
           )}
           {recibe && rq.estado === 'POR_ATENDER' && !freno && (

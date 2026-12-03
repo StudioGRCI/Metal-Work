@@ -66,7 +66,7 @@ begin
           current_setting('prueba.almacenero'), '{"mimetype":"application/pdf","size":2000}'::jsonb);
 end $$;
 
-select test.metrado_autorizado();  -- Diseño da su visto a lo que se pasa del metrado (20261120400000)
+select test.metrado_autorizado();  -- El visto a lo que se pasa del metrado (20261120400000; lo da Requerimientos desde la 20261203400000)
 
 -- Almacén: los ingresos, y el accesorio que entró para UNI-A ---------------------
 select pg_temp.como('almacenero');

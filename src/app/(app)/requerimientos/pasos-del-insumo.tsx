@@ -3,7 +3,7 @@ import { cuandoLlega, ESPERA_LA_COMPRA, pasoDelInsumo, TITULO_PASO_DEL_INSUMO, t
 import { cn } from '@/lib/utils'
 
 /** Cada clase entera: Tailwind no ve las que se arman. */
-const COLUMNAS: Record<number, string> = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5', 6: 'grid-cols-6' }
+const COLUMNAS: Record<number, string> = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5', 6: 'grid-cols-6', 7: 'grid-cols-7' }
 
 /**
  * La línea de pasos del insumo: hecho en verde, el de ahora en acento (rojo si

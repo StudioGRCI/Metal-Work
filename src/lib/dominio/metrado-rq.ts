@@ -102,6 +102,15 @@ export function queFaltaDelFreno(f: { sinSustento: number[]; enVisto: number[] }
 }
 
 /**
+ * El RQ que pidió un área y pasó (o espera pasar) por la validación de
+ * Requerimientos, y no el que registró el propio puesto de Requerimientos. Su
+ * sustento lo escribe quien lo pidió; a quien da el visto le toca autorizarlo.
+ */
+export function pedidoPorUnArea(rq: { estado: string; validado_en: string | null }): boolean {
+  return rq.estado === 'PEDIDO' || rq.validado_en !== null
+}
+
+/**
  * El RQ todavía abierto con algún insumo que se pasa del metrado sin sustento,
  * o que no se autorizó: espera que quien lo registró escriba por qué.
  */
