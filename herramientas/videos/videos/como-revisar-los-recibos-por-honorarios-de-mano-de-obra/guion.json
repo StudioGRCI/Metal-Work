@@ -14,11 +14,11 @@
     { "tipo": "portada" },
     {
       "tipo": "antes-despues",
-      "antes": ["Los recibos llegaban por correo", "La retención se sumaba aparte"],
-      "ahora": { "captura": "02-pagado", "resalte": "recibo", "puntos": ["Cada recibo, en su subcontrato", "Con su bruto, su retención y su neto"] },
+      "antes": ["La mano de obra no se distinguía", "Venía junto con los demás terceros"],
+      "ahora": { "captura": "02-pagado", "resalte": "recibo", "puntos": ["Marcada «Mano de obra»", "Cada recibo, en su subcontrato"] },
       "frases": [
-        "Antes, los recibos por honorarios llegaban por correo, y la retención se sumaba aparte.",
-        "Ahora cada recibo está en el sistema, con su bruto, su retención y su neto."
+        "Antes, el recibo del soldador venía junto con los de los demás terceros, sin distinguirse.",
+        "Ahora la mano de obra sale marcada, y cada recibo está en su subcontrato, con su bruto, su retención y su neto."
       ]
     },
     {
@@ -83,7 +83,7 @@
       "puntos": ["La retención ya viene calculada", "Con su recibo y su voucher"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque la retención de cada recibo ya viene calculada, y con su sustento.",
+        "Esto importa porque la retención de cada recibo ya viene calculada, y con su sustento.",
         "Y tú la consultas cuando la necesitas, sin pedir papeles a nadie.",
         "El sistema te guía; tú decides cómo lo declaras."
       ]

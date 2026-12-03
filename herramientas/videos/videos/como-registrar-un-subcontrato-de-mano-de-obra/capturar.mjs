@@ -21,8 +21,8 @@
 import { abrir, cenido, cerrar, formatoPedido, IMPORTES, tapando } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-export const SOLDADOR = 'LUIS ROJAS PRUEBA'
-export const CODIGO = 'PLA_CM_N3_10_26/44' // de la demostración: la plataforma que Producción ya está armando
+const SOLDADOR = 'LUIS ROJAS PRUEBA'
+const CODIGO = 'PLA_CM_N3_10_26/44' // de la demostración: la plataforma que Producción ya está armando
 const TRABAJO = 'Soldadura de la estructura y los travesaños de la plataforma, con el material que entrega Metal Work.'
 const PACTADO = '2800'
 const INICIO = '2026-12-03'

@@ -14,11 +14,11 @@
     { "tipo": "portada" },
     {
       "tipo": "antes-despues",
-      "antes": ["El subcontrato no decía de qué área era", "Su avance no llegaba a Recursos Humanos"],
-      "ahora": { "captura": "09-avance-subido", "resalte": "subcontrato", "puntos": ["Lo ves en «Subcontratos» de tu área", "Tu reporte diario lleva su avance"] },
+      "antes": ["Al soldador lo registraba Administración", "Tu avance no le llegaba a Recursos Humanos"],
+      "ahora": { "captura": "09-avance-subido", "resalte": "subcontrato", "puntos": ["Lo registra Recursos Humanos, para tu área", "Tu avance le llega al instante"] },
       "frases": [
-        "Antes, el subcontrato del soldador no decía de qué área era, y su avance no llegaba a Recursos Humanos.",
-        "Ahora lo ves en Subcontratos de tu área, y tu reporte diario lleva su avance."
+        "Antes, al soldador lo registraba Administración, y el avance que reportabas no le llegaba a Recursos Humanos.",
+        "Ahora lo registra Recursos Humanos, para tu área. Tú lo sigues igual que siempre, y tu avance le llega al instante."
       ]
     },
     {
@@ -92,7 +92,7 @@
       "puntos": ["El avance lo dice quien ve el trabajo", "Recursos Humanos lo ve al instante"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque el avance lo dice quien ve el trabajo: tú.",
+        "Esto importa porque el avance lo dice quien ve el trabajo: tú.",
         "Y con ese avance, Recursos Humanos sabe cuándo pedir el recibo del soldador.",
         "El sistema te guía; tú decides qué avance reportas."
       ]

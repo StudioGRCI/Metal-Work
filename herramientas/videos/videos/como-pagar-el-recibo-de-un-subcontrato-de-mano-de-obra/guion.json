@@ -14,11 +14,11 @@
     { "tipo": "portada" },
     {
       "tipo": "antes-despues",
-      "antes": ["El recibo llegaba por correo", "No decía de qué trabajo era"],
+      "antes": ["El recibo lo subía Administración", "Venía junto con los demás terceros"],
       "ahora": { "captura": "01-entrada", "resalte": "recibo", "puntos": ["Llega marcado «Mano de obra»", "Con su subcontrato y su neto"] },
       "frases": [
-        "Antes, el recibo del soldador llegaba por correo, sin decir de qué trabajo era.",
-        "Ahora llega a tu lista marcado Mano de obra, con su subcontrato, y su neto ya calculado."
+        "Antes, el recibo del soldador lo subía Administración, junto con los de los demás terceros.",
+        "Ahora lo sube Recursos Humanos, y te llega marcado Mano de obra, con su subcontrato y su neto."
       ]
     },
     {
@@ -89,7 +89,7 @@
       "puntos": ["Cada pago, atado a su subcontrato", "Recursos Humanos ve el voucher"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque cada pago queda atado a su subcontrato, y a su avance.",
+        "Esto importa porque cada pago queda atado a su subcontrato, y a su avance.",
         "Y Recursos Humanos ve el voucher, sin pedírtelo.",
         "El sistema te guía; tú decides cuándo se paga."
       ]

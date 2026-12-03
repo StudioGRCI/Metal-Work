@@ -209,8 +209,9 @@ reclamo y el expediente de siete cifras del trámite de la demostración. Tambi�
 avería las dos tomas del reporte se hacen con el pliegue «Recorrido» abierto: con la página corta, la
 revisión leía el número AV sin sus guiones, como dos números de cuatro cifras.
 
-Los dieciséis de las correcciones de diciembre (lo que pidieron Logística, RR. HH., Diseño,
-Producción y Gerencia el 2 y el 3 de diciembre de 2026) van en cuatro grupos. Cada grupo se captura
+Los dieciséis de las correcciones de diciembre (lo que pidieron Logística, RR. HH. y Diseño
+del 1 al 3 de diciembre de 2026, y además los cambios de esos días para Producción y Gerencia)
+van en cuatro grupos. Cada grupo se captura
 en su orden sobre un banco recién preparado; los grupos no dependen entre sí.
 
 - **El material que no está en el catálogo (Logística y Almacén; piden el PR 328 unido):**
@@ -225,7 +226,9 @@ en su orden sobre un banco recién preparado; los grupos no dependen entre sí.
   inicio real y reporta 40 % en su reporte diario),
   `como-cargar-el-recibo-de-un-subcontrato-de-mano-de-obra` (RR. HH.),
   `como-pagar-el-recibo-de-un-subcontrato-de-mano-de-obra` (Tesorería) y
-  `como-revisar-los-recibos-por-honorarios-de-mano-de-obra` (Contabilidad, que solo mira). Van en
+  `como-revisar-los-recibos-por-honorarios-de-mano-de-obra` (Contabilidad, que solo mira). El de
+  Tesorería es el del soldador; `como-pagar-un-recibo-por-honorarios` sigue valiendo para los
+  demás terceros, que sube Administración. Van en
   ese orden y cada uno se detiene si falta el paso anterior. El RUC, la cuenta y el pactado se
   escriben en su campo y salen borrosos; el recibo declara su bruto, su retención y su neto. El
   número del subcontrato en el título de su ficha va en letra de ancho fijo y la revisión lo lee
@@ -245,10 +248,10 @@ en su orden sobre un banco recién preparado; los grupos no dependen entre sí.
   se tapan todos los importes y espera a que la pantalla llegue entera antes de tapar, porque lo
   que llega después se pinta sin tapar).
 
-Cuatro cosas que la revisión enseñó aquí y valen para los que vengan. El guion no dice «¿Por qué
-importa? Porque…»: Whisper a veces lo oye «Porque importa» y la revisión cuenta dos palabras
-seguidas que faltan; se dice «Esto importa porque…». Tampoco dice una sigla pegada a una «y»
-(«su RUC y su nombre»), por lo mismo. Y dentro de un paso, el recuadro no se mueve de un resalte a
+Cuatro cosas que la revisión enseñó aquí y valen para los que vengan. Mejor que «¿Por qué
+importa? Porque…», «Esto importa porque…»: Whisper a veces oye lo primero como «Porque importa» y
+la revisión cuenta dos palabras seguidas que faltan (aquí falló una vez; los de Logística y
+Almacén lo dicen y pasaron). Lo mismo con una sigla pegada a una «y» («su RUC y su nombre»). Y dentro de un paso, el recuadro no se mueve de un resalte a
 otro si entre los dos hay un monto: a medio camino lo corta y se lee otro monto; los dos resaltes
 van juntos en una sola toma. Y el nombre de un campo hecho de dos palabras cortas («Va en») se oye
 como una sola («Bain»): se señala con el recuadro y la voz no lo nombra.

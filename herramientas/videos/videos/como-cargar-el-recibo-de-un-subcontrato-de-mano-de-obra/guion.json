@@ -14,11 +14,11 @@
     { "tipo": "portada" },
     {
       "tipo": "antes-despues",
-      "antes": ["El recibo llegaba por correo", "El avance había que preguntarlo"],
+      "antes": ["El recibo lo subía Administración", "El avance había que preguntarlo"],
       "ahora": { "captura": "01-avance", "resalte": "fila", "puntos": ["El avance está en el subcontrato", "El recibo va directo a Tesorería"] },
       "frases": [
-        "Antes, el recibo del soldador llegaba por correo, y su avance había que preguntarlo.",
-        "Ahora el avance está en el subcontrato, y el recibo va directo a Tesorería."
+        "Antes, el recibo del soldador lo subía Administración, y su avance había que preguntarlo.",
+        "Ahora lo subes tú: el avance está en el subcontrato, y el recibo va directo a Tesorería."
       ]
     },
     {
@@ -98,7 +98,7 @@
       "puntos": ["El recibo va junto a su avance", "Tesorería y Contabilidad ven lo mismo"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque el recibo queda en su subcontrato, junto al avance.",
+        "Esto importa porque el recibo queda en su subcontrato, junto al avance.",
         "Y Tesorería y Contabilidad ven lo mismo que tú, sin pasar papeles.",
         "El sistema te guía; tú decides cuándo se carga."
       ]

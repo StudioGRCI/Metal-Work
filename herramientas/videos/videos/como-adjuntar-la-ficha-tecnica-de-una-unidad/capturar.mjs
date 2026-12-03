@@ -19,7 +19,7 @@
 import { abrir, cenido, cerrar, formatoPedido, pdfConTexto } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-export const CODIGO = 'VPP_CM_N3_10_26/41' // de la demostración: la tolva de la OT 0001-2026, en proceso
+const CODIGO = 'VPP_CM_N3_10_26/41' // de la demostración: la tolva de la OT 0001-2026, en proceso
 const pdf = (titulo) => pdfConTexto([`${titulo} (documento de prueba)`, `Unidad ${CODIGO}`, 'Banco local de Metal Work: no es un plano real.'])
 
 const { pagina, ir, tomar } = await abrir({ video: import.meta.url, formato, cuenta: 'diseno' })

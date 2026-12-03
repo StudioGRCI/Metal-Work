@@ -55,11 +55,17 @@ export function formatoPedido() {
 }
 
 let navegador
+let conBarras = false
 /**
  * Sin ventana, Chromium esconde las barras de desplazamiento. El video que enseña a usar una
  * las pide con `barras` en su `abrir`: vale para todo lo que ese `capturar.mjs` abra después.
+ * Se piden en lo primero que abre el navegador: después ya no se pueden poner, y se avisa.
  */
 async function elNavegador({ barras = false } = {}) {
+  if (navegador && barras && !conBarras) {
+    throw new Error('`barras` va en lo primero que abre el navegador (el primer `entrar` o `abrir`): ya está abierto sin ellas.')
+  }
+  conBarras ||= !navegador && barras
   navegador ??= await chromium.launch({
     executablePath: NAVEGADOR,
     args: ['--no-sandbox', '--lang=es-PE'],
