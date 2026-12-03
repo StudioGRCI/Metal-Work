@@ -293,7 +293,7 @@ begin
   loop
     if public.insumos_fuera_de_metrado(v_rq.id) is null then
       perform public.fn_rq_avisar(v_rq, 'Ya puedes revisar: ' || v_rq.numero,
-        'Ya no se pasa del metrado de Diseño, así que no espera el visto. Revisa el stock del requerimiento.', 'ALMACEN');
+        'Ya no espera el visto de Requerimientos. Revisa el stock del requerimiento.', 'ALMACEN');
     end if;
   end loop;
 end;

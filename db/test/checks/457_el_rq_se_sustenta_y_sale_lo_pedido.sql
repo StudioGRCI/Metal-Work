@@ -1059,5 +1059,56 @@ reset role;
 set constraints all deferred;
 select test.afirmar(pg_temp.a_almacen('l3', 'Requerimiento por revisar: ') = 1 and pg_temp.a_almacen('l3', 'Ya puedes revisar: ') = 0,
                     'Validado L3, a Almacén le llegó «Requerimiento por revisar» una vez y no «Ya puedes revisar»');
+-- También queda libre si un RQ anterior del mismo código se pasa a otro código
+-- (F1 deja libre a F2), o si el suyo se corrige hacia abajo (F3).
+do $$ begin
+  perform set_config('prueba.' || x, gen_random_uuid()::text, true) from unnest(array['f1', 'f2', 'f3', 'c3', 'c4']) x;
+end $$;
+select pg_temp.como('diseno');
+set local role authenticated;
+do $$ begin
+  perform public.guardar_material_codigo(null, 'CHK_457_U11', pg_temp.id('pla'), 10, null, 'Planchas del piso');
+  perform public.guardar_material_codigo(null, 'CHK_457_U12', pg_temp.id('pla'), 10, null, 'Planchas del piso');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  -- F1 entra (8 de 10); F2 se pasa (8 + 5 = 13); F3 se pasa solo (12 de 10).
+  perform public.emitir_requerimiento(pg_temp.id('f1'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U11',
+    'Planchas para el piso', null, jsonb_build_array(pg_temp.linea('pla', 8)));
+  perform public.emitir_requerimiento(pg_temp.id('f2'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U11',
+    'Más planchas para el piso', null, jsonb_build_array(pg_temp.linea('pla', 5)));
+  perform public.emitir_requerimiento(pg_temp.id('f3'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U12',
+    'Planchas para el piso de la otra unidad', null, jsonb_build_array(pg_temp.linea('pla', 12)));
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('f1', 'Requerimiento por revisar: ') = 1
+                    and pg_temp.a_almacen('f2', '') = 0 and pg_temp.a_almacen('f3', '') = 0,
+                    'F1 entra y le llegó «por revisar»; F2 y F3 se pasan y no le llegó nada');
+insert into storage.objects (bucket_id, name, owner_id, metadata) values
+ ('justificantes-correccion', current_setting('prueba.f1') || '/' || current_setting('prueba.c3') || '.pdf',
+  current_setting('prueba.requerimientos'), '{"mimetype":"application/pdf","size":1000}'::jsonb),
+ ('justificantes-correccion', current_setting('prueba.f3') || '/' || current_setting('prueba.c4') || '.pdf',
+  current_setting('prueba.requerimientos'), '{"mimetype":"application/pdf","size":1000}'::jsonb);
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.corregir_requerimiento(pg_temp.id('c3'), pg_temp.id('f1'), 'Era para la otra unidad, no para esta',
+    pg_temp.id('f1') || '/' || pg_temp.id('c3') || '.pdf', 'justificante.pdf', '{"codigo_interno":"CHK_457_U13"}'::jsonb);
+  perform public.corregir_requerimiento(pg_temp.id('c4'), pg_temp.id('f3'), 'Se pidió de más: son nueve',
+    pg_temp.id('f3') || '/' || pg_temp.id('c4') || '.pdf', 'justificante.pdf', '{"lineas":[{"item":1,"cantidad":9}]}'::jsonb);
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('f2', 'Ya puedes revisar: ') = 1,
+                    'F1 pasó a otro código: a Almacén le llegó «Ya puedes revisar» de F2');
+select test.afirmar(pg_temp.a_almacen('f3', 'Ya puedes revisar: ') = 1,
+                    'F3 se corrigió a 9 de 10: a Almacén le llegó «Ya puedes revisar»');
 
 rollback;
