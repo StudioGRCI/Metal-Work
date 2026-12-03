@@ -1,11 +1,14 @@
 import 'server-only'
 
+import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
 import { createClient } from '@/lib/supabase/server'
 
 export type Adjunto = {
   id: string
   orden_id: string
   tipo: 'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO'
+  /** Solo en la ficha técnica: MEDIDAS o VISTAS. */
+  parte: string | null
   nombre_archivo: string
   ruta_storage: string
   mime_type: string | null
@@ -24,7 +27,7 @@ export async function adjuntosDeOrden(ordenId: string): Promise<Adjunto[]> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('ot_adjuntos')
-    .select('id, orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por, creado_en')
+    .select('id, orden_id, tipo, parte, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por, creado_en')
     .eq('orden_id', ordenId)
     .order('creado_en', { ascending: false })
     .limit(50)
@@ -59,4 +62,29 @@ export async function ordenTienePdf(ordenId: string): Promise<boolean> {
   const { data, error } = await supabase.rpc('orden_tiene_pdf', { p_orden: ordenId })
   if (error) throw new Error(`No se pudo saber si la orden tiene su PDF: ${error.message}`)
   return data === true
+}
+
+/**
+ * Otra OT sin anular de la misma unidad que ya tiene la ficha técnica completa
+ * (medidas generales y vistas). La ficha es de la unidad y basta una OT que la
+ * tenga (migración 20261203200000): así la orden no dice «Diseño todavía no la
+ * adjunta» cuando está en otra. Con los permisos de quien mira: si no ve esa
+ * otra OT, no se le nombra.
+ */
+export async function fichaCompletaEnOtraOrden(ordenId: string, unidadId: string): Promise<{ id: string; numero: string } | null> {
+  const supabase = await createClient()
+  // En un solo viaje: las otras OT de la unidad con las partes de su ficha.
+  const { data: otras, error } = await supabase
+    .from('ordenes_trabajo')
+    .select('id, numero, fichas:ot_adjuntos!ot_adjuntos_orden_id_fkey(tipo, parte)')
+    .eq('unidad_id', unidadId)
+    .neq('id', ordenId)
+    .neq('estado', 'ANULADA')
+    .order('creado_en', { ascending: false })
+    .limit(20)
+  if (error) throw new Error(`No se pudieron leer las otras órdenes de la unidad: ${error.message}`)
+  const completa = (otras ?? []).find(
+    (o) => loQueFaltaDeLaFicha((o.fichas ?? []).filter((f) => f.tipo === 'FICHA_VEHICULO').map((f) => f.parte)) === null,
+  )
+  return completa ? { id: completa.id, numero: completa.numero } : null
 }

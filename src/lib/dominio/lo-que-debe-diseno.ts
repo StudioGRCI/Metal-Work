@@ -1,4 +1,5 @@
 import type { Tono } from '@/components/ui/etiqueta-estado'
+import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
 import { fecha } from '@/lib/format'
 
 /**
@@ -37,7 +38,11 @@ export type CompromisoDelPlano = {
 export type LoQueDebeDiseno = {
   codigo: string
   tieneOt: boolean
+  /** Con las dos partes de la ficha (medidas generales y vistas): la fecha de la última. */
   fichaEn: string | null
+  /** Desde cuándo está cada parte; con varias OT en el código, las de la OT que tiene la ficha más completa. */
+  fichaMedidasEn: string | null
+  fichaVistasEn: string | null
   planos: number
   planosEn: string | null
   materiales: number
@@ -68,9 +73,9 @@ export function puntosDeDiseno(d: LoQueDebeDiseno | undefined): PuntoDeDiseno[] 
       etiqueta: 'Ficha técnica',
       hecho: Boolean(d?.fichaEn),
       detalle: d?.fichaEn
-        ? `Adjunta a la OT el ${fecha(d.fichaEn)}`
+        ? `Medidas generales y vistas adjuntas a la OT desde el ${fecha(d.fichaEn)}`
         : d?.tieneOt
-          ? 'Falta adjuntarla a la OT'
+          ? `Faltan ${loQueFaltaDeLaFicha([d.fichaMedidasEn ? 'MEDIDAS' : null, d.fichaVistasEn ? 'VISTAS' : null]) ?? 'las medidas generales y las vistas'}`
           : 'Se adjunta cuando la unidad tenga su OT',
     },
     {

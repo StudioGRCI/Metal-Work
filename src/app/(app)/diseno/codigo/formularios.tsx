@@ -12,7 +12,8 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { SeleccionBuscable, type OpcionBuscable } from '@/components/ui/seleccion-buscable'
 import { ConfirmarAccion, Ventana } from '@/components/ui/ventana'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez, yaEntroSinVentana } from '@/lib/acciones'
-import { MAXIMO_ADJUNTO_MB, subirAdjunto } from '@/lib/adjuntos'
+import { MAXIMO_ADJUNTO_MB, subirParteDeFicha } from '@/lib/adjuntos'
+import { esParteDeFicha, ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
 import {
   ACEPTA_DXF,
   BUCKET_DXF,
@@ -1040,17 +1041,134 @@ export function QuitarDxf({ id, nombre }: { id: string; nombre: string }) {
 
 const ACEPTA_FICHA = 'application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png'
 
+const MAXIMO_FICHAS = 8
+
 /**
- * Adjuntar a la OT la ficha técnica del camión o tracto, en PDF o en foto. Va
- * a la orden como sus otros archivos (`ot_adjuntos`), y se ve también desde ella.
+ * Adjuntar a la OT la ficha técnica de la unidad, en sus dos partes: las
+ * **medidas generales** (largo, ancho y alto) y las **vistas** (frontal,
+ * lateral, posterior y superior), en PDF o en foto. La adjunta Diseño; con ellas se hacen
+ * los logos y los trámites (observación de Diseño, 2026-12-02; migración
+ * 20261203200000). Van a la orden como sus otros archivos (`ot_adjuntos`).
+ *
+ * Suben uno tras otro. Cada archivo lleva su id hasta que entraron todos,
+ * también si la ventana se cierra y se vuelve a abrir: volver a tocar «Adjuntar»
+ * no repite el que ya quedó (misma ruta), como en los DXF. Si la pantalla se
+ * recargó y los ids se perdieron, lo ataja la acción: el mismo archivo de la
+ * misma persona en la misma parte no se anota dos veces. Con archivos en camino
+ * la ventana no se cierra: lo que no subió se dice en ella.
  */
-export function SubirFicha({ ordenId, numero }: { ordenId: string; numero: string }) {
+export function SubirFicha({
+  ordenId,
+  numero,
+  faltan,
+  completaEn = null,
+}: {
+  ordenId: string
+  numero: string
+  faltan?: string | null
+  /** Otra OT del código que ya tiene la ficha completa: la ficha es de la unidad. */
+  completaEn?: string | null
+}) {
   const [abierta, setAbierta] = useState(false)
+  const [estado, setEstado] = useState<string | null>(null)
+  const router = useRouter()
+  const ids = useRef(new Map<string, string>())
+  const quedaron = useRef(new Set<string>())
   const { alEnviar, enviando, error, limpiar } = useEnvio(
     async (_previo, datos) => {
-      const archivo = datos.get('archivo')
-      if (!(archivo instanceof File) || archivo.size < 1) return { ok: false, error: 'Elige la ficha técnica: PDF, JPG o PNG.' }
-      return subirAdjunto(ordenId, archivo, 'FICHA_VEHICULO')
+      const elegidos = ORDEN_DE_PARTES.flatMap((parte) =>
+        datos
+          .getAll(parte)
+          .filter((a): a is File => a instanceof File && a.name !== '')
+          .map((archivo) => ({ parte, archivo, huella: `${parte}|${archivo.name}|${archivo.size}|${archivo.lastModified}` })),
+      )
+      try {
+        if (elegidos.length === 0) return { ok: false, error: 'Elige al menos un archivo: las medidas generales o las vistas.' }
+        // El tope es por parte, como lo dice cada campo.
+        const pasada = ORDEN_DE_PARTES.find((parte) => elegidos.filter((e) => e.parte === parte).length > MAXIMO_FICHAS)
+        if (pasada) {
+          const son = elegidos.filter((e) => e.parte === pasada).length
+          return {
+            ok: false,
+            error: `Son ${son} archivos de ${PARTES_DE_FICHA[pasada].falta} y el tope es ${MAXIMO_FICHAS} de una vez: adjúntalos en dos envíos.`,
+          }
+        }
+        const listos: string[] = []
+        // Los que ya estaban anotados (mismo nombre y tamaño, por la misma persona) y no se repitieron.
+        const yaEstaban: string[] = []
+        let copiaSinConfirmar = false
+        for (const [i, e] of elegidos.entries()) {
+          const nombre = `«${e.archivo.name}»`
+          if (quedaron.current.has(e.huella)) {
+            listos.push(nombre)
+            continue
+          }
+          const id = ids.current.get(e.huella) ?? crypto.randomUUID()
+          ids.current.set(e.huella, id)
+          setEstado(elegidos.length > 1 ? `Subiendo ${i + 1} de ${elegidos.length}: ${e.archivo.name}` : `Subiendo ${e.archivo.name}`)
+          const subir = () => subirParteDeFicha(ordenId, e.archivo, e.parte, id, i === elegidos.length - 1)
+          const r = listos.length + yaEstaban.length === 0 ? await subir() : await pasoTrasLoQueQuedo(subir)
+          if (!r.ok && !yaEntroLaPrimeraVez(r.error)) {
+            const duda = pudoHaberEntrado(r.error)
+            const este = duda ? `No llegó la respuesta de ${nombre}: no se sabe si quedó.` : `${nombre} no subió: ${r.error}`
+            if (listos.length === 0 && elegidos.length === 1) return r
+            const yaQuedo =
+              (listos.length === 0 ? '' : ` ${listos.length === 1 ? 'Ya quedó' : 'Ya quedaron'} ${listos.join(', ')}.`) +
+              (yaEstaban.length === 0 ? '' : ` ${yaEstaban.join(', ')} ya ${yaEstaban.length === 1 ? 'estaba' : 'estaban'} en la ficha y no se ${yaEstaban.length === 1 ? 'repitió' : 'repitieron'}.`)
+            // Los que venían después no se llegaron a enviar: se dicen, para que nadie crea que subieron.
+            const sinEnviar = elegidos.slice(i + 1).map((x) => `«${x.archivo.name}»`).join(', ')
+            const noSeEnviaron = sinEnviar ? ` No se ${elegidos.length - i - 1 === 1 ? 'llegó a enviar' : 'llegaron a enviar'} ${sinEnviar}.` : ''
+            // El que quedó en duda no va entre «los que faltan»: elegirlo otra vez sin mirar lo repetiría.
+            const pendientes = elegidos.slice(duda ? i + 1 : i).map((x) => `«${x.archivo.name}»`).join(', ')
+            const enDuda = duda ? `De ${nombre} no se sabe si quedó: mira si ya está en la ficha de la OT antes de elegirlo otra vez.` : ''
+            // Los que quedaron se ven ya junto a la OT.
+            if (listos.length > 0) refrescarSiEsDeLaPestana(router)
+            return {
+              ok: false,
+              error: `${este}${yaQuedo}${noSeEnviaron} Vuelve a tocar «Adjuntar» sin cambiar lo elegido: los que ya quedaron no se repiten.`,
+              // Si ya se fue de la pantalla, lo elegido se perdió: que elija solo lo que falta.
+              arriba:
+                listos.length > 0 || duda ? `${enDuda}${yaQuedo}${pendientes ? ` Elige solo los que faltan: ${pendientes}.` : ''}`.trim() : undefined,
+            }
+          }
+          // El que ya estaba no se da por hecho ni se recuerda: si vuelven a tocar
+          // «Adjuntar», se pregunta otra vez y la respuesta es la misma, no «guardado».
+          if (r.ok && r.datos?.yaEstaba) {
+            yaEstaban.push(nombre)
+            copiaSinConfirmar ||= r.datos.copiaSinConfirmar
+            continue
+          }
+          quedaron.current.add(e.huella)
+          listos.push(nombre)
+        }
+        // El último pudo haber quedado en el intento de antes, y solo él repinta.
+        refrescarSiEsDeLaPestana(router)
+        // Alguno ya estaba y no se repitió: se dice y la ventana no se cierra. No es
+        // «guardado»: si era una versión corregida con el mismo nombre, tiene que
+        // quitar primero la anterior.
+        if (yaEstaban.length > 0) {
+          const nuevos = listos.length
+          return {
+            ok: false,
+            error: `${yaEstaban.join(', ')} ya ${yaEstaban.length === 1 ? 'estaba' : 'estaban'} en la ficha de esta OT, con el mismo nombre y tamaño: no se ${yaEstaban.length === 1 ? 'repitió' : 'repitieron'}.${
+              nuevos > 0 ? ` ${nuevos === 1 ? 'El otro archivo quedó guardado' : `Los otros ${nuevos} quedaron guardados`}.` : ''
+            } Si es una versión corregida, quita primero la anterior y adjúntala otra vez.${
+              copiaSinConfirmar ? ' No se pudo confirmar que la copia que se acaba de subir se retiró: avisa al administrador.' : ''
+            }`,
+          }
+        }
+        // Entraron todos: lo que se elija después es otro envío. Mientras no se sepa
+        // si un archivo quedó, su id se guarda —también al cerrar y volver a abrir—
+        // para que el mismo archivo vaya a la misma ruta y no entre dos veces.
+        ids.current = new Map()
+        quedaron.current = new Set()
+        return {
+          ok: true,
+          mensaje: elegidos.length === 1 ? 'Archivo de la ficha técnica guardado en la orden.' : `${elegidos.length} archivos de la ficha técnica guardados en la orden.`,
+        }
+      } finally {
+        setEstado(null)
+      }
     },
     () => setAbierta(false),
     { siSeVa: { que: 'la ficha técnica', enlace: 'Volver al código' } },
@@ -1063,6 +1181,10 @@ export function SubirFicha({ ordenId, numero }: { ordenId: string; numero: strin
         tamano="sm"
         onClick={() => {
           limpiar()
+          // Los ids no se renuevan al abrir: si del envío de antes no se supo si un
+          // archivo quedó, elegirlo otra vez va a la misma ruta y la base lo reconoce.
+          // Lo que sí se olvida es qué se dio por hecho: se vuelve a preguntar.
+          quedaron.current = new Set()
           setAbierta(true)
         }}
       >
@@ -1071,35 +1193,149 @@ export function SubirFicha({ ordenId, numero }: { ordenId: string; numero: strin
       </Boton>
       <Ventana
         abierta={abierta}
-        alCerrar={() => setAbierta(false)}
+        // Con archivos en camino no se cierra: lo que no subió se dice aquí, y cerrada no lo leería nadie.
+        alCerrar={() => {
+          if (!enviando) setAbierta(false)
+        }}
         titulo={`Ficha técnica · OT ${numero}`}
-        descripcion="La del camión o tracto que llega para la unidad: en PDF o en foto. Queda junto a la OT."
+        descripcion={
+          !faltan
+            ? 'Esta OT ya tiene las medidas generales y las vistas. Puedes sumar otro archivo.'
+            : completaEn
+              ? `La ficha de la unidad ya está completa en la OT ${completaEn}. Puedes adjuntarla también en esta.`
+              : `A esta OT le faltan ${faltan}. Son para hacer los logos y los trámites.`
+        }
         ancho="sm"
       >
         <form onSubmit={alEnviar} className="space-y-4">
-          <Campo etiqueta="Ficha técnica" htmlFor={`ficha-${ordenId}`} requerido>
-            <ElegirArchivo id={`ficha-${ordenId}`} name="archivo" accept={ACEPTA_FICHA} hastaMb={MAXIMO_ADJUNTO_MB} required disabled={enviando} />
-          </Campo>
-          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Adjuntar" />
+          <p className="text-xs text-texto-suave">En PDF o en foto (JPG o PNG). Puedes elegir varios archivos en cada parte.</p>
+          {ORDEN_DE_PARTES.map((parte) => (
+            <Campo
+              key={parte}
+              etiqueta={PARTES_DE_FICHA[parte].etiqueta}
+              htmlFor={`ficha-${parte}-${ordenId}`}
+              ayuda={PARTES_DE_FICHA[parte].lleva}
+              ayudaEnIcono={false}
+            >
+              <ElegirArchivos
+                id={`ficha-${parte}-${ordenId}`}
+                name={parte}
+                texto={parte === 'MEDIDAS' ? 'Elegir los archivos de las medidas' : 'Elegir los archivos de las vistas'}
+                accept={ACEPTA_FICHA}
+                hastaMb={MAXIMO_ADJUNTO_MB}
+                hasta={MAXIMO_FICHAS}
+                disabled={enviando}
+                // Lo que decía el envío de antes ya no vale para lo que se elige ahora.
+                alElegir={limpiar}
+              />
+            </Campo>
+          ))}
+          <PieDeVentana
+            error={error}
+            enviando={enviando}
+            alCancelar={() => {
+              if (!enviando) setAbierta(false)
+            }}
+            texto="Adjuntar"
+          />
         </form>
+        {/* Fuera del formulario y siempre montada: así se anuncia cada archivo. */}
+        <p aria-live="polite" className={enviando ? 'mt-2 text-sm text-texto-suave wrap-anywhere' : 'sr-only'}>
+          {enviando ? `${estado ?? 'Subiendo…'} Espera a que termine para cerrar.` : null}
+        </p>
       </Ventana>
     </>
   )
 }
 
-export function QuitarFicha({ id, ordenId, nombre }: { id: string; ordenId: string; nombre: string }) {
+const FICHA_QUITADA = 'mw:ficha-quitada'
+
+/**
+ * El grupo «Ficha técnica» de una OT. Al quitar un archivo, su tacho se va con
+ * él: el foco vuelve al grupo cuando la lista ya se repintó, y se dice qué se
+ * quitó (antes caía al cuerpo de la página y nadie lo anunciaba).
+ */
+export function GrupoDeFicha({
+  ordenId,
+  etiqueta,
+  archivos,
+  children,
+}: {
+  ordenId: string
+  etiqueta: string
+  archivos: number
+  children: React.ReactNode
+}) {
+  const grupo = useRef<HTMLDivElement>(null)
+  const porEnfocar = useRef(false)
+  const [aviso, setAviso] = useState('')
+  useEffect(() => {
+    const alQuitar = (e: Event) => {
+      const d = (e as CustomEvent<{ ordenId: string; texto: string }>).detail
+      if (d?.ordenId !== ordenId) return
+      porEnfocar.current = true
+      setAviso(d.texto)
+    }
+    window.addEventListener(FICHA_QUITADA, alQuitar)
+    return () => window.removeEventListener(FICHA_QUITADA, alQuitar)
+  }, [ordenId])
+  useEffect(() => {
+    if (!porEnfocar.current) return
+    porEnfocar.current = false
+    grupo.current?.focus()
+  }, [archivos])
+  return (
+    <div
+      ref={grupo}
+      tabIndex={-1}
+      role="group"
+      aria-label={etiqueta}
+      className="space-y-1.5 rounded-[var(--radius-base)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-acento"
+    >
+      {children}
+      <p role="status" className="sr-only">
+        {aviso}
+      </p>
+    </div>
+  )
+}
+
+export function QuitarFicha({
+  id,
+  ordenId,
+  nombre,
+  parte,
+  unico,
+}: {
+  id: string
+  ordenId: string
+  nombre: string
+  parte: string | null
+  /** Es el único archivo de su parte: al quitarlo, la parte vuelve a faltar. */
+  unico: boolean
+}) {
+  const deQue = esParteDeFicha(parte) ? PARTES_DE_FICHA[parte].falta : 'la ficha técnica'
   const [abierta, setAbierta] = useState(false)
-  const { ejecutar, enviando, error } = useAccion(quitarAdjunto, () => setAbierta(false))
+  const { ejecutar, enviando, error } = useAccion(quitarAdjunto, () => {
+    setAbierta(false)
+    window.dispatchEvent(
+      new CustomEvent(FICHA_QUITADA, { detail: { ordenId, texto: `Se quitó «${nombre}» de ${deQue}.${unico ? ` A esta OT le faltan ${deQue}.` : ''}` } }),
+    )
+  })
   return (
     <>
-      <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar la ficha ${nombre}`}>
+      <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar «${nombre}» de ${deQue}`}>
         <Trash2 aria-hidden className="size-4" />
       </Boton>
       <ConfirmarAccion
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
-        titulo="Quitar la ficha técnica"
-        detalle={`«${nombre}» sale de la OT. Si te equivocaste de archivo, adjunta el correcto después.`}
+        titulo="Quitar un archivo de la ficha técnica"
+        detalle={`${
+          unico
+            ? `«${nombre}» es el único archivo de ${deQue} de esta OT: al quitarlo, a esta OT le vuelven a faltar ${deQue}.`
+            : `«${nombre}» sale de ${deQue} de esta OT.`
+        } Si te equivocaste de archivo, adjunta el correcto después.`}
         trabajando={enviando}
         error={error}
         alConfirmar={() => {

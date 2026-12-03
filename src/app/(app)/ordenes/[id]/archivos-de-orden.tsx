@@ -1,6 +1,7 @@
 'use client'
 
 import { FileSpreadsheet, FileText, RefreshCw, Trash2, Truck } from 'lucide-react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react'
 
@@ -11,6 +12,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { subirAdjunto, MAXIMO_ADJUNTO_MB } from '@/lib/adjuntos'
 import { decirElRechazoSiSeFue, type DeFormulario, laPestanaEsDeOtraCuenta, mientrasSeEnvia, OtraCuentaEnLaPestana, partida, refrescarSiEsDeLaPestana, type SiSeVa, useEnvio, useFormularioMontado, yaSeResolvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
+import { etiquetaDeFicha, loQueFaltaDeLaFicha, ORDEN_DE_PARTES } from '@/lib/dominio/ficha-tecnica'
 import { fechaHora } from '@/lib/format'
 import { NO_QUEDO_SIN_RESPUESTA } from '@/lib/subida-privada'
 
@@ -25,6 +27,8 @@ const SI_SE_VA: SiSeVa = { que: 'el PDF de la orden', enlace: 'Volver a la orden
 export type AdjuntoEnPantalla = {
   id: string
   tipo: 'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO'
+  /** Solo en la ficha técnica: MEDIDAS o VISTAS. */
+  parte?: string | null
   nombre_archivo: string
   tamano_bytes: number | null
   creado_en: string
@@ -56,6 +60,7 @@ export function ArchivosDeOrden({
   adjuntos,
   puedeSubir,
   tienePdf,
+  fichaEnOtra = null,
   children,
 }: {
   ordenId: string
@@ -63,6 +68,8 @@ export function ArchivosDeOrden({
   puedeSubir: boolean
   /** Si la orden ya tiene su PDF, aunque este puesto no lo abra (`orden_tiene_pdf`). */
   tienePdf: boolean
+  /** Otra OT de la misma unidad que ya tiene la ficha técnica completa: la ficha es de la unidad. */
+  fichaEnOtra?: { id: string; numero: string } | null
   children?: ReactNode
 }) {
   const router = useRouter()
@@ -105,7 +112,13 @@ export function ArchivosDeOrden({
     : []
   // Primero el PDF de la orden, el vigente arriba; el Excel del cronograma, que
   // se guarda después, quedaba encima en la tarjeta que se llama «Orden de trabajo».
-  const lista = [...pdfs].sort((a, b) => b.creado_en.localeCompare(a.creado_en)).concat(adjuntos.filter((a) => a.tipo !== 'ORDEN'))
+  // La ficha técnica va junta y por parte: primero las medidas generales, después las vistas.
+  const fichas = ORDEN_DE_PARTES.flatMap((parte) => adjuntos.filter((a) => a.tipo === 'FICHA_VEHICULO' && a.parte === parte))
+  const faltaDeLaFicha = loQueFaltaDeLaFicha(fichas.map((a) => a.parte))
+  const lista = [...pdfs]
+    .sort((a, b) => b.creado_en.localeCompare(a.creado_en))
+    .concat(adjuntos.filter((a) => a.tipo !== 'ORDEN' && !fichas.includes(a)))
+    .concat(fichas)
 
   // El foco no se pierde al abrir o cerrar el campo: va al campo al abrirlo y
   // vuelve a «Cambiar el PDF» al cerrarlo o al terminar la subida.
@@ -186,7 +199,7 @@ export function ArchivosDeOrden({
     <Tarjeta>
       <TarjetaCabecera
         titulo="Orden de trabajo"
-        ayuda="El PDF de la orden para tenerlo a mano en el taller, y lo que alguien encontró mal en ella."
+        ayuda="El PDF de la orden para tenerlo a mano en el taller, y lo que alguien encontró mal en ella. La ficha técnica de la unidad (medidas generales y vistas) la adjunta Diseño desde el código interno."
         acciones={
           sube &&
           !pide && (
@@ -231,6 +244,28 @@ export function ArchivosDeOrden({
               ))}
             </ul>
           )}
+          {/* Quien abre la orden ve aquí si la ficha de la unidad está completa, o en qué otra OT está. */}
+          <p
+            className="mt-2 text-xs text-texto-suave"
+            data-estado-de-la-ficha={faltaDeLaFicha === null ? 'completa' : fichaEnOtra ? 'en-otra' : 'falta'}
+          >
+            Ficha técnica de la unidad:{' '}
+            {faltaDeLaFicha === null ? (
+              'medidas generales y vistas adjuntas.'
+            ) : fichaEnOtra ? (
+              <>
+                está completa en la{' '}
+                <Link href={`/ordenes/${fichaEnOtra.id}`} className="text-acento hover:underline">
+                  OT {fichaEnOtra.numero}
+                </Link>
+                .
+              </>
+            ) : fichas.length === 0 ? (
+              'Diseño todavía no la adjunta.'
+            ) : (
+              `faltan ${faltaDeLaFicha}.`
+            )}
+          </p>
         </div>
         {pide && (
           <div className="space-y-1.5">
@@ -353,7 +388,7 @@ function FilaAdjunto({
             <p className="truncate text-sm font-medium text-texto">{a.nombre_archivo}</p>
           )}
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-texto-suave">
-            {[a.tipo === 'CRONOGRAMA' ? 'Cronograma' : a.tipo === 'FICHA_VEHICULO' ? 'Ficha técnica del vehículo' : 'Orden de trabajo', tamano(a.tamano_bytes)]
+            {[a.tipo === 'CRONOGRAMA' ? 'Cronograma' : a.tipo === 'FICHA_VEHICULO' ? etiquetaDeFicha(a.parte) : 'Orden de trabajo', tamano(a.tamano_bytes)]
               .filter(Boolean)
               .join(' · ')}
             {/* Con la hora: dos PDF del mismo día se veían iguales. Entera, sin partir «p. m.». */}
