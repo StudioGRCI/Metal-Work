@@ -977,6 +977,16 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       return new Set((data ?? []).map((l) => l.orden_compra_id)).size
     },
   })
+  // Almacén: el material que Logística dio de alta porque no estaba en el catálogo y falta revisar.
+  if (puede(perfil, 'almacen.recibir')) tareas.push({
+    clave: 'materiales_por_revisar', ruta: '/almacen/kardex#materiales-por-revisar', tono: 'aviso',
+    texto: n => plural(n, 'material nuevo de Logística por revisar', 'materiales nuevos de Logística por revisar'),
+    contar: async () => {
+      const { data, error } = await supabase.rpc('materiales_por_revisar')
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      return (data ?? []).length
+    },
+  })
   if (puede(perfil, 'almacen.despachar')) tareas.push({
     clave: 'salidas_por_cerrar', ruta: '/almacen/kardex', tono: 'aviso',
     texto: n => plural(n, 'salida espera su formato firmado', 'salidas esperan su formato firmado'),

@@ -26,6 +26,8 @@ import { NO_QUEDO_SIN_RESPUESTA, NO_SE_CONFIRMO, esOtroArchivoEnLaRuta, subirArc
 
 import { SelectorProveedor } from '../selector-proveedor'
 import { emitirCompraDeInsumos, emitirCompraDirecta } from './acciones'
+import type { MaterialDadoDeAlta } from './acciones-material'
+import { type CatalogosDeAlta, fraseDeLaOrden, VentanaMaterialNuevo } from './nuevo-material'
 import { AvisoFacturaDeLaOrden, CamposDeLaFactura, faltaEnLaFactura, useDatosDeFactura, useDetectorDeFactura } from './detector-oc'
 
 /**
@@ -120,12 +122,15 @@ export function NuevaCompraDirecta({
   materiales,
   codigos,
   puedeRegistrarProveedor,
+  altaDeMaterial = null,
 }: {
   proveedores: ProveedorParaCompra[]
   materiales: MaterialParaConteo[]
   /** Para el buscador de código interno; `null` si la lista no se pudo leer. */
   codigos: CodigoParaElegir[] | null
   puedeRegistrarProveedor: boolean
+  /** Categorías y unidades para dar de alta el material que falta; `null` si quien compra no puede darlo de alta. */
+  altaDeMaterial?: CatalogosDeAlta | null
 }) {
   const [abierta, setAbierta] = useState(false)
   // Cada apertura monta el formulario de cero; los ids, no (`useIdsDeLaCompra`).
@@ -168,6 +173,7 @@ export function NuevaCompraDirecta({
             materiales={materiales}
             codigos={codigos}
             puedeRegistrarProveedor={puedeRegistrarProveedor}
+            altaDeMaterial={altaDeMaterial}
             alTerminar={(emitida) => {
               setAbierta(false)
               ids.otros()
@@ -192,6 +198,7 @@ export function GenerarCompraDeInsumos({
   proveedores,
   materiales,
   puedeRegistrarProveedor,
+  altaDeMaterial = null,
   alEmitir,
 }: {
   /** El grupo de «Por comprar»: el envío pendiente de uno no lo toma la ventana de otro. */
@@ -200,6 +207,8 @@ export function GenerarCompraDeInsumos({
   proveedores: ProveedorParaCompra[]
   materiales: MaterialParaConteo[]
   puedeRegistrarProveedor: boolean
+  /** Categorías y unidades para dar de alta el material que falta; `null` si quien compra no puede darlo de alta. */
+  altaDeMaterial?: CatalogosDeAlta | null
   /** Al emitirla: la lista desmarca lo que ya va en la orden. */
   alEmitir: (emitida: Emitida) => void
 }) {
@@ -244,6 +253,7 @@ export function GenerarCompraDeInsumos({
             proveedores={proveedores}
             materiales={materiales}
             puedeRegistrarProveedor={puedeRegistrarProveedor}
+            altaDeMaterial={altaDeMaterial}
             alTerminar={(emitida) => {
               setAbierta(false)
               ids.otros()
@@ -295,6 +305,7 @@ function FormularioCompraDirecta({
   materiales,
   codigos = null,
   puedeRegistrarProveedor,
+  altaDeMaterial = null,
   alTerminar,
 }: {
   ids: ReturnType<typeof useIdsDeLaCompra>
@@ -306,6 +317,7 @@ function FormularioCompraDirecta({
   /** La lista del código interno de la directa; la de insumos lleva el de cada RQ. */
   codigos?: CodigoParaElegir[] | null
   puedeRegistrarProveedor: boolean
+  altaDeMaterial?: CatalogosDeAlta | null
   alTerminar: (emitida: Emitida) => void
 }) {
   // Un reintento manda los mismos y la base devuelve la misma orden y el mismo
@@ -330,11 +342,39 @@ function FormularioCompraDirecta({
     return [...vistos.values()]
   }, [insumos])
 
+  // Los materiales que se dieron de alta con la ventana abierta: la lista de la
+  // pantalla no los trae hasta que se ponga al día, y la línea tiene que poder elegirlos.
+  const [nuevos, setNuevos] = useState<MaterialParaConteo[]>([])
+  // La línea que pidió el alta (queda con el material elegido) y la apertura de la ventana.
+  const [altaPara, setAltaPara] = useState<string | null>(null)
+  // Lo que se buscó en la lista sin encontrarlo: ya viene escrito en «Nombre».
+  const [sugeridoAlta, setSugeridoAlta] = useState('')
+  const [vezAlta, setVezAlta] = useState(0)
+  const [avisoAlta, setAvisoAlta] = useState<string | null>(null)
+  const catalogo = useMemo(() => {
+    const vistos = new Set(materiales.map((m) => m.id))
+    return [...materiales, ...nuevos.filter((n) => !vistos.has(n.id))]
+  }, [materiales, nuevos])
   const opcionesMaterial = useMemo(
-    () => materiales.map((m) => ({ valor: m.id, etiqueta: m.descripcion, detalle: [m.codigo, m.unidad].filter(Boolean).join(' · ') })),
-    [materiales],
+    () => catalogo.map((m) => ({ valor: m.id, etiqueta: m.descripcion, detalle: [m.codigo, m.unidad].filter(Boolean).join(' · ') })),
+    [catalogo],
   )
-  const unidadDe = useMemo(() => new Map(materiales.map((m) => [m.id, m.unidad])), [materiales])
+  const unidadDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.unidad])), [catalogo])
+  function pedirAlta(clave: string, texto: string) {
+    setAvisoAlta(null)
+    setSugeridoAlta(texto)
+    setAltaPara(clave)
+    setVezAlta((v) => v + 1)
+  }
+  function materialDadoDeAlta(m: MaterialDadoDeAlta) {
+    setNuevos((n) => [...n.filter((x) => x.id !== m.id), { id: m.id, descripcion: m.descripcion, codigo: m.codigo, unidad: m.unidad }])
+    // Queda elegido en la línea que lo pidió, salvo que otra ya lo lleve.
+    const clave = altaPara
+    const quedoElegido = Boolean(clave) && !lineas.some((x) => x.material_id === m.id)
+    if (clave && quedoElegido) setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, material_id: m.id } : l)))
+    setAltaPara(null)
+    setAvisoAlta(fraseDeLaOrden(m, quedoElegido))
+  }
   // La misma cuenta de la base (`montos_de_compras`): la línea escrita con IGV
   // parte de lo que cobra el proveedor, y el total es el de su factura.
   const montos = montosCompra(
@@ -453,6 +493,7 @@ function FormularioCompraDirecta({
   useCursorAlRechazo(enviando, error, () => (/ está vací|debe ser un PDF/.test(error ?? '') ? campoFactura.current : null))
 
   return (
+    <>
     <form onSubmit={alEnviar} className="space-y-4">
         <input type="hidden" name="operacion_id" value={id} />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -561,6 +602,7 @@ function FormularioCompraDirecta({
                   marcador="Elige del catálogo…"
                   marcadorBusqueda="Nombre o código…"
                   opciones={opcionesMaterial.filter((o) => o.valor === l.material_id || !lineas.some((x) => x.material_id === o.valor))}
+                  alNoEncontrar={altaDeMaterial ? { etiqueta: 'Darlo de alta', alElegir: (texto) => pedirAlta(l.clave, texto) } : undefined}
                 />
               </Campo>
               <Campo etiqueta={`Cantidad${unidadDe.get(l.material_id) ? ` (${unidadDe.get(l.material_id)})` : ''}`} htmlFor={`ocd-cant-${l.clave}`}>
@@ -598,6 +640,18 @@ function FormularioCompraDirecta({
                 <Trash2 aria-hidden className="size-4" />
               </Boton>
               <ImporteDeLaLinea linea={l} conFactura={conFactura} divisa={divisa} />
+              {altaDeMaterial && !l.material_id && (
+                <div className="sm:col-span-4">
+                  <button
+                    type="button"
+                    onClick={() => pedirAlta(l.clave, '')}
+                    className="inline-flex min-h-11 items-center gap-1 text-left text-xs font-medium text-acento underline-offset-2 hover:underline sm:min-h-0"
+                  >
+                    <Plus aria-hidden className="size-3.5" />
+                    ¿No está en el catálogo? Darlo de alta
+                  </button>
+                </div>
+              )}
               {l.insumos.length > 0 && (
                 <ul className="space-y-0.5 text-xs text-texto-suave sm:col-span-4">
                   {l.insumos.map((x) => (
@@ -650,7 +704,15 @@ function FormularioCompraDirecta({
               )}
             </p>
           </div>
-          {materiales.length === 0 && <p className="text-sm text-texto-suave">El catálogo de Almacén está vacío: Almacén da de alta los materiales.</p>}
+          {/* Siempre montado: el aviso que nace ya con su texto no se anuncia. */}
+          <p role="status" className={avisoAlta ? 'text-xs text-exito' : 'sr-only'}>
+            {avisoAlta}
+          </p>
+          {catalogo.length === 0 && (
+            <p className="text-sm text-texto-suave">
+              {altaDeMaterial ? 'El catálogo está vacío: da de alta el primer material con «Darlo de alta».' : 'El catálogo de Almacén está vacío: Almacén da de alta los materiales.'}
+            </p>
+          )}
         </fieldset>
 
         <Campo
@@ -699,6 +761,17 @@ function FormularioCompraDirecta({
 
         <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de compra" disabled={!proveedorId || !listas} />
       </form>
+      {altaDeMaterial && (
+        <VentanaMaterialNuevo
+          abierta={altaPara !== null}
+          alCerrar={() => setAltaPara(null)}
+          vez={vezAlta}
+          catalogos={altaDeMaterial}
+          sugerido={sugeridoAlta}
+          alCrear={materialDadoDeAlta}
+        />
+      )}
+    </>
   )
 }
 
