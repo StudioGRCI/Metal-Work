@@ -1,7 +1,7 @@
 'use client'
 
 import { FileUp, Pencil, Truck } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { SubirDocumentoCompra } from '@/app/(app)/materiales/atencion/subir-documento-compra'
 import { PrecioConOSinIgv, problemaDelPrecio } from '@/components/compras/precio-con-o-sin-igv'
@@ -212,19 +212,39 @@ function CorregirCompra({
     factura === conFactura || !lista.some((l) => l.recibida)
       ? ''
       : factura
-        ? 'Con factura el IGV se recupera: lo que ya entró al almacén queda con su precio como precio con IGV, y se paga igual.'
-        : 'Sin factura el IGV es costo: lo que ya entró al almacén queda con su precio con IGV como precio final, y se paga igual.'
+        ? 'Con factura el IGV se recupera: lo que ya entró al almacén toma su precio de ahora como precio con IGV, y eso se paga igual.'
+        : 'Sin factura el IGV es costo: lo que ya entró al almacén queda con su precio con IGV como precio final, y eso se paga igual.'
   const unidadDeMoneda = moneda === 'USD' ? 'USD' : 'PEN'
-  const notaDeLaRecibida = (l: LineaParaCorregir) => {
+  // Cada monto en una pieza: «(S/» y el número no se separan en el teléfono.
+  const monto = (valor: string | null) => <span className="whitespace-nowrap">{precioUnitario(valor, unidadDeMoneda)}</span>
+  const notaDeLaRecibida = (l: LineaParaCorregir): ReactNode => {
     if (factura === conFactura) return 'Entró al almacén: su cantidad y su precio quedaron en el kardex y no se corrigen aquí.'
+    // La base no mueve una línea sin precio (`fn_compra_sin_factura_precio_final`).
+    if (l.precio_unitario === null) return 'Entró al almacén sin precio: no cambia con el comprobante.'
     if (!factura) {
-      const final = l.precio_con_igv ?? precioConIgv(l.precio_unitario)
-      return `Entró al almacén: queda en ${precioUnitario(final, unidadDeMoneda)}, precio final, también en el kardex.`
+      return <>Entró al almacén: queda en {monto(l.precio_con_igv ?? precioConIgv(l.precio_unitario))}, precio final, también en el kardex.</>
     }
-    return `Entró al almacén: queda en ${precioUnitario(l.precio_unitario, unidadDeMoneda)} con IGV (${precioUnitario(
-      precioSinIgv(l.precio_unitario),
-      unidadDeMoneda,
-    )} sin IGV), también en el kardex.`
+    return (
+      <>
+        Entró al almacén: queda en {monto(l.precio_unitario)} con IGV ({monto(precioSinIgv(l.precio_unitario))} sin IGV), también en el
+        kardex.
+      </>
+    )
+  }
+  // Lo que no entró se corrige aquí, y cambiar el comprobante sí cambia lo que se paga por ello.
+  const notaDeLaPendiente = (l: LineaParaCorregir, v: ValorDeLinea): ReactNode => {
+    if (factura === conFactura || v.precio.trim() === '' || problemaDelPrecio(v.precio) !== null) return null
+    if (!factura) {
+      if (l.precio_con_igv !== null || l.precio_unitario === null || !mismoNumero(v.precio, l.precio_unitario)) return null
+      return (
+        <>
+          No entró todavía: sin factura {monto(v.precio)} es el precio final; con factura se pagaba {monto(precioConIgv(v.precio))} con IGV.
+          Si la boleta cobra eso, escríbelo.
+        </>
+      )
+    }
+    if (v.conIgv) return null
+    return 'No entró todavía: con factura este precio va sin IGV y se le suma el IGV. Si el proveedor cobra lo mismo, elige «Con IGV».'
   }
   // El precio se muestra como se escribió: con IGV si la línea lo guarda así.
   const inicial = (l: LineaParaCorregir): ValorDeLinea => ({
@@ -350,14 +370,18 @@ function CorregirCompra({
                 conIgv={v.conIgv}
                 // Lo que entró se muestra como está guardado; la nota de abajo dice con qué queda.
                 conFactura={l.recibida ? conFactura : factura}
+                // Si cambia el comprobante, de la línea que entró habla solo la nota de abajo.
+                sinEquivalencia={l.recibida && factura !== conFactura}
                 moneda={unidadDeMoneda}
                 alCambiar={(precio) => poner({ precio })}
                 alCambiarIgv={(conIgv) => poner({ conIgv })}
                 disabled={l.recibida}
               />
               </div>
-              {l.recibida && (
+              {l.recibida ? (
                 <p className={factura === conFactura ? 'text-xs text-texto-suave' : 'text-xs text-aviso'}>{notaDeLaRecibida(l)}</p>
+              ) : (
+                notaDeLaPendiente(l, v) && <p className="text-xs text-aviso">{notaDeLaPendiente(l, v)}</p>
               )}
             </div>
           )
