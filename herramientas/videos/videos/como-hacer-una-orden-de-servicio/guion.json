@@ -1,0 +1,121 @@
+{
+  "id": "como-hacer-una-orden-de-servicio",
+  "tarea": "Cómo hacer una orden de servicio",
+  "puesto": "Logística",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Órdenes de servicio, orden de servicio, Logística, Gerencia, Contabilidad, proveedor, padrón, código interno, costeo, IGV, detracción, Emitir.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Encarga el trabajo de un tercero **con orden y con número**",
+      "frases": ["Encarga el trabajo de un tercero con su orden y su número, no de palabra."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El trabajo se encargaba de palabra", "Su costo no llegaba a la unidad"],
+      "ahora": { "captura": "07-emitida", "resalte": "orden", "puntos": ["Cada servicio tiene su número", "Su costo va a la unidad"] },
+      "frases": [
+        "Antes, el trabajo se encargaba de palabra, y su costo no llegaba a la unidad.",
+        "Ahora cada servicio tiene su número, y su costo va a la unidad que lo usó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Nueva orden de servicio»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "nueva", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Órdenes de servicio.",
+        "Toca Nueva orden de servicio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el proveedor y escribe qué se hace",
+      "tomas": [
+        { "captura": "02-proveedor", "resalte": "proveedor" },
+        { "captura": "02-proveedor", "resalte": "descripcion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Elige el proveedor de tu padrón.",
+        "Escribe qué trabajo hace, con el detalle que evita discusiones después."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el código interno",
+      "tomas": [
+        { "captura": "03-codigo", "resalte": "codigo" },
+        { "captura": "03-codigo", "resalte": "area", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Pon el código interno de la unidad, así el costo del servicio llega a su costeo.",
+        "Si lo pidió un área, márcala."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el monto, la entrega y el pago",
+      "tomas": [
+        { "captura": "04-monto", "resalte": "monto" },
+        { "captura": "04-monto", "resalte": ["entrega", "pago"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Pon el monto sin IGV,",
+        "la fecha de entrega y cómo se paga."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige la detracción",
+      "tomas": [
+        { "captura": "05-detraccion", "resalte": "detraccion" },
+        { "captura": "05-detraccion", "resalte": "calculo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Elige el tipo de servicio para la detracción.",
+        "El sistema calcula cuánto se deposita; si dudas, Contabilidad lo corrige después."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Emitir orden de servicio»",
+      "tomas": [
+        { "captura": "06-emitir", "resalte": "emitir" },
+        { "captura": "07-emitida", "resalte": "numero", "desdeFrase": 1 },
+        { "captura": "07-emitida", "resalte": "tiene", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Toca Emitir orden de servicio.",
+        "El sistema le pone su número.",
+        "Gerencia la aprueba antes de que el proveedor empiece."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El costo llega a su unidad", "Nadie empieza sin aprobación"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque el costo del tercero llega a la unidad que lo usó,",
+        "y ningún proveedor empieza sin aprobación.",
+        "El sistema te guía; tú decides a quién encargarle el trabajo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Proveedor y trabajo claros", "Código, monto y detracción", "Emite y espera a Gerencia"],
+      "frases": [
+        "En resumen.",
+        "Uno: elige el proveedor y describe el trabajo.",
+        "Dos: pon el código, el monto y la detracción.",
+        "Tres: emite la orden y espera la aprobación de Gerencia."
+      ]
+    }
+  ]
+}
