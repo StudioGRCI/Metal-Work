@@ -55,20 +55,20 @@ declare
 begin
   for v in
     select * from (values
-      ('public.total_orden_compra(uuid)', array['e2747ac218ef7f73f3a13f1eb96c4de8', '783089e5034a62fc284b58efb9ca947b']),
-      ('public.emitir_compra_directa(uuid,uuid,text,text,jsonb,date,text,integer,text)', array['d2a9899dc64e60fa447ddad9069ce38a', '4d23cb1e472b6ab139cef4109ddc2d7a']),
-      ('public.emitir_compra_directa(uuid,uuid,text,text,jsonb,date,text,integer,text,boolean,text)', array['08913b4593574875f1d5a4b2b65e72fb', '97c6c259b7ab4d7482490a844d006cbd']),
-      ('public.emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)', array['d06f4a869e8f4ff6841f8e051c7416f1', '2567464fedc4435d7ada1937f77fb5ed']),
-      ('public.corregir_orden_compra(uuid,uuid,text,text,text,jsonb)', array['c65b4c4244f549d59a2da65ead49c895', '756887a14f408d3743d4c6efb62604b6']),
-      ('public.fijar_precio_compra_material(uuid,numeric)', array['c0956798afceaf6521f35c9129c75ef1', 'a3f5175fa07e3784cfd264a22419364c']),
-      ('public.valorizar_material(uuid,uuid,numeric,text,text)', array['28cf796f291de1b256bf4a9bbdf7daf4', '72e6d723960fd76b626d640e5c83931c']),
-      ('public.anular_orden_compra(uuid,text)', array['3948ec8789b8fcb40d7397f6dc957d0d', '225007b260104c0e6fd3c52a747dc2e7']),
-      ('public.rechazar_compra(uuid,text)', array['3e9faedd26a295fac0d12f699c4d7e38', '094bdfe925a5b26a1c73e10e0229aae5']),
-      ('public.documentos_por_aprobar()', array['cb14cc5d9e5abb06e6470ee2c3f76d49', '66207748c6c993c3299eeb1a8b6916a8', '6ebac6b409ce8fd32e818bd621cfc08b']),
-      ('public.crear_compra_agrupada(uuid,text,text,jsonb,date,text,integer,text)', array['26e67ba9bf217a77e1d143a59d8e7292', '8941e08cbd2eda524dc37679532d5c55']),
-      ('public.emitir_compra_agrupada(uuid,uuid,text,jsonb,date,text,integer,text,boolean,text)', array['4e5e2e77363f61f4cc53328b7062c5c0', 'd1712ddeaf32ab1f1b65a54cb90f80ef']),
-      ('public.fn_compra_pagada_total_fijo()', array['4711771d1aa0e06389df4e53349473ec', '2590de35d6fa6c9299a3ec8a4c9da989']),
-      ('public.fn_compra_con_partes_total()', array['b7ee02e524a6fa15c9edc1964e83da90', '35bc6dff458348085eb74765e36cee68'])
+      ('public.total_orden_compra(uuid)', array['e2747ac218ef7f73f3a13f1eb96c4de8', '783089e5034a62fc284b58efb9ca947b', '7b0016d606f7d0944b60cfd6c0f81338']),
+      ('public.emitir_compra_directa(uuid,uuid,text,text,jsonb,date,text,integer,text)', array['d2a9899dc64e60fa447ddad9069ce38a', '4d23cb1e472b6ab139cef4109ddc2d7a', '0e45fbb5f97ef5c1ab29052955d95be8']),
+      ('public.emitir_compra_directa(uuid,uuid,text,text,jsonb,date,text,integer,text,boolean,text)', array['08913b4593574875f1d5a4b2b65e72fb', '97c6c259b7ab4d7482490a844d006cbd', '6250827354b24b26c0bd77628264e896']),
+      ('public.emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)', array['d06f4a869e8f4ff6841f8e051c7416f1', '2567464fedc4435d7ada1937f77fb5ed', '2567464fedc4435d7ada1937f77fb5ed']),
+      ('public.corregir_orden_compra(uuid,uuid,text,text,text,jsonb)', array['c65b4c4244f549d59a2da65ead49c895', '756887a14f408d3743d4c6efb62604b6', '756887a14f408d3743d4c6efb62604b6']),
+      ('public.fijar_precio_compra_material(uuid,numeric)', array['c0956798afceaf6521f35c9129c75ef1', 'a3f5175fa07e3784cfd264a22419364c', 'a3f5175fa07e3784cfd264a22419364c']),
+      ('public.valorizar_material(uuid,uuid,numeric,text,text)', array['28cf796f291de1b256bf4a9bbdf7daf4', '72e6d723960fd76b626d640e5c83931c', '72e6d723960fd76b626d640e5c83931c']),
+      ('public.anular_orden_compra(uuid,text)', array['3948ec8789b8fcb40d7397f6dc957d0d', '225007b260104c0e6fd3c52a747dc2e7', '225007b260104c0e6fd3c52a747dc2e7']),
+      ('public.rechazar_compra(uuid,text)', array['3e9faedd26a295fac0d12f699c4d7e38', '094bdfe925a5b26a1c73e10e0229aae5', '094bdfe925a5b26a1c73e10e0229aae5']),
+      ('public.documentos_por_aprobar()', array['cb14cc5d9e5abb06e6470ee2c3f76d49', '66207748c6c993c3299eeb1a8b6916a8', '6ebac6b409ce8fd32e818bd621cfc08b', '6ebac6b409ce8fd32e818bd621cfc08b']),
+      ('public.crear_compra_agrupada(uuid,text,text,jsonb,date,text,integer,text)', array['26e67ba9bf217a77e1d143a59d8e7292', '8941e08cbd2eda524dc37679532d5c55', 'b2b0cd6745f9200dfc3ff0183918f5e3']),
+      ('public.emitir_compra_agrupada(uuid,uuid,text,jsonb,date,text,integer,text,boolean,text)', array['4e5e2e77363f61f4cc53328b7062c5c0', 'd1712ddeaf32ab1f1b65a54cb90f80ef', '8fa09d1a941a98e065d08631b8b0ac78']),
+      ('public.fn_compra_pagada_total_fijo()', array['4711771d1aa0e06389df4e53349473ec', '2590de35d6fa6c9299a3ec8a4c9da989', '2f8474a71def9278dab0b7eef928796c']),
+      ('public.fn_compra_con_partes_total()', array['b7ee02e524a6fa15c9edc1964e83da90', '35bc6dff458348085eb74765e36cee68', 'd8498eb926190ba91eac0b31e0b197c1'])
     ) as t(firma, conocidos)
   loop
     select md5(replace(p.prosrc, E'\r', '')) into v_md5
@@ -291,7 +291,7 @@ create or replace function public.total_orden_compra(p_compra uuid)
  set search_path to 'public'
 as $function$
 begin
-  -- La cuenta vive en `montos_de_compras` (20261203500000): una sola para la
+  -- La cuenta vive en `montos_de_compras` (20261203510000): una sola para la
   -- pantalla, el PDF, Tesorería y Contabilidad.
   return (select m.total from public.montos_de_compras(array[p_compra]) m);
 end;
@@ -363,7 +363,7 @@ begin
     continue when current_setting('metalwork.anulando_oc', true) = v_compra::text;
     select public.nombre_de_oc(c.numero, c.referencia), c.moneda, c.con_factura into v_nombre, v_moneda, v_factura
       from public.ordenes_compra_materiales c where c.id = v_compra;
-    -- El total de la OC antes y después de este cambio (20261203500000). Se
+    -- El total de la OC antes y después de este cambio (20261203510000). Se
     -- compara el total y no el importe sin IGV de la línea: la línea escrita
     -- con IGV pesa por lo que cobra el proveedor, y mirando solo su importe el
     -- total de una OC pagada podía subir un céntimo sin que esto lo viera. El
@@ -426,7 +426,7 @@ declare
   v_partes numeric;
   v_oc     record;
 begin
-  -- El precio con IGV también mueve el total (20261203500000): pasar una línea
+  -- El precio con IGV también mueve el total (20261203510000): pasar una línea
   -- de 21.1864406780 sin IGV a 25.00 con IGV deja igual el precio sin IGV.
   if tg_op = 'UPDATE' and (new.orden_compra_id, new.cantidad, new.precio_unitario, new.precio_con_igv)
                           is not distinct from (old.orden_compra_id, old.cantidad, old.precio_unitario, old.precio_con_igv) then
@@ -507,7 +507,7 @@ begin
        and v_actual.referencia = coalesce(nullif(btrim(p_referencia), ''), v_actual.numero)
        and v_actual.fecha_estimada is not distinct from p_fecha and v_actual.condicion_pago = p_condicion
        and v_actual.dias_credito = p_dias and v_actual.moneda = p_moneda
-       -- El precio se compara como se escribió: con IGV o sin IGV (20261203500000).
+       -- El precio se compara como se escribió: con IGV o sin IGV (20261203510000).
        and (select jsonb_agg(jsonb_build_object('m', d.material_id, 'c', d.cantidad,
                                                 'p', coalesce(d.precio_con_igv, d.precio_unitario),
                                                 'i', d.precio_con_igv is not null) order by d.material_id)
@@ -523,7 +523,7 @@ begin
   if not v_proveedor.activo then
     raise exception 'El proveedor % está dado de baja. Reactívalo en Proveedores o elige otro.', v_proveedor.razon_social;
   end if;
-  -- El precio lleva hasta diez decimales, los del valor unitario de la factura electrónica (20261203500000).
+  -- El precio lleva hasta diez decimales, los del valor unitario de la factura electrónica (20261203510000).
   for v_linea in select * from jsonb_to_recordset(p_detalles) x(material_id uuid, cantidad numeric, precio numeric) loop
     if v_linea.material_id is null or v_linea.cantidad is null or v_linea.cantidad <= 0 or v_linea.cantidad <> round(v_linea.cantidad, 3)
        or v_linea.precio is null or v_linea.precio < 0 or v_linea.precio > 999999999
@@ -570,7 +570,7 @@ begin
     raise exception 'Esta orden de compra ya quedó registrada% la primera vez que la enviaste: recarga la pantalla para ver cómo quedó.',
       coalesce(' como ' || (select c.numero from public.ordenes_compra_materiales c where c.id = p_id), '');
   end if;
-  -- Sin factura no hay IGV que separar: el precio de cada línea es el final (20261203500000).
+  -- Sin factura no hay IGV que separar: el precio de cada línea es el final (20261203510000).
   if not p_con_factura and jsonb_typeof(p_detalles) = 'array' then
     p_detalles := coalesce((select jsonb_agg(case when jsonb_typeof(x) = 'object' then x - 'con_igv' else x end)
                               from jsonb_array_elements(p_detalles) x), '[]'::jsonb);
@@ -775,7 +775,7 @@ begin
    -- Con algo cambiado ya no es el mismo envío: el primero quedó y lo nuevo no se guarda.
    if v_actual.proveedor=btrim(p_proveedor) and v_actual.referencia=btrim(p_referencia)
    and v_actual.fecha_estimada is not distinct from p_fecha and v_actual.condicion_pago=p_condicion and v_actual.dias_credito=p_dias and v_actual.moneda=p_moneda
-   -- El precio se compara como se escribió: con IGV o sin IGV (20261203500000).
+   -- El precio se compara como se escribió: con IGV o sin IGV (20261203510000).
    and (select jsonb_agg(jsonb_build_object('id',d.requerimiento_detalle_id,'cantidad',d.cantidad,'precio',coalesce(d.precio_con_igv,d.precio_unitario),'con_igv',d.precio_con_igv is not null) order by d.requerimiento_detalle_id) from public.orden_compra_material_detalles d where d.orden_compra_id=p_id)
      =(select jsonb_agg(jsonb_build_object('id',x.id,'cantidad',x.cantidad,'precio',x.precio,'con_igv',coalesce(x.con_igv,false)) order by x.id) from jsonb_to_recordset(p_detalles) x(id uuid,cantidad numeric,precio numeric,con_igv boolean))
    then return p_id; end if;
@@ -784,7 +784,7 @@ begin
  end if;
  for v_linea in select * from jsonb_to_recordset(p_detalles) x(id uuid,cantidad numeric,precio numeric) order by id loop
    if v_linea.cantidad is null or v_linea.cantidad<=0 or v_linea.cantidad<>round(v_linea.cantidad,3)
-   -- El precio lleva hasta diez decimales, los del valor unitario de la factura electrónica (20261203500000).
+   -- El precio lleva hasta diez decimales, los del valor unitario de la factura electrónica (20261203510000).
    or v_linea.precio is null or v_linea.precio<0 or v_linea.precio>999999999 or v_linea.precio<>round(v_linea.precio,10)
    then raise exception 'Cada línea necesita cantidad y precio unitario válidos (el precio, con hasta diez decimales).'; end if;
    select d.requerimiento_id into v_req from public.requerimiento_material_detalles d join public.requerimientos_materiales r on r.id=d.requerimiento_id
@@ -822,7 +822,7 @@ begin
     raise exception 'Esta orden de compra ya quedó registrada% la primera vez que la enviaste: recarga la pantalla para ver cómo quedó.',
       coalesce(' como ' || (select c.numero from public.ordenes_compra_materiales c where c.id = p_id), '');
   end if;
-  -- Sin factura no hay IGV que separar: el precio de cada línea es el final (20261203500000).
+  -- Sin factura no hay IGV que separar: el precio de cada línea es el final (20261203510000).
   if not p_con_factura and jsonb_typeof(p_detalles) = 'array' then
     p_detalles := coalesce((select jsonb_agg(case when jsonb_typeof(x) = 'object' then x - 'con_igv' else x end)
                               from jsonb_array_elements(p_detalles) x), '[]'::jsonb);

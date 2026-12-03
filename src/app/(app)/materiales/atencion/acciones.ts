@@ -92,7 +92,7 @@ export async function registrarPrecioCompra(_previo: unknown, formulario: FormDa
   const perfil = await exigirSesion()
   if (!puede(perfil, 'compras.crear')) return { ok: false, error: 'No tienes permiso para registrar el precio del insumo.' }
   // El precio va como se escribió, con IGV o sin IGV y hasta diez decimales:
-  // la base saca el otro (migración 20261203500000).
+  // la base saca el otro (migración 20261203510000).
   const v = z.object({ detalle_id: z.guid(), precio: PRECIO_DE_COMPRA, con_igv: CON_IGV_DEL_FORMULARIO })
     .safeParse({ detalle_id: dato(formulario, 'detalle_id'), precio: dato(formulario, 'precio'), con_igv: dato(formulario, 'con_igv') || undefined })
   if (!v.success) return { ok: false, error: 'Indica el precio unitario, con punto decimal y hasta diez decimales.' }

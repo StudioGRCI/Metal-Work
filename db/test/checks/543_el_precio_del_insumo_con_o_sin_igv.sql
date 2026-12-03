@@ -1,5 +1,5 @@
 -- El precio del insumo se escribe con IGV o sin IGV, con hasta diez decimales
--- (migración 20261203500000). Con la cuenta de cada puesto —nunca ADMIN— y
+-- (migración 20261203510000). Con la cuenta de cada puesto —nunca ADMIN— y
 -- `set local role authenticated`. Termina en rollback.
 --
 -- Las cuentas están hechas a mano, no con la fórmula de la base:

@@ -6,7 +6,7 @@ import { precioValido } from '@/lib/dominio/compra-materiales'
  * El precio unitario de un insumo, como llega de un formulario. Viaja como
  * texto, tal como se escribió: con diez decimales, un número de JavaScript ya
  * no es exacto. La base lo guarda con todos sus decimales (migración
- * 20261203500000).
+ * 20261203510000).
  */
 export const PRECIO_DE_COMPRA = z
   .union([z.string(), z.number().transform(String)], { message: 'Indica el precio unitario de cada línea.' })

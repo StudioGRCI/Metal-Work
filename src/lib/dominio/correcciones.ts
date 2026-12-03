@@ -103,7 +103,7 @@ function deLaOrden(antes: Objeto, despues: Objeto, f: Formatos, moneda: 'PEN' | 
       salida.push(cambio(`Cantidad de ${nombre}`, f.cantidad(Number(p.cantidad)), f.cantidad(Number(l.cantidad))))
     }
     // El precio se dice como se escribió: con IGV si la línea lo guarda así
-    // (migración 20261203500000). Sin factura no hay IGV: el precio es el final.
+    // (migración 20261203510000). Sin factura no hay IGV: el precio es el final.
     const escrito = (linea: Objeto, lado: Objeto) => {
       const conIgv = lado.con_factura !== false && numero(linea.precio_con_igv) !== null
       return { conIgv, valor: numero(conIgv ? linea.precio_con_igv : linea.precio_unitario) }

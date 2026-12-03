@@ -135,7 +135,7 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
     }
   }
   // Subtotal y total de cada OC, de la misma cuenta que usan el PDF, Tesorería
-  // y Contabilidad (`montos_de_compras`, migración 20261203500000): con líneas
+  // y Contabilidad (`montos_de_compras`, migración 20261203510000): con líneas
   // escritas con IGV, el IGV ya no es el 18 % del monto redondeado. La rechazada
   // y la anulada soltaron sus líneas: su monto sale de las que guardaron, abajo.
   const montosDe = new Map<string, { subtotal: number; total: number }>()
@@ -159,7 +159,7 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
   // emite compras (Administración) las OC de un requerimiento cuyas líneas la
   // política le esconde si no ve requerimientos, y `montos_de_compras` lee con
   // los permisos de quien llama. Esa fila lleva el monto que da la lista, con
-  // el IGV de siempre, como antes de 20261203500000; lanzar un error aquí
+  // el IGV de siempre, como antes de 20261203510000; lanzar un error aquí
   // tumbaba la pantalla entera para ese puesto.
   const estadosPorCompra = new Map<string, string[]>()
   for (const fila of pendientes.data ?? []) {

@@ -1,6 +1,6 @@
 /**
  * Las cuentas de una orden de compra, iguales a las de la base
- * (`montos_de_compras`, migración 20261203500000). El precio de cada insumo se
+ * (`montos_de_compras`, migración 20261203510000). El precio de cada insumo se
  * escribe como lo da el proveedor: con IGV o sin IGV, con hasta diez decimales.
  *
  * - La línea escrita SIN IGV suma su importe (cantidad × precio, a dos
@@ -161,7 +161,7 @@ export function montosCompra(lineas: LineaDeCompra[], conFactura: boolean): Mont
 /**
  * Las líneas que guardó la OC al anularse o rechazarse (`lineas_anuladas`,
  * `lineas_rechazadas`), listas para `montosCompra`. Las guardadas antes de la
- * migración 20261203500000 no traen `precio_con_igv`: iban todas sin IGV.
+ * migración 20261203510000 no traen `precio_con_igv`: iban todas sin IGV.
  */
 export function lineasGuardadas(guardadas: unknown): LineaDeCompra[] {
   if (!Array.isArray(guardadas)) return []

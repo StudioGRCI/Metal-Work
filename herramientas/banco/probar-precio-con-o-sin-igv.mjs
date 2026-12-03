@@ -1,6 +1,6 @@
 /**
  * El precio del insumo se escribe con IGV o sin IGV, con hasta diez decimales
- * (migración 20261203500000). Clic real con la cuenta de cada puesto (nunca
+ * (migración 20261203510000). Clic real con la cuenta de cada puesto (nunca
  * ADMIN), en monitor (1440) y en teléfono (390), mirando la base después:
  *
  *   1. Logística, «Nueva OC directa»: un precio de once decimales se rechaza en

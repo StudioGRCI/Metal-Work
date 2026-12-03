@@ -27,7 +27,7 @@ export async function valorizarMaterial(_previo: unknown, formulario: FormData):
     operacion_id: z.guid(),
     material_id: z.guid(),
     // Como se escribió, con IGV o sin IGV y hasta diez decimales: el almacén se
-    // valoriza sin IGV y la base le quita el 18 % al que lo trae (20261203500000).
+    // valoriza sin IGV y la base le quita el 18 % al que lo trae (20261203510000).
     precio: PRECIO_DE_COMPRA,
     con_igv: CON_IGV_DEL_FORMULARIO,
     moneda: z.enum(['PEN', 'USD']),
