@@ -1,6 +1,7 @@
 'use client'
 
 import { FileSpreadsheet, FileText, RefreshCw, Trash2, Truck } from 'lucide-react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react'
 
@@ -59,6 +60,7 @@ export function ArchivosDeOrden({
   adjuntos,
   puedeSubir,
   tienePdf,
+  fichaEnOtra = null,
   children,
 }: {
   ordenId: string
@@ -66,6 +68,8 @@ export function ArchivosDeOrden({
   puedeSubir: boolean
   /** Si la orden ya tiene su PDF, aunque este puesto no lo abra (`orden_tiene_pdf`). */
   tienePdf: boolean
+  /** Otra OT de la misma unidad que ya tiene la ficha técnica completa: la ficha es de la unidad. */
+  fichaEnOtra?: { id: string; numero: string } | null
   children?: ReactNode
 }) {
   const router = useRouter()
@@ -240,14 +244,27 @@ export function ArchivosDeOrden({
               ))}
             </ul>
           )}
-          {/* Quien hace los logos o los trámites ve aquí si la ficha está completa. */}
-          <p className="mt-2 text-xs text-texto-suave" data-estado-de-la-ficha={faltaDeLaFicha ? 'falta' : 'completa'}>
+          {/* Quien abre la orden ve aquí si la ficha de la unidad está completa, o en qué otra OT está. */}
+          <p
+            className="mt-2 text-xs text-texto-suave"
+            data-estado-de-la-ficha={faltaDeLaFicha === null ? 'completa' : fichaEnOtra ? 'en-otra' : 'falta'}
+          >
             Ficha técnica de la unidad:{' '}
-            {faltaDeLaFicha === null
-              ? 'medidas generales y vistas adjuntas.'
-              : fichas.length === 0
-                ? 'Diseño todavía no la adjunta.'
-                : `faltan ${faltaDeLaFicha}.`}
+            {faltaDeLaFicha === null ? (
+              'medidas generales y vistas adjuntas.'
+            ) : fichaEnOtra ? (
+              <>
+                está completa en la{' '}
+                <Link href={`/ordenes/${fichaEnOtra.id}`} className="text-acento hover:underline">
+                  OT {fichaEnOtra.numero}
+                </Link>
+                .
+              </>
+            ) : fichas.length === 0 ? (
+              'Diseño todavía no la adjunta.'
+            ) : (
+              `faltan ${faltaDeLaFicha}.`
+            )}
           </p>
         </div>
         {pide && (

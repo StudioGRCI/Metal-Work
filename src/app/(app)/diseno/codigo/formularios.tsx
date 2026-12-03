@@ -1053,7 +1053,18 @@ const MAXIMO_FICHAS = 8
  * misma persona en la misma parte no se anota dos veces. Con archivos en camino
  * la ventana no se cierra: lo que no subió se dice en ella.
  */
-export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numero: string; faltan?: string | null }) {
+export function SubirFicha({
+  ordenId,
+  numero,
+  faltan,
+  completaEn = null,
+}: {
+  ordenId: string
+  numero: string
+  faltan?: string | null
+  /** Otra OT del código que ya tiene la ficha completa: la ficha es de la unidad. */
+  completaEn?: string | null
+}) {
   const [abierta, setAbierta] = useState(false)
   const [estado, setEstado] = useState<string | null>(null)
   const router = useRouter()
@@ -1079,6 +1090,9 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
           }
         }
         const listos: string[] = []
+        // Los que ya estaban anotados (mismo nombre y tamaño, por la misma persona) y no se repitieron.
+        const yaEstaban: string[] = []
+        let copiaQuedo = false
         for (const [i, e] of elegidos.entries()) {
           const nombre = `«${e.archivo.name}»`
           if (quedaron.current.has(e.huella)) {
@@ -1113,9 +1127,27 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
           }
           quedaron.current.add(e.huella)
           listos.push(nombre)
+          if (r.ok && r.datos?.yaEstaba) {
+            yaEstaban.push(nombre)
+            copiaQuedo ||= r.datos.copiaQuedo
+          }
         }
         // El último pudo haber quedado en el intento de antes, y solo él repinta.
         refrescarSiEsDeLaPestana(router)
+        // Alguno ya estaba y no se repitió: se dice y la ventana no se cierra. No es
+        // «guardado»: si era una versión corregida con el mismo nombre, tiene que
+        // quitar primero la anterior.
+        if (yaEstaban.length > 0) {
+          const nuevos = listos.length - yaEstaban.length
+          return {
+            ok: false,
+            error: `${yaEstaban.join(', ')} ya ${yaEstaban.length === 1 ? 'estaba' : 'estaban'} en la ficha de esta OT, con el mismo nombre y tamaño: no se ${yaEstaban.length === 1 ? 'repitió' : 'repitieron'}.${
+              nuevos > 0 ? ` ${nuevos === 1 ? 'El otro archivo quedó guardado' : `Los otros ${nuevos} quedaron guardados`}.` : ''
+            } Si es una versión corregida, quita primero la anterior y adjúntala otra vez.${
+              copiaQuedo ? ' La copia que se acaba de subir quedó guardada sin anotar: avisa al administrador para retirarla.' : ''
+            }`,
+          }
+        }
         // Entraron todos: lo que se elija después es otro envío. Mientras no se sepa
         // si un archivo quedó, su id se guarda —también al cerrar y volver a abrir—
         // para que el mismo archivo vaya a la misma ruta y no entre dos veces.
@@ -1158,9 +1190,11 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
         }}
         titulo={`Ficha técnica · OT ${numero}`}
         descripcion={
-          faltan
-            ? `A esta OT le faltan ${faltan}. Son para hacer los logos y los trámites.`
-            : 'Esta OT ya tiene las medidas generales y las vistas. Puedes sumar otro archivo.'
+          !faltan
+            ? 'Esta OT ya tiene las medidas generales y las vistas. Puedes sumar otro archivo.'
+            : completaEn
+              ? `La ficha de la unidad ya está completa en la OT ${completaEn}. Puedes adjuntarla también en esta.`
+              : `A esta OT le faltan ${faltan}. Son para hacer los logos y los trámites.`
         }
         ancho="sm"
       >
@@ -1276,7 +1310,7 @@ export function QuitarFicha({
   const { ejecutar, enviando, error } = useAccion(quitarAdjunto, () => {
     setAbierta(false)
     window.dispatchEvent(
-      new CustomEvent(FICHA_QUITADA, { detail: { ordenId, texto: `Se quitó «${nombre}» de ${deQue}.${unico ? ` A la ficha le faltan ${deQue}.` : ''}` } }),
+      new CustomEvent(FICHA_QUITADA, { detail: { ordenId, texto: `Se quitó «${nombre}» de ${deQue}.${unico ? ` A esta OT le faltan ${deQue}.` : ''}` } }),
     )
   })
   return (
@@ -1290,7 +1324,7 @@ export function QuitarFicha({
         titulo="Quitar un archivo de la ficha técnica"
         detalle={`${
           unico
-            ? `«${nombre}» es el único archivo de ${deQue} de esta OT: al quitarlo, a la ficha le vuelven a faltar ${deQue}.`
+            ? `«${nombre}» es el único archivo de ${deQue} de esta OT: al quitarlo, a esta OT le vuelven a faltar ${deQue}.`
             : `«${nombre}» sale de ${deQue} de esta OT.`
         } Si te equivocaste de archivo, adjunta el correcto después.`}
         trabajando={enviando}

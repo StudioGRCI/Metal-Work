@@ -40,7 +40,7 @@ export type LoQueDebeDiseno = {
   tieneOt: boolean
   /** Con las dos partes de la ficha (medidas generales y vistas): la fecha de la última. */
   fichaEn: string | null
-  /** Desde cuándo está cada parte; con varias OT vivas en el código, cuando la tienen todas. */
+  /** Desde cuándo está cada parte; con varias OT en el código, las de la OT que tiene la ficha más completa. */
   fichaMedidasEn: string | null
   fichaVistasEn: string | null
   planos: number

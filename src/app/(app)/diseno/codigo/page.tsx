@@ -240,6 +240,8 @@ function OrdenesDelCodigo({ ordenes, yo }: { ordenes: OrdenDelCodigo[]; yo: stri
       </p>
     )
   }
+  // La ficha es de la unidad: si una OT del código la tiene completa, las demás dicen dónde está.
+  const completa = ordenes.find((o) => loQueFaltaDeLaFicha(o.fichas.map((f) => f.parte)) === null)
   return (
     <Tarjeta>
       <TarjetaCabecera
@@ -270,7 +272,12 @@ function OrdenesDelCodigo({ ordenes, yo }: { ordenes: OrdenDelCodigo[]; yo: stri
                   ) : (
                     <span className="text-xs text-texto-tenue">{o.pdf_nombre ? 'No se pudo abrir el PDF: recarga la página.' : 'Sin PDF'}</span>
                   )}
-                  <SubirFicha ordenId={o.id} numero={o.numero} faltan={loQueFaltaDeLaFicha(o.fichas.map((f) => f.parte))} />
+                  <SubirFicha
+                    ordenId={o.id}
+                    numero={o.numero}
+                    faltan={loQueFaltaDeLaFicha(o.fichas.map((f) => f.parte))}
+                    completaEn={completa && completa.id !== o.id ? completa.numero : null}
+                  />
                 </div>
               </div>
               <FichaTecnicaDeLaOt
@@ -278,7 +285,7 @@ function OrdenesDelCodigo({ ordenes, yo }: { ordenes: OrdenDelCodigo[]; yo: stri
                 fichas={o.fichas}
                 yo={yo}
                 ordenId={o.id}
-                completaEn={ordenes.find((x) => x.id !== o.id && loQueFaltaDeLaFicha(x.fichas.map((f) => f.parte)) === null)?.numero ?? null}
+                completaEn={completa && completa.id !== o.id ? completa.numero : null}
               />
             </li>
           ))}

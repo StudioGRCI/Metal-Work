@@ -24,7 +24,8 @@ import {
   timelineDeOrden,
 } from '@/lib/datos/ordenes'
 import { actividadesDeOrden, areasDelTaller, despachosParaReporte } from '@/lib/datos/actividades'
-import { adjuntosDeOrden, ordenTienePdf } from '@/lib/datos/adjuntos'
+import { adjuntosDeOrden, fichaCompletaEnOtraOrden, ordenTienePdf } from '@/lib/datos/adjuntos'
+import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
 import { cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
 import { recorridoDeCotizaciones } from '@/lib/datos/recorrido'
 import { tramitesDeLaOrden } from '@/lib/datos/tramites'
@@ -307,6 +308,13 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
         quitable: (quitaCualquiera || a.subido_por === perfil.id) && (a.tipo !== 'ORDEN' || (pdfsDeOrden > 1 && !anulada)),
       }))
     : null
+  // La ficha técnica es de la unidad: si a esta OT le falta y otra OT de la
+  // unidad la tiene completa, se dice dónde está en vez de darla por pendiente.
+  const unidadDeLaFicha = (orden.unidad as unknown as { id: string } | null)?.id
+  const fichaEnOtra =
+    adjuntos && unidadDeLaFicha && loQueFaltaDeLaFicha(adjuntos.filter((a) => a.tipo === 'FICHA_VEHICULO').map((a) => a.parte)) !== null
+      ? await fichaCompletaEnOtraOrden(id, unidadDeLaFicha)
+      : null
 
   // Puede venir vacío: quien no tiene `clientes.ver` abre la orden igual, pero
   // sin los datos del cliente.
@@ -366,7 +374,13 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
               error; en el monitor queda a la derecha. */}
           <div className="grid items-start gap-4 lg:grid-cols-3 *:min-w-0">
             <div className="space-y-4 lg:col-start-3 lg:row-start-1">
-              <ArchivosDeOrden ordenId={orden.id} adjuntos={archivos ?? []} puedeSubir={puedeSubirArchivos} tienePdf={tienePdf}>
+              <ArchivosDeOrden
+                ordenId={orden.id}
+                adjuntos={archivos ?? []}
+                puedeSubir={puedeSubirArchivos}
+                tienePdf={tienePdf}
+                fichaEnOtra={fichaEnOtra}
+              >
                 <Observaciones
                   ordenId={orden.id}
                   observaciones={observaciones.map((o) => ({ ...o, resoluble: puedeResolverObservacion(perfil, o) }))}

@@ -1,4 +1,4 @@
-import { registrarAdjunto } from '@/app/(app)/ordenes/[id]/acciones-adjuntos'
+import { type AdjuntoRepetido, registrarAdjunto } from '@/app/(app)/ordenes/[id]/acciones-adjuntos'
 import { motivoDeSubida, type ResultadoAccion } from '@/lib/acciones'
 import { laPestanaEsDeLaVersionAnterior, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana } from '@/lib/envio'
 import { subirARutaNueva } from '@/lib/ruta-nueva'
@@ -73,7 +73,11 @@ export async function subirAdjunto(
   return anotarSinDejarloSuelto({
     bucket: 'adjuntos-ot',
     ruta,
-    anotar: () => registrarAdjunto(null, datos),
+    // `datos` (el archivo repetido) es solo de la ficha técnica, que no pasa por aquí.
+    anotar: async () => {
+      const r = await registrarAdjunto(null, datos)
+      return r.ok ? { ok: true, mensaje: r.mensaje } : r
+    },
     sinRespuesta: NO_SE_SABE_SI_QUEDO,
   })
 }
@@ -91,7 +95,7 @@ export async function subirParteDeFicha(
   id: string,
   /** De varios seguidos, solo el último repinta la pantalla. */
   ultimo = true,
-): Promise<ResultadoAccion> {
+): Promise<ResultadoAccion<AdjuntoRepetido>> {
   const esPdf = archivo.type === TIPOS.pdf || /\.pdf$/i.test(archivo.name)
   const esJpg = archivo.type === TIPOS.jpg || /\.jpe?g$/i.test(archivo.name)
   const esPng = archivo.type === TIPOS.png || /\.png$/i.test(archivo.name)

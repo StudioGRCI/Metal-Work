@@ -39,7 +39,14 @@ const esquemaAdjunto = z.object({
   tamano_bytes: z.coerce.number({ error: 'Falta el tamaño del archivo: vuelve a elegirlo.' }).int().min(1, 'El archivo está vacío: elige otro.'),
 })
 
-export async function registrarAdjunto(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
+/**
+ * `datos.yaEstaba`: ese archivo de la ficha ya estaba anotado y no se repitió;
+ * `copiaQuedo`, que la copia recién subida no se pudo quitar de Storage. La
+ * pantalla lo dice: no es lo mismo que «guardado».
+ */
+export type AdjuntoRepetido = { yaEstaba: true; copiaQuedo: boolean }
+
+export async function registrarAdjunto(_previo: unknown, datos: FormData): Promise<ResultadoAccion<AdjuntoRepetido>> {
   const perfil = await exigirSesion()
   const analisis = esquemaAdjunto.safeParse(Object.fromEntries(datos))
   if (!analisis.success) {
@@ -67,10 +74,12 @@ export async function registrarAdjunto(_previo: unknown, datos: FormData): Promi
   // El mismo archivo de la ficha otra vez, con otra ruta: la respuesta de antes se
   // perdió y la persona recargó o salió y volvió, así que la pantalla ya no
   // recuerda con qué ruta lo subió. Si ella misma ya lo tiene en esta parte de
-  // esta OT (mismo nombre y mismo tamaño), quedó: se quita el que acaba de subir
-  // —nadie lo nombra— y se dice, sin anotarlo dos veces.
+  // esta OT (mismo nombre y mismo tamaño), no se anota dos veces: se quita el que
+  // acaba de subir —nadie lo nombra— y se contesta `yaEstaba`, que la pantalla
+  // dice tal cual. No se da por «guardado»: nombre y tamaño iguales no prueban
+  // que sea el mismo contenido, y si era una corrección tiene que saberlo.
   if (v.tipo === 'FICHA_VEHICULO' && v.parte) {
-    const { data: repetido } = await supabase
+    const { data: repetido, error: errorRepetido } = await supabase
       .from('ot_adjuntos')
       .select('id')
       .eq('orden_id', v.orden_id)
@@ -81,13 +90,19 @@ export async function registrarAdjunto(_previo: unknown, datos: FormData): Promi
       .eq('tamano_bytes', v.tamano_bytes)
       .neq('ruta_storage', v.ruta_storage)
       .limit(1)
+    if (errorRepetido) return { ok: false, error: mensajeDeError(errorRepetido) }
     if (repetido && repetido.length > 0) {
-      await supabase.storage.from('adjuntos-ot').remove([v.ruta_storage])
+      // Si la política de Storage no lo deja, no hay error: la lista sale vacía.
+      const { data: quitados, error: errorQuitar } = await supabase.storage.from('adjuntos-ot').remove([v.ruta_storage])
       if (!v.sin_repintar) {
         revalidatePath(`/ordenes/${v.orden_id}`)
         revalidatePath('/diseno/codigo')
       }
-      return { ok: true, mensaje: 'Ese archivo ya estaba en la ficha técnica: no se repite.' }
+      return {
+        ok: true,
+        mensaje: 'Ese archivo ya estaba en la ficha técnica: no se repite.',
+        datos: { yaEstaba: true, copiaQuedo: Boolean(errorQuitar) || !quitados?.length },
+      }
     }
   }
 
