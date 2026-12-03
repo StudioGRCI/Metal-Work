@@ -1,0 +1,88 @@
+{
+  "id": "como-avisar-que-lo-entregado-no-llego",
+  "tarea": "Cómo avisar que lo entregado no llegó o llegó incompleto",
+  "puesto": "Supervisor de área",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. RQ, requerimiento, Almacén, kardex, insumo, salida, nota.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Avisa en un minuto si lo entregado **no llegó completo**",
+      "frases": ["Si lo que te entregaron no llegó completo, avisa en un minuto."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Reclamabas por teléfono", "Nadie dejaba constancia"],
+      "ahora": { "captura": "05-anotado", "resalte": "hecho", "puntos": ["Anotas lo que pasó en el sistema", "Almacén recibe el aviso"] },
+      "frases": [
+        "Antes, reclamabas por teléfono, y nadie dejaba constancia.",
+        "Ahora anotas lo que pasó en el sistema, y Almacén recibe el aviso al instante."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el RQ entregado",
+      "tomas": [
+        { "captura": "01-entregado", "resalte": "estado" },
+        { "captura": "02-salida", "resalte": "salio", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Busca el requerimiento que te entregaron.",
+        "Abre el insumo y mira cuánto salió del almacén."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «¿No llegó o llegó incompleto?»",
+      "tomas": [{ "captura": "02-salida", "resalte": "boton" }],
+      "frases": [
+        "Si no coincide con lo que recibiste, toca No llegó o llegó incompleto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuenta qué pasó",
+      "tomas": [{ "captura": "03-que-paso", "resalte": ["tipo", "recibido"] }],
+      "frases": [
+        "Elige si no llegó nada o si llegó incompleto.",
+        "Si llegó incompleto, escribe cuántos recibiste."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Deja una nota para Almacén",
+      "tomas": [
+        { "captura": "04-nota", "resalte": "nota" },
+        { "captura": "05-anotado", "resalte": "hecho", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe una nota corta para Almacén, y toca Anotar.",
+        "El aviso le llega a Almacén, y la salida del kardex no se toca."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Queda constancia de lo que pasó", "Almacén puede reponer lo que falta"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque queda constancia de lo que pasó,",
+        "y Almacén puede reponer lo que faltó.",
+        "El sistema te guía; tú decides qué avisar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre el insumo entregado", "Cuenta qué pasó", "Anota, y Almacén lo ve"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el insumo que te entregaron.",
+        "Dos: cuenta qué pasó y cuántos recibiste.",
+        "Tres: anota, y Almacén lo ve al instante."
+      ]
+    }
+  ]
+}

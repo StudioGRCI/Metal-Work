@@ -4,21 +4,21 @@
   "puesto": "Supervisor de área",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. RQ, requerimiento, Almacén, Logística, insumo, catálogo.",
+  "pista_whisper": "Metal Work. RQ, requerimiento, Requerimientos, Almacén, Logística, insumo, catálogo, validación.",
   "escenas": [
     {
       "tipo": "gancho",
-      "titular": "Pide tu material y mira en qué va, **sin llamar a Almacén**",
-      "frases": ["Pide tu material y mira en qué va, sin llamar a Almacén."]
+      "titular": "Pide tu material y mira en qué va, **sin llamar a nadie**",
+      "frases": ["Pide tu material y mira en qué va, sin llamar a nadie."]
     },
     { "tipo": "portada" },
     {
       "tipo": "antes-despues",
       "antes": ["Pedías el material", "Tenías que preguntar en qué iba"],
-      "ahora": { "captura": "08-avance", "resalte": ["etapas", "verde", "ambar"], "puntos": ["Queda registrado con su número", "Ves cómo avanza cada insumo"] },
+      "ahora": { "captura": "08-avance", "resalte": ["etapas", "estado"], "puntos": ["Queda registrado con su número", "Ves en qué paso va"] },
       "frases": [
-        { "texto": "Antes, pedías el material y tenías que preguntar para saber en qué iba.", "vertical": "Antes tenías que preguntar en qué iba tu pedido." },
-        { "texto": "Ahora el pedido queda registrado con su número, y tú ves cómo avanza cada insumo.", "vertical": "Ahora lo ves tú mismo." }
+        "Antes, pedías el material y tenías que preguntar para saber en qué iba.",
+        "Ahora el pedido queda registrado con su número, y tú ves en qué paso va."
       ]
     },
     {
@@ -26,12 +26,12 @@
       "rotulo": "Busca tu unidad y toca «Nuevo RQ»",
       "tomas": [
         { "captura": "01-entrada", "resalte": "entrada" },
-        { "captura": "02-unidad", "resalte": "nuevo", "desdeFrase": 1 }
+        { "captura": "02-unidad", "resalte": ["unidad", "nuevo"], "desdeFrase": 1 }
       ],
       "frases": [
-        { "texto": "Entra a RQ por unidad.", "vertical": "En RQ, toca Por unidad." },
-        { "texto": "Busca tu unidad y toca Nuevo RQ.", "vertical": "Busca tu unidad y toca Nuevo RQ." },
-        { "texto": "El código ya viene puesto, así el gasto va a la unidad correcta.", "vertical": "" }
+        "Entra a RQ por unidad.",
+        "Busca tu unidad y toca Nuevo RQ.",
+        "El código ya viene puesto, así el gasto va a la unidad correcta."
       ]
     },
     {
@@ -40,7 +40,7 @@
       "tomas": [{ "captura": "03-justificacion", "resalte": "justificacion" }],
       "frases": [
         "Escribe para qué lo necesitas.",
-        { "texto": "Así Almacén y Logística entienden el pedido sin tener que llamarte.", "vertical": "" }
+        "Así quien revisa el pedido lo entiende sin tener que llamarte."
       ]
     },
     {
@@ -51,57 +51,56 @@
         { "captura": "05-cantidad", "resalte": "cantidad", "desdeFrase": 1 }
       ],
       "frases": [
-        { "texto": "Elige cada insumo del catálogo de Almacén.", "vertical": "Elige el insumo del catálogo" },
-        { "texto": "Pon la cantidad; la unidad de medida sale sola.", "vertical": "y pon la cantidad." },
-        { "texto": "Como todos usan el mismo nombre, no hay confusiones.", "vertical": "" }
+        "Elige cada insumo del catálogo de Almacén.",
+        "Pon la cantidad; la unidad de medida sale sola.",
+        "Como todos usan el mismo nombre, no hay confusiones."
       ]
     },
     {
       "tipo": "paso",
-      "rotulo": "Toca «Registrar y mandar a Almacén»",
+      "rotulo": "Toca «Registrar y mandar a Requerimientos»",
       "tomas": [
         { "captura": "06-registrar", "resalte": "registrar" },
         { "captura": "07-registrado", "resalte": "aviso", "desdeFrase": 1 }
       ],
       "frases": [
-        "Toca Registrar y mandar a Almacén.",
-        { "texto": "El sistema le pone su número y le avisa a Almacén al instante.", "vertical": "El sistema le pone su número." }
+        "Toca Registrar y mandar a Requerimientos.",
+        "El sistema le pone su número y le avisa a Requerimientos al instante."
       ]
     },
     {
       "tipo": "paso",
-      "rotulo": "Mira cómo va cada insumo",
+      "rotulo": "Mira en qué paso va tu pedido",
       "tomas": [
-        { "captura": "08-avance", "resalte": "etapas" },
-        { "captura": "08-avance", "resalte": "verde", "desdeFrase": 1 },
-        { "captura": "08-avance", "resalte": "ambar", "desdeFrase": 2 }
+        { "captura": "08-avance", "resalte": "estado" },
+        { "captura": "08-avance", "resalte": "etapas", "desdeFrase": 1 }
       ],
       "frases": [
-        { "texto": "Después, mira cómo va tu pedido.", "vertical": "Y mira cómo va." },
-        { "texto": "Verde: ya lo puedes recoger en Almacén.", "vertical": "Verde: ya lo puedes recoger." },
-        { "texto": "Marrón: falta, y lo compra Logística.", "vertical": "Marrón: lo compra Logística." }
+        "Después, mira cómo va tu pedido.",
+        "Primero lo valida Requerimientos, y recién entonces pasa a Almacén.",
+        "Desde ahí lo que Almacén tiene lo separa, y lo que falta lo compra Logística."
       ]
     },
     {
       "tipo": "porque",
       "titulo": "Por qué importa",
-      "puntos": ["No pierdes tiempo preguntando", "El material llega cuando la unidad lo necesita"],
+      "puntos": ["No pierdes tiempo preguntando", "El pedido llega revisado a Almacén"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        { "texto": "¿Por qué importa? Porque no pierdes tiempo preguntando,", "vertical": "Así no pierdes tiempo preguntando." },
-        { "texto": "y el material llega cuando la unidad lo necesita.", "vertical": "" },
-        { "texto": "El sistema te guía; tú decides qué pedir.", "vertical": "El sistema te guía; tú decides." }
+        "¿Por qué importa? Porque no pierdes tiempo preguntando,",
+        "y tu pedido llega a Almacén ya revisado.",
+        "El sistema te guía; tú decides qué pedir."
       ]
     },
     {
       "tipo": "cierre",
       "titulo": "En resumen",
-      "puntos": ["Pide desde la unidad", "Elige del catálogo", "Revisa el avance"],
+      "puntos": ["Pide desde la unidad", "Elige del catálogo", "Mira en qué paso va"],
       "frases": [
-        { "texto": "En resumen.", "vertical": "" },
-        { "texto": "Uno: pide desde la unidad.", "vertical": "Pide desde la unidad," },
-        { "texto": "Dos: elige del catálogo.", "vertical": "elige del catálogo" },
-        { "texto": "Tres: revisa el avance sin llamar a nadie.", "vertical": "y revisa el avance." }
+        "En resumen.",
+        "Uno: pide desde la unidad.",
+        "Dos: elige del catálogo.",
+        "Tres: mira en qué paso va tu pedido, sin llamar a nadie."
       ]
     }
   ]
