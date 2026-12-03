@@ -200,6 +200,8 @@ const emitir = (id, justificacion, lineas, delCodigo = codigo) =>
   ])
 await emitir(ids.compra, `${sello} Tubos, conos y discos para el armado`, [linea(tubo, 6), linea(conos, 4), linea(disco, 10), linea(guantes, 2)])
 await emitir(ids.metrado, `${sello} Planchas para el refuerzo del piso`, [linea(plancha, 500)])
+// Lo que pide un supervisor lo valida primero Requerimientos (PR #320): sin eso el insumo no llega al metrado.
+await comoCuenta('requerimientos', `select public.validar_requerimiento($1, null)`, [ids.metrado])
 await emitir(ids.entregado, `${sello} Conos para delimitar la zona`, [linea(conos, 2)])
 await emitir(ids.faltante, `${sello} Conos y guantes para el pintado`, [linea(conos, 2), linea(guantes, 3)])
 await emitir(ids.revisado, `${sello} Planchas revisadas antes del metrado`, [linea(plancha, 300)], codigoB)
@@ -374,16 +376,16 @@ for (const ancho of [390, 1440]) {
   )
   comprobar(pasosTubo.join(' > ') === 'POR_ATENDER > EN_COMPRA > EN_CAMINO* > EN_ALMACEN > ENTREGADO', `${ancho}: el tubo, de principio a fin: ${pasosTubo.join(' > ')}`)
 
-  comprobar((await paso(ids.metrado, 1)) === 'VISTO_DISENO', `${ancho}: las planchas esperan el visto de Diseño (${await paso(ids.metrado, 1)})`)
+  comprobar((await paso(ids.metrado, 1)) === 'VISTO_DISENO', `${ancho}: las planchas esperan el visto de Requerimientos (${await paso(ids.metrado, 1)})`)
   comprobar((await texto(ids.metrado, 1)).includes('falta el sustento'), `${ancho}: dicen que falta el sustento: «${await texto(ids.metrado, 1)}»`)
   const resumenMetrado = limpio(await rq(ids.metrado).locator('[data-resumen-de-insumos]').innerText())
-  comprobar(resumenMetrado.includes('Falta tu sustento para Diseño'), `${ancho}: cerrado, el pliegue ya dice que falta su sustento: «${resumenMetrado}»`)
+  comprobar(resumenMetrado.includes('Se pasa del metrado: falta tu sustento'), `${ancho}: cerrado, el pliegue ya dice que falta su sustento: «${resumenMetrado}»`)
   comprobar((await rq(ids.metrado).locator(`[data-pide-sustento] a[href="/requerimientos?rq=${ids.metrado}"]`).count()) === 1,
     `${ancho}: y lleva al RQ para escribirlo`)
 
   // El que registró Requerimientos: espera el sustento, pero no se le pide al supervisor.
   const resumenAjeno = limpio(await rq(ids.ajeno).locator('[data-resumen-de-insumos]').innerText())
-  comprobar(resumenAjeno.includes('Espera el sustento para Diseño') && !resumenAjeno.includes('tu sustento'),
+  comprobar(resumenAjeno.includes('Se pasa del metrado: espera el sustento') && !resumenAjeno.includes('tu sustento'),
     `${ancho}: en el RQ de Requerimientos no le pide su sustento: «${resumenAjeno}»`)
   comprobar((await rq(ids.ajeno).locator('[data-pide-sustento]').count()) === 0 && (await rq(ids.ajeno).locator('[data-espera-sustento]').count()) === 1,
     `${ancho}: y dice que espera el de quien lo registró, sin el enlace`)
@@ -414,12 +416,12 @@ for (const ancho of [390, 1440]) {
   comprobar((await rq(ids.revisado).count()) === 1, `${ancho}: ${numeros[ids.revisado]} sale en la tarjeta de ${codigoB}`)
   const pliegueB = rq(ids.revisado).locator('[data-insumos-del-rq] > summary')
   const resumenB = limpio(await rq(ids.revisado).locator('[data-resumen-de-insumos]').innerText())
-  comprobar(resumenB.includes('Falta tu sustento para Diseño') && resumenB.includes(`se esperaba el ${ddmm(seEsperaba)}`) && !resumenB.includes('llega aprox.'),
+  comprobar(resumenB.includes('Se pasa del metrado: falta tu sustento') && resumenB.includes(`se esperaba el ${ddmm(seEsperaba)}`) && !resumenB.includes('llega aprox.'),
     `${ancho}: cerrado, dice que falta su sustento y que se esperaba, sin prometer una fecha pasada: «${resumenB}»`)
   if ((await pliegueB.count()) === 1) await pliegueB.click()
   const pasoB = await insumo(ids.revisado, 1).getAttribute('data-paso')
   comprobar(pasoB !== 'VISTO_DISENO' && pasoB !== 'EN_COMPRA', `${ancho}: las planchas siguen su camino, no vuelven al visto (${pasoB})`)
-  comprobar((await insumo(ids.revisado, 1).locator('[data-frena-la-salida]').count()) === 1 && (await texto(ids.revisado, 1)).includes('No sale del almacén hasta que Diseño lo autorice'),
+  comprobar((await insumo(ids.revisado, 1).locator('[data-frena-la-salida]').count()) === 1 && (await texto(ids.revisado, 1)).includes('No sale del almacén hasta que Requerimientos lo autorice'),
     `${ancho}: y dicen que no salen sin el visto: «${await texto(ids.revisado, 1)}»`)
   comprobar((await rq(ids.revisado).locator(`[data-pide-sustento] a[href="/requerimientos?rq=${ids.revisado}"]`).count()) === 1, `${ancho}: y le piden su sustento con el enlace`)
   await sinDesborde(pagina, `${ancho} ${codigoB}`)

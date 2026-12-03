@@ -25,7 +25,7 @@ export type InsumoPorAutorizar = {
 }
 
 /**
- * El visto de Diseño a lo que un RQ pide de más. Autorizar va de un toque, con
+ * El visto de Requerimientos a lo que un RQ pide de más. Autorizar va de un toque, con
  * los insumos marcados; no autorizar pide la nota que le llega a quien pidió.
  * Si el RQ queda en regla sale de la lista: lo que pasó se dice arriba.
  */

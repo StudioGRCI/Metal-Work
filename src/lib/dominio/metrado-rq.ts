@@ -5,7 +5,9 @@ import { cantidad as cifra } from '@/lib/format'
  * Cómo está un insumo de RQ frente al metrado de Diseño (migración
  * 20261120400000, `metrado_de_requerimientos`). En regla: NO_APLICA,
  * EN_METRADO, AUTORIZADO y REVISADO. Los otros frenan la revisión de Almacén, la OC y la
- * salida hasta que quien pidió lo sustente y Diseño lo autorice.
+ * salida hasta que quien pidió lo sustente y Requerimientos lo autorice (el
+ * visto pasó de Diseño a Requerimientos con la migración 20261203400000; el
+ * metrado lo sigue cargando Diseño).
  */
 export type EstadoMetrado = 'NO_APLICA' | 'EN_METRADO' | 'SIN_SUSTENTO' | 'POR_AUTORIZAR' | 'AUTORIZADO' | 'RECHAZADO' | 'REVISADO'
 
@@ -18,9 +20,9 @@ export const ESTADO_METRADO: Record<EstadoMetrado, { etiqueta: string; tono: Ton
   },
   EN_METRADO: { etiqueta: 'En el metrado', tono: 'exito', descripcion: 'Lo pedido, con lo que ya pidieron otros RQ del código, entra en el metrado de Diseño.' },
   SIN_SUSTENTO: { etiqueta: 'Se pasa del metrado', tono: 'peligro', descripcion: 'Pide más de lo que dice el metrado de Diseño, o algo que no está en él: falta el sustento de quien lo pidió.' },
-  POR_AUTORIZAR: { etiqueta: 'Espera a Diseño', tono: 'aviso', descripcion: 'Ya tiene su sustento: Diseño lo autoriza o no.' },
-  AUTORIZADO: { etiqueta: 'Autorizado por Diseño', tono: 'exito', descripcion: 'Se pasa del metrado, pero Diseño lo autorizó con su sustento.' },
-  RECHAZADO: { etiqueta: 'Diseño no lo autorizó', tono: 'peligro', descripcion: 'Diseño no lo autorizó: corrige la cantidad o sustenta otra vez.' },
+  POR_AUTORIZAR: { etiqueta: 'Espera el visto de Requerimientos', tono: 'aviso', descripcion: 'Ya tiene su sustento: Requerimientos lo autoriza o no.' },
+  AUTORIZADO: { etiqueta: 'Autorizado por Requerimientos', tono: 'exito', descripcion: 'Se pasa del metrado, pero Requerimientos lo autorizó con su sustento.' },
+  RECHAZADO: { etiqueta: 'Requerimientos no lo autorizó', tono: 'peligro', descripcion: 'Requerimientos no lo autorizó: corrige la cantidad o sustenta otra vez.' },
   REVISADO: {
     etiqueta: 'Revisado con el metrado de antes',
     tono: 'neutro',
@@ -56,49 +58,52 @@ export const listaDeItems = (items: number[]) => (items.length <= 1 ? items.join
 
 /**
  * Por qué un RQ por atender todavía no le toca a Almacén: le falta el sustento
- * a algún insumo que se pasa del metrado (o Diseño no lo autorizó), o ya está
- * sustentado y espera a Diseño.
+ * a algún insumo que se pasa del metrado (o no se autorizó), o ya está
+ * sustentado y espera el visto de Requerimientos.
  */
-export type FrenoDelRq = 'SUSTENTO' | 'DISENO'
+export type FrenoDelRq = 'SUSTENTO' | 'VISTO'
 
 export const FRENO_DEL_RQ: Record<FrenoDelRq, { etiqueta: string; tono: Tono; etapa: string }> = {
   SUSTENTO: { etiqueta: 'Falta el sustento', tono: 'peligro', etapa: 'Quien pidió sustenta lo que se pasa del metrado' },
-  DISENO: { etiqueta: 'Espera a Diseño', tono: 'aviso', etapa: 'Diseño revisa lo que se pasa del metrado' },
+  VISTO: { etiqueta: 'Espera a Requerimientos', tono: 'aviso', etapa: 'Requerimientos revisa lo que se pasa del metrado' },
 }
 
 /** Los insumos del RQ que frenan su revisión, y por qué; `null` si no frena nada. */
 export function frenoDelRq(
   rq: { estado: string; lineas: { id: string; item: number }[] },
   metrado: Map<string, { estado: EstadoMetrado }>,
-): { freno: FrenoDelRq; items: number[]; sinSustento: number[]; enDiseno: number[] } | null {
+): { freno: FrenoDelRq; items: number[]; sinSustento: number[]; enVisto: number[] } | null {
   if (rq.estado !== 'POR_ATENDER') return null
   const frenados = rq.lineas.filter((l) => frenaElRq(metrado.get(l.id)?.estado))
   if (frenados.length === 0) return null
-  const enDiseno = frenados.filter((l) => metrado.get(l.id)?.estado === 'POR_AUTORIZAR').map((l) => l.item)
+  const enVisto = frenados.filter((l) => metrado.get(l.id)?.estado === 'POR_AUTORIZAR').map((l) => l.item)
   const sinSustento = frenados.filter((l) => metrado.get(l.id)?.estado !== 'POR_AUTORIZAR').map((l) => l.item)
-  return { freno: sinSustento.length === 0 ? 'DISENO' : 'SUSTENTO', items: frenados.map((l) => l.item), sinSustento, enDiseno }
+  return { freno: sinSustento.length === 0 ? 'VISTO' : 'SUSTENTO', items: frenados.map((l) => l.item), sinSustento, enVisto }
 }
 
 /**
  * Qué falta en un RQ frenado, nombrando aparte los insumos sin sustento y los
- * que ya tiene Diseño: en un RQ mixto, «los insumos 1 y 2 esperan el sustento»
+ * que ya esperan el visto: en un RQ mixto, «los insumos 1 y 2 esperan el sustento»
  * pedía otra vez el que ya estaba enviado.
  */
-export function queFaltaDelFreno(f: { sinSustento: number[]; enDiseno: number[] }): string {
+export function queFaltaDelFreno(f: { sinSustento: number[]; enVisto: number[] }): string {
   const sin =
     f.sinSustento.length === 1
       ? `Al insumo ${listaDeItems(f.sinSustento)} le falta el sustento`
       : `A los insumos ${listaDeItems(f.sinSustento)} les falta el sustento`
-  const conDiseno =
-    f.enDiseno.length === 1 ? `el insumo ${listaDeItems(f.enDiseno)} ya está con Diseño` : `los insumos ${listaDeItems(f.enDiseno)} ya están con Diseño`
-  if (f.enDiseno.length === 0) return sin
-  if (f.sinSustento.length === 0) return `Diseño tiene el sustento ${f.enDiseno.length === 1 ? 'del insumo' : 'de los insumos'} ${listaDeItems(f.enDiseno)} y falta su visto`
-  return `${sin}; ${conDiseno}`
+  const conVisto =
+    f.enVisto.length === 1
+      ? `el insumo ${listaDeItems(f.enVisto)} ya espera el visto de Requerimientos`
+      : `los insumos ${listaDeItems(f.enVisto)} ya esperan el visto de Requerimientos`
+  if (f.enVisto.length === 0) return sin
+  if (f.sinSustento.length === 0)
+    return `Requerimientos tiene el sustento ${f.enVisto.length === 1 ? 'del insumo' : 'de los insumos'} ${listaDeItems(f.enVisto)} y falta su visto`
+  return `${sin}; ${conVisto}`
 }
 
 /**
  * El RQ todavía abierto con algún insumo que se pasa del metrado sin sustento,
- * o que Diseño no autorizó: espera que quien lo registró escriba por qué.
+ * o que no se autorizó: espera que quien lo registró escriba por qué.
  */
 export function esperaSuSustento(
   rq: { estado: string; lineas: { id: string }[] },

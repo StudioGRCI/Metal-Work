@@ -878,7 +878,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   if (atiende.recibe) tareas.push({
     clave: 'rq_por_revisar', ruta: '/requerimientos/atencion', tono: 'aviso',
     texto: n => plural(n, 'requerimiento por revisar insumo por insumo', 'requerimientos por revisar insumo por insumo'),
-    // El que espera el visto de Diseño todavía no le toca a Almacén.
+    // El que espera el visto de Requerimientos todavía no le toca a Almacén.
     contar: async () => {
       const [lista, { frenados }] = await Promise.all([rqAbiertos(), rqFrenados()])
       return lista.filter((r) => r.estado === 'POR_ATENDER' && leTocaAtender(r, atiende) && !frenados.has(r.id)).length
@@ -904,7 +904,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       return lista.filter((r) => sinSustento.has(r.id) && leTocaSustentar(r)).length
     },
   })
-  // Diseño: lo que se pasa del metrado y ya tiene su sustento.
+  // Requerimientos (migración 20261203400000; antes, Diseño): lo que se pasa del metrado y ya tiene su sustento.
   if (perfil.rol.codigo !== 'ADMIN' && puede(perfil, 'requerimientos.autorizar_metrado')) tareas.push({
     clave: 'rq_por_autorizar', ruta: '/requerimientos/metrado', tono: 'aviso',
     texto: n => plural(n, 'requerimiento pide más que el metrado y espera tu visto', 'requerimientos piden más que el metrado y esperan tu visto'),

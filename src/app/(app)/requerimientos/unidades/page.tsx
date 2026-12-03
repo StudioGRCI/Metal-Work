@@ -84,7 +84,7 @@ export default async function PaginaRqPorUnidad({ searchParams }: PageProps<'/re
   // Con lo entregado de cada insumo: el que ya salió entero va entregado aunque otro del RQ siga en compra.
   const delArea = area ? cargarRequerimientos({ area, tipo: 'OPERACION', conEntregado: true }) : Promise.resolve([])
   const abiertos = area ? cargarRequerimientos({ area, tipo: 'OPERACION', soloAbiertos: true, conEntregado: true }) : Promise.resolve([])
-  // Lo que el supervisor no lee de cada insumo (el visto de Diseño, cuándo
+  // Lo que el supervisor no lee de cada insumo (el visto de Requerimientos, cuándo
   // llega, quién lo recibió), de los RQ que la tarjeta pinta, en cuanto llegan.
   const desde = sumarDias(hoyLima(), -DIAS_DEL_ENTREGADO)
   const delSeguimiento: Promise<Seguimiento> = Promise.all([delArea, abiertos])
@@ -190,7 +190,7 @@ export default async function PaginaRqPorUnidad({ searchParams }: PageProps<'/re
       <div className="mb-5 space-y-3">
         {seguimiento === null && (
           <p role="status" className="text-sm text-aviso" data-seguimiento-sin-leer>
-            No se pudo leer el visto de Diseño, la fecha en que llega cada compra ni quién recibió cada insumo: los pasos salen sin eso. Recarga la
+            No se pudo leer el visto de lo que se pasa del metrado, la fecha en que llega cada compra ni quién recibió cada insumo: los pasos salen sin eso. Recarga la
             página; si continúa, avisa al administrador.
           </p>
         )}

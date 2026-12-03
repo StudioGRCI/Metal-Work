@@ -7,7 +7,7 @@ const COLUMNAS: Record<number, string> = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5
 
 /**
  * La línea de pasos del insumo: hecho en verde, el de ahora en acento (rojo si
- * Diseño no lo autorizó), lo que falta con su borde. En el teléfono los
+ * no se autorizó lo que se pasa del metrado), lo que falta con su borde. En el teléfono los
  * nombres no entran bajo cada tramo: el de ahora se dice en la línea de abajo.
  */
 export function PasosDelInsumo({
@@ -80,7 +80,7 @@ const titulosDelRqa = (quienCompra: string, porAprobar: boolean): Record<PasoDel
  * camino, llegó al almacén, se entregó; y, mientras se compra, la fecha en que
  * se espera. Es la misma cuenta que sigue el supervisor en «RQ por unidad»
  * (`pasoDelInsumo`, plan 1, entrega 1.2). La fecha (`fecha_esperada`) y el
- * visto de Diseño (el metrado) ya vienen con la tarjeta: no hace falta otra
+ * visto de lo que se pasa del metrado ya vienen con la tarjeta: no hace falta otra
  * lectura. Quién lo recibió lo dicen las salidas, debajo, y cuánto falta, la barra.
  */
 export function ComoVaElInsumo({

@@ -302,3 +302,33 @@ test('las órdenes de trabajo: la Supervisión de área las consulta en un grupo
     assert.ok(!rutas(menu(puesto, ['almacen.ver', 'requerimientos.ver'])).includes('/ordenes'), puesto)
   }
 })
+
+test('el visto de lo que se pasa del metrado es trabajo de Requerimientos; Diseño y Gerencia lo consultan', () => {
+  // Migración 20261203400000: `requerimientos.autorizar_metrado` pasa de Diseño a Requerimientos.
+  const RQ = ['requerimientos.emitir', 'requerimientos.validar', 'requerimientos.ver', 'requerimientos.autorizar_metrado', 'almacen.stock', 'vehiculos.ver', 'codigos_internos.gasto']
+  const requerimientos = menuDe(RQ, false, 'REQUERIMIENTOS')
+  const grupo = requerimientos.find((g) => g.items.some((i) => i.ruta === '/requerimientos/metrado'))
+  assert.equal(grupo?.titulo, 'Requerimientos', 'junto a sus RQ')
+  assert.deepEqual(grupo?.items.map((i) => i.ruta).slice(0, 2), ['/requerimientos', '/requerimientos/metrado'])
+  assert.ok(rutasDeTrabajo(RQ, false, 'REQUERIMIENTOS').has('/requerimientos/metrado'), 'su globo cuenta lo que espera su visto')
+  assert.deepEqual(pestanasDe(RQ, false, 'REQUERIMIENTOS').map((p) => p.ruta).slice(0, 2), ['/requerimientos', '/requerimientos/metrado'], 'en el teléfono, al lado de sus RQ')
+  // Sin el permiso de la base, la entrada desaparece en vez de llevar a «Sin permiso».
+  assert.ok(!rutas(menuDe(RQ.filter((p) => p !== 'requerimientos.autorizar_metrado'), false, 'REQUERIMIENTOS')).includes('/requerimientos/metrado'))
+
+  for (const puesto of ['DISENO', 'DISENO_LIDER']) {
+    const DIS = ['diseno.codigos', 'diseno.planos', 'ordenes.listar', 'ordenes.ver', 'requerimientos.ver', 'requerimientos.ver_metrado', 'clientes.ver']
+    const diseno = menuDe(DIS, false, puesto)
+    assert.ok(!diseno.some((g) => g.titulo === 'Por autorizar'), `${puesto}: ya no tiene el grupo «Por autorizar»`)
+    assert.equal(diseno.find((g) => g.items.some((i) => i.ruta === '/requerimientos/metrado'))?.titulo, 'Consultas', `${puesto}: lo consulta`)
+    assert.ok(!pestanasDe(DIS, false, puesto).some((p) => p.ruta === '/requerimientos/metrado'), `${puesto}: no ocupa una pestaña del teléfono`)
+    assert.ok(pestanasDe(DIS, false, puesto).some((p) => p.ruta === '/diseno/etapas'), `${puesto}: las etapas vuelven a su pestaña`)
+    // Sin la consulta, no sale.
+    assert.ok(!rutas(menuDe(DIS.filter((p) => p !== 'requerimientos.ver_metrado'), false, puesto)).includes('/requerimientos/metrado'), puesto)
+  }
+
+  const gerencia = menuDe(GERENCIA, false, 'GERENTE')
+  const dondeGerencia = gerencia.find((g) => g.items.some((i) => i.ruta === '/requerimientos/metrado'))
+  assert.equal(dondeGerencia?.titulo, 'Requerimientos', 'Gerencia lo consulta con lo de Requerimientos')
+  assert.ok(dondeGerencia?.consulta)
+  assert.ok(!rutasDeTrabajo(GERENCIA, false, 'GERENTE').has('/requerimientos/metrado'), 'a Gerencia no le cuenta pendientes')
+})
