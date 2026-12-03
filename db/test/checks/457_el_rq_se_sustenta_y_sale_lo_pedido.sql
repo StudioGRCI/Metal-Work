@@ -1174,5 +1174,49 @@ set constraints all immediate;
 set constraints all deferred;
 select test.afirmar(pg_temp.a_almacen('l1', 'Requerimiento corregido: ') = 1,
                     'L1 ya le había llegado: a Almacén le llegó «Requerimiento corregido» aunque ahora se pase del metrado');
+-- Un RQ puede quedar libre sin aviso: el faro (accesorio, fuera del metrado)
+-- pasa a consumibles y deja de medirse. Al corregirlo, Almacén recibe «Ya puedes
+-- revisar» y no «corregido»; al anular otro igual, sí recibe «anulado», porque ya
+-- lo ve en Atención.
+do $$ begin
+  perform set_config('prueba.' || x, gen_random_uuid()::text, true) from unnest(array['h1', 'h2', 'c7']) x;
+end $$;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.emitir_requerimiento(pg_temp.id('h1'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U12',
+    'Faros para la unidad', null, jsonb_build_array(pg_temp.linea('far', 2)));
+  perform public.emitir_requerimiento(pg_temp.id('h2'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U12',
+    'Faros de repuesto para la unidad', null, jsonb_build_array(pg_temp.linea('far', 1)));
+  perform test.afirmar(pg_temp.estado('h1', 1) = 'SIN_SUSTENTO' and pg_temp.estado('h2', 1) = 'SIN_SUSTENTO',
+                       'H1 y H2 piden un faro que no está en el metrado: se pasan');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+update public.materiales
+   set categoria_id = (select id from public.categorias_material where activo and almacen = 'CONSUMIBLES' order by codigo limit 1)
+ where id = current_setting('prueba.far')::uuid;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.estado('h1', 1) = 'NO_APLICA' and pg_temp.a_almacen('h1', '') = 0 and pg_temp.a_almacen('h2', '') = 0,
+                    'El faro pasa a consumibles: H1 y H2 quedan libres sin ningún aviso a Almacén');
+insert into storage.objects (bucket_id, name, owner_id, metadata) values
+ ('justificantes-correccion', current_setting('prueba.h1') || '/' || current_setting('prueba.c7') || '.pdf',
+  current_setting('prueba.requerimientos'), '{"mimetype":"application/pdf","size":1000}'::jsonb);
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.corregir_requerimiento(pg_temp.id('c7'), pg_temp.id('h1'), 'Se aclara para qué lado son los faros',
+    pg_temp.id('h1') || '/' || pg_temp.id('c7') || '.pdf', 'justificante.pdf', '{"justificacion":"Faros del lado del conductor"}'::jsonb);
+  perform public.anular_requerimiento(pg_temp.id('h2'), 'Ya no hace falta el faro de repuesto');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('h1', 'Ya puedes revisar: ') = 1 and pg_temp.a_almacen('h1', 'Requerimiento corregido: ') = 0,
+                    'H1 corregido: a Almacén le llegó «Ya puedes revisar» una vez, y no «Requerimiento corregido»');
+select test.afirmar(pg_temp.a_almacen('h2', 'Requerimiento anulado: ') = 1,
+                    'H2 ya estaba libre y Almacén lo veía en Atención: le llegó «Requerimiento anulado»');
 
 rollback;

@@ -14,11 +14,16 @@
 --
 -- Ahora los dos avisos a Almacén salen solo si ya le había llegado el RQ: si
 -- recibió «Requerimiento por revisar» o «Ya puedes revisar». El aviso es la
--- marca, la misma que usa `rq_avisar_los_que_quedan_libres`. Si la corrección
--- deja libre al RQ, Almacén recibe «Ya puedes revisar» al confirmarse, como ya
--- hacía; si lo deja frenado, nada. Lo demás no cambia: Logística, quien lo pidió
--- y Requerimientos reciben lo mismo que antes, y el RQ que Almacén ya tenía le
--- sigue avisando aunque después se pase del metrado.
+-- marca, la misma que usa `rq_avisar_los_que_quedan_libres`. Si el RQ que
+-- Almacén nunca recibió ya no se pasa del metrado después de corregirlo, recibe
+-- «Ya puedes revisar» en vez de «corregido»; si sigue pasándose, nada. Lo manda
+-- la corrección misma, no solo el disparador diferido: un RQ puede haber quedado
+-- libre sin aviso (un material que pasó de accesorios a consumibles, lo vio el
+-- auditor), y así la pantalla no dice que a Almacén le llegó algo que no le
+-- llegó. Al anular, se mira antes si espera el visto: si ya estaba libre,
+-- Almacén lo ve en Atención y sí recibe «anulado». Lo demás no cambia:
+-- Logística, quien lo pidió y Requerimientos reciben lo mismo que antes, y el RQ
+-- que Almacén ya tenía le sigue avisando aunque después se pase del metrado.
 --
 -- Se reemplazan las dos funciones con el cuerpo que hoy está en producción y
 -- esa condición; la función que la mira es nueva. Idempotente: una guarda por
@@ -33,11 +38,11 @@ do $$
 declare v text;
 begin
   select md5(replace(prosrc, E'\r', '')) into v from pg_proc where oid = 'public.corregir_requerimiento(uuid,uuid,text,text,text,jsonb)'::regprocedure;
-  if v not in ('5ebfcddb44fcc63f540c6a2cf7aaad7a', '7751278dcc852787f4d177ea4f8a9b5b') then
+  if v not in ('5ebfcddb44fcc63f540c6a2cf7aaad7a', '6880fcbab4a273fcc51f2b409b5f1b21') then
     raise exception 'corregir_requerimiento cambió desde que se escribió esta migración (md5 %): revisarla antes de reemplazarla.', v;
   end if;
   select md5(replace(prosrc, E'\r', '')) into v from pg_proc where oid = 'public.anular_requerimiento(uuid,text)'::regprocedure;
-  if v not in ('c140223d6ef111f4c465c1dc9792c159', 'c1d44e32178844b921e6f2075c1dc61d') then
+  if v not in ('c140223d6ef111f4c465c1dc9792c159', '970689f1314b1b21e2e9294eb8ac9f93') then
     raise exception 'anular_requerimiento cambió desde que se escribió esta migración (md5 %): revisarla antes de reemplazarla.', v;
   end if;
 end $$;
@@ -251,12 +256,15 @@ begin
   -- A Almacén y a quien compra les llega que cambió, con el motivo. Mientras
   -- es un pedido, a Requerimientos (`fn_rq_avisar`); y si lo corrigió
   -- Requerimientos, a quien lo pidió, que tiene que saber qué le cambiaron.
-  -- A Almacén no le llega del RQ que espera el visto y que nunca le llegó: si
-  -- la corrección lo deja libre, recibe «Ya puedes revisar» al confirmarse
-  -- (`rq_avisar_los_que_quedan_libres`, 20261203500000), y si no, nada (20261203700000).
+  -- Del RQ que Almacén nunca recibió (20261203700000): si todavía se pasa del
+  -- metrado, nada; si ya no, «Ya puedes revisar», igual que
+  -- `rq_avisar_los_que_quedan_libres`, que al confirmarse ve esa marca y no lo repite.
   if not public.rq_almacen_todavia_no_lo_recibe(v_rq) then
     perform public.fn_rq_avisar(v_rq, 'Requerimiento corregido: ' || v_rq.numero, left(btrim(p_motivo), 200),
                                 case when v_rq.estado in ('POR_ATENDER', 'LISTO_EN_ALMACEN') then 'ALMACEN' else 'LOGISTICA' end);
+  elsif public.insumos_fuera_de_metrado(p_id) is null then
+    perform public.fn_rq_avisar(v_rq, 'Ya puedes revisar: ' || v_rq.numero,
+      'Ya no espera el visto de Requerimientos. Revisa el stock del requerimiento.', 'ALMACEN');
   end if;
   -- También después de validado: lo que Requerimientos cambió de lo que pidió, quien lo pidió tiene que saberlo.
   if (v_rq.estado = 'PEDIDO' or v_rq.validado_en is not null) and v_rq.creado_por is distinct from public.usuario_actual() then
@@ -272,6 +280,7 @@ CREATE OR REPLACE FUNCTION public.anular_requerimiento(p_id uuid, p_motivo text)
  SET search_path TO 'public'
 AS $function$
 declare v_rq public.requerimientos%rowtype;
+        v_frenado boolean;
 begin
   if not (public.es_admin() or public.tiene_permiso('requerimientos.emitir') or public.tiene_permiso('requerimientos.administracion') or public.tiene_permiso('requerimientos.area')) then
     raise exception 'No tienes permiso: los requerimientos los anula quien los registra.' using errcode = 'insufficient_privilege';
@@ -300,6 +309,8 @@ begin
     raise exception 'Del requerimiento % ya salió material del kardex: ya no se anula. Si lo demás ya no hace falta, pídele a Almacén que lo deje listo y lo entregue con faltante.',
       v_rq.numero using errcode = 'check_violation';
   end if;
+  -- Antes de anularlo: ¿espera el visto sin que Almacén lo haya recibido nunca? (20261203700000)
+  v_frenado := public.rq_almacen_todavia_no_lo_recibe(v_rq) and public.insumos_fuera_de_metrado(p_id) is not null;
   update public.requerimientos
      set estado = 'ANULADO', anulado_por = public.usuario_actual(), anulado_en = now(), motivo_anulacion = btrim(p_motivo)
    where id = p_id;
@@ -315,9 +326,8 @@ begin
     return p_id;
   end if;
   perform public.fn_rq_avisar(v_rq, 'Requerimiento anulado: ' || v_rq.numero, btrim(p_motivo), 'LOGISTICA');
-  -- A Almacén, solo si ya le había llegado: el RQ que nació pasándose del
-  -- metrado y todavía espera el visto nunca le llegó (20261203700000).
-  if not public.rq_almacen_todavia_no_lo_recibe(v_rq) then
+  -- A Almacén no le llega del RQ que espera el visto y que nunca le llegó.
+  if not v_frenado then
     perform public.fn_rq_avisar(v_rq, 'Requerimiento anulado: ' || v_rq.numero, btrim(p_motivo), 'ALMACEN');
   end if;
   return p_id;
@@ -327,10 +337,10 @@ $function$;
 -- Los permisos no cambian: `create or replace` los conserva.
 do $$
 begin
-  if (select md5(replace(prosrc, E'\r', '')) from pg_proc where oid = 'public.corregir_requerimiento(uuid,uuid,text,text,text,jsonb)'::regprocedure) <> '7751278dcc852787f4d177ea4f8a9b5b' then
+  if (select md5(replace(prosrc, E'\r', '')) from pg_proc where oid = 'public.corregir_requerimiento(uuid,uuid,text,text,text,jsonb)'::regprocedure) <> '6880fcbab4a273fcc51f2b409b5f1b21' then
     raise exception 'corregir_requerimiento no quedó como esta migración la escribe.';
   end if;
-  if (select md5(replace(prosrc, E'\r', '')) from pg_proc where oid = 'public.anular_requerimiento(uuid,text)'::regprocedure) <> 'c1d44e32178844b921e6f2075c1dc61d' then
+  if (select md5(replace(prosrc, E'\r', '')) from pg_proc where oid = 'public.anular_requerimiento(uuid,text)'::regprocedure) <> '970689f1314b1b21e2e9294eb8ac9f93' then
     raise exception 'anular_requerimiento no quedó como esta migración la escribe.';
   end if;
 end $$;
