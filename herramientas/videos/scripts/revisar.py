@@ -467,6 +467,31 @@ def revisar(carpeta: Path, formato: str) -> bool:
             return any(re.search(rf'(?<![\d.,]){pegados}(?!\d)', pegado) for pegado in sin_espacios)
         return False
 
+    # Un número de documento con una cifra mal leída. La lectura en bloque junta una pantalla en una
+    # sola tira y a veces se come el guion de «RQ-0015-2026» y cambia una cifra («00152020»): ocho
+    # cifras, como un DNI. Se perdona solo si es eso, y queda anotado: un DNI que salió solo en la
+    # lectura en bloque, que la lectura suelta de la misma captura no trae, y que difiere en una
+    # cifra o en ninguna de un número que esa lectura suelta sí muestra con su guion o su barra.
+    def documento_mal_leido(texto, hallado) -> str | None:
+        clase, valor = hallado
+        suelto = texto[0]
+        if clase != 'DNI' or not re.fullmatch(r'\d{8}', valor) or hallado in datos_en(suelto, inventados):
+            return None
+        for m in re.finditer(r'(?<!\d)(\d{4})[-/](\d{4})(?!\d)', suelto):
+            visto = m.group(1) + m.group(2)
+            if sum(a != b for a, b in zip(visto, valor)) <= 1:
+                return m.group(0)
+        return None
+
+    perdonados = []
+    for c, t in zip(capturas, textos):
+        for h in datos_de_pantalla(t, inventados):
+            visto = documento_mal_leido(t, h)
+            if visto and (c.name, h) in en_capturas:
+                en_capturas.remove((c.name, h))
+                perdonados.append(f'{c.name}: «{h[1]}» es «{visto}», que la captura muestra con su guion')
+    for perdonado in perdonados:
+        inf.nota(f'lectura dudosa en una captura, perdonada y para mirar: {perdonado}')
     inf.paso(not en_capturas, f'las {len(capturas)} capturas, leídas a su tamaño completo: {sin_datos}' if not en_capturas else f'en las capturas: {en_capturas}')
 
     # Todos los cuadros, en chico, para saber cuáles cambian; esos se leen.
