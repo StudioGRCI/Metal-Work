@@ -64,7 +64,7 @@ begin
       ('public.valorizar_material(uuid,uuid,numeric,text,text)', array['28cf796f291de1b256bf4a9bbdf7daf4', '72e6d723960fd76b626d640e5c83931c']),
       ('public.anular_orden_compra(uuid,text)', array['3948ec8789b8fcb40d7397f6dc957d0d', '225007b260104c0e6fd3c52a747dc2e7']),
       ('public.rechazar_compra(uuid,text)', array['3e9faedd26a295fac0d12f699c4d7e38', '094bdfe925a5b26a1c73e10e0229aae5']),
-      ('public.documentos_por_aprobar()', array['cb14cc5d9e5abb06e6470ee2c3f76d49', 'ebb182d2b6ff6093e811800b8ca68b00']),
+      ('public.documentos_por_aprobar()', array['cb14cc5d9e5abb06e6470ee2c3f76d49', '66207748c6c993c3299eeb1a8b6916a8', '6ebac6b409ce8fd32e818bd621cfc08b']),
       ('public.crear_compra_agrupada(uuid,text,text,jsonb,date,text,integer,text)', array['26e67ba9bf217a77e1d143a59d8e7292', '8941e08cbd2eda524dc37679532d5c55']),
       ('public.emitir_compra_agrupada(uuid,uuid,text,jsonb,date,text,integer,text,boolean,text)', array['4e5e2e77363f61f4cc53328b7062c5c0', 'd1712ddeaf32ab1f1b65a54cb90f80ef']),
       ('public.fn_compra_pagada_total_fijo()', array['4711771d1aa0e06389df4e53349473ec', '2590de35d6fa6c9299a3ec8a4c9da989']),
@@ -1234,6 +1234,30 @@ $function$;
 -- Gerencia aprueba mirando el mismo subtotal, IGV y total que saldrán en el
 -- PDF: para eso la línea trae también su precio con IGV. No cambia quién la ve.
 
+-- La bandeja de Aprobación le da a cada puesto solo las OC que la política de
+-- la tabla le deja ver (migración 20261203610000, de otro PR, ya aplicada en
+-- producción). Esta función se reemplaza entera para sumar el precio con IGV,
+-- así que trae ese filtro y su ayudante, igual que allá: si no, lo borraría.
+create or replace function public.puede_ver_compra(p_requerimiento uuid)
+returns boolean
+language sql
+stable
+set search_path to 'public'
+as $$
+  select public.es_admin()
+      or ((public.tiene_permiso('compras.ver') or public.tiene_permiso('almacen.recibir')
+           or public.tiene_permiso('tesoreria.ver_documentos'))
+          and (public.tiene_permiso('tesoreria.ver_documentos')
+               or p_requerimiento is null
+               or exists (select 1 from public.requerimientos_materiales r
+                           where r.id = p_requerimiento
+                             and (public.tiene_permiso('requerimientos.ver') or public.tiene_permiso('adquisiciones.ver'))
+                             and public.puede_ver_area_material(r.area_destino))));
+$$;
+revoke all on function public.puede_ver_compra(uuid) from public, anon, authenticated;
+comment on function public.puede_ver_compra(uuid) is
+  'La condición de la política ver_ordenes_compra_materiales para una OC con ese requerimiento (nulo: directa), para las funciones security definer que listan OC (migración 20261203610000).';
+
 create or replace function public.documentos_por_aprobar()
  returns TABLE(tipo text, id uuid, numero text, referencia text, origen text, proveedor text, proveedor_documento text, moneda text, monto numeric, monto_pen numeric, condicion_pago text, dias_credito integer, fecha_estimada date, aprobacion text, pedida_en timestamp with time zone, emitida_por text, decidida_por text, decidida_en timestamp with time zone, motivo_rechazo text, motivo text, ordenes text[], unidades text[], lineas jsonb)
  language plpgsql
@@ -1285,9 +1309,13 @@ begin
           left join public.unidades_medida um on um.id = m.unidad_medida_id
          where d.orden_compra_id = c.id
       ) l on true
-     where c.aprobacion = 'POR_APROBAR'
+     where (c.aprobacion = 'POR_APROBAR'
         or (c.aprobacion in ('APROBADA', 'RECHAZADA', 'ANULADA')
-            and coalesce(c.anulada_en, c.aprobado_en, c.rechazado_en) > now() - interval '30 days')
+            and coalesce(c.anulada_en, c.aprobado_en, c.rechazado_en) > now() - interval '30 days'))
+       -- Quien aprueba ve todo lo que espera; los demás, lo que les deja ver la
+       -- política de la tabla (migración 20261203610000).
+       and (public.es_aprobador_compras() or public.tiene_permiso('compras.configurar_aprobacion')
+            or public.puede_ver_compra(c.requerimiento_id))
     union all
     select 'OS'::text, s.id, s.numero, s.referencia, 'SERVICIO'::text, s.proveedor, p.numero_documento,
            s.moneda, s.monto, s.monto_pen, s.condicion_pago, s.dias_credito, public.fecha_prometida_de_compra(null, s.id), s.aprobacion,
