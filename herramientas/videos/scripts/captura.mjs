@@ -55,15 +55,30 @@ export function formatoPedido() {
 }
 
 let navegador
-async function elNavegador() {
-  navegador ??= await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox', '--lang=es-PE'], env: { ...process.env, LANG: 'es_PE.UTF-8', LANGUAGE: 'es_PE:es' } })
+let conBarras = false
+/**
+ * Sin ventana, Chromium esconde las barras de desplazamiento. El video que enseña a usar una
+ * las pide con `barras` en su `abrir`: vale para todo lo que ese `capturar.mjs` abra después.
+ * Se piden en lo primero que abre el navegador: después ya no se pueden poner, y se avisa.
+ */
+async function elNavegador({ barras = false } = {}) {
+  if (navegador && barras && !conBarras) {
+    throw new Error('`barras` va en lo primero que abre el navegador (el primer `entrar` o `abrir`): ya está abierto sin ellas.')
+  }
+  conBarras ||= !navegador && barras
+  navegador ??= await chromium.launch({
+    executablePath: NAVEGADOR,
+    args: ['--no-sandbox', '--lang=es-PE'],
+    ignoreDefaultArgs: barras ? ['--hide-scrollbars'] : [],
+    env: { ...process.env, LANG: 'es_PE.UTF-8', LANGUAGE: 'es_PE:es' },
+  })
   return navegador
 }
 
 /** Entra con la cuenta de prueba de un puesto, sin tomar nada: para lo que otro puesto hace fuera de cámara. */
-export async function entrar(cuenta, formato = 'horizontal') {
+export async function entrar(cuenta, formato = 'horizontal', { barras = false } = {}) {
   const f = FORMATOS[formato].captura
-  const contexto = await (await elNavegador()).newContext({
+  const contexto = await (await elNavegador({ barras })).newContext({
     viewport: { width: f.ancho, height: f.alto },
     deviceScaleFactor: f.densidad,
     isMobile: f.telefono,
@@ -180,14 +195,17 @@ export function fotoDePrueba() {
  * `tapar`: `(pagina) => locator` de lo que la pantalla trae y el video no puede
  * mostrar —el RUC del cliente de demostración en la tarjeta de Facturación—.
  * Sale borroso en todas las capturas, sin mover nada de su lugar.
+ *
+ * `barras`: las capturas salen con las barras de desplazamiento a la vista, para
+ * el video que enseña a usar una (la de la lista de materiales).
  */
-export async function abrir({ video, formato, cuenta, montosInventados = [], tapar = null }) {
+export async function abrir({ video, formato, cuenta, montosInventados = [], tapar = null, barras = false }) {
   const carpeta = join(dirname(fileURLToPath(video)), 'capturas', formato)
   mkdirSync(carpeta, { recursive: true })
   // Las capturas de una corrida anterior no se quedan: una con otro nombre saldría en la revisión sin su huella.
   for (const vieja of readdirSync(carpeta)) if (vieja.endsWith('.png')) rmSync(join(carpeta, vieja))
   const f = FORMATOS[formato].captura
-  const sesion = await entrar(cuenta, formato)
+  const sesion = await entrar(cuenta, formato, { barras })
   // De dónde salieron: la revisión automática no deja pasar capturas que no sean del banco local.
   writeFileSync(join(carpeta, 'origen.json'), `${JSON.stringify({ base: BASE, cuenta: `${cuenta}.local@metalwork.test`, tomadas: new Date().toISOString(), montosInventados }, null, 2)}\n`)
   const { pagina } = sesion
@@ -220,7 +238,7 @@ export async function abrir({ video, formato, cuenta, montosInventados = [], tap
     await pagina.waitForTimeout(350)
     const cajas = {}
     for (const [clave, lugar] of Object.entries(resaltes)) {
-      const caja = lugar.cenido ? await cajaDelTexto(lugar.cenido.first()) : await lugar.first().boundingBox()
+      const caja = lugar.cenido ? await cajaDelTexto(lugar.cenido.first(), lugar.margenVertical) : await lugar.first().boundingBox()
       if (!caja || caja.y < 0 || caja.y + caja.height > f.alto || caja.x < 0 || caja.x + caja.width > f.ancho) {
         throw new Error(`«${nombre}»: el resalte «${clave}» no se ve entero en la pantalla.`)
       }
@@ -242,11 +260,15 @@ export async function abrir({ video, formato, cuenta, montosInventados = [], tap
  * renglón entero, la cámara no se acerca y la letra queda chica.
  *
  *   await tomar('08-tarjeta', { unidades: cenido(tarjeta.getByText('3 unidades').locator('xpath=..')) })
+ *
+ * En una lista de renglones apretados, el margen de 6 px de arriba y abajo
+ * hace que el recuadro cruce el renglón vecino y lo parezca tachado: ahí va
+ * `cenido(lugar, { margenVertical: 2 })`.
  */
-export const cenido = (lugar) => ({ cenido: lugar })
+export const cenido = (lugar, { margenVertical } = {}) => ({ cenido: lugar, margenVertical })
 
-async function cajaDelTexto(lugar) {
-  return lugar.evaluate((el) => {
+async function cajaDelTexto(lugar, margenVertical = 6) {
+  return lugar.evaluate((el, margenVertical) => {
     const cajas = []
     const camina = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     for (let nodo = camina.nextNode(); nodo; nodo = camina.nextNode()) {
@@ -260,9 +282,9 @@ async function cajaDelTexto(lugar) {
     if (!visibles.length) return null
     const margen = 6
     const x = Math.min(...visibles.map((c) => c.left)) - margen
-    const y = Math.min(...visibles.map((c) => c.top)) - margen
-    return { x, y, width: Math.max(...visibles.map((c) => c.right)) + margen - x, height: Math.max(...visibles.map((c) => c.bottom)) + margen - y }
-  })
+    const y = Math.min(...visibles.map((c) => c.top)) - margenVertical
+    return { x, y, width: Math.max(...visibles.map((c) => c.right)) + margen - x, height: Math.max(...visibles.map((c) => c.bottom)) + margenVertical - y }
+  }, margenVertical)
 }
 
 /** Un importe escrito («S/ 1,180.00», «US$ 500.00») o un decimal suelto («3.738»), como los lee la revisión. */
@@ -378,4 +400,5 @@ export async function relojDelBanco(hora = null, pagina = null) {
 export async function cerrar() {
   await navegador?.close()
   navegador = undefined
+  conBarras = false
 }

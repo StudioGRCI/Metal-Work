@@ -1,0 +1,107 @@
+{
+  "id": "como-revisar-un-material-nuevo-de-logistica",
+  "tarea": "Cómo revisar un material nuevo de Logística",
+  "puesto": "Almacén",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Almacén, Logística, Kardex, Materiales por revisar, Confirmar tal cual, Corregir, Ya está en el catálogo, Unir al del catálogo, código, unidad, categoría, orden de compra.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Revisa en un minuto **el material nuevo de Logística**",
+      "frases": ["Revisa en un minuto el material nuevo de Logística."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Logística esperaba para comprar", "El material nuevo lo creaba otra área"],
+      "ahora": { "captura": "01-kardex", "resalte": "titulo", "puntos": ["Logística lo da de alta y compra", "Tú lo revisas en el Kardex"] },
+      "frases": [
+        "Antes, para comprar un material nuevo, Logística esperaba a que otra área lo creara.",
+        "Ahora Logística lo da de alta y compra. Y tú lo revisas después, en tu Kardex."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Materiales por revisar»",
+      "tomas": [
+        { "captura": "01-kardex", "resalte": "entrada" },
+        { "captura": "01-kardex", "resalte": "titulo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra al Kardex.",
+        "En Materiales por revisar está cada material que Logística dio de alta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si está bien, «Confirmar tal cual»",
+      "tomas": [
+        { "captura": "02-esta-bien", "resalte": "datos" },
+        { "captura": "02-esta-bien", "resalte": "confirmar", "desdeFrase": 1 },
+        { "captura": "03-confirmado", "resalte": "aviso", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Mira su nombre, su unidad y su categoría.",
+        "Si está bien, toca Confirmar tal cual.",
+        "El material queda confirmado, y sale de la lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si algo falta, «Corregir»",
+      "tomas": [
+        { "captura": "04-corregir", "resalte": "corregir" },
+        { "captura": "05-codigo", "resalte": ["codigo", "unidad"], "desdeFrase": 1 },
+        { "captura": "05-codigo", "resalte": "guardar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Si algo no está bien, toca Corregir.",
+        "Pon el código de tu hoja de almacén, y revisa la unidad.",
+        "Luego toca Guardar y confirmar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si ya existía, «Ya está en el catálogo»",
+      "tomas": [
+        { "captura": "06-ya-esta", "resalte": "yaEsta" },
+        { "captura": "07-buscar", "resalte": "opcion", "desdeFrase": 1 },
+        { "captura": "08-unir", "resalte": "unir", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "¿Es el mismo que otro que ya tenías? Toca Ya está en el catálogo.",
+        "Busca el material que ya existía, y elígelo.",
+        "Luego toca Unir al del catálogo: las órdenes de compra pasan a ese, y el repetido se da de baja."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La lista queda vacía",
+      "tomas": [{ "captura": "09-nada", "resalte": "vacio" }],
+      "frases": ["Cuando terminas, la lista queda vacía: nada por revisar."]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El catálogo queda sin repetidos", "Cada material, con el código de tu hoja"],
+      "lema": "El sistema te avisa. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque el catálogo queda sin repetidos, y con el código de tu hoja.",
+        "Y la compra de Logística no se detuvo.",
+        "El sistema te avisa; tú decides cómo queda cada material."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Si está bien, confírmalo", "Si algo falta, corrígelo", "Si ya existía, únelo"],
+      "frases": [
+        "En resumen.",
+        "Uno: si está bien, confírmalo.",
+        "Dos: si algo falta, corrígelo.",
+        "Tres: si ya existía, únelo al del catálogo."
+      ]
+    }
+  ]
+}

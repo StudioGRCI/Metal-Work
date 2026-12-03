@@ -1,0 +1,97 @@
+{
+  "id": "como-ver-la-ficha-tecnica-en-planos-y-etapas",
+  "tarea": "Cómo ver la ficha técnica en Planos y etapas",
+  "puesto": "Supervisor de área",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Supervisor de Acabados, Planos y etapas, ficha técnica de la unidad, medidas generales, vistas, código, etapa, Arenado y pintura, logos, Diseño, Producción, Maestranza, pestaña.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Las medidas y las vistas de la unidad, **junto a tu etapa**",
+      "frases": ["Mira las medidas y las vistas de la unidad, junto a tu etapa."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La ficha técnica se pedía a Diseño", "Para pintar un logo había que esperar"],
+      "ahora": { "captura": "03-ficha", "resalte": "ficha", "puntos": ["Está con cada código", "En «Planos y etapas»"] },
+      "frases": [
+        "Antes, para pintar un logo había que pedirle la ficha técnica a Diseño, y esperar.",
+        "Ahora está con cada código, en Planos y etapas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Planos y etapas»",
+      "tomas": [
+        { "captura": "01-planos", "resalte": "entrada" },
+        { "captura": "01-planos", "resalte": "codigo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Planos y etapas.",
+        "Y busca el código de la unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Tu etapa, como siempre",
+      "tomas": [{ "captura": "02-etapa", "resalte": "etapa" }],
+      "frases": ["Arriba está tu etapa, como siempre: cuándo empieza, y cuándo termina."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Debajo, la ficha técnica de la unidad",
+      "tomas": [
+        { "captura": "03-ficha", "resalte": "ficha" },
+        { "captura": "04-partes", "resalte": "medidas", "desdeFrase": 1 },
+        { "captura": "04-partes", "resalte": "vistas", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Debajo está la Ficha técnica de la unidad.",
+        "Con las medidas generales: el largo, el ancho y el alto.",
+        "Y con las vistas, para ubicar los logos y el pintado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca el archivo para abrirlo",
+      "tomas": [
+        { "captura": "05-abrir", "resalte": "archivo" },
+        { "captura": "05-abrir", "resalte": "ficha", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca el archivo, y se abre en otra pestaña.",
+        "Tú solo la consultas. Si falta una parte, ahí dice que Diseño todavía no la adjunta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "También Producción y Maestranza",
+      "tomas": [{ "captura": "03-ficha", "resalte": "ficha" }],
+      "frases": ["Lo mismo ven los supervisores de Producción y de Maestranza, cada uno con sus códigos."]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Los logos salen de las vistas", "Sin detener tu etapa"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque los logos y el pintado salen de las medidas y las vistas de la unidad.",
+        "Y ahora las tienes a la mano, sin detener tu etapa.",
+        "El sistema te guía; tú decides cómo organizas el trabajo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Entra a Planos y etapas", "Busca el código de la unidad", "Abre la ficha técnica"],
+      "frases": [
+        "En resumen.",
+        "Uno: entra a Planos y etapas.",
+        "Dos: busca el código de la unidad.",
+        "Tres: abre su ficha técnica."
+      ]
+    }
+  ]
+}

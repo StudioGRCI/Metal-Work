@@ -1,36 +1,48 @@
 {
   "id": "como-autorizar-los-insumos-de-un-rq",
   "tarea": "Cómo autorizar los insumos de un RQ",
-  "puesto": "Diseño e Ingeniería",
+  "puesto": "Requerimientos",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
-  "pista_whisper": "Metal Work. RQ, requerimiento, metrado, Diseño, Almacén, sustento, insumo, Producción.",
+  "pista_whisper": "Metal Work. RQ, requerimiento, Requerimientos, metrado, Diseño, Almacén, Logística, sustento, insumo, Insumos por autorizar, Autorizar, No autorizar, visto, Producción.",
   "pronunciacion": {},
   "escenas": [
     {
       "tipo": "gancho",
-      "titular": "Nadie compra de más **sin tu visto**",
-      "frases": ["Nadie compra más de lo que dice tu metrado sin que tú lo autorices."]
+      "titular": "Lo que se pasa del metrado, **ahora lo autorizas tú**",
+      "frases": ["Ya no esperas a Diseño: lo que se pasa del metrado, lo autorizas tú."]
     },
     { "tipo": "portada" },
     {
       "tipo": "antes-despues",
-      "antes": ["Cada área pedía lo que creía", "Se compraba de más"],
-      "ahora": { "captura": "03-sustento", "resalte": ["cuenta", "sustento"], "puntos": ["Ves cuánto se pasa del metrado", "Lees por qué lo piden"] },
+      "antes": ["El visto lo daba Diseño", "El pedido esperaba su respuesta"],
+      "ahora": { "captura": "04-botones", "resalte": ["autorizar", "no"], "puntos": ["El visto lo das tú", "Diseño solo consulta"] },
       "frases": [
-        "Antes, cada área pedía lo que creía, y se compraba de más.",
-        "Ahora ves cuánto se pasa del metrado y por qué lo piden, y tú decides."
+        "Antes, cuando un pedido se pasaba del metrado, el visto lo daba Diseño.",
+        "Ahora lo das tú, y Diseño solo consulta."
       ]
     },
     {
       "tipo": "paso",
-      "rotulo": "Abre «Insumos por autorizar»",
+      "rotulo": "Mira qué espera tu visto",
       "tomas": [
-        { "captura": "01-entrada", "resalte": "entrada" },
-        { "captura": "02-pedido", "resalte": ["numero", "area"], "desdeFrase": 1 }
+        { "captura": "01-aviso", "resalte": "aviso" },
+        { "captura": "01-aviso", "resalte": "entrada", "desdeFrase": 1 }
       ],
       "frases": [
-        "Entra a Insumos por autorizar; el número te dice cuántos esperan tu visto.",
-        "Cada pedido dice qué área lo pide y para qué unidad."
+        "En tus requerimientos, un aviso te dice qué pedido espera tu visto.",
+        "Entra a Insumos por autorizar, en tu menú."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee quién lo pide",
+      "tomas": [
+        { "captura": "02-pedido", "resalte": ["numero", "area"] },
+        { "captura": "02-pedido", "resalte": "pidio", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Cada pedido dice qué área lo pide, y para qué unidad.",
+        "Y también qué puesto lo pidió."
       ]
     },
     {
@@ -43,8 +55,8 @@
       ],
       "frases": [
         "Mira el insumo que pidieron.",
-        "El sistema compara con tu metrado y te dice cuánto se pasa.",
-        "Y debajo, quien lo pidió escribe por qué le hace falta."
+        "El sistema lo compara con el metrado de Diseño, y te dice cuánto se pasa.",
+        "Debajo, quien lo pidió escribe por qué le hace falta."
       ]
     },
     {
@@ -56,37 +68,40 @@
       ],
       "frases": [
         "Si tiene sentido, toca Autorizar.",
-        "Si no, toca No autorizar y dile qué corregir; tu nota le llega a quien lo pidió."
+        "Si no, toca No autorizar, y escribe por qué. Tu nota le llega a quien lo pidió."
       ]
     },
     {
       "tipo": "paso",
       "rotulo": "El pedido sigue su camino",
-      "tomas": [{ "captura": "06-autorizado", "resalte": "aviso" }],
+      "tomas": [
+        { "captura": "06-autorizado", "resalte": "aviso" },
+        { "captura": "06-autorizado", "resalte": "ya", "desdeFrase": 1 }
+      ],
       "frases": [
         "Al autorizar, a quien pidió le llega el aviso.",
-        "Y con tu visto, el pedido sigue su camino hacia Almacén."
+        "Y el pedido sigue su camino hacia Almacén. Abajo ves por dónde va."
       ]
     },
     {
       "tipo": "porque",
       "titulo": "Por qué importa",
-      "puntos": ["No se compra de más", "El metrado manda, y tú lo amplías si hace falta"],
+      "puntos": ["Lo que se pasa del metrado, lo decides tú", "Sin tu visto, no se compra de más"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque no se compra de más,",
-        "y si el metrado se quedó corto, tú decides ampliarlo.",
+        "Esto importa porque lo que se pide de más pasa por ti antes de comprarse.",
+        "Mientras espera tu visto, Almacén no lo revisa, ni Logística lo compra.",
         "El sistema te guía; tú decides."
       ]
     },
     {
       "tipo": "cierre",
       "titulo": "En resumen",
-      "puntos": ["Abre Insumos por autorizar", "Lee cuánto se pasa y por qué", "Autoriza, o di qué corregir"],
+      "puntos": ["Entra a Insumos por autorizar", "Lee cuánto se pasa y por qué", "Autoriza, o di qué corregir"],
       "frases": [
         "En resumen.",
-        "Uno: abre Insumos por autorizar.",
-        "Dos: lee cuánto se pasa y por qué lo piden.",
+        "Uno: entra a Insumos por autorizar.",
+        "Dos: lee cuánto se pasa, y por qué lo piden.",
         "Tres: autoriza, o di qué corregir."
       ]
     }

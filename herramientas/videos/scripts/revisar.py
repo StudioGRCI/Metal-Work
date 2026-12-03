@@ -467,7 +467,33 @@ def revisar(carpeta: Path, formato: str) -> bool:
             return any(re.search(rf'(?<![\d.,]){pegados}(?!\d)', pegado) for pegado in sin_espacios)
         return False
 
+    # Un número de documento con una cifra mal leída. La lectura en bloque junta una pantalla en una
+    # sola tira y a veces se come el guion de «RQ-0015-2026» y cambia una cifra («00152020»): ocho
+    # cifras, como un DNI. Se perdona solo si es eso, y queda anotado para mirarlo: un DNI que salió
+    # solo en la lectura en bloque, que la lectura suelta de la misma captura no trae, y que difiere
+    # en una cifra o en ninguna de un número de documento con su año (RQ-0015-2026, 9001-2026) que
+    # esa lectura suelta sí muestra con su guion o su barra.
+    def documento_mal_leido(texto, hallado) -> str | None:
+        clase, valor = hallado
+        suelto = texto[0]
+        if clase != 'DNI' or not re.fullmatch(r'\d{8}', valor) or hallado in datos_en(suelto, inventados):
+            return None
+        for m in re.finditer(r'(?<!\d)(\d{4})[-/](20\d\d)(?!\d)', suelto):
+            visto = m.group(1) + m.group(2)
+            if sum(a != b for a, b in zip(visto, valor)) <= 1:
+                return m.group(0)
+        return None
+
+    perdonados = []
+    for c, t in zip(capturas, textos):
+        for h in datos_de_pantalla(t, inventados):
+            visto = documento_mal_leido(t, h)
+            if visto and (c.name, h) in en_capturas:
+                en_capturas.remove((c.name, h))
+                perdonados.append(f'{c.name}: «{h[1]}» es «{visto}», que la captura muestra con su guion o su barra')
     inf.paso(not en_capturas, f'las {len(capturas)} capturas, leídas a su tamaño completo: {sin_datos}' if not en_capturas else f'en las capturas: {en_capturas}')
+    for perdonado in perdonados:
+        inf.nota(f'lectura dudosa en una captura, perdonada y para mirar: {perdonado}')
 
     # Todos los cuadros, en chico, para saber cuáles cambian; esos se leen.
     ancho_chico, alto_chico = 96, round(96 * f['alto'] / f['ancho'] / 2) * 2
@@ -504,7 +530,8 @@ def revisar(carpeta: Path, formato: str) -> bool:
         # al doble y al triple de tamaño: lo que está de verdad en pantalla sale
         # igual en otra lectura; el ruido, no. Esto vale porque todo lo que el
         # video muestra del sistema sale de las capturas, y esas se leyeron
-        # arriba a su tamaño completo y sin perdonar nada.
+        # arriba a su tamaño completo, sin perdonar más que el número de
+        # documento mal leído, que queda anotado para mirarlo.
         gris = Image.open(archivo).convert('L')
         otras = []
         for veces in (2, 3):
@@ -613,6 +640,8 @@ def revisar(carpeta: Path, formato: str) -> bool:
         inf.lineas.append(f'**NO se entrega así: {len(inf.fallas)} comprobación(es) fallan.**')
     else:
         por_mirar = f' Hay {len(dudosos)} cuadro(s) con lecturas dudosas, anotadas arriba: se miran esos cuadros.' if dudosos else ''
+        if perdonados:
+            por_mirar += f' Y {len(perdonados)} lectura(s) dudosa(s) en las capturas, perdonadas y anotadas arriba: se miran esas capturas.'
         inf.lineas.append(f'**Pasa la revisión automática.**{por_mirar} Falta verlo completo, de principio a fin, antes de entregarlo.')
     (carpeta / 'salida' / f'revision-{formato}.md').write_text('\n'.join(inf.lineas) + '\n')
     print(f"  → salida/revision-{formato}.md · {'PASA' if not inf.fallas else 'NO PASA'}")

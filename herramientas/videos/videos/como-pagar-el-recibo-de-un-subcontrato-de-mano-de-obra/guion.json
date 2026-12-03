@@ -1,0 +1,109 @@
+{
+  "id": "como-pagar-el-recibo-de-un-subcontrato-de-mano-de-obra",
+  "tarea": "Cómo pagar el recibo de un subcontrato de mano de obra",
+  "puesto": "Tesorería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tesorería, Recibos por honorarios, soldador, Mano de obra, subcontrato, Recursos Humanos, neto, bruto, retención, Registrar pago, número de operación, voucher, caja diaria.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga el recibo del soldador **con su subcontrato a la vista**",
+      "frases": ["Paga el recibo del soldador, con su subcontrato a la vista."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El recibo lo subía Administración", "Venía junto con los demás terceros"],
+      "ahora": { "captura": "01-entrada", "resalte": "recibo", "puntos": ["Llega marcado «Mano de obra»", "Con su subcontrato y su neto"] },
+      "frases": [
+        "Antes, el recibo del soldador lo subía Administración, junto con los de los demás terceros.",
+        "Ahora lo sube Recursos Humanos, y te llega marcado Mano de obra, con su subcontrato y su neto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Recibos por honorarios»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "recibo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Recibos por honorarios.",
+        "El recibo que subió Recursos Humanos ya está en tu lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa de qué es",
+      "tomas": [
+        { "captura": "02-recibo", "resalte": "manoDeObra" },
+        { "captura": "02-recibo", "resalte": "subcontrato", "desdeFrase": 1 },
+        { "captura": "02-recibo", "resalte": "neto", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "La marca Mano de obra te dice que lo lleva Recursos Humanos.",
+        "Con el número del subcontrato lo abres, y ves en qué va el trabajo.",
+        "Se paga el neto: el bruto, menos la retención."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar pago»",
+      "tomas": [
+        { "captura": "02-recibo", "resalte": "registrar" },
+        { "captura": "03-datos", "resalte": ["dia", "operacion", "cuenta"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Registrar pago.",
+        "Pon el día, el número de operación, y la cuenta de la que salió."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Adjunta el voucher",
+      "tomas": [
+        { "captura": "04-voucher", "resalte": "voucher" },
+        { "captura": "04-voucher", "resalte": "guardar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Adjunta el voucher de la transferencia.",
+        "Y toca Registrar el pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El recibo queda pagado",
+      "tomas": [
+        { "captura": "05-pagado", "resalte": "estado" },
+        { "captura": "06-caja", "resalte": "egreso", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "El recibo pasa a los pagados, y Recursos Humanos recibe el aviso, con el voucher.",
+        "Y el egreso ya está en tu caja diaria, sin anotarlo dos veces."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Cada pago, atado a su subcontrato", "Recursos Humanos ve el voucher"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque cada pago queda atado a su subcontrato, y a su avance.",
+        "Y Recursos Humanos ve el voucher, sin pedírtelo.",
+        "El sistema te guía; tú decides cuándo se paga."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Revisa el recibo y su neto", "Pon la operación y la cuenta", "Adjunta el voucher"],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa el recibo, y su neto.",
+        "Dos: pon la operación y la cuenta.",
+        "Tres: adjunta el voucher."
+      ]
+    }
+  ]
+}

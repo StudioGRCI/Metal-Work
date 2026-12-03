@@ -1,0 +1,98 @@
+{
+  "id": "como-ver-la-ficha-tecnica-en-el-seguimiento",
+  "tarea": "Cómo ver la ficha técnica en el seguimiento por código",
+  "puesto": "Gerencia de Producción",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia de Producción, Seguimiento por código, ficha técnica, medidas generales, vistas, Etapas, Materiales, Planos, orden de trabajo, Diseño, Acabados, Trámites, pestaña.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "La ficha técnica de cada unidad, **en el seguimiento por código**",
+      "frases": ["Consulta la ficha técnica de cada unidad, desde el seguimiento."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La ficha estaba en la orden de trabajo", "Había que pedirla a Diseño"],
+      "ahora": { "captura": "02-secciones", "resalte": "seccion", "puntos": ["Sección nueva: «Ficha técnica»", "Junto a Etapas, Materiales y Planos"] },
+      "frases": [
+        "Antes, la ficha técnica estaba en la orden de trabajo, y había que pedirla a Diseño.",
+        "Ahora tiene su sección en el seguimiento, junto a Etapas, Materiales y Planos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Seguimiento por código»",
+      "tomas": [
+        { "captura": "01-seguimiento", "resalte": "entrada" },
+        { "captura": "01-seguimiento", "resalte": "codigo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Seguimiento por código.",
+        "Y abre el código de la unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Ficha técnica»",
+      "tomas": [
+        { "captura": "02-secciones", "resalte": "secciones" },
+        { "captura": "02-secciones", "resalte": "seccion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "El código se abre en Etapas, como siempre.",
+        "A su lado está la sección nueva: Ficha técnica. Tócala."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Medidas generales y vistas",
+      "tomas": [
+        { "captura": "03-ficha", "resalte": "estado" },
+        { "captura": "04-partes", "resalte": "medidas", "desdeFrase": 1 },
+        { "captura": "04-partes", "resalte": "vistas", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "La tarjeta dice si la ficha está completa.",
+        "Tiene las medidas generales de la unidad: largo, ancho y alto.",
+        "Y sus vistas: frontal, lateral, posterior y superior."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca el archivo para abrirlo",
+      "tomas": [
+        { "captura": "05-abrir", "resalte": "archivo" },
+        { "captura": "05-abrir", "resalte": "tarjeta", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca el archivo, y se abre en otra pestaña.",
+        "Tú la consultas; adjuntarla es de Diseño.",
+        "Si falta una parte, la tarjeta dice cuál."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Ves si Diseño ya la entregó", "Antes de que Acabados y Trámites la pidan"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ves si la ficha ya está, antes de que Acabados y Trámites la necesiten.",
+        "Y la abres ahí mismo, junto al avance de la unidad.",
+        "El sistema te guía; tú decides qué apurar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre el código de la unidad", "Toca «Ficha técnica»", "Abre las medidas y las vistas"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el código de la unidad.",
+        "Dos: toca la sección Ficha técnica.",
+        "Tres: abre las medidas y las vistas."
+      ]
+    }
+  ]
+}

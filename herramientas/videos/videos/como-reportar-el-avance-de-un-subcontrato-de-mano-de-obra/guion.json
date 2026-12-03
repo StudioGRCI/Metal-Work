@@ -1,0 +1,112 @@
+{
+  "id": "como-reportar-el-avance-de-un-subcontrato-de-mano-de-obra",
+  "tarea": "Cómo reportar el avance de un subcontrato de mano de obra",
+  "puesto": "Supervisor de Producción",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Supervisor de Producción, Subcontratos, soldador, subcontrato, código interno, Marcar inicio real, Reportar avance, reporte diario, Recursos Humanos, porcentaje, plazo.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Reporta el avance del soldador **en tu reporte diario**",
+      "frases": ["Reporta el avance del soldador en tu reporte diario."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Al soldador lo registraba Administración", "Tu avance no le llegaba a Recursos Humanos"],
+      "ahora": { "captura": "09-avance-subido", "resalte": "subcontrato", "puntos": ["Lo registra Recursos Humanos, para tu área", "Tu avance le llega al instante"] },
+      "frases": [
+        "Antes, al soldador lo registraba Administración, y el avance que reportabas no le llegaba a Recursos Humanos.",
+        "Ahora lo registra Recursos Humanos, para tu área. Tú lo sigues igual que siempre, y tu avance le llega al instante."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Subcontratos»",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "subcontrato", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Subcontratos.",
+        "Ahí están los de tu área, por código interno. El del soldador ya aparece."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira su plazo",
+      "tomas": [
+        { "captura": "02-plazo", "resalte": "plazo" },
+        { "captura": "02-plazo", "resalte": "avance", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Ves en qué día de su plazo va.",
+        "Y que todavía nadie reportó su avance."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Marca el día en que empezó",
+      "tomas": [
+        { "captura": "03-marcar", "resalte": "marcar" },
+        { "captura": "04-inicio", "resalte": "empezo", "desdeFrase": 1 },
+        { "captura": "04-inicio", "resalte": "guardar", "desdeFrase": 2 },
+        { "captura": "05-marcado", "resalte": "real", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "Cuando el soldador empieza, toca Marcar inicio real.",
+        "Pon el día en que empezó.",
+        "Y toca Guardar.",
+        "Queda junto a la fecha del contrato."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Reportar avance»",
+      "tomas": [
+        { "captura": "06-reportar", "resalte": "reportar" },
+        { "captura": "07-avance", "resalte": "sobre", "desdeFrase": 1 },
+        { "captura": "07-avance", "resalte": "avance", "desdeFrase": 2 },
+        { "captura": "08-subir", "resalte": "subir", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "Para su avance, toca Reportar avance.",
+        "Se abre tu reporte diario, con el código y el subcontrato ya elegidos.",
+        "Pon en qué porcentaje va.",
+        "Y sube el reporte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El avance queda en el subcontrato",
+      "tomas": [{ "captura": "09-avance-subido", "resalte": "subido" }],
+      "frases": [
+        "El avance queda en el subcontrato.",
+        "Y Recursos Humanos lo ve en su pantalla, sin tener que preguntarte."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El avance lo dice quien ve el trabajo", "Recursos Humanos lo ve al instante"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el avance lo dice quien ve el trabajo: tú.",
+        "Y con ese avance, Recursos Humanos sabe cuándo pedir el recibo del soldador.",
+        "El sistema te guía; tú decides qué avance reportas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Marca el día en que empezó", "Reporta su avance", "Recursos Humanos lo ve"],
+      "frases": [
+        "En resumen.",
+        "Uno: marca el día en que empezó.",
+        "Dos: reporta su avance en tu reporte diario.",
+        "Tres: Recursos Humanos lo ve al instante."
+      ]
+    }
+  ]
+}
