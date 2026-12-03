@@ -3,9 +3,11 @@
 --   A. El material que pasa de accesorios a consumibles deja libre al RQ que solo
 --      se pasaba por él: Almacén recibe «Ya puedes revisar», una vez. El que sigue
 --      pasándose por otro insumo no recibe nada.
---   B. Lo mismo si la categoría entera cambia de almacén.
---   C. «Requerimiento anulado» no le llega a Logística (ni a Almacén) del RQ que
---      espera el visto y que Almacén nunca recibió; del libre, sí a los dos.
+--   B. Lo mismo si la categoría entera cambia de almacén, también para el insumo
+--      nuevo (sin material) que se pidió en esa categoría.
+--   C. «Requerimiento anulado» no le llega a Logística del RQ que espera el
+--      visto, aunque Almacén lo hubiera recibido antes de que una corrección lo
+--      frenara; a Almacén, solo si ya lo había recibido. Del libre, a los dos.
 --   D. Quien recibe un aviso solo marca si lo leyó: no cambia el título, el
 --      texto, la ruta, el origen ni a quién va.
 --
@@ -14,6 +16,9 @@
 -- no lo tiene otro puesto, docs/PERMISOS.md). Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
+
+alter table storage.objects enable row level security;
+grant select, insert, delete on storage.objects to authenticated;
 
 insert into public.empresa (ruc, razon_social)
 select '20100000545', 'PRUEBAS 545 S.A.C.' where not exists (select 1 from public.empresa);
@@ -35,7 +40,7 @@ begin
                                      where activo and almacen = 'ACCESORIOS' order by codigo limit 1), true);
   perform set_config('prueba.con', (select id::text from public.categorias_material
                                      where activo and almacen = 'CONSUMIBLES' order by codigo limit 1), true);
-  foreach v in array array['a1', 'a2', 'b1', 'd1', 'd2'] loop
+  foreach v in array array['a1', 'a2', 'b1', 'b2', 'd1', 'd2', 'd3', 'c3'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 
@@ -103,6 +108,11 @@ do $$ begin
   -- B1 pide una lámpara de la categoría propia, de accesorios.
   perform public.emitir_requerimiento(pg_temp.id('b1'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_545_U3',
     'Lámpara del techo de la unidad', null, jsonb_build_array(pg_temp.linea('lam', 1)));
+  -- B2 pide un material nuevo de esa categoría: el metrado no lo puede tener.
+  perform public.emitir_requerimiento(pg_temp.id('b2'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_545_U3',
+    'Cinta reflectiva para la unidad', null, jsonb_build_array(jsonb_build_object(
+      'descripcion', 'Cinta reflectiva de prueba 545, que no está en el catálogo', 'cantidad', 3,
+      'unidad_medida_id', (select id from public.unidades_medida where codigo = 'UND'), 'categoria_id', pg_temp.id('cat'))));
   -- D1 se pasa (12 de 10) y se anula esperando el visto; D2 entra (5 de 10) y se anula libre.
   perform public.emitir_requerimiento(pg_temp.id('d1'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_545_U1',
     'Planchas para el piso', null, jsonb_build_array(pg_temp.linea('pla', 12)));
@@ -113,10 +123,10 @@ set constraints all deferred;
 
 select test.afirmar(pg_temp.estado('a1', 1) = 'SIN_SUSTENTO' and pg_temp.estado('a2', 1) = 'SIN_SUSTENTO'
                     and pg_temp.estado('a2', 2) = 'SIN_SUSTENTO' and pg_temp.estado('b1', 1) = 'SIN_SUSTENTO'
-                    and pg_temp.estado('d1', 1) = 'SIN_SUSTENTO',
-                    'A1, A2, B1 y D1 se pasan del metrado y esperan el visto');
+                    and pg_temp.estado('b2', 1) = 'SIN_SUSTENTO' and pg_temp.estado('d1', 1) = 'SIN_SUSTENTO',
+                    'A1, A2, B1, B2 y D1 se pasan del metrado y esperan el visto');
 select test.afirmar(pg_temp.a('almacenero', x, '') = 0, x || ' espera el visto: a Almacén no le llegó nada')
-  from unnest(array['a1', 'a2', 'b1', 'd1']) x;
+  from unnest(array['a1', 'a2', 'b1', 'b2', 'd1']) x;
 
 -- A. Diseño pasa el faro a consumibles, desde el catálogo de materiales ----------------
 select pg_temp.como('diseno');
@@ -175,6 +185,8 @@ set constraints all immediate;
 set constraints all deferred;
 select test.afirmar(pg_temp.estado('b1', 1) = 'NO_APLICA' and pg_temp.a('almacenero', 'b1', 'Ya puedes revisar: ') = 1,
                     'B1 quedó libre porque su categoría pasó a consumibles: a Almacén le llegó «Ya puedes revisar»');
+select test.afirmar(pg_temp.estado('b2', 1) = 'NO_APLICA' and pg_temp.a('almacenero', 'b2', 'Ya puedes revisar: ') = 1,
+                    'B2, el insumo nuevo de esa categoría, también quedó libre: a Almacén le llegó «Ya puedes revisar»');
 
 -- C. Anular el RQ frenado y el libre -----------------------------------------------------
 select pg_temp.como('requerimientos');
@@ -200,9 +212,34 @@ set constraints all immediate;
 set constraints all deferred;
 select test.afirmar(pg_temp.estado('d2', 1) = 'EN_METRADO' and pg_temp.a('almacenero', 'd2', 'Ya puedes revisar: ') = 1,
                     'D2 quedó libre con el metrado ampliado: a Almacén le llegó «Ya puedes revisar»');
+-- D3 entra (4 de 10 en U3) y Almacén lo recibe; una corrección lo sube a 11 y lo frena.
 select pg_temp.como('requerimientos');
 set local role authenticated;
 do $$ begin
+  perform public.emitir_requerimiento(pg_temp.id('d3'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_545_U3',
+    'Planchas para el piso', null, jsonb_build_array(pg_temp.linea('pla', 4)));
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+insert into storage.objects (bucket_id, name, owner_id, metadata) values
+ ('justificantes-correccion', current_setting('prueba.d3') || '/' || current_setting('prueba.c3') || '.pdf',
+  current_setting('prueba.requerimientos'), '{"mimetype":"application/pdf","size":1000}'::jsonb);
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.corregir_requerimiento(pg_temp.id('c3'), pg_temp.id('d3'), 'El piso lleva más planchas por el refuerzo',
+    pg_temp.id('d3') || '/' || pg_temp.id('c3') || '.pdf', 'justificante.pdf', '{"lineas":[{"item":1,"cantidad":11}]}'::jsonb);
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a('almacenero', 'd3', 'Requerimiento por revisar: ') = 1 and pg_temp.estado('d3', 1) = 'SIN_SUSTENTO',
+                    'D3 le llegó a Almacén y la corrección lo frenó (11 de 10)');
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.anular_requerimiento(pg_temp.id('d3'), 'Se registra otro con el sustento');
   perform public.anular_requerimiento(pg_temp.id('d1'), 'Se pidió de más, se registra otro');
   perform public.anular_requerimiento(pg_temp.id('d2'), 'Ya no hace falta para el techo');
 end $$;
@@ -211,6 +248,8 @@ set constraints all immediate;
 set constraints all deferred;
 select test.afirmar(pg_temp.a('comprador', 'd1', 'Requerimiento anulado: ') = 0 and pg_temp.a('almacenero', 'd1', '') = 0,
                     'D1 se anuló esperando el visto: «Requerimiento anulado» no le llegó a Logística ni a Almacén');
+select test.afirmar(pg_temp.a('comprador', 'd3', 'Requerimiento anulado: ') = 0 and pg_temp.a('almacenero', 'd3', 'Requerimiento anulado: ') = 1,
+                    'D3 esperaba el visto pero Almacén ya lo tenía: «anulado» le llegó a Almacén y no a Logística');
 select test.afirmar(pg_temp.a('comprador', 'd2', 'Requerimiento anulado: ') = 1 and pg_temp.a('almacenero', 'd2', 'Requerimiento anulado: ') = 1,
                     'D2 ya estaba libre: «Requerimiento anulado» le llegó a Logística y a Almacén');
 

@@ -8,8 +8,8 @@
 -- 1. El RQ que queda libre porque su material cambia de almacén. Un insumo de
 --    accesorios o de materia prima que no está en el metrado de Diseño se pasa
 --    entero y espera el visto de Requerimientos; uno de consumibles, EPP u otro
---    almacén no se mide (`metrado_por_linea`). Si Almacén pasaba el material de
---    accesorios a consumibles, el RQ quedaba libre, Almacén lo veía en Atención
+--    almacén no se mide (`metrado_por_linea`). Si Diseño pasaba el material de
+--    accesorios a consumibles en el catálogo (`diseno.planos`), el RQ quedaba libre, Almacén lo veía en Atención
 --    y nadie le avisaba: ningún disparador miraba la categoría. Ahora la miran
 --    dos disparadores diferidos más, como los de la migración 20261203500000:
 --    el material que cambia de categoría y la categoría que cambia de almacén.
@@ -20,12 +20,13 @@
 --    revisar» solo al que ya no se pasa y que Almacén todavía no recibió.
 --
 -- 2. Logística recibía «Requerimiento anulado» de un RQ que todavía esperaba el
---    visto de Requerimientos. Ese RQ nunca llegó a Almacén ni a Logística: no
---    se revisó su stock y no se pudo mandar a comprar. Ahora el aviso a
---    Logística sigue la misma regla que el de Almacén desde la 20261203700000:
---    si el RQ esperaba el visto y Almacén nunca lo recibió, no le llega. Lo
---    demás no cambia: el RQ libre, o el que Almacén ya tenía, sigue avisando a
---    los dos.
+--    visto de Requerimientos. Mientras lo espera, Almacén no revisa su stock
+--    y nada pasa a compra: a Logística nunca le llegó. Ahora el RQ por atender
+--    que se pasa del metrado sin visto no le avisa a Logística al anularse,
+--    aunque Almacén lo hubiera recibido antes y una corrección lo frenara
+--    después (lo vio el auditor de realización). A Almacén le sigue la regla de
+--    la 20261203700000: no le llega solo si nunca lo recibió. El RQ libre sigue
+--    avisando a los dos.
 --
 -- 3. Quien recibe un aviso podía cambiarle el título, el texto, la ruta o el
 --    origen por la API: `authenticated` tenía UPDATE sobre toda la tabla
@@ -53,7 +54,7 @@ do $$
 declare v text;
 begin
   select md5(replace(prosrc, E'\r', '')) into v from pg_proc where oid = 'public.anular_requerimiento(uuid,text)'::regprocedure;
-  if v not in ('970689f1314b1b21e2e9294eb8ac9f93', '67d6c7a530f005f49e7cdba2a47ebb23') then
+  if v not in ('970689f1314b1b21e2e9294eb8ac9f93', 'a94633ec205bb21e200440f4e8eb5186') then
     raise exception 'anular_requerimiento cambió desde que se escribió esta migración (md5 %): revisarla antes de reemplazarla.', v;
   end if;
 end $$;
@@ -121,6 +122,7 @@ CREATE OR REPLACE FUNCTION public.anular_requerimiento(p_id uuid, p_motivo text)
 AS $function$
 declare v_rq public.requerimientos%rowtype;
         v_frenado boolean;
+        v_espera_visto boolean;
 begin
   if not (public.es_admin() or public.tiene_permiso('requerimientos.emitir') or public.tiene_permiso('requerimientos.administracion') or public.tiene_permiso('requerimientos.area')) then
     raise exception 'No tienes permiso: los requerimientos los anula quien los registra.' using errcode = 'insufficient_privilege';
@@ -150,7 +152,9 @@ begin
       v_rq.numero using errcode = 'check_violation';
   end if;
   -- Antes de anularlo: ¿espera el visto sin que Almacén lo haya recibido nunca? (20261203700000)
-  v_frenado := public.rq_almacen_todavia_no_lo_recibe(v_rq) and public.insumos_fuera_de_metrado(p_id) is not null;
+  -- Y si espera el visto, aunque Almacén ya lo tuviera: no pudo pasar a compra (20261203800000).
+  v_espera_visto := v_rq.estado = 'POR_ATENDER' and public.insumos_fuera_de_metrado(p_id) is not null;
+  v_frenado := v_espera_visto and public.rq_almacen_todavia_no_lo_recibe(v_rq);
   update public.requerimientos
      set estado = 'ANULADO', anulado_por = public.usuario_actual(), anulado_en = now(), motivo_anulacion = btrim(p_motivo)
    where id = p_id;
@@ -165,10 +169,13 @@ begin
     end if;
     return p_id;
   end if;
-  -- Del RQ que espera el visto y que nunca le llegó a Almacén no le llega nada
-  -- a nadie: no se revisó su stock ni se pudo mandar a comprar (20261203800000).
-  if not v_frenado then
+  -- A Logística no le llega del RQ que espera el visto: nunca pasó a compra
+  -- (20261203800000).
+  if not v_espera_visto then
     perform public.fn_rq_avisar(v_rq, 'Requerimiento anulado: ' || v_rq.numero, btrim(p_motivo), 'LOGISTICA');
+  end if;
+  -- A Almacén no le llega del RQ que espera el visto y que nunca le llegó.
+  if not v_frenado then
     perform public.fn_rq_avisar(v_rq, 'Requerimiento anulado: ' || v_rq.numero, btrim(p_motivo), 'ALMACEN');
   end if;
   return p_id;
@@ -185,10 +192,12 @@ grant update (leida_en) on public.notificaciones to authenticated;
 do $$
 begin
   if (select md5(replace(prosrc, E'\r', '')) from pg_proc where oid = 'public.anular_requerimiento(uuid,text)'::regprocedure)
-     <> '67d6c7a530f005f49e7cdba2a47ebb23' then
+     <> 'a94633ec205bb21e200440f4e8eb5186' then
     raise exception 'anular_requerimiento no quedó como esta migración la escribe.';
   end if;
-  if has_column_privilege('authenticated', 'public.notificaciones', 'titulo', 'UPDATE')
+  if exists (select 1 from information_schema.column_privileges
+              where table_schema = 'public' and table_name = 'notificaciones' and privilege_type = 'UPDATE'
+                and grantee in ('authenticated', 'anon', 'PUBLIC') and column_name <> 'leida_en')
      or not has_column_privilege('authenticated', 'public.notificaciones', 'leida_en', 'UPDATE') then
     raise exception 'El permiso de escribir avisos no quedó solo en leida_en.';
   end if;
