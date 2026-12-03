@@ -387,7 +387,7 @@ try {
       const comprobante = v.locator('[id^="corregir-factura-"]')
       const habilitado = !(await comprobante.isDisabled())
       await comprobante.selectOption('false')
-      const aviso = /Sin factura el IGV es costo: lo que ya entró al almacén con su precio con IGV pasa a ese precio en el kardex\..*La cantidad y el precio de lo que ya entró no se cambian aquí\./
+      const aviso = /Sin factura el IGV es costo: lo que ya entró al almacén queda con lo que se paga con IGV como precio final, también en el kardex\. El total no cambia\. La cantidad y el precio de lo que ya entró no se cambian aquí\./
       comprobar(
         habilitado && (await v.getByRole('status').filter({ hasText: aviso }).waitFor({ timeout: 10000 }).then(() => true, () => false)),
         '[Corregir] la OC que ya llegó al almacén con precios con IGV se puede pasar a boleta, y avisa que el kardex pasa al precio con IGV',

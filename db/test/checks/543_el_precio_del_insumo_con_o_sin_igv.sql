@@ -387,7 +387,19 @@ declare
 begin
   perform set_config('prueba.despacho', gen_random_uuid()::text, true);
   perform set_config('prueba.devolucion', gen_random_uuid()::text, true);
+  perform set_config('prueba.mov_perno', gen_random_uuid()::text, true);
   set local session_replication_role = replica;
+  -- Y una segunda línea ya recibida, escrita sin IGV: 3 pernos × 10.00 (con
+  -- factura cobra 35.40). Copia la línea y el ingreso de la plancha.
+  insert into public.orden_compra_material_detalles
+  select (jsonb_populate_record(d, jsonb_build_object('id', gen_random_uuid(), 'material_id', pg_temp.id('perno'),
+                                                      'cantidad', 3, 'precio_unitario', 10, 'precio_con_igv', null))).*
+    from public.orden_compra_material_detalles d where d.id = pg_temp.linea('oc2', 'plancha');
+  insert into public.movimientos_materiales
+  select (jsonb_populate_record(m, jsonb_build_object('id', pg_temp.id('mov_perno'), 'material_id', pg_temp.id('perno'),
+                                                      'orden_compra_detalle_id', pg_temp.linea('oc2', 'perno'),
+                                                      'cantidad', 3, 'precio_unitario', 10))).*
+    from public.movimientos_materiales m where m.id = pg_temp.id('mov');
   insert into public.clientes (id, tipo_documento, numero_documento, razon_social) values (v_cliente, 'RUC', '20990000543', 'QA 543');
   insert into public.ordenes_trabajo (id, numero, cliente_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
   select v_orden, '9543-2099', v_cliente, s.id, 'FABRICACION', 'NORMAL', 'Orden QA 543', 'EN_PROCESO' from public.sedes s order by s.nombre limit 1;
@@ -406,30 +418,38 @@ begin
   set local session_replication_role = origin;
 end $despacho$;
 
--- Lo recibido quedó en el kardex con su precio sin IGV (21.1864406780). Si el
--- proveedor entrega boleta, el IGV ya no se recupera: es costo. La OC pasa a
--- «sin factura», la línea queda en 25.00 como precio final y su ingreso al
--- almacén pasa al mismo precio (migración 20261203520000). El total no cambia.
+select test.afirmar(
+  (select m.total = 210.40 from public.montos_de_compras(array[pg_temp.id('oc2')]) m),
+  'con factura la OC cobra 7 × 25.00 + 3 × 10.00 + IGV 5.40 = 210.40');
+
+-- Lo recibido quedó en el kardex con su precio sin IGV (21.1864406780 y
+-- 10.00). Si el proveedor entrega boleta, el IGV ya no se recupera: es costo.
+-- La OC pasa a «sin factura», cada línea recibida queda con lo que se paga con
+-- IGV como precio final (25.00 y 11.80) y su ingreso al almacén pasa al mismo
+-- precio (migración 20261203520000). El total no cambia.
 select set_config('prueba.c9', gen_random_uuid()::text, true);
+select set_config('prueba.c10', gen_random_uuid()::text, true);
 select pg_temp.como('comprador');
 set local role authenticated;
 select pg_temp.justificante('oc2', 'c9');
 select public.corregir_orden_compra(pg_temp.id('c9'), pg_temp.id('oc2'), 'El proveedor entrega boleta y no factura',
   current_setting('prueba.oc2') || '/' || current_setting('prueba.c9') || '.pdf', 'boleta.pdf', '{"con_factura": false}'::jsonb);
 select test.afirmar(
-  (select bool_and(not c.con_factura and d.precio_con_igv is null and d.precio_unitario = 25)
+  (select bool_and(not c.con_factura and d.precio_con_igv is null)
+          and bool_and(d.precio_unitario = case when d.material_id = pg_temp.id('plancha') then 25 else 11.80 end)
+          and count(*) = 2
      from public.orden_compra_material_detalles d join public.ordenes_compra_materiales c on c.id = d.orden_compra_id
     where d.orden_compra_id = pg_temp.id('oc2')),
-  'la OC recibida con precio con IGV pasa a «sin factura»: la línea queda en 25.00 como precio final');
+  'la OC recibida pasa a «sin factura»: la plancha queda en 25.00 y el perno escrito sin IGV en 11.80, lo que se paga');
 select test.afirmar(
-  (select m.subtotal = 175.00 and m.igv = 0 and m.total = 175.00
+  (select m.subtotal = 210.40 and m.igv = 0 and m.total = 210.40
      from public.montos_de_compras(array[pg_temp.id('oc2')]) m),
-  'el total de la OC no cambia: 7 × 25.00 = 175.00, ahora sin IGV aparte');
+  'el total de la OC no cambia: 7 × 25.00 + 3 × 11.80 = 210.40, ahora sin IGV aparte; Tesorería paga lo que cobra la boleta');
 reset role;
 -- La aprobación se decide en un disparador diferido: se fuerza aquí para verla.
 set constraints all immediate;
 select test.afirmar(
-  (select c.aprobacion = 'APROBADA' and c.monto_pen = 175.00 and c.monto_aprobado_pen >= c.monto_pen
+  (select c.aprobacion = 'APROBADA' and c.monto_pen = 210.40 and c.monto_aprobado_pen >= c.monto_pen
      from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2')),
   format('lo que se paga no sube, así que la OC sigue aprobada y no vuelve a Gerencia (dice %s)',
     (select row(c.aprobacion, c.monto_pen, c.monto_aprobado_pen)::text from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2'))));
@@ -437,17 +457,58 @@ select test.afirmar(
   (select bool_and(m.precio_unitario = 25) and count(*) = 2
      from public.movimientos_materiales m where m.id in (pg_temp.id('despacho'), pg_temp.id('devolucion'))),
   'el despacho que congeló el precio de ese ingreso y su devolución al proveedor pasan a 25.00: el costeo de la OT sube a lo que costó');
+select test.afirmar(
+  exists (select 1 from public.notificaciones n
+           where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('tesoreria')
+             and (n.titulo like 'Págala sin lo devuelto:%' or n.titulo like 'Pide el reembolso:%')
+             and n.cuerpo like 'Lo devuelto vale S/ 25.00 %'),
+  'la plancha devuelta sin reposición ya no espera nota de crédito: a Tesorería le llega que no la pague (S/ 25.00, al precio nuevo)');
 -- El kardex lo mira Almacén, con su rol.
 select pg_temp.como('almacenero');
 set local role authenticated;
 select test.afirmar(
   (select m.precio_unitario = 25 from public.movimientos_materiales m where m.id = pg_temp.id('mov'))
-  and (select k.precio_unitario = 25 from public.v_kardex_almacen k where k.id = pg_temp.id('mov')),
-  'y su ingreso al almacén pasa al mismo precio: Almacén ve en el kardex 25.00, lo que de verdad costó');
+  and (select k.precio_unitario = 25 from public.v_kardex_almacen k where k.id = pg_temp.id('mov'))
+  and (select m.precio_unitario = 11.80 from public.movimientos_materiales m where m.id = pg_temp.id('mov_perno')),
+  'y su ingreso al almacén pasa al mismo precio: el kardex que lee Almacén (v_kardex_almacen) lo da en 25.00, y el perno en 11.80');
 reset role;
 select test.afirmar(
   (select p.precio = 25 from public.precio_de_salida(pg_temp.id('plancha'), now()) p),
   'la salida que no congeló su precio toma 25.00 del ingreso: el costeo sube a lo que costó');
+
+-- Y de vuelta: el clic equivocado, o el proveedor que al final sí factura. Lo
+-- que se pagaba pasa a ser el precio con IGV y el kardex vuelve al sin IGV; el
+-- total sigue en 210.40 (antes subía un 18 % y no había cómo deshacerlo).
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.justificante('oc2', 'c10');
+select public.corregir_orden_compra(pg_temp.id('c10'), pg_temp.id('oc2'), 'El proveedor al final sí entrega factura',
+  current_setting('prueba.oc2') || '/' || current_setting('prueba.c10') || '.pdf', 'factura.pdf', '{"con_factura": true}'::jsonb);
+select test.afirmar(
+  (select bool_and(c.con_factura)
+          and bool_and((d.precio_con_igv, d.precio_unitario) = case when d.material_id = pg_temp.id('plancha')
+                                                                    then (25::numeric, 21.1864406780::numeric)
+                                                                    else (11.80::numeric, 10::numeric) end)
+     from public.orden_compra_material_detalles d join public.ordenes_compra_materiales c on c.id = d.orden_compra_id
+    where d.orden_compra_id = pg_temp.id('oc2')),
+  'de vuelta con factura, lo que se pagaba es el precio con IGV: 25.00 (21.1864406780 sin IGV) y 11.80 (10.00)');
+select test.afirmar(
+  (select m.total = 210.40 from public.montos_de_compras(array[pg_temp.id('oc2')]) m),
+  'y el total sigue en 210.40');
+reset role;
+set constraints all immediate;
+select test.afirmar(
+  (select bool_and(m.precio_unitario = case when m.id = pg_temp.id('mov_perno') then 10 else 21.1864406780 end) and count(*) = 4
+     from public.movimientos_materiales m
+    where m.id in (pg_temp.id('mov'), pg_temp.id('mov_perno'), pg_temp.id('despacho'), pg_temp.id('devolucion')))
+  and (select c.aprobacion = 'APROBADA' from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2')),
+  'el ingreso, el despacho y la devolución vuelven al precio sin IGV, y la OC sigue aprobada');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(
+  (select x.importe = 21.19 from public.devoluciones_sin_nota_credito() x where x.devolucion_id = pg_temp.id('devolucion')),
+  'con factura, la plancha devuelta vuelve a esperar su nota de crédito, por 21.19 sin IGV');
+reset role;
 
 -- ============================================ 7. La anulada y la rechazada guardan sus líneas como estaban
 select pg_temp.como('gerente');

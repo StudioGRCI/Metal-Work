@@ -208,11 +208,15 @@ function CorregirCompra({
     { corrige: true },
   )
   const lista = Array.isArray(lineas) ? lineas : []
-  // Lo que entró al almacén quedó en el kardex con su precio sin IGV. Si la OC
-  // pasa a «sin factura», el IGV ya no se recupera: la base pasa la línea y su
-  // ingreso al precio con IGV (`fn_compra_sin_factura_precio_final`, migración
-  // 20261203520000), y aquí se dice antes de enviar.
-  const kardexAlPrecioFinal = conFactura && !factura && entregada && lista.some((l) => l.precio_con_igv !== null)
+  // Lo que entró al almacén ya no se corrige aquí: si cambia el comprobante, la
+  // base lo pasa sola y lo que se paga no cambia (`fn_compra_sin_factura_precio_final`,
+  // migración 20261203520000). Aquí se dice antes de enviar.
+  const avisoDelKardex =
+    !entregada || factura === conFactura
+      ? ''
+      : factura
+        ? 'Con factura el IGV se recupera: lo que ya entró al almacén toma lo que se paga como precio con IGV, y en el kardex pasa a su precio sin IGV. El total no cambia.'
+        : 'Sin factura el IGV es costo: lo que ya entró al almacén queda con lo que se paga con IGV como precio final, también en el kardex. El total no cambia.'
   // El precio se muestra como se escribió: con IGV si la línea lo guarda así.
   const inicial = (l: LineaParaCorregir): ValorDeLinea => ({
     cantidad: String(l.cantidad),
@@ -287,12 +291,8 @@ function CorregirCompra({
         </Seleccion>
       </Campo>
       {/* Siempre montado: el lector de pantalla anuncia el aviso cuando aparece. */}
-      <p role="status" className={kardexAlPrecioFinal ? 'text-xs text-aviso' : 'sr-only'}>
-        {kardexAlPrecioFinal
-          ? `Sin factura el IGV es costo: lo que ya entró al almacén con su precio con IGV pasa a ese precio en el kardex.${
-              lista.some((l) => l.precio_con_igv === null) ? ' Las líneas escritas sin IGV quedan como están, y la OC deja de sumarles IGV.' : ''
-            } La cantidad y el precio de lo que ya entró no se cambian aquí.`
-          : ''}
+      <p role="status" className={avisoDelKardex ? 'text-xs text-aviso' : 'sr-only'}>
+        {avisoDelKardex && `${avisoDelKardex} La cantidad y el precio de lo que ya entró no se cambian aquí.`}
       </p>
 
       <fieldset className="space-y-2">
@@ -301,7 +301,7 @@ function CorregirCompra({
           {factura
             ? `Precio unitario en ${moneda === 'USD' ? 'dólares' : 'soles'}, con IGV o sin IGV, como lo da el proveedor.`
             : `Precio unitario final, en ${moneda === 'USD' ? 'dólares' : 'soles'}: sin factura no hay IGV que separar.`}
-          {entregada && !kardexAlPrecioFinal && ' Lo que ya entró al almacén no cambia: quedó en el kardex con ese precio.'}
+          {entregada && !avisoDelKardex && ' Lo que ya entró al almacén no cambia: quedó en el kardex con ese precio.'}
         </p>
         {lineas === null && <p className="text-sm text-texto-suave">Leyendo las líneas…</p>}
         {typeof lineas === 'string' && (
