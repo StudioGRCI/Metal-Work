@@ -1,0 +1,161 @@
+{
+  "id": "como-registrar-un-reclamo-de-garantia",
+  "tarea": "Cómo registrar un reclamo de garantía",
+  "puesto": "Ventas",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Garantías, Reclamos de garantía, Registrar reclamo, unidad, placa, código interno, cliente, Administración, Registrar el reclamo.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "El reclamo del cliente, **con su número**",
+      "frases": [
+        "Registra el reclamo de garantía, y sale con su número."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los reclamos llegaban por teléfono",
+        "Nadie sabía quién los atendía"
+      ],
+      "ahora": {
+        "captura": "06-registrado",
+        "resalte": "fila",
+        "puntos": [
+          "Cada reclamo con su número",
+          "Se ve quién lo tiene"
+        ]
+      },
+      "frases": [
+        "Antes, los reclamos llegaban por teléfono, y nadie sabía quién los atendía.",
+        "Ahora cada reclamo tiene su número, y se ve quién lo tiene."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar reclamo»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Garantías.",
+        "Toca Registrar reclamo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige la unidad",
+      "tomas": [
+        {
+          "captura": "02-unidad",
+          "resalte": "unidad"
+        }
+      ],
+      "frases": [
+        "Elige la unidad: búscala por la placa, el código, o el cliente.",
+        "El reclamo queda con el cliente de esa unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Qué reclama el cliente",
+      "tomas": [
+        {
+          "captura": "03-reclamo",
+          "resalte": "reclamo"
+        },
+        {
+          "captura": "04-quien",
+          "resalte": [
+            "trae",
+            "contacto"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Escribe qué reclama, con sus palabras: qué falla, dónde, y desde cuándo.",
+        "Pon quién trae la unidad, y cómo avisarle."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Fotos y registrar",
+      "tomas": [
+        {
+          "captura": "05-foto",
+          "resalte": [
+            "foto",
+            "enviar"
+          ]
+        }
+      ],
+      "frases": [
+        "Adjunta fotos de lo que falla, y registra el reclamo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Le llega a Administración",
+      "tomas": [
+        {
+          "captura": "06-registrado",
+          "resalte": "fila"
+        },
+        {
+          "captura": "07-detalle",
+          "resalte": "sigue",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El reclamo sale con su número, y le llega a Administración.",
+        "Ábrelo cuando quieras: dice quién lo tiene, y qué sigue."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El cliente no queda sin respuesta",
+        "Cada garantía deja su historia"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque el cliente no se queda sin respuesta.",
+        "Y cada garantía deja su historia: qué falló, y por qué.",
+        "El sistema te guía; tú decides qué anotar del reclamo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Elige la unidad",
+        "Escribe qué reclama el cliente",
+        "Registra, con fotos"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: elige la unidad.",
+        "Dos: escribe qué reclama el cliente.",
+        "Tres: regístralo, con sus fotos."
+      ]
+    }
+  ]
+}

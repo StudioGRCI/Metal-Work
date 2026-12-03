@@ -1,0 +1,188 @@
+{
+  "id": "como-decidir-lo-pendiente-en-por-decidir",
+  "tarea": "Cómo decidir lo pendiente en «Por decidir»",
+  "puesto": "Gerencia",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Por decidir, Gerencia, cotizaciones, compras y servicios, reportes diarios, cierre de códigos, Dar el visto, visto bueno, Observar, Decisiones tomadas.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Todo lo que espera tu decisión, **en una pantalla**",
+      "frases": [
+        "Todo lo que espera tu decisión, en una sola pantalla."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Cada pendiente estaba en su pantalla",
+        "Lo más antiguo se quedaba atrás"
+      ],
+      "ahora": {
+        "captura": "02-grupos",
+        "resalte": "tablero",
+        "puntos": [
+          "Todo lo pendiente, reunido",
+          "Lo más antiguo, primero"
+        ]
+      },
+      "frases": [
+        "Antes, cada pendiente estaba en su pantalla, y lo más antiguo se quedaba atrás.",
+        "Ahora todo está reunido, con lo más antiguo primero."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Por decidir»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "cuantas",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Por decidir.",
+        "Arriba dice cuántas decisiones te esperan, y desde cuándo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira qué espera",
+      "tomas": [
+        {
+          "captura": "02-grupos",
+          "resalte": "tablero"
+        },
+        {
+          "captura": "02-grupos",
+          "resalte": "antigua",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cada tarjeta es un tipo de decisión: cotizaciones, compras, reportes, cierres.",
+        "Dice cuántas hay, y cuánto lleva esperando la más antigua."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre lo que vas a decidir",
+      "tomas": [
+        {
+          "captura": "03-grupo",
+          "resalte": "filas"
+        },
+        {
+          "captura": "03-grupo",
+          "resalte": "abrir",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Más abajo, cada fila dice qué es, quién lo pide, y cuánto espera.",
+        "Toca su botón: te lleva a la pantalla donde se decide."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Decide en su pantalla",
+      "tomas": [
+        {
+          "captura": "04-reporte",
+          "resalte": "trabajos"
+        },
+        {
+          "captura": "04-visto",
+          "resalte": [
+            "visto",
+            "observar"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Aquí no se aprueba a ciegas: primero lees lo que vas a decidir.",
+        "Después das tu visto bueno, o lo observas con su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sale de tu lista",
+      "tomas": [
+        {
+          "captura": "05-dado",
+          "resalte": "validacion"
+        },
+        {
+          "captura": "06-vuelve",
+          "resalte": "cuantas",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu visto queda escrito, con la hora.",
+        "Y al volver, esa decisión ya no está en tu lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lo decidido queda escrito",
+      "tomas": [
+        {
+          "captura": "06-vuelve",
+          "resalte": "tomadas"
+        },
+        {
+          "captura": "07-tomadas",
+          "resalte": "decision",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Decisiones tomadas.",
+        "Ahí queda cada decisión, con su fecha y su documento."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Nada espera sin que lo veas",
+        "Cada decisión, en su pantalla"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque nada se queda esperando sin que lo veas.",
+        "Y cada decisión se toma en su pantalla, con su regla.",
+        "El sistema te guía; tú decides qué se aprueba, y qué no."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Mira qué espera, y desde cuándo",
+        "Ábrelo y decide en su pantalla",
+        "Revisa lo ya decidido"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: mira qué espera, y desde cuándo.",
+        "Dos: ábrelo, y decide en su pantalla.",
+        "Tres: revisa lo que ya decidiste."
+      ]
+    }
+  ]
+}
