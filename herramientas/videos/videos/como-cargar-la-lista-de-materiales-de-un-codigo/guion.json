@@ -1,0 +1,118 @@
+{
+  "id": "como-cargar-la-lista-de-materiales-de-un-codigo",
+  "tarea": "Cómo cargar la lista de materiales de un código",
+  "puesto": "Colaborador de Diseño",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Colaborador de Diseño, Gestión de materiales, lista de materiales, código, catálogo, Materiales, Consultas, plano, cantidad, observación, Agregar a la lista, Guardar, supervisor de Diseño, almacén, lápiz, tacho.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "La lista de materiales de cada código, **ahora la cargas tú**",
+      "frases": ["Ahora tú cargas la lista de materiales de cada código."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La lista solo la cargaba el supervisor", "No tenías el catálogo de materiales"],
+      "ahora": { "captura": "04-lista", "resalte": "lista", "puntos": ["Agregas, corriges y quitas líneas", "Y consultas el catálogo «Materiales»"] },
+      "frases": [
+        "Antes, la lista de materiales solo la podía cargar el supervisor de Diseño.",
+        "Ahora la cargas tú. Y además consultas el catálogo de materiales."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Gestión de materiales»",
+      "tomas": [
+        { "captura": "01-gestion", "resalte": "entrada" },
+        { "captura": "01-gestion", "resalte": "fila", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Gestión de materiales.",
+        "Ahí están los códigos que siguen sin lista. Abre el de tu unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca el material en el catálogo",
+      "tomas": [
+        { "captura": "02-buscar", "resalte": "buscar" },
+        { "captura": "02-buscar", "resalte": "opcion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe parte del nombre o del código del material.",
+        "Y elígelo de la lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cantidad, plano y observación",
+      "tomas": [
+        { "captura": "03-linea", "resalte": "cantidad" },
+        { "captura": "03-linea", "resalte": ["plano", "observacion"], "desdeFrase": 1 },
+        { "captura": "03-linea", "resalte": "agregar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Pon la cantidad.",
+        "Di de qué plano sale, y para qué va.",
+        "Y toca Agregar a la lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Corrige o quita una línea",
+      "tomas": [
+        { "captura": "04-lista", "resalte": "lista" },
+        { "captura": "04-lista", "resalte": ["corregir", "quitar"], "desdeFrase": 1 },
+        { "captura": "05-corregir", "resalte": ["cantidad", "guardar"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Cada material queda como una línea de la lista.",
+        "Con el lápiz la corriges, y con el tacho la quitas.",
+        "Cambia el dato, y toca Guardar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Tu lista contra lo comprado y lo salido",
+      "tomas": [{ "captura": "06-contra", "resalte": "contra" }],
+      "frases": ["Más abajo ves tu lista contra lo que ya se compró, y lo que salió del almacén."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Consulta el catálogo «Materiales»",
+      "tomas": [
+        { "captura": "07-catalogo", "resalte": "entrada" },
+        { "captura": "07-catalogo", "resalte": ["buscador", "fila"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En Consultas tienes el catálogo de materiales.",
+        "Búscalo por nombre o por código.",
+        "Si un material no está, pídele al supervisor de Diseño que lo dé de alta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["La lista sale de quien dibuja la unidad", "Compras y Almacén trabajan con ella"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque tú dibujas la unidad, y sabes qué material lleva.",
+        "Con tu lista se compara lo que se compra, y lo que sale del almacén.",
+        "El sistema te guía; tú decides qué lleva cada unidad."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre el código de la unidad", "Agrega cada material con su cantidad", "Corrige o quita lo que haga falta"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el código de la unidad.",
+        "Dos: agrega cada material, con su cantidad.",
+        "Tres: corrige o quita lo que haga falta."
+      ]
+    }
+  ]
+}

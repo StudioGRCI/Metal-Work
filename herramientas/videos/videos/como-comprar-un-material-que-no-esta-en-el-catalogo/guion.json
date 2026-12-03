@@ -1,0 +1,116 @@
+{
+  "id": "como-comprar-un-material-que-no-esta-en-el-catalogo",
+  "tarea": "Cómo comprar un material que no está en el catálogo",
+  "puesto": "Logística",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Logística, Almacén, orden de compra directa, catálogo, material, categoría, unidad, la barra de la lista, Nuevo material, proveedor.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Compra el material **aunque no esté en el catálogo**",
+      "frases": ["Compra el material que necesitas, aunque no esté en el catálogo."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La barra de la lista no respondía", "El material nuevo lo creaba otra área"],
+      "ahora": { "captura": "04-no-esta", "resalte": "alta", "puntos": ["La barra baja la lista", "Lo das de alta en la misma orden"] },
+      "frases": [
+        "Antes, la barra de la lista no respondía, y un material nuevo tenía que crearlo otra área.",
+        "Ahora la barra baja la lista, y el material lo das de alta tú, en la misma orden."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Nueva OC directa»",
+      "tomas": [
+        { "captura": "01-ordenes", "resalte": "entrada" },
+        { "captura": "01-ordenes", "resalte": "nueva", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Órdenes de compra.",
+        "Toca el botón de la orden de compra directa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Baja por la lista con la barra",
+      "tomas": [
+        { "captura": "02-lista", "resalte": "campo" },
+        { "captura": "03-barra", "resalte": "barra", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En la línea del material, abre la lista del catálogo.",
+        "Presiona la barra y arrástrala: la lista baja, y ya no se cierra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si no está, la lista te deja darlo de alta",
+      "tomas": [
+        { "captura": "04-no-esta", "resalte": "buscar" },
+        { "captura": "04-no-esta", "resalte": "alta", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "También puedes escribir parte del nombre.",
+        "Si no está, la misma lista te ofrece darlo de alta, con lo que escribiste."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el nombre, la categoría y la unidad",
+      "tomas": [
+        { "captura": "05-material-nuevo", "resalte": ["nombre", "categoria", "unidad"] },
+        { "captura": "05-material-nuevo", "resalte": "darDeAlta", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Escribe el nombre como se lo pides al proveedor.",
+        "Elige su categoría, y la unidad en que se compra.",
+        "Luego toca Dar de alta el material."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda elegido en tu orden",
+      "tomas": [
+        { "captura": "06-en-la-linea", "resalte": "campo" },
+        { "captura": "06-en-la-linea", "resalte": "aviso", "desdeFrase": 1 },
+        { "captura": "07-cantidad", "resalte": "cantidad", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "El material queda en el catálogo, y elegido en la línea.",
+        "Almacén recibe el aviso, para revisarlo.",
+        "Tú sigues con tu orden: pones la cantidad y el precio, y la emites."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "También con «Nuevo material»",
+      "tomas": [{ "captura": "01-ordenes", "resalte": "nuevoMaterial" }],
+      "frases": ["Y si no estás haciendo una orden, usa el botón Nuevo material: abre la misma ventana."]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["La compra no se detiene", "Almacén lo revisa después"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque la compra no se detiene por un material que falta en el catálogo.",
+        "Y Almacén lo revisa después, para que quede con su código y su unidad.",
+        "El sistema te guía; tú decides qué comprar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Busca en la lista", "Si no está, dalo de alta", "Almacén lo revisa"],
+      "frases": [
+        "En resumen.",
+        "Uno: busca el material en la lista.",
+        "Dos: si no está, dalo de alta ahí mismo.",
+        "Tres: Almacén lo revisa, y tú sigues comprando."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "id": "como-ver-cuanto-vale-tu-plano-al-reportar-el-avance",
+  "tarea": "Cómo ver cuánto vale tu plano al reportar el avance",
+  "puesto": "Supervisor de Producción",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Supervisor de Producción, Planos y etapas, reporte diario, plano, porcentaje de la unidad, Sobre qué, Va en, Subir el reporte, Subir reporte, Diseño, código interno, avance.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Al reportar, ya ves **cuánto vale tu plano** en la unidad",
+      "frases": ["Al reportar tu avance, ya ves cuánto vale cada plano."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El reporte no decía cuánto valía el plano", "Había que volver a revisarlo"],
+      "ahora": { "captura": "04-vale", "resalte": "vale", "puntos": ["«Este plano vale 40 % de la unidad»", "Junto a «Va en (%)»"] },
+      "frases": [
+        "Antes, al reportar no sabías cuánto pesaba tu plano en la unidad.",
+        "Ahora el reporte lo dice, justo donde pones tu avance."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En «Planos y etapas», el plano trae su porcentaje",
+      "tomas": [
+        { "captura": "01-planos", "resalte": "entrada" },
+        { "captura": "01-planos", "resalte": "plano", "desdeFrase": 1 },
+        { "captura": "01-planos", "resalte": "vale", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Entra a Planos y etapas.",
+        "Ahí está tu plano.",
+        "Y cuánto vale de la unidad. Ese porcentaje lo pone Diseño."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Subir el reporte»",
+      "tomas": [{ "captura": "02-sin-reporte", "resalte": "subir" }],
+      "frases": ["Arriba están los códigos sin reporte de hoy. Toca Subir el reporte."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En «Sobre qué», elige el plano",
+      "tomas": [
+        { "captura": "03-sobre-que", "resalte": "sobre" },
+        { "captura": "03-sobre-que", "resalte": "opcion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "El reporte se abre con el código ya puesto. En Sobre qué, abre la lista.",
+        "Y elige tu plano."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee cuánto vale el plano",
+      "tomas": [
+        { "captura": "04-vale", "resalte": "vale" },
+        { "captura": "05-va-en", "resalte": "avance", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Debajo lo dice: cuánto vale ese plano de la unidad.",
+        "En Va en, pon cuánto llevas de ese plano. No de toda la unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lo demás, como siempre",
+      "tomas": [{ "captura": "06-subir", "resalte": "subir" }],
+      "frases": ["Lo demás no cambia: pon a tu gente y sus horas, y toca Subir reporte."]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Sabes cuánto pesa tu plano", "El avance de la unidad sale de ahí"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el avance de la unidad se calcula con lo que vale cada plano.",
+        "Y ahora lo ves al reportar, sin volver a abrir el plano.",
+        "El sistema te guía; tú decides cuánto avanzaste."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Elige tu plano en «Sobre qué»", "Lee cuánto vale de la unidad", "Pon cuánto llevas de ese plano"],
+      "frases": [
+        "En resumen.",
+        "Uno: elige tu plano en Sobre qué.",
+        "Dos: lee cuánto vale de la unidad.",
+        "Tres: pon cuánto llevas de ese plano."
+      ]
+    }
+  ]
+}

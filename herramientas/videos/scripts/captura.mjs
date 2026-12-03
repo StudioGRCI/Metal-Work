@@ -55,15 +55,24 @@ export function formatoPedido() {
 }
 
 let navegador
-async function elNavegador() {
-  navegador ??= await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox', '--lang=es-PE'], env: { ...process.env, LANG: 'es_PE.UTF-8', LANGUAGE: 'es_PE:es' } })
+/**
+ * Sin ventana, Chromium esconde las barras de desplazamiento. El video que enseña a usar una
+ * las pide con `barras` en su `abrir`: vale para todo lo que ese `capturar.mjs` abra después.
+ */
+async function elNavegador({ barras = false } = {}) {
+  navegador ??= await chromium.launch({
+    executablePath: NAVEGADOR,
+    args: ['--no-sandbox', '--lang=es-PE'],
+    ignoreDefaultArgs: barras ? ['--hide-scrollbars'] : [],
+    env: { ...process.env, LANG: 'es_PE.UTF-8', LANGUAGE: 'es_PE:es' },
+  })
   return navegador
 }
 
 /** Entra con la cuenta de prueba de un puesto, sin tomar nada: para lo que otro puesto hace fuera de cámara. */
-export async function entrar(cuenta, formato = 'horizontal') {
+export async function entrar(cuenta, formato = 'horizontal', { barras = false } = {}) {
   const f = FORMATOS[formato].captura
-  const contexto = await (await elNavegador()).newContext({
+  const contexto = await (await elNavegador({ barras })).newContext({
     viewport: { width: f.ancho, height: f.alto },
     deviceScaleFactor: f.densidad,
     isMobile: f.telefono,
@@ -180,14 +189,17 @@ export function fotoDePrueba() {
  * `tapar`: `(pagina) => locator` de lo que la pantalla trae y el video no puede
  * mostrar —el RUC del cliente de demostración en la tarjeta de Facturación—.
  * Sale borroso en todas las capturas, sin mover nada de su lugar.
+ *
+ * `barras`: las capturas salen con las barras de desplazamiento a la vista, para
+ * el video que enseña a usar una (la de la lista de materiales).
  */
-export async function abrir({ video, formato, cuenta, montosInventados = [], tapar = null }) {
+export async function abrir({ video, formato, cuenta, montosInventados = [], tapar = null, barras = false }) {
   const carpeta = join(dirname(fileURLToPath(video)), 'capturas', formato)
   mkdirSync(carpeta, { recursive: true })
   // Las capturas de una corrida anterior no se quedan: una con otro nombre saldría en la revisión sin su huella.
   for (const vieja of readdirSync(carpeta)) if (vieja.endsWith('.png')) rmSync(join(carpeta, vieja))
   const f = FORMATOS[formato].captura
-  const sesion = await entrar(cuenta, formato)
+  const sesion = await entrar(cuenta, formato, { barras })
   // De dónde salieron: la revisión automática no deja pasar capturas que no sean del banco local.
   writeFileSync(join(carpeta, 'origen.json'), `${JSON.stringify({ base: BASE, cuenta: `${cuenta}.local@metalwork.test`, tomadas: new Date().toISOString(), montosInventados }, null, 2)}\n`)
   const { pagina } = sesion

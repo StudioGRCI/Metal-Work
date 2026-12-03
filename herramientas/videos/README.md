@@ -209,6 +209,49 @@ reclamo y el expediente de siete cifras del trámite de la demostración. Tambi�
 avería las dos tomas del reporte se hacen con el pliegue «Recorrido» abierto: con la página corta, la
 revisión leía el número AV sin sus guiones, como dos números de cuatro cifras.
 
+Los dieciséis de las correcciones de diciembre (lo que pidieron Logística, RR. HH., Diseño,
+Producción y Gerencia el 2 y el 3 de diciembre de 2026) van en cuatro grupos. Cada grupo se captura
+en su orden sobre un banco recién preparado; los grupos no dependen entre sí.
+
+- **El material que no está en el catálogo (Logística y Almacén; piden el PR 328 unido):**
+  `como-comprar-un-material-que-no-esta-en-el-catalogo` (Logística lo da de alta desde la misma
+  orden; usa `barras` para que se vea la barra de la lista) y
+  `como-revisar-un-material-nuevo-de-logistica` (Almacén confirma uno, corrige otro y une el
+  tercero al del catálogo; Logística da de alta los tres fuera de cámara). El código provisional
+  `PROV-…` sale borroso: sus cifras se leen como un DNI.
+- **El subcontrato de mano de obra, de punta a punta:** `como-registrar-un-subcontrato-de-mano-de-obra`
+  (RR. HH. da de alta al soldador y registra el SC-0007-2026),
+  `como-reportar-el-avance-de-un-subcontrato-de-mano-de-obra` (el supervisor de Producción marca el
+  inicio real y reporta 40 % en su reporte diario),
+  `como-cargar-el-recibo-de-un-subcontrato-de-mano-de-obra` (RR. HH.),
+  `como-pagar-el-recibo-de-un-subcontrato-de-mano-de-obra` (Tesorería) y
+  `como-revisar-los-recibos-por-honorarios-de-mano-de-obra` (Contabilidad, que solo mira). Van en
+  ese orden y cada uno se detiene si falta el paso anterior. El RUC, la cuenta y el pactado se
+  escriben en su campo y salen borrosos; el recibo declara su bruto, su retención y su neto. El
+  número del subcontrato en el título de su ficha va en letra de ancho fijo y la revisión lo lee
+  como dos números de cuatro cifras: ahí se tapa, y se muestra en la lista.
+- **Diseño:** `como-cargar-la-lista-de-materiales-de-un-codigo` (el colaborador, sobre
+  FUL_CM_N3_10_26/43, que tiene que estar «Sin lista»; se tapa la medida «5/8"» de un perno, que
+  se lee «S/8»), `como-poner-quien-evalua-en-la-evaluacion-de-desempeno` (deja una evaluación en
+  borrador) y los cuatro de la ficha técnica: `como-adjuntar-la-ficha-tecnica-de-una-unidad`
+  (Diseño, sobre VPP_CM_N3_10_26/41), `como-ver-la-ficha-tecnica-en-un-tramite` (el tramitador),
+  `como-ver-la-ficha-tecnica-en-planos-y-etapas` (el supervisor de Acabados) y
+  `como-ver-la-ficha-tecnica-en-el-seguimiento` (Gerencia de Producción). Los tres que solo miran
+  adjuntan la ficha fuera de cámara si la unidad todavía no la tiene, con dos PDF inventados.
+- **Producción y Gerencia:** `como-ver-cuanto-vale-tu-plano-al-reportar-el-avance` (sube un reporte
+  del supervisor de Producción), `como-consultar-una-orden-de-trabajo-desde-supervision` (solo
+  mira; se tapan las medidas de la unidad, que con sus dos decimales se leen como montos, y el
+  chasis inventado) y `como-encontrar-contabilidad-y-tesoreria-en-el-menu-de-gerencia` (solo mira;
+  se tapan todos los importes y espera a que la pantalla llegue entera antes de tapar, porque lo
+  que llega después se pinta sin tapar).
+
+Tres cosas que la revisión enseñó aquí y valen para los que vengan. El guion no dice «¿Por qué
+importa? Porque…»: Whisper a veces lo oye «Porque importa» y la revisión cuenta dos palabras
+seguidas que faltan; se dice «Esto importa porque…». Tampoco dice una sigla pegada a una «y»
+(«su RUC y su nombre»), por lo mismo. Y dentro de un paso, el recuadro no se mueve de un resalte a
+otro si entre los dos hay un monto: a medio camino lo corta y se lee otro monto; los dos resaltes
+van juntos en una sola toma.
+
 ### El reloj del banco
 
 La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la

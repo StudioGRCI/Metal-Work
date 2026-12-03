@@ -1,0 +1,109 @@
+{
+  "id": "como-consultar-una-orden-de-trabajo-desde-supervision",
+  "tarea": "Cómo consultar una orden de trabajo desde Supervisión",
+  "puesto": "Supervisor de área",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Supervisor de área, Supervisión, Consultas, Órdenes de trabajo, orden de trabajo, Resumen, Expediente, Planos y revisiones, etapas, hitos, salida de planta, DXF, Maestranza, Producción, Acabados, observación.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "La orden de trabajo de tu unidad, **ahora en tus Consultas**",
+      "frases": ["Ahora puedes consultar la orden de trabajo de cada unidad."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Supervisión no abría la orden de trabajo", "Había que pedírsela a otra área"],
+      "ahora": { "captura": "02-resumen", "resalte": "pestanas", "puntos": ["En «Consultas › Órdenes de trabajo»", "Resumen, Expediente y Planos"] },
+      "frases": [
+        "Antes, Supervisión no podía abrir la orden de trabajo. Había que pedirla.",
+        "Ahora la consultas tú, con su resumen, su expediente y sus planos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Órdenes de trabajo»",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "fila", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En tu menú, en Consultas, entra a Órdenes de trabajo.",
+        "Y abre la orden de tu unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Resumen: el avance y las etapas",
+      "tomas": [
+        { "captura": "02-resumen", "resalte": "pestanas" },
+        { "captura": "02-resumen", "resalte": "avance", "desdeFrase": 1 },
+        { "captura": "03-etapas", "resalte": "etapas", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "La orden tiene tres pestañas.",
+        "En Resumen ves el avance de la unidad, y su fecha de entrega.",
+        "Y las etapas, área por área."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Expediente: los hitos de la orden",
+      "tomas": [
+        { "captura": "05-expediente", "resalte": "pestana" },
+        { "captura": "05-expediente", "resalte": "hitos", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En Expediente está la historia de la orden.",
+        "Desde que se emitió, hasta la salida de planta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Planos y revisiones",
+      "tomas": [
+        { "captura": "06-planos", "resalte": "pestana" },
+        { "captura": "06-planos", "resalte": "abrir", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Y en Planos y revisiones,",
+        "tienes el enlace a los planos de la unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Es solo consulta",
+      "tomas": [
+        { "captura": "04-observacion", "resalte": "anotar" },
+        { "captura": "04-observacion", "resalte": "aviso", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Es solo consulta: aquí no cambias nada.",
+        "Si ves un error en la orden, anota una observación, y se le avisa al área."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Ves lo que se le ofreció al cliente", "Sin pedirle la orden a nadie"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque en la orden está lo que se le ofreció al cliente.",
+        "Y ahora lo ves tú, sin pedírselo a nadie.",
+        "El sistema te guía; tú decides cómo organizas tu área."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Entra por Consultas", "Abre la orden de tu unidad", "Revisa sus pestañas"],
+      "frases": [
+        "En resumen.",
+        "Uno: entra por Consultas.",
+        "Dos: abre la orden de tu unidad.",
+        "Tres: revisa sus pestañas."
+      ]
+    }
+  ]
+}

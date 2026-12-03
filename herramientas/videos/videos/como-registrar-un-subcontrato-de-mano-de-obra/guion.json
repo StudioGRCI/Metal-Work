@@ -1,0 +1,120 @@
+{
+  "id": "como-registrar-un-subcontrato-de-mano-de-obra",
+  "tarea": "Cómo registrar un subcontrato de mano de obra",
+  "puesto": "Recursos Humanos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, Subcontratos, Subcontratistas, soldador, subcontrato de mano de obra, RUC, recibo por honorarios, Tesorería, Producción, código interno, área, Nuevo subcontratista, Nuevo subcontrato, Registrar subcontrato.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Registra al soldador y su subcontrato **desde Recursos Humanos**",
+      "frases": ["Registra al soldador y su subcontrato, desde Recursos Humanos."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Lo registraba Administración", "Junto con los otros terceros"],
+      "ahora": { "captura": "09-en-la-lista", "resalte": "fila", "puntos": ["Recursos Humanos lleva la mano de obra", "Con su código interno y su área"] },
+      "frases": [
+        "Antes, el subcontrato del soldador lo registraba Administración, junto con los otros terceros.",
+        "Ahora la mano de obra la lleva Recursos Humanos, con su código interno y su área."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Subcontratos»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "pestana", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Subcontratos, en tu menú.",
+        "Si la persona es nueva, abre primero Subcontratistas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Da de alta al soldador",
+      "tomas": [
+        { "captura": "02-padron", "resalte": "nuevo" },
+        { "captura": "03-alta", "resalte": ["ruc", "nombre"], "desdeFrase": 1 },
+        { "captura": "03-alta", "resalte": "cuenta", "desdeFrase": 2 },
+        { "captura": "04-en-el-padron", "resalte": "fila", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "Toca Nuevo subcontratista.",
+        "Pon su nombre y su número de RUC, como salen en su recibo por honorarios.",
+        "Y la cuenta donde Tesorería le paga.",
+        "Al darlo de alta, queda en tu padrón."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Nuevo subcontrato»",
+      "tomas": [
+        { "captura": "05-nuevo", "resalte": "nuevo" },
+        { "captura": "06-quien-y-que", "resalte": ["quien", "trabajo"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Vuelve a Subcontratos, y toca Nuevo subcontrato.",
+        "Elige al soldador, y escribe qué trabajo se le encarga."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el área y el código interno",
+      "tomas": [{ "captura": "07-area-y-codigo", "resalte": ["area", "codigo"] }],
+      "frases": [
+        "Elige para qué área va, y el código interno de la unidad.",
+        "Con eso, el supervisor de esa área lo ve, y reporta su avance."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lo pactado y las fechas",
+      "tomas": [
+        { "captura": "08-pactado", "resalte": ["pactado", "inicio", "fin"] },
+        { "captura": "08-pactado", "resalte": "registrar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Pon lo pactado, y las fechas de inicio y de término.",
+        "Y toca Registrar subcontrato."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El sistema le pone su número",
+      "tomas": [
+        { "captura": "09-en-la-lista", "resalte": "numero" },
+        { "captura": "09-en-la-lista", "resalte": "avance", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "El sistema le pone su número.",
+        "Y en tu lista ves en qué va: todavía nadie reportó su avance."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Cada subcontrato, con su unidad y su área", "Producción reporta, Tesorería paga"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque cada subcontrato queda atado a su unidad y a su área.",
+        "Así Producción reporta su avance, y Tesorería sabe qué paga.",
+        "El sistema te guía; tú decides a quién contratas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Da de alta al soldador", "Registra su subcontrato", "Con su área y su código"],
+      "frases": [
+        "En resumen.",
+        "Uno: da de alta al soldador.",
+        "Dos: registra su subcontrato.",
+        "Tres: ponle su área y su código interno."
+      ]
+    }
+  ]
+}

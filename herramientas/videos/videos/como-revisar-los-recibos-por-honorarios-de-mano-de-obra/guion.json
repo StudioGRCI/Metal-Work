@@ -1,0 +1,103 @@
+{
+  "id": "como-revisar-los-recibos-por-honorarios-de-mano-de-obra",
+  "tarea": "Cómo revisar los recibos por honorarios de mano de obra",
+  "puesto": "Contabilidad",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Contabilidad, Recibos por honorarios, consultas, soldador, Mano de obra, Recursos Humanos, Tesorería, bruto, retención, neto, voucher, PDF, subcontrato, número de operación.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada recibo por honorarios **con su retención y su voucher**",
+      "frases": ["Encuentra cada recibo por honorarios, con su retención y su voucher."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Los recibos llegaban por correo", "La retención se sumaba aparte"],
+      "ahora": { "captura": "02-pagado", "resalte": "recibo", "puntos": ["Cada recibo, en su subcontrato", "Con su bruto, su retención y su neto"] },
+      "frases": [
+        "Antes, los recibos por honorarios llegaban por correo, y la retención se sumaba aparte.",
+        "Ahora cada recibo está en el sistema, con su bruto, su retención y su neto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Recibos por honorarios»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "pestanas", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Recibos por honorarios, en tus consultas.",
+        "Ves los que esperan su pago, y los pagados."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca el recibo del soldador",
+      "tomas": [
+        { "captura": "02-pagado", "resalte": "recibo" },
+        { "captura": "02-pagado", "resalte": "manoDeObra", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entre los pagados está el recibo del soldador.",
+        "La marca Mano de obra dice que lo cargó Recursos Humanos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El bruto, la retención y el neto",
+      "tomas": [{ "captura": "03-importes", "resalte": "importes" }],
+      "frases": ["A la derecha ves su bruto, su retención, y el neto que pagó Tesorería."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el recibo y el voucher",
+      "tomas": [
+        { "captura": "04-papeles", "resalte": "verRecibo" },
+        { "captura": "04-papeles", "resalte": "verVoucher", "desdeFrase": 1 },
+        { "captura": "04-papeles", "resalte": "estado", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Con Recibo abres el PDF que emitió el soldador.",
+        "Con Voucher, la constancia del pago.",
+        "Y al lado está el día en que se pagó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el subcontrato",
+      "tomas": [
+        { "captura": "05-subcontrato", "resalte": "enlace" },
+        { "captura": "06-como-va", "resalte": ["retenido", "pagado"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca el número del subcontrato.",
+        "Ahí ves todo lo recibido, lo retenido, y lo pagado por Tesorería."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["La retención ya viene calculada", "Con su recibo y su voucher"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque la retención de cada recibo ya viene calculada, y con su sustento.",
+        "Y tú la consultas cuando la necesitas, sin pedir papeles a nadie.",
+        "El sistema te guía; tú decides cómo lo declaras."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Busca el recibo pagado", "Mira su retención y su neto", "Abre el PDF y el voucher"],
+      "frases": [
+        "En resumen.",
+        "Uno: busca el recibo entre los pagados.",
+        "Dos: mira su retención y su neto.",
+        "Tres: abre el PDF y el voucher."
+      ]
+    }
+  ]
+}
