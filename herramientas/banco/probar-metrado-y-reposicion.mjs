@@ -299,6 +299,11 @@ try {
     [ids[CUENTAS.almacen], rq, `Ya puedes revisar: ${RQ}`],
   )
   comprobar(avisos === 1, `a Almacén le llegó «Ya puedes revisar» (${avisos})`)
+  const [{ n: deMas }] = await consulta(
+    `select count(*)::int as n from notificaciones where usuario_id = $1 and origen_id = $2 and titulo = $3`,
+    [ids[CUENTAS.almacen], rq, `Requerimiento por revisar: ${RQ}`],
+  )
+  comprobar(deMas === 0, `y no le había llegado «Requerimiento por revisar» mientras esperaba el visto (${deMas})`)
   await alm.pagina.reload({ waitUntil: 'networkidle' })
   fila = alm.pagina.locator('tbody tr', { hasText: RQ })
   comprobar((await fila.getByRole('button', { name: /Revisar/ }).count()) === 1, 'y en Atención ya tiene «Revisar stock»')

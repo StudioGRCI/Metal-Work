@@ -198,6 +198,17 @@ reset role;
 
 select test.afirmar(pg_temp.avisos('visto', 'Por autorizar: %') = 2,
                     'A la otra cuenta de Requerimientos, que autoriza, le llegó un aviso por cada RQ sustentado');
+-- Lo que registra Requerimientos nace por atender, y Almacén recibe «por revisar»
+-- solo si nada se pasa del metrado: lo que se pasa espera el visto y le llega con
+-- «Ya puedes revisar» (migración 20261203500000).
+select test.afirmar((select count(*) from public.notificaciones
+                      where usuario_id = pg_temp.id('almacenero') and origen_id = pg_temp.id('rq1')
+                        and titulo like 'Requerimiento por revisar: %') = 1,
+                    'RQ1 entra en el metrado: a Almacén le llegó «Requerimiento por revisar»');
+select test.afirmar(not exists (select 1 from public.notificaciones
+                                 where usuario_id = pg_temp.id('almacenero') and origen_id in (pg_temp.id('rq2'), pg_temp.id('rq3'))
+                                   and titulo like 'Requerimiento por revisar: %'),
+                    'RQ2 y RQ3 se pasan del metrado y esperan el visto: a Almacén no le llegó «por revisar»');
 select test.afirmar(pg_temp.avisos('requerimientos', 'Por autorizar: %') = 0, 'A quien escribió el sustento no se le avisa del suyo');
 select test.afirmar(pg_temp.avisos('diseno', 'Por autorizar: %') = 0, 'A Diseño ya no le llega: no autoriza');
 
@@ -465,6 +476,13 @@ do $$ begin
                        'Requerimientos autoriza el que él mismo sustentó, y queda quién sustentó y quién autorizó');
 end $$;
 reset role;
+select test.afirmar((select count(*) from public.notificaciones
+                      where usuario_id = pg_temp.id('almacenero') and origen_id = pg_temp.id('rq5')
+                        and titulo like 'Ya puedes revisar: %') = 1
+                    and not exists (select 1 from public.notificaciones
+                                     where usuario_id = pg_temp.id('almacenero') and origen_id = pg_temp.id('rq5')
+                                       and titulo like 'Requerimiento por revisar: %'),
+                    'El RQ5 de Requerimientos le llega a Almacén una vez, con «Ya puedes revisar» cuando se autoriza');
 select pg_temp.como('almacenero');
 set local role authenticated;
 do $$ begin
