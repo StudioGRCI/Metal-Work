@@ -269,17 +269,6 @@ export const NAVEGACION = [
         descripcion: 'Los DXF de cada unidad para el corte, para Maestranza',
         disponible: true,
       },
-      // El visto de Diseño a lo que un RQ pide de más sobre el metrado del
-      // código (Almacén, 20/11/2026: ningún RQ sin sustento técnico).
-      {
-        titulo: 'Insumos por autorizar',
-        ruta: '/requerimientos/metrado',
-        icono: FileCheck2,
-        permiso: 'requerimientos.autorizar_metrado',
-        lectura: 'requerimientos.ver_metrado',
-        descripcion: 'Lo que un requerimiento pide de más sobre el metrado del código, con el sustento de quien lo pidió',
-        disponible: true,
-      },
       // El catálogo chico del que Diseño elige al desglosar los materiales de
       // la orden: nombre, unidad y especificación. Sin stock ni almacén.
       {
@@ -328,6 +317,20 @@ export const NAVEGACION = [
         icono: ClipboardList,
         permiso: ['requerimientos.emitir', 'requerimientos.administracion', 'requerimientos.area', 'requerimientos.ver'],
         descripcion: 'Lo que cada área necesita, con su número RQ, y por dónde va',
+        disponible: true,
+      },
+      // El visto a lo que un RQ pide de más sobre el metrado del código (Almacén,
+      // 20/11/2026: ningún RQ sin sustento técnico). Lo da Requerimientos desde
+      // la migración 20261203400000 (observación de Diseño: «le corresponde a
+      // Requerimientos asumir la responsabilidad de la cantidad de material que
+      // solicita»); Diseño y Gerencia la consultan con `requerimientos.ver_metrado`,
+      // el mismo permiso que acepta el `exigirPermiso` de la página.
+      {
+        titulo: 'Insumos por autorizar',
+        ruta: '/requerimientos/metrado',
+        icono: FileCheck2,
+        permiso: ['requerimientos.autorizar_metrado', 'requerimientos.ver_metrado'],
+        descripcion: 'Lo que un requerimiento pide de más sobre el metrado del código, con el sustento de quien lo pidió',
         disponible: true,
       },
       // El supervisor pide el material de cada unidad de su área desde la
@@ -953,12 +956,16 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   // en Vehículos. Desde el 2026-10-20 consulta el stock de Almacén antes de
   // pedir (migración 20261020195000): primero en «Consultas» y, en el
   // teléfono, junto a sus RQ, en lugar del dashboard.
+  // Desde el 2026-12-03 da el visto a lo que un RQ pide de más sobre el metrado
+  // (migración 20261203400000): «Insumos por autorizar» va junto a sus RQ, y en
+  // el teléfono toma la pestaña del gasto por código, que es de consulta y
+  // sigue en «Más».
   REQUERIMIENTOS: {
     grupos: [
-      { titulo: 'Requerimientos', rutas: ['/requerimientos', '/vehiculos'] },
+      { titulo: 'Requerimientos', rutas: ['/requerimientos', '/requerimientos/metrado', '/vehiculos'] },
       { titulo: 'Consultas', rutas: ['/almacen/stock', '/requerimientos/gasto-por-codigo'] },
     ],
-    telefono: ['/requerimientos', '/almacen/stock', '/vehiculos', '/requerimientos/gasto-por-codigo'],
+    telefono: ['/requerimientos', '/requerimientos/metrado', '/almacen/stock', '/vehiculos'],
   },
   // Trabaja los RQ desde su bandeja de atención, no desde la lista de
   // Requerimientos, aunque `requerimientos.ver` le deje leerla. Sin la OT desde
@@ -1035,9 +1042,10 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       {
         titulo: 'Diseño e Ingeniería',
         consulta: true,
-        rutas: ['/seguimiento', '/requerimientos/metrado', '/materiales', '/diseno/informe-semanal', '/diseno/dxf'],
+        rutas: ['/seguimiento', '/materiales', '/diseno/informe-semanal', '/diseno/dxf'],
       },
-      { titulo: 'Requerimientos', consulta: true, rutas: ['/requerimientos', '/vehiculos', '/requerimientos/gasto-por-codigo'] },
+      // «Insumos por autorizar» va con Requerimientos, que da ese visto desde el 2026-12-03.
+      { titulo: 'Requerimientos', consulta: true, rutas: ['/requerimientos', '/requerimientos/metrado', '/vehiculos', '/requerimientos/gasto-por-codigo'] },
       {
         titulo: 'Almacén',
         consulta: true,
@@ -1173,12 +1181,12 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   // área, la lista de materiales y las etapas, primero. Después la OT, que la
   // ve solo Diseño, y el informe de su equipo; luego los catálogos que
   // mantiene. La evaluación es de cada cierto tiempo: al final de su grupo.
-  // Desde el 2026-11-20, arriba lo que frena a Almacén: el visto a lo que un
-  // RQ pide de más sobre el metrado. En el teléfono le cede su pestaña las
-  // etapas, que se cargan en el escritorio; la OT se queda.
+  // Del 2026-11-20 al 2026-12-03 daba el visto a lo que un RQ pide de más sobre
+  // el metrado, arriba de todo. Ese visto pasó a Requerimientos (migración
+  // 20261203400000): Diseño lo consulta, en «Consultas», y las etapas vuelven
+  // a su pestaña del teléfono.
   DISENO: {
     grupos: [
-      { titulo: 'Por autorizar', rutas: ['/requerimientos/metrado'] },
       { titulo: 'Por código interno', rutas: ['/diseno/planos', '/diseno/materiales', '/diseno/etapas', '/diseno/dxf'] },
       // Al final, lo que Calidad le observa a la etapa de diseño (A.1): lo marca corregido.
       { titulo: 'Diseño e Ingeniería', rutas: ['/ordenes', '/diseno/informe-semanal', '/diseno/evaluaciones', '/calidad'] },
@@ -1188,9 +1196,9 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // El de materiales se sumó el 2026-11-26 (A.2): con las observaciones de
       // Calidad (A.1) el menú volvió a pasar de 760 px, y también es un catálogo.
       { titulo: 'Catálogos', pliegue: 'plegado', rutas: ['/materiales', '/carrocerias', '/unidades'] },
-      { titulo: 'Consultas', rutas: ['/requerimientos', '/clientes'] },
+      { titulo: 'Consultas', rutas: ['/requerimientos', '/requerimientos/metrado', '/clientes'] },
     ],
-    telefono: ['/requerimientos/metrado', '/diseno/planos', '/diseno/materiales', '/ordenes'],
+    telefono: ['/diseno/planos', '/diseno/materiales', '/diseno/etapas', '/ordenes'],
   },
   // Desde el 2026-11-06 (observaciones de Diseño): anota sus actividades del
   // día, revisa la OT y pide el material por requerimiento, mirando antes el

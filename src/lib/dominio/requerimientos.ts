@@ -137,7 +137,7 @@ export function quienAtiende(perfil: Pick<PerfilSesion, 'permisos' | 'rol'>): Qu
 }
 
 // Lo que espera a otro puesto: a Requerimientos (el pedido por validar), a quien pidió (el sustento, lo que la compra no
-// alcanzó), a Diseño, a Gerencia o al conductor. El recojo es del área que pidió.
+// alcanzó), al visto de lo que se pasa del metrado, a Gerencia o al conductor. El recojo es del área que pidió.
 const ESPERAS_DE_OTROS = new Set([
   'VALIDACION', 'SUSTENTO', 'VISTO_DISENO', 'COMPRA_CORTA', 'OC_POR_APROBAR', 'PENDIENTE_RECOJO', 'EN_RECOJO', 'RECOGIDO',
 ])
@@ -357,15 +357,17 @@ export function pasoDelRequerimiento(estado: string, partes?: readonly (PartesDe
 /**
  * Los pasos de un insumo, de principio a fin, como los sigue el supervisor en
  * «RQ por unidad» (Plan 1, entrega 1.2). El pedido de un área pasa primero por
- * Requerimientos (migración 20261201100000). El visto de Diseño va solo cuando
- * lo pedido se pasa del metrado: mientras no lo da, Almacén no lo revisa. La compra y el camino se saltan cuando Almacén ya lo tenía.
+ * Requerimientos (migración 20261201100000). El visto de lo que se pasa del
+ * metrado va solo cuando lo pedido se pasa: mientras no se da, Almacén no lo
+ * revisa. Lo da Requerimientos desde la migración 20261203400000; el paso se
+ * sigue llamando `VISTO_DISENO`, como lo nombra la base. La compra y el camino se saltan cuando Almacén ya lo tenía.
  */
 export const PASOS_DEL_INSUMO = ['VALIDACION', 'VISTO_DISENO', 'POR_ATENDER', 'EN_COMPRA', 'EN_CAMINO', 'EN_ALMACEN', 'ENTREGADO'] as const
 export type PasoDelInsumo = (typeof PASOS_DEL_INSUMO)[number]
 
 export const TITULO_PASO_DEL_INSUMO: Record<PasoDelInsumo, string> = {
   VALIDACION: 'En Requerimientos',
-  VISTO_DISENO: 'Visto de Diseño',
+  VISTO_DISENO: 'Visto de Requerimientos',
   POR_ATENDER: 'Por atender',
   EN_COMPRA: 'En compra',
   EN_CAMINO: 'En camino',
@@ -391,18 +393,18 @@ const PASO_DE_LA_ETAPA: Record<string, PasoDelInsumo> = {
   ENTREGADO: 'ENTREGADO',
 }
 
-/** El visto de Diseño todavía no se da: el insumo espera ahí. */
+/** El visto todavía no se da: el insumo espera ahí. */
 const VISTO_QUE_FRENA = ['SIN_SUSTENTO', 'POR_AUTORIZAR', 'RECHAZADO']
 
-/** Lo que dice el visto de Diseño debajo del insumo. */
+/** Lo que dice el visto debajo del insumo. */
 export const VISTO_DEL_INSUMO: Record<string, { etiqueta: string; tono: Tono }> = {
   SIN_SUSTENTO: { etiqueta: 'Se pasa del metrado: falta el sustento de quien registró el RQ', tono: 'aviso' },
-  POR_AUTORIZAR: { etiqueta: 'Se pasa del metrado: Diseño revisa el sustento', tono: 'aviso' },
-  RECHAZADO: { etiqueta: 'Diseño no autorizó lo que se pasa del metrado', tono: 'peligro' },
-  AUTORIZADO: { etiqueta: 'Diseño autorizó lo que se pasa del metrado', tono: 'exito' },
+  POR_AUTORIZAR: { etiqueta: 'Se pasa del metrado: Requerimientos revisa el sustento', tono: 'aviso' },
+  RECHAZADO: { etiqueta: 'Requerimientos no autorizó lo que se pasa del metrado', tono: 'peligro' },
+  AUTORIZADO: { etiqueta: 'Requerimientos autorizó lo que se pasa del metrado', tono: 'exito' },
 }
 
-/** En qué va el visto de Diseño del insumo, como lo lee `pasoDelInsumo`; vacío si no espera a Diseño. */
+/** En qué va el visto del insumo, como lo lee `pasoDelInsumo`; vacío si no espera ningún visto. */
 export const vistoDelMetrado = (estado: string | null | undefined) => (estado && estado in VISTO_DEL_INSUMO ? estado : null)
 
 /** Mientras se compra o viene en camino, se dice cuándo llega. */
@@ -421,14 +423,14 @@ export function cuandoLlega({ llega, atrasada, porAprobar, quienCompra }: { lleg
   return atrasada ? `Se esperaba el ${fecha(llega)}` : `Llega aprox. el ${fecha(llega)}`
 }
 
-/** El visto de Diseño que el supervisor tiene que mover: escribir el sustento o corregirlo. */
+/** El visto que el supervisor tiene que mover: escribir el sustento o corregirlo. */
 export const VISTO_QUE_PIDE_SUSTENTO = ['SIN_SUSTENTO', 'RECHAZADO']
 
 /**
  * En qué paso va el insumo y cuáles le tocan. `null` si no se sabe (el RQ
  * anulado no tiene etapa).
  *
- * - El visto de Diseño es un paso si Diseño lo autorizó, o mientras frena la
+ * - El visto es un paso si ya se autorizó, o mientras frena la
  *   revisión de Almacén (`frenado`). Si el metrado cambió después de revisado,
  *   el insumo sigue su camino sin ese paso, pero no sale del almacén hasta el
  *   visto (`frenaLaSalida`).

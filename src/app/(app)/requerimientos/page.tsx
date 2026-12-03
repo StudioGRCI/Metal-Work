@@ -10,7 +10,7 @@ import { conformidadDeRequerimientos } from '@/lib/datos/conformidad'
 import { metradoDeRequerimientos } from '@/lib/datos/metrado-rq'
 import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
 import { PERMISO_OTS_DE_MANTENIMIENTO } from '@/lib/dominio/mantenimiento'
-import { esperaSuSustento } from '@/lib/dominio/metrado-rq'
+import { esperaSuSustento, pedidoPorUnArea } from '@/lib/dominio/metrado-rq'
 import { esFiltroDePlazo, fechasDelFiltro, FILTROS_DE_PLAZO, type FiltroDePlazo } from '@/lib/dominio/plazo-rq'
 import { describirRecorridoDelRequerimiento } from '@/lib/dominio/recorrido'
 import { cargarRequerimientos, catalogosDelRequerimiento, contarRequerimientosAbiertos } from '@/lib/datos/requerimientos'
@@ -57,6 +57,8 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   const emite = tipos.length > 0
   // Requerimientos valida el pedido de cada área antes de que pase a Almacén (migración 20261201100000).
   const valida = puede(perfil, 'requerimientos.validar')
+  // Quien da el visto a lo que se pasa del metrado (Requerimientos, migración 20261203400000).
+  const autoriza = puede(perfil, 'requerimientos.autorizar_metrado')
   // Quien lleva uno solo abre en el suyo; los demás, en todos.
   const params = await searchParams
   const pedida = VISTAS.find((v) => v.valor === params.tipo)?.valor
@@ -145,7 +147,19 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   // enlace del pendiente «se pasa del metrado y espera tu sustento».
   // El colaborador de Diseño corrige, sustenta y anula solo los que registró él (migración 20261106100000).
   const esSuyo = (r: (typeof requerimientos)[number]) => loLleva(r) && (perfil.rol.codigo !== 'DISENO_COLABORADOR' || r.creado_por === perfil.id)
-  const porSustentar = metrado ? requerimientos.filter((r) => esSuyo(r) && esperaSuSustento(r, metrado)) : []
+  // A quien da el visto no se le pide el sustento del pedido de un área (el que pasó por su validación):
+  // lo escribe quien lo pidió, y él lo autoriza o no. Si no, dos puestos creerían que la tarea es suya, y el
+  // mismo puesto escribiría el porqué de otra área y lo autorizaría. Los que registró su puesto, sí. ADMIN no cambia.
+  const loSustenta = (r: (typeof requerimientos)[number]) =>
+    esSuyo(r) && (!autoriza || perfil.rol.codigo === 'ADMIN' || r.creado_por === perfil.id || !pedidoPorUnArea(r))
+  const porSustentar = metrado ? requerimientos.filter((r) => loSustenta(r) && esperaSuSustento(r, metrado)) : []
+  // Los de esta lista que ya tienen su sustento y esperan el visto de quien mira.
+  const esperanSuVisto =
+    autoriza && metrado
+      ? requerimientos.filter(
+          (r) => r.estado !== 'ENTREGADO' && r.estado !== 'ANULADO' && r.lineas.some((l) => metrado.get(l.id)?.estado === 'POR_AUTORIZAR'),
+        )
+      : []
   const soloSustentar = !soloUno && !plazo && !soloRecoger && !soloValidar && params.ver === 'sustentar'
   const mostrados = soloSustentar ? porSustentar : recogen
   // La dirección de esta misma lista, sin el filtro de recoger ni el de la fecha: para quitarlos y para ponerlos.
@@ -176,9 +190,9 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
           porOt
             ? 'Lo que pidió tu área. Pide los materiales de cada OT de mantenimiento desde «Por OT», con su número ya puesto, o aquí con «Nuevo requerimiento». La barra de cada insumo dice cuánto ya puedes recoger en Almacén (verde), cuánto falta que traiga Logística y en qué va, y cuánto ya se entregó. Lo que pides le llega primero a Requerimientos, que lo valida y lo pasa a Almacén. Corriges y anulas solo los que registraste tú.'
             : pideSuArea
-            ? 'Lo que pidió tu área, y con «Todas las áreas» lo de las demás. Registra el requerimiento de cada unidad desde «Por unidad», o aquí con «Nuevo requerimiento». La materia prima y los accesorios de una unidad se comparan con el metrado de Diseño de su código, si Diseño ya lo cargó: lo que se pasa necesita tu sustento y el visto de Diseño antes de que Almacén lo revise. Lo que pides le llega primero a Requerimientos, que lo valida y lo pasa a Almacén. La barra de cada insumo dice cuánto ya puedes recoger en Almacén (verde), cuánto falta que traiga Logística y en qué va, y cuánto ya se entregó. Corriges, sustentas y anulas solo los que registraste tú.'
+            ? 'Lo que pidió tu área, y con «Todas las áreas» lo de las demás. Registra el requerimiento de cada unidad desde «Por unidad», o aquí con «Nuevo requerimiento». La materia prima y los accesorios de una unidad se comparan con el metrado de Diseño de su código, si Diseño ya lo cargó: lo que se pasa necesita tu sustento y el visto de Requerimientos antes de que Almacén lo revise. Lo que pides le llega primero a Requerimientos, que lo valida y lo pasa a Almacén. La barra de cada insumo dice cuánto ya puedes recoger en Almacén (verde), cuánto falta que traiga Logística y en qué va, y cuánto ya se entregó. Corriges, sustentas y anulas solo los que registraste tú.'
             : emite
-            ? (valida ? 'El requerimiento que registra un área (la supervisión, Mantenimiento, el colaborador de Diseño) te llega primero como pedido: valídalo para que pase a Almacén, corrígelo o recházalo con su motivo. ' : '') + 'Lo que cada área necesita, con el código interno y su justificación. La materia prima y los accesorios de una unidad se comparan con el metrado de Diseño de su código, si Diseño ya lo cargó: lo que se pasa necesita tu sustento y el visto de Diseño antes de que Almacén lo revise. Almacén lo revisa insumo por insumo: lo que tiene lo separa y solo lo que falta se compra. La barra de cada insumo dice cuánto ya se puede recoger en Almacén (verde) y cuánto falta que llegue. El «Avance %» de cada RQ es el promedio de las etapas de sus insumos, no lo recibido.'
+            ? (valida ? 'El requerimiento que registra un área (la supervisión, Mantenimiento, el colaborador de Diseño) te llega primero como pedido: valídalo para que pase a Almacén, corrígelo o recházalo con su motivo. ' : '') + `Lo que cada área necesita, con el código interno y su justificación. La materia prima y los accesorios de una unidad se comparan con el metrado de Diseño de su código, si Diseño ya lo cargó: lo que se pasa necesita su sustento y ${autoriza ? 'tu visto, que das en «Insumos por autorizar»,' : 'el visto de Requerimientos'} antes de que Almacén lo revise. Almacén lo revisa insumo por insumo: lo que tiene lo separa y solo lo que falta se compra. La barra de cada insumo dice cuánto ya se puede recoger en Almacén (verde) y cuánto falta que llegue. El «Avance %» de cada RQ es el promedio de las etapas de sus insumos, no lo recibido.`
             : supervisaArea
               ? 'Lo que pidió tu área, y con «Todas las áreas» lo de las demás. La barra de cada insumo dice cuánto ya puedes recoger en Almacén (verde), cuánto falta que traiga Logística y en qué va, y cuánto ya se entregó. El código interno muestra solo los RQ de esa unidad. El «Avance %» de cada RQ es el promedio de las etapas de sus insumos, no lo recibido.'
               : 'Los requerimientos de operación y de Administración. La barra de cada insumo dice cuánto ya se puede recoger en Almacén (verde), cuánto falta que llegue y en qué va, y cuánto ya se entregó. El «Avance %» de cada RQ es el promedio de las etapas de sus insumos, no lo recibido.'
@@ -269,6 +283,17 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
         </p>
       )}
 
+      {!soloUno && esperanSuVisto.length > 0 && (
+        <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-esperan-tu-visto>
+          {esperanSuVisto.length === 1
+            ? `El ${esperanSuVisto[0].numero} se pasa del metrado de Diseño, ya tiene su sustento y espera tu visto.`
+            : `${esperanSuVisto.length} requerimientos se pasan del metrado de Diseño, ya tienen su sustento y esperan tu visto.`}{' '}
+          <Link href="/requerimientos/metrado" className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0">
+            Ir a Insumos por autorizar
+          </Link>
+        </p>
+      )}
+
       {!soloUno && !soloValidar && pedidos.length > 0 && (
         <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-pedidos-por-validar>
           {pedidos.length === 1
@@ -314,6 +339,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
           enlaceRecoger={soloRecoger ? null : conRecoger}
           metrado={metrado}
           enlaceValidar={valida ? conValidar : null}
+          autoriza={autoriza}
         />
       )}
 
@@ -356,7 +382,9 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
               enlaceCodigo={supervisaArea && !deSuArea ? '/requerimientos?area=todas&codigo=' : '/requerimientos?codigo='}
               // El colaborador de Diseño solo pide: corrige y anula los suyos (migración 20261106100000).
               anula={esSuyo(r)}
+              sustenta={loSustenta(r)}
               valida={valida}
+              autoriza={autoriza}
               materiales={catalogos?.materiales ?? []}
               codigos={catalogos?.codigos ?? null}
               correcciones={correcciones.get(r.id)}
@@ -432,7 +460,7 @@ function listaVacia({
   if (soloSustentar) {
     return {
       titulo: 'Ninguno espera tu sustento',
-      descripcion: 'Lo que pediste entra en el metrado de Diseño, o ya lo sustentaste y lo tiene Diseño.',
+      descripcion: 'Lo que pediste entra en el metrado de Diseño, o ya lo sustentaste y espera el visto de Requerimientos.',
       accion: enlace(sinRecoger, 'Ver todos'),
     }
   }

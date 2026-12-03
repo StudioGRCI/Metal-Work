@@ -36,7 +36,7 @@ const SUSTENTOS = z
  * El sustento de quien pidió: por qué cada insumo necesita más de lo que dice
  * el metrado de Diseño. Lo escribe quien puede corregir el RQ, el mismo permiso
  * que exige la base (`sustentar_insumos` → `rq_exigir_del_area`).
- * Llega a Diseño.
+ * Llega a quien da el visto: Requerimientos (migración 20261203400000).
  */
 export async function sustentarInsumos(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -57,9 +57,13 @@ export async function sustentarInsumos(_previo: unknown, formulario: FormData): 
 
   revalidar()
   const n = lineas.data.length
+  const enviado = n === 1 ? 'Sustento guardado' : `Sustento de ${n} insumos guardado`
+  // Quien da el visto y sustenta el suyo no espera a nadie: le falta su propio paso.
   return {
     ok: true,
-    mensaje: `${n === 1 ? 'Sustento enviado' : `Sustento de ${n} insumos enviado`} a Diseño. Almacén revisa el requerimiento cuando Diseño lo autorice; te llega el aviso.`,
+    mensaje: puede(perfil, 'requerimientos.autorizar_metrado')
+      ? `${enviado}. Falta tu visto: dalo en «Insumos por autorizar» para que Almacén revise el requerimiento.`
+      : `${enviado}: lo tiene Requerimientos. Almacén revisa el requerimiento cuando Requerimientos lo autorice; te llega el aviso.`,
   }
 }
 
@@ -76,14 +80,14 @@ const VISTO = z
   })
 
 /**
- * El visto de Diseño a lo que se pasa del metrado. Exige el mismo permiso que la
+ * El visto de Requerimientos a lo que se pasa del metrado. Exige el mismo permiso que la
  * base (`autorizar_insumos` → `requerimientos.autorizar_metrado`). Al que pidió
  * le llega el aviso; si con esto el RQ queda en regla, también a Almacén.
  */
 export async function autorizarInsumos(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'requerimientos.autorizar_metrado')) {
-    return { ok: false, error: 'No tienes permiso para autorizar lo que se pasa del metrado: lo autoriza Diseño.' }
+    return { ok: false, error: 'No tienes permiso para autorizar lo que se pasa del metrado: lo autoriza Requerimientos.' }
   }
   const visto = VISTO.safeParse({
     id: formulario.get('id'),
