@@ -209,6 +209,10 @@ select test.afirmar(not exists (select 1 from public.notificaciones
                                  where usuario_id = pg_temp.id('almacenero') and origen_id in (pg_temp.id('rq2'), pg_temp.id('rq3'))
                                    and titulo like 'Requerimiento por revisar: %'),
                     'RQ2 y RQ3 se pasan del metrado y esperan el visto: a Almacén no le llegó «por revisar»');
+select test.afirmar((select count(*) from public.notificaciones
+                      where usuario_id = pg_temp.id('almacenero') and origen_id in (pg_temp.id('rqp'), pg_temp.id('rqsm'))
+                        and titulo like 'Requerimiento por revisar: %') = 2,
+                    'PLANTA y el código sin metrado no se miden: a Almacén le llegó «por revisar» de los dos');
 select test.afirmar(pg_temp.avisos('requerimientos', 'Por autorizar: %') = 0, 'A quien escribió el sustento no se le avisa del suyo');
 select test.afirmar(pg_temp.avisos('diseno', 'Por autorizar: %') = 0, 'A Diseño ya no le llega: no autoriza');
 
@@ -957,6 +961,80 @@ do $$ begin
   perform test.afirmar(pg_temp.estado('rq9f', 1) = 'SIN_SUSTENTO'
                        and (select pedido_antes from public.metrado_de_requerimientos(array[pg_temp.id('rq9f')]) where item = 1) = 4,
     'Pero cuenta como pedido: el RQ9F ve 4 antes y se pasa del metrado de 2');
+end $$;
+reset role;
+
+-- El RQ frenado que queda libre sin el visto también le avisa a Almacén
+-- (migración 20261203500000): si se anula uno anterior del mismo código o si
+-- Diseño amplía el metrado. El aviso sale al confirmar la transacción; aquí se
+-- adelanta con `set constraints all immediate`. Una sola vez por RQ.
+select pg_temp.como('diseno');
+set local role authenticated;
+do $$ begin
+  perform public.guardar_material_codigo(null, 'CHK_457_U10', pg_temp.id('pl6'), 10, null, 'Planchas del techo');
+end $$;
+reset role;
+do $$ begin
+  perform set_config('prueba.l0', gen_random_uuid()::text, true);
+  perform set_config('prueba.l1', gen_random_uuid()::text, true);
+  perform set_config('prueba.l2', gen_random_uuid()::text, true);
+end $$;
+create or replace function pg_temp.a_almacen(p_rq text, p_titulo text) returns int language sql as $$
+  select count(*)::int from public.notificaciones
+   where usuario_id = current_setting('prueba.almacenero')::uuid and origen_id = current_setting('prueba.' || p_rq)::uuid
+     and titulo like p_titulo || '%';
+$$;
+grant execute on function pg_temp.a_almacen(text, text) to authenticated;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  -- L0 entra (6 de 10); L1 se pasa (6 + 6 = 12); L2 se pasa (12 + 8 = 20).
+  perform public.emitir_requerimiento(pg_temp.id('l0'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U10',
+    'Planchas para el techo', null, jsonb_build_array(pg_temp.linea('pl6', 6)));
+  perform public.emitir_requerimiento(pg_temp.id('l1'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U10',
+    'Más planchas para el techo', null, jsonb_build_array(pg_temp.linea('pl6', 6)));
+  perform public.emitir_requerimiento(pg_temp.id('l2'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U10',
+    'Planchas para el piso del techo', null, jsonb_build_array(pg_temp.linea('pl6', 8)));
+end $$;
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+select test.afirmar(pg_temp.a_almacen('l0', 'Requerimiento por revisar: ') = 1
+                    and pg_temp.a_almacen('l1', '') = 0 and pg_temp.a_almacen('l2', '') = 0,
+                    'L0 entra y le llegó «por revisar»; L1 y L2 se pasan y no le llegó nada');
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.anular_requerimiento(pg_temp.id('l0'), 'Se pidió para otro techo, no para esta unidad');
+  perform test.afirmar(pg_temp.estado('l1', 1) = 'EN_METRADO' and pg_temp.estado('l2', 1) = 'SIN_SUSTENTO',
+                       'Anulado L0, L1 entra en el metrado (6 de 10) y L2 todavía se pasa (6 + 8 = 14)');
+end $$;
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+select test.afirmar(pg_temp.a_almacen('l1', 'Ya puedes revisar: ') = 1 and pg_temp.a_almacen('l1', 'Requerimiento por revisar: ') = 0
+                    and pg_temp.a_almacen('l2', '') = 0,
+                    'Al anular L0, a Almacén le llegó «Ya puedes revisar» de L1, y de L2 nada');
+select pg_temp.como('diseno');
+set local role authenticated;
+do $$ begin
+  perform public.guardar_material_codigo(
+    (select c.id from public.codigo_materiales c where c.codigo_interno = 'CHK_457_U10' and c.material_id = pg_temp.id('pl6') and c.quitado_en is null),
+    'CHK_457_U10', pg_temp.id('pl6'), 15, null, 'Planchas del techo, con el refuerzo');
+  perform test.afirmar(pg_temp.estado('l2', 1) = 'EN_METRADO', 'Con 15 en el metrado, L2 ya entra (6 + 8 = 14)');
+end $$;
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+select test.afirmar(pg_temp.a_almacen('l2', 'Ya puedes revisar: ') = 1 and pg_temp.a_almacen('l1', 'Ya puedes revisar: ') = 1,
+                    'Diseño amplía el metrado: a Almacén le llegó «Ya puedes revisar» de L2, y el de L1 no se repitió');
+select pg_temp.como('almacenero');
+set local role authenticated;
+do $$ begin
+  perform public.rq_revisar_stock(pg_temp.id('l2'),
+    '[{"item": 1, "en_stock": 8}]', null);
+  perform test.afirmar((select estado from public.requerimientos where id = pg_temp.id('l2')) = 'LISTO_EN_ALMACEN',
+                       'Y Almacén revisa L2 sin esperar ningún visto');
 end $$;
 reset role;
 

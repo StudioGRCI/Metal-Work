@@ -15,16 +15,35 @@
 --
 -- Ahora es como al validar un pedido (`validar_requerimiento`, migración
 -- 20261203400000): si nada se pasa del metrado, Almacén recibe «Requerimiento
--- por revisar» al registrarse; si algo se pasa, no recibe nada hasta que
--- Requerimientos lo autoriza, y entonces le llega «Ya puedes revisar»
--- (`autorizar_insumos`). El pedido de un área no cambia: le llega a
--- Requerimientos para validarlo.
+-- por revisar» al registrarse; si algo se pasa, no recibe nada mientras espere
+-- el visto. El pedido de un área no cambia: le llega a Requerimientos para
+-- validarlo.
 --
--- Solo se reemplaza `emitir_requerimiento`, con su mismo cuerpo y el aviso a
--- Almacén dentro de esa condición. Idempotente: una guarda por md5 se detiene si
--- la función cambió desde que se escribió esta migración. Sin `drop` y sin
--- tocar datos. Para deshacerla, volver a correr la definición de la migración
--- 20261201100000 (el respaldo de antes de aplicarla la guarda).
+-- Y el RQ frenado que queda libre le avisa a Almacén «Ya puedes revisar»,
+-- salga como salga del freno. Hasta hoy solo lo decía `autorizar_insumos`, al
+-- autorizarse. Pero también queda libre si Diseño amplía el metrado del código,
+-- si se anula o se corrige hacia abajo un RQ anterior del mismo código (lo
+-- pedido antes cuenta), si se corrige el suyo o si cambia de código. Antes de
+-- esta migración Almacén ya tenía el «por revisar» del registro; sin él, en esos
+-- caminos no se enteraba (lo vio el auditor de realización; con los pedidos
+-- validados pasaba desde la 20261203400000).
+--
+-- `rq_avisar_los_que_quedan_libres(codigo)` mira los RQ por atender de ese
+-- código que se miden contra el metrado y a los que Almacén todavía no recibió
+-- ni «Requerimiento por revisar» ni «Ya puedes revisar»: si ya nada se pasa del
+-- metrado, le avisa. Lo llaman disparadores diferidos (corren al confirmar la
+-- transacción, con todo ya escrito, y no ven los pasos a medias de una
+-- corrección) sobre el metrado (`codigo_materiales`), el RQ (estado y código) y
+-- sus insumos (cantidad y material). El aviso mismo es la marca de que ya se
+-- dijo: no se repite.
+--
+-- Se reemplaza `emitir_requerimiento`, con su mismo cuerpo y el aviso a Almacén
+-- dentro de esa condición; lo demás es nuevo. Idempotente: una guarda por md5 se
+-- detiene si la función cambió desde que se escribió esta migración. Sin `drop`
+-- y sin tocar datos. Para deshacerla: volver a correr la definición de
+-- `emitir_requerimiento` de la migración 20261201100000 (el respaldo de antes de
+-- aplicarla la guarda) y, desde el SQL Editor de Supabase, quitar los tres
+-- disparadores `trg_rq_libre_avisa_*` y las dos funciones nuevas.
 -- =============================================================================
 
 do $$
@@ -32,7 +51,7 @@ declare v text;
 begin
   select md5(replace(prosrc, E'\r', '')) into v
     from pg_proc where oid = 'public.emitir_requerimiento(uuid,text,uuid,text,text,date,jsonb)'::regprocedure;
-  if v not in ('cfa65d372dddd2ad16ea05a4088dcd5f', '0ee4017e28b10c734c1208094e0a49af') then
+  if v not in ('cfa65d372dddd2ad16ea05a4088dcd5f', 'dcfd7b0f60d6826d3f635a2ebe3fb4a1') then
     raise exception 'emitir_requerimiento cambió desde que se escribió esta migración (md5 %): revisarla antes de reemplazarla.', v;
   end if;
 end $$;
@@ -236,9 +255,9 @@ begin
     return p_id;
   end if;
   -- Lo que se pasa del metrado espera el sustento y el visto de Requerimientos:
-  -- Almacén no lo puede revisar todavía, y el aviso le llega cuando se autoriza
-  -- («Ya puedes revisar», `autorizar_insumos`), como al validar un pedido
-  -- (migración 20261203500000).
+  -- Almacén no lo puede revisar todavía. El aviso le llega cuando queda libre
+  -- («Ya puedes revisar»: al autorizarse, o si deja de pasarse del metrado), como
+  -- al validar un pedido (`validar_requerimiento`, migración 20261203400000).
   if public.insumos_fuera_de_metrado(p_id) is null then
     perform public.fn_rq_avisar(v_actual, 'Requerimiento por revisar: ' || v_numero,
       v_area.nombre || ' · ' || btrim(p_codigo_interno) || ' · ' || v_item || case when v_item = 1 then ' insumo' else ' insumos' end
@@ -249,6 +268,85 @@ begin
 end;
 $function$;
 
+-- El RQ frenado que queda libre le avisa a Almacén ---------------------------------
+create or replace function public.rq_avisar_los_que_quedan_libres(p_codigo text)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  v_rq public.requerimientos%rowtype;
+begin
+  if p_codigo is null then
+    return;
+  end if;
+  for v_rq in
+    select r.* from public.requerimientos r
+     where public.normalizar_codigo_interno(r.codigo_interno) = public.normalizar_codigo_interno(p_codigo)
+       and r.estado = 'POR_ATENDER' and r.con_metrado
+       -- Lo que Almacén ya recibió no se repite.
+       and not exists (select 1 from public.notificaciones n
+                        where n.origen_id = r.id
+                          and n.titulo in ('Requerimiento por revisar: ' || r.numero, 'Ya puedes revisar: ' || r.numero))
+     order by r.creado_en
+  loop
+    if public.insumos_fuera_de_metrado(v_rq.id) is null then
+      perform public.fn_rq_avisar(v_rq, 'Ya puedes revisar: ' || v_rq.numero,
+        'Ya no se pasa del metrado de Diseño, así que no espera el visto. Revisa el stock del requerimiento.', 'ALMACEN');
+    end if;
+  end loop;
+end;
+$function$;
+revoke all on function public.rq_avisar_los_que_quedan_libres(text) from public, anon, authenticated;
+
+create or replace function public.fn_rq_libre_avisa()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+begin
+  if tg_table_name = 'codigo_materiales' then
+    if tg_op <> 'DELETE' then
+      perform public.rq_avisar_los_que_quedan_libres(new.codigo_interno);
+    end if;
+    if tg_op <> 'INSERT' and old.codigo_interno is distinct from new.codigo_interno then
+      perform public.rq_avisar_los_que_quedan_libres(old.codigo_interno);
+    end if;
+  elsif tg_table_name = 'requerimientos' then
+    if old.estado is distinct from new.estado or old.codigo_interno is distinct from new.codigo_interno
+       or old.codigo_desde is distinct from new.codigo_desde then
+      perform public.rq_avisar_los_que_quedan_libres(new.codigo_interno);
+      if old.codigo_interno is distinct from new.codigo_interno then
+        perform public.rq_avisar_los_que_quedan_libres(old.codigo_interno);
+      end if;
+    end if;
+  elsif tg_table_name = 'requerimiento_lineas' then
+    perform public.rq_avisar_los_que_quedan_libres(
+      (select r.codigo_interno from public.requerimientos r
+        where r.id = coalesce(new.requerimiento_id, old.requerimiento_id)));
+  end if;
+  return null;
+end;
+$function$;
+revoke all on function public.fn_rq_libre_avisa() from public, anon, authenticated;
+
+do $$
+declare
+  v record;
+begin
+  for v in select * from (values
+             ('trg_rq_libre_avisa_metrado', 'public.codigo_materiales', 'insert or update or delete'),
+             ('trg_rq_libre_avisa_rq', 'public.requerimientos', 'update of estado, codigo_interno, codigo_desde'),
+             ('trg_rq_libre_avisa_insumo', 'public.requerimiento_lineas', 'update of cantidad, material_id or delete')) t(nombre, tabla, cuando) loop
+    if not exists (select 1 from pg_trigger where tgname = v.nombre and tgrelid = v.tabla::regclass) then
+      execute format('create constraint trigger %I after %s on %s deferrable initially deferred '
+                     'for each row execute function public.fn_rq_libre_avisa()', v.nombre, v.cuando, v.tabla);
+    end if;
+  end loop;
+end $$;
+
 -- El permiso no cambia: la sigue llamando quien registra requerimientos.
 revoke all on function public.emitir_requerimiento(uuid, text, uuid, text, text, date, jsonb) from public, anon;
 grant execute on function public.emitir_requerimiento(uuid, text, uuid, text, text, date, jsonb) to authenticated;
@@ -257,7 +355,7 @@ do $$
 begin
   if (select md5(replace(prosrc, E'\r', '')) from pg_proc
        where oid = 'public.emitir_requerimiento(uuid,text,uuid,text,text,date,jsonb)'::regprocedure)
-     <> '0ee4017e28b10c734c1208094e0a49af' then
+     <> 'dcfd7b0f60d6826d3f635a2ebe3fb4a1' then
     raise exception 'emitir_requerimiento no quedó como esta migración la escribe.';
   end if;
 end $$;
