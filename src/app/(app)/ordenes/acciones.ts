@@ -442,6 +442,8 @@ const esquemaComentario = z.object({
 export async function comentarOrden(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'ordenes.ver')) return { ok: false, error: 'No tienes acceso a esta orden.' }
+  // La Supervisión de área consulta la OT y no comenta en su bitácora (migración 20261203100000).
+  if (perfil.rol.codigo === 'SUPERVISOR') return { ok: false, error: 'La Supervisión consulta la OT: no anota comentarios en su bitácora.' }
 
   const analisis = esquemaComentario.safeParse(Object.fromEntries(datos))
   if (!analisis.success) {

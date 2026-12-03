@@ -151,6 +151,124 @@ begin
   reset role;
 end $$;
 
+-- ===== 2c. LAS DEMÁS ESCRITURAS DE LA OT, CERRADAS TAMBIÉN EN LA BASE (20261203100000)
+-- Gerencia decidió el 2026-12-03 que la OT, para la Supervisión, solo se consulta.
+-- Cada escritura se prueba dos veces: con la política restrictiva puesta no pasa
+-- y, quitándola en una subtransacción que se deshace, sí pasa. Sin esa segunda
+-- mitad, un permiso que faltara por otra razón daría un verde falso.
+-- El supervisor es de Producción para que las políticas que piden su área lo dejen pasar.
+update public.usuarios set area_id = (select id from public.areas where codigo = 'PRD')
+ where id = current_setting('prueba.sup')::uuid;
+insert into public.ot_verificaciones(orden_id, numero, descripcion)
+  values (current_setting('prueba.orden')::uuid, 1, 'QA PASO DE LA FICHA');
+insert into public.ot_etapas(orden_id, orden_secuencia, nombre, area_id)
+  values (current_setting('prueba.orden')::uuid, 1, 'QA etapa de la OT', (select id from public.areas where codigo = 'PRD'));
+insert into public.ot_avances(orden_id, descripcion, registrado_por)
+  values (current_setting('prueba.orden')::uuid, 'QA avance de la OT', current_setting('prueba.admin')::uuid);
+select set_config('prueba.avance', (select id::text from public.ot_avances
+                                     where orden_id = current_setting('prueba.orden')::uuid limit 1), true);
+
+create function pg_temp.escritura_cerrada(p_politica text, p_tabla text, p_sql text, p_esperado text, p_mensaje text)
+returns void language plpgsql as $$
+declare
+  n int;
+begin
+  -- 1. Con la política: el supervisor no escribe.
+  perform test.como_usuario(current_setting('prueba.sup')::uuid);
+  set local role authenticated;
+  if p_esperado = 'error' then
+    perform test.debe_fallar(p_sql, p_mensaje, 'row-level security');
+  else
+    execute p_sql;
+    get diagnostics n = row_count;
+    perform test.afirmar(n = 0, p_mensaje || ': no toca ninguna fila');
+  end if;
+  reset role;
+  -- 2. Sin la política (subtransacción que se deshace): el permiso de siempre sí lo dejaba pasar.
+  begin
+    execute format('drop policy %I on public.%I', p_politica, p_tabla);
+    set local role authenticated;
+    execute p_sql;
+    get diagnostics n = row_count;
+    reset role;
+    if n < 1 then
+      raise exception 'FALLA: % · sin la política tampoco escribía: la prueba no probaba nada', p_mensaje
+        using errcode = 'assert_failure';
+    end if;
+    raise exception 'control';
+  exception
+    when assert_failure then raise;
+    when others then
+      reset role;
+      if sqlerrm <> 'control' then
+        raise exception 'FALLA: % · sin la política tampoco pasaba (%): la prueba no probaba nada', p_mensaje, sqlerrm
+          using errcode = 'assert_failure';
+      end if;
+  end;
+  raise notice '  ok · % (y sin la política sí pasaba)', p_mensaje;
+end $$;
+
+-- Con la sesión del supervisor, para que el reporte nazca pendiente y no aprobado.
+select test.como_usuario(current_setting('prueba.sup')::uuid);
+insert into public.ot_avances(orden_id, descripcion, registrado_por)
+  values (current_setting('prueba.orden')::uuid, 'QA avance del supervisor', current_setting('prueba.sup')::uuid);
+select set_config('prueba.avance_sup', (select id::text from public.ot_avances
+                                         where descripcion = 'QA avance del supervisor'), true);
+select set_config('prueba.gasto', gen_random_uuid()::text, true);
+
+do $$
+declare
+  v_orden text := current_setting('prueba.orden');
+begin
+  perform pg_temp.escritura_cerrada('supervision_solo_consulta_update', 'ot_verificaciones',
+    format($q$update public.ot_verificaciones set avance_1 = true where orden_id = %L$q$, v_orden),
+    'filas', 'el supervisor no edita los pasos de la ficha de la OT por la tabla');
+  perform pg_temp.escritura_cerrada('supervision_solo_consulta_update', 'ot_etapas',
+    format($q$update public.ot_etapas set observaciones = 'QA' where orden_id = %L$q$, v_orden),
+    'filas', 'el supervisor no cambia las etapas de la OT');
+  perform pg_temp.escritura_cerrada('supervision_solo_consulta_insert', 'ot_avances',
+    format($q$insert into public.ot_avances(orden_id, descripcion) values (%L, 'QA otro avance')$q$, v_orden),
+    'error', 'el supervisor no anota avances en la OT');
+  perform pg_temp.escritura_cerrada('supervision_solo_consulta_update', 'ot_avances',
+    format($q$update public.ot_avances set descripcion = 'QA corregido' where id = %L$q$, current_setting('prueba.avance_sup')),
+    'filas', 'el supervisor no corrige avances de la OT');
+  perform pg_temp.escritura_cerrada('supervision_solo_consulta_insert', 'ot_avance_fotos',
+    format($q$insert into public.ot_avance_fotos(avance_id, bucket, ruta_storage, nombre_archivo)
+              values (%L, 'fotos-avance', 'ot/qa/foto.jpg', 'foto.jpg')$q$, current_setting('prueba.avance_sup')),
+    'error', 'el supervisor no sube fotos de avance a la OT');
+  perform pg_temp.escritura_cerrada('supervision_solo_consulta_insert', 'ot_gastos_areas',
+    format($q$insert into public.ot_gastos_areas(id, orden_id, area_id, tipo, descripcion, fecha, monto, moneda,
+                                                 comprobante_ruta, comprobante_nombre, registrado_por)
+              values (%L, %L, (select id from public.areas where codigo = 'PRD'), 'OTRO', 'QA gasto del área por OT',
+                      current_date, 10, 'PEN', 'ot/' || %L || '/gastos/' || %L || '.pdf', 'gasto.pdf', %L)$q$,
+           current_setting('prueba.gasto'), v_orden, v_orden, current_setting('prueba.gasto'), current_setting('prueba.sup')),
+    'error', 'el supervisor no registra gastos del área por la OT');
+end $$;
+
+-- Las funciones: el supervisor las intenta con su rol real y la guarda lo detiene.
+do $$
+begin
+  perform test.como_usuario(current_setting('prueba.sup')::uuid);
+  set local role authenticated;
+  perform test.debe_fallar(format($q$select public.recibir_version_plano(%L::uuid)$q$, gen_random_uuid()),
+    'el supervisor no recibe una versión de plano desde la OT', 'Planos y etapas');
+  perform test.debe_fallar(format($q$select public.revisar_version_plano(%L::uuid, true, null)$q$, gen_random_uuid()),
+    'el supervisor no revisa una versión de plano desde la OT', 'Planos y etapas');
+  perform test.debe_fallar(
+    format($q$select public.proponer_material_de_area(%L::uuid, %L::uuid, %L::uuid, 1, null)$q$,
+           current_setting('prueba.orden'), gen_random_uuid(), gen_random_uuid()),
+    'el supervisor no propone materiales desde la OT', 'requerimiento');
+  perform test.debe_fallar(
+    format($q$select public.ot_registrar_evento(%L::uuid, 'COMENTARIO', 'QA comentario')$q$, current_setting('prueba.orden')),
+    'el supervisor no comenta en la bitácora de la OT', 'no anota comentarios');
+  reset role;
+  -- Quien sí comenta (el administrador) sigue pudiendo.
+  perform test.como_usuario(current_setting('prueba.admin')::uuid);
+  set local role authenticated;
+  perform public.ot_registrar_evento(current_setting('prueba.orden')::uuid, 'COMENTARIO', 'QA comentario del administrador');
+  reset role;
+end $$;
+
 -- ===================================== 3. DISEÑO Y GERENCIA SIGUEN LEYENDO LA OT
 do $$
 declare
