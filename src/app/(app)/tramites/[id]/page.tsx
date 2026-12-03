@@ -306,15 +306,15 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
               ) : ficha.archivos.length === 0 ? (
                 <SinDatos
                   compacto
-                  titulo="Diseño todavía no adjunta la ficha técnica"
+                  titulo="Todavía no hay ficha técnica de esta unidad"
                   descripcion="Cuando Diseño adjunte las medidas generales y las vistas de la unidad a su OT, aparecen aquí. Si las necesitas antes, pídeselas a Diseño."
                 />
               ) : (
                 <>
                   {fichaDeOtraOt && (
                     <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-ficha-de-otra-ot>
-                      La OT {t.orden_numero} de este trámite todavía no tiene ficha técnica: esta es de otra OT de la misma unidad. Confirma con Diseño que las
-                      medidas valen para este trabajo.
+                      Esta ficha técnica es de otra OT de la misma unidad, no de la OT {t.orden_numero} de este trámite. Confirma con Diseño que las medidas
+                      valen para este trabajo.
                     </p>
                   )}
                   <FichaTecnicaDeLaUnidad archivos={ficha.archivos} />
