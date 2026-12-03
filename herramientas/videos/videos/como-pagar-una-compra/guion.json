@@ -1,0 +1,121 @@
+{
+  "id": "como-pagar-una-compra",
+  "tarea": "Cómo pagar una compra",
+  "puesto": "Tesorería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Cuentas por pagar, Tesorería, Contabilidad, factura, orden de compra, voucher, número de operación, caja diaria, egreso, Registrar pago.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga cada factura **con su voucher y sin buscar papeles**",
+      "frases": ["Paga cada factura con su voucher, sin buscar papeles."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Las facturas se buscaban en carpetas", "El pago se anotaba aparte en la caja"],
+      "ahora": { "captura": "02-factura", "resalte": ["calza", "teToca"], "puntos": ["Cada factura espera con su OC", "El pago sale solo en la caja"] },
+      "frases": [
+        "Antes, las facturas se buscaban en carpetas, y el pago se anotaba aparte en la caja.",
+        "Ahora cada factura espera con su orden de compra, y el pago sale solo en la caja diaria."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Cuentas por pagar»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "vencido", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Cuentas por pagar.",
+        "Las facturas están por vencimiento: primero, las vencidas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa la factura",
+      "tomas": [
+        { "captura": "02-factura", "resalte": ["factura", "saldo"] },
+        { "captura": "02-factura", "resalte": ["calza", "teToca"], "desdeFrase": 1 },
+        { "captura": "03-documentos", "resalte": "documentos", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Cada factura dice de quién es y cuánto falta pagar.",
+        "Si calza con su orden de compra y te toca a ti, se puede pagar.",
+        "Ahí mismo abres la factura, la orden y la cuenta del proveedor."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar pago»",
+      "tomas": [
+        { "captura": "03-documentos", "resalte": "registrar" },
+        { "captura": "04-importe", "resalte": ["dia", "importe"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Registrar pago.",
+        "El día y el importe ya vienen puestos; cámbialos si pagas solo una parte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon la operación y la cuenta",
+      "tomas": [
+        { "captura": "05-cuenta", "resalte": "operacion" },
+        { "captura": "05-cuenta", "resalte": "cuenta", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe el número de operación que da el banco.",
+        "Y elige de qué cuenta salió el dinero."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Adjunta el voucher",
+      "tomas": [
+        { "captura": "06-voucher", "resalte": "voucher" },
+        { "captura": "06-voucher", "resalte": "registrar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Adjunta el voucher: sin él, el pago no se registra.",
+        "Y toca Registrar el pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La factura queda pagada",
+      "tomas": [
+        { "captura": "07-pagada", "resalte": ["factura", "pago"] },
+        { "captura": "08-caja", "resalte": "egreso", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La factura pasa a las pagadas, con su voucher.",
+        "Y el egreso ya está en la caja diaria, sin anotarlo dos veces."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Nada se paga dos veces", "La caja se arma sola"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada pago queda con su factura, su orden y su voucher: nada se paga dos veces.",
+        "Y la caja diaria se arma sola con cada pago.",
+        "El sistema te guía; tú decides cuándo pagar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Revisa que calce con su OC", "Pon la operación y la cuenta", "Adjunta el voucher"],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa que la factura calce con su orden.",
+        "Dos: pon la operación y la cuenta.",
+        "Tres: adjunta el voucher."
+      ]
+    }
+  ]
+}

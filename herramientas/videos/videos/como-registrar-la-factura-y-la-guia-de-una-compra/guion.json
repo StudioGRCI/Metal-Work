@@ -1,0 +1,123 @@
+{
+  "id": "como-registrar-la-factura-y-la-guia-de-una-compra",
+  "tarea": "Cómo registrar la factura y la guía de una compra",
+  "puesto": "Contabilidad",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Adquisiciones, Contabilidad, Logística, Tesorería, factura, guía de remisión, orden de compra, comprobante, IGV, vencimiento, Registrar factura, Registrar comprobante, Cargar guía.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Deja cada compra completa: **con su factura y con su guía**",
+      "frases": ["Deja cada compra completa: con su factura y con su guía."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Las facturas se archivaban en papel", "No se sabía de qué compra eran"],
+      "ahora": { "captura": "11-completa", "resalte": ["documentos", "pago"], "puntos": ["Cada factura va ligada a su OC", "Tesorería la ve lista para pagar"] },
+      "frases": [
+        "Antes, las facturas se archivaban en papel, y no se sabía de qué compra eran.",
+        "Ahora cada factura va ligada a su orden de compra, y Tesorería la ve lista para pagar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Adquisiciones»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "02-orden", "resalte": ["porRegistrar", "faltaGuia"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Adquisiciones.",
+        "Cada orden dice qué le falta: a esta, registrar su factura y cargar su guía."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar factura»",
+      "tomas": [
+        { "captura": "03-registrar", "resalte": "registrar" },
+        { "captura": "04-anexada", "resalte": "anexada", "desdeFrase": 1 },
+        { "captura": "05-llenada", "resalte": ["proveedor", "numero", "orden"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Toca Registrar factura.",
+        "Si Logística ya anexó la factura, elígela.",
+        "Se llenan solos el proveedor, el número y la orden de compra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Completa el vencimiento y el total",
+      "tomas": [
+        { "captura": "06-total", "resalte": ["condicion", "vencimiento"] },
+        { "captura": "06-total", "resalte": ["total", "calza"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Pon la condición de pago y el vencimiento.",
+        "Escribe el total con IGV: el sistema te dice si calza con la orden."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar comprobante»",
+      "tomas": [
+        { "captura": "07-registrar", "resalte": "registrar" },
+        { "captura": "08-registrada", "resalte": ["factura", "calza"], "desdeFrase": 1 },
+        { "captura": "08-registrada", "resalte": "pago", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Toca Registrar comprobante.",
+        "La factura queda ligada a su orden.",
+        "Y aparece por pagar, en la lista de Tesorería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Carga la guía de remisión",
+      "tomas": [
+        { "captura": "09-guia", "resalte": "cargar" },
+        { "captura": "10-ventana", "resalte": ["numero", "archivo"], "desdeFrase": 1 },
+        { "captura": "10-ventana", "resalte": "cargar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Ahora la guía: en la misma orden, toca Cargar guía.",
+        "Pon su número y adjunta el PDF.",
+        "Y confirma con Cargar guía."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La compra queda completa",
+      "tomas": [
+        { "captura": "11-completa", "resalte": ["documentos", "pago"] }
+      ],
+      "frases": [
+        "La compra ya tiene su factura y su guía, y solo espera su pago."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Ninguna factura se paga sin su OC", "Cada compra guarda sus documentos"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque ninguna factura se paga sin su orden de compra.",
+        "Y cada compra guarda sus documentos, para cualquier revisión.",
+        "El sistema te guía; tú confirmas que la factura sea correcta."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Registra la factura de la orden", "Revisa que el total calce", "Carga la guía de remisión"],
+      "frases": [
+        "En resumen.",
+        "Uno: registra la factura de la orden.",
+        "Dos: revisa que el total calce.",
+        "Tres: carga la guía de remisión."
+      ]
+    }
+  ]
+}
