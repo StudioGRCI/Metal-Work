@@ -150,7 +150,8 @@ function yaLleva(o: OpcionDeTrabajo, pasado: boolean) {
 /** Lo que Diseño le asignó al plano, para tenerlo a la mano al reportar («15 % de la unidad»). */
 function pesoDe(o: OpcionDeTrabajo) {
   if (o.tipo !== 'PLANO') return null
-  return o.peso !== null && o.peso > 0 ? `${porcentajeCorto(o.peso)} de la unidad` : null
+  // El 0 también es un dato que puso Diseño (el formulario del plano lo acepta): se dice tal cual.
+  return o.peso !== null ? `${porcentajeCorto(o.peso)} de la unidad` : null
 }
 
 function detalleDe(o: OpcionDeTrabajo, pasado: boolean) {

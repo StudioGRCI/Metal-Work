@@ -150,6 +150,11 @@ async function esperado() {
   return filas.map((f) => ({ ...f, situacion: situacion(f) }))
 }
 
+// El puesto con que la pantalla nombra a quien subió: el de la cuenta de Diseño
+// del banco, que la demostración cambió a «Jefa de diseño» (entrega 3).
+const [{ puesto: PUESTO }] = await consulta(`select public.puesto(u) as puesto from public.usuarios u where u.correo = $1`, [correoDe('diseno')])
+const POR = PUESTO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 const nombres = (await consulta(`select nombres, apellidos from public.usuarios where correo in ($1, $2, $3)`, [
   correoDe('diseno'),
   correoDe('sup.mtz'),
@@ -185,7 +190,7 @@ try {
       const enPantalla = await avisosEn(fila)
       comprobar(igual(enPantalla, { [p.area]: t.situacion }),
         `${p.numero} R${p.revision}: el aviso de ${p.area} sale «${t.situacion}», como en las tablas (${JSON.stringify(enPantalla)})`)
-      comprobar(/Subido por Diseño el \d\d\/\d\d\/\d{4}/.test(await fila.innerText()), `${p.numero}: dice que lo subió Diseño y cuándo`)
+      comprobar(new RegExp(`Subido por ${POR} el \\d\\d/\\d\\d/\\d{4}`).test(await fila.innerText()), `${p.numero}: dice que lo subió ${PUESTO} y cuándo`)
     }
     // Las revisiones anteriores de P-01: la R1, con su aviso.
     const p01 = planos.find((p) => p.revision === 2)
@@ -194,7 +199,7 @@ try {
     await fila.getByText('Revisiones anteriores').click()
     const anterior = await fila.locator('li[data-revision="1"]').innerText()
     const palabras = { leido: /Maestranza leyó el aviso\s+el \d\d\/\d\d\/\d{4}/, 'sin-leer': /Maestranza no leyó el aviso/ }[r1.situacion]
-    comprobar(/subida por Diseño el/.test(anterior) && palabras?.test(anterior),
+    comprobar(new RegExp(`subida por ${POR} el`).test(anterior) && palabras?.test(anterior),
       `la R1 de ${p01.numero}, en las anteriores, dice quién la subió y que el aviso está «${r1.situacion}» («${anterior}»)`)
     const texto = await pagina.locator('main').innerText()
     comprobar(!nombres.some((n) => texto.includes(n)), 'ningún nombre de persona: solo puestos')
@@ -212,7 +217,7 @@ try {
       const enPantalla = await avisosEn(envio)
       const esperados = Object.fromEntries(tablas.filter((x) => x.clave === t.clave).map((x) => [x.area, x.situacion]))
       comprobar(igual(enPantalla, esperados), `el envío de DXF: el aviso de cada área como en las tablas (${JSON.stringify(enPantalla)})`)
-      comprobar(/subidos? por Diseño el \d\d\/\d\d\/\d{4}/.test(await envio.innerText()), 'el envío dice que lo subió Diseño y cuándo')
+      comprobar(new RegExp(`subidos? por ${POR} el \\d\\d/\\d\\d/\\d{4}`).test(await envio.innerText()), `el envío dice que lo subió ${PUESTO} y cuándo`)
     }
     await capturar(pagina, '6-3-diseno-dxf-1440.png')
     await sinDesborde(pagina, 'DXF del código, diseno a 1440')
