@@ -303,7 +303,7 @@ select public.emitir_requerimiento(pg_temp.id('rq'), pg_temp.id('mtz'), lower(cu
 reset role;
 select pg_temp.como('almacenero_alm');
 set local role authenticated;
-select test.metrado_autorizado();  -- Diseño da su visto a lo que se pasa del metrado (20261120400000)
+select test.metrado_autorizado();  -- El visto a lo que se pasa del metrado (20261120400000; lo da Requerimientos desde la 20261203400000)
 select public.rq_marcar_sin_stock(pg_temp.id('rq'), 'No hay plancha');
 reset role;
 insert into public.proveedores (numero_documento, razon_social, direccion, telefono)

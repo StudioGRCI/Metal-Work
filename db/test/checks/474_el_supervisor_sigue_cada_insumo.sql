@@ -1,8 +1,10 @@
 -- El supervisor sigue cada insumo de su RQ (migración 20261126332000; Plan 1,
 -- entrega 1.2).
 --
---   1. `seguimiento_de_insumos` da de cada insumo el visto de Diseño cuando se
---      pasa del metrado (sin sustento, por autorizar, autorizado), la fecha en
+--   1. `seguimiento_de_insumos` da de cada insumo el visto de Requerimientos
+--      (la columna se sigue llamando `visto_diseno`; hasta la 20261203400000 lo
+--      daba Diseño) cuando se pasa del metrado (sin sustento, por autorizar,
+--      autorizado), la fecha en
 --      que se espera su compra y quién lo recibió del almacén y cuándo.
 --   2. De la compra, solo la fecha: la función no tiene columna de proveedor ni
 --      de precio, y la OC rechazada no da fecha.
@@ -97,11 +99,11 @@ set local session_replication_role = replica;
 update public.requerimientos set tipo = 'ADMINISTRACION', area_id = (select id from public.areas where codigo = 'ADM') where id = pg_temp.id('rqa');
 set local session_replication_role = origin;
 
--- 1. El visto de Diseño ----------------------------------------------------------
+-- 1. El visto de lo que se pasa del metrado ----------------------------------------------------------
 select pg_temp.como('sup_mtz');
 set local role authenticated;
 select test.afirmar((select visto_diseno from public.seguimiento_de_insumos(array[pg_temp.id('rq1')])) is null,
-  'el insumo que entra en el metrado no espera el visto de Diseño');
+  'el insumo que entra en el metrado no espera ningún visto');
 select test.afirmar((select visto_diseno from public.seguimiento_de_insumos(array[pg_temp.id('rq2')])) = 'SIN_SUSTENTO',
   'el que se pasa del metrado espera su sustento');
 reset role;
@@ -115,17 +117,17 @@ reset role;
 select pg_temp.como('sup_mtz');
 set local role authenticated;
 select test.afirmar((select visto_diseno from public.seguimiento_de_insumos(array[pg_temp.id('rq2')])) = 'POR_AUTORIZAR',
-  'sustentado, espera a Diseño');
+  'sustentado, espera el visto de Requerimientos');
 reset role;
 
-select pg_temp.como('diseno');
+select pg_temp.como('requerimientos');
 set local role authenticated;
 do $$ begin perform public.autorizar_insumos(pg_temp.id('rq2'), '{1}', true, null); end $$;
 reset role;
 select pg_temp.como('sup_mtz');
 set local role authenticated;
 select test.afirmar((select visto_diseno from public.seguimiento_de_insumos(array[pg_temp.id('rq2')])) = 'AUTORIZADO',
-  'Diseño lo autorizó');
+  'Requerimientos lo autorizó');
 reset role;
 
 -- 2. La compra: solo la fecha. Quién lo recibió ---------------------------------

@@ -32,14 +32,14 @@ const TEXTO: Record<Tono, string> = {
 
 /**
  * Cómo se cuenta cada paso en el resumen del pliegue: «2 en compra». El visto
- * de Diseño se parte en dos: si espera el sustento, no espera a Diseño.
+ * del metrado se parte en dos: si espera el sustento, todavía no espera el visto.
  */
 type EnElResumen = PasoDelInsumo | 'SUSTENTO'
 const ORDEN_DEL_RESUMEN: readonly EnElResumen[] = ['SUSTENTO', ...PASOS_DEL_INSUMO]
 const EN_EL_RESUMEN: Record<EnElResumen, string> = {
   SUSTENTO: 'esperando el sustento',
   VALIDACION: 'en Requerimientos',
-  VISTO_DISENO: 'esperando a Diseño',
+  VISTO_DISENO: 'esperando el visto de Requerimientos',
   POR_ATENDER: 'por atender',
   EN_COMPRA: 'en compra',
   EN_CAMINO: 'en camino',
@@ -60,14 +60,14 @@ type Insumo = {
 /**
  * Cómo va cada insumo de un RQ, de principio a fin, para el supervisor que lo
  * pidió (Plan 1, entrega 1.2): sus pasos, la etapa en palabras, el visto de
- * Diseño si se pasa del metrado, la fecha en que se espera su compra y quién
+ * Requerimientos si se pasa del metrado, la fecha en que se espera su compra y quién
  * lo recibió del almacén. De la compra no sale nada más: ni proveedor ni
  * precio. `seguimiento` es `null` si la base no lo pudo dar: los pasos salen
  * igual, de la etapa, y la página lo dice una vez arriba.
  *
  * El pliegue llega cerrado, pero su título ya dice lo que más se pregunta: en
- * qué va cada insumo y cuándo llega lo que falta; y si falta el sustento para
- * Diseño, lo dice primero. El sustento lo escribe quien registró el RQ
+ * qué va cada insumo y cuándo llega lo que falta; y si falta el sustento de lo
+ * que se pasa del metrado, lo dice primero. El sustento lo escribe quien registró el RQ
  * (`rq_exigir_del_area`): a él se le pide, con el enlace; a los demás del área
  * solo se les dice que espera (`yo` es quien mira).
  */
@@ -115,7 +115,7 @@ export function InsumosDelRequerimiento({
       {pideSustento ? (
         <p className={cn('mb-2 text-sm', rechazado ? 'text-peligro' : 'text-aviso')} data-pide-sustento>
           {rechazado
-            ? 'Diseño no autorizó lo que se pasa del metrado: corrige tu sustento o pide solo lo que dice el metrado.'
+            ? 'Requerimientos no autorizó lo que se pasa del metrado: corrige tu sustento o pide solo lo que dice el metrado.'
             : 'Se pasa del metrado de Diseño y espera tu sustento.'}
           <Link
             href={`/requerimientos?rq=${rq.id}`}
@@ -128,7 +128,7 @@ export function InsumosDelRequerimiento({
         faltaSustento && (
           <p className={cn('mb-2 text-sm', rechazado ? 'text-peligro' : 'text-aviso')} data-espera-sustento>
             {rechazado
-              ? 'Diseño no autorizó lo que se pasa del metrado: espera que quien registró el RQ corrija el sustento.'
+              ? 'Requerimientos no autorizó lo que se pasa del metrado: espera que quien registró el RQ corrija el sustento.'
               : 'Se pasa del metrado de Diseño y espera el sustento de quien registró el RQ.'}
           </p>
         )
@@ -143,7 +143,7 @@ export function InsumosDelRequerimiento({
           const salio = l.entregado !== null && l.entregado > 0 ? l.entregado : null
           const parte = salio !== null && salio < l.cantidad
           const titulo = paso && !paso.faltante ? TITULO_PASO_DEL_INSUMO[paso.actual] : null
-          // La línea de abajo: el freno de Diseño, o la etapa; si ya salió entero,
+          // La línea de abajo: el freno del metrado, o la etapa; si ya salió entero,
           // «Entregado»; si el RQ se entregó sin todo, lo que no salió.
           const dice =
             paso?.frenado && vistoDice
@@ -187,7 +187,7 @@ export function InsumosDelRequerimiento({
               {vistoDice && !paso?.frenado && (
                 <p className={cn('text-xs', TEXTO[vistoDice.tono])} data-frena-la-salida={paso?.frenaLaSalida || undefined}>
                   {vistoDice.etiqueta}
-                  {paso?.frenaLaSalida && '. No sale del almacén hasta que Diseño lo autorice.'}
+                  {paso?.frenaLaSalida && '. No sale del almacén hasta que Requerimientos lo autorice.'}
                 </p>
               )}
               {s?.recibido_por && (
@@ -257,11 +257,11 @@ function TituloDelPliegue({
   const atrasada = primera !== null && primera < hoy
   const sustento = rechazado
     ? pideSustento
-      ? 'Diseño no autorizó: corrige tu sustento'
-      : 'Diseño no autorizó: espera otro sustento'
+      ? 'Requerimientos no autorizó: corrige tu sustento'
+      : 'Requerimientos no autorizó: espera otro sustento'
     : pideSustento
-      ? 'Falta tu sustento para Diseño'
-      : 'Espera el sustento para Diseño'
+      ? 'Se pasa del metrado: falta tu sustento'
+      : 'Se pasa del metrado: espera el sustento'
   return (
     <span className="block py-1.5" data-resumen-de-insumos>
       {faltaSustento && <span className={cn('block font-semibold', rechazado ? 'text-peligro' : 'text-aviso')}>{sustento}</span>}

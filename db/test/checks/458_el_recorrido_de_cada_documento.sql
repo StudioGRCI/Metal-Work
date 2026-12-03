@@ -3,7 +3,7 @@
 --   1. `dias_en_espera` cuenta por fecha de Lima: lo de ayer a las 11:59 p. m.
 --      lleva un día, no cero; sin hora, vacío.
 --   2. El recorrido del RQ dice, en orden, quién hizo cada paso y cuándo, quién
---      lo tiene ahora y hace cuántos días: registro, sustento y visto de Diseño,
+--      lo tiene ahora y hace cuántos días: registro, sustento y visto del metrado,
 --      revisión de Almacén, compra, listo, entrega y anulación. La vuelta a
 --      compra sale de la bitácora.
 --   3. El de la cotización: subida, revisión, corrección, código y OT, factura
@@ -151,9 +151,10 @@ begin
 
   perform public.sustentar_insumos(pg_temp.id('rqb'), '[{"item": 1, "sustento": "El refuerzo del piso lleva dos planchas más que el plano"}]');
   perform test.afirmar(pg_temp.camino_rq('rqb') = 'REGISTRO:HECHO > SUSTENTO:HECHO > VISTO_DISENO:AHORA > REVISION_STOCK:PENDIENTE > LISTO:PENDIENTE > ENTREGA:PENDIENTE',
-    'sustentado, lo tiene Diseño (' || pg_temp.camino_rq('rqb') || ')');
+    'sustentado, espera el visto de Requerimientos (' || pg_temp.camino_rq('rqb') || ')');
   select * into v from pg_temp.paso_rq('rqb', 'VISTO_DISENO', 'AHORA');
-  perform test.afirmar(v.puesto = 'Diseño' and v.espera = 'VISTO_DISENO' and v.dias = 0, 'Diseño, desde hoy');
+  perform test.afirmar(v.puesto = 'Requerimientos' and v.espera = 'VISTO_DISENO' and v.dias = 0,
+    'el visto lo tiene Requerimientos (20261203400000), desde hoy; dice ' || coalesce(v.puesto, 'nada'));
   select * into v from pg_temp.paso_rq('rqb', 'SUSTENTO', 'HECHO');
   perform test.afirmar(v.puesto = 'Requerimientos' and v.detalle = '1', 'el sustento dice qué insumos sustentó (dice ' || coalesce(v.detalle, 'nada') || ')');
 end $$;
@@ -164,15 +165,15 @@ set local session_replication_role = replica;
 update public.requerimientos set creado_en = now() - interval '3 days' where id = pg_temp.id('rqc');
 set local session_replication_role = origin;
 
-select pg_temp.como('diseno');
+select pg_temp.como('requerimientos');
 set local role authenticated;
 do $$
 declare v record;
 begin
   perform public.autorizar_insumos(pg_temp.id('rqb'), '{1}', true, null);
   select * into v from pg_temp.paso_rq('rqb', 'VISTO_DISENO', 'HECHO');
-  perform test.afirmar(v.puesto = 'Diseño e ingeniería' and v.detalle = 'AUTORIZADO:1',
-    'Diseño ve el RQ: su visto queda con su puesto, cómo terminó y sobre qué insumos (dice ' || coalesce(v.detalle, 'nada') || ')');
+  perform test.afirmar(v.puesto = 'Requerimientos' and v.detalle = 'AUTORIZADO:1',
+    'el visto queda con el puesto que lo dio, cómo terminó y sobre qué insumos (dice ' || coalesce(v.puesto, 'nada') || ', ' || coalesce(v.detalle, 'nada') || ')');
   perform test.afirmar(pg_temp.camino_rq('rqb') = 'REGISTRO:HECHO > SUSTENTO:HECHO > VISTO_DISENO:HECHO > REVISION_STOCK:AHORA > LISTO:PENDIENTE > ENTREGA:PENDIENTE',
     'autorizado, pasa a Almacén (' || pg_temp.camino_rq('rqb') || ')');
 end $$;
@@ -519,10 +520,10 @@ select test.debe_fallar(format('select * from public.recorrido_de_cotizaciones(a
   'ni el de las cotizaciones', 'No tienes permiso para ver las cotizaciones');
 reset role;
 
--- ============================================ 2b. Los días del sustento y del visto de Diseño
+-- ============================================ 2b. Los días del sustento y del visto del metrado
 -- Un RQ con dos insumos que se pasan del metrado. Los días se cuentan desde lo
--- que de verdad espera: el visto de Diseño a un insumo no reinicia los días del
--- otro que sigue sin sustento, y lo que Diseño tiene cuenta desde el sustento
+-- que de verdad espera: el visto a un insumo no reinicia los días del otro que
+-- sigue sin sustento, y lo que espera a Requerimientos cuenta desde el sustento
 -- más antiguo que todavía no ve (arreglos 20261126150000 y 160000).
 do $$
 declare v_und uuid := (select id from public.unidades_medida where codigo = 'UND');
@@ -575,7 +576,7 @@ update public.requerimiento_sustentos s set sustentado_en = now() - interval '3 
  where l.id = s.requerimiento_linea_id and l.requerimiento_id in (pg_temp.id('rqe'), pg_temp.id('rqf'));
 set local session_replication_role = origin;
 
--- F: hoy se sustenta el insumo 2. Diseño tiene los dos; el 1 espera desde hace tres fechas.
+-- F: hoy se sustenta el insumo 2. Los dos esperan el visto; el 1, desde hace tres fechas.
 select pg_temp.como('requerimientos');
 set local role authenticated;
 do $$
@@ -583,13 +584,13 @@ declare v record;
 begin
   perform public.sustentar_insumos(pg_temp.id('rqf'), '[{"item": 2, "sustento": "Los tubos del techo van dobles por el peso del equipo"}]');
   select * into v from pg_temp.paso_rq('rqf', 'VISTO_DISENO', 'AHORA');
-  perform test.afirmar(v.puesto = 'Diseño' and v.dias = 3,
-    format('Diseño tiene F desde el sustento más antiguo que no ve: 3 días, no desde el de hoy (dice %s)', coalesce(v.dias::text, 'nada')));
+  perform test.afirmar(v.puesto = 'Requerimientos' and v.dias = 3,
+    format('F espera el visto de Requerimientos desde el sustento más antiguo sin ver: 3 días, no desde el de hoy (dice %s)', coalesce(v.dias::text, 'nada')));
 end $$;
 reset role;
 
--- E: Diseño autoriza hoy el insumo 1. El 2 sigue sin sustento desde que se registró.
-select pg_temp.como('diseno');
+-- E: Requerimientos autoriza hoy el insumo 1. El 2 sigue sin sustento desde que se registró.
+select pg_temp.como('requerimientos');
 set local role authenticated;
 do $$
 declare v record;
@@ -599,11 +600,11 @@ begin
   perform test.afirmar(v.puesto = 'Requerimientos' and v.espera = 'SUSTENTO' and v.dias = 4,
     format('autorizar el insumo 1 no reinicia los días del 2, que sigue sin sustento: 4 días (dice %s)', coalesce(v.dias::text, 'nada')));
 
-  -- Diseño no autoriza hoy el insumo 1 de F: ese sí vuelve a pedir el sustento, desde hoy.
+  -- Requerimientos no autoriza hoy el insumo 1 de F: ese sí vuelve a pedir el sustento, desde hoy.
   perform public.autorizar_insumos(pg_temp.id('rqf'), '{1}', false, 'El plano del techo no lleva refuerzo en las esquinas');
   select * into v from pg_temp.paso_rq('rqf', 'SUSTENTO', 'AHORA');
   perform test.afirmar(v.puesto = 'Requerimientos' and v.dias = 0,
-    format('el insumo que Diseño no autorizó pide el sustento otra vez desde hoy (dice %s)', coalesce(v.dias::text, 'nada')));
+    format('el insumo que no se autorizó pide el sustento otra vez desde hoy (dice %s)', coalesce(v.dias::text, 'nada')));
 end $$;
 reset role;
 
@@ -645,7 +646,7 @@ do $$ begin
 end $$;
 reset role;
 
-select pg_temp.como('diseno');
+select pg_temp.como('requerimientos');
 set local role authenticated;
 do $$ begin
   perform public.autorizar_insumos(pg_temp.id('rqg'), '{2}', false, 'El plano del techo lleva tubos simples, no dobles');
@@ -671,7 +672,7 @@ update public.requerimiento_lineas set cantidad = 4, cantidad_desde = now()
 update public.codigo_materiales set cantidad = 6 where codigo_interno = 'CHK_458_K' and material_id = pg_temp.id('pla');
 set local session_replication_role = origin;
 
--- G: hoy se sustenta otra vez el insumo 2 y Diseño lo autoriza. K: hoy se sustenta el 2.
+-- G: hoy se sustenta otra vez el insumo 2 y Requerimientos lo autoriza. K: hoy se sustenta el 2.
 select pg_temp.como('requerimientos');
 set local role authenticated;
 do $$ begin
@@ -680,7 +681,7 @@ do $$ begin
 end $$;
 reset role;
 
-select pg_temp.como('diseno');
+select pg_temp.como('requerimientos');
 set local role authenticated;
 do $$
 declare v record;
@@ -695,7 +696,7 @@ begin
     format('H: corregir la cantidad del insumo 1 no reinicia los días del 2: 5 días (dice %s)', coalesce(v.dias::text, 'nada')));
   select * into v from pg_temp.paso_rq('rqk', 'VISTO_DISENO', 'AHORA');
   perform test.afirmar(v.dias = 0,
-    format('K: el sustento que ya no espera nada (el insumo entró en el metrado) no suma días: Diseño tiene el 2 desde hoy (dice %s)', coalesce(v.dias::text, 'nada')));
+    format('K: el sustento que ya no espera nada (el insumo entró en el metrado) no suma días: el 2 espera el visto desde hoy (dice %s)', coalesce(v.dias::text, 'nada')));
 end $$;
 reset role;
 

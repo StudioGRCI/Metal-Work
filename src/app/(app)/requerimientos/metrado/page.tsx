@@ -23,15 +23,21 @@ import { VistoDelRequerimiento, type InsumoPorAutorizar } from './visto'
 export const metadata = { title: 'Insumos por autorizar' }
 
 /**
- * La bandeja de Diseño para el metrado (Almacén, 20/11/2026: «un requerimiento
- * no se aprueba sin sustento técnico»). Arriba lo que espera su visto, con el
+ * La bandeja de quien da el visto a lo que se pasa del metrado (Almacén,
+ * 20/11/2026: «un requerimiento no se aprueba sin sustento técnico»). El visto
+ * lo da Requerimientos desde la migración 20261203400000 (observación de
+ * Diseño, 2026-12-02: «le corresponde a Requerimientos asumir la
+ * responsabilidad de la cantidad de material que solicita»); hasta entonces lo
+ * daba Diseño, que ahora la consulta. Arriba lo que espera su visto, con el
  * sustento de quien pidió; abajo lo que todavía espera ese sustento, por si el
  * metrado del código está incompleto y basta con cargarlo. Al final, lo que ya
  * autorizó y sigue abierto, con su recorrido: por dónde va después del visto
  * (plan 6, entrega 6.2).
  *
- * Gerencia la consulta sin autorizar (`requerimientos.ver_metrado`, migración
- * 20261126310000): los mismos insumos con su sustento, sin casillas ni botones.
+ * Gerencia y Diseño la consultan sin autorizar (`requerimientos.ver_metrado`,
+ * migraciones 20261126310000 y 20261203400000): los mismos insumos con su
+ * sustento, sin casillas ni botones. Diseño, que carga el metrado, llega desde
+ * aquí a ampliarlo.
  */
 export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/requerimientos/metrado'>) {
   const perfil = await exigirPermiso(['requerimientos.autorizar_metrado', 'requerimientos.ver_metrado'])
@@ -41,7 +47,7 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
   const q = typeof params.codigo === 'string' ? params.codigo.trim().slice(0, 80) : ''
   const palabras = palabrasDeBusqueda(q)
   const cargaMetrado = puede(perfil, 'diseno.codigos')
-  // Quien consulta (Gerencia) ve el metrado en Seguimiento por código, sin ampliarlo.
+  // Quien no lo carga (Gerencia) ve el metrado en Seguimiento por código, sin ampliarlo.
   const veMetrado = puede(perfil, 'codigos_internos.seguimiento')
   // Los 300 abiertos más recientes, y además los que esperan el visto aunque sean
   // más antiguos: el globo los cuenta todos, y la bandeja no puede dejar uno fuera.
@@ -62,7 +68,7 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
   const sinSustento = abiertos.filter(
     (r) => de(r, ['POR_AUTORIZAR']).length === 0 && de(r, ['SIN_SUSTENTO', 'RECHAZADO']).length > 0 && busca(r),
   )
-  // Lo que Diseño ya autorizó y sigue abierto: el visto más reciente arriba,
+  // Lo ya autorizado que sigue abierto: el visto más reciente arriba,
   // hasta veinte. Se mira el visto, no el estado de hoy: si después se amplió el
   // metrado, el insumo pasa a «en el metrado» y el visto sigue dado. Lo que no se
   // autorizó vuelve a quien pidió y ya sale arriba.
@@ -115,8 +121,10 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
         descripcion="Lo que un requerimiento pide de más sobre el metrado de su código, con el sustento de quien lo pidió."
         ayuda={
           autoriza
-            ? 'Cada insumo de materia prima o accesorio de un requerimiento de unidad se compara con el metrado que cargaste para su código, descontando lo que ya pidieron los requerimientos anteriores. Si se pasa, o no está en el metrado, quien lo pidió escribe por qué y tú lo autorizas o no. Mientras tanto Almacén no revisa ese requerimiento ni Logística lo compra. Si el metrado estaba incompleto, amplíalo en Gestión de materiales: lo que entra en el metrado ya no pide tu visto.'
-            : 'Cada insumo de materia prima o accesorio de un requerimiento de unidad se compara con el metrado que Diseño cargó para su código, descontando lo que ya pidieron los requerimientos anteriores. Si se pasa, o no está en el metrado, quien lo pidió escribe por qué y Diseño lo autoriza o no. Mientras tanto Almacén no revisa ese requerimiento ni Logística lo compra.'
+            ? 'Cada insumo de materia prima o accesorio de un requerimiento de unidad se compara con el metrado que Diseño cargó para su código, descontando lo que ya pidieron los requerimientos anteriores. Si se pasa, o no está en el metrado, quien lo registró escribe por qué y tú lo autorizas o no: respondes por la cantidad que se pide. Mientras tanto Almacén no revisa ese requerimiento ni Logística lo compra. Si el metrado está incompleto, pídele a Diseño que lo amplíe: lo que entra en el metrado ya no pide tu visto.'
+            : cargaMetrado
+              ? 'Cada insumo de materia prima o accesorio de un requerimiento de unidad se compara con el metrado que cargaste para su código, descontando lo que ya pidieron los requerimientos anteriores. Si se pasa, o no está en el metrado, quien lo registró escribe por qué y Requerimientos lo autoriza o no. Tú lo consultas: si el metrado estaba incompleto, amplíalo en Gestión de materiales y lo que entra ya no pide visto.'
+              : 'Cada insumo de materia prima o accesorio de un requerimiento de unidad se compara con el metrado que Diseño cargó para su código, descontando lo que ya pidieron los requerimientos anteriores. Si se pasa, o no está en el metrado, quien lo registró escribe por qué y Requerimientos lo autoriza o no. Mientras tanto Almacén no revisa ese requerimiento ni Logística lo compra.'
         }
         migas={[{ titulo: 'Requerimientos', ruta: '/requerimientos' }, { titulo: 'Por autorizar' }]}
       />
@@ -142,24 +150,24 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
         <ConAvisos>
           <section aria-labelledby="por-autorizar" className="space-y-3">
             <h2 id="por-autorizar" className="text-sm font-semibold text-texto">
-              {autoriza ? 'Esperan tu visto' : 'Esperan el visto de Diseño'} <span className="tabular font-normal text-texto-suave">· {porAutorizar.length}</span>
+              {autoriza ? 'Esperan tu visto' : 'Esperan el visto de Requerimientos'} <span className="tabular font-normal text-texto-suave">· {porAutorizar.length}</span>
             </h2>
             {porAutorizar.length === 0 ? (
               <Tarjeta>
                 {q ? (
                   <SinDatos
                     enTabla={false}
-                    titulo={autoriza ? 'Nada de lo que espera tu visto coincide' : 'Nada de lo que espera el visto de Diseño coincide'}
+                    titulo={autoriza ? 'Nada de lo que espera tu visto coincide' : 'Nada de lo que espera el visto de Requerimientos coincide'}
                     descripcion={`Ningún requerimiento por autorizar coincide con «${q}». Prueba con otro código o borra la búsqueda.`}
                   />
                 ) : (
                   <SinDatos
                     enTabla={false}
-                    titulo={autoriza ? 'Nada espera tu visto' : 'Nada espera el visto de Diseño'}
+                    titulo={autoriza ? 'Nada espera tu visto' : 'Nada espera el visto de Requerimientos'}
                     descripcion={
                       autoriza
                         ? 'Cuando un requerimiento pida más de lo que dice el metrado y quien lo pidió escriba por qué, aparece aquí y te llega el aviso.'
-                        : 'Cuando un requerimiento pida más de lo que dice el metrado y quien lo pidió escriba por qué, aparece aquí hasta que Diseño lo autorice o no.'
+                        : 'Cuando un requerimiento pida más de lo que dice el metrado y quien lo pidió escriba por qué, aparece aquí hasta que Requerimientos lo autorice o no.'
                     }
                   />
                 )}
@@ -204,7 +212,7 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
                 Esperan el sustento de quien pidió <span className="tabular font-normal text-texto-suave">· {sinSustento.length}</span>
               </h2>
               <p className="text-xs text-texto-suave">
-                {autoriza
+                {cargaMetrado
                   ? 'Se pasan del metrado y todavía nadie escribió por qué. Si el metrado del código está incompleto, amplíalo y dejan de pasarse.'
                   : 'Se pasan del metrado y todavía nadie escribió por qué. Si el metrado del código está incompleto y Diseño lo amplía, dejan de pasarse.'}
               </p>
@@ -225,7 +233,7 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
                         <p className="text-xs text-texto-suave">{cuentaDelMetrado(m, l.unidad)}</p>
                         {m.estado === 'RECHAZADO' && m.nota_decision && (
                           <p className="text-xs break-words text-texto-suave">
-                            <span className="font-medium text-texto">Diseño:</span> {m.nota_decision}
+                            <span className="font-medium text-texto">Por qué no se autorizó:</span> {m.nota_decision}
                           </p>
                         )}
                       </li>
@@ -241,7 +249,7 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
           <section aria-labelledby="ya-autorizados" className="space-y-3" data-ya-autorizados>
             <div>
               <h2 id="ya-autorizados" className="text-sm font-semibold text-texto">
-                Ya autorizados por Diseño <span className="tabular font-normal text-texto-suave">· {todosLosAutorizados.length}</span>
+                Ya autorizados <span className="tabular font-normal text-texto-suave">· {todosLosAutorizados.length}</span>
               </h2>
               <p className="text-xs text-texto-suave">
                 Siguen abiertos.
@@ -266,7 +274,7 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
                         </p>
                         {m.nota_decision && (
                           <p className="text-xs break-words text-texto-suave">
-                            <span className="font-medium text-texto">Diseño:</span> {m.nota_decision}
+                            <span className="font-medium text-texto">Nota del visto:</span> {m.nota_decision}
                           </p>
                         )}
                       </li>
@@ -298,7 +306,7 @@ function OtrosQueFrenan({ rq, items, autoriza }: { rq: RequerimientoListado; ite
   const cuales = items.length === 1 ? `El ítem ${items[0]}` : `Los ítems ${items.slice(0, -1).join(', ')} y ${items.at(-1)}`
   return (
     <p className="border-t border-borde bg-aviso-suave px-4 py-2 text-sm text-texto" data-otros-frenan={rq.numero}>
-      {cuales} de {rq.numero} {items.length === 1 ? 'espera' : 'esperan'} todavía el sustento de quien pidió: aunque {autoriza ? 'autorices' : 'Diseño autorice'} lo de abajo,
+      {cuales} de {rq.numero} {items.length === 1 ? 'espera' : 'esperan'} todavía el sustento de quien pidió: aunque {autoriza ? 'autorices' : 'Requerimientos autorice'} lo de abajo,
       Almacén lo revisa cuando {items.length === 1 ? 'ese se resuelva' : 'esos se resuelvan'}.
     </p>
   )

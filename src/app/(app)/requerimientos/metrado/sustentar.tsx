@@ -25,27 +25,39 @@ export type InsumoPorSustentar = {
   /** El último sustento que se escribió: se corrige encima. */
   sustento: string | null
   /**
-   * Si ese sustento todavía espera el visto de Diseño. Si no (el código del RQ,
+   * Si ese sustento todavía espera el visto. Si no (el código del RQ,
    * la cantidad o el material cambiaron después), hay que enviarlo de nuevo.
    */
   espera: boolean
-  /** La nota con que Diseño no lo autorizó: hay que sustentarlo de nuevo. */
+  /** La nota con que no se autorizó: hay que sustentarlo de nuevo. */
   rechazo: string | null
 }
 
 /**
  * Quien pidió cuenta por qué cada insumo necesita más de lo que dice el metrado
  * de Diseño (DKS, 20/11/2026: «Sustento y visto de Diseño»). Una ventana para
- * todos los que se pasan: Diseño los lee juntos.
+ * todos los que se pasan: quien da el visto los lee juntos. El visto lo da
+ * Requerimientos desde la migración 20261203400000; `autoriza` dice si quien
+ * escribe es de ese puesto, para no mandarlo a esperar a otro.
  */
-export function SustentarInsumos({ id, numero, insumos }: { id: string; numero: string; insumos: InsumoPorSustentar[] }) {
+export function SustentarInsumos({
+  id,
+  numero,
+  insumos,
+  autoriza = false,
+}: {
+  id: string
+  numero: string
+  insumos: InsumoPorSustentar[]
+  autoriza?: boolean
+}) {
   const [abierta, setAbierta] = useState(false)
   const [listo, setListo] = useState<{ texto: string; n: number } | null>(null)
   const { alEnviar, enviando, error } = useEnvio(
     sustentarInsumos,
     (r) => {
       setAbierta(false)
-      setListo((previo) => ({ texto: r.mensaje ?? 'Sustento enviado a Diseño.', n: (previo?.n ?? 0) + 1 }))
+      setListo((previo) => ({ texto: r.mensaje ?? 'Sustento guardado.', n: (previo?.n ?? 0) + 1 }))
     },
     { documento: id },
   )
@@ -72,7 +84,11 @@ export function SustentarInsumos({ id, numero, insumos }: { id: string; numero: 
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Sustento · ${numero}`}
-        descripcion="Cuenta por qué cada insumo necesita más de lo que dice el metrado de Diseño: el plano que cambió, la merma, la pieza que se repone. Diseño lo autoriza o no, y Almacén revisa el requerimiento después."
+        descripcion={`Cuenta por qué cada insumo necesita más de lo que dice el metrado de Diseño: el plano que cambió, la merma, la pieza que se repone. ${
+          autoriza
+            ? 'Después le das tu visto en «Insumos por autorizar», y con él Almacén revisa el requerimiento.'
+            : 'Requerimientos lo autoriza o no, y Almacén revisa el requerimiento después.'
+        }`}
         ancho="lg"
       >
         <form onSubmit={alEnviar} className="space-y-5">
@@ -91,7 +107,7 @@ export function SustentarInsumos({ id, numero, insumos }: { id: string; numero: 
                   <p className="text-xs text-texto-suave">{cuentaDelMetrado(i, i.unidad)}</p>
                   {i.rechazo && (
                     <p className="mt-1 text-xs text-peligro">
-                      <span className="font-medium">Diseño no lo autorizó:</span> {i.rechazo}
+                      <span className="font-medium">No se autorizó:</span> {i.rechazo}
                     </p>
                   )}
                 </div>
@@ -116,7 +132,7 @@ export function SustentarInsumos({ id, numero, insumos }: { id: string; numero: 
               Cancelar
             </Boton>
             <Boton type="submit" cargando={enviando}>
-              Enviar a Diseño
+              {autoriza ? 'Guardar el sustento' : 'Enviar a Requerimientos'}
             </Boton>
           </div>
         </form>

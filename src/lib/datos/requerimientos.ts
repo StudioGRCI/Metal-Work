@@ -172,7 +172,7 @@ export async function cargarRequerimientos(
     soloPedidos?: boolean
     tipo?: 'OPERACION' | 'ADMINISTRACION'
     id?: string
-    /** Solo estos RQ: los que esperan el visto de Diseño, por ejemplo. */
+    /** Solo estos RQ: los que esperan el visto del metrado, por ejemplo. */
     ids?: string[]
     area?: string
     codigo?: string
@@ -390,7 +390,7 @@ export async function catalogosDelRequerimiento() {
 
 /**
  * Lo que el supervisor no lee de cada insumo de sus RQ (migración
- * 20261126332000): el visto de Diseño si se pasa del metrado, la fecha en que
+ * 20261126332000): el visto de Requerimientos si se pasa del metrado, la fecha en que
  * se espera su compra y quién lo recibió del almacén. De la compra, solo la
  * fecha: ni proveedor ni precio. La base da solo los RQ del área de quien mira.
  * La llave es `requerimiento:item`.

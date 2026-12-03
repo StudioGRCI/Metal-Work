@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server'
  * Cómo está un insumo de RQ frente al metrado de Diseño (migración
  * 20261120400000): cuánto metró Diseño para ese código, cuánto pidieron antes
  * los otros RQ del código, cuánto se pasa, de qué planos sale y, si se pasa, el
- * sustento de quien pidió y el visto de Diseño.
+ * sustento de quien pidió y el visto de Requerimientos.
  */
 export type MetradoDelInsumo = {
   linea_id: string
@@ -34,7 +34,7 @@ const ESTADOS: readonly EstadoMetrado[] = ['NO_APLICA', 'EN_METRADO', 'SIN_SUSTE
 
 /**
  * El metrado de cada insumo de los RQ, por el id del insumo. Lo leen quien ve
- * los requerimientos y Diseño; a los demás la base les dice que no. Si no se
+ * los requerimientos y quien autoriza o consulta el metrado; a los demás la base les dice que no. Si no se
  * pudo leer, lanza: la tarjeta no puede decir «en regla» sin saberlo.
  */
 export async function metradoDeRequerimientos(ids: string[]): Promise<Map<string, MetradoDelInsumo>> {
@@ -71,7 +71,7 @@ export async function metradoDeRequerimientos(ids: string[]): Promise<Map<string
   return porLinea
 }
 
-/** Los RQ con algún insumo sustentado que espera el visto de quien autoriza (Diseño). */
+/** Los RQ con algún insumo sustentado que espera el visto de quien autoriza (Requerimientos; Diseño y Gerencia lo consultan). */
 export async function requerimientosPorAutorizar(): Promise<string[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('requerimientos_por_autorizar')
