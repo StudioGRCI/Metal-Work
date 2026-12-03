@@ -30,7 +30,7 @@ grant select, insert, delete on storage.objects to authenticated;
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['COMPRADOR:LOG', 'GERENTE:GGE', 'CONDUCTOR:LOG', 'ALMACENERO:ALM', 'VENDEDOR:VEN'] loop
+  foreach v in array array['COMPRADOR:LOG', 'GERENTE:GGE', 'CONDUCTOR:LOG', 'ALMACENERO:ALM', 'VENDEDOR:VEN', 'TESORERIA:ADM'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.543@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -39,8 +39,8 @@ begin
       from public.roles r where r.codigo = split_part(v, ':', 1);
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
-  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 543') = 5,
-    'se crearon los cinco usuarios del check, uno por puesto');
+  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 543') = 6,
+    'se crearon los seis usuarios del check, uno por puesto');
   foreach v in array array['oc1', 'oc2', 'oc3', 'oc4', 'oc5', 'oc6', 'oc7', 'oc8', 'oc9', 'c1', 'c2', 'c3', 'c4',
                            'mov', 'val1', 'val2', 'val3'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
@@ -580,6 +580,28 @@ select test.afirmar(
      from public.montos_de_compras(array[pg_temp.id('oc13'), pg_temp.id('oc4')]) m),
   'la OC con un total de más de doce cifras da su monto, y las demás siguen dando el suyo');
 set constraints all immediate;
+reset role;
+
+-- ============================================ 11. Tesorería ve lo que va a pagar
+--   «Compras a crédito sin comprobante» sumaba cantidad × precio sin IGV:
+--   7 × 21.1864406780 = 148.31, cuando la factura de 7 × 25.00 con IGV es de
+--   175.00. Ahora el total sale de `montos_de_compras`, el mismo de la OC.
+select set_config('prueba.oc15', gen_random_uuid()::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.emitir_compra_directa(pg_temp.id('oc15'), pg_temp.id('proveedor'), 'COT-543-15', 'Planchas a crédito con precio con IGV',
+  jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('plancha'), 'cantidad', 7, 'precio', '25.00', 'con_igv', true),
+                    jsonb_build_object('material_id', pg_temp.id('perno'), 'cantidad', 3, 'precio', '10.123456789', 'con_igv', false)),
+  pg_temp.hoy() + 3, 'CREDITO', 30, 'PEN', true, 'PLANTA');
+set constraints all immediate;
+reset role;
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(
+  (select v.total_estimado = m.total and v.total_estimado = 210.84
+     from public.v_compras_credito_sin_comprobante v, public.montos_de_compras(array[pg_temp.id('oc15')]) m
+    where v.orden_compra_id = pg_temp.id('oc15')),
+  'Tesorería ve en las compras a crédito el total de la OC con IGV: 175.00 + 30.37 + 5.47 = 210.84');
 reset role;
 
 rollback;

@@ -297,6 +297,37 @@ begin
 end;
 $function$;
 
+-- Tesorería ve en «Compras a crédito sin comprobante» lo que va a pagar: el
+-- total con IGV de la misma cuenta, no una suma propia. La vista sumaba
+-- cantidad × precio sin IGV, y con la línea escrita con IGV esa suma ya no
+-- es la de la factura. Lo demás de la vista queda como estaba.
+create or replace view public.v_compras_credito_sin_comprobante with (security_invoker = true) as
+ select c.id as orden_compra_id,
+    r.orden_id,
+    o.numero as numero_ot,
+    c.proveedor,
+    c.referencia,
+    (c.creado_en)::date as fecha_compra,
+    ((c.creado_en)::date + c.dias_credito) as fecha_vencimiento,
+        case
+            when bool_or((d.precio_unitario is null)) then null::numeric
+            else (select m.total from public.montos_de_compras(array[c.id]) m)
+        end as total_estimado,
+    c.moneda,
+    c.numero
+   from (((public.ordenes_compra_materiales c
+     left join public.requerimientos_materiales r on ((r.id = c.requerimiento_id)))
+     left join public.ordenes_trabajo o on ((o.id = r.orden_id)))
+     join public.orden_compra_material_detalles d on ((d.orden_compra_id = c.id)))
+  where ((c.condicion_pago = 'CREDITO'::text) and c.con_factura and ((c.requerimiento_id is null) or (o.id is not null)) and (not (exists ( select 1
+           from (public.adquisiciones_ordenes_compra l
+             join public.adquisiciones a on ((a.id = l.adquisicion_id)))
+          where ((l.orden_compra_id = c.id) and (a.estado = 'REGISTRADA'::text) and (l.quitada_en is null))))))
+  group by c.id, r.orden_id, o.numero;
+
+revoke all on public.v_compras_credito_sin_comprobante from public, anon;
+grant select on public.v_compras_credito_sin_comprobante to authenticated;
+
 -- Con un pago de Tesorería, el total de la OC puede bajar pero no subir. La
 -- guarda comparaba el importe sin IGV de la línea que cambia: con el precio
 -- escrito con IGV, ese importe puede quedar igual mientras el total sube un
