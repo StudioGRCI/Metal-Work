@@ -1,0 +1,116 @@
+{
+  "id": "como-poner-quien-evalua-en-la-evaluacion-de-desempeno",
+  "tarea": "Cómo poner quién evalúa en la evaluación de desempeño",
+  "puesto": "Diseño e Ingeniería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Diseño e Ingeniería, Evaluación de desempeño, Nueva evaluación, evaluador, evaluado, cargo, firma, criterios, puntaje total, Guardar evaluación, ficha, PDF, Administración, Corregir.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "La evaluación de desempeño, **con el nombre de quien evaluó**",
+      "frases": ["Ahora la evaluación lleva el nombre de quien de verdad evaluó."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El evaluador era siempre el de la cuenta", "Aunque evaluara otra persona"],
+      "ahora": { "captura": "03-evaluador", "resalte": "evaluador", "puntos": ["Escribes el nombre de quien evalúa", "Y su cargo, como va bajo su firma"] },
+      "frases": [
+        "Antes, como evaluador salía siempre el dueño de la cuenta, aunque evaluara otra persona.",
+        "Ahora escribes el nombre y el cargo de quien evalúa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Nueva evaluación»",
+      "tomas": [
+        { "captura": "01-evaluaciones", "resalte": "entrada" },
+        { "captura": "01-evaluaciones", "resalte": "nueva", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Evaluación de desempeño.",
+        "Y toca Nueva evaluación."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon a quién evalúas",
+      "tomas": [{ "captura": "02-evaluado", "resalte": ["evaluado", "puesto"] }],
+      "frases": ["Pon a quién evalúas, y su puesto."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe quién evalúa",
+      "tomas": [
+        { "captura": "03-evaluador", "resalte": "evaluador" },
+        { "captura": "03-evaluador", "resalte": "cargo", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "En Evaluador, escribe el nombre y el apellido de quien evalúa.",
+        "No es el de la cuenta.",
+        "Y al lado, su cargo, como va bajo su firma."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Califica cada criterio",
+      "tomas": [
+        { "captura": "04-criterios", "resalte": "escala" },
+        { "captura": "04-criterios", "resalte": "grupo", "desdeFrase": 1 },
+        { "captura": "05-guardar", "resalte": ["total", "guardar"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "La escala va de muy bajo a muy alto.",
+        "Marca un número en cada criterio.",
+        "Abajo ves el puntaje total. Toca Guardar evaluación."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en la ficha y en el PDF",
+      "tomas": [
+        { "captura": "06-ficha", "resalte": "dato" },
+        { "captura": "06-ficha", "resalte": "hecha", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En la ficha, el evaluador es quien escribiste.",
+        "Y con ese nombre sale también el PDF."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Corrige antes de enviar",
+      "tomas": [
+        { "captura": "07-enviar", "resalte": "corregir" },
+        { "captura": "07-enviar", "resalte": "enviar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Mientras no la envías, la puedes corregir.",
+        "Una vez enviada a Administración, ya no cambia."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["La evaluación lleva la firma correcta", "Administración sabe quién evaluó"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque una evaluación vale por quien la firma.",
+        "Y así Administración sabe quién evaluó, sin tener que preguntar.",
+        "El sistema te guía; tú decides cómo calificas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Escribe quién evalúa y su cargo", "Califica cada criterio", "Revisa y envía a Administración"],
+      "frases": [
+        "En resumen.",
+        "Uno: escribe quién evalúa, y su cargo.",
+        "Dos: califica cada criterio.",
+        "Tres: revisa, y envía a Administración."
+      ]
+    }
+  ]
+}

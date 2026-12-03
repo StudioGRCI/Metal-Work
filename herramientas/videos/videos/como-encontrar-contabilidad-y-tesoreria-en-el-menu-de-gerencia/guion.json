@@ -1,0 +1,94 @@
+{
+  "id": "como-encontrar-contabilidad-y-tesoreria-en-el-menu-de-gerencia",
+  "tarea": "Cómo encontrar Contabilidad y Tesorería en el menú de Gerencia",
+  "puesto": "Gerencia",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia, menú, Finanzas, Contabilidad, Tesorería, Adquisiciones, Facturación, Tipo de cambio, Gastos del mes, Gasto operativo, Cuentas por cobrar, Cuentas por pagar, Pagos de servicio, Recibos por honorarios, Caja diaria, consulta.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Contabilidad y Tesorería, **cada una con lo suyo** en tu menú",
+      "frases": ["En tu menú, Contabilidad y Tesorería ya están separadas."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Todo estaba junto en «Finanzas»", "Había que buscar entre diez pantallas"],
+      "ahora": { "captura": "01-menu", "resalte": ["contabilidad", "tesoreria"], "puntos": ["Un grupo para Contabilidad", "Y otro para Tesorería"] },
+      "frases": [
+        "Antes, todo estaba junto en un solo grupo: Finanzas.",
+        "Ahora hay dos grupos: Contabilidad con lo suyo, y Tesorería con lo suyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Contabilidad»",
+      "tomas": [
+        { "captura": "01-menu", "resalte": "contabilidad" },
+        { "captura": "02-contabilidad", "resalte": "grupo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En tu menú, toca Contabilidad.",
+        "Ahí están Adquisiciones, Facturación, el Tipo de cambio, los Gastos del mes y el Gasto operativo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a la pantalla que necesitas",
+      "tomas": [
+        { "captura": "03-de-contabilidad", "resalte": "entrada" },
+        { "captura": "03-de-contabilidad", "resalte": "titulo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca la que necesitas.",
+        "Se abre igual que antes, en consulta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Tesorería»",
+      "tomas": [
+        { "captura": "04-tesoreria", "resalte": "grupo" }
+      ],
+      "frases": [
+        "Más abajo, toca Tesorería.",
+        "Ahí están las Cuentas por cobrar, las Cuentas por pagar, los Pagos de servicio, los Recibos por honorarios y la Caja diaria."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lo mismo, en consulta",
+      "tomas": [
+        { "captura": "05-de-tesoreria", "resalte": "entrada" },
+        { "captura": "05-de-tesoreria", "resalte": "titulo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra, por ejemplo, a Caja diaria.",
+        "No cambió ninguna pantalla, ni ningún permiso. Solo cómo están ordenadas en tu menú."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Cada área, con sus pantallas", "Encuentras más rápido lo que buscas"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque Contabilidad y Tesorería son dos áreas, con trabajos distintos.",
+        "Y con el menú así, llegas más rápido a lo que quieres revisar.",
+        "El sistema te guía; tú decides qué revisar primero."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["«Finanzas» ahora son dos grupos", "Contabilidad: compras, facturas y gastos", "Tesorería: cobros, pagos y caja"],
+      "frases": [
+        "En resumen.",
+        "Uno: Finanzas ahora son dos grupos.",
+        "Dos: en Contabilidad, compras, facturas y gastos.",
+        "Tres: en Tesorería, cobros, pagos y caja."
+      ]
+    }
+  ]
+}
