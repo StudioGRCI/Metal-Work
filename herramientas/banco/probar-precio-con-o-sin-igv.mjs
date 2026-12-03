@@ -561,9 +561,16 @@ try {
     const texto = limpio(await pagina.locator('main').innerText())
     const [{ de_rq }] = await consulta(`select count(*)::int as de_rq from ordenes_compra_materiales where requerimiento_id is not null and aprobacion not in ('RECHAZADA', 'ANULADA')`)
     comprobar(
-      respuesta?.status() === 200 && !texto.includes('no se pudo abrir') && (!oc || texto.includes(oc.numero)),
-      `[Lista, Administración] abre Órdenes de compra con ${de_rq} OC de requerimiento en la base y su total en cada fila (${respuesta?.status()})`,
+      respuesta?.status() === 200 && !texto.includes('no se pudo abrir'),
+      `[Lista, Administración] abre Órdenes de compra con ${de_rq} OC de requerimiento en la base (${respuesta?.status()})`,
     )
+    // La OC de este recorrido la ve entera: su fila lleva el monto sin IGV de la base.
+    if (oc) {
+      const [{ subtotal }] = await consulta(`select m.subtotal::numeric as subtotal from public.montos_de_compras(array[$1::uuid]) m`, [oc.id])
+      const esperado = Number(subtotal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      comprobar(texto.includes(oc.numero) && texto.includes(`S/ ${esperado}`),
+        `[Lista, Administración] la fila de ${oc.numero} dice el monto sin IGV de la base, S/ ${esperado}`)
+    }
     await contexto.close()
   }
 } finally {
