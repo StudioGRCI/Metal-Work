@@ -1,0 +1,111 @@
+{
+  "id": "como-pagar-un-recibo-por-honorarios",
+  "tarea": "Cómo pagar un recibo por honorarios",
+  "puesto": "Tesorería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recibos por honorarios, Tesorería, Administración, subcontrato, subcontratista, neto, bruto, retención, voucher, número de operación, caja diaria, egreso, Registrar pago.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga cada recibo **por su neto**",
+      "frases": ["Paga cada recibo por honorarios por su neto, y con su voucher."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Los recibos llegaban por correo", "El neto se calculaba aparte"],
+      "ahora": { "captura": "02-recibo", "resalte": "recibo", "puntos": ["Cada recibo con su subcontrato", "El neto ya viene calculado"] },
+      "frases": [
+        "Antes, los recibos llegaban por correo, y el neto se calculaba aparte.",
+        "Ahora cada recibo llega con su subcontrato, y con el neto ya calculado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Recibos por honorarios»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "total", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Recibos por honorarios.",
+        "Arriba ves cuánto hay por pagar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa el recibo",
+      "tomas": [
+        { "captura": "02-recibo", "resalte": "recibo" },
+        { "captura": "02-recibo", "resalte": "neto", "desdeFrase": 1 },
+        { "captura": "02-recibo", "resalte": "ver", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Cada recibo dice de quién es, y de qué subcontrato.",
+        "Se paga el neto: el bruto menos la retención, si la lleva.",
+        "Si quieres verlo, ábrelo con Recibo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar pago»",
+      "tomas": [
+        { "captura": "02-recibo", "resalte": "registrar" },
+        { "captura": "03-datos", "resalte": ["dia", "operacion", "cuenta"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Registrar pago.",
+        "Pon el día, el número de operación, y la cuenta de la que salió."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Adjunta el voucher",
+      "tomas": [
+        { "captura": "04-voucher", "resalte": "voucher" },
+        { "captura": "04-voucher", "resalte": "guardar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Adjunta el voucher de la transferencia.",
+        "Y toca Registrar el pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El recibo queda pagado",
+      "tomas": [
+        { "captura": "05-pagado", "resalte": ["pagados", "estado"] },
+        { "captura": "05-pagado", "resalte": "recibo", "desdeFrase": 1 },
+        { "captura": "06-caja", "resalte": "egreso", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "El recibo pasa a los pagados.",
+        "Quien lo subió ve el voucher en el subcontrato.",
+        "Y el egreso ya está en la caja diaria, sin anotarlo dos veces."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Cada pago queda en su subcontrato", "Un recibo no se paga dos veces"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada pago queda en su subcontrato, con su voucher.",
+        "Y un recibo pagado ya no vuelve a salir por pagar.",
+        "El sistema te guía; tú decides cuándo se paga."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Revisa el recibo y su neto", "Operación y cuenta", "Adjunta el voucher"],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa el recibo, y su neto.",
+        "Dos: pon la operación y la cuenta.",
+        "Tres: adjunta el voucher."
+      ]
+    }
+  ]
+}

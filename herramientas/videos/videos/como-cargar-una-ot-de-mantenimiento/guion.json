@@ -1,0 +1,218 @@
+{
+  "id": "como-cargar-una-ot-de-mantenimiento",
+  "tarea": "Cómo cargar una OT de mantenimiento",
+  "puesto": "Mantenimiento",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Órdenes de mantenimiento, Mantenimiento, Nuevo RQ, Requerimientos, Almacén, insumo, catálogo, Reportar el día, reporte diario, tarea, avance, Subir reporte.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "A cada orden, **su material y sus horas**",
+      "frases": [
+        "Carga a cada orden de mantenimiento su material y sus horas, sin papeles."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El material se pedía de palabra",
+        "Las horas no llegaban a la orden"
+      ],
+      "ahora": {
+        "captura": "10-tarjeta",
+        "resalte": "rq",
+        "puntos": [
+          "El pedido lleva el N.º de la OT",
+          "El reporte suma sus horas"
+        ]
+      },
+      "frases": [
+        "Antes, el material se pedía de palabra, y las horas no llegaban a la orden.",
+        "Ahora el pedido lleva el número de la orden, y el reporte suma sus horas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «OT de mantenimiento»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "02-ot",
+          "resalte": [
+            "que",
+            "vehiculo"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a tus órdenes de mantenimiento.",
+        "Cada una dice qué hay que hacer, y si el vehículo ya está en la planta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pide el material",
+      "tomas": [
+        {
+          "captura": "03-nuevo-rq",
+          "resalte": "nuevo"
+        },
+        {
+          "captura": "03-justificacion",
+          "resalte": [
+            "para",
+            "justificacion"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Para pedir material, toca Nuevo RQ.",
+        "El número de la orden ya viene puesto: tú pon para qué lo necesitas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el insumo",
+      "tomas": [
+        {
+          "captura": "04-insumo",
+          "resalte": [
+            "insumo",
+            "cantidad"
+          ]
+        },
+        {
+          "captura": "04-registrar",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-rq",
+          "resalte": "rq",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Elige el insumo del catálogo de Almacén, y la cantidad.",
+        "Regístralo: va primero a Requerimientos.",
+        "Y queda en la tarjeta de su orden, con su estado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Reporta el día",
+      "tomas": [
+        {
+          "captura": "06-reportar",
+          "resalte": "reportar"
+        },
+        {
+          "captura": "07-codigo",
+          "resalte": "codigo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "07-reporte",
+          "resalte": [
+            "asunto",
+            "descripcion"
+          ],
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Al terminar el día, toca Reportar el día.",
+        "El código de la orden ya viene puesto.",
+        "Pon el asunto, y lo que se hizo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La tarea y las horas",
+      "tomas": [
+        {
+          "captura": "08-trabajo",
+          "resalte": [
+            "tarea",
+            "avance"
+          ]
+        },
+        {
+          "captura": "08-gente",
+          "resalte": [
+            "persona",
+            "horas"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "09-subir",
+          "resalte": "subir",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Anota la tarea, y en cuánto va.",
+        "Pon a cada persona, con sus horas.",
+        "Y toca Subir reporte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Todo queda en la orden",
+      "tomas": [
+        {
+          "captura": "10-tarjeta",
+          "resalte": [
+            "ultimo",
+            "rq"
+          ]
+        }
+      ],
+      "frases": [
+        "En la tarjeta de la orden quedan su último reporte, y sus pedidos."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Material y horas van a la orden",
+        "Se sabe cuánto costó de verdad"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque el material y las horas quedan cargados a la orden del cliente.",
+        "Así se sabe cuánto costó de verdad el mantenimiento.",
+        "El sistema te guía; tú decides qué pedir, y qué reportar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Revisa la orden y el vehículo",
+        "Pide el material con su RQ",
+        "Reporta el día con sus horas"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa la orden, y el vehículo.",
+        "Dos: pide el material con su RQ.",
+        "Tres: reporta el día, con sus horas."
+      ]
+    }
+  ]
+}

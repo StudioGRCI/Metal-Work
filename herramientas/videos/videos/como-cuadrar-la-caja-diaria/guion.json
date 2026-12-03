@@ -1,0 +1,111 @@
+{
+  "id": "como-cuadrar-la-caja-diaria",
+  "tarea": "Cómo cuadrar la caja diaria",
+  "puesto": "Tesorería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Caja diaria, caja chica, Tesorería, saldo, movimientos, pagos, cobros, cuadra, diferencia, conteo, estado de cuenta, Registrar, Cerrar el día.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cierra cada día **sabiendo que la caja cuadra**",
+      "frases": ["Cierra cada día sabiendo que la caja cuadra."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La caja se cuadraba en un cuaderno", "Las diferencias aparecían a fin de mes"],
+      "ahora": { "captura": "07-cerrado", "resalte": "saldos", "puntos": ["Cada cuenta se cierra cada día", "La diferencia se ve al momento"] },
+      "frases": [
+        "Antes, la caja se cuadraba en un cuaderno, y las diferencias aparecían a fin de mes.",
+        "Ahora cada cuenta se cierra cada día, y la diferencia se ve al momento."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Caja diaria»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "saldos", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Caja diaria.",
+        "Cada cuenta muestra con cuánto empezó el día, lo que salió y con cuánto termina."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa los movimientos",
+      "tomas": [
+        { "captura": "02-movimientos", "resalte": ["cuenta", "movimiento"] },
+        { "captura": "02-movimientos", "resalte": "registrar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Los pagos y los cobros entran solos, desde su factura.",
+        "Lo que no viene de un documento, anótalo con Registrar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Cerrar el día»",
+      "tomas": [
+        { "captura": "03-cerrar", "resalte": "cerrar" },
+        { "captura": "04-ventana", "resalte": ["dice", "contado"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Cuando ya está todo anotado, toca Cerrar el día.",
+        "La caja dice un saldo. Tú escribes lo que contaste, o lo que dice el banco."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Compara con lo que contaste",
+      "tomas": [
+        { "captura": "05-cuadra", "resalte": ["contado", "cuadra"] },
+        { "captura": "05-cuadra", "resalte": "observaciones", "desdeFrase": 1 },
+        { "captura": "06-confirmar", "resalte": ["foto", "confirmar"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Si es igual, el sistema dice que cuadra.",
+        "Si falta o sobra, te pide explicar por qué.",
+        "Adjunta la foto del conteo, y confirma con Cerrar el día."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El día queda cerrado",
+      "tomas": [
+        { "captura": "07-cerrado", "resalte": "saldos" },
+        { "captura": "07-cerrado", "resalte": "estado", "desdeFrase": 1 },
+        { "captura": "08-quien", "resalte": "cierre", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "El día queda cerrado, con lo contado y su diferencia.",
+        "Cerrado, el día ya no cambia.",
+        "Y queda escrito quién lo cerró y cuándo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["La diferencia se explica el mismo día", "Los días se cierran en orden"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque una diferencia se explica fácil el mismo día, y difícil un mes después.",
+        "Y los días se cierran en orden: ninguno queda abierto atrás.",
+        "El sistema te guía; tú cuentas y confirmas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Revisa los movimientos", "Escribe lo que contaste", "Cierra el día"],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa los movimientos del día.",
+        "Dos: escribe lo que contaste.",
+        "Tres: cierra el día."
+      ]
+    }
+  ]
+}

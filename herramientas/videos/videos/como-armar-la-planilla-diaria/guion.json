@@ -1,0 +1,187 @@
+{
+  "id": "como-armar-la-planilla-diaria",
+  "tarea": "Cómo armar la planilla diaria",
+  "puesto": "RR. HH.",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Planilla diaria, Recursos Humanos, Tesorería, Gerencia, reporte diario, visto, horas ordinarias, horas extras, pagar, reservar, permiso, Enviar a Tesorería.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "La planilla del día **se arma sola**",
+      "frases": [
+        "Arma la planilla del día sin copiar una sola hora."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Las horas se copiaban a un Excel",
+        "Las horas extras se pagaban de memoria"
+      ],
+      "ahora": {
+        "captura": "06-lista",
+        "resalte": "fila",
+        "puntos": [
+          "Sale de los reportes validados",
+          "Tú decides las horas extras"
+        ]
+      },
+      "frases": [
+        "Antes, las horas de cada persona se copiaban a un Excel, y las horas extras se pagaban de memoria.",
+        "Ahora la planilla sale de los reportes validados, y tú decides las horas extras."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Planilla diaria»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "tabla",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Planilla diaria.",
+        "Ahí están las horas de los reportes que ya tienen el visto de Gerencia, y el tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa a cada persona",
+      "tomas": [
+        {
+          "captura": "02-persona",
+          "resalte": "fila"
+        },
+        {
+          "captura": "02-persona",
+          "resalte": "dias",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cada persona sale con sus días, sus horas, y lo que se le paga.",
+        "Tú no escribes nada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Decide las horas extras",
+      "tomas": [
+        {
+          "captura": "03-aviso",
+          "resalte": [
+            "aviso",
+            "enlace"
+          ]
+        },
+        {
+          "captura": "04-extras",
+          "resalte": [
+            "pagar",
+            "reservar"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-decidido",
+          "resalte": "decidido",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Si hay horas extras por decidir, la planilla te avisa.",
+        "En Horas extras, decide: pagarlas ahora, o reservarlas para un permiso.",
+        "Las que pagas entran a la próxima planilla."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Envía a Tesorería",
+      "tomas": [
+        {
+          "captura": "06-lista",
+          "resalte": "fila"
+        },
+        {
+          "captura": "06-lista",
+          "resalte": "enviar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "07-confirmar",
+          "resalte": "ventana",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Vuelve a la planilla: las horas extras ya están sumadas.",
+        "Toca Enviar a Tesorería.",
+        "Sale con número, y ya no se corrige: si algo está mal, se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La planilla queda enviada",
+      "tomas": [
+        {
+          "captura": "08-enviada",
+          "resalte": [
+            "numero",
+            "estado"
+          ]
+        },
+        {
+          "captura": "09-persona",
+          "resalte": "persona",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La planilla queda con su número, por pagar.",
+        "Ahora le toca a Tesorería."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada hora viene de un reporte",
+        "Las extras no se pagan de memoria"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque se paga lo que de verdad se trabajó: cada hora viene de un reporte validado.",
+        "Y las horas extras no se pagan de memoria.",
+        "El sistema te guía; tú decides qué horas extras se pagan."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Revisa lo que hay por enviar",
+        "Decide las horas extras",
+        "Envía a Tesorería"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa lo que hay por enviar.",
+        "Dos: decide las horas extras.",
+        "Tres: envía la planilla a Tesorería."
+      ]
+    }
+  ]
+}

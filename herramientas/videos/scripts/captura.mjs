@@ -16,6 +16,7 @@
  * cada resalte, en píxeles de CSS. La plantilla hace el zoom y dibuja el
  * recuadro con esos números: no se mide nada a ojo.
  */
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -262,6 +263,116 @@ async function cajaDelTexto(lugar) {
     const y = Math.min(...visibles.map((c) => c.top)) - margen
     return { x, y, width: Math.max(...visibles.map((c) => c.right)) + margen - x, height: Math.max(...visibles.map((c) => c.bottom)) + margen - y }
   })
+}
+
+/** Un importe escrito («S/ 1,180.00», «US$ 500.00») o un decimal suelto («3.738»), como los lee la revisión. */
+export const IMPORTES = String.raw`(?:S\/|US\$)\s?-?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*\.\d{2,3}\b`
+/** Lo que nunca sale: números de 8 cifras o más (RUC, cuenta, operación), el número de una guía y un código interno, que la revisión lee como importe. */
+export const NUMEROS_LARGOS = String.raw`\b\d{7,}\b|\bT\d{3}-\d{4,}|\b[A-Z]{3}_[A-Z]{2}_[A-Z0-9]{2}_\d+_\d+\/\d+`
+
+/**
+ * Para las pantallas llenas de importes (Tesorería, Adquisiciones): un `tomar`
+ * que tapa solo el trozo de texto que calza con `patron`, no el renglón entero.
+ * `dejar` son los importes que el video sí muestra —los mismos que declara en
+ * `montosInventados`—. El `abrir` del video tiene que tapar `[data-tapar]`.
+ *
+ *   const { pagina, tomar: tomarEntera } = await abrir({ …, tapar: (p) => p.locator('[data-tapar]') })
+ *   const tomar = tapando(pagina, tomarEntera, { dejar: [418.9] })
+ *
+ * Envuelve cada trozo antes de la captura y lo desenvuelve después: React
+ * sigue encontrando sus nodos de texto donde los dejó cuando la pantalla cambia.
+ */
+export function tapando(pagina, tomar, { patron = `${IMPORTES}|${NUMEROS_LARGOS}`, dejar = [], raiz = 'main, [role="dialog"]' } = {}) {
+  return async (...argumentos) => {
+    await pagina.evaluate(
+      ({ patron, dejar, raiz }) => {
+        const expresion = new RegExp(patron, 'g')
+        const valor = (texto) => Number(texto.replace(/[^\d.-]/g, ''))
+        const seQueda = (texto) => /^(S\/|US\$)|^[\d,]+\.\d{2,3}$/.test(texto) && dejar.includes(valor(texto))
+        const puestos = []
+        for (const lugar of document.querySelectorAll(raiz)) {
+          const camina = document.createTreeWalker(lugar, NodeFilter.SHOW_TEXT)
+          const nodos = []
+          while (camina.nextNode()) {
+            const n = camina.currentNode
+            if (!n.parentElement.closest('[data-tapar], script, style, option') && n.nodeValue.search(expresion) >= 0) nodos.push(n)
+          }
+          for (const n of nodos) {
+            // Para devolverlo como estaba: el nodo que React conoce, su texto y hasta dónde llegaba.
+            const puesto = { nodo: n, texto: n.nodeValue, siguiente: n.nextSibling }
+            // De atrás hacia adelante, para que los lugares de los primeros no se muevan.
+            for (const m of [...n.nodeValue.matchAll(expresion)].reverse()) {
+              if (seQueda(m[0])) continue
+              const trozo = document.createRange()
+              trozo.setStart(n, m.index)
+              trozo.setEnd(n, m.index + m[0].length)
+              const envoltura = document.createElement('span')
+              envoltura.setAttribute('data-tapar', 'trozo')
+              trozo.surroundContents(envoltura)
+              if (!puestos.includes(puesto)) puestos.push(puesto)
+            }
+          }
+        }
+        window.__tapados = puestos
+      },
+      { patron, dejar, raiz },
+    )
+    try {
+      return await tomar(...argumentos)
+    } finally {
+      await pagina.evaluate(() => {
+        // Cada nodo vuelve a tener su texto entero, y lo que se le puso al lado se va.
+        for (const { nodo, texto, siguiente } of window.__tapados ?? []) {
+          if (!nodo.isConnected) continue
+          while (nodo.nextSibling && nodo.nextSibling !== siguiente) nodo.nextSibling.remove()
+          nodo.nodeValue = texto
+        }
+        window.__tapados = []
+      })
+    }
+  }
+}
+
+/**
+ * Una sentencia en la base del banco, fuera de cámara, para dejarla como la
+ * tarea la encuentra un día cualquiera: la demostración carga el tipo de cambio
+ * de hoy, y la tarea es registrarlo. No es para sembrar lo que un puesto puede
+ * hacer en su pantalla (eso se hace con su sesión, con `entrar`). Usa las
+ * mismas variables que `herramientas/banco/preparar.sh`.
+ */
+export function enLaBaseDelBanco(sentencia) {
+  return execFileSync('psql', ['-q', '-At', '-v', 'ON_ERROR_STOP=1', '-d', process.env.BANCO_BASE ?? 'mw_demo', '-c', sentencia], {
+    env: { ...process.env, PGHOST: process.env.PGHOST ?? '/tmp', PGPORT: process.env.PGPORT ?? '5433', PGUSER: process.env.PGUSER ?? 'postgres' },
+    encoding: 'utf8',
+  }).trim()
+}
+
+/**
+ * La hora de la base del banco, para la tarea que depende del reloj: la portería
+ * marca el ingreso a las 07:52 y la salida a las 18:03 en una misma corrida,
+ * a cualquier hora del día. `hora` es «HH:MM» de hoy en Lima; sin ella, el
+ * reloj vuelve a la hora real. Si se pasa la `pagina`, el navegador queda en
+ * esa misma hora, para lo que la pantalla calcula con su reloj.
+ *
+ * Mueve solo el reloj de Postgres del banco, que tiene que haberse levantado
+ * con `libfaketime` leyendo el archivo de `BANCO_RELOJ` (el README dice cómo).
+ * La aplicación sigue con la hora real, así que la fecha no se cambia: solo la
+ * hora de hoy.
+ */
+export async function relojDelBanco(hora = null, pagina = null) {
+  const archivo = process.env.BANCO_RELOJ
+  if (!archivo) throw new Error('Falta BANCO_RELOJ: el archivo del que lee la hora el Postgres del banco (README, «El reloj del banco»).')
+  if (!hora) {
+    writeFileSync(archivo, '+0\n')
+    return null
+  }
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date())
+  const momento = new Date(`${hoy}T${hora}:00-05:00`)
+  if (Number.isNaN(momento.getTime())) throw new Error(`«${hora}» no es una hora: se escribe HH:MM.`)
+  const segundos = Math.round((momento.getTime() - Date.now()) / 1000)
+  writeFileSync(archivo, `${segundos < 0 ? '' : '+'}${segundos}\n`)
+  if (pagina) await pagina.clock.setFixedTime(momento)
+  return momento
 }
 
 export async function cerrar() {

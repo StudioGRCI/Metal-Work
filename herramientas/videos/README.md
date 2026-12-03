@@ -146,6 +146,96 @@ teléfono, el número de las guías de remisión y los importes que no son de la
 borrosos; en la ruta del conductor se tapa solo el número, envolviendo su texto antes de cada
 captura.
 
+Los videos de las facturas y los pagos (entrega 7) también salen de la demostración tal como
+viene, y los seis pueden ir seguidos sobre un mismo banco recién preparado, porque cada uno toca
+un documento distinto: `como-registrar-la-factura-y-la-guia-de-una-compra` (Contabilidad)
+registra la factura que Logística anexó a la OC-5597-MW y le carga su guía;
+`como-registrar-la-detraccion-de-una-os` (Contabilidad) le pone su tipo de servicio a la
+OS-415-MW, que nació «no sujeta»; `como-cuadrar-la-caja-diaria` (Tesorería) cierra el día de la
+caja chica; `como-registrar-un-cobro` cobra el saldo de la factura E001-9419;
+`como-pagar-una-compra` paga la factura F001-11390; y `como-pagar-un-servicio` le paga al
+proveedor de la OS-409-MW, que ya trae su detracción depositada. En ese orden la caja chica se
+cierra antes de que los pagos muevan «BCP soles». Estas pantallas están llenas de importes, y un
+renglón trae varios: en vez de tapar el renglón entero, `tapando()` de `captura.mjs` envuelve
+solo el trozo de texto de cada importe que el video no declara (y de cada número de siete cifras
+o más, guía y código interno), lo tapa para la captura y lo devuelve como estaba. En el banco el
+lector de facturas no corre (la captura no sale del banco local), así que el formulario dice
+«No se pudo leer la factura» y el video muestra el camino a mano.
+
+Los videos de las personas y las planillas (entrega 8) salen de la demostración, y los siete
+pueden ir seguidos sobre un mismo banco en este orden: `como-marcar-el-ingreso-y-la-salida`
+(Portería), `como-pagar-la-planilla-diaria` y `como-pagar-un-recibo-por-honorarios` (Tesorería),
+`como-registrar-el-tipo-de-cambio` (Contabilidad), y `como-armar-la-planilla-diaria`,
+`como-registrar-un-permiso-y-revisar-las-tardanzas` y `como-registrar-a-una-persona-nueva`
+(RR. HH.). El orden importa en dos sitios: la planilla se arma antes del permiso, porque el
+permiso justificado de esa persona entra a la planilla y le cambia los importes que el video
+declara; y la persona nueva va al final, para que no salga en las listas de los demás. La
+planilla diaria necesita, fuera de cámara, los dos vistos de los reportes que la demostración
+deja por validar (los da el propio `capturar.mjs` con la sesión de Gerencia de Producción y la
+de RR. HH.), y el tipo de cambio necesita que hoy no lo tenga: la demostración lo carga, y el
+`capturar.mjs` lo quita de la base del banco con `enLaBaseDelBanco()` antes de empezar. El DNI
+y la cuenta de la persona nueva se escriben en su campo y salen borrosos.
+
+Los videos de calidad, garantías y planta (entrega 9) salen de la demostración, y los siete
+pueden ir seguidos sobre un mismo banco en este orden:
+`como-marcar-corregida-una-observacion-de-calidad` (supervisor de Producción),
+`como-atender-un-reclamo-y-abrir-su-ot` (Administración), `como-anotar-la-causa-de-un-reclamo`
+(Calidad), `como-reportar-una-averia` y `como-reportar-un-incidente-de-seguridad` (los reporta
+cualquier puesto; aquí, un supervisor), `como-registrar-una-charla-o-una-inspeccion-de-seguridad`
+(SSOMA) y `como-cargar-una-ot-de-mantenimiento` (Mantenimiento). El orden solo importa en las
+garantías: la causa se anota sobre la OT que abrió el video anterior. Dos de ellos necesitan
+pasos de otros puestos, que el propio `capturar.mjs` da fuera de cámara con la sesión de cada uno
+(`entrar()`): para la causa del reclamo, Gerencia aprueba la OT de garantía y Administración la da
+por terminada (y la abre, si el video anterior no corrió); para la OT de mantenimiento, que la
+demostración no trae, Administración la registra, Gerencia la aprueba y Requerimientos registra
+el ingreso del vehículo. Todos ponen el reloj del banco a una hora de trabajo, para que un
+reporte de avería no salga fechado de madrugada. El teléfono de contacto del reclamo sale borroso.
+
+Los siete de la entrega 10 son los seis videos de puestos nuevos, que se hicieron fuera del
+repositorio y aquí se rehacen con la plantilla, y el de «Por decidir». Salen de la demostración,
+ninguno depende de otro y pueden ir seguidos sobre un mismo banco:
+`como-registrar-una-inspeccion-de-calidad` (Calidad), `como-corregir-una-observacion-de-calidad`
+(Diseño), `como-registrar-un-reclamo-de-garantia` (Ventas), `como-atender-una-averia`
+(Mantenimiento), `como-clasificar-un-reporte-de-seguridad` (SSOMA), `como-registrar-un-tramite`
+(el tramitador) y `como-decidir-lo-pendiente-en-por-decidir` (Gerencia). Dos dan fuera de cámara un
+paso de otro puesto: para que Calidad tenga una corrección que levantar, el supervisor de
+Producción marca corregida la observación de la demostración; y para que Diseño tenga una
+observación, Calidad la registra en el código que todavía no tiene etapas. El de «Por decidir»
+conviene grabarlo sobre un banco preparado con el reloj al mediodía (`reloj.mjs 13:00`): lo que la
+demostración fecha «hoy» sale unas horas antes de la carga, y preparado de mañana «Decisiones
+tomadas» lo muestra de madrugada. Salen borrosos los importes de «Por decidir», el contacto del
+reclamo y el expediente de siete cifras del trámite de la demostración. También el ícono de
+«Reporte diario» del menú en el de «Por decidir», que la revisión lee como «$3». Y en el de la
+avería las dos tomas del reporte se hacen con el pliegue «Recorrido» abierto: con la página corta, la
+revisión leía el número AV sin sus guiones, como dos números de cuatro cifras.
+
+### El reloj del banco
+
+La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la
+demostración solo carga las marcas de hoy que ya pasaron. Para que la portería marque un ingreso a
+las 07:52, uno tarde a las 08:14 y una salida a las 17:33 en una sola corrida, a cualquier hora
+del día, el Postgres del banco se levanta con `libfaketime` leyendo su desfase de un archivo:
+
+```bash
+apt-get install -y libfaketime        # una vez por máquina
+echo '+0' > /tmp/mw-reloj
+su postgres -c "LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 \
+  FAKETIME_TIMESTAMP_FILE=/tmp/mw-reloj FAKETIME_NO_CACHE=1 \
+  /usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/postgresql/16/main \
+  -o '-c config_file=/etc/postgresql/16/main/postgresql.conf -c jit=off -p 5433 -k /tmp' \
+  -l /var/lib/postgresql/pg-5433.log -w -t 120 start"
+
+BANCO_RELOJ=/tmp/mw-reloj node herramientas/videos/scripts/reloj.mjs 07:30   # la base, a las 07:30 de hoy
+BANCO_CLAVE='…' ./herramientas/banco/preparar.sh                              # hoy todavía no llegó nadie
+BANCO_RELOJ=/tmp/mw-reloj node herramientas/videos/scripts/reloj.mjs real    # de vuelta a la hora real
+```
+
+Con `+0` en el archivo la base va a la hora real, y los demás videos no notan nada. Dentro de un
+`capturar.mjs`, `relojDelBanco('07:52', pagina)` mueve la hora de la base y la del navegador, y
+`relojDelBanco()` la devuelve. Solo se mueve la hora de hoy, nunca la fecha: la aplicación sigue
+con el reloj real, y las dos tienen que estar en el mismo día. Es una herramienta del banco de
+pruebas: nada de esto toca la aplicación ni una base que no sea la local.
+
 **1. El guion.** `videos/<video>/guion.json`, empezando por el gancho. Cada
 frase es un subtítulo; el vertical puede decir una versión más corta
 (`"vertical": "…"`) o saltarse una frase (`"vertical": ""`). Se revisa antes de
@@ -190,6 +280,12 @@ Facturación pone el RUC del cliente, y el de demostración también cuenta—, 
 tapa con `abrir({ tapar: (pagina) => pagina.locator('…') })`: sale borroso en
 todas las capturas, sin mover nada de su lugar. La revisión lee las capturas
 igual: si lo tapado todavía se lee, el video no pasa.
+
+Cuando lo que hay que tapar es un trozo de un renglón (un importe entre varios,
+un número de operación), `tapando(pagina, tomar, { dejar: [418.9] })` devuelve
+un `tomar` que lo envuelve antes de cada captura y lo suelta después; el `tapar`
+del video tiene que incluir `[data-tapar]`. `dejar` son los importes que el
+video sí muestra, los mismos que declara en `montosInventados`.
 
 **3. Todo lo demás, de una vez:**
 
