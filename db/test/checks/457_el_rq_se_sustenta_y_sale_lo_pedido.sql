@@ -1156,5 +1156,23 @@ select test.afirmar(pg_temp.a_almacen('g1', '') = 0,
 select test.afirmar((select count(*) from public.notificaciones
                       where origen_id = current_setting('prueba.g1')::uuid and titulo like 'Requerimiento anulado: %') > 0,
                     'El aviso de G1 anulado sigue saliendo a los demás (Logística)');
+-- El RQ que Almacén ya recibió le sigue avisando aunque la corrección lo haga
+-- pasarse del metrado: L1 (con su «Ya puedes revisar») sube de 6 a 16 de 15.
+do $$ begin perform set_config('prueba.c6', gen_random_uuid()::text, true); end $$;
+insert into storage.objects (bucket_id, name, owner_id, metadata) values
+ ('justificantes-correccion', current_setting('prueba.l1') || '/' || current_setting('prueba.c6') || '.pdf',
+  current_setting('prueba.requerimientos'), '{"mimetype":"application/pdf","size":1000}'::jsonb);
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.corregir_requerimiento(pg_temp.id('c6'), pg_temp.id('l1'), 'El techo lleva diez planchas más por el refuerzo',
+    pg_temp.id('l1') || '/' || pg_temp.id('c6') || '.pdf', 'justificante.pdf', '{"lineas":[{"item":1,"cantidad":16}]}'::jsonb);
+  perform test.afirmar(pg_temp.estado('l1', 1) = 'SIN_SUSTENTO', 'L1 corregido a 16 se pasa del metrado de 15');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('l1', 'Requerimiento corregido: ') = 1,
+                    'L1 ya le había llegado: a Almacén le llegó «Requerimiento corregido» aunque ahora se pase del metrado');
 
 rollback;

@@ -308,7 +308,7 @@ export async function corregirRequerimiento(_previo: unknown, formulario: FormDa
   // Corregir no cambia el estado: el de ahora es el que eligió a quién avisar
   // (corregir_requerimiento: por revisar o listo, Almacén; si no, quien compra).
   // El RQA en compra avisa a la administradora, que es quien lo corrige: no se dice.
-  const [{ data: rq }, { data: metrado }] = await Promise.all([
+  const [{ data: rq }, { data: metrado, error: sinMetrado }] = await Promise.all([
     supabase.from('requerimientos').select('estado, tipo, codigo_interno, creado_por, validado_en').eq('id', id.data).maybeSingle(),
     // Si pasó a otro código, el visto era para el de antes
     // (migración 20261126920000): lo que se pasa del metrado nuevo se sustenta otra vez.
@@ -319,13 +319,16 @@ export async function corregirRequerimiento(_previo: unknown, formulario: FormDa
   const avisoDelPedido = rq?.estado === 'PEDIDO'
     ? puede(perfil, 'requerimientos.validar') ? ' A quien lo pidió le llegó lo que cambiaste.' : ' A Requerimientos le llegó el aviso.'
     : null
-  const sePasan = (metrado ?? []).filter((m) => m.estado === 'SIN_SUSTENTO').map((m) => m.item)
+  // Lo que no tiene sustento, o tiene uno que Requerimientos no autorizó, se sustenta otra vez.
+  const sePasan = (metrado ?? []).filter((m) => m.estado === 'SIN_SUSTENTO' || m.estado === 'RECHAZADO').map((m) => m.item)
   const autoriza = puede(perfil, 'requerimientos.autorizar_metrado')
   // Mientras espera el visto, a Almacén no le llega (migración 20261203700000):
   // recibe «Ya puedes revisar» cuando quede libre. Si algo todavía no tiene
-  // sustento, lo dice la frase de abajo.
+  // sustento, lo dice la frase de abajo. Sin el metrado no se sabe: lo dice la tarjeta.
   const esperaElVisto = rq?.estado === 'POR_ATENDER' && (metrado ?? []).some((m) => frenaElRq(m.estado as EstadoMetrado))
-  const avisoDeAlmacen = !esperaElVisto
+  const avisoDeAlmacen = sinMetrado
+    ? ' Mira su tarjeta: dice si ya lo revisa Almacén o si se pasa del metrado y espera el visto.'
+    : !esperaElVisto
     ? ' A Almacén le llegó el aviso.'
     : sePasan.length > 0
       ? ''
