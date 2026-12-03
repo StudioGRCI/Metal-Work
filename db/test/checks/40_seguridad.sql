@@ -89,19 +89,19 @@ end $$;
 
 reset role;
 
--- --- Supervisión ya no lee ni mueve la OT ------------------------------------
--- Desde la migración 20261016120000 el supervisor trabaja por código interno:
--- deja `ordenes.ver` y `ordenes.cambiar_estado` (decisión de Gerencia del
--- 2026-10-15). Se comprueba con su rol real.
+-- --- Supervisión consulta la OT, pero no la mueve -----------------------------
+-- La migración 20261016120000 le quitó `ordenes.ver` y `ordenes.cambiar_estado`
+-- (decisión de Gerencia del 2026-10-15); la 20261202100000 le devolvió solo la
+-- consulta (`ordenes.listar` y `ordenes.ver`, pedido del puesto de Producción).
+-- Se comprueba con su rol real.
 select test.como_usuario(:'jefe_id');
 set role authenticated;
 
 do $$
 declare v_filas int;
 begin
-  perform test.afirmar(
-    (select count(*) from public.ordenes_trabajo) = 0,
-    'Supervisión ya no ve las órdenes: trabaja por código interno');
+  perform test.afirmar(public.puede_ver_orden(gen_random_uuid()),
+    'Supervisión consulta las órdenes (desde la 20261202100000)');
   update public.ordenes_trabajo set estado = 'EN_PROCESO';
   get diagnostics v_filas = row_count;
   perform test.afirmar(v_filas = 0, 'ni puede mover el estado de ninguna orden');

@@ -276,3 +276,16 @@ test('el gasto operativo: Gerencia y Administración ven todas las áreas, el su
     assert.ok(!menu(puesto, ['reporte_diario.registrar', 'requerimientos.ver', 'almacen.ver']).includes('/gasto-operativo'), puesto)
   }
 })
+
+test('las órdenes de trabajo: la Supervisión de área las consulta en un grupo propio; Almacén y Requerimientos no', () => {
+  const menu = (rol, permisos) => menuDe(permisos, false, rol)
+  const supervisor = menu('SUPERVISOR', ['reporte_diario.registrar', 'codigos_internos.area', 'ordenes.listar', 'ordenes.ver'])
+  const consultas = supervisor.find((g) => g.titulo === 'Consultas')
+  assert.deepEqual(consultas?.items.map((i) => i.ruta), ['/ordenes'], 'las OT, al final, en «Consultas»')
+  assert.equal(consultas?.pliegue, 'plegado', 'es un grupo de consulta: nace plegado')
+  // Sin el permiso de la base, la entrada desaparece en vez de llevar a «Sin permiso».
+  assert.ok(!rutas(menu('SUPERVISOR', ['reporte_diario.registrar', 'codigos_internos.area'])).includes('/ordenes'))
+  for (const puesto of ['ALMACENERO', 'REQUERIMIENTOS']) {
+    assert.ok(!rutas(menu(puesto, ['almacen.ver', 'requerimientos.ver'])).includes('/ordenes'), puesto)
+  }
+})

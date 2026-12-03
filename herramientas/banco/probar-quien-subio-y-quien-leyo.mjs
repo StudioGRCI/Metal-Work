@@ -1,14 +1,15 @@
 /**
  * Clic real sobre la migración 20261126930000 (plan 6, entrega 6.3): en Planos
  * y en Archivos DXF de Diseño, cada versión con quién la subió (su puesto) y
- * cuándo, y si Maestranza y Producción leyeron su aviso. Con la cuenta de cada
+ * cuándo, y si Maestranza y Producción leyeron su aviso (el de cada DXF va solo a
+ * Maestranza desde el 2026-12-02). Con la cuenta de cada
  * puesto, nunca ADMIN:
  *
  *   1. Diseño ve en cada plano su revisión vigente con quién la subió y si el
  *      área leyó su aviso, y lo mismo en las revisiones anteriores. Lo
  *      esperado sale de las tablas (`notificaciones`), no de la función.
  *   2. En los DXF, cada envío con quién lo subió y el aviso de cada área.
- *   3. El supervisor de Producción abre su aviso en la campana, con clic, y
+ *   3. El supervisor de Maestranza abre su aviso de DXF en la campana, con clic, y
  *      Diseño lo ve leído al volver a cargar. Se deshace al final.
  *   4. El supervisor sigue viendo Planos y etapas como antes, sin esto.
  *      Logística no entra a la pantalla de Diseño.
@@ -141,13 +142,18 @@ async function esperado() {
                 where n.origen_tabla = 'codigo_dxf' and n.origen_id in (select id from public.codigo_dxf where envio = e.envio) and u.area_id = a.id
                   and n.leida_en is not null)
          from (select distinct envio from public.codigo_dxf where codigo_interno = $1 and quitado_en is null) e
-        cross join public.areas a where a.codigo in ('MTZ', 'PRD'))
+        cross join public.areas a where a.codigo = 'MTZ')
      select tipo, clave, revision, numero, area, dest::int, leidos::int from v`,
     [CODIGO],
   )
   const situacion = (f) => (f.dest === 0 ? 'sin-aviso' : f.leidos === 0 ? 'sin-leer' : f.leidos < f.dest ? 'parcial' : 'leido')
   return filas.map((f) => ({ ...f, situacion: situacion(f) }))
 }
+
+// El puesto con que la pantalla nombra a quien subió: el de la cuenta de Diseño
+// del banco, que la demostración cambió a «Jefa de diseño» (entrega 3).
+const [{ puesto: PUESTO }] = await consulta(`select public.puesto(u) as puesto from public.usuarios u where u.correo = $1`, [correoDe('diseno')])
+const POR = PUESTO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const nombres = (await consulta(`select nombres, apellidos from public.usuarios where correo in ($1, $2, $3)`, [
   correoDe('diseno'),
@@ -184,7 +190,7 @@ try {
       const enPantalla = await avisosEn(fila)
       comprobar(igual(enPantalla, { [p.area]: t.situacion }),
         `${p.numero} R${p.revision}: el aviso de ${p.area} sale «${t.situacion}», como en las tablas (${JSON.stringify(enPantalla)})`)
-      comprobar(/Subido por Diseño el \d\d\/\d\d\/\d{4}/.test(await fila.innerText()), `${p.numero}: dice que lo subió Diseño y cuándo`)
+      comprobar(new RegExp(`Subido por ${POR} el \\d\\d/\\d\\d/\\d{4}`).test(await fila.innerText()), `${p.numero}: dice que lo subió ${PUESTO} y cuándo`)
     }
     // Las revisiones anteriores de P-01: la R1, con su aviso.
     const p01 = planos.find((p) => p.revision === 2)
@@ -193,7 +199,7 @@ try {
     await fila.getByText('Revisiones anteriores').click()
     const anterior = await fila.locator('li[data-revision="1"]').innerText()
     const palabras = { leido: /Maestranza leyó el aviso\s+el \d\d\/\d\d\/\d{4}/, 'sin-leer': /Maestranza no leyó el aviso/ }[r1.situacion]
-    comprobar(/subida por Diseño el/.test(anterior) && palabras?.test(anterior),
+    comprobar(new RegExp(`subida por ${POR} el`).test(anterior) && palabras?.test(anterior),
       `la R1 de ${p01.numero}, en las anteriores, dice quién la subió y que el aviso está «${r1.situacion}» («${anterior}»)`)
     const texto = await pagina.locator('main').innerText()
     comprobar(!nombres.some((n) => texto.includes(n)), 'ningún nombre de persona: solo puestos')
@@ -211,25 +217,25 @@ try {
       const enPantalla = await avisosEn(envio)
       const esperados = Object.fromEntries(tablas.filter((x) => x.clave === t.clave).map((x) => [x.area, x.situacion]))
       comprobar(igual(enPantalla, esperados), `el envío de DXF: el aviso de cada área como en las tablas (${JSON.stringify(enPantalla)})`)
-      comprobar(/subidos? por Diseño el \d\d\/\d\d\/\d{4}/.test(await envio.innerText()), 'el envío dice que lo subió Diseño y cuándo')
+      comprobar(new RegExp(`subidos? por ${POR} el \\d\\d/\\d\\d/\\d{4}`).test(await envio.innerText()), `el envío dice que lo subió ${PUESTO} y cuándo`)
     }
     await capturar(pagina, '6-3-diseno-dxf-1440.png')
     await sinDesborde(pagina, 'DXF del código, diseno a 1440')
     await contexto.close()
   }
 
-  // ------------------------------------------------ 3. Producción abre su aviso con clic; Diseño lo ve leído
+  // ------------------------------------------------ 3. Maestranza abre su aviso con clic; Diseño lo ve leído
   {
     const [aviso] = await consulta(
       `select n.id from public.notificaciones n join public.usuarios u on u.id = n.usuario_id
         where u.correo = $1 and n.origen_tabla = 'codigo_dxf' and n.leida_en is null
           and n.origen_id in (select id from public.codigo_dxf where codigo_interno = $2)`,
-      [correoDe('sup.prd'), CODIGO],
+      [correoDe('sup.mtz'), CODIGO],
     )
-    comprobar(Boolean(aviso), 'el supervisor de Producción tiene sin leer el aviso de los DXF')
+    comprobar(Boolean(aviso), 'el supervisor de Maestranza tiene sin leer el aviso de los DXF')
     if (aviso) {
       deshacer = aviso.id
-      const { pagina, contexto } = await entrar('sup.prd')
+      const { pagina, contexto } = await entrar('sup.mtz')
       await ir(pagina, '/')
       await pagina.getByRole('button', { name: /^Avisos/ }).click()
       await pagina.locator('#panel-avisos').getByRole('button', { name: new RegExp(`DXF nuevos: ${CODIGO}`) }).first().click()
@@ -245,10 +251,10 @@ try {
       tablas = await esperado()
       const d = await entrar('diseno')
       await ir(d.pagina, `/diseno/codigo?codigo=${CODIGO}&vista=dxf`)
-      const t = tablas.find((x) => x.tipo === 'DXF' && x.area === 'PRD')
+      const t = tablas.find((x) => x.tipo === 'DXF' && x.area === 'MTZ')
       const enPantalla = await avisosEn(d.pagina.locator(`li[data-envio="${t.clave}"]`))
-      comprobar(enPantalla.PRD === 'leido' && t.situacion === 'leido', `Diseño, al volver a cargar, ve que Producción leyó el aviso (${JSON.stringify(enPantalla)})`)
-      comprobar(/Producción leyó el aviso\s+el \d\d\/\d\d\/\d{4}/.test(await d.pagina.locator('main').innerText()), 'y lo dice con la fecha')
+      comprobar(enPantalla.MTZ === 'leido' && t.situacion === 'leido', `Diseño, al volver a cargar, ve que Maestranza leyó el aviso (${JSON.stringify(enPantalla)})`)
+      comprobar(/Maestranza leyó el aviso\s+el \d\d\/\d\d\/\d{4}/.test(await d.pagina.locator('main').innerText()), 'y lo dice con la fecha')
       await d.contexto.close()
     }
   }

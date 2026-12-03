@@ -30,7 +30,7 @@ export type LecturasDelCodigo = {
 
 /**
  * Quién subió cada revisión de plano y cada envío de DXF de un código, y si
- * Maestranza y Producción ya leyeron su aviso (migración 20261126930000). El
+ * Maestranza ya leyó su aviso de DXF y cada área el de sus planos (migración 20261126930000; los DXF solo a Maestranza desde la 20261202100000). El
  * visto sale del aviso leído: no se guarda ninguna descarga. Solo Diseño.
  */
 export async function quienSubioYQuienLeyo(codigo: string): Promise<LecturasDelCodigo> {

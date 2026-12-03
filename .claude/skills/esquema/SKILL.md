@@ -89,10 +89,12 @@ npx tsc --noEmit && npx eslint && npx next build
   OT nace de su cotización aprobada, Diseño pone las etapas y el taller avanza.
 - **Lo que solo da la jefatura de taller va con la sesión del administrador**, y
   lo dice el comentario: cambiar el estado de la OT, el acta, confirmar la
-  salida, la salida física y el reporte de la hoja de la OT. La supervisión no
-  tiene `ordenes.ver`: la política de `ot_actividad_avances` y
-  `confirmar_salida_porteria` la rechazan aunque tenga `produccion.actividades`
-  (visto al cargar la entrega 3; es de antes y no se arregló en los datos). El
+  salida, la salida física y el reporte de la hoja de la OT. La supervisión
+  consulta la OT desde el 2026-12-02 (`ordenes.ver`, migración `20261202100000`),
+  pero `confirmar_salida_porteria` la rechaza por su puesto
+  (`es_supervision_de_area()`, migración `20261202110000`) aunque tenga
+  `produccion.actividades`; el reporte de la hoja de la OT sigue con la sesión
+  del administrador porque así se cargó la entrega 3. El
   V°B° de los pasos de la ficha sí lo da la supervisión, desde el código, con
   `marcar_vobo_verificacion` (migración 20261129100000): si la demostración lo
   muestra hecho, va con `pg_temp.demo_como` del supervisor de cada área y esa
