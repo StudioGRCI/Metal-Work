@@ -351,11 +351,13 @@ propiedades que usa `hacer.mjs` (guion, `linea.json` y `capturas.json`).
   de 0,3 s.
 
 Las **capturas** se leen a su tamaño completo y ahí no se perdona nada: lo que
-se lea una vez tumba el video. La única excepción, anotada en el informe para
-mirarla: ocho cifras que solo salen en la lectura en bloque y que son un número
-de documento que la lectura suelta de esa misma captura muestra con su guion o
-su barra, con una cifra cambiada como mucho («00152020» por «RQ-0015-2026», en
-el aviso de «Cómo autorizar los insumos de un RQ»). Todo lo que el video muestra del sistema sale de
+se lea una vez tumba el video. La única excepción, anotada en el informe y en
+el veredicto para mirarla: ocho cifras que solo salen en la lectura en bloque y
+que son un número de documento con su año («RQ-0015-2026», «9001-2026») que la
+lectura suelta de esa misma captura muestra con su guion o su barra, con una
+cifra cambiada como mucho («00152020», en el aviso de «Cómo autorizar los
+insumos de un RQ»). Un DNI que la lectura suelta también lee, o que no se parece
+a ningún número de documento de la captura, tumba el video igual. Todo lo que el video muestra del sistema sale de
 ellas. En los **cuadros** del video la letra es chica y a medio fundido hay dos
 pantallas encimadas, y el OCR se equivoca («90012026» por «9001-2026»,
 «135,900.00» por «135,000.00»): cada cuadro marcado se lee dos veces más, al

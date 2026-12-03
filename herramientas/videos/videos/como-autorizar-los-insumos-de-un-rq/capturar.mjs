@@ -41,15 +41,18 @@ await pedido.waitFor()
 await pagina.waitForLoadState('networkidle')
 await tomar(
   '02-pedido',
-  { numero: cenido(pedido.getByText(s.numero, { exact: true }).first()), area: cenido(pedido.getByText(/^Producción · /)), pidio: pedido.locator('[data-pidio]') },
+  { numero: cenido(pedido.getByText(s.numero, { exact: true }).first()), area: cenido(pedido.getByText(/^Producción · /)), pidio: cenido(pedido.locator('[data-pidio]'), { margenVertical: 2 }) },
   { arriba: pedido },
 )
 
 // 3. Lo que pasa del metrado y el sustento de quien pidió.
 const insumo = pedido.getByText(/^Ítem 1 · /).first()
 const cuenta = pedido.getByText(/Diseño metró 45 KG/)
-const sustento = pedido.getByText(/^Sustento:/)
-await tomar('03-sustento', { insumo: cenido(insumo), cuenta: cenido(cuenta), sustento: cenido(sustento) }, { arriba: pedido })
+// La línea entera del sustento, no solo su rótulo: el recuadro ceñido a «Sustento:» tapaba el texto.
+const sustento = pedido.getByText(/^Sustento:/).locator('xpath=..')
+// Renglones apretados: con el margen de siempre, cada recuadro cruzaba el renglón vecino.
+const justo = { margenVertical: 2 }
+await tomar('03-sustento', { insumo: cenido(insumo, justo), cuenta: cenido(cuenta, justo), sustento: cenido(sustento, justo) }, { arriba: pedido })
 
 // 4. Los dos botones.
 const autorizar = pedido.getByRole('button', { name: 'Autorizar', exact: true })

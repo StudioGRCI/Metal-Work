@@ -220,7 +220,7 @@ export async function abrir({ video, formato, cuenta, montosInventados = [], tap
     await pagina.waitForTimeout(350)
     const cajas = {}
     for (const [clave, lugar] of Object.entries(resaltes)) {
-      const caja = lugar.cenido ? await cajaDelTexto(lugar.cenido.first()) : await lugar.first().boundingBox()
+      const caja = lugar.cenido ? await cajaDelTexto(lugar.cenido.first(), lugar.margenVertical) : await lugar.first().boundingBox()
       if (!caja || caja.y < 0 || caja.y + caja.height > f.alto || caja.x < 0 || caja.x + caja.width > f.ancho) {
         throw new Error(`«${nombre}»: el resalte «${clave}» no se ve entero en la pantalla.`)
       }
@@ -242,11 +242,15 @@ export async function abrir({ video, formato, cuenta, montosInventados = [], tap
  * renglón entero, la cámara no se acerca y la letra queda chica.
  *
  *   await tomar('08-tarjeta', { unidades: cenido(tarjeta.getByText('3 unidades').locator('xpath=..')) })
+ *
+ * En una lista de renglones apretados, el margen de 6 px de arriba y abajo
+ * hace que el recuadro cruce el renglón vecino y lo parezca tachado: ahí va
+ * `cenido(lugar, { margenVertical: 2 })`.
  */
-export const cenido = (lugar) => ({ cenido: lugar })
+export const cenido = (lugar, { margenVertical } = {}) => ({ cenido: lugar, margenVertical })
 
-async function cajaDelTexto(lugar) {
-  return lugar.evaluate((el) => {
+async function cajaDelTexto(lugar, margenVertical = 6) {
+  return lugar.evaluate((el, margenVertical) => {
     const cajas = []
     const camina = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     for (let nodo = camina.nextNode(); nodo; nodo = camina.nextNode()) {
@@ -260,9 +264,9 @@ async function cajaDelTexto(lugar) {
     if (!visibles.length) return null
     const margen = 6
     const x = Math.min(...visibles.map((c) => c.left)) - margen
-    const y = Math.min(...visibles.map((c) => c.top)) - margen
-    return { x, y, width: Math.max(...visibles.map((c) => c.right)) + margen - x, height: Math.max(...visibles.map((c) => c.bottom)) + margen - y }
-  })
+    const y = Math.min(...visibles.map((c) => c.top)) - margenVertical
+    return { x, y, width: Math.max(...visibles.map((c) => c.right)) + margen - x, height: Math.max(...visibles.map((c) => c.bottom)) + margenVertical - y }
+  }, margenVertical)
 }
 
 /** Un importe escrito («S/ 1,180.00», «US$ 500.00») o un decimal suelto («3.738»), como los lee la revisión. */

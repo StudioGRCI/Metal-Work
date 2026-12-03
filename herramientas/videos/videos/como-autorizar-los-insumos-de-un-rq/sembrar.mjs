@@ -3,7 +3,7 @@
  * puesto (nunca como dueño de las tablas):
  *
  *   - El supervisor de Producción pide más electrodos de los que le quedan por pedir según el metrado
- *     de Diseño para la unidad VPP_CM_N3_10_26/41 (la demostración trae 45 KG metrados y 10 ya pedidos).
+ *     de Diseño para la unidad VPP_CM_N3_10_26/41 (la demostración trae 45 KG metrados y 15 ya pedidos).
  *   - El supervisor escribe por qué hace falta (el sustento).
  *   - Requerimientos valida el pedido del área.
  *

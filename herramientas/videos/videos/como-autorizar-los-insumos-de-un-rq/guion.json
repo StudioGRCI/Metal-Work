@@ -15,7 +15,7 @@
     {
       "tipo": "antes-despues",
       "antes": ["El visto lo daba Diseño", "El pedido esperaba su respuesta"],
-      "ahora": { "captura": "03-sustento", "resalte": ["cuenta", "sustento"], "puntos": ["El visto lo das tú", "Diseño solo consulta"] },
+      "ahora": { "captura": "04-botones", "resalte": ["autorizar", "no"], "puntos": ["El visto lo das tú", "Diseño solo consulta"] },
       "frases": [
         "Antes, cuando un pedido se pasaba del metrado, el visto lo daba Diseño.",
         "Ahora lo das tú, y Diseño solo consulta."
@@ -86,11 +86,11 @@
     {
       "tipo": "porque",
       "titulo": "Por qué importa",
-      "puntos": ["Tú respondes por la cantidad que se pide", "Sin tu visto, no se compra de más"],
+      "puntos": ["Lo que se pasa del metrado, lo decides tú", "Sin tu visto, no se compra de más"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "Esto importa porque tú respondes por la cantidad de material que se pide.",
-        "Sin tu visto, Almacén no revisa ese pedido, ni Logística lo compra.",
+        "Esto importa porque lo que se pide de más pasa por ti antes de comprarse.",
+        "Mientras espera tu visto, Almacén no lo revisa, ni Logística lo compra.",
         "El sistema te guía; tú decides."
       ]
     },
