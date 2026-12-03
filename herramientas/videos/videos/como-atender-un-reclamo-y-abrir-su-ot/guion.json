@@ -1,0 +1,181 @@
+{
+  "id": "como-atender-un-reclamo-y-abrir-su-ot",
+  "tarea": "Cómo atender un reclamo y abrir su OT",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Garantías, reclamo de garantía, OT de garantía, Administración, Ventas, Gerencia, No procede, Registrar orden, unidad, PDF.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada reclamo de garantía, **con su OT**",
+      "frases": [
+        "Atiende el reclamo de garantía, y ábrele su orden sin repetir datos."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los reclamos llegaban por teléfono",
+        "La garantía se trabajaba sin orden"
+      ],
+      "ahora": {
+        "captura": "06-enlazada",
+        "resalte": "ot",
+        "puntos": [
+          "Cada reclamo con su OT",
+          "Se ve quién lo tiene"
+        ]
+      },
+      "frases": [
+        "Antes, los reclamos llegaban por teléfono, y la garantía se trabajaba sin orden.",
+        "Ahora cada reclamo tiene su orden de trabajo, y se ve quién lo tiene."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Garantías»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": [
+            "fila",
+            "toca"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Garantías.",
+        "Ahí está el reclamo que registró Ventas, y dice que te toca."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa el reclamo",
+      "tomas": [
+        {
+          "captura": "02-reclamo",
+          "resalte": "reclama"
+        },
+        {
+          "captura": "02-reclamo",
+          "resalte": "noProcede",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Ábrelo: dice qué reclama el cliente, y de qué unidad.",
+        "Si no es una garantía, ciérralo con No procede, y su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre su OT de garantía",
+      "tomas": [
+        {
+          "captura": "02-reclamo",
+          "resalte": "abrir"
+        },
+        {
+          "captura": "03-ot",
+          "resalte": [
+            "aviso",
+            "cliente"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si procede, ábrele su orden de garantía.",
+        "El cliente y la unidad ya vienen del reclamo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El trabajo, el número y el PDF",
+      "tomas": [
+        {
+          "captura": "04-trabajo",
+          "resalte": "descripcion"
+        },
+        {
+          "captura": "05-pdf",
+          "resalte": [
+            "numero",
+            "pdf"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-pdf",
+          "resalte": "registrar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Describe el trabajo de la garantía.",
+        "Pon el número de la orden, y adjunta su PDF.",
+        "Toca Registrar orden."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El reclamo queda con su OT",
+      "tomas": [
+        {
+          "captura": "06-enlazada",
+          "resalte": "ot"
+        },
+        {
+          "captura": "06-enlazada",
+          "resalte": "sigue",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La orden queda enlazada al reclamo, y a Ventas le llega el aviso.",
+        "Gerencia la aprueba, el taller la trabaja, y al final Calidad anota la causa."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ninguna garantía sin su orden",
+        "El cliente no queda en el aire"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque ninguna garantía se trabaja sin su orden.",
+        "Y el cliente no queda en el aire: se ve quién tiene su reclamo.",
+        "El sistema te guía; tú decides si el reclamo procede."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Revisa el reclamo",
+        "Abre su OT de garantía",
+        "O ciérralo si no procede"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa el reclamo.",
+        "Dos: abre su orden de garantía.",
+        "Tres: o ciérralo, si no procede."
+      ]
+    }
+  ]
+}

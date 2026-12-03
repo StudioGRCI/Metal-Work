@@ -176,6 +176,21 @@ de RR. HH.), y el tipo de cambio necesita que hoy no lo tenga: la demostración 
 `capturar.mjs` lo quita de la base del banco con `enLaBaseDelBanco()` antes de empezar. El DNI
 y la cuenta de la persona nueva se escriben en su campo y salen borrosos.
 
+Los videos de calidad, garantías y planta (entrega 9) salen de la demostración, y los siete
+pueden ir seguidos sobre un mismo banco en este orden:
+`como-marcar-corregida-una-observacion-de-calidad` (supervisor de Producción),
+`como-atender-un-reclamo-y-abrir-su-ot` (Administración), `como-anotar-la-causa-de-un-reclamo`
+(Calidad), `como-reportar-una-averia` y `como-reportar-un-incidente-de-seguridad` (los reporta
+cualquier puesto; aquí, un supervisor), `como-registrar-una-charla-o-una-inspeccion-de-seguridad`
+(SSOMA) y `como-cargar-una-ot-de-mantenimiento` (Mantenimiento). El orden solo importa en las
+garantías: la causa se anota sobre la OT que abrió el video anterior. Dos de ellos necesitan
+pasos de otros puestos, que el propio `capturar.mjs` da fuera de cámara con la sesión de cada uno
+(`entrar()`): para la causa del reclamo, Gerencia aprueba la OT de garantía y Administración la da
+por terminada (y la abre, si el video anterior no corrió); para la OT de mantenimiento, que la
+demostración no trae, Administración la registra, Gerencia la aprueba y Requerimientos registra
+el ingreso del vehículo. Todos ponen el reloj del banco a una hora de trabajo, para que un
+reporte de avería no salga fechado de madrugada. El teléfono de contacto del reclamo sale borroso.
+
 ### El reloj del banco
 
 La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la
