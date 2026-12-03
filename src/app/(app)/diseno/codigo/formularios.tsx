@@ -406,12 +406,15 @@ export function FormularioMaterial({
   planos,
   linea,
   alTerminar,
+  sinCoincidencias,
 }: {
   codigo: string
   materiales: OpcionBuscable[]
   planos: PlanoParaElegir[]
   linea?: { id: string; material_id: string; cantidad: number; plano_id: string | null; observacion: string | null }
   alTerminar?: () => void
+  /** Qué hacer si el material no está en el catálogo (depende de quién busca). */
+  sinCoincidencias?: string
 }) {
   const [material, setMaterial] = useState(linea?.material_id ?? '')
   const [mensaje, setMensaje] = useState<string | null>(null)
@@ -449,6 +452,7 @@ export function FormularioMaterial({
           onChange={setMaterial}
           marcador="Elige el material del catálogo"
           marcadorBusqueda="Escribe parte del nombre o del código"
+          sinCoincidencias={sinCoincidencias}
           requerido
           deshabilitado={enviando}
         />

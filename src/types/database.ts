@@ -18080,6 +18080,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      es_supervision_de_area: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       es_usuario_activo: {
         Args: Record<PropertyKey, never>
         Returns: boolean

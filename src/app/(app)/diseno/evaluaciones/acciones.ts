@@ -22,6 +22,9 @@ const DatosEvaluacion = z.object({
   evaluado_nombre: z.string().trim().min(2).max(120),
   puesto: z.string().trim().min(2).max(100),
   area_servicio: z.string().trim().min(2).max(60),
+  // Quien evalúa firma con su nombre: la cuenta de Diseño es del puesto, no de una persona
+  // (observaciones de Diseño, 2026-12-02).
+  evaluador_nombre: z.string().trim().min(2).max(120),
   evaluador_cargo: z.string().trim().max(100),
   fecha_ingreso: z.union([z.string().regex(/^\d{4}-\d{2}$/), z.literal('')]),
   fecha_evaluacion: z.iso.date(),
@@ -35,7 +38,7 @@ export async function guardarEvaluacionDiseno(_previo: unknown, datos: FormData)
   }
   const entrada = DatosEvaluacion.safeParse(Object.fromEntries(datos))
   if (!entrada.success) {
-    return { ok: false, error: 'Completa el nombre de la persona, su puesto, el área y la fecha de la evaluación.' }
+    return { ok: false, error: 'Completa el nombre de la persona, su puesto, el área, la fecha de la evaluación y quién la hace.' }
   }
   const respuestas = CRITERIOS_DISENO.map((_, i) => Number(datos.get(`puntaje_${i}`)))
   const faltan = respuestas.flatMap((valor, i) => (Number.isInteger(valor) && valor >= 1 && valor <= 5 ? [] : [i + 1]))
@@ -51,6 +54,7 @@ export async function guardarEvaluacionDiseno(_previo: unknown, datos: FormData)
     evaluado_nombre: v.evaluado_nombre.replace(/\s+/g, ' '),
     puesto: v.puesto,
     area_servicio: v.area_servicio,
+    evaluador_nombre: v.evaluador_nombre.replace(/\s+/g, ' '),
     evaluador_cargo: v.evaluador_cargo || null,
     fecha_ingreso: v.fecha_ingreso ? `${v.fecha_ingreso}-01` : null,
     fecha_evaluacion: v.fecha_evaluacion,

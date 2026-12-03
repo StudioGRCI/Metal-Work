@@ -19,7 +19,7 @@ export default async function PaginaNuevaEvaluacion() {
       />
       <Tarjeta>
         <TarjetaCuerpo>
-          <FormularioEvaluacion hoy={hoyLima()} cargo={perfil.cargo ?? ''} nombres={nombres} />
+          <FormularioEvaluacion hoy={hoyLima()} nombres={nombres} />
         </TarjetaCuerpo>
       </Tarjeta>
     </>

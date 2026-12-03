@@ -277,6 +277,19 @@ test('el gasto operativo: Gerencia y Administración ven todas las áreas, el su
   }
 })
 
+test('el colaborador de Diseño carga la lista de materiales y consulta el catálogo; sin esos permisos no salen', () => {
+  const propios = ['diseno.informe_semanal', 'ordenes.listar', 'ordenes.ver', 'requerimientos.ver', 'almacen.stock']
+  const con = menuDe([...propios, 'diseno.materiales', 'diseno.ver_materiales'], false, 'DISENO_COLABORADOR')
+  assert.deepEqual(rutas(con).filter((r) => r === '/diseno/materiales' || r === '/materiales'), ['/diseno/materiales', '/materiales'])
+  assert.ok(con.find((g) => g.items.some((i) => i.ruta === '/materiales'))?.consulta, 'el catálogo, solo para consultar')
+  // Planos, etapas y DXF siguen siendo del supervisor.
+  for (const r of ['/diseno/planos', '/diseno/etapas', '/diseno/dxf']) assert.ok(!rutas(con).includes(r), r)
+  const sin = rutas(menuDe(propios, false, 'DISENO_COLABORADOR'))
+  assert.ok(!sin.includes('/diseno/materiales') && !sin.includes('/materiales'))
+  // El supervisor sigue entrando a su Gestión de materiales con `diseno.codigos`.
+  assert.ok(rutas(menuDe(['diseno.codigos', 'diseno.planos'], false, 'DISENO')).includes('/diseno/materiales'))
+})
+
 test('las órdenes de trabajo: la Supervisión de área las consulta en un grupo propio; Almacén y Requerimientos no', () => {
   const menu = (rol, permisos) => menuDe(permisos, false, rol)
   const supervisor = menu('SUPERVISOR', ['reporte_diario.registrar', 'codigos_internos.area', 'ordenes.listar', 'ordenes.ver'])
