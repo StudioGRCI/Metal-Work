@@ -247,7 +247,10 @@ begin
   return query
   select d.id
     from public.orden_compra_material_detalles d
+    join public.ordenes_compra_materiales c on c.id = d.orden_compra_id
    where d.orden_compra_id = p_compra
+     -- Solo de la OC que la política le deja ver (como las demás de OC, 20261203610000).
+     and public.puede_ver_compra(c.requerimiento_id)
      and exists (select 1 from public.movimientos_materiales m
                   where m.orden_compra_detalle_id = d.id and m.tipo = 'INGRESO');
 end;
