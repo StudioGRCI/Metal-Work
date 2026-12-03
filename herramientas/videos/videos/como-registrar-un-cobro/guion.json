@@ -1,0 +1,120 @@
+{
+  "id": "como-registrar-un-cobro",
+  "tarea": "Cómo registrar un cobro",
+  "puesto": "Tesorería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Cuentas por cobrar, Tesorería, Contabilidad, factura, saldo, depósito, voucher, constancia, número de operación, caja diaria, ingreso, Registrar cobro.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Registra cada cobro **el mismo día que llega**",
+      "frases": ["Registra cada cobro el mismo día que llega, con su voucher."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Los depósitos se anotaban en un Excel", "No se sabía qué factura seguía pendiente"],
+      "ahora": { "captura": "07-cobrada", "resalte": ["factura", "cobro"], "puntos": ["Cada cobro va en su factura", "El saldo se actualiza solo"] },
+      "frases": [
+        "Antes, los depósitos se anotaban en un Excel, y no se sabía qué factura seguía pendiente.",
+        "Ahora cada cobro va en su factura, y el saldo se actualiza solo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Cuentas por cobrar»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "lista", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Cuentas por cobrar.",
+        "Ahí están las facturas que registró Contabilidad, de la que vence antes a la que vence después."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca la factura del depósito",
+      "tomas": [
+        { "captura": "02-factura", "resalte": ["factura", "cliente"] },
+        { "captura": "02-factura", "resalte": "saldo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Busca la factura del cliente que depositó.",
+        "Mira su saldo: es lo que falta cobrar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar cobro»",
+      "tomas": [
+        { "captura": "02-factura", "resalte": "registrar" },
+        { "captura": "03-importe", "resalte": ["dia", "importe"], "desdeFrase": 1 },
+        { "captura": "04-cancela", "resalte": "cancela", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Toca Registrar cobro.",
+        "Pon el día y el importe que entró al banco.",
+        "Si con este cobro la factura queda cancelada, marca que sí."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon la operación y la cuenta",
+      "tomas": [
+        { "captura": "05-cuenta", "resalte": ["operacion", "cuenta"] }
+      ],
+      "frases": [
+        "Escribe el número de operación del banco.",
+        "Y elige a qué cuenta entró el dinero."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Adjunta el voucher",
+      "tomas": [
+        { "captura": "06-voucher", "resalte": "voucher" },
+        { "captura": "06-voucher", "resalte": "registrar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Adjunta el voucher o la constancia del depósito.",
+        "Y toca Registrar el cobro."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La factura queda cobrada",
+      "tomas": [
+        { "captura": "07-cobrada", "resalte": ["factura", "cobro"] },
+        { "captura": "08-caja", "resalte": "ingreso", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La factura pasa a las cobradas, con su voucher.",
+        "Y el ingreso ya está en la caja diaria, sin anotarlo dos veces."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El saldo de cada cliente, al día", "La caja se arma sola"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque el saldo de cada cliente queda al día, sin cuadros aparte.",
+        "Y la caja diaria recibe el ingreso sola.",
+        "El sistema te guía; tú confirmas lo que entró al banco."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Busca la factura del depósito", "Importe, operación y cuenta", "Adjunta el voucher"],
+      "frases": [
+        "En resumen.",
+        "Uno: busca la factura del depósito.",
+        "Dos: pon el importe, la operación y la cuenta.",
+        "Tres: adjunta el voucher."
+      ]
+    }
+  ]
+}

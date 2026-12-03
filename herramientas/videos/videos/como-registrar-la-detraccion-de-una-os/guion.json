@@ -1,0 +1,110 @@
+{
+  "id": "como-registrar-la-detraccion-de-una-os",
+  "tarea": "Cómo registrar la detracción de una OS",
+  "puesto": "Contabilidad",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Órdenes de servicio, orden de servicio, Contabilidad, Logística, Tesorería, detracción, SUNAT, IGV, Banco de la Nación, no sujeta, No está sujeta, Guardar.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Deja cada servicio **con su detracción correcta**",
+      "frases": ["Deja cada servicio con su detracción correcta, antes de que se pague."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La detracción se veía recién al pagar", "Los errores aparecían tarde"],
+      "ahora": { "captura": "05-guardada", "resalte": ["insignia", "desglose"], "puntos": ["Contabilidad la revisa en la orden", "Tesorería paga el monto exacto"] },
+      "frases": [
+        "Antes, la detracción se veía recién al pagar, y los errores aparecían tarde.",
+        "Ahora Contabilidad la revisa en la misma orden, y Tesorería paga el monto exacto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Órdenes de servicio»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "02-orden", "resalte": "orden", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Órdenes de servicio.",
+        "Cada orden dice si lleva detracción y de qué tipo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa lo que puso Logística",
+      "tomas": [
+        { "captura": "02-orden", "resalte": ["noSujeta", "motivo"] }
+      ],
+      "frases": [
+        "Logística marcó esta orden como no sujeta, porque sin IGV no llega al mínimo.",
+        "Pero la detracción se mide con IGV, y con IGV sí pasa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Detracción»",
+      "tomas": [
+        { "captura": "02-orden", "resalte": "boton" },
+        { "captura": "03-ventana", "resalte": ["tipo", "motivo"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Detracción.",
+        "La ventana muestra lo que eligió Logística y su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el tipo de servicio",
+      "tomas": [
+        { "captura": "04-tipo", "resalte": "tipo" },
+        { "captura": "04-tipo", "resalte": "calculo", "desdeFrase": 1 },
+        { "captura": "04-tipo", "resalte": "guardar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Elige el tipo de servicio según SUNAT: el tipo decide el porcentaje.",
+        "El sistema calcula cuánto se deposita en el Banco de la Nación.",
+        "Y toca Guardar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La orden queda con su detracción",
+      "tomas": [
+        { "captura": "05-guardada", "resalte": ["orden", "insignia"] },
+        { "captura": "05-guardada", "resalte": "desglose", "desdeFrase": 1 },
+        { "captura": "03-ventana", "resalte": ["tipo", "motivo"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "La orden ya dice su detracción.",
+        "Y cuánto va al proveedor: con eso paga Tesorería.",
+        "Si un servicio de verdad no la lleva, elige No está sujeta y escribe por qué."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El depósito sale exacto", "Queda el motivo de cada decisión"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque Tesorería deposita el monto exacto, sin calcular nada a mano.",
+        "Y queda escrito por qué una orden lleva detracción o no.",
+        "El sistema te guía; tú decides el tipo de servicio."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Revisa lo que puso Logística", "Elige el tipo de servicio", "Guarda y revisa el monto"],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa lo que puso Logística.",
+        "Dos: elige el tipo de servicio.",
+        "Tres: guarda y revisa el monto."
+      ]
+    }
+  ]
+}

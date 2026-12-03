@@ -1,0 +1,119 @@
+{
+  "id": "como-pagar-un-servicio",
+  "tarea": "Cómo pagar un servicio",
+  "puesto": "Tesorería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Pagos de servicio, Tesorería, Gerencia, Logística, orden de servicio, proveedor, detracción, Banco de la Nación, IGV, conforme, factura, voucher, número de operación, Registrar pago.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga cada servicio completo: **al proveedor y su detracción**",
+      "frases": ["Paga cada servicio completo: al proveedor, y su detracción."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La detracción se calculaba a mano", "No se sabía qué faltaba pagar"],
+      "ahora": { "captura": "03-falta", "resalte": ["falta", "depositada"], "puntos": ["El sistema separa la detracción", "Dice cuánto falta de cada parte"] },
+      "frases": [
+        "Antes, la detracción se calculaba a mano, y no se sabía qué faltaba pagar.",
+        "Ahora el sistema separa la detracción, y dice cuánto falta de cada parte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Pagos de servicio»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "lista", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Pagos de servicio.",
+        "Ahí están las órdenes de servicio que aprobó Gerencia."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa la orden",
+      "tomas": [
+        { "captura": "02-orden", "resalte": ["orden", "conforme"] },
+        { "captura": "02-orden", "resalte": ["detraccion", "factura"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La orden dice si el servicio ya está conforme.",
+        "También, si tiene su factura y cuánto es su detracción."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira cuánto falta",
+      "tomas": [
+        { "captura": "03-falta", "resalte": ["total", "depositada"] },
+        { "captura": "03-falta", "resalte": ["falta", "teToca"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Del total con IGV, la detracción va al Banco de la Nación: aquí ya está depositada.",
+        "Falta el resto, que va al proveedor."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar pago»",
+      "tomas": [
+        { "captura": "04-que-pagas", "resalte": "destino" },
+        { "captura": "05-importe", "resalte": ["importe", "cancela"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Registrar pago, y elige qué pagas: al proveedor o la detracción.",
+        "El importe ya viene puesto. Con el último pago, la orden queda pagada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Operación, cuenta y voucher",
+      "tomas": [
+        { "captura": "06-cuenta", "resalte": ["operacion", "cuenta"] },
+        { "captura": "07-voucher", "resalte": "voucher", "desdeFrase": 1 },
+        { "captura": "07-voucher", "resalte": "registrar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Pon el número de operación y la cuenta de la que salió.",
+        "Adjunta el voucher.",
+        "Y toca Registrar el pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La orden queda pagada",
+      "tomas": [
+        { "captura": "08-pagada", "resalte": ["orden", "pago"] }
+      ],
+      "frases": [
+        "La orden pasa a las pagadas, con sus dos pagos: la detracción y el proveedor."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["La detracción no se olvida", "Cada pago tiene su voucher"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque la detracción no se olvida: el sistema la muestra hasta que se deposita.",
+        "Y cada pago queda con su voucher.",
+        "El sistema te guía; tú decides cuándo pagar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Revisa conformidad y factura", "Elige qué pagas", "Adjunta el voucher"],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa que el servicio esté conforme y con factura.",
+        "Dos: elige qué pagas: al proveedor o la detracción.",
+        "Tres: adjunta el voucher."
+      ]
+    }
+  ]
+}

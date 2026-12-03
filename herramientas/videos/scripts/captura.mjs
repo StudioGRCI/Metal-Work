@@ -264,6 +264,74 @@ async function cajaDelTexto(lugar) {
   })
 }
 
+/** Un importe escrito («S/ 1,180.00», «US$ 500.00») o un decimal suelto («3.738»), como los lee la revisión. */
+export const IMPORTES = String.raw`(?:S\/|US\$)\s?-?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*\.\d{2,3}\b`
+/** Lo que nunca sale: números de 8 cifras o más (RUC, cuenta, operación), el número de una guía y un código interno, que la revisión lee como importe. */
+export const NUMEROS_LARGOS = String.raw`\b\d{7,}\b|\bT\d{3}-\d{4,}|\b[A-Z]{3}_[A-Z]{2}_[A-Z0-9]{2}_\d+_\d+\/\d+`
+
+/**
+ * Para las pantallas llenas de importes (Tesorería, Adquisiciones): un `tomar`
+ * que tapa solo el trozo de texto que calza con `patron`, no el renglón entero.
+ * `dejar` son los importes que el video sí muestra —los mismos que declara en
+ * `montosInventados`—. El `abrir` del video tiene que tapar `[data-tapar]`.
+ *
+ *   const { pagina, tomar: tomarEntera } = await abrir({ …, tapar: (p) => p.locator('[data-tapar]') })
+ *   const tomar = tapando(pagina, tomarEntera, { dejar: [418.9] })
+ *
+ * Envuelve cada trozo antes de la captura y lo desenvuelve después: React
+ * sigue encontrando sus nodos de texto donde los dejó cuando la pantalla cambia.
+ */
+export function tapando(pagina, tomar, { patron = `${IMPORTES}|${NUMEROS_LARGOS}`, dejar = [], raiz = 'main, [role="dialog"]' } = {}) {
+  return async (...argumentos) => {
+    await pagina.evaluate(
+      ({ patron, dejar, raiz }) => {
+        const expresion = new RegExp(patron, 'g')
+        const valor = (texto) => Number(texto.replace(/[^\d.-]/g, ''))
+        const seQueda = (texto) => /^(S\/|US\$)|^[\d,]+\.\d{2,3}$/.test(texto) && dejar.includes(valor(texto))
+        const puestos = []
+        for (const lugar of document.querySelectorAll(raiz)) {
+          const camina = document.createTreeWalker(lugar, NodeFilter.SHOW_TEXT)
+          const nodos = []
+          while (camina.nextNode()) {
+            const n = camina.currentNode
+            if (!n.parentElement.closest('[data-tapar], script, style, option') && n.nodeValue.search(expresion) >= 0) nodos.push(n)
+          }
+          for (const n of nodos) {
+            // Para devolverlo como estaba: el nodo que React conoce, su texto y hasta dónde llegaba.
+            const puesto = { nodo: n, texto: n.nodeValue, siguiente: n.nextSibling }
+            // De atrás hacia adelante, para que los lugares de los primeros no se muevan.
+            for (const m of [...n.nodeValue.matchAll(expresion)].reverse()) {
+              if (seQueda(m[0])) continue
+              const trozo = document.createRange()
+              trozo.setStart(n, m.index)
+              trozo.setEnd(n, m.index + m[0].length)
+              const envoltura = document.createElement('span')
+              envoltura.setAttribute('data-tapar', 'trozo')
+              trozo.surroundContents(envoltura)
+              if (!puestos.includes(puesto)) puestos.push(puesto)
+            }
+          }
+        }
+        window.__tapados = puestos
+      },
+      { patron, dejar, raiz },
+    )
+    try {
+      return await tomar(...argumentos)
+    } finally {
+      await pagina.evaluate(() => {
+        // Cada nodo vuelve a tener su texto entero, y lo que se le puso al lado se va.
+        for (const { nodo, texto, siguiente } of window.__tapados ?? []) {
+          if (!nodo.isConnected) continue
+          while (nodo.nextSibling && nodo.nextSibling !== siguiente) nodo.nextSibling.remove()
+          nodo.nodeValue = texto
+        }
+        window.__tapados = []
+      })
+    }
+  }
+}
+
 export async function cerrar() {
   await navegador?.close()
   navegador = undefined

@@ -146,6 +146,22 @@ teléfono, el número de las guías de remisión y los importes que no son de la
 borrosos; en la ruta del conductor se tapa solo el número, envolviendo su texto antes de cada
 captura.
 
+Los videos de las facturas y los pagos (entrega 7) también salen de la demostración tal como
+viene, y los seis pueden ir seguidos sobre un mismo banco recién preparado, porque cada uno toca
+un documento distinto: `como-registrar-la-factura-y-la-guia-de-una-compra` (Contabilidad)
+registra la factura que Logística anexó a la OC-5597-MW y le carga su guía;
+`como-registrar-la-detraccion-de-una-os` (Contabilidad) le pone su tipo de servicio a la
+OS-415-MW, que nació «no sujeta»; `como-cuadrar-la-caja-diaria` (Tesorería) cierra el día de la
+caja chica; `como-registrar-un-cobro` cobra el saldo de la factura E001-9419;
+`como-pagar-una-compra` paga la factura F001-11390; y `como-pagar-un-servicio` le paga al
+proveedor de la OS-409-MW, que ya trae su detracción depositada. En ese orden la caja chica se
+cierra antes de que los pagos muevan «BCP soles». Estas pantallas están llenas de importes, y un
+renglón trae varios: en vez de tapar el renglón entero, `tapando()` de `captura.mjs` envuelve
+solo el trozo de texto de cada importe que el video no declara (y de cada número de siete cifras
+o más, guía y código interno), lo tapa para la captura y lo devuelve como estaba. En el banco el
+lector de facturas no corre (la captura no sale del banco local), así que el formulario dice
+«No se pudo leer la factura» y el video muestra el camino a mano.
+
 **1. El guion.** `videos/<video>/guion.json`, empezando por el gancho. Cada
 frase es un subtítulo; el vertical puede decir una versión más corta
 (`"vertical": "…"`) o saltarse una frase (`"vertical": ""`). Se revisa antes de
@@ -190,6 +206,12 @@ Facturación pone el RUC del cliente, y el de demostración también cuenta—, 
 tapa con `abrir({ tapar: (pagina) => pagina.locator('…') })`: sale borroso en
 todas las capturas, sin mover nada de su lugar. La revisión lee las capturas
 igual: si lo tapado todavía se lee, el video no pasa.
+
+Cuando lo que hay que tapar es un trozo de un renglón (un importe entre varios,
+un número de operación), `tapando(pagina, tomar, { dejar: [418.9] })` devuelve
+un `tomar` que lo envuelve antes de cada captura y lo suelta después; el `tapar`
+del video tiene que incluir `[data-tapar]`. `dejar` son los importes que el
+video sí muestra, los mismos que declara en `montosInventados`.
 
 **3. Todo lo demás, de una vez:**
 
