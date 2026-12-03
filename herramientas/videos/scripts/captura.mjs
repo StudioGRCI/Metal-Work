@@ -396,4 +396,5 @@ export async function relojDelBanco(hora = null, pagina = null) {
 export async function cerrar() {
   await navegador?.close()
   navegador = undefined
+  conBarras = false
 }
