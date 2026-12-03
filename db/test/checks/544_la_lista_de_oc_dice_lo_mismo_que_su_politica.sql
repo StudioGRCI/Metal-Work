@@ -1,7 +1,10 @@
 -- La lista de órdenes de compra deja ver a cada puesto lo mismo que la política
 -- de la tabla (migración 20261203600000). ordenes_compra_listado corre como su
 -- dueño y dejaba ver todas las OC a quien tiene compras.crear: Administración
--- veía las OC de requerimiento que la política le esconde.
+-- veía las OC de requerimiento que la política le esconde. Lo mismo la bandeja
+-- de aprobación (compras_para_aprobar, documentos_por_aprobar) y los plazos y
+-- el recorrido de las OC (migración 20261203610000); quien aprueba sigue viendo
+-- todo lo que espera.
 --
 -- Cada paso con la cuenta del puesto (nunca como ADMIN) y `set local role
 -- authenticated`. Termina en rollback.
@@ -26,7 +29,7 @@ begin
 end $$;
 
 -- ------------------------------------------------------------------ armazón
--- Como dueño de las tablas, tres OC:
+-- Como dueño de las tablas, tres OC que esperan la aprobación de Gerencia:
 --   d1  directa
 --   r1  del circuito de requerimientos de material, para Producción (PRD)
 --   r2  del mismo circuito, para Maestranza (MTZ)
@@ -40,6 +43,8 @@ declare
   v_mat  uuid;
   v_prov uuid;
   v_ot   uuid;
+  v_det  uuid;
+  v_ing  uuid;
   r      record;
 begin
   insert into public.proveedores (numero_documento, razon_social) values ('20100055008', 'PROVEEDOR UNO 355')
@@ -64,14 +69,24 @@ begin
       values (current_setting('prueba.req_' || r.clave)::uuid, v_ot, r.area, current_setting('prueba.compras')::uuid);
     end if;
     insert into public.ordenes_compra_materiales (id, proveedor_id, proveedor, referencia, condicion_pago, dias_credito, moneda,
-                                                  origen, requerimiento_id, motivo, con_factura, creado_por, aprobacion)
+                                                  origen, requerimiento_id, motivo, con_factura, creado_por, aprobacion,
+                                                  recojo, recojo_pedido_en)
     values (current_setting('prueba.' || r.clave)::uuid, v_prov, 'PROVEEDOR UNO 355', 'QA544-' || r.clave, 'CONTADO', 0, 'PEN',
             case when r.area is null then 'DIRECTA' else 'REQUERIMIENTO' end,
             nullif(current_setting('prueba.req_' || r.clave), '')::uuid,
-            'Reposición de prueba 544', true, current_setting('prueba.compras')::uuid, 'NO_REQUERIDA');
+            'Reposición de prueba 544', true, current_setting('prueba.compras')::uuid, 'POR_APROBAR',
+            'POR_RECOGER', now());
     -- La lista filtra por el requerimiento de la cabecera; la línea solo da el monto.
     insert into public.orden_compra_material_detalles (orden_compra_id, cantidad, precio_unitario, material_id)
-    values (current_setting('prueba.' || r.clave)::uuid, 1, 10.00, v_mat);
+    values (current_setting('prueba.' || r.clave)::uuid, 1, 10.00, v_mat) returning id into v_det;
+    -- Llegó y se devolvió al proveedor para que la reponga: sale en «Devuelto al proveedor».
+    insert into public.movimientos_materiales (id, tipo, origen, orden_compra_detalle_id, material_id, cantidad, documento_referencia, registrado_por)
+    values (gen_random_uuid(), 'INGRESO', 'COMPRA', v_det, v_mat, 1, 'GR-544-' || r.clave,
+            current_setting('prueba.almacen')::uuid) returning id into v_ing;
+    insert into public.movimientos_materiales (id, tipo, origen, orden_compra_detalle_id, material_id, cantidad, documento_referencia, registrado_por,
+                                               devuelve_ingreso, se_repone, motivo_devolucion)
+    values (gen_random_uuid(), 'DEVOLUCION_PROVEEDOR', 'DEVOLUCION_PROVEEDOR', v_det, v_mat, 1, 'GR-544-' || r.clave,
+            current_setting('prueba.almacen')::uuid, v_ing, true, 'Llegó doblado, el proveedor lo repone');
   end loop;
 end $$;
 set local session_replication_role = origin;
@@ -84,6 +99,12 @@ declare
   v_puesto text;
   v_lista  text;
   v_tabla  text;
+  v_bandeja    text;
+  v_documentos text;
+  v_plazos     text;
+  v_recorrido  text;
+  v_devueltas  text;
+  v_recojos    text;
   v_ids    uuid[] := array[current_setting('prueba.d1')::uuid, current_setting('prueba.r1')::uuid,
                            current_setting('prueba.r2')::uuid];
 begin
@@ -94,9 +115,37 @@ begin
       from public.ordenes_compra_listado() where id = any (v_ids);
     select string_agg(referencia, ',' order by referencia) into v_tabla
       from public.ordenes_compra_materiales where id = any (v_ids);
+    select string_agg(referencia, ',' order by referencia) into v_bandeja
+      from public.compras_para_aprobar() where id = any (v_ids);
+    select string_agg(referencia, ',' order by referencia) into v_documentos
+      from public.documentos_por_aprobar() where tipo = 'OC' and id = any (v_ids);
+    select string_agg(c.referencia, ',' order by c.referencia) into v_plazos
+      from public.plazos_de_compras(v_ids) p join public.ordenes_compra_materiales c on c.id = p.documento;
+    select string_agg(c.referencia, ',' order by c.referencia) into v_recorrido
+      from (select distinct documento from public.recorrido_de_ordenes_compra(v_ids)) x
+      join public.ordenes_compra_materiales c on c.id = x.documento;
+    -- «Devuelto al proveedor» lo piden Almacén (almacen.ver) y quien compra (compras.crear).
+    v_devueltas := null;
+    if public.tiene_permiso('almacen.ver') or public.tiene_permiso('compras.crear') then
+      select string_agg(c.referencia, ',' order by c.referencia) into v_devueltas
+        from public.ordenes_compra_materiales c
+       where c.id = any (v_ids)
+         and c.id in (select orden_compra_id from public.devoluciones_por_reponer());
+    end if;
     reset role;
     perform test.afirmar(v_lista is not distinct from v_tabla,
       format('%s: la lista da %s y la tabla deja leer %s', v_puesto, coalesce(v_lista, 'nada'), coalesce(v_tabla, 'nada')));
+    perform test.afirmar(v_bandeja is not distinct from v_tabla and v_documentos is not distinct from v_tabla,
+      format('%s: la bandeja de aprobación da %s / %s y la tabla deja leer %s', v_puesto,
+             coalesce(v_bandeja, 'nada'), coalesce(v_documentos, 'nada'), coalesce(v_tabla, 'nada')));
+    perform test.afirmar(v_plazos is not distinct from v_tabla and v_recorrido is not distinct from v_tabla,
+      format('%s: los plazos dan %s, el recorrido %s y la tabla deja leer %s', v_puesto,
+             coalesce(v_plazos, 'nada'), coalesce(v_recorrido, 'nada'), coalesce(v_tabla, 'nada')));
+    if v_puesto in ('administracion', 'compras', 'gerente', 'almacen', 'conta') then
+      perform test.afirmar(v_devueltas is not distinct from v_tabla,
+        format('%s: lo devuelto al proveedor da %s y la tabla deja leer %s', v_puesto,
+               coalesce(v_devueltas, 'nada'), coalesce(v_tabla, 'nada')));
+    end if;
   end loop;
 end $$;
 
@@ -116,6 +165,13 @@ begin
   reset role;
   perform test.afirmar(v_ve = 'QA544-d1',
     format('Administración ve en la lista solo la directa, no las de requerimiento (vio %s)', coalesce(v_ve, 'nada')));
+  perform test.como_usuario(current_setting('prueba.administracion')::uuid);
+  set local role authenticated;
+  select string_agg(referencia, ',' order by referencia) into v_ve
+    from public.compras_para_aprobar() where referencia like 'QA544-%';
+  reset role;
+  perform test.afirmar(v_ve = 'QA544-d1',
+    format('y en la bandeja de aprobación, solo la directa (vio %s)', coalesce(v_ve, 'nada')));
 
   -- Logística, Tesorería y Gerencia siguen viendo todas.
   foreach v_ve in array array['compras', 'teso', 'gerente'] loop
@@ -132,6 +188,50 @@ begin
   perform test.debe_fallar('select * from public.ordenes_compra_listado()', 'Supervisión no entra a la lista de OC',
     'No tienes permiso para ver las órdenes de compra');
   reset role;
+end $$;
+
+-- ------------------------------------- Quien aprueba sigue viendo lo que espera
+do $$
+begin
+  -- Quien aprueba ve todo lo que espera, aunque no leyera requerimientos: se le
+  -- quita a Gerencia el permiso de Tesorería y el de requerimientos, solo aquí.
+  delete from public.roles_permisos rp using public.roles r
+   where r.id = rp.rol_id and r.codigo = 'GERENTE'
+     and rp.permiso_codigo in ('tesoreria.ver_documentos', 'requerimientos.ver', 'adquisiciones.ver');
+  perform test.como_usuario(current_setting('prueba.gerente')::uuid);
+  set local role authenticated;
+  perform test.afirmar(public.es_aprobador_compras() and not public.tiene_permiso('requerimientos.ver'),
+    'Gerencia aprueba las compras (sin requerimientos.ver en esta prueba)');
+  perform test.afirmar((select count(*) from public.compras_para_aprobar() where referencia like 'QA544-%') = 3
+                       and (select count(*) from public.documentos_por_aprobar() where referencia like 'QA544-%') = 3,
+    'quien aprueba ve en la bandeja las tres OC que esperan su visto');
+  reset role;
+end $$;
+
+-- --------------------------------------------- Los recojos: el conductor, todos
+do $$
+declare
+  v_ve text;
+  v_conductor uuid := test.crear_usuario('Conductor', 'Check 544', 'conductor544@demo.pe', 'CONDUCTOR',
+                                         (select id from public.sedes where codigo = 'QA544'));
+begin
+  perform test.como_usuario(current_setting('prueba.administracion')::uuid);
+  set local role authenticated;
+  select string_agg(referencia, ',' order by referencia) into v_ve
+    from public.compras_para_recojo() where referencia like 'QA544-%';
+  reset role;
+  perform test.afirmar(v_ve = 'QA544-d1',
+    format('Administración ve en los recojos solo la directa (vio %s)', coalesce(v_ve, 'nada')));
+
+  perform test.como_usuario(v_conductor);
+  set local role authenticated;
+  perform test.afirmar(public.tiene_permiso('compras.recojo') and not public.tiene_permiso('compras.ver'),
+    'el conductor recoge sin leer las compras');
+  select string_agg(referencia, ',' order by referencia) into v_ve
+    from public.compras_para_recojo() where referencia like 'QA544-%';
+  reset role;
+  perform test.afirmar(v_ve = 'QA544-d1,QA544-r1,QA544-r2',
+    format('el conductor sigue viendo todo lo que tiene que recoger (vio %s)', coalesce(v_ve, 'nada')));
 end $$;
 
 rollback;

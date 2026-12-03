@@ -1,14 +1,15 @@
 /**
- * La lista de órdenes de compra deja ver a cada puesto lo mismo que la política
- * de la tabla (migración 20261203600000), mirando la pantalla con su cuenta
- * (nunca ADMIN):
+ * La lista de órdenes de compra y la bandeja de aprobación dejan ver a cada
+ * puesto lo mismo que la política de la tabla (migraciones 20261203600000 y
+ * 20261203610000), mirando la pantalla con su cuenta (nunca ADMIN):
  *
  *   1. Siembra, sin disparadores, una OC del circuito antiguo de requerimientos
  *      de material (con `requerimiento_id`, referencia COT-RQ-ANTIGUO-544), que
- *      ya no nace desde la pantalla pero puede estar en la base.
+ *      ya no nace desde la pantalla pero puede estar en la base. Espera la
+ *      aprobación de Gerencia.
  *   2. Administración (compras.crear para sus RQA, sin requerimientos.ver) abre
- *      Logística › Órdenes de compra: ve las directas y no esa OC.
- *   3. Logística y Gerencia la ven.
+ *      Órdenes de compra y Aprobación de compras: no ve esa OC en ninguna.
+ *   3. Logística la ve en Órdenes de compra, y Gerencia, que la aprueba, en las dos.
  *   4. Captura cada pantalla en el monitor (1440) y en el teléfono (390), y al
  *      final quita la OC sembrada.
  *
@@ -66,7 +67,7 @@ const [sembrada] = await consulta(`
        c as (insert into public.ordenes_compra_materiales
                (proveedor_id, proveedor, referencia, condicion_pago, dias_credito, moneda, origen,
                 requerimiento_id, con_factura, creado_por, aprobacion)
-             select p.id, p.razon_social, $1, 'CONTADO', 0, 'PEN', 'REQUERIMIENTO', rq.id, true, comprador.id, 'NO_REQUERIDA'
+             select p.id, p.razon_social, $1, 'CONTADO', 0, 'PEN', 'REQUERIMIENTO', rq.id, true, comprador.id, 'POR_APROBAR'
                from p, rq, comprador returning id, requerimiento_id)
   select c.id, c.requerimiento_id from c`, [REFERENCIA])
 await base.query(
@@ -76,9 +77,9 @@ await base.query(
 )
 await base.query('commit')
 
-const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+let navegador
 
-async function mirar(puesto, ancho) {
+async function mirar(puesto, ancho, ruta, nombre) {
   const viewport = ancho < 500 ? { width: 390, height: 844 } : { width: 1440, height: 900 }
   const contexto = await navegador.newContext({
     viewport, deviceScaleFactor: 2, isMobile: ancho < 500, hasTouch: ancho < 500, timezoneId: 'America/Lima',
@@ -96,29 +97,36 @@ async function mirar(puesto, ancho) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${puesto}`)
-  await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
   await pagina.locator('h1').first().waitFor({ timeout: 30000 })
   const titulo = (await pagina.locator('h1').first().innerText()).trim()
   const texto = await pagina.locator('main').innerText()
-  await pagina.screenshot({ path: join(CAPTURAS, `${ANTES ? 'antes' : 'ahora'}-ordenes-${puesto}-${ancho}.png`), fullPage: false })
+  await pagina.screenshot({ path: join(CAPTURAS, `${ANTES ? 'antes' : 'ahora'}-${nombre}-${puesto}-${ancho}.png`), fullPage: false })
   await contexto.close()
   return { titulo, ve: texto.includes(REFERENCIA), errores, url: pagina.url() }
 }
 
 try {
-  // Cuántas OC deja leer la tabla a cada uno: la pantalla no puede mostrar más.
-  for (const [puesto, debeVer] of [['administracion', false], ['logistica', true], ['gerencia', true]]) {
+  navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+  const casos = [
+    ['administracion', '/compras/ordenes', 'ordenes', false],
+    ['administracion', '/compras/aprobacion', 'aprobacion', false],
+    ['logistica', '/compras/ordenes', 'ordenes', true],
+    ['gerencia', '/compras/ordenes', 'ordenes', true],
+    ['gerencia', '/compras/aprobacion', 'aprobacion', true],
+  ]
+  for (const [puesto, ruta, nombre, debeVer] of casos) {
     for (const ancho of [1440, 390]) {
-      const r = await mirar(puesto, ancho)
-      console.log(`  · ${puesto} ${ancho}: «${r.titulo}», ${r.ve ? 've' : 'no ve'} ${REFERENCIA}`)
+      const r = await mirar(puesto, ancho, ruta, nombre)
+      console.log(`  · ${puesto} ${ruta} ${ancho}: «${r.titulo}», ${r.ve ? 've' : 'no ve'} ${REFERENCIA}`)
       if (ANTES) continue
-      comprobar(r.titulo.length > 0 && !r.url.includes('sin-permiso'), `${puesto} (${ancho}) abre Órdenes de compra`)
-      comprobar(r.ve === debeVer, `${puesto} (${ancho}) ${debeVer ? 've' : 'no ve'} la OC del circuito antiguo de requerimientos`)
-      comprobar(r.errores.length === 0, `${puesto} (${ancho}) sin errores de consola${r.errores.length ? ': ' + r.errores[0] : ''}`)
+      comprobar(r.titulo.length > 0 && !r.url.includes('sin-permiso'), `${puesto} (${ancho}) abre ${ruta}`)
+      comprobar(r.ve === debeVer, `${puesto} (${ancho}) ${debeVer ? 've' : 'no ve'} en ${ruta} la OC del circuito antiguo de requerimientos`)
+      comprobar(r.errores.length === 0, `${puesto} ${ruta} (${ancho}) sin errores de consola${r.errores.length ? ': ' + r.errores[0] : ''}`)
     }
   }
 } finally {
-  await navegador.close()
+  await navegador?.close()
   // Lo sembrado se quita: es solo del banco local.
   await base.query('begin')
   await base.query('set local session_replication_role = replica')

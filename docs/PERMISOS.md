@@ -136,8 +136,14 @@ con los roles reales en la base local (check 349) y en producción con las cuent
 | Ver cuánto se entregó ya de cada insumo y cuánto llegó de su compra (la barra de cada insumo en `/requerimientos`) | Quien ve los requerimientos, aunque no lea el kardex (Supervisión) | `entregado_de_requerimientos(ids)`, migración `20261020191000`: solo cantidades, la entregada de cada línea (salidas menos sus devoluciones) y la que entró al kardex por la línea de su OC (repartida en el orden de los RQ cuando la línea junta varios), sin precio, proveedor ni quién recibió (check 420, corrido el 2026-10-20 en la base local con el rol real) |
 | Elegir el código interno de una lista, con su unidad (requerimiento, caja diaria, costeo de horas, observaciones de RR. HH., OC directa, OC desde los materiales de una OT, orden de servicio, subcontrato, salida del almacén sin RQ; el reporte diario la toma cuando entre su rediseño) | `requerimientos.emitir`, `requerimientos.administracion`, `tesoreria.caja`, `rrhh.personal`, `reporte_diario.registrar`, `compras.crear`, `subcontratos.gestionar` y, desde la migración `20261021131000`, `almacen.despachar` (Almacén, en la salida del kardex sin RQ): los que piden esos formularios. El check 420 prueba cada uno solo con su rol real (corrido el 2026-10-21 en la base local). La portería no: no registra nada con código interno | `codigos_internos_para_elegir()`, migración `20261020190000`: el código, la placa y marca de su unidad, si Gerencia cerró su costeo (sin montos) y si es de una unidad del padrón. Muestra la placa y la marca a quien no lee Unidades ni la portería, a propósito: es lo que se busca. El de costeo cerrado no se ofrece; escrito, el campo avisa. Lo que no está en la lista no se envía sin confirmar «usa … como código nuevo», y la variante casi igual (O y cero, guion y barra) se avisa diciendo cuál es la del padrón (check 420, corrido el 2026-10-20 en la base local con el rol real) |
 
-Con `compras.ver` la administradora ve todas las OC y la bandeja de aprobación
-en lectura; con `compras.crear` también le llegan los avisos de compra.
+Con `compras.ver` la administradora ve las OC directas (las de sus RQA y las de
+Logística) y la bandeja de aprobación en lectura; con `compras.crear` también le
+llegan los avisos de compra. Las OC del circuito de requerimientos de material
+(con `requerimiento_id`) no las ve, porque no tiene `requerimientos.ver` ni
+`adquisiciones.ver`: la lista de OC, la bandeja de aprobación, los plazos y el
+recorrido dicen lo mismo que la política de la tabla (migraciones
+`20261203600000` y `20261203610000`, `puede_ver_compra`, check 544). Quien
+aprueba (`es_aprobador_compras`) ve en la bandeja todo lo que espera su visto.
 
 ## Los cuatro almacenes y la salida por requerimiento
 
