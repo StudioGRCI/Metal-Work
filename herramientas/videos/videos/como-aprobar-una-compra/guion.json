@@ -1,0 +1,106 @@
+{
+  "id": "como-aprobar-una-compra",
+  "tarea": "Cómo aprobar una compra",
+  "puesto": "Gerencia",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Aprobación de compras, orden de compra, orden de servicio, Gerencia, Logística, Almacén, requerimiento, proveedor, IGV, Aprobar, Rechazar.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Aprueba cada compra **sabiendo qué es y para qué**",
+      "frases": ["Aprueba cada compra sabiendo qué es, cuánto cuesta y para qué."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Firmabas la orden en papel", "No veías si ya había en almacén"],
+      "ahora": { "captura": "04-insumo", "resalte": ["insumo", "almacen"], "puntos": ["Todo en una sola pantalla", "Ves lo que ya hay en almacén"] },
+      "frases": [
+        "Antes, firmabas la orden en papel, sin saber si ese material ya estaba en almacén.",
+        "Ahora ves todo en una sola pantalla, incluso lo que ya hay en almacén."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Aprobación de compras»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "titulo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Aprobación de compras.",
+        "Ahí están las compras y los servicios que esperan tu decisión."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee qué es y para qué",
+      "tomas": [
+        { "captura": "02-compra", "resalte": "orden" },
+        { "captura": "02-compra", "resalte": "motivo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Cada tarjeta dice quién es el proveedor y para qué es la compra.",
+        "Si no viene de un requerimiento, dice por qué."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa el monto y el pago",
+      "tomas": [{ "captura": "03-monto", "resalte": ["monto", "pago"] }],
+      "frases": [
+        "Revisa cuánto cuesta y cómo se paga.",
+        "El monto va sin IGV, y debajo está el total."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira lo que ya hay en almacén",
+      "tomas": [
+        { "captura": "04-insumo", "resalte": "insumo" },
+        { "captura": "04-insumo", "resalte": "almacen", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Mira qué se compra, cuánto y a qué precio.",
+        "Debajo dice cuánto hay en almacén, así no se compra de más."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Aprobar» o «Rechazar»",
+      "tomas": [
+        { "captura": "05-botones", "resalte": "aprobar" },
+        { "captura": "05-botones", "resalte": "rechazar", "desdeFrase": 1 },
+        { "captura": "06-aprobada", "resalte": ["fila", "estado"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Si está bien, toca Aprobar.",
+        "Si no, toca Rechazar y escribe el motivo, que le llega a Logística.",
+        "La compra aprobada pasa a Logística, que programa su recojo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Nada se compra sin tu visto bueno", "Queda quién aprobó y cuándo"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque nada se compra sin tu visto bueno,",
+        "y queda registrado quién aprobó y cuándo.",
+        "El sistema te guía; tú decides qué se compra."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Lee qué es y para qué", "Mira el monto y el almacén", "Aprueba o rechaza"],
+      "frases": [
+        "En resumen.",
+        "Uno: lee qué es y para qué.",
+        "Dos: mira el monto y lo que hay en almacén.",
+        "Tres: aprueba, o rechaza con su motivo."
+      ]
+    }
+  ]
+}

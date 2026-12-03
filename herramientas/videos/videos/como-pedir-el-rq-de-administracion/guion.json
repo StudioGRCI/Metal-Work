@@ -1,0 +1,99 @@
+{
+  "id": "como-pedir-el-rq-de-administracion",
+  "tarea": "Cómo pedir el RQ de Administración",
+  "puesto": "Administración",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. RQ, requerimiento, Administración, Almacén, oficina, insumo, catálogo, material nuevo.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Pide lo de la oficina **y mira en qué va**",
+      "frases": ["Pide lo que necesita la oficina y mira en qué va."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Los útiles se pedían de palabra", "Nadie sabía si ya estaban"],
+      "ahora": { "captura": "07-avance", "resalte": "etapas", "puntos": ["Queda registrado con su número", "Va directo a Almacén"] },
+      "frases": [
+        "Antes, los útiles de oficina se pedían de palabra, y nadie sabía si ya estaban.",
+        "Ahora el pedido queda registrado con su número, y va directo a Almacén."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Nuevo requerimiento de Administración»",
+      "tomas": [{ "captura": "01-entrada", "resalte": "nuevo" }],
+      "frases": [
+        "Entra a Requerimientos y toca Nuevo requerimiento de Administración.",
+        "Este pedido no pasa por la validación de Requerimientos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el área y a qué se carga",
+      "tomas": [{ "captura": "02-area", "resalte": ["area", "cargo", "codigo"] }],
+      "frases": [
+        "Elige el área que lo necesita.",
+        "Luego elige a qué se carga: a un código interno, o a todos los códigos activos.",
+        "Para la oficina, el código es OFICINA."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe para qué lo necesitan",
+      "tomas": [{ "captura": "03-justificacion", "resalte": "justificacion" }],
+      "frases": [
+        "Escribe para qué lo necesitan.",
+        "Así Almacén entiende el pedido sin tener que llamar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pide el material, aunque sea nuevo",
+      "tomas": [{ "captura": "04-material-nuevo", "resalte": ["descripcion", "categoria"] }],
+      "frases": [
+        "Elige el insumo del catálogo de Almacén.",
+        "Si no está, pídelo como material nuevo, con su nombre y su categoría.",
+        "Almacén lo da de alta al revisarlo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Registra y mira en qué va",
+      "tomas": [
+        { "captura": "05-registrar", "resalte": "registrar" },
+        { "captura": "06-registrado", "resalte": "aviso", "desdeFrase": 1 },
+        { "captura": "07-avance", "resalte": "etapas", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Toca Registrar y mandar a Almacén.",
+        "El sistema le pone su número, y Almacén ya puede revisar el stock.",
+        "Lo que Almacén no tenga, lo compra Administración."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Cada pedido tiene su número", "Sabes en qué paso va"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada pedido tiene su número,",
+        "y siempre sabes en qué paso va.",
+        "El sistema te guía; tú decides qué pedir."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Nuevo requerimiento de Administración", "Área, código e insumos", "Registra y sigue su avance"],
+      "frases": [
+        "En resumen.",
+        "Uno: toca Nuevo requerimiento de Administración.",
+        "Dos: elige el área, el código y los insumos.",
+        "Tres: registra y sigue su avance."
+      ]
+    }
+  ]
+}

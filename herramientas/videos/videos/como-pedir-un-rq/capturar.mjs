@@ -4,41 +4,44 @@
  *
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-pedir-un-rq/capturar.mjs horizontal
  *
- * Antes, el banco recién preparado y con las unidades de prueba:
+ * Sobre un banco recién preparado: la demostración ya trae las unidades de Maestranza. No hace falta
+ * sembrar nada.
  *
- *   BANCO_CLAVE='…' ./herramientas/banco/preparar.sh
- *   psql -h /tmp -p 5433 -U postgres -d mw_demo -f herramientas/banco/sembrar-diseno-por-codigo.sql
- *
- * Registra un RQ de verdad en el banco (el supervisor lo pide, Almacén revisa
- * el stock fuera de cámara) para que la última pantalla muestre el avance real.
- * Cada formato registra el suyo: para que los dos salgan con el mismo número,
- * rehacer el banco entre uno y otro.
+ * Desde el cambio del 2026-12-01, el pedido de un área no llega directo a Almacén: nace «En
+ * Requerimientos» y Requerimientos lo valida. La última pantalla muestra eso: el pedido registrado
+ * con su número y su paso «Validación» en marcha.
  */
-import { abrir, cerrar, entrar, formatoPedido } from '../../scripts/captura.mjs'
+import { abrir, cenido, cerrar, formatoPedido } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-const UNIDAD = 'SR-101'
-const JUSTIFICACION = 'Armado del chasis: se acabaron los electrodos y los discos del área.'
+const UNIDAD = 'FUL_CM_N3_10_26/43' // de los datos de demostración del banco
+const JUSTIFICACION = 'Armado de la tolva: se acabaron los electrodos y los discos del área.'
 const INSUMOS = [
   { busca: 'electrodo 7018', cantidad: '10' },
-  { busca: 'disco de corte', elige: 'DIS-CORTE', cantidad: '6' },
+  { busca: 'disco de corte', cantidad: '6' },
 ]
 
-const { pagina, ir, tomar } = await abrir({ video: import.meta.url, formato, cuenta: 'sup.mtz' })
+const { pagina, ir, tomar } = await abrir({
+  video: import.meta.url,
+  formato,
+  cuenta: 'sup.mtz',
+  // Los códigos del fondo se ven; los importes no hay en esta tarea, pero se tapan por si acaso.
+  // Las medidas de los materiales de las otras tarjetas («1.20 x 2.40 m», «5/8"») las lee la revisión como importes.
+  tapar: (p) =>
+    p.locator('main :is(.tabular, :not(:has(*))):not([data-cierre] *)').filter({ hasText: /S\/\s*-?\d|\d\.\d\d x|\d\/\d"/ }),
+})
 
-// 1. Por dónde se entra. En el monitor, el menú; en el teléfono, la pestaña.
+// 1. Por dónde se entra: RQ por unidad.
 await ir('/requerimientos')
 await tomar('01-entrada', {
-  entrada:
-    formato === 'horizontal'
-      ? pagina.locator('nav[aria-label="Menú principal"]').getByRole('link', { name: 'RQ por unidad' })
-      : pagina.locator('main').getByRole('link', { name: /^Por unidad/ }),
+  entrada: pagina.locator('nav[aria-label="Menú principal"]').getByRole('link', { name: 'RQ por unidad' }),
 })
 
 // 2. La unidad y su botón.
 await ir('/requerimientos/unidades')
 const nuevo = pagina.getByRole('button', { name: `Nuevo RQ para ${UNIDAD}` })
-await tomar('02-unidad', { nuevo })
+await nuevo.waitFor()
+await tomar('02-unidad', { unidad: cenido(pagina.getByText(UNIDAD, { exact: true }).first()), nuevo })
 
 // 3. El formulario con el código ya puesto y la justificación.
 await nuevo.click()
@@ -67,12 +70,13 @@ await tomar('05-cantidad', { cantidad: cantidad(0), insumo: insumo(0) })
 await ventana.getByRole('button', { name: 'Agregar insumo' }).click()
 await insumo(1).click()
 await pagina.keyboard.type(INSUMOS[1].busca, { delay: 15 })
-await lista.locator('[role="option"]', { hasText: INSUMOS[1].elige }).first().click()
+await lista.locator('[role="option"]').first().waitFor()
+await lista.locator('[role="option"]').first().click()
 await cantidad(1).fill(INSUMOS[1].cantidad)
 await cantidad(1).blur()
 
-// 5. Registrar.
-const registrar = ventana.getByRole('button', { name: 'Registrar y mandar a Almacén' })
+// 5. Registrar: va a Requerimientos.
+const registrar = ventana.getByRole('button', { name: 'Registrar y mandar a Requerimientos' })
 await tomar('06-registrar', { registrar })
 await registrar.click()
 const aviso = pagina.locator('[role="status"]').filter({ hasText: /RQ-\d{4}-\d{4}/ }).first()
@@ -81,28 +85,15 @@ const numero = (await aviso.innerText()).match(/RQ-\d{4}-\d{4}/)[0]
 await ventana.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
 await tomar('07-registrado', { aviso })
 
-// Fuera de cámara, Almacén revisa el stock: tiene los electrodos y no los discos.
-{
-  const almacen = await entrar('almacen')
-  await almacen.ir('/requerimientos/atencion')
-  await almacen.pagina.locator('tbody tr', { hasText: numero }).getByRole('button', { name: 'Revisar stock' }).click()
-  const revision = almacen.pagina.locator('[role="dialog"]')
-  await revision.waitFor()
-  await revision.locator('input[type="number"]').nth(0).fill(INSUMOS[0].cantidad)
-  await revision.locator('input[type="number"]').nth(1).fill('0')
-  await revision.getByRole('button', { name: 'Guardar la revisión' }).click()
-  await revision.waitFor({ state: 'detached', timeout: 20000 })
-  await almacen.contexto.close()
-}
-
-// 6. Cómo va: la tarjeta del RQ con la barra de cada insumo.
+// 6. Cómo va: la tarjeta del RQ, parada en «Validación».
 await ir('/requerimientos')
 const tarjeta = pagina.locator(`[data-rq="${numero}"]`)
+await tarjeta.waitFor()
 const etapas = tarjeta.locator('ol[aria-label^="En qué va"]')
 await tomar(
   '08-avance',
-  { etapas, verde: tarjeta.locator('[data-insumo="1"]'), ambar: tarjeta.locator('[data-insumo="2"]') },
-  { arriba: formato === 'horizontal' ? tarjeta : etapas },
+  { etapas, estado: cenido(tarjeta.getByText('En Requerimientos', { exact: true }).first()) },
+  { arriba: tarjeta },
 )
 
 await cerrar()

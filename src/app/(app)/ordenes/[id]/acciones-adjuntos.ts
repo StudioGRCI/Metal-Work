@@ -44,7 +44,10 @@ export async function registrarAdjunto(_previo: unknown, datos: FormData): Promi
   }
   const v = analisis.data
 
-  if (!puede(perfil, PUEDEN[v.tipo])) {
+  // La Supervisión de área consulta la OT (2026-12-02) pero no la arma: tiene
+  // `produccion.actividades` por su trabajo, que esta lista también acepta, y la
+  // base ya le rechaza la subida (migración 20261202110000). Se dice acá, claro.
+  if (perfil.rol.codigo === 'SUPERVISOR' || !puede(perfil, PUEDEN[v.tipo])) {
     return { ok: false, error: 'No tienes permiso para subir archivos a la orden.' }
   }
 

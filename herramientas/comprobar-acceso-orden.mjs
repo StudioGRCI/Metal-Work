@@ -19,5 +19,12 @@ assert.ok(taller.includes('ficha') && taller.includes('etapas'))
 const diseno = seccionesDeOrden(perfil('DISENO', ['ordenes.ver','diseno.planos','produccion.ver']))
 assert.ok(diseno.includes('planos') && diseno.includes('actividades'))
 assert.ok(seccionesDeOrden(perfil('CALIDAD', ['ordenes.ver'])).includes('planos'))
+// La Supervisión de área consulta la OT desde el 2026-12-02: resumen, expediente y planos, sin costos ni tareas.
+assert.deepEqual(
+  seccionesDeOrden(perfil('SUPERVISOR', ['ordenes.ver','ordenes.listar','produccion.ver','produccion.actividades','produccion.registrar','costos.registrar_gasto'])),
+  ['resumen','expediente','planos'])
+// Sin el permiso de la base no entra ni de consulta, y Almacén, Requerimientos y Supervisión general siguen sin OT.
+assert.deepEqual(seccionesDeOrden(perfil('SUPERVISOR', ['produccion.ver'])), [])
+for (const puesto of ['ALMACENERO', 'REQUERIMIENTOS', 'SUPERVISOR_GENERAL']) assert.deepEqual(seccionesDeOrden(perfil(puesto, ['ordenes.ver'])), [], puesto)
 assert.equal(seccionesDeOrden(perfil('ADMIN', [])).length, 11)
 console.log('Accesos de OT: Ventas, Administración, Operario, Diseño, Calidad, Admin y sin permiso comprobados')

@@ -412,7 +412,7 @@ async function VistaEtapas({ codigo }: { codigo: string }) {
   )
 }
 
-/** Los DXF del código para el corte: Diseño los sube; Maestranza y Producción los descargan. */
+/** Los DXF del código para el corte: Diseño los sube; Maestranza los descarga. */
 async function VistaDxf({ codigo }: { codigo: string }) {
   const [archivos, lecturas] = await Promise.all([dxfDeCodigo(codigo), lecturasDe(codigo)])
   return (
@@ -420,7 +420,7 @@ async function VistaDxf({ codigo }: { codigo: string }) {
       <Tarjeta>
         <TarjetaCabecera
           titulo="Cargar DXF"
-          ayuda="Los .dxf para el corte en plasma, varios a la vez, o comprimidos. Solo los ven Diseño, Maestranza y Producción; a sus supervisores les llega un aviso por envío."
+          ayuda="Los .dxf para el corte en plasma, varios a la vez, o comprimidos. Solo los ven Diseño y Maestranza; a su supervisor le llega un aviso por envío."
         />
         <TarjetaCuerpo>
           <CargarDxf codigo={codigo} />
@@ -430,7 +430,7 @@ async function VistaDxf({ codigo }: { codigo: string }) {
       <Tarjeta>
         <TarjetaCabecera
           titulo="DXF del código"
-          ayuda={`Lo que descargan Maestranza, para cortar, y Producción, con quién de Diseño subió cada envío y si cada área leyó su aviso. Si uno o un envío entero se subió por error, quítalo: queda en el historial.${QUE_DICE_EL_AVISO}`}
+          ayuda={`Lo que descarga Maestranza para cortar, con quién de Diseño subió cada envío y si Maestranza leyó su aviso. Si uno o un envío entero se subió por error, quítalo: queda en el historial.${QUE_DICE_EL_AVISO}`}
         />
         <TarjetaCuerpo className="space-y-3">
           {lecturas === null && archivos.length > 0 && <NoSeLeyoQuienLeyo />}

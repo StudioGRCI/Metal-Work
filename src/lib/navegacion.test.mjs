@@ -289,3 +289,16 @@ test('el colaborador de Diseño carga la lista de materiales y consulta el catá
   // El supervisor sigue entrando a su Gestión de materiales con `diseno.codigos`.
   assert.ok(rutas(menuDe(['diseno.codigos', 'diseno.planos'], false, 'DISENO')).includes('/diseno/materiales'))
 })
+
+test('las órdenes de trabajo: la Supervisión de área las consulta en un grupo propio; Almacén y Requerimientos no', () => {
+  const menu = (rol, permisos) => menuDe(permisos, false, rol)
+  const supervisor = menu('SUPERVISOR', ['reporte_diario.registrar', 'codigos_internos.area', 'ordenes.listar', 'ordenes.ver'])
+  const consultas = supervisor.find((g) => g.titulo === 'Consultas')
+  assert.deepEqual(consultas?.items.map((i) => i.ruta), ['/ordenes'], 'las OT, al final, en «Consultas»')
+  assert.equal(consultas?.pliegue, 'plegado', 'es un grupo de consulta: nace plegado')
+  // Sin el permiso de la base, la entrada desaparece en vez de llevar a «Sin permiso».
+  assert.ok(!rutas(menu('SUPERVISOR', ['reporte_diario.registrar', 'codigos_internos.area'])).includes('/ordenes'))
+  for (const puesto of ['ALMACENERO', 'REQUERIMIENTOS']) {
+    assert.ok(!rutas(menu(puesto, ['almacen.ver', 'requerimientos.ver'])).includes('/ordenes'), puesto)
+  }
+})

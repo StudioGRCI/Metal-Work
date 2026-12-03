@@ -1,0 +1,110 @@
+{
+  "id": "como-poner-precio-a-un-material-que-nunca-se-compro",
+  "tarea": "Cómo poner precio a un material que nunca se compró",
+  "puesto": "Logística",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Valorización del almacén, Logística, almacén, costeo, saldo, proforma, factura, orden de compra, Sin precio, Fijar precio.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Haz que el almacén **valga lo que de verdad vale**",
+      "frases": ["Haz que el almacén valga lo que de verdad vale."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El material sin compra valía cero", "El costeo salía incompleto"],
+      "ahora": { "captura": "06-fijado", "resalte": ["precio", "valor"], "puntos": ["Cada material tiene su precio", "El costeo sale completo"] },
+      "frases": [
+        "Antes, el material que nunca se compró por el sistema valía cero, y el costeo salía incompleto.",
+        "Ahora cada material tiene su precio, y el costeo sale completo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Valorización del almacén»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": ["sinPrecio", "valorAlmacen"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Valorización del almacén.",
+        "Arriba ves cuántos materiales tienen saldo pero no tienen precio, y por eso no cuentan en el valor."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Sin precio»",
+      "tomas": [
+        { "captura": "02-sin-precio", "resalte": "pestana" },
+        { "captura": "02-sin-precio", "resalte": ["material", "saldo"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Abre Sin precio.",
+        "Son cascos, guantes y saldos que nunca pasaron por una orden de compra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Fijar precio»",
+      "tomas": [
+        { "captura": "03-fijar", "resalte": "fijar" },
+        { "captura": "04-precio", "resalte": ["precio", "moneda"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Fijar precio.",
+        "Pon el precio por unidad y su moneda."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe de dónde sale el precio",
+      "tomas": [
+        { "captura": "05-origen", "resalte": "origen" },
+        { "captura": "05-origen", "resalte": "guardar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Escribe de dónde sale: una proforma, una factura o el precio de mercado.",
+        "Así cualquiera puede revisar ese precio después.",
+        "Y toca Fijar precio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El material ya tiene valor",
+      "tomas": [
+        { "captura": "06-fijado", "resalte": ["precio", "origen"] },
+        { "captura": "06-fijado", "resalte": "valor", "desdeFrase": 1 },
+        { "captura": "06-fijado", "resalte": "valorAlmacen", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "El material ya tiene precio, y dice que lo puso Logística.",
+        "El sistema calcula cuánto vale su saldo.",
+        "Ese valor se suma al del almacén, que ahora sí cuenta este material."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Un casco también es costo de la unidad", "Lo que ya salió conserva su costo"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque un casco o un guante también es costo de la unidad, y sin precio ese gasto no aparece.",
+        "El precio rige desde ahora: lo que ya salió del almacén conserva su costo.",
+        "El sistema te guía; tú decides el precio."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre «Sin precio»", "Pon el precio y la moneda", "Escribe de dónde sale"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Sin precio.",
+        "Dos: pon el precio y la moneda.",
+        "Tres: escribe de dónde sale."
+      ]
+    }
+  ]
+}

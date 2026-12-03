@@ -162,25 +162,22 @@ begin
     'Diseño no recibe el plano por el taller',
     'responsable del área destinataria');
 
-  -- Cada supervisor recibe la versión de su área, y solo la de su área.
+  -- Desde la 20261203100000 la Supervisión consulta la OT: no recibe ni revisa versiones
+  -- de plano desde ella (su recepción se marca en Planos y etapas, desde el código).
   perform test.como_usuario(current_setting('prueba.jefe')::uuid);
-  -- Desde la migración 20261016120000 el supervisor no lee la OT y la
-  -- recepción del plano exige verla. Como el check 317, la prueba le devuelve
-  -- `ordenes.ver` solo mientras dure para seguir cuidando el circuito.
-  insert into public.roles_permisos (rol_id, permiso_codigo)
-  select id, 'ordenes.ver' from public.roles where codigo = 'SUPERVISOR'
-  on conflict do nothing;
-  perform public.recibir_version_plano(v_version_mtz);
-  perform public.recibir_version_plano(v_version_mtz_p2);
+  perform test.debe_fallar(
+    format('select public.recibir_version_plano(%L)', v_version_mtz),
+    'la Supervisión no recibe versiones de plano desde la OT',
+    'Planos y etapas');
+  perform test.como_usuario(current_setting('prueba.prd')::uuid);
   perform test.debe_fallar(
     format('select public.recibir_version_plano(%L)', v_version_prd_p1),
-    'Maestranza no recibe por Producción',
-    'responsable del área destinataria');
-  perform test.como_usuario(current_setting('prueba.prd')::uuid);
-  perform public.recibir_version_plano(v_version_prd_p1);
-  perform public.recibir_version_plano(v_version_prd_p2);
-  delete from public.roles_permisos rp using public.roles ro
-   where ro.id = rp.rol_id and ro.codigo = 'SUPERVISOR' and rp.permiso_codigo = 'ordenes.ver';
+    'Producción tampoco',
+    'Planos y etapas');
+  -- Las recepciones que sí cuentan para el resumen (de antes del cierre) se siembran como dueño.
+  update public.ot_plano_versiones
+     set estado = 'RECIBIDO', recibido_por = current_setting('prueba.jefe')::uuid, recibido_en = now()
+   where id in (v_version_mtz, v_version_mtz_p2, v_version_prd_p1, v_version_prd_p2);
 
   perform test.afirmar(
     (select count(*) from public.ot_plano_versiones
@@ -227,11 +224,11 @@ set role authenticated;
 
 do $$
 begin
-  -- Desde la migración 20261016120000 Supervisión no lee la OT ni lo que
-  -- cuelga de ella: recibe el plano por su versión, no por la orden.
+  -- Desde la 20261202100000 la Supervisión consulta la OT y lo que cuelga de ella
+  -- (los planos), pero no reparte planos: eso es de Diseño.
   perform test.afirmar(
-    (select count(*) from public.ot_planos where orden_id = current_setting('prueba.ot')::uuid) = 0,
-    'Supervisión ya no lee los planos de la OT');
+    (select count(*) from public.ot_planos where orden_id = current_setting('prueba.ot')::uuid) > 0,
+    'Supervisión consulta los planos de la OT');
   begin
     insert into public.ot_planos (orden_id, numero_plano, nombre, peso_pct, integrante_diseno_id, etapa_id)
     values (current_setting('prueba.ot')::uuid, '9', 'INTRUSO', 0, current_setting('prueba.autor')::uuid,
