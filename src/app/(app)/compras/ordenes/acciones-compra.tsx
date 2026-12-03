@@ -194,7 +194,7 @@ function CorregirCompra({
   lineas: LineaParaCorregir[] | string | null
   alTerminar: () => void
 }) {
-  const [facturaElegida, setFactura] = useState(conFactura)
+  const [factura, setFactura] = useState(conFactura)
   const [codigo, setCodigo] = useState(codigoInterno ?? '')
   const [valores, setValores] = useState<Record<string, ValorDeLinea>>({})
   const { corregir, otra } = useCorreccion(id, corregirCompra)
@@ -209,11 +209,10 @@ function CorregirCompra({
   )
   const lista = Array.isArray(lineas) ? lineas : []
   // Lo que entró al almacén quedó en el kardex con su precio sin IGV. Si la OC
-  // pasara a «sin factura», la línea escrita con IGV quedaría con ese precio
-  // como final y ya no diría lo mismo que el kardex: la base lo rechaza
-  // (`fn_compra_sin_factura_precio_final`), y aquí no se ofrece.
-  const yaNoPasaASinFactura = conFactura && entregada && lista.some((l) => l.precio_con_igv !== null)
-  const factura = yaNoPasaASinFactura ? true : facturaElegida
+  // pasa a «sin factura», el IGV ya no se recupera: la base pasa la línea y su
+  // ingreso al precio con IGV (`fn_compra_sin_factura_precio_final`, migración
+  // 20261203520000), y aquí se dice antes de enviar.
+  const kardexAlPrecioFinal = conFactura && !factura && entregada && lista.some((l) => l.precio_con_igv !== null)
   // El precio se muestra como se escribió: con IGV si la línea lo guarda así.
   const inicial = (l: LineaParaCorregir): ValorDeLinea => ({
     cantidad: String(l.cantidad),
@@ -275,8 +274,8 @@ function CorregirCompra({
         ayuda={
           tieneComprobante
             ? 'El comprobante ya está adjunto: esto ya no se cambia.'
-            : yaNoPasaASinFactura
-              ? 'Ya llegó al almacén con precios con IGV: sigue con factura.'
+            : kardexAlPrecioFinal
+              ? 'Ya llegó al almacén: con boleta el IGV es costo, y el kardex pasa al precio con IGV.'
               : comprobantePedido(factura).pide
         }
         ayudaEnIcono={false}
@@ -285,7 +284,7 @@ function CorregirCompra({
           id={`corregir-factura-${id}`}
           value={factura ? 'true' : 'false'}
           onChange={(e) => setFactura(e.target.value === 'true')}
-          disabled={tieneComprobante || yaNoPasaASinFactura}
+          disabled={tieneComprobante}
         >
           <option value="true">Con factura</option>
           <option value="false">Sin factura</option>
@@ -298,7 +297,7 @@ function CorregirCompra({
           {factura
             ? `Precio unitario en ${moneda === 'USD' ? 'dólares' : 'soles'}, con IGV o sin IGV, como lo da el proveedor.`
             : `Precio unitario final, en ${moneda === 'USD' ? 'dólares' : 'soles'}: sin factura no hay IGV que separar.`}
-          {entregada && ' Lo que ya entró al almacén no cambia: quedó en el kardex con ese precio.'}
+          {entregada && !kardexAlPrecioFinal && ' Lo que ya entró al almacén no cambia: quedó en el kardex con ese precio.'}
         </p>
         {lineas === null && <p className="text-sm text-texto-suave">Leyendo las líneas…</p>}
         {typeof lineas === 'string' && (

@@ -367,10 +367,10 @@ try {
       await v.waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
     }
 
-    // La OC que ya llegó al almacén con precios escritos con IGV no se pasa a «sin factura»: lo
-    // recibido quedó en el kardex con su precio sin IGV. La base lo rechaza (check 543, con su
-    // ingreso de verdad); aquí se mira que la ventana no lo ofrezca. La llegada se marca a mano y
-    // sin disparadores, y se deshace: recoger, dejar y validar el ingreso no es lo que se prueba.
+    // La OC que ya llegó al almacén con precios escritos con IGV sí pasa a «sin factura» si el
+    // proveedor entrega boleta: la base pone la línea y su ingreso al precio con IGV (check 543,
+    // con su ingreso de verdad). Aquí se mira que la ventana lo ofrezca y diga qué pasa con el
+    // kardex antes de enviar. La llegada se marca a mano y sin disparadores, y se deshace.
     const llegada = async (valor) => {
       await consulta('begin')
       await consulta(`set local session_replication_role = replica`)
@@ -385,13 +385,29 @@ try {
       await v.waitFor()
       await v.locator('[id^="corregir-precio-"]').first().waitFor({ timeout: 20000 })
       const comprobante = v.locator('[id^="corregir-factura-"]')
+      const habilitado = !(await comprobante.isDisabled())
+      await comprobante.selectOption('false')
+      const aviso = 'Ya llegó al almacén: con boleta el IGV es costo, y el kardex pasa al precio con IGV.'
       comprobar(
-        (await comprobante.isDisabled()) && (await comprobante.inputValue()) === 'true' &&
-          (await v.getByText('Ya llegó al almacén con precios con IGV: sigue con factura.').isVisible()),
-        '[Corregir] la OC que ya llegó al almacén con precios con IGV no ofrece pasar a «sin factura», y dice por qué a la vista',
+        habilitado && (await v.getByText(aviso).waitFor({ timeout: 10000 }).then(() => true, () => false)),
+        '[Corregir] la OC que ya llegó al almacén con precios con IGV se puede pasar a boleta, y avisa que el kardex pasa al precio con IGV',
       )
+      await captura(v, 'corregir-a-boleta-1440.png').catch(() => {})
       await pagina.keyboard.press('Escape')
       await v.waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
+      // Lo mismo en el teléfono: el aviso se lee entero y nada se sale de costado.
+      const telefono = await entrar('logistica', TELEFONO)
+      const vt = telefono.pagina.locator(VENTANA)
+      await telefono.pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+      await telefono.pagina.locator(`button[aria-label="Corregir la compra ${oc.numero}"]:visible`).first().click()
+      await vt.waitFor()
+      await vt.locator('[id^="corregir-factura-"]').selectOption('false')
+      const seLee = await vt.getByText(aviso).waitFor({ timeout: 10000 }).then(() => true, () => false)
+      comprobar(seLee && (await vt.getByText('Lo que ya entró al almacén no cambia').count()) === 0,
+        '[Corregir] en el teléfono, el aviso de la boleta se lee, sin el «no cambia» que ya no es cierto')
+      await sinDesborde(telefono.pagina, '[Corregir a boleta] teléfono')
+      await captura(vt, 'corregir-a-boleta-390.png').catch(() => {})
+      await telefono.contexto.close()
     } finally {
       await llegada('null')
     }

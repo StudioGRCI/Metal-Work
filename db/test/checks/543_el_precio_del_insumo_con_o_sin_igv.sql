@@ -377,23 +377,37 @@ select test.afirmar(
   'el kardex que se rehízo muestra ese precio');
 reset role;
 
--- Lo recibido quedó en el kardex con su precio sin IGV (21.1864406780). Pasar la
--- OC a «sin factura» dejaría la línea en su precio con IGV (25) y el kardex en
--- el otro: no se deja, y la línea queda como estaba.
+-- Lo recibido quedó en el kardex con su precio sin IGV (21.1864406780). Si el
+-- proveedor entrega boleta, el IGV ya no se recupera: es costo. La OC pasa a
+-- «sin factura», la línea queda en 25.00 como precio final y su ingreso al
+-- almacén pasa al mismo precio (migración 20261203520000). El total no cambia.
 select set_config('prueba.c9', gen_random_uuid()::text, true);
 select pg_temp.como('comprador');
 set local role authenticated;
 select pg_temp.justificante('oc2', 'c9');
-select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor entrega boleta y no factura',
-  '%s/%s.pdf', 'boleta.pdf', '{"con_factura": false}'::jsonb)$q$,
-  pg_temp.id('c9'), pg_temp.id('oc2'), pg_temp.id('oc2'), pg_temp.id('c9')),
-  'la OC con una línea con IGV ya recibida no se pasa a «sin factura»', 'ya entró al almacén');
+select public.corregir_orden_compra(pg_temp.id('c9'), pg_temp.id('oc2'), 'El proveedor entrega boleta y no factura',
+  current_setting('prueba.oc2') || '/' || current_setting('prueba.c9') || '.pdf', 'boleta.pdf', '{"con_factura": false}'::jsonb);
 select test.afirmar(
-  (select bool_and(c.con_factura and d.precio_con_igv = 25 and d.precio_unitario = 21.1864406780)
+  (select bool_and(not c.con_factura and d.precio_con_igv is null and d.precio_unitario = 25)
      from public.orden_compra_material_detalles d join public.ordenes_compra_materiales c on c.id = d.orden_compra_id
     where d.orden_compra_id = pg_temp.id('oc2')),
-  'y la línea sigue con el mismo precio sin IGV que tiene el kardex');
+  'la OC recibida con precio con IGV pasa a «sin factura»: la línea queda en 25.00 como precio final');
+select test.afirmar(
+  (select m.subtotal = 175.00 and m.igv = 0 and m.total = 175.00
+     from public.montos_de_compras(array[pg_temp.id('oc2')]) m),
+  'el total de la OC no cambia: 7 × 25.00 = 175.00, ahora sin IGV aparte');
 reset role;
+-- El kardex lo mira Almacén, con su rol.
+select pg_temp.como('almacenero');
+set local role authenticated;
+select test.afirmar(
+  (select m.precio_unitario = 25 from public.movimientos_materiales m where m.id = pg_temp.id('mov'))
+  and (select k.precio_unitario = 25 from public.v_kardex_almacen k where k.id = pg_temp.id('mov')),
+  'y su ingreso al almacén pasa al mismo precio: Almacén ve en el kardex 25.00, lo que de verdad costó');
+reset role;
+select test.afirmar(
+  (select p.precio = 25 from public.precio_de_salida(pg_temp.id('plancha'), now()) p),
+  'la salida que no congeló su precio toma 25.00 del ingreso: el costeo sube a lo que costó');
 
 -- ============================================ 7. La anulada y la rechazada guardan sus líneas como estaban
 select pg_temp.como('gerente');
