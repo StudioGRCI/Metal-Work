@@ -2,6 +2,7 @@ import 'server-only'
 
 import type { DetraccionDeServicio, OrigenDelCambio, TipoDetraccion } from '@/lib/dominio/detraccion'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { igvCompra } from '@/lib/dominio/compra-materiales'
 import { BUCKET_DOCUMENTOS_SERVICIO } from '@/lib/dominio/finanzas'
 import { BUCKET_FOTOS_RECOJO, validacionDeCompra, type ValidacionIngreso } from '@/lib/dominio/logistica'
 import { diaLima } from '@/lib/format'
@@ -19,7 +20,10 @@ export type OrdenCompraListada = {
   proveedor: string
   proveedor_documento: string | null
   moneda: string
+  /** Sin IGV: el subtotal de su PDF. */
   monto: number
+  /** Lo que se le paga al proveedor: con el IGV si va con factura. El mismo de Tesorería y del PDF. */
+  total: number
   condicion_pago: string
   dias_credito: number
   fecha_estimada: string | null
@@ -127,6 +131,19 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
       facturasDe.set(f.orden_compra_id, [...(facturasDe.get(f.orden_compra_id) ?? []), { id: f.id, numero: f.numero_documento, fecha: f.fecha_emision }])
     }
   }
+  // Subtotal y total de cada OC, de la misma cuenta que usan el PDF, Tesorería
+  // y Contabilidad (`montos_de_compras`, migración 20261203400000): con líneas
+  // escritas con IGV, el IGV ya no es el 18 % del monto redondeado. La rechazada
+  // y la anulada soltaron sus líneas: su monto sale de las que guardaron.
+  const montosDe = new Map<string, { subtotal: number; total: number }>()
+  const vivas = (data ?? []).flatMap((c) => (c.id && c.aprobacion !== 'RECHAZADA' && c.aprobacion !== 'ANULADA' ? [c.id] : []))
+  for (let i = 0; i < vivas.length; i += 500) {
+    const montos = await supabase.rpc('montos_de_compras', { p_ids: vivas.slice(i, i + 500) })
+    if (montos.error) throw new Error(`No se pudo calcular el total de las compras: ${montos.error.message}`)
+    for (const m of montos.data ?? []) {
+      if (m.compra) montosDe.set(m.compra, { subtotal: Number(m.subtotal), total: Number(m.total) })
+    }
+  }
   // Qué RQ atiende cada compra y con qué código interno: la OC que junta
   // insumos de varios RQ los nombra a todos.
   const insumos = await insumosPorCompra(supabase, ids)
@@ -134,7 +151,13 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
   for (const fila of pendientes.data ?? []) {
     estadosPorCompra.set(fila.orden_compra_id, [...(estadosPorCompra.get(fila.orden_compra_id) ?? []), fila.estado])
   }
-  return (data ?? []).map((c) => ({
+  return (data ?? []).map((c) => {
+    const conFactura = datosCompra.get(c.id ?? '')?.con_factura ?? true
+    const montos = montosDe.get(c.id ?? '')
+    // Sin líneas vivas (rechazada o anulada), el monto es el que guardó y su IGV el de siempre.
+    const monto = montos?.subtotal ?? Math.round(Number(c.monto ?? 0) * 100) / 100
+    const total = montos?.total ?? (conFactura ? Math.round((monto + igvCompra(monto)) * 100) / 100 : monto)
+    return {
     id: c.id ?? '',
     numero: c.numero?.trim() || null,
     referencia: c.referencia ?? '',
@@ -143,7 +166,8 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
     proveedor: c.proveedor ?? '',
     proveedor_documento: c.proveedor_documento,
     moneda: c.moneda ?? 'PEN',
-    monto: Number(c.monto ?? 0),
+    monto,
+    total,
     condicion_pago: c.condicion_pago ?? 'CONTADO',
     dias_credito: c.dias_credito ?? 0,
     fecha_estimada: c.fecha_estimada,
@@ -158,7 +182,7 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
     unidades: c.unidades ?? [],
     lineas: c.lineas ?? 0,
     tiene_factura: c.tiene_factura === true,
-    con_factura: datosCompra.get(c.id ?? '')?.con_factura ?? true,
+    con_factura: conFactura,
     codigo_interno: datosCompra.get(c.id ?? '')?.codigo_interno ?? null,
     requerimientos: insumos.get(c.id ?? '')?.requerimientos ?? [],
     codigos: insumos.get(c.id ?? '')?.codigos ?? [],
@@ -166,7 +190,8 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
     facturas: facturasDe.get(c.id ?? '') ?? [],
     registradas: (registradasDe.get(c.id ?? '') ?? []).filter((n) => !(facturasDe.get(c.id ?? '') ?? []).some((f) => f.numero === n)),
     validacion: validacionDeCompra(estadosPorCompra.get(c.id ?? '') ?? []),
-  }))
+    }
+  })
 }
 
 /** Lo que el conductor necesita para ir, recoger y dejar. Sin precios. */

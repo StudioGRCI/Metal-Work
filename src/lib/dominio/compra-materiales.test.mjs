@@ -1,18 +1,78 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {igvCompra,importeCompra,totalCompra} from './compra-materiales.ts'
+import {igvCompra,importeDeLinea,montosCompra,precioConIgv,precioEnTexto,precioSinIgv,precioValido} from './compra-materiales.ts'
 
-test('el total cuadra con cada línea redondeada y omite importes pendientes',()=>{
- assert.equal(importeCompra(0.005,1),0.01)
- assert.equal(totalCompra([{cantidad:0.005,precio:1},{cantidad:0.005,precio:1},{cantidad:10,precio:null}]),0.02)
- assert.equal(totalCompra([{cantidad:3,precio:12.31},{cantidad:0.333,precio:3}]),37.93)
+test('cada línea se redondea al céntimo y la que no tiene precio no suma',()=>{
+ assert.equal(importeDeLinea({cantidad:0.005,precio:1},true),0.01)
+ assert.equal(montosCompra([{cantidad:0.005,precio:1},{cantidad:0.005,precio:1},{cantidad:10,precio:null}],false).subtotal,0.02)
+ assert.equal(montosCompra([{cantidad:3,precio:12.31},{cantidad:0.333,precio:3}],false).total,37.93)
 })
 
 test('el IGV y el total cuadran con la OC-5572 que la empresa dio de modelo',()=>{
- // Subtotal 355.93, IGV 64.07, total 420.00. (Su precio 59.32 viene de 70/1.18
- // con más decimales; aquí el precio se guarda al céntimo, así que se prueba el
- // subtotal impreso y no las líneas.)
+ // Subtotal 355.93, IGV 64.07, total 420.00: seis unidades a 70.00 con IGV.
+ assert.deepEqual(montosCompra([{cantidad:6,precio:'70.00',conIgv:true}],true),{subtotal:355.93,igv:64.07,total:420})
+ // Con el precio sin IGV al céntimo (59.32) la misma OC no llegaba a 420.00.
+ assert.deepEqual(montosCompra([{cantidad:6,precio:59.32}],true),{subtotal:355.92,igv:64.07,total:419.99})
  assert.equal(igvCompra(355.93),64.07)
- assert.equal(Math.round((355.93+igvCompra(355.93))*100)/100,420)
- assert.equal(igvCompra(totalCompra([{cantidad:2,precio:59.32}])),21.36)
+})
+
+// Los mismos números del check 543 de la base, hechos a mano.
+test('la orden suma lo que cobra el proveedor, con líneas con IGV y sin IGV',()=>{
+ const lineas=[
+  {cantidad:7,precio:'25.00',conIgv:true},
+  {cantidad:3,precio:'10.123456789',conIgv:false},
+  {cantidad:2.5,precio:4.2,conIgv:true},
+ ]
+ assert.deepEqual(montosCompra(lineas,true),{subtotal:187.58,igv:33.76,total:221.34})
+ assert.equal(importeDeLinea(lineas[0],true),148.31)
+ assert.equal(importeDeLinea(lineas[1],true),30.37)
+ assert.equal(importeDeLinea(lineas[2],true),8.9)
+ lineas[1]={cantidad:3,precio:'11.95',conIgv:true}
+ assert.deepEqual(montosCompra(lineas,true),{subtotal:187.59,igv:33.76,total:221.35})
+ lineas[0]={cantidad:8,precio:'25.00',conIgv:true}
+ assert.deepEqual(montosCompra(lineas,true),{subtotal:208.77,igv:37.58,total:246.35})
+})
+
+test('sin factura el precio es el final, se haya escrito con IGV o no',()=>{
+ const lineas=[{cantidad:8,precio:25,conIgv:true},{cantidad:3,precio:11.95,conIgv:true},{cantidad:2.5,precio:4.2}]
+ assert.deepEqual(montosCompra(lineas,false),{subtotal:246.35,igv:0,total:246.35})
+ assert.equal(importeDeLinea(lineas[0],false),200)
+})
+
+test('la orden escrita sin IGV da lo de siempre',()=>{
+ assert.deepEqual(montosCompra([{cantidad:3,precio:33.335}],true),{subtotal:100.01,igv:18,total:118.01})
+ assert.deepEqual(montosCompra([{cantidad:2,precio:59,conIgv:true},{cantidad:3,precio:'0.123456789'},{cantidad:1,precio:10.13}],true),
+  {subtotal:110.5,igv:19.89,total:130.39})
+ assert.deepEqual(montosCompra([],true),{subtotal:0,igv:0,total:0})
+})
+
+test('el precio sin IGV sale del precio con IGV a diez decimales',()=>{
+ assert.equal(precioSinIgv('25'),'21.1864406780')
+ assert.equal(precioSinIgv(4.2),'3.5593220339')
+ assert.equal(precioSinIgv('11.95'),'10.1271186441')
+ assert.equal(precioSinIgv(59),'50.0000000000')
+ assert.equal(precioSinIgv('11.80'),'10.0000000000')
+ assert.equal(precioSinIgv('0'),'0.0000000000')
+ assert.equal(precioSinIgv(''),null)
+ assert.equal(precioSinIgv(null),null)
+})
+
+test('un precio lleva hasta diez decimales y no pasa del tope de la base',()=>{
+ for(const bueno of ['25','25.00','0','0.0000000001','999999999','10.123456789'])assert.equal(precioValido(bueno),true,bueno)
+ for(const malo of ['','-1','1e3','1,5','.5','1.','1.12345678901','1000000000','999999999.5','abc'])assert.equal(precioValido(malo),false,malo)
+})
+
+test('el precio leído de la base vuelve al campo sin ceros de más ni notación científica',()=>{
+ assert.equal(precioEnTexto(21.186440678),'21.186440678')
+ assert.equal(precioEnTexto('25.0000000000'),'25')
+ assert.equal(precioEnTexto(0.0000001),'0.0000001')
+ assert.equal(precioEnTexto(10.5),'10.5')
+ assert.equal(precioEnTexto(0),'0')
+ assert.equal(precioEnTexto(null),'')
+})
+
+test('el precio con IGV de un precio sin IGV, para mostrarlo',()=>{
+ assert.equal(precioConIgv('21.19'),'25.004200000000')
+ assert.equal(precioConIgv(100),'118.000000000000')
+ assert.equal(precioConIgv(''),null)
 })

@@ -37,6 +37,8 @@ export function problemaDelJustificante(archivo: { size: number; type: string } 
 
 export type Formatos = {
   dinero: (monto: number, moneda: 'PEN' | 'USD') => string
+  /** Un precio unitario, con todos sus decimales (hasta diez); si no se da, va como `dinero`. */
+  precio?: (monto: number, moneda: 'PEN' | 'USD') => string
   cantidad: (n: number) => string
   fecha: (iso: string) => string
   /** Cómo se nombra una OC por su id (OC-5583-MW, o `nombreDeOc` si no tiene número); null si no se conoce. */
@@ -100,9 +102,30 @@ function deLaOrden(antes: Objeto, despues: Objeto, f: Formatos, moneda: 'PEN' | 
     if (!igual(numero(p.cantidad), numero(l.cantidad))) {
       salida.push(cambio(`Cantidad de ${nombre}`, f.cantidad(Number(p.cantidad)), f.cantidad(Number(l.cantidad))))
     }
-    if (!igual(numero(p.precio_unitario), numero(l.precio_unitario))) {
-      const precio = (v: unknown) => (numero(v) === null ? 'sin precio' : f.dinero(Number(v), moneda))
-      salida.push(cambio(`Precio sin IGV de ${nombre}`, precio(p.precio_unitario), precio(l.precio_unitario)))
+    // El precio se dice como se escribió: con IGV si la línea lo guarda así
+    // (migración 20261203400000). Sin factura no hay IGV: el precio es el final.
+    const escrito = (linea: Objeto, lado: Objeto) => {
+      const conIgv = lado.con_factura !== false && numero(linea.precio_con_igv) !== null
+      return { conIgv, valor: numero(conIgv ? linea.precio_con_igv : linea.precio_unitario) }
+    }
+    const a = escrito(p, antes)
+    const d = escrito(l, despues)
+    const precio = (v: number | null) => (v === null ? 'sin precio' : (f.precio ?? f.dinero)(v, moneda))
+    if (a.valor === null || d.valor === null || a.conIgv === d.conIgv) {
+      if (!igual(a.valor, d.valor)) {
+        const como = (a.valor === null ? d.conIgv : a.conIgv) ? 'con IGV' : 'sin IGV'
+        salida.push(cambio(`Precio ${como} de ${nombre}`, precio(a.valor), precio(d.valor)))
+      }
+    } else {
+      // Cambió cómo se escribió: se dice de cada lado, aunque el número sea el mismo.
+      const sinIgv = (lado: Objeto) => (lado.con_factura === false ? 'como precio final' : 'sin IGV')
+      salida.push(
+        cambio(
+          `Precio de ${nombre}`,
+          `${precio(a.valor)} ${a.conIgv ? 'con IGV' : sinIgv(antes)}`,
+          `${precio(d.valor)} ${d.conIgv ? 'con IGV' : sinIgv(despues)}`,
+        ),
+      )
     }
   })
   return salida

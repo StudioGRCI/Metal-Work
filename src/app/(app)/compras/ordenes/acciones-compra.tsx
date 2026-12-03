@@ -4,6 +4,7 @@ import { FileUp, Pencil, Truck } from 'lucide-react'
 import { useState } from 'react'
 
 import { SubirDocumentoCompra } from '@/app/(app)/materiales/atencion/subir-documento-compra'
+import { PrecioConOSinIgv, problemaDelPrecio } from '@/components/compras/precio-con-o-sin-igv'
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
@@ -195,7 +196,7 @@ function CorregirCompra({
 }) {
   const [factura, setFactura] = useState(conFactura)
   const [codigo, setCodigo] = useState(codigoInterno ?? '')
-  const [valores, setValores] = useState<Record<string, { cantidad: string; precio: string }>>({})
+  const [valores, setValores] = useState<Record<string, ValorDeLinea>>({})
   const { corregir, otra } = useCorreccion(id, corregirCompra)
   // Corrige lo que la OC muestra: se cierra con la OC ya al día (`corrige`).
   const { alEnviar, enviando, error } = useEnvio(
@@ -207,8 +208,13 @@ function CorregirCompra({
     { corrige: true },
   )
   const lista = Array.isArray(lineas) ? lineas : []
-  const valor = (l: LineaParaCorregir) =>
-    valores[l.detalle_id] ?? { cantidad: String(l.cantidad), precio: l.precio_unitario === null ? '' : String(l.precio_unitario) }
+  // El precio se muestra como se escribió: con IGV si la línea lo guarda así.
+  const inicial = (l: LineaParaCorregir): ValorDeLinea => ({
+    cantidad: String(l.cantidad),
+    precio: l.precio_con_igv ?? l.precio_unitario ?? '',
+    conIgv: conFactura && l.precio_con_igv !== null,
+  })
+  const valor = (l: LineaParaCorregir) => valores[l.detalle_id] ?? inicial(l)
 
   // Solo viaja lo que cambió: la base anota antes y después.
   const cambios: Record<string, unknown> = {}
@@ -216,11 +222,21 @@ function CorregirCompra({
   if (!codigosDeInsumos && codigo.trim() !== (codigoInterno ?? '')) cambios.codigo_interno = codigo.trim()
   const lineasCambiadas = lista.flatMap((l) => {
     const v = valor(l)
-    const c: { detalle_id: string; cantidad?: number; precio_unitario?: number } = { detalle_id: l.detalle_id }
+    const antes = inicial(l)
+    const c: { detalle_id: string; cantidad?: number; precio_unitario?: string; precio_con_igv?: string } = { detalle_id: l.detalle_id }
     if (v.cantidad !== '' && Number(v.cantidad) !== l.cantidad) c.cantidad = Number(v.cantidad)
-    if (v.precio !== '' && Number(v.precio) !== l.precio_unitario) c.precio_unitario = Number(v.precio)
-    return c.cantidad !== undefined || c.precio_unitario !== undefined ? [c] : []
+    // Sin factura no hay IGV que separar: el precio es el final. El precio
+    // viaja como texto, por `precio_con_igv` si ya trae el IGV y por
+    // `precio_unitario` si no; la base saca el otro.
+    const conIgv = factura && v.conIgv
+    const precio = v.precio.trim()
+    if (precio !== '' && (!mismoNumero(precio, antes.precio) || (factura && conIgv !== antes.conIgv))) {
+      if (conIgv) c.precio_con_igv = precio
+      else c.precio_unitario = precio
+    }
+    return c.cantidad !== undefined || c.precio_unitario !== undefined || c.precio_con_igv !== undefined ? [c] : []
   })
+  const precioMalo = lista.some((l) => problemaDelPrecio(valor(l).precio) !== null)
   if (lineasCambiadas.length) cambios.lineas = lineasCambiadas
   const sinCambios = Object.keys(cambios).length === 0
 
@@ -266,7 +282,9 @@ function CorregirCompra({
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-texto">Líneas</legend>
         <p className="text-xs text-texto-suave">
-          Precio unitario sin IGV, en {moneda === 'USD' ? 'dólares' : 'soles'}.
+          {factura
+            ? `Precio unitario en ${moneda === 'USD' ? 'dólares' : 'soles'}, como lo da el proveedor: con IGV o sin IGV. El sistema saca el otro.`
+            : `Precio unitario final, en ${moneda === 'USD' ? 'dólares' : 'soles'}: sin factura no hay IGV que separar.`}
           {entregada && ' Lo que ya entró al almacén no cambia: quedó en el kardex con ese precio.'}
         </p>
         {lineas === null && <p className="text-sm text-texto-suave">Leyendo las líneas…</p>}
@@ -277,10 +295,10 @@ function CorregirCompra({
         )}
         {lista.map((l, i) => {
           const v = valor(l)
-          const poner = (parcial: Partial<{ cantidad: string; precio: string }>) =>
+          const poner = (parcial: Partial<ValorDeLinea>) =>
             setValores((todos) => ({ ...todos, [l.detalle_id]: { ...v, ...parcial } }))
           return (
-            <div key={l.detalle_id} className="grid gap-2 rounded-[var(--radius-base)] border border-borde p-3 sm:grid-cols-[minmax(0,1fr)_7rem_8rem]">
+            <div key={l.detalle_id} className="grid gap-2 rounded-[var(--radius-base)] border border-borde p-3 sm:grid-cols-[minmax(0,1fr)_6rem_14rem]">
               <div className="text-sm">
                 <p className="text-texto">{l.material}</p>
                 <p className="text-xs text-texto-suave">{[l.codigo, `línea ${i + 1}`].filter(Boolean).join(' · ')}</p>
@@ -297,17 +315,16 @@ function CorregirCompra({
                   required
                 />
               </Campo>
-              <Campo etiqueta="Precio sin IGV" htmlFor={`corregir-precio-${l.detalle_id}`}>
-                <Entrada
-                  id={`corregir-precio-${l.detalle_id}`}
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="0.01"
-                  value={v.precio}
-                  onChange={(e) => poner({ precio: e.target.value })}
-                />
-              </Campo>
+              <PrecioConOSinIgv
+                id={`corregir-precio-${l.detalle_id}`}
+                de={l.material}
+                valor={v.precio}
+                conIgv={v.conIgv}
+                conFactura={factura}
+                moneda={moneda === 'USD' ? 'USD' : 'PEN'}
+                alCambiar={(precio) => poner({ precio })}
+                alCambiarIgv={(conIgv) => poner({ conIgv })}
+              />
             </div>
           )
         })}
@@ -319,9 +336,18 @@ function CorregirCompra({
         enviando={enviando}
         alCancelar={alTerminar}
         texto="Corregir"
-        disabled={sinCambios}
+        disabled={sinCambios || precioMalo}
         nota={sinCambios && 'Todavía no cambiaste nada.'}
       />
     </form>
   )
+}
+
+/** Lo que la ventana tiene escrito de una línea: su precio va como texto, con todos sus decimales. */
+type ValorDeLinea = { cantidad: string; precio: string; conIgv: boolean }
+
+/** «25.00» y «25» son el mismo precio; se comparan como números escritos, sin pasar por coma flotante. */
+function mismoNumero(a: string, b: string) {
+  const limpio = (t: string) => (t.includes('.') ? t.replace(/0+$/, '').replace(/\.$/, '') : t).replace(/^0+(?=\d)/, '')
+  return limpio(a.trim()) === limpio(b.trim())
 }

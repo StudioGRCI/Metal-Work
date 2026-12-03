@@ -1,10 +1,10 @@
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
 
-import { igvCompra, importeCompra, totalCompra } from '@/lib/dominio/compra-materiales'
+import { importeDeLinea, montosCompra, type LineaDeCompra, type MontosDeCompra } from '@/lib/dominio/compra-materiales'
 import { CabeceraDocumento, PALETA_DOCUMENTO } from '@/lib/documentos/cabecera-documento'
 import { EMPRESA } from '@/lib/dominio/empresa'
-import { cantidad, fecha, moneda, numero } from '@/lib/format'
+import { cantidad, fecha, moneda, numero, numeroDePrecio } from '@/lib/format'
 
 export type LineaCompraPdf = {
   id: string
@@ -12,7 +12,10 @@ export type LineaCompraPdf = {
   material: string
   unidad: string
   cantidad: number
+  /** El precio unitario sin IGV (o el final, si la compra es sin factura). */
   precio: number | null
+  /** El precio como lo dio el proveedor, si lo dio con IGV: de él salen el importe y el IGV de la línea. */
+  precioConIgv: number | null
   /** Para qué es la línea: la OT y la unidad, o PLANTA / ALMACÉN. */
   destino: string
 }
@@ -88,11 +91,13 @@ const s = StyleSheet.create({
   cab: { paddingHorizontal: 3, paddingVertical: 3, fontSize: 6.8, fontFamily: 'Helvetica-Bold', color: '#ffffff', lineHeight: 1.2 },
   celda: { paddingHorizontal: 3, paddingVertical: 3, fontSize: 7.5, lineHeight: 1.3 },
   celdaSuave: { fontSize: 6.5, lineHeight: 1.25, color: SUAVE },
+  aLaDerecha: { textAlign: 'right' },
   cItem: { width: '6%', textAlign: 'center' },
-  cDesc: { width: '39%' },
+  cDesc: { width: '36%' },
   cCant: { width: '9%', textAlign: 'right' },
   cUm: { width: '7%', textAlign: 'center' },
-  cPrecio: { width: '10%', textAlign: 'right' },
+  // El precio lleva hasta diez decimales (migración 20261203400000).
+  cPrecio: { width: '13%', textAlign: 'right' },
   cTotal: { width: '12%', textAlign: 'right' },
   cDestino: { width: '17%', paddingLeft: 8 },
   totales: { alignSelf: 'flex-end', width: 200, marginTop: 6, borderWidth: 0.75, borderColor: TINTA },
@@ -138,6 +143,11 @@ const nombreMoneda = (divisa: 'PEN' | 'USD') => (divisa === 'USD' ? 'DÓLARES' :
 /** Cierra la frase con un punto, sin duplicarlo cuando ya termina en uno («S.A.C.»). */
 const conPunto = (frase: string) => (frase.trimEnd().endsWith('.') ? frase.trimEnd() : `${frase.trimEnd()}.`)
 
+/** La línea como la cuenta la base: con su precio con IGV si se escribió así. */
+function cuentaDe(l: LineaCompraPdf): LineaDeCompra {
+  return { cantidad: l.cantidad, precio: l.precioConIgv ?? l.precio, conIgv: l.precioConIgv !== null }
+}
+
 /**
  * La orden de compra que se le manda al proveedor, con la forma de la OC-5572
  * que usa la empresa: datos del proveedor con su cuenta, condiciones de pago, a
@@ -146,9 +156,23 @@ const conPunto = (frase: string) => (frase.trimEnd().endsWith('.') ? frase.trimE
  * Sin factura no lleva IGV y pide el comprobante que sí va. `logo` es la imagen
  * ya leída; sin ella va el nombre en texto.
  */
-export function DocumentoCompraMateriales({ compra: c, lineas, logo }: { compra: CompraPdf; lineas: LineaCompraPdf[]; logo: Buffer | null }) {
-  const subtotal = totalCompra(lineas)
-  const igv = c.conFactura ? igvCompra(subtotal) : 0
+export function DocumentoCompraMateriales({
+  compra: c,
+  lineas,
+  logo,
+  montos,
+}: {
+  compra: CompraPdf
+  lineas: LineaCompraPdf[]
+  logo: Buffer | null
+  /**
+   * Subtotal, IGV y total como los da la base (`montos_de_compras`), que es de
+   * donde los leen Tesorería y Contabilidad. La anulada ya no tiene líneas
+   * vivas: sin ellos, salen de las líneas que guardó, con la misma cuenta.
+   */
+  montos?: MontosDeCompra | null
+}) {
+  const { subtotal, igv, total } = montos ?? montosCompra(lineas.map(cuentaDe), c.conFactura)
   const pendiente = lineas.some((l) => l.precio === null)
   const pago = c.condicion === 'CREDITO' ? `CRÉDITO A ${c.dias} DÍAS` : 'CONTADO'
   const contacto = [c.proveedor.telefono, c.proveedor.contacto].filter(Boolean).join(' · ')
@@ -249,8 +273,14 @@ export function DocumentoCompraMateriales({ compra: c, lineas, logo }: { compra:
               </View>
               <Text style={[s.celda, s.cCant]}>{cantidad(l.cantidad)}</Text>
               <Text style={[s.celda, s.cUm]}>{l.unidad}</Text>
-              <Text style={[s.celda, s.cPrecio]}>{l.precio === null ? 'Pendiente' : numero(l.precio, 2)}</Text>
-              <Text style={[s.celda, s.cTotal]}>{l.precio === null ? 'Pendiente' : numero(importeCompra(l.cantidad, l.precio), 2)}</Text>
+              <View style={[s.celda, s.cPrecio]}>
+                <Text style={s.aLaDerecha}>{l.precio === null ? 'Pendiente' : numeroDePrecio(l.precio)}</Text>
+                {/* El proveedor lo cotizó con IGV: va debajo, para que reconozca su precio. */}
+                {c.conFactura && l.precioConIgv !== null ? (
+                  <Text style={[s.celdaSuave, s.aLaDerecha]}>{numeroDePrecio(l.precioConIgv)} con IGV</Text>
+                ) : null}
+              </View>
+              <Text style={[s.celda, s.cTotal]}>{l.precio === null ? 'Pendiente' : numero(importeDeLinea(cuentaDe(l), c.conFactura), 2)}</Text>
               <Text style={[s.celda, s.cDestino]}>{l.destino}</Text>
             </View>
           ))}
@@ -269,13 +299,13 @@ export function DocumentoCompraMateriales({ compra: c, lineas, logo }: { compra:
               </View>
               <View style={s.totalFinal}>
                 <Text style={s.totalRotulo}>{pendiente ? 'TOTAL PARCIAL INCL IGV' : 'TOTAL INCL IGV'}</Text>
-                <Text style={s.totalValorFinal}>{moneda(subtotal + igv, c.divisa)}</Text>
+                <Text style={s.totalValorFinal}>{moneda(total, c.divisa)}</Text>
               </View>
             </>
           ) : (
             <View style={[s.totalFinal, { borderTopWidth: 0 }]}>
               <Text style={s.totalRotulo}>{pendiente ? 'TOTAL PARCIAL' : 'TOTAL'}</Text>
-              <Text style={s.totalValorFinal}>{moneda(subtotal, c.divisa)}</Text>
+              <Text style={s.totalValorFinal}>{moneda(total, c.divisa)}</Text>
             </View>
           )}
         </View>

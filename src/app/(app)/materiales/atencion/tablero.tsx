@@ -10,6 +10,7 @@ import { createClient } from '@/lib/supabase/client'
 import { registrarIngresoGeneral } from './acciones'
 
 import { CodigoInternoConLista } from '@/components/codigo-interno/elegir-codigo'
+import { PrecioConOSinIgv, problemaDelPrecio } from '@/components/compras/precio-con-o-sin-igv'
 import { AvisoYaQuedo } from '@/components/ui/aviso-ya-quedo'
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
@@ -289,13 +290,32 @@ function PrecioCompra({ compra }: { compra: CompraMaterialPendiente }) {
   // Lleva dinero: su rechazo con la persona ya en otra pantalla lo nombra arriba
   // (H5 de diseño, cuadragésima tercera pasada), como los demás de este tablero.
   const { alEnviar, enviando, error } = useEnvio(registrarPrecioCompra, undefined, { siSeVa: { que: 'el precio de la compra', enlace: 'Volver a la compra' }, documento: compra.id ?? undefined })
-  return <form onSubmit={alEnviar} className="flex flex-wrap items-end gap-2 rounded-md border border-borde p-2">
+  // El precio se escribe como lo da el proveedor, con IGV o sin IGV: la base
+  // saca el otro (pedido de Logística, 2026-12-03).
+  const [precio, setPrecio] = useState('')
+  const [conIgv, setConIgv] = useState(false)
+  return <form onSubmit={alEnviar} className="flex flex-wrap items-start gap-2 rounded-md border border-borde p-2">
     <input type="hidden" name="detalle_id" value={compra.id ?? ''} />
-    <span className="min-w-0 flex-1 text-xs text-texto">{compra.proveedor} · {compra.nombre}</span>
-    <Campo etiqueta={`Precio unitario (${compra.moneda})`} htmlFor={`precio-${compra.id}`} ayuda="Sin IGV. Si el proveedor lo da con IGV, divídelo entre 1.18.">
-      <Entrada id={`precio-${compra.id}`} name="precio" type="number" inputMode="decimal" min={0} step="0.01" required className="tabular w-32" />
-    </Campo>
-    <Boton type="submit" tamano="sm" cargando={enviando}>Registrar precio</Boton>
+    <span className="min-w-0 basis-full text-xs text-texto">{compra.proveedor} · {compra.nombre}</span>
+    <PrecioConOSinIgv
+      id={`precio-${compra.id}`}
+      name="precio"
+      nameConIgv="con_igv"
+      etiqueta={`Precio unitario (${compra.moneda})`}
+      de={`la compra ${compra.nombre}`}
+      valor={precio}
+      conIgv={conIgv}
+      conFactura={compra.con_factura}
+      moneda={compra.moneda === 'USD' ? 'USD' : 'PEN'}
+      alCambiar={setPrecio}
+      alCambiarIgv={setConIgv}
+      requerido
+      ayuda={compra.con_factura ? 'Como lo da el proveedor: con IGV o sin IGV.' : 'Sin factura: es el precio final.'}
+      className="min-w-0 flex-1 basis-56 sm:max-w-xs"
+    />
+    {/* El botón baja lo que mide la etiqueta del campo, para quedar a la altura de la casilla
+        (en el monitor es cuatro píxeles más bajo que ella: baja dos más y queda centrado). */}
+    <Boton type="submit" tamano="sm" cargando={enviando} disabled={problemaDelPrecio(precio) !== null} className="mt-[1.375rem] sm:mt-6">Registrar precio</Boton>
     {error && <p role="alert" className="basis-full text-xs text-peligro">{error}</p>}
   </form>
 }
@@ -490,6 +510,11 @@ function FormularioCompra({id,alSalir,alYaEntrar,alCancelar,lineas,proveedores,p
  const [altaAbierta,setAltaAbierta]=useState(false)
  const [avisoAlta,setAvisoAlta]=useState<string|null>(null)
  const [conFactura,setConFactura]=useState(true)
+ const [monedaOc,setMonedaOc]=useState<'PEN'|'USD'>('PEN')
+ // El precio de cada insumo, como lo da el proveedor: con IGV o sin IGV.
+ const [precios,setPrecios]=useState<Record<string,{precio:string;conIgv:boolean}>>({})
+ const precioDe=(id:string)=>precios[id]??{precio:'',conIgv:false}
+ const precioMalo=seleccionados.some(id=>problemaDelPrecio(precioDe(id).precio)!==null)
  const padron=useMemo(()=>{const vistos=new Set(proveedores.map(p=>p.id));return [...proveedores,...nuevos.filter(n=>!vistos.has(n.id))]},[proveedores,nuevos])
  const {alEnviar,enviando,error}=useEnvio((previo,datos)=>{alSalir();return crearOrdenCompra(previo,datos)},(r)=>alTerminar(r.mensaje),{alYaEntrar})
  // Si la pantalla se refresca con la ventana abierta, una línea elegida que otra
@@ -515,7 +540,7 @@ function FormularioCompra({id,alSalir,alYaEntrar,alCancelar,lineas,proveedores,p
      <Campo etiqueta="Código interno" htmlFor="oc-codigo" requerido ayuda={AYUDA_CODIGO_INTERNO}><CodigoInternoConLista id="oc-codigo" name="codigo_interno" requerido codigos={codigos} fijos={CODIGOS_FIJOS}/></Campo>
      <Campo etiqueta="Comprobante" htmlFor="oc-comprobante" ayuda={comprobantePedido(conFactura).pide}><Seleccion id="oc-comprobante" name="con_factura" value={conFactura?'true':'false'} onChange={e=>setConFactura(e.target.value==='true')}><option value="true">Con factura</option><option value="false">Sin factura</option></Seleccion></Campo>
      <Campo etiqueta="Entrega estimada" htmlFor="oc-fecha"><Entrada id="oc-fecha" name="fecha_estimada" type="date"/></Campo>
-     <Campo etiqueta="Moneda" htmlFor="oc-moneda"><Seleccion id="oc-moneda" name="moneda"><option value="PEN">Soles</option><option value="USD">Dólares</option></Seleccion></Campo>
+     <Campo etiqueta="Moneda" htmlFor="oc-moneda"><Seleccion id="oc-moneda" name="moneda" value={monedaOc} onChange={e=>setMonedaOc(e.target.value==='USD'?'USD':'PEN')}><option value="PEN">Soles</option><option value="USD">Dólares</option></Seleccion></Campo>
      <Campo etiqueta="Pago" htmlFor="oc-pago"><Seleccion id="oc-pago" name="condicion" value={condicion} onChange={e=>{setCondicion(e.target.value);if(e.target.value==='CONTADO')setDias(0)}}><option value="CONTADO">Contado</option><option value="CREDITO">Crédito</option></Seleccion></Campo>
      <Campo etiqueta="Días de crédito" ayuda="0 para contado" htmlFor="oc-dias"><Entrada id="oc-dias" name="dias" type="number" min={condicion==='CREDITO'?1:0} max={condicion==='CREDITO'?365:0} value={dias} onChange={e=>setDias(Number(e.target.value))}/></Campo>
    </div>
@@ -524,11 +549,14 @@ function FormularioCompra({id,alSalir,alYaEntrar,alCancelar,lineas,proveedores,p
        <label className="flex min-h-11 items-center gap-3 text-sm font-medium text-texto"><input type="checkbox" name="detalle_id" value={id} checked={seleccionado} onChange={e=>setSeleccionados(e.target.checked?[...seleccionados,id]:seleccionados.filter(x=>x!==id))} className="size-5 accent-acento"/>{l.material}</label>
        <p className="ml-8 text-xs text-texto-suave">OT {l.numero_ot} · {NOMBRE_AREA[l.area_destino??'']} · Faltan {cantidad(faltante)} {l.unidad}</p>
        {seleccionado&&<div className="mt-3 grid gap-3 sm:grid-cols-2"><Campo etiqueta="Cantidad a comprar" htmlFor={'oc-cant-'+id}><Entrada id={'oc-cant-'+id} name={'cantidad_'+id} type="number" min={0.001} max={faltante} step="0.001" defaultValue={faltante} required/></Campo>
-       <Campo etiqueta="Precio unitario sin IGV" htmlFor={'oc-precio-'+id}><Entrada id={'oc-precio-'+id} name={'precio_'+id} type="number" min={0} step="0.01" required/></Campo></div>}
+       <PrecioConOSinIgv id={'oc-precio-'+id} name={'precio_'+id} nameConIgv={'con_igv_'+id} de={l.material??undefined} requerido
+         valor={precioDe(id).precio} conIgv={precioDe(id).conIgv} conFactura={conFactura} moneda={monedaOc}
+         alCambiar={precio=>setPrecios(todos=>({...todos,[id]:{...(todos[id]??{conIgv:false}),precio}}))}
+         alCambiarIgv={conIgv=>setPrecios(todos=>({...todos,[id]:{...(todos[id]??{precio:''}),conIgv}}))}/></div>}
      </div>})}
      {lineas.length===0&&<p className="text-sm text-texto-suave">Almacén aún no derivó insumos pendientes de compra.</p>}
    </fieldset>
-   <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Crear orden de compra" disabled={!elegidas.length||!proveedorId}/>
+   <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Crear orden de compra" disabled={!elegidas.length||!proveedorId||precioMalo}/>
  </form>
  <Ventana abierta={altaAbierta} alCerrar={()=>setAltaAbierta(false)} titulo="Nuevo proveedor" descripcion="Queda en el padrón y elegido para esta compra. Lo demás se completa en Proveedores." ancho="md">
    <FormularioProveedor breve alTerminar={(creado,mensaje)=>{

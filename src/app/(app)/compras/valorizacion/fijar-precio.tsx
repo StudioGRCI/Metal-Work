@@ -4,10 +4,12 @@ import { Tag } from 'lucide-react'
 import { useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
-import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
+import { PrecioConOSinIgv, problemaDelPrecio } from '@/components/compras/precio-con-o-sin-igv'
+import { AreaTexto, Campo, Seleccion } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
 import { useEnvio } from '@/lib/envio'
-import { moneda as fmtMoneda } from '@/lib/format'
+import { precioEnTexto } from '@/lib/dominio/compra-materiales'
+import { precioUnitario } from '@/lib/format'
 
 import { valorizarMaterial } from './acciones'
 
@@ -38,17 +40,29 @@ export function FijarPrecio({ material }: { material: MaterialAValorizar }) {
 
   const sugerido = material.precio ?? material.ultimaCompra
   const monedaSugerida = material.moneda ?? material.monedaCompra ?? 'PEN'
+  // El precio se escribe como lo da el proveedor, con IGV o sin IGV; el almacén
+  // se valoriza sin IGV y la base saca ese precio (pedido de Logística, 2026-12-03).
+  const [precio, setPrecio] = useState('')
+  const [conIgv, setConIgv] = useState(false)
+  const [monedaElegida, setMonedaElegida] = useState<'PEN' | 'USD'>(monedaSugerida)
+  // Al abrir, la ventana parte del precio vigente, que el almacén guarda sin IGV.
+  function abrir() {
+    setPrecio(precioEnTexto(sugerido))
+    setConIgv(false)
+    setMonedaElegida(monedaSugerida)
+    setAbierta(true)
+  }
 
   return (
     <>
-      <Boton tamano="sm" variante={material.precio === null ? 'primario' : 'contorno'} onClick={() => setAbierta(true)}>
+      <Boton tamano="sm" variante={material.precio === null ? 'primario' : 'contorno'} onClick={abrir}>
         <Tag aria-hidden className="size-4" />{material.precio === null ? 'Fijar precio' : 'Cambiar'}
       </Boton>
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Precio de ${material.descripcion}`}
-        descripcion="Precio unitario con el que se valoriza el almacén. Rige desde ahora; lo que ya salió conserva su costo."
+        descripcion="Precio unitario con el que se valoriza el almacén. Escríbelo con IGV o sin IGV: el almacén guarda el precio sin IGV. Rige desde ahora; lo que ya salió conserva su costo."
       >
         <form key={id} onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="operacion_id" value={id} />
@@ -57,17 +71,26 @@ export function FijarPrecio({ material }: { material: MaterialAValorizar }) {
           <p className="text-sm text-texto-suave">
             {material.codigo}
             {material.ultimaCompra !== null && material.monedaCompra
-              ? ` · última compra ${fmtMoneda(material.ultimaCompra, material.monedaCompra)} por ${material.unidad ?? 'unidad'}`
+              ? ` · última compra ${precioUnitario(material.ultimaCompra, material.monedaCompra)} sin IGV por ${material.unidad ?? 'unidad'}`
               : ' · nunca se compró por el sistema'}
           </p>
 
           <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
-            <Campo etiqueta={`Precio unitario${material.unidad ? ` por ${material.unidad}` : ''}`} htmlFor="val-precio" requerido>
-              <Entrada id="val-precio" name="precio" type="number" inputMode="decimal" min={0} step="0.0001" required
-                defaultValue={sugerido ?? undefined} />
-            </Campo>
+            <PrecioConOSinIgv
+              id="val-precio"
+              name="precio"
+              nameConIgv="con_igv"
+              etiqueta={`Precio unitario${material.unidad ? ` por ${material.unidad}` : ''}`}
+              de={material.descripcion}
+              valor={precio}
+              conIgv={conIgv}
+              moneda={monedaElegida}
+              alCambiar={setPrecio}
+              alCambiarIgv={setConIgv}
+              requerido
+            />
             <Campo etiqueta="Moneda" htmlFor="val-moneda" requerido>
-              <Seleccion id="val-moneda" name="moneda" defaultValue={monedaSugerida} required>
+              <Seleccion id="val-moneda" name="moneda" value={monedaElegida} onChange={(e) => setMonedaElegida(e.target.value === 'USD' ? 'USD' : 'PEN')} required>
                 <option value="PEN">Soles</option>
                 <option value="USD">Dólares</option>
               </Seleccion>
@@ -79,7 +102,7 @@ export function FijarPrecio({ material }: { material: MaterialAValorizar }) {
           </Campo>
 
           {error && <p role="alert" className="text-sm text-peligro">{error}</p>}
-          <Boton type="submit" cargando={enviando}>Fijar precio</Boton>
+          <Boton type="submit" cargando={enviando} disabled={problemaDelPrecio(precio) !== null}>Fijar precio</Boton>
         </form>
       </Ventana>
     </>

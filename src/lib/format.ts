@@ -28,6 +28,23 @@ export function moneda(valor: number | string | null | undefined, codigo: Codigo
   })}`
 }
 
+/**
+ * Un precio unitario con todos sus decimales, de dos a diez: «S/ 21.186440678».
+ * Con `moneda()` un precio de 0.0035 se leía «S/ 0.00» (migración 20261203400000).
+ */
+export function precioUnitario(valor: number | string | null | undefined, codigo: CodigoMoneda = 'PEN') {
+  const n = Number(valor ?? 0)
+  return `${MONEDAS[codigo] ?? 'S/'} ${n.toLocaleString('es-PE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 10,
+  })}`
+}
+
+/** El precio unitario sin el símbolo, para la columna de un documento que ya dice la moneda: «21.186440678». */
+export function numeroDePrecio(valor: number | string | null | undefined) {
+  return Number(valor ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 10 })
+}
+
 export function numero(valor: number | string | null | undefined, decimales = 2) {
   return Number(valor ?? 0).toLocaleString('es-PE', {
     minimumFractionDigits: decimales,

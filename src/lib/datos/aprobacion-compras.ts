@@ -3,6 +3,7 @@ import 'server-only'
 import { cambioDeLosServicios, type CambioDelServicio, COLUMNAS_DETRACCION, cargarTiposDetraccion, detraccionDeFila, insumosPorCompra } from '@/lib/datos/logistica'
 import { fechasCorregidas } from '@/lib/datos/plazos-compras'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { igvCompra, importeDeLinea, montosCompra } from '@/lib/dominio/compra-materiales'
 import type { DetraccionDeServicio } from '@/lib/dominio/detraccion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -14,7 +15,12 @@ export type LineaParaAprobar = {
   material: string
   unidad: string | null
   cantidad: number
+  /** El precio sin IGV (o el final, si la compra es con boleta). */
   precio_unitario: number | null
+  /** El precio como lo escribió Logística, si lo escribió con IGV (migración 20261203400000). */
+  precio_con_igv?: number | null
+  /** Lo que la línea suma a la orden: su base sin IGV, o lo que se paga si es con boleta. Null si no tiene precio. */
+  importe?: number | null
   /**
    * Cuánto hay del material en el almacén, cuánto ya viene en otras OC aprobadas
    * y cuánto piden otras que esperan la aprobación (`stock_al_aprobar_compras`,
@@ -41,7 +47,11 @@ export type CompraParaAprobar = {
   proveedor: string
   proveedor_documento: string | null
   moneda: string
+  /** Sin IGV. En la OC, el subtotal de su PDF: la misma cuenta que usan Tesorería y Contabilidad. */
   monto: number
+  /** El IGV y el total con IGV, como saldrán en el PDF. Con boleta no hay IGV y el total es el monto. */
+  igv: number
+  total: number
   monto_pen: number | null
   condicion_pago: string
   dias_credito: number
@@ -142,6 +152,26 @@ export async function esAprobadorDeCompras(): Promise<boolean> {
   return data === true
 }
 
+/** La línea como la cuenta la base: con su precio con IGV si se escribió así. */
+function cuentaDe(l: LineaParaAprobar) {
+  return { cantidad: l.cantidad, precio: l.precio_con_igv ?? l.precio_unitario, conIgv: (l.precio_con_igv ?? null) !== null }
+}
+
+/**
+ * Subtotal sin IGV, IGV y total del documento. Los de la OC salen de sus
+ * líneas —las que trae `documentos_por_aprobar`, que ve quien aprueba aunque
+ * no tenga `compras.ver`— con la misma cuenta que `montos_de_compras` en la
+ * base. La OS lleva un solo monto y siempre va con factura.
+ */
+function montosDelDocumento(c: { tipo: string | null; monto: number | null; lineas: unknown }, conFactura: boolean) {
+  if (c.tipo === 'OS') {
+    const monto = Number(c.monto ?? 0)
+    const igv = igvCompra(monto)
+    return { subtotal: monto, igv, total: Math.round((monto + igv) * 100) / 100 }
+  }
+  return montosCompra(((c.lineas as LineaParaAprobar[] | null) ?? []).map(cuentaDe), conFactura)
+}
+
 /** El cambio de la OS, salvo el de la que solo espera su factura: en Aprobación eso no se dice. */
 const conFacturaODeposito = (c: CambioDelServicio | undefined) => (c && c.origen !== 'SIN_FACTURA' ? c : undefined)
 
@@ -222,8 +252,9 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
           actualizado_en: regla.data.actualizado_en,
         } satisfies ReglaAprobacion)
       : null,
-    compras: (compras.data ?? []).map(
-      (c): CompraParaAprobar => ({
+    compras: (compras.data ?? []).map((c): CompraParaAprobar => {
+      const montos = montosDelDocumento(c, c.tipo === 'OS' ? true : (conFactura.get(c.id ?? '') ?? true))
+      return {
         tipo: c.tipo === 'OS' ? 'OS' : 'OC',
         id: c.id ?? '',
         numero: c.numero ?? c.referencia ?? '',
@@ -235,7 +266,9 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
         proveedor: c.proveedor ?? '',
         proveedor_documento: c.proveedor_documento,
         moneda: c.moneda ?? 'PEN',
-        monto: Number(c.monto ?? 0),
+        monto: montos.subtotal,
+        igv: montos.igv,
+        total: montos.total,
         monto_pen: c.monto_pen === null ? null : Number(c.monto_pen),
         condicion_pago: c.condicion_pago ?? 'CONTADO',
         dias_credito: c.dias_credito ?? 0,
@@ -250,15 +283,21 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
         ordenes: c.ordenes ?? [],
         unidades: c.unidades ?? [],
         lineas: ((c.lineas as LineaParaAprobar[] | null) ?? []).map((l) =>
-          c.tipo === 'OS' ? l : { ...l, stock: stockDe.get(`${c.id}:${l.material_codigo}`) ?? null },
+          c.tipo === 'OS'
+            ? l
+            : {
+                ...l,
+                importe: l.precio_unitario === null ? null : importeDeLinea(cuentaDe(l), conFactura.get(c.id ?? '') ?? true),
+                stock: stockDe.get(`${c.id}:${l.material_codigo}`) ?? null,
+              },
         ),
         codigo_interno: c.tipo === 'OS' ? (porId.get(c.id ?? '')?.codigo_interno ?? null) : null,
         requerimientos: c.tipo === 'OS' ? [] : (insumos.get(c.id ?? '')?.requerimientos ?? []),
         codigos: c.tipo === 'OS' ? [] : (insumos.get(c.id ?? '')?.codigos ?? []),
         detraccion: c.tipo === 'OS' ? detraccionDeFila(porId.get(c.id ?? ''), tipos, conFacturaODeposito(cambios.get(c.id ?? ''))) : null,
         con_factura: c.tipo === 'OS' ? true : (conFactura.get(c.id ?? '') ?? true),
-      }),
-    ),
+      }
+    }),
     // Operario y Solo consulta quedan fuera: la base tampoco los acepta. ADMIN
     // aprueba siempre, así que no se ofrece como puesto.
     puestos: (roles.data ?? [])
