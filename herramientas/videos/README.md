@@ -191,6 +191,24 @@ demostración no trae, Administración la registra, Gerencia la aprueba y Requer
 el ingreso del vehículo. Todos ponen el reloj del banco a una hora de trabajo, para que un
 reporte de avería no salga fechado de madrugada. El teléfono de contacto del reclamo sale borroso.
 
+Los siete de la entrega 10 son los seis videos de puestos nuevos, que se hicieron fuera del
+repositorio y aquí se rehacen con la plantilla, y el de «Por decidir». Salen de la demostración,
+ninguno depende de otro y pueden ir seguidos sobre un mismo banco:
+`como-registrar-una-inspeccion-de-calidad` (Calidad), `como-corregir-una-observacion-de-calidad`
+(Diseño), `como-registrar-un-reclamo-de-garantia` (Ventas), `como-atender-una-averia`
+(Mantenimiento), `como-clasificar-un-reporte-de-seguridad` (SSOMA), `como-registrar-un-tramite`
+(el tramitador) y `como-decidir-lo-pendiente-en-por-decidir` (Gerencia). Dos dan fuera de cámara un
+paso de otro puesto: para que Calidad tenga una corrección que levantar, el supervisor de
+Producción marca corregida la observación de la demostración; y para que Diseño tenga una
+observación, Calidad la registra en el código que todavía no tiene etapas. El de «Por decidir»
+conviene grabarlo sobre un banco preparado con el reloj al mediodía (`reloj.mjs 13:00`): lo que la
+demostración fecha «hoy» sale unas horas antes de la carga, y preparado de mañana «Decisiones
+tomadas» lo muestra de madrugada. Salen borrosos los importes de «Por decidir», el contacto del
+reclamo y el expediente de siete cifras del trámite de la demostración. También el ícono de
+«Reporte diario» del menú en el de «Por decidir», que la revisión lee como «$3». Y en el de la
+avería las dos tomas del reporte se hacen con el pliegue «Recorrido» abierto: con la página corta, la
+revisión leía el número AV sin sus guiones, como dos números de cuatro cifras.
+
 ### El reloj del banco
 
 La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la
