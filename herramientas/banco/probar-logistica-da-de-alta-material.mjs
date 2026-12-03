@@ -1,6 +1,6 @@
 /**
  * Logística da de alta el material que no está en el catálogo (migración
- * 20261202100000), con clic real y la cuenta de cada puesto, nunca ADMIN:
+ * 20261203100000), con clic real y la cuenta de cada puesto, nunca ADMIN:
  *
  *   1. Logística, en «Órdenes de compra», da de alta un material con «Nuevo
  *      material»: queda en la base con su código PROV-…, su categoría y su

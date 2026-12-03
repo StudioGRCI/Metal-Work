@@ -1,5 +1,5 @@
 -- Logística da de alta el material que no está en el catálogo (migración
--- 20261202100000): lo da de alta Logística (`compras.crear`, no Administración)
+-- 20261203100000): lo da de alta Logística (`compras.crear`, no Administración)
 -- con su código provisional y su aviso a Almacén; el mismo nombre en la misma
 -- unidad devuelve el que ya estaba; el mismo envío repetido no duplica; quien no
 -- compra no entra, y Logística sigue sin poder corregir el catálogo por su cuenta.

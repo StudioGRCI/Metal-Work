@@ -1,7 +1,7 @@
 -- Almacén revisa el material que Logística dio de alta (2026-12-02).
 --
 -- Logística da de alta el material que no está en el catálogo (migración
--- 20261202100000) con un código provisional PROV-… y su unidad. Quien lo ve primero
+-- 20261203100000) con un código provisional PROV-… y su unidad. Quien lo ve primero
 -- después es Almacén, que recibe la compra y sabe cómo se cuenta de verdad, pero el
 -- catálogo se escribe con `diseno.planos` y Almacén no lo tiene. DKS decidió que
 -- Almacén lo corrija (2026-12-02): el código y la unidad, y con ellos el nombre, la

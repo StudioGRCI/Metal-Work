@@ -1,4 +1,4 @@
--- Almacén revisa el material que Logística dio de alta (migración 20261202110000):
+-- Almacén revisa el material que Logística dio de alta (migración 20261203110000):
 -- lo corrige, lo confirma o lo une al que ya estaba quien tiene `almacen.recibir`
 -- —nunca Logística ni Tesorería—, solo el que Logística dejó por revisar; la unidad no
 -- cambia con movimientos ni con pedidos, el nombre y el código sí; no duplica ni repite

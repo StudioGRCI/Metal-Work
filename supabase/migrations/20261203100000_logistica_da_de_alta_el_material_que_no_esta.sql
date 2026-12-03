@@ -22,7 +22,7 @@
 
 -- Lo que Almacén todavía tiene que revisar de lo que Logística dio de alta. La marca la
 -- pone esta función al crear el material y la quita `almacen_revisar_material`
--- (migración 20261202110000), que deja quién lo revisó y cuándo.
+-- (migración 20261203110000), que deja quién lo revisó y cuándo.
 alter table public.materiales
   add column if not exists revision_almacen_pendiente boolean not null default false,
   add column if not exists revisado_por uuid references public.usuarios(id) on delete set null,

@@ -1,5 +1,5 @@
 /**
- * Almacén revisa el material que Logística dio de alta (migración 20261202110000),
+ * Almacén revisa el material que Logística dio de alta (migración 20261203110000),
  * con clic real y la cuenta de cada puesto, nunca ADMIN:
  *
  *   1. Logística da de alta cuatro materiales; Almacén los ve en «Materiales por
