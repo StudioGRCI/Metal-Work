@@ -20233,6 +20233,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      puede_ver_compra: {
+        Args: {
+          p_requerimiento: string | null
+        }
+        Returns: boolean
+      }
       puede_ver_dxf: {
         Args: Record<PropertyKey, never>
         Returns: boolean
