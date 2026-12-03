@@ -7,8 +7,9 @@
 export type ParteDeFicha = 'MEDIDAS' | 'VISTAS'
 
 export const PARTES_DE_FICHA: Record<ParteDeFicha, { etiqueta: string; lleva: string; falta: string }> = {
-  MEDIDAS: { etiqueta: 'Medidas generales', lleva: 'Largo, ancho y alto de la unidad.', falta: 'las medidas generales' },
-  VISTAS: { etiqueta: 'Vistas', lleva: 'Frontal, lateral y superior.', falta: 'las vistas' },
+  // `lleva` es una guía, no una regla de la base: lo que DKS pidió son «medidas generales y vistas».
+  MEDIDAS: { etiqueta: 'Medidas generales', lleva: 'Las de la unidad: largo, ancho y alto.', falta: 'las medidas generales' },
+  VISTAS: { etiqueta: 'Vistas', lleva: 'Las de la unidad: frontal, lateral, posterior y superior.', falta: 'las vistas' },
 }
 
 export const ORDEN_DE_PARTES: readonly ParteDeFicha[] = ['MEDIDAS', 'VISTAS']

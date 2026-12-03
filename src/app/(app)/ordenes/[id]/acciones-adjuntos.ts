@@ -63,6 +63,34 @@ export async function registrarAdjunto(_previo: unknown, datos: FormData): Promi
   }
 
   const supabase = await createClient()
+
+  // El mismo archivo de la ficha otra vez, con otra ruta: la respuesta de antes se
+  // perdió y la persona recargó o salió y volvió, así que la pantalla ya no
+  // recuerda con qué ruta lo subió. Si ella misma ya lo tiene en esta parte de
+  // esta OT (mismo nombre y mismo tamaño), quedó: se quita el que acaba de subir
+  // —nadie lo nombra— y se dice, sin anotarlo dos veces.
+  if (v.tipo === 'FICHA_VEHICULO' && v.parte) {
+    const { data: repetido } = await supabase
+      .from('ot_adjuntos')
+      .select('id')
+      .eq('orden_id', v.orden_id)
+      .eq('tipo', 'FICHA_VEHICULO')
+      .eq('parte', v.parte)
+      .eq('subido_por', perfil.id)
+      .eq('nombre_archivo', v.nombre_archivo)
+      .eq('tamano_bytes', v.tamano_bytes)
+      .neq('ruta_storage', v.ruta_storage)
+      .limit(1)
+    if (repetido && repetido.length > 0) {
+      await supabase.storage.from('adjuntos-ot').remove([v.ruta_storage])
+      if (!v.sin_repintar) {
+        revalidatePath(`/ordenes/${v.orden_id}`)
+        revalidatePath('/diseno/codigo')
+      }
+      return { ok: true, mensaje: 'Ese archivo ya estaba en la ficha técnica: no se repite.' }
+    }
+  }
+
   const { data, error } = await supabase
     .from('ot_adjuntos')
     .insert({

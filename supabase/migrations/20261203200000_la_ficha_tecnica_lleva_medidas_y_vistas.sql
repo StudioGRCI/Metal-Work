@@ -10,13 +10,19 @@
 -- Desde ahora cada archivo de la ficha dice qué parte es:
 --
 --   MEDIDAS  las medidas generales de la unidad (largo, ancho y alto);
---   VISTAS   las vistas (frontal, lateral y superior).
+--   VISTAS   las vistas (frontal, lateral, posterior y superior).
+--
+-- Lo de los paréntesis es una guía para quien adjunta, no una regla: la base solo
+-- sabe qué parte es cada archivo.
 --
 -- La adjunta Diseño, como antes (`diseno.codigos`; la política no cambia). La ficha
--- está entregada cuando la OT tiene las dos partes, y su fecha es la de la última
--- que llegó; «Lo que Diseño entrega» dice además cuál falta. Lo que ya estaba adjunto
--- era la ficha del camión o tracto, que trae las medidas: queda como MEDIDAS, y a
--- esa OT le faltan las vistas.
+-- está entregada cuando una OT del código tiene las dos partes, y su fecha es la
+-- de la última que llegó; «Lo que Diseño entrega» dice además cuál falta. Lo que ya
+-- estaba adjunto era la ficha del camión o tracto, que trae las medidas: queda como
+-- MEDIDAS, y a esa OT le faltan las vistas. En producción no había ninguna el
+-- 2026-12-03 (contado antes de escribir esto); si al aplicarla hay, el aviso dice
+-- cuántas, y quien las subió puede quitar la que en verdad sea una vista y
+-- adjuntarla en su parte.
 --
 -- Idempotente. `lo_que_debe_diseno` se cambia sobre el texto que tiene la base, sin
 -- reescribirla entera; si ese texto no es el que conoce el repositorio, se detiene.
@@ -48,18 +54,21 @@ alter table public.ot_adjuntos add constraint ck_ot_adjunto_parte
   check ((tipo = 'FICHA_VEHICULO' and parte is not null and parte in ('MEDIDAS', 'VISTAS'))
          or (tipo <> 'FICHA_VEHICULO' and parte is null));
 comment on column public.ot_adjuntos.parte is
-  'Solo en la ficha técnica (FICHA_VEHICULO): MEDIDAS, las medidas generales de la unidad; VISTAS, sus vistas (frontal, lateral y superior). La ficha está entregada con las dos (desde el 2026-12-03).';
+  'Solo en la ficha técnica (FICHA_VEHICULO): MEDIDAS, las medidas generales de la unidad; VISTAS, sus vistas (frontal, lateral, posterior y superior). La ficha está entregada con las dos (desde el 2026-12-03).';
 comment on column public.ot_adjuntos.tipo is
   'ORDEN: el PDF de la orden. CRONOGRAMA: el Excel que Diseño carga. FICHA_VEHICULO: la ficha técnica de la unidad, que Diseño adjunta en dos partes (columna `parte`): medidas generales y vistas.';
 
--- 2. «Lo que Diseño entrega»: la ficha está cuando cada OT tiene las dos partes -----------------
+-- 2. «Lo que Diseño entrega»: la ficha está cuando una OT tiene las dos partes ------------------
 -- La función devuelve dos columnas más (cuándo quedaron las medidas y cuándo las
 -- vistas), para que el aviso diga cuál falta. Un `create or replace` no cambia las
 -- columnas de salida: se quita y se vuelve a crear con el texto que tiene la base,
 -- cambiando solo cuatro trozos; si alguno no está exactamente una vez, se detiene
--- y no cambia nada. Con más de una OT viva en el código, cada parte cuenta cuando
--- la tienen todas: la tarjeta de cada OT dice lo suyo y el código no puede decir
--- «entregada» con las medidas en una OT y las vistas en otra.
+-- y no cambia nada. La ficha es de la unidad: con más de una OT sin anular en el
+-- código (otro trabajo para la misma unidad, también el ya entregado), basta que
+-- una tenga las dos partes, como antes bastaba una con ficha. Lo que no vale es
+-- armarla a medias entre dos: las medidas en una OT y las vistas en otra no son
+-- una ficha, porque quien abre una OT ve solo la mitad. Si ninguna está completa,
+-- las dos columnas dicen qué tiene la más avanzada (a igualdad, la OT más nueva).
 do $$
 declare
   v_def text;
@@ -80,7 +89,8 @@ begin
       ($v$por_vencer boolean)$v$,
        $v$por_vencer boolean, ficha_medidas_en timestamp with time zone, ficha_vistas_en timestamp with time zone)$v$),
       -- La ficha de cada OT, y de ahí la del código.
-      ($v$  orden as (
+      ($v$  -- La OT del código (no anulada) y su ficha técnica: la más antigua.
+  orden as (
     select pe.codigo, true as tiene_ot,
            min(a.creado_en) filter (where a.tipo = 'FICHA_VEHICULO') as ficha_en
       from pedido pe
@@ -89,22 +99,25 @@ begin
       left join public.ot_adjuntos a on a.orden_id = o.id and a.tipo = 'FICHA_VEHICULO'
      group by pe.codigo
   ),$v$,
-       $v$  -- ficha-medidas-y-vistas-2026-12-03: cada parte cuenta cuando la tienen todas las OT del código.
+       $v$  -- ficha-medidas-y-vistas-2026-12-03: vale la OT que tiene la ficha más completa.
   orden as (
-    select x.codigo, true as tiene_ot,
-           case when bool_and(x.medidas_en is not null) then max(x.medidas_en) end as medidas_en,
-           case when bool_and(x.vistas_en is not null) then max(x.vistas_en) end as vistas_en
+    select distinct on (x.codigo) x.codigo, true as tiene_ot, x.medidas_en, x.vistas_en
       from (
-        select pe.codigo, o.id,
+        select pe.codigo, o.id, o.creado_en as ot_en,
                min(a.creado_en) filter (where a.parte = 'MEDIDAS') as medidas_en,
                min(a.creado_en) filter (where a.parte = 'VISTAS') as vistas_en
           from pedido pe
           join public.unidades u on public.normalizar_codigo_interno(u.codigo_interno) = pe.codigo
           join public.ordenes_trabajo o on o.unidad_id = u.id and o.estado <> 'ANULADA'
           left join public.ot_adjuntos a on a.orden_id = o.id and a.tipo = 'FICHA_VEHICULO'
-         group by pe.codigo, o.id
+         group by pe.codigo, o.id, o.creado_en
       ) x
-     group by x.codigo
+     -- Primero la que tiene más partes; entre las completas, la que lo estuvo antes;
+     -- si ninguna lo está, la OT más nueva.
+     order by x.codigo,
+              (x.medidas_en is not null)::int + (x.vistas_en is not null)::int desc,
+              case when x.medidas_en is not null and x.vistas_en is not null then greatest(x.medidas_en, x.vistas_en) end asc nulls last,
+              x.ot_en desc, x.id
   ),$v$),
       -- Entregada con las dos partes, en la fecha de la última que llegó.
       ($v$         o.ficha_en,
@@ -134,4 +147,4 @@ revoke all on function public.lo_que_debe_diseno(text[]) from public, anon;
 grant execute on function public.lo_que_debe_diseno(text[]) to authenticated, service_role;
 
 comment on function public.lo_que_debe_diseno(text[]) is
-  'Lo que Diseño entrega por código interno, punto por punto (ficha técnica de la OT, planos, materiales, etapas de Diseño y DXF): cuántos hay y desde cuándo. La ficha técnica va en dos partes (`ot_adjuntos.parte`): `ficha_medidas_en` y `ficha_vistas_en` dicen desde cuándo está cada una —con varias OT vivas en el código, cuando la tienen todas—, y `ficha_en`, la fecha de la última cuando están las dos (desde el 2026-12-03). Una fila por área (Maestranza y Producción, siempre las dos): si tiene su etapa de Diseño y cuál da la fecha, la fecha en que el área necesita el plano —el primer inicio de esa etapa— contra la subida del primer plano vigente, con su situación (A_TIEMPO, TARDE, PENDIENTE, VENCIDO, SIN_FECHA, ENTREGADO_SIN_FECHA), los días de atraso o los que faltan y si está por vencer, por fecha de Lima. Con varios juegos de planos mide el primero. La leen Diseño, Gerencia, Administración y los supervisores de área; el seguimiento por código (Almacén, Gerente de producción) no. Sin contenido de planos ni DXF ni importes.';
+  'Lo que Diseño entrega por código interno, punto por punto (ficha técnica de la OT, planos, materiales, etapas de Diseño y DXF): cuántos hay y desde cuándo. La ficha técnica va en dos partes (`ot_adjuntos.parte`): `ficha_medidas_en` y `ficha_vistas_en` dicen desde cuándo está cada una, y `ficha_en`, la fecha de la última cuando están las dos; con varias OT sin anular en el código vale la que tiene la ficha más completa, y las partes de dos OT no se suman (desde el 2026-12-03). Una fila por área (Maestranza y Producción, siempre las dos): si tiene su etapa de Diseño y cuál da la fecha, la fecha en que el área necesita el plano —el primer inicio de esa etapa— contra la subida del primer plano vigente, con su situación (A_TIEMPO, TARDE, PENDIENTE, VENCIDO, SIN_FECHA, ENTREGADO_SIN_FECHA), los días de atraso o los que faltan y si está por vencer, por fecha de Lima. Con varios juegos de planos mide el primero. La leen Diseño, Gerencia, Administración y los supervisores de área; el seguimiento por código (Almacén, Gerente de producción) no. Sin contenido de planos ni DXF ni importes.';

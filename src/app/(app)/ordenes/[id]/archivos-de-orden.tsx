@@ -11,7 +11,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { subirAdjunto, MAXIMO_ADJUNTO_MB } from '@/lib/adjuntos'
 import { decirElRechazoSiSeFue, type DeFormulario, laPestanaEsDeOtraCuenta, mientrasSeEnvia, OtraCuentaEnLaPestana, partida, refrescarSiEsDeLaPestana, type SiSeVa, useEnvio, useFormularioMontado, yaSeResolvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
-import { etiquetaDeFicha } from '@/lib/dominio/ficha-tecnica'
+import { etiquetaDeFicha, loQueFaltaDeLaFicha, ORDEN_DE_PARTES } from '@/lib/dominio/ficha-tecnica'
 import { fechaHora } from '@/lib/format'
 import { NO_QUEDO_SIN_RESPUESTA } from '@/lib/subida-privada'
 
@@ -108,7 +108,13 @@ export function ArchivosDeOrden({
     : []
   // Primero el PDF de la orden, el vigente arriba; el Excel del cronograma, que
   // se guarda después, quedaba encima en la tarjeta que se llama «Orden de trabajo».
-  const lista = [...pdfs].sort((a, b) => b.creado_en.localeCompare(a.creado_en)).concat(adjuntos.filter((a) => a.tipo !== 'ORDEN'))
+  // La ficha técnica va junta y por parte: primero las medidas generales, después las vistas.
+  const fichas = ORDEN_DE_PARTES.flatMap((parte) => adjuntos.filter((a) => a.tipo === 'FICHA_VEHICULO' && a.parte === parte))
+  const faltaDeLaFicha = loQueFaltaDeLaFicha(fichas.map((a) => a.parte))
+  const lista = [...pdfs]
+    .sort((a, b) => b.creado_en.localeCompare(a.creado_en))
+    .concat(adjuntos.filter((a) => a.tipo !== 'ORDEN' && !fichas.includes(a)))
+    .concat(fichas)
 
   // El foco no se pierde al abrir o cerrar el campo: va al campo al abrirlo y
   // vuelve a «Cambiar el PDF» al cerrarlo o al terminar la subida.
@@ -234,6 +240,15 @@ export function ArchivosDeOrden({
               ))}
             </ul>
           )}
+          {/* Quien hace los logos o los trámites ve aquí si la ficha está completa. */}
+          <p className="mt-2 text-xs text-texto-suave" data-estado-de-la-ficha={faltaDeLaFicha ? 'falta' : 'completa'}>
+            Ficha técnica de la unidad:{' '}
+            {faltaDeLaFicha === null
+              ? 'medidas generales y vistas adjuntas.'
+              : fichas.length === 0
+                ? 'Diseño todavía no la adjunta.'
+                : `faltan ${faltaDeLaFicha}.`}
+          </p>
         </div>
         {pide && (
           <div className="space-y-1.5">

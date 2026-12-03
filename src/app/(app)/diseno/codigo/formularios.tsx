@@ -1042,13 +1042,16 @@ const MAXIMO_FICHAS = 8
 /**
  * Adjuntar a la OT la ficha técnica de la unidad, en sus dos partes: las
  * **medidas generales** (largo, ancho y alto) y las **vistas** (frontal,
- * lateral y superior), en PDF o en foto. La adjunta Diseño; con ellas se hacen
+ * lateral, posterior y superior), en PDF o en foto. La adjunta Diseño; con ellas se hacen
  * los logos y los trámites (observación de Diseño, 2026-12-02; migración
  * 20261203200000). Van a la orden como sus otros archivos (`ot_adjuntos`).
  *
- * Suben uno tras otro. Cada archivo lleva su id mientras la ventana sigue
- * abierta: volver a tocar «Adjuntar» sin cambiar lo elegido no repite el que ya
- * quedó (misma ruta), como en los DXF.
+ * Suben uno tras otro. Cada archivo lleva su id hasta que entraron todos,
+ * también si la ventana se cierra y se vuelve a abrir: volver a tocar «Adjuntar»
+ * no repite el que ya quedó (misma ruta), como en los DXF. Si la pantalla se
+ * recargó y los ids se perdieron, lo ataja la acción: el mismo archivo de la
+ * misma persona en la misma parte no se anota dos veces. Con archivos en camino
+ * la ventana no se cierra: lo que no subió se dice en ella.
  */
 export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numero: string; faltan?: string | null }) {
   const [abierta, setAbierta] = useState(false)
@@ -1092,6 +1095,9 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
             const este = duda ? `No llegó la respuesta de ${nombre}: no se sabe si quedó.` : `${nombre} no subió: ${r.error}`
             if (listos.length === 0 && elegidos.length === 1) return r
             const yaQuedo = listos.length === 0 ? '' : ` ${listos.length === 1 ? 'Ya quedó' : 'Ya quedaron'} ${listos.join(', ')}.`
+            // Los que venían después no se llegaron a enviar: se dicen, para que nadie crea que subieron.
+            const sinEnviar = elegidos.slice(i + 1).map((x) => `«${x.archivo.name}»`).join(', ')
+            const noSeEnviaron = sinEnviar ? ` No se ${elegidos.length - i - 1 === 1 ? 'llegó a enviar' : 'llegaron a enviar'} ${sinEnviar}.` : ''
             // El que quedó en duda no va entre «los que faltan»: elegirlo otra vez sin mirar lo repetiría.
             const pendientes = elegidos.slice(duda ? i + 1 : i).map((x) => `«${x.archivo.name}»`).join(', ')
             const enDuda = duda ? `De ${nombre} no se sabe si quedó: mira si ya está en la ficha de la OT antes de elegirlo otra vez.` : ''
@@ -1099,7 +1105,7 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
             if (listos.length > 0) refrescarSiEsDeLaPestana(router)
             return {
               ok: false,
-              error: `${este}${yaQuedo} Vuelve a tocar «Adjuntar» sin cambiar lo elegido ni recargar: los que ya quedaron no se repiten.`,
+              error: `${este}${yaQuedo}${noSeEnviaron} Vuelve a tocar «Adjuntar» sin cambiar lo elegido: los que ya quedaron no se repiten.`,
               // Si ya se fue de la pantalla, lo elegido se perdió: que elija solo lo que falta.
               arriba:
                 listos.length > 0 || duda ? `${enDuda}${yaQuedo}${pendientes ? ` Elige solo los que faltan: ${pendientes}.` : ''}`.trim() : undefined,
@@ -1146,7 +1152,10 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
       </Boton>
       <Ventana
         abierta={abierta}
-        alCerrar={() => setAbierta(false)}
+        // Con archivos en camino no se cierra: lo que no subió se dice aquí, y cerrada no lo leería nadie.
+        alCerrar={() => {
+          if (!enviando) setAbierta(false)
+        }}
         titulo={`Ficha técnica · OT ${numero}`}
         descripcion={
           faltan
@@ -1173,24 +1182,103 @@ export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numer
                 hastaMb={MAXIMO_ADJUNTO_MB}
                 hasta={MAXIMO_FICHAS}
                 disabled={enviando}
+                // Lo que decía el envío de antes ya no vale para lo que se elige ahora.
+                alElegir={limpiar}
               />
             </Campo>
           ))}
-          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Adjuntar" />
+          <PieDeVentana
+            error={error}
+            enviando={enviando}
+            alCancelar={() => {
+              if (!enviando) setAbierta(false)
+            }}
+            texto="Adjuntar"
+          />
         </form>
         {/* Fuera del formulario y siempre montada: así se anuncia cada archivo. */}
         <p aria-live="polite" className={enviando ? 'mt-2 text-sm text-texto-suave wrap-anywhere' : 'sr-only'}>
-          {enviando ? (estado ?? 'Subiendo…') : null}
+          {enviando ? `${estado ?? 'Subiendo…'} Espera a que termine para cerrar.` : null}
         </p>
       </Ventana>
     </>
   )
 }
 
-export function QuitarFicha({ id, ordenId, nombre, parte }: { id: string; ordenId: string; nombre: string; parte: string | null }) {
+const FICHA_QUITADA = 'mw:ficha-quitada'
+
+/**
+ * El grupo «Ficha técnica» de una OT. Al quitar un archivo, su tacho se va con
+ * él: el foco vuelve al grupo cuando la lista ya se repintó, y se dice qué se
+ * quitó (antes caía al cuerpo de la página y nadie lo anunciaba).
+ */
+export function GrupoDeFicha({
+  ordenId,
+  etiqueta,
+  archivos,
+  children,
+}: {
+  ordenId: string
+  etiqueta: string
+  archivos: number
+  children: React.ReactNode
+}) {
+  const grupo = useRef<HTMLDivElement>(null)
+  const porEnfocar = useRef(false)
+  const [aviso, setAviso] = useState('')
+  useEffect(() => {
+    const alQuitar = (e: Event) => {
+      const d = (e as CustomEvent<{ ordenId: string; texto: string }>).detail
+      if (d?.ordenId !== ordenId) return
+      porEnfocar.current = true
+      setAviso(d.texto)
+    }
+    window.addEventListener(FICHA_QUITADA, alQuitar)
+    return () => window.removeEventListener(FICHA_QUITADA, alQuitar)
+  }, [ordenId])
+  useEffect(() => {
+    if (!porEnfocar.current) return
+    porEnfocar.current = false
+    grupo.current?.focus()
+  }, [archivos])
+  return (
+    <div
+      ref={grupo}
+      tabIndex={-1}
+      role="group"
+      aria-label={etiqueta}
+      className="space-y-1.5 rounded-[var(--radius-base)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-acento"
+    >
+      {children}
+      <p role="status" className="sr-only">
+        {aviso}
+      </p>
+    </div>
+  )
+}
+
+export function QuitarFicha({
+  id,
+  ordenId,
+  nombre,
+  parte,
+  unico,
+}: {
+  id: string
+  ordenId: string
+  nombre: string
+  parte: string | null
+  /** Es el único archivo de su parte: al quitarlo, la parte vuelve a faltar. */
+  unico: boolean
+}) {
   const deQue = esParteDeFicha(parte) ? PARTES_DE_FICHA[parte].falta : 'la ficha técnica'
   const [abierta, setAbierta] = useState(false)
-  const { ejecutar, enviando, error } = useAccion(quitarAdjunto, () => setAbierta(false))
+  const { ejecutar, enviando, error } = useAccion(quitarAdjunto, () => {
+    setAbierta(false)
+    window.dispatchEvent(
+      new CustomEvent(FICHA_QUITADA, { detail: { ordenId, texto: `Se quitó «${nombre}» de ${deQue}.${unico ? ` A la ficha le faltan ${deQue}.` : ''}` } }),
+    )
+  })
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar «${nombre}» de ${deQue}`}>
@@ -1200,7 +1288,11 @@ export function QuitarFicha({ id, ordenId, nombre, parte }: { id: string; ordenI
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Quitar un archivo de la ficha técnica"
-        detalle={`«${nombre}» sale de ${deQue} de esta OT. Si es el único archivo de esa parte, a la ficha le vuelve a faltar. Si te equivocaste de archivo, adjunta el correcto después.`}
+        detalle={`${
+          unico
+            ? `«${nombre}» es el único archivo de ${deQue} de esta OT: al quitarlo, a la ficha le vuelven a faltar ${deQue}.`
+            : `«${nombre}» sale de ${deQue} de esta OT.`
+        } Si te equivocaste de archivo, adjunta el correcto después.`}
         trabajando={enviando}
         error={error}
         alConfirmar={() => {

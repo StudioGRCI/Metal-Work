@@ -140,8 +140,11 @@ async function esperadoDeLasTablas() {
   const filas = await consulta(
     `with c(codigo) as (select unnest($1::text[]))
      select c.codigo, a.codigo as area,
-            exists (select 1 from public.ot_adjuntos x join public.ordenes_trabajo o on o.id = x.orden_id and o.estado <> 'ANULADA'
-                      join public.unidades u on u.id = o.unidad_id and u.codigo_interno = c.codigo where x.tipo = 'FICHA_VEHICULO') as ficha,
+            -- La ficha está con las dos partes en una misma OT (migración 20261203200000): las de dos OT no se suman.
+            exists (select 1 from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id and u.codigo_interno = c.codigo
+                     where o.estado <> 'ANULADA'
+                       and exists (select 1 from public.ot_adjuntos x where x.orden_id = o.id and x.tipo = 'FICHA_VEHICULO' and x.parte = 'MEDIDAS')
+                       and exists (select 1 from public.ot_adjuntos x where x.orden_id = o.id and x.tipo = 'FICHA_VEHICULO' and x.parte = 'VISTAS')) as ficha,
             exists (select 1 from public.codigo_planos p where p.codigo_interno = c.codigo and p.anulado_en is null) as planos,
             exists (select 1 from public.codigo_materiales m where m.codigo_interno = c.codigo and m.quitado_en is null) as materiales,
             exists (select 1 from public.codigo_dxf d where d.codigo_interno = c.codigo and d.quitado_en is null) as dxf,
