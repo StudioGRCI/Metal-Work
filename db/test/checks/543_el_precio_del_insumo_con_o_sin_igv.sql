@@ -120,7 +120,8 @@ select test.afirmar(
   not has_function_privilege('anon', 'public.montos_de_compras(uuid[])', 'execute')
   and not has_function_privilege('authenticated', 'public.fn_compra_linea_precio_con_igv()', 'execute')
   and not has_function_privilege('authenticated', 'public.fn_compra_sin_factura_precio_final()', 'execute')
-  and not has_function_privilege('authenticated', 'public.total_orden_compra(uuid)', 'execute'),
+  and not has_function_privilege('authenticated', 'public.total_orden_compra(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.fn_compra_pagada_total_fijo()', 'execute'),
   'los montos no los ejecuta anon, y los disparadores y el total interno no los llama la gente');
 
 -- ============================================ 1. Logística emite con IGV y sin IGV
@@ -273,7 +274,7 @@ select pg_temp.justificante('oc1', 'c3');
 select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor confirmó otro precio para el disco',
   '%s/%s.pdf', 'proforma.pdf', '{"lineas": [{"detalle_id": "%s", "precio_unitario": 4, "precio_con_igv": 4.72}]}'::jsonb)$q$,
   pg_temp.id('c3'), pg_temp.id('oc1'), pg_temp.id('oc1'), pg_temp.id('c3'), pg_temp.linea('oc1', 'disco')),
-  'un precio con IGV y sin IGV a la vez no se acepta', 'Revisa las líneas');
+  'un precio con IGV y sin IGV a la vez no se acepta, y lo dice', 'no de las dos formas');
 select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor confirmó otro precio para el disco',
   '%s/%s.pdf', 'proforma.pdf', '{"lineas": [{"detalle_id": "%s", "precio_con_igv": "4.12345678901"}]}'::jsonb)$q$,
   pg_temp.id('c3'), pg_temp.id('oc1'), pg_temp.id('oc1'), pg_temp.id('c3'), pg_temp.linea('oc1', 'disco')),
@@ -376,6 +377,24 @@ select test.afirmar(
   'el kardex que se rehízo muestra ese precio');
 reset role;
 
+-- Lo recibido quedó en el kardex con su precio sin IGV (21.1864406780). Pasar la
+-- OC a «sin factura» dejaría la línea en su precio con IGV (25) y el kardex en
+-- el otro: no se deja, y la línea queda como estaba.
+select set_config('prueba.c9', gen_random_uuid()::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.justificante('oc2', 'c9');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor entrega boleta y no factura',
+  '%s/%s.pdf', 'boleta.pdf', '{"con_factura": false}'::jsonb)$q$,
+  pg_temp.id('c9'), pg_temp.id('oc2'), pg_temp.id('oc2'), pg_temp.id('c9')),
+  'la OC con una línea con IGV ya recibida no se pasa a «sin factura»', 'ya entró al almacén');
+select test.afirmar(
+  (select bool_and(c.con_factura and d.precio_con_igv = 25 and d.precio_unitario = 21.1864406780)
+     from public.orden_compra_material_detalles d join public.ordenes_compra_materiales c on c.id = d.orden_compra_id
+    where d.orden_compra_id = pg_temp.id('oc2')),
+  'y la línea sigue con el mismo precio sin IGV que tiene el kardex');
+reset role;
+
 -- ============================================ 7. La anulada y la rechazada guardan sus líneas como estaban
 select pg_temp.como('gerente');
 set local role authenticated;
@@ -461,6 +480,75 @@ select test.afirmar(
   and (select (m.subtotal, m.igv, m.total) = (59.00, 0.00, 59.00) from public.montos_de_compras(array[pg_temp.id('oc11')]) m),
   format('sin factura, la OC de la OT guarda el precio como final aunque llegue marcado con IGV, y su reintento se reconoce (dice %s)',
          (select row(m.subtotal, m.igv, m.total)::text from public.montos_de_compras(array[pg_temp.id('oc11')]) m)));
+set constraints all immediate;
+reset role;
+
+-- ============================================ 9. Con un pago de Tesorería, el total de la OC no sube ni un céntimo
+--   oc12, con factura: 7 × 25.00 con IGV → 175.00. Tesorería le pagó S/ 100.00 a cuenta.
+--   · a 25.001 con IGV: 7 × 25.001 = 175.007 → 175.01. Sube un céntimo: no entra.
+--     Su importe sin IGV no se mueve (7 × 21.1872881356 = 148.31, como antes):
+--     mirando solo ese importe, la guarda lo dejaba pasar.
+--   · a 21.19 sin IGV: 148.33 + IGV 26.70 = 175.03. Sube: no entra.
+--   · a 14.28 con IGV: 7 × 14.28 = 99.96. Baja de los S/ 100.00 pagados: no entra.
+--   · a 24.999 con IGV: 7 × 24.999 = 174.993 → 174.99. Baja, y no de lo pagado: entra.
+-- El pago es armazón y se pone como dueño: registrarlo por su función pide la
+-- caja del día y su constancia, que es lo que prueba el check 421.
+select set_config('prueba.oc12', gen_random_uuid()::text, true), set_config('prueba.c12', gen_random_uuid()::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.emitir_compra_directa(pg_temp.id('oc12'), pg_temp.id('proveedor'), 'COT-543-12', 'Planchas para el almacén, con pago a cuenta',
+  jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('plancha'), 'cantidad', 7, 'precio', 25, 'con_igv', true)),
+  pg_temp.hoy() + 3, 'CONTADO', 0, 'PEN', true, 'PLANTA');
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+insert into public.pagos_orden_compra (orden_compra_id, fecha_pago, moneda, monto, cancela, registrado_por, pagado_fuera)
+values (pg_temp.id('oc12'), pg_temp.hoy(), 'PEN', 100.00, false, pg_temp.id('gerente'), 'Pago a cuenta de la prueba 543');
+select test.afirmar(public.total_orden_compra(pg_temp.id('oc12')) = 175.00, 'la OC con su pago a cuenta suma 175.00');
+
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.justificante('oc12', 'c12');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor subió un milésimo el precio de la plancha',
+  '%s/%s.pdf', 'proforma.pdf', '{"lineas": [{"detalle_id": "%s", "precio_con_igv": "25.001"}]}'::jsonb)$q$,
+  pg_temp.id('c12'), pg_temp.id('oc12'), pg_temp.id('oc12'), pg_temp.id('c12'), pg_temp.linea('oc12', 'plancha')),
+  'con un pago vigente, el total no sube ni un céntimo: 175.00 no pasa a 175.01 aunque el importe sin IGV sea el mismo',
+  'su total puede bajar, pero no subir');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor cotizó la plancha a 21.19 sin IGV',
+  '%s/%s.pdf', 'proforma.pdf', '{"lineas": [{"detalle_id": "%s", "precio_unitario": "21.19"}]}'::jsonb)$q$,
+  pg_temp.id('c12'), pg_temp.id('oc12'), pg_temp.id('oc12'), pg_temp.id('c12'), pg_temp.linea('oc12', 'plancha')),
+  'ni al pasar la línea a su precio sin IGV redondeado: 148.33 + 26.70 = 175.03',
+  'su total puede bajar, pero no subir');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor rebajó la plancha a 14.28 con IGV',
+  '%s/%s.pdf', 'proforma.pdf', '{"lineas": [{"detalle_id": "%s", "precio_con_igv": "14.28"}]}'::jsonb)$q$,
+  pg_temp.id('c12'), pg_temp.id('oc12'), pg_temp.id('oc12'), pg_temp.id('c12'), pg_temp.linea('oc12', 'plancha')),
+  'y no baja de lo pagado: 7 × 14.28 = 99.96 con S/ 100.00 pagados',
+  'Tesorería ya le pagó S/ 100.00 a la');
+select public.corregir_orden_compra(pg_temp.id('c12'), pg_temp.id('oc12'),
+  'El proveedor rebajó un milésimo el precio de la plancha', current_setting('prueba.oc12') || '/' || current_setting('prueba.c12') || '.pdf',
+  'proforma.pdf', format('{"lineas": [{"detalle_id": "%s", "precio_con_igv": "24.999"}]}', pg_temp.linea('oc12', 'plancha'))::jsonb);
+select test.afirmar(
+  (select d.precio_con_igv = 24.999 and d.precio_unitario = 21.1855932203
+     from public.orden_compra_material_detalles d where d.id = pg_temp.linea('oc12', 'plancha'))
+  and (select (m.subtotal, m.igv, m.total) = (148.30, 26.69, 174.99) from public.montos_de_compras(array[pg_temp.id('oc12')]) m),
+  format('lo que baja sin pasar de lo pagado sí entra: 7 × 24.999 con IGV = 174.99 (dice %s)',
+         (select row(m.subtotal, m.igv, m.total)::text from public.montos_de_compras(array[pg_temp.id('oc12')]) m)));
+
+-- ============================================ 10. Una OC con un monto enorme no tumba la lista de todas
+--   1000 × 900 000 000.00 sin IGV → subtotal 900 000 000 000.00 · IGV 162 000 000 000.00
+--   · total 1 062 000 000 000.00, que pasa de doce cifras enteras. Un cero de más
+--   al escribir bastaba para que la cuenta de todas las OC diera error.
+select set_config('prueba.oc13', gen_random_uuid()::text, true);
+select public.emitir_compra_directa(pg_temp.id('oc13'), pg_temp.id('proveedor'), 'COT-543-13', 'Pernos para el almacén, con un precio mal escrito',
+  jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('perno'), 'cantidad', 1000, 'precio', 900000000)),
+  pg_temp.hoy() + 3, 'CONTADO', 0, 'PEN', true, 'PLANTA');
+select test.afirmar(
+  (select count(*) = 2
+          and bool_or(m.compra = pg_temp.id('oc13')
+                      and (m.subtotal, m.igv, m.total) = (900000000000.00, 162000000000.00, 1062000000000.00))
+          and bool_or(m.compra = pg_temp.id('oc4') and m.total = 118.01)
+     from public.montos_de_compras(array[pg_temp.id('oc13'), pg_temp.id('oc4')]) m),
+  'la OC con un total de más de doce cifras da su monto, y las demás siguen dando el suyo');
 set constraints all immediate;
 reset role;
 

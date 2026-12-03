@@ -196,6 +196,15 @@ try {
       '[OC] un precio de once decimales lo rechaza su campo y «Emitir orden de compra» no se deja tocar',
     )
 
+    // La coma no se pierde sin avisar: «12,5» no queda en 125, lo dice el campo.
+    await precio1.fill('12,5')
+    comprobar(
+      (await precio1.inputValue()) === '12,5' && limpio(await v.innerText()).includes('Usa punto para los decimales') && (await emitir.isDisabled()),
+      '[OC] un precio con coma («12,5») se queda como se escribió, el campo dice que va con punto y no deja emitir',
+    )
+    await precio1.fill('-5')
+    comprobar(limpio(await v.innerText()).includes('El precio no puede ser negativo.'), '[OC] un precio negativo dice que no puede ser negativo')
+
     await precio1.fill('25')
     await modo(0).selectOption('con')
     const renglon = v.locator('[data-importe-de-la-linea]').first()
@@ -357,6 +366,34 @@ try {
       comprobar(Number(correccion?.con_igv) === 2, `[Corregir] el historial guarda el precio con IGV de las dos líneas (${JSON.stringify(correccion)})`)
       await v.waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
     }
+
+    // La OC que ya llegó al almacén con precios escritos con IGV no se pasa a «sin factura»: lo
+    // recibido quedó en el kardex con su precio sin IGV. La base lo rechaza (check 543, con su
+    // ingreso de verdad); aquí se mira que la ventana no lo ofrezca. La llegada se marca a mano y
+    // sin disparadores, y se deshace: recoger, dejar y validar el ingreso no es lo que se prueba.
+    const llegada = async (valor) => {
+      await consulta('begin')
+      await consulta(`set local session_replication_role = replica`)
+      await consulta(`update ordenes_compra_materiales set entregado_almacen_en = ${valor} where id = $1`, [oc.id])
+      await consulta('commit')
+    }
+    await llegada('now()')
+    try {
+      const v = pagina.locator(VENTANA)
+      await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+      await pagina.locator(`button[aria-label="Corregir la compra ${oc.numero}"]:visible`).first().click()
+      await v.waitFor()
+      await v.locator('[id^="corregir-precio-"]').first().waitFor({ timeout: 20000 })
+      const comprobante = v.locator('[id^="corregir-factura-"]')
+      comprobar(
+        (await comprobante.isDisabled()) && (await comprobante.inputValue()) === 'true' && /ya no se pasa a «sin factura»/.test(limpio(await v.innerText())),
+        '[Corregir] la OC que ya llegó al almacén con precios con IGV no ofrece pasar a «sin factura», y dice por qué',
+      )
+      await pagina.keyboard.press('Escape')
+      await v.waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
+    } finally {
+      await llegada('null')
+    }
     await contexto.close()
   }
 
@@ -377,7 +414,7 @@ try {
     await v.locator('#val-precio').fill('11.80')
     await v.locator('[data-modo-del-precio]').selectOption('con')
     const dicho = limpio(await v.innerText())
-    comprobar(/Sin IGV: S\/ 10\.00/.test(dicho), `[Valorización, ${nombre}] 11.80 con IGV dice «Sin IGV: S/ 10.00» antes de guardar`)
+    comprobar(/Equivale a S\/ 10\.00 sin IGV/.test(dicho), `[Valorización, ${nombre}] 11.80 con IGV dice «Equivale a S/ 10.00 sin IGV» antes de guardar`)
     await sinDesborde(pagina, `[Valorización] ${nombre}`)
     await captura(nombre === '390' ? pagina : v, `valorizacion-${nombre}.png`)
     if (nombre === '1440') {
@@ -439,7 +476,9 @@ try {
       await v.locator('[id^="oc-precio-"]').first().fill('29.50')
       await v.locator('[data-modo-del-precio]').first().selectOption('con')
       const dicho = limpio(await v.innerText())
-      comprobar(/Sin IGV: S\/ 25\.00/.test(dicho), `[OC de la OT, ${nombre}] 29.50 con IGV dice «Sin IGV: S/ 25.00»`)
+      comprobar(/Equivale a S\/ 25\.00 sin IGV/.test(dicho), `[OC de la OT, ${nombre}] 29.50 con IGV dice «Equivale a S/ 25.00 sin IGV»`)
+      const pieOt = limpio(await v.locator('[data-montos-de-la-orden]').innerText())
+      comprobar(/100\.00/.test(pieOt) && /18\.00/.test(pieOt) && /118\.00/.test(pieOt), `[OC de la OT, ${nombre}] la ventana da subtotal 100.00, IGV 18.00 y total 118.00: «${pieOt}»`)
       await sinDesborde(pagina, `[OC de la OT] ${nombre}`)
       await v.getByRole('button', { name: 'Crear orden de compra' }).scrollIntoViewIfNeeded()
       await pagina.screenshot({ path: join(CAPTURAS, `oc-de-la-ot-${nombre}.png`), animations: 'disabled' })
@@ -494,7 +533,7 @@ try {
       )
       await campo.fill('29.50')
       await formulario.locator('[data-modo-del-precio]').selectOption('con')
-      comprobar(/Sin IGV: S\/ 25\.00/.test(limpio(await formulario.innerText())), `[Precio pendiente, ${nombre}] 29.50 con IGV dice «Sin IGV: S/ 25.00»`)
+      comprobar(/Equivale a S\/ 25\.00 sin IGV/.test(limpio(await formulario.innerText())), `[Precio pendiente, ${nombre}] 29.50 con IGV dice «Equivale a S/ 25.00 sin IGV»`)
       await sinDesborde(pagina, `[Precio pendiente] ${nombre}`)
       await formulario.scrollIntoViewIfNeeded()
       await captura(nombre === '390' ? pagina : formulario, `precio-pendiente-${nombre}.png`)

@@ -34,7 +34,11 @@ type Props = {
 
 /** Por qué no sirve lo escrito; null si sirve o si todavía no hay nada. */
 export function problemaDelPrecio(valor: string): string | null {
-  if (valor.trim() === '' || precioValido(valor)) return null
+  const t = valor.trim()
+  if (t === '' || precioValido(t)) return null
+  if (t.startsWith('-')) return 'El precio no puede ser negativo.'
+  if (t.includes(',')) return 'Usa punto para los decimales y no separes los miles con coma: 1250.50.'
+  if (/^\d+(\.\d{1,10})?$/.test(t)) return 'El precio no puede pasar de 999 999 999.'
   return 'Escribe el precio con punto decimal y hasta diez decimales.'
 }
 
@@ -57,12 +61,13 @@ function Control({
       <Entrada
         id={id}
         name={name}
-        type="number"
+        // `text` y no `number`: el campo de número del navegador se come la coma sin
+        // avisar («12,5» queda en 125), sus flechas no sirven con diez decimales y le
+        // quitan sitio al precio. Lo escrito lo revisa `precioValido`, que dice por qué
+        // no sirve; el teclado del teléfono sigue siendo el de números.
+        type="text"
         inputMode="decimal"
-        min={0}
-        // `any`: el precio lleva hasta diez decimales y eso lo revisa `precioValido`,
-        // no el paso del navegador, que con tantos decimales se equivoca.
-        step="any"
+        autoComplete="off"
         required={requerido}
         disabled={disabled}
         value={valor}
@@ -73,7 +78,7 @@ function Control({
       />
       {conFactura && (
         <Seleccion
-          aria-label={`El precio${de ? ` de ${de}` : ''} va con IGV o sin IGV`}
+          aria-label={`El precio${de ? ` de ${de}`.replace(/^ de el /, ' del ') : ''} va con IGV o sin IGV`}
           value={conIgv ? 'con' : 'sin'}
           disabled={disabled}
           onChange={(e) => alCambiarIgv(e.target.value === 'con')}
@@ -101,8 +106,9 @@ export function PrecioConOSinIgv(props: Props) {
   let pie = ayuda
   if (!error && valor.trim() !== '' && !sinEquivalencia) {
     if (!conFactura) pie = 'Sin factura: es el precio final.'
-    else if (conIgv) pie = `Sin IGV: ${precioUnitario(precioSinIgv(valor), moneda)}`
-    else pie = `Con IGV: ${precioUnitario(precioConIgv(valor), moneda)}`
+    // «Equivale a…» y no «Sin IGV: …»: bajo una lista que dice «Con IGV» parecía contradecirla.
+    else if (conIgv) pie = `Equivale a ${precioUnitario(precioSinIgv(valor), moneda)} sin IGV`
+    else pie = `Equivale a ${precioUnitario(precioConIgv(valor), moneda)} con IGV`
   }
   return (
     <Campo etiqueta={etiqueta} htmlFor={props.id} requerido={props.requerido} ayuda={pie} ayudaEnIcono={false} error={error ?? undefined} className={className}>

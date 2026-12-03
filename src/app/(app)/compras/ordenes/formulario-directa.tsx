@@ -551,7 +551,7 @@ function FormularioCompraDirecta({
         <fieldset className="space-y-3">
           <legend className="mb-3 font-semibold text-texto">Materiales · {lineas.length}</legend>
           {lineas.map((l, i) => (
-            <div key={l.clave} className="grid gap-3 rounded-xl border border-borde p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,0.8fr)_minmax(0,1.6fr)_auto] sm:items-end">
+            <div key={l.clave} className="grid gap-3 rounded-xl border border-borde p-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,0.7fr)_minmax(0,2fr)_auto] sm:items-end">
               <Campo etiqueta={`Material ${i + 1}`} htmlFor={`ocd-mat-${l.clave}`}>
                 <SeleccionBuscable
                   id={`ocd-mat-${l.clave}`}
@@ -630,17 +630,17 @@ function FormularioCompraDirecta({
               </Boton>
             )}
             {/* Cada pieza no se parte; la línea sí, entre ellas. */}
-            <p className="flex flex-wrap justify-end gap-x-2 text-sm text-texto" data-montos-de-la-orden>
+            <p className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-sm text-texto" data-montos-de-la-orden>
               {conFactura ? (
                 <>
                   <span className="whitespace-nowrap">
                     Subtotal sin IGV <span className="tabular font-semibold">{formatoMoneda(montos.subtotal, divisa)}</span>
                   </span>
                   <span className="whitespace-nowrap text-texto-suave">
-                    · IGV <span className="tabular">{formatoMoneda(montos.igv, divisa)}</span>
+                    IGV <span className="tabular">{formatoMoneda(montos.igv, divisa)}</span>
                   </span>
                   <span className="whitespace-nowrap">
-                    · Total con IGV <span className="tabular font-semibold">{formatoMoneda(montos.total, divisa)}</span>
+                    Total con IGV <span className="tabular font-semibold">{formatoMoneda(montos.total, divisa)}</span>
                   </span>
                 </>
               ) : (

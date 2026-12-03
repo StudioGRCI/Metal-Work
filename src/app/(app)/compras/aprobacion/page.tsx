@@ -350,7 +350,10 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
                 <TH className="hidden sm:table-cell">OT</TH>
                 <TH className="text-right">Cantidad</TH>
                 <TH className="hidden text-right sm:table-cell">P. unitario</TH>
-                <TH className="text-right">Importe</TH>
+                {/* Con factura es la base sin IGV: junto a un precio «con IGV», «Importe» a secas no cuadraba. */}
+                <TH className="text-right">
+                  Importe{c.con_factura && <span className="block sm:inline"> sin IGV</span>}
+                </TH>
               </tr>
             </TablaCabecera>
             <tbody>
@@ -364,8 +367,17 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
                     </p>
                     {/* El precio unitario no salía en el teléfono: su columna aparece desde 640 px. */}
                     <p className="tabular text-xs text-texto-suave sm:hidden" data-precio-en-telefono>
-                      P. unitario {l.precio_unitario === null ? 'pendiente' : precioUnitario(l.precio_unitario, divisa(c.moneda))}
-                      {c.con_factura && l.precio_con_igv != null && ` · ${precioUnitario(l.precio_con_igv, divisa(c.moneda))} con IGV`}
+                      {/* Cada pieza no se parte; la línea sí, entre ellas. */}
+                      P. unitario{' '}
+                      <span className="whitespace-nowrap">
+                        {l.precio_unitario === null ? 'pendiente' : precioUnitario(l.precio_unitario, divisa(c.moneda))}
+                      </span>
+                      {c.con_factura && l.precio_con_igv != null && (
+                        <>
+                          {' · '}
+                          <span className="whitespace-nowrap">{precioUnitario(l.precio_con_igv, divisa(c.moneda))} con IGV</span>
+                        </>
+                      )}
                     </p>
                     {/* Para no aprobar dos veces la misma compra (Almacén, 20/11/2026): lo
                         que ya viene, aparte de lo que otras OC piden y también esperan. */}

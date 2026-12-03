@@ -13,6 +13,15 @@
  * Todo en enteros exactos (BigInt): con diez decimales, la coma flotante se
  * equivoca en el céntimo. Sin imports a propósito: lo usan el servidor, el
  * navegador y `node --test`.
+ *
+ * Un límite conocido: lo que se ESCRIBE viaja como texto y es exacto siempre,
+ * pero lo que se LEE de la base llega por la API como número de JavaScript,
+ * exacto hasta unas quince cifras significativas (un precio escrito como
+ * 1234567.1234567891 ya no lo es). Por eso el total de una OC viva se le pide
+ * a la base (`montos_de_compras`) donde se puede, y este espejo se usa donde
+ * la base no lo da: mientras se escribe, en Aprobación —sobre el precio como
+ * lo escribió Logística— y en la OC anulada o rechazada, que ya no tiene
+ * líneas vivas (su PDF y su fila en la lista).
  */
 
 /** Los decimales que acepta un precio unitario: los del valor unitario de la factura electrónica. */
@@ -76,10 +85,16 @@ function enTexto(valor: bigint, decimales: number) {
 
 const centimos = (valor: bigint) => Number(valor) / 100
 
-/** Si el texto es un precio que la base acepta: de 0 en adelante, hasta diez decimales. */
+/**
+ * Si el texto es un precio que la base acepta: de 0 al tope, con hasta diez
+ * decimales. El tope se compara con el entero exacto: como número de
+ * JavaScript, «999999999.0000000001» vale 999999999 y pasaba.
+ */
 export function precioValido(texto: string) {
   const t = texto.trim()
-  return /^\d{1,9}(\.\d{1,10})?$/.test(t) && Number(t) <= PRECIO_MAXIMO
+  if (!/^\d{1,9}(\.\d{1,10})?$/.test(t)) return false
+  const p = entero(t, DECIMALES_DE_PRECIO)
+  return p !== null && p <= BigInt(PRECIO_MAXIMO) * potencia(DECIMALES_DE_PRECIO)
 }
 
 /** El precio sin IGV de un precio con IGV, a diez decimales: «25» → «21.1864406780». Null si no es un precio. */
@@ -137,6 +152,21 @@ export function montosCompra(lineas: LineaDeCompra[], conFactura: boolean): Mont
   const igv = conFactura ? dividir(baseSin * BigInt(18), BigInt(100)) + cobraCon - baseCon : CERO
   const subtotal = baseSin + baseCon
   return { subtotal: centimos(subtotal), igv: centimos(igv), total: centimos(subtotal + igv) }
+}
+
+/**
+ * Las líneas que guardó la OC al anularse o rechazarse (`lineas_anuladas`,
+ * `lineas_rechazadas`), listas para `montosCompra`. Las guardadas antes de la
+ * migración 20261203400000 no traen `precio_con_igv`: iban todas sin IGV.
+ */
+export function lineasGuardadas(guardadas: unknown): LineaDeCompra[] {
+  if (!Array.isArray(guardadas)) return []
+  const dato = (v: unknown) => (typeof v === 'number' || typeof v === 'string' ? v : null)
+  return guardadas.map((x) => {
+    const l = (x ?? {}) as Record<string, unknown>
+    const conIgv = dato(l.precio_con_igv)
+    return { cantidad: dato(l.cantidad) ?? 0, precio: conIgv ?? dato(l.precio_unitario), conIgv: conIgv !== null }
+  })
 }
 
 /** El IGV de un monto sin IGV, redondeado al céntimo (la orden de servicio, que lleva un solo monto). */

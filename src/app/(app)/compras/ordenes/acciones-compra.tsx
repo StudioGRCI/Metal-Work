@@ -194,7 +194,7 @@ function CorregirCompra({
   lineas: LineaParaCorregir[] | string | null
   alTerminar: () => void
 }) {
-  const [factura, setFactura] = useState(conFactura)
+  const [facturaElegida, setFactura] = useState(conFactura)
   const [codigo, setCodigo] = useState(codigoInterno ?? '')
   const [valores, setValores] = useState<Record<string, ValorDeLinea>>({})
   const { corregir, otra } = useCorreccion(id, corregirCompra)
@@ -208,6 +208,12 @@ function CorregirCompra({
     { corrige: true },
   )
   const lista = Array.isArray(lineas) ? lineas : []
+  // Lo que entró al almacén quedó en el kardex con su precio sin IGV. Si la OC
+  // pasara a «sin factura», la línea escrita con IGV quedaría con ese precio
+  // como final y ya no diría lo mismo que el kardex: la base lo rechaza
+  // (`fn_compra_sin_factura_precio_final`), y aquí no se ofrece.
+  const yaNoPasaASinFactura = conFactura && entregada && lista.some((l) => l.precio_con_igv !== null)
+  const factura = yaNoPasaASinFactura ? true : facturaElegida
   // El precio se muestra como se escribió: con IGV si la línea lo guarda así.
   const inicial = (l: LineaParaCorregir): ValorDeLinea => ({
     cantidad: String(l.cantidad),
@@ -266,13 +272,19 @@ function CorregirCompra({
       <Campo
         etiqueta="Comprobante"
         htmlFor={`corregir-factura-${id}`}
-        ayuda={tieneComprobante ? 'El comprobante ya está adjunto: esto ya no se cambia.' : comprobantePedido(factura).pide}
+        ayuda={
+          tieneComprobante
+            ? 'El comprobante ya está adjunto: esto ya no se cambia.'
+            : yaNoPasaASinFactura
+              ? 'Ya llegó al almacén con precios escritos con IGV: quedaron en el kardex sin IGV, y la orden ya no se pasa a «sin factura».'
+              : comprobantePedido(factura).pide
+        }
       >
         <Seleccion
           id={`corregir-factura-${id}`}
           value={factura ? 'true' : 'false'}
           onChange={(e) => setFactura(e.target.value === 'true')}
-          disabled={tieneComprobante}
+          disabled={tieneComprobante || yaNoPasaASinFactura}
         >
           <option value="true">Con factura</option>
           <option value="false">Sin factura</option>
@@ -283,7 +295,7 @@ function CorregirCompra({
         <legend className="text-sm font-medium text-texto">Líneas</legend>
         <p className="text-xs text-texto-suave">
           {factura
-            ? `Precio unitario en ${moneda === 'USD' ? 'dólares' : 'soles'}, como lo da el proveedor: con IGV o sin IGV. El sistema saca el otro.`
+            ? `Precio unitario en ${moneda === 'USD' ? 'dólares' : 'soles'}, con IGV o sin IGV, como lo da el proveedor.`
             : `Precio unitario final, en ${moneda === 'USD' ? 'dólares' : 'soles'}: sin factura no hay IGV que separar.`}
           {entregada && ' Lo que ya entró al almacén no cambia: quedó en el kardex con ese precio.'}
         </p>
@@ -298,11 +310,14 @@ function CorregirCompra({
           const poner = (parcial: Partial<ValorDeLinea>) =>
             setValores((todos) => ({ ...todos, [l.detalle_id]: { ...v, ...parcial } }))
           return (
-            <div key={l.detalle_id} className="grid gap-2 rounded-[var(--radius-base)] border border-borde p-3 sm:grid-cols-[minmax(0,1fr)_6rem_14rem]">
+            // El material va arriba y a todo el ancho: al lado, el precio quedaba en una
+            // casilla de 70 px y uno de diez decimales no se leía entero.
+            <div key={l.detalle_id} className="space-y-2 rounded-[var(--radius-base)] border border-borde p-3">
               <div className="text-sm">
                 <p className="text-texto">{l.material}</p>
                 <p className="text-xs text-texto-suave">{[l.codigo, `línea ${i + 1}`].filter(Boolean).join(' · ')}</p>
               </div>
+              <div className="grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)]">
               <Campo etiqueta={`Cantidad${l.unidad ? ` (${l.unidad})` : ''}`} htmlFor={`corregir-cant-${l.detalle_id}`}>
                 <Entrada
                   id={`corregir-cant-${l.detalle_id}`}
@@ -325,6 +340,7 @@ function CorregirCompra({
                 alCambiar={(precio) => poner({ precio })}
                 alCambiarIgv={(conIgv) => poner({ conIgv })}
               />
+              </div>
             </div>
           )
         })}

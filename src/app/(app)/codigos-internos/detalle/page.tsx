@@ -74,7 +74,7 @@ import { describirRecorridoDeLaCotizacion, recorridoDeLaUnidad, type PasoDescrit
 import { ESTADO_REPORTE, type EstadoReporte } from '@/lib/dominio/reporte-diario'
 import { ESTADO_REQUERIMIENTO_DEL_CODIGO } from '@/lib/dominio/requerimientos'
 import { horasCortas } from '@/lib/dominio/rrhh'
-import { cantidad, fecha, fechaLarga, hoyLima, moneda, numero, parteDe, periodo, porcentaje, porcentajeCorto, type CodigoMoneda } from '@/lib/format'
+import { cantidad, fecha, fechaLarga, hoyLima, moneda, numero, parteDe, periodo, porcentaje, porcentajeCorto, precioUnitario, type CodigoMoneda } from '@/lib/format'
 import { exigirPermiso, puede, type PerfilSesion } from '@/lib/sesion'
 
 import { CerrarCosteo, ReabrirCosteo } from './cierre-costeo'
@@ -1258,7 +1258,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                       {l.fuente === 'MERMA' || l.unidad === null ? '—' : `${cantidad(l.cantidad)} ${l.unidad}`}
                     </TD>
                     <TD className="tabular hidden text-right align-top sm:table-cell">
-                      {l.precio_unitario === null ? '—' : moneda(l.precio_unitario, l.moneda ?? 'PEN')}
+                      {l.precio_unitario === null ? '—' : precioUnitario(l.precio_unitario, l.moneda ?? 'PEN')}
                     </TD>
                     <TD className="tabular text-right align-top">
                       {l.fuente === 'MATERIALES_SIN_PRECIO' ? <Insignia tono="aviso">Sin precio</Insignia> : moneda(l.monto, l.moneda ?? 'PEN')}
@@ -1482,7 +1482,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                       </p>
                     </TD>
                     <TD className="tabular hidden text-right align-top whitespace-nowrap text-texto-suave sm:table-cell">
-                      {l.precio_unitario === null ? '—' : moneda(l.precio_unitario, l.moneda ?? 'PEN')}
+                      {l.precio_unitario === null ? '—' : precioUnitario(l.precio_unitario, l.moneda ?? 'PEN')}
                     </TD>
                     <TD className="tabular text-right align-top whitespace-nowrap">{moneda(l.monto, l.moneda ?? 'PEN')}</TD>
                   </TR>

@@ -24,10 +24,13 @@
 --    precio con IGV, a dos decimales) y de ahí baja a su base y su IGV; la
 --    escrita sin IGV se calcula como siempre. `total_orden_compra`, que usan
 --    Tesorería y Contabilidad, da exactamente lo de antes en toda OC que no
---    tenga líneas con IGV.
+--    tenga líneas con IGV. La guarda de la OC pagada (`fn_compra_pagada_total_fijo`)
+--    compara ese total, no el importe sin IGV de la línea que cambia.
 -- 4. Sin factura (boleta) no hay IGV que separar: el precio es el final. Si
 --    una OC pasa a «sin factura», el precio con IGV de sus líneas queda como
---    su precio final, y el total no se mueve.
+--    su precio final, y el total no se mueve. Si una de esas líneas ya entró
+--    al almacén, la OC ya no se pasa a «sin factura»: el kardex la tiene con
+--    su precio sin IGV.
 -- 5. La valorización del almacén (el precio que fija Logística a lo que nunca
 --    se compró por el sistema) ofrece lo mismo: con IGV, la base le quita el
 --    18 % y guarda también el precio escrito.
@@ -56,14 +59,15 @@ begin
       ('public.emitir_compra_directa(uuid,uuid,text,text,jsonb,date,text,integer,text)', array['d2a9899dc64e60fa447ddad9069ce38a', 'fa72088e000b0c9634e5360c70abd5ad']),
       ('public.emitir_compra_directa(uuid,uuid,text,text,jsonb,date,text,integer,text,boolean,text)', array['08913b4593574875f1d5a4b2b65e72fb', '1fa25fca17881945048c7fa9b0422c20']),
       ('public.emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)', array['d06f4a869e8f4ff6841f8e051c7416f1', '2567464fedc4435d7ada1937f77fb5ed']),
-      ('public.corregir_orden_compra(uuid,uuid,text,text,text,jsonb)', array['c65b4c4244f549d59a2da65ead49c895', 'daa19ab3a5c03e6ea4ec0dfa22334389']),
+      ('public.corregir_orden_compra(uuid,uuid,text,text,text,jsonb)', array['c65b4c4244f549d59a2da65ead49c895', '756887a14f408d3743d4c6efb62604b6']),
       ('public.fijar_precio_compra_material(uuid,numeric)', array['c0956798afceaf6521f35c9129c75ef1', 'a3f5175fa07e3784cfd264a22419364c']),
       ('public.valorizar_material(uuid,uuid,numeric,text,text)', array['28cf796f291de1b256bf4a9bbdf7daf4', '72e6d723960fd76b626d640e5c83931c']),
       ('public.anular_orden_compra(uuid,text)', array['3948ec8789b8fcb40d7397f6dc957d0d', '225007b260104c0e6fd3c52a747dc2e7']),
       ('public.rechazar_compra(uuid,text)', array['3e9faedd26a295fac0d12f699c4d7e38', '094bdfe925a5b26a1c73e10e0229aae5']),
       ('public.documentos_por_aprobar()', array['cb14cc5d9e5abb06e6470ee2c3f76d49', 'ebb182d2b6ff6093e811800b8ca68b00']),
       ('public.crear_compra_agrupada(uuid,text,text,jsonb,date,text,integer,text)', array['26e67ba9bf217a77e1d143a59d8e7292', '6223d01824141b1072fb8aebe002ed1b']),
-      ('public.emitir_compra_agrupada(uuid,uuid,text,jsonb,date,text,integer,text,boolean,text)', array['4e5e2e77363f61f4cc53328b7062c5c0', '0326d3b381eb0bbcfd4ffb3024ce257d'])
+      ('public.emitir_compra_agrupada(uuid,uuid,text,jsonb,date,text,integer,text,boolean,text)', array['4e5e2e77363f61f4cc53328b7062c5c0', '0326d3b381eb0bbcfd4ffb3024ce257d']),
+      ('public.fn_compra_pagada_total_fijo()', array['4711771d1aa0e06389df4e53349473ec', '128bdd0d7baa8ea5c7f9905f2c8c14a6'])
     ) as t(firma, conocidos)
   loop
     select md5(replace(p.prosrc, E'\r', '')) into v_md5
@@ -198,6 +202,12 @@ create constraint trigger trg_compra_evaluar_aprobacion
 -- Si la OC pasa a «sin factura», el precio con IGV de sus líneas queda como
 -- precio final: lo que se le paga al proveedor es lo mismo, y ya no hay IGV
 -- que separar. Va `after update` a secas y decide adentro.
+--
+-- Menos cuando una de esas líneas ya entró al almacén: el kardex la tiene con
+-- su precio sin IGV, y si la línea pasara a su precio con IGV la OC y el
+-- kardex dirían dos precios para lo mismo. Es la misma regla que no deja
+-- corregir el precio de lo recibido; va aquí para que valga por cualquier
+-- camino que cambie el comprobante.
 create or replace function public.fn_compra_sin_factura_precio_final()
  returns trigger
  language plpgsql
@@ -205,6 +215,12 @@ create or replace function public.fn_compra_sin_factura_precio_final()
 as $function$
 begin
   if old.con_factura and not new.con_factura then
+    if exists (select 1 from public.orden_compra_material_detalles d
+                where d.orden_compra_id = new.id and d.precio_con_igv is not null
+                  and exists (select 1 from public.movimientos_materiales m where m.orden_compra_detalle_id = d.id)) then
+      raise exception 'Una línea de la % ya entró al almacén con su precio sin IGV, y ese precio quedó en el kardex: la orden ya no se pasa a «sin factura».',
+        public.nombre_de_oc(new.numero, new.referencia) using errcode = 'check_violation';
+    end if;
     update public.orden_compra_material_detalles
        set precio_unitario = precio_con_igv, precio_con_igv = null
      where orden_compra_id = new.id and precio_con_igv is not null;
@@ -236,9 +252,11 @@ as $function$
 begin
   return query
   select c.id,
-         (s.base_sin + s.base_con)::numeric(14, 2),
-         (case when c.con_factura then round(s.base_sin * 0.18, 2) + s.total_con - s.base_con else 0 end)::numeric(14, 2),
-         (s.base_sin + case when c.con_factura then round(s.base_sin * 0.18, 2) + s.total_con else s.base_con end)::numeric(14, 2)
+         -- A dos decimales con `round`, sin tope de cifras: con el tope, una OC
+         -- escrita por error con un monto enorme tumbaba la lista de todas.
+         round(s.base_sin + s.base_con, 2),
+         round(case when c.con_factura then round(s.base_sin * 0.18, 2) + s.total_con - s.base_con else 0 end, 2),
+         round(s.base_sin + case when c.con_factura then round(s.base_sin * 0.18, 2) + s.total_con else s.base_con end, 2)
     from public.ordenes_compra_materiales c
     cross join lateral (
       select
@@ -272,6 +290,87 @@ begin
   -- La cuenta vive en `montos_de_compras` (20261203400000): una sola para la
   -- pantalla, el PDF, Tesorería y Contabilidad.
   return (select m.total from public.montos_de_compras(array[p_compra]) m);
+end;
+$function$;
+
+-- Con un pago de Tesorería, el total de la OC puede bajar pero no subir. La
+-- guarda comparaba el importe sin IGV de la línea que cambia: con el precio
+-- escrito con IGV, ese importe puede quedar igual mientras el total sube un
+-- céntimo (7 × 25.00 = 175.00; 7 × 25.001 = 175.01, y los dos dan 148.31 sin
+-- IGV). Ahora compara el total de la OC, antes y después, y con ese mismo
+-- total mira que no baje de lo pagado.
+
+create or replace function public.fn_compra_pagada_total_fijo()
+ returns trigger
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare
+  v_compra  uuid;
+  v_nombre  text;
+  v_moneda  text;
+  v_antes   numeric;
+  v_despues numeric;
+  v_total   numeric;
+  v_neto    numeric;
+  v_mon     text;
+  v_factura boolean;
+begin
+  if tg_op = 'UPDATE' and (new.orden_compra_id, new.cantidad, new.precio_unitario, new.precio_con_igv)
+                          is not distinct from (old.orden_compra_id, old.cantidad, old.precio_unitario, old.precio_con_igv) then
+    return new;
+  end if;
+  foreach v_compra in array case tg_op when 'INSERT' then array[new.orden_compra_id]
+                                       when 'DELETE' then array[old.orden_compra_id]
+                                       else array[new.orden_compra_id, old.orden_compra_id] end loop
+    continue when not exists (select 1 from public.pagos_orden_compra p where p.orden_compra_id = v_compra and p.anulado_en is null);
+    continue when current_setting('metalwork.anulando_oc', true) = v_compra::text;
+    select public.nombre_de_oc(c.numero, c.referencia), c.moneda, c.con_factura into v_nombre, v_moneda, v_factura
+      from public.ordenes_compra_materiales c where c.id = v_compra;
+    -- El total de la OC antes y después de este cambio (20261203400000). Se
+    -- compara el total y no el importe sin IGV de la línea: la línea escrita
+    -- con IGV pesa por lo que cobra el proveedor, y mirando solo su importe el
+    -- total de una OC pagada podía subir un céntimo sin que esto lo viera. El
+    -- de antes lo da `total_orden_compra`, que aquí todavía ve la línea como
+    -- estaba; el de después es la misma cuenta de `montos_de_compras`, con la
+    -- línea como va a quedar.
+    v_antes := coalesce(public.total_orden_compra(v_compra), 0);
+    select s.base_sin + case when v_factura then round(s.base_sin * 0.18, 2) + s.total_con else 0 end
+      into v_despues
+      from (select coalesce(sum(round(x.cantidad::numeric * coalesce(x.precio_unitario, 0), 2))
+                              filter (where not (v_factura and x.precio_con_igv is not null)), 0) as base_sin,
+                   coalesce(sum(round(x.cantidad::numeric * x.precio_con_igv, 2))
+                              filter (where v_factura and x.precio_con_igv is not null), 0) as total_con
+              from (select d.cantidad, d.precio_unitario, d.precio_con_igv
+                      from public.orden_compra_material_detalles d
+                     where d.orden_compra_id = v_compra and (tg_op = 'INSERT' or d.id <> old.id)
+                    union all
+                    select new.cantidad, new.precio_unitario, new.precio_con_igv
+                     where tg_op <> 'DELETE' and new.orden_compra_id = v_compra) x) s;
+    if tg_op = 'INSERT' or (tg_op = 'UPDATE' and new.orden_compra_id is distinct from old.orden_compra_id) or v_despues > v_antes then
+      raise exception 'Tesorería ya le registró un pago a la %: su total puede bajar, pero no subir. Si ese pago no salió o se registró mal, Tesorería lo anula primero, con su motivo.',
+        v_nombre using errcode = 'check_violation';
+    end if;
+    if exists (select 1 from public.facturas_de_la_compra(v_compra))
+       or exists (select 1 from public.comprobante_en_camino(v_compra) e where e.origen is not null) then
+      raise exception 'Tesorería ya le registró un pago a la % y el proveedor ya entregó su factura: su total no cambia, lo dice la factura. Si ese pago no salió o se registró mal, Tesorería lo anula primero, con su motivo.',
+        v_nombre using errcode = 'check_violation';
+    end if;
+    v_total := v_despues;
+    v_neto := coalesce((select sum(p.monto) from public.pagos_orden_compra p where p.orden_compra_id = v_compra and p.anulado_en is null), 0)
+            - coalesce((select sum(d.monto) from public.devoluciones_orden_compra d where d.orden_compra_id = v_compra and d.anulado_en is null), 0);
+    if v_neto <= 0 and v_total <= 0 then
+      raise exception 'El proveedor le devolvió a Tesorería todo lo pagado por la %: su total puede bajar, pero no a cero.',
+        v_nombre using errcode = 'check_violation';
+    end if;
+    if v_total < v_neto then
+      v_mon := case when v_moneda = 'USD' then 'US$ ' else 'S/ ' end;
+      raise exception 'Tesorería ya le pagó % a la %: su total no baja de eso. Si el proveedor cobró de más o entregó menos, Tesorería registra primero lo que devuelva y después se corrige la OC.',
+        v_mon || to_char(v_neto, 'FM999G999G990D00'), v_nombre using errcode = 'check_violation';
+    end if;
+  end loop;
+  return case when tg_op = 'DELETE' then old else new end;
 end;
 $function$;
 
@@ -750,16 +849,18 @@ begin
        where id = (v_x->>'detalle_id')::uuid and orden_compra_id = p_id for update;
       v_cant := nullif(v_x->>'cantidad', '')::numeric;
       -- El precio llega como se escribe: `precio_unitario` si es sin IGV y
-      -- `precio_con_igv` si ya lo trae. Los dos a la vez no dicen cuál vale.
-      if v_x ? 'precio_unitario' and v_x ? 'precio_con_igv' then
-        raise exception 'Un precio va con IGV o sin IGV, no de las dos formas.';
-      end if;
+      -- `precio_con_igv` si ya lo trae.
       v_con_igv := v_x ? 'precio_con_igv';
       v_tiene_precio := v_con_igv or v_x ? 'precio_unitario';
       v_precio := nullif(case when v_con_igv then v_x->>'precio_con_igv' else v_x->>'precio_unitario' end, '')::numeric;
     exception when others then
       raise exception 'Revisa las líneas que corriges.' using errcode = 'check_violation';
     end;
+    -- Los dos a la vez no dicen cuál vale. Va fuera del bloque de arriba, que
+    -- cambia cualquier error por «Revisa las líneas que corriges».
+    if v_x ? 'precio_unitario' and v_x ? 'precio_con_igv' then
+      raise exception 'Un precio va con IGV o sin IGV, no de las dos formas.' using errcode = 'check_violation';
+    end if;
     if v_det.id is null then
       raise exception 'Esa línea no es de esta orden. Recarga la pantalla.' using errcode = 'check_violation';
     end if;

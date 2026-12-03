@@ -22,7 +22,7 @@ import { SeleccionBuscable } from '@/components/ui/seleccion-buscable'
 import { Progreso } from '@/components/ui/progreso'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { SinDatos } from '@/components/ui/tabla'
-import { cantidad, fecha as formatearFecha, porcentaje as fmtPorcentaje } from '@/lib/format'
+import { cantidad, fecha as formatearFecha, moneda as formatoMoneda, porcentaje as fmtPorcentaje } from '@/lib/format'
 import { yaEntroLaPrimeraVez } from '@/lib/acciones'
 import { SIN_RESPUESTA, useAccion, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import type {
@@ -33,6 +33,7 @@ import type {
   ResponsableMaterial,
 } from '@/lib/datos/atencion-materiales'
 import type { ProveedorParaCompra } from '@/lib/datos/proveedores'
+import { montosCompra } from '@/lib/dominio/compra-materiales'
 import { APROBACION_COMPRA, comprobantePedido, compraDetenida, condicionDePago } from '@/lib/dominio/proveedores'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
@@ -313,9 +314,9 @@ function PrecioCompra({ compra }: { compra: CompraMaterialPendiente }) {
       ayuda={compra.con_factura ? 'Como lo da el proveedor: con IGV o sin IGV.' : 'Sin factura: es el precio final.'}
       className="min-w-0 flex-1 basis-56 sm:max-w-xs"
     />
-    {/* El botón baja lo que mide la etiqueta del campo, para quedar a la altura de la casilla
-        (en el monitor es cuatro píxeles más bajo que ella: baja dos más y queda centrado). */}
-    <Boton type="submit" tamano="sm" cargando={enviando} disabled={problemaDelPrecio(precio) !== null} className="mt-[1.375rem] sm:mt-6">Registrar precio</Boton>
+    {/* Al lado del campo (desde `sm`), el botón baja lo que mide la etiqueta para quedar centrado
+        con la casilla. En el teléfono va debajo, sin ese hueco. */}
+    <Boton type="submit" tamano="sm" cargando={enviando} disabled={problemaDelPrecio(precio) !== null} className="sm:mt-6">Registrar precio</Boton>
     {error && <p role="alert" className="basis-full text-xs text-peligro">{error}</p>}
   </form>
 }
@@ -513,13 +514,30 @@ function FormularioCompra({id,alSalir,alYaEntrar,alCancelar,lineas,proveedores,p
  const [monedaOc,setMonedaOc]=useState<'PEN'|'USD'>('PEN')
  // El precio de cada insumo, como lo da el proveedor: con IGV o sin IGV.
  const [precios,setPrecios]=useState<Record<string,{precio:string;conIgv:boolean}>>({})
- const precioDe=(id:string)=>precios[id]??{precio:'',conIgv:false}
+ // La línea que todavía no tiene precio sigue a la última que se eligió: una proforma
+ // con IGV de ocho insumos no pide cambiar ocho listas (como en la OC directa).
+ const [ultimoConIgv,setUltimoConIgv]=useState(false)
+ const precioDe=(id:string)=>precios[id]??{precio:'',conIgv:ultimoConIgv}
+ function cambiarIgv(id:string,conIgv:boolean){
+   setUltimoConIgv(conIgv)
+   setPrecios(todos=>{
+     const sig:Record<string,{precio:string;conIgv:boolean}>={}
+     for(const [k,v] of Object.entries(todos)) sig[k]=v.precio.trim()===''?{...v,conIgv}:v
+     sig[id]={...(todos[id]??{precio:''}),conIgv}
+     return sig
+   })
+ }
+ // La cantidad de cada línea, para sumar la orden: nace en lo que falta comprar.
+ const [cantidades,setCantidades]=useState<Record<string,string>>({})
+ const faltanteDe=(l:LineaAtencionMaterial)=>Number(l.cantidad_solicitada)-Number(l.cantidad_stock??0)-Number(l.cantidad_comprada)
  const precioMalo=seleccionados.some(id=>problemaDelPrecio(precioDe(id).precio)!==null)
  const padron=useMemo(()=>{const vistos=new Set(proveedores.map(p=>p.id));return [...proveedores,...nuevos.filter(n=>!vistos.has(n.id))]},[proveedores,nuevos])
  const {alEnviar,enviando,error}=useEnvio((previo,datos)=>{alSalir();return crearOrdenCompra(previo,datos)},(r)=>alTerminar(r.mensaje),{alYaEntrar})
  // Si la pantalla se refresca con la ventana abierta, una línea elegida que otra
  // compra acaba de cubrir desaparece de la lista: deja de contar como elegida.
  const elegidas=seleccionados.filter(id=>lineas.some(l=>l.detalle_id===id))
+ // Subtotal, IGV y total con la misma cuenta de la base (`montos_de_compras`), para comparar con la proforma.
+ const montos=montosCompra(lineas.filter(l=>elegidas.includes(l.detalle_id??'')).map(l=>{const id=l.detalle_id??'';return {cantidad:cantidades[id]??String(faltanteDe(l)),precio:precioDe(id).precio,conIgv:precioDe(id).conIgv}}),conFactura)
  // Elegir el proveedor trae su pago habitual; se puede cambiar para esta compra.
  function elegir(id:string){
    setProveedorId(id)
@@ -545,16 +563,24 @@ function FormularioCompra({id,alSalir,alYaEntrar,alCancelar,lineas,proveedores,p
      <Campo etiqueta="Días de crédito" ayuda="0 para contado" htmlFor="oc-dias"><Entrada id="oc-dias" name="dias" type="number" min={condicion==='CREDITO'?1:0} max={condicion==='CREDITO'?365:0} value={dias} onChange={e=>setDias(Number(e.target.value))}/></Campo>
    </div>
    <fieldset className="space-y-3"><legend className="mb-3 font-semibold text-texto">Insumos pendientes · {elegidas.length} seleccionados</legend>
-     {lineas.map(l=>{const id=l.detalle_id??'';const seleccionado=seleccionados.includes(id);const faltante=Number(l.cantidad_solicitada)-Number(l.cantidad_stock??0)-Number(l.cantidad_comprada);return <div key={id} className="rounded-xl border border-borde p-4">
+     {lineas.map(l=>{const id=l.detalle_id??'';const seleccionado=seleccionados.includes(id);const faltante=faltanteDe(l);return <div key={id} className="rounded-xl border border-borde p-4">
        <label className="flex min-h-11 items-center gap-3 text-sm font-medium text-texto"><input type="checkbox" name="detalle_id" value={id} checked={seleccionado} onChange={e=>setSeleccionados(e.target.checked?[...seleccionados,id]:seleccionados.filter(x=>x!==id))} className="size-5 accent-acento"/>{l.material}</label>
        <p className="ml-8 text-xs text-texto-suave">OT {l.numero_ot} · {NOMBRE_AREA[l.area_destino??'']} · Faltan {cantidad(faltante)} {l.unidad}</p>
-       {seleccionado&&<div className="mt-3 grid gap-3 sm:grid-cols-2"><Campo etiqueta="Cantidad a comprar" htmlFor={'oc-cant-'+id}><Entrada id={'oc-cant-'+id} name={'cantidad_'+id} type="number" min={0.001} max={faltante} step="0.001" defaultValue={faltante} required/></Campo>
+       {seleccionado&&<div className="mt-3 grid gap-3 sm:grid-cols-2"><Campo etiqueta="Cantidad a comprar" htmlFor={'oc-cant-'+id}><Entrada id={'oc-cant-'+id} name={'cantidad_'+id} type="number" inputMode="decimal" min={0.001} max={faltante} step="0.001" value={cantidades[id]??String(faltante)} onChange={e=>setCantidades(todas=>({...todas,[id]:e.target.value}))} required/></Campo>
        <PrecioConOSinIgv id={'oc-precio-'+id} name={'precio_'+id} nameConIgv={'con_igv_'+id} de={l.material??undefined} requerido
          valor={precioDe(id).precio} conIgv={precioDe(id).conIgv} conFactura={conFactura} moneda={monedaOc}
-         alCambiar={precio=>setPrecios(todos=>({...todos,[id]:{...(todos[id]??{conIgv:false}),precio}}))}
-         alCambiarIgv={conIgv=>setPrecios(todos=>({...todos,[id]:{...(todos[id]??{precio:''}),conIgv}}))}/></div>}
+         alCambiar={precio=>setPrecios(todos=>({...todos,[id]:{...(todos[id]??{conIgv:ultimoConIgv}),precio}}))}
+         alCambiarIgv={conIgv=>cambiarIgv(id,conIgv)}/></div>}
      </div>})}
      {lineas.length===0&&<p className="text-sm text-texto-suave">Almacén aún no derivó insumos pendientes de compra.</p>}
+     {/* Cada pieza no se parte; la línea sí, entre ellas. */}
+     {elegidas.length>0&&<p className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-sm text-texto" data-montos-de-la-orden>
+       {conFactura?<>
+         <span className="whitespace-nowrap">Subtotal sin IGV <span className="tabular font-semibold">{formatoMoneda(montos.subtotal,monedaOc)}</span></span>
+         <span className="whitespace-nowrap text-texto-suave">IGV <span className="tabular">{formatoMoneda(montos.igv,monedaOc)}</span></span>
+         <span className="whitespace-nowrap">Total con IGV <span className="tabular font-semibold">{formatoMoneda(montos.total,monedaOc)}</span></span>
+       </>:<span className="whitespace-nowrap">Total <span className="tabular font-semibold">{formatoMoneda(montos.total,monedaOc)}</span></span>}
+     </p>}
    </fieldset>
    <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Crear orden de compra" disabled={!elegidas.length||!proveedorId||precioMalo}/>
  </form>

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {igvCompra,importeDeLinea,montosCompra,precioConIgv,precioEnTexto,precioSinIgv,precioValido} from './compra-materiales.ts'
+import {igvCompra,importeDeLinea,lineasGuardadas,montosCompra,precioConIgv,precioEnTexto,precioSinIgv,precioValido} from './compra-materiales.ts'
 
 test('cada línea se redondea al céntimo y la que no tiene precio no suma',()=>{
  assert.equal(importeDeLinea({cantidad:0.005,precio:1},true),0.01)
@@ -58,8 +58,29 @@ test('el precio sin IGV sale del precio con IGV a diez decimales',()=>{
 })
 
 test('un precio lleva hasta diez decimales y no pasa del tope de la base',()=>{
- for(const bueno of ['25','25.00','0','0.0000000001','999999999','10.123456789'])assert.equal(precioValido(bueno),true,bueno)
- for(const malo of ['','-1','1e3','1,5','.5','1.','1.12345678901','1000000000','999999999.5','abc'])assert.equal(precioValido(malo),false,malo)
+ for(const bueno of ['25','25.00','0','0.0000000001','999999999','999999999.0000000000','999999998.9999999999','10.123456789'])assert.equal(precioValido(bueno),true,bueno)
+ // «999999999.0000000001» como número de JavaScript es 999999999: el tope se mira con el entero exacto.
+ for(const malo of ['','-1','1e3','1,5','.5','1.','1.12345678901','1000000000','999999999.5','999999999.0000000001','abc'])assert.equal(precioValido(malo),false,malo)
+})
+
+test('la OC anulada o rechazada saca sus montos de las líneas que guardó',()=>{
+ // 0.001 × 25 con IGV → cobra 0.03 · base 0.03 ; 3 × 10.1271186441 sin IGV → 30.38 ; el disco, a 0.
+ // subtotal 30.41 · IGV 5.47 · total 35.88. Sumando cantidad × precio sin IGV de corrido daba 30.40.
+ const guardadas=[
+  {material:'Plancha',cantidad:0.001,precio_unitario:21.186440678,precio_con_igv:25},
+  {material:'Perno',cantidad:3,precio_unitario:10.1271186441,precio_con_igv:null},
+  {material:'Disco',cantidad:2,precio_unitario:0},
+ ]
+ assert.deepEqual(lineasGuardadas(guardadas),[
+  {cantidad:0.001,precio:25,conIgv:true},
+  {cantidad:3,precio:10.1271186441,conIgv:false},
+  {cantidad:2,precio:0,conIgv:false},
+ ])
+ assert.deepEqual(montosCompra(lineasGuardadas(guardadas),true),{subtotal:30.41,igv:5.47,total:35.88})
+ // Las guardadas antes del precio con IGV no traen la llave: todas sin IGV. Y lo que no es una lista, nada.
+ assert.deepEqual(montosCompra(lineasGuardadas([{cantidad:7,precio_unitario:21.19}]),true),{subtotal:148.33,igv:26.7,total:175.03})
+ assert.deepEqual(lineasGuardadas(null),[])
+ assert.deepEqual(lineasGuardadas([{cantidad:2,precio_unitario:null}]),[{cantidad:2,precio:null,conIgv:false}])
 })
 
 test('el precio leído de la base vuelve al campo sin ceros de más ni notación científica',()=>{

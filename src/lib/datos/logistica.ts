@@ -2,7 +2,7 @@ import 'server-only'
 
 import type { DetraccionDeServicio, OrigenDelCambio, TipoDetraccion } from '@/lib/dominio/detraccion'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
-import { igvCompra } from '@/lib/dominio/compra-materiales'
+import { igvCompra, lineasGuardadas, montosCompra } from '@/lib/dominio/compra-materiales'
 import { BUCKET_DOCUMENTOS_SERVICIO } from '@/lib/dominio/finanzas'
 import { BUCKET_FOTOS_RECOJO, validacionDeCompra, type ValidacionIngreso } from '@/lib/dominio/logistica'
 import { diaLima } from '@/lib/format'
@@ -96,12 +96,15 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
   // El listado de la base no trae estos dos datos (su forma no cambia sin
   // borrarla); se leen aparte, de a tandas para no alargar la URL.
   const ids = (data ?? []).map((c) => c.id).filter((id): id is string => Boolean(id))
-  const datosCompra = new Map<string, { con_factura: boolean; codigo_interno: string | null }>()
+  const datosCompra = new Map<string, { con_factura: boolean; codigo_interno: string | null; lineas_anuladas: unknown; lineas_rechazadas: unknown }>()
   const facturasDe = new Map<string, { id: string; numero: string; fecha: string | null }[]>()
   const registradasDe = new Map<string, string[]>()
   for (let i = 0; i < ids.length; i += 150) {
     const [tanda, facturas, registradas] = await Promise.all([
-      supabase.from('ordenes_compra_materiales').select('id, con_factura, codigo_interno').in('id', ids.slice(i, i + 150)),
+      supabase
+        .from('ordenes_compra_materiales')
+        .select('id, con_factura, codigo_interno, lineas_anuladas, lineas_rechazadas')
+        .in('id', ids.slice(i, i + 150)),
       supabase
         .from('documentos_compra_material')
         .select('id, orden_compra_id, numero_documento, fecha_emision')
@@ -134,27 +137,44 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
   // Subtotal y total de cada OC, de la misma cuenta que usan el PDF, Tesorería
   // y Contabilidad (`montos_de_compras`, migración 20261203400000): con líneas
   // escritas con IGV, el IGV ya no es el 18 % del monto redondeado. La rechazada
-  // y la anulada soltaron sus líneas: su monto sale de las que guardaron.
+  // y la anulada soltaron sus líneas: su monto sale de las que guardaron, abajo.
   const montosDe = new Map<string, { subtotal: number; total: number }>()
   const vivas = (data ?? []).flatMap((c) => (c.id && c.aprobacion !== 'RECHAZADA' && c.aprobacion !== 'ANULADA' ? [c.id] : []))
-  for (let i = 0; i < vivas.length; i += 500) {
-    const montos = await supabase.rpc('montos_de_compras', { p_ids: vivas.slice(i, i + 500) })
+  const tandas: string[][] = []
+  for (let i = 0; i < vivas.length; i += 500) tandas.push(vivas.slice(i, i + 500))
+  // Los montos y los insumos no dependen uno del otro: se piden a la vez. Los
+  // insumos dicen qué RQ atiende cada compra y con qué código interno: la OC
+  // que junta insumos de varios RQ los nombra a todos.
+  const [montosPorTanda, insumos] = await Promise.all([
+    Promise.all(tandas.map((p_ids) => supabase.rpc('montos_de_compras', { p_ids }))),
+    insumosPorCompra(supabase, ids),
+  ])
+  for (const montos of montosPorTanda) {
     if (montos.error) throw new Error(`No se pudo calcular el total de las compras: ${montos.error.message}`)
     for (const m of montos.data ?? []) {
       if (m.compra) montosDe.set(m.compra, { subtotal: Number(m.subtotal), total: Number(m.total) })
     }
   }
-  // Qué RQ atiende cada compra y con qué código interno: la OC que junta
-  // insumos de varios RQ los nombra a todos.
-  const insumos = await insumosPorCompra(supabase, ids)
+  // Toda OC viva tiene su monto. Si la base no lo devolvió es que no dejó leer
+  // la orden o sus líneas, y un total sacado por otro lado sería mentir sin avisar.
+  const sinMonto = vivas.filter((id) => !montosDe.has(id))
+  if (sinMonto.length > 0) {
+    throw new Error(`No se pudo calcular el total de ${sinMonto.length === 1 ? 'una compra' : `${sinMonto.length} compras`}: la base no devolvió sus montos.`)
+  }
   const estadosPorCompra = new Map<string, string[]>()
   for (const fila of pendientes.data ?? []) {
     estadosPorCompra.set(fila.orden_compra_id, [...(estadosPorCompra.get(fila.orden_compra_id) ?? []), fila.estado])
   }
   return (data ?? []).map((c) => {
-    const conFactura = datosCompra.get(c.id ?? '')?.con_factura ?? true
-    const montos = montosDe.get(c.id ?? '')
-    // Sin líneas vivas (rechazada o anulada), el monto es el que guardó y su IGV el de siempre.
+    const datos = datosCompra.get(c.id ?? '')
+    const conFactura = datos?.con_factura ?? true
+    // Solo la rechazada y la anulada llegan aquí sin montos de la base: ya no
+    // tienen líneas vivas. Su monto sale de las que guardaron, con la misma
+    // cuenta que su PDF y que Aprobación; sumando cantidad × precio sin IGV de
+    // corrido, la que tenía líneas con IGV decía un céntimo menos.
+    const guardadas = lineasGuardadas(datos?.lineas_rechazadas ?? datos?.lineas_anuladas)
+    const montos = montosDe.get(c.id ?? '') ?? (guardadas.length > 0 ? montosCompra(guardadas, conFactura) : undefined)
+    // Sin líneas guardadas (una OC de antes de que se guardaran) queda el monto del listado, con el IGV de siempre.
     const monto = montos?.subtotal ?? Math.round(Number(c.monto ?? 0) * 100) / 100
     const total = montos?.total ?? (conFactura ? Math.round((monto + igvCompra(monto)) * 100) / 100 : monto)
     return {
