@@ -68,9 +68,9 @@ export function puntosDeDiseno(d: LoQueDebeDiseno | undefined): PuntoDeDiseno[] 
       etiqueta: 'Ficha técnica',
       hecho: Boolean(d?.fichaEn),
       detalle: d?.fichaEn
-        ? `Adjunta a la OT el ${fecha(d.fichaEn)}`
+        ? `Medidas y vistas adjuntas a la OT el ${fecha(d.fichaEn)}`
         : d?.tieneOt
-          ? 'Falta adjuntarla a la OT'
+          ? 'Falta adjuntar las medidas y las vistas a la OT'
           : 'Se adjunta cuando la unidad tenga su OT',
     },
     {

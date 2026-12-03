@@ -200,7 +200,7 @@ function OrdenesDelCodigo({ ordenes, yo }: { ordenes: OrdenDelCodigo[]; yo: stri
                       ) : (
                         <span className="min-w-0 break-all text-texto">{f.nombre}</span>
                       )}
-                      <span className="text-xs text-texto-suave">Ficha técnica · {fechaHora(f.subido_en)}</span>
+                      <span className="text-xs text-texto-suave">Ficha técnica (medidas y vistas) · {fechaHora(f.subido_en)}</span>
                       {f.subido_por === yo && <QuitarFicha id={f.id} ordenId={o.id} nombre={f.nombre} />}
                     </li>
                   ))}
