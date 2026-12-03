@@ -26,6 +26,7 @@ import {
   materialesParaElegir,
   ordenesDelCodigo,
   planosDeCodigo,
+  type FichaDeOrden,
   type OrdenDelCodigo,
 } from '@/lib/datos/diseno-codigos'
 import { quienSubioYQuienLeyo, type LecturasDelCodigo } from '@/lib/datos/quien-subio-y-quien-leyo'
@@ -35,6 +36,7 @@ import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
 import { esUnidadDeDiseno, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { VISTAS_DISENO, vistaDisenoValida, type VistaDiseno } from '@/lib/dominio/diseno-codigos'
+import { esParteDeFicha, loQueFaltaDeLaFicha, ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { cantidad, fecha, fechaHora, hoyLima } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
@@ -142,16 +144,53 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
 }
 
 /**
+ * La ficha técnica de una OT, parte por parte: qué hay de las medidas generales
+ * y de las vistas, y qué falta. No se da por entregada con un archivo cualquiera.
+ */
+function FichaTecnicaDeLaOt({ numero, fichas, yo, ordenId }: { numero: string; fichas: FichaDeOrden[]; yo: string; ordenId: string }) {
+  const faltan = loQueFaltaDeLaFicha(fichas.map((f) => f.parte))
+  return (
+    <div className="space-y-1.5" aria-label={`Ficha técnica de la OT ${numero}`} role="group">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <span className="font-medium text-texto">Ficha técnica</span>
+        {faltan ? <Insignia tono="aviso">Faltan {faltan}</Insignia> : <Insignia tono="exito">Medidas y vistas adjuntas</Insignia>}
+      </p>
+      {fichas.length > 0 && (
+        <ul className="space-y-0.5">
+          {ORDEN_DE_PARTES.flatMap((parte) => fichas.filter((f) => f.parte === parte)).map((f) => (
+            <li key={f.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm" data-ficha={f.nombre} data-parte={f.parte}>
+              <Truck aria-hidden className="size-4 shrink-0 text-texto-suave" />
+              {f.url ? (
+                <a href={f.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-0 items-center break-all text-acento hover:underline sm:min-h-0">
+                  {f.nombre}
+                </a>
+              ) : (
+                <span className="min-w-0 break-all text-texto">{f.nombre}</span>
+              )}
+              <span className="text-xs text-texto-suave">
+                {esParteDeFicha(f.parte) ? PARTES_DE_FICHA[f.parte].etiqueta : 'Ficha técnica'} · {fechaHora(f.subido_en)}
+              </span>
+              {f.subido_por === yo && <QuitarFicha id={f.id} ordenId={ordenId} nombre={f.nombre} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/**
  * La OT del código: con qué se trabaja y para cuándo. Un código puede tener más
  * de una (otro trabajo para la misma unidad): van todas, la más nueva primero.
- * Junto a cada una, la ficha técnica del camión o tracto que Diseño adjunta.
+ * Junto a cada una, la ficha técnica de la unidad que Diseño adjunta: las
+ * medidas generales y las vistas, para los logos y los trámites.
  */
 function OrdenesDelCodigo({ ordenes, yo }: { ordenes: OrdenDelCodigo[]; yo: string }) {
   if (ordenes.length === 0) {
     return (
       <p className="rounded-[var(--radius-base)] bg-superficie-2 px-3 py-2 text-sm text-texto-suave">
-        Este código todavía no tiene OT: llega cuando Administración la carga, sobre la cotización que aprobó Gerencia. Ahí también se le adjunta la
-        ficha técnica del vehículo.
+        Este código todavía no tiene OT: llega cuando Administración la carga, sobre la cotización que aprobó Gerencia. Ahí también Diseño le adjunta la
+        ficha técnica: las medidas generales y las vistas de la unidad.
       </p>
     )
   }
@@ -159,7 +198,7 @@ function OrdenesDelCodigo({ ordenes, yo }: { ordenes: OrdenDelCodigo[]; yo: stri
     <Tarjeta>
       <TarjetaCabecera
         titulo={ordenes.length === 1 ? 'Orden de trabajo' : 'Órdenes de trabajo'}
-        ayuda="La que Administración cargó al darle su código interno. Es la guía para los planos, los materiales y las etapas. Junto a ella va la ficha técnica del camión o tracto."
+        ayuda="La que Administración cargó al darle su código interno. Es la guía para los planos, los materiales y las etapas. Junto a ella va la ficha técnica de la unidad, que adjunta Diseño: las medidas generales (largo, ancho y alto) y las vistas (frontal, lateral y superior), para hacer los logos y los trámites."
       />
       <TarjetaCuerpo>
         <ul className="divide-y divide-borde">
@@ -185,27 +224,10 @@ function OrdenesDelCodigo({ ordenes, yo }: { ordenes: OrdenDelCodigo[]; yo: stri
                   ) : (
                     <span className="text-xs text-texto-tenue">{o.pdf_nombre ? 'No se pudo abrir el PDF: recarga la página.' : 'Sin PDF'}</span>
                   )}
-                  <SubirFicha ordenId={o.id} numero={o.numero} />
+                  <SubirFicha ordenId={o.id} numero={o.numero} faltan={loQueFaltaDeLaFicha(o.fichas.map((f) => f.parte))} />
                 </div>
               </div>
-              {o.fichas.length > 0 && (
-                <ul aria-label={`Fichas técnicas de la OT ${o.numero}`} className="space-y-1">
-                  {o.fichas.map((f) => (
-                    <li key={f.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm" data-ficha={f.nombre}>
-                      <Truck aria-hidden className="size-4 shrink-0 text-texto-suave" />
-                      {f.url ? (
-                        <a href={f.url} target="_blank" rel="noreferrer" className="min-w-0 break-all text-acento hover:underline">
-                          {f.nombre}
-                        </a>
-                      ) : (
-                        <span className="min-w-0 break-all text-texto">{f.nombre}</span>
-                      )}
-                      <span className="text-xs text-texto-suave">Ficha técnica (medidas y vistas) · {fechaHora(f.subido_en)}</span>
-                      {f.subido_por === yo && <QuitarFicha id={f.id} ordenId={o.id} nombre={f.nombre} />}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <FichaTecnicaDeLaOt numero={o.numero} fichas={o.fichas} yo={yo} ordenId={o.id} />
             </li>
           ))}
         </ul>

@@ -24,11 +24,15 @@ const PUEDEN: Record<'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO', string[]> = {
   CRONOGRAMA: PUEDEN_SUBIR_CRONOGRAMA,
   FICHA_VEHICULO: PUEDEN_SUBIR_FICHA,
 }
-const GUARDADO = { ORDEN: 'PDF guardado en la orden.', CRONOGRAMA: 'Excel guardado en la orden.', FICHA_VEHICULO: 'Ficha técnica guardada en la orden.' }
+const GUARDADO = { ORDEN: 'PDF guardado en la orden.', CRONOGRAMA: 'Excel guardado en la orden.', FICHA_VEHICULO: 'Archivo de la ficha técnica guardado en la orden.' }
 
 const esquemaAdjunto = z.object({
   orden_id: z.guid(),
   tipo: z.enum(['ORDEN', 'CRONOGRAMA', 'FICHA_VEHICULO']),
+  // Solo en la ficha técnica: qué parte es (migración 20261203200000).
+  parte: z.enum(['MEDIDAS', 'VISTAS']).optional(),
+  // De varios archivos seguidos, solo el último repinta la pantalla.
+  sin_repintar: z.literal('1').optional(),
   nombre_archivo: z.string().trim().min(1).max(200),
   ruta_storage: z.string().min(1),
   mime_type: z.string().max(120).optional(),
@@ -48,6 +52,11 @@ export async function registrarAdjunto(_previo: unknown, datos: FormData): Promi
     return { ok: false, error: 'No tienes permiso para subir archivos a la orden.' }
   }
 
+  // La ficha técnica dice qué parte es, y solo ella (la base lo exige con un check).
+  if ((v.tipo === 'FICHA_VEHICULO') !== Boolean(v.parte)) {
+    return { ok: false, error: v.tipo === 'FICHA_VEHICULO' ? 'Di qué parte de la ficha técnica es: las medidas generales o las vistas.' : 'No se pudo leer el archivo.' }
+  }
+
   // La base lo exige con un check; acá se dice antes para que el mensaje sea claro.
   if (!v.ruta_storage.startsWith(`ot/${v.orden_id}/`)) {
     return { ok: false, error: 'Ese archivo no es de esta orden.' }
@@ -59,6 +68,7 @@ export async function registrarAdjunto(_previo: unknown, datos: FormData): Promi
     .insert({
       orden_id: v.orden_id,
       tipo: v.tipo,
+      parte: v.parte ?? null,
       nombre_archivo: v.nombre_archivo,
       ruta_storage: v.ruta_storage,
       mime_type: v.mime_type ?? null,
@@ -76,10 +86,10 @@ export async function registrarAdjunto(_previo: unknown, datos: FormData): Promi
     if (error.code === '23505') {
       const { data: ya } = await supabase
         .from('ot_adjuntos')
-        .select('orden_id, tipo, subido_por, nombre_archivo, tamano_bytes')
+        .select('orden_id, tipo, parte, subido_por, nombre_archivo, tamano_bytes')
         .eq('ruta_storage', v.ruta_storage)
         .maybeSingle()
-      if (ya && ya.orden_id === v.orden_id && ya.tipo === v.tipo && ya.subido_por === perfil.id
+      if (ya && ya.orden_id === v.orden_id && ya.tipo === v.tipo && (ya.parte ?? null) === (v.parte ?? null) && ya.subido_por === perfil.id
         && ya.nombre_archivo === v.nombre_archivo && Number(ya.tamano_bytes) === v.tamano_bytes) {
         revalidatePath(`/ordenes/${v.orden_id}`)
         return { ok: true, mensaje: guardado }
@@ -89,8 +99,10 @@ export async function registrarAdjunto(_previo: unknown, datos: FormData): Promi
   }
   if (!data) return { ok: false, error: NO_TOCO_NADA }
 
-  revalidatePath(`/ordenes/${v.orden_id}`)
-  if (v.tipo === 'FICHA_VEHICULO') revalidatePath('/diseno/codigo')
+  if (!v.sin_repintar) {
+    revalidatePath(`/ordenes/${v.orden_id}`)
+    if (v.tipo === 'FICHA_VEHICULO') revalidatePath('/diseno/codigo')
+  }
   return { ok: true, mensaje: guardado }
 }
 

@@ -299,6 +299,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     ? adjuntos.map((a) => ({
         id: a.id,
         tipo: a.tipo,
+        parte: a.parte,
         nombre_archivo: a.nombre_archivo,
         tamano_bytes: a.tamano_bytes,
         creado_en: a.creado_en,

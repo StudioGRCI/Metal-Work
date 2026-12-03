@@ -72,8 +72,8 @@ set local role authenticated;
 select set_config('prueba.ficha', 'ot/' || current_setting('prueba.orden') || '/ficha-' || gen_random_uuid() || '.jpg', true);
 insert into storage.objects (bucket_id, name, owner_id, metadata)
 values ('adjuntos-ot', current_setting('prueba.ficha'), current_setting('prueba.diseno'), '{"mimetype":"image/jpeg","size":4096}'::jsonb);
-insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
-values (current_setting('prueba.orden')::uuid, 'FICHA_VEHICULO', 'ficha-tracto.jpg', current_setting('prueba.ficha'), 'image/jpeg', 4096,
+insert into public.ot_adjuntos (orden_id, tipo, parte, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+values (current_setting('prueba.orden')::uuid, 'FICHA_VEHICULO', 'MEDIDAS', 'ficha-tracto.jpg', current_setting('prueba.ficha'), 'image/jpeg', 4096,
         current_setting('prueba.diseno')::uuid);
 select test.afirmar((select count(*) from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO') = 1,
   'Diseño adjunta la ficha técnica del vehículo a la orden, en foto');
@@ -82,8 +82,8 @@ select test.debe_fallar(format($q$insert into public.ot_adjuntos (orden_id, tipo
                                current_setting('prueba.orden'), 'ot/' || current_setting('prueba.orden') || '/ficha-' || gen_random_uuid() || '.pdf',
                                current_setting('prueba.diseno')),
   'pero la ficha no se anota como el PDF de la orden', 'row-level security');
-select test.debe_fallar(format($q$insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
-                                  values (%L, 'FICHA_VEHICULO', 'ficha.pdf', %L, 'application/pdf', 10, %L)$q$,
+select test.debe_fallar(format($q$insert into public.ot_adjuntos (orden_id, tipo, parte, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+                                  values (%L, 'FICHA_VEHICULO', 'MEDIDAS', 'ficha.pdf', %L, 'application/pdf', 10, %L)$q$,
                                current_setting('prueba.orden'), current_setting('prueba.pdf'), current_setting('prueba.diseno')),
   'ni una ficha con la ruta de otro archivo', 'row-level security');
 reset role;

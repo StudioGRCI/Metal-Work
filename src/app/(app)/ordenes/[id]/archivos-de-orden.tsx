@@ -11,6 +11,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { subirAdjunto, MAXIMO_ADJUNTO_MB } from '@/lib/adjuntos'
 import { decirElRechazoSiSeFue, type DeFormulario, laPestanaEsDeOtraCuenta, mientrasSeEnvia, OtraCuentaEnLaPestana, partida, refrescarSiEsDeLaPestana, type SiSeVa, useEnvio, useFormularioMontado, yaSeResolvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
+import { etiquetaDeFicha } from '@/lib/dominio/ficha-tecnica'
 import { fechaHora } from '@/lib/format'
 import { NO_QUEDO_SIN_RESPUESTA } from '@/lib/subida-privada'
 
@@ -25,6 +26,8 @@ const SI_SE_VA: SiSeVa = { que: 'el PDF de la orden', enlace: 'Volver a la orden
 export type AdjuntoEnPantalla = {
   id: string
   tipo: 'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO'
+  /** Solo en la ficha técnica: MEDIDAS o VISTAS. */
+  parte?: string | null
   nombre_archivo: string
   tamano_bytes: number | null
   creado_en: string
@@ -353,7 +356,7 @@ function FilaAdjunto({
             <p className="truncate text-sm font-medium text-texto">{a.nombre_archivo}</p>
           )}
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-texto-suave">
-            {[a.tipo === 'CRONOGRAMA' ? 'Cronograma' : a.tipo === 'FICHA_VEHICULO' ? 'Ficha técnica del vehículo' : 'Orden de trabajo', tamano(a.tamano_bytes)]
+            {[a.tipo === 'CRONOGRAMA' ? 'Cronograma' : a.tipo === 'FICHA_VEHICULO' ? etiquetaDeFicha(a.parte) : 'Orden de trabajo', tamano(a.tamano_bytes)]
               .filter(Boolean)
               .join(' · ')}
             {/* Con la hora: dos PDF del mismo día se veían iguales. Entera, sin partir «p. m.». */}

@@ -6676,6 +6676,7 @@ export type Database = {
           subido_por: string | null
           creado_en: string
           actualizado_en: string
+          parte: string | null
         }
         Insert: {
           id?: string
@@ -6688,6 +6689,7 @@ export type Database = {
           subido_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          parte?: string | null
         }
         Update: {
           id?: string
@@ -6700,6 +6702,7 @@ export type Database = {
           subido_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          parte?: string | null
         }
         Relationships: [
           {

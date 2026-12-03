@@ -455,6 +455,8 @@ export const ElegirArchivo = React.forwardRef<HTMLInputElement, ElegirArchivoPro
 })
 
 export type ElegirArchivosProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'multiple' | 'onChange'> & {
+  /** La línea principal antes de elegir, en plural. Sin esto sale del `accept`. */
+  texto?: string
   /** El tope de cada archivo, el mismo que valida el servidor. */
   hastaMb?: number
   /** Cuántos se eligen de una vez. */
@@ -471,7 +473,7 @@ export type ElegirArchivosProps = Omit<React.InputHTMLAttributes<HTMLInputElemen
  * envío, como en el de un archivo.
  */
 export const ElegirArchivos = React.forwardRef<HTMLInputElement, ElegirArchivosProps>(function ElegirArchivos(
-  { hastaMb, hasta, alElegir, accept = '', className, disabled, required, onInvalid, 'aria-describedby': descrito, ...props },
+  { texto, hastaMb, hasta, alElegir, accept = '', className, disabled, required, onInvalid, 'aria-describedby': descrito, ...props },
   ref,
 ) {
   const [archivos, setArchivos] = React.useState<File[]>([])
@@ -480,7 +482,7 @@ export const ElegirArchivos = React.forwardRef<HTMLInputElement, ElegirArchivosP
   const [falta, setFalta] = React.useState(false)
   const propio = React.useRef<HTMLInputElement | null>(null)
   const idEstado = React.useId()
-  const tipo = tipoDe(accept, false)
+  const tipo = { ...tipoDe(accept, false), ...(texto ? { que: texto } : {}) }
 
   const elegir = React.useCallback(
     (lista: File[]) => {

@@ -83,7 +83,7 @@ begin
   select o.id into v_orden from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where u.codigo_interno = 'SR-101' limit 1;
   insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values
     ('adjuntos-ot', 'ot/' || v_orden || '/ficha-sr-101.pdf', v_diseno, v_diseno::text, '{"mimetype":"application/pdf","size":120000}');
-  insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, subido_por)
-  values (v_orden, 'FICHA_VEHICULO', 'Ficha técnica Volvo FH.pdf', 'ot/' || v_orden || '/ficha-sr-101.pdf', v_diseno);
+  insert into public.ot_adjuntos (orden_id, tipo, parte, nombre_archivo, ruta_storage, subido_por)
+  values (v_orden, 'FICHA_VEHICULO', 'MEDIDAS', 'Ficha técnica Volvo FH.pdf', 'ot/' || v_orden || '/ficha-sr-101.pdf', v_diseno);
 
 end $$;

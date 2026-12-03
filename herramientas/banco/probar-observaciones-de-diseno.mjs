@@ -209,7 +209,8 @@ const idDe = async (correo) => (await uno(`select id from usuarios where correo 
   comprobar(fichasAntes >= 1, 'la OT ya trae la ficha técnica que se adjuntó')
   await pagina.getByRole('button', { name: 'Adjuntar ficha técnica' }).first().click()
   const vf = pagina.locator('[role="dialog"]')
-  await vf.locator('input[type="file"]').setInputFiles(FOTO)
+  // La ficha va en dos partes (migración 20261203200000): esta foto, como vistas.
+  await vf.locator('input[type="file"][name="VISTAS"]').setInputFiles(FOTO)
   await vf.getByRole('button', { name: 'Adjuntar' }).click()
   await vf.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
   await pagina.waitForTimeout(800)

@@ -12,7 +12,8 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { SeleccionBuscable, type OpcionBuscable } from '@/components/ui/seleccion-buscable'
 import { ConfirmarAccion, Ventana } from '@/components/ui/ventana'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez, yaEntroSinVentana } from '@/lib/acciones'
-import { MAXIMO_ADJUNTO_MB, subirAdjunto } from '@/lib/adjuntos'
+import { MAXIMO_ADJUNTO_MB, subirParteDeFicha } from '@/lib/adjuntos'
+import { ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
 import {
   ACEPTA_DXF,
   BUCKET_DXF,
@@ -1039,35 +1040,74 @@ const ACEPTA_FICHA = 'application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png'
 const MAXIMO_FICHAS = 8
 
 /**
- * Adjuntar a la OT la ficha técnica de la unidad: las **medidas generales**
- * (largo, ancho, alto, voladizos, ejes) y las **vistas** (frontal, lateral y
- * superior), en PDF o en foto. La adjunta Diseño; con ellas se hacen los logos
- * y los trámites (observaciones de Diseño, 2026-12-02). Se eligen todos los
- * archivos de una vez y van a la orden como sus otros archivos (`ot_adjuntos`).
+ * Adjuntar a la OT la ficha técnica de la unidad, en sus dos partes: las
+ * **medidas generales** (largo, ancho y alto) y las **vistas** (frontal,
+ * lateral y superior), en PDF o en foto. La adjunta Diseño; con ellas se hacen
+ * los logos y los trámites (observación de Diseño, 2026-12-02; migración
+ * 20261203200000). Van a la orden como sus otros archivos (`ot_adjuntos`).
+ *
+ * Suben uno tras otro. Cada archivo lleva su id mientras la ventana sigue
+ * abierta: volver a tocar «Adjuntar» sin cambiar lo elegido no repite el que ya
+ * quedó (misma ruta), como en los DXF.
  */
-export function SubirFicha({ ordenId, numero }: { ordenId: string; numero: string }) {
+export function SubirFicha({ ordenId, numero, faltan }: { ordenId: string; numero: string; faltan?: string | null }) {
   const [abierta, setAbierta] = useState(false)
   const [estado, setEstado] = useState<string | null>(null)
+  const router = useRouter()
+  const ids = useRef(new Map<string, string>())
+  const quedaron = useRef(new Set<string>())
   const { alEnviar, enviando, error, limpiar } = useEnvio(
     async (_previo, datos) => {
-      const archivos = datos.getAll('archivos').filter((a): a is File => a instanceof File && a.size > 0)
-      if (archivos.length === 0) return { ok: false, error: 'Elige los archivos de la ficha: medidas y vistas, en PDF, JPG o PNG.' }
-      if (archivos.length > MAXIMO_FICHAS) return { ok: false, error: `Son ${archivos.length} archivos y el tope es ${MAXIMO_FICHAS} de una vez: adjúntalos en dos envíos.` }
-      const subidos: string[] = []
-      for (const [i, archivo] of archivos.entries()) {
-        if (archivos.length > 1) setEstado(`Subiendo ${i + 1} de ${archivos.length}: ${archivo.name}`)
-        const r = await subirAdjunto(ordenId, archivo, 'FICHA_VEHICULO')
-        if (!r.ok) {
-          setEstado(null)
-          // Lo que ya quedó no se sube otra vez: se dice cuáles entraron.
-          return subidos.length === 0
-            ? r
-            : { ok: false, error: `${r.error} Ya quedaron: ${subidos.join(', ')}. Vuelve a elegir solo los que faltan.` }
+      const elegidos = ORDEN_DE_PARTES.flatMap((parte) =>
+        datos
+          .getAll(parte)
+          .filter((a): a is File => a instanceof File && a.name !== '')
+          .map((archivo) => ({ parte, archivo, huella: `${parte}|${archivo.name}|${archivo.size}|${archivo.lastModified}` })),
+      )
+      try {
+        if (elegidos.length === 0) return { ok: false, error: 'Elige al menos un archivo: las medidas generales o las vistas.' }
+        if (elegidos.length > MAXIMO_FICHAS) {
+          return { ok: false, error: `Son ${elegidos.length} archivos y el tope es ${MAXIMO_FICHAS} de una vez: adjúntalos en dos envíos.` }
         }
-        subidos.push(archivo.name)
+        const listos: string[] = []
+        for (const [i, e] of elegidos.entries()) {
+          const nombre = `«${e.archivo.name}»`
+          if (quedaron.current.has(e.huella)) {
+            listos.push(nombre)
+            continue
+          }
+          const id = ids.current.get(e.huella) ?? crypto.randomUUID()
+          ids.current.set(e.huella, id)
+          setEstado(elegidos.length > 1 ? `Subiendo ${i + 1} de ${elegidos.length}: ${e.archivo.name}` : `Subiendo ${e.archivo.name}`)
+          const subir = () => subirParteDeFicha(ordenId, e.archivo, e.parte, id, i === elegidos.length - 1)
+          const r = listos.length === 0 ? await subir() : await pasoTrasLoQueQuedo(subir)
+          if (!r.ok && !yaEntroLaPrimeraVez(r.error)) {
+            const duda = pudoHaberEntrado(r.error)
+            const este = duda ? `No llegó la respuesta de ${nombre}: no se sabe si quedó.` : `${nombre} no subió: ${r.error}`
+            if (listos.length === 0 && elegidos.length === 1) return r
+            const yaQuedo = listos.length === 0 ? '' : ` ${listos.length === 1 ? 'Ya quedó' : 'Ya quedaron'} ${listos.join(', ')}.`
+            const pendientes = elegidos.slice(i).map((x) => `«${x.archivo.name}»`).join(', ')
+            // Los que quedaron se ven ya junto a la OT.
+            if (listos.length > 0) refrescarSiEsDeLaPestana(router)
+            return {
+              ok: false,
+              error: `${este}${yaQuedo} Vuelve a tocar «Adjuntar» sin cambiar lo elegido ni recargar: los que ya quedaron no se repiten.`,
+              // Si ya se fue de la pantalla, lo elegido se perdió: que elija solo lo que falta.
+              arriba: listos.length > 0 || duda ? `${duda ? `De ${nombre} no se sabe si quedó.` : ''}${yaQuedo} Elige solo los que faltan: ${pendientes}.`.trim() : undefined,
+            }
+          }
+          quedaron.current.add(e.huella)
+          listos.push(nombre)
+        }
+        // El último pudo haber quedado en el intento de antes, y solo él repinta.
+        refrescarSiEsDeLaPestana(router)
+        return {
+          ok: true,
+          mensaje: elegidos.length === 1 ? 'Archivo de la ficha técnica guardado en la orden.' : `${elegidos.length} archivos de la ficha técnica guardados en la orden.`,
+        }
+      } finally {
+        setEstado(null)
       }
-      setEstado(null)
-      return { ok: true, mensaje: archivos.length === 1 ? 'Ficha técnica guardada en la orden.' : `${archivos.length} archivos de la ficha técnica guardados en la orden.` }
     },
     () => setAbierta(false),
     { siSeVa: { que: 'la ficha técnica', enlace: 'Volver al código' } },
@@ -1080,6 +1120,9 @@ export function SubirFicha({ ordenId, numero }: { ordenId: string; numero: strin
         tamano="sm"
         onClick={() => {
           limpiar()
+          // Otra apertura es otro envío: lo que se elija entra de nuevo.
+          ids.current = new Map()
+          quedaron.current = new Set()
           setEstado(null)
           setAbierta(true)
         }}
@@ -1091,34 +1134,47 @@ export function SubirFicha({ ordenId, numero }: { ordenId: string; numero: strin
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Ficha técnica · OT ${numero}`}
-        descripcion="La adjunta Diseño. Lleva las medidas generales de la unidad (largo, ancho, alto) y sus vistas (frontal, lateral y superior), para hacer los logos y los trámites. Queda junto a la OT."
+        descripcion={
+          faltan
+            ? `A esta OT le faltan ${faltan}. Son para hacer los logos y los trámites.`
+            : 'Esta OT ya tiene las medidas generales y las vistas. Puedes sumar otro archivo.'
+        }
         ancho="sm"
       >
-        <form onSubmit={alEnviar} className="space-y-4">
-          <Campo
-            etiqueta="Medidas y vistas"
-            htmlFor={`ficha-${ordenId}`}
-            requerido
-            ayuda="Puedes elegir varios a la vez: un PDF con las medidas y una foto o un plano por cada vista."
-            ayudaEnIcono={false}
-          >
-            <ElegirArchivos
-              id={`ficha-${ordenId}`}
-              name="archivos"
-              accept={ACEPTA_FICHA}
-              hastaMb={MAXIMO_ADJUNTO_MB}
-              hasta={MAXIMO_FICHAS}
-              required
-              disabled={enviando}
-            />
-          </Campo>
-          {estado && (
-            <p role="status" className="text-sm text-texto-suave">
-              {estado}
-            </p>
-          )}
+        <form
+          onSubmit={(e) => {
+            // Antes de la transición del envío: así «Subiendo…» se ve desde el primero.
+            setEstado('Subiendo…')
+            alEnviar(e)
+          }}
+          className="space-y-4"
+        >
+          <p className="text-xs text-texto-suave">En PDF o en foto (JPG o PNG). Puedes elegir varios archivos en cada parte.</p>
+          {ORDEN_DE_PARTES.map((parte) => (
+            <Campo
+              key={parte}
+              etiqueta={PARTES_DE_FICHA[parte].etiqueta}
+              htmlFor={`ficha-${parte}-${ordenId}`}
+              ayuda={PARTES_DE_FICHA[parte].lleva}
+              ayudaEnIcono={false}
+            >
+              <ElegirArchivos
+                id={`ficha-${parte}-${ordenId}`}
+                name={parte}
+                texto={parte === 'MEDIDAS' ? 'Elegir los archivos de las medidas' : 'Elegir los archivos de las vistas'}
+                accept={ACEPTA_FICHA}
+                hastaMb={MAXIMO_ADJUNTO_MB}
+                hasta={MAXIMO_FICHAS}
+                disabled={enviando}
+              />
+            </Campo>
+          ))}
           <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Adjuntar" />
         </form>
+        {/* Fuera del formulario y siempre montada: así se anuncia cada archivo. */}
+        <p aria-live="polite" className="mt-2 text-sm text-texto-suave wrap-anywhere empty:hidden">
+          {estado}
+        </p>
       </Ventana>
     </>
   )

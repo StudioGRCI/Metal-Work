@@ -6,6 +6,8 @@ export type Adjunto = {
   id: string
   orden_id: string
   tipo: 'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO'
+  /** Solo en la ficha técnica: MEDIDAS o VISTAS. */
+  parte: string | null
   nombre_archivo: string
   ruta_storage: string
   mime_type: string | null
@@ -24,7 +26,7 @@ export async function adjuntosDeOrden(ordenId: string): Promise<Adjunto[]> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('ot_adjuntos')
-    .select('id, orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por, creado_en')
+    .select('id, orden_id, tipo, parte, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por, creado_en')
     .eq('orden_id', ordenId)
     .order('creado_en', { ascending: false })
     .limit(50)
