@@ -1037,5 +1037,27 @@ do $$ begin
                        'Y Almacén revisa L2 sin esperar ningún visto');
 end $$;
 reset role;
+-- Validar el pedido de un área que entra en el metrado le manda a Almacén
+-- «por revisar», y nada más, aunque los disparadores corran en el acto.
+do $$ begin perform set_config('prueba.l3', gen_random_uuid()::text, true); end $$;
+select pg_temp.como('sup_mtz');
+set local role authenticated;
+do $$ begin
+  -- 6 + 8 + 1 = 15 de 15: entra justo.
+  perform public.emitir_requerimiento(pg_temp.id('l3'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U10',
+    'Una plancha para el remate del techo', null, jsonb_build_array(pg_temp.linea('pl6', 1)));
+end $$;
+reset role;
+set constraints all immediate;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.validar_requerimiento(pg_temp.id('l3'), null);
+  perform test.afirmar(pg_temp.estado('l3', 1) = 'EN_METRADO', 'El pedido L3 entra en el metrado (15 de 15)');
+end $$;
+reset role;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('l3', 'Requerimiento por revisar: ') = 1 and pg_temp.a_almacen('l3', 'Ya puedes revisar: ') = 0,
+                    'Validado L3, a Almacén le llegó «Requerimiento por revisar» una vez y no «Ya puedes revisar»');
 
 rollback;

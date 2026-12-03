@@ -570,7 +570,7 @@ function Fila({
               {freno.sinSustento.length === 0
                 ? ` y ya ${freno.items.length === 1 ? 'tiene' : 'tienen'} su sustento. Te llega el aviso cuando ${freno.items.length === 1 ? 'lo' : 'los'} autorice`
                 : `. ${queFaltaDelFreno(freno)}. Cuando Requerimientos ${freno.items.length === 1 ? 'lo' : 'los'} autorice te llega el aviso`}
-              ; si en cambio Diseño amplía el metrado, queda para revisar aquí.
+              , o cuando deje de pasarse (si Diseño amplía el metrado, por ejemplo).
             </p>
           )}
           {recibe && rq.estado === 'POR_ATENDER' && !freno && (

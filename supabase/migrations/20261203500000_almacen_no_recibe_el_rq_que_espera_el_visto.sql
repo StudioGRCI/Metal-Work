@@ -315,7 +315,12 @@ begin
       perform public.rq_avisar_los_que_quedan_libres(old.codigo_interno);
     end if;
   elsif tg_table_name = 'requerimientos' then
-    if old.estado is distinct from new.estado or old.codigo_interno is distinct from new.codigo_interno
+    -- Validar un pedido no libera nada: lo que pidió ya contaba. Y su aviso lo da
+    -- `validar_requerimiento`, que lo manda después de cambiar el estado; si se
+    -- mirara aquí, con los disparadores adelantados (`set constraints all
+    -- immediate`, como en la demostración), le llegaría también «Ya puedes revisar».
+    if (old.estado is distinct from new.estado and not (old.estado = 'PEDIDO' and new.estado = 'POR_ATENDER'))
+       or old.codigo_interno is distinct from new.codigo_interno
        or old.codigo_desde is distinct from new.codigo_desde then
       perform public.rq_avisar_los_que_quedan_libres(new.codigo_interno);
       if old.codigo_interno is distinct from new.codigo_interno then
