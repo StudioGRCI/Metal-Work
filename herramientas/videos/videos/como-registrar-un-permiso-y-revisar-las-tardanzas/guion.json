@@ -1,0 +1,210 @@
+{
+  "id": "como-registrar-un-permiso-y-revisar-las-tardanzas",
+  "tarea": "Cómo registrar un permiso y revisar las tardanzas",
+  "puesto": "RR. HH.",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Permisos, Tardanzas, Recursos Humanos, portería, horas extras reservadas, justificar, descontar, reportar, tolerancia, descuento, Registrar permiso.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada permiso registrado, **cada tardanza contada**",
+      "frases": [
+        "Registra cada permiso el mismo día, y deja que las tardanzas se cuenten solas."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los permisos se pedían de palabra",
+        "Las tardanzas se contaban a mano"
+      ],
+      "ahora": {
+        "captura": "03-por-justificar",
+        "resalte": "fila",
+        "puntos": [
+          "Cada permiso queda registrado",
+          "Las tardanzas salen de portería"
+        ]
+      },
+      "frases": [
+        "Antes, los permisos se pedían de palabra, y las tardanzas se contaban a mano.",
+        "Ahora cada permiso queda registrado, y las tardanzas salen de la marca de portería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Permisos»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Permisos.",
+        "Toca Registrar permiso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Registra el permiso",
+      "tomas": [
+        {
+          "captura": "02-permiso",
+          "resalte": [
+            "persona",
+            "dia"
+          ]
+        },
+        {
+          "captura": "02-permiso",
+          "resalte": [
+            "horas",
+            "motivo"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-permiso",
+          "resalte": "guardar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Elige a la persona y el día.",
+        "Pon las horas que pidió, y para qué.",
+        "Y toca Registrar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda por justificar",
+      "tomas": [
+        {
+          "captura": "03-por-justificar",
+          "resalte": "nombre"
+        },
+        {
+          "captura": "03-por-justificar",
+          "resalte": "reservadas",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-por-justificar",
+          "resalte": [
+            "descontar",
+            "reportar"
+          ],
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "El permiso queda por justificar.",
+        "Al lado ves las horas extras que la persona tiene reservadas.",
+        "Si no las tiene, el permiso se descuenta, o se reporta en sus observaciones."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Justifícalo con sus horas extras",
+      "tomas": [
+        {
+          "captura": "03-por-justificar",
+          "resalte": "justificar"
+        },
+        {
+          "captura": "04-justificar",
+          "resalte": [
+            "horas",
+            "confirmar"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-justificado",
+          "resalte": "registro",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Si las tiene, toca Justificar.",
+        "Las horas salen de su saldo.",
+        "Y el permiso queda justificado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Las tardanzas salen solas",
+      "tomas": [
+        {
+          "captura": "06-tardanzas",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "06-tardanzas",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Las tardanzas no se registran: salen de la marca de portería.",
+        "En Tardanzas ves cuántas lleva cada persona en el mes, y su descuento."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La regla la pones tú",
+      "tomas": [
+        {
+          "captura": "07-regla",
+          "resalte": "regla"
+        }
+      ],
+      "frases": [
+        "Abajo está la regla: la tolerancia, y cada cuántas tardanzas hay descuento.",
+        "Las tardanzas no se compensan con horas extras: eso es solo para los permisos."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ningún permiso queda de palabra",
+        "El descuento sale de una regla"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque ningún permiso queda de palabra.",
+        "Y el descuento no se decide a ojo: sale de la regla.",
+        "El sistema te guía; tú decides cómo se justifica cada permiso."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Registra el permiso",
+        "Justifícalo o descuéntalo",
+        "Revisa las tardanzas del mes"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: registra el permiso.",
+        "Dos: justifícalo, o descuéntalo.",
+        "Tres: revisa las tardanzas del mes."
+      ]
+    }
+  ]
+}

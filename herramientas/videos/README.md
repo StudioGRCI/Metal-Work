@@ -162,6 +162,47 @@ o más, guía y código interno), lo tapa para la captura y lo devuelve como est
 lector de facturas no corre (la captura no sale del banco local), así que el formulario dice
 «No se pudo leer la factura» y el video muestra el camino a mano.
 
+Los videos de las personas y las planillas (entrega 8) salen de la demostración, y los siete
+pueden ir seguidos sobre un mismo banco en este orden: `como-marcar-el-ingreso-y-la-salida`
+(Portería), `como-pagar-la-planilla-diaria` y `como-pagar-un-recibo-por-honorarios` (Tesorería),
+`como-registrar-el-tipo-de-cambio` (Contabilidad), y `como-armar-la-planilla-diaria`,
+`como-registrar-un-permiso-y-revisar-las-tardanzas` y `como-registrar-a-una-persona-nueva`
+(RR. HH.). El orden importa en dos sitios: la planilla se arma antes del permiso, porque el
+permiso justificado de esa persona entra a la planilla y le cambia los importes que el video
+declara; y la persona nueva va al final, para que no salga en las listas de los demás. La
+planilla diaria necesita, fuera de cámara, los dos vistos de los reportes que la demostración
+deja por validar (los da el propio `capturar.mjs` con la sesión de Gerencia de Producción y la
+de RR. HH.), y el tipo de cambio necesita que hoy no lo tenga: la demostración lo carga, y el
+`capturar.mjs` lo quita de la base del banco con `enLaBaseDelBanco()` antes de empezar. El DNI
+y la cuenta de la persona nueva se escriben en su campo y salen borrosos.
+
+### El reloj del banco
+
+La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la
+demostración solo carga las marcas de hoy que ya pasaron. Para que la portería marque un ingreso a
+las 07:52, uno tarde a las 08:14 y una salida a las 17:33 en una sola corrida, a cualquier hora
+del día, el Postgres del banco se levanta con `libfaketime` leyendo su desfase de un archivo:
+
+```bash
+apt-get install -y libfaketime        # una vez por máquina
+echo '+0' > /tmp/mw-reloj
+su postgres -c "LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 \
+  FAKETIME_TIMESTAMP_FILE=/tmp/mw-reloj FAKETIME_NO_CACHE=1 \
+  /usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/postgresql/16/main \
+  -o '-c config_file=/etc/postgresql/16/main/postgresql.conf -c jit=off -p 5433 -k /tmp' \
+  -l /var/lib/postgresql/pg-5433.log -w -t 120 start"
+
+BANCO_RELOJ=/tmp/mw-reloj node herramientas/videos/scripts/reloj.mjs 07:30   # la base, a las 07:30 de hoy
+BANCO_CLAVE='…' ./herramientas/banco/preparar.sh                              # hoy todavía no llegó nadie
+BANCO_RELOJ=/tmp/mw-reloj node herramientas/videos/scripts/reloj.mjs real    # de vuelta a la hora real
+```
+
+Con `+0` en el archivo la base va a la hora real, y los demás videos no notan nada. Dentro de un
+`capturar.mjs`, `relojDelBanco('07:52', pagina)` mueve la hora de la base y la del navegador, y
+`relojDelBanco()` la devuelve. Solo se mueve la hora de hoy, nunca la fecha: la aplicación sigue
+con el reloj real, y las dos tienen que estar en el mismo día. Es una herramienta del banco de
+pruebas: nada de esto toca la aplicación ni una base que no sea la local.
+
 **1. El guion.** `videos/<video>/guion.json`, empezando por el gancho. Cada
 frase es un subtítulo; el vertical puede decir una versión más corta
 (`"vertical": "…"`) o saltarse una frase (`"vertical": ""`). Se revisa antes de

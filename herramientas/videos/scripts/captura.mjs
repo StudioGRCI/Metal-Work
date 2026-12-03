@@ -16,6 +16,7 @@
  * cada resalte, en píxeles de CSS. La plantilla hace el zoom y dibuja el
  * recuadro con esos números: no se mide nada a ojo.
  */
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -330,6 +331,48 @@ export function tapando(pagina, tomar, { patron = `${IMPORTES}|${NUMEROS_LARGOS}
       })
     }
   }
+}
+
+/**
+ * Una sentencia en la base del banco, fuera de cámara, para dejarla como la
+ * tarea la encuentra un día cualquiera: la demostración carga el tipo de cambio
+ * de hoy, y la tarea es registrarlo. No es para sembrar lo que un puesto puede
+ * hacer en su pantalla (eso se hace con su sesión, con `entrar`). Usa las
+ * mismas variables que `herramientas/banco/preparar.sh`.
+ */
+export function enLaBaseDelBanco(sentencia) {
+  return execFileSync('psql', ['-q', '-At', '-v', 'ON_ERROR_STOP=1', '-d', process.env.BANCO_BASE ?? 'mw_demo', '-c', sentencia], {
+    env: { ...process.env, PGHOST: process.env.PGHOST ?? '/tmp', PGPORT: process.env.PGPORT ?? '5433', PGUSER: process.env.PGUSER ?? 'postgres' },
+    encoding: 'utf8',
+  }).trim()
+}
+
+/**
+ * La hora de la base del banco, para la tarea que depende del reloj: la portería
+ * marca el ingreso a las 07:52 y la salida a las 18:03 en una misma corrida,
+ * a cualquier hora del día. `hora` es «HH:MM» de hoy en Lima; sin ella, el
+ * reloj vuelve a la hora real. Si se pasa la `pagina`, el navegador queda en
+ * esa misma hora, para lo que la pantalla calcula con su reloj.
+ *
+ * Mueve solo el reloj de Postgres del banco, que tiene que haberse levantado
+ * con `libfaketime` leyendo el archivo de `BANCO_RELOJ` (el README dice cómo).
+ * La aplicación sigue con la hora real, así que la fecha no se cambia: solo la
+ * hora de hoy.
+ */
+export async function relojDelBanco(hora = null, pagina = null) {
+  const archivo = process.env.BANCO_RELOJ
+  if (!archivo) throw new Error('Falta BANCO_RELOJ: el archivo del que lee la hora el Postgres del banco (README, «El reloj del banco»).')
+  if (!hora) {
+    writeFileSync(archivo, '+0\n')
+    return null
+  }
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date())
+  const momento = new Date(`${hoy}T${hora}:00-05:00`)
+  if (Number.isNaN(momento.getTime())) throw new Error(`«${hora}» no es una hora: se escribe HH:MM.`)
+  const segundos = Math.round((momento.getTime() - Date.now()) / 1000)
+  writeFileSync(archivo, `${segundos < 0 ? '' : '+'}${segundos}\n`)
+  if (pagina) await pagina.clock.setFixedTime(momento)
+  return momento
 }
 
 export async function cerrar() {

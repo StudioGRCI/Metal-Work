@@ -1,0 +1,106 @@
+{
+  "id": "como-registrar-el-tipo-de-cambio",
+  "tarea": "Cómo registrar el tipo de cambio",
+  "puesto": "Contabilidad",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tipo de cambio, Contabilidad, Tesorería, SUNAT, compra, venta, soles por dólar, fuente, caja diaria, costo, Guardar cambio.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Un tipo de cambio al día, **y todo se convierte solo**",
+      "frases": ["Registra el tipo de cambio cada mañana, y todo lo que está en dólares se convierte solo."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Cada área usaba un cambio distinto", "Los dólares se convertían a mano"],
+      "ahora": { "captura": "03-registrado", "resalte": ["registrado", "valores"], "puntos": ["Un solo cambio para todos", "El sistema convierte por fecha"] },
+      "frases": [
+        "Antes, cada área usaba un cambio distinto, y los dólares se convertían a mano.",
+        "Ahora hay un solo cambio para todos, y el sistema convierte con el de cada fecha."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Tipo de cambio»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "falta", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Tipo de cambio.",
+        "Si falta el de hoy, la pantalla te lo dice."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Copia el cambio de la SUNAT",
+      "tomas": [
+        { "captura": "02-cambio", "resalte": ["compra", "venta"] },
+        { "captura": "02-cambio", "resalte": "fecha", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Copia el cambio que publica la SUNAT: compra y venta, en soles por dólar.",
+        "La fecha ya viene con el día de hoy."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige la fuente y guarda",
+      "tomas": [
+        { "captura": "02-cambio", "resalte": "fuente" },
+        { "captura": "02-cambio", "resalte": "guardar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Elige de dónde lo tomaste.",
+        "Y toca Guardar cambio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El cambio queda registrado",
+      "tomas": [
+        { "captura": "03-registrado", "resalte": ["registrado", "valores"] },
+        { "captura": "03-registrado", "resalte": "fila", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "El cambio de hoy queda registrado.",
+        "Y entra a la lista de los últimos sesenta días."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si estaba mal, corrígelo",
+      "tomas": [
+        { "captura": "03-registrado", "resalte": ["fecha", "guardar"] }
+      ],
+      "frases": [
+        "Si te equivocaste, guárdalo otra vez con la misma fecha, y se corrige.",
+        "Y si un día no hay cambio, como un domingo, vale el último registrado."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Lo comprado en dólares entra en soles", "La caja suma sus cuentas en dólares"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque con ese cambio, lo que se compra en dólares entra en soles al costo de cada unidad.",
+        "Y la caja diaria suma sus cuentas en dólares.",
+        "El sistema te guía; tú confirmas el cambio del día."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Copia la compra y la venta", "Elige la fuente y guarda", "Si estaba mal, guarda de nuevo"],
+      "frases": [
+        "En resumen.",
+        "Uno: copia la compra y la venta.",
+        "Dos: elige la fuente, y guarda.",
+        "Tres: si estaba mal, guarda de nuevo."
+      ]
+    }
+  ]
+}
