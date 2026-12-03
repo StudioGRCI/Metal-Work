@@ -1110,5 +1110,51 @@ select test.afirmar(pg_temp.a_almacen('f2', 'Ya puedes revisar: ') = 1,
                     'F1 pasó a otro código: a Almacén le llegó «Ya puedes revisar» de F2');
 select test.afirmar(pg_temp.a_almacen('f3', 'Ya puedes revisar: ') = 1,
                     'F3 se corrigió a 9 de 10: a Almacén le llegó «Ya puedes revisar»');
+-- «Requerimiento corregido» y «anulado» le llegan a Almacén solo del RQ que ya
+-- le había llegado (migración 20261203700000).
+select test.afirmar(pg_temp.a_almacen('f1', 'Requerimiento corregido: ') = 1 and pg_temp.a_almacen('l0', 'Requerimiento anulado: ') = 1,
+                    'F1 y L0 ya le habían llegado: a Almacén le llegó «Requerimiento corregido» de F1 y «anulado» de L0');
+select test.afirmar(pg_temp.a_almacen('f3', 'Requerimiento corregido: ') = 0,
+                    'F3 nunca le había llegado: al corregirse, solo «Ya puedes revisar», sin «Requerimiento corregido»');
+-- G1 se pasa (9 + 5 = 14 de 10): se corrige sin dejar de pasarse y después se anula.
+do $$ begin
+  perform set_config('prueba.' || x, gen_random_uuid()::text, true) from unnest(array['g1', 'c5']) x;
+end $$;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.emitir_requerimiento(pg_temp.id('g1'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U12',
+    'Planchas para el refuerzo del piso', null, jsonb_build_array(pg_temp.linea('pla', 5)));
+end $$;
+reset role;
+insert into storage.objects (bucket_id, name, owner_id, metadata) values
+ ('justificantes-correccion', current_setting('prueba.g1') || '/' || current_setting('prueba.c5') || '.pdf',
+  current_setting('prueba.requerimientos'), '{"mimetype":"application/pdf","size":1000}'::jsonb);
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.corregir_requerimiento(pg_temp.id('c5'), pg_temp.id('g1'), 'Se aclara para qué parte del piso es',
+    pg_temp.id('g1') || '/' || pg_temp.id('c5') || '.pdf', 'justificante.pdf',
+    '{"justificacion":"Planchas para el refuerzo del piso, lado del conductor"}'::jsonb);
+  perform test.afirmar(pg_temp.estado('g1', 1) = 'SIN_SUSTENTO', 'G1 corregido sigue pasándose del metrado (9 + 5 = 14 de 10)');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('g1', '') = 0,
+                    'G1 sigue frenado: a Almacén no le llegó «Requerimiento corregido» ni ningún otro aviso');
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.anular_requerimiento(pg_temp.id('g1'), 'Ya no hace falta el refuerzo del piso');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('g1', '') = 0,
+                    'G1 se anuló sin haberle llegado nunca: a Almacén no le llegó «Requerimiento anulado»');
+select test.afirmar((select count(*) from public.notificaciones
+                      where origen_id = current_setting('prueba.g1')::uuid and titulo like 'Requerimiento anulado: %') > 0,
+                    'El aviso de G1 anulado sigue saliendo a los demás (Logística)');
 
 rollback;
