@@ -377,6 +377,35 @@ select test.afirmar(
   'el kardex que se rehízo muestra ese precio');
 reset role;
 
+-- Lo que tomó el precio de ese ingreso: un despacho a una OT, que lo congela al
+-- salir (`identificar_material_movimiento`), y una devolución al proveedor de 1
+-- plancha. Se cargan a mano y sin disparadores: no es lo que se prueba aquí.
+do $despacho$
+declare
+  v_cliente uuid := gen_random_uuid(); v_orden uuid := gen_random_uuid(); v_om uuid := gen_random_uuid();
+  v_req uuid := gen_random_uuid(); v_det uuid := gen_random_uuid();
+begin
+  perform set_config('prueba.despacho', gen_random_uuid()::text, true);
+  perform set_config('prueba.devolucion', gen_random_uuid()::text, true);
+  set local session_replication_role = replica;
+  insert into public.clientes (id, tipo_documento, numero_documento, razon_social) values (v_cliente, 'RUC', '20990000543', 'QA 543');
+  insert into public.ordenes_trabajo (id, numero, cliente_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
+  select v_orden, '9543-2099', v_cliente, s.id, 'FABRICACION', 'NORMAL', 'Orden QA 543', 'EN_PROCESO' from public.sedes s order by s.nombre limit 1;
+  insert into public.ot_materiales (id, orden_id, material_id, cantidad, area_destino) values (v_om, v_orden, pg_temp.id('plancha'), 2, 'MTZ');
+  insert into public.requerimientos_materiales (id, orden_id, area_destino, solicitado_por) values (v_req, v_orden, 'MTZ', pg_temp.id('almacenero'));
+  insert into public.requerimiento_material_detalles (id, requerimiento_id, ot_material_id, cantidad_solicitada, aprobacion_diseno, decision_almacen)
+  values (v_det, v_req, v_om, 2, 'APROBADO', 'STOCK');
+  insert into public.movimientos_materiales (id, tipo, requerimiento_detalle_id, cantidad, responsable_id, registrado_por, registrado_en,
+                                             material_id, origen, cantidad_de_stock, precio_unitario, moneda, documento_referencia, codigo_unidad)
+  values (pg_temp.id('despacho'), 'DESPACHO', v_det, 2, pg_temp.id('almacenero'), pg_temp.id('almacenero'), now(),
+          pg_temp.id('plancha'), 'COMPRA', 0, 21.1864406780, 'PEN', 'VS-QA-543', 'QA-543');
+  insert into public.movimientos_materiales (id, tipo, orden_compra_detalle_id, cantidad, registrado_por, registrado_en, material_id, origen,
+                                             precio_unitario, moneda, documento_referencia, devuelve_ingreso, se_repone, motivo_devolucion)
+  values (pg_temp.id('devolucion'), 'DEVOLUCION_PROVEEDOR', pg_temp.linea('oc2', 'plancha'), 1, pg_temp.id('almacenero'), now(),
+          pg_temp.id('plancha'), 'DEVOLUCION_PROVEEDOR', 21.1864406780, 'PEN', 'GR-QA-543', pg_temp.id('mov'), false, 'Llegó con una esquina doblada');
+  set local session_replication_role = origin;
+end $despacho$;
+
 -- Lo recibido quedó en el kardex con su precio sin IGV (21.1864406780). Si el
 -- proveedor entrega boleta, el IGV ya no se recupera: es costo. La OC pasa a
 -- «sin factura», la línea queda en 25.00 como precio final y su ingreso al
@@ -397,6 +426,17 @@ select test.afirmar(
      from public.montos_de_compras(array[pg_temp.id('oc2')]) m),
   'el total de la OC no cambia: 7 × 25.00 = 175.00, ahora sin IGV aparte');
 reset role;
+-- La aprobación se decide en un disparador diferido: se fuerza aquí para verla.
+set constraints all immediate;
+select test.afirmar(
+  (select c.aprobacion = 'APROBADA' and c.monto_pen = 175.00 and c.monto_aprobado_pen >= c.monto_pen
+     from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2')),
+  format('lo que se paga no sube, así que la OC sigue aprobada y no vuelve a Gerencia (dice %s)',
+    (select row(c.aprobacion, c.monto_pen, c.monto_aprobado_pen)::text from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2'))));
+select test.afirmar(
+  (select bool_and(m.precio_unitario = 25) and count(*) = 2
+     from public.movimientos_materiales m where m.id in (pg_temp.id('despacho'), pg_temp.id('devolucion'))),
+  'el despacho que congeló el precio de ese ingreso y su devolución al proveedor pasan a 25.00: el costeo de la OT sube a lo que costó');
 -- El kardex lo mira Almacén, con su rol.
 select pg_temp.como('almacenero');
 set local role authenticated;

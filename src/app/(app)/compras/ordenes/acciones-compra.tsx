@@ -272,11 +272,7 @@ function CorregirCompra({
         etiqueta="Comprobante"
         htmlFor={`corregir-factura-${id}`}
         ayuda={
-          tieneComprobante
-            ? 'El comprobante ya está adjunto: esto ya no se cambia.'
-            : kardexAlPrecioFinal
-              ? 'Ya llegó al almacén: con boleta el IGV es costo, y el kardex pasa al precio con IGV.'
-              : comprobantePedido(factura).pide
+          tieneComprobante ? 'El comprobante ya está adjunto: esto ya no se cambia.' : comprobantePedido(factura).pide
         }
         ayudaEnIcono={false}
       >
@@ -290,6 +286,14 @@ function CorregirCompra({
           <option value="false">Sin factura</option>
         </Seleccion>
       </Campo>
+      {/* Siempre montado: el lector de pantalla anuncia el aviso cuando aparece. */}
+      <p role="status" className={kardexAlPrecioFinal ? 'text-xs text-aviso' : 'sr-only'}>
+        {kardexAlPrecioFinal
+          ? `Sin factura el IGV es costo: lo que ya entró al almacén con su precio con IGV pasa a ese precio en el kardex.${
+              lista.some((l) => l.precio_con_igv === null) ? ' Las líneas escritas sin IGV quedan como están, y la OC deja de sumarles IGV.' : ''
+            } La cantidad y el precio de lo que ya entró no se cambian aquí.`
+          : ''}
+      </p>
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-texto">Líneas</legend>

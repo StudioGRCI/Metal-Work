@@ -387,9 +387,9 @@ try {
       const comprobante = v.locator('[id^="corregir-factura-"]')
       const habilitado = !(await comprobante.isDisabled())
       await comprobante.selectOption('false')
-      const aviso = 'Ya llegó al almacén: con boleta el IGV es costo, y el kardex pasa al precio con IGV.'
+      const aviso = /Sin factura el IGV es costo: lo que ya entró al almacén con su precio con IGV pasa a ese precio en el kardex\..*La cantidad y el precio de lo que ya entró no se cambian aquí\./
       comprobar(
-        habilitado && (await v.getByText(aviso).waitFor({ timeout: 10000 }).then(() => true, () => false)),
+        habilitado && (await v.getByRole('status').filter({ hasText: aviso }).waitFor({ timeout: 10000 }).then(() => true, () => false)),
         '[Corregir] la OC que ya llegó al almacén con precios con IGV se puede pasar a boleta, y avisa que el kardex pasa al precio con IGV',
       )
       await captura(v, 'corregir-a-boleta-1440.png').catch(() => {})
@@ -402,7 +402,7 @@ try {
       await telefono.pagina.locator(`button[aria-label="Corregir la compra ${oc.numero}"]:visible`).first().click()
       await vt.waitFor()
       await vt.locator('[id^="corregir-factura-"]').selectOption('false')
-      const seLee = await vt.getByText(aviso).waitFor({ timeout: 10000 }).then(() => true, () => false)
+      const seLee = await vt.getByRole('status').filter({ hasText: aviso }).waitFor({ timeout: 10000 }).then(() => true, () => false)
       comprobar(seLee && (await vt.getByText('Lo que ya entró al almacén no cambia').count()) === 0,
         '[Corregir] en el teléfono, el aviso de la boleta se lee, sin el «no cambia» que ya no es cierto')
       await sinDesborde(telefono.pagina, '[Corregir a boleta] teléfono')
