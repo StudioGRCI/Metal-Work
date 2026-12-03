@@ -379,7 +379,6 @@ function FilaCompra({
               codigoInterno={c.codigo_interno}
               codigosDeInsumos={c.codigo_por_insumo ? c.codigos : null}
               tieneComprobante={c.tiene_factura}
-              entregada={Boolean(c.entregado_almacen_en)}
               total={c.total}
               moneda={c.moneda}
               verAdquisiciones={verAdquisiciones}

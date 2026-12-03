@@ -19072,6 +19072,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      lineas_de_la_compra_que_entraron: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: {
+          detalle_id: string | null
+        }[]
+      }
       llegado_de_la_linea_de_compra: {
         Args: {
           p_detalle: string | null
@@ -21512,6 +21520,18 @@ export type Database = {
           creado_en: string | null
           escaneo_ruta: string | null
         }[]
+      }
+      rq_almacen_todavia_no_lo_recibe: {
+        Args: {
+          p_rq: string | null
+        }
+        Returns: boolean
+      }
+      rq_avisar_los_que_quedan_libres: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: null
       }
       rq_entregar_con_faltante: {
         Args: {

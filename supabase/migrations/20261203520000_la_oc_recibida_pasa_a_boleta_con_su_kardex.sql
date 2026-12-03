@@ -204,3 +204,31 @@ revoke all on function public.fn_compra_sin_factura_precio_final() from public, 
 
 comment on function public.fn_compra_sin_factura_precio_final() is
   'Al cambiar si la OC va con factura, lo que ya entró al almacén conserva lo que se paga: la línea, su ingreso, el despacho que congeló su precio y su devolución al proveedor pasan al precio nuevo; lo devuelto sin reposición se le pide a quien toca, y la OC aprobada sigue aprobada (migración 20261203520000).';
+
+-- Qué líneas de la OC ya entraron al almacén: «Corregir» las traba y dice qué
+-- precio les va a quedar si cambia el comprobante. Logística no lee el kardex
+-- (`movimientos_materiales` pide `almacen.ver`), así que se lo dice la base:
+-- solo los ids de las líneas, nada del movimiento.
+create or replace function public.lineas_de_la_compra_que_entraron(p_compra uuid)
+ returns table (detalle_id uuid)
+ language plpgsql
+ stable
+ security definer
+ set search_path to 'public'
+as $function$
+begin
+  perform public.exigir_permiso('compras.crear');
+  return query
+  select d.id
+    from public.orden_compra_material_detalles d
+   where d.orden_compra_id = p_compra
+     and exists (select 1 from public.movimientos_materiales m
+                  where m.orden_compra_detalle_id = d.id and m.tipo = 'INGRESO');
+end;
+$function$;
+
+revoke all on function public.lineas_de_la_compra_que_entraron(uuid) from public, anon;
+grant execute on function public.lineas_de_la_compra_que_entraron(uuid) to authenticated;
+
+comment on function public.lineas_de_la_compra_que_entraron(uuid) is
+  'Las líneas de la OC que ya tienen ingreso al almacén, para que «Corregir» las trabe y diga qué precio les queda al cambiar el comprobante. La lee quien corrige compras (compras.crear); no dice nada del movimiento (migración 20261203520000).';

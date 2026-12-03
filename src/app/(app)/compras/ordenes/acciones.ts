@@ -249,6 +249,8 @@ export type LineaParaCorregir = {
   precio_unitario: string | null
   /** El precio como se escribió, si se escribió con IGV. */
   precio_con_igv: string | null
+  /** Ya entró al almacén: su cantidad y su precio quedaron en el kardex y no se corrigen aquí. */
+  recibida: boolean
 }
 
 /** Las líneas de la OC, para corregir su cantidad o su precio. Las lee quien ve compras. */
@@ -258,13 +260,19 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Line
   const v = z.guid().safeParse(id)
   if (!v.success) return { ok: false, error: 'No se reconoció la compra. Vuelve a cargar la pantalla.' }
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('orden_compra_material_detalles')
-    .select('id, cantidad, precio_unitario, precio_con_igv, creado_en, material:materiales(codigo, descripcion, unidad:unidades_medida(codigo))')
-    .eq('orden_compra_id', v.data)
-    .order('creado_en')
-    .order('id')
+  // Logística no lee el kardex: qué líneas ya entraron se lo dice la base (20261203520000).
+  const [{ data, error }, entraron] = await Promise.all([
+    supabase
+      .from('orden_compra_material_detalles')
+      .select('id, cantidad, precio_unitario, precio_con_igv, creado_en, material:materiales(codigo, descripcion, unidad:unidades_medida(codigo))')
+      .eq('orden_compra_id', v.data)
+      .order('creado_en')
+      .order('id'),
+    supabase.rpc('lineas_de_la_compra_que_entraron', { p_compra: v.data }),
+  ])
   if (error) return { ok: false, error: mensajeDeError(error) }
+  if (entraron.error) return { ok: false, error: mensajeDeError(entraron.error) }
+  const recibidas = new Set((entraron.data ?? []).map((r) => r.detalle_id))
   return {
     ok: true,
     datos: (data ?? []).map((d) => ({
@@ -276,6 +284,7 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Line
       // Como texto: el campo de la corrección muestra el precio con todos sus decimales.
       precio_unitario: d.precio_unitario === null ? null : precioEnTexto(d.precio_unitario),
       precio_con_igv: d.precio_con_igv === null ? null : precioEnTexto(d.precio_con_igv),
+      recibida: recibidas.has(d.id),
     })),
   }
 }

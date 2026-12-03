@@ -30,6 +30,7 @@
  * CAPTURAS, BANCO_BASE, y el correo de cada cuenta si no es
  * `<puesto>.local@metalwork.test` (LOGISTICA=…, GERENCIA=…).
  */
+import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
@@ -368,48 +369,77 @@ try {
     }
 
     // La OC que ya llegó al almacén con precios escritos con IGV sí pasa a «sin factura» si el
-    // proveedor entrega boleta: la base pone la línea y su ingreso al precio con IGV (check 543,
-    // con su ingreso de verdad). Aquí se mira que la ventana lo ofrezca y diga qué pasa con el
-    // kardex antes de enviar. La llegada se marca a mano y sin disparadores, y se deshace.
-    const llegada = async (valor) => {
+    // proveedor entrega boleta: la base pone lo que entró a lo que se paga con IGV, también en el
+    // kardex (check 543, con su ingreso, su despacho y su devolución de verdad). Aquí se mira que la
+    // ventana lo ofrezca, trabe la línea que entró, diga con qué precio queda y no toque la otra.
+    // El ingreso de la plancha se pone a mano y sin disparadores, y se quita al terminar.
+    const ingreso = randomUUID()
+    const recibir = async (entra) => {
       await consulta('begin')
       await consulta(`set local session_replication_role = replica`)
-      await consulta(`update ordenes_compra_materiales set entregado_almacen_en = ${valor} where id = $1`, [oc.id])
+      if (entra) {
+        await consulta(
+          `insert into movimientos_materiales (id, tipo, cantidad, registrado_por, material_id, origen, documento_referencia,
+                                              precio_unitario, moneda, orden_compra_detalle_id)
+           select $2, 'INGRESO', d.cantidad, c.creado_por, d.material_id, 'COMPRA', 'GR-PRUEBA-IGV', d.precio_unitario, 'PEN', d.id
+             from orden_compra_material_detalles d join ordenes_compra_materiales c on c.id = d.orden_compra_id
+             join materiales m on m.id = d.material_id
+            where d.orden_compra_id = $1 and m.descripcion = $3`,
+          [oc.id, ingreso, PLANCHA],
+        )
+        await consulta(`update ordenes_compra_materiales set entregado_almacen_en = now() where id = $1`, [oc.id])
+      } else {
+        await consulta(`delete from movimientos_materiales where id = $1`, [ingreso])
+        await consulta(`update ordenes_compra_materiales set entregado_almacen_en = null where id = $1`, [oc.id])
+      }
       await consulta('commit')
     }
-    await llegada('now()')
+    await recibir(true)
     try {
-      const v = pagina.locator(VENTANA)
-      await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
-      await pagina.locator(`button[aria-label="Corregir la compra ${oc.numero}"]:visible`).first().click()
-      await v.waitFor()
-      await v.locator('[id^="corregir-precio-"]').first().waitFor({ timeout: 20000 })
-      const comprobante = v.locator('[id^="corregir-factura-"]')
-      const habilitado = !(await comprobante.isDisabled())
-      await comprobante.selectOption('false')
-      const aviso = /Sin factura el IGV es costo: lo que ya entró al almacén queda con lo que se paga con IGV como precio final, también en el kardex\. El total no cambia\. La cantidad y el precio de lo que ya entró no se cambian aquí\./
+      const aviso = /Sin factura el IGV es costo: lo que ya entró al almacén queda con su precio con IGV como precio final\. El total no cambia\./
+      const nota = /Entró al almacén: queda en S\/ 25\.00, precio final, también en el kardex\./
+      const mirar = async (pagina, archivo) => {
+        const v = pagina.locator(VENTANA)
+        await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+        await pagina.locator(`button[aria-label="Corregir la compra ${oc.numero}"]:visible`).first().click()
+        await v.waitFor()
+        await v.locator('[id^="corregir-precio-"]').first().waitFor({ timeout: 20000 })
+        const comprobante = v.locator('[id^="corregir-factura-"]')
+        const habilitado = !(await comprobante.isDisabled())
+        // Antes de cambiar el comprobante, la línea que entró ya está trabada y lo dice.
+        const trabada = v.getByText('Entró al almacén: su cantidad y su precio quedaron en el kardex y no se corrigen aquí.')
+        const yaTrabada = (await trabada.count()) === 1
+        await comprobante.selectOption('false')
+        const seAnuncia = await v.getByRole('status').filter({ hasText: aviso }).waitFor({ timeout: 10000 }).then(() => true, () => false)
+        const dice = await v.getByText(nota).waitFor({ timeout: 10000 }).then(() => true, () => false)
+        const precios = v.locator('[id^="corregir-precio-"]')
+        const deshabilitados = await precios.evaluateAll((xs) => xs.map((x) => x.disabled))
+        await captura(v, archivo).catch(() => {})
+        return { habilitado, yaTrabada, seAnuncia, dice, deshabilitados }
+      }
+      const r = await mirar(pagina, 'corregir-a-boleta-1440.png')
       comprobar(
-        habilitado && (await v.getByRole('status').filter({ hasText: aviso }).waitFor({ timeout: 10000 }).then(() => true, () => false)),
-        '[Corregir] la OC que ya llegó al almacén con precios con IGV se puede pasar a boleta, y avisa que el kardex pasa al precio con IGV',
+        r.habilitado && r.yaTrabada && r.seAnuncia && r.dice && r.deshabilitados.filter(Boolean).length === 1 && r.deshabilitados.length === 2,
+        `[Corregir] la OC con la plancha ya en el almacén pasa a boleta: la plancha queda trabada y dice «queda en S/ 25.00, precio final», el perno se sigue corrigiendo, y el aviso se anuncia (${JSON.stringify(r)})`,
       )
-      await captura(v, 'corregir-a-boleta-1440.png').catch(() => {})
       await pagina.keyboard.press('Escape')
-      await v.waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
-      // Lo mismo en el teléfono: el aviso se lee entero y nada se sale de costado.
+      await pagina.locator(VENTANA).waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
+      // Lo mismo en el teléfono: se lee entero y nada se sale de costado.
       const telefono = await entrar('logistica', TELEFONO)
-      const vt = telefono.pagina.locator(VENTANA)
-      await telefono.pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
-      await telefono.pagina.locator(`button[aria-label="Corregir la compra ${oc.numero}"]:visible`).first().click()
-      await vt.waitFor()
-      await vt.locator('[id^="corregir-factura-"]').selectOption('false')
-      const seLee = await vt.getByRole('status').filter({ hasText: aviso }).waitFor({ timeout: 10000 }).then(() => true, () => false)
-      comprobar(seLee && (await vt.getByText('Lo que ya entró al almacén no cambia').count()) === 0,
-        '[Corregir] en el teléfono, el aviso de la boleta se lee, sin el «no cambia» que ya no es cierto')
+      const rt = await mirar(telefono.pagina, 'corregir-a-boleta-390.png')
+      comprobar(rt.seAnuncia && rt.dice, `[Corregir] en el teléfono, el aviso de la boleta y el precio que le queda a la plancha se leen (${JSON.stringify(rt)})`)
       await sinDesborde(telefono.pagina, '[Corregir a boleta] teléfono')
-      await captura(vt, 'corregir-a-boleta-390.png').catch(() => {})
       await telefono.contexto.close()
+      // No se envió nada: la plancha sigue con su precio con IGV y su ingreso con el sin IGV.
+      const [sigue] = await consulta(
+        `select d.precio_con_igv::text as con, m.precio_unitario::text as kardex
+           from orden_compra_material_detalles d join movimientos_materiales m on m.orden_compra_detalle_id = d.id
+          where m.id = $1`,
+        [ingreso],
+      )
+      comprobar(Number(sigue?.con) === 25 && sigue?.kardex === '21.1864406780', `[Corregir] cerrar sin enviar no cambia nada (${JSON.stringify(sigue)})`)
     } finally {
-      await llegada('null')
+      await recibir(false)
     }
     await contexto.close()
   }

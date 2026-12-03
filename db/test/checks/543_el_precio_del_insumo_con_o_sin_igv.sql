@@ -476,6 +476,22 @@ select test.afirmar(
   (select p.precio = 25 from public.precio_de_salida(pg_temp.id('plancha'), now()) p),
   'la salida que no congeló su precio toma 25.00 del ingreso: el costeo sube a lo que costó');
 
+-- «Corregir» traba las líneas que entraron: Logística, que no lee el kardex,
+-- sabe cuáles son; Almacén no corrige compras y no lo pregunta por aquí.
+select pg_temp.como('comprador');
+set local role authenticated;
+select test.afirmar(
+  (select count(*) = 2 and bool_and(x.detalle_id in (pg_temp.linea('oc2', 'plancha'), pg_temp.linea('oc2', 'perno')))
+     from public.lineas_de_la_compra_que_entraron(pg_temp.id('oc2')) x)
+  and not exists (select 1 from public.movimientos_materiales m where m.id = pg_temp.id('mov')),
+  'Logística sabe qué líneas entraron al almacén (las dos de la OC) sin leer el kardex');
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select test.debe_fallar(format($q$select * from public.lineas_de_la_compra_que_entraron('%s')$q$, pg_temp.id('oc2')),
+  'quien no corrige compras no lo pregunta', 'compras.crear');
+reset role;
+
 -- Y de vuelta: el clic equivocado, o el proveedor que al final sí factura. Lo
 -- que se pagaba pasa a ser el precio con IGV y el kardex vuelve al sin IGV; el
 -- total sigue en 210.40 (antes subía un 18 % y no había cómo deshacerlo).

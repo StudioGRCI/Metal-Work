@@ -13,8 +13,10 @@ import { Ventana } from '@/components/ui/ventana'
 import { CamposDeCorreccion, useCorreccion } from '@/components/correcciones/justificante'
 import { partesDeNombreDeOc } from '@/lib/dominio/adquisiciones'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
+import { precioConIgv, precioSinIgv } from '@/lib/dominio/compra-materiales'
 import { comprobantePedido } from '@/lib/dominio/proveedores'
 import { motivoDelFallo, useAccion, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { precioUnitario } from '@/lib/format'
 
 import { corregirCompra, lineasDeLaCompra, mandarARecojo, type LineaParaCorregir } from './acciones'
 
@@ -34,7 +36,6 @@ export function AccionesCompra({
   tieneComprobante,
   total,
   moneda,
-  entregada,
   verAdquisiciones,
 }: {
   id: string
@@ -53,8 +54,6 @@ export function AccionesCompra({
   codigosDeInsumos: string[] | null
   /** Con el comprobante ya adjunto, lo de la factura queda fijo; el código interno no. */
   tieneComprobante: boolean
-  /** El conductor ya la dejó en almacén: lo que entró no cambia de cantidad ni de precio. */
-  entregada: boolean
 }) {
   const [documentos, setDocumentos] = useState(false)
   const [corrigiendo, setCorrigiendo] = useState(false)
@@ -162,7 +161,6 @@ export function AccionesCompra({
             codigosDeInsumos={codigosDeInsumos}
             tieneComprobante={tieneComprobante}
             moneda={moneda}
-            entregada={entregada}
             lineas={lineas}
             alTerminar={() => setCorrigiendo(false)}
           />
@@ -179,7 +177,6 @@ function CorregirCompra({
   codigosDeInsumos,
   tieneComprobante,
   moneda,
-  entregada,
   lineas,
   alTerminar,
 }: {
@@ -189,7 +186,6 @@ function CorregirCompra({
   codigosDeInsumos: string[] | null
   tieneComprobante: boolean
   moneda: string
-  entregada: boolean
   /** null mientras se leen; un texto si no se pudieron leer. */
   lineas: LineaParaCorregir[] | string | null
   alTerminar: () => void
@@ -211,12 +207,25 @@ function CorregirCompra({
   // Lo que entró al almacén ya no se corrige aquí: si cambia el comprobante, la
   // base lo pasa sola y lo que se paga no cambia (`fn_compra_sin_factura_precio_final`,
   // migración 20261203520000). Aquí se dice antes de enviar.
+  // Cada línea que entró dice abajo con qué precio queda.
   const avisoDelKardex =
-    !entregada || factura === conFactura
+    factura === conFactura || !lista.some((l) => l.recibida)
       ? ''
       : factura
-        ? 'Con factura el IGV se recupera: lo que ya entró al almacén toma lo que se paga como precio con IGV, y en el kardex pasa a su precio sin IGV. El total no cambia.'
-        : 'Sin factura el IGV es costo: lo que ya entró al almacén queda con lo que se paga con IGV como precio final, también en el kardex. El total no cambia.'
+        ? 'Con factura el IGV se recupera: lo que ya entró al almacén queda con su precio como precio con IGV. El total no cambia.'
+        : 'Sin factura el IGV es costo: lo que ya entró al almacén queda con su precio con IGV como precio final. El total no cambia.'
+  const unidadDeMoneda = moneda === 'USD' ? 'USD' : 'PEN'
+  const notaDeLaRecibida = (l: LineaParaCorregir) => {
+    if (factura === conFactura) return 'Entró al almacén: su cantidad y su precio quedaron en el kardex y no se corrigen aquí.'
+    if (!factura) {
+      const final = l.precio_con_igv ?? precioConIgv(l.precio_unitario)
+      return `Entró al almacén: queda en ${precioUnitario(final, unidadDeMoneda)}, precio final, también en el kardex.`
+    }
+    return `Entró al almacén: queda en ${precioUnitario(l.precio_unitario, unidadDeMoneda)} con IGV (${precioUnitario(
+      precioSinIgv(l.precio_unitario),
+      unidadDeMoneda,
+    )} sin IGV), también en el kardex.`
+  }
   // El precio se muestra como se escribió: con IGV si la línea lo guarda así.
   const inicial = (l: LineaParaCorregir): ValorDeLinea => ({
     cantidad: String(l.cantidad),
@@ -292,7 +301,7 @@ function CorregirCompra({
       </Campo>
       {/* Siempre montado: el lector de pantalla anuncia el aviso cuando aparece. */}
       <p role="status" className={avisoDelKardex ? 'text-xs text-aviso' : 'sr-only'}>
-        {avisoDelKardex && `${avisoDelKardex} La cantidad y el precio de lo que ya entró no se cambian aquí.`}
+        {avisoDelKardex}
       </p>
 
       <fieldset className="space-y-2">
@@ -301,7 +310,6 @@ function CorregirCompra({
           {factura
             ? `Precio unitario en ${moneda === 'USD' ? 'dólares' : 'soles'}, con IGV o sin IGV, como lo da el proveedor.`
             : `Precio unitario final, en ${moneda === 'USD' ? 'dólares' : 'soles'}: sin factura no hay IGV que separar.`}
-          {entregada && !avisoDelKardex && ' Lo que ya entró al almacén no cambia: quedó en el kardex con ese precio.'}
         </p>
         {lineas === null && <p className="text-sm text-texto-suave">Leyendo las líneas…</p>}
         {typeof lineas === 'string' && (
@@ -332,6 +340,7 @@ function CorregirCompra({
                   value={v.cantidad}
                   onChange={(e) => poner({ cantidad: e.target.value })}
                   required
+                  disabled={l.recibida}
                 />
               </Campo>
               <PrecioConOSinIgv
@@ -339,12 +348,17 @@ function CorregirCompra({
                 de={l.material}
                 valor={v.precio}
                 conIgv={v.conIgv}
-                conFactura={factura}
-                moneda={moneda === 'USD' ? 'USD' : 'PEN'}
+                // Lo que entró se muestra como está guardado; la nota de abajo dice con qué queda.
+                conFactura={l.recibida ? conFactura : factura}
+                moneda={unidadDeMoneda}
                 alCambiar={(precio) => poner({ precio })}
                 alCambiarIgv={(conIgv) => poner({ conIgv })}
+                disabled={l.recibida}
               />
               </div>
+              {l.recibida && (
+                <p className={factura === conFactura ? 'text-xs text-texto-suave' : 'text-xs text-aviso'}>{notaDeLaRecibida(l)}</p>
+              )}
             </div>
           )
         })}
