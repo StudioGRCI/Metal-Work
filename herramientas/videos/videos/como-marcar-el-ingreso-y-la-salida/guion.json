@@ -1,0 +1,123 @@
+{
+  "id": "como-marcar-el-ingreso-y-la-salida",
+  "tarea": "Cómo marcar el ingreso y la salida",
+  "puesto": "Portería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Asistencia, Portería, Recursos Humanos, ingreso, salida, tardanza, a tiempo, DNI, marca, anular, motivo, dentro ahora, todavía no llegan.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Marca cada ingreso y cada salida **con un solo toque**",
+      "frases": ["Marca cada ingreso y cada salida con un solo toque."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La asistencia se anotaba en un cuaderno", "Las tardanzas se contaban a fin de mes"],
+      "ahora": { "captura": "03-ingreso", "resalte": "confirmacion", "puntos": ["La hora la pone el sistema", "La tardanza se cuenta sola"] },
+      "frases": [
+        "Antes, la asistencia se anotaba en un cuaderno, y las tardanzas se contaban a fin de mes.",
+        "Ahora la hora la pone el sistema, y la tardanza se cuenta sola."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Asistencia»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "lista", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Asistencia.",
+        "Ahí está todo el personal, cada uno con su hora de entrada y de salida."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca a la persona",
+      "tomas": [
+        { "captura": "02-buscar", "resalte": "buscador" },
+        { "captura": "02-buscar", "resalte": "tarjeta", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Cuando alguien llega, búscalo por su nombre o por su DNI.",
+        "Queda solo su tarjeta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Ingreso»",
+      "tomas": [
+        { "captura": "02-buscar", "resalte": "ingreso" },
+        { "captura": "03-ingreso", "resalte": "confirmacion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Ingreso.",
+        "La hora la pone el sistema, y te dice si llegó a tiempo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La tardanza se cuenta sola",
+      "tomas": [
+        { "captura": "04-tarde", "resalte": "confirmacion" },
+        { "captura": "04-tarde", "resalte": "tarde", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Si alguien llega después de su hora, el sistema cuenta los minutos de tardanza.",
+        "Tú no calculas nada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "A la salida, toca «Salida»",
+      "tomas": [
+        { "captura": "05-salida", "resalte": "salida" },
+        { "captura": "06-marcada", "resalte": "confirmacion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "A la salida, búscalo otra vez y toca Salida.",
+        "Queda marcada su hora de salida."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si te equivocas, anula la marca",
+      "tomas": [
+        { "captura": "07-equivocada", "resalte": "anular" },
+        { "captura": "08-motivo", "resalte": ["motivo", "confirmar"], "desdeFrase": 1 },
+        { "captura": "09-anulada", "resalte": "confirmacion", "desdeFrase": 2 },
+        { "captura": "10-dentro", "resalte": ["dentro", "faltan"], "desdeFrase": 3 }
+      ],
+      "frases": [
+        "Si marcaste a la persona equivocada, toca Anular esta marca.",
+        "Escribe el motivo, y confirma.",
+        "La marca no se borra: queda anulada, y puedes marcar de nuevo.",
+        "Arriba ves quién está dentro y quién falta llegar."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Con tus marcas se pagan los días", "La hora no se discute"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque con tus marcas Recursos Humanos cuenta las tardanzas y paga los días.",
+        "Y la hora no se discute: la puso el sistema.",
+        "El sistema te guía; tú confirmas quién entra y quién sale."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Busca a la persona", "Toca Ingreso o Salida", "Si te equivocas, anula"],
+      "frases": [
+        "En resumen.",
+        "Uno: busca a la persona.",
+        "Dos: toca Ingreso o Salida.",
+        "Tres: si te equivocas, anula la marca."
+      ]
+    }
+  ]
+}
