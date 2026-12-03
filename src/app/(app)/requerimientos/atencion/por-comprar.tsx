@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 
+import type { CatalogosDeAlta } from '@/app/(app)/compras/ordenes/nuevo-material'
 import { type Emitida, GenerarCompraDeInsumos, type InsumoParaCompra } from '@/app/(app)/compras/ordenes/formulario-directa'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { DetalleEnTelefono, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -34,6 +35,7 @@ export function PorComprar({
   proveedores,
   materiales,
   puedeRegistrarProveedor,
+  altaDeMaterial,
 }: {
   grupos: GrupoPorComprar[]
   /** El RQ desde el que se llegó: sus insumos vienen marcados. */
@@ -41,6 +43,7 @@ export function PorComprar({
   proveedores: ProveedorParaCompra[]
   materiales: MaterialParaConteo[]
   puedeRegistrarProveedor: boolean
+  altaDeMaterial: CatalogosDeAlta | null
 }) {
   const [aviso, setAviso] = useState<Emitida | null>(null)
   return (
@@ -58,6 +61,7 @@ export function PorComprar({
           proveedores={proveedores}
           materiales={materiales}
           puedeRegistrarProveedor={puedeRegistrarProveedor}
+          altaDeMaterial={altaDeMaterial}
           alEmitir={setAviso}
         />
       ))}
@@ -71,6 +75,7 @@ function GrupoDeInsumos({
   proveedores,
   materiales,
   puedeRegistrarProveedor,
+  altaDeMaterial,
   alEmitir,
 }: {
   grupo: GrupoPorComprar
@@ -78,6 +83,7 @@ function GrupoDeInsumos({
   proveedores: ProveedorParaCompra[]
   materiales: MaterialParaConteo[]
   puedeRegistrarProveedor: boolean
+  altaDeMaterial: CatalogosDeAlta | null
   alEmitir: (emitida: Emitida) => void
 }) {
   const [marcados, setMarcados] = useState<Set<string>>(
@@ -118,6 +124,7 @@ function GrupoDeInsumos({
             proveedores={proveedores}
             materiales={materiales}
             puedeRegistrarProveedor={puedeRegistrarProveedor}
+            altaDeMaterial={altaDeMaterial}
             alEmitir={(emitida) => {
               setMarcados(new Set())
               alEmitir(emitida)
