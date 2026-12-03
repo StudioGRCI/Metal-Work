@@ -7,6 +7,8 @@ import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { cambiosDelFormulario, datosDeCorreccion } from '@/lib/correccion-accion'
 import { CODIGO_INTERNO_LARGO, FALTA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { compraComoLogistica, exigirSesion, puede } from '@/lib/sesion'
+import { precioEnTexto } from '@/lib/dominio/compra-materiales'
+import { PRECIO_DE_COMPRA } from '@/lib/precio-de-compra'
 import { createClient } from '@/lib/supabase/server'
 
 function dato(formulario: FormData, nombre: string) {
@@ -33,10 +35,10 @@ const LINEAS = z
         .number({ message: 'Indica la cantidad de cada línea.' })
         .positive('La cantidad de cada línea va mayor que cero.')
         .multipleOf(0.001, 'La cantidad lleva como máximo tres decimales.'),
-      precio: z.coerce
-        .number({ message: 'Indica el precio unitario de cada línea.' })
-        .min(0, 'El precio no puede ser negativo.')
-        .multipleOf(0.01, 'El precio lleva como máximo dos decimales.'),
+      precio: PRECIO_DE_COMPRA,
+      // El precio escrito ya trae el IGV: la base saca el precio sin IGV. Sin
+      // factura no se pregunta, y la base lo toma como precio final.
+      con_igv: z.boolean().default(false),
     }),
   )
   .min(1, 'Agrega al menos un material.')
@@ -243,7 +245,10 @@ export type LineaParaCorregir = {
   codigo: string | null
   unidad: string | null
   cantidad: number
-  precio_unitario: number | null
+  /** El precio sin IGV (o el final, si la compra es sin factura), con todos sus decimales. */
+  precio_unitario: string | null
+  /** El precio como se escribió, si se escribió con IGV. */
+  precio_con_igv: string | null
 }
 
 /** Las líneas de la OC, para corregir su cantidad o su precio. Las lee quien ve compras. */
@@ -255,7 +260,7 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Line
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('orden_compra_material_detalles')
-    .select('id, cantidad, precio_unitario, creado_en, material:materiales(codigo, descripcion, unidad:unidades_medida(codigo))')
+    .select('id, cantidad, precio_unitario, precio_con_igv, creado_en, material:materiales(codigo, descripcion, unidad:unidades_medida(codigo))')
     .eq('orden_compra_id', v.data)
     .order('creado_en')
     .order('id')
@@ -268,7 +273,9 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Line
       codigo: d.material?.codigo ?? null,
       unidad: d.material?.unidad?.codigo ?? null,
       cantidad: Number(d.cantidad),
-      precio_unitario: d.precio_unitario === null ? null : Number(d.precio_unitario),
+      // Como texto: el campo de la corrección muestra el precio con todos sus decimales.
+      precio_unitario: d.precio_unitario === null ? null : precioEnTexto(d.precio_unitario),
+      precio_con_igv: d.precio_con_igv === null ? null : precioEnTexto(d.precio_con_igv),
     })),
   }
 }
@@ -285,11 +292,9 @@ const CAMBIOS_OC = z.object({
           .positive('La cantidad de cada línea va mayor que cero.')
           .multipleOf(0.001, 'La cantidad lleva como máximo tres decimales.')
           .optional(),
-        precio_unitario: z
-          .number({ message: 'Indica el precio unitario de cada línea.' })
-          .min(0, 'El precio no puede ser negativo.')
-          .multipleOf(0.01, 'El precio lleva como máximo dos decimales.')
-          .optional(),
+        // Uno de los dos, según cómo se escribió el precio; la base rechaza los dos a la vez.
+        precio_unitario: PRECIO_DE_COMPRA.optional(),
+        precio_con_igv: PRECIO_DE_COMPRA.optional(),
       }),
     )
     .max(200)

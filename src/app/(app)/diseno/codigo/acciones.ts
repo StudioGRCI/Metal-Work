@@ -227,7 +227,7 @@ const MATERIAL = z.object({
 /** Agregar una línea a la lista de materiales del código, o corregirla. */
 export async function guardarMaterial(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'diseno.codigos')) return { ok: false, error: SOLO_DISENO }
+  if (!puede(perfil, ['diseno.codigos', 'diseno.materiales'])) return { ok: false, error: SOLO_DISENO }
   const datos = MATERIAL.safeParse({
     id: opcional(formulario.get('id')),
     codigo: opcional(formulario.get('codigo')),
@@ -267,7 +267,7 @@ export async function guardarMaterial(_previo: unknown, formulario: FormData): P
 /** Quitar una línea de la lista. Queda en el historial. */
 export async function quitarMaterial(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'diseno.codigos')) return { ok: false, error: SOLO_DISENO }
+  if (!puede(perfil, ['diseno.codigos', 'diseno.materiales'])) return { ok: false, error: SOLO_DISENO }
   const id = z.guid().safeParse(formulario.get('id'))
   if (!id.success) return { ok: false, error: NO_SE_RECONOCE }
   const supabase = await createClient()
@@ -461,7 +461,7 @@ export async function registrarDxf(_previo: unknown, formulario: FormData): Prom
   if (error) return { ok: false, error: mensajeDeError(error) }
   // De un envío de varios, la pantalla se repinta con el último: no una vez por archivo.
   if (formulario.get('ultimo') === '1') repintar()
-  return { ok: true, mensaje: 'DXF cargado. A los supervisores de Maestranza y Producción les llegó el aviso.' }
+  return { ok: true, mensaje: 'DXF cargado. Al supervisor de Maestranza le llegó el aviso.' }
 }
 
 /** Quitar un DXF que se subió por error o que ya no va. Queda en el historial. */
@@ -474,7 +474,7 @@ export async function quitarDxf(_previo: unknown, formulario: FormData): Promise
   const { error } = await supabase.rpc('quitar_dxf_codigo', { p_id: id.data })
   if (error) return { ok: false, error: mensajeDeError(error) }
   repintar()
-  return { ok: true, mensaje: 'Archivo quitado. Maestranza y Producción ya no lo ven.' }
+  return { ok: true, mensaje: 'Archivo quitado. Maestranza ya no lo ve.' }
 }
 
 /** Quitar de una vez todos los archivos de un envío que se subió por error. Quedan en el historial. */
@@ -487,5 +487,5 @@ export async function quitarEnvioDxf(_previo: unknown, formulario: FormData): Pr
   const { data, error } = await supabase.rpc('quitar_dxf_envio', { p_envio: envio.data })
   if (error) return { ok: false, error: mensajeDeError(error) }
   repintar()
-  return { ok: true, mensaje: `${cantidad(data ?? 0)} ${data === 1 ? 'archivo quitado' : 'archivos quitados'}. Maestranza y Producción ya no los ven.` }
+  return { ok: true, mensaje: `${cantidad(data ?? 0)} ${data === 1 ? 'archivo quitado' : 'archivos quitados'}. Maestranza ya no los ve.` }
 }

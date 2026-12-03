@@ -1,0 +1,107 @@
+{
+  "id": "como-adjuntar-la-ficha-tecnica-de-una-unidad",
+  "tarea": "Cómo adjuntar la ficha técnica de una unidad",
+  "puesto": "Diseño e Ingeniería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Diseño, ficha técnica, medidas generales, vistas, código interno, orden de trabajo, Planos, Adjuntar ficha técnica, Lo que Diseño entrega, Tramitador, Acabados, Producción, Gerencia de Producción, logos, trámites.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Adjunta la ficha técnica completa: **medidas y vistas**",
+      "frases": ["Adjunta la ficha técnica completa: medidas y vistas."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La ficha no decía qué llevaba", "Cualquier archivo la daba por entregada"],
+      "ahora": { "captura": "01-codigo", "resalte": "falta", "puntos": ["Dos partes: medidas generales y vistas", "El sistema dice cuál falta"] },
+      "frases": [
+        "Antes, la ficha técnica no decía qué llevaba, y cualquier archivo la daba por entregada.",
+        "Ahora va en dos partes, medidas generales y vistas, y el sistema te dice cuál falta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el código de la unidad",
+      "tomas": [
+        { "captura": "01-codigo", "resalte": "entrada" },
+        { "captura": "01-codigo", "resalte": "falta", "desdeFrase": 1 },
+        { "captura": "01-codigo", "resalte": "entrega", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Entra a Planos, y abre el código de la unidad.",
+        "Junto a la orden de trabajo, la ficha dice qué le falta.",
+        "Y en Lo que Diseño entrega, todavía falta la ficha."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Qué lleva cada parte",
+      "tomas": [
+        { "captura": "02-partes", "resalte": "medidas" },
+        { "captura": "02-partes", "resalte": "vistas", "desdeFrase": 1 },
+        { "captura": "02-partes", "resalte": "adjuntar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Las medidas generales son el largo, el ancho y el alto de la unidad.",
+        "Las vistas son la frontal, la lateral, la posterior y la superior.",
+        "Toca Adjuntar ficha técnica."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige los archivos de cada parte",
+      "tomas": [
+        { "captura": "03-ventana", "resalte": ["medidas", "vistas"] },
+        { "captura": "04-archivos", "resalte": ["medidas", "vistas"], "desdeFrase": 1 },
+        { "captura": "04-archivos", "resalte": "guardar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "La ventana tiene un campo para cada parte.",
+        "Elige el PDF o la foto de las medidas, y el de las vistas.",
+        "Y toca Adjuntar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La ficha queda completa",
+      "tomas": [
+        { "captura": "05-completa", "resalte": "completa" },
+        { "captura": "06-entrega", "resalte": "entrega", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La ficha queda completa, con sus archivos en cada parte.",
+        "Y Lo que Diseño entrega ya cuenta los cuatro puntos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La ven quienes la necesitan",
+      "tomas": [{ "captura": "05-completa", "resalte": ["medidas", "vistas"] }],
+      "frases": ["Desde ese momento la ven el Tramitador, Acabados, Producción y la Gerencia de Producción."]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Con ella se hacen los logos y los trámites", "Quien la necesita la abre solo"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque con las medidas y las vistas se hacen los logos y los trámites de la unidad.",
+        "Y quien las necesita las abre solo, sin escribirte.",
+        "El sistema te guía; tú decides qué archivos van."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre el código de la unidad", "Adjunta medidas y vistas", "Queda completa y a la vista"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el código de la unidad.",
+        "Dos: adjunta las medidas y las vistas.",
+        "Tres: la ficha queda completa, y a la vista de quien la necesita."
+      ]
+    }
+  ]
+}

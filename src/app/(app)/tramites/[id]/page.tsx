@@ -1,13 +1,16 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
+import { FichaTecnicaDeLaUnidad } from '@/components/codigo-interno/ficha-tecnica'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { AccionesDeFila, SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
+import { fichaTecnicaDeUnidad, puedeVerFichaTecnica } from '@/lib/datos/ficha-tecnica'
 import { archivosDelTramite, cargarTramite, gestionesDelTramite, type ArchivoDelTramite, type GestionDelTramite, type Tramite } from '@/lib/datos/tramites'
+import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
 import { AMBITO_TRAMITE, CLASE_DE_ARCHIVO, nombreDeLaUnidad, ORIGEN_TRAMITE, PERMISOS_TRAMITES, plazoDelTramite, SITUACION_TRAMITE } from '@/lib/dominio/tramites'
 import { fecha, fechaHora, hoyLima, tamanoArchivo } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -21,7 +24,9 @@ const FORMA_DE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 /**
  * Un trámite: en qué va, su plazo, su expediente (los archivos y las gestiones,
- * entrega 2), de quién es y lo que se sabe de él. Arriba, lo que le toca a
+ * entrega 2), de quién es y lo que se sabe de él. Si es de una unidad, su ficha
+ * técnica (las medidas generales y las vistas que adjunta Diseño, migración
+ * 20261203300000), para consultarla sin abrir la OT. Arriba, lo que le toca a
  * quien mira, como lo dice la base (`puede_*`), con el mismo permiso que la
  * función que escribe.
  */
@@ -30,8 +35,24 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
   if (!puede(perfil, [...PERMISOS_TRAMITES])) redirect('/sin-permiso')
   const { id } = await params
   if (!FORMA_DE_ID.test(id)) notFound()
-  const [t, archivos, gestiones] = await Promise.all([cargarTramite(id), archivosDelTramite(id), gestionesDelTramite(id)])
+  const elTramite = cargarTramite(id)
+  // Las medidas y las vistas de la unidad, para llenar el trámite: las de la OT
+  // del trámite si las tiene. Sale apenas se sabe de qué unidad es, sin esperar
+  // al expediente. `undefined` si no lleva ficha (de la empresa, o quien mira no
+  // la ve) y `null` si no se pudo leer.
+  const laFicha = Promise.all([elTramite, puedeVerFichaTecnica()]).then(([tramite, ve]) => {
+    if (!tramite || tramite.ambito !== 'UNIDAD' || !tramite.unidad_id || ve === false) return undefined
+    if (ve === null) return null
+    return fichaTecnicaDeUnidad(tramite.unidad_id, tramite.orden_id).catch((e: unknown) => {
+      console.error('Trámite: no se pudo leer la ficha técnica de la unidad.', e)
+      return null
+    })
+  })
+  const [t, archivos, gestiones, ficha] = await Promise.all([elTramite, archivosDelTramite(id), gestionesDelTramite(id), laFicha])
   if (!t) notFound()
+  const faltaDeLaFicha = ficha ? loQueFaltaDeLaFicha(ficha.archivos.map((a) => a.parte)) : null
+  // El trámite nace de una OT: si su ficha es de otra OT de la unidad, se dice.
+  const fichaDeOtraOt = Boolean(ficha && ficha.archivos.length > 0 && t.orden_numero && ficha.deLaOrden === false)
   const hoy = hoyLima()
   const enPie = archivos.filter((a) => !a.retirado_en)
   const retirados = archivos.filter((a) => a.retirado_en)
@@ -259,6 +280,49 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
             )}
           </TarjetaCuerpo>
         </Tarjeta>
+
+        {ficha !== undefined && (
+          <Tarjeta id="ficha-tecnica" data-ficha-de-la-unidad>
+            <TarjetaCabecera
+              titulo="Ficha técnica de la unidad"
+              // A la vista, solo lo que cambia: si ya está completa o qué le falta, y de qué OT es.
+              descripcion={
+                ficha === null || ficha.archivos.length === 0
+                  ? undefined
+                  : [
+                      faltaDeLaFicha ? `Faltan ${faltaDeLaFicha}` : 'Medidas generales y vistas adjuntas',
+                      t.orden_numero && ficha.deLaOrden ? `De la OT ${t.orden_numero}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+              }
+              ayuda="Las medidas generales y las vistas de la unidad, que Diseño adjunta a su OT. Sirven para llenar los datos del trámite. Aquí solo se consultan: las adjunta y las cambia Diseño."
+            />
+            <TarjetaCuerpo className="space-y-3">
+              {ficha === null ? (
+                <p role="status" className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-ficha-sin-leer>
+                  No se pudo leer la ficha técnica. Recarga la página para verla.
+                </p>
+              ) : ficha.archivos.length === 0 ? (
+                <SinDatos
+                  compacto
+                  titulo="Todavía no hay ficha técnica de esta unidad"
+                  descripcion="Cuando Diseño adjunte las medidas generales y las vistas de la unidad a su OT, aparecen aquí. Si las necesitas antes, pídeselas a Diseño."
+                />
+              ) : (
+                <>
+                  {fichaDeOtraOt && (
+                    <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-ficha-de-otra-ot>
+                      Esta ficha técnica es de otra OT de la misma unidad, no de la OT {t.orden_numero} de este trámite. Confirma con Diseño que las medidas
+                      valen para este trabajo.
+                    </p>
+                  )}
+                  <FichaTecnicaDeLaUnidad archivos={ficha.archivos} />
+                </>
+              )}
+            </TarjetaCuerpo>
+          </Tarjeta>
+        )}
 
         <Tarjeta>
           <TarjetaCabecera titulo="De quién es" />

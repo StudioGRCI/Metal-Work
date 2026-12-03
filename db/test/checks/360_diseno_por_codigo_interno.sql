@@ -289,7 +289,7 @@ select test.debe_fallar($q$delete from public.codigo_materiales where id = pg_te
 select pg_temp.como('comprador_log');
 set local role authenticated;
 select test.debe_fallar($q$select public.guardar_material_codigo(null, current_setting('prueba.codigo'), pg_temp.id('mat3'), 3, null, null)$q$,
-  'Logística no toca la lista de Diseño', 'diseno.codigos');
+  'Logística no toca la lista de Diseño', 'permiso');
 select test.afirmar((select count(*) from public.codigo_materiales) = 0, 'ni la ve');
 reset role;
 
@@ -303,7 +303,7 @@ select public.emitir_requerimiento(pg_temp.id('rq'), pg_temp.id('mtz'), lower(cu
 reset role;
 select pg_temp.como('almacenero_alm');
 set local role authenticated;
-select test.metrado_autorizado();  -- Diseño da su visto a lo que se pasa del metrado (20261120400000)
+select test.metrado_autorizado();  -- El visto a lo que se pasa del metrado (20261120400000; lo da Requerimientos desde la 20261203400000)
 select public.rq_marcar_sin_stock(pg_temp.id('rq'), 'No hay plancha');
 reset role;
 insert into public.proveedores (numero_documento, razon_social, direccion, telefono)

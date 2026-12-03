@@ -1,0 +1,207 @@
+{
+  "id": "como-registrar-una-charla-o-una-inspeccion-de-seguridad",
+  "tarea": "Cómo registrar una charla o una inspección de seguridad",
+  "puesto": "SSOMA",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Charlas e inducciones, Registrar charla, Inspecciones de seguridad, Nueva inspección, lista de verificación, conforme, no conforme, no aplica, acción correctiva, responsable, Maestranza, Producción.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Charlas e inspecciones, **con su evidencia**",
+      "frases": [
+        "Registra cada charla y cada inspección de seguridad, con su evidencia."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Las charlas quedaban en una hoja",
+        "Lo que se observaba, se olvidaba"
+      ],
+      "ahora": {
+        "captura": "10-registrada",
+        "resalte": "inspeccion",
+        "puntos": [
+          "Se ve quién no asistió",
+          "Cada hallazgo con su responsable"
+        ]
+      },
+      "frases": [
+        "Antes, las charlas quedaban en una hoja, y lo que se observaba en una inspección se olvidaba.",
+        "Ahora se ve quién no asistió, y cada hallazgo tiene su responsable."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Registra la charla",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-charla",
+          "resalte": [
+            "tema",
+            "expositor",
+            "fecha"
+          ],
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Entra a Charlas e inducciones.",
+        "Toca Registrar charla.",
+        "Pon el tema, quién la dio, y la fecha."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Asistentes y foto",
+      "tomas": [
+        {
+          "captura": "03-asistentes",
+          "resalte": "area"
+        },
+        {
+          "captura": "04-foto",
+          "resalte": [
+            "foto",
+            "registrar"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Marca quiénes asistieron: uno por uno, o el área completa.",
+        "Adjunta la foto del grupo, que es la evidencia, y registra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Se ve quién falta",
+      "tomas": [
+        {
+          "captura": "05-registrada",
+          "resalte": "charla"
+        },
+        {
+          "captura": "05-faltaron",
+          "resalte": "faltaron",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La charla queda registrada.",
+        "Y arriba ves quiénes todavía no asisten este mes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre una inspección",
+      "tomas": [
+        {
+          "captura": "06-inspecciones",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "06-inspecciones",
+          "resalte": "nueva",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "07-area",
+          "resalte": "area",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Para una inspección, entra a Inspecciones de seguridad.",
+        "Toca Nueva inspección.",
+        "Elige el área: sale su lista de verificación."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Marca cada punto",
+      "tomas": [
+        {
+          "captura": "08-puntos",
+          "resalte": [
+            "primero",
+            "segundo"
+          ]
+        },
+        {
+          "captura": "09-no-conforme",
+          "resalte": "marca",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "09-accion",
+          "resalte": "accion",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Marca cada punto: conforme, no conforme, o no aplica.",
+        "Si algo está mal, márcalo no conforme.",
+        "Lleva su acción: qué se hace, quién, y hasta cuándo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La acción llega al responsable",
+      "tomas": [
+        {
+          "captura": "10-registrada",
+          "resalte": "inspeccion"
+        }
+      ],
+      "frases": [
+        "Al registrar, al responsable le llega el aviso, y la acción queda abierta hasta que la cierre."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Lo escrito se puede demostrar",
+        "Cada hallazgo, con dueño y fecha"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque la seguridad que no queda escrita, no se puede demostrar.",
+        "Y cada hallazgo tiene un responsable, y una fecha.",
+        "El sistema te guía; tú decides qué se corrige, y quién."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "La charla, con su foto",
+        "La inspección, con su lista",
+        "Cada hallazgo, con su acción"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: registra la charla, con su foto.",
+        "Dos: inspecciona con la lista del área.",
+        "Tres: cada hallazgo, con su acción."
+      ]
+    }
+  ]
+}

@@ -140,7 +140,7 @@ begin
   set local role authenticated;
   select count(*) into v from public.v_compras_credito_sin_comprobante c
    where c.orden_compra_id = current_setting('prueba.oc1')::uuid
-     and c.numero_ot is null and c.numero is not null and c.total_estimado = 150;
+     and c.numero_ot is null and c.numero is not null and c.total_estimado = 177;  -- 150.00 + IGV 27.00 (desde la 20261203510000)
   reset role;
   if v <> 1 then
     raise exception 'FALLA: Tesorería no ve la compra directa a crédito sin comprobante (vio %)', v;

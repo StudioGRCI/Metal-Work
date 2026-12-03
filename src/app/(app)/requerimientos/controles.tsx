@@ -133,7 +133,7 @@ export function ValidarRequerimiento({ id, numero, area }: { id: string; numero:
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Validar el pedido ${numero}`}
-        descripcion={`Pasa a Almacén para revisar el stock, y a ${area} le llega que lo validaste. Si algo está mal, ciérrala y corrígelo antes.`}
+        descripcion={`Pasa a Almacén para revisar el stock, y a ${area} le llega que lo validaste. Si se pasa del metrado de Diseño, Almacén lo revisa cuando tenga su sustento y el visto. Si algo está mal, ciérrala y corrígelo antes.`}
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">

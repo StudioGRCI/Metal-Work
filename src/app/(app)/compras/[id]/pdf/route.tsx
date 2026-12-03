@@ -28,6 +28,8 @@ function lineasAnuladas(guardadas: unknown, codigo: string | null): LineaCompraP
       unidad: texto(l.unidad),
       cantidad: Number(l.cantidad ?? 0),
       precio: l.precio_unitario === null || l.precio_unitario === undefined ? null : Number(l.precio_unitario),
+      // Las anuladas antes de la migración 20261203510000 no lo guardaron: todas iban sin IGV.
+      precioConIgv: l.precio_con_igv === null || l.precio_con_igv === undefined ? null : Number(l.precio_con_igv),
       destino: texto(l.destino) || [orden ? `OT ${orden}` : null, codigo].filter(Boolean).join(' · ') || 'ALMACÉN',
     }
   })
@@ -48,7 +50,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
       .maybeSingle(),
     db
       .from('orden_compra_material_detalles')
-      .select('id, cantidad, precio_unitario, requerimiento_detalle_id, material_id')
+      .select('id, cantidad, precio_unitario, precio_con_igv, requerimiento_detalle_id, material_id')
       .eq('orden_compra_id', id)
       .order('id'),
   ])
@@ -72,7 +74,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
   // compra directa, que va al almacén y nombra el material sin pasar por una OT.
   const ids = (detalles.data ?? []).flatMap((d) => (d.requerimiento_detalle_id ? [d.requerimiento_detalle_id] : []))
   const directos = (detalles.data ?? []).flatMap((d) => (!d.requerimiento_detalle_id && d.material_id ? [d.material_id] : []))
-  const [lineas, materiales, cuentas, insumos] = await Promise.all([
+  const [lineas, materiales, cuentas, insumos, montos] = await Promise.all([
     ids.length
       ? db.from('v_atencion_materiales').select('detalle_id, numero_ot, material, material_codigo, unidad').in('detalle_id', ids)
       : Promise.resolve({ data: [], error: null }),
@@ -85,9 +87,17 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
       : Promise.resolve({ data: [], error: null }),
     // Los insumos de RQ que compra cada línea: el destino es el código de cada uno.
     db.rpc('insumos_de_compras', { p_ids: [c.id] }),
+    // Subtotal, IGV y total salen de la misma cuenta que usan Tesorería y
+    // Contabilidad. La anulada ya no tiene líneas: los suyos salen de las que guardó.
+    c.aprobacion === 'ANULADA' ? Promise.resolve({ data: [], error: null }) : db.rpc('montos_de_compras', { p_ids: [c.id] }),
   ])
   if (lineas.error || materiales.error || cuentas.error || insumos.error) {
     return NextResponse.json({ error: 'No se pudieron identificar los insumos.' }, { status: 500 })
+  }
+  if (montos.error) return NextResponse.json({ error: 'No se pudo calcular el total de la compra.' }, { status: 500 })
+  const monto = (montos.data ?? [])[0]
+  if (c.aprobacion !== 'ANULADA' && (detalles.data ?? []).length > 0 && !monto) {
+    return NextResponse.json({ error: 'No se pudo calcular el total de la compra.' }, { status: 500 })
   }
   const porId = new Map((lineas.data ?? []).map((l) => [l.detalle_id, l]))
   const porMaterial = new Map((materiales.data ?? []).map((m) => [m.id, m]))
@@ -121,6 +131,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
         unidad: l?.unidad ?? '',
         cantidad: Number(d.cantidad),
         precio: d.precio_unitario === null ? null : Number(d.precio_unitario),
+        precioConIgv: d.precio_con_igv === null ? null : Number(d.precio_con_igv),
         destino: [l?.numero_ot ? `OT ${l.numero_ot}` : null, codigo].filter(Boolean).join(' · ') || '—',
       }
     }
@@ -132,6 +143,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
       unidad: m?.unidad?.codigo ?? '',
       cantidad: Number(d.cantidad),
       precio: d.precio_unitario === null ? null : Number(d.precio_unitario),
+      precioConIgv: d.precio_con_igv === null ? null : Number(d.precio_con_igv),
       destino: destinoDeInsumos(d.id) ?? codigo ?? 'ALMACÉN',
     }
   })
@@ -143,6 +155,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
     <DocumentoCompraMateriales
       logo={await logo}
       lineas={filas}
+      montos={monto ? { subtotal: Number(monto.subtotal), igv: Number(monto.igv), total: Number(monto.total) } : null}
       compra={{
         numero: c.numero,
         referenciaProveedor: c.referencia,

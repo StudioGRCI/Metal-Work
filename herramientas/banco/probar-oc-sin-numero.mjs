@@ -264,7 +264,7 @@ writeFileSync(
   // Sin el enlace, por su dirección: lo demás se comprueba igual.
   // Su grupo nace plegado (entrega 2 del plan de orden y diseño): se abre antes de tocar su enlace.
   // Se busca el grupo que contiene /adquisiciones, no su nombre: desde el #190 Gerencia lo
-  // tiene en «Finanzas», y antes en «Consultas».
+  // tiene en «Contabilidad» (antes «Finanzas»), y antes en «Consultas».
   {
     const lista = await pagina
       .locator('nav[aria-label="Menú principal"] ul[id]', { has: pagina.locator('a[href="/adquisiciones"]') })

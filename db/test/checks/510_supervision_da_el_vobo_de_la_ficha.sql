@@ -79,11 +79,11 @@ declare
   v_paso uuid := current_setting('prueba.paso')::uuid;
   r record; n int;
 begin
-  -- Producción: no lee la tabla (sigue sin la OT), sí por el código, y marca la suya.
+  -- Producción: desde la 20261202100000 consulta la OT (lee la tabla), pero no la escribe: su V°B° lo marca por el código.
   perform test.como_usuario(current_setting('prueba.prd')::uuid);
   set local role authenticated;
   select count(*) into n from public.ot_verificaciones where id = v_paso;
-  perform test.afirmar(n = 0, 'Producción sigue sin leer la tabla de la OT');
+  perform test.afirmar(n = 1, 'Producción lee la tabla de la OT, solo en consulta');
   perform test.afirmar(public.marcar_vobo_verificacion(v_paso, 1::smallint, true) = v_paso,
     'Producción pone su V°B°');
   perform test.debe_fallar(format('select public.marcar_vobo_verificacion(%L, 2::smallint, true)', v_paso),
@@ -122,14 +122,15 @@ begin
     'el V°B° se nombra por el puesto, no por la persona');
   reset role;
 
-  -- Acabados y Almacén (sin ordenes.ver): ni leen ni marcan.
+  -- Acabados (desde la 20261202100000 consulta la OT, como los otros dos supervisores): lee, pero no marca.
   perform test.como_usuario(current_setting('prueba.acb')::uuid);
   set local role authenticated;
-  perform test.debe_fallar($q$select * from public.verificacion_del_codigo('MW-QA-510')$q$,
-    'Acabados no lee la verificación', 'No tienes permiso');
+  perform test.afirmar((select count(*) from public.verificacion_del_codigo('MW-QA-510')) = 1,
+    'Acabados lee la verificación, en consulta');
   perform test.debe_fallar(format('select public.marcar_vobo_verificacion(%L, 1::smallint, false)', v_paso),
     'Acabados no marca', 'área correspondiente');
   reset role;
+  -- Almacén (sin ordenes.ver): ni lee ni marca.
   perform test.como_usuario(current_setting('prueba.almacen')::uuid);
   set local role authenticated;
   perform test.debe_fallar($q$select * from public.verificacion_del_codigo('MW-QA-510')$q$,

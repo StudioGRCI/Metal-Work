@@ -1,0 +1,191 @@
+{
+  "id": "como-registrar-un-tramite",
+  "tarea": "Cómo registrar un trámite",
+  "puesto": "Tramitador",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Trámites, Registrar trámite, tipo de trámite, Placas, unidad, entidad, expediente, fecha límite, cargo, Subir archivo, Anotar gestión.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada trámite, **con su fecha límite**",
+      "frases": [
+        "Registra cada trámite: el sistema avisa antes de que venza."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los trámites iban en un cuaderno",
+        "Las fechas límite se pasaban"
+      ],
+      "ahora": {
+        "captura": "06-ficha",
+        "resalte": "estado",
+        "puntos": [
+          "Cada trámite con su número",
+          "El vencimiento se avisa antes"
+        ]
+      },
+      "frases": [
+        "Antes, los trámites iban en un cuaderno, y las fechas límite se pasaban.",
+        "Ahora cada trámite tiene su número, y su vencimiento se avisa antes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar trámite»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Trámites.",
+        "Toca Registrar trámite."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El tipo y la unidad",
+      "tomas": [
+        {
+          "captura": "02-tipo",
+          "resalte": [
+            "tipo",
+            "unidad"
+          ]
+        },
+        {
+          "captura": "03-que",
+          "resalte": [
+            "asunto",
+            "entidad"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige el tipo de trámite. Si es de una unidad, elige cuál.",
+        "Pon qué se tramita, y ante qué entidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El expediente y las fechas",
+      "tomas": [
+        {
+          "captura": "04-fechas",
+          "resalte": [
+            "expediente",
+            "inicio"
+          ]
+        },
+        {
+          "captura": "04-fechas",
+          "resalte": "limite",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si ya lo presentaste, anota la fecha, y el número de expediente.",
+        "Y pon la fecha límite: de ahí sale el aviso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda con su número",
+      "tomas": [
+        {
+          "captura": "06-ficha",
+          "resalte": "estado"
+        }
+      ],
+      "frases": [
+        "El trámite queda con su número, y dice cuántos días le quedan."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube el cargo",
+      "tomas": [
+        {
+          "captura": "07-cargo",
+          "resalte": [
+            "clase",
+            "archivo"
+          ]
+        },
+        {
+          "captura": "08-expediente",
+          "resalte": "archivo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En su ficha, sube el cargo que selló la entidad.",
+        "Queda guardado en el expediente del trámite."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Anota cada gestión",
+      "tomas": [
+        {
+          "captura": "09-gestion",
+          "resalte": "detalle"
+        },
+        {
+          "captura": "10-gestiones",
+          "resalte": "gestion",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cada vez que vayas a la entidad, anota la gestión.",
+        "Así cualquiera sabe en qué va, sin preguntarte."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ningún trámite se vence solo",
+        "El expediente no se pierde"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque un trámite vencido detiene la entrega de una unidad.",
+        "Y el expediente queda en un solo lugar.",
+        "El sistema te guía; tú decides cuándo presentarlo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Registra el trámite y su fecha",
+        "Sube el cargo al expediente",
+        "Anota cada gestión"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: registra el trámite, con su fecha límite.",
+        "Dos: sube el cargo al expediente.",
+        "Tres: anota cada gestión."
+      ]
+    }
+  ]
+}

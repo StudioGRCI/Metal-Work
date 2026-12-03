@@ -44,7 +44,7 @@ import {
   usePestanaDeLaVersionAnterior,
   vigilarLaVersion,
 } from '@/lib/envio'
-import { fecha as fechaCorta } from '@/lib/format'
+import { fecha as fechaCorta, porcentajeCorto } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { opcionesDelCodigo, registrarReporteCorregido, registrarReportesDiarios } from '../acciones'
@@ -147,9 +147,18 @@ function yaLleva(o: OpcionDeTrabajo, pasado: boolean) {
   return o.avance === null ? 'sin reportar todavía' : `${pasado ? 'iba' : 'va'} en ${o.avance} % (${fechaCorta(o.ultima_fecha)})`
 }
 
+/** Lo que Diseño le asignó al plano, para tenerlo a la mano al reportar («15 % de la unidad»). */
+function pesoDe(o: OpcionDeTrabajo) {
+  if (o.tipo !== 'PLANO') return null
+  // El 0 también es un dato que puso Diseño (el formulario del plano lo acepta): se dice tal cual.
+  return o.peso !== null ? `${porcentajeCorto(o.peso)} de la unidad` : null
+}
+
 function detalleDe(o: OpcionDeTrabajo, pasado: boolean) {
   const tipo = o.tipo === 'PLANO' ? 'Plano de Diseño' : o.tipo === 'SUBCONTRATO' ? 'Subcontrato' : 'Tarea tuya que sigue'
-  return `${tipo} · ${yaLleva(o, pasado)}`
+  // Lo que lleva primero: en el teléfono la línea se corta por el final y es el dato para elegir bien.
+  const peso = pesoDe(o)
+  return `${tipo} · ${yaLleva(o, pasado)}${peso ? ` · ${peso}` : ''}`
 }
 
 /** Los trabajos, como los espera la acción. */
@@ -914,17 +923,31 @@ function SeccionDelCodigo({
                     />
                   </Campo>
                 ) : (
-                  <p className="self-end text-xs text-texto-suave" id={`rd-lleva-${t.clave}`}>
-                    {elegida
-                      ? tope !== null
-                        ? `${lleva !== null ? `Iba en ${lleva} % el ${fechaCorta(elegida.ultima_fecha)} y el` : 'El'} ${fechaCorta(elegida.tope_fecha)} ya iba en ${tope} %: pon en cuánto iba este día, de ${desde} a ${hasta}.`
-                        : lleva === null
-                          ? corrige
-                            ? 'Sin contar el reporte que corriges, nadie lo reportó antes de este día.'
-                            : 'Todavía nadie lo reportó.'
-                          : `Iba en ${lleva} % el ${fechaCorta(elegida.ultima_fecha)}: pon en cuánto ${dia < hoy ? 'iba ese día' : 'va ahora'}, de ${desde} a 100.`
-                      : ''}
-                  </p>
+                  <div className="space-y-1 self-end">
+                    {elegida?.tipo === 'PLANO' && (
+                      // Lo que Diseño le asignó al plano: referencia al reportar, sin volver a revisar el plano.
+                      <p className="text-xs text-texto-suave" id={`rd-peso-${t.clave}`} data-peso-del-plano>
+                        {pesoDe(elegida) ? (
+                          <>
+                            Este plano vale <strong className="font-semibold text-texto">{pesoDe(elegida)}</strong>. En «Va en» pon cuánto llevas de este plano, de {desde} a {hasta}.
+                          </>
+                        ) : (
+                          'Diseño todavía no le puso el % de la unidad a este plano.'
+                        )}
+                      </p>
+                    )}
+                    <p className="text-xs text-texto-suave" id={`rd-lleva-${t.clave}`}>
+                      {elegida
+                        ? tope !== null
+                          ? `${lleva !== null ? `Iba en ${lleva} % el ${fechaCorta(elegida.ultima_fecha)} y el` : 'El'} ${fechaCorta(elegida.tope_fecha)} ya iba en ${tope} %: pon en cuánto iba este día, de ${desde} a ${hasta}.`
+                          : lleva === null
+                            ? corrige
+                              ? 'Sin contar el reporte que corriges, nadie lo reportó antes de este día.'
+                              : 'Todavía nadie lo reportó.'
+                            : `Iba en ${lleva} % el ${fechaCorta(elegida.ultima_fecha)}: pon en cuánto ${dia < hoy ? 'iba ese día' : 'va ahora'}, de ${desde} a 100.`
+                        : ''}
+                    </p>
+                  </div>
                 )}
                 <Campo etiqueta="Va en (%)" htmlFor={`rd-avance-${t.clave}`} requerido className="max-w-32 sm:max-w-none">
                   <Entrada
@@ -937,7 +960,7 @@ function SeccionDelCodigo({
                     step={1}
                     value={t.avance}
                     onChange={(e) => cambiarTrabajo(t.clave, { avance: e.target.value })}
-                    aria-describedby={t.sobre && t.sobre !== NUEVA ? `rd-lleva-${t.clave}` : undefined}
+                    aria-describedby={t.sobre && t.sobre !== NUEVA ? `rd-lleva-${t.clave}${porClave.get(t.sobre)?.tipo === 'PLANO' ? ` rd-peso-${t.clave}` : ''}` : undefined}
                     className="tabular"
                   />
                 </Campo>

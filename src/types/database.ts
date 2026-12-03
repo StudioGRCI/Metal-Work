@@ -5765,6 +5765,7 @@ export type Database = {
           actualizado_en: string
           precio_unitario: number | null
           material_id: string | null
+          precio_con_igv: number | null
         }
         Insert: {
           id?: string
@@ -5776,6 +5777,7 @@ export type Database = {
           actualizado_en?: string
           precio_unitario?: number | null
           material_id?: string | null
+          precio_con_igv?: number | null
         }
         Update: {
           id?: string
@@ -5787,6 +5789,7 @@ export type Database = {
           actualizado_en?: string
           precio_unitario?: number | null
           material_id?: string | null
+          precio_con_igv?: number | null
         }
         Relationships: [
           {
@@ -6692,6 +6695,7 @@ export type Database = {
           subido_por: string | null
           creado_en: string
           actualizado_en: string
+          parte: string | null
         }
         Insert: {
           id?: string
@@ -6704,6 +6708,7 @@ export type Database = {
           subido_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          parte?: string | null
         }
         Update: {
           id?: string
@@ -6716,6 +6721,7 @@ export type Database = {
           subido_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          parte?: string | null
         }
         Relationships: [
           {
@@ -13951,6 +13957,7 @@ export type Database = {
           vigente_desde: string
           creado_en: string
           actualizado_en: string
+          precio_con_igv: number | null
         }
         Insert: {
           id: string
@@ -13962,6 +13969,7 @@ export type Database = {
           vigente_desde?: string
           creado_en?: string
           actualizado_en?: string
+          precio_con_igv?: number | null
         }
         Update: {
           id?: string
@@ -13973,6 +13981,7 @@ export type Database = {
           vigente_desde?: string
           creado_en?: string
           actualizado_en?: string
+          precio_con_igv?: number | null
         }
         Relationships: [
           {
@@ -18137,6 +18146,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      es_supervision_de_area: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       es_usuario_activo: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -18352,6 +18365,23 @@ export type Database = {
         }
         Returns: string
       }
+      ficha_tecnica_de_unidades: {
+        Args: {
+          p_unidades?: string[] | null
+          p_codigos?: string[] | null
+          p_orden?: string | null
+        }
+        Returns: {
+          id: string | null
+          unidad_id: string | null
+          codigo: string | null
+          parte: string | null
+          nombre_archivo: string | null
+          tamano_bytes: number | null
+          creado_en: string | null
+          de_la_orden: boolean | null
+        }[]
+      }
       fijar_condicion_pago_compra: {
         Args: {
           p_compra: string | null
@@ -18388,6 +18418,7 @@ export type Database = {
         Args: {
           p_detalle: string | null
           p_precio: number | null
+          p_con_igv: boolean | null
         }
         Returns: string
       }
@@ -19136,6 +19167,8 @@ export type Database = {
           situacion: string | null
           dias: number | null
           por_vencer: boolean | null
+          ficha_medidas_en: string | null
+          ficha_vistas_en: string | null
         }[]
       }
       logistica_alta_material: {
@@ -19452,6 +19485,17 @@ export type Database = {
           p_otro: string | null
         }
         Returns: boolean
+      }
+      montos_de_compras: {
+        Args: {
+          p_ids: string[] | null
+        }
+        Returns: {
+          compra: string | null
+          subtotal: number | null
+          igv: number | null
+          total: number | null
+        }[]
       }
       motivo_para_no_anular_compra: {
         Args: {
@@ -20302,7 +20346,23 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      puede_ver_compra: {
+        Args: {
+          p_requerimiento: string | null
+        }
+        Returns: boolean
+      }
       puede_ver_dxf: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      puede_ver_ficha_de_orden: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: boolean
+      }
+      puede_ver_ficha_tecnica: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
@@ -21565,6 +21625,18 @@ export type Database = {
           creado_en: string | null
           escaneo_ruta: string | null
         }[]
+      }
+      rq_almacen_todavia_no_lo_recibe: {
+        Args: {
+          p_rq: string | null
+        }
+        Returns: boolean
+      }
+      rq_avisar_los_que_quedan_libres: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: null
       }
       rq_entregar_con_faltante: {
         Args: {
@@ -23922,7 +23994,8 @@ export type Database = {
           p_material: string | null
           p_precio: number | null
           p_moneda: string | null
-          p_observacion?: string | null
+          p_observacion: string | null
+          p_con_igv: boolean | null
         }
         Returns: string
       }

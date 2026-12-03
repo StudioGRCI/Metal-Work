@@ -6,7 +6,7 @@ import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabl
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
 import { materialesParaValorizar, precioDeCosteo } from '@/lib/datos/valorizacion'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
-import { cantidad, fecha, moneda, parteDe, porcentaje } from '@/lib/format'
+import { cantidad, fecha, moneda, parteDe, porcentaje, precioUnitario } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { FijarPrecio } from './fijar-precio'
@@ -136,7 +136,7 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
                         «Fijar precio» quepa en la fila sin correrla de costado. */}
                     <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-texto-suave sm:hidden">
                       {costeo}
-                      {m.precio !== null && monedaLogistica && <span className="tabular">Logística: {moneda(m.precio, monedaLogistica)}</span>}
+                      {m.precio !== null && monedaLogistica && <span className="tabular">Logística: {precioUnitario(m.precio, monedaLogistica)}</span>}
                     </span>
                   </TD>
                   <TD className="tabular text-right">
@@ -144,12 +144,12 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
                     {m.unidad && <span className="ml-1 text-xs text-texto-tenue">{m.unidad}</span>}
                   </TD>
                   <TD className="tabular hidden text-right md:table-cell">
-                    {m.ultima_compra !== null && monedaCompra ? moneda(m.ultima_compra, monedaCompra) : <span className="text-texto-tenue">—</span>}
+                    {m.ultima_compra !== null && monedaCompra ? precioUnitario(m.ultima_compra, monedaCompra) : <span className="text-texto-tenue">—</span>}
                   </TD>
                   <TD className="tabular hidden text-right sm:table-cell">
                     {m.precio !== null && monedaLogistica ? (
                       <>
-                        {moneda(m.precio, monedaLogistica)}
+                        {precioUnitario(m.precio, monedaLogistica)}
                         <span className="block text-xs text-texto-tenue">desde {fecha(m.valorizado_en)}</span>
                       </>
                     ) : <span className="text-texto-tenue">—</span>}

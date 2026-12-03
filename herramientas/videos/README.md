@@ -99,6 +99,191 @@ tapa el costo del mes con `tapar`). `como-seguir-un-subcontrato-de-mi-area` y
 cámara el reporte del supervisor de flota). `como-seguir-el-avance-de-un-codigo`
 solo mira: va en cualquier momento.
 
+La cadena de la salida de la unidad (entrega 4) usa la OT 0004-2026 y el vehículo
+G9K284 (código PLA_CM_N3_10_26/44), sobre un banco recién preparado y en este
+orden: `como-registrar-el-ingreso-de-un-vehiculo` (en cualquier momento: es el
+código REP_CM_N3_10_26/42, aparte), después
+`herramientas/videos/preparar/salida-de-la-unidad.sql` (solo para el banco local:
+reabre la entrega de esa OT, que en producción no se deshace, para volver a
+contar el camino de la salida desde la OT terminada), y luego
+`como-liberar-una-ot-terminada` (Administración, porque Tesorería tiene el permiso
+pero no la lista de órdenes en su menú), `como-revisar-la-salida-de-una-unidad` (pide
+fuera de cámara la revisión como Requerimientos) y
+`como-registrar-la-salida-de-un-vehiculo`. Las fotos son una ilustración dibujada
+por `fotoDePrueba()` de `captura.mjs`, nunca una foto real. El aviso que sale al
+responder o registrar dura menos de un cuadro y no se captura: se muestra su
+resultado. `como-costear-las-horas-por-codigo-interno` y
+`como-cerrar-el-costeo-de-un-codigo-interno` piden cada uno un banco recién
+preparado (el primero carga horas que no se pueden repetir; el segundo cierra el
+costeo de PLA_CM_N3_10_26/44); `como-ver-el-gasto-de-cada-codigo-interno` solo mira.
+
+Los videos de los materiales con el camino del RQ (entrega 5) salen de la demostración
+tal como viene, sin sembrar nada a mano (salvo el último), sobre un banco recién
+preparado: desde el 2026-12-01 el pedido de un área nace «En Requerimientos» y Requerimientos
+lo valida antes de que llegue a Almacén. `como-pedir-un-rq` (supervisor de Maestranza) deja un
+pedido nuevo; `como-validar-el-rq-de-otra-area` valida el RQ-0014-2026 de la demostración
+(el título del plan decía «pasarlo a Logística», pero el botón dice «Validar y pasar a
+Almacén»: Almacén revisa el stock y Logística compra solo lo que falta);
+`como-registrar-un-rq` (Requerimientos registra, y por eso va directo a Almacén),
+`como-pedir-el-rq-de-administracion` (no pasa por Requerimientos; el material nuevo lo da de
+alta Almacén) y `como-avisar-que-lo-entregado-no-llego` (sobre el RQ-0004-2026 de la
+demostración, entregado con 12 pernos) dejan cada uno su rastro: rehacer el banco antes de otra
+corrida. `como-autorizar-los-insumos-de-un-rq` (Requerimientos desde el 2026-12-03, cuando el
+visto pasó a ese puesto; antes era de Diseño) siembra fuera de cámara, con `sembrar.mjs` y la
+sesión de cada puesto, el pedido de más electrodos que el metrado, su sustento y la validación
+del pedido; la autorización la hace Requerimientos en cámara.
+
+Los videos de las compras (entrega 6) también salen de la demostración tal como viene, sin
+sembrar nada. Todos dejan rastro, así que cada uno pide un banco recién preparado, salvo donde
+se dice: `como-hacer-la-oc-de-un-rq` (Logística) emite una OC nueva del RQ-0009-2026, que
+queda esperando a Gerencia; `como-aprobar-una-compra` (Gerencia) aprueba la OC-5599-MW;
+`como-programar-un-recojo` (Logística) le pone peso a la OC-5603-MW y la manda primera en la
+lista; `como-hacer-la-ruta-de-recojos` (conductor) lleva la OC-5587-MW, que tiene que seguir
+primera en la lista, hasta dejarla en almacén; `como-hacer-una-orden-de-servicio` (Logística)
+emite una OS nueva; y `como-poner-precio-a-un-material-que-nunca-se-compro` (Logística) le fija
+el precio al casco, y muestra el valor del almacén antes y después. Los tres últimos pueden ir
+seguidos sobre el mismo banco, y también detrás del primero. El RUC de los proveedores, el
+teléfono, el número de las guías de remisión y los importes que no son de la tarea salen
+borrosos; en la ruta del conductor se tapa solo el número, envolviendo su texto antes de cada
+captura.
+
+Los videos de las facturas y los pagos (entrega 7) también salen de la demostración tal como
+viene, y los seis pueden ir seguidos sobre un mismo banco recién preparado, porque cada uno toca
+un documento distinto: `como-registrar-la-factura-y-la-guia-de-una-compra` (Contabilidad)
+registra la factura que Logística anexó a la OC-5597-MW y le carga su guía;
+`como-registrar-la-detraccion-de-una-os` (Contabilidad) le pone su tipo de servicio a la
+OS-415-MW, que nació «no sujeta»; `como-cuadrar-la-caja-diaria` (Tesorería) cierra el día de la
+caja chica; `como-registrar-un-cobro` cobra el saldo de la factura E001-9419;
+`como-pagar-una-compra` paga la factura F001-11390; y `como-pagar-un-servicio` le paga al
+proveedor de la OS-409-MW, que ya trae su detracción depositada. En ese orden la caja chica se
+cierra antes de que los pagos muevan «BCP soles». Estas pantallas están llenas de importes, y un
+renglón trae varios: en vez de tapar el renglón entero, `tapando()` de `captura.mjs` envuelve
+solo el trozo de texto de cada importe que el video no declara (y de cada número de siete cifras
+o más, guía y código interno), lo tapa para la captura y lo devuelve como estaba. En el banco el
+lector de facturas no corre (la captura no sale del banco local), así que el formulario dice
+«No se pudo leer la factura» y el video muestra el camino a mano.
+
+Los videos de las personas y las planillas (entrega 8) salen de la demostración, y los siete
+pueden ir seguidos sobre un mismo banco en este orden: `como-marcar-el-ingreso-y-la-salida`
+(Portería), `como-pagar-la-planilla-diaria` y `como-pagar-un-recibo-por-honorarios` (Tesorería),
+`como-registrar-el-tipo-de-cambio` (Contabilidad), y `como-armar-la-planilla-diaria`,
+`como-registrar-un-permiso-y-revisar-las-tardanzas` y `como-registrar-a-una-persona-nueva`
+(RR. HH.). El orden importa en dos sitios: la planilla se arma antes del permiso, porque el
+permiso justificado de esa persona entra a la planilla y le cambia los importes que el video
+declara; y la persona nueva va al final, para que no salga en las listas de los demás. La
+planilla diaria necesita, fuera de cámara, los dos vistos de los reportes que la demostración
+deja por validar (los da el propio `capturar.mjs` con la sesión de Gerencia de Producción y la
+de RR. HH.), y el tipo de cambio necesita que hoy no lo tenga: la demostración lo carga, y el
+`capturar.mjs` lo quita de la base del banco con `enLaBaseDelBanco()` antes de empezar. El DNI
+y la cuenta de la persona nueva se escriben en su campo y salen borrosos.
+
+Los videos de calidad, garantías y planta (entrega 9) salen de la demostración, y los siete
+pueden ir seguidos sobre un mismo banco en este orden:
+`como-marcar-corregida-una-observacion-de-calidad` (supervisor de Producción),
+`como-atender-un-reclamo-y-abrir-su-ot` (Administración), `como-anotar-la-causa-de-un-reclamo`
+(Calidad), `como-reportar-una-averia` y `como-reportar-un-incidente-de-seguridad` (los reporta
+cualquier puesto; aquí, un supervisor), `como-registrar-una-charla-o-una-inspeccion-de-seguridad`
+(SSOMA) y `como-cargar-una-ot-de-mantenimiento` (Mantenimiento). El orden solo importa en las
+garantías: la causa se anota sobre la OT que abrió el video anterior. Dos de ellos necesitan
+pasos de otros puestos, que el propio `capturar.mjs` da fuera de cámara con la sesión de cada uno
+(`entrar()`): para la causa del reclamo, Gerencia aprueba la OT de garantía y Administración la da
+por terminada (y la abre, si el video anterior no corrió); para la OT de mantenimiento, que la
+demostración no trae, Administración la registra, Gerencia la aprueba y Requerimientos registra
+el ingreso del vehículo. Todos ponen el reloj del banco a una hora de trabajo, para que un
+reporte de avería no salga fechado de madrugada. El teléfono de contacto del reclamo sale borroso.
+
+Los siete de la entrega 10 son los seis videos de puestos nuevos, que se hicieron fuera del
+repositorio y aquí se rehacen con la plantilla, y el de «Por decidir». Salen de la demostración,
+ninguno depende de otro y pueden ir seguidos sobre un mismo banco:
+`como-registrar-una-inspeccion-de-calidad` (Calidad), `como-corregir-una-observacion-de-calidad`
+(Diseño), `como-registrar-un-reclamo-de-garantia` (Ventas), `como-atender-una-averia`
+(Mantenimiento), `como-clasificar-un-reporte-de-seguridad` (SSOMA), `como-registrar-un-tramite`
+(el tramitador) y `como-decidir-lo-pendiente-en-por-decidir` (Gerencia). Dos dan fuera de cámara un
+paso de otro puesto: para que Calidad tenga una corrección que levantar, el supervisor de
+Producción marca corregida la observación de la demostración; y para que Diseño tenga una
+observación, Calidad la registra en el código que todavía no tiene etapas. El de «Por decidir»
+conviene grabarlo sobre un banco preparado con el reloj al mediodía (`reloj.mjs 13:00`): lo que la
+demostración fecha «hoy» sale unas horas antes de la carga, y preparado de mañana «Decisiones
+tomadas» lo muestra de madrugada. Salen borrosos los importes de «Por decidir», el contacto del
+reclamo y el expediente de siete cifras del trámite de la demostración. También el ícono de
+«Reporte diario» del menú en el de «Por decidir», que la revisión lee como «$3». Y en el de la
+avería las dos tomas del reporte se hacen con el pliegue «Recorrido» abierto: con la página corta, la
+revisión leía el número AV sin sus guiones, como dos números de cuatro cifras.
+
+Los dieciséis de las correcciones de diciembre (lo que pidieron Logística, RR. HH. y Diseño
+del 1 al 3 de diciembre de 2026, y además los cambios de esos días para Producción y Gerencia)
+van en cuatro grupos. Cada grupo se captura
+en su orden sobre un banco recién preparado; los grupos no dependen entre sí.
+
+- **El material que no está en el catálogo (Logística y Almacén; piden el PR 328 unido):**
+  `como-comprar-un-material-que-no-esta-en-el-catalogo` (Logística lo da de alta desde la misma
+  orden; usa `barras` para que se vea la barra de la lista) y
+  `como-revisar-un-material-nuevo-de-logistica` (Almacén confirma uno, corrige otro y une el
+  tercero al del catálogo; Logística da de alta los tres fuera de cámara). El código provisional
+  `PROV-…` sale borroso: sus cifras se leen como un DNI.
+- **El subcontrato de mano de obra, de punta a punta:** `como-registrar-un-subcontrato-de-mano-de-obra`
+  (RR. HH. da de alta al soldador y registra el SC-0007-2026),
+  `como-reportar-el-avance-de-un-subcontrato-de-mano-de-obra` (el supervisor de Producción marca el
+  inicio real y reporta 40 % en su reporte diario),
+  `como-cargar-el-recibo-de-un-subcontrato-de-mano-de-obra` (RR. HH.),
+  `como-pagar-el-recibo-de-un-subcontrato-de-mano-de-obra` (Tesorería) y
+  `como-revisar-los-recibos-por-honorarios-de-mano-de-obra` (Contabilidad, que solo mira). El de
+  Tesorería es el del soldador; `como-pagar-un-recibo-por-honorarios` sigue valiendo para los
+  demás terceros, que sube Administración. Van en
+  ese orden y cada uno se detiene si falta el paso anterior. El RUC, la cuenta y el pactado se
+  escriben en su campo y salen borrosos; el recibo declara su bruto, su retención y su neto. El
+  número del subcontrato en el título de su ficha va en letra de ancho fijo y la revisión lo lee
+  como dos números de cuatro cifras: ahí se tapa, y se muestra en la lista.
+- **Diseño:** `como-cargar-la-lista-de-materiales-de-un-codigo` (el colaborador, sobre
+  FUL_CM_N3_10_26/43, que tiene que estar «Sin lista»; se tapa la medida «5/8"» de un perno, que
+  se lee «S/8»), `como-poner-quien-evalua-en-la-evaluacion-de-desempeno` (deja una evaluación en
+  borrador) y los cuatro de la ficha técnica: `como-adjuntar-la-ficha-tecnica-de-una-unidad`
+  (Diseño, sobre VPP_CM_N3_10_26/41), `como-ver-la-ficha-tecnica-en-un-tramite` (el tramitador),
+  `como-ver-la-ficha-tecnica-en-planos-y-etapas` (el supervisor de Acabados) y
+  `como-ver-la-ficha-tecnica-en-el-seguimiento` (Gerencia de Producción). Los tres que solo miran
+  adjuntan la ficha fuera de cámara si la unidad todavía no la tiene, con dos PDF inventados.
+- **Producción y Gerencia:** `como-ver-cuanto-vale-tu-plano-al-reportar-el-avance` (sube un reporte
+  del supervisor de Producción), `como-consultar-una-orden-de-trabajo-desde-supervision` (solo
+  mira; se tapan las medidas de la unidad, que con sus dos decimales se leen como montos, y el
+  chasis inventado) y `como-encontrar-contabilidad-y-tesoreria-en-el-menu-de-gerencia` (solo mira;
+  se tapan todos los importes y espera a que la pantalla llegue entera antes de tapar, porque lo
+  que llega después se pinta sin tapar).
+
+Cuatro cosas que la revisión enseñó aquí y valen para los que vengan. Mejor que «¿Por qué
+importa? Porque…», «Esto importa porque…»: Whisper a veces oye lo primero como «Porque importa» y
+la revisión cuenta dos palabras seguidas que faltan (aquí falló una vez; los de Logística y
+Almacén lo dicen y pasaron). Lo mismo con una sigla pegada a una «y» («su RUC y su nombre»). Y dentro de un paso, el recuadro no se mueve de un resalte a
+otro si entre los dos hay un monto: a medio camino lo corta y se lee otro monto; los dos resaltes
+van juntos en una sola toma. Y el nombre de un campo hecho de dos palabras cortas («Va en») se oye
+como una sola («Bain»): se señala con el recuadro y la voz no lo nombra.
+
+### El reloj del banco
+
+La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la
+demostración solo carga las marcas de hoy que ya pasaron. Para que la portería marque un ingreso a
+las 07:52, uno tarde a las 08:14 y una salida a las 17:33 en una sola corrida, a cualquier hora
+del día, el Postgres del banco se levanta con `libfaketime` leyendo su desfase de un archivo:
+
+```bash
+apt-get install -y libfaketime        # una vez por máquina
+echo '+0' > /tmp/mw-reloj
+su postgres -c "LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 \
+  FAKETIME_TIMESTAMP_FILE=/tmp/mw-reloj FAKETIME_NO_CACHE=1 \
+  /usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/postgresql/16/main \
+  -o '-c config_file=/etc/postgresql/16/main/postgresql.conf -c jit=off -p 5433 -k /tmp' \
+  -l /var/lib/postgresql/pg-5433.log -w -t 120 start"
+
+BANCO_RELOJ=/tmp/mw-reloj node herramientas/videos/scripts/reloj.mjs 07:30   # la base, a las 07:30 de hoy
+BANCO_CLAVE='…' ./herramientas/banco/preparar.sh                              # hoy todavía no llegó nadie
+BANCO_RELOJ=/tmp/mw-reloj node herramientas/videos/scripts/reloj.mjs real    # de vuelta a la hora real
+```
+
+Con `+0` en el archivo la base va a la hora real, y los demás videos no notan nada. Dentro de un
+`capturar.mjs`, `relojDelBanco('07:52', pagina)` mueve la hora de la base y la del navegador, y
+`relojDelBanco()` la devuelve. Solo se mueve la hora de hoy, nunca la fecha: la aplicación sigue
+con el reloj real, y las dos tienen que estar en el mismo día. Es una herramienta del banco de
+pruebas: nada de esto toca la aplicación ni una base que no sea la local.
+
 **1. El guion.** `videos/<video>/guion.json`, empezando por el gancho. Cada
 frase es un subtítulo; el vertical puede decir una versión más corta
 (`"vertical": "…"`) o saltarse una frase (`"vertical": ""`). Se revisa antes de
@@ -143,6 +328,12 @@ Facturación pone el RUC del cliente, y el de demostración también cuenta—, 
 tapa con `abrir({ tapar: (pagina) => pagina.locator('…') })`: sale borroso en
 todas las capturas, sin mover nada de su lugar. La revisión lee las capturas
 igual: si lo tapado todavía se lee, el video no pasa.
+
+Cuando lo que hay que tapar es un trozo de un renglón (un importe entre varios,
+un número de operación), `tapando(pagina, tomar, { dejar: [418.9] })` devuelve
+un `tomar` que lo envuelve antes de cada captura y lo suelta después; el `tapar`
+del video tiene que incluir `[data-tapar]`. `dejar` son los importes que el
+video sí muestra, los mismos que declara en `montosInventados`.
 
 **3. Todo lo demás, de una vez:**
 
@@ -207,7 +398,13 @@ propiedades que usa `hacer.mjs` (guion, `linea.json` y `capturas.json`).
   de 0,3 s.
 
 Las **capturas** se leen a su tamaño completo y ahí no se perdona nada: lo que
-se lea una vez tumba el video. Todo lo que el video muestra del sistema sale de
+se lea una vez tumba el video. La única excepción, anotada en el informe y en
+el veredicto para mirarla: ocho cifras que solo salen en la lectura en bloque y
+que son un número de documento con su año («RQ-0015-2026», «9001-2026») que la
+lectura suelta de esa misma captura muestra con su guion o su barra, con una
+cifra cambiada como mucho («00152020», en el aviso de «Cómo autorizar los
+insumos de un RQ»). Un DNI que la lectura suelta también lee, o que no se parece
+a ningún número de documento de la captura, tumba el video igual. Todo lo que el video muestra del sistema sale de
 ellas. En los **cuadros** del video la letra es chica y a medio fundido hay dos
 pantallas encimadas, y el OCR se equivoca («90012026» por «9001-2026»,
 «135,900.00» por «135,000.00»): cada cuadro marcado se lee dos veces más, al

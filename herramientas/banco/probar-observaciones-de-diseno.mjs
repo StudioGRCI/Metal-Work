@@ -11,8 +11,8 @@
  *      sube un DXF comprimido; carga el par Habilitado y Ensamblaje de otro
  *      juego de planos, que no hereda el avance del área, y no agrega etapas sueltas.
  *   3. El supervisor de Maestranza descarga los DXF y le agrega una subetapa al
- *      Habilitado; el de Producción también ve los DXF; el de Acabados no los ve y
- *      agrega su etapa.
+ *      Habilitado; el de Producción y el de Acabados no ven los DXF (Producción,
+ *      desde el 2026-12-02); el de Acabados agrega su etapa.
  *   4. Gerencia no entra a los DXF.
  *
  * Usa la base de las semillas del manual (`mw_manual`): las de
@@ -209,11 +209,13 @@ const idDe = async (correo) => (await uno(`select id from usuarios where correo 
   comprobar(fichasAntes >= 1, 'la OT ya trae la ficha técnica que se adjuntó')
   await pagina.getByRole('button', { name: 'Adjuntar ficha técnica' }).first().click()
   const vf = pagina.locator('[role="dialog"]')
-  await vf.locator('input[type="file"]').setInputFiles(FOTO)
+  // La ficha va en dos partes (migración 20261203200000): esta foto, como vistas.
+  await vf.locator('input[type="file"][name="VISTAS"]').setInputFiles(FOTO)
   await vf.getByRole('button', { name: 'Adjuntar' }).click()
   await vf.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
   await pagina.waitForTimeout(800)
-  const fichas = await consulta(`select ruta_storage from ot_adjuntos where orden_id = $1 and tipo = 'FICHA_VEHICULO' order by creado_en`, [otA])
+  const fichas = await consulta(`select ruta_storage, parte from ot_adjuntos where orden_id = $1 and tipo = 'FICHA_VEHICULO' order by creado_en`, [otA])
+  comprobar(fichas.at(-1)?.parte === 'VISTAS', `la foto queda anotada como vistas (${fichas.at(-1)?.parte})`)
   comprobar(fichas.length === fichasAntes + 1 && /\/ficha-[0-9a-f-]{36}\.jpg$/.test(fichas.at(-1).ruta_storage), `la foto de la ficha queda en la OT (${fichas.map((f) => f.ruta_storage.split('/').pop()).join(', ')})`)
   await ir(pagina, codigoEn('/diseno/codigo', A))
   comprobar((await pagina.locator('[data-ficha]').count()) === fichasAntes + 1, 'y se ve junto a la OT')
@@ -301,10 +303,10 @@ const idDe = async (correo) => (await uno(`select id from usuarios where correo 
   const { pagina, contexto } = await entrar('sup.prd')
   await ir(pagina, `/planos?q=${encodeURIComponent(A)}`)
   const dxfA = Number((await uno(`select count(*) n from codigo_dxf where codigo_interno = $1 and quitado_en is null`, [A])).n)
-  comprobar(dxfA > 0 && (await pagina.locator('[data-dxf]').count()) === dxfA, `Producción también ve los ${dxfA} DXF del código`)
+  comprobar(dxfA > 0 && (await pagina.locator('[data-dxf]').count()) === 0, `Producción no ve ninguno de los ${dxfA} DXF del código`)
   const aviso = await uno(`select count(*) n from notificaciones n join usuarios u on u.id = n.usuario_id
                            where u.correo = 'sup.prd.local@metalwork.test' and n.titulo = $1`, [`DXF nuevos: ${A}`])
-  comprobar(Number(aviso.n) >= 1, 'y le llegó el aviso')
+  comprobar(Number(aviso.n) === 0, 'y no le llegó el aviso')
   await contexto.close()
 }
 {

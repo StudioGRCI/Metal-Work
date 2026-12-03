@@ -33,6 +33,7 @@ export function SeleccionBuscable({
   onChange,
   marcador = 'Selecciona…',
   marcadorBusqueda = 'Escribe para buscar…',
+  sinCoincidencias,
   requerido,
   deshabilitado,
   id,
@@ -49,6 +50,8 @@ export function SeleccionBuscable({
   onChange: (valor: string) => void
   marcador?: string
   marcadorBusqueda?: string
+  /** Lo que se dice cuando lo escrito no coincide con nada: el siguiente paso, si lo hay. */
+  sinCoincidencias?: string
   requerido?: boolean
   deshabilitado?: boolean
   id?: string
@@ -309,7 +312,9 @@ export function SeleccionBuscable({
               <li className="px-3 py-6 text-center text-xs text-texto-suave">
                 {/* Por la lista y no por lo escrito: vacía de origen, el consejo
                     de escribir menos no sirve (H3 de diseño, quincuagésima octava pasada). */}
-                {opciones.length > 0 ? 'Nada coincide. Prueba con menos palabras o con el número.' : 'No hay nada que elegir.'}
+                {opciones.length > 0
+                  ? `Nada coincide. Prueba con menos palabras o con el número.${sinCoincidencias ? ` ${sinCoincidencias}` : ''}`
+                  : 'No hay nada que elegir.'}
               </li>
             )}
 

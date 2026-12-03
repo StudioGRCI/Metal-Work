@@ -1,0 +1,175 @@
+{
+  "id": "como-anotar-la-causa-de-un-reclamo",
+  "tarea": "Cómo anotar la causa de un reclamo",
+  "puesto": "Control de calidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Garantías, reclamo de garantía, Calidad, Administración, Ventas, Espera la causa, Anotar la causa, fabricación, material, montaje, uso del cliente, desgaste, Anotar y cerrar.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada garantía deja **su causa** anotada",
+      "frases": [
+        "Anota por qué falló la unidad, y cierra el reclamo de garantía."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La garantía se arreglaba y se olvidaba",
+        "El mismo defecto volvía a salir"
+      ],
+      "ahora": {
+        "captura": "05-cerrado",
+        "resalte": "causa",
+        "puntos": [
+          "Cada reclamo cierra con su causa",
+          "Se ve qué hay que corregir"
+        ]
+      },
+      "frases": [
+        "Antes, la garantía se arreglaba y se olvidaba, y el mismo defecto volvía a salir.",
+        "Ahora cada reclamo se cierra con su causa, y se ve qué hay que corregir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Garantías»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": [
+            "fila",
+            "toca"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Garantías.",
+        "El reclamo espera la causa, y dice que te toca."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa cómo se atendió",
+      "tomas": [
+        {
+          "captura": "02-reclamo",
+          "resalte": "reclama"
+        },
+        {
+          "captura": "02-atendido",
+          "resalte": "terminada",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Ábrelo: dice qué reclamó el cliente.",
+        "Y que Administración ya dio la garantía por terminada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige la causa",
+      "tomas": [
+        {
+          "captura": "02-reclamo",
+          "resalte": "anotar"
+        },
+        {
+          "captura": "03-causa",
+          "resalte": "causas",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Anotar la causa.",
+        "Elige por qué falló: fabricación, material, montaje, uso del cliente, o desgaste."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuenta qué pasó",
+      "tomas": [
+        {
+          "captura": "04-detalle",
+          "resalte": "detalle"
+        },
+        {
+          "captura": "04-detalle",
+          "resalte": "cerrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cuenta qué encontraste al revisarla.",
+        "Toca Anotar y cerrar: después ya no se cambia."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El reclamo queda cerrado",
+      "tomas": [
+        {
+          "captura": "05-cerrado",
+          "resalte": [
+            "causa",
+            "estado"
+          ]
+        },
+        {
+          "captura": "06-lista",
+          "resalte": [
+            "cerrados",
+            "fila"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El reclamo queda cerrado con su causa, y a Ventas le llega el aviso.",
+        "En la lista, pasa a los cerrados."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "La causa dice qué corregir",
+        "Separa el taller del uso del cliente"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque la causa dice qué corregir en el taller, para que no se repita.",
+        "Y separa lo que falló aquí, de lo que fue uso del cliente.",
+        "El sistema te guía; tú decides cuál fue la causa."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Revisa cómo se atendió",
+        "Elige la causa",
+        "Cuenta qué pasó y cierra"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa cómo se atendió.",
+        "Dos: elige la causa.",
+        "Tres: cuenta qué pasó, y cierra."
+      ]
+    }
+  ]
+}

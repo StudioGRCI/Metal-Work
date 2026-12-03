@@ -183,7 +183,7 @@ export function insumos(items: string): string | null {
   return `Insumos ${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}`
 }
 
-/** El visto de Diseño llega como «AUTORIZADO:1,2»: la decisión y los insumos. */
+/** El visto de lo que se pasa del metrado llega como «AUTORIZADO:1,2»: la decisión y los insumos. */
 function partirVisto(detalle: string | null): { decision: string | null; items: string } {
   if (!detalle) return { decision: null, items: '' }
   const i = detalle.indexOf(':')
@@ -214,9 +214,11 @@ const PASOS_DEL_REQUERIMIENTO: Record<string, Frases> = {
     falta: 'Sustento de lo que se pasa del metrado',
     nota: insumos,
   },
+  // El visto lo da Requerimientos desde la migración 20261203400000 (antes,
+  // Diseño): el paso hecho no nombra el puesto, que va al lado como en los demás.
   VISTO_DISENO: {
-    hecho: (d) => (partirVisto(d).decision === 'RECHAZADO' ? 'Diseño no lo autorizó' : 'Diseño lo autorizó'),
-    falta: 'Visto de Diseño',
+    hecho: (d) => (partirVisto(d).decision === 'RECHAZADO' ? 'No autorizó lo que se pasa del metrado' : 'Autorizó lo que se pasa del metrado'),
+    falta: 'Visto de Requerimientos',
     nota: (d) => insumos(partirVisto(d).items),
   },
   REVISION_STOCK: { hecho: 'Almacén revisó el stock', falta: 'Almacén revisa el stock' },

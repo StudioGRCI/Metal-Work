@@ -43,14 +43,14 @@ test('lo que el RQ espera sin orden de compra todavía no la nombra', () => {
   assert.equal(g.nota, 'Aprueba la orden de compra.')
 })
 
-test('el visto de Diseño y la entrega cambian de frase según cómo terminaron', () => {
+test('el visto del metrado y la entrega cambian de frase según cómo terminaron', () => {
   const pasos = describirRecorridoDelRequerimiento([
     paso(1, 'VISTO_DISENO', 'HECHO', { detalle: 'RECHAZADO:2' }),
     paso(2, 'VISTO_DISENO', 'HECHO', { detalle: 'AUTORIZADO:1,3' }),
     paso(3, 'ENTREGA', 'HECHO', { detalle: 'CON_FALTANTE' }),
     paso(4, 'ENTREGA', 'HECHO'),
   ])
-  assert.deepEqual(pasos.map((p) => p.titulo), ['Diseño no lo autorizó', 'Diseño lo autorizó', 'Entregado al área, con faltante', 'Entregado al área'])
+  assert.deepEqual(pasos.map((p) => p.titulo), ['No autorizó lo que se pasa del metrado', 'Autorizó lo que se pasa del metrado', 'Entregado al área, con faltante', 'Entregado al área'])
   assert.deepEqual(pasos.map((p) => p.nota), ['Insumo 2', 'Insumos 1 y 3', null, null])
 })
 

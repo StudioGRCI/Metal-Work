@@ -3,7 +3,8 @@
 --
 --   1. Cada insumo de un RQ de unidad se mide contra el metrado de Diseño, menos
 --      lo pedido antes. El que se pasa espera el sustento de quien pidió y el
---      visto de Diseño; Almacén no revisa el RQ, Logística no lo compra y
+--      visto de Requerimientos (hasta la 20261203400000 lo daba Diseño, que
+--      ahora solo consulta); Almacén no revisa el RQ, Logística no lo compra y
 --      Almacén no lo entrega hasta entonces. PLANTA, la OT de garantía y los RQ
 --      de antes no se miden.
 --   2. La salida de un insumo es del material pedido o del comprado para él; la
@@ -39,6 +40,16 @@ begin
       from public.roles r where r.codigo = split_part(v, ':', 1);
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
+  -- Una segunda cuenta del puesto Requerimientos, que da el visto: el aviso «Por
+  -- autorizar» no se le manda a quien escribió el sustento, y con una sola cuenta
+  -- no se vería llegar. El caso de la misma cuenta va más abajo (RQ5).
+  v_id := gen_random_uuid();
+  insert into auth.users (id, email) values (v_id, 'visto.req.457@prueba.local');
+  insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
+  select v_id, 'REQUERIMIENTOS VISTO', 'Check 457', 'visto.req.457@prueba.local', r.id,
+         (select id from public.areas where codigo = 'REQ')
+    from public.roles r where r.codigo = 'REQUERIMIENTOS';
+  perform set_config('prueba.visto', v_id::text, true);
   perform set_config('prueba.area_mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
   perform set_config('prueba.und', v_und::text, true);
   foreach v in array array['rq1', 'rq2', 'rq3', 'rq4', 'rq5', 'rq7a', 'rq7b', 'corr7', 'rqp', 'rqot', 'rqp8', 'oc1', 'oc2', 'oc8a', 'oc8b', 's1', 's2', 's3', 's4', 's5', 's7', 's8', 'rq9a', 'rq9b', 'rq9c', 'rq9d', 'rq9f'] loop
@@ -180,12 +191,30 @@ begin
   perform public.sustentar_insumos(pg_temp.id('rq2'),
     '[{"item": 1, "sustento": "El plano de piso se corrigió: van tres planchas más en el refuerzo"}]');
   perform test.afirmar(pg_temp.estado('rq2', 1) = 'POR_AUTORIZAR' and pg_temp.estado('rq2', 2) = 'SIN_SUSTENTO',
-                       'Sustentada la plancha, espera a Diseño; el faro sigue sin sustento');
+                       'Sustentada la plancha, espera el visto; el faro sigue sin sustento');
   perform public.sustentar_insumos(pg_temp.id('rq3'), '[{"item": 1, "sustento": "Repuesto por el faro que llegó roto"}]');
 end $$;
 reset role;
 
-select test.afirmar(pg_temp.avisos('diseno', 'Por autorizar: %') = 2, 'A Diseño le llegó un aviso por cada RQ sustentado');
+select test.afirmar(pg_temp.avisos('visto', 'Por autorizar: %') = 2,
+                    'A la otra cuenta de Requerimientos, que autoriza, le llegó un aviso por cada RQ sustentado');
+-- Lo que registra Requerimientos nace por atender, y Almacén recibe «por revisar»
+-- solo si nada se pasa del metrado: lo que se pasa espera el visto y le llega con
+-- «Ya puedes revisar» (migración 20261203500000).
+select test.afirmar((select count(*) from public.notificaciones
+                      where usuario_id = pg_temp.id('almacenero') and origen_id = pg_temp.id('rq1')
+                        and titulo like 'Requerimiento por revisar: %') = 1,
+                    'RQ1 entra en el metrado: a Almacén le llegó «Requerimiento por revisar»');
+select test.afirmar(not exists (select 1 from public.notificaciones
+                                 where usuario_id = pg_temp.id('almacenero') and origen_id in (pg_temp.id('rq2'), pg_temp.id('rq3'))
+                                   and titulo like 'Requerimiento por revisar: %'),
+                    'RQ2 y RQ3 se pasan del metrado y esperan el visto: a Almacén no le llegó «por revisar»');
+select test.afirmar((select count(*) from public.notificaciones
+                      where usuario_id = pg_temp.id('almacenero') and origen_id in (pg_temp.id('rqp'), pg_temp.id('rqsm'))
+                        and titulo like 'Requerimiento por revisar: %') = 2,
+                    'PLANTA y el código sin metrado no se miden: a Almacén le llegó «por revisar» de los dos');
+select test.afirmar(pg_temp.avisos('requerimientos', 'Por autorizar: %') = 0, 'A quien escribió el sustento no se le avisa del suyo');
+select test.afirmar(pg_temp.avisos('diseno', 'Por autorizar: %') = 0, 'A Diseño ya no le llega: no autoriza');
 
 -- Almacén no revisa lo que se pasa sin visto, ni sustenta por otro ----------------------
 select pg_temp.como('almacenero');
@@ -232,15 +261,42 @@ do $$ begin
 end $$;
 reset role;
 
--- Diseño da su visto -----------------------------------------------------------------------
+-- Diseño consulta y ya no autoriza (20261203400000) ------------------------------------------
 select pg_temp.como('diseno');
 set local role authenticated;
 do $$ begin
-  perform test.afirmar((select count(*) from public.requerimientos_por_autorizar()) = 2, 'Diseño ve dos RQ por autorizar');
+  perform test.afirmar(public.tiene_permiso('requerimientos.ver_metrado') and not public.tiene_permiso('requerimientos.autorizar_metrado'),
+                       'Diseño tiene la consulta del metrado y no el visto');
+  perform test.afirmar((select count(*) from public.requerimientos_por_autorizar()) = 2, 'Diseño ve los dos RQ que esperan el visto');
   perform test.afirmar((select count(*) from public.requerimiento_sustentos) = 2, 'Diseño lee los sustentos');
   begin
+    perform public.autorizar_insumos(pg_temp.id('rq2'), '{1}', true, 'Diseño ya no firma la cantidad');
+    raise exception 'FALLA: Diseño autorizó un insumo que se pasa del metrado';
+  exception when insufficient_privilege then
+    perform test.afirmar(pg_temp.estado('rq2', 1) = 'POR_AUTORIZAR', 'Diseño no autoriza: el insumo sigue esperando el visto');
+  end;
+  begin
+    perform public.autorizar_insumos(pg_temp.id('rq2'), '{1}', false, 'Diseño tampoco dice que no');
+    raise exception 'FALLA: Diseño rechazó un insumo que se pasa del metrado';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.requerimiento_sustentos set decision = 'AUTORIZADO' where decision is null;
+    raise exception 'FALLA: Diseño puso el visto a mano en la tabla';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- Requerimientos da su visto -------------------------------------------------------------------
+select pg_temp.como('visto');
+set local role authenticated;
+do $$ begin
+  perform test.afirmar((select count(*) from public.requerimientos_por_autorizar()) = 2, 'Requerimientos ve dos RQ por autorizar');
+  perform test.afirmar((select count(*) from public.requerimiento_sustentos) = 2, 'Requerimientos lee los sustentos');
+  begin
     perform public.autorizar_insumos(pg_temp.id('rq2'), '{2}', true, null);
-    raise exception 'FALLA: Diseño autorizó un insumo sin sustento';
+    raise exception 'FALLA: Requerimientos autorizó un insumo sin sustento';
   exception when check_violation then
     perform test.afirmar(sqlerrm like '%ya no espera tu visto%', 'Lo que no tiene sustento no se autoriza');
   end;
@@ -248,13 +304,13 @@ do $$ begin
   perform test.afirmar(pg_temp.estado('rq2', 1) = 'AUTORIZADO', 'La plancha del RQ2 quedó autorizada');
   begin
     perform public.autorizar_insumos(pg_temp.id('rq3'), '{1}', false, 'no');
-    raise exception 'FALLA: Diseño dijo que no sin decir por qué';
+    raise exception 'FALLA: Requerimientos dijo que no sin decir por qué';
   exception when check_violation then null;
   end;
   perform public.autorizar_insumos(pg_temp.id('rq3'), '{1}', true, null);
   begin
-    update public.requerimiento_sustentos set sustento = 'Cambiado por Diseño a mano' where decision is not null;
-    raise exception 'FALLA: Diseño cambió un sustento a mano';
+    update public.requerimiento_sustentos set sustento = 'Cambiado a mano por quien autoriza' where decision is not null;
+    raise exception 'FALLA: quien autoriza cambió un sustento a mano';
   exception when insufficient_privilege then null;
   end;
 end $$;
@@ -264,14 +320,14 @@ select test.afirmar(pg_temp.avisos('requerimientos', 'Autorizado: %') = 2, 'A qu
 select test.afirmar(pg_temp.avisos('almacenero', 'Ya puedes revisar: %') = 1,
                     'A Almacén le llegó «Ya puedes revisar» solo del RQ3, que quedó en regla; el RQ2 sigue con el faro');
 
--- El faro del RQ2: Diseño dice que no, y después lo mete en el metrado -----------------------
+-- El faro del RQ2: Requerimientos dice que no, y después Diseño lo mete en el metrado ---------
 select pg_temp.como('requerimientos');
 set local role authenticated;
 do $$ begin
   perform public.sustentar_insumos(pg_temp.id('rq2'), '[{"item": 2, "sustento": "Los faros van en la parte trasera según el cliente"}]');
 end $$;
 reset role;
-select pg_temp.como('diseno');
+select pg_temp.como('visto');
 set local role authenticated;
 do $$ begin
   perform public.autorizar_insumos(pg_temp.id('rq2'), '{2}', false, 'Falta ver el plano eléctrico antes de pedirlos');
@@ -394,8 +450,11 @@ do $$ begin
 end $$;
 reset role;
 
--- Un insumo nuevo, pedido sin material: el visto que Diseño da por su descripción
--- sigue valiendo cuando Almacén lo asocia al material del catálogo al revisar ------
+-- Un insumo nuevo, pedido sin material: el visto que se da por su descripción
+-- sigue valiendo cuando Almacén lo asocia al material del catálogo al revisar.
+-- Aquí el visto lo da la misma cuenta de Requerimientos que registró el RQ y
+-- escribió el sustento: el puesto responde por la cantidad que pide, y quedan
+-- escritos el porqué y quién lo autorizó ------------------------------------------
 select pg_temp.como('requerimientos');
 set local role authenticated;
 do $$ begin
@@ -409,10 +468,25 @@ do $$ begin
     '[{"item": 1, "sustento": "La rampa lleva plancha estriada y no está en el metrado"}]');
 end $$;
 reset role;
-select pg_temp.como('diseno');
+select pg_temp.como('requerimientos');
 set local role authenticated;
-select public.autorizar_insumos(pg_temp.id('rq5'), '{1}', true, null);
+do $$ begin
+  perform public.autorizar_insumos(pg_temp.id('rq5'), '{1}', true, null);
+  perform test.afirmar(pg_temp.estado('rq5', 1) = 'AUTORIZADO'
+                       and (select count(*) from public.requerimiento_sustentos s
+                              join public.requerimiento_lineas l on l.id = s.requerimiento_linea_id
+                             where l.requerimiento_id = pg_temp.id('rq5') and s.decision = 'AUTORIZADO'
+                               and s.sustentado_por = pg_temp.id('requerimientos') and s.decidido_por = pg_temp.id('requerimientos')) = 1,
+                       'Requerimientos autoriza el que él mismo sustentó, y queda quién sustentó y quién autorizó');
+end $$;
 reset role;
+select test.afirmar((select count(*) from public.notificaciones
+                      where usuario_id = pg_temp.id('almacenero') and origen_id = pg_temp.id('rq5')
+                        and titulo like 'Ya puedes revisar: %') = 1
+                    and not exists (select 1 from public.notificaciones
+                                     where usuario_id = pg_temp.id('almacenero') and origen_id = pg_temp.id('rq5')
+                                       and titulo like 'Requerimiento por revisar: %'),
+                    'El RQ5 de Requerimientos le llega a Almacén una vez, con «Ya puedes revisar» cuando se autoriza');
 select pg_temp.como('almacenero');
 set local role authenticated;
 do $$ begin
@@ -480,7 +554,7 @@ end $$;
 reset role;
 
 -- La OC anulada no abre la puerta: el insumo corregido hacia arriba no va en otra
--- OC sin el visto de Diseño -----------------------------------------------------------
+-- OC sin el visto de Requerimientos -----------------------------------------------------------
 -- (U8, metrado de 10: el RQ pide 10, Logística lo compra, Gerencia anula la OC,
 -- Requerimientos lo sube a 14; la segunda OC se frena.)
 select pg_temp.como('diseno');
@@ -536,9 +610,10 @@ do $$ begin
       jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('pl6'), 'cantidad', 14, 'precio', 50,
         'insumos', jsonb_build_array((select id from public.requerimiento_lineas where requerimiento_id = pg_temp.id('rqp8') and item = 1)))),
       pg_temp.id('proveedor'), 'COT-457-8B', current_date + 5, 'CONTADO', 0, 'PEN', false);
-    raise exception 'FALLO: Logística compró sin el visto de Diseño un insumo cuya primera OC se anuló';
+    raise exception 'FALLO: Logística compró sin el visto de Requerimientos un insumo cuya primera OC se anuló';
   exception when check_violation then
-    perform test.afirmar(sqlerrm like '%no va en la orden de compra%', 'la segunda OC se frena y dice por qué: ' || sqlerrm);
+    perform test.afirmar(sqlerrm like '%Requerimientos todavía no lo autoriza: no va en la orden de compra%',
+                         'la segunda OC se frena y dice quién falta: ' || sqlerrm);
   end;
 end $$;
 reset role;
@@ -716,6 +791,37 @@ do $$ begin
   perform test.afirmar(pg_temp.estado('rqsup', 1) = 'SIN_SUSTENTO', 'El RQ del supervisor también se mide contra el metrado');
 end $$;
 reset role;
+-- Quien da el visto no escribe el sustento del pedido de un área (migración 20261203400000):
+-- ni mientras espera su validación ni después. Lo valida, y el aviso al que pidió no dice que
+-- ya le llegó a Almacén, porque espera el sustento y el visto.
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform test.afirmar((select estado from public.requerimientos where id = pg_temp.id('rqsup')) = 'PEDIDO', 'El pedido del supervisor espera la validación');
+  begin
+    perform public.sustentar_insumos(pg_temp.id('rqsup'), '[{"item": 1, "sustento": "Requerimientos no explica lo que pidió Maestranza"}]');
+    raise exception 'FALLA: Requerimientos sustentó el pedido de un área antes de validarlo';
+  exception when insufficient_privilege then null;
+  end;
+  perform public.validar_requerimiento(pg_temp.id('rqsup'), null);
+  begin
+    perform public.sustentar_insumos(pg_temp.id('rqsup'), '[{"item": 1, "sustento": "Requerimientos no explica lo que pidió Maestranza"}]');
+    raise exception 'FALLA: Requerimientos sustentó el pedido de un área ya validado, y después lo autorizaría él mismo';
+  exception when insufficient_privilege then
+    perform test.afirmar(sqlerrm like 'El sustento del requerimiento % lo escribe quien lo pidió: a ti te toca autorizarlo o no.', 'El rechazo dice de quién es el sustento: ' || sqlerrm);
+  end;
+  perform test.afirmar(pg_temp.estado('rqsup', 1) = 'SIN_SUSTENTO', 'El insumo del supervisor sigue sin sustento');
+end $$;
+reset role;
+select test.afirmar(
+  exists (select 1 from public.notificaciones
+           where usuario_id = pg_temp.id('sup_mtz') and titulo like 'Pedido validado: %'
+             and cuerpo like 'Requerimientos validó tu pedido: se pasa del metrado de Diseño, así que Almacén lo revisa cuando tenga su sustento y el visto de Requerimientos.%'),
+  'El aviso de «Pedido validado» no dice que ya le llegó a Almacén cuando el pedido se pasa del metrado');
+select test.afirmar(not exists (select 1 from public.notificaciones
+                                 where usuario_id = pg_temp.id('almacenero') and origen_id = pg_temp.id('rqsup')
+                                   and titulo like 'Requerimiento por revisar: %'),
+                    'Y a Almacén no le llegó «por revisar» de ese pedido');
 select pg_temp.como('sup_acb');
 set local role authenticated;
 do $$ begin
@@ -730,9 +836,13 @@ select pg_temp.como('sup_mtz');
 set local role authenticated;
 do $$ begin
   perform public.sustentar_insumos(pg_temp.id('rqsup'), '[{"item": 1, "sustento": "El refuerzo del piso lleva dos planchas más que el plano"}]');
-  perform test.afirmar(pg_temp.estado('rqsup', 1) = 'POR_AUTORIZAR', 'El supervisor sustentó el suyo y espera a Diseño');
+  perform test.afirmar(pg_temp.estado('rqsup', 1) = 'POR_AUTORIZAR', 'El supervisor sustentó el suyo y espera el visto de Requerimientos');
 end $$;
 reset role;
+select test.afirmar(pg_temp.avisos('requerimientos', 'Por autorizar: %') = 1 and pg_temp.avisos('visto', 'Por autorizar: %') >= 3,
+                    'El sustento del supervisor avisa a las dos cuentas de Requerimientos, y a Diseño no: '
+                    || pg_temp.avisos('requerimientos', 'Por autorizar: %') || ' / ' || pg_temp.avisos('visto', 'Por autorizar: %'));
+select test.afirmar(pg_temp.avisos('diseno', 'Por autorizar: %') = 0, 'A Diseño no le llegó ningún «Por autorizar» en todo el circuito');
 
 -- La recompra cuenta como ya pedido -------------------------------------------------------------
 -- Metrado de 10 planchas de 6 mm en CHK_457_U9. El RQ9A pide 10; el proveedor no
@@ -853,5 +963,260 @@ do $$ begin
     'Pero cuenta como pedido: el RQ9F ve 4 antes y se pasa del metrado de 2');
 end $$;
 reset role;
+
+-- El RQ frenado que queda libre sin el visto también le avisa a Almacén
+-- (migración 20261203500000): si se anula uno anterior del mismo código o si
+-- Diseño amplía el metrado. El aviso sale al confirmar la transacción; aquí se
+-- adelanta con `set constraints all immediate`. Una sola vez por RQ.
+select pg_temp.como('diseno');
+set local role authenticated;
+do $$ begin
+  perform public.guardar_material_codigo(null, 'CHK_457_U10', pg_temp.id('pl6'), 10, null, 'Planchas del techo');
+end $$;
+reset role;
+do $$ begin
+  perform set_config('prueba.l0', gen_random_uuid()::text, true);
+  perform set_config('prueba.l1', gen_random_uuid()::text, true);
+  perform set_config('prueba.l2', gen_random_uuid()::text, true);
+end $$;
+create or replace function pg_temp.a_almacen(p_rq text, p_titulo text) returns int language sql as $$
+  select count(*)::int from public.notificaciones
+   where usuario_id = current_setting('prueba.almacenero')::uuid and origen_id = current_setting('prueba.' || p_rq)::uuid
+     and titulo like p_titulo || '%';
+$$;
+grant execute on function pg_temp.a_almacen(text, text) to authenticated;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  -- L0 entra (6 de 10); L1 se pasa (6 + 6 = 12); L2 se pasa (12 + 8 = 20).
+  perform public.emitir_requerimiento(pg_temp.id('l0'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U10',
+    'Planchas para el techo', null, jsonb_build_array(pg_temp.linea('pl6', 6)));
+  perform public.emitir_requerimiento(pg_temp.id('l1'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U10',
+    'Más planchas para el techo', null, jsonb_build_array(pg_temp.linea('pl6', 6)));
+  perform public.emitir_requerimiento(pg_temp.id('l2'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U10',
+    'Planchas para el piso del techo', null, jsonb_build_array(pg_temp.linea('pl6', 8)));
+end $$;
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+select test.afirmar(pg_temp.a_almacen('l0', 'Requerimiento por revisar: ') = 1
+                    and pg_temp.a_almacen('l1', '') = 0 and pg_temp.a_almacen('l2', '') = 0,
+                    'L0 entra y le llegó «por revisar»; L1 y L2 se pasan y no le llegó nada');
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.anular_requerimiento(pg_temp.id('l0'), 'Se pidió para otro techo, no para esta unidad');
+  perform test.afirmar(pg_temp.estado('l1', 1) = 'EN_METRADO' and pg_temp.estado('l2', 1) = 'SIN_SUSTENTO',
+                       'Anulado L0, L1 entra en el metrado (6 de 10) y L2 todavía se pasa (6 + 8 = 14)');
+end $$;
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+select test.afirmar(pg_temp.a_almacen('l1', 'Ya puedes revisar: ') = 1 and pg_temp.a_almacen('l1', 'Requerimiento por revisar: ') = 0
+                    and pg_temp.a_almacen('l2', '') = 0,
+                    'Al anular L0, a Almacén le llegó «Ya puedes revisar» de L1, y de L2 nada');
+select pg_temp.como('diseno');
+set local role authenticated;
+do $$ begin
+  perform public.guardar_material_codigo(
+    (select c.id from public.codigo_materiales c where c.codigo_interno = 'CHK_457_U10' and c.material_id = pg_temp.id('pl6') and c.quitado_en is null),
+    'CHK_457_U10', pg_temp.id('pl6'), 15, null, 'Planchas del techo, con el refuerzo');
+  perform test.afirmar(pg_temp.estado('l2', 1) = 'EN_METRADO', 'Con 15 en el metrado, L2 ya entra (6 + 8 = 14)');
+end $$;
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+select test.afirmar(pg_temp.a_almacen('l2', 'Ya puedes revisar: ') = 1 and pg_temp.a_almacen('l1', 'Ya puedes revisar: ') = 1,
+                    'Diseño amplía el metrado: a Almacén le llegó «Ya puedes revisar» de L2, y el de L1 no se repitió');
+select pg_temp.como('almacenero');
+set local role authenticated;
+do $$ begin
+  perform public.rq_revisar_stock(pg_temp.id('l2'),
+    '[{"item": 1, "en_stock": 8}]', null);
+  perform test.afirmar((select estado from public.requerimientos where id = pg_temp.id('l2')) = 'LISTO_EN_ALMACEN',
+                       'Y Almacén revisa L2 sin esperar ningún visto');
+end $$;
+reset role;
+-- Validar el pedido de un área que entra en el metrado le manda a Almacén
+-- «por revisar», y nada más, aunque los disparadores corran en el acto.
+do $$ begin perform set_config('prueba.l3', gen_random_uuid()::text, true); end $$;
+select pg_temp.como('sup_mtz');
+set local role authenticated;
+do $$ begin
+  -- 6 + 8 + 1 = 15 de 15: entra justo.
+  perform public.emitir_requerimiento(pg_temp.id('l3'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U10',
+    'Una plancha para el remate del techo', null, jsonb_build_array(pg_temp.linea('pl6', 1)));
+end $$;
+reset role;
+set constraints all immediate;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.validar_requerimiento(pg_temp.id('l3'), null);
+  perform test.afirmar(pg_temp.estado('l3', 1) = 'EN_METRADO', 'El pedido L3 entra en el metrado (15 de 15)');
+end $$;
+reset role;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('l3', 'Requerimiento por revisar: ') = 1 and pg_temp.a_almacen('l3', 'Ya puedes revisar: ') = 0,
+                    'Validado L3, a Almacén le llegó «Requerimiento por revisar» una vez y no «Ya puedes revisar»');
+-- También queda libre si un RQ anterior del mismo código se pasa a otro código
+-- (F1 deja libre a F2), o si el suyo se corrige hacia abajo (F3).
+do $$ begin
+  perform set_config('prueba.' || x, gen_random_uuid()::text, true) from unnest(array['f1', 'f2', 'f3', 'c3', 'c4']) x;
+end $$;
+select pg_temp.como('diseno');
+set local role authenticated;
+do $$ begin
+  perform public.guardar_material_codigo(null, 'CHK_457_U11', pg_temp.id('pla'), 10, null, 'Planchas del piso');
+  perform public.guardar_material_codigo(null, 'CHK_457_U12', pg_temp.id('pla'), 10, null, 'Planchas del piso');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  -- F1 entra (8 de 10); F2 se pasa (8 + 5 = 13); F3 se pasa solo (12 de 10).
+  perform public.emitir_requerimiento(pg_temp.id('f1'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U11',
+    'Planchas para el piso', null, jsonb_build_array(pg_temp.linea('pla', 8)));
+  perform public.emitir_requerimiento(pg_temp.id('f2'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U11',
+    'Más planchas para el piso', null, jsonb_build_array(pg_temp.linea('pla', 5)));
+  perform public.emitir_requerimiento(pg_temp.id('f3'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U12',
+    'Planchas para el piso de la otra unidad', null, jsonb_build_array(pg_temp.linea('pla', 12)));
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('f1', 'Requerimiento por revisar: ') = 1
+                    and pg_temp.a_almacen('f2', '') = 0 and pg_temp.a_almacen('f3', '') = 0,
+                    'F1 entra y le llegó «por revisar»; F2 y F3 se pasan y no le llegó nada');
+insert into storage.objects (bucket_id, name, owner_id, metadata) values
+ ('justificantes-correccion', current_setting('prueba.f1') || '/' || current_setting('prueba.c3') || '.pdf',
+  current_setting('prueba.requerimientos'), '{"mimetype":"application/pdf","size":1000}'::jsonb),
+ ('justificantes-correccion', current_setting('prueba.f3') || '/' || current_setting('prueba.c4') || '.pdf',
+  current_setting('prueba.requerimientos'), '{"mimetype":"application/pdf","size":1000}'::jsonb);
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.corregir_requerimiento(pg_temp.id('c3'), pg_temp.id('f1'), 'Era para la otra unidad, no para esta',
+    pg_temp.id('f1') || '/' || pg_temp.id('c3') || '.pdf', 'justificante.pdf', '{"codigo_interno":"CHK_457_U13"}'::jsonb);
+  perform public.corregir_requerimiento(pg_temp.id('c4'), pg_temp.id('f3'), 'Se pidió de más: son nueve',
+    pg_temp.id('f3') || '/' || pg_temp.id('c4') || '.pdf', 'justificante.pdf', '{"lineas":[{"item":1,"cantidad":9}]}'::jsonb);
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('f2', 'Ya puedes revisar: ') = 1,
+                    'F1 pasó a otro código: a Almacén le llegó «Ya puedes revisar» de F2');
+select test.afirmar(pg_temp.a_almacen('f3', 'Ya puedes revisar: ') = 1,
+                    'F3 se corrigió a 9 de 10: a Almacén le llegó «Ya puedes revisar»');
+-- «Requerimiento corregido» y «anulado» le llegan a Almacén solo del RQ que ya
+-- le había llegado (migración 20261203700000).
+select test.afirmar(pg_temp.a_almacen('f1', 'Requerimiento corregido: ') = 1 and pg_temp.a_almacen('l0', 'Requerimiento anulado: ') = 1,
+                    'F1 y L0 ya le habían llegado: a Almacén le llegó «Requerimiento corregido» de F1 y «anulado» de L0');
+select test.afirmar(pg_temp.a_almacen('f3', 'Requerimiento corregido: ') = 0,
+                    'F3 nunca le había llegado: al corregirse, solo «Ya puedes revisar», sin «Requerimiento corregido»');
+-- G1 se pasa (9 + 5 = 14 de 10): se corrige sin dejar de pasarse y después se anula.
+do $$ begin
+  perform set_config('prueba.' || x, gen_random_uuid()::text, true) from unnest(array['g1', 'c5']) x;
+end $$;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.emitir_requerimiento(pg_temp.id('g1'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U12',
+    'Planchas para el refuerzo del piso', null, jsonb_build_array(pg_temp.linea('pla', 5)));
+end $$;
+reset role;
+insert into storage.objects (bucket_id, name, owner_id, metadata) values
+ ('justificantes-correccion', current_setting('prueba.g1') || '/' || current_setting('prueba.c5') || '.pdf',
+  current_setting('prueba.requerimientos'), '{"mimetype":"application/pdf","size":1000}'::jsonb);
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.corregir_requerimiento(pg_temp.id('c5'), pg_temp.id('g1'), 'Se aclara para qué parte del piso es',
+    pg_temp.id('g1') || '/' || pg_temp.id('c5') || '.pdf', 'justificante.pdf',
+    '{"justificacion":"Planchas para el refuerzo del piso, lado del conductor"}'::jsonb);
+  perform test.afirmar(pg_temp.estado('g1', 1) = 'SIN_SUSTENTO', 'G1 corregido sigue pasándose del metrado (9 + 5 = 14 de 10)');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('g1', '') = 0,
+                    'G1 sigue frenado: a Almacén no le llegó «Requerimiento corregido» ni ningún otro aviso');
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.anular_requerimiento(pg_temp.id('g1'), 'Ya no hace falta el refuerzo del piso');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('g1', '') = 0,
+                    'G1 se anuló sin haberle llegado nunca: a Almacén no le llegó «Requerimiento anulado»');
+select test.afirmar((select count(*) from public.notificaciones
+                      where origen_id = current_setting('prueba.g1')::uuid and titulo like 'Requerimiento anulado: %') > 0,
+                    'El aviso de G1 anulado sigue saliendo a los demás (Logística)');
+-- El RQ que Almacén ya recibió le sigue avisando aunque la corrección lo haga
+-- pasarse del metrado: L1 (con su «Ya puedes revisar») sube de 6 a 16 de 15.
+do $$ begin perform set_config('prueba.c6', gen_random_uuid()::text, true); end $$;
+insert into storage.objects (bucket_id, name, owner_id, metadata) values
+ ('justificantes-correccion', current_setting('prueba.l1') || '/' || current_setting('prueba.c6') || '.pdf',
+  current_setting('prueba.requerimientos'), '{"mimetype":"application/pdf","size":1000}'::jsonb);
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.corregir_requerimiento(pg_temp.id('c6'), pg_temp.id('l1'), 'El techo lleva diez planchas más por el refuerzo',
+    pg_temp.id('l1') || '/' || pg_temp.id('c6') || '.pdf', 'justificante.pdf', '{"lineas":[{"item":1,"cantidad":16}]}'::jsonb);
+  perform test.afirmar(pg_temp.estado('l1', 1) = 'SIN_SUSTENTO', 'L1 corregido a 16 se pasa del metrado de 15');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('l1', 'Requerimiento corregido: ') = 1,
+                    'L1 ya le había llegado: a Almacén le llegó «Requerimiento corregido» aunque ahora se pase del metrado');
+-- Un RQ puede quedar libre sin aviso: el faro (accesorio, fuera del metrado)
+-- pasa a consumibles y deja de medirse. Al corregirlo, Almacén recibe «Ya puedes
+-- revisar» y no «corregido»; al anular otro igual, sí recibe «anulado», porque ya
+-- lo ve en Atención.
+do $$ begin
+  perform set_config('prueba.' || x, gen_random_uuid()::text, true) from unnest(array['h1', 'h2', 'c7']) x;
+end $$;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.emitir_requerimiento(pg_temp.id('h1'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U12',
+    'Faros para la unidad', null, jsonb_build_array(pg_temp.linea('far', 2)));
+  perform public.emitir_requerimiento(pg_temp.id('h2'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK_457_U12',
+    'Faros de repuesto para la unidad', null, jsonb_build_array(pg_temp.linea('far', 1)));
+  perform test.afirmar(pg_temp.estado('h1', 1) = 'SIN_SUSTENTO' and pg_temp.estado('h2', 1) = 'SIN_SUSTENTO',
+                       'H1 y H2 piden un faro que no está en el metrado: se pasan');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+update public.materiales
+   set categoria_id = (select id from public.categorias_material where activo and almacen = 'CONSUMIBLES' order by codigo limit 1)
+ where id = current_setting('prueba.far')::uuid;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.estado('h1', 1) = 'NO_APLICA' and pg_temp.a_almacen('h1', '') = 0 and pg_temp.a_almacen('h2', '') = 0,
+                    'El faro pasa a consumibles: H1 y H2 quedan libres sin ningún aviso a Almacén');
+insert into storage.objects (bucket_id, name, owner_id, metadata) values
+ ('justificantes-correccion', current_setting('prueba.h1') || '/' || current_setting('prueba.c7') || '.pdf',
+  current_setting('prueba.requerimientos'), '{"mimetype":"application/pdf","size":1000}'::jsonb);
+select pg_temp.como('requerimientos');
+set local role authenticated;
+do $$ begin
+  perform public.corregir_requerimiento(pg_temp.id('c7'), pg_temp.id('h1'), 'Se aclara para qué lado son los faros',
+    pg_temp.id('h1') || '/' || pg_temp.id('c7') || '.pdf', 'justificante.pdf', '{"justificacion":"Faros del lado del conductor"}'::jsonb);
+  perform public.anular_requerimiento(pg_temp.id('h2'), 'Ya no hace falta el faro de repuesto');
+end $$;
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(pg_temp.a_almacen('h1', 'Ya puedes revisar: ') = 1 and pg_temp.a_almacen('h1', 'Requerimiento corregido: ') = 0,
+                    'H1 corregido: a Almacén le llegó «Ya puedes revisar» una vez, y no «Requerimiento corregido»');
+select test.afirmar(pg_temp.a_almacen('h2', 'Requerimiento anulado: ') = 1,
+                    'H2 ya estaba libre y Almacén lo veía en Atención: le llegó «Requerimiento anulado»');
 
 rollback;

@@ -1,0 +1,196 @@
+{
+  "id": "como-pagar-la-planilla-diaria",
+  "tarea": "Cómo pagar la planilla diaria",
+  "puesto": "Tesorería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Planilla diaria, Tesorería, Recursos Humanos, lote, comprobante, boleta, número de operación, cuenta, caja diaria, egreso, Registrar pago.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga la planilla **en un solo lote**",
+      "frases": [
+        "Paga la planilla en un solo lote, con su comprobante."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Se pagaba con una lista impresa",
+        "No se sabía a quién faltaba pagar"
+      ],
+      "ahora": {
+        "captura": "06-persona",
+        "resalte": "persona",
+        "puntos": [
+          "Cada persona con su pago",
+          "El comprobante queda guardado"
+        ]
+      },
+      "frases": [
+        "Antes, se pagaba con una lista impresa, y no se sabía a quién faltaba pagar.",
+        "Ahora cada persona sale con su pago, y el comprobante queda guardado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Planilla diaria»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "planilla",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Planilla diaria.",
+        "Ahí están las planillas que envió Recursos Humanos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la planilla",
+      "tomas": [
+        {
+          "captura": "02-planilla",
+          "resalte": "persona"
+        },
+        {
+          "captura": "02-registrar",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Ábrela: cada persona sale con lo que se le paga, y su cuenta.",
+        "Toca Registrar pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Marca a quién le pagaste",
+      "tomas": [
+        {
+          "captura": "03-quienes",
+          "resalte": "quienes"
+        },
+        {
+          "captura": "03-quienes",
+          "resalte": "total",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Marca a quién le pagaste con esa operación: a uno, o a varios en lote.",
+        "El sistema suma el total."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Operación, cuenta y comprobante",
+      "tomas": [
+        {
+          "captura": "04-datos",
+          "resalte": [
+            "operacion",
+            "cuenta"
+          ]
+        },
+        {
+          "captura": "05-comprobante",
+          "resalte": [
+            "comprobante",
+            "guardar"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Pon el número de operación, y la cuenta de la que salió.",
+        "Adjunta el comprobante, y toca Registrar el pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La planilla queda pagada",
+      "tomas": [
+        {
+          "captura": "06-pagada",
+          "resalte": "estado"
+        },
+        {
+          "captura": "06-persona",
+          "resalte": "pagado",
+          "desdeFrase": 0
+        },
+        {
+          "captura": "07-boleta",
+          "resalte": "subir",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "08-con-boleta",
+          "resalte": "boleta",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "La planilla queda pagada, y cada persona con su pago.",
+        "Después, adjunta la boleta de cada persona.",
+        "Recursos Humanos la entrega, y lo marca."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El egreso sale solo",
+      "tomas": [
+        {
+          "captura": "09-caja",
+          "resalte": "egreso"
+        }
+      ],
+      "frases": [
+        "Y el egreso ya está en la caja diaria, sin anotarlo dos veces."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Se ve a quién falta pagar",
+        "Cada pago tiene su comprobante"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque se ve a quién ya se le pagó, y a quién le falta.",
+        "Y cada pago tiene su comprobante.",
+        "El sistema te guía; tú decides cuándo, y de qué cuenta se paga."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Marca a quién le pagaste",
+        "Operación, cuenta y comprobante",
+        "Adjunta las boletas"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: marca a quién le pagaste.",
+        "Dos: pon la operación, la cuenta y el comprobante.",
+        "Tres: adjunta las boletas."
+      ]
+    }
+  ]
+}

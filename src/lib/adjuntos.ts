@@ -1,9 +1,10 @@
-import { registrarAdjunto } from '@/app/(app)/ordenes/[id]/acciones-adjuntos'
+import { type AdjuntoRepetido, registrarAdjunto } from '@/app/(app)/ordenes/[id]/acciones-adjuntos'
 import { motivoDeSubida, type ResultadoAccion } from '@/lib/acciones'
 import { laPestanaEsDeLaVersionAnterior, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana } from '@/lib/envio'
 import { subirARutaNueva } from '@/lib/ruta-nueva'
 import { createClient } from '@/lib/supabase/client'
-import { anotarSinDejarloSuelto } from '@/lib/subida-privada'
+import type { ParteDeFicha } from '@/lib/dominio/ficha-tecnica'
+import { anotarSinDejarloSuelto, subirArchivoPrivado } from '@/lib/subida-privada'
 
 /**
  * Subir un archivo a la orden, desde el navegador (migración 099).
@@ -28,23 +29,19 @@ const TIPOS = {
 export async function subirAdjunto(
   ordenId: string,
   archivo: File,
-  tipo: 'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO',
+  tipo: 'ORDEN' | 'CRONOGRAMA',
 ): Promise<ResultadoAccion> {
   const esPdf = archivo.type === TIPOS.pdf || /\.pdf$/i.test(archivo.name)
   const esExcel = archivo.type === TIPOS.xlsx || /\.xlsx$/i.test(archivo.name)
-  const esJpg = archivo.type === TIPOS.jpg || /\.jpe?g$/i.test(archivo.name)
-  const esPng = archivo.type === TIPOS.png || /\.png$/i.test(archivo.name)
 
   if (tipo === 'ORDEN' && !esPdf) return { ok: false, error: 'La orden se sube en PDF.' }
   if (tipo === 'CRONOGRAMA' && !esExcel) return { ok: false, error: 'El cronograma se sube en Excel (.xlsx).' }
-  if (tipo === 'FICHA_VEHICULO' && !esPdf && !esJpg && !esPng) return { ok: false, error: 'La ficha técnica se sube en PDF o en foto (JPG o PNG).' }
   if (archivo.size > MAXIMO_ADJUNTO_MB * 1024 * 1024) {
     return { ok: false, error: `El archivo pesa más de ${MAXIMO_ADJUNTO_MB} MB.` }
   }
 
-  const ext = tipo === 'CRONOGRAMA' ? 'xlsx' : esPdf ? 'pdf' : esJpg ? 'jpg' : 'png'
-  // La ficha lleva nombre propio: la política de Diseño solo le deja subir `ficha-…`.
-  const ruta = `ot/${ordenId}/${tipo === 'FICHA_VEHICULO' ? 'ficha-' : ''}${crypto.randomUUID()}.${ext}`
+  const ext = tipo === 'CRONOGRAMA' ? 'xlsx' : 'pdf'
+  const ruta = `ot/${ordenId}/${crypto.randomUUID()}.${ext}`
   const contentType = TIPOS[ext]
   const supabase = createClient()
 
@@ -76,7 +73,47 @@ export async function subirAdjunto(
   return anotarSinDejarloSuelto({
     bucket: 'adjuntos-ot',
     ruta,
-    anotar: () => registrarAdjunto(null, datos),
+    // `datos` (el archivo repetido) es solo de la ficha técnica, que no pasa por aquí.
+    anotar: async () => {
+      const r = await registrarAdjunto(null, datos)
+      return r.ok ? { ok: true, mensaje: r.mensaje } : r
+    },
     sinRespuesta: NO_SE_SABE_SI_QUEDO,
   })
+}
+
+/**
+ * Un archivo de la ficha técnica de la unidad: las medidas generales o las
+ * vistas (migración 20261203200000). Van varios seguidos, así que cada uno
+ * lleva su `id` fijo: la ruta es la misma al reenviar y el que ya quedó no se
+ * repite (`subirArchivoPrivado`; la acción reconoce su misma ruta).
+ */
+export async function subirParteDeFicha(
+  ordenId: string,
+  archivo: File,
+  parte: ParteDeFicha,
+  id: string,
+  /** De varios seguidos, solo el último repinta la pantalla. */
+  ultimo = true,
+): Promise<ResultadoAccion<AdjuntoRepetido>> {
+  const esPdf = archivo.type === TIPOS.pdf || /\.pdf$/i.test(archivo.name)
+  const esJpg = archivo.type === TIPOS.jpg || /\.jpe?g$/i.test(archivo.name)
+  const esPng = archivo.type === TIPOS.png || /\.png$/i.test(archivo.name)
+  if (!esPdf && !esJpg && !esPng) return { ok: false, error: 'La ficha técnica se sube en PDF o en foto (JPG o PNG).' }
+  if (archivo.size < 1) return { ok: false, error: 'El archivo está vacío: elige otro.' }
+  if (archivo.size > MAXIMO_ADJUNTO_MB * 1024 * 1024) return { ok: false, error: `El archivo pesa más de ${MAXIMO_ADJUNTO_MB} MB.` }
+
+  const ext = esPdf ? 'pdf' : esJpg ? 'jpg' : 'png'
+  // Con nombre propio: la política de Diseño solo le deja subir `ficha-…`.
+  const ruta = `ot/${ordenId}/ficha-${id}.${ext}`
+  const datos = new FormData()
+  datos.set('orden_id', ordenId)
+  datos.set('tipo', 'FICHA_VEHICULO')
+  datos.set('parte', parte)
+  if (!ultimo) datos.set('sin_repintar', '1')
+  datos.set('nombre_archivo', archivo.name.slice(0, 200))
+  datos.set('ruta_storage', ruta)
+  datos.set('mime_type', TIPOS[ext])
+  datos.set('tamano_bytes', String(archivo.size))
+  return subirArchivoPrivado({ bucket: 'adjuntos-ot', ruta, archivo, contentType: TIPOS[ext], registrar: () => registrarAdjunto(null, datos) })
 }

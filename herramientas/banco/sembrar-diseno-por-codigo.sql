@@ -79,11 +79,14 @@ begin
   perform public.registrar_dxf_codigo(v_d1, 'SR-101', 'Corte de planchas del chasis', 'largueros.dxf', v_env);
   perform public.registrar_dxf_codigo(v_d2, 'SR-101', 'Corte de planchas del chasis', 'travesanos.zip', v_env);
 
-  -- La ficha técnica del camión, adjunta a la OT de SR-101.
+  -- La ficha técnica de la unidad, adjunta a la OT de SR-101: sus dos partes
+  -- (migración 20261203200000), las medidas generales y las vistas.
   select o.id into v_orden from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where u.codigo_interno = 'SR-101' limit 1;
   insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values
-    ('adjuntos-ot', 'ot/' || v_orden || '/ficha-sr-101.pdf', v_diseno, v_diseno::text, '{"mimetype":"application/pdf","size":120000}');
-  insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, subido_por)
-  values (v_orden, 'FICHA_VEHICULO', 'Ficha técnica Volvo FH.pdf', 'ot/' || v_orden || '/ficha-sr-101.pdf', v_diseno);
+    ('adjuntos-ot', 'ot/' || v_orden || '/ficha-sr-101.pdf', v_diseno, v_diseno::text, '{"mimetype":"application/pdf","size":120000}'),
+    ('adjuntos-ot', 'ot/' || v_orden || '/ficha-sr-101-vistas.pdf', v_diseno, v_diseno::text, '{"mimetype":"application/pdf","size":98000}');
+  insert into public.ot_adjuntos (orden_id, tipo, parte, nombre_archivo, ruta_storage, subido_por)
+  values (v_orden, 'FICHA_VEHICULO', 'MEDIDAS', 'Ficha técnica Volvo FH.pdf', 'ot/' || v_orden || '/ficha-sr-101.pdf', v_diseno),
+         (v_orden, 'FICHA_VEHICULO', 'VISTAS', 'Vistas de la unidad.pdf', 'ot/' || v_orden || '/ficha-sr-101-vistas.pdf', v_diseno);
 
 end $$;

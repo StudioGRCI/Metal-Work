@@ -411,7 +411,7 @@ export type OrdenDelCodigo = {
   fichas: FichaDeOrden[]
 }
 
-export type FichaDeOrden = { id: string; nombre: string; subido_por: string | null; subido_en: string; url: string | null }
+export type FichaDeOrden = { id: string; parte: string | null; nombre: string; subido_por: string | null; subido_en: string; url: string | null }
 
 /**
  * Las OT de un código interno (migración 20261016900000): Administración las
@@ -457,7 +457,7 @@ async function fichasDeOrdenes(ids: string[]): Promise<Map<string, FichaDeOrden[
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('ot_adjuntos')
-    .select('id, orden_id, nombre_archivo, ruta_storage, subido_por, creado_en')
+    .select('id, orden_id, parte, nombre_archivo, ruta_storage, subido_por, creado_en')
     .eq('tipo', 'FICHA_VEHICULO')
     .in('orden_id', ids)
     .order('creado_en', { ascending: false })
@@ -470,7 +470,7 @@ async function fichasDeOrdenes(ids: string[]): Promise<Map<string, FichaDeOrden[
   }
   for (const f of filas) {
     const lista = porOrden.get(f.orden_id) ?? []
-    lista.push({ id: f.id, nombre: f.nombre_archivo, subido_por: f.subido_por, subido_en: f.creado_en, url: enlaces.get(f.ruta_storage) ?? null })
+    lista.push({ id: f.id, parte: f.parte, nombre: f.nombre_archivo, subido_por: f.subido_por, subido_en: f.creado_en, url: enlaces.get(f.ruta_storage) ?? null })
     porOrden.set(f.orden_id, lista)
   }
   return porOrden
@@ -549,7 +549,7 @@ export type DxfDeCodigo = {
 
 /**
  * Los DXF de un código, o de todos los que la persona ve. Los ven
- * Diseño y los supervisores de Maestranza y Producción (`puede_ver_dxf`).
+ * Diseño y el supervisor de Maestranza (`puede_ver_dxf`).
  */
 export async function dxfDeCodigo(codigo: string | null): Promise<DxfDeCodigo[]> {
   const supabase = await createClient()

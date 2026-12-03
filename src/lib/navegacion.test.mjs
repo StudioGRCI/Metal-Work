@@ -32,7 +32,7 @@ test('Gerencia ve por área las 57 pantallas que su permiso le abre, cada una un
   const grupos = menuDe(GERENCIA, false, 'GERENTE')
   assert.deepEqual(grupos.map((g) => g.titulo), [
     'Principal', 'Por aprobar', 'Ventas', 'Diseño e Ingeniería', 'Requerimientos', 'Almacén', 'Logística', 'Administración',
-    'Finanzas', 'Recursos Humanos', 'SSOMA y Calidad',
+    'Contabilidad', 'Tesorería', 'Recursos Humanos', 'SSOMA y Calidad',
   ])
   const todas = rutas(grupos)
   // 49 en main el 2026-11-26 (con Averías), más Por decidir (plan 12, entrega 12.1), el Control de compras de Almacén,
@@ -41,6 +41,15 @@ test('Gerencia ve por área las 57 pantallas que su permiso le abre, cada una un
   // las inspecciones de seguridad (plan 15, entrega 15.4) y el EPP por persona (plan 15, entrega 15.5).
   assert.equal(todas.length, 57)
   assert.equal(new Set(todas).size, 57)
+  // «Finanzas» se partió (Gerencia, 2026-12-02): Contabilidad con lo suyo y Tesorería con lo suyo, sin repetir ni perder ninguna.
+  assert.ok(!grupos.some((g) => g.titulo === 'Finanzas'))
+  // Con `gasto_operativo.ver`, que Gerencia tiene en la base y la lista de arriba no trae.
+  assert.deepEqual(rutas(menuDe([...GERENCIA, 'gasto_operativo.ver'], false, 'GERENTE').filter((g) => g.titulo === 'Contabilidad')), [
+    '/adquisiciones', '/contabilidad/facturacion', '/tesoreria/tipo-de-cambio', '/costos/gastos-generales', '/gasto-operativo',
+  ])
+  assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Tesorería')), [
+    '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/tesoreria/pagos-de-servicio', '/tesoreria/recibos-por-honorarios', '/tesoreria/caja-diaria',
+  ])
   // Los trámites, con lo que consulta de Administración: un grupo más no entraba en el monitor.
   assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Administración')), ['/subcontratos', '/tramites'])
   // Los reclamos de garantía, en lo que consulta de Ventas: un grupo más no entraba en el monitor.
@@ -90,7 +99,7 @@ test('lo que Gerencia consulta no es su trabajo; lo que ya tenía en su menú, s
   assert.ok(rutasDeTrabajo(GERENCIA, false, 'GERENTE').has('/ordenes'))
   assert.deepEqual(rutas(modulosDelInicio(GERENCIA, false, 'GERENTE')), [
     '/', '/codigos-internos', '/por-decidir', '/cotizaciones/pdf', '/ordenes', '/compras/aprobacion', '/reportes-diarios', '/avance/trabajos',
-    '/tramites', '/adquisiciones', '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/costos/gastos-generales', '/rrhh/tiempos-de-entrega',
+    '/tramites', '/adquisiciones', '/costos/gastos-generales', '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/rrhh/tiempos-de-entrega',
   ])
   assert.deepEqual(pestanasDe(GERENCIA, false, 'GERENTE').map((p) => p.ruta), [
     '/codigos-internos', '/cotizaciones/pdf', '/por-decidir', '/reportes-diarios',
@@ -132,7 +141,7 @@ test('en Gerencia, lo que espera su visto va siempre abierto y cada área nace p
     [
       ['Principal', 'fijo'], ['Por aprobar', 'fijo'], ['Ventas', 'plegado'], ['Diseño e Ingeniería', 'plegado'], ['Requerimientos', 'plegado'],
       ['Almacén', 'plegado'],
-      ['Logística', 'plegado'], ['Administración', 'plegado'], ['Finanzas', 'plegado'], ['Recursos Humanos', 'plegado'],
+      ['Logística', 'plegado'], ['Administración', 'plegado'], ['Contabilidad', 'plegado'], ['Tesorería', 'plegado'], ['Recursos Humanos', 'plegado'],
       ['SSOMA y Calidad', 'plegado'],
     ],
   )
@@ -257,7 +266,7 @@ test('los trámites: el Tramitador los lleva, Gerencia aprueba su anulación, Ad
 
 test('el gasto operativo: Gerencia y Administración ven todas las áreas, el supervisor y Mantenimiento la suya; los demás no', () => {
   const menu = (rol, permisos) => rutas(menuDe(permisos, false, rol))
-  assert.ok(menu('GERENTE', [...GERENCIA, 'gasto_operativo.ver']).includes('/gasto-operativo'), 'Gerencia, en Finanzas')
+  assert.ok(menu('GERENTE', [...GERENCIA, 'gasto_operativo.ver']).includes('/gasto-operativo'), 'Gerencia, en Contabilidad')
   assert.ok(menu('ADMINISTRACION', ['cotizaciones.ver_aprobadas', 'costos.ver', 'gasto_operativo.ver']).includes('/gasto-operativo'), 'Administración')
   const supervisor = menu('SUPERVISOR', ['reporte_diario.registrar', 'requerimientos.ver', 'requerimientos.area', 'gasto_operativo.area'])
   assert.equal(supervisor[supervisor.indexOf('/requerimientos') + 1], '/gasto-operativo', 'el supervisor, después de sus RQ')
@@ -266,4 +275,60 @@ test('el gasto operativo: Gerencia y Administración ven todas las áreas, el su
   for (const puesto of ['SUPERVISOR', 'ALMACENERO', 'TESORERIA', 'CONTABILIDAD', 'REQUERIMIENTOS']) {
     assert.ok(!menu(puesto, ['reporte_diario.registrar', 'requerimientos.ver', 'almacen.ver']).includes('/gasto-operativo'), puesto)
   }
+})
+
+test('el colaborador de Diseño carga la lista de materiales y consulta el catálogo; sin esos permisos no salen', () => {
+  const propios = ['diseno.informe_semanal', 'ordenes.listar', 'ordenes.ver', 'requerimientos.ver', 'almacen.stock']
+  const con = menuDe([...propios, 'diseno.materiales', 'diseno.ver_materiales'], false, 'DISENO_COLABORADOR')
+  assert.deepEqual(rutas(con).filter((r) => r === '/diseno/materiales' || r === '/materiales'), ['/diseno/materiales', '/materiales'])
+  assert.ok(con.find((g) => g.items.some((i) => i.ruta === '/materiales'))?.consulta, 'el catálogo, solo para consultar')
+  // Planos, etapas y DXF siguen siendo del supervisor.
+  for (const r of ['/diseno/planos', '/diseno/etapas', '/diseno/dxf']) assert.ok(!rutas(con).includes(r), r)
+  const sin = rutas(menuDe(propios, false, 'DISENO_COLABORADOR'))
+  assert.ok(!sin.includes('/diseno/materiales') && !sin.includes('/materiales'))
+  // El supervisor sigue entrando a su Gestión de materiales con `diseno.codigos`.
+  assert.ok(rutas(menuDe(['diseno.codigos', 'diseno.planos'], false, 'DISENO')).includes('/diseno/materiales'))
+})
+
+test('las órdenes de trabajo: la Supervisión de área las consulta en un grupo propio; Almacén y Requerimientos no', () => {
+  const menu = (rol, permisos) => menuDe(permisos, false, rol)
+  const supervisor = menu('SUPERVISOR', ['reporte_diario.registrar', 'codigos_internos.area', 'ordenes.listar', 'ordenes.ver'])
+  const consultas = supervisor.find((g) => g.titulo === 'Consultas')
+  assert.deepEqual(consultas?.items.map((i) => i.ruta), ['/ordenes'], 'las OT, al final, en «Consultas»')
+  assert.equal(consultas?.pliegue, 'plegado', 'es un grupo de consulta: nace plegado')
+  // Sin el permiso de la base, la entrada desaparece en vez de llevar a «Sin permiso».
+  assert.ok(!rutas(menu('SUPERVISOR', ['reporte_diario.registrar', 'codigos_internos.area'])).includes('/ordenes'))
+  for (const puesto of ['ALMACENERO', 'REQUERIMIENTOS']) {
+    assert.ok(!rutas(menu(puesto, ['almacen.ver', 'requerimientos.ver'])).includes('/ordenes'), puesto)
+  }
+})
+
+test('el visto de lo que se pasa del metrado es trabajo de Requerimientos; Diseño y Gerencia lo consultan', () => {
+  // Migración 20261203400000: `requerimientos.autorizar_metrado` pasa de Diseño a Requerimientos.
+  const RQ = ['requerimientos.emitir', 'requerimientos.validar', 'requerimientos.ver', 'requerimientos.autorizar_metrado', 'almacen.stock', 'vehiculos.ver', 'codigos_internos.gasto']
+  const requerimientos = menuDe(RQ, false, 'REQUERIMIENTOS')
+  const grupo = requerimientos.find((g) => g.items.some((i) => i.ruta === '/requerimientos/metrado'))
+  assert.equal(grupo?.titulo, 'Requerimientos', 'junto a sus RQ')
+  assert.deepEqual(grupo?.items.map((i) => i.ruta).slice(0, 2), ['/requerimientos', '/requerimientos/metrado'])
+  assert.ok(rutasDeTrabajo(RQ, false, 'REQUERIMIENTOS').has('/requerimientos/metrado'), 'su globo cuenta lo que espera su visto')
+  assert.deepEqual(pestanasDe(RQ, false, 'REQUERIMIENTOS').map((p) => p.ruta).slice(0, 2), ['/requerimientos', '/requerimientos/metrado'], 'en el teléfono, al lado de sus RQ')
+  // Sin el permiso de la base, la entrada desaparece en vez de llevar a «Sin permiso».
+  assert.ok(!rutas(menuDe(RQ.filter((p) => p !== 'requerimientos.autorizar_metrado'), false, 'REQUERIMIENTOS')).includes('/requerimientos/metrado'))
+
+  for (const puesto of ['DISENO', 'DISENO_LIDER']) {
+    const DIS = ['diseno.codigos', 'diseno.planos', 'ordenes.listar', 'ordenes.ver', 'requerimientos.ver', 'requerimientos.ver_metrado', 'clientes.ver']
+    const diseno = menuDe(DIS, false, puesto)
+    assert.ok(!diseno.some((g) => g.titulo === 'Por autorizar'), `${puesto}: ya no tiene el grupo «Por autorizar»`)
+    assert.equal(diseno.find((g) => g.items.some((i) => i.ruta === '/requerimientos/metrado'))?.titulo, 'Consultas', `${puesto}: lo consulta`)
+    assert.ok(!pestanasDe(DIS, false, puesto).some((p) => p.ruta === '/requerimientos/metrado'), `${puesto}: no ocupa una pestaña del teléfono`)
+    assert.ok(pestanasDe(DIS, false, puesto).some((p) => p.ruta === '/diseno/etapas'), `${puesto}: las etapas vuelven a su pestaña`)
+    // Sin la consulta, no sale.
+    assert.ok(!rutas(menuDe(DIS.filter((p) => p !== 'requerimientos.ver_metrado'), false, puesto)).includes('/requerimientos/metrado'), puesto)
+  }
+
+  const gerencia = menuDe(GERENCIA, false, 'GERENTE')
+  const dondeGerencia = gerencia.find((g) => g.items.some((i) => i.ruta === '/requerimientos/metrado'))
+  assert.equal(dondeGerencia?.titulo, 'Requerimientos', 'Gerencia lo consulta con lo de Requerimientos')
+  assert.ok(dondeGerencia?.consulta)
+  assert.ok(!rutasDeTrabajo(GERENCIA, false, 'GERENTE').has('/requerimientos/metrado'), 'a Gerencia no le cuenta pendientes')
 })

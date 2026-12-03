@@ -1,0 +1,158 @@
+{
+  "id": "como-corregir-una-observacion-de-calidad",
+  "tarea": "Cómo corregir una observación de calidad",
+  "puesto": "Diseño e Ingeniería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Observaciones de calidad, Calidad, Diseño, plano, no conforme, por corregir, por revisar, Marcar corregido, recorrido, versión.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Lo que Calidad observa a Diseño, **se cierra aquí**",
+      "frases": [
+        "Corrige lo que Calidad te observó, y deja escrito qué cambió."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La observación llegaba de palabra",
+        "No quedaba qué se cambió"
+      ],
+      "ahora": {
+        "captura": "06-recorrido",
+        "resalte": "recorrido",
+        "puntos": [
+          "La observación llega a tu área",
+          "La corrección queda escrita"
+        ]
+      },
+      "frases": [
+        "Antes, la observación llegaba de palabra, y no quedaba qué se cambió.",
+        "Ahora llega a tu área, y la corrección queda escrita."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Observaciones de calidad»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Observaciones de calidad.",
+        "Ahí está lo que Calidad observó en el trabajo de Diseño."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee qué está no conforme",
+      "tomas": [
+        {
+          "captura": "02-observacion",
+          "resalte": "hallazgo"
+        }
+      ],
+      "frases": [
+        "Ábrela: dice el código, y qué está no conforme."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Corrige y márcalo",
+      "tomas": [
+        {
+          "captura": "02-observacion",
+          "resalte": "marcar"
+        },
+        {
+          "captura": "03-nota",
+          "resalte": "nota",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-enviar",
+          "resalte": "enviar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Corrige primero el plano. Después toca Marcar corregido.",
+        "Cuenta qué cambiaste, y en qué versión quedó.",
+        "Y envíalo: le llega a Calidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Calidad lo revisa",
+      "tomas": [
+        {
+          "captura": "05-corregida",
+          "resalte": [
+            "llego",
+            "estado"
+          ]
+        }
+      ],
+      "frases": [
+        "La observación pasa a Por revisar: ahora la tiene Calidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El recorrido queda escrito",
+      "tomas": [
+        {
+          "captura": "06-recorrido",
+          "resalte": "recorrido"
+        }
+      ],
+      "frases": [
+        "Abajo queda el recorrido: quién observó, quién corrigió, y cuándo.",
+        "Si Calidad no queda conforme, vuelve a tu área."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Un error de plano se repite",
+        "Queda la prueba del cambio"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque un error en el plano se repite en cada unidad.",
+        "Y queda la prueba de qué se cambió.",
+        "El sistema te guía; tú decides cuándo está corregido."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Lee la observación",
+        "Corrige el plano",
+        "Márcalo con su nota"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: lee la observación.",
+        "Dos: corrige el plano.",
+        "Tres: márcalo corregido, con su nota."
+      ]
+    }
+  ]
+}

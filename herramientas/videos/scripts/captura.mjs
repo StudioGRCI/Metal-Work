@@ -16,10 +16,12 @@
  * cada resalte, en píxeles de CSS. La plantilla hace el zoom y dibuja el
  * recuadro con esos números: no se mide nada a ojo.
  */
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { crc32, deflateSync } from 'node:zlib'
 
 import { chromium } from 'playwright-core'
 
@@ -53,15 +55,30 @@ export function formatoPedido() {
 }
 
 let navegador
-async function elNavegador() {
-  navegador ??= await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox', '--lang=es-PE'], env: { ...process.env, LANG: 'es_PE.UTF-8', LANGUAGE: 'es_PE:es' } })
+let conBarras = false
+/**
+ * Sin ventana, Chromium esconde las barras de desplazamiento. El video que enseña a usar una
+ * las pide con `barras` en su `abrir`: vale para todo lo que ese `capturar.mjs` abra después.
+ * Se piden en lo primero que abre el navegador: después ya no se pueden poner, y se avisa.
+ */
+async function elNavegador({ barras = false } = {}) {
+  if (navegador && barras && !conBarras) {
+    throw new Error('`barras` va en lo primero que abre el navegador (el primer `entrar` o `abrir`): ya está abierto sin ellas.')
+  }
+  conBarras ||= !navegador && barras
+  navegador ??= await chromium.launch({
+    executablePath: NAVEGADOR,
+    args: ['--no-sandbox', '--lang=es-PE'],
+    ignoreDefaultArgs: barras ? ['--hide-scrollbars'] : [],
+    env: { ...process.env, LANG: 'es_PE.UTF-8', LANGUAGE: 'es_PE:es' },
+  })
   return navegador
 }
 
 /** Entra con la cuenta de prueba de un puesto, sin tomar nada: para lo que otro puesto hace fuera de cámara. */
-export async function entrar(cuenta, formato = 'horizontal') {
+export async function entrar(cuenta, formato = 'horizontal', { barras = false } = {}) {
   const f = FORMATOS[formato].captura
-  const contexto = await (await elNavegador()).newContext({
+  const contexto = await (await elNavegador({ barras })).newContext({
     viewport: { width: f.ancho, height: f.alto },
     deviceScaleFactor: f.densidad,
     isMobile: f.telefono,
@@ -119,6 +136,52 @@ export function pdfConTexto(lineas) {
 }
 
 /**
+ * Una foto de prueba de un camión, dibujada aquí con rectángulos: para subir en
+ * el ingreso y la salida de un vehículo sin tocar una foto real (ni una placa).
+ * Devuelve un PNG de 640x400 listo para `setInputFiles`.
+ */
+export function fotoDePrueba() {
+  const ancho = 640
+  const alto = 400
+  const px = Buffer.alloc(ancho * alto * 3)
+  const caja = (x, y, w, h, [r, g, b]) => {
+    for (let j = Math.max(0, y); j < Math.min(alto, y + h); j++)
+      for (let i = Math.max(0, x); i < Math.min(ancho, x + w); i++) px.set([r, g, b], (j * ancho + i) * 3)
+  }
+  caja(0, 0, ancho, 250, [196, 220, 238]) // cielo
+  caja(0, 250, ancho, 150, [120, 124, 128]) // patio
+  caja(60, 120, 330, 150, [214, 218, 222]) // carrocería
+  caja(60, 120, 330, 12, [27, 79, 158]) // franja azul
+  caja(400, 160, 130, 110, [27, 79, 158]) // cabina
+  caja(430, 175, 70, 45, [170, 205, 232]) // ventana
+  caja(40, 270, 510, 22, [60, 62, 66]) // chasis
+  for (const x of [100, 220, 340, 450]) {
+    caja(x, 280, 62, 62, [28, 28, 30])
+    caja(x + 20, 300, 22, 22, [150, 150, 154])
+  }
+  const filas = Buffer.alloc((ancho * 3 + 1) * alto)
+  for (let j = 0; j < alto; j++) px.copy(filas, j * (ancho * 3 + 1) + 1, j * ancho * 3, (j + 1) * ancho * 3)
+  const trozo = (tipo, datos) => {
+    const cabeza = Buffer.alloc(8)
+    cabeza.writeUInt32BE(datos.length, 0)
+    cabeza.write(tipo, 4, 'latin1')
+    const cola = Buffer.alloc(4)
+    cola.writeUInt32BE(crc32(Buffer.concat([cabeza.subarray(4), datos])), 0)
+    return Buffer.concat([cabeza, datos, cola])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(ancho, 0)
+  ihdr.writeUInt32BE(alto, 4)
+  ihdr.set([8, 2, 0, 0, 0], 8)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    trozo('IHDR', ihdr),
+    trozo('IDAT', deflateSync(filas)),
+    trozo('IEND', Buffer.alloc(0)),
+  ])
+}
+
+/**
  * Entra con la cuenta del puesto del video y devuelve `tomar` para sus capturas.
  *
  * `montosInventados`: los montos que este video inventó y escribió él mismo en
@@ -132,14 +195,17 @@ export function pdfConTexto(lineas) {
  * `tapar`: `(pagina) => locator` de lo que la pantalla trae y el video no puede
  * mostrar —el RUC del cliente de demostración en la tarjeta de Facturación—.
  * Sale borroso en todas las capturas, sin mover nada de su lugar.
+ *
+ * `barras`: las capturas salen con las barras de desplazamiento a la vista, para
+ * el video que enseña a usar una (la de la lista de materiales).
  */
-export async function abrir({ video, formato, cuenta, montosInventados = [], tapar = null }) {
+export async function abrir({ video, formato, cuenta, montosInventados = [], tapar = null, barras = false }) {
   const carpeta = join(dirname(fileURLToPath(video)), 'capturas', formato)
   mkdirSync(carpeta, { recursive: true })
   // Las capturas de una corrida anterior no se quedan: una con otro nombre saldría en la revisión sin su huella.
   for (const vieja of readdirSync(carpeta)) if (vieja.endsWith('.png')) rmSync(join(carpeta, vieja))
   const f = FORMATOS[formato].captura
-  const sesion = await entrar(cuenta, formato)
+  const sesion = await entrar(cuenta, formato, { barras })
   // De dónde salieron: la revisión automática no deja pasar capturas que no sean del banco local.
   writeFileSync(join(carpeta, 'origen.json'), `${JSON.stringify({ base: BASE, cuenta: `${cuenta}.local@metalwork.test`, tomadas: new Date().toISOString(), montosInventados }, null, 2)}\n`)
   const { pagina } = sesion
@@ -168,11 +234,11 @@ export async function abrir({ video, formato, cuenta, montosInventados = [], tap
       })
     }
     // El cursor de texto parpadea: sin él, dos corridas dan la misma imagen.
-    await pagina.addStyleTag({ content: '*{caret-color:transparent!important}' }).catch(() => {})
+    await pagina.addStyleTag({ content: '*{caret-color:transparent!important}nextjs-portal{display:none!important}' }).catch(() => {})
     await pagina.waitForTimeout(350)
     const cajas = {}
     for (const [clave, lugar] of Object.entries(resaltes)) {
-      const caja = lugar.cenido ? await cajaDelTexto(lugar.cenido.first()) : await lugar.first().boundingBox()
+      const caja = lugar.cenido ? await cajaDelTexto(lugar.cenido.first(), lugar.margenVertical) : await lugar.first().boundingBox()
       if (!caja || caja.y < 0 || caja.y + caja.height > f.alto || caja.x < 0 || caja.x + caja.width > f.ancho) {
         throw new Error(`«${nombre}»: el resalte «${clave}» no se ve entero en la pantalla.`)
       }
@@ -194,11 +260,15 @@ export async function abrir({ video, formato, cuenta, montosInventados = [], tap
  * renglón entero, la cámara no se acerca y la letra queda chica.
  *
  *   await tomar('08-tarjeta', { unidades: cenido(tarjeta.getByText('3 unidades').locator('xpath=..')) })
+ *
+ * En una lista de renglones apretados, el margen de 6 px de arriba y abajo
+ * hace que el recuadro cruce el renglón vecino y lo parezca tachado: ahí va
+ * `cenido(lugar, { margenVertical: 2 })`.
  */
-export const cenido = (lugar) => ({ cenido: lugar })
+export const cenido = (lugar, { margenVertical } = {}) => ({ cenido: lugar, margenVertical })
 
-async function cajaDelTexto(lugar) {
-  return lugar.evaluate((el) => {
+async function cajaDelTexto(lugar, margenVertical = 6) {
+  return lugar.evaluate((el, margenVertical) => {
     const cajas = []
     const camina = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     for (let nodo = camina.nextNode(); nodo; nodo = camina.nextNode()) {
@@ -212,12 +282,123 @@ async function cajaDelTexto(lugar) {
     if (!visibles.length) return null
     const margen = 6
     const x = Math.min(...visibles.map((c) => c.left)) - margen
-    const y = Math.min(...visibles.map((c) => c.top)) - margen
-    return { x, y, width: Math.max(...visibles.map((c) => c.right)) + margen - x, height: Math.max(...visibles.map((c) => c.bottom)) + margen - y }
-  })
+    const y = Math.min(...visibles.map((c) => c.top)) - margenVertical
+    return { x, y, width: Math.max(...visibles.map((c) => c.right)) + margen - x, height: Math.max(...visibles.map((c) => c.bottom)) + margenVertical - y }
+  }, margenVertical)
+}
+
+/** Un importe escrito («S/ 1,180.00», «US$ 500.00») o un decimal suelto («3.738»), como los lee la revisión. */
+export const IMPORTES = String.raw`(?:S\/|US\$)\s?-?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*\.\d{2,3}\b`
+/** Lo que nunca sale: números de 8 cifras o más (RUC, cuenta, operación), el número de una guía y un código interno, que la revisión lee como importe. */
+export const NUMEROS_LARGOS = String.raw`\b\d{7,}\b|\bT\d{3}-\d{4,}|\b[A-Z]{3}_[A-Z]{2}_[A-Z0-9]{2}_\d+_\d+\/\d+`
+
+/**
+ * Para las pantallas llenas de importes (Tesorería, Adquisiciones): un `tomar`
+ * que tapa solo el trozo de texto que calza con `patron`, no el renglón entero.
+ * `dejar` son los importes que el video sí muestra —los mismos que declara en
+ * `montosInventados`—. El `abrir` del video tiene que tapar `[data-tapar]`.
+ *
+ *   const { pagina, tomar: tomarEntera } = await abrir({ …, tapar: (p) => p.locator('[data-tapar]') })
+ *   const tomar = tapando(pagina, tomarEntera, { dejar: [418.9] })
+ *
+ * Envuelve cada trozo antes de la captura y lo desenvuelve después: React
+ * sigue encontrando sus nodos de texto donde los dejó cuando la pantalla cambia.
+ */
+export function tapando(pagina, tomar, { patron = `${IMPORTES}|${NUMEROS_LARGOS}`, dejar = [], raiz = 'main, [role="dialog"]' } = {}) {
+  return async (...argumentos) => {
+    await pagina.evaluate(
+      ({ patron, dejar, raiz }) => {
+        const expresion = new RegExp(patron, 'g')
+        const valor = (texto) => Number(texto.replace(/[^\d.-]/g, ''))
+        const seQueda = (texto) => /^(S\/|US\$)|^[\d,]+\.\d{2,3}$/.test(texto) && dejar.includes(valor(texto))
+        const puestos = []
+        for (const lugar of document.querySelectorAll(raiz)) {
+          const camina = document.createTreeWalker(lugar, NodeFilter.SHOW_TEXT)
+          const nodos = []
+          while (camina.nextNode()) {
+            const n = camina.currentNode
+            if (!n.parentElement.closest('[data-tapar], script, style, option') && n.nodeValue.search(expresion) >= 0) nodos.push(n)
+          }
+          for (const n of nodos) {
+            // Para devolverlo como estaba: el nodo que React conoce, su texto y hasta dónde llegaba.
+            const puesto = { nodo: n, texto: n.nodeValue, siguiente: n.nextSibling }
+            // De atrás hacia adelante, para que los lugares de los primeros no se muevan.
+            for (const m of [...n.nodeValue.matchAll(expresion)].reverse()) {
+              if (seQueda(m[0])) continue
+              const trozo = document.createRange()
+              trozo.setStart(n, m.index)
+              trozo.setEnd(n, m.index + m[0].length)
+              const envoltura = document.createElement('span')
+              envoltura.setAttribute('data-tapar', 'trozo')
+              trozo.surroundContents(envoltura)
+              if (!puestos.includes(puesto)) puestos.push(puesto)
+            }
+          }
+        }
+        window.__tapados = puestos
+      },
+      { patron, dejar, raiz },
+    )
+    try {
+      return await tomar(...argumentos)
+    } finally {
+      await pagina.evaluate(() => {
+        // Cada nodo vuelve a tener su texto entero, y lo que se le puso al lado se va.
+        for (const { nodo, texto, siguiente } of window.__tapados ?? []) {
+          if (!nodo.isConnected) continue
+          while (nodo.nextSibling && nodo.nextSibling !== siguiente) nodo.nextSibling.remove()
+          nodo.nodeValue = texto
+        }
+        window.__tapados = []
+      })
+    }
+  }
+}
+
+/**
+ * Una sentencia en la base del banco, fuera de cámara, para dejarla como la
+ * tarea la encuentra un día cualquiera: la demostración carga el tipo de cambio
+ * de hoy, y la tarea es registrarlo. No es para sembrar lo que un puesto puede
+ * hacer en su pantalla (eso se hace con su sesión, con `entrar`). Usa las
+ * mismas variables que `herramientas/banco/preparar.sh`.
+ */
+export function enLaBaseDelBanco(sentencia) {
+  return execFileSync('psql', ['-q', '-At', '-v', 'ON_ERROR_STOP=1', '-d', process.env.BANCO_BASE ?? 'mw_demo', '-c', sentencia], {
+    env: { ...process.env, PGHOST: process.env.PGHOST ?? '/tmp', PGPORT: process.env.PGPORT ?? '5433', PGUSER: process.env.PGUSER ?? 'postgres' },
+    encoding: 'utf8',
+  }).trim()
+}
+
+/**
+ * La hora de la base del banco, para la tarea que depende del reloj: la portería
+ * marca el ingreso a las 07:52 y la salida a las 18:03 en una misma corrida,
+ * a cualquier hora del día. `hora` es «HH:MM» de hoy en Lima; sin ella, el
+ * reloj vuelve a la hora real. Si se pasa la `pagina`, el navegador queda en
+ * esa misma hora, para lo que la pantalla calcula con su reloj.
+ *
+ * Mueve solo el reloj de Postgres del banco, que tiene que haberse levantado
+ * con `libfaketime` leyendo el archivo de `BANCO_RELOJ` (el README dice cómo).
+ * La aplicación sigue con la hora real, así que la fecha no se cambia: solo la
+ * hora de hoy.
+ */
+export async function relojDelBanco(hora = null, pagina = null) {
+  const archivo = process.env.BANCO_RELOJ
+  if (!archivo) throw new Error('Falta BANCO_RELOJ: el archivo del que lee la hora el Postgres del banco (README, «El reloj del banco»).')
+  if (!hora) {
+    writeFileSync(archivo, '+0\n')
+    return null
+  }
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date())
+  const momento = new Date(`${hoy}T${hora}:00-05:00`)
+  if (Number.isNaN(momento.getTime())) throw new Error(`«${hora}» no es una hora: se escribe HH:MM.`)
+  const segundos = Math.round((momento.getTime() - Date.now()) / 1000)
+  writeFileSync(archivo, `${segundos < 0 ? '' : '+'}${segundos}\n`)
+  if (pagina) await pagina.clock.setFixedTime(momento)
+  return momento
 }
 
 export async function cerrar() {
   await navegador?.close()
   navegador = undefined
+  conBarras = false
 }

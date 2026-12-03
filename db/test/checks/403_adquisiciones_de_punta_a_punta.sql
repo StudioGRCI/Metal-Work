@@ -86,7 +86,7 @@ select public.emitir_requerimiento(current_setting('prueba.rq')::uuid, current_s
 reset role;
 select pg_temp.como('almacenero');
 set local role authenticated;
-select test.metrado_autorizado();  -- Diseño da su visto a lo que se pasa del metrado (20261120400000)
+select test.metrado_autorizado();  -- El visto a lo que se pasa del metrado (20261120400000; lo da Requerimientos desde la 20261203400000)
 select public.rq_marcar_sin_stock(current_setting('prueba.rq')::uuid, 'No hay nada de esto');
 reset role;
 -- El número del RQ, leído como dueño: desde la 20261020174600 Contabilidad no lee los requerimientos,

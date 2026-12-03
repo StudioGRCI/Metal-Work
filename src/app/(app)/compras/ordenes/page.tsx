@@ -17,7 +17,6 @@ import { plazosDeCompras } from '@/lib/datos/plazos-compras'
 import { recorridoDeOrdenesCompra } from '@/lib/datos/recorrido'
 import { proveedoresParaCompra } from '@/lib/datos/proveedores'
 import { ocParaDetector } from '@/lib/dominio/adquisiciones'
-import { igvCompra } from '@/lib/dominio/compra-materiales'
 import { ORIGEN_COMPRA, puedeIrARecojo, situacionCompra } from '@/lib/dominio/logistica'
 import { FILTRO_ATRASADAS, type PlazoDeCompra } from '@/lib/dominio/plazos'
 import { correccionDeLaFecha, describirRecorridoDeLaOrdenDeCompra, type PasoDelRecorrido } from '@/lib/dominio/recorrido'
@@ -408,7 +407,7 @@ function FilaCompra({
               codigosDeInsumos={c.codigo_por_insumo ? c.codigos : null}
               tieneComprobante={c.tiene_factura}
               entregada={Boolean(c.entregado_almacen_en)}
-              total={c.con_factura ? Math.round((c.monto + igvCompra(c.monto)) * 100) / 100 : c.monto}
+              total={c.total}
               moneda={c.moneda}
               verAdquisiciones={verAdquisiciones}
             />

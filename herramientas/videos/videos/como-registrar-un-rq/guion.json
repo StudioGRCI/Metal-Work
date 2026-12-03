@@ -1,0 +1,107 @@
+{
+  "id": "como-registrar-un-rq",
+  "tarea": "Cómo registrar un RQ",
+  "puesto": "Requerimientos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. RQ, requerimiento, Requerimientos, Almacén, Logística, insumo, catálogo, Producción.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Un pedido por teléfono **queda registrado con su número**",
+      "frases": ["Un pedido que te llegó por teléfono queda registrado con su número."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El pedido se anotaba en un papel", "Almacén no sabía que existía"],
+      "ahora": { "captura": "08-avance", "resalte": "etapas", "puntos": ["Queda registrado con su número", "Va directo a Almacén"] },
+      "frases": [
+        "Antes, un pedido hablado se anotaba en un papel, y Almacén no se enteraba.",
+        "Ahora lo registras tú, y como lo hiciste tú, va directo a Almacén."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Nuevo requerimiento»",
+      "tomas": [{ "captura": "01-entrada", "resalte": "nuevo" }],
+      "frases": [
+        "Entra a Requerimientos y toca Nuevo requerimiento.",
+        "Es el mismo formulario que usan las áreas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el área y la unidad",
+      "tomas": [{ "captura": "02-area", "resalte": ["area", "codigo"] }],
+      "frases": [
+        "Elige el área que lo necesita.",
+        "Luego elige el código de la unidad, así el gasto va al lugar correcto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe para qué lo necesitan",
+      "tomas": [{ "captura": "03-justificacion", "resalte": "justificacion" }],
+      "frases": [
+        "Escribe para qué lo necesitan.",
+        "Así Almacén entiende el pedido sin tener que llamar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el insumo y pon la cantidad",
+      "tomas": [
+        { "captura": "04-buscar", "resalte": "lista" },
+        { "captura": "05-cantidad", "resalte": "cantidad", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Elige cada insumo del catálogo de Almacén.",
+        "Pon la cantidad; la unidad de medida sale sola."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Registra el pedido",
+      "tomas": [
+        { "captura": "06-registrar", "resalte": "registrar" },
+        { "captura": "07-registrado", "resalte": "aviso", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Registrar y mandar a Almacén.",
+        "El sistema le pone su número, y Almacén ya puede revisar el stock."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira en qué paso va",
+      "tomas": [{ "captura": "08-avance", "resalte": "etapas" }],
+      "frases": [
+        "Tu pedido no pasa por validación, porque lo registraste tú.",
+        "Empieza directo en Almacén revisa."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Ningún pedido se queda en un papel", "Cada uno tiene su número"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque ningún pedido se queda en un papel,",
+        "y todos tienen su número para seguirlos.",
+        "El sistema te guía; tú decides qué registrar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Toca Nuevo requerimiento", "Área, unidad e insumos", "Registra y va a Almacén"],
+      "frases": [
+        "En resumen.",
+        "Uno: toca Nuevo requerimiento.",
+        "Dos: elige el área, la unidad y los insumos.",
+        "Tres: registra, y el pedido va directo a Almacén."
+      ]
+    }
+  ]
+}

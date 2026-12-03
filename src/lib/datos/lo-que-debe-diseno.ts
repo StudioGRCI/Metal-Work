@@ -33,6 +33,8 @@ export async function loQueDebeDiseno(codigos: readonly string[]): Promise<Map<s
           codigo: f.codigo,
           tieneOt: f.tiene_ot === true,
           fichaEn: f.ficha_en,
+          fichaMedidasEn: f.ficha_medidas_en,
+          fichaVistasEn: f.ficha_vistas_en,
           planos: Number(f.planos ?? 0),
           planosEn: f.planos_en,
           materiales: Number(f.materiales ?? 0),

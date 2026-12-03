@@ -53,7 +53,7 @@ const DESCRIPCION: Record<VistaDiseno, string> = {
     'Lo que lleva cada unidad según Diseño, por código interno: contra esa lista se mira lo que Logística compró y lo que salió del almacén. No genera requerimientos: los sigue pidiendo cada área.',
   etapas:
     'Las etapas de cada unidad, para consultar: las reparte Recursos Humanos, una por área, con su fecha comprometida, y cada supervisor las parte en subetapas y marca su avance. Diseño marca solo las de Diseño.',
-  dxf: 'Los DXF de cada unidad para el corte en plasma, sueltos o comprimidos. Los sube Diseño y los descargan Maestranza y Producción; Gerencia los consulta. Nadie más los ve.',
+  dxf: 'Los DXF de cada unidad para el corte en plasma, sueltos o comprimidos. Los sube Diseño y los descarga Maestranza; Gerencia los consulta. Nadie más los ve.',
 }
 
 const DESCRIPCION_SEGUIMIENTO =
@@ -75,11 +75,18 @@ export async function ListaDeCodigosDeDiseno({
   params,
   seguimiento = false,
   soloLectura = false,
+  completo = true,
 }: {
   vista: VistaDiseno
   params: Record<string, string | string[] | undefined>
   seguimiento?: boolean
   soloLectura?: boolean
+  /**
+   * `false` para quien solo carga la lista de materiales (el colaborador de Diseño,
+   * `diseno.materiales`): no lee la OT de cada código, y lo que Diseño
+   * entrega en planos, DXF y ficha no es suyo; la fila dice solo cuántos materiales lleva.
+   */
+  completo?: boolean
 }) {
   // Almacén entra por «Materiales por código» del menú: el título dice lo mismo que el menú.
   const titulo = seguimiento
@@ -93,7 +100,7 @@ export async function ListaDeCodigosDeDiseno({
 
   // Almacén y Supervisión (seguimiento) no leen la OT: no se pregunta, para no
   // decirles «Sin OT todavía» de una unidad que sí la tiene.
-  const veOt = !seguimiento
+  const veOt = !seguimiento && completo
   const [codigosSueltos, ots, dxf] = await Promise.all([
     codigosDeDiseno(),
     veOt ? otPorCodigo() : Promise.resolve(new Map<string, OtDeCodigo>()),
@@ -122,7 +129,7 @@ export async function ListaDeCodigosDeDiseno({
   // el seguimiento es de Almacén y del Gerente de producción, que el plan no
   // nombra, y Gerencia en Archivos DXF solo descarga. Si no se puede leer, cada
   // fila lo dice y la lista sigue.
-  const debe = !consulta
+  const debe = !consulta && completo
     ? await loQueDebeDiseno(codigos.filter((c) => esUnidadDeDiseno(c.codigo)).map((c) => c.codigo)).catch((e: unknown) => {
         console.error('[diseno] lo que debe Diseño:', e)
         return 'sin-leer' as const

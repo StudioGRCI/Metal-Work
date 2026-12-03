@@ -54,9 +54,24 @@ select test.afirmar(not public.tiene_permiso('proveedores.editar'), 'Gerencia ya
 select test.afirmar(public.tiene_permiso('proveedores.ver'), 'Gerencia sigue consultando los proveedores');
 select test.afirmar(
   (select array_agg(distinct r.codigo::text) from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
-    where rp.permiso_codigo in ('diseno.ver_informes', 'diseno.ver_materiales', 'diseno.ver_dxf', 'requerimientos.ver_metrado',
+    where rp.permiso_codigo in ('diseno.ver_informes', 'diseno.ver_dxf',
                                 'compras.ver_gestion', 'tesoreria.ver_caja', 'tesoreria.ver_tipo_cambio')) = array['GERENTE'],
-  'los siete permisos de consulta nuevos son solo de Gerencia');
+  'cinco de los seis permisos de consulta nuevos son solo de Gerencia');
+-- El sexto, la consulta de lo que se pasa del metrado, también la tiene Diseño
+-- desde que el visto pasó a Requerimientos (migración 20261203400000).
+select test.afirmar(
+  (select array_agg(distinct r.codigo::text order by r.codigo::text) from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
+    where rp.permiso_codigo = 'requerimientos.ver_metrado') = array['DISENO', 'DISENO_LIDER', 'GERENTE'],
+  'lo que se pasa del metrado lo consultan Gerencia y Diseño, y nadie más');
+select test.afirmar(
+  (select array_agg(distinct r.codigo::text) from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
+    where rp.permiso_codigo = 'requerimientos.autorizar_metrado') = array['REQUERIMIENTOS'],
+  'y el visto lo da solo el puesto Requerimientos');
+-- El catálogo de materiales también lo consulta el colaborador de Diseño (migración 20261202100000).
+select test.afirmar(
+  (select array_agg(distinct r.codigo::text order by r.codigo::text) from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
+    where rp.permiso_codigo = 'diseno.ver_materiales') = array['DISENO_COLABORADOR', 'GERENTE'],
+  'diseno.ver_materiales lo consultan Gerencia y el colaborador de Diseño');
 select test.debe_fallar(
   format($$insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
            values ('QA411', 'Material 411', %L, %L)$$,

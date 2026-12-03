@@ -133,7 +133,7 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
     correccionesDe('REQUERIMIENTO', requerimientos.map((r) => r.id)),
     stockDelSistema(hayNuevos ? null : porRevisar),
     insumosPorSacarDelKardex(listos),
-    // Lo que se pasa del metrado de Diseño espera su visto: Almacén no lo revisa y
+    // Lo que se pasa del metrado de Diseño espera el visto de Requerimientos: Almacén no lo revisa y
     // Logística no lo compra. Si no se pudo leer, la base igual lo frena al enviar.
     metradoDeRequerimientos(requerimientos.map((r) => r.id)).catch((e: unknown) => {
       console.error('Atención: no se pudo leer el metrado de Diseño.', e)
@@ -161,7 +161,7 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
   // Le toca lo que hoy tiene su puesto según el recorrido del RQ (DKS,
   // 2026-11-26), por la clave de su espera: lo que espera a Gerencia, al
   // conductor o al área no cuenta como suyo aunque después pase por él. Sin el recorrido, la regla de antes: el que
-  // espera el sustento o el visto de Diseño todavía no le toca a Almacén.
+  // espera el sustento o el visto de Requerimientos todavía no le toca a Almacén.
   const suyo = (r: RequerimientoListado) => loTieneQuienAtiende(espera.get(r.id)?.espera, r, { recibe, despacha, compraDe }, perfil.area_id ?? null)
   const leToca = (r: RequerimientoListado) =>
     recorridos === null ? leTocaAtender(r, { recibe, despacha, compraDe }) && !frenoDelRq(r, metrado) : suyo(r)
@@ -389,7 +389,7 @@ function insumosPorComprar(
         .sort((a, b) => desde(a) - desde(b))
         .flatMap((r) =>
           r.lineas
-            // Lo que se pasa del metrado sin el visto de Diseño no va en una OC (la base lo rechaza).
+            // Lo que se pasa del metrado sin el visto de Requerimientos no va en una OC (la base lo rechaza).
             .filter((l) => l.en_stock !== null && l.en_stock < l.cantidad && (!l.orden_compra || l.compra_rechazada) && !frenaElRq(metrado.get(l.id)?.estado))
             .map((l) => ({
               id: l.id,
@@ -452,7 +452,7 @@ function Fila({
   grupo?: string
 }) {
   const estado = estadoDelRequerimiento(rq)
-  // Los insumos que se pasan del metrado sin el visto de Diseño.
+  // Los insumos que se pasan del metrado sin el visto de Requerimientos.
   const frenados = rq.lineas.filter((l) => frenaElRq(metrado.get(l.id)?.estado))
   // Por atender y frenado: la etapa y la insignia dicen quién lo tiene, no «Almacén revisa».
   const freno = frenoDelRq(rq, metrado)
@@ -580,12 +580,15 @@ function Fila({
         <AccionesDeFila>
           {recibe && freno && (
             <p className="max-w-xs basis-full text-xs text-texto-suave md:text-right" data-espera-metrado>
-              <span className={`font-medium ${freno.freno === 'DISENO' ? 'text-aviso' : 'text-peligro'}`}>
-                {freno.freno === 'DISENO' ? 'Espera el visto de Diseño.' : 'Espera el sustento de quien pidió.'}
+              <span className={`font-medium ${freno.freno === 'VISTO' ? 'text-aviso' : 'text-peligro'}`}>
+                {freno.freno === 'VISTO' ? 'Espera el visto de Requerimientos.' : 'Espera el sustento de quien pidió.'}
               </span>{' '}
               {freno.items.length === 1 ? `El insumo ${freno.items[0]} se pasa` : `Los insumos ${listaDeItems(freno.items)} se pasan`} del
-              metrado de Diseño. {queFaltaDelFreno(freno)}. Cuando Diseño {freno.items.length === 1 ? 'lo' : 'los'} autorice te llega el aviso; si
-              en cambio amplía el metrado, queda para revisar aquí.
+              metrado de Diseño
+              {freno.sinSustento.length === 0
+                ? ` y ya ${freno.items.length === 1 ? 'tiene' : 'tienen'} su sustento. Te llega el aviso cuando ${freno.items.length === 1 ? 'lo' : 'los'} autorice`
+                : `. ${queFaltaDelFreno(freno)}. Cuando Requerimientos ${freno.items.length === 1 ? 'lo' : 'los'} autorice te llega el aviso`}
+              ; si deja de pasarse, queda para revisar aquí.
             </p>
           )}
           {recibe && rq.estado === 'POR_ATENDER' && !freno && (

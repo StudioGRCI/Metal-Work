@@ -144,7 +144,7 @@ export const cookieDelMenu = (rol: string) => `mw-menu-${rol.toLowerCase()}`
  * El catálogo de módulos, agrupado por el área que los lleva y con las áreas en
  * el orden del circuito: Ventas cotiza → Gerencia aprueba → Diseño desglosa →
  * Requerimientos pide → Almacén revisa → Logística compra → el taller reporta →
- * Finanzas y RR. HH. pagan.
+ * Contabilidad registra, Tesorería cobra y paga, y RR. HH. arma las planillas.
  *
  * No es el menú de nadie en particular: cada puesto ve el suyo, en el orden de
  * su trabajo (`MENU_POR_PUESTO`, más abajo). Este catálogo completo, filtrado
@@ -243,7 +243,9 @@ export const NAVEGACION = [
         titulo: 'Gestión de materiales',
         ruta: '/diseno/materiales',
         icono: ListChecks,
-        permiso: 'diseno.codigos',
+        // La lista la carga el colaborador de Diseño, que es quien diseña (observaciones
+        // de Diseño, 2026-12-02): `diseno.materiales`. El supervisor la sigue viendo y corrigiendo.
+        permiso: ['diseno.codigos', 'diseno.materiales'],
         descripcion: 'Lo que lleva cada unidad según Diseño, contra lo comprado y lo salido del almacén',
         disponible: true,
       },
@@ -256,26 +258,15 @@ export const NAVEGACION = [
         disponible: true,
       },
       // Los DXF que Diseño genera para el corte en plasma: un acceso aparte,
-      // solo de Diseño, Maestranza y Producción (observaciones de Diseño,
-      // 2026-11-06). Los supervisores los bajan desde «Planos y etapas».
+      // solo de Diseño y Maestranza (observaciones de Diseño, 2026-11-06; desde
+      // el 2026-12-02 Producción ya no los ve). Maestranza los baja desde «Planos y etapas».
       {
         titulo: 'Archivos DXF',
         ruta: '/diseno/dxf',
         icono: FileArchive,
         permiso: 'diseno.codigos',
         lectura: 'diseno.ver_dxf',
-        descripcion: 'Los DXF de cada unidad para el corte, para Maestranza y Producción',
-        disponible: true,
-      },
-      // El visto de Diseño a lo que un RQ pide de más sobre el metrado del
-      // código (Almacén, 20/11/2026: ningún RQ sin sustento técnico).
-      {
-        titulo: 'Insumos por autorizar',
-        ruta: '/requerimientos/metrado',
-        icono: FileCheck2,
-        permiso: 'requerimientos.autorizar_metrado',
-        lectura: 'requerimientos.ver_metrado',
-        descripcion: 'Lo que un requerimiento pide de más sobre el metrado del código, con el sustento de quien lo pidió',
+        descripcion: 'Los DXF de cada unidad para el corte, para Maestranza',
         disponible: true,
       },
       // El catálogo chico del que Diseño elige al desglosar los materiales de
@@ -326,6 +317,20 @@ export const NAVEGACION = [
         icono: ClipboardList,
         permiso: ['requerimientos.emitir', 'requerimientos.administracion', 'requerimientos.area', 'requerimientos.ver'],
         descripcion: 'Lo que cada área necesita, con su número RQ, y por dónde va',
+        disponible: true,
+      },
+      // El visto a lo que un RQ pide de más sobre el metrado del código (Almacén,
+      // 20/11/2026: ningún RQ sin sustento técnico). Lo da Requerimientos desde
+      // la migración 20261203400000 (observación de Diseño: «le corresponde a
+      // Requerimientos asumir la responsabilidad de la cantidad de material que
+      // solicita»); Diseño y Gerencia la consultan con `requerimientos.ver_metrado`,
+      // el mismo permiso que acepta el `exigirPermiso` de la página.
+      {
+        titulo: 'Insumos por autorizar',
+        ruta: '/requerimientos/metrado',
+        icono: FileCheck2,
+        permiso: ['requerimientos.autorizar_metrado', 'requerimientos.ver_metrado'],
+        descripcion: 'Lo que un requerimiento pide de más sobre el metrado del código, con el sustento de quien lo pidió',
         disponible: true,
       },
       // El supervisor pide el material de cada unidad de su área desde la
@@ -588,7 +593,7 @@ export const NAVEGACION = [
   },
   // Los trabajos que se le encargan a una persona de fuera, por código interno:
   // Administración los registra y sube sus recibos por honorarios, que paga
-  // Tesorería (está en Finanzas, con su permiso).
+  // Tesorería (está en su grupo, con su permiso).
   {
     titulo: 'Administración',
     items: [
@@ -616,11 +621,11 @@ export const NAVEGACION = [
   },
   // La factura de venta cuelga del código interno (migración 20261015124000):
   // Contabilidad registra la factura de la cotización aprobada y Tesorería la
-  // cobra con su voucher. Tesorería trabaja en cuatro: Adquisiciones (todo lo
-  // comprado, por factura), Cuentas por cobrar, Cuentas por pagar y Pagos de
-  // servicio.
+  // cobra con su voucher. Desde el 2026-12-02 (Gerencia: «lo que tiene como
+  // finanzas, por contabilidad sus cosas y por tesorería las suyas») ya no hay
+  // un área «Finanzas»: son dos grupos, cada uno con lo que trabaja ese puesto.
   {
-    titulo: 'Finanzas',
+    titulo: 'Contabilidad',
     items: [
       { titulo: 'Facturación', ruta: '/contabilidad/facturacion', icono: ReceiptText, permiso: 'contabilidad.facturar', lectura: 'cotizaciones.ver_aprobadas', descripcion: 'Las cotizaciones aprobadas, por código interno: registrar su factura', disponible: true },
       // Contabilidad responde por la detracción de cada orden de servicio.
@@ -633,31 +638,6 @@ export const NAVEGACION = [
         disponible: true,
       },
       { titulo: 'Adquisiciones', ruta: '/adquisiciones', icono: Receipt, permiso: 'adquisiciones.ver', descripcion: 'Cada OC y OS de su RQ a su pago, con sus documentos; y cada factura con sus OC', disponible: true },
-      { titulo: 'Cuentas por cobrar', ruta: '/tesoreria/por-cobrar', icono: HandCoins, permiso: 'tesoreria.ver_documentos', descripcion: 'Las facturas de venta por código interno, cobradas con su voucher', disponible: true },
-      { titulo: 'Cuentas por pagar', ruta: '/tesoreria/por-pagar', icono: CreditCard, permiso: 'tesoreria.ver_documentos', descripcion: 'Las facturas de compra, al contado o a crédito, pagadas con su voucher', disponible: true },
-      { titulo: 'Pagos de servicio', ruta: '/tesoreria/pagos-de-servicio', icono: BanknoteArrowUp, permiso: ['tesoreria.pagar_servicios', 'tesoreria.ver_documentos'], descripcion: 'Las órdenes de servicio aprobadas, pagadas al proveedor con su voucher', disponible: true },
-      // La paga Tesorería; la arma RR. HH. (está también en su grupo, con su permiso).
-      { titulo: 'Planilla diaria', ruta: '/planilla-diaria', icono: Banknote, permiso: 'planilla_diaria.pagar', descripcion: 'Pagar a cada persona a su cuenta, con comprobante y boleta', disponible: true },
-      // Los sube Administración contra cada subcontrato; Contabilidad los consulta por la retención.
-      {
-        titulo: 'Recibos por honorarios',
-        ruta: '/tesoreria/recibos-por-honorarios',
-        icono: ScrollText,
-        permiso: ['subcontratos.pagar', 'subcontratos.ver'],
-        descripcion: 'Pagar los recibos de los subcontratos a la cuenta del subcontratista, con su voucher',
-        disponible: true,
-      },
-      // Donde termina cada pago y cada cobro: el saldo de cada cuenta día por día,
-      // con el cierre contra el estado de cuenta (migración 20261017200000).
-      {
-        titulo: 'Caja diaria',
-        ruta: '/tesoreria/caja-diaria',
-        icono: Landmark,
-        permiso: 'tesoreria.caja',
-        lectura: 'tesoreria.ver_caja',
-        descripcion: 'El saldo de cada cuenta día por día: ingresos, egresos y el cierre contra el estado de cuenta',
-        disponible: true,
-      },
       { titulo: 'Gastos del mes', ruta: '/costos/gastos-generales', icono: Wallet, permiso: ['costos.gastos_generales', 'costos.ver'], descripcion: 'Servicios del local y gastos de operación', disponible: true },
       // Lo que cada área gasta para trabajar y no carga a ninguna unidad (plan del
       // gasto operativo, entrega 2, migración 20261127190000): Gerencia y
@@ -681,6 +661,38 @@ export const NAVEGACION = [
         icono: TrendingUp,
         permiso: 'resultados.ver',
         descripcion: 'El ingreso y la ganancia de cada carrocería, y el total de Metal Work, por día, mes o año',
+        disponible: true,
+      },
+    ],
+  },
+  // Tesorería cobra y paga: lo que Contabilidad registra, ella lo mueve con su
+  // voucher, y la caja diaria es donde termina cada pago y cada cobro.
+  {
+    titulo: 'Tesorería',
+    items: [
+      { titulo: 'Cuentas por cobrar', ruta: '/tesoreria/por-cobrar', icono: HandCoins, permiso: 'tesoreria.ver_documentos', descripcion: 'Las facturas de venta por código interno, cobradas con su voucher', disponible: true },
+      { titulo: 'Cuentas por pagar', ruta: '/tesoreria/por-pagar', icono: CreditCard, permiso: 'tesoreria.ver_documentos', descripcion: 'Las facturas de compra, al contado o a crédito, pagadas con su voucher', disponible: true },
+      { titulo: 'Pagos de servicio', ruta: '/tesoreria/pagos-de-servicio', icono: BanknoteArrowUp, permiso: ['tesoreria.pagar_servicios', 'tesoreria.ver_documentos'], descripcion: 'Las órdenes de servicio aprobadas, pagadas al proveedor con su voucher', disponible: true },
+      // La paga Tesorería; la arma RR. HH. (está también en su grupo, con su permiso).
+      { titulo: 'Planilla diaria', ruta: '/planilla-diaria', icono: Banknote, permiso: 'planilla_diaria.pagar', descripcion: 'Pagar a cada persona a su cuenta, con comprobante y boleta', disponible: true },
+      // Los sube Administración contra cada subcontrato; Contabilidad los consulta por la retención.
+      {
+        titulo: 'Recibos por honorarios',
+        ruta: '/tesoreria/recibos-por-honorarios',
+        icono: ScrollText,
+        permiso: ['subcontratos.pagar', 'subcontratos.ver'],
+        descripcion: 'Pagar los recibos de los subcontratos a la cuenta del subcontratista, con su voucher',
+        disponible: true,
+      },
+      // Donde termina cada pago y cada cobro: el saldo de cada cuenta día por día,
+      // con el cierre contra el estado de cuenta (migración 20261017200000).
+      {
+        titulo: 'Caja diaria',
+        ruta: '/tesoreria/caja-diaria',
+        icono: Landmark,
+        permiso: 'tesoreria.caja',
+        lectura: 'tesoreria.ver_caja',
+        descripcion: 'El saldo de cada cuenta día por día: ingresos, egresos y el cierre contra el estado de cuenta',
         disponible: true,
       },
     ],
@@ -944,12 +956,16 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   // en Vehículos. Desde el 2026-10-20 consulta el stock de Almacén antes de
   // pedir (migración 20261020195000): primero en «Consultas» y, en el
   // teléfono, junto a sus RQ, en lugar del dashboard.
+  // Desde el 2026-12-03 da el visto a lo que un RQ pide de más sobre el metrado
+  // (migración 20261203400000): «Insumos por autorizar» va junto a sus RQ, y en
+  // el teléfono toma la pestaña del gasto por código, que es de consulta y
+  // sigue en «Más».
   REQUERIMIENTOS: {
     grupos: [
-      { titulo: 'Requerimientos', rutas: ['/requerimientos', '/vehiculos'] },
+      { titulo: 'Requerimientos', rutas: ['/requerimientos', '/requerimientos/metrado', '/vehiculos'] },
       { titulo: 'Consultas', rutas: ['/almacen/stock', '/requerimientos/gasto-por-codigo'] },
     ],
-    telefono: ['/requerimientos', '/almacen/stock', '/vehiculos', '/requerimientos/gasto-por-codigo'],
+    telefono: ['/requerimientos', '/requerimientos/metrado', '/almacen/stock', '/vehiculos'],
   },
   // Trabaja los RQ desde su bandeja de atención, no desde la lista de
   // Requerimientos, aunque `requerimientos.ver` le deje leerla. Sin la OT desde
@@ -1026,9 +1042,10 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       {
         titulo: 'Diseño e Ingeniería',
         consulta: true,
-        rutas: ['/seguimiento', '/requerimientos/metrado', '/materiales', '/diseno/informe-semanal', '/diseno/dxf'],
+        rutas: ['/seguimiento', '/materiales', '/diseno/informe-semanal', '/diseno/dxf'],
       },
-      { titulo: 'Requerimientos', consulta: true, rutas: ['/requerimientos', '/vehiculos', '/requerimientos/gasto-por-codigo'] },
+      // «Insumos por autorizar» va con Requerimientos, que da ese visto desde el 2026-12-03.
+      { titulo: 'Requerimientos', consulta: true, rutas: ['/requerimientos', '/requerimientos/metrado', '/vehiculos', '/requerimientos/gasto-por-codigo'] },
       {
         titulo: 'Almacén',
         consulta: true,
@@ -1055,20 +1072,27 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // Los trámites (plan «El puesto de Tramitador»), en consulta: aprueba su
       // anulación, y por eso le cuentan como suyos (`alInicio`).
       { titulo: 'Administración', consulta: true, rutas: ['/subcontratos', '/tramites'] },
+      // «Finanzas» se partió el 2026-12-02 (Gerencia): cada puesto con lo suyo.
+      // Gerencia los consulta, sin registrar. Gastos del mes y Gasto operativo van en
+      // Contabilidad aunque ese puesto no las abre (las lleva Administración): Gerencia
+      // las tenía en Finanzas y no son de Tesorería; lo confirma DKS en el PR.
+      // Con este grupo más el menú sumaba 32 px (682 de 635 a 760 px de alto); para
+      // que entre, la cabecera plegada mide 24 px con ratón (era 28; con el dedo, 44):
+      // queda en 642, por debajo de los 650 que ya medía en main.
       {
-        titulo: 'Finanzas',
+        titulo: 'Contabilidad',
+        consulta: true,
+        rutas: ['/adquisiciones', '/contabilidad/facturacion', '/tesoreria/tipo-de-cambio', '/costos/gastos-generales', '/gasto-operativo'],
+      },
+      {
+        titulo: 'Tesorería',
         consulta: true,
         rutas: [
-          '/adquisiciones',
-          '/contabilidad/facturacion',
           '/tesoreria/por-cobrar',
           '/tesoreria/por-pagar',
           '/tesoreria/pagos-de-servicio',
           '/tesoreria/recibos-por-honorarios',
           '/tesoreria/caja-diaria',
-          '/tesoreria/tipo-de-cambio',
-          '/costos/gastos-generales',
-          '/gasto-operativo',
         ],
       },
       {
@@ -1157,12 +1181,12 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   // área, la lista de materiales y las etapas, primero. Después la OT, que la
   // ve solo Diseño, y el informe de su equipo; luego los catálogos que
   // mantiene. La evaluación es de cada cierto tiempo: al final de su grupo.
-  // Desde el 2026-11-20, arriba lo que frena a Almacén: el visto a lo que un
-  // RQ pide de más sobre el metrado. En el teléfono le cede su pestaña las
-  // etapas, que se cargan en el escritorio; la OT se queda.
+  // Del 2026-11-20 al 2026-12-03 daba el visto a lo que un RQ pide de más sobre
+  // el metrado, arriba de todo. Ese visto pasó a Requerimientos (migración
+  // 20261203400000): Diseño lo consulta, en «Consultas», y las etapas vuelven
+  // a su pestaña del teléfono.
   DISENO: {
     grupos: [
-      { titulo: 'Por autorizar', rutas: ['/requerimientos/metrado'] },
       { titulo: 'Por código interno', rutas: ['/diseno/planos', '/diseno/materiales', '/diseno/etapas', '/diseno/dxf'] },
       // Al final, lo que Calidad le observa a la etapa de diseño (A.1): lo marca corregido.
       { titulo: 'Diseño e Ingeniería', rutas: ['/ordenes', '/diseno/informe-semanal', '/diseno/evaluaciones', '/calidad'] },
@@ -1172,9 +1196,9 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // El de materiales se sumó el 2026-11-26 (A.2): con las observaciones de
       // Calidad (A.1) el menú volvió a pasar de 760 px, y también es un catálogo.
       { titulo: 'Catálogos', pliegue: 'plegado', rutas: ['/materiales', '/carrocerias', '/unidades'] },
-      { titulo: 'Consultas', rutas: ['/requerimientos', '/clientes'] },
+      { titulo: 'Consultas', rutas: ['/requerimientos', '/requerimientos/metrado', '/clientes'] },
     ],
-    telefono: ['/requerimientos/metrado', '/diseno/planos', '/diseno/materiales', '/ordenes'],
+    telefono: ['/diseno/planos', '/diseno/materiales', '/diseno/etapas', '/ordenes'],
   },
   // Desde el 2026-11-06 (observaciones de Diseño): anota sus actividades del
   // día, revisa la OT y pide el material por requerimiento, mirando antes el
@@ -1182,7 +1206,10 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   DISENO_COLABORADOR: {
     grupos: [
       { titulo: 'Diseño e Ingeniería', rutas: ['/diseno/informe-semanal', '/ordenes', '/calidad'] },
-      { titulo: 'Material', rutas: ['/requerimientos', '/almacen/stock'] },
+      // Desde el 2026-12-02 (observaciones de Diseño): carga la lista de materiales de cada
+      // unidad —contra lo comprado y lo salido—, y consulta el catálogo para saber qué hay.
+      { titulo: 'Material', rutas: ['/diseno/materiales', '/requerimientos', '/almacen/stock'] },
+      { titulo: 'Consultas', consulta: true, pliegue: 'abierto', rutas: ['/materiales'] },
     ],
     telefono: ['/diseno/informe-semanal', '/ordenes', '/requerimientos', '/'],
   },
@@ -1283,6 +1310,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         // Después de sus RQ, lo que su área gastó para trabajar (gasto operativo, entrega 2).
         rutas: ['/reportes-diarios', '/planos', '/subcontratos/area', '/requerimientos/unidades', '/requerimientos', '/gasto-operativo', '/almacen/stock', '/calidad'],
       },
+      // Desde el 2026-12-02 consulta las OT (pedido del puesto de Producción), sin trabajar en ellas.
+      { titulo: 'Consultas', consulta: true, rutas: ['/ordenes'] },
     ],
     // En el teléfono, RQ abre la lista, que lleva la cifra de lo listo para
     // recoger; «Por unidad» es su primera pestaña.
@@ -1438,7 +1467,7 @@ export function menuDe(permisos: readonly string[], esAdmin: boolean, rolCodigo:
  * Los grupos del menú que son trabajo del puesto, sin lo que solo consulta
  * (salvo lo que su puesto pone en `alInicio`): «Tus módulos» del dashboard. A
  * Gerencia le quedan el dashboard, Códigos internos, lo que espera su visto y
- * las cuatro de Finanzas que ya tenía; las demás áreas que consulta siguen en
+ * las cuatro de Contabilidad y Tesorería que ya tenía; las demás áreas que consulta siguen en
  * la barra y en «Más».
  */
 export function modulosDelInicio(permisos: readonly string[], esAdmin: boolean, rolCodigo: string): GrupoNavegacion[] {

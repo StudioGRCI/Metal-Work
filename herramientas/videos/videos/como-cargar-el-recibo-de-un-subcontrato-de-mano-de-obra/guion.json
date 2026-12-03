@@ -1,0 +1,118 @@
+{
+  "id": "como-cargar-el-recibo-de-un-subcontrato-de-mano-de-obra",
+  "tarea": "Cómo cargar el recibo de un subcontrato de mano de obra",
+  "puesto": "Recursos Humanos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, Subcontratos, soldador, subcontrato, recibo por honorarios, Producción, Tesorería, Contabilidad, retención, bruto, neto, Subir recibo por honorarios, Registrar recibo, PDF.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Carga el recibo del soldador **y Tesorería ya lo tiene**",
+      "frases": ["Carga el recibo del soldador, y Tesorería ya lo tiene."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El recibo lo subía Administración", "El avance había que preguntarlo"],
+      "ahora": { "captura": "01-avance", "resalte": "fila", "puntos": ["El avance está en el subcontrato", "El recibo va directo a Tesorería"] },
+      "frases": [
+        "Antes, el recibo del soldador lo subía Administración, y su avance había que preguntarlo.",
+        "Ahora lo subes tú: el avance está en el subcontrato, y el recibo va directo a Tesorería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira el avance del área",
+      "tomas": [
+        { "captura": "01-avance", "resalte": "entrada" },
+        { "captura": "01-avance", "resalte": "avance", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Subcontratos.",
+        "En la lista ves el avance que reportó Producción."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el subcontrato",
+      "tomas": [
+        { "captura": "02-subcontrato", "resalte": "avance" },
+        { "captura": "02-subcontrato", "resalte": "subir", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Abre el subcontrato: ahí está el avance, con su fecha.",
+        "Si el recibo corresponde a ese avance, toca Subir recibo por honorarios."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Copia los datos del recibo",
+      "tomas": [
+        { "captura": "03-recibo", "resalte": ["numero", "concepto"] },
+        { "captura": "03-recibo", "resalte": "bruto", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Copia el número del recibo, y su concepto.",
+        "Y el total de honorarios, en bruto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La retención se calcula sola",
+      "tomas": [
+        { "captura": "04-retencion", "resalte": ["casilla", "cuentas"] }
+      ],
+      "frases": [
+        "Si el recibo lleva retención, la casilla ya viene marcada.",
+        "Y ves cuánto se retiene, y cuánto paga Tesorería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Adjunta el recibo",
+      "tomas": [
+        { "captura": "05-adjunto", "resalte": "adjunto" },
+        { "captura": "05-adjunto", "resalte": "registrar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Adjunta el PDF del recibo.",
+        "Y toca Registrar recibo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda por pagar",
+      "tomas": [
+        { "captura": "06-por-pagar", "resalte": "recibo" },
+        { "captura": "06-por-pagar", "resalte": "estado", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "El recibo queda en el subcontrato, por pagar.",
+        "Tesorería recibe el aviso, y Contabilidad ve su retención."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El recibo va junto a su avance", "Tesorería y Contabilidad ven lo mismo"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el recibo queda en su subcontrato, junto al avance.",
+        "Y Tesorería y Contabilidad ven lo mismo que tú, sin pasar papeles.",
+        "El sistema te guía; tú decides cuándo se carga."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Mira el avance del área", "Carga el recibo y su PDF", "Tesorería lo paga"],
+      "frases": [
+        "En resumen.",
+        "Uno: mira el avance que reportó el área.",
+        "Dos: carga el recibo, con su PDF.",
+        "Tres: Tesorería lo paga por su neto."
+      ]
+    }
+  ]
+}

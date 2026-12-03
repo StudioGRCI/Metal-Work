@@ -105,7 +105,7 @@ select set_config('prueba.req_linea', (select id::text from public.requerimiento
 -- aprueba con su rol antes de que Almacén la revise.
 select test.afirmar((select aprobacion_diseno = 'PROPUESTO' and decision_almacen = 'PENDIENTE'
  from public.requerimiento_material_detalles where id = current_setting('prueba.req_linea')::uuid),
- 'lo que pide el área espera el visto de Diseño; Almacén todavía no decide');
+ 'lo que pide el área espera el visto de Requerimientos; Almacén todavía no decide');
 select test.como_usuario(:'diseno_id');
 set local role authenticated;
 select public.resolver_propuesta_material(current_setting('prueba.req_linea')::uuid, true);

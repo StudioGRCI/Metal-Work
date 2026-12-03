@@ -175,7 +175,7 @@ export function NavegacionLista({
                 }
                 className={cn(
                   'flex w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold tracking-wide text-texto-suave transition-colors hover:bg-superficie-2 hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
-                  compacto ? 'min-h-7 pointer-coarse:min-h-11' : 'min-h-11',
+                  compacto ? 'min-h-6 pointer-coarse:min-h-11' : 'min-h-11',
                 )}
               >
                 <span className="min-w-0 flex-1">{grupo.titulo}</span>

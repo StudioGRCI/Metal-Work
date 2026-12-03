@@ -1,0 +1,193 @@
+{
+  "id": "como-registrar-una-inspeccion-de-calidad",
+  "tarea": "Cómo registrar una inspección de calidad",
+  "puesto": "Control de calidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Inspecciones de calidad, Registrar inspección, código interno, etapa, conforme, no conforme, por corregir, por revisar, Levantar, Volver a observar, Ensamblaje, Producción.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Lo no conforme llega al área, **con su foto**",
+      "frases": [
+        "Registra la inspección: lo no conforme le llega al área."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Lo observado se decía de palabra",
+        "No quedaba qué se revisó"
+      ],
+      "ahora": {
+        "captura": "06-registrada",
+        "resalte": "fila",
+        "puntos": [
+          "Cada inspección queda escrita",
+          "Lo no conforme llega al área"
+        ]
+      },
+      "frases": [
+        "Antes, lo observado se decía de palabra, y no quedaba qué se revisó.",
+        "Ahora cada inspección queda escrita, y lo no conforme le llega al área."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar inspección»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Inspecciones de calidad.",
+        "Toca Registrar inspección."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El código y la etapa",
+      "tomas": [
+        {
+          "captura": "02-codigo",
+          "resalte": [
+            "codigo",
+            "etapa"
+          ]
+        }
+      ],
+      "frases": [
+        "Elige el código interno, y la etapa que revisaste.",
+        "La etapa ya dice de qué área es el trabajo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Conforme o no conforme",
+      "tomas": [
+        {
+          "captura": "03-resultado",
+          "resalte": [
+            "conforme",
+            "noConforme"
+          ]
+        },
+        {
+          "captura": "04-observacion",
+          "resalte": "observacion",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-foto",
+          "resalte": [
+            "foto",
+            "enviar"
+          ],
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Marca el resultado: conforme, o no conforme.",
+        "Si es no conforme, escribe qué hay que corregir.",
+        "Pon una foto, para que el área lo encuentre, y registra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Le llega al área",
+      "tomas": [
+        {
+          "captura": "06-registrada",
+          "resalte": "fila"
+        }
+      ],
+      "frases": [
+        "La observación le llega al área, y queda por corregir.",
+        "No detiene la etapa siguiente: registra, y avisa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa la corrección",
+      "tomas": [
+        {
+          "captura": "07-por-revisar",
+          "resalte": "fila"
+        },
+        {
+          "captura": "08-correccion",
+          "resalte": "recorrido",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cuando el área la corrige, vuelve a ti: por revisar.",
+        "Ábrela, y mira qué corrigieron."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Levanta, o vuelve a observar",
+      "tomas": [
+        {
+          "captura": "08-levantar",
+          "resalte": [
+            "levantar",
+            "observarDeNuevo"
+          ]
+        },
+        {
+          "captura": "09-levantada",
+          "resalte": "estado",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si quedó bien, levántala. Si no, vuelve a observarla.",
+        "Levantada, la observación se cierra, y el área se entera."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El defecto se corrige en su etapa",
+        "Queda quién revisó, y cuándo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque el defecto se corrige en su etapa, y no llega al cliente.",
+        "Y se sabe quién revisó, y cuándo.",
+        "El sistema te guía; tú decides si está conforme."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Elige el código y la etapa",
+        "Marca el resultado, con foto",
+        "Levanta lo ya corregido"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: elige el código, y la etapa.",
+        "Dos: marca el resultado, con su foto.",
+        "Tres: levanta lo que ya se corrigió."
+      ]
+    }
+  ]
+}

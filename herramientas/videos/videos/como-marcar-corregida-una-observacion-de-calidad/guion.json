@@ -1,0 +1,170 @@
+{
+  "id": "como-marcar-corregida-una-observacion-de-calidad",
+  "tarea": "Cómo marcar corregida una observación de calidad",
+  "puesto": "Supervisor de área",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Observaciones de calidad, Calidad, no conforme, por corregir, por revisar, Marcar corregido, recorrido, etapa, Ensamblaje, Producción.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Corrige la observación y **avisa a Calidad**",
+      "frases": [
+        "Marca corregida la observación de Calidad, y deja la prueba en un minuto."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Las observaciones se decían de palabra",
+        "Nadie sabía si ya estaban corregidas"
+      ],
+      "ahora": {
+        "captura": "06-recorrido",
+        "resalte": "recorrido",
+        "puntos": [
+          "Cada observación con su estado",
+          "La corrección lleva nota o foto"
+        ]
+      },
+      "frases": [
+        "Antes, las observaciones se decían de palabra, y nadie sabía si ya estaban corregidas.",
+        "Ahora cada observación tiene su estado, y la corrección lleva nota o foto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Observaciones de calidad»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": [
+            "espera",
+            "fila"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Observaciones de calidad.",
+        "Arriba está lo que tu área tiene por corregir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee qué está no conforme",
+      "tomas": [
+        {
+          "captura": "02-observacion",
+          "resalte": "etapa"
+        },
+        {
+          "captura": "02-observacion",
+          "resalte": "hallazgo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Abre la observación: dice el código, y la etapa.",
+        "Y ahí está lo que Calidad encontró no conforme."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Marcar corregido»",
+      "tomas": [
+        {
+          "captura": "02-observacion",
+          "resalte": "marcar"
+        },
+        {
+          "captura": "03-nota",
+          "resalte": "nota",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-foto",
+          "resalte": [
+            "foto",
+            "enviar"
+          ],
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cuando tu gente lo corrija en el taller, toca Marcar corregido.",
+        "Cuenta qué se corrigió.",
+        "O pon una foto de cómo quedó: con una foto basta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Le llega a Calidad",
+      "tomas": [
+        {
+          "captura": "05-corregida",
+          "resalte": [
+            "llego",
+            "estado"
+          ]
+        }
+      ],
+      "frases": [
+        "La observación pasa a Por revisar, y a Calidad le llega el aviso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El recorrido queda escrito",
+      "tomas": [
+        {
+          "captura": "06-recorrido",
+          "resalte": "recorrido"
+        }
+      ],
+      "frases": [
+        "Abajo queda el recorrido: quién observó, quién corrigió, y cuándo.",
+        "Si Calidad no queda conforme, la observación vuelve a tu área."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El defecto no llega al cliente",
+        "Queda la prueba de la corrección"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque un defecto corregido a tiempo no llega al cliente.",
+        "Y queda la prueba de que se corrigió.",
+        "El sistema te guía; tú decides cuándo está corregido."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Revisa lo que hay por corregir",
+        "Corrígelo en el taller",
+        "Márcalo con nota o foto"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa lo que hay por corregir.",
+        "Dos: corrígelo en el taller.",
+        "Tres: márcalo corregido, con nota o foto."
+      ]
+    }
+  ]
+}

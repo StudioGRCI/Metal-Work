@@ -1,0 +1,131 @@
+{
+  "id": "como-registrar-a-una-persona-nueva",
+  "tarea": "Cómo registrar a una persona nueva",
+  "puesto": "RR. HH.",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Personal, Recursos Humanos, portería, planilla de taller, planilla administrativa, DNI, cargo, área, horario, banco, cuenta, remuneración, costo, Registrar persona.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Registra a cada persona **una sola vez**",
+      "frases": ["Registra a cada persona una sola vez, y todo el sistema ya la conoce."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Los datos estaban en varias hojas", "Portería no sabía su horario"],
+      "ahora": { "captura": "07-lista", "resalte": "fila", "puntos": ["Una sola ficha por persona", "Portería y la planilla la usan"] },
+      "frases": [
+        "Antes, los datos de cada persona estaban en varias hojas, y portería no sabía su horario.",
+        "Ahora hay una sola ficha, y portería y la planilla trabajan con ella."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Personal»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "registrar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Personal.",
+        "Toca Registrar persona."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Llena sus datos",
+      "tomas": [
+        { "captura": "02-persona", "resalte": ["nombres", "dni"] },
+        { "captura": "02-persona", "resalte": ["cargo", "ingreso"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe sus nombres, sus apellidos y su DNI.",
+        "Pon su cargo, y el primer día que trabajó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige su área y su planilla",
+      "tomas": [
+        { "captura": "03-planilla", "resalte": ["area", "planilla"] }
+      ],
+      "frases": [
+        "Elige su área y su planilla.",
+        "La planilla manda: de taller, si va en el reporte diario; administrativa, si es de oficina."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon su horario",
+      "tomas": [
+        { "captura": "04-horario", "resalte": ["entrada", "salida"] },
+        { "captura": "04-horario", "resalte": "horario", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Pon su hora de entrada y su hora de salida.",
+        "Con ese horario, portería sabe si llega tarde."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Dónde se le paga",
+      "tomas": [
+        { "captura": "05-pago", "resalte": ["banco", "cuenta"] },
+        { "captura": "05-pago", "resalte": "pago", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe el banco y la cuenta donde se le paga.",
+        "Tesorería la verá solo cuando pague su planilla."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lo que gana y lo que cuesta",
+      "tomas": [
+        { "captura": "06-sueldo", "resalte": ["gana", "cuesta"] },
+        { "captura": "06-sueldo", "resalte": "guardar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Pon lo que gana al mes, y lo que le cuesta a la empresa.",
+        "Con lo primero se le paga; con lo segundo se costean sus horas.",
+        "Y toca Registrar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en el personal",
+      "tomas": [
+        { "captura": "07-lista", "resalte": ["nombre", "estado"] },
+        { "captura": "07-lista", "resalte": "fila", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La persona queda activa en el personal.",
+        "Desde hoy, portería ya puede marcar su ingreso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["De la ficha sale todo lo demás", "Un dato se corrige en un solo lugar"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque de esta ficha salen la asistencia, la planilla y el costo de cada unidad.",
+        "Y un dato mal puesto se corrige en un solo lugar.",
+        "El sistema te guía; tú decides los datos de cada persona."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Datos, área y planilla", "Horario y cuenta", "Lo que gana y lo que cuesta"],
+      "frases": [
+        "En resumen.",
+        "Uno: sus datos, su área y su planilla.",
+        "Dos: su horario y su cuenta.",
+        "Tres: lo que gana y lo que cuesta."
+      ]
+    }
+  ]
+}

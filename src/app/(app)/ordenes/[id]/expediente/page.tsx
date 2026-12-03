@@ -40,7 +40,7 @@ import {
 } from '@/lib/dominio/expediente'
 import { CODIGO_SIN_AVANCE, codigoDeCosteoDeLaOt, enlaceCodigo, faltanteDelCosto } from '@/lib/dominio/codigos-internos'
 import { nombreDeUnidad } from '@/lib/dominio/unidades'
-import { cantidad, fecha, fechaHora, fechaLarga, hora, hoyLima, moneda, porcentajeYMonto, numero, porcentaje } from '@/lib/format'
+import { cantidad, fecha, fechaHora, fechaLarga, hora, hoyLima, moneda, porcentajeYMonto, numero, porcentaje, precioUnitario } from '@/lib/format'
 import { cierraElCostoDeLaOt, exigirPermiso, puede } from '@/lib/sesion'
 import { cn, esUuid } from '@/lib/utils'
 
@@ -1001,7 +1001,7 @@ function DetalleDelCosto({ lineas }: { lineas: LineaCosto[] }) {
                     )}
                     {g.clave.startsWith('MATERIALES') && (
                       <TD className="tabular hidden text-right whitespace-nowrap sm:table-cell">
-                        {l.precio_unitario === null || !l.moneda ? '—' : moneda(l.precio_unitario, l.moneda as 'PEN' | 'USD')}
+                        {l.precio_unitario === null || !l.moneda ? '—' : precioUnitario(l.precio_unitario, l.moneda as 'PEN' | 'USD')}
                       </TD>
                     )}
                     <TD className="tabular text-right font-medium whitespace-nowrap">

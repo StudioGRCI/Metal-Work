@@ -64,6 +64,7 @@ export default async function PaginaPlanos({ params, searchParams }: {
         : puede(perfil, ['codigos_internos.seguimiento', 'codigos_internos.area'])
           ? enlaceSeguimientoCodigo(codigo, 'planos')
           : null
+  const esSupervision = perfil.rol.codigo === 'SUPERVISOR'
   return <>
     <CabeceraDeOrden orden={orden} perfil={perfil} vista="planos" secciones={secciones}
       contadores={toca.contadores} cotizacionPdf={cotizacionPdf} />
@@ -73,8 +74,9 @@ export default async function PaginaPlanos({ params, searchParams }: {
           codigoInterno={codigo} enlaceDelCodigo={enlaceDelCodigo}
           versiones={versiones.map(v => ({ ...v,
             puedeRevisarDiseno: abierta && v.revision_diseno === 'PENDIENTE' && v.creado_por !== perfil.id && puede(perfil, 'diseno.planos'),
-            puedeRevisar: abierta && v.revision_diseno === 'APROBADO' && v.estado === 'POR_REVISAR' && v.creado_por !== perfil.id && puedeHojaDeArea(perfil, v.area_id) && puede(perfil, 'produccion.actividades'),
-            puedeRecibir: v.vigente && v.estado === 'APROBADO' && puedeHojaDeArea(perfil, v.area_id) && puede(perfil, 'produccion.actividades'),
+            // La Supervisión de área consulta la OT: recibir y revisar planos lo hace desde «Planos y etapas».
+            puedeRevisar: !esSupervision && abierta && v.revision_diseno === 'APROBADO' && v.estado === 'POR_REVISAR' && v.creado_por !== perfil.id && puedeHojaDeArea(perfil, v.area_id) && puede(perfil, 'produccion.actividades'),
+            puedeRecibir: !esSupervision && v.vigente && v.estado === 'APROBADO' && puedeHojaDeArea(perfil, v.area_id) && puede(perfil, 'produccion.actividades'),
           }))}
           catalogos={catalogos} planoSeleccionado={query.plano}
           etapas={etapas.filter(e => e.etapa_id).map(e => ({

@@ -22,7 +22,7 @@ function llegada(grupo: DxfDeCodigo[]) {
  * Los DXF de un código para el corte (migración 20261106100000): qué traen, el
  * archivo para descargarlo con su nombre y cuándo se subió. Los que Diseño
  * subió juntos van bajo una sola descripción. Diseño pone en `acciones` el
- * botón para quitarlo; Maestranza y Producción solo los descargan. Diseño
+ * botón para quitarlo; Maestranza solo los descarga. Diseño
  * pasa `lecturas`: quién subió cada envío y si cada área leyó su aviso.
  */
 export function ListaDxf({
@@ -34,7 +34,7 @@ export function ListaDxf({
   archivos: DxfDeCodigo[]
   acciones?: (d: DxfDeCodigo) => ReactNode
   accionesDeEnvio?: (grupo: DxfDeCodigo[]) => ReactNode
-  /** Solo para Diseño: por envío, quién lo subió y si Maestranza y Producción leyeron su aviso. */
+  /** Solo para Diseño: por envío, quién lo subió y si Maestranza leyó su aviso. */
   lecturas?: Map<string, QuienSubioYQuienLeyo>
 }) {
   return (
