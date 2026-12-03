@@ -3,8 +3,9 @@
 -- dueño y dejaba ver todas las OC a quien tiene compras.crear: Administración
 -- veía las OC de requerimiento que la política le esconde. Lo mismo la bandeja
 -- de aprobación (compras_para_aprobar, documentos_por_aprobar) y los plazos y
--- el recorrido de las OC (migración 20261203610000); quien aprueba sigue viendo
--- todo lo que espera.
+-- el recorrido de las OC, lo devuelto al proveedor y los recojos (migraciones
+-- 20261203610000 y 20261203620000); quien aprueba y el conductor siguen viendo
+-- lo suyo.
 --
 -- Cada paso con la cuenta del puesto (nunca como ADMIN) y `set local role
 -- authenticated`. Termina en rollback.
@@ -91,6 +92,14 @@ begin
 end $$;
 set local session_replication_role = origin;
 
+-- Las referencias de las OC de este check entre los ids que se le pasan, sin leer la tabla.
+create or replace function pg_temp.nombres(p_ids uuid[]) returns text language sql as $$
+  select string_agg(t.k, ',' order by t.k)
+    from (values ('QA544-d1', current_setting('prueba.d1')::uuid), ('QA544-r1', current_setting('prueba.r1')::uuid),
+                 ('QA544-r2', current_setting('prueba.r2')::uuid)) as t(k, id)
+   where t.id = any (p_ids);
+$$;
+
 -- ------------------------------------- La lista dice lo mismo que la política
 -- Para cada puesto que entra a la lista: las OC de este check que le da la lista
 -- son exactamente las que le deja leer la tabla.
@@ -119,18 +128,14 @@ begin
       from public.compras_para_aprobar() where id = any (v_ids);
     select string_agg(referencia, ',' order by referencia) into v_documentos
       from public.documentos_por_aprobar() where tipo = 'OC' and id = any (v_ids);
-    select string_agg(c.referencia, ',' order by c.referencia) into v_plazos
-      from public.plazos_de_compras(v_ids) p join public.ordenes_compra_materiales c on c.id = p.documento;
-    select string_agg(c.referencia, ',' order by c.referencia) into v_recorrido
-      from (select distinct documento from public.recorrido_de_ordenes_compra(v_ids)) x
-      join public.ordenes_compra_materiales c on c.id = x.documento;
+    -- Lo que dan por id se nombra con pg_temp.nombres, no uniendo con la tabla:
+    -- su RLS escondería justo lo que se quiere ver.
+    select pg_temp.nombres(array(select p.documento from public.plazos_de_compras(v_ids) p)) into v_plazos;
+    select pg_temp.nombres(array(select x.documento from public.recorrido_de_ordenes_compra(v_ids) x)) into v_recorrido;
     -- «Devuelto al proveedor» lo piden Almacén (almacen.ver) y quien compra (compras.crear).
     v_devueltas := null;
     if public.tiene_permiso('almacen.ver') or public.tiene_permiso('compras.crear') then
-      select string_agg(c.referencia, ',' order by c.referencia) into v_devueltas
-        from public.ordenes_compra_materiales c
-       where c.id = any (v_ids)
-         and c.id in (select orden_compra_id from public.devoluciones_por_reponer());
+      select pg_temp.nombres(array(select x.orden_compra_id from public.devoluciones_por_reponer() x)) into v_devueltas;
     end if;
     reset role;
     perform test.afirmar(v_lista is not distinct from v_tabla,
@@ -222,6 +227,16 @@ begin
   reset role;
   perform test.afirmar(v_ve = 'QA544-d1',
     format('Administración ve en los recojos solo la directa (vio %s)', coalesce(v_ve, 'nada')));
+  perform test.como_usuario(current_setting('prueba.administracion')::uuid);
+  set local role authenticated;
+  -- Por id, no uniendo con la tabla: su RLS escondería lo que se quiere ver.
+  select string_agg(k, ',' order by k) into v_ve
+    from (values ('QA544-d1', current_setting('prueba.d1')::uuid), ('QA544-r1', current_setting('prueba.r1')::uuid),
+                 ('QA544-r2', current_setting('prueba.r2')::uuid)) as t(k, id)
+   where t.id in (select x.id from public.datos_de_recojo() x);
+  reset role;
+  perform test.afirmar(v_ve = 'QA544-d1',
+    format('y en los datos del recojo, solo la directa (vio %s; migración 20261203620000)', coalesce(v_ve, 'nada')));
 
   perform test.como_usuario(v_conductor);
   set local role authenticated;
@@ -232,6 +247,13 @@ begin
   reset role;
   perform test.afirmar(v_ve = 'QA544-d1,QA544-r1,QA544-r2',
     format('el conductor sigue viendo todo lo que tiene que recoger (vio %s)', coalesce(v_ve, 'nada')));
+  perform test.como_usuario(v_conductor);
+  set local role authenticated;
+  perform test.afirmar((select count(*) from public.datos_de_recojo() x
+                         where x.id in (current_setting('prueba.d1')::uuid, current_setting('prueba.r1')::uuid,
+                                        current_setting('prueba.r2')::uuid)) = 3,
+    'y sus datos de recojo, de las tres');
+  reset role;
 end $$;
 
 rollback;
