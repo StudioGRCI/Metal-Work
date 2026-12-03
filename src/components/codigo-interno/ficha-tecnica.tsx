@@ -6,8 +6,9 @@ import { fechaHora, tamanoArchivo } from '@/lib/format'
 
 /**
  * La ficha técnica de una unidad para quien la consulta sin abrir la OT
- * (migración 20261203300000): el Tramitador en su trámite y los supervisores de
- * Acabados y de Producción en «Planos y etapas». Parte por parte, cada archivo
+ * (migración 20261203300000): el Tramitador en su trámite, los supervisores de
+ * Acabados y de Producción en «Planos y etapas» y la Gerencia de Producción en
+ * «Seguimiento por código». Parte por parte, cada archivo
  * se abre en otra pestaña. Solo lectura: la adjunta y la quita Diseño, desde el
  * código interno.
  */

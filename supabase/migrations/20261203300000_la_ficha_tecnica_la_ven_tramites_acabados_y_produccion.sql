@@ -8,13 +8,21 @@
 -- le llegaba a nadie de los dos.
 --
 -- StudioGRCI lo decidió el 2026-12-03: la ven, en solo lectura, el Tramitador y
--- los supervisores de Acabados y de Producción. Solo la ficha: ni el PDF de la
--- OT ni nada más de la orden.
+-- los supervisores de Acabados y de Producción; y, preguntado el mismo día si
+-- «producción» era también su gerencia, respondió «Sí, también la Gerencia»: la
+-- Gerencia de Producción. Solo la ficha: ni el PDF de la OT ni nada más de la
+-- orden.
 --
+--   0. El permiso `diseno.ver_ficha_tecnica`, de solo consulta, para la
+--      Gerencia de Producción. Sigue cada código en «Seguimiento por código»
+--      con `codigos_internos.seguimiento`, pero ese permiso lo tienen también
+--      Almacén y la Supervisión general, a quienes nadie les dio la ficha: por
+--      eso va uno propio, como `diseno.ver_dxf` con los DXF.
 --   1. `puede_ver_ficha_tecnica()`: quién ve la ficha. Los que ya la veían por
---      abrir la OT (`ordenes.ver`), el Tramitador (`tramites.gestionar`) y el
+--      abrir la OT (`ordenes.ver`), el Tramitador (`tramites.gestionar`), el
 --      supervisor de Acabados o de Producción (`codigos_internos.area` con su
---      área, como `puede_ver_dxf`). El de Maestranza no.
+--      área, como `puede_ver_dxf`) y quien tiene `diseno.ver_ficha_tecnica`.
+--      El de Maestranza no.
 --   2. Una política más de lectura en `ot_adjuntos`, solo para las filas de la
 --      ficha (`tipo = 'FICHA_VEHICULO'`) de una OT que no está anulada
 --      (`puede_ver_ficha_de_orden`: estos puestos no leen `ordenes_trabajo`, y
@@ -25,8 +33,8 @@
 --      ve), así que no hace falta otra política allá. La fila trae el id de la
 --      orden y de quien la subió, pero nada de la orden: la OT sigue sin leerse.
 --   3. `ficha_tecnica_de_unidades(unidades, códigos, orden)`: los archivos de
---      la ficha de cada unidad, por parte. El Tramitador y el supervisor no
---      leen `ordenes_trabajo`, así que no pueden ir de la unidad o del código a
+--      la ficha de cada unidad, por parte. Estos puestos no leen
+--      `ordenes_trabajo`, así que no pueden ir de la unidad o del código a
 --      su OT: lo hace la función, sin devolver nada de la orden. Da la ficha de
 --      una sola OT no anulada, porque las partes de dos OT no se suman:
 --        * si se pide una orden (el trámite nace de una OT) y esa OT tiene
@@ -37,8 +45,21 @@
 --      `de_la_orden` dice si la ficha es de la orden pedida, para que la
 --      pantalla avise cuando es de otra OT de la misma unidad.
 --
--- No crea permisos ni toca quién adjunta o quita: eso sigue siendo de Diseño.
--- Idempotente.
+-- No toca quién adjunta o quita: eso sigue siendo de Diseño. Idempotente.
+
+-- ============================================================================
+-- 0. El permiso de solo consulta, y a quién se le da
+-- ============================================================================
+insert into public.permisos (codigo, modulo, descripcion) values
+  ('diseno.ver_ficha_tecnica', 'Diseño',
+   'Consultar, sin adjuntar ni quitar, la ficha técnica de la unidad: las medidas generales y las vistas que Diseño adjunta a la OT')
+on conflict (codigo) do update set modulo = excluded.modulo, descripcion = excluded.descripcion;
+
+insert into public.roles_permisos (rol_id, permiso_codigo)
+select r.id, 'diseno.ver_ficha_tecnica'
+  from public.roles r
+ where r.codigo = 'GERENTE_PRODUCCION'
+on conflict do nothing;
 
 -- ============================================================================
 -- 1. Quién ve la ficha técnica
@@ -62,6 +83,8 @@ as $$
       or (public.tiene_permiso('codigos_internos.area')
           and (public.puede_hoja_de_area((select a.id from public.areas a where a.codigo = 'ACB'))
                or public.puede_hoja_de_area((select a.id from public.areas a where a.codigo = 'PRD'))))
+      -- La Gerencia de Producción, que sigue cada código sin abrir la OT.
+      or public.tiene_permiso('diseno.ver_ficha_tecnica')
     ),
     false);
 $$;
@@ -70,7 +93,7 @@ revoke all on function public.puede_ver_ficha_tecnica() from public, anon;
 grant execute on function public.puede_ver_ficha_tecnica() to authenticated, service_role;
 
 comment on function public.puede_ver_ficha_tecnica() is
-  'Quién ve la ficha técnica de la unidad (medidas generales y vistas): quien abre la OT, el Tramitador y los supervisores de Acabados y de Producción. Migración 20261203300000.';
+  'Quién ve la ficha técnica de la unidad (medidas generales y vistas): quien abre la OT, el Tramitador, los supervisores de Acabados y de Producción y quien tiene diseno.ver_ficha_tecnica (la Gerencia de Producción). Migración 20261203300000.';
 
 -- ============================================================================
 -- 2. Las filas de la ficha, y con ellas su archivo
@@ -110,7 +133,7 @@ begin
 end $$;
 
 comment on policy ver_ficha_tecnica_ot_adjuntos on public.ot_adjuntos is
-  'La ficha técnica de la unidad la leen también el Tramitador y los supervisores de Acabados y de Producción, que no abren la OT. Solo esas filas y solo de una OT que no está anulada: el PDF de la orden sigue en ver_ot_adjuntos.';
+  'La ficha técnica de la unidad la leen también el Tramitador, los supervisores de Acabados y de Producción y la Gerencia de Producción, que no abren la OT. Solo esas filas y solo de una OT que no está anulada: el PDF de la orden sigue en ver_ot_adjuntos.';
 
 -- ============================================================================
 -- 3. La ficha de cada unidad, sin pasar por la orden
@@ -178,4 +201,4 @@ revoke all on function public.ficha_tecnica_de_unidades(uuid[], text[], uuid) fr
 grant execute on function public.ficha_tecnica_de_unidades(uuid[], text[], uuid) to authenticated, service_role;
 
 comment on function public.ficha_tecnica_de_unidades(uuid[], text[], uuid) is
-  'Los archivos de la ficha técnica (medidas generales y vistas) de cada unidad, por su id o por su código interno, para quien no abre la OT: el Tramitador y los supervisores de Acabados y de Producción. De una sola OT no anulada: la pedida si tiene ficha; si no, la de más partes y, entre iguales, la más nueva. No devuelve nada de la orden. Migración 20261203300000.';
+  'Los archivos de la ficha técnica (medidas generales y vistas) de cada unidad, por su id o por su código interno, para quien no abre la OT: el Tramitador, los supervisores de Acabados y de Producción y la Gerencia de Producción. De una sola OT no anulada: la pedida si tiene ficha; si no, la de más partes y, entre iguales, la más nueva. No devuelve nada de la orden. Migración 20261203300000.';

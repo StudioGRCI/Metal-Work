@@ -11,6 +11,7 @@ import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { VistaEtapas, VistaMateriales, VistaPlanos } from '../../codigos-internos/detalle/vistas-diseno'
 
+import { VistaFichaTecnica } from './vista-ficha-tecnica'
 import { VistaVerificacion } from './vista-verificacion'
 
 export const metadata = { title: 'Código interno · Seguimiento' }
@@ -26,6 +27,11 @@ export const metadata = { title: 'Código interno · Seguimiento' }
  * La Supervisión de Producción y la de Maestranza ven además «Verificación»:
  * los pasos de la ficha de la unidad, donde dan su V°B° (2026-11-29). Es
  * lo único de la ficha que les toca, y no les abre la OT.
+ *
+ * Con los planos va la ficha técnica de la unidad (medidas generales y vistas),
+ * para quien la base deja verla: la Gerencia de Producción, que sigue el código
+ * sin abrir la OT (2026-12-03), y quienes ya la veían. A Almacén y a la
+ * Supervisión general no les sale.
  */
 export default async function PaginaSeguimientoDeCodigo({ searchParams }: PageProps<'/seguimiento/codigo'>) {
   const perfil = await exigirPermiso(['codigos_internos.seguimiento', 'codigos_internos.area'])
@@ -101,7 +107,11 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
           ) : vista === 'materiales' ? (
             <VistaMateriales codigo={codigo} />
           ) : vista === 'planos' ? (
-            <VistaPlanos codigo={codigo} />
+            <>
+              <VistaPlanos codigo={codigo} />
+              {/* La ficha es de una unidad: PLANTA, TODOS LOS ACTIVOS y OFICINA no la llevan. */}
+              {esUnidadDeDiseno(codigo) && <VistaFichaTecnica codigo={codigo} />}
+            </>
           ) : (
             <VistaEtapas codigo={codigo} />
           )}

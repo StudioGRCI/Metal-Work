@@ -11,8 +11,9 @@ import { createClient } from '@/lib/supabase/server'
  * pantalla: el Tramitador y el supervisor la dejan abierta toda la mañana, y un
  * enlace de hace diez minutos ya no abriría. Quién lo abre lo deciden la
  * política de `ot_adjuntos` y la de su archivo (`puede_ver_ficha_tecnica`,
- * migración 20261203300000): quien abre la OT, el Tramitador y los supervisores
- * de Acabados y de Producción. Solo la ficha: el PDF de la orden no sale por aquí.
+ * migración 20261203300000): quien abre la OT, el Tramitador, los supervisores
+ * de Acabados y de Producción y la Gerencia de Producción. Solo la ficha: el PDF
+ * de la orden no sale por aquí.
  */
 const escapar = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c)
 

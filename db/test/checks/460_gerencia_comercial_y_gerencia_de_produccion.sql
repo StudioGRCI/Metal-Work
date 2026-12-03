@@ -26,13 +26,16 @@ select test.afirmar(
 -- registra Ventas (plan «Las demás áreas», A.2, aprobado por DKS el 2026-11-26).
 -- Gerencia Comercial consulta además, como Ventas, los trámites de las unidades
 -- de los clientes (plan «El puesto de Tramitador», entrega 1, 2026-11-26).
+-- Gerencia de Producción consulta además la ficha técnica de la unidad, sin
+-- adjuntarla ni quitarla (migración 20261203300000, StudioGRCI el 2026-12-03).
 select test.afirmar(not exists (
     select 1 from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
      where r.codigo in ('GERENTE_COMERCIAL', 'GERENTE_PRODUCCION')
        and rp.permiso_codigo not in ('clientes.ver', 'cotizaciones.ver_pdf_comercial', 'ordenes.listar', 'ordenes.ver',
                                      'reporte_diario.ver', 'reporte_diario.validar_gerencia',
                                      'codigos_internos.seguimiento', 'produccion.ver', 'rrhh.tiempos_entrega')
-       and not (r.codigo = 'GERENTE_COMERCIAL' and rp.permiso_codigo in ('garantias.registrar', 'tramites.ver_de_unidades'))),
+       and not (r.codigo = 'GERENTE_COMERCIAL' and rp.permiso_codigo in ('garantias.registrar', 'tramites.ver_de_unidades'))
+       and not (r.codigo = 'GERENTE_PRODUCCION' and rp.permiso_codigo = 'diseno.ver_ficha_tecnica')),
   'los dos puestos solo consultan, salvo el visto de Gerencia al reporte y el reclamo de garantía de Ventas');
 
 -- La cotización es de Ventas, como en el uso real: con una propia, el RLS deja

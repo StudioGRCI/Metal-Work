@@ -1,14 +1,17 @@
--- La ficha técnica la ven el Tramitador y los supervisores de Acabados y de
--- Producción (migración 20261203300000, decisión de StudioGRCI del 2026-12-03).
+-- La ficha técnica la ven el Tramitador, los supervisores de Acabados y de
+-- Producción y la Gerencia de Producción (migración 20261203300000, decisiones
+-- de StudioGRCI del 2026-12-03).
 --
 -- Con la cuenta de cada puesto y `set local role authenticated`, nunca como ADMIN:
---   * el Tramitador y los supervisores de Acabados y de Producción leen las
---     medidas y las vistas de la unidad, por su id y por su código interno, y
---     pueden abrir su archivo en Storage;
+--   * el Tramitador, los supervisores de Acabados y de Producción y la
+--     Gerencia de Producción (`diseno.ver_ficha_tecnica`) leen las medidas y
+--     las vistas de la unidad, por su id y por su código interno, y pueden
+--     abrir su archivo en Storage;
 --   * no ven nada más de la orden: ni la OT, ni su PDF, ni el archivo del PDF;
 --   * no adjuntan ni quitan: eso sigue siendo de Diseño;
 --   * el supervisor de Maestranza y Almacén no ven la ficha, ni por la función,
---     ni por la tabla, ni por Storage;
+--     ni por la tabla, ni por Storage; Almacén sigue los códigos con el mismo
+--     permiso que la Gerencia de Producción, y ese permiso no la da;
 --   * Diseño, que ya la veía por abrir la OT, la sigue viendo;
 --   * un supervisor sin área y una cuenta dada de baja tampoco;
 --   * con dos OT en la unidad sale la ficha de una sola: la completa; si las dos
@@ -34,6 +37,7 @@ select test.crear_usuario('Mario', 'Maestranza', 'maestranza542@demo.pe', 'SUPER
 select test.crear_usuario('Alan', 'Almacén', 'almacen542@demo.pe', 'ALMACENERO', :'sede_id') as almacen_id \gset
 select test.crear_usuario('Saúl', 'Sin área', 'sinarea542@demo.pe', 'SUPERVISOR', :'sede_id') as sin_area_id \gset
 select test.crear_usuario('Berta', 'De baja', 'baja542@demo.pe', 'TRAMITADOR', :'sede_id') as baja_id \gset
+select test.crear_usuario('Gema', 'Gerencia de Producción', 'gerprod542@demo.pe', 'GERENTE_PRODUCCION', :'sede_id') as gerprod_id \gset
 select test.como_usuario(:'admin_id');
 update public.usuarios set area_id = (select id from public.areas where codigo = 'ACB') where id = :'acabados_id';
 update public.usuarios set area_id = (select id from public.areas where codigo = 'PRD') where id = :'produccion_id';
@@ -42,6 +46,7 @@ update public.usuarios set activo = false where id = :'baja_id';
 select set_config('prueba.diseno', :'diseno_id', true);
 select set_config('prueba.admin', :'admin_id', true);
 select set_config('prueba.tramitador', :'tramitador_id', true);
+select set_config('prueba.gerprod', :'gerprod_id', true);
 
 insert into public.clientes (tipo_documento, numero_documento, razon_social)
 values ('RUC', '20990000542', 'QA CLIENTE 542') returning id as cliente_id \gset
@@ -181,6 +186,29 @@ delete from public.ot_adjuntos where orden_id = current_setting('prueba.orden'):
 select test.afirmar(pg_temp.filas(true) = 4, 'y no la quita');
 reset role;
 
+-- ============================================ 4b. La Gerencia de Producción
+select test.afirmar(
+  (select array_agg(r.codigo order by r.codigo) = array['GERENTE_PRODUCCION']
+     from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
+    where rp.permiso_codigo = 'diseno.ver_ficha_tecnica'),
+  'el permiso de consultar la ficha lo tiene la Gerencia de Producción y nadie más');
+select test.como_usuario(:'gerprod_id');
+set local role authenticated;
+select test.afirmar(public.puede_ver_ficha_tecnica() and pg_temp.partes_del_codigo('CHK542_A_26/42') = 'MV',
+  'la Gerencia de Producción ve las medidas y las vistas, por el código');
+select test.afirmar(pg_temp.filas(true) = 4 and pg_temp.filas(false) = 0, 'lee las filas de la ficha y no la del PDF de la orden');
+select test.afirmar(pg_temp.lee_archivo('medidas') and pg_temp.lee_archivo('vistas') and not pg_temp.lee_archivo('pdf'),
+  'puede abrir los archivos de la ficha y no el PDF de la orden');
+select test.afirmar((select count(*) = 0 from public.ordenes_trabajo where id = current_setting('prueba.orden')::uuid), 'la OT sigue sin verla');
+select test.debe_fallar(
+  format($q$insert into public.ot_adjuntos (orden_id, tipo, parte, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+            values (%L, 'FICHA_VEHICULO', 'MEDIDAS', 'ajena.pdf', %L, 'application/pdf', 10, %L)$q$,
+         current_setting('prueba.orden'), current_setting('prueba.ajena'), current_setting('prueba.gerprod')),
+  'la Gerencia de Producción no adjunta la ficha: la consulta', 'row-level security');
+delete from public.ot_adjuntos where orden_id = current_setting('prueba.orden')::uuid and tipo = 'FICHA_VEHICULO';
+select test.afirmar(pg_temp.filas(true) = 4, 'y no la quita');
+reset role;
+
 -- ============================================ 5. A quien no se le dio, no le llega
 select test.como_usuario(:'maestranza_id');
 set local role authenticated;
@@ -190,7 +218,7 @@ select test.afirmar(not pg_temp.lee_archivo('medidas') and not pg_temp.lee_archi
 reset role;
 select test.como_usuario(:'almacen_id');
 set local role authenticated;
-select test.afirmar(pg_temp.partes() = '' and pg_temp.filas(true) = 0 and not pg_temp.lee_archivo('medidas'), 'Almacén tampoco: ni la función, ni la tabla, ni el archivo');
+select test.afirmar(pg_temp.partes() = '' and pg_temp.filas(true) = 0 and not pg_temp.lee_archivo('medidas'), 'Almacén tampoco, aunque sigue los códigos como la Gerencia de Producción: ni la función, ni la tabla, ni el archivo');
 reset role;
 select test.como_usuario(:'sin_area_id');
 set local role authenticated;
