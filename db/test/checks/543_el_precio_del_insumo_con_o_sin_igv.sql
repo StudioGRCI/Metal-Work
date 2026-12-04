@@ -597,7 +597,7 @@ set local role authenticated;
 select public.emitir_compra_directa(pg_temp.id('oc11'), pg_temp.id('proveedor'), 'COT-543-oc11', 'Planchas para el almacén',
   jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('plancha'), 'cantidad', 2, 'precio', 25, 'con_igv', true)),
   pg_temp.hoy() + 3, 'CONTADO', 0, 'PEN', true, 'PLANTA');
-select test.afirmar(public.factura_registrada_de_la_compra(pg_temp.id('oc2')) is null,
+select test.afirmar(public.factura_de_la_compra_en_contabilidad(pg_temp.id('oc2')) is null,
   'sin factura registrada, «Corregir» no traba el comprobante');
 reset role;
 select pg_temp.como('gerente');
@@ -612,6 +612,21 @@ insert into public.adquisiciones (id, tipo, proveedor, numero_documento, fecha_e
 values (pg_temp.id('adq'), 'FACTURA_COMPRA', 'PROVEEDOR DE PRUEBA 543', 'F543-1001', pg_temp.hoy(), pg_temp.hoy(), 'PEN',
         current_setting('prueba.total_adq')::numeric, 'CONTADO', pg_temp.id('oc2'));
 insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id) values (pg_temp.id('adq'), pg_temp.id('oc11'));
+reset role;
+-- Todavía en borrador (así queda si el PDF no sube) ya cuenta: al completarlo
+-- quedaría registrada sobre una OC sin factura, con el IGV como costo.
+select set_config('prueba.c16', gen_random_uuid()::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select test.afirmar(public.factura_de_la_compra_en_contabilidad(pg_temp.id('oc2')) = 'F543-1001',
+  'con la factura de Contabilidad en borrador, «Corregir» ya traba el comprobante');
+select pg_temp.justificante('oc2', 'c16');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor entrega boleta y no factura', '%s', 'boleta.pdf', '{"con_factura": false}'::jsonb)$q$,
+    pg_temp.id('c16'), pg_temp.id('oc2'), current_setting('prueba.oc2') || '/' || current_setting('prueba.c16') || '.pdf'),
+  'y la OC no pasa a boleta con la factura en borrador', 'Contabilidad ya tiene la factura F543-1001');
+reset role;
+select pg_temp.como('contabilidad');
+set local role authenticated;
 insert into storage.objects (bucket_id, name, owner_id, metadata)
 values ('comprobantes-financieros', 'adquisiciones/' || current_setting('prueba.adq') || '/comprobante.pdf', current_setting('prueba.contabilidad'),
         '{"mimetype": "application/pdf", "size": 3072}');
@@ -622,17 +637,17 @@ select test.afirmar(public.compra_con_factura_registrada(pg_temp.id('oc2')) and 
   'la factura de Contabilidad quedó registrada para las dos OC');
 select pg_temp.como('comprador');
 set local role authenticated;
-select test.afirmar(public.factura_registrada_de_la_compra(pg_temp.id('oc2')) = 'F543-1001'
-                    and public.factura_registrada_de_la_compra(pg_temp.id('oc11')) = 'F543-1001',
+select test.afirmar(public.factura_de_la_compra_en_contabilidad(pg_temp.id('oc2')) = 'F543-1001'
+                    and public.factura_de_la_compra_en_contabilidad(pg_temp.id('oc11')) = 'F543-1001',
   'Logística sabe que las dos tienen su factura registrada, para trabar «Sin factura» en «Corregir»');
 select pg_temp.justificante('oc2', 'c14');
 select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor entrega boleta y no factura', '%s', 'boleta.pdf', '{"con_factura": false}'::jsonb)$q$,
     pg_temp.id('c14'), pg_temp.id('oc2'), current_setting('prueba.oc2') || '/' || current_setting('prueba.c14') || '.pdf'),
-  'la OC con su factura registrada en Adquisiciones no pasa a boleta', 'ya tiene registrada su factura F543-1001');
+  'la OC con su factura registrada en Adquisiciones no pasa a boleta', 'Contabilidad ya tiene la factura F543-1001');
 select pg_temp.justificante('oc11', 'c15');
 select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor entrega boleta y no factura', '%s', 'boleta.pdf', '{"con_factura": false}'::jsonb)$q$,
     pg_temp.id('c15'), pg_temp.id('oc11'), current_setting('prueba.oc11') || '/' || current_setting('prueba.c15') || '.pdf'),
-  'ni la otra OC que cubre la misma factura', 'ya tiene registrada su factura F543-1001');
+  'ni la otra OC que cubre la misma factura', 'Contabilidad ya tiene la factura F543-1001');
 reset role;
 select test.afirmar(
   (select bool_and(c.con_factura) from public.ordenes_compra_materiales c where c.id in (pg_temp.id('oc2'), pg_temp.id('oc11')))
@@ -640,7 +655,7 @@ select test.afirmar(
   'las dos siguen con factura y el kardex con el precio sin IGV');
 select pg_temp.como('almacenero');
 set local role authenticated;
-select test.debe_fallar(format($q$select public.factura_registrada_de_la_compra('%s')$q$, pg_temp.id('oc2')),
+select test.debe_fallar(format($q$select public.factura_de_la_compra_en_contabilidad('%s')$q$, pg_temp.id('oc2')),
   'quien no corrige compras no pregunta por la factura', 'compras.crear');
 reset role;
 

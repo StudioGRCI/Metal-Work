@@ -467,11 +467,38 @@ try {
         const comprobante = v.locator('[id^="corregir-factura-"]')
         const trabado = await hasta(() => comprobante.isDisabled(), Boolean, 10000).catch(() => false)
         const dice = await v
-          .getByText(`Contabilidad ya registró su factura ${numeroFactura}: ya no pasa a sin factura.`, { exact: false })
+          .getByText(`Contabilidad ya tiene la factura ${numeroFactura}: ya no pasa a sin factura.`, { exact: false })
           .waitFor({ timeout: 10000 })
           .then(() => true, () => false)
         await captura(v, 'corregir-con-factura-registrada-1440.png').catch(() => {})
         comprobar(trabado && dice, `[Corregir] con la factura ya registrada por Contabilidad, «Sin factura» queda trabado y dice por qué (trabado ${trabado}, dice ${dice})`)
+        // Y si alguien destraba el selector a mano y envía, la base lo rechaza y no cambia nada.
+        await comprobante.evaluate((x) => { x.disabled = false })
+        await comprobante.selectOption('false')
+        await v.locator(`[id^="correccion-motivo-"]`).fill('El proveedor entrega boleta y no factura.')
+        await v.locator(`[id^="correccion-justificante-"]`).setInputFiles({
+          name: `boleta-${SUFIJO}.pdf`,
+          mimeType: 'application/pdf',
+          buffer: Buffer.from(`%PDF-1.4\n% ${SUFIJO}\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n`),
+        })
+        await v.getByRole('button', { name: 'Corregir', exact: true }).click()
+        const rechazo = await v
+          .getByRole('alert')
+          .filter({ hasText: `Contabilidad ya tiene la factura ${numeroFactura}` })
+          .waitFor({ timeout: 20000 })
+          .then(() => true, () => false)
+        const [quedo] = await consulta(
+          `select c.con_factura, m.precio_unitario::text as kardex
+             from ordenes_compra_materiales c
+             join orden_compra_material_detalles d on d.orden_compra_id = c.id
+             join movimientos_materiales m on m.orden_compra_detalle_id = d.id
+            where c.id = $1 and m.id = $2`,
+          [oc.id, ingreso],
+        )
+        comprobar(
+          rechazo && quedo?.con_factura === true && quedo?.kardex === '21.1864406780',
+          `[Corregir] enviada a la fuerza a «Sin factura», la base la rechaza con el número de la factura y nada cambia (rechazo ${rechazo}, ${JSON.stringify(quedo)})`,
+        )
         await pagina.keyboard.press('Escape')
         await pagina.locator(VENTANA).waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
       } finally {

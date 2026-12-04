@@ -256,8 +256,8 @@ export type LineaParaCorregir = {
 /** Lo que la corrección lee de la OC al abrirse. */
 export type DatosParaCorregir = {
   lineas: LineaParaCorregir[]
-  /** El número de la factura que Contabilidad ya registró: con ella la OC ya no pasa a sin factura. */
-  facturaRegistrada: string | null
+  /** El número de la factura que Contabilidad ya tiene, registrada o en borrador: con ella la OC ya no pasa a sin factura. */
+  facturaEnContabilidad: string | null
 }
 
 /** Las líneas de la OC, para corregir su cantidad o su precio. Las lee quien ve compras. */
@@ -268,7 +268,7 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Dato
   if (!v.success) return { ok: false, error: 'No se reconoció la compra. Vuelve a cargar la pantalla.' }
   const supabase = await createClient()
   // Logística no lee el kardex ni Adquisiciones: qué líneas ya entraron y si
-  // Contabilidad ya registró la factura se lo dice la base (20261203520000).
+  // Contabilidad ya tiene la factura se lo dice la base (20261203520000).
   const [{ data, error }, entraron, factura] = await Promise.all([
     supabase
       .from('orden_compra_material_detalles')
@@ -277,7 +277,7 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Dato
       .order('creado_en')
       .order('id'),
     supabase.rpc('lineas_de_la_compra_que_entraron', { p_compra: v.data }),
-    supabase.rpc('factura_registrada_de_la_compra', { p_compra: v.data }),
+    supabase.rpc('factura_de_la_compra_en_contabilidad', { p_compra: v.data }),
   ])
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (entraron.error) return { ok: false, error: mensajeDeError(entraron.error) }
@@ -286,7 +286,7 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Dato
   return {
     ok: true,
     datos: {
-      facturaRegistrada: factura.data ?? null,
+      facturaEnContabilidad: factura.data ?? null,
       lineas: (data ?? []).map((d) => ({
         detalle_id: d.id,
         material: d.material?.descripcion ?? 'Material',

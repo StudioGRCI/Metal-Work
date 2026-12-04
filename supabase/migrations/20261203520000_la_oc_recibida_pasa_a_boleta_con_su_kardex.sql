@@ -57,11 +57,13 @@
 --     su historial y le llega el nuevo al que le toca. Sin eso, tras una ida y
 --     vuelta Tesorería tenía «págale sin eso» y Contabilidad «espera la nota de
 --     crédito» por lo mismo, y lo devuelto se podía descontar dos veces.
---   * La OC cuya factura ya registró Contabilidad (con su propio PDF, o una
---     factura de varias OC) no pasa a «sin factura»: la factura sigue
---     registrada y el IGV se recupera con ella. `corregir_orden_compra` solo
---     mira el anexo de la propia OC, así que la traba va aquí, y la pantalla lo
---     sabe por `factura_registrada_de_la_compra`.
+--   * La OC cuya factura ya tiene Contabilidad, registrada o en borrador (con
+--     su propio PDF, o una factura de varias OC), no pasa a «sin factura»: la
+--     factura queda y el IGV se recupera con ella. Con el borrador también,
+--     porque al completarlo quedaría registrada sobre una OC sin factura.
+--     `corregir_orden_compra` solo mira el anexo de la propia OC, así que la
+--     traba va aquí, y la pantalla lo sabe por
+--     `factura_de_la_compra_en_contabilidad`.
 --   * El despacho que congeló el precio de lo que volvió del taller, y no el
 --     del ingreso de la OC, no se mueve.
 --
@@ -98,17 +100,23 @@ declare
   v_m0     numeric;
   v_m1     numeric;
   v_retirados boolean := false;
+  v_factura   text;
 begin
   if old.con_factura is not distinct from new.con_factura then
     return null;
   end if;
   v_nombre := public.nombre_de_oc(new.numero, new.referencia);
-  -- Con su factura registrada en Adquisiciones el IGV se recupera: no pasa a
-  -- boleta. `corregir_orden_compra` solo mira el anexo de la propia OC, y la
-  -- factura que Contabilidad registra con su PDF, o la de varias OC, no lo es.
-  if not new.con_factura and public.compra_con_factura_registrada(new.id) then
-    raise exception 'La % ya tiene registrada su factura %: ya no pasa a sin factura. Si el proveedor la cambió por una boleta, avísale a Contabilidad.',
-      v_nombre, public.factura_registrada_de_la_compra_sin_permiso(new.id) using errcode = 'check_violation';
+  -- Con su factura en Contabilidad, registrada o en borrador, el IGV se
+  -- recupera: no pasa a boleta. `corregir_orden_compra` solo mira el anexo de
+  -- la propia OC, y la factura que Contabilidad registra con su PDF, o la de
+  -- varias OC, no lo es. El borrador cuenta: al completarlo quedaría
+  -- registrado sobre una OC sin factura, con el IGV como costo en el kardex.
+  if not new.con_factura then
+    v_factura := public.factura_de_la_compra_en_contabilidad_sin_permiso(new.id);
+    if v_factura is not null then
+      raise exception 'Contabilidad ya tiene la factura % de la %: ya no pasa a sin factura. Si el proveedor la cambió por una boleta, avísale a Contabilidad.',
+        v_factura, v_nombre using errcode = 'check_violation';
+    end if;
   end if;
   select coalesce(sum(d.cantidad * coalesce(d.precio_unitario, 0)), 0) into v_antes
     from public.orden_compra_material_detalles d where d.orden_compra_id = new.id;
@@ -209,7 +217,7 @@ begin
        and not public.devolucion_reembolsada(m.id)
      order by m.registrado_en, m.id
   loop
-    if not v_retirados and not public.compra_con_factura_registrada(new.id) then
+    if not v_retirados then
       -- El aviso de antes era para el otro lado, o es el mismo que va a salir
       -- de nuevo: el que no se leyó se da por leído, y queda en el historial.
       update public.notificaciones
@@ -221,9 +229,9 @@ begin
                        or titulo like 'Devuelto al proveedor: %')));
       v_retirados := true;
     end if;
-    if public.compra_con_factura_registrada(new.id) then
-      null;  -- Con una factura registrada la nota ya se esperaba, y se sigue esperando.
-    elsif new.con_factura then
+    -- A boleta no llega la OC con su factura en Contabilidad (la traba de
+    -- arriba): sin factura, lo devuelto lo pide Tesorería.
+    if new.con_factura then
       perform public.avisar_a_permiso('adquisiciones.registrar', 'Espera la nota de crédito: ' || v_nombre,
         v_dev.texto || ' Registra su nota de crédito contra la factura.', '/adquisiciones?vista=facturas#notas-credito',
         'ordenes_compra_materiales', new.id);
@@ -259,32 +267,41 @@ revoke all on function public.fn_compra_sin_factura_precio_final() from public, 
 comment on function public.fn_compra_sin_factura_precio_final() is
   'Al cambiar si la OC va con factura, lo que ya entró al almacén conserva lo que se paga: la línea, su ingreso, el despacho que congeló su precio y su devolución al proveedor pasan al precio nuevo; lo devuelto sin reposición se le pide a quien toca, y la OC aprobada sigue aprobada (migración 20261203520000).';
 
--- El número de la factura registrada de la OC, para decirlo al rechazar el
--- paso a boleta. Interna, como `compra_con_factura_registrada`.
-create or replace function public.factura_registrada_de_la_compra_sin_permiso(p_compra uuid)
+-- El número de la factura que Contabilidad tiene de la OC, registrada (la
+-- misma cuenta de `compra_con_factura_registrada`) o en borrador, para decirlo
+-- al rechazar el paso a boleta. Interna.
+create or replace function public.factura_de_la_compra_en_contabilidad_sin_permiso(p_compra uuid)
  returns text
  language sql
  stable
  security definer
  set search_path to 'public'
 as $function$
-  select a.numero_documento
-    from public.facturas_de_la_compra(p_compra) f
-    join public.adquisiciones a on a.id = f.adquisicion_id
-   where a.tipo not in ('RECIBO_HONORARIOS', 'OTRO')
-   order by a.numero_documento
+  select x.numero
+    from (select a.numero_documento as numero, 1 as orden
+            from public.facturas_de_la_compra(p_compra) f
+            join public.adquisiciones a on a.id = f.adquisicion_id
+           where a.tipo not in ('RECIBO_HONORARIOS', 'OTRO')
+          union all
+          select a.numero_documento, 2
+            from public.adquisiciones a
+           where a.estado = 'BORRADOR' and a.tipo not in ('RECIBO_HONORARIOS', 'OTRO')
+             and (a.orden_compra_id = p_compra
+                  or exists (select 1 from public.adquisiciones_ordenes_compra l
+                              where l.adquisicion_id = a.id and l.orden_compra_id = p_compra and l.quitada_en is null))) x
+   order by x.orden, x.numero
    limit 1;
 $function$;
 
-revoke all on function public.factura_registrada_de_la_compra_sin_permiso(uuid) from public, anon, authenticated;
+revoke all on function public.factura_de_la_compra_en_contabilidad_sin_permiso(uuid) from public, anon, authenticated;
 
-comment on function public.factura_registrada_de_la_compra_sin_permiso(uuid) is
-  'El número de una factura registrada de la OC (la misma cuenta de `compra_con_factura_registrada`), o nada. La llama la base, no la gente (migración 20261203520000).';
+comment on function public.factura_de_la_compra_en_contabilidad_sin_permiso(uuid) is
+  'El número de la factura que Contabilidad tiene de la OC, registrada (la misma cuenta de `compra_con_factura_registrada`) o en borrador, o nada. La llama la base, no la gente (migración 20261203520000).';
 
--- «Corregir» traba «Sin factura» si Contabilidad ya registró la factura de la
--- OC: Logística no lee Adquisiciones (`adquisiciones.ver`), así que se lo dice
+-- «Corregir» traba «Sin factura» si Contabilidad ya tiene la factura de la
+-- OC, registrada o en borrador: Logística no lee Adquisiciones (`adquisiciones.ver`), así que se lo dice
 -- la base, solo el número y de la OC que la política le deja ver.
-create or replace function public.factura_registrada_de_la_compra(p_compra uuid)
+create or replace function public.factura_de_la_compra_en_contabilidad(p_compra uuid)
  returns text
  language plpgsql
  stable
@@ -297,15 +314,15 @@ begin
                   where c.id = p_compra and public.puede_ver_compra(c.requerimiento_id)) then
     return null;
   end if;
-  return public.factura_registrada_de_la_compra_sin_permiso(p_compra);
+  return public.factura_de_la_compra_en_contabilidad_sin_permiso(p_compra);
 end;
 $function$;
 
-revoke all on function public.factura_registrada_de_la_compra(uuid) from public, anon;
-grant execute on function public.factura_registrada_de_la_compra(uuid) to authenticated;
+revoke all on function public.factura_de_la_compra_en_contabilidad(uuid) from public, anon;
+grant execute on function public.factura_de_la_compra_en_contabilidad(uuid) to authenticated;
 
-comment on function public.factura_registrada_de_la_compra(uuid) is
-  'El número de la factura que Contabilidad ya registró para la OC, o nada: con ella la OC ya no pasa a sin factura, y «Corregir» lo dice antes. La lee quien corrige compras (compras.crear) (migración 20261203520000).';
+comment on function public.factura_de_la_compra_en_contabilidad(uuid) is
+  'El número de la factura que Contabilidad ya tiene de la OC, registrada o en borrador, o nada: con ella la OC ya no pasa a sin factura, y «Corregir» lo dice antes. La lee quien corrige compras (compras.crear) (migración 20261203520000).';
 
 -- Qué líneas de la OC ya entraron al almacén: «Corregir» las traba y dice qué
 -- precio les va a quedar si cambia el comprobante. Logística no lee el kardex

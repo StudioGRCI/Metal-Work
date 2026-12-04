@@ -62,7 +62,7 @@ export function AccionesCompra({
     setCorrigiendo(true)
     setLineas(null)
     const r = await lineasDeLaCompra(id).catch((e: unknown) => ({ ok: false as const, error: motivoDelFallo(e, 'No se pudieron leer las líneas. Vuelve a abrir la corrección.') }))
-    setLineas(r.ok ? (r.datos ?? { lineas: [], facturaRegistrada: null }) : r.error)
+    setLineas(r.ok ? (r.datos ?? { lineas: [], facturaEnContabilidad: null }) : r.error)
   }
   // El documento lleva un identificador fijo: un reintento no lo duplica. La
   // ventana desmonta el formulario al cerrarse, así que se guarda aquí, y cambia
@@ -204,9 +204,9 @@ function CorregirCompra({
     { corrige: true },
   )
   const lista: LineaParaCorregir[] = lineas !== null && typeof lineas === 'object' ? lineas.lineas : []
-  // Con la factura ya registrada por Contabilidad, el IGV se recupera con ella:
-  // la OC ya no pasa a sin factura (`fn_compra_sin_factura_precio_final`).
-  const facturaRegistrada = lineas !== null && typeof lineas === 'object' && conFactura ? lineas.facturaRegistrada : null
+  // Con la factura ya en Contabilidad, registrada o en borrador, el IGV se
+  // recupera con ella: la OC ya no pasa a sin factura (`fn_compra_sin_factura_precio_final`).
+  const facturaEnContabilidad = lineas !== null && typeof lineas === 'object' && conFactura ? lineas.facturaEnContabilidad : null
   // Lo que entró al almacén ya no se corrige aquí: si cambia el comprobante, la
   // base lo pasa sola y lo que se paga no cambia (`fn_compra_sin_factura_precio_final`,
   // migración 20261203520000). Aquí se dice antes de enviar.
@@ -310,8 +310,8 @@ function CorregirCompra({
         ayuda={
           tieneComprobante
             ? 'El comprobante ya está adjunto: esto ya no se cambia.'
-            : facturaRegistrada
-              ? `Contabilidad ya registró su factura ${facturaRegistrada}: ya no pasa a sin factura. Si el proveedor la cambió por una boleta, avísale a Contabilidad.`
+            : facturaEnContabilidad
+              ? `Contabilidad ya tiene la factura ${facturaEnContabilidad}: ya no pasa a sin factura. Si el proveedor la cambió por una boleta, avísale a Contabilidad.`
               : comprobantePedido(factura).pide
         }
         ayudaEnIcono={false}
@@ -320,7 +320,7 @@ function CorregirCompra({
           id={`corregir-factura-${id}`}
           value={factura ? 'true' : 'false'}
           onChange={(e) => setFactura(e.target.value === 'true')}
-          disabled={tieneComprobante || facturaRegistrada !== null}
+          disabled={tieneComprobante || facturaEnContabilidad !== null}
         >
           <option value="true">Con factura</option>
           <option value="false">Sin factura</option>

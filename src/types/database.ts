@@ -18239,6 +18239,18 @@ export type Database = {
         }
         Returns: boolean
       }
+      factura_de_la_compra_en_contabilidad: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: string
+      }
+      factura_de_la_compra_en_contabilidad_sin_permiso: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: string
+      }
       factura_del_anexo: {
         Args: {
           p_documento: string | null
@@ -18255,18 +18267,6 @@ export type Database = {
           moneda: string | null
           alcanza: boolean | null
         }[]
-      }
-      factura_registrada_de_la_compra: {
-        Args: {
-          p_compra: string | null
-        }
-        Returns: string
-      }
-      factura_registrada_de_la_compra_sin_permiso: {
-        Args: {
-          p_compra: string | null
-        }
-        Returns: string
       }
       facturacion_en_espera: {
         Args: {
