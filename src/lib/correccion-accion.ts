@@ -31,7 +31,8 @@ export function datosDeCorreccion(
   { conJustificante = true }: { conJustificante?: boolean } = {},
 ): { ok: true; datos: DatosDeCorreccion } | { ok: false; error: string } {
   // La OC se corrige con su motivo (Logística, 2026-12-04): la ruta va vacía y la base la toma como «sin justificante».
-  if (!conJustificante) {
+  // Si llega una (una pestaña de antes del despliegue que sí lo subió), se anota como siempre y no queda suelto.
+  if (!conJustificante && !dato(formulario, 'justificante_ruta')) {
     const r = SIN_JUSTIFICANTE.safeParse({ correccion_id: dato(formulario, 'correccion_id'), motivo: dato(formulario, 'motivo') })
     return r.success
       ? { ok: true, datos: { ...r.data, justificante_ruta: '', justificante_nombre: '' } }

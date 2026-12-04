@@ -324,7 +324,7 @@ const CAMBIOS_OC = z.object({
 })
 
 /**
- * Corrige la OC con su motivo y su justificante: si viene con factura, su código
+ * Corrige la OC con su motivo (sin justificante desde el 2026-12-04): si viene con factura, su código
  * interno, y la cantidad o el precio de las líneas que todavía no entraron al
  * almacén. Mismo permiso que `corregir_orden_compra` en la base; si el precio
  * sube, la aprobación de Gerencia se vuelve a pedir sola.
@@ -354,5 +354,5 @@ export async function corregirCompra(_previo: unknown, formulario: FormData): Pr
 
   refrescar()
   revalidatePath('/adquisiciones')
-  return { ok: true, mensaje: 'Compra corregida, con su justificante.' }
+  return { ok: true, mensaje: 'Compra corregida.' }
 }

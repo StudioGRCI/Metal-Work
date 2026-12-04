@@ -56,6 +56,9 @@ begin
 end
 $$;
 
+comment on table public.correcciones is
+  'Cada corrección de un RQ, una OC o una factura de compra: motivo, antes y después, quién, cuándo y su justificante (la OC, desde la 20261204100000, sin él). No se edita ni se borra.';
+
 create or replace function public.registrar_correccion(p_id uuid, p_documento text, p_documento_id uuid, p_numero text, p_motivo text, p_ruta text, p_nombre text, p_antes jsonb, p_despues jsonb)
  returns void
  language plpgsql
