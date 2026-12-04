@@ -200,8 +200,14 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
                     entrega no se mueve sola: si la pasa, se dice aquí, donde
                     Administración la cambia (migración 20261204800000). */}
                 {terminoDelCodigo==='no-se-pudo-leer'&&!ESTADOS_CERRADOS.includes(orden.estado)&&<p className="mt-1 max-w-64 text-xs text-aviso" data-termino-del-codigo="">No se pudo leer cuándo termina el código. Vuelve a cargar la página.</p>}
-                {terminoDelCodigo&&terminoDelCodigo!=='no-se-pudo-leer'&&!ESTADOS_CERRADOS.includes(orden.estado)&&<p className={terminoDelCodigo.dias_pasa_entrega!==null?'mt-1 max-w-64 text-xs text-peligro':'mt-1 max-w-64 text-xs text-texto-suave'} data-termino-del-codigo={terminoDelCodigo.termino} data-pasa-la-entrega={terminoDelCodigo.dias_pasa_entrega??''}>
-                  El código termina el <span className="tabular font-medium">{fecha(terminoDelCodigo.termino)}</span>{terminoDelCodigo.dias_pasa_entrega!==null?<>: {pasaLaEntregaEnPalabras(terminoDelCodigo.dias_pasa_entrega)}{puede(perfil,'ordenes.editar')&&<>. <Link href={`/ordenes/${orden.id}#editar-ot`} className="font-medium text-acento hover:underline" data-ir-a-editar-ot>Cámbiala en «Editar OT»</Link></>}</>:null}
+                {/* Ámbar, como el semáforo del tablero (DKS: «Por vencer»). Terminado,
+                    en pasado; con su fecha ya pasada y sin terminar, «debía»; con
+                    etapas sin fecha, puede ser después. */}
+                {terminoDelCodigo&&terminoDelCodigo!=='no-se-pudo-leer'&&!ESTADOS_CERRADOS.includes(orden.estado)&&<p className={terminoDelCodigo.dias_pasa_entrega!==null?'mt-1 max-w-64 text-xs text-aviso':'mt-1 max-w-64 text-xs text-texto-suave'} data-termino-del-codigo={terminoDelCodigo.termino} data-pasa-la-entrega={terminoDelCodigo.dias_pasa_entrega??''}>
+                  {terminoDelCodigo.terminado?'El código terminó el ':terminoDelCodigo.termino<hoyLima()?'El código debía terminar el ':'El código termina el '}<span className="tabular font-medium">{fecha(terminoDelCodigo.termino)}</span>
+                  {terminoDelCodigo.dias_pasa_entrega!==null?<>: {pasaLaEntregaEnPalabras(terminoDelCodigo.dias_pasa_entrega)}</>:null}
+                  {terminoDelCodigo.etapas_sin_fecha>0&&!terminoDelCodigo.terminado?<>{terminoDelCodigo.dias_pasa_entrega!==null?', o más':', o después'}: {terminoDelCodigo.etapas_sin_fecha===1?'1 etapa sigue':`${terminoDelCodigo.etapas_sin_fecha} etapas siguen`} sin fecha</>:null}
+                  {terminoDelCodigo.dias_pasa_entrega!==null&&puede(perfil,'ordenes.editar')?<>. <Link href={`/ordenes/${orden.id}#editar-ot`} className="font-medium text-acento hover:underline" data-ir-a-editar-ot>Cámbiala en «Editar OT»</Link></>:null}
                 </p>}
               </div>
             </div>

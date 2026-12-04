@@ -16,7 +16,7 @@
  *      termina el código y por cuánto pasa la entrega, en el monitor y en el
  *      teléfono.
  *
- * Trabaja sobre AMP_V3_OT de la demostración (su OT 0012-2026): al empezar
+ * Trabaja sobre AMP_V3_OT (si la demostración no trae su OT, la crea): al empezar
  * quita sus etapas (no se borran) y siembra Ensamblaje terminando tres días
  * antes de la entrega: al quitar las de antes, el código deja de pasarla y la
  * ampliación de esta vuelta vuelve a avisar.
@@ -59,6 +59,24 @@ function sql(texto) {
 }
 
 // ------------------------------------------------------------------ La siembra
+// Si la demostración no trae la OT de AMP_V3_OT (una base recién preparada), se
+// le crea una, con su unidad, para un cliente de la demostración y con la
+// entrega en 15 días hábiles.
+sql(`
+do $$
+declare
+  v_cli uuid := (select id from public.clientes order by creado_en limit 1);
+  v_uni uuid;
+begin
+  if not exists (select 1 from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
+                  where u.codigo_interno = '${CODIGO}' and o.estado::text not in ('ANULADA', 'ENTREGADA', 'FACTURADA')
+                    and o.fecha_entrega_comprometida is not null) then
+    insert into public.unidades (cliente_id, codigo_interno, marca) values (v_cli, '${CODIGO}', 'Prueba') returning id into v_uni;
+    insert into public.ordenes_trabajo (cliente_id, unidad_id, abierta_en_taller, sede_id, descripcion, fecha_entrega_comprometida)
+    values (v_cli, v_uni, true, (select id from public.sedes order by creado_en limit 1), 'PRUEBA DEL TÉRMINO DEL CÓDIGO',
+            public.sumar_dias_habiles((now() at time zone 'America/Lima')::date, 15));
+  end if;
+end $$;`)
 const ot = JSON.parse(
   sql(`select json_build_object('id', o.id, 'numero', o.numero, 'entrega', o.fecha_entrega_comprometida)
          from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
@@ -153,8 +171,12 @@ for (const ancho of [1440, 390]) {
   comprobar((await fila.count()) === 1, `${ancho}: con «Pasan la entrega» sale el código`)
   comprobar((await fila.getAttribute('data-semaforo')) === 'AMBAR', `${ancho}: el código que pasa la entrega va en ámbar («Por vencer»)`)
   const termino = limpio(await fila.locator('[data-termino]').innerText().catch(() => ''))
-  comprobar(termino.includes(`El código termina el ${ddmmaaaa(terminoEsperado)}`) && termino.includes(pasaEnPalabras),
-    `${ancho}: la fila dice el término y que ${pasaEnPalabras} («${termino}»)`)
+  const terminaDespues = `Termina ${diasPasa} ${diasPasa === 1 ? 'día hábil' : 'días hábiles'} después de la entrega`
+  const textoFila = limpio(await fila.innerText())
+  comprobar(termino.includes(`El código termina el ${ddmmaaaa(terminoEsperado)}`) && textoFila.includes(terminaDespues),
+    `${ancho}: la fila dice el término y, junto al semáforo, «${terminaDespues}» («${termino}»)`)
+  comprobar((await fila.locator('.text-peligro').count()) === 0 && (await fila.locator('[data-termino] .text-aviso').count()) === 1,
+    `${ancho}: el término va en ámbar, como el semáforo, no en rojo`)
   const sinTermino = await pagina.locator('[data-codigo]').evaluateAll((l) => l.filter((e) => !e.querySelector('[data-pasa-la-entrega]:not([data-pasa-la-entrega=""])')).length)
   comprobar(sinTermino === 0, `${ancho}: el filtro deja solo los códigos que pasan la entrega`)
   comprobar((await desborda(pagina)) <= 0, `${ancho}: el tablero no se sale de costado`)
@@ -165,6 +187,9 @@ for (const ancho of [1440, 390]) {
   const indicador = limpio(await pagina.getByText('Término del código', { exact: true }).locator('xpath=ancestor::*[contains(@class,"rounded")][1]').innerText().catch(() => ''))
   comprobar(indicador.includes(ddmmaaaa(terminoEsperado)) && indicador.toLowerCase().includes(pasaEnPalabras),
     `${ancho}: el código muestra «Término del código» con lo que pasa («${indicador}»)`)
+  const rojoEnIndicador = await pagina.getByText('Término del código', { exact: true }).locator('xpath=ancestor::*[contains(@class,"rounded")][1]')
+    .evaluate((e) => e.querySelectorAll('.text-peligro').length).catch(() => -1)
+  comprobar(rojoEnIndicador === 0, `${ancho}: el indicador del término va en ámbar, no en rojo`)
   comprobar((await pagina.locator('[data-ampliar-plazo]').count()) === 0, `${ancho}: Gerencia consulta, sin «Ampliar plazo»`)
   comprobar((await desborda(pagina)) <= 0, `${ancho}: la página del código no se sale de costado`)
   await pagina.screenshot({ path: join(CAPTURAS, `termino-codigo-gerencia-${ancho}.png`) })

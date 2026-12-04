@@ -39,7 +39,7 @@ export type CodigoConTiempos = {
   /** La fecha comprometida más próxima entre sus etapas sin terminar. */
   proxima_fecha: string | null
   semaforo: Semaforo
-  /** El término del código: la mayor fecha comprometida de sus etapas de arriba. */
+  /** El término del código: la fecha más tardía de sus etapas de arriba (la comprometida, o la de término si ya terminó). */
   termino: string | null
   /** Días hábiles que el término pasa la entrega al cliente; vacío si no la pasa. */
   dias_pasa_entrega: number | null
@@ -415,10 +415,14 @@ export async function cambiosDeFechaDeEtapas(codigo: string): Promise<Map<string
 /** El término del código de una OT, contra la fecha de entrega de esa OT. */
 export type TerminoDelCodigo = {
   codigo: string
-  /** La mayor fecha comprometida de las etapas del código. */
+  /** La fecha más tardía de las etapas del código: la comprometida, o la de término si ya terminó. */
   termino: string
   /** Días hábiles que el término pasa la entrega de la OT; vacío si no la pasa. */
   dias_pasa_entrega: number | null
+  /** Etapas sin fecha comprometida: el código puede terminar después. */
+  etapas_sin_fecha: number
+  /** Todas sus etapas terminaron: el término ya pasó. */
+  terminado: boolean
 }
 
 /**
@@ -435,5 +439,13 @@ export async function terminoDelCodigoDeLaOt(ordenId: string): Promise<TerminoDe
     return 'no-se-pudo-leer'
   }
   const fila = data?.[0]
-  return fila?.codigo && fila.termino ? { codigo: fila.codigo, termino: fila.termino, dias_pasa_entrega: fila.dias_pasa_entrega } : null
+  return fila?.codigo && fila.termino
+    ? {
+        codigo: fila.codigo,
+        termino: fila.termino,
+        dias_pasa_entrega: fila.dias_pasa_entrega ?? null,
+        etapas_sin_fecha: fila.etapas_sin_fecha ?? 0,
+        terminado: fila.terminado ?? false,
+      }
+    : null
 }

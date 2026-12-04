@@ -23614,6 +23614,8 @@ export type Database = {
           codigo: string | null
           termino: string | null
           dias_pasa_entrega: number | null
+          etapas_sin_fecha: number | null
+          terminado: boolean | null
         }[]
       }
       texto_monto: {

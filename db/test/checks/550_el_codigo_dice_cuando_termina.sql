@@ -43,6 +43,21 @@ begin
   values (v_cli, v_uni, true, v_sede, 'Check 550 · B', public.sumar_dias_habiles(current_date, 20)) returning id into v_ot;
   insert into public.pruebas_lotes (id, motivo) values ('55000000-0000-4000-8000-00000000a0a0', 'Check 550');
   insert into public.pruebas_filas (lote_id, tabla, fila_id) values ('55000000-0000-4000-8000-00000000a0a0', 'ordenes_trabajo', v_ot);
+  -- C: la vista previa con una etapa terminada. D: una OT sin código, que
+  -- «Editar OT» le da (CHK550_D) y después corrige (CHK550_E); los dos códigos
+  -- ya tienen etapas que terminan después de su entrega (Diseño trabaja antes).
+  insert into public.unidades (cliente_id, codigo_interno, marca) values (v_cli, 'CHK550_C', 'Prueba') returning id into v_uni;
+  insert into public.ordenes_trabajo (cliente_id, unidad_id, abierta_en_taller, sede_id, descripcion, fecha_entrega_comprometida)
+  values (v_cli, v_uni, true, v_sede, 'Check 550 · C', public.sumar_dias_habiles(current_date, 20));
+  insert into public.unidades (cliente_id, codigo_interno, marca) values (v_cli, null, 'Prueba') returning id into v_uni;
+  insert into public.ordenes_trabajo (cliente_id, unidad_id, abierta_en_taller, sede_id, descripcion, fecha_entrega_comprometida)
+  values (v_cli, v_uni, true, v_sede, 'Check 550 · D', public.sumar_dias_habiles(current_date, 10)) returning id into v_ot;
+  perform set_config('prueba.ot_d', v_ot::text, true);
+  insert into public.codigo_etapas (codigo_interno, orden, nombre, area_id, inicio_plan, fin_plan, creado_por)
+  values ('CHK550_D', 1, 'Ensamblaje', current_setting('prueba.prd')::uuid, current_date + 1, public.sumar_dias_habiles(current_date, 15),
+          current_setting('prueba.recursos_humanos')::uuid),
+         ('CHK550_E', 1, 'Ensamblaje', current_setting('prueba.prd')::uuid, current_date + 1, public.sumar_dias_habiles(current_date, 16),
+          current_setting('prueba.recursos_humanos')::uuid);
 end $$;
 
 create or replace function pg_temp.como(p_clave text) returns void language plpgsql as $$
@@ -220,5 +235,69 @@ set local session_replication_role = origin;
 select public.avisar_si_el_codigo_pasa_la_entrega('CHK550_SR_O4_1_26/50');
 select test.afirmar(pg_temp.avisos('gerente') = 3,
   'el mismo término con la misma entrega avisa otra vez si en medio dejó de pasarla');
+
+
+-- ============================================ 9. La vista previa de «Ampliar plazo» cuenta el término como el tablero
+-- Habilitado tenía la fecha comprometida más lejana pero terminó antes: el
+-- término es el de Ensamblaje. Ampliar Ensamblaje corre el término, y la vista
+-- previa tiene que decirlo (antes decía «no cambia cuándo termina»).
+select pg_temp.como('recursos_humanos');
+set local role authenticated;
+select set_config('prueba.c1', public.guardar_etapa_codigo(null, 'CHK550_C', 'Habilitado', pg_temp.id('mtz'),
+  pg_temp.habil(1), pg_temp.habil(25))::text, true);
+select set_config('prueba.c2', public.guardar_etapa_codigo(null, 'CHK550_C', 'Ensamblaje', pg_temp.id('prd'),
+  pg_temp.habil(3), pg_temp.habil(15))::text, true);
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+set local session_replication_role = replica;
+update public.codigo_etapas set inicio_real = current_date, fin_real = pg_temp.habil(2) where id = pg_temp.id('c1');
+set local session_replication_role = origin;
+select public.avisar_si_el_codigo_pasa_la_entrega('CHK550_C');
+select test.afirmar((select termino from public.codigo_termino_calculado('CHK550_C')) = pg_temp.habil(15)
+                    and pg_temp.avisos('gerente', 'CHK550_C') = 1,
+  'Habilitado al 25 pasaba la entrega (un aviso); terminado, el término es el de Ensamblaje y ya no la pasa');
+select pg_temp.como('recursos_humanos');
+set local role authenticated;
+select test.afirmar(
+  (select fin_antes = pg_temp.habil(15) and fin_despues = pg_temp.habil(23)
+     from public.ampliar_plazo_de_etapa(pg_temp.id('c2'), null, 8, null, pg_temp.habil(15), false) where como = 'CODIGO'),
+  'la vista previa dice que el código terminaba con Ensamblaje y que pasa a terminar ocho días hábiles después');
+select public.ampliar_plazo_de_etapa(pg_temp.id('c2'), null, 8, 'Falta material del cliente', pg_temp.habil(15), true);
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+select test.afirmar((select termino from public.codigo_termino_calculado('CHK550_C')) = pg_temp.habil(23)
+                    and pg_temp.avisos('gerente', 'CHK550_C') = 2,
+  'y lo que dijo es lo que pasó: el término se corrió y volvió a pasar la entrega, con otro aviso');
+
+-- ============================================ 10. «Editar OT» le da el código a la OT, y lo corrige
+select pg_temp.como('administracion');
+set local role authenticated;
+select public.editar_ot_con_historial(o.id, o.actualizado_en, jsonb_build_object(
+    'descripcion', o.descripcion, 'prioridad', o.prioridad, 'fecha_entrega_comprometida', o.fecha_entrega_comprometida::text,
+    'codigo_interno', 'CHK550_D', 'marca', 'Prueba', 'modelo', '', 'unidad_version', u.actualizado_en, 'cotizacion_nueva_id', ''),
+    'Se le da su código (check 550)')
+  from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = pg_temp.id('ot_d');
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+select test.afirmar(pg_temp.avisos('gerente', 'CHK550_D') = 1 and pg_temp.avisos('administracion', 'CHK550_D') = 0,
+  'dar a la OT un código cuyo término pasa su entrega avisa a Gerencia (no a Administración, que lo dio)');
+select pg_temp.como('administracion');
+set local role authenticated;
+select public.editar_ot_con_historial(o.id, o.actualizado_en, jsonb_build_object(
+    'descripcion', o.descripcion, 'prioridad', o.prioridad, 'fecha_entrega_comprometida', o.fecha_entrega_comprometida::text,
+    'codigo_interno', 'CHK550_E', 'marca', 'Prueba', 'modelo', '', 'unidad_version', u.actualizado_en, 'cotizacion_nueva_id', ''),
+    'El código estaba mal escrito (check 550)')
+  from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = pg_temp.id('ot_d');
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+select test.afirmar(pg_temp.avisos('gerente', 'CHK550_E') = 1,
+  'corregir el código a otro que también pasa la entrega avisa por el nuevo');
+select test.afirmar(
+  (select tipo from public.tiempos_entrega_avisos where codigo = 'CHK550_D' order by creado_en desc, id desc limit 1) = 'TERMINO_YA_NO_PASA',
+  'y el de antes, que ya no tiene OT, queda anotado como que dejó de pasarla');
 
 rollback;

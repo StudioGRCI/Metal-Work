@@ -24,7 +24,9 @@
 --   * Los códigos que ya pasan la entrega al aplicar esta migración avisan una
 --     vez, al final.
 --
--- Sin DROP: en producción cuelga la conexión. El tablero con el término va en
+-- Sin DROP de funciones, disparadores ni políticas: en producción cuelga la
+-- conexión (los dos `drop constraint if exists` de la tabla de avisos, como en
+-- la 20261126520000, sí pasan). El tablero con el término va en
 -- una función nueva (tiempos_de_entrega_codigos_con_termino) porque cambian sus
 -- columnas; la de antes queda igual para la pantalla que todavía la llame
 -- durante el despliegue.
@@ -58,6 +60,248 @@ $$;
 comment on function public.codigo_termino_calculado(text) is
   'El término de cada código interno: la mayor fecha de sus etapas de arriba que no se quitaron, la comprometida o, si ya terminó, la de término. Sin permiso: lo llaman el tablero, la cabecera de la OT y el aviso. Cerrado a authenticated. Migración 20261204800000.';
 revoke all on function public.codigo_termino_calculado(text) from public, anon, authenticated;
+
+-- 1b. La vista previa de «Ampliar plazo» cuenta el término igual que el tablero ----
+-- La fila CODIGO de `ampliar_plazo_de_etapa` (migración 20261204620000) decía
+-- dónde termina el código con la fecha comprometida más lejana; el tablero y el
+-- aviso cuentan la etapa terminada con el día en que terminó. Con una etapa
+-- terminada antes (o después) de su fecha, la vista previa decía «no cambia
+-- cuándo termina» y el aviso salía igual. Lo demás de la función, igual.
+do $$
+declare
+  huella text;
+begin
+  select md5(replace(p.prosrc, E'\r', '')) into huella
+    from pg_proc p where p.oid = to_regprocedure('public.ampliar_plazo_de_etapa(uuid, date, integer, text, date, boolean)');
+  if huella is null then
+    raise exception 'Falta la función ampliar_plazo_de_etapa: esta base no tiene la migración 20261204620000.';
+  end if;
+  if huella not in ('70778cda3d2f4499a688219a85357a8a', '0d636df95359afe61ce1b576aa3909db') then
+    raise exception 'La función ampliar_plazo_de_etapa no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.';
+  end if;
+end $$;
+
+create or replace function public.ampliar_plazo_de_etapa(p_etapa uuid, p_nuevo_fin date, p_dias integer, p_motivo text,
+                                                         p_fin_visto date, p_confirmar boolean)
+returns table (etapa_id uuid, nombre text, area text, como text, inicio_antes date, inicio_despues date,
+               fin_antes date, fin_despues date, actividades integer)
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_e           public.codigo_etapas%rowtype;
+  v_fin         date;
+  v_n           integer;
+  v_motivo      text := nullif(regexp_replace(btrim(coalesce(p_motivo, '')), '\s+', ' ', 'g'), '');
+  v_cadena      text;
+  v_area        text;
+  v_ultimo      public.codigo_etapa_cambios_de_fecha%rowtype;
+  v_traba       text;
+  v_ids         uuid[];
+  v_max_antes   date;
+  v_max_despues date;
+  v_empezo      boolean;
+  v_pedido      date;
+  r             public.codigo_etapas%rowtype;
+begin
+  perform public.exigir_permiso_del_puesto('rrhh.tiempos_entrega_asignar');
+  select * into v_e from public.codigo_etapas e where e.id = p_etapa;
+  if not found or v_e.quitada_en is not null then
+    raise exception 'Esa etapa ya no está. Vuelve a cargar la pantalla.' using errcode = 'check_violation';
+  end if;
+  if p_confirmar then
+    -- Una ampliación a la vez por código: la segunda ve lo que dejó la primera.
+    perform pg_advisory_xact_lock(hashtext('codigo_etapas:' || v_e.codigo_interno));
+    select * into v_e from public.codigo_etapas e where e.id = p_etapa for update;
+  end if;
+  if v_e.padre_id is not null then
+    raise exception '«%» es una actividad del cronograma de su área: se amplía la etapa de arriba.', v_e.nombre
+      using errcode = 'check_violation';
+  end if;
+  if v_e.fin_real is not null then
+    raise exception 'La etapa «%» ya terminó el %: su plazo ya no se amplía.', v_e.nombre, to_char(v_e.fin_real, 'DD/MM/YYYY')
+      using errcode = 'check_violation';
+  end if;
+  if v_e.fin_plan is null then
+    raise exception 'La etapa «%» todavía no tiene fecha comprometida: pónsela con «Cambiar».', v_e.nombre
+      using errcode = 'check_violation';
+  end if;
+  if p_fin_visto is not null and p_fin_visto is distinct from v_e.fin_plan then
+    -- El mismo envío que llega otra vez (se perdió la respuesta): ya entró, no
+    -- se amplía de nuevo. Lo reconoce el último cambio de la etapa: de la fecha
+    -- que se vio a la que se pidió, que es la de ahora, con el mismo motivo y la
+    -- misma persona. Otra fecha pedida es otro envío: «ya cambió».
+    if p_confirmar then
+      v_pedido := coalesce(p_nuevo_fin, case when p_dias between 1 and 250 then public.sumar_dias_habiles(p_fin_visto, p_dias) end);
+      select * into v_ultimo from public.codigo_etapa_cambios_de_fecha c
+       where c.etapa_id = v_e.id order by c.cambiado_en desc limit 1;
+      if found and v_ultimo.fin_antes = p_fin_visto and v_ultimo.fin_despues = v_e.fin_plan and v_pedido = v_e.fin_plan
+         and v_ultimo.motivo = v_motivo and v_ultimo.cambiado_por = public.usuario_actual() then
+        raise exception 'La ampliación de «%» al % ya quedó la primera vez que la enviaste.', v_e.nombre, to_char(v_e.fin_plan, 'DD/MM/YYYY')
+          using errcode = 'check_violation';
+      end if;
+    end if;
+    raise exception 'La fecha comprometida de «%» ya cambió: ahora es el %. Vuelve a cargar la pantalla y revisa antes de ampliar.',
+      v_e.nombre, to_char(v_e.fin_plan, 'DD/MM/YYYY') using errcode = 'check_violation';
+  end if;
+  if p_nuevo_fin is null and p_dias is not null and p_dias not between 1 and 250 then
+    raise exception 'Suma de 1 a 250 días hábiles.' using errcode = 'check_violation';
+  end if;
+  v_fin := coalesce(p_nuevo_fin, case when p_dias is not null then public.sumar_dias_habiles(v_e.fin_plan, p_dias) end);
+  if v_fin is null then
+    raise exception 'Elige la nueva fecha comprometida, o cuántos días hábiles se suman.' using errcode = 'check_violation';
+  end if;
+  if v_fin <= v_e.fin_plan then
+    raise exception 'La nueva fecha va después del %. Para acortar el plazo usa «Cambiar»: acortar no adelanta a las demás áreas.',
+      to_char(v_e.fin_plan, 'DD/MM/YYYY') using errcode = 'check_violation';
+  end if;
+  if v_fin > v_e.fin_plan + 366 then
+    raise exception 'La ampliación va hasta un año después de la fecha de ahora (%). Revisa la fecha.',
+      to_char(v_e.fin_plan, 'DD/MM/YYYY') using errcode = 'check_violation';
+  end if;
+  if p_confirmar and char_length(coalesce(v_motivo, '')) < 5 then
+    raise exception 'Escribe por qué se amplía el plazo de «%»: le llega a cada área con el aviso y queda en el historial.', v_e.nombre
+      using errcode = 'check_violation';
+  end if;
+  if char_length(coalesce(v_motivo, '')) > 300 then
+    raise exception 'El motivo va hasta 300 caracteres.' using errcode = 'check_violation';
+  end if;
+
+  -- Los días de taller que se suman: los mismos que cuenta el plazo.
+  v_n := greatest(coalesce(public.dias_habiles_entre(v_e.fin_plan, v_fin), 0), 0);
+
+  -- Las que se corren: las que empiezan el día en que terminaba la ampliada o
+  -- después; la que no tiene «Empieza», si su fecha comprometida va después.
+  select coalesce(array_agg(e.id order by coalesce(e.inicio_plan, e.fin_plan), e.orden), '{}') into v_ids
+    from public.codigo_etapas e
+   where e.codigo_interno = v_e.codigo_interno
+     and e.padre_id is null and e.quitada_en is null and e.id <> v_e.id and e.fin_real is null
+     and ((e.inicio_plan is not null and e.inicio_plan >= v_e.fin_plan)
+          or (e.inicio_plan is null and e.fin_plan > v_e.fin_plan));
+
+  -- Toda etapa que se mueve pasa por `guardar_etapa_codigo`, que exige un área
+  -- activa: se dice antes, con su nombre, y no a medio camino. La que no se va
+  -- a mover (empezó y no tiene fecha comprometida) no traba.
+  -- La ampliada se revisa siempre; las siguientes, solo si se van a correr.
+  begin
+    select string_agg('«' || e.nombre || '»', ', ' order by e.orden) into v_traba
+      from public.codigo_etapas e left join public.areas a on a.id = e.area_id
+     where (e.id = v_e.id or (v_n > 0 and e.id = any(v_ids))) and (a.id is null or not a.activo)
+       and not (e.id <> v_e.id and e.fin_plan is null
+                and (e.inicio_real is not null
+                     or exists (select 1 from public.codigo_etapas s
+                                 where s.padre_id = e.id and s.quitada_en is null and s.inicio_real is not null)));
+    if v_traba is not null then
+      raise exception 'Antes de ampliar, dale con «Cambiar» un área que trabaje a %: sin área no se puede correr su plazo ni avisarle.', v_traba
+        using errcode = 'check_violation';
+    end if;
+  end;
+
+  -- Dónde terminaba el código antes: su término, como lo cuenta el tablero (la
+  -- etapa terminada, con el día en que terminó; migración 20261204800000).
+  select max(coalesce(e.fin_real, e.fin_plan)) into v_max_antes from public.codigo_etapas e
+   where e.codigo_interno = v_e.codigo_interno and e.padre_id is null and e.quitada_en is null;
+  v_max_despues := v_fin;
+
+  select a.nombre into v_area from public.areas a where a.id = v_e.area_id;
+  v_cadena := 'Se amplió «' || v_e.nombre || '»' || coalesce(' (' || v_area || ')', '') || ' al '
+              || to_char(v_fin, 'DD/MM/YYYY') || ': ' || coalesce(v_motivo, '');
+
+  -- La ampliada: crece su plazo; sus actividades caben igual y no se tocan.
+  etapa_id := v_e.id; nombre := v_e.nombre; area := v_area; como := 'AMPLIADA';
+  inicio_antes := v_e.inicio_plan; inicio_despues := v_e.inicio_plan;
+  fin_antes := v_e.fin_plan; fin_despues := v_fin; actividades := 0;
+  if p_confirmar then
+    perform public.guardar_etapa_codigo(v_e.id, null, v_e.nombre, v_e.area_id, v_e.inicio_plan, v_fin, v_motivo);
+    -- Como las corridas: la que armó su área sigue siendo de su área.
+    if v_e.de_area then
+      update public.codigo_etapas e set de_area = true where e.id = v_e.id;
+    end if;
+  end if;
+  return next;
+
+  for r in
+    select e.* from public.codigo_etapas e
+      join unnest(v_ids) with ordinality as o(id, n) on o.id = e.id
+     order by o.n
+     for update of e
+  loop
+    etapa_id := r.id; nombre := r.nombre;
+    select a.nombre into area from public.areas a where a.id = r.area_id;
+    inicio_antes := r.inicio_plan; fin_antes := r.fin_plan;
+    inicio_despues := r.inicio_plan; fin_despues := r.fin_plan; actividades := 0;
+    -- Empezó la etapa o alguna actividad de su cronograma: lo hecho no se corre.
+    v_empezo := r.inicio_real is not null
+                or exists (select 1 from public.codigo_etapas s
+                            where s.padre_id = r.id and s.quitada_en is null and s.inicio_real is not null);
+    if v_n = 0 then
+      -- La fecha nueva cae en un día sin taller: no suma días de trabajo.
+      como := 'SIN_DIAS';
+    elsif v_empezo then
+      if r.fin_plan is null then
+        como := 'SIN_CAMBIO';
+      else
+        como := 'SOLO_FIN';
+        fin_despues := public.sumar_dias_habiles(r.fin_plan, v_n);
+      end if;
+    else
+      como := 'SE_CORRE';
+      -- El inicio que cae en un día sin taller se cuenta desde el día de taller
+      -- siguiente: si no, ganaba un día y se montaba sobre la de antes.
+      -- Una etapa entera en días sin taller (un feriado) no queda al revés: su
+      -- fin no va antes de su inicio.
+      inicio_despues := case when r.inicio_plan is null then null
+                             else public.sumar_dias_habiles(public.sumar_dias_habiles(r.inicio_plan, 0), v_n) end;
+      fin_despues := case when r.fin_plan is null then null
+                          else greatest(public.sumar_dias_habiles(r.fin_plan, v_n), inicio_despues) end;
+      select count(*)::int into actividades from public.codigo_etapas s
+       where s.padre_id = r.id and s.quitada_en is null and s.inicio_plan is not null and s.fin_plan is not null;
+    end if;
+    v_max_despues := greatest(v_max_despues, fin_despues);
+    if p_confirmar and como in ('SE_CORRE', 'SOLO_FIN') then
+      perform public.guardar_etapa_codigo(r.id, null, r.nombre, r.area_id, inicio_despues, fin_despues, v_cadena);
+      -- `guardar_etapa_codigo` la da por de RR. HH.; la que armó su área sigue
+      -- siendo de su área: correrla no cambia quién la corrige.
+      if r.de_area then
+        update public.codigo_etapas e set de_area = true where e.id = r.id;
+      end if;
+      -- Sus actividades, los mismos días: siguen dentro del plazo (el
+      -- disparador de la 20261204200000 lo revisa igual).
+      if como = 'SE_CORRE' then
+        -- Dentro del plazo nuevo de su etapa, y nunca al revés (una actividad
+        -- de domingo o de feriado).
+        update public.codigo_etapas s
+           set inicio_plan = x.ini,
+               fin_plan = least(greatest(public.sumar_dias_habiles(s.fin_plan, v_n), x.ini), coalesce(fin_despues, 'infinity'::date)),
+               actualizado_por = public.usuario_actual()
+          from (select c.id, least(public.sumar_dias_habiles(public.sumar_dias_habiles(c.inicio_plan, 0), v_n),
+                                   coalesce(fin_despues, 'infinity'::date)) as ini
+                  from public.codigo_etapas c
+                 where c.padre_id = r.id and c.quitada_en is null
+                   and c.inicio_plan is not null and c.fin_plan is not null) x
+         where s.id = x.id;
+      end if;
+    end if;
+    return next;
+  end loop;
+
+  -- Al final, dónde termina el código: lo más lejano, con las que no se movieron
+  -- (la terminada, con el día en que terminó). D1: la entrega al cliente de la
+  -- OT no se toca.
+  select greatest(v_max_despues, max(coalesce(e.fin_real, e.fin_plan))) into v_max_despues from public.codigo_etapas e
+   where e.codigo_interno = v_e.codigo_interno and e.padre_id is null and e.quitada_en is null
+     and e.id <> v_e.id and not (e.id = any(v_ids));
+  etapa_id := null; nombre := v_e.codigo_interno; area := null; como := 'CODIGO';
+  inicio_antes := null; inicio_despues := null; fin_antes := v_max_antes; fin_despues := v_max_despues; actividades := 0;
+  return next;
+end;
+$$;
+comment on function public.ampliar_plazo_de_etapa(uuid, date, integer, text, date, boolean) is
+  'Recursos Humanos amplía la fecha comprometida de una etapa (fecha nueva o N días hábiles) y corre los mismos días hábiles las etapas que empiezan cuando ella terminaba o después, con sus actividades; la que ya empezó (ella o una actividad) corre solo su fin y la terminada no se toca. La última fila (CODIGO) dice dónde termina el código antes y después. Sin p_confirmar solo dice qué se correría. Exige rrhh.tiempos_entrega_asignar.';
+revoke all on function public.ampliar_plazo_de_etapa(uuid, date, integer, text, date, boolean) from public, anon;
+grant execute on function public.ampliar_plazo_de_etapa(uuid, date, integer, text, date, boolean) to authenticated;
+
 
 -- 2. El tablero: el código que pasa la entrega va en ámbar ------------------------------
 create or replace function public.tiempos_de_entrega_codigos_calculado(p_codigo text default null)
@@ -204,7 +448,7 @@ grant execute on function public.tiempos_de_entrega_codigos_con_termino(text) to
 -- en el mantenimiento y la garantía (migración 20261120500000). Se compara con
 -- la fecha de entrega de esta OT, que es la que Administración mueve aquí.
 create or replace function public.termino_del_codigo_de_la_ot(p_ot uuid)
-returns table (codigo text, termino date, dias_pasa_entrega integer)
+returns table (codigo text, termino date, dias_pasa_entrega integer, etapas_sin_fecha integer, terminado boolean)
 language plpgsql stable security definer set search_path to 'public' as $$
 declare
   v_codigo text;
@@ -224,14 +468,21 @@ begin
   if v_codigo is null then
     return;
   end if;
+  -- Con etapas sin fecha el código puede terminar después; con todas
+  -- terminadas, el término ya es el día en que terminó.
   return query
     select t.codigo, t.termino,
-           case when t.termino > v_entrega then public.dias_habiles_entre(v_entrega, t.termino) end
-      from public.codigo_termino_calculado(v_codigo) t;
+           case when t.termino > v_entrega then public.dias_habiles_entre(v_entrega, t.termino) end,
+           e.sin_fecha, e.terminado
+      from public.codigo_termino_calculado(v_codigo) t
+      cross join (select (count(*) filter (where x.fin_real is null and x.fin_plan is null))::integer as sin_fecha,
+                         coalesce(bool_and(x.fin_real is not null), false) as terminado
+                    from public.codigo_etapas x
+                   where x.codigo_interno = v_codigo and x.padre_id is null and x.quitada_en is null) e;
 end;
 $$;
 comment on function public.termino_del_codigo_de_la_ot(uuid) is
-  'El término del código interno de una OT (la mayor fecha de sus etapas) y por cuántos días hábiles pasa la fecha de entrega de esa OT. Para quien puede ver la OT; vacío si no tiene código o no tiene etapas con fecha. Migración 20261204800000.';
+  'El término del código interno de una OT (la mayor fecha de sus etapas), por cuántos días hábiles pasa la fecha de entrega de esa OT, cuántas etapas siguen sin fecha y si ya terminaron todas. Para quien puede ver la OT; vacío si no tiene código o no tiene etapas con fecha. Migración 20261204800000.';
 revoke all on function public.termino_del_codigo_de_la_ot(uuid) from public, anon;
 grant execute on function public.termino_del_codigo_de_la_ot(uuid) to authenticated;
 
@@ -359,6 +610,10 @@ returns trigger
 language plpgsql security definer set search_path to 'public' as $$
 begin
   perform public.avisar_si_el_codigo_pasa_la_entrega(new.codigo_interno);
+  -- La etapa que pasó a otro código: el de antes puede dejar de pasar la entrega.
+  if tg_op = 'UPDATE' and old.codigo_interno is distinct from new.codigo_interno then
+    perform public.avisar_si_el_codigo_pasa_la_entrega(old.codigo_interno);
+  end if;
   return null;
 end;
 $$;
@@ -369,16 +624,41 @@ returns trigger
 language plpgsql security definer set search_path to 'public' as $$
 declare
   v_codigo text;
+  v_antes text;
 begin
   select case when new.tipo_trabajo::text in ('MANTENIMIENTO', 'GARANTIA')
               then public.codigo_de_la_ot(new.numero) else u.codigo_interno end
     into v_codigo
     from (select 1) x left join public.unidades u on u.id = new.unidad_id;
   perform public.avisar_si_el_codigo_pasa_la_entrega(v_codigo);
+  -- La OT que cambió de unidad o de tipo de trabajo deja su código de antes:
+  -- puede dejar de pasar la entrega.
+  if tg_op = 'UPDATE' then
+    select case when old.tipo_trabajo::text in ('MANTENIMIENTO', 'GARANTIA')
+                then public.codigo_de_la_ot(old.numero) else u.codigo_interno end
+      into v_antes
+      from (select 1) x left join public.unidades u on u.id = old.unidad_id;
+    if public.normalizar_codigo_interno(v_antes) is distinct from public.normalizar_codigo_interno(v_codigo) then
+      perform public.avisar_si_el_codigo_pasa_la_entrega(v_antes);
+    end if;
+  end if;
   return null;
 end;
 $$;
 revoke all on function public.fn_ot_mira_si_su_codigo_pasa_la_entrega() from public, anon, authenticated;
+
+-- «Editar OT» corrige el código interno en la unidad, sin cambiar de unidad: el
+-- código nuevo y el de antes se miran igual.
+create or replace function public.fn_unidad_mira_si_su_codigo_pasa_la_entrega()
+returns trigger
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  perform public.avisar_si_el_codigo_pasa_la_entrega(new.codigo_interno);
+  perform public.avisar_si_el_codigo_pasa_la_entrega(old.codigo_interno);
+  return null;
+end;
+$$;
+revoke all on function public.fn_unidad_mira_si_su_codigo_pasa_la_entrega() from public, anon, authenticated;
 
 do $$
 begin
@@ -399,7 +679,8 @@ begin
       deferrable initially deferred
       for each row
       when (new.padre_id is null and (new.fin_plan is distinct from old.fin_plan or new.fin_real is distinct from old.fin_real
-                                      or new.quitada_en is distinct from old.quitada_en or old.padre_id is not null))
+                                      or new.quitada_en is distinct from old.quitada_en or old.padre_id is not null
+                                      or new.codigo_interno is distinct from old.codigo_interno))
       execute function public.fn_etapa_mira_si_el_codigo_pasa_la_entrega();
   end if;
   if not exists (select 1 from pg_trigger where tgname = 'trg_ot_nueva_mira_su_termino'
@@ -411,7 +692,10 @@ begin
       when (new.fecha_entrega_comprometida is not null)
       execute function public.fn_ot_mira_si_su_codigo_pasa_la_entrega();
   end if;
-  -- La entrega que se mueve, o la OT que pasa a otra unidad (otro código).
+  -- La entrega que se mueve, la OT que pasa a otra unidad o a otro tipo de
+  -- trabajo (otro código), o que se anula, se entrega o se factura, o vuelve
+  -- (el tablero toma otra OT del código, o ninguna). Los demás cambios de
+  -- estado no cambian nada aquí y no dejan nada pendiente en la transacción.
   if not exists (select 1 from pg_trigger where tgname = 'trg_ot_entrega_mira_su_termino'
                     and tgrelid = 'public.ordenes_trabajo'::regclass) then
     create constraint trigger trg_ot_entrega_mira_su_termino
@@ -419,8 +703,20 @@ begin
       deferrable initially deferred
       for each row
       when (new.fecha_entrega_comprometida is distinct from old.fecha_entrega_comprometida
-            or new.unidad_id is distinct from old.unidad_id)
+            or new.unidad_id is distinct from old.unidad_id
+            or new.tipo_trabajo is distinct from old.tipo_trabajo
+            or (new.estado::text in ('ANULADA', 'ENTREGADA', 'FACTURADA'))
+               is distinct from (old.estado::text in ('ANULADA', 'ENTREGADA', 'FACTURADA')))
       execute function public.fn_ot_mira_si_su_codigo_pasa_la_entrega();
+  end if;
+  if not exists (select 1 from pg_trigger where tgname = 'trg_unidad_codigo_mira_su_termino'
+                    and tgrelid = 'public.unidades'::regclass) then
+    create constraint trigger trg_unidad_codigo_mira_su_termino
+      after update on public.unidades
+      deferrable initially deferred
+      for each row
+      when (new.codigo_interno is distinct from old.codigo_interno)
+      execute function public.fn_unidad_mira_si_su_codigo_pasa_la_entrega();
   end if;
 end $$;
 

@@ -90,7 +90,8 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   const vencidas = conLoSuyo.filter((s) => s.includes('ROJO')).length
   const porVencer = conLoSuyo.filter((s) => s.includes('AMBAR') && !s.includes('ROJO')).length
   const semaforoEntrega = resumen?.semaforo_entrega ?? 'SIN_FECHA'
-  // El término del código: la fecha comprometida más tardía de sus etapas (migración 20261204800000).
+  // El término del código: la fecha más tardía de sus etapas, la comprometida o la de
+  // término si ya terminó (migración 20261204800000).
   const termino = resumen?.termino ?? null
   const pasa = resumen?.dias_pasa_entrega ?? null
 
@@ -123,17 +124,17 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
           <Indicador
             titulo="Término del código"
             valor={termino ? fecha(termino) : 'Sin fecha'}
-            tono={pasa !== null ? 'peligro' : 'neutro'}
+            tono={pasa !== null ? 'aviso' : 'neutro'}
             pie={
               !termino
                 ? 'Sale de las fechas comprometidas de sus etapas'
                 : (resumen?.etapas_sin_fecha ?? 0) > 0
-                  ? `${pasa !== null ? `${pasaLaEntregaEnPalabras(pasa).replace(/^./, (l) => l.toUpperCase())}, o más` : 'O después'}: ${resumen?.etapas_sin_fecha === 1 ? '1 etapa sigue' : `${resumen?.etapas_sin_fecha} etapas siguen`} sin fecha`
+                  ? `${pasa !== null ? `${pasaLaEntregaEnPalabras(pasa).replace(/^./, (l) => l.toUpperCase())}, o más` : 'Puede ser después'}: ${resumen?.etapas_sin_fecha === 1 ? '1 etapa sigue' : `${resumen?.etapas_sin_fecha} etapas siguen`} sin fecha`
                 : pasa !== null
                   ? `${pasaLaEntregaEnPalabras(pasa).replace(/^./, (l) => l.toUpperCase())}: la mueve Administración en la OT`
                   : resumen?.fecha_entrega
                     ? 'Antes de la entrega al cliente'
-                    : 'La última fecha comprometida de sus etapas'
+                    : 'La fecha más tardía de sus etapas'
             }
           />
           <Indicador
@@ -142,8 +143,8 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
             pie={arriba.length > 0 ? 'Terminadas' : 'Todavía no se reparten'}
             className="col-span-2 sm:col-span-1"
           />
-          <Indicador titulo="Vencidas" valor={String(vencidas)} tono={vencidas > 0 ? 'peligro' : 'neutro'} pie="Ellas o una actividad pasaron su fecha" />
-          <Indicador titulo="Por vencer" valor={String(porVencer)} tono={porVencer > 0 ? 'aviso' : 'neutro'} pie="Hoy o en 3 días hábiles" />
+          <Indicador titulo="Etapas vencidas" valor={String(vencidas)} tono={vencidas > 0 ? 'peligro' : 'neutro'} pie="Ellas o una actividad pasaron su fecha" />
+          <Indicador titulo="Etapas por vencer" valor={String(porVencer)} tono={porVencer > 0 ? 'aviso' : 'neutro'} pie="Hoy o en 3 días hábiles" />
         </div>
 
         {asigna && <SeccionAgregarEtapa codigo={codigo} areas={areas} hayEtapas={arriba.length > 0} ayuda={AYUDA_REPARTIR} />}

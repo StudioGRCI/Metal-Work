@@ -17,7 +17,7 @@ import {
   RUTA_TIEMPOS,
   SEMAFORO_DE_CODIGO,
   enlaceDeTiempos,
-  pasaLaEntregaEnPalabras,
+  terminaDespuesEnPalabras,
   plazoEnPalabras,
 } from '@/lib/dominio/tiempos-entrega'
 import { fecha, fechaHora, hoyLima, sumarDias } from '@/lib/format'
@@ -28,7 +28,7 @@ export const metadata = { title: 'Tiempos de entrega' }
 const POR_PAGINA = 50
 
 const AYUDA =
-  'Cada código interno que todavía no se entrega, con la fecha de entrega al cliente de su OT, la etapa en que va y su semáforo: rojo si una etapa o la entrega ya venció, ámbar si vence hoy o en 3 días hábiles o menos, o si el código termina después de la entrega al cliente, verde si va a tiempo. Las etapas de cada código las reparte Recursos Humanos, una por área con su fecha comprometida, desde el código; el supervisor del área arma dentro su cronograma de actividades y marca cuándo empezó y terminó. Cada día laborable a las 7:00 a. m. el sistema avisa en la campana a Recursos Humanos y al supervisor del área cuando una etapa pasa a ámbar y cuando vence, y la recuerda cada 2 días hábiles mientras siga vencida; a Gerencia, cuando vence y con un resumen los lunes. La fecha de entrega al cliente avisa igual a Recursos Humanos, y a Gerencia cuando vence. El término del código es la fecha comprometida más tardía de sus etapas: si Recursos Humanos amplía un área, se corre con ella. Cuando pasa la entrega al cliente, a Administración y a Gerencia les llega el aviso; la entrega no se mueve sola, la cambia Administración en la OT. El código cuya única OT se anuló sale del tablero.'
+  'Cada código interno que todavía no se entrega, con la fecha de entrega al cliente de su OT, la etapa en que va y su semáforo: rojo si una etapa o la entrega ya venció, ámbar si vence hoy o en 3 días hábiles o menos, o si el código termina después de la entrega al cliente, verde si va a tiempo. Las etapas de cada código las reparte Recursos Humanos, una por área con su fecha comprometida, desde el código; el supervisor del área arma dentro su cronograma de actividades y marca cuándo empezó y terminó. Cada día laborable a las 7:00 a. m. el sistema avisa en la campana a Recursos Humanos y al supervisor del área cuando una etapa pasa a ámbar y cuando vence, y la recuerda cada 2 días hábiles mientras siga vencida; a Gerencia, cuando vence y con un resumen los lunes. La fecha de entrega al cliente avisa igual a Recursos Humanos, y a Gerencia cuando vence. El término del código es la fecha más tardía de sus etapas: la comprometida o, si la etapa ya terminó, el día en que terminó; si Recursos Humanos amplía un área, se corre con ella. Cuando pasa la entrega al cliente, a Administración y a Gerencia les llega el aviso; la entrega no se mueve sola, la cambia Administración en la OT. El código cuya única OT se anuló sale del tablero.'
 
 /**
  * El tablero de tiempos de entrega que lleva Recursos Humanos (DKS,
@@ -123,7 +123,7 @@ export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps
             titulo="Por vencer"
             valor={String(cuantos('AMBAR'))}
             tono={cuantos('AMBAR') > 0 ? 'aviso' : 'neutro'}
-            pie="Hoy o en 3 días hábiles, o pasa la entrega"
+            pie="Hoy o en 3 días hábiles, o termina después de la entrega"
             href={ver('por-vencer')}
           />
           <Indicador titulo="A tiempo" valor={String(cuantos('VERDE'))} tono={cuantos('VERDE') > 0 ? 'exito' : 'neutro'} pie="Más de 3 días hábiles" href={ver('a-tiempo')} />
@@ -200,6 +200,8 @@ function motivo(c: CodigoConTiempos, hoy: string): string {
   if (entregaUrgente) partes.push(`La entrega ${plazoDeEntrega(c, hoy)}`)
   if (c.etapas_vencidas > 0) partes.push(`${c.etapas_vencidas} ${c.etapas_vencidas === 1 ? 'etapa vencida' : 'etapas vencidas'}`)
   if (c.etapas_por_vencer > 0) partes.push(`${c.etapas_por_vencer} por vencer`)
+  // El código que termina después de la entrega va en ámbar: se dice por qué.
+  if (c.dias_pasa_entrega !== null) partes.push(terminaDespuesEnPalabras(c.dias_pasa_entrega))
   if (partes.length === 0 && c.proxima_fecha) partes.push(`Próxima fecha: ${fecha(c.proxima_fecha)}`)
   if (partes.length === 0 && c.fecha_entrega) partes.push(`La entrega ${plazoDeEntrega(c, hoy)}`)
   return partes.join(' · ')
@@ -272,8 +274,8 @@ function Fila({ c, hoy }: { c: CodigoConTiempos; hoy: string }) {
         {c.termino && (
           <span className="text-texto-suave" data-termino={c.termino} data-pasa-la-entrega={c.dias_pasa_entrega ?? ''}>
             El código termina el{' '}
-            <span className={`tabular ${c.dias_pasa_entrega !== null ? 'font-medium text-peligro' : 'text-texto'}`}>{fecha(c.termino)}</span>
-            {c.dias_pasa_entrega !== null && <span className="text-peligro"> · {pasaLaEntregaEnPalabras(c.dias_pasa_entrega)}</span>}
+            {/* Cuánto pasa la entrega ya lo dice el motivo, junto al semáforo. */}
+            <span className={`tabular ${c.dias_pasa_entrega !== null ? 'font-medium text-aviso' : 'text-texto'}`}>{fecha(c.termino)}</span>
             {/* Una etapa sin fecha comprometida puede terminar después: se dice. */}
             {c.etapas_sin_fecha > 0 && (
               <span> · {c.etapas_sin_fecha === 1 ? '1 etapa sin fecha' : `${c.etapas_sin_fecha} etapas sin fecha`}</span>

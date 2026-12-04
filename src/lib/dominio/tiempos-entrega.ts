@@ -104,3 +104,9 @@ export function pasaLaEntregaEnPalabras(dias: number): string {
   if (dias <= 0) return 'termina después de la entrega'
   return `pasa la entrega por ${dias} ${dias === 1 ? 'día hábil' : 'días hábiles'}`
 }
+
+/** «Termina 3 días hábiles después de la entrega»: el porqué del ámbar en el tablero. */
+export function terminaDespuesEnPalabras(dias: number): string {
+  if (dias <= 0) return 'Termina después de la entrega'
+  return `Termina ${dias} ${dias === 1 ? 'día hábil' : 'días hábiles'} después de la entrega`
+}
