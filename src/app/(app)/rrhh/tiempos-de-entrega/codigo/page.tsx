@@ -91,7 +91,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   const porVencer = conLoSuyo.filter((s) => s.includes('AMBAR') && !s.includes('ROJO')).length
   const semaforoEntrega = resumen?.semaforo_entrega ?? 'SIN_FECHA'
   // El término del código: la fecha más tardía de sus etapas, la comprometida o la de
-  // término si ya terminó (migración 20261204800000).
+  // término si ya terminó (migración 20261204900000).
   const termino = resumen?.termino ?? null
   const pasa = resumen?.dias_pasa_entrega ?? null
 

@@ -117,7 +117,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
       : Promise.resolve(null),
     // Lo pendiente se cuenta en todas las pestañas: es lo que las numera.
     pendientesDeOrden(id),
-    // Cuándo termina su código, contra la entrega de la OT (migración 20261204800000).
+    // Cuándo termina su código, contra la entrega de la OT (migración 20261204900000).
     terminoDelCodigoDeLaOt(id),
   ])
   if (!orden) notFound()

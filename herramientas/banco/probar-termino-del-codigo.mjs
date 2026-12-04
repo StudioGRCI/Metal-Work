@@ -1,6 +1,6 @@
 /**
  * Clic real: el código dice cuándo termina y avisa si pasa la entrega al cliente
- * (migración 20261204800000, entrega 3 del plan del 2026-12-04), con la cuenta
+ * (migración 20261204900000, entrega 3 del plan del 2026-12-04), con la cuenta
  * de cada puesto (nunca ADMIN):
  *
  *   1. RR. HH. amplía Ensamblaje con «Ampliar plazo»: antes de confirmar, la

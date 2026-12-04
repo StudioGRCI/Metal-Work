@@ -43,7 +43,7 @@ export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps
   const filtro = FILTROS_DE_TIEMPOS.find((f) => f.valor === params.ver) ?? null
   // Lo que le falta repartir a Recursos Humanos: códigos que todavía no tienen etapas.
   const soloSinEtapas = params.ver === 'sin-etapas'
-  // El código que termina después de la entrega al cliente (migración 20261204800000).
+  // El código que termina después de la entrega al cliente (migración 20261204900000).
   const soloPasan = params.ver === 'pasan-la-entrega'
   const areaPedida = typeof params.area === 'string' ? params.area : ''
 

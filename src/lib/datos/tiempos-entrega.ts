@@ -426,7 +426,7 @@ export type TerminoDelCodigo = {
 }
 
 /**
- * Para la cabecera de la OT (migración 20261204800000): lo lee quien puede ver
+ * Para la cabecera de la OT (migración 20261204900000): lo lee quien puede ver
  * la orden. `null` si la OT no tiene código o su código no tiene etapas con
  * fecha; `'no-se-pudo-leer'` si la lectura falla, para que la cabecera lo diga
  * en vez de callarlo (no tapa la orden).

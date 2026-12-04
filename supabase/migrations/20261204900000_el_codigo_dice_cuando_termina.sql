@@ -42,7 +42,7 @@ begin
   if huella is null then
     raise exception 'Falta la función tiempos_de_entrega_codigos_calculado(text): esta base no tiene las migraciones anteriores.';
   end if;
-  if huella not in ('356289daa4f3c25f9572e97ece8849ee', 'c8a6d0ab82ded461798fed3ca2e84e2a') then
+  if huella not in ('356289daa4f3c25f9572e97ece8849ee', '5ae76309a15941fc231b6ed987fe1347') then
     raise exception 'La función tiempos_de_entrega_codigos_calculado(text) no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.';
   end if;
 end $$;
@@ -58,7 +58,7 @@ language sql stable set search_path to 'public' as $$
    group by e.codigo_interno;
 $$;
 comment on function public.codigo_termino_calculado(text) is
-  'El término de cada código interno: la mayor fecha de sus etapas de arriba que no se quitaron, la comprometida o, si ya terminó, la de término. Sin permiso: lo llaman el tablero, la cabecera de la OT y el aviso. Cerrado a authenticated. Migración 20261204800000.';
+  'El término de cada código interno: la mayor fecha de sus etapas de arriba que no se quitaron, la comprometida o, si ya terminó, la de término. Sin permiso: lo llaman el tablero, la cabecera de la OT y el aviso. Cerrado a authenticated. Migración 20261204900000.';
 revoke all on function public.codigo_termino_calculado(text) from public, anon, authenticated;
 
 -- 1b. La vista previa de «Ampliar plazo» cuenta el término igual que el tablero ----
@@ -76,7 +76,7 @@ begin
   if huella is null then
     raise exception 'Falta la función ampliar_plazo_de_etapa: esta base no tiene la migración 20261204620000.';
   end if;
-  if huella not in ('70778cda3d2f4499a688219a85357a8a', '0d636df95359afe61ce1b576aa3909db') then
+  if huella not in ('70778cda3d2f4499a688219a85357a8a', '5e51c98f6f58ab5a47745dc89e2e84ea') then
     raise exception 'La función ampliar_plazo_de_etapa no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.';
   end if;
 end $$;
@@ -199,7 +199,7 @@ begin
   end;
 
   -- Dónde terminaba el código antes: su término, como lo cuenta el tablero (la
-  -- etapa terminada, con el día en que terminó; migración 20261204800000).
+  -- etapa terminada, con el día en que terminó; migración 20261204900000).
   select max(coalesce(e.fin_real, e.fin_plan)) into v_max_antes from public.codigo_etapas e
    where e.codigo_interno = v_e.codigo_interno and e.padre_id is null and e.quitada_en is null;
   v_max_despues := v_fin;
@@ -381,7 +381,7 @@ language sql stable set search_path to 'public' as $$
      where e.padre_id is null and e.fin_real is null
      order by e.codigo, (e.inicio_real is null), e.orden
   ), termino as (
-    -- El término de cada código (migración 20261204800000): si pasa la entrega
+    -- El término de cada código (migración 20261204900000): si pasa la entrega
     -- al cliente, el código va en ámbar aunque sus etapas vayan a tiempo.
     select t.codigo, t.termino from public.codigo_termino_calculado(p_codigo) t
   ), codigos as (
@@ -416,7 +416,7 @@ language sql stable set search_path to 'public' as $$
    order by c.codigo;
 $$;
 comment on function public.tiempos_de_entrega_codigos_calculado(text) is
-  'El cálculo del tablero de tiempos de entrega, sin permiso: lo llaman los envoltorios, la revisión diaria de avisos y el aviso de que el código pasa la entrega. El código cuyo término pasa la entrega al cliente va en ámbar (migración 20261204800000). Cerrado a authenticated.';
+  'El cálculo del tablero de tiempos de entrega, sin permiso: lo llaman los envoltorios, la revisión diaria de avisos y el aviso de que el código pasa la entrega. El código cuyo término pasa la entrega al cliente va en ámbar (migración 20261204900000). Cerrado a authenticated.';
 revoke all on function public.tiempos_de_entrega_codigos_calculado(text) from public, anon, authenticated;
 -- 3. El tablero con el término ---------------------------------------------------------
 -- Las columnas del tablero y dos al final: el término y por cuántos días hábiles
@@ -439,7 +439,7 @@ begin
 end;
 $$;
 comment on function public.tiempos_de_entrega_codigos_con_termino(text) is
-  'El tablero de tiempos de entrega (lo mismo que tiempos_de_entrega_codigos) con el término de cada código (la mayor fecha de sus etapas) y por cuántos días hábiles pasa la entrega al cliente. Exige rrhh.tiempos_entrega. Migración 20261204800000.';
+  'El tablero de tiempos de entrega (lo mismo que tiempos_de_entrega_codigos) con el término de cada código (la mayor fecha de sus etapas) y por cuántos días hábiles pasa la entrega al cliente. Exige rrhh.tiempos_entrega. Migración 20261204900000.';
 revoke all on function public.tiempos_de_entrega_codigos_con_termino(text) from public, anon;
 grant execute on function public.tiempos_de_entrega_codigos_con_termino(text) to authenticated;
 
@@ -482,7 +482,7 @@ begin
 end;
 $$;
 comment on function public.termino_del_codigo_de_la_ot(uuid) is
-  'El término del código interno de una OT (la mayor fecha de sus etapas), por cuántos días hábiles pasa la fecha de entrega de esa OT, cuántas etapas siguen sin fecha y si ya terminaron todas. Para quien puede ver la OT; vacío si no tiene código o no tiene etapas con fecha. Migración 20261204800000.';
+  'El término del código interno de una OT (la mayor fecha de sus etapas), por cuántos días hábiles pasa la fecha de entrega de esa OT, cuántas etapas siguen sin fecha y si ya terminaron todas. Para quien puede ver la OT; vacío si no tiene código o no tiene etapas con fecha. Migración 20261204900000.';
 revoke all on function public.termino_del_codigo_de_la_ot(uuid) from public, anon;
 grant execute on function public.termino_del_codigo_de_la_ot(uuid) to authenticated;
 
@@ -507,7 +507,7 @@ alter table public.tiempos_entrega_avisos add constraint ck_tiempos_entrega_avis
        when tipo = 'TERMINO_YA_NO_PASA' then etapa_id is null and codigo is not null
        else etapa_id is null and codigo is null end);
 comment on table public.tiempos_entrega_avisos is
-  'Cada aviso de tiempos de entrega que salió: de qué etapa o subetapa (un aviso por etapa de arriba anota cada una de las que cubre) o de qué código (la fecha de entrega al cliente, ENTREGA_*; el término que la pasa, TERMINO_*), de qué tipo, por qué fecha comprometida y a cuántas cuentas. Y cada revisión diaria que corrió (REVISION), para que el tablero diga cuándo fue la última. La escriben la revisión diaria y, para TERMINO_*, los disparadores de codigo_etapas y ordenes_trabajo. Migraciones 20261126315000, 20261126520000 y 20261204800000.';
+  'Cada aviso de tiempos de entrega que salió: de qué etapa o subetapa (un aviso por etapa de arriba anota cada una de las que cubre) o de qué código (la fecha de entrega al cliente, ENTREGA_*; el término que la pasa, TERMINO_*), de qué tipo, por qué fecha comprometida y a cuántas cuentas. Y cada revisión diaria que corrió (REVISION), para que el tablero diga cuándo fue la última. La escriben la revisión diaria y, para TERMINO_*, los disparadores de codigo_etapas y ordenes_trabajo. Migraciones 20261126315000, 20261126520000 y 20261204900000.';
 
 -- 6. El aviso ------------------------------------------------------------------------------
 -- Administración (`ordenes.crear`: carga la OT con su fecha de entrega) abre la
@@ -598,7 +598,7 @@ begin
 end;
 $$;
 comment on function public.avisar_si_el_codigo_pasa_la_entrega(text) is
-  'Si el término del código (la mayor fecha de sus etapas) pasa la fecha de entrega al cliente de su OT, avisa a Administración (con la OT) y a Gerencia (con el código en el tablero), sin avisar a quien hizo el cambio; no repite mientras siga el mismo término con la misma entrega, y vuelve a avisar si deja de pasarla y la pasa otra vez. La llaman los disparadores de codigo_etapas y ordenes_trabajo al cerrar la transacción. Migración 20261204800000.';
+  'Si el término del código (la mayor fecha de sus etapas) pasa la fecha de entrega al cliente de su OT, avisa a Administración (con la OT) y a Gerencia (con el código en el tablero), sin avisar a quien hizo el cambio; no repite mientras siga el mismo término con la misma entrega, y vuelve a avisar si deja de pasarla y la pasa otra vez. La llaman los disparadores de codigo_etapas y ordenes_trabajo al cerrar la transacción. Migración 20261204900000.';
 revoke all on function public.avisar_si_el_codigo_pasa_la_entrega(text) from public, anon, authenticated;
 
 -- 7. Cuándo se mira: al cerrar la transacción ---------------------------------------------

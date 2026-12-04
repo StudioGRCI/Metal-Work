@@ -198,7 +198,7 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
                 {esResumen&&<p className={entregaVencida?'mt-1 max-w-48 text-xs text-peligro':'mt-1 max-w-48 text-xs text-texto-suave'}>{pieDeEntrega(orden.fecha_fin_real,orden.fecha_entrega_comprometida,ESTADOS_CERRADOS.includes(orden.estado))}</p>}
                 {/* El término del código sale de las etapas que reparte RR. HH.; la
                     entrega no se mueve sola: si la pasa, se dice aquí, donde
-                    Administración la cambia (migración 20261204800000). */}
+                    Administración la cambia (migración 20261204900000). */}
                 {terminoDelCodigo==='no-se-pudo-leer'&&!ESTADOS_CERRADOS.includes(orden.estado)&&<p className="mt-1 max-w-64 text-xs text-aviso" data-termino-del-codigo="">No se pudo leer cuándo termina el código. Vuelve a cargar la página.</p>}
                 {/* Ámbar, como el semáforo del tablero (DKS: «Por vencer»). Terminado,
                     en pasado; con etapas sin fecha, puede ser después. */}

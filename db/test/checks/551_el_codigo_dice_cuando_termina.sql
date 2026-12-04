@@ -1,5 +1,5 @@
 -- El código dice cuándo termina y avisa si pasa la entrega al cliente
--- (migración 20261204800000, entrega 3 del plan del 2026-12-04).
+-- (migración 20261204900000, entrega 3 del plan del 2026-12-04).
 --   * El término es la mayor fecha de sus etapas de arriba (la comprometida o,
 --     si ya terminó, el día en que terminó); el
 --     tablero y la cabecera de la OT lo dan con los días hábiles que pasa la
