@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 
+import { CronogramaDeEtapa } from '@/components/codigo-interno/cronograma'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
-import type { EtapaDeCodigo } from '@/lib/datos/diseno-codigos'
+import type { EtapaDeCodigo, PlanoDeActividad } from '@/lib/datos/diseno-codigos'
+import { fueraDelPlazo } from '@/lib/dominio/cronograma'
 import { AREAS_DE_PLANOS, estadoEtapa, plazoEtapa } from '@/lib/dominio/diseno-codigos'
 import { plazoEnPalabras, SEMAFORO_DE_CODIGO, type Semaforo } from '@/lib/dominio/tiempos-entrega'
 import { fecha } from '@/lib/format'
@@ -49,6 +51,9 @@ export function ListaEtapas({
   acciones,
   conPlanosConPeso = false,
   semaforos,
+  cronograma,
+  planosDe,
+  editable = false,
 }: {
   etapas: EtapaDeCodigo[]
   hoy: string
@@ -65,6 +70,16 @@ export function ListaEtapas({
    * de esa etapa es el del tablero y no se cuenta aquí en días corridos.
    */
   semaforos?: ReadonlyMap<string, { semaforo: Semaforo; dias_habiles: number | null }>
+  /**
+   * Los días de taller del tramo de estas etapas (`diasDeTallerDeLosTramos`): con
+   * ellos, debajo de cada etapa con su plazo va el cronograma de sus
+   * actividades (migración 20261204200000).
+   */
+  cronograma?: { dias: readonly string[] }
+  /** Los planos de Diseño de cada actividad, por su id (`planosDeActividades`). */
+  planosDe?: ReadonlyMap<string, PlanoDeActividad[]>
+  /** La mira el supervisor que arma el cronograma: el vacío le dice qué hacer. */
+  editable?: boolean
 }) {
   const grupos = etapasConSubetapas(etapas)
   return (
@@ -82,7 +97,7 @@ export function ListaEtapas({
             acciones={acciones?.(etapa, { primera: i === 0, ultima: i === grupos.length - 1, subetapas })}
           />
           {subetapas.length > 0 && (
-            <ol aria-label={`Subetapas de ${etapa.nombre}`} className="ml-6 border-l-2 border-borde pb-1">
+            <ol aria-label={`Actividades de ${etapa.nombre}`} className="ml-6 border-l-2 border-borde pb-1">
               {subetapas.map((s, j) => (
                 <li key={s.id} className="border-t border-borde first:border-t-0">
                   <FilaEtapa
@@ -94,11 +109,16 @@ export function ListaEtapas({
                     conPlanosConPeso={conPlanosConPeso}
                     delTablero={semaforos?.get(s.id)}
                     sub
+                    planos={planosDe?.get(s.id)}
+                    fuera={fueraDelPlazo(s, etapa)}
                     acciones={acciones?.(s, { primera: j === 0, ultima: j === subetapas.length - 1, subetapas: [] })}
                   />
                 </li>
               ))}
             </ol>
+          )}
+          {cronograma && etapa.inicio_plan && etapa.fin_plan && (subetapas.length > 0 || editable) && (
+            <CronogramaDeEtapa etapa={etapa} actividades={subetapas} diasDeTaller={cronograma.dias} hoy={hoy} editable={editable} />
           )}
         </li>
       ))}
@@ -116,6 +136,8 @@ function FilaEtapa({
   sub = false,
   acciones,
   delTablero,
+  planos,
+  fuera = false,
 }: {
   e: EtapaDeCodigo
   numero: string
@@ -126,6 +148,10 @@ function FilaEtapa({
   sub?: boolean
   acciones?: ReactNode
   delTablero?: { semaforo: Semaforo; dias_habiles: number | null }
+  /** Los planos de Diseño que el área conectó a esta actividad. */
+  planos?: readonly PlanoDeActividad[]
+  /** La actividad se sale del plazo de su etapa. */
+  fuera?: boolean
 }) {
   const estado = estadoEtapa(e)
   // La etapa abierta con su semáforo del tablero lo dice igual que el tablero
@@ -148,6 +174,7 @@ function FilaEtapa({
           {!sub && e.de_area && <span className="text-xs text-texto-tenue">la agregó el área</span>}
           <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
           <Insignia tono={plazo.tono}>{plazo.etiqueta}</Insignia>
+          {fuera && <Insignia tono="aviso">Fuera del plazo del área</Insignia>}
         </div>
         <p className="text-xs text-texto-suave">
           Plan: {e.inicio_plan ? fecha(e.inicio_plan) : 'sin inicio'} → {e.fin_plan ? fecha(e.fin_plan) : 'sin fecha comprometida'}
@@ -181,6 +208,31 @@ function FilaEtapa({
             </span>
             {e.avance_reportado !== null && <Progreso valor={e.avance_reportado} alto="sm" mostrarValor etiqueta={`Avance reportado de ${e.nombre}`} />}
           </div>
+        )}
+        {planos && planos.length > 0 && (
+          <p className="text-xs" data-planos-de-la-actividad={planos.length}>
+            <span className="text-texto-suave">{planos.length === 1 ? 'Plano: ' : 'Planos: '}</span>
+            {planos.some((p) => p.numero) ? (
+              <span className="text-texto">
+                {planos.map((p, i) => (
+                  <span key={p.plano_id}>
+                    {i > 0 && ' · '}
+                    {p.numero ? `${p.numero} ${p.nombre ?? ''}`.trim() : 'otro'}
+                    {/* Diseño lo anuló después: el taller no se ordena con un plano que ya no vale. */}
+                    {p.anulado && (
+                      <span className="text-aviso" data-plano-anulado>
+                        {' '}
+                        (anulado por Diseño)
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              // Quien no ve los planos (Recursos Humanos) sabe que los hay, no cuáles.
+              <span className="text-texto">{planos.length} de Diseño</span>
+            )}
+          </p>
         )}
         {e.nota && <p className="text-xs text-texto">Nota: {e.nota}</p>}
         {responsable && (

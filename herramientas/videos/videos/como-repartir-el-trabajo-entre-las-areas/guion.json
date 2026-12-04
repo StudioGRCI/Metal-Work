@@ -7,7 +7,7 @@
     "velocidad": "-5%"
   },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Recursos Humanos, Tiempos de entrega, código interno, etapa, Maestranza, Producción, Acabados, Diseño, supervisor, subetapas, fecha comprometida, Agregar etapa, Cambiar, motivo del cambio, historial, Guardar.",
+  "pista_whisper": "Metal Work. Recursos Humanos, Tiempos de entrega, código interno, etapa, Maestranza, Producción, Acabados, Diseño, supervisor, cronograma de actividades, fecha comprometida, Agregar etapa, Cambiar, motivo del cambio, historial, Guardar.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -104,7 +104,7 @@
       ],
       "frases": [
         "Repite con cada área: Maestranza, Producción y Acabados.",
-        "A cada área le llega el aviso, y su supervisor la divide en subetapas."
+        "A cada área le llega el aviso, y su supervisor arma dentro su cronograma de actividades."
       ]
     },
     {

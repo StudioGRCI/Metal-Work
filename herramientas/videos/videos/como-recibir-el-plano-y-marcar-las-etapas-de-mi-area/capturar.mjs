@@ -25,9 +25,9 @@ const SUBETAPAS = [
 const { pagina, ir, tomar } = await abrir({ video: import.meta.url, formato, cuenta: 'sup.mtz' })
 const menu = pagina.locator('nav[aria-label="Menú principal"]')
 const campo = (l) => l.locator('xpath=ancestor::div[contains(@class,"space-y-1.5")][1]')
-// La tarjeta del código: el bloque más cercano que trae su nombre y su botón de subetapa.
+// La tarjeta del código: el bloque más cercano que trae su nombre y su botón de actividad.
 const tarjeta = () =>
-  pagina.locator(`xpath=//*[@data-lo-que-debe-diseno="${CODIGO}"]/ancestor::*[.//button[normalize-space()="Subetapa"]][1]`)
+  pagina.locator(`xpath=//*[@data-lo-que-debe-diseno="${CODIGO}"]/ancestor::*[.//button[normalize-space()="Actividad"]][1]`)
 const habilitado = () => tarjeta().locator('li', { has: pagina.getByText('Habilitado', { exact: true }) }).first()
 
 // 1. Planos y etapas: arriba, los que tienen planos por recibir.
@@ -60,16 +60,16 @@ const recibido = tarjeta().getByText(/Recibido por Maestranza el/).first()
 await recibido.waitFor({ timeout: 30000 })
 await tomar('03-recibido', { recibido: cenido(recibido) }, { arriba: tarjeta() })
 
-// 3. Las subetapas de Habilitado, según el material que se procesa.
+// 3. Las actividades del cronograma de Habilitado, según el material que se procesa (dentro de su plazo).
 for (const [i, sub] of SUBETAPAS.entries()) {
-  await habilitado().getByRole('button', { name: 'Subetapa', exact: true }).click()
+  await habilitado().getByRole('button', { name: 'Actividad', exact: true }).click()
   const ventana = pagina.getByRole('dialog')
   await ventana.waitFor()
   const nombre = ventana.locator('input[name=nombre]')
   await nombre.fill(sub.nombre)
   await ventana.locator('input[name=inicio_plan]').fill(sub.inicio)
   await ventana.locator('input[name=fin_plan]').fill(sub.fin)
-  const agregar = ventana.getByRole('button', { name: 'Agregar subetapa' })
+  const agregar = ventana.getByRole('button', { name: 'Agregar actividad' })
   if (i === 0) {
     await ventana.locator('h2').first().click()
     await tomar('04-subetapa', {

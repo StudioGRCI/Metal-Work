@@ -13,7 +13,8 @@
  *   5. Gerencia consulta: sin formulario ni botones.
  *   6. Diseño solo consulta las etapas: ni las arma ni las marca, y no se le reparte una.
  *   7. El supervisor de Maestranza ve su etapa en Planos y etapas, le agrega
- *      una subetapa, y ya no tiene «Agregar una etapa».
+ *      una actividad de su cronograma (migración 20261204200000), y ya no tiene
+ *      «Agregar una etapa».
  *
  * Trabaja sobre VSC_SR_O4_11_26/45 de la demostración (una OT sin etapas): al
  * empezar quita lo que dejó la vuelta anterior, para volver a correrlo.
@@ -250,13 +251,17 @@ async function agregar(pagina, nombre, area, inicio, fin) {
   const hab = pagina.locator('[data-etapa="Habilitado"]').first()
   comprobar((await hab.count()) === 1, 'el supervisor ve la etapa de su área')
   if (await hab.count()) {
-    await hab.getByRole('button', { name: 'Subetapa' }).click()
+    await hab.getByRole('button', { name: 'Actividad' }).click()
     const ventana = pagina.getByRole('dialog')
-    await ventana.getByLabel(/Subetapa de/).fill('Corte de planchas')
+    await ventana.getByLabel('Actividad').fill('Corte de planchas')
+    // La actividad nace dentro del plazo: empieza el día que empieza la etapa y termina ese mismo día.
+    const empieza = (await ventana.getByLabel('Empieza').inputValue()) || fechas.hoy
+    await ventana.getByLabel('Empieza').fill(empieza)
+    await ventana.getByLabel('Termina').fill(empieza)
     await ventana.getByRole('button', { name: /Agregar|Guardar/ }).click()
     await ventana.waitFor({ state: 'hidden', timeout: 30000 }).catch(() => {})
     await pagina.locator('[data-etapa="Corte de planchas"]').first().waitFor({ timeout: 30000 }).catch(() => {})
-    comprobar((await pagina.locator('[data-etapa="Corte de planchas"]').count()) >= 1, 'agrega su subetapa debajo')
+    comprobar((await pagina.locator('[data-etapa="Corte de planchas"]').count()) >= 1, 'agrega una actividad a su cronograma, debajo de la etapa')
   }
   comprobar(errores.length === 0, `sin errores en la consola (${errores.join(' | ')})`)
   await pagina.screenshot({ path: `${CAPTURAS}/supervisor-planos-1440.png`, fullPage: true })

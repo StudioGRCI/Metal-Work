@@ -4,7 +4,7 @@
   "puesto": "Supervisor de área",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Planos y etapas, Marcar recibido, Diseño, Habilitado, Maestranza, subetapa, Agregar subetapa, Empezó, Marcar empezada, En proceso.",
+  "pista_whisper": "Metal Work. Planos y etapas, Marcar recibido, Diseño, Habilitado, Maestranza, actividad, Agregar actividad, cronograma, Empezó, Marcar empezada, En proceso.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -51,15 +51,15 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Divide la etapa en subetapas",
+      "rotulo": "Arma el cronograma de tu área",
       "tomas": [
         { "captura": "04-subetapa", "resalte": ["nombre", "fechas"] },
         { "captura": "04-subetapa", "resalte": "agregar", "desdeFrase": 1 },
         { "captura": "05-subetapas", "resalte": ["primera", "segunda"], "desdeFrase": 2 }
       ],
       "frases": [
-        "En la etapa de tu área, toca Subetapa: ponle nombre, inicio y fecha comprometida.",
-        "Toca Agregar subetapa.",
+        "En la etapa de tu área, toca Actividad: ponle nombre, el día en que empieza y el día en que termina.",
+        "Toca Agregar actividad.",
         "Repite según el material que vas a procesar."
       ]
     },
@@ -94,11 +94,11 @@
     {
       "tipo": "cierre",
       "titulo": "En resumen",
-      "puntos": ["Marca recibido el plano", "Agrega tus subetapas", "Marca cuando empiezas"],
+      "puntos": ["Marca recibido el plano", "Arma tu cronograma", "Marca cuando empiezas"],
       "frases": [
         "En resumen.",
         "Uno: marca recibido el plano.",
-        "Dos: agrega las subetapas de tu área.",
+        "Dos: arma el cronograma de tu área.",
         "Tres: marca cuándo empiezas y cuándo terminas."
       ]
     }
