@@ -255,6 +255,24 @@ select test.afirmar(
   'cada actividad cuenta sus reportes, no los del área');
 reset role;
 
+-- Con una segunda etapa en el código, sin cronograma, Acabados no la llena con
+-- lo de Pintura ni con la tarea nueva: vale 0 hasta que arme el suyo o la termine.
+select test.como_usuario(:'rrhh_id');
+set local role authenticated;
+select set_config('prueba.finales', public.guardar_etapa_codigo(null, 'CHK549_SR_O4_1_26/49', 'Acabados finales',
+  (select id from public.areas where codigo = 'ACB'), pg_temp.dia(-6), pg_temp.dia(20))::text, true);
+reset role;
+select test.afirmar(
+  (select avance_reportado from public.codigo_interno_etapas_calculado('CHK549_SR_O4_1_26/49') where id = current_setting('prueba.finales')::uuid) is null
+  and (select avance_reportado::text from public.codigo_interno_etapas_calculado('CHK549_SR_O4_1_26/49') where id = current_setting('prueba.pintura')::uuid)
+      = current_setting('prueba.vale_antes'),
+  'la otra etapa de Acabados, sin cronograma, no cuenta lo de Pintura ni la tarea nueva');
+
+-- Un área con planos con % no pasa a reportar por cronograma (R2 por el otro lado).
+update public.codigo_planos set peso = 10 where id = current_setting('prueba.plano_mtz')::uuid;
+select test.debe_fallar($q$update public.areas set reporta_por = 'CRONOGRAMA' where codigo = 'MTZ'$q$,
+  'Maestranza, con un plano con %, no pasa a cronograma', 'tiene 1 plano(s) con porcentaje');
+
 -- Diseño no le pone porcentaje de la unidad a un plano de Acabados.
 select test.debe_fallar(format('update public.codigo_planos set peso = 30 where id = %L', current_setting('prueba.plano_acb')),
   'el plano de Acabados no lleva porcentaje de la unidad', 'no llevan porcentaje');

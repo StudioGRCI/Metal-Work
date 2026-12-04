@@ -926,7 +926,9 @@ function SeccionDelCodigo({
             {
               valor: NUEVA,
               etiqueta: 'Tarea nueva',
-              detalle: 'Lo que no está en la lista: queda en el código para tus próximos reportes',
+              detalle: porCronograma
+                ? 'Lo que no está en tu cronograma: queda en el reporte y el costeo, pero no mueve el avance si ya armaste el cronograma'
+                : 'Lo que el plano no trae: queda en el código para tus próximos reportes',
             },
           ]
           const titulo = varios ? `${nombre}, trabajo ${i + 1}` : `Trabajo ${i + 1}`

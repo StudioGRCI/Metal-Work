@@ -51,6 +51,11 @@ begin
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
 end $$;
 
+-- Este check prueba el avance por planos con tres áreas que reportan por planos.
+-- Acabados pasó a reportar por su cronograma (migración 20261204700000, check
+-- 549): aquí vuelve a PLANOS dentro de la transacción, que termina en rollback.
+update public.areas set reporta_por = 'PLANOS' where codigo = 'ACB';
+
 create or replace function pg_temp.como(p_clave text) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claim.sub', current_setting('prueba.' || p_clave), true);

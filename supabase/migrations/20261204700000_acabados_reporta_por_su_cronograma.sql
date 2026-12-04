@@ -51,9 +51,9 @@ begin
   for v in select * from (values
     ('reporte_diario_opciones', 'e3f7c7a8f436bd2f000b7d5db37b0f77', '19c6c384d2c7823f94c86e32f8848f7d'),
     ('reporte_diario_insertar', 'a877ca649acfe6d2e57115b86e0a2045', '111202284c1c9b0f78bc160be5f7a840'),
-    ('codigo_interno_etapas_calculado', '01ed0e32418b4a1681cd5cefd4eb3454', 'bf7f33efab7593d3bf89c77f5c9b29b2'),
+    ('codigo_interno_etapas_calculado', '01ed0e32418b4a1681cd5cefd4eb3454', '055f5c79f6ddbbaedcfd82a53f32a79f'),
     ('codigo_interno_avance_calculado', '636163b04d438a31f9ac1334ab5a2c3b', 'd0fefb03cd1422269439c6b02d883af3'),
-    ('codigo_interno_actividades', '26229bac6cf1d697e43da723034779ef', '1e3fd3f14579b4889a9fa25037589723')
+    ('codigo_interno_actividades', '26229bac6cf1d697e43da723034779ef', '16deea7388ceb0d862e402f56c8a8a5b')
     ) as t(nombre, antes, despues)
   loop
     select md5(replace(p.prosrc, E'\r', '')) into v_actual
@@ -78,6 +78,33 @@ begin
 end $$;
 comment on column public.areas.reporta_por is
   'Sobre qué sube su reporte diario: PLANOS (los de Diseño) o CRONOGRAMA (las actividades que el área arma dentro de su plazo). Acabados reporta por CRONOGRAMA (DKS, 2026-12-04).';
+
+-- Un área pasa a CRONOGRAMA solo si ninguno de sus planos vigentes lleva
+-- porcentaje de la unidad: nadie podría moverlo después. Al revés lo cuida el
+-- disparador de codigo_planos (al final).
+create or replace function public.fn_area_va_por_cronograma_sin_planos_con_peso()
+returns trigger
+language plpgsql
+set search_path to 'public'
+as $$
+declare
+  v_n integer;
+begin
+  if new.reporta_por = 'CRONOGRAMA' and old.reporta_por is distinct from 'CRONOGRAMA' then
+    select count(*) into v_n from public.codigo_planos p where p.area_id = new.id and p.anulado_en is null and p.peso > 0;
+    if v_n > 0 then
+      raise exception '% tiene % plano(s) con porcentaje de la unidad: Diseño tiene que quitárselo antes de que el área reporte por su cronograma.',
+        new.nombre, v_n using errcode = 'check_violation';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.fn_area_va_por_cronograma_sin_planos_con_peso() from public, anon, authenticated;
+create or replace trigger trg_areas_va_por_cronograma_sin_planos_con_peso
+  before update on public.areas
+  for each row execute function public.fn_area_va_por_cronograma_sin_planos_con_peso();
+
 update public.areas set reporta_por = 'CRONOGRAMA' where codigo = 'ACB' and reporta_por <> 'CRONOGRAMA';
 
 -- La actividad del cronograma lleva su avance como el plano y el subcontrato.
@@ -149,7 +176,7 @@ begin
   ), del_cronograma as (
     -- Las actividades del cronograma del área que reporta por él, con lo suyo:
     -- su avance y sus reportes (no los del área entera).
-    select s.id, s.padre_id, s.inicio_real, s.fin_real, k.avance, k.reportes, k.primero, k.ultimo,
+    select s.id, s.padre_id, s.area_id, s.inicio_real, s.fin_real, k.avance, k.reportes, k.primero, k.ultimo,
            greatest(coalesce(public.dias_habiles_entre(s.inicio_plan - 1, s.fin_plan), 1), 1)::numeric as dias
       from etapa s
       join public.areas ar on ar.id = s.area_id and ar.reporta_por = 'CRONOGRAMA'
@@ -162,6 +189,12 @@ begin
           join public.reportes_diarios r on r.id = t.reporte_id
          where t.actividad_id = x.id and r.anulado_en is null
       ) k on true
+  ), area_con_cronograma as (
+    -- El área que ya armó cronograma en el código avanza solo por él: su otra
+    -- etapa, sin actividades, no toma lo que reporta el área (lo contaría dos
+    -- veces, y la tarea nueva que no cuenta).
+    select distinct c.area_id, e.codigo_interno
+      from del_cronograma c join etapa e on e.id = c.id
   ), de_su_cronograma as (
     select c.padre_id,
            round(sum(case when c.fin_real is not null then 100 else coalesce(c.avance, 0) end * c.dias) / sum(c.dias))::numeric as avance,
@@ -176,6 +209,7 @@ begin
          case when dc.id is not null then dc.ultimo else pa.ultimo end,
          case when dc.id is not null then dc.avance
               when ds.padre_id is not null then ds.avance
+              when ac.area_id is not null then null
               when e.del_area_arriba > 1 and e.inicio_arriba is null and e.fin_arriba is null
                    and e.inicio_real is null and e.fin_real is null then null
               else av.avance end
@@ -185,6 +219,7 @@ begin
     left join public.codigo_interno_resto_por_area_calculado(v_codigo) av on av.codigo = e.codigo_interno and av.area_id = e.area_id
     left join del_cronograma dc on dc.id = e.id
     left join de_su_cronograma ds on ds.padre_id = e.id
+    left join area_con_cronograma ac on ac.area_id = e.area_id and ac.codigo_interno = e.codigo_interno
    order by e.codigo_interno, e.orden;
 end;
 $function$;
@@ -282,6 +317,10 @@ begin
               when e.actividad_id is not null then 'PROPIA' else 'TEXTO' end,
          case when v_codigo = 'PLANTA' then 'NADA'
               when exists (select 1 from public.codigo_planos p where p.id = e.plano_id and p.peso > 0) then 'PLANO'
+              -- La actividad que el área quitó de su cronograma ya no cuenta.
+              when exists (select 1 from public.codigo_actividades x
+                             join public.codigo_etapas q on q.id = x.etapa_id
+                            where x.id = e.actividad_id and q.quitada_en is not null) then 'NADA'
               -- El área que ya armó su cronograma en el código avanza por él: lo demás no cuenta.
               when exists (select 1 from public.areas ar where ar.id = e.area_id and ar.reporta_por = 'CRONOGRAMA')
                    and not exists (select 1 from public.codigo_actividades x where x.id = e.actividad_id and x.etapa_id is not null)
@@ -868,7 +907,7 @@ begin
   end if;
   -- Nunca termina antes de empezar.
   if v_final is not null and (v_inicio is null or v_inicio > v_final) then
-    v_inicio := v_final;
+    v_inicio := coalesce(least(v_ini, v_final), v_final);
     v_ini_r := v_fin_r;
   end if;
 
