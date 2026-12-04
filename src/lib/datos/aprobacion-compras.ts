@@ -76,6 +76,8 @@ export type CompraParaAprobar = {
   detraccion: DetraccionDeServicio | null
   /** La OC va con factura (lleva IGV) o con boleta (no lo lleva); la OS siempre con factura. */
   con_factura: boolean
+  /** El área administrativa que la compra para su oficina (Administración, RR. HH., Contabilidad); `null` si es de Logística. */
+  area_que_compra: string | null
 }
 
 export type ReglaAprobacion = {
@@ -212,7 +214,9 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
       return new Map<string, CambioDelServicio>()
     }),
     insumosPorCompra(supabase, idsOc),
-    idsOc.length ? supabase.from('ordenes_compra_materiales').select('id, con_factura').in('id', idsOc) : Promise.resolve({ data: [], error: null }),
+    idsOc.length
+      ? supabase.from('ordenes_compra_materiales').select('id, con_factura, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)').in('id', idsOc)
+      : Promise.resolve({ data: [], error: null }),
     idsOc.length ? supabase.rpc('stock_al_aprobar_compras', { p_compras: idsOc }) : Promise.resolve({ data: [], error: null }),
     // Si se corrigió, Gerencia ve también la del documento: la compra puede nacer ya atrasada.
     // Sin leerlo, se aprueba igual, y la pantalla dice que no se pudo leer.
@@ -223,6 +227,8 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
   ])
   if (comprobante.error) throw new Error(`No se pudo leer si las compras van con factura: ${comprobante.error.message}`)
   const conFactura = new Map((comprobante.data ?? []).map((o) => [o.id, o.con_factura ?? true]))
+  // La OC directa de un área administrativa (migración 20261204200000): Gerencia ve para qué oficina es.
+  const areaQueCompra = new Map((comprobante.data ?? []).flatMap((o) => (o.area?.nombre ? [[o.id, o.area.nombre] as const] : [])))
   // Sin el stock, la orden se aprueba igual: solo no dice cuánto hay.
   if (stock.error) console.error('Aprobación de compras: no se pudo leer el stock de Almacén.', stock.error.message)
   const stockDe = new Map(
@@ -296,6 +302,7 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
         codigos: c.tipo === 'OS' ? [] : (insumos.get(c.id ?? '')?.codigos ?? []),
         detraccion: c.tipo === 'OS' ? detraccionDeFila(porId.get(c.id ?? ''), tipos, conFacturaODeposito(cambios.get(c.id ?? ''))) : null,
         con_factura: c.tipo === 'OS' ? true : (conFactura.get(c.id ?? '') ?? true),
+        area_que_compra: c.tipo === 'OS' ? null : (areaQueCompra.get(c.id ?? '') ?? null),
       }
     }),
     // Operario y Solo consulta quedan fuera: la base tampoco los acepta. ADMIN

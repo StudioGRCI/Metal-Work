@@ -274,7 +274,7 @@ function FilaCompra({
     // La OC que junta insumos de varios RQ no tiene un código propio: lleva el de cada uno.
     c.codigo_interno ?? (c.codigos.length ? c.codigos.join(', ') : null),
     ...(c.origen === 'DIRECTA'
-      ? [c.requerimientos.length ? null : 'Almacén']
+      ? [c.requerimientos.length ? null : c.area ? `Oficina de ${c.area}` : 'Almacén']
       : [c.codigo_interno || c.codigos.length ? null : 'Solicitud de antes de los RQ', ...c.unidades]),
     // Qué requerimiento (RQ-0001-2026…) atiende esta compra, si nació de uno.
     c.requerimientos.length ? c.requerimientos.join(', ') : null,

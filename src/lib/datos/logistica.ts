@@ -55,6 +55,14 @@ export type OrdenCompraListada = {
   registradas: string[]
   /** Lo que hizo Almacén con lo que dejó el conductor; null mientras no lo deja. */
   validacion: ValidacionIngreso
+  /**
+   * El área administrativa que la compró para su oficina (migración
+   * 20261204200000): la recibe el área, no va al conductor ni al almacén.
+   * `null` en la de Logística.
+   */
+  area: string | null
+  /** Cuándo la marcó «Recibido» esa área. */
+  recibida_en: string | null
 }
 
 type InsumosDeLaCompra = { requerimientos: string[]; codigos: string[]; porInsumo: boolean }
@@ -96,14 +104,14 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
   // El listado de la base no trae estos dos datos (su forma no cambia sin
   // borrarla); se leen aparte, de a tandas para no alargar la URL.
   const ids = (data ?? []).map((c) => c.id).filter((id): id is string => Boolean(id))
-  const datosCompra = new Map<string, { con_factura: boolean; codigo_interno: string | null; lineas_anuladas: unknown; lineas_rechazadas: unknown }>()
+  const datosCompra = new Map<string, { con_factura: boolean; codigo_interno: string | null; lineas_anuladas: unknown; lineas_rechazadas: unknown; recibida_en: string | null; area: { nombre: string } | null }>()
   const facturasDe = new Map<string, { id: string; numero: string; fecha: string | null }[]>()
   const registradasDe = new Map<string, string[]>()
   for (let i = 0; i < ids.length; i += 150) {
     const [tanda, facturas, registradas] = await Promise.all([
       supabase
         .from('ordenes_compra_materiales')
-        .select('id, con_factura, codigo_interno, lineas_anuladas, lineas_rechazadas')
+        .select('id, con_factura, codigo_interno, lineas_anuladas, lineas_rechazadas, recibida_en, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)')
         .in('id', ids.slice(i, i + 150)),
       supabase
         .from('documentos_compra_material')
@@ -204,6 +212,8 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
     tiene_factura: c.tiene_factura === true,
     con_factura: conFactura,
     codigo_interno: datosCompra.get(c.id ?? '')?.codigo_interno ?? null,
+    area: datosCompra.get(c.id ?? '')?.area?.nombre ?? null,
+    recibida_en: datosCompra.get(c.id ?? '')?.recibida_en ?? null,
     requerimientos: insumos.get(c.id ?? '')?.requerimientos ?? [],
     codigos: insumos.get(c.id ?? '')?.codigos ?? [],
     codigo_por_insumo: insumos.get(c.id ?? '')?.porInsumo ?? false,

@@ -5874,6 +5874,9 @@ export type Database = {
           anulada_en: string | null
           motivo_anulacion: string | null
           lineas_anuladas: Json | null
+          area_id: string | null
+          recibida_en: string | null
+          recibida_por: string | null
         }
         Insert: {
           id?: string
@@ -5919,6 +5922,9 @@ export type Database = {
           anulada_en?: string | null
           motivo_anulacion?: string | null
           lineas_anuladas?: Json | null
+          area_id?: string | null
+          recibida_en?: string | null
+          recibida_por?: string | null
         }
         Update: {
           id?: string
@@ -5964,6 +5970,9 @@ export type Database = {
           anulada_en?: string | null
           motivo_anulacion?: string | null
           lineas_anuladas?: Json | null
+          area_id?: string | null
+          recibida_en?: string | null
+          recibida_por?: string | null
         }
         Relationships: [
           {
@@ -5978,6 +5987,13 @@ export type Database = {
             columns: ["aprobado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_compra_materiales_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "areas"
             referencedColumns: ["id"]
           },
           {
@@ -6018,6 +6034,13 @@ export type Database = {
           {
             foreignKeyName: "ordenes_compra_materiales_rechazado_por_fkey"
             columns: ["rechazado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_compra_materiales_recibida_por_fkey"
+            columns: ["recibida_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -15225,6 +15248,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      area_que_compra: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       area_tiene_objetivos: {
         Args: {
           p_codigo: string | null
@@ -17093,6 +17120,32 @@ export type Database = {
         }
         Returns: string[]
       }
+      compras_de_mi_area: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string | null
+          numero: string | null
+          referencia: string | null
+          proveedor: string | null
+          motivo: string | null
+          codigo_interno: string | null
+          moneda: string | null
+          con_factura: boolean | null
+          total: number | null
+          aprobacion: string | null
+          motivo_rechazo: string | null
+          motivo_anulacion: string | null
+          creado_en: string | null
+          emisor: string | null
+          aprobado_en: string | null
+          recibida_en: string | null
+          receptor: string | null
+          comprobantes: number | null
+          factura_registrada: boolean | null
+          pagada: boolean | null
+          area: string | null
+        }[]
+      }
       compras_del_cierre: {
         Args: {
           p_compras: string[] | null
@@ -17922,6 +17975,22 @@ export type Database = {
         }
         Returns: string
       }
+      emitir_compra_del_area: {
+        Args: {
+          p_id: string | null
+          p_proveedor_id: string | null
+          p_referencia: string | null
+          p_motivo: string | null
+          p_detalles: Json | null
+          p_fecha: string | null
+          p_condicion: string | null
+          p_dias: number | null
+          p_moneda: string | null
+          p_con_factura: boolean | null
+          p_codigo_interno: string | null
+        }
+        Returns: string
+      }
       emitir_compra_del_requerimiento: {
         Args: {
           p_id: string | null
@@ -18125,6 +18194,12 @@ export type Database = {
       es_codigo_de_ot: {
         Args: {
           p_codigo: string | null
+        }
+        Returns: boolean
+      }
+      es_compra_de_mi_area: {
+        Args: {
+          p_compra: string | null
         }
         Returns: boolean
       }
@@ -20604,6 +20679,12 @@ export type Database = {
         Args: {
           p_id: string | null
           p_motivo: string | null
+        }
+        Returns: string
+      }
+      recibir_compra_del_area: {
+        Args: {
+          p_compra: string | null
         }
         Returns: string
       }

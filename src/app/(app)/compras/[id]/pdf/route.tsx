@@ -36,7 +36,7 @@ function lineasAnuladas(guardadas: unknown, codigo: string | null): LineaCompraP
 }
 
 export async function GET(_request: Request, context: RouteContext<'/compras/[id]/pdf'>) {
-  await exigirPermiso(['compras.ver', 'almacen.recibir'])
+  await exigirPermiso(['compras.ver', 'almacen.recibir', 'compras.directa_area'])
   const { id } = await context.params
   const db = await createClient()
   const logo = leerLogoDocumento()
@@ -44,7 +44,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
     db
       .from('ordenes_compra_materiales')
       .select(
-        'id, numero, referencia, proveedor, proveedor_id, fecha_estimada, condicion_pago, dias_credito, moneda, aprobacion, con_factura, codigo_interno, motivo, origen, recojo, creado_en, aprobado_en, anulada_en, motivo_anulacion, lineas_anuladas, anulador:usuarios!ordenes_compra_materiales_anulada_por_fkey(nombres, apellidos), emisor:usuarios!ordenes_compra_materiales_creado_por_fkey(nombres, apellidos), aprobador:usuarios!ordenes_compra_materiales_aprobado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, direccion_recojo, telefono, contacto)',
+        'id, numero, referencia, proveedor, proveedor_id, fecha_estimada, condicion_pago, dias_credito, moneda, aprobacion, con_factura, codigo_interno, motivo, origen, recojo, area_id, creado_en, aprobado_en, anulada_en, motivo_anulacion, lineas_anuladas, anulador:usuarios!ordenes_compra_materiales_anulada_por_fkey(nombres, apellidos), emisor:usuarios!ordenes_compra_materiales_creado_por_fkey(nombres, apellidos), aprobador:usuarios!ordenes_compra_materiales_aprobado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, direccion_recojo, telefono, contacto)',
       )
       .eq('id', id)
       .maybeSingle(),
@@ -86,7 +86,8 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
       ? db.from('proveedor_cuentas').select('banco, numero_cuenta, titular, moneda').eq('proveedor_id', c.proveedor_id).eq('activo', true).order('creado_en')
       : Promise.resolve({ data: [], error: null }),
     // Los insumos de RQ que compra cada línea: el destino es el código de cada uno.
-    db.rpc('insumos_de_compras', { p_ids: [c.id] }),
+    // La OC de un área administrativa no cubre RQ, y RR. HH. no tiene los permisos de la función.
+    c.area_id ? Promise.resolve({ data: [], error: null }) : db.rpc('insumos_de_compras', { p_ids: [c.id] }),
     // Subtotal, IGV y total salen de la misma cuenta que usan Tesorería y
     // Contabilidad. La anulada ya no tiene líneas: los suyos salen de las que guardó.
     c.aprobacion === 'ANULADA' ? Promise.resolve({ data: [], error: null }) : db.rpc('montos_de_compras', { p_ids: [c.id] }),

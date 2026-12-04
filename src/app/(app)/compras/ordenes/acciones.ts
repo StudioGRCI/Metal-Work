@@ -167,6 +167,61 @@ export async function emitirCompraDirecta(_previo: unknown, formulario: FormData
   }
 }
 
+/**
+ * La OC directa de un área administrativa (Administración, Recursos Humanos,
+ * Contabilidad; permiso `compras.directa_area`, migración 20261204200000):
+ * lo de su oficina, sin RQ. La base le pone el área de quien la emite, espera
+ * a Gerencia y, aprobada, avisa a Tesorería; no va al conductor ni al almacén.
+ */
+export async function emitirCompraDelArea(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'compras.directa_area')) return { ok: false, error: 'Tu puesto no emite órdenes de compra de su área.' }
+  const leido = leerFormularioDeCompra(formulario, false)
+  if (!leido.ok) return leido
+  const d = leido.datos
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('emitir_compra_del_area', {
+    p_id: d.operacion_id,
+    p_proveedor_id: d.proveedor_id,
+    p_referencia: d.referencia || null,
+    p_motivo: d.motivo,
+    p_detalles: d.lineas,
+    p_fecha: d.fecha_estimada ?? null,
+    p_condicion: d.condicion,
+    p_dias: d.dias,
+    p_moneda: d.moneda,
+    p_con_factura: d.con_factura,
+    p_codigo_interno: d.codigo_interno,
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== d.operacion_id) return { ok: false, error: 'La compra no quedó registrada. Recarga la pantalla.' }
+
+  const numero = await numeroEmitido(supabase, d.operacion_id)
+  refrescar()
+  revalidatePath('/compras/mi-area')
+  return {
+    ok: true,
+    mensaje: `Orden ${numero} emitida. Espera la aprobación de Gerencia; aprobada, Tesorería la paga y tu área la marca «Recibido» cuando llegue.`,
+  }
+}
+
+/** El área marca «Recibido» lo que compró: una vez, y solo la suya aprobada. */
+export async function recibirCompraDelArea(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'compras.directa_area')) return { ok: false, error: 'Tu puesto no recibe órdenes de compra de su área.' }
+  const id = z.guid().safeParse(formulario.get('id'))
+  if (!id.success) return { ok: false, error: 'No se reconoció la orden. Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('recibir_compra_del_area', { p_compra: id.data })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (!data) return { ok: false, error: 'La orden no quedó como recibida. Recarga la pantalla.' }
+  revalidatePath('/compras/mi-area')
+  revalidatePath('/compras/ordenes')
+  return { ok: true, mensaje: 'Orden marcada «Recibido».' }
+}
+
 const INSUMOS_DE_LINEAS = z
   .array(
     z.object({

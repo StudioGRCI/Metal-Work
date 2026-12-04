@@ -72,10 +72,14 @@ export function situacionCompra(c: {
   entregado_almacen_en: string | null
   /** Solo cuando se sabe: PENDIENTE, OBSERVADO o VALIDADO. */
   validacion?: string | null
+  /** La OC de un área administrativa (migración 20261204200000): la recibe el área, no el almacén. */
+  area?: string | null
+  recibida_en?: string | null
 }): { etiqueta: string; tono: Tono } {
   if (c.aprobacion === 'POR_APROBAR') return { etiqueta: 'Espera a Gerencia', tono: 'aviso' }
   if (c.aprobacion === 'RECHAZADA') return { etiqueta: 'Rechazada', tono: 'peligro' }
   if (c.aprobacion === 'ANULADA') return { etiqueta: 'Anulada', tono: 'peligro' }
+  if (c.area) return c.recibida_en ? { etiqueta: `Recibida por ${c.area}`, tono: 'exito' } : { etiqueta: `La recibe ${c.area}`, tono: 'neutro' }
   if (c.recojo === 'DEJADO' && c.validacion && VALIDACION_INGRESO[c.validacion]) {
     const v = VALIDACION_INGRESO[c.validacion]
     return { etiqueta: v.etiqueta, tono: v.tono }
@@ -89,8 +93,9 @@ export function situacionCompra(c: {
 }
 
 /** Una compra se puede mandar a recojo si ya se puede enviar y nadie la llevó todavía. */
-export function puedeIrARecojo(c: { aprobacion: string; recojo: string | null; entregado_almacen_en: string | null }) {
-  return (c.aprobacion === 'APROBADA' || c.aprobacion === 'NO_REQUERIDA') && !c.recojo && !c.entregado_almacen_en
+export function puedeIrARecojo(c: { aprobacion: string; recojo: string | null; entregado_almacen_en: string | null; area?: string | null }) {
+  // La de un área administrativa la recibe el área: la base rechaza mandarla a recojo.
+  return (c.aprobacion === 'APROBADA' || c.aprobacion === 'NO_REQUERIDA') && !c.recojo && !c.entregado_almacen_en && !c.area
 }
 
 /**
@@ -285,9 +290,12 @@ export function destinoDeCompra(c: {
   codigo_interno: string | null
   ordenes: string[]
   unidades: string[]
+  /** La OC directa de un área administrativa (migración 20261204200000). */
+  area_que_compra?: string | null
 }): string {
   // La que compra insumos de RQ va al código interno de cada uno.
   if (c.requerimientos.length > 0) return [c.codigos.join(', '), c.requerimientos.join(', ')].filter(Boolean).join(' · ')
+  if (c.area_que_compra) return `Para la oficina de ${c.area_que_compra}: la recibe el área`
   if (c.origen === 'DIRECTA') return 'Para el almacén'
   const partes = [c.codigo_interno, c.ordenes.length ? `OT ${c.ordenes.join(', ')}` : null, ...c.unidades].filter(Boolean)
   return partes.length ? partes.join(' · ') : c.tipo === 'OS' ? 'Sin OT' : 'OT —'

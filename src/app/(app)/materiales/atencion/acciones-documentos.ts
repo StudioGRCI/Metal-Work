@@ -47,7 +47,8 @@ export async function registrarDocumentoCompra(
   formulario: FormData,
 ): Promise<ResultadoAccion<{ revisar: boolean; avisaTesoreria: boolean }>> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'compras.crear')) return { ok: false, error: 'No tienes permiso para adjuntar documentos de compra.' }
+  // El área administrativa adjunta el de su propia OC (`compras.directa_area`); la base decide cuál.
+  if (!puede(perfil, 'compras.crear') && !puede(perfil, 'compras.directa_area')) return { ok: false, error: 'No tienes permiso para adjuntar documentos de compra.' }
 
   const datos = FORMATO.safeParse({
     id: formulario.get('id'),
