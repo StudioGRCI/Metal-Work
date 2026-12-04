@@ -350,6 +350,7 @@ async function elegir(pagina, etiqueta, texto) {
   comprobar((await pagina.locator('#rd-codigo').inputValue()) === CODIGO, `el reporte abre con el código de la OT (${await pagina.locator('#rd-codigo').inputValue()})`)
   await pagina.fill('#rd-asunto', `Mantenimiento ${sello}`)
   await pagina.fill('#rd-descripcion', 'Se cambiaron las bocinas del eje posterior; mañana se engrasa.')
+  await pagina.fill('#rd-plan-siguiente', 'Seguir con el armado y empezar el pintado.')
   const trabajo = pagina.locator('fieldset[data-trabajo="1"]')
   if ((await pagina.getByRole('combobox', { name: 'Trabajo 1: sobre qué' }).count()) > 0) await elegir(pagina, 'Trabajo 1: sobre qué', 'Tarea nueva')
   // Con el sello: la actividad de otra vuelta sigue abierta en el código, y la base pide sumarle a esa.

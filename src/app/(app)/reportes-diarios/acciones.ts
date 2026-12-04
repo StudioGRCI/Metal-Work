@@ -114,6 +114,11 @@ const CABECERA = {
   fecha: z.iso.date('Elige el día del reporte.'),
   asunto: z.string().min(3, 'Escribe el asunto del reporte.').max(120, 'El asunto pasa de 120 caracteres.'),
   descripcion: z.string().min(3, 'Escribe una breve descripción del reporte.').max(1000, 'La descripción pasa de 1000 caracteres.'),
+  // Al final del reporte, una vez por envío; la base lo anota en cada código (migración 20261204410000).
+  plan_siguiente: z
+    .string()
+    .min(3, 'Escribe qué hará tu gente el siguiente día de taller.')
+    .max(1000, 'Lo del siguiente día pasa de 1000 caracteres.'),
 }
 
 /**
@@ -156,6 +161,7 @@ export async function registrarReporteCorregido(_previo: unknown, formulario: Fo
       codigo_interno: dato(formulario, 'codigo_interno'),
       asunto: dato(formulario, 'asunto'),
       descripcion: dato(formulario, 'descripcion'),
+      plan_siguiente: dato(formulario, 'plan_siguiente'),
       trabajos: json(formulario, 'trabajos'),
       general: dato(formulario, 'personal_general') === 'si',
       personal_general: json(formulario, 'personal') ?? [],
@@ -176,6 +182,7 @@ export async function registrarReporteCorregido(_previo: unknown, formulario: Fo
     p_trabajos: d.trabajos.map((t) => trabajoParaLaBase(t, d.general)),
     p_personal_general: d.general ? d.personal_general : [],
     p_fotos: d.fotos,
+    p_plan_siguiente: d.plan_siguiente,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.id) return { ok: false, error: 'El reporte no quedó subido. Recarga la pantalla.' }
@@ -224,6 +231,7 @@ export async function registrarReportesDiarios(_previo: unknown, formulario: For
       fecha: dato(formulario, 'fecha'),
       asunto: dato(formulario, 'asunto'),
       descripcion: dato(formulario, 'descripcion'),
+      plan_siguiente: dato(formulario, 'plan_siguiente'),
       codigos: json(formulario, 'codigos'),
     })
   if (!analisis.success) {
@@ -256,6 +264,7 @@ export async function registrarReportesDiarios(_previo: unknown, formulario: For
       personal_general: c.general ? c.personal_general : [],
       fotos: c.fotos,
     })),
+    p_plan_siguiente: d.plan_siguiente,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   // La base devuelve los mismos ids, en orden: si no, no entró lo que se mandó.

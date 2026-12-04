@@ -10719,6 +10719,38 @@ export type Database = {
           }
         ]
       }
+      reporte_diario_planes: {
+        Row: {
+          id: string
+          reporte_id: string
+          plan: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          reporte_id: string
+          plan: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          reporte_id?: string
+          plan?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reporte_diario_planes_reporte_id_fkey"
+            columns: ["reporte_id"]
+            isOneToOne: true
+            referencedRelation: "reportes_diarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       reporte_diario_trabajos: {
         Row: {
           id: string
@@ -21176,8 +21208,9 @@ export type Database = {
           p_asunto: string | null
           p_descripcion: string | null
           p_trabajos: Json | null
-          p_personal_general?: Json | null
-          p_fotos?: Json | null
+          p_personal_general: Json | null
+          p_fotos: Json | null
+          p_plan_siguiente: string | null
         }
         Returns: string
       }
@@ -21200,6 +21233,7 @@ export type Database = {
           p_asunto: string | null
           p_descripcion: string | null
           p_codigos: Json | null
+          p_plan_siguiente: string | null
         }
         Returns: string[]
       }
@@ -21368,6 +21402,13 @@ export type Database = {
         }
         Returns: null
       }
+      reporte_diario_anotar_plan: {
+        Args: {
+          p_ids: string[] | null
+          p_plan: string | null
+        }
+        Returns: null
+      }
       reporte_diario_estado: {
         Args: {
           p: string | null
@@ -21416,6 +21457,12 @@ export type Database = {
           area_id: string | null
           area: string | null
         }[]
+      }
+      reporte_diario_plan_valido: {
+        Args: {
+          p_plan: string | null
+        }
+        Returns: string
       }
       reposicion_de_stock: {
         Args: Record<PropertyKey, never>

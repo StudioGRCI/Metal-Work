@@ -468,6 +468,7 @@ const SIN_RESPUESTA = 'No llegó la respuesta'
   await pagina.fill('#rd-codigo', codigo)
   await pagina.fill('#rd-asunto', asunto)
   await pagina.fill('#rd-descripcion', 'Se avanzó la tolva del lado izquierdo.')
+  await pagina.fill('#rd-plan-siguiente', 'Seguir con el armado y empezar el pintado.')
   const elegir = async (etiqueta, texto) => {
     await pagina.getByRole('combobox', { name: etiqueta }).click()
     // Como en probar-reporte-diario: se escribe cuando la caja de búsqueda ya
@@ -544,6 +545,7 @@ const SIN_RESPUESTA = 'No llegó la respuesta'
   await pagina.fill('#rd-codigo', await codigoSinUsar(consulta, 'QA_SR_O4_1_26/', sello))
   await pagina.fill('#rd-asunto', asunto)
   await pagina.fill('#rd-descripcion', 'Se armó la cola de la tolva.')
+  await pagina.fill('#rd-plan-siguiente', 'Seguir con el armado y empezar el pintado.')
   const elegir = async (etiqueta, texto) => {
     await pagina.getByRole('combobox', { name: etiqueta }).click()
     // Como en probar-reporte-diario: se escribe cuando la caja de búsqueda ya

@@ -1191,6 +1191,7 @@ if (['1e', '1i-volver', '1i-sondeo', '1i-sin-senal', '1l', '1m', '1n', '1o', '1p
     await pagina.fill('#rd-codigo', 'PLANTA')
     await pagina.fill('#rd-asunto', asunto)
     await pagina.fill('#rd-descripcion', 'Se ordenó la planta y se soldaron los soportes.')
+    await pagina.fill('#rd-plan-siguiente', 'Seguir con el armado y empezar el pintado.')
     const t1 = pagina.locator('fieldset[data-trabajo="1"]')
     await elegir(pagina, 'Trabajo 1: sobre qué', 'Tarea nueva')
     await t1.locator('textarea').fill('Soportes de la tolva')
@@ -1970,6 +1971,7 @@ if (['1e', '1i-volver', '1i-sondeo', '1i-sin-senal', '1l', '1m', '1n', '1o', '1p
       `[Maestranza 390] 1za-ya-habia-quedado. la respuesta no llega y el reporte sí entró («${sinRespuesta}»)`)
     // Lo corrige y lo envía otra vez; mientras va, «Más» y Reportes diarios.
     await pagina.fill('#rd-descripcion', 'Se ordenó la planta, se soldaron los soportes y se pintó la tolva.')
+    await pagina.fill('#rd-plan-siguiente', 'Seguir con el armado y empezar el pintado.')
     corte.marca = asunto
     await subir.evaluate((b) => b.scrollIntoView({ block: 'center' }))
     await subir.tap()
