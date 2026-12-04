@@ -190,7 +190,8 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
               {/* «Para» espera a 1 280 px: entre 768 y 1 279 la tabla se deslizaba de costado y tapaba los botones. */}
               <TH className="hidden xl:table-cell">Para</TH>
               {/* Por debajo de 768 px cada OC es una ficha (`apilada`): el monto, en qué va y el plazo viajan bajo el número, y el recorrido abierto y los botones van a lo ancho. Con sus columnas la tabla medía 461 px en una pantalla de 390, y el recorrido quedaba en una columna de 150 px. */}
-              <TH className="hidden text-right md:table-cell">Monto sin IGV</TH>
+              {/* El total, con el IGV si es con factura: es lo que cobra el proveedor y lo que Logística compara con su factura o su boleta (lo pidió el 2026-12-04). */}
+              <TH className="hidden text-right md:table-cell">Monto total</TH>
               <TH className="hidden md:table-cell">En qué va</TH>
               {/* «Comprobante» también espera a 1 280 px: entre 768 y 1 279 la columna «Orden» quedaba de 83 px y partía el proveedor palabra por palabra. Su dato va bajo el número. */}
               <TH className="hidden xl:table-cell">Comprobante</TH>
@@ -294,8 +295,8 @@ function FilaCompra({
         {/* Lo único que distingue dos OC sin número del mismo proveedor: va primero, como en Gestión. */}
         {c.numero === null && <p className="text-xs text-texto-suave">Ref. del proveedor: {c.referencia}</p>}
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 md:hidden">
-          <span className="tabular text-sm font-semibold text-texto">{moneda(c.monto, divisa(c.moneda))}</span>
-          <span className="text-xs text-texto-suave">sin IGV</span>
+          <span className="tabular text-sm font-semibold text-texto">{moneda(c.total, divisa(c.moneda))}</span>
+          <span className="text-xs text-texto-suave">total</span>
           <Insignia tono={situacion.tono}>{situacion.etiqueta}</Insignia>
           <InsigniaDelPlazo plazo={plazo} />
           {reposicion}
@@ -342,7 +343,7 @@ function FilaCompra({
         <div className="md:hidden">{historia}</div>
       </TD>
       <TD className="hidden text-texto-suave xl:table-cell">{para || '—'}</TD>
-      <TD className="tabular hidden text-right whitespace-nowrap md:table-cell">{moneda(c.monto, divisa(c.moneda))}</TD>
+      <TD className="tabular hidden text-right whitespace-nowrap md:table-cell">{moneda(c.total, divisa(c.moneda))}</TD>
       <TD className="hidden md:table-cell">
         <div className="flex flex-wrap gap-1">
           <Insignia tono={situacion.tono}>{situacion.etiqueta}</Insignia>

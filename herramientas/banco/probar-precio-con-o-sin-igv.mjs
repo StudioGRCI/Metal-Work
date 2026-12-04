@@ -346,11 +346,8 @@ try {
       }
       await captura(v, 'corregir-1440.png')
       await v.locator(`[id^="correccion-motivo-"]`).fill('El proveedor cotizó el perno con IGV: va como en su proforma.')
-      await v.locator(`[id^="correccion-justificante-"]`).setInputFiles({
-        name: `proforma-${SUFIJO}.pdf`,
-        mimeType: 'application/pdf',
-        buffer: Buffer.from(`%PDF-1.4\n% ${SUFIJO}\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n`),
-      })
+      // La OC se corrige con su motivo, sin justificante (Logística, 2026-12-04).
+      comprobar((await v.locator(`[id^="correccion-justificante-"]`).count()) === 0, '[Corregir] la OC no pide justificante: basta el motivo')
       await v.getByRole('button', { name: 'Corregir', exact: true }).click()
       const pe = await hasta(
         async () => (await lineasDe(oc.id)).find((l) => l.descripcion === PERNO),
@@ -476,11 +473,6 @@ try {
         await comprobante.evaluate((x) => { x.disabled = false })
         await comprobante.selectOption('false')
         await v.locator(`[id^="correccion-motivo-"]`).fill('El proveedor entrega boleta y no factura.')
-        await v.locator(`[id^="correccion-justificante-"]`).setInputFiles({
-          name: `boleta-${SUFIJO}.pdf`,
-          mimeType: 'application/pdf',
-          buffer: Buffer.from(`%PDF-1.4\n% ${SUFIJO}\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n`),
-        })
         await v.getByRole('button', { name: 'Corregir', exact: true }).click()
         const rechazo = await v
           .getByRole('alert')
@@ -679,12 +671,13 @@ try {
       respuesta?.status() === 200 && !texto.includes('no se pudo abrir'),
       `[Lista, Administración] abre Órdenes de compra con ${de_rq} OC de requerimiento en la base (${respuesta?.status()})`,
     )
-    // La OC de este recorrido la ve entera: su fila lleva el monto sin IGV de la base.
+    // La OC de este recorrido la ve entera: su fila lleva el monto total de la base, con su IGV
+    // (la columna «Monto total», que pidió Logística el 2026-12-04).
     if (oc) {
-      const [{ subtotal }] = await consulta(`select m.subtotal::numeric as subtotal from public.montos_de_compras(array[$1::uuid]) m`, [oc.id])
-      const esperado = Number(subtotal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      comprobar(texto.includes(oc.numero) && texto.includes(`S/ ${esperado}`),
-        `[Lista, Administración] la fila de ${oc.numero} dice el monto sin IGV de la base, S/ ${esperado}`)
+      const [{ total }] = await consulta(`select m.total::numeric as total from public.montos_de_compras(array[$1::uuid]) m`, [oc.id])
+      const esperado = Number(total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      comprobar(texto.includes(oc.numero) && texto.includes(`S/ ${esperado}`) && /Monto total/i.test(texto),
+        `[Lista, Administración] la fila de ${oc.numero} dice el monto total de la base, S/ ${esperado}, bajo «Monto total»`)
     }
     await contexto.close()
   }

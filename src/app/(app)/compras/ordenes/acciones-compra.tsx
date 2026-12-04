@@ -150,7 +150,7 @@ export function AccionesCompra({
         abierta={corrigiendo}
         alCerrar={() => setCorrigiendo(false)}
         titulo={`Corregir la compra ${titulo ?? 'OC sin número'}`}
-        descripcion={`${deLaReferencia}Cambia solo lo que estaba mal. Queda en su historial con el motivo, quién, cuándo y el justificante.`}
+        descripcion={`${deLaReferencia}Cambia solo lo que estaba mal. Queda en su historial con el motivo, quién y cuándo.`}
         ancho="lg"
       >
         {corrigiendo && (
@@ -193,7 +193,7 @@ function CorregirCompra({
   const [factura, setFactura] = useState(conFactura)
   const [codigo, setCodigo] = useState(codigoInterno ?? '')
   const [valores, setValores] = useState<Record<string, ValorDeLinea>>({})
-  const { corregir, otra } = useCorreccion(id, corregirCompra)
+  const { corregir, otra } = useCorreccion(id, corregirCompra, { conJustificante: false })
   // Corrige lo que la OC muestra: se cierra con la OC ya al día (`corrige`).
   const { alEnviar, enviando, error } = useEnvio(
     corregir,
@@ -395,7 +395,7 @@ function CorregirCompra({
         })}
       </fieldset>
 
-      <CamposDeCorreccion id={id} disabled={enviando} />
+      <CamposDeCorreccion id={id} disabled={enviando} conJustificante={false} />
       <PieDeVentana
         error={error}
         enviando={enviando}

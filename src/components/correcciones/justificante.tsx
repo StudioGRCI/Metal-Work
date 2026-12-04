@@ -17,8 +17,9 @@ import { subirArchivoPrivado } from '@/lib/subida-privada'
 /**
  * Lo que toda corrección pide: por qué se corrige y el justificante que lo
  * respalda (el correo, la nota de crédito, la factura correcta, el visto bueno).
+ * La OC va sin justificante (`conJustificante={false}`): basta el motivo.
  */
-export function CamposDeCorreccion({ id, disabled }: { id: string; disabled?: boolean }) {
+export function CamposDeCorreccion({ id, disabled, conJustificante = true }: { id: string; disabled?: boolean; conJustificante?: boolean }) {
   return (
     <>
       <Campo etiqueta="Por qué se corrige" htmlFor={`correccion-motivo-${id}`} requerido>
@@ -32,14 +33,16 @@ export function CamposDeCorreccion({ id, disabled }: { id: string; disabled?: bo
           placeholder="Por ejemplo: el proveedor confirmó otro precio por correo; el plano final pide 3 mm."
         />
       </Campo>
-      <Campo
-        etiqueta="Justificante"
-        htmlFor={`correccion-justificante-${id}`}
-        requerido
-        ayuda="El documento que respalda la corrección. Sin justificante no se corrige."
-      >
-        <ElegirArchivo id={`correccion-justificante-${id}`} name="justificante" accept={ACEPTA_JUSTIFICANTE} hastaMb={MAX_JUSTIFICANTE / 1024 / 1024} required disabled={disabled} />
-      </Campo>
+      {conJustificante && (
+        <Campo
+          etiqueta="Justificante"
+          htmlFor={`correccion-justificante-${id}`}
+          requerido
+          ayuda="El documento que respalda la corrección. Sin justificante no se corrige."
+        >
+          <ElegirArchivo id={`correccion-justificante-${id}`} name="justificante" accept={ACEPTA_JUSTIFICANTE} hastaMb={MAX_JUSTIFICANTE / 1024 / 1024} required disabled={disabled} />
+        </Campo>
+      )}
     </>
   )
 }
@@ -49,13 +52,21 @@ export function CamposDeCorreccion({ id, disabled }: { id: string; disabled?: bo
  * ruta, y la base comprueba que el archivo esté subido por quien corrige. El id
  * de la corrección se decide aquí y no cambia entre reintentos, así que un
  * reintento no anota dos veces. Si la corrección no entra, el archivo se retira.
+ * Con `conJustificante: false` (la OC) solo corrige.
  */
 export function useCorreccion(
   documentoId: string,
   accion: (previo: unknown, datos: FormData) => Promise<ResultadoAccion>,
+  { conJustificante = true }: { conJustificante?: boolean } = {},
 ) {
   const [correccionId, setCorreccionId] = useState(() => crypto.randomUUID())
   async function corregir(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
+    // Sin justificante no hay nada que subir: el mismo id hace que un reintento no anote dos veces.
+    if (!conJustificante) {
+      datos.delete('justificante')
+      datos.set('correccion_id', correccionId)
+      return accion(null, datos)
+    }
     const archivo = datos.get('justificante')
     const problema = problemaDelJustificante(archivo instanceof File ? archivo : null)
     if (problema || !(archivo instanceof File)) return { ok: false, error: problema ?? 'Adjunta el justificante.' }

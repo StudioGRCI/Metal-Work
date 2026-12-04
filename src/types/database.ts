@@ -2256,10 +2256,10 @@ export type Database = {
           motivo: string
           antes: Json
           despues: Json
-          justificante_ruta: string
-          justificante_nombre: string
-          justificante_mime: string
-          justificante_tamano: number
+          justificante_ruta: string | null
+          justificante_nombre: string | null
+          justificante_mime: string | null
+          justificante_tamano: number | null
           corregido_por: string
           corregido_en: string
           actualizado_en: string
@@ -2273,10 +2273,10 @@ export type Database = {
           motivo: string
           antes: Json
           despues: Json
-          justificante_ruta: string
-          justificante_nombre: string
-          justificante_mime: string
-          justificante_tamano: number
+          justificante_ruta?: string | null
+          justificante_nombre?: string | null
+          justificante_mime?: string | null
+          justificante_tamano?: number | null
           corregido_por: string
           corregido_en?: string
           actualizado_en?: string
@@ -2290,10 +2290,10 @@ export type Database = {
           motivo?: string
           antes?: Json
           despues?: Json
-          justificante_ruta?: string
-          justificante_nombre?: string
-          justificante_mime?: string
-          justificante_tamano?: number
+          justificante_ruta?: string | null
+          justificante_nombre?: string | null
+          justificante_mime?: string | null
+          justificante_tamano?: number | null
           corregido_por?: string
           corregido_en?: string
           actualizado_en?: string

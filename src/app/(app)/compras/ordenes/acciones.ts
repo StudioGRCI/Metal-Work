@@ -334,7 +334,7 @@ export async function corregirCompra(_previo: unknown, formulario: FormData): Pr
   if (!puede(perfil, 'compras.crear')) return { ok: false, error: 'No tienes permiso para corregir una compra.' }
   const id = z.guid().safeParse(formulario.get('id'))
   if (!id.success) return { ok: false, error: 'No se reconoció la compra. Vuelve a cargar la pantalla.' }
-  const correccion = datosDeCorreccion(formulario)
+  const correccion = datosDeCorreccion(formulario, { conJustificante: false })
   if (!correccion.ok) return correccion
   const cambios = CAMBIOS_OC.safeParse(cambiosDelFormulario(formulario))
   if (!cambios.success) return { ok: false, error: cambios.error.issues[0]?.message ?? 'Revisa lo que corriges.' }
