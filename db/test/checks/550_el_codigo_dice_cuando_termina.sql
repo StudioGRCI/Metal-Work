@@ -1,6 +1,7 @@
 -- El código dice cuándo termina y avisa si pasa la entrega al cliente
 -- (migración 20261204800000, entrega 3 del plan del 2026-12-04).
---   * El término es la mayor fecha comprometida de sus etapas de arriba; el
+--   * El término es la mayor fecha de sus etapas de arriba (la comprometida o,
+--     si ya terminó, el día en que terminó); el
 --     tablero y la cabecera de la OT lo dan con los días hábiles que pasa la
 --     entrega al cliente.
 --   * Si el término pasa la entrega, a Administración (con la OT) y a Gerencia
@@ -48,7 +49,8 @@ begin
   -- ya tienen etapas que terminan después de su entrega (Diseño trabaja antes).
   insert into public.unidades (cliente_id, codigo_interno, marca) values (v_cli, 'CHK550_C', 'Prueba') returning id into v_uni;
   insert into public.ordenes_trabajo (cliente_id, unidad_id, abierta_en_taller, sede_id, descripcion, fecha_entrega_comprometida)
-  values (v_cli, v_uni, true, v_sede, 'Check 550 · C', public.sumar_dias_habiles(current_date, 20));
+  values (v_cli, v_uni, true, v_sede, 'Check 550 · C', public.sumar_dias_habiles(current_date, 20)) returning id into v_ot;
+  perform set_config('prueba.ot_c', v_ot::text, true);
   insert into public.unidades (cliente_id, codigo_interno, marca) values (v_cli, null, 'Prueba') returning id into v_uni;
   insert into public.ordenes_trabajo (cliente_id, unidad_id, abierta_en_taller, sede_id, descripcion, fecha_entrega_comprometida)
   values (v_cli, v_uni, true, v_sede, 'Check 550 · D', public.sumar_dias_habiles(current_date, 10)) returning id into v_ot;
@@ -299,5 +301,16 @@ select test.afirmar(pg_temp.avisos('gerente', 'CHK550_E') = 1,
 select test.afirmar(
   (select tipo from public.tiempos_entrega_avisos where codigo = 'CHK550_D' order by creado_en desc, id desc limit 1) = 'TERMINO_YA_NO_PASA',
   'y el de antes, que ya no tiene OT, queda anotado como que dejó de pasarla');
+
+
+-- ============================================ 11. La OT que se anula deja de pasar la entrega
+-- CHK550_C pasaba la entrega (sección 9). Su única OT se anula: el código sale
+-- del tablero y lo anotado dice que ya no la pasa.
+update public.ordenes_trabajo set estado = 'ANULADA', motivo_anulacion = 'Prueba 550: orden repetida' where id = pg_temp.id('ot_c');
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar(
+  (select tipo from public.tiempos_entrega_avisos where codigo = 'CHK550_C' order by creado_en desc, id desc limit 1) = 'TERMINO_YA_NO_PASA',
+  'anular la OT anota que el código ya no pasa la entrega');
 
 rollback;

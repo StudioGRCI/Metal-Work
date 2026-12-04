@@ -206,7 +206,7 @@ for (const ancho of [1440, 390]) {
     `${ancho}: la cabecera de la OT dice cuándo termina el código y que ${pasaEnPalabras} («${linea}»)`)
   comprobar((await desborda(pagina)) <= 0, `${ancho}: la OT no se sale de costado`)
   const enlace = pagina.locator('[data-ir-a-editar-ot]')
-  comprobar((await enlace.count()) === 1, `${ancho}: la línea lleva «Cámbiala en «Editar OT»»`)
+  comprobar((await enlace.count()) === 1, `${ancho}: la línea lleva «Cambia la entrega en «Editar OT»»`)
   if (ancho === 1440) {
     await enlace.click()
     await pagina.waitForTimeout(600)
