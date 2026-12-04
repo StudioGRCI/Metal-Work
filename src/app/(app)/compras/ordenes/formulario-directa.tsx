@@ -556,7 +556,12 @@ function FormularioCompraDirecta({
                   placeholder={deArea ? 'Por ejemplo: papel y tóner para la oficina de este mes.' : 'Por ejemplo: reposición de consumibles que bajaron del mínimo.'}
                 />
               </Campo>
-              <Campo etiqueta="Código interno" htmlFor="ocd-codigo" requerido ayuda={AYUDA_CODIGO_INTERNO}>
+              <Campo
+                etiqueta="Código interno"
+                htmlFor="ocd-codigo"
+                requerido
+                ayuda={deArea ? 'OFICINA si es para tu oficina; si es para una unidad, el de la unidad (por ejemplo PLA_SR_O4_1_26/28).' : AYUDA_CODIGO_INTERNO}
+              >
                 <CodigoInternoConLista id="ocd-codigo" name="codigo_interno" requerido valorInicial={deArea ? 'OFICINA' : 'PLANTA'} codigos={codigos} fijos={CODIGOS_FIJOS} />
               </Campo>
             </>

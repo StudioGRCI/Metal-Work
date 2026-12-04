@@ -44,7 +44,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
     db
       .from('ordenes_compra_materiales')
       .select(
-        'id, numero, referencia, proveedor, proveedor_id, fecha_estimada, condicion_pago, dias_credito, moneda, aprobacion, con_factura, codigo_interno, motivo, origen, recojo, area_id, creado_en, aprobado_en, anulada_en, motivo_anulacion, lineas_anuladas, anulador:usuarios!ordenes_compra_materiales_anulada_por_fkey(nombres, apellidos), emisor:usuarios!ordenes_compra_materiales_creado_por_fkey(nombres, apellidos), aprobador:usuarios!ordenes_compra_materiales_aprobado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, direccion_recojo, telefono, contacto)',
+        'id, numero, referencia, proveedor, proveedor_id, fecha_estimada, condicion_pago, dias_credito, moneda, aprobacion, con_factura, codigo_interno, motivo, origen, recojo, area_id, area:areas!ordenes_compra_materiales_area_id_fkey(nombre), creado_en, aprobado_en, anulada_en, motivo_anulacion, lineas_anuladas, anulador:usuarios!ordenes_compra_materiales_anulada_por_fkey(nombres, apellidos), emisor:usuarios!ordenes_compra_materiales_creado_por_fkey(nombres, apellidos), aprobador:usuarios!ordenes_compra_materiales_aprobado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, direccion_recojo, telefono, contacto)',
       )
       .eq('id', id)
       .maybeSingle(),
@@ -172,6 +172,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
         aprobadaPor: nombreDe(c.aprobador),
         aprobadaEn: c.aprobado_en,
         recojo: c.recojo !== null,
+        areaQueRecibe: c.area?.nombre ?? null,
         proveedor: {
           nombre: c.proveedor,
           documento: padron ? `${padron.tipo_documento} ${padron.numero_documento}` : null,

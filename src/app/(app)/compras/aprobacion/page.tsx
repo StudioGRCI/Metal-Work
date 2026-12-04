@@ -209,7 +209,7 @@ function ComprasAnulables({ compras }: { compras: CompraAnulable[] }) {
             </TablaCabecera>
             <tbody>
               {se.map((c) => {
-                const situacion = situacionCompra({ aprobacion: c.aprobacion, recojo: c.recojo, entregado_almacen_en: null })
+                const situacion = situacionCompra({ aprobacion: c.aprobacion, recojo: c.recojo, entregado_almacen_en: null, area: c.area, recibida_en: c.recibida_en })
                 return (
                   <TR key={c.id} data-anulable={c.numero}>
                     <TD>
@@ -230,7 +230,7 @@ function ComprasAnulables({ compras }: { compras: CompraAnulable[] }) {
                     </TD>
                     <TD>
                       <AccionesDeFila>
-                        <AnularCompra id={c.id} numero={c.numero} />
+                        <AnularCompra id={c.id} numero={c.numero} area={c.area} />
                       </AccionesDeFila>
                     </TD>
                   </TR>
@@ -364,7 +364,7 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
                     <p className="text-texto">{l.material}</p>
                     <p className="text-xs text-texto-suave">
                       {l.material_codigo}
-                      <span className="sm:hidden"> · {l.orden ? `OT ${l.orden}` : deRq ? 'De RQ' : 'Almacén'}</span>
+                      <span className="sm:hidden"> · {l.orden ? `OT ${l.orden}` : deRq ? 'De RQ' : c.area_que_compra ? `Oficina de ${c.area_que_compra}` : 'Almacén'}</span>
                     </p>
                     {/* El precio unitario no salía en el teléfono: su columna aparece desde 640 px. */}
                     <p className="tabular text-xs text-texto-suave sm:hidden" data-precio-en-telefono>
@@ -404,7 +404,7 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
                     )}
                   </TD>
                   <TD className="hidden text-texto-suave sm:table-cell">
-                    {l.orden ?? (deRq ? '—' : 'Almacén')}
+                    {l.orden ?? (deRq ? '—' : c.area_que_compra ? `Oficina de ${c.area_que_compra}` : 'Almacén')}
                     {l.area && <p className="text-xs">{NOMBRE_AREA[l.area] ?? l.area}</p>}
                   </TD>
                   <TD className="tabular hidden text-right whitespace-nowrap sm:table-cell">
@@ -430,7 +430,7 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
         )}
 
         {aprueba ? (
-          <DecisionCompra id={c.id} numero={c.nombre} tipo={c.tipo} />
+          <DecisionCompra id={c.id} numero={c.nombre} tipo={c.tipo} area={c.area_que_compra} />
         ) : (
           <p className="text-xs text-texto-suave">La decide quien aprueba las compras; te avisa el sistema cuando lo haga.</p>
         )}

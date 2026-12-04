@@ -11,7 +11,7 @@
 begin;
 
 insert into public.empresa (ruc, razon_social)
-select '20100000546', 'PRUEBAS OC DEL AREA S.A.C.' where not exists (select 1 from public.empresa);
+select '20100000547', 'PRUEBAS OC DEL AREA S.A.C.' where not exists (select 1 from public.empresa);
 
 alter table storage.objects enable row level security;
 grant select, insert, delete on storage.objects to authenticated;
@@ -23,14 +23,14 @@ begin
   foreach v in array array['ADMINISTRACION:adm:ADM', 'RECURSOS_HUMANOS:rrhh:', 'CONTABILIDAD:conta:', 'TESORERIA:teso:',
                            'GERENTE:gerente:GGE', 'COMPRADOR:compras:LOG', 'ALMACENERO:almacen:ALM', 'SUPERVISOR:supervisor:PRD'] loop
     v_id := gen_random_uuid();
-    insert into auth.users (id, email) values (v_id, split_part(v, ':', 2) || '.546@prueba.local');
+    insert into auth.users (id, email) values (v_id, split_part(v, ':', 2) || '.547@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
-    select v_id, initcap(split_part(v, ':', 2)), 'Check 546', split_part(v, ':', 2) || '.546@prueba.local', r.id,
+    select v_id, initcap(split_part(v, ':', 2)), 'Check 547', split_part(v, ':', 2) || '.547@prueba.local', r.id,
            (select id from public.areas where codigo = nullif(split_part(v, ':', 3), ''))
       from public.roles r where r.codigo = split_part(v, ':', 1);
     perform set_config('prueba.' || split_part(v, ':', 2), v_id::text, true);
   end loop;
-  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 546') = 8,
+  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 547') = 8,
     'se crearon las ocho cuentas del check, una por puesto');
   foreach v in array array['oc_rrhh', 'oc_conta', 'oc_adm', 'oc_log', 'oc_x', 'doc1', 'doc2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
@@ -48,7 +48,7 @@ create or replace function pg_temp.lineas() returns jsonb language sql as $$
   select jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.material'), 'cantidad', 4, 'precio', 12.50))
 $$;
 create or replace function pg_temp.emitir(p_oc text, p_factura boolean default false) returns uuid language sql as $$
-  select public.emitir_compra_del_area(pg_temp.id(p_oc), pg_temp.id('proveedor'), 'COT-546-' || p_oc, 'Útiles de oficina para el área',
+  select public.emitir_compra_del_area(pg_temp.id(p_oc), pg_temp.id('proveedor'), 'COT-547-' || p_oc, 'Útiles de oficina para el área',
                                        pg_temp.lineas(), null, 'CONTADO', 0, 'PEN', p_factura, 'OFICINA')
 $$;
 
@@ -57,18 +57,18 @@ do $$
 declare v_m uuid;
 begin
   insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
-  values ('CHK546', 'Papel bond de prueba 546',
+  values ('CHK547', 'Papel bond de prueba 547',
           (select id from public.categorias_material where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1),
           (select id from public.unidades_medida where codigo = 'UND'))
   returning id into v_m;
   perform set_config('prueba.material', v_m::text, true);
   insert into public.proveedores (id, numero_documento, razon_social)
-  select gen_random_uuid(), r, 'PROVEEDOR DE PRUEBA 546'
-    from (select '2069' || lpad(n::text, 6, '0') || d::text as r from generate_series(546000, 546200) n, generate_series(0, 9) d) x
+  select gen_random_uuid(), r, 'PROVEEDOR DE PRUEBA 547'
+    from (select '2069' || lpad(n::text, 6, '0') || d::text as r from generate_series(547000, 547200) n, generate_series(0, 9) d) x
    where public.ruc_es_valido(r)
    order by r limit 1
   on conflict (tipo_documento, numero_documento) do update set activo = true;
-  perform set_config('prueba.proveedor', (select id::text from public.proveedores where razon_social = 'PROVEEDOR DE PRUEBA 546'), true);
+  perform set_config('prueba.proveedor', (select id::text from public.proveedores where razon_social = 'PROVEEDOR DE PRUEBA 547'), true);
 end $$;
 
 -- ============================================ 0. El permiso y las puertas
@@ -90,7 +90,7 @@ select pg_temp.como('rrhh');
 set local role authenticated;
 select pg_temp.emitir('oc_rrhh');
 select pg_temp.emitir('oc_rrhh');   -- el mismo envío otra vez
-select test.debe_fallar(format($q$select public.emitir_compra_del_area('%s', '%s', 'COT-546-oc_rrhh', 'Útiles de oficina para el área',
+select test.debe_fallar(format($q$select public.emitir_compra_del_area('%s', '%s', 'COT-547-oc_rrhh', 'Útiles de oficina para el área',
   '%s'::jsonb, null, 'CONTADO', 0, 'PEN', true, 'OFICINA')$q$, pg_temp.id('oc_rrhh'), pg_temp.id('proveedor'), pg_temp.lineas()),
   'el mismo id con factura ya no es el mismo envío', 'la primera vez');
 reset role;
@@ -136,7 +136,7 @@ reset role;
 select pg_temp.como('compras');
 set local role authenticated;
 select test.debe_fallar('select pg_temp.emitir(''oc_x'')', 'Logística sigue con su OC directa de siempre, no con la del área', 'permiso');
-select public.emitir_compra_directa(pg_temp.id('oc_log'), pg_temp.id('proveedor'), 'COT-546-L', 'Pernos para el almacén',
+select public.emitir_compra_directa(pg_temp.id('oc_log'), pg_temp.id('proveedor'), 'COT-547-L', 'Pernos para el almacén',
   pg_temp.lineas(), null, 'CONTADO', 0, 'PEN', false, 'PLANTA');
 reset role;
 set constraints all immediate;
@@ -276,7 +276,7 @@ set local role authenticated;
 select public.recibir_compra_del_area(pg_temp.id('oc_rrhh'));
 select public.recibir_compra_del_area(pg_temp.id('oc_rrhh'));   -- el mismo toque otra vez
 select test.afirmar(
-  (select x.recibida_en is not null and x.receptor = 'Rrhh Check 546' and x.comprobantes = 1 and not x.pagada
+  (select x.recibida_en is not null and x.receptor = 'Rrhh Check 547' and x.comprobantes = 1 and not x.pagada
      from public.compras_de_mi_area() x where x.id = pg_temp.id('oc_rrhh')),
   'queda recibida, con quién la recibió y su boleta; todavía sin pagar');
 reset role;
@@ -289,6 +289,71 @@ select pg_temp.como('gerente');
 set local role authenticated;
 select test.debe_fallar(format($q$select public.anular_orden_compra('%s', 'Ya no se necesita esta compra')$q$, pg_temp.id('oc_rrhh')),
   'la OC que el área ya recibió no se anula', 'no se anula');
+select test.afirmar(
+  (select x.impide like '%ya la recibió Recursos Humanos%' from public.compras_que_se_pueden_anular() x where x.id = pg_temp.id('oc_rrhh')),
+  'y Gerencia la ve entre las que ya no se anulan, con el porqué');
 reset role;
+
+-- ============================================ 6. Lo que encontró la auditoría del 2026-12-04
+-- «Recibido» es su llegada: con la fecha prometida vencida no queda atrasada para siempre.
+update public.ordenes_compra_materiales set fecha_estimada = current_date - 5 where id = pg_temp.id('oc_rrhh');
+select test.afirmar(
+  (select p.completa_en is not null and p.llego_en is not null
+     from public.plazos_de_compras_calculados(array[pg_temp.id('oc_rrhh')]) p),
+  'la OC recibida por el área cuenta como llegada completa en su plazo');
+select test.afirmar(
+  (select p.completa_en is null from public.plazos_de_compras_calculados(array[pg_temp.id('oc_conta')]) p),
+  'la que el área no recibió todavía no cuenta como llegada');
+
+-- Lo que compra un área no viene al almacén: Gerencia no lo ve «en camino» al aprobar otra.
+-- (la OC directa de Logística, con el mismo material, sí cuenta: va al almacén)
+select test.afirmar(
+  not exists (select 1 from public.en_camino_por_material() c
+                join public.ordenes_compra_materiales o on o.id in (pg_temp.id('oc_rrhh'), pg_temp.id('oc_conta'), pg_temp.id('oc_adm'))
+               where c.material_id = pg_temp.id('material')
+                 and (position(public.nombre_de_oc(o.numero, o.referencia) in coalesce(c.ocs, '')) > 0
+                      or position(public.nombre_de_oc(o.numero, o.referencia) in coalesce(c.ocs_por_aprobar, '')) > 0)),
+  'las OC de las áreas no cuentan como material en camino ni por aprobar');
+
+-- Aprobada, Administración no le cambia la moneda ni el pago (tiene `compras.crear` por su RQA).
+select pg_temp.como('gerente');
+set local role authenticated;
+select public.aprobar_compra(pg_temp.id('oc_adm'));
+reset role;
+select pg_temp.como('adm');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.fijar_condicion_pago_compra('%s', 'CONTADO', 0, 'USD')$q$, pg_temp.id('oc_adm')),
+  'Administración no pasa a dólares su OC ya aprobada', 'ya la aprobó Gerencia');
+reset role;
+select test.afirmar((select moneda = 'PEN' from public.ordenes_compra_materiales where id = pg_temp.id('oc_adm')),
+  'y la OC sigue en soles');
+
+-- Anulada, el aviso lleva al área a su pantalla.
+select pg_temp.como('gerente');
+set local role authenticated;
+select public.anular_orden_compra(pg_temp.id('oc_conta'), 'Ya no se necesitan los archivadores');
+reset role;
+select test.afirmar(
+  (select count(*) from public.notificaciones n
+    where n.usuario_id = pg_temp.id('conta') and n.origen_id = pg_temp.id('oc_conta')
+      and n.titulo like 'Compra anulada:%' and n.ruta = '/compras/mi-area') = 1,
+  'el aviso de la anulación lleva a Contabilidad a «Mis órdenes de compra»');
+
+-- Rechazada, también.
+select pg_temp.como('rrhh');
+set local role authenticated;
+select pg_temp.emitir('oc_x');
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select pg_temp.como('gerente');
+set local role authenticated;
+select public.rechazar_compra(pg_temp.id('oc_x'), 'No hace falta este mes');
+reset role;
+select test.afirmar(
+  (select count(*) from public.notificaciones n
+    where n.usuario_id = pg_temp.id('rrhh') and n.origen_id = pg_temp.id('oc_x')
+      and n.titulo like 'Compra rechazada:%' and n.ruta = '/compras/mi-area') = 1,
+  'el aviso del rechazo lleva a RR. HH. a «Mis órdenes de compra»');
 
 rollback;

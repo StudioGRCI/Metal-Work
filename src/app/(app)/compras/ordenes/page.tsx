@@ -218,7 +218,8 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
                 }
               />
             ) : (
-              visibles.map((c) => <FilaCompra key={c.id} compra={c} plazo={plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} />)
+              // La OC de un área la recibe el área: el plazo y su seguimiento son de Logística, no le van.
+              visibles.map((c) => <FilaCompra key={c.id} compra={c} plazo={c.area ? undefined : plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} />)
             )}
           </tbody>
         </Tabla>

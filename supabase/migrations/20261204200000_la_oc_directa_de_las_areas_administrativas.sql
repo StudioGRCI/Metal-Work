@@ -167,6 +167,17 @@ begin
     raise exception 'La % ya la recibió %: no se anula.', public.nombre_de_oc(old.numero, old.referencia), v_area
       using errcode = 'check_violation';
   end if;
+  -- Lo que Gerencia aprobó (proveedor, moneda, pago, comprobante, código) no lo
+  -- cambia después el área que compró: Administración tiene `compras.crear` para
+  -- la OC de su RQA y con él llegaba a `fijar_condicion_pago_compra` (auditoría
+  -- del 2026-12-04: pasaba a dólares una OC aprobada en soles). Logística corrige
+  -- como en cualquier OC.
+  if old.aprobacion = 'APROBADA' and (public.compra_solo_su_rqa() or not public.tiene_permiso('compras.crear'))
+     and (new.proveedor_id, new.proveedor, new.moneda, new.condicion_pago, new.dias_credito, new.con_factura, new.codigo_interno)
+         is distinct from (old.proveedor_id, old.proveedor, old.moneda, old.condicion_pago, old.dias_credito, old.con_factura, old.codigo_interno) then
+    raise exception 'La % ya la aprobó Gerencia: su proveedor, moneda, pago, comprobante y código ya no cambian. Si hay un error, pide a Gerencia que la anule y emite otra.',
+      public.nombre_de_oc(old.numero, old.referencia) using errcode = 'insufficient_privilege';
+  end if;
   return new;
 end;
 $$;
@@ -249,6 +260,40 @@ begin
     perform public.exigir_permiso('compras.crear');
   end if;
   if new.subido_por <> public.usuario_actual()$b$),
+      -- Rechazada o anulada, el aviso lleva al área a su pantalla: «Órdenes de compra» no la deja entrar.
+      ('public.rechazar_compra(uuid, text)'::regprocedure,
+       $a$                            else ' Sus líneas volvieron a quedar pendientes de compra.' end,
+    '/compras/ordenes', 'ordenes_compra_materiales', p_compra, public.usuario_actual());$a$,
+       $b$                            else ' Sus líneas volvieron a quedar pendientes de compra.' end,
+    case when v_compra.area_id is not null then '/compras/mi-area' else '/compras/ordenes' end,
+    'ordenes_compra_materiales', p_compra, public.usuario_actual());$b$),
+      ('public.anular_orden_compra(uuid, text)'::regprocedure,
+       $a$                     else ' Sus líneas volvieron a quedar pendientes de compra.' end,
+    '/compras/ordenes', 'ordenes_compra_materiales', p_compra, public.usuario_actual());$a$,
+       $b$                     else ' Sus líneas volvieron a quedar pendientes de compra.' end,
+    case when v_c.area_id is not null then '/compras/mi-area' else '/compras/ordenes' end,
+    'ordenes_compra_materiales', p_compra, public.usuario_actual());$b$),
+      -- «Recibido» es su llegada: sin esto el plazo la daba atrasada para siempre
+      -- (y le pedía a Logística el motivo), porque la OC del área no entra al almacén.
+      ('public.plazos_de_compras_calculados(uuid[])'::regprocedure,
+       $a$           c.entregado_almacen_en, c.aprobacion not in ('RECHAZADA', 'ANULADA') as vigente$a$,
+       $b$           coalesce(c.entregado_almacen_en, c.recibida_en) as entregado_almacen_en, c.aprobacion not in ('RECHAZADA', 'ANULADA') as vigente$b$),
+      -- Lo que compra un área no viene al almacén: no se cuenta «en camino» ni «por aprobar».
+      ('public.en_camino_por_material(uuid)'::regprocedure,
+       $a$       and d.material_id is not null
+       and (p_sin is null or c.id <> p_sin)$a$,
+       $b$       and d.material_id is not null and c.area_id is null
+       and (p_sin is null or c.id <> p_sin)$b$),
+      -- La que el área ya recibió no se anula: Gerencia la ve aparte, con el porqué.
+      ('public.motivo_para_no_anular_compra(uuid)'::regprocedure,
+       $a$  -- Nada entró.
+$a$,
+       $b$  if v_c.recibida_en is not null then
+    return format('La %s ya la recibió %s: no se anula.', v_nombre,
+                  coalesce((select a.nombre from public.areas a where a.id = v_c.area_id), 'su área'));
+  end if;
+  -- Nada entró.
+$b$),
       -- El código interno de la OC del área se elige de la lista, como en la de Logística.
       ('public.codigos_internos_para_elegir()'::regprocedure,
        $a$          or public.tiene_permiso('almacen.despachar')) then$a$,

@@ -34,7 +34,9 @@ export function AccionesDelArea({
   const [documentos, setDocumentos] = useState(false)
   // El documento lleva un id fijo por envío: un reintento no lo duplica (ver `AccionesCompra`).
   const documento = useIdDelEnvio('documento_compra', undefined, id)
-  const recibir = useAccion(recibirCompraDelArea, undefined, { documento: id })
+  // «Recibido» no se deshace (la base no lo deja corregir): se confirma antes.
+  const [confirmando, setConfirmando] = useState(false)
+  const recibir = useAccion(recibirCompraDelArea, () => setConfirmando(false), { documento: id })
 
   // `contents`: sus botones entran al renglón de la fila (`AccionesDeFila`).
   return (
@@ -44,13 +46,8 @@ export function AccionesDelArea({
           type="button"
           variante="secundario"
           tamano="sm"
-          cargando={recibir.enviando}
           aria-label={`Marcar recibida la ${numero}`}
-          onClick={() => {
-            const datos = new FormData()
-            datos.set('id', id)
-            recibir.ejecutar(datos)
-          }}
+          onClick={() => setConfirmando(true)}
         >
           <PackageCheck aria-hidden className="size-4" />
           Recibido
@@ -69,11 +66,34 @@ export function AccionesDelArea({
         <FileUp aria-hidden className="size-4" />
         Adjuntar
       </Boton>
-      {recibir.error && (
-        <p role="alert" className="order-last basis-full text-xs text-peligro md:text-right">
-          {recibir.error}
+      {/* No es «quitar»: la confirmación va con el botón principal, no el rojo de `ConfirmarAccion`. */}
+      <Ventana abierta={confirmando} alCerrar={() => setConfirmando(false)} titulo={`¿Llegó la ${numero}?`} ancho="sm" cerrarAlTocarFuera>
+        <p className="text-sm text-texto-suave">
+          Márcala solo cuando lo comprado ya esté en tu oficina, completo. Queda a tu nombre y no se deshace.
         </p>
-      )}
+        {recibir.error && (
+          <p role="alert" className="mt-3 text-sm text-peligro">
+            {recibir.error}
+          </p>
+        )}
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Boton type="button" variante="contorno" onClick={() => setConfirmando(false)}>
+            Cancelar
+          </Boton>
+          <Boton
+            type="button"
+            cargando={recibir.enviando}
+            onClick={() => {
+              const datos = new FormData()
+              datos.set('id', id)
+              recibir.ejecutar(datos)
+            }}
+          >
+            <PackageCheck aria-hidden className="size-4" />
+            Sí, ya llegó
+          </Boton>
+        </div>
+      </Ventana>
       {recibir.resultado?.ok && (
         <p role="status" className="order-last basis-full text-xs text-exito md:text-right">
           {recibir.resultado.mensaje}

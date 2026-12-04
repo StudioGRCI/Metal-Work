@@ -110,6 +110,9 @@ export type CompraAnulable = {
   codigos: string[]
   /** Lo que impide anularla (algo entró, se recogió, se facturó o quedó pagado); null si se puede. */
   impide: string | null
+  /** El área administrativa que la compró para su oficina; `null` si es de Logística. */
+  area: string | null
+  recibida_en: string | null
 }
 
 /** Las OC que el puesto que aprueba las compras puede anular hoy, y las que ya no, con su motivo. */
@@ -121,11 +124,14 @@ export async function cargarComprasAnulables(): Promise<CompraAnulable[]> {
   // la referencia aparte, como en Facturas, para que no se parta en el teléfono.
   // Sin poder leerla, queda el nombre de la base.
   const ids = (data ?? []).flatMap((c) => (c.id ? [c.id] : []))
-  const crudas = new Map<string, { numero: string | null; referencia: string }>()
+  const crudas = new Map<string, { numero: string | null; referencia: string; area: string | null; recibida_en: string | null }>()
   if (ids.length > 0) {
-    const r = await supabase.from('ordenes_compra_materiales').select('id, numero, referencia').in('id', ids)
+    const r = await supabase
+      .from('ordenes_compra_materiales')
+      .select('id, numero, referencia, recibida_en, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)')
+      .in('id', ids)
     if (r.error) console.error('No se pudo leer la referencia de las compras que se pueden anular', r.error)
-    for (const o of r.data ?? []) crudas.set(o.id, { numero: o.numero, referencia: o.referencia })
+    for (const o of r.data ?? []) crudas.set(o.id, { numero: o.numero, referencia: o.referencia, area: o.area?.nombre ?? null, recibida_en: o.recibida_en })
   }
   return (data ?? []).map((c) => ({
     id: c.id ?? '',
@@ -143,6 +149,8 @@ export async function cargarComprasAnulables(): Promise<CompraAnulable[]> {
     ordenes: c.ordenes ?? [],
     codigos: c.codigos ?? [],
     impide: c.impide,
+    area: (c.id && crudas.get(c.id)?.area) || null,
+    recibida_en: (c.id && crudas.get(c.id)?.recibida_en) || null,
   }))
 }
 

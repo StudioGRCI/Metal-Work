@@ -20,6 +20,7 @@
  * (http://localhost:3111), BANCO_CHROMIUM, CAPTURAS, BANCO_BASE (mw_demo) y el
  * correo de cada cuenta si no es `<puesto>.local@metalwork.test`.
  */
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -265,6 +266,8 @@ try {
     const { pagina, contexto } = await entrar('rrhh')
     await pagina.goto(`${BASE}/compras/mi-area`, { waitUntil: 'networkidle' })
     const fila = pagina.locator(`tr[data-compra="${ocRrhh.numero}"]`)
+    const globo = limpio(await pagina.locator('nav a[href="/compras/mi-area"]').first().innerText().catch(() => ''))
+    comprobar(/\d/.test(globo), `[RR. HH.] el menú cuenta lo que le toca en «Mis órdenes de compra» (${globo})`)
     const texto = limpio(await fila.innerText())
     comprobar(texto.includes('Aprobada · en Tesorería') && texto.includes('Te falta adjuntar la boleta y marcar «Recibido» cuando llegue.'),
       `[RR. HH.] la fila dice en qué va y lo que le falta (${texto.slice(0, 220)})`)
@@ -276,6 +279,9 @@ try {
     const ruta = join(CAPTURAS, descarga.suggestedFilename())
     await descarga.saveAs(ruta)
     comprobar(Boolean(ruta.endsWith('.pdf')), `[RR. HH.] descarga el PDF de su OC (${descarga.suggestedFilename()})`)
+    const textoPdf = limpio(execFileSync('pdftotext', ['-layout', ruta, '-']).toString())
+    comprobar(textoPdf.includes('Se entrega en la oficina de Recursos Humanos') && !textoPdf.includes('Logística coordina'),
+      '[RR. HH.] el PDF le dice al proveedor que se entrega en la oficina de Recursos Humanos')
 
     await fila.getByRole('button', { name: `Adjuntar el comprobante de la ${ocRrhh.numero}` }).click()
     const v = pagina.locator(VENTANA)
@@ -292,7 +298,17 @@ try {
     await v.getByRole('button', { name: 'Cerrar' }).first().click().catch(() => {})
     await v.waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
 
-    const recibido = fila.getByRole('button', { name: `Marcar recibida la ${ocRrhh.numero}` })
+    // «Recibido» no se deshace: pide confirmarlo, y «Cancelar» no marca nada.
+    await fila.getByRole('button', { name: `Marcar recibida la ${ocRrhh.numero}` }).click()
+    await v.waitFor()
+    comprobar(limpio(await v.innerText()).includes('no se deshace'), '[RR. HH.] «Recibido» pide confirmarlo y dice que no se deshace')
+    await v.getByRole('button', { name: 'Cancelar' }).click()
+    await v.waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
+    const [{ recibida_en: tras }] = await consulta(`select recibida_en from ordenes_compra_materiales where id = $1`, [ocRrhh.id])
+    comprobar(tras === null, '[RR. HH.] con «Cancelar» no queda recibida')
+    await fila.getByRole('button', { name: `Marcar recibida la ${ocRrhh.numero}` }).click()
+    await v.waitFor()
+    const recibido = v.getByRole('button', { name: 'Sí, ya llegó' })
     await recibido.click()
     await recibido.click({ timeout: 500 }).catch(() => {})
     await recibido.click({ timeout: 500 }).catch(() => {})
@@ -306,6 +322,25 @@ try {
     await pagina.waitForLoadState('networkidle')
     await sinDesborde(pagina, '[RR. HH.] monitor')
     await captura(pagina, 'rrhh-mis-oc-1440.png')
+    await contexto.close()
+  }
+
+  {
+    const { pagina, contexto } = await entrar('gerencia')
+    await pagina.goto(`${BASE}/compras/aprobacion`, { waitUntil: 'networkidle' })
+    comprobar((await pagina.locator(`tr[data-anulable="${ocRrhh.numero}"]`).count()) === 0, '[Gerencia] la OC recibida no tiene «Anular»')
+    const detalle = pagina.locator('details', { hasText: 'ya no se anul' })
+    if (await detalle.count()) await detalle.locator('summary').click()
+    const razon = limpio(await detalle.locator('li', { hasText: ocRrhh.numero }).innerText().catch(() => ''))
+    comprobar(razon.includes('ya la recibió Recursos Humanos'), `[Gerencia] y la ve aparte, con el porqué: «${razon}»`)
+    await contexto.close()
+  }
+  {
+    const { pagina, contexto } = await entrar('logistica')
+    await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+    const texto = limpio(await pagina.locator(`tr[data-compra="${ocRrhh.numero}"]`).innerText().catch(() => ''))
+    comprobar(texto.includes('Recibida por Recursos Humanos') && !texto.includes('Sin fecha prometida'),
+      `[Logística] la ve «Recibida por Recursos Humanos», sin el plazo de Logística (${texto.slice(0, 200)})`)
     await contexto.close()
   }
 
