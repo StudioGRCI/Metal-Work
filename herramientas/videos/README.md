@@ -259,7 +259,8 @@ porque cada área ve solo sus órdenes. Hasta que se pone el precio, los totales
 «S/ 0.00» y se esconden. El gancho no empieza con «Compra lo…»: Whisper lo oye «Cómpralo» y la
 revisión lo cuenta como dos palabras que faltan. Y el total se elige para que el OCR lo lea bien: «S/ 144.00» salió «144,00» y
 «S/ 90.00» salió «0.00», y los dos se contaron como montos sin declarar; con «S/ 70.00» y
-«S/ 50.00» pasó.
+«S/ 50.00» pasó. Desde entonces `revisar.py` lee «70,00» (una coma con dos cifras detrás, que no
+puede ser de miles) como 70.00: el OCR también confundía ahí el punto con una coma.
 
 Cuatro cosas que la revisión enseñó aquí y valen para los que vengan. Mejor que «¿Por qué
 importa? Porque…», «Esto importa porque…»: Whisper a veces oye lo primero como «Porque importa» y
