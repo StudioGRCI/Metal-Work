@@ -23,14 +23,14 @@ begin
   foreach v in array array['ADMINISTRACION:adm:ADM', 'RECURSOS_HUMANOS:rrhh:', 'CONTABILIDAD:conta:', 'TESORERIA:teso:',
                            'GERENTE:gerente:GGE', 'COMPRADOR:compras:LOG', 'ALMACENERO:almacen:ALM', 'SUPERVISOR:supervisor:PRD'] loop
     v_id := gen_random_uuid();
-    insert into auth.users (id, email) values (v_id, split_part(v, ':', 2) || '.547@prueba.local');
+    insert into auth.users (id, email) values (v_id, split_part(v, ':', 2) || '.548@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
-    select v_id, initcap(split_part(v, ':', 2)), 'Check 547', split_part(v, ':', 2) || '.547@prueba.local', r.id,
+    select v_id, initcap(split_part(v, ':', 2)), 'Check 548', split_part(v, ':', 2) || '.548@prueba.local', r.id,
            (select id from public.areas where codigo = nullif(split_part(v, ':', 3), ''))
       from public.roles r where r.codigo = split_part(v, ':', 1);
     perform set_config('prueba.' || split_part(v, ':', 2), v_id::text, true);
   end loop;
-  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 547') = 8,
+  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 548') = 8,
     'se crearon las ocho cuentas del check, una por puesto');
   foreach v in array array['oc_rrhh', 'oc_conta', 'oc_adm', 'oc_log', 'oc_x', 'doc1', 'doc2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
@@ -48,7 +48,7 @@ create or replace function pg_temp.lineas() returns jsonb language sql as $$
   select jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.material'), 'cantidad', 4, 'precio', 12.50))
 $$;
 create or replace function pg_temp.emitir(p_oc text, p_factura boolean default false) returns uuid language sql as $$
-  select public.emitir_compra_del_area(pg_temp.id(p_oc), pg_temp.id('proveedor'), 'COT-547-' || p_oc, 'Útiles de oficina para el área',
+  select public.emitir_compra_del_area(pg_temp.id(p_oc), pg_temp.id('proveedor'), 'COT-548-' || p_oc, 'Útiles de oficina para el área',
                                        pg_temp.lineas(), null, 'CONTADO', 0, 'PEN', p_factura, 'OFICINA')
 $$;
 
@@ -57,18 +57,18 @@ do $$
 declare v_m uuid;
 begin
   insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
-  values ('CHK547', 'Papel bond de prueba 547',
+  values ('CHK547', 'Papel bond de prueba 548',
           (select id from public.categorias_material where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1),
           (select id from public.unidades_medida where codigo = 'UND'))
   returning id into v_m;
   perform set_config('prueba.material', v_m::text, true);
   insert into public.proveedores (id, numero_documento, razon_social)
-  select gen_random_uuid(), r, 'PROVEEDOR DE PRUEBA 547'
+  select gen_random_uuid(), r, 'PROVEEDOR DE PRUEBA 548'
     from (select '2069' || lpad(n::text, 6, '0') || d::text as r from generate_series(547000, 547200) n, generate_series(0, 9) d) x
    where public.ruc_es_valido(r)
    order by r limit 1
   on conflict (tipo_documento, numero_documento) do update set activo = true;
-  perform set_config('prueba.proveedor', (select id::text from public.proveedores where razon_social = 'PROVEEDOR DE PRUEBA 547'), true);
+  perform set_config('prueba.proveedor', (select id::text from public.proveedores where razon_social = 'PROVEEDOR DE PRUEBA 548'), true);
 end $$;
 
 -- ============================================ 0. El permiso y las puertas
@@ -90,7 +90,7 @@ select pg_temp.como('rrhh');
 set local role authenticated;
 select pg_temp.emitir('oc_rrhh');
 select pg_temp.emitir('oc_rrhh');   -- el mismo envío otra vez
-select test.debe_fallar(format($q$select public.emitir_compra_del_area('%s', '%s', 'COT-547-oc_rrhh', 'Útiles de oficina para el área',
+select test.debe_fallar(format($q$select public.emitir_compra_del_area('%s', '%s', 'COT-548-oc_rrhh', 'Útiles de oficina para el área',
   '%s'::jsonb, null, 'CONTADO', 0, 'PEN', true, 'OFICINA')$q$, pg_temp.id('oc_rrhh'), pg_temp.id('proveedor'), pg_temp.lineas()),
   'el mismo id con factura ya no es el mismo envío', 'la primera vez');
 reset role;
@@ -136,7 +136,7 @@ reset role;
 select pg_temp.como('compras');
 set local role authenticated;
 select test.debe_fallar('select pg_temp.emitir(''oc_x'')', 'Logística sigue con su OC directa de siempre, no con la del área', 'permiso');
-select public.emitir_compra_directa(pg_temp.id('oc_log'), pg_temp.id('proveedor'), 'COT-547-L', 'Pernos para el almacén',
+select public.emitir_compra_directa(pg_temp.id('oc_log'), pg_temp.id('proveedor'), 'COT-548-L', 'Pernos para el almacén',
   pg_temp.lineas(), null, 'CONTADO', 0, 'PEN', false, 'PLANTA');
 reset role;
 set constraints all immediate;
@@ -276,7 +276,7 @@ set local role authenticated;
 select public.recibir_compra_del_area(pg_temp.id('oc_rrhh'));
 select public.recibir_compra_del_area(pg_temp.id('oc_rrhh'));   -- el mismo toque otra vez
 select test.afirmar(
-  (select x.recibida_en is not null and x.receptor = 'Rrhh Check 547' and x.comprobantes = 1 and not x.pagada
+  (select x.recibida_en is not null and x.receptor = 'Rrhh Check 548' and x.comprobantes = 1 and not x.pagada
      from public.compras_de_mi_area() x where x.id = pg_temp.id('oc_rrhh')),
   'queda recibida, con quién la recibió y su boleta; todavía sin pagar');
 reset role;

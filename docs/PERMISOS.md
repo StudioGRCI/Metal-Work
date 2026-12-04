@@ -123,7 +123,7 @@ veían las directas; Logística la consulta y no la corrige
 comprobante, código) ya no cambia para nadie: si hay un error, Gerencia la anula
 y el área emite otra. Administración sigue viendo en Órdenes de compra las de
 las otras áreas por `compras.ver`. Comprobado con los roles reales en el check
-547 y en el banco local (`herramientas/banco/probar-oc-directa-del-area.mjs`).
+548 y en el banco local (`herramientas/banco/probar-oc-directa-del-area.mjs`).
 
 ## El pedido de las áreas pasa por Requerimientos
 
