@@ -23,6 +23,9 @@
 --      recorrido, la bandeja de aprobación y los documentos de Tesorería) siguen
 --      la misma regla del punto 1: el banco mostró que Administración seguía
 --      viendo ahí la OC de RR. HH.
+--   6. Lo que encontró la auditoría: Almacén no ve ni anota la OC del área,
+--      Logística no le fija pago ni moneda, y Gerencia y el aviso de la factura
+--      anulada dicen el área.
 --
 -- Sin DROP ni DELETE. Las funciones se cambian frase por frase sobre la definición
 -- vigente, y la migración se detiene si la frase no está. Volver a correrla deja
@@ -120,13 +123,15 @@ begin
        $b$  if v_oc.area_id is not null then
     perform public.notificar_a_usuario(v_oc.creado_por,
       case when v_cancela then 'OC pagada: ' else 'Pago a cuenta de una OC: ' end || v_nombre,
-      v_oc.proveedor || ' · ' || v_mon || to_char(p_monto, 'FM999G999G990D00') || '. Cuando llegue, márcala «Recibido».',
+      v_oc.proveedor || ' · ' || v_mon || to_char(p_monto, 'FM999G999G990D00')
+        || case when v_oc.recibida_en is null then '. Cuando llegue, márcala «Recibido».' else '.' end,
       '/compras/mi-area#oc-' || v_oc.id, 'ordenes_compra_materiales', v_oc.id, v_yo);
   else
+    -- La ruta ya lleva la fila de la OC: el aviso nace del pago, no de la OC.
     perform public.notificar_a_permiso('compras.crear',
       case when v_cancela then 'OC pagada: ' else 'Pago a cuenta de una OC: ' end || v_nombre,
       v_oc.proveedor || ' · ' || v_mon || to_char(p_monto, 'FM999G999G990D00'),
-      '/compras/ordenes', 'pagos_orden_compra', p_id, v_yo);
+      '/compras/ordenes#oc-' || v_oc.id, 'pagos_orden_compra', p_id, v_yo);
   end if;$b$),
       -- Quien anexó la factura a la OC del área es el área, no Logística.
       ('public.registrar_pago_compra(uuid, uuid, date, numeric, boolean, text, text, text, uuid, numeric)'::regprocedure,
@@ -154,7 +159,7 @@ begin
       case when v_pagado + p_monto >= v_doc.monto_de_la_parte then 'Boleta de una parte pagada: ' else 'Pago a cuenta de la boleta de una parte: ' end
         || v_nombre,
       v_oc.proveedor || ' · ' || v_doc.numero_documento || ' · ' || v_mon || to_char(p_monto, 'FM999G999G990D00'),
-      '/compras/ordenes', 'pagos_parte_con_boleta', p_id, v_yo);
+      '/compras/ordenes#oc-' || v_oc.id, 'pagos_parte_con_boleta', p_id, v_yo);
   end if;$b$),
       ('public.avisar_pago_directo(uuid[])'::regprocedure,
        $a$      v_cuerpo := 'Logística anexó a la ' || v_oc.nombre$a$,
@@ -172,7 +177,8 @@ begin
   perform public.validar_datos_de_compra(p_con_factura, p_codigo_interno);$b$)
     ) as t(fn, antes, despues)
   loop
-    v_def := pg_get_functiondef(v_cambio.fn);
+    -- Sin los \r que el editor de Supabase deja en una función guardada desde Windows.
+    v_def := replace(pg_get_functiondef(v_cambio.fn), E'\r', '');
     if position(v_cambio.despues in v_def) > 0 then
       continue;  -- ya está
     end if;
@@ -262,7 +268,75 @@ begin
      and public.puede_ver_compra_por_su_area(oc.id)$b$)
     ) as t(fn, antes, despues)
   loop
-    v_def := pg_get_functiondef(v_cambio.fn);
+    -- Sin los \r que el editor de Supabase deja en una función guardada desde Windows.
+    v_def := replace(pg_get_functiondef(v_cambio.fn), E'\r', '');
+    if position(v_cambio.despues in v_def) > 0 then
+      continue;  -- ya está
+    end if;
+    if position(v_cambio.antes in v_def) = 0 then
+      raise exception 'La función % no es la que conoce el repositorio: revísala antes de aplicar esta migración.', v_cambio.fn;
+    end if;
+    execute replace(v_def, v_cambio.antes, v_cambio.despues);
+  end loop;
+end $$;
+
+-- 6. Lo que encontró la auditoría --------------------------------------------------------------------
+-- · Almacén veía la OC del área «En camino» en su Control de compras y le anotaba
+--   la factura y la guía: la recibe el área en su oficina, no pasa por Almacén.
+-- · Logística le cambiaba la condición de pago y la moneda a la OC del área por
+--   aprobar: la consulta, no la corrige. La fija el área que la emitió.
+-- · Gerencia leía «Directa, sin requerimiento» al aprobar la OC de un área: dice
+--   de qué área es.
+-- · Al anular la factura anexada a la OC de un área, el aviso decía que la había
+--   anexado Logística.
+do $$
+declare
+  v_cambio record;
+  v_def    text;
+begin
+  for v_cambio in
+    select * from (values
+      ('public.control_de_compras_almacen(date, date)'::regprocedure,
+       $a$   where c.anulada_en is null
+     and c.aprobacion not in ('RECHAZADA', 'ANULADA')$a$,
+       $b$   where c.anulada_en is null
+     and c.area_id is null  -- la OC de un área la recibe el área (20261204430000)
+     and c.aprobacion not in ('RECHAZADA', 'ANULADA')$b$),
+      ('public.anotar_documentos_recibidos(uuid, uuid, text, text, text, timestamp with time zone)'::regprocedure,
+       $a$      raise exception 'Esa orden de compra no existe, o está anulada o rechazada.' using errcode = 'check_violation';
+    end if;$a$,
+       $b$      raise exception 'Esa orden de compra no existe, o está anulada o rechazada.' using errcode = 'check_violation';
+    end if;
+    if exists (select 1 from public.ordenes_compra_materiales c where c.id = p_orden_compra and c.area_id is not null) then
+      raise exception 'La % es de %: la recibe el área en su oficina, no pasa por Almacén.', v_nombre,
+        (select a.nombre from public.ordenes_compra_materiales c join public.areas a on a.id = c.area_id where c.id = p_orden_compra)
+        using errcode = 'check_violation';
+    end if;$b$),
+      ('public.fijar_condicion_pago_compra(uuid, text, integer, text)'::regprocedure,
+       $a$  perform public.exigir_permiso('compras.crear');$a$,
+       $b$  perform public.exigir_permiso('compras.crear');
+  if exists (select 1 from public.ordenes_compra_materiales c where c.id = p_compra and c.area_id is not null)
+     and not public.es_compra_de_mi_area(p_compra) then
+    raise exception 'La % es de %: su condición de pago y su moneda las fija el área que la emitió.',
+      (select public.nombre_de_oc(c.numero, c.referencia) from public.ordenes_compra_materiales c where c.id = p_compra),
+      (select a.nombre from public.ordenes_compra_materiales c join public.areas a on a.id = c.area_id where c.id = p_compra)
+      using errcode = 'insufficient_privilege';
+  end if;$b$),
+      ('public.evaluar_aprobacion_compra(uuid)'::regprocedure,
+       $a$then ' · Directa, sin requerimiento' else '' end$a$,
+       $b$then coalesce(' · Directa de ' || (select a.nombre from public.areas a where a.id = v_compra.area_id), ' · Directa, sin requerimiento') else '' end$b$),
+      ('public.anular_documento_compra(uuid, text)'::regprocedure,
+       $a$      'Logística anuló una factura que anexó: ' || v_nombre,$a$,
+       $b$      coalesce('Se anuló una factura que anexó ' || (select a.nombre from public.areas a where a.id = v_oc.area_id) || ': ',
+               'Logística anuló una factura que anexó: ') || v_nombre,$b$),
+      ('public.anular_documento_compra(uuid, text)'::regprocedure,
+       $a$      'Logística anuló la factura ' || v_numero || ' que había anexado a la ' || v_nombre$a$,
+       $b$      coalesce('Se anuló la factura ' || v_numero || ' que ' || (select a.nombre from public.areas a where a.id = v_oc.area_id)
+                 || ' había anexado a la ' || v_nombre,
+               'Logística anuló la factura ' || v_numero || ' que había anexado a la ' || v_nombre)$b$)
+    ) as t(fn, antes, despues)
+  loop
+    v_def := replace(pg_get_functiondef(v_cambio.fn), E'\r', '');
     if position(v_cambio.despues in v_def) > 0 then
       continue;  -- ya está
     end if;

@@ -163,6 +163,17 @@ try {
     comprobar((await v.locator('#ocd-codigo').inputValue().catch(() => '')) === 'OFICINA', '[RR. HH.] el código interno nace OFICINA')
     comprobar(limpio(await v.innerText()).includes('pídele a Logística o a Contabilidad que lo registre'),
       '[RR. HH.] sin permiso de proveedores, la ventana dice a quién pedir el proveedor que falta')
+    {
+      // Y lo dice donde se busca: escribió uno que no está.
+      await v.locator('#ocd-proveedor').click()
+      const caja = pagina.locator('input[type="search"]:focus')
+      await caja.waitFor({ timeout: 10000 })
+      await caja.fill('PROVEEDOR QUE NO EXISTE 999')
+      const lista = limpio(await pagina.locator('[role="listbox"]').last().innerText().catch(() => ''))
+      comprobar(lista.includes('pídele a Logística o a Contabilidad que lo registre'),
+        `[RR. HH.] al buscar uno que no está, la lista dice a quién pedirlo (${lista.slice(0, 160)})`)
+      await caja.press('Escape')
+    }
     await elegir(pagina, v.locator('#ocd-proveedor'), PROVEEDOR)
     await v.locator('#ocd-motivo').fill(MOTIVO_RRHH)
     await elegir(pagina, v.locator('[id^="ocd-mat-"]').first(), PAPEL)
@@ -405,6 +416,16 @@ try {
     const texto = limpio(await pagina.locator('main').innerText())
     comprobar(!texto.includes(ocRrhh.numero) && !texto.includes(numeroConta),
       `[Administración] en Órdenes de compra no ve las OC de RR. HH. (${ocRrhh.numero}) ni de Contabilidad (${numeroConta})`)
+    await contexto.close()
+  }
+
+  // Almacén no la espera: no sale en su Control de compras.
+  {
+    const { pagina, contexto } = await entrar('almacen')
+    await pagina.goto(`${BASE}/almacen/compras`, { waitUntil: 'networkidle' })
+    const texto = limpio(await pagina.locator('main').innerText())
+    comprobar(!texto.includes(ocRrhh.numero) && !texto.includes(numeroConta),
+      `[Almacén] en Control de compras no espera las OC de RR. HH. (${ocRrhh.numero}) ni de Contabilidad (${numeroConta})`)
     await contexto.close()
   }
 

@@ -137,11 +137,23 @@ compra»:
   `documentos_por_aprobar`, `documentos_compra_tesoreria`). Administración ya no
   ve las de RR. HH. ni las de Contabilidad, aunque tenga `compras.ver`; ni
   Almacén, Requerimientos, Costos y Materiales ni Supervisión general, que
-  tampoco las reciben. Queda abierta una puerta: dentro de Códigos internos
-  (`codigos_internos.ver`), Administración todavía ve las compras de las áreas
-  de cada código.
+  tampoco las reciben. El puesto antiguo Costos (`tesoreria.ver_documentos`) sí
+  las ve, como ve los documentos de Tesorería.
+- Almacén no la espera: no sale en su Control de compras
+  (`control_de_compras_almacen`) y no le anota factura ni guía
+  (`anotar_documentos_recibidos`).
+- Logística la consulta: tampoco le fija la condición de pago ni la moneda
+  mientras espera a Gerencia (`fijar_condicion_pago_compra`).
+- Quedan tres puertas abiertas, a propósito o por decidir: el costeo de cada
+  código la suma, así que Administración (Códigos internos,
+  `codigos_internos.ver`) y Requerimientos (Gasto por código,
+  `codigos_internos.gasto`) ven las compras de las áreas del código OFICINA; y
+  Supervisión general (`auditoria.ver`) lee su fila en la auditoría.
 - El aviso del pago de la OC de un área le llega a quien la emitió y lo lleva
-  a su fila (`/compras/mi-area#oc-…`), no a Logística.
+  a su fila (`/compras/mi-area#oc-…`), no a Logística. El de una OC de
+  Logística lleva a su fila en Órdenes de compra (`/compras/ordenes#oc-…`).
+- Gerencia lee «Directa de Recursos Humanos» (o de su área) en el aviso de la
+  OC por aprobar, y Tesorería, qué área anexó la factura.
 - Los mensajes de la base que decían «Logística anexó…» dicen el área, y los
   del motivo y del código interno hablan de OFICINA.
 - La moneda de una OC que Gerencia aprobó ya no cambia, para ninguna OC
@@ -1083,7 +1095,7 @@ punto y coma con su nombre delante.
 | Contabilidad | Adquisiciones (la factura de compra y la guía de remisión), Facturación, Órdenes de servicio (la detracción) | Kardex, Recibos por honorarios, Proveedores, Tipo de cambio (lo registra ella). Sin Cotización (la abre desde su factura en Facturación) ni Requerimientos desde el 2026-10-20 | Compras, Facturar, OS, Kardex |
 | Diseño e Ingeniería | Por código interno: Planos, Gestión de materiales, Control de etapas, Archivos DXF; Diseño e Ingeniería: Órdenes de trabajo, Informe semanal, Evaluación de desempeño; Catálogos (plegado): Materiales (desde el 2026-11-26, para que el menú entre a 760 px), Carrocerías, Unidades; Observaciones de calidad (desde el 2026-11-26) al final de «Diseño e Ingeniería» | Requerimientos, Insumos por autorizar (del 2026-11-20 al 2026-12-03 era su trabajo y abría el menú; ahora solo lo consulta), Clientes | Planos, Materiales, Etapas, Órdenes |
 | Colaborador de Diseño | Informe semanal de Diseño, Órdenes de trabajo, Observaciones de calidad (desde el 2026-11-26); Material: Gestión de materiales (desde el 2026-12-02), Requerimientos, Stock en almacén; Catálogo (consulta): Materiales | — | Informe, Órdenes, RQ, Dashboard |
-| Recursos Humanos | Reporte diario (lo valida), Horas extras, Planilla diaria, Subcontratos (mano de obra, desde la `20261201500000`); Entregas: Tiempos de entrega; Control del personal: Personal, DNI de las cuentas, Asistencia, Tardanzas, Permisos, Observaciones; Planillas y costeo: Planillas, Costeo por código interno; Informes de las áreas: Informes del mes, Funciones y objetivos | — | Reporte, Planilla, Personal, Asistencia |
+| Recursos Humanos | Reporte diario (lo valida), Horas extras, Planilla diaria, Subcontratos (mano de obra, desde la `20261201500000`); Control del personal (plegado desde el 2026-12-04): Personal, DNI de las cuentas, Asistencia, Tardanzas, Permisos, Observaciones; Planillas, costeo e informes (desde el 2026-12-04 un solo grupo plegado, que junta los de antes «Planillas y costeo», «Informes de las áreas» y «Entregas»): Planillas, Costeo por código interno, Pagos de la oficina, Informes del mes, Funciones y objetivos, Tiempos de entrega; Compras de tu área: Mis órdenes de compra | — | Reporte, Planilla, Personal, Asistencia |
 | Portería | Asistencia | — | Asistencia, Dashboard |
 | Mantenimiento | Unidades de clientes (desde el 2026-11-26): OT de mantenimiento, Reporte diario, Requerimientos; Mantenimiento: Averías (desde el 2026-11-26), Equipos (desde el 2026-11-25), Gasto operativo (desde el 2026-11-27: el de su área) | — | OT, Reporte, Averías, Equipos (el Dashboard queda en «Más») |
 | Agente de Ventas | Cotización, Clientes, Unidades, Carrocerías, Garantías (desde el 2026-11-26), Trámites (los de las unidades, en consulta, desde el 2026-11-26) | — | Cotizar, Clientes, Unidades, Dashboard |

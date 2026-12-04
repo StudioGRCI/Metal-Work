@@ -150,7 +150,7 @@ const FUN2 = `Llevar el kardex de cada material al día (${sello})`
 {
   const { pagina, contexto, errores, acciones } = await entrar(CUENTAS.rrhh)
   const menu = limpio(await pagina.locator('nav').first().innerText().catch(() => ''))
-  comprobar(/Informes de las áreas/.test(menu), `[RR. HH. 1440] su menú trae «Informes de las áreas»`)
+  comprobar(/Planillas, costeo e informes/.test(menu), `[RR. HH. 1440] su menú trae «Planillas, costeo e informes»`)
   await ir(pagina, `${BASE}/rrhh/objetivos`)
   const lista = limpio(await pagina.locator('main').innerText())
   comprobar(/Almacén/.test(lista) && !/Gerencia General/.test(lista) && !/TI \/ Soporte/.test(lista) && !/Servicios de apoyo/.test(lista),

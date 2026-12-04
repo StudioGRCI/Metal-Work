@@ -1271,13 +1271,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
     grupos: [
       // Los subcontratos de mano de obra (soldadores y demás oficios) son trabajo de todos los días: alta,
       // recibos y avance; no de fin de mes, así que no van en el grupo plegado.
-      // Los tiempos de entrega por código, que RR. HH. lleva con el personal (DKS, 2026-11-25), van
-      // aquí desde el 2026-12-04: su grupo «Entregas» tenía una sola entrada y, con «Compras de tu
-      // área», el menú se pasaba 59 px de los 760 de alto (pendiente del PR #348).
-      {
-        titulo: 'Recursos Humanos',
-        rutas: ['/reportes-diarios', '/rrhh/horas-extras', '/planilla-diaria', '/rrhh/subcontratos', '/rrhh/tiempos-de-entrega'],
-      },
+      { titulo: 'Recursos Humanos', rutas: ['/reportes-diarios', '/rrhh/horas-extras', '/planilla-diaria', '/rrhh/subcontratos'] },
       // Nace plegado desde el 2026-12-04, por lo mismo: se abre solo si la pantalla
       // que se abre está dentro, y cada persona lo deja como prefiera.
       {
@@ -1287,12 +1281,18 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       },
       // Nace plegado desde el 2026-11-26: con «Reportar» al final, el menú de
       // RR. HH. no entraba a 760 px. Es trabajo de fin de mes y se abre solo si
-      // la pantalla que se abre está dentro.
-      { titulo: 'Planillas y costeo', pliegue: 'plegado', rutas: ['/rrhh', '/rrhh/costeo', '/rrhh/pagos-oficina'] },
-      // Las funciones (MOF) y los objetivos de cada área, de los que sale el
-      // informe mensual de cada jefe (StudioGRCI, 2026-12-01). Plegado como el de
-      // arriba: con un grupo más abierto, el menú no entra a 760 px.
-      { titulo: 'Informes de las áreas', pliegue: 'plegado', rutas: ['/rrhh/informes', '/rrhh/objetivos'] },
+      // la pantalla que se abre está dentro. Las funciones (MOF) y los objetivos
+      // de cada área, de los que sale el informe mensual de cada jefe (StudioGRCI,
+      // 2026-12-01), iban en su propio grupo «Informes de las áreas», y el
+      // tablero de tiempos de entrega por código (DKS, 2026-11-25) en «Entregas».
+      // Desde el 2026-12-04 van aquí: con «Compras de tu área» el menú se pasaba
+      // 59 px de los 760 de alto, y 33 con «Control del personal» abierto
+      // (pendiente del PR #348). Su globo sale en la cabecera del grupo.
+      {
+        titulo: 'Planillas, costeo e informes',
+        pliegue: 'plegado',
+        rutas: ['/rrhh', '/rrhh/costeo', '/rrhh/pagos-oficina', '/rrhh/informes', '/rrhh/objetivos', '/rrhh/tiempos-de-entrega'],
+      },
       // Lo que RR. HH. compra para su oficina (migración 20261204420000). Plegado: con un grupo más abierto, el menú no entra a 760 px.
       { titulo: 'Compras de tu área', pliegue: 'plegado', rutas: ['/compras/mi-area'] },
     ],

@@ -67,13 +67,14 @@ function leerFormularioDeCompra(
   formulario: FormData,
   delRequerimiento: boolean,
   deArea = false,
+  registraProveedores = true,
 ): { ok: true; datos: FormularioDeCompra } | { ok: false; error: string } {
   const cabecera = z
     .object({
       operacion_id: z.guid(),
-      // El área no da de alta proveedores: el padrón lo llevan Logística y Contabilidad.
+      // RR. HH. y Administración no dan de alta proveedores: el padrón lo llevan Logística y Contabilidad.
       proveedor_id: z.guid(
-        deArea
+        !registraProveedores
           ? 'Elige el proveedor del padrón. Si no está, pídele a Logística o a Contabilidad que lo registre.'
           : 'Elige el proveedor del padrón. Si es nuevo, regístralo con «Nuevo».',
       ),
@@ -185,7 +186,7 @@ export async function emitirCompraDirecta(_previo: unknown, formulario: FormData
 export async function emitirCompraDelArea(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'compras.directa_area')) return { ok: false, error: 'Tu puesto no emite órdenes de compra de su área.' }
-  const leido = leerFormularioDeCompra(formulario, false, true)
+  const leido = leerFormularioDeCompra(formulario, false, true, puede(perfil, 'proveedores.editar'))
   if (!leido.ok) return leido
   const d = leido.datos
 

@@ -757,7 +757,7 @@ function avisoDelPago(b: CompraConBoleta, vigentes: number, paga: boolean, m: Co
   )
   if (anexoPorRevisar(b)) {
     // La factura es de otras OC y no alcanza para esta: el anexo está por revisar.
-    const factura = <>Logística anexó a esta OC la factura {numero(b.comprobante_en_camino)}, que Contabilidad registró para otras OC y que no alcanza para esta</>
+    const factura = <>{b.anexa} anexó a esta OC la factura {numero(b.comprobante_en_camino)}, que Contabilidad registró para otras OC y que no alcanza para esta</>
     return vigentes > 0 ? (
       <>
         {factura}: la factura no toma lo pagado por la boleta. Si el anexo fue por error, Logística lo anula en Adquisiciones; si la OC sí era parte
@@ -923,7 +923,7 @@ function avisoDelPago(b: CompraConBoleta, vigentes: number, paga: boolean, m: Co
   }
   const deLogistica = b.comprobante_en_camino_origen === 'LOGISTICA'
   const llego = deLogistica ? (
-    <>El proveedor entregó la factura {numero(b.comprobante_en_camino)} y Logística la anexó a la OC</>
+    <>El proveedor entregó la factura {numero(b.comprobante_en_camino)} y {b.anexa} la anexó a la OC</>
   ) : (
     <>Contabilidad tiene en borrador el comprobante {numero(b.comprobante_en_camino)} de esta OC</>
   )

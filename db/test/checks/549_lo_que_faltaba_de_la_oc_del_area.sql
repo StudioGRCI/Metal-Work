@@ -165,8 +165,17 @@ select test.afirmar(
 select test.afirmar(
   (select count(*) from public.notificaciones n
     where n.usuario_id = pg_temp.id('compras') and n.titulo like 'OC pagada:%' and n.origen_id = pg_temp.id('p2')
-      and n.ruta = '/compras/ordenes') = 1,
-  'el pago de la OC de Logística le sigue llegando a Logística, como siempre');
+      and n.ruta = '/compras/ordenes#oc-' || pg_temp.id('oc_log')) = 1,
+  'el pago de la OC de Logística le sigue llegando a Logística, y lo lleva a la fila de su OC (no a la del pago)');
+-- Gerencia leyó de qué área es la OC que le llegó para aprobar.
+select test.afirmar(
+  (select count(*) from public.notificaciones n
+    where n.usuario_id = pg_temp.id('gerente') and n.origen_id = pg_temp.id('oc_rrhh')
+      and n.titulo like 'Compra por aprobar:%' and n.cuerpo like '%Directa de Recursos Humanos%') = 1
+  and (select count(*) from public.notificaciones n
+        where n.usuario_id = pg_temp.id('gerente') and n.origen_id = pg_temp.id('oc_log')
+          and n.cuerpo like '%Directa, sin requerimiento%') = 1,
+  'a Gerencia el aviso le dice «Directa de Recursos Humanos»; la de Logística sigue «Directa, sin requerimiento»');
 
 -- ============================================ 4. Cada puesto ve solo lo suyo
 do $$
@@ -239,6 +248,44 @@ begin
   perform test.afirmar(pg_temp.lo_que_ve('oc_log') like '1:1:%', 'y sigue viendo la de Logística');
   reset role;
 end $$;
+
+-- ============================================ 4b. Almacén, Logística y Gerencia
+-- Almacén no la espera: no sale en su Control de compras ni le anota la factura.
+select pg_temp.como('almacen');
+set local role authenticated;
+select test.afirmar(
+  not exists (select 1 from public.control_de_compras_almacen(null, null) x where x.id in (pg_temp.id('oc_rrhh'), pg_temp.id('oc_adm')))
+  and exists (select 1 from public.control_de_compras_almacen(null, null) x where x.id = pg_temp.id('oc_log')),
+  'en el Control de compras de Almacén está la OC de Logística y no las de las áreas');
+select test.debe_fallar(format($q$select public.anotar_documentos_recibidos('%s', null, 'F001-549', null, null, now())$q$, pg_temp.id('oc_rrhh')),
+  'Almacén no le anota la factura a la OC de RR. HH.', 'no pasa por Almacén');
+reset role;
+
+-- Gerencia sigue viéndola en sus listas.
+select pg_temp.como('gerente');
+set local role authenticated;
+select test.afirmar(
+  exists (select 1 from public.ordenes_compra_listado() x where x.id = pg_temp.id('oc_rrhh'))
+  and exists (select 1 from public.compras_para_aprobar() x where x.id = pg_temp.id('oc_rrhh'))
+  and exists (select 1 from public.recorrido_de_ordenes_compra(array[pg_temp.id('oc_rrhh')])),
+  'Gerencia ve la OC de RR. HH. en Órdenes de compra, en Aprobación y su recorrido');
+reset role;
+
+-- Logística la consulta: no le fija pago ni moneda, ni por aprobar.
+select pg_temp.como('rrhh');
+select set_config('prueba.oc_v', gen_random_uuid()::text, true);
+set local role authenticated;
+select pg_temp.emitir('oc_v');
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select pg_temp.como('compras');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.fijar_condicion_pago_compra('%s', 'CREDITO', 45, 'USD')$q$, pg_temp.id('oc_v')),
+  'Logística no le fija pago ni moneda a la OC de RR. HH. por aprobar', 'las fija el área');
+reset role;
+select test.afirmar((select condicion_pago = 'CONTADO' and moneda = 'PEN' from public.ordenes_compra_materiales where id = pg_temp.id('oc_v')),
+  'y queda como la emitió RR. HH.');
 
 -- ============================================ 5. La moneda de la OC aprobada no cambia, para ninguna
 -- Una OC directa de Logística aprobada y todavía sin pago (la pagada ya tenía su guarda).

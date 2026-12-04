@@ -57,6 +57,8 @@ export function SelectorProveedor({
           name="proveedor_id"
           className="min-w-0 flex-1"
           requerido
+          // Lo mismo, donde se lo busca: escribió uno y no está.
+          sinCoincidencias={puedeRegistrar ? undefined : 'Si no está en el padrón, pídele a Logística o a Contabilidad que lo registre.'}
           valor={valor}
           onChange={(v) => alElegir(padron.find((p) => p.id === v))}
           marcador="Elige del padrón…"

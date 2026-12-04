@@ -727,6 +727,8 @@ export type CompraConBoleta = CompraConBoletaFila & {
   devoluciones: (DevolucionFila & { url: string | null })[]
   comprobantes: ComprobanteDeCompra[]
   cuentasProveedor: CuentaDelProveedor[]
+  /** Quién anexa sus documentos: Logística, o el área que emitió la OC (migración 20261204430000). */
+  anexa: string
 }
 
 /**
@@ -777,6 +779,17 @@ export async function comprasConBoletaPorPagar(verCuentas: boolean): Promise<Com
     }),
     cuentasDeProveedores(filas.flatMap((f) => (f.proveedor_id ? [f.proveedor_id] : [])), verCuentas),
   ])
+  // La OC de un área la anexa el área, no Logística: el texto lo dice con su nombre.
+  const areas = await enTandas(ids, async (tanda) => {
+    const r = await supabase
+      .from('ordenes_compra_materiales')
+      .select('id, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)')
+      .in('id', tanda)
+      .not('area_id', 'is', null)
+    if (r.error) throw new Error(`No se pudo leer el área de las OC: ${r.error.message}`)
+    return r.data ?? []
+  })
+  const areaDe = new Map(areas.flatMap((a) => (a.area?.nombre ? [[a.id, a.area.nombre] as const] : [])))
   // El borrador de Contabilidad: su PDF está en su bucket o es la factura que anexó Logística.
   const borrador = (f: CompraConBoletaFila, bucket: string) =>
     f.comprobante_en_camino_origen === 'BORRADOR' && f.comprobante_en_camino_bucket === bucket ? f.comprobante_en_camino_ruta : null
@@ -846,6 +859,7 @@ export async function comprasConBoletaPorPagar(verCuentas: boolean): Promise<Com
         ...enBorrador,
       ],
       cuentasProveedor: (f.proveedor_id && cuentas.get(f.proveedor_id)) || [],
+      anexa: (f.id && areaDe.get(f.id)) || 'Logística',
     }
   })
 }
