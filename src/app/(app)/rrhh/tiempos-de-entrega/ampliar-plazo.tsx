@@ -27,7 +27,13 @@ import { useDecirLoQuePaso } from './etapas-del-codigo'
  * de ampliar dos veces.
  */
 
-export type EtapaQueSeAmplia = { id: string; nombre: string; fin_plan: string }
+export type EtapaQueSeAmplia = {
+  id: string
+  nombre: string
+  fin_plan: string
+  /** La entrega al cliente de la OT del código, si tiene: para decir si el código ya se pasa. */
+  entrega: string | null
+}
 
 const OPCION =
   'flex min-h-11 cursor-pointer items-center gap-3 rounded-[var(--radius-base)] border border-borde px-3 py-2 text-sm text-texto has-[:checked]:border-acento has-[:checked]:bg-acento-suave'
@@ -94,7 +100,11 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
   useEffect(() => {
     if (!previa || !enfocarLaLista.current) return
     enfocarLaLista.current = false
-    requestAnimationFrame(() => titulo.current?.focus())
+    requestAnimationFrame(() => {
+      titulo.current?.focus()
+      // En el teléfono la lista empieza arriba: «Ampliar y correr» queda más cerca.
+      if (window.matchMedia('(max-width: 639px)').matches) titulo.current?.scrollIntoView({ block: 'start' })
+    })
   }, [previa])
   const ampliar = useAccion(
     ampliarPlazo,
@@ -140,7 +150,8 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
     }
   }
 
-  const corridas = previa?.filter((f) => f.como !== 'AMPLIADA' && f.como !== 'CODIGO') ?? []
+  // Las que de verdad se mueven: a ellas les llega el aviso.
+  const corridas = previa?.filter((f) => f.como === 'SE_CORRE' || f.como === 'SOLO_FIN') ?? []
   const delCodigo = previa?.find((f) => f.como === 'CODIGO')
   return (
     <form
@@ -207,7 +218,7 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
 
       {previa && (
         <section aria-labelledby={`ampliar-previa-${etapa.id}`} className="space-y-2" data-vista-previa={previa.length}>
-          <h3 ref={titulo} tabIndex={-1} id={`ampliar-previa-${etapa.id}`} className="text-sm font-medium text-texto focus:outline-none">
+          <h3 ref={titulo} tabIndex={-1} id={`ampliar-previa-${etapa.id}`} className="text-sm font-medium text-texto outline-none">
             Qué cambia
           </h3>
           <p className="text-xs text-texto-suave">
@@ -226,14 +237,19 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
             <p className="text-sm text-texto tabular" data-fin-del-codigo={delCodigo.fin_despues}>
               {delCodigo.fin_antes && delCodigo.fin_antes !== delCodigo.fin_despues ? (
                 <>
-                  El código termina el <span className="font-medium">{fecha(delCodigo.fin_despues)}</span>, en vez del {fecha(delCodigo.fin_antes)}. La
-                  entrega al cliente de la OT no cambia: la mueve Administración.
+                  El código termina el <span className="font-medium">{fecha(delCodigo.fin_despues)}</span>, en vez del {fecha(delCodigo.fin_antes)}.
                 </>
               ) : (
                 <>
                   El código sigue terminando el <span className="font-medium">{fecha(delCodigo.fin_despues)}</span>.
                 </>
               )}
+            </p>
+          )}
+          {/* La entrega al cliente no se mueve aquí (decisión 1): si el código la pasa, se dice. */}
+          {delCodigo?.fin_despues && etapa.entrega && delCodigo.fin_despues > etapa.entrega && (
+            <p className="text-sm text-aviso" data-pasa-la-entrega={etapa.entrega}>
+              Pasa la entrega al cliente del {fecha(etapa.entrega)}: avísale a Administración, que es quien la mueve.
             </p>
           )}
         </section>
@@ -243,7 +259,7 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
         error={errorDelPie}
         enviando={enviando}
         alCancelar={alTerminar}
-        texto={previa ? 'Ampliar y correr' : 'Ver qué se corre'}
+        texto={!previa ? 'Ver qué se corre' : corridas.length > 0 ? 'Ampliar y correr' : 'Ampliar plazo'}
         nota={previa ? undefined : 'Primero ves qué se corre; nada cambia hasta que confirmes.'}
       />
     </form>
@@ -255,6 +271,7 @@ const COMO: Record<EtapaQueSeCorre['como'], { etiqueta: string; tono: 'aviso' | 
   SE_CORRE: { etiqueta: 'Se corre con su cronograma', tono: 'neutro' },
   SOLO_FIN: { etiqueta: 'Ya empezó: corre su fecha comprometida', tono: 'neutro' },
   SIN_CAMBIO: { etiqueta: 'No se mueve', tono: 'neutro' },
+  SIN_DIAS: { etiqueta: 'No se mueve', tono: 'neutro' },
   CODIGO: { etiqueta: 'El código', tono: 'neutro' },
 }
 
@@ -272,9 +289,9 @@ function FilaDeLaPrevia({ f }: { f: EtapaQueSeCorre }) {
           Del {dia(f.inicio_antes)} al {dia(f.fin_antes)} → <span className="font-medium text-texto">del {dia(f.inicio_despues)} al {dia(f.fin_despues)}</span>
           {f.actividades > 0 && ` · ${f.actividades === 1 ? '1 actividad se corre' : `${f.actividades} actividades se corren`} con ella`}
         </p>
-      ) : f.como === 'SIN_CAMBIO' ? (
+      ) : f.como === 'SIN_CAMBIO' || f.como === 'SIN_DIAS' ? (
         <p className="text-xs text-texto-suave">
-          {f.fin_antes ? 'Los días que se suman no son hábiles' : 'Ya empezó y no tiene fecha comprometida'}: su plan se queda igual.
+          {f.como === 'SIN_DIAS' ? 'Los días que se suman no son de taller' : 'Ya empezó y no tiene fecha comprometida'}: su plan se queda igual.
         </p>
       ) : (
         <p className="text-xs text-texto-suave tabular">

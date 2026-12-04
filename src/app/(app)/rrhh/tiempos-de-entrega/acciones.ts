@@ -168,9 +168,11 @@ export type EtapaQueSeCorre = {
   /**
    * AMPLIADA: la que crece. SE_CORRE: no empezó, se corre entera. SOLO_FIN: ya
    * empezó (ella o una actividad), corre su fecha comprometida. SIN_CAMBIO: no
-   * se mueve. CODIGO: la última fila, dónde termina el código antes y después.
+   * se mueve (empezó y no tiene fecha comprometida). SIN_DIAS: la fecha nueva
+   * no suma días de taller. CODIGO: la última fila, dónde termina el código
+   * antes y después.
    */
-  como: 'AMPLIADA' | 'SE_CORRE' | 'SOLO_FIN' | 'SIN_CAMBIO' | 'CODIGO'
+  como: 'AMPLIADA' | 'SE_CORRE' | 'SOLO_FIN' | 'SIN_CAMBIO' | 'SIN_DIAS' | 'CODIGO'
   inicio_antes: string | null
   inicio_despues: string | null
   fin_antes: string | null

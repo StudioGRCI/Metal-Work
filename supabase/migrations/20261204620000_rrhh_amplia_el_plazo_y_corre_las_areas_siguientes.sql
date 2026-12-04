@@ -30,7 +30,12 @@
 --     se cuenta desde el día de taller siguiente, para no montarse sobre la de
 --     antes; la etapa sin «Empieza» se corre si su fecha va después; una etapa
 --     sin área activa se nombra antes de mover nada; y la última fila dice
---     dónde termina el código, antes y después.
+--     dónde termina el código, antes y después. En la segunda vuelta: una etapa
+--     o actividad entera en días sin taller no queda con el fin antes del
+--     inicio, la actividad no sale del plazo nuevo de su etapa, «ya quedó» solo
+--     si también se pidió la misma fecha, la fecha nueva que no suma días de
+--     taller se dice aparte (SIN_DIAS), y la etapa que armó su área sigue
+--     siendo suya después de correrse.
 -- =============================================================================
 
 create or replace function public.ampliar_plazo_de_etapa(p_etapa uuid, p_nuevo_fin date, p_dias integer, p_motivo text,
@@ -54,6 +59,7 @@ declare
   v_max_antes   date;
   v_max_despues date;
   v_empezo      boolean;
+  v_pedido      date;
   r             public.codigo_etapas%rowtype;
 begin
   perform public.exigir_permiso_del_puesto('rrhh.tiempos_entrega_asignar');
@@ -81,11 +87,13 @@ begin
   if p_fin_visto is not null and p_fin_visto is distinct from v_e.fin_plan then
     -- El mismo envío que llega otra vez (se perdió la respuesta): ya entró, no
     -- se amplía de nuevo. Lo reconoce el último cambio de la etapa: de la fecha
-    -- que se vio a la de ahora, con el mismo motivo y la misma persona.
+    -- que se vio a la que se pidió, que es la de ahora, con el mismo motivo y la
+    -- misma persona. Otra fecha pedida es otro envío: «ya cambió».
     if p_confirmar then
+      v_pedido := coalesce(p_nuevo_fin, case when p_dias between 1 and 250 then public.sumar_dias_habiles(p_fin_visto, p_dias) end);
       select * into v_ultimo from public.codigo_etapa_cambios_de_fecha c
        where c.etapa_id = v_e.id order by c.cambiado_en desc limit 1;
-      if found and v_ultimo.fin_antes = p_fin_visto and v_ultimo.fin_despues = v_e.fin_plan
+      if found and v_ultimo.fin_antes = p_fin_visto and v_ultimo.fin_despues = v_e.fin_plan and v_pedido = v_e.fin_plan
          and v_ultimo.motivo = v_motivo and v_ultimo.cambiado_por = public.usuario_actual() then
         raise exception 'La ampliación de «%» al % ya quedó la primera vez que la enviaste.', v_e.nombre, to_char(v_e.fin_plan, 'DD/MM/YYYY')
           using errcode = 'check_violation';
@@ -130,11 +138,16 @@ begin
           or (e.inicio_plan is null and e.fin_plan > v_e.fin_plan));
 
   -- Toda etapa que se mueve pasa por `guardar_etapa_codigo`, que exige un área
-  -- activa: se dice antes, con su nombre, y no a medio camino.
+  -- activa: se dice antes, con su nombre, y no a medio camino. La que no se va
+  -- a mover (empezó y no tiene fecha comprometida) no traba.
   if v_n > 0 then
     select string_agg('«' || e.nombre || '»', ', ' order by e.orden) into v_traba
       from public.codigo_etapas e left join public.areas a on a.id = e.area_id
-     where (e.id = v_e.id or e.id = any(v_ids)) and (a.id is null or not a.activo);
+     where (e.id = v_e.id or e.id = any(v_ids)) and (a.id is null or not a.activo)
+       and not (e.id <> v_e.id and e.fin_plan is null
+                and (e.inicio_real is not null
+                     or exists (select 1 from public.codigo_etapas s
+                                 where s.padre_id = e.id and s.quitada_en is null and s.inicio_real is not null)));
     if v_traba is not null then
       raise exception 'Antes de ampliar, dale con «Cambiar» un área que trabaje a %: sin área no se puede correr su plazo ni avisarle.', v_traba
         using errcode = 'check_violation';
@@ -175,7 +188,7 @@ begin
                             where s.padre_id = r.id and s.quitada_en is null and s.inicio_real is not null);
     if v_n = 0 then
       -- La fecha nueva cae en un día sin taller: no suma días de trabajo.
-      como := 'SIN_CAMBIO';
+      como := 'SIN_DIAS';
     elsif v_empezo then
       if r.fin_plan is null then
         como := 'SIN_CAMBIO';
@@ -187,24 +200,38 @@ begin
       como := 'SE_CORRE';
       -- El inicio que cae en un día sin taller se cuenta desde el día de taller
       -- siguiente: si no, ganaba un día y se montaba sobre la de antes.
+      -- Una etapa entera en días sin taller (un feriado) no queda al revés: su
+      -- fin no va antes de su inicio.
       inicio_despues := case when r.inicio_plan is null then null
                              else public.sumar_dias_habiles(public.sumar_dias_habiles(r.inicio_plan, 0), v_n) end;
-      fin_despues := case when r.fin_plan is null then null else public.sumar_dias_habiles(r.fin_plan, v_n) end;
+      fin_despues := case when r.fin_plan is null then null
+                          else greatest(public.sumar_dias_habiles(r.fin_plan, v_n), inicio_despues) end;
       select count(*)::int into actividades from public.codigo_etapas s
        where s.padre_id = r.id and s.quitada_en is null and s.inicio_plan is not null and s.fin_plan is not null;
     end if;
     v_max_despues := greatest(v_max_despues, fin_despues);
-    if p_confirmar and como <> 'SIN_CAMBIO' then
+    if p_confirmar and como in ('SE_CORRE', 'SOLO_FIN') then
       perform public.guardar_etapa_codigo(r.id, null, r.nombre, r.area_id, inicio_despues, fin_despues, v_cadena);
+      -- `guardar_etapa_codigo` la da por de RR. HH.; la que armó su área sigue
+      -- siendo de su área: correrla no cambia quién la corrige.
+      if r.de_area then
+        update public.codigo_etapas e set de_area = true where e.id = r.id;
+      end if;
       -- Sus actividades, los mismos días: siguen dentro del plazo (el
       -- disparador de la 20261204200000 lo revisa igual).
       if como = 'SE_CORRE' then
+        -- Dentro del plazo nuevo de su etapa, y nunca al revés (una actividad
+        -- de domingo o de feriado).
         update public.codigo_etapas s
-           set inicio_plan = public.sumar_dias_habiles(public.sumar_dias_habiles(s.inicio_plan, 0), v_n),
-               fin_plan = public.sumar_dias_habiles(s.fin_plan, v_n),
+           set inicio_plan = x.ini,
+               fin_plan = least(greatest(public.sumar_dias_habiles(s.fin_plan, v_n), x.ini), coalesce(fin_despues, x.ini)),
                actualizado_por = public.usuario_actual()
-         where s.padre_id = r.id and s.quitada_en is null
-           and s.inicio_plan is not null and s.fin_plan is not null;
+          from (select c.id, least(public.sumar_dias_habiles(public.sumar_dias_habiles(c.inicio_plan, 0), v_n),
+                                   coalesce(fin_despues, 'infinity'::date)) as ini
+                  from public.codigo_etapas c
+                 where c.padre_id = r.id and c.quitada_en is null
+                   and c.inicio_plan is not null and c.fin_plan is not null) x
+         where s.id = x.id;
       end if;
     end if;
     return next;

@@ -239,4 +239,49 @@ select test.debe_fallar($q$select * from public.ampliar_plazo_de_etapa(pg_temp.i
   'una etapa sin área se nombra antes de ampliar', 'dale con «Cambiar» un área que trabaje a «Prueba de ruta»');
 reset role;
 
+-- ============================================ 7. Días sin taller y envíos parecidos (segunda vuelta)
+-- Un código con una actividad entera en un día sin taller y una etapa de un día sin taller.
+select set_config('prueba.libre', (select min(d)::text from generate_series(pg_temp.dia(14), pg_temp.dia(40), interval '1 day') g(d)
+                                     where not public.es_laborable(d::date) and public.es_laborable(d::date - 1)), true);
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+select set_config('prueba.c_a', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_3_26/33', 'Habilitado', pg_temp.id('mtz'),
+  pg_temp.dia(2), pg_temp.dia(12))::text, true);
+select set_config('prueba.c_b', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_3_26/33', 'Ensamblaje', pg_temp.id('prd'),
+  current_setting('prueba.libre')::date - 1, current_setting('prueba.libre')::date + 5)::text, true);
+select set_config('prueba.c_c', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_3_26/33', 'Rotulado', pg_temp.id('acb'),
+  current_setting('prueba.libre')::date, current_setting('prueba.libre')::date)::text, true);
+reset role;
+select pg_temp.como('supervisor_prd');
+set local role authenticated;
+select set_config('prueba.c_b1', public.guardar_actividad_cronograma(null, pg_temp.id('c_b'), 'Soldadura en día libre',
+  current_setting('prueba.libre')::date, current_setting('prueba.libre')::date, null)::text, true);
+reset role;
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+-- Una fecha nueva que no suma días de taller lo dice aparte: D termina el día
+-- antes de uno sin taller y se «amplía» hasta ese día.
+select set_config('prueba.vispera', (select min(d)::text from generate_series(pg_temp.dia(50), pg_temp.dia(80), interval '1 day') g(d)
+                                       where public.es_laborable(d::date) and not public.es_laborable(d::date + 1)), true);
+select set_config('prueba.c_d', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_3_26/33', 'Armado', pg_temp.id('mtz'),
+  pg_temp.dia(45), current_setting('prueba.vispera')::date)::text, true);
+select set_config('prueba.c_e', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_3_26/33', 'Acabado final', pg_temp.id('prd'),
+  current_setting('prueba.vispera')::date + 2, current_setting('prueba.vispera')::date + 6)::text, true);
+select test.afirmar(
+  (select como from public.ampliar_plazo_de_etapa(pg_temp.id('c_d'), current_setting('prueba.vispera')::date + 1, null, null, null, false)
+    where etapa_id = pg_temp.id('c_e')) = 'SIN_DIAS',
+  'una fecha nueva que no suma días de taller no corre a nadie, y lo dice aparte');
+select count(*) from public.ampliar_plazo_de_etapa(pg_temp.id('c_a'), null, 1, 'Faltan los perfiles', pg_temp.dia(12), true);
+-- Otra fecha pedida, con el mismo motivo y la fecha vieja: no es el mismo envío.
+select test.debe_fallar($q$select * from public.ampliar_plazo_de_etapa(pg_temp.id('c_a'), null, 5, 'Faltan los perfiles', pg_temp.dia(12), true)$q$,
+  'otra fecha pedida con el mismo motivo no es «ya quedó»: ya cambió', 'ya cambió');
+reset role;
+select test.afirmar((pg_temp.etapa('c_b1')).fin_plan >= (pg_temp.etapa('c_b1')).inicio_plan
+                    and (pg_temp.etapa('c_b1')).fin_plan <= (pg_temp.etapa('c_b')).fin_plan
+                    and (pg_temp.etapa('c_b1')).inicio_plan >= (pg_temp.etapa('c_b')).inicio_plan,
+  'la actividad de un día sin taller se corre sin quedar al revés y dentro del plazo de su etapa');
+select test.afirmar((pg_temp.etapa('c_c')).fin_plan >= (pg_temp.etapa('c_c')).inicio_plan
+                    and (pg_temp.etapa('c_c')).inicio_plan > current_setting('prueba.libre')::date,
+  'la etapa de un día sin taller se corre sin quedar al revés');
+
 rollback;

@@ -215,7 +215,7 @@ export function CorregirEtapaDelCodigo({ codigo, areas, etapa }: { codigo: strin
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Cambiar «${etapa.nombre}»`}
-        descripcion="Si mueves una fecha, escribe por qué: al área le llega el aviso con el motivo, y el cambio queda en el historial de la etapa."
+        descripcion="Si mueves una fecha, escribe por qué: al área le llega el aviso con el motivo, y el cambio queda en el historial de la etapa. Para dar más días y que las áreas siguientes se corran, usa «Ampliar plazo»."
         ancho="xl"
       >
         <FormularioEtapaDelCodigo codigo={codigo} areas={areas} etapa={etapa} alTerminar={() => setAbierta(false)} />

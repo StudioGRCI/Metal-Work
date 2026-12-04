@@ -154,7 +154,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
                 opciones={asigna ? opciones : null}
                 primeras={primeras}
                 cambios={cambios}
-                arma={asigna ? { codigo, areas } : null}
+                arma={asigna ? { codigo, areas, entrega: resumen?.fecha_entrega ?? null } : null}
                 cronograma={cronograma}
               />
             )}
@@ -189,7 +189,7 @@ type PropsDeLista = {
   /** Cada fecha que se movió, con su motivo, por etapa. */
   cambios: Map<string, CambioDeFechaDeEtapa[]>
   /** Con qué arma las etapas Recursos Humanos; `null` para quien consulta. */
-  arma: { codigo: string; areas: AreaParaEtapa[] } | null
+  arma: { codigo: string; areas: AreaParaEtapa[]; entrega: string | null } | null
   /** El cronograma de cada área: los días de taller y los planos de cada actividad; `null` si no se pudo leer. */
   cronograma?: { dias: string[]; planosDe: Map<string, PlanoDeActividad[]> } | null
 }
@@ -320,7 +320,7 @@ function FilaDeEtapa({
               etapa={{ id: e.id, nombre: e.nombre, area_id: e.area_id, area: e.area, inicio_plan: e.inicio_plan, fin_plan: e.fin_plan }}
             />
           )}
-          {arma && !sub && !e.fin_real && e.fin_plan && <AmpliarPlazoDeEtapa etapa={{ id: e.id, nombre: e.nombre, fin_plan: e.fin_plan }} />}
+          {arma && !sub && !e.fin_real && e.fin_plan && <AmpliarPlazoDeEtapa etapa={{ id: e.id, nombre: e.nombre, fin_plan: e.fin_plan, entrega: arma.entrega }} />}
           {opciones && !e.fin_real && (
             <AsignarResponsable
               etapa={{ id: e.id, nombre: e.nombre }}
