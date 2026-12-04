@@ -55,6 +55,8 @@ export type ReporteListado = {
   /** El reporte observado que este corrige. */
   reemplaza_a: string | null
   area: string | null
+  /** Lo que el supervisor dijo que haría su gente el siguiente día de taller; los de antes del 2026-12-04 no lo traen. */
+  plan_siguiente: string | null
   trabajos: TrabajoReporte[]
   personal: { trabajador_id: string; horas: number }[]
   fotos: number
@@ -84,18 +86,21 @@ const COLUMNAS_REPORTE =
   'id, fecha, codigo_interno, asunto, descripcion, personal_general, registrado_por, creado_en, anulado_en, motivo_anulacion,' +
   ' visto_gerencia_en, visto_rrhh_en, observado_en, observacion_area, observacion, reemplaza_a,' +
   ' area:areas(nombre),' +
+  ' plan:reporte_diario_planes!reporte_diario_planes_reporte_id_fkey(plan),' +
   ' trabajos:reporte_diario_trabajos!reporte_diario_trabajos_reporte_id_fkey(id, orden, descripcion, avance, actividad_id,' +
   ' actividad:codigo_actividades!reporte_diario_trabajos_actividad_id_fkey(plano_id, subcontrato_id))'
 
-type FilaReporte = Omit<ReporteListado, 'area' | 'trabajos' | 'personal' | 'fotos'> & {
+type FilaReporte = Omit<ReporteListado, 'area' | 'plan_siguiente' | 'trabajos' | 'personal' | 'fotos'> & {
   area: Uno<{ nombre: string }>
+  plan: Uno<{ plan: string }>
   trabajos: FilaTrabajo[] | null
 }
 
-function cabecera(fila: FilaReporte) {
+function cabecera({ plan, ...fila }: FilaReporte) {
   return {
     ...fila,
     area: unico(fila.area)?.nombre ?? null,
+    plan_siguiente: unico(plan)?.plan ?? null,
     trabajos: [...(fila.trabajos ?? [])]
       .sort((a, b) => a.orden - b.orden)
       .map(({ actividad, ...t }) => ({
@@ -345,4 +350,25 @@ export async function esDiaDeTaller(fecha: string): Promise<boolean> {
   const { data, error } = await supabase.rpc('es_laborable', { p_fecha: fecha })
   if (error) throw new Error(`No se pudo saber si hoy hay taller: ${error.message}`)
   return data === true
+}
+
+/**
+ * Las fotos de un reporte leídas para el PDF: solo JPG y PNG, que son las que
+ * el PDF sabe poner. El bucket es privado y la política decide quién: la que no
+ * se pudo leer o es de otro formato se cuenta aparte y el PDF lo dice.
+ */
+export async function fotosParaElPdf(rutas: string[]): Promise<{ fotos: Buffer[]; fuera: number }> {
+  const supabase = await createClient()
+  const leidas = await Promise.all(
+    rutas.map(async (ruta) => {
+      const { data, error } = await supabase.storage.from(BUCKET_FOTOS_REPORTE).download(ruta)
+      if (error || !data) return null
+      const bytes = Buffer.from(await data.arrayBuffer())
+      const jpg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+      const png = bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+      return jpg || png ? bytes : null
+    }),
+  )
+  const fotos = leidas.flatMap((f) => (f ? [f] : []))
+  return { fotos, fuera: rutas.length - fotos.length }
 }
