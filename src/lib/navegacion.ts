@@ -1280,8 +1280,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         rutas: ['/rrhh/personal', '/rrhh/cuentas', '/rrhh/asistencia', '/rrhh/tardanzas', '/rrhh/permisos', '/rrhh/observaciones'],
       },
       // Nace plegado desde el 2026-11-26: con «Reportar» al final, el menú de
-      // RR. HH. no entraba a 760 px. Es trabajo de fin de mes y se abre solo si
-      // la pantalla que se abre está dentro. Las funciones (MOF) y los objetivos
+      // RR. HH. no entraba a 760 px. Las planillas son trabajo de fin de mes; el
+      // grupo se abre solo si la pantalla que se abre está dentro. Las funciones (MOF) y los objetivos
       // de cada área, de los que sale el informe mensual de cada jefe (StudioGRCI,
       // 2026-12-01), iban en su propio grupo «Informes de las áreas», y el
       // tablero de tiempos de entrega por código (DKS, 2026-11-25) en «Entregas».

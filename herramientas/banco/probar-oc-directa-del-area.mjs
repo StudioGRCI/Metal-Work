@@ -419,6 +419,15 @@ try {
     await contexto.close()
   }
 
+  // Ni en el costeo del código OFICINA, donde sí ve la de su área.
+  {
+    const { pagina, contexto } = await entrar('administracion')
+    await pagina.goto(`${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: 'OFICINA', vista: 'costeo' })}`, { waitUntil: 'networkidle' })
+    const filas = await pagina.locator(`tr[data-compra="${ocRrhh.id}"], tr[data-compra="${ocConta}"]`).count()
+    comprobar(filas === 0, `[Administración] en Códigos internos › OFICINA no ve las OC de RR. HH. ni de Contabilidad (${filas} filas)`)
+    await contexto.close()
+  }
+
   // Almacén no la espera: no sale en su Control de compras.
   {
     const { pagina, contexto } = await entrar('almacen')

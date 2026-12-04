@@ -26,6 +26,8 @@
 --   6. Lo que encontró la auditoría: Almacén no ve ni anota la OC del área,
 --      Logística no le fija pago ni moneda, y Gerencia y el aviso de la factura
 --      anulada dicen el área.
+--   7. El costeo de cada código lista solo las OC de área que la cuenta puede
+--      ver (Administración y Requerimientos, en el código OFICINA).
 --
 -- Sin DROP ni DELETE. Las funciones se cambian frase por frase sobre la definición
 -- vigente, y la migración se detiene si la frase no está. Volver a correrla deja
@@ -109,8 +111,10 @@ end $$;
 -- 2 y 3. Avisos y textos, frase por frase -----------------------------------------------------
 do $$
 declare
-  v_cambio record;
-  v_def    text;
+  v_cambio  record;
+  v_def     text;
+  v_antes   text;
+  v_despues text;
 begin
   for v_cambio in
     select * from (values
@@ -179,13 +183,16 @@ begin
   loop
     -- Sin los \r que el editor de Supabase deja en una función guardada desde Windows.
     v_def := replace(pg_get_functiondef(v_cambio.fn), E'\r', '');
-    if position(v_cambio.despues in v_def) > 0 then
+    -- Y sin los del archivo, si se sacó del repositorio en Windows.
+    v_antes := replace(v_cambio.antes, E'\r', '');
+    v_despues := replace(v_cambio.despues, E'\r', '');
+    if position(v_despues in v_def) > 0 then
       continue;  -- ya está
     end if;
-    if position(v_cambio.antes in v_def) = 0 then
+    if position(v_antes in v_def) = 0 then
       raise exception 'La función % no es la que conoce el repositorio: revísala antes de aplicar esta migración.', v_cambio.fn;
     end if;
-    execute replace(v_def, v_cambio.antes, v_cambio.despues);
+    execute replace(v_def, v_antes, v_despues);
   end loop;
 end $$;
 
@@ -220,8 +227,10 @@ create or replace trigger trg_moneda_de_la_compra_aprobada
 -- política de la tabla no las alcanza. Cada una suma la misma condición del área.
 do $$
 declare
-  v_cambio record;
-  v_def    text;
+  v_cambio  record;
+  v_def     text;
+  v_antes   text;
+  v_despues text;
 begin
   for v_cambio in
     select * from (values
@@ -270,13 +279,16 @@ begin
   loop
     -- Sin los \r que el editor de Supabase deja en una función guardada desde Windows.
     v_def := replace(pg_get_functiondef(v_cambio.fn), E'\r', '');
-    if position(v_cambio.despues in v_def) > 0 then
+    -- Y sin los del archivo, si se sacó del repositorio en Windows.
+    v_antes := replace(v_cambio.antes, E'\r', '');
+    v_despues := replace(v_cambio.despues, E'\r', '');
+    if position(v_despues in v_def) > 0 then
       continue;  -- ya está
     end if;
-    if position(v_cambio.antes in v_def) = 0 then
+    if position(v_antes in v_def) = 0 then
       raise exception 'La función % no es la que conoce el repositorio: revísala antes de aplicar esta migración.', v_cambio.fn;
     end if;
-    execute replace(v_def, v_cambio.antes, v_cambio.despues);
+    execute replace(v_def, v_antes, v_despues);
   end loop;
 end $$;
 
@@ -291,8 +303,10 @@ end $$;
 --   anexado Logística.
 do $$
 declare
-  v_cambio record;
-  v_def    text;
+  v_cambio  record;
+  v_def     text;
+  v_antes   text;
+  v_despues text;
 begin
   for v_cambio in
     select * from (values
@@ -317,7 +331,7 @@ begin
        $b$  perform public.exigir_permiso('compras.crear');
   if exists (select 1 from public.ordenes_compra_materiales c where c.id = p_compra and c.area_id is not null)
      and not public.es_compra_de_mi_area(p_compra) then
-    raise exception 'La % es de %: su condición de pago y su moneda las fija el área que la emitió.',
+    raise exception 'La % es de %: su condición de pago y su moneda las fijó el área al emitirla. Si hay un error, que Gerencia la rechace o la anule.',
       (select public.nombre_de_oc(c.numero, c.referencia) from public.ordenes_compra_materiales c where c.id = p_compra),
       (select a.nombre from public.ordenes_compra_materiales c join public.areas a on a.id = c.area_id where c.id = p_compra)
       using errcode = 'insufficient_privilege';
@@ -337,12 +351,54 @@ begin
     ) as t(fn, antes, despues)
   loop
     v_def := replace(pg_get_functiondef(v_cambio.fn), E'\r', '');
-    if position(v_cambio.despues in v_def) > 0 then
+    -- Y sin los del archivo, si se sacó del repositorio en Windows.
+    v_antes := replace(v_cambio.antes, E'\r', '');
+    v_despues := replace(v_cambio.despues, E'\r', '');
+    if position(v_despues in v_def) > 0 then
       continue;  -- ya está
     end if;
-    if position(v_cambio.antes in v_def) = 0 then
+    if position(v_antes in v_def) = 0 then
       raise exception 'La función % no es la que conoce el repositorio: revísala antes de aplicar esta migración.', v_cambio.fn;
     end if;
-    execute replace(v_def, v_cambio.antes, v_cambio.despues);
+    execute replace(v_def, v_antes, v_despues);
+  end loop;
+end $$;
+
+-- 7. El costeo de cada código ------------------------------------------------------------------------
+-- Códigos internos (Administración, `codigos_internos.ver`) y Gasto por código
+-- (Requerimientos, `codigos_internos.gasto`) listaban, en el código OFICINA, cada
+-- OC de las otras áreas con su número, proveedor y monto. La lista muestra ahora
+-- solo las que la cuenta puede ver; el costo del código no cambia: lo calcula
+-- `codigo_interno_lineas`, que no pasa por aquí. Sin sesión (un cálculo interno)
+-- sigue dando todas.
+do $$
+declare
+  v_cambio  record;
+  v_def     text;
+  v_antes   text;
+  v_despues text;
+begin
+  for v_cambio in
+    select * from (values
+      ('public.codigo_interno_compras(text)'::regprocedure,
+       $a$   where k.fuente = 'COMPRAS'$a$,
+       $b$   where k.fuente = 'COMPRAS'
+     and (public.usuario_actual() is null or public.puede_ver_compra_por_su_area(c.id))$b$),
+      ('public.compras_del_area_del_codigo(text)'::regprocedure,
+       $a$   where public.normalizar_codigo_interno(c.codigo_interno) = public.normalizar_codigo_interno(p_codigo);$a$,
+       $b$   where public.normalizar_codigo_interno(c.codigo_interno) = public.normalizar_codigo_interno(p_codigo)
+     and public.puede_ver_compra_por_su_area(c.id);$b$)
+    ) as t(fn, antes, despues)
+  loop
+    v_def := replace(pg_get_functiondef(v_cambio.fn), E'\r', '');
+    v_antes := replace(v_cambio.antes, E'\r', '');
+    v_despues := replace(v_cambio.despues, E'\r', '');
+    if position(v_despues in v_def) > 0 then
+      continue;  -- ya está
+    end if;
+    if position(v_antes in v_def) = 0 then
+      raise exception 'La función % no es la que conoce el repositorio: revísala antes de aplicar esta migración.', v_cambio.fn;
+    end if;
+    execute replace(v_def, v_antes, v_despues);
   end loop;
 end $$;

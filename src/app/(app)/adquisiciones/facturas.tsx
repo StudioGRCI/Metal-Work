@@ -159,7 +159,7 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
         <Tarjeta id="nuevo-comprobante" className="mb-5 scroll-mt-20">
           <TarjetaCabecera
             titulo="Nuevo comprobante"
-            ayuda="Elige la factura que anexó Logística, que trae su número, su fecha y su OC; o marca las OC que cubre y adjunta el PDF."
+            ayuda="Elige la factura anexada a la OC (por Logística o por el área que la emitió), que trae su número, su fecha y su OC; o marca las OC que cubre y adjunta el PDF."
           />
           <TarjetaCuerpo>
             <FormularioAdquisicion
@@ -584,14 +584,14 @@ function OcEnUnaLinea({ orden: o, acceso, conTotal = false }: { orden: OcEnTabla
   )
 }
 
-/** Lo que Logística anexó a la OC y espera que Contabilidad lo registre. */
+/** Lo que Logística (o el área de la OC) anexó y espera que Contabilidad lo registre. */
 function AnexadasPorRegistrar({ facturas }: { facturas: FacturaDeLogistica[] }) {
   if (facturas.length === 0) return null
   return (
     <ul className="mt-1 space-y-0.5 text-xs text-aviso">
       {facturas.map((d) => (
         <li key={d.id}>
-          Logística anexó <span className="tabular">{d.numero ?? d.nombre_archivo}</span>
+          {d.anexa} anexó <span className="tabular">{d.numero ?? d.nombre_archivo}</span>
           {d.fecha && ` del ${fecha(d.fecha)}`}: falta registrarla.
         </li>
       ))}

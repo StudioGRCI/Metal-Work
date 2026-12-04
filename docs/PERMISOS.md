@@ -144,11 +144,12 @@ compra»:
   (`anotar_documentos_recibidos`).
 - Logística la consulta: tampoco le fija la condición de pago ni la moneda
   mientras espera a Gerencia (`fijar_condicion_pago_compra`).
-- Quedan tres puertas abiertas, a propósito o por decidir: el costeo de cada
-  código la suma, así que Administración (Códigos internos,
-  `codigos_internos.ver`) y Requerimientos (Gasto por código,
-  `codigos_internos.gasto`) ven las compras de las áreas del código OFICINA; y
-  Supervisión general (`auditoria.ver`) lee su fila en la auditoría.
+- En el costeo de cada código (Códigos internos de Administración, Gasto por
+  código de Requerimientos), la lista de compras trae solo las OC que la cuenta
+  puede ver (`codigo_interno_compras`, `compras_del_area_del_codigo`); el costo
+  del código OFICINA sigue sumándolas todas.
+- Queda una puerta abierta: Supervisión general (`auditoria.ver`) lee la fila
+  de la OC en la auditoría, como la de cualquier tabla auditada.
 - El aviso del pago de la OC de un área le llega a quien la emitió y lo lleva
   a su fila (`/compras/mi-area#oc-…`), no a Logística. El de una OC de
   Logística lleva a su fila en Órdenes de compra (`/compras/ordenes#oc-…`).

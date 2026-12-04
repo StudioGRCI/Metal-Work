@@ -211,6 +211,11 @@ begin
   perform test.afirmar(
     not exists (select 1 from public.documentos_compra_tesoreria() x where x.id = pg_temp.id('doc1')),
     'ni la boleta de RR. HH. entre los documentos de compra');
+  perform test.afirmar(
+    not exists (select 1 from public.codigo_interno_compras('OFICINA') x where x.id = pg_temp.id('oc_rrhh'))
+    and exists (select 1 from public.codigo_interno_compras('OFICINA') x where x.id = pg_temp.id('oc_adm'))
+    and not exists (select 1 from public.compras_del_area_del_codigo('OFICINA') x where x.id = pg_temp.id('oc_rrhh')),
+    'ni en el costeo del código OFICINA, donde sí ve la de su área');
   reset role;
 
   -- RR. HH. ve la suya, con su boleta.
@@ -266,6 +271,7 @@ select pg_temp.como('gerente');
 set local role authenticated;
 select test.afirmar(
   exists (select 1 from public.ordenes_compra_listado() x where x.id = pg_temp.id('oc_rrhh'))
+  and exists (select 1 from public.codigo_interno_compras('OFICINA') x where x.id = pg_temp.id('oc_rrhh'))
   and exists (select 1 from public.compras_para_aprobar() x where x.id = pg_temp.id('oc_rrhh'))
   and exists (select 1 from public.recorrido_de_ordenes_compra(array[pg_temp.id('oc_rrhh')])),
   'Gerencia ve la OC de RR. HH. en Órdenes de compra, en Aprobación y su recorrido');
@@ -282,7 +288,7 @@ set constraints all deferred;
 select pg_temp.como('compras');
 set local role authenticated;
 select test.debe_fallar(format($q$select public.fijar_condicion_pago_compra('%s', 'CREDITO', 45, 'USD')$q$, pg_temp.id('oc_v')),
-  'Logística no le fija pago ni moneda a la OC de RR. HH. por aprobar', 'las fija el área');
+  'Logística no le fija pago ni moneda a la OC de RR. HH. por aprobar', 'las fijó el área');
 reset role;
 select test.afirmar((select condicion_pago = 'CONTADO' and moneda = 'PEN' from public.ordenes_compra_materiales where id = pg_temp.id('oc_v')),
   'y queda como la emitió RR. HH.');
