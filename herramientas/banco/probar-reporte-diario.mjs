@@ -176,6 +176,7 @@ let idReporte2 = null
   await pagina.fill('#rd-codigo', codigo.toLowerCase())
   await pagina.fill('#rd-asunto', asunto1)
   await pagina.fill('#rd-descripcion', 'Se avanzó la tolva del lado izquierdo; mañana se sigue con el derecho.')
+  await pagina.fill('#rd-plan-siguiente', 'Seguir con el armado y empezar el pintado.')
 
   const t1 = pagina.locator('fieldset[data-trabajo="1"]')
   await elegirPersona(pagina, 'Trabajo 1: sobre qué', 'Tarea nueva')
@@ -274,6 +275,7 @@ let idReporte2 = null
   await pagina.fill('#rd-codigo', 'PLANTA')
   await pagina.fill('#rd-asunto', asunto2)
   await pagina.fill('#rd-descripcion', 'Orden y mantenimiento de la planta.')
+  await pagina.fill('#rd-plan-siguiente', 'Seguir con el armado y empezar el pintado.')
   const t1 = pagina.locator('fieldset[data-trabajo="1"]')
   await elegirPersona(pagina, 'Trabajo 1: sobre qué', 'Tarea nueva')
   await t1.locator('textarea').fill('Limpieza del área de soldadura')

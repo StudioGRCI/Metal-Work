@@ -187,6 +187,7 @@ let idB = null
 
   await pagina.fill('#rd-asunto', `Avance del día ${sello}`)
   await pagina.fill('#rd-descripcion', 'Soldadura del piso y armado del cajón.')
+  await pagina.fill('#rd-plan-siguiente', 'Seguir con el armado y empezar el pintado.')
   await pagina.locator('fieldset[data-codigo-reporte="1"] input[id^="rd-avance-"]').fill('30')
 
   // Segundo código, buscado por partes y en otro orden.

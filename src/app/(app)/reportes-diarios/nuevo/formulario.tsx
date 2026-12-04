@@ -106,6 +106,8 @@ export type ReporteACorregir = {
   codigo_interno: string
   asunto: string
   descripcion: string
+  /** Lo que el observado decía para el siguiente día; los de antes del 2026-12-04 no lo traen. */
+  plan_siguiente: string | null
   general: boolean
   trabajos: {
     /** `TIPO:id` de la actividad del trabajo, o `NUEVA` si es de antes y no tiene. */
@@ -611,7 +613,7 @@ export function FormularioReporteDiario({
               minLength={3}
               maxLength={1000}
               rows={2}
-              placeholder="Lo que pasó hoy: qué se avanzó, qué falta, si algo trabó el trabajo."
+              placeholder="Lo que pasó hoy: qué se avanzó y si algo trabó el trabajo."
               defaultValue={corrige?.descripcion}
             />
           </Campo>
@@ -683,6 +685,30 @@ export function FormularioReporteDiario({
               </ul>
             </div>
           )}
+        </section>
+
+        {/* Al final, como lo pidió la empresa: lo que sigue mañana, una vez para todo el reporte. */}
+        <section aria-labelledby="rd-siguiente" className="space-y-3">
+          <h2 id="rd-siguiente" className="text-sm font-semibold text-texto">
+            Para el siguiente día
+          </h2>
+          <Campo
+            etiqueta="Qué hará tu gente el siguiente día de taller"
+            htmlFor="rd-plan-siguiente"
+            requerido
+            ayuda={varios ? 'Va al final del reporte y del PDF. Lleva varios códigos: escríbelo una vez para todos.' : 'Va al final del reporte y del PDF.'}
+          >
+            <AreaTexto
+              id="rd-plan-siguiente"
+              name="plan_siguiente"
+              required
+              minLength={3}
+              maxLength={1000}
+              rows={3}
+              placeholder="Por ejemplo: terminar el soldeo de la tolva y empezar el pintado del chasis."
+              defaultValue={corrige?.plan_siguiente ?? undefined}
+            />
+          </Campo>
         </section>
       </fieldset>
 
