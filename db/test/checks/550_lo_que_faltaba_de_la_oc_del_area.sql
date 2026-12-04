@@ -1,4 +1,4 @@
--- Lo que faltaba de la OC directa de las áreas (migración 20261204430000):
+-- Lo que faltaba de la OC directa de las áreas (migración 20261204800000):
 -- Administración ya no ve las OC de las otras áreas (ni sus líneas, documentos
 -- ni pagos), el aviso del pago le llega al área que la emitió y la lleva a su
 -- fila, los mensajes del área hablan del área, y la moneda de una OC aprobada
@@ -10,7 +10,7 @@
 begin;
 
 insert into public.empresa (ruc, razon_social)
-select '20100000549', 'PRUEBAS OC DEL AREA 549 S.A.C.' where not exists (select 1 from public.empresa);
+select '20100000550', 'PRUEBAS OC DEL AREA 550 S.A.C.' where not exists (select 1 from public.empresa);
 
 alter table storage.objects enable row level security;
 grant select, insert, delete on storage.objects to authenticated;
@@ -22,14 +22,14 @@ begin
   foreach v in array array['ADMINISTRACION:adm:ADM', 'RECURSOS_HUMANOS:rrhh:', 'CONTABILIDAD:conta:', 'TESORERIA:teso:',
                            'GERENTE:gerente:GGE', 'COMPRADOR:compras:LOG', 'ALMACENERO:almacen:ALM'] loop
     v_id := gen_random_uuid();
-    insert into auth.users (id, email) values (v_id, split_part(v, ':', 2) || '.549@prueba.local');
+    insert into auth.users (id, email) values (v_id, split_part(v, ':', 2) || '.550@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
-    select v_id, initcap(split_part(v, ':', 2)), 'Check 549', split_part(v, ':', 2) || '.549@prueba.local', r.id,
+    select v_id, initcap(split_part(v, ':', 2)), 'Check 550', split_part(v, ':', 2) || '.550@prueba.local', r.id,
            (select id from public.areas where codigo = nullif(split_part(v, ':', 3), ''))
       from public.roles r where r.codigo = split_part(v, ':', 1);
     perform set_config('prueba.' || split_part(v, ':', 2), v_id::text, true);
   end loop;
-  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 549') = 7,
+  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 550') = 7,
     'se crearon las siete cuentas del check, una por puesto');
   foreach v in array array['oc_rrhh', 'oc_adm', 'oc_log', 'oc_x', 'doc1', 'p1', 'p2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
@@ -49,7 +49,7 @@ create or replace function pg_temp.lineas() returns jsonb language sql as $$
 $$;
 create or replace function pg_temp.emitir(p_oc text, p_motivo text default 'Útiles de oficina para el área',
                                           p_codigo text default 'OFICINA') returns uuid language sql as $$
-  select public.emitir_compra_del_area(pg_temp.id(p_oc), pg_temp.id('proveedor'), 'COT-549-' || p_oc, p_motivo,
+  select public.emitir_compra_del_area(pg_temp.id(p_oc), pg_temp.id('proveedor'), 'COT-550-' || p_oc, p_motivo,
                                        pg_temp.lineas(), null, 'CONTADO', 0, 'PEN', false, p_codigo)
 $$;
 -- Cuántas filas de cada tabla de esa OC ve la sesión: la OC, sus líneas, sus documentos y sus pagos.
@@ -65,18 +65,18 @@ do $$
 declare v_m uuid;
 begin
   insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
-  values ('CHK549', 'Papel bond de prueba 549',
+  values ('CHK550', 'Papel bond de prueba 550',
           (select id from public.categorias_material where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1),
           (select id from public.unidades_medida where codigo = 'UND'))
   returning id into v_m;
   perform set_config('prueba.material', v_m::text, true);
   insert into public.proveedores (id, numero_documento, razon_social)
-  select gen_random_uuid(), r, 'PROVEEDOR DE PRUEBA 549'
-    from (select '2068' || lpad(n::text, 6, '0') || d::text as r from generate_series(549000, 549200) n, generate_series(0, 9) d) x
+  select gen_random_uuid(), r, 'PROVEEDOR DE PRUEBA 550'
+    from (select '2068' || lpad(n::text, 6, '0') || d::text as r from generate_series(550000, 550200) n, generate_series(0, 9) d) x
    where public.ruc_es_valido(r)
    order by r limit 1
   on conflict (tipo_documento, numero_documento) do update set activo = true;
-  perform set_config('prueba.proveedor', (select id::text from public.proveedores where razon_social = 'PROVEEDOR DE PRUEBA 549'), true);
+  perform set_config('prueba.proveedor', (select id::text from public.proveedores where razon_social = 'PROVEEDOR DE PRUEBA 550'), true);
   perform set_config('prueba.caja', test.crear_caja('PEN')::text, true);
 end $$;
 
@@ -111,7 +111,7 @@ set constraints all deferred;
 
 select pg_temp.como('compras');
 set local role authenticated;
-select public.emitir_compra_directa(pg_temp.id('oc_log'), pg_temp.id('proveedor'), 'COT-549-L', 'Pernos para el almacén',
+select public.emitir_compra_directa(pg_temp.id('oc_log'), pg_temp.id('proveedor'), 'COT-550-L', 'Pernos para el almacén',
   pg_temp.lineas(), null, 'CONTADO', 0, 'PEN', false, 'PLANTA');
 reset role;
 set constraints all immediate;
@@ -145,9 +145,9 @@ select set_config('prueba.v2', (select pg_temp.id('oc_log') || '/' || gen_random
 insert into storage.objects (bucket_id, name, owner_id, metadata)
 values ('pagos-compras', current_setting('prueba.v2'), auth.uid()::text, '{"mimetype": "application/pdf", "size": 2048}');
 select public.registrar_pago_compra(pg_temp.id('p1'), pg_temp.id('oc_rrhh'), current_setting('prueba.hoy')::date, 50, true,
-  'OP-549', 'b001-549', current_setting('prueba.v1'), current_setting('prueba.caja')::uuid, null);
+  'OP-550', 'b001-550', current_setting('prueba.v1'), current_setting('prueba.caja')::uuid, null);
 select public.registrar_pago_compra(pg_temp.id('p2'), pg_temp.id('oc_log'), current_setting('prueba.hoy')::date, 50, true,
-  'OP-549L', 'b001-550', current_setting('prueba.v2'), current_setting('prueba.caja')::uuid, null);
+  'OP-550L', 'b001-550', current_setting('prueba.v2'), current_setting('prueba.caja')::uuid, null);
 reset role;
 
 -- ============================================ 3. El aviso del pago le llega al área
@@ -262,7 +262,7 @@ select test.afirmar(
   not exists (select 1 from public.control_de_compras_almacen(null, null) x where x.id in (pg_temp.id('oc_rrhh'), pg_temp.id('oc_adm')))
   and exists (select 1 from public.control_de_compras_almacen(null, null) x where x.id = pg_temp.id('oc_log')),
   'en el Control de compras de Almacén está la OC de Logística y no las de las áreas');
-select test.debe_fallar(format($q$select public.anotar_documentos_recibidos('%s', null, 'F001-549', null, null, now())$q$, pg_temp.id('oc_rrhh')),
+select test.debe_fallar(format($q$select public.anotar_documentos_recibidos('%s', null, 'F001-550', null, null, now())$q$, pg_temp.id('oc_rrhh')),
   'Almacén no le anota la factura a la OC de RR. HH.', 'no pasa por Almacén');
 reset role;
 
@@ -298,7 +298,7 @@ select test.afirmar((select condicion_pago = 'CONTADO' and moneda = 'PEN' from p
 select pg_temp.como('compras');
 select set_config('prueba.oc_w', gen_random_uuid()::text, true);
 set local role authenticated;
-select public.emitir_compra_directa(pg_temp.id('oc_w'), pg_temp.id('proveedor'), 'COT-549-W', 'Pernos para el almacén',
+select public.emitir_compra_directa(pg_temp.id('oc_w'), pg_temp.id('proveedor'), 'COT-550-W', 'Pernos para el almacén',
   pg_temp.lineas(), null, 'CONTADO', 0, 'PEN', false, 'PLANTA');
 reset role;
 set constraints all immediate;
@@ -322,7 +322,7 @@ select test.debe_fallar(format($q$update public.ordenes_compra_materiales set mo
 select pg_temp.como('compras');
 select set_config('prueba.oc_z', gen_random_uuid()::text, true);
 set local role authenticated;
-select public.emitir_compra_directa(pg_temp.id('oc_z'), pg_temp.id('proveedor'), 'COT-549-Z', 'Pernos para el almacén',
+select public.emitir_compra_directa(pg_temp.id('oc_z'), pg_temp.id('proveedor'), 'COT-550-Z', 'Pernos para el almacén',
   pg_temp.lineas(), null, 'CONTADO', 0, 'PEN', false, 'PLANTA');
 select public.fijar_condicion_pago_compra(pg_temp.id('oc_z'), 'CONTADO', 0, 'USD');
 reset role;

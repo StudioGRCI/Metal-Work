@@ -15,7 +15,7 @@
  *   6. RR. HH. adjunta la boleta, descarga el PDF de la OC y marca «Recibido»
  *      con tres toques: queda recibida una vez, a su nombre.
  *   7. En el teléfono (390) nada se desliza de costado; Almacén no entra.
- *   8. Lo que faltaba (migración 20261204430000): Administración no ve la OC de
+ *   8. Lo que faltaba (migración 20261204800000): Administración no ve la OC de
  *      RR. HH. en Órdenes de compra; el aviso del pago le llega a RR. HH. y la
  *      lleva a su fila; y tras un rechazo en otra fila, «Recibido» deja el
  *      cursor en la fila recibida.
@@ -408,7 +408,7 @@ try {
     comprobar(pagina.url().includes('/sin-permiso'), `[Almacén] no entra (${pagina.url()})`)
     await contexto.close()
   }
-  // ---------------------------------------------------------------- 8. Lo que faltaba (migración 20261204430000)
+  // ---------------------------------------------------------------- 8. Lo que faltaba (migración 20261204800000)
   // Administración ya no ve la OC de RR. HH. en Órdenes de compra.
   {
     const { pagina, contexto } = await entrar('administracion')

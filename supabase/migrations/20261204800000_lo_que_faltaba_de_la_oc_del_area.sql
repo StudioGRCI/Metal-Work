@@ -53,7 +53,7 @@ $$;
 revoke all on function public.ve_las_compras_de_las_areas() from public, anon;
 grant execute on function public.ve_las_compras_de_las_areas() to authenticated;
 comment on function public.ve_las_compras_de_las_areas() is
-  'Si la cuenta ve las OC de todas las áreas: Gerencia, Contabilidad, Tesorería y Logística (20261204430000). Va en las políticas de la OC y de lo que cuelga de ella.';
+  'Si la cuenta ve las OC de todas las áreas: Gerencia, Contabilidad, Tesorería y Logística (20261204800000). Va en las políticas de la OC y de lo que cuelga de ella.';
 
 -- Lo que cuelga de una OC (sus líneas, documentos, pagos, devoluciones y
 -- correcciones) se ve si la OC no es de un área, o si la cuenta ve las de todas,
@@ -73,7 +73,7 @@ $$;
 revoke all on function public.puede_ver_compra_por_su_area(uuid) from public, anon;
 grant execute on function public.puede_ver_compra_por_su_area(uuid) to authenticated;
 comment on function public.puede_ver_compra_por_su_area(uuid) is
-  'Si la cuenta puede ver lo que cuelga de esa OC según el área que la compró (20261204430000). La OC de Logística y la del RQA, siempre; la de un área, la ven el área, Gerencia, Contabilidad, Tesorería y Logística.';
+  'Si la cuenta puede ver lo que cuelga de esa OC según el área que la compró (20261204800000). La OC de Logística y la del RQA, siempre; la de un área, la ven el área, Gerencia, Contabilidad, Tesorería y Logística.';
 
 -- Se suma la condición a la política vigente, sin reescribirla: lo de siempre sigue igual.
 do $$
@@ -314,7 +314,7 @@ begin
        $a$   where c.anulada_en is null
      and c.aprobacion not in ('RECHAZADA', 'ANULADA')$a$,
        $b$   where c.anulada_en is null
-     and c.area_id is null  -- la OC de un área la recibe el área (20261204430000)
+     and c.area_id is null  -- la OC de un área la recibe el área (20261204800000)
      and c.aprobacion not in ('RECHAZADA', 'ANULADA')$b$),
       ('public.anotar_documentos_recibidos(uuid, uuid, text, text, text, timestamp with time zone)'::regprocedure,
        $a$      raise exception 'Esa orden de compra no existe, o está anulada o rechazada.' using errcode = 'check_violation';

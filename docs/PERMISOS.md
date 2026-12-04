@@ -123,7 +123,7 @@ para nadie: si hay un error, Gerencia la anula y el área emite otra. Comprobado
 con los roles reales en el check 548 y en el banco local
 (`herramientas/banco/probar-oc-directa-del-area.mjs`).
 
-Desde la migración `20261204430000` (StudioGRCI, 2026-12-04: «aún faltan
+Desde la migración `20261204800000` (StudioGRCI, 2026-12-04: «aún faltan
 cosas, todas»), cada puesto ve solo lo suyo también fuera de «Mis órdenes de
 compra»:
 
@@ -164,7 +164,7 @@ compra»:
   Administración) no registra proveedores: la ventana le dice que se lo pida a
   Logística o a Contabilidad.
 
-Comprobado con los roles reales en el check 549 y en el banco local (la
+Comprobado con los roles reales en el check 550 y en el banco local (la
 sección 8 de `probar-oc-directa-del-area.mjs`).
 
 ## El pedido de las áreas pasa por Requerimientos

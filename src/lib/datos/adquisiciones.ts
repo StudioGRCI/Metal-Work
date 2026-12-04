@@ -172,7 +172,7 @@ async function facturasEnEspera(supabase: Awaited<ReturnType<typeof createClient
 export type FacturaDeLogistica = {
   id: string
   orden_compra_id: string
-  /** Quién la anexó: Logística, o el área que emitió la OC (migración 20261204430000). */
+  /** Quién la anexó: Logística, o el área que emitió la OC (migración 20261204800000). */
   anexa: string
   /** Cómo se nombra la OC (`nombreDeOc`): las de antes de la serie no tienen número. */
   oc: string
@@ -730,7 +730,7 @@ export type CompraConBoleta = CompraConBoletaFila & {
   devoluciones: (DevolucionFila & { url: string | null })[]
   comprobantes: ComprobanteDeCompra[]
   cuentasProveedor: CuentaDelProveedor[]
-  /** Quién anexa sus documentos: Logística, o el área que emitió la OC (migración 20261204430000). */
+  /** Quién anexa sus documentos: Logística, o el área que emitió la OC (migración 20261204800000). */
   anexa: string
 }
 
