@@ -13019,6 +13019,7 @@ export type Database = {
           creado_en: string
           actualizado_en: string
           codigo: string | null
+          entrega: string | null
         }
         Insert: {
           id?: string
@@ -13030,6 +13031,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           codigo?: string | null
+          entrega?: string | null
         }
         Update: {
           id?: string
@@ -13041,6 +13043,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           codigo?: string | null
+          entrega?: string | null
         }
         Relationships: [
           {
@@ -15820,6 +15823,12 @@ export type Database = {
         }
         Returns: null
       }
+      avisar_si_el_codigo_pasa_la_entrega: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: number
+      }
       avisar_tiempos_de_entrega: {
         Args: {
           p_area: string | null
@@ -16935,6 +16944,15 @@ export type Database = {
           p_codigo: string | null
         }
         Returns: boolean
+      }
+      codigo_termino_calculado: {
+        Args: {
+          p_codigo?: string | null
+        }
+        Returns: {
+          codigo: string | null
+          termino: string | null
+        }[]
       }
       codigos_internos_avance: {
         Args: {
@@ -23588,6 +23606,16 @@ export type Database = {
         }
         Returns: string
       }
+      termino_del_codigo_de_la_ot: {
+        Args: {
+          p_ot: string | null
+        }
+        Returns: {
+          codigo: string | null
+          termino: string | null
+          dias_pasa_entrega: number | null
+        }[]
+      }
       texto_monto: {
         Args: {
           p_moneda: string | null
@@ -23646,6 +23674,8 @@ export type Database = {
           proxima_fecha: string | null
           semaforo: string | null
           ots_abiertas: number | null
+          termino: string | null
+          dias_pasa_entrega: number | null
         }[]
       }
       tiempos_de_entrega_codigos_calculado: {

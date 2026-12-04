@@ -42,6 +42,7 @@ import {
 } from '@/lib/datos/ficha-ot'
 import { observacionesDeOrden } from '@/lib/datos/observaciones'
 import { pendientesDeOrden } from '@/lib/datos/pendientes-ot'
+import { terminoDelCodigoDeLaOt } from '@/lib/datos/tiempos-entrega'
 import {
   areasDeSuMano,
   areasParaArmar,
@@ -109,13 +110,15 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   if (query.vista === 'cumplimiento') redirect(`/ordenes/${id}/planos`)
 
   const puedeVerCotizacionEnOt = veCotizacionEnOt(perfil)
-  const [orden, cotizacionPdf, pendientes] = await Promise.all([
+  const [orden, cotizacionPdf, pendientes, terminoDelCodigo] = await Promise.all([
     obtenerOrden(id),
     puedeVerCotizacionEnOt
       ? cotizacionPdfDeOrden(id)
       : Promise.resolve(null),
     // Lo pendiente se cuenta en todas las pestañas: es lo que las numera.
     pendientesDeOrden(id),
+    // Cuándo termina su código, contra la entrega de la OT (migración 20261204800000).
+    terminoDelCodigoDeLaOt(id),
   ])
   if (!orden) notFound()
   // Las pestañas dependen de la orden: la de una cotización lleva su ficha y
@@ -361,7 +364,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   return (
     <>
       <CabeceraDeOrden orden={orden} perfil={perfil} vista={vista} secciones={secciones}
-        contadores={toca.contadores} cotizacionPdf={cotizacionPdf}
+        contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo}
         creada={query.creada === '1'} abierta={query.abierta === '1'} />
 
       <div className="mt-5 space-y-5">

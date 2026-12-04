@@ -8,6 +8,7 @@ import { areasDelTaller } from '@/lib/datos/actividades'
 import { areasParaEtapas, listarEtapas, obtenerOrden } from '@/lib/datos/ordenes'
 import { cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
 import { pendientesDeOrden } from '@/lib/datos/pendientes-ot'
+import { terminoDelCodigoDeLaOt } from '@/lib/datos/tiempos-entrega'
 import { exigirPermiso, puede, puedeHojaDeArea } from '@/lib/sesion'
 import { CabeceraDeOrden, veCotizacionEnOt } from '../cabecera-orden'
 import { Cumplimiento } from '../cumplimiento'
@@ -27,7 +28,7 @@ export default async function PaginaPlanos({ params, searchParams }: {
   const { id } = await params
   if (!esUuid(id)) notFound()
   const query = await searchParams
-  const [orden, versiones, catalogos, cumplimiento, areas, etapas, areasEtapas, pendientes, cotizacionPdf] = await Promise.all([
+  const [orden, versiones, catalogos, cumplimiento, areas, etapas, areasEtapas, pendientes, cotizacionPdf, terminoDelCodigo] = await Promise.all([
     obtenerOrden(id), versionesDePlanos(id),
     puede(perfil, ['diseno.planos', 'diseno.subir_pdf'])
       ? catalogosDePlanos(id)
@@ -43,6 +44,7 @@ export default async function PaginaPlanos({ params, searchParams }: {
     // para quien la consulta, la cotización.
     pendientesDeOrden(id),
     veCotizacionEnOt(perfil) ? cotizacionPdfDeOrden(id) : Promise.resolve(null),
+    terminoDelCodigoDeLaOt(id),
   ])
   if (!orden) notFound()
   const abierta = !['BORRADOR', 'ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)
@@ -67,7 +69,7 @@ export default async function PaginaPlanos({ params, searchParams }: {
   const esSupervision = perfil.rol.codigo === 'SUPERVISOR'
   return <>
     <CabeceraDeOrden orden={orden} perfil={perfil} vista="planos" secciones={secciones}
-      contadores={toca.contadores} cotizacionPdf={cotizacionPdf} />
+      contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo} />
     <div className="mt-5 space-y-5">
       <div className="min-w-0 space-y-4">
         <Cumplimiento ordenId={id} resumen={cumplimiento?.resumen ?? null} planos={cumplimiento?.planos ?? []}

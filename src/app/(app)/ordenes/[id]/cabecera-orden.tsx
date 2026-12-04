@@ -8,8 +8,10 @@ import { Progreso } from '@/components/ui/progreso'
 import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
 import type { obtenerOrden } from '@/lib/datos/ordenes'
+import type { TerminoDelCodigo } from '@/lib/datos/tiempos-entrega'
 import { situacionDeEntrega } from '@/lib/dominio/expediente'
 import { PRIORIDAD, TIPO_TRABAJO, definir, estadoDeOrden } from '@/lib/dominio/estados'
+import { pasaLaEntregaEnPalabras } from '@/lib/dominio/tiempos-entrega'
 import { nombreDeUnidad } from '@/lib/dominio/unidades'
 import { fecha, hoyLima, numero as fmtNumero, porcentaje } from '@/lib/format'
 import { puede, type PerfilSesion } from '@/lib/sesion'
@@ -44,13 +46,15 @@ type Orden = NonNullable<Awaited<ReturnType<typeof obtenerOrden>>>
  * otra cabecera —sin estado, sin cliente, sin avance— y al pasar de una pestaña
  * a otra cambiaba todo lo de arriba, no solo el contenido.
  */
-export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, creada = false, abierta = false }: {
+export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, terminoDelCodigo = null, creada = false, abierta = false }: {
   orden: Orden
   perfil: PerfilSesion
   vista: string
   secciones: string[]
   contadores?: Record<string, number>
   cotizacionPdf: Awaited<ReturnType<typeof cotizacionPdfDeOrden>> | null
+  /** Cuándo termina el código de la OT y si pasa su entrega; `null` sin código o sin etapas con fecha. */
+  terminoDelCodigo?: TerminoDelCodigo | null
   /** Se llega recién registrada (`?creada=1`). */
   creada?: boolean
   /** Se llega recién abierta por el taller (`?abierta=1`). */
@@ -192,6 +196,12 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
               <CalendarDays aria-hidden className="size-4 shrink-0 text-texto-suave"/>
               <div><p className="text-xs text-texto-suave">Entrega comprometida</p><p className={entregaVencida?'tabular font-semibold text-peligro':'tabular font-semibold text-texto'}>{fecha(orden.fecha_entrega_comprometida)}</p>
                 {esResumen&&<p className={entregaVencida?'mt-1 max-w-48 text-xs text-peligro':'mt-1 max-w-48 text-xs text-texto-suave'}>{pieDeEntrega(orden.fecha_fin_real,orden.fecha_entrega_comprometida,ESTADOS_CERRADOS.includes(orden.estado))}</p>}
+                {/* El término del código sale de las etapas que reparte RR. HH.; la
+                    entrega no se mueve sola: si la pasa, se dice aquí, donde
+                    Administración la cambia (migración 20261204800000). */}
+                {terminoDelCodigo&&!ESTADOS_CERRADOS.includes(orden.estado)&&<p className={terminoDelCodigo.dias_pasa_entrega!==null?'mt-1 max-w-64 text-xs text-peligro':'mt-1 max-w-64 text-xs text-texto-suave'} data-termino-del-codigo={terminoDelCodigo.termino} data-pasa-la-entrega={terminoDelCodigo.dias_pasa_entrega??''}>
+                  El código termina el <span className="tabular font-medium">{fecha(terminoDelCodigo.termino)}</span>{terminoDelCodigo.dias_pasa_entrega!==null?<>: {pasaLaEntregaEnPalabras(terminoDelCodigo.dias_pasa_entrega)}</>:null}
+                </p>}
               </div>
             </div>
             {cotizacionPdf&&<div className="border-l border-borde pl-4"><p className="text-xs text-texto-suave">Cotización {cotizacionPdf.numero}</p>

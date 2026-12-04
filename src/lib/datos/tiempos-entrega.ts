@@ -39,6 +39,10 @@ export type CodigoConTiempos = {
   /** La fecha comprometida más próxima entre sus etapas sin terminar. */
   proxima_fecha: string | null
   semaforo: Semaforo
+  /** El término del código: la mayor fecha comprometida de sus etapas de arriba. */
+  termino: string | null
+  /** Días hábiles que el término pasa la entrega al cliente; vacío si no la pasa. */
+  dias_pasa_entrega: number | null
 }
 
 /** El renglón de un solo código, o nada si ya no está por entregar. */
@@ -85,6 +89,8 @@ async function leerCodigos(codigo: string | null): Promise<CodigoConTiempos[]> {
             area_en_curso: c.area_en_curso,
             proxima_fecha: c.proxima_fecha,
             semaforo: semaforoValido(c.semaforo),
+            termino: c.termino,
+            dias_pasa_entrega: c.dias_pasa_entrega,
           },
         ]
       : [],
@@ -404,4 +410,29 @@ export async function cambiosDeFechaDeEtapas(codigo: string): Promise<Map<string
   }
   for (const lista of porEtapa.values()) lista.sort((a, b) => b.cambiado_en.localeCompare(a.cambiado_en))
   return porEtapa
+}
+
+/** El término del código de una OT, contra la fecha de entrega de esa OT. */
+export type TerminoDelCodigo = {
+  codigo: string
+  /** La mayor fecha comprometida de las etapas del código. */
+  termino: string
+  /** Días hábiles que el término pasa la entrega de la OT; vacío si no la pasa. */
+  dias_pasa_entrega: number | null
+}
+
+/**
+ * Para la cabecera de la OT (migración 20261204800000): lo lee quien puede ver
+ * la orden. `null` si la OT no tiene código o su código no tiene etapas con
+ * fecha. Si falla, la cabecera sale sin él: no tapa la orden.
+ */
+export async function terminoDelCodigoDeLaOt(ordenId: string): Promise<TerminoDelCodigo | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('termino_del_codigo_de_la_ot', { p_ot: ordenId })
+  if (error) {
+    console.error('No se pudo leer el término del código de la OT', error.message)
+    return null
+  }
+  const fila = data?.[0]
+  return fila?.codigo && fila.termino ? { codigo: fila.codigo, termino: fila.termino, dias_pasa_entrega: fila.dias_pasa_entrega } : null
 }
