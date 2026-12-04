@@ -42,7 +42,14 @@ export function SelectorProveedor({
       etiqueta="Proveedor"
       htmlFor={id}
       requerido
-      ayuda={padron.length === 0 ? 'El padrón está vacío: registra el primero.' : undefined}
+      // Quien no da de alta proveedores (las áreas administrativas) sabe a quién pedírselo.
+      ayuda={
+        puedeRegistrar
+          ? padron.length === 0
+            ? 'El padrón está vacío: registra el primero.'
+            : undefined
+          : 'Si no está en el padrón, pídele a Logística o a Contabilidad que lo registre.'
+      }
     >
       <div className="flex gap-2">
         <SeleccionBuscable

@@ -117,13 +117,42 @@ misma mano.
 
 Cada área ve solo las suyas en «Mis órdenes de compra» y por la tabla
 (`es_compra_de_mi_area` en las políticas de la OC, sus líneas, sus documentos y
-sus PDF). Logística, Gerencia, Contabilidad, Tesorería y Almacén la ven como
-veían las directas; Logística la consulta y no la corrige
-(`corregir_orden_compra`). Lo que Gerencia aprobó (proveedor, moneda, pago,
-comprobante, código) ya no cambia para nadie: si hay un error, Gerencia la anula
-y el área emite otra. Administración sigue viendo en Órdenes de compra las de
-las otras áreas por `compras.ver`. Comprobado con los roles reales en el check
-548 y en el banco local (`herramientas/banco/probar-oc-directa-del-area.mjs`).
+sus PDF). Logística la consulta y no la corrige (`corregir_orden_compra`). Lo
+que Gerencia aprobó (proveedor, moneda, pago, comprobante, código) ya no cambia
+para nadie: si hay un error, Gerencia la anula y el área emite otra. Comprobado
+con los roles reales en el check 548 y en el banco local
+(`herramientas/banco/probar-oc-directa-del-area.mjs`).
+
+Desde la migración `20261204430000` (StudioGRCI, 2026-12-04: «aún faltan
+cosas, todas»), cada puesto ve solo lo suyo también fuera de «Mis órdenes de
+compra»:
+
+- La OC de un área (con sus líneas, documentos, pagos, devoluciones y
+  correcciones) la ven el área misma, Gerencia, Contabilidad, Tesorería
+  (`adquisiciones.ver`, `tesoreria.ver_documentos`, `tesoreria.registrar_pagos`)
+  y Logística (`compras.crear` sin `compras.directa_area`):
+  `ve_las_compras_de_las_areas` y `puede_ver_compra_por_su_area` en las
+  políticas, y en las listas que corren como su dueño (`ordenes_compra_listado`,
+  `plazos_de_compras` y con él el recorrido, `compras_para_aprobar`,
+  `documentos_por_aprobar`, `documentos_compra_tesoreria`). Administración ya no
+  ve las de RR. HH. ni las de Contabilidad, aunque tenga `compras.ver`; ni
+  Almacén, Requerimientos, Costos y Materiales ni Supervisión general, que
+  tampoco las reciben. Queda abierta una puerta: dentro de Códigos internos
+  (`codigos_internos.ver`), Administración todavía ve las compras de las áreas
+  de cada código.
+- El aviso del pago de la OC de un área le llega a quien la emitió y lo lleva
+  a su fila (`/compras/mi-area#oc-…`), no a Logística.
+- Los mensajes de la base que decían «Logística anexó…» dicen el área, y los
+  del motivo y del código interno hablan de OFICINA.
+- La moneda de una OC que Gerencia aprobó ya no cambia, para ninguna OC
+  (`trg_moneda_de_la_compra_aprobada`): `fijar_condicion_pago_compra` la pasaba
+  de soles a dólares sin volver a Gerencia.
+- Quien emite la OC de su área sin `proveedores.editar` (RR. HH.,
+  Administración) no registra proveedores: la ventana le dice que se lo pida a
+  Logística o a Contabilidad.
+
+Comprobado con los roles reales en el check 549 y en el banco local (la
+sección 8 de `probar-oc-directa-del-area.mjs`).
 
 ## El pedido de las áreas pasa por Requerimientos
 

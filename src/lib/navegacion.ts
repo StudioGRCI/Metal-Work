@@ -1271,11 +1271,18 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
     grupos: [
       // Los subcontratos de mano de obra (soldadores y demás oficios) son trabajo de todos los días: alta,
       // recibos y avance; no de fin de mes, así que no van en el grupo plegado.
-      { titulo: 'Recursos Humanos', rutas: ['/reportes-diarios', '/rrhh/horas-extras', '/planilla-diaria', '/rrhh/subcontratos'] },
-      // Los tiempos de entrega por código, que RR. HH. lleva con el personal (DKS, 2026-11-25).
-      { titulo: 'Entregas', rutas: ['/rrhh/tiempos-de-entrega'] },
+      // Los tiempos de entrega por código, que RR. HH. lleva con el personal (DKS, 2026-11-25), van
+      // aquí desde el 2026-12-04: su grupo «Entregas» tenía una sola entrada y, con «Compras de tu
+      // área», el menú se pasaba 59 px de los 760 de alto (pendiente del PR #348).
+      {
+        titulo: 'Recursos Humanos',
+        rutas: ['/reportes-diarios', '/rrhh/horas-extras', '/planilla-diaria', '/rrhh/subcontratos', '/rrhh/tiempos-de-entrega'],
+      },
+      // Nace plegado desde el 2026-12-04, por lo mismo: se abre solo si la pantalla
+      // que se abre está dentro, y cada persona lo deja como prefiera.
       {
         titulo: 'Control del personal',
+        pliegue: 'plegado',
         rutas: ['/rrhh/personal', '/rrhh/cuentas', '/rrhh/asistencia', '/rrhh/tardanzas', '/rrhh/permisos', '/rrhh/observaciones'],
       },
       // Nace plegado desde el 2026-11-26: con «Reportar» al final, el menú de
