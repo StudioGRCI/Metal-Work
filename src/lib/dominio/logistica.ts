@@ -72,7 +72,7 @@ export function situacionCompra(c: {
   entregado_almacen_en: string | null
   /** Solo cuando se sabe: PENDIENTE, OBSERVADO o VALIDADO. */
   validacion?: string | null
-  /** La OC de un área administrativa (migración 20261204200000): la recibe el área, no el almacén. */
+  /** La OC de un área administrativa (migración 20261204420000): la recibe el área, no el almacén. */
   area?: string | null
   recibida_en?: string | null
 }): { etiqueta: string; tono: Tono } {
@@ -290,12 +290,12 @@ export function destinoDeCompra(c: {
   codigo_interno: string | null
   ordenes: string[]
   unidades: string[]
-  /** La OC directa de un área administrativa (migración 20261204200000). */
+  /** La OC directa de un área administrativa (migración 20261204420000). */
   area_que_compra?: string | null
 }): string {
   // La que compra insumos de RQ va al código interno de cada uno.
   if (c.requerimientos.length > 0) return [c.codigos.join(', '), c.requerimientos.join(', ')].filter(Boolean).join(' · ')
-  if (c.area_que_compra) return `Para la oficina de ${c.area_que_compra}: la recibe el área`
+  if (c.area_que_compra) return `Oficina de ${c.area_que_compra}: la recibe el área`
   if (c.origen === 'DIRECTA') return 'Para el almacén'
   const partes = [c.codigo_interno, c.ordenes.length ? `OT ${c.ordenes.join(', ')}` : null, ...c.unidades].filter(Boolean)
   return partes.length ? partes.join(' · ') : c.tipo === 'OS' ? 'Sin OT' : 'OT —'

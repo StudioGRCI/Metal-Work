@@ -131,7 +131,7 @@ test('lo de hoy cuenta por el día de Lima, también de noche', () => {
   )
 })
 
-// La OC directa de un área administrativa (migración 20261204200000) la recibe
+// La OC directa de un área administrativa (migración 20261204420000) la recibe
 // el área: no se manda a recojo y la lista no dice «Por mandar a recojo».
 test('la OC de un área no va a recojo y dice quién la recibe', () => {
   const aprobada = { aprobacion: 'APROBADA', recojo: null, entregado_almacen_en: null }
@@ -143,5 +143,5 @@ test('la OC de un área no va a recojo y dice quién la recibe', () => {
   assert.equal(situacionCompra({ ...aprobada, aprobacion: 'POR_APROBAR', area: 'Contabilidad' }).etiqueta, 'Espera a Gerencia')
   const directa = { tipo: 'OC', origen: 'DIRECTA', requerimientos: [], codigos: [], codigo_interno: 'OFICINA', ordenes: [], unidades: [] }
   assert.equal(destinoDeCompra(directa), 'Para el almacén')
-  assert.equal(destinoDeCompra({ ...directa, area_que_compra: 'Contabilidad' }), 'Para la oficina de Contabilidad: la recibe el área')
+  assert.equal(destinoDeCompra({ ...directa, area_que_compra: 'Contabilidad' }), 'Oficina de Contabilidad: la recibe el área')
 })

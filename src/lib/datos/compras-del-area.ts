@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 
 /**
  * Las OC directas del área de la cuenta (`compras_de_mi_area`, migración
- * 20261204200000): solo las suyas, de la más nueva a la más vieja. La base
+ * 20261204420000): solo las suyas, de la más nueva a la más vieja. La base
  * decide el área y quién entra (`compras.directa_area`). Si no contesta, lanza.
  */
 export async function comprasDeMiArea(): Promise<CompraDelArea[]> {

@@ -41,7 +41,7 @@ export type CompraPdf = {
   aprobadaEn: string | null
   /** Va con el conductor: recojo en la tienda del proveedor. */
   recojo: boolean
-  /** La compra un área administrativa para su oficina (migración 20261204200000): la recibe ella. */
+  /** La compra un área administrativa para su oficina (migración 20261204420000): la recibe ella. */
   areaQueRecibe?: string | null
   proveedor: {
     nombre: string

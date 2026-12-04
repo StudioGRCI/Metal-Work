@@ -160,7 +160,7 @@ const esquemaFila = z.object({
 
 /**
  * `area_que_compra`: el área administrativa que compró la OC para su oficina
- * (migración 20261204200000); la recibe el área, no va al conductor ni al
+ * (migración 20261204420000); la recibe el área, no va al conductor ni al
  * almacén. `trazabilidad_de_compras()` no la trae: se lee aparte.
  */
 export type CompraTrazada = z.infer<typeof esquemaFila> & { area_que_compra: string | null; recibida_en: string | null }

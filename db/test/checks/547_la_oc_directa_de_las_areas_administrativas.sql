@@ -1,4 +1,4 @@
--- La OC directa de las áreas administrativas (migración 20261204200000):
+-- La OC directa de las áreas administrativas (migración 20261204420000):
 -- Administración, RR. HH. y Contabilidad emiten la OC directa de su área;
 -- Gerencia la aprueba, a Tesorería le llega el aviso y la paga, y el área marca
 -- «Recibido» sin pasar por el conductor ni el almacén. Cada área ve solo las
@@ -355,5 +355,50 @@ select test.afirmar(
     where n.usuario_id = pg_temp.id('rrhh') and n.origen_id = pg_temp.id('oc_x')
       and n.titulo like 'Compra rechazada:%' and n.ruta = '/compras/mi-area') = 1,
   'el aviso del rechazo lleva a RR. HH. a «Mis órdenes de compra»');
+
+-- ============================================ 7. Segunda vuelta de la auditoría
+-- El recorrido de la OC del área: Gerencia la aprueba y el área la recibe, sin
+-- conductor, guía ni almacén.
+select pg_temp.como('rrhh');
+select set_config('prueba.oc_y', gen_random_uuid()::text, true);
+set local role authenticated;
+select pg_temp.emitir('oc_y');
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select pg_temp.como('gerente');
+set local role authenticated;
+select test.afirmar(
+  (select string_agg(r.paso || ':' || r.situacion || ':' || coalesce(r.puesto, ''), ' > ' order by r.orden)
+     from public.recorrido_de_ordenes_compra(array[pg_temp.id('oc_y')]) r)
+  = 'EMISION:HECHO:' || (select public.puesto_de(pg_temp.id('rrhh'))) || ' > APROBACION:AHORA:Gerencia > RECIBIDA_EN_EL_AREA:PENDIENTE:',
+  'por aprobar, lo que sigue es que la reciba el área, nada del conductor ni del almacén');
+select test.afirmar(
+  (select string_agg(r.paso || ':' || r.situacion || ':' || coalesce(r.puesto, ''), ' > ' order by r.orden)
+     from public.recorrido_de_ordenes_compra(array[pg_temp.id('oc_adm')]) r)
+  like '%APROBACION:HECHO:% > RECIBIDA_EN_EL_AREA:AHORA:' || (select a.nombre from public.areas a where a.codigo = 'ADM'),
+  'aprobada, le toca a su área marcarla «Recibido»');
+select test.afirmar(
+  (select bool_and(r.paso in ('EMISION', 'APROBACION', 'RECIBIDA_EN_EL_AREA') and r.situacion = 'HECHO')
+          and bool_or(r.paso = 'RECIBIDA_EN_EL_AREA')
+     from public.recorrido_de_ordenes_compra(array[pg_temp.id('oc_rrhh')]) r),
+  'recibida, la cierra su «Recibido»: sin «Completa · Almacén» ni pasos por delante');
+reset role;
+
+-- Recibida, queda cerrada: Logística no la corrige ni vuelve a Gerencia.
+select pg_temp.como('compras');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.corregir_orden_compra(gen_random_uuid(), '%s', 'Llegó una caja menos', null, null, '{"lineas": []}'::jsonb)$q$,
+  pg_temp.id('oc_rrhh')), 'Logística no corrige la OC que el área ya recibió', 'no se corrige');
+reset role;
+select test.debe_fallar(format($q$update public.ordenes_compra_materiales set aprobacion = 'POR_APROBAR' where id = '%s'$q$,
+  pg_temp.id('oc_rrhh')), 'la recibida no vuelve a Gerencia por ningún camino, ni por el dueño de la tabla', 'queda cerrada');
+
+-- Aprobada, Administración tampoco le corrige cantidad ni precio.
+select pg_temp.como('adm');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.corregir_orden_compra(gen_random_uuid(), '%s', 'Eran seis', null, null, jsonb_build_object('lineas', jsonb_build_array(jsonb_build_object('detalle_id', (select d.id from public.orden_compra_material_detalles d where d.orden_compra_id = '%s' limit 1), 'cantidad', 6))))$q$,
+  pg_temp.id('oc_adm'), pg_temp.id('oc_adm')), 'Administración no corrige la OC de su área ya aprobada', 'ya no se corrige');
+reset role;
 
 rollback;

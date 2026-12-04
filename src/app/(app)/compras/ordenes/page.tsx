@@ -411,6 +411,8 @@ function FilaCompra({
               total={c.total}
               moneda={c.moneda}
               verAdquisiciones={verAdquisiciones}
+              area={c.area}
+              recibida={Boolean(c.recibida_en)}
             />
           )}
         </AccionesDeFila>

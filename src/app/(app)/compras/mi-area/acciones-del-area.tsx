@@ -1,20 +1,20 @@
 'use client'
 
 import { FileUp, PackageCheck } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import { SubirDocumentoCompra } from '@/app/(app)/materiales/atencion/subir-documento-compra'
 import { Boton } from '@/components/ui/boton'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
 import { Ventana } from '@/components/ui/ventana'
-import { useAccion, useIdDelEnvio } from '@/lib/envio'
+import { useAccion, useCursorAlRechazo, useIdDelEnvio } from '@/lib/envio'
 
 import { recibirCompraDelArea } from '../ordenes/acciones'
 
 /**
  * Lo que el área hace con su OC aprobada: adjuntar la boleta o la factura que
  * le dio el proveedor y marcar «Recibido» cuando llega a la oficina. No va al
- * conductor ni al almacén (migración 20261204200000).
+ * conductor ni al almacén (migración 20261204420000).
  */
 export function AccionesDelArea({
   id,
@@ -36,7 +36,9 @@ export function AccionesDelArea({
   const documento = useIdDelEnvio('documento_compra', undefined, id)
   // «Recibido» no se deshace (la base no lo deja corregir): se confirma antes.
   const [confirmando, setConfirmando] = useState(false)
-  const recibir = useAccion(recibirCompraDelArea, () => setConfirmando(false), { documento: id })
+  // `corrige`: la ventana espera a la fila al día (ya con «Recibida por…») antes de cerrarse.
+  const recibir = useAccion(recibirCompraDelArea, () => setConfirmando(false), { documento: id, corrige: true })
+  useCursorAlRechazo(recibir.enviando, recibir.error ?? null, useCallback(() => document.getElementById(`recibir-error-${id}`), [id]))
 
   // `contents`: sus botones entran al renglón de la fila (`AccionesDeFila`).
   return (
@@ -44,8 +46,10 @@ export function AccionesDelArea({
       {!recibida && (
         <Boton
           type="button"
-          variante="secundario"
+          variante="contorno"
           tamano="sm"
+          // Al marcarla, este botón se va: el cursor vuelve a «Adjuntar», que tiene la misma marca.
+          data-cursor-vuelve={`compra-${id}`}
           aria-label={`Marcar recibida la ${numero}`}
           onClick={() => setConfirmando(true)}
         >
@@ -57,6 +61,7 @@ export function AccionesDelArea({
         type="button"
         variante="contorno"
         tamano="sm"
+        data-cursor-vuelve={`compra-${id}`}
         aria-label={`Adjuntar el comprobante de la ${numero}`}
         onClick={() => {
           documento.abrir()
@@ -72,12 +77,12 @@ export function AccionesDelArea({
           Márcala solo cuando lo comprado ya esté en tu oficina, completo. Queda a tu nombre y no se deshace.
         </p>
         {recibir.error && (
-          <p role="alert" className="mt-3 text-sm text-peligro">
+          <p id={`recibir-error-${id}`} role="alert" tabIndex={-1} className="mt-3 text-sm text-peligro">
             {recibir.error}
           </p>
         )}
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Boton type="button" variante="contorno" onClick={() => setConfirmando(false)}>
+          <Boton type="button" variante="contorno" disabled={recibir.enviando} onClick={() => setConfirmando(false)}>
             Cancelar
           </Boton>
           <Boton

@@ -57,7 +57,7 @@ export type OrdenCompraListada = {
   validacion: ValidacionIngreso
   /**
    * El área administrativa que la compró para su oficina (migración
-   * 20261204200000): la recibe el área, no va al conductor ni al almacén.
+   * 20261204420000): la recibe el área, no va al conductor ni al almacén.
    * `null` en la de Logística.
    */
   area: string | null

@@ -1,5 +1,5 @@
 /**
- * La OC directa de las áreas administrativas (migración 20261204200000), con
+ * La OC directa de las áreas administrativas (migración 20261204420000), con
  * clic real y la cuenta de cada puesto, nunca ADMIN:
  *
  *   1. RR. HH. halla «Mis órdenes de compra» en su menú, abre «Nueva OC de tu
@@ -7,7 +7,7 @@
  *      sola OC, de Recursos Humanos, esperando a Gerencia.
  *   2. Contabilidad emite la suya (por la función, con su sesión): RR. HH. no la
  *      ve, y Contabilidad no ve la de RR. HH.
- *   3. Gerencia, en Aprobación, ve «Para la oficina de Recursos Humanos» y la
+ *   3. Gerencia, en Aprobación, ve «Oficina de Recursos Humanos: la recibe el área» y la
  *      aprueba con su botón: no va a recojo, y a Tesorería le llega el aviso.
  *   4. Tesorería la ve en Cuentas por pagar (es con boleta).
  *   5. Logística la ve en Órdenes de compra con «La recibe Recursos Humanos» y
@@ -218,7 +218,7 @@ try {
     const tarjeta = pagina.locator(`[id="OC-${ocRrhh.id}"]`)
     await tarjeta.waitFor({ timeout: 20000 }).catch(() => {})
     const dicho = limpio(await tarjeta.innerText().catch(() => ''))
-    comprobar(dicho.includes('Para la oficina de Recursos Humanos'), `[Gerencia] ve para qué oficina es: «${dicho.slice(0, 200)}»`)
+    comprobar(dicho.includes('Oficina de Recursos Humanos: la recibe el área'), `[Gerencia] ve para qué oficina es: «${dicho.slice(0, 200)}»`)
     await tarjeta.screenshot({ path: join(CAPTURAS, 'gerencia-aprobacion-1440.png'), animations: 'disabled' }).catch(() => {})
     await tarjeta.getByRole('button', { name: 'Aprobar', exact: true }).click()
     const estado = await hasta(
@@ -258,6 +258,10 @@ try {
     const texto = limpio(await fila.innerText().catch(() => ''))
     comprobar(texto.includes('La recibe Recursos Humanos'), `[Logística] la fila dice «La recibe Recursos Humanos» (${texto.slice(0, 200)})`)
     comprobar((await fila.getByRole('button', { name: /Mandar a recojo/ }).count()) === 0, '[Logística] sin «Mandar a recojo»')
+    // El recorrido (plegado: se lee el texto entero de la fila) no pasa por el conductor ni el almacén.
+    const recorrido = limpio(await fila.textContent().catch(() => ''))
+    comprobar(recorrido.includes('Cuando llegue, la marca «Recibido»') && !/Mandarla a recojo|Programar el recojo|Llegada al almacén|Validación de Almacén/.test(recorrido),
+      `[Logística] el recorrido espera que el área la marque «Recibido», sin recojo ni almacén (${recorrido.slice(recorrido.indexOf("Recorrido"), recorrido.indexOf("Recorrido") + 500)})`)
     await contexto.close()
   }
 
@@ -341,6 +345,11 @@ try {
     const texto = limpio(await pagina.locator(`tr[data-compra="${ocRrhh.numero}"]`).innerText().catch(() => ''))
     comprobar(texto.includes('Recibida por Recursos Humanos') && !texto.includes('Sin fecha prometida'),
       `[Logística] la ve «Recibida por Recursos Humanos», sin el plazo de Logística (${texto.slice(0, 200)})`)
+    const fila = pagina.locator(`tr[data-compra="${ocRrhh.numero}"]`)
+    const recorrido = limpio(await fila.textContent().catch(() => ''))
+    comprobar(recorrido.includes('Recibida en la oficina') && !recorrido.includes('Completa: llegó todo'),
+      `[Logística] el recorrido lo cierra «Recibida en la oficina», no «Completa» del almacén (${recorrido.slice(recorrido.indexOf("Recorrido"), recorrido.indexOf("Recorrido") + 500)})`)
+    comprobar((await fila.getByRole('button', { name: /Corregir/ }).count()) === 0, '[Logística] la recibida ya no se corrige: sin «Corregir»')
     await contexto.close()
   }
 

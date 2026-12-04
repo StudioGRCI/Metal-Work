@@ -454,7 +454,7 @@ export const NAVEGACION = [
         descripcion: 'Cada OC con su número: directas o de requerimiento, recojo y factura',
         disponible: true,
       },
-      // La OC directa de un área administrativa (migración 20261204200000): lo
+      // La OC directa de un área administrativa (migración 20261204420000): lo
       // de su oficina, sin RQ. Gerencia la aprueba, Tesorería la paga y el área
       // la marca «Recibido». Cada área ve solo las suyas.
       {
@@ -1174,7 +1174,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
     grupos: [
       {
         titulo: 'Contabilidad',
-        // Lo de su oficina, al final: se compra de vez en cuando (migración 20261204200000).
+        // Lo de su oficina, al final: se compra de vez en cuando (migración 20261204420000).
         rutas: ['/adquisiciones', '/contabilidad/facturacion', '/compras/servicios', '/compras/mi-area'],
       },
       // Los recibos por honorarios, por la retención de cuarta categoría que declara cada mes.
@@ -1254,7 +1254,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       {
         titulo: 'Requerimiento de Administración',
         pliegue: 'plegado',
-        // «Mis órdenes de compra»: lo de oficina que compra sin RQ (migración 20261204200000).
+        // «Mis órdenes de compra»: lo de oficina que compra sin RQ (migración 20261204420000).
         rutas: ['/requerimientos', '/requerimientos/atencion', '/compras/ordenes', '/compras/mi-area', '/almacen/stock'],
       },
       // Al final, los trámites que lleva el Tramitador, de su misma área: los consulta todos, sin registrar.
@@ -1286,7 +1286,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // informe mensual de cada jefe (StudioGRCI, 2026-12-01). Plegado como el de
       // arriba: con un grupo más abierto, el menú no entra a 760 px.
       { titulo: 'Informes de las áreas', pliegue: 'plegado', rutas: ['/rrhh/informes', '/rrhh/objetivos'] },
-      // Lo que RR. HH. compra para su oficina (migración 20261204200000). Plegado: con un grupo más abierto, el menú no entra a 760 px.
+      // Lo que RR. HH. compra para su oficina (migración 20261204420000). Plegado: con un grupo más abierto, el menú no entra a 760 px.
       { titulo: 'Compras de tu área', pliegue: 'plegado', rutas: ['/compras/mi-area'] },
     ],
     telefono: ['/reportes-diarios', '/planilla-diaria', '/rrhh/personal', '/rrhh/asistencia'],

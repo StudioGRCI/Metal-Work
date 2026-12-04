@@ -173,7 +173,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   })
 
   // La OC de un área administrativa ya aprobada: le toca adjuntar su comprobante
-  // y marcarla «Recibido» cuando llega (migración 20261204200000).
+  // y marcarla «Recibido» cuando llega (migración 20261204420000).
   if (puede(perfil, 'compras.directa_area')) tareas.push({
     clave: 'compras_de_mi_area', ruta: '/compras/mi-area', tono: 'aviso',
     texto: n => plural(n, 'OC de tu área por recibir o sin su comprobante', 'OC de tu área por recibir o sin su comprobante'),

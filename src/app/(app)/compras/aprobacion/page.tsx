@@ -305,7 +305,7 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
       <TarjetaCuerpo className="space-y-4">
         {c.motivo && (
           <p className="text-sm text-texto">
-            <span className="text-xs text-texto-suave">{c.tipo === 'OS' ? 'Qué se hace: ' : deRq ? 'Para qué: ' : 'Por qué sin requerimiento: '}</span>
+            <span className="text-xs text-texto-suave">{c.tipo === 'OS' ? 'Qué se hace: ' : deRq ? 'Para qué: ' : c.area_que_compra ? 'Para qué se compra: ' : 'Por qué sin requerimiento: '}</span>
             {c.motivo}
           </p>
         )}

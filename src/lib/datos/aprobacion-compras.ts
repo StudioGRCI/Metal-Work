@@ -235,7 +235,7 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
   ])
   if (comprobante.error) throw new Error(`No se pudo leer si las compras van con factura: ${comprobante.error.message}`)
   const conFactura = new Map((comprobante.data ?? []).map((o) => [o.id, o.con_factura ?? true]))
-  // La OC directa de un área administrativa (migración 20261204200000): Gerencia ve para qué oficina es.
+  // La OC directa de un área administrativa (migración 20261204420000): Gerencia ve para qué oficina es.
   const areaQueCompra = new Map((comprobante.data ?? []).flatMap((o) => (o.area?.nombre ? [[o.id, o.area.nombre] as const] : [])))
   // Sin el stock, la orden se aprueba igual: solo no dice cuánto hay.
   if (stock.error) console.error('Aprobación de compras: no se pudo leer el stock de Almacén.', stock.error.message)

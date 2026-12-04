@@ -167,6 +167,12 @@ begin
     raise exception 'La % ya la recibió %: no se anula.', public.nombre_de_oc(old.numero, old.referencia), v_area
       using errcode = 'check_violation';
   end if;
+  -- Recibida, queda cerrada: no vuelve a Gerencia ni cambia de decisión por
+  -- ningún camino (la corrección de Logística la devolvía a «por aprobar»).
+  if old.recibida_en is not null and new.aprobacion is distinct from old.aprobacion then
+    raise exception 'La % ya la recibió %: queda cerrada.', public.nombre_de_oc(old.numero, old.referencia), v_area
+      using errcode = 'check_violation';
+  end if;
   -- Lo que Gerencia aprobó (proveedor, moneda, pago, comprobante, código) no lo
   -- cambia después el área que compró: Administración tiene `compras.crear` para
   -- la OC de su RQA y con él llegaba a `fijar_condicion_pago_compra` (auditoría
@@ -297,7 +303,69 @@ $b$),
       -- El código interno de la OC del área se elige de la lista, como en la de Logística.
       ('public.codigos_internos_para_elegir()'::regprocedure,
        $a$          or public.tiene_permiso('almacen.despachar')) then$a$,
-       $b$          or public.tiene_permiso('almacen.despachar') or public.tiene_permiso('compras.directa_area')) then$b$)
+       $b$          or public.tiene_permiso('almacen.despachar') or public.tiene_permiso('compras.directa_area')) then$b$),
+      -- Logística no corrige la que el área ya recibió (volvía a «por aprobar» con
+      -- lo recibido adentro), y Administración no corrige cantidad ni precio de la
+      -- que Gerencia ya le aprobó: como con el proveedor y el pago, se anula y se emite otra.
+      ('public.corregir_orden_compra(uuid, uuid, text, text, text, jsonb)'::regprocedure,
+       $a$  if p_cambios is null or jsonb_typeof(p_cambios) <> 'object' then$a$,
+       $b$  if v_oc.area_id is not null and v_oc.recibida_en is not null then
+    raise exception 'La % ya la recibió %: no se corrige.', public.nombre_de_oc(v_oc.numero, v_oc.referencia),
+      coalesce((select a.nombre from public.areas a where a.id = v_oc.area_id), 'su área') using errcode = 'check_violation';
+  end if;
+  if v_oc.area_id is not null and v_oc.aprobacion = 'APROBADA' and public.compra_solo_su_rqa() then
+    raise exception 'La % ya la aprobó Gerencia: ya no se corrige. Si hay un error, pide a Gerencia que la anule y emite otra.',
+      public.nombre_de_oc(v_oc.numero, v_oc.referencia) using errcode = 'insufficient_privilege';
+  end if;
+  if p_cambios is null or jsonb_typeof(p_cambios) <> 'object' then$b$),
+      -- En la OC del área la factura la anexa el área; el anexo lo anula Logística, como siempre.
+      ('public.motivo_para_no_anular_compra(uuid)'::regprocedure,
+       $a$    return format('Logística le anexó a la %s la factura %s: si no corresponde, que anule ese anexo antes.', v_nombre, v_doc);$a$,
+       $b$    if v_c.area_id is not null then
+      return format('%s le anexó a la %s la factura %s: si no corresponde, que Logística anule ese anexo antes.',
+                    coalesce((select a.nombre from public.areas a where a.id = v_c.area_id), 'Su área'), v_nombre, v_doc);
+    end if;
+    return format('Logística le anexó a la %s la factura %s: si no corresponde, que anule ese anexo antes.', v_nombre, v_doc);$b$),
+      -- El recorrido de la OC del área: Gerencia la aprueba y el área la recibe.
+      -- Sin conductor, guía ni almacén, y la cierra su «Recibido», no «Completa · Almacén».
+      ('public.recorrido_de_ordenes_compra(uuid[])'::regprocedure,
+       $a$           c.recogido_por, c.recogido_en, c.dejado_por, c.dejado_en, c.entregado_almacen_por, c.entregado_almacen_en,
+$a$,
+       $b$           c.recogido_por, c.recogido_en, c.dejado_por, c.dejado_en, c.entregado_almacen_por, c.entregado_almacen_en,
+           c.area_id, c.recibida_por, c.recibida_en, (select a.nombre from public.areas a where a.id = c.area_id) as area,
+$b$),
+      ('public.recorrido_de_ordenes_compra(uuid[])'::regprocedure,
+       $a$         (o.recojo is null and o.entregado_almacen_en is null,
+$a$,
+       $b$         (o.area_id is not null,
+            70, 'RECIBIDA_EN_EL_AREA', o.area, 'RECIBIR_EN_EL_AREA', coalesce(o.aprobado_en, o.creado_en)),
+         (o.area_id is null and o.recojo is null and o.entregado_almacen_en is null,
+$b$),
+      ('public.recorrido_de_ordenes_compra(uuid[])'::regprocedure,
+       $a$      from oc o where o.completa_en is not null
+$a$,
+       $b$      from oc o where o.completa_en is not null and o.area_id is null
+    union all
+    -- 70 · La OC del área: la recibió el área, y con eso queda cerrada.
+    select o.id, 70, 'RECIBIDA_EN_EL_AREA', 'HECHO', o.recibida_por, null, o.recibida_en, null, null
+      from oc o where o.recibida_en is not null
+$b$),
+      ('public.recorrido_de_ordenes_compra(uuid[])'::regprocedure,
+       $a$     where p.canon > h.canon
+$a$,
+       $b$     where p.canon > h.canon and o.area_id is null
+$b$),
+      ('public.recorrido_de_ordenes_compra(uuid[])'::regprocedure,
+       $a$    -- Lo que todavía no le toca a nadie, en el orden del circuito.
+$a$,
+       $b$    -- La OC del área, mientras Gerencia no la aprueba: después la recibe el área.
+    select o.id, 70, 'RECIBIDA_EN_EL_AREA', 'PENDIENTE', null, null, null, null, null
+      from oc o
+      join ahora h on h.oc = o.id
+     where o.area_id is not null and h.canon < 70
+    union all
+    -- Lo que todavía no le toca a nadie, en el orden del circuito.
+$b$)
     ) as t(fn, antes, despues)
   loop
     v_def := pg_get_functiondef(v_cambio.fn);
@@ -466,8 +534,10 @@ declare
 begin
   for v_pol in
     select * from (values
+      -- En la OC misma, con sus columnas: la parte de la sesión se calcula una vez
+      -- (`select`), no una búsqueda de la OC por cada fila.
       ('public', 'ordenes_compra_materiales', 'ver_ordenes_compra_materiales', 'using',
-       'public.es_compra_de_mi_area(id)'),
+       '(area_id is not null and area_id = (select public.area_que_compra()) and (select public.tiene_permiso(''compras.directa_area'')))'),
       ('public', 'orden_compra_material_detalles', 'ver_orden_compra_material_detalles', 'using',
        'public.es_compra_de_mi_area(orden_compra_id)'),
       ('public', 'documentos_compra_material', 'ver_documentos_compra_material', 'using',

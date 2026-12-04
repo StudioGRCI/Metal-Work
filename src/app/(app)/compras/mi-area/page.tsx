@@ -21,7 +21,7 @@ export const metadata = { title: 'Mis órdenes de compra' }
 
 /**
  * La OC directa de un área administrativa (Administración, Recursos Humanos,
- * Contabilidad; permiso `compras.directa_area`, migración 20261204200000): lo
+ * Contabilidad; permiso `compras.directa_area`, migración 20261204420000): lo
  * de su oficina, sin RQ. Gerencia la aprueba, Tesorería la paga y el área la
  * marca «Recibido» cuando llega; no va al conductor ni al almacén. Cada área
  * ve solo las suyas.
@@ -73,7 +73,7 @@ export default async function PaginaComprasDeMiArea() {
           <TablaCabecera>
             <tr>
               <TH className="md:w-1/3">Orden</TH>
-              <TH className="hidden text-right md:table-cell">Monto total</TH>
+              <TH className="hidden text-right md:table-cell">Monto</TH>
               <TH className="hidden md:table-cell">En qué va</TH>
               <TH className="relative text-right md:w-72">
                 <span className="sr-only">Acciones</span>

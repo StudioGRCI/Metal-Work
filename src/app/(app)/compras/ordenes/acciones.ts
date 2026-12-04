@@ -169,7 +169,7 @@ export async function emitirCompraDirecta(_previo: unknown, formulario: FormData
 
 /**
  * La OC directa de un área administrativa (Administración, Recursos Humanos,
- * Contabilidad; permiso `compras.directa_area`, migración 20261204200000):
+ * Contabilidad; permiso `compras.directa_area`, migración 20261204420000):
  * lo de su oficina, sin RQ. La base le pone el área de quien la emite, espera
  * a Gerencia y, aprobada, avisa a Tesorería; no va al conductor ni al almacén.
  */

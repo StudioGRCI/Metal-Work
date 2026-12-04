@@ -134,7 +134,7 @@ export function NuevaCompraDirecta({
   altaDeMaterial?: CatalogosDeAlta | null
   /**
    * La OC directa de un área administrativa (Administración, RR. HH.,
-   * Contabilidad; migración 20261204200000): lo de su oficina. Gerencia la
+   * Contabilidad; migración 20261204420000): lo de su oficina. Gerencia la
    * aprueba, Tesorería la paga y el área la recibe; no va al conductor.
    */
   deArea?: boolean

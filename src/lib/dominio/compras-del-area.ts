@@ -1,7 +1,7 @@
 import type { Tono } from '@/components/ui/etiqueta-estado'
 
 /**
- * La OC directa de un área administrativa (migración 20261204200000):
+ * La OC directa de un área administrativa (migración 20261204420000):
  * Administración, RR. HH. y Contabilidad la emiten, Gerencia la aprueba,
  * Tesorería la paga y el área la marca «Recibido». No va al conductor ni al
  * almacén.
