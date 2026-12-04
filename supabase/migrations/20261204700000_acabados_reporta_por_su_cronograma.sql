@@ -85,6 +85,7 @@ comment on column public.areas.reporta_por is
 create or replace function public.fn_area_va_por_cronograma_sin_planos_con_peso()
 returns trigger
 language plpgsql
+security definer
 set search_path to 'public'
 as $$
 declare
