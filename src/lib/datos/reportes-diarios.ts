@@ -15,10 +15,12 @@ export type TrabajoReporte = {
   actividad_id: string | null
   plano_id: string | null
   subcontrato_id: string | null
+  /** La actividad del cronograma del área (migración 20261204700000). */
+  etapa_id: string | null
 }
 
-type FilaTrabajo = Omit<TrabajoReporte, 'plano_id' | 'subcontrato_id'> & {
-  actividad: Uno<{ plano_id: string | null; subcontrato_id: string | null }>
+type FilaTrabajo = Omit<TrabajoReporte, 'plano_id' | 'subcontrato_id' | 'etapa_id'> & {
+  actividad: Uno<{ plano_id: string | null; subcontrato_id: string | null; etapa_id: string | null }>
 }
 
 /**
@@ -88,7 +90,7 @@ const COLUMNAS_REPORTE =
   ' area:areas(nombre),' +
   ' plan:reporte_diario_planes!reporte_diario_planes_reporte_id_fkey(plan),' +
   ' trabajos:reporte_diario_trabajos!reporte_diario_trabajos_reporte_id_fkey(id, orden, descripcion, avance, actividad_id,' +
-  ' actividad:codigo_actividades!reporte_diario_trabajos_actividad_id_fkey(plano_id, subcontrato_id))'
+  ' actividad:codigo_actividades!reporte_diario_trabajos_actividad_id_fkey(plano_id, subcontrato_id, etapa_id))'
 
 type FilaReporte = Omit<ReporteListado, 'area' | 'plan_siguiente' | 'trabajos' | 'personal' | 'fotos'> & {
   area: Uno<{ nombre: string }>
@@ -107,6 +109,7 @@ function cabecera({ plan, ...fila }: FilaReporte) {
         ...t,
         plano_id: unico(actividad)?.plano_id ?? null,
         subcontrato_id: unico(actividad)?.subcontrato_id ?? null,
+        etapa_id: unico(actividad)?.etapa_id ?? null,
       })),
   }
 }
@@ -295,9 +298,13 @@ export async function horasEsperandoCosto(): Promise<HorasEsperandoCosto[]> {
   )
 }
 
-/** Sobre qué puede reportar el supervisor en un código: un plano o un subcontrato de su área, o una actividad que ya abrió. */
+/**
+ * Sobre qué puede reportar el supervisor en un código: un plano, o una
+ * actividad del cronograma si su área trabaja por cronograma (Acabados), un
+ * subcontrato de su área, o una tarea que ya abrió.
+ */
 export type OpcionDeTrabajo = {
-  tipo: 'PLANO' | 'SUBCONTRATO' | 'ACTIVIDAD'
+  tipo: 'PLANO' | 'CRONOGRAMA' | 'SUBCONTRATO' | 'ACTIVIDAD'
   id: string
   etiqueta: string
   area: string | null
@@ -326,7 +333,7 @@ export async function opcionesDeTrabajo(codigo: string, corrige: string | null, 
   // El código viaja con el error para que la acción lo traduzca (`mensajeDeError`).
   if (error) throw Object.assign(new Error(error.message), { code: error.code })
   return (data ?? []).flatMap((o) =>
-    o.id && (o.tipo === 'PLANO' || o.tipo === 'SUBCONTRATO' || o.tipo === 'ACTIVIDAD')
+    o.id && (o.tipo === 'PLANO' || o.tipo === 'CRONOGRAMA' || o.tipo === 'SUBCONTRATO' || o.tipo === 'ACTIVIDAD')
       ? [
           {
             tipo: o.tipo,

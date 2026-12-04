@@ -1,0 +1,131 @@
+-- Acabados reporta por las actividades de su cronograma, no por planos
+-- (migración 20261204700000; DKS, 2026-12-04).
+--   1. La supervisora de Acabados ve sus actividades del cronograma en «Sobre
+--      qué», con su avance, y no ve el plano que Diseño le dejó a Acabados.
+--   2. Reporta una actividad: el avance queda en ella, empieza el día del
+--      reporte, y al llegar al 100 % termina ese día y sale de la lista.
+--   3. El avance de su etapa sale de todas sus actividades, pesadas por sus
+--      días de taller.
+--   4. No reporta el plano de Acabados por id, ni la actividad de otra área.
+--   5. Maestranza sigue reportando por planos.
+-- Con la cuenta del puesto —nunca ADMIN— y `set local role authenticated`.
+-- Termina en rollback.
+\set ON_ERROR_STOP on
+begin;
+
+insert into public.sedes (codigo, nombre) values ('QA549', 'Taller prueba de Acabados') on conflict (codigo) do nothing;
+select test.crear_usuario('Ana', 'Acabados', 'acb549@demo.pe', 'SUPERVISOR', (select id from public.sedes where codigo = 'QA549')) as acb_id \gset
+select test.crear_usuario('Mario', 'Maestranza', 'mtz549@demo.pe', 'SUPERVISOR', (select id from public.sedes where codigo = 'QA549')) as mtz_id \gset
+select test.crear_usuario('Rita', 'Humanos', 'rrhh549@demo.pe', 'RECURSOS_HUMANOS', (select id from public.sedes where codigo = 'QA549')) as rrhh_id \gset
+select test.crear_usuario('Ada', 'Admin', 'admin549@demo.pe', 'ADMIN', (select id from public.sedes where codigo = 'QA549')) as admin_id \gset
+
+-- Armazón (ADMIN): cada supervisor en su área, una persona de taller por área y
+-- un plano de Diseño para cada una.
+select test.como_usuario(:'admin_id');
+update public.usuarios set area_id = (select id from public.areas where codigo = 'ACB') where id = :'acb_id';
+update public.usuarios set area_id = (select id from public.areas where codigo = 'MTZ') where id = :'mtz_id';
+do $$
+declare v_id uuid; v text;
+begin
+  foreach v in array array['ACB', 'MTZ'] loop
+    insert into public.trabajadores (nombres, apellidos, dni, activo, planilla, area_id)
+    values ('Persona ' || v, 'Check 549', case v when 'ACB' then '54900001' else '54900002' end, true, 'TALLER',
+            (select id from public.areas where codigo = v)) returning id into v_id;
+    insert into public.trabajador_costos (trabajador_id, costo_mensual) values (v_id, 2400);
+    perform set_config('prueba.persona_' || lower(v), v_id::text, true);
+    insert into public.codigo_planos (codigo_interno, numero, nombre, area_id)
+    values ('CHK549_SR_O4_1_26/49', 'P-549-' || v, 'Plano de ' || v, (select id from public.areas where codigo = v)) returning id into v_id;
+    perform set_config('prueba.plano_' || lower(v), v_id::text, true);
+  end loop;
+  perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
+end $$;
+create or replace function pg_temp.dia(p_mas int) returns date language sql as $$
+  select current_setting('prueba.hoy')::date + p_mas;
+$$;
+create or replace function pg_temp.etapa(p_id text) returns public.codigo_etapas language sql as $$
+  select * from public.codigo_etapas where id = current_setting('prueba.' || p_id)::uuid;
+$$;
+-- Un trabajo, como lo manda la pantalla.
+create or replace function pg_temp.reportar(p_fecha date, p_trabajo jsonb, p_persona text) returns uuid[] language sql as $$
+  select public.registrar_reportes_diarios(p_fecha, 'Avance del día', 'Lo de hoy en el código', jsonb_build_array(
+    jsonb_build_object('id', gen_random_uuid()::text, 'codigo_interno', 'CHK549_SR_O4_1_26/49', 'personal_general', '[]'::jsonb, 'fotos', '[]'::jsonb,
+      'trabajos', jsonb_build_array(p_trabajo || jsonb_build_object('personal',
+        jsonb_build_array(jsonb_build_object('trabajador_id', current_setting('prueba.' || p_persona), 'horas', 4)))))), 'Seguir con el trabajo del cronograma');
+$$;
+grant execute on all functions in schema pg_temp to authenticated;
+
+-- RR. HH. le da a Acabados su etapa; Acabados arma su cronograma: dos actividades,
+-- una de un día de taller y otra más larga.
+select test.como_usuario(:'rrhh_id');
+set local role authenticated;
+select set_config('prueba.pintura', public.guardar_etapa_codigo(null, 'CHK549_SR_O4_1_26/49', 'Pintura',
+  (select id from public.areas where codigo = 'ACB'), pg_temp.dia(-6), pg_temp.dia(20))::text, true);
+reset role;
+select set_config('prueba.lijado_ini', (select min(d)::text from generate_series(pg_temp.dia(-5), pg_temp.dia(-1), interval '1 day') g(d) where public.es_laborable(d::date)), true);
+select test.como_usuario(:'acb_id');
+set local role authenticated;
+select set_config('prueba.lijado', public.guardar_actividad_cronograma(null, current_setting('prueba.pintura')::uuid, 'Lijado y masillado',
+  current_setting('prueba.lijado_ini')::date, current_setting('prueba.lijado_ini')::date, null)::text, true);
+select set_config('prueba.fondo', public.guardar_actividad_cronograma(null, current_setting('prueba.pintura')::uuid, 'Fondo y acabado',
+  pg_temp.dia(1), pg_temp.dia(15), null)::text, true);
+
+-- ============================================ 1. Lo que ve en «Sobre qué»
+select test.afirmar(
+  (select string_agg(tipo || ':' || split_part(etiqueta, ' · ', 1), ',' order by etiqueta) from public.reporte_diario_opciones('CHK549_SR_O4_1_26/49', null, pg_temp.dia(0)))
+    = 'CRONOGRAMA:Fondo y acabado,CRONOGRAMA:Lijado y masillado',
+  'Acabados ve sus dos actividades del cronograma y no el plano que Diseño le dejó');
+
+-- ============================================ 4. Lo que no se deja
+select test.debe_fallar(format($q$select pg_temp.reportar(%L, jsonb_build_object('plano_id', %L, 'avance', 10), 'persona_acb')$q$,
+                               pg_temp.dia(0), current_setting('prueba.plano_acb')),
+  'Acabados no reporta el plano por id', 'reporta por las actividades de su cronograma');
+reset role;
+
+-- ============================================ 2. Reporta: el avance queda en la actividad, con sus fechas
+select test.como_usuario(:'acb_id');
+set local role authenticated;
+select pg_temp.reportar(current_setting('prueba.lijado_ini')::date,
+  jsonb_build_object('cronograma_id', current_setting('prueba.lijado'), 'avance', 40), 'persona_acb');
+reset role;
+select test.afirmar((pg_temp.etapa('lijado')).inicio_real = current_setting('prueba.lijado_ini')::date and (pg_temp.etapa('lijado')).fin_real is null,
+  'la actividad empieza el día de su primer reporte');
+select test.como_usuario(:'acb_id');
+set local role authenticated;
+select test.afirmar(
+  (select avance = 40 from public.reporte_diario_opciones('CHK549_SR_O4_1_26/49', null, pg_temp.dia(0)) where id = current_setting('prueba.lijado')::uuid),
+  'la lista dice que la actividad va en 40 %');
+select pg_temp.reportar(pg_temp.dia(0), jsonb_build_object('cronograma_id', current_setting('prueba.lijado'), 'avance', 100), 'persona_acb');
+select test.afirmar(
+  not exists (select 1 from public.reporte_diario_opciones('CHK549_SR_O4_1_26/49', null, pg_temp.dia(0)) where id = current_setting('prueba.lijado')::uuid),
+  'la que llegó al 100 % sale de la lista');
+reset role;
+select test.afirmar((pg_temp.etapa('lijado')).fin_real = pg_temp.dia(0) and (pg_temp.etapa('lijado')).inicio_real = current_setting('prueba.lijado_ini')::date,
+  'al llegar al 100 % termina ese día, con su inicio de antes');
+select test.afirmar(
+  (select count(*) from public.codigo_actividades where etapa_id = current_setting('prueba.lijado')::uuid) = 1,
+  'dos reportes de la misma actividad van a la misma fila de avance');
+
+-- ============================================ 3. El avance de la etapa, pesado por días de taller
+select set_config('prueba.peso_fondo', public.dias_habiles_entre(pg_temp.dia(0), pg_temp.dia(15))::text, true);
+select test.afirmar(
+  (select avance from public.codigo_interno_resto_por_area_calculado('CHK549_SR_O4_1_26/49')
+    where area_id = (select id from public.areas where codigo = 'ACB'))
+    = round(100.0 * 1 / (1 + current_setting('prueba.peso_fondo')::int)),
+  'el avance de Pintura cuenta Lijado (1 día, 100 %) y Fondo (sin reportar, 0 %) por sus días de taller');
+
+-- ============================================ 4b y 5. Maestranza
+select test.como_usuario(:'mtz_id');
+set local role authenticated;
+select test.afirmar(
+  (select string_agg(tipo, ',') from public.reporte_diario_opciones('CHK549_SR_O4_1_26/49', null, pg_temp.dia(0))) = 'PLANO',
+  'Maestranza sigue viendo su plano, y no las actividades de Acabados');
+select test.debe_fallar(format($q$select pg_temp.reportar(%L, jsonb_build_object('cronograma_id', %L, 'avance', 10), 'persona_mtz')$q$,
+                               pg_temp.dia(0), current_setting('prueba.fondo')),
+  'Maestranza no reporta una actividad de Acabados', 'su avance lo reporta esa área');
+select pg_temp.reportar(pg_temp.dia(0), jsonb_build_object('plano_id', current_setting('prueba.plano_mtz'), 'avance', 30), 'persona_mtz');
+select test.afirmar(
+  (select avance = 30 from public.reporte_diario_opciones('CHK549_SR_O4_1_26/49', null, pg_temp.dia(1)) where id = current_setting('prueba.plano_mtz')::uuid),
+  'Maestranza reporta su plano como antes');
+reset role;
+
+rollback;

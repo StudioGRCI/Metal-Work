@@ -73,15 +73,17 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
         plan_siguiente: observado.plan_siguiente,
         general: observado.personal_general,
         trabajos: observado.trabajos.map((t) => ({
-          // Sigue sobre lo mismo: el plano, el subcontrato o la actividad del observado.
+          // Sigue sobre lo mismo: el plano, la actividad del cronograma, el subcontrato o la actividad del observado.
           sobre: t.plano_id
             ? `PLANO:${t.plano_id}`
-            : t.subcontrato_id
-              ? `SUBCONTRATO:${t.subcontrato_id}`
-              : // PLANTA no lleva avance ni actividades que sigan: su trabajo va suelto.
-                t.actividad_id && normalizarCodigo(observado.codigo_interno) !== CODIGO_SIN_AVANCE
-                ? `ACTIVIDAD:${t.actividad_id}`
-                : 'NUEVA',
+            : t.etapa_id
+              ? `CRONOGRAMA:${t.etapa_id}`
+              : t.subcontrato_id
+                ? `SUBCONTRATO:${t.subcontrato_id}`
+                : // PLANTA no lleva avance ni actividades que sigan: su trabajo va suelto.
+                  t.actividad_id && normalizarCodigo(observado.codigo_interno) !== CODIGO_SIN_AVANCE
+                  ? `ACTIVIDAD:${t.actividad_id}`
+                  : 'NUEVA',
           descripcion: t.descripcion,
           avance: t.avance,
           personal: observado.personal.filter((p) => p.trabajo_id === t.id).map((p) => ({ trabajador_id: p.trabajador_id, horas: p.horas })),

@@ -287,6 +287,7 @@ export type Database = {
           es_oficina: boolean
           llevada_por_id: string | null
           jefe_heredado: boolean
+          reporta_por: string
         }
         Insert: {
           id?: string
@@ -302,6 +303,7 @@ export type Database = {
           es_oficina?: boolean
           llevada_por_id?: string | null
           jefe_heredado?: boolean
+          reporta_por?: string
         }
         Update: {
           id?: string
@@ -317,6 +319,7 @@ export type Database = {
           es_oficina?: boolean
           llevada_por_id?: string | null
           jefe_heredado?: boolean
+          reporta_por?: string
         }
         Relationships: [
           {
@@ -1396,6 +1399,7 @@ export type Database = {
           creado_por: string
           creado_en: string
           actualizado_en: string
+          etapa_id: string | null
         }
         Insert: {
           id?: string
@@ -1407,6 +1411,7 @@ export type Database = {
           creado_por?: string
           creado_en?: string
           actualizado_en?: string
+          etapa_id?: string | null
         }
         Update: {
           id?: string
@@ -1418,6 +1423,7 @@ export type Database = {
           creado_por?: string
           creado_en?: string
           actualizado_en?: string
+          etapa_id?: string | null
         }
         Relationships: [
           {
@@ -1432,6 +1438,13 @@ export type Database = {
             columns: ["creado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "codigo_actividades_etapa_id_fkey"
+            columns: ["etapa_id"]
+            isOneToOne: true
+            referencedRelation: "codigo_etapas"
             referencedColumns: ["id"]
           },
           {

@@ -51,16 +51,20 @@ const AVANCE = z.coerce
   .min(0, 'El avance va de 0 a 100 %.')
   .max(100, 'El avance va de 0 a 100 %.')
 const PERSONAL_DEL_TRABAJO = z.array(PERSONA).max(60, 'Un trabajo lleva hasta 60 personas.')
-const ELIGE = 'Elige sobre qué es cada trabajo: un plano, un subcontrato, una actividad que sigue o una nueva.'
+const ELIGE =
+  'Elige sobre qué es cada trabajo: un plano o una actividad de tu cronograma, un subcontrato, una tarea que sigue o una nueva.'
 
 /**
  * Cada trabajo va sobre una cosa: un plano o un subcontrato de su área, una
- * actividad que ya abrió otro día, o una actividad nueva con su descripción.
+ * actividad del cronograma de su área (Acabados, que no trabaja por planos;
+ * migración 20261204700000), una actividad que ya abrió otro día, o una
+ * actividad nueva con su descripción.
  */
 const TRABAJO = z.discriminatedUnion(
   'sobre',
   [
     z.object({ sobre: z.literal('PLANO'), id: z.guid(ELIGE), avance: AVANCE, personal: PERSONAL_DEL_TRABAJO }),
+    z.object({ sobre: z.literal('CRONOGRAMA'), id: z.guid(ELIGE), avance: AVANCE, personal: PERSONAL_DEL_TRABAJO }),
     z.object({ sobre: z.literal('SUBCONTRATO'), id: z.guid(ELIGE), avance: AVANCE, personal: PERSONAL_DEL_TRABAJO }),
     z.object({ sobre: z.literal('ACTIVIDAD'), id: z.guid(ELIGE), avance: AVANCE, personal: PERSONAL_DEL_TRABAJO }),
     z.object({
@@ -84,6 +88,8 @@ function trabajoParaLaBase(t: Trabajo, general: boolean) {
   switch (t.sobre) {
     case 'PLANO':
       return { plano_id: t.id, avance: t.avance, personal }
+    case 'CRONOGRAMA':
+      return { cronograma_id: t.id, avance: t.avance, personal }
     case 'SUBCONTRATO':
       return { subcontrato_id: t.id, avance: t.avance, personal }
     case 'ACTIVIDAD':
