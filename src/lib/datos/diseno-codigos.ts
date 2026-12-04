@@ -307,6 +307,12 @@ export type EtapaDeCodigo = {
   padre_id: string | null
   /** La agregó el supervisor de su área, no Diseño: la corrige y la quita él. */
   de_area: boolean
+  /**
+   * Su área reporta por las actividades de su cronograma (Acabados, migración
+   * 20261204700000): la etapa vale lo que da la base, ya pesado por los días de
+   * taller de sus actividades, y cada actividad lleva su propio avance.
+   */
+  por_cronograma: boolean
 }
 
 /** Las etapas de un código en su orden, o las de todos si no se da código. */
@@ -320,13 +326,16 @@ export async function etapasDeCodigo(codigo: string | null): Promise<EtapaDeCodi
     const q = supabase.from('codigo_etapas').select('id, padre_id, de_area').is('quitada_en', null).or('padre_id.not.is.null,de_area.is.true')
     return codigo ? q.eq('codigo_interno', normalizarCodigo(codigo)) : q
   }
-  const [{ data, error }, { data: marcas, error: errorMarcas }] = await Promise.all([
+  const [{ data, error }, { data: marcas, error: errorMarcas }, { data: porCronograma, error: errorAreas }] = await Promise.all([
     todasLasFilas(() => supabase.rpc('codigo_interno_etapas', { p_codigo: codigo }), ['codigo', 'orden', 'id']),
     todasLasFilas(deArea, ['id']),
+    supabase.from('areas').select('id').eq('reporta_por', 'CRONOGRAMA'),
   ])
   if (error) throw new Error(`No se pudieron leer las etapas: ${error.message}`)
   if (errorMarcas) throw new Error(`No se pudo leer de qué área es cada etapa: ${errorMarcas.message}`)
+  if (errorAreas) throw new Error(`No se pudo leer cómo reporta cada área: ${errorAreas.message}`)
   const marca = new Map((marcas ?? []).map((m) => [m.id, m]))
+  const areasPorCronograma = new Set((porCronograma ?? []).map((a) => a.id))
   return (data ?? []).flatMap((e) =>
     e.id && e.codigo
       ? [
@@ -349,6 +358,7 @@ export async function etapasDeCodigo(codigo: string | null): Promise<EtapaDeCodi
             avance_reportado: e.avance_reportado === null ? null : Number(e.avance_reportado),
             padre_id: marca.get(e.id)?.padre_id ?? null,
             de_area: marca.get(e.id)?.de_area ?? false,
+            por_cronograma: e.area_id !== null && areasPorCronograma.has(e.area_id),
           },
         ]
       : [],

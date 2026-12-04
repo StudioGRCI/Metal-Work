@@ -1,7 +1,7 @@
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { opcionesDeTrabajo, personalParaReporte, reporteDiario } from '@/lib/datos/reportes-diarios'
+import { opcionesDeTrabajo, personalParaReporte, reportaPorCronograma, reporteDiario } from '@/lib/datos/reportes-diarios'
 import { codigosInternos } from '@/lib/datos/rrhh'
 import { CODIGO_SIN_AVANCE, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { AREA_QUE_VALIDA, DIAS_PARA_EL_REPORTE, MAXIMO_CODIGOS_REPORTE, estadoDeReporte } from '@/lib/dominio/reporte-diario'
@@ -27,7 +27,7 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
   const subcontratoInicial = typeof subcontratoPedido === 'string' && GUID.test(subcontratoPedido) ? subcontratoPedido : null
   // Lo que se puede elegir en ese código se lee junto con lo demás. Si falla, el
   // formulario lo dice: una lista vacía diría que el código no tiene nada.
-  const [personal, codigos, observado, leidas] = await Promise.all([
+  const [personal, codigos, observado, leidas, porCronograma] = await Promise.all([
     personalParaReporte(),
     codigosInternos(),
     typeof idCorrige === 'string' && GUID.test(idCorrige) ? reporteDiario(idCorrige, false) : Promise.resolve(null),
@@ -37,6 +37,7 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
           () => ({ opciones: [], error: `No se pudo leer lo que tiene ${codigoInicial}. Vuelve a escribir el código o recarga la página.` }),
         )
       : Promise.resolve({ opciones: [], error: null }),
+    reportaPorCronograma(perfil.area_id),
   ])
 
   // Se corrige solo un reporte propio que Gerencia o RR. HH. observaron y que
@@ -73,15 +74,17 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
         plan_siguiente: observado.plan_siguiente,
         general: observado.personal_general,
         trabajos: observado.trabajos.map((t) => ({
-          // Sigue sobre lo mismo: el plano, el subcontrato o la actividad del observado.
+          // Sigue sobre lo mismo: el plano, la actividad del cronograma, el subcontrato o la actividad del observado.
           sobre: t.plano_id
             ? `PLANO:${t.plano_id}`
-            : t.subcontrato_id
-              ? `SUBCONTRATO:${t.subcontrato_id}`
-              : // PLANTA no lleva avance ni actividades que sigan: su trabajo va suelto.
-                t.actividad_id && normalizarCodigo(observado.codigo_interno) !== CODIGO_SIN_AVANCE
-                ? `ACTIVIDAD:${t.actividad_id}`
-                : 'NUEVA',
+            : t.etapa_id
+              ? `CRONOGRAMA:${t.etapa_id}`
+              : t.subcontrato_id
+                ? `SUBCONTRATO:${t.subcontrato_id}`
+                : // PLANTA no lleva avance ni actividades que sigan: su trabajo va suelto.
+                  t.actividad_id && normalizarCodigo(observado.codigo_interno) !== CODIGO_SIN_AVANCE
+                  ? `ACTIVIDAD:${t.actividad_id}`
+                  : 'NUEVA',
           descripcion: t.descripcion,
           avance: t.avance,
           personal: observado.personal.filter((p) => p.trabajo_id === t.id).map((p) => ({ trabajador_id: p.trabajador_id, horas: p.horas })),
@@ -144,6 +147,7 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
             minimo={corrige && corrige.fecha < minimo ? corrige.fecha : minimo}
             personal={opciones}
             codigos={codigos}
+            porCronograma={porCronograma}
             corrige={corrige}
             codigoInicial={corrige ? '' : codigoInicial}
             opcionesIniciales={opcionesIniciales}

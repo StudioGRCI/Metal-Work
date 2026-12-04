@@ -409,7 +409,7 @@ export type ActividadDelCodigo = {
   clave: string
   area: string | null
   descripcion: string
-  tipo: 'PLANO' | 'SUBCONTRATO' | 'PROPIA' | 'TEXTO'
+  tipo: 'PLANO' | 'SUBCONTRATO' | 'CRONOGRAMA' | 'PROPIA' | 'TEXTO'
   /** Dónde entra al porcentaje: por su plano con %, al promedio de su etapa, o en ninguno (PLANTA). */
   cuenta: 'PLANO' | 'ETAPA' | 'NADA'
   avance: number
@@ -418,7 +418,7 @@ export type ActividadDelCodigo = {
   historial: { fecha: string; avance: number }[]
 }
 
-const TIPOS_DE_ACTIVIDAD = ['PLANO', 'SUBCONTRATO', 'PROPIA', 'TEXTO'] as const
+const TIPOS_DE_ACTIVIDAD = ['PLANO', 'SUBCONTRATO', 'CRONOGRAMA', 'PROPIA', 'TEXTO'] as const
 const CUENTAS_DE_ACTIVIDAD = ['PLANO', 'ETAPA', 'NADA'] as const
 
 export async function actividadesDelCodigo(codigo: string): Promise<ActividadDelCodigo[]> {

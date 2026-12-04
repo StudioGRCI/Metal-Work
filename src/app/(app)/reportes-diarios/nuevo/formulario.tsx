@@ -1,6 +1,7 @@
 'use client'
 
 import { Plus, Trash2, Users, X } from 'lucide-react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
@@ -157,7 +158,14 @@ function pesoDe(o: OpcionDeTrabajo) {
 }
 
 function detalleDe(o: OpcionDeTrabajo, pasado: boolean) {
-  const tipo = o.tipo === 'PLANO' ? 'Plano de Diseño' : o.tipo === 'SUBCONTRATO' ? 'Subcontrato' : 'Tarea tuya que sigue'
+  const tipo =
+    o.tipo === 'PLANO'
+      ? 'Plano de Diseño'
+      : o.tipo === 'CRONOGRAMA'
+        ? 'Tu cronograma'
+        : o.tipo === 'SUBCONTRATO'
+          ? 'Subcontrato'
+          : 'Tarea tuya que sigue'
   // Lo que lleva primero: en el teléfono la línea se corta por el final y es el dato para elegir bien.
   const peso = pesoDe(o)
   return `${tipo} · ${yaLleva(o, pasado)}${peso ? ` · ${peso}` : ''}`
@@ -247,6 +255,7 @@ export function FormularioReporteDiario({
   minimo,
   personal,
   codigos,
+  porCronograma = false,
   corrige = null,
   codigoInicial = '',
   opcionesIniciales = [],
@@ -260,6 +269,8 @@ export function FormularioReporteDiario({
   minimo: string
   personal: OpcionPersona[]
   codigos: string[]
+  /** El área del supervisor reporta por las actividades de su cronograma (Acabados), no por planos. */
+  porCronograma?: boolean
   corrige?: ReporteACorregir | null
   /** El código con que se abre (al reportar el avance de un subcontrato). */
   codigoInicial?: string
@@ -635,6 +646,7 @@ export function FormularioReporteDiario({
               corrige={corrige !== null}
               cuentaId={cuentaId}
               codigos={codigos}
+              porCronograma={porCronograma}
               personal={personal}
               sinPersonal={sinPersonal}
               alCambiar={(cambio) => cambiar(s.clave, cambio)}
@@ -781,6 +793,7 @@ function SeccionDelCodigo({
   corrige,
   cuentaId,
   codigos,
+  porCronograma,
   personal,
   sinPersonal,
   alCambiar,
@@ -796,6 +809,7 @@ function SeccionDelCodigo({
   corrige: boolean
   cuentaId: string
   codigos: string[]
+  porCronograma: boolean
   personal: OpcionPersona[]
   sinPersonal: boolean
   alCambiar: (cambio: Partial<Seccion> | ((s: Seccion) => Partial<Seccion>)) => void
@@ -862,11 +876,13 @@ function SeccionDelCodigo({
       <div className="space-y-3">
         <p className={cn('text-xs', s.errorOpciones ? 'text-peligro' : 'text-texto-suave')} aria-live="polite" data-opciones>
           {s.leyendo
-            ? 'Buscando los planos, subcontratos y tareas del código…'
+            ? 'Buscando lo que tu área puede reportar en el código…'
             : s.errorOpciones
               ? s.errorOpciones
               : !s.codigoLeido
-                ? 'Escribe el código interno para ver sus planos, subcontratos y las tareas que siguen.'
+                ? porCronograma
+                  ? 'Escribe el código interno para ver las actividades de tu cronograma, tus subcontratos y las tareas que siguen.'
+                  : 'Escribe el código interno para ver sus planos, subcontratos y las tareas que siguen.'
                 : `${s.quitados ? `${s.quitados} ` : ''}${
                     s.opciones.length > 0
                       ? `${s.codigoLeido}: ${s.opciones.length} ${s.opciones.length === 1 ? 'cosa' : 'cosas'} para reportar en tu área, o una tarea nueva.`
@@ -874,10 +890,27 @@ function SeccionDelCodigo({
                         ? `${CODIGO_SIN_AVANCE} no lleva avance: anota el trabajo del día como tarea nueva.`
                         : codigos.some((c) => normalizarCodigo(c) === normalizarCodigo(s.codigoLeido))
                           ? // Un código que el sistema conoce está bien escrito: no se pone en duda (Plan 1, 1.3).
-                            `${s.codigoLeido} no tiene planos ni subcontratos de tu área, ni tareas abiertas: anota una tarea nueva con el trabajo de hoy.`
-                          : `${s.codigoLeido} no tiene planos ni subcontratos de tu área, ni tareas abiertas. Revisa que el código esté bien escrito; si lo está, anota una tarea nueva.`
+                            porCronograma
+                            ? `${s.codigoLeido} no tiene actividades de tu cronograma ni subcontratos de tu área, ni tareas abiertas.`
+                            : `${s.codigoLeido} no tiene planos ni subcontratos de tu área, ni tareas abiertas: anota una tarea nueva con el trabajo de hoy.`
+                          : `${s.codigoLeido} no tiene ${porCronograma ? 'actividades de tu cronograma' : 'planos'} ni subcontratos de tu área, ni tareas abiertas. Revisa que el código esté bien escrito; si lo está, anota una tarea nueva.`
                   }`}
         </p>
+        {porCronograma &&
+          !s.leyendo &&
+          !s.errorOpciones &&
+          s.codigoLeido &&
+          s.codigoLeido !== CODIGO_SIN_AVANCE &&
+          !s.opciones.some((o) => o.tipo === 'CRONOGRAMA') &&
+          codigos.some((c) => normalizarCodigo(c) === normalizarCodigo(s.codigoLeido)) && (
+            <p className="text-sm text-texto" data-sin-cronograma>
+              Si Recursos Humanos ya le dio a tu área su etapa en este código, arma sus actividades en{' '}
+              <Link href={`/planos?q=${encodeURIComponent(s.codigoLeido)}`} className="font-medium text-acento underline underline-offset-2">
+                Planos y etapas
+              </Link>{' '}
+              para reportarlas aquí. Mientras tanto, anota el trabajo de hoy como tarea nueva.
+            </p>
+          )}
         {s.trabajos.map((t, i) => {
           const elegida = porClave.get(t.sobre) ?? null
           // El avance solo sube: más que lo que llevaba ese día y menos que lo de un día posterior.
@@ -893,7 +926,9 @@ function SeccionDelCodigo({
             {
               valor: NUEVA,
               etiqueta: 'Tarea nueva',
-              detalle: 'Lo que el plano no trae: queda en el código para tus próximos reportes',
+              detalle: porCronograma
+                ? 'Lo que no está en tu cronograma: queda en el reporte y el costeo, pero no mueve el avance si ya armaste el cronograma'
+                : 'Lo que el plano no trae: queda en el código para tus próximos reportes',
             },
           ]
           const titulo = varios ? `${nombre}, trabajo ${i + 1}` : `Trabajo ${i + 1}`
@@ -922,8 +957,8 @@ function SeccionDelCodigo({
                   opciones={lista}
                   valor={t.sobre}
                   onChange={(sobre) => cambiarTrabajo(t.clave, { sobre, avance: '' })}
-                  marcador="Elige el plano, el subcontrato o la tarea"
-                  marcadorBusqueda="Plano, subcontrato o tarea…"
+                  marcador={porCronograma ? 'Elige la actividad, el subcontrato o la tarea' : 'Elige el plano, el subcontrato o la tarea'}
+                  marcadorBusqueda={porCronograma ? 'Actividad, subcontrato o tarea…' : 'Plano, subcontrato o tarea…'}
                   etiquetaAccesible={`${titulo}: sobre qué`}
                   requerido
                   permiteVaciar={false}
