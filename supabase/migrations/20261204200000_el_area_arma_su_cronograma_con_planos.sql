@@ -171,6 +171,10 @@ begin
     raise exception 'Pon el día en que empieza y el día en que termina la actividad: así entra al cronograma de tu área.'
       using errcode = 'check_violation';
   end if;
+  if p_fin_plan < p_inicio_plan then
+    raise exception 'La actividad termina antes de empezar: el día en que termina va igual o después del día en que empieza.'
+      using errcode = 'check_violation';
+  end if;
   if coalesce(cardinality(v_planos), 0) > 50 then
     raise exception 'Una actividad va con hasta 50 planos.' using errcode = 'check_violation';
   end if;
@@ -236,7 +240,6 @@ grant execute on function public.guardar_actividad_cronograma(uuid, uuid, text, 
 -- de un año lo dice la pantalla). Un primer borrador pedía un solo tramo de la
 -- primera a la última fecha y lo cortaba en un año: con una fecha mal tipeada,
 -- los cronogramas de la página salían cortados sin aviso.
-drop function if exists public.dias_de_taller_del_tramo(date, date);
 create or replace function public.dias_de_taller_de_los_tramos(p_desde date[], p_hasta date[])
 returns table (dia date)
 language sql
@@ -254,3 +257,33 @@ comment on function public.dias_de_taller_de_los_tramos(date[], date[]) is
   'Los días de taller (sin domingos ni feriados) de varios plazos, cada uno con sus dos fechas incluidas y hasta un año; hasta 500 plazos. Para el cronograma de las áreas.';
 revoke all on function public.dias_de_taller_de_los_tramos(date[], date[]) from public, anon;
 grant execute on function public.dias_de_taller_de_los_tramos(date[], date[]) to authenticated;
+
+-- 5. La actividad que se quita suelta sus planos -------------------------------------
+-- Quitar una actividad (`quitar_etapa_codigo`) no la borra; sus planos quedan
+-- soltados con la misma fecha, para que nada cuente un plano por una actividad
+-- que ya no está. Disparador propio: no se redefine la función de quitar.
+create or replace function public.fn_actividad_quitada_suelta_sus_planos()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+begin
+  if new.quitada_en is not null and old.quitada_en is null then
+    update public.codigo_etapa_planos set soltado_en = new.quitada_en
+     where etapa_id = new.id and soltado_en is null;
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.fn_actividad_quitada_suelta_sus_planos() from public, anon, authenticated;
+-- Sin lista de columnas: `quitada_en` la puede poner otro disparador (skill esquema).
+create or replace trigger trg_codigo_etapas_quitada_suelta_planos
+  after update on public.codigo_etapas
+  for each row execute function public.fn_actividad_quitada_suelta_sus_planos();
+
+-- 6. El permiso del supervisor, con las palabras de ahora -----------------------------
+update public.permisos
+   set descripcion = 'Ver los planos de su área y las etapas que Recursos Humanos le dio en cada código interno, marcar el plano recibido, armar dentro de cada etapa el cronograma de actividades de su área (con los planos de Diseño, si quiere) y marcarlas empezadas o terminadas'
+ where codigo = 'codigos_internos.area'
+   and descripcion is distinct from 'Ver los planos de su área y las etapas que Recursos Humanos le dio en cada código interno, marcar el plano recibido, armar dentro de cada etapa el cronograma de actividades de su área (con los planos de Diseño, si quiere) y marcarlas empezadas o terminadas';

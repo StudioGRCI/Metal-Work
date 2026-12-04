@@ -1569,28 +1569,28 @@ export type Database = {
           id: string
           etapa_id: string
           plano_id: string
+          soltado_en: string | null
           creado_por: string
           creado_en: string
           actualizado_en: string
-          soltado_en: string | null
         }
         Insert: {
           id?: string
           etapa_id: string
           plano_id: string
+          soltado_en?: string | null
           creado_por?: string
           creado_en?: string
           actualizado_en?: string
-          soltado_en?: string | null
         }
         Update: {
           id?: string
           etapa_id?: string
           plano_id?: string
+          soltado_en?: string | null
           creado_por?: string
           creado_en?: string
           actualizado_en?: string
-          soltado_en?: string | null
         }
         Relationships: [
           {

@@ -80,8 +80,9 @@ begin
          ('TDE_VENCIDO', 5, 'Trámites y entrega', null, null, public.sumar_dias_habiles(current_date, 8), null, null, null, v_dis),
          ('TDE_VENCIDO', 6, 'Prueba de ruta', null, null, null, null, null, null, v_dis);
   select id into v_padre from public.codigo_etapas where codigo_interno = 'TDE_VENCIDO' and nombre = 'Ensamblaje' and quitada_en is null;
-  insert into public.codigo_etapas (codigo_interno, orden, nombre, area_id, fin_plan, padre_id, de_area, creado_por)
-  values ('TDE_VENCIDO', 7, 'Armado del piso', v_prd, current_date - 2, v_padre, true, v_dis);
+  -- Una actividad del cronograma va con sus dos fechas dentro del plazo de su etapa (migración 20261204200000).
+  insert into public.codigo_etapas (codigo_interno, orden, nombre, area_id, inicio_plan, fin_plan, padre_id, de_area, creado_por)
+  values ('TDE_VENCIDO', 7, 'Armado del piso', v_prd, current_date - 4, current_date - 2, v_padre, true, v_dis);
 
   insert into public.codigo_etapas (codigo_interno, orden, nombre, area_id, fin_plan, inicio_real, creado_por)
   values ('TDE_A_TIEMPO', 1, 'Habilitado', v_mtz, public.sumar_dias_habiles(current_date, 6), current_date - 1, v_dis),

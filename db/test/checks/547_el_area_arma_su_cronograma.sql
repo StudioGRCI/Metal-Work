@@ -27,9 +27,9 @@ begin
       end if;
     end if;
     v_id := gen_random_uuid();
-    insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.546@prueba.local');
+    insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.547@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
-    select v_id, split_part(v, ':', 1), 'Check 546', lower(replace(v, ':', '.')) || '.546@prueba.local', r.id,
+    select v_id, split_part(v, ':', 1), 'Check 547', lower(replace(v, ':', '.')) || '.547@prueba.local', r.id,
            (select id from public.areas where codigo = split_part(v, ':', 2))
       from public.roles r where r.codigo = split_part(v, ':', 1);
     perform set_config('prueba.' || lower(replace(v, ':', '_')), v_id::text, true);
@@ -37,7 +37,7 @@ begin
   foreach v in array array['MTZ', 'ACB'] loop
     perform set_config('prueba.' || lower(v), (select id::text from public.areas where codigo = v), true);
   end loop;
-  perform set_config('prueba.codigo', 'CHK546_SR_O4_1_26/30', true);
+  perform set_config('prueba.codigo', 'CHK547_SR_O4_1_26/30', true);
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
 end $$;
 
@@ -115,6 +115,9 @@ select test.debe_fallar($q$select public.guardar_etapa_de_area(pg_temp.id('a2'),
 select test.debe_fallar($q$select public.guardar_actividad_cronograma(null, pg_temp.id('e1'), 'Sin fechas', null, null, null)$q$,
   'la actividad del cronograma nace con sus dos fechas', 'empieza y el día en que termina');
 
+select test.debe_fallar($q$select public.guardar_actividad_cronograma(null, pg_temp.id('e1'), 'Al revés', pg_temp.dia(5), pg_temp.dia(3), null)$q$,
+  'no termina antes de empezar, dicho con las palabras de la actividad', 'termina antes de empezar');
+
 -- Solo planos vigentes de su código y de su área.
 select test.debe_fallar($q$select public.guardar_actividad_cronograma(pg_temp.id('a1'), null, 'Corte de planchas',
   pg_temp.dia(2), pg_temp.dia(5), array[pg_temp.id('p3')])$q$, 'no conecta un plano de Acabados', 'El plano 003');
@@ -154,6 +157,14 @@ select test.debe_fallar($q$select public.guardar_actividad_cronograma(null, pg_t
 -- Los planos no se escriben a mano.
 select test.debe_fallar($q$insert into public.codigo_etapa_planos (etapa_id, plano_id) values (pg_temp.id('a2'), pg_temp.id('p2'))$q$,
   'la tabla no se escribe a mano', 'permission denied');
+-- Quitar una actividad suelta sus planos: nada cuenta un plano por una actividad que ya no está.
+select set_config('prueba.a3', public.guardar_actividad_cronograma(null, pg_temp.id('e1'), 'Se quita',
+  pg_temp.dia(7), pg_temp.dia(8), array[pg_temp.id('p2')])::text, true);
+select public.quitar_etapa_codigo(pg_temp.id('a3'));
+select test.afirmar(
+  not exists (select 1 from public.codigo_etapa_planos where etapa_id = pg_temp.id('a3') and soltado_en is null)
+  and exists (select 1 from public.codigo_etapa_planos where etapa_id = pg_temp.id('a3')),
+  'la actividad quitada suelta sus planos, sin borrarlos');
 -- Marcar el avance real sigue igual.
 select public.marcar_etapa_codigo(pg_temp.id('a1'), 'INICIO', pg_temp.dia(0), null);
 select test.afirmar((select inicio_real = pg_temp.dia(0) from public.codigo_etapas where id = pg_temp.id('a1')),

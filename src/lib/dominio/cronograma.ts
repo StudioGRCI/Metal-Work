@@ -75,22 +75,34 @@ export function diasLibres(dias: readonly string[], actividades: readonly ConFec
 }
 
 /**
- * Los días del plazo en tramos seguidos: con actividad, uno por día; sin
- * actividad, los seguidos en uno solo («Mié 16/12 – Lun 28/12»), para que la
- * lista del teléfono no sea casi toda «Sin actividad».
+ * Los días del plazo en tramos seguidos para la lista del teléfono: los días
+ * seguidos con las mismas actividades (o con ninguna) van en un renglón
+ * («Mié 16/12 – Lun 28/12»), y hoy va siempre en el suyo. Un plazo de 39 días
+ * eran 39 renglones con la misma actividad repetida.
  */
-export function diasEnTramos(dias: readonly string[], libres: readonly string[]): { desde: string; hasta: string; libre: boolean; dias: number }[] {
-  const esLibre = new Set(libres)
-  const tramos: { desde: string; hasta: string; libre: boolean; dias: number }[] = []
+export function diasEnTramos(
+  dias: readonly string[],
+  actividades: readonly (ConFechas & { id: string })[],
+  hoy: string,
+): { desde: string; hasta: string; dias: number; ids: string[] }[] {
+  const tramos: { desde: string; hasta: string; dias: number; ids: string[]; clave: string }[] = []
   for (const d of dias) {
-    const libre = esLibre.has(d)
+    const ids = actividades.filter((a) => a.inicio_plan && a.fin_plan && a.inicio_plan <= d && d <= a.fin_plan).map((a) => a.id)
+    const clave = ids.join('|')
     const ultimo = tramos.at(-1)
-    if (libre && ultimo?.libre) {
+    if (ultimo && ultimo.clave === clave && d !== hoy && ultimo.hasta !== hoy) {
       ultimo.hasta = d
       ultimo.dias += 1
-    } else tramos.push({ desde: d, hasta: d, libre, dias: 1 })
+    } else tramos.push({ desde: d, hasta: d, dias: 1, ids, clave })
   }
-  return tramos
+  return tramos.map((t) => ({ desde: t.desde, hasta: t.hasta, dias: t.dias, ids: t.ids }))
+}
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'] as const
+
+/** «dic» de una fecha plana: el mes, en la primera columna del cronograma y en cada día 1. */
+export function mesCorto(dia: string): string {
+  return MESES[Number(dia.slice(5, 7)) - 1]
 }
 
 const DIAS_DE_LA_SEMANA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'] as const

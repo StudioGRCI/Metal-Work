@@ -71,7 +71,7 @@ export function ListaEtapas({
    */
   semaforos?: ReadonlyMap<string, { semaforo: Semaforo; dias_habiles: number | null }>
   /**
-   * Los días de taller del tramo de estas etapas (`diasDeTallerDelTramo`): con
+   * Los días de taller del tramo de estas etapas (`diasDeTallerDeLosTramos`): con
    * ellos, debajo de cada etapa con su plazo va el cronograma de sus
    * actividades (migración 20261204200000).
    */

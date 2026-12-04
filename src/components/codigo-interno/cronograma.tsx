@@ -1,5 +1,6 @@
 import { CalendarRange } from 'lucide-react'
 
+import { CajaQueAbreEnHoy } from '@/components/codigo-interno/caja-que-abre-en-hoy'
 import { SinDatos } from '@/components/ui/tabla'
 import {
   barraEnLosDias,
@@ -9,6 +10,7 @@ import {
   diasEnTramos,
   diasLibres,
   fueraDelPlazo,
+  mesCorto,
   plazoDeMasDeUnAnio,
   type ConFechas,
 } from '@/lib/dominio/cronograma'
@@ -131,8 +133,8 @@ export function CronogramaDeEtapa({
         />
       ) : (
         <>
-          {/* Monitor: una columna por día, como la hoja de plazos. */}
-          <div className="hidden overflow-x-auto sm:block">
+          {/* Monitor: una columna por día, como la hoja de plazos; abre en el día de hoy. */}
+          <CajaQueAbreEnHoy className="relative hidden overflow-x-auto sm:block">
             <div
               role="table"
               aria-label={titulo}
@@ -140,7 +142,7 @@ export function CronogramaDeEtapa({
               style={{ gridTemplateColumns: `minmax(9rem, 14rem) repeat(${dias.length}, minmax(1.875rem, 1fr))` }}
             >
               <div role="row" className="contents">
-                <span role="columnheader" className="sticky left-0 z-10 bg-superficie pb-1 text-texto-suave" style={{ gridRow: 1, gridColumn: 1 }}>
+                <span role="columnheader" className="sticky left-0 z-10 bg-superficie pb-1 text-texto-suave" style={{ gridRow: 1, gridColumn: 1 }} data-columna-nombres>
                   Actividad
                 </span>
                 {dias.map((d, i) => (
@@ -149,12 +151,15 @@ export function CronogramaDeEtapa({
                     role="columnheader"
                     aria-label={`${diaDeLaSemana(d)} ${fecha(d)}${i === columnaHoy ? ', hoy' : ''}`}
                     style={{ gridRow: 1, gridColumn: i + 2 }}
+                    data-hoy={i === columnaHoy || undefined}
                     className={`tabular flex flex-col items-center rounded-t pb-1 leading-tight ${
                       i === columnaHoy ? 'bg-acento-suave font-semibold text-acento' : 'text-texto-suave'
                     }`}
                   >
                     <span>{diaDeLaSemana(d)}</span>
                     <span>{d.slice(8, 10)}</span>
+                    {/* El mes, en el primer día y en cada día 1: un plazo puede pasar de un mes a otro. */}
+                    <span aria-hidden className="text-texto-suave">{i === 0 || d.endsWith('-01') ? mesCorto(d) : '\u00a0'}</span>
                   </span>
                 ))}
               </div>
@@ -207,52 +212,42 @@ export function CronogramaDeEtapa({
                 </div>
               )}
             </div>
-          </div>
+          </CajaQueAbreEnHoy>
 
-          {/* Teléfono: lo mismo, día por día; los días seguidos sin actividad, en un renglón. */}
+          {/* Teléfono: lo mismo por tramos; los días seguidos con las mismas actividades, en un renglón. */}
           <ol className="space-y-1 sm:hidden" aria-label={`${titulo}, día por día`}>
-            {diasEnTramos(dias, libres).map((tramo) => {
-              const conHoy = tramo.desde <= hoy && hoy <= tramo.hasta
-              if (tramo.libre) {
-                return (
-                  <li
-                    key={tramo.desde}
-                    className={`grid grid-cols-[minmax(4.5rem,auto)_minmax(0,1fr)] gap-2 rounded px-2 py-1 text-xs ${conHoy ? 'bg-acento-suave' : ''}`}
-                    data-dia={tramo.desde}
-                    data-dias-sin-actividad={tramo.dias}
-                  >
-                    <span className={`tabular ${conHoy ? 'font-semibold text-acento' : 'text-texto-suave'}`}>
-                      {diaDeLaSemana(tramo.desde)} {diaYMes(tramo.desde)}
-                      {tramo.dias > 1 && (
-                        <>
-                          {' – '}
-                          {diaDeLaSemana(tramo.hasta)} {diaYMes(tramo.hasta)}
-                        </>
-                      )}
-                    </span>
-                    <span className="text-texto-suave">
-                      Sin actividad{tramo.dias > 1 ? ` · ${tramo.dias} días` : ''}
-                    </span>
-                  </li>
-                )
-              }
-              const d = tramo.desde
-              const delDia = conFechas.filter((a) => a.inicio_plan! <= d && d <= a.fin_plan!)
+            {diasEnTramos(dias, conFechas, hoy).map((tramo) => {
+              const esHoy = tramo.desde === hoy
+              const delTramo = conFechas.filter((a) => tramo.ids.includes(a.id))
               return (
                 <li
-                  key={d}
-                  className={`grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 rounded px-2 py-1 text-xs ${d === hoy ? 'bg-acento-suave' : ''}`}
-                  data-dia={d}
+                  key={tramo.desde}
+                  className={`grid grid-cols-[minmax(4.5rem,auto)_minmax(0,1fr)] gap-2 rounded px-2 py-1 text-xs ${esHoy ? 'bg-acento-suave' : ''}`}
+                  data-dia={tramo.desde}
+                  data-dias-del-tramo={tramo.dias}
+                  data-dias-sin-actividad={delTramo.length === 0 ? tramo.dias : undefined}
                 >
-                  <span className={`tabular ${d === hoy ? 'font-semibold text-acento' : 'text-texto-suave'}`}>
-                    {diaDeLaSemana(d)} {diaYMes(d)}
+                  <span className={`tabular ${esHoy ? 'font-semibold text-acento' : 'text-texto-suave'}`}>
+                    {diaDeLaSemana(tramo.desde)} {diaYMes(tramo.desde)}
+                    {tramo.dias > 1 && (
+                      <>
+                        {' – '}
+                        {diaDeLaSemana(tramo.hasta)} {diaYMes(tramo.hasta)}
+                      </>
+                    )}
+                    {esHoy && ' · hoy'}
                   </span>
-                  <span className="flex flex-wrap gap-1">
-                    {delDia.map((a) => (
-                      <span key={a.id} className={`rounded border px-1.5 ${BARRA[tonoDe(a, hoy)].clase}`}>
-                        {a.nombre}
-                      </span>
-                    ))}
+                  <span className="flex flex-wrap items-center gap-1">
+                    {delTramo.length === 0 ? (
+                      <span className="text-texto-suave">Sin actividad</span>
+                    ) : (
+                      delTramo.map((a) => (
+                        <span key={a.id} className={`rounded border px-1.5 ${BARRA[tonoDe(a, hoy)].clase}`}>
+                          {a.nombre}
+                        </span>
+                      ))
+                    )}
+                    {tramo.dias > 1 && <span className="text-texto-suave">· {tramo.dias} días</span>}
                   </span>
                 </li>
               )
