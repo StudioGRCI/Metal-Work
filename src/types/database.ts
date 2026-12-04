@@ -1564,6 +1564,55 @@ export type Database = {
           }
         ]
       }
+      codigo_etapa_planos: {
+        Row: {
+          id: string
+          etapa_id: string
+          plano_id: string
+          creado_por: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          etapa_id: string
+          plano_id: string
+          creado_por?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          etapa_id?: string
+          plano_id?: string
+          creado_por?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "codigo_etapa_planos_creado_por_fkey"
+            columns: ["creado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "codigo_etapa_planos_etapa_id_fkey"
+            columns: ["etapa_id"]
+            isOneToOne: false
+            referencedRelation: "codigo_etapas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "codigo_etapa_planos_plano_id_fkey"
+            columns: ["plano_id"]
+            isOneToOne: false
+            referencedRelation: "codigo_planos"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       codigo_etapas: {
         Row: {
           id: string
@@ -17759,6 +17808,15 @@ export type Database = {
         }
         Returns: number
       }
+      dias_de_taller_del_tramo: {
+        Args: {
+          p_desde: string | null
+          p_hasta: string | null
+        }
+        Returns: {
+          dia: string | null
+        }[]
+      }
       dias_en_espera: {
         Args: {
           p_desde: string | null
@@ -18705,6 +18763,17 @@ export type Database = {
           horas: number | null
           parte: number | null
         }[]
+      }
+      guardar_actividad_cronograma: {
+        Args: {
+          p_id: string | null
+          p_padre: string | null
+          p_nombre: string | null
+          p_inicio_plan: string | null
+          p_fin_plan: string | null
+          p_planos: string[] | null
+        }
+        Returns: string
       }
       guardar_caja: {
         Args: {

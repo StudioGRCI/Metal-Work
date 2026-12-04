@@ -52,7 +52,7 @@ const DESCRIPCION: Record<VistaDiseno, string> = {
   materiales:
     'Lo que lleva cada unidad según Diseño, por código interno: contra esa lista se mira lo que Logística compró y lo que salió del almacén. No genera requerimientos: los sigue pidiendo cada área.',
   etapas:
-    'Las etapas de cada unidad, para consultar: las reparte Recursos Humanos, una por área, con su fecha comprometida, y cada supervisor las parte en subetapas y marca su avance. Diseño marca solo las de Diseño.',
+    'Las etapas de cada unidad, para consultar: las reparte Recursos Humanos, una por área, con su fecha comprometida, y cada supervisor arma dentro su cronograma de actividades y marca su avance. Diseño marca solo las de Diseño.',
   dxf: 'Los DXF de cada unidad para el corte en plasma, sueltos o comprimidos. Los sube Diseño y los descarga Maestranza; Gerencia los consulta. Nadie más los ve.',
 }
 

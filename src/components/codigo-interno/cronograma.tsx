@@ -1,0 +1,212 @@
+import { CalendarRange } from 'lucide-react'
+
+import { barraEnLosDias, diaDeLaSemana, diaYMes, diasDelPlazo, diasLibres, fueraDelPlazo, type ConFechas } from '@/lib/dominio/cronograma'
+import { cantidad, fecha } from '@/lib/format'
+
+/** Lo que el cronograma necesita de cada actividad. */
+export type ActividadDelCronograma = ConFechas & {
+  id: string
+  nombre: string
+  inicio_real: string | null
+  fin_real: string | null
+}
+
+type Tono = 'terminada' | 'en-curso' | 'vencida' | 'por-empezar'
+
+const BARRA: Record<Tono, { clase: string; etiqueta: string }> = {
+  terminada: { clase: 'border-exito bg-exito-suave text-exito-texto', etiqueta: 'Terminada' },
+  'en-curso': { clase: 'border-acento bg-acento-suave text-acento-texto', etiqueta: 'En proceso' },
+  vencida: { clase: 'border-peligro bg-peligro-suave text-peligro-texto', etiqueta: 'Vencida' },
+  'por-empezar': { clase: 'border-borde-fuerte bg-neutro-suave text-texto', etiqueta: 'Por empezar' },
+}
+
+function tonoDe(a: ActividadDelCronograma, hoy: string): Tono {
+  if (a.fin_real) return 'terminada'
+  if (a.fin_plan && a.fin_plan < hoy) return 'vencida'
+  return a.inicio_real ? 'en-curso' : 'por-empezar'
+}
+
+/**
+ * El cronograma de actividades de un área dentro del plazo que Recursos Humanos
+ * le dio (migración 20261204200000): una columna por día de taller del plazo,
+ * una barra por actividad, la línea de hoy y los días que nadie ocupa. En el
+ * teléfono, la misma información como lista por día. Para consultar: los
+ * botones de cada actividad van en la lista de etapas.
+ */
+export function CronogramaDeEtapa({
+  etapa,
+  actividades,
+  diasDeTaller,
+  hoy,
+  editable = false,
+}: {
+  etapa: ConFechas & { nombre: string; area: string | null }
+  actividades: readonly ActividadDelCronograma[]
+  /** Los días de taller del tramo (la base), de los que se toman los del plazo. */
+  diasDeTaller: readonly string[]
+  hoy: string
+  /** Lo mira el supervisor que lo arma: los avisos le dicen qué tocar. */
+  editable?: boolean
+}) {
+  const dias = diasDelPlazo(diasDeTaller, etapa)
+  if (dias.length === 0 || !etapa.inicio_plan || !etapa.fin_plan) return null
+  const conFechas = actividades.filter((a) => a.inicio_plan && a.fin_plan)
+  const libres = diasLibres(dias, conFechas)
+  const fuera = conFechas.filter((a) => fueraDelPlazo(a, etapa))
+  const sinFechas = actividades.length - conFechas.length
+  const columnaHoy = dias.indexOf(hoy)
+  const titulo = `Cronograma de ${etapa.nombre}`
+
+  return (
+    <section aria-label={titulo} className="space-y-3 border-t border-borde p-3" data-cronograma={etapa.nombre}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        <CalendarRange aria-hidden className="size-4 text-texto-suave" />
+        <h4 className="font-semibold text-texto">Cronograma</h4>
+        <span className="text-texto-suave">
+          {cantidad(dias.length)} {dias.length === 1 ? 'día de taller' : 'días de taller'}, del {fecha(etapa.inicio_plan)} al {fecha(etapa.fin_plan)}
+        </span>
+        <span className={libres.length > 0 ? 'text-texto' : 'text-texto-suave'} data-dias-libres={libres.length}>
+          · {libres.length === 0 ? 'todos los días tienen actividad' : `${libres.length} ${libres.length === 1 ? 'día' : 'días'} sin actividad`}
+        </span>
+      </div>
+
+      {fuera.length > 0 && (
+        <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-xs text-texto" data-fuera-del-plazo>
+          {fuera.length === 1 ? `«${fuera[0].nombre}» queda` : `${fuera.length} actividades quedan`} fuera del plazo que dio Recursos Humanos.
+          {editable ? ' Corrige sus fechas o pide que amplíen el plazo del área.' : ''}
+        </p>
+      )}
+
+      {conFechas.length === 0 ? (
+        <p className="text-xs text-texto-suave">
+          {editable
+            ? 'Todavía no hay actividades con fechas. Agrega la primera con «Actividad», con el día en que empieza y el día en que termina.'
+            : 'El área todavía no armó su cronograma.'}
+        </p>
+      ) : (
+        <>
+          {/* Monitor: una columna por día, como la hoja de plazos. */}
+          <div className="hidden overflow-x-auto sm:block">
+            <div
+              role="table"
+              aria-label={titulo}
+              className="grid min-w-max gap-x-1 gap-y-1 text-xs"
+              style={{ gridTemplateColumns: `minmax(10rem, 14rem) repeat(${dias.length}, minmax(2.25rem, 1fr))` }}
+            >
+              <div role="row" className="contents">
+                <span role="columnheader" className="pb-1 text-texto-suave" style={{ gridRow: 1, gridColumn: 1 }}>
+                  Actividad
+                </span>
+                {dias.map((d, i) => (
+                  <span
+                    key={d}
+                    role="columnheader"
+                    aria-label={`${diaDeLaSemana(d)} ${fecha(d)}${i === columnaHoy ? ', hoy' : ''}`}
+                    style={{ gridRow: 1, gridColumn: i + 2 }}
+                    className={`tabular flex flex-col items-center rounded-t pb-1 leading-tight ${
+                      i === columnaHoy ? 'bg-acento-suave font-semibold text-acento-texto' : 'text-texto-suave'
+                    }`}
+                  >
+                    <span>{diaDeLaSemana(d)}</span>
+                    <span>{d.slice(8, 10)}</span>
+                  </span>
+                ))}
+              </div>
+              {/* Cada pieza con su fila y su columna: una barra corta dejaba que la fila siguiente se acomodara a su lado. */}
+              {conFechas.map((a, fila) => {
+                const barra = barraEnLosDias(dias, a)
+                const tono = BARRA[tonoDe(a, hoy)]
+                const largo = barra ? barra.hasta - barra.desde + 1 : 0
+                return (
+                  <div key={a.id} role="row" className="contents" data-actividad={a.nombre}>
+                    <span role="rowheader" className="truncate py-1 pr-2 text-texto" title={a.nombre} style={{ gridRow: fila + 2, gridColumn: 1 }}>
+                      {a.nombre}
+                    </span>
+                    {barra ? (
+                      <span
+                        role="cell"
+                        className={`flex min-w-0 items-center rounded border px-1.5 py-1 ${tono.clase}`}
+                        style={{ gridRow: fila + 2, gridColumn: `${barra.desde + 2} / ${barra.hasta + 3}` }}
+                        aria-label={`${a.nombre}: del ${fecha(a.inicio_plan)} al ${fecha(a.fin_plan)}, ${tono.etiqueta.toLowerCase()}`}
+                      >
+                        <span className="truncate">
+                          {largo} {largo === 1 ? 'día' : 'días'}
+                        </span>
+                      </span>
+                    ) : (
+                      <span role="cell" className="py-1 text-texto-suave" style={{ gridRow: fila + 2, gridColumn: `2 / ${dias.length + 2}` }}>
+                        Fuera del plazo: del {fecha(a.inicio_plan)} al {fecha(a.fin_plan)}
+                      </span>
+                    )}
+                  </div>
+                )
+              })}
+              {libres.length > 0 && (
+                <div role="row" className="contents">
+                  <span role="rowheader" className="py-1 text-texto-suave" style={{ gridRow: conFechas.length + 2, gridColumn: 1 }}>
+                    Sin actividad
+                  </span>
+                  {dias.map((d, i) => (
+                    <span
+                      key={d}
+                      role="cell"
+                      className="flex items-center justify-center px-0.5 py-1"
+                      style={{ gridRow: conFechas.length + 2, gridColumn: i + 2 }}
+                      aria-label={libres.includes(d) ? `${fecha(d)} sin actividad` : undefined}
+                    >
+                      {libres.includes(d) && <span aria-hidden className="h-2 w-full rounded-sm border border-dashed border-borde-fuerte" />}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Teléfono: lo mismo, día por día. */}
+          <ol className="space-y-1 sm:hidden" aria-label={`${titulo}, día por día`}>
+            {dias.map((d) => {
+              const delDia = conFechas.filter((a) => a.inicio_plan! <= d && d <= a.fin_plan!)
+              return (
+                <li
+                  key={d}
+                  className={`grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 rounded px-2 py-1 text-xs ${d === hoy ? 'bg-acento-suave' : ''}`}
+                  data-dia={d}
+                >
+                  <span className={`tabular ${d === hoy ? 'font-semibold text-acento-texto' : 'text-texto-suave'}`}>
+                    {diaDeLaSemana(d)} {diaYMes(d)}
+                  </span>
+                  {delDia.length === 0 ? (
+                    <span className="text-texto-tenue">Sin actividad</span>
+                  ) : (
+                    <span className="flex flex-wrap gap-1">
+                      {delDia.map((a) => (
+                        <span key={a.id} className={`rounded border px-1.5 ${BARRA[tonoDe(a, hoy)].clase}`}>
+                          {a.nombre}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+        </>
+      )}
+
+      {sinFechas > 0 && (
+        <p className="text-xs text-texto-suave">
+          {sinFechas === 1 ? 'Una actividad no tiene fechas' : `${sinFechas} actividades no tienen fechas`} y no sale en el cronograma{editable ? ': ponle sus fechas con el lápiz.' : '.'}
+        </p>
+      )}
+    </section>
+  )
+}
+
+/** Una vez, arriba de las etapas: el cronograma no se pudo leer y lo demás sí. */
+export function AvisoSinCronograma() {
+  return (
+    <p role="status" className="mb-3 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-cronograma-sin-leer>
+      No se pudo leer el cronograma de las actividades. Recarga la página para verlo.
+    </p>
+  )
+}

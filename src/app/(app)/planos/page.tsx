@@ -18,9 +18,11 @@ import { esDiaDeTaller } from '@/lib/datos/reportes-diarios'
 import { codigosPausadosDeMiArea, etapasAbiertasDeMiArea, responsablesDeEtapas, type EtapaAbiertaDelArea } from '@/lib/datos/tiempos-entrega'
 import {
   areasParaEtapas,
+  diasDeTallerDelTramo,
   dxfDeCodigo,
   etapasDeCodigo,
   otPorCodigo,
+  planosDeActividades,
   planosDeCodigo,
   type DxfDeCodigo,
   type EtapaDeCodigo,
@@ -28,6 +30,7 @@ import {
   type PlanoDeCodigo,
 } from '@/lib/datos/diseno-codigos'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
+import { tramoDeLasEtapas } from '@/lib/dominio/cronograma'
 import { llaveParecido, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { enlaceSeguimientoCodigo } from '@/lib/dominio/diseno-codigos'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
@@ -199,8 +202,13 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA))
   const pagina = Math.min(Math.max(1, Math.trunc(Number(params.pagina)) || 1), paginas)
   const enPagina = lista.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
+  // El cronograma de las etapas de esta página: los planos de cada actividad y
+  // los días de taller de su tramo, de una vez (migración 20261204200000). Si no
+  // se pudieron leer, la página abre sin el cronograma.
+  const etapasEnPagina = enPagina.flatMap(([, c]) => c.etapas)
+  const tramo = tramoDeLasEtapas(etapasEnPagina)
   // Lo que Diseño le debe a cada unidad de esta página (plan 6.1), en lectura.
-  const [debe, fichas] = await Promise.all([
+  const [debe, fichas, planosDe, diasDelTramo] = await Promise.all([
     loQueDebeDiseno(enPagina.map(([codigo]) => codigo)).catch((e: unknown) => {
       console.error('[planos] lo que debe Diseño:', e)
       return null
@@ -216,7 +224,24 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
             return null
           })
         : Promise.resolve(new Map<string, never[]>()),
+    planosDeActividades(etapasEnPagina.filter((e) => e.padre_id).map((e) => e.id)).catch((e: unknown) => {
+      console.error('[planos] los planos de las actividades:', e)
+      return null
+    }),
+    tramo
+      ? diasDeTallerDelTramo(tramo.desde, tramo.hasta).catch((e: unknown) => {
+          console.error('[planos] los días de taller del cronograma:', e)
+          return null
+        })
+      : Promise.resolve([] as string[]),
   ])
+  // Los planos vigentes de cada código y área, para conectarlos a una actividad.
+  const planosParaActividad = (codigo: string, area: string | null) =>
+    area === null
+      ? []
+      : planos
+          .filter((p) => p.codigo === codigo && p.area_id === area && !p.anulado_en)
+          .map((p) => ({ id: p.id, numero: p.numero, nombre: p.nombre }))
   // Del plano que Diseño debe, el supervisor ve el de su área; quien ve todas, todos.
   const areasDelPlano = cualquierArea ? undefined : misAreas.map((a) => a.codigo)
   // Los códigos con una etapa del área que pide el reporte de hoy, y cuáles no
@@ -253,7 +278,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
     <>
       <EncabezadoPagina
         titulo="Planos y etapas"
-        ayuda={`Los planos que Diseño cargó para ${cualquierArea ? 'cada área' : 'tu área'} en cada código interno: ábrelos y marca «Recibido». Y las etapas que Recursos Humanos le dio a ${cualquierArea ? 'cada área' : 'tu área'}, con su fecha comprometida: pártelas en subetapas y marca cuándo empezó y cuándo terminó cada una. ${areasDelPlano === undefined || areasDelPlano.includes('MTZ') ? 'Maestranza descarga aquí los DXF. ' : ''}${veFicha ? 'Con cada código va la ficha técnica de su unidad, cuando Diseño ya la adjuntó: las medidas generales y las vistas, para consultarlas. ' : ''}Cuando un código tiene todos sus planos recibidos y sus etapas terminadas, pasa a «Terminados».${conBandeja ? ' Arriba, en día de taller, los códigos con una etapa en marcha que todavía no tienen el reporte diario de hoy de tu área.' : ''}`}
+        ayuda={`Los planos que Diseño cargó para ${cualquierArea ? 'cada área' : 'tu área'} en cada código interno: ábrelos y marca «Recibido». Y las etapas que Recursos Humanos le dio a ${cualquierArea ? 'cada área' : 'tu área'}, con su fecha comprometida: arma en ellas el cronograma de tu área, con las actividades de cada día dentro del plazo y, si te ayuda, los planos de Diseño que toca cada una, y marca cuándo empezó y cuándo terminó cada una. ${areasDelPlano === undefined || areasDelPlano.includes('MTZ') ? 'Maestranza descarga aquí los DXF. ' : ''}${veFicha ? 'Con cada código va la ficha técnica de su unidad, cuando Diseño ya la adjuntó: las medidas generales y las vistas, para consultarlas. ' : ''}Cuando un código tiene todos sus planos recibidos y sus etapas terminadas, pasa a «Terminados».${conBandeja ? ' Arriba, en día de taller, los códigos con una etapa en marcha que todavía no tienen el reporte diario de hoy de tu área.' : ''}`}
         migas={[{ titulo: 'Supervisión' }, { titulo: 'Planos y etapas' }]}
       />
 
@@ -279,6 +304,11 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
       </div>
 
       {/* Una vez, arriba de la lista, y no en cada código: lo demás de la página sí se leyó. */}
+      {(planosDe === null || diasDelTramo === null) && enPagina.length > 0 && (
+        <p role="status" className="mb-5 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-cronograma-sin-leer>
+          No se pudo leer el cronograma de las actividades. Recarga la página para verlo.
+        </p>
+      )}
       {fichas === null && enPagina.length > 0 && (
         <p role="status" className="mb-5 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-ficha-sin-leer>
           No se pudo leer la ficha técnica de las unidades. Recarga la página para verla.
@@ -335,21 +365,42 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                         limite={limite}
                         responsables={responsables}
                         semaforos={semaforos}
-                        acciones={(e, lugar) => (
+                        cronograma={diasDelTramo ? { dias: diasDelTramo } : undefined}
+                        planosDe={planosDe ?? undefined}
+                        editable
+                        acciones={(e, lugar) => {
+                          // La etapa de arriba de una actividad: su plazo, para el formulario.
+                          const arriba = e.padre_id ? susEtapas.find((x) => x.id === e.padre_id) : e
+                          const plazo = { inicio: arriba?.inicio_plan ?? null, fin: arriba?.fin_plan ?? null }
+                          return (
                           <>
                             <MarcarEtapa etapa={e} hoy={hoy} />
-                            {/* Debajo de cualquier etapa de arriba de su área, el supervisor pone sus subetapas. */}
-                            {!e.padre_id && <VentanaEtapaDeArea padre={{ id: e.id, nombre: e.nombre }} codigo={codigo} />}
+                            {/* Debajo de cualquier etapa de arriba de su área, el supervisor arma su cronograma. */}
+                            {!e.padre_id && (
+                              <VentanaEtapaDeArea
+                                padre={{ id: e.id, nombre: e.nombre }}
+                                codigo={codigo}
+                                plazo={plazo}
+                                planos={planosParaActividad(codigo, e.area_id)}
+                              />
+                            )}
                             {/* Lo que agregó el área lo corrige, lo mueve y lo quita su supervisor; lo de Diseño, Diseño. */}
                             {(e.de_area || e.padre_id) && (
                               <>
                                 <MoverEtapa id={e.id} nombre={e.nombre} primera={lugar.primera} ultima={lugar.ultima} />
-                                <VentanaEtapaDeArea etapa={e} codigo={codigo} />
+                                <VentanaEtapaDeArea
+                                  etapa={e}
+                                  codigo={codigo}
+                                  plazo={e.padre_id ? plazo : undefined}
+                                  planos={e.padre_id ? planosParaActividad(codigo, e.area_id) : undefined}
+                                  elegidos={planosDe?.get(e.id)?.map((p) => p.plano_id)}
+                                />
                                 {lugar.subetapas.length === 0 && <QuitarEtapa id={e.id} nombre={e.nombre} />}
                               </>
                             )}
                           </>
-                        )}
+                          )
+                        }}
                         conPlanosConPeso={deCodigo.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)}
                       />
                     </section>

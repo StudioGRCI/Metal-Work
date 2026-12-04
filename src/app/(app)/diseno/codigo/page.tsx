@@ -1,6 +1,7 @@
 import { FileText, Truck } from 'lucide-react'
 import { notFound } from 'next/navigation'
 
+import { AvisoSinCronograma } from '@/components/codigo-interno/cronograma'
 import { ListaEtapas, resumenEtapas } from '@/components/codigo-interno/etapas'
 import { TablaComparada, TablaListaDiseno, TablaLoPedido } from '@/components/codigo-interno/materiales'
 import { ListaDxf } from '@/components/codigo-interno/dxf'
@@ -16,6 +17,7 @@ import { SinDatos } from '@/components/ui/tabla'
 import {
   areasDePlanos,
   areasParaEtapas,
+  datosDelCronograma,
   codigosDeDiseno,
   dxfDeCodigo,
   etapasDeCodigo,
@@ -465,14 +467,16 @@ async function VistaEtapas({ codigo }: { codigo: string }) {
     responsablesDeEtapas(codigo),
   ])
   // Desde la migración 20261201300000 las etapas las arma Recursos Humanos y
-  // las marca el supervisor de cada área: Diseño solo las consulta.
+  // las marca el supervisor de cada área: Diseño solo las consulta, también el
+  // cronograma de cada área con los planos que tomó (migración 20261204200000).
   const hoy = hoyLima()
+  const cronograma = await datosDelCronograma(etapas)
   return (
     <Tarjeta>
       <TarjetaCabecera
         titulo="Etapas de la unidad"
         descripcion={etapas.length > 0 ? `${resumenEtapas(etapas, hoy)}.` : undefined}
-        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida, y las puede mover. Debajo de cada etapa van las subetapas que puso su área; su supervisor marca cuándo empezó y terminó, y el avance sale de su reporte diario. Diseño las consulta."
+        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida, y las puede mover. Debajo de cada etapa va el cronograma de actividades que armó su área, con los planos de Diseño que toca cada una; su supervisor marca cuándo empezó y terminó, y el avance sale de su reporte diario. Diseño las consulta."
       />
       <TarjetaCuerpo>
         {etapas.length === 0 ? (
@@ -482,13 +486,18 @@ async function VistaEtapas({ codigo }: { codigo: string }) {
             descripcion="Las reparte Recursos Humanos en Tiempos de entrega, una por área, con su fecha comprometida."
           />
         ) : (
-          <ListaEtapas
-            etapas={etapas}
-            hoy={hoy}
-            limite={limite}
-            responsables={responsables}
-            conPlanosConPeso={planos.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)}
-          />
+          <>
+            {cronograma === null && <AvisoSinCronograma />}
+            <ListaEtapas
+              etapas={etapas}
+              hoy={hoy}
+              limite={limite}
+              responsables={responsables}
+              conPlanosConPeso={planos.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)}
+              cronograma={cronograma ? { dias: cronograma.dias } : undefined}
+              planosDe={cronograma?.planosDe}
+            />
+          </>
         )}
       </TarjetaCuerpo>
     </Tarjeta>
