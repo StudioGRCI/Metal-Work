@@ -33,6 +33,8 @@ import { VerTodas } from '../ver-todas'
 
 import { AccionesCompra } from './acciones-compra'
 import { NuevaCompraDirecta } from './formulario-directa'
+import { AvisoDelMaterialNuevo, NuevoMaterialDeCompra } from './nuevo-material'
+import { catalogosDeMateriales } from '@/lib/datos/materiales'
 
 export const metadata = { title: 'Órdenes de compra' }
 
@@ -47,14 +49,23 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
   const emite = compraComoLogistica(perfil)
   const llevaSuRqa = !emite && puede(perfil, 'compras.crear')
   const verAdquisiciones = puede(perfil, 'adquisiciones.ver')
-  const [compras, proveedores, materiales, codigos, porReponer] = await Promise.all([
+  const [compras, proveedores, materiales, codigos, catalogoDeAlta, porReponer] = await Promise.all([
     cargarOrdenesCompra(),
     emite ? proveedoresParaCompra() : Promise.resolve([]),
     emite ? catalogoDeAlmacen() : Promise.resolve([]),
     emite ? codigosParaElegir() : Promise.resolve(null),
+    // Las categorías y unidades para dar de alta el material que no está en el catálogo.
+    emite
+      ? catalogosDeMateriales().catch((e: unknown) => {
+          console.error('Órdenes de compra: no se pudieron leer las categorías y unidades para dar de alta un material.', e)
+          return 'fallo' as const
+        })
+      : Promise.resolve(null),
     // Lo que Almacén devolvió al proveedor y espera reposición: Logística dice si ya no viene.
     puede(perfil, ['compras.crear', 'almacen.ver']) ? devolucionesPorReponer() : Promise.resolve([]),
   ])
+  // Sin categorías ni unidades no hay alta: se dice, en vez de que el botón desaparezca.
+  const altaDeMaterial = catalogoDeAlta && catalogoDeAlta !== 'fallo' ? catalogoDeAlta : null
   const monedaDe = new Map(compras.map((c) => [c.id, c.moneda]))
   const [correcciones, plazos, recorridos, params] = await Promise.all([
     correccionesDe('ORDEN_COMPRA', compras.map((c) => c.id), (id) => monedaDe.get(id) ?? null),
@@ -92,12 +103,28 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
         migas={[{ titulo: 'Compras' }, { titulo: 'Órdenes de compra' }]}
         acciones={
           emite && (
-            <NuevaCompraDirecta
-              proveedores={proveedores}
-              materiales={materiales}
-              codigos={codigos}
-              puedeRegistrarProveedor={puede(perfil, 'proveedores.editar')}
-            />
+            <>
+              <NuevaCompraDirecta
+                proveedores={proveedores}
+                materiales={materiales}
+                codigos={codigos}
+                puedeRegistrarProveedor={puede(perfil, 'proveedores.editar')}
+                altaDeMaterial={altaDeMaterial}
+              />
+              {altaDeMaterial && <NuevoMaterialDeCompra catalogos={altaDeMaterial} />}
+            </>
+          )
+        }
+        estado={
+          emite && (
+            <>
+              <AvisoDelMaterialNuevo />
+              {catalogoDeAlta === 'fallo' && (
+                <p role="status" className="text-sm text-aviso">
+                  No se pudieron leer las categorías y unidades para dar de alta un material: recarga la pantalla.
+                </p>
+              )}
+            </>
           )
         }
       />
