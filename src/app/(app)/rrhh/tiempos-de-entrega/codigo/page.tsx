@@ -30,6 +30,7 @@ import { RUTA_TIEMPOS, SEMAFORO_DE_CODIGO, comoTermino, plazoEnPalabras } from '
 import { fecha, fechaHora, hoyLima } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
+import { AmpliarPlazoDeEtapa } from '../ampliar-plazo'
 import { AsignarResponsable } from '../asignar-responsable'
 import {
   CorregirEtapaDelCodigo,
@@ -130,7 +131,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
         <Tarjeta>
           <TarjetaCabecera
             titulo="Etapas de la unidad"
-            ayuda="Las arma Recursos Humanos, una por área, con su fecha comprometida, y la puede mover con su motivo: la etapa dice de cuál a cuál se movió y guarda el historial. El supervisor de cada área arma dentro su cronograma de actividades y marca cuándo empezó y terminó cada una, y el avance sale de su reporte diario. Recursos Humanos pone también a la persona que lleva cada una."
+            ayuda="Las arma Recursos Humanos, una por área, con su fecha comprometida, y la puede mover con su motivo: la etapa dice de cuál a cuál se movió y guarda el historial. Con «Ampliar plazo» le da más días a un área, y las que empiezan cuando ella terminaba se corren solas los mismos días hábiles. El supervisor de cada área arma dentro su cronograma de actividades y marca cuándo empezó y terminó cada una, y el avance sale de su reporte diario. Recursos Humanos pone también a la persona que lleva cada una."
           />
           <TarjetaCuerpo className="space-y-3">
             <LineaDeLoQuePaso />
@@ -317,6 +318,7 @@ function FilaDeEtapa({
               etapa={{ id: e.id, nombre: e.nombre, area_id: e.area_id, area: e.area, inicio_plan: e.inicio_plan, fin_plan: e.fin_plan }}
             />
           )}
+          {arma && !sub && !e.fin_real && e.fin_plan && <AmpliarPlazoDeEtapa etapa={{ id: e.id, nombre: e.nombre, fin_plan: e.fin_plan }} />}
           {opciones && !e.fin_real && (
             <AsignarResponsable
               etapa={{ id: e.id, nombre: e.nombre }}

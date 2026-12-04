@@ -37,6 +37,11 @@ export type EtapaQueSeCorrige = {
 const DecirLoQuePaso = createContext<(texto: string, enfocar?: boolean) => void>(() => {})
 const LoQuePaso = createContext<{ texto: string; region: RefObject<HTMLParagraphElement | null> } | null>(null)
 
+/** Para los botones de la fila que viven en otro archivo («Ampliar plazo»). */
+export function useDecirLoQuePaso() {
+  return useContext(DecirLoQuePaso)
+}
+
 export function LoQuePasoConLasEtapas({ children }: { children: ReactNode }) {
   const [texto, setTexto] = useState('')
   const region = useRef<HTMLParagraphElement>(null)
