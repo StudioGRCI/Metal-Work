@@ -180,6 +180,9 @@ export function Ventana({
     if (!abierta || !hidratada) return
 
     abrioVentana(marca)
+    // Abrir otra ventana es mover el cursor a propósito: el vigía de la anterior
+    // ya no tiene a quién devolverlo.
+    pararElVigiaAnterior()
     const veniaDe = document.activeElement as HTMLElement | null
     const rodadoPrevio = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -440,6 +443,17 @@ function MientrasSePoneAlDia({ traba }: { traba: number }) {
   )
 }
 
+// El vigía de la última ventana que se cerró. Se para al abrir otra: el de una
+// ventana anterior (un rechazo en otra fila, hace menos de 15 s) seguía mirando
+// y, cuando su botón se iba con la pantalla al día, mandaba el cursor a `main`
+// mientras la ventana nueva enviaba; al cerrarse, el cursor ya no volvía a su
+// fila (pendiente del PR #348).
+let vigiaAnterior: { parar: () => void } | null = null
+function pararElVigiaAnterior() {
+  vigiaAnterior?.parar()
+  vigiaAnterior = null
+}
+
 /**
  * El cursor vuelve al botón que abrió la ventana. Ese botón puede irse justo
  * después, cuando la pantalla se pone al día al cerrarla: la OC que se sacó de
@@ -456,6 +470,7 @@ function MientrasSePoneAlDia({ traba }: { traba: number }) {
  * otra persona, que tiene la misma marca (decimonovena pasada).
  */
 function devolverElCursor(boton: HTMLElement) {
+  pararElVigiaAnterior()
   const marca = boton.dataset.cursorVuelve
   const alContenido = () => {
     if (document.activeElement && document.activeElement !== document.body) return
@@ -472,7 +487,13 @@ function devolverElCursor(boton: HTMLElement) {
   })
   vigia.observe(document.body, { childList: true, subtree: true })
   // La pantalla al día llega en segundos; después, quien mueve el cursor es la persona.
-  setTimeout(() => vigia.disconnect(), 15000)
+  const plazo = setTimeout(() => vigia.disconnect(), 15000)
+  vigiaAnterior = {
+    parar: () => {
+      vigia.disconnect()
+      clearTimeout(plazo)
+    },
+  }
 }
 
 /**

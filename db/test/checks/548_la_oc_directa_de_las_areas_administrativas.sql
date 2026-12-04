@@ -407,9 +407,9 @@ set local role authenticated;
 select test.debe_fallar(format($q$select public.corregir_orden_compra(gen_random_uuid(), '%s', 'Eran seis unidades', null, null, '{"lineas": []}'::jsonb)$q$,
   pg_temp.id('oc_adm')), 'Logística no corrige la OC aprobada de Administración', 'no la corriges');
 select test.debe_fallar(format($q$select public.fijar_condicion_pago_compra('%s', 'CREDITO', 30, 'USD')$q$, pg_temp.id('oc_rrhh')),
-  'ni le cambia moneda y pago a la que RR. HH. ya recibió', 'ya la aprobó Gerencia');
+  'ni le cambia moneda y pago a la que RR. HH. ya recibió', 'las fijó el área');
 select test.debe_fallar(format($q$select public.fijar_condicion_pago_compra('%s', 'CREDITO', 30, 'USD')$q$, pg_temp.id('oc_adm')),
-  'ni a la aprobada que el área todavía no recibe', 'ya la aprobó Gerencia');
+  'ni a la aprobada que el área todavía no recibe', 'las fijó el área');
 insert into storage.objects (bucket_id, name, owner_id, metadata)
 values ('documentos-compras', 'compra/' || pg_temp.id('oc_adm') || '/' || pg_temp.id('doc2') || '.pdf',
         pg_temp.id('compras')::text, '{"mimetype": "application/pdf", "size": 10}');

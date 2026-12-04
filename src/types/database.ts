@@ -20626,6 +20626,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      puede_ver_compra_por_su_area: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: boolean
+      }
       puede_ver_dxf: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -24332,6 +24338,10 @@ export type Database = {
           p_con_igv: boolean | null
         }
         Returns: string
+      }
+      ve_las_compras_de_las_areas: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       vehiculo_anotar_fotos: {
         Args: {

@@ -305,7 +305,7 @@ const informe = async (id) => (await consulta(`select * from public.informes_men
 for (const viewport of [MONITOR, CELULAR]) {
   const ancho = viewport.width
   const { pagina, contexto, errores } = await entrar(CUENTAS.rrhh, viewport)
-  // El grupo «Informes de las áreas» nace plegado: se mira el enlace, no el texto.
+  // El grupo «Planillas, costeo e informes» nace plegado: se mira el enlace, no el texto.
   if (ancho > 500)
     comprobar((await pagina.locator('nav a[href="/rrhh/informes"]').count()) > 0 && (await pagina.locator('nav a[href="/mi-informe"]').count()) === 0,
       '[RR. HH. 1440] su menú trae «Informes del mes» y no «Mi informe mensual»')
