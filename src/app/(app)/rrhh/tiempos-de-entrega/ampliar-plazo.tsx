@@ -248,7 +248,10 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
           {/* La entrega al cliente no se mueve aquí (decisión 1): si el código la pasa, se dice. */}
           {delCodigo?.fin_despues && etapa.entrega && delCodigo.fin_despues > etapa.entrega && (
             <p className="text-sm text-aviso" data-pasa-la-entrega={etapa.entrega}>
-              Pasa la entrega al cliente del {fecha(etapa.entrega)}: al ampliar, a Administración y a Gerencia les llega el aviso. La entrega no se mueve sola: la cambia Administración en la OT.
+              {/* El aviso sale cuando cambia el término; si no cambia, ya se avisó cuando empezó a pasarla. */}
+              {delCodigo.fin_antes !== delCodigo.fin_despues
+                ? <>Pasa la entrega al cliente del {fecha(etapa.entrega)}: al ampliar, a Administración y a Gerencia les llega el aviso. La entrega no se mueve sola: la cambia Administración en la OT.</>
+                : <>El código ya pasaba la entrega al cliente del {fecha(etapa.entrega)}; esta ampliación no cambia cuándo termina.</>}
             </p>
           )}
         </section>

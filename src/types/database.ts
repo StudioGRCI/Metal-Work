@@ -23674,8 +23674,6 @@ export type Database = {
           proxima_fecha: string | null
           semaforo: string | null
           ots_abiertas: number | null
-          termino: string | null
-          dias_pasa_entrega: number | null
         }[]
       }
       tiempos_de_entrega_codigos_calculado: {
@@ -23701,6 +23699,33 @@ export type Database = {
           proxima_fecha: string | null
           semaforo: string | null
           ots_abiertas: number | null
+        }[]
+      }
+      tiempos_de_entrega_codigos_con_termino: {
+        Args: {
+          p_codigo?: string | null
+        }
+        Returns: {
+          codigo: string | null
+          ot_numero: string | null
+          ot_estado: string | null
+          cliente: string | null
+          unidad: string | null
+          fecha_entrega: string | null
+          dias_habiles_entrega: number | null
+          semaforo_entrega: string | null
+          etapas: number | null
+          etapas_terminadas: number | null
+          etapas_vencidas: number | null
+          etapas_por_vencer: number | null
+          etapas_sin_fecha: number | null
+          etapa_en_curso: string | null
+          area_en_curso: string | null
+          proxima_fecha: string | null
+          semaforo: string | null
+          ots_abiertas: number | null
+          termino: string | null
+          dias_pasa_entrega: number | null
         }[]
       }
       tiempos_de_entrega_etapas: {

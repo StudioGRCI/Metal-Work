@@ -9,7 +9,7 @@
  *   2. A Administración, a Gerencia y a Gerencia de Producción les llega un
  *      aviso; a RR. HH., que amplió, no. La entrega de la OT no se movió.
  *   3. Gerencia ve en el tablero el término junto a la entrega, con los días
- *      hábiles que la pasa, y el filtro «Pasan la entrega» lo deja solo; en el
+ *      hábiles que la pasa, en ámbar, y el filtro «Pasan la entrega» lo deja solo; en el
  *      código, el indicador «Término del código». En el teléfono (390) nada se
  *      sale de costado.
  *   4. Administración abre la OT desde su aviso y ve en la cabecera cuándo
@@ -18,8 +18,8 @@
  *
  * Trabaja sobre AMP_V3_OT de la demostración (su OT 0012-2026): al empezar
  * quita sus etapas (no se borran) y siembra Ensamblaje terminando tres días
- * antes de la entrega. Como cada término y cada entrega avisan una sola vez,
- * olvida lo avisado de este código en vueltas anteriores (solo en el banco).
+ * antes de la entrega: al quitar las de antes, el código deja de pasarla y la
+ * ampliación de esta vuelta vuelve a avisar.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo), CAPTURAS.
  */
 import { execFileSync } from 'node:child_process'
@@ -76,8 +76,6 @@ begin
    where codigo_interno = '${CODIGO}' and quitada_en is null and padre_id is not null;
   update public.codigo_etapas set quitada_en = now(), quitada_por = v_rrhh
    where codigo_interno = '${CODIGO}' and quitada_en is null;
-  -- Solo en el banco: lo avisado en vueltas anteriores se olvida, para que esta vuelta avise.
-  delete from public.tiempos_entrega_avisos where codigo = '${CODIGO}' and tipo = 'TERMINO_PASA_ENTREGA';
   insert into public.codigo_etapas (codigo_interno, orden, nombre, area_id, inicio_plan, fin_plan, creado_por)
   values ('${CODIGO}', 1, 'Ensamblaje', (select id from public.areas where codigo = 'PRD'), v_hoy + 1, date '${ot.entrega}' - 3, v_rrhh);
 end $$;`)
@@ -136,7 +134,7 @@ comprobar(sql(`select fin_plan::text from public.codigo_etapas where codigo_inte
 const avisos = JSON.parse(
   sql(`select coalesce(json_object_agg(u.correo, json_build_object('n', x.n, 'ruta', x.ruta, 'cuerpo', x.cuerpo)), '{}')
          from (select n.usuario_id, count(*) as n, max(n.ruta) as ruta, max(n.cuerpo) as cuerpo from public.notificaciones n
-                where n.titulo = 'El código pasa la entrega: ${CODIGO}' and n.creado_en >= to_timestamp(${inicio / 1000}) group by n.usuario_id) x
+                where n.titulo like 'El código ${CODIGO} pasa la entrega prometida%' and n.creado_en >= to_timestamp(${inicio / 1000}) group by n.usuario_id) x
          join public.usuarios u on u.id = x.usuario_id`),
 )
 comprobar(avisos[ADMINISTRACION]?.n === 1 && avisos[ADMINISTRACION].ruta === `/ordenes/${ot.id}`, 'a Administración le llega un aviso, con la OT')
@@ -153,6 +151,7 @@ for (const ancho of [1440, 390]) {
   await pagina.goto(`${TABLERO}?ver=pasan-la-entrega`, { waitUntil: 'networkidle' })
   const fila = pagina.locator(`[data-codigo="${CODIGO}"]`)
   comprobar((await fila.count()) === 1, `${ancho}: con «Pasan la entrega» sale el código`)
+  comprobar((await fila.getAttribute('data-semaforo')) === 'AMBAR', `${ancho}: el código que pasa la entrega va en ámbar («Por vencer»)`)
   const termino = limpio(await fila.locator('[data-termino]').innerText().catch(() => ''))
   comprobar(termino.includes(`El código termina el ${ddmmaaaa(terminoEsperado)}`) && termino.includes(pasaEnPalabras),
     `${ancho}: la fila dice el término y que ${pasaEnPalabras} («${termino}»)`)
@@ -181,6 +180,16 @@ for (const ancho of [1440, 390]) {
   comprobar(linea.includes(`El código termina el ${ddmmaaaa(terminoEsperado)}`) && linea.includes(pasaEnPalabras),
     `${ancho}: la cabecera de la OT dice cuándo termina el código y que ${pasaEnPalabras} («${linea}»)`)
   comprobar((await desborda(pagina)) <= 0, `${ancho}: la OT no se sale de costado`)
+  const enlace = pagina.locator('[data-ir-a-editar-ot]')
+  comprobar((await enlace.count()) === 1, `${ancho}: la línea lleva «Cámbiala en «Editar OT»»`)
+  if (ancho === 1440) {
+    await enlace.click()
+    await pagina.waitForTimeout(600)
+    const visible = await pagina.getByRole('button', { name: 'Editar OT / cambiar cliente' }).isVisible()
+    const enVista = await pagina.locator('#editar-ot').evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight })
+    comprobar(visible && enVista, '1440: el enlace lleva a «Editar OT / cambiar cliente», a la vista')
+    await pagina.goto(`${BASE}/ordenes/${ot.id}`, { waitUntil: 'networkidle' })
+  }
   await pagina.locator('[data-termino-del-codigo]').scrollIntoViewIfNeeded().catch(() => {})
   await pagina.screenshot({ path: join(CAPTURAS, `termino-ot-administracion-${ancho}.png`) })
   comprobar(errores.length === 0, `${ancho}: Administración sin errores en la consola${errores.length ? `: ${errores[0]}` : ''}`)

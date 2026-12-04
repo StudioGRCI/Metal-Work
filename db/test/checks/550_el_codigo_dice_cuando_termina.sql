@@ -60,7 +60,7 @@ $$;
 -- Los avisos «pasa la entrega» que recibió una cuenta.
 create or replace function pg_temp.avisos(p_clave text, p_codigo text default 'CHK550_SR_O4_1_26/50') returns integer language sql as $$
   select count(*)::integer from public.notificaciones n
-   where n.usuario_id = current_setting('prueba.' || p_clave)::uuid and n.titulo = 'El código pasa la entrega: ' || p_codigo;
+   where n.usuario_id = current_setting('prueba.' || p_clave)::uuid and n.titulo like 'El código ' || p_codigo || ' %entrega prometida%';
 $$;
 grant execute on all functions in schema pg_temp to authenticated;
 
@@ -71,7 +71,6 @@ select set_config('prueba.e1', public.guardar_etapa_codigo(null, 'CHK550_SR_O4_1
   pg_temp.habil(1), pg_temp.habil(8))::text, true);
 select set_config('prueba.e2', public.guardar_etapa_codigo(null, 'CHK550_SR_O4_1_26/50', 'Ensamblaje', pg_temp.id('prd'),
   pg_temp.habil(9), pg_temp.habil(18))::text, true);
--- Una actividad del cronograma más larga no cuenta: el término es el de las etapas.
 select set_config('prueba.b1', public.guardar_etapa_codigo(null, 'CHK550_B', 'Habilitado', pg_temp.id('mtz'),
   pg_temp.habil(1), pg_temp.habil(18))::text, true);
 set constraints all immediate;
@@ -81,9 +80,9 @@ reset role;
 select pg_temp.como('gerente');
 set local role authenticated;
 select test.afirmar(
-  (select termino = pg_temp.habil(18) and dias_pasa_entrega is null and fecha_entrega = pg_temp.habil(20)
-     from public.tiempos_de_entrega_codigos('CHK550_SR_O4_1_26/50')),
-  'el tablero da el término (la fecha comprometida de Ensamblaje) y no pasa la entrega');
+  (select termino = pg_temp.habil(18) and dias_pasa_entrega is null and fecha_entrega = pg_temp.habil(20) and semaforo = 'VERDE'
+     from public.tiempos_de_entrega_codigos_con_termino('CHK550_SR_O4_1_26/50')),
+  'el tablero da el término (la fecha comprometida de Ensamblaje), no pasa la entrega y va «A tiempo»');
 reset role;
 select test.afirmar(pg_temp.avisos('gerente') + pg_temp.avisos('administracion') = 0, 'mientras no pasa la entrega, nadie recibe aviso');
 
@@ -101,8 +100,9 @@ select test.afirmar((select fin_plan from public.codigo_etapas where id = pg_tem
 select pg_temp.como('gerente');
 set local role authenticated;
 select test.afirmar(
-  (select termino = pg_temp.habil(23) and dias_pasa_entrega = 3 from public.tiempos_de_entrega_codigos('CHK550_SR_O4_1_26/50')),
-  'el término se corrió con la ampliación y pasa la entrega por 3 días hábiles');
+  (select termino = pg_temp.habil(23) and dias_pasa_entrega = 3 and semaforo = 'AMBAR' and etapas_vencidas + etapas_por_vencer = 0
+     from public.tiempos_de_entrega_codigos_con_termino('CHK550_SR_O4_1_26/50')),
+  'el término se corrió con la ampliación, pasa la entrega por 3 días hábiles y el código va en ámbar aunque sus etapas vayan a tiempo');
 reset role;
 select test.afirmar(pg_temp.avisos('administracion') = 1 and pg_temp.avisos('gerente') = 1 and pg_temp.avisos('gerente_produccion') = 1,
   'a Administración, a Gerencia y a Gerencia de Producción les llega un aviso, uno solo aunque se corrieron dos etapas');
@@ -110,12 +110,13 @@ select test.afirmar(pg_temp.avisos('recursos_humanos') = 0 and pg_temp.avisos('s
   'a Recursos Humanos (que amplió), al supervisor y a Tesorería no');
 select test.afirmar(
   (select n.ruta = '/ordenes/' || current_setting('prueba.ot_a') and n.cuerpo like '%la pasa por 3 días hábiles.%'
+          and n.titulo = 'El código CHK550_SR_O4_1_26/50 pasa la entrega prometida por 3 días hábiles'
           and n.cuerpo like '%CLIENTE DE PRUEBA 550 S.A.C.%' and n.cuerpo like '%«Editar OT»%'
-     from public.notificaciones n where n.usuario_id = pg_temp.id('administracion') and n.titulo like 'El código pasa la entrega:%'),
+     from public.notificaciones n where n.usuario_id = pg_temp.id('administracion') and n.titulo like 'El código %entrega prometida%'),
   'el de Administración abre la OT y dice por cuántos días hábiles pasa, a qué cliente y dónde se mueve');
 select test.afirmar(
   (select n.ruta = '/rrhh/tiempos-de-entrega/codigo?codigo=CHK550_SR_O4_1_26%2F50'
-     from public.notificaciones n where n.usuario_id = pg_temp.id('gerente') and n.titulo like 'El código pasa la entrega:%'),
+     from public.notificaciones n where n.usuario_id = pg_temp.id('gerente') and n.titulo like 'El código %entrega prometida%'),
   'el de Gerencia abre el código en el tablero');
 select test.afirmar((select fecha_entrega_comprometida from public.ordenes_trabajo where id = pg_temp.id('ot_a')) = pg_temp.habil(20),
   'la entrega al cliente no se movió sola');
@@ -128,16 +129,18 @@ select test.afirmar(
      from public.termino_del_codigo_de_la_ot(pg_temp.id('ot_a'))),
   'Administración ve en la OT el término del código y que pasa su entrega por 3 días hábiles');
 reset role;
+select pg_temp.como('gerente_produccion');
+set local role authenticated;
+select test.afirmar(not public.puede_ver_orden(pg_temp.id('ot_a'))
+                    and (select count(*) from public.termino_del_codigo_de_la_ot(pg_temp.id('ot_a'))) = 0,
+  'Gerencia de Producción, que no ve la OT, no lee su término por ella (lo ve en el tablero)');
+reset role;
 select pg_temp.como('tesoreria');
 set local role authenticated;
-select test.afirmar(
-  (select count(*) from public.termino_del_codigo_de_la_ot(pg_temp.id('ot_a')))
-    = case when public.puede_ver_orden(pg_temp.id('ot_a')) then 1 else 0 end,
-  'quien no puede ver la OT no lee su término');
 select test.afirmar(not has_function_privilege('authenticated', 'public.codigo_termino_calculado(text)', 'execute')
                     and not has_function_privilege('authenticated', 'public.avisar_si_el_codigo_pasa_la_entrega(text)', 'execute'),
   'el cálculo y el aviso no se llaman desde la sesión');
-select test.debe_fallar($q$select * from public.tiempos_de_entrega_codigos('CHK550_SR_O4_1_26/50')$q$,
+select test.debe_fallar($q$select * from public.tiempos_de_entrega_codigos_con_termino('CHK550_SR_O4_1_26/50')$q$,
   'Tesorería no lee el tablero', null);
 reset role;
 
@@ -163,7 +166,7 @@ select test.afirmar(pg_temp.avisos('gerente') = 2 and pg_temp.avisos('administra
   'si la entrega nueva también queda antes del término, Gerencia recibe otro aviso y Administración, que la movió, no');
 select test.afirmar(
   (select n.cuerpo like '%la pasa por 2 días hábiles.%' from public.notificaciones n
-    where n.usuario_id = pg_temp.id('gerente') and n.titulo like 'El código pasa la entrega:%' order by n.creado_en desc limit 1),
+    where n.usuario_id = pg_temp.id('gerente') and n.titulo like 'El código %entrega prometida%' order by n.creado_en desc limit 1),
   'el aviso nuevo cuenta desde la entrega nueva');
 
 -- ============================================ 5. El mismo término y la misma entrega no repiten
@@ -188,5 +191,34 @@ set constraints all deferred;
 reset role;
 select test.afirmar(pg_temp.avisos('gerente', 'CHK550_B') = 0 and pg_temp.avisos('administracion', 'CHK550_B') = 0,
   'la OT de un lote de prueba no avisa aunque su código pase la entrega');
+
+-- ============================================ 7. La etapa terminada cuenta con el día en que terminó
+-- Ensamblaje termina antes de la entrega: el código deja de pasarla. Las fechas
+-- reales se ponen sin disparadores (aquí se prueba la cuenta, no quién las marca)
+-- y el aviso se llama como lo haría el disparador.
+select pg_temp.como('recursos_humanos');
+set local session_replication_role = replica;
+update public.codigo_etapas set inicio_real = pg_temp.habil(14), fin_real = pg_temp.habil(19) where id = pg_temp.id('e2');
+set local session_replication_role = origin;
+select public.avisar_si_el_codigo_pasa_la_entrega('CHK550_SR_O4_1_26/50');
+select pg_temp.como('gerente');
+set local role authenticated;
+select test.afirmar(
+  (select termino = pg_temp.habil(19) and dias_pasa_entrega is null and semaforo = 'VERDE'
+     from public.tiempos_de_entrega_codigos_con_termino('CHK550_SR_O4_1_26/50')),
+  'con Ensamblaje terminado antes de la entrega, el término es su día de término y el código vuelve a ir a tiempo');
+reset role;
+select test.afirmar(
+  (select tipo from public.tiempos_entrega_avisos where codigo = 'CHK550_SR_O4_1_26/50' order by creado_en desc, id desc limit 1) = 'TERMINO_YA_NO_PASA',
+  'queda anotado que dejó de pasar la entrega');
+
+-- ============================================ 8. Si vuelve a pasarla, avisa otra vez
+select pg_temp.como('recursos_humanos');
+set local session_replication_role = replica;
+update public.codigo_etapas set inicio_real = null, fin_real = null where id = pg_temp.id('e2');
+set local session_replication_role = origin;
+select public.avisar_si_el_codigo_pasa_la_entrega('CHK550_SR_O4_1_26/50');
+select test.afirmar(pg_temp.avisos('gerente') = 3,
+  'el mismo término con la misma entrega avisa otra vez si en medio dejó de pasarla');
 
 rollback;

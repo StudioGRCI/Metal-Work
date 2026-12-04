@@ -517,7 +517,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
           <div className="grid gap-4 lg:grid-cols-2 *:min-w-0">
             <SeccionDesplegable titulo="Cliente y unidad" descripcion={cliente?.razon_social ?? 'Datos de identificación de esta OT'} abierta={puedeEditarDatos}>
               {puedeEditarDatos && (
-                <div className="mb-2 flex justify-end">
+                <div id="editar-ot" className="mb-2 flex scroll-mt-24 justify-end">
                   <EditarOrden orden={orden} cotizaciones={nuevasCotizaciones} />
                 </div>
               )}

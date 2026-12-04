@@ -54,7 +54,7 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
   contadores?: Record<string, number>
   cotizacionPdf: Awaited<ReturnType<typeof cotizacionPdfDeOrden>> | null
   /** Cuándo termina el código de la OT y si pasa su entrega; `null` sin código o sin etapas con fecha. */
-  terminoDelCodigo?: TerminoDelCodigo | null
+  terminoDelCodigo?: TerminoDelCodigo | 'no-se-pudo-leer' | null
   /** Se llega recién registrada (`?creada=1`). */
   creada?: boolean
   /** Se llega recién abierta por el taller (`?abierta=1`). */
@@ -199,8 +199,9 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
                 {/* El término del código sale de las etapas que reparte RR. HH.; la
                     entrega no se mueve sola: si la pasa, se dice aquí, donde
                     Administración la cambia (migración 20261204800000). */}
-                {terminoDelCodigo&&!ESTADOS_CERRADOS.includes(orden.estado)&&<p className={terminoDelCodigo.dias_pasa_entrega!==null?'mt-1 max-w-64 text-xs text-peligro':'mt-1 max-w-64 text-xs text-texto-suave'} data-termino-del-codigo={terminoDelCodigo.termino} data-pasa-la-entrega={terminoDelCodigo.dias_pasa_entrega??''}>
-                  El código termina el <span className="tabular font-medium">{fecha(terminoDelCodigo.termino)}</span>{terminoDelCodigo.dias_pasa_entrega!==null?<>: {pasaLaEntregaEnPalabras(terminoDelCodigo.dias_pasa_entrega)}</>:null}
+                {terminoDelCodigo==='no-se-pudo-leer'&&!ESTADOS_CERRADOS.includes(orden.estado)&&<p className="mt-1 max-w-64 text-xs text-aviso" data-termino-del-codigo="">No se pudo leer cuándo termina el código. Vuelve a cargar la página.</p>}
+                {terminoDelCodigo&&terminoDelCodigo!=='no-se-pudo-leer'&&!ESTADOS_CERRADOS.includes(orden.estado)&&<p className={terminoDelCodigo.dias_pasa_entrega!==null?'mt-1 max-w-64 text-xs text-peligro':'mt-1 max-w-64 text-xs text-texto-suave'} data-termino-del-codigo={terminoDelCodigo.termino} data-pasa-la-entrega={terminoDelCodigo.dias_pasa_entrega??''}>
+                  El código termina el <span className="tabular font-medium">{fecha(terminoDelCodigo.termino)}</span>{terminoDelCodigo.dias_pasa_entrega!==null?<>: {pasaLaEntregaEnPalabras(terminoDelCodigo.dias_pasa_entrega)}{puede(perfil,'ordenes.editar')&&<>. <Link href={`/ordenes/${orden.id}#editar-ot`} className="font-medium text-acento hover:underline" data-ir-a-editar-ot>Cámbiala en «Editar OT»</Link></>}</>:null}
                 </p>}
               </div>
             </div>

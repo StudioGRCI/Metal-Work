@@ -63,7 +63,7 @@ export async function codigosConTiempos(): Promise<CodigoConTiempos[]> {
 async function leerCodigos(codigo: string | null): Promise<CodigoConTiempos[]> {
   const supabase = await createClient()
   const { data, error } = await todasLasFilas(
-    () => supabase.rpc('tiempos_de_entrega_codigos', codigo ? { p_codigo: codigo } : {}),
+    () => supabase.rpc('tiempos_de_entrega_codigos_con_termino', codigo ? { p_codigo: codigo } : {}),
     ['codigo'],
   )
   if (error) throw new Error(`No se pudieron leer los tiempos de entrega: ${error.message}`)
@@ -89,8 +89,8 @@ async function leerCodigos(codigo: string | null): Promise<CodigoConTiempos[]> {
             area_en_curso: c.area_en_curso,
             proxima_fecha: c.proxima_fecha,
             semaforo: semaforoValido(c.semaforo),
-            termino: c.termino,
-            dias_pasa_entrega: c.dias_pasa_entrega,
+            termino: c.termino ?? null,
+            dias_pasa_entrega: c.dias_pasa_entrega ?? null,
           },
         ]
       : [],
@@ -424,14 +424,15 @@ export type TerminoDelCodigo = {
 /**
  * Para la cabecera de la OT (migración 20261204800000): lo lee quien puede ver
  * la orden. `null` si la OT no tiene código o su código no tiene etapas con
- * fecha. Si falla, la cabecera sale sin él: no tapa la orden.
+ * fecha; `'no-se-pudo-leer'` si la lectura falla, para que la cabecera lo diga
+ * en vez de callarlo (no tapa la orden).
  */
-export async function terminoDelCodigoDeLaOt(ordenId: string): Promise<TerminoDelCodigo | null> {
+export async function terminoDelCodigoDeLaOt(ordenId: string): Promise<TerminoDelCodigo | 'no-se-pudo-leer' | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('termino_del_codigo_de_la_ot', { p_ot: ordenId })
   if (error) {
     console.error('No se pudo leer el término del código de la OT', error.message)
-    return null
+    return 'no-se-pudo-leer'
   }
   const fila = data?.[0]
   return fila?.codigo && fila.termino ? { codigo: fila.codigo, termino: fila.termino, dias_pasa_entrega: fila.dias_pasa_entrega } : null

@@ -109,7 +109,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
 
       <LoQuePasoConLasEtapas>
       <div className="space-y-5">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
           <Indicador
             titulo="Entrega al cliente"
             valor={resumen?.fecha_entrega ? fecha(resumen.fecha_entrega) : 'Sin fecha'}
@@ -127,6 +127,8 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
             pie={
               !termino
                 ? 'Sale de las fechas comprometidas de sus etapas'
+                : (resumen?.etapas_sin_fecha ?? 0) > 0
+                  ? `${pasa !== null ? `${pasaLaEntregaEnPalabras(pasa).replace(/^./, (l) => l.toUpperCase())}, o más` : 'O después'}: ${resumen?.etapas_sin_fecha === 1 ? '1 etapa sigue' : `${resumen?.etapas_sin_fecha} etapas siguen`} sin fecha`
                 : pasa !== null
                   ? `${pasaLaEntregaEnPalabras(pasa).replace(/^./, (l) => l.toUpperCase())}: la mueve Administración en la OT`
                   : resumen?.fecha_entrega
@@ -138,7 +140,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
             titulo="Etapas"
             valor={arriba.length > 0 ? `${terminadas} de ${arriba.length}` : '0'}
             pie={arriba.length > 0 ? 'Terminadas' : 'Todavía no se reparten'}
-            className="col-span-2 lg:col-span-1"
+            className="col-span-2 sm:col-span-1"
           />
           <Indicador titulo="Vencidas" valor={String(vencidas)} tono={vencidas > 0 ? 'peligro' : 'neutro'} pie="Ellas o una actividad pasaron su fecha" />
           <Indicador titulo="Por vencer" valor={String(porVencer)} tono={porVencer > 0 ? 'aviso' : 'neutro'} pie="Hoy o en 3 días hábiles" />
