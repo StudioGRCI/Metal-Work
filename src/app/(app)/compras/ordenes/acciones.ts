@@ -5,7 +5,7 @@ import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { cambiosDelFormulario, datosDeCorreccion } from '@/lib/correccion-accion'
-import { CODIGO_INTERNO_LARGO, FALTA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
+import { CODIGO_INTERNO_LARGO, FALTA_CODIGO_INTERNO, FALTA_CODIGO_INTERNO_DEL_AREA } from '@/lib/dominio/codigo-interno'
 import { compraComoLogistica, exigirSesion, puede } from '@/lib/sesion'
 import { precioEnTexto } from '@/lib/dominio/compra-materiales'
 import { PRECIO_DE_COMPRA } from '@/lib/precio-de-compra'
@@ -63,18 +63,28 @@ type FormularioDeCompra = {
  * insumos de los RQ), leído una sola vez. En la de los RQ el motivo y el
  * código interno salen de los RQ en la base, así que no se exigen aquí.
  */
-function leerFormularioDeCompra(formulario: FormData, delRequerimiento: boolean): { ok: true; datos: FormularioDeCompra } | { ok: false; error: string } {
+function leerFormularioDeCompra(
+  formulario: FormData,
+  delRequerimiento: boolean,
+  deArea = false,
+  registraProveedores = true,
+): { ok: true; datos: FormularioDeCompra } | { ok: false; error: string } {
   const cabecera = z
     .object({
       operacion_id: z.guid(),
-      proveedor_id: z.guid('Elige el proveedor del padrón. Si es nuevo, regístralo con «Nuevo».'),
+      // RR. HH. y Administración no dan de alta proveedores: el padrón lo llevan Logística y Contabilidad.
+      proveedor_id: z.guid(
+        !registraProveedores
+          ? 'Elige el proveedor del padrón. Si no está, pídele a Logística o a Contabilidad que lo registre.'
+          : 'Elige el proveedor del padrón. Si es nuevo, regístralo con «Nuevo».',
+      ),
       referencia: z.string().trim().max(100, 'La referencia del proveedor pasa de 100 caracteres.'),
       motivo: delRequerimiento
         ? z.string().trim().max(500).default('')
         : z
             .string()
             .trim()
-            .min(5, 'Cuenta por qué se compra sin requerimiento: Gerencia lo lee al aprobar.')
+            .min(5, deArea ? 'Cuenta para qué se compra: Gerencia lo lee al aprobar.' : 'Cuenta por qué se compra sin requerimiento: Gerencia lo lee al aprobar.')
             .max(500, 'El motivo pasa de 500 caracteres.'),
       fecha_estimada: z.iso.date().optional(),
       condicion: z.enum(['CONTADO', 'CREDITO']),
@@ -83,7 +93,7 @@ function leerFormularioDeCompra(formulario: FormData, delRequerimiento: boolean)
       con_factura: z.enum(['true', 'false'], { message: 'Indica si la compra viene con factura o sin factura.' }),
       codigo_interno: delRequerimiento
         ? z.string().trim().max(60).default('')
-        : z.string().trim().min(2, FALTA_CODIGO_INTERNO).max(60, CODIGO_INTERNO_LARGO),
+        : z.string().trim().min(2, deArea ? FALTA_CODIGO_INTERNO_DEL_AREA : FALTA_CODIGO_INTERNO).max(60, CODIGO_INTERNO_LARGO),
     })
     .safeParse({
       operacion_id: dato(formulario, 'operacion_id'),
@@ -176,7 +186,7 @@ export async function emitirCompraDirecta(_previo: unknown, formulario: FormData
 export async function emitirCompraDelArea(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'compras.directa_area')) return { ok: false, error: 'Tu puesto no emite órdenes de compra de su área.' }
-  const leido = leerFormularioDeCompra(formulario, false)
+  const leido = leerFormularioDeCompra(formulario, false, true, puede(perfil, 'proveedores.editar'))
   if (!leido.ok) return leido
   const d = leido.datos
 

@@ -15,6 +15,10 @@
  *   6. RR. HH. adjunta la boleta, descarga el PDF de la OC y marca «Recibido»
  *      con tres toques: queda recibida una vez, a su nombre.
  *   7. En el teléfono (390) nada se desliza de costado; Almacén no entra.
+ *   8. Lo que faltaba (migración 20261204800000): Administración no ve la OC de
+ *      RR. HH. en Órdenes de compra; el aviso del pago le llega a RR. HH. y la
+ *      lleva a su fila; y tras un rechazo en otra fila, «Recibido» deja el
+ *      cursor en la fila recibida.
  *
  * Capturas en CAPTURAS/oc-directa-del-area. Variables: BANCO_CLAVE, BASE
  * (http://localhost:3111), BANCO_CHROMIUM, CAPTURAS, BANCO_BASE (mw_demo) y el
@@ -157,6 +161,19 @@ try {
     await v.waitFor()
     comprobar(limpio(await v.innerText()).includes('Gerencia la aprueba, Tesorería la paga'), '[RR. HH.] la ventana dice el camino: Gerencia aprueba, Tesorería paga')
     comprobar((await v.locator('#ocd-codigo').inputValue().catch(() => '')) === 'OFICINA', '[RR. HH.] el código interno nace OFICINA')
+    comprobar(limpio(await v.innerText()).includes('pídele a Logística o a Contabilidad que lo registre'),
+      '[RR. HH.] sin permiso de proveedores, la ventana dice a quién pedir el proveedor que falta')
+    {
+      // Y lo dice donde se busca: escribió uno que no está.
+      await v.locator('#ocd-proveedor').click()
+      const caja = pagina.locator('input[type="search"]:focus')
+      await caja.waitFor({ timeout: 10000 })
+      await caja.fill('PROVEEDOR QUE NO EXISTE 999')
+      const lista = limpio(await pagina.locator('[role="listbox"]').last().innerText().catch(() => ''))
+      comprobar(lista.includes('pídele a Logística o a Contabilidad que lo registre'),
+        `[RR. HH.] al buscar uno que no está, la lista dice a quién pedirlo (${lista.slice(0, 160)})`)
+      await caja.press('Escape')
+    }
     await elegir(pagina, v.locator('#ocd-proveedor'), PROVEEDOR)
     await v.locator('#ocd-motivo').fill(MOTIVO_RRHH)
     await elegir(pagina, v.locator('[id^="ocd-mat-"]').first(), PAPEL)
@@ -391,6 +408,131 @@ try {
     comprobar(pagina.url().includes('/sin-permiso'), `[Almacén] no entra (${pagina.url()})`)
     await contexto.close()
   }
+  // ---------------------------------------------------------------- 8. Lo que faltaba (migración 20261204800000)
+  // Administración ya no ve la OC de RR. HH. en Órdenes de compra.
+  {
+    const { pagina, contexto } = await entrar('administracion')
+    await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+    const texto = limpio(await pagina.locator('main').innerText())
+    comprobar(!texto.includes(ocRrhh.numero) && !texto.includes(numeroConta),
+      `[Administración] en Órdenes de compra no ve las OC de RR. HH. (${ocRrhh.numero}) ni de Contabilidad (${numeroConta})`)
+    await contexto.close()
+  }
+
+  // Ni en el costeo del código OFICINA, donde sí ve la de su área.
+  {
+    const { pagina, contexto } = await entrar('administracion')
+    await pagina.goto(`${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: 'OFICINA', vista: 'costeo' })}`, { waitUntil: 'networkidle' })
+    const filas = await pagina.locator(`tr[data-compra="${ocRrhh.id}"], tr[data-compra="${ocConta}"]`).count()
+    comprobar(filas === 0, `[Administración] en Códigos internos › OFICINA no ve las OC de RR. HH. ni de Contabilidad (${filas} filas)`)
+    await contexto.close()
+  }
+
+  // Almacén no la espera: no sale en su Control de compras.
+  {
+    const { pagina, contexto } = await entrar('almacen')
+    await pagina.goto(`${BASE}/almacen/compras`, { waitUntil: 'networkidle' })
+    const texto = limpio(await pagina.locator('main').innerText())
+    comprobar(!texto.includes(ocRrhh.numero) && !texto.includes(numeroConta),
+      `[Almacén] en Control de compras no espera las OC de RR. HH. (${ocRrhh.numero}) ni de Contabilidad (${numeroConta})`)
+    await contexto.close()
+  }
+
+  // Tesorería paga la OC de RR. HH. (por la función, con su sesión): el aviso le llega
+  // a RR. HH. y la lleva a su fila.
+  {
+    await como('tesoreria')
+    const rutaVoucher = `${ocRrhh.id}/${crypto.randomUUID()}.pdf`
+    await consulta(
+      `insert into storage.objects (bucket_id, name, owner_id, metadata)
+       values ('pagos-compras', $1, $2, '{"mimetype": "application/pdf", "size": 2048}')`,
+      [rutaVoucher, ids[CUENTAS.tesoreria]],
+    )
+    const [{ id: caja }] = await consulta(`select id from cajas where moneda = 'PEN' and activa order by creado_en limit 1`)
+    const [{ total }] = await consulta(`select sum(cantidad * precio_unitario) as total from orden_compra_material_detalles where orden_compra_id = $1`, [ocRrhh.id])
+    await consulta(
+      `select public.registrar_pago_compra(gen_random_uuid(), $1, (now() at time zone 'America/Lima')::date, $2, true, 'OP-BANCO', 'B001-120', $3, $4, null)`,
+      [ocRrhh.id, total, rutaVoucher, caja],
+    )
+    await como(null)
+    const pagos = await consulta(
+      `select u.correo, n.ruta from notificaciones n join usuarios u on u.id = n.usuario_id
+        where n.origen_id = $1 and n.titulo like 'OC pagada:%'`,
+      [ocRrhh.id],
+    )
+    comprobar(pagos.length === 1 && pagos[0].correo === CUENTAS.rrhh && pagos[0].ruta === `/compras/mi-area#oc-${ocRrhh.id}`,
+      `[RR. HH.] el aviso «OC pagada» le llega a RR. HH., no a Logística, con el ancla de su fila (${JSON.stringify(pagos)})`)
+
+    const { pagina, contexto } = await entrar('rrhh')
+    await pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+    await pagina.getByRole('button', { name: /^Avisos/ }).first().click()
+    const aviso = pagina.locator('#panel-avisos li', { hasText: `OC pagada: ${ocRrhh.numero}` }).locator('button').first()
+    await aviso.waitFor({ timeout: 10000 }).catch(() => {})
+    await aviso.click().catch(() => {})
+    await pagina.waitForURL((u) => u.pathname === '/compras/mi-area', { timeout: 20000 }).catch(() => {})
+    await pagina.waitForLoadState('networkidle')
+    await pagina.locator(`[id="oc-${ocRrhh.id}"]`).waitFor({ timeout: 20000 }).catch(() => {})
+    await pagina.waitForTimeout(800)
+    const llego = await pagina.evaluate((id) => {
+      const fila = document.getElementById(`oc-${id}`)
+      if (!fila) return { hash: location.hash, fila: false }
+      const r = fila.getBoundingClientRect()
+      return { hash: location.hash, fila: true, aLaVista: r.top >= 0 && r.top < innerHeight }
+    }, ocRrhh.id)
+    comprobar(llego.fila && llego.aLaVista && llego.hash === `#oc-${ocRrhh.id}`,
+      `[RR. HH.] el aviso abre «Mis órdenes de compra» en la fila de la OC pagada (${JSON.stringify(llego)})`)
+    await captura(pagina, 'rrhh-aviso-en-su-fila-1440.png')
+    await contexto.close()
+  }
+
+  // El cursor tras «Recibido»: una fila rechazada antes no se lleva el cursor de la siguiente.
+  {
+    const nuevas = []
+    for (const n of [1, 2]) {
+      await como('rrhh')
+      const [{ id }] = await consulta(
+        `select public.emitir_compra_del_area(gen_random_uuid(), $1, $2, $3, $4::jsonb, null, 'CONTADO', 0, 'PEN', false, 'OFICINA') as id`,
+        [proveedor, `COT-CUR-${SUFIJO}-${n}`, `Útiles para el cursor ${n} (${SUFIJO})`, JSON.stringify([{ material_id: papel, cantidad: 2, precio: 5 }])],
+      )
+      await como('gerencia')
+      await consulta(`select public.aprobar_compra($1)`, [id])
+      await como(null)
+      const [{ numero }] = await consulta(`select numero from ordenes_compra_materiales where id = $1`, [id])
+      nuevas.push({ id, numero })
+    }
+    const [a, b] = nuevas
+    const { pagina, contexto } = await entrar('rrhh')
+    await pagina.goto(`${BASE}/compras/mi-area`, { waitUntil: 'networkidle' })
+    // Gerencia anula la A mientras RR. HH. tiene la pantalla abierta.
+    await como('gerencia')
+    await consulta(`select public.anular_orden_compra($1, 'Se compró por otro lado')`, [a.id])
+    await como(null)
+    const v = pagina.locator(VENTANA)
+    await pagina.getByRole('button', { name: `Marcar recibida la ${a.numero}` }).click()
+    await v.waitFor()
+    await v.getByRole('button', { name: 'Sí, ya llegó' }).click()
+    const rechazo = await hasta(() => v.locator('[role="alert"]').innerText().catch(() => ''), (t) => limpio(t) !== '', 15000)
+    comprobar(limpio(rechazo) !== '', `[RR. HH.] la OC anulada no se marca «Recibido» y lo dice (${limpio(rechazo).slice(0, 160)})`)
+    await v.getByRole('button', { name: 'Cancelar' }).click()
+    await v.waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
+    await pagina.getByRole('button', { name: `Marcar recibida la ${b.numero}` }).click()
+    await v.waitFor()
+    await v.getByRole('button', { name: 'Sí, ya llegó' }).click()
+    await hasta(
+      async () => (await consulta(`select recibida_en from ordenes_compra_materiales where id = $1`, [b.id]))[0],
+      (f) => f?.recibida_en !== null,
+    )
+    await pagina.locator(`tr[data-compra="${b.numero}"]`).getByText('Recibida · falta el pago').waitFor({ timeout: 20000 }).catch(() => {})
+    await pagina.waitForTimeout(2500)
+    const foco = await pagina.evaluate(() => {
+      const el = document.activeElement
+      return { etiqueta: el?.tagName, nombre: el?.getAttribute('aria-label') ?? el?.textContent?.trim().slice(0, 80), fila: el?.closest('tr')?.getAttribute('data-compra') ?? null }
+    })
+    comprobar(foco.fila === b.numero && foco.etiqueta === 'BUTTON',
+      `[RR. HH.] tras «Recibido» el cursor queda en la fila de la ${b.numero}, no en el principio de la página (${JSON.stringify(foco)})`)
+    await contexto.close()
+  }
+
   comprobar(errores.length === 0, `sin errores de consola (${errores.join(' | ')})`)
 } finally {
   await navegador.close()

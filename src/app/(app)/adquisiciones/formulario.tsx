@@ -551,7 +551,7 @@ function Formulario({
         etiqueta="Proveedor o emisor"
         htmlFor="adq-proveedor"
         requerido
-        ayuda={elegida?.proveedor ? `El de la ${elegida.oc}, a la que Logística anexó la factura.` : undefined}
+        ayuda={elegida?.proveedor ? `El de la ${elegida.oc}, a la que ${elegida.anexa} anexó la factura.` : undefined}
       >
         <Entrada
           id="adq-proveedor"
@@ -833,7 +833,7 @@ function Formulario({
           accept={ACEPTA_PDF}
           hastaMb={10}
           disabled={enviando}
-          aviso={avisoArchivo.pdf ?? (faltaPdf ? 'Falta el PDF: adjúntalo o elige la factura que anexó Logística' : errorPdf)}
+          aviso={avisoArchivo.pdf ?? (faltaPdf ? 'Falta el PDF: adjúntalo o elige la factura anexada a la OC' : errorPdf)}
           estado={leyendo.pdf}
           onChange={(e) => void elegirArchivo('pdf', e.target.files?.[0], ACEPTA_PDF, 10)}
         />
