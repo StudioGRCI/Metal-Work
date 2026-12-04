@@ -158,3 +158,87 @@ export async function quitarEtapa(_previo: unknown, formulario: FormData): Promi
   repintar()
   return { ok: true, mensaje: 'Etapa quitada.' }
 }
+
+/** Una etapa en la vista previa de «Ampliar plazo», como la devuelve `ampliar_plazo_de_etapa`. */
+export type EtapaQueSeCorre = {
+  /** Vacío en la fila CODIGO. */
+  etapa_id: string
+  nombre: string
+  area: string | null
+  /**
+   * AMPLIADA: la que crece. SE_CORRE: no empezó, se corre entera. SOLO_FIN: ya
+   * empezó (ella o una actividad), corre su fecha comprometida. SIN_CAMBIO: no
+   * se mueve (empezó y no tiene fecha comprometida). SIN_DIAS: la fecha nueva
+   * no suma días de taller. CODIGO: la última fila, dónde termina el código
+   * antes y después.
+   */
+  como: 'AMPLIADA' | 'SE_CORRE' | 'SOLO_FIN' | 'SIN_CAMBIO' | 'SIN_DIAS' | 'CODIGO'
+  inicio_antes: string | null
+  inicio_despues: string | null
+  fin_antes: string | null
+  fin_despues: string | null
+  actividades: number
+}
+
+const AMPLIACION = z
+  .object({
+    id: z.guid(),
+    fin_visto: z.iso.date(),
+    como: z.enum(['dias', 'fecha']),
+    dias: z.preprocess((v) => (v === '' || v === null ? null : Number(v)), z.number().int().min(1).max(250).nullable()),
+    nuevo_fin: FECHA,
+    motivo: z.string().trim().max(300).nullable(),
+    confirmar: z.enum(['1', '0']),
+  })
+  .refine((d) => (d.como === 'dias' ? d.dias !== null : d.nuevo_fin !== null), { path: ['como'] })
+
+/**
+ * «Ampliar plazo» (migración 20261204620000): primero la vista previa, que no
+ * cambia nada; con `confirmar` la base amplía la etapa y corre las áreas que
+ * empiezan cuando ella terminaba o después, los mismos días hábiles, con sus
+ * actividades. Lleva la fecha que la persona vio (`fin_visto`): si otra
+ * persona la movió entretanto, o el mismo envío llega dos veces, la base lo
+ * rechaza en vez de ampliar otra vez.
+ */
+export async function ampliarPlazo(_previo: unknown, formulario: FormData): Promise<ResultadoAccion<EtapaQueSeCorre[]>> {
+  const perfil = await exigirSesion()
+  if (!editaComoRrhh(perfil, 'rrhh.tiempos_entrega_asignar')) return { ok: false, error: 'Solo Recursos Humanos amplía el plazo de un área.' }
+  const datos = AMPLIACION.safeParse({
+    id: formulario.get('id'),
+    fin_visto: formulario.get('fin_visto'),
+    como: formulario.get('como'),
+    dias: formulario.get('dias'),
+    nuevo_fin: formulario.get('nuevo_fin'),
+    motivo: opcional(formulario.get('motivo')),
+    confirmar: formulario.get('confirmar'),
+  })
+  if (!datos.success) {
+    const campo = datos.error.issues[0]?.path[0]
+    return {
+      ok: false,
+      error:
+        campo === 'dias' || (campo === 'como' && formulario.get('como') === 'dias')
+          ? 'Escribe cuántos días hábiles más, de 1 a 250.'
+          : campo === 'nuevo_fin' || campo === 'como'
+            ? 'Elige la nueva fecha comprometida.'
+            : campo === 'motivo'
+              ? 'El motivo puede tener hasta 300 letras.'
+              : NO_SE_RECONOCE,
+    }
+  }
+  const { id, fin_visto, como, dias, nuevo_fin, motivo, confirmar } = datos.data
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ampliar_plazo_de_etapa', {
+    p_etapa: id,
+    p_nuevo_fin: (como === 'fecha' ? nuevo_fin : null) as string,
+    p_dias: (como === 'dias' ? dias : null) as number,
+    p_motivo: motivo as string,
+    p_fin_visto: fin_visto,
+    p_confirmar: confirmar === '1',
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  const filas = (data ?? []) as EtapaQueSeCorre[]
+  if (filas.length === 0) return { ok: false, error: NO_SE_RECONOCE }
+  if (confirmar === '1') repintar()
+  return { ok: true, datos: filas }
+}

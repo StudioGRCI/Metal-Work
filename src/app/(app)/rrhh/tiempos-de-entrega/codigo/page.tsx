@@ -30,6 +30,7 @@ import { RUTA_TIEMPOS, SEMAFORO_DE_CODIGO, comoTermino, plazoEnPalabras } from '
 import { fecha, fechaHora, hoyLima } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
+import { AmpliarPlazoDeEtapa } from '../ampliar-plazo'
 import { AsignarResponsable } from '../asignar-responsable'
 import {
   CorregirEtapaDelCodigo,
@@ -130,7 +131,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
         <Tarjeta>
           <TarjetaCabecera
             titulo="Etapas de la unidad"
-            ayuda="Las arma Recursos Humanos, una por área, con su fecha comprometida, y la puede mover con su motivo: la etapa dice de cuál a cuál se movió y guarda el historial. El supervisor de cada área arma dentro su cronograma de actividades y marca cuándo empezó y terminó cada una, y el avance sale de su reporte diario. Recursos Humanos pone también a la persona que lleva cada una."
+            ayuda="Las arma Recursos Humanos, una por área, con su fecha comprometida, y la puede mover con su motivo: la etapa dice de cuál a cuál se movió y guarda el historial. Con «Ampliar plazo» le da más días a un área, y las que empiezan cuando ella terminaba se corren solas los mismos días hábiles. El supervisor de cada área arma dentro su cronograma de actividades y marca cuándo empezó y terminó cada una, y el avance sale de su reporte diario. Recursos Humanos pone también a la persona que lleva cada una."
           />
           <TarjetaCuerpo className="space-y-3">
             <LineaDeLoQuePaso />
@@ -153,7 +154,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
                 opciones={asigna ? opciones : null}
                 primeras={primeras}
                 cambios={cambios}
-                arma={asigna ? { codigo, areas } : null}
+                arma={asigna ? { codigo, areas, entrega: resumen?.fecha_entrega ?? null } : null}
                 cronograma={cronograma}
               />
             )}
@@ -188,7 +189,7 @@ type PropsDeLista = {
   /** Cada fecha que se movió, con su motivo, por etapa. */
   cambios: Map<string, CambioDeFechaDeEtapa[]>
   /** Con qué arma las etapas Recursos Humanos; `null` para quien consulta. */
-  arma: { codigo: string; areas: AreaParaEtapa[] } | null
+  arma: { codigo: string; areas: AreaParaEtapa[]; entrega: string | null } | null
   /** El cronograma de cada área: los días de taller y los planos de cada actividad; `null` si no se pudo leer. */
   cronograma?: { dias: string[]; planosDe: Map<string, PlanoDeActividad[]> } | null
 }
@@ -252,7 +253,7 @@ function FilaDeEtapa({
     ? comoTermino(e.fin_plan, e.fin_real)
     : { etiqueta: plazoEnPalabras(e.semaforo, e.dias_habiles, { fechaPlan: e.fin_plan, hoy }), tono: SEMAFORO_DE_CODIGO[e.semaforo].tono }
   return (
-    <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between" data-etapa={e.nombre} data-semaforo={e.semaforo}>
+    <div className="flex flex-col gap-3 p-3 xl:flex-row xl:items-start xl:justify-between" data-etapa={e.nombre} data-semaforo={e.semaforo}>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular text-xs text-texto-suave">{numero}</span>
@@ -309,7 +310,9 @@ function FilaDeEtapa({
         )}
       </div>
       {((opciones && !e.fin_real) || (arma && !sub && lugar)) && (
-        <AccionesDeFila>
+        // Hasta 1279 px los botones van debajo de los datos: al lado dejaban la
+        // columna de la etapa en una palabra por renglón (auditoría de diseño).
+        <AccionesDeFila className="md:justify-start xl:justify-end">
           {arma && !sub && !e.fin_real && (
             <CorregirEtapaDelCodigo
               codigo={arma.codigo}
@@ -317,6 +320,7 @@ function FilaDeEtapa({
               etapa={{ id: e.id, nombre: e.nombre, area_id: e.area_id, area: e.area, inicio_plan: e.inicio_plan, fin_plan: e.fin_plan }}
             />
           )}
+          {arma && !sub && !e.fin_real && e.fin_plan && <AmpliarPlazoDeEtapa etapa={{ id: e.id, nombre: e.nombre, fin_plan: e.fin_plan, entrega: arma.entrega }} />}
           {opciones && !e.fin_real && (
             <AsignarResponsable
               etapa={{ id: e.id, nombre: e.nombre }}
@@ -327,7 +331,7 @@ function FilaDeEtapa({
           {arma && !sub && lugar && <MoverEtapaDelCodigo id={e.id} nombre={e.nombre} primera={lugar.primera} ultima={lugar.ultima} />}
           {arma && !sub && lugar && !lugar.conSubetapas && <QuitarEtapaDelCodigo id={e.id} nombre={e.nombre} />}
           {arma && !sub && lugar?.conSubetapas && !e.fin_real && (
-            <p className="order-last basis-full text-xs text-texto-suave md:text-right" data-sin-quitar>
+            <p className="order-last w-0 min-w-full basis-full text-pretty text-xs text-texto-suave xl:text-right" data-sin-quitar>
               Para quitarla, su supervisor quita antes las actividades de su cronograma.
             </p>
           )}
