@@ -2256,10 +2256,10 @@ export type Database = {
           motivo: string
           antes: Json
           despues: Json
-          justificante_ruta: string
-          justificante_nombre: string
-          justificante_mime: string
-          justificante_tamano: number
+          justificante_ruta: string | null
+          justificante_nombre: string | null
+          justificante_mime: string | null
+          justificante_tamano: number | null
           corregido_por: string
           corregido_en: string
           actualizado_en: string
@@ -2273,10 +2273,10 @@ export type Database = {
           motivo: string
           antes: Json
           despues: Json
-          justificante_ruta: string
-          justificante_nombre: string
-          justificante_mime: string
-          justificante_tamano: number
+          justificante_ruta?: string | null
+          justificante_nombre?: string | null
+          justificante_mime?: string | null
+          justificante_tamano?: number | null
           corregido_por: string
           corregido_en?: string
           actualizado_en?: string
@@ -2290,10 +2290,10 @@ export type Database = {
           motivo?: string
           antes?: Json
           despues?: Json
-          justificante_ruta?: string
-          justificante_nombre?: string
-          justificante_mime?: string
-          justificante_tamano?: number
+          justificante_ruta?: string | null
+          justificante_nombre?: string | null
+          justificante_mime?: string | null
+          justificante_tamano?: number | null
           corregido_por?: string
           corregido_en?: string
           actualizado_en?: string
@@ -18239,6 +18239,18 @@ export type Database = {
         }
         Returns: boolean
       }
+      factura_de_la_compra_en_contabilidad: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: string
+      }
+      factura_de_la_compra_en_contabilidad_sin_permiso: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: string
+      }
       factura_del_anexo: {
         Args: {
           p_documento: string | null
@@ -19128,6 +19140,14 @@ export type Database = {
       limite_por_vencer: {
         Args: Record<PropertyKey, never>
         Returns: string
+      }
+      lineas_de_la_compra_que_entraron: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: {
+          detalle_id: string | null
+        }[]
       }
       llegado_de_la_linea_de_compra: {
         Args: {

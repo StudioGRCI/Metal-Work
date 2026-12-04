@@ -373,7 +373,8 @@ try {
     await v.locator('[id^="corregir-precio-"]').first().waitFor({ timeout: 30000 })
     await v.locator('[id^="corregir-precio-"]').first().fill('95.50')
     await v.locator('[id^="correccion-motivo-"]').fill('El proveedor confirmó 95.50 por plancha en su factura')
-    await v.locator('[id^="correccion-justificante-"]').setInputFiles(justificante)
+    // La OC se corrige con su motivo, sin justificante (Logística, 2026-12-04).
+    comprobar((await v.locator('[id^="correccion-justificante-"]').count()) === 0, 'la OC no pide justificante: basta el motivo')
     await v.getByRole('button', { name: 'Corregir', exact: true }).click()
     const alerta = await terminarVentana(pagina)
     const precio = await uno('select precio_unitario::float as p from public.orden_compra_material_detalles where orden_compra_id = $1', [oc[0].id])
@@ -382,6 +383,7 @@ try {
     const fila = pagina.locator('tr', { hasText: oc[0].numero })
     await fila.getByText('Corregido una vez').click()
     comprobar((await fila.getByText(/Precio sin IGV de Plancha LAC 2 mm QA .*: S\/ 100\.00 → S\/ 95\.50/).count()) === 1, 'el historial de la OC dice el precio de antes y el de ahora')
+    comprobar((await fila.getByText(/^Justificante:/).count()) === 0, 'y no nombra un justificante que no hay')
     await contexto.close()
   }
 

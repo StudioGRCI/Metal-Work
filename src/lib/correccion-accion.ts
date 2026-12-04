@@ -3,7 +3,7 @@ import { z } from 'zod'
 /**
  * Lo que toda acción de corrección recibe del formulario además de sus cambios:
  * el id de la corrección (lo decide el navegador, así un reintento no anota dos
- * veces), el motivo y la ruta del justificante ya subido. La base vuelve a
+ * veces), el motivo y la ruta del justificante ya subido (la OC no lo lleva). La base vuelve a
  * comprobar todo; esto solo evita llamarla con datos que seguro rechaza.
  */
 const ESQUEMA = z.object({
@@ -17,6 +17,8 @@ const ESQUEMA = z.object({
   justificante_nombre: z.string().trim().min(1).max(200),
 })
 
+const SIN_JUSTIFICANTE = ESQUEMA.pick({ correccion_id: true, motivo: true })
+
 export type DatosDeCorreccion = z.infer<typeof ESQUEMA>
 
 function dato(formulario: FormData, nombre: string) {
@@ -24,7 +26,18 @@ function dato(formulario: FormData, nombre: string) {
   return typeof valor === 'string' ? valor : ''
 }
 
-export function datosDeCorreccion(formulario: FormData): { ok: true; datos: DatosDeCorreccion } | { ok: false; error: string } {
+export function datosDeCorreccion(
+  formulario: FormData,
+  { conJustificante = true }: { conJustificante?: boolean } = {},
+): { ok: true; datos: DatosDeCorreccion } | { ok: false; error: string } {
+  // La OC se corrige con su motivo (Logística, 2026-12-04): la ruta va vacía y la base la toma como «sin justificante».
+  // Si llega una (una pestaña de antes del despliegue que sí lo subió), se anota como siempre y no queda suelto.
+  if (!conJustificante && !dato(formulario, 'justificante_ruta')) {
+    const r = SIN_JUSTIFICANTE.safeParse({ correccion_id: dato(formulario, 'correccion_id'), motivo: dato(formulario, 'motivo') })
+    return r.success
+      ? { ok: true, datos: { ...r.data, justificante_ruta: '', justificante_nombre: '' } }
+      : { ok: false, error: r.error.issues[0]?.message ?? 'Revisa la corrección.' }
+  }
   const r = ESQUEMA.safeParse({
     correccion_id: dato(formulario, 'correccion_id'),
     motivo: dato(formulario, 'motivo'),

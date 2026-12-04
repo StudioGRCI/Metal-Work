@@ -231,6 +231,56 @@ select test.afirmar((select d.precio_unitario = 95.5 from public.orden_compra_ma
   'la OC sigue con el precio del primer envío y una sola corrección');
 reset role;
 
+-- Desde la 20261204100000 la OC se corrige con su motivo, sin justificante (lo
+-- pidió Logística el 2026-12-04): la pantalla manda la ruta vacía. El RQ y la
+-- factura lo siguen pidiendo.
+select set_config('prueba.c3b', gen_random_uuid()::text, true);
+select set_config('prueba.linea_oc1', (select id from public.orden_compra_material_detalles
+                                        where orden_compra_id = current_setting('prueba.oc1')::uuid)::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.corregir_orden_compra(current_setting('prueba.c3b')::uuid, current_setting('prueba.oc1')::uuid,
+  'El proveedor confirmó 97.00 por plancha por teléfono', '', '',
+  format('{"lineas": [{"detalle_id": "%s", "precio_unitario": 97}]}', current_setting('prueba.linea_oc1'))::jsonb);
+select test.afirmar((select d.precio_unitario = 97 from public.orden_compra_material_detalles d
+                      where d.id = current_setting('prueba.linea_oc1')::uuid)
+                    and exists (select 1 from public.correcciones c
+                                 where c.id = current_setting('prueba.c3b')::uuid and c.documento = 'ORDEN_COMPRA'
+                                   and c.motivo = 'El proveedor confirmó 97.00 por plancha por teléfono'
+                                   and c.corregido_por = public.usuario_actual()
+                                   and c.justificante_ruta is null and c.justificante_nombre is null
+                                   and c.justificante_mime is null and c.justificante_tamano is null),
+  'Logística corrige la OC solo con el motivo: queda en su historial, con quién, sin justificante');
+-- La respuesta se perdió y la pantalla lo vuelve a mandar igual: es el mismo envío.
+select public.corregir_orden_compra(current_setting('prueba.c3b')::uuid, current_setting('prueba.oc1')::uuid,
+  'El proveedor confirmó 97.00 por plancha por teléfono', '', '',
+  format('{"lineas": [{"detalle_id": "%s", "precio_unitario": 97}]}', current_setting('prueba.linea_oc1'))::jsonb);
+select test.afirmar((select count(*) from public.correcciones where documento_id = current_setting('prueba.oc1')::uuid) = 2,
+  'el mismo envío sin justificante, repetido, se reconoce y no anota dos veces');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor confirmó 98.00 por plancha por teléfono', '', '',
+  '{"lineas": [{"detalle_id": "%s", "precio_unitario": 98}]}'::jsonb)$q$,
+  current_setting('prueba.c3b'), current_setting('prueba.oc1'), current_setting('prueba.linea_oc1')),
+  'con el mismo id y otro motivo, sin justificante, no se da por registrada', 'ya quedó registrada la primera vez que la enviaste');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'Error', '', '',
+  '{"lineas": [{"detalle_id": "%s", "precio_unitario": 99}]}'::jsonb)$q$,
+  gen_random_uuid(), current_setting('prueba.oc1'), current_setting('prueba.linea_oc1')),
+  'sin justificante, el motivo sigue siendo obligatorio', 'por qué se corrige');
+-- Y vuelve al precio de su factura, que es con el que sigue el check.
+select public.corregir_orden_compra(gen_random_uuid(), current_setting('prueba.oc1')::uuid,
+  'El proveedor volvió a 95.50 por plancha en su factura', '', '',
+  format('{"lineas": [{"detalle_id": "%s", "precio_unitario": 95.5}]}', current_setting('prueba.linea_oc1'))::jsonb);
+reset role;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.corregir_requerimiento('%s', '%s', 'El plano final pide dos planchas', '', '',
+  '{"lineas": [{"item": 1, "cantidad": 2}]}'::jsonb)$q$, gen_random_uuid(), current_setting('prueba.rq')),
+  'el RQ sigue pidiendo su justificante', 'Adjunta el justificante');
+reset role;
+select test.debe_fallar(format($q$insert into public.correcciones (id, documento, documento_id, numero, motivo, antes, despues, corregido_por)
+  values (gen_random_uuid(), 'REQUERIMIENTO', '%s', 'RQ 382', 'Una corrección sin justificante', '{}', '{"x": 1}', '%s')$q$,
+  current_setting('prueba.rq'), current_setting('prueba.comprador')),
+  'ni por fuera de la función: solo la OC queda sin justificante', 'correcciones_justificante_completo');
+
 -- Lo que entró al almacén queda en el kardex: la línea ya no se corrige.
 update public.ordenes_compra_materiales set entregado_almacen_en = now() where id = current_setting('prueba.oc2')::uuid;
 insert into public.movimientos_materiales (id, tipo, cantidad, documento_referencia, registrado_por, material_id, orden_compra_detalle_id,

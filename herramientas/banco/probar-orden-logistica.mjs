@@ -117,7 +117,7 @@ const leerFilas = (pagina) =>
         ? mandos.reduce((suma, m) => suma + m.getBoundingClientRect().width, 0) + 8 * (mandos.length - 1) <= acciones.getBoundingClientRect().width
         : true
       const montos = [...tr.querySelectorAll('td, td *')].filter(
-        (el) => visible(el) && el.children.length === 0 && /sin IGV$/.test(el.textContent.trim()),
+        (el) => visible(el) && el.children.length === 0 && /(sin IGV|total)$/.test(el.textContent.trim()),
       ).length
       const textoMandos = mandos.map((m) => m.textContent.replace(/\s+/g, ' ').trim())
       const ultimo = mandos.at(-1)
@@ -251,11 +251,11 @@ try {
         comprobar(apilados.length === 0, `${caso.nombre} 390: ninguna fila con sus botones uno debajo del otro (${apilados.map((f) => f.texto).join(' | ')})`)
         await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\//g, '_')}-390.png`), fullPage: true })
       }
-      // En el monitor el monto va en su columna, bajo «Monto sin IGV»; en la
-      // ficha, con su «sin IGV» al lado.
+      // En el monitor el monto va en su columna, bajo «Monto total» (OC) o «Monto
+      // sin IGV» (OS); en la ficha, con su «total» o su «sin IGV» al lado.
       if (caso.monto && w < 768) {
         const mal = t.filas.filter((f) => f.mandos.length > 0 && f.montos !== 1)
-        comprobar(mal.length === 0, `${caso.nombre} ${w}: el monto «sin IGV» sale una vez por fila (${mal.map((f) => `${f.texto}: ${f.montos}`).join(' | ')})`)
+        comprobar(mal.length === 0, `${caso.nombre} ${w}: el monto sale una vez por fila (${mal.map((f) => `${f.texto}: ${f.montos}`).join(' | ')})`)
       }
       if (caso.anular) {
         const conAnular = conMandos.filter((f) => f.mandos.some((m) => /Anular/.test(m)))

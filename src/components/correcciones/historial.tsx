@@ -33,7 +33,7 @@ export function HistorialDeCorrecciones({ correcciones }: { correcciones: Correc
                 ))}
               </ul>
             )}
-            {c.justificante.url ? (
+            {c.justificante === null ? null : c.justificante.url ? (
               <a
                 href={c.justificante.url}
                 target="_blank"

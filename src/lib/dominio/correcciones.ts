@@ -1,6 +1,7 @@
 /**
  * Todo se corrige con su justificante (DKS, 15/10): el requerimiento, la orden
- * de compra y la factura de compra registrada. La base guarda cada corrección
+ * de compra y la factura de compra registrada. La OC, desde el 2026-12-04, solo
+ * con su motivo (migración 20261204100000). La base guarda cada corrección
  * con lo que decía antes y lo que dice después (migración 20261016602000);
  * aquí se traduce esa diferencia a frases que se leen de un vistazo.
  *

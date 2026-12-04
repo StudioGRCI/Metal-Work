@@ -30,6 +30,7 @@
  * CAPTURAS, BANCO_BASE, y el correo de cada cuenta si no es
  * `<puesto>.local@metalwork.test` (LOGISTICA=…, GERENCIA=…).
  */
+import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
@@ -345,11 +346,8 @@ try {
       }
       await captura(v, 'corregir-1440.png')
       await v.locator(`[id^="correccion-motivo-"]`).fill('El proveedor cotizó el perno con IGV: va como en su proforma.')
-      await v.locator(`[id^="correccion-justificante-"]`).setInputFiles({
-        name: `proforma-${SUFIJO}.pdf`,
-        mimeType: 'application/pdf',
-        buffer: Buffer.from(`%PDF-1.4\n% ${SUFIJO}\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n`),
-      })
+      // La OC se corrige con su motivo, sin justificante (Logística, 2026-12-04).
+      comprobar((await v.locator(`[id^="correccion-justificante-"]`).count()) === 0, '[Corregir] la OC no pide justificante: basta el motivo')
       await v.getByRole('button', { name: 'Corregir', exact: true }).click()
       const pe = await hasta(
         async () => (await lineasDe(oc.id)).find((l) => l.descripcion === PERNO),
@@ -367,33 +365,142 @@ try {
       await v.waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
     }
 
-    // La OC que ya llegó al almacén con precios escritos con IGV no se pasa a «sin factura»: lo
-    // recibido quedó en el kardex con su precio sin IGV. La base lo rechaza (check 543, con su
-    // ingreso de verdad); aquí se mira que la ventana no lo ofrezca. La llegada se marca a mano y
-    // sin disparadores, y se deshace: recoger, dejar y validar el ingreso no es lo que se prueba.
-    const llegada = async (valor) => {
+    // La OC que ya llegó al almacén con precios escritos con IGV sí pasa a «sin factura» si el
+    // proveedor entrega boleta: la base pone lo que entró a lo que se paga con IGV, también en el
+    // kardex (check 543, con su ingreso, su despacho y su devolución de verdad). Aquí se mira que la
+    // ventana lo ofrezca, trabe la línea que entró, diga con qué precio queda y no toque la otra.
+    // El ingreso de la plancha se pone a mano y sin disparadores, y se quita al terminar.
+    const ingreso = randomUUID()
+    const recibir = async (entra) => {
       await consulta('begin')
       await consulta(`set local session_replication_role = replica`)
-      await consulta(`update ordenes_compra_materiales set entregado_almacen_en = ${valor} where id = $1`, [oc.id])
+      if (entra) {
+        await consulta(
+          `insert into movimientos_materiales (id, tipo, cantidad, registrado_por, material_id, origen, documento_referencia,
+                                              precio_unitario, moneda, orden_compra_detalle_id)
+           select $2, 'INGRESO', d.cantidad, c.creado_por, d.material_id, 'COMPRA', 'GR-PRUEBA-IGV', d.precio_unitario, 'PEN', d.id
+             from orden_compra_material_detalles d join ordenes_compra_materiales c on c.id = d.orden_compra_id
+             join materiales m on m.id = d.material_id
+            where d.orden_compra_id = $1 and m.descripcion = $3`,
+          [oc.id, ingreso, PLANCHA],
+        )
+        await consulta(`update ordenes_compra_materiales set entregado_almacen_en = now() where id = $1`, [oc.id])
+      } else {
+        await consulta(`delete from movimientos_materiales where id = $1`, [ingreso])
+        await consulta(`update ordenes_compra_materiales set entregado_almacen_en = null where id = $1`, [oc.id])
+      }
       await consulta('commit')
     }
-    await llegada('now()')
+    await recibir(true)
     try {
-      const v = pagina.locator(VENTANA)
-      await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
-      await pagina.locator(`button[aria-label="Corregir la compra ${oc.numero}"]:visible`).first().click()
-      await v.waitFor()
-      await v.locator('[id^="corregir-precio-"]').first().waitFor({ timeout: 20000 })
-      const comprobante = v.locator('[id^="corregir-factura-"]')
+      const aviso = /Sin factura el IGV es costo: lo que ya entró al almacén queda con su precio con IGV como precio final, y eso se paga igual\./
+      const nota = /Entró al almacén: queda en S\/ 25\.00, precio final, también en el kardex\./
+      const mirar = async (pagina, archivo) => {
+        const v = pagina.locator(VENTANA)
+        await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+        await pagina.locator(`button[aria-label="Corregir la compra ${oc.numero}"]:visible`).first().click()
+        await v.waitFor()
+        await v.locator('[id^="corregir-precio-"]').first().waitFor({ timeout: 20000 })
+        const comprobante = v.locator('[id^="corregir-factura-"]')
+        const habilitado = !(await comprobante.isDisabled())
+        // Antes de cambiar el comprobante, la línea que entró ya está trabada y lo dice.
+        const trabada = v.getByText('Entró al almacén: su cantidad y su precio quedaron en el kardex y no se corrigen aquí.')
+        const yaTrabada = (await trabada.count()) === 1
+        await comprobante.selectOption('false')
+        const seAnuncia = await v.getByRole('status').filter({ hasText: aviso }).waitFor({ timeout: 10000 }).then(() => true, () => false)
+        const dice = await v.getByText(nota).waitFor({ timeout: 10000 }).then(() => true, () => false)
+        const precios = v.locator('[id^="corregir-precio-"]')
+        const deshabilitados = await precios.evaluateAll((xs) => xs.map((x) => x.disabled))
+        await captura(v, archivo).catch(() => {})
+        return { habilitado, yaTrabada, seAnuncia, dice, deshabilitados }
+      }
+      const r = await mirar(pagina, 'corregir-a-boleta-1440.png')
       comprobar(
-        (await comprobante.isDisabled()) && (await comprobante.inputValue()) === 'true' &&
-          (await v.getByText('Ya llegó al almacén con precios con IGV: sigue con factura.').isVisible()),
-        '[Corregir] la OC que ya llegó al almacén con precios con IGV no ofrece pasar a «sin factura», y dice por qué a la vista',
+        r.habilitado && r.yaTrabada && r.seAnuncia && r.dice && r.deshabilitados.filter(Boolean).length === 1 && r.deshabilitados.length === 2,
+        `[Corregir] la OC con la plancha ya en el almacén pasa a boleta: la plancha queda trabada y dice «queda en S/ 25.00, precio final», el perno se sigue corrigiendo, y el aviso se anuncia (${JSON.stringify(r)})`,
       )
       await pagina.keyboard.press('Escape')
-      await v.waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
+      await pagina.locator(VENTANA).waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
+      // Lo mismo en el teléfono: se lee entero y nada se sale de costado.
+      const telefono = await entrar('logistica', TELEFONO)
+      const rt = await mirar(telefono.pagina, 'corregir-a-boleta-390.png')
+      comprobar(rt.seAnuncia && rt.dice, `[Corregir] en el teléfono, el aviso de la boleta y el precio que le queda a la plancha se leen (${JSON.stringify(rt)})`)
+      await sinDesborde(telefono.pagina, '[Corregir a boleta] teléfono')
+      await telefono.contexto.close()
+      // No se envió nada: la plancha sigue con su precio con IGV y su ingreso con el sin IGV.
+      const [sigue] = await consulta(
+        `select d.precio_con_igv::text as con, m.precio_unitario::text as kardex
+           from orden_compra_material_detalles d join movimientos_materiales m on m.orden_compra_detalle_id = d.id
+          where m.id = $1`,
+        [ingreso],
+      )
+      comprobar(Number(sigue?.con) === 25 && sigue?.kardex === '21.1864406780', `[Corregir] cerrar sin enviar no cambia nada (${JSON.stringify(sigue)})`)
+
+      // Con la factura ya registrada por Contabilidad (con su propio PDF, sin anexo en la OC), la
+      // OC no pasa a boleta: la base lo rechaza (check 543) y la ventana traba «Sin factura» y dice
+      // por qué. La factura se pone a mano y sin disparadores, y se quita enseguida.
+      const adquisicion = randomUUID()
+      const numeroFactura = `F999-${String(Date.now()).slice(-6)}`
+      await consulta('begin')
+      await consulta(`set local session_replication_role = replica`)
+      await consulta(
+        `insert into adquisiciones (id, tipo, proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total,
+                                    condicion_pago, orden_compra_id, estado, ruta_storage, registrado_por)
+         select $2, 'FACTURA_COMPRA', c.proveedor, $3, current_date, current_date, 'PEN', 210.85, 'CONTADO', c.id, 'REGISTRADA',
+                $4, c.creado_por
+           from ordenes_compra_materiales c where c.id = $1`,
+        [oc.id, adquisicion, numeroFactura, `adquisiciones/${adquisicion}/comprobante.pdf`],
+      ).catch(async (e) => {
+        await consulta('rollback')
+        throw e
+      })
+      await consulta('commit')
+      try {
+        const v = pagina.locator(VENTANA)
+        await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+        await pagina.locator(`button[aria-label="Corregir la compra ${oc.numero}"]:visible`).first().click()
+        await v.waitFor()
+        await v.locator('[id^="corregir-precio-"]').first().waitFor({ timeout: 20000 })
+        const comprobante = v.locator('[id^="corregir-factura-"]')
+        const trabado = await hasta(() => comprobante.isDisabled(), Boolean, 10000).catch(() => false)
+        const dice = await v
+          .getByText(`Contabilidad ya tiene la factura ${numeroFactura}: ya no pasa a sin factura.`, { exact: false })
+          .waitFor({ timeout: 10000 })
+          .then(() => true, () => false)
+        await captura(v, 'corregir-con-factura-registrada-1440.png').catch(() => {})
+        comprobar(trabado && dice, `[Corregir] con la factura ya registrada por Contabilidad, «Sin factura» queda trabado y dice por qué (trabado ${trabado}, dice ${dice})`)
+        // Y si alguien destraba el selector a mano y envía, la base lo rechaza y no cambia nada.
+        await comprobante.evaluate((x) => { x.disabled = false })
+        await comprobante.selectOption('false')
+        await v.locator(`[id^="correccion-motivo-"]`).fill('El proveedor entrega boleta y no factura.')
+        await v.getByRole('button', { name: 'Corregir', exact: true }).click()
+        const rechazo = await v
+          .getByRole('alert')
+          .filter({ hasText: `Contabilidad ya tiene la factura ${numeroFactura}` })
+          .waitFor({ timeout: 20000 })
+          .then(() => true, () => false)
+        const [quedo] = await consulta(
+          `select c.con_factura, m.precio_unitario::text as kardex
+             from ordenes_compra_materiales c
+             join orden_compra_material_detalles d on d.orden_compra_id = c.id
+             join movimientos_materiales m on m.orden_compra_detalle_id = d.id
+            where c.id = $1 and m.id = $2`,
+          [oc.id, ingreso],
+        )
+        comprobar(
+          rechazo && quedo?.con_factura === true && quedo?.kardex === '21.1864406780',
+          `[Corregir] enviada a la fuerza a «Sin factura», la base la rechaza con el número de la factura y nada cambia (rechazo ${rechazo}, ${JSON.stringify(quedo)})`,
+        )
+        await pagina.keyboard.press('Escape')
+        await pagina.locator(VENTANA).waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
+      } finally {
+        await consulta('begin')
+        await consulta(`set local session_replication_role = replica`)
+        await consulta(`delete from adquisiciones where id = $1`, [adquisicion])
+        await consulta('commit')
+      }
     } finally {
-      await llegada('null')
+      await recibir(false)
     }
     await contexto.close()
   }
@@ -564,12 +671,13 @@ try {
       respuesta?.status() === 200 && !texto.includes('no se pudo abrir'),
       `[Lista, Administración] abre Órdenes de compra con ${de_rq} OC de requerimiento en la base (${respuesta?.status()})`,
     )
-    // La OC de este recorrido la ve entera: su fila lleva el monto sin IGV de la base.
+    // La OC de este recorrido la ve entera: su fila lleva el monto total de la base, con su IGV
+    // (la columna «Monto total», que pidió Logística el 2026-12-04).
     if (oc) {
-      const [{ subtotal }] = await consulta(`select m.subtotal::numeric as subtotal from public.montos_de_compras(array[$1::uuid]) m`, [oc.id])
-      const esperado = Number(subtotal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      comprobar(texto.includes(oc.numero) && texto.includes(`S/ ${esperado}`),
-        `[Lista, Administración] la fila de ${oc.numero} dice el monto sin IGV de la base, S/ ${esperado}`)
+      const [{ total }] = await consulta(`select m.total::numeric as total from public.montos_de_compras(array[$1::uuid]) m`, [oc.id])
+      const esperado = Number(total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      comprobar(texto.includes(oc.numero) && texto.includes(`S/ ${esperado}`) && /Monto total/i.test(texto),
+        `[Lista, Administración] la fila de ${oc.numero} dice el monto total de la base, S/ ${esperado}, bajo «Monto total»`)
     }
     await contexto.close()
   }

@@ -1280,7 +1280,6 @@ let pagoId
     }
     await v.locator('[id^="corregir-precio-"]').first().fill(precio)
     await v.locator('[id^="correccion-motivo-"]').fill('El proveedor cobró de más la plancha y devolvió la diferencia')
-    await v.locator('[id^="correccion-justificante-"]').setInputFiles(join(archivos, 'voucher.pdf'))
     await v.getByRole('button', { name: 'Corregir', exact: true }).click()
     return esperarVentana(l.pagina)
   }

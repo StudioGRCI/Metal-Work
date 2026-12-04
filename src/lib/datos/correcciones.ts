@@ -15,7 +15,8 @@ export type CorreccionVista = {
   motivo: string
   /** Lo que cambió, en frases: «Total: S/ 1 180.00 → S/ 1 185.90». */
   cambios: string[]
-  justificante: { nombre: string; url: string | null }
+  /** Null en la OC corregida sin justificante (desde el 2026-12-04 la OC no lo pide). */
+  justificante: { nombre: string; url: string | null } | null
 }
 
 /**
@@ -61,7 +62,7 @@ export async function correccionesDe(
     materiales.size && documento === 'ORDEN_COMPRA'
       ? supabase.from('materiales').select('id, descripcion').in('id', [...materiales])
       : Promise.resolve({ data: [], error: null }),
-    enlaces(BUCKET_JUSTIFICANTES, filas.map((c) => c.justificante_ruta)),
+    enlaces(BUCKET_JUSTIFICANTES, filas.flatMap((c) => (c.justificante_ruta ? [c.justificante_ruta] : []))),
   ])
   // Si alguien no puede leer las OC o el catálogo, el historial sale igual, con «una OC» o «Línea 1».
   const numeroDe = new Map((oc.data ?? []).map((o) => [o.id, nombreDeOc(o)]))
@@ -82,7 +83,9 @@ export async function correccionesDe(
       quien: c.corregido?.area?.nombre ?? c.corregido?.rol?.nombre ?? '—',
       motivo: c.motivo,
       cambios: cambiosDeCorreccion(documento, c.antes, c.despues, formatos, monedaDe(c.documento_id)),
-      justificante: { nombre: c.justificante_nombre, url: urls.get(c.justificante_ruta) ?? null },
+      justificante: c.justificante_ruta
+        ? { nombre: c.justificante_nombre ?? 'justificante', url: urls.get(c.justificante_ruta) ?? null }
+        : null,
     }
     mapa.set(c.documento_id, [...(mapa.get(c.documento_id) ?? []), vista])
   }

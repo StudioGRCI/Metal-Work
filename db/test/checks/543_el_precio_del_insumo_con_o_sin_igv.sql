@@ -30,7 +30,7 @@ grant select, insert, delete on storage.objects to authenticated;
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['COMPRADOR:LOG', 'GERENTE:GGE', 'CONDUCTOR:LOG', 'ALMACENERO:ALM', 'VENDEDOR:VEN', 'TESORERIA:ADM'] loop
+  foreach v in array array['COMPRADOR:LOG', 'GERENTE:GGE', 'CONDUCTOR:LOG', 'ALMACENERO:ALM', 'VENDEDOR:VEN', 'TESORERIA:ADM', 'CONTABILIDAD:CON'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.543@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -39,8 +39,8 @@ begin
       from public.roles r where r.codigo = split_part(v, ':', 1);
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
-  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 543') = 6,
-    'se crearon los seis usuarios del check, uno por puesto');
+  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 543') = 7,
+    'se crearon los siete usuarios del check, uno por puesto');
   foreach v in array array['oc1', 'oc2', 'oc3', 'oc4', 'oc5', 'oc6', 'oc7', 'oc8', 'oc9', 'c1', 'c2', 'c3', 'c4',
                            'mov', 'val1', 'val2', 'val3'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
@@ -377,23 +377,316 @@ select test.afirmar(
   'el kardex que se rehízo muestra ese precio');
 reset role;
 
--- Lo recibido quedó en el kardex con su precio sin IGV (21.1864406780). Pasar la
--- OC a «sin factura» dejaría la línea en su precio con IGV (25) y el kardex en
--- el otro: no se deja, y la línea queda como estaba.
+-- Lo que tomó el precio de ese ingreso: un despacho a una OT, que lo congela al
+-- salir (`identificar_material_movimiento`), y una devolución al proveedor de 1
+-- plancha. Se cargan a mano y sin disparadores: no es lo que se prueba aquí.
+do $despacho$
+declare
+  v_cliente uuid := gen_random_uuid(); v_orden uuid := gen_random_uuid(); v_om uuid := gen_random_uuid();
+  v_req uuid := gen_random_uuid(); v_det uuid := gen_random_uuid();
+begin
+  perform set_config('prueba.despacho', gen_random_uuid()::text, true);
+  perform set_config('prueba.devolucion', gen_random_uuid()::text, true);
+  perform set_config('prueba.mov_perno', gen_random_uuid()::text, true);
+  perform set_config('prueba.vuelve_del_taller', gen_random_uuid()::text, true);
+  set local session_replication_role = replica;
+  -- Y una segunda línea ya recibida, escrita sin IGV: 3 pernos × 10.00 (con
+  -- factura cobra 35.40). Copia la línea y el ingreso de la plancha.
+  insert into public.orden_compra_material_detalles
+  select (jsonb_populate_record(d, jsonb_build_object('id', gen_random_uuid(), 'material_id', pg_temp.id('perno'),
+                                                      'cantidad', 3, 'precio_unitario', 10, 'precio_con_igv', null))).*
+    from public.orden_compra_material_detalles d where d.id = pg_temp.linea('oc2', 'plancha');
+  insert into public.movimientos_materiales
+  select (jsonb_populate_record(m, jsonb_build_object('id', pg_temp.id('mov_perno'), 'material_id', pg_temp.id('perno'),
+                                                      'orden_compra_detalle_id', pg_temp.linea('oc2', 'perno'),
+                                                      'cantidad', 3, 'precio_unitario', 10))).*
+    from public.movimientos_materiales m where m.id = pg_temp.id('mov');
+  -- Gerencia la aprobó con las dos líneas: 148.31 + 30.00 sin IGV.
+  update public.ordenes_compra_materiales set monto_pen = 178.31, monto_aprobado_pen = 178.31 where id = pg_temp.id('oc2');
+  insert into public.clientes (id, tipo_documento, numero_documento, razon_social) values (v_cliente, 'RUC', '20990000543', 'QA 543');
+  insert into public.ordenes_trabajo (id, numero, cliente_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
+  select v_orden, '9543-2099', v_cliente, s.id, 'FABRICACION', 'NORMAL', 'Orden QA 543', 'EN_PROCESO' from public.sedes s order by s.nombre limit 1;
+  insert into public.ot_materiales (id, orden_id, material_id, cantidad, area_destino) values (v_om, v_orden, pg_temp.id('plancha'), 2, 'MTZ');
+  insert into public.requerimientos_materiales (id, orden_id, area_destino, solicitado_por) values (v_req, v_orden, 'MTZ', pg_temp.id('almacenero'));
+  insert into public.requerimiento_material_detalles (id, requerimiento_id, ot_material_id, cantidad_solicitada, aprobacion_diseno, decision_almacen)
+  values (v_det, v_req, v_om, 2, 'APROBADO', 'STOCK');
+  insert into public.movimientos_materiales (id, tipo, requerimiento_detalle_id, cantidad, responsable_id, registrado_por, registrado_en,
+                                             material_id, origen, cantidad_de_stock, precio_unitario, moneda, documento_referencia, codigo_unidad)
+  values (pg_temp.id('despacho'), 'DESPACHO', v_det, 2, pg_temp.id('almacenero'), pg_temp.id('almacenero'), now(),
+          pg_temp.id('plancha'), 'COMPRA', 0, 21.1864406780, 'PEN', 'VS-QA-543', 'QA-543');
+  insert into public.movimientos_materiales (id, tipo, orden_compra_detalle_id, cantidad, registrado_por, registrado_en, material_id, origen,
+                                             precio_unitario, moneda, documento_referencia, devuelve_ingreso, se_repone, motivo_devolucion)
+  values (pg_temp.id('devolucion'), 'DEVOLUCION_PROVEEDOR', pg_temp.linea('oc2', 'plancha'), 1, pg_temp.id('almacenero'), now(),
+          pg_temp.id('plancha'), 'DEVOLUCION_PROVEEDOR', 21.1864406780, 'PEN', 'GR-QA-543', pg_temp.id('mov'), false, 'Llegó con una esquina doblada');
+  -- El taller devuelve 1 plancha de ese despacho, un rato después, con su precio.
+  insert into public.movimientos_materiales (id, tipo, cantidad, registrado_por, registrado_en, material_id, origen,
+                                             documento_referencia, cantidad_de_stock, precio_unitario, moneda, devolucion_de)
+  values (pg_temp.id('vuelve_del_taller'), 'INGRESO', 1, pg_temp.id('almacenero'), now() + interval '1 minute', pg_temp.id('plancha'),
+          'DEVOLUCION', 'DEV-QA-543', 0, 21.1864406780, 'PEN', pg_temp.id('despacho'));
+  set local session_replication_role = origin;
+end $despacho$;
+
+select test.afirmar(
+  (select m.total = 210.40 from public.montos_de_compras(array[pg_temp.id('oc2')]) m),
+  'con factura la OC cobra 7 × 25.00 + 3 × 10.00 + IGV 5.40 = 210.40');
+
+-- Lo recibido quedó en el kardex con su precio sin IGV (21.1864406780 y
+-- 10.00). Si el proveedor entrega boleta, el IGV ya no se recupera: es costo.
+-- La OC pasa a «sin factura», cada línea recibida queda con lo que se paga con
+-- IGV como precio final (25.00 y 11.80) y su ingreso al almacén pasa al mismo
+-- precio (migración 20261203520000). El total no cambia.
 select set_config('prueba.c9', gen_random_uuid()::text, true);
+select set_config('prueba.c10', gen_random_uuid()::text, true);
 select pg_temp.como('comprador');
 set local role authenticated;
 select pg_temp.justificante('oc2', 'c9');
-select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor entrega boleta y no factura',
-  '%s/%s.pdf', 'boleta.pdf', '{"con_factura": false}'::jsonb)$q$,
-  pg_temp.id('c9'), pg_temp.id('oc2'), pg_temp.id('oc2'), pg_temp.id('c9')),
-  'la OC con una línea con IGV ya recibida no se pasa a «sin factura»', 'ya entró al almacén');
+select public.corregir_orden_compra(pg_temp.id('c9'), pg_temp.id('oc2'), 'El proveedor entrega boleta y no factura',
+  current_setting('prueba.oc2') || '/' || current_setting('prueba.c9') || '.pdf', 'boleta.pdf', '{"con_factura": false}'::jsonb);
 select test.afirmar(
-  (select bool_and(c.con_factura and d.precio_con_igv = 25 and d.precio_unitario = 21.1864406780)
+  (select bool_and(not c.con_factura and d.precio_con_igv is null)
+          and bool_and(d.precio_unitario = case when d.material_id = pg_temp.id('plancha') then 25 else 11.80 end)
+          and count(*) = 2
      from public.orden_compra_material_detalles d join public.ordenes_compra_materiales c on c.id = d.orden_compra_id
     where d.orden_compra_id = pg_temp.id('oc2')),
-  'y la línea sigue con el mismo precio sin IGV que tiene el kardex');
+  'la OC recibida pasa a «sin factura»: la plancha queda en 25.00 y el perno escrito sin IGV en 11.80, lo que se paga');
+select test.afirmar(
+  (select m.subtotal = 210.40 and m.igv = 0 and m.total = 210.40
+     from public.montos_de_compras(array[pg_temp.id('oc2')]) m),
+  'el total de la OC no cambia: 7 × 25.00 + 3 × 11.80 = 210.40, ahora sin IGV aparte; Tesorería paga lo que cobra la boleta');
 reset role;
+-- La aprobación se decide en un disparador diferido: se fuerza aquí para verla.
+set constraints all immediate;
+select test.afirmar(
+  (select c.aprobacion = 'APROBADA' and c.monto_pen = 210.40 and c.monto_aprobado_pen >= c.monto_pen
+     from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2')),
+  format('lo que se paga no sube, así que la OC sigue aprobada y no vuelve a Gerencia (dice %s)',
+    (select row(c.aprobacion, c.monto_pen, c.monto_aprobado_pen)::text from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2'))));
+select test.afirmar(
+  (select bool_and(m.precio_unitario = 25) and count(*) = 3
+     from public.movimientos_materiales m
+    where m.id in (pg_temp.id('despacho'), pg_temp.id('devolucion'), pg_temp.id('vuelve_del_taller'))),
+  'el despacho que congeló el precio de ese ingreso, lo que el taller devolvió de él y la devolución al proveedor pasan a 25.00: el costeo de la OT sube a lo que costó');
+select test.afirmar(
+  exists (select 1 from public.notificaciones n
+           where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('tesoreria')
+             and (n.titulo like 'Págala sin lo devuelto:%' or n.titulo like 'Pide el reembolso:%')
+             and n.cuerpo like 'Lo devuelto vale S/ 25.00 %'),
+  'la plancha devuelta sin reposición ya no espera nota de crédito: a Tesorería le llega que no la pague (S/ 25.00, al precio nuevo)');
+-- El kardex lo mira Almacén, con su rol.
+select pg_temp.como('almacenero');
+set local role authenticated;
+select test.afirmar(
+  (select m.precio_unitario = 25 from public.movimientos_materiales m where m.id = pg_temp.id('mov'))
+  and (select k.precio_unitario = 25 from public.v_kardex_almacen k where k.id = pg_temp.id('mov'))
+  and (select m.precio_unitario = 11.80 from public.movimientos_materiales m where m.id = pg_temp.id('mov_perno')),
+  'y su ingreso al almacén pasa al mismo precio: el kardex que lee Almacén (v_kardex_almacen) lo da en 25.00, y el perno en 11.80');
+reset role;
+select test.afirmar(
+  (select p.precio = 25 from public.precio_de_salida(pg_temp.id('plancha'), now()) p),
+  'la salida que no congeló su precio toma 25.00 del ingreso: el costeo sube a lo que costó');
+
+-- «Corregir» traba las líneas que entraron: Logística, que no lee el kardex,
+-- sabe cuáles son; Almacén no corrige compras y no lo pregunta por aquí.
+select pg_temp.como('comprador');
+set local role authenticated;
+select test.afirmar(
+  (select count(*) = 2 and bool_and(x.detalle_id in (pg_temp.linea('oc2', 'plancha'), pg_temp.linea('oc2', 'perno')))
+     from public.lineas_de_la_compra_que_entraron(pg_temp.id('oc2')) x)
+  and not exists (select 1 from public.movimientos_materiales m where m.id = pg_temp.id('mov')),
+  'Logística sabe qué líneas entraron al almacén (las dos de la OC) sin leer el kardex');
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select test.debe_fallar(format($q$select * from public.lineas_de_la_compra_que_entraron('%s')$q$, pg_temp.id('oc2')),
+  'quien no corrige compras no lo pregunta', 'compras.crear');
+reset role;
+
+-- Y de vuelta: el clic equivocado, o el proveedor que al final sí factura. Lo
+-- que se pagaba pasa a ser el precio con IGV y el kardex vuelve al sin IGV; el
+-- total sigue en 210.40 (antes subía un 18 % y no había cómo deshacerlo).
+-- Como en producción: la aprobación se decide al final, en el disparador diferido.
+set constraints all deferred;
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.justificante('oc2', 'c10');
+select public.corregir_orden_compra(pg_temp.id('c10'), pg_temp.id('oc2'), 'El proveedor al final sí entrega factura',
+  current_setting('prueba.oc2') || '/' || current_setting('prueba.c10') || '.pdf', 'factura.pdf', '{"con_factura": true}'::jsonb);
+select test.afirmar(
+  (select bool_and(c.con_factura)
+          and bool_and((d.precio_con_igv, d.precio_unitario) = case when d.material_id = pg_temp.id('plancha')
+                                                                    then (25::numeric, 21.1864406780::numeric)
+                                                                    else (11.80::numeric, 10::numeric) end)
+     from public.orden_compra_material_detalles d join public.ordenes_compra_materiales c on c.id = d.orden_compra_id
+    where d.orden_compra_id = pg_temp.id('oc2')),
+  'de vuelta con factura, lo que se pagaba es el precio con IGV: 25.00 (21.1864406780 sin IGV) y 11.80 (10.00)');
+select test.afirmar(
+  (select m.total = 210.40 from public.montos_de_compras(array[pg_temp.id('oc2')]) m),
+  'y el total sigue en 210.40');
+reset role;
+set constraints all immediate;
+select test.afirmar(
+  (select bool_and(m.precio_unitario = case when m.id = pg_temp.id('mov_perno') then 10 else 21.1864406780 end) and count(*) = 5
+     from public.movimientos_materiales m
+    where m.id in (pg_temp.id('mov'), pg_temp.id('mov_perno'), pg_temp.id('despacho'), pg_temp.id('devolucion'),
+                   pg_temp.id('vuelve_del_taller')))
+  and (select c.aprobacion = 'APROBADA' from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2')),
+  'el ingreso, el despacho y la devolución vuelven al precio sin IGV, y la OC sigue aprobada');
+select test.afirmar(
+  (select c.monto_aprobado_pen = 178.31 and c.monto_pen = 178.31 from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2')),
+  format('la ida y vuelta deja el monto aprobado donde estaba, 178.31: no se puede subir lo aprobado yendo y viniendo (dice %s)',
+    (select row(c.monto_pen, c.monto_aprobado_pen)::text from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc2'))));
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(
+  (select x.importe = 21.19 from public.devoluciones_sin_nota_credito() x where x.devolucion_id = pg_temp.id('devolucion')),
+  'con factura, la plancha devuelta vuelve a esperar su nota de crédito, por 21.19 sin IGV');
+reset role;
+
+-- Los avisos de lo devuelto no se multiplican: con cada cambio de lado, el que
+-- no se leyó queda leído y llega el nuevo al que le toca. Antes, tras dos idas
+-- y vueltas Tesorería tenía «págale sin eso» y Contabilidad «espera la nota de
+-- crédito» por la misma plancha, y lo devuelto se podía descontar dos veces.
+select test.afirmar(
+  not exists (select 1 from public.notificaciones n
+               where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('tesoreria') and n.leida_en is null
+                 and (n.titulo like 'Págala sin lo devuelto:%' or n.titulo like 'Pide el reembolso:%'))
+  and exists (select 1 from public.notificaciones n
+               where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('tesoreria') and n.leida_en is not null
+                 and (n.titulo like 'Págala sin lo devuelto:%' or n.titulo like 'Pide el reembolso:%')),
+  'de vuelta con factura, el aviso a Tesorería de no pagar lo devuelto queda leído, en su historial');
+select test.afirmar(
+  (select count(*) = 1 from public.notificaciones n
+    where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('contabilidad') and n.leida_en is null
+      and n.titulo like 'Espera la nota de crédito:%'),
+  'y a Contabilidad le llega uno: que espere la nota de crédito');
+set constraints all deferred;
+select set_config('prueba.c12', gen_random_uuid()::text, true);
+select set_config('prueba.c13', gen_random_uuid()::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.justificante('oc2', 'c12');
+select public.corregir_orden_compra(pg_temp.id('c12'), pg_temp.id('oc2'), 'El proveedor entrega boleta y no factura',
+  current_setting('prueba.oc2') || '/' || current_setting('prueba.c12') || '.pdf', 'boleta.pdf', '{"con_factura": false}'::jsonb);
+select pg_temp.justificante('oc2', 'c13');
+select public.corregir_orden_compra(pg_temp.id('c13'), pg_temp.id('oc2'), 'El proveedor al final sí entrega factura',
+  current_setting('prueba.oc2') || '/' || current_setting('prueba.c13') || '.pdf', 'factura.pdf', '{"con_factura": true}'::jsonb);
+reset role;
+set constraints all immediate;
+select test.afirmar(
+  not exists (select 1 from public.notificaciones n
+               where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('tesoreria') and n.leida_en is null
+                 and (n.titulo like 'Págala sin lo devuelto:%' or n.titulo like 'Pide el reembolso:%'))
+  and (select count(*) = 1 from public.notificaciones n
+        where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('contabilidad') and n.leida_en is null
+          and n.titulo like 'Espera la nota de crédito:%'),
+  format('tras otra ida y vuelta queda un solo aviso sin leer, el de Contabilidad, y ninguno a Tesorería (Tesorería %s, Contabilidad %s)',
+    (select count(*) from public.notificaciones n where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('tesoreria') and n.leida_en is null),
+    (select count(*) from public.notificaciones n where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('contabilidad') and n.leida_en is null)));
+
+-- Con la factura ya registrada por Contabilidad la OC no pasa a boleta: la
+-- factura sigue registrada y su IGV se recupera. Contabilidad la registra con
+-- su propio PDF, sin anexo en la OC (así entraba antes: la traba de
+-- `corregir_orden_compra` solo miraba el anexo), y la misma factura cubre otra
+-- OC, la oc11: tampoco pasa.
+select set_config('prueba.oc11', gen_random_uuid()::text, true);
+select set_config('prueba.adq', gen_random_uuid()::text, true);
+select set_config('prueba.c14', gen_random_uuid()::text, true);
+select set_config('prueba.c15', gen_random_uuid()::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.emitir_compra_directa(pg_temp.id('oc11'), pg_temp.id('proveedor'), 'COT-543-oc11', 'Planchas para el almacén',
+  jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('plancha'), 'cantidad', 2, 'precio', 25, 'con_igv', true)),
+  pg_temp.hoy() + 3, 'CONTADO', 0, 'PEN', true, 'PLANTA');
+select test.afirmar(public.factura_de_la_compra_en_contabilidad(pg_temp.id('oc2')) is null,
+  'sin factura registrada, «Corregir» no traba el comprobante');
+reset role;
+select pg_temp.como('gerente');
+set local role authenticated;
+select public.aprobar_compra(pg_temp.id('oc11'));
+reset role;
+select set_config('prueba.total_adq',
+  (public.total_orden_compra(pg_temp.id('oc2')) + public.total_orden_compra(pg_temp.id('oc11')))::text, true);
+select pg_temp.como('contabilidad');
+set local role authenticated;
+insert into public.adquisiciones (id, tipo, proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago, orden_compra_id)
+values (pg_temp.id('adq'), 'FACTURA_COMPRA', 'PROVEEDOR DE PRUEBA 543', 'F543-1001', pg_temp.hoy(), pg_temp.hoy(), 'PEN',
+        current_setting('prueba.total_adq')::numeric, 'CONTADO', pg_temp.id('oc2'));
+insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id) values (pg_temp.id('adq'), pg_temp.id('oc11'));
+reset role;
+-- Todavía en borrador (así queda si el PDF no sube) ya cuenta: al completarlo
+-- quedaría registrada sobre una OC sin factura, con el IGV como costo.
+select set_config('prueba.c16', gen_random_uuid()::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select test.afirmar(public.factura_de_la_compra_en_contabilidad(pg_temp.id('oc2')) = 'F543-1001',
+  'con la factura de Contabilidad en borrador, «Corregir» ya traba el comprobante');
+select pg_temp.justificante('oc2', 'c16');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor entrega boleta y no factura', '%s', 'boleta.pdf', '{"con_factura": false}'::jsonb)$q$,
+    pg_temp.id('c16'), pg_temp.id('oc2'), current_setting('prueba.oc2') || '/' || current_setting('prueba.c16') || '.pdf'),
+  'y la OC no pasa a boleta con la factura en borrador', 'Contabilidad ya tiene la factura F543-1001');
+reset role;
+select pg_temp.como('contabilidad');
+set local role authenticated;
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+values ('comprobantes-financieros', 'adquisiciones/' || current_setting('prueba.adq') || '/comprobante.pdf', current_setting('prueba.contabilidad'),
+        '{"mimetype": "application/pdf", "size": 3072}');
+update public.adquisiciones set ruta_storage = 'adquisiciones/' || current_setting('prueba.adq') || '/comprobante.pdf', estado = 'REGISTRADA'
+ where id = pg_temp.id('adq');
+reset role;
+select test.afirmar(public.compra_con_factura_registrada(pg_temp.id('oc2')) and public.compra_con_factura_registrada(pg_temp.id('oc11')),
+  'la factura de Contabilidad quedó registrada para las dos OC');
+select pg_temp.como('comprador');
+set local role authenticated;
+select test.afirmar(public.factura_de_la_compra_en_contabilidad(pg_temp.id('oc2')) = 'F543-1001'
+                    and public.factura_de_la_compra_en_contabilidad(pg_temp.id('oc11')) = 'F543-1001',
+  'Logística sabe que las dos tienen su factura registrada, para trabar «Sin factura» en «Corregir»');
+select pg_temp.justificante('oc2', 'c14');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor entrega boleta y no factura', '%s', 'boleta.pdf', '{"con_factura": false}'::jsonb)$q$,
+    pg_temp.id('c14'), pg_temp.id('oc2'), current_setting('prueba.oc2') || '/' || current_setting('prueba.c14') || '.pdf'),
+  'la OC con su factura registrada en Adquisiciones no pasa a boleta', 'Contabilidad ya tiene la factura F543-1001');
+select pg_temp.justificante('oc11', 'c15');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor entrega boleta y no factura', '%s', 'boleta.pdf', '{"con_factura": false}'::jsonb)$q$,
+    pg_temp.id('c15'), pg_temp.id('oc11'), current_setting('prueba.oc11') || '/' || current_setting('prueba.c15') || '.pdf'),
+  'ni la otra OC que cubre la misma factura', 'Contabilidad ya tiene la factura F543-1001');
+reset role;
+select test.afirmar(
+  (select bool_and(c.con_factura) from public.ordenes_compra_materiales c where c.id in (pg_temp.id('oc2'), pg_temp.id('oc11')))
+  and (select m.precio_unitario = 21.1864406780 from public.movimientos_materiales m where m.id = pg_temp.id('mov')),
+  'las dos siguen con factura y el kardex con el precio sin IGV');
+select pg_temp.como('almacenero');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.factura_de_la_compra_en_contabilidad('%s')$q$, pg_temp.id('oc2')),
+  'quien no corrige compras no pregunta por la factura', 'compras.crear');
+reset role;
+
+-- Lo que todavía no entró no se lleva la aprobación: una OC aprobada sin nada
+-- en el almacén que pasa a boleta sube su monto sin IGV (7 × 25.00 en vez de
+-- 7 × 21.19) y vuelve a Gerencia, como siempre.
+select set_config('prueba.oc10', gen_random_uuid()::text, true);
+select set_config('prueba.c11', gen_random_uuid()::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.emitir_compra_directa(pg_temp.id('oc10'), pg_temp.id('proveedor'), 'COT-543-oc10', 'Planchas para el almacén',
+  jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('plancha'), 'cantidad', 7, 'precio', 25, 'con_igv', true)),
+  pg_temp.hoy() + 3, 'CONTADO', 0, 'PEN', true, 'PLANTA');
+reset role;
+select pg_temp.como('gerente');
+set local role authenticated;
+select public.aprobar_compra(pg_temp.id('oc10'));
+reset role;
+set constraints all deferred;
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.justificante('oc10', 'c11');
+select public.corregir_orden_compra(pg_temp.id('c11'), pg_temp.id('oc10'), 'El proveedor entrega boleta y no factura',
+  current_setting('prueba.oc10') || '/' || current_setting('prueba.c11') || '.pdf', 'boleta.pdf', '{"con_factura": false}'::jsonb);
+reset role;
+set constraints all immediate;
+select test.afirmar(
+  (select c.aprobacion = 'POR_APROBAR' and c.monto_pen = 175.00 and c.monto_aprobado_pen = 148.31
+     from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc10')),
+  format('la OC aprobada que no recibió nada y pasa a boleta vuelve a Gerencia: lo aprobado no sube solo (dice %s)',
+    (select row(c.aprobacion, c.monto_pen, c.monto_aprobado_pen)::text from public.ordenes_compra_materiales c where c.id = pg_temp.id('oc10'))));
 
 -- ============================================ 7. La anulada y la rechazada guardan sus líneas como estaban
 select pg_temp.como('gerente');
