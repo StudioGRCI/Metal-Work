@@ -249,6 +249,16 @@ en su orden sobre un banco recién preparado; los grupos no dependen entre sí.
   se tapan todos los importes y espera a que la pantalla llegue entera antes de tapar, porque lo
   que llega después se pinta sin tapar).
 
+Los tres de la OC directa de las áreas administrativas (lo pidió la reunión del 4 de diciembre
+de 2026; migración `20261204420000`) son la misma tarea para tres puestos:
+`como-hacer-la-oc-de-tu-area-en-rrhh`, `como-hacer-la-oc-de-tu-area-en-administracion` y
+`como-hacer-la-oc-de-tu-area-en-contabilidad`. Cada área emite su OC desde «Mis órdenes de
+compra», Gerencia la aprueba fuera de cámara, el área adjunta la boleta (un PDF inventado) y la
+marca «Recibido». Salen de un banco recién preparado y pueden ir seguidos en cualquier orden,
+porque cada área ve solo sus órdenes. Hasta que se pone el precio, los totales de la ventana dicen
+«S/ 0.00» y se esconden. El gancho no empieza con «Compra lo…»: Whisper lo oye «Cómpralo» y la
+revisión lo cuenta como dos palabras que faltan.
+
 Cuatro cosas que la revisión enseñó aquí y valen para los que vengan. Mejor que «¿Por qué
 importa? Porque…», «Esto importa porque…»: Whisper a veces oye lo primero como «Porque importa» y
 la revisión cuenta dos palabras seguidas que faltan (aquí falló una vez; los de Logística y
