@@ -13,7 +13,6 @@ export type CodigoReportePdf = {
   estado: string
   /** Los vistos de Gerencia y de RR. HH., o lo que falta. */
   validacion: string
-  observacion: string | null
   anulacion: { en: string; motivo: string | null } | null
   trabajos: { orden: number; descripcion: string; avance: number }[]
   /** `trabajo`: el número del trabajo, o `null` si es personal general del código. */
@@ -149,7 +148,6 @@ function Codigo({ c }: { c: CodigoReportePdf }) {
       ) : (
         <Text style={s.nota}>{c.validacion}</Text>
       )}
-      {c.observacion && !c.anulacion && <Text style={s.anulado}>OBSERVADO: {c.observacion}</Text>}
 
       <Text style={s.subtitulo}>Trabajos realizados</Text>
       <View style={s.filaCab} wrap={false}>
@@ -212,8 +210,7 @@ function Codigo({ c }: { c: CodigoReportePdf }) {
           )}
           {c.fotosFuera > 0 && (
             <Text style={s.sinDatos}>
-              {c.fotosFuera === 1 ? 'Una foto no se pudo poner en el PDF' : `${c.fotosFuera} fotos no se pudieron poner en el PDF`}: se ven en
-              el reporte, en el sistema.
+              {c.fotosFuera === 1 ? 'Una foto no va en este documento.' : `${c.fotosFuera} fotos no van en este documento.`}
             </Text>
           )}
         </View>
@@ -238,7 +235,7 @@ export function DocumentoReporteDiario({ r, logo }: { r: ReporteDiarioPdf; logo:
           logo={logo}
           titulo="REPORTE DIARIO"
           numero={area ? `SUPERVISIÓN DE ${area}` : 'SUPERVISIÓN'}
-          lineas={[`Día del reporte: ${fecha(r.fecha)}`, `Subido el ${fechaHora(r.subidoEn)}`]}
+          lineas={[`Subido el ${fechaHora(r.subidoEn)}`]}
         />
 
         <Caja titulo="El reporte">
@@ -259,8 +256,8 @@ export function DocumentoReporteDiario({ r, logo }: { r: ReporteDiarioPdf; logo:
         ))}
 
         <View style={s.plan} wrap={false}>
-          <Text style={s.planTitulo}>Para el siguiente día de taller</Text>
-          <Text style={s.planTexto}>{r.planSiguiente ?? 'Este reporte se subió antes de que el sistema pidiera lo del siguiente día.'}</Text>
+          <Text style={s.planTitulo}>Para el siguiente día</Text>
+          <Text style={s.planTexto}>{r.planSiguiente ?? 'No se indicó.'}</Text>
         </View>
 
         <View style={s.pie} fixed>

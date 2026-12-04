@@ -9,7 +9,9 @@
  *      «Descargar PDF»: el PDF trae el formato de la empresa, los dos códigos,
  *      la gente con sus horas, lo del siguiente día y nada de costos.
  *   3. Gerencia de Producción, en el monitor, lo ve y descarga el mismo PDF.
- *   4. El supervisor de Acabados no descarga el de Producción ni por su
+ *   4. La pestaña abierta antes del despliegue (sin el campo) sube como
+ *      siempre, sin plan, y el detalle lo dice.
+ *   5. El supervisor de Acabados no descarga el de Producción ni por su
  *      dirección, y la portería no entra.
  *
  * Necesita en la base del banco las cuentas `*.local@metalwork.test` de cada
@@ -203,13 +205,13 @@ let pdfTexto = ''
   const pdf = await descargarPdf(pagina, `reporte-diario-${sello}.pdf`)
   pdfTexto = limpio(pdf.texto)
   comprobar(pdf.bytes.subarray(0, 5).toString() === '%PDF-', `descarga un PDF (${pdf.sugerido}, ${(pdf.bytes.length / 1024).toFixed(0)} KB)`)
-  comprobar(/^MW-Reporte-diario-Produccion-\d{4}-\d{2}-\d{2}\.pdf$/.test(pdf.sugerido), `con nombre de la empresa, el área y el día (${pdf.sugerido})`)
+  comprobar(/^MW-Reporte-diario-Produccion-\d{4}-\d{2}-\d{2}-PDF-SR-O4-1-26-\d+\.pdf$/.test(pdf.sugerido), `con nombre de la empresa, el área y el día (${pdf.sugerido})`)
   comprobar(pdfTexto.includes('REPORTE DIARIO') && pdfTexto.includes('METAL WORK') && pdfTexto.includes('RUC'), 'con la cabecera de la empresa: razón social, RUC y «REPORTE DIARIO»')
   comprobar(pdfTexto.includes('SUPERVISIÓN DE PRODUCCIÓN'), 'dice de qué supervisión es')
   comprobar(pdfTexto.includes(codigo1.toUpperCase()) && pdfTexto.includes(nombre2), 'trae los dos códigos del envío')
   comprobar(pdfTexto.includes(`Soldadura del chasis ${sello}`) && pdfTexto.includes('50 %'), 'cada trabajo con su avance')
   comprobar(pdfTexto.includes(rosa) && pdfTexto.includes(tomas) && /8 ?h/.test(pdfTexto) && /6\.5 ?h/.test(pdfTexto), 'la gente con sus horas, escritas como en la pantalla')
-  comprobar(pdfTexto.includes('PARA EL SIGUIENTE DÍA DE TALLER') && pdfTexto.includes(PLAN), 'y al final, lo del siguiente día')
+  comprobar(pdfTexto.includes('PARA EL SIGUIENTE DÍA') && pdfTexto.includes(PLAN), 'y al final, lo del siguiente día')
   comprobar(pdfTexto.indexOf('PARA EL SIGUIENTE DÍA') > pdfTexto.indexOf(`Armado de la tolva ${sello}`), 'lo del siguiente día va después de los códigos')
   comprobar(!/S\/|costo|Costo|En el costeo|Espera su costo/.test(pdfTexto), 'sin costos ni el estado del costeo')
   // Para mirarlo: la primera hoja como imagen.
@@ -231,7 +233,37 @@ if (idA) {
   await contexto.close()
 }
 
-// ------------------------------------------- 4. quien no debe
+// ------------------------------------------- 4. la pestaña de antes del despliegue
+{
+  const { pagina, contexto } = await entrar(CUENTAS.prd, CELULAR)
+  await pagina.goto(`${BASE}/reportes-diarios/nuevo`, { waitUntil: 'networkidle' })
+  const codigo3 = `PDV${sello}_SR_O4_1_26/12`
+  const asunto3 = `Pestaña de antes ${sello}`
+  await pagina.fill('#rd-codigo', codigo3.toLowerCase())
+  await pagina.fill('#rd-asunto', asunto3)
+  await pagina.fill('#rd-descripcion', 'Orden de la planta.')
+  await esperarOpciones(pagina, 1)
+  await elegir(pagina, 'Trabajo 1: sobre qué', 'Tarea nueva')
+  const t1 = pagina.locator('fieldset[data-codigo-reporte="1"] fieldset[data-trabajo="1"]')
+  await t1.locator('textarea').fill(`Orden de la planta ${sello}`)
+  await t1.locator('input[id^="rd-avance-"]').fill('10')
+  await elegir(pagina, 'Personal del trabajo 1: persona 1', rosa)
+  await pagina.getByRole('spinbutton', { name: 'Personal del trabajo 1: horas de la persona 1' }).fill('1')
+  // Así llega la pantalla de antes: sin la sección del siguiente día.
+  await pagina.locator('section[aria-labelledby="rd-siguiente"]').evaluate((el) => el.remove())
+  await pagina.getByRole('button', { name: /Subir reporte/ }).click()
+  await pagina.waitForURL(/\/reportes-diarios\/[0-9a-f-]{36}\?subido=1/, { timeout: 60000 }).catch(() => {})
+  const [r3] = await consulta(
+    `select count(*)::int as n, count(p.id)::int as planes from reportes_diarios r left join reporte_diario_planes p on p.reporte_id = r.id where r.asunto = $1`,
+    [asunto3],
+  )
+  comprobar(r3.n === 1 && r3.planes === 0, `la pestaña de antes sube su reporte como siempre, sin plan (${r3.n} reporte, ${r3.planes} planes)`)
+  const tarjeta = limpio(await pagina.locator('[data-plan-siguiente]').innerText().catch(() => ''))
+  comprobar(tarjeta.includes('antes de que el sistema pidiera'), `y el detalle dice que se subió antes (${tarjeta.slice(0, 90)})`)
+  await contexto.close()
+}
+
+// ------------------------------------------- 5. quien no debe
 if (idA) {
   const { pagina, contexto } = await entrar(CUENTAS.acb, MONITOR)
   const r = await pagina.request.get(`${BASE}/reportes-diarios/${idA}/pdf`)

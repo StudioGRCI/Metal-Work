@@ -613,7 +613,7 @@ export function FormularioReporteDiario({
               minLength={3}
               maxLength={1000}
               rows={2}
-              placeholder="Lo que pasó hoy: qué se avanzó, qué falta, si algo trabó el trabajo."
+              placeholder="Lo que pasó hoy: qué se avanzó y si algo trabó el trabajo."
               defaultValue={corrige?.descripcion}
             />
           </Campo>
@@ -696,7 +696,7 @@ export function FormularioReporteDiario({
             etiqueta="Qué hará tu gente el siguiente día de taller"
             htmlFor="rd-plan-siguiente"
             requerido
-            ayuda="Va al final del reporte y del PDF. Si el reporte lleva varios códigos, escríbelo una vez para todos."
+            ayuda={varios ? 'Va al final del reporte y del PDF. Lleva varios códigos: escríbelo una vez para todos.' : 'Va al final del reporte y del PDF.'}
           >
             <AreaTexto
               id="rd-plan-siguiente"

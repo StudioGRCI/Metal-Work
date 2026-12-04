@@ -257,23 +257,6 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
           </Tarjeta>
         )}
 
-        <Tarjeta data-plan-siguiente>
-          <TarjetaCabecera
-            titulo="Para el siguiente día"
-            ayuda="Lo que el supervisor dijo que hará su gente el siguiente día de taller. Va igual en todos los códigos del mismo reporte."
-          />
-          <TarjetaCuerpo>
-            {r.plan_siguiente ? (
-              <p className="flex gap-2 text-sm whitespace-pre-line text-texto">
-                <CalendarClock aria-hidden className="mt-0.5 size-4 shrink-0 text-acento" />
-                <span>{r.plan_siguiente}</span>
-              </p>
-            ) : (
-              <p className="text-sm text-texto-suave">Este reporte se subió antes de que el sistema pidiera lo del siguiente día.</p>
-            )}
-          </TarjetaCuerpo>
-        </Tarjeta>
-
         <Tarjeta>
           <TarjetaCabecera titulo="Fotos" />
           <TarjetaCuerpo>
@@ -296,6 +279,23 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
                   </li>
                 ))}
               </ul>
+            )}
+          </TarjetaCuerpo>
+        </Tarjeta>
+
+        <Tarjeta data-plan-siguiente>
+          <TarjetaCabecera
+            titulo="Para el siguiente día"
+            ayuda="Lo que el supervisor dijo que hará su gente el siguiente día de taller. Va igual en todos los códigos del mismo reporte."
+          />
+          <TarjetaCuerpo>
+            {r.plan_siguiente ? (
+              <p className="flex gap-2 text-sm whitespace-pre-line text-texto">
+                <CalendarClock aria-hidden className="mt-0.5 size-4 shrink-0 text-acento" />
+                <span>{r.plan_siguiente}</span>
+              </p>
+            ) : (
+              <p className="text-sm text-texto-suave">Este reporte se subió antes de que el sistema pidiera lo del siguiente día.</p>
             )}
           </TarjetaCuerpo>
         </Tarjeta>

@@ -8,11 +8,25 @@ import { opcionesDeTrabajo, type OpcionDeTrabajo } from '@/lib/datos/reportes-di
 import { MAXIMO_CODIGOS_REPORTE, MAXIMO_FOTOS_REPORTE, MAXIMO_TRABAJOS_REPORTE } from '@/lib/dominio/reporte-diario'
 import { editaComoRrhh, exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
+import type { Database } from '@/types/database'
+
+/** Lo que recibe una función de la base según los tipos generados, que guardan una sola versión de cada una. */
+type ArgumentosDe<F extends keyof Database['public']['Functions']> = Database['public']['Functions'][F]['Args']
 
 function dato(formulario: FormData, nombre: string) {
   const valor = formulario.get(nombre)
-  return typeof valor === 'string' ? valor.trim() : ''
+  // El navegador manda cada salto de línea como \r\n: contado así, un texto que
+  // el campo aceptó (`maxLength` cuenta uno) pasaba del tope aquí.
+  return typeof valor === 'string' ? valor.replace(/\r\n?/g, '\n').trim() : ''
 }
+
+/**
+ * La pantalla de antes del 2026-12-04 no tiene el campo de lo del siguiente día,
+ * y una pestaña abierta entonces llega a esta misma acción después del
+ * despliegue: su reporte entra como siempre, sin plan, por la función de antes.
+ * Con el campo, va obligatorio (migración 20261204410000).
+ */
+const esDeLaPantallaDeAntes = (formulario: FormData) => !formulario.has('plan_siguiente')
 
 /** Lo que viaja como JSON en un campo del formulario; si no se puede leer, `null`. */
 function json(formulario: FormData, nombre: string): unknown {
@@ -118,7 +132,8 @@ const CABECERA = {
   plan_siguiente: z
     .string()
     .min(3, 'Escribe qué hará tu gente el siguiente día de taller.')
-    .max(1000, 'Lo del siguiente día pasa de 1000 caracteres.'),
+    .max(1000, 'Lo del siguiente día pasa de 1000 caracteres.')
+    .nullable(),
 }
 
 /**
@@ -161,7 +176,7 @@ export async function registrarReporteCorregido(_previo: unknown, formulario: Fo
       codigo_interno: dato(formulario, 'codigo_interno'),
       asunto: dato(formulario, 'asunto'),
       descripcion: dato(formulario, 'descripcion'),
-      plan_siguiente: dato(formulario, 'plan_siguiente'),
+      plan_siguiente: esDeLaPantallaDeAntes(formulario) ? null : dato(formulario, 'plan_siguiente'),
       trabajos: json(formulario, 'trabajos'),
       general: dato(formulario, 'personal_general') === 'si',
       personal_general: json(formulario, 'personal') ?? [],
@@ -182,8 +197,10 @@ export async function registrarReporteCorregido(_previo: unknown, formulario: Fo
     p_trabajos: d.trabajos.map((t) => trabajoParaLaBase(t, d.general)),
     p_personal_general: d.general ? d.personal_general : [],
     p_fotos: d.fotos,
-    p_plan_siguiente: d.plan_siguiente,
-  })
+    // Sin plan, solo la pestaña de antes: la función de nueve parámetros, que
+    // los tipos generados no traen (guardan una sola versión de cada función).
+    ...(d.plan_siguiente === null ? {} : { p_plan_siguiente: d.plan_siguiente }),
+  } as unknown as ArgumentosDe<'registrar_reporte_corregido'>)
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.id) return { ok: false, error: 'El reporte no quedó subido. Recarga la pantalla.' }
 
@@ -231,7 +248,7 @@ export async function registrarReportesDiarios(_previo: unknown, formulario: For
       fecha: dato(formulario, 'fecha'),
       asunto: dato(formulario, 'asunto'),
       descripcion: dato(formulario, 'descripcion'),
-      plan_siguiente: dato(formulario, 'plan_siguiente'),
+      plan_siguiente: esDeLaPantallaDeAntes(formulario) ? null : dato(formulario, 'plan_siguiente'),
       codigos: json(formulario, 'codigos'),
     })
   if (!analisis.success) {
@@ -264,8 +281,10 @@ export async function registrarReportesDiarios(_previo: unknown, formulario: For
       personal_general: c.general ? c.personal_general : [],
       fotos: c.fotos,
     })),
-    p_plan_siguiente: d.plan_siguiente,
-  })
+    // Sin plan, solo la pestaña de antes: la función de cuatro parámetros, que
+    // los tipos generados no traen (guardan una sola versión de cada función).
+    ...(d.plan_siguiente === null ? {} : { p_plan_siguiente: d.plan_siguiente }),
+  } as unknown as ArgumentosDe<'registrar_reportes_diarios'>)
   if (error) return { ok: false, error: mensajeDeError(error) }
   // La base devuelve los mismos ids, en orden: si no, no entró lo que se mandó.
   if (!Array.isArray(data) || data.length !== d.codigos.length || data.some((id, i) => id !== d.codigos[i].id)) {
