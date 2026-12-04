@@ -911,7 +911,7 @@ async function ComoSaleElAvance({ codigo, avance }: { codigo: string; avance: Av
       <Tarjeta data-como-sale>
         <TarjetaCabecera
           titulo={`Cómo sale el ${porcentaje(avance.avance)}`}
-          ayuda="Es el promedio de las etapas de la unidad (las que Recursos Humanos le dio a cada área), todas con el mismo peso. La etapa terminada vale 100 %; la que tiene actividades en su cronograma, el promedio de ellas; las demás, lo que su área reporta de este código en el reporte diario (el promedio del último avance de cada trabajo que reporta); sin reporte, o sin empezar cuando el área tiene otras etapas, 0 %. Cuando Diseño ponga a cada plano su porcentaje de la unidad, lo repartido en planos se medirá plano por plano."
+          ayuda="Es el promedio de las etapas de la unidad (las que Recursos Humanos le dio a cada área), todas con el mismo peso. La etapa terminada vale 100 %; la que tiene actividades en su cronograma, el promedio de ellas (en Acabados, que avanza por su cronograma, pesadas por sus días de taller); las demás, lo que su área reporta de este código en el reporte diario (el promedio del último avance de cada trabajo que reporta); sin reporte, o sin empezar cuando el área tiene otras etapas, 0 %. Cuando Diseño ponga a cada plano su porcentaje de la unidad, lo repartido en planos se medirá plano por plano."
         />
         <TarjetaCuerpo>{listaEtapas}</TarjetaCuerpo>
       </Tarjeta>
@@ -1054,6 +1054,7 @@ async function VistaAvance({ codigo, perfil, avance }: { codigo: string; perfil:
                     <span className="text-xs text-texto-suave">
                       · {t.area ?? 'Sin área'}
                       {t.cuenta === 'PLANO' && ' · cuenta por su plano'}
+                      {t.cuenta === 'NADA' && codigo !== CODIGO_SIN_AVANCE && ' · no cuenta en el avance: su área avanza por su cronograma'}
                     </span>
                   </span>
                   <Progreso valor={t.avance} mostrarValor etiqueta={`Avance de ${t.descripcion}`} />

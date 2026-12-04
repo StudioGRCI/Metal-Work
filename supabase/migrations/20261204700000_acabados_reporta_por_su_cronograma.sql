@@ -34,6 +34,11 @@
 -- del cronograma con su propio avance, y la etapa del área con el promedio de
 -- sus actividades pesado por sus días de taller (auditoría del 2026-12-04: la
 -- primera versión lo calculaba solo en una función que la pantalla no miraba).
+-- Como dice R3, cuenta solo el cronograma: una tarea nueva o un subcontrato de
+-- esa área en un código donde ya armó su cronograma queda en el reporte y en el
+-- costeo, pero no mueve el avance (la pantalla lo dice). Mientras no lo arme, su
+-- etapa sigue valiendo lo que reporta, como antes. Y sus planos no llevan
+-- porcentaje de la unidad: nadie podría moverlo.
 -- =============================================================================
 
 -- Las funciones que se reemplazan, con el texto que el repositorio conoce (el de
@@ -45,10 +50,10 @@ declare
 begin
   for v in select * from (values
     ('reporte_diario_opciones', 'e3f7c7a8f436bd2f000b7d5db37b0f77', '19c6c384d2c7823f94c86e32f8848f7d'),
-    ('reporte_diario_insertar', 'a877ca649acfe6d2e57115b86e0a2045', 'd3c8f993e4d27644b2fb4e226a6ab6cd'),
-    ('codigo_interno_etapas_calculado', '01ed0e32418b4a1681cd5cefd4eb3454', 'dd41825c294b9711867facb99700c6d9'),
+    ('reporte_diario_insertar', 'a877ca649acfe6d2e57115b86e0a2045', '111202284c1c9b0f78bc160be5f7a840'),
+    ('codigo_interno_etapas_calculado', '01ed0e32418b4a1681cd5cefd4eb3454', 'bf7f33efab7593d3bf89c77f5c9b29b2'),
     ('codigo_interno_avance_calculado', '636163b04d438a31f9ac1334ab5a2c3b', 'd0fefb03cd1422269439c6b02d883af3'),
-    ('codigo_interno_actividades', '26229bac6cf1d697e43da723034779ef', '6faa926b31cee8e2e92b9f730ed25a15')
+    ('codigo_interno_actividades', '26229bac6cf1d697e43da723034779ef', '1e3fd3f14579b4889a9fa25037589723')
     ) as t(nombre, antes, despues)
   loop
     select md5(replace(p.prosrc, E'\r', '')) into v_actual
@@ -142,8 +147,9 @@ begin
     select r.codigo, r.area_id, count(*)::integer as reportes, min(r.fecha) as primero, max(r.fecha) as ultimo
       from reporte r group by r.codigo, r.area_id
   ), del_cronograma as (
-    -- Las actividades del cronograma del área que reporta por él, con lo suyo.
-    select s.id, s.padre_id, s.fin_real, k.avance,
+    -- Las actividades del cronograma del área que reporta por él, con lo suyo:
+    -- su avance y sus reportes (no los del área entera).
+    select s.id, s.padre_id, s.inicio_real, s.fin_real, k.avance, k.reportes, k.primero, k.ultimo,
            greatest(coalesce(public.dias_habiles_entre(s.inicio_plan - 1, s.fin_plan), 1), 1)::numeric as dias
       from etapa s
       join public.areas ar on ar.id = s.area_id and ar.reporta_por = 'CRONOGRAMA'
@@ -151,19 +157,23 @@ begin
       left join public.codigo_actividades x on x.etapa_id = s.id
       -- El avance solo sube de un reporte al siguiente: lo que lleva es el mayor vigente.
       left join lateral (
-        select max(t.avance)::numeric as avance
+        select max(t.avance)::numeric as avance, count(*)::integer as reportes, min(r.fecha) as primero, max(r.fecha) as ultimo
           from public.reporte_diario_trabajos t
           join public.reportes_diarios r on r.id = t.reporte_id
          where t.actividad_id = x.id and r.anulado_en is null
       ) k on true
   ), de_su_cronograma as (
     select c.padre_id,
-           round(sum(case when c.fin_real is not null then 100 else coalesce(c.avance, 0) end * c.dias) / sum(c.dias))::numeric as avance
+           round(sum(case when c.fin_real is not null then 100 else coalesce(c.avance, 0) end * c.dias) / sum(c.dias))::numeric as avance,
+           min(c.inicio_real) as empezo
       from del_cronograma c group by c.padre_id
   )
+  -- La etapa del cronograma empieza cuando empieza su primera actividad.
   select e.id, e.codigo_interno, e.orden, e.nombre, e.area_id, a.nombre::text, a.codigo::text,
-         e.inicio_plan, e.fin_plan, e.inicio_real, e.fin_real, e.nota, e.actualizado_en,
-         coalesce(pa.reportes, 0), pa.primero, pa.ultimo,
+         e.inicio_plan, e.fin_plan, coalesce(e.inicio_real, ds.empezo), e.fin_real, e.nota, e.actualizado_en,
+         case when dc.id is not null then coalesce(dc.reportes, 0) else coalesce(pa.reportes, 0) end,
+         case when dc.id is not null then dc.primero else pa.primero end,
+         case when dc.id is not null then dc.ultimo else pa.ultimo end,
          case when dc.id is not null then dc.avance
               when ds.padre_id is not null then ds.avance
               when e.del_area_arriba > 1 and e.inicio_arriba is null and e.fin_arriba is null
@@ -272,6 +282,12 @@ begin
               when e.actividad_id is not null then 'PROPIA' else 'TEXTO' end,
          case when v_codigo = 'PLANTA' then 'NADA'
               when exists (select 1 from public.codigo_planos p where p.id = e.plano_id and p.peso > 0) then 'PLANO'
+              -- El área que ya armó su cronograma en el código avanza por él: lo demás no cuenta.
+              when exists (select 1 from public.areas ar where ar.id = e.area_id and ar.reporta_por = 'CRONOGRAMA')
+                   and not exists (select 1 from public.codigo_actividades x where x.id = e.actividad_id and x.etapa_id is not null)
+                   and exists (select 1 from public.codigo_etapas s
+                                join public.codigo_etapas pe on pe.id = s.padre_id and pe.quitada_en is null
+                               where s.codigo_interno = v_codigo and s.area_id = e.area_id and s.quitada_en is null) then 'NADA'
               else 'ETAPA' end,
          e.avance, e.ultima_fecha, e.reportes,
          (select jsonb_agg(jsonb_build_object('fecha', f.fecha, 'avance', f.avance) order by f.fecha, f.creado_en, f.orden)
@@ -585,11 +601,17 @@ begin
         raise exception '% reporta por planos, no por las actividades de su cronograma: elige el plano en «Sobre qué».',
           (select a.nombre from public.areas a where a.id = v_cron.area_id) using errcode = 'check_violation';
       end if;
-      -- La terminada no se reporta más, salvo en la corrección del reporte que la llevaba.
+      -- La terminada no se reporta más, salvo en la corrección del reporte que la
+      -- llevaba. Si la terminó un reporte, se corrige ese reporte; si la marcó el
+      -- supervisor, se reabre donde la marcó.
       if v_cron.fin_real is not null
          and not exists (select 1 from public.reporte_diario_trabajos t
                            join public.codigo_actividades a on a.id = t.actividad_id
                           where t.reporte_id = p_reemplaza and a.etapa_id = v_cron_id) then
+        if v_cron.fin_real_del_reporte then
+          raise exception 'La actividad «%» llegó al 100 %% con el reporte del %: si no terminó, pide a Gerencia o a Recursos Humanos que observen ese reporte para corregirlo.',
+            v_cron.nombre, to_char(v_cron.fin_real, 'DD/MM/YYYY') using errcode = 'check_violation';
+        end if;
         raise exception 'La actividad «%» ya terminó el %: si sigue, reábrela en «Planos y etapas».', v_cron.nombre,
           to_char(v_cron.fin_real, 'DD/MM/YYYY') using errcode = 'check_violation';
       end if;
@@ -797,8 +819,8 @@ $function$;
 -- vigentes: el inicio, el día del primero; el fin, el día del primero que llegó
 -- al 100 %. Se rehacen al reportar y al anular un reporte (también el observado
 -- que se corrige), pero solo las que puso un reporte: lo que el supervisor marcó
--- a mano en «Planos y etapas» se queda. Al reportar, un reporte anterior al
--- inicio marcado a mano lo adelanta, y el 100 % cierra la que no tenía fin.
+-- a mano en «Planos y etapas» se queda: el reporte pone el inicio o el fin solo
+-- si la actividad no lo tenía.
 create or replace function public.cronograma_fechas_por_reporte(p_etapa uuid, p_al_reportar boolean)
 returns void
 language plpgsql
@@ -830,7 +852,7 @@ begin
   if v_e.inicio_real_del_reporte then
     v_inicio := v_ini;
     v_ini_r := v_ini is not null;
-  elsif p_al_reportar and v_ini is not null and (v_e.inicio_real is null or v_ini < v_e.inicio_real) then
+  elsif p_al_reportar and v_ini is not null and v_e.inicio_real is null then
     v_inicio := v_ini;
     v_ini_r := true;
   end if;
@@ -864,7 +886,10 @@ begin
 
   -- Como al marcarla terminada a mano: Diseño se entera, y si fue después de lo
   -- programado, lo dice.
-  if p_al_reportar and v_e.fin_real is null and v_final is not null and public.usuario_actual() is not null then
+  if p_al_reportar and v_e.fin_real is null and v_final is not null and public.usuario_actual() is not null
+     -- Corregir un reporte anula el observado antes de subir el corregido: si el
+     -- fin vuelve a quedar el mismo, Diseño ya lo sabía.
+     and coalesce(current_setting('metalwork.fin_antes_' || replace(p_etapa::text, '-', ''), true), '') <> v_final::text then
     select nombre into v_area from public.areas where id = v_e.area_id;
     perform public.avisar_a_diseno(
       'Actividad terminada: ' || v_e.nombre || ' de ' || v_e.codigo_interno,
@@ -879,13 +904,28 @@ $$;
 revoke all on function public.cronograma_fechas_por_reporte(uuid, boolean) from public, anon, authenticated;
 
 -- Lo que se marca a mano deja de ser del reporte: el reporte ya no lo rehace.
+-- Y lo que cerró un reporte al 100 % no se reabre a mano: quedaría en 100 %,
+-- abierta y sin poder reportarse; se corrige observando ese reporte.
 create or replace function public.fn_etapa_fecha_real_de_quien()
 returns trigger
 language plpgsql
 set search_path to 'public'
 as $$
+declare
+  v_el date;
 begin
   if coalesce(current_setting('metalwork.fechas_del_reporte', true), '') <> 'si' then
+    if old.fin_real is not null and new.fin_real is null then
+      select min(r.fecha) into v_el
+        from public.reporte_diario_trabajos t
+        join public.reportes_diarios r on r.id = t.reporte_id
+        join public.codigo_actividades x on x.id = t.actividad_id
+       where x.etapa_id = new.id and r.anulado_en is null and t.avance >= 100;
+      if v_el is not null then
+        raise exception 'La actividad «%» llegó al 100 %% con el reporte del %: si no terminó, pide a Gerencia o a Recursos Humanos que observen ese reporte para corregirlo.',
+          new.nombre, to_char(v_el, 'DD/MM/YYYY') using errcode = 'check_violation';
+      end if;
+    end if;
     new.inicio_real_del_reporte := case when new.inicio_real is distinct from old.inicio_real then false
                                         else old.inicio_real_del_reporte end;
     new.fin_real_del_reporte := case when new.fin_real is distinct from old.fin_real then false
@@ -895,8 +935,7 @@ begin
 end;
 $$;
 revoke all on function public.fn_etapa_fecha_real_de_quien() from public, anon, authenticated;
-drop trigger if exists trg_codigo_etapas_fecha_real_de_quien on public.codigo_etapas;
-create trigger trg_codigo_etapas_fecha_real_de_quien
+create or replace trigger trg_codigo_etapas_fecha_real_de_quien
   before update on public.codigo_etapas
   for each row execute function public.fn_etapa_fecha_real_de_quien();
 
@@ -918,14 +957,37 @@ begin
      where t.reporte_id = new.id and x.etapa_id is not null
      order by 1
   loop
+    perform set_config('metalwork.fin_antes_' || replace(v_etapa::text, '-', ''),
+                       coalesce((select fin_real::text from public.codigo_etapas where id = v_etapa), ''), true);
     perform public.cronograma_fechas_por_reporte(v_etapa, false);
   end loop;
   return null;
 end;
 $$;
 revoke all on function public.fn_reporte_anulado_rehace_el_cronograma() from public, anon, authenticated;
-drop trigger if exists trg_reportes_diarios_anulado_rehace_el_cronograma on public.reportes_diarios;
-create trigger trg_reportes_diarios_anulado_rehace_el_cronograma
+create or replace trigger trg_reportes_diarios_anulado_rehace_el_cronograma
   after update on public.reportes_diarios
   for each row when (old.anulado_en is null and new.anulado_en is not null)
   execute function public.fn_reporte_anulado_rehace_el_cronograma();
+
+-- El plano de un área que reporta por su cronograma no lleva porcentaje de la
+-- unidad: el área no lo reporta y se quedaría en 0 (auditoría del 2026-12-04).
+create or replace function public.fn_plano_sin_peso_si_el_area_va_por_cronograma()
+returns trigger
+language plpgsql
+set search_path to 'public'
+as $$
+begin
+  if coalesce(new.peso, 0) > 0
+     and (tg_op = 'INSERT' or new.peso is distinct from old.peso or new.area_id is distinct from old.area_id)
+     and exists (select 1 from public.areas a where a.id = new.area_id and a.reporta_por = 'CRONOGRAMA') then
+    raise exception '% trabaja por las actividades de su cronograma: su avance sale de ellas, y sus planos no llevan porcentaje de la unidad.',
+      (select a.nombre from public.areas a where a.id = new.area_id) using errcode = 'check_violation';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.fn_plano_sin_peso_si_el_area_va_por_cronograma() from public, anon, authenticated;
+create or replace trigger trg_codigo_planos_sin_peso_si_va_por_cronograma
+  before insert or update on public.codigo_planos
+  for each row execute function public.fn_plano_sin_peso_si_el_area_va_por_cronograma();

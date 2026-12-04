@@ -11,7 +11,7 @@
  *   4. Maestranza sigue viendo planos en su código, no el cronograma de Acabados.
  *
  * Trabaja sobre VPP_CM_N3_10_26/41 de la demostración (Arenado y pintura, del
- * 08/12 al 13/12). Al empezar quita las actividades que dejó la vuelta anterior.
+ * plazo que tenga en la base). Al empezar quita las actividades que dejó la vuelta anterior.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo), CAPTURAS.
  */
 import { execFileSync } from 'node:child_process'
@@ -75,6 +75,14 @@ insert into public.codigo_planos (codigo_interno, numero, nombre, area_id, cread
 select '${CODIGO}', 'P-ACB-PRUEBA', 'Plano de pintura (no se reporta)', (select id from public.areas where codigo = 'ACB'),
        (select id from public.usuarios where correo = 'diseno.local@metalwork.test')
  where not exists (select 1 from public.codigo_planos where codigo_interno = '${CODIGO}' and numero = 'P-ACB-PRUEBA');`)
+// Las fechas salen del plazo de la etapa de Acabados: Arenado sus dos primeros
+// días, Pintado del tercero al final.
+const plazo = JSON.parse(
+  sql(`select json_build_object('a1', e.inicio_plan, 'a2', e.inicio_plan + 1, 'p1', e.inicio_plan + 2, 'p2', e.fin_plan)
+         from public.codigo_etapas e join public.areas a on a.id = e.area_id and a.codigo = 'ACB'
+        where e.codigo_interno = '${CODIGO}' and e.padre_id is null and e.quitada_en is null`),
+)
+const ddmm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 // El supervisor de Acabados arma su cronograma con su sesión, como en «Planos y etapas».
 const ids = JSON.parse(
   sql(`
@@ -86,8 +94,8 @@ with pintura as (
   select e.id from public.codigo_etapas e join public.areas a on a.id = e.area_id and a.codigo = 'ACB'
    where e.codigo_interno = '${CODIGO}' and e.padre_id is null and e.quitada_en is null)
 select json_build_object(
-  'arenado', public.guardar_actividad_cronograma(null, (select id from pintura), 'Arenado ${sello}', date '2026-12-08', date '2026-12-09', null),
-  'pintado', public.guardar_actividad_cronograma(null, (select id from pintura), 'Pintado de acabado ${sello}', date '2026-12-10', date '2026-12-13', null));
+  'arenado', public.guardar_actividad_cronograma(null, (select id from pintura), 'Arenado ${sello}', date '${plazo.a1}', date '${plazo.a2}', null),
+  'pintado', public.guardar_actividad_cronograma(null, (select id from pintura), 'Pintado de acabado ${sello}', date '${plazo.p1}', date '${plazo.p2}', null));
 commit;`)
     .split('\n')
     .find((l) => l.startsWith('{')),
@@ -169,7 +177,8 @@ async function opcionesDe(pagina) {
     `«Sobre qué» trae las dos actividades del cronograma (${deCronograma.join(' | ')})`,
   )
   comprobar(
-    deCronograma.some((o) => o.startsWith(`Arenado ${sello} · del 08/12 al 09/12`)) && !deCronograma.some((o) => o.includes('Arenado y pintura')),
+    deCronograma.some((o) => o.startsWith(`Arenado ${sello} · del ${ddmm(plazo.a1)} al ${ddmm(plazo.a2)}`)) &&
+      !deCronograma.some((o) => o.includes('Arenado y pintura')),
     'cada actividad dice sus días (la etapa no, porque Acabados tiene una sola en el código)',
   )
   comprobar(!opciones.some((o) => /Plano|P-ACB-PRUEBA/.test(o)), `no ofrece el plano de Acabados (${opciones.length} opciones)`)
@@ -293,7 +302,7 @@ async function opcionesDe(pagina) {
 // (días de Arenado + días de Pintado), y cada actividad dice lo suyo.
 {
   const [dArenado, dPintado] = sql(
-    `select public.dias_habiles_entre(date '2026-12-07', date '2026-12-09') || ',' || public.dias_habiles_entre(date '2026-12-09', date '2026-12-13')`,
+    `select public.dias_habiles_entre(date '${plazo.a1}' - 1, date '${plazo.a2}') || ',' || public.dias_habiles_entre(date '${plazo.p1}' - 1, date '${plazo.p2}')`,
   )
     .split(',')
     .map(Number)

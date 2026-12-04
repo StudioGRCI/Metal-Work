@@ -904,11 +904,11 @@ function SeccionDelCodigo({
           !s.opciones.some((o) => o.tipo === 'CRONOGRAMA') &&
           codigos.some((c) => normalizarCodigo(c) === normalizarCodigo(s.codigoLeido)) && (
             <p className="text-sm text-texto" data-sin-cronograma>
-              Arma las actividades de tu etapa en{' '}
+              Si Recursos Humanos ya le dio a tu área su etapa en este código, arma sus actividades en{' '}
               <Link href={`/planos?q=${encodeURIComponent(s.codigoLeido)}`} className="font-medium text-acento underline underline-offset-2">
                 Planos y etapas
               </Link>{' '}
-              para reportarlas aquí; mientras tanto, anota el trabajo de hoy como tarea nueva.
+              para reportarlas aquí. Mientras tanto, anota el trabajo de hoy como tarea nueva.
             </p>
           )}
         {s.trabajos.map((t, i) => {

@@ -12,6 +12,8 @@
 --   5. Maestranza sigue reportando por planos, y no por su cronograma.
 --   6. Corregir un observado o anular un reporte rehace las fechas que puso el
 --      reporte; las que el supervisor marcó a mano se quedan.
+--   7. La tarea nueva de Acabados no mueve el avance; sus planos no llevan %;
+--      lo que cerró un reporte no se reabre a mano; un solo aviso a Diseño.
 -- Con la cuenta del puesto —nunca ADMIN— y `set local role authenticated`.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
@@ -221,5 +223,78 @@ select test.afirmar((pg_temp.etapa('fondo')).inicio_real is null and (pg_temp.et
 select test.afirmar((pg_temp.etapa('retoque')).fin_real = pg_temp.dia(0) and not (pg_temp.etapa('retoque')).fin_real_del_reporte,
   'la terminada a mano no es del reporte');
 select test.afirmar((pg_temp.etapa('lijado')).fin_real = pg_temp.dia(0), 'Lijado sigue terminada con su reporte vigente');
+
+-- ============================================ 7. Lo que no es del cronograma, los planos con % y lo marcado a mano
+-- Una tarea nueva de Acabados en un código con su cronograma queda en el reporte
+-- pero no mueve el avance de la etapa (R3: cuenta el cronograma).
+select set_config('prueba.vale_antes', (select avance_reportado::text from public.codigo_interno_etapas_calculado('CHK549_SR_O4_1_26/49')
+  where id = current_setting('prueba.pintura')::uuid), true);
+select test.como_usuario(:'acb_id');
+set local role authenticated;
+select pg_temp.reportar(pg_temp.dia(0), jsonb_build_object('descripcion', 'Limpieza de cabina', 'avance', 80), 'persona_acb');
+reset role;
+select test.como_usuario(:'admin_id');
+select test.afirmar(
+  (select cuenta from public.codigo_interno_actividades('CHK549_SR_O4_1_26/49') where descripcion = 'Limpieza de cabina') = 'NADA',
+  'la tarea nueva de Acabados no cuenta en el avance (su área ya armó su cronograma)');
+select test.afirmar(
+  (select cuenta from public.codigo_interno_actividades('CHK549_SR_O4_1_26/49') where descripcion like 'Lijado y masillado%') = 'ETAPA'
+  and (select tipo from public.codigo_interno_actividades('CHK549_SR_O4_1_26/49') where descripcion like 'Lijado y masillado%') = 'CRONOGRAMA',
+  'la actividad del cronograma sí cuenta, y se dice como tal');
+select test.afirmar(
+  (select avance_reportado::text from public.codigo_interno_etapas_calculado('CHK549_SR_O4_1_26/49') where id = current_setting('prueba.pintura')::uuid)
+    = current_setting('prueba.vale_antes'),
+  'con la tarea nueva, Pintura vale lo mismo');
+select test.afirmar(
+  (select inicio_real from public.codigo_interno_etapas_calculado('CHK549_SR_O4_1_26/49') where id = current_setting('prueba.pintura')::uuid)
+    = current_setting('prueba.lijado_ini')::date,
+  'Pintura empezó cuando empezó su primera actividad');
+select test.afirmar(
+  (select reportes = 2 and ultimo_reporte = pg_temp.dia(0) from public.codigo_interno_etapas_calculado('CHK549_SR_O4_1_26/49')
+    where id = current_setting('prueba.lijado')::uuid),
+  'cada actividad cuenta sus reportes, no los del área');
+reset role;
+
+-- Diseño no le pone porcentaje de la unidad a un plano de Acabados.
+select test.debe_fallar(format('update public.codigo_planos set peso = 30 where id = %L', current_setting('prueba.plano_acb')),
+  'el plano de Acabados no lleva porcentaje de la unidad', 'no llevan porcentaje');
+
+-- Lo que cerró un reporte al 100 % no se reabre a mano: se corrige ese reporte.
+select test.como_usuario(:'acb_id');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.marcar_etapa_codigo(%L, 'REABRIR', null, 'Falta un retoque en la puerta')$q$, current_setting('prueba.lijado')),
+  'Lijado, que cerró su reporte, no se reabre a mano', 'observen ese reporte');
+select test.debe_fallar(format($q$select pg_temp.reportar(%L, jsonb_build_object('cronograma_id', %L, 'avance', 100), 'persona_acb')$q$,
+                               pg_temp.dia(0), current_setting('prueba.lijado')),
+  'la que cerró un reporte manda a observar ese reporte', 'observen ese reporte');
+
+-- El inicio marcado a mano se queda: el reporte no lo mueve, ni corregirlo.
+select set_config('prueba.pulido', public.guardar_actividad_cronograma(null, current_setting('prueba.pintura')::uuid, 'Pulido',
+  pg_temp.dia(1), pg_temp.dia(10), null)::text, true);
+select public.marcar_etapa_codigo(current_setting('prueba.pulido')::uuid, 'INICIO', pg_temp.dia(-2), null);
+select set_config('prueba.rep_pulido', (pg_temp.reportar(pg_temp.dia(-1),
+  jsonb_build_object('cronograma_id', current_setting('prueba.pulido'), 'avance', 100), 'persona_acb'))[1]::text, true);
+reset role;
+select test.afirmar((pg_temp.etapa('pulido')).inicio_real = pg_temp.dia(-2) and not (pg_temp.etapa('pulido')).inicio_real_del_reporte
+  and (pg_temp.etapa('pulido')).fin_real = pg_temp.dia(-1) and (pg_temp.etapa('pulido')).fin_real_del_reporte,
+  'el reporte al 100 % pone el fin y deja el inicio marcado a mano');
+-- Corregir un 100 % que sigue en 100 % (se observaron las horas) no vuelve a avisar a Diseño.
+select test.como_usuario(:'rrhh_id');
+set local role authenticated;
+select public.observar_reporte_diario(current_setting('prueba.rep_pulido')::uuid, 'RRHH', 'Las horas de Pulido no cuadran con la tarjeta.');
+reset role;
+select test.como_usuario(:'acb_id');
+set local role authenticated;
+select public.registrar_reporte_corregido(current_setting('prueba.rep_pulido')::uuid, gen_random_uuid(), pg_temp.dia(-1),
+  'CHK549_SR_O4_1_26/49', 'Avance del día', 'Lo de ayer en el código, con sus horas',
+  jsonb_build_array(jsonb_build_object('cronograma_id', current_setting('prueba.pulido'), 'avance', 100, 'personal',
+    jsonb_build_array(jsonb_build_object('trabajador_id', current_setting('prueba.persona_acb'), 'horas', 2)))),
+  '[]'::jsonb, '[]'::jsonb, 'Seguir con el pulido');
+reset role;
+select test.afirmar(
+  (select count(*) from public.notificaciones n where n.usuario_id = :'dis_id' and n.origen_id = current_setting('prueba.pulido')::uuid) = 1,
+  'Diseño recibe un solo aviso de que Pulido terminó, aunque se corrigió el reporte');
+select test.afirmar((pg_temp.etapa('pulido')).inicio_real = pg_temp.dia(-2) and (pg_temp.etapa('pulido')).fin_real = pg_temp.dia(-1),
+  'la corrección deja el inicio marcado a mano y el mismo fin');
 
 rollback;
