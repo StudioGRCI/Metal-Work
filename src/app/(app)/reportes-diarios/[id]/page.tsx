@@ -1,8 +1,9 @@
-import { PencilLine } from 'lucide-react'
+import { CalendarClock, FileDown, PencilLine } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { BASE_BOTON, TAMANOS, VARIANTES } from '@/components/ui/boton'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia, type Tono } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
@@ -92,17 +93,29 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
         }
         migas={[{ titulo: 'Reporte diario', ruta: '/reportes-diarios' }, { titulo: r.asunto }]}
         acciones={
-          (corrige || puedeAnular) && (
-            <>
-              {corrige && (
-                <EnlaceBoton href={`/reportes-diarios/nuevo?corrige=${r.id}`} tamano="sm">
-                  <PencilLine aria-hidden className="size-4" />
-                  Corregir y subir de nuevo
-                </EnlaceBoton>
-              )}
-              {puedeAnular && <AnularReporte id={r.id} asunto={r.asunto} />}
-            </>
-          )
+          <>
+            {/* Para enviarlo fuera del sistema: este código, los del mismo envío y lo del siguiente día. */}
+            <a
+              href={`/reportes-diarios/${r.id}/pdf`}
+              download
+              className={cn(BASE_BOTON, VARIANTES.secundario, TAMANOS.sm)}
+              data-descargar-pdf
+            >
+              <FileDown aria-hidden className="size-4" />
+              Descargar PDF
+            </a>
+            {(corrige || puedeAnular) && (
+              <>
+                {corrige && (
+                  <EnlaceBoton href={`/reportes-diarios/nuevo?corrige=${r.id}`} tamano="sm">
+                    <PencilLine aria-hidden className="size-4" />
+                    Corregir y subir de nuevo
+                  </EnlaceBoton>
+                )}
+                {puedeAnular && <AnularReporte id={r.id} asunto={r.asunto} />}
+              </>
+            )}
+          </>
         }
       />
 
@@ -266,6 +279,23 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
                   </li>
                 ))}
               </ul>
+            )}
+          </TarjetaCuerpo>
+        </Tarjeta>
+
+        <Tarjeta data-plan-siguiente>
+          <TarjetaCabecera
+            titulo="Para el siguiente día"
+            ayuda="Lo que el supervisor dijo que hará su gente el siguiente día de taller. Va igual en todos los códigos del mismo reporte."
+          />
+          <TarjetaCuerpo>
+            {r.plan_siguiente ? (
+              <p className="flex gap-2 text-sm whitespace-pre-line text-texto">
+                <CalendarClock aria-hidden className="mt-0.5 size-4 shrink-0 text-acento" />
+                <span>{r.plan_siguiente}</span>
+              </p>
+            ) : (
+              <p className="text-sm text-texto-suave">Este reporte se subió antes de que el sistema pidiera lo del siguiente día.</p>
             )}
           </TarjetaCuerpo>
         </Tarjeta>

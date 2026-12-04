@@ -209,6 +209,7 @@ async function nuevoReporte(pagina, { fecha, asunto }) {
   await pagina.fill('#rd-codigo', CODIGO.toLowerCase())
   await pagina.fill('#rd-asunto', asunto)
   await pagina.fill('#rd-descripcion', 'Lo que se avanzó en el día en la tolva.')
+  await pagina.fill('#rd-plan-siguiente', 'Seguir con el armado y empezar el pintado.')
   await pagina.waitForFunction(
     () => /para reportar en tu área|no tiene planos/.test(document.querySelector('[data-opciones]')?.textContent ?? ''),
     null,

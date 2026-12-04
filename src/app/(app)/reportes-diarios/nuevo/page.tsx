@@ -70,6 +70,7 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
         codigo_interno: observado.codigo_interno,
         asunto: observado.asunto,
         descripcion: observado.descripcion,
+        plan_siguiente: observado.plan_siguiente,
         general: observado.personal_general,
         trabajos: observado.trabajos.map((t) => ({
           // Sigue sobre lo mismo: el plano, el subcontrato o la actividad del observado.
