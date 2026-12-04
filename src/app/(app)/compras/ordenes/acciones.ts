@@ -253,15 +253,23 @@ export type LineaParaCorregir = {
   recibida: boolean
 }
 
+/** Lo que la corrección lee de la OC al abrirse. */
+export type DatosParaCorregir = {
+  lineas: LineaParaCorregir[]
+  /** El número de la factura que Contabilidad ya registró: con ella la OC ya no pasa a sin factura. */
+  facturaRegistrada: string | null
+}
+
 /** Las líneas de la OC, para corregir su cantidad o su precio. Las lee quien ve compras. */
-export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<LineaParaCorregir[]>> {
+export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<DatosParaCorregir>> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'compras.crear')) return { ok: false, error: 'No tienes permiso para corregir una compra.' }
   const v = z.guid().safeParse(id)
   if (!v.success) return { ok: false, error: 'No se reconoció la compra. Vuelve a cargar la pantalla.' }
   const supabase = await createClient()
-  // Logística no lee el kardex: qué líneas ya entraron se lo dice la base (20261203520000).
-  const [{ data, error }, entraron] = await Promise.all([
+  // Logística no lee el kardex ni Adquisiciones: qué líneas ya entraron y si
+  // Contabilidad ya registró la factura se lo dice la base (20261203520000).
+  const [{ data, error }, entraron, factura] = await Promise.all([
     supabase
       .from('orden_compra_material_detalles')
       .select('id, cantidad, precio_unitario, precio_con_igv, creado_en, material:materiales(codigo, descripcion, unidad:unidades_medida(codigo))')
@@ -269,23 +277,28 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Line
       .order('creado_en')
       .order('id'),
     supabase.rpc('lineas_de_la_compra_que_entraron', { p_compra: v.data }),
+    supabase.rpc('factura_registrada_de_la_compra', { p_compra: v.data }),
   ])
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (entraron.error) return { ok: false, error: mensajeDeError(entraron.error) }
+  if (factura.error) return { ok: false, error: mensajeDeError(factura.error) }
   const recibidas = new Set((entraron.data ?? []).map((r) => r.detalle_id))
   return {
     ok: true,
-    datos: (data ?? []).map((d) => ({
-      detalle_id: d.id,
-      material: d.material?.descripcion ?? 'Material',
-      codigo: d.material?.codigo ?? null,
-      unidad: d.material?.unidad?.codigo ?? null,
-      cantidad: Number(d.cantidad),
-      // Como texto: el campo de la corrección muestra el precio con todos sus decimales.
-      precio_unitario: d.precio_unitario === null ? null : precioEnTexto(d.precio_unitario),
-      precio_con_igv: d.precio_con_igv === null ? null : precioEnTexto(d.precio_con_igv),
-      recibida: recibidas.has(d.id),
-    })),
+    datos: {
+      facturaRegistrada: factura.data ?? null,
+      lineas: (data ?? []).map((d) => ({
+        detalle_id: d.id,
+        material: d.material?.descripcion ?? 'Material',
+        codigo: d.material?.codigo ?? null,
+        unidad: d.material?.unidad?.codigo ?? null,
+        cantidad: Number(d.cantidad),
+        // Como texto: el campo de la corrección muestra el precio con todos sus decimales.
+        precio_unitario: d.precio_unitario === null ? null : precioEnTexto(d.precio_unitario),
+        precio_con_igv: d.precio_con_igv === null ? null : precioEnTexto(d.precio_con_igv),
+        recibida: recibidas.has(d.id),
+      })),
+    },
   }
 }
 

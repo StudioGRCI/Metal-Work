@@ -438,6 +438,48 @@ try {
         [ingreso],
       )
       comprobar(Number(sigue?.con) === 25 && sigue?.kardex === '21.1864406780', `[Corregir] cerrar sin enviar no cambia nada (${JSON.stringify(sigue)})`)
+
+      // Con la factura ya registrada por Contabilidad (con su propio PDF, sin anexo en la OC), la
+      // OC no pasa a boleta: la base lo rechaza (check 543) y la ventana traba «Sin factura» y dice
+      // por qué. La factura se pone a mano y sin disparadores, y se quita enseguida.
+      const adquisicion = randomUUID()
+      const numeroFactura = `F999-${String(Date.now()).slice(-6)}`
+      await consulta('begin')
+      await consulta(`set local session_replication_role = replica`)
+      await consulta(
+        `insert into adquisiciones (id, tipo, proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total,
+                                    condicion_pago, orden_compra_id, estado, ruta_storage, registrado_por)
+         select $2, 'FACTURA_COMPRA', c.proveedor, $3, current_date, current_date, 'PEN', 210.85, 'CONTADO', c.id, 'REGISTRADA',
+                $4, c.creado_por
+           from ordenes_compra_materiales c where c.id = $1`,
+        [oc.id, adquisicion, numeroFactura, `adquisiciones/${adquisicion}/comprobante.pdf`],
+      ).catch(async (e) => {
+        await consulta('rollback')
+        throw e
+      })
+      await consulta('commit')
+      try {
+        const v = pagina.locator(VENTANA)
+        await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+        await pagina.locator(`button[aria-label="Corregir la compra ${oc.numero}"]:visible`).first().click()
+        await v.waitFor()
+        await v.locator('[id^="corregir-precio-"]').first().waitFor({ timeout: 20000 })
+        const comprobante = v.locator('[id^="corregir-factura-"]')
+        const trabado = await hasta(() => comprobante.isDisabled(), Boolean, 10000).catch(() => false)
+        const dice = await v
+          .getByText(`Contabilidad ya registró su factura ${numeroFactura}: ya no pasa a sin factura.`, { exact: false })
+          .waitFor({ timeout: 10000 })
+          .then(() => true, () => false)
+        await captura(v, 'corregir-con-factura-registrada-1440.png').catch(() => {})
+        comprobar(trabado && dice, `[Corregir] con la factura ya registrada por Contabilidad, «Sin factura» queda trabado y dice por qué (trabado ${trabado}, dice ${dice})`)
+        await pagina.keyboard.press('Escape')
+        await pagina.locator(VENTANA).waitFor({ state: 'hidden', timeout: 20000 }).catch(() => {})
+      } finally {
+        await consulta('begin')
+        await consulta(`set local session_replication_role = replica`)
+        await consulta(`delete from adquisiciones where id = $1`, [adquisicion])
+        await consulta('commit')
+      }
     } finally {
       await recibir(false)
     }

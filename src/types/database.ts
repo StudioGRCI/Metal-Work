@@ -18256,6 +18256,18 @@ export type Database = {
           alcanza: boolean | null
         }[]
       }
+      factura_registrada_de_la_compra: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: string
+      }
+      factura_registrada_de_la_compra_sin_permiso: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: string
+      }
       facturacion_en_espera: {
         Args: {
           p_ids: string[] | null

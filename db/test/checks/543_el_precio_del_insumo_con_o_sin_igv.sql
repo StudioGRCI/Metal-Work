@@ -30,7 +30,7 @@ grant select, insert, delete on storage.objects to authenticated;
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['COMPRADOR:LOG', 'GERENTE:GGE', 'CONDUCTOR:LOG', 'ALMACENERO:ALM', 'VENDEDOR:VEN', 'TESORERIA:ADM'] loop
+  foreach v in array array['COMPRADOR:LOG', 'GERENTE:GGE', 'CONDUCTOR:LOG', 'ALMACENERO:ALM', 'VENDEDOR:VEN', 'TESORERIA:ADM', 'CONTABILIDAD:CON'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.543@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -39,8 +39,8 @@ begin
       from public.roles r where r.codigo = split_part(v, ':', 1);
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
-  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 543') = 6,
-    'se crearon los seis usuarios del check, uno por puesto');
+  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 543') = 7,
+    'se crearon los siete usuarios del check, uno por puesto');
   foreach v in array array['oc1', 'oc2', 'oc3', 'oc4', 'oc5', 'oc6', 'oc7', 'oc8', 'oc9', 'c1', 'c2', 'c3', 'c4',
                            'mov', 'val1', 'val2', 'val3'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
@@ -540,6 +540,108 @@ set local role authenticated;
 select test.afirmar(
   (select x.importe = 21.19 from public.devoluciones_sin_nota_credito() x where x.devolucion_id = pg_temp.id('devolucion')),
   'con factura, la plancha devuelta vuelve a esperar su nota de crédito, por 21.19 sin IGV');
+reset role;
+
+-- Los avisos de lo devuelto no se multiplican: con cada cambio de lado, el que
+-- no se leyó queda leído y llega el nuevo al que le toca. Antes, tras dos idas
+-- y vueltas Tesorería tenía «págale sin eso» y Contabilidad «espera la nota de
+-- crédito» por la misma plancha, y lo devuelto se podía descontar dos veces.
+select test.afirmar(
+  not exists (select 1 from public.notificaciones n
+               where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('tesoreria') and n.leida_en is null
+                 and (n.titulo like 'Págala sin lo devuelto:%' or n.titulo like 'Pide el reembolso:%'))
+  and exists (select 1 from public.notificaciones n
+               where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('tesoreria') and n.leida_en is not null
+                 and (n.titulo like 'Págala sin lo devuelto:%' or n.titulo like 'Pide el reembolso:%')),
+  'de vuelta con factura, el aviso a Tesorería de no pagar lo devuelto queda leído, en su historial');
+select test.afirmar(
+  (select count(*) = 1 from public.notificaciones n
+    where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('contabilidad') and n.leida_en is null
+      and n.titulo like 'Espera la nota de crédito:%'),
+  'y a Contabilidad le llega uno: que espere la nota de crédito');
+set constraints all deferred;
+select set_config('prueba.c12', gen_random_uuid()::text, true);
+select set_config('prueba.c13', gen_random_uuid()::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.justificante('oc2', 'c12');
+select public.corregir_orden_compra(pg_temp.id('c12'), pg_temp.id('oc2'), 'El proveedor entrega boleta y no factura',
+  current_setting('prueba.oc2') || '/' || current_setting('prueba.c12') || '.pdf', 'boleta.pdf', '{"con_factura": false}'::jsonb);
+select pg_temp.justificante('oc2', 'c13');
+select public.corregir_orden_compra(pg_temp.id('c13'), pg_temp.id('oc2'), 'El proveedor al final sí entrega factura',
+  current_setting('prueba.oc2') || '/' || current_setting('prueba.c13') || '.pdf', 'factura.pdf', '{"con_factura": true}'::jsonb);
+reset role;
+set constraints all immediate;
+select test.afirmar(
+  not exists (select 1 from public.notificaciones n
+               where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('tesoreria') and n.leida_en is null
+                 and (n.titulo like 'Págala sin lo devuelto:%' or n.titulo like 'Pide el reembolso:%'))
+  and (select count(*) = 1 from public.notificaciones n
+        where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('contabilidad') and n.leida_en is null
+          and n.titulo like 'Espera la nota de crédito:%'),
+  format('tras otra ida y vuelta queda un solo aviso sin leer, el de Contabilidad, y ninguno a Tesorería (Tesorería %s, Contabilidad %s)',
+    (select count(*) from public.notificaciones n where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('tesoreria') and n.leida_en is null),
+    (select count(*) from public.notificaciones n where n.origen_id = pg_temp.id('oc2') and n.usuario_id = pg_temp.id('contabilidad') and n.leida_en is null)));
+
+-- Con la factura ya registrada por Contabilidad la OC no pasa a boleta: la
+-- factura sigue registrada y su IGV se recupera. Contabilidad la registra con
+-- su propio PDF, sin anexo en la OC (así entraba antes: la traba de
+-- `corregir_orden_compra` solo miraba el anexo), y la misma factura cubre otra
+-- OC, la oc11: tampoco pasa.
+select set_config('prueba.oc11', gen_random_uuid()::text, true);
+select set_config('prueba.adq', gen_random_uuid()::text, true);
+select set_config('prueba.c14', gen_random_uuid()::text, true);
+select set_config('prueba.c15', gen_random_uuid()::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.emitir_compra_directa(pg_temp.id('oc11'), pg_temp.id('proveedor'), 'COT-543-oc11', 'Planchas para el almacén',
+  jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('plancha'), 'cantidad', 2, 'precio', 25, 'con_igv', true)),
+  pg_temp.hoy() + 3, 'CONTADO', 0, 'PEN', true, 'PLANTA');
+select test.afirmar(public.factura_registrada_de_la_compra(pg_temp.id('oc2')) is null,
+  'sin factura registrada, «Corregir» no traba el comprobante');
+reset role;
+select pg_temp.como('gerente');
+set local role authenticated;
+select public.aprobar_compra(pg_temp.id('oc11'));
+reset role;
+select set_config('prueba.total_adq',
+  (public.total_orden_compra(pg_temp.id('oc2')) + public.total_orden_compra(pg_temp.id('oc11')))::text, true);
+select pg_temp.como('contabilidad');
+set local role authenticated;
+insert into public.adquisiciones (id, tipo, proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago, orden_compra_id)
+values (pg_temp.id('adq'), 'FACTURA_COMPRA', 'PROVEEDOR DE PRUEBA 543', 'F543-1001', pg_temp.hoy(), pg_temp.hoy(), 'PEN',
+        current_setting('prueba.total_adq')::numeric, 'CONTADO', pg_temp.id('oc2'));
+insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id) values (pg_temp.id('adq'), pg_temp.id('oc11'));
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+values ('comprobantes-financieros', 'adquisiciones/' || current_setting('prueba.adq') || '/comprobante.pdf', current_setting('prueba.contabilidad'),
+        '{"mimetype": "application/pdf", "size": 3072}');
+update public.adquisiciones set ruta_storage = 'adquisiciones/' || current_setting('prueba.adq') || '/comprobante.pdf', estado = 'REGISTRADA'
+ where id = pg_temp.id('adq');
+reset role;
+select test.afirmar(public.compra_con_factura_registrada(pg_temp.id('oc2')) and public.compra_con_factura_registrada(pg_temp.id('oc11')),
+  'la factura de Contabilidad quedó registrada para las dos OC');
+select pg_temp.como('comprador');
+set local role authenticated;
+select test.afirmar(public.factura_registrada_de_la_compra(pg_temp.id('oc2')) = 'F543-1001'
+                    and public.factura_registrada_de_la_compra(pg_temp.id('oc11')) = 'F543-1001',
+  'Logística sabe que las dos tienen su factura registrada, para trabar «Sin factura» en «Corregir»');
+select pg_temp.justificante('oc2', 'c14');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor entrega boleta y no factura', '%s', 'boleta.pdf', '{"con_factura": false}'::jsonb)$q$,
+    pg_temp.id('c14'), pg_temp.id('oc2'), current_setting('prueba.oc2') || '/' || current_setting('prueba.c14') || '.pdf'),
+  'la OC con su factura registrada en Adquisiciones no pasa a boleta', 'ya tiene registrada su factura F543-1001');
+select pg_temp.justificante('oc11', 'c15');
+select test.debe_fallar(format($q$select public.corregir_orden_compra('%s', '%s', 'El proveedor entrega boleta y no factura', '%s', 'boleta.pdf', '{"con_factura": false}'::jsonb)$q$,
+    pg_temp.id('c15'), pg_temp.id('oc11'), current_setting('prueba.oc11') || '/' || current_setting('prueba.c15') || '.pdf'),
+  'ni la otra OC que cubre la misma factura', 'ya tiene registrada su factura F543-1001');
+reset role;
+select test.afirmar(
+  (select bool_and(c.con_factura) from public.ordenes_compra_materiales c where c.id in (pg_temp.id('oc2'), pg_temp.id('oc11')))
+  and (select m.precio_unitario = 21.1864406780 from public.movimientos_materiales m where m.id = pg_temp.id('mov')),
+  'las dos siguen con factura y el kardex con el precio sin IGV');
+select pg_temp.como('almacenero');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.factura_registrada_de_la_compra('%s')$q$, pg_temp.id('oc2')),
+  'quien no corrige compras no pregunta por la factura', 'compras.crear');
 reset role;
 
 -- Lo que todavía no entró no se lleva la aprobación: una OC aprobada sin nada

@@ -52,8 +52,16 @@
 --   * Con líneas sin IGV, × 1.18 y ÷ 1.18 redondean a diez decimales y el
 --     total se redondea por línea: puede moverse hasta medio céntimo por
 --     línea (seis líneas de 0.85 sin IGV: 6.02 con factura, 6.00 con boleta).
---   * El aviso que ya le llegó a Tesorería o a Contabilidad por lo devuelto no
---     se retira si la OC vuelve atrás: sale el del otro lado.
+--   * El aviso que ya le llegó a Tesorería o a Contabilidad por lo devuelto y
+--     que todavía no leyó se da por leído cuando la OC cambia de lado: queda en
+--     su historial y le llega el nuevo al que le toca. Sin eso, tras una ida y
+--     vuelta Tesorería tenía «págale sin eso» y Contabilidad «espera la nota de
+--     crédito» por lo mismo, y lo devuelto se podía descontar dos veces.
+--   * La OC cuya factura ya registró Contabilidad (con su propio PDF, o una
+--     factura de varias OC) no pasa a «sin factura»: la factura sigue
+--     registrada y el IGV se recupera con ella. `corregir_orden_compra` solo
+--     mira el anexo de la propia OC, así que la traba va aquí, y la pantalla lo
+--     sabe por `factura_registrada_de_la_compra`.
 --   * El despacho que congeló el precio de lo que volvió del taller, y no el
 --     del ingreso de la OC, no se mueve.
 --
@@ -89,11 +97,19 @@ declare
   v_tc     numeric;
   v_m0     numeric;
   v_m1     numeric;
+  v_retirados boolean := false;
 begin
   if old.con_factura is not distinct from new.con_factura then
     return null;
   end if;
   v_nombre := public.nombre_de_oc(new.numero, new.referencia);
+  -- Con su factura registrada en Adquisiciones el IGV se recupera: no pasa a
+  -- boleta. `corregir_orden_compra` solo mira el anexo de la propia OC, y la
+  -- factura que Contabilidad registra con su PDF, o la de varias OC, no lo es.
+  if not new.con_factura and public.compra_con_factura_registrada(new.id) then
+    raise exception 'La % ya tiene registrada su factura %: ya no pasa a sin factura. Si el proveedor la cambió por una boleta, avísale a Contabilidad.',
+      v_nombre, public.factura_registrada_de_la_compra_sin_permiso(new.id) using errcode = 'check_violation';
+  end if;
   select coalesce(sum(d.cantidad * coalesce(d.precio_unitario, 0)), 0) into v_antes
     from public.orden_compra_material_detalles d where d.orden_compra_id = new.id;
 
@@ -193,6 +209,18 @@ begin
        and not public.devolucion_reembolsada(m.id)
      order by m.registrado_en, m.id
   loop
+    if not v_retirados and not public.compra_con_factura_registrada(new.id) then
+      -- El aviso de antes era para el otro lado, o es el mismo que va a salir
+      -- de nuevo: el que no se leyó se da por leído, y queda en el historial.
+      update public.notificaciones
+         set leida_en = now()
+       where origen_tabla = 'ordenes_compra_materiales' and origen_id = new.id and leida_en is null
+         and (titulo like 'Espera la nota de crédito: %'
+              or (ruta like '/tesoreria/por-pagar%'
+                  and (titulo like 'Pide el reembolso: %' or titulo like 'Págala sin lo devuelto: %'
+                       or titulo like 'Devuelto al proveedor: %')));
+      v_retirados := true;
+    end if;
     if public.compra_con_factura_registrada(new.id) then
       null;  -- Con una factura registrada la nota ya se esperaba, y se sigue esperando.
     elsif new.con_factura then
@@ -230,6 +258,54 @@ revoke all on function public.fn_compra_sin_factura_precio_final() from public, 
 
 comment on function public.fn_compra_sin_factura_precio_final() is
   'Al cambiar si la OC va con factura, lo que ya entró al almacén conserva lo que se paga: la línea, su ingreso, el despacho que congeló su precio y su devolución al proveedor pasan al precio nuevo; lo devuelto sin reposición se le pide a quien toca, y la OC aprobada sigue aprobada (migración 20261203520000).';
+
+-- El número de la factura registrada de la OC, para decirlo al rechazar el
+-- paso a boleta. Interna, como `compra_con_factura_registrada`.
+create or replace function public.factura_registrada_de_la_compra_sin_permiso(p_compra uuid)
+ returns text
+ language sql
+ stable
+ security definer
+ set search_path to 'public'
+as $function$
+  select a.numero_documento
+    from public.facturas_de_la_compra(p_compra) f
+    join public.adquisiciones a on a.id = f.adquisicion_id
+   where a.tipo not in ('RECIBO_HONORARIOS', 'OTRO')
+   order by a.numero_documento
+   limit 1;
+$function$;
+
+revoke all on function public.factura_registrada_de_la_compra_sin_permiso(uuid) from public, anon, authenticated;
+
+comment on function public.factura_registrada_de_la_compra_sin_permiso(uuid) is
+  'El número de una factura registrada de la OC (la misma cuenta de `compra_con_factura_registrada`), o nada. La llama la base, no la gente (migración 20261203520000).';
+
+-- «Corregir» traba «Sin factura» si Contabilidad ya registró la factura de la
+-- OC: Logística no lee Adquisiciones (`adquisiciones.ver`), así que se lo dice
+-- la base, solo el número y de la OC que la política le deja ver.
+create or replace function public.factura_registrada_de_la_compra(p_compra uuid)
+ returns text
+ language plpgsql
+ stable
+ security definer
+ set search_path to 'public'
+as $function$
+begin
+  perform public.exigir_permiso('compras.crear');
+  if not exists (select 1 from public.ordenes_compra_materiales c
+                  where c.id = p_compra and public.puede_ver_compra(c.requerimiento_id)) then
+    return null;
+  end if;
+  return public.factura_registrada_de_la_compra_sin_permiso(p_compra);
+end;
+$function$;
+
+revoke all on function public.factura_registrada_de_la_compra(uuid) from public, anon;
+grant execute on function public.factura_registrada_de_la_compra(uuid) to authenticated;
+
+comment on function public.factura_registrada_de_la_compra(uuid) is
+  'El número de la factura que Contabilidad ya registró para la OC, o nada: con ella la OC ya no pasa a sin factura, y «Corregir» lo dice antes. La lee quien corrige compras (compras.crear) (migración 20261203520000).';
 
 -- Qué líneas de la OC ya entraron al almacén: «Corregir» las traba y dice qué
 -- precio les va a quedar si cambia el comprobante. Logística no lee el kardex

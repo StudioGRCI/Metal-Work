@@ -18,7 +18,7 @@ import { comprobantePedido } from '@/lib/dominio/proveedores'
 import { motivoDelFallo, useAccion, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { precioUnitario } from '@/lib/format'
 
-import { corregirCompra, lineasDeLaCompra, mandarARecojo, type LineaParaCorregir } from './acciones'
+import { corregirCompra, lineasDeLaCompra, mandarARecojo, type DatosParaCorregir, type LineaParaCorregir } from './acciones'
 
 /**
  * Lo que Logística hace con una compra desde la lista: mandarla a recojo,
@@ -57,12 +57,12 @@ export function AccionesCompra({
 }) {
   const [documentos, setDocumentos] = useState(false)
   const [corrigiendo, setCorrigiendo] = useState(false)
-  const [lineas, setLineas] = useState<LineaParaCorregir[] | string | null>(null)
+  const [lineas, setLineas] = useState<DatosParaCorregir | string | null>(null)
   async function abrirCorreccion() {
     setCorrigiendo(true)
     setLineas(null)
     const r = await lineasDeLaCompra(id).catch((e: unknown) => ({ ok: false as const, error: motivoDelFallo(e, 'No se pudieron leer las líneas. Vuelve a abrir la corrección.') }))
-    setLineas(r.ok ? (r.datos ?? []) : r.error)
+    setLineas(r.ok ? (r.datos ?? { lineas: [], facturaRegistrada: null }) : r.error)
   }
   // El documento lleva un identificador fijo: un reintento no lo duplica. La
   // ventana desmonta el formulario al cerrarse, así que se guarda aquí, y cambia
@@ -187,7 +187,7 @@ function CorregirCompra({
   tieneComprobante: boolean
   moneda: string
   /** null mientras se leen; un texto si no se pudieron leer. */
-  lineas: LineaParaCorregir[] | string | null
+  lineas: DatosParaCorregir | string | null
   alTerminar: () => void
 }) {
   const [factura, setFactura] = useState(conFactura)
@@ -203,7 +203,10 @@ function CorregirCompra({
     },
     { corrige: true },
   )
-  const lista = Array.isArray(lineas) ? lineas : []
+  const lista: LineaParaCorregir[] = lineas !== null && typeof lineas === 'object' ? lineas.lineas : []
+  // Con la factura ya registrada por Contabilidad, el IGV se recupera con ella:
+  // la OC ya no pasa a sin factura (`fn_compra_sin_factura_precio_final`).
+  const facturaRegistrada = lineas !== null && typeof lineas === 'object' && conFactura ? lineas.facturaRegistrada : null
   // Lo que entró al almacén ya no se corrige aquí: si cambia el comprobante, la
   // base lo pasa sola y lo que se paga no cambia (`fn_compra_sin_factura_precio_final`,
   // migración 20261203520000). Aquí se dice antes de enviar.
@@ -305,7 +308,11 @@ function CorregirCompra({
         etiqueta="Comprobante"
         htmlFor={`corregir-factura-${id}`}
         ayuda={
-          tieneComprobante ? 'El comprobante ya está adjunto: esto ya no se cambia.' : comprobantePedido(factura).pide
+          tieneComprobante
+            ? 'El comprobante ya está adjunto: esto ya no se cambia.'
+            : facturaRegistrada
+              ? `Contabilidad ya registró su factura ${facturaRegistrada}: ya no pasa a sin factura. Si el proveedor la cambió por una boleta, avísale a Contabilidad.`
+              : comprobantePedido(factura).pide
         }
         ayudaEnIcono={false}
       >
@@ -313,7 +320,7 @@ function CorregirCompra({
           id={`corregir-factura-${id}`}
           value={factura ? 'true' : 'false'}
           onChange={(e) => setFactura(e.target.value === 'true')}
-          disabled={tieneComprobante}
+          disabled={tieneComprobante || facturaRegistrada !== null}
         >
           <option value="true">Con factura</option>
           <option value="false">Sin factura</option>
