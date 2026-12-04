@@ -257,7 +257,9 @@ compra», Gerencia la aprueba fuera de cámara, el área adjunta la boleta (un P
 marca «Recibido». Salen de un banco recién preparado y pueden ir seguidos en cualquier orden,
 porque cada área ve solo sus órdenes. Hasta que se pone el precio, los totales de la ventana dicen
 «S/ 0.00» y se esconden. El gancho no empieza con «Compra lo…»: Whisper lo oye «Cómpralo» y la
-revisión lo cuenta como dos palabras que faltan.
+revisión lo cuenta como dos palabras que faltan. Y el total se elige para que el OCR lo lea bien: «S/ 144.00» salió «144,00» y
+«S/ 90.00» salió «0.00», y los dos se contaron como montos sin declarar; con «S/ 70.00» y
+«S/ 50.00» pasó.
 
 Cuatro cosas que la revisión enseñó aquí y valen para los que vengan. Mejor que «¿Por qué
 importa? Porque…», «Esto importa porque…»: Whisper a veces oye lo primero como «Porque importa» y
