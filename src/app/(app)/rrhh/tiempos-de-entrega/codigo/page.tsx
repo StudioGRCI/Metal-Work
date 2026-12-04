@@ -26,7 +26,7 @@ import {
 import { datosDelCronograma, type PlanoDeActividad } from '@/lib/datos/diseno-codigos'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { fueraDelPlazo } from '@/lib/dominio/cronograma'
-import { RUTA_TIEMPOS, SEMAFORO_DE_CODIGO, comoTermino, plazoEnPalabras } from '@/lib/dominio/tiempos-entrega'
+import { RUTA_TIEMPOS, SEMAFORO_DE_CODIGO, comoTermino, pasaLaEntregaEnPalabras, plazoEnPalabras } from '@/lib/dominio/tiempos-entrega'
 import { fecha, fechaHora, hoyLima } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
@@ -90,6 +90,10 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   const vencidas = conLoSuyo.filter((s) => s.includes('ROJO')).length
   const porVencer = conLoSuyo.filter((s) => s.includes('AMBAR') && !s.includes('ROJO')).length
   const semaforoEntrega = resumen?.semaforo_entrega ?? 'SIN_FECHA'
+  // El término del código: la fecha más tardía de sus etapas, la comprometida o la de
+  // término si ya terminó (migración 20261204900000).
+  const termino = resumen?.termino ?? null
+  const pasa = resumen?.dias_pasa_entrega ?? null
 
   return (
     <>
@@ -106,7 +110,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
 
       <LoQuePasoConLasEtapas>
       <div className="space-y-5">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
           <Indicador
             titulo="Entrega al cliente"
             valor={resumen?.fecha_entrega ? fecha(resumen.fecha_entrega) : 'Sin fecha'}
@@ -118,12 +122,29 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
             }
           />
           <Indicador
+            titulo="Término del código"
+            valor={termino ? fecha(termino) : 'Sin fecha'}
+            tono={pasa !== null ? 'aviso' : 'neutro'}
+            pie={
+              !termino
+                ? 'Sale de las fechas comprometidas de sus etapas'
+                : (resumen?.etapas_sin_fecha ?? 0) > 0
+                  ? `${pasa !== null ? `${pasaLaEntregaEnPalabras(pasa).replace(/^./, (l) => l.toUpperCase())}, o más` : 'Puede ser después'}: ${resumen?.etapas_sin_fecha === 1 ? '1 etapa sigue' : `${resumen?.etapas_sin_fecha} etapas siguen`} sin fecha`
+                : pasa !== null
+                  ? `${pasaLaEntregaEnPalabras(pasa).replace(/^./, (l) => l.toUpperCase())}: la mueve Administración en la OT`
+                  : resumen?.fecha_entrega
+                    ? 'Antes de la entrega al cliente'
+                    : 'La fecha más tardía de sus etapas'
+            }
+          />
+          <Indicador
             titulo="Etapas"
             valor={arriba.length > 0 ? `${terminadas} de ${arriba.length}` : '0'}
             pie={arriba.length > 0 ? 'Terminadas' : 'Todavía no se reparten'}
+            className="col-span-2 sm:col-span-1"
           />
-          <Indicador titulo="Vencidas" valor={String(vencidas)} tono={vencidas > 0 ? 'peligro' : 'neutro'} pie="Ellas o una actividad pasaron su fecha" />
-          <Indicador titulo="Por vencer" valor={String(porVencer)} tono={porVencer > 0 ? 'aviso' : 'neutro'} pie="Hoy o en 3 días hábiles" />
+          <Indicador titulo="Etapas vencidas" valor={String(vencidas)} tono={vencidas > 0 ? 'peligro' : 'neutro'} pie="Ellas o una actividad pasaron su fecha" />
+          <Indicador titulo="Etapas por vencer" valor={String(porVencer)} tono={porVencer > 0 ? 'aviso' : 'neutro'} pie="Hoy o en 3 días hábiles" />
         </div>
 
         {asigna && <SeccionAgregarEtapa codigo={codigo} areas={areas} hayEtapas={arriba.length > 0} ayuda={AYUDA_REPARTIR} />}

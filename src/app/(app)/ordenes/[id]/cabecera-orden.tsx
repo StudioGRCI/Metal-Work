@@ -8,8 +8,10 @@ import { Progreso } from '@/components/ui/progreso'
 import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
 import type { obtenerOrden } from '@/lib/datos/ordenes'
+import type { TerminoDelCodigo } from '@/lib/datos/tiempos-entrega'
 import { situacionDeEntrega } from '@/lib/dominio/expediente'
 import { PRIORIDAD, TIPO_TRABAJO, definir, estadoDeOrden } from '@/lib/dominio/estados'
+import { pasaLaEntregaEnPalabras } from '@/lib/dominio/tiempos-entrega'
 import { nombreDeUnidad } from '@/lib/dominio/unidades'
 import { fecha, hoyLima, numero as fmtNumero, porcentaje } from '@/lib/format'
 import { puede, type PerfilSesion } from '@/lib/sesion'
@@ -44,13 +46,15 @@ type Orden = NonNullable<Awaited<ReturnType<typeof obtenerOrden>>>
  * otra cabecera —sin estado, sin cliente, sin avance— y al pasar de una pestaña
  * a otra cambiaba todo lo de arriba, no solo el contenido.
  */
-export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, creada = false, abierta = false }: {
+export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, terminoDelCodigo = null, creada = false, abierta = false }: {
   orden: Orden
   perfil: PerfilSesion
   vista: string
   secciones: string[]
   contadores?: Record<string, number>
   cotizacionPdf: Awaited<ReturnType<typeof cotizacionPdfDeOrden>> | null
+  /** Cuándo termina el código de la OT y si pasa su entrega; `null` sin código o sin etapas con fecha. */
+  terminoDelCodigo?: TerminoDelCodigo | 'no-se-pudo-leer' | null
   /** Se llega recién registrada (`?creada=1`). */
   creada?: boolean
   /** Se llega recién abierta por el taller (`?abierta=1`). */
@@ -192,6 +196,18 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
               <CalendarDays aria-hidden className="size-4 shrink-0 text-texto-suave"/>
               <div><p className="text-xs text-texto-suave">Entrega comprometida</p><p className={entregaVencida?'tabular font-semibold text-peligro':'tabular font-semibold text-texto'}>{fecha(orden.fecha_entrega_comprometida)}</p>
                 {esResumen&&<p className={entregaVencida?'mt-1 max-w-48 text-xs text-peligro':'mt-1 max-w-48 text-xs text-texto-suave'}>{pieDeEntrega(orden.fecha_fin_real,orden.fecha_entrega_comprometida,ESTADOS_CERRADOS.includes(orden.estado))}</p>}
+                {/* El término del código sale de las etapas que reparte RR. HH.; la
+                    entrega no se mueve sola: si la pasa, se dice aquí, donde
+                    Administración la cambia (migración 20261204900000). */}
+                {terminoDelCodigo==='no-se-pudo-leer'&&!ESTADOS_CERRADOS.includes(orden.estado)&&<p className="mt-1 max-w-64 text-xs text-aviso" data-termino-del-codigo="">No se pudo leer cuándo termina el código. Vuelve a cargar la página.</p>}
+                {/* Ámbar, como el semáforo del tablero (DKS: «Por vencer»). Terminado,
+                    en pasado; con etapas sin fecha, puede ser después. */}
+                {terminoDelCodigo&&terminoDelCodigo!=='no-se-pudo-leer'&&!ESTADOS_CERRADOS.includes(orden.estado)&&<p className={terminoDelCodigo.dias_pasa_entrega!==null?'mt-1 max-w-64 text-xs text-aviso':'mt-1 max-w-64 text-xs text-texto-suave'} data-termino-del-codigo={terminoDelCodigo.termino} data-pasa-la-entrega={terminoDelCodigo.dias_pasa_entrega??''}>
+                  {terminoDelCodigo.terminado?'El código terminó el ':'El código termina el '}<span className="tabular font-medium">{fecha(terminoDelCodigo.termino)}</span>
+                  {terminoDelCodigo.dias_pasa_entrega!==null?<>: {terminoDelCodigo.terminado?pasaLaEntregaEnPalabras(terminoDelCodigo.dias_pasa_entrega).replace(/^pasa /,'pasó ').replace(/^termina /,'terminó '):pasaLaEntregaEnPalabras(terminoDelCodigo.dias_pasa_entrega)}</>:null}
+                  {terminoDelCodigo.etapas_sin_fecha>0&&!terminoDelCodigo.terminado?<>{terminoDelCodigo.dias_pasa_entrega!==null?', o más':', o después'}: {terminoDelCodigo.etapas_sin_fecha===1?'1 etapa sigue':`${terminoDelCodigo.etapas_sin_fecha} etapas siguen`} sin fecha</>:null}
+                  {terminoDelCodigo.dias_pasa_entrega!==null&&puede(perfil,'ordenes.editar')?<>. <Link href={`/ordenes/${orden.id}#editar-ot`} className="font-medium text-acento hover:underline" data-ir-a-editar-ot>Cambia la entrega en «Editar OT»</Link></>:null}
+                </p>}
               </div>
             </div>
             {cotizacionPdf&&<div className="border-l border-borde pl-4"><p className="text-xs text-texto-suave">Cotización {cotizacionPdf.numero}</p>

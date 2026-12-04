@@ -93,3 +93,20 @@ export function pideReporteHoy(
   const desde = e.inicio_plan ?? e.fin_plan
   return desde !== null && desde <= hoy
 }
+
+/**
+ * Cuánto pasa el término del código (la mayor fecha de sus etapas, la comprometida o la de término)
+ * la entrega al cliente, en palabras: «pasa la entrega por 3 días hábiles». Los
+ * días los cuenta la base con el calendario laboral; 0 es que termina después
+ * en un día sin taller (migración 20261204900000).
+ */
+export function pasaLaEntregaEnPalabras(dias: number): string {
+  if (dias <= 0) return 'termina después de la entrega'
+  return `pasa la entrega por ${dias} ${dias === 1 ? 'día hábil' : 'días hábiles'}`
+}
+
+/** «Termina 3 días hábiles después de la entrega»: el porqué del ámbar en el tablero. */
+export function terminaDespuesEnPalabras(dias: number): string {
+  if (dias <= 0) return 'Termina después de la entrega'
+  return `Termina ${dias} ${dias === 1 ? 'día hábil' : 'días hábiles'} después de la entrega`
+}
