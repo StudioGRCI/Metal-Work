@@ -204,7 +204,9 @@ const MOTIVO = 'Llegó tarde la plancha de 3 mm'
   const antesDelCorte = cambiosEns()
   await pagina.locator('[data-ampliar-plazo="Ensamblaje"]').click()
   const corte = pagina.getByRole('dialog')
-  await corte.getByRole('spinbutton', { name: 'Días hábiles que se suman' }).fill('2')
+  // Por fecha: tras ponerse al día, el mínimo del campo no debe trabar el reintento.
+  await corte.getByLabel('Hasta una fecha').check()
+  await corte.getByLabel('Nueva fecha comprometida').fill(habiles(etapas().Ensamblaje.fin, 2))
   await corte.getByRole('textbox', { name: 'Motivo' }).fill('Faltan los perfiles')
   await corte.getByRole('button', { name: 'Ver qué se corre' }).click()
   await corte.locator('[data-vista-previa]').waitFor({ timeout: 20000 })

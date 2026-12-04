@@ -78,20 +78,18 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
   const [como, setComo] = useState<'dias' | 'fecha'>('dias')
   const [previa, setPrevia] = useState<EtapaQueSeCorre[] | null>(null)
   const [ultimo, setUltimo] = useState<'ver' | 'ampliar'>('ver')
-  // La fecha comprometida que se vio en la lista: con ella se confirma. La de la
-  // etapa cambia si la confirmación entró y la respuesta se perdió, y con esa el
-  // segundo toque ampliaba otra vez (P0 de la auditoría).
-  const [finVisto, setFinVisto] = useState(etapa.fin_plan)
+  // La fecha comprometida que se vio al abrir: con ella se pide y se confirma.
+  // La de la etapa cambia si la confirmación entró y la respuesta se perdió, y
+  // con esa el segundo toque ampliaba otra vez (auditoría de funcionamiento).
+  const [finVisto] = useState(etapa.fin_plan)
   const titulo = useRef<HTMLHeadingElement>(null)
   const enfocarLaLista = useRef(false)
   // Ver no escribe: no repinta la pantalla. Ampliar sí, y corrige lo que se ve.
   const ver = useAccion(
     ampliarPlazo,
     (r) => {
-      const filas = r.datos ?? []
-      setFinVisto(filas.find((f) => f.como === 'AMPLIADA')?.fin_antes ?? etapa.fin_plan)
       enfocarLaLista.current = true
-      setPrevia(filas)
+      setPrevia(r.datos ?? [])
     },
     { refrescar: false, documento: `${etapa.id}/ver` },
   )
@@ -164,9 +162,10 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
       data-formulario-ampliar
     >
       <input type="hidden" name="id" value={etapa.id} />
-      <input type="hidden" name="fin_visto" value={previa ? finVisto : etapa.fin_plan} />
+      {/* La fecha que se vio al abrir: tras una respuesta perdida la página se pone al día, y con la nueva se ampliaba otra vez. */}
+      <input type="hidden" name="fin_visto" value={finVisto} />
       <p className="text-sm text-texto-suave">
-        Ahora termina el <span className="font-medium text-texto tabular">{fecha(etapa.fin_plan)}</span>.
+        Ahora termina el <span className="font-medium text-texto tabular">{fecha(finVisto)}</span>.
       </p>
       <fieldset disabled={enviando} className="min-w-0 space-y-3">
         <fieldset className="space-y-2">
@@ -194,7 +193,7 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
           </Campo>
         ) : (
           <Campo etiqueta="Nueva fecha comprometida" htmlFor={`ampliar-fecha-${etapa.id}`} requerido error={errorDeFecha ?? undefined}>
-            <Entrada id={`ampliar-fecha-${etapa.id}`} name="nuevo_fin" type="date" min={diaSiguiente(etapa.fin_plan)} required className="max-w-48" />
+            <Entrada id={`ampliar-fecha-${etapa.id}`} name="nuevo_fin" type="date" min={diaSiguiente(finVisto)} required className="max-w-48" />
           </Campo>
         )}
         <Campo
@@ -284,7 +283,12 @@ function FilaDeLaPrevia({ f }: { f: EtapaQueSeCorre }) {
         {f.area && <span className="text-xs text-texto-suave">{f.area}</span>}
         <Insignia tono={COMO[f.como].tono}>{COMO[f.como].etiqueta}</Insignia>
       </div>
-      {f.como === 'SE_CORRE' && f.inicio_antes ? (
+      {f.como === 'SE_CORRE' && f.inicio_antes && !f.fin_antes ? (
+        <p className="text-xs text-texto-suave tabular">
+          Empieza el <span className="font-medium text-texto">{dia(f.inicio_despues)}</span>, en vez del {dia(f.inicio_antes)}; sigue sin fecha comprometida
+          {f.actividades > 0 && ` · ${f.actividades === 1 ? '1 actividad se corre' : `${f.actividades} actividades se corren`} con ella`}
+        </p>
+      ) : f.como === 'SE_CORRE' && f.inicio_antes ? (
         <p className="text-xs text-texto-suave tabular">
           Del {dia(f.inicio_antes)} al {dia(f.fin_antes)} → <span className="font-medium text-texto">del {dia(f.inicio_despues)} al {dia(f.fin_despues)}</span>
           {f.actividades > 0 && ` · ${f.actividades === 1 ? '1 actividad se corre' : `${f.actividades} actividades se corren`} con ella`}

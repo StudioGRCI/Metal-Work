@@ -140,10 +140,11 @@ begin
   -- Toda etapa que se mueve pasa por `guardar_etapa_codigo`, que exige un área
   -- activa: se dice antes, con su nombre, y no a medio camino. La que no se va
   -- a mover (empezó y no tiene fecha comprometida) no traba.
-  if v_n > 0 then
+  -- La ampliada se revisa siempre; las siguientes, solo si se van a correr.
+  begin
     select string_agg('«' || e.nombre || '»', ', ' order by e.orden) into v_traba
       from public.codigo_etapas e left join public.areas a on a.id = e.area_id
-     where (e.id = v_e.id or e.id = any(v_ids)) and (a.id is null or not a.activo)
+     where (e.id = v_e.id or (v_n > 0 and e.id = any(v_ids))) and (a.id is null or not a.activo)
        and not (e.id <> v_e.id and e.fin_plan is null
                 and (e.inicio_real is not null
                      or exists (select 1 from public.codigo_etapas s
@@ -152,7 +153,7 @@ begin
       raise exception 'Antes de ampliar, dale con «Cambiar» un área que trabaje a %: sin área no se puede correr su plazo ni avisarle.', v_traba
         using errcode = 'check_violation';
     end if;
-  end if;
+  end;
 
   -- Dónde terminaba el código antes: la fecha comprometida más lejana.
   select max(e.fin_plan) into v_max_antes from public.codigo_etapas e
@@ -169,6 +170,10 @@ begin
   fin_antes := v_e.fin_plan; fin_despues := v_fin; actividades := 0;
   if p_confirmar then
     perform public.guardar_etapa_codigo(v_e.id, null, v_e.nombre, v_e.area_id, v_e.inicio_plan, v_fin, v_motivo);
+    -- Como las corridas: la que armó su área sigue siendo de su área.
+    if v_e.de_area then
+      update public.codigo_etapas e set de_area = true where e.id = v_e.id;
+    end if;
   end if;
   return next;
 
@@ -224,7 +229,7 @@ begin
         -- de domingo o de feriado).
         update public.codigo_etapas s
            set inicio_plan = x.ini,
-               fin_plan = least(greatest(public.sumar_dias_habiles(s.fin_plan, v_n), x.ini), coalesce(fin_despues, x.ini)),
+               fin_plan = least(greatest(public.sumar_dias_habiles(s.fin_plan, v_n), x.ini), coalesce(fin_despues, 'infinity'::date)),
                actualizado_por = public.usuario_actual()
           from (select c.id, least(public.sumar_dias_habiles(public.sumar_dias_habiles(c.inicio_plan, 0), v_n),
                                    coalesce(fin_despues, 'infinity'::date)) as ini

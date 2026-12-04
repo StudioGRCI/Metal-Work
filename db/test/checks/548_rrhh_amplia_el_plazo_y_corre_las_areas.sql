@@ -284,4 +284,27 @@ select test.afirmar((pg_temp.etapa('c_c')).fin_plan >= (pg_temp.etapa('c_c')).in
                     and (pg_temp.etapa('c_c')).inicio_plan > current_setting('prueba.libre')::date,
   'la etapa de un día sin taller se corre sin quedar al revés');
 
+-- Una etapa con «Empieza» y sin fecha comprometida: su actividad se corre entera, no queda de un día.
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+select set_config('prueba.d_a', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_4_26/34', 'Habilitado', pg_temp.id('mtz'),
+  pg_temp.dia(2), pg_temp.dia(12))::text, true);
+select set_config('prueba.d_b', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_4_26/34', 'Ensamblaje', pg_temp.id('prd'),
+  pg_temp.dia(13), null)::text, true);
+reset role;
+select pg_temp.como('supervisor_prd');
+set local role authenticated;
+select set_config('prueba.d_b1', public.guardar_actividad_cronograma(null, pg_temp.id('d_b'), 'Soldadura',
+  pg_temp.dia(14), pg_temp.dia(18), null)::text, true);
+reset role;
+select set_config('prueba.d_dias', public.dias_habiles_entre(pg_temp.dia(14), pg_temp.dia(18))::text, true);
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+select count(*) from public.ampliar_plazo_de_etapa(pg_temp.id('d_a'), null, 2, 'Faltan los perfiles', pg_temp.dia(12), true);
+reset role;
+select test.afirmar(
+  public.dias_habiles_entre((pg_temp.etapa('d_b1')).inicio_plan, (pg_temp.etapa('d_b1')).fin_plan) = current_setting('prueba.d_dias')::int
+  and (pg_temp.etapa('d_b1')).inicio_plan > pg_temp.dia(14),
+  'la actividad de una etapa sin fecha comprometida se corre con sus mismos días');
+
 rollback;
