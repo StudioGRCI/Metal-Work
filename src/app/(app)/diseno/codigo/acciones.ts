@@ -406,7 +406,9 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
   }
   if (!datos.data.id && !datos.data.padre) return { ok: false, error: 'Las etapas de cada área las arma Recursos Humanos. Agrega tus actividades debajo de la etapa de tu área.' }
   const supabase = await createClient()
-  if (datos.data.actividad) {
+  // Lo que nace debajo de una etapa es siempre una actividad del cronograma: no
+  // depende solo de la marca del formulario (la base exige igual sus fechas).
+  if (datos.data.actividad || (!datos.data.id && datos.data.padre)) {
     if (!datos.data.inicio_plan || !datos.data.fin_plan) return { ok: false, error: 'Pon el día en que empieza y el día en que termina la actividad.' }
     const { error } = await supabase.rpc('guardar_actividad_cronograma', {
       p_id: datos.data.id as string,
@@ -414,7 +416,8 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
       p_nombre: datos.data.nombre,
       p_inicio_plan: datos.data.inicio_plan,
       p_fin_plan: datos.data.fin_plan,
-      p_planos: datos.data.planos,
+      // Sin la lista en el formulario (no se pudieron leer), los planos no se tocan.
+      p_planos: formulario.get('con_planos') === '1' ? datos.data.planos : null,
     })
     if (error) return { ok: false, error: mensajeDeError(error) }
     repintar()
@@ -431,7 +434,7 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   repintar()
-  return { ok: true, mensaje: datos.data.id ? 'Corregida.' : datos.data.padre ? 'Subetapa agregada.' : 'Etapa agregada.' }
+  return { ok: true, mensaje: datos.data.id ? 'Corregida.' : datos.data.padre ? 'Actividad agregada al cronograma.' : 'Etapa agregada.' }
 }
 
 const DXF = z.object({

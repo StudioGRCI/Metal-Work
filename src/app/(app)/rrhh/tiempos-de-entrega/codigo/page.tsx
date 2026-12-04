@@ -25,6 +25,7 @@ import {
 } from '@/lib/datos/tiempos-entrega'
 import { datosDelCronograma, type PlanoDeActividad } from '@/lib/datos/diseno-codigos'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
+import { fueraDelPlazo } from '@/lib/dominio/cronograma'
 import { RUTA_TIEMPOS, SEMAFORO_DE_CODIGO, comoTermino, plazoEnPalabras } from '@/lib/dominio/tiempos-entrega'
 import { fecha, fechaHora, hoyLima } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
@@ -61,9 +62,14 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   if (typeof params.codigo !== 'string' || !params.codigo.trim()) notFound()
   const codigo = normalizarCodigo(params.codigo)
 
-  const [resumen, etapas, actividades, responsables, personas, primeras, areas, cambios] = await Promise.all([
+  // El cronograma que cada área armó dentro de su plazo (migración 20261204200000),
+  // encadenado a sus etapas: Recursos Humanos lo consulta y ve cuántos planos
+  // lleva cada actividad, no cuáles.
+  const leerEtapas = etapasConTiempos(codigo)
+  const [resumen, etapas, cronograma, actividades, responsables, personas, primeras, areas, cambios] = await Promise.all([
     codigoConTiempos(codigo),
-    etapasConTiempos(codigo),
+    leerEtapas,
+    leerEtapas.then(datosDelCronograma, () => null),
     actividadesConAvance(codigo),
     responsablesDeEtapas(codigo),
     asigna ? personasParaAsignar() : Promise.resolve([]),
@@ -71,9 +77,6 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
     asigna ? areasParaRepartir() : Promise.resolve([]),
     cambiosDeFechaDeEtapas(codigo),
   ])
-  // El cronograma que cada área armó dentro de su plazo (migración 20261204200000):
-  // Recursos Humanos lo consulta y ve cuántos planos lleva cada actividad, no cuáles.
-  const cronograma = await datosDelCronograma(etapas)
   const opciones = personas.map((p) => ({ valor: p.id, etiqueta: p.nombre, detalle: p.detalle }))
   // Ni está por entregar ni tiene etapas ni reportes: ese código no es de aquí.
   if (!resumen && etapas.length === 0 && actividades.length === 0) notFound()
@@ -211,7 +214,7 @@ function ListaDeEtapas({ etapas, ...props }: { etapas: EtapaConTiempos[] } & Pro
               <ol aria-label={`Actividades de ${etapa.nombre}`} className="ml-6 border-l-2 border-borde pb-1">
                 {subetapas.map((s, j) => (
                   <li key={s.id} className="border-t border-borde first:border-t-0">
-                    <FilaDeEtapa e={s} numero={`${i + 1}.${j + 1}`} {...props} sub />
+                    <FilaDeEtapa e={s} numero={`${i + 1}.${j + 1}`} {...props} sub fuera={fueraDelPlazo(s, etapa)} />
                   </li>
                 ))}
               </ol>
@@ -237,8 +240,9 @@ function FilaDeEtapa({
   arma,
   lugar,
   sub = false,
+  fuera = false,
   cronograma,
-}: { e: EtapaConTiempos; numero: string; sub?: boolean; lugar?: LugarDeLaEtapa } & PropsDeLista) {
+}: { e: EtapaConTiempos; numero: string; sub?: boolean; fuera?: boolean; lugar?: LugarDeLaEtapa } & PropsDeLista) {
   const planosDeLaActividad = sub ? (cronograma?.planosDe.get(e.id) ?? []) : []
   const responsable = responsables.get(e.id) ?? null
   const primera = primeras.get(e.id) ?? null
@@ -255,6 +259,11 @@ function FilaDeEtapa({
           <p className={sub ? 'text-sm text-texto' : 'font-medium text-texto'}>{e.nombre}</p>
           {!sub && <span className="text-xs text-texto-suave">{e.area ?? 'Sin área del taller'}</span>}
           <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
+          {fuera && (
+            <Insignia tono="aviso" data-fuera-del-plazo-de-la-actividad>
+              Fuera del plazo del área
+            </Insignia>
+          )}
           {!e.fin_real && <span className="text-xs text-texto-suave">{e.inicio_real ? 'En proceso' : 'Por empezar'}</span>}
         </div>
         <p className="text-xs text-texto-suave">

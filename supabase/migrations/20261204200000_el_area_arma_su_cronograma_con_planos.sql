@@ -17,12 +17,18 @@
 --     comprometida (decisión 4 del plan: si no cabe, se pide la ampliación).
 --     Lo cuida un disparador sobre `codigo_etapas`, para toda puerta que escriba
 --     una subetapa, y solo cuando cambian sus fechas o su etapa: marcar cuándo
---     empezó o terminó una actividad de antes no se frena por esta regla.
+--     empezó o terminó una actividad de antes no se frena por esta regla. El
+--     mismo disparador exige sus dos fechas cuando la etapa tiene plazo: sin
+--     ellas no entra al cronograma, y la regla vale en la base, no solo en la
+--     función nueva (la de antes, `guardar_etapa_de_area`, sigue abierta).
 --   * Cada actividad puede llevar uno, varios o ningún plano vigente de Diseño
 --     de ese código y de su área (decisión 5): `codigo_etapa_planos`. Lo escribe
---     solo `guardar_actividad_cronograma`, la del supervisor.
---   * `dias_de_taller_del_tramo` da los días de taller de un tramo, con el calendario
---     laboral, para pintar el cronograma por días.
+--     solo `guardar_actividad_cronograma`, la del supervisor. El plano que se
+--     quita de la actividad no se borra: queda soltado, con su fecha, y vuelve
+--     si se elige de nuevo.
+--   * `dias_de_taller_de_los_tramos` da los días de taller de los plazos de
+--     varias etapas a la vez, con el calendario laboral, para pintar el
+--     cronograma por días de una página entera en una sola llamada.
 --
 -- Quién ve qué no cambia: el supervisor arma lo de su área; Diseño, Gerencia y
 -- quien ve los códigos consultan, y Recursos Humanos ve cuántos planos lleva
@@ -35,6 +41,7 @@ create table if not exists public.codigo_etapa_planos (
   id              uuid primary key default gen_random_uuid(),
   etapa_id        uuid not null,
   plano_id        uuid not null,
+  soltado_en      timestamptz,
   creado_por      uuid not null default public.usuario_actual(),
   creado_en       timestamptz not null default now(),
   actualizado_en  timestamptz not null default now(),
@@ -46,7 +53,10 @@ create table if not exists public.codigo_etapa_planos (
   constraint codigo_etapa_planos_creado_por_fkey foreign key (creado_por) references public.usuarios(id) on delete restrict
 );
 comment on table public.codigo_etapa_planos is
-  'Los planos de Diseño que el supervisor conectó a una actividad del cronograma de su área (una subetapa). Opcional: la actividad puede ir sin plano. Lo escribe solo guardar_actividad_cronograma.';
+  'Los planos de Diseño que el supervisor conectó a una actividad del cronograma de su área (una subetapa). Opcional: la actividad puede ir sin plano. Lo escribe solo guardar_actividad_cronograma. Con soltado_en, el plano ya no va con la actividad: no se borra.';
+alter table public.codigo_etapa_planos add column if not exists soltado_en timestamptz;
+comment on column public.codigo_etapa_planos.soltado_en is
+  'Cuándo el supervisor quitó el plano de la actividad. Vacío: el plano va con ella.';
 -- (a) sirve a la llave etapa_id y (b) la pantalla lee los planos por actividad.
 create unique index if not exists uq_codigo_etapa_planos on public.codigo_etapa_planos (etapa_id, plano_id);
 
@@ -104,6 +114,12 @@ begin
   if not found or (v_padre.inicio_plan is null and v_padre.fin_plan is null) then
     return new;
   end if;
+  -- Con el plazo puesto, la actividad va con sus dos fechas: sin ellas no entra
+  -- al cronograma (lo exige la base, por cualquier puerta).
+  if new.inicio_plan is null or new.fin_plan is null then
+    raise exception 'Pon el día en que empieza y el día en que termina «%»: así entra al cronograma de «%».',
+      new.nombre, v_padre.nombre using errcode = 'check_violation';
+  end if;
   v_plazo := case
     when v_padre.inicio_plan is not null and v_padre.fin_plan is not null then
       'va del ' || to_char(v_padre.inicio_plan, 'DD/MM/YYYY') || ' al ' || to_char(v_padre.fin_plan, 'DD/MM/YYYY')
@@ -128,7 +144,9 @@ create or replace trigger trg_codigo_etapas_actividad_en_su_plazo
 -- El supervisor agrega (p_id vacío, con p_padre) o corrige una actividad de su
 -- área. Las fechas van siempre: sin ellas no hay cronograma. Los planos, si los
 -- elige, son los vigentes de Diseño de ese código y de esa área; la lista que
--- llega reemplaza a la que había.
+-- llega reemplaza a la que había, y el plano que sale queda soltado, no se
+-- borra. Sin lista (`p_planos` nulo), los planos de la actividad no se tocan:
+-- la pantalla que no pudo leerlos no los suelta sin querer.
 create or replace function public.guardar_actividad_cronograma(p_id uuid, p_padre uuid, p_nombre text, p_inicio_plan date,
                                                               p_fin_plan date, p_planos uuid[])
 returns uuid
@@ -139,7 +157,8 @@ as $$
 declare
   v_id     uuid;
   v_etapa  public.codigo_etapas%rowtype;
-  v_planos uuid[] := coalesce((select array_agg(distinct x) from unnest(p_planos) x where x is not null), '{}');
+  v_planos uuid[] := case when p_planos is null then null
+                          else coalesce((select array_agg(distinct x) from unnest(p_planos) x where x is not null), '{}') end;
   v_ajeno  text;
 begin
   if not (public.es_admin() or public.tiene_permiso('codigos_internos.area')) then
@@ -149,7 +168,7 @@ begin
     raise exception 'Pon el día en que empieza y el día en que termina la actividad: así entra al cronograma de tu área.'
       using errcode = 'check_violation';
   end if;
-  if cardinality(v_planos) > 50 then
+  if coalesce(cardinality(v_planos), 0) > 50 then
     raise exception 'Una actividad va con hasta 50 planos.' using errcode = 'check_violation';
   end if;
   if p_id is not null then
@@ -160,10 +179,27 @@ begin
     end if;
   end if;
 
+  -- Con las palabras del cronograma, antes que la de siempre (que habla de
+  -- subetapas): la actividad va debajo de una etapa de arriba de su área.
+  if p_id is null and p_padre is not null then
+    select * into v_etapa from public.codigo_etapas where id = p_padre;
+    if found and v_etapa.padre_id is not null then
+      raise exception '«%» ya es una actividad: agrega la nueva debajo de la etapa de tu área.', v_etapa.nombre
+        using errcode = 'check_violation';
+    end if;
+    if found and (v_etapa.area_id is null or not public.puede_hoja_de_area(v_etapa.area_id)) then
+      raise exception 'La etapa «%» es de otra área: su cronograma lo arma su supervisor.', v_etapa.nombre
+        using errcode = 'check_violation';
+    end if;
+  end if;
+
   -- La de siempre guarda el nombre y las fechas, con sus reglas: solo debajo de
   -- una etapa de su área, y solo lo suyo. El disparador mira que quepa en el plazo.
   v_id := public.guardar_etapa_de_area(p_id, null, p_padre, null, p_nombre, p_inicio_plan, p_fin_plan);
   select * into v_etapa from public.codigo_etapas where id = v_id;
+  if v_planos is null then
+    return v_id;
+  end if;
 
   select coalesce(p.numero, x::text) into v_ajeno
     from unnest(v_planos) x
@@ -176,33 +212,42 @@ begin
       using errcode = 'check_violation';
   end if;
 
-  delete from public.codigo_etapa_planos where etapa_id = v_id and plano_id <> all (v_planos);
+  update public.codigo_etapa_planos set soltado_en = now()
+   where etapa_id = v_id and soltado_en is null and plano_id <> all (v_planos);
   insert into public.codigo_etapa_planos (etapa_id, plano_id)
   select v_id, x from unnest(v_planos) x
-  on conflict (etapa_id, plano_id) do nothing;
+  on conflict (etapa_id, plano_id) do update set soltado_en = null
+   where public.codigo_etapa_planos.soltado_en is not null;
   return v_id;
 end;
 $$;
 comment on function public.guardar_actividad_cronograma(uuid, uuid, text, date, date, uuid[]) is
-  'El supervisor agrega (p_id vacío, con p_padre) o corrige una actividad del cronograma de su área: nombre, inicio y fin dentro del plazo de su etapa, y los planos vigentes de Diseño de ese código y área que elija (ninguno vale). Exige codigos_internos.area y que la etapa sea de su área.';
+  'El supervisor agrega (p_id vacío, con p_padre) o corrige una actividad del cronograma de su área: nombre, inicio y fin dentro del plazo de su etapa, y los planos vigentes de Diseño de ese código y área que elija (ninguno vale; nulo no los toca; el que sale queda soltado). Exige codigos_internos.area y que la etapa sea de su área.';
 revoke all on function public.guardar_actividad_cronograma(uuid, uuid, text, date, date, uuid[]) from public, anon;
 grant execute on function public.guardar_actividad_cronograma(uuid, uuid, text, date, date, uuid[]) to authenticated;
 
--- 4. Los días de taller de un tramo -----------------------------------------------
+-- 4. Los días de taller de los plazos ---------------------------------------------
 -- Para pintar el cronograma por días: los mismos que cuentan el plazo
--- (`es_laborable`, sin domingos ni feriados). Hasta un año por llamada.
-create or replace function public.dias_de_taller_del_tramo(p_desde date, p_hasta date)
+-- (`es_laborable`, sin domingos ni feriados). Una pantalla con cincuenta códigos
+-- pide los de todos sus plazos de una vez; cada plazo, hasta un año (el que pasa
+-- de un año lo dice la pantalla). Un primer borrador pedía un solo tramo de la
+-- primera a la última fecha y lo cortaba en un año: con una fecha mal tipeada,
+-- los cronogramas de la página salían cortados sin aviso.
+drop function if exists public.dias_de_taller_del_tramo(date, date);
+create or replace function public.dias_de_taller_de_los_tramos(p_desde date[], p_hasta date[])
 returns table (dia date)
 language sql
 stable
 set search_path to 'public'
 as $$
-  select d::date
-    from generate_series(p_desde, least(p_hasta, p_desde + 366), '1 day') d
-   where p_desde is not null and p_hasta is not null and public.es_laborable(d::date)
+  select distinct d::date
+    from unnest(p_desde[1:500], p_hasta[1:500]) as t(desde, hasta)
+    cross join lateral generate_series(t.desde, least(t.hasta, t.desde + 366), '1 day') d
+   where t.desde is not null and t.hasta is not null and t.hasta >= t.desde
+     and public.es_laborable(d::date)
    order by 1;
 $$;
-comment on function public.dias_de_taller_del_tramo(date, date) is
-  'Los días de taller (sin domingos ni feriados) entre dos fechas, ambas incluidas, hasta un año. Para el cronograma de las áreas.';
-revoke all on function public.dias_de_taller_del_tramo(date, date) from public, anon;
-grant execute on function public.dias_de_taller_del_tramo(date, date) to authenticated;
+comment on function public.dias_de_taller_de_los_tramos(date[], date[]) is
+  'Los días de taller (sin domingos ni feriados) de varios plazos, cada uno con sus dos fechas incluidas y hasta un año; hasta 500 plazos. Para el cronograma de las áreas.';
+revoke all on function public.dias_de_taller_de_los_tramos(date[], date[]) from public, anon;
+grant execute on function public.dias_de_taller_de_los_tramos(date[], date[]) to authenticated;

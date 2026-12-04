@@ -50,7 +50,8 @@ function sql(texto) {
 
 // Lo que dejó la vuelta anterior: las actividades se quitan (no se borran) y sus planos se sueltan.
 sql(`
-delete from public.codigo_etapa_planos where etapa_id in (select id from public.codigo_etapas where codigo_interno = '${CODIGO}' and padre_id is not null);
+update public.codigo_etapa_planos set soltado_en = now()
+ where soltado_en is null and etapa_id in (select id from public.codigo_etapas where codigo_interno = '${CODIGO}' and padre_id is not null);
 update public.codigo_etapas set quitada_en = now(), quitada_por = (select id from public.usuarios where correo = 'sup.prd.local@metalwork.test')
  where codigo_interno = '${CODIGO}' and quitada_en is null and padre_id is not null;`)
 const ensamblaje = JSON.parse(
@@ -86,7 +87,7 @@ const PLANOS = `${BASE}/planos?${new URLSearchParams({ q: CODIGO })}`
 const actividades = () =>
   JSON.parse(
     sql(`select coalesce(json_agg(json_build_object('nombre', s.nombre, 'inicio', s.inicio_plan, 'fin', s.fin_plan,
-           'planos', (select count(*) from public.codigo_etapa_planos x where x.etapa_id = s.id)) order by s.orden), '[]')
+           'planos', (select count(*) from public.codigo_etapa_planos x where x.etapa_id = s.id and x.soltado_en is null)) order by s.orden), '[]')
            from public.codigo_etapas s where s.padre_id = '${ensamblaje.id}' and s.quitada_en is null`),
   )
 
@@ -97,7 +98,7 @@ const actividades = () =>
   const etapa = pagina.locator('[data-etapa="Ensamblaje"]').first()
   comprobar((await etapa.count()) === 1, 'el supervisor de Producción ve Ensamblaje en Planos y etapas')
   comprobar((await pagina.locator('[data-cronograma="Ensamblaje"]').count()) === 1, 'sin actividades, el cronograma ya está con su plazo y dice qué hacer')
-  comprobar(/Agrega la primera con «Actividad»/.test(await pagina.locator('[data-cronograma="Ensamblaje"]').innerText()), 'el vacío dice cómo empezar')
+  comprobar(/Agrega la primera actividad con «Actividad»/.test(await pagina.locator('[data-cronograma="Ensamblaje"]').innerText()), 'el vacío dice cómo empezar')
 
   await etapa.getByRole('button', { name: 'Actividad' }).click()
   const ventana = pagina.getByRole('dialog')
@@ -153,8 +154,8 @@ const actividades = () =>
   const crono = pagina.locator('[data-cronograma="Ensamblaje"]')
   comprobar((await crono.locator('[data-actividad]').count()) === 2, 'el cronograma pinta una barra por actividad')
   const libres = Number(await crono.locator('[data-dias-libres]').getAttribute('data-dias-libres'))
-  const diasPlazo = Number(sql(`select count(*) from public.dias_de_taller_del_tramo('${ensamblaje.inicio}', '${ensamblaje.fin}')`))
-  const ocupados = Number(sql(`select count(*) from public.dias_de_taller_del_tramo('${ensamblaje.inicio}', '${ensamblaje.fin}') d
+  const diasPlazo = Number(sql(`select count(*) from public.dias_de_taller_de_los_tramos(array['${ensamblaje.inicio}'::date], array['${ensamblaje.fin}'::date])`))
+  const ocupados = Number(sql(`select count(*) from public.dias_de_taller_de_los_tramos(array['${ensamblaje.inicio}'::date], array['${ensamblaje.fin}'::date]) d
      where exists (select 1 from public.codigo_etapas s where s.padre_id = '${ensamblaje.id}' and s.quitada_en is null and d.dia between s.inicio_plan and s.fin_plan)`))
   comprobar(libres === diasPlazo - ocupados, `dice los días de taller sin actividad, como la base (${libres} de ${diasPlazo})`)
   const fila = await pagina.locator('[data-subetapa][data-etapa="Armado del chasis"]').innerText()
@@ -188,7 +189,7 @@ const actividades = () =>
   await contexto.close()
 }
 
-// ------------------------------------------------------------------ 5. Diseño y Recursos Humanos consultan
+// ------------------------------------------------------------------ 5. Diseño, Gerencia y Recursos Humanos consultan
 {
   const { pagina, contexto, errores } = await entrar('diseno.local@metalwork.test')
   await pagina.goto(`${BASE}/diseno/codigo?${new URLSearchParams({ codigo: CODIGO, vista: 'etapas' })}`, { waitUntil: 'networkidle' })
@@ -211,6 +212,21 @@ for (const [ancho, alto] of [
   comprobar((await desborda(pagina)) <= 0, `sin salirse de costado en ${ancho}`)
   await pagina.screenshot({ path: `${CAPTURAS}/cronograma-rrhh-${ancho}.png`, fullPage: true })
   comprobar(errores.length === 0, `sin errores en la consola como RR. HH. (${errores.join(' | ')})`)
+  await contexto.close()
+}
+
+for (const [ancho, alto] of [
+  [1440, 900],
+  [390, 844],
+]) {
+  const { pagina, contexto, errores } = await entrar('gerencia.local@metalwork.test', ancho, alto)
+  await pagina.goto(`${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: CODIGO, vista: 'etapas' })}`, { waitUntil: 'networkidle' })
+  comprobar((await pagina.locator('[data-cronograma="Ensamblaje"]').count()) === 1, `Gerencia consulta el cronograma de Producción (${ancho})`)
+  comprobar(/Plano: \S+/.test(await pagina.locator('[data-subetapa][data-etapa="Armado del chasis"]').innerText()), 'y qué plano toca cada actividad')
+  comprobar((await pagina.getByRole('button', { name: 'Actividad', exact: true }).count()) === 0, 'sin botón para armarlo')
+  comprobar((await desborda(pagina)) <= 0, `sin salirse de costado en ${ancho}`)
+  await pagina.screenshot({ path: `${CAPTURAS}/cronograma-gerencia-${ancho}.png`, fullPage: true })
+  comprobar(errores.length === 0, `sin errores en la consola como Gerencia (${errores.join(' | ')})`)
   await contexto.close()
 }
 

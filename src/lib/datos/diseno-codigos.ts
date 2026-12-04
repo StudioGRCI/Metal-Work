@@ -2,7 +2,7 @@ import 'server-only'
 
 import { ESTADOS_ABIERTOS } from '@/lib/datos/ordenes'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
-import { tramoDeLasEtapas } from '@/lib/dominio/cronograma'
+import { tramosDeLasEtapas } from '@/lib/dominio/cronograma'
 import { AREAS_DE_PLANOS } from '@/lib/dominio/diseno-codigos'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { createClient } from '@/lib/supabase/server'
@@ -581,6 +581,8 @@ export type PlanoDeActividad = {
   /** Vacíos para quien no ve los planos (Recursos Humanos): sabe que hay plano, no cuál. */
   numero: string | null
   nombre: string | null
+  /** Diseño lo anuló después de conectarlo: la actividad lo dice, y al corregirla se suelta. */
+  anulado: boolean
 }
 
 /**
@@ -601,8 +603,9 @@ export async function planosDeActividades(actividades: readonly string[]): Promi
         () =>
           supabase
             .from('codigo_etapa_planos')
-            .select('etapa_id, plano_id, plano:codigo_planos!codigo_etapa_planos_plano_id_fkey(numero, nombre)')
-            .in('etapa_id', tanda),
+            .select('etapa_id, plano_id, plano:codigo_planos!codigo_etapa_planos_plano_id_fkey(numero, nombre, anulado_en)')
+            .in('etapa_id', tanda)
+            .is('soltado_en', null),
         ['etapa_id', 'plano_id'],
       ),
     ),
@@ -610,9 +613,9 @@ export async function planosDeActividades(actividades: readonly string[]): Promi
   for (const { data, error } of respuestas) {
     if (error) throw new Error(`No se pudieron leer los planos de las actividades: ${error.message}`)
     for (const fila of data) {
-      const plano = fila.plano as { numero: string; nombre: string } | null
+      const plano = fila.plano as { numero: string; nombre: string; anulado_en: string | null } | null
       const lista = porActividad.get(fila.etapa_id) ?? []
-      lista.push({ plano_id: fila.plano_id, numero: plano?.numero ?? null, nombre: plano?.nombre ?? null })
+      lista.push({ plano_id: fila.plano_id, numero: plano?.numero ?? null, nombre: plano?.nombre ?? null, anulado: Boolean(plano?.anulado_en) })
       porActividad.set(fila.etapa_id, lista)
     }
   }
@@ -620,29 +623,31 @@ export async function planosDeActividades(actividades: readonly string[]): Promi
   return porActividad
 }
 
-/** Los días de taller (sin domingos ni feriados) de un tramo, ambos incluidos: para pintar el cronograma. */
-export async function diasDeTallerDelTramo(desde: string | null, hasta: string | null): Promise<string[]> {
-  if (!desde || !hasta || hasta < desde) return []
+/**
+ * Los días de taller (sin domingos ni feriados) de los plazos dados, cada uno
+ * con sus dos fechas y hasta un año: para pintar el cronograma.
+ */
+export async function diasDeTallerDeLosTramos(tramos: { desde: string[]; hasta: string[] }): Promise<string[]> {
+  if (tramos.desde.length === 0) return []
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('dias_de_taller_del_tramo', { p_desde: desde, p_hasta: hasta })
+  const { data, error } = await supabase.rpc('dias_de_taller_de_los_tramos', { p_desde: tramos.desde, p_hasta: tramos.hasta })
   if (error) throw new Error(`No se pudieron leer los días de taller: ${error.message}`)
   return (data ?? []).flatMap((d: { dia: string | null }) => (d.dia ? [d.dia] : []))
 }
 
-
 /**
  * Lo que el cronograma de un código necesita: los planos de cada actividad y
- * los días de taller del tramo de sus etapas. `null` si no se pudo leer: la
- * pantalla abre sin el cronograma y lo dice.
+ * los días de taller de los plazos de sus etapas. `null` si no se pudo leer: la
+ * pantalla abre sin el cronograma y lo dice. Se encadena a la lectura de las
+ * etapas, para no esperar a las demás consultas de la página.
  */
 export async function datosDelCronograma(
   etapas: readonly { id: string; padre_id: string | null; inicio_plan: string | null; fin_plan: string | null }[],
 ): Promise<{ planosDe: Map<string, PlanoDeActividad[]>; dias: string[] } | null> {
-  const tramo = tramoDeLasEtapas(etapas)
   try {
     const [planosDe, dias] = await Promise.all([
       planosDeActividades(etapas.filter((e) => e.padre_id).map((e) => e.id)),
-      tramo ? diasDeTallerDelTramo(tramo.desde, tramo.hasta) : Promise.resolve([]),
+      diasDeTallerDeLosTramos(tramosDeLasEtapas(etapas)),
     ])
     return { planosDe, dias }
   } catch (e) {

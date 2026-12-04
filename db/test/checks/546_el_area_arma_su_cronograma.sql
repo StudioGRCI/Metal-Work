@@ -4,7 +4,9 @@
 --   * La actividad (subetapa) cabe en el plazo de su etapa, y nace con sus dos fechas.
 --   * Lleva uno, varios o ningún plano vigente de su código y su área.
 --   * Solo el supervisor de esa área la arma; los demás consultan, y Recursos
---     Humanos ve que hay plano, no cuál.
+--     Humanos ve que hay plano, no cuál. Quien no ve códigos no ve los enlaces.
+--   * El plano que sale de la actividad queda soltado, no se borra; sin lista,
+--     los planos no se tocan.
 -- Cada paso con el rol que lo da —nunca ADMIN— y `set local role authenticated`.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
@@ -13,7 +15,7 @@ begin;
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['RECURSOS_HUMANOS:RRH', 'DISENO:DIS', 'SUPERVISOR:MTZ', 'SUPERVISOR:ACB'] loop
+  foreach v in array array['RECURSOS_HUMANOS:RRH', 'DISENO:DIS', 'SUPERVISOR:MTZ', 'SUPERVISOR:ACB', 'GERENTE:GER', 'VENDEDOR:VTA'] loop
     if split_part(v, ':', 1) = 'SUPERVISOR' then
       select u.id into v_id from public.usuarios u
         join public.roles r on r.id = u.rol_id and r.codigo = 'SUPERVISOR'
@@ -106,6 +108,10 @@ select test.debe_fallar($q$select public.guardar_actividad_cronograma(pg_temp.id
 -- Ni por la puerta de siempre.
 select test.debe_fallar($q$select public.guardar_etapa_de_area(null, null, pg_temp.id('e1'), null, 'Por la otra puerta', pg_temp.dia(0), pg_temp.dia(3))$q$,
   'la regla vale también para guardar_etapa_de_area', 'fuera del plazo');
+select test.debe_fallar($q$select public.guardar_etapa_de_area(null, null, pg_temp.id('e1'), null, 'Sin fechas por la otra puerta', null, null)$q$,
+  'por la puerta de siempre tampoco nace sin fechas', 'empieza y el día en que termina');
+select test.debe_fallar($q$select public.guardar_etapa_de_area(pg_temp.id('a2'), null, null, null, 'Orden del taller', null, null)$q$,
+  'ni se le quitan las fechas al corregirla', 'empieza y el día en que termina');
 select test.debe_fallar($q$select public.guardar_actividad_cronograma(null, pg_temp.id('e1'), 'Sin fechas', null, null, null)$q$,
   'la actividad del cronograma nace con sus dos fechas', 'empieza y el día en que termina');
 
@@ -114,22 +120,37 @@ select test.debe_fallar($q$select public.guardar_actividad_cronograma(pg_temp.id
   pg_temp.dia(2), pg_temp.dia(5), array[pg_temp.id('p3')])$q$, 'no conecta un plano de Acabados', 'El plano 003');
 select test.debe_fallar($q$select public.guardar_actividad_cronograma(pg_temp.id('a1'), null, 'Corte de planchas',
   pg_temp.dia(2), pg_temp.dia(5), array[pg_temp.id('p4')])$q$, 'ni uno anulado', 'El plano 004');
-select test.afirmar((select count(*) from public.codigo_etapa_planos where etapa_id = pg_temp.id('a1')) = 2,
+select test.afirmar((select count(*) from public.codigo_etapa_planos where etapa_id = pg_temp.id('a1') and soltado_en is null) = 2,
   'un rechazo no toca los planos que tenía');
+-- Sin lista (la pantalla no pudo leerlos), los planos se quedan.
+select public.guardar_actividad_cronograma(pg_temp.id('a1'), null, 'Corte de planchas', pg_temp.dia(2), pg_temp.dia(5), null);
+select test.afirmar((select count(*) from public.codigo_etapa_planos where etapa_id = pg_temp.id('a1') and soltado_en is null) = 2,
+  'corregir sin lista de planos no suelta ninguno');
 
 -- Corregir reemplaza la lista: queda solo el 001.
 select public.guardar_actividad_cronograma(pg_temp.id('a1'), null, 'Corte de planchas y largueros',
   pg_temp.dia(3), pg_temp.dia(5), array[pg_temp.id('p1')]);
 select test.afirmar(
-  (select array_agg(plano_id) from public.codigo_etapa_planos where etapa_id = pg_temp.id('a1')) = array[pg_temp.id('p1')]
+  (select array_agg(plano_id) from public.codigo_etapa_planos where etapa_id = pg_temp.id('a1') and soltado_en is null) = array[pg_temp.id('p1')]
   and (select nombre = 'Corte de planchas y largueros' and inicio_plan = pg_temp.dia(3) from public.codigo_etapas where id = pg_temp.id('a1')),
   'corregir cambia el nombre, las fechas y la lista de planos');
+select test.afirmar(
+  (select soltado_en is not null from public.codigo_etapa_planos where etapa_id = pg_temp.id('a1') and plano_id = pg_temp.id('p2')),
+  'el plano que sale queda soltado, no se borra');
+-- Volver a elegirlo lo trae de vuelta, sin otra fila.
+select public.guardar_actividad_cronograma(pg_temp.id('a1'), null, 'Corte de planchas y largueros',
+  pg_temp.dia(3), pg_temp.dia(5), array[pg_temp.id('p1'), pg_temp.id('p2')]);
+select test.afirmar(
+  (select count(*) = 2 and bool_and(soltado_en is null) from public.codigo_etapa_planos where etapa_id = pg_temp.id('a1')),
+  'el plano elegido otra vez vuelve a la actividad, en la misma fila');
+select public.guardar_actividad_cronograma(pg_temp.id('a1'), null, 'Corte de planchas y largueros',
+  pg_temp.dia(3), pg_temp.dia(5), array[pg_temp.id('p1')]);
 
 -- No es la etapa de Recursos Humanos ni la de otra área.
 select test.debe_fallar($q$select public.guardar_actividad_cronograma(pg_temp.id('e1'), null, 'Habilitado', pg_temp.dia(2), pg_temp.dia(12), null)$q$,
   'la etapa de Recursos Humanos no es una actividad', 'no es una actividad');
 select test.debe_fallar($q$select public.guardar_actividad_cronograma(null, pg_temp.id('e2'), 'Pintar', pg_temp.dia(13), pg_temp.dia(14), null)$q$,
-  'no arma el cronograma de Acabados', 'otra área');
+  'no arma el cronograma de Acabados', 'su cronograma lo arma su supervisor');
 -- Los planos no se escriben a mano.
 select test.debe_fallar($q$insert into public.codigo_etapa_planos (etapa_id, plano_id) values (pg_temp.id('a2'), pg_temp.id('p2'))$q$,
   'la tabla no se escribe a mano', 'permission denied');
@@ -160,7 +181,7 @@ set local role authenticated;
 select test.debe_fallar($q$select public.guardar_actividad_cronograma(null, pg_temp.id('e1'), 'De RR. HH.', pg_temp.dia(3), pg_temp.dia(5), null)$q$,
   'Recursos Humanos no arma el cronograma del área', 'supervisor de esa área');
 select test.afirmar(
-  (select count(*) from public.codigo_etapa_planos where etapa_id = pg_temp.id('a1')) = 1
+  (select count(*) from public.codigo_etapa_planos where etapa_id = pg_temp.id('a1') and soltado_en is null) = 1
   and not exists (select 1 from public.codigo_planos where codigo_interno = current_setting('prueba.codigo')),
   'Recursos Humanos ve que la actividad lleva un plano, pero no el plano');
 -- Achicar el plazo del área no se frena por las actividades de adentro.
@@ -170,13 +191,31 @@ reset role;
 select test.afirmar((select fin_plan from public.codigo_etapas where id = pg_temp.id('e1')) = pg_temp.dia(4),
   'Recursos Humanos acorta el plazo aunque una actividad quede fuera: la pantalla lo dice');
 
--- ============================================ 4. Los días de taller del tramo
+select pg_temp.como('gerente_ger');
+set local role authenticated;
+select test.afirmar((select count(*) from public.codigo_etapa_planos e join public.codigo_planos p on p.id = e.plano_id
+                      where e.etapa_id = pg_temp.id('a1') and e.soltado_en is null and p.numero = '001') = 1,
+  'Gerencia consulta qué plano lleva la actividad');
+reset role;
+
+select pg_temp.como('vendedor_vta');
+set local role authenticated;
+select test.afirmar(not exists (select 1 from public.codigo_etapa_planos where etapa_id in (pg_temp.id('a1'), pg_temp.id('a2'))),
+  'quien no ve los códigos no ve los planos de las actividades');
+reset role;
+
+-- ============================================ 4. Los días de taller de los plazos
 select pg_temp.como('supervisor_mtz');
 set local role authenticated;
 select test.afirmar(
-  (select count(*) from public.dias_de_taller_del_tramo(pg_temp.dia(0), pg_temp.dia(13)))
+  (select count(*) from public.dias_de_taller_de_los_tramos(array[pg_temp.dia(0)], array[pg_temp.dia(13)]))
     = public.dias_habiles_entre(pg_temp.dia(-1), pg_temp.dia(13)),
-  'los días del tramo son los mismos que cuenta el plazo');
+  'los días de un plazo son los mismos que cuenta el plazo');
+-- Dos plazos a más de un año de distancia: cada uno sale entero, sin cortar al otro.
+select test.afirmar(
+  (select count(*) from public.dias_de_taller_de_los_tramos(array[pg_temp.dia(-400), pg_temp.dia(0)], array[pg_temp.dia(-390), pg_temp.dia(13)]))
+    = public.dias_habiles_entre(pg_temp.dia(-401), pg_temp.dia(-390)) + public.dias_habiles_entre(pg_temp.dia(-1), pg_temp.dia(13)),
+  'dos plazos lejanos dan los días de los dos, sin cortarse');
 reset role;
 
 rollback;

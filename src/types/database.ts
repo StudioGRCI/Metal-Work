@@ -1572,6 +1572,7 @@ export type Database = {
           creado_por: string
           creado_en: string
           actualizado_en: string
+          soltado_en: string | null
         }
         Insert: {
           id?: string
@@ -1580,6 +1581,7 @@ export type Database = {
           creado_por?: string
           creado_en?: string
           actualizado_en?: string
+          soltado_en?: string | null
         }
         Update: {
           id?: string
@@ -1588,6 +1590,7 @@ export type Database = {
           creado_por?: string
           creado_en?: string
           actualizado_en?: string
+          soltado_en?: string | null
         }
         Relationships: [
           {
@@ -17840,10 +17843,10 @@ export type Database = {
         }
         Returns: number
       }
-      dias_de_taller_del_tramo: {
+      dias_de_taller_de_los_tramos: {
         Args: {
-          p_desde: string | null
-          p_hasta: string | null
+          p_desde: string[] | null
+          p_hasta: string[] | null
         }
         Returns: {
           dia: string | null

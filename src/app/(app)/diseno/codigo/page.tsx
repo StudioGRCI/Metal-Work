@@ -460,8 +460,11 @@ async function VistaMateriales({ codigo, completo }: { codigo: string; completo:
 }
 
 async function VistaEtapas({ codigo }: { codigo: string }) {
-  const [etapas, planos, limite, responsables] = await Promise.all([
-    etapasDeCodigo(codigo),
+  // El cronograma, encadenado a las etapas: no espera a las demás consultas.
+  const leerEtapas = etapasDeCodigo(codigo)
+  const [etapas, cronograma, planos, limite, responsables] = await Promise.all([
+    leerEtapas,
+    leerEtapas.then(datosDelCronograma, () => null),
     planosDeCodigo(codigo),
     limitePorVencer(),
     responsablesDeEtapas(codigo),
@@ -470,7 +473,6 @@ async function VistaEtapas({ codigo }: { codigo: string }) {
   // las marca el supervisor de cada área: Diseño solo las consulta, también el
   // cronograma de cada área con los planos que tomó (migración 20261204200000).
   const hoy = hoyLima()
-  const cronograma = await datosDelCronograma(etapas)
   return (
     <Tarjeta>
       <TarjetaCabecera

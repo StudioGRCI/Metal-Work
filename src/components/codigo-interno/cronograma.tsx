@@ -1,6 +1,17 @@
 import { CalendarRange } from 'lucide-react'
 
-import { barraEnLosDias, diaDeLaSemana, diaYMes, diasDelPlazo, diasLibres, fueraDelPlazo, type ConFechas } from '@/lib/dominio/cronograma'
+import { SinDatos } from '@/components/ui/tabla'
+import {
+  barraEnLosDias,
+  diaDeLaSemana,
+  diaYMes,
+  diasDelPlazo,
+  diasEnTramos,
+  diasLibres,
+  fueraDelPlazo,
+  plazoDeMasDeUnAnio,
+  type ConFechas,
+} from '@/lib/dominio/cronograma'
 import { cantidad, fecha } from '@/lib/format'
 
 /** Lo que el cronograma necesita de cada actividad. */
@@ -13,11 +24,13 @@ export type ActividadDelCronograma = ConFechas & {
 
 type Tono = 'terminada' | 'en-curso' | 'vencida' | 'por-empezar'
 
+// Los pares de la insignia (fondo suave y su texto): el `-texto` de cada tono es
+// para el fondo lleno, y sobre el suave no se leía (1,2:1 en claro).
 const BARRA: Record<Tono, { clase: string; etiqueta: string }> = {
-  terminada: { clase: 'border-exito bg-exito-suave text-exito-texto', etiqueta: 'Terminada' },
-  'en-curso': { clase: 'border-acento bg-acento-suave text-acento-texto', etiqueta: 'En proceso' },
-  vencida: { clase: 'border-peligro bg-peligro-suave text-peligro-texto', etiqueta: 'Vencida' },
   'por-empezar': { clase: 'border-borde-fuerte bg-neutro-suave text-texto', etiqueta: 'Por empezar' },
+  'en-curso': { clase: 'border-acento bg-acento-suave text-acento', etiqueta: 'En proceso' },
+  terminada: { clase: 'border-exito bg-exito-suave text-exito', etiqueta: 'Terminada' },
+  vencida: { clase: 'border-peligro bg-peligro-suave text-peligro', etiqueta: 'Vencida' },
 }
 
 function tonoDe(a: ActividadDelCronograma, hoy: string): Tono {
@@ -48,14 +61,28 @@ export function CronogramaDeEtapa({
   /** Lo mira el supervisor que lo arma: los avisos le dicen qué tocar. */
   editable?: boolean
 }) {
+  if (!etapa.inicio_plan || !etapa.fin_plan) return null
+  const titulo = `Cronograma de ${etapa.nombre}`
+  // La base da hasta un año de días por plazo: uno más largo es una fecha mal
+  // puesta, y se dice en vez de pintarlo cortado.
+  if (plazoDeMasDeUnAnio(etapa)) {
+    return (
+      <section aria-label={titulo} className="border-t border-borde p-3" data-cronograma={etapa.nombre} data-plazo-largo>
+        <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-xs text-texto">
+          El plazo va del {fecha(etapa.inicio_plan)} al {fecha(etapa.fin_plan)}: pasa de un año y el cronograma no se dibuja.
+          Revisa esas fechas con Recursos Humanos.
+        </p>
+      </section>
+    )
+  }
   const dias = diasDelPlazo(diasDeTaller, etapa)
-  if (dias.length === 0 || !etapa.inicio_plan || !etapa.fin_plan) return null
+  if (dias.length === 0) return null
   const conFechas = actividades.filter((a) => a.inicio_plan && a.fin_plan)
   const libres = diasLibres(dias, conFechas)
   const fuera = conFechas.filter((a) => fueraDelPlazo(a, etapa))
   const sinFechas = actividades.length - conFechas.length
   const columnaHoy = dias.indexOf(hoy)
-  const titulo = `Cronograma de ${etapa.nombre}`
+  const tonos = [...new Set(conFechas.map((a) => tonoDe(a, hoy)))]
 
   return (
     <section aria-label={titulo} className="space-y-3 border-t border-borde p-3" data-cronograma={etapa.nombre}>
@@ -65,10 +92,25 @@ export function CronogramaDeEtapa({
         <span className="text-texto-suave">
           {cantidad(dias.length)} {dias.length === 1 ? 'día de taller' : 'días de taller'}, del {fecha(etapa.inicio_plan)} al {fecha(etapa.fin_plan)}
         </span>
-        <span className={libres.length > 0 ? 'text-texto' : 'text-texto-suave'} data-dias-libres={libres.length}>
-          · {libres.length === 0 ? 'todos los días tienen actividad' : `${libres.length} ${libres.length === 1 ? 'día' : 'días'} sin actividad`}
-        </span>
+        {conFechas.length > 0 && (
+          <span className={libres.length > 0 ? 'text-texto' : 'text-texto-suave'} data-dias-libres={libres.length}>
+            · {libres.length === 0 ? 'todos los días tienen actividad' : `${libres.length} ${libres.length === 1 ? 'día' : 'días'} sin actividad`}
+          </span>
+        )}
       </div>
+      {/* El estado no va solo en el color: la leyenda de los que hay. */}
+      {tonos.length > 0 && (
+        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-texto-suave" aria-label="Qué dice cada color" data-leyenda>
+          {(Object.keys(BARRA) as Tono[])
+            .filter((t) => tonos.includes(t))
+            .map((t) => (
+              <li key={t} className="flex items-center gap-1.5">
+                <span aria-hidden className={`h-2.5 w-5 rounded-sm border ${BARRA[t].clase}`} />
+                {BARRA[t].etiqueta}
+              </li>
+            ))}
+        </ul>
+      )}
 
       {fuera.length > 0 && (
         <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-xs text-texto" data-fuera-del-plazo>
@@ -78,11 +120,15 @@ export function CronogramaDeEtapa({
       )}
 
       {conFechas.length === 0 ? (
-        <p className="text-xs text-texto-suave">
-          {editable
-            ? 'Todavía no hay actividades con fechas. Agrega la primera con «Actividad», con el día en que empieza y el día en que termina.'
-            : 'El área todavía no armó su cronograma.'}
-        </p>
+        <SinDatos
+          compacto
+          titulo={editable ? 'Tu cronograma está vacío' : 'El área todavía no armó su cronograma'}
+          descripcion={
+            editable
+              ? 'Agrega la primera actividad con «Actividad», con el día en que empieza y el día en que termina.'
+              : 'Cuando el supervisor agregue sus actividades, salen aquí por día.'
+          }
+        />
       ) : (
         <>
           {/* Monitor: una columna por día, como la hoja de plazos. */}
@@ -91,10 +137,10 @@ export function CronogramaDeEtapa({
               role="table"
               aria-label={titulo}
               className="grid min-w-max gap-x-1 gap-y-1 text-xs"
-              style={{ gridTemplateColumns: `minmax(10rem, 14rem) repeat(${dias.length}, minmax(2.25rem, 1fr))` }}
+              style={{ gridTemplateColumns: `minmax(9rem, 14rem) repeat(${dias.length}, minmax(1.875rem, 1fr))` }}
             >
               <div role="row" className="contents">
-                <span role="columnheader" className="pb-1 text-texto-suave" style={{ gridRow: 1, gridColumn: 1 }}>
+                <span role="columnheader" className="sticky left-0 z-10 bg-superficie pb-1 text-texto-suave" style={{ gridRow: 1, gridColumn: 1 }}>
                   Actividad
                 </span>
                 {dias.map((d, i) => (
@@ -104,7 +150,7 @@ export function CronogramaDeEtapa({
                     aria-label={`${diaDeLaSemana(d)} ${fecha(d)}${i === columnaHoy ? ', hoy' : ''}`}
                     style={{ gridRow: 1, gridColumn: i + 2 }}
                     className={`tabular flex flex-col items-center rounded-t pb-1 leading-tight ${
-                      i === columnaHoy ? 'bg-acento-suave font-semibold text-acento-texto' : 'text-texto-suave'
+                      i === columnaHoy ? 'bg-acento-suave font-semibold text-acento' : 'text-texto-suave'
                     }`}
                   >
                     <span>{diaDeLaSemana(d)}</span>
@@ -119,7 +165,8 @@ export function CronogramaDeEtapa({
                 const largo = barra ? barra.hasta - barra.desde + 1 : 0
                 return (
                   <div key={a.id} role="row" className="contents" data-actividad={a.nombre}>
-                    <span role="rowheader" className="truncate py-1 pr-2 text-texto" title={a.nombre} style={{ gridRow: fila + 2, gridColumn: 1 }}>
+                    {/* La columna del nombre se queda al deslizar de costado: un plazo de 39 días no cabe a 1440. */}
+                    <span role="rowheader" className="sticky left-0 z-10 truncate bg-superficie py-1 pr-2 text-texto" title={a.nombre} style={{ gridRow: fila + 2, gridColumn: 1 }}>
                       {a.nombre}
                     </span>
                     {barra ? (
@@ -143,7 +190,7 @@ export function CronogramaDeEtapa({
               })}
               {libres.length > 0 && (
                 <div role="row" className="contents">
-                  <span role="rowheader" className="py-1 text-texto-suave" style={{ gridRow: conFechas.length + 2, gridColumn: 1 }}>
+                  <span role="rowheader" className="sticky left-0 z-10 bg-superficie py-1 text-texto-suave" style={{ gridRow: conFechas.length + 2, gridColumn: 1 }}>
                     Sin actividad
                   </span>
                   {dias.map((d, i) => (
@@ -162,9 +209,34 @@ export function CronogramaDeEtapa({
             </div>
           </div>
 
-          {/* Teléfono: lo mismo, día por día. */}
+          {/* Teléfono: lo mismo, día por día; los días seguidos sin actividad, en un renglón. */}
           <ol className="space-y-1 sm:hidden" aria-label={`${titulo}, día por día`}>
-            {dias.map((d) => {
+            {diasEnTramos(dias, libres).map((tramo) => {
+              const conHoy = tramo.desde <= hoy && hoy <= tramo.hasta
+              if (tramo.libre) {
+                return (
+                  <li
+                    key={tramo.desde}
+                    className={`grid grid-cols-[minmax(4.5rem,auto)_minmax(0,1fr)] gap-2 rounded px-2 py-1 text-xs ${conHoy ? 'bg-acento-suave' : ''}`}
+                    data-dia={tramo.desde}
+                    data-dias-sin-actividad={tramo.dias}
+                  >
+                    <span className={`tabular ${conHoy ? 'font-semibold text-acento' : 'text-texto-suave'}`}>
+                      {diaDeLaSemana(tramo.desde)} {diaYMes(tramo.desde)}
+                      {tramo.dias > 1 && (
+                        <>
+                          {' – '}
+                          {diaDeLaSemana(tramo.hasta)} {diaYMes(tramo.hasta)}
+                        </>
+                      )}
+                    </span>
+                    <span className="text-texto-suave">
+                      Sin actividad{tramo.dias > 1 ? ` · ${tramo.dias} días` : ''}
+                    </span>
+                  </li>
+                )
+              }
+              const d = tramo.desde
               const delDia = conFechas.filter((a) => a.inicio_plan! <= d && d <= a.fin_plan!)
               return (
                 <li
@@ -172,20 +244,16 @@ export function CronogramaDeEtapa({
                   className={`grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 rounded px-2 py-1 text-xs ${d === hoy ? 'bg-acento-suave' : ''}`}
                   data-dia={d}
                 >
-                  <span className={`tabular ${d === hoy ? 'font-semibold text-acento-texto' : 'text-texto-suave'}`}>
+                  <span className={`tabular ${d === hoy ? 'font-semibold text-acento' : 'text-texto-suave'}`}>
                     {diaDeLaSemana(d)} {diaYMes(d)}
                   </span>
-                  {delDia.length === 0 ? (
-                    <span className="text-texto-tenue">Sin actividad</span>
-                  ) : (
-                    <span className="flex flex-wrap gap-1">
-                      {delDia.map((a) => (
-                        <span key={a.id} className={`rounded border px-1.5 ${BARRA[tonoDe(a, hoy)].clase}`}>
-                          {a.nombre}
-                        </span>
-                      ))}
-                    </span>
-                  )}
+                  <span className="flex flex-wrap gap-1">
+                    {delDia.map((a) => (
+                      <span key={a.id} className={`rounded border px-1.5 ${BARRA[tonoDe(a, hoy)].clase}`}>
+                        {a.nombre}
+                      </span>
+                    ))}
+                  </span>
                 </li>
               )
             })}

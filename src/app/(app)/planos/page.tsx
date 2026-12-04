@@ -18,7 +18,7 @@ import { esDiaDeTaller } from '@/lib/datos/reportes-diarios'
 import { codigosPausadosDeMiArea, etapasAbiertasDeMiArea, responsablesDeEtapas, type EtapaAbiertaDelArea } from '@/lib/datos/tiempos-entrega'
 import {
   areasParaEtapas,
-  diasDeTallerDelTramo,
+  diasDeTallerDeLosTramos,
   dxfDeCodigo,
   etapasDeCodigo,
   otPorCodigo,
@@ -30,7 +30,7 @@ import {
   type PlanoDeCodigo,
 } from '@/lib/datos/diseno-codigos'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
-import { tramoDeLasEtapas } from '@/lib/dominio/cronograma'
+import { tramosDeLasEtapas } from '@/lib/dominio/cronograma'
 import { llaveParecido, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { enlaceSeguimientoCodigo } from '@/lib/dominio/diseno-codigos'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
@@ -203,10 +203,9 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   const pagina = Math.min(Math.max(1, Math.trunc(Number(params.pagina)) || 1), paginas)
   const enPagina = lista.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
   // El cronograma de las etapas de esta página: los planos de cada actividad y
-  // los días de taller de su tramo, de una vez (migración 20261204200000). Si no
-  // se pudieron leer, la página abre sin el cronograma.
+  // los días de taller de cada plazo, de una vez (migración 20261204200000). Si
+  // no se pudieron leer, la página abre sin el cronograma.
   const etapasEnPagina = enPagina.flatMap(([, c]) => c.etapas)
-  const tramo = tramoDeLasEtapas(etapasEnPagina)
   // Lo que Diseño le debe a cada unidad de esta página (plan 6.1), en lectura.
   const [debe, fichas, planosDe, diasDelTramo] = await Promise.all([
     loQueDebeDiseno(enPagina.map(([codigo]) => codigo)).catch((e: unknown) => {
@@ -228,12 +227,10 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
       console.error('[planos] los planos de las actividades:', e)
       return null
     }),
-    tramo
-      ? diasDeTallerDelTramo(tramo.desde, tramo.hasta).catch((e: unknown) => {
-          console.error('[planos] los días de taller del cronograma:', e)
-          return null
-        })
-      : Promise.resolve([] as string[]),
+    diasDeTallerDeLosTramos(tramosDeLasEtapas(etapasEnPagina)).catch((e: unknown) => {
+      console.error('[planos] los días de taller del cronograma:', e)
+      return null
+    }),
   ])
   // Los planos vigentes de cada código y área, para conectarlos a una actividad.
   const planosParaActividad = (codigo: string, area: string | null) =>
@@ -381,6 +378,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                                 padre={{ id: e.id, nombre: e.nombre }}
                                 codigo={codigo}
                                 plazo={plazo}
+                                hoy={hoy}
                                 planos={planosParaActividad(codigo, e.area_id)}
                               />
                             )}
@@ -392,8 +390,11 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                                   etapa={e}
                                   codigo={codigo}
                                   plazo={e.padre_id ? plazo : undefined}
-                                  planos={e.padre_id ? planosParaActividad(codigo, e.area_id) : undefined}
+                                  hoy={hoy}
+                                  // Sin los planos de la actividad leídos, corregirla no los ofrece: no se sueltan sin querer.
+                                  planos={e.padre_id && planosDe ? planosParaActividad(codigo, e.area_id) : undefined}
                                   elegidos={planosDe?.get(e.id)?.map((p) => p.plano_id)}
+                                  anulados={planosDe?.get(e.id)?.filter((p) => p.anulado)}
                                 />
                                 {lugar.subetapas.length === 0 && <QuitarEtapa id={e.id} nombre={e.nombre} />}
                               </>

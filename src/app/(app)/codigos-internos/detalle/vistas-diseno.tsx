@@ -25,14 +25,16 @@ import { hoyLima } from '@/lib/format'
  */
 
 export async function VistaEtapas({ codigo }: { codigo: string }) {
-  const [etapas, planos, limite, responsables] = await Promise.all([
-    etapasDeCodigo(codigo),
+  // El cronograma, encadenado a las etapas: no espera a las demás consultas.
+  const leerEtapas = etapasDeCodigo(codigo)
+  const [etapas, cronograma, planos, limite, responsables] = await Promise.all([
+    leerEtapas,
+    leerEtapas.then(datosDelCronograma, () => null),
     planosDeCodigo(codigo),
     limitePorVencer(),
     responsablesDeEtapas(codigo),
   ])
   const hoy = hoyLima()
-  const cronograma = await datosDelCronograma(etapas)
   return (
     <Tarjeta>
       <TarjetaCabecera

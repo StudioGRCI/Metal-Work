@@ -8,16 +8,31 @@
 /** Lo mínimo de una etapa o actividad para ubicarla en los días. */
 export type ConFechas = { padre_id?: string | null; inicio_plan: string | null; fin_plan: string | null }
 
-/** El tramo que cubren las etapas de arriba con sus dos fechas, para pedir sus días de taller una sola vez. */
-export function tramoDeLasEtapas(etapas: readonly ConFechas[]): { desde: string; hasta: string } | null {
-  let desde: string | null = null
-  let hasta: string | null = null
+/**
+ * Los plazos de las etapas de arriba con sus dos fechas, sin repetir, para pedir
+ * sus días de taller de una vez (`dias_de_taller_de_los_tramos`). Cada plazo va
+ * aparte: uno de la primera a la última fecha de una página cortaba los demás.
+ */
+export function tramosDeLasEtapas(etapas: readonly ConFechas[]): { desde: string[]; hasta: string[] } {
+  const vistos = new Set<string>()
+  const desde: string[] = []
+  const hasta: string[] = []
   for (const e of etapas) {
-    if (e.padre_id || !e.inicio_plan || !e.fin_plan) continue
-    if (!desde || e.inicio_plan < desde) desde = e.inicio_plan
-    if (!hasta || e.fin_plan > hasta) hasta = e.fin_plan
+    if (e.padre_id || !e.inicio_plan || !e.fin_plan || e.fin_plan < e.inicio_plan) continue
+    const clave = `${e.inicio_plan}|${e.fin_plan}`
+    if (vistos.has(clave)) continue
+    vistos.add(clave)
+    desde.push(e.inicio_plan)
+    hasta.push(e.fin_plan)
   }
-  return desde && hasta ? { desde, hasta } : null
+  return { desde, hasta }
+}
+
+/** La base da los días de cada plazo hasta un año: el que pasa de un año se dice, no se pinta cortado. */
+export function plazoDeMasDeUnAnio(etapa: ConFechas): boolean {
+  const { inicio_plan: inicio, fin_plan: fin } = etapa
+  if (!inicio || !fin) return false
+  return (Date.parse(`${fin}T12:00:00Z`) - Date.parse(`${inicio}T12:00:00Z`)) / 86_400_000 > 366
 }
 
 /** Los días de taller del plazo de una etapa, sacados de los del tramo. */
@@ -57,6 +72,25 @@ export function barraEnLosDias(dias: readonly string[], actividad: ConFechas): {
 /** Los días de taller del plazo en que ninguna actividad está puesta. */
 export function diasLibres(dias: readonly string[], actividades: readonly ConFechas[]): string[] {
   return dias.filter((d) => !actividades.some((a) => a.inicio_plan && a.fin_plan && a.inicio_plan <= d && d <= a.fin_plan))
+}
+
+/**
+ * Los días del plazo en tramos seguidos: con actividad, uno por día; sin
+ * actividad, los seguidos en uno solo («Mié 16/12 – Lun 28/12»), para que la
+ * lista del teléfono no sea casi toda «Sin actividad».
+ */
+export function diasEnTramos(dias: readonly string[], libres: readonly string[]): { desde: string; hasta: string; libre: boolean; dias: number }[] {
+  const esLibre = new Set(libres)
+  const tramos: { desde: string; hasta: string; libre: boolean; dias: number }[] = []
+  for (const d of dias) {
+    const libre = esLibre.has(d)
+    const ultimo = tramos.at(-1)
+    if (libre && ultimo?.libre) {
+      ultimo.hasta = d
+      ultimo.dias += 1
+    } else tramos.push({ desde: d, hasta: d, libre, dias: 1 })
+  }
+  return tramos
 }
 
 const DIAS_DE_LA_SEMANA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'] as const

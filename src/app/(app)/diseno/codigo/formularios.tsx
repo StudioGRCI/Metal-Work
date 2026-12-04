@@ -13,6 +13,7 @@ import { SeleccionBuscable, type OpcionBuscable } from '@/components/ui/seleccio
 import { ConfirmarAccion, Ventana } from '@/components/ui/ventana'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez, yaEntroSinVentana } from '@/lib/acciones'
 import { MAXIMO_ADJUNTO_MB, subirParteDeFicha } from '@/lib/adjuntos'
+import { fueraDelPlazo } from '@/lib/dominio/cronograma'
 import { esParteDeFicha, ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
 import {
   ACEPTA_DXF,
@@ -724,18 +725,28 @@ export function FormularioEtapaDeArea({
   padre,
   etapa,
   plazo,
-  planos = [],
+  hoy,
+  planos,
   elegidos = [],
+  anulados = [],
   alTerminar,
 }: {
   padre?: { id: string; nombre: string }
   etapa?: EtapaEditable
   /** El plazo que Recursos Humanos le dio a la etapa de arriba. */
   plazo?: { inicio: string | null; fin: string | null }
-  /** Los planos vigentes de Diseño de ese código y esa área. */
+  /** Hoy en Lima: la actividad nueva empieza hoy si el plazo ya corre. */
+  hoy?: string
+  /**
+   * Los planos vigentes de Diseño de ese código y esa área. Sin ellos (no se
+   * pudieron leer los de la actividad), la corrección no los ofrece y la base
+   * deja los que tiene.
+   */
   planos?: readonly PlanoParaActividad[]
   /** Los que la actividad ya lleva. */
   elegidos?: readonly string[]
+  /** Los que lleva y Diseño anuló después: al guardar se sueltan, y se dice. */
+  anulados?: readonly { plano_id: string; numero: string | null; nombre: string | null }[]
   alTerminar?: () => void
 }) {
   const [mensaje, setMensaje] = useState<string | null>(null)
@@ -749,9 +760,17 @@ export function FormularioEtapaDeArea({
     },
     { corrige: Boolean(etapa) },
   )
+  // Tras el rechazo (la base dice que queda fuera del plazo), el cursor va al aviso.
+  const aviso = useRef<HTMLParagraphElement>(null)
+  useCursorAlRechazo(enviando, error, () => aviso.current)
   const id = etapa?.id ?? padre?.id ?? 'nueva'
   const actividad = Boolean(padre || etapa?.padre_id)
   const conPlazo = actividad && plazo && (plazo.inicio || plazo.fin)
+  // Los límites del navegador, solo si la actividad cabe hoy en el plazo: la que
+  // quedó fuera porque Recursos Humanos lo acortó se deja renombrar sin moverla.
+  const limita = actividad && !(etapa && plazo && fueraDelPlazo(etapa, { inicio_plan: plazo.inicio, fin_plan: plazo.fin }))
+  const empiezaSugerido =
+    plazo?.inicio && hoy && hoy > plazo.inicio && (!plazo.fin || hoy <= plazo.fin) ? hoy : (plazo?.inicio ?? '')
   return (
     <form
       key={vuelta}
@@ -764,6 +783,7 @@ export function FormularioEtapaDeArea({
       {etapa && <input type="hidden" name="id" value={etapa.id} />}
       {padre && <input type="hidden" name="padre" value={padre.id} />}
       {actividad && <input type="hidden" name="actividad" value="1" />}
+      {actividad && planos && <input type="hidden" name="con_planos" value="1" />}
       {conPlazo && (
         <p className="text-xs text-texto-suave" data-plazo-del-area>
           Plazo de tu área: {plazo.inicio ? `del ${fecha(plazo.inicio)}` : 'sin inicio'} {plazo.fin ? `al ${fecha(plazo.fin)}` : 'sin fecha comprometida'}. La
@@ -788,9 +808,9 @@ export function FormularioEtapaDeArea({
             id={`etapa-de-area-inicio-${id}`}
             name="inicio_plan"
             type="date"
-            defaultValue={etapa?.inicio_plan ?? (actividad ? (plazo?.inicio ?? '') : '')}
-            min={actividad ? (plazo?.inicio ?? undefined) : undefined}
-            max={actividad ? (plazo?.fin ?? undefined) : undefined}
+            defaultValue={etapa?.inicio_plan ?? (actividad ? empiezaSugerido : '')}
+            min={limita ? (plazo?.inicio ?? undefined) : undefined}
+            max={limita ? (plazo?.fin ?? undefined) : undefined}
             required={actividad}
             disabled={enviando}
           />
@@ -801,14 +821,19 @@ export function FormularioEtapaDeArea({
             name="fin_plan"
             type="date"
             defaultValue={etapa?.fin_plan ?? ''}
-            min={actividad ? (plazo?.inicio ?? undefined) : undefined}
-            max={actividad ? (plazo?.fin ?? undefined) : undefined}
+            min={limita ? (plazo?.inicio ?? undefined) : undefined}
+            max={limita ? (plazo?.fin ?? undefined) : undefined}
             required={actividad}
             disabled={enviando}
           />
         </Campo>
       </div>
-      {actividad && (
+      {actividad && !planos && (
+        <p className="text-xs text-texto-suave" data-planos-sin-leer>
+          No se pudieron leer los planos de esta actividad: los que lleva se quedan como están. Recarga la página para cambiarlos.
+        </p>
+      )}
+      {actividad && planos && (
         <fieldset className="space-y-2" disabled={enviando} data-planos-para-elegir={planos.length}>
           <legend className="text-sm font-medium text-texto">
             Planos de Diseño <span className="font-normal text-texto-suave">(opcional)</span>
@@ -835,6 +860,13 @@ export function FormularioEtapaDeArea({
               ))}
             </ul>
           )}
+          {anulados.length > 0 && (
+            <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-xs text-texto" data-planos-anulados={anulados.length}>
+              Diseño anuló {anulados.length === 1 ? 'el plano' : 'los planos'}{' '}
+              {anulados.map((p) => [p.numero, p.nombre].filter(Boolean).join(' ')).join(', ')}: al guardar, la actividad{' '}
+              {anulados.length === 1 ? 'lo suelta' : 'los suelta'}. Elige el que lo reemplaza, si lo hay.
+            </p>
+          )}
         </fieldset>
       )}
       <div className="flex flex-wrap items-center gap-3">
@@ -843,7 +875,7 @@ export function FormularioEtapaDeArea({
           {etapa ? 'Guardar' : 'Agregar actividad'}
         </Boton>
       </div>
-      <Alerta error={error} mensaje={mensaje} />
+      <Alerta error={error} mensaje={mensaje} aviso={aviso} />
     </form>
   )
 }
@@ -854,15 +886,19 @@ export function VentanaEtapaDeArea({
   etapa,
   codigo,
   plazo,
+  hoy,
   planos,
   elegidos,
+  anulados,
 }: {
   padre?: { id: string; nombre: string }
   etapa?: EtapaEditable
   codigo?: string
   plazo?: { inicio: string | null; fin: string | null }
+  hoy?: string
   planos?: readonly PlanoParaActividad[]
   elegidos?: readonly string[]
+  anulados?: readonly { plano_id: string; numero: string | null; nombre: string | null }[]
 }) {
   const [abierta, setAbierta] = useState(false)
   return (
@@ -887,7 +923,16 @@ export function VentanaEtapaDeArea({
         ].filter(Boolean).join(' ') || undefined}
         ancho="xl"
       >
-        <FormularioEtapaDeArea padre={padre} etapa={etapa} plazo={plazo} planos={planos} elegidos={elegidos} alTerminar={() => setAbierta(false)} />
+        <FormularioEtapaDeArea
+          padre={padre}
+          etapa={etapa}
+          plazo={plazo}
+          hoy={hoy}
+          planos={planos}
+          elegidos={elegidos}
+          anulados={anulados}
+          alTerminar={() => setAbierta(false)}
+        />
       </Ventana>
     </>
   )

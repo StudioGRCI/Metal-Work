@@ -213,7 +213,21 @@ function FilaEtapa({
           <p className="text-xs" data-planos-de-la-actividad={planos.length}>
             <span className="text-texto-suave">{planos.length === 1 ? 'Plano: ' : 'Planos: '}</span>
             {planos.some((p) => p.numero) ? (
-              <span className="text-texto">{planos.map((p) => (p.numero ? `${p.numero} ${p.nombre ?? ''}`.trim() : 'otro')).join(' · ')}</span>
+              <span className="text-texto">
+                {planos.map((p, i) => (
+                  <span key={p.plano_id}>
+                    {i > 0 && ' · '}
+                    {p.numero ? `${p.numero} ${p.nombre ?? ''}`.trim() : 'otro'}
+                    {/* Diseño lo anuló después: el taller no se ordena con un plano que ya no vale. */}
+                    {p.anulado && (
+                      <span className="text-aviso" data-plano-anulado>
+                        {' '}
+                        (anulado por Diseño)
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </span>
             ) : (
               // Quien no ve los planos (Recursos Humanos) sabe que los hay, no cuáles.
               <span className="text-texto">{planos.length} de Diseño</span>
