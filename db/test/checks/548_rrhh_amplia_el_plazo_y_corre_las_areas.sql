@@ -100,7 +100,7 @@ set local role authenticated;
 create temp table previa on commit drop as
   select * from public.ampliar_plazo_de_etapa(pg_temp.id('e1'), null, 3, null, pg_temp.dia(12), false);
 select test.afirmar(
-  (select string_agg(nombre || '=' || como, ',' order by inicio_antes) from previa)
+  (select string_agg(nombre || '=' || como, ',' order by inicio_antes) from previa where como <> 'CODIGO')
     = 'Habilitado=AMPLIADA,Ensamblaje=SE_CORRE,Pintura=SOLO_FIN',
   'la vista previa: Habilitado se amplía, Ensamblaje se corre, Pintura (empezada) solo su fin; la paralela y la terminada no salen');
 select test.afirmar(
@@ -163,7 +163,7 @@ select test.afirmar(
 select pg_temp.como('recursos_humanos_rrh');
 set local role authenticated;
 select test.debe_fallar($q$select * from public.ampliar_plazo_de_etapa(pg_temp.id('e1'), null, 3, 'Llegó tarde la plancha', pg_temp.dia(12), true)$q$,
-  'el mismo envío repetido no amplía otra vez', 'ya cambió');
+  'el mismo envío repetido no amplía otra vez: dice que ya quedó', 'ya quedó la primera vez que la enviaste');
 reset role;
 
 -- ============================================ 5. Solo Recursos Humanos
@@ -181,6 +181,62 @@ select pg_temp.como('gerente_ger');
 set local role authenticated;
 select test.debe_fallar($q$select * from public.ampliar_plazo_de_etapa(pg_temp.id('e1'), null, 2, 'Más días', null, true)$q$,
   'Gerencia consulta, no amplía', 'permiso');
+reset role;
+
+-- ============================================ 6. Los casos que encontró la auditoría
+-- Otro código: B empieza un día sin taller; C no tiene «Empieza»; D no empezó,
+-- pero una actividad de su cronograma sí.
+select set_config('prueba.domingo', (select min(d)::text from generate_series(pg_temp.dia(13), pg_temp.dia(30), interval '1 day') g(d)
+                                       where not public.es_laborable(d::date)), true);
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+select set_config('prueba.b_a', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_2_26/32', 'Habilitado', pg_temp.id('mtz'),
+  pg_temp.dia(2), pg_temp.dia(12))::text, true);
+select set_config('prueba.b_b', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_2_26/32', 'Ensamblaje', pg_temp.id('prd'),
+  current_setting('prueba.domingo')::date, current_setting('prueba.domingo')::date + 6)::text, true);
+select set_config('prueba.b_c', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_2_26/32', 'Pintura', pg_temp.id('acb'),
+  null, pg_temp.dia(40))::text, true);
+select set_config('prueba.b_d', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_2_26/32', 'Piso', pg_temp.id('prd'),
+  pg_temp.dia(13), pg_temp.dia(20))::text, true);
+reset role;
+select pg_temp.como('supervisor_prd');
+set local role authenticated;
+select set_config('prueba.b_d1', public.guardar_actividad_cronograma(null, pg_temp.id('b_d'), 'Corte de perfiles',
+  pg_temp.dia(14), pg_temp.dia(15), null)::text, true);
+select public.marcar_etapa_codigo(pg_temp.id('b_d1'), 'INICIO', pg_temp.dia(0), null);
+reset role;
+
+select set_config('prueba.b_n', public.dias_habiles_entre(pg_temp.dia(12), public.sumar_dias_habiles(pg_temp.dia(12), 2))::text, true);
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+create temp table corrida on commit drop as
+  select * from public.ampliar_plazo_de_etapa(pg_temp.id('b_a'), null, 2, 'Faltan los perfiles', pg_temp.dia(12), true);
+-- Otro motivo con la fecha vieja no es el mismo envío: es otra pestaña.
+select test.debe_fallar($q$select * from public.ampliar_plazo_de_etapa(pg_temp.id('b_a'), null, 2, 'Otro motivo distinto', pg_temp.dia(12), true)$q$,
+  'con otro motivo y la fecha vieja no es el mismo envío: ya cambió', 'ya cambió');
+reset role;
+select test.afirmar(
+  (pg_temp.etapa('b_b')).inicio_plan = public.sumar_dias_habiles(public.sumar_dias_habiles(current_setting('prueba.domingo')::date, 0), current_setting('prueba.b_n')::int)
+  and (pg_temp.etapa('b_b')).inicio_plan > (pg_temp.etapa('b_a')).fin_plan,
+  'la que empezaba un día sin taller se cuenta desde el día de taller siguiente: no se monta sobre la ampliada');
+select test.afirmar((pg_temp.etapa('b_c')).inicio_plan is null
+                    and (pg_temp.etapa('b_c')).fin_plan = public.sumar_dias_habiles(pg_temp.dia(40), current_setting('prueba.b_n')::int),
+  'la que no tiene «Empieza» y termina después también se corre');
+select test.afirmar((select como from corrida where etapa_id = pg_temp.id('b_d')) = 'SOLO_FIN'
+                    and (pg_temp.etapa('b_d')).inicio_plan = pg_temp.dia(13)
+                    and (pg_temp.etapa('b_d1')).inicio_plan = pg_temp.dia(14),
+  'la que tiene una actividad ya empezada cuenta como empezada: corre solo su fin y la actividad se queda');
+select test.afirmar((select fin_antes = pg_temp.dia(40) and fin_despues = (pg_temp.etapa('b_c')).fin_plan
+                       from corrida where como = 'CODIGO'),
+  'la última fila dice dónde terminaba el código y dónde termina ahora');
+
+-- Una etapa sin área no se puede correr: se dice cuál, antes de mover nada.
+insert into public.codigo_etapas (codigo_interno, orden, nombre, area_id, inicio_plan, fin_plan, creado_por)
+values ('CHK548_SR_O4_2_26/32', 9, 'Prueba de ruta', null, pg_temp.dia(60), pg_temp.dia(61), pg_temp.id('recursos_humanos_rrh'));
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+select test.debe_fallar($q$select * from public.ampliar_plazo_de_etapa(pg_temp.id('b_a'), null, 1, 'Más días', null, false)$q$,
+  'una etapa sin área se nombra antes de ampliar', 'dale con «Cambiar» un área que trabaje a «Prueba de ruta»');
 reset role;
 
 rollback;

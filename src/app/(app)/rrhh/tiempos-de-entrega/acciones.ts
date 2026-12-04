@@ -161,11 +161,16 @@ export async function quitarEtapa(_previo: unknown, formulario: FormData): Promi
 
 /** Una etapa en la vista previa de «Ampliar plazo», como la devuelve `ampliar_plazo_de_etapa`. */
 export type EtapaQueSeCorre = {
+  /** Vacío en la fila CODIGO. */
   etapa_id: string
   nombre: string
   area: string | null
-  /** AMPLIADA: la que crece. SE_CORRE: no empezó, se corre entera. SOLO_FIN: ya empezó, corre su fecha comprometida. SIN_CAMBIO: los días sumados no son hábiles. */
-  como: 'AMPLIADA' | 'SE_CORRE' | 'SOLO_FIN' | 'SIN_CAMBIO'
+  /**
+   * AMPLIADA: la que crece. SE_CORRE: no empezó, se corre entera. SOLO_FIN: ya
+   * empezó (ella o una actividad), corre su fecha comprometida. SIN_CAMBIO: no
+   * se mueve. CODIGO: la última fila, dónde termina el código antes y después.
+   */
+  como: 'AMPLIADA' | 'SE_CORRE' | 'SOLO_FIN' | 'SIN_CAMBIO' | 'CODIGO'
   inicio_antes: string | null
   inicio_despues: string | null
   fin_antes: string | null

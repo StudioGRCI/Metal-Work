@@ -1,7 +1,7 @@
 'use client'
 
 import { CalendarPlus } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada } from '@/components/ui/campos'
@@ -21,8 +21,10 @@ import { useDecirLoQuePaso } from './etapas-del-codigo'
  * y no cambia nada— y recién entonces confirma: las áreas que empiezan cuando
  * esta terminaba, o después, se corren los mismos días hábiles con su
  * cronograma; la que ya empezó corre solo su fecha comprometida; las que van en
- * paralelo y las terminadas no se mueven. Cambiar cualquier dato después de ver
- * la lista la borra: lo que se confirma es siempre lo que se vio.
+ * paralelo y las terminadas no se mueven. Cambiar los días o la fecha después de
+ * ver la lista la borra, y se confirma con la fecha comprometida que se vio: si
+ * la respuesta se perdió y se vuelve a pulsar, la base dice que ya quedó en vez
+ * de ampliar dos veces.
  */
 
 export type EtapaQueSeAmplia = { id: string; nombre: string; fin_plan: string }
@@ -40,7 +42,7 @@ export function AmpliarPlazoDeEtapa({ etapa }: { etapa: EtapaQueSeAmplia }) {
         variante="contorno"
         tamano="sm"
         onClick={() => setAbierta(true)}
-        aria-label={`Ampliar el plazo de «${etapa.nombre}»`}
+        aria-label={`Ampliar plazo de «${etapa.nombre}»`}
         data-ampliar-plazo={etapa.nombre}
       >
         <CalendarPlus aria-hidden className="size-4" />
@@ -50,7 +52,7 @@ export function AmpliarPlazoDeEtapa({ etapa }: { etapa: EtapaQueSeAmplia }) {
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Ampliar el plazo de «${etapa.nombre}»`}
-        descripcion="Las áreas que empiezan cuando esta terminaba, o después, se corren los mismos días hábiles, con su cronograma. Las que trabajan en paralelo no se mueven."
+        descripcion="Las áreas que van después se corren los mismos días hábiles; las que trabajan en paralelo, no."
         ancho="lg"
       >
         <FormularioAmpliar etapa={etapa} alTerminar={() => setAbierta(false)} />
@@ -70,14 +72,36 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
   const [como, setComo] = useState<'dias' | 'fecha'>('dias')
   const [previa, setPrevia] = useState<EtapaQueSeCorre[] | null>(null)
   const [ultimo, setUltimo] = useState<'ver' | 'ampliar'>('ver')
+  // La fecha comprometida que se vio en la lista: con ella se confirma. La de la
+  // etapa cambia si la confirmación entró y la respuesta se perdió, y con esa el
+  // segundo toque ampliaba otra vez (P0 de la auditoría).
+  const [finVisto, setFinVisto] = useState(etapa.fin_plan)
+  const titulo = useRef<HTMLHeadingElement>(null)
+  const enfocarLaLista = useRef(false)
   // Ver no escribe: no repinta la pantalla. Ampliar sí, y corrige lo que se ve.
-  const ver = useAccion(ampliarPlazo, (r) => setPrevia(r.datos ?? null), { refrescar: false, documento: `${etapa.id}/ver` })
+  const ver = useAccion(
+    ampliarPlazo,
+    (r) => {
+      const filas = r.datos ?? []
+      setFinVisto(filas.find((f) => f.como === 'AMPLIADA')?.fin_antes ?? etapa.fin_plan)
+      enfocarLaLista.current = true
+      setPrevia(filas)
+    },
+    { refrescar: false, documento: `${etapa.id}/ver` },
+  )
+  // El botón que se apaga mientras calcula suelta el cursor: va a la lista, que
+  // así se anuncia y queda a la vista con «Ampliar y correr» debajo.
+  useEffect(() => {
+    if (!previa || !enfocarLaLista.current) return
+    enfocarLaLista.current = false
+    requestAnimationFrame(() => titulo.current?.focus())
+  }, [previa])
   const ampliar = useAccion(
     ampliarPlazo,
     (r) => {
       const filas = r.datos ?? []
       const nueva = filas.find((f) => f.como === 'AMPLIADA')?.fin_despues
-      const corridas = filas.filter((f) => f.como === 'SE_CORRE' || f.como === 'SOLO_FIN').length
+      const corridas = new Set(filas.filter((f) => f.como === 'SE_CORRE' || f.como === 'SOLO_FIN').map((f) => f.area ?? f.etapa_id)).size
       decir(
         `Plazo de «${etapa.nombre}» ampliado${nueva ? ` al ${fecha(nueva)}` : ''}. ` +
           (corridas === 0
@@ -116,11 +140,20 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
     }
   }
 
-  const corridas = previa?.filter((f) => f.como !== 'AMPLIADA') ?? []
+  const corridas = previa?.filter((f) => f.como !== 'AMPLIADA' && f.como !== 'CODIGO') ?? []
+  const delCodigo = previa?.find((f) => f.como === 'CODIGO')
   return (
-    <form onSubmit={alEnviar} onChange={() => setPrevia(null)} className="space-y-4" data-formulario-ampliar>
+    <form
+      onSubmit={alEnviar}
+      // El motivo no cambia qué se corre: corregirlo no borra la lista.
+      onChange={(e) => {
+        if (['como', 'dias', 'nuevo_fin'].includes((e.target as unknown as HTMLInputElement).name)) setPrevia(null)
+      }}
+      className="space-y-4"
+      data-formulario-ampliar
+    >
       <input type="hidden" name="id" value={etapa.id} />
-      <input type="hidden" name="fin_visto" value={etapa.fin_plan} />
+      <input type="hidden" name="fin_visto" value={previa ? finVisto : etapa.fin_plan} />
       <p className="text-sm text-texto-suave">
         Ahora termina el <span className="font-medium text-texto tabular">{fecha(etapa.fin_plan)}</span>.
       </p>
@@ -174,7 +207,7 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
 
       {previa && (
         <section aria-labelledby={`ampliar-previa-${etapa.id}`} className="space-y-2" data-vista-previa={previa.length}>
-          <h3 id={`ampliar-previa-${etapa.id}`} className="text-sm font-medium text-texto">
+          <h3 ref={titulo} tabIndex={-1} id={`ampliar-previa-${etapa.id}`} className="text-sm font-medium text-texto focus:outline-none">
             Qué cambia
           </h3>
           <p className="text-xs text-texto-suave">
@@ -183,10 +216,26 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
               : 'Revisa la lista. Al confirmar, a cada área le llega el aviso con el motivo.'}
           </p>
           <ul className="divide-y divide-borde rounded-[var(--radius-base)] border border-borde">
-            {previa.map((f) => (
-              <FilaDeLaPrevia key={f.etapa_id} f={f} />
-            ))}
+            {previa
+              .filter((f) => f.como !== 'CODIGO')
+              .map((f) => (
+                <FilaDeLaPrevia key={f.etapa_id} f={f} />
+              ))}
           </ul>
+          {delCodigo?.fin_despues && (
+            <p className="text-sm text-texto tabular" data-fin-del-codigo={delCodigo.fin_despues}>
+              {delCodigo.fin_antes && delCodigo.fin_antes !== delCodigo.fin_despues ? (
+                <>
+                  El código termina el <span className="font-medium">{fecha(delCodigo.fin_despues)}</span>, en vez del {fecha(delCodigo.fin_antes)}. La
+                  entrega al cliente de la OT no cambia: la mueve Administración.
+                </>
+              ) : (
+                <>
+                  El código sigue terminando el <span className="font-medium">{fecha(delCodigo.fin_despues)}</span>.
+                </>
+              )}
+            </p>
+          )}
         </section>
       )}
 
@@ -206,6 +255,7 @@ const COMO: Record<EtapaQueSeCorre['como'], { etiqueta: string; tono: 'aviso' | 
   SE_CORRE: { etiqueta: 'Se corre con su cronograma', tono: 'neutro' },
   SOLO_FIN: { etiqueta: 'Ya empezó: corre su fecha comprometida', tono: 'neutro' },
   SIN_CAMBIO: { etiqueta: 'No se mueve', tono: 'neutro' },
+  CODIGO: { etiqueta: 'El código', tono: 'neutro' },
 }
 
 function FilaDeLaPrevia({ f }: { f: EtapaQueSeCorre }) {
@@ -217,13 +267,15 @@ function FilaDeLaPrevia({ f }: { f: EtapaQueSeCorre }) {
         {f.area && <span className="text-xs text-texto-suave">{f.area}</span>}
         <Insignia tono={COMO[f.como].tono}>{COMO[f.como].etiqueta}</Insignia>
       </div>
-      {f.como === 'SE_CORRE' ? (
+      {f.como === 'SE_CORRE' && f.inicio_antes ? (
         <p className="text-xs text-texto-suave tabular">
           Del {dia(f.inicio_antes)} al {dia(f.fin_antes)} → <span className="font-medium text-texto">del {dia(f.inicio_despues)} al {dia(f.fin_despues)}</span>
           {f.actividades > 0 && ` · ${f.actividades === 1 ? '1 actividad se corre' : `${f.actividades} actividades se corren`} con ella`}
         </p>
       ) : f.como === 'SIN_CAMBIO' ? (
-        <p className="text-xs text-texto-suave">Los días que se suman no son hábiles: su plan se queda igual.</p>
+        <p className="text-xs text-texto-suave">
+          {f.fin_antes ? 'Los días que se suman no son hábiles' : 'Ya empezó y no tiene fecha comprometida'}: su plan se queda igual.
+        </p>
       ) : (
         <p className="text-xs text-texto-suave tabular">
           Termina el <span className="font-medium text-texto">{dia(f.fin_despues)}</span>, en vez del {dia(f.fin_antes)}

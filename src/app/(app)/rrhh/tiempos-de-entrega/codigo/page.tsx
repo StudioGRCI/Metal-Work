@@ -253,7 +253,7 @@ function FilaDeEtapa({
     ? comoTermino(e.fin_plan, e.fin_real)
     : { etiqueta: plazoEnPalabras(e.semaforo, e.dias_habiles, { fechaPlan: e.fin_plan, hoy }), tono: SEMAFORO_DE_CODIGO[e.semaforo].tono }
   return (
-    <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between" data-etapa={e.nombre} data-semaforo={e.semaforo}>
+    <div className="flex flex-col gap-3 p-3 xl:flex-row xl:items-start xl:justify-between" data-etapa={e.nombre} data-semaforo={e.semaforo}>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular text-xs text-texto-suave">{numero}</span>
@@ -310,7 +310,9 @@ function FilaDeEtapa({
         )}
       </div>
       {((opciones && !e.fin_real) || (arma && !sub && lugar)) && (
-        <AccionesDeFila>
+        // Hasta 1279 px los botones van debajo de los datos: al lado dejaban la
+        // columna de la etapa en una palabra por renglón (auditoría de diseño).
+        <AccionesDeFila className="md:justify-start xl:justify-end">
           {arma && !sub && !e.fin_real && (
             <CorregirEtapaDelCodigo
               codigo={arma.codigo}
@@ -329,7 +331,7 @@ function FilaDeEtapa({
           {arma && !sub && lugar && <MoverEtapaDelCodigo id={e.id} nombre={e.nombre} primera={lugar.primera} ultima={lugar.ultima} />}
           {arma && !sub && lugar && !lugar.conSubetapas && <QuitarEtapaDelCodigo id={e.id} nombre={e.nombre} />}
           {arma && !sub && lugar?.conSubetapas && !e.fin_real && (
-            <p className="order-last basis-full text-xs text-texto-suave md:text-right" data-sin-quitar>
+            <p className="order-last w-0 min-w-full basis-full text-pretty text-xs text-texto-suave xl:text-right" data-sin-quitar>
               Para quitarla, su supervisor quita antes las actividades de su cronograma.
             </p>
           )}

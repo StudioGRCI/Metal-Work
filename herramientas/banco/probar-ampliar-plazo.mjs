@@ -12,8 +12,11 @@
  *      mismo, Piso no se mueve, cada movida queda en el historial con el motivo
  *      y al supervisor de Producción le llega el aviso.
  *   4. Sin motivo no deja ver la lista; una fecha anterior no se acepta.
- *   5. En el teléfono (390) la ventana y su lista no se salen de costado.
- *   6. Gerencia consulta la página sin el botón.
+ *   5. Si la respuesta de «Ampliar y correr» se pierde y se vuelve a pulsar,
+ *      dice que ya quedó y no amplía dos veces.
+ *   6. En el teléfono (390) la ventana y su lista no se salen de costado; a
+ *      1024 la etapa no queda en una palabra por renglón.
+ *   7. Gerencia consulta la página sin el botón.
  *
  * Siembra su propio código (AMP_PRUEBA_1) con fechas que salen de hoy; volver
  * a correrlo lo rehace (las etapas se quitan, no se borran).
@@ -84,6 +87,8 @@ const etapas = () =>
   )
 const antes = etapas()
 const habiles = (d, n) => sql(`select public.sumar_dias_habiles('${d}'::date, ${n})::text`)
+// Un inicio que cae en un día sin taller se cuenta desde el día de taller siguiente.
+const corrido = (d, n) => habiles(habiles(d, 0), n)
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 async function entrar(correo, ancho = 1440, alto = 900) {
@@ -135,6 +140,12 @@ const MOTIVO = 'Llegó tarde la plancha de 3 mm'
   )
   comprobar((await ventana.locator('[data-etapa="Ensamblaje"]').innerText()).includes('1 actividad se corre'), 'Ensamblaje dice que su actividad se corre con ella')
   comprobar(etapas().Habilitado.fin === antes.Habilitado.fin, 'ver qué se corre no cambia nada en la base')
+  comprobar((await pagina.evaluate(() => document.activeElement?.tagName)) === 'H3', 'el cursor va a la lista «Qué cambia»')
+  comprobar((await ventana.locator('[data-fin-del-codigo]').innerText()).includes('El código termina el'), 'la lista dice dónde termina el código ahora')
+  // Corregir el motivo no borra la lista.
+  await ventana.getByRole('textbox', { name: 'Motivo' }).fill(MOTIVO + '.')
+  comprobar((await ventana.locator('[data-vista-previa]').count()) === 1, 'corregir el motivo no borra la lista')
+  await ventana.getByRole('textbox', { name: 'Motivo' }).fill(MOTIVO)
   await pagina.screenshot({ path: `${CAPTURAS}/ampliar-plazo-previa-1440.png` })
 
   // Cambiar un dato borra la lista.
@@ -158,10 +169,10 @@ const MOTIVO = 'Llegó tarde la plancha de 3 mm'
   comprobar(despues.Habilitado.fin === habiles(antes.Habilitado.fin, 3) && despues.Habilitado.inicio === antes.Habilitado.inicio,
     'Habilitado termina 3 días hábiles después, con el mismo inicio')
   const n = Number(sql(`select public.dias_habiles_entre('${antes.Habilitado.fin}'::date, '${despues.Habilitado.fin}'::date)`))
-  comprobar(despues.Ensamblaje.inicio === habiles(antes.Ensamblaje.inicio, n) && despues.Ensamblaje.fin === habiles(antes.Ensamblaje.fin, n),
+  comprobar(despues.Ensamblaje.inicio === corrido(antes.Ensamblaje.inicio, n) && despues.Ensamblaje.fin === habiles(antes.Ensamblaje.fin, n),
     'Ensamblaje se corre los mismos días hábiles')
-  comprobar(despues['Armado del piso'].inicio === habiles(antes['Armado del piso'].inicio, n), 'su actividad del cronograma se corre con ella')
-  comprobar(despues.Pintura.inicio === habiles(antes.Pintura.inicio, n), 'Pintura se corre también')
+  comprobar(despues['Armado del piso'].inicio === corrido(antes['Armado del piso'].inicio, n), 'su actividad del cronograma se corre con ella')
+  comprobar(despues.Pintura.inicio === corrido(antes.Pintura.inicio, n), 'Pintura se corre también')
   comprobar(despues.Piso.inicio === antes.Piso.inicio && despues.Piso.fin === antes.Piso.fin, 'Piso, en paralelo, no se mueve')
   comprobar(
     sql(`select count(*) from public.codigo_etapa_cambios_de_fecha where etapa_id = '${antes.Habilitado.id}'`) === '1',
@@ -188,7 +199,38 @@ const MOTIVO = 'Llegó tarde la plancha de 3 mm'
   comprobar(minimo === sql(`select ('${despues.Pintura.fin}'::date + 1)::text`), 'la nueva fecha empieza el día siguiente a la comprometida')
   await otra.getByRole('button', { name: 'Cancelar' }).click()
 
-  comprobar(errores.length === 0, `sin errores en la consola${errores.length ? `: ${errores.join(' | ')}` : ''}`)
+  // La respuesta se pierde: la base escribe y la pantalla no se entera.
+  const cambiosEns = () => sql(`select count(*) from public.codigo_etapa_cambios_de_fecha where etapa_id = '${antes.Ensamblaje.id}'`)
+  const antesDelCorte = cambiosEns()
+  await pagina.locator('[data-ampliar-plazo="Ensamblaje"]').click()
+  const corte = pagina.getByRole('dialog')
+  await corte.getByRole('spinbutton', { name: 'Días hábiles que se suman' }).fill('2')
+  await corte.getByRole('textbox', { name: 'Motivo' }).fill('Faltan los perfiles')
+  await corte.getByRole('button', { name: 'Ver qué se corre' }).click()
+  await corte.locator('[data-vista-previa]').waitFor({ timeout: 20000 })
+  let cortadas = 0
+  await pagina.route('**/rrhh/tiempos-de-entrega/codigo**', async (ruta) => {
+    if (ruta.request().method() === 'POST' && cortadas === 0) {
+      cortadas++
+      await ruta.fetch()
+      return ruta.abort()
+    }
+    return ruta.continue()
+  })
+  await corte.getByRole('button', { name: 'Ampliar y correr' }).click()
+  await corte.getByText('No llegó la respuesta').waitFor({ timeout: 30000 })
+  await pagina.unroute('**/rrhh/tiempos-de-entrega/codigo**')
+  comprobar(Number(cambiosEns()) === Number(antesDelCorte) + 1, 'sin respuesta, la ampliación sí entró en la base')
+  await pagina.waitForTimeout(1500)
+  await corte.getByRole('button', { name: 'Ampliar y correr' }).click()
+  await corte.locator('[data-ya-entro]').waitFor({ timeout: 20000 })
+  comprobar(/ya quedó la primera vez/.test(await corte.locator('[data-ya-entro]').innerText()), 'volver a pulsar dice que ya quedó')
+  comprobar(Number(cambiosEns()) === Number(antesDelCorte) + 1, 'volver a pulsar no amplía dos veces')
+  await corte.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
+
+  // Lo que deja el corte a propósito de la respuesta no cuenta.
+  const otros = errores.filter((e) => !/ERR_FAILED|Failed to fetch/.test(e))
+  comprobar(otros.length === 0, `sin errores en la consola${otros.length ? `: ${otros.join(' | ')}` : ''}`)
   await contexto.close()
 }
 
@@ -214,7 +256,17 @@ const MOTIVO = 'Llegó tarde la plancha de 3 mm'
   await contexto.close()
 }
 
-// ------------------------------------------------------------------ 6. Gerencia consulta
+// ------------------------------------------------------------------ 6b. Una laptop (1024)
+{
+  const { pagina, contexto } = await entrar('rrhh.local@metalwork.test', 1024, 768)
+  await pagina.goto(PAGINA, { waitUntil: 'networkidle' })
+  const ancho = await pagina.locator('[data-etapa="Ensamblaje"] > div').first().evaluate((d) => d.getBoundingClientRect().width)
+  comprobar(ancho > 400, `a 1024 los datos de la etapa tienen su ancho (${Math.round(ancho)} px): los botones van debajo`)
+  await pagina.screenshot({ path: `${CAPTURAS}/ampliar-plazo-1024.png`, fullPage: true })
+  await contexto.close()
+}
+
+// ------------------------------------------------------------------ 7. Gerencia consulta
 {
   const { pagina, contexto } = await entrar('gerencia.local@metalwork.test')
   await pagina.goto(PAGINA, { waitUntil: 'networkidle' })
