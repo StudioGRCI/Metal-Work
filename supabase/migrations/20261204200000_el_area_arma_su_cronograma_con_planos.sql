@@ -18,7 +18,7 @@
 --     Lo cuida un disparador sobre `codigo_etapas`, para toda puerta que escriba
 --     una subetapa, y solo cuando cambian sus fechas o su etapa: marcar cuándo
 --     empezó o terminó una actividad de antes no se frena por esta regla. El
---     mismo disparador exige sus dos fechas cuando la etapa tiene plazo: sin
+--     mismo disparador exige sus dos fechas cuando la etapa tiene su plazo entero: sin
 --     ellas no entra al cronograma, y la regla vale en la base, no solo en la
 --     función nueva (la de antes, `guardar_etapa_de_area`, sigue abierta).
 --   * Cada actividad puede llevar uno, varios o ningún plano vigente de Diseño
@@ -114,9 +114,12 @@ begin
   if not found or (v_padre.inicio_plan is null and v_padre.fin_plan is null) then
     return new;
   end if;
-  -- Con el plazo puesto, la actividad va con sus dos fechas: sin ellas no entra
-  -- al cronograma (lo exige la base, por cualquier puerta).
-  if new.inicio_plan is null or new.fin_plan is null then
+  -- Con el plazo entero (inicio y fecha comprometida, como lo da Recursos
+  -- Humanos), la actividad va con sus dos fechas: sin ellas no entra al
+  -- cronograma (lo exige la base, por cualquier puerta). Las etapas de antes
+  -- con solo su fecha comprometida no tienen cronograma y siguen igual.
+  if v_padre.inicio_plan is not null and v_padre.fin_plan is not null
+     and (new.inicio_plan is null or new.fin_plan is null) then
     raise exception 'Pon el día en que empieza y el día en que termina «%»: así entra al cronograma de «%».',
       new.nombre, v_padre.nombre using errcode = 'check_violation';
   end if;
