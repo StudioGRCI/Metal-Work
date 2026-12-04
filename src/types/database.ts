@@ -1650,6 +1650,8 @@ export type Database = {
           padre_id: string | null
           de_area: boolean
           fin_plan_inicial: string | null
+          inicio_real_del_reporte: boolean
+          fin_real_del_reporte: boolean
         }
         Insert: {
           id?: string
@@ -1671,6 +1673,8 @@ export type Database = {
           padre_id?: string | null
           de_area?: boolean
           fin_plan_inicial?: string | null
+          inicio_real_del_reporte?: boolean
+          fin_real_del_reporte?: boolean
         }
         Update: {
           id?: string
@@ -1692,6 +1696,8 @@ export type Database = {
           padre_id?: string | null
           de_area?: boolean
           fin_plan_inicial?: string | null
+          inicio_real_del_reporte?: boolean
+          fin_real_del_reporte?: boolean
         }
         Relationships: [
           {
@@ -17676,6 +17682,13 @@ export type Database = {
           p_materiales: string[] | null
         }
         Returns: string
+      }
+      cronograma_fechas_por_reporte: {
+        Args: {
+          p_etapa: string | null
+          p_al_reportar: boolean | null
+        }
+        Returns: null
       }
       cuenta_de_la_linea_de_compra: {
         Args: {

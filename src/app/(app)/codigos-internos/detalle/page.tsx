@@ -858,13 +858,14 @@ async function ComoSaleElAvance({ codigo, avance }: { codigo: string; avance: Av
     porPlanos ? partesDelAvance(codigo) : Promise.resolve(null),
   ])
   // La etapa ya viene sin las actividades de un plano con porcentaje: ese cuenta por su lado.
-  // Como en la base (migración 20261106100000): cuentan las etapas de arriba, y la que
-  // tiene subetapas vale el promedio de ellas, salvo que ya terminó.
+  // Como en la base (migraciones 20261106100000 y 20261204700000): cuentan las etapas de
+  // arriba, y la que tiene subetapas vale el promedio de ellas, salvo que ya terminó. La del
+  // área que reporta por cronograma ya viene pesada por los días de sus actividades.
   const valeSola = (e: (typeof etapas)[number]) => (e.fin_real ? 100 : (e.avance_reportado ?? 0))
   const subetapasDe = (id: string) => etapas.filter((s) => s.padre_id === id)
   const valeDe = (e: (typeof etapas)[number]) => {
     const subs = subetapasDe(e.id)
-    if (e.fin_real || subs.length === 0) return valeSola(e)
+    if (e.fin_real || subs.length === 0 || e.por_cronograma) return valeSola(e)
     return subs.reduce((t, s) => t + valeSola(s), 0) / subs.length
   }
   const listaEtapas = (
@@ -885,7 +886,9 @@ async function ComoSaleElAvance({ codigo, avance }: { codigo: string; avance: Av
                   {e.fin_real
                     ? `terminada el ${fecha(e.fin_real)}`
                     : subs.length > 0
-                      ? `sin terminar: el promedio de sus ${subs.length} actividades del cronograma (${subs.map((x) => `${x.nombre} ${porcentaje(valeSola(x))}`).join(', ')})`
+                      ? `sin terminar: el promedio de sus ${subs.length} actividades del cronograma${
+                          e.por_cronograma ? ', por sus días de taller' : ''
+                        } (${subs.map((x) => `${x.nombre} ${porcentaje(valeSola(x))}`).join(', ')})`
                       : e.avance_reportado !== null
                         ? porPlanos
                           ? 'sin terminar: lo que reporta su área fuera de los planos'
@@ -1060,6 +1063,7 @@ async function VistaAvance({ codigo, perfil, avance }: { codigo: string; perfil:
                     ? t.historial.map((h) => `${porcentaje(h.avance)} el ${fecha(h.fecha)}`).join(' → ')
                     : `Reportado el ${fecha(t.ultima_fecha)}`}
                   {t.tipo === 'SUBCONTRATO' && t.avance === 100 && t.historial.at(-1)?.avance !== 100 && ' · terminado por quien lo lleva'}
+                  {t.tipo === 'CRONOGRAMA' && ' · actividad del cronograma de su área'}
                 </p>
               </li>
             ))}

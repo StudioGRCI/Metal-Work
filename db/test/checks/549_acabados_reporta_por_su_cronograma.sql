@@ -5,9 +5,13 @@
 --   2. Reporta una actividad: el avance queda en ella, empieza el día del
 --      reporte, y al llegar al 100 % termina ese día y sale de la lista.
 --   3. El avance de su etapa sale de todas sus actividades, pesadas por sus
---      días de taller.
---   4. No reporta el plano de Acabados por id, ni la actividad de otra área.
---   5. Maestranza sigue reportando por planos.
+--      días de taller, y es el que da el código (lo que ven Gerencia y RR. HH.);
+--      cada actividad lleva el suyo.
+--   4. No reporta el plano de Acabados por id, ni la actividad de otra área, ni
+--      la que ya terminó.
+--   5. Maestranza sigue reportando por planos, y no por su cronograma.
+--   6. Corregir un observado o anular un reporte rehace las fechas que puso el
+--      reporte; las que el supervisor marcó a mano se quedan.
 -- Con la cuenta del puesto —nunca ADMIN— y `set local role authenticated`.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
@@ -18,6 +22,7 @@ select test.crear_usuario('Ana', 'Acabados', 'acb549@demo.pe', 'SUPERVISOR', (se
 select test.crear_usuario('Mario', 'Maestranza', 'mtz549@demo.pe', 'SUPERVISOR', (select id from public.sedes where codigo = 'QA549')) as mtz_id \gset
 select test.crear_usuario('Rita', 'Humanos', 'rrhh549@demo.pe', 'RECURSOS_HUMANOS', (select id from public.sedes where codigo = 'QA549')) as rrhh_id \gset
 select test.crear_usuario('Ada', 'Admin', 'admin549@demo.pe', 'ADMIN', (select id from public.sedes where codigo = 'QA549')) as admin_id \gset
+select test.crear_usuario('Dina', 'Diseño', 'dis549@demo.pe', 'DISENO', (select id from public.sedes where codigo = 'QA549')) as dis_id \gset
 
 -- Armazón (ADMIN): cada supervisor en su área, una persona de taller por área y
 -- un plano de Diseño para cada una.
@@ -106,12 +111,23 @@ select test.afirmar(
   'dos reportes de la misma actividad van a la misma fila de avance');
 
 -- ============================================ 3. El avance de la etapa, pesado por días de taller
+-- Lijado: 1 día de taller, 100 %. Fondo: sus días de taller, sin reportar (0 %).
+-- La etapa vale 100 × 1 / (1 + días de Fondo); el código, lo mismo (es su única
+-- etapa). No entra el avance de Lijado dos veces ni el de la etapa en Fondo.
 select set_config('prueba.peso_fondo', public.dias_habiles_entre(pg_temp.dia(0), pg_temp.dia(15))::text, true);
+select set_config('prueba.vale_pintura', round(100.0 * 1 / (1 + current_setting('prueba.peso_fondo')::int))::text, true);
+select test.afirmar(current_setting('prueba.peso_fondo')::int > 5, 'Fondo pesa más de cinco días de taller');
 select test.afirmar(
-  (select avance from public.codigo_interno_resto_por_area_calculado('CHK549_SR_O4_1_26/49')
-    where area_id = (select id from public.areas where codigo = 'ACB'))
-    = round(100.0 * 1 / (1 + current_setting('prueba.peso_fondo')::int)),
-  'el avance de Pintura cuenta Lijado (1 día, 100 %) y Fondo (sin reportar, 0 %) por sus días de taller');
+  (select avance_reportado from public.codigo_interno_etapas_calculado('CHK549_SR_O4_1_26/49') where id = current_setting('prueba.pintura')::uuid)
+    = current_setting('prueba.vale_pintura')::numeric,
+  'Pintura vale Lijado (1 día, 100 %) y Fondo (sin reportar) pesados por sus días de taller');
+select test.afirmar(
+  (select avance_reportado from public.codigo_interno_etapas_calculado('CHK549_SR_O4_1_26/49') where id = current_setting('prueba.lijado')::uuid) = 100
+  and (select avance_reportado from public.codigo_interno_etapas_calculado('CHK549_SR_O4_1_26/49') where id = current_setting('prueba.fondo')::uuid) is null,
+  'cada actividad lleva su avance: Lijado 100 %, Fondo sin reporte (no el de la etapa)');
+select test.afirmar(
+  (select round(resto) from public.codigo_interno_avance_calculado('CHK549_SR_O4_1_26/49')) = current_setting('prueba.vale_pintura')::numeric,
+  'el avance del código es el de Pintura, sin contar Lijado dos veces');
 
 -- ============================================ 4b y 5. Maestranza
 select test.como_usuario(:'mtz_id');
@@ -127,5 +143,83 @@ select test.afirmar(
   (select avance = 30 from public.reporte_diario_opciones('CHK549_SR_O4_1_26/49', null, pg_temp.dia(1)) where id = current_setting('prueba.plano_mtz')::uuid),
   'Maestranza reporta su plano como antes');
 reset role;
+
+-- Maestranza arma también su cronograma, pero sigue reportando por planos: la
+-- base no le acepta la actividad aunque la mande por id.
+select test.como_usuario(:'rrhh_id');
+set local role authenticated;
+select set_config('prueba.armado', public.guardar_etapa_codigo(null, 'CHK549_SR_O4_1_26/49', 'Armado',
+  (select id from public.areas where codigo = 'MTZ'), pg_temp.dia(-6), pg_temp.dia(20))::text, true);
+reset role;
+select test.como_usuario(:'mtz_id');
+set local role authenticated;
+select set_config('prueba.soldar', public.guardar_actividad_cronograma(null, current_setting('prueba.armado')::uuid, 'Soldar bastidor',
+  pg_temp.dia(1), pg_temp.dia(5), null)::text, true);
+select test.debe_fallar(format($q$select pg_temp.reportar(%L, jsonb_build_object('cronograma_id', %L, 'avance', 100), 'persona_mtz')$q$,
+                               pg_temp.dia(0), current_setting('prueba.soldar')),
+  'Maestranza no reporta por su cronograma', 'reporta por planos');
+reset role;
+
+-- ============================================ 4b. La terminada a mano no se reporta
+-- Retoque: la supervisora la marca terminada en «Planos y etapas»; después ya no
+-- entra por id (la lista ya no la ofrece).
+select test.como_usuario(:'acb_id');
+set local role authenticated;
+select set_config('prueba.retoque', public.guardar_actividad_cronograma(null, current_setting('prueba.pintura')::uuid, 'Retoque',
+  current_setting('prueba.lijado_ini')::date, pg_temp.dia(16), null)::text, true);
+select public.marcar_etapa_codigo(current_setting('prueba.retoque')::uuid, 'FIN', pg_temp.dia(0), null);
+select test.debe_fallar(format($q$select pg_temp.reportar(%L, jsonb_build_object('cronograma_id', %L, 'avance', 20), 'persona_acb')$q$,
+                               pg_temp.dia(0), current_setting('prueba.retoque')),
+  'la actividad terminada no se reporta más', 'ya terminó');
+reset role;
+
+-- ============================================ 6. Corregir y anular rehacen las fechas del reporte
+-- Fondo llega al 100 % hoy; RR. HH. lo observa y la supervisora lo corrige a 60 %:
+-- Fondo vuelve a estar abierta, en la lista, con su inicio de hoy.
+select test.como_usuario(:'acb_id');
+set local role authenticated;
+select set_config('prueba.rep_fondo', (pg_temp.reportar(pg_temp.dia(0),
+  jsonb_build_object('cronograma_id', current_setting('prueba.fondo'), 'avance', 100), 'persona_acb'))[1]::text, true);
+reset role;
+select test.afirmar((pg_temp.etapa('fondo')).fin_real = pg_temp.dia(0) and (pg_temp.etapa('fondo')).fin_real_del_reporte,
+  'Fondo termina hoy por su reporte');
+select test.afirmar(
+  exists (select 1 from public.notificaciones n where n.usuario_id = :'dis_id' and n.origen_tabla = 'codigo_etapas'
+             and n.origen_id = current_setting('prueba.fondo')::uuid and n.titulo like 'Actividad terminada: Fondo y acabado%'),
+  'Diseño se entera de que Fondo terminó');
+select test.como_usuario(:'rrhh_id');
+set local role authenticated;
+select public.observar_reporte_diario(current_setting('prueba.rep_fondo')::uuid, 'RRHH', 'Fondo no llegó al 100 %: revisa el avance real.');
+reset role;
+select test.como_usuario(:'acb_id');
+set local role authenticated;
+select public.registrar_reporte_corregido(current_setting('prueba.rep_fondo')::uuid, gen_random_uuid(), pg_temp.dia(0),
+  'CHK549_SR_O4_1_26/49', 'Avance del día', 'Lo de hoy en el código, corregido',
+  jsonb_build_array(jsonb_build_object('cronograma_id', current_setting('prueba.fondo'), 'avance', 60, 'personal',
+    jsonb_build_array(jsonb_build_object('trabajador_id', current_setting('prueba.persona_acb'), 'horas', 4)))),
+  '[]'::jsonb, '[]'::jsonb, 'Seguir con el fondo');
+select test.afirmar(
+  (select avance = 60 from public.reporte_diario_opciones('CHK549_SR_O4_1_26/49', null, pg_temp.dia(1)) where id = current_setting('prueba.fondo')::uuid),
+  'corregida a 60 %, Fondo vuelve a la lista con su 60 %');
+reset role;
+select test.afirmar((pg_temp.etapa('fondo')).fin_real is null and (pg_temp.etapa('fondo')).inicio_real = pg_temp.dia(0),
+  'la corrección deja a Fondo abierta, empezada hoy');
+select test.afirmar(
+  (select avance_reportado from public.codigo_interno_etapas_calculado('CHK549_SR_O4_1_26/49') where id = current_setting('prueba.fondo')::uuid) = 60,
+  'Fondo lleva su 60 %, no el 100 % del observado');
+
+-- La supervisora anula el corregido: Fondo se queda sin reportes y sin fechas.
+select test.como_usuario(:'acb_id');
+set local role authenticated;
+select public.anular_reporte_diario(
+  (select r.id from public.reportes_diarios r where r.reemplaza_a = current_setting('prueba.rep_fondo')::uuid),
+  'Se subió en el código equivocado, va en otro.');
+reset role;
+select test.afirmar((pg_temp.etapa('fondo')).inicio_real is null and (pg_temp.etapa('fondo')).fin_real is null,
+  'anulado su único reporte, Fondo vuelve a no tener fechas reales');
+-- Lo marcado a mano se queda: Retoque sigue terminada y Lijado sigue con su fin.
+select test.afirmar((pg_temp.etapa('retoque')).fin_real = pg_temp.dia(0) and not (pg_temp.etapa('retoque')).fin_real_del_reporte,
+  'la terminada a mano no es del reporte');
+select test.afirmar((pg_temp.etapa('lijado')).fin_real = pg_temp.dia(0), 'Lijado sigue terminada con su reporte vigente');
 
 rollback;

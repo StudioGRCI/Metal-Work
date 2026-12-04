@@ -274,6 +274,18 @@ async function enlacesDeFotos(rutas: string[]) {
 export type PersonaDisponible = { id: string; nombres: string; apellidos: string; cargo: string | null; area_id: string | null; area: string | null }
 
 /** El personal activo que registró RR. HH., para elegir en el reporte. */
+/**
+ * Si el área del supervisor reporta por las actividades de su cronograma
+ * (Acabados) en lugar de por planos (migración 20261204700000). Sin área, por planos.
+ */
+export async function reportaPorCronograma(areaId: string | null): Promise<boolean> {
+  if (!areaId) return false
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('areas').select('reporta_por').eq('id', areaId).maybeSingle()
+  if (error) throw new Error(`No se pudo leer cómo reporta tu área: ${error.message}`)
+  return data?.reporta_por === 'CRONOGRAMA'
+}
+
 export async function personalParaReporte(): Promise<PersonaDisponible[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('reporte_diario_personal_disponible')

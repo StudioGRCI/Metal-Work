@@ -28,6 +28,7 @@ const BASE_DE_DATOS = process.env.BANCO_BASE ?? 'mw_demo'
 const CODIGO = 'VPP_CM_N3_10_26/41'
 const ACB = 'sup.acb.local@metalwork.test'
 const MTZ = 'sup.mtz.local@metalwork.test'
+const GERENCIA = 'gerencia.local@metalwork.test'
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
   process.exit(1)
@@ -168,8 +169,8 @@ async function opcionesDe(pagina) {
     `«Sobre qué» trae las dos actividades del cronograma (${deCronograma.join(' | ')})`,
   )
   comprobar(
-    deCronograma.some((o) => o.includes('Arenado y pintura') && o.includes('del 08/12 al 09/12')),
-    'cada actividad dice su etapa y sus fechas',
+    deCronograma.some((o) => o.startsWith(`Arenado ${sello} · del 08/12 al 09/12`)) && !deCronograma.some((o) => o.includes('Arenado y pintura')),
+    'cada actividad dice sus días (la etapa no, porque Acabados tiene una sola en el código)',
   )
   comprobar(!opciones.some((o) => /Plano|P-ACB-PRUEBA/.test(o)), `no ofrece el plano de Acabados (${opciones.length} opciones)`)
   comprobar(
@@ -226,7 +227,7 @@ async function opcionesDe(pagina) {
   )
   if (!idReporte && alerta) console.log(`  · la pantalla dice: ${alerta}`)
   const cuerpo = idReporte ? limpio(await pagina.locator('main').textContent()) : ''
-  comprobar(/Trabajos realizados.*Arenado \d+.*40 %/.test(cuerpo), 'el reporte muestra la actividad del cronograma')
+  comprobar(cuerpo.includes(`Arenado ${sello} · Arenado y pintura`), 'el reporte muestra la actividad del cronograma con su etapa')
   await pagina.screenshot({
     path: join(CAPTURAS, 'acabados-cronograma-reporte-1440.png'),
     fullPage: true,
@@ -274,7 +275,43 @@ async function opcionesDe(pagina) {
     path: join(CAPTURAS, 'acabados-cronograma-formulario-390.png'),
     fullPage: true,
   })
+  // En un código donde todavía no armó su cronograma, la pantalla le dice dónde armarlo.
+  await abrirConCodigo(pagina, 'FUL_CM_N3_10_26/43')
+  const guia = pagina.locator('[data-sin-cronograma]')
+  const enlace = guia.getByRole('link', { name: 'Planos y etapas' })
+  comprobar(
+    (await guia.count()) === 1 && (await enlace.getAttribute('href')) === `/planos?q=${encodeURIComponent('FUL_CM_N3_10_26/43')}`,
+    `sin cronograma en el código, lo lleva a «Planos y etapas» (${limpio(await guia.textContent().catch(() => ''))})`,
+  )
+  await pagina.screenshot({ path: join(CAPTURAS, 'acabados-sin-cronograma-390.png'), fullPage: false })
   comprobar(errores.length === 0, `sin errores en la consola del teléfono (${errores.join(' | ')})`)
+  await contexto.close()
+}
+
+// ------------------------------------------------------------ 3b. Gerencia ve el avance pesado por días
+// Arenado va en 40 %, Pintado sin reportar: la etapa vale 40 × días de Arenado /
+// (días de Arenado + días de Pintado), y cada actividad dice lo suyo.
+{
+  const [dArenado, dPintado] = sql(
+    `select public.dias_habiles_entre(date '2026-12-07', date '2026-12-09') || ',' || public.dias_habiles_entre(date '2026-12-09', date '2026-12-13')`,
+  )
+    .split(',')
+    .map(Number)
+  // Como en la base: una actividad pesa al menos un día, aunque caiga en feriado (el 08 y el 09/12 lo son).
+  const [pA, pP] = [Math.max(dArenado, 1), Math.max(dPintado, 1)]
+  const esperado = Math.round((40 * pA) / (pA + pP))
+  const { pagina, contexto, errores } = await entrar(GERENCIA)
+  await pagina.goto(`${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: CODIGO, vista: 'avance' })}`, { waitUntil: 'networkidle' })
+  const fila = pagina.locator('li[data-etapa="Arenado y pintura"]')
+  const vale = Number(await fila.getAttribute('data-vale'))
+  const texto = limpio(await fila.textContent())
+  comprobar(vale === esperado, `Gerencia ve Arenado y pintura en ${vale} % (a mano: 40 × ${pA} / ${pA + pP} = ${esperado})`)
+  comprobar(
+    texto.includes('por sus días de taller') && texto.includes(`Arenado ${sello} 40 %`) && texto.includes(`Pintado de acabado ${sello} 0 %`),
+    `y dice cuánto lleva cada actividad (${texto.slice(0, 200)})`,
+  )
+  await pagina.screenshot({ path: join(CAPTURAS, 'acabados-cronograma-avance-gerencia-1440.png'), fullPage: false })
+  comprobar(errores.length === 0, `sin errores en la consola de Gerencia (${errores.join(' | ')})`)
   await contexto.close()
 }
 

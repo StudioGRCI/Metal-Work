@@ -1,7 +1,7 @@
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { opcionesDeTrabajo, personalParaReporte, reporteDiario } from '@/lib/datos/reportes-diarios'
+import { opcionesDeTrabajo, personalParaReporte, reportaPorCronograma, reporteDiario } from '@/lib/datos/reportes-diarios'
 import { codigosInternos } from '@/lib/datos/rrhh'
 import { CODIGO_SIN_AVANCE, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { AREA_QUE_VALIDA, DIAS_PARA_EL_REPORTE, MAXIMO_CODIGOS_REPORTE, estadoDeReporte } from '@/lib/dominio/reporte-diario'
@@ -27,7 +27,7 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
   const subcontratoInicial = typeof subcontratoPedido === 'string' && GUID.test(subcontratoPedido) ? subcontratoPedido : null
   // Lo que se puede elegir en ese código se lee junto con lo demás. Si falla, el
   // formulario lo dice: una lista vacía diría que el código no tiene nada.
-  const [personal, codigos, observado, leidas] = await Promise.all([
+  const [personal, codigos, observado, leidas, porCronograma] = await Promise.all([
     personalParaReporte(),
     codigosInternos(),
     typeof idCorrige === 'string' && GUID.test(idCorrige) ? reporteDiario(idCorrige, false) : Promise.resolve(null),
@@ -37,6 +37,7 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
           () => ({ opciones: [], error: `No se pudo leer lo que tiene ${codigoInicial}. Vuelve a escribir el código o recarga la página.` }),
         )
       : Promise.resolve({ opciones: [], error: null }),
+    reportaPorCronograma(perfil.area_id),
   ])
 
   // Se corrige solo un reporte propio que Gerencia o RR. HH. observaron y que
@@ -146,6 +147,7 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
             minimo={corrige && corrige.fecha < minimo ? corrige.fecha : minimo}
             personal={opciones}
             codigos={codigos}
+            porCronograma={porCronograma}
             corrige={corrige}
             codigoInicial={corrige ? '' : codigoInicial}
             opcionesIniciales={opcionesIniciales}
