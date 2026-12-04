@@ -361,13 +361,18 @@ const ETAPA_DE_AREA = z.object({
   nombre: texto(120).min(2),
   inicio_plan: FECHA,
   fin_plan: FECHA,
+  /** Es una actividad del cronograma: va con sus fechas y sus planos (migración 20261204200000). */
+  actividad: z.boolean(),
+  planos: z.array(z.guid()).max(50),
 })
 
 /**
- * Lo que agrega el supervisor de cada área (migraciones 20261106100000 y
- * 20261201300000): una subetapa debajo de la etapa que Recursos Humanos le dio
- * a su área (con `padre`), o corrige una de las suyas (con `id`). Las etapas
- * de arriba ya no las crea: la base lo rechaza.
+ * Lo que agrega el supervisor de cada área (migraciones 20261106100000,
+ * 20261201300000 y 20261204200000): una actividad del cronograma debajo de la
+ * etapa que Recursos Humanos le dio a su área (con `padre`), con los planos de
+ * Diseño que elija, o corrige una de las suyas (con `id`). Las etapas de arriba
+ * ya no las crea: la base lo rechaza. Una etapa de antes que agregó el área se
+ * corrige sin planos, por la función de siempre.
  */
 export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -380,6 +385,8 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
     nombre: formulario.get('nombre'),
     inicio_plan: formulario.get('inicio_plan'),
     fin_plan: formulario.get('fin_plan'),
+    actividad: formulario.get('actividad') === '1',
+    planos: formulario.getAll('planos').filter((v): v is string => typeof v === 'string' && v !== ''),
   })
   if (!datos.success) {
     const campo = datos.error.issues[0]?.path[0]
@@ -392,11 +399,30 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
             ? 'Revisa las fechas.'
             : campo === 'area'
               ? 'Elige el área.'
-              : NO_SE_RECONOCE,
+              : campo === 'planos'
+                ? 'Revisa los planos elegidos: van hasta 50 por actividad.'
+                : NO_SE_RECONOCE,
     }
   }
-  if (!datos.data.id && !datos.data.padre) return { ok: false, error: 'Las etapas de cada área las arma Recursos Humanos. Agrega tus subetapas debajo de la etapa de tu área.' }
+  if (!datos.data.id && !datos.data.padre) return { ok: false, error: 'Las etapas de cada área las arma Recursos Humanos. Agrega tus actividades debajo de la etapa de tu área.' }
   const supabase = await createClient()
+  // Lo que nace debajo de una etapa es siempre una actividad del cronograma: no
+  // depende solo de la marca del formulario (la base exige igual sus fechas).
+  if (datos.data.actividad || (!datos.data.id && datos.data.padre)) {
+    if (!datos.data.inicio_plan || !datos.data.fin_plan) return { ok: false, error: 'Pon el día en que empieza y el día en que termina la actividad.' }
+    const { error } = await supabase.rpc('guardar_actividad_cronograma', {
+      p_id: datos.data.id as string,
+      p_padre: datos.data.padre as string,
+      p_nombre: datos.data.nombre,
+      p_inicio_plan: datos.data.inicio_plan,
+      p_fin_plan: datos.data.fin_plan,
+      // Sin la lista en el formulario (no se pudieron leer), los planos no se tocan.
+      p_planos: formulario.get('con_planos') === '1' ? datos.data.planos : null,
+    })
+    if (error) return { ok: false, error: mensajeDeError(error) }
+    repintar()
+    return { ok: true, mensaje: datos.data.id ? 'Actividad corregida.' : 'Actividad agregada al cronograma.' }
+  }
   const { error } = await supabase.rpc('guardar_etapa_de_area', {
     p_id: datos.data.id as string,
     p_codigo: datos.data.codigo as string,
@@ -408,7 +434,7 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   repintar()
-  return { ok: true, mensaje: datos.data.id ? 'Corregida.' : datos.data.padre ? 'Subetapa agregada.' : 'Etapa agregada.' }
+  return { ok: true, mensaje: datos.data.id ? 'Corregida.' : datos.data.padre ? 'Actividad agregada al cronograma.' : 'Etapa agregada.' }
 }
 
 const DXF = z.object({

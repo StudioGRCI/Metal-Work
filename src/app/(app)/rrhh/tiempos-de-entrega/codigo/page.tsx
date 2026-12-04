@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 
+import { AvisoSinCronograma, CronogramaDeEtapa } from '@/components/codigo-interno/cronograma'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
@@ -22,7 +23,9 @@ import {
   type EtapaConTiempos,
   type ResponsableDeEtapa,
 } from '@/lib/datos/tiempos-entrega'
+import { datosDelCronograma, type PlanoDeActividad } from '@/lib/datos/diseno-codigos'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
+import { fueraDelPlazo } from '@/lib/dominio/cronograma'
 import { RUTA_TIEMPOS, SEMAFORO_DE_CODIGO, comoTermino, plazoEnPalabras } from '@/lib/dominio/tiempos-entrega'
 import { fecha, fechaHora, hoyLima } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
@@ -41,7 +44,7 @@ import {
 export const metadata = { title: 'Tiempos de entrega del código' }
 
 const AYUDA_REPARTIR =
-  'Una etapa por área, con el día en que empieza y la fecha comprometida. Va al final de la lista; con las flechas la cambias de lugar. Al área le llega el aviso, y su supervisor la parte en subetapas.'
+  'Una etapa por área, con el día en que empieza y la fecha comprometida. Va al final de la lista; con las flechas la cambias de lugar. Al área le llega el aviso, y su supervisor arma dentro su cronograma de actividades.'
 
 /**
  * Los tiempos de un código interno, para Recursos Humanos: la entrega al
@@ -59,9 +62,14 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   if (typeof params.codigo !== 'string' || !params.codigo.trim()) notFound()
   const codigo = normalizarCodigo(params.codigo)
 
-  const [resumen, etapas, actividades, responsables, personas, primeras, areas, cambios] = await Promise.all([
+  // El cronograma que cada área armó dentro de su plazo (migración 20261204200000),
+  // encadenado a sus etapas: Recursos Humanos lo consulta y ve cuántos planos
+  // lleva cada actividad, no cuáles.
+  const leerEtapas = etapasConTiempos(codigo)
+  const [resumen, etapas, cronograma, actividades, responsables, personas, primeras, areas, cambios] = await Promise.all([
     codigoConTiempos(codigo),
-    etapasConTiempos(codigo),
+    leerEtapas,
+    leerEtapas.then(datosDelCronograma, () => null),
     actividadesConAvance(codigo),
     responsablesDeEtapas(codigo),
     asigna ? personasParaAsignar() : Promise.resolve([]),
@@ -113,7 +121,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
             valor={arriba.length > 0 ? `${terminadas} de ${arriba.length}` : '0'}
             pie={arriba.length > 0 ? 'Terminadas' : 'Todavía no se reparten'}
           />
-          <Indicador titulo="Vencidas" valor={String(vencidas)} tono={vencidas > 0 ? 'peligro' : 'neutro'} pie="Ellas o una subetapa pasaron su fecha" />
+          <Indicador titulo="Vencidas" valor={String(vencidas)} tono={vencidas > 0 ? 'peligro' : 'neutro'} pie="Ellas o una actividad pasaron su fecha" />
           <Indicador titulo="Por vencer" valor={String(porVencer)} tono={porVencer > 0 ? 'aviso' : 'neutro'} pie="Hoy o en 3 días hábiles" />
         </div>
 
@@ -122,10 +130,11 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
         <Tarjeta>
           <TarjetaCabecera
             titulo="Etapas de la unidad"
-            ayuda="Las arma Recursos Humanos, una por área, con su fecha comprometida, y la puede mover con su motivo: la etapa dice de cuál a cuál se movió y guarda el historial. El supervisor de cada área la parte en subetapas y marca cuándo empezó y terminó, y el avance sale de su reporte diario. Recursos Humanos pone también a la persona que lleva cada una."
+            ayuda="Las arma Recursos Humanos, una por área, con su fecha comprometida, y la puede mover con su motivo: la etapa dice de cuál a cuál se movió y guarda el historial. El supervisor de cada área arma dentro su cronograma de actividades y marca cuándo empezó y terminó cada una, y el avance sale de su reporte diario. Recursos Humanos pone también a la persona que lleva cada una."
           />
           <TarjetaCuerpo className="space-y-3">
             <LineaDeLoQuePaso />
+            {cronograma === null && etapas.length > 0 && <AvisoSinCronograma />}
             {etapas.length === 0 ? (
               <SinDatos
                 enTabla={false}
@@ -145,6 +154,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
                 primeras={primeras}
                 cambios={cambios}
                 arma={asigna ? { codigo, areas } : null}
+                cronograma={cronograma}
               />
             )}
           </TarjetaCuerpo>
@@ -179,6 +189,8 @@ type PropsDeLista = {
   cambios: Map<string, CambioDeFechaDeEtapa[]>
   /** Con qué arma las etapas Recursos Humanos; `null` para quien consulta. */
   arma: { codigo: string; areas: AreaParaEtapa[] } | null
+  /** El cronograma de cada área: los días de taller y los planos de cada actividad; `null` si no se pudo leer. */
+  cronograma?: { dias: string[]; planosDe: Map<string, PlanoDeActividad[]> } | null
 }
 
 type LugarDeLaEtapa = { primera: boolean; ultima: boolean; conSubetapas: boolean }
@@ -199,13 +211,16 @@ function ListaDeEtapas({ etapas, ...props }: { etapas: EtapaConTiempos[] } & Pro
               {...props}
             />
             {subetapas.length > 0 && (
-              <ol aria-label={`Subetapas de ${etapa.nombre}`} className="ml-6 border-l-2 border-borde pb-1">
+              <ol aria-label={`Actividades de ${etapa.nombre}`} className="ml-6 border-l-2 border-borde pb-1">
                 {subetapas.map((s, j) => (
                   <li key={s.id} className="border-t border-borde first:border-t-0">
-                    <FilaDeEtapa e={s} numero={`${i + 1}.${j + 1}`} {...props} sub />
+                    <FilaDeEtapa e={s} numero={`${i + 1}.${j + 1}`} {...props} sub fuera={fueraDelPlazo(s, etapa)} />
                   </li>
                 ))}
               </ol>
+            )}
+            {props.cronograma && subetapas.length > 0 && (
+              <CronogramaDeEtapa etapa={etapa} actividades={subetapas} diasDeTaller={props.cronograma.dias} hoy={props.hoy} />
             )}
           </li>
         )
@@ -225,7 +240,10 @@ function FilaDeEtapa({
   arma,
   lugar,
   sub = false,
-}: { e: EtapaConTiempos; numero: string; sub?: boolean; lugar?: LugarDeLaEtapa } & PropsDeLista) {
+  fuera = false,
+  cronograma,
+}: { e: EtapaConTiempos; numero: string; sub?: boolean; fuera?: boolean; lugar?: LugarDeLaEtapa } & PropsDeLista) {
+  const planosDeLaActividad = sub ? (cronograma?.planosDe.get(e.id) ?? []) : []
   const responsable = responsables.get(e.id) ?? null
   const primera = primeras.get(e.id) ?? null
   const seMovio = primera !== null && e.fin_plan !== primera
@@ -241,6 +259,11 @@ function FilaDeEtapa({
           <p className={sub ? 'text-sm text-texto' : 'font-medium text-texto'}>{e.nombre}</p>
           {!sub && <span className="text-xs text-texto-suave">{e.area ?? 'Sin área del taller'}</span>}
           <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
+          {fuera && (
+            <Insignia tono="aviso" data-fuera-del-plazo-de-la-actividad>
+              Fuera del plazo del área
+            </Insignia>
+          )}
           {!e.fin_real && <span className="text-xs text-texto-suave">{e.inicio_real ? 'En proceso' : 'Por empezar'}</span>}
         </div>
         <p className="text-xs text-texto-suave">
@@ -252,6 +275,11 @@ function FilaDeEtapa({
             </span>
           )}
         </p>
+        {planosDeLaActividad.length > 0 && (
+          <p className="text-xs text-texto-suave" data-planos-de-la-actividad={planosDeLaActividad.length}>
+            {planosDeLaActividad.length === 1 ? 'Con 1 plano de Diseño' : `Con ${planosDeLaActividad.length} planos de Diseño`}
+          </p>
+        )}
         {seMovio && (
           <p className="text-xs text-aviso" data-fecha-movida={primera}>
             Fecha movida: era el {fecha(primera)}
@@ -300,7 +328,7 @@ function FilaDeEtapa({
           {arma && !sub && lugar && !lugar.conSubetapas && <QuitarEtapaDelCodigo id={e.id} nombre={e.nombre} />}
           {arma && !sub && lugar?.conSubetapas && !e.fin_real && (
             <p className="order-last basis-full text-xs text-texto-suave md:text-right" data-sin-quitar>
-              Para quitarla, su supervisor quita antes las subetapas.
+              Para quitarla, su supervisor quita antes las actividades de su cronograma.
             </p>
           )}
         </AccionesDeFila>

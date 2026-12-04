@@ -1,9 +1,11 @@
+import { AvisoSinCronograma } from '@/components/codigo-interno/cronograma'
 import { ListaEtapas, resumenEtapas } from '@/components/codigo-interno/etapas'
 import { TablaComparada, TablaListaDiseno, TablaLoPedido } from '@/components/codigo-interno/materiales'
 import { ListaPlanos } from '@/components/codigo-interno/planos'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { SinDatos } from '@/components/ui/tabla'
 import {
+  datosDelCronograma,
   etapasDeCodigo,
   historialDePlano,
   listaDeMateriales,
@@ -23,8 +25,11 @@ import { hoyLima } from '@/lib/format'
  */
 
 export async function VistaEtapas({ codigo }: { codigo: string }) {
-  const [etapas, planos, limite, responsables] = await Promise.all([
-    etapasDeCodigo(codigo),
+  // El cronograma, encadenado a las etapas: no espera a las demás consultas.
+  const leerEtapas = etapasDeCodigo(codigo)
+  const [etapas, cronograma, planos, limite, responsables] = await Promise.all([
+    leerEtapas,
+    leerEtapas.then(datosDelCronograma, () => null),
     planosDeCodigo(codigo),
     limitePorVencer(),
     responsablesDeEtapas(codigo),
@@ -35,13 +40,24 @@ export async function VistaEtapas({ codigo }: { codigo: string }) {
       <TarjetaCabecera
         titulo="Etapas de la unidad"
         descripcion={etapas.length > 0 ? `${resumenEtapas(etapas, hoy)}.` : undefined}
-        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida; el supervisor de cada área marca cuándo empezó y terminó la suya, y el avance sale de su reporte diario."
+        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida; el supervisor de cada área arma dentro su cronograma de actividades, conectado o no a los planos de Diseño, y marca cuándo empezó y terminó cada una. El avance sale de su reporte diario."
       />
       <TarjetaCuerpo>
         {etapas.length === 0 ? (
           <SinDatos compacto titulo="Este código todavía no tiene etapas" descripcion="Las reparte Recursos Humanos en «Tiempos de entrega», una por área." />
         ) : (
-          <ListaEtapas etapas={etapas} hoy={hoy} limite={limite} responsables={responsables} conPlanosConPeso={planos.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)} />
+          <>
+            {cronograma === null && <AvisoSinCronograma />}
+            <ListaEtapas
+              etapas={etapas}
+              hoy={hoy}
+              limite={limite}
+              responsables={responsables}
+              conPlanosConPeso={planos.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)}
+              cronograma={cronograma ? { dias: cronograma.dias } : undefined}
+              planosDe={cronograma?.planosDe}
+            />
+          </>
         )}
       </TarjetaCuerpo>
     </Tarjeta>

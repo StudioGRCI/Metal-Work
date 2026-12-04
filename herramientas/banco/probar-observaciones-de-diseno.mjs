@@ -281,14 +281,18 @@ const idDe = async (correo) => (await uno(`select id from usuarios where correo 
   // (el jefe de Producción, que sí lo tiene, la ve).
   comprobar(!/OT \d/.test(await tarjeta.innerText()), 'al supervisor no se le muestra la OT, que no le toca ver')
 
-  // Una subetapa debajo del Habilitado de C.
+  // Una actividad del cronograma debajo del Habilitado de C (migración 20261204200000).
   await ir(pagina, `/planos?q=${encodeURIComponent(C)}`)
   const habilitado = pagina.locator(`[data-codigo="${C}"] [data-etapa="Habilitado"]`).first()
-  await habilitado.getByRole('button', { name: 'Subetapa' }).click()
+  await habilitado.getByRole('button', { name: 'Actividad' }).click()
   const v = pagina.locator('[role="dialog"]')
   const nombre = `Corte de la tolva ${sello}`
   await v.locator('input[name="nombre"]').fill(nombre)
-  await v.getByRole('button', { name: 'Agregar subetapa' }).click()
+  // Nace con sus dos fechas, dentro del plazo de su etapa: el día en que empieza la etapa, o hoy si no tiene.
+  const empieza = (await v.locator('input[name="inicio_plan"]').inputValue()) || new Date().toISOString().slice(0, 10)
+  await v.locator('input[name="inicio_plan"]').fill(empieza)
+  await v.locator('input[name="fin_plan"]').fill(empieza)
+  await v.getByRole('button', { name: 'Agregar actividad' }).click()
   await v.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
   await pagina.waitForTimeout(800)
   const sub = await uno(`select s.de_area, p.nombre padre from codigo_etapas s join codigo_etapas p on p.id = s.padre_id where s.nombre = $1`, [nombre])
