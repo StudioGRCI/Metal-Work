@@ -114,7 +114,7 @@ begin
   if not new.con_factura then
     v_factura := public.factura_de_la_compra_en_contabilidad_sin_permiso(new.id);
     if v_factura is not null then
-      raise exception 'Contabilidad ya tiene la factura % de la %: ya no pasa a sin factura. Si el proveedor la cambió por una boleta, avísale a Contabilidad.',
+      raise exception 'Contabilidad ya tiene la factura % de la %: ya no pasa a sin factura. Si el proveedor la cambió por una boleta, consúltalo con Contabilidad: mientras esa factura siga en Adquisiciones, la OC va con factura.',
         v_factura, v_nombre using errcode = 'check_violation';
     end if;
   end if;
@@ -299,8 +299,9 @@ comment on function public.factura_de_la_compra_en_contabilidad_sin_permiso(uuid
   'El número de la factura que Contabilidad tiene de la OC, registrada (la misma cuenta de `compra_con_factura_registrada`) o en borrador, o nada. La llama la base, no la gente (migración 20261203520000).';
 
 -- «Corregir» traba «Sin factura» si Contabilidad ya tiene la factura de la
--- OC, registrada o en borrador: Logística no lee Adquisiciones (`adquisiciones.ver`), así que se lo dice
--- la base, solo el número y de la OC que la política le deja ver.
+-- OC, registrada o en borrador. Se lo dice la base con la misma cuenta de la
+-- traba (la factura propia, la de varias OC y el borrador), solo el número y
+-- de la OC que la política le deja ver.
 create or replace function public.factura_de_la_compra_en_contabilidad(p_compra uuid)
  returns text
  language plpgsql

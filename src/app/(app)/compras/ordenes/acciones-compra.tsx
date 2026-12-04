@@ -311,7 +311,7 @@ function CorregirCompra({
           tieneComprobante
             ? 'El comprobante ya está adjunto: esto ya no se cambia.'
             : facturaEnContabilidad
-              ? `Contabilidad ya tiene la factura ${facturaEnContabilidad}: ya no pasa a sin factura. Si el proveedor la cambió por una boleta, avísale a Contabilidad.`
+              ? `Contabilidad ya tiene la factura ${facturaEnContabilidad}: ya no pasa a sin factura. Si el proveedor la cambió por una boleta, consúltalo con Contabilidad: mientras esa factura siga en Adquisiciones, la OC va con factura.`
               : comprobantePedido(factura).pide
         }
         ayudaEnIcono={false}

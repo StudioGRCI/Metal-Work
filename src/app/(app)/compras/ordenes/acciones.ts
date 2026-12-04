@@ -267,8 +267,8 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Dato
   const v = z.guid().safeParse(id)
   if (!v.success) return { ok: false, error: 'No se reconoció la compra. Vuelve a cargar la pantalla.' }
   const supabase = await createClient()
-  // Logística no lee el kardex ni Adquisiciones: qué líneas ya entraron y si
-  // Contabilidad ya tiene la factura se lo dice la base (20261203520000).
+  // Logística no lee el kardex: qué líneas ya entraron se lo dice la base, y
+  // si Contabilidad ya tiene la factura, con la misma cuenta de la traba (20261203520000).
   const [{ data, error }, entraron, factura] = await Promise.all([
     supabase
       .from('orden_compra_material_detalles')
