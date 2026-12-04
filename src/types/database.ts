@@ -17178,6 +17178,16 @@ export type Database = {
           area: string | null
         }[]
       }
+      compras_del_area_del_codigo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          id: string | null
+          area: string | null
+          recibida_en: string | null
+        }[]
+      }
       compras_del_cierre: {
         Args: {
           p_compras: string[] | null

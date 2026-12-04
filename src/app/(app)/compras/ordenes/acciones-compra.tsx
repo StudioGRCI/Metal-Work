@@ -37,8 +37,6 @@ export function AccionesCompra({
   total,
   moneda,
   verAdquisiciones,
-  area = null,
-  recibida = false,
 }: {
   id: string
   /** Como la busca el detector (el número, o la referencia en la OC sin número) y como se nombra. */
@@ -56,10 +54,6 @@ export function AccionesCompra({
   codigosDeInsumos: string[] | null
   /** Con el comprobante ya adjunto, lo de la factura queda fijo; el código interno no. */
   tieneComprobante: boolean
-  /** La OC directa de un área (migración 20261204420000): su código es OFICINA, no PLANTA. */
-  area?: string | null
-  /** El área ya la marcó «Recibido»: queda cerrada y la base no deja corregirla. */
-  recibida?: boolean
 }) {
   const [documentos, setDocumentos] = useState(false)
   const [corrigiendo, setCorrigiendo] = useState(false)
@@ -113,12 +107,10 @@ export function AccionesCompra({
         <FileUp aria-hidden className="size-4" />
         Adjuntar
       </Boton>
-      {!recibida && (
-        <Boton type="button" variante="fantasma" tamano="sm" onClick={() => void abrirCorreccion()} aria-label={`Corregir la compra ${oc.nombre}`}>
-          <Pencil aria-hidden className="size-4" />
-          Corregir
-        </Boton>
-      )}
+      <Boton type="button" variante="fantasma" tamano="sm" onClick={() => void abrirCorreccion()} aria-label={`Corregir la compra ${oc.nombre}`}>
+        <Pencil aria-hidden className="size-4" />
+        Corregir
+      </Boton>
       {envio.error && (
         <p role="alert" className="order-last basis-full text-xs md:text-right text-peligro">
           {envio.error}
@@ -169,7 +161,6 @@ export function AccionesCompra({
             codigosDeInsumos={codigosDeInsumos}
             tieneComprobante={tieneComprobante}
             moneda={moneda}
-            area={area}
             lineas={lineas}
             alTerminar={() => setCorrigiendo(false)}
           />
@@ -186,7 +177,6 @@ function CorregirCompra({
   codigosDeInsumos,
   tieneComprobante,
   moneda,
-  area,
   lineas,
   alTerminar,
 }: {
@@ -196,7 +186,6 @@ function CorregirCompra({
   codigosDeInsumos: string[] | null
   tieneComprobante: boolean
   moneda: string
-  area: string | null
   /** null mientras se leen; un texto si no se pudieron leer. */
   lineas: DatosParaCorregir | string | null
   alTerminar: () => void
@@ -303,7 +292,7 @@ function CorregirCompra({
           <p className="text-xs text-texto-suave">Cada insumo lleva el código de su requerimiento: si está mal, corrige el requerimiento.</p>
         </div>
       ) : (
-        <Campo etiqueta="Código interno" htmlFor={`corregir-codigo-${id}`} requerido ayuda={area ? `OFICINA si es para la oficina de ${area}; si es para una unidad, el de la unidad.` : AYUDA_CODIGO_INTERNO}>
+        <Campo etiqueta="Código interno" htmlFor={`corregir-codigo-${id}`} requerido ayuda={AYUDA_CODIGO_INTERNO}>
           <Entrada
             id={`corregir-codigo-${id}`}
             value={codigo}

@@ -68,6 +68,8 @@ export default async function PaginaComprasDeMiArea() {
         </p>
       )}
 
+      {/* La base da hasta 300 (`compras_de_mi_area`): que no parezca que las viejas se perdieron. */}
+      {compras.length >= 300 && <p className="mb-5 text-xs text-texto-suave">Se ven las 300 más nuevas.</p>}
       <Tarjeta className="overflow-hidden">
         <Tabla apilada>
           <TablaCabecera>

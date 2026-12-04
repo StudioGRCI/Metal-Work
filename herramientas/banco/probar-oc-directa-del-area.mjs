@@ -258,6 +258,8 @@ try {
     const texto = limpio(await fila.innerText().catch(() => ''))
     comprobar(texto.includes('La recibe Recursos Humanos'), `[Logística] la fila dice «La recibe Recursos Humanos» (${texto.slice(0, 200)})`)
     comprobar((await fila.getByRole('button', { name: /Mandar a recojo/ }).count()) === 0, '[Logística] sin «Mandar a recojo»')
+    comprobar((await fila.getByRole('button', { name: /Adjuntar|Corregir/ }).count()) === 0,
+      '[Logística] la consulta: sin «Adjuntar» ni «Corregir» (los hace el área)')
     // El recorrido (plegado: se lee el texto entero de la fila) no pasa por el conductor ni el almacén.
     const recorrido = limpio(await fila.textContent().catch(() => ''))
     comprobar(recorrido.includes('Cuando llegue, la marca «Recibido»') && !/Mandarla a recojo|Programar el recojo|Llegada al almacén|Validación de Almacén/.test(recorrido),
@@ -350,6 +352,19 @@ try {
     comprobar(recorrido.includes('Recibida en la oficina') && !recorrido.includes('Completa: llegó todo'),
       `[Logística] el recorrido lo cierra «Recibida en la oficina», no «Completa» del almacén (${recorrido.slice(recorrido.indexOf("Recorrido"), recorrido.indexOf("Recorrido") + 500)})`)
     comprobar((await fila.getByRole('button', { name: /Corregir/ }).count()) === 0, '[Logística] la recibida ya no se corrige: sin «Corregir»')
+    await contexto.close()
+  }
+  {
+    // En el código interno (Códigos internos › Costeo y Gasto por código) decía «Por mandar a recojo».
+    const { pagina, contexto } = await entrar('gerencia')
+    const [{ codigo_interno: codigo }] = await consulta(`select codigo_interno from ordenes_compra_materiales where id = $1`, [ocRrhh.id])
+    for (const ruta of [`/codigos-internos/detalle?${new URLSearchParams({ codigo, vista: 'costeo' })}`,
+                        `/requerimientos/gasto-por-codigo/detalle?${new URLSearchParams({ codigo })}`]) {
+      await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+      const texto = limpio(await pagina.locator(`tr[data-compra="${ocRrhh.id}"]`).first().innerText().catch(() => ''))
+      comprobar(texto.includes('Recibida por Recursos Humanos') && !texto.includes('Por mandar a recojo'),
+        `[Gerencia] en ${ruta.split('?')[0]} dice «Recibida por Recursos Humanos» (${texto.slice(0, 200)})`)
+    }
     await contexto.close()
   }
 

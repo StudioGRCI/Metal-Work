@@ -389,7 +389,7 @@ reset role;
 select pg_temp.como('compras');
 set local role authenticated;
 select test.debe_fallar(format($q$select public.corregir_orden_compra(gen_random_uuid(), '%s', 'Llegó una caja menos', null, null, '{"lineas": []}'::jsonb)$q$,
-  pg_temp.id('oc_rrhh')), 'Logística no corrige la OC que el área ya recibió', 'no se corrige');
+  pg_temp.id('oc_rrhh')), 'Logística no corrige la OC que el área ya recibió', 'no la corriges');
 reset role;
 select test.debe_fallar(format($q$update public.ordenes_compra_materiales set aprobacion = 'POR_APROBAR' where id = '%s'$q$,
   pg_temp.id('oc_rrhh')), 'la recibida no vuelve a Gerencia por ningún camino, ni por el dueño de la tabla', 'queda cerrada');
@@ -399,6 +399,48 @@ select pg_temp.como('adm');
 set local role authenticated;
 select test.debe_fallar(format($q$select public.corregir_orden_compra(gen_random_uuid(), '%s', 'Eran seis', null, null, jsonb_build_object('lineas', jsonb_build_array(jsonb_build_object('detalle_id', (select d.id from public.orden_compra_material_detalles d where d.orden_compra_id = '%s' limit 1), 'cantidad', 6))))$q$,
   pg_temp.id('oc_adm'), pg_temp.id('oc_adm')), 'Administración no corrige la OC de su área ya aprobada', 'ya no se corrige');
+reset role;
+
+-- ============================================ 8. Tercera vuelta: Logística consulta la OC del área
+select pg_temp.como('compras');
+set local role authenticated;
+select test.debe_fallar(format($q$select public.corregir_orden_compra(gen_random_uuid(), '%s', 'Eran seis unidades', null, null, '{"lineas": []}'::jsonb)$q$,
+  pg_temp.id('oc_adm')), 'Logística no corrige la OC aprobada de Administración', 'no la corriges');
+select test.debe_fallar(format($q$select public.fijar_condicion_pago_compra('%s', 'CREDITO', 30, 'USD')$q$, pg_temp.id('oc_rrhh')),
+  'ni le cambia moneda y pago a la que RR. HH. ya recibió', 'ya la aprobó Gerencia');
+select test.debe_fallar(format($q$select public.fijar_condicion_pago_compra('%s', 'CREDITO', 30, 'USD')$q$, pg_temp.id('oc_adm')),
+  'ni a la aprobada que el área todavía no recibe', 'ya la aprobó Gerencia');
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+values ('documentos-compras', 'compra/' || pg_temp.id('oc_adm') || '/' || pg_temp.id('doc2') || '.pdf',
+        pg_temp.id('compras')::text, '{"mimetype": "application/pdf", "size": 10}');
+select test.debe_fallar(format($q$insert into public.documentos_compra_material (id, orden_compra_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+  values ('%s', '%s', 'COMPROBANTE', 'otra.pdf', 'compra/%s/%s.pdf', 'application/pdf', 10, '%s')$q$,
+  pg_temp.id('doc2'), pg_temp.id('oc_adm'), pg_temp.id('oc_adm'), pg_temp.id('doc2'), pg_temp.id('compras')),
+  'ni le adjunta comprobantes: los adjunta el área', 'lo adjunta el área');
+reset role;
+select test.afirmar((select moneda = 'PEN' and condicion_pago = 'CONTADO' from public.ordenes_compra_materiales where id = pg_temp.id('oc_rrhh')),
+  'la recibida sigue en soles y al contado');
+
+-- Contabilidad elige el código interno de la lista (la rama nueva de la lista es para ella: RR. HH. ya entraba por su permiso).
+select pg_temp.como('conta');
+set local role authenticated;
+select test.afirmar((select count(*) from public.codigos_internos_para_elegir() where codigo = 'OFICINA') >= 0,
+  'la lista de códigos internos le contesta a Contabilidad');
+reset role;
+
+-- Códigos internos sabe que la OC con el código OFICINA es de un área.
+select pg_temp.como('gerente');
+set local role authenticated;
+select test.afirmar(
+  (select count(*) from public.compras_del_area_del_codigo('OFICINA') x
+    where x.id = pg_temp.id('oc_rrhh') and x.area = 'Recursos Humanos' and x.recibida_en is not null) = 1
+  and not exists (select 1 from public.compras_del_area_del_codigo('OFICINA') x where x.id = pg_temp.id('oc_log')),
+  'Gerencia ve en el código la OC de RR. HH. recibida por su área, y no la de Logística');
+reset role;
+select pg_temp.como('teso');
+set local role authenticated;
+select test.debe_fallar($q$select * from public.compras_del_area_del_codigo('OFICINA')$q$,
+  'sin el permiso de códigos internos no la lee', 'codigos_internos');
 reset role;
 
 rollback;

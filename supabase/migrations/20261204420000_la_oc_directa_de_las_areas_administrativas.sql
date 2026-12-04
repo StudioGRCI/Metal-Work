@@ -173,12 +173,12 @@ begin
     raise exception 'La % ya la recibió %: queda cerrada.', public.nombre_de_oc(old.numero, old.referencia), v_area
       using errcode = 'check_violation';
   end if;
-  -- Lo que Gerencia aprobó (proveedor, moneda, pago, comprobante, código) no lo
-  -- cambia después el área que compró: Administración tiene `compras.crear` para
-  -- la OC de su RQA y con él llegaba a `fijar_condicion_pago_compra` (auditoría
-  -- del 2026-12-04: pasaba a dólares una OC aprobada en soles). Logística corrige
-  -- como en cualquier OC.
-  if old.aprobacion = 'APROBADA' and (public.compra_solo_su_rqa() or not public.tiene_permiso('compras.crear'))
+  -- Lo que Gerencia aprobó (proveedor, moneda, pago, comprobante, código) ya no
+  -- cambia, por nadie: Administración llegaba con `compras.crear` (el de su RQA)
+  -- a `fijar_condicion_pago_compra` y pasaba a dólares una OC aprobada en soles,
+  -- y Logística hacía lo mismo con la ya recibida (auditorías del 2026-12-04).
+  -- La OC del área no la corrige Logística: si hay un error, Gerencia la anula.
+  if old.aprobacion = 'APROBADA'
      and (new.proveedor_id, new.proveedor, new.moneda, new.condicion_pago, new.dias_credito, new.con_factura, new.codigo_interno)
          is distinct from (old.proveedor_id, old.proveedor, old.moneda, old.condicion_pago, old.dias_credito, old.con_factura, old.codigo_interno) then
     raise exception 'La % ya la aprobó Gerencia: su proveedor, moneda, pago, comprobante y código ya no cambian. Si hay un error, pide a Gerencia que la anule y emite otra.',
@@ -258,12 +258,18 @@ begin
        $a$  if public.compra_solo_su_rqa() and not public.oc_nace_de_un_rqa(new.orden_compra_id) then$a$,
        $b$  if public.compra_solo_su_rqa() and not public.oc_nace_de_un_rqa(new.orden_compra_id)
      and not public.es_compra_de_mi_area(new.orden_compra_id) then$b$),
-      -- El área adjunta el comprobante de su OC; las demás, como siempre, quien compra.
+      -- El área adjunta el comprobante de su OC, y solo ella: Logística no le adjunta
+      -- nada a la OC de un área. Las demás, como siempre, quien compra.
       ('public.comprobar_archivo_compra()'::regprocedure,
        $a$  perform public.exigir_permiso('compras.crear');
   if new.subido_por <> public.usuario_actual()$a$,
        $b$  if not public.es_compra_de_mi_area(new.orden_compra_id) then
     perform public.exigir_permiso('compras.crear');
+    if exists (select 1 from public.ordenes_compra_materiales c where c.id = new.orden_compra_id and c.area_id is not null) then
+      raise exception 'Esa OC es de %: su comprobante lo adjunta el área, desde «Mis órdenes de compra».',
+        (select a.nombre from public.ordenes_compra_materiales c join public.areas a on a.id = c.area_id where c.id = new.orden_compra_id)
+        using errcode = 'insufficient_privilege';
+    end if;
   end if;
   if new.subido_por <> public.usuario_actual()$b$),
       -- Rechazada o anulada, el aviso lleva al área a su pantalla: «Órdenes de compra» no la deja entrar.
@@ -326,6 +332,15 @@ $b$),
                     coalesce((select a.nombre from public.areas a where a.id = v_c.area_id), 'Su área'), v_nombre, v_doc);
     end if;
     return format('Logística le anexó a la %s la factura %s: si no corresponde, que anule ese anexo antes.', v_nombre, v_doc);$b$),
+      -- Logística consulta la OC del área y no la corrige (cada puesto registra lo suyo).
+      ('public.corregir_orden_compra(uuid, uuid, text, text, text, jsonb)'::regprocedure,
+       $a$  if v_oc.area_id is not null and v_oc.recibida_en is not null then$a$,
+       $b$  if v_oc.area_id is not null and not public.es_compra_de_mi_area(p_id) then
+    raise exception 'La % es de %: la consultas, no la corriges. Si hay un error, que Gerencia la anule y el área emita otra.',
+      public.nombre_de_oc(v_oc.numero, v_oc.referencia),
+      coalesce((select a.nombre from public.areas a where a.id = v_oc.area_id), 'un área') using errcode = 'insufficient_privilege';
+  end if;
+  if v_oc.area_id is not null and v_oc.recibida_en is not null then$b$),
       -- El recorrido de la OC del área: Gerencia la aprueba y el área la recibe.
       -- Sin conductor, guía ni almacén, y la cierra su «Recibido», no «Completa · Almacén».
       ('public.recorrido_de_ordenes_compra(uuid[])'::regprocedure,
@@ -467,6 +482,34 @@ comment on function public.recibir_compra_del_area(uuid) is
 revoke all on function public.recibir_compra_del_area(uuid) from public, anon;
 grant execute on function public.recibir_compra_del_area(uuid) to authenticated;
 
+-- En Códigos internos y en Gasto por código, la OC del área con el código de una
+-- unidad decía «Por mandar a recojo» (auditoría del 2026-12-04): esas listas
+-- leen `codigo_interno_compras`, que no trae el área. Se pide aparte, con el
+-- mismo permiso, para no cambiar lo que esa función devuelve.
+create or replace function public.compras_del_area_del_codigo(p_codigo text)
+ returns table(id uuid, area text, recibida_en timestamptz)
+ language plpgsql
+ stable security definer
+ set search_path to 'public'
+as $$
+#variable_conflict use_column
+begin
+  if not (public.es_admin() or public.tiene_permiso('codigos_internos.ver') or public.tiene_permiso('codigos_internos.gasto')) then
+    raise exception 'No tiene el permiso codigos_internos.ver ni codigos_internos.gasto para realizar esta operación'
+      using errcode = 'insufficient_privilege';
+  end if;
+  return query
+  select c.id, a.nombre::text, c.recibida_en
+    from public.ordenes_compra_materiales c
+    join public.areas a on a.id = c.area_id
+   where public.normalizar_codigo_interno(c.codigo_interno) = public.normalizar_codigo_interno(p_codigo);
+end;
+$$;
+comment on function public.compras_del_area_del_codigo(text) is
+  'Las OC de un área con este código interno, con el área y cuándo la recibió: para decir «La recibe…» en vez de «Por mandar a recojo».';
+revoke all on function public.compras_del_area_del_codigo(text) from public, anon;
+grant execute on function public.compras_del_area_del_codigo(text) to authenticated;
+
 -- 7. Lo que ve el área -------------------------------------------------------------------------
 -- Sus OC, de la más nueva a la más vieja, con lo que espera cada una. Solo las
 -- de su área: la cuenta sin `compras.directa_area` no entra.
@@ -495,19 +538,24 @@ begin
          (select count(*)::integer from public.documentos_compra_material d
            where d.orden_compra_id = c.id and d.anulado_en is null and d.tipo in ('FACTURA', 'COMPROBANTE')),
          f.registrada,
-         -- Con boleta: un pago vigente que la cancela, o lo pagado llega al total.
+         -- Con boleta, la regla de Cuentas por pagar (`compras_con_boleta_por_pagar`):
+         -- lo pagado menos lo devuelto llega al total, o Tesorería la dio por
+         -- cancelada con menos (`pago_que_cancela_la_compra`).
          -- Con factura: cada factura registrada de la OC ya no debe nada.
          case when c.con_factura then f.registrada and not f.debe
-              else exists (select 1 from public.pagos_orden_compra p
-                            where p.orden_compra_id = c.id and p.anulado_en is null and p.cancela)
-                   or coalesce((select sum(p.monto) from public.pagos_orden_compra p
-                                 where p.orden_compra_id = c.id and p.anulado_en is null), 0) >= public.total_orden_compra(c.id)
-                      and public.total_orden_compra(c.id) > 0 end,
+              else b.neto > 0 and (b.sin_completar or b.neto >= public.total_orden_compra(c.id)) end,
          a.nombre
     from public.ordenes_compra_materiales c
     join public.areas a on a.id = c.area_id
     left join public.usuarios e on e.id = c.creado_por
     left join public.usuarios r on r.id = c.recibida_por
+    cross join lateral (
+      select coalesce((select sum(p.monto) from public.pagos_orden_compra p
+                        where p.orden_compra_id = c.id and p.anulado_en is null), 0)
+             - coalesce((select sum(d.monto) from public.devoluciones_orden_compra d
+                          where d.orden_compra_id = c.id and d.anulado_en is null), 0) as neto,
+             coalesce((select x.sin_completar from public.pago_que_cancela_la_compra(c.id, null) x), false) as sin_completar
+    ) b
     cross join lateral (
       select count(*) > 0 as registrada,
              coalesce(bool_or(ad.total - coalesce((select sum(x.monto) from public.pagos_adquisicion x

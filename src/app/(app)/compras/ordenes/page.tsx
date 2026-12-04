@@ -399,7 +399,8 @@ function FilaCompra({
           {/* La rechazada no lleva ningún botón (ni recojo, ni adjuntar, ni corregir): con el
               envoltorio vacío de `AccionesCompra` la celda no contaba como vacía y la ficha del
               teléfono dejaba un renglón en blanco (probar-orden-logistica, 2026-11-26). */}
-          {emite && vigente && (
+          {/* La OC de un área la corrige y la recibe su área: Logística la consulta (migración 20261204420000). */}
+          {emite && vigente && !c.area && (
             <AccionesCompra
               id={c.id}
               oc={ocParaDetector(c)}
@@ -411,8 +412,6 @@ function FilaCompra({
               total={c.total}
               moneda={c.moneda}
               verAdquisiciones={verAdquisiciones}
-              area={c.area}
-              recibida={Boolean(c.recibida_en)}
             />
           )}
         </AccionesDeFila>
