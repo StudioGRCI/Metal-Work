@@ -13,6 +13,7 @@ import { cargarRequerimientos } from '@/lib/datos/requerimientos'
 import { planillaAjusteDesde } from '@/lib/datos/rrhh'
 import { codigosConTiempos } from '@/lib/datos/tiempos-entrega'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
+import { loQueLeTocaAlArea } from '@/lib/dominio/compras-del-area'
 import { ESTADOS_ACTIVOS_OT } from '@/lib/dominio/estados'
 import { FILTRO_COSTO_POR_CERRAR } from '@/lib/dominio/expediente'
 import { DIAS_DE_AVISO_DEL_INFORME, JEFE_DE_AREA } from '@/lib/dominio/informes'
@@ -169,6 +170,20 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     clave: 'compras_por_recoger', ruta: '/recojos', tono: 'aviso',
     texto: n => plural(n, 'compra por recoger o dejar en almacén', 'compras por recoger o dejar en almacén'),
     contar: async () => (await enGestion()).filter((c) => c.recojo === 'EN_RECOJO' || c.recojo === 'RECOGIDO' || (c.recojo === 'POR_RECOGER' && c.en_lista)).length,
+  })
+
+  // La OC de un área administrativa ya aprobada: le toca adjuntar su comprobante
+  // y marcarla «Recibido» cuando llega (migración 20261204420000).
+  if (puede(perfil, 'compras.directa_area')) tareas.push({
+    clave: 'compras_de_mi_area', ruta: '/compras/mi-area', tono: 'aviso',
+    texto: n => plural(n, 'OC de tu área por recibir o sin su comprobante', 'OC de tu área por recibir o sin su comprobante'),
+    contar: async () => {
+      const { data, error } = await supabase.rpc('compras_de_mi_area')
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      return (data ?? []).filter((c) => loQueLeTocaAlArea({
+        aprobacion: c.aprobacion ?? '', recibida_en: c.recibida_en, comprobantes: Number(c.comprobantes ?? 0), con_factura: c.con_factura === true,
+      }) !== null).length
+    },
   })
 
   if (puede(perfil, 'cotizaciones.revisar')) {

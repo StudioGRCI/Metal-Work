@@ -47,7 +47,8 @@ export async function registrarDocumentoCompra(
   formulario: FormData,
 ): Promise<ResultadoAccion<{ revisar: boolean; avisaTesoreria: boolean }>> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'compras.crear')) return { ok: false, error: 'No tienes permiso para adjuntar documentos de compra.' }
+  // El área administrativa adjunta el de su propia OC (`compras.directa_area`); la base decide cuál.
+  if (!puede(perfil, 'compras.crear') && !puede(perfil, 'compras.directa_area')) return { ok: false, error: 'No tienes permiso para adjuntar documentos de compra.' }
 
   const datos = FORMATO.safeParse({
     id: formulario.get('id'),
@@ -100,6 +101,9 @@ export async function registrarDocumentoCompra(
       }
     }
     if (!numeroFactura) return { ok: true, mensaje: 'Documento adjuntado a la compra y disponible para Tesorería.' }
+    // El área que adjunta la factura de su OC no lee la situación del pago
+    // (`situacion_de_pago_de_compra` es de Logística y Tesorería): Contabilidad la registra.
+    if (!puede(perfil, 'compras.crear')) return { ok: true, mensaje: `Factura ${numeroFactura} adjuntada a la compra: Contabilidad la registra con su número y su fecha.` }
     // La OC con boleta que Tesorería ya pagó directo: registrada, su factura toma
     // ese pago (migración 20261020210000); si ya estaba pagada o es por menos, se
     // pagó de más, y si va en otra moneda no lo toma sola: a Tesorería le llega

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { diaLima } from '../format.ts'
-import { enlaceAlMapa, pasosDelDia, telefonoDiceMas, telefonosParaLlamar } from './logistica.ts'
+import { destinoDeCompra, enlaceAlMapa, pasosDelDia, puedeIrARecojo, situacionCompra, telefonoDiceMas, telefonosParaLlamar } from './logistica.ts'
 
 // El teléfono del padrón es texto libre. Antes se juntaban todos sus dígitos en
 // un solo tel:, y con dos números el conductor marcaba uno que no existe.
@@ -129,4 +129,19 @@ test('lo de hoy cuenta por el día de Lima, también de noche', () => {
     pasosDelDia(compras, '2026-11-24', diaLima).map((p) => `${p.nombre} ${p.paso}`),
     ['OC-2 RECOGIDO'],
   )
+})
+
+// La OC directa de un área administrativa (migración 20261204420000) la recibe
+// el área: no se manda a recojo y la lista no dice «Por mandar a recojo».
+test('la OC de un área no va a recojo y dice quién la recibe', () => {
+  const aprobada = { aprobacion: 'APROBADA', recojo: null, entregado_almacen_en: null }
+  assert.equal(puedeIrARecojo(aprobada), true)
+  assert.equal(puedeIrARecojo({ ...aprobada, area: 'Recursos Humanos' }), false)
+  assert.equal(situacionCompra(aprobada).etiqueta, 'Por mandar a recojo')
+  assert.equal(situacionCompra({ ...aprobada, area: 'Recursos Humanos' }).etiqueta, 'La recibe Recursos Humanos')
+  assert.equal(situacionCompra({ ...aprobada, area: 'Recursos Humanos', recibida_en: '2026-12-04T10:00:00Z' }).etiqueta, 'Recibida por Recursos Humanos')
+  assert.equal(situacionCompra({ ...aprobada, aprobacion: 'POR_APROBAR', area: 'Contabilidad' }).etiqueta, 'Espera a Gerencia')
+  const directa = { tipo: 'OC', origen: 'DIRECTA', requerimientos: [], codigos: [], codigo_interno: 'OFICINA', ordenes: [], unidades: [] }
+  assert.equal(destinoDeCompra(directa), 'Para el almacén')
+  assert.equal(destinoDeCompra({ ...directa, area_que_compra: 'Contabilidad' }), 'Oficina de Contabilidad: la recibe el área')
 })

@@ -218,7 +218,8 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
                 }
               />
             ) : (
-              visibles.map((c) => <FilaCompra key={c.id} compra={c} plazo={plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} />)
+              // La OC de un área la recibe el área: el plazo y su seguimiento son de Logística, no le van.
+              visibles.map((c) => <FilaCompra key={c.id} compra={c} plazo={c.area ? undefined : plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} />)
             )}
           </tbody>
         </Tabla>
@@ -274,7 +275,7 @@ function FilaCompra({
     // La OC que junta insumos de varios RQ no tiene un código propio: lleva el de cada uno.
     c.codigo_interno ?? (c.codigos.length ? c.codigos.join(', ') : null),
     ...(c.origen === 'DIRECTA'
-      ? [c.requerimientos.length ? null : 'Almacén']
+      ? [c.requerimientos.length ? null : c.area ? `Oficina de ${c.area}` : 'Almacén']
       : [c.codigo_interno || c.codigos.length ? null : 'Solicitud de antes de los RQ', ...c.unidades]),
     // Qué requerimiento (RQ-0001-2026…) atiende esta compra, si nació de uno.
     c.requerimientos.length ? c.requerimientos.join(', ') : null,
@@ -398,7 +399,8 @@ function FilaCompra({
           {/* La rechazada no lleva ningún botón (ni recojo, ni adjuntar, ni corregir): con el
               envoltorio vacío de `AccionesCompra` la celda no contaba como vacía y la ficha del
               teléfono dejaba un renglón en blanco (probar-orden-logistica, 2026-11-26). */}
-          {emite && vigente && (
+          {/* La OC de un área la corrige y la recibe su área: Logística la consulta (migración 20261204420000). */}
+          {emite && vigente && !c.area && (
             <AccionesCompra
               id={c.id}
               oc={ocParaDetector(c)}

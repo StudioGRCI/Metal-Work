@@ -511,6 +511,8 @@ const PASOS_DE_LA_ORDEN_DE_COMPRA: Record<string, Frases> = {
   },
   DEVOLUCION: { hecho: 'Almacén devolvió parte al proveedor', falta: 'Devolución al proveedor' },
   COMPLETA: { hecho: 'Completa: llegó todo lo pedido', falta: 'Completa', cierra: true },
+  // La OC de un área (Administración, RR. HH., Contabilidad): la recibe el área y con eso se cierra.
+  RECIBIDA_EN_EL_AREA: { hecho: 'Recibida en la oficina', falta: 'Recibirla en la oficina', cierra: true },
   ANULACION: { hecho: 'Anulada', falta: 'Anulación', corta: true, cierra: true },
   ...SEGUIMIENTO,
 }
@@ -527,6 +529,7 @@ const ESPERAS_DE_LA_ORDEN_DE_COMPRA: Record<string, () => string> = {
   REPONER: () => 'Repone lo que Almacén le devolvió.',
   OBSERVADO: () => 'Almacén observó el ingreso: trae lo que falta.',
   FALTA_LLEGAR: () => 'Llegó en parte: trae lo que falta.',
+  RECIBIR_EN_EL_AREA: () => 'Cuando llegue, la marca «Recibido» en «Mis órdenes de compra».',
 }
 
 const PASOS_DE_LA_ORDEN_DE_SERVICIO: Record<string, Frases> = {

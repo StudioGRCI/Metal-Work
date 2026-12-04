@@ -158,7 +158,12 @@ const esquemaFila = z.object({
   pago: z.string(),
 })
 
-export type CompraTrazada = z.infer<typeof esquemaFila>
+/**
+ * `area_que_compra`: el área administrativa que compró la OC para su oficina
+ * (migración 20261204420000); la recibe el área, no va al conductor ni al
+ * almacén. `trazabilidad_de_compras()` no la trae: se lee aparte.
+ */
+export type CompraTrazada = z.infer<typeof esquemaFila> & { area_que_compra: string | null; recibida_en: string | null }
 export type FacturaTrazada = z.infer<typeof esquemaFactura>
 export type TomaDeLaBoleta = z.infer<typeof esquemaToma>
 
@@ -210,9 +215,27 @@ export const bucketDelPago = (f: Pick<CompraTrazada, 'tipo'>, p: { bucket?: stri
 /** Todas las OC y OS, de la más nueva a la más vieja. */
 export async function trazabilidadDeCompras(): Promise<CompraTrazada[]> {
   const supabase = await createClient()
-  const { data, error } = await todasLasFilas(() => supabase.rpc('trazabilidad_de_compras'), ['creado_en.desc', 'id'])
+  // Las OC de las áreas administrativas, a la vez y todas (en páginas: pasadas
+  // las mil, PostgREST cortaría sin avisar y saldrían «para el almacén»).
+  const [{ data, error }, deAreas] = await Promise.all([
+    todasLasFilas(() => supabase.rpc('trazabilidad_de_compras'), ['creado_en.desc', 'id']),
+    todasLasFilas(
+      () =>
+        supabase
+          .from('ordenes_compra_materiales')
+          .select('id, recibida_en, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)')
+          .not('area_id', 'is', null),
+      ['id'],
+    ),
+  ])
   if (error) throw new Error(`No se pudieron leer las órdenes de compra y de servicio: ${error.message}`)
-  return z.array(esquemaFila).parse(data)
+  if (deAreas.error) throw new Error(`No se pudo leer qué compras son de un área administrativa: ${deAreas.error.message}`)
+  const filas = z.array(esquemaFila).parse(data)
+  const porId = new Map((deAreas.data ?? []).map((o) => [o.id, o]))
+  return filas.map((f) => {
+    const area = f.tipo === 'OC' ? porId.get(f.id) : undefined
+    return { ...f, area_que_compra: area?.area?.nombre ?? null, recibida_en: area?.recibida_en ?? null }
+  })
 }
 
 const esquemaDocumentoDeLaCompra = z.object({

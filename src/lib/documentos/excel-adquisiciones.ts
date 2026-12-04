@@ -67,7 +67,7 @@ function enQueVa(f: CompraTrazada): string {
         : null
       : compraDetenida(f.aprobacion)
         ? null
-        : situacionCompra({ aprobacion: f.aprobacion, recojo: f.recojo, entregado_almacen_en: f.entregado_almacen_en, validacion: f.ingreso })
+        : situacionCompra({ aprobacion: f.aprobacion, recojo: f.recojo, entregado_almacen_en: f.entregado_almacen_en, validacion: f.ingreso, area: f.area_que_compra, recibida_en: f.recibida_en })
   if (avance) partes.push(avance.etiqueta)
   if (f.anulado_en) partes.push(`Anulada el ${fecha(f.anulado_en)}${f.motivo_anulacion ? `: ${f.motivo_anulacion}` : ''}`)
   if (f.aprobacion === 'RECHAZADA' && f.motivo_rechazo) partes.push(f.motivo_rechazo)

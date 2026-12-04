@@ -66,7 +66,8 @@ export function FormularioRegla({ regla, puestos }: { regla: ReglaAprobacion | n
   )
 }
 
-export function DecisionCompra({ id, numero, tipo }: { id: string; numero: string; tipo: 'OC' | 'OS' }) {
+/** `area`: la OC de un área administrativa; el motivo le llega a ella, no a Logística. */
+export function DecisionCompra({ id, numero, tipo, area = null }: { id: string; numero: string; tipo: 'OC' | 'OS'; area?: string | null }) {
   const [rechazando, setRechazando] = useState(false)
   const aprobacion = useAccion(aprobarCompra, undefined, { documento: id })
   const rechazo = useEnvio(rechazarCompra, () => setRechazando(false))
@@ -100,7 +101,9 @@ export function DecisionCompra({ id, numero, tipo }: { id: string; numero: strin
         descripcion={
           tipo === 'OS'
             ? 'Logística recibe el motivo. Una orden de servicio rechazada no se reabre: se emite otra.'
-            : 'Si venía de un requerimiento, sus insumos vuelven a quedar por comprar. Logística recibe el motivo. Una compra rechazada no se reabre: se emite otra.'
+            : area
+              ? `${area} recibe el motivo. Una compra rechazada no se reabre: se emite otra.`
+              : 'Si venía de un requerimiento, sus insumos vuelven a quedar por comprar. Logística recibe el motivo. Una compra rechazada no se reabre: se emite otra.'
         }
         ancho="md"
       >
@@ -137,7 +140,7 @@ export function DecisionCompra({ id, numero, tipo }: { id: string; numero: strin
 }
 
 /** Anular una OC ya aprobada, con su motivo: la base comprueba que nada haya entrado ni quede pagado. */
-export function AnularCompra({ id, numero }: { id: string; numero: string }) {
+export function AnularCompra({ id, numero, area = null }: { id: string; numero: string; area?: string | null }) {
   const [abierta, setAbierta] = useState(false)
   const anulacion = useEnvio(anularCompra, () => setAbierta(false))
   return (
@@ -151,7 +154,11 @@ export function AnularCompra({ id, numero }: { id: string; numero: string }) {
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Anular la ${numero}`}
-        descripcion="Si venía de un requerimiento, sus insumos vuelven a quedar por comprar. Sale de la lista del conductor y Logística recibe el motivo. La OC no se borra: queda anulada como evidencia y su PDF sale con la marca ANULADA."
+        descripcion={
+          area
+            ? `${area} recibe el motivo. La OC no se borra: queda anulada como evidencia y su PDF sale con la marca ANULADA.`
+            : 'Si venía de un requerimiento, sus insumos vuelven a quedar por comprar. Sale de la lista del conductor y Logística recibe el motivo. La OC no se borra: queda anulada como evidencia y su PDF sale con la marca ANULADA.'
+        }
         ancho="md"
       >
         <form onSubmit={anulacion.alEnviar} className="space-y-4">

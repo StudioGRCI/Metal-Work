@@ -500,7 +500,7 @@ function EnQueVa({ f }: { f: CompraTrazada }) {
         : null
       : detenida
         ? null
-        : situacionCompra({ aprobacion: f.aprobacion, recojo: f.recojo, entregado_almacen_en: f.entregado_almacen_en, validacion: f.ingreso })
+        : situacionCompra({ aprobacion: f.aprobacion, recojo: f.recojo, entregado_almacen_en: f.entregado_almacen_en, validacion: f.ingreso, area: f.area_que_compra, recibida_en: f.recibida_en })
   return (
     <div className="flex flex-wrap items-start gap-1 sm:flex-col">
       <Insignia tono={aprobacion.tono}>{aprobacion.etiqueta}</Insignia>

@@ -25,7 +25,7 @@ import { cantidad as formatoCantidad, moneda as formatoMoneda, precioUnitario } 
 import { NO_QUEDO_SIN_RESPUESTA, NO_SE_CONFIRMO, esOtroArchivoEnLaRuta, subirArchivoPrivado } from '@/lib/subida-privada'
 
 import { SelectorProveedor } from '../selector-proveedor'
-import { emitirCompraDeInsumos, emitirCompraDirecta } from './acciones'
+import { emitirCompraDeInsumos, emitirCompraDelArea, emitirCompraDirecta } from './acciones'
 import type { MaterialDadoDeAlta } from './acciones-material'
 import { type CatalogosDeAlta, fraseDeLaOrden, VentanaMaterialNuevo } from './nuevo-material'
 import { AvisoFacturaDeLaOrden, CamposDeLaFactura, faltaEnLaFactura, useDatosDeFactura, useDetectorDeFactura } from './detector-oc'
@@ -123,6 +123,7 @@ export function NuevaCompraDirecta({
   codigos,
   puedeRegistrarProveedor,
   altaDeMaterial = null,
+  deArea = false,
 }: {
   proveedores: ProveedorParaCompra[]
   materiales: MaterialParaConteo[]
@@ -131,11 +132,17 @@ export function NuevaCompraDirecta({
   puedeRegistrarProveedor: boolean
   /** Categorías y unidades para dar de alta el material que falta; `null` si quien compra no puede darlo de alta. */
   altaDeMaterial?: CatalogosDeAlta | null
+  /**
+   * La OC directa de un área administrativa (Administración, RR. HH.,
+   * Contabilidad; migración 20261204420000): lo de su oficina. Gerencia la
+   * aprueba, Tesorería la paga y el área la recibe; no va al conductor.
+   */
+  deArea?: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   // Cada apertura monta el formulario de cero; los ids, no (`useIdsDeLaCompra`).
   const [vez, setVez] = useState(0)
-  const ids = useIdsDeLaCompra('directa')
+  const ids = useIdsDeLaCompra(deArea ? 'directa-del-area' : 'directa')
   const [aviso, setAviso] = useState<Emitida | null>(null)
   return (
     <>
@@ -149,7 +156,7 @@ export function NuevaCompraDirecta({
         }}
       >
         <Plus aria-hidden className="size-4" />
-        Nueva OC directa
+        {deArea ? 'Nueva OC de tu área' : 'Nueva OC directa'}
       </Boton>
       {aviso && (
         <p role="status" className={`basis-full text-sm ${aviso.aRevisar ? 'text-aviso' : 'text-exito'}`}>
@@ -159,8 +166,12 @@ export function NuevaCompraDirecta({
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
-        titulo="Nueva orden de compra directa"
-        descripcion="Sin requerimiento: para el almacén. El número OC-…-MW lo pone el sistema y Gerencia la aprueba antes de que el conductor la recoja."
+        titulo={deArea ? 'Nueva orden de compra de tu área' : 'Nueva orden de compra directa'}
+        descripcion={
+          deArea
+            ? 'Lo de tu oficina. El número OC-…-MW lo pone el sistema; Gerencia la aprueba, Tesorería la paga y, cuando llegue, la marcas «Recibido».'
+            : 'Sin requerimiento: para el almacén. El número OC-…-MW lo pone el sistema y Gerencia la aprueba antes de que el conductor la recoja.'
+        }
         ancho="xl"
       >
         <EnvioAnterior texto={ids.anterior} />
@@ -174,6 +185,7 @@ export function NuevaCompraDirecta({
             codigos={codigos}
             puedeRegistrarProveedor={puedeRegistrarProveedor}
             altaDeMaterial={altaDeMaterial}
+            deArea={deArea}
             alTerminar={(emitida) => {
               setAbierta(false)
               ids.otros()
@@ -306,6 +318,7 @@ function FormularioCompraDirecta({
   codigos = null,
   puedeRegistrarProveedor,
   altaDeMaterial = null,
+  deArea = false,
   alTerminar,
 }: {
   ids: ReturnType<typeof useIdsDeLaCompra>
@@ -318,6 +331,8 @@ function FormularioCompraDirecta({
   codigos?: CodigoParaElegir[] | null
   puedeRegistrarProveedor: boolean
   altaDeMaterial?: CatalogosDeAlta | null
+  /** La OC de un área administrativa: ver `NuevaCompraDirecta`. */
+  deArea?: boolean
   alTerminar: (emitida: Emitida) => void
 }) {
   // Un reintento manda los mismos y la base devuelve la misma orden y el mismo
@@ -437,7 +452,11 @@ function FormularioCompraDirecta({
         ),
       )
       ids.salio()
-      const emitida = deInsumos ? await emitirCompraDeInsumos(null, datos) : await emitirCompraDirecta(null, datos)
+      const emitida = deInsumos
+        ? await emitirCompraDeInsumos(null, datos)
+        : deArea
+          ? await emitirCompraDelArea(null, datos)
+          : await emitirCompraDirecta(null, datos)
       // La orden ya había entrado y su archivo no: sin respuesta de la primera
       // vez, el comprobante nunca se envió. Se dice dónde adjuntarlo, como en la OS.
       if (!emitida.ok && adjuntando && yaEntroLaPrimeraVez(emitida.error)) {
@@ -526,7 +545,7 @@ function FormularioCompraDirecta({
             </div>
           ) : (
             <>
-              <Campo etiqueta="Por qué se compra sin requerimiento" htmlFor="ocd-motivo" requerido className="sm:col-span-2">
+              <Campo etiqueta={deArea ? 'Para qué se compra' : 'Por qué se compra sin requerimiento'} htmlFor="ocd-motivo" requerido className="sm:col-span-2">
                 <AreaTexto
                   id="ocd-motivo"
                   name="motivo"
@@ -534,11 +553,16 @@ function FormularioCompraDirecta({
                   minLength={5}
                   maxLength={500}
                   rows={2}
-                  placeholder="Por ejemplo: reposición de consumibles que bajaron del mínimo."
+                  placeholder={deArea ? 'Por ejemplo: papel y tóner para la oficina de este mes.' : 'Por ejemplo: reposición de consumibles que bajaron del mínimo.'}
                 />
               </Campo>
-              <Campo etiqueta="Código interno" htmlFor="ocd-codigo" requerido ayuda={AYUDA_CODIGO_INTERNO}>
-                <CodigoInternoConLista id="ocd-codigo" name="codigo_interno" requerido valorInicial="PLANTA" codigos={codigos} fijos={CODIGOS_FIJOS} />
+              <Campo
+                etiqueta="Código interno"
+                htmlFor="ocd-codigo"
+                requerido
+                ayuda={deArea ? 'OFICINA si es para tu oficina; si es para una unidad, el de la unidad (por ejemplo PLA_SR_O4_1_26/28).' : AYUDA_CODIGO_INTERNO}
+              >
+                <CodigoInternoConLista id="ocd-codigo" name="codigo_interno" requerido valorInicial={deArea ? 'OFICINA' : 'PLANTA'} codigos={codigos} fijos={CODIGOS_FIJOS} />
               </Campo>
             </>
           )}

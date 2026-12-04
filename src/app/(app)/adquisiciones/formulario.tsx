@@ -781,7 +781,7 @@ function Formulario({
       ))}
 
       <Campo
-        etiqueta="Factura que anexó Logística"
+        etiqueta="Factura anexada a la OC"
         htmlFor="adq-documento"
         ayuda={documentos.length > 0 ? 'Al elegirla se llenan su número, su fecha y su OC.' : 'Ninguna espera su registro.'}
       >

@@ -684,12 +684,21 @@ export type CompraDelCodigo = {
   lineas: number
   sin_precio: number
   requerimientos: string | null
+  /** La OC de un área administrativa (migración 20261204420000): la recibe el área, no va al recojo. */
+  area: string | null
+  recibida_en: string | null
 }
 
 export async function comprasDelCodigo(codigo: string): Promise<CompraDelCodigo[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('codigo_interno_compras', { p_codigo: codigo })
+  const [{ data, error }, delArea] = await Promise.all([
+    supabase.rpc('codigo_interno_compras', { p_codigo: codigo }),
+    supabase.rpc('compras_del_area_del_codigo', { p_codigo: codigo }),
+  ])
   if (error) throw new Error(`No se pudieron leer las compras del código: ${error.message}`)
+  // Sin esto la OC de un área decía «Por mandar a recojo»: no se calla, se cae como la lista.
+  if (delArea.error) throw new Error(`No se pudieron leer las compras de las áreas del código: ${delArea.error.message}`)
+  const areas = new Map((delArea.data ?? []).map((a) => [a.id, a]))
   return (data ?? []).map((f) => ({
     id: f.id ?? '',
     numero: f.numero,
@@ -704,6 +713,8 @@ export async function comprasDelCodigo(codigo: string): Promise<CompraDelCodigo[
     lineas: n(f.lineas),
     sin_precio: n(f.sin_precio),
     requerimientos: f.requerimientos,
+    area: areas.get(f.id ?? '')?.area ?? null,
+    recibida_en: areas.get(f.id ?? '')?.recibida_en ?? null,
   }))
 }
 

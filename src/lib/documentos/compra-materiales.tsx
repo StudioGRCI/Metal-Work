@@ -41,6 +41,8 @@ export type CompraPdf = {
   aprobadaEn: string | null
   /** Va con el conductor: recojo en la tienda del proveedor. */
   recojo: boolean
+  /** La compra un área administrativa para su oficina (migración 20261204420000): la recibe ella. */
+  areaQueRecibe?: string | null
   proveedor: {
     nombre: string
     documento: string | null
@@ -318,7 +320,9 @@ export function DocumentoCompraMateriales({
             <Text style={s.texto}>
               {c.recojo
                 ? conPunto(`Lo recoge el conductor de ${EMPRESA.razonSocial}${c.proveedor.direccionRecojo ?? c.proveedor.direccion ? ` en ${c.proveedor.direccionRecojo ?? c.proveedor.direccion}` : ''}`)
-                : 'Logística coordina la entrega con el proveedor.'}
+                : c.areaQueRecibe
+                  ? `Se entrega en la oficina de ${c.areaQueRecibe}, que la recibe.`
+                  : 'Logística coordina la entrega con el proveedor.'}
             </Text>
           </Caja>
         </View>
