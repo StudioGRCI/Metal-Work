@@ -15049,6 +15049,27 @@ export type Database = {
           avisados: number | null
         }[]
       }
+      ampliar_plazo_de_etapa: {
+        Args: {
+          p_etapa: string | null
+          p_nuevo_fin: string | null
+          p_dias: number | null
+          p_motivo: string | null
+          p_fin_visto: string | null
+          p_confirmar: boolean | null
+        }
+        Returns: {
+          etapa_id: string | null
+          nombre: string | null
+          area: string | null
+          como: string | null
+          inicio_antes: string | null
+          inicio_despues: string | null
+          fin_antes: string | null
+          fin_despues: string | null
+          actividades: number | null
+        }[]
+      }
       anexos_de_la_factura: {
         Args: {
           p_factura: string | null

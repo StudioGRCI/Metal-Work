@@ -1,0 +1,218 @@
+{
+  "id": "como-hacer-la-oc-de-tu-area-en-rrhh",
+  "tarea": "Cómo hacer la OC de tu área",
+  "puesto": "Recursos Humanos",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, orden de compra, OC, Gerencia, Tesorería, Logística, proveedor, código interno, OFICINA, boleta, Recibido, Mis órdenes de compra.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Haz la OC de tu oficina **sin pedírsela a Logística**",
+      "frases": [
+        "Haz la orden de compra de tu oficina, sin pedírsela a Logística."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Le pedías a Logística que compre",
+        "No sabías si ya se pagó"
+      ],
+      "ahora": {
+        "captura": "10-recibida",
+        "resalte": [
+          "orden",
+          "estado"
+        ],
+        "puntos": [
+          "Tu área emite su propia OC",
+          "Ves en qué va cada una"
+        ]
+      },
+      "frases": [
+        "Antes, le pedías a Logística que compre por ti, y no sabías si ya se había pagado.",
+        "Ahora tu área emite su propia orden de compra, y ves en qué va cada una."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Mis órdenes de compra»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "nueva",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Mis órdenes de compra.",
+        "Toca Nueva OC de tu área."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el proveedor y di para qué es",
+      "tomas": [
+        {
+          "captura": "02-proveedor",
+          "resalte": "proveedor"
+        },
+        {
+          "captura": "02-proveedor",
+          "resalte": "motivo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige el proveedor de la lista.",
+        "Escribe para qué se compra, así Gerencia lo entiende al aprobar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "OFICINA ya viene puesto",
+      "tomas": [
+        {
+          "captura": "03-codigo",
+          "resalte": "codigo"
+        },
+        {
+          "captura": "03-codigo",
+          "resalte": "comprobante",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El código interno ya viene como OFICINA: el gasto queda en tu oficina.",
+        "Indica si el proveedor te da factura o boleta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el material, la cantidad y el precio",
+      "tomas": [
+        {
+          "captura": "04-material",
+          "resalte": [
+            "material",
+            "cantidad",
+            "precio"
+          ]
+        }
+      ],
+      "frases": [
+        "Elige el material, pon la cantidad y el precio.",
+        "El sistema calcula el total."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Emitir orden de compra»",
+      "tomas": [
+        {
+          "captura": "05-emitir",
+          "resalte": [
+            "total",
+            "emitir"
+          ]
+        },
+        {
+          "captura": "06-espera",
+          "resalte": "espera",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Revisa el total y toca Emitir orden de compra.",
+        "El sistema le pone su número, y la orden espera a Gerencia."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Aprobada: adjunta la boleta",
+      "tomas": [
+        {
+          "captura": "07-aprobada",
+          "resalte": "estado"
+        },
+        {
+          "captura": "07-aprobada",
+          "resalte": "adjuntar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "08-boleta",
+          "resalte": [
+            "archivo",
+            "subir"
+          ],
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cuando Gerencia la aprueba, pasa a Tesorería para el pago.",
+        "Toca Adjuntar.",
+        "Sube la boleta en PDF, así Tesorería la ve para pagar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuando llegue, marca «Recibido»",
+      "tomas": [
+        {
+          "captura": "09-recibido",
+          "resalte": "ya"
+        },
+        {
+          "captura": "10-recibida",
+          "resalte": "estado",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cuando la compra llegue a tu oficina, toca Recibido y confírmalo.",
+        "Queda a tu nombre, y la fila dice que solo falta el pago."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Gerencia aprueba y Tesorería paga",
+        "Tu área ve solo lo suyo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque cada compra pasa por Gerencia antes de pagarse,",
+        "y tu área ve solo sus órdenes, sin depender de nadie para saber en qué van.",
+        "El sistema te guía; tú decides qué necesita tu oficina."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Emite la OC de tu área",
+        "Adjunta la boleta",
+        "Marca «Recibido» al llegar"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: emite la orden de compra de tu área.",
+        "Dos: cuando la aprueben, adjunta la boleta.",
+        "Tres: cuando llegue, márcala Recibido."
+      ]
+    }
+  ]
+}

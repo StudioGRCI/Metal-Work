@@ -134,7 +134,12 @@ def valor_del_monto(escrito: str) -> float | None:
     m = re.search(r'\d[\d.,]*', re.sub(r'^\s*5\s?/', '', escrito))
     if not m:
         return None
-    numero = m.group(0).rstrip('.,').replace(',', '')
+    numero = m.group(0).rstrip('.,')
+    # «S/ 70,00»: el OCR lee el punto como coma. No es una coma de miles, que lleva tres cifras detrás
+    # (se leía 7000 y tumbaba el video de la OC de Administración, que declara S/ 70.00).
+    if re.fullmatch(r'\d+,\d{2}', numero):
+        numero = numero.replace(',', '.')
+    numero = numero.replace(',', '')
     try:
         return float(numero)
     except ValueError:
