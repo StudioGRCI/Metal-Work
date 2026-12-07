@@ -168,7 +168,7 @@ export async function registrarAdquisicion(_previo: unknown, formulario: FormDat
   if (archivo instanceof File && archivo.size === 0 && archivo.type === 'application/pdf') {
     return { ok: false, error: 'El PDF está vacío: elige otro o quítalo.' }
   }
-  if (!tieneArchivo && !v.documento_compra_id) return { ok: false, error: 'Adjunta el PDF o elige una factura ya subida por Logística.' }
+  if (!tieneArchivo && !v.documento_compra_id) return { ok: false, error: 'Adjunta el PDF o elige una factura ya anexada a una OC.' }
   if (tieneArchivo && (archivo.size < 5 || archivo.size > 10 * 1024 * 1024 || archivo.type !== 'application/pdf')) {
     return { ok: false, error: 'Adjunta un PDF de hasta 10 MB.' }
   }
@@ -192,7 +192,7 @@ export async function registrarAdquisicion(_previo: unknown, formulario: FormDat
       .select('id, orden_compra_id, tipo').eq('id', v.documento_compra_id).maybeSingle()
     if (errorDocumento) return { ok: false, error: mensajeDeError(errorDocumento) }
     if (!documento || documento.tipo !== 'FACTURA' || (ordenes.length > 0 && !ordenes.includes(documento.orden_compra_id))) {
-      return { ok: false, error: 'La factura que subió Logística tiene que ser de una de las OC marcadas.' }
+      return { ok: false, error: 'La factura anexada que elegiste tiene que ser de una de las OC marcadas.' }
     }
     principal = documento.orden_compra_id
     if (ordenes.length === 0) ordenes = [documento.orden_compra_id]
@@ -284,7 +284,7 @@ export async function registrarAdquisicion(_previo: unknown, formulario: FormDat
   }
   const { data: registrado, error: errorRegistro } = await supabase.from('adquisiciones')
     .update({ ruta_storage: ruta, estado: 'REGISTRADA' }).eq('id', id)
-    .select('id, orden_compra_id, oc:ordenes_compra_materiales!adquisiciones_orden_compra_id_fkey(numero, referencia)').maybeSingle()
+    .select('id, orden_compra_id, oc:ordenes_compra_materiales!adquisiciones_orden_compra_id_fkey(numero, referencia, area:areas!ordenes_compra_materiales_area_id_fkey(nombre))').maybeSingle()
   if (errorRegistro) {
     // El PDF ya está guardado: al completarlo desde su fila, se toma ese.
     const motivo = mensajeDeError(errorRegistro)
@@ -298,12 +298,13 @@ export async function registrarAdquisicion(_previo: unknown, formulario: FormDat
   if (espera) return { ok: true, mensaje: `Comprobante ${v.numero_documento} registrado. ${espera}` }
   const tomo = await loQueTomoDeLaBoleta(supabase, id, v.moneda)
   // Sin OC marcada, la base la liga sola a la OC con boleta a la que Logística
-  // anexó esa factura (migración 20261020210000): se dice, para que no se busque.
+  // (o el área que la compró) anexó esa factura (migración 20261020210000): se dice, para que no se busque.
   if (ordenes.length === 0 && registrado.orden_compra_id) {
     const oc = registrado.oc ? nombreDeOc(registrado.oc) : 'OC con boleta'
+    const anexo = registrado.oc?.area?.nombre ?? 'Logística'
     return {
       ok: true,
-      mensaje: `Comprobante ${v.numero_documento} registrado y ligado a la ${oc}, a la que Logística lo anexó${tomo ?? ': se paga por él en Cuentas por pagar.'}`,
+      mensaje: `Comprobante ${v.numero_documento} registrado y ligado a la ${oc}, a la que ${anexo} lo anexó${tomo ?? ': se paga por él en Cuentas por pagar.'}`,
     }
   }
   const cuantas = ordenes.length

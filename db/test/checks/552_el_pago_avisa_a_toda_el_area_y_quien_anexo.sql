@@ -205,6 +205,9 @@ values (pg_temp.id('f4'), 'FACTURA_COMPRA', 'Proveedor de prueba 552', current_s
         current_setting('prueba.hoy')::date, current_setting('prueba.hoy')::date, 'PEN', 100, 'CONTADO', 'REGISTRADA',
         'adquisiciones/' || pg_temp.id('f4') || '/comprobante.pdf');
 set local session_replication_role = origin;
+-- Sin `set local role`: la corrección de una factura registrada la hace la función de
+-- corregir (`metalwork.corrigiendo`), por encima del RLS, que a la fila registrada no
+-- la deja tocar directo (con el rol, el update afecta cero filas y no llega al disparador).
 select pg_temp.como('conta');
 select test.debe_fallar($$ do $x$ begin
                              perform set_config('metalwork.corrigiendo', 'factura', true);

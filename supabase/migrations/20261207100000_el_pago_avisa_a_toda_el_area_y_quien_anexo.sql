@@ -10,8 +10,11 @@
 --      emiten OC directas (`compras.directa_area`), menos a quien registró el pago.
 --      Si en el área no queda nadie así, le llega a quien la emitió, como antes.
 --   2. Contabilidad y Tesorería leían «Logística anexó la factura…» también
---      cuando la anexó el área. Los mensajes de Adquisiciones y de pasar la OC a
---      Tesorería dicen ahora el área que la anexó. Quien anula un anexo sigue
+--      cuando la anexó el área. Los mensajes de Adquisiciones (registrar la
+--      boleta de una parte, la factura que ya tiene la OC, corregir la factura de
+--      un anexo) dicen ahora el área que la anexó. `pasar_compra_a_tesoreria`
+--      cambia igual por si una OC del área llega ahí, aunque hoy nace ya en
+--      Tesorería y la función sale antes de esos mensajes. Quien anula un anexo sigue
 --      siendo Logística (`anular_documento_compra` pide `compras.crear`), y eso no
 --      cambia. Además, el mensaje que mandaba a «Factura que anexó Logística»
 --      nombra el campo como se llama hoy: «Factura anexada a la OC».
@@ -45,14 +48,30 @@ revoke all on function public.area_del_usuario(uuid) from public, anon, authenti
 comment on function public.area_del_usuario(uuid) is
   'El área de una cuenta activa: la de su ficha o, si no tiene, la que va con su puesto (20261207100000).';
 
+-- `area_que_compra` pasa a llamarla. Solo si es la que dejó la 20261204420000: si
+-- alguien la cambió a mano en producción, la migración se detiene.
+do $$
+declare
+  v_def text := replace(pg_get_functiondef('public.area_que_compra()'::regprocedure), E'\r', '');
+begin
+  if position('public.area_del_usuario(public.usuario_actual())' in v_def) > 0 then
+    return;  -- ya está
+  end if;
+  if position($a$when 'CONTABILIDAD' then 'CON' end))$a$ in v_def) = 0
+     or position('where u.id = public.usuario_actual() and u.activo' in v_def) = 0 then
+    raise exception 'La función area_que_compra no es la que conoce el repositorio: revísala antes de aplicar esta migración.';
+  end if;
+  execute $f$
 create or replace function public.area_que_compra()
  returns uuid
  language sql
  stable security definer
  set search_path to 'public'
-as $$
+as $b$
   select public.area_del_usuario(public.usuario_actual());
-$$;
+$b$
+$f$;
+end $$;
 
 -- 2. El aviso para toda el área -------------------------------------------------------------------
 create or replace function public.notificar_al_area_de_la_compra(p_compra uuid, p_titulo text, p_cuerpo text, p_ruta text,

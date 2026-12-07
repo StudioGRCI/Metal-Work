@@ -90,7 +90,7 @@ export function faltaDeLaBoleta(b: {
   if (b.deMas > 0) falta.push({ que: 'registrar la devolución de lo pagado de más, o descontarlo de otra factura', quien: 'Tesorería', traba: false })
   if (b.otraMoneda) falta.push({ que: 'pasar lo pagado a su factura en otra moneda, al cambio', quien: 'Tesorería', traba: false })
   if (b.cancelada || b.devuelta) return falta
-  if (b.anexoPorRevisar) return [...falta, { que: 'revisar la factura que anexó: es de otras OC y no alcanza para esta', quien: 'Logística', traba: true }]
+  if (b.anexoPorRevisar) return [...falta, { que: 'revisar la factura anexada a esta OC: es de otras OC y no alcanza para esta; si es por error, anular el anexo', quien: 'Logística', traba: true }]
   if (b.comprobanteEnCamino) return [...falta, { que: 'registrar su comprobante: se paga por él, en Facturas por pagar', quien: 'Contabilidad', traba: true }]
   if (b.conFactura) return falta
   if (b.sinPrecio) return [...falta, { que: 'el precio de las líneas que no lo tienen', quien: quienLaEmitio, traba: true }]

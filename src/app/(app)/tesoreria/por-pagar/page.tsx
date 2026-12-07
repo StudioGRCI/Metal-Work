@@ -1584,7 +1584,7 @@ function CompraConBoletaFila({
               Estuvo en la factura {b.estuvo_en_factura}, que ya tiene un pago, hasta que una corrección la sacó: mira ese pago antes de pagarla aquí.
             </p>
           )}
-          {b.sin_precio && <p className="text-xs text-aviso">Logística tiene que completar los precios antes del pago.</p>}
+          {b.sin_precio && <p className="text-xs text-aviso">{b.anexa} tiene que completar los precios antes del pago.</p>}
         </div>
         {/* La que espera su comprobante o ya tiene su factura no debe aquí: se paga por ella, con su IGV, en las facturas. */}
         <div className="sm:text-right">

@@ -224,7 +224,7 @@ export function anexoPorRevisarAlAnular(
   if (factura.pagado > 0) {
     return `${base} Si la factura sí incluía esta OC, anúlalo igual: Tesorería recibe el aviso, paga por la boleta solo lo que la factura no cubrió o pide la devolución si ya la pagó. El sistema no deja ligar una OC con boleta a una factura ya registrada.`
   }
-  return `${base} Si es de otra OC, después la anexas a la buena; si Contabilidad escribió mal su total, que lo corrija y el anexo deja de estar por revisar.`
+  return `${base} Si es de otra OC, después se anexa a la buena; si Contabilidad escribió mal su total, que lo corrija y el anexo deja de estar por revisar.`
 }
 
 /**
