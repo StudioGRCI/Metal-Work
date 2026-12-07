@@ -16,6 +16,7 @@ import { palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { nombreDeUnidadOCodigo, nombreVaTenue } from '@/lib/dominio/unidades'
 import {
   ORDENES_POR_PAGINA,
+  clientesParaElInformeDeDiseno,
   comoEstado,
   comoPrioridad,
   listarOrdenes,
@@ -85,7 +86,7 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
   // lee, la lista sigue y la tarjeta lo dice. Por su permiso propio, no por
   // `puede`: el administrador no anota actividades y vería una tarjeta vacía.
   const veSuTrabajo = perfil.permisos.includes('diseno.preparar_informe')
-  const [{ ordenes, total, pagina, paginas }, pendientes] = await Promise.all([
+  const [{ ordenes: listadas, total, pagina, paginas }, pendientes] = await Promise.all([
     listarOrdenes(filtros),
     verPendientes
       ? pendientesDeLasOt().catch((e: unknown) => {
@@ -95,6 +96,15 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
         })
       : Promise.resolve(undefined),
   ])
+  // El colaborador no tiene `clientes.ver`, pero el cliente lo anota en su
+  // informe (observación de los colaboradores de Diseño, 2026-12-07): recibe
+  // solo la razón social de las OT de la página.
+  const clientesDelInforme = veSuTrabajo
+    ? await clientesParaElInformeDeDiseno(listadas.filter((o) => !o.cliente && o.id).map((o) => o.id as string))
+    : null
+  const ordenes = clientesDelInforme
+    ? listadas.map((o) => (o.cliente || !o.id ? o : { ...o, cliente: clientesDelInforme.get(o.id) ?? null }))
+    : listadas
   const puedeCrear = puede(perfil, 'ordenes.crear')
   const puedeAbrirEnTaller = puede(perfil, 'ordenes.abrir_taller')
 

@@ -14223,6 +14223,7 @@ export type Database = {
           marca: string | null
           modelo: string | null
           abierta_en_taller: boolean | null
+          creado_en: string | null
         }
         Relationships: []
       }
@@ -16283,6 +16284,15 @@ export type Database = {
         }
         Returns: {
           cotizacion_id: string | null
+          cliente: string | null
+        }[]
+      }
+      clientes_de_ordenes_para_diseno: {
+        Args: {
+          p_ordenes: string[] | null
+        }
+        Returns: {
+          orden_id: string | null
           cliente: string | null
         }[]
       }

@@ -1214,14 +1214,16 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
     telefono: ['/diseno/planos', '/diseno/materiales', '/diseno/etapas', '/ordenes'],
   },
   // Desde el 2026-11-06 (observaciones de Diseño): anota sus actividades del
-  // día, revisa la OT y pide el material por requerimiento, mirando antes el
-  // stock de Almacén. Los planos ya no los sube: los sube el encargado.
+  // día, revisa la OT y pide el material por requerimiento. Los planos ya no
+  // los sube: los sube el encargado.
+  // Desde el 2026-12-07 (observaciones de los colaboradores de Diseño, lámina 1:
+  // «solo debe tener Informe semanal de Diseño, Órdenes de trabajo,
+  // Requerimientos y Materiales»): sin Observaciones de calidad, Gestión de
+  // materiales (la carga el jefe de Diseño) ni Stock en almacén (migración
+  // 20261207100000). El catálogo, en consulta.
   DISENO_COLABORADOR: {
     grupos: [
-      { titulo: 'Diseño e Ingeniería', rutas: ['/diseno/informe-semanal', '/ordenes', '/calidad'] },
-      // Desde el 2026-12-02 (observaciones de Diseño): carga la lista de materiales de cada
-      // unidad —contra lo comprado y lo salido—, y consulta el catálogo para saber qué hay.
-      { titulo: 'Material', rutas: ['/diseno/materiales', '/requerimientos', '/almacen/stock'] },
+      { titulo: 'Diseño e Ingeniería', rutas: ['/diseno/informe-semanal', '/ordenes', '/requerimientos'] },
       { titulo: 'Consultas', consulta: true, pliegue: 'abierto', rutas: ['/materiales'] },
     ],
     telefono: ['/diseno/informe-semanal', '/ordenes', '/requerimientos', '/'],

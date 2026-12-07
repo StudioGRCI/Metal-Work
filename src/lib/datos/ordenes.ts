@@ -123,8 +123,12 @@ export async function listarOrdenes(filtros: FiltrosOrdenes) {
   // Por número de OT, cliente, placa, código interno o descripción del trabajo.
   for (const filtro of filtrosDeBusqueda(['numero', 'cliente', 'placa', 'codigo_interno', 'descripcion'], filtros.busqueda)) consulta = consulta.or(filtro)
 
+  // En el orden en que se cargaron, la última primero (observación de los
+  // colaboradores de Diseño, 2026-12-07): dentro del día, por la hora de carga y
+  // no por el número, que no siempre es el de ingreso (migración 20261207100000).
   const { data, error, count } = await consulta
     .order('fecha_registro', { ascending: false })
+    .order('creado_en', { ascending: false })
     .order('numero', { ascending: false })
     .range(desde, desde + ORDENES_POR_PAGINA - 1)
 
@@ -139,6 +143,25 @@ export async function listarOrdenes(filtros: FiltrosOrdenes) {
     pagina,
     paginas: Math.max(1, Math.ceil((count ?? 0) / ORDENES_POR_PAGINA)),
   }
+}
+
+/**
+ * La razón social del cliente de cada OT, para quien prepara el informe semanal
+ * de Diseño: no tiene `clientes.ver` y lo necesita para su informe
+ * (`clientes_de_ordenes_para_diseno`, migración 20261207100000). Solo el
+ * nombre; si no se puede leer, la lista sigue sin él.
+ */
+export async function clientesParaElInformeDeDiseno(ordenes: string[]): Promise<Map<string, string>> {
+  if (ordenes.length === 0) return new Map()
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('clientes_de_ordenes_para_diseno', { p_ordenes: ordenes })
+  if (error) {
+    console.error(`No se pudo leer el cliente de las órdenes: ${error.message}`)
+    return new Map()
+  }
+  const clientes = new Map<string, string>()
+  for (const f of data ?? []) if (f.orden_id && f.cliente) clientes.set(f.orden_id, f.cliente)
+  return clientes
 }
 
 /**

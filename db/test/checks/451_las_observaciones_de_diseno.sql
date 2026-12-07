@@ -74,10 +74,14 @@ alter table storage.objects enable row level security;
 grant select, insert, delete on storage.objects to authenticated;
 
 -- ============================================ 1. El colaborador pide material y no sube planos
+-- Desde la migración 20261207100000 ya no mira el stock: el material y su
+-- trayecto son de Requerimientos, Almacén y Logística.
 select test.afirmar(
   (select count(*) from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
-    where r.codigo = 'DISENO_COLABORADOR' and rp.permiso_codigo in ('requerimientos.emitir', 'requerimientos.ver', 'almacen.stock')) = 3,
-  'el colaborador de Diseño emite requerimientos, los ve y mira el stock antes de pedir');
+    where r.codigo = 'DISENO_COLABORADOR' and rp.permiso_codigo in ('requerimientos.emitir', 'requerimientos.ver')) = 2
+  and not exists (select 1 from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
+                   where r.codigo = 'DISENO_COLABORADOR' and rp.permiso_codigo = 'almacen.stock'),
+  'el colaborador de Diseño emite requerimientos y los ve, sin el stock de Almacén');
 
 select pg_temp.como('diseno_colaborador_dis');
 set local role authenticated;

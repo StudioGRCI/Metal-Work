@@ -46,7 +46,7 @@ type Orden = NonNullable<Awaited<ReturnType<typeof obtenerOrden>>>
  * otra cabecera —sin estado, sin cliente, sin avance— y al pasar de una pestaña
  * a otra cambiaba todo lo de arriba, no solo el contenido.
  */
-export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, terminoDelCodigo = null, creada = false, abierta = false }: {
+export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, terminoDelCodigo = null, creada = false, abierta = false, soloLaOrden = false }: {
   orden: Orden
   perfil: PerfilSesion
   vista: string
@@ -59,6 +59,11 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
   creada?: boolean
   /** Se llega recién abierta por el taller (`?abierta=1`). */
   abierta?: boolean
+  /**
+   * Quien solo abre la orden en papel (el colaborador de Diseño, `soloVeLaOrdenEnPapel`):
+   * sin pestañas ni la franja de avance y entrega, que no le tocan.
+   */
+  soloLaOrden?: boolean
 }) {
   const estado = estadoDeOrden(orden.estado, orden.abierta_en_taller)
   const porRevisar = orden.abierta_en_taller && orden.estado === 'BORRADOR'
@@ -172,6 +177,7 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
 
       <GarantiaDeOrden orden={orden} perfil={perfil} />
 
+      {!soloLaOrden && <>
       {/* Sin envoltorio: la fila se pega bajo la barra mientras dura la página. */}
       <Pestanas className="mb-4" ordenId={orden.id} numero={orden.numero} activa={vista} contadores={contadores} visibles={secciones} />
       <Tarjeta className={esResumen?'overflow-hidden border-acento/20':'border-borde shadow-none'}>
@@ -216,6 +222,7 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
           </div>
         </TarjetaCuerpo>
       </Tarjeta>
+      </>}
     </>
   )
 }

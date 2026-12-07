@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation'
-import { seccionesDeOrden } from '@/lib/dominio/acceso-orden'
+import { seccionesDeOrden, soloVeLaOrdenEnPapel } from '@/lib/dominio/acceso-orden'
 import { enlaceCodigo } from '@/lib/dominio/codigos-internos'
 import { enlaceDisenoCodigo, enlaceSeguimientoCodigo } from '@/lib/dominio/diseno-codigos'
 import { catalogosDePlanos, equipoDisenoNominal, planosConAutor, versionesDePlanos } from '@/lib/datos/versiones-planos'
@@ -24,9 +24,10 @@ export default async function PaginaPlanos({ params, searchParams }: {
 }) {
   const perfil = await exigirPermiso('ordenes.ver')
   const secciones = seccionesDeOrden(perfil)
-  if (!secciones.includes('planos')) redirect('/sin-permiso')
   const { id } = await params
   if (!esUuid(id)) notFound()
+  // El colaborador de Diseño solo abre la orden en papel: un enlace viejo lo lleva a ella.
+  if (!secciones.includes('planos')) redirect(soloVeLaOrdenEnPapel(perfil) ? `/ordenes/${id}` : '/sin-permiso')
   const query = await searchParams
   const [orden, versiones, catalogos, cumplimiento, areas, etapas, areasEtapas, pendientes, cotizacionPdf, terminoDelCodigo] = await Promise.all([
     obtenerOrden(id), versionesDePlanos(id),
