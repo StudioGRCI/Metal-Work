@@ -7,11 +7,13 @@
  *      Requerimientos y Materiales (en Consultas), más «Reportar», que es de
  *      todos. Sin Observaciones de calidad, Gestión de materiales ni Stock.
  *   2. La lista de OT va por ingreso, la última cargada primero, y cada fila
- *      dice el cliente (que antes le salía vacío).
+ *      dice el cliente, la unidad (que antes le salían vacíos) y la fecha de
+ *      ingreso. Buscar por cliente o por placa la encuentra.
  *   3. Al abrir una OT ve solo la tarjeta «Orden de trabajo» con su PDF y las
- *      observaciones: sin pestañas, avance, etapas, cliente y unidad ni datos
- *      del trabajo. Un enlace viejo a otra pestaña abre la orden; el
- *      expediente, Gestión de materiales y el stock, «Sin permiso».
+ *      observaciones: sin pestañas, avance, etapas, cliente y unidad, datos
+ *      del trabajo, cronograma ni ficha técnica. Un enlace viejo a otra
+ *      pestaña, al expediente o a Planos abre la orden en papel; Gestión de
+ *      materiales y el stock, «Sin permiso».
  *   4. Anota una observación con clic y queda en la base con su nombre.
  *   5. Diseño (el jefe) sigue viendo sus pestañas: el cambio es solo del colaborador.
  *   6. En el teléfono (390) nada se sale de la pantalla.
@@ -90,12 +92,16 @@ async function ir(pagina, ruta) {
 const seSale = (pagina) => pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
 // Lo que la lista debe mostrar, leído de la base sin RLS: por fecha de registro y hora de carga.
-const enOrden = await consulta(`select o.id, o.numero, c.razon_social from public.ordenes_trabajo o
+const enOrden = await consulta(`select o.id, o.numero, c.razon_social, u.placa, to_char(o.fecha_registro, 'DD/MM/YYYY') as ingreso
+                                  from public.ordenes_trabajo o
                                   left join public.clientes c on c.id = o.cliente_id
+                                  left join public.unidades u on u.id = o.unidad_id
                                  where o.estado <> 'ANULADA'
                                  order by o.fecha_registro desc, o.creado_en desc, o.numero desc limit 20`)
 const conCliente = enOrden.find((o) => o.razon_social)
 if (!conCliente) throw new Error('El banco necesita una OT con cliente: corre preparar.sh.')
+const conPlaca = enOrden.find((o) => o.placa)
+if (!conPlaca) throw new Error('El banco necesita una OT con placa: corre preparar.sh.')
 
 // ------------------------------------------------------------- 1. El menú (1440)
 {
@@ -122,7 +128,24 @@ if (!conCliente) throw new Error('El banco necesita una OT con cliente: corre pr
     `la lista va por ingreso, la última primero: ${numeros.join(', ')}`)
   const fila = filas.find((f) => f.numero === conCliente.numero)
   comprobar(Boolean(fila && fila.texto.includes(conCliente.razon_social)), `la fila de ${conCliente.numero} dice su cliente (${conCliente.razon_social})`)
+  comprobar(Boolean(fila && fila.texto.includes(`Ingresó el ${conCliente.ingreso}`)), `y la fecha en que ingresó (${conCliente.ingreso})`)
+  const filaPlaca = filas.find((f) => f.numero === conPlaca.numero)
+  comprobar(Boolean(filaPlaca && filaPlaca.texto.includes(conPlaca.placa) && !filaPlaca.texto.includes('Unidad sin placa')),
+    `la fila de ${conPlaca.numero} nombra su unidad (${conPlaca.placa}), no «Unidad sin placa»`)
+  // El cliente entero, sin «…»: lo copia a su informe.
+  const cortado = await pagina.locator('table tbody tr td:nth-child(2) p:first-child').evaluateAll((ps) =>
+    ps.filter((p) => p.scrollWidth > p.clientWidth + 1 || p.scrollHeight > p.clientHeight + 1)
+      .map((p) => `${p.textContent} ${p.scrollWidth}x${p.scrollHeight} en ${p.clientWidth}x${p.clientHeight}`))
+  comprobar(cortado.length === 0, `ningún cliente sale cortado a 1440${cortado.length ? `: ${cortado.join('; ')}` : ''}`)
   await pagina.screenshot({ path: `${CAPTURAS}/colaborador-lista-de-ot-1440.png`, fullPage: true })
+
+  // La búsqueda lo encuentra por el cliente y por la placa, que la vista le da vacíos.
+  for (const termino of [conCliente.razon_social.split(' ').slice(0, 2).join(' '), conPlaca.placa]) {
+    const esperada = termino === conPlaca.placa ? conPlaca.numero : conCliente.numero
+    await ir(pagina, `/ordenes?q=${encodeURIComponent(termino)}`)
+    const hallados = await pagina.locator('table tbody tr td a').evaluateAll((as) => as.map((a) => a.textContent?.trim()))
+    comprobar(hallados.includes(esperada), `buscar «${termino}» encuentra la ${esperada}`)
+  }
 
   // ----------------------------------------------------------- 3. La OT
   await ir(pagina, `/ordenes/${conCliente.id}`)
@@ -132,6 +155,7 @@ if (!conCliente) throw new Error('El banco necesita una OT con cliente: corre pr
     comprobar(!texto.includes(no), `y no ve «${no}»`)
   }
   comprobar((await pagina.locator('main nav[aria-label="Secciones de la orden"], main [role="tablist"]').count()) === 0, 'sin la fila de pestañas')
+  for (const no of ['Ficha técnica de la unidad', 'Cronograma']) comprobar(!texto.includes(no), `ni «${no}»: solo el PDF de la OT`)
   await pagina.screenshot({ path: `${CAPTURAS}/colaborador-ot-1440.png`, fullPage: true })
 
   for (const r of [`/ordenes/${conCliente.id}?vista=materiales`, `/ordenes/${conCliente.id}/expediente`, `/ordenes/${conCliente.id}/planos`]) {
@@ -179,6 +203,8 @@ if (!conCliente) throw new Error('El banco necesita una OT con cliente: corre pr
   await ir(pagina, `/ordenes/${conCliente.id}`)
   comprobar((await seSale(pagina)) <= 0, 'la OT no se sale en el teléfono')
   comprobar(!limpio(await pagina.locator('main').innerText()).includes('Avance de la unidad'), 'y en el teléfono tampoco ve el avance')
+  const altoPdf = await pagina.locator('main a[href*=".pdf"], main a[target="_blank"]').first().evaluate((a) => a.getBoundingClientRect().height).catch(() => 0)
+  comprobar(altoPdf >= 44, `el enlace al PDF se toca con el dedo (${altoPdf} px de alto)`)
   await pagina.screenshot({ path: `${CAPTURAS}/colaborador-ot-390.png`, fullPage: true })
   await contexto.close()
 }

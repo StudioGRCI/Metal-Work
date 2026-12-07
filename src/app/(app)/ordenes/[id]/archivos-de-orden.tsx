@@ -61,6 +61,7 @@ export function ArchivosDeOrden({
   puedeSubir,
   tienePdf,
   fichaEnOtra = null,
+  soloElPdf = false,
   children,
 }: {
   ordenId: string
@@ -70,6 +71,8 @@ export function ArchivosDeOrden({
   tienePdf: boolean
   /** Otra OT de la misma unidad que ya tiene la ficha técnica completa: la ficha es de la unidad. */
   fichaEnOtra?: { id: string; numero: string } | null
+  /** El colaborador de Diseño ve solo el PDF de la orden: sin la línea de la ficha técnica. */
+  soloElPdf?: boolean
   children?: ReactNode
 }) {
   const router = useRouter()
@@ -245,7 +248,7 @@ export function ArchivosDeOrden({
             </ul>
           )}
           {/* Quien abre la orden ve aquí si la ficha de la unidad está completa, o en qué otra OT está. */}
-          <p
+          {!soloElPdf && <p
             className="mt-2 text-xs text-texto-suave"
             data-estado-de-la-ficha={faltaDeLaFicha === null ? 'completa' : fichaEnOtra ? 'en-otra' : 'falta'}
           >
@@ -265,7 +268,7 @@ export function ArchivosDeOrden({
             ) : (
               `faltan ${faltaDeLaFicha}.`
             )}
-          </p>
+          </p>}
         </div>
         {pide && (
           <div className="space-y-1.5">
@@ -380,9 +383,11 @@ function FilaAdjunto({
               href={a.url}
               target="_blank"
               rel="noreferrer"
-              className="block truncate text-sm font-medium text-acento hover:underline"
+              // Blanco de dedo en el teléfono, donde abrir el PDF es a lo que se viene;
+              // en el monitor vuelve a ser una línea de texto.
+              className="flex min-h-11 items-center text-sm font-medium text-acento hover:underline sm:min-h-0"
             >
-              {a.nombre_archivo}
+              <span className="truncate">{a.nombre_archivo}</span>
             </a>
           ) : (
             <p className="truncate text-sm font-medium text-texto">{a.nombre_archivo}</p>

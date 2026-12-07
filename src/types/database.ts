@@ -16287,15 +16287,6 @@ export type Database = {
           cliente: string | null
         }[]
       }
-      clientes_de_ordenes_para_diseno: {
-        Args: {
-          p_ordenes: string[] | null
-        }
-        Returns: {
-          orden_id: string | null
-          cliente: string | null
-        }[]
-      }
       codigo_de_costeo_de_la_ot: {
         Args: {
           p_tipo_trabajo: string | null
@@ -17794,6 +17785,20 @@ export type Database = {
           web: string | null
           gerente_general: string | null
           gerente_general_cargo: string | null
+        }[]
+      }
+      datos_de_ordenes_para_diseno: {
+        Args: {
+          p_ordenes: string[] | null
+        }
+        Returns: {
+          orden_id: string | null
+          cliente: string | null
+          placa: string | null
+          codigo_interno: string | null
+          numero_chasis: string | null
+          marca: string | null
+          modelo: string | null
         }[]
       }
       datos_de_recojo: {
@@ -20034,6 +20039,12 @@ export type Database = {
           p_cotizacion: string | null
         }
         Returns: Json
+      }
+      ordenes_que_busca_diseno: {
+        Args: {
+          p_expresiones: string[] | null
+        }
+        Returns: string[]
       }
       ordenes_que_salieron_de_la_cotizacion: {
         Args: {

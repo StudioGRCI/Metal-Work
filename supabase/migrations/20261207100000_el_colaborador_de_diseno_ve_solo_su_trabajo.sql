@@ -21,11 +21,14 @@
 --      ordenar por ella dentro del día. Se redefine con su
 --      `security_invoker = true`: sin él correría como su dueño, por encima
 --      del RLS.
---   3. En esa lista el colaborador necesita el cliente «para poder registrar»
---      su informe, y no tiene `clientes.ver` (y no debe: no le toca el RUC ni
---      el teléfono). `clientes_de_ordenes_para_diseno` le da solo la razón
---      social de las OT que ve, a él y a quien prepara el informe
+--   3. En esa lista el colaborador necesita «la numeración y código interno,
+--      nombre de la unidad, cliente y fechas» para registrar su informe, y no
+--      tiene `clientes.ver` (y no debe: no le toca el RUC ni el teléfono).
+--      `datos_de_ordenes_para_diseno` le da solo la razón social y el nombre
+--      de la unidad de las OT que ve, a él y a quien prepara el informe
 --      (`diseno.preparar_informe`).
+--   4. Y para que la búsqueda lo encuentre por cliente, placa o código,
+--      `ordenes_que_busca_diseno` le da los id de las OT que coinciden.
 -- =============================================================================
 
 -- 1. Gestión de materiales y Stock en almacén dejan de ser del colaborador ----
@@ -103,24 +106,77 @@ with (security_invoker = true) as
      LEFT JOIN ot_etapas e ON ((e.orden_id = o.id)))
   GROUP BY o.id, c.id, s.id, u.id, tc.id;
 
--- 3. El cliente de cada OT para el informe del colaborador --------------------
--- Solo la razón social, y solo de las OT que quien llama ve (`puede_ver_orden`).
-create or replace function public.clientes_de_ordenes_para_diseno(p_ordenes uuid[])
- returns table(orden_id uuid, cliente text)
+-- 3. El cliente y la unidad de cada OT para la lista del colaborador -------
+-- Solo la razón social y lo que nombra la unidad (placa o FMI, código, chasis,
+-- marca y modelo), y solo de las OT que quien llama ve (`puede_ver_orden`).
+-- Ni RUC, ni teléfono, ni correo, ni los datos técnicos de la unidad.
+create or replace function public.datos_de_ordenes_para_diseno(p_ordenes uuid[])
+ returns table(orden_id uuid, cliente text, placa text, codigo_interno text, numero_chasis text, marca text, modelo text)
  language sql
  stable security definer
  set search_path to 'public'
 as $function$
-  select o.id, c.razon_social::text
+  select o.id,
+         c.razon_social::text,
+         coalesce(u.placa::text, 'FMI ' || u.numero_fmi::text),
+         u.codigo_interno::text,
+         u.numero_chasis::text,
+         u.marca::text,
+         u.modelo::text
     from public.ordenes_trabajo o
-    join public.clientes c on c.id = o.cliente_id
+    left join public.clientes c on c.id = o.cliente_id
+    left join public.unidades u on u.id = o.unidad_id
    where o.id = any(p_ordenes)
      and (public.es_admin() or public.tiene_permiso('diseno.preparar_informe'))
      and public.puede_ver_orden(o.id)
 $function$;
 
-comment on function public.clientes_de_ordenes_para_diseno(uuid[]) is
-  'La razón social del cliente de cada OT, para la lista de OT de quien prepara el informe semanal de Diseño (no tiene clientes.ver). Nada más del cliente.';
+comment on function public.datos_de_ordenes_para_diseno(uuid[]) is
+  'El cliente (solo la razón social) y el nombre de la unidad de cada OT, para la lista de OT de quien prepara el informe semanal de Diseño, que no tiene clientes.ver. Nada más del cliente ni de la unidad.';
 
-revoke all on function public.clientes_de_ordenes_para_diseno(uuid[]) from public, anon;
-grant execute on function public.clientes_de_ordenes_para_diseno(uuid[]) to authenticated;
+revoke all on function public.datos_de_ordenes_para_diseno(uuid[]) from public, anon;
+grant execute on function public.datos_de_ordenes_para_diseno(uuid[]) to authenticated;
+
+-- 4. Buscar su OT por cliente, placa o código ------------------------------
+-- La lista busca en `ot_resumen`, y para el colaborador el cliente y la unidad
+-- llegan vacíos ahí: buscar «TRANSPORTES ANDINOS» le respondía «Ninguna orden
+-- coincide» con la OT a la vista. Cada expresión (una por palabra, como las
+-- arma la pantalla) tiene que estar en el número, el trabajo, el cliente, la
+-- placa, el FMI, el código o el chasis. Las 200 más recientes por ingreso,
+-- como la lista: los id viajan en la dirección de la consulta.
+create or replace function public.ordenes_que_busca_diseno(p_expresiones text[])
+ returns setof uuid
+ language sql
+ stable security definer
+ rows 200
+ set search_path to 'public'
+as $function$
+  select b.id
+    from (
+      select o.id, o.fecha_registro, o.creado_en, o.numero
+        from public.ordenes_trabajo o
+        left join public.clientes c on c.id = o.cliente_id
+        left join public.unidades u on u.id = o.unidad_id
+       where (public.es_admin() or public.tiene_permiso('diseno.preparar_informe'))
+         and cardinality(p_expresiones) between 1 and 10
+         and not exists (
+           select 1 from unnest(p_expresiones) as e(x)
+            where not (   o.numero::text ~* e.x
+                       or coalesce(o.descripcion, '') ~* e.x
+                       or coalesce(c.razon_social::text, '') ~* e.x
+                       or coalesce(u.placa::text, '') ~* e.x
+                       or coalesce('FMI ' || u.numero_fmi::text, '') ~* e.x
+                       or coalesce(u.codigo_interno::text, '') ~* e.x
+                       or coalesce(u.numero_chasis::text, '') ~* e.x))
+      offset 0
+    ) b
+   where public.puede_ver_orden(b.id)
+   order by b.fecha_registro desc, b.creado_en desc, b.numero desc
+   limit 200
+$function$;
+
+comment on function public.ordenes_que_busca_diseno(text[]) is
+  'Las OT (hasta 200, la última cargada primero) donde cada expresión aparece en el número, el trabajo, el cliente o la unidad, para la búsqueda de quien prepara el informe semanal de Diseño, que no lee clientes ni unidades. Solo devuelve id de OT que ve.';
+
+revoke all on function public.ordenes_que_busca_diseno(text[]) from public, anon;
+grant execute on function public.ordenes_que_busca_diseno(text[]) to authenticated;

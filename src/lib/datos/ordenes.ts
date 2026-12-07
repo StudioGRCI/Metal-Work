@@ -5,7 +5,7 @@ import { ESTADO_ETAPA, ESTADO_OT, TIPO_EVENTO_BITACORA, TIPO_TRABAJO, definir } 
 import { puesto } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 import type { Enums, Vistas } from '@/types/database'
-import { filtrosDeBusqueda } from '@/lib/dominio/busqueda'
+import { expresionSinTildes, filtrosDeBusqueda, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { paginaQueExiste } from '@/lib/dominio/paginas'
 
 export type ResumenOrden = Vistas<'ot_resumen'>
@@ -145,23 +145,61 @@ export async function listarOrdenes(filtros: FiltrosOrdenes) {
   }
 }
 
+/** Lo que la lista de OT muestra del cliente y la unidad a quien no los lee. */
+export type DatosDeOrdenParaDiseno = {
+  cliente: string | null
+  placa: string | null
+  codigo_interno: string | null
+  numero_chasis: string | null
+  marca: string | null
+  modelo: string | null
+}
+
 /**
- * La razón social del cliente de cada OT, para quien prepara el informe semanal
- * de Diseño: no tiene `clientes.ver` y lo necesita para su informe
- * (`clientes_de_ordenes_para_diseno`, migración 20261207100000). Solo el
- * nombre; si no se puede leer, la lista sigue sin él.
+ * El cliente (solo la razón social) y el nombre de la unidad de cada OT, para
+ * quien prepara el informe semanal de Diseño: no tiene `clientes.ver` y los
+ * anota en su informe (`datos_de_ordenes_para_diseno`, migración
+ * 20261207100000). `null` si no se pudo leer: la página lo dice.
  */
-export async function clientesParaElInformeDeDiseno(ordenes: string[]): Promise<Map<string, string>> {
+export async function datosParaElInformeDeDiseno(ordenes: string[]): Promise<Map<string, DatosDeOrdenParaDiseno> | null> {
   if (ordenes.length === 0) return new Map()
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('clientes_de_ordenes_para_diseno', { p_ordenes: ordenes })
+  const { data, error } = await supabase.rpc('datos_de_ordenes_para_diseno', { p_ordenes: ordenes })
   if (error) {
-    console.error(`No se pudo leer el cliente de las órdenes: ${error.message}`)
-    return new Map()
+    console.error(`No se pudo leer el cliente y la unidad de las órdenes: ${error.message}`)
+    return null
   }
-  const clientes = new Map<string, string>()
-  for (const f of data ?? []) if (f.orden_id && f.cliente) clientes.set(f.orden_id, f.cliente)
-  return clientes
+  const datos = new Map<string, DatosDeOrdenParaDiseno>()
+  for (const f of data ?? []) {
+    if (!f.orden_id) continue
+    datos.set(f.orden_id, {
+      cliente: f.cliente,
+      placa: f.placa,
+      codigo_interno: f.codigo_interno,
+      numero_chasis: f.numero_chasis,
+      marca: f.marca,
+      modelo: f.modelo,
+    })
+  }
+  return datos
+}
+
+/** Cuántas OT devuelve como mucho la búsqueda de Diseño: sus id viajan en la dirección. */
+export const TOPE_BUSQUEDA_DE_DISENO = 200
+
+/**
+ * Las OT que coinciden con lo que busca quien prepara el informe de Diseño,
+ * también por cliente, placa o código, que `ot_resumen` le da vacíos
+ * (`ordenes_que_busca_diseno`, migración 20261207100000). Las mismas
+ * expresiones que arma la lista, una por palabra. Lanza si no se pudo leer.
+ */
+export async function ordenesQueBuscaDiseno(texto: string): Promise<string[]> {
+  const expresiones = palabrasDeBusqueda(texto).map(expresionSinTildes)
+  if (expresiones.length === 0) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ordenes_que_busca_diseno', { p_expresiones: expresiones })
+  if (error) throw new Error(`No se pudo buscar en las órdenes: ${error.message}`)
+  return (data ?? []).filter((id): id is string => Boolean(id))
 }
 
 /**

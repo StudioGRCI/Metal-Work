@@ -70,6 +70,10 @@ select test.debe_fallar(
   'el colaborador ya no agrega líneas a la lista del código', 'permiso');
 select test.afirmar((select count(*) = 0 from public.codigo_materiales), 'ni lee la lista de materiales de un código');
 select test.afirmar((select count(*) = 0 from public.codigo_planos), 'ni la tabla de planos');
+select test.afirmar((select count(*) = 0 from public.codigo_plano_revisiones), 'ni sus revisiones, de las que cuelga el PDF del plano en Storage');
+select test.debe_fallar(
+  $$select * from public.lo_que_debe_diseno(array['PLA_540_26'])$$,
+  'el colaborador no lee «lo que Diseño entrega»: esa tarjeta es del supervisor', 'permiso');
 select test.afirmar(
   (select count(*) = 0 from storage.objects where bucket_id = 'planos-codigo' and name like :'plano_id' || '/%'),
   'ni el PDF del plano en Storage');
@@ -77,6 +81,9 @@ select test.afirmar(not public.puede_ver_dxf(), 'el colaborador no ve los DXF');
 select test.debe_fallar(
   $$select public.registrar_plano_codigo(gen_random_uuid(), gen_random_uuid(), 'PLA_540_26', '1', 'Plano', gen_random_uuid(), null, 'plano.pdf', null)$$,
   'el colaborador no sube planos', 'permiso');
+select test.debe_fallar(
+  $$select public.registrar_dxf_codigo(gen_random_uuid(), 'PLA_540_26', null, 'corte.dxf', gen_random_uuid())$$,
+  'el colaborador no sube DXF', 'permiso');
 select test.debe_fallar(
   $$select public.guardar_etapa_codigo(null, 'PLA_540_26', 'Etapa de prueba', null, null, null, null::text)$$,
   'el colaborador no arma etapas');

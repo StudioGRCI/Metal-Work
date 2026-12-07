@@ -5,9 +5,12 @@
 --      Almacén (`almacen.stock`); conserva el catálogo en consulta.
 --   2. La lista de OT se ordena por la hora en que se cargó cada una:
 --      `ot_resumen` trae `creado_en` y sigue con `security_invoker`.
---   3. En esa lista lee la razón social del cliente de cada OT
---      (`clientes_de_ordenes_para_diseno`) sin leer la tabla de clientes; quien
---      no prepara el informe no la recibe por esa puerta.
+--   3. En esa lista lee la razón social del cliente y el nombre de la unidad
+--      de cada OT (`datos_de_ordenes_para_diseno`) sin leer las tablas de
+--      clientes ni de unidades; quien no prepara el informe no los recibe por
+--      esa puerta.
+--   4. Busca su OT por cliente, placa o código (`ordenes_que_busca_diseno`),
+--      que la vista de la lista le da vacíos.
 --
 -- Con la cuenta del puesto —nunca ADMIN— y `set local role authenticated`.
 -- Termina en rollback.
@@ -20,6 +23,7 @@ select test.crear_usuario('QA552', 'Almacén', 'qa-552-almacen@demo.pe', 'ALMACE
 select test.crear_usuario('QA552', 'Calidad', 'qa-552-calidad@demo.pe', 'CALIDAD', :'sede_id') as calidad_id \gset
 select set_config('prueba.ot', gen_random_uuid()::text, true);
 select set_config('prueba.cliente', gen_random_uuid()::text, true);
+select set_config('prueba.unidad', gen_random_uuid()::text, true);
 
 -- 1. Sus permisos ------------------------------------------------------------
 select test.afirmar(
@@ -41,8 +45,10 @@ select test.afirmar(
 set local session_replication_role = replica;
 insert into public.clientes (id, tipo_documento, numero_documento, razon_social)
 values (current_setting('prueba.cliente')::uuid, 'RUC', '20990000552', 'QA CLIENTE DEL COLABORADOR S.A.C.');
-insert into public.ordenes_trabajo (id, numero, cliente_id, sede_id, tipo_trabajo, prioridad, descripcion, estado, fecha_registro)
-values (current_setting('prueba.ot')::uuid, '9552-2099', current_setting('prueba.cliente')::uuid, :'sede_id',
+insert into public.unidades (id, cliente_id, placa, codigo_interno, marca, modelo)
+values (current_setting('prueba.unidad')::uuid, current_setting('prueba.cliente')::uuid, 'QAX-552', 'QA_SR_552', 'VOLVO', 'FH');
+insert into public.ordenes_trabajo (id, numero, cliente_id, unidad_id, sede_id, tipo_trabajo, prioridad, descripcion, estado, fecha_registro)
+values (current_setting('prueba.ot')::uuid, '9552-2099', current_setting('prueba.cliente')::uuid, current_setting('prueba.unidad')::uuid, :'sede_id',
         'FABRICACION', 'NORMAL', 'Orden QA del colaborador', 'APROBADA', current_date);
 set local session_replication_role = origin;
 
@@ -52,8 +58,26 @@ set local role authenticated;
 select test.como_usuario(:'colab_id');
 select test.afirmar(
   (select cliente = 'QA CLIENTE DEL COLABORADOR S.A.C.'
-     from public.clientes_de_ordenes_para_diseno(array[current_setting('prueba.ot')::uuid])),
+     from public.datos_de_ordenes_para_diseno(array[current_setting('prueba.ot')::uuid])),
   'el colaborador lee la razón social del cliente de la OT');
+select test.afirmar(
+  (select placa = 'QAX-552' and codigo_interno = 'QA_SR_552' and marca = 'VOLVO'
+     from public.datos_de_ordenes_para_diseno(array[current_setting('prueba.ot')::uuid])),
+  'y el nombre de la unidad: la lista ya no dice «Unidad sin placa»');
+select test.afirmar(
+  (select count(*) = 0 from public.unidades where id = current_setting('prueba.unidad')::uuid),
+  'sin leer la tabla de unidades');
+select test.afirmar(
+  current_setting('prueba.ot')::uuid in (select * from public.ordenes_que_busca_diseno(array['cliente', 'colaborador'])),
+  'encuentra su OT buscando por el cliente');
+select test.afirmar(
+  current_setting('prueba.ot')::uuid in (select * from public.ordenes_que_busca_diseno(array['qax-552']))
+  and current_setting('prueba.ot')::uuid in (select * from public.ordenes_que_busca_diseno(array['qa_sr_552']))
+  and current_setting('prueba.ot')::uuid in (select * from public.ordenes_que_busca_diseno(array['9552'])),
+  'y por la placa, el código o el número');
+select test.afirmar(
+  current_setting('prueba.ot')::uuid not in (select * from public.ordenes_que_busca_diseno(array['colaborador', 'palabra-que-no-esta'])),
+  'cada palabra tiene que estar: con una que no está, no sale');
 select test.afirmar(
   (select count(*) = 0 from public.clientes where id = current_setting('prueba.cliente')::uuid),
   'pero no lee la tabla de clientes (ni RUC ni teléfono)');
@@ -72,16 +96,20 @@ select test.debe_fallar(
 
 select test.como_usuario(:'calidad_id');
 select test.afirmar(
-  (select count(*) = 0 from public.clientes_de_ordenes_para_diseno(array[current_setting('prueba.ot')::uuid])),
+  (select count(*) = 0 from public.datos_de_ordenes_para_diseno(array[current_setting('prueba.ot')::uuid])),
   'Calidad no recibe el cliente por esa puerta');
+select test.afirmar(
+  (select count(*) = 0 from public.ordenes_que_busca_diseno(array['colaborador'])),
+  'ni busca por cliente por la de Diseño');
 select test.como_usuario(:'almacen_id');
 select test.afirmar(
-  (select count(*) = 0 from public.clientes_de_ordenes_para_diseno(array[current_setting('prueba.ot')::uuid])),
+  (select count(*) = 0 from public.datos_de_ordenes_para_diseno(array[current_setting('prueba.ot')::uuid])),
   'Almacén tampoco');
 
 reset role;
 select test.afirmar(
-  not has_function_privilege('anon', 'public.clientes_de_ordenes_para_diseno(uuid[])', 'execute'),
-  'anon no ejecuta la función');
+  not has_function_privilege('anon', 'public.datos_de_ordenes_para_diseno(uuid[])', 'execute')
+  and not has_function_privilege('anon', 'public.ordenes_que_busca_diseno(text[])', 'execute'),
+  'anon no ejecuta las funciones');
 
 rollback;

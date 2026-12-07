@@ -118,7 +118,8 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     // Lo pendiente se cuenta en todas las pestañas: es lo que las numera.
     pendientesDeOrden(id),
     // Cuándo termina su código, contra la entrega de la OT (migración 20261204900000).
-    terminoDelCodigoDeLaOt(id),
+    // Va en la franja de avance, que el colaborador de Diseño no ve.
+    soloVeLaOrdenEnPapel(perfil) ? Promise.resolve(null) : terminoDelCodigoDeLaOt(id),
   ])
   if (!orden) notFound()
   // Las pestañas dependen de la orden: la de una cotización lleva su ficha y
@@ -303,8 +304,12 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     puede(perfil, 'ordenes.editar') || (puede(perfil, 'produccion.cualquier_area') && puede(perfil, 'produccion.actividades'))
   // El último PDF de la orden no se quita: la base lo rechaza (migración 20261017402000).
   const pdfsDeOrden = adjuntos?.filter((a) => a.tipo === 'ORDEN').length ?? 0
-  const archivos: AdjuntoEnPantalla[] | null = adjuntos
-    ? adjuntos.map((a) => ({
+  // Al colaborador de Diseño, «solo el PDF de la OT y las observaciones»
+  // (observaciones de los colaboradores, 2026-12-07): ni el cronograma ni la
+  // ficha técnica de la unidad.
+  const adjuntosQueVe = soloLaOrden ? adjuntos?.filter((a) => a.tipo === 'ORDEN') ?? null : adjuntos
+  const archivos: AdjuntoEnPantalla[] | null = adjuntosQueVe
+    ? adjuntosQueVe.map((a) => ({
         id: a.id,
         tipo: a.tipo,
         parte: a.parte,
@@ -319,7 +324,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   // unidad la tiene completa, se dice dónde está en vez de darla por pendiente.
   const unidadDeLaFicha = (orden.unidad as unknown as { id: string } | null)?.id
   const fichaEnOtra =
-    adjuntos && unidadDeLaFicha && loQueFaltaDeLaFicha(adjuntos.filter((a) => a.tipo === 'FICHA_VEHICULO').map((a) => a.parte)) !== null
+    !soloLaOrden && adjuntos && unidadDeLaFicha && loQueFaltaDeLaFicha(adjuntos.filter((a) => a.tipo === 'FICHA_VEHICULO').map((a) => a.parte)) !== null
       ? await fichaCompletaEnOtraOrden(id, unidadDeLaFicha)
       : null
 
@@ -372,6 +377,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
       puedeSubir={puedeSubirArchivos}
       tienePdf={tienePdf}
       fichaEnOtra={fichaEnOtra}
+      soloElPdf={soloLaOrden}
     >
       <Observaciones
         ordenId={orden.id}
