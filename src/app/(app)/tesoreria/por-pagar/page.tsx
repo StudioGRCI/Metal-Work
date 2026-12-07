@@ -1668,6 +1668,7 @@ function CompraConBoletaFila({
             devuelta,
             deMas,
             otraMoneda: Boolean(b.otra_moneda),
+            anexa: b.anexa,
           })}
         />
         <ParaPagar

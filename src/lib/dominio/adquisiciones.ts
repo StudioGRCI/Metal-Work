@@ -27,7 +27,7 @@ export const ESTADO_PAGO: Record<string, Def> = {
     etiqueta: 'Anexo por revisar',
     tono: 'aviso',
     descripcion:
-      'Logística le anexó una factura que Contabilidad registró para otras OC y que no alcanza para esta: no se paga ni por ella ni por su boleta hasta que Logística anule ese anexo o Contabilidad corrija el total de la factura, si lo escribió mal.',
+      'Le anexaron una factura que Contabilidad registró para otras OC y que no alcanza para esta: no se paga ni por ella ni por su boleta hasta que Logística anule ese anexo o Contabilidad corrija el total de la factura, si lo escribió mal.',
   },
   POR_PAGAR: { etiqueta: 'Por pagar', tono: 'aviso', descripcion: 'Lista para que Tesorería la pague.' },
   // La OC con boleta cuyo pago el proveedor devolvió entero (migración 20261020210000): no se le debe, como
