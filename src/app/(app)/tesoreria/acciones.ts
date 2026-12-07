@@ -392,7 +392,7 @@ function queQuedaTrasAnular(s: SituacionDePago | null): string {
   const n = s.pagos_vigentes ?? 0
   // El comprobante que el proveedor entregó y Contabilidad todavía no registra: registrado, toma los pagos que queden.
   if (s.en_camino) {
-    const quien = s.en_camino_origen === 'BORRADOR' ? 'Contabilidad lo tiene en borrador' : 'Logística lo anexó'
+    const quien = s.en_camino_origen === 'BORRADOR' ? 'Contabilidad lo tiene en borrador' : 'ya está anexado a la OC'
     return `Pago anulado: la OC se paga por su comprobante ${s.en_camino} (${quien}) en «Facturas por pagar» cuando Contabilidad lo registre.${
       n > 0 ? ' Registrado, toma lo que queda pagado por la boleta.' : ''
     }`

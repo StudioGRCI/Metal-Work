@@ -19,6 +19,10 @@
  *      RR. HH. en Órdenes de compra; el aviso del pago le llega a RR. HH. y la
  *      lleva a su fila; y tras un rechazo en otra fila, «Recibido» deja el
  *      cursor en la fila recibida.
+ *   9. El pago avisa a toda el área (migración 20261207100000): el aviso le llega
+ *      también a la otra cuenta de RR. HH., que entra y llega a la fila; y en
+ *      Cuentas por pagar la boleta que falta la tiene Recursos Humanos, no
+ *      Logística.
  *
  * Capturas en CAPTURAS/oc-directa-del-area. Variables: BANCO_CLAVE, BASE
  * (http://localhost:3111), BANCO_CHROMIUM, CAPTURAS, BANCO_BASE (mw_demo) y el
@@ -264,6 +268,14 @@ try {
     const { pagina, contexto } = await entrar('tesoreria')
     await pagina.goto(`${BASE}/tesoreria/por-pagar`, { waitUntil: 'networkidle' })
     comprobar(limpio(await pagina.locator('main').innerText()).includes(ocRrhh.numero), `[Tesorería] la ${ocRrhh.numero} está en Cuentas por pagar`)
+    // La boleta que falta la adjunta el área que la emitió, no Logística.
+    const ficha = pagina.locator(`[id="compra-${ocRrhh.id}"]`)
+    const deQuien = await ficha.locator('[data-falta-de]').evaluateAll((li) => li.map((x) => `${x.getAttribute('data-falta-de')}: ${x.textContent.replace(/\s+/g, ' ').trim()}`))
+    comprobar(deQuien.some((t) => t.startsWith('Recursos Humanos:') && t.includes('la boleta del proveedor') && t.includes('Lo tiene Recursos Humanos'))
+      && !deQuien.some((t) => t.startsWith('Logística:')),
+      `[Tesorería] la boleta que falta la tiene Recursos Humanos, no Logística (${JSON.stringify(deQuien)})`)
+    await ficha.scrollIntoViewIfNeeded().catch(() => {})
+    await captura(pagina, 'tesoreria-boleta-la-tiene-el-area-1440.png')
     await contexto.close()
   }
 
@@ -457,11 +469,20 @@ try {
     await como(null)
     const pagos = await consulta(
       `select u.correo, n.ruta from notificaciones n join usuarios u on u.id = n.usuario_id
-        where n.origen_id = $1 and n.titulo like 'OC pagada:%'`,
+        where n.origen_id = $1 and n.titulo like 'OC pagada:%' order by u.correo`,
       [ocRrhh.id],
     )
-    comprobar(pagos.length === 1 && pagos[0].correo === CUENTAS.rrhh && pagos[0].ruta === `/compras/mi-area#oc-${ocRrhh.id}`,
-      `[RR. HH.] el aviso «OC pagada» le llega a RR. HH., no a Logística, con el ancla de su fila (${JSON.stringify(pagos)})`)
+    // Toda el área: las cuentas activas de RR. HH. que emiten OC directas (migración 20261207100000).
+    const delArea = (await consulta(
+      `select u.correo from usuarios u join roles r on r.id = u.rol_id
+        where u.activo and coalesce(u.area_id, (select id from areas where codigo = 'RRH')) = (select id from areas where codigo = 'RRH')
+          and r.codigo = 'RECURSOS_HUMANOS' order by u.correo`,
+    )).map((f) => f.correo)
+    comprobar(delArea.length >= 2 && delArea.includes(CUENTAS.rrhh), `[RR. HH.] el banco tiene más de una cuenta de RR. HH. (${delArea.length})`)
+    comprobar(JSON.stringify(pagos.map((p) => p.correo)) === JSON.stringify(delArea)
+      && pagos.every((p) => p.ruta === `/compras/mi-area#oc-${ocRrhh.id}`),
+      `[RR. HH.] el aviso «OC pagada» le llega a todas las cuentas de RR. HH., no a Logística, con el ancla de su fila (${JSON.stringify(pagos)})`)
+    const companero = delArea.find((c) => c !== CUENTAS.rrhh)
 
     const { pagina, contexto } = await entrar('rrhh')
     await pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
@@ -483,6 +504,36 @@ try {
       `[RR. HH.] el aviso abre «Mis órdenes de compra» en la fila de la OC pagada (${JSON.stringify(llego)})`)
     await captura(pagina, 'rrhh-aviso-en-su-fila-1440.png')
     await contexto.close()
+
+    // La otra cuenta de RR. HH. (sin clave en el banco: se le pone la del banco, solo en esta base local)
+    // entra, ve el aviso y llega a la misma fila, en el teléfono.
+    if (companero) {
+      await consulta(`update auth.users set encrypted_password = crypt($2, gen_salt('bf')) where email = $1`, [companero, CLAVE])
+      CUENTAS.rrhh2 = companero
+      const otro = await entrar('rrhh2', TELEFONO)
+      await otro.pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+      await otro.pagina.getByRole('button', { name: /^Avisos/ }).first().click()
+      const suyo = otro.pagina.locator('#panel-avisos li', { hasText: `OC pagada: ${ocRrhh.numero}` }).locator('button').first()
+      await suyo.waitFor({ timeout: 10000 }).catch(() => {})
+      comprobar((await suyo.count()) > 0, `[RR. HH., la otra cuenta] ve el aviso «OC pagada: ${ocRrhh.numero}»`)
+      await otro.pagina.waitForTimeout(400)
+      await captura(otro.pagina, 'rrhh-companero-aviso-390.png')
+      await suyo.click().catch(() => {})
+      await otro.pagina.waitForURL((u) => u.pathname === '/compras/mi-area', { timeout: 20000 }).catch(() => {})
+      await otro.pagina.waitForLoadState('networkidle')
+      await otro.pagina.locator(`[id="oc-${ocRrhh.id}"]`).waitFor({ timeout: 20000 }).catch(() => {})
+      await otro.pagina.waitForTimeout(800)
+      const llegoOtro = await otro.pagina.evaluate((id) => {
+        const fila = document.getElementById(`oc-${id}`)
+        if (!fila) return { hash: location.hash, fila: false }
+        const r = fila.getBoundingClientRect()
+        return { hash: location.hash, fila: true, aLaVista: r.top < innerHeight && r.bottom > 0 }
+      }, ocRrhh.id)
+      comprobar(llegoOtro.fila && llegoOtro.aLaVista, `[RR. HH., la otra cuenta] el aviso la lleva a la fila de la OC (${JSON.stringify(llegoOtro)})`)
+      await captura(otro.pagina, 'rrhh-companero-en-la-fila-390.png')
+      await sinDesborde(otro.pagina, '[RR. HH., la otra cuenta] Mis órdenes de compra en el teléfono')
+      await otro.contexto.close()
+    }
   }
 
   // El cursor tras «Recibido»: una fila rechazada antes no se lleva el cursor de la siguiente.

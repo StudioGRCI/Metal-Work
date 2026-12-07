@@ -625,8 +625,8 @@ function Documentos({ f, urls, acceso }: { f: Fila; urls: Map<string, string>; a
               </Archivo>
               {x.fecha && <span className="tabular text-texto-suave"> · {fecha(x.fecha)}</span>}
               {x.parcial && <span className="text-texto-suave"> · en parte</span>}
-              {/* Registrada sin ligarla a esta OC, pero es la que Logística le anexó: la OC se paga por ella. */}
-              {x.anexada && <span className="text-texto-suave"> · por el anexo de Logística</span>}
+              {/* Registrada sin ligarla a esta OC, pero es la que le anexaron (Logística o el área que la compró): la OC se paga por ella. */}
+              {x.anexada && <span className="text-texto-suave"> · por el anexo de {f.area_que_compra ?? 'Logística'}</span>}
               {x.estado === 'BORRADOR' && (
                 <Insignia tono="aviso" className="ml-1">
                   En borrador
@@ -910,9 +910,14 @@ function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>
       ) : (
         <p className="text-xs text-texto-suave">Tesorería pide al proveedor la devolución de lo pagado de más.</p>
       ))}
-      {/* La factura anexada no alcanza para esta OC: si no es suya, el que está mal es el anexo, y lo anula Logística en Documentos. */}
+      {/* La factura anexada no alcanza para esta OC: si no es suya, el que está mal es el anexo, y lo anula Logística en Documentos
+          (también el de la OC de un área: el área anexa, pero no anula). */}
       {f.tipo === 'OC' && f.pago === 'ANEXO_POR_REVISAR' && (
-        <p className="text-xs text-texto-suave">Logística revisa la factura que anexó: si no es de esta OC, la anula en sus documentos.</p>
+        <p className="text-xs text-texto-suave">
+          {f.area_que_compra
+            ? `${f.area_que_compra} anexó esta factura: si no es de esta OC, Logística la anula en sus documentos.`
+            : 'Logística revisa la factura que anexó: si no es de esta OC, la anula en sus documentos.'}
+        </p>
       )}
     </div>
   )
