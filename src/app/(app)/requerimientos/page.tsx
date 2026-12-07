@@ -20,7 +20,11 @@ import { hoyLima } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { esUuid } from '@/lib/utils'
 
+import { pideMaterialPorOt } from '@/lib/dominio/acceso-orden'
+import { paginaPedida } from '@/lib/dominio/paginas'
+
 import { AvisoDelPedido } from './controles'
+import { OrdenesParaPedir, PedidosDeLaOt } from './por-ot'
 import { NuevoRequerimiento } from './formulario'
 import { ResumenDeRequerimientos, TarjetaRequerimiento, tieneNotaAbierta } from './tarjeta'
 
@@ -61,6 +65,13 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   const autoriza = puede(perfil, 'requerimientos.autorizar_metrado')
   // Quien lleva uno solo abre en el suyo; los demás, en todos.
   const params = await searchParams
+  // El colaborador de Diseño pide por OT: la lista de OT, o lo pedido para una.
+  // Un enlace con su RQ (`?rq=`), su código o «esperan tu sustento» sigue
+  // abriendo la lista de siempre, donde sustenta lo que se pasa del metrado.
+  if (pideMaterialPorOt(perfil) && !params.rq && !params.ver && !params.codigo && !params.plazo && !params.tipo) {
+    if (typeof params.ot === 'string' && esUuid(params.ot)) return <PedidosDeLaOt ordenId={params.ot} />
+    return <OrdenesParaPedir busqueda={typeof params.q === 'string' && params.q.trim() ? params.q.trim().slice(0, 120) : undefined} pagina={paginaPedida(params.pagina)} />
+  }
   const pedida = VISTAS.find((v) => v.valor === params.tipo)?.valor
   const vista = pedida ?? (tipos.length === 1 ? tipos[0] : 'todos')
   // `?rq=` muestra un solo RQ: es el enlace con que Adquisiciones abre el RQ de cada OC.
@@ -380,8 +391,9 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
                 Boolean(soloUno) || (r.estado !== 'ENTREGADO' && r.estado !== 'ANULADO') || Boolean(conformidad && tieneNotaAbierta(r, conformidad))
               }
               enlaceCodigo={supervisaArea && !deSuArea ? '/requerimientos?area=todas&codigo=' : '/requerimientos?codigo='}
-              // El colaborador de Diseño solo pide: corrige y anula los suyos (migración 20261106100000).
-              anula={esSuyo(r)}
+              // El colaborador de Diseño solo pide: ni corrige ni anula, tampoco los suyos
+              // (migración 20261207510000); si algo cambió, pide otro RQ.
+              anula={esSuyo(r) && !pideMaterialPorOt(perfil)}
               sustenta={loSustenta(r)}
               valida={valida}
               autoriza={autoriza}

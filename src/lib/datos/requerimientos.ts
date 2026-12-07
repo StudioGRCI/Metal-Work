@@ -430,3 +430,57 @@ export async function seguimientoDeInsumos(ids: string[]): Promise<Map<string, S
   }
   return porInsumo
 }
+
+/** Un insumo pedido para una OT, como lo ve el colaborador de Diseño: sin su trayecto. */
+export type InsumoPedidoDeLaOt = {
+  id: string
+  requerimiento: string
+  item: number
+  descripcion: string
+  /** El código del catálogo; vacío en un material nuevo que Almacén todavía no revisó. */
+  codigo: string | null
+  grupo: string
+  unidad: string
+  especificacion: string | null
+  cantidad: number
+  pedido_en: string
+}
+
+/**
+ * Lo que se pidió para el código interno de una OT, lo más nuevo primero
+ * (observaciones de los colaboradores de Diseño, 2026-12-07): el N.º del RQ,
+ * el insumo, su grupo, su unidad, su especificación y la cantidad. Sin los RQ
+ * anulados y sin el trayecto del material, que es de Requerimientos, Almacén y
+ * Logística. Todas las filas, de a mil.
+ */
+export async function insumosPedidosDelCodigo(codigo: string): Promise<InsumoPedidoDeLaOt[]> {
+  const supabase = await createClient()
+  const { data: filas, error } = await todasLasFilas(
+    () =>
+      supabase
+        .from('requerimientos')
+        .select(
+          'id, numero, creado_en, lineas:requerimiento_lineas(id, item, descripcion, cantidad, material:materiales(codigo, especificacion_tecnica), unidad:unidades_medida(codigo), categoria:categorias_material(nombre))',
+        )
+        .eq('codigo_interno', codigo)
+        .neq('estado', 'ANULADO'),
+    ['creado_en.desc', 'id'],
+  )
+  if (error) throw new Error(`No se pudo leer lo pedido para el código ${codigo}: ${error.message}`)
+  return filas.flatMap((r) =>
+    [...(r.lineas ?? [])]
+      .sort((a, b) => a.item - b.item)
+      .map((l) => ({
+        id: l.id,
+        requerimiento: r.numero,
+        item: l.item,
+        descripcion: l.descripcion,
+        codigo: l.material?.codigo ?? null,
+        grupo: l.categoria?.nombre ?? '',
+        unidad: l.unidad?.codigo ?? '',
+        especificacion: l.material?.especificacion_tecnica ?? null,
+        cantidad: Number(l.cantidad),
+        pedido_en: r.creado_en,
+      })),
+  )
+}

@@ -45,6 +45,15 @@ export function soloVeLaOrdenEnPapel(perfil: Pick<PerfilSesion, 'rol'>): boolean
   return perfil.rol.codigo === 'DISENO_COLABORADOR'
 }
 
+/**
+ * El colaborador de Diseño pide material por OT: Requerimientos le abre la
+ * lista de OT y, en cada una, lo pedido para ella, sin corregir ni anular
+ * (observaciones de los colaboradores de Diseño, 2026-12-07, láminas 3 y 4).
+ */
+export function pideMaterialPorOt(perfil: { rol: { codigo: string } }) {
+  return perfil.rol.codigo === 'DISENO_COLABORADOR'
+}
+
 /** Un mismo criterio para los enlaces de la OT y la entrada por URL.
  * La lectura de filas y archivos continúa sometida a RLS y al área asignada.
  */

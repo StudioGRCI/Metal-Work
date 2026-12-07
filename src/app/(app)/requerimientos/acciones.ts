@@ -1,5 +1,6 @@
 'use server'
 
+import { pideMaterialPorOt } from '@/lib/dominio/acceso-orden'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
@@ -202,11 +203,16 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
  * supervisor el que registró él: la base (`anular_requerimiento` →
  * `rq_exigir_del_area`) mira el tipo, el área y quién lo registró.
  */
+/** Lo que se le dice al colaborador de Diseño, con las mismas palabras que la base. */
+const NO_CORRIGE_NI_ANULA = 'Tú no corriges ni anulas requerimientos: si algo cambió, añade otro requerimiento. Requerimientos lo revisa al validarlo.'
+
 export async function anularRequerimiento(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, ['requerimientos.emitir', 'requerimientos.administracion', 'requerimientos.area'])) {
     return { ok: false, error: 'No tienes permiso para anular requerimientos.' }
   }
+  // El colaborador de Diseño solo pide (migración 20261207510000): la base también lo rechaza.
+  if (pideMaterialPorOt(perfil)) return { ok: false, error: NO_CORRIGE_NI_ANULA }
 
   const analisis = z
     .object({
@@ -274,6 +280,7 @@ export async function corregirRequerimiento(_previo: unknown, formulario: FormDa
   if (!puede(perfil, ['requerimientos.emitir', 'requerimientos.administracion', 'requerimientos.area'])) {
     return { ok: false, error: 'No tienes permiso para corregir requerimientos.' }
   }
+  if (pideMaterialPorOt(perfil)) return { ok: false, error: NO_CORRIGE_NI_ANULA }
   const id = z.guid().safeParse(formulario.get('id'))
   if (!id.success) return { ok: false, error: 'No se reconoció el requerimiento. Vuelve a cargar la pantalla.' }
   const correccion = datosDeCorreccion(formulario)
