@@ -142,13 +142,14 @@ grant execute on function public.datos_de_ordenes_para_diseno(uuid[]) to authent
 -- llegan vacíos ahí: buscar «TRANSPORTES ANDINOS» le respondía «Ninguna orden
 -- coincide» con la OT a la vista. Cada expresión (una por palabra, como las
 -- arma la pantalla) tiene que estar en el número, el trabajo, el cliente, la
--- placa, el FMI, el código o el chasis. Las 200 más recientes por ingreso,
--- como la lista: los id viajan en la dirección de la consulta.
+-- placa (o el FMI si no tiene placa, como `ot_resumen`), el código o el
+-- chasis. Sin las anuladas, como la lista. Las 100 más recientes por ingreso:
+-- los id viajan en la dirección de la consulta, que pasa de 8 KB con 200.
 create or replace function public.ordenes_que_busca_diseno(p_expresiones text[])
- returns setof uuid
+ returns table(orden_id uuid)
  language sql
  stable security definer
- rows 200
+ rows 100
  set search_path to 'public'
 as $function$
   select b.id
@@ -159,24 +160,26 @@ as $function$
         left join public.unidades u on u.id = o.unidad_id
        where (public.es_admin() or public.tiene_permiso('diseno.preparar_informe'))
          and cardinality(p_expresiones) between 1 and 10
+         and o.estado <> 'ANULADA'
+         and not exists (select 1 from unnest(p_expresiones) as e(x) where char_length(e.x) > 200)
          and not exists (
            select 1 from unnest(p_expresiones) as e(x)
             where not (   o.numero::text ~* e.x
                        or coalesce(o.descripcion, '') ~* e.x
                        or coalesce(c.razon_social::text, '') ~* e.x
                        or coalesce(u.placa::text, '') ~* e.x
-                       or coalesce('FMI ' || u.numero_fmi::text, '') ~* e.x
+                       or (u.placa is null and coalesce('FMI ' || u.numero_fmi::text, '') ~* e.x)
                        or coalesce(u.codigo_interno::text, '') ~* e.x
                        or coalesce(u.numero_chasis::text, '') ~* e.x))
       offset 0
     ) b
    where public.puede_ver_orden(b.id)
    order by b.fecha_registro desc, b.creado_en desc, b.numero desc
-   limit 200
+   limit 100
 $function$;
 
 comment on function public.ordenes_que_busca_diseno(text[]) is
-  'Las OT (hasta 200, la última cargada primero) donde cada expresión aparece en el número, el trabajo, el cliente o la unidad, para la búsqueda de quien prepara el informe semanal de Diseño, que no lee clientes ni unidades. Solo devuelve id de OT que ve.';
+  'Las OT no anuladas (hasta 100, la última cargada primero) donde cada expresión aparece en el número, el trabajo, el cliente o la unidad, para la búsqueda de quien prepara el informe semanal de Diseño, que no lee clientes ni unidades. Solo devuelve id de OT que ve.';
 
 revoke all on function public.ordenes_que_busca_diseno(text[]) from public, anon;
 grant execute on function public.ordenes_que_busca_diseno(text[]) to authenticated;

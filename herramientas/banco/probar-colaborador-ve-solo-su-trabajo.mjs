@@ -97,7 +97,7 @@ const enOrden = await consulta(`select o.id, o.numero, c.razon_social, u.placa, 
                                   left join public.clientes c on c.id = o.cliente_id
                                   left join public.unidades u on u.id = o.unidad_id
                                  where o.estado <> 'ANULADA'
-                                 order by o.fecha_registro desc, o.creado_en desc, o.numero desc limit 20`)
+                                 order by o.fecha_registro desc, o.creado_en desc, o.numero desc limit 25`)
 const conCliente = enOrden.find((o) => o.razon_social)
 if (!conCliente) throw new Error('El banco necesita una OT con cliente: corre preparar.sh.')
 const conPlaca = enOrden.find((o) => o.placa)

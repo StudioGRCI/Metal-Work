@@ -93,8 +93,11 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
   // vista: busca en la base por su función (migración 20261207100000).
   const buscaComoDiseno = veSuTrabajo && !puede(perfil, 'clientes.ver') && palabrasDeBusqueda(filtros.busqueda).length > 0
   const hallados = buscaComoDiseno ? await ordenesQueBuscaDiseno(filtros.busqueda ?? '') : undefined
-  const filtrosDeLaLista = hallados
-    ? { ...filtros, busqueda: undefined, ids: filtros.ids ? filtros.ids.filter((id) => hallados.includes(id)) : hallados }
+  // Si la búsqueda no se pudo hacer, la lista sale vacía y lo dice: con todas
+  // las OT parecería que no filtró.
+  const idsHallados = hallados === null ? [] : hallados
+  const filtrosDeLaLista = idsHallados
+    ? { ...filtros, busqueda: undefined, ids: filtros.ids ? filtros.ids.filter((id) => idsHallados.includes(id)) : idsHallados }
     : filtros
   const [{ ordenes: listadas, total, pagina, paginas }, pendientes] = await Promise.all([
     listarOrdenes(filtrosDeLaLista),
@@ -243,6 +246,11 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
 
       <FiltrosOrdenes costoPorCerrar={cierraCosto} />
 
+      {hallados === null && (
+        <p role="alert" className="mt-4 text-sm text-peligro">
+          No se pudo buscar en las órdenes. Vuelve a intentarlo en un momento.
+        </p>
+      )}
       {datosDelInforme === null && (
         <p role="alert" className="mt-4 text-sm text-peligro">
           No se pudo leer el cliente y la unidad de las órdenes. Vuelve a cargar la página.

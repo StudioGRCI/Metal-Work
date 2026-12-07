@@ -118,7 +118,8 @@ const idDe = async (correo) => (await uno(`select id from usuarios where correo 
 {
   const { pagina, contexto, errores } = await entrar('colaborador')
   const menu = await pagina.locator('nav').first().innerText()
-  comprobar(['Informe', 'Requerimientos', 'Stock'].every((t) => menu.includes(t)), `el menú del colaborador trae informe, requerimientos y stock: ${limpio(menu).slice(0, 200)}`)
+  // Desde la migración 20261207100000 (observaciones de los colaboradores, 2026-12-07) ya no mira el stock.
+  comprobar(['Informe', 'Requerimientos'].every((t) => menu.includes(t)) && !menu.includes('Stock'), `el menú del colaborador trae informe y requerimientos, sin stock: ${limpio(menu).slice(0, 200)}`)
 
   // Pide material por requerimiento.
   const colaborador = await idDe('colaborador')
@@ -153,7 +154,7 @@ const idDe = async (correo) => (await uno(`select id from usuarios where correo 
     `en el suyo (${suyo.numero}) sí puede anular`)
 
   await ir(pagina, '/almacen/stock')
-  comprobar((await pagina.locator('main').innerText()).length > 50 && !pagina.url().includes('sin-permiso'), 'mira el stock antes de pedir')
+  comprobar(pagina.url().includes('sin-permiso'), 'el stock ya no es suyo: «Sin permiso» (migración 20261207100000)')
 
   // Anota una actividad del día.
   await ir(pagina, '/diseno/informe-semanal')

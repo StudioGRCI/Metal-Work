@@ -185,21 +185,25 @@ export async function datosParaElInformeDeDiseno(ordenes: string[]): Promise<Map
 }
 
 /** Cuántas OT devuelve como mucho la búsqueda de Diseño: sus id viajan en la dirección. */
-export const TOPE_BUSQUEDA_DE_DISENO = 200
+export const TOPE_BUSQUEDA_DE_DISENO = 100
 
 /**
  * Las OT que coinciden con lo que busca quien prepara el informe de Diseño,
  * también por cliente, placa o código, que `ot_resumen` le da vacíos
  * (`ordenes_que_busca_diseno`, migración 20261207100000). Las mismas
- * expresiones que arma la lista, una por palabra. Lanza si no se pudo leer.
+ * expresiones que arma la lista, una por palabra. `null` si no se pudo
+ * buscar: la página lo dice y conserva la búsqueda para corregirla.
  */
-export async function ordenesQueBuscaDiseno(texto: string): Promise<string[]> {
+export async function ordenesQueBuscaDiseno(texto: string): Promise<string[] | null> {
   const expresiones = palabrasDeBusqueda(texto).map(expresionSinTildes)
   if (expresiones.length === 0) return []
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('ordenes_que_busca_diseno', { p_expresiones: expresiones })
-  if (error) throw new Error(`No se pudo buscar en las órdenes: ${error.message}`)
-  return (data ?? []).filter((id): id is string => Boolean(id))
+  if (error) {
+    console.error(`No se pudo buscar en las órdenes: ${error.message}`)
+    return null
+  }
+  return (data ?? []).map((f) => f.orden_id).filter((id): id is string => Boolean(id))
 }
 
 /**

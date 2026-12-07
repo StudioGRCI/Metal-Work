@@ -20044,7 +20044,9 @@ export type Database = {
         Args: {
           p_expresiones: string[] | null
         }
-        Returns: string[]
+        Returns: {
+          orden_id: string | null
+        }[]
       }
       ordenes_que_salieron_de_la_cotizacion: {
         Args: {
