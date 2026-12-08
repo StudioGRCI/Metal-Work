@@ -15372,6 +15372,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      area_del_usuario: {
+        Args: {
+          p_usuario: string | null
+        }
+        Returns: string
+      }
       area_del_vobo_de_verificacion: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -19918,6 +19924,18 @@ export type Database = {
       notificar_a_usuario: {
         Args: {
           p_usuario: string | null
+          p_titulo: string | null
+          p_cuerpo: string | null
+          p_ruta: string | null
+          p_tabla: string | null
+          p_id: string | null
+          p_excepto?: string | null
+        }
+        Returns: number
+      }
+      notificar_al_area_de_la_compra: {
+        Args: {
+          p_compra: string | null
           p_titulo: string | null
           p_cuerpo: string | null
           p_ruta: string | null

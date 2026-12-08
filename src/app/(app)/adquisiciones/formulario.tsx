@@ -475,7 +475,7 @@ function Formulario({
   const yaLoDice = avisos.some((a) => a.tipo === 'NUMERO' && numeroDeFactura(a.registrado) === deLogistica)
   const otraFactura =
     deLogistica && delArchivo && deLogistica !== delArchivo && !yaLoDice
-      ? [{ texto: `El ${lecturas.xml ? 'XML' : 'PDF'} es la factura ${delArchivo} y la de Logística es la ${deLogistica}: revisa que sean la misma.` }]
+      ? [{ texto: `El ${lecturas.xml ? 'XML' : 'PDF'} es la factura ${delArchivo} y la que anexó ${elegida?.anexa ?? 'Logística'} es la ${deLogistica}: revisa que sean la misma.` }]
       : []
 
   function marcar(c: CompraSinFactura, si: boolean) {
@@ -825,7 +825,7 @@ function Formulario({
           </p>
         )}
       </Campo>
-      <Campo etiqueta="PDF del comprobante" htmlFor="adq-pdf" ayuda="Obligatorio si no eliges una factura de Logística.">
+      <Campo etiqueta="PDF del comprobante" htmlFor="adq-pdf" ayuda="Obligatorio si no eliges una factura anexada a una OC.">
         <ElegirArchivo
           ref={campoPdf}
           id="adq-pdf"

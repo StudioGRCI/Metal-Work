@@ -51,6 +51,10 @@ test('la OC con boleta: de quién es cada cosa que falta', () => {
   assert.deepEqual(quien(faltaDeLaBoleta(boleta())), ['Tesorería'])
   assert.deepEqual(quien(faltaDeLaBoleta(boleta({ sinBoleta: true }))), ['Logística', 'Tesorería'])
   assert.deepEqual(quien(faltaDeLaBoleta(boleta({ sinPrecio: true }))), ['Logística!'])
+  // La OC de un área: la boleta y el precio los pone el área que la emitió; el anexo equivocado lo sigue anulando Logística.
+  assert.deepEqual(quien(faltaDeLaBoleta(boleta({ sinBoleta: true, anexa: 'Recursos Humanos' }))), ['Recursos Humanos', 'Tesorería'])
+  assert.deepEqual(quien(faltaDeLaBoleta(boleta({ sinPrecio: true, anexa: 'Recursos Humanos' }))), ['Recursos Humanos!'])
+  assert.deepEqual(quien(faltaDeLaBoleta(boleta({ anexoPorRevisar: true, anexa: 'Recursos Humanos' }))), ['Logística!'])
   assert.deepEqual(quien(faltaDeLaBoleta(boleta({ comprobanteEnCamino: true }))), ['Contabilidad!'])
   assert.deepEqual(quien(faltaDeLaBoleta(boleta({ anexoPorRevisar: true, comprobanteEnCamino: true }))), ['Logística!'])
   assert.deepEqual(quien(faltaDeLaBoleta(boleta({ conFactura: true }))), [])
