@@ -9,6 +9,7 @@ import { AreaTexto, Campo } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
 import { cuentaDelMetrado } from '@/lib/dominio/metrado-rq'
 import { useEnvio } from '@/lib/envio'
+import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { cantidad } from '@/lib/format'
 
 import { sustentarInsumos } from './acciones'
@@ -45,19 +46,28 @@ export function SustentarInsumos({
   numero,
   insumos,
   autoriza = false,
+  claveDelAviso,
 }: {
   id: string
   numero: string
   insumos: InsumoPorSustentar[]
   autoriza?: boolean
+  /**
+   * Dónde se dice «Sustento guardado»: con clave, en `AvisoDelSustento` de esa
+   * clave, que no se va si la tarjeta cambia de lugar al guardar (lo que el
+   * colaborador de Diseño sustenta, arriba de su lista de OT).
+   */
+  claveDelAviso?: string
 }) {
   const [abierta, setAbierta] = useState(false)
-  const [listo, setListo] = useState<{ texto: string; n: number } | null>(null)
+  const [listo, setListo] = useEstadoCompartido<{ texto: string; n: number } | null>(claveDelAviso, null)
   const { alEnviar, enviando, error } = useEnvio(
     sustentarInsumos,
     (r) => {
       setAbierta(false)
-      setListo((previo) => ({ texto: r.mensaje ?? 'Sustento guardado.', n: (previo?.n ?? 0) + 1 }))
+      // En el aviso de lugar fijo se dice de qué RQ es: hay varias tarjetas.
+      const texto = r.mensaje ?? 'Sustento guardado.'
+      setListo({ texto: claveDelAviso ? `${numero}: ${texto}` : texto, n: (listo?.n ?? 0) + 1 })
     },
     { documento: id },
   )
@@ -76,10 +86,12 @@ export function SustentarInsumos({
         <MessageSquareText aria-hidden className="size-4" />
         {yaEnviado ? 'Corregir el sustento' : 'Escribir el sustento'}
       </Boton>
-      {/* Siempre montado: el aviso que nace con su texto no se anuncia. */}
-      <p role="status" className={listo ? 'text-xs text-exito' : 'sr-only'}>
-        {listo && <span key={listo.n}>{listo.texto}</span>}
-      </p>
+      {/* Siempre montado: el aviso que nace con su texto no se anuncia. Con clave, lo dice `AvisoDelSustento`. */}
+      {!claveDelAviso && (
+        <p role="status" className={listo ? 'text-xs text-exito' : 'sr-only'}>
+          {listo && <span key={listo.n}>{listo.texto}</span>}
+        </p>
+      )}
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
@@ -138,5 +150,19 @@ export function SustentarInsumos({
         </form>
       </Ventana>
     </div>
+  )
+}
+
+/**
+ * «Sustento guardado» de las tarjetas que comparten `claveDelAviso`, en un
+ * lugar fijo: la tarjeta que se sustenta pasa a esperar el visto y cambia de
+ * lugar (o se pliega), y su aviso se iba con ella.
+ */
+export function AvisoDelSustento({ clave }: { clave: string }) {
+  const [listo] = useEstadoCompartido<{ texto: string; n: number } | null>(clave, null)
+  return (
+    <p role="status" className={listo ? 'text-sm text-exito' : 'sr-only'} data-sustento-guardado={listo ? '' : undefined}>
+      {listo && <span key={listo.n}>{listo.texto}</span>}
+    </p>
   )
 }

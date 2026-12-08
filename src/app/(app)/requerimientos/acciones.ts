@@ -174,7 +174,12 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   revalidatePath('/requerimientos/atencion')
   // Ya quedó registrado: si no se pudo leer, no se sabe si nació como pedido.
   if (!emitido) {
-    return { ok: true, mensaje: 'Requerimiento registrado. Mira su tarjeta: dice si lo valida Requerimientos o ya lo revisa Almacén.' }
+    return {
+      ok: true,
+      mensaje: pideMaterialPorOt(perfil)
+        ? 'Requerimiento registrado. Le llega a Requerimientos para validarlo; vuelve a cargar la OT para verlo en «Lo que se pidió».'
+        : 'Requerimiento registrado. Mira su tarjeta: dice si lo valida Requerimientos o ya lo revisa Almacén.',
+    }
   }
   const numero = emitido.numero
   const esPedido = emitido.estado === 'PEDIDO'
@@ -182,7 +187,11 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   if (sinMetrado) {
     return {
       ok: true,
-      mensaje: `${esPedido ? 'Pedido' : 'Requerimiento'} ${numero} registrado. Mira su tarjeta: si algún insumo se pasa del metrado de Diseño, ahí te pide el sustento.`,
+      mensaje: `${esPedido ? 'Pedido' : 'Requerimiento'} ${numero} registrado. ${
+        pideMaterialPorOt(perfil)
+          ? 'Si algún insumo se pasa del metrado de Diseño, arriba de esta OT te pide el sustento: vuelve a cargarla en un momento.'
+          : 'Mira su tarjeta: si algún insumo se pasa del metrado de Diseño, ahí te pide el sustento.'
+      }`,
     }
   }
   if (sePasan.length > 0) {

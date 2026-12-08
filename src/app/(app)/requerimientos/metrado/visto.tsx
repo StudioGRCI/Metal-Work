@@ -121,7 +121,7 @@ export function VistoDelRequerimiento({ id, numero, insumos }: { id: string; num
         abierta={rechazo}
         alCerrar={() => setRechazo(false)}
         titulo={`No autorizar · ${numero}`}
-        descripcion={`${elegidos.length === 1 ? `El ítem ${elegidos[0]?.item} no se compra ni sale` : `Los ítems ${listaDeItems(elegidos.map((i) => i.item))} no se compran ni salen`} del almacén. A quien pidió le llega tu nota para que corrija la cantidad o vuelva a sustentar.`}
+        descripcion={`${elegidos.length === 1 ? `El ítem ${elegidos[0]?.item} no se compra ni sale` : `Los ítems ${listaDeItems(elegidos.map((i) => i.item))} no se compran ni salen`} del almacén. A quien pidió le llega tu nota para que vuelva a sustentar, o se corrija la cantidad.`}
         ancho="md"
       >
         <form onSubmit={noAutorizar.alEnviar} className="space-y-4">

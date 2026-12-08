@@ -86,7 +86,8 @@ declare
                      else ' Corrige la cantidad o el material con su justificante, o anula el requerimiento.' end$t$;
 begin
   select md5(replace(p.prosrc, E'\r', '')), pg_get_functiondef(p.oid) into v_huella, v_def from pg_proc p where p.oid = v_oid;
-  if position(v_nuevo in v_def) > 0 then
+  -- Sin el retorno de carro: un checkout de Windows lo pone en el texto de arriba.
+  if position(replace(v_nuevo, E'\r', '') in replace(v_def, E'\r', '')) > 0 then
     return; -- ya está
   end if;
   if v_huella is distinct from 'a40df8e5014cc09660fe2606c525a5a4' then
@@ -97,3 +98,33 @@ begin
   end if;
   execute replace(v_def, v_viejo, v_nuevo);
 end $$;
+
+-- Lo que pide el colaborador es material de una OT ------------------------------
+-- La pantalla solo le ofrece «Añadir requerimiento» dentro de una OT, con su
+-- código. Por la API podía registrar el gasto operativo del área
+-- (`emitir_requerimiento_del_area`) o un RQ que no es de operación: la base lo
+-- rechaza al registrarlo (segunda auditoría de la entrega 2). Que el código sea
+-- de una OT viva no se exige aquí: su RQ nace como pedido y Requerimientos lo
+-- valida antes de que llegue a Almacén.
+create or replace function public.fn_el_colaborador_pide_para_una_ot()
+ returns trigger
+ language plpgsql
+ set search_path to 'public'
+as $function$
+begin
+  if public.usuario_actual() is not null and public.mi_rol() = 'DISENO_COLABORADOR'
+     and (new.para_el_area or new.tipo is distinct from 'OPERACION'
+          or public.codigo_sin_metrado(new.codigo_interno)) then
+    raise exception 'Tú pides el material de una OT: ábrela en Requerimientos y usa «Añadir requerimiento».'
+      using errcode = 'insufficient_privilege';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function public.fn_el_colaborador_pide_para_una_ot() from public, anon, authenticated;
+
+-- `create or replace trigger`: un DROP cuelga la Management API (skill `datos`).
+create or replace trigger trg_el_colaborador_pide_para_una_ot
+  before insert on public.requerimientos
+  for each row execute function public.fn_el_colaborador_pide_para_una_ot();

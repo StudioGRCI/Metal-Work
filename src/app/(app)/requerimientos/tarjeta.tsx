@@ -922,6 +922,7 @@ export function FrenoDelMetrado({
   sustenta,
   autoriza,
   corrige = true,
+  claveDelAviso,
 }: {
   rq: RequerimientoListado
   metrado: Map<string, MetradoDelInsumo>
@@ -934,6 +935,8 @@ export function FrenoDelMetrado({
    * (migración 20261207510000): sustenta otra vez o pide otro requerimiento.
    */
   corrige?: boolean
+  /** Dónde dice «Sustento guardado» (`SustentarInsumos`); sin ella, junto al botón. */
+  claveDelAviso?: string
 }) {
   if (rq.estado === 'ANULADO' || rq.estado === 'ENTREGADO') return null
   const frenados = rq.lineas.filter((l) => frenaElRq(metrado.get(l.id)?.estado))
@@ -958,7 +961,10 @@ export function FrenoDelMetrado({
     >
       <div className="min-w-0 flex-1 basis-64 space-y-0.5">
         <p className="font-medium text-texto">
-          {frenados.length === 1 ? `El insumo ${items(frenados)} se pasa` : `Los insumos ${items(frenados)} se pasan`} del metrado de Diseño
+          {/* Sin la tarjeta del RQ (el colaborador de Diseño), «el insumo 1» no dice cuál: se nombra. */}
+          {frenados.length === 1 ? `El insumo ${items(frenados)}` : `Los insumos ${items(frenados)}`}
+          {!corrige && <span className="font-normal"> ({frenados.map((l) => l.descripcion).join('; ')})</span>}
+          {frenados.length === 1 ? ' se pasa' : ' se pasan'} del metrado de Diseño
         </p>
         <p className="text-xs text-texto">
           {sinSustento.length > 0
@@ -999,6 +1005,7 @@ export function FrenoDelMetrado({
               id={rq.id}
               numero={rq.numero}
               autoriza={autoriza}
+              claveDelAviso={claveDelAviso}
               insumos={(sinSustento.length > 0 ? sinSustento : frenados).map((l) => {
                 const m = metrado.get(l.id)!
                 return {

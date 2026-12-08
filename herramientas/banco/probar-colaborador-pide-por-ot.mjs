@@ -191,9 +191,11 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
                                join requerimientos r on r.id = l.requerimiento_id where r.numero = $1 order by s.creado_en desc limit 1`, [nuevo.numero])
   comprobar(sustento?.sustento?.startsWith('El plano de piso'), `el sustento queda en la base (${nuevo.numero})`)
   await ir(pagina, `/requerimientos?ot=${conPedidos.id}`)
+  // Lo ya sustentado va plegado: se abre para corregirlo.
+  await pagina.locator('[data-sustentados] summary').click()
   comprobar((await pagina.locator(`[data-rq-sustento="${nuevo.numero}"][data-espera="visto"]`).count()) === 1
     && (await pagina.locator(`[data-rq-sustento="${nuevo.numero}"]`).getByRole('button', { name: 'Corregir el sustento' }).count()) === 1,
-    'al volver, el RQ sigue arriba esperando el visto, con «Corregir el sustento»')
+    'al volver, el RQ sigue arriba, plegado, esperando el visto, con «Corregir el sustento»')
 
   // ----------------------------------------------------------- 5. Ni corrige ni anula, ni ve el trayecto
   // Un enlace viejo a su RQ, a «esperan tu sustento» o a la atención lo deja en su lista de OT.

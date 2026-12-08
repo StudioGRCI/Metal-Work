@@ -10,7 +10,9 @@
 --   4. Lo que se pasa del metrado lo sigue sustentando, ya registrado: el
 --      sustento va a otra tabla. Si Requerimientos no lo autoriza, el aviso
 --      le dice que sustente otra vez o pida otro RQ, no que corrija o anule.
---   5. La regla está puesta en las dos tablas y nadie la llama a mano.
+--   5. Solo pide material de una OT: ni el gasto operativo del área ni un
+--      RQ con PLANTA u OFICINA, tampoco por la API.
+--   6. Las reglas están puestas y nadie las llama a mano.
 --
 -- Con la cuenta del puesto —nunca ADMIN— y `set local role authenticated`. El
 -- check es una sola transacción: para que «ya registrado» sea de verdad, el RQ
@@ -153,12 +155,31 @@ select test.afirmar(
      from pg_proc where oid = 'public.autorizar_insumos(uuid, smallint[], boolean, text)'::regprocedure),
   'a los demás el «No autorizado» les sigue diciendo que corrijan o anulen');
 
--- 5. La regla, en su lugar ----------------------------------------------------
+-- 5. Solo material de una OT ------------------------------------------------
+select pg_temp.como_colaborador();
+set local role authenticated;
+select test.debe_fallar(
+  $q$select public.emitir_requerimiento_del_area(gen_random_uuid(), current_setting('prueba.area')::uuid,
+     'Gasto del área que no es de una OT', null,
+     jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.material'), 'cantidad', 1)))$q$,
+  'no registra el gasto operativo del área', 'material de una OT');
+select test.debe_fallar(
+  $q$select public.emitir_requerimiento(gen_random_uuid(), 'OPERACION', current_setting('prueba.area')::uuid, 'OFICINA',
+     'Material para la oficina, no de una OT', null,
+     jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.material'), 'cantidad', 1)))$q$,
+  'no pide para OFICINA', 'material de una OT');
+reset role;
+
+-- 6. Las reglas, en su lugar ----------------------------------------------------
 select test.afirmar(
   (select count(*) = 2 from pg_trigger where tgname = 'trg_el_colaborador_solo_toca_sus_rq' and tgenabled = 'O'),
   'la regla está activa en las dos tablas');
 select test.afirmar(
   not has_function_privilege('authenticated', 'public.fn_el_colaborador_solo_toca_sus_rq()', 'execute'),
   'la función del disparador no la llama nadie a mano');
+select test.afirmar(
+  (select count(*) = 1 from pg_trigger where tgname = 'trg_el_colaborador_pide_para_una_ot' and tgenabled = 'O')
+  and not has_function_privilege('authenticated', 'public.fn_el_colaborador_pide_para_una_ot()', 'execute'),
+  'el freno de lo que pide está activo y nadie lo llama a mano');
 
 rollback;
