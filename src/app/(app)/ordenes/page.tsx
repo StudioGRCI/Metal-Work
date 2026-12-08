@@ -16,9 +16,12 @@ import { palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { nombreDeUnidadOCodigo, nombreVaTenue } from '@/lib/dominio/unidades'
 import {
   ORDENES_POR_PAGINA,
+  TOPE_BUSQUEDA_DE_DISENO,
   comoEstado,
   comoPrioridad,
+  datosParaElInformeDeDiseno,
   listarOrdenes,
+  ordenesQueBuscaDiseno,
 } from '@/lib/datos/ordenes'
 import { reemplazoDeLaOrden, trabajaPorCodigo } from '@/lib/dominio/acceso-orden'
 import { cierraElCostoDeLaOt, exigirSesion, puede } from '@/lib/sesion'
@@ -85,8 +88,19 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
   // lee, la lista sigue y la tarjeta lo dice. Por su permiso propio, no por
   // `puede`: el administrador no anota actividades y vería una tarjeta vacía.
   const veSuTrabajo = perfil.permisos.includes('diseno.preparar_informe')
-  const [{ ordenes, total, pagina, paginas }, pendientes] = await Promise.all([
-    listarOrdenes(filtros),
+  // Sin `clientes.ver`, `ot_resumen` le da vacíos el cliente y la unidad, y
+  // buscar «TRANSPORTES ANDINOS» decía «Ninguna orden coincide» con la OT a la
+  // vista: busca en la base por su función (migración 20261207500000).
+  const buscaComoDiseno = veSuTrabajo && !puede(perfil, 'clientes.ver') && palabrasDeBusqueda(filtros.busqueda).length > 0
+  const hallados = buscaComoDiseno ? await ordenesQueBuscaDiseno(filtros.busqueda ?? '') : undefined
+  // Si la búsqueda no se pudo hacer, la lista sale vacía y lo dice: con todas
+  // las OT parecería que no filtró.
+  const idsHallados = hallados === null ? [] : hallados
+  const filtrosDeLaLista = idsHallados
+    ? { ...filtros, busqueda: undefined, ids: filtros.ids ? filtros.ids.filter((id) => idsHallados.includes(id)) : idsHallados }
+    : filtros
+  const [{ ordenes: listadas, total, pagina, paginas }, pendientes] = await Promise.all([
+    listarOrdenes(filtrosDeLaLista),
     verPendientes
       ? pendientesDeLasOt().catch((e: unknown) => {
           // No se esconde: la tarjeta dice que no se pudo leer.
@@ -95,6 +109,33 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
         })
       : Promise.resolve(undefined),
   ])
+  // El colaborador no tiene `clientes.ver`, pero anota en su informe «la
+  // numeración y código interno, nombre de la unidad, cliente y fechas»
+  // (observación de los colaboradores de Diseño, 2026-12-07): recibe solo la
+  // razón social y el nombre de la unidad de las OT de la página. Si no se
+  // pudo leer, la lista sigue y lo dice arriba.
+  const sinLeer = listadas.filter(
+    (o) =>
+      o.id &&
+      ((o.cliente_id && !o.cliente) || (o.unidad_id && !o.placa && !o.codigo_interno && !o.numero_chasis && !o.marca && !o.modelo)),
+  )
+  const datosDelInforme = veSuTrabajo && sinLeer.length > 0 ? await datosParaElInformeDeDiseno(sinLeer.map((o) => o.id as string)) : undefined
+  const ordenes = datosDelInforme
+    ? listadas.map((o) => {
+        const d = o.id ? datosDelInforme.get(o.id) : undefined
+        return d
+          ? {
+              ...o,
+              cliente: o.cliente ?? d.cliente,
+              placa: o.placa ?? d.placa,
+              codigo_interno: o.codigo_interno ?? d.codigo_interno,
+              numero_chasis: o.numero_chasis ?? d.numero_chasis,
+              marca: o.marca ?? d.marca,
+              modelo: o.modelo ?? d.modelo,
+            }
+          : o
+      })
+    : listadas
   const puedeCrear = puede(perfil, 'ordenes.crear')
   const puedeAbrirEnTaller = puede(perfil, 'ordenes.abrir_taller')
 
@@ -163,6 +204,9 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
             : `${total.toLocaleString('es-PE')} ${total === 1 ? 'orden' : 'órdenes'}${hayFiltros ? ' con los filtros aplicados' : ''}`) +
           (porCerrar && porCerrar.length > TOPE_COSTO_POR_CERRAR
             ? `. Se buscan solo las ${TOPE_COSTO_POR_CERRAR} más recientes de las ${porCerrar.length.toLocaleString('es-PE')} con el costo por cerrar.`
+            : '') +
+          (hallados && hallados.length >= TOPE_BUSQUEDA_DE_DISENO
+            ? `. La búsqueda trae solo las ${TOPE_BUSQUEDA_DE_DISENO} últimas que ingresaron: escribe algo más para encontrar una anterior.`
             : '')
         }
         acciones={
@@ -202,6 +246,17 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
 
       <FiltrosOrdenes costoPorCerrar={cierraCosto} />
 
+      {hallados === null && (
+        <p role="alert" className="mt-4 text-sm text-peligro">
+          No se pudo buscar en las órdenes. Vuelve a intentarlo en un momento.
+        </p>
+      )}
+      {datosDelInforme === null && (
+        <p role="alert" className="mt-4 text-sm text-peligro">
+          No se pudo leer el cliente y la unidad de las órdenes. Vuelve a cargar la página.
+        </p>
+      )}
+
       {/* En el teléfono, una tarjeta por orden que se toca entera: la tabla no
           cabía y solo se leía el número y medio cliente. Hasta 768 px: entre 640
           y 767 la tabla tampoco cabía y se deslizaba de costado. */}
@@ -231,6 +286,7 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
                   <span className={nombreVaTenue(unidad, orden.avance_del_codigo) ? 'text-texto-tenue' : undefined}>{nombreDeUnidadOCodigo(unidad, orden.avance_del_codigo)}</span>
                   {orden.tipo_carroceria ? ` · ${orden.tipo_carroceria}` : ''}
                 </p>
+                {veSuTrabajo && <p className="text-xs text-texto-suave">Ingresó el {fecha(orden.fecha_registro)}</p>}
                 {/* Entre 640 y 767 px antes se veía la tabla, con el trabajo y el
                     responsable: la ficha los lleva en ese ancho para no perderlos. */}
                 <p className="mt-1 hidden text-xs text-texto-suave sm:block" data-trabajo-en-ficha>
@@ -316,13 +372,24 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
                         <Punto tono={prioridad.tono} />
                         {prioridad.etiqueta}
                       </p>
+                      {/* El orden de la lista es el de ingreso: quien anota su
+                          informe ve cuándo entró cada OT. */}
+                      {veSuTrabajo && <p className="mt-0.5 text-xs text-texto-suave">Ingresó el {fecha(orden.fecha_registro)}</p>}
                     </TD>
 
                     <TD>
                       {/* Sin `cliente_id` es de verdad sin cliente: la abrió el
                           taller (100). Con él y sin nombre, es que quien mira
                           no tiene clientes.ver, y ahí no se dice nada. */}
-                      <p className="line-clamp-2 max-w-44 text-texto min-[1400px]:block min-[1400px]:max-w-52 min-[1400px]:truncate min-[1600px]:max-w-72" title={orden.cliente ?? undefined}>
+                      <p
+                        className={
+                          // Quien lo copia a su informe lo lee entero, en los renglones que haga falta.
+                          veSuTrabajo
+                            ? 'max-w-44 text-texto min-[1400px]:max-w-52 min-[1600px]:max-w-72'
+                            : 'line-clamp-2 max-w-44 text-texto min-[1400px]:block min-[1400px]:max-w-52 min-[1400px]:truncate min-[1600px]:max-w-72'
+                        }
+                        title={orden.cliente ?? undefined}
+                      >
                         {orden.cliente ?? (orden.cliente_id === null ? (
                           <span className="text-aviso">Sin cliente todavía</span>
                         ) : null)}

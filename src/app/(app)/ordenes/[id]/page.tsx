@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { reemplazoDeLaOrden, seccionesDeOrden, trabajaPorCodigo } from '@/lib/dominio/acceso-orden'
+import { reemplazoDeLaOrden, seccionesDeOrden, soloVeLaOrdenEnPapel, trabajaPorCodigo } from '@/lib/dominio/acceso-orden'
 import type { Metadata } from 'next'
 
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
@@ -118,7 +118,8 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     // Lo pendiente se cuenta en todas las pestañas: es lo que las numera.
     pendientesDeOrden(id),
     // Cuándo termina su código, contra la entrega de la OT (migración 20261204900000).
-    terminoDelCodigoDeLaOt(id),
+    // Va en la franja de avance, que el colaborador de Diseño no ve.
+    soloVeLaOrdenEnPapel(perfil) ? Promise.resolve(null) : terminoDelCodigoDeLaOt(id),
   ])
   if (!orden) notFound()
   // Las pestañas dependen de la orden: la de una cotización lleva su ficha y
@@ -130,7 +131,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     : secciones.includes('resumen') ? 'resumen' : ((secciones[0] ?? 'resumen') as Vista)
   // La Supervisión de área solo consulta tres pestañas: un aviso viejo que la lleva a otra
   // (la hoja de su área, `?vista=actividades`) abre el resumen en vez de «Sin permiso».
-  if (!secciones.includes(vista)) redirect(perfil.rol.codigo === 'SUPERVISOR' && secciones.length > 0 ? `/ordenes/${id}` : '/sin-permiso')
+  // El colaborador de Diseño, igual: un aviso viejo a Planos o Materiales abre la orden en papel.
+  const soloLaOrden = soloVeLaOrdenEnPapel(perfil)
+  if (!secciones.includes(vista)) redirect((perfil.rol.codigo === 'SUPERVISOR' || soloLaOrden) && secciones.length > 0 ? `/ordenes/${id}` : '/sin-permiso')
   if (orden.plan_etapas_manual && vista === 'avance') redirect(`/ordenes/${id}?vista=actividades`)
 
   // Por qué la hoja de Diseño no acepta planos: en borrador falta quien la
@@ -153,7 +156,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
 
   const [etapas, timeline, accesorios, repuestos, verificaciones, personal] =
     await Promise.all([
-      vista === 'etapas' || vista === 'resumen' || vista === 'actividades' ? listarEtapas(id) : Promise.resolve([]),
+      vista === 'etapas' || (vista === 'resumen' && !soloLaOrden) || vista === 'actividades' ? listarEtapas(id) : Promise.resolve([]),
       vista === 'bitacora' ? timelineDeOrden(id) : Promise.resolve([]),
       verFicha ? accesoriosDeOrden(id) : Promise.resolve([]),
       verFicha ? repuestosDeOrden(id) : Promise.resolve([]),
@@ -180,11 +183,11 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
       : null
   const [salida, fechasClave, tramitesDeLaOt, recorridoDeLaCotizacion] = await Promise.all([
     verSalida ? estadoDeSalida(id) : Promise.resolve(null),
-    vista === 'resumen' && !orden.plan_etapas_manual ? fechasClaveDeOrden(id) : Promise.resolve(null),
+    vista === 'resumen' && !soloLaOrden && !orden.plan_etapas_manual ? fechasClaveDeOrden(id) : Promise.resolve(null),
     // Los trámites que abrió al terminar (entrega 4 del Tramitador), en todas
     // las OT: las nuevas no tienen «Fechas clave» y van en su propia tarjeta.
     // Si no se leen, la OT sale igual y lo dice (`null`), en vez de callarlo.
-    vista === 'resumen'
+    vista === 'resumen' && !soloLaOrden
       ? tramitesDeLaOrden(id).catch((e: unknown) => {
           console.error('OT: no se pudieron leer sus trámites.', e)
           return null
@@ -301,8 +304,12 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     puede(perfil, 'ordenes.editar') || (puede(perfil, 'produccion.cualquier_area') && puede(perfil, 'produccion.actividades'))
   // El último PDF de la orden no se quita: la base lo rechaza (migración 20261017402000).
   const pdfsDeOrden = adjuntos?.filter((a) => a.tipo === 'ORDEN').length ?? 0
-  const archivos: AdjuntoEnPantalla[] | null = adjuntos
-    ? adjuntos.map((a) => ({
+  // Al colaborador de Diseño, «solo el PDF de la OT y las observaciones»
+  // (observaciones de los colaboradores, 2026-12-07): ni el cronograma ni la
+  // ficha técnica de la unidad.
+  const adjuntosQueVe = soloLaOrden ? adjuntos?.filter((a) => a.tipo === 'ORDEN') ?? null : adjuntos
+  const archivos: AdjuntoEnPantalla[] | null = adjuntosQueVe
+    ? adjuntosQueVe.map((a) => ({
         id: a.id,
         tipo: a.tipo,
         parte: a.parte,
@@ -317,7 +324,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   // unidad la tiene completa, se dice dónde está en vez de darla por pendiente.
   const unidadDeLaFicha = (orden.unidad as unknown as { id: string } | null)?.id
   const fichaEnOtra =
-    adjuntos && unidadDeLaFicha && loQueFaltaDeLaFicha(adjuntos.filter((a) => a.tipo === 'FICHA_VEHICULO').map((a) => a.parte)) !== null
+    !soloLaOrden && adjuntos && unidadDeLaFicha && loQueFaltaDeLaFicha(adjuntos.filter((a) => a.tipo === 'FICHA_VEHICULO').map((a) => a.parte)) !== null
       ? await fichaCompletaEnOtraOrden(id, unidadDeLaFicha)
       : null
 
@@ -361,15 +368,46 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     ? (await areasDelTaller()).find((a) => a.id === perfil.area_id)?.codigo
     : null
 
+  // La orden en papel con sus observaciones: lo que todos ven en el resumen, y
+  // lo único que ve el colaborador de Diseño (`soloVeLaOrdenEnPapel`).
+  const tarjetaDeLaOrden = (
+    <ArchivosDeOrden
+      ordenId={orden.id}
+      adjuntos={archivos ?? []}
+      puedeSubir={puedeSubirArchivos}
+      tienePdf={tienePdf}
+      fichaEnOtra={fichaEnOtra}
+      soloElPdf={soloLaOrden}
+    >
+      <Observaciones
+        ordenId={orden.id}
+        observaciones={observaciones.map((o) => ({ ...o, resoluble: puedeResolverObservacion(perfil, o) }))}
+        areas={areasParaObservar}
+        puedeAnotar={orden.estado !== 'ANULADA'}
+        /* «Observar» desde una pieza o una actividad llega con el área y el
+           encabezado en la URL; el texto se acota porque es de la URL. */
+        preseleccion={
+          typeof query.observar === 'string' && /^[A-Z]{2,5}$/.test(query.observar)
+            ? {
+                areaCodigo: query.observar,
+                texto: typeof query.sobre === 'string' ? query.sobre.slice(0, 300) : '',
+              }
+            : null
+        }
+      />
+    </ArchivosDeOrden>
+  )
+
   return (
     <>
       <CabeceraDeOrden orden={orden} perfil={perfil} vista={vista} secciones={secciones}
         contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo}
-        creada={query.creada === '1'} abierta={query.abierta === '1'} />
+        creada={query.creada === '1'} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden} />
 
       <div className="mt-5 space-y-5">
         <div className="min-w-0 space-y-4">
-      {vista === 'resumen' && (
+      {vista === 'resumen' && soloLaOrden && <div className="max-w-2xl">{tarjetaDeLaOrden}</div>}
+      {vista === 'resumen' && !soloLaOrden && (
         <>
           {/* Arriba lo que más se consulta: cómo van las etapas y, al lado, la
               orden en papel con sus observaciones, que hablan de ella (pedido
@@ -379,30 +417,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
               error; en el monitor queda a la derecha. */}
           <div className="grid items-start gap-4 lg:grid-cols-3 *:min-w-0">
             <div className="space-y-4 lg:col-start-3 lg:row-start-1">
-              <ArchivosDeOrden
-                ordenId={orden.id}
-                adjuntos={archivos ?? []}
-                puedeSubir={puedeSubirArchivos}
-                tienePdf={tienePdf}
-                fichaEnOtra={fichaEnOtra}
-              >
-                <Observaciones
-                  ordenId={orden.id}
-                  observaciones={observaciones.map((o) => ({ ...o, resoluble: puedeResolverObservacion(perfil, o) }))}
-                  areas={areasParaObservar}
-                  puedeAnotar={orden.estado !== 'ANULADA'}
-                  /* «Observar» desde una pieza o una actividad llega con el área y el
-                     encabezado en la URL; el texto se acota porque es de la URL. */
-                  preseleccion={
-                    typeof query.observar === 'string' && /^[A-Z]{2,5}$/.test(query.observar)
-                      ? {
-                          areaCodigo: query.observar,
-                          texto: typeof query.sobre === 'string' ? query.sobre.slice(0, 300) : '',
-                        }
-                      : null
-                  }
-                />
-              </ArchivosDeOrden>
+              {tarjetaDeLaOrden}
               {fechasClave ? (
                 <FechasClave
                   fechas={fechasClave}

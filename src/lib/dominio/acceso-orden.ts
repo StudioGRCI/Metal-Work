@@ -35,6 +35,16 @@ export function reemplazoDeLaOrden(perfil: Pick<PerfilSesion, 'rol'>): string {
   }
 }
 
+/**
+ * El colaborador de Diseño abre la OT solo para leer su PDF y anotar una
+ * observación (observaciones de los colaboradores de Diseño, láminas 2 y 5,
+ * 2026-12-07): sin pestañas, ni avance, etapas, cliente y unidad o datos del
+ * trabajo. Su resumen es la tarjeta «Orden de trabajo» y nada más.
+ */
+export function soloVeLaOrdenEnPapel(perfil: Pick<PerfilSesion, 'rol'>): boolean {
+  return perfil.rol.codigo === 'DISENO_COLABORADOR'
+}
+
 /** Un mismo criterio para los enlaces de la OT y la entrada por URL.
  * La lectura de filas y archivos continúa sometida a RLS y al área asignada.
  */
@@ -46,6 +56,7 @@ export function seccionesDeOrden(
     perfil.rol.codigo === 'ADMIN' || permisos.some(p => perfil.permisos.includes(p))
   if (!tiene('ordenes.ver') || trabajaPorCodigo(perfil)) return []
   if (perfil.rol.codigo === 'SUPERVISOR') return CONSULTA_DEL_SUPERVISOR
+  if (soloVeLaOrdenEnPapel(perfil)) return ['resumen']
   const tecnico = tiene('diseno.planos', 'diseno.revisar', 'diseno.subir_pdf', 'produccion.registrar', 'produccion.cualquier_area', 'supervision.general')
     || ['COMPRADOR', 'CALIDAD'].includes(perfil.rol.codigo)
   // En la OT de una cotización, Administración lleva la ficha de taller y ve

@@ -14223,6 +14223,7 @@ export type Database = {
           marca: string | null
           modelo: string | null
           abierta_en_taller: boolean | null
+          creado_en: string | null
         }
         Relationships: []
       }
@@ -17792,6 +17793,20 @@ export type Database = {
           gerente_general_cargo: string | null
         }[]
       }
+      datos_de_ordenes_para_diseno: {
+        Args: {
+          p_ordenes: string[] | null
+        }
+        Returns: {
+          orden_id: string | null
+          cliente: string | null
+          placa: string | null
+          codigo_interno: string | null
+          numero_chasis: string | null
+          marca: string | null
+          modelo: string | null
+        }[]
+      }
       datos_de_recojo: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -20042,6 +20057,14 @@ export type Database = {
           p_cotizacion: string | null
         }
         Returns: Json
+      }
+      ordenes_que_busca_diseno: {
+        Args: {
+          p_expresiones: string[] | null
+        }
+        Returns: {
+          orden_id: string | null
+        }[]
       }
       ordenes_que_salieron_de_la_cotizacion: {
         Args: {

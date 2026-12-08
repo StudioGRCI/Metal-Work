@@ -11,6 +11,11 @@
 --   * El supervisor de Diseño sigue cargándola. Ventas y Almacén no.
 --   * La evaluación guarda el nombre que se escribe como evaluador, lo corrige
 --     mientras es borrador, y enviada ya no cambia; sin escribirlo, el de la cuenta.
+--
+-- Desde la migración 20261207500000 (observaciones de los colaboradores de
+-- Diseño, 2026-12-07) el colaborador ya no carga la lista: la carga el jefe de
+-- Diseño. Este check prueba que la base se lo rechaza y que el supervisor
+-- sigue cargándola; lo del colaborador está además en el check 552.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -33,13 +38,13 @@ select test.afirmar(
                  and not exists (select 1 from public.roles_permisos rp where rp.rol_id = r.id and rp.permiso_codigo = 'diseno.materiales')),
   'todo rol que cargaba la lista con diseno.codigos tiene diseno.materiales');
 select test.afirmar(
-  exists (select 1 from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
-           where r.codigo = 'DISENO_COLABORADOR' and rp.permiso_codigo = 'diseno.materiales')
+  not exists (select 1 from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
+               where r.codigo = 'DISENO_COLABORADOR' and rp.permiso_codigo = 'diseno.materiales')
   and exists (select 1 from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
                where r.codigo = 'DISENO_COLABORADOR' and rp.permiso_codigo = 'diseno.ver_materiales')
   and not exists (select 1 from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
                    where r.codigo = 'DISENO_COLABORADOR' and rp.permiso_codigo in ('diseno.codigos', 'diseno.planos', 'diseno.ver_dxf')),
-  'el colaborador carga la lista y lee el catálogo, pero no tiene planos, DXF ni etapas');
+  'el colaborador lee el catálogo, pero no carga la lista ni tiene planos, DXF ni etapas');
 select test.afirmar(
   (select count(*) = 0 from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
     where rp.permiso_codigo = 'diseno.materiales' and r.codigo in ('VENDEDOR', 'ALMACENERO', 'GERENTE', 'ADMINISTRACION')),
@@ -57,38 +62,22 @@ set local role authenticated;
 select test.como_usuario(:'diseno_id');
 select public.registrar_plano_codigo(:'plano_id', :'rev_id', 'PLA_540_26', '540', 'Plano de prueba', :'area_id', null, 'plano540.pdf', 10);
 
--- El colaborador: agrega, corrige, quita y lee.
+-- El colaborador ya no carga la lista ni la lee (migración 20261207500000).
 select test.como_usuario(:'colab_id');
-select test.afirmar(public.puede_ver_codigos_de_diseno(), 'el colaborador lee lo que Diseño carga por código');
-select public.guardar_material_codigo(null, 'PLA_540_26', current_setting('prueba.material')::uuid, 12, null, 'Desde el diseño') as linea_id \gset
-select set_config('prueba.linea', :'linea_id', true);
-select test.afirmar(
-  (select cantidad = 12 and creado_por = public.usuario_actual() from public.codigo_materiales where id = current_setting('prueba.linea')::uuid),
-  'el colaborador agrega una línea a la lista del código y queda con su nombre');
-select public.guardar_material_codigo(current_setting('prueba.linea')::uuid, null, current_setting('prueba.material')::uuid, 15, null, 'Corregida');
-select test.afirmar(
-  (select cantidad = 15 and observacion = 'Corregida' from public.codigo_materiales where id = current_setting('prueba.linea')::uuid),
-  'el colaborador corrige la línea');
-select test.afirmar(
-  (select count(*) >= 1 from public.codigo_interno_materiales_comparados('PLA_540_26')),
-  'el colaborador lee la lista contra lo comprado y lo salido');
+select test.afirmar(not public.puede_ver_codigos_de_diseno(), 'el colaborador no lee lo que Diseño carga por código');
+select test.debe_fallar(
+  $$select public.guardar_material_codigo(null, 'PLA_540_26', current_setting('prueba.material')::uuid, 12, null, 'Desde el diseño')$$,
+  'el colaborador ya no agrega líneas a la lista del código', 'permiso');
+select test.afirmar((select count(*) = 0 from public.codigo_materiales), 'ni lee la lista de materiales de un código');
+select test.afirmar((select count(*) = 0 from public.codigo_planos), 'ni la tabla de planos');
+select test.afirmar((select count(*) = 0 from public.codigo_plano_revisiones), 'ni sus revisiones, de las que cuelga el PDF del plano en Storage');
 select test.debe_fallar(
   $$select * from public.lo_que_debe_diseno(array['PLA_540_26'])$$,
   'el colaborador no lee «lo que Diseño entrega»: esa tarjeta es del supervisor', 'permiso');
--- Las lecturas que la pantalla del código le pide, cada una con su propia puerta.
-select test.afirmar(
-  exists (select 1 from public.codigos_internos_de_diseno() where codigo = 'PLA_540_26'),
-  'el colaborador lee la lista de códigos de Diseño, con el suyo');
-select test.afirmar(
-  (select count(*) = 1 from public.codigo_interno_planos('PLA_540_26') where numero = '540'),
-  'el colaborador lee el número y el nombre de los planos vigentes (para decir de cuál sale un material)');
-select test.afirmar((select count(*) = 0 from public.codigo_planos), 'pero no lee la tabla de planos');
-select test.afirmar((select count(*) = 0 from public.codigo_plano_revisiones), 'ni sus revisiones, de las que cuelga el PDF del plano en Storage');
 select test.afirmar(
   (select count(*) = 0 from storage.objects where bucket_id = 'planos-codigo' and name like :'plano_id' || '/%'),
   'ni el PDF del plano en Storage');
 select test.afirmar(not public.puede_ver_dxf(), 'el colaborador no ve los DXF');
--- Lo que no es suyo sigue cerrado.
 select test.debe_fallar(
   $$select public.registrar_plano_codigo(gen_random_uuid(), gen_random_uuid(), 'PLA_540_26', '1', 'Plano', gen_random_uuid(), null, 'plano.pdf', null)$$,
   'el colaborador no sube planos', 'permiso');
@@ -98,15 +87,16 @@ select test.debe_fallar(
 select test.debe_fallar(
   $$select public.guardar_etapa_codigo(null, 'PLA_540_26', 'Etapa de prueba', null, null, null, null::text)$$,
   'el colaborador no arma etapas');
-select public.quitar_material_codigo(current_setting('prueba.linea')::uuid);
-select test.afirmar(
-  (select quitado_en is not null from public.codigo_materiales where id = current_setting('prueba.linea')::uuid),
-  'el colaborador quita la línea: queda en el historial, no se borra');
 
 -- El supervisor sigue cargándola.
 select test.como_usuario(:'diseno_id');
 select public.guardar_material_codigo(null, 'PLA_540_26', current_setting('prueba.otro')::uuid, 3, null, null) as linea2_id \gset
+select set_config('prueba.linea', :'linea2_id', true);
 select test.afirmar((select cantidad = 3 from public.codigo_materiales where id = :'linea2_id'), 'el supervisor de Diseño sigue cargando la lista');
+select public.guardar_material_codigo(current_setting('prueba.linea')::uuid, null, current_setting('prueba.otro')::uuid, 4, null, 'Corregida');
+select test.afirmar(
+  (select cantidad = 4 and observacion = 'Corregida' from public.codigo_materiales where id = current_setting('prueba.linea')::uuid),
+  'y la corrige');
 
 -- Quien no es de Diseño ni la carga ni la lee.
 select test.como_usuario(:'ventas_id');

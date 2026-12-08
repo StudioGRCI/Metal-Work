@@ -5,7 +5,7 @@ import { ESTADO_ETAPA, ESTADO_OT, TIPO_EVENTO_BITACORA, TIPO_TRABAJO, definir } 
 import { puesto } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 import type { Enums, Vistas } from '@/types/database'
-import { filtrosDeBusqueda } from '@/lib/dominio/busqueda'
+import { expresionSinTildes, filtrosDeBusqueda, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { paginaQueExiste } from '@/lib/dominio/paginas'
 
 export type ResumenOrden = Vistas<'ot_resumen'>
@@ -123,8 +123,12 @@ export async function listarOrdenes(filtros: FiltrosOrdenes) {
   // Por número de OT, cliente, placa, código interno o descripción del trabajo.
   for (const filtro of filtrosDeBusqueda(['numero', 'cliente', 'placa', 'codigo_interno', 'descripcion'], filtros.busqueda)) consulta = consulta.or(filtro)
 
+  // En el orden en que se cargaron, la última primero (observación de los
+  // colaboradores de Diseño, 2026-12-07): dentro del día, por la hora de carga y
+  // no por el número, que no siempre es el de ingreso (migración 20261207500000).
   const { data, error, count } = await consulta
     .order('fecha_registro', { ascending: false })
+    .order('creado_en', { ascending: false })
     .order('numero', { ascending: false })
     .range(desde, desde + ORDENES_POR_PAGINA - 1)
 
@@ -139,6 +143,67 @@ export async function listarOrdenes(filtros: FiltrosOrdenes) {
     pagina,
     paginas: Math.max(1, Math.ceil((count ?? 0) / ORDENES_POR_PAGINA)),
   }
+}
+
+/** Lo que la lista de OT muestra del cliente y la unidad a quien no los lee. */
+export type DatosDeOrdenParaDiseno = {
+  cliente: string | null
+  placa: string | null
+  codigo_interno: string | null
+  numero_chasis: string | null
+  marca: string | null
+  modelo: string | null
+}
+
+/**
+ * El cliente (solo la razón social) y el nombre de la unidad de cada OT, para
+ * quien prepara el informe semanal de Diseño: no tiene `clientes.ver` y los
+ * anota en su informe (`datos_de_ordenes_para_diseno`, migración
+ * 20261207500000). `null` si no se pudo leer: la página lo dice.
+ */
+export async function datosParaElInformeDeDiseno(ordenes: string[]): Promise<Map<string, DatosDeOrdenParaDiseno> | null> {
+  if (ordenes.length === 0) return new Map()
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('datos_de_ordenes_para_diseno', { p_ordenes: ordenes })
+  if (error) {
+    console.error(`No se pudo leer el cliente y la unidad de las órdenes: ${error.message}`)
+    return null
+  }
+  const datos = new Map<string, DatosDeOrdenParaDiseno>()
+  for (const f of data ?? []) {
+    if (!f.orden_id) continue
+    datos.set(f.orden_id, {
+      cliente: f.cliente,
+      placa: f.placa,
+      codigo_interno: f.codigo_interno,
+      numero_chasis: f.numero_chasis,
+      marca: f.marca,
+      modelo: f.modelo,
+    })
+  }
+  return datos
+}
+
+/** Cuántas OT devuelve como mucho la búsqueda de Diseño: sus id viajan en la dirección. */
+export const TOPE_BUSQUEDA_DE_DISENO = 100
+
+/**
+ * Las OT que coinciden con lo que busca quien prepara el informe de Diseño,
+ * también por cliente, placa o código, que `ot_resumen` le da vacíos
+ * (`ordenes_que_busca_diseno`, migración 20261207500000). Las mismas
+ * expresiones que arma la lista, una por palabra. `null` si no se pudo
+ * buscar: la página lo dice y conserva la búsqueda para corregirla.
+ */
+export async function ordenesQueBuscaDiseno(texto: string): Promise<string[] | null> {
+  const expresiones = palabrasDeBusqueda(texto).map(expresionSinTildes)
+  if (expresiones.length === 0) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ordenes_que_busca_diseno', { p_expresiones: expresiones })
+  if (error) {
+    console.error(`No se pudo buscar en las órdenes: ${error.message}`)
+    return null
+  }
+  return (data ?? []).map((f) => f.orden_id).filter((id): id is string => Boolean(id))
 }
 
 /**

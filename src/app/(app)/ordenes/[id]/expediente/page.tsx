@@ -20,7 +20,7 @@ import { expedienteDeOrden, type Expediente, type LineaCosto, type PresupuestoEx
 import { observacionesDeOrden } from '@/lib/datos/observaciones'
 import { obtenerOrden, timelineDeOrden } from '@/lib/datos/ordenes'
 import { pendientesDeOrden } from '@/lib/datos/pendientes-ot'
-import { seccionesDeOrden } from '@/lib/dominio/acceso-orden'
+import { seccionesDeOrden, soloVeLaOrdenEnPapel } from '@/lib/dominio/acceso-orden'
 import {
   ESTADO_ETAPA,
   REVISION,
@@ -84,7 +84,8 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
   const { id } = await params
   if (!esUuid(id)) notFound()
   const secciones = seccionesDeOrden(perfil)
-  if (!secciones.includes('expediente')) redirect('/sin-permiso')
+  // El colaborador de Diseño solo abre la orden en papel: un enlace viejo lo lleva a ella.
+  if (!secciones.includes('expediente')) redirect(soloVeLaOrdenEnPapel(perfil) ? `/ordenes/${id}` : '/sin-permiso')
 
   const verCosteo = puede(perfil, 'costos.ver')
   // El margen se arma con el precio de venta: lo ve quien ve el costo y además

@@ -213,7 +213,6 @@ test('cada puesto de un área de la planta con menú propio ve lo que Calidad le
   for (const [puesto, permisos] of [
     ['SUPERVISOR', ['reporte_diario.ver']],
     ['DISENO', ['diseno.codigos']],
-    ['DISENO_COLABORADOR', ['diseno.informe_semanal']],
     ['ALMACENERO', ['almacen.ver']],
   ]) {
     const menu = menuDe(permisos, false, puesto)
@@ -221,7 +220,8 @@ test('cada puesto de un área de la planta con menú propio ve lo que Calidad le
     assert.ok(menu.flatMap((g) => g.items).some((i) => i.titulo === 'Observaciones de calidad'), puesto)
     assert.ok(rutasDeTrabajo(permisos, false, puesto).has('/calidad'), `${puesto}: su globo cuenta lo que espera por el área`)
   }
-  for (const puesto of ['TESORERIA', 'CONTABILIDAD', 'COMPRADOR', 'VENDEDOR']) {
+  // El colaborador de Diseño, tampoco: su menú es solo su trabajo (2026-12-07).
+  for (const puesto of ['TESORERIA', 'CONTABILIDAD', 'COMPRADOR', 'VENDEDOR', 'DISENO_COLABORADOR']) {
     assert.ok(!rutas(menuDe([], false, puesto)).includes('/calidad'), puesto)
   }
 })
@@ -277,15 +277,18 @@ test('el gasto operativo: Gerencia y Administración ven todas las áreas, el su
   }
 })
 
-test('el colaborador de Diseño carga la lista de materiales y consulta el catálogo; sin esos permisos no salen', () => {
-  const propios = ['diseno.informe_semanal', 'ordenes.listar', 'ordenes.ver', 'requerimientos.ver', 'almacen.stock']
-  const con = menuDe([...propios, 'diseno.materiales', 'diseno.ver_materiales'], false, 'DISENO_COLABORADOR')
-  assert.deepEqual(rutas(con).filter((r) => r === '/diseno/materiales' || r === '/materiales'), ['/diseno/materiales', '/materiales'])
-  assert.ok(con.find((g) => g.items.some((i) => i.ruta === '/materiales'))?.consulta, 'el catálogo, solo para consultar')
-  // Planos, etapas y DXF siguen siendo del supervisor.
-  for (const r of ['/diseno/planos', '/diseno/etapas', '/diseno/dxf']) assert.ok(!rutas(con).includes(r), r)
-  const sin = rutas(menuDe(propios, false, 'DISENO_COLABORADOR'))
-  assert.ok(!sin.includes('/diseno/materiales') && !sin.includes('/materiales'))
+test('el colaborador de Diseño ve solo su informe, las OT, sus requerimientos y el catálogo en consulta', () => {
+  // Observaciones de los colaboradores de Diseño, lámina 1 (migración 20261207500000).
+  const propios = ['diseno.preparar_informe', 'diseno.subir_pdf', 'ordenes.listar', 'ordenes.ver', 'requerimientos.emitir', 'requerimientos.ver', 'diseno.ver_materiales']
+  const menu = menuDe(propios, false, 'DISENO_COLABORADOR')
+  assert.deepEqual(
+    menu.filter((g) => g.titulo !== 'Reportar').map((g) => [g.titulo, g.items.map((i) => i.ruta)]),
+    [['Principal', ['/']], ['Diseño e Ingeniería', ['/diseno/informe-semanal', '/ordenes', '/requerimientos']], ['Consultas', ['/materiales']]],
+  )
+  assert.ok(menu.find((g) => g.items.some((i) => i.ruta === '/materiales'))?.consulta, 'el catálogo, solo para consultar')
+  // Aunque la base le devolviera el permiso, Gestión de materiales y el stock no salen en su menú.
+  const conMas = rutas(menuDe([...propios, 'diseno.materiales', 'almacen.stock'], false, 'DISENO_COLABORADOR'))
+  for (const r of ['/diseno/materiales', '/almacen/stock', '/calidad', '/diseno/planos', '/diseno/etapas', '/diseno/dxf']) assert.ok(!conMas.includes(r), r)
   // El supervisor sigue entrando a su Gestión de materiales con `diseno.codigos`.
   assert.ok(rutas(menuDe(['diseno.codigos', 'diseno.planos'], false, 'DISENO')).includes('/diseno/materiales'))
 })
