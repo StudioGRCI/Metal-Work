@@ -1220,7 +1220,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   // «solo debe tener Informe semanal de Diseño, Órdenes de trabajo,
   // Requerimientos y Materiales»): sin Observaciones de calidad, Gestión de
   // materiales (la carga el jefe de Diseño) ni Stock en almacén (migración
-  // 20261207100000). El catálogo, en consulta.
+  // 20261207500000). El catálogo, en consulta.
   DISENO_COLABORADOR: {
     grupos: [
       { titulo: 'Diseño e Ingeniería', rutas: ['/diseno/informe-semanal', '/ordenes', '/requerimientos'] },

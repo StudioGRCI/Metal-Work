@@ -1,5 +1,5 @@
 /**
- * Clic real sobre la migración 20261207100000: el colaborador de Diseño ve
+ * Clic real sobre la migración 20261207500000: el colaborador de Diseño ve
  * solo su trabajo (observaciones de los colaboradores de Diseño, 2026-12-07).
  * Con la cuenta del colaborador, nunca ADMIN:
  *

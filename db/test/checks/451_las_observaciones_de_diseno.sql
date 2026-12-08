@@ -74,7 +74,7 @@ alter table storage.objects enable row level security;
 grant select, insert, delete on storage.objects to authenticated;
 
 -- ============================================ 1. El colaborador pide material y no sube planos
--- Desde la migración 20261207100000 ya no mira el stock: el material y su
+-- Desde la migración 20261207500000 ya no mira el stock: el material y su
 -- trayecto son de Requerimientos, Almacén y Logística.
 select test.afirmar(
   (select count(*) from public.roles_permisos rp join public.roles r on r.id = rp.rol_id

@@ -12,7 +12,7 @@
 --   * La evaluación guarda el nombre que se escribe como evaluador, lo corrige
 --     mientras es borrador, y enviada ya no cambia; sin escribirlo, el de la cuenta.
 --
--- Desde la migración 20261207100000 (observaciones de los colaboradores de
+-- Desde la migración 20261207500000 (observaciones de los colaboradores de
 -- Diseño, 2026-12-07) el colaborador ya no carga la lista: la carga el jefe de
 -- Diseño. Este check prueba que la base se lo rechaza y que el supervisor
 -- sigue cargándola; lo del colaborador está además en el check 552.
@@ -62,7 +62,7 @@ set local role authenticated;
 select test.como_usuario(:'diseno_id');
 select public.registrar_plano_codigo(:'plano_id', :'rev_id', 'PLA_540_26', '540', 'Plano de prueba', :'area_id', null, 'plano540.pdf', 10);
 
--- El colaborador ya no carga la lista ni la lee (migración 20261207100000).
+-- El colaborador ya no carga la lista ni la lee (migración 20261207500000).
 select test.como_usuario(:'colab_id');
 select test.afirmar(not public.puede_ver_codigos_de_diseno(), 'el colaborador no lee lo que Diseño carga por código');
 select test.debe_fallar(

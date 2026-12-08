@@ -1,4 +1,4 @@
--- El colaborador de Diseño ve solo su trabajo (migración 20261207100000,
+-- El colaborador de Diseño ve solo su trabajo (migración 20261207500000,
 -- observaciones de los colaboradores de Diseño del 2026-12-07).
 --
 --   1. Ya no tiene Gestión de materiales (`diseno.materiales`) ni el stock de

@@ -90,7 +90,7 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
   const veSuTrabajo = perfil.permisos.includes('diseno.preparar_informe')
   // Sin `clientes.ver`, `ot_resumen` le da vacíos el cliente y la unidad, y
   // buscar «TRANSPORTES ANDINOS» decía «Ninguna orden coincide» con la OT a la
-  // vista: busca en la base por su función (migración 20261207100000).
+  // vista: busca en la base por su función (migración 20261207500000).
   const buscaComoDiseno = veSuTrabajo && !puede(perfil, 'clientes.ver') && palabrasDeBusqueda(filtros.busqueda).length > 0
   const hallados = buscaComoDiseno ? await ordenesQueBuscaDiseno(filtros.busqueda ?? '') : undefined
   // Si la búsqueda no se pudo hacer, la lista sale vacía y lo dice: con todas

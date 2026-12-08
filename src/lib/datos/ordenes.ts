@@ -125,7 +125,7 @@ export async function listarOrdenes(filtros: FiltrosOrdenes) {
 
   // En el orden en que se cargaron, la última primero (observación de los
   // colaboradores de Diseño, 2026-12-07): dentro del día, por la hora de carga y
-  // no por el número, que no siempre es el de ingreso (migración 20261207100000).
+  // no por el número, que no siempre es el de ingreso (migración 20261207500000).
   const { data, error, count } = await consulta
     .order('fecha_registro', { ascending: false })
     .order('creado_en', { ascending: false })
@@ -159,7 +159,7 @@ export type DatosDeOrdenParaDiseno = {
  * El cliente (solo la razón social) y el nombre de la unidad de cada OT, para
  * quien prepara el informe semanal de Diseño: no tiene `clientes.ver` y los
  * anota en su informe (`datos_de_ordenes_para_diseno`, migración
- * 20261207100000). `null` si no se pudo leer: la página lo dice.
+ * 20261207500000). `null` si no se pudo leer: la página lo dice.
  */
 export async function datosParaElInformeDeDiseno(ordenes: string[]): Promise<Map<string, DatosDeOrdenParaDiseno> | null> {
   if (ordenes.length === 0) return new Map()
@@ -190,7 +190,7 @@ export const TOPE_BUSQUEDA_DE_DISENO = 100
 /**
  * Las OT que coinciden con lo que busca quien prepara el informe de Diseño,
  * también por cliente, placa o código, que `ot_resumen` le da vacíos
- * (`ordenes_que_busca_diseno`, migración 20261207100000). Las mismas
+ * (`ordenes_que_busca_diseno`, migración 20261207500000). Las mismas
  * expresiones que arma la lista, una por palabra. `null` si no se pudo
  * buscar: la página lo dice y conserva la búsqueda para corregirla.
  */

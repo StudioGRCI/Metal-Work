@@ -278,7 +278,7 @@ test('el gasto operativo: Gerencia y Administración ven todas las áreas, el su
 })
 
 test('el colaborador de Diseño ve solo su informe, las OT, sus requerimientos y el catálogo en consulta', () => {
-  // Observaciones de los colaboradores de Diseño, lámina 1 (migración 20261207100000).
+  // Observaciones de los colaboradores de Diseño, lámina 1 (migración 20261207500000).
   const propios = ['diseno.preparar_informe', 'diseno.subir_pdf', 'ordenes.listar', 'ordenes.ver', 'requerimientos.emitir', 'requerimientos.ver', 'diseno.ver_materiales']
   const menu = menuDe(propios, false, 'DISENO_COLABORADOR')
   assert.deepEqual(
