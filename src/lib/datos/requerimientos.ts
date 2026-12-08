@@ -178,6 +178,8 @@ export async function cargarRequerimientos(
     codigo?: string
     /** Solo los que registró esta cuenta: lo que espera el sustento del colaborador de Diseño. */
     creadoPor?: string
+    /** Sin los entregados ni los anulados: lo que todavía puede esperar algo. */
+    vivos?: boolean
     /** Con PLANTA: true, solo el gasto operativo del área; false, solo los de antes de esa opción. */
     paraElArea?: boolean
     conEntregado?: boolean
@@ -199,6 +201,7 @@ export async function cargarRequerimientos(
   if (opciones.area) consulta = consulta.eq('area_id', opciones.area)
   if (opciones.codigo) consulta = consulta.eq('codigo_interno', opciones.codigo)
   if (opciones.creadoPor) consulta = consulta.eq('creado_por', opciones.creadoPor)
+  if (opciones.vivos) consulta = consulta.not('estado', 'in', '("ENTREGADO","ANULADO")')
   if (opciones.paraElArea !== undefined) consulta = consulta.eq('para_el_area', opciones.paraElArea)
   if (opciones.necesitadoDesde) consulta = consulta.gte('fecha_requerida', opciones.necesitadoDesde)
   if (opciones.necesitadoHasta) consulta = consulta.lte('fecha_requerida', opciones.necesitadoHasta)
@@ -466,6 +469,8 @@ export async function insumosPedidosDelCodigo(codigo: string): Promise<InsumoPed
           'id, numero, creado_en, lineas:requerimiento_lineas(id, item, descripcion, cantidad, material:materiales(codigo, especificacion_tecnica), unidad:unidades_medida(codigo), categoria:categorias_material(nombre))',
         )
         .eq('codigo_interno', codigo)
+        // Lo de la OT: el RQ de Administración con ese código no es material de la unidad.
+        .eq('tipo', 'OPERACION')
         .neq('estado', 'ANULADO'),
     ['creado_en.desc', 'id'],
   )

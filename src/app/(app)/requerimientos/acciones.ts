@@ -134,6 +134,12 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   // El del área (gasto operativo) va con PLANTA y la base lo marca: lo que sale
   // del almacén para él va a PLANTA, no a una unidad ni a una OT.
   const paraElArea = tipo.data === 'OPERACION' && dato(formulario, 'para') === 'AREA'
+  // El colaborador de Diseño pide el material de una OT, por su código: ni el
+  // gasto del área ni otra cosa (segunda auditoría de la entrega 2). La pantalla
+  // ya no se lo ofrece; esto cierra la acción si se la llama a mano.
+  if (pideMaterialPorOt(perfil) && (paraElArea || tipo.data !== 'OPERACION')) {
+    return { ok: false, error: 'Tú pides el material de una OT: ábrela en Requerimientos y usa «Añadir requerimiento».' }
+  }
   if (paraElArea && cabecera.data.codigo_interno !== CODIGO_DEL_GASTO_OPERATIVO) {
     return { ok: false, error: 'Lo que es para el área va con PLANTA: vuelve a abrir el formulario.' }
   }
@@ -185,7 +191,7 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
       ok: true,
       mensaje: `Requerimiento ${numero} registrado. ${cuales} del metrado de Diseño: escribe por qué ${
         // El colaborador de Diseño no ve la tarjeta: sustenta en el aviso de arriba de la OT.
-        pideMaterialPorOt(perfil) ? 'con «Escribir el sustento», en el aviso de arriba de esta OT' : 'en su tarjeta, con «Escribir el sustento»'
+        pideMaterialPorOt(perfil) ? 'con «Escribir el sustento», en el aviso «se pasa del metrado» de esta OT' : 'en su tarjeta, con «Escribir el sustento»'
       }. ${
         esPedido
           ? 'Requerimientos valida el pedido y autoriza lo que se pasa, y Almacén lo revisa después.'

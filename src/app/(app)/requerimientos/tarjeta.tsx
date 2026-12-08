@@ -962,7 +962,7 @@ export function FrenoDelMetrado({
         </p>
         <p className="text-xs text-texto">
           {sinSustento.length > 0
-            ? `${rechazados.length > 0 ? `${autoriza ? 'No autorizaste' : 'Requerimientos no autorizó'} ${rechazados.length === 1 ? 'el' : 'los'} ${items(rechazados)}: ${sustenta ? (corrige ? 'corrige la cantidad o sustenta otra vez' : 'sustenta otra vez o, si la cantidad era otra, añade otro requerimiento') : 'quien lo registró corrige la cantidad o lo sustenta otra vez'}. ` : ''}${
+            ? `${rechazados.length > 0 ? `${autoriza ? 'No autorizaste' : 'Requerimientos no autorizó'} ${rechazados.length === 1 ? 'el' : 'los'} ${items(rechazados)}: ${sustenta ? (corrige ? 'corrige la cantidad o sustenta otra vez' : 'sustenta otra vez o, si la cantidad era otra, añade otro requerimiento') : 'quien lo registró lo sustenta otra vez, o se corrige la cantidad'}. ` : ''}${
                 esperan.length > 0
                   ? `${esperan.length === 1 ? 'El insumo' : 'Los insumos'} ${items(esperan)} ya ${esperan.length === 1 ? 'tiene' : 'tienen'} su sustento y ${esperan.length === 1 ? 'espera' : 'esperan'} ${autoriza ? 'tu visto' : 'el visto de Requerimientos'}. `
                   : ''

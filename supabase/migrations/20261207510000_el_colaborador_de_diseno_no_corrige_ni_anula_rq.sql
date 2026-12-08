@@ -26,7 +26,7 @@ do $$
 declare
   v_huella text;
 begin
-  select md5(p.prosrc) into v_huella
+  select md5(replace(p.prosrc, E'\r', '')) into v_huella
     from pg_proc p where p.oid = to_regprocedure('public.fn_el_colaborador_solo_toca_sus_rq()');
   if v_huella is distinct from 'ccfb76dde866d88e57ef9ddd6a7fa61b'
      and v_huella is distinct from '8231d5a32ab4bbc3ca63bcbd315302b3' then
@@ -69,7 +69,7 @@ $function$;
 revoke all on function public.fn_el_colaborador_solo_toca_sus_rq() from public, anon, authenticated;
 
 -- El aviso «No autorizado» al colaborador -------------------------------------
--- `autorizar_insumos` (migración 20261120400000, sin cambios desde entonces) le
+-- `autorizar_insumos` (la de la migración 20261203400000, que la reescribió) le
 -- decía a quien pidió «Corrige la cantidad o el material con su justificante,
 -- o anula el requerimiento». El colaborador ya no puede: se le dice qué sí.
 -- Se cambia solo esa frase, sobre la función que conoce el repositorio.
@@ -85,7 +85,7 @@ declare
                        then ' Sustenta otra vez o, si la cantidad era otra, añade otro requerimiento.'
                      else ' Corrige la cantidad o el material con su justificante, o anula el requerimiento.' end$t$;
 begin
-  select md5(p.prosrc), pg_get_functiondef(p.oid) into v_huella, v_def from pg_proc p where p.oid = v_oid;
+  select md5(replace(p.prosrc, E'\r', '')), pg_get_functiondef(p.oid) into v_huella, v_def from pg_proc p where p.oid = v_oid;
   if position(v_nuevo in v_def) > 0 then
     return; -- ya está
   end if;

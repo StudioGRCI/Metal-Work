@@ -25,7 +25,6 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
-import { escribirCodigo } from './campo-codigo.mjs'
 import { AVISO_RQ, REGISTRAR_RQ } from './pedido-de-area.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'

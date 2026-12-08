@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -7,13 +8,15 @@ import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { DetalleEnTelefono, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
-import { metradoDeRequerimientos } from '@/lib/datos/metrado-rq'
+import { metradoDeRequerimientos, type MetradoDelInsumo } from '@/lib/datos/metrado-rq'
 import { ORDENES_POR_PAGINA, ordenParaDiseno, ordenesParaDiseno } from '@/lib/datos/ordenes'
 import { cargarRequerimientos, catalogosDelRequerimiento, insumosPedidosDelCodigo } from '@/lib/datos/requerimientos'
 import { estadoDeOrden } from '@/lib/dominio/estados'
-import { esperaSuSustento } from '@/lib/dominio/metrado-rq'
+import { esperaSuSustento, frenaElRq } from '@/lib/dominio/metrado-rq'
 import { nombreDeUnidadOCodigo } from '@/lib/dominio/unidades'
 import { cantidad, fecha, fechaHora, numero } from '@/lib/format'
+
+import { IrALaConsulta } from '@/app/(app)/almacen/kardex/ir-a-la-consulta'
 
 import { NuevoRequerimiento } from './formulario'
 import { FrenoDelMetrado } from './tarjeta'
@@ -45,18 +48,20 @@ function unidadDe(o: Unidad & { unidad_id: string | null }): Unidad | null {
 }
 
 /**
- * Los requerimientos que registró el colaborador y esperan su sustento: algún
- * insumo se pasa del metrado de Diseño de su código, o Requerimientos no lo
- * autorizó. Van arriba de la lista de OT (todos) y de cada OT (los de su
- * código), con «Escribir el sustento»: el aviso «se pasa del metrado» lleva a
- * Requerimientos, y sin esto el colaborador no encontraba dónde escribirlo.
+ * Lo que el colaborador sustenta: los requerimientos que registró con algún
+ * insumo que se pasa del metrado de Diseño de su código. Van arriba de la
+ * lista de OT (todos) y de cada OT (los de su código): el aviso «se pasa del
+ * metrado» lleva a Requerimientos, y sin esto no encontraba dónde escribirlo.
+ * El que ya sustentó sigue aquí, en ámbar, mientras espera el visto: puede
+ * corregir lo que escribió, y el «Sustento guardado» de su ventana no se va
+ * con la tarjeta (segunda auditoría de la entrega 2).
  */
-async function EsperanTuSustento({ usuarioId, codigo }: { usuarioId: string; codigo?: string }) {
-  const leidos = await cargarRequerimientos({ creadoPor: usuarioId, codigo })
+async function LoQueSustentas({ usuarioId, codigo }: { usuarioId: string; codigo?: string }) {
+  const leidos = await cargarRequerimientos({ creadoPor: usuarioId, codigo, vivos: true })
     .then(async (rqs) => {
-      const vivos = rqs.filter((r) => r.estado !== 'ENTREGADO' && r.estado !== 'ANULADO')
-      const metrado = vivos.length > 0 ? await metradoDeRequerimientos(vivos.map((r) => r.id)) : new Map()
-      return { rqs: vivos.filter((r) => esperaSuSustento(r, metrado)), metrado }
+      const metrado = rqs.length > 0 ? await metradoDeRequerimientos(rqs.map((r) => r.id)) : new Map<string, MetradoDelInsumo>()
+      const frenados = rqs.filter((r) => r.lineas.some((l) => frenaElRq(metrado.get(l.id)?.estado)))
+      return { frenados, faltan: frenados.filter((r) => esperaSuSustento(r, metrado)).length, metrado }
     })
     .catch((e: unknown) => {
       console.error('Requerimientos por OT: no se pudo leer lo que espera el sustento.', e)
@@ -69,20 +74,31 @@ async function EsperanTuSustento({ usuarioId, codigo }: { usuarioId: string; cod
       </p>
     )
   }
-  const { rqs, metrado } = leidos
-  if (rqs.length === 0) return null
+  const { frenados, faltan, metrado } = leidos
+  if (frenados.length === 0) return null
+  const enVisto = frenados.length - faltan
   return (
-    <section aria-labelledby="esperan-tu-sustento" className="space-y-3" data-esperan-sustento>
-      <h2 id="esperan-tu-sustento" className="text-sm font-semibold text-texto">
-        {rqs.length === 1 ? 'Un requerimiento tuyo espera el sustento' : `${numero(rqs.length, 0)} requerimientos tuyos esperan el sustento`}
+    <section aria-labelledby="lo-que-sustentas" className="space-y-3" data-esperan-sustento={faltan}>
+      <h2 id="lo-que-sustentas" className="text-sm font-semibold text-texto">
+        {[
+          faltan > 0 ? (faltan === 1 ? 'Un requerimiento tuyo espera tu sustento' : `${numero(faltan, 0)} requerimientos tuyos esperan tu sustento`) : null,
+          enVisto > 0 ? (enVisto === 1 ? `${faltan > 0 ? 'otro' : 'Uno tuyo'} ya sustentado espera el visto de Requerimientos` : `${numero(enVisto, 0)} ya sustentados esperan el visto de Requerimientos`) : null,
+        ]
+          .filter(Boolean)
+          .join(', y ')}
       </h2>
-      {rqs.map((r) => (
-        <Tarjeta key={r.id} className="overflow-hidden" data-rq-sustento={r.numero}>
+      {frenados.map((r) => (
+        <Tarjeta key={r.id} className="overflow-hidden" data-rq-sustento={r.numero} data-espera={esperaSuSustento(r, metrado) ? 'sustento' : 'visto'}>
           <div className="space-y-1 px-4 pt-4 pb-3">
             <p className="text-sm text-texto">
               <span className="tabular font-semibold">{r.numero}</span>
-              {' · '}
-              <span className="font-mono">{r.codigo_interno}</span>
+              {/* Dentro de una OT el código ya va en la cabecera. */}
+              {!codigo && (
+                <>
+                  {' · '}
+                  <span className="font-mono">{r.codigo_interno}</span>
+                </>
+              )}
             </p>
             <p className="text-sm break-words text-texto-suave">{r.justificacion}</p>
             <p className="text-xs text-texto-tenue">Registrado {fechaHora(r.creado_en)}</p>
@@ -102,14 +118,24 @@ export async function OrdenesParaPedir({ busqueda, pagina, usuarioId }: { busque
       <EncabezadoPagina
         titulo="Requerimientos"
         descripcion={
-          `${numero(lista.total, 0)} ${lista.total === 1 ? 'orden' : 'órdenes'}${busqueda ? ' con esa búsqueda' : ''}, la última que ingresó primero` +
+          (lista.total === 0
+            ? busqueda
+              ? 'Ninguna orden con esa búsqueda'
+              : 'Todavía no hay órdenes'
+            : `${numero(lista.total, 0)} ${lista.total === 1 ? 'orden' : 'órdenes'}${busqueda ? ' con esa búsqueda' : ''}, la última que ingresó primero`) +
           (lista.topeAlcanzado ? '. La búsqueda trae solo las 100 últimas: escribe algo más para encontrar una anterior.' : '')
         }
         ayuda={AYUDA}
       />
       <div className="space-y-5">
-        <EsperanTuSustento usuarioId={usuarioId} />
-        <BuscadorSimple ruta="/requerimientos" etiqueta="Buscar la OT" marcador="Número, cliente, placa o código" />
+        <Suspense fallback={null}>
+          <LoQueSustentas usuarioId={usuarioId} />
+        </Suspense>
+        {/* En el teléfono lo que espera el sustento va arriba: al buscar o cambiar de página, la vista baja aquí. */}
+        <IrALaConsulta filtro={busqueda ?? ''} pagina={lista.pagina} />
+        <div id="consulta" className="scroll-mt-20">
+          <BuscadorSimple ruta="/requerimientos" etiqueta="Buscar la OT" marcador="Número, cliente, placa o código" />
+        </div>
         {lista.busquedaFallo && (
           <p role="alert" className="text-sm text-peligro">
             No se pudo buscar en las órdenes. Vuelve a intentarlo en un momento.
@@ -120,7 +146,7 @@ export async function OrdenesParaPedir({ busqueda, pagina, usuarioId }: { busque
             No se pudo leer el cliente y la unidad de las órdenes. Vuelve a cargar la página.
           </p>
         )}
-        <Tarjeta className="overflow-hidden">
+        <Tarjeta id="historial" className="scroll-mt-20 overflow-hidden">
           {lista.ordenes.length === 0 ? (
             <SinDatos
               enTabla={false}
@@ -232,7 +258,11 @@ export async function PedidosDeLaOt({ ordenId, usuarioId }: { ordenId: string; u
             Esta OT está anulada: ya no se le pide material.
           </p>
         )}
-        {codigo && <EsperanTuSustento usuarioId={usuarioId} codigo={codigo} />}
+        {codigo && (
+          <Suspense fallback={null}>
+            <LoQueSustentas usuarioId={usuarioId} codigo={codigo} />
+          </Suspense>
+        )}
         {!codigo && !anulada && (
           <p role="status" className="text-sm text-aviso">
             Esta OT todavía no tiene código interno: el material se pide por el código, así que aún no se le puede pedir.

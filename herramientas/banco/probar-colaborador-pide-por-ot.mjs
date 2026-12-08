@@ -9,7 +9,8 @@
  *   3. «Añadir requerimiento» abre la ventana con el código de la OT y el RQ
  *      queda en la base a su nombre, primero en la tabla.
  *   4. Lo que se pasa del metrado sale arriba de la OT con «Escribir el
- *      sustento», y el sustento queda en la base.
+ *      sustento»; el sustento queda en la base, la pantalla lo dice y el RQ
+ *      sigue arriba esperando el visto.
  *   5. Un enlace viejo (`?rq=`, `?ver=sustentar`, `?codigo=`, la atención) lo
  *      deja en su lista de OT: ni corrige, ni anula, ni ve el trayecto.
  *   6. El puesto Requerimientos sigue con su lista.
@@ -182,13 +183,17 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
   const vs = pagina.locator('[role="dialog"]')
   await vs.locator('textarea').first().fill('El plano de piso lleva refuerzos que el metrado no tenía.')
   await vs.getByRole('button', { name: 'Enviar a Requerimientos' }).click()
-  await vs.waitFor({ state: 'detached', timeout: 20000 })
-  await pagina.waitForTimeout(800)
+  // Sustentado, lo dice y sigue a la vista, en ámbar, esperando el visto (segunda auditoría).
+  const dicho = await pagina.getByText('Sustento guardado').first().innerText({ timeout: 20000 }).catch(() => '')
+  await pagina.waitForTimeout(1500)
+  comprobar(dicho !== '' && (await pagina.getByText('Sustento guardado').count()) > 0, `dice que el sustento entró, y lo sigue diciendo: «${limpio(dicho).slice(0, 90)}»`)
   const sustento = await uno(`select s.sustento from requerimiento_sustentos s join requerimiento_lineas l on l.id = s.requerimiento_linea_id
                                join requerimientos r on r.id = l.requerimiento_id where r.numero = $1 order by s.creado_en desc limit 1`, [nuevo.numero])
   comprobar(sustento?.sustento?.startsWith('El plano de piso'), `el sustento queda en la base (${nuevo.numero})`)
   await ir(pagina, `/requerimientos?ot=${conPedidos.id}`)
-  comprobar((await pagina.locator(`[data-rq-sustento="${nuevo.numero}"]`).count()) === 0, 'sustentado, el aviso se va')
+  comprobar((await pagina.locator(`[data-rq-sustento="${nuevo.numero}"][data-espera="visto"]`).count()) === 1
+    && (await pagina.locator(`[data-rq-sustento="${nuevo.numero}"]`).getByRole('button', { name: 'Corregir el sustento' }).count()) === 1,
+    'al volver, el RQ sigue arriba esperando el visto, con «Corregir el sustento»')
 
   // ----------------------------------------------------------- 5. Ni corrige ni anula, ni ve el trayecto
   // Un enlace viejo a su RQ, a «esperan tu sustento» o a la atención lo deja en su lista de OT.
@@ -217,6 +222,14 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
   const { pagina, contexto } = await entrar('colaborador', 390)
   await ir(pagina, '/requerimientos')
   comprobar((await seSale(pagina)) <= 0, 'la lista de OT no se sale en el teléfono')
+  // Con lo que espera el sustento arriba, buscar lleva la vista a la búsqueda y sus filas.
+  await pagina.getByRole('searchbox', { name: 'Buscar la OT' }).fill('ANDINOS')
+  await pagina.waitForURL(/q=/)
+  await pagina.waitForLoadState('networkidle')
+  await pagina.waitForTimeout(500)
+  const caja = await pagina.getByRole('searchbox', { name: 'Buscar la OT' }).boundingBox()
+  comprobar(caja !== null && caja.y >= 0 && caja.y < 844 * 0.5, `al buscar en el teléfono, la búsqueda queda a la vista (y = ${Math.round(caja?.y ?? -1)})`)
+  await ir(pagina, '/requerimientos')
   await pagina.screenshot({ path: `${CAPTURAS}/colaborador-rq-lista-390.png`, fullPage: true })
   await ir(pagina, `/requerimientos?ot=${conPedidos.id}`)
   comprobar((await seSale(pagina)) <= 0, 'la OT con lo pedido no se sale en el teléfono')
