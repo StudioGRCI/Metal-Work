@@ -7,7 +7,10 @@
 --      especificación del material: es la tabla de su pantalla.
 --   3. Ya registrado, no lo corrige, no lo anula ni le agrega insumos, aunque
 --      sea suyo: si algo cambió, pide otro.
---   4. La regla está puesta en las dos tablas y nadie la llama a mano.
+--   4. Lo que se pasa del metrado lo sigue sustentando, ya registrado: el
+--      sustento va a otra tabla. Si Requerimientos no lo autoriza, el aviso
+--      le dice que sustente otra vez o pida otro RQ, no que corrija o anule.
+--   5. La regla está puesta en las dos tablas y nadie la llama a mano.
 --
 -- Con la cuenta del puesto —nunca ADMIN— y `set local role authenticated`. El
 -- check es una sola transacción: para que «ya registrado» sea de verdad, el RQ
@@ -27,6 +30,13 @@ values ('CHK553-PLA', 'Plancha del check 553',
         (select id from public.unidades_medida where codigo = 'UND'),
         'LAF 3 mm, 4 x 8 pies');
 select set_config('prueba.material', (select id::text from public.materiales where codigo = 'CHK553-PLA'), true);
+-- El metrado de Diseño para ese código: 1 plancha. Pedir 4 se pasa en 3. Va
+-- cargado antes que el RQ, que más abajo se corre una hora atrás: lo pedido
+-- antes del metrado no se mide.
+insert into public.codigo_materiales (codigo_interno, material_id, cantidad, creado_por, creado_en)
+values ('CHK553_SR_O4_1_26/53', current_setting('prueba.material')::uuid, 1, :'colab_id', now() - interval '2 hours');
+select test.crear_usuario('QA553', 'Requerimientos', 'qa-553-req@demo.pe', 'REQUERIMIENTOS', :'sede_id') as req_id \gset
+select set_config('prueba.req', :'req_id', true);
 
 create or replace function pg_temp.como_colaborador() returns void language plpgsql as $$
 begin
@@ -92,7 +102,58 @@ select test.afirmar(
   'si algo cambió, pide otro RQ y entra');
 reset role;
 
--- 4. La regla, en su lugar ----------------------------------------------------
+-- 4. Sustenta lo que se pasa del metrado, ya registrado ----------------------
+select pg_temp.como_colaborador();
+set local role authenticated;
+select test.afirmar(
+  (select estado = 'SIN_SUSTENTO' from public.metrado_de_requerimientos(array[current_setting('prueba.rq')::uuid]) where item = 1),
+  'pedir 4 con 1 en el metrado espera su sustento');
+select public.sustentar_insumos(current_setting('prueba.rq')::uuid,
+  '[{"item": 1, "sustento": "El plano de piso lleva refuerzos que no estaban en el metrado"}]');
+select test.afirmar(
+  (select estado = 'POR_AUTORIZAR' from public.metrado_de_requerimientos(array[current_setting('prueba.rq')::uuid]) where item = 1),
+  'el colaborador sustenta su RQ ya registrado');
+reset role;
+-- Requerimientos no lo autoriza: el aviso no le dice «corrige o anula».
+select set_config('request.jwt.claim.sub', current_setting('prueba.req'), true);
+select set_config('request.jwt.claims', json_build_object('sub', current_setting('prueba.req'), 'role', 'authenticated')::text, true);
+set local role authenticated;
+select public.autorizar_insumos(current_setting('prueba.rq')::uuid, '{1}', false, 'No va con el plano vigente');
+reset role;
+select test.afirmar(
+  (select count(*) = 1 from public.notificaciones
+    where usuario_id = current_setting('prueba.colab')::uuid and titulo like 'No autorizado:%'
+      and cuerpo like '%Sustenta otra vez o, si la cantidad era otra, añade otro requerimiento.%'
+      and cuerpo not like '%anula el requerimiento%'),
+  'el «No autorizado» le dice que sustente otra vez o pida otro RQ');
+select pg_temp.como_colaborador();
+set local role authenticated;
+select test.afirmar(
+  (select estado = 'RECHAZADO' from public.metrado_de_requerimientos(array[current_setting('prueba.rq')::uuid]) where item = 1),
+  'el insumo no autorizado espera otro sustento');
+reset role;
+-- El check es una sola transacción: el primer sustento y su «no» van media hora
+-- atrás para que el nuevo sea el último, como en la vida real.
+set local session_replication_role = replica;
+update public.requerimiento_sustentos
+   set sustentado_en = now() - interval '30 minutes', decidido_en = now() - interval '20 minutes', creado_en = now() - interval '30 minutes'
+ where requerimiento_linea_id in (select id from public.requerimiento_lineas where requerimiento_id = current_setting('prueba.rq')::uuid);
+set local session_replication_role = origin;
+select pg_temp.como_colaborador();
+set local role authenticated;
+select public.sustentar_insumos(current_setting('prueba.rq')::uuid,
+  '[{"item": 1, "sustento": "Con el plano corregido sí lleva los refuerzos del piso"}]');
+select test.afirmar(
+  (select estado = 'POR_AUTORIZAR' from public.metrado_de_requerimientos(array[current_setting('prueba.rq')::uuid]) where item = 1),
+  'y lo sustenta otra vez');
+reset role;
+-- A quien no es colaborador, el aviso de siempre.
+select test.afirmar(
+  (select prosrc like '%Corrige la cantidad o el material con su justificante, o anula el requerimiento.%'
+     from pg_proc where oid = 'public.autorizar_insumos(uuid, smallint[], boolean, text)'::regprocedure),
+  'a los demás el «No autorizado» les sigue diciendo que corrijan o anulen');
+
+-- 5. La regla, en su lugar ----------------------------------------------------
 select test.afirmar(
   (select count(*) = 2 from pg_trigger where tgname = 'trg_el_colaborador_solo_toca_sus_rq' and tgenabled = 'O'),
   'la regla está activa en las dos tablas');

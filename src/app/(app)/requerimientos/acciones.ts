@@ -183,7 +183,10 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
     const cuales = sePasan.length === 1 ? `El insumo ${sePasan[0]} se pasa` : `Los insumos ${sePasan.slice(0, -1).join(', ')} y ${sePasan.at(-1)} se pasan`
     return {
       ok: true,
-      mensaje: `Requerimiento ${numero} registrado. ${cuales} del metrado de Diseño: escribe por qué en su tarjeta, con «Escribir el sustento». ${
+      mensaje: `Requerimiento ${numero} registrado. ${cuales} del metrado de Diseño: escribe por qué ${
+        // El colaborador de Diseño no ve la tarjeta: sustenta en el aviso de arriba de la OT.
+        pideMaterialPorOt(perfil) ? 'con «Escribir el sustento», en el aviso de arriba de esta OT' : 'en su tarjeta, con «Escribir el sustento»'
+      }. ${
         esPedido
           ? 'Requerimientos valida el pedido y autoriza lo que se pasa, y Almacén lo revisa después.'
           : puede(perfil, 'requerimientos.autorizar_metrado')
@@ -198,14 +201,14 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   return { ok: true, mensaje: `Requerimiento ${numero} registrado. Ya le llegó a Almacén para revisar el stock.` }
 }
 
+/** Lo que se le dice al colaborador de Diseño, con las mismas palabras que la base. */
+const NO_CORRIGE_NI_ANULA = 'Tú no corriges ni anulas requerimientos: si algo cambió, añade otro requerimiento. Requerimientos lo revisa al validarlo.'
+
 /**
  * Anular mientras nadie lo compra. Lo anula quien lleva su tipo, o el
  * supervisor el que registró él: la base (`anular_requerimiento` →
  * `rq_exigir_del_area`) mira el tipo, el área y quién lo registró.
  */
-/** Lo que se le dice al colaborador de Diseño, con las mismas palabras que la base. */
-const NO_CORRIGE_NI_ANULA = 'Tú no corriges ni anulas requerimientos: si algo cambió, añade otro requerimiento. Requerimientos lo revisa al validarlo.'
-
 export async function anularRequerimiento(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, ['requerimientos.emitir', 'requerimientos.administracion', 'requerimientos.area'])) {

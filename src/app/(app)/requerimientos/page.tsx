@@ -65,12 +65,19 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   const autoriza = puede(perfil, 'requerimientos.autorizar_metrado')
   // Quien lleva uno solo abre en el suyo; los demás, en todos.
   const params = await searchParams
-  // El colaborador de Diseño pide por OT: la lista de OT, o lo pedido para una.
-  // Un enlace con su RQ (`?rq=`), su código o «esperan tu sustento» sigue
-  // abriendo la lista de siempre, donde sustenta lo que se pasa del metrado.
-  if (pideMaterialPorOt(perfil) && !params.rq && !params.ver && !params.codigo && !params.plazo && !params.tipo) {
-    if (typeof params.ot === 'string' && esUuid(params.ot)) return <PedidosDeLaOt ordenId={params.ot} />
-    return <OrdenesParaPedir busqueda={typeof params.q === 'string' && params.q.trim() ? params.q.trim().slice(0, 120) : undefined} pagina={paginaPedida(params.pagina)} />
+  // El colaborador de Diseño pide por OT y no ve el trayecto del RQ: la lista de
+  // OT, o lo pedido para una. Lo que espera su sustento va arriba de las dos,
+  // con «Escribir el sustento»; un enlace viejo (`?rq=`, `?ver=sustentar`,
+  // `?codigo=`) abre la lista de OT con ese aviso.
+  if (pideMaterialPorOt(perfil)) {
+    if (typeof params.ot === 'string' && esUuid(params.ot)) return <PedidosDeLaOt ordenId={params.ot} usuarioId={perfil.id} />
+    return (
+      <OrdenesParaPedir
+        busqueda={typeof params.q === 'string' && params.q.trim() ? params.q.trim().slice(0, 120) : undefined}
+        pagina={paginaPedida(params.pagina)}
+        usuarioId={perfil.id}
+      />
+    )
   }
   const pedida = VISTAS.find((v) => v.valor === params.tipo)?.valor
   const vista = pedida ?? (tipos.length === 1 ? tipos[0] : 'todos')
@@ -156,8 +163,8 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
     pideSuArea ? r.tipo === 'OPERACION' && r.creado_por === perfil.id : tipos.includes(r.tipo as TipoRequerimiento)
   // `?ver=sustentar` deja solo los que esperan el sustento de quien mira: es el
   // enlace del pendiente «se pasa del metrado y espera tu sustento».
-  // El colaborador de Diseño corrige, sustenta y anula solo los que registró él (migración 20261106100000).
-  const esSuyo = (r: (typeof requerimientos)[number]) => loLleva(r) && (perfil.rol.codigo !== 'DISENO_COLABORADOR' || r.creado_por === perfil.id)
+  // El colaborador de Diseño no llega aquí: pide por OT y sustenta desde ahí (arriba).
+  const esSuyo = loLleva
   // A quien da el visto no se le pide el sustento del pedido de un área (el que pasó por su validación):
   // lo escribe quien lo pidió, y él lo autoriza o no. Si no, dos puestos creerían que la tarea es suya, y el
   // mismo puesto escribiría el porqué de otra área y lo autorizaría. Los que registró su puesto, sí. ADMIN no cambia.
@@ -391,9 +398,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
                 Boolean(soloUno) || (r.estado !== 'ENTREGADO' && r.estado !== 'ANULADO') || Boolean(conformidad && tieneNotaAbierta(r, conformidad))
               }
               enlaceCodigo={supervisaArea && !deSuArea ? '/requerimientos?area=todas&codigo=' : '/requerimientos?codigo='}
-              // El colaborador de Diseño solo pide: ni corrige ni anula, tampoco los suyos
-              // (migración 20261207510000); si algo cambió, pide otro RQ.
-              anula={esSuyo(r) && !pideMaterialPorOt(perfil)}
+              anula={esSuyo(r)}
               sustenta={loSustenta(r)}
               valida={valida}
               autoriza={autoriza}

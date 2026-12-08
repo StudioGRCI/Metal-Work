@@ -262,8 +262,7 @@ export async function ordenParaDiseno(id: string) {
   const { data, error } = await supabase.from('ot_resumen').select('*').eq('id', id).maybeSingle()
   if (error) throw new Error(`No se pudo leer la orden: ${error.message}`)
   if (!data?.id) return null
-  const [conCodigo] = await conAvanceDelCodigo([data])
-  const datos = await datosParaElInformeDeDiseno([data.id])
+  const [[conCodigo], datos] = await Promise.all([conAvanceDelCodigo([data]), datosParaElInformeDeDiseno([data.id])])
   const d = datos?.get(data.id)
   return {
     orden: d

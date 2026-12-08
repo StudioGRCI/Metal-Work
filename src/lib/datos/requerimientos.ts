@@ -176,6 +176,8 @@ export async function cargarRequerimientos(
     ids?: string[]
     area?: string
     codigo?: string
+    /** Solo los que registró esta cuenta: lo que espera el sustento del colaborador de Diseño. */
+    creadoPor?: string
     /** Con PLANTA: true, solo el gasto operativo del área; false, solo los de antes de esa opción. */
     paraElArea?: boolean
     conEntregado?: boolean
@@ -196,6 +198,7 @@ export async function cargarRequerimientos(
   if (opciones.ids) consulta = consulta.in('id', opciones.ids)
   if (opciones.area) consulta = consulta.eq('area_id', opciones.area)
   if (opciones.codigo) consulta = consulta.eq('codigo_interno', opciones.codigo)
+  if (opciones.creadoPor) consulta = consulta.eq('creado_por', opciones.creadoPor)
   if (opciones.paraElArea !== undefined) consulta = consulta.eq('para_el_area', opciones.paraElArea)
   if (opciones.necesitadoDesde) consulta = consulta.gte('fecha_requerida', opciones.necesitadoDesde)
   if (opciones.necesitadoHasta) consulta = consulta.lte('fecha_requerida', opciones.necesitadoHasta)

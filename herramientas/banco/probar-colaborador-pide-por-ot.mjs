@@ -8,9 +8,12 @@
  *      primero, sin Anular, Corregir ni el trayecto del material.
  *   3. «Añadir requerimiento» abre la ventana con el código de la OT y el RQ
  *      queda en la base a su nombre, primero en la tabla.
- *   4. En su propio RQ, por el enlace de siempre, tampoco corrige ni anula.
- *   5. El puesto Requerimientos sigue con su lista.
- *   6. En el teléfono (390) nada se sale.
+ *   4. Lo que se pasa del metrado sale arriba de la OT con «Escribir el
+ *      sustento», y el sustento queda en la base.
+ *   5. Un enlace viejo (`?rq=`, `?ver=sustentar`, `?codigo=`, la atención) lo
+ *      deja en su lista de OT: ni corrige, ni anula, ni ve el trayecto.
+ *   6. El puesto Requerimientos sigue con su lista.
+ *   7. En el teléfono (390) nada se sale.
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo),
  * BANCO_CHROMIUM, CAPTURAS.
@@ -108,12 +111,15 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
   comprobar(filas.length > 0 && JSON.stringify(filas) === JSON.stringify(enOrden.map((o) => o.numero).slice(0, filas.length)),
     `Requerimientos le abre la lista de OT por ingreso: ${filas.join(', ')}`)
   const texto = limpio(await pagina.locator('main').innerText())
-  comprobar(!texto.includes('Nuevo requerimiento') && !/RQ-\d{4}-\d{4}/.test(texto), 'sin las tarjetas de RQ ni «Nuevo requerimiento» suelto: primero se elige la OT')
+  // Lo único con número de RQ es lo que espera su sustento, arriba.
+  comprobar(!texto.includes('Nuevo requerimiento') && (await pagina.locator('[data-rq]').count()) === 0,
+    'sin las tarjetas de RQ ni «Nuevo requerimiento» suelto: primero se elige la OT')
   await pagina.screenshot({ path: `${CAPTURAS}/colaborador-rq-lista-1440.png`, fullPage: true })
 
   // Busca por cliente.
-  await pagina.locator('#buscar-ot').fill('TRANSPORTES ANDINOS')
-  await Promise.all([pagina.waitForURL(/q=/), pagina.getByRole('button', { name: 'Buscar' }).click()])
+  // El buscador de siempre (`BuscadorSimple`): busca al escribir.
+  await pagina.getByRole('searchbox', { name: 'Buscar la OT' }).fill('TRANSPORTES ANDINOS')
+  await pagina.waitForURL(/q=/)
   await pagina.waitForLoadState('networkidle')
   const halladas = await pagina.locator('tr[data-ot]').evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-ot')))
   comprobar(halladas.length > 0 && halladas.length < filas.length, `buscar por cliente acota la lista: ${halladas.join(', ')}`)
@@ -128,10 +134,11 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
   comprobar(insumos === conPedidos.insumos, `la tabla trae los ${conPedidos.insumos} insumos pedidos para el código (${insumos})`)
   const primero = limpio(await pagina.locator('tr[data-insumo]').first().innerText())
   comprobar(primero.startsWith(conPedidos.ultimo), `lo más nuevo primero: ${conPedidos.ultimo}`)
+  comprobar((await pagina.locator('[data-estado-ot]').count()) === 1, `la cabecera dice el estado de la OT: «${limpio(await pagina.locator('[data-estado-ot]').first().innerText())}»`)
   const cabecera = limpio(await pagina.locator('main thead').last().innerText())
   comprobar(['N.º', 'Ítem', 'Grupo', 'Unidad', 'Especificación', 'Cantidad'].every((c) => cabecera.toLowerCase().includes(c.toLowerCase())),
     `columnas N.º, ítem, grupo, unidad, especificación y cantidad: ${cabecera}`)
-  comprobar((await pagina.getByRole('button', { name: /^(Anular|Corregir)/ }).count()) === 0, 'sin Anular ni Corregir')
+  comprobar((await pagina.getByRole('button', { name: /^(Anular|Corregir)(?! el sustento)/ }).count()) === 0, 'sin Anular ni Corregir')
   comprobar(!/En Almacén|Listo para recoger|En camino|Entregado/.test(ot), 'sin el trayecto del material')
   await pagina.screenshot({ path: `${CAPTURAS}/colaborador-rq-ot-1440.png`, fullPage: true })
 
@@ -143,7 +150,16 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
   comprobar(limpio(await v.innerText()).includes(conPedidos.codigo), 'la ventana trae el código de la OT, sin elegirlo')
   if ((await v.locator('select#rq-area').count()) > 0) await v.locator('select#rq-area').selectOption({ index: 1 })
   await v.locator('#rq-justificacion').fill(`Material para la OT ${conPedidos.numero}, prueba del banco ${Date.now()}`)
-  const material = await uno(`select codigo from materiales where activo and not unidad_pendiente order by codigo limit 1`)
+  // Un material que el metrado del código no trae: se le pone 1 en el metrado
+  // (un día atrás), y pedir 3 se pasa y espera el sustento del colaborador.
+  const material = await uno(`select m.id, m.codigo from materiales m
+                                where m.activo and not m.unidad_pendiente
+                                  and not exists (select 1 from codigo_materiales c where c.material_id = m.id
+                                                   and c.codigo_interno = normalizar_codigo_interno($1) and c.quitado_en is null)
+                                order by m.codigo limit 1`, [conPedidos.codigo])
+  await consulta(`insert into codigo_materiales (codigo_interno, material_id, cantidad, observacion, creado_por, creado_en)
+                  values (normalizar_codigo_interno($1), $2, 1, 'Banco: probar-colaborador-pide-por-ot', $3, now() - interval '1 day')`,
+                 [conPedidos.codigo, material.id, colaborador])
   await v.locator('[id^="rq-mat-"]').first().click()
   await pagina.keyboard.type(material.codigo)
   await pagina.getByRole('option').filter({ hasText: material.codigo }).first().click()
@@ -157,13 +173,37 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
   await ir(pagina, `/requerimientos?ot=${conPedidos.id}`)
   comprobar(limpio(await pagina.locator('tr[data-insumo]').first().innerText()).startsWith(nuevo.numero), `y sale primero en la tabla (${nuevo.numero})`)
 
-  // ----------------------------------------------------------- 4. Ni corrige ni anula
-  await ir(pagina, `/requerimientos?rq=${(await uno(`select id from requerimientos where numero = $1`, [nuevo.numero])).id}`)
-  comprobar((await pagina.getByRole('button', { name: /^(Anular|Corregir)/ }).count()) === 0, `en su propio RQ (${nuevo.numero}) tampoco tiene Anular ni Corregir`)
+  // ----------------------------------------------------------- 4. Sustenta desde la OT
+  // Se pasa del metrado: el aviso sale arriba de la OT, con «Escribir el sustento».
+  const aviso = pagina.locator(`[data-rq-sustento="${nuevo.numero}"]`)
+  comprobar((await aviso.count()) === 1, `arriba de la OT, ${nuevo.numero} espera su sustento`)
+  await pagina.screenshot({ path: `${CAPTURAS}/colaborador-rq-sustento-1440.png`, fullPage: true })
+  await aviso.getByRole('button', { name: 'Escribir el sustento' }).click()
+  const vs = pagina.locator('[role="dialog"]')
+  await vs.locator('textarea').first().fill('El plano de piso lleva refuerzos que el metrado no tenía.')
+  await vs.getByRole('button', { name: 'Enviar a Requerimientos' }).click()
+  await vs.waitFor({ state: 'detached', timeout: 20000 })
+  await pagina.waitForTimeout(800)
+  const sustento = await uno(`select s.sustento from requerimiento_sustentos s join requerimiento_lineas l on l.id = s.requerimiento_linea_id
+                               join requerimientos r on r.id = l.requerimiento_id where r.numero = $1 order by s.creado_en desc limit 1`, [nuevo.numero])
+  comprobar(sustento?.sustento?.startsWith('El plano de piso'), `el sustento queda en la base (${nuevo.numero})`)
+  await ir(pagina, `/requerimientos?ot=${conPedidos.id}`)
+  comprobar((await pagina.locator(`[data-rq-sustento="${nuevo.numero}"]`).count()) === 0, 'sustentado, el aviso se va')
+
+  // ----------------------------------------------------------- 5. Ni corrige ni anula, ni ve el trayecto
+  // Un enlace viejo a su RQ, a «esperan tu sustento» o a la atención lo deja en su lista de OT.
+  const idNuevo = (await uno(`select id from requerimientos where numero = $1`, [nuevo.numero])).id
+  for (const ruta of [`/requerimientos?rq=${idNuevo}`, '/requerimientos?ver=sustentar', `/requerimientos?codigo=${encodeURIComponent(conPedidos.codigo)}`, '/requerimientos/atencion']) {
+    await ir(pagina, ruta)
+    const texto = limpio(await pagina.locator('main').innerText())
+    comprobar((await pagina.locator('tr[data-ot]').count()) > 0 && (await pagina.locator('[data-rq]').count()) === 0
+      && (await pagina.getByRole('button', { name: /^(Anular|Corregir)(?! el sustento)/ }).count()) === 0 && !/Recorrido|Lo tiene/.test(texto),
+      `${ruta} abre su lista de OT, sin tarjetas de RQ ni Anular, Corregir o el trayecto`)
+  }
   await contexto.close()
 }
 
-// ------------------------------------------------------------- 5. Requerimientos no cambia
+// ------------------------------------------------------------- 6. Requerimientos no cambia
 {
   const { pagina, contexto } = await entrar('requerimientos')
   await ir(pagina, '/requerimientos')
@@ -172,7 +212,7 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
   await contexto.close()
 }
 
-// ------------------------------------------------------------- 6. Teléfono (390)
+// ------------------------------------------------------------- 7. Teléfono (390)
 {
   const { pagina, contexto } = await entrar('colaborador', 390)
   await ir(pagina, '/requerimientos')

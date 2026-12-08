@@ -14,7 +14,25 @@
 -- o anularlo después, por la pantalla o por la API, lo rechaza la base. El
 -- sustento de lo que se pasa del metrado no pasa por aquí: va a
 -- `requerimiento_sustentos`, y lo sigue escribiendo.
+--
+-- Y el aviso «No autorizado» que le deja Requerimientos ya no le dice «corrige
+-- o anula»: le dice que sustente otra vez o que añada otro requerimiento.
 -- =============================================================================
+
+-- La función del disparador se reemplaza solo si es la que dejó la migración
+-- 20261106100000 (o esta misma, al volver a correrla): si alguien la cambió a
+-- mano, se detiene en vez de pisarla.
+do $$
+declare
+  v_huella text;
+begin
+  select md5(p.prosrc) into v_huella
+    from pg_proc p where p.oid = to_regprocedure('public.fn_el_colaborador_solo_toca_sus_rq()');
+  if v_huella is distinct from 'ccfb76dde866d88e57ef9ddd6a7fa61b'
+     and v_huella is distinct from '8231d5a32ab4bbc3ca63bcbd315302b3' then
+    raise exception 'La función fn_el_colaborador_solo_toca_sus_rq no es la que conoce el repositorio (huella %): no se reemplaza. Avisa antes de seguir.', v_huella;
+  end if;
+end $$;
 
 create or replace function public.fn_el_colaborador_solo_toca_sus_rq()
  returns trigger
@@ -49,3 +67,33 @@ end;
 $function$;
 
 revoke all on function public.fn_el_colaborador_solo_toca_sus_rq() from public, anon, authenticated;
+
+-- El aviso «No autorizado» al colaborador -------------------------------------
+-- `autorizar_insumos` (migración 20261120400000, sin cambios desde entonces) le
+-- decía a quien pidió «Corrige la cantidad o el material con su justificante,
+-- o anula el requerimiento». El colaborador ya no puede: se le dice qué sí.
+-- Se cambia solo esa frase, sobre la función que conoce el repositorio.
+do $$
+declare
+  v_oid    regprocedure := to_regprocedure('public.autorizar_insumos(uuid, smallint[], boolean, text)');
+  v_huella text;
+  v_def    text;
+  v_viejo  constant text := $t$case when p_autoriza then '' else ' Corrige la cantidad o el material con su justificante, o anula el requerimiento.' end$t$;
+  v_nuevo  constant text := $t$case when p_autoriza then ''
+                     when exists (select 1 from public.usuarios u join public.roles r on r.id = u.rol_id
+                                   where u.id = v_rq.creado_por and r.codigo = 'DISENO_COLABORADOR')
+                       then ' Sustenta otra vez o, si la cantidad era otra, añade otro requerimiento.'
+                     else ' Corrige la cantidad o el material con su justificante, o anula el requerimiento.' end$t$;
+begin
+  select md5(p.prosrc), pg_get_functiondef(p.oid) into v_huella, v_def from pg_proc p where p.oid = v_oid;
+  if position(v_nuevo in v_def) > 0 then
+    return; -- ya está
+  end if;
+  if v_huella is distinct from 'a40df8e5014cc09660fe2606c525a5a4' then
+    raise exception 'La función autorizar_insumos no es la que conoce el repositorio (huella %): no se cambia. Avisa antes de seguir.', v_huella;
+  end if;
+  if (length(v_def) - length(replace(v_def, v_viejo, ''))) / length(v_viejo) <> 1 then
+    raise exception 'autorizar_insumos: la frase del aviso no aparece una sola vez. Avisa antes de seguir.';
+  end if;
+  execute replace(v_def, v_viejo, v_nuevo);
+end $$;

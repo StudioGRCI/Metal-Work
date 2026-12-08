@@ -121,14 +121,14 @@ const idDe = async (correo) => (await uno(`select id from usuarios where correo 
   // Desde la migración 20261207500000 (observaciones de los colaboradores, 2026-12-07) ya no mira el stock.
   comprobar(['Informe', 'Requerimientos'].every((t) => menu.includes(t)) && !menu.includes('Stock'), `el menú del colaborador trae informe y requerimientos, sin stock: ${limpio(menu).slice(0, 200)}`)
 
-  // Pide material por requerimiento.
+  // Pide material por OT (migración 20261207510000): elige la OT del código A y añade su requerimiento.
   const colaborador = await idDe('colaborador')
   const rqAntes = Number((await uno(`select count(*) n from requerimientos where creado_por = $1`, [colaborador])).n)
-  await ir(pagina, '/requerimientos')
-  await pagina.getByRole('button', { name: 'Nuevo requerimiento' }).click()
+  await ir(pagina, `/requerimientos?ot=${otA}`)
+  await pagina.getByRole('button', { name: 'Añadir requerimiento' }).click()
   const v = pagina.locator('[role="dialog"]')
-  await v.locator('#rq-area').selectOption({ label: 'Maestranza' })
-  await escribirCodigo(v.locator('#rq-codigo'), A)
+  await v.locator('#rq-justificacion').waitFor({ timeout: 15000 })
+  if ((await v.locator('select#rq-area').count()) > 0) await v.locator('select#rq-area').selectOption({ label: 'Maestranza' })
   await v.locator('#rq-justificacion').fill('Planchas para el habilitado del piso, según la lista de materiales del plano.')
   await v.getByRole('button', { name: 'Pedirlo como material nuevo' }).last().click()
   await v.locator('[id^="rq-desc-"]').first().fill(`Plancha LAF 3 mm 4x8 ${sello}`)
@@ -141,17 +141,10 @@ const idDe = async (correo) => (await uno(`select id from usuarios where correo 
   const rqDespues = Number((await uno(`select count(*) n from requerimientos where creado_por = $1`, [colaborador])).n)
   comprobar(rqDespues === rqAntes + 1, `y queda en la base a su nombre (${rqAntes} → ${rqDespues})`)
 
-  // Corrige y anula solo los suyos: en el RQ de otra persona no tiene los botones.
-  const ajeno = await uno(`select numero from requerimientos where tipo = 'OPERACION' and creado_por <> $1 and estado in ('PEDIDO','POR_ATENDER','SIN_STOCK') limit 1`, [colaborador])
-  const suyo = await uno(`select numero from requerimientos where creado_por = $1 and estado in ('PEDIDO','POR_ATENDER') order by creado_en desc limit 1`, [colaborador])
-  await ir(pagina, '/requerimientos')
-  if (ajeno) {
-    const t = pagina.locator(`[data-rq="${ajeno.numero}"]`)
-    comprobar((await t.count()) === 0 || (await t.getByRole('button', { name: /^(Anular|Corregir)/ }).count()) === 0,
-      `en el RQ de otra persona (${ajeno.numero}) no tiene Anular ni Corregir`)
-  }
-  comprobar((await pagina.locator(`[data-rq="${suyo.numero}"]`).getByRole('button', { name: /^Anular/ }).count()) === 1,
-    `en el suyo (${suyo.numero}) sí puede anular`)
+  // No corrige ni anula ninguno, tampoco el suyo: la OT no trae esos botones.
+  await ir(pagina, `/requerimientos?ot=${otA}`)
+  comprobar((await pagina.getByRole('button', { name: /^(Anular|Corregir)(?! el sustento)/ }).count()) === 0,
+    'en lo pedido para la OT no tiene Anular ni Corregir, ni en lo suyo')
 
   await ir(pagina, '/almacen/stock')
   comprobar(pagina.url().includes('sin-permiso'), 'el stock ya no es suyo: «Sin permiso» (migración 20261207500000)')
