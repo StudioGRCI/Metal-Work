@@ -10,7 +10,7 @@ import { Tarjeta } from '@/components/ui/tarjeta'
 import type { ConformidadDeLosRq, NotaDeConformidad, SalidaDelInsumo } from '@/lib/datos/conformidad'
 import type { CorreccionVista } from '@/lib/datos/correcciones'
 import type { MetradoDelInsumo } from '@/lib/datos/metrado-rq'
-import type { LineaRequerimiento, MaterialParaRequerimiento, RequerimientoListado } from '@/lib/datos/requerimientos'
+import type { AreaParaRequerimiento, LineaRequerimiento, MaterialParaRequerimiento, RequerimientoListado } from '@/lib/datos/requerimientos'
 import type { CodigoParaElegir } from '@/lib/dominio/codigos-internos'
 import type { PasoDescrito } from '@/lib/dominio/recorrido'
 import { estaVencido, loQueLoAtrasa, plazoDelRq, textoDelPlazo } from '@/lib/dominio/plazo-rq'
@@ -272,6 +272,7 @@ export function TarjetaRequerimiento({
   pasosPorInsumo = false,
   valida = false,
   autoriza = false,
+  areas = [],
 }: {
   rq: RequerimientoListado
   insumosAbiertos: boolean
@@ -289,6 +290,11 @@ export function TarjetaRequerimiento({
   valida?: boolean
   /** Quien mira da el visto a lo que se pasa del metrado (`requerimientos.autorizar_metrado`). */
   autoriza?: boolean
+  /**
+   * Las áreas que piden, para completar al validar el pedido que llegó sin la
+   * suya: el del colaborador de Diseño nace con Diseño (migración 20261209100000).
+   */
+  areas?: AreaParaRequerimiento[]
   materiales: MaterialParaRequerimiento[]
   codigos: CodigoParaElegir[] | null
   correcciones: CorreccionVista[] | undefined
@@ -312,6 +318,9 @@ export function TarjetaRequerimiento({
     : null
   // El pedido que le toca validar a quien mira se dice como lo que espera de él.
   const porValidar = valida && rq.estado === 'PEDIDO'
+  // Su área no es de su tipo (Diseño en uno de operación): Requerimientos pone la que lo necesita al validarlo.
+  const areaDelRq = areas.find((a) => a.id === rq.area_id)
+  const sinSuArea = porValidar && areaDelRq !== undefined && areaDelRq.requerimiento !== rq.tipo
   const estado = porValidar
     ? { etiqueta: 'Por validar', tono: 'aviso' as const, descripcion: 'Pedido de un área: valídalo para que pase a Almacén, corrígelo o recházalo.' }
     : enEspera
@@ -375,7 +384,22 @@ export function TarjetaRequerimiento({
         </div>
         {(corrige || anulable || porValidar) && (
           <div className="flex flex-wrap items-center gap-2">
-            {porValidar && <ValidarRequerimiento id={rq.id} numero={rq.numero} area={rq.area} />}
+            {porValidar && (
+              <ValidarRequerimiento
+                id={rq.id}
+                numero={rq.numero}
+                area={rq.area}
+                completa={
+                  sinSuArea
+                    ? {
+                        areaActual: { id: rq.area_id, nombre: rq.area },
+                        areas: areas.filter((a) => a.requerimiento === rq.tipo),
+                        justificacion: rq.justificacion,
+                      }
+                    : undefined
+                }
+              />
+            )}
             {corrige && <CorregirRequerimiento rq={rq} materiales={materiales} codigos={codigos} valida={valida} />}
             {anulable && <AnularRequerimiento id={rq.id} numero={rq.numero} rechazo={porValidar} />}
           </div>

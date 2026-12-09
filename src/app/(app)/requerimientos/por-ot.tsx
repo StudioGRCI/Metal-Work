@@ -13,6 +13,7 @@ import { ORDENES_POR_PAGINA, ordenParaDiseno, ordenesParaDiseno } from '@/lib/da
 import { cargarRequerimientos, catalogosDelRequerimiento, insumosPedidosDelCodigo, type RequerimientoListado } from '@/lib/datos/requerimientos'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { estadoDeOrden } from '@/lib/dominio/estados'
+import { AREA_DE_DISENO } from '@/lib/dominio/requerimientos'
 import { esperaSuSustento, frenaElRq } from '@/lib/dominio/metrado-rq'
 import { nombreDeUnidadOCodigo } from '@/lib/dominio/unidades'
 import { cantidad, fecha, fechaHora, numero } from '@/lib/format'
@@ -264,6 +265,9 @@ export async function PedidosDeLaOt({ ordenId, usuarioId }: { ordenId: string; u
   const estado = estadoDeOrden(orden.estado, orden.abierta_en_taller)
   const rqs = new Set(insumos.map((i) => i.requerimiento)).size
   const anulada = orden.estado === 'ANULADA'
+  // Pide solo los insumos: el RQ nace con el área Diseño, y Requerimientos pone
+  // la que lo necesita al validarlo (migración 20261209100000).
+  const diseno = catalogos?.areas.find((a) => a.codigo === AREA_DE_DISENO)
   return (
     <>
       <EncabezadoPagina
@@ -278,7 +282,11 @@ export async function PedidosDeLaOt({ ordenId, usuarioId }: { ordenId: string; u
         migas={[{ titulo: 'Requerimientos', ruta: '/requerimientos' }, { titulo: orden.numero ?? 'OT' }]}
         descripcion={[codigo, unidad, orden.cliente, `ingresó el ${fecha(orden.fecha_registro)}`].filter(Boolean).join(' · ')}
         ayuda={AYUDA}
-        acciones={catalogos && codigo && <NuevoRequerimiento {...catalogos} tipos={['OPERACION']} pasaPorRequerimientos paraElCodigo={codigo} />}
+        acciones={
+          catalogos && codigo && diseno && (
+            <NuevoRequerimiento {...catalogos} tipos={['OPERACION']} pasaPorRequerimientos paraElCodigo={codigo} areaFija={diseno} paraLaOt={orden.numero ?? codigo} />
+          )
+        }
       />
       <div className="space-y-5">
         {datosFallo && (

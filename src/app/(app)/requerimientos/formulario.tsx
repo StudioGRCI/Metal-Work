@@ -43,6 +43,13 @@ type Catalogos = {
    * (migración 20261201100000). Lo decide la base; aquí solo se dice.
    */
   pasaPorRequerimientos?: boolean
+  /**
+   * El colaborador de Diseño pide para esta OT (su número) solo los insumos y
+   * su cantidad: el área (`areaFija`, Diseño), el código y la justificación
+   * («Material para la OT …») van solos, y Requerimientos los completa al
+   * validarlo (migración 20261209100000).
+   */
+  paraLaOt?: string
 }
 
 /** El botón «Nuevo requerimiento» y su ventana. */
@@ -120,7 +127,9 @@ export function VentanaDelRequerimiento({
   ...catalogos
 }: Catalogos & { ventana: ReturnType<typeof useVentanaDelRequerimiento>; areaFija?: AreaParaRequerimiento }) {
   const soloAdministracion = catalogos.tipos.length === 1 && catalogos.tipos[0] === 'ADMINISTRACION'
-  const titulo = soloAdministracion
+  const titulo = catalogos.paraLaOt
+    ? `Añadir requerimiento a la OT ${catalogos.paraLaOt}`
+    : soloAdministracion
     ? 'Nuevo requerimiento de Administración'
     : ventana.codigo === CODIGO_DEL_GASTO_OPERATIVO
       ? `Nuevo requerimiento para ${areaFija?.nombre ?? 'el área'} (gasto operativo)`
@@ -130,9 +139,13 @@ export function VentanaDelRequerimiento({
       abierta={ventana.abierta}
       alCerrar={ventana.cerrar}
       titulo={titulo}
-      descripcion={`Lo que ${areaFija ? `${areaFija.nombre} necesita` : 'un área necesita'}. El número lo pone el sistema y le llega primero a ${
-        catalogos.pasaPorRequerimientos && !soloAdministracion ? 'Requerimientos, que lo valida y lo pasa a Almacén' : 'Almacén'
-      }: lo que tiene lo separa y lo que falta lo compra ${soloAdministracion ? 'la administradora' : 'Logística'}.`}
+      descripcion={
+        catalogos.paraLaOt
+          ? 'Elige del catálogo de Almacén cada insumo y su cantidad. El número lo pone el sistema y le llega a Requerimientos, que completa el área y para qué es, lo valida y lo pasa a Almacén.'
+          : `Lo que ${areaFija ? `${areaFija.nombre} necesita` : 'un área necesita'}. El número lo pone el sistema y le llega primero a ${
+              catalogos.pasaPorRequerimientos && !soloAdministracion ? 'Requerimientos, que lo valida y lo pasa a Almacén' : 'Almacén'
+            }: lo que tiene lo separa y lo que falta lo compra ${soloAdministracion ? 'la administradora' : 'Logística'}.`
+      }
       ancho="xl"
     >
       <EnvioAnterior texto={ventana.envio.anterior} />
@@ -187,6 +200,7 @@ function FormularioRequerimiento({
   codigos,
   tipos,
   pasaPorRequerimientos = false,
+  paraLaOt,
   areaFija,
   codigoFijo,
   envio,
@@ -286,144 +300,162 @@ function FormularioRequerimiento({
       />
       {tipos.length === 1 && <input type="hidden" name="tipo" value={tipo} />}
       {paraElArea && <input type="hidden" name="para" value="AREA" />}
-      <div className="grid gap-4 sm:grid-cols-2">
-        {tipos.length > 1 && (
-          <Campo etiqueta="Requerimiento" htmlFor="rq-tipo" requerido ayuda={TIPO_REQUERIMIENTO[tipo]?.descripcion}>
-            <Seleccion
-              id="rq-tipo"
-              name="tipo"
-              required
-              value={tipo}
-              onChange={(e) => {
-                setTipo(e.target.value as TipoRequerimiento)
-                setAreaId('')
-              }}
-            >
-              {tipos.map((t) => (
-                <option key={t} value={t}>
-                  {TIPO_REQUERIMIENTO[t]?.etiqueta ?? t}
-                </option>
-              ))}
-            </Seleccion>
-          </Campo>
-        )}
-        {areaFija && codigoFijo ? (
-          // Pedido desde la tarjeta de la unidad: área y código en una línea, y
-          // el cursor empieza en la justificación, que es lo primero que se escribe.
-          <div className="sm:col-span-2">
-            <input type="hidden" name="area_id" value={areaFija.id} />
-            <input type="hidden" name="codigo_interno" value={codigoFijo} />
-            <p id="rq-para" className="flex flex-wrap items-baseline gap-x-2 text-sm text-texto">
-              <span className="text-xs font-medium text-texto-suave">Para</span>
-              <span className="font-medium">{areaFija.nombre}</span>
-              <span aria-hidden className="text-texto-tenue">·</span>
-              <span className="font-mono font-medium">{codigoFijo}</span>
-              {unidadFija && <span className="text-texto-suave">{unidadFija}</span>}
-            </p>
-          </div>
-        ) : areaFija ? (
-          <div className="space-y-1.5">
-            <input type="hidden" name="area_id" value={areaFija.id} />
-            <p className="text-xs font-medium text-texto-suave">Área que lo necesita</p>
-            <p id="rq-area" className="flex min-h-10 items-center text-sm font-medium text-texto">
-              {areaFija.nombre}
-            </p>
-            <p className="text-xs text-texto-tenue">Pides para tu área.</p>
-          </div>
-        ) : (
-          <Campo etiqueta="Área que lo necesita" htmlFor="rq-area" requerido>
-            <Seleccion id="rq-area" name="area_id" required value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-              <option value="" disabled>
-                Elige el área
-              </option>
-              {delTipo.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.nombre}
-                </option>
-              ))}
-            </Seleccion>
-          </Campo>
-        )}
-        {tipo === 'ADMINISTRACION' && (
-          <Campo
-            etiqueta="Se carga a"
-            htmlFor="rq-cargo"
-            requerido
-            ayuda={aTodos ? 'Partes iguales entre los códigos que trabajaron ese mes.' : 'Un solo código: el de la unidad, o OFICINA.'}
-            ayudaEnIcono={false}
-          >
-            <Seleccion id="rq-cargo" value={aTodos ? 'TODOS' : 'UNO'} onChange={(e) => setATodos(e.target.value === 'TODOS')}>
-              <option value="UNO">Un código interno</option>
-              <option value="TODOS">Todos los códigos activos</option>
-            </Seleccion>
-          </Campo>
-        )}
-        {tipo === 'OPERACION' && !codigoFijo && (
-          // Las dos a la vista: en una lista cerrada, la del área no se descubría.
-          <fieldset className="space-y-2 sm:col-span-2" data-destino={destino}>
-            <legend className="mb-2 text-xs font-medium text-texto-suave">
-              Es para<span className="ml-0.5 text-peligro">*</span>
-            </legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {(Object.keys(DESTINO_DEL_RQ) as DestinoDelRq[]).map((d) => (
-                <label key={d} className={OPCION}>
-                  <input
-                    type="radio"
-                    name="rq-destino"
-                    value={d}
-                    checked={destino === d}
-                    onChange={() => setDestino(d)}
-                    className={RADIO}
-                  />
-                  <span>
-                    <span className="font-medium">{d === 'AREA' && areaElegida ? `Para ${areaElegida} (gasto operativo)` : DESTINO_DEL_RQ[d].etiqueta}</span>
-                    <span className="block text-xs text-texto-suave">{DESTINO_DEL_RQ[d].ayuda}</span>
-                  </span>
-                </label>
-              ))}
+      {paraLaOt && areaFija && codigoFijo ? (
+        // Solo los insumos: el área, el código y para qué es los completa Requerimientos al validarlo.
+        <>
+          <input type="hidden" name="area_id" value={areaFija.id} />
+          <input type="hidden" name="codigo_interno" value={codigoFijo} />
+          <input type="hidden" name="justificacion" value={`Material para la OT ${paraLaOt}`} />
+          <p id="rq-para" className="flex flex-wrap items-baseline gap-x-2 text-sm text-texto" data-solo-insumos>
+            <span className="text-xs font-medium text-texto-suave">Para</span>
+            <span className="font-medium">OT {paraLaOt}</span>
+            <span aria-hidden className="text-texto-tenue">·</span>
+            <span className="font-mono font-medium">{codigoFijo}</span>
+            {unidadFija && <span className="text-texto-suave">{unidadFija}</span>}
+          </p>
+        </>
+      ) : (
+        <>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {tipos.length > 1 && (
+            <Campo etiqueta="Requerimiento" htmlFor="rq-tipo" requerido ayuda={TIPO_REQUERIMIENTO[tipo]?.descripcion}>
+              <Seleccion
+                id="rq-tipo"
+                name="tipo"
+                required
+                value={tipo}
+                onChange={(e) => {
+                  setTipo(e.target.value as TipoRequerimiento)
+                  setAreaId('')
+                }}
+              >
+                {tipos.map((t) => (
+                  <option key={t} value={t}>
+                    {TIPO_REQUERIMIENTO[t]?.etiqueta ?? t}
+                  </option>
+                ))}
+              </Seleccion>
+            </Campo>
+          )}
+          {areaFija && codigoFijo ? (
+            // Pedido desde la tarjeta de la unidad: área y código en una línea, y
+            // el cursor empieza en la justificación, que es lo primero que se escribe.
+            <div className="sm:col-span-2">
+              <input type="hidden" name="area_id" value={areaFija.id} />
+              <input type="hidden" name="codigo_interno" value={codigoFijo} />
+              <p id="rq-para" className="flex flex-wrap items-baseline gap-x-2 text-sm text-texto">
+                <span className="text-xs font-medium text-texto-suave">Para</span>
+                <span className="font-medium">{areaFija.nombre}</span>
+                <span aria-hidden className="text-texto-tenue">·</span>
+                <span className="font-mono font-medium">{codigoFijo}</span>
+                {unidadFija && <span className="text-texto-suave">{unidadFija}</span>}
+              </p>
             </div>
-          </fieldset>
-        )}
-        {areaFija && codigoFijo ? null : paraElArea ? (
-          <input type="hidden" name="codigo_interno" value={CODIGO_DEL_GASTO_OPERATIVO} />
-        ) : codigoFijo ? (
-          <div className="space-y-1.5">
-            <input type="hidden" name="codigo_interno" value={codigoFijo} />
-            <p className="text-xs font-medium text-texto-suave">Código interno</p>
-            <p id="rq-codigo" className="flex min-h-10 flex-wrap items-center gap-x-2 text-sm text-texto">
-              <span className="font-mono font-medium">{codigoFijo}</span>
-              {unidadFija && <span className="text-texto-suave">{unidadFija}</span>}
-            </p>
-          </div>
-        ) : tipo === 'ADMINISTRACION' && aTodos ? (
-          <input type="hidden" name="codigo_interno" value={CODIGO_TODOS_LOS_ACTIVOS} />
-        ) : (
-          <Campo
-            etiqueta="Código interno"
-            htmlFor="rq-codigo"
-            requerido
-            ayuda={
-              tipo === 'ADMINISTRACION'
-                ? 'Elige el de la unidad, si es para una; si es para la oficina, OFICINA. Para mantenimiento o garantía, el N.º de su OT. Busca por el código, la placa o la marca.'
-                : 'Elige el de la unidad; para mantenimiento o garantía, el N.º de su OT («OT 2921-2026»). Lo que es para el área, marcando «Para el área (gasto operativo)». Busca por el código, la OT, la placa o la marca.'
-            }
-          >
-            <EntradaCodigoInterno
-              id="rq-codigo"
-              name="codigo_interno"
+          ) : areaFija ? (
+            <div className="space-y-1.5">
+              <input type="hidden" name="area_id" value={areaFija.id} />
+              <p className="text-xs font-medium text-texto-suave">Área que lo necesita</p>
+              <p id="rq-area" className="flex min-h-10 items-center text-sm font-medium text-texto">
+                {areaFija.nombre}
+              </p>
+              <p className="text-xs text-texto-tenue">Pides para tu área.</p>
+            </div>
+          ) : (
+            <Campo etiqueta="Área que lo necesita" htmlFor="rq-area" requerido>
+              <Seleccion id="rq-area" name="area_id" required value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+                <option value="" disabled>
+                  Elige el área
+                </option>
+                {delTipo.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.nombre}
+                  </option>
+                ))}
+              </Seleccion>
+            </Campo>
+          )}
+          {tipo === 'ADMINISTRACION' && (
+            <Campo
+              etiqueta="Se carga a"
+              htmlFor="rq-cargo"
               requerido
-              valor={codigoEscrito}
-              onChange={setCodigoEscrito}
-              codigos={codigos}
-              fijos={tipo === 'OPERACION' ? [] : CODIGOS_FIJOS_DEL_RQ[tipo]}
-              vetados={tipo === 'OPERACION' ? VETADO_PARA_UNA_UNIDAD : undefined}
-            />
-          </Campo>
-        )}
-        {!todoFijo && fechaRequerida}
-      </div>
-      {justificacion}
-      {todoFijo && <div className="grid gap-4 sm:grid-cols-2">{fechaRequerida}</div>}
+              ayuda={aTodos ? 'Partes iguales entre los códigos que trabajaron ese mes.' : 'Un solo código: el de la unidad, o OFICINA.'}
+              ayudaEnIcono={false}
+            >
+              <Seleccion id="rq-cargo" value={aTodos ? 'TODOS' : 'UNO'} onChange={(e) => setATodos(e.target.value === 'TODOS')}>
+                <option value="UNO">Un código interno</option>
+                <option value="TODOS">Todos los códigos activos</option>
+              </Seleccion>
+            </Campo>
+          )}
+          {tipo === 'OPERACION' && !codigoFijo && (
+            // Las dos a la vista: en una lista cerrada, la del área no se descubría.
+            <fieldset className="space-y-2 sm:col-span-2" data-destino={destino}>
+              <legend className="mb-2 text-xs font-medium text-texto-suave">
+                Es para<span className="ml-0.5 text-peligro">*</span>
+              </legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(Object.keys(DESTINO_DEL_RQ) as DestinoDelRq[]).map((d) => (
+                  <label key={d} className={OPCION}>
+                    <input
+                      type="radio"
+                      name="rq-destino"
+                      value={d}
+                      checked={destino === d}
+                      onChange={() => setDestino(d)}
+                      className={RADIO}
+                    />
+                    <span>
+                      <span className="font-medium">{d === 'AREA' && areaElegida ? `Para ${areaElegida} (gasto operativo)` : DESTINO_DEL_RQ[d].etiqueta}</span>
+                      <span className="block text-xs text-texto-suave">{DESTINO_DEL_RQ[d].ayuda}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {areaFija && codigoFijo ? null : paraElArea ? (
+            <input type="hidden" name="codigo_interno" value={CODIGO_DEL_GASTO_OPERATIVO} />
+          ) : codigoFijo ? (
+            <div className="space-y-1.5">
+              <input type="hidden" name="codigo_interno" value={codigoFijo} />
+              <p className="text-xs font-medium text-texto-suave">Código interno</p>
+              <p id="rq-codigo" className="flex min-h-10 flex-wrap items-center gap-x-2 text-sm text-texto">
+                <span className="font-mono font-medium">{codigoFijo}</span>
+                {unidadFija && <span className="text-texto-suave">{unidadFija}</span>}
+              </p>
+            </div>
+          ) : tipo === 'ADMINISTRACION' && aTodos ? (
+            <input type="hidden" name="codigo_interno" value={CODIGO_TODOS_LOS_ACTIVOS} />
+          ) : (
+            <Campo
+              etiqueta="Código interno"
+              htmlFor="rq-codigo"
+              requerido
+              ayuda={
+                tipo === 'ADMINISTRACION'
+                  ? 'Elige el de la unidad, si es para una; si es para la oficina, OFICINA. Para mantenimiento o garantía, el N.º de su OT. Busca por el código, la placa o la marca.'
+                  : 'Elige el de la unidad; para mantenimiento o garantía, el N.º de su OT («OT 2921-2026»). Lo que es para el área, marcando «Para el área (gasto operativo)». Busca por el código, la OT, la placa o la marca.'
+              }
+            >
+              <EntradaCodigoInterno
+                id="rq-codigo"
+                name="codigo_interno"
+                requerido
+                valor={codigoEscrito}
+                onChange={setCodigoEscrito}
+                codigos={codigos}
+                fijos={tipo === 'OPERACION' ? [] : CODIGOS_FIJOS_DEL_RQ[tipo]}
+                vetados={tipo === 'OPERACION' ? VETADO_PARA_UNA_UNIDAD : undefined}
+              />
+            </Campo>
+          )}
+          {!todoFijo && fechaRequerida}
+        </div>
+        {justificacion}
+        {todoFijo && <div className="grid gap-4 sm:grid-cols-2">{fechaRequerida}</div>}
+        </>
+      )}
 
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold text-texto">Insumos</legend>

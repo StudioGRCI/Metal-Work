@@ -4,7 +4,7 @@ import { Ban, CheckCheck } from 'lucide-react'
 import { useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
-import { AreaTexto, Campo } from '@/components/ui/campos'
+import { AreaTexto, Campo, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import { useEnvio } from '@/lib/envio'
@@ -107,12 +107,24 @@ export function AnularRequerimiento({ id, numero, rechazo = false }: { id: strin
   )
 }
 
+/** El pedido que llegó sin su área: el colaborador de Diseño pide solo los insumos (migración 20261209100000). */
+type PorCompletar = {
+  /** Con la que nació (Diseño): se puede dejar. */
+  areaActual: { id: string; nombre: string }
+  /** Las del requerimiento de operación. */
+  areas: { id: string; nombre: string }[]
+  /** «Material para la OT …»: se completa. */
+  justificacion: string
+}
+
 /**
  * Requerimientos valida el pedido de un área y lo pasa a Almacén (migración
  * 20261201100000), con una nota opcional que leen Almacén y quien lo pidió.
+ * Al del colaborador de Diseño, que pide solo los insumos, le pone el área que
+ * lo necesita y completa para qué es (`completa`).
  * Corrige lo que la tarjeta muestra: se cierra con la lista ya al día.
  */
-export function ValidarRequerimiento({ id, numero, area }: { id: string; numero: string; area: string }) {
+export function ValidarRequerimiento({ id, numero, area, completa }: { id: string; numero: string; area: string; completa?: PorCompletar }) {
   const [abierta, setAbierta] = useState(false)
   const [, setAviso] = useEstadoCompartido<string | null>(CLAVE_DEL_AVISO, null)
   const { alEnviar, enviando, error } = useEnvio(
@@ -133,11 +145,48 @@ export function ValidarRequerimiento({ id, numero, area }: { id: string; numero:
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Validar el pedido ${numero}`}
-        descripcion={`Pasa a Almacén para revisar el stock, y a ${area} le llega que lo validaste. Si se pasa del metrado de Diseño, Almacén lo revisa cuando tenga su sustento y el visto. Si algo está mal, ciérrala y corrígelo antes.`}
+        descripcion={
+          completa
+            ? `Lo pidió ${area} solo con sus insumos: pon el área que lo necesita y completa para qué es. Pasa a Almacén para revisar el stock, y a quien lo pidió le llega que lo validaste. Si se pasa del metrado de Diseño, Almacén lo revisa cuando tenga su sustento y el visto.`
+            : `Pasa a Almacén para revisar el stock, y a ${area} le llega que lo validaste. Si se pasa del metrado de Diseño, Almacén lo revisa cuando tenga su sustento y el visto. Si algo está mal, ciérrala y corrígelo antes.`
+        }
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={id} />
+          {completa && (
+            <>
+              <Campo etiqueta="Área que lo necesita" htmlFor={`rq-area-validacion-${id}`} requerido>
+                <Seleccion id={`rq-area-validacion-${id}`} name="area_id" required defaultValue="">
+                  <option value="" disabled>
+                    Elige el área
+                  </option>
+                  {completa.areas.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nombre}
+                    </option>
+                  ))}
+                  <option value={completa.areaActual.id}>{completa.areaActual.nombre} (como lo pidió)</option>
+                </Seleccion>
+              </Campo>
+              <Campo
+                etiqueta="Justificación"
+                htmlFor={`rq-justificacion-validacion-${id}`}
+                requerido
+                ayuda="Para qué se necesita: Almacén y quien compra la leen para priorizar."
+              >
+                <AreaTexto
+                  id={`rq-justificacion-validacion-${id}`}
+                  name="justificacion"
+                  required
+                  minLength={10}
+                  maxLength={1000}
+                  rows={2}
+                  defaultValue={completa.justificacion}
+                />
+              </Campo>
+            </>
+          )}
           <Campo
             etiqueta="Nota para Almacén y quien lo pidió"
             htmlFor={`rq-nota-validacion-${id}`}

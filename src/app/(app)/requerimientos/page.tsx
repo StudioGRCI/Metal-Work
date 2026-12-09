@@ -404,6 +404,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
               autoriza={autoriza}
               materiales={catalogos?.materiales ?? []}
               codigos={catalogos?.codigos ?? null}
+              areas={catalogos?.areas}
               correcciones={correcciones.get(r.id)}
               metrado={metrado}
               recorrido={recorridos ? describirRecorridoDelRequerimiento(recorridos.get(r.id) ?? []) : null}

@@ -147,10 +147,8 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
   const antes = Number((await uno(`select count(*) n from requerimientos where creado_por = $1 and codigo_interno = $2`, [colaborador, conPedidos.codigo])).n)
   await pagina.getByRole('button', { name: 'Añadir requerimiento' }).click()
   const v = pagina.locator('[role="dialog"]')
-  await v.locator('#rq-justificacion').waitFor({ timeout: 15000 })
+  await v.locator('[data-solo-insumos]').waitFor({ timeout: 15000 })
   comprobar(limpio(await v.innerText()).includes(conPedidos.codigo), 'la ventana trae el código de la OT, sin elegirlo')
-  if ((await v.locator('select#rq-area').count()) > 0) await v.locator('select#rq-area').selectOption({ index: 1 })
-  await v.locator('#rq-justificacion').fill(`Material para la OT ${conPedidos.numero}, prueba del banco ${Date.now()}`)
   // Un material que el metrado del código no trae: se le pone 1 en el metrado
   // (un día atrás), y pedir 3 se pasa y espera el sustento del colaborador.
   const material = await uno(`select m.id, m.codigo from materiales m
