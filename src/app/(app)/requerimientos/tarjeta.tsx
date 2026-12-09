@@ -320,7 +320,8 @@ export function TarjetaRequerimiento({
   const porValidar = valida && rq.estado === 'PEDIDO'
   // Su área no es de su tipo (Diseño en uno de operación): Requerimientos pone la que lo necesita al validarlo.
   const areaDelRq = areas.find((a) => a.id === rq.area_id)
-  const sinSuArea = porValidar && areaDelRq !== undefined && areaDelRq.requerimiento !== rq.tipo
+  const faltaSuArea = rq.estado === 'PEDIDO' && areaDelRq !== undefined && areaDelRq.requerimiento !== rq.tipo
+  const sinSuArea = porValidar && faltaSuArea
   const estado = porValidar
     ? { etiqueta: 'Por validar', tono: 'aviso' as const, descripcion: 'Pedido de un área: valídalo para que pase a Almacén, corrígelo o recházalo.' }
     : enEspera
@@ -366,7 +367,8 @@ export function TarjetaRequerimiento({
             )}
           </div>
           <p className="mt-1 text-sm text-texto">
-            {rq.area} ·{' '}
+            {rq.area}
+            {faltaSuArea && <span className="text-texto-suave"> (falta el área que lo necesita)</span>} ·{' '}
             <Link
               href={`${enlaceCodigo}${encodeURIComponent(rq.codigo_interno)}`}
               title="Ver los requerimientos de este código interno"
@@ -392,7 +394,6 @@ export function TarjetaRequerimiento({
                 completa={
                   sinSuArea
                     ? {
-                        areaActual: { id: rq.area_id, nombre: rq.area },
                         areas: areas.filter((a) => a.requerimiento === rq.tipo),
                         justificacion: rq.justificacion,
                       }

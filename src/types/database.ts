@@ -17186,6 +17186,7 @@ export type Database = {
           p_id: string | null
           p_area_id: string | null
           p_justificacion: string | null
+          p_fecha_requerida: string | null
           p_nota: string | null
         }
         Returns: string

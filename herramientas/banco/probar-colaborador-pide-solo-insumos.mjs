@@ -5,11 +5,13 @@
  *
  *   1. En la OT, «Añadir requerimiento» abre una ventana con la OT y su código
  *      puestos y solo los insumos: ni el área, ni «Es para», ni la fecha, ni la
- *      justificación. El RQ queda en la base como pedido, a su nombre, con el
+ *      justificación, ni «Pedirlo como material nuevo». El RQ queda en la base como pedido, a su nombre, con el
  *      área Diseño y «Material para la OT …».
- *   2. Requerimientos abre «Validar» en ese pedido: pide el área (sin elegirla
- *      no se envía) y trae la justificación para completarla. Validado, la base
- *      tiene el área y la justificación que puso, la nota y quién lo validó.
+ *   2. Requerimientos abre «Validar» en ese pedido: la tarjeta dice que le
+ *      falta el área; pide un área de planta (sin elegirla no se envía; Diseño
+ *      no se ofrece), trae la justificación para completarla (sin completarla
+ *      la base la rechaza) y la fecha. Validado, la base tiene el área, la
+ *      justificación y la fecha que puso, la nota y quién lo validó.
  *   3. El pedido que ya dice su área (Maestranza) se valida como siempre, sin
  *      esos campos.
  *   4. En el teléfono (390) las dos ventanas caben.
@@ -117,6 +119,8 @@ async function pedir(pagina, material, cantidad, ancho) {
     (await v.locator('#rq-area, #rq-justificacion, #rq-fecha, #rq-codigo, input[name="rq-destino"]').count()) === 0,
     `(${ancho}) sin área, «Es para», código, fecha ni justificación: solo los insumos`,
   )
+  comprobar((await v.getByRole('button', { name: 'Pedirlo como material nuevo' }).count()) === 0 && !texto.includes('material nuevo'),
+    `(${ancho}) sin «Pedirlo como material nuevo»: solo el catálogo de Almacén`)
   await v.locator('[id^="rq-mat-"]').first().click()
   await pagina.keyboard.type(material.codigo)
   await pagina.getByRole('option').filter({ hasText: material.codigo }).first().click()
@@ -173,8 +177,10 @@ const conSuArea = await (async () => {
   const justificacion = v.locator(`#rq-justificacion-validacion-${pedido.id}`)
   await area.waitFor({ timeout: 15000 })
   const opciones = await area.locator('option').allInnerTexts()
-  comprobar(opciones.includes('Maestranza') && opciones.includes('Producción') && opciones.some((o) => o.startsWith('Diseño')) && !opciones.includes('Logística'),
-    `pide el área entre las de operación, o dejarla en Diseño: ${opciones.join(', ')}`)
+  comprobar(opciones.includes('Maestranza') && opciones.includes('Producción') && !opciones.some((o) => o.startsWith('Diseño')) && !opciones.includes('Logística'),
+    `pide el área entre las de planta, sin Diseño ni las de oficina: ${opciones.join(', ')}`)
+  comprobar(limpio(await pagina.locator(`[data-rq="${pedido.numero}"]`).innerText()).includes('falta el área que lo necesita'),
+    'la tarjeta dice que le falta el área')
   comprobar((await justificacion.inputValue()) === `Material para la OT ${ot.numero}`, 'trae «Material para la OT …» para completarla')
   await v.screenshot({ path: `${CAPTURAS}/requerimientos-completa-1440.png` })
   // Sin el área no se envía.
@@ -182,16 +188,24 @@ const conSuArea = await (async () => {
   await pagina.waitForTimeout(800)
   comprobar((await uno(`select estado from requerimientos where id = $1`, [pedido.id])).estado === 'PEDIDO' && (await v.count()) === 1,
     'sin elegir el área no se envía')
+  // Con el área pero la justificación como la puso el sistema, la base lo rechaza y no borra lo escrito.
   await area.selectOption({ label: 'Maestranza' })
+  await v.getByRole('button', { name: 'Validar y pasar a Almacén' }).click()
+  const rechazo = limpio(await v.getByRole('alert').innerText({ timeout: 15000 }).catch(() => ''))
+  comprobar(rechazo.includes('lo puso el sistema') && (await area.inputValue()) === areas.MTZ.id,
+    `la justificación sin completar se rechaza sin borrar el área: «${rechazo.slice(0, 90)}»`)
   await justificacion.fill(`Planchas del piso del furgón de la OT ${ot.numero}`)
+  const fecha = (await uno(`select to_char((now() at time zone 'America/Lima')::date + 5, 'YYYY-MM-DD') f`)).f
+  await v.locator(`#rq-fecha-validacion-${pedido.id}`).fill(fecha)
   await v.locator('textarea[name="nota"]').fill('Banco: completado por Requerimientos')
   await v.getByRole('button', { name: 'Validar y pasar a Almacén' }).click()
   await v.waitFor({ state: 'detached', timeout: 20000 })
-  const quedo = await uno(`select estado, area_id, justificacion, validado_por, nota_validacion from requerimientos where id = $1`, [pedido.id])
+  const quedo = await uno(`select estado, area_id, justificacion, validado_por, nota_validacion, to_char(fecha_requerida, 'YYYY-MM-DD') fecha
+                            from requerimientos where id = $1`, [pedido.id])
   comprobar(
     quedo.estado !== 'PEDIDO' && quedo.area_id === areas.MTZ.id && quedo.justificacion === `Planchas del piso del furgón de la OT ${ot.numero}`
-      && quedo.validado_por === requerimientos && quedo.nota_validacion === 'Banco: completado por Requerimientos',
-    `validado (${quedo.estado}): la base tiene Maestranza, la justificación nueva, la nota y quién lo validó`,
+      && quedo.validado_por === requerimientos && quedo.nota_validacion === 'Banco: completado por Requerimientos' && quedo.fecha === fecha,
+    `validado (${quedo.estado}): la base tiene Maestranza, la justificación nueva, la fecha, la nota y quién lo validó`,
   )
   const aviso = limpio(await pagina.locator('[data-aviso-del-pedido]').innerText().catch(() => ''))
   comprobar(aviso.includes(pedido.numero), `la pantalla lo dice: «${aviso.slice(0, 100)}»`)

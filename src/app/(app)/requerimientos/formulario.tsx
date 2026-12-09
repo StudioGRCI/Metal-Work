@@ -460,8 +460,9 @@ function FormularioRequerimiento({
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold text-texto">Insumos</legend>
         <p className="text-xs text-texto-suave">
-          Elige cada insumo del catálogo de Almacén; un accesorio, por su grupo (Sistema eléctrico, Niplería…). Si no está, pídelo como material
-          nuevo: Almacén lo da de alta al revisarlo.
+          Elige cada insumo del catálogo de Almacén; un accesorio, por su grupo (Sistema eléctrico, Niplería…).
+          {/* El colaborador de Diseño pide solo con la nomenclatura de Almacén (lámina 4; la base lo exige). */}
+          {!paraLaOt && ' Si no está, pídelo como material nuevo: Almacén lo da de alta al revisarlo.'}
         </p>
         {insumos.map((x, i) => {
           const material = porId.get(x.material_id)
@@ -610,17 +611,21 @@ function FormularioRequerimiento({
                       ? [material.codigo, material.categoria, material.unidad_pendiente ? 'unidad por confirmar: elige en cuál lo necesitas' : null]
                           .filter(Boolean)
                           .join(' · ')
-                      : '¿No está en el catálogo?'}
+                      : paraLaOt
+                        ? null
+                        : '¿No está en el catálogo?'}
                   </span>
-                  <Boton
-                    type="button"
-                    variante="fantasma"
-                    tamano="sm"
-                    onClick={() => cambiar(x.clave, { nuevo: true, material_id: '', unidad_medida_id: und })}
-                  >
-                    <PackagePlus aria-hidden className="size-4" />
-                    Pedirlo como material nuevo
-                  </Boton>
+                  {!paraLaOt && (
+                    <Boton
+                      type="button"
+                      variante="fantasma"
+                      tamano="sm"
+                      onClick={() => cambiar(x.clave, { nuevo: true, material_id: '', unidad_medida_id: und })}
+                    >
+                      <PackagePlus aria-hidden className="size-4" />
+                      Pedirlo como material nuevo
+                    </Boton>
+                  )}
                 </div>
               )}
             </div>

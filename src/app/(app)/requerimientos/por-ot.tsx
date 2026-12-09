@@ -300,6 +300,11 @@ export async function PedidosDeLaOt({ ordenId, usuarioId }: { ordenId: string; u
           </p>
         )}
         {codigo && <LoQueSustentas datos={sustento} codigo={codigo} />}
+        {codigo && !anulada && catalogos && !diseno && (
+          <p role="status" className="text-sm text-aviso">
+            No se encontró el área Diseño, con la que se pide el material: avisa a Requerimientos.
+          </p>
+        )}
         {!codigo && !anulada && (
           <p role="status" className="text-sm text-aviso">
             Esta OT todavía no tiene código interno: el material se pide por el código, así que aún no se le puede pedir.

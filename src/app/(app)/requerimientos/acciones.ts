@@ -444,6 +444,7 @@ const COMPLETAR = z.object({
     .trim()
     .min(10, 'Explica para qué se necesita, en al menos 10 caracteres.')
     .max(1000, 'La justificación pasa de 1000 caracteres.'),
+  fecha_requerida: z.iso.date('Revisa la fecha en que se necesita.').optional(),
 })
 
 /**
@@ -461,7 +462,11 @@ export async function validarRequerimiento(_previo: unknown, formulario: FormDat
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
   // Solo el pedido que llega sin su área (el del colaborador de Diseño) trae estos campos.
   const completa = formulario.has('area_id')
-    ? COMPLETAR.safeParse({ area_id: dato(formulario, 'area_id'), justificacion: dato(formulario, 'justificacion') })
+    ? COMPLETAR.safeParse({
+        area_id: dato(formulario, 'area_id'),
+        justificacion: dato(formulario, 'justificacion'),
+        fecha_requerida: dato(formulario, 'fecha_requerida') || undefined,
+      })
     : null
   if (completa && !completa.success) return { ok: false, error: completa.error.issues[0]?.message ?? 'Revisa el área y para qué es.' }
 
@@ -471,6 +476,7 @@ export async function validarRequerimiento(_previo: unknown, formulario: FormDat
         p_id: analisis.data.id,
         p_area_id: completa.data.area_id,
         p_justificacion: completa.data.justificacion,
+        p_fecha_requerida: completa.data.fecha_requerida ?? null,
         p_nota: analisis.data.nota || null,
       })
     : await supabase.rpc('validar_requerimiento', { p_id: analisis.data.id, p_nota: analisis.data.nota || null })

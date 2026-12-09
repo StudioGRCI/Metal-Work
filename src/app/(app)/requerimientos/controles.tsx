@@ -4,11 +4,12 @@ import { Ban, CheckCheck } from 'lucide-react'
 import { useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
-import { AreaTexto, Campo, Seleccion } from '@/components/ui/campos'
+import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import { useEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
+import { hoyLima } from '@/lib/format'
 
 import { anularRequerimiento, validarRequerimiento } from './acciones'
 
@@ -109,9 +110,7 @@ export function AnularRequerimiento({ id, numero, rechazo = false }: { id: strin
 
 /** El pedido que llegó sin su área: el colaborador de Diseño pide solo los insumos (migración 20261209100000). */
 type PorCompletar = {
-  /** Con la que nació (Diseño): se puede dejar. */
-  areaActual: { id: string; nombre: string }
-  /** Las del requerimiento de operación. */
+  /** Las del requerimiento de operación: una es obligatoria, Diseño no se deja. */
   areas: { id: string; nombre: string }[]
   /** «Material para la OT …»: se completa. */
   justificacion: string
@@ -147,7 +146,7 @@ export function ValidarRequerimiento({ id, numero, area, completa }: { id: strin
         titulo={`Validar el pedido ${numero}`}
         descripcion={
           completa
-            ? `Lo pidió ${area} solo con sus insumos: pon el área que lo necesita y completa para qué es. Pasa a Almacén para revisar el stock, y a quien lo pidió le llega que lo validaste. Si se pasa del metrado de Diseño, Almacén lo revisa cuando tenga su sustento y el visto.`
+            ? `Lo pidió ${area} solo con sus insumos: pon el área que lo necesita, completa para qué es y, si la sabes, la fecha. Pasa a Almacén para revisar el stock, y a quien lo pidió le llega que lo validaste. Si se pasa del metrado de Diseño, Almacén lo revisa cuando tenga su sustento y el visto.`
             : `Pasa a Almacén para revisar el stock, y a ${area} le llega que lo validaste. Si se pasa del metrado de Diseño, Almacén lo revisa cuando tenga su sustento y el visto. Si algo está mal, ciérrala y corrígelo antes.`
         }
         ancho="md"
@@ -166,7 +165,6 @@ export function ValidarRequerimiento({ id, numero, area, completa }: { id: strin
                       {a.nombre}
                     </option>
                   ))}
-                  <option value={completa.areaActual.id}>{completa.areaActual.nombre} (como lo pidió)</option>
                 </Seleccion>
               </Campo>
               <Campo
@@ -184,6 +182,9 @@ export function ValidarRequerimiento({ id, numero, area, completa }: { id: strin
                   rows={2}
                   defaultValue={completa.justificacion}
                 />
+              </Campo>
+              <Campo etiqueta="Se necesita para el" htmlFor={`rq-fecha-validacion-${id}`} ayuda="Opcional: el día en que el área lo necesita.">
+                <Entrada id={`rq-fecha-validacion-${id}`} name="fecha_requerida" type="date" min={hoyLima()} />
               </Campo>
             </>
           )}
