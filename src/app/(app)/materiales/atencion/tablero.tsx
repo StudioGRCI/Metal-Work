@@ -229,7 +229,7 @@ export function TableroMateriales({
         return <Tarjeta key={compra.orden_compra_id}><TarjetaCabecera titulo={`${compra.sin_numero ? 'OC sin número' : compra.nombre} · ${compra.proveedor}`} descripcion={`${compra.sin_numero ? `Ref. del proveedor: ${compra.referencia} · ` : ''}${lineasCompra.length} ${lineasCompra.length === 1 ? 'insumo' : 'insumos'} · ${detenida?aprobacion?.descripcion:detalleDelRecojo(compra)}`} acciones={<Insignia tono={situacion.tono}>{situacion.etiqueta}</Insignia>}/><TarjetaCuerpo>
           <div className="space-y-3 border-t border-borde pt-3">
                   {puedeCrearCompra && detenida && (
-                    <p className="text-xs text-texto-suave">Mientras no se apruebe no se descarga, no se envía al proveedor ni se entrega a Almacén. La decide quien aprueba las compras en <Link href="/compras/aprobacion" className="font-medium text-acento underline">Aprobación de compras</Link>.</p>
+                    <p className="text-xs text-texto-suave">Mientras no se apruebe no se envía al proveedor ni se entrega a Almacén; su PDF sale con la marca POR APROBAR. La decide quien aprueba las compras en <Link href="/compras/aprobacion" className="font-medium text-acento underline">Aprobación de compras</Link>.</p>
                   )}
                   {puedeCrearCompra && !detenida && [compra].length > 0 && (
                     <div className="space-y-2">

@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { DocumentoCompraMateriales, type LineaCompraPdf } from '@/lib/documentos/compra-materiales'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { CODIGO_FIJO_OFICINA } from '@/lib/dominio/codigos-internos'
 import { APROBACION_COMPRA, compraConPdf, cuentaParaCompra } from '@/lib/dominio/proveedores'
 import { exigirPermiso } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -14,8 +15,16 @@ function nombreDe(u: { nombres: string; apellidos: string } | null) {
   return nombre ? nombre.toUpperCase() : null
 }
 
+/**
+ * El motivo en texto, para que el navegador lo muestre. Era JSON y el enlace
+ * llevaba `download`: si Gerencia rechazaba la OC con la lista ya abierta, el
+ * toque en «PDF» bajaba un «pdf.json» vacío o fallaba sin decir nada.
+ */
+const texto = (mensaje: string, status: number) =>
+  new NextResponse(mensaje, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' } })
+
 /** Las líneas que guardó la OC al anularse, en el orden en que las guardó la base. */
-function lineasAnuladas(guardadas: unknown, codigo: string | null, sinCodigo: string): LineaCompraPdf[] {
+function lineasAnuladas(guardadas: unknown, codigo: string | null): LineaCompraPdf[] {
   if (!Array.isArray(guardadas)) return []
   return guardadas.map((x, i) => {
     const l = (x ?? {}) as Record<string, unknown>
@@ -30,7 +39,7 @@ function lineasAnuladas(guardadas: unknown, codigo: string | null, sinCodigo: st
       precio: l.precio_unitario === null || l.precio_unitario === undefined ? null : Number(l.precio_unitario),
       // Las anuladas antes de la migración 20261203510000 no lo guardaron: todas iban sin IGV.
       precioConIgv: l.precio_con_igv === null || l.precio_con_igv === undefined ? null : Number(l.precio_con_igv),
-      destino: texto(l.destino) || [orden ? `OT ${orden}` : null, codigo].filter(Boolean).join(' · ') || sinCodigo,
+      destino: texto(l.destino) || [orden ? `OT ${orden}` : null, codigo].filter(Boolean).join(' · ') || 'ALMACÉN',
     }
   })
 }
@@ -54,8 +63,8 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
       .eq('orden_compra_id', id)
       .order('id'),
   ])
-  if (compra.error || detalles.error) return NextResponse.json({ error: 'No se pudo leer la compra.' }, { status: 500 })
-  if (!compra.data) return NextResponse.json({ error: 'La compra no está disponible.' }, { status: 404 })
+  if (compra.error || detalles.error) return texto('No se pudo leer la compra.', 500)
+  if (!compra.data) return texto('La compra no está disponible.', 404)
   const c = compra.data
   // La de antes de la serie no tiene número: su referencia es la cotización del
   // proveedor y no se escribe donde va el número (en el papel sale «SIN NÚMERO»).
@@ -66,10 +75,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
   // 2026-12-09). La anulada también, con su marca: es la evidencia de lo que se
   // le pidió y de por qué ya no va.
   if (!compraConPdf(c.aprobacion)) {
-    return NextResponse.json(
-      { error: `La compra ${titulo} no se puede descargar: ${APROBACION_COMPRA[c.aprobacion]?.descripcion ?? 'espera aprobación.'}` },
-      { status: 409 },
-    )
+    return texto(`La compra ${titulo} no se puede descargar: ${APROBACION_COMPRA[c.aprobacion]?.descripcion ?? 'espera aprobación.'}`, 409)
   }
 
   // Dos clases de línea: la que atiende un requerimiento de una OT y la de la
@@ -95,22 +101,20 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
     c.aprobacion === 'ANULADA' ? Promise.resolve({ data: [], error: null }) : db.rpc('montos_de_compras', { p_ids: [c.id] }),
   ])
   if (lineas.error || materiales.error || cuentas.error || insumos.error) {
-    return NextResponse.json({ error: 'No se pudieron identificar los insumos.' }, { status: 500 })
+    return texto('No se pudieron identificar los insumos.', 500)
   }
-  if (montos.error) return NextResponse.json({ error: 'No se pudo calcular el total de la compra.' }, { status: 500 })
+  if (montos.error) return texto('No se pudo calcular el total de la compra.', 500)
   const monto = (montos.data ?? [])[0]
   if (c.aprobacion !== 'ANULADA' && (detalles.data ?? []).length > 0 && !monto) {
-    return NextResponse.json({ error: 'No se pudo calcular el total de la compra.' }, { status: 500 })
+    return texto('No se pudo calcular el total de la compra.', 500)
   }
   const porId = new Map((lineas.data ?? []).map((l) => [l.detalle_id, l]))
   const porMaterial = new Map((materiales.data ?? []).map((m) => [m.id, m]))
   if (ids.some((d) => !porId.has(d))) {
-    return NextResponse.json({ error: 'No tienes acceso a todas las solicitudes de esta compra.' }, { status: 403 })
+    return texto('No tienes acceso a todas las solicitudes de esta compra.', 403)
   }
 
   const codigo = c.codigo_interno?.trim() || null
-  // La línea sin OT ni código va al almacén; la de la OC de un área, a su oficina.
-  const sinCodigo = c.area_id ? (c.area?.nombre ? `OFICINA · ${c.area.nombre.toUpperCase()}` : 'OFICINA') : 'ALMACÉN'
   // «CÓDIGO · RQ-…» por cada código de los insumos de la línea, si la OC junta varios RQ.
   const destinoPorLinea = new Map<string, Map<string, Set<string>>>()
   for (const i of insumos.data ?? []) {
@@ -125,7 +129,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
     return [...porCodigo].map(([cod, rqs]) => `${cod} · ${[...rqs].sort().join(', ')}`).join('; ')
   }
   // La anulada soltó sus líneas al anularse: salen de las que guardó (`lineas_anuladas`).
-  const anuladas = c.aprobacion === 'ANULADA' ? lineasAnuladas(c.lineas_anuladas, codigo, sinCodigo) : null
+  const anuladas = c.aprobacion === 'ANULADA' ? lineasAnuladas(c.lineas_anuladas, codigo) : null
   const filas: LineaCompraPdf[] = anuladas ?? (detalles.data ?? []).map((d) => {
     if (d.requerimiento_detalle_id) {
       const l = porId.get(d.requerimiento_detalle_id)
@@ -149,9 +153,22 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
       cantidad: Number(d.cantidad),
       precio: d.precio_unitario === null ? null : Number(d.precio_unitario),
       precioConIgv: d.precio_con_igv === null ? null : Number(d.precio_con_igv),
-      destino: destinoDeInsumos(d.id) ?? codigo ?? sinCodigo,
+      destino: destinoDeInsumos(d.id) ?? codigo ?? 'ALMACÉN',
     }
   })
+
+  // Para quién es: por el código interno, que es adonde va el gasto. OFICINA es
+  // lo de la oficina (la OC del RQA de Administración, la directa con código
+  // OFICINA, la del área); cualquier otro código —PLANTA o una unidad— es de
+  // producción. Sin código, la OC del área es de su oficina y la demás, del taller.
+  const codigosDeLaOc = codigo
+    ? [codigo]
+    : [...new Set((insumos.data ?? []).flatMap((i) => (i.codigo_interno ? [i.codigo_interno] : [])))]
+  const deOficina = codigosDeLaOc.filter((x) => x.trim().toUpperCase() === CODIGO_FIJO_OFICINA.codigo).length
+  const para: 'PRODUCCION' | 'OFICINA' | 'AMBAS' =
+    codigosDeLaOc.length === 0
+      ? c.area_id ? 'OFICINA' : 'PRODUCCION'
+      : deOficina === codigosDeLaOc.length ? 'OFICINA' : deOficina > 0 ? 'AMBAS' : 'PRODUCCION'
 
   const divisa = c.moneda === 'USD' ? 'USD' : 'PEN'
   const cuenta = cuentaParaCompra(cuentas.data ?? [], divisa)
@@ -177,7 +194,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
         aprobadaEn: c.aprobado_en,
         recojo: c.recojo !== null,
         areaQueRecibe: c.area?.nombre ?? null,
-        para: c.area_id ? 'OFICINA' : 'PRODUCCION',
+        para,
         porAprobar: c.aprobacion === 'POR_APROBAR',
         proveedor: {
           nombre: c.proveedor,

@@ -208,6 +208,19 @@ try {
       await fila.waitFor({ timeout: 20000 }).catch(() => {})
       comprobar(limpio(await fila.innerText().catch(() => '')).includes('Espera a Gerencia'), '[RR. HH.] la fila dice «Espera a Gerencia»')
       comprobar((await fila.getByRole('button', { name: /Recibido/ }).count()) === 0, '[RR. HH.] sin «Recibido» mientras no la aprueban')
+      // La que espera a Gerencia también se descarga, con la marca POR APROBAR
+      // (antes no tenía enlace y la ruta daba 409: Logística no podía descargar
+      // sus OC recién hechas, 2026-12-09).
+      const [descarga] = await Promise.all([
+        pagina.waitForEvent('download', { timeout: 30000 }),
+        fila.locator('a[href$="/pdf"]', { hasText: 'PDF' }).click(),
+      ])
+      const ruta = join(CAPTURAS, descarga.suggestedFilename())
+      await descarga.saveAs(ruta)
+      comprobar(descarga.suggestedFilename().endsWith('-POR-APROBAR.pdf'), `[RR. HH.] descarga la OC por aprobar (${descarga.suggestedFilename()})`)
+      const textoPdf = limpio(execFileSync('pdftotext', ['-layout', ruta, '-']).toString())
+      comprobar(textoPdf.includes('NO ENVIAR AL PROVEEDOR') && textoPdf.includes('PENDIENTE DE GERENCIA') && textoPdf.includes('OFICINA · RECURSOS HUMANOS'),
+        '[RR. HH.] el PDF por aprobar lleva la marca, la firma pendiente y «COMPRA PARA: OFICINA · RECURSOS HUMANOS»')
     }
     await contexto.close()
   }
@@ -309,7 +322,7 @@ try {
 
     const [descarga] = await Promise.all([
       pagina.waitForEvent('download', { timeout: 30000 }),
-      fila.locator('a[download]', { hasText: 'PDF' }).click(),
+      fila.locator('a[href$="/pdf"]', { hasText: 'PDF' }).click(),
     ])
     const ruta = join(CAPTURAS, descarga.suggestedFilename())
     await descarga.saveAs(ruta)
@@ -317,6 +330,8 @@ try {
     const textoPdf = limpio(execFileSync('pdftotext', ['-layout', ruta, '-']).toString())
     comprobar(textoPdf.includes('Se entrega en la oficina de Recursos Humanos') && !textoPdf.includes('Logística coordina'),
       '[RR. HH.] el PDF le dice al proveedor que se entrega en la oficina de Recursos Humanos')
+    comprobar(textoPdf.includes('OFICINA · RECURSOS HUMANOS') && !textoPdf.includes('POR APROBAR'),
+      '[RR. HH.] aprobada, el PDF sale sin la marca y dice «COMPRA PARA: OFICINA · RECURSOS HUMANOS»')
 
     await fila.getByRole('button', { name: `Adjuntar el comprobante de la ${ocRrhh.numero}` }).click()
     const v = pagina.locator(VENTANA)

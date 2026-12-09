@@ -44,11 +44,10 @@ export type CompraPdf = {
   /** La compra un área administrativa para su oficina (migración 20261204420000): la recibe ella. */
   areaQueRecibe?: string | null
   /**
-   * Para quién es la compra: PRODUCCIÓN (el taller, sus OT y el almacén) u
-   * OFICINA (la OC directa de un área administrativa). Sale de `area_id`, no del
-   * nombre del área, que el RLS podría esconder.
+   * Para quién es la compra, por su código interno: OFICINA (lo de la oficina),
+   * PRODUCCIÓN (PLANTA o una unidad) o AMBAS, si junta líneas de las dos.
    */
-  para: 'PRODUCCION' | 'OFICINA'
+  para: 'PRODUCCION' | 'OFICINA' | 'AMBAS'
   /** Espera la aprobación de Gerencia: sale con la marca POR APROBAR y no se manda al proveedor. */
   porAprobar?: boolean
   proveedor: {
@@ -195,10 +194,17 @@ export function DocumentoCompraMateriales({
   const contacto = [c.proveedor.telefono, c.proveedor.contacto].filter(Boolean).join(' · ')
   // La anulada manda sobre la por aprobar: una compra anulada ya no espera a nadie.
   const marca = c.anulacion ? 'ANULADA' : c.porAprobar ? 'POR APROBAR' : null
+  const area = c.areaQueRecibe?.trim() || null
   const para =
     c.para === 'OFICINA'
-      ? { valor: c.areaQueRecibe ? `OFICINA · ${c.areaQueRecibe.toUpperCase()}` : 'OFICINA', nota: 'Compra de un área administrativa para su oficina.' }
-      : { valor: 'PRODUCCIÓN', nota: 'Compra para el taller: sus OT, la planta o el almacén.' }
+      ? area
+        ? { valor: `OFICINA · ${area.toUpperCase()}`, nota: `Compra de ${area} para su oficina.` }
+        : { valor: 'OFICINA', nota: 'Compra para la oficina, no para una unidad.' }
+      : c.para === 'AMBAS'
+        ? { valor: 'PRODUCCIÓN Y OFICINA', nota: 'Junta líneas del taller y de la oficina: ver el destino de cada una.' }
+        : area
+          ? { valor: 'PRODUCCIÓN', nota: `Compra de ${area} para una unidad; la recibe ${area}.` }
+          : { valor: 'PRODUCCIÓN', nota: 'Compra para el taller: sus OT, la planta o el almacén.' }
   const observaciones = [
     c.referenciaProveedor && c.referenciaProveedor !== c.numero ? `Según su cotización ${c.referenciaProveedor}.` : null,
     c.motivo,
@@ -376,10 +382,10 @@ export function DocumentoCompraMateriales({
           <View style={s.firma}>
             <Text style={s.firmaRotulo}>APROBADO POR:</Text>
             <Text style={s.firmaValor}>
-              {c.aprobada
-                ? `${c.aprobadaPor ?? 'GERENCIA'}${c.aprobadaEn ? ` · ${fecha(c.aprobadaEn)}` : ''}`
-                : c.porAprobar
-                  ? 'PENDIENTE DE GERENCIA'
+              {c.porAprobar
+                ? 'PENDIENTE DE GERENCIA'
+                : c.aprobada
+                  ? `${c.aprobadaPor ?? 'GERENCIA'}${c.aprobadaEn ? ` · ${fecha(c.aprobadaEn)}` : ''}`
                   : 'SIN APROBACIÓN REQUERIDA'}
             </Text>
           </View>
@@ -389,7 +395,7 @@ export function DocumentoCompraMateriales({
           <Text style={s.pieTexto}>
             {`Si tiene problemas o consultas relacionados a esta orden de compra comunicarse con ${EMPRESA.consultas.area} - ${EMPRESA.consultas.telefono} - ${EMPRESA.consultas.correo}`}
           </Text>
-          <Text style={s.pieTexto} render={({ pageNumber, totalPages }) => `${c.numero ?? 'OC sin número'}${marca ? ` · ${marca}` : ''} · página ${pageNumber} de ${totalPages}`} />
+          <Text style={s.pieTexto} render={({ pageNumber, totalPages }) => `${c.numero ?? 'OC sin número'}${marca === 'POR APROBAR' ? ' · POR APROBAR – NO ENVIAR AL PROVEEDOR' : marca ? ` · ${marca}` : ''} · página ${pageNumber} de ${totalPages}`} />
         </View>
       </Page>
     </Document>
