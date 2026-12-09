@@ -15,7 +15,7 @@ function nombreDe(u: { nombres: string; apellidos: string } | null) {
 }
 
 /** Las líneas que guardó la OC al anularse, en el orden en que las guardó la base. */
-function lineasAnuladas(guardadas: unknown, codigo: string | null): LineaCompraPdf[] {
+function lineasAnuladas(guardadas: unknown, codigo: string | null, sinCodigo: string): LineaCompraPdf[] {
   if (!Array.isArray(guardadas)) return []
   return guardadas.map((x, i) => {
     const l = (x ?? {}) as Record<string, unknown>
@@ -30,7 +30,7 @@ function lineasAnuladas(guardadas: unknown, codigo: string | null): LineaCompraP
       precio: l.precio_unitario === null || l.precio_unitario === undefined ? null : Number(l.precio_unitario),
       // Las anuladas antes de la migración 20261203510000 no lo guardaron: todas iban sin IGV.
       precioConIgv: l.precio_con_igv === null || l.precio_con_igv === undefined ? null : Number(l.precio_con_igv),
-      destino: texto(l.destino) || [orden ? `OT ${orden}` : null, codigo].filter(Boolean).join(' · ') || 'ALMACÉN',
+      destino: texto(l.destino) || [orden ? `OT ${orden}` : null, codigo].filter(Boolean).join(' · ') || sinCodigo,
     }
   })
 }
@@ -60,9 +60,11 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
   // La de antes de la serie no tiene número: su referencia es la cotización del
   // proveedor y no se escribe donde va el número (en el papel sale «SIN NÚMERO»).
   const titulo = nombreDeOc(c)
-  // Una compra por aprobar o rechazada no sale en papel: el papel es lo que se
-  // le manda al proveedor. La anulada sí, con su marca: es la evidencia de lo
-  // que se le pidió y de por qué ya no va.
+  // La rechazada no sale en papel: sus líneas volvieron a quedar por comprar.
+  // La por aprobar sí, con la marca POR APROBAR, para que Logística la revise
+  // sin esperar (sin ella, Logística no podía descargar las OC recién hechas:
+  // 2026-12-09). La anulada también, con su marca: es la evidencia de lo que se
+  // le pidió y de por qué ya no va.
   if (!compraConPdf(c.aprobacion)) {
     return NextResponse.json(
       { error: `La compra ${titulo} no se puede descargar: ${APROBACION_COMPRA[c.aprobacion]?.descripcion ?? 'espera aprobación.'}` },
@@ -107,6 +109,8 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
   }
 
   const codigo = c.codigo_interno?.trim() || null
+  // La línea sin OT ni código va al almacén; la de la OC de un área, a su oficina.
+  const sinCodigo = c.area_id ? (c.area?.nombre ? `OFICINA · ${c.area.nombre.toUpperCase()}` : 'OFICINA') : 'ALMACÉN'
   // «CÓDIGO · RQ-…» por cada código de los insumos de la línea, si la OC junta varios RQ.
   const destinoPorLinea = new Map<string, Map<string, Set<string>>>()
   for (const i of insumos.data ?? []) {
@@ -121,7 +125,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
     return [...porCodigo].map(([cod, rqs]) => `${cod} · ${[...rqs].sort().join(', ')}`).join('; ')
   }
   // La anulada soltó sus líneas al anularse: salen de las que guardó (`lineas_anuladas`).
-  const anuladas = c.aprobacion === 'ANULADA' ? lineasAnuladas(c.lineas_anuladas, codigo) : null
+  const anuladas = c.aprobacion === 'ANULADA' ? lineasAnuladas(c.lineas_anuladas, codigo, sinCodigo) : null
   const filas: LineaCompraPdf[] = anuladas ?? (detalles.data ?? []).map((d) => {
     if (d.requerimiento_detalle_id) {
       const l = porId.get(d.requerimiento_detalle_id)
@@ -145,7 +149,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
       cantidad: Number(d.cantidad),
       precio: d.precio_unitario === null ? null : Number(d.precio_unitario),
       precioConIgv: d.precio_con_igv === null ? null : Number(d.precio_con_igv),
-      destino: destinoDeInsumos(d.id) ?? codigo ?? 'ALMACÉN',
+      destino: destinoDeInsumos(d.id) ?? codigo ?? sinCodigo,
     }
   })
 
@@ -173,6 +177,8 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
         aprobadaEn: c.aprobado_en,
         recojo: c.recojo !== null,
         areaQueRecibe: c.area?.nombre ?? null,
+        para: c.area_id ? 'OFICINA' : 'PRODUCCION',
+        porAprobar: c.aprobacion === 'POR_APROBAR',
         proveedor: {
           nombre: c.proveedor,
           documento: padron ? `${padron.tipo_documento} ${padron.numero_documento}` : null,
@@ -192,7 +198,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="MW-Compra-${(c.numero ?? `sin-numero-ref-${c.referencia}`).replace(/[^a-zA-Z0-9-]/g, '_')}.pdf"`,
+      'Content-Disposition': `attachment; filename="MW-Compra-${(c.numero ?? `sin-numero-ref-${c.referencia}`).replace(/[^a-zA-Z0-9-]/g, '_')}${c.aprobacion === 'POR_APROBAR' ? '-POR-APROBAR' : ''}.pdf"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },
