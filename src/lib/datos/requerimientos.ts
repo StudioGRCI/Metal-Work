@@ -176,6 +176,10 @@ export async function cargarRequerimientos(
     ids?: string[]
     area?: string
     codigo?: string
+    /** Solo los que registró esta cuenta: lo que espera el sustento del colaborador de Diseño. */
+    creadoPor?: string
+    /** Sin los entregados ni los anulados: lo que todavía puede esperar algo. */
+    vivos?: boolean
     /** Con PLANTA: true, solo el gasto operativo del área; false, solo los de antes de esa opción. */
     paraElArea?: boolean
     conEntregado?: boolean
@@ -196,6 +200,8 @@ export async function cargarRequerimientos(
   if (opciones.ids) consulta = consulta.in('id', opciones.ids)
   if (opciones.area) consulta = consulta.eq('area_id', opciones.area)
   if (opciones.codigo) consulta = consulta.eq('codigo_interno', opciones.codigo)
+  if (opciones.creadoPor) consulta = consulta.eq('creado_por', opciones.creadoPor)
+  if (opciones.vivos) consulta = consulta.not('estado', 'in', '("ENTREGADO","ANULADO")')
   if (opciones.paraElArea !== undefined) consulta = consulta.eq('para_el_area', opciones.paraElArea)
   if (opciones.necesitadoDesde) consulta = consulta.gte('fecha_requerida', opciones.necesitadoDesde)
   if (opciones.necesitadoHasta) consulta = consulta.lte('fecha_requerida', opciones.necesitadoHasta)
@@ -429,4 +435,60 @@ export async function seguimientoDeInsumos(ids: string[]): Promise<Map<string, S
     }
   }
   return porInsumo
+}
+
+/** Un insumo pedido para una OT, como lo ve el colaborador de Diseño: sin su trayecto. */
+export type InsumoPedidoDeLaOt = {
+  id: string
+  requerimiento: string
+  item: number
+  descripcion: string
+  /** El código del catálogo; vacío en un material nuevo que Almacén todavía no revisó. */
+  codigo: string | null
+  grupo: string
+  unidad: string
+  especificacion: string | null
+  cantidad: number
+  pedido_en: string
+}
+
+/**
+ * Lo que se pidió para el código interno de una OT, lo más nuevo primero
+ * (observaciones de los colaboradores de Diseño, 2026-12-07): el N.º del RQ,
+ * el insumo, su grupo, su unidad, su especificación y la cantidad. Sin los RQ
+ * anulados y sin el trayecto del material, que es de Requerimientos, Almacén y
+ * Logística. Todas las filas, de a mil.
+ */
+export async function insumosPedidosDelCodigo(codigo: string): Promise<InsumoPedidoDeLaOt[]> {
+  const supabase = await createClient()
+  const { data: filas, error } = await todasLasFilas(
+    () =>
+      supabase
+        .from('requerimientos')
+        .select(
+          'id, numero, creado_en, lineas:requerimiento_lineas(id, item, descripcion, cantidad, material:materiales(codigo, especificacion_tecnica), unidad:unidades_medida(codigo), categoria:categorias_material(nombre))',
+        )
+        .eq('codigo_interno', codigo)
+        // Lo de la OT: el RQ de Administración con ese código no es material de la unidad.
+        .eq('tipo', 'OPERACION')
+        .neq('estado', 'ANULADO'),
+    ['creado_en.desc', 'id'],
+  )
+  if (error) throw new Error(`No se pudo leer lo pedido para el código ${codigo}: ${error.message}`)
+  return filas.flatMap((r) =>
+    [...(r.lineas ?? [])]
+      .sort((a, b) => a.item - b.item)
+      .map((l) => ({
+        id: l.id,
+        requerimiento: r.numero,
+        item: l.item,
+        descripcion: l.descripcion,
+        codigo: l.material?.codigo ?? null,
+        grupo: l.categoria?.nombre ?? '',
+        unidad: l.unidad?.codigo ?? '',
+        especificacion: l.material?.especificacion_tecnica ?? null,
+        cantidad: Number(l.cantidad),
+        pedido_en: r.creado_en,
+      })),
+  )
 }

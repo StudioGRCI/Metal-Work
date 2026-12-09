@@ -916,11 +916,13 @@ const items = (lineas: LineaRequerimiento[]) => listaDeItems(lineas.map((l) => l
  * 20261203400000): a quien lo da se le dice «tu visto», con el enlace a la
  * bandeja donde lo da.
  */
-function FrenoDelMetrado({
+export function FrenoDelMetrado({
   rq,
   metrado,
   sustenta,
   autoriza,
+  corrige = true,
+  claveDelAviso,
 }: {
   rq: RequerimientoListado
   metrado: Map<string, MetradoDelInsumo>
@@ -928,6 +930,13 @@ function FrenoDelMetrado({
   sustenta: boolean
   /** Quien mira da el visto a lo que se pasa del metrado. */
   autoriza: boolean
+  /**
+   * Quien sustenta también corrige la cantidad. El colaborador de Diseño no
+   * (migración 20261207510000): sustenta otra vez o pide otro requerimiento.
+   */
+  corrige?: boolean
+  /** Dónde dice «Sustento guardado» (`SustentarInsumos`); sin ella, junto al botón. */
+  claveDelAviso?: string
 }) {
   if (rq.estado === 'ANULADO' || rq.estado === 'ENTREGADO') return null
   const frenados = rq.lineas.filter((l) => frenaElRq(metrado.get(l.id)?.estado))
@@ -952,11 +961,14 @@ function FrenoDelMetrado({
     >
       <div className="min-w-0 flex-1 basis-64 space-y-0.5">
         <p className="font-medium text-texto">
-          {frenados.length === 1 ? `El insumo ${items(frenados)} se pasa` : `Los insumos ${items(frenados)} se pasan`} del metrado de Diseño
+          {/* Sin la tarjeta del RQ (el colaborador de Diseño), «el insumo 1» no dice cuál: se nombra. */}
+          {frenados.length === 1 ? `El insumo ${items(frenados)}` : `Los insumos ${items(frenados)}`}
+          {!corrige && <span className="font-normal"> ({frenados.map((l) => l.descripcion).join('; ')})</span>}
+          {frenados.length === 1 ? ' se pasa' : ' se pasan'} del metrado de Diseño
         </p>
         <p className="text-xs text-texto">
           {sinSustento.length > 0
-            ? `${rechazados.length > 0 ? `${autoriza ? 'No autorizaste' : 'Requerimientos no autorizó'} ${rechazados.length === 1 ? 'el' : 'los'} ${items(rechazados)}: ${sustenta ? 'corrige la cantidad o sustenta otra vez' : 'quien lo registró corrige la cantidad o lo sustenta otra vez'}. ` : ''}${
+            ? `${rechazados.length > 0 ? `${autoriza ? 'No autorizaste' : 'Requerimientos no autorizó'} ${rechazados.length === 1 ? 'el' : 'los'} ${items(rechazados)}: ${sustenta ? (corrige ? 'corrige la cantidad o sustenta otra vez' : 'sustenta otra vez o, si la cantidad era otra, añade otro requerimiento') : 'quien lo registró lo sustenta otra vez, o se corrige la cantidad'}. ` : ''}${
                 esperan.length > 0
                   ? `${esperan.length === 1 ? 'El insumo' : 'Los insumos'} ${items(esperan)} ya ${esperan.length === 1 ? 'tiene' : 'tienen'} su sustento y ${esperan.length === 1 ? 'espera' : 'esperan'} ${autoriza ? 'tu visto' : 'el visto de Requerimientos'}. `
                   : ''
@@ -993,6 +1005,7 @@ function FrenoDelMetrado({
               id={rq.id}
               numero={rq.numero}
               autoriza={autoriza}
+              claveDelAviso={claveDelAviso}
               insumos={(sinSustento.length > 0 ? sinSustento : frenados).map((l) => {
                 const m = metrado.get(l.id)!
                 return {

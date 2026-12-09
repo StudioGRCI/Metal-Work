@@ -115,6 +115,6 @@ export async function autorizarInsumos(_previo: unknown, formulario: FormData): 
     mensaje:
       v.autoriza === 'si'
         ? `${insumos} ${v.items.length === 1 ? 'autorizado' : 'autorizados'}. A quien pidió le llegó el aviso, y a Almacén si ya puede revisar el stock.`
-        : `${insumos} sin autorizar. A quien pidió le llegó tu nota para que corrija el requerimiento.`,
+        : `${insumos} sin autorizar. A quien pidió le llegó tu nota para que vuelva a sustentar, o se corrija la cantidad.`,
   }
 }

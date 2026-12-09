@@ -207,6 +207,80 @@ export async function ordenesQueBuscaDiseno(texto: string): Promise<string[] | n
 }
 
 /**
+ * La lista de OT de quien prepara el informe de Diseño, por ingreso, con el
+ * cliente y la unidad que la vista le da vacíos y la búsqueda por su función:
+ * lo mismo que ve en Órdenes de trabajo, para la lista de Requerimientos por
+ * OT (observaciones de los colaboradores de Diseño, 2026-12-07). Las OT
+ * anuladas no salen: ya no se les pide material.
+ */
+export async function ordenesParaDiseno(filtros: { busqueda?: string; pagina: number }) {
+  const buscar = palabrasDeBusqueda(filtros.busqueda).length > 0
+  const hallados = buscar ? await ordenesQueBuscaDiseno(filtros.busqueda ?? '') : undefined
+  const { ordenes, total, pagina, paginas } = await listarOrdenes({
+    pagina: filtros.pagina,
+    ...(hallados !== undefined ? { ids: hallados ?? [] } : {}),
+  })
+  const sinLeer = ordenes.filter(
+    (o) =>
+      o.id &&
+      ((o.cliente_id && !o.cliente) || (o.unidad_id && !o.placa && !o.codigo_interno && !o.numero_chasis && !o.marca && !o.modelo)),
+  )
+  const datos = sinLeer.length > 0 ? await datosParaElInformeDeDiseno(sinLeer.map((o) => o.id as string)) : new Map<string, DatosDeOrdenParaDiseno>()
+  return {
+    ordenes: ordenes.map((o) => {
+      const d = o.id ? datos?.get(o.id) : undefined
+      return d
+        ? {
+            ...o,
+            cliente: o.cliente ?? d.cliente,
+            placa: o.placa ?? d.placa,
+            codigo_interno: o.codigo_interno ?? d.codigo_interno,
+            numero_chasis: o.numero_chasis ?? d.numero_chasis,
+            marca: o.marca ?? d.marca,
+            modelo: o.modelo ?? d.modelo,
+          }
+        : o
+    }),
+    total,
+    pagina,
+    paginas,
+    /** La búsqueda no se pudo hacer: la lista sale vacía y lo dice. */
+    busquedaFallo: hallados === null,
+    /** El cliente y la unidad no se pudieron leer: la lista sigue sin ellos y lo dice. */
+    datosFallo: datos === null,
+    /** La búsqueda llegó a su tope: hay más que no se muestran. */
+    topeAlcanzado: Boolean(hallados && hallados.length >= TOPE_BUSQUEDA_DE_DISENO),
+  }
+}
+
+/**
+ * Una OT con su cliente y su unidad para quien prepara el informe de Diseño:
+ * la cabecera de sus requerimientos. `null` si no la ve.
+ */
+export async function ordenParaDiseno(id: string) {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('ot_resumen').select('*').eq('id', id).maybeSingle()
+  if (error) throw new Error(`No se pudo leer la orden: ${error.message}`)
+  if (!data?.id) return null
+  const [[conCodigo], datos] = await Promise.all([conAvanceDelCodigo([data]), datosParaElInformeDeDiseno([data.id])])
+  const d = datos?.get(data.id)
+  return {
+    orden: d
+      ? {
+          ...conCodigo,
+          cliente: conCodigo.cliente ?? d.cliente,
+          placa: conCodigo.placa ?? d.placa,
+          codigo_interno: conCodigo.codigo_interno ?? d.codigo_interno,
+          numero_chasis: conCodigo.numero_chasis ?? d.numero_chasis,
+          marca: conCodigo.marca ?? d.marca,
+          modelo: conCodigo.modelo ?? d.modelo,
+        }
+      : conCodigo,
+    datosFallo: datos === null,
+  }
+}
+
+/**
  * Los clientes activos para ponerle cliente a una orden del taller (migración 100).
  *
  * Se leen de a mil hasta agotarlos: PostgREST corta en mil filas sin avisar, y

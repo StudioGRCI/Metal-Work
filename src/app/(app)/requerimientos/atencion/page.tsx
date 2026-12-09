@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation'
 import { ArrowUpFromLine, ShoppingCart } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -32,6 +33,7 @@ import {
 } from '@/lib/dominio/requerimientos'
 import { describirRecorridoDelRequerimiento, type PasoDelRecorrido, type PasoDescrito } from '@/lib/dominio/recorrido'
 import { cantidad, fecha, fechaHora } from '@/lib/format'
+import { pideMaterialPorOt } from '@/lib/dominio/acceso-orden'
 import { compraComoLogistica, exigirPermiso, puede } from '@/lib/sesion'
 
 import type { CatalogosDeAlta } from '@/app/(app)/compras/ordenes/nuevo-material'
@@ -77,6 +79,9 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
     'requerimientos.administracion',
     'requerimientos.ver',
   ])
+  // El colaborador de Diseño pide por OT y no sigue el trayecto del material
+  // (observaciones de los colaboradores, 2026-12-07): vuelve a su lista de OT.
+  if (pideMaterialPorOt(perfil)) redirect('/requerimientos')
   const { recibe, despacha, compraDe } = quienAtiende(perfil)
   const compra = compraDe.OPERACION || compraDe.ADMINISTRACION
   const params = await searchParams

@@ -46,14 +46,21 @@ type Catalogos = {
 }
 
 /** El botón «Nuevo requerimiento» y su ventana. */
-export function NuevoRequerimiento(catalogos: Catalogos & { areaFija?: AreaParaRequerimiento }) {
+export function NuevoRequerimiento({
+  paraElCodigo,
+  ...catalogos
+}: Catalogos & {
+  areaFija?: AreaParaRequerimiento
+  /** El RQ va para el código de una OT y no se elige: «Añadir requerimiento» del colaborador de Diseño. */
+  paraElCodigo?: string
+}) {
   const soloAdministracion = catalogos.tipos.length === 1 && catalogos.tipos[0] === 'ADMINISTRACION'
   const ventana = useVentanaDelRequerimiento()
   return (
     <>
-      <Boton type="button" onClick={() => ventana.abrir(null)}>
+      <Boton type="button" onClick={() => ventana.abrir(paraElCodigo ?? null)}>
         <Plus aria-hidden className="size-4" />
-        {soloAdministracion ? 'Nuevo requerimiento de Administración' : 'Nuevo requerimiento'}
+        {paraElCodigo ? 'Añadir requerimiento' : soloAdministracion ? 'Nuevo requerimiento de Administración' : 'Nuevo requerimiento'}
       </Boton>
       {ventana.aviso && (
         <p role="status" className="basis-full text-sm text-exito">

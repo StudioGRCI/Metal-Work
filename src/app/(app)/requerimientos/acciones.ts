@@ -1,5 +1,6 @@
 'use server'
 
+import { pideMaterialPorOt } from '@/lib/dominio/acceso-orden'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
@@ -133,6 +134,12 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   // El del área (gasto operativo) va con PLANTA y la base lo marca: lo que sale
   // del almacén para él va a PLANTA, no a una unidad ni a una OT.
   const paraElArea = tipo.data === 'OPERACION' && dato(formulario, 'para') === 'AREA'
+  // El colaborador de Diseño pide el material de una OT, por su código: ni el
+  // gasto del área ni otra cosa (segunda auditoría de la entrega 2). La pantalla
+  // ya no se lo ofrece; esto cierra la acción si se la llama a mano.
+  if (pideMaterialPorOt(perfil) && (paraElArea || tipo.data !== 'OPERACION')) {
+    return { ok: false, error: 'Tú pides el material de una OT: ábrela en Requerimientos y usa «Añadir requerimiento».' }
+  }
   if (paraElArea && cabecera.data.codigo_interno !== CODIGO_DEL_GASTO_OPERATIVO) {
     return { ok: false, error: 'Lo que es para el área va con PLANTA: vuelve a abrir el formulario.' }
   }
@@ -167,7 +174,12 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   revalidatePath('/requerimientos/atencion')
   // Ya quedó registrado: si no se pudo leer, no se sabe si nació como pedido.
   if (!emitido) {
-    return { ok: true, mensaje: 'Requerimiento registrado. Mira su tarjeta: dice si lo valida Requerimientos o ya lo revisa Almacén.' }
+    return {
+      ok: true,
+      mensaje: pideMaterialPorOt(perfil)
+        ? 'Requerimiento registrado. Le llega a Requerimientos para validarlo; vuelve a cargar la OT para verlo en «Lo que se pidió».'
+        : 'Requerimiento registrado. Mira su tarjeta: dice si lo valida Requerimientos o ya lo revisa Almacén.',
+    }
   }
   const numero = emitido.numero
   const esPedido = emitido.estado === 'PEDIDO'
@@ -175,14 +187,21 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   if (sinMetrado) {
     return {
       ok: true,
-      mensaje: `${esPedido ? 'Pedido' : 'Requerimiento'} ${numero} registrado. Mira su tarjeta: si algún insumo se pasa del metrado de Diseño, ahí te pide el sustento.`,
+      mensaje: `${esPedido ? 'Pedido' : 'Requerimiento'} ${numero} registrado. ${
+        pideMaterialPorOt(perfil)
+          ? 'Si algún insumo se pasa del metrado de Diseño, arriba de esta OT te pide el sustento: vuelve a cargarla en un momento.'
+          : 'Mira su tarjeta: si algún insumo se pasa del metrado de Diseño, ahí te pide el sustento.'
+      }`,
     }
   }
   if (sePasan.length > 0) {
     const cuales = sePasan.length === 1 ? `El insumo ${sePasan[0]} se pasa` : `Los insumos ${sePasan.slice(0, -1).join(', ')} y ${sePasan.at(-1)} se pasan`
     return {
       ok: true,
-      mensaje: `Requerimiento ${numero} registrado. ${cuales} del metrado de Diseño: escribe por qué en su tarjeta, con «Escribir el sustento». ${
+      mensaje: `Requerimiento ${numero} registrado. ${cuales} del metrado de Diseño: escribe por qué ${
+        // El colaborador de Diseño no ve la tarjeta: sustenta en el aviso de arriba de la OT.
+        pideMaterialPorOt(perfil) ? 'con «Escribir el sustento», en el aviso «se pasa del metrado» de esta OT' : 'en su tarjeta, con «Escribir el sustento»'
+      }. ${
         esPedido
           ? 'Requerimientos valida el pedido y autoriza lo que se pasa, y Almacén lo revisa después.'
           : puede(perfil, 'requerimientos.autorizar_metrado')
@@ -197,6 +216,9 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
   return { ok: true, mensaje: `Requerimiento ${numero} registrado. Ya le llegó a Almacén para revisar el stock.` }
 }
 
+/** Lo que se le dice al colaborador de Diseño, con las mismas palabras que la base. */
+const NO_CORRIGE_NI_ANULA = 'Tú no corriges ni anulas requerimientos: si algo cambió, añade otro requerimiento. Requerimientos lo revisa al validarlo.'
+
 /**
  * Anular mientras nadie lo compra. Lo anula quien lleva su tipo, o el
  * supervisor el que registró él: la base (`anular_requerimiento` →
@@ -207,6 +229,8 @@ export async function anularRequerimiento(_previo: unknown, formulario: FormData
   if (!puede(perfil, ['requerimientos.emitir', 'requerimientos.administracion', 'requerimientos.area'])) {
     return { ok: false, error: 'No tienes permiso para anular requerimientos.' }
   }
+  // El colaborador de Diseño solo pide (migración 20261207510000): la base también lo rechaza.
+  if (pideMaterialPorOt(perfil)) return { ok: false, error: NO_CORRIGE_NI_ANULA }
 
   const analisis = z
     .object({
@@ -274,6 +298,7 @@ export async function corregirRequerimiento(_previo: unknown, formulario: FormDa
   if (!puede(perfil, ['requerimientos.emitir', 'requerimientos.administracion', 'requerimientos.area'])) {
     return { ok: false, error: 'No tienes permiso para corregir requerimientos.' }
   }
+  if (pideMaterialPorOt(perfil)) return { ok: false, error: NO_CORRIGE_NI_ANULA }
   const id = z.guid().safeParse(formulario.get('id'))
   if (!id.success) return { ok: false, error: 'No se reconoció el requerimiento. Vuelve a cargar la pantalla.' }
   const correccion = datosDeCorreccion(formulario)
