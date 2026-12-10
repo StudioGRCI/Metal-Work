@@ -1,4 +1,4 @@
-import { FileText, Truck, CalendarDays } from 'lucide-react'
+import { CalendarDays, FileText, ReceiptText, Truck, Upload } from 'lucide-react'
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -10,13 +10,15 @@ import type { cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
 import type { obtenerOrden } from '@/lib/datos/ordenes'
 import type { TerminoDelCodigo } from '@/lib/datos/tiempos-entrega'
 import { situacionDeEntrega } from '@/lib/dominio/expediente'
+import { veLoComercialDeLaOt } from '@/lib/dominio/lo-comercial-de-la-ot'
 import { PRIORIDAD, TIPO_TRABAJO, definir, estadoDeOrden } from '@/lib/dominio/estados'
 import { pasaLaEntregaEnPalabras } from '@/lib/dominio/tiempos-entrega'
 import { nombreDeUnidad } from '@/lib/dominio/unidades'
-import { fecha, hoyLima, numero as fmtNumero, porcentaje } from '@/lib/format'
+import { fecha, hoyLima, moneda, numero as fmtNumero, porcentaje } from '@/lib/format'
 import { puede, type PerfilSesion } from '@/lib/sesion'
 
 import { AccionesEstado } from './acciones-estado'
+import { DescargarOt } from './descargar-ot'
 import { GarantiaDeOrden, InsigniaDeGarantia } from './garantia-de-orden'
 import { Pestanas } from './pestanas'
 
@@ -24,11 +26,12 @@ import { Pestanas } from './pestanas'
 export const ESTADOS_CERRADOS: string[] = ['ENTREGADA', 'FACTURADA', 'ANULADA']
 
 /**
- * En la OT solo Gerencia (la General y la Comercial), Administración y Tesorería consultan el documento
- * comercial. Ventas conserva su propia pantalla de cotizaciones.
+ * En la OT consultan el documento comercial Gerencia (la General y la Comercial),
+ * Administración, Tesorería y, desde el 2026-12-10, Contabilidad
+ * (`veLoComercialDeLaOt`). Ventas conserva su propia pantalla de cotizaciones.
  */
 export function veCotizacionEnOt(perfil: PerfilSesion) {
-  return ['GERENTE', 'GERENTE_COMERCIAL', 'ADMINISTRACION', 'TESORERIA', 'ADMIN'].includes(perfil.rol.codigo)
+  return veLoComercialDeLaOt(perfil)
 }
 
 /** Lo que se dice bajo la fecha prometida: cuánto falta, o hace cuánto venció. */
@@ -46,7 +49,7 @@ type Orden = NonNullable<Awaited<ReturnType<typeof obtenerOrden>>>
  * otra cabecera —sin estado, sin cliente, sin avance— y al pasar de una pestaña
  * a otra cambiaba todo lo de arriba, no solo el contenido.
  */
-export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, terminoDelCodigo = null, creada = false, abierta = false, soloLaOrden = false }: {
+export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, terminoDelCodigo = null, creada = false, abierta = false, soloLaOrden = false, ocDelCliente = null }: {
   orden: Orden
   perfil: PerfilSesion
   vista: string
@@ -64,6 +67,12 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
    * sin pestañas ni la franja de avance y entrega, que no le tocan.
    */
   soloLaOrden?: boolean
+  /**
+   * La OC del cliente, a quien ve lo comercial (pedido 4 de Administración): la
+   * última que se subió, o `null` si falta; `falta` dice si quien mira la sube.
+   * Sin la prop (la planta, Planos) no se nombra.
+   */
+  ocDelCliente?: { ultima: { url: string | null; cuantas: number } | null; falta: boolean } | null
 }) {
   const estado = estadoDeOrden(orden.estado, orden.abierta_en_taller)
   const porRevisar = orden.abierta_en_taller && orden.estado === 'BORRADOR'
@@ -195,6 +204,9 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
                   (migración 20261026160000). La orden sin cotización sigue con
                   el de sus etapas. */}
               {esResumen&&<p className="mt-2 text-xs text-texto-suave">{orden.avance_del_codigo?<>El del código <span className="font-mono">{orden.avance_del_codigo}</span>: etapas por área y reportes de Supervisión</>:'Según lo que reportan las áreas'} · {tipoCarroceria?.nombre??definir(TIPO_TRABAJO,orden.tipo_trabajo).etiqueta} · <Link href={`/ordenes/${orden.id}/expediente`} className="font-medium text-acento hover:underline">Ver expediente</Link></p>}
+              {/* La OT para llevar, en PDF, Word o Excel (pedido 6 de Administración):
+                  con lo que quien la baja ve en esta pantalla. */}
+              {esResumen&&<DescargarOt className="mt-3" ordenId={orden.id} numero={orden.numero}/>}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -216,7 +228,15 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
                 </p>}
               </div>
             </div>
+            {ocDelCliente&&(ocDelCliente.ultima||ocDelCliente.falta)&&<div className="border-l border-borde pl-4" data-oc-en-la-cabecera={ocDelCliente.ultima?'si':'falta'}><p className="text-xs text-texto-suave">OC del cliente</p>
+              {ocDelCliente.ultima?.url?<a href={ocDelCliente.ultima.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-acento hover:underline"><ReceiptText aria-hidden className="size-4"/>{ocDelCliente.ultima.cuantas>1?`Abrir la última (${ocDelCliente.ultima.cuantas})`:'Abrir OC'}</a>
+                :ocDelCliente.ultima?<p className="text-xs text-aviso">Archivo no disponible</p>
+                :<Link href={`/ordenes/${orden.id}#oc-del-cliente`} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-acento hover:underline"><Upload aria-hidden className="size-4"/>Subir OC</Link>}
+            </div>}
             {cotizacionPdf&&<div className="border-l border-borde pl-4"><p className="text-xs text-texto-suave">Cotización {cotizacionPdf.numero}</p>
+              {/* El monto de la venta, a quien ve lo comercial de la OT (pedido 5 de
+                  Administración): la planta no llega aquí, `cotizacionPdf` le llega vacío. */}
+              {cotizacionPdf.venta&&<p className="tabular text-sm font-semibold text-texto" data-monto-de-la-ot>{moneda(cotizacionPdf.venta.monto,cotizacionPdf.venta.moneda)}{cotizacionPdf.venta.unidades>1&&<span className="font-normal text-texto-suave"> · por {cotizacionPdf.venta.unidades} unidades</span>}</p>}
               {cotizacionPdf.url?<a href={cotizacionPdf.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-acento hover:underline"><FileText aria-hidden className="size-4"/>{cotizacionPdf.revisionPendiente?'PDF aprobado anterior':'Abrir cotización'}</a>:<p className="text-xs text-aviso">PDF no disponible</p>}
             </div>}
           </div>

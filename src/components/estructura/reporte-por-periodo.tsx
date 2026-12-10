@@ -6,6 +6,7 @@ import { useId, useRef, useState } from 'react'
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
+import { guardarEnElEquipo, nombreDeLaDescarga } from '@/lib/descarga'
 import { PERIODOS, rangoDelPeriodo, type Periodo } from '@/lib/dominio/periodo'
 
 const TIPOS = {
@@ -15,25 +16,6 @@ const TIPOS = {
 type Formato = keyof typeof TIPOS
 
 type Estado = { tipo: 'nada' } | { tipo: 'preparando'; que: Formato } | { tipo: 'listo'; texto: string } | { tipo: 'error'; texto: string }
-
-/** El nombre que el servidor le puso al archivo, de su `Content-Disposition`. */
-function nombreDe(respuesta: Response, porOmision: string) {
-  const crudo = respuesta.headers.get('content-disposition') ?? ''
-  return /filename="([^"]+)"/.exec(crudo)?.[1] ?? porOmision
-}
-
-/** Lo guarda con un enlace del mismo origen con `download`: no abre otra ventana ni sale de la lista. */
-function guardarEnElEquipo(archivo: File) {
-  const url = URL.createObjectURL(archivo)
-  const enlace = document.createElement('a')
-  enlace.href = url
-  enlace.download = archivo.name
-  enlace.hidden = true
-  document.body.append(enlace)
-  enlace.click()
-  enlace.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 30_000)
-}
 
 /**
  * El reporte de una lista en Excel o en PDF, por año, mes, semana (lunes a
@@ -89,7 +71,7 @@ export function ReportePorPeriodo({
         })
         return
       }
-      guardarEnElEquipo(new File([await respuesta.blob()], nombreDe(respuesta, t.archivo), { type: t.tipo }))
+      guardarEnElEquipo(new File([await respuesta.blob()], nombreDeLaDescarga(respuesta, t.archivo), { type: t.tipo }))
       setEstado({ tipo: 'listo', texto: `Listo. ${t.nombre.charAt(0).toUpperCase()}${t.nombre.slice(1)} (${rango.etiqueta}) quedó en tus descargas.` })
     } catch {
       setEstado({ tipo: 'error', texto: `No se pudo preparar ${t.nombre}: revisa la conexión y vuelve a intentar.` })

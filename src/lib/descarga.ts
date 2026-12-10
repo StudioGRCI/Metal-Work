@@ -23,3 +23,22 @@ export const PERMISOS_BAJAR_COTIZACION = ['cotizaciones.ver_pdf_comercial', 'cot
 export function rutaParaBajarCotizacion(cotizacion: string): string {
   return `/cotizaciones/pdf/archivo/${cotizacion}`
 }
+
+/** El nombre que el servidor le puso al archivo, de su `Content-Disposition`. */
+export function nombreDeLaDescarga(respuesta: Response, porOmision: string): string {
+  const crudo = respuesta.headers.get('content-disposition') ?? ''
+  return /filename="([^"]+)"/.exec(crudo)?.[1] ?? porOmision
+}
+
+/** Lo guarda con un enlace del mismo origen con `download`: no abre otra ventana ni sale de la pantalla. */
+export function guardarEnElEquipo(archivo: File): void {
+  const url = URL.createObjectURL(archivo)
+  const enlace = document.createElement('a')
+  enlace.href = url
+  enlace.download = archivo.name
+  enlace.hidden = true
+  document.body.append(enlace)
+  enlace.click()
+  enlace.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 30_000)
+}

@@ -5,13 +5,14 @@ import { Plus } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Paginacion } from '@/components/estructura/paginacion'
+import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia, Punto } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
-import { cantidad, fecha } from '@/lib/format'
-import { PRIORIDAD, TIPO_TRABAJO, definir, estadoDeOrden } from '@/lib/dominio/estados'
+import { cantidad, fecha, hoyLima } from '@/lib/format'
+import { ESTADO_OT, PRIORIDAD, TIPO_TRABAJO, definir, estadoDeOrden } from '@/lib/dominio/estados'
 import { palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { nombreDeUnidadOCodigo, nombreVaTenue } from '@/lib/dominio/unidades'
 import {
@@ -23,7 +24,7 @@ import {
   listarOrdenes,
   ordenesQueBuscaDiseno,
 } from '@/lib/datos/ordenes'
-import { reemplazoDeLaOrden, trabajaPorCodigo } from '@/lib/dominio/acceso-orden'
+import { reemplazoDeLaOrden, soloVeLaOrdenEnPapel, trabajaPorCodigo } from '@/lib/dominio/acceso-orden'
 import { cierraElCostoDeLaOt, exigirSesion, puede } from '@/lib/sesion'
 
 import { ordenesConCostoPorCerrar } from '@/lib/datos/costos-ot'
@@ -245,6 +246,27 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
       )}
 
       <FiltrosOrdenes costoPorCerrar={cierraCosto} />
+
+      {/* El reporte de las OT por periodo, con el filtro de estado y la búsqueda
+          de la lista (pedido 7 de Administración). El colaborador de Diseño, que
+          solo ve la OT en papel, no lo baja. */}
+      {!soloVeLaOrdenEnPapel(perfil) && (
+        <div className="mt-4">
+          <ReportePorPeriodo
+            ruta="/ordenes/reporte"
+            hoy={hoyLima()}
+            que="las órdenes de trabajo registradas"
+            filtros={{
+              ...(filtros.estado ? { estado: filtros.estado } : {}),
+              ...(palabrasDeBusqueda(filtros.busqueda).length > 0 && filtros.busqueda ? { q: filtros.busqueda } : {}),
+            }}
+            detalle={[
+              filtros.estado ? `con el estado «${filtros.estado === 'ABIERTAS' ? 'En taller' : definir(ESTADO_OT, filtros.estado).etiqueta}»` : 'sin las anuladas',
+              palabrasDeBusqueda(filtros.busqueda).length > 0 && filtros.busqueda ? `la búsqueda «${filtros.busqueda}»` : null,
+            ].filter(Boolean).join(' y ')}
+          />
+        </div>
+      )}
 
       {hallados === null && (
         <p role="alert" className="mt-4 text-sm text-peligro">

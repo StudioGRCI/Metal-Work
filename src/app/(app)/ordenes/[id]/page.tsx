@@ -55,6 +55,9 @@ import {
 
 import { CabeceraDeOrden, ESTADOS_CERRADOS, veCotizacionEnOt } from './cabecera-orden'
 import { ArchivosDeOrden, type AdjuntoEnPantalla } from './archivos-de-orden'
+import { OcDelCliente } from './oc-del-cliente'
+import { VisorDeDocumentos } from './visor-de-documentos'
+import { documentosParaElVisor } from './documentos-del-visor'
 import { PonerCliente } from './poner-cliente'
 import { EditarOrden } from './editar-orden'
 import { EditarResumenAdministracion } from './editar-resumen-administracion'
@@ -84,6 +87,7 @@ export async function generateMetadata({ params }: PageProps<'/ordenes/[id]'>): 
 
 const VISTAS = [
   'resumen',
+  'documentos',
   'ficha',
   'etapas',
   'materiales',
@@ -110,7 +114,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   if (query.vista === 'cumplimiento') redirect(`/ordenes/${id}/planos`)
 
   const puedeVerCotizacionEnOt = veCotizacionEnOt(perfil)
-  const [orden, cotizacionPdf, pendientes, terminoDelCodigo] = await Promise.all([
+  const [orden, cotizacionPdf, pendientes, terminoDelCodigo, ocsDelCliente] = await Promise.all([
     obtenerOrden(id),
     puedeVerCotizacionEnOt
       ? cotizacionPdfDeOrden(id)
@@ -120,6 +124,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     // Cuándo termina su código, contra la entrega de la OT (migración 20261204900000).
     // Va en la franja de avance, que el colaborador de Diseño no ve.
     soloVeLaOrdenEnPapel(perfil) ? Promise.resolve(null) : terminoDelCodigoDeLaOt(id),
+    // La OC del cliente, a quien ve lo comercial (pedido 4 de Administración): la
+    // cabecera la nombra en todas las pestañas. A la planta la base no se la da.
+    puedeVerCotizacionEnOt ? adjuntosDeOrden(id, 'OC_CLIENTE') : Promise.resolve(null),
   ])
   if (!orden) notFound()
   // Las pestañas dependen de la orden: la de una cotización lleva su ficha y
@@ -290,6 +297,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
       ? await Promise.all([observacionesDeOrden(id), areasDelTaller(), ordenTienePdf(id), adjuntosDeOrden(id)])
       : [[], [], false, null]
 
+  // El visor reúne lo que quien mira puede abrir (pedido 8 de Administración).
+  const documentosDelVisor = vista === 'documentos' ? documentosParaElVisor(orden, await adjuntosDeOrden(id), cotizacionPdf, puedeVerCotizacionEnOt) : null
+
   // Quitarlos es de quien los subió, la oficina o el jefe: lo mismo que dice
   // la política. La orden sin cotización la registra Administración y su PDF
   // también lo sube ella (2026-10-19); la de una cotización nace con el suyo.
@@ -307,7 +317,8 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   // Al colaborador de Diseño, «solo el PDF de la OT y las observaciones»
   // (observaciones de los colaboradores, 2026-12-07): ni el cronograma ni la
   // ficha técnica de la unidad.
-  const adjuntosQueVe = soloLaOrden ? adjuntos?.filter((a) => a.tipo === 'ORDEN') ?? null : adjuntos
+  // La OC del cliente va en su propia tarjeta (`OcDelCliente`), no entre los papeles del taller.
+  const adjuntosQueVe = soloLaOrden ? adjuntos?.filter((a) => a.tipo === 'ORDEN') ?? null : adjuntos?.filter((a) => a.tipo !== 'OC_CLIENTE') ?? null
   const archivos: AdjuntoEnPantalla[] | null = adjuntosQueVe
     ? adjuntosQueVe.map((a) => ({
         id: a.id,
@@ -318,6 +329,21 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
         creado_en: a.creado_en,
         url: a.url,
         quitable: (quitaCualquiera || a.subido_por === perfil.id) && (a.tipo !== 'ORDEN' || (pdfsDeOrden > 1 && !anulada)),
+      }))
+    : null
+  // Sube la OC del cliente Administración (la misma llave que la política, migración
+  // 20261210700000) y la quita ella o quien la subió; la orden anulada ya no recibe otra.
+  const subeOc = !anulada && puede(perfil, 'ordenes.crear')
+  const ocs: AdjuntoEnPantalla[] | null = ocsDelCliente
+    ? ocsDelCliente.map((a) => ({
+        id: a.id,
+        tipo: a.tipo,
+        parte: null,
+        nombre_archivo: a.nombre_archivo,
+        tamano_bytes: a.tamano_bytes,
+        creado_en: a.creado_en,
+        url: a.url,
+        quitable: !anulada && (puede(perfil, 'ordenes.crear') || a.subido_por === perfil.id),
       }))
     : null
   // La ficha técnica es de la unidad: si a esta OT le falta y otra OT de la
@@ -402,10 +428,14 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     <>
       <CabeceraDeOrden orden={orden} perfil={perfil} vista={vista} secciones={secciones}
         contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo}
+        ocDelCliente={ocsDelCliente ? { ultima: ocsDelCliente[0] ? { url: ocsDelCliente[0].url, cuantas: ocsDelCliente.length } : null, falta: puede(perfil, 'ordenes.crear') } : null}
         creada={query.creada === '1'} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden} />
 
       <div className="mt-5 space-y-5">
         <div className="min-w-0 space-y-4">
+      {vista === 'documentos' && documentosDelVisor && (
+        <VisorDeDocumentos documentos={documentosDelVisor} planos={secciones.includes('planos') ? `/ordenes/${id}/planos` : null} />
+      )}
       {vista === 'resumen' && soloLaOrden && <div className="max-w-2xl">{tarjetaDeLaOrden}</div>}
       {vista === 'resumen' && !soloLaOrden && (
         <>
@@ -418,6 +448,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
           <div className="grid items-start gap-4 lg:grid-cols-3 *:min-w-0">
             <div className="space-y-4 lg:col-start-3 lg:row-start-1">
               {tarjetaDeLaOrden}
+              {ocs && <OcDelCliente ordenId={orden.id} ocs={ocs} puedeSubir={subeOc} />}
               {fechasClave ? (
                 <FechasClave
                   fechas={fechasClave}
