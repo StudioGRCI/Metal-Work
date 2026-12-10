@@ -3,6 +3,7 @@ import 'server-only'
 import { archivoNoEncontrado, SIN_ENLACES } from '@/lib/datos/facturacion'
 import { bajarComo } from '@/lib/descarga'
 import { createClient } from '@/lib/supabase/server'
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import type { Vistas } from '@/types/database'
 
 /**
@@ -396,15 +397,19 @@ export type CotizacionDeReporte = Pick<
 export async function cotizacionesDelPeriodo(desde: string, hasta: string): Promise<{ filas: CotizacionDeReporte[]; tope: boolean }> {
   const TOPE = 2000
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('v_cotizaciones_pdf')
-    .select(
-      'id, numero, estado, cliente, cliente_id, carroceria, creado_en, registrado_por, registrado_por_nombre, revisado_en, revisado_por_nombre, monto_venta, moneda, cantidad_unidades, ordenes, ordenes_vigentes, ordenes_faltantes, codigo_interno, archivada_en, archivada_por_nombre, motivo_archivo, observacion',
-    )
-    .gte('creado_en', desde)
-    .lt('creado_en', hasta)
-    .order('creado_en', { ascending: true })
-    .limit(TOPE + 1)
+  // De mil en mil: la API corta cada respuesta en mil filas sin avisar, y el
+  // reporte de un año saldría corto (auditoría de la entrega 1).
+  const { data, error } = await todasLasFilas(
+    () =>
+      supabase
+        .from('v_cotizaciones_pdf')
+        .select(
+          'id, numero, estado, cliente, cliente_id, carroceria, creado_en, registrado_por, registrado_por_nombre, revisado_en, revisado_por_nombre, monto_venta, moneda, cantidad_unidades, ordenes, ordenes_vigentes, ordenes_faltantes, codigo_interno, archivada_en, archivada_por_nombre, motivo_archivo, observacion',
+        )
+        .gte('creado_en', desde)
+        .lt('creado_en', hasta),
+    ['creado_en', 'id'],
+  )
   if (error) throw new Error(`No se pudieron leer las cotizaciones del periodo: ${error.message}`)
   const filas = (data ?? []) as Vistas<'v_cotizaciones_pdf'>[]
   const clientes = await clientesReservados(filas)

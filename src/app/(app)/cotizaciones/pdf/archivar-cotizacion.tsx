@@ -84,7 +84,7 @@ export function ArchivarCotizacion({ id, numero }: { id: string; numero: string 
     <form ref={formulario} onSubmit={alEnviar} className="w-full space-y-3 rounded-[var(--radius-base)] border border-borde bg-superficie px-3 py-3" data-archivar-formulario>
       <input type="hidden" name="id" value={id} />
       <p className="rounded-[var(--radius-base)] bg-neutro-suave px-2.5 py-2 text-xs text-texto-suave">
-        La cotización {numero} sale de lo pendiente y pasa a «Archivadas», con su número, su archivo y este motivo. No se borra: se puede desarchivar si el cliente vuelve.
+        La cotización {numero} sale de lo pendiente y pasa a «Archivadas», con su número, su archivo y este motivo. No se borra: si el cliente vuelve, la desarchiva Gerencia o Administración.
       </p>
       <Campo
         etiqueta="Por qué se archiva"

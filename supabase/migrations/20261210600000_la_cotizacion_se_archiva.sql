@@ -15,15 +15,17 @@
 -- del menú. Se puede desarchivar, y vuelve a donde estaba. Un documento
 -- numerado no se borra nunca; tampoco se toca por debajo: mientras está
 -- archivada no se revisa, no se corrige, no se anula, no se le carga una OT ni
--- se le registra una factura. La archiva o la desarchiva quien la registró,
--- Administración (que es quien la tenía pendiente) o Gerencia (decisión D3 del
--- plan).
+-- se le registra una factura, no se le cambia el cliente, la carrocería, la
+-- moneda ni la observación, y no se quita. La archiva quien la registró, o
+-- Administración, que es quien la tenía pendiente; la desarchiva Gerencia, que
+-- la ve en «Archivadas», o Administración (decisión D3 del plan). Ventas no
+-- desarchiva: lo que Administración archivó no vuelve a la lista sin ella.
 --
 -- No se archiva una venta en marcha: con una OT vigente o una factura vigente
 -- la base lo rechaza y dice cuál.
 --
 -- Lo de producción y cobro lo da `situacion_de_cotizaciones`, una lectura:
---   * en producción: sus OT vigentes que todavía no se entregan (ni ENTREGADA ni
+--   * en producción: sus OT vigentes, ya fuera del borrador, que todavía no se entregan (ni ENTREGADA ni
 --     FACTURADA, ni con la salida confirmada en portería);
 --   * entregadas: las demás OT vigentes;
 --   * el cobro, de las facturas de venta que registró Contabilidad y los cobros
@@ -32,10 +34,15 @@
 --     cobros (Contabilidad, Tesorería, Gerencia) y Administración, que lo
 --     pidió; Ventas ve si está cobrada, sin montos.
 --
+-- La archivada sale también de Facturación de Contabilidad y de «Por cobrar» de
+-- Tesorería (`cotizaciones_para_facturar`): no tiene factura vigente, así que
+-- ahí solo esperaba una factura que ya no va a llegar.
+--
 -- EL PERMISO QUE EXIGE LA ACCIÓN Y EL QUE ACEPTA LA POLÍTICA CALZAN: archivar y
 -- desarchivar van por funciones `security definer` que exigen lo mismo que el
 -- disparador, y el disparador juzga también el UPDATE directo de quien la
--- registró (la política `editar_cotizaciones_pdf` le deja escribir su fila).
+-- registró y de Gerencia (la política `editar_cotizaciones_pdf` les deja
+-- escribir la fila).
 --
 -- Índice de `archivada_por`: ninguno. No cumple (a), (b) ni (c): la aplicación
 -- no filtra por quién archivó y un usuario no se borra (se da de baja).
@@ -58,6 +65,11 @@ begin
     from pg_proc p where p.oid = to_regprocedure('public.fn_cotizacion_pdf_revision()');
   if huella is null or not (huella = any (array['a8ea60fee259840da5f8f43388bcd3e6', '387b24101ea37772775affc21c9e74c2'])) then
     raise exception 'La función fn_cotizacion_pdf_revision() no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.';
+  end if;
+  select md5(replace(p.prosrc, E'\r', '')) into huella
+    from pg_proc p where p.oid = to_regprocedure('public.cotizaciones_para_facturar()');
+  if huella is null or not (huella = any (array['68e15622e7b6a37c98a9a9e840edfb10', '324b09d17d3f2e40ccc21a7924fd5791'])) then
+    raise exception 'La función cotizaciones_para_facturar() no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.';
   end if;
 end $$;
 
@@ -95,8 +107,7 @@ declare
   v_factura text;
 begin
   -- Sin tocar el archivo: si está archivada, no cambia lo que la revisa, la
-  -- corrige o la anula. El cliente, el vendedor y la fecha sí pueden moverse
-  -- por sus propios caminos.
+  -- corrige o la anula, ni lo que dice de la venta.
   if new.archivada_en is not distinct from old.archivada_en
      and new.archivada_por is not distinct from old.archivada_por
      and new.motivo_archivo is not distinct from old.motivo_archivo then
@@ -105,18 +116,30 @@ begin
             or new.version is distinct from old.version
             or new.ruta_storage is distinct from old.ruta_storage
             or new.monto_venta is distinct from old.monto_venta
-            or new.cantidad_unidades is distinct from old.cantidad_unidades) then
+            or new.cantidad_unidades is distinct from old.cantidad_unidades
+            or new.observacion is distinct from old.observacion
+            or new.cliente_id is distinct from old.cliente_id
+            or new.tipo_carroceria_id is distinct from old.tipo_carroceria_id
+            or new.moneda is distinct from old.moneda) then
       raise exception 'La cotización % está archivada: desarchívala antes de revisarla, corregirla o anularla.', old.numero
         using errcode = 'check_violation';
     end if;
     return new;
   end if;
 
-  if not (public.es_admin()
-          or public.tiene_permiso('cotizaciones.revisar')
-          or public.tiene_permiso('ordenes.crear')
-          or (public.tiene_permiso('cotizaciones.crear') and old.registrado_por = public.usuario_actual())) then
-    raise exception 'La cotización % la archiva o la desarchiva quien la registró, Administración o Gerencia.', old.numero
+  -- Archivar: quien la registró o Administración. Desarchivar: Gerencia o
+  -- Administración (D3). Ventas no devuelve a la lista lo que otro archivó.
+  if old.archivada_en is null then
+    if not (public.es_admin()
+            or public.tiene_permiso('ordenes.crear')
+            or (public.tiene_permiso('cotizaciones.crear') and old.registrado_por = public.usuario_actual())) then
+      raise exception 'La cotización % la archiva quien la registró o Administración.', old.numero
+        using errcode = 'insufficient_privilege';
+    end if;
+  elsif not (public.es_admin()
+             or public.tiene_permiso('cotizaciones.revisar')
+             or public.tiene_permiso('ordenes.crear')) then
+    raise exception 'La cotización % la desarchiva Gerencia o Administración.', old.numero
       using errcode = 'insufficient_privilege';
   end if;
 
@@ -125,7 +148,11 @@ begin
      or new.version is distinct from old.version
      or new.ruta_storage is distinct from old.ruta_storage
      or new.monto_venta is distinct from old.monto_venta
-     or new.cantidad_unidades is distinct from old.cantidad_unidades then
+     or new.cantidad_unidades is distinct from old.cantidad_unidades
+     or new.observacion is distinct from old.observacion
+     or new.cliente_id is distinct from old.cliente_id
+     or new.tipo_carroceria_id is distinct from old.tipo_carroceria_id
+     or new.moneda is distinct from old.moneda then
     raise exception 'Archivar la cotización % no cambia nada más de ella: hazlo en dos pasos.', old.numero
       using errcode = 'check_violation';
   end if;
@@ -186,7 +213,7 @@ end;
 $$;
 
 comment on function public.fn_cotizacion_pdf_archivo() is
-  'Juzga el archivo de la cotización: lo archiva o desarchiva quien la registró, Administración (ordenes.crear) o Gerencia (cotizaciones.revisar); sin OT ni factura vigente; con motivo de al menos 10 caracteres; sella quién y cuándo. Archivada, no cambia su estado, versión, archivo, monto ni unidades. Migración 20261210600000.';
+  'Juzga el archivo de la cotización: la archiva quien la registró o Administración (ordenes.crear), y la desarchiva Gerencia (cotizaciones.revisar) o Administración; sin OT ni factura vigente; con motivo de al menos 10 caracteres; sella quién y cuándo. Archivada, no cambia su estado, versión, archivo, monto, unidades, observación, cliente, carrocería ni moneda. Migración 20261210600000.';
 
 revoke all on function public.fn_cotizacion_pdf_archivo() from public, anon, authenticated;
 
@@ -194,6 +221,32 @@ create or replace trigger trg_cotizacion_pdf_archivo
   before update on public.cotizaciones_pdf
   for each row
   execute function public.fn_cotizacion_pdf_archivo();
+
+-- La archivada se conserva tal cual: «Quitar» (la que nunca se revisó) no la
+-- borra. Para quitarla, primero vuelve a la lista.
+create or replace function public.fn_cotizacion_archivada_no_se_quita()
+returns trigger
+language plpgsql
+set search_path to 'public'
+as $$
+begin
+  if old.archivada_en is not null then
+    raise exception 'La cotización % está archivada y se conserva tal cual: no se quita.', old.numero
+      using errcode = 'check_violation';
+  end if;
+  return old;
+end;
+$$;
+
+comment on function public.fn_cotizacion_archivada_no_se_quita() is
+  'La cotización archivada no se quita: se conserva tal cual (migración 20261210600000).';
+
+revoke all on function public.fn_cotizacion_archivada_no_se_quita() from public, anon, authenticated;
+
+create or replace trigger trg_cotizacion_archivada_no_se_quita
+  before delete on public.cotizaciones_pdf
+  for each row
+  execute function public.fn_cotizacion_archivada_no_se_quita();
 
 -- 2b. Archivar no es corregir ---------------------------------------------------
 -- `fn_cotizacion_pdf_revision` toma por corrección todo cambio fuera de la
@@ -288,7 +341,10 @@ $function$;
 
 revoke all on function public.fn_cotizacion_pdf_revision() from public, anon, authenticated;
 
--- 3. Archivada, sus avisos ya no piden nada ------------------------------------
+-- 3. Archivada, sus avisos ya no piden nada; desarchivada, vuelven -------------
+-- Al archivar, los avisos sin leer quedan leídos con la hora del archivo
+-- (`now()` es la misma en toda la transacción). Al desarchivar vuelven sin leer
+-- solo esos: los que la persona ya había leído antes siguen leídos.
 create or replace function public.fn_cotizacion_archivada_cierra_sus_avisos()
 returns trigger
 language plpgsql
@@ -296,23 +352,30 @@ security definer
 set search_path to 'public'
 as $$
 begin
-  update public.notificaciones
-     set leida_en = now()
-   where origen_tabla = 'cotizaciones_pdf' and origen_id = new.id
-     and leida_en is null;
+  if new.archivada_en is not null and old.archivada_en is null then
+    update public.notificaciones
+       set leida_en = new.archivada_en
+     where origen_tabla = 'cotizaciones_pdf' and origen_id = new.id
+       and leida_en is null;
+  elsif new.archivada_en is null and old.archivada_en is not null then
+    update public.notificaciones
+       set leida_en = null
+     where origen_tabla = 'cotizaciones_pdf' and origen_id = new.id
+       and leida_en = old.archivada_en;
+  end if;
   return null;
 end;
 $$;
 
 comment on function public.fn_cotizacion_archivada_cierra_sus_avisos() is
-  'Al archivarse una cotización, da por leídos sus avisos: ya no está pendiente (migración 20261210600000).';
+  'Al archivarse una cotización, da por leídos sus avisos con la hora del archivo: ya no está pendiente. Al desarchivarse, esos mismos vuelven sin leer (migración 20261210600000).';
 
 revoke all on function public.fn_cotizacion_archivada_cierra_sus_avisos() from public, anon, authenticated;
 
 create or replace trigger trg_cotizacion_archivada_cierra_sus_avisos
   after update on public.cotizaciones_pdf
   for each row
-  when (new.archivada_en is not null and old.archivada_en is null)
+  when (new.archivada_en is distinct from old.archivada_en)
   execute function public.fn_cotizacion_archivada_cierra_sus_avisos();
 
 -- 4. A la archivada no se le carga OT ni factura -------------------------------
@@ -367,7 +430,9 @@ create or replace trigger trg_factura_no_va_a_cotizacion_archivada
 
 -- 5. Archivar y desarchivar -----------------------------------------------------
 -- Por función: Administración no escribe la tabla (la política es de quien la
--- registró y de Gerencia). El disparador exige lo mismo, también aquí.
+-- registró y de Gerencia). El disparador exige lo mismo, también aquí; la
+-- función lo mira antes, para no decirle nada de la cotización a quien no
+-- puede archivarla.
 create or replace function public.archivar_cotizacion(p_cotizacion uuid, p_motivo text)
 returns text
 language plpgsql
@@ -378,13 +443,22 @@ declare
   v record;
   v_motivo constant text := btrim(coalesce(p_motivo, ''));
 begin
-  select c.id, c.numero, c.archivada_en, c.archivada_por, c.motivo_archivo
+  if not (public.es_admin() or public.tiene_permiso('ordenes.crear') or public.tiene_permiso('cotizaciones.crear')) then
+    raise exception 'La cotización la archiva quien la registró o Administración.'
+      using errcode = 'insufficient_privilege';
+  end if;
+  select c.id, c.numero, c.registrado_por, c.archivada_en, c.archivada_por, c.motivo_archivo
     into v
     from public.cotizaciones_pdf c
    where c.id = p_cotizacion
    for update;
   if not found then
     raise exception 'No se encontró la cotización.' using errcode = 'no_data_found';
+  end if;
+  if not (public.es_admin() or public.tiene_permiso('ordenes.crear')
+          or v.registrado_por = public.usuario_actual()) then
+    raise exception 'La cotización la archiva quien la registró o Administración.'
+      using errcode = 'insufficient_privilege';
   end if;
   if v.archivada_en is not null then
     -- El mismo envío otra vez (la respuesta se perdió): ya quedó.
@@ -405,7 +479,7 @@ end;
 $$;
 
 comment on function public.archivar_cotizacion(uuid, text) is
-  'Archiva una cotización que el cliente no compró, con su motivo: sale de lo pendiente y se conserva tal cual. Las reglas, en fn_cotizacion_pdf_archivo. Devuelve su número. Migración 20261210600000.';
+  'Archiva una cotización que el cliente no compró, con su motivo: sale de lo pendiente y se conserva tal cual. La archiva quien la registró o Administración; las reglas, en fn_cotizacion_pdf_archivo. Devuelve su número. Migración 20261210600000.';
 
 revoke all on function public.archivar_cotizacion(uuid, text) from public, anon;
 grant execute on function public.archivar_cotizacion(uuid, text) to authenticated;
@@ -419,6 +493,10 @@ as $$
 declare
   v record;
 begin
+  if not (public.es_admin() or public.tiene_permiso('cotizaciones.revisar') or public.tiene_permiso('ordenes.crear')) then
+    raise exception 'La cotización la desarchiva Gerencia o Administración.'
+      using errcode = 'insufficient_privilege';
+  end if;
   select c.id, c.numero, c.archivada_en into v
     from public.cotizaciones_pdf c
    where c.id = p_cotizacion
@@ -428,11 +506,6 @@ begin
   end if;
   -- Ya a la vista: el mismo envío otra vez, o la desarchivó otro. Queda igual.
   if v.archivada_en is null then
-    if not (public.es_admin() or public.tiene_permiso('cotizaciones.revisar') or public.tiene_permiso('ordenes.crear')
-            or public.tiene_permiso('cotizaciones.crear')) then
-      raise exception 'La cotización la archiva o la desarchiva quien la registró, Administración o Gerencia.'
-        using errcode = 'insufficient_privilege';
-    end if;
     return v.numero;
   end if;
   update public.cotizaciones_pdf
@@ -443,7 +516,7 @@ end;
 $$;
 
 comment on function public.desarchivar_cotizacion(uuid) is
-  'Devuelve una cotización archivada a la lista, donde estaba. Quién la archivó y por qué queda en la auditoría. Migración 20261210600000.';
+  'Devuelve una cotización archivada a la lista, donde estaba. La desarchiva Gerencia o Administración. Quién la archivó y por qué queda en la auditoría. Migración 20261210600000.';
 
 revoke all on function public.desarchivar_cotizacion(uuid) from public, anon;
 grant execute on function public.desarchivar_cotizacion(uuid) to authenticated;
@@ -668,7 +741,7 @@ begin
             or (v_aprobadas and public.cotizacion_fue_aprobada(c.id)))
   ), ots as (
     select o.cotizacion_pdf_id as id,
-           count(*) filter (where not e.entregada)::integer as en_produccion,
+           count(*) filter (where not e.entregada and o.estado <> 'BORRADOR')::integer as en_produccion,
            count(*) filter (where e.entregada)::integer as entregadas
       from public.ordenes_trabajo o
       cross join lateral (
@@ -714,7 +787,72 @@ end;
 $$;
 
 comment on function public.situacion_de_cotizaciones(uuid[]) is
-  'De cada cotización que quien llama puede ver: cuántas de sus OT vigentes siguen en producción y cuántas ya se entregaron (estado ENTREGADA o FACTURADA, o la salida confirmada en portería), y su cobro (SIN_FACTURA, POR_COBRAR o COBRADA) según las facturas de Contabilidad y los cobros de Tesorería. Los montos, en la moneda de sus facturas, solo a quien lee los cobros, a Gerencia y a Administración. Hasta 500 a la vez. Migración 20261210600000.';
+  'De cada cotización que quien llama puede ver: cuántas de sus OT vigentes siguen en producción (aprobadas y sin entregar; el borrador todavía no) y cuántas ya se entregaron (estado ENTREGADA o FACTURADA, o la salida confirmada en portería), y su cobro (SIN_FACTURA, POR_COBRAR o COBRADA) según las facturas de Contabilidad y los cobros de Tesorería. Los montos, en la moneda de sus facturas, solo a quien lee los cobros, a Gerencia y a Administración. Hasta 500 a la vez. Migración 20261210600000.';
 
 revoke all on function public.situacion_de_cotizaciones(uuid[]) from public, anon;
 grant execute on function public.situacion_de_cotizaciones(uuid[]) to authenticated;
+
+-- 9. Facturación y «Por cobrar» no esperan a la archivada ----------------------
+-- Copiada tal cual de la 20261126988000 (la guarda de arriba mira su huella),
+-- con la archivada fuera: no tiene factura vigente y no la va a tener.
+create or replace function public.cotizaciones_para_facturar()
+returns table (
+  cotizacion_id uuid, numero text, codigo_interno text, cliente_id uuid, cliente text, cliente_documento text,
+  cliente_direccion text, carroceria text, moneda text, monto_venta numeric, incluye_igv boolean,
+  en_correccion boolean, aprobada_en timestamptz, archivo_ruta text, archivo_mime text, archivo_nombre text,
+  facturas integer, facturado numeric, cobrado numeric,
+  facturado_otra_moneda numeric, cobrado_otra_moneda numeric
+) language plpgsql stable security definer set search_path to 'public' as $$
+begin
+  if not (public.es_admin() or public.tiene_permiso('contabilidad.facturar') or public.tiene_permiso('cotizaciones.ver_aprobadas')) then
+    raise exception 'No tienes permiso para ver las cotizaciones aprobadas.' using errcode = 'insufficient_privilege';
+  end if;
+  return query
+    select c.id, c.numero, public.codigo_interno_de_cotizacion(c.id), c.cliente_id, cl.razon_social,
+           case when cl.id is null then null else cl.tipo_documento::text || ' ' || cl.numero_documento end,
+           nullif(concat_ws(', ', nullif(btrim(cl.direccion_fiscal), ''), nullif(btrim(cl.distrito), ''),
+                            nullif(btrim(cl.provincia), ''), nullif(btrim(cl.departamento), '')), ''),
+           tc.nombre, c.moneda::text, c.monto_venta::numeric, ig.incluye_igv,
+           c.estado::text <> 'APROBADA', c.revisado_en,
+           coalesce(case when c.estado::text = 'APROBADA' then c.ruta_storage end, va.ruta_storage),
+           coalesce(case when c.estado::text = 'APROBADA' then c.mime_type end, va.mime_type),
+           coalesce(case when c.estado::text = 'APROBADA' then c.nombre_archivo end, va.nombre_archivo),
+           coalesce(fx.facturas, 0), coalesce(fx.facturado, 0), coalesce(fx.cobrado, 0),
+           coalesce(fx.facturado_otra, 0), coalesce(fx.cobrado_otra, 0)
+      from public.cotizaciones_pdf c
+      left join public.clientes cl on cl.id = c.cliente_id
+      left join public.tipos_carroceria tc on tc.id = c.tipo_carroceria_id
+      left join public.cotizaciones_pdf_igv ig on ig.cotizacion_id = c.id
+      left join lateral (
+        select v.ruta_storage, v.mime_type, v.nombre_archivo from public.cotizaciones_pdf_versiones v
+         where v.cotizacion_id = c.id and v.estado_al_archivar = 'APROBADA'
+         order by v.version desc limit 1) va on true
+      left join lateral (
+        select count(*)::integer as facturas,
+               sum(f.total) filter (where f.moneda::text = coalesce(c.moneda::text, 'PEN'))::numeric as facturado,
+               sum(f.cobrado) filter (where f.moneda::text = coalesce(c.moneda::text, 'PEN'))::numeric as cobrado,
+               sum(f.total) filter (where f.moneda::text <> coalesce(c.moneda::text, 'PEN'))::numeric as facturado_otra,
+               sum(f.cobrado) filter (where f.moneda::text <> coalesce(c.moneda::text, 'PEN'))::numeric as cobrado_otra
+          from (select f.moneda, f.total,
+                       (select coalesce(sum(b.monto), 0) from public.cobros_factura_venta b
+                         where b.factura_id = f.id and b.anulado_en is null) as cobrado
+                  from public.facturas_venta f
+                 where f.cotizacion_pdf_id = c.id and f.anulada_en is null) f) fx on true
+     where c.estado::text <> 'ANULADA' and public.cotizacion_fue_aprobada(c.id)
+       -- La archivada no espera factura (20261210600000).
+       and c.archivada_en is null
+       -- La venta cerrada (todas sus OT pasaron a otro comprador, 20261126988000)
+       -- no se factura: sin facturas, no sale. Con alguna, sigue para cobrarla.
+       and not (coalesce(fx.facturas, 0) = 0
+                and not exists (select 1 from public.ordenes_trabajo t where t.cotizacion_pdf_id = c.id and t.estado <> 'ANULADA')
+                and cardinality(public.ordenes_que_salieron_de_la_cotizacion(c.id, null)) >= coalesce(c.cantidad_unidades, 1))
+     order by c.revisado_en desc nulls last
+     limit 300;
+end;
+$$;
+
+comment on function public.cotizaciones_para_facturar() is
+  'Las cotizaciones aprobadas con su código interno, su cliente y su archivo, y lo facturado y cobrado sin las anuladas: `facturado` y `cobrado` en la moneda de la cotización, y lo de la otra moneda aparte, sin sumarlo (20261126960000). La venta cerrada, cuya OT pasó a otro comprador, queda fuera si no tiene facturas (20261126988000), y la archivada también (20261210600000). Las 300 más nuevas. La leen Contabilidad, Tesorería, Gerencia y Administración.';
+
+revoke all on function public.cotizaciones_para_facturar() from public, anon;
+grant execute on function public.cotizaciones_para_facturar() to authenticated;

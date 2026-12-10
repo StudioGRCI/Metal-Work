@@ -46,8 +46,10 @@ export function estaArchivada(c: { archivada_en: string | null }) {
 
 // «Aprobadas del mes»: las que Gerencia aprobó desde el día 1 del mes en el
 // taller. Es la cifra «Aprobadas este mes» del Dashboard, y su enlace llega aquí.
-export function aprobadaEsteMes(c: { estado: string | null; revisado_en: string | null; archivada_en: string | null }, mes: string) {
-  return c.estado === 'APROBADA' && !estaArchivada(c) && !!c.revisado_en && diaLima(c.revisado_en).slice(0, 7) === mes
+// La archivada también cuenta: Gerencia la aprobó ese mes, aunque después el
+// cliente no la comprara. Es la cifra del Dashboard, que no cambia.
+export function aprobadaEsteMes(c: { estado: string | null; revisado_en: string | null }, mes: string) {
+  return c.estado === 'APROBADA' && !!c.revisado_en && diaLima(c.revisado_en).slice(0, 7) === mes
 }
 
 // Le falta alguna OT: la aprobada a la que Administración todavía no le cargó

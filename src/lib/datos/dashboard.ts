@@ -898,7 +898,6 @@ const CIFRAS = {
         .from('v_cotizaciones_pdf')
         .select('moneda, monto_venta')
         .eq('estado', 'APROBADA')
-        .is('archivada_en', null)
         .gte('revisado_en', `${c.mes}T00:00:00-05:00`)
         .limit(500)
       // Las que se subieron este mes y cuántas de ellas ya se aprobaron (DKS, 27/10/2026: porcentaje y costo).

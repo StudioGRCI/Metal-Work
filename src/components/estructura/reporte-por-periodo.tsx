@@ -90,7 +90,7 @@ export function ReportePorPeriodo({
         return
       }
       guardarEnElEquipo(new File([await respuesta.blob()], nombreDe(respuesta, t.archivo), { type: t.tipo }))
-      setEstado({ tipo: 'listo', texto: `Se bajó ${t.nombre} de ${rango.etiqueta.toLocaleLowerCase('es-PE')}.` })
+      setEstado({ tipo: 'listo', texto: `Listo. ${t.nombre.charAt(0).toUpperCase()}${t.nombre.slice(1)} (${rango.etiqueta}) quedó en tus descargas.` })
     } catch {
       setEstado({ tipo: 'error', texto: `No se pudo preparar ${t.nombre}: revisa la conexión y vuelve a intentar.` })
     } finally {

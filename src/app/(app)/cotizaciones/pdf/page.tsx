@@ -190,13 +190,13 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
   const puedeCancelar = (c: (typeof cotizaciones)[number]) =>
     !estaArchivada(c) && (cancelaComoAutor(c) || (revisa && c.estado === 'APROBADA' && c.reabierta_por_ot_anulada !== null && !c.facturada))
   // Archivar la que el cliente no compró (entrega 1; migración 20261210600000):
-  // quien la registró, Administración o Gerencia, mientras no tenga OT vigente
-  // ni factura. La base exige lo mismo.
+  // quien la registró o Administración, mientras no tenga OT vigente ni
+  // factura; desarchivar, Gerencia o Administración (D3). La base exige lo mismo.
   const puedeArchivar = (c: (typeof cotizaciones)[number]) =>
     !estaArchivada(c) && c.estado !== 'ANULADA' && c.ordenes.length === 0 && !c.facturada &&
-    (revisa || cargaOt || (puedeSubir && c.registrado_por === perfil.id))
+    (cargaOt || (puedeSubir && c.registrado_por === perfil.id))
   const puedeDesarchivar = (c: (typeof cotizaciones)[number]) =>
-    estaArchivada(c) && (revisa || cargaOt || (puedeSubir && c.registrado_por === perfil.id))
+    estaArchivada(c) && (revisa || cargaOt)
   const cancelaPorQuienSeFue = (c: (typeof cotizaciones)[number]) =>
     revisa && c.estado === 'APROBADA' && c.reabierta_por_ot_anulada?.sin_quien_la_registro === true && !c.facturada
   // La que espera su decisión, aunque tenga una factura por anular antes: Inicio las cuenta todas.
@@ -341,7 +341,22 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
         </>
       )}
 
-      {cotizaciones.length > 0 && visibles.length === 0 && (
+      {cotizaciones.length > 0 && visibles.length === 0 && situacion === null && (filtro === 'EN_PRODUCCION' || filtro === 'POR_COBRAR') ? (
+        // Sin la lectura de producción y cobro, el filtro no puede decir «ninguna».
+        <Tarjeta>
+          <TarjetaCuerpo>
+            <p className="text-sm font-medium text-texto" role="alert" data-produccion-y-cobro-sin-leer>
+              No se pudo leer la producción y el cobro
+            </p>
+            <p className="mt-1 text-sm text-texto-suave">
+              Por eso este filtro sale vacío, aunque haya cotizaciones {filtro === 'EN_PRODUCCION' ? 'en producción' : 'por cobrar'}. Recarga la página en un momento.{' '}
+              <Link href="/cotizaciones/pdf" className="text-acento hover:underline">
+                Ver todas
+              </Link>
+            </p>
+          </TarjetaCuerpo>
+        </Tarjeta>
+      ) : cotizaciones.length > 0 && visibles.length === 0 && (
         <Tarjeta>
           <TarjetaCuerpo>
             <p className="text-sm font-medium text-texto">
@@ -436,7 +451,8 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-base font-semibold text-texto">{c.numero}</span>
-                        <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
+                        {/* Archivada, su estado ya no pide nada: sin color. */}
+                        <Insignia tono={archivada ? 'neutro' : estado.tono}>{estado.etiqueta}</Insignia>
                         {archivada && <Insignia tono="neutro">Archivada</Insignia>}
                         {pasada && <Insignia tono="neutro">Pasó a otro comprador</Insignia>}
                         {version > 1 && (

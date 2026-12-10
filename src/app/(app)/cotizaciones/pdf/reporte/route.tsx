@@ -8,7 +8,7 @@ import { DocumentoReporte } from '@/lib/documentos/reporte-tabla'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { COBRO_DE_COTIZACION, describirProduccion, enFiltro, ETIQUETA_DEL_FILTRO, estaArchivada, leerFiltro } from '@/lib/dominio/cotizacion-filtros'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
-import { fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
+import { diaLima, fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 const ESTADO: Record<string, string> = {
@@ -21,6 +21,9 @@ const ESTADO: Record<string, string> = {
 type Moneda = 'PEN' | 'USD'
 const comoMoneda = (m: string | null): Moneda => (m === 'USD' ? 'USD' : 'PEN')
 
+/** En el PDF, «S/ 1,200.00» no se parte entre el símbolo y la cifra. */
+const sinCorte = (texto: string) => texto.replace(/(S\/|US\$) /g, '$1\u00a0')
+
 /** «S/ 1,200.00 · US$ 3,500.00»: lo de cada moneda por separado, sin mezclarlas. */
 function sumaPorMoneda(partes: { moneda: Moneda; monto: number }[]) {
   const total = new Map<Moneda, number>()
@@ -32,8 +35,10 @@ function sumaPorMoneda(partes: { moneda: Moneda; monto: number }[]) {
  * El reporte de cotizaciones por periodo, en Excel o PDF, con el logo
  * (observaciones de Administración, entrega 1, 2026-12-10): las registradas en
  * el año, el mes, la semana o el día elegidos, con el mismo filtro y la misma
- * búsqueda que la lista. Lo baja quien ve la lista, con los mismos permisos; los
- * montos de facturas y cobros, solo si la base se los da (`situacion_de_cotizaciones`).
+ * búsqueda que la lista. Lo baja quien ve la lista, con los mismos permisos; las
+ * columnas de facturas y cobros, a quien la base le da sus montos
+ * (`situacion_de_cotizaciones`, los mismos permisos), aunque en el periodo no
+ * haya ninguna factura.
  */
 export async function GET(request: NextRequest) {
   const perfil = await exigirPermiso(['cotizaciones.ver_pdf_comercial', 'cotizaciones.ver_aprobadas', 'tesoreria.ver_documentos'])
@@ -61,8 +66,16 @@ export async function GET(request: NextRequest) {
       coincide(palabras, [c.numero, c.cliente, c.carroceria, c.codigo_interno, ...c.ordenes.map((o) => o.codigo_interno)]) &&
       (!soloMias || c.registrado_por === perfil.id),
   )
-  // Los montos de facturas y cobros, solo si la base se los dio a quien pide.
-  const conMontos = [...situacion.values()].some((s) => s.facturado !== null)
+  // Los montos de facturas y cobros, a quien la base se los da: decidido por el
+  // permiso y no por los datos, para que las columnas no desaparezcan en un
+  // periodo sin facturas.
+  const conMontos = puede(perfil, [
+    'cotizaciones.ver_aprobadas',
+    'tesoreria.ver_documentos',
+    'contabilidad.facturar',
+    'cotizaciones.revisar',
+    'ordenes.crear',
+  ])
 
   const detalle = [
     `Registradas en el periodo · filtro «${ETIQUETA_DEL_FILTRO[filtro ?? 'VIGENTES']}»`,
@@ -136,7 +149,7 @@ export async function GET(request: NextRequest) {
           c.cantidad_unidades ?? 1,
           estadoDe(c),
           c.registrado_por_nombre,
-          c.estado === 'APROBADA' && c.revisado_en ? c.revisado_en.slice(0, 10) : null,
+          c.estado === 'APROBADA' && c.revisado_en ? diaLima(c.revisado_en) : null,
           c.monto_venta != null ? comoMoneda(c.moneda) : null,
           c.monto_venta != null ? Number(c.monto_venta) : null,
           otsDe(c) || null,
@@ -189,10 +202,10 @@ export async function GET(request: NextRequest) {
               c.cliente ?? 'Cliente reservado',
               `${c.carroceria ?? '—'}${unidades > 1 ? ` · ${unidades} unidades` : ''}`,
               estadoDe(c),
-              c.monto_venta != null ? moneda(Number(c.monto_venta), comoMoneda(c.moneda)) : '—',
+              c.monto_venta != null ? sinCorte(moneda(Number(c.monto_venta), comoMoneda(c.moneda))) : '—',
               otsDe(c),
               describirProduccion(s) ?? '',
-              s ? `${cobroDe(s)}${s.estadoCobro === 'POR_COBRAR' && s.porCobrar !== null && s.moneda ? ` · falta ${moneda(s.porCobrar, s.moneda)}` : ''}` : '',
+              s ? `${cobroDe(s)}${s.estadoCobro === 'POR_COBRAR' && s.porCobrar !== null && s.moneda ? ` · falta ${sinCorte(moneda(s.porCobrar, s.moneda))}` : ''}` : '',
             ],
             detalle: [
               fecha(c.creado_en),
@@ -201,7 +214,7 @@ export async function GET(request: NextRequest) {
             ].filter(Boolean),
           }
         }),
-        totales,
+        totales: totales.map(sinCorte),
         nota: 'Por fecha de registro. «Producción» cuenta las OT vigentes que no salieron del taller; «Cobro», las facturas de Contabilidad y los cobros de Tesorería.',
         generado: fechaHora(new Date()),
         generadoPor,

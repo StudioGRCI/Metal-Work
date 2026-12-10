@@ -584,14 +584,14 @@ const esquemaArchivar = z.object({
  * Archivar la cotización que el cliente no compró (observaciones de
  * Administración, entrega 1; migración 20261210600000): sale de lo pendiente y
  * se conserva tal cual, con quién, cuándo y por qué. No se borra ni se anula.
- * La archivan quien la registró, Administración o Gerencia: los mismos tres
- * permisos que acepta `fn_cotizacion_pdf_archivo` (quien la registró, con
+ * La archiva quien la registró o Administración (D3): los mismos permisos que
+ * acepta `fn_cotizacion_pdf_archivo` (quien la registró, con
  * `cotizaciones.crear`; la base mira además que sea suya).
  */
 export async function archivarCotizacion(_previo: unknown, datos: FormData): Promise<ResultadoAccion<{ yaEstaba: boolean }>> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'cotizaciones.crear') && !puede(perfil, 'cotizaciones.revisar') && !puede(perfil, 'ordenes.crear')) {
-    return { ok: false, error: 'La cotización la archivan quien la registró, Administración o Gerencia.' }
+  if (!puede(perfil, 'cotizaciones.crear') && !puede(perfil, 'ordenes.crear')) {
+    return { ok: false, error: 'La cotización la archiva quien la registró o Administración.' }
   }
   const analisis = esquemaArchivar.safeParse(Object.fromEntries(datos))
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'No se pudo identificar la cotización.' }
@@ -612,11 +612,15 @@ export async function archivarCotizacion(_previo: unknown, datos: FormData): Pro
 
 const esquemaDesarchivar = z.object({ id: z.guid() })
 
-/** Devuelve la cotización archivada a la lista, donde estaba (migración 20261210600000). */
+/**
+ * Devuelve la cotización archivada a la lista, donde estaba (migración
+ * 20261210600000). La desarchiva Gerencia o Administración (D3), lo mismo que
+ * acepta `fn_cotizacion_pdf_archivo`.
+ */
 export async function desarchivarCotizacion(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'cotizaciones.crear') && !puede(perfil, 'cotizaciones.revisar') && !puede(perfil, 'ordenes.crear')) {
-    return { ok: false, error: 'La cotización la desarchivan quien la registró, Administración o Gerencia.' }
+  if (!puede(perfil, 'cotizaciones.revisar') && !puede(perfil, 'ordenes.crear')) {
+    return { ok: false, error: 'La cotización la desarchiva Gerencia o Administración.' }
   }
   const analisis = esquemaDesarchivar.safeParse(Object.fromEntries(datos))
   if (!analisis.success) return { ok: false, error: 'No se pudo identificar la cotización.' }

@@ -11,8 +11,10 @@
  *   2. Su reporte del año en Excel y en PDF: el logo, el periodo, las mismas
  *      cotizaciones que la lista y los montos de cobro.
  *   3. Ventas, en el teléfono: no tiene «Archivar» en las que no subió, ve
- *      «Por cobrar» sin montos, y su Excel no trae las columnas de cobro.
- *   4. Gerencia la desarchiva desde «Archivadas» y vuelve a «Por revisar».
+ *      «Por cobrar» sin montos, su Excel no trae las columnas de cobro, y no
+ *      desarchiva la que archivó Administración.
+ *   4. Gerencia no tiene «Archivar» (D3); la desarchiva desde «Archivadas» y
+ *      vuelve a «Por revisar».
  *   5. En 390 nada se sale de costado; capturas en 390 y 1440.
  *
  * Deja la base del banco como estaba (la archivada se desarchiva).
@@ -217,6 +219,9 @@ const anchoDeMas = (pagina) => pagina.evaluate(() => document.documentElement.sc
   const excel = await bajarReporte(pagina, 'excel')
   const { cabecera } = await hojaDelExcel(excel.ruta)
   comprobar(!cabecera.includes('Facturado') && cabecera.includes('Cobro'), 'el Excel de Ventas no trae los montos de cobro')
+  await pagina.goto(`${BASE}/cotizaciones/pdf?estado=ARCHIVADA`, { waitUntil: 'networkidle' })
+  comprobar((await tarjeta(pagina, porArchivar.id).count()) === 1 && (await pagina.locator('[data-desarchivar]').count()) === 0,
+    'Ventas ve la archivada, sin «Desarchivar»: la desarchiva Gerencia o Administración')
   comprobar(errores.length === 0, `sin errores de consola (${errores.join(' | ')})`)
 }
 
@@ -228,6 +233,10 @@ for (const viewport of [CELULAR, MONITOR]) {
     await consulta('select public.archivar_cotizacion($1, $2)', [porArchivar.id, 'El cliente compró en otro taller (prueba del banco)'])
   }
   const { pagina, errores } = await entrar('gerencia.local@metalwork.test', viewport)
+  if (viewport === CELULAR) {
+    await pagina.goto(`${BASE}/cotizaciones/pdf`, { waitUntil: 'networkidle' })
+    comprobar((await pagina.locator('[data-archivar]').count()) === 0, 'Gerencia no tiene «Archivar»: consulta y desarchiva')
+  }
   await pagina.goto(`${BASE}/cotizaciones/pdf?estado=ARCHIVADA`, { waitUntil: 'networkidle' })
   const t = tarjeta(pagina, porArchivar.id)
   comprobar((await t.locator('[data-desarchivar] button').count()) === 1, `Gerencia ve «Desarchivar» (${viewport.width})`)

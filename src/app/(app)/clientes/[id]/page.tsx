@@ -219,8 +219,11 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
                 delCliente.total > delCliente.cotizaciones.length
                   ? `Las ${delCliente.cotizaciones.length} más recientes de ${delCliente.total} vigentes`
                   : `${delCliente.total} ${delCliente.total === 1 ? 'vigente' : 'vigentes'}`,
-                delCliente.anuladas > 0
-                  ? `y ${delCliente.anuladas} ${delCliente.anuladas === 1 ? 'anulada' : 'anuladas'}, en Cotización`
+                delCliente.anuladas + delCliente.archivadas > 0
+                  ? `y ${[
+                      delCliente.anuladas > 0 ? `${delCliente.anuladas} ${delCliente.anuladas === 1 ? 'anulada' : 'anuladas'}` : null,
+                      delCliente.archivadas > 0 ? `${delCliente.archivadas} ${delCliente.archivadas === 1 ? 'archivada' : 'archivadas'}` : null,
+                    ].filter(Boolean).join(' y ')}, en Cotización`
                   : null,
               ].filter(Boolean).join(' ')}
               acciones={
@@ -235,8 +238,12 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
                 <div className="px-4 py-4">
                   <SinDatos
                     compacto
-                    titulo={delCliente.anuladas > 0 ? 'Este cliente no tiene cotizaciones vigentes.' : 'Este cliente todavía no tiene cotizaciones.'}
-                    descripcion={delCliente.anuladas > 0 ? 'Sus anuladas están en Cotización, con el filtro «Anuladas».' : 'Se suben en Cotización, con «Subir cotización».'}
+                    titulo={delCliente.anuladas + delCliente.archivadas > 0 ? 'Este cliente no tiene cotizaciones vigentes.' : 'Este cliente todavía no tiene cotizaciones.'}
+                    descripcion={
+                      delCliente.anuladas + delCliente.archivadas > 0
+                        ? `Sus ${[delCliente.anuladas > 0 ? 'anuladas' : null, delCliente.archivadas > 0 ? 'archivadas' : null].filter(Boolean).join(' y ')} están en Cotización, con ${delCliente.anuladas > 0 && delCliente.archivadas > 0 ? 'los filtros «Anuladas» y «Archivadas»' : delCliente.anuladas > 0 ? 'el filtro «Anuladas»' : 'el filtro «Archivadas»'}.`
+                        : 'Se suben en Cotización, con «Subir cotización».'
+                    }
                   />
                 </div>
               ) : (

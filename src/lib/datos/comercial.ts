@@ -142,12 +142,15 @@ export const COTIZACIONES_DE_CLIENTE = 20
  */
 export async function cotizacionesDelCliente(clienteId: string) {
   const supabase = await createClient()
-  const [vigentes, anuladas] = await Promise.all([
+  // La archivada (el cliente no la compró) ya no está vigente: se cuenta aparte,
+  // como la anulada, y se ve en Cotización › Archivadas.
+  const [vigentes, anuladas, archivadas] = await Promise.all([
     supabase
       .from('v_cotizaciones_pdf')
       .select('id, numero, estado, creado_en, carroceria, orden_numero, codigo_interno, cantidad_unidades, ordenes_vigentes', { count: 'exact' })
       .eq('cliente_id', clienteId)
       .neq('estado', 'ANULADA')
+      .is('archivada_en', null)
       .order('creado_en', { ascending: false })
       .limit(COTIZACIONES_DE_CLIENTE),
     supabase
@@ -155,9 +158,15 @@ export async function cotizacionesDelCliente(clienteId: string) {
       .select('id', { count: 'exact', head: true })
       .eq('cliente_id', clienteId)
       .eq('estado', 'ANULADA'),
+    supabase
+      .from('v_cotizaciones_pdf')
+      .select('id', { count: 'exact', head: true })
+      .eq('cliente_id', clienteId)
+      .neq('estado', 'ANULADA')
+      .not('archivada_en', 'is', null),
   ])
-  const error = vigentes.error ?? anuladas.error
+  const error = vigentes.error ?? anuladas.error ?? archivadas.error
   if (error) throw new Error(`No se pudieron cargar las cotizaciones del cliente: ${error.message}`)
   const data = vigentes.data ?? []
-  return { cotizaciones: data, total: vigentes.count ?? data.length, anuladas: anuladas.count ?? 0 }
+  return { cotizaciones: data, total: vigentes.count ?? data.length, anuladas: anuladas.count ?? 0, archivadas: archivadas.count ?? 0 }
 }
