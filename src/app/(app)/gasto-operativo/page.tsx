@@ -79,7 +79,7 @@ export default async function PaginaGastoOperativo({ searchParams }: PageProps<'
   const total = solesDe(lineasDelMes)
   const totalVisto = solesDe(lineas)
   // El supervisor no ve la mano de obra ni los subcontratos: la base no se los da.
-  const grupos = GRUPOS_GASTO_OPERATIVO.filter((g) => todas || (g.clave !== 'MANO_OBRA' && g.clave !== 'SUBCONTRATOS'))
+  const grupos = GRUPOS_GASTO_OPERATIVO.filter((g) => todas || (g.clave !== 'MANO_OBRA' && g.clave !== 'MANO_OBRA_SUBCONTRATADA' && g.clave !== 'SUBCONTRATOS'))
   const porGrupo = grupos
     .map((g) => ({ ...g, soles: solesDe(lineas.filter((l) => l.grupo === g.clave)) }))
     .filter((g) => g.soles !== 0)
@@ -176,8 +176,9 @@ export default async function PaginaGastoOperativo({ searchParams }: PageProps<'
                 <TablaCabecera>
                   <tr>
                     <TH>Área</TH>
+                    {/* Desde xl: con los siete grupos, entre 1024 y 1279 px la tabla se salía de costado. */}
                     {columnas.map((g) => (
-                      <TH key={g.clave} className="hidden text-right lg:table-cell">
+                      <TH key={g.clave} className="hidden text-right xl:table-cell">
                         {g.etiqueta}
                       </TH>
                     ))}
@@ -199,7 +200,7 @@ export default async function PaginaGastoOperativo({ searchParams }: PageProps<'
                           {a.pendientes > 0 && (
                             <span className="block text-xs text-aviso">{plural(a.pendientes, 'línea que todavía no suma', 'líneas que todavía no suman')}</span>
                           )}
-                          <DetalleEnTelefono className="sm:block lg:hidden">
+                          <DetalleEnTelefono className="sm:block xl:hidden">
                             <span className="block text-xs text-texto-suave">
                               {columnas
                                 .filter((g) => (a.porGrupo.get(g.clave) ?? 0) !== 0)
@@ -209,7 +210,7 @@ export default async function PaginaGastoOperativo({ searchParams }: PageProps<'
                           </DetalleEnTelefono>
                         </TD>
                         {columnas.map((g) => (
-                          <TD key={g.clave} className="tabular hidden text-right whitespace-nowrap lg:table-cell">
+                          <TD key={g.clave} className="tabular hidden text-right whitespace-nowrap xl:table-cell">
                             {a.porGrupo.has(g.clave) ? moneda(a.porGrupo.get(g.clave)) : <span className="text-texto-tenue">—</span>}
                           </TD>
                         ))}
@@ -311,8 +312,10 @@ function FilaDeGasto({ linea: l, conArea, enlaces }: { linea: LineaGastoOperativ
       : l.documento && l.grupo === 'SERVICIOS' && enlaces.os
         ? `/compras/servicios?codigo=PLANTA`
         : null
-  // «Entrega del RQ-0003-2026» repite el número que ya va al lado.
-  const detalle = l.detalle && !(l.documento && l.detalle === `Entrega del ${l.documento}`) ? l.detalle : null
+  // «Entrega del RQ-0003-2026» repite el número que ya va al lado, y el saldo de un
+  // subcontrato de mano de obra lo repite al inicio («SC-0012-2026 · Soldador»).
+  const sinNumero = l.detalle && l.documento && l.detalle.startsWith(`${l.documento} · `) ? l.detalle.slice(l.documento.length + 3) : l.detalle
+  const detalle = sinNumero && !(l.documento && sinNumero === `Entrega del ${l.documento}`) ? sinNumero : null
   return (
     <TR data-linea={l.fuente}>
       <TD className="max-w-96">
@@ -382,6 +385,12 @@ function Monto({ linea: l }: { linea: LineaGastoOperativo }) {
     <>
       <span>{moneda(l.soles)}</span>
       {l.moneda === 'USD' && <span className="block text-xs text-texto-suave">{moneda(l.monto, 'USD')} al cambio</span>}
+      {/* Suma desde que se registra, como una OS aprobada; la insignia dice que todavía no tiene recibo. */}
+      {l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_RECIBIR' && (
+        <Insignia tono="neutro" className="mt-1 ml-auto flex w-fit">
+          Sin recibo
+        </Insignia>
+      )}
     </>
   )
 }

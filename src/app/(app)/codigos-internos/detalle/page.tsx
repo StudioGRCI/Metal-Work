@@ -369,9 +369,9 @@ function ComoVa({
         />
         {verPrecio && <IndicadorMargen c={c} codigo={codigo} />}
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Indicador
-          titulo="Mano de obra"
+          titulo="Mano de obra propia"
           valor={faltaElPrecio(manoObra, c.horas_sin_costo, 'Sin costo') ?? moneda(manoObra)}
           tono={c.horas_sin_costo > 0 ? 'aviso' : 'neutro'}
           pie={[
@@ -383,6 +383,16 @@ function ComoVa({
           ]
             .filter(Boolean)
             .join(' · ')}
+        />
+        <Indicador
+          titulo="Mano de obra subcontratada"
+          valor={
+            <span data-mano-obra-subcontratada={c.mano_obra_subcontratada.pen}>
+              {moneda(c.mano_obra_subcontratada.pen)}
+              {c.mano_obra_subcontratada.usd > 0 && <span className="block text-sm">+ {moneda(c.mano_obra_subcontratada.usd, 'USD')}</span>}
+            </span>
+          }
+          pie={[delCosto(c.mano_obra_subcontratada.pen, c.mano_obra_subcontratada.usd), piesDeManoObraSubcontratada(c)].filter(Boolean).join(' · ')}
         />
         <Indicador
           titulo="Materiales"
@@ -415,7 +425,7 @@ function ComoVa({
           pie={[delCosto(c.servicios_pen, c.servicios_usd), piesDeServicios(c)].filter(Boolean).join(' · ')}
         />
         <Indicador
-          titulo="Subcontratos"
+          titulo="Otros subcontratos"
           valor={
             <>
               {moneda(c.subcontratos_pen)}
@@ -426,7 +436,6 @@ function ComoVa({
           pie={[delCosto(c.subcontratos_pen, c.subcontratos_usd), piesDeSubcontratos(c)].filter(Boolean).join(' · ')}
         />
         <Indicador
-          className="col-span-2 lg:col-span-1"
           titulo="Gastos y caja"
           valor={
             <>
@@ -782,6 +791,29 @@ function piesDeSubcontratos(c: ResumenCodigo) {
     partes.push(`${c.subcontratos_por_pagar} por pagar${falta ? ` (${falta})` : ''}`)
   }
   return partes.join(' · ')
+}
+
+/** El detalle de una línea sin el número que ya va como su documento («SC-0012-2026 · Soldador» → «Soldador»). */
+function sinElDocumento(detalle: string | null, documento: string | null) {
+  if (!detalle || !documento) return detalle
+  return detalle.startsWith(`${documento} · `) ? detalle.slice(documento.length + 3) : detalle
+}
+
+/**
+ * «2 subcontratos · S/ 2,000.00 pagados · S/ 1,000.00 sin recibo»: lo pactado sin
+ * recibo ya suma, como la OS aprobada que todavía no se paga (migración 20261210610000).
+ */
+function piesDeManoObraSubcontratada(c: ResumenCodigo) {
+  const m = c.mano_obra_subcontratada
+  if (m.subcontratos === 0 && m.pen + m.usd === 0) return 'Ningún subcontrato de mano de obra'
+  return [
+    m.subcontratos > 0 && `${m.subcontratos} ${m.subcontratos === 1 ? 'subcontrato' : 'subcontratos'}`,
+    m.pagado_pen + m.pagado_usd > 0 && `${montoMixto(m.pagado_pen, m.pagado_usd)} pagado`,
+    m.por_pagar > 0 && `${montoMixto(m.por_pagar_pen, m.por_pagar_usd)} con recibo por pagar`,
+    m.por_recibir > 0 && `${montoMixto(m.por_recibir_pen, m.por_recibir_usd)} pactado sin recibo`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** Cada pestaña carga solo lo suyo. */
@@ -1148,6 +1180,9 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
     .sort((a, b) => emitidaEl(b).localeCompare(emitidaEl(a)))
   const aprobados = servicios.filter((l) => l.fuente === 'SERVICIOS')
   const recibos = lineas.filter((l) => l.fuente === 'SUBCONTRATOS' || l.fuente === 'SUBCONTRATOS_POR_PAGAR')
+  const manoObraSub = lineas.filter(
+    (l) => l.fuente === 'MANO_OBRA_SUBCONTRATADA' || l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_PAGAR' || l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_RECIBIR',
+  )
   const gastos = lineas.filter((l) => l.fuente === 'GASTOS_DEL_MES' || l.fuente === 'GASTOS_OT' || l.fuente === 'CAJA')
   const suma = (ls: typeof lineas, m: 'PEN' | 'USD') => ls.reduce((n, l) => n + (l.moneda === m ? (l.monto ?? 0) : 0), 0)
   // Lo que los servicios aprobados pesan en el costo: los soles de cada OS (la que está en dólares,
@@ -1174,7 +1209,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
     <>
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
-          titulo="Mano de obra"
+          titulo="Mano de obra propia"
           ayuda="Las horas del reporte diario y las que carga Recursos Humanos, a lo que cuesta la hora de cada persona; el recargo que la planilla diaria pagó por las horas extras, repartido entre los códigos que esa persona trabajó ese día; y, cuando Recursos Humanos cierra la planilla de taller del mes, el ajuste: la diferencia entre el costo real de cada persona y lo que entró por sus horas, repartida por esas mismas horas. Las horas de quien todavía no tiene costo se muestran sin sumar hasta que RR. HH. se lo ponga."
         />
         <Tabla>
@@ -1221,6 +1256,79 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                   <TD className="tabular text-right whitespace-nowrap">
                     {faltaElPrecio(suma(manoObra, 'PEN'), manoObra.filter((l) => l.fuente === 'MANO_OBRA_SIN_COSTO').length, 'Sin costo') ??
                       moneda(suma(manoObra, 'PEN'))}
+                  </TD>
+                </TR>
+              </>
+            )}
+          </tbody>
+        </Tabla>
+      </Tarjeta>
+
+      <Tarjeta className="overflow-hidden" data-mano-obra-subcontratada>
+        <TarjetaCabecera
+          titulo="Mano de obra subcontratada"
+          ayuda="Los soldadores y demás oficios que Recursos Humanos subcontrata para este código. Cada subcontrato suma lo pactado desde que se registra, como una orden de servicio aprobada: de eso, cada recibo por honorarios va por su monto bruto (la retención también es parte de lo que cuesta), pagado o por pagar, y lo que todavía no tiene recibo va como «Sin recibo». Si los recibos pasan lo pactado, cuentan los recibos; terminado el subcontrato, cuesta lo que se facturó. Los anulados no aparecen."
+        />
+        <Tabla>
+          <TablaCabecera>
+            <tr>
+              <TH>Documento</TH>
+              <TH>Trabajo</TH>
+              <TH className="hidden sm:table-cell">Estado</TH>
+              <TH className="text-right">Monto</TH>
+            </tr>
+          </TablaCabecera>
+          <tbody>
+            {manoObraSub.length === 0 ? (
+              <SinDatos
+                titulo="Ningún subcontrato de mano de obra con este código"
+                descripcion="Recursos Humanos lo registra en Subcontratos de mano de obra, con el código interno y lo pactado."
+              />
+            ) : (
+              <>
+                {manoObraSub.map((l) => {
+                  const estado =
+                    l.fuente === 'MANO_OBRA_SUBCONTRATADA' ? (
+                      <Insignia tono="exito">Pagado</Insignia>
+                    ) : l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_PAGAR' ? (
+                      <Insignia tono="aviso">Por pagar</Insignia>
+                    ) : (
+                      <Insignia tono="neutro">Sin recibo</Insignia>
+                    )
+                  return (
+                    <TR key={`${l.fuente}-${l.referencia_id ?? l.documento}`} data-linea-mano-obra-subcontratada={l.fuente}>
+                      <TD className="align-top">
+                        {abreSubcontratos ? (
+                          <Link
+                            href={`/subcontratos?tipo=MANO_OBRA&estado=todos&codigo=${encodeURIComponent(codigo)}`}
+                            className="font-medium whitespace-nowrap text-acento hover:underline"
+                          >
+                            {l.documento}
+                          </Link>
+                        ) : (
+                          <p className="font-medium whitespace-nowrap text-texto">{l.documento}</p>
+                        )}
+                        <p className="tabular text-xs text-texto-suave">
+                          {l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_RECIBIR' ? `Saldo sin recibo · desde ${fecha(l.fecha)}` : `Recibo · ${fecha(l.fecha)}`}
+                        </p>
+                      </TD>
+                      <TD className="align-top">
+                        <p className="text-texto">{l.concepto}</p>
+                        {/* Del saldo, el documento ya es el subcontrato: el detalle no lo repite. */}
+                        <p className="text-xs text-texto-suave">{sinElDocumento(l.detalle, l.documento)}</p>
+                        <p className="mt-1 sm:hidden">{estado}</p>
+                      </TD>
+                      <TD className="hidden align-top sm:table-cell">{estado}</TD>
+                      <TD className="tabular text-right align-top whitespace-nowrap">{moneda(l.monto, l.moneda ?? 'PEN')}</TD>
+                    </TR>
+                  )
+                })}
+                <TR className="font-semibold">
+                  <TD colSpan={2}>Total</TD>
+                  <TD className="hidden sm:table-cell" />
+                  <TD className="tabular text-right whitespace-nowrap">
+                    {moneda(suma(manoObraSub, 'PEN'))}
+                    {suma(manoObraSub, 'USD') > 0 && <p>+ {moneda(suma(manoObraSub, 'USD'), 'USD')}</p>}
                   </TD>
                 </TR>
               </>
@@ -1399,8 +1507,8 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
 
       <Tarjeta className="overflow-hidden" data-subcontratos>
         <TarjetaCabecera
-          titulo="Subcontratos"
-          ayuda="Los recibos por honorarios de los trabajos que Administración encargó a gente de fuera para este código, por su monto bruto: la retención también es parte de lo que cuesta. Todos suman al costo, pagados o no, porque el recibo ya se debe; el que espera a Tesorería se marca para saber cuánto falta pagar. Los anulados no aparecen."
+          titulo="Otros subcontratos"
+          ayuda="Los recibos por honorarios de los trabajos que Administración encargó a gente de fuera para este código, por su monto bruto: la retención también es parte de lo que cuesta. Todos suman al costo, pagados o no, porque el recibo ya se debe; el que espera a Tesorería se marca para saber cuánto falta pagar. Los anulados no aparecen. La mano de obra que subcontrata Recursos Humanos va arriba, en «Mano de obra subcontratada»."
         />
         <Tabla>
           <TablaCabecera>
@@ -1413,7 +1521,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
           </TablaCabecera>
           <tbody>
             {recibos.length === 0 ? (
-              <SinDatos titulo="Ningún recibo por honorarios con este código" descripcion="Administración registra el subcontrato con el código interno y sube cada recibo; Recursos Humanos, el de mano de obra." />
+              <SinDatos titulo="Ningún recibo por honorarios con este código" descripcion="Administración registra el subcontrato con el código interno y sube cada recibo." />
             ) : (
               <>
                 {recibos.map((l) => {
@@ -1423,7 +1531,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                     <TR key={l.referencia_id ?? l.documento} data-recibo={l.documento}>
                       <TD className="align-top">
                         {abreSubcontratos ? (
-                          <Link href={`/subcontratos?tipo=todos&codigo=${encodeURIComponent(codigo)}`} className="font-medium text-acento hover:underline">
+                          <Link href={`/subcontratos?tipo=OTRO&estado=todos&codigo=${encodeURIComponent(codigo)}`} className="font-medium text-acento hover:underline">
                             {l.documento}
                           </Link>
                         ) : (

@@ -17319,6 +17319,24 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      codigos_internos_mano_obra_subcontratada: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          codigo: string | null
+          subcontratos: number | null
+          recibos: number | null
+          pen: number | null
+          usd: number | null
+          pagado_pen: number | null
+          pagado_usd: number | null
+          por_pagar: number | null
+          por_pagar_pen: number | null
+          por_pagar_usd: number | null
+          por_recibir: number | null
+          por_recibir_pen: number | null
+          por_recibir_usd: number | null
+        }[]
+      }
       codigos_internos_para_elegir: {
         Args: Record<PropertyKey, never>
         Returns: {

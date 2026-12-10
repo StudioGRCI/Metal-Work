@@ -33,7 +33,7 @@ export type ResumenCodigo = {
   servicios_por_aprobar: number
   servicios_por_aprobar_pen: number
   servicios_por_aprobar_usd: number
-  /** Recibos por honorarios vigentes de sus subcontratos, por su bruto: todos suman al costo. */
+  /** Recibos por honorarios vigentes de sus subcontratos de Administración, por su bruto: todos suman al costo. */
   subcontratos: number
   subcontratos_pen: number
   subcontratos_usd: number
@@ -41,6 +41,8 @@ export type ResumenCodigo = {
   subcontratos_por_pagar: number
   subcontratos_por_pagar_pen: number
   subcontratos_por_pagar_usd: number
+  /** Los subcontratos de mano de obra de RR. HH. (migración 20261210610000): suman aparte de los de Administración. */
+  mano_obra_subcontratada: ManoObraSubcontratada
   ultima_actividad: string | null
   ultimo_reporte: string | null
   horas: number
@@ -53,6 +55,42 @@ export type ResumenCodigo = {
   compras_usd: number
   compras_sin_precio: number
 } & CostoCompleto
+
+/**
+ * La mano de obra subcontratada de un código (`codigos_internos_mano_obra_subcontratada`,
+ * migración 20261210610000): lo pactado de cada subcontrato de mano de obra
+ * vigente, o lo facturado si se pasó o si ya terminó. Todo suma al costo; se
+ * parte en lo pagado, lo que tiene recibo por pagar y lo que todavía no tiene recibo.
+ */
+export type ManoObraSubcontratada = {
+  subcontratos: number
+  recibos: number
+  pen: number
+  usd: number
+  pagado_pen: number
+  pagado_usd: number
+  por_pagar: number
+  por_pagar_pen: number
+  por_pagar_usd: number
+  por_recibir: number
+  por_recibir_pen: number
+  por_recibir_usd: number
+}
+
+export const SIN_MANO_OBRA_SUBCONTRATADA: ManoObraSubcontratada = {
+  subcontratos: 0,
+  recibos: 0,
+  pen: 0,
+  usd: 0,
+  pagado_pen: 0,
+  pagado_usd: 0,
+  por_pagar: 0,
+  por_pagar_pen: 0,
+  por_pagar_usd: 0,
+  por_recibir: 0,
+  por_recibir_pen: 0,
+  por_recibir_usd: 0,
+}
 
 /**
  * Lo que el resumen no trae y sale de `codigos_internos_costo` (migración
@@ -239,7 +277,7 @@ export const leerListaDeCodigos = cache(async (): Promise<ListaDeCodigos> => {
     return parte as FilasDeLaLista[K]
   }
   return {
-    codigos: armarLista(filas('resumen'), filas('servicios'), filas('subcontratos'), mapaDeCosto(filas('costo'))),
+    codigos: armarLista(filas('resumen'), filas('servicios'), filas('subcontratos'), manoObraSubcontratada(filas('mano_obra_subcontratada')), mapaDeCosto(filas('costo'))),
     diseno: filas('diseno').flatMap(codigoDeDiseno),
     avances: mapaDeAvance(filas('avance')),
   }
@@ -249,9 +287,43 @@ type FilasDeLaLista = {
   resumen: Fila<'codigos_internos_resumen'>[]
   servicios: Fila<'codigos_internos_servicios'>[]
   subcontratos: Fila<'codigos_internos_subcontratos'>[]
+  mano_obra_subcontratada: Fila<'codigos_internos_mano_obra_subcontratada'>[]
   costo: Fila<'codigos_internos_costo'>[]
   avance: Fila<'codigos_internos_avance'>[]
   diseno: Fila<'codigos_internos_de_diseno'>[]
+}
+
+/**
+ * La mano de obra subcontratada de cada código (migración 20261210610000, que va
+ * a producción antes que esta pantalla). Si no llega, la lista se cae como con
+ * las demás partes: decir «Ningún subcontrato de mano de obra» sería mentir.
+ */
+function manoObraSubcontratada(parte: FilasDeLaLista['mano_obra_subcontratada']): Map<string, ManoObraSubcontratada> {
+  return new Map(
+    parte.flatMap((m) =>
+      m.codigo
+        ? [
+            [
+              m.codigo,
+              {
+                subcontratos: n(m.subcontratos),
+                recibos: n(m.recibos),
+                pen: n(m.pen),
+                usd: n(m.usd),
+                pagado_pen: n(m.pagado_pen),
+                pagado_usd: n(m.pagado_usd),
+                por_pagar: n(m.por_pagar),
+                por_pagar_pen: n(m.por_pagar_pen),
+                por_pagar_usd: n(m.por_pagar_usd),
+                por_recibir: n(m.por_recibir),
+                por_recibir_pen: n(m.por_recibir_pen),
+                por_recibir_usd: n(m.por_recibir_usd),
+              },
+            ] as const,
+          ]
+        : [],
+    ),
+  )
 }
 
 /**
@@ -263,6 +335,7 @@ function armarLista(
   resumen: Fila<'codigos_internos_resumen'>[],
   porServicio: Fila<'codigos_internos_servicios'>[],
   porSubcontrato: Fila<'codigos_internos_subcontratos'>[],
+  manoObraSub: Map<string, ManoObraSubcontratada>,
   completo: Map<string, CostoCompleto>,
 ): ResumenCodigo[] {
   const servicios = new Map(porServicio.flatMap((s) => (s.codigo ? [[s.codigo, s] as const] : [])))
@@ -293,6 +366,7 @@ function armarLista(
             subcontratos_por_pagar: n(sc?.por_pagar),
             subcontratos_por_pagar_pen: n(sc?.por_pagar_pen),
             subcontratos_por_pagar_usd: n(sc?.por_pagar_usd),
+            mano_obra_subcontratada: manoObraSub.get(f.codigo) ?? SIN_MANO_OBRA_SUBCONTRATADA,
             ultima_actividad: f.ultima_actividad,
             ultimo_reporte: f.ultimo_reporte,
             horas: n(f.horas),
@@ -515,8 +589,13 @@ export async function avanceDelCodigo(codigo: string): Promise<AvanceReportado[]
  * MANO_OBRA_SIN_COSTO, horas sin costo; MATERIALES y MATERIALES_SIN_PRECIO, cada
  * salida; COMPRAS, cada OC sin IGV, que no va al total; SERVICIOS, cada OS
  * aprobada sin IGV, que sí va; SERVICIOS_POR_APROBAR, la que espera a Gerencia;
- * SUBCONTRATOS, cada recibo por honorarios pagado, por su bruto, y
- * SUBCONTRATOS_POR_PAGAR, el que espera a Tesorería: los dos van.
+ * SUBCONTRATOS, cada recibo por honorarios pagado de un subcontrato de
+ * Administración, por su bruto, y SUBCONTRATOS_POR_PAGAR, el que espera a
+ * Tesorería: los dos van. De los subcontratos de mano de obra de RR. HH.
+ * (migración 20261210610000): MANO_OBRA_SUBCONTRATADA, el recibo pagado;
+ * MANO_OBRA_SUBCONTRATADA_POR_PAGAR, el que espera su pago; y
+ * MANO_OBRA_SUBCONTRATADA_POR_RECIBIR, lo pactado que todavía no tiene recibo
+ * (documento: el número del subcontrato): los tres van.
  * RECARGO_EXTRAS, lo que la planilla diaria pagó de más por las horas extras;
  * GASTOS_DEL_MES, la parte del código de cada gasto del mes; CAJA, cada egreso
  * de la caja diaria con el código; GASTOS_OT, cada trámite, comisión o viático
@@ -534,6 +613,9 @@ export type LineaCosteo = {
     | 'SERVICIOS_POR_APROBAR'
     | 'SUBCONTRATOS'
     | 'SUBCONTRATOS_POR_PAGAR'
+    | 'MANO_OBRA_SUBCONTRATADA'
+    | 'MANO_OBRA_SUBCONTRATADA_POR_PAGAR'
+    | 'MANO_OBRA_SUBCONTRATADA_POR_RECIBIR'
     | 'RECARGO_EXTRAS'
     | 'GASTOS_DEL_MES'
     | 'CAJA'
@@ -836,6 +918,7 @@ function resumenVacio(codigo: string, ultima: string | null, completo: CostoComp
     subcontratos_por_pagar: 0,
     subcontratos_por_pagar_pen: 0,
     subcontratos_por_pagar_usd: 0,
+    mano_obra_subcontratada: SIN_MANO_OBRA_SUBCONTRATADA,
     ultima_actividad: ultima,
     ultimo_reporte: null,
     horas: 0,

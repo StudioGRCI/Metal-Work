@@ -144,6 +144,8 @@ export function dondeAparece(
     egresos_caja?: number
     gastos_ot_pen?: number
     gastos_ot_usd?: number
+    /** Los subcontratos de mano de obra de RR. HH.: cuestan desde que se registran, con recibo o sin él. */
+    mano_obra_subcontratada?: { subcontratos: number }
   },
   /** Lo que Diseño cargó en el código: un código puede tener planos antes que cualquier documento. */
   diseno?: { planos: number; materiales: number; etapas: number },
@@ -159,6 +161,8 @@ export function dondeAparece(
     c.compras > 0 && plural(c.compras, 'OC', 'OC'),
     c.servicios > 0 && plural(c.servicios, 'OS', 'OS'),
     c.subcontratos > 0 && plural(c.subcontratos, 'recibo por honorarios', 'recibos por honorarios'),
+    (c.mano_obra_subcontratada?.subcontratos ?? 0) > 0 &&
+      plural(c.mano_obra_subcontratada?.subcontratos ?? 0, 'subcontrato de mano de obra', 'subcontratos de mano de obra'),
     c.unidades > 0 && plural(c.unidades, 'unidad', 'unidades'),
     c.ordenes > 0 && plural(c.ordenes, 'OT', 'OT'),
     c.vehiculos > 0 && plural(c.vehiculos, 'ingreso a la planta', 'ingresos a la planta'),
