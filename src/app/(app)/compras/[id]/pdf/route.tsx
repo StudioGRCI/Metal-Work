@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 
 import { DocumentoCompraMateriales, type LineaCompraPdf } from '@/lib/documentos/compra-materiales'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
+import { archivoDelProveedor } from '@/lib/documentos/nombre-de-archivo'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { CODIGO_FIJO_OFICINA, CODIGO_SIN_AVANCE, noEsUnidad } from '@/lib/dominio/codigos-internos'
 import { APROBACION_COMPRA, compraConPdf, cuentaParaCompra } from '@/lib/dominio/proveedores'
@@ -22,27 +23,6 @@ function nombreDe(u: { nombres: string; apellidos: string } | null) {
  */
 const texto = (mensaje: string, status: number) =>
   new NextResponse(mensaje, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' } })
-
-/** Para el archivo: mayúsculas sin tildes, y lo que no es letra ni número, un guion. */
-const paraArchivo = (texto: string) =>
-  texto
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-
-/**
- * «MW-PROVEEDOR-OC-0001.pdf»: así lo guarda Logística, por proveedor (pedido de
- * DKS, 2026-12-10). El número pierde su «-MW» final, que ya va delante. La de
- * antes de la serie lleva la referencia del proveedor, y la que espera a
- * Gerencia, «-POR-APROBAR».
- */
-function nombreDelArchivo(c: { proveedor: string; numero: string | null; referencia: string; aprobacion: string }) {
-  const proveedor = paraArchivo(c.proveedor).slice(0, 60).replace(/-+$/, '') || 'PROVEEDOR'
-  const oc = c.numero ? paraArchivo(c.numero).replace(/-MW$/, '') : `OC-SIN-NUMERO-REF-${paraArchivo(c.referencia)}`
-  return `MW-${proveedor}-${oc}${c.aprobacion === 'POR_APROBAR' ? '-POR-APROBAR' : ''}.pdf`
-}
 
 /** Las líneas que guardó la OC al anularse, en el orden en que las guardó la base. */
 function lineasAnuladas(guardadas: unknown, codigo: string | null): LineaCompraPdf[] {
@@ -251,7 +231,12 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${nombreDelArchivo(c)}"`,
+      // «MW-PROVEEDOR-OC-0001.pdf»; la de antes de la serie, con la referencia del proveedor.
+      'Content-Disposition': `attachment; filename="${archivoDelProveedor(
+        c.proveedor,
+        c.numero ?? `OC-SIN-NUMERO-REF-${c.referencia}`,
+        c.aprobacion === 'POR_APROBAR' ? 'POR-APROBAR' : null,
+      )}"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

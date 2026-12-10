@@ -27,9 +27,8 @@ export type ServicioPdf = {
   unidad: string | null
   area: string | null
   detraccion: DetraccionDeServicio
-  /** Quién la emitió y quién la aprobó, con su nombre: lo que firma de verdad, no el área. */
+  /** Quién la emitió, con su nombre. La aprobación firma GERENCIA, el puesto, sin nombre (DKS, 2026-12-10). */
   emitidaPor: string | null
-  aprobadaPor: string | null
   /** Cuándo se aprobó (ISO). */
   aprobadaEn: string | null
   /** Si se anuló después de aprobada: sale con su marca, el motivo, quién y cuándo. */
@@ -152,7 +151,7 @@ function lineasDetraccion(d: DetraccionDeServicio): { titulo: string; detalle: s
  * orden de compra (`compra-materiales.tsx`): sus datos, condiciones de pago y
  * plazo, a quién facturar y adónde mandar la factura, para qué unidad es, el
  * alcance del servicio con el monto sin IGV, el IGV y el total, la detracción, y
- * quién la emitió y la aprobó. La anulada después de aprobada sale con la marca
+ * quién la emitió y que la aprobó Gerencia. La anulada después de aprobada sale con la marca
  * ANULADA, su motivo, quién y cuándo. `logo` es la imagen ya leída; sin ella va
  * el nombre en texto.
  */
@@ -296,7 +295,7 @@ export function DocumentoOrdenServicio({ servicio: o, logo }: { servicio: Servic
           </View>
           <View style={s.firma}>
             <Text style={s.firmaRotulo}>APROBADO POR:</Text>
-            <Text style={s.firmaValor}>{`${o.aprobadaPor ?? 'GERENCIA'}${o.aprobadaEn ? ` · ${fecha(o.aprobadaEn)}` : ''}`}</Text>
+            <Text style={s.firmaValor}>{`GERENCIA${o.aprobadaEn ? ` · ${fecha(o.aprobadaEn)}` : ''}`}</Text>
           </View>
         </View>
 

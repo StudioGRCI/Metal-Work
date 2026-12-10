@@ -160,7 +160,8 @@ try {
   await logistica.pagina.screenshot({ path: join(carpeta, 'logistica-lista.png'), fullPage: true })
 
   const aprobada = await descargar(logistica, os.aprobada.numero)
-  comprobar(aprobada.nombre === `MW-Servicio-${os.aprobada.numero}.pdf`, `la aprobada se descarga como ${aprobada.nombre}`)
+  const archivoDe = (numero, sufijo = '') => `MW-${CONTRATISTA.replace(/[^A-Z0-9]+/g, '-')}-${numero.replace(/-MW$/, '')}${sufijo}.pdf`
+  comprobar(aprobada.nombre === archivoDe(os.aprobada.numero), `la aprobada se descarga como ${aprobada.nombre}`)
   for (const [que, t] of [
     ['el título', 'ORDEN DE SERVICIO'],
     ['el número', os.aprobada.numero],
@@ -174,14 +175,17 @@ try {
     ['la condición de pago', 'CRÉDITO A 30 DÍAS'],
     ['la detracción', 'SUJETO A DETRACCIÓN'],
     ['quién la emitió', LOGISTICA],
-    ['quién la aprobó', GERENCIA],
+    // La aprobación firma el puesto, no la persona (DKS, 2026-12-10).
+    ['que la aprobó Gerencia', 'APROBADO POR:'],
   ]) {
     comprobar(aprobada.texto.includes(t), `el PDF de la aprobada trae ${que} («${t}»)`)
   }
   comprobar(!aprobada.texto.includes('ANULADA'), 'la aprobada no lleva la marca ANULADA')
+  comprobar(/APROBADO POR:\s+GERENCIA · \d{2}\/\d{2}\/\d{4}/.test(aprobada.texto) && !aprobada.texto.includes(GERENCIA),
+    `la aprobación dice GERENCIA y no el nombre de quien aprobó (${GERENCIA})`)
 
   const anulada = await descargar(logistica, os.anulada.numero)
-  comprobar(anulada.nombre === `MW-Servicio-${os.anulada.numero}-ANULADA.pdf`, `la anulada se descarga como ${anulada.nombre}`)
+  comprobar(anulada.nombre === archivoDe(os.anulada.numero, '-ANULADA'), `la anulada se descarga como ${anulada.nombre}`)
   comprobar(anulada.texto.includes('ORDEN DE SERVICIO ANULADA'), 'el PDF de la anulada lleva la marca ANULADA')
   comprobar(anulada.texto.includes(MOTIVO), 'y su motivo')
   comprobar(anulada.texto.includes(`Anulada por ${LOGISTICA}`), 'y quién la anuló')
