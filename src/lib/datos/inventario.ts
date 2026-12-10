@@ -4,6 +4,7 @@ import { reposicionDeStock } from '@/lib/datos/reposicion'
 import { stockEnAlmacen, type StockDeCodigo } from '@/lib/datos/stock-almacen'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { type Almacen, esAlmacen } from '@/lib/dominio/almacen'
+import { sumarDias } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -124,12 +125,28 @@ export type CambioDeInventario = {
   en: string
 }
 
+/** Un solo lector de los filtros de «Cambios», para la pantalla y, en la entrega 3, el Excel y el PDF. */
+export type FiltrosDeCambios = { familia: string | null; desde: string | null; hasta: string | null }
+
+const esDia = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
+
+export function filtrosDeInventario(params: Record<string, string | string[] | undefined>): FiltrosDeCambios {
+  const familia = typeof params.familia === 'string' && /^[0-9a-f-]{36}$/i.test(params.familia) ? params.familia : null
+  let desde = esDia(params.desde) ? params.desde : null
+  let hasta = esDia(params.hasta) ? params.hasta : null
+  if (desde && hasta && desde > hasta) [desde, hasta] = [hasta, desde]
+  return { familia, desde, hasta }
+}
+
+/** Hasta cuántos cambios se muestran de una vez: con fechas se ve lo de antes. */
+export const TOPE_DE_CAMBIOS = 300
+
 /**
  * Los ajustes a mano de Almacén, del más nuevo al más viejo: los del inventario
- * por familia y los conteos físicos del kardex, que también son ajustes. Hasta
- * `limite` filas.
+ * por familia y los conteos físicos del kardex, que también son ajustes. Las
+ * fechas son días del taller (America/Lima). Hasta `TOPE_DE_CAMBIOS` filas.
  */
-export async function cambiosDeInventario({ familia, limite = 300 }: { familia: string | null; limite?: number }): Promise<CambioDeInventario[]> {
+export async function cambiosDeInventario({ familia, desde, hasta }: FiltrosDeCambios): Promise<CambioDeInventario[]> {
   const supabase = await createClient()
   let consulta = supabase
     .from('conteos_inventario')
@@ -138,8 +155,10 @@ export async function cambiosDeInventario({ familia, limite = 300 }: { familia: 
     )
     .order('registrado_en', { ascending: false })
     .order('id')
-    .limit(limite)
+    .limit(TOPE_DE_CAMBIOS)
   if (familia) consulta = consulta.eq('material.categoria_id', familia)
+  if (desde) consulta = consulta.gte('registrado_en', `${desde}T00:00:00-05:00`)
+  if (hasta) consulta = consulta.lt('registrado_en', `${sumarDias(hasta, 1)}T00:00:00-05:00`)
   const { data, error } = await consulta
   if (error) throw new Error(`No se pudieron leer los cambios del inventario: ${error.message}`)
   return (data ?? []).map((c) => ({
@@ -160,4 +179,12 @@ export async function cambiosDeInventario({ familia, limite = 300 }: { familia: 
     quien: c.quien ? `${c.quien.nombres} ${c.quien.apellidos ?? ''}`.trim() : '',
     en: c.registrado_en,
   }))
+}
+
+/** Las familias activas del catálogo, para filtrar «Cambios» sin leer todo el inventario. */
+export async function familiasDelCatalogo(): Promise<{ id: string; nombre: string }[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('categorias_material').select('id, nombre').eq('activo', true).order('nombre').order('id')
+  if (error) throw new Error(`No se pudieron leer las familias: ${error.message}`)
+  return data ?? []
 }

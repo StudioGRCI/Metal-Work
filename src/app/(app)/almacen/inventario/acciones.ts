@@ -12,17 +12,27 @@ const dato = (formulario: FormData, nombre: string) => {
   return typeof v === 'string' ? v : ''
 }
 
-const cantidadValida = z
-  .number({ message: 'Una cantidad no es un número. Recarga la lista.' })
-  .min(0, 'Ninguna cantidad baja de 0.')
-  .max(99999999999)
+const RECARGA = 'Uno de los cambios no se pudo leer. Recarga la lista.'
+// La columna guarda hasta diez cifras enteras (numeric(14,4)): más, y la base caería en inglés.
+const TOPE = 9_999_999_999
 
 const esquemaDelGuardado = z.object({
   lote: z.guid({ message: 'Vuelve a abrir la ventana de guardar.' }),
   clase: z.enum(['LLEGO', 'CONSUMO', 'CONTEO', 'CORRECCION'], { message: 'Elige qué pasó.' }),
   nota: z.string().trim().max(250, 'La nota va hasta 250 caracteres.'),
   cambios: z
-    .array(z.object({ id: z.guid(), material: z.guid(), saldo_visto: cantidadValida, cantidad: cantidadValida }))
+    .array(
+      z.object({
+        id: z.guid({ message: RECARGA }),
+        material: z.guid({ message: RECARGA }),
+        // El saldo que se vio puede ser negativo (una salida de más): justo lo que se corrige.
+        saldo_visto: z.number({ message: RECARGA }).min(-TOPE, RECARGA).max(TOPE, RECARGA),
+        cantidad: z
+          .number({ message: RECARGA })
+          .min(0, 'Ninguna cantidad baja de 0.')
+          .max(TOPE, 'Una cantidad es demasiado grande: revisa lo escrito.'),
+      }),
+    )
     .min(1, 'No hay cambios que guardar.')
     .max(200, 'Guarda hasta 200 cambios a la vez.'),
 })
@@ -76,7 +86,7 @@ export async function clasificarMaterial(_previo: unknown, formulario: FormData)
   if (!puede(perfil, 'almacen.recibir')) return { ok: false, error: 'No tienes permiso para clasificar materiales.' }
 
   const v = z
-    .object({ material: z.guid(), subfamilia: z.guid({ message: 'Elige la subfamilia.' }) })
+    .object({ material: z.guid({ message: 'Recarga la lista: el material ya no está como se ve.' }), subfamilia: z.guid({ message: 'Elige la subfamilia.' }) })
     .safeParse({ material: dato(formulario, 'material'), subfamilia: dato(formulario, 'subfamilia') })
   if (!v.success) return { ok: false, error: v.error.issues[0]?.message ?? 'Elige la subfamilia.' }
 
@@ -88,4 +98,32 @@ export async function clasificarMaterial(_previo: unknown, formulario: FormData)
   revalidatePath('/almacen/inventario')
   revalidatePath('/almacen/stock')
   return { ok: true, mensaje: 'Subfamilia guardada.' }
+}
+
+/**
+ * Da de alta una subfamilia en la familia que se está mirando (decisión 7 del
+ * plan: Almacén puede crear nuevas, como «LLANTAS» aparte de los aros). El id
+ * nace en el navegador: reenviado, la base devuelve la misma.
+ */
+export async function crearSubfamilia(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'almacen.recibir')) return { ok: false, error: 'No tienes permiso para crear subfamilias.' }
+
+  const v = z
+    .object({
+      id: z.guid({ message: 'Vuelve a abrir el formulario de la subfamilia.' }),
+      familia: z.guid({ message: 'Recarga la pantalla: la familia ya no está como se ve.' }),
+      nombre: z.string().trim().min(2, 'El nombre va de 2 a 60 caracteres.').max(60, 'El nombre va de 2 a 60 caracteres.'),
+    })
+    .safeParse({ id: dato(formulario, 'id'), familia: dato(formulario, 'familia'), nombre: dato(formulario, 'nombre') })
+  if (!v.success) return { ok: false, error: v.error.issues[0]?.message ?? 'Revisa el nombre.' }
+
+  const db = await createClient()
+  const { data, error } = await db.rpc('almacen_crear_subfamilia', { p_id: v.data.id, p_categoria: v.data.familia, p_nombre: v.data.nombre })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== v.data.id) return { ok: false, error: NO_TOCO_NADA }
+
+  revalidatePath('/almacen/inventario')
+  revalidatePath('/almacen/stock')
+  return { ok: true, mensaje: `Subfamilia ${v.data.nombre.toUpperCase()} creada: ya puedes clasificar en ella.` }
 }

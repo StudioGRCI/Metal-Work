@@ -1,13 +1,11 @@
 'use client'
 
 import { Minus, Plus } from 'lucide-react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
-import { Insignia } from '@/components/ui/etiqueta-estado'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Ventana } from '@/components/ui/ventana'
@@ -36,6 +34,16 @@ export type FilaDelInventario = {
   enCaminoOcs: string | null
 }
 
+/**
+ * Un material que Almacén tocó: lo escrito y cómo estaba el material cuando
+ * empezó a editarlo. El saldo de esa foto es el «saldo visto» que va a la base:
+ * si la pantalla se repinta con otro saldo (otra pestaña guardó, se volvió a la
+ * pestaña), la base lo rechaza en vez de aceptar el nuevo sin que nadie lo vea.
+ * Vive aparte de la lista a la vista: buscar o filtrar no se lleva lo escrito
+ * (auditoría de la entrega 2, 2026-12-10).
+ */
+type Editado = { texto: string; m: FilaDelInventario }
+
 const CLASES = [
   { valor: 'LLEGO', etiqueta: 'Llegó material', detalle: 'Entró algo que no pasó por una compra. Solo sube.' },
   { valor: 'CONSUMO', etiqueta: 'Se consumió', detalle: 'Se usó en el taller sin una salida registrada. Solo baja.' },
@@ -51,6 +59,7 @@ function leer(texto: string): number | null {
 }
 
 const conSigno = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${cantidad(Math.abs(n))}`
+const cambiosEnPalabras = (n: number) => (n === 1 ? '1 cambio' : `${n} cambios`)
 
 /**
  * La lista de una familia con su cantidad. Con `ajusta`, cada fila lleva − y +
@@ -73,28 +82,28 @@ export function ListaAjustable({
   vacio: { titulo: string; descripcion: string }
 }) {
   const router = useRouter()
-  const [valores, setValores] = useState<Record<string, string>>({})
+  const [editados, setEditados] = useState<Record<string, Editado>>({})
   const [abierta, setAbierta] = useState(false)
   const [envio, setEnvio] = useState<{ lote: string; ids: Record<string, string>; firma: string } | null>(null)
   const [clase, setClase] = useState('')
   const [salida, setSalida] = useState<string | null>(null)
+  const [descartando, setDescartando] = useState(false)
 
-  const porId = new Map(materiales.map((m) => [m.id, m]))
-  // Lo escrito de un material que ya no está en la lista (cambió el filtro) no cuenta.
-  const editados = Object.entries(valores).filter(([id]) => porId.has(id))
-  const invalidos = editados.filter(([, t]) => leer(t) === null).map(([id]) => id)
-  const cambios = editados.flatMap(([id, t]) => {
-    const n = leer(t)
-    const m = porId.get(id)
-    return m && n !== null && n !== m.existencia ? [{ material: m, cantidad: n }] : []
+  const aLaVista = new Set(materiales.map((m) => m.id))
+  const lista = Object.values(editados)
+  const invalidos = lista.filter((e) => leer(e.texto) === null).map((e) => e.m.id)
+  const cambios = lista.flatMap((e) => {
+    const n = leer(e.texto)
+    return n !== null && n !== e.m.existencia ? [{ material: e.m, cantidad: n }] : []
   })
+  const fuera = cambios.filter((c) => !aLaVista.has(c.material.id)).length
   const firma = JSON.stringify(cambios.map((c) => [c.material.id, c.material.existencia, c.cantidad]))
   const hayAlgo = cambios.length > 0 || invalidos.length > 0
 
   const { alEnviar, enviando, error, resultado } = useEnvio(
     guardarAjustes,
     () => {
-      setValores({})
+      setEditados({})
       setEnvio(null)
       setClase('')
       setAbierta(false)
@@ -103,7 +112,8 @@ export function ListaAjustable({
   )
 
   // Salir con cambios sin guardar: la pestaña avisa al cerrarse o recargarse, y
-  // un enlace de la aplicación se detiene y la barra pregunta.
+  // un enlace a otra pantalla se detiene y la barra pregunta. Buscar y filtrar
+  // dentro de la familia no: lo escrito se queda y la barra lo sigue contando.
   useEffect(() => {
     if (!hayAlgo) return
     const alSalir = (e: BeforeUnloadEvent) => {
@@ -115,7 +125,12 @@ export function ListaAjustable({
       if (!enlace || enlace.target === '_blank' || enlace.hasAttribute('download')) return
       const url = new URL(enlace.href, window.location.href)
       if (url.origin !== window.location.origin) return
-      if (url.pathname + url.search === window.location.pathname + window.location.search) return
+      const aqui = new URL(window.location.href)
+      const mismaLista =
+        url.pathname === aqui.pathname &&
+        url.searchParams.get('familia') === aqui.searchParams.get('familia') &&
+        url.searchParams.get('vista') !== 'cambios'
+      if (mismaLista) return
       e.preventDefault()
       e.stopPropagation()
       setSalida(url.pathname + url.search + url.hash)
@@ -128,13 +143,23 @@ export function ListaAjustable({
     }
   }, [hayAlgo])
 
-  function poner(id: string, texto: string) {
+  function poner(m: FilaDelInventario, texto: string) {
     setSalida(null)
-    setValores((v) => ({ ...v, [id]: texto }))
+    setDescartando(false)
+    setEditados((e) => ({ ...e, [m.id]: { texto, m: e[m.id]?.m ?? m } }))
   }
   function mover(m: FilaDelInventario, paso: number) {
-    const actual = leer(valores[m.id] ?? '') ?? m.existencia
-    poner(m.id, String(Math.max(redondearCantidad(actual + paso), 0)))
+    const e = editados[m.id]
+    const desde = (e ? leer(e.texto) : null) ?? e?.m.existencia ?? m.existencia
+    poner(m, String(Math.max(redondearCantidad(desde + paso), 0)))
+  }
+  function soltar(id: string) {
+    setEditados((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)))
+  }
+  function descartar() {
+    setEditados({})
+    setSalida(null)
+    setDescartando(false)
   }
   function abrir() {
     // El mismo guardado otra vez lleva los mismos ids: si el primero entró y no
@@ -150,7 +175,7 @@ export function ListaAjustable({
       ? [
           {
             id: `${m.id}-camino`,
-            texto: `${m.descripcion}: tiene ${cantidad(m.enCamino)} ${m.unidad} por llegar${m.enCaminoOcs ? ` (${m.enCaminoOcs})` : ''}. Si es eso lo que llegó, recíbelo en el kardex para que la compra se cierre.`,
+            texto: `${m.descripcion}: tiene ${cantidad(m.enCamino)} ${m.unidad} por llegar${m.enCaminoOcs ? ` (${m.enCaminoOcs})` : ''}. Si es eso lo que llegó, no lo ajustes aquí: quítalo de este guardado y recíbelo en el kardex, en «Ingresos por validar», para que la compra se cierre.`,
           },
         ]
       : []),
@@ -180,11 +205,12 @@ export function ListaAjustable({
             <SinDatos colSpan={ajusta ? 4 : 3} titulo={vacio.titulo} descripcion={vacio.descripcion} />
           ) : (
             materiales.map((m) => {
-              const texto = valores[m.id]
-              const nuevo = texto === undefined ? null : leer(texto)
-              const cambio = nuevo !== null && nuevo !== m.existencia ? nuevo - m.existencia : 0
-              const invalido = texto !== undefined && nuevo === null
-              const bajoMinimo = m.stockMinimo !== null && m.existencia < m.stockMinimo
+              const e = editados[m.id]
+              const base = e?.m.existencia ?? m.existencia
+              const nuevo = e ? leer(e.texto) : null
+              const cambio = nuevo !== null && nuevo !== base ? nuevo - base : 0
+              const invalido = e !== undefined && nuevo === null
+              const movido = e !== undefined && m.existencia !== base
               return (
                 <TR key={m.id} data-material={m.codigo} data-cambiado={cambio !== 0 ? '' : undefined} className={cn(cambio !== 0 && 'bg-acento-suave/40')}>
                   <TD className="align-top">
@@ -205,11 +231,9 @@ export function ListaAjustable({
                     <p className="tabular font-semibold text-texto" data-existencia={m.existencia}>
                       {cantidad(m.existencia)} <span className="font-normal text-texto-suave">{m.unidad}</span>
                     </p>
-                    {bajoMinimo && (
-                      <div className="mt-1">
-                        <Insignia tono="aviso">Bajo el mínimo de {cantidad(m.stockMinimo)}</Insignia>
-                      </div>
-                    )}
+                    {/* En letra suave: casi media familia está bajo su mínimo, y un color en cada fila deja de avisar.
+                        Lo que está bajo el mínimo tiene su filtro arriba. */}
+                    {m.stockMinimo !== null && <p className="tabular text-xs text-texto-suave">mínimo {cantidad(m.stockMinimo)}</p>}
                   </TD>
                   <TD className="hidden text-right align-top md:table-cell">
                     <span className="tabular">{cantidad(m.libre)}</span>
@@ -218,7 +242,7 @@ export function ListaAjustable({
                     <TD data-rotulo="Ajuste" className="align-top">
                       <div className="flex items-center gap-2">
                         <Boton type="button" variante="contorno" tamano="icono" aria-label={`Bajar 1 de ${m.descripcion}`}
-                          onClick={() => mover(m, -1)} disabled={enviando || (nuevo ?? m.existencia) <= 0}>
+                          onClick={() => mover(m, -1)} disabled={enviando || (nuevo ?? base) <= 0}>
                           <Minus aria-hidden className="size-4" />
                         </Boton>
                         <Entrada
@@ -226,8 +250,8 @@ export function ListaAjustable({
                           aria-invalid={invalido || undefined}
                           inputMode="decimal"
                           className="w-28 text-right tabular"
-                          value={texto ?? String(m.existencia)}
-                          onChange={(e) => poner(m.id, e.target.value)}
+                          value={e?.texto ?? String(m.existencia)}
+                          onChange={(ev) => poner(m, ev.target.value)}
                           disabled={enviando}
                           data-cantidad=""
                         />
@@ -240,10 +264,18 @@ export function ListaAjustable({
                         <p className="mt-1 text-xs text-peligro">Escribe una cantidad de 0 en adelante, con hasta 3 decimales.</p>
                       ) : cambio !== 0 ? (
                         <p className="tabular mt-1 text-xs text-texto-suave" data-antes-ahora="">
-                          antes {cantidad(m.existencia)} → ahora {cantidad(nuevo)}{' '}
+                          antes {cantidad(base)} → ahora {cantidad(nuevo)}{' '}
                           <span className={cambio > 0 ? 'text-exito' : 'text-peligro'}>({conSigno(cambio)})</span>
                         </p>
                       ) : null}
+                      {movido && (
+                        <div className="mt-1 space-y-1 text-xs text-peligro" data-saldo-movido="">
+                          <p>Mientras editabas, el saldo pasó de {cantidad(base)} a {cantidad(m.existencia)}: así no se guarda.</p>
+                          <Boton type="button" variante="contorno" tamano="sm" onClick={() => soltar(m.id)}>
+                            Empezar de nuevo con {cantidad(m.existencia)}
+                          </Boton>
+                        </div>
+                      )}
                     </TD>
                   )}
                 </TR>
@@ -253,15 +285,10 @@ export function ListaAjustable({
         </tbody>
       </Tabla>
 
-      {/* El aviso de lo guardado está siempre montado: el que nace con su texto no se anuncia. */}
-      <p role="status" className={resultado?.ok ? 'px-4 pb-3 text-sm text-exito' : 'sr-only'}>
-        {resultado?.ok ? resultado.mensaje : ''}
-      </p>
-
-      {ajusta && hayAlgo && (
+      {ajusta && (hayAlgo || resultado?.ok) && (
         <div
           className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 mx-2 mb-2 rounded-[var(--radius-base)] border border-borde-fuerte bg-superficie p-3 shadow-lg lg:bottom-4"
-          data-barra-de-cambios=""
+          data-barra-de-cambios={hayAlgo ? '' : undefined}
         >
           {salida && (
             <div role="alert" className="mb-3 space-y-2 text-sm text-texto">
@@ -270,28 +297,44 @@ export function ListaAjustable({
                 <Boton type="button" variante="contorno" tamano="sm" onClick={() => setSalida(null)}>Quedarme</Boton>
                 <Boton type="button" variante="fantasma" tamano="sm" onClick={() => {
                   const destino = salida
-                  setValores({})
+                  setEditados({})
                   setSalida(null)
                   router.push(destino)
                 }}>Salir sin guardar</Boton>
               </div>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="basis-full text-sm font-medium text-texto sm:mr-auto sm:basis-auto" data-cuenta-cambios={cambios.length}>
-              {cambios.length === 1 ? '1 cambio sin guardar' : `${cambios.length} cambios sin guardar`}
-              {invalidos.length > 0 && <span className="block text-xs font-normal text-peligro">Corrige la cantidad marcada en rojo.</span>}
-            </p>
-            {/* Los dos botones juntos y a la derecha: en el teléfono la cuenta va en su renglón. */}
-            <div className="ml-auto flex gap-2">
-              <Boton type="button" variante="fantasma" onClick={() => { setValores({}); setSalida(null) }} disabled={enviando}>
-                Descartar
-              </Boton>
-              <Boton type="button" onClick={abrir} disabled={cambios.length === 0 || invalidos.length > 0} ocupado={enviando && !abierta}>
-                Guardar
-              </Boton>
+          {hayAlgo && (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="basis-full text-sm font-medium text-texto sm:mr-auto sm:basis-auto" data-cuenta-cambios={cambios.length}>
+                {cambiosEnPalabras(cambios.length)} sin guardar
+                {fuera > 0 && <span className="font-normal text-texto-suave">, {fuera} fuera de este filtro</span>}
+                {invalidos.length > 0 && <span className="block text-xs font-normal text-peligro">Corrige la cantidad marcada en rojo.</span>}
+              </p>
+              {descartando ? (
+                <div className="ml-auto flex flex-wrap items-center gap-2" role="group" aria-label="Descartar los cambios">
+                  <span className="text-sm text-texto">¿Descartar {cambiosEnPalabras(cambios.length + invalidos.length)}?</span>
+                  <Boton type="button" variante="contorno" onClick={() => setDescartando(false)}>No</Boton>
+                  <Boton type="button" variante="peligro" onClick={descartar}>Sí, descartar</Boton>
+                </div>
+              ) : (
+                // Los dos botones juntos y a la derecha: en el teléfono la cuenta va en su renglón.
+                <div className="ml-auto flex gap-2">
+                  <Boton type="button" variante="fantasma" disabled={enviando}
+                    onClick={() => (cambios.length + invalidos.length > 1 ? setDescartando(true) : descartar())}>
+                    Descartar
+                  </Boton>
+                  <Boton type="button" onClick={abrir} disabled={cambios.length === 0 || invalidos.length > 0} ocupado={enviando && !abierta}>
+                    Guardar
+                  </Boton>
+                </div>
+              )}
             </div>
-          </div>
+          )}
+          {/* Donde estaba la barra, y montado mientras ella está: el que nace con su texto no se anuncia. */}
+          <p role="status" className={!hayAlgo && resultado?.ok ? 'text-sm text-exito' : 'sr-only'}>
+            {!hayAlgo && resultado?.ok ? resultado.mensaje : ''}
+          </p>
         </div>
       )}
 
@@ -299,11 +342,11 @@ export function ListaAjustable({
         <Ventana
           abierta={abierta}
           alCerrar={() => setAbierta(false)}
-          titulo={cambios.length === 1 ? 'Guardar 1 cambio' : `Guardar ${cambios.length} cambios`}
+          titulo={`Guardar ${cambiosEnPalabras(cambios.length)}`}
           descripcion="Cada cambio queda en el kardex como ajuste, con lo que pasó, tu nombre y la hora."
           ancho="lg"
         >
-          <form onSubmit={(e) => alEnviar(e)} className="space-y-4">
+          <form onSubmit={(ev) => alEnviar(ev)} className="space-y-4">
             <input type="hidden" name="lote" value={envio?.lote ?? ''} />
             <input
               type="hidden"
@@ -323,6 +366,15 @@ export function ListaAjustable({
                 </li>
               ))}
             </ul>
+
+            {/* Antes de elegir qué pasó: una compra por llegar cambia la decisión. */}
+            {avisos.length > 0 && (
+              <ul className="space-y-1 rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto" data-avisos-ajuste="">
+                {avisos.map((a) => (
+                  <li key={a.id}>{a.texto}</li>
+                ))}
+              </ul>
+            )}
 
             <fieldset className="space-y-2">
               <legend className="mb-1 text-xs font-medium text-texto-suave">¿Qué pasó?<span className="ml-0.5 text-peligro">*</span></legend>
@@ -348,19 +400,6 @@ export function ListaAjustable({
               <AreaTexto id="ajuste-nota" name="nota" rows={2} maxLength={250} minLength={clase === 'CORRECCION' ? 10 : undefined} required={clase === 'CORRECCION'} />
             </Campo>
 
-            {avisos.length > 0 && (
-              <ul className="space-y-1 rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto" data-avisos-ajuste="">
-                {avisos.map((a) => (
-                  <li key={a.id}>{a.texto}</li>
-                ))}
-                {avisos.some((a) => a.id.endsWith('-camino')) && (
-                  <li>
-                    <Link href="/almacen/kardex" className="font-medium text-acento underline">Abrir el kardex</Link>
-                  </li>
-                )}
-              </ul>
-            )}
-
             <PieDeVentana
               error={error}
               enviando={enviando}
@@ -368,7 +407,7 @@ export function ListaAjustable({
               alCancelar={() => {
                 // Si ya había entrado la primera vez, lo escrito ya está en el kardex.
                 if (yaEntroLaPrimeraVez(error)) {
-                  setValores({})
+                  setEditados({})
                   setEnvio(null)
                   setClase('')
                 }

@@ -3,14 +3,20 @@ import Link from 'next/link'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PASTILLAS_PARA_LISTA, PastillaFiltro } from '@/components/estructura/pastilla-filtro'
+import { Boton } from '@/components/ui/boton'
+import { Campo, Entrada } from '@/components/ui/campos'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   CLASES_DE_AJUSTE,
+  TOPE_DE_CAMBIOS,
   cambiosDeInventario,
+  familiasDelCatalogo,
+  filtrosDeInventario,
   inventarioPorFamilia,
   subfamiliasDelAlmacen,
+  type CambioDeInventario,
   type ClaseDeAjuste,
   type MaterialDelInventario,
 } from '@/lib/datos/inventario'
@@ -21,6 +27,7 @@ import { exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
 
 import { ListaAjustable, type FilaDelInventario } from './lista-ajustable'
+import { SubfamiliaNueva } from './subfamilia-nueva'
 
 export const metadata = { title: 'Inventario por familia' }
 
@@ -33,6 +40,7 @@ const TOPE_DE_BUSQUEDA = 200
 const VER = {
   libre: { etiqueta: 'Con algo libre', cumple: (m: MaterialDelInventario) => m.libre > 0 },
   codigos: { etiqueta: 'Separado para códigos', cumple: (m: MaterialDelInventario) => m.separado > 0 },
+  minimo: { etiqueta: 'Bajo el mínimo', cumple: (m: MaterialDelInventario) => m.stockMinimo !== null && m.existencia < m.stockMinimo },
   'sin-saldo': { etiqueta: 'Sin saldo', cumple: (m: MaterialDelInventario) => m.existencia <= 0 },
   'sin-subfamilia': { etiqueta: 'Sin subfamilia', cumple: (m: MaterialDelInventario) => m.subfamiliaId === null },
 } as const
@@ -45,7 +53,7 @@ const esVer = (v: unknown): v is Ver => typeof v === 'string' && v in VER
  * que maneja —la pintura, los neumáticos, la pernería, los accesorios—, con
  * cada cambio anotado. Elige una familia, sube o baja las cantidades y las
  * guarda juntas; cada una queda en el kardex como ajuste (migración
- * 20261210200000). Gerencia y quien consulta ven lo mismo sin los mandos.
+ * 20261210200000). Gerencia ve lo mismo sin los mandos.
  */
 export default async function PaginaInventario({ searchParams }: PageProps<'/almacen/inventario'>) {
   const perfil = await exigirPermiso('almacen.ver')
@@ -55,17 +63,11 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   const vista = params.vista === 'cambios' ? 'cambios' : 'lista'
   const q = typeof params.q === 'string' ? params.q.trim().slice(0, 80) : ''
 
-  const [{ materiales: todos, sinEnCamino }, subfamilias] = await Promise.all([inventarioPorFamilia(), subfamiliasDelAlmacen()])
-  const familias = new Map<string, { id: string; nombre: string; almacen: Almacen | null }>()
-  for (const m of todos) if (m.familiaId && !familias.has(m.familiaId)) familias.set(m.familiaId, { id: m.familiaId, nombre: m.familia, almacen: m.almacen })
-  const pedida = typeof params.familia === 'string' ? params.familia : ''
-  const familia = familias.get(pedida) ?? null
-
-  const pestanas = (
+  const pestanas = (familia: string | null) => (
     <PastillaFiltro
       ruta={RUTA}
       clave="vista"
-      params={familia ? { familia: familia.id } : {}}
+      params={familia ? { familia } : {}}
       activo={vista === 'cambios' ? 'cambios' : null}
       etiqueta="Qué mostrar"
       opciones={[
@@ -74,16 +76,16 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
       ]}
     />
   )
-  const encabezado = (
+  const encabezado = (familia: string | null) => (
     <EncabezadoPagina
       titulo="Inventario por familia"
-      descripcion={familia ? familia.nombre : undefined}
       ayuda={
         ajusta
-          ? 'Elige una familia, sube o baja la cantidad de cada material y guarda los cambios juntos. Cada cambio queda en el kardex como ajuste, con lo que pasó, tu nombre y la hora; no se borra: si algo quedó mal, se corrige con otro cambio. «Cambios» muestra todo lo que se ajustó a mano.'
+          ? 'Elige una familia, sube o baja la cantidad de cada material y guarda los cambios juntos. Cada cambio queda en el kardex como ajuste, con lo que pasó, tu nombre y la hora; no se borra: si algo quedó mal, se corrige con otro cambio. Lo escrito no se pierde al buscar o filtrar dentro de la familia: la barra de abajo lo sigue contando. «Cambios» muestra todo lo que se ajustó a mano.'
           : 'La cantidad de cada material por familia, tal como la registra Almacén en su kardex. «Cambios» muestra lo que Almacén ajustó a mano, con quién y cuándo.'
       }
-      migas={[{ titulo: 'Almacén' }, { titulo: 'Inventario por familia' }]}
+      // Con familia, la miga vuelve a todas: en el teléfono no hace falta otro botón.
+      migas={[{ titulo: 'Almacén' }, familia ? { titulo: 'Inventario por familia', ruta: RUTA } : { titulo: 'Inventario por familia' }, ...(familia ? [{ titulo: familia }] : [])]}
       acciones={
         <EnlaceBoton href="/almacen/kardex" variante="secundario">
           Abrir el kardex
@@ -93,27 +95,55 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   )
 
   if (vista === 'cambios') {
-    const cambios = await cambiosDeInventario({ familia: familia?.id ?? null })
+    const filtros = filtrosDeInventario(params)
+    // En paralelo y sin leer el inventario entero: aquí solo hacen falta los nombres de las familias.
+    const [familias, cambios] = await Promise.all([familiasDelCatalogo(), cambiosDeInventario(filtros)])
+    const familia = familias.find((f) => f.id === filtros.familia) ?? null
     return (
       <>
-        {encabezado}
+        {encabezado(null)}
         <div className="space-y-5">
           <div className="space-y-3">
-            {pestanas}
-            <PastillaFiltro
-              ruta={RUTA}
-              clave="familia"
-              params={{ vista: 'cambios' }}
-              activo={familia?.id ?? null}
-              etiqueta="De qué familia"
-              opciones={[
-                { valor: null, etiqueta: 'Todas las familias' },
-                ...[...familias.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((f) => ({ valor: f.id, etiqueta: f.nombre })),
-              ]}
-            />
+            {pestanas(familia?.id ?? null)}
+            <GrupoDeFiltro rotulo="Familia" opciones={familias.length + 1}>
+              <PastillaFiltro
+                ruta={RUTA}
+                clave="familia"
+                params={{ vista: 'cambios', ...(filtros.desde ? { desde: filtros.desde } : {}), ...(filtros.hasta ? { hasta: filtros.hasta } : {}) }}
+                activo={familia?.id ?? null}
+                etiqueta="De qué familia"
+                opciones={[{ valor: null, etiqueta: 'Todas las familias' }, ...familias.map((f) => ({ valor: f.id, etiqueta: f.nombre }))]}
+              />
+            </GrupoDeFiltro>
+            {/* Un formulario de consulta: cambia la dirección y no escribe nada. */}
+            <form key={`${filtros.desde ?? ''}-${filtros.hasta ?? ''}-${familia?.id ?? ''}`} method="get" action={RUTA} className="flex flex-wrap items-end gap-3" data-fechas-cambios="">
+              <input type="hidden" name="vista" value="cambios" />
+              {familia && <input type="hidden" name="familia" value={familia.id} />}
+              <Campo etiqueta="Desde" htmlFor="cambios-desde" className="w-40">
+                <Entrada id="cambios-desde" name="desde" type="date" defaultValue={filtros.desde ?? ''} />
+              </Campo>
+              <Campo etiqueta="Hasta" htmlFor="cambios-hasta" className="w-40">
+                <Entrada id="cambios-hasta" name="hasta" type="date" defaultValue={filtros.hasta ?? ''} />
+              </Campo>
+              <Boton type="submit" variante="contorno">Ver esas fechas</Boton>
+              {(filtros.desde || filtros.hasta) && (
+                <EnlaceBoton href={`${RUTA}?vista=cambios${familia ? `&familia=${familia.id}` : ''}`} variante="fantasma">
+                  Todas las fechas
+                </EnlaceBoton>
+              )}
+            </form>
           </div>
           <Tarjeta className="overflow-hidden">
-            <TarjetaCabecera titulo="Cambios a mano" descripcion={cambios.length >= 300 ? 'Los 300 más recientes' : `${cambios.length} cambios`} />
+            <TarjetaCabecera
+              titulo="Cambios a mano"
+              descripcion={
+                cambios.length >= TOPE_DE_CAMBIOS
+                  ? `Los ${TOPE_DE_CAMBIOS} más recientes: elige las fechas para ver los de antes`
+                  : cambios.length === 1
+                    ? '1 cambio'
+                    : `${cambios.length} cambios`
+              }
+            />
             <TablaDeCambios cambios={cambios} />
           </Tarjeta>
         </div>
@@ -121,8 +151,19 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
     )
   }
 
+  const [{ materiales: todos, sinEnCamino }, subfamilias] = await Promise.all([inventarioPorFamilia(), subfamiliasDelAlmacen()])
+  const familias = new Map<string, { id: string; nombre: string; almacen: Almacen | null }>()
+  for (const m of todos) if (m.familiaId && !familias.has(m.familiaId)) familias.set(m.familiaId, { id: m.familiaId, nombre: m.familia, almacen: m.almacen })
+  const pedida = typeof params.familia === 'string' ? params.familia : ''
+  const familia = familias.get(pedida) ?? null
+
   const palabras = palabrasDeBusqueda(q)
   const buscados = palabras.length ? todos.filter((m) => coincideConPlural(palabras, [m.descripcion, m.codigo, m.familia, m.subfamilia])) : todos
+  const avisoSinEnCamino = sinEnCamino && ajusta && (
+    <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto">
+      No se pudo leer lo que viene en camino: al guardar no se avisará si un material tiene una compra por llegar.
+    </p>
+  )
 
   // Sin familia: las tarjetas de cada una, por almacén, o lo buscado en todas.
   if (!familia) {
@@ -140,17 +181,24 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
       .filter((g) => g.familias.length > 0)
     return (
       <>
-        {encabezado}
+        {encabezado(null)}
         <div className="space-y-5">
           <div className="space-y-3">
-            {pestanas}
+            {pestanas(null)}
             <BuscadorSimple ruta={RUTA} etiqueta="Buscar un material" marcador="Material, código, familia o subfamilia" />
           </div>
+          {q && avisoSinEnCamino}
           {q ? (
             <Tarjeta>
               <TarjetaCabecera
                 titulo={`Lo encontrado con «${q}»`}
-                descripcion={buscados.length > TOPE_DE_BUSQUEDA ? `Los primeros ${TOPE_DE_BUSQUEDA} de ${buscados.length}: escribe más o elige la familia` : `${buscados.length} materiales`}
+                descripcion={
+                  buscados.length > TOPE_DE_BUSQUEDA
+                    ? `Los primeros ${TOPE_DE_BUSQUEDA} de ${buscados.length}: escribe más o elige la familia`
+                    : buscados.length === 1
+                      ? '1 material'
+                      : `${buscados.length} materiales`
+                }
               />
               <ListaAjustable
                 materiales={buscados.slice(0, TOPE_DE_BUSQUEDA).map(aFila)}
@@ -217,18 +265,16 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   // Primero lo que tiene saldo; lo demás después, que también se cuenta.
   const orden = [...mostrados.filter((m) => m.existencia > 0), ...mostrados.filter((m) => m.existencia <= 0)]
   const nombreSub = sub === SIN_SUBFAMILIA ? 'sin subfamilia' : subsDeLaFamilia.find((s) => s.id === sub)?.nombre
+  // Clasificar va solo con el filtro de lo que falta: en cada fila, el selector
+  // se repetía y dejaba de llamar la atención (auditoría de diseño).
+  const clasificando = clasifica && (sub === SIN_SUBFAMILIA || ver === 'sin-subfamilia')
 
   return (
     <>
-      {encabezado}
+      {encabezado(familia.nombre)}
       <div className="space-y-5">
         <div className="space-y-3">
-          {pestanas}
-          <div className="flex flex-wrap items-center gap-2">
-            <EnlaceBoton href={RUTA} variante="contorno" tamano="sm">
-              Todas las familias
-            </EnlaceBoton>
-          </div>
+          {pestanas(familia.id)}
           <BuscadorSimple ruta={RUTA} etiqueta="Buscar en la familia" marcador="Material o código" />
           {opcionesDeSub.length > 1 && (
             <GrupoDeFiltro rotulo="Subfamilia" opciones={opcionesDeSub.length}>
@@ -240,24 +286,19 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
           </GrupoDeFiltro>
         </div>
 
-        {sinEnCamino && ajusta && (
-          <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto">
-            No se pudo leer lo que viene en camino: al guardar no se avisará si un material tiene una compra por llegar.
-          </p>
-        )}
+        {avisoSinEnCamino}
+        {clasificando && <SubfamiliaNueva familiaId={familia.id} familia={familia.nombre} />}
 
-        {/* Sin `overflow-hidden`: con él, la barra de cambios no queda pegada abajo al bajar por la lista. */}
         <Tarjeta data-lista-familia={familia.nombre}>
+          {/* Sin `overflow-hidden`: con él, la barra de cambios no queda pegada abajo al bajar por la lista. */}
           <TarjetaCabecera
             titulo={nombreSub ? `${familia.nombre} › ${nombreSub}` : familia.nombre}
-            descripcion={`${orden.length} ${orden.length === 1 ? 'material' : 'materiales'}`}
+            descripcion={orden.length === 1 ? '1 material' : `${orden.length} materiales`}
           />
           <ListaAjustable
             materiales={orden.map(aFila)}
             ajusta={ajusta}
-            // Solo con el filtro de lo que falta clasificar: en cada fila sin
-            // subfamilia, el selector se repetía y dejaba de llamar la atención.
-            clasifica={clasifica && (sub === SIN_SUBFAMILIA || ver === 'sin-subfamilia')}
+            clasifica={clasificando}
             subfamilias={subsDeLaFamilia.map((s) => ({ id: s.id, nombre: s.nombre }))}
             vacio={
               q
@@ -300,12 +341,15 @@ function GrupoDeFiltro({ rotulo, opciones, children }: { rotulo: string; opcione
   )
 }
 
-/** Los cambios del mismo guardado van juntos, bajo una línea con cuántos fueron y qué pasó. */
-function TablaDeCambios({ cambios }: { cambios: Awaited<ReturnType<typeof cambiosDeInventario>> }) {
+/**
+ * Los cambios del mismo guardado van juntos, bajo una línea con cuándo, quién,
+ * qué pasó y la nota; sus filas dicen solo el material y la cantidad.
+ */
+function TablaDeCambios({ cambios }: { cambios: CambioDeInventario[] }) {
   if (cambios.length === 0) {
     return (
       <TarjetaCuerpo>
-        <SinDatos enTabla={false} titulo="Todavía no hay cambios a mano" descripcion="Aparecen aquí apenas Almacén guarda el primero desde el inventario o hace un conteo físico." />
+        <SinDatos enTabla={false} titulo="No hay cambios a mano con este filtro" descripcion="Aparecen aquí apenas Almacén guarda uno desde el inventario o hace un conteo físico." />
       </TarjetaCuerpo>
     )
   }
@@ -323,19 +367,29 @@ function TablaDeCambios({ cambios }: { cambios: Awaited<ReturnType<typeof cambio
       </TablaCabecera>
       <tbody>
         {cambios.map((c, i) => {
-          const empiezaLote = c.lote !== null && cambios[i - 1]?.lote !== c.lote && (tamanoDeLote.get(c.lote) ?? 0) > 1
+          const enGrupo = c.lote !== null && (tamanoDeLote.get(c.lote) ?? 0) > 1
+          const empiezaLote = enGrupo && cambios[i - 1]?.lote !== c.lote
           return [
             empiezaLote && (
-              <tr key={`${c.lote}-cabeza`} className="bg-superficie-2">
-                <td colSpan={4} className="px-4 py-2 text-xs font-medium text-texto-suave">
-                  Guardado de {tamanoDeLote.get(c.lote as string)} cambios · {CLASES_DE_AJUSTE[c.clase as ClaseDeAjuste] ?? 'Conteo'}
+              <tr key={`${c.lote}-cabeza`} className="bg-superficie-2" data-guardado="">
+                <td colSpan={4} className="px-4 py-2 text-xs text-texto-suave">
+                  <span className="font-medium text-texto">
+                    Guardado de {tamanoDeLote.get(c.lote as string)} cambios · {CLASES_DE_AJUSTE[c.clase as ClaseDeAjuste] ?? 'Conteo'}
+                  </span>{' '}
+                  · <span className="tabular">{fechaHora(c.en)}</span> · {c.quien || '—'} · {c.motivo}
                 </td>
               </tr>
             ),
             <TR key={c.id} data-cambio={c.material.codigo}>
               <TD className="align-top text-xs">
-                <p className="tabular text-texto">{fechaHora(c.en)}</p>
-                <p className="text-texto-suave">{c.quien || '—'}</p>
+                {enGrupo ? (
+                  <span className="text-texto-suave">En el guardado de arriba</span>
+                ) : (
+                  <>
+                    <p className="tabular text-texto">{fechaHora(c.en)}</p>
+                    <p className="text-texto-suave">{c.quien || '—'}</p>
+                  </>
+                )}
               </TD>
               <TD className="align-top">
                 <p className="font-medium text-texto">{c.material.descripcion}</p>
@@ -349,7 +403,7 @@ function TablaDeCambios({ cambios }: { cambios: Awaited<ReturnType<typeof cambio
                 </span>
               </TD>
               <TD data-rotulo="Motivo" className="align-top text-sm text-texto-suave">
-                {c.motivo}
+                {enGrupo ? '—' : c.motivo}
               </TD>
             </TR>,
           ]
