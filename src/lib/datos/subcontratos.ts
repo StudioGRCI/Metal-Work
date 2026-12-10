@@ -393,3 +393,52 @@ export async function avanceDeSubcontratosManoObra(): Promise<Map<string, Avance
     ]),
   )
 }
+
+/**
+ * Una fila del estado de cuenta de los contratistas a una fecha de corte
+ * (`estado_de_cuenta_contratistas`, migración 20261210630000): lo pactado, el
+ * avance reportado en el corte y siete días antes (`null` sin reportes), y lo
+ * pagado en bruto antes de esa semana y en ella.
+ */
+export type FilaEstadoDeCuenta = {
+  subcontrato_id: string
+  numero: string
+  subcontratista_id: string
+  subcontratista: string
+  codigo_interno: string
+  ot: string | null
+  cliente: string | null
+  descripcion: string
+  moneda: 'PEN' | 'USD'
+  monto: number
+  estado: string
+  avance_antes: number | null
+  avance_corte: number | null
+  ultimo_reporte: string | null
+  pagado_antes: number
+  pagado_semana: number
+}
+
+export async function estadoDeCuentaContratistas(corte: string): Promise<FilaEstadoDeCuenta[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('estado_de_cuenta_contratistas', { p_corte: corte })
+  if (error) throw new Error(`No se pudo leer el estado de cuenta de los contratistas: ${error.message}`)
+  return (data ?? []).map((f) => ({
+    subcontrato_id: f.subcontrato_id ?? '',
+    numero: f.numero ?? '',
+    subcontratista_id: f.subcontratista_id ?? '',
+    subcontratista: f.subcontratista ?? '',
+    codigo_interno: f.codigo_interno ?? '',
+    ot: f.ot,
+    cliente: f.cliente,
+    descripcion: f.descripcion ?? '',
+    moneda: f.moneda === 'USD' ? 'USD' : 'PEN',
+    monto: num(f.monto),
+    estado: f.estado ?? '',
+    avance_antes: f.avance_antes === null ? null : num(f.avance_antes),
+    avance_corte: f.avance_corte === null ? null : num(f.avance_corte),
+    ultimo_reporte: f.ultimo_reporte,
+    pagado_antes: num(f.pagado_antes),
+    pagado_semana: num(f.pagado_semana),
+  }))
+}
