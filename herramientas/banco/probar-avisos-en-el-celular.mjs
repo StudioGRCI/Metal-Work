@@ -182,7 +182,8 @@ function suscripcionDeMentira({ estado = 'granted', alPedir, instalada = false, 
   }
 }
 
-const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+// El navegador se lanza dentro del `try`: si no arranca, el `finally` igual quita net y vault.
+let navegador = null
 const TELEFONO = { width: 390, height: 844 }
 const MONITOR = { width: 1440, height: 900 }
 
@@ -234,6 +235,7 @@ const desborde = (pagina) => pagina.evaluate(() => document.documentElement.scro
 const galletaDe = async (ctx) => (await ctx.cookies()).find((c) => c.name === 'mw-avisos-aparato' && c.value)
 
 try {
+  navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
   // 1. Almacén activa los avisos en su celular ------------------------------------------------
   console.log('Almacén, en el teléfono')
   const ctx1 = await contexto(TELEFONO)
@@ -289,8 +291,17 @@ try {
   ok(Boolean(await esperarLlamada(yoAlmacen)), 'La segunda prueba también sale hacia la función.')
   await anotarEnvio(yoAlmacen, 'El servicio de avisos no lo aceptó (500).')
   await alerta.filter({ hasText: 'no salió' }).waitFor({ timeout: 15000 })
-  ok((await alerta.innerText()).includes('El aviso de prueba no salió: El servicio de avisos no lo aceptó (500).'),
+  ok((await alerta.innerText()).includes('El aviso de prueba no salió. El servicio de avisos no lo aceptó (500).'),
     `Si la función anota un fallo, lo dice con su motivo: «${await alerta.innerText()}».`)
+
+  // La función no anota nada (la clave entre la base y la función no coincide)
+  await correrLasPruebas()
+  await probar.tap()
+  ok(Boolean(await esperarLlamada(yoAlmacen)), 'La tercera prueba sale hacia la función, que no contesta nada.')
+  const noSeSabe = mas.locator('[role="status"][data-tono="aviso"]')
+  await noSeSabe.waitFor({ timeout: 35000 })
+  ok((await noSeSabe.innerText()).includes('todavía no se sabe si salió'), 'A los 20 s sin nada anotado, dice que no se sabe si salió.')
+  ok(!(await noSeSabe.getAttribute('class')).includes('text-exito'), 'Y no lo pinta en verde, como lo que salió.')
 
   // Sin el envío configurado
   await correrLasPruebas()
@@ -404,6 +415,8 @@ try {
   await enLaPagina.waitFor()
   ok((await enLaPagina.getAttribute('data-avisos-celular')) === 'activo', 'En /avisos del teléfono sale activo después de recargar.')
   ok(await p1.locator('main [data-tus-aparatos]').getByText('Android · Chrome').isVisible(), '«Dónde te llegan» lista este celular.')
+  ok(await p1.locator('main [data-tus-aparatos] [data-este]').getByText('Este celular').isVisible(), 'Y lo marca como «Este celular».')
+  ok(await p1.getByRole('link', { name: 'Tus celulares (1)' }).isVisible(), 'Arriba, «Tus celulares (1)» lleva a la lista del pie.')
   ok((await desborde(p1)) <= 0, 'Y /avisos no se sale de ancho en 390.')
   await p1.locator('main [data-avisos-celular]').scrollIntoViewIfNeeded()
   await p1.screenshot({ path: join(CAPTURAS, '4-avisos-activo-390.png') })
@@ -533,10 +546,18 @@ try {
   ok(!(await p6.locator('main [data-avisos-celular]').isVisible().catch(() => false)), 'En el monitor /avisos no ofrece activar este equipo.')
   const lista = p6.locator('main [data-tus-aparatos]')
   ok(await lista.getByText('Android · Chrome').isVisible(), 'Pero lista el celular de Almacén, para quitarlo si se pierde.')
-  await lista.scrollIntoViewIfNeeded()
+  ok((await lista.locator('[data-este]').count()) === 0, 'En el monitor ninguno sale como «Este celular».')
+  await p6.getByRole('link', { name: 'Tus celulares (1)' }).click()
+  await p6.waitForTimeout(500)
+  const caja = await lista.boundingBox()
+  ok(caja && caja.y >= 0 && caja.y < MONITOR.height, `«Tus celulares (1)» lleva a la lista del pie (queda a ${Math.round(caja?.y ?? -1)} px).`)
   await p6.screenshot({ path: join(CAPTURAS, '8-avisos-monitor-1440.png') })
-  await lista.getByRole('button', { name: 'Quitar Android · Chrome' }).click()
-  await lista.getByRole('status').filter({ hasText: 'Se quitó' }).waitFor({ timeout: 15000 }).catch(() => {})
+  await lista.getByRole('button', { name: /^Quitar Android · Chrome, activado el / }).click()
+  const seQuito = lista.getByRole('status').filter({ hasText: 'Se quitó' })
+  await seQuito.waitFor({ timeout: 15000 })
+  ok(await seQuito.isVisible(), `Dice que se quitó: «${await seQuito.innerText()}».`)
+  ok(await lista.getByText('Ya no te llegan a ningún aparato.').isVisible(), 'Y, quitado el último, la lista lo dice en vez de irse.')
+  ok(await p6.evaluate(() => document.activeElement?.textContent === 'Dónde te llegan los avisos'), 'El cursor vuelve al título de la lista.')
   ok((await aparatosDe(yoAlmacen)).length === 0, '«Quitar» lo quita: al celular perdido ya no le llegan los avisos.')
   await p6.reload({ waitUntil: 'networkidle' })
   await conReact(p6)
@@ -551,7 +572,7 @@ try {
   await base.query(`delete from public.aparatos_de_avisos where endpoint like 'https://${SERVICIO}/%'`).catch(() => {})
   await base.query('drop schema if exists net cascade; drop schema if exists vault cascade').catch(() => {})
   await base.end()
-  await navegador.close()
+  await navegador?.close()
 }
 
 console.log(fallas ? `✘ ${fallas} falla(s)` : '✔ los avisos se activan en el celular')

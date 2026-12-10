@@ -2,10 +2,11 @@
 
 import { BellRing, Send, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 
 import {
   estadoDelAparatoDeAvisos,
+  marcarAvisoLeido,
   guardarAparatoDeAvisos,
   probarAvisoEnElCelular,
   quitarAparatoDeAvisos,
@@ -32,9 +33,8 @@ import {
   partida,
   useAccion,
 } from '@/lib/envio'
+import { destinoAviso } from '@/lib/dominio/destino-aviso'
 import { fechaHora } from '@/lib/format'
-
-import { useAvisos } from './use-avisos'
 
 /**
  * Los avisos en el celular (migración 20261209100000): activarlos en este
@@ -155,7 +155,7 @@ async function leerFase(usuario: string): Promise<Fase> {
   if (anotado?.usuario === usuario && anotado.endpoint !== actual.endpoint && Notification.permission === 'granted') {
     // El navegador renovó la dirección del aparato: se anota la nueva, sin
     // preguntar nada, porque la persona ya los había activado.
-    const r = await guardarAparatoDeAvisos(datosDelAparato(actual)).catch(() => null)
+    const r = await guardarAparatoDeAvisos(datosDelAparato(actual), laCompilacionDeLaPestana()).catch(() => null)
     if (r?.ok) {
       escribirGalleta(usuario, actual.endpoint)
       return 'activo'
@@ -165,8 +165,10 @@ async function leerFase(usuario: string): Promise<Fase> {
   // No es de esta cuenta: si era de otra que no salió, se suelta, para que a
   // este celular no le lleguen sus avisos. Si la base ya lo había quitado (el
   // servicio dijo que no existe, o se quitó desde la lista), solo se apaga.
+  // Soltado, la dirección se deja: si no, se volvería a preguntar en cada carga.
   const auth = actual.toJSON().keys?.auth
-  if (auth) await soltarAparatoDeAvisos(actual.endpoint, auth).catch(() => null)
+  const soltado = auth ? await soltarAparatoDeAvisos(actual.endpoint, auth).catch(() => null) : null
+  if (soltado?.ok) await actual.unsubscribe().catch(() => false)
   if (anotado) borrarGalleta()
   return 'apagado'
 }
@@ -188,13 +190,20 @@ let permisoPedido: Promise<NotificationPermission> = Promise.resolve('default')
 const MENSAJE_BLOQUEADO = 'Los avisos están bloqueados en este celular.'
 const espera = (ms: number) => new Promise((listo) => setTimeout(listo, ms))
 
+type Dicho = { texto: string; tono: 'exito' | 'aviso' }
+const NO_SE_SABE =
+  'Se pidió el aviso de prueba, pero a los 20 segundos todavía no se sabe si salió. Si en un minuto no aparece, avisa al administrador: puede que el envío al celular no esté bien configurado.'
+
 /**
  * Después de pedir la prueba, mira cómo le fue al envío en la base, hasta 20 s.
  * La función que envía anota cada intento (`ultimo_intento_en`), y si salió o
- * por qué no: «Listo» sin mirar decía que salió aunque no saliera.
+ * por qué no: «Listo» sin mirar decía que salió aunque no saliera. Cuenta solo
+ * un intento distinto del que había antes de pedirla (`antes`) y no anterior al
+ * aviso: la hora del intento la pone la función con su reloj y la del aviso la
+ * base con el suyo, así que se dan 5 s de margen.
  */
-async function comoLeFue(endpoint: string, desde: string): Promise<ResultadoAccion<{ dice: string }>> {
-  const inicio = Date.parse(desde)
+async function comoLeFue(endpoint: string, desde: string, antes: string | null): Promise<ResultadoAccion<Dicho>> {
+  const inicio = Date.parse(desde) - 5000
   for (let i = 0; i < 10; i++) {
     await espera(2000)
     const r = await estadoDelAparatoDeAvisos(endpoint).catch(() => null)
@@ -205,19 +214,17 @@ async function comoLeFue(endpoint: string, desde: string): Promise<ResultadoAcci
       return { ok: false, error: 'Este celular ya no recibía avisos y se quitó de la lista. Vuelve a activarlos.' }
     }
     const intento = r.datos.ultimoIntentoEn ? Date.parse(r.datos.ultimoIntentoEn) : 0
-    if (intento < inicio) continue
-    if (r.datos.ultimoError) return { ok: false, error: `El aviso de prueba no salió: ${r.datos.ultimoError}` }
-    return { ok: true, datos: { dice: 'Salió a tu celular. Si no aparece en un momento, revisa que no esté en «No molestar».' } }
+    if (r.datos.ultimoIntentoEn === antes || intento < inicio) continue
+    if (r.datos.ultimoError) return { ok: false, error: `El aviso de prueba no salió. ${r.datos.ultimoError}` }
+    return { ok: true, datos: { texto: 'Salió a tu celular. Si no aparece en un momento, revisa que no esté en «No molestar».', tono: 'exito' } }
   }
-  return {
-    ok: true,
-    datos: { dice: 'Se pidió el aviso de prueba, pero todavía no se sabe si salió. Si en un minuto no aparece, avisa al administrador.' },
-  }
+  return { ok: true, datos: { texto: NO_SE_SABE, tono: 'aviso' } }
 }
 
 function useAvisosEnElCelular(usuario: string) {
   const fase = useFase(usuario)
-  const [listo, setListo] = useState<string | null>(null)
+  const [dicho, setDicho] = useState<Dicho | null>(null)
+  const setListo = (texto: string | null) => setDicho(texto ? { texto, tono: 'exito' } : null)
 
   const activar = useAccion(async (): Promise<ResultadoAccion> => {
     const permiso = await permisoPedido
@@ -242,7 +249,7 @@ function useAvisosEnElCelular(usuario: string) {
     } catch {
       return { ok: false, error: 'El celular no dio la dirección para los avisos. Revisa que tenga internet y vuelve a intentarlo.' }
     }
-    const r = await guardarAparatoDeAvisos(datosDelAparato(suscripcion))
+    const r = await guardarAparatoDeAvisos(datosDelAparato(suscripcion), laCompilacionDeLaPestana())
     if (!r.ok) return r
     escribirGalleta(usuario, suscripcion.endpoint)
     ponerFase('activo')
@@ -253,7 +260,7 @@ function useAvisosEnElCelular(usuario: string) {
     const actual = await direccionDeEsteAparato()
     const endpoint = actual?.endpoint ?? galleta()?.endpoint
     if (endpoint) {
-      const r = await quitarAparatoDeAvisos(endpoint)
+      const r = await quitarAparatoDeAvisos(endpoint, laCompilacionDeLaPestana())
       if (!r.ok) return r
     }
     await actual?.unsubscribe().catch(() => false)
@@ -262,12 +269,14 @@ function useAvisosEnElCelular(usuario: string) {
     return { ok: true }
   }, () => setListo('Ya no te llegarán avisos a este celular. Siguen en la campana.'), { refrescar: false, siSeVa: null })
 
-  const probar = useAccion(async (): Promise<ResultadoAccion<{ dice: string }>> => {
+  const probar = useAccion(async (): Promise<ResultadoAccion<Dicho>> => {
     const actual = await direccionDeEsteAparato()
     if (!actual) {
       ponerFase('apagado')
       return { ok: false, error: 'Este celular ya no tiene los avisos activados. Vuelve a activarlos.' }
     }
+    const previo = await estadoDelAparatoDeAvisos(actual.endpoint).catch(() => null)
+    const antes = previo?.ok ? (previo.datos?.ultimoIntentoEn ?? null) : null
     const r = await probarAvisoEnElCelular(actual.endpoint, laCompilacionDeLaPestana())
     if (!r.ok) {
       if (r.error.startsWith('Primero activa')) {
@@ -277,12 +286,13 @@ function useAvisosEnElCelular(usuario: string) {
       return r
     }
     if (r.datos?.otroDespliegue) anotarQueHuboUnDespliegue()
-    return comoLeFue(actual.endpoint, r.datos!.desde)
-  }, ({ datos }) => setListo(datos?.dice ?? null), { refrescar: false, siSeVa: null })
+    return comoLeFue(actual.endpoint, r.datos!.desde, antes)
+  }, ({ datos }) => setDicho(datos ?? null), { refrescar: false, siSeVa: null })
 
   return {
     fase,
-    listo,
+    listo: dicho?.texto ?? null,
+    tono: dicho?.tono ?? 'exito',
     error: activar.error ?? apagar.error ?? probar.error,
     enviando: activar.enviando || apagar.enviando || probar.enviando,
     activar: () => {
@@ -332,7 +342,7 @@ export function AvisosEnElCelular({ usuario, titulo = false }: { usuario: string
   const error = a.fase === 'bloqueado' && a.error === MENSAJE_BLOQUEADO ? null : a.error
   return (
     <div className="space-y-2" data-avisos-celular={a.fase}>
-      {titulo && <p className="text-sm font-semibold text-texto">Avisos en el celular</p>}
+      {titulo && <h2 className="text-sm font-semibold text-texto">Avisos en el celular</h2>}
 
       {a.fase === 'sin-soporte' && (
         <p className="text-xs text-texto-suave">
@@ -386,7 +396,11 @@ export function AvisosEnElCelular({ usuario, titulo = false }: { usuario: string
           {error}
         </p>
       )}
-      <p role="status" className={a.listo && !a.error ? 'text-xs text-exito' : 'sr-only'}>
+      <p
+        role="status"
+        data-tono={a.tono}
+        className={a.listo && !a.error ? (a.tono === 'aviso' ? 'rounded-xl bg-aviso-suave p-3 text-xs text-texto' : 'text-xs text-exito') : 'sr-only'}
+      >
         {a.error ? '' : a.listo}
       </p>
     </div>
@@ -397,57 +411,85 @@ export function AvisosEnElCelular({ usuario, titulo = false }: { usuario: string
 /**
  * Los aparatos donde la persona activó los avisos, con «Quitar»: el celular
  * perdido o el que ya no usa se quita desde cualquier otro, también desde la
- * computadora. Dice cuándo salió el último y, si el último falló, por qué.
+ * computadora. Dice cuál es este, cuándo se activó cada uno, cuándo salió el
+ * último aviso y, si el último falló, por qué.
+ *
+ * Lo quitado lo saca la lista misma, sin repintar la página: repintada, la
+ * tarjeta se iba con el último aparato y con el aviso de que se quitó. El
+ * cursor vuelve al título de la lista.
  */
 export function TusAparatos({ aparatos }: { aparatos: AparatoDeAvisos[] }) {
   const [quitando, setQuitando] = useState<string | null>(null)
+  // El que se está quitando, para el `alTerminar`: el estado de la pintada del toque no lo tiene todavía.
+  const quitandoAhora = useRef<string | null>(null)
+  const [quitados, setQuitados] = useState<ReadonlySet<string>>(new Set())
   const [quitado, setQuitado] = useState<string | null>(null)
+  const titulo = useRef<HTMLHeadingElement>(null)
   const quitar = useAccion<null>(
     async (_, datos) => {
       const r = await quitarAparatoDeAvisosPorId(String(datos.get('id') ?? ''))
       return r.ok ? { ok: true, datos: null } : r
     },
     () => {
+      const id = quitandoAhora.current
+      const fue = aparatos.find((ap) => ap.id === id)
+      if (id) setQuitados((antes) => new Set([...antes, id]))
       setQuitando(null)
-      setQuitado('Se quitó. A ese aparato ya no le llegan tus avisos.')
+      setQuitado(`Se quitó ${fue?.aparato ?? 'el aparato'}${fue?.este ? ' (este celular)' : ''}: ya no le llegan tus avisos.`)
+      titulo.current?.focus()
       // Si era este, el bloque vuelve a leer cómo está.
-      volverALeer()
+      if (fue?.este) volverALeer()
     },
-    { siSeVa: null },
+    { refrescar: false, siSeVa: null },
   )
+  const quedan = aparatos.filter((ap) => !quitados.has(ap.id))
 
   return (
-    <div className="space-y-3" data-tus-aparatos>
-      <p className="text-sm font-semibold text-texto">Dónde te llegan los avisos</p>
-      <ul className="divide-y divide-borde rounded-xl border border-borde">
-        {aparatos.map((ap) => (
-          <li key={ap.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2" data-aparato={ap.id}>
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-sm text-texto">{ap.aparato ?? 'Aparato sin nombre'}</p>
-              <p className="text-xs text-texto-suave">
-                {ap.ultimo_envio_en ? `Último aviso: ${fechaHora(ap.ultimo_envio_en)}` : `Activado el ${fechaHora(ap.creado_en)}`}
-              </p>
-              {ap.ultimo_error && <p className="text-xs text-peligro">El último no salió: {ap.ultimo_error}</p>}
-            </div>
-            <Boton
-              variante="fantasma"
-              tamano="sm"
-              cargando={quitar.enviando && quitando === ap.id}
-              disabled={quitar.enviando}
-              aria-label={`Quitar ${ap.aparato ?? 'este aparato'}`}
-              onClick={() => {
-                setQuitado(null)
-                setQuitando(ap.id)
-                const datos = new FormData()
-                datos.set('id', ap.id)
-                quitar.ejecutar(datos)
-              }}
-            >
-              Quitar
-            </Boton>
-          </li>
-        ))}
-      </ul>
+    <div id="tus-aparatos" className="scroll-mt-24 space-y-3" data-tus-aparatos>
+      <h2 ref={titulo} tabIndex={-1} className="text-sm font-semibold text-texto outline-none">
+        Dónde te llegan los avisos
+      </h2>
+      {quedan.length === 0 ? (
+        <p className="text-xs text-texto-suave">Ya no te llegan a ningún aparato. Siguen en la campana.</p>
+      ) : (
+        <ul className="divide-y divide-borde rounded-xl border border-borde">
+          {quedan.map((ap) => {
+            const nombre = `${ap.aparato ?? 'Aparato sin nombre'}${ap.este ? ' (este celular)' : ''}, activado el ${fechaHora(ap.activado_en)}`
+            return (
+              <li key={ap.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2" data-aparato={ap.id} data-este={ap.este || undefined}>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="text-sm text-texto">
+                    {ap.aparato ?? 'Aparato sin nombre'}
+                    {ap.este && <span className="ml-2 text-xs font-medium text-acento">Este celular</span>}
+                  </p>
+                  <p className="text-xs text-texto-suave">
+                    Activado el {fechaHora(ap.activado_en)}
+                    {ap.ultimo_envio_en && ` · último aviso: ${fechaHora(ap.ultimo_envio_en)}`}
+                  </p>
+                  {ap.ultimo_error && <p className="text-xs text-peligro">El último no salió. {ap.ultimo_error}</p>}
+                </div>
+                <Boton
+                  variante="fantasma"
+                  tamano="sm"
+                  cargando={quitar.enviando && quitando === ap.id}
+                  disabled={quitar.enviando}
+                  aria-label={`Quitar ${nombre}`}
+                  onClick={() => {
+                    setQuitado(null)
+                    setQuitando(ap.id)
+                    quitandoAhora.current = ap.id
+                    const datos = new FormData()
+                    datos.set('id', ap.id)
+                    quitar.ejecutar(datos)
+                  }}
+                >
+                  Quitar
+                </Boton>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       {quitar.error && (
         <p role="alert" className="rounded-xl bg-peligro-suave p-3 text-xs text-peligro">
           {quitar.error}
@@ -545,27 +587,31 @@ type MensajeDelTrabajador = {
 /**
  * Con la aplicación abierta, tocar el aviso en el celular no recarga la
  * pantalla: el trabajador le pide a esta pestaña que lo abra, y se abre como
- * desde la campana (`useAvisos`), que no se lleva lo que se está escribiendo ni
- * pisa lo que está entrando. El aviso de otra cuenta lleva a la lista. Si la
- * pestaña no contesta (fuera del sistema), el trabajador la lleva él.
+ * desde la campana, que no se lleva lo que se está escribiendo ni pisa lo que
+ * está entrando (`anotarQuePidioIr`, `navegarSiEsDeLaPestana`). Se marca leído
+ * y se va a su pantalla aunque marcarlo falle: lo pedido es abrirlo. El aviso de
+ * otra cuenta lleva a la lista. Si la pestaña no contesta (fuera del sistema),
+ * el trabajador la lleva él.
  */
 export function AbrirAvisoDelCelular({ usuario }: { usuario: string }) {
   const router = useRouter()
-  const { abrir } = useAvisos(0)
-  const alRecibir = useEffectEvent((evento: MessageEvent<MensajeDelTrabajador>) => {
+  const alRecibir = useEffectEvent(async (evento: MessageEvent<MensajeDelTrabajador>) => {
     const m = evento.data
     if (m?.tipo !== 'metal-work:abrir-aviso' || typeof m.id !== 'string') return
     evento.ports[0]?.postMessage('abierto')
-    if (m.usuario === usuario) {
-      abrir({ id: m.id, titulo: '', cuerpo: null, ruta: m.ruta ?? null, origen_id: m.origen ?? null, leida_en: null, creado_en: '' })
+    anotarQuePidioIr()
+    const desde = partida()
+    if (m.usuario !== usuario) {
+      navegarSiEsDeLaPestana(router, '/avisos', desde)
       return
     }
-    anotarQuePidioIr()
-    navegarSiEsDeLaPestana(router, '/avisos', partida())
+    const leido = await marcarAvisoLeido(m.id, laCompilacionDeLaPestana()).catch(() => null)
+    if (leido?.ok && leido.datos?.otroDespliegue) anotarQueHuboUnDespliegue()
+    navegarSiEsDeLaPestana(router, destinoAviso(m.ruta ?? null, m.origen ?? null) ?? '/avisos', desde)
   })
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
-    const oir = (evento: MessageEvent<MensajeDelTrabajador>) => alRecibir(evento)
+    const oir = (evento: MessageEvent<MensajeDelTrabajador>) => void alRecibir(evento)
     navigator.serviceWorker.addEventListener('message', oir)
     return () => navigator.serviceWorker.removeEventListener('message', oir)
   }, [])

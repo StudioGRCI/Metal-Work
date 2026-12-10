@@ -192,6 +192,7 @@ export type Database = {
           p256dh: string
           auth: string
           aparato: string | null
+          activado_en: string
           ultimo_intento_en: string | null
           ultimo_envio_en: string | null
           ultimo_error: string | null
@@ -205,6 +206,7 @@ export type Database = {
           p256dh: string
           auth: string
           aparato?: string | null
+          activado_en?: string
           ultimo_intento_en?: string | null
           ultimo_envio_en?: string | null
           ultimo_error?: string | null
@@ -218,6 +220,7 @@ export type Database = {
           p256dh?: string
           auth?: string
           aparato?: string | null
+          activado_en?: string
           ultimo_intento_en?: string | null
           ultimo_envio_en?: string | null
           ultimo_error?: string | null

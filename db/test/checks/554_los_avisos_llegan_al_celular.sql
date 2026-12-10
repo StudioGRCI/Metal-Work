@@ -103,11 +103,15 @@ end;
 $$;
 reset role;
 -- El iPhone es el que hace más tiempo no se activa (dentro de la transacción
--- todos llevan el mismo now(): se le pone la fecha sin el disparador).
-set local session_replication_role = replica;
-update public.aparatos_de_avisos set actualizado_en = now() - interval '30 days'
+-- todos llevan el mismo now(): se le pone la fecha a mano). Los otros recibieron
+-- un aviso hace poco y el iPhone hoy: lo que cuenta es cuándo se activaron, no
+-- el último envío, que también mueve `actualizado_en`.
+update public.aparatos_de_avisos set activado_en = now() - interval '30 days'
  where endpoint = 'https://web.push.apple.com/QGx1';
-set local session_replication_role = origin;
+update public.aparatos_de_avisos set activado_en = now() - interval '10 days', ultimo_envio_en = now() - interval '1 day'
+ where endpoint <> 'https://web.push.apple.com/QGx1' and usuario_id = :'alm_id';
+update public.aparatos_de_avisos set ultimo_intento_en = now(), ultimo_envio_en = now()
+ where endpoint = 'https://web.push.apple.com/QGx1';
 select test.como_usuario(:'alm_id');
 set local role authenticated;
 do $$

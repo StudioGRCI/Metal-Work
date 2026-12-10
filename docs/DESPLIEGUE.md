@@ -169,33 +169,45 @@ se borra nunca: por eso el archivo se detiene si no lleva la marca
 
 Con esto los avisos de la campana llegan también al celular con la aplicación
 cerrada (migración `20261209100000`). Sin estos pasos el sistema funciona igual:
-los avisos se quedan en la campana.
+los avisos se quedan en la campana. Las claves las genera y las guarda quien
+despliega con las herramientas de Supabase, sin imprimirlas ni pegarlas en
+ningún chat ni documento (lo pidió StudioGRCI el 2026-12-09).
 
-1. Genera un par de claves VAPID (por ejemplo `npx web-push generate-vapid-keys`).
-   La pública va en `src/lib/dominio/avisos-celular.ts` (`CLAVE_PUBLICA_AVISOS`);
-   la privada, solo en los secretos de Supabase.
-2. En **Edge Functions → Secrets**: `VAPID_PUBLICA`, `VAPID_PRIVADA`,
-   `VAPID_CONTACTO` (`https://` y el dominio del sistema) y `AVISOS_SECRETO`
-   (una clave larga al azar).
-3. Despliega la función sin verificación de JWT, porque la llama la base con su
-   propia clave (`supabase/config.toml` ya lo dice, y la bandera lo repite):
+1. **Claves VAPID.** El par de Metal Work ya existe: la pública está en
+   `src/lib/dominio/avisos-celular.ts` (`CLAVE_PUBLICA_AVISOS`) y la privada solo
+   en los secretos de la función (`VAPID_PRIVADA`, junto a `VAPID_PUBLICA` y
+   `VAPID_CONTACTO`, puestos el 2026-12-09). Solo en un proyecto nuevo se genera
+   otro par (`npx web-push generate-vapid-keys`), y entonces se cambia también la
+   pública del código: si no coinciden, la prueba dice «rechazó las claves del
+   sistema (403)».
+2. **La clave entre la base y la función.** Se genera una al azar
+   (`openssl rand -base64 32`, a una variable, sin mostrarla) y se guarda en los
+   dos lados: en **Edge Functions → Secrets** como `AVISOS_SECRETO`, y en el Vault
+   como `avisos_celular_secreto`.
+3. **La función**, sin verificación de JWT porque la llama la base con su propia
+   clave (`supabase/config.toml` ya lo dice, y la bandera lo repite):
    `supabase functions deploy avisos-al-celular --no-verify-jwt`.
-4. En el SQL Editor, guarda en el Vault adónde llamar y con qué clave:
+4. **El Vault**, adónde llamar:
 
    ```sql
    select vault.create_secret('https://<proyecto>.supabase.co/functions/v1/avisos-al-celular', 'avisos_celular_url');
-   select vault.create_secret('<la misma AVISOS_SECRETO>', 'avisos_celular_secreto');
+   select vault.create_secret('<la clave del paso 2>', 'avisos_celular_secreto');
    ```
 
-5. Comprueba con «Enviarme uno de prueba» en el menú «Más» del celular: dice
-   «Salió a tu celular» o por qué no salió. Si dice que el envío no está
-   configurado, falta el paso 4.
+5. **Comprobar** con «Enviarme uno de prueba» en el menú «Más» del celular:
+   - «Salió a tu celular»: listo.
+   - «El aviso de prueba no salió. …»: lo dice el servicio de avisos (las claves
+     VAPID, el celular).
+   - «…todavía no está configurado…»: falta el paso 4, o pg_net.
+   - «…a los 20 segundos todavía no se sabe si salió…»: la base llamó a la
+     función y la función no anotó nada. Casi siempre es la clave del paso 2
+     distinta en los dos lados (la función contesta 401), la función sin
+     desplegar o con JWT, o la URL del Vault mal escrita. La respuesta de cada
+     llamada queda en `net._http_response` (`status_code`, `content`).
 
 Solo se manda a los servicios de avisos de Google, Apple, Mozilla y Microsoft
 (`es_servicio_de_avisos` en la base y la misma lista en la función). Si se cambia
 el par VAPID, cada persona tiene que volver a activar los avisos en su celular.
-
----
 
 ## 7. Dar de alta al resto del equipo
 

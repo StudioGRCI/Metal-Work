@@ -104,11 +104,23 @@ const esquemaAparato = z.object({
 const SIN_DIRECCION = 'El navegador no dio la dirección de este celular. Vuelve a cargar la pantalla.'
 
 /**
+ * Pone al día la lista de aparatos de /avisos, salvo desde una pantalla de otro
+ * despliegue: ahí Next no repinta, recarga el documento entero, y «Activar» sale
+ * desde «Más» o la banda de arriba, encima de cualquier pantalla a medio llenar.
+ */
+function ponerAlDiaLaLista(deLaPestana: unknown) {
+  if (!esDeOtroDespliegue(deLaPestana)) revalidatePath('/avisos')
+}
+
+/**
  * Anota el aparato donde esta persona activó los avisos (migración
  * 20261209100000). La cuenta la pone la base, no el navegador: si el aparato
  * era de otra cuenta, pasa a esta solo con su misma clave.
  */
-export async function guardarAparatoDeAvisos(datos: z.input<typeof esquemaAparato>): Promise<ResultadoAccion<{ id: string }>> {
+export async function guardarAparatoDeAvisos(
+  datos: z.input<typeof esquemaAparato>,
+  deLaPestana?: string | null,
+): Promise<ResultadoAccion<{ id: string }>> {
   await exigirSesion()
   const leido = esquemaAparato.safeParse(datos)
   if (!leido.success) return { ok: false, error: 'El navegador no dio una dirección válida para los avisos. Vuelve a intentarlo.' }
@@ -121,7 +133,7 @@ export async function guardarAparatoDeAvisos(datos: z.input<typeof esquemaAparat
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (!data) return { ok: false, error: 'No se pudo anotar este celular. Vuelve a intentarlo.' }
-  revalidatePath('/avisos')
+  ponerAlDiaLaLista(deLaPestana)
   return { ok: true, datos: { id: data } }
 }
 
@@ -164,20 +176,21 @@ export async function estadoDelAparatoDeAvisos(endpoint: string): Promise<Result
  * Deja de mandarle avisos a este aparato. Uno de otra cuenta no se toca, y no
  * encontrarlo no es un fallo: lo que se pedía ya es así.
  */
-export async function quitarAparatoDeAvisos(endpoint: string): Promise<ResultadoAccion> {
+export async function quitarAparatoDeAvisos(endpoint: string, deLaPestana?: string | null): Promise<ResultadoAccion> {
   await exigirSesion()
   if (!direccion.safeParse(endpoint).success) return { ok: false, error: SIN_DIRECCION }
   const supabase = await createClient()
   const { error } = await supabase.rpc('quitar_aparato_de_avisos', { p_endpoint: endpoint })
   if (error) return { ok: false, error: mensajeDeError(error) }
-  revalidatePath('/avisos')
+  ponerAlDiaLaLista(deLaPestana)
   return { ok: true }
 }
 
 /**
  * Quita uno de sus aparatos desde la lista de /avisos: el celular perdido o el
  * que ya no usa. La base solo encuentra los de la cuenta de la sesión; si no
- * lo encuentra, ya no estaba.
+ * lo encuentra, ya no estaba. No repinta: la lista lo saca ella misma y dice
+ * que se quitó (repintada, la tarjeta se iba con el aviso cuando era el último).
  */
 export async function quitarAparatoDeAvisosPorId(id: string): Promise<ResultadoAccion> {
   await exigirSesion()
@@ -185,7 +198,6 @@ export async function quitarAparatoDeAvisosPorId(id: string): Promise<ResultadoA
   const supabase = await createClient()
   const { error } = await supabase.rpc('quitar_aparato_de_avisos_por_id', { p_id: id })
   if (error) return { ok: false, error: mensajeDeError(error) }
-  revalidatePath('/avisos')
   return { ok: true }
 }
 

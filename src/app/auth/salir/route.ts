@@ -15,10 +15,12 @@ export async function POST(request: NextRequest) {
   const aparato = leerLaGalleta(request.cookies.get(GALLETA_DEL_APARATO)?.value)
   let soltado = false
   if (aparato) {
-    const { error } = await Promise.resolve(supabase.rpc('quitar_aparato_de_avisos', { p_endpoint: aparato.endpoint })).catch(
-      (e: unknown) => ({ error: e }),
+    const { data, error } = await Promise.resolve(supabase.rpc('quitar_aparato_de_avisos', { p_endpoint: aparato.endpoint })).catch(
+      (e: unknown) => ({ data: null, error: e }),
     )
-    soltado = !error
+    // `false` sin error es que la base no lo encontró a nombre de la sesión (la
+    // sesión ya había vencido, o lo quitó otro lado): no se sabe soltado.
+    soltado = !error && data === true
   }
 
   await supabase.auth.signOut()

@@ -62,6 +62,9 @@ create table if not exists public.aparatos_de_avisos (
   auth             text not null check (length(auth) between 8 and 100),
   -- Cómo lo reconoce la persona: «Android · Chrome», «iPhone · app instalada».
   aparato          text check (length(aparato) <= 120),
+  -- Cuándo la persona lo activó por última vez: solo lo escribe
+  -- `guardar_aparato_de_avisos`. `actualizado_en` lo mueve también cada envío.
+  activado_en      timestamptz not null default now(),
   ultimo_intento_en timestamptz,
   ultimo_envio_en  timestamptz,
   ultimo_error     text check (length(ultimo_error) <= 200),
@@ -156,6 +159,7 @@ begin
          p256dh       = excluded.p256dh,
          auth         = excluded.auth,
          aparato      = excluded.aparato,
+         activado_en  = now(),
          ultimo_error = null
    where a.auth = excluded.auth or a.usuario_id = excluded.usuario_id
   returning a.id into v_id;
@@ -171,7 +175,7 @@ begin
    where a.usuario_id = v_yo
      and a.id not in (select b.id from public.aparatos_de_avisos b
                        where b.usuario_id = v_yo
-                       order by b.id = v_id desc, b.actualizado_en desc, b.creado_en desc
+                       order by b.id = v_id desc, b.activado_en desc, b.creado_en desc
                        limit 5);
 
   return v_id;
