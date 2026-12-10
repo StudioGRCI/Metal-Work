@@ -83,6 +83,23 @@ function escribirGuardado(clave: string, editados: Record<string, Editado>) {
   } catch {}
   for (const oyente of oyentes) oyente()
 }
+/**
+ * Cuántos cambios hay escritos y sin guardar entre `ids`, con la regla de la
+ * barra: una cantidad que se lee y difiere del saldo. Lo que se comparte sale
+ * de la base, y quien comparte con cambios a medio escribir lo tiene que saber
+ * (entrega 3). «+» y «−» de vuelta al saldo dejan la entrada, y no es un cambio.
+ */
+export function useCuantosSinGuardar(clave: string, ids: string[]): number {
+  const guardado = useSyncExternalStore(suscribir, () => leerGuardado(clave), () => '{}')
+  return useMemo(() => {
+    const deEstos = new Set(ids)
+    return Object.values(aEditados(guardado)).filter((e) => {
+      const n = leer(e.texto)
+      return deEstos.has(e.m.id) && n !== null && n !== e.m.existencia
+    }).length
+  }, [guardado, ids])
+}
+
 function aEditados(valor: string): Record<string, Editado> {
   try {
     const crudo = JSON.parse(valor) as Record<string, Editado>

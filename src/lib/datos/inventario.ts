@@ -4,6 +4,7 @@ import { reposicionDeStock } from '@/lib/datos/reposicion'
 import { stockEnAlmacen, type StockDeCodigo } from '@/lib/datos/stock-almacen'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { type Almacen, esAlmacen } from '@/lib/dominio/almacen'
+import { elegirDelInventario, type InventarioDeUnaFamilia } from '@/lib/dominio/inventario'
 import { sumarDias } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
@@ -41,7 +42,10 @@ export type MaterialDelInventario = {
  * que viene en camino no se puede leer, la lista sale igual sin ese aviso: lo
  * dice `sinEnCamino`.
  */
-export async function inventarioPorFamilia(): Promise<{ materiales: MaterialDelInventario[]; sinEnCamino: boolean }> {
+export async function inventarioPorFamilia({ conEnCamino = true }: { conEnCamino?: boolean } = {}): Promise<{
+  materiales: MaterialDelInventario[]
+  sinEnCamino: boolean
+}> {
   const supabase = await createClient()
   const [catalogo, stock, reposicion] = await Promise.all([
     todasLasFilas(
@@ -55,10 +59,13 @@ export async function inventarioPorFamilia(): Promise<{ materiales: MaterialDelI
       ['id'],
     ),
     stockEnAlmacen(),
-    reposicionDeStock().then(
-      (filas) => filas,
-      () => null,
-    ),
+    // El PDF y el Excel no dicen lo que viene en camino: no se pide.
+    conEnCamino
+      ? reposicionDeStock().then(
+          (filas) => filas,
+          () => null,
+        )
+      : Promise.resolve([]),
   ])
   if (catalogo.error) throw new Error(`No se pudo leer el catálogo de materiales: ${catalogo.error.message}`)
   const porMaterial = new Map(stock.map((s) => [s.material_id, s]))
@@ -192,4 +199,15 @@ export async function familiasDelCatalogo(): Promise<{ id: string; nombre: strin
   const { data, error } = await supabase.from('categorias_material').select('id, nombre').eq('activo', true).order('nombre').order('id')
   if (error) throw new Error(`No se pudieron leer las familias: ${error.message}`)
   return data ?? []
+}
+
+/**
+ * Lo que se comparte de una familia (entrega 3): la misma lectura y la misma
+ * elección que la pantalla, para que el PDF y el Excel digan lo que se ve.
+ * `null` si la familia pedida no existe o no tiene materiales activos.
+ */
+export async function inventarioParaCompartir(params: Record<string, string | string[] | undefined>): Promise<InventarioDeUnaFamilia | null> {
+  const [{ materiales }, subfamilias] = await Promise.all([inventarioPorFamilia({ conEnCamino: false }), subfamiliasDelAlmacen()])
+  const elegido = elegirDelInventario(materiales, subfamilias, params)
+  return elegido.familia === null ? null : elegido
 }
