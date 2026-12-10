@@ -1,0 +1,118 @@
+{
+  "id": "como-descargar-la-oc-por-aprobar",
+  "tarea": "Cómo descargar la OC por aprobar",
+  "puesto": "Logística",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Órdenes de compra, orden de compra, PDF, Gerencia, Logística, Por aprobar, Espera a Gerencia, Compra para, producción, oficina, proveedor.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Revisa tu OC en PDF **sin esperar a Gerencia**",
+      "frases": ["Revisa tu orden de compra en PDF apenas la emites, sin esperar a Gerencia."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La OC por aprobar no se descargaba", "Esperabas a Gerencia para revisarla"],
+      "ahora": { "captura": "03-marca", "resalte": "aviso", "puntos": ["La descargas apenas la emites", "Sale con la marca POR APROBAR"] },
+      "frases": [
+        "Antes, la orden que esperaba a Gerencia no se podía descargar, y había que esperar para revisarla.",
+        "Ahora la descargas apenas la emites, con la marca Por aprobar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Órdenes de compra»",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "titulo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Órdenes de compra.",
+        "Ahí están todas las órdenes que emitiste."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «PDF» en la que espera a Gerencia",
+      "tomas": [
+        { "captura": "02-espera", "resalte": ["orden", "estado"] },
+        { "captura": "02-espera", "resalte": "pdf", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Busca la orden que dice Espera a Gerencia.",
+        "Aunque no esté aprobada, ya tiene su PDF. Tócalo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sale con la marca POR APROBAR",
+      "tomas": [
+        { "captura": "03-marca", "resalte": "aviso" },
+        { "captura": "03-marca", "resalte": "nombre", "desdeFrase": 1 },
+        { "captura": "04-para", "resalte": "marca", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Arriba, en rojo, dice que Gerencia aún no la aprueba y que no se envía al proveedor.",
+        "El nombre del archivo también dice Por aprobar.",
+        "Y la marca de agua va en cada hoja."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Dice si es para producción u oficina",
+      "tomas": [{ "captura": "04-para", "resalte": "para" }],
+      "frases": [
+        "Debajo, Compra para dice si la orden es para producción o para oficina.",
+        "Sale del destino de cada línea: esta va a la planta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La firma espera a Gerencia",
+      "tomas": [
+        { "captura": "05-firma", "resalte": "firma" },
+        { "captura": "05-firma", "resalte": "pie", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Abajo, la firma dice Pendiente de Gerencia.",
+        "Y el pie de cada página repite que no se envía al proveedor."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Aprobada, sale limpia",
+      "tomas": [
+        { "captura": "06-limpia", "resalte": "nombre" },
+        { "captura": "07-aprobada", "resalte": "firma", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Cuando Gerencia la aprueba, la descargas otra vez y sale sin la marca.",
+        "La firma ya dice Gerencia, con su fecha. Esa es la que va al proveedor."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Revisas antes de que se apruebe", "Nadie la envía sin aprobar"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque revisas la orden antes de que Gerencia la apruebe,",
+        "y la marca evita que alguien la mande al proveedor por error.",
+        "El sistema te guía; tú decides cuándo enviarla."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Toca PDF en la orden", "Revísala con su marca", "Envíala ya aprobada"],
+      "frases": [
+        "En resumen.",
+        "Uno: toca PDF en la orden.",
+        "Dos: revísala con su marca Por aprobar.",
+        "Tres: envíala al proveedor cuando Gerencia la apruebe."
+      ]
+    }
+  ]
+}

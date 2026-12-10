@@ -1,0 +1,119 @@
+{
+  "id": "como-ajustar-el-inventario-por-familia",
+  "tarea": "Cómo ajustar el inventario por familia",
+  "puesto": "Almacén",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Inventario por familia, subfamilia, Almacén, kardex, pintura, Conteo, Llegó material, Se consumió, Corrección, Clasificar, Cambios, galones.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Ajusta tu inventario **sin subir el Excel**",
+      "frases": ["Ajusta el inventario de toda una familia en una sola pantalla, sin subir el Excel."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Contabas y subías el Excel", "No quedaba qué cambió ni por qué"],
+      "ahora": { "captura": "04-ajuste", "resalte": ["campo", "cuenta"], "puntos": ["Ajustas por familia", "Cada cambio queda en el kardex"] },
+      "frases": [
+        "Antes, contabas el almacén y subías el Excel, sin saber después qué cambió ni por qué.",
+        "Ahora ajustas por familia, y cada cambio queda en el kardex."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Inventario por familia»",
+      "tomas": [
+        { "captura": "01-familias", "resalte": "entrada" },
+        { "captura": "01-familias", "resalte": "familia", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Inventario por familia.",
+        "Elige la familia que vas a contar; por ejemplo, Pinturas y químicos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Filtra por subfamilia",
+      "tomas": [
+        { "captura": "02-subfamilia", "resalte": "subfamilia" },
+        { "captura": "02-subfamilia", "resalte": "mostrar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca la subfamilia; aquí, Pintura.",
+        "Debajo puedes ver solo lo que está bajo el mínimo, o lo que no tiene saldo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube, baja o escribe lo que contaste",
+      "tomas": [
+        { "captura": "03-fila", "resalte": "saldo" },
+        { "captura": "04-ajuste", "resalte": "bajar", "desdeFrase": 1 },
+        { "captura": "04-ajuste", "resalte": "campo", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Cada material dice cuánto hay en almacén.",
+        "Si contaste uno menos, toca el menos.",
+        "O escribe la cantidad que contaste."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Guarda y di qué pasó",
+      "tomas": [
+        { "captura": "05-barra", "resalte": ["cuenta", "guardar"] },
+        { "captura": "06-que-paso", "resalte": "resumen", "desdeFrase": 1 },
+        { "captura": "06-que-paso", "resalte": "conteo", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Abajo se cuentan los cambios sin guardar. Toca Guardar.",
+        "Revisa cuánto había y cuánto queda.",
+        "Elige qué pasó: llegó material, se consumió, conteo o corrección. Aquí, Conteo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en el kardex",
+      "tomas": [{ "captura": "07-guardado", "resalte": ["listo", "negro"] }],
+      "frases": [
+        "Los cambios entran juntos al kardex, con tu nombre y la hora."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Clasifica lo que no tiene subfamilia",
+      "tomas": [
+        { "captura": "08-clasificar", "resalte": "selector" },
+        { "captura": "09-cambios", "resalte": "lote", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Con Clasificar, le pones su subfamilia a lo que no la tiene.",
+        "Y en Cambios ves todo lo ajustado a mano, con quién y cuándo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El stock es el de verdad", "Cada ajuste dice qué pasó"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el stock que ven todos es el que de verdad hay,",
+        "y cada ajuste dice qué pasó, quién lo hizo y cuándo.",
+        "El sistema te guía; tú decides cuánto hay."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Elige la familia", "Ajusta lo que contaste", "Guarda diciendo qué pasó"],
+      "frases": [
+        "En resumen.",
+        "Uno: elige la familia y la subfamilia.",
+        "Dos: ajusta lo que contaste.",
+        "Tres: guarda diciendo qué pasó."
+      ]
+    }
+  ]
+}
