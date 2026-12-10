@@ -23,6 +23,27 @@ function nombreDe(u: { nombres: string; apellidos: string } | null) {
 const texto = (mensaje: string, status: number) =>
   new NextResponse(mensaje, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' } })
 
+/** Para el archivo: mayúsculas sin tildes, y lo que no es letra ni número, un guion. */
+const paraArchivo = (texto: string) =>
+  texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+
+/**
+ * «MW-PROVEEDOR-OC-0001.pdf»: así lo guarda Logística, por proveedor (pedido de
+ * DKS, 2026-12-10). El número pierde su «-MW» final, que ya va delante. La de
+ * antes de la serie lleva la referencia del proveedor, y la que espera a
+ * Gerencia, «-POR-APROBAR».
+ */
+function nombreDelArchivo(c: { proveedor: string; numero: string | null; referencia: string; aprobacion: string }) {
+  const proveedor = paraArchivo(c.proveedor).slice(0, 60).replace(/-+$/, '') || 'PROVEEDOR'
+  const oc = c.numero ? paraArchivo(c.numero).replace(/-MW$/, '') : `OC-SIN-NUMERO-REF-${paraArchivo(c.referencia)}`
+  return `MW-${proveedor}-${oc}${c.aprobacion === 'POR_APROBAR' ? '-POR-APROBAR' : ''}.pdf`
+}
+
 /** Las líneas que guardó la OC al anularse, en el orden en que las guardó la base. */
 function lineasAnuladas(guardadas: unknown, codigo: string | null): LineaCompraPdf[] {
   if (!Array.isArray(guardadas)) return []
@@ -53,7 +74,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
     db
       .from('ordenes_compra_materiales')
       .select(
-        'id, numero, referencia, proveedor, proveedor_id, fecha_estimada, condicion_pago, dias_credito, moneda, aprobacion, con_factura, codigo_interno, motivo, origen, recojo, area_id, area:areas!ordenes_compra_materiales_area_id_fkey(nombre), creado_en, aprobado_en, anulada_en, motivo_anulacion, lineas_anuladas, anulador:usuarios!ordenes_compra_materiales_anulada_por_fkey(nombres, apellidos), emisor:usuarios!ordenes_compra_materiales_creado_por_fkey(nombres, apellidos), aprobador:usuarios!ordenes_compra_materiales_aprobado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, direccion_recojo, telefono, contacto)',
+        'id, numero, referencia, proveedor, proveedor_id, fecha_estimada, condicion_pago, dias_credito, moneda, aprobacion, con_factura, codigo_interno, motivo, origen, recojo, area_id, area:areas!ordenes_compra_materiales_area_id_fkey(nombre), creado_en, aprobado_en, anulada_en, motivo_anulacion, lineas_anuladas, anulador:usuarios!ordenes_compra_materiales_anulada_por_fkey(nombres, apellidos), emisor:usuarios!ordenes_compra_materiales_creado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, direccion_recojo, telefono, contacto)',
       )
       .eq('id', id)
       .maybeSingle(),
@@ -205,7 +226,6 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
         motivo: c.motivo,
         aprobada: c.aprobado_en !== null,
         emitidaPor: nombreDe(c.emisor),
-        aprobadaPor: nombreDe(c.aprobador),
         aprobadaEn: c.aprobado_en,
         recojo: c.recojo !== null,
         areaQueRecibe: c.area?.nombre ?? null,
@@ -231,7 +251,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="MW-Compra-${(c.numero ?? `sin-numero-ref-${c.referencia}`).replace(/[^a-zA-Z0-9-]/g, '_')}${c.aprobacion === 'POR_APROBAR' ? '-POR-APROBAR' : ''}.pdf"`,
+      'Content-Disposition': `attachment; filename="${nombreDelArchivo(c)}"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

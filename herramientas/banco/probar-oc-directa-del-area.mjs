@@ -332,6 +332,11 @@ try {
       '[RR. HH.] el PDF le dice al proveedor que se entrega en la oficina de Recursos Humanos')
     comprobar(textoPdf.includes('OFICINA · RECURSOS HUMANOS') && !textoPdf.includes('POR APROBAR'),
       '[RR. HH.] aprobada, el PDF sale sin la marca y dice «COMPRA PARA: OFICINA · RECURSOS HUMANOS»')
+    // La firma es del puesto, no de la persona, y el archivo se guarda por proveedor (DKS, 2026-12-10).
+    comprobar(/APROBADO POR:\s+GERENCIA · \d{2}\/\d{2}\/\d{4}/.test(textoPdf),
+      `[RR. HH.] «APROBADO POR: GERENCIA», sin el nombre de quien aprobó (${textoPdf.slice(textoPdf.indexOf('APROBADO POR'), textoPdf.indexOf('APROBADO POR') + 60)})`)
+    comprobar(new RegExp(`^MW-LIBRERIA-OFICINA-[A-Z0-9-]+-${ocRrhh.numero.replace(/-MW$/, '')}\\.pdf$`).test(descarga.suggestedFilename()),
+      `[RR. HH.] el archivo se llama MW-(PROVEEDOR)-OC-… (${descarga.suggestedFilename()})`)
 
     await fila.getByRole('button', { name: `Adjuntar el comprobante de la ${ocRrhh.numero}` }).click()
     const v = pagina.locator(VENTANA)
