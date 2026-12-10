@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 import { DocumentoCompraMateriales, type LineaCompraPdf } from '@/lib/documentos/compra-materiales'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
-import { CODIGO_FIJO_OFICINA } from '@/lib/dominio/codigos-internos'
+import { CODIGO_FIJO_OFICINA, CODIGO_SIN_AVANCE, noEsUnidad } from '@/lib/dominio/codigos-internos'
 import { APROBACION_COMPRA, compraConPdf, cuentaParaCompra } from '@/lib/dominio/proveedores'
 import { exigirPermiso } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -28,18 +28,18 @@ function lineasAnuladas(guardadas: unknown, codigo: string | null): LineaCompraP
   if (!Array.isArray(guardadas)) return []
   return guardadas.map((x, i) => {
     const l = (x ?? {}) as Record<string, unknown>
-    const texto = (v: unknown) => (typeof v === 'string' ? v : '')
-    const orden = texto(l.orden)
+    const cadena = (v: unknown) => (typeof v === 'string' ? v : '')
+    const orden = cadena(l.orden)
     return {
       id: `anulada-${i}`,
-      codigo: texto(l.material_codigo),
-      material: texto(l.material),
-      unidad: texto(l.unidad),
+      codigo: cadena(l.material_codigo),
+      material: cadena(l.material),
+      unidad: cadena(l.unidad),
       cantidad: Number(l.cantidad ?? 0),
       precio: l.precio_unitario === null || l.precio_unitario === undefined ? null : Number(l.precio_unitario),
       // Las anuladas antes de la migración 20261203510000 no lo guardaron: todas iban sin IGV.
       precioConIgv: l.precio_con_igv === null || l.precio_con_igv === undefined ? null : Number(l.precio_con_igv),
-      destino: texto(l.destino) || [orden ? `OT ${orden}` : null, codigo].filter(Boolean).join(' · ') || 'ALMACÉN',
+      destino: cadena(l.destino) || [orden ? `OT ${orden}` : null, codigo].filter(Boolean).join(' · ') || 'ALMACÉN',
     }
   })
 }
@@ -75,7 +75,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
   // 2026-12-09). La anulada también, con su marca: es la evidencia de lo que se
   // le pidió y de por qué ya no va.
   if (!compraConPdf(c.aprobacion)) {
-    return texto(`La compra ${titulo} no se puede descargar: ${APROBACION_COMPRA[c.aprobacion]?.descripcion ?? 'espera aprobación.'}`, 409)
+    return texto(`La compra ${titulo} no se puede descargar: ${APROBACION_COMPRA[c.aprobacion]?.descripcion ?? 'no está disponible.'}`, 409)
   }
 
   // Dos clases de línea: la que atiende un requerimiento de una OT y la de la
@@ -157,18 +157,33 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
     }
   })
 
-  // Para quién es: por el código interno, que es adonde va el gasto. OFICINA es
-  // lo de la oficina (la OC del RQA de Administración, la directa con código
-  // OFICINA, la del área); cualquier otro código —PLANTA o una unidad— es de
-  // producción. Sin código, la OC del área es de su oficina y la demás, del taller.
-  const codigosDeLaOc = codigo
-    ? [codigo]
-    : [...new Set((insumos.data ?? []).flatMap((i) => (i.codigo_interno ? [i.codigo_interno] : [])))]
-  const deOficina = codigosDeLaOc.filter((x) => x.trim().toUpperCase() === CODIGO_FIJO_OFICINA.codigo).length
+  // Para quién es: por el código interno de cada línea, el mismo que dice su
+  // destino (el de sus insumos primero: el RQ pudo corregir el suyo después de
+  // emitida la OC). OFICINA es lo de la oficina (el RQA de Administración, la
+  // directa con código OFICINA, la del área); PLANTA o una unidad es
+  // producción, como la línea de una OT. Sin código, la del área es de su
+  // oficina y la demás, del taller.
+  const codigosDeLinea: string[][] = anuladas
+    ? (Array.isArray(c.lineas_anuladas) ? c.lineas_anuladas : []).map((x) => {
+        const l = (x ?? {}) as Record<string, unknown>
+        // «CÓDIGO · RQ-…; CÓDIGO · RQ-…», como lo guardó la base al anular.
+        if (typeof l.destino === 'string' && l.destino.trim()) return l.destino.split('; ').map((p) => p.split(' · ')[0])
+        if (typeof l.orden === 'string' && l.orden) return [CODIGO_SIN_AVANCE]
+        return codigo ? [codigo] : []
+      })
+    : (detalles.data ?? []).map((d) => {
+        if (d.requerimiento_detalle_id) return [CODIGO_SIN_AVANCE]
+        const porCodigo = destinoPorLinea.get(d.id)
+        return porCodigo ? [...porCodigo.keys()] : codigo ? [codigo] : []
+      })
+  const codigos = codigosDeLinea.flat().map((x) => x.trim().toUpperCase())
+  const deOficina = codigos.filter((x) => x === CODIGO_FIJO_OFICINA.codigo).length
   const para: 'PRODUCCION' | 'OFICINA' | 'AMBAS' =
-    codigosDeLaOc.length === 0
+    codigos.length === 0
       ? c.area_id ? 'OFICINA' : 'PRODUCCION'
-      : deOficina === codigosDeLaOc.length ? 'OFICINA' : deOficina > 0 ? 'AMBAS' : 'PRODUCCION'
+      : deOficina === codigos.length ? 'OFICINA' : deOficina > 0 ? 'AMBAS' : 'PRODUCCION'
+  // Para la nota de la OC del área que no es de su oficina: para una unidad o para la planta.
+  const paraUnaUnidad = codigos.some((x) => x !== CODIGO_FIJO_OFICINA.codigo && !noEsUnidad(x))
 
   const divisa = c.moneda === 'USD' ? 'USD' : 'PEN'
   const cuenta = cuentaParaCompra(cuentas.data ?? [], divisa)
@@ -195,6 +210,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
         recojo: c.recojo !== null,
         areaQueRecibe: c.area?.nombre ?? null,
         para,
+        paraUnaUnidad,
         porAprobar: c.aprobacion === 'POR_APROBAR',
         proveedor: {
           nombre: c.proveedor,

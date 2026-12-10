@@ -48,6 +48,8 @@ export type CompraPdf = {
    * PRODUCCIÓN (PLANTA o una unidad) o AMBAS, si junta líneas de las dos.
    */
   para: 'PRODUCCION' | 'OFICINA' | 'AMBAS'
+  /** Si lo de producción es para una unidad; si no, es para la planta. Solo cambia la nota de la OC del área. */
+  paraUnaUnidad?: boolean
   /** Espera la aprobación de Gerencia: sale con la marca POR APROBAR y no se manda al proveedor. */
   porAprobar?: boolean
   proveedor: {
@@ -203,7 +205,7 @@ export function DocumentoCompraMateriales({
       : c.para === 'AMBAS'
         ? { valor: 'PRODUCCIÓN Y OFICINA', nota: 'Junta líneas del taller y de la oficina: ver el destino de cada una.' }
         : area
-          ? { valor: 'PRODUCCIÓN', nota: `Compra de ${area} para una unidad; la recibe ${area}.` }
+          ? { valor: 'PRODUCCIÓN', nota: `Compra de ${area} para ${c.paraUnaUnidad ? 'una unidad' : 'la planta'}; la recibe ${area}.` }
           : { valor: 'PRODUCCIÓN', nota: 'Compra para el taller: sus OT, la planta o el almacén.' }
   const observaciones = [
     c.referenciaProveedor && c.referenciaProveedor !== c.numero ? `Según su cotización ${c.referenciaProveedor}.` : null,
