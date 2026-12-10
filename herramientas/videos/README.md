@@ -159,6 +159,17 @@ teléfono, el número de las guías de remisión y los importes que no son de la
 borrosos; en la ruta del conductor se tapa solo el número, envolviendo su texto antes de cada
 captura.
 
+Dos videos de compras y almacén se sumaron el 2026-12-10, después de los PR 358, 362 y 364, y
+cada uno pide un banco recién preparado. `como-descargar-la-oc-por-aprobar` (Logística) baja el
+PDF de la OC-5599-MW mientras espera a Gerencia, la aprueba fuera de cámara con la sesión de
+Gerencia y la vuelve a bajar limpia; aprueba la misma OC que `como-aprobar-una-compra`, así que
+no van seguidos. Chromium sin ventana no muestra un PDF: la hoja se pasa a imagen con
+`pdftoppm` y se pone en un visor sencillo, y los recuadros salen de dónde está cada renglón en el
+PDF (`pdftotext -bbox-layout`, los dos de poppler-utils). El RUC, la dirección, los teléfonos, los
+correos, la cuenta y los importes del papel salen borrosos. `como-ajustar-el-inventario-por-familia`
+(Almacén) le da fuera de cámara un ingreso a cuatro pinturas, cuenta en cámara (una menos y una
+más), lo guarda como «Conteo», clasifica la BASE AL ACEITE en PINTURA y mira «Cambios».
+
 Los videos de las facturas y los pagos (entrega 7) también salen de la demostración tal como
 viene, y los seis pueden ir seguidos sobre un mismo banco recién preparado, porque cada uno toca
 un documento distinto: `como-registrar-la-factura-y-la-guia-de-una-compra` (Contabilidad)
