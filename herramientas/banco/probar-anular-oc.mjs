@@ -185,7 +185,7 @@ try {
   comprobar((await suya.getByRole('button', { name: /Corregir/ }).count()) === 0, 'sin el botón «Corregir»')
   const [descarga] = await Promise.all([
     logistica.pagina.waitForEvent('download', { timeout: 30000 }),
-    suya.locator('a[download]', { hasText: 'PDF' }).click(),
+    suya.locator('a[href$="/pdf"]', { hasText: 'PDF' }).click(),
   ])
   const ruta = join(carpeta, descarga.suggestedFilename())
   await descarga.saveAs(ruta)

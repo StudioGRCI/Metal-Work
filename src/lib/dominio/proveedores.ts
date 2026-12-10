@@ -38,9 +38,14 @@ export function compraDetenida(aprobacion: string | null | undefined): boolean {
   return aprobacion === 'POR_APROBAR' || aprobacion === 'RECHAZADA' || aprobacion === 'ANULADA'
 }
 
-/** Su PDF se descarga: la aprobada o sin aprobación, y la anulada, que sale con la marca ANULADA como evidencia. */
+/**
+ * Su PDF se descarga: la aprobada o sin aprobación; la que espera a Gerencia,
+ * con la marca POR APROBAR para que Logística la revise sin mandarla al
+ * proveedor; y la anulada, con la marca ANULADA como evidencia. La rechazada
+ * no: sus líneas volvieron a quedar por comprar.
+ */
 export function compraConPdf(aprobacion: string | null | undefined): boolean {
-  return aprobacion !== 'POR_APROBAR' && aprobacion !== 'RECHAZADA'
+  return aprobacion !== 'RECHAZADA'
 }
 
 /**

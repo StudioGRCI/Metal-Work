@@ -380,7 +380,7 @@ function nombreDe(f: CompraTrazada) {
 }
 
 function NumeroDeOrden({ f, acceso }: { f: CompraTrazada; acceso: Acceso }) {
-  // El PDF de la OC no sale mientras espera a Gerencia o si la rechazó; la anulada sale con su marca (compras/[id]/pdf).
+  // El PDF de la OC no sale si Gerencia la rechazó; la que espera sale con la marca POR APROBAR y la anulada con la suya (compras/[id]/pdf).
   const conPdf = f.tipo === 'OC' && acceso.oc && compraConPdf(f.aprobacion)
   return (
     <div className="space-y-0.5">

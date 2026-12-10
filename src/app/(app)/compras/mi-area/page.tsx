@@ -145,7 +145,8 @@ function FilaCompraDelArea({ compra: c }: { compra: CompraDelArea }) {
           {compraConPdf(c.aprobacion) && (
             <a
               href={`/compras/${c.id}/pdf`}
-              download
+              target="_blank"
+              rel="noopener"
               className="inline-flex min-h-11 items-center gap-1 px-1 text-xs text-acento hover:underline sm:min-h-0 sm:px-0"
               aria-label={`Descargar el PDF de la ${numero}`}
             >
