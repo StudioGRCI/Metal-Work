@@ -14,6 +14,7 @@ import {
   cambiosDeInventario,
   familiasDelCatalogo,
   filtrosDeInventario,
+  enlacesDeFotos,
   inventarioPorFamilia,
   subfamiliasDelAlmacen,
   type CambioDeInventario,
@@ -70,8 +71,8 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
       titulo="Inventario por familia"
       ayuda={
         ajusta
-          ? 'Elige una familia, sube o baja la cantidad de cada material y guarda los cambios juntos. Cada cambio queda en el kardex como ajuste, con lo que pasó, tu nombre y la hora; no se borra: si algo quedó mal, se corrige con otro cambio. Lo escrito no se pierde al buscar o filtrar dentro de la familia: la barra de abajo lo sigue contando. «Cambios» muestra todo lo que se ajustó a mano.'
-          : 'La cantidad de cada material por familia, tal como la registra Almacén en su kardex. «Cambios» muestra lo que Almacén ajustó a mano, con quién y cuándo.'
+          ? 'Elige una familia, sube o baja la cantidad de cada material y guarda los cambios juntos. Cada cambio queda en el kardex como ajuste, con lo que pasó, tu nombre y la hora; no se borra: si algo quedó mal, se corrige con otro cambio. Lo escrito no se pierde al buscar o filtrar dentro de la familia: la barra de abajo lo sigue contando. «Cambios» muestra todo lo que se ajustó a mano. La foto de cada material se pone tocando el cuadro de la cámara, al lado del nombre; «Sin foto» muestra a cuáles les falta. Cambiarla o quitarla deja la anterior guardada.'
+          : 'La cantidad de cada material por familia, tal como la registra Almacén en su kardex, con la foto que puso Almacén. Toca la foto para verla en grande. «Cambios» muestra lo que Almacén ajustó a mano, con quién y cuándo.'
       }
       // Con familia, la miga vuelve a todas: en el teléfono no hace falta otro botón.
       migas={[{ titulo: 'Almacén' }, familia ? { titulo: 'Inventario por familia', ruta: RUTA } : { titulo: 'Inventario por familia' }, ...(familia ? [{ titulo: familia }] : [])]}
@@ -140,9 +141,17 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
     )
   }
 
-  const [{ materiales: todos, sinEnCamino }, subfamilias] = await Promise.all([inventarioPorFamilia(), subfamiliasDelAlmacen()])
+  const [{ materiales: todos, sinEnCamino, sinFotos }, subfamilias] = await Promise.all([inventarioPorFamilia(), subfamiliasDelAlmacen()])
   // La misma elección que el PDF y el Excel: lo que se comparte es lo que se ve.
-  const elegido = elegirDelInventario(todos, subfamilias, params)
+  // Sin las fotos leídas, «Sin foto» no filtra: contaría la familia entera.
+  const elegido = elegirDelInventario(todos, subfamilias, sinFotos && params.ver === 'sin-foto' ? { ...params, ver: undefined } : params)
+  // Sin las fotos leídas no se ofrece ponerlas: la base rechazaría la de un material que sí tiene.
+  const fotos = { pone: clasifica && !sinFotos, cuentaId: perfil.id }
+  const avisoSinFotos = sinFotos && (
+    <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto" data-sin-fotos="">
+      No se pudieron leer las fotos de los materiales. Recarga la pantalla para verlas.
+    </p>
+  )
   const { q, familias, buscados } = elegido
   const avisoSinEnCamino = sinEnCamino && ajusta && (
     <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto">
@@ -152,6 +161,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
 
   // Sin familia: las tarjetas de cada una, por almacén, o lo buscado en todas.
   if (elegido.familia === null) {
+    const enlaces = q ? await enlacesDeFotos(fotosDe(buscados.slice(0, TOPE_DE_BUSQUEDA))) : {}
     const grupos = [...ORDEN_ALMACENES, POR_CLASIFICAR as typeof POR_CLASIFICAR]
       .map((a) => ({
         almacen: a,
@@ -172,6 +182,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
             {pestanas(null)}
             <BuscadorSimple ruta={RUTA} etiqueta="Buscar un material" marcador="Material, código, familia o subfamilia" />
           </div>
+          {q && avisoSinFotos}
           {q ? (
             <Tarjeta>
               <TarjetaCabecera
@@ -191,7 +202,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
               <ListaAjustable
                 clave={`inventario:${perfil.id}:busqueda`}
                 materiales={buscados.slice(0, TOPE_DE_BUSQUEDA).map((m) => ({
-                  ...aFila(m),
+                  ...aFila(m, enlaces),
                   ...(m.familiaId
                     ? { ir: { href: `${RUTA}?familia=${m.familiaId}&q=${encodeURIComponent(m.codigo)}`, texto: `${ajusta ? 'Ajustar' : 'Ver'} en ${m.familia}` } }
                     : {}),
@@ -200,6 +211,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
                 ajusta={false}
                 clasifica={false}
                 subfamilias={[]}
+                fotos={fotos}
                 vacio={{ titulo: `Nada con «${q}»`, descripcion: 'Prueba con otra palabra o con el código del material.' }}
               />
             </Tarjeta>
@@ -249,7 +261,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   ]
   const opcionesDeVer = [
     { valor: null, etiqueta: `Todo (${enLaSub.length})` },
-    ...(Object.keys(VER_INVENTARIO) as VerInventario[]).map((v) => ({
+    ...(Object.keys(VER_INVENTARIO) as VerInventario[]).filter((v) => !(sinFotos && v === 'sin-foto')).map((v) => ({
       valor: v,
       etiqueta: `${VER_INVENTARIO[v].etiqueta} (${enLaSub.filter(VER_INVENTARIO[v].cumple).length})`,
     })),
@@ -259,6 +271,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   const direccion = filtroDeLaDireccion(elegido)
   const version = `${direccion}|${huellaDeLaLista(orden)}`
   const claveDeLaLista = `inventario:${perfil.id}:${familia.id}`
+  const enlaces = await enlacesDeFotos(fotosDe(orden))
   // Clasificar va solo con el filtro de lo que falta: en cada fila, el selector
   // se repetía y dejaba de llamar la atención (auditoría de diseño).
   // O con «Clasificar»: cada fila pone o cambia su subfamilia (las llantas aparte de los aros).
@@ -283,6 +296,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
         </div>
 
         {avisoSinEnCamino}
+        {avisoSinFotos}
         {clasificando && <SubfamiliaNueva familiaId={familia.id} familia={familia.nombre} />}
 
         <Tarjeta data-lista-familia={familia.nombre}>
@@ -323,10 +337,11 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
           <ListaAjustable
             clave={claveDeLaLista}
             verTodos={q || sub || ver ? `${RUTA}?familia=${familia.id}` : undefined}
-            materiales={orden.map(aFila)}
+            materiales={orden.map((m) => aFila(m, enlaces))}
             ajusta={ajusta}
             clasifica={clasificando}
             subfamilias={subsDeLaFamilia.map((s) => ({ id: s.id, nombre: s.nombre }))}
+            fotos={fotos}
             vacio={
               q
                 ? { titulo: `Nada con «${q}» en ${familia.nombre}`, descripcion: 'Prueba con otra palabra, o búscalo en todas las familias.' }
@@ -339,7 +354,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   )
 }
 
-function aFila(m: MaterialDelInventario): FilaDelInventario {
+function aFila(m: MaterialDelInventario, enlaces: Record<string, string>): FilaDelInventario {
   return {
     id: m.id,
     codigo: m.codigo,
@@ -354,8 +369,12 @@ function aFila(m: MaterialDelInventario): FilaDelInventario {
     stockMinimo: m.stockMinimo,
     enCamino: m.enCamino,
     enCaminoOcs: m.enCaminoOcs,
+    foto: m.foto ? { ruta: m.foto, url: enlaces[m.foto] ?? null } : null,
   }
 }
+
+/** Las fotos que se van a pintar: solo esas se firman. */
+const fotosDe = (materiales: MaterialDelInventario[]) => materiales.flatMap((m) => (m.foto ? [m.foto] : []))
 
 /** El rótulo de un grupo de pastillas en el monitor; en el teléfono, la lista desplegable ya trae el suyo. */
 function GrupoDeFiltro({ rotulo, opciones, children }: { rotulo: string; opciones: number; children: React.ReactNode }) {

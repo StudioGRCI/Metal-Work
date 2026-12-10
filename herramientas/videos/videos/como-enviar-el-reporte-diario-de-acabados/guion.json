@@ -1,0 +1,121 @@
+{
+  "id": "como-enviar-el-reporte-diario-de-acabados",
+  "tarea": "Cómo enviar el reporte diario de Acabados",
+  "puesto": "Supervisión de Acabados",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Reporte diario, Acabados, cronograma, actividad, arenado, pintado, Sobre qué, Planos y etapas, Subir reporte, Para el siguiente día, Gerencia, Recursos Humanos.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Reporta tu día **por tu cronograma, no por planos**",
+      "frases": ["Reporta el día de Acabados por las actividades de tu cronograma, no por planos."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Reportabas sobre planos que no usas", "El avance no seguía tu trabajo"],
+      "ahora": { "captura": "04-cronograma", "resalte": "lista", "puntos": ["Eliges tu actividad", "El avance sale de tu cronograma"] },
+      "frases": [
+        "Antes, Acabados reportaba sobre planos, aunque no trabaja por planos.",
+        "Ahora eliges la actividad de tu cronograma, y de ahí sale el avance."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre un nuevo reporte",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "nuevo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Reporte diario.",
+        "Toca Nuevo reporte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuenta qué pasó hoy",
+      "tomas": [
+        { "captura": "02-cabecera", "resalte": ["dia", "asunto"] },
+        { "captura": "02-cabecera", "resalte": "descripcion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Revisa el día y escribe el asunto.",
+        "Cuenta en breve qué se avanzó y qué falta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el código interno",
+      "tomas": [
+        { "captura": "03-codigo", "resalte": "codigo" },
+        { "captura": "03-codigo", "resalte": "opciones", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe el código interno de la unidad.",
+        "El sistema te dice cuántas actividades tienes para reportar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige la actividad de tu cronograma",
+      "tomas": [
+        { "captura": "04-cronograma", "resalte": "lista" },
+        { "captura": "04-cronograma", "resalte": "arenado", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En Sobre qué salen las actividades que armaste en Planos y etapas, con sus días.",
+        "Elige la que trabajaste hoy; por ejemplo, el arenado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el avance y tu gente",
+      "tomas": [
+        { "captura": "05-actividad", "resalte": "avance" },
+        { "captura": "06-gente", "resalte": ["persona", "horas"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Pon en cuánto va esa actividad.",
+        "Agrega a cada persona con sus horas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lo de mañana, y súbelo",
+      "tomas": [
+        { "captura": "07-siguiente", "resalte": "plan" },
+        { "captura": "07-siguiente", "resalte": "subir", "desdeFrase": 1 },
+        { "captura": "08-subido", "resalte": "trabajo", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Escribe qué hará tu gente el siguiente día.",
+        "Toca Subir reporte.",
+        "El reporte dice la actividad y su etapa, con su avance."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El avance sigue tu trabajo", "Tu cronograma toma sus fechas"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el avance de Acabados sale de lo que de verdad haces,",
+        "y cada actividad toma su fecha real de inicio y de fin con tus reportes.",
+        "El sistema te guía; tú decides qué reportar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Elige el código", "Elige tu actividad", "Pon avance, gente y mañana"],
+      "frases": [
+        "En resumen.",
+        "Uno: elige el código interno.",
+        "Dos: elige la actividad de tu cronograma.",
+        "Tres: pon el avance, tu gente y lo de mañana, y súbelo."
+      ]
+    }
+  ]
+}

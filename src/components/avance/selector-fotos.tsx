@@ -837,7 +837,9 @@ export function SelectorFotos({
 
       <p className="mt-1 text-xs text-texto-tenue">
         {comprimir
-          ? `${maximo ? `Hasta ${maximo} ${maximo === 1 ? 'foto' : 'fotos'}` : 'Varias a la vez desde la galería'}, en ${TIPOS_TEXTO}, de hasta ${MAXIMO_ORIGINAL_MB} MB cada una. Se achican en el teléfono antes de subir.`
+          ? maximo === 1
+            ? `Una foto, en ${TIPOS_TEXTO}, de hasta ${MAXIMO_ORIGINAL_MB} MB. Se achica en el teléfono antes de subir.`
+            : `${maximo ? `Hasta ${maximo} fotos` : 'Varias a la vez desde la galería'}, en ${TIPOS_TEXTO}, de hasta ${MAXIMO_ORIGINAL_MB} MB cada una. Se achican en el teléfono antes de subir.`
           : `${maximo === 1 ? 'Una foto' : 'Varias a la vez desde la galería'}. Hasta ${maximoMb} MB por foto, en ${TIPOS_TEXTO}.`}
       </p>
     </div>
