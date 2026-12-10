@@ -348,6 +348,16 @@ un `tomar` que lo envuelve antes de cada captura y lo suelta después; el `tapar
 del video tiene que incluir `[data-tapar]`. `dejar` son los importes que el
 video sí muestra, los mismos que declara en `montosInventados`.
 
+Si la tarea solo existe en el celular (activar los avisos), el video sigue
+siendo horizontal: `abrir({ telefono: true })` captura la pantalla de un
+Android de 390 × 844 y la pone, tal cual, dentro de un marco de teléfono al
+centro del lienzo del formato; los recuadros se llevan solos a su lugar.
+`alPreparar(contexto)` pone en el navegador lo que el banco no tiene (la
+aplicación instalada, el permiso, la suscripción) antes de abrir la página. Lo
+que el sistema del celular dibuja (la ventana del permiso) no se puede
+capturar: si el video lo muestra, es un dibujo del `capturar.mjs` y se dice así
+al entregarlo (`videos/como-activar-los-avisos-en-tu-celular`).
+
 **3. Todo lo demás, de una vez:**
 
 ```bash
