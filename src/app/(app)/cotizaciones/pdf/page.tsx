@@ -1,26 +1,29 @@
-import { Download, FileText, Hash, History, Hourglass, MessageSquareWarning, ReceiptText, RotateCcw, UserRoundX } from 'lucide-react'
+import { Archive, Download, Factory, FileText, Hash, History, Hourglass, MessageSquareWarning, ReceiptText, RotateCcw, UserRoundX } from 'lucide-react'
 import Link from 'next/link'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { AvisoTope } from '@/components/estructura/paginacion'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
+import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Recorrido } from '@/components/ui/recorrido'
 import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { etiquetaDeMime } from '@/lib/archivo-cotizacion'
-import { catalogosDeCotizacion, listarCotizacionesPdf, otsParaEnganchar, unidadesLibresYaFacturadas } from '@/lib/datos/cotizaciones-pdf'
+import { catalogosDeCotizacion, listarCotizacionesPdf, otsParaEnganchar, situacionDeCotizaciones, unidadesLibresYaFacturadas } from '@/lib/datos/cotizaciones-pdf'
 import { recorridoDeCotizaciones } from '@/lib/datos/recorrido'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
+import { aprobadaEsteMes, COBRO_DE_COTIZACION, ETIQUETA_DEL_FILTRO, describirProduccion, enFiltro, estaArchivada, faltaSuOt, leerFiltro, otSinCodigo } from '@/lib/dominio/cotizacion-filtros'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { estadoFacturaVenta } from '@/lib/dominio/finanzas'
 import { describirRecorridoDeLaCotizacion } from '@/lib/dominio/recorrido'
-import { diaLima, fecha as fmtFecha, hora, hoyLima, moneda as formatoMoneda } from '@/lib/format'
+import { fecha as fmtFecha, hora, hoyLima, moneda as formatoMoneda } from '@/lib/format'
 import { exigirPermiso, puede, puedeCorregirCotizacion, puedeQuitarCotizacion } from '@/lib/sesion'
 
 import { CancelarVenta, CargarCodigoYOt, CorregirCotizacion, EstadoDeLaOt, QuitarCotizacion, RevisarCotizacion } from './acciones-cotizacion'
+import { ArchivarCotizacion, DesarchivarCotizacion } from './archivar-cotizacion'
 import { AvisoDeOtRegistrada, EngancharOtRegistrada, EngancheEnLaTarjeta, EstadoDelEnganche } from './enganchar-ot'
 import { IrALaTarjetaDelAviso } from './ir-a-la-tarjeta-del-aviso'
 import { EstadoDeSubirCotizacion, SubirCotizacion } from './subir-cotizacion'
@@ -102,33 +105,12 @@ function conPuntoFinal(texto: string) {
   return /[.!?…]$/.test(t) ? t : `${t}.`
 }
 
-const FILTROS_ESTADO = ['POR_REVISAR', 'APROBADA_MES', 'APROBADA_SIN_OT', 'RECHAZADA', 'CON_OT', 'ANULADA'] as const
-type FiltroEstado = (typeof FILTROS_ESTADO)[number]
-
-// «Aprobadas del mes»: las que Gerencia aprobó desde el día 1 del mes en el
-// taller. Es la cifra «Aprobadas este mes» del Dashboard, y su enlace llega aquí.
-function aprobadaEsteMes(c: { estado: string | null; revisado_en: string | null }, mes: string) {
-  return c.estado === 'APROBADA' && !!c.revisado_en && diaLima(c.revisado_en).slice(0, 7) === mes
-}
-
-// Le falta alguna OT: la aprobada a la que Administración todavía no le cargó
-// todas sus unidades (una OT por unidad, migración 20261126760000).
-function faltaSuOt(c: { estado: string | null; ordenes_faltantes: number | null }) {
-  return c.estado === 'APROBADA' && (c.ordenes_faltantes ?? 0) > 0
-}
-
-// Una OT vigente cuya unidad se quedó sin código interno: no se factura, y
-// Administración se lo vuelve a dar con «Editar OT», no cargando otra OT.
-function otSinCodigo(c: { ordenes: { codigo_interno: string | null }[] }) {
-  return c.ordenes.some((o) => !o.codigo_interno)
-}
-
 // Lo que Administración tiene pendiente en la aprobada: alguna OT por cargar o
 // alguna OT a la que devolverle el código; va arriba para Administración. El
 // filtro «esperan OT» sigue siendo el de las OT por cargar (la misma cuenta del
 // menú), y la OT sin código no cuenta como «Con código y OT» (entrega 3).
-function esperaAdministracion(c: { estado: string | null; ordenes: { codigo_interno: string | null }[]; ordenes_faltantes: number | null }) {
-  return faltaSuOt(c) || (c.estado === 'APROBADA' && otSinCodigo(c))
+function esperaAdministracion(c: { estado: string | null; ordenes: { codigo_interno: string | null }[]; ordenes_faltantes: number | null; archivada_en: string | null }) {
+  return faltaSuOt(c) || (c.estado === 'APROBADA' && !estaArchivada(c) && otSinCodigo(c))
 }
 
 // La OT que fue su venta y pasó a otro comprador con «Editar OT»: esa unidad
@@ -141,30 +123,6 @@ function pasoAOtroComprador(salieron: (string | null)[] | null) {
   if (todas.length === 0) return null
   const cual = todas.length === 1 && todas[0] ? ` ${todas[0]}` : ''
   return `Su OT${cual} pasó a otro comprador: esta venta ya no lleva otra OT.`
-}
-
-function enFiltro(
-  c: { estado: string | null; ordenes: { codigo_interno: string | null }[]; ordenes_faltantes: number | null; revisado_en: string | null },
-  filtro: FiltroEstado | null,
-  mes: string,
-) {
-  switch (filtro) {
-    case 'POR_REVISAR':
-      return c.estado === 'POR_REVISAR'
-    case 'APROBADA_MES':
-      return aprobadaEsteMes(c, mes)
-    case 'APROBADA_SIN_OT':
-      return faltaSuOt(c)
-    case 'RECHAZADA':
-      return c.estado === 'RECHAZADA'
-    case 'CON_OT':
-      // Con todas sus OT: la que está a medio cargar sigue en las que esperan.
-      return c.ordenes.length > 0 && (c.ordenes_faltantes ?? 0) === 0 && !otSinCodigo(c)
-    case 'ANULADA':
-      return c.estado === 'ANULADA'
-    default:
-      return c.estado !== 'ANULADA'
-  }
 }
 
 export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<'/cotizaciones/pdf'>) {
@@ -191,19 +149,30 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
   const soloMias = puedeSubir && params.de === 'mias'
   const cotizaciones = soloMias ? todas.filter((c) => c.registrado_por === perfil.id) : todas
 
+  // Producción y cobro de cada una (observaciones de Administración, entrega 1):
+  // la línea de la tarjeta y los filtros «En producción» y «Por cobrar». Sin
+  // ella la lista sigue con todo lo demás, y la tarjeta lo dice en su lugar.
+  const situacion = await situacionDeCotizaciones(todas.flatMap((c) => (c.id ? [c.id] : []))).catch((e: unknown) => {
+    console.error('Cotización: no se pudo leer la producción y el cobro.', e)
+    return null
+  })
+  const situacionDe = (c: { id: string | null }) => (c.id && situacion?.get(c.id)) || null
+
   const mes = hoyLima().slice(0, 7)
-  const porRevisar = cotizaciones.filter((c) => c.estado === 'POR_REVISAR').length
+  const vigentes = cotizaciones.filter((c) => enFiltro(c, null, mes)).length
+  const porRevisar = cotizaciones.filter((c) => enFiltro(c, 'POR_REVISAR', mes)).length
   const delMes = cotizaciones.filter((c) => aprobadaEsteMes(c, mes)).length
   const sinOrden = cotizaciones.filter(faltaSuOt).length
-  const rechazadas = cotizaciones.filter((c) => c.estado === 'RECHAZADA').length
+  const rechazadas = cotizaciones.filter((c) => enFiltro(c, 'RECHAZADA', mes)).length
   const conOrden = cotizaciones.filter((c) => enFiltro(c, 'CON_OT', mes)).length
+  const enProduccion = cotizaciones.filter((c) => enFiltro(c, 'EN_PRODUCCION', mes, situacionDe(c))).length
+  const porCobrar = cotizaciones.filter((c) => enFiltro(c, 'POR_COBRAR', mes, situacionDe(c))).length
   const anuladas = cotizaciones.filter((c) => c.estado === 'ANULADA').length
+  const archivadas = cotizaciones.filter(estaArchivada).length
 
   // Los filtros y la búsqueda se resuelven en memoria: la lista ya viene entera
   // (hasta 200) y así los enlaces del Dashboard y de la campana caen en lo suyo.
-  const filtro = (FILTROS_ESTADO as readonly string[]).includes(String(params.estado))
-    ? (params.estado as FiltroEstado)
-    : null
+  const filtro = leerFiltro(params.estado)
   const palabras = palabrasDeBusqueda(typeof params.q === 'string' ? params.q : '')
   const buscada = (c: (typeof cotizaciones)[number]) => coincide(palabras, [c.numero, c.cliente, c.carroceria, c.codigo_interno, ...c.ordenes.map((o) => o.codigo_interno)])
   // Sin filtro, primero lo que quien mira puede mover: Gerencia ve arriba las
@@ -219,18 +188,28 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
   // como suya mientras esa persona siga con cuenta: la decide primero quien la
   // vendió. Si ya no tiene cuenta activa o cambió de puesto, la decide Gerencia y sí sube.
   const puedeCancelar = (c: (typeof cotizaciones)[number]) =>
-    cancelaComoAutor(c) || (revisa && c.estado === 'APROBADA' && c.reabierta_por_ot_anulada !== null && !c.facturada)
+    !estaArchivada(c) && (cancelaComoAutor(c) || (revisa && c.estado === 'APROBADA' && c.reabierta_por_ot_anulada !== null && !c.facturada))
+  // Archivar la que el cliente no compró (entrega 1; migración 20261210600000):
+  // quien la registró, Administración o Gerencia, mientras no tenga OT vigente
+  // ni factura. La base exige lo mismo.
+  const puedeArchivar = (c: (typeof cotizaciones)[number]) =>
+    !estaArchivada(c) && c.estado !== 'ANULADA' && c.ordenes.length === 0 && !c.facturada &&
+    (revisa || cargaOt || (puedeSubir && c.registrado_por === perfil.id))
+  const puedeDesarchivar = (c: (typeof cotizaciones)[number]) =>
+    estaArchivada(c) && (revisa || cargaOt || (puedeSubir && c.registrado_por === perfil.id))
   const cancelaPorQuienSeFue = (c: (typeof cotizaciones)[number]) =>
     revisa && c.estado === 'APROBADA' && c.reabierta_por_ot_anulada?.sin_quien_la_registro === true && !c.facturada
   // La que espera su decisión, aunque tenga una factura por anular antes: Inicio las cuenta todas.
   const esperaSuDecision = (c: (typeof cotizaciones)[number]) =>
     puedeSubir && c.estado === 'APROBADA' && c.reabierta_por_ot_anulada !== null && c.registrado_por === perfil.id
+  // La archivada ya no le toca a nadie: sale de lo pendiente (entrega 1).
   const meToca = (c: (typeof cotizaciones)[number]) =>
+    !estaArchivada(c) && (
     (revisa && c.estado === 'POR_REVISAR') ||
     (cargaOt && esperaAdministracion(c)) ||
     (puedeCorregirCotizacion(perfil, c) && !c.facturada) ||
     cancelaComoAutor(c) ||
-    cancelaPorQuienSeFue(c)
+    cancelaPorQuienSeFue(c))
   // La que Gerencia acaba de revisar se queda donde estaba, ya aprobada o
   // rechazada, también en «Por revisar»: si se iba al fondo, bajo el dedo
   // quedaba el «Aprobar» de otra y un segundo toque aprobaba la equivocada.
@@ -240,7 +219,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
     && ahora - new Date(c.revisado_en).getTime() < 15 * 60 * 1000
   const arriba = (c: (typeof cotizaciones)[number]) => meToca(c) || recienRevisada(c)
   const visibles = cotizaciones
-    .filter((c) => (enFiltro(c, filtro, mes) || (filtro === 'POR_REVISAR' && recienRevisada(c))) && buscada(c))
+    .filter((c) => (enFiltro(c, filtro, mes, situacionDe(c)) || (filtro === 'POR_REVISAR' && !estaArchivada(c) && recienRevisada(c))) && buscada(c))
     // Primero la venta que se reabrió y espera a quien la registró: «decide si sigue» (Inicio lleva aquí).
     .sort((a, b) => Number(esperaSuDecision(b)) - Number(esperaSuDecision(a)) || Number(arriba(b)) - Number(arriba(a)))
 
@@ -276,13 +255,20 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
   ])
 
   const opciones = [
-    { valor: null, etiqueta: `Vigentes (${cotizaciones.length - anuladas})` },
+    { valor: null, etiqueta: `Vigentes (${vigentes})` },
     { valor: 'POR_REVISAR', etiqueta: `Por revisar (${porRevisar})` },
     { valor: 'APROBADA_MES', etiqueta: `Aprobadas del mes (${delMes})` },
     { valor: 'APROBADA_SIN_OT', etiqueta: `Aprobadas que esperan OT (${sinOrden})` },
     { valor: 'RECHAZADA', etiqueta: `Rechazadas (${rechazadas})` },
     { valor: 'CON_OT', etiqueta: `Con código y OT (${conOrden})` },
+    ...(situacion
+      ? [
+          { valor: 'EN_PRODUCCION', etiqueta: `En producción (${enProduccion})` },
+          { valor: 'POR_COBRAR', etiqueta: `Por cobrar (${porCobrar})` },
+        ]
+      : []),
     { valor: 'ANULADA', etiqueta: `Anuladas (${anuladas})` },
+    { valor: 'ARCHIVADA', etiqueta: `Archivadas (${archivadas})` },
   ]
 
   return (
@@ -334,6 +320,24 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
               className="mb-5"
             />
           )}
+          {/* El reporte trae lo mismo que la lista con su filtro, del periodo que se elija (entrega 1). */}
+          <div className="mb-5">
+            <ReportePorPeriodo
+              ruta="/cotizaciones/pdf/reporte"
+              hoy={hoyLima()}
+              que="las cotizaciones registradas"
+              filtros={{
+                ...(filtro ? { estado: filtro } : {}),
+                ...(palabras.length > 0 && typeof params.q === 'string' ? { q: params.q } : {}),
+                ...(soloMias ? { de: 'mias' } : {}),
+              }}
+              detalle={[
+                `con el filtro «${ETIQUETA_DEL_FILTRO[filtro ?? 'VIGENTES']}»`,
+                palabras.length > 0 && typeof params.q === 'string' ? `la búsqueda «${params.q.trim()}»` : null,
+                soloMias ? 'solo las que subiste' : null,
+              ].filter(Boolean).join(', ')}
+            />
+          </div>
         </>
       )}
 
@@ -383,10 +387,15 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
           <IrALaTarjetaDelAviso />
           {visibles.map((c) => {
             const estado = ESTADOS[c.estado ?? ''] ?? { etiqueta: c.estado ?? '—', tono: 'neutro' as const }
-            const quitable = puedeQuitarCotizacion(perfil, c)
+            // La archivada no se revisa, ni se corrige, ni se quita: primero se desarchiva (la base lo impide).
+            const archivada = estaArchivada(c)
+            const sit = situacionDe(c)
+            const produccion = describirProduccion(sit)
+            const cobro = sit && sit.facturas > 0 ? COBRO_DE_COTIZACION[sit.estadoCobro] : null
+            const quitable = !archivada && puedeQuitarCotizacion(perfil, c)
             // La facturada ya no se corrige (la base lo impide): sin el botón,
             // y con la razón a la vista para quien lo habría tenido.
-            const corregiria = puedeCorregirCotizacion(perfil, c)
+            const corregiria = !archivada && puedeCorregirCotizacion(perfil, c)
             const corrige = corregiria && !c.facturada
             const version = c.version ?? 1
             const versionAnterior = c.versiones[0]
@@ -409,7 +418,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
             const pasada = c.ordenes.length === 0 && !varias ? pasoAOtroComprador(c.ordenes_a_otro_comprador) : null
             // La venta que se reabrió: su OT pasó a otro comprador y allí se anuló. Espera su OT
             // hasta que la cancele quien la registró (StudioGRCI, 2026-11-26; migración 20261126988000).
-            const reabierta = c.estado === 'APROBADA' ? c.reabierta_por_ot_anulada : null
+            const reabierta = c.estado === 'APROBADA' && !archivada ? c.reabierta_por_ot_anulada : null
             const esMia = c.registrado_por === perfil.id
             const cancela = puedeCancelar(c)
             // Sus OT y, en la de varias, las unidades que pasaron, por número de unidad.
@@ -428,6 +437,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-base font-semibold text-texto">{c.numero}</span>
                         <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
+                        {archivada && <Insignia tono="neutro">Archivada</Insignia>}
                         {pasada && <Insignia tono="neutro">Pasó a otro comprador</Insignia>}
                         {version > 1 && (
                           <span className="text-xs font-medium text-texto-suave">versión {version}</span>
@@ -461,6 +471,19 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                       </p>
                     )}
 
+                    {archivada && (
+                      <p className="flex items-start gap-1.5 rounded-[var(--radius-base)] bg-neutro-suave px-2.5 py-2 text-sm text-texto" data-archivada>
+                        <Archive aria-hidden className="mt-0.5 size-4 shrink-0 text-texto-suave" />
+                        <span>
+                          <span className="font-medium">
+                            Archivada por {c.archivada_por_nombre ?? 'otra cuenta'}
+                            {c.archivada_en ? ` el ${fmtFecha(c.archivada_en)}` : ''}:
+                          </span>{' '}
+                          {c.motivo_archivo ? conPuntoFinal(c.motivo_archivo) : ''} Ya no espera nada; se conserva tal cual, con su número y su archivo.
+                        </span>
+                      </p>
+                    )}
+
                     <p className="text-sm text-texto">
                       {c.cliente ?? 'Cliente reservado'}
                       {c.carroceria && <span className="text-texto-suave"> · {c.carroceria}</span>}
@@ -482,7 +505,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                       <p role="alert" className="text-sm text-aviso">No se pudo abrir el archivo de esta cotización. Recarga la página; si continúa, avisa al administrador.</p>
                     )}
 
-                    {c.estado === 'POR_REVISAR' && versionAnterior && (
+                    {c.estado === 'POR_REVISAR' && !archivada && versionAnterior && (
                       <p className="flex items-start gap-1.5 rounded-[var(--radius-base)] bg-aviso-suave px-2.5 py-1.5 text-xs text-aviso">
                         <History aria-hidden className="mt-0.5 size-3.5 shrink-0" />
                         <span>
@@ -497,6 +520,26 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                         Aprobada por {c.revisado_por_nombre ?? 'Gerencia'}
                         {c.revisado_en ? ` el ${fmtFecha(c.revisado_en)}` : ''}
                       </p>
+                    )}
+
+                    {(produccion || cobro) && (
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-texto-suave" data-produccion-y-cobro>
+                        {produccion && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Factory aria-hidden className="size-3.5" />
+                            {produccion}
+                          </span>
+                        )}
+                        {cobro && sit && (
+                          <Insignia tono={cobro.tono}>
+                            {cobro.etiqueta}
+                            {sit.estadoCobro === 'POR_COBRAR' && sit.porCobrar !== null && sit.moneda ? ` · falta ${formatoMoneda(sit.porCobrar, sit.moneda)}` : ''}
+                          </Insignia>
+                        )}
+                      </p>
+                    )}
+                    {!situacion && c.estado === 'APROBADA' && !archivada && (
+                      <p className="text-xs text-texto-suave" data-produccion-y-cobro-sin-leer>No se pudo leer la producción y el cobro: recarga la página.</p>
                     )}
 
                     {c.facturas.length > 0 && (
@@ -653,7 +696,8 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                     )}
                     {/* Para consultar, justo encima de las acciones: quién hizo cada paso, quién la tiene ahora y hace cuántos días. */}
                     <Recorrido
-                      pasos={recorridos ? describirRecorridoDeLaCotizacion((c.id && recorridos.get(c.id)) || []) : null}
+                      // La archivada ya no espera a nadie: solo lo hecho, sin «la tiene ahora».
+                      pasos={recorridos ? describirRecorridoDeLaCotizacion(((c.id && recorridos.get(c.id)) || []).filter((p) => !archivada || p.situacion === 'HECHO')) : null}
                       className="rounded-[var(--radius-base)] border border-borde"
                       relleno="px-2.5"
                       femenino
@@ -668,9 +712,9 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                         </p>
                       ))}
 
-                    {(revisa && c.estado === 'POR_REVISAR' || cargaOt && sinCodigo(c) || (editaOt && otsSinCodigo.some((o) => o.id)) || corrige || quitable || cancela) && (
+                    {(revisa && c.estado === 'POR_REVISAR' && !archivada || cargaOt && sinCodigo(c) || (editaOt && otsSinCodigo.some((o) => o.id)) || corrige || quitable || cancela || puedeArchivar(c) || puedeDesarchivar(c)) && (
                       <div className="flex flex-wrap items-center gap-2">
-                        {revisa && c.estado === 'POR_REVISAR' && c.id && (
+                        {revisa && c.estado === 'POR_REVISAR' && !archivada && c.id && (
                           <RevisarCotizacion id={c.id} conOrden={c.ordenes.length > 0} />
                         )}
                         {cargaOt && sinCodigo(c) && c.id && (
@@ -715,6 +759,8 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                         )}
                         {!c.orden_id && quitable && c.id && <QuitarCotizacion id={c.id} numero={c.numero ?? ''} />}
                         {cancela && c.id && <CancelarVenta id={c.id} numero={c.numero ?? ''} />}
+                        {puedeDesarchivar(c) && c.id && <DesarchivarCotizacion id={c.id} numero={c.numero ?? ''} />}
+                        {puedeArchivar(c) && c.id && <ArchivarCotizacion id={c.id} numero={c.numero ?? ''} />}
                       </div>
                     )}
                   </TarjetaCuerpo>

@@ -107,7 +107,7 @@ export async function listarCotizacionesPdf(limite = 200): Promise<CotizacionPdf
   const { data, error } = await supabase
     .from('v_cotizaciones_pdf')
     .select(
-      'id, numero, estado, observacion, cliente_id, cliente, tipo_carroceria_id, carroceria, nombre_archivo, ruta_storage, tamano_bytes, creado_en, registrado_por, registrado_por_nombre, revisado_en, revisado_por_nombre, orden_id, orden_numero, orden_estado, tuvo_orden, version, mime_type, archivo_subido_en, monto_venta, moneda, codigo_interno, cantidad_unidades, ordenes, ordenes_vigentes, ordenes_faltantes, ordenes_a_otro_comprador, unidades_a_otro_comprador, reabierta_por_ot_anulada',
+      'id, numero, estado, observacion, cliente_id, cliente, tipo_carroceria_id, carroceria, nombre_archivo, ruta_storage, tamano_bytes, creado_en, registrado_por, registrado_por_nombre, revisado_en, revisado_por_nombre, orden_id, orden_numero, orden_estado, tuvo_orden, version, mime_type, archivo_subido_en, monto_venta, moneda, codigo_interno, cantidad_unidades, ordenes, ordenes_vigentes, ordenes_faltantes, ordenes_a_otro_comprador, unidades_a_otro_comprador, reabierta_por_ot_anulada, archivada_en, archivada_por_nombre, motivo_archivo',
     )
     .order('creado_en', { ascending: false })
     .limit(limite)
@@ -333,4 +333,87 @@ export async function otsParaEnganchar(ids: string[]): Promise<Map<string, OtPar
     ])
   }
   return mapa
+}
+
+/**
+ * Producción y cobro de cada cotización (observaciones de Administración,
+ * entrega 1; migración 20261210600000): cuántas de sus OT siguen en producción
+ * y cuántas se entregaron, y si está por facturar, por cobrar o cobrada. Los
+ * montos llegan solo a quien lee los cobros, a Gerencia y a Administración; a
+ * los demás, vacíos.
+ */
+export type SituacionDeCotizacion = {
+  enProduccion: number
+  entregadas: number
+  estadoCobro: 'SIN_FACTURA' | 'POR_COBRAR' | 'COBRADA'
+  facturas: number
+  moneda: 'PEN' | 'USD' | null
+  facturado: number | null
+  cobrado: number | null
+  porCobrar: number | null
+}
+
+export async function situacionDeCotizaciones(ids: string[]): Promise<Map<string, SituacionDeCotizacion>> {
+  const mapa = new Map<string, SituacionDeCotizacion>()
+  const unicos = [...new Set(ids)]
+  if (unicos.length === 0) return mapa
+  const supabase = await createClient()
+  // La base atiende hasta 500 a la vez.
+  for (let i = 0; i < unicos.length; i += 500) {
+    const { data, error } = await supabase.rpc('situacion_de_cotizaciones', { p_ids: unicos.slice(i, i + 500) })
+    if (error) throw new Error(`No se pudo leer la producción y el cobro de las cotizaciones: ${error.message}`)
+    for (const f of data ?? []) {
+      if (!f.cotizacion) continue
+      mapa.set(f.cotizacion, {
+        enProduccion: Number(f.en_produccion ?? 0),
+        entregadas: Number(f.entregadas ?? 0),
+        estadoCobro: f.estado_cobro === 'POR_COBRAR' || f.estado_cobro === 'COBRADA' ? f.estado_cobro : 'SIN_FACTURA',
+        facturas: Number(f.facturas ?? 0),
+        moneda: f.moneda === 'USD' || f.moneda === 'PEN' ? f.moneda : null,
+        facturado: f.facturado === null ? null : Number(f.facturado),
+        cobrado: f.cobrado === null ? null : Number(f.cobrado),
+        porCobrar: f.por_cobrar === null ? null : Number(f.por_cobrar),
+      })
+    }
+  }
+  return mapa
+}
+
+/** Una cotización como sale en el reporte por periodo. */
+export type CotizacionDeReporte = Pick<
+  Vistas<'v_cotizaciones_pdf'>,
+  'id' | 'numero' | 'estado' | 'cliente' | 'cliente_id' | 'carroceria' | 'creado_en' | 'registrado_por' | 'registrado_por_nombre' | 'revisado_en' |
+  'revisado_por_nombre' | 'monto_venta' | 'moneda' | 'cantidad_unidades' | 'ordenes_vigentes' | 'ordenes_faltantes' | 'codigo_interno' |
+  'archivada_en' | 'archivada_por_nombre' | 'motivo_archivo' | 'observacion'
+> & { ordenes: OrdenDeCotizacion[] }
+
+/**
+ * Las cotizaciones registradas en un periodo, para el reporte en Excel o PDF
+ * (observaciones de Administración, entrega 1): por fecha de registro, la más
+ * antigua primero, hasta 2000. El RLS decide cuáles ve quien lo pide, como en
+ * la lista.
+ */
+export async function cotizacionesDelPeriodo(desde: string, hasta: string): Promise<{ filas: CotizacionDeReporte[]; tope: boolean }> {
+  const TOPE = 2000
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('v_cotizaciones_pdf')
+    .select(
+      'id, numero, estado, cliente, cliente_id, carroceria, creado_en, registrado_por, registrado_por_nombre, revisado_en, revisado_por_nombre, monto_venta, moneda, cantidad_unidades, ordenes, ordenes_vigentes, ordenes_faltantes, codigo_interno, archivada_en, archivada_por_nombre, motivo_archivo, observacion',
+    )
+    .gte('creado_en', desde)
+    .lt('creado_en', hasta)
+    .order('creado_en', { ascending: true })
+    .limit(TOPE + 1)
+  if (error) throw new Error(`No se pudieron leer las cotizaciones del periodo: ${error.message}`)
+  const filas = (data ?? []) as Vistas<'v_cotizaciones_pdf'>[]
+  const clientes = await clientesReservados(filas)
+  return {
+    tope: filas.length > TOPE,
+    filas: filas.slice(0, TOPE).map((f) => ({
+      ...f,
+      cliente: f.cliente ?? (f.id && clientes.get(f.id)) ?? null,
+      ordenes: Array.isArray(f.ordenes) ? (f.ordenes as OrdenDeCotizacion[]) : [],
+    })),
+  }
 }

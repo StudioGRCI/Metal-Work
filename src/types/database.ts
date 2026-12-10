@@ -2468,6 +2468,9 @@ export type Database = {
           anulado_en: string | null
           motivo_correccion: string | null
           cantidad_unidades: number
+          archivada_en: string | null
+          archivada_por: string | null
+          motivo_archivo: string | null
         }
         Insert: {
           id?: string
@@ -2494,6 +2497,9 @@ export type Database = {
           anulado_en?: string | null
           motivo_correccion?: string | null
           cantidad_unidades?: number
+          archivada_en?: string | null
+          archivada_por?: string | null
+          motivo_archivo?: string | null
         }
         Update: {
           id?: string
@@ -2520,11 +2526,21 @@ export type Database = {
           anulado_en?: string | null
           motivo_correccion?: string | null
           cantidad_unidades?: number
+          archivada_en?: string | null
+          archivada_por?: string | null
+          motivo_archivo?: string | null
         }
         Relationships: [
           {
             foreignKeyName: "cotizaciones_pdf_anulado_por_fkey"
             columns: ["anulado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cotizaciones_pdf_archivada_por_fkey"
+            columns: ["archivada_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -14550,6 +14566,9 @@ export type Database = {
           ordenes_a_otro_comprador: string[] | null
           unidades_a_otro_comprador: Json | null
           reabierta_por_ot_anulada: Json | null
+          archivada_en: string | null
+          archivada_por_nombre: string | null
+          motivo_archivo: string | null
         }
         Relationships: []
       }
@@ -15540,6 +15559,13 @@ export type Database = {
       aprobar_orden_servicio: {
         Args: {
           p_id: string | null
+        }
+        Returns: string
+      }
+      archivar_cotizacion: {
+        Args: {
+          p_cotizacion: string | null
+          p_motivo: string | null
         }
         Returns: string
       }
@@ -18076,6 +18102,12 @@ export type Database = {
         Args: {
           p_devolucion: string | null
           p_motivo: string | null
+        }
+        Returns: string
+      }
+      desarchivar_cotizacion: {
+        Args: {
+          p_cotizacion: string | null
         }
         Returns: string
       }
@@ -22945,6 +22977,22 @@ export type Database = {
           p_sede?: string | null
         }
         Returns: string
+      }
+      situacion_de_cotizaciones: {
+        Args: {
+          p_ids: string[] | null
+        }
+        Returns: {
+          cotizacion: string | null
+          en_produccion: number | null
+          entregadas: number | null
+          estado_cobro: string | null
+          facturas: number | null
+          moneda: string | null
+          facturado: number | null
+          cobrado: number | null
+          por_cobrar: number | null
+        }[]
       }
       situacion_de_facturas_anexadas: {
         Args: {

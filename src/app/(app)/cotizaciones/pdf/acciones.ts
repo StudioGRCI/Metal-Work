@@ -574,3 +574,56 @@ async function anotarIgv(
   const { error } = await supabase.rpc('confirmar_igv_cotizacion', { p_cotizacion: cotizacion, p_incluye_igv: incluye === 'si' })
   return error ? ' No se pudo anotar si incluye IGV: confírmalo luego en el expediente de la OT.' : ''
 }
+
+const esquemaArchivar = z.object({
+  id: z.guid(),
+  motivo: z.string().trim().min(10, 'Cuenta por qué se archiva, en al menos 10 caracteres.').max(500, 'El motivo no pasa de 500 caracteres.'),
+})
+
+/**
+ * Archivar la cotización que el cliente no compró (observaciones de
+ * Administración, entrega 1; migración 20261210600000): sale de lo pendiente y
+ * se conserva tal cual, con quién, cuándo y por qué. No se borra ni se anula.
+ * La archivan quien la registró, Administración o Gerencia: los mismos tres
+ * permisos que acepta `fn_cotizacion_pdf_archivo` (quien la registró, con
+ * `cotizaciones.crear`; la base mira además que sea suya).
+ */
+export async function archivarCotizacion(_previo: unknown, datos: FormData): Promise<ResultadoAccion<{ yaEstaba: boolean }>> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'cotizaciones.crear') && !puede(perfil, 'cotizaciones.revisar') && !puede(perfil, 'ordenes.crear')) {
+    return { ok: false, error: 'La cotización la archivan quien la registró, Administración o Gerencia.' }
+  }
+  const analisis = esquemaArchivar.safeParse(Object.fromEntries(datos))
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'No se pudo identificar la cotización.' }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('archivar_cotizacion', { p_cotizacion: analisis.data.id, p_motivo: analisis.data.motivo })
+  if (error) {
+    const texto = mensajeDeError(error)
+    // El reenvío con otro motivo, cuando la respuesta del primero se perdió: ya
+    // quedó archivada con el primero. La pantalla lo dice y va a su tarjeta.
+    if (!texto.includes('la primera vez que lo enviaste')) return { ok: false, error: texto }
+    revalidatePath('/cotizaciones/pdf')
+    return { ok: true, datos: { yaEstaba: true } }
+  }
+  revalidatePath('/cotizaciones/pdf')
+  return { ok: true, mensaje: 'Cotización archivada: sale de lo pendiente y se conserva tal cual.', datos: { yaEstaba: false } }
+}
+
+const esquemaDesarchivar = z.object({ id: z.guid() })
+
+/** Devuelve la cotización archivada a la lista, donde estaba (migración 20261210600000). */
+export async function desarchivarCotizacion(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'cotizaciones.crear') && !puede(perfil, 'cotizaciones.revisar') && !puede(perfil, 'ordenes.crear')) {
+    return { ok: false, error: 'La cotización la desarchivan quien la registró, Administración o Gerencia.' }
+  }
+  const analisis = esquemaDesarchivar.safeParse(Object.fromEntries(datos))
+  if (!analisis.success) return { ok: false, error: 'No se pudo identificar la cotización.' }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('desarchivar_cotizacion', { p_cotizacion: analisis.data.id })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  revalidatePath('/cotizaciones/pdf')
+  return { ok: true, mensaje: 'Cotización devuelta a la lista.' }
+}
