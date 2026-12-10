@@ -18,8 +18,8 @@
 begin;
 
 select id as sede_id from public.sedes order by nombre limit 1 \gset
-select test.crear_usuario('QA554', 'Almacén', 'qa-554-alm@demo.pe', 'ALMACEN', :'sede_id') as alm_id \gset
-select test.crear_usuario('QA554', 'Logística', 'qa-554-log@demo.pe', 'LOGISTICA', :'sede_id') as log_id \gset
+select test.crear_usuario('QA554', 'Almacén', 'qa-554-alm@demo.pe', 'ALMACENERO', :'sede_id') as alm_id \gset
+select test.crear_usuario('QA554', 'Logística', 'qa-554-log@demo.pe', 'COMPRADOR', :'sede_id') as log_id \gset
 select set_config('prueba.alm', :'alm_id', true);
 select set_config('prueba.log', :'log_id', true);
 
@@ -148,19 +148,24 @@ select test.debe_fallar($$select public.probar_aviso_en_el_celular()$$,
   'Sin celular activado no hay prueba.', 'Primero activa los avisos');
 reset role;
 
+delete from net.llamadas;
 select test.como_usuario(:'log_id');
 set local role authenticated;
+select set_config('prueba.aviso_prueba', public.probar_aviso_en_el_celular()::text, true);
 do $$
-declare v_id uuid;
 begin
-  delete from net.llamadas;
-  v_id := public.probar_aviso_en_el_celular();
-  perform test.afirmar((select usuario_id from public.notificaciones where id = v_id) = current_setting('prueba.log')::uuid,
+  perform test.afirmar((select usuario_id from public.notificaciones where id = current_setting('prueba.aviso_prueba')::uuid) = current_setting('prueba.log')::uuid,
     'La prueba le llega a quien la pidió, en su campana.');
-  perform test.afirmar((select count(*) from net.llamadas where body->>'notificacion' = v_id::text) = 1,
+end;
+$$;
+reset role;
+do $$
+begin
+  perform test.afirmar((select count(*) from net.llamadas where body->>'notificacion' = current_setting('prueba.aviso_prueba')) = 1,
     'La prueba sale a su celular.');
 end;
 $$;
+set local role authenticated;
 select test.debe_fallar($$select public.probar_aviso_en_el_celular()$$,
   'Una segunda prueba dentro del minuto no sale.', 'menos de un minuto');
 do $$
