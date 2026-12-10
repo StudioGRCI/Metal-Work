@@ -25,7 +25,6 @@ import {
   nombreDelAparato,
   valorDeLaGalleta,
 } from '@/lib/dominio/avisos-celular'
-import { anotarLeidoAqui } from '@/components/estructura/use-avisos'
 import {
   anotarQueHuboUnDespliegue,
   anotarQuePidioIr,
@@ -645,13 +644,13 @@ export function AbrirAvisoDelCelular({ usuario }: { usuario: string }) {
     }
     try {
       const leido = await marcarAvisoLeido(m.id, laCompilacionDeLaPestana())
-      if (leido.ok && leido.datos?.otroDespliegue) {
-        anotarQueHuboUnDespliegue()
-        anotarLeidoAqui(m.id)
-      }
+      // Desde otro despliegue no se pinta leído aquí: el aviso recién llegado no
+      // está en el número pintado, y restarlo dejaría la campana con uno menos.
+      if (leido.ok && leido.datos?.otroDespliegue) anotarQueHuboUnDespliegue()
     } catch (e) {
-      // Desde una pestaña de antes del último despliegue la anota como vieja; lo demás no detiene la ida.
-      esDeLaVersionAnterior(e)
+      // Desde una pestaña de antes del último despliegue la anota como vieja y
+      // lo dice arriba (aquí no hay aviso propio); lo demás no detiene la ida.
+      esDeLaVersionAnterior(e, { sinAvisoPropio: true })
     }
     navegarSiEsDeLaPestana(router, destinoAviso(m.ruta ?? null, m.origen ?? null) ?? '/avisos', desde)
   })

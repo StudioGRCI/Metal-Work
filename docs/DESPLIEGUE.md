@@ -180,33 +180,40 @@ ningún chat ni documento (lo pidió StudioGRCI el 2026-12-09).
    otro par (`npx web-push generate-vapid-keys`), y entonces se cambia también la
    pública del código: si no coinciden, la prueba dice «rechazó las claves del
    sistema (403)».
-2. **La clave entre la base y la función, la función y el Vault**, en una sola
-   terminal: la clave nace en una variable, va a los dos lados sin salir en
-   pantalla y se borra al final. Lo corre quien despliega, después de aplicar
-   la migración (el Vault y pg_net ya están en Supabase). `REF` es el id del
+2. **La clave entre la base y la función, la función y el Vault**, de una sola
+   vez: la clave nace en una variable, va a los dos lados sin salir en pantalla
+   y se borra al final. Lo corre quien despliega, después de aplicar la
+   migración (el Vault y pg_net ya están en Supabase). `REF` es el id del
    proyecto y `SUPABASE_ACCESS_TOKEN`, el token personal de la cuenta de
-   Supabase, que ya está en el entorno de quien despliega.
+   Supabase, que ya está en el entorno de quien despliega. Todo va en un
+   subshell que se detiene en el primer fallo, y el Vault se actualiza si ya
+   tenía la clave: correrlo otra vez deja la misma clave en los dos lados.
 
    ```bash
-   REF=<id del proyecto>
-   CLAVE=$(openssl rand -base64 32)   # solo letras, números, + / =: entra tal cual entre comillas simples
-   supabase secrets set --project-ref "$REF" AVISOS_SECRETO="$CLAVE"
-   supabase functions deploy avisos-al-celular --project-ref "$REF" --no-verify-jwt
-   printf '{"query":"select vault.create_secret(%s, %s); select vault.create_secret(%s, %s);"}' \
-     "'$CLAVE'" "'avisos_celular_secreto'" \
-     "'https://$REF.supabase.co/functions/v1/avisos-al-celular'" "'avisos_celular_url'" |
-     curl -sS -o /dev/null -w '%{http_code}\n' -X POST \
-       "https://api.supabase.com/v1/projects/$REF/database/query" \
-       -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' \
-       --data-binary @-
-   unset CLAVE
+   (
+     set -euo pipefail
+     REF=<id del proyecto>
+     CLAVE=$(openssl rand -base64 32)   # solo letras, números, + / =: entra tal cual entre comillas simples
+     URL="https://$REF.supabase.co/functions/v1/avisos-al-celular"
+     npx supabase functions deploy avisos-al-celular --project-ref "$REF" --no-verify-jwt
+     npx supabase secrets set --project-ref "$REF" AVISOS_SECRETO="$CLAVE" > /dev/null
+     PONER="do \$\$ declare v uuid; begin select id into v from vault.secrets where name = '%s'; if v is null then perform vault.create_secret('%s', '%s'); else perform vault.update_secret(v, '%s'); end if; end \$\$;"
+     printf "{\"query\":\"$PONER $PONER\"}" \
+       avisos_celular_secreto "$CLAVE" avisos_celular_secreto "$CLAVE" \
+       avisos_celular_url "$URL" avisos_celular_url "$URL" |
+       curl -sS --fail-with-body -o /dev/null -X POST \
+         "https://api.supabase.com/v1/projects/$REF/database/query" \
+         -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' \
+         --data-binary @-
+     unset CLAVE
+     echo 'Función, secreto y Vault puestos.'
+   )
    ```
 
    La función va sin verificación de JWT porque la llama la base con su propia
-   clave (`supabase/config.toml` ya lo dice, y la bandera lo repite). Si el
-   Vault ya tenía esos nombres (un segundo despliegue), `create_secret` los
-   rechaza: se cambian con `vault.update_secret(id, …)`, buscando el `id` en
-   `vault.secrets` por su `name`, con la misma receta.
+   clave (`supabase/config.toml` ya lo dice, y la bandera lo repite). Si algo
+   falla a medias, se corre entero otra vez: la clave nueva reemplaza a la
+   anterior en los dos lados.
 3. **Comprobar en la base**, sin ver la clave:
    `select name from vault.secrets where name like 'avisos_celular_%'` da las dos,
    y `select public.envio_al_celular_configurado()` da `true`.

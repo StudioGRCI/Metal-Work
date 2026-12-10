@@ -35,8 +35,10 @@
 --      para ver que le llega a ESTE celular. Si el envío no está configurado lo
 --      dice, en vez de dar por mandado lo que no sale. Uno por minuto.
 --
--- No borra datos. Sin DROP: el disparador va con `create or replace trigger` y
--- la política dentro de un `do`. Volver a correrla deja lo mismo.
+-- No borra datos. El único DROP es el de la prueba sin aparato de una versión
+-- anterior de esta migración, que solo tuvieron las bases de prueba; el
+-- disparador va con `create or replace trigger` y la política dentro de un
+-- `do`. Volver a correrla deja lo mismo.
 -- =============================================================================
 
 -- 0. pg_net: el envío sale de la base sin esperar la respuesta ------------------------------------
@@ -73,10 +75,24 @@ create table if not exists public.aparatos_de_avisos (
 );
 
 -- Una base que ya tenía la tabla de una versión anterior de esta migración
--- (las de prueba) no recibe la columna por el `create table if not exists`, y
--- `guardar_aparato_de_avisos` la nombra: sin esto, «Activar» caería.
+-- (las de prueba; producción no la recibió) no toma lo nuevo por el `create
+-- table if not exists`, y las funciones de abajo lo nombran: sin esto,
+-- «Activar» y la función que envía caerían.
 alter table public.aparatos_de_avisos
-  add column if not exists activado_en timestamptz not null default now();
+  add column if not exists activado_en timestamptz not null default now(),
+  add column if not exists ultimo_intento_en timestamptz;
+do $$
+begin
+  if not exists (select 1 from pg_constraint
+                  where conrelid = 'public.aparatos_de_avisos'::regclass and contype = 'c'
+                    and pg_get_constraintdef(oid) like '%length(ultimo_error)%') then
+    alter table public.aparatos_de_avisos
+      add constraint aparatos_de_avisos_ultimo_error_check check (length(ultimo_error) <= 200) not valid;
+  end if;
+end;
+$$;
+-- La prueba de la versión anterior no pedía el aparato: probaba cualquiera de la cuenta.
+drop function if exists public.probar_aviso_en_el_celular();
 
 comment on table public.aparatos_de_avisos is
   'Los celulares y computadoras donde cada persona activó los avisos. Los escriben las funciones de la migración 20261209100000 y la función avisos-al-celular.';
