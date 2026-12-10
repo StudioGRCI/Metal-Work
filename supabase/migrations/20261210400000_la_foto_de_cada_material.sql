@@ -3,7 +3,8 @@
 -- Al revisar el inventario por familia, StudioGRCI preguntó «si se ven los
 -- productos con imagen» y eligió hacerlo «como entrega aparte». Con la foto,
 -- quien busca una llanta, un perno o un galón de pintura lo reconoce sin leer
--- el código, y quien recibe la lista compartida sabe de qué se habla.
+-- el código. El PDF y el Excel de una familia todavía van sin foto: sería otra
+-- entrega.
 --
 -- `materiales.imagen_url` existe desde la migración 004 y nadie la llenó: era
 -- para un enlace, y el archivo va en Storage privado, cuyo enlace vence. Se deja
@@ -77,6 +78,7 @@ create or replace function public.fn_material_foto_guardia()
 returns trigger language plpgsql set search_path to 'public' as $$
 begin
   if tg_op = 'UPDATE' and old.quitada_en is null and new.quitada_en is not null
+     and new.quitada_por is not null
      and new.id = old.id and new.material_id = old.material_id and new.ruta = old.ruta
      and new.mime_type = old.mime_type and new.tamano_bytes = old.tamano_bytes
      and new.subida_por is not distinct from old.subida_por and new.subida_en = old.subida_en

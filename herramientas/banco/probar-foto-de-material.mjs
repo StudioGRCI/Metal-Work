@@ -262,6 +262,27 @@ const imagenCargada = (loc) => loc.evaluate((img) => img.complete && img.natural
   comprobar(errores.length === 0, `sin errores en la consola de Gerencia${errores.length ? `: ${errores.join(' | ')}` : ''}`)
   await contexto.close()
 }
+// Si las fotos no se pueden leer, la pantalla lo dice: no da a todo por «Sin
+// foto» ni ofrece la cámara sobre fotos que sí existen. Se simula quitándole la
+// lectura de la tabla a la sesión, y se devuelve pase lo que pase.
+{
+  await consulta('revoke select on public.material_fotos from authenticated')
+  try {
+    const { pagina, contexto } = await entrar('almacen.local@metalwork.test')
+    await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}&ver=sin-foto`, { waitUntil: 'networkidle' })
+    const aviso = pagina.locator('[data-sin-fotos]')
+    comprobar((await aviso.count()) === 1 && (await aviso.innerText()).includes('No se pudieron leer las fotos'),
+      'sin poder leer las fotos, Almacén ve el aviso')
+    comprobar((await pagina.locator('[data-foto-material]').count()) === 0, 'y ningún cuadro de foto, ni la cámara')
+    comprobar((await pagina.locator('tbody tr').count()) > 1, `y la lista entera, sin filtrar por «Sin foto» (${await pagina.locator('tbody tr').count()} filas)`)
+    comprobar(!(await pagina.getByText(/Sin foto \(/).count()), 'la opción «Sin foto» no se ofrece')
+    await contexto.close()
+  } finally {
+    await consulta('grant select on public.material_fotos to authenticated')
+  }
+  const [{ ve }] = await consulta(`select has_table_privilege('authenticated', 'public.material_fotos', 'select') ve`)
+  comprobar(ve, 'la lectura de las fotos quedó devuelta')
+}
 {
   const { pagina, contexto } = await entrar('sup.prd.local@metalwork.test')
   await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
