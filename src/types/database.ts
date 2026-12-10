@@ -5096,6 +5096,7 @@ export type Database = {
           revision_almacen_pendiente: boolean
           revisado_por: string | null
           revisado_en: string | null
+          subfamilia_id: string | null
         }
         Insert: {
           id?: string
@@ -5125,6 +5126,7 @@ export type Database = {
           revision_almacen_pendiente?: boolean
           revisado_por?: string | null
           revisado_en?: string | null
+          subfamilia_id?: string | null
         }
         Update: {
           id?: string
@@ -5154,6 +5156,7 @@ export type Database = {
           revision_almacen_pendiente?: boolean
           revisado_por?: string | null
           revisado_en?: string | null
+          subfamilia_id?: string | null
         }
         Relationships: [
           {
@@ -5182,6 +5185,13 @@ export type Database = {
             columns: ["revisado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "materiales_subfamilia_id_fkey"
+            columns: ["subfamilia_id"]
+            isOneToOne: false
+            referencedRelation: "subfamilias_material"
             referencedColumns: ["id"]
           },
           {
@@ -12925,6 +12935,54 @@ export type Database = {
           }
         ]
       }
+      subfamilias_material: {
+        Row: {
+          id: string
+          categoria_id: string
+          nombre: string
+          orden_visual: number
+          activo: boolean
+          creado_por: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          categoria_id: string
+          nombre: string
+          orden_visual?: number
+          activo?: boolean
+          creado_por?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          categoria_id?: string
+          nombre?: string
+          orden_visual?: number
+          activo?: boolean
+          creado_por?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subfamilias_material_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "categorias_material"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subfamilias_material_creado_por_fkey"
+            columns: ["creado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       tareos: {
         Row: {
           id: string
@@ -15014,9 +15072,24 @@ export type Database = {
           control: string | null
         }[]
       }
+      almacen_crear_subfamilia: {
+        Args: {
+          p_id: string | null
+          p_categoria: string | null
+          p_nombre: string | null
+        }
+        Returns: string
+      }
       almacen_de_material: {
         Args: {
           p_material: string | null
+        }
+        Returns: string
+      }
+      almacen_fijar_subfamilia: {
+        Args: {
+          p_material: string | null
+          p_subfamilia: string | null
         }
         Returns: string
       }
