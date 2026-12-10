@@ -17181,6 +17181,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      completar_y_validar_pedido: {
+        Args: {
+          p_id: string | null
+          p_area_id: string | null
+          p_justificacion: string | null
+          p_fecha_requerida: string | null
+          p_nota: string | null
+        }
+        Returns: string
+      }
       compra_con_factura_registrada: {
         Args: {
           p_compra: string | null
