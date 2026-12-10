@@ -7,6 +7,7 @@ import { BarraSuperior } from '@/components/estructura/barra-superior'
 import { CuentaDeLaPestana } from '@/components/estructura/cuenta-de-la-pestana'
 import { PerfilMenu } from '@/components/estructura/perfil-menu'
 import { IdaQueNoSalio } from '@/components/estructura/ida-que-no-salio'
+import { AvisoActivarAvisos } from '@/components/estructura/avisos-en-el-celular'
 import { AvisoInstalar } from '@/components/estructura/instalar-app'
 import { RefrescoAlVolver } from '@/components/estructura/refresco-al-volver'
 import { compilacionDelServidor } from '@/lib/compilacion'
@@ -32,6 +33,7 @@ export default async function LayoutAplicacion({ children }: LayoutProps<'/'>) {
       <CuentaDeLaPestana usuario={perfil.id} puesto={perfil.puesto} nombre={`${perfil.nombres} ${perfil.apellidos}`} />
       <BarraSuperior />
       <AvisoInstalar />
+      <AvisoActivarAvisos usuario={perfil.id} />
       <RefrescoAlVolver sinLeer={sinLeer} compilacion={compilacionDelServidor()} contar={contarAvisosYDespliegue} />
       <IdaQueNoSalio />
       <div className="flex flex-1">
@@ -48,7 +50,7 @@ export default async function LayoutAplicacion({ children }: LayoutProps<'/'>) {
           <div className="mx-auto w-full max-w-[100rem]">{children}</div>
         </main>
       </div>
-      <BarraInferior plegado={plegado} permisos={perfil.permisos} esAdmin={esAdmin} rolCodigo={perfil.rol.codigo} pendientes={pendientes.porRuta} sinComprobar={pendientes.sinComprobar}>
+      <BarraInferior plegado={plegado} usuario={perfil.id} permisos={perfil.permisos} esAdmin={esAdmin} rolCodigo={perfil.rol.codigo} pendientes={pendientes.porRuta} sinComprobar={pendientes.sinComprobar}>
         <PerfilMenu puesto={perfil.puesto} rol={perfil.rol.nombre} />
       </BarraInferior>
     </div></ContextoMenu>

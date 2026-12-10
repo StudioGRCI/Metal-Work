@@ -2,7 +2,7 @@
 
 import { Bell, Check, X } from 'lucide-react'
 import Link from 'next/link'
-import { useState, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { SinDatos } from '@/components/ui/tabla'
 
 import { useAvisos } from './use-avisos'
@@ -25,6 +25,14 @@ export function Campana({ avisos, sinLeer }: { avisos: Notificacion[]; sinLeer: 
   const boton = useRef<HTMLButtonElement>(null)
   const cerrar = () => { setAbierta(false); boton.current?.focus() }
   const { abrir, marcarTodos, marcando, error, leido, sinLeer: sinLeerAhora } = useAvisos(sinLeer, cerrar)
+
+  // El número sobre el ícono de la aplicación instalada, el mismo de la campana:
+  // el aviso que llega al celular lo sube (`sw.js`), y al leer aquí baja.
+  useEffect(() => {
+    const aparato = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
+    const cambio = sinLeerAhora > 0 ? aparato.setAppBadge?.(sinLeerAhora) : aparato.clearAppBadge?.()
+    cambio?.catch(() => {})
+  }, [sinLeerAhora])
 
   return (
     <div className="relative" onKeyDown={e => { if (e.key === 'Escape') cerrar() }}>

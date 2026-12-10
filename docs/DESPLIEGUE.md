@@ -165,6 +165,30 @@ se borra nunca: por eso el archivo se detiene si no lleva la marca
    **Authentication → URL Configuration**, tanto en *Site URL* como en
    *Redirect URLs*. Sin esto el inicio de sesión no funciona en producción.
 
+## 6b. Avisos en el celular
+
+Con esto los avisos de la campana llegan también al celular con la aplicación
+cerrada (migración `20261209100000`). Sin estos pasos el sistema funciona igual:
+los avisos se quedan en la campana.
+
+1. Genera un par de claves VAPID (por ejemplo `npx web-push generate-vapid-keys`).
+   La pública va en `src/lib/dominio/avisos-celular.ts` (`CLAVE_PUBLICA_AVISOS`);
+   la privada, solo en los secretos de Supabase.
+2. En **Edge Functions → Secrets**: `VAPID_PUBLICA`, `VAPID_PRIVADA`,
+   `VAPID_CONTACTO` (`https://` y el dominio del sistema) y `AVISOS_SECRETO`
+   (una clave larga al azar).
+3. Despliega la función sin verificación de JWT, porque la llama la base con su
+   propia clave: `supabase functions deploy avisos-al-celular --no-verify-jwt`.
+4. En el SQL Editor, guarda en el Vault adónde llamar y con qué clave:
+
+   ```sql
+   select vault.create_secret('https://<proyecto>.supabase.co/functions/v1/avisos-al-celular', 'avisos_celular_url');
+   select vault.create_secret('<la misma AVISOS_SECRETO>', 'avisos_celular_secreto');
+   ```
+
+Si se cambia el par VAPID, cada persona tiene que volver a activar los avisos
+en su celular.
+
 ---
 
 ## 7. Dar de alta al resto del equipo

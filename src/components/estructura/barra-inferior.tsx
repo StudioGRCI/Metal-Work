@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { type ReactNode } from 'react'
 import { useContextoMenu } from './contexto-menu'
 
+import { AvisosEnElCelular } from '@/components/estructura/avisos-en-el-celular'
 import { InstalarApp } from '@/components/estructura/instalar-app'
 import { Ventana } from '@/components/ui/ventana'
 import { NavegacionLista } from '@/components/estructura/navegacion-lista'
@@ -30,8 +31,11 @@ export function BarraInferior({
   pendientes = {},
   sinComprobar = [],
   plegado,
+  usuario,
   children,
 }: {
+  /** La cuenta de la sesión: los avisos del celular se activan para ella. */
+  usuario: string
   permisos: string[]
   esAdmin: boolean
   rolCodigo: string
@@ -143,7 +147,10 @@ export function BarraInferior({
       <Ventana abierta={abierto} alCerrar={()=>setAbierto(false)} titulo="Tus secciones" ancho="sm" cerrarAlTocarFuera>
         <NavegacionLista permisos={permisos} esAdmin={esAdmin} rolCodigo={rolCodigo} pendientes={pendientes} sinComprobar={sinComprobar} plegado={plegado} alNavegar={()=>setAbierto(false)}/>
         {children}
-        <div className="border-t border-borde px-3 py-4"><InstalarApp/></div>
+        <div className="space-y-4 border-t border-borde px-3 py-4">
+          <InstalarApp />
+          <AvisosEnElCelular usuario={usuario} titulo />
+        </div>
       </Ventana>
     </>
   )

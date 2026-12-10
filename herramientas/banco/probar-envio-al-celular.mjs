@@ -101,6 +101,13 @@ copyFileSync(new URL('../../supabase/functions/avisos-al-celular/index.ts', impo
 writeFileSync(join(carpeta, 'deno.json'), '{}')
 // `Deno.serve()` escucha en el 8000, igual que en Supabase: tiene que estar libre.
 const PUERTO = 8000
+// Los tipos, como los revisaría Supabase al desplegar: TypeScript del proyecto no la mira.
+try {
+  execFileSync(DENO, ['check', 'index.ts'], { cwd: carpeta, stdio: 'pipe' })
+  ok(true, 'La función pasa `deno check`.')
+} catch (e) {
+  ok(false, `La función no pasa \`deno check\`: ${e.stderr ?? e.message}`)
+}
 const funcion = spawn(DENO, ['run', '--allow-net', '--allow-env', '--allow-read', '--allow-sys', 'index.ts'], {
   cwd: carpeta,
   env: {

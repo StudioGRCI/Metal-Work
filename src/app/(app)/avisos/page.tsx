@@ -1,6 +1,7 @@
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { AvisoTope } from '@/components/estructura/paginacion'
 import { Tarjeta } from '@/components/ui/tarjeta'
+import { AvisosEnElCelular } from '@/components/estructura/avisos-en-el-celular'
 import { avisosSinLeer, misNotificaciones } from '@/lib/datos/notificaciones'
 import { exigirSesion } from '@/lib/sesion'
 
@@ -19,7 +20,7 @@ const TOPE = 200
  * los sin leer primero si se pide.
  */
 export default async function PaginaAvisos({ searchParams }: PageProps<'/avisos'>) {
-  await exigirSesion()
+  const perfil = await exigirSesion()
   const params = await searchParams
   const ver = params.ver === 'sin-leer' ? 'sin-leer' : null
 
@@ -32,6 +33,9 @@ export default async function PaginaAvisos({ searchParams }: PageProps<'/avisos'
         titulo="Avisos"
         ayuda="Lo que el circuito te fue dejando: cada uno lleva a la pantalla donde se resuelve."
       />
+
+      {/* En el teléfono, donde se activan: en el monitor la campana ya está a la vista. */}
+      <AvisosEnElCelular usuario={perfil.id} titulo enTarjeta="mb-5 lg:hidden" />
 
       <FiltroAvisos sinLeer={sinLeer} params={params} activo={ver} />
 
