@@ -6,7 +6,7 @@ import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { stockEnAlmacen, type MaterialEnStock } from '@/lib/datos/stock-almacen'
+import { clasificacionDeMateriales, stockEnAlmacen, type MaterialEnStock } from '@/lib/datos/stock-almacen'
 import { ALMACENES, ORDEN_ALMACENES, type Almacen, esAlmacen } from '@/lib/dominio/almacen'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { cantidad, parteDe, porcentaje } from '@/lib/format'
@@ -16,6 +16,11 @@ export const metadata = { title: 'Stock en almacén' }
 
 /** «Por clasificar» va en la URL como un almacén más, aunque no lo sea. */
 const POR_CLASIFICAR = 'POR_CLASIFICAR'
+/** «Sin subfamilia» va en la URL como una subfamilia más: lo que Almacén todavía no clasifica. */
+const SIN_SUBFAMILIA = 'sin'
+
+/** El material con su familia y su subfamilia, para filtrar y para decirlas en la fila. */
+type MaterialClasificado = MaterialEnStock & { familiaId: string | null; subfamiliaId: string | null; subfamilia: string | null }
 
 /**
  * Cuánto hay de cada material en los cuatro almacenes, cuánto de eso está libre
@@ -40,20 +45,75 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
   const abreKardex = puede(perfil, 'almacen.ver')
   const pide = puede(perfil, ['requerimientos.emitir', 'requerimientos.administracion', 'requerimientos.area'])
 
-  const todos = await stockEnAlmacen()
-  // Lo que busca: el nombre, el código del material, la familia, el código
-  // interno al que ya es algo, o el RQ que lo separó.
+  const [enStock, clasificacion] = await Promise.all([stockEnAlmacen(), clasificacionDeMateriales()])
+  const todos: MaterialClasificado[] = enStock.map((m) => {
+    const c = clasificacion.get(m.material_id)
+    return { ...m, familiaId: c?.familiaId ?? null, subfamiliaId: c?.subfamiliaId ?? null, subfamilia: c?.subfamilia ?? null }
+  })
+  // Lo que busca: el nombre, el código del material, la familia y la
+  // subfamilia, el código interno al que ya es algo, o el RQ que lo separó.
   const palabras = palabrasDeBusqueda(q)
   const buscados = todos.filter((m) =>
-    coincide(palabras, [m.descripcion, m.codigo, m.categoria, ...m.por_codigo.flatMap((c) => [c.codigo, ...c.requerimientos])]),
+    coincide(palabras, [
+      m.descripcion,
+      m.codigo,
+      m.categoria,
+      m.subfamilia,
+      ...m.por_codigo.flatMap((c) => [c.codigo, ...c.requerimientos]),
+    ]),
   )
   const deAlmacen = (a: Almacen | typeof POR_CLASIFICAR) =>
     buscados.filter((m) => (a === POR_CLASIFICAR ? m.almacen === null : m.almacen === a))
   const conStock = (lista: MaterialEnStock[]) => lista.filter((m) => m.existencia > 0).length
+
+  // La familia y la subfamilia (entrega 1 del inventario por familia,
+  // 2026-12-10): Almacén comparte el stock de una sola, como los neumáticos.
+  // Cada grupo cuenta lo que se vería al tocarlo, así que cambiar de almacén
+  // suelta la familia, y cambiar de familia suelta la subfamilia.
+  const enElAlmacen = almacen === null ? buscados : deAlmacen(almacen)
+  const nombresDeFamilia = new Map<string, string>()
+  for (const m of todos) if (m.familiaId && m.categoria) nombresDeFamilia.set(m.familiaId, m.categoria)
+  const pedidaFamilia = typeof params.familia === 'string' ? params.familia : ''
+  const familia = nombresDeFamilia.has(pedidaFamilia) ? pedidaFamilia : null
+  const deFamilia = (id: string) => enElAlmacen.filter((m) => m.familiaId === id)
+  const familias = [...nombresDeFamilia]
+    .map(([id, nombre]) => ({ id, nombre, materiales: deFamilia(id) }))
+    // La elegida se queda aunque la búsqueda la deje vacía: si no, ninguna pastilla saldría encendida.
+    .filter((f) => f.materiales.length > 0 || f.id === familia)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+
+  const enLaFamilia = familia === null ? enElAlmacen : deFamilia(familia)
+  const nombresDeSubfamilia = new Map<string, string>()
+  for (const m of todos)
+    if (familia !== null && m.familiaId === familia && m.subfamiliaId && m.subfamilia) nombresDeSubfamilia.set(m.subfamiliaId, m.subfamilia)
+  const pedidaSub = typeof params.sub === 'string' ? params.sub : ''
+  const sub = familia !== null && (pedidaSub === SIN_SUBFAMILIA || nombresDeSubfamilia.has(pedidaSub)) ? pedidaSub : null
+  const deSubfamilia = (id: string) =>
+    enLaFamilia.filter((m) => (id === SIN_SUBFAMILIA ? m.subfamiliaId === null : m.subfamiliaId === id))
+  const subfamilias = [...nombresDeSubfamilia]
+    .map(([id, nombre]) => ({ id, nombre, materiales: deSubfamilia(id) }))
+    .filter((f) => f.materiales.length > 0 || f.id === sub)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  const sinSubfamilia = deSubfamilia(SIN_SUBFAMILIA)
+
+  const mostrados = sub === null ? enLaFamilia : deSubfamilia(sub)
   const grupos = [...ORDEN_ALMACENES, POR_CLASIFICAR as typeof POR_CLASIFICAR]
     .filter((a) => almacen === null || a === almacen)
-    .map((a) => ({ almacen: a, materiales: deAlmacen(a) }))
+    .map((a) => ({
+      almacen: a,
+      materiales: mostrados.filter((m) => (a === POR_CLASIFICAR ? m.almacen === null : m.almacen === a)),
+    }))
     .filter((g) => g.materiales.length > 0)
+  const sinClaves = (...claves: string[]) => Object.fromEntries(Object.entries(params).filter(([k]) => !claves.includes(k)))
+  const filtrado = familia !== null
+  const nombreDelFiltro =
+    familia === null
+      ? ''
+      : sub === null
+        ? nombresDeFamilia.get(familia)
+        : sub === SIN_SUBFAMILIA
+          ? `${nombresDeFamilia.get(familia)} sin subfamilia`
+          : `${nombresDeFamilia.get(familia)} › ${nombresDeSubfamilia.get(sub)}`
 
   return (
     <>
@@ -82,7 +142,7 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
         <PastillaFiltro
           ruta="/almacen/stock"
           clave="almacen"
-          params={params}
+          params={sinClaves('familia', 'sub')}
           activo={almacen}
           etiqueta="Qué almacén mostrar"
           opciones={[
@@ -91,6 +151,35 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
             ...(deAlmacen(POR_CLASIFICAR).length > 0 ? [{ valor: POR_CLASIFICAR, etiqueta: `Por clasificar (${conStock(deAlmacen(POR_CLASIFICAR))})` }] : []),
           ]}
         />
+        {familias.length > 0 && (
+          <PastillaFiltro
+            ruta="/almacen/stock"
+            clave="familia"
+            params={sinClaves('sub')}
+            activo={familia}
+            etiqueta="Qué familia mostrar"
+            opciones={[
+              { valor: null, etiqueta: `Todas las familias (${conStock(enElAlmacen)})` },
+              ...familias.map((f) => ({ valor: f.id, etiqueta: `${f.nombre} (${conStock(f.materiales)})` })),
+            ]}
+          />
+        )}
+        {familia !== null && (subfamilias.length > 0 || sub !== null) && (
+          <PastillaFiltro
+            ruta="/almacen/stock"
+            clave="sub"
+            params={params}
+            activo={sub}
+            etiqueta="Qué subfamilia mostrar"
+            opciones={[
+              { valor: null, etiqueta: `Toda la familia (${conStock(enLaFamilia)})` },
+              ...subfamilias.map((f) => ({ valor: f.id, etiqueta: `${f.nombre} (${conStock(f.materiales)})` })),
+              ...(sinSubfamilia.length > 0 || sub === SIN_SUBFAMILIA
+                ? [{ valor: SIN_SUBFAMILIA, etiqueta: `Sin subfamilia (${conStock(sinSubfamilia)})` }]
+                : []),
+            ]}
+          />
+        )}
         <p className="text-xs text-texto-suave">Entre paréntesis, cuántos materiales tienen stock.</p>
       </div>
 
@@ -98,11 +187,19 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
         <Tarjeta>
           <SinDatos
             enTabla={false}
-            titulo={q ? `Nada con «${q}»` : 'Almacén todavía no tiene materiales en su kardex'}
+            titulo={
+              q
+                ? `Nada con «${q}»${filtrado ? ` en ${nombreDelFiltro}` : ''}`
+                : filtrado
+                  ? `Nada en ${nombreDelFiltro}`
+                  : 'Almacén todavía no tiene materiales en su kardex'
+            }
             descripcion={
               q
-                ? `Prueba con otra palabra, con el código del material o con el código interno.${pide ? ' Si Almacén no lo tiene, pídelo con un requerimiento.' : ''}`
-                : 'Aparecen aquí apenas Almacén registra su primer ingreso o su conteo.'
+                ? `Prueba con otra palabra, con el código del material o con el código interno${filtrado ? ', o busca en todas las familias' : ''}.${pide ? ' Si Almacén no lo tiene, pídelo con un requerimiento.' : ''}`
+                : filtrado
+                  ? 'Elige otra familia, o «Todas las familias».'
+                  : 'Aparecen aquí apenas Almacén registra su primer ingreso o su conteo.'
             }
           />
         </Tarjeta>
@@ -129,7 +226,7 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
 }
 
 /** Primero lo que tiene algo libre; después lo que ya es todo de algún código; al final lo que se acabó, que también se quiere saber. */
-function TablaDeStock({ materiales }: { materiales: MaterialEnStock[] }) {
+function TablaDeStock({ materiales }: { materiales: MaterialClasificado[] }) {
   const orden = [
     ...materiales.filter((m) => m.libre > 0),
     ...materiales.filter((m) => m.libre <= 0 && m.existencia > 0),
@@ -156,16 +253,17 @@ function TablaDeStock({ materiales }: { materiales: MaterialEnStock[] }) {
   )
 }
 
-function FilaDeStock({ material: m }: { material: MaterialEnStock }) {
+function FilaDeStock({ material: m }: { material: MaterialClasificado }) {
   const bajoMinimo = m.stock_minimo !== null && m.existencia < m.stock_minimo
   const ocupado = m.separado > 0 || m.reservado_ot > 0
   return (
-    <TR data-material={m.codigo}>
+    <TR data-material={m.codigo} data-subfamilia={m.subfamilia ?? ''}>
       <TD className="align-top">
         <p className="font-medium text-texto">{m.descripcion}</p>
         <p className="text-xs text-texto-suave">
           <span className="tabular">{m.codigo}</span>
           {m.categoria && ` · ${m.categoria}`}
+          {m.subfamilia && ` › ${m.subfamilia}`}
         </p>
         {ocupado && <SeparadoPara material={m} className="mt-1.5 sm:hidden" />}
       </TD>

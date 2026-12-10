@@ -1,0 +1,202 @@
+/**
+ * «Stock en almacén» por familia y subfamilia (migración 20261210100000,
+ * entrega 1 del inventario por familia), con clic real y la cuenta de cada
+ * puesto (nunca ADMIN):
+ *
+ *   1. Almacén elige una familia: solo quedan materiales de esa familia, y
+ *      aparece el grupo de sus subfamilias.
+ *   2. Elige una subfamilia: cada fila dice esa subfamilia; «Sin subfamilia»
+ *      deja solo las que no tienen.
+ *   3. Cambiar de almacén suelta la familia y la subfamilia; cambiar de
+ *      familia suelta la subfamilia.
+ *   4. El buscador encuentra por el nombre de la subfamilia.
+ *   5. La Supervisión de Maestranza (almacen.stock) filtra igual.
+ *   6. En 390 la familia es una lista desplegable y nada se sale de costado.
+ *
+ * Cada número se compara con la base. Deja capturas en CAPTURAS.
+ * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
+ */
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+import pg from 'pg'
+import { chromium } from 'playwright-core'
+
+import { esperarReactAlNavegar } from './con-react.mjs'
+
+const BASE = process.env.BASE ?? 'http://localhost:3111'
+const CLAVE = process.env.BANCO_CLAVE
+const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
+const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
+if (!CLAVE) {
+  console.error('Falta BANCO_CLAVE.')
+  process.exit(1)
+}
+mkdirSync(CAPTURAS, { recursive: true })
+
+const base = new pg.Client({
+  host: process.env.PGHOST ?? '/tmp',
+  port: Number(process.env.PGPORT ?? 5433),
+  user: process.env.PGUSER ?? 'postgres',
+  database: process.env.BANCO_BASE ?? 'mw_demo',
+})
+await base.connect()
+const consulta = async (sql, valores = []) => (await base.query(sql, valores)).rows
+
+const fallas = []
+function comprobar(cond, texto) {
+  console.log(`${cond ? '  ok' : 'FALLA'} · ${texto}`)
+  if (!cond) fallas.push(texto)
+}
+
+// La familia con más subfamilias y algún material sin subfamilia: la que más prueba.
+const [familia] = await consulta(`
+  select c.id, c.nombre,
+         count(distinct m.subfamilia_id) as subfamilias,
+         count(*) filter (where m.subfamilia_id is null) as sin_sub
+    from public.materiales m join public.categorias_material c on c.id = m.categoria_id
+   where m.activo
+   group by c.id, c.nombre
+  having count(distinct m.subfamilia_id) >= 2 and count(*) filter (where m.subfamilia_id is null) > 0
+   order by count(distinct m.subfamilia_id) desc, c.nombre
+   limit 1`)
+if (!familia) throw new Error('El banco no tiene una familia con dos subfamilias y materiales sin subfamilia: ¿se aplicó la migración 20261210100000?')
+// En el banco casi todo el catálogo de la carga del Excel no tiene movimientos
+// y no sale en el stock: a los de esta familia se les pone un saldo inicial de
+// prueba, una vez (solo en la base del banco).
+await base.query(
+  `insert into public.movimientos_materiales (id, tipo, cantidad, registrado_por, material_id, origen, documento_referencia, cantidad_de_stock)
+   select gen_random_uuid(), 'INGRESO', 3, u.id, m.id, 'SALDO_INICIAL', 'PRUEBA-FAMILIA', 0
+     from public.materiales m
+     cross join (select id from public.usuarios where correo = 'almacen.local@metalwork.test') u
+    where m.activo and m.categoria_id = $1
+      and not exists (select 1 from public.v_existencias_materiales v where v.material_id = m.id)`,
+  [familia.id],
+)
+const enStock = `public.materiales m join public.v_existencias_materiales v on v.material_id = m.id`
+const [subfamilia] = await consulta(
+  `select s.id, s.nombre, count(*)::int as materiales
+     from public.subfamilias_material s join ${enStock} on m.subfamilia_id = s.id
+    where s.categoria_id = $1 group by s.id, s.nombre order by count(*) desc, s.nombre limit 1`,
+  [familia.id],
+)
+const [{ sin_sub }] = await consulta(`select count(*)::int as sin_sub from ${enStock} where m.categoria_id = $1 and m.subfamilia_id is null`, [familia.id])
+familia.sin_sub = sin_sub
+const codigosDeLaFamilia = new Set((await consulta(`select m.codigo from ${enStock} where m.categoria_id = $1`, [familia.id])).map((r) => r.codigo))
+console.log(`familia ${familia.nombre} (${familia.subfamilias} subfamilias), subfamilia ${subfamilia.nombre}`)
+
+const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+const CELULAR = { width: 390, height: 844 }
+const MONITOR = { width: 1440, height: 900 }
+
+async function entrar(correo, viewport = MONITOR) {
+  const movil = viewport.width < 500
+  const contexto = await navegador.newContext({ viewport, isMobile: movil, hasTouch: movil, deviceScaleFactor: 2, timezoneId: 'America/Lima' })
+  const pagina = esperarReactAlNavegar(await contexto.newPage())
+  const errores = []
+  pagina.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
+  })
+  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await pagina.fill('input[type="email"]', correo)
+  await pagina.fill('input[type="password"]', CLAVE)
+  await Promise.all([
+    pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}),
+    pagina.click('button[type="submit"]'),
+  ])
+  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
+  return { pagina, contexto, errores }
+}
+
+const filas = (pagina) =>
+  pagina.locator('tr[data-material]').evaluateAll((trs) => trs.map((t) => ({ codigo: t.dataset.material, sub: t.dataset.subfamilia })))
+const grupo = (pagina, etiqueta) => pagina.locator(`[role="group"][aria-label="${etiqueta}"]`)
+const parametros = (pagina) => new URL(pagina.url()).searchParams
+async function tocar(pagina, etiqueta, empiezaCon) {
+  const antes = pagina.url()
+  await grupo(pagina, etiqueta).getByRole('link').filter({ hasText: new RegExp(`^${empiezaCon.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(`) }).first().click()
+  await pagina.waitForURL((u) => u.toString() !== antes, { timeout: 15000 })
+  await pagina.waitForLoadState('networkidle')
+}
+
+// 1 a 4: Almacén en el monitor.
+{
+  const { pagina, contexto, errores } = await entrar('almacen.local@metalwork.test')
+  await pagina.goto(`${BASE}/almacen/stock`, { waitUntil: 'networkidle' })
+  comprobar(await grupo(pagina, 'Qué familia mostrar').isVisible(), 'Almacén ve el grupo de familias')
+  comprobar(!(await grupo(pagina, 'Qué subfamilia mostrar').count()), 'sin familia elegida no hay grupo de subfamilias')
+  const todas = await filas(pagina)
+
+  await tocar(pagina, 'Qué familia mostrar', familia.nombre)
+  const deFamilia = await filas(pagina)
+  comprobar(parametros(pagina).get('familia') === familia.id, 'la familia va en la dirección')
+  comprobar(deFamilia.length > 0 && deFamilia.every((f) => codigosDeLaFamilia.has(f.codigo)), `quedan solo materiales de ${familia.nombre} (${deFamilia.length} de ${todas.length})`)
+  comprobar(deFamilia.length === todas.filter((f) => codigosDeLaFamilia.has(f.codigo)).length, 'no se pierde ninguno de la familia')
+  comprobar(await grupo(pagina, 'Qué subfamilia mostrar').isVisible(), 'aparece el grupo de subfamilias')
+  await pagina.screenshot({ path: join(CAPTURAS, 'stock-familia-1440.png'), fullPage: false })
+
+  await tocar(pagina, 'Qué subfamilia mostrar', subfamilia.nombre)
+  const deSub = await filas(pagina)
+  comprobar(deSub.length === subfamilia.materiales, `la subfamilia ${subfamilia.nombre} deja ${deSub.length} filas, como la base (${subfamilia.materiales})`)
+  comprobar(deSub.every((f) => f.sub === subfamilia.nombre), 'cada fila dice su subfamilia')
+  const linea = await pagina.locator('tr[data-material]').first().locator('td').first().innerText()
+  comprobar(linea.includes(`› ${subfamilia.nombre}`), 'la fila dice «familia › subfamilia»')
+  await pagina.screenshot({ path: join(CAPTURAS, 'stock-subfamilia-1440.png'), fullPage: false })
+
+  await tocar(pagina, 'Qué subfamilia mostrar', 'Sin subfamilia')
+  const sinSub = await filas(pagina)
+  comprobar(sinSub.length === Number(familia.sin_sub) && sinSub.every((f) => f.sub === ''), `«Sin subfamilia» deja ${sinSub.length} (base: ${familia.sin_sub})`)
+
+  await tocar(pagina, 'Qué familia mostrar', 'Todas las familias')
+  comprobar(!parametros(pagina).has('familia') && !parametros(pagina).has('sub'), 'cambiar de familia suelta la subfamilia')
+
+  await tocar(pagina, 'Qué familia mostrar', familia.nombre)
+  await tocar(pagina, 'Qué subfamilia mostrar', subfamilia.nombre)
+  const [primerAlmacen] = await pagina.locator('[role="group"][aria-label="Qué almacén mostrar"] a').evaluateAll((as) =>
+    as.filter((a) => !a.textContent.startsWith('Todos')).map((a) => a.textContent),
+  )
+  await tocar(pagina, 'Qué almacén mostrar', primerAlmacen.replace(/ \(.*$/, ''))
+  comprobar(parametros(pagina).has('almacen') && !parametros(pagina).has('familia') && !parametros(pagina).has('sub'), 'cambiar de almacén suelta la familia y la subfamilia')
+
+  await pagina.goto(`${BASE}/almacen/stock?q=${encodeURIComponent(subfamilia.nombre)}`, { waitUntil: 'networkidle' })
+  const buscadas = await filas(pagina)
+  comprobar(buscadas.filter((f) => f.sub === subfamilia.nombre).length === subfamilia.materiales, `buscar «${subfamilia.nombre}» trae todos los de esa subfamilia`)
+
+  await pagina.goto(`${BASE}/almacen/stock?familia=${familia.id}&q=zzzz-nada`, { waitUntil: 'networkidle' })
+  const vacio = await pagina.locator('main').innerText()
+  comprobar(vacio.includes(`Nada con «zzzz-nada» en ${familia.nombre}`), 'sin resultados dice en qué familia buscó')
+  comprobar(errores.length === 0, `sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+  await contexto.close()
+}
+
+// 5: la Supervisión de Maestranza, que ve el stock con almacen.stock.
+{
+  const { pagina, contexto, errores } = await entrar('sup.mtz.local@metalwork.test')
+  await pagina.goto(`${BASE}/almacen/stock?familia=${familia.id}&sub=${subfamilia.id}`, { waitUntil: 'networkidle' })
+  const deSub = await filas(pagina)
+  comprobar(deSub.length === subfamilia.materiales && deSub.every((f) => f.sub === subfamilia.nombre), `Supervisión filtra igual (${deSub.length} filas)`)
+  comprobar(errores.length === 0, 'Supervisión, sin errores de consola')
+  await contexto.close()
+}
+
+// 6: en el teléfono.
+{
+  const { pagina, contexto, errores } = await entrar('almacen.local@metalwork.test', CELULAR)
+  await pagina.goto(`${BASE}/almacen/stock?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  const desborde = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  comprobar(desborde <= 0, `en 390 nada se sale de costado (${desborde} px)`)
+  comprobar(!(await grupo(pagina, 'Qué familia mostrar').isVisible()), 'en 390 las familias van en una lista desplegable')
+  await pagina.screenshot({ path: join(CAPTURAS, 'stock-familia-390.png'), fullPage: false })
+  await pagina.goto(`${BASE}/almacen/stock?familia=${familia.id}&sub=${subfamilia.id}`, { waitUntil: 'networkidle' })
+  await pagina.screenshot({ path: join(CAPTURAS, 'stock-subfamilia-390.png'), fullPage: false })
+  comprobar(errores.length === 0, 'en 390, sin errores de consola')
+  await contexto.close()
+}
+
+await navegador.close()
+await base.end()
+if (fallas.length) {
+  console.error(`\n${fallas.length} falla(s).`)
+  process.exit(1)
+}
+console.log('\nTodo bien.')
