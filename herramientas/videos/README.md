@@ -99,6 +99,15 @@ tapa el costo del mes con `tapar`). `como-seguir-un-subcontrato-de-mi-area` y
 cámara el reporte del supervisor de flota). `como-seguir-el-avance-de-un-codigo`
 solo mira: va en cualquier momento.
 
+Desde el 2026-12-10, `como-enviar-el-reporte-diario` muestra también «Para el
+siguiente día» y «Descargar PDF» (PR 346), y se detiene solo si el supervisor ya
+subió el reporte de hoy: la demostración trae reportes de días anteriores.
+`como-enviar-el-reporte-diario-de-acabados` (PR 351) arma fuera de cámara, con la
+sesión del supervisor de Acabados, dos actividades en su cronograma del código
+VPP_CM_N3_10_26/41 (Arenado de la carrocería y Pintado de acabado) y sube en
+cámara el reporte sobre la primera. Se detiene si ese cronograma ya tiene
+actividades; no choca con los de Maestranza.
+
 La cadena de la salida de la unidad (entrega 4) usa la OT 0004-2026 y el vehículo
 G9K284 (código PLA_CM_N3_10_26/44), sobre un banco recién preparado y en este
 orden: `como-registrar-el-ingreso-de-un-vehiculo` (en cualquier momento: es el
