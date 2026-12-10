@@ -1,0 +1,102 @@
+{
+  "id": "como-activar-los-avisos-en-tu-celular",
+  "tarea": "Cómo activar los avisos en tu celular",
+  "puesto": "Todos los puestos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Avisos, celular, campana, Permitir, No permitir, Más, Activar avisos en este celular, Enviarme uno de prueba, iPhone, Safari, Agregar a inicio, Android.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Tus avisos en el celular, **aunque la app esté cerrada**",
+      "frases": ["Recibe tus avisos en el celular, aunque la app esté cerrada."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Los avisos solo estaban en la campana", "Tenías que abrir el sistema para verlos"],
+      "ahora": { "captura": "05-salio", "resalte": "salio", "puntos": ["Te llegan al celular al instante", "Aunque la app esté cerrada"] },
+      "frases": [
+        "Antes, los avisos solo estaban en la campana, y tenías que abrir el sistema para verlos.",
+        "Ahora te llegan al celular al instante, aunque la app esté cerrada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Activar» arriba, o entra a «Más»",
+      "tomas": [
+        { "captura": "01-banda", "resalte": "banda" },
+        { "captura": "01-banda", "resalte": "mas", "desdeFrase": 1 },
+        { "captura": "02-activar", "resalte": "activar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Abre la app desde su ícono. Arriba aparece Activa los avisos: toca Activar.",
+        "Si no lo ves, toca Más, abajo a la derecha.",
+        "Al final está Avisos en el celular. Toca Activar avisos en este celular."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El celular pregunta: toca «Permitir»",
+      "tomas": [{ "captura": "03-permiso", "resalte": "permitir" }],
+      "frases": [
+        "El celular te pregunta si la app puede enviarte notificaciones.",
+        "Toca Permitir. Esa pregunta sale una sola vez."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Enviarme uno de prueba»",
+      "tomas": [
+        { "captura": "04-activo", "resalte": "listo" },
+        { "captura": "04-activo", "resalte": "probar", "desdeFrase": 1 },
+        { "captura": "05-salio", "resalte": "salio", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Listo: tu celular quedó anotado.",
+        "Para comprobarlo, toca Enviarme uno de prueba.",
+        "En un momento te llega el aviso. Si no aparece, revisa que el celular no esté en No molestar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si tocaste «No permitir»",
+      "tomas": [{ "captura": "06-bloqueado", "resalte": "como" }],
+      "frases": [
+        "Si tocaste No permitir, el celular ya no vuelve a preguntar.",
+        "Mantén presionado el ícono de la app, entra a Información de la aplicación, después a Notificaciones, y toca Permitir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En el iPhone, primero «Agregar a inicio»",
+      "tomas": [{ "captura": "07-iphone", "resalte": "iphone" }],
+      "frases": [
+        "En el iPhone, los avisos llegan solo a la app instalada.",
+        "En Safari toca Compartir, elige Agregar a inicio, y ábrela desde su ícono."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Te enteras al instante", "Nada se queda esperando"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque te enteras al instante de lo que te toca,",
+        "y nada se queda esperando a que abras el sistema.",
+        "El sistema te avisa; tú decides cuándo atenderlo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Toca «Activar avisos en este celular»", "Toca «Permitir»", "Comprueba con uno de prueba"],
+      "frases": [
+        "En resumen.",
+        "Uno: toca Activar avisos en este celular.",
+        "Dos: toca Permitir.",
+        "Tres: comprueba con un aviso de prueba."
+      ]
+    }
+  ]
+}

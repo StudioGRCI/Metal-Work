@@ -75,19 +75,35 @@ async function elNavegador({ barras = false } = {}) {
   return navegador
 }
 
-/** Entra con la cuenta de prueba de un puesto, sin tomar nada: para lo que otro puesto hace fuera de cámara. */
-export async function entrar(cuenta, formato = 'horizontal', { barras = false } = {}) {
-  const f = FORMATOS[formato].captura
+/**
+ * La pantalla de un teléfono Android, para la tarea que solo existe en el
+ * teléfono (activar los avisos en el celular) dentro de un video horizontal:
+ * `abrir({ telefono: true })`. La captura es la del teléfono, puesta en un
+ * marco de teléfono al centro de un lienzo del tamaño del formato.
+ */
+const TELEFONO = { ancho: 390, alto: 844, densidad: 3 }
+const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+
+/**
+ * Entra con la cuenta de prueba de un puesto, sin tomar nada: para lo que otro puesto hace fuera de cámara.
+ *
+ * `telefono`: con la pantalla de un teléfono Android aunque el formato sea horizontal.
+ * `alPreparar(contexto)`: lo que el video pone en el navegador antes de abrir la página (un permiso, un script).
+ */
+export async function entrar(cuenta, formato = 'horizontal', { barras = false, telefono = false, alPreparar = null } = {}) {
+  const f = telefono ? { ...TELEFONO, telefono: true } : FORMATOS[formato].captura
   const contexto = await (await elNavegador({ barras })).newContext({
     viewport: { width: f.ancho, height: f.alto },
     deviceScaleFactor: f.densidad,
     isMobile: f.telefono,
     hasTouch: f.telefono,
+    ...(telefono ? { userAgent: ANDROID } : {}),
     locale: 'es-PE',
     timezoneId: 'America/Lima',
     colorScheme: 'light',
     reducedMotion: 'reduce',
   })
+  if (alPreparar) await alPreparar(contexto)
   // La segunda cerradura: aunque `BASE` sea local, nada que el navegador pida sale de esta máquina.
   await contexto.route('**/*', (ruta) => {
     const destino = new URL(ruta.request().url())
@@ -199,13 +215,16 @@ export function fotoDePrueba() {
  * `barras`: las capturas salen con las barras de desplazamiento a la vista, para
  * el video que enseña a usar una (la de la lista de materiales).
  */
-export async function abrir({ video, formato, cuenta, montosInventados = [], tapar = null, barras = false }) {
+export async function abrir({ video, formato, cuenta, montosInventados = [], tapar = null, barras = false, telefono = false, alPreparar = null }) {
   const carpeta = join(dirname(fileURLToPath(video)), 'capturas', formato)
   mkdirSync(carpeta, { recursive: true })
   // Las capturas de una corrida anterior no se quedan: una con otro nombre saldría en la revisión sin su huella.
   for (const vieja of readdirSync(carpeta)) if (vieja.endsWith('.png')) rmSync(join(carpeta, vieja))
-  const f = FORMATOS[formato].captura
-  const sesion = await entrar(cuenta, formato, { barras })
+  // `f` es la pantalla donde se toma; `lienzo`, lo que recibe la plantilla. Son la misma salvo con `telefono`.
+  const lienzo = FORMATOS[formato].captura
+  const f = telefono ? TELEFONO : lienzo
+  const enMarco = telefono ? await marcoDeTelefono(lienzo) : null
+  const sesion = await entrar(cuenta, formato, { barras, telefono, alPreparar })
   // De dónde salieron: la revisión automática no deja pasar capturas que no sean del banco local.
   writeFileSync(join(carpeta, 'origen.json'), `${JSON.stringify({ base: BASE, cuenta: `${cuenta}.local@metalwork.test`, tomadas: new Date().toISOString(), montosInventados }, null, 2)}\n`)
   const { pagina } = sesion
@@ -245,14 +264,56 @@ export async function abrir({ video, formato, cuenta, montosInventados = [], tap
       cajas[clave] = { x: Math.round(caja.x), y: Math.round(caja.y), ancho: Math.round(caja.width), alto: Math.round(caja.height) }
     }
     if (!ES_LOCAL(new URL(pagina.url()))) throw new Error(`«${nombre}»: la página está en ${pagina.url()}, fuera del banco local. No se toma.`)
-    const imagen = await pagina.screenshot({ path: join(carpeta, `${nombre}.png`) })
+    let imagen = await pagina.screenshot(enMarco ? {} : { path: join(carpeta, `${nombre}.png`) })
+    if (enMarco) {
+      imagen = await enMarco.poner(imagen, join(carpeta, `${nombre}.png`))
+      for (const caja of Object.values(cajas)) Object.assign(caja, enMarco.llevar(caja))
+    }
     // La huella de la imagen: la revisión automática comprueba que el video se armó con esta y no con otra.
-    tomadas[nombre] = { archivo: `${nombre}.png`, ancho: f.ancho, alto: f.alto, resaltes: cajas, sha256: createHash('sha256').update(imagen).digest('hex') }
+    tomadas[nombre] = { archivo: `${nombre}.png`, ancho: lienzo.ancho, alto: lienzo.alto, resaltes: cajas, sha256: createHash('sha256').update(imagen).digest('hex') }
     writeFileSync(join(carpeta, 'capturas.json'), `${JSON.stringify(tomadas, null, 2)}\n`)
     console.log(`  ${formato} · ${nombre}${Object.keys(cajas).length ? ` (${Object.keys(cajas).join(', ')})` : ''}`)
   }
 
   return { ...sesion, tomar }
+}
+
+/**
+ * El marco de teléfono para `abrir({ telefono: true })`: pone la pantalla del
+ * teléfono, tal cual, al centro de un lienzo del tamaño del formato, y lleva
+ * cada recuadro a su lugar en el lienzo. Se arma en una página sin red, con la
+ * imagen recién tomada: no se dibuja nada encima de lo que muestra el sistema.
+ */
+async function marcoDeTelefono(lienzo) {
+  const borde = 12
+  const aire = 24
+  const escala = (lienzo.alto - aire * 2 - borde * 2) / TELEFONO.alto
+  const ancho = Math.round(TELEFONO.ancho * escala)
+  const alto = Math.round(TELEFONO.alto * escala)
+  const x0 = Math.round((lienzo.ancho - ancho) / 2)
+  const y0 = aire + borde
+  const contexto = await (await elNavegador()).newContext({
+    viewport: { width: lienzo.ancho, height: lienzo.alto },
+    deviceScaleFactor: TELEFONO.densidad,
+  })
+  await contexto.route('**/*', (ruta) => (ES_LOCAL(new URL(ruta.request().url())) ? ruta.continue() : ruta.abort()))
+  const pagina = await contexto.newPage()
+  return {
+    async poner(png, archivo) {
+      await pagina.setContent(`<!doctype html><html><body style="margin:0;width:${lienzo.ancho}px;height:${lienzo.alto}px;background:#e9eef5;overflow:hidden">
+        <div style="position:absolute;left:${x0 - borde}px;top:${y0 - borde}px;width:${ancho + borde * 2}px;height:${alto + borde * 2}px;border-radius:44px;background:#14181d;box-shadow:0 24px 60px -24px rgba(19,70,127,.45)"></div>
+        <img src="data:image/png;base64,${png.toString('base64')}" style="position:absolute;left:${x0}px;top:${y0}px;width:${ancho}px;height:${alto}px;border-radius:32px" />
+        </body></html>`)
+      await pagina.locator('img').evaluate((img) => img.decode())
+      return pagina.screenshot({ path: archivo })
+    },
+    llevar: (caja) => ({
+      x: Math.round(x0 + caja.x * escala),
+      y: Math.round(y0 + caja.y * escala),
+      ancho: Math.round(caja.ancho * escala),
+      alto: Math.round(caja.alto * escala),
+    }),
+  }
 }
 
 /**
