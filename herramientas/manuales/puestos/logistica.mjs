@@ -1,0 +1,93 @@
+// Logística (LOGISTICA). Desde el 28/11: da de alta el material que falta (PR 328), el precio con o sin IGV
+// (PR 339), la OC con IGV que pasa a boleta (PR 344), la OC de las áreas en consulta (PR 348 y 352) y el PDF de
+// la OC por aprobar con la marca POR APROBAR (PR 358).
+const puesto = {
+  archivo: 'Manual-de-Logistica',
+  cuenta: 'logistica',
+  titulo: 'Logística',
+  subtitulo: 'Comprar lo que falta, las órdenes de compra y de servicio, y el recojo',
+  ficha: [
+    ['Cuenta', 'logistica@\nmetalworkperusac.com'],
+    ['Área', 'Logística'],
+    ['Se entra por', 'metalworkperu.app'],
+    ['Contraseña', 'En el PDF «Accesos por puesto»', 'Se puede cambiar con «Restablecer contraseña»'],
+  ],
+  intro:
+    'Logística compra lo que Almacén no tiene, emite las órdenes de compra y de servicio, decide qué recoge el conductor y en qué orden, lleva el padrón de proveedores, da de alta el material que falta en el catálogo y fija el precio de los consumibles del almacén.',
+  columnas: {
+    ves: [
+      '**Logística**: Atención de requerimiento, Reposición de stock, Gestión de compras, Órdenes de compra y Órdenes de servicio.',
+      '**Consultas**: Adquisiciones, Proveedores y Valorización del almacén.',
+      '**Reportar**: Reportar incidente y Reportar avería.',
+    ],
+    registras: [
+      'Las **órdenes de compra** (de un RQ o directas) y las **órdenes de servicio**.',
+      'El **material nuevo** que no está en el catálogo, para que Almacén lo revise.',
+      'La **lista de recojo** del conductor, con el peso de cada OC.',
+      'Los **proveedores** y el **precio** de los consumibles.',
+    ],
+    noTeToca: [
+      'Aprobar la OC o la OS: Gerencia General.',
+      'La OC de oficina de Administración, RR. HH. y Contabilidad: la hace cada área; tú la consultas.',
+      'Pagar: Tesorería. Registrar la factura y la guía: Contabilidad.',
+      'Recepcionar el material: Almacén.',
+    ],
+  },
+  nuevo: [
+    'El **PDF de la OC que espera a Gerencia** ya se descarga, con la marca **POR APROBAR** en cada hoja, «NO ENVIAR AL PROVEEDOR» en el pie y «PENDIENTE DE GERENCIA» en la firma. La rechazada sigue sin papel.',
+    'El formato lleva la franja **COMPRA PARA**: PRODUCCIÓN, OFICINA o PRODUCCIÓN Y OFICINA, según el código interno de la OC o de sus insumos.',
+    'El precio de cada línea se escribe **con IGV o sin IGV**, como lo da el proveedor, con hasta diez decimales; el sistema saca el otro y el total de la OC es el de la factura.',
+    'Si el material **no está en el catálogo**, lo das de alta desde la misma lista al elegirlo; Almacén solo se entera y lo revisa.',
+    'Una OC que ya llegó con precios con IGV puede **pasar a boleta**: el IGV queda como costo.',
+    'Las OC que hacen las **áreas administrativas** para su oficina salen en tu lista para consultar: no las corriges ni les adjuntas nada.',
+  ],
+  tareas: [
+    {
+      titulo: 'Comprar lo que falta de un RQ',
+      cuando: 'Cuando Almacén pasa a compra lo que no tiene.',
+      pasos: [
+        'En **Atención de requerimiento**, toca [[Lo estoy comprando]] en el insumo, o [[Generar OC]].',
+        'Emite su orden de compra: sale con su número OC-…-MW y su código interno. El precio de cada línea, con o sin IGV.',
+        'Si necesita aprobación, espera a Gerencia. Mientras tanto ya puedes descargar su [[PDF]] con la marca POR APROBAR, para revisarlo: no se envía al proveedor.',
+        'En **Órdenes de compra** ves si espera a Gerencia, si el conductor ya la recogió y si falta el comprobante; adjunta lo que falte.',
+      ],
+    },
+    {
+      titulo: 'Una OC directa para el almacén',
+      cuando: 'Cuando compras sin requerimiento, para reponer stock.',
+      pasos: [
+        'En **Órdenes de compra**, toca [[Nueva OC directa]].',
+        'Elige el proveedor, escribe por qué se compra sin requerimiento y el código interno.',
+        'Pon el comprobante, la entrega estimada, la moneda, el pago y los días de crédito, y cada material con su cantidad y su precio, con o sin IGV.',
+        'Si el material no está en el catálogo, dalo de alta desde la lista: Almacén lo revisa después.',
+      ],
+      captura: {
+        ruta: '/compras/ordenes',
+        antes: async (p) => {
+          await p.getByRole('button', { name: 'Nueva OC directa' }).click()
+          await p.waitForTimeout(1000)
+        },
+        pie: 'La ventana «Nueva orden de compra directa».',
+      },
+    },
+    {
+      titulo: 'Una orden de servicio',
+      cuando: 'Cuando un tercero hace un trabajo: torno, pintura, doblez.',
+      pasos: [
+        'En **Órdenes de servicio**, toca [[Nueva orden de servicio]].',
+        'Elige el proveedor, escribe qué se hace, el código interno, el monto y la detracción.',
+        'Gerencia la aprueba. Márcala en ejecución cuando empieza y conforme cuando vuelve bien.',
+      ],
+    },
+    {
+      titulo: 'Programar el recojo',
+      cuando: 'Cuando hay OC por recoger.',
+      pasos: [
+        'En **Gestión de compras**, pon en la lista cada OC que recoge el conductor y pon su peso.',
+        'Ordénalas con las flechas y guarda. Con ese peso Contabilidad emite la guía, y el conductor la ve en su lista antes de salir.',
+      ],
+    },
+  ],
+}
+
+export default puesto

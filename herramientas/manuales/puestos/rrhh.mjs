@@ -1,0 +1,111 @@
+// Recursos Humanos (RRHH). Desde el 28/11: las funciones del MOF, los objetivos y los informes del mes (PR 318 y
+// 323), las etapas por área (PR 321), los subcontratos de mano de obra (PR 326), el plazo de cada área y su
+// ampliación (PR 347 y 349), el término del código (PR 353) y la OC de su oficina (PR 348).
+const puesto = {
+  archivo: 'Manual-de-Recursos-Humanos',
+  cuenta: 'rrhh',
+  titulo: 'Recursos Humanos',
+  subtitulo: 'El personal, las horas, la planilla, los plazos de cada área y los informes del mes',
+  ficha: [
+    ['Cuenta', 'rrhh@\nmetalworkperusac.com'],
+    ['Área', 'Recursos Humanos'],
+    ['Se entra por', 'metalworkperu.app'],
+    ['Contraseña', 'En el PDF «Accesos por puesto»', 'Se puede cambiar con «Restablecer contraseña»'],
+  ],
+  intro:
+    'Recursos Humanos lleva la ficha de cada persona, valida las horas del reporte diario, decide las horas extras y arma la planilla diaria que paga Tesorería. Controla la asistencia, las tardanzas, los permisos y las observaciones; importa las planillas del mes y lleva el costeo por código. Reparte las etapas de cada código entre las áreas con su plazo, encarga los subcontratos de mano de obra y fija las funciones y los objetivos que cada jefe presenta en su informe mensual.',
+  columnas: {
+    ves: [
+      '**Recursos Humanos**: Reporte diario, Horas extras, Planilla diaria y Subcontratos.',
+      '**Control del personal**: Personal, DNI de las cuentas, Asistencia, Tardanzas, Permisos y Observaciones.',
+      '**Planillas, costeo e informes**: Planillas, Costeo por código, Pagos de la oficina, Informes del mes, Funciones y objetivos y Tiempos de entrega.',
+      '**Compras de tu área**: Mis órdenes de compra.',
+    ],
+    registras: [
+      'La ficha del personal y el DNI de las cuentas.',
+      'El **visto de RR. HH.** del reporte diario, las horas extras y la planilla diaria.',
+      'Las **etapas por área** de cada código, con su inicio y su fecha comprometida, y la **ampliación del plazo**.',
+      'Los **subcontratos de mano de obra** y sus recibos por honorarios.',
+      'Las **funciones del MOF** y los **objetivos del mes** de cada área.',
+      'Permisos, observaciones, planillas del mes, horas del costeo, pagos de la oficina y la OC de tu oficina.',
+    ],
+    noTeToca: [
+      'Marcar la asistencia: la portería.',
+      'Pagar: Tesorería.',
+      'Dar el visto de Gerencia: Gerencia General o de Producción.',
+      'Armar el cronograma de actividades de un área: su supervisor, dentro del plazo que pones tú.',
+    ],
+  },
+  nuevo: [
+    '**Etapas por área**: en Tiempos de entrega das a cada área su etapa del código, con inicio y fecha comprometida; la mueves con su motivo y queda el historial. Diseño solo consulta.',
+    '**Ampliar plazo** en cada etapa: por días hábiles o hasta una fecha, con motivo. Primero ves la vista previa; al confirmar, las áreas que empezaban cuando ella terminaba se corren solas, con su cronograma.',
+    'Cada área arma su **cronograma de actividades** dentro de tu plazo. El **término del código** sale de sus etapas, y Tiempos de entrega filtra «Pasan la entrega».',
+    '**Subcontratos de mano de obra**: los soldadores y demás oficios que se contratan por fuera los registras tú, con sus recibos; Tesorería los paga.',
+    '**Funciones y objetivos**: las funciones del MOF y los objetivos del mes de cada área, con meta y peso. No se borran: se retiran desde un mes, con su motivo.',
+    '**Informes del mes**: el informe de logro de objetivos que envía cada jefe; vence el día 5 del mes siguiente.',
+    '**Mis órdenes de compra**: la OC de lo de tu oficina, sin requerimiento.',
+  ],
+  tareas: [
+    {
+      titulo: 'Validar el reporte diario y decidir las horas extras',
+      cuando: 'Cada día.',
+      pasos: [
+        'En **Reporte diario**, da el visto de RR. HH. a cada reporte, u obsérvalo.',
+        'En **Horas extras**, lo que pasa de 8 horas en un día: [[Pagar]] (entra a la próxima planilla con su recargo) o [[Reservar]] (pasa al saldo de la persona).',
+      ],
+    },
+    {
+      titulo: 'Armar la planilla diaria',
+      cuando: 'Cuando hay horas validadas por Gerencia y RR. HH.',
+      pasos: ['En **Planilla diaria**, ármala: hasta 8 horas por día son ordinarias, y las extras, las que decidiste pagar.', 'Mándala a Tesorería, que paga y adjunta comprobante y boleta.'],
+    },
+    {
+      titulo: 'Repartir las etapas de un código y ampliar un plazo',
+      cuando: 'Cuando entra un código nuevo, y cuando un área necesita más días.',
+      pasos: [
+        'En **Tiempos de entrega**, abre el código y da a cada área su etapa, con su inicio y su fecha comprometida. Al área le llega el aviso.',
+        'Cada supervisor arma dentro su cronograma de actividades. A ti te llega el aviso de cada etapa terminada.',
+        'Si un área necesita más días, toca «Ampliar plazo» en su etapa: por días hábiles o hasta una fecha, con el motivo. Revisa la vista previa y confirma: las áreas siguientes se corren solas.',
+      ],
+      captura: { ruta: '/rrhh/tiempos-de-entrega', pie: 'Tiempos de entrega: cada código con su semáforo, sus etapas y su término.' },
+    },
+    {
+      titulo: 'Registrar un subcontrato de mano de obra',
+      cuando: 'Cuando el taller contrata a un soldador u otro oficio por fuera.',
+      pasos: [
+        'En **Subcontratos**, toca [[Nuevo subcontrato]].',
+        'Elige el subcontratista, el trabajo, el área (Maestranza, Producción o Acabados) y el código interno; pon lo pactado, el inicio y el término.',
+        'Contra cada subcontrato subes sus recibos por honorarios; Tesorería los paga. El supervisor lo ve sin montos y reporta su avance.',
+      ],
+    },
+    {
+      titulo: 'Fijar las funciones y los objetivos, y leer los informes',
+      cuando: 'Al empezar el mes, y cuando llegan los informes.',
+      pasos: [
+        'En **Funciones y objetivos**, elige el área y registra sus funciones del MOF y sus objetivos con meta y peso.',
+        'El jefe de cada área los presenta en su informe mensual, que vence el día 5 del mes siguiente.',
+        'En **Informes del mes** lees cada informe: el logro de cada objetivo, las funciones, las dificultades, el plan y la evidencia. Gerencia los consulta.',
+      ],
+    },
+    {
+      titulo: 'Registrar a una persona',
+      cuando: 'Cuando entra alguien nuevo.',
+      pasos: [
+        'En **Personal**, toca [[Registrar persona]].',
+        'Escribe nombres, apellidos, DNI, cargo, fecha de ingreso, área y planilla; su horario; dónde se le paga; y lo que gana y lo que cuesta al mes.',
+        'Con el horario la portería sabe si llegó tarde; con el costo se calcula la hora que va a cada código (el costo mensual entre 240).',
+      ],
+    },
+    {
+      titulo: 'Permisos, observaciones, planillas y costeo',
+      cuando: 'Cuando hace falta, y cada mes.',
+      pasos: [
+        'En **Permisos**, [[Registrar permiso]]: se justifica con horas extras reservadas; lo que no, se descuenta.',
+        'En **Observaciones**, [[Registrar observación]]. No se borran: se anulan con su motivo.',
+        'En **Planillas**, [[Importar del Excel]] la planilla del mes y [[Cerrar planilla]]. En **Costeo por código**, [[Cargar horas]] las que no vienen del reporte diario. En **Pagos de la oficina**, [[Registrar pago]].',
+      ],
+    },
+  ],
+}
+
+export default puesto

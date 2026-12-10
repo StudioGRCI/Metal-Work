@@ -1,0 +1,113 @@
+// Administración (ADMINISTRACION). Desde el 28/11: los subcontratos de mano de obra pasan a RR. HH.
+// (PR 326), la OC de su oficina (PR 348, 352, 354, 358) y el aviso del código que pasa la entrega (PR 353).
+const puesto = {
+  archivo: 'Manual-de-Administracion',
+  cuenta: 'administracion',
+  titulo: 'Administración',
+  subtitulo: 'La OT de cada unidad, las garantías, los gastos y lo que compra la oficina',
+  ficha: [
+    ['Cuenta', 'administracion@\nmetalworkperusac.com'],
+    ['Área', 'Administración'],
+    ['Se entra por', 'metalworkperu.app'],
+    ['Contraseña', 'En el PDF «Accesos por puesto»', 'Se puede cambiar con «Restablecer contraseña»'],
+  ],
+  intro:
+    'Administración le da el código interno a cada unidad aprobada y sube su OT, atiende los reclamos de garantía, encarga los subcontratos de otros terceros, registra los gastos del mes y el tipo de cambio, y pide y compra lo que necesita la oficina. Consulta además los códigos internos, el stock, las tardanzas, las observaciones del personal, los vehículos, los clientes y los trámites.',
+  columnas: {
+    ves: [
+      '**Administración**: Cotización, Órdenes de trabajo, Garantías, Trabajos sin orden, Subcontratos, Gastos del mes, Gasto operativo y Tipo de cambio.',
+      '**Requerimiento de Administración**: Requerimientos, Atención de requerimiento, Órdenes de compra, Mis órdenes de compra y Stock en almacén.',
+      '**Consultas** (plegado) y **Reportar**.',
+    ],
+    registras: [
+      'La **OT** de cada unidad aprobada, con su código interno y su fecha de entrega; la pausas o la reanudas con su motivo.',
+      'La OT de **garantía** de un reclamo, o «No procede» con su motivo, y la garantía terminada.',
+      'Los **subcontratos de otros terceros** y sus recibos; los **gastos del mes**; el **tipo de cambio**.',
+      'Los **requerimientos de Administración** y la **OC de tu oficina**, que marcas «Recibido».',
+    ],
+    noTeToca: [
+      'Los subcontratos de mano de obra (soldadores y demás oficios): RR. HH.',
+      'Aprobar cotizaciones, compras o servicios: Gerencia General.',
+      'Pagar: Tesorería.',
+      'Personal y Configuración: el administrador del sistema.',
+      'Borrar: un documento numerado se anula con su motivo.',
+    ],
+  },
+  nuevo: [
+    '**Mis órdenes de compra**: haces la OC de lo de tu oficina sin requerimiento. Gerencia la aprueba, Tesorería la paga y te avisa a ti y a tu área, y cuando llega la marcas «Recibido». No pasa por el almacén ni por el conductor.',
+    'El PDF de una OC que espera a Gerencia ya se descarga, con la marca **POR APROBAR** en cada hoja: no se envía al proveedor. La franja «COMPRA PARA» dice si es para PRODUCCIÓN u OFICINA.',
+    'En **Órdenes de compra** ves solo las OC que te tocan, ya no las de las otras áreas.',
+    '**Subcontratos**: los de mano de obra los lleva RR. HH.; tú registras los de otros terceros y consultas los de RR. HH. en su pestaña.',
+    'Cuando el término de un código pasa la entrega al cliente, te llega un aviso con su OT. La entrega no se mueve sola.',
+  ],
+  tareas: [
+    {
+      titulo: 'Darle código interno y OT a una cotización aprobada',
+      cuando: 'Cuando Gerencia General aprueba una cotización: te llega a «Te toca».',
+      pasos: [
+        'Entra a **Cotización**, pestaña «Aprobadas que esperan OT», o a **Órdenes de trabajo**.',
+        'Toca [[Cargar la OT]] de cada unidad, con su código interno ([[Poner el código]]) y la fecha de entrega comprometida. Se puede cargar sin fecha y completarla después.',
+        'Sin la OT, el código y la fecha, Diseño, el taller y el seguimiento de entregas no tienen con qué trabajar.',
+        'Si hay que detener una OT, páusala con su motivo; reanúdala igual. La supervisión del taller recibe el aviso.',
+      ],
+    },
+    {
+      titulo: 'Atender un reclamo de garantía',
+      cuando: 'Cuando Ventas registra un reclamo: te llega el aviso y espera su OT.',
+      pasos: [
+        'Entra a **Garantías** y abre el reclamo que dice «Espera su OT».',
+        'Si procede, abre su OT de garantía: es la OT de garantía de siempre, que aprueba Gerencia.',
+        'Si no es una garantía, ciérralo como «No procede» y escribe por qué.',
+        'Cuando el taller termina, en la OT da por terminada la garantía con lo que se hizo. Eso le avisa a Calidad, que anota la causa y lo cierra.',
+      ],
+    },
+    {
+      titulo: 'Hacer la OC de tu oficina',
+      cuando: 'Cuando la oficina compra algo sin requerimiento.',
+      pasos: [
+        'Entra a **Mis órdenes de compra** y toca [[Nueva OC de tu área]].',
+        'Elige el proveedor, la moneda y la condición de pago, y agrega cada línea con su precio (con o sin IGV). El número OC-…-MW lo pone el sistema.',
+        'Espera la aprobación de Gerencia. Mientras tanto su PDF sale con la marca POR APROBAR.',
+        'Tesorería la paga y te avisa. Cuando llega, toca «Recibido».',
+      ],
+      captura: {
+        ruta: '/compras/mi-area',
+        antes: async (p) => {
+          await p.getByRole('button', { name: 'Nueva OC de tu área' }).click()
+          await p.waitForTimeout(1000)
+        },
+        pie: 'La ventana para la OC de tu oficina.',
+      },
+    },
+    {
+      titulo: 'Encargar un subcontrato de otros terceros',
+      cuando: 'Cuando un trabajo que no es mano de obra lo hace alguien de fuera.',
+      pasos: [
+        'Entra a **Subcontratos** y toca [[Nuevo subcontrato]].',
+        'Elige el subcontratista, escribe qué trabajo se le encarga, para qué área va y el código interno.',
+        'Pon lo pactado, el inicio, el término previsto y, si lo tienes, el contrato. Contra cada subcontrato subes sus recibos; Tesorería los paga.',
+      ],
+    },
+    {
+      titulo: 'Registrar un gasto del mes',
+      cuando: 'Cuando pagas un servicio del local o un gasto de operación.',
+      pasos: [
+        'Entra a **Gastos del mes** y toca [[Registrar gasto]].',
+        'Elige el mes y el concepto, escribe el detalle, el importe del mes y la moneda.',
+        'Cada gasto se reparte solo por horas entre las unidades que trabajaron ese mes. Uno mal registrado se anula.',
+      ],
+    },
+    {
+      titulo: 'Pedir lo que necesita la oficina con un requerimiento',
+      cuando: 'Cuando Administración necesita algo que puede estar en el almacén.',
+      pasos: [
+        'Entra a **Requerimientos** y toca [[Nuevo requerimiento de Administración]].',
+        'Elige el área que lo necesita, a qué se carga y el código interno; escribe la justificación.',
+        'Agrega cada insumo con su cantidad. Sale como RQA y pasa primero por Almacén.',
+        'Lo que Almacén no tiene lo compras tú desde **Atención de requerimiento** ([[Lo estoy comprando]] o [[Generar OC]]).',
+      ],
+    },
+  ],
+}
+
+export default puesto
