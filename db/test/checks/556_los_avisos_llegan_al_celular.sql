@@ -1,4 +1,4 @@
--- Los avisos llegan al celular (migración 20261209100000, pedido de StudioGRCI
+-- Los avisos llegan al celular (migración 20261210200000, pedido de StudioGRCI
 -- del 2026-12-09).
 --
 --   1. Sin pg_net ni Vault (el banco local) el aviso entra igual a la campana,

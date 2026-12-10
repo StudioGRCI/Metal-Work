@@ -1,5 +1,5 @@
 /**
- * Activar los avisos en el celular (migración 20261209100000), con clic real en
+ * Activar los avisos en el celular (migración 20261210200000), con clic real en
  * el banco y la cuenta de cada puesto, nunca ADMIN:
  *
  *   1. Almacén, en el teléfono: «Más» ofrece «Activar avisos en este celular»;

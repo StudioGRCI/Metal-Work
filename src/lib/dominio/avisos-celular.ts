@@ -1,6 +1,6 @@
 /**
  * Lo que comparten el navegador y el servidor para los avisos en el celular
- * (migración 20261209100000).
+ * (migración 20261210200000).
  *
  * La clave pública VAPID dice a Google y a Apple que los avisos de este sistema
  * los firma la función `avisos-al-celular`, que tiene la privada en sus

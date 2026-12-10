@@ -5,7 +5,7 @@
  *    dinosaurio del navegador sale una página propia que dice qué pasa y qué
  *    hacer.
  * 2. Muestra los avisos que llegan al celular con la aplicación cerrada
- *    (migración 20261209100000), y al tocar uno abre su pantalla.
+ *    (migración 20261210200000), y al tocar uno abre su pantalla.
  *
  * NO guarda ninguna pantalla del sistema: son datos reales de la empresa,
  * cambian a cada rato y dependen de quién entró. Lo único guardado es la

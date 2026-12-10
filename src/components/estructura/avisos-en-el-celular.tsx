@@ -40,7 +40,7 @@ import { fechaHora } from '@/lib/format'
 import { hayVentanaAbierta } from '@/lib/ventanas-abiertas'
 
 /**
- * Los avisos en el celular (migración 20261209100000): activarlos en este
+ * Los avisos en el celular (migración 20261210200000): activarlos en este
  * aparato, probarlos y dejar de recibirlos.
  *
  * Lo que el aparato puede y lo que ya tiene activado se lee del navegador y

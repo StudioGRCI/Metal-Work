@@ -1,6 +1,6 @@
 /**
  * La función que manda los avisos al celular (`supabase/functions/avisos-al-celular`,
- * migración 20261209100000), corrida de verdad con Deno contra el banco y un
+ * migración 20261210200000), corrida de verdad con Deno contra el banco y un
  * servicio de avisos falso, que hace de Google o Apple:
  *
  *   - Sin la clave de la base, o con otra, no manda nada (401).

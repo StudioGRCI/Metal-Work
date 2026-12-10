@@ -1,5 +1,5 @@
 /**
- * Manda al celular cada aviso nuevo de la campana (migración 20261209100000).
+ * Manda al celular cada aviso nuevo de la campana (migración 20261210200000).
  *
  * La base la llama con pg_net después del commit de cada aviso de una persona
  * que activó los avisos en algún aparato, y le pasa solo el id del aviso. Esta

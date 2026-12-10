@@ -95,7 +95,7 @@ $$;
 drop function if exists public.probar_aviso_en_el_celular();
 
 comment on table public.aparatos_de_avisos is
-  'Los celulares y computadoras donde cada persona activó los avisos. Los escriben las funciones de la migración 20261209100000 y la función avisos-al-celular.';
+  'Los celulares y computadoras donde cada persona activó los avisos. Los escriben las funciones de la migración 20261210200000 y la función avisos-al-celular.';
 
 -- Índice por persona: cumple (b). El disparador de cada aviso nuevo, la función
 -- que envía y la lista de la persona buscan por `usuario_id`, y el único índice
@@ -146,7 +146,7 @@ as $$
 $$;
 revoke all on function public.es_servicio_de_avisos(text) from public, anon, authenticated;
 comment on function public.es_servicio_de_avisos(text) is
-  'Si la dirección es de un servicio de avisos (Google, Apple, Mozilla, Microsoft). La función que envía no le escribe a otra (20261209100000).';
+  'Si la dirección es de un servicio de avisos (Google, Apple, Mozilla, Microsoft). La función que envía no le escribe a otra (20261210200000).';
 
 -- 3. Anotar, quitar y soltar el aparato -------------------------------------------------------------
 create or replace function public.guardar_aparato_de_avisos(
@@ -207,7 +207,7 @@ $$;
 revoke all on function public.guardar_aparato_de_avisos(text, text, text, text) from public, anon;
 grant execute on function public.guardar_aparato_de_avisos(text, text, text, text) to authenticated;
 comment on function public.guardar_aparato_de_avisos(text, text, text, text) is
-  'Anota el aparato donde la persona de la sesión activó los avisos. Si era de otra cuenta, pasa a esta solo con la misma clave auth. Hasta cinco por persona (20261209100000).';
+  'Anota el aparato donde la persona de la sesión activó los avisos. Si era de otra cuenta, pasa a esta solo con la misma clave auth. Hasta cinco por persona (20261210200000).';
 
 -- Por su dirección: el aparato que se tiene en la mano, y el de la galleta al salir.
 create or replace function public.quitar_aparato_de_avisos(p_endpoint text)
@@ -231,7 +231,7 @@ $$;
 revoke all on function public.quitar_aparato_de_avisos(text) from public, anon;
 grant execute on function public.quitar_aparato_de_avisos(text) to authenticated;
 comment on function public.quitar_aparato_de_avisos(text) is
-  'Quita un aparato de la persona de la sesión, por su dirección: deja de recibir avisos ahí. El de otra cuenta no se toca (20261209100000).';
+  'Quita un aparato de la persona de la sesión, por su dirección: deja de recibir avisos ahí. El de otra cuenta no se toca (20261210200000).';
 
 -- Por su id: desde la lista de sus aparatos, el celular perdido o el que ya no usa.
 create or replace function public.quitar_aparato_de_avisos_por_id(p_id uuid)
@@ -255,7 +255,7 @@ $$;
 revoke all on function public.quitar_aparato_de_avisos_por_id(uuid) from public, anon;
 grant execute on function public.quitar_aparato_de_avisos_por_id(uuid) to authenticated;
 comment on function public.quitar_aparato_de_avisos_por_id(uuid) is
-  'Quita uno de los aparatos de la persona de la sesión, desde su lista. El de otra cuenta no se toca (20261209100000).';
+  'Quita uno de los aparatos de la persona de la sesión, desde su lista. El de otra cuenta no se toca (20261210200000).';
 
 -- Soltar el aparato de otra cuenta demostrando que se lo tiene en la mano: la
 -- dirección y la clave `auth` juntas solo las conoce el navegador de ese
@@ -281,7 +281,7 @@ $$;
 revoke all on function public.soltar_aparato_de_avisos(text, text) from public, anon;
 grant execute on function public.soltar_aparato_de_avisos(text, text) to authenticated;
 comment on function public.soltar_aparato_de_avisos(text, text) is
-  'Suelta el aparato que se tiene en la mano (dirección y clave auth), sea de la cuenta que sea: en el celular compartido, para que no le lleguen los avisos de quien no salió (20261209100000).';
+  'Suelta el aparato que se tiene en la mano (dirección y clave auth), sea de la cuenta que sea: en el celular compartido, para que no le lleguen los avisos de quien no salió (20261210200000).';
 
 -- 4. El aviso nuevo sale al celular -------------------------------------------------------------
 -- Si el envío está configurado: pg_net y los dos secretos del Vault.
@@ -389,4 +389,4 @@ $$;
 revoke all on function public.probar_aviso_en_el_celular(text) from public, anon;
 grant execute on function public.probar_aviso_en_el_celular(text) to authenticated;
 comment on function public.probar_aviso_en_el_celular(text) is
-  'La persona de la sesión se manda un aviso de prueba, para ver que le llega a este celular. Dice si el envío no está configurado. Uno por minuto (20261209100000).';
+  'La persona de la sesión se manda un aviso de prueba, para ver que le llega a este celular. Dice si el envío no está configurado. Uno por minuto (20261210200000).';

@@ -168,7 +168,7 @@ se borra nunca: por eso el archivo se detiene si no lleva la marca
 ## 6b. Avisos en el celular
 
 Con esto los avisos de la campana llegan también al celular con la aplicación
-cerrada (migración `20261209100000`). Sin estos pasos el sistema funciona igual:
+cerrada (migración `20261210200000`). Sin estos pasos el sistema funciona igual:
 los avisos se quedan en la campana. Las claves las genera y las guarda quien
 despliega con las herramientas de Supabase, sin imprimirlas ni pegarlas en
 ningún chat ni documento (lo pidió StudioGRCI el 2026-12-09).

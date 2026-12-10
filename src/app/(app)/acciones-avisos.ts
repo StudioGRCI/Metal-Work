@@ -114,7 +114,7 @@ function ponerAlDiaLaLista(deLaPestana: unknown) {
 
 /**
  * Anota el aparato donde esta persona activó los avisos (migración
- * 20261209100000). La cuenta la pone la base, no el navegador: si el aparato
+ * 20261210200000). La cuenta la pone la base, no el navegador: si el aparato
  * era de otra cuenta, pasa a esta solo con su misma clave.
  */
 export async function guardarAparatoDeAvisos(

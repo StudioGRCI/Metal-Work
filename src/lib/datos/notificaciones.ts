@@ -63,7 +63,7 @@ export type AparatoDeAvisos = {
 
 /**
  * Los aparatos donde esta persona activó los avisos (migración
- * 20261209100000), para quitar el que ya no usa o el celular perdido. Solo los
+ * 20261210200000), para quitar el que ya no usa o el celular perdido. Solo los
  * propios: la política de la tabla. La dirección se lee solo para reconocer
  * este aparato y no sale al navegador, ni las claves.
  *

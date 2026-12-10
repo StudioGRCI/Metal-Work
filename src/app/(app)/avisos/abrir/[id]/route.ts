@@ -6,7 +6,7 @@ import { exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
 /**
- * Adonde lleva el aviso que se toca en el celular (migración 20261209100000):
+ * Adonde lleva el aviso que se toca en el celular (migración 20261210200000):
  * lo marca leído y abre su pantalla, como tocarlo en la campana. El id va en la
  * ruta y no en `?id=`: sin sesión, el proxy manda a ingresar y vuelve aquí con
  * la ruta, no con lo de después del «?».
