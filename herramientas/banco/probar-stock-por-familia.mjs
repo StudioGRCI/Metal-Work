@@ -250,6 +250,20 @@ async function tocar(pagina, etiqueta, empiezaCon) {
   const desborde3 = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   comprobar(desborde3 <= 0, `en 390, ${atajos390} atajos de «protecciones» no se salen de costado (${desborde3} px)`)
   await pagina.screenshot({ path: join(CAPTURAS, 'stock-atajos-390.png'), fullPage: false })
+  // El nombre entero pone su subfamilia primero, aunque otras compartan una palabra.
+  const [larga] = await consulta(
+    `select s.nombre from public.subfamilias_material s
+      where s.nombre like '% %' and exists (select 1 from ${enStock} where m.subfamilia_id = s.id)
+        and (select count(*) from public.subfamilias_material o where o.nombre like split_part(s.nombre, ' ', 1) || ' %') > 4
+      order by s.nombre desc limit 1`,
+  )
+  if (larga) {
+    await pagina.goto(`${BASE}/almacen/stock?q=${encodeURIComponent(larga.nombre.toLowerCase())}`, { waitUntil: 'networkidle' })
+    const primero = await pagina.locator('[data-atajos-subfamilia] a').first().innerText()
+    comprobar(primero.startsWith(`${larga.nombre} (`), `buscar «${larga.nombre.toLowerCase()}» ofrece primero esa subfamilia`)
+    const vistos = await pagina.locator('[data-atajos-subfamilia] a:visible').count()
+    comprobar(vistos <= 2, `en 390 se ven a lo más dos atajos (${vistos})`)
+  }
   comprobar(errores.length === 0, 'en 390, sin errores de consola')
   await contexto.close()
 }

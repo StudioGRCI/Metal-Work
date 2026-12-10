@@ -61,9 +61,11 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
     palabras.every(
       (p, i) => coincide([p], campos) || singulares[i].some((v) => campos.some((c) => c !== null && v.test(sinTildes(c)))),
     )
-  // Para el atajo, el nombre de la subfamilia empieza por lo buscado (o su singular).
+  // Para el atajo, alguna palabra del nombre de la subfamilia empieza por lo
+  // buscado (o su singular): «visual» ofrece PROTECCION DE VISUAL. Primero la
+  // que calza con más palabras: el nombre entero pone su subfamilia delante.
   const buscadas = palabras.map((p, i) => [alEmpezar(p), ...singulares[i]])
-  const esLaSubfamilia = (nombre: string) => buscadas.some((vs) => vs.some((v) => v.test(sinTildes(nombre))))
+  const calzan = (nombre: string) => buscadas.filter((vs) => vs.some((v) => v.test(sinTildes(nombre)))).length
   const buscados = todos.filter((m) =>
     coincideAlgo([
       m.descripcion,
@@ -120,18 +122,22 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
   // SISTEMA DE SUSPENSION.
   const todosLosAtajos = q
     ? [...new Map(todos.filter((m) => m.familiaId && m.subfamiliaId && m.subfamilia).map((m) => [m.subfamiliaId as string, m])).values()]
-        .filter((m) => m.subfamiliaId !== sub && esLaSubfamilia(m.subfamilia as string))
+        .filter((m) => m.subfamiliaId !== sub && calzan(m.subfamilia as string) > 0)
         .map((m) => ({
           familiaId: m.familiaId as string,
           subfamiliaId: m.subfamiliaId as string,
           subfamilia: m.subfamilia as string,
           familia: m.categoria ?? '',
           conStock: conStock(todos.filter((x) => x.subfamiliaId === m.subfamiliaId)),
+          calzan: calzan(m.subfamilia as string),
         }))
-        .sort((a, b) => a.subfamilia.localeCompare(b.subfamilia, 'es') || a.familia.localeCompare(b.familia, 'es'))
+        .sort(
+          (a, b) =>
+            b.calzan - a.calzan || a.subfamilia.localeCompare(b.subfamilia, 'es') || a.familia.localeCompare(b.familia, 'es'),
+        )
     : []
+  // Cuatro en el monitor y dos en el teléfono: más, y la lista quedaba bajo el borde.
   const atajos = todosLosAtajos.slice(0, 4)
-  const masAtajos = todosLosAtajos.length - atajos.length
   const sinClaves = (...claves: string[]) => Object.fromEntries(Object.entries(params).filter(([k]) => !claves.includes(k)))
   const opcionesDeAlmacen = [
     { valor: null, etiqueta: `Todos (${conStock(buscados)})` },
@@ -191,7 +197,7 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
         {atajos.length > 0 && (
           <div className="flex flex-wrap items-center gap-2" data-atajos-subfamilia="">
             <p className="text-sm text-texto-suave">Toda la subfamilia:</p>
-            {atajos.map((a) => (
+            {atajos.map((a, i) => (
               // El nombre parte en dos renglones si no cabe: en 390 la familia
               // larga corría la página de costado (auditoría de diseño).
               <EnlaceBoton
@@ -199,16 +205,17 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
                 href={`/almacen/stock?familia=${a.familiaId}&sub=${a.subfamiliaId}`}
                 variante="contorno"
                 tamano="sm"
-                className="h-auto min-h-11 max-w-full py-1.5 text-left whitespace-normal sm:min-h-8"
+                className={cn('h-auto min-h-11 max-w-full py-1.5 text-left whitespace-normal sm:min-h-8', i >= 2 && 'hidden sm:inline-flex')}
               >
                 <span>
                   {a.subfamilia} ({a.conStock}) <span className="font-normal text-texto-suave">· {a.familia}</span>
                 </span>
               </EnlaceBoton>
             ))}
-            {masAtajos > 0 && (
-              <p className="text-sm text-texto-suave">
-                y {masAtajos} más: escribe el nombre entero o elige la familia.
+            {todosLosAtajos.length > 2 && (
+              <p className={cn('text-sm text-texto-suave', todosLosAtajos.length <= 4 && 'sm:hidden')}>
+                y <span className="sm:hidden">{todosLosAtajos.length - 2}</span>
+                <span className="hidden sm:inline">{todosLosAtajos.length - 4}</span> más: escribe el nombre entero o elige la familia.
               </p>
             )}
           </div>
