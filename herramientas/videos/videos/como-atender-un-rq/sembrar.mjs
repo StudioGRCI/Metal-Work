@@ -1,27 +1,29 @@
 /**
  * Lo que otros puestos hacen fuera de cámara para «Cómo atender un RQ», con la
- * sesión de cada uno (nunca como dueño de las tablas): el stock que hay en el
- * almacén y los dos RQ que llegan a Atención.
+ * sesión de cada uno (nunca como dueño de las tablas). Es el tercer video de la
+ * cadena del RQ: antes corren «Cómo pedir material para una OT» (Diseño pide 6
+ * faros ámbar y 1 alarma de retroceso para la OT 0003-2026) y «Cómo validar el
+ * RQ de otra área» (Requerimientos lo valida para Maestranza). Ese pedido es el
+ * que Almacén atiende aquí.
  *
- *   - El supervisor de Maestranza pide para la unidad SR-101 10 KG de
- *     electrodos y 6 discos de corte. En el almacén hay 4 KG y 20 discos.
- *   - El supervisor de Producción pide 4 discos de corte para su área:
- *     gasto operativo, sin unidad ni OT.
+ *   - En el almacén hay 4 faros y 3 alarmas: faltan 2 faros.
+ *   - El supervisor de Producción pide 20 lijas de fierro para su área (hay
+ *     30): gasto operativo, sin unidad ni OT. Requerimientos lo valida. No van
+ *     guantes ni otro EPP, que piden además el formato de entrega firmado, ni
+ *     la lija «ASA #80»: el OCR de la revisión lee «#80» como el monto «$80».
  *
  * Todo es inventado y del banco local. Devuelve el id y el número de cada RQ,
- * y `comprar(id)`: Logística emite la OC de lo que faltó, con su fecha.
+ * y `comprar()`: Logística emite la OC de lo que faltó, con su fecha.
  */
 import pg from 'pg'
 
 export const RQ_UNIDAD = {
-  unidad: 'SR-101',
-  justificacion: 'Armado del chasis: se acabaron los electrodos y los discos del área.',
-  electrodos: { codigo: 'ELE-7018', pide: 10, hay: 4 },
-  discos: { codigo: 'DIS-CORTE', pide: 6, hay: 20 },
+  faros: { codigo: 'SE-AL-00010', pide: 6, hay: 4 },
+  alarma: { codigo: 'SE-AL-00006', pide: 1, hay: 3 },
 }
 export const RQ_AREA = {
-  justificacion: 'Discos para las amoladoras del área de Producción.',
-  discos: { codigo: 'DIS-CORTE', pide: 4 },
+  justificacion: 'Lijas para preparar las planchas antes de pintar.',
+  lijas: { codigo: 'CI-LJ-FE-CD-00016', pide: 20, hay: 30 },
 }
 
 const cuenta = (puesto) => `${puesto}.local@metalwork.test`
@@ -62,14 +64,22 @@ export async function sembrar() {
     if (!m) throw new Error(`No está el material ${codigo} en el banco.`)
     return m.id
   }
-  const ele = await material(RQ_UNIDAD.electrodos.codigo)
-  const dis = await material(RQ_UNIDAD.discos.codigo)
-  
-  const [{ n: unidades }] = await consulta(`select count(*)::int as n from public.unidades where codigo_interno = $1`, [RQ_UNIDAD.unidad])
-  if (unidades !== 1) throw new Error(`Falta la unidad ${RQ_UNIDAD.unidad}: corre sembrar-diseno-por-codigo.sql.`)
+  const faros = await material(RQ_UNIDAD.faros.codigo)
+  const alarma = await material(RQ_UNIDAD.alarma.codigo)
+  const lijas = await material(RQ_AREA.lijas.codigo)
+
+  // El pedido de la cadena: el que Diseño hizo y Requerimientos validó, esperando a Almacén.
+  const [unidad] = await consulta(
+    `select r.id::text, r.numero from public.requerimientos r
+      where r.estado = 'POR_ATENDER' and r.validado_en is not null
+        and exists (select 1 from public.requerimiento_lineas l where l.requerimiento_id = r.id and l.material_id = $1::uuid)
+      order by r.creado_en desc limit 1`,
+    [faros],
+  )
+  if (!unidad) throw new Error('No está el pedido validado de los faros: corre antes los videos «Cómo pedir material para una OT» y «Cómo validar el RQ de otra área».')
 
   // El stock del almacén: que haya exactamente lo que el video dice.
-  for (const [id, quiere] of [[ele, RQ_UNIDAD.electrodos.hay], [dis, RQ_UNIDAD.discos.hay]]) {
+  for (const [id, quiere] of [[faros, RQ_UNIDAD.faros.hay], [alarma, RQ_UNIDAD.alarma.hay], [lijas, RQ_AREA.lijas.hay]]) {
     const [{ hay }] = await consulta('select coalesce(disponible, 0)::float as hay from public.v_existencias_materiales where material_id = $1', [id]).then(
       (f) => (f.length ? f : [{ hay: 0 }]),
     )
@@ -84,29 +94,18 @@ export async function sembrar() {
   }
 
   const area = async (codigo) => (await consulta('select id::text from public.areas where codigo = $1', [codigo]))[0].id
-  const unidad = { id: crypto.randomUUID() }
-  await como('sup.mtz', `select public.emitir_requerimiento($1, 'OPERACION', $2, $3, $4, null, $5::jsonb)`, [
-    unidad.id,
-    await area('MTZ'),
-    RQ_UNIDAD.unidad,
-    RQ_UNIDAD.justificacion,
-    JSON.stringify([
-      { material_id: ele, cantidad: RQ_UNIDAD.electrodos.pide },
-      { material_id: dis, cantidad: RQ_UNIDAD.discos.pide },
-    ]),
-  ])
   const delArea = { id: crypto.randomUUID() }
   await como('sup.prd', `select public.emitir_requerimiento_del_area($1, $2, $3, null, $4::jsonb)`, [
     delArea.id,
     await area('PRD'),
     RQ_AREA.justificacion,
-    JSON.stringify([{ material_id: dis, cantidad: RQ_AREA.discos.pide }]),
+    JSON.stringify([{ material_id: lijas, cantidad: RQ_AREA.lijas.pide }]),
   ])
-  const numero = async (id) => (await consulta('select numero from public.requerimientos where id = $1', [id]))[0].numero
-  unidad.numero = await numero(unidad.id)
-  delArea.numero = await numero(delArea.id)
+  // Requerimientos lo valida y pasa a Almacén, como cualquier pedido de un área.
+  await como('requerimientos', 'select public.validar_requerimiento($1, null)', [delArea.id])
+  delArea.numero = (await consulta('select numero from public.requerimientos where id = $1', [delArea.id]))[0].numero
 
-  /** Logística compra lo que faltó del RQ de la unidad: una OC con la fecha en que llega. */
+  /** Logística compra los faros que faltaron: una OC con la fecha en que llega. */
   async function comprar(dias = 3) {
     await consulta(
       `insert into public.proveedores (numero_documento, razon_social)
@@ -118,12 +117,12 @@ export async function sembrar() {
     )
     const [prov] = await consulta('select id::text from public.proveedores where activo order by razon_social limit 1')
     const [{ fecha }] = await consulta(`select to_char((now() at time zone 'America/Lima')::date + $1::int, 'YYYY-MM-DD') as fecha`, [dias])
-    const [linea] = await consulta('select id::text from public.requerimiento_lineas where requerimiento_id = $1 and item = 1', [unidad.id])
+    const [linea] = await consulta('select id::text from public.requerimiento_lineas where requerimiento_id = $1 and material_id = $2', [unidad.id, faros])
     const oc = crypto.randomUUID()
-    const falta = RQ_UNIDAD.electrodos.pide - RQ_UNIDAD.electrodos.hay
+    const falta = RQ_UNIDAD.faros.pide - RQ_UNIDAD.faros.hay
     await como('logistica', `select public.emitir_compra_de_requerimientos($1, $2::jsonb, $3, 'Cotización del banco', $4::date, 'CONTADO', 0, 'PEN', true)`, [
       oc,
-      JSON.stringify([{ material_id: ele, cantidad: falta, precio: 1, insumos: [linea.id] }]),
+      JSON.stringify([{ material_id: faros, cantidad: falta, precio: 1, insumos: [linea.id] }]),
       prov.id,
       fecha,
     ])

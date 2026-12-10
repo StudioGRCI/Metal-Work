@@ -4,7 +4,7 @@
   "puesto": "Almacén",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. RQ, requerimiento, Almacén, Logística, kardex, PLANTA, gasto operativo, insumo, electrodos.",
+  "pista_whisper": "Metal Work. RQ, requerimiento, Almacén, Logística, kardex, PLANTA, gasto operativo, insumo, Requerimientos, faros.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -30,14 +30,14 @@
       ],
       "frases": [
         "Entra a Atención de requerimiento.",
-        "Arriba ves cuántos pedidos esperan por ti."
+        "Arriba ves cuántos pedidos esperan por ti, ya validados por Requerimientos."
       ]
     },
     {
       "tipo": "paso",
       "rotulo": "Toca «Revisar stock» y anota cuánto tienes",
       "tomas": [
-        { "captura": "02-revisar", "resalte": ["electrodo", "tienes"] },
+        { "captura": "02-revisar", "resalte": ["faro", "tienes"] },
         { "captura": "03-guardar", "resalte": ["resumen", "guardar"], "desdeFrase": 1 }
       ],
       "frases": [
@@ -88,7 +88,7 @@
       "puntos": ["Nadie pregunta cuánto falta", "Cada salida tiene su evidencia"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque nadie tiene que preguntarte cuánto falta,",
+        "Esto importa porque nadie tiene que preguntarte cuánto falta,",
         "y cada salida queda con su foto, por si alguien dice que no llegó.",
         "El sistema te guía; tú decides qué entregar."
       ]

@@ -1,24 +1,24 @@
 {
   "id": "como-cargar-la-lista-de-materiales-de-un-codigo",
   "tarea": "Cómo cargar la lista de materiales de un código",
-  "puesto": "Colaborador de Diseño",
+  "puesto": "Diseño e Ingeniería",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Colaborador de Diseño, Gestión de materiales, lista de materiales, código, catálogo, Materiales, Consultas, plano, cantidad, observación, Agregar a la lista, Guardar, supervisor de Diseño, almacén, lápiz, tacho.",
+  "pista_whisper": "Metal Work. Diseño e Ingeniería, Gestión de materiales, lista de materiales, código, catálogo, Materiales, Catálogos, Nuevo material, plano, cantidad, observación, Agregar a la lista, Guardar, almacén, lápiz, tacho.",
   "escenas": [
     {
       "tipo": "gancho",
-      "titular": "La lista de materiales de cada código, **ahora la cargas tú**",
-      "frases": ["Ahora tú cargas la lista de materiales de cada código."]
+      "titular": "La lista de materiales de cada código, **en un solo lugar**",
+      "frases": ["Carga la lista de materiales de cada código en un solo lugar."]
     },
     { "tipo": "portada" },
     {
       "tipo": "antes-despues",
-      "antes": ["La lista solo la cargaba el supervisor", "No tenías el catálogo de materiales"],
-      "ahora": { "captura": "04-lista", "resalte": "lista", "puntos": ["Agregas, corriges y quitas líneas", "Y consultas el catálogo «Materiales»"] },
+      "antes": ["La lista iba en una hoja aparte", "Nadie la comparaba con lo comprado"],
+      "ahora": { "captura": "04-lista", "resalte": "lista", "puntos": ["Agregas, corriges y quitas líneas", "Se compara con lo comprado y lo salido"] },
       "frases": [
-        "Antes, la lista de materiales solo la podía cargar el supervisor de Diseño.",
-        "Ahora la cargas tú. Y además consultas el catálogo de materiales."
+        "Antes, la lista de materiales iba en una hoja aparte, y nadie la comparaba con lo que se compraba.",
+        "Ahora la cargas en el sistema, y se compara sola con lo comprado y lo salido."
       ]
     },
     {
@@ -30,7 +30,7 @@
       ],
       "frases": [
         "Entra a Gestión de materiales.",
-        "Ahí están los códigos que siguen sin lista. Abre el de tu unidad."
+        "Ahí están los códigos que siguen sin lista. Abre el de la unidad."
       ]
     },
     {
@@ -75,31 +75,32 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Tu lista contra lo comprado y lo salido",
+      "rotulo": "La lista contra lo comprado y lo salido",
       "tomas": [{ "captura": "06-contra", "resalte": "contra" }],
-      "frases": ["Más abajo ves tu lista contra lo que ya se compró, y lo que salió del almacén."]
+      "frases": ["Más abajo ves la lista contra lo que ya se compró, y lo que salió del almacén."]
     },
     {
       "tipo": "paso",
-      "rotulo": "Consulta el catálogo «Materiales»",
+      "rotulo": "El catálogo «Materiales»",
       "tomas": [
         { "captura": "07-catalogo", "resalte": "entrada" },
-        { "captura": "07-catalogo", "resalte": ["buscador", "fila"], "desdeFrase": 1 }
+        { "captura": "07-catalogo", "resalte": ["buscador", "fila"], "desdeFrase": 1 },
+        { "captura": "07-catalogo", "resalte": "nuevo", "desdeFrase": 2 }
       ],
       "frases": [
-        "En Consultas tienes el catálogo de materiales.",
+        "En Catálogos tienes el catálogo de materiales.",
         "Búscalo por nombre o por código.",
-        "Si un material no está, pídele al supervisor de Diseño que lo dé de alta."
+        "Si un material no está, créalo con Nuevo material."
       ]
     },
     {
       "tipo": "porque",
       "titulo": "Por qué importa",
-      "puntos": ["La lista sale de quien dibuja la unidad", "Compras y Almacén trabajan con ella"],
+      "puntos": ["La lista sale de quien diseña la unidad", "Compras y Almacén trabajan con ella"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "Esto importa porque tú dibujas la unidad, y sabes qué material lleva.",
-        "Con tu lista se compara lo que se compra, y lo que sale del almacén.",
+        "Esto importa porque Diseño sabe qué material lleva cada unidad.",
+        "Con esa lista se compara lo que se compra, y lo que sale del almacén.",
         "El sistema te guía; tú decides qué lleva cada unidad."
       ]
     },

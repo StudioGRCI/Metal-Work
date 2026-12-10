@@ -1,0 +1,112 @@
+{
+  "id": "como-pedir-material-para-una-ot",
+  "tarea": "Cómo pedir material para una OT",
+  "puesto": "Colaborador de Diseño",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Colaborador de Diseño, OT, orden de trabajo, RQ, requerimiento, Requerimientos, Almacén, insumo, catálogo, grupo, Sistema eléctrico.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Pide el material de tu OT **en un minuto**",
+      "frases": ["Pide el material de tu OT en un minuto, sin llenar nada más."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Buscabas la unidad en una lista", "Llenabas el área y la justificación"],
+      "ahora": { "captura": "08-en-la-ot", "resalte": "nuevas", "puntos": ["Pides desde la misma OT", "Solo los insumos y su cantidad"] },
+      "frases": [
+        "Antes, buscabas la unidad en una lista y llenabas el área y la justificación.",
+        "Ahora pides desde la misma OT, solo los insumos y su cantidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Requerimientos» y abre tu OT",
+      "tomas": [
+        { "captura": "01-ots", "resalte": "entrada" },
+        { "captura": "01-ots", "resalte": "fila", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Requerimientos.",
+        "Ahí están las órdenes, la última que ingresó primero. Toca la de tu unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira lo que ya se pidió",
+      "tomas": [
+        { "captura": "02-ot", "resalte": "cabecera" },
+        { "captura": "02-ot", "resalte": "pedido", "desdeFrase": 1 },
+        { "captura": "02-ot", "resalte": "anadir", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Arriba ves el código, la placa y el cliente.",
+        "Abajo, lo que ya se pidió para esa OT, así no lo pides dos veces.",
+        "Toca Añadir requerimiento."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el insumo y su cantidad",
+      "tomas": [
+        { "captura": "03-ventana", "resalte": "para" },
+        { "captura": "04-insumo", "resalte": ["grupo", "opcion"], "desdeFrase": 1 },
+        { "captura": "05-cantidad", "resalte": ["insumo", "cantidad"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "La OT ya viene puesta.",
+        "Elige el grupo, y busca el insumo en el catálogo de Almacén.",
+        "Pon la cantidad; la unidad de medida sale sola."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar y mandar a Requerimientos»",
+      "tomas": [
+        { "captura": "06-otro", "resalte": ["agregar", "segundo"] },
+        { "captura": "06-otro", "resalte": "registrar", "desdeFrase": 1 },
+        { "captura": "07-registrado", "resalte": "aviso", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Con Agregar insumo sumas otro.",
+        "Toca Registrar y mandar a Requerimientos.",
+        "El sistema le pone su número, y Requerimientos lo recibe para validarlo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Tu pedido queda en la OT",
+      "tomas": [
+        { "captura": "08-en-la-ot", "resalte": ["nuevas", "numero"] }
+      ],
+      "frases": [
+        "Lo que pediste queda arriba, en la lista de la OT.",
+        "Requerimientos pone el área y para qué es, y lo pasa a Almacén."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Pides en segundos, desde la OT", "Todos usan el mismo catálogo"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque pides en segundos, desde la OT que estás dibujando,",
+        "y todos usan el mismo catálogo, así Almacén sabe qué entregar.",
+        "El sistema te guía; tú decides qué lleva la unidad."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre la OT en Requerimientos", "Elige los insumos y su cantidad", "Regístralo y sigue en la OT"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre la OT en Requerimientos.",
+        "Dos: elige los insumos y su cantidad.",
+        "Tres: regístralo, y míralo en la misma OT."
+      ]
+    }
+  ]
+}

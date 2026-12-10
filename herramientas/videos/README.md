@@ -121,9 +121,8 @@ Los videos de los materiales con el camino del RQ (entrega 5) salen de la demost
 tal como viene, sin sembrar nada a mano (salvo el último), sobre un banco recién
 preparado: desde el 2026-12-01 el pedido de un área nace «En Requerimientos» y Requerimientos
 lo valida antes de que llegue a Almacén. `como-pedir-un-rq` (supervisor de Maestranza) deja un
-pedido nuevo; `como-validar-el-rq-de-otra-area` valida el RQ-0014-2026 de la demostración
-(el título del plan decía «pasarlo a Logística», pero el botón dice «Validar y pasar a
-Almacén»: Almacén revisa el stock y Logística compra solo lo que falta);
+pedido nuevo; `como-validar-el-rq-de-otra-area` ya no va aquí: desde el 2026-12-10 es parte de
+la cadena del RQ de Diseño (abajo);
 `como-registrar-un-rq` (Requerimientos registra, y por eso va directo a Almacén),
 `como-pedir-el-rq-de-administracion` (no pasa por Requerimientos; el material nuevo lo da de
 alta Almacén) y `como-avisar-que-lo-entregado-no-llego` (sobre el RQ-0004-2026 de la
@@ -132,6 +131,19 @@ corrida. `como-autorizar-los-insumos-de-un-rq` (Requerimientos desde el 2026-12-
 visto pasó a ese puesto; antes era de Diseño) siembra fuera de cámara, con `sembrar.mjs` y la
 sesión de cada puesto, el pedido de más electrodos que el metrado, su sustento y la validación
 del pedido; la autorización la hace Requerimientos en cámara.
+
+La cadena del RQ de Diseño (2026-12-10, después de los PR 355 a 357) va sobre un banco recién
+preparado y en este orden: `como-pedir-material-para-una-ot` (el colaborador de Diseño pide 6
+faros ámbar y 1 alarma de retroceso para la OT 0003-2026, solo insumos y cantidad), después
+`como-validar-el-rq-de-otra-area` (Requerimientos completa el área, Maestranza, la
+justificación, la fecha y la nota, y lo pasa a Almacén) y `como-atender-un-rq` (Almacén revisa
+el stock y saca 4 faros con su foto; su `sembrar.mjs` pone fuera de cámara 4 faros y 3 alarmas
+en el almacén, el pedido de guantes de Producción ya validado y la OC de los 2 faros que
+faltan). Al final, `como-cargar-la-lista-de-materiales-de-un-codigo` (Diseño e Ingeniería, porque
+desde el PR 355 el colaborador ya no tiene «Gestión de materiales»), que pide el código
+FUL_CM_N3_10_26/43 «Sin lista»: va detrás de los otros tres para que la lista no cambie lo que se
+pide fuera del metrado. Los insumos se eligieron sin medidas con barra («5/8"»), que la revisión
+lee como montos y la captura taparía.
 
 Los videos de las compras (entrega 6) también salen de la demostración tal como viene, sin
 sembrar nada. Todos dejan rastro, así que cada uno pide un banco recién preparado, salvo donde
@@ -234,7 +246,8 @@ en su orden sobre un banco recién preparado; los grupos no dependen entre sí.
   escriben en su campo y salen borrosos; el recibo declara su bruto, su retención y su neto. El
   número del subcontrato en el título de su ficha va en letra de ancho fijo y la revisión lo lee
   como dos números de cuatro cifras: ahí se tapa, y se muestra en la lista.
-- **Diseño:** `como-cargar-la-lista-de-materiales-de-un-codigo` (el colaborador, sobre
+- **Diseño:** `como-cargar-la-lista-de-materiales-de-un-codigo` (desde el 2026-12-10, Diseño e
+  Ingeniería y en la cadena del RQ de Diseño, más arriba; antes era el colaborador, sobre
   FUL_CM_N3_10_26/43, que tiene que estar «Sin lista»; se tapa la medida «5/8"» de un perno, que
   se lee «S/8»), `como-poner-quien-evalua-en-la-evaluacion-de-desempeno` (deja una evaluación en
   borrador) y los cuatro de la ficha técnica: `como-adjuntar-la-ficha-tecnica-de-una-unidad`
