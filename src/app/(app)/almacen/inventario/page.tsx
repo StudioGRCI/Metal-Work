@@ -20,32 +20,22 @@ import {
   type ClaseDeAjuste,
   type MaterialDelInventario,
 } from '@/lib/datos/inventario'
-import { ALMACENES, ORDEN_ALMACENES, type Almacen } from '@/lib/dominio/almacen'
-import { coincideConPlural, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
+import { ALMACENES, ORDEN_ALMACENES } from '@/lib/dominio/almacen'
+import { SIN_SUBFAMILIA, VER_INVENTARIO, elegirDelInventario, filtroDeLaDireccion, huellaDeLaLista, type VerInventario } from '@/lib/dominio/inventario'
 import { cantidad, fechaHora } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
 
+import { CompartirInventario, EstadoDeCompartir } from './compartir'
 import { ListaAjustable, type FilaDelInventario } from './lista-ajustable'
 import { SubfamiliaNueva } from './subfamilia-nueva'
 
 export const metadata = { title: 'Inventario por familia' }
 
 const RUTA = '/almacen/inventario'
-const SIN_SUBFAMILIA = 'sin'
 const POR_CLASIFICAR = 'POR_CLASIFICAR'
 /** Lo que se muestra de la búsqueda sin familia: más, y la lista ya no se recorre. */
 const TOPE_DE_BUSQUEDA = 200
-
-const VER = {
-  libre: { etiqueta: 'Con algo libre', cumple: (m: MaterialDelInventario) => m.libre > 0 },
-  codigos: { etiqueta: 'Separado para códigos', cumple: (m: MaterialDelInventario) => m.separado > 0 },
-  minimo: { etiqueta: 'Bajo el mínimo', cumple: (m: MaterialDelInventario) => m.stockMinimo !== null && m.existencia < m.stockMinimo },
-  'sin-saldo': { etiqueta: 'Sin saldo', cumple: (m: MaterialDelInventario) => m.existencia <= 0 },
-  'sin-subfamilia': { etiqueta: 'Sin subfamilia', cumple: (m: MaterialDelInventario) => m.subfamiliaId === null },
-} as const
-type Ver = keyof typeof VER
-const esVer = (v: unknown): v is Ver => typeof v === 'string' && v in VER
 
 /**
  * El inventario por familia (entrega 2 del plan del 2026-12-09, aprobado por
@@ -61,7 +51,6 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   const clasifica = puede(perfil, 'almacen.recibir')
   const params = await searchParams
   const vista = params.vista === 'cambios' ? 'cambios' : 'lista'
-  const q = typeof params.q === 'string' ? params.q.trim().slice(0, 80) : ''
 
   const pestanas = (familia: string | null) => (
     <PastillaFiltro
@@ -152,13 +141,9 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   }
 
   const [{ materiales: todos, sinEnCamino }, subfamilias] = await Promise.all([inventarioPorFamilia(), subfamiliasDelAlmacen()])
-  const familias = new Map<string, { id: string; nombre: string; almacen: Almacen | null }>()
-  for (const m of todos) if (m.familiaId && !familias.has(m.familiaId)) familias.set(m.familiaId, { id: m.familiaId, nombre: m.familia, almacen: m.almacen })
-  const pedida = typeof params.familia === 'string' ? params.familia : ''
-  const familia = familias.get(pedida) ?? null
-
-  const palabras = palabrasDeBusqueda(q)
-  const buscados = palabras.length ? todos.filter((m) => coincideConPlural(palabras, [m.descripcion, m.codigo, m.familia, m.subfamilia])) : todos
+  // La misma elección que el PDF y el Excel: lo que se comparte es lo que se ve.
+  const elegido = elegirDelInventario(todos, subfamilias, params)
+  const { q, familias, buscados } = elegido
   const avisoSinEnCamino = sinEnCamino && ajusta && (
     <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto">
       No se pudo leer lo que viene en camino: al guardar no se avisará si un material tiene una compra por llegar.
@@ -166,7 +151,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   )
 
   // Sin familia: las tarjetas de cada una, por almacén, o lo buscado en todas.
-  if (!familia) {
+  if (elegido.familia === null) {
     const grupos = [...ORDEN_ALMACENES, POR_CLASIFICAR as typeof POR_CLASIFICAR]
       .map((a) => ({
         almacen: a,
@@ -251,13 +236,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   }
 
   // Con familia: subfamilia, qué ver y la lista.
-  const deLaFamilia = buscados.filter((m) => m.familiaId === familia.id)
-  const subsDeLaFamilia = subfamilias.filter((s) => s.familiaId === familia.id)
-  const pedidaSub = typeof params.sub === 'string' ? params.sub : ''
-  const sub = pedidaSub === SIN_SUBFAMILIA || subsDeLaFamilia.some((s) => s.id === pedidaSub) ? pedidaSub : null
-  const enLaSub = sub === null ? deLaFamilia : deLaFamilia.filter((m) => (sub === SIN_SUBFAMILIA ? m.subfamiliaId === null : m.subfamiliaId === sub))
-  const ver = esVer(params.ver) ? params.ver : null
-  const mostrados = ver === null ? enLaSub : enLaSub.filter(VER[ver].cumple)
+  const { familia, deLaFamilia, subsDeLaFamilia, sub, nombreSub, enLaSub, ver, orden } = elegido
   const sinClaves = (...claves: string[]) => Object.fromEntries(Object.entries(params).filter(([k]) => !claves.includes(k)))
   const sinSub = deLaFamilia.filter((m) => m.subfamiliaId === null).length
   const opcionesDeSub = [
@@ -270,11 +249,16 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   ]
   const opcionesDeVer = [
     { valor: null, etiqueta: `Todo (${enLaSub.length})` },
-    ...(Object.keys(VER) as Ver[]).map((v) => ({ valor: v, etiqueta: `${VER[v].etiqueta} (${enLaSub.filter(VER[v].cumple).length})` })),
+    ...(Object.keys(VER_INVENTARIO) as VerInventario[]).map((v) => ({
+      valor: v,
+      etiqueta: `${VER_INVENTARIO[v].etiqueta} (${enLaSub.filter(VER_INVENTARIO[v].cumple).length})`,
+    })),
   ]
-  // Primero lo que tiene saldo; lo demás después, que también se cuenta.
-  const orden = [...mostrados.filter((m) => m.existencia > 0), ...mostrados.filter((m) => m.existencia <= 0)]
-  const nombreSub = sub === SIN_SUBFAMILIA ? 'sin subfamilia' : subsDeLaFamilia.find((s) => s.id === sub)?.nombre
+  // Lo que se comparte es lo de esta dirección: la familia y sus filtros. La
+  // huella cambia al guardar un ajuste, y con ella el PDF ya preparado deja de valer.
+  const direccion = filtroDeLaDireccion(elegido)
+  const version = `${direccion}|${huellaDeLaLista(orden)}`
+  const claveDeLaLista = `inventario:${perfil.id}:${familia.id}`
   // Clasificar va solo con el filtro de lo que falta: en cada fila, el selector
   // se repetía y dejaba de llamar la atención (auditoría de diseño).
   // O con «Clasificar»: cada fila pone o cambia su subfamilia (las llantas aparte de los aros).
@@ -308,24 +292,36 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
             descripcion={orden.length === 1 ? '1 material' : `${orden.length} materiales`}
             // Lo de una vez va en la cabecera de la lista, no encima de ella: en el teléfono la empujaba.
             acciones={
-              clasifica && (
-                <EnlaceBoton
-                  href={`${RUTA}?${new URLSearchParams(
-                    Object.entries({ ...sinClaves('clasificar'), ...(modoClasificar ? {} : { clasificar: '1' }) }).flatMap(([k, v]) =>
-                      typeof v === 'string' ? [[k, v]] : [],
-                    ),
-                  ).toString()}`}
-                  variante={modoClasificar ? 'secundario' : 'contorno'}
-                  tamano="sm"
-                  data-modo-clasificar=""
-                >
-                  {modoClasificar ? 'Terminar de clasificar' : 'Clasificar'}
-                </EnlaceBoton>
-              )
+              <>
+                <CompartirInventario
+                  key={version}
+                  direccion={direccion}
+                  version={version}
+                  familia={nombreSub ? `${familia.nombre} › ${nombreSub}` : familia.nombre}
+                  vacio={orden.length === 0}
+                  clave={claveDeLaLista}
+                  ids={orden.map((m) => m.id)}
+                />
+                {clasifica && (
+                  <EnlaceBoton
+                    href={`${RUTA}?${new URLSearchParams(
+                      Object.entries({ ...sinClaves('clasificar'), ...(modoClasificar ? {} : { clasificar: '1' }) }).flatMap(([k, v]) =>
+                        typeof v === 'string' ? [[k, v]] : [],
+                      ),
+                    ).toString()}`}
+                    variante={modoClasificar ? 'secundario' : 'contorno'}
+                    tamano="sm"
+                    data-modo-clasificar=""
+                  >
+                    {modoClasificar ? 'Terminar de clasificar' : 'Clasificar'}
+                  </EnlaceBoton>
+                )}
+              </>
             }
           />
+          <EstadoDeCompartir key={version} version={version} />
           <ListaAjustable
-            clave={`inventario:${perfil.id}:${familia.id}`}
+            clave={claveDeLaLista}
             verTodos={q || sub || ver ? `${RUTA}?familia=${familia.id}` : undefined}
             materiales={orden.map(aFila)}
             ajusta={ajusta}

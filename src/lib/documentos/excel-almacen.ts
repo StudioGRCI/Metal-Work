@@ -448,3 +448,89 @@ export async function generarConteoInicial({ materiales, generadoEn, generadoPor
   libro.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: 1, visibility: 'visible' }]
   return Buffer.from(await libro.xlsx.writeBuffer())
 }
+
+// ------------------------------------------------------------ inventario
+
+export type MaterialDeInventarioExcel = {
+  codigo: string
+  descripcion: string
+  unidad: string
+  subfamilia: string | null
+  existencia: number
+  libre: number
+  separado: number
+  codigos: string[]
+  stockMinimo: number | null
+}
+
+/**
+ * Lo que se ve de una familia del inventario, para compartirlo (entrega 3 del
+ * plan del 2026-12-09): las mismas filas y en el mismo orden que la pantalla,
+ * sin precios.
+ */
+export async function generarInventarioExcel({ familia, detalle, materiales, generadoEn, generadoPor }: {
+  /** La familia y su subfamilia, ya en mayúsculas. */
+  familia: string
+  /** El filtro y la búsqueda, si los hay. */
+  detalle: string[]
+  materiales: MaterialDeInventarioExcel[]
+  generadoEn: Date
+  generadoPor: string
+}): Promise<Buffer> {
+  const libro = new ExcelJS.Workbook()
+  libro.creator = 'Metal Work'
+  libro.created = generadoEn
+  const columnas = [
+    // El código más largo del catálogo tiene 23 letras.
+    { titulo: 'Código', ancho: 24 },
+    { titulo: 'Material', ancho: 44 },
+    { titulo: 'Unidad', ancho: 9 },
+    { titulo: 'Subfamilia', ancho: 22 },
+    { titulo: 'En almacén', ancho: 12 },
+    { titulo: 'Libre', ancho: 12 },
+    { titulo: 'De códigos', ancho: 12 },
+    { titulo: 'Para qué códigos', ancho: 30 },
+    { titulo: 'Mínimo', ancho: 11 },
+    { titulo: 'Bajo el mínimo', ancho: 12 },
+  ]
+  const hoja = libro.addWorksheet('Inventario', {
+    views: [{ state: 'frozen', ySplit: 4 }],
+    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 },
+  })
+  const hecho = horaDeLima(generadoEn)
+  const cuando = `${String(hecho.getUTCDate()).padStart(2, '0')}/${String(hecho.getUTCMonth() + 1).padStart(2, '0')}/${hecho.getUTCFullYear()} ${String(hecho.getUTCHours()).padStart(2, '0')}:${String(hecho.getUTCMinutes()).padStart(2, '0')}`
+  titulo(
+    hoja,
+    `Metal Work · Inventario de Almacén · ${familia}`,
+    [...detalle, `Sin precios. Cantidades según el kardex al ${cuando}, descargado por ${generadoPor}.`].join(' · '),
+    columnas.length,
+  )
+  columnas.forEach((c, i) => {
+    hoja.getColumn(i + 1).width = c.ancho
+    hoja.getCell(4, i + 1).value = c.titulo
+  })
+  encabezado(hoja.getRow(4))
+  hoja.autoFilter = { from: 'A4', to: `J${Math.max(5, materiales.length + 4)}` }
+
+  let fila = 5
+  for (const m of materiales) {
+    const r = hoja.getRow(fila++)
+    const bajo = m.stockMinimo !== null && m.existencia < m.stockMinimo
+    // «Sí» en su columna, para filtrarlo; el rojo solo no se ve impreso en blanco y negro.
+    r.values = [m.codigo, m.descripcion, m.unidad, m.subfamilia ?? 'Sin subfamilia', m.existencia, m.libre, m.separado || null, m.codigos.join(', '), m.stockMinimo, bajo ? 'Sí' : '']
+    for (const c of [5, 6, 7, 9]) r.getCell(c).numFmt = '#,##0.###'
+    r.getCell(5).font = { bold: true }
+    if (bajo) {
+      r.getCell(9).font = { bold: true, color: { argb: ROJO } }
+      r.getCell(10).font = { bold: true }
+    }
+  }
+  if (materiales.length === 0) hoja.getCell(5, 1).value = 'Ningún material con ese filtro.'
+  else {
+    const total = hoja.getRow(fila)
+    total.getCell(1).value = materiales.length === 1 ? '1 material' : `${materiales.length} materiales`
+    total.font = { bold: true }
+    total.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GRIS } } })
+  }
+  return Buffer.from(await libro.xlsx.writeBuffer())
+}
