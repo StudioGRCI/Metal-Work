@@ -4,21 +4,21 @@
   "puesto": "Requerimientos",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. RQ, requerimiento, Requerimientos, Almacén, Logística, Maestranza, validar, insumo.",
+  "pista_whisper": "Metal Work. RQ, requerimiento, Requerimientos, Diseño, Almacén, Logística, Maestranza, OT, validar, justificación, insumo.",
   "escenas": [
     {
       "tipo": "gancho",
       "titular": "Ningún pedido llega a Almacén **sin que lo hayas revisado**",
-      "frases": ["Ningún pedido de un área llega a Almacén sin que tú lo hayas revisado."]
+      "frases": ["Ningún pedido llega a Almacén sin que tú lo hayas revisado y completado."]
     },
     { "tipo": "portada" },
     {
       "tipo": "antes-despues",
-      "antes": ["Los pedidos llegaban directo a Almacén", "Nadie revisaba si estaban completos"],
-      "ahora": { "captura": "05-validado", "resalte": ["etapas", "nota"], "puntos": ["Tú revisas cada pedido primero", "Almacén recibe tu nota"] },
+      "antes": ["Los pedidos llegaban directo a Almacén", "Sin área ni para qué eran"],
+      "ahora": { "captura": "06-validado", "resalte": ["area", "nota"], "puntos": ["Tú pones el área y el porqué", "Almacén recibe tu nota"] },
       "frases": [
-        "Antes, los pedidos de las áreas llegaban directo a Almacén, y nadie revisaba si venían completos.",
-        "Ahora los revisas tú primero, y Almacén recibe el pedido con tu nota."
+        "Antes, los pedidos llegaban directo a Almacén, muchas veces sin el área ni para qué eran.",
+        "Ahora los revisas tú primero, pones el área y el porqué, y Almacén recibe tu nota."
       ]
     },
     {
@@ -30,19 +30,19 @@
       ],
       "frases": [
         "Arriba, el sistema te avisa cuántos pedidos esperan tu validación.",
-        "Tócalo y verás solo esos, cada uno marcado como Por validar."
+        "Cada uno aparece marcado como Por validar."
       ]
     },
     {
       "tipo": "paso",
-      "rotulo": "Revisa lo que pide el área",
+      "rotulo": "Revisa lo que pidió Diseño",
       "tomas": [
-        { "captura": "03-detalle", "resalte": "area" },
-        { "captura": "03-detalle", "resalte": "insumo", "desdeFrase": 1 }
+        { "captura": "02-pedido", "resalte": "falta" },
+        { "captura": "02-pedido", "resalte": "insumos", "desdeFrase": 1 }
       ],
       "frases": [
-        "Mira qué área lo pide y para qué unidad.",
-        "Y revisa que el insumo y la cantidad tengan sentido."
+        "Este pedido lo hizo Diseño para una OT, y te avisa que falta el área que lo necesita.",
+        "Revisa que los insumos y sus cantidades tengan sentido."
       ]
     },
     {
@@ -50,41 +50,60 @@
       "rotulo": "Valida, corrige o rechaza",
       "tomas": [
         { "captura": "02-pedido", "resalte": "validar" },
-        { "captura": "02-pedido", "resalte": "corregir", "desdeFrase": 1 },
-        { "captura": "02-pedido", "resalte": "rechazar", "desdeFrase": 2 }
+        { "captura": "02-pedido", "resalte": ["corregir", "rechazar"], "desdeFrase": 1 }
       ],
       "frases": [
         "Si está bien, toca Validar.",
-        "Si algo está mal, corrígelo tú mismo.",
-        "Y si no corresponde, recházalo."
+        "Si algo está mal, corrígelo, y si no corresponde, recházalo."
       ]
     },
     {
       "tipo": "paso",
-      "rotulo": "Deja una nota para Almacén",
-      "tomas": [{ "captura": "04-ventana", "resalte": ["nota", "validar"] }],
+      "rotulo": "Pon el área y para qué es",
+      "tomas": [
+        { "captura": "03-ventana", "resalte": "area" },
+        { "captura": "04-area", "resalte": ["area", "justificacion"], "desdeFrase": 1 }
+      ],
       "frases": [
-        "Escribe una nota para Almacén, por ejemplo qué revisar primero.",
+        "En la ventana, elige el área que lo necesita.",
+        "Aquí, Maestranza, y escribe para qué es: luces del furgón."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Fecha y nota para Almacén",
+      "tomas": [
+        { "captura": "05-nota", "resalte": "fecha" },
+        { "captura": "05-nota", "resalte": "nota", "desdeFrase": 1 },
+        { "captura": "05-nota", "resalte": "validar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Si el área lo necesita un día, pon la fecha.",
+        "Deja una nota para Almacén, por ejemplo qué revisar primero.",
         "Después toca Validar y pasar a Almacén."
       ]
     },
     {
       "tipo": "paso",
       "rotulo": "El pedido sigue su camino",
-      "tomas": [{ "captura": "05-validado", "resalte": ["etapas", "nota"] }],
+      "tomas": [
+        { "captura": "06-validado", "resalte": "area" },
+        { "captura": "06-validado", "resalte": "etapas", "desdeFrase": 1 },
+        { "captura": "06-validado", "resalte": "nota", "desdeFrase": 2 }
+      ],
       "frases": [
-        "El pedido pasa a Almacén, que revisa el stock.",
-        "Lo que Almacén no tenga, lo compra Logística.",
-        "Tu nota queda visible, con quién validó y cuándo."
+        "El pedido ya dice para qué área es y para qué sirve.",
+        "Pasa a Almacén, que revisa el stock; lo que no tenga, lo compra Logística.",
+        "Y tu nota queda a la vista de Almacén y de quien lo pidió."
       ]
     },
     {
       "tipo": "porque",
       "titulo": "Por qué importa",
-      "puntos": ["Almacén recibe pedidos claros", "Queda quién validó y cuándo"],
+      "puntos": ["Almacén recibe pedidos completos", "Queda quién validó y cuándo"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque Almacén recibe pedidos claros y completos,",
+        "Esto importa porque Almacén recibe pedidos completos, con área y razón,",
         "y siempre queda quién los validó y cuándo.",
         "El sistema te guía; tú decides qué pasa."
       ]
@@ -92,12 +111,12 @@
     {
       "tipo": "cierre",
       "titulo": "En resumen",
-      "puntos": ["Abre los pedidos por validar", "Revisa y valida, corrige o rechaza", "Deja tu nota para Almacén"],
+      "puntos": ["Abre los pedidos por validar", "Pon el área y para qué es", "Valida y deja tu nota"],
       "frases": [
         "En resumen.",
         "Uno: abre los pedidos por validar.",
-        "Dos: revisa, y valida, corrige o rechaza.",
-        "Tres: deja tu nota para Almacén."
+        "Dos: pon el área y para qué es.",
+        "Tres: valida y deja tu nota para Almacén."
       ]
     }
   ]

@@ -4,15 +4,14 @@
  *
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-atender-un-rq/capturar.mjs horizontal
  *
- * Antes, el banco recién preparado y con las unidades de prueba:
+ * Es el tercero de la cadena del RQ: en el banco recién preparado corren antes
+ * «Cómo pedir material para una OT» y «Cómo validar el RQ de otra área», que
+ * dejan el pedido de 6 faros ámbar y 1 alarma de retroceso de la OT 0003-2026
+ * validado para Maestranza.
  *
- *   BANCO_CLAVE='…' ./herramientas/banco/preparar.sh
- *   psql -h /tmp -p 5433 -U postgres -d mw_demo -f herramientas/banco/sembrar-diseno-por-codigo.sql
- *
- * Fuera de cámara (`sembrar.mjs`): el supervisor de Maestranza pide 10 KG de
- * electrodos y 6 discos para SR-101 (hay 4 KG y 20 discos), y el de
- * Producción, 4 discos de corte para su área (gasto operativo). Logística
- * compra lo que faltó cuando Almacén ya revisó.
+ * Fuera de cámara (`sembrar.mjs`): en el almacén hay 4 faros y 3 alarmas, y el
+ * supervisor de Producción pide 20 lijas para su área (gasto operativo).
+ * Logística compra los faros que faltaron cuando Almacén ya revisó.
  *
  * En cámara, Almacén hace su trabajo de verdad: revisa el stock, registra la
  * salida con su foto y mira lo que falta entregar de cada insumo. La foto es
@@ -31,16 +30,18 @@ if (formato !== 'horizontal') {
   console.error('Este video se entrega solo en horizontal.')
   process.exit(2)
 }
-const RECIBE = 'Soldador de Maestranza'
+const RECIBE = 'Electricista de Maestranza'
 const RECIBE_AREA = 'Supervisor de Producción'
 
 // La foto de la salida: una imagen inventada, sin nada del taller.
 const carpetaFoto = mkdtempSync(join(tmpdir(), 'foto-salida-'))
-const foto = join(carpetaFoto, 'salida-electrodos.jpg')
+const foto = join(carpetaFoto, 'salida-faros.jpg')
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x9aa3ad:s=800x600', '-frames:v', '1', foto])
 
 const s = await sembrar()
-const { pagina, ir, tomar } = await abrir({ video: import.meta.url, formato, cuenta: 'almacen' })
+// Las medidas con barra de otros pedidos de la demostración («1/8"») la revisión las lee como montos: se tapan.
+const tapar = (p) => p.locator(':is(.tabular, :not(:has(*)))').filter({ hasText: /\d\/\d+"|\d\.\d\d x/ })
+const { pagina, ir, tomar } = await abrir({ video: import.meta.url, formato, cuenta: 'almacen', tapar })
 const filaDe = (numero) => pagina.locator('tbody tr', { hasText: numero })
 const dialogo = pagina.locator('[role="dialog"]')
 
@@ -50,26 +51,26 @@ const menu = pagina.locator('nav[aria-label="Menú principal"]').getByRole('link
 const esperan = pagina.locator('[data-esperan-por-ti]')
 await tomar('01-bandeja', { menu, esperan, fila: filaDe(s.unidad.numero).locator('td').first() }, { arriba: pagina.locator('main h1') })
 
-// 2. Revisar el stock del RQ de la unidad: 4 KG de electrodos y los 6 discos.
+// 2. Revisar el stock del pedido de la OT: 4 faros de 6, y la alarma completa.
 await filaDe(s.unidad.numero).getByRole('button', { name: 'Revisar stock' }).click()
 await dialogo.waitFor()
 const tienes = dialogo.locator('input[type="number"]')
-await tienes.nth(0).fill(String(RQ_UNIDAD.electrodos.hay))
-await tienes.nth(1).fill(String(RQ_UNIDAD.discos.pide))
+await tienes.nth(0).fill(String(RQ_UNIDAD.faros.hay))
+await tienes.nth(1).fill(String(RQ_UNIDAD.alarma.pide))
 await tienes.nth(1).blur()
-const electrodo = dialogo.getByText(/se compran 6/)
+const faro = dialogo.getByText(/se compran 2/)
 const resumen = dialogo.getByText(/a Logística le llega solo lo que falta/)
-await tomar('02-revisar', { tienes: tienes.nth(0), electrodo, resumen })
+await tomar('02-revisar', { tienes: tienes.nth(0), faro, resumen })
 const guardar = dialogo.getByRole('button', { name: 'Guardar la revisión' })
 await tomar('03-guardar', { guardar, resumen })
 await guardar.click()
 await dialogo.waitFor({ state: 'detached', timeout: 20000 })
 
-// Fuera de cámara, Logística compra los 6 KG que faltan.
+// Fuera de cámara, Logística compra los 2 faros que faltan.
 const llega = await s.comprar()
 console.log(`  Logística compra lo que falta; se espera el ${llega}.`)
 
-// 3. La salida de los 4 KG, con quién recibe y la foto.
+// 3. La salida de los 4 faros, con quién recibe y la foto.
 await ir(`/almacen/kardex?rq=${s.unidad.id}`)
 await dialogo.waitFor({ timeout: 60000 })
 const campo = (id) => dialogo.locator(`div:has(label[for="${id}"]):has(#${id})`).last()
@@ -95,7 +96,7 @@ for (let i = 0; ; i++) {
       where l.requerimiento_id = $1 and m.tipo = 'SALIDA'`,
     [s.unidad.id],
   )
-  if (n === 1) break
+  if (n >= 1) break
   const alerta = dialogo.locator('[role="alert"]')
   if (await alerta.count()) throw new Error(`La salida no entró: ${await alerta.first().innerText()}`)
   if (i > 60) throw new Error('La salida no llegó a la base en 30 s.')
@@ -107,7 +108,7 @@ await ir('/requerimientos/atencion')
 const cuenta = filaDe(s.unidad.numero).locator('[data-entrega-insumo]').first()
 await cuenta.waitFor()
 const textoCuenta = (await cuenta.innerText()).replace(/\s+/g, ' ')
-if (!textoCuenta.startsWith(`Entregado ${RQ_UNIDAD.electrodos.hay} de ${RQ_UNIDAD.electrodos.pide} KG`)) throw new Error(`La cuenta no es la esperada: «${textoCuenta}»`)
+if (!textoCuenta.startsWith(`Entregado ${RQ_UNIDAD.faros.hay} de ${RQ_UNIDAD.faros.pide} UND`)) throw new Error(`La cuenta no es la esperada: «${textoCuenta}»`)
 await tomar('07-falta', { cuenta: cenido(cuenta), insumo: filaDe(s.unidad.numero).locator('td').nth(1) }, { arriba: filaDe(s.unidad.numero) })
 
 // 5. El RQ del área: gasto operativo. Almacén lo tiene todo y la salida va a PLANTA.

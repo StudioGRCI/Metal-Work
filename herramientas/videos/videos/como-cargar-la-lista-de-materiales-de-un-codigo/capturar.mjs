@@ -1,16 +1,18 @@
 /**
  * Las capturas de «Cómo cargar la lista de materiales de un código», con la cuenta de prueba
- * del colaborador de Diseño (`colaborador.local@metalwork.test`) en el banco local.
+ * de Diseño e Ingeniería (`diseno.local@metalwork.test`) en el banco local. Desde el
+ * 2026-12-07 (#355) el colaborador de Diseño ya no tiene «Gestión de materiales»: la lista la
+ * carga Diseño e Ingeniería.
  *
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-cargar-la-lista-de-materiales-de-un-codigo/capturar.mjs horizontal
  *
  * Pide un banco recién preparado: el código de la demostración tiene que estar «Sin lista».
  *
- * El colaborador entra a «Gestión de materiales», abre un código sin lista, agrega dos líneas
+ * Diseño entra a «Gestión de materiales», abre un código sin lista, agrega dos líneas
  * del catálogo, corrige la cantidad de una y ve la lista contra lo comprado y lo salido. Al
- * final consulta el catálogo «Materiales», que tiene en «Consultas» y solo puede leer.
+ * final consulta el catálogo «Materiales».
  *
- * No sale ningún monto: la pantalla del colaborador no trae precios. Se tapa solo la medida
+ * No sale ningún monto: la lista de materiales no trae precios. Se tapa solo la medida
  * «5/8"» de un perno de la demostración, que la revisión lee como un monto en soles.
  */
 import { abrir, cerrar, formatoPedido, tapando } from '../../scripts/captura.mjs'
@@ -25,7 +27,7 @@ const CORREGIDA = '8'
 const enlace = `/diseno/codigo?codigo=${encodeURIComponent(CODIGO)}&vista=materiales`
 
 // La medida «5/8"» de un perno de la demostración se lee como un monto («S/8»): se tapa ese trozo.
-const { pagina, ir, tomar: tomarEntera } = await abrir({ video: import.meta.url, formato, cuenta: 'colaborador', tapar: (p) => p.locator('[data-tapar]') })
+const { pagina, ir, tomar: tomarEntera } = await abrir({ video: import.meta.url, formato, cuenta: 'diseno', tapar: (p) => p.locator('[data-tapar]') })
 const tomar = tapando(pagina, tomarEntera, { patron: '5/8' })
 const menu = pagina.locator('nav[aria-label="Menú principal"]')
 const campo = (id, raiz = pagina) => raiz.locator(`#${id}`).locator('xpath=ancestor::div[contains(@class,"space-y-1.5")][1]')
@@ -101,13 +103,13 @@ await tomar('05-corregir', { cantidad: cantidad.locator('xpath=ancestor::div[con
 await guardar.click()
 await ventana.waitFor({ state: 'hidden', timeout: 30000 })
 
-// 6. La lista contra lo comprado y lo salido: lo que el colaborador también ve.
+// 6. La lista contra lo comprado y lo salido.
 await ir(enlace)
 const contra = tarjetaTitulada('La lista contra lo comprado y lo salido')
 await contra.waitFor()
 await tomar('06-contra', { contra }, { arriba: contra })
 
-// 7. El catálogo «Materiales», en Consultas: solo lectura.
+// 7. El catálogo «Materiales».
 await ir('/materiales')
 const buscador = pagina.getByPlaceholder('Nombre o código del material')
 await buscador.waitFor()
@@ -116,7 +118,7 @@ const tabla = pagina.locator('main table').first()
 await tabla.getByText(/^PLANCHA A36/).first().waitFor({ timeout: 30000 })
 await pagina.waitForLoadState('networkidle')
 const filas = tabla.locator('tbody tr')
-await tomar('07-catalogo', { entrada: menu.getByRole('link', { name: 'Materiales', exact: true }), buscador, fila: filas.first() })
+await tomar('07-catalogo', { entrada: menu.getByRole('link', { name: 'Materiales', exact: true }), buscador, fila: filas.first(), nuevo: pagina.getByRole('button', { name: 'Nuevo material' }) })
 
 await cerrar()
-console.log(`Capturas de ${formato} listas. El colaborador cargó ${LINEAS.length} materiales en ${CODIGO} y corrigió una cantidad a ${CORREGIDA}.`)
+console.log(`Capturas de ${formato} listas. Diseño cargó ${LINEAS.length} materiales en ${CODIGO} y corrigió una cantidad a ${CORREGIDA}.`)
