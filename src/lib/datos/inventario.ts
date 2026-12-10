@@ -128,7 +128,12 @@ export type CambioDeInventario = {
 /** Un solo lector de los filtros de «Cambios», para la pantalla y, en la entrega 3, el Excel y el PDF. */
 export type FiltrosDeCambios = { familia: string | null; desde: string | null; hasta: string | null }
 
-const esDia = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
+// Un día que existe: «2026-02-31» no da la vuelta (Date lo corre a marzo) y la pantalla caía.
+const esDia = (v: unknown): v is string => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const d = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
+}
 
 export function filtrosDeInventario(params: Record<string, string | string[] | undefined>): FiltrosDeCambios {
   const familia = typeof params.familia === 'string' && /^[0-9a-f-]{36}$/i.test(params.familia) ? params.familia : null

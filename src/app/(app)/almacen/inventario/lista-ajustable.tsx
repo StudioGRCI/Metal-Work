@@ -2,7 +2,7 @@
 
 import { Minus, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
@@ -10,7 +10,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Ventana } from '@/components/ui/ventana'
 import { yaEntroLaPrimeraVez } from '@/lib/acciones'
-import { redondearCantidad } from '@/lib/dominio/almacen'
+import { TOPE_DE_UN_GUARDADO, redondearCantidad } from '@/lib/dominio/almacen'
 import { useEnvio } from '@/lib/envio'
 import { cantidad } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -23,6 +23,7 @@ export type FilaDelInventario = {
   codigo: string
   descripcion: string
   unidad: string
+  subfamiliaId: string | null
   subfamilia: string | null
   existencia: number
   libre: number
@@ -43,6 +44,52 @@ export type FilaDelInventario = {
  * (auditoría de la entrega 2, 2026-12-10).
  */
 type Editado = { texto: string; m: FilaDelInventario }
+
+/*
+ * Lo escrito se guarda en la pestaña (`sessionStorage`), por cuenta y familia:
+ * «Atrás» —también el gesto del teléfono— y volver con «Adelante» lo devuelven
+ * con la barra que lo cuenta (segunda pasada de la auditoría). Se lee con
+ * `useSyncExternalStore`: el servidor pinta sin nada y la pestaña, al hidratar,
+ * pinta lo suyo, sin desajuste. Si la pestaña no deja guardar (modo privado
+ * lleno), queda en la memoria mientras siga abierta.
+ */
+const enMemoria = new Map<string, string>()
+const oyentes = new Set<() => void>()
+function suscribir(oyente: () => void) {
+  oyentes.add(oyente)
+  return () => {
+    oyentes.delete(oyente)
+  }
+}
+function leerGuardado(clave: string): string {
+  if (!enMemoria.has(clave)) {
+    let valor = '{}'
+    try {
+      valor = window.sessionStorage.getItem(clave) ?? '{}'
+    } catch {}
+    enMemoria.set(clave, valor)
+  }
+  return enMemoria.get(clave) as string
+}
+function escribirGuardado(clave: string, editados: Record<string, Editado>) {
+  const valor = Object.keys(editados).length ? JSON.stringify(editados) : '{}'
+  enMemoria.set(clave, valor)
+  try {
+    if (valor === '{}') window.sessionStorage.removeItem(clave)
+    else window.sessionStorage.setItem(clave, valor)
+  } catch {}
+  for (const oyente of oyentes) oyente()
+}
+function aEditados(valor: string): Record<string, Editado> {
+  try {
+    const crudo = JSON.parse(valor) as Record<string, Editado>
+    return Object.fromEntries(
+      Object.entries(crudo).filter(([, e]) => e && typeof e.texto === 'string' && e.m && typeof e.m.id === 'string' && typeof e.m.existencia === 'number'),
+    )
+  } catch {
+    return {}
+  }
+}
 
 const CLASES = [
   { valor: 'LLEGO', etiqueta: 'Llegó material', detalle: 'Entró algo que no pasó por una compra. Solo sube.' },
@@ -68,21 +115,31 @@ const cambiosEnPalabras = (n: number) => (n === 1 ? '1 cambio' : `${n} cambios`)
  * la misma lista sin mandos.
  */
 export function ListaAjustable({
+  clave,
   materiales,
   ajusta,
   clasifica,
   subfamilias,
   vacio,
 }: {
+  /** Dónde se guarda lo escrito en la pestaña: la cuenta y la familia. */
+  clave: string
   materiales: FilaDelInventario[]
   ajusta: boolean
+  /** Con el modo de clasificar: cada fila ofrece poner o cambiar su subfamilia. */
   clasifica: boolean
-  /** Las de la familia elegida, para clasificar lo que entró sin ella. */
+  /** Las de la familia elegida, para clasificar. */
   subfamilias: { id: string; nombre: string }[]
   vacio: { titulo: string; descripcion: string }
 }) {
   const router = useRouter()
-  const [editados, setEditados] = useState<Record<string, Editado>>({})
+  const guardado = useSyncExternalStore(suscribir, () => leerGuardado(clave), () => '{}')
+  const editados = useMemo(() => aEditados(guardado), [guardado])
+  const setEditados = useCallback(
+    (cambio: Record<string, Editado> | ((e: Record<string, Editado>) => Record<string, Editado>)) =>
+      escribirGuardado(clave, typeof cambio === 'function' ? cambio(aEditados(leerGuardado(clave))) : cambio),
+    [clave],
+  )
   const [abierta, setAbierta] = useState(false)
   const [envio, setEnvio] = useState<{ lote: string; ids: Record<string, string>; firma: string } | null>(null)
   const [clase, setClase] = useState('')
@@ -99,6 +156,13 @@ export function ListaAjustable({
   const fuera = cambios.filter((c) => !aLaVista.has(c.material.id)).length
   const firma = JSON.stringify(cambios.map((c) => [c.material.id, c.material.existencia, c.cantidad]))
   const hayAlgo = cambios.length > 0 || invalidos.length > 0
+  const demasiados = cambios.length > TOPE_DE_UN_GUARDADO
+  // «Llegó material» solo sube y «Se consumió» solo baja: con un guardado
+  // mixto no se ofrecen, en vez de rechazarlo después de enviar.
+  const sube = cambios.some((c) => c.cantidad > c.material.existencia)
+  const baja = cambios.some((c) => c.cantidad < c.material.existencia)
+  const noCabe = (valor: string) => (valor === 'LLEGO' && baja ? 'Hay cambios que bajan.' : valor === 'CONSUMO' && sube ? 'Hay cambios que suben.' : null)
+  const claseElegida = clase && !noCabe(clase) ? clase : ''
 
   const { alEnviar, enviando, error, resultado } = useEnvio(
     guardarAjustes,
@@ -155,6 +219,16 @@ export function ListaAjustable({
   }
   function soltar(id: string) {
     setEditados((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== id)))
+  }
+  function cerrar() {
+    // Si ya había entrado la primera vez, lo escrito ya está en el kardex: con
+    // «Cancelar», la X o Escape.
+    if (yaEntroLaPrimeraVez(error)) {
+      setEditados({})
+      setEnvio(null)
+      setClase('')
+    }
+    setAbierta(false)
   }
   function descartar() {
     setEditados({})
@@ -217,7 +291,7 @@ export function ListaAjustable({
                     <p className="font-medium text-texto">{m.descripcion}</p>
                     <p className="text-xs text-texto-suave">
                       <span className="tabular">{m.codigo}</span>
-                      {m.subfamilia ? ` · ${m.subfamilia}` : ' · Sin subfamilia'}
+                      {m.subfamilia ? ` · ${m.subfamilia}` : clasifica ? '' : ' · Sin subfamilia'}
                     </p>
                     {m.separado > 0 && (
                       <p className="mt-1 text-xs text-texto-suave">
@@ -225,9 +299,10 @@ export function ListaAjustable({
                         <span className="md:hidden"> · libre <span className="tabular">{cantidad(m.libre)}</span></span>
                       </p>
                     )}
-                    {clasifica && m.subfamilia === null && subfamilias.length > 0 && <Clasificar material={m} subfamilias={subfamilias} />}
+                    {clasifica && subfamilias.length > 0 && <Clasificar key={m.subfamiliaId ?? 'sin'} material={m} subfamilias={subfamilias} />}
                   </TD>
-                  <TD data-rotulo="En almacén" className="align-top md:text-right">
+                  {/* Con mandos, en el teléfono el saldo es el del campo: la celda aparte duplicaba el número y alargaba cada ficha. */}
+                  <TD data-rotulo="En almacén" className={cn('align-top md:text-right', ajusta && 'hidden md:table-cell')}>
                     <p className="tabular font-semibold text-texto" data-existencia={m.existencia}>
                       {cantidad(m.existencia)} <span className="font-normal text-texto-suave">{m.unidad}</span>
                     </p>
@@ -239,7 +314,7 @@ export function ListaAjustable({
                     <span className="tabular">{cantidad(m.libre)}</span>
                   </TD>
                   {ajusta && (
-                    <TD data-rotulo="Ajuste" className="align-top">
+                    <TD data-rotulo="En almacén" className="align-top">
                       <div className="flex items-center gap-2">
                         <Boton type="button" variante="contorno" tamano="icono" aria-label={`Bajar 1 de ${m.descripcion}`}
                           onClick={() => mover(m, -1)} disabled={enviando || (nuevo ?? base) <= 0}>
@@ -259,13 +334,19 @@ export function ListaAjustable({
                           onClick={() => mover(m, 1)} disabled={enviando}>
                           <Plus aria-hidden className="size-4" />
                         </Boton>
+                        <span className="text-sm text-texto-suave md:hidden">{m.unidad}</span>
                       </div>
+                      {m.stockMinimo !== null && <p className="tabular mt-1 text-xs text-texto-suave md:hidden">mínimo {cantidad(m.stockMinimo)}</p>}
                       {invalido ? (
                         <p className="mt-1 text-xs text-peligro">Escribe una cantidad de 0 en adelante, con hasta 3 decimales.</p>
                       ) : cambio !== 0 ? (
                         <p className="tabular mt-1 text-xs text-texto-suave" data-antes-ahora="">
                           antes {cantidad(base)} → ahora {cantidad(nuevo)}{' '}
-                          <span className={cambio > 0 ? 'text-exito' : 'text-peligro'}>({conSigno(cambio)})</span>
+                          <span className={cambio > 0 ? 'text-exito' : 'text-peligro'}>({conSigno(cambio)})</span>{' '}
+                          <button type="button" className="ml-1 inline-flex min-h-11 items-center px-1 font-medium text-acento underline-offset-2 hover:underline md:min-h-0"
+                            onClick={() => soltar(m.id)} disabled={enviando} aria-label={`Deshacer el cambio de ${m.descripcion}`}>
+                            Deshacer
+                          </button>
                         </p>
                       ) : null}
                       {movido && (
@@ -310,6 +391,11 @@ export function ListaAjustable({
                 {cambiosEnPalabras(cambios.length)} sin guardar
                 {fuera > 0 && <span className="font-normal text-texto-suave">, {fuera} fuera de este filtro</span>}
                 {invalidos.length > 0 && <span className="block text-xs font-normal text-peligro">Corrige la cantidad marcada en rojo.</span>}
+                {demasiados && (
+                  <span className="block text-xs font-normal text-peligro">
+                    Se guardan hasta {TOPE_DE_UN_GUARDADO} a la vez: deshaz {cambios.length - TOPE_DE_UN_GUARDADO} en su fila, guarda y vuelve a escribirlos.
+                  </span>
+                )}
               </p>
               {descartando ? (
                 <div className="ml-auto flex flex-wrap items-center gap-2" role="group" aria-label="Descartar los cambios">
@@ -324,7 +410,7 @@ export function ListaAjustable({
                     onClick={() => (cambios.length + invalidos.length > 1 ? setDescartando(true) : descartar())}>
                     Descartar
                   </Boton>
-                  <Boton type="button" onClick={abrir} disabled={cambios.length === 0 || invalidos.length > 0} ocupado={enviando && !abierta}>
+                  <Boton type="button" onClick={abrir} disabled={cambios.length === 0 || invalidos.length > 0 || demasiados} ocupado={enviando && !abierta}>
                     Guardar
                   </Boton>
                 </div>
@@ -341,7 +427,7 @@ export function ListaAjustable({
       {ajusta && (
         <Ventana
           abierta={abierta}
-          alCerrar={() => setAbierta(false)}
+          alCerrar={cerrar}
           titulo={`Guardar ${cambiosEnPalabras(cambios.length)}`}
           descripcion="Cada cambio queda en el kardex como ajuste, con lo que pasó, tu nombre y la hora."
           ancho="lg"
@@ -379,40 +465,35 @@ export function ListaAjustable({
             <fieldset className="space-y-2">
               <legend className="mb-1 text-xs font-medium text-texto-suave">¿Qué pasó?<span className="ml-0.5 text-peligro">*</span></legend>
               <div className="grid gap-2 sm:grid-cols-2">
-                {CLASES.map((c) => (
-                  <label key={c.valor} className={cn('flex min-h-11 cursor-pointer gap-3 rounded-[var(--radius-base)] border p-3', clase === c.valor ? 'border-acento bg-acento-suave' : 'border-borde')}>
-                    <input type="radio" name="clase" value={c.valor} required checked={clase === c.valor} onChange={() => setClase(c.valor)} className="mt-0.5" />
-                    <span>
-                      <span className="block text-sm font-medium text-texto">{c.etiqueta}</span>
-                      <span className="block text-xs text-texto-suave">{c.detalle}</span>
-                    </span>
-                  </label>
-                ))}
+                {CLASES.map((c) => {
+                  const motivo = noCabe(c.valor)
+                  return (
+                    <label key={c.valor} className={cn('flex min-h-11 gap-3 rounded-[var(--radius-base)] border p-3', motivo ? 'cursor-not-allowed opacity-60' : 'cursor-pointer', claseElegida === c.valor ? 'border-acento bg-acento-suave' : 'border-borde')}>
+                      <input type="radio" name="clase" value={c.valor} required disabled={Boolean(motivo)} checked={claseElegida === c.valor} onChange={() => setClase(c.valor)} className="mt-0.5" />
+                      <span>
+                        <span className="block text-sm font-medium text-texto">{c.etiqueta}</span>
+                        <span className="block text-xs text-texto-suave">{motivo ? `${c.detalle} ${motivo}` : c.detalle}</span>
+                      </span>
+                    </label>
+                  )
+                })}
               </div>
             </fieldset>
 
             <Campo
               etiqueta="Nota"
               htmlFor="ajuste-nota"
-              requerido={clase === 'CORRECCION'}
-              ayuda={clase === 'CORRECCION' ? 'De 10 a 250 caracteres: qué se registró mal y cómo queda.' : 'Opcional. Hasta 250 caracteres: de dónde vino o en qué se usó.'}
+              requerido={claseElegida === 'CORRECCION'}
+              ayuda={claseElegida === 'CORRECCION' ? 'De 10 a 250 caracteres: qué se registró mal y cómo queda.' : 'Opcional. Hasta 250 caracteres: de dónde vino o en qué se usó.'}
             >
-              <AreaTexto id="ajuste-nota" name="nota" rows={2} maxLength={250} minLength={clase === 'CORRECCION' ? 10 : undefined} required={clase === 'CORRECCION'} />
+              <AreaTexto id="ajuste-nota" name="nota" rows={2} maxLength={250} minLength={claseElegida === 'CORRECCION' ? 10 : undefined} required={claseElegida === 'CORRECCION'} />
             </Campo>
 
             <PieDeVentana
               error={error}
               enviando={enviando}
               texto="Guardar en el kardex"
-              alCancelar={() => {
-                // Si ya había entrado la primera vez, lo escrito ya está en el kardex.
-                if (yaEntroLaPrimeraVez(error)) {
-                  setEditados({})
-                  setEnvio(null)
-                  setClase('')
-                }
-                setAbierta(false)
-              }}
+              alCancelar={cerrar}
             />
           </form>
         </Ventana>
@@ -421,19 +502,19 @@ export function ListaAjustable({
   )
 }
 
-/** La subfamilia de un material que entró sin ella, desde su misma fila. */
+/** La subfamilia de un material, desde su misma fila: ponerla si entró sin ella, o cambiarla (las llantas aparte de los aros). */
 function Clasificar({ material, subfamilias }: { material: FilaDelInventario; subfamilias: { id: string; nombre: string }[] }) {
   const { alEnviar, enviando, error } = useEnvio(clasificarMaterial, undefined, { documento: `material:${material.id}`, corrige: true })
   return (
     <form onSubmit={alEnviar} className="mt-2 flex flex-wrap items-center gap-2" data-clasificar="">
       <input type="hidden" name="material" value={material.id} />
-      <Seleccion name="subfamilia" required defaultValue="" aria-label={`Subfamilia de ${material.descripcion}`} className="w-auto min-w-0 flex-1 sm:max-w-64">
+      <Seleccion name="subfamilia" required defaultValue={material.subfamiliaId ?? ''} aria-label={`Subfamilia de ${material.descripcion}`} className="w-auto min-w-0 flex-1 sm:max-w-64">
         <option value="" disabled>Elige la subfamilia</option>
         {subfamilias.map((s) => (
           <option key={s.id} value={s.id}>{s.nombre}</option>
         ))}
       </Seleccion>
-      <Boton type="submit" variante="contorno" tamano="sm" cargando={enviando}>Clasificar</Boton>
+      <Boton type="submit" variante="contorno" tamano="sm" cargando={enviando}>{material.subfamiliaId ? 'Cambiar' : 'Clasificar'}</Boton>
       {error && <p role="alert" className="w-full text-xs text-peligro">{error}</p>}
     </form>
   )

@@ -192,17 +192,22 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
             <Tarjeta>
               <TarjetaCabecera
                 titulo={`Lo encontrado con «${q}»`}
-                descripcion={
+                descripcion={[
                   buscados.length > TOPE_DE_BUSQUEDA
                     ? `Los primeros ${TOPE_DE_BUSQUEDA} de ${buscados.length}: escribe más o elige la familia`
                     : buscados.length === 1
                       ? '1 material'
-                      : `${buscados.length} materiales`
-                }
+                      : `${buscados.length} materiales`,
+                  // Se ajusta dentro de su familia: ahí lo escrito se guarda en la pestaña y la barra lo cuenta.
+                  ajusta ? 'para ajustar, entra a su familia' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               />
               <ListaAjustable
-                materiales={buscados.slice(0, TOPE_DE_BUSQUEDA).map(aFila)}
-                ajusta={ajusta}
+                clave={`inventario:${perfil.id}:busqueda`}
+                materiales={buscados.slice(0, TOPE_DE_BUSQUEDA).map((m) => ({ ...aFila(m), subfamilia: m.subfamilia ? `${m.familia} › ${m.subfamilia}` : m.familia }))}
+                ajusta={false}
                 clasifica={false}
                 subfamilias={[]}
                 vacio={{ titulo: `Nada con «${q}»`, descripcion: 'Prueba con otra palabra o con el código del material.' }}
@@ -267,7 +272,9 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   const nombreSub = sub === SIN_SUBFAMILIA ? 'sin subfamilia' : subsDeLaFamilia.find((s) => s.id === sub)?.nombre
   // Clasificar va solo con el filtro de lo que falta: en cada fila, el selector
   // se repetía y dejaba de llamar la atención (auditoría de diseño).
-  const clasificando = clasifica && (sub === SIN_SUBFAMILIA || ver === 'sin-subfamilia')
+  // O con «Clasificar»: cada fila pone o cambia su subfamilia (las llantas aparte de los aros).
+  const modoClasificar = params.clasificar === '1'
+  const clasificando = clasifica && (modoClasificar || sub === SIN_SUBFAMILIA || ver === 'sin-subfamilia')
 
   return (
     <>
@@ -294,8 +301,26 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
           <TarjetaCabecera
             titulo={nombreSub ? `${familia.nombre} › ${nombreSub}` : familia.nombre}
             descripcion={orden.length === 1 ? '1 material' : `${orden.length} materiales`}
+            // Lo de una vez va en la cabecera de la lista, no encima de ella: en el teléfono la empujaba.
+            acciones={
+              clasifica && (
+                <EnlaceBoton
+                  href={`${RUTA}?${new URLSearchParams(
+                    Object.entries({ ...sinClaves('clasificar'), ...(modoClasificar ? {} : { clasificar: '1' }) }).flatMap(([k, v]) =>
+                      typeof v === 'string' ? [[k, v]] : [],
+                    ),
+                  ).toString()}`}
+                  variante={modoClasificar ? 'secundario' : 'contorno'}
+                  tamano="sm"
+                  data-modo-clasificar=""
+                >
+                  {modoClasificar ? 'Terminar de clasificar' : 'Clasificar'}
+                </EnlaceBoton>
+              )
+            }
           />
           <ListaAjustable
+            clave={`inventario:${perfil.id}:${familia.id}`}
             materiales={orden.map(aFila)}
             ajusta={ajusta}
             clasifica={clasificando}
@@ -318,6 +343,7 @@ function aFila(m: MaterialDelInventario): FilaDelInventario {
     codigo: m.codigo,
     descripcion: m.descripcion,
     unidad: m.unidad,
+    subfamiliaId: m.subfamiliaId,
     subfamilia: m.subfamilia,
     existencia: m.existencia,
     libre: m.libre,
@@ -373,10 +399,9 @@ function TablaDeCambios({ cambios }: { cambios: CambioDeInventario[] }) {
             empiezaLote && (
               <tr key={`${c.lote}-cabeza`} className="bg-superficie-2" data-guardado="">
                 <td colSpan={4} className="px-4 py-2 text-xs text-texto-suave">
-                  <span className="font-medium text-texto">
-                    Guardado de {tamanoDeLote.get(c.lote as string)} cambios · {CLASES_DE_AJUSTE[c.clase as ClaseDeAjuste] ?? 'Conteo'}
-                  </span>{' '}
-                  · <span className="tabular">{fechaHora(c.en)}</span> · {c.quien || '—'} · {c.motivo}
+                  {/* El motivo ya empieza con lo que pasó («Conteo de la familia · …»): la clase no se repite. */}
+                  <span className="font-medium text-texto">Guardado de {tamanoDeLote.get(c.lote as string)} cambios</span>{' '}
+                  · <span className="tabular">{fechaHora(c.en)}</span> · {c.quien || '—'} · {c.motivo || CLASES_DE_AJUSTE[c.clase as ClaseDeAjuste] || 'Conteo'}
                 </td>
               </tr>
             ),
@@ -402,7 +427,7 @@ function TablaDeCambios({ cambios }: { cambios: CambioDeInventario[] }) {
                   {cantidad(Math.abs(c.diferencia))}
                 </span>
               </TD>
-              <TD data-rotulo="Motivo" className="align-top text-sm text-texto-suave">
+              <TD data-rotulo="Motivo" className={cn('align-top text-sm text-texto-suave', enGrupo && 'hidden md:table-cell')}>
                 {enGrupo ? '—' : c.motivo}
               </TD>
             </TR>,

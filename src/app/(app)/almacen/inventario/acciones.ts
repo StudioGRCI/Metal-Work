@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
+import { TOPE_DE_UN_GUARDADO } from '@/lib/dominio/almacen'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -34,7 +35,7 @@ const esquemaDelGuardado = z.object({
       }),
     )
     .min(1, 'No hay cambios que guardar.')
-    .max(200, 'Guarda hasta 200 cambios a la vez.'),
+    .max(TOPE_DE_UN_GUARDADO, `Guarda hasta ${TOPE_DE_UN_GUARDADO} cambios a la vez.`),
 })
 
 /**
@@ -68,7 +69,12 @@ export async function guardarAjustes(_previo: unknown, formulario: FormData): Pr
     p_nota: v.data.nota || null,
     p_cambios: v.data.cambios,
   })
-  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (error) {
+    // Un saldo que se movió: la pantalla se pone al día para que su fila lo
+    // diga con «Empezar de nuevo»; lo escrito en las demás se queda.
+    if (error.message?.includes('cambió mientras editabas')) revalidatePath('/almacen/inventario')
+    return { ok: false, error: mensajeDeError(error) }
+  }
   // Si la base no guardó lo mismo que se envió, no es «listo».
   if (data !== v.data.cambios.length) return { ok: false, error: NO_TOCO_NADA }
 

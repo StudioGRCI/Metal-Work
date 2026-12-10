@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada } from '@/components/ui/campos'
+import { yaEntroLaPrimeraVez } from '@/lib/acciones'
 import { useEnvio } from '@/lib/envio'
 
 import { crearSubfamilia } from './acciones'
@@ -27,6 +28,8 @@ export function SubfamiliaNueva({ familiaId, familia }: { familiaId: string; fam
   return (
     <form
       onSubmit={(e) => {
+        // Tras «ya quedó la primera vez», lo que se envíe ahora es otra subfamilia.
+        if (yaEntroLaPrimeraVez(error)) id.current = null
         id.current ??= crypto.randomUUID()
         if (campoId.current) campoId.current.value = id.current
         alEnviar(e)

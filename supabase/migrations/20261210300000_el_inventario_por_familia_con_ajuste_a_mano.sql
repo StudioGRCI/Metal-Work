@@ -191,7 +191,7 @@ begin
   loop
     v_saldo := public.saldo_material_interno(c.material);
     if v_saldo <> c.saldo_visto then
-      raise exception 'El saldo de «%» cambió mientras editabas: ahora es % %. Recarga la lista y vuelve a intentarlo.',
+      raise exception 'El saldo de «%» cambió mientras editabas: ahora es % %. En su fila, «Empezar de nuevo» toma el saldo de ahora; lo demás queda como lo escribiste.',
         c.descripcion, trim_scale(v_saldo), c.unidad using errcode = 'check_violation';
     end if;
     if c.cantidad < 0 then
@@ -224,3 +224,28 @@ comment on function public.registrar_ajustes_de_inventario(uuid, text, text, jso
   'Almacén (almacen.ajustar) guarda juntos de 1 a 200 cambios de cantidad con qué pasó (LLEGO, CONSUMO, CONTEO, CORRECCION) y una nota; cada uno queda en conteos_inventario como un ajuste del kardex. Todo o nada; idempotente por lote. Migración 20261210300000.';
 revoke all on function public.registrar_ajustes_de_inventario(uuid, text, text, jsonb) from public, anon;
 grant execute on function public.registrar_ajustes_de_inventario(uuid, text, text, jsonb) to authenticated;
+
+-- La planilla sin internet se traba solo con un conteo o una corrección --------
+-- validar_fecha_planilla_almacen (migración 20261001200000) rechaza un
+-- movimiento de antes del último conteo del material, porque el conteo dice
+-- cuánto había y ese movimiento ya está dentro. «Llegó material» y «Se consumió»
+-- no dicen cuánto había, solo cuánto entró o salió: no traban la planilla
+-- (auditoría de realización, segunda pasada). Las filas de antes son CONTEO.
+create or replace function public.validar_fecha_planilla_almacen(p_material uuid, p_fecha timestamptz)
+returns void language plpgsql stable set search_path = 'public' as $$
+declare v_conteo timestamptz;
+begin
+  if p_fecha is null or p_fecha > now() + interval '5 minutes' then
+    raise exception 'La fecha del movimiento no puede ser posterior a hoy.';
+  end if;
+  if p_fecha < now() - interval '31 days' then
+    raise exception 'La planilla carga movimientos de los últimos 31 días. Lo anterior regularízalo con un conteo físico.';
+  end if;
+  select max(c.registrado_en) into v_conteo from public.conteos_inventario c
+   where c.material_id = p_material and c.clase in ('CONTEO', 'CORRECCION');
+  if v_conteo is not null and p_fecha < v_conteo then
+    raise exception 'Este material se contó el %: un movimiento de antes del conteo ya está dentro de ese saldo. Si falta, corrígelo con un nuevo conteo.',
+      to_char(v_conteo at time zone 'America/Lima', 'DD/MM/YYYY HH24:MI');
+  end if;
+end $$;
+revoke all on function public.validar_fecha_planilla_almacen(uuid, timestamptz) from public, anon, authenticated;

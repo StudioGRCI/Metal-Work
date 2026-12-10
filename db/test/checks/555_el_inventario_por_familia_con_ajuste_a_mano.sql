@@ -189,4 +189,14 @@ select test.afirmar(
   (select count(*) = 0 from public.conteos_inventario where lote_id is null and clase <> 'CONTEO'),
   'las filas de antes y el conteo físico siguen siendo CONTEO');
 
+-- La planilla sin internet se traba con un conteo, no con «Llegó material».
+insert into public.conteos_inventario (id, material_id, cantidad_fisica, ajuste, motivo, registrado_por, lote_id, clase, saldo_antes)
+values (gen_random_uuid(), current_setting('prueba.m4')::uuid, 3, 3, 'Llegó material', current_setting('prueba.almacenero')::uuid,
+        gen_random_uuid(), 'LLEGO', 0);
+select public.validar_fecha_planilla_almacen(current_setting('prueba.m4')::uuid, now() - interval '1 day');
+select test.afirmar(true, 'tras «Llegó material», la planilla acepta un movimiento de ayer');
+select test.debe_fallar(
+  format('select public.validar_fecha_planilla_almacen(%L, now() - interval ''1 day'')', current_setting('prueba.m3')),
+  'tras un conteo, la planilla rechaza un movimiento de antes', 'se contó');
+
 rollback;

@@ -7,22 +7,25 @@
  *      cantidad escrita entera): la barra dice «3 cambios sin guardar» y cada
  *      fila «antes → ahora».
  *   3. Filtrar dentro de la familia no pierde lo escrito; un enlace a otra
- *      pantalla no sale: la barra pregunta.
+ *      pantalla no sale: la barra pregunta; «Atrás» hasta las familias y
+ *      «Adelante» lo devuelven.
  *   4. Guarda como «Conteo» con una nota: la base tiene tres ajustes del mismo
  *      lote con su saldo de antes, el kardex los muestra como AJUSTE, la lista
  *      muestra lo nuevo y «Cambios» los lista.
  *   5. Un saldo que cambió mientras editaba (otro movimiento) se rechaza con su
  *      motivo; tres toques a «Guardar en el kardex» dan un solo envío, nada
- *      entra y la ventana conserva lo elegido. Al buscarlo, la fila dice que
- *      el saldo se movió y ofrece empezar de nuevo con el de ahora.
+ *      entra y la ventana conserva lo elegido. La fila dice que el saldo se
+ *      movió y ofrece empezar de nuevo con el de ahora.
  *   6. En 390 la lista no se sale de costado, y «−» baja.
  *   7. Gerencia ve la misma lista sin mandos ni barra, en 1440 y en 390.
  *   Además, desde el filtro «Sin subfamilia» crea una subfamilia y clasifica
- *   en ella, y «Cambios» se acota por fechas.
+ *   en ella, con «Clasificar» la cambia, la búsqueda en
+ *   todas las familias no ajusta, y «Cambios» se acota por fechas.
  *
  * Deja en la base del banco los ajustes que guarda (un ajuste no se borra), un
  * ingreso «PRUEBA-INVENTARIO» de 1 en un material y una subfamilia «PRUEBA
- * BANCO …» con un material. Solo en la base del banco.
+ * BANCO …» por corrida. Si la familia ya no tiene un material sin subfamilia,
+ * le quita la suya a uno para clasificarlo. Solo en la base del banco.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
  */
 import { mkdirSync } from 'node:fs'
@@ -157,11 +160,26 @@ const almacen = await entrar('almacen.local@metalwork.test')
   await barra(pagina).getByRole('button', { name: 'Quedarme' }).click()
   comprobar((await barra(pagina).innerText()).includes('3 cambios sin guardar'), '«Quedarme» conserva los tres cambios')
 
+  // «Atrás» hasta las familias y «Adelante» de vuelta: lo escrito sigue.
+  for (let i = 0; i < 3; i++) await pagina.goBack()
+  await pagina.locator(`a[data-familia="${FAMILIA}"]`).waitFor({ timeout: 15000 })
+  await pagina.goForward()
+  await fila(pagina, a).waitFor({ timeout: 15000 })
+  await barra(pagina).locator('[data-cuenta-cambios="3"]').waitFor({ timeout: 15000 })
+  comprobar(
+    (await fila(pagina, a).locator('input[data-cantidad]').inputValue()) === String(antes.a + 2),
+    '«Atrás» hasta las familias y «Adelante» devuelven los 3 cambios',
+  )
+
   // 4. Guardar.
   await barra(pagina).getByRole('button', { name: 'Guardar', exact: true }).click()
   const ventana = pagina.getByRole('dialog')
   await ventana.waitFor()
   comprobar((await ventana.locator('[data-resumen-cambios] li').count()) === 3, 'la ventana resume los tres cambios')
+  comprobar(
+    (await ventana.getByLabel(/^Se consumió/).isDisabled()) && !(await ventana.getByLabel(/^Llegó material/).isDisabled()),
+    'si todo sube, «Se consumió» se apaga y «Llegó material» no',
+  )
   await ventana.getByLabel(/^Conteo/).check()
   await ventana.locator('textarea[name="nota"]').fill('Conteo de prueba del banco')
   await pagina.screenshot({ path: join(CAPTURAS, 'inventario-ventana-guardar-1440.png') })
@@ -198,7 +216,7 @@ const almacen = await entrar('almacen.local@metalwork.test')
   await pagina.goto(`${BASE}/almacen/inventario?vista=cambios&familia=${familia.id}`, { waitUntil: 'networkidle' })
   const enCambios = await pagina.locator('tr[data-cambio]').evaluateAll((trs) => trs.map((t) => t.dataset.cambio))
   comprobar([a, b, c].every((x) => enCambios.includes(x)), '«Cambios» lista los tres')
-  comprobar(await pagina.getByText(/Guardado de 3 cambios · Conteo/).first().isVisible(), '«Cambios» los agrupa en un guardado')
+  comprobar(await pagina.getByText(/Guardado de 3 cambios/).first().isVisible(), '«Cambios» los agrupa en un guardado')
   await pagina.screenshot({ path: join(CAPTURAS, 'inventario-cambios-1440.png') })
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date())
   await pagina.goto(`${BASE}/almacen/inventario?vista=cambios&familia=${familia.id}&desde=${hoy}&hasta=${hoy}`, { waitUntil: 'networkidle' })
@@ -240,17 +258,10 @@ const almacen = await entrar('almacen.local@metalwork.test')
   const [{ despuesTres }] = await consulta(`select count(*)::int as "despuesTres" from public.conteos_inventario`)
   comprobar(despuesTres === antesTres, 'nada entró')
   comprobar(await ventana.getByLabel(/^Llegó material/).isChecked(), 'la ventana conserva lo elegido')
-  await ventana.getByRole('button', { name: 'Cancelar' }).click()
-  // Buscarlo trae el saldo de ahora: la fila dice que se movió.
-  await Promise.all([
-    pagina.waitForURL((u) => u.searchParams.get('q') === d, { timeout: 15000 }),
-    (async () => {
-      await pagina.getByLabel('Buscar en la familia').fill(d)
-      await pagina.getByLabel('Buscar en la familia').press('Enter')
-    })(),
-  ])
+  // El rechazo pone la pantalla al día: la fila dice que el saldo se movió.
   const movido = fila(pagina, d).locator('[data-saldo-movido]')
-  await movido.waitFor({ timeout: 15000 })
+  await movido.waitFor({ state: 'attached', timeout: 15000 })
+  await ventana.getByRole('button', { name: 'Cancelar' }).click()
   comprobar((await movido.innerText()).includes(`pasó de ${antesD} a ${antesD + 1}`), `la fila dice que el saldo pasó de ${antesD} a ${antesD + 1}`)
   await movido.getByRole('button', { name: /^Empezar de nuevo con / }).click()
   comprobar(
@@ -265,7 +276,14 @@ const almacen = await entrar('almacen.local@metalwork.test')
   await barra(pagina).getByRole('button', { name: 'Sí, descartar' }).click()
   comprobar((await barra(pagina).count()) === 0, '«Sí, descartar» quita los cambios y la barra')
 
-  // Clasificar lo que entró sin subfamilia, desde su filtro.
+  // Clasificar lo que entró sin subfamilia, desde su filtro. Cada corrida
+  // clasifica uno: si ya no queda, se le quita a uno (solo en el banco).
+  await base.query(
+    `update public.materiales set subfamilia_id = null
+      where id = (select id from public.materiales where activo and categoria_id = $1 order by codigo limit 1)
+        and not exists (select 1 from public.materiales where activo and categoria_id = $1 and subfamilia_id is null)`,
+    [familia.id],
+  )
   await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}&ver=sin-subfamilia`, { waitUntil: 'networkidle' })
   const [sinSub] = await codigosEnLista(pagina)
   // Crear una subfamilia nueva y clasificar en ella.
@@ -288,6 +306,27 @@ const almacen = await entrar('almacen.local@metalwork.test')
   } else comprobar(false, `${FAMILIA} tiene algún material sin subfamilia para clasificar`)
   await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
   comprobar((await pagina.locator('[data-clasificar]').count()) === 0, 'fuera del filtro «Sin subfamilia» no se ofrece clasificar en cada fila')
+  // Con «Clasificar», una ya puesta se cambia.
+  if (sinSub) {
+    await Promise.all([
+      pagina.waitForURL((u) => u.searchParams.get('clasificar') === '1', { timeout: 15000 }),
+      pagina.getByRole('link', { name: 'Clasificar', exact: true }).click(),
+    ])
+    const formulario = fila(pagina, sinSub).locator('[data-clasificar]')
+    await formulario.waitFor({ timeout: 15000 })
+    const otra = await formulario.locator('select option:not([disabled])').evaluateAll((os, n) => os.map((o) => [o.value, o.textContent]).find(([, t]) => t !== n), nombre)
+    await formulario.locator('select').selectOption(otra[0])
+    await formulario.getByRole('button', { name: 'Cambiar' }).click()
+    await fila(pagina, sinSub).getByText(otra[1], { exact: false }).first().waitFor({ timeout: 15000 })
+    const [{ sub }] = await consulta(`select s.nombre as sub from public.materiales m join public.subfamilias_material s on s.id = m.subfamilia_id where m.codigo = $1`, [sinSub])
+    comprobar(sub === otra[1], `«Cambiar» la pasa de ${nombre} a ${otra[1]}`)
+  }
+  // Buscar en todas las familias consulta: se ajusta dentro de la familia.
+  await pagina.goto(`${BASE}/almacen/inventario?q=${encodeURIComponent(a)}`, { waitUntil: 'networkidle' })
+  comprobar(
+    (await fila(pagina, a).count()) === 1 && (await pagina.locator('input[data-cantidad]').count()) === 0,
+    'la búsqueda en todas las familias lo encuentra sin cantidades que escribir',
+  )
   comprobar(errores.length === 0, `sin errores de consola (${errores.join(' | ')})`)
 }
 
