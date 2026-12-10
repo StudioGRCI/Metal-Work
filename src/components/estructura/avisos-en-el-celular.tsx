@@ -1,12 +1,20 @@
 'use client'
 
 import { BellRing, Send, X } from 'lucide-react'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useRouter } from 'next/navigation'
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 
-import { guardarAparatoDeAvisos, probarAvisoEnElCelular, quitarAparatoDeAvisos } from '@/app/(app)/acciones-avisos'
+import {
+  estadoDelAparatoDeAvisos,
+  guardarAparatoDeAvisos,
+  probarAvisoEnElCelular,
+  quitarAparatoDeAvisos,
+  quitarAparatoDeAvisosPorId,
+  soltarAparatoDeAvisos,
+} from '@/app/(app)/acciones-avisos'
 import { Boton } from '@/components/ui/boton'
-import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { ResultadoAccion } from '@/lib/acciones'
+import type { AparatoDeAvisos } from '@/lib/datos/notificaciones'
 import {
   CLAVE_PUBLICA_AVISOS,
   GALLETA_DEL_APARATO,
@@ -15,28 +23,39 @@ import {
   nombreDelAparato,
   valorDeLaGalleta,
 } from '@/lib/dominio/avisos-celular'
-import { anotarQueHuboUnDespliegue, laCompilacionDeLaPestana, useAccion } from '@/lib/envio'
+import {
+  anotarQueHuboUnDespliegue,
+  anotarQuePidioIr,
+  laCompilacionDeLaPestana,
+  laPestanaEsDeOtraCuenta,
+  navegarSiEsDeLaPestana,
+  partida,
+  useAccion,
+} from '@/lib/envio'
+import { fechaHora } from '@/lib/format'
+
+import { useAvisos } from './use-avisos'
 
 /**
  * Los avisos en el celular (migración 20261209100000): activarlos en este
  * aparato, probarlos y dejar de recibirlos.
  *
- * Lo que el aparato puede y lo que ya tiene activado se lee del navegador, una
- * vez por carga y después de cada cambio, y se comparte entre el bloque del
- * menú «Más», el de la página de avisos y el aviso de arriba
+ * Lo que el aparato puede y lo que ya tiene activado se lee del navegador y
+ * de la base, una vez por carga y después de cada cambio, y se comparte entre
+ * el bloque del menú «Más», el de la página de avisos y el aviso de arriba
  * (`useSyncExternalStore`, como `instalar-app.tsx`).
  *
- *   - sin-soporte: el navegador no recibe avisos (uno muy viejo, o en modo
- *     incógnito).
+ *   - sin-soporte: el navegador no recibe avisos (uno muy viejo, el iPhone
+ *     con iOS de antes de 16.4, o en modo incógnito).
  *   - iphone-sin-instalar: Safari del iPhone solo los recibe en la aplicación
  *     instalada (iOS 16.4 o más nuevo). Se dice cómo instalarla.
  *   - bloqueado: la persona dijo que no, y el navegador ya no vuelve a
  *     preguntar. Se dice dónde se cambia.
  *   - apagado: se puede activar con un toque.
- *   - activo: este aparato recibe los avisos de esta cuenta.
+ *   - activo: la base tiene este aparato a nombre de esta cuenta.
  *
- * Activado por otra cuenta en el mismo celular (sin haber salido), aquí sale
- * «apagado»: la galleta dice de quién es, y activarlo lo pasa a esta.
+ * Si en este celular quedó activada otra cuenta (no salió), se suelta al
+ * entrar esta: el navegador demuestra que tiene el aparato con su clave.
  */
 type Fase = 'sin-soporte' | 'iphone-sin-instalar' | 'bloqueado' | 'apagado' | 'activo'
 
@@ -52,11 +71,18 @@ function ponerFase(nueva: Fase) {
   fase = nueva
   avisar()
 }
+/** Que el bloque vuelva a leer cómo está este aparato (se quitó desde la lista). */
+function volverALeer() {
+  deQuien = null
+  fase = null
+  avisar()
+}
 
 const enModoApp = () =>
   window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
 const esIphone = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
 const puedeRecibir = () => 'serviceWorker' in navigator && 'Notification' in window && 'PushManager' in window
+const nada = () => () => {}
 
 function galleta() {
   const par = document.cookie.split('; ').find((c) => c.startsWith(`${GALLETA_DEL_APARATO}=`))
@@ -87,6 +113,11 @@ async function trabajadorListo(): Promise<ServiceWorkerRegistration | null> {
   ])
 }
 
+async function direccionDeEsteAparato(): Promise<PushSubscription | null> {
+  const registro = await navigator.serviceWorker.getRegistration('/')
+  return (await registro?.pushManager.getSubscription()) ?? null
+}
+
 function mismaClave(clave: ArrayBuffer | null | undefined) {
   if (!clave) return false
   const nuestra = claveEnBytes(CLAVE_PUBLICA_AVISOS)
@@ -94,44 +125,95 @@ function mismaClave(clave: ArrayBuffer | null | undefined) {
   return suya.length === nuestra.length && suya.every((b, i) => b === nuestra[i])
 }
 
+const datosDelAparato = (s: PushSubscription) => {
+  const datos = s.toJSON()
+  return {
+    endpoint: s.endpoint,
+    p256dh: datos.keys?.p256dh ?? '',
+    auth: datos.keys?.auth ?? '',
+    aparato: nombreDelAparato(navigator.userAgent, enModoApp()),
+  }
+}
+
 async function leerFase(usuario: string): Promise<Fase> {
   if (!puedeRecibir()) return esIphone() && !enModoApp() ? 'iphone-sin-instalar' : 'sin-soporte'
   if (Notification.permission === 'denied') return 'bloqueado'
-  if (Notification.permission !== 'granted') return 'apagado'
-  const registro = await navigator.serviceWorker.getRegistration('/')
-  const actual = await registro?.pushManager.getSubscription()
+  const actual = await direccionDeEsteAparato()
+  if (!actual) return 'apagado'
   const anotado = galleta()
-  if (!actual || anotado?.usuario !== usuario) return 'apagado'
-  if (anotado.endpoint !== actual.endpoint) {
+  const esDeEstaCuenta = anotado?.usuario === usuario && anotado.endpoint === actual.endpoint
+  // Con la pantalla de otra cuenta no se escribe nada: lo dice la traba de la pestaña.
+  if (laPestanaEsDeOtraCuenta()) return esDeEstaCuenta ? 'activo' : 'apagado'
+
+  const estado = await estadoDelAparatoDeAvisos(actual.endpoint).catch(() => null)
+  // Sin respuesta de la base, lo que dice la galleta.
+  if (!estado?.ok) return esDeEstaCuenta && Notification.permission === 'granted' ? 'activo' : 'apagado'
+  if (estado.datos?.anotado && Notification.permission === 'granted') {
+    if (!esDeEstaCuenta) escribirGalleta(usuario, actual.endpoint)
+    return 'activo'
+  }
+  if (anotado?.usuario === usuario && anotado.endpoint !== actual.endpoint && Notification.permission === 'granted') {
     // El navegador renovó la dirección del aparato: se anota la nueva, sin
     // preguntar nada, porque la persona ya los había activado.
-    const datos = actual.toJSON()
-    const r = await guardarAparatoDeAvisos({
-      endpoint: actual.endpoint,
-      p256dh: datos.keys?.p256dh ?? '',
-      auth: datos.keys?.auth ?? '',
-      aparato: nombreDelAparato(navigator.userAgent, enModoApp()),
-    }).catch(() => null)
-    if (!r?.ok) return 'apagado'
-    escribirGalleta(usuario, actual.endpoint)
+    const r = await guardarAparatoDeAvisos(datosDelAparato(actual)).catch(() => null)
+    if (r?.ok) {
+      escribirGalleta(usuario, actual.endpoint)
+      return 'activo'
+    }
+    return 'apagado'
   }
-  return 'activo'
+  // No es de esta cuenta: si era de otra que no salió, se suelta, para que a
+  // este celular no le lleguen sus avisos. Si la base ya lo había quitado (el
+  // servicio dijo que no existe, o se quitó desde la lista), solo se apaga.
+  const auth = actual.toJSON().keys?.auth
+  if (auth) await soltarAparatoDeAvisos(actual.endpoint, auth).catch(() => null)
+  if (anotado) borrarGalleta()
+  return 'apagado'
 }
 
 /** Lee la fase una vez por carga y por cuenta; los cambios la ponen al día ellos mismos. */
 function useFase(usuario: string) {
+  const actual = useSyncExternalStore(suscribir, () => fase, () => null)
   useEffect(() => {
     if (deQuien === usuario) return
     deQuien = usuario
     leerFase(usuario).then(ponerFase, () => ponerFase('apagado'))
-  }, [usuario])
-  return useSyncExternalStore(suscribir, () => fase, () => null)
+  }, [usuario, actual])
+  return actual
 }
 
 // El permiso se pide en el mismo toque: Safari del iPhone no lo pide si antes hubo un `await`.
 let permisoPedido: Promise<NotificationPermission> = Promise.resolve('default')
 
-const MENSAJE_BLOQUEADO = 'Los avisos quedaron bloqueados en este celular. Abajo dice cómo activarlos.'
+const MENSAJE_BLOQUEADO = 'Los avisos están bloqueados en este celular.'
+const espera = (ms: number) => new Promise((listo) => setTimeout(listo, ms))
+
+/**
+ * Después de pedir la prueba, mira cómo le fue al envío en la base, hasta 20 s.
+ * La función que envía anota cada intento (`ultimo_intento_en`), y si salió o
+ * por qué no: «Listo» sin mirar decía que salió aunque no saliera.
+ */
+async function comoLeFue(endpoint: string, desde: string): Promise<ResultadoAccion<{ dice: string }>> {
+  const inicio = Date.parse(desde)
+  for (let i = 0; i < 10; i++) {
+    await espera(2000)
+    const r = await estadoDelAparatoDeAvisos(endpoint).catch(() => null)
+    if (!r?.ok || !r.datos) continue
+    if (!r.datos.anotado) {
+      ponerFase('apagado')
+      borrarGalleta()
+      return { ok: false, error: 'Este celular ya no recibía avisos y se quitó de la lista. Vuelve a activarlos.' }
+    }
+    const intento = r.datos.ultimoIntentoEn ? Date.parse(r.datos.ultimoIntentoEn) : 0
+    if (intento < inicio) continue
+    if (r.datos.ultimoError) return { ok: false, error: `El aviso de prueba no salió: ${r.datos.ultimoError}` }
+    return { ok: true, datos: { dice: 'Salió a tu celular. Si no aparece en un momento, revisa que no esté en «No molestar».' } }
+  }
+  return {
+    ok: true,
+    datos: { dice: 'Se pidió el aviso de prueba, pero todavía no se sabe si salió. Si en un minuto no aparece, avisa al administrador.' },
+  }
+}
 
 function useAvisosEnElCelular(usuario: string) {
   const fase = useFase(usuario)
@@ -160,22 +242,15 @@ function useAvisosEnElCelular(usuario: string) {
     } catch {
       return { ok: false, error: 'El celular no dio la dirección para los avisos. Revisa que tenga internet y vuelve a intentarlo.' }
     }
-    const datos = suscripcion.toJSON()
-    const r = await guardarAparatoDeAvisos({
-      endpoint: suscripcion.endpoint,
-      p256dh: datos.keys?.p256dh ?? '',
-      auth: datos.keys?.auth ?? '',
-      aparato: nombreDelAparato(navigator.userAgent, enModoApp()),
-    })
+    const r = await guardarAparatoDeAvisos(datosDelAparato(suscripcion))
     if (!r.ok) return r
     escribirGalleta(usuario, suscripcion.endpoint)
     ponerFase('activo')
     return { ok: true }
-  }, () => setListo('Listo: los avisos te llegarán a este celular. Toca «Enviarme uno de prueba» para comprobarlo.'), { refrescar: false, siSeVa: null })
+  }, () => setListo('Listo: este celular quedó anotado para tus avisos. Toca «Enviarme uno de prueba» para comprobar que llegan.'), { refrescar: false, siSeVa: null })
 
   const apagar = useAccion(async (): Promise<ResultadoAccion> => {
-    const registro = await navigator.serviceWorker.getRegistration('/')
-    const actual = await registro?.pushManager.getSubscription()
+    const actual = await direccionDeEsteAparato()
     const endpoint = actual?.endpoint ?? galleta()?.endpoint
     if (endpoint) {
       const r = await quitarAparatoDeAvisos(endpoint)
@@ -187,12 +262,23 @@ function useAvisosEnElCelular(usuario: string) {
     return { ok: true }
   }, () => setListo('Ya no te llegarán avisos a este celular. Siguen en la campana.'), { refrescar: false, siSeVa: null })
 
-  const probar = useAccion(async (): Promise<ResultadoAccion> => {
-    const r = await probarAvisoEnElCelular(laCompilacionDeLaPestana())
-    if (!r.ok) return r
+  const probar = useAccion(async (): Promise<ResultadoAccion<{ dice: string }>> => {
+    const actual = await direccionDeEsteAparato()
+    if (!actual) {
+      ponerFase('apagado')
+      return { ok: false, error: 'Este celular ya no tiene los avisos activados. Vuelve a activarlos.' }
+    }
+    const r = await probarAvisoEnElCelular(actual.endpoint, laCompilacionDeLaPestana())
+    if (!r.ok) {
+      if (r.error.startsWith('Primero activa')) {
+        borrarGalleta()
+        ponerFase('apagado')
+      }
+      return r
+    }
     if (r.datos?.otroDespliegue) anotarQueHuboUnDespliegue()
-    return { ok: true }
-  }, () => setListo('Te mandamos «Aviso de prueba». Si en un minuto no aparece, revisa que el celular no esté en No molestar.'), { refrescar: false, siSeVa: null })
+    return comoLeFue(actual.endpoint, r.datos!.desde)
+  }, ({ datos }) => setListo(datos?.dice ?? null), { refrescar: false, siSeVa: null })
 
   return {
     fase,
@@ -218,58 +304,54 @@ function useAvisosEnElCelular(usuario: string) {
   }
 }
 
-/** Dónde se cambia el permiso, según el aparato. */
+/** Dónde se cambia el permiso, según el aparato y si la aplicación está instalada. */
 function ComoDesbloquear() {
-  const iphone = useSyncExternalStore(suscribir, esIphone, () => false)
+  const iphone = useSyncExternalStore(nada, esIphone, () => false)
+  const instalada = useSyncExternalStore(nada, enModoApp, () => false)
   return (
     <p className="text-xs text-texto-suave">
       {iphone
         ? 'Para activarlos: en el iPhone, Ajustes › Notificaciones › Metal Work › Permitir notificaciones.'
-        : 'Para activarlos: mantén presionado el ícono de Metal Work › Información de la aplicación › Notificaciones. En el navegador, toca el candado junto a la dirección › Notificaciones › Permitir.'}
+        : instalada
+          ? 'Para activarlos: mantén presionado el ícono de Metal Work › Información de la aplicación › Notificaciones › Permitir.'
+          : 'Para activarlos: toca el ícono junto a la dirección, arriba › Permisos › Notificaciones › Permitir.'}
     </p>
   )
 }
 
 /**
  * El bloque para activar, probar o apagar los avisos en este celular: al final
- * del menú «Más» y arriba de la página de avisos.
+ * del menú «Más» y al pie de la página de avisos.
  */
-export function AvisosEnElCelular({ usuario, titulo = false, enTarjeta }: { usuario: string; titulo?: boolean; enTarjeta?: string }) {
+export function AvisosEnElCelular({ usuario, titulo = false }: { usuario: string; titulo?: boolean }) {
   const a = useAvisosEnElCelular(usuario)
-  // Mientras se lee lo que el aparato tiene, nada: ni una tarjeta vacía.
+  const iphone = useSyncExternalStore(nada, esIphone, () => false)
+  // Mientras se lee lo que el aparato tiene, nada: ni un bloque vacío.
   if (a.fase === null) return null
-  if (enTarjeta) {
-    return (
-      <Tarjeta className={enTarjeta}>
-        <TarjetaCuerpo>
-          <BloqueDelCelular a={a} titulo={titulo} />
-        </TarjetaCuerpo>
-      </Tarjeta>
-    )
-  }
-  return <BloqueDelCelular a={a} titulo={titulo} />
-}
-
-function BloqueDelCelular({ a, titulo }: { a: ReturnType<typeof useAvisosEnElCelular>; titulo: boolean }) {
+  // El bloqueo lo dice el bloque mismo: el aviso rojo lo repetía.
+  const error = a.fase === 'bloqueado' && a.error === MENSAJE_BLOQUEADO ? null : a.error
   return (
     <div className="space-y-2" data-avisos-celular={a.fase}>
       {titulo && <p className="text-sm font-semibold text-texto">Avisos en el celular</p>}
 
       {a.fase === 'sin-soporte' && (
         <p className="text-xs text-texto-suave">
-          Este navegador no recibe avisos. En el celular, abre el sistema en Chrome o instálalo como aplicación.
+          {iphone
+            ? 'Este iPhone no recibe avisos: actualízalo a iOS 16.4 o más nuevo.'
+            : 'Este navegador no recibe avisos. En el celular, abre el sistema en Chrome o instálalo como aplicación.'}
         </p>
       )}
 
       {a.fase === 'iphone-sin-instalar' && (
         <p className="text-xs text-texto-suave">
-          En el iPhone los avisos llegan solo a la aplicación instalada: primero agrégala a inicio y ábrela desde su ícono.
+          En el iPhone los avisos llegan solo a la aplicación instalada: en Safari toca Compartir › «Agregar a inicio» y ábrela
+          desde su ícono.
         </p>
       )}
 
       {a.fase === 'bloqueado' && (
         <>
-          <p className="text-xs text-texto">Los avisos están bloqueados para Metal Work en este celular.</p>
+          <p className="text-xs text-texto">{MENSAJE_BLOQUEADO}</p>
           <ComoDesbloquear />
         </>
       )}
@@ -286,11 +368,11 @@ function BloqueDelCelular({ a, titulo }: { a: ReturnType<typeof useAvisosEnElCel
 
       {a.fase === 'activo' && (
         <>
-          <p className="text-xs text-texto">Los avisos te llegan a este celular.</p>
+          <p className="text-xs text-texto">Este celular está anotado para recibir tus avisos.</p>
           <div className="flex flex-wrap gap-2">
             <Boton variante="contorno" tamano="sm" onClick={a.probar} cargando={a.probando} disabled={a.enviando}>
               <Send aria-hidden className="size-3.5" />
-              Enviarme uno de prueba
+              {a.probando ? 'Mirando si salió…' : 'Enviarme uno de prueba'}
             </Boton>
             <Boton variante="fantasma" tamano="sm" onClick={a.apagar} cargando={a.apagando} disabled={a.enviando}>
               Dejar de recibirlos
@@ -299,13 +381,80 @@ function BloqueDelCelular({ a, titulo }: { a: ReturnType<typeof useAvisosEnElCel
         </>
       )}
 
-      {a.error && (
+      {error && (
         <p role="alert" className="rounded-xl bg-peligro-suave p-3 text-xs text-peligro">
-          {a.error}
+          {error}
         </p>
       )}
       <p role="status" className={a.listo && !a.error ? 'text-xs text-exito' : 'sr-only'}>
         {a.error ? '' : a.listo}
+      </p>
+    </div>
+  )
+}
+
+// --------------------------------------------- tus aparatos, en /avisos
+/**
+ * Los aparatos donde la persona activó los avisos, con «Quitar»: el celular
+ * perdido o el que ya no usa se quita desde cualquier otro, también desde la
+ * computadora. Dice cuándo salió el último y, si el último falló, por qué.
+ */
+export function TusAparatos({ aparatos }: { aparatos: AparatoDeAvisos[] }) {
+  const [quitando, setQuitando] = useState<string | null>(null)
+  const [quitado, setQuitado] = useState<string | null>(null)
+  const quitar = useAccion<null>(
+    async (_, datos) => {
+      const r = await quitarAparatoDeAvisosPorId(String(datos.get('id') ?? ''))
+      return r.ok ? { ok: true, datos: null } : r
+    },
+    () => {
+      setQuitando(null)
+      setQuitado('Se quitó. A ese aparato ya no le llegan tus avisos.')
+      // Si era este, el bloque vuelve a leer cómo está.
+      volverALeer()
+    },
+    { siSeVa: null },
+  )
+
+  return (
+    <div className="space-y-3" data-tus-aparatos>
+      <p className="text-sm font-semibold text-texto">Dónde te llegan los avisos</p>
+      <ul className="divide-y divide-borde rounded-xl border border-borde">
+        {aparatos.map((ap) => (
+          <li key={ap.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2" data-aparato={ap.id}>
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-sm text-texto">{ap.aparato ?? 'Aparato sin nombre'}</p>
+              <p className="text-xs text-texto-suave">
+                {ap.ultimo_envio_en ? `Último aviso: ${fechaHora(ap.ultimo_envio_en)}` : `Activado el ${fechaHora(ap.creado_en)}`}
+              </p>
+              {ap.ultimo_error && <p className="text-xs text-peligro">El último no salió: {ap.ultimo_error}</p>}
+            </div>
+            <Boton
+              variante="fantasma"
+              tamano="sm"
+              cargando={quitar.enviando && quitando === ap.id}
+              disabled={quitar.enviando}
+              aria-label={`Quitar ${ap.aparato ?? 'este aparato'}`}
+              onClick={() => {
+                setQuitado(null)
+                setQuitando(ap.id)
+                const datos = new FormData()
+                datos.set('id', ap.id)
+                quitar.ejecutar(datos)
+              }}
+            >
+              Quitar
+            </Boton>
+          </li>
+        ))}
+      </ul>
+      {quitar.error && (
+        <p role="alert" className="rounded-xl bg-peligro-suave p-3 text-xs text-peligro">
+          {quitar.error}
+        </p>
+      )}
+      <p role="status" className={quitado && !quitar.error ? 'text-xs text-exito' : 'sr-only'}>
+        {quitar.error ? '' : quitado}
       </p>
     </div>
   )
@@ -328,7 +477,6 @@ function descartar() {
   }
   avisar()
 }
-const nada = () => () => {}
 
 /**
  * Arriba, en el celular y solo en la aplicación instalada que todavía no los
@@ -343,11 +491,18 @@ export function AvisoActivarAvisos({ usuario }: { usuario: string }) {
   const visible = instalada && !yaNo && (a.fase === 'apagado' || a.activando || Boolean(a.error) || Boolean(a.listo))
   if (!visible) return null
 
+  const texto =
+    a.fase === 'activo'
+      ? 'Los avisos te llegan a este celular.'
+      : a.fase === 'bloqueado'
+        ? MENSAJE_BLOQUEADO
+        : 'Activa los avisos: te llegan aunque la aplicación esté cerrada.'
+  const error = a.fase === 'bloqueado' && a.error === MENSAJE_BLOQUEADO ? null : a.error
   return (
-    <div className="border-b border-borde bg-acento-suave px-4 py-2.5 lg:hidden print:hidden" data-aviso-activar-avisos>
+    <div className="border-b border-borde bg-acento-suave px-4 py-1 lg:hidden print:hidden" data-aviso-activar-avisos>
       <div className="flex items-center gap-3">
-        <p className="min-w-0 flex-1 text-xs text-texto">
-          {a.fase === 'activo' ? 'Los avisos te llegan a este celular.' : 'Activa los avisos: te llegan aunque la aplicación esté cerrada.'}
+        <p role="status" className="min-w-0 flex-1 text-xs text-texto">
+          {texto}
         </p>
         {a.fase === 'apagado' && (
           <Boton tamano="sm" onClick={a.activar} cargando={a.activando} disabled={a.enviando}>
@@ -359,17 +514,60 @@ export function AvisoActivarAvisos({ usuario }: { usuario: string }) {
           type="button"
           onClick={descartar}
           aria-label="No mostrar más este aviso"
-          className="flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-base)] text-texto-suave hover:bg-superficie"
+          className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-base)] text-texto-suave hover:bg-superficie"
         >
           <X aria-hidden className="size-4" />
         </button>
       </div>
-      {a.error && (
-        <p role="alert" className="mt-2 text-xs text-peligro">
-          {a.error}
+      {error && (
+        <p role="alert" className="mb-2 text-xs text-peligro">
+          {error}
         </p>
       )}
-      {a.fase === 'bloqueado' && <ComoDesbloquear />}
+      {a.fase === 'bloqueado' && (
+        <div className="mb-2">
+          <ComoDesbloquear />
+        </div>
+      )}
     </div>
   )
+}
+
+// --------------------------------------------- tocar el aviso con la aplicación abierta
+type MensajeDelTrabajador = {
+  tipo?: string
+  id?: string
+  usuario?: string
+  ruta?: string | null
+  origen?: string | null
+}
+
+/**
+ * Con la aplicación abierta, tocar el aviso en el celular no recarga la
+ * pantalla: el trabajador le pide a esta pestaña que lo abra, y se abre como
+ * desde la campana (`useAvisos`), que no se lleva lo que se está escribiendo ni
+ * pisa lo que está entrando. El aviso de otra cuenta lleva a la lista. Si la
+ * pestaña no contesta (fuera del sistema), el trabajador la lleva él.
+ */
+export function AbrirAvisoDelCelular({ usuario }: { usuario: string }) {
+  const router = useRouter()
+  const { abrir } = useAvisos(0)
+  const alRecibir = useEffectEvent((evento: MessageEvent<MensajeDelTrabajador>) => {
+    const m = evento.data
+    if (m?.tipo !== 'metal-work:abrir-aviso' || typeof m.id !== 'string') return
+    evento.ports[0]?.postMessage('abierto')
+    if (m.usuario === usuario) {
+      abrir({ id: m.id, titulo: '', cuerpo: null, ruta: m.ruta ?? null, origen_id: m.origen ?? null, leida_en: null, creado_en: '' })
+      return
+    }
+    anotarQuePidioIr()
+    navegarSiEsDeLaPestana(router, '/avisos', partida())
+  })
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const oir = (evento: MessageEvent<MensajeDelTrabajador>) => alRecibir(evento)
+    navigator.serviceWorker.addEventListener('message', oir)
+    return () => navigator.serviceWorker.removeEventListener('message', oir)
+  }, [])
+  return null
 }

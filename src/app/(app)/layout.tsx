@@ -7,7 +7,7 @@ import { BarraSuperior } from '@/components/estructura/barra-superior'
 import { CuentaDeLaPestana } from '@/components/estructura/cuenta-de-la-pestana'
 import { PerfilMenu } from '@/components/estructura/perfil-menu'
 import { IdaQueNoSalio } from '@/components/estructura/ida-que-no-salio'
-import { AvisoActivarAvisos } from '@/components/estructura/avisos-en-el-celular'
+import { AbrirAvisoDelCelular, AvisoActivarAvisos } from '@/components/estructura/avisos-en-el-celular'
 import { AvisoInstalar } from '@/components/estructura/instalar-app'
 import { RefrescoAlVolver } from '@/components/estructura/refresco-al-volver'
 import { compilacionDelServidor } from '@/lib/compilacion'
@@ -34,6 +34,7 @@ export default async function LayoutAplicacion({ children }: LayoutProps<'/'>) {
       <BarraSuperior />
       <AvisoInstalar />
       <AvisoActivarAvisos usuario={perfil.id} />
+      <AbrirAvisoDelCelular usuario={perfil.id} />
       <RefrescoAlVolver sinLeer={sinLeer} compilacion={compilacionDelServidor()} contar={contarAvisosYDespliegue} />
       <IdaQueNoSalio />
       <div className="flex flex-1">

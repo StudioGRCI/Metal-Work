@@ -171,7 +171,7 @@ export function AvisoInstalar() {
         type="button"
         onClick={descartar}
         aria-label="No mostrar más este aviso"
-        className="flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-base)] text-texto-suave hover:bg-superficie"
+        className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-base)] text-texto-suave hover:bg-superficie"
       >
         <X aria-hidden className="size-4" />
       </button>

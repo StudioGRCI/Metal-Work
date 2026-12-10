@@ -192,6 +192,7 @@ export type Database = {
           p256dh: string
           auth: string
           aparato: string | null
+          ultimo_intento_en: string | null
           ultimo_envio_en: string | null
           ultimo_error: string | null
           creado_en: string
@@ -204,6 +205,7 @@ export type Database = {
           p256dh: string
           auth: string
           aparato?: string | null
+          ultimo_intento_en?: string | null
           ultimo_envio_en?: string | null
           ultimo_error?: string | null
           creado_en?: string
@@ -216,6 +218,7 @@ export type Database = {
           p256dh?: string
           auth?: string
           aparato?: string | null
+          ultimo_intento_en?: string | null
           ultimo_envio_en?: string | null
           ultimo_error?: string | null
           creado_en?: string
@@ -18368,6 +18371,10 @@ export type Database = {
         }
         Returns: string
       }
+      envio_al_celular_configurado: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       equipo_cambiar_a_cargo: {
         Args: {
           p_equipo: string | null
@@ -18454,6 +18461,12 @@ export type Database = {
       es_responsable_del_area: {
         Args: {
           p_area: string | null
+        }
+        Returns: boolean
+      }
+      es_servicio_de_avisos: {
+        Args: {
+          p_endpoint: string | null
         }
         Returns: boolean
       }
@@ -20596,7 +20609,9 @@ export type Database = {
         }[]
       }
       probar_aviso_en_el_celular: {
-        Args: Record<PropertyKey, never>
+        Args: {
+          p_endpoint: string | null
+        }
         Returns: string
       }
       produccion_siguiente_numero: {
@@ -20871,6 +20886,12 @@ export type Database = {
       quitar_aparato_de_avisos: {
         Args: {
           p_endpoint: string | null
+        }
+        Returns: boolean
+      }
+      quitar_aparato_de_avisos_por_id: {
+        Args: {
+          p_id: string | null
         }
         Returns: boolean
       }
@@ -22795,6 +22816,13 @@ export type Database = {
       }
       solo_leo_los_rq_de_mi_area: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      soltar_aparato_de_avisos: {
+        Args: {
+          p_endpoint: string | null
+          p_auth: string | null
+        }
         Returns: boolean
       }
       soltar_pago_de_la_boleta: {

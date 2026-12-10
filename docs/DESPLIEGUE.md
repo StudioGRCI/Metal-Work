@@ -178,7 +178,8 @@ los avisos se quedan en la campana.
    `VAPID_CONTACTO` (`https://` y el dominio del sistema) y `AVISOS_SECRETO`
    (una clave larga al azar).
 3. Despliega la función sin verificación de JWT, porque la llama la base con su
-   propia clave: `supabase functions deploy avisos-al-celular --no-verify-jwt`.
+   propia clave (`supabase/config.toml` ya lo dice, y la bandera lo repite):
+   `supabase functions deploy avisos-al-celular --no-verify-jwt`.
 4. En el SQL Editor, guarda en el Vault adónde llamar y con qué clave:
 
    ```sql
@@ -186,8 +187,13 @@ los avisos se quedan en la campana.
    select vault.create_secret('<la misma AVISOS_SECRETO>', 'avisos_celular_secreto');
    ```
 
-Si se cambia el par VAPID, cada persona tiene que volver a activar los avisos
-en su celular.
+5. Comprueba con «Enviarme uno de prueba» en el menú «Más» del celular: dice
+   «Salió a tu celular» o por qué no salió. Si dice que el envío no está
+   configurado, falta el paso 4.
+
+Solo se manda a los servicios de avisos de Google, Apple, Mozilla y Microsoft
+(`es_servicio_de_avisos` en la base y la misma lista en la función). Si se cambia
+el par VAPID, cada persona tiene que volver a activar los avisos en su celular.
 
 ---
 

@@ -10,13 +10,19 @@ export async function POST(request: NextRequest) {
   // un celular compartido, a quien entre después no le llegan los de quien
   // salió. La base solo quita el aparato si es de la cuenta de la sesión. Si
   // falla, se sale igual: salir no puede quedar trabado por esto.
+  // Si no se pudo, la galleta se queda: al entrar la cuenta siguiente, la
+  // pantalla suelta el aparato demostrando que lo tiene (`soltar_aparato_de_avisos`).
   const aparato = leerLaGalleta(request.cookies.get(GALLETA_DEL_APARATO)?.value)
+  let soltado = false
   if (aparato) {
-    await Promise.resolve(supabase.rpc('quitar_aparato_de_avisos', { p_endpoint: aparato.endpoint })).catch(() => null)
+    const { error } = await Promise.resolve(supabase.rpc('quitar_aparato_de_avisos', { p_endpoint: aparato.endpoint })).catch(
+      (e: unknown) => ({ error: e }),
+    )
+    soltado = !error
   }
 
   await supabase.auth.signOut()
   const respuesta = NextResponse.redirect(new URL('/ingresar', request.url), { status: 303 })
-  if (aparato) respuesta.cookies.delete(GALLETA_DEL_APARATO)
+  if (soltado) respuesta.cookies.delete(GALLETA_DEL_APARATO)
   return respuesta
 }

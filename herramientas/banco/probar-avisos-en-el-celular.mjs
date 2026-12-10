@@ -3,24 +3,35 @@
  * el banco y la cuenta de cada puesto, nunca ADMIN:
  *
  *   1. Almacén, en el teléfono: «Más» ofrece «Activar avisos en este celular»;
- *      tres toques dejan un solo aparato, a su nombre. «Enviarme uno de prueba»
- *      deja el aviso en su campana, y otro dentro del minuto se rechaza.
- *   2. El aviso que llega: el trabajador lo muestra con su título y su detalle,
- *      y tocarlo (`/avisos/abrir/<id>`) lo marca leído y abre su pantalla.
- *   3. Recargada la pantalla, sigue activo. Al salir del sistema, el aparato
- *      se suelta: en el mismo celular, Logística lo ve apagado, lo activa y
- *      queda a su nombre; «Dejar de recibirlos» lo quita.
+ *      tres toques en el mismo instante dejan un solo aparato, a su nombre.
+ *      «Enviarme uno de prueba» dice si de verdad salió, mirando lo que la
+ *      función de envío anota: salió, falló con su motivo, o el envío no está
+ *      configurado. Otra dentro del minuto se rechaza.
+ *   2. El aviso que llega: el trabajador lo muestra con su título y su detalle;
+ *      tocarlo con la aplicación abierta lo abre en la misma pantalla, sin
+ *      recargarla; con la aplicación cerrada, `/avisos/abrir/<id>` lo marca
+ *      leído y abre su pantalla.
+ *   3. Recargada la pantalla, sigue activo; si la base lo quitó (el servicio
+ *      dijo que ya no existe), sale apagado. Al salir del sistema se suelta; si
+ *      la sesión terminó sin salir, la cuenta que entra en el mismo celular lo
+ *      suelta. «Dónde te llegan» en /avisos lista los aparatos.
  *   4. En la aplicación instalada que no los activó, el aviso de arriba
- *      ofrece activarlos y se descarta; bloqueados, se dice dónde cambiarlo; en
- *      el iPhone sin instalar, que primero hay que instalarla.
- *   5. En el monitor, /avisos no muestra el bloque (es del teléfono) y la
- *      página no se sale de ancho en 390.
+ *      ofrece activarlos y se descarta; bloqueados, se dice una vez y dónde
+ *      cambiarlo; en el iPhone sin instalar, cómo instalarla.
+ *   5. En el monitor, /avisos lista los aparatos y «Quitar» quita el celular
+ *      perdido; sin aparatos, no muestra nada del celular.
  *
  * Chromium sin cabeza no tiene servicio de avisos (Google le contesta
  * «Registration failed»): la prueba le da al navegador una suscripción de
  * mentira con la misma forma que la real, y el aviso que llega lo entrega con
- * el protocolo de DevTools (`ServiceWorker.deliverPushMessage`). Lo que hace la
- * función con Google y Apple lo prueba `probar-envio-al-celular.mjs`.
+ * el protocolo de DevTools (`ServiceWorker.deliverPushMessage`). El banco no
+ * tiene pg_net ni Vault: se imitan mientras dura la prueba, y lo que anotaría
+ * la función de envío se anota a mano. Lo que hace esa función con Google y
+ * Apple lo prueba `probar-envio-al-celular.mjs`.
+ *
+ * La base del banco nombra su servicio de mentira (`avisos.servicio_de_prueba`):
+ * si la prueba lo pone por primera vez, hay que reiniciar `servidor.mjs` para
+ * que sus conexiones lo vean.
  *
  * Necesita `next build` + `next start` (el trabajador solo se registra en
  * producción) y BANCO_CLAVE.
@@ -39,6 +50,7 @@ const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas/avisos-celular'
 const ALMACEN = process.env.ALMACEN ?? 'almacen.local@metalwork.test'
 const LOGISTICA = process.env.LOGISTICA ?? 'logistica.local@metalwork.test'
+const SERVICIO = 'push.banco.test'
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
   process.exit(1)
@@ -59,30 +71,83 @@ const base = new pg.Client({
 })
 await base.connect()
 const idDe = async (correo) => (await base.query('select id from public.usuarios where correo = $1', [correo])).rows[0]?.id
-const aparatosDe = async (id) => (await base.query("select endpoint, aparato from public.aparatos_de_avisos where usuario_id = $1 and endpoint like 'https://push.banco.test/%'", [id])).rows
+const aparatosDe = async (id) =>
+  (await base.query(`select id, endpoint, aparato from public.aparatos_de_avisos where usuario_id = $1 and endpoint like 'https://${SERVICIO}/%'`, [id])).rows
 const yoAlmacen = await idDe(ALMACEN)
 const yoLogistica = await idDe(LOGISTICA)
 if (!yoAlmacen || !yoLogistica) throw new Error('Faltan las cuentas del banco: corre preparar.sh.')
-await base.query("delete from public.aparatos_de_avisos where endpoint like 'https://push.banco.test/%'")
-// La prueba del minuto anterior dejaría la de ahora fuera: se corre una hora atrás.
-await base.query(
-  "update public.notificaciones set creado_en = creado_en - interval '1 hour' where origen_tabla = 'aparatos_de_avisos' and usuario_id in ($1, $2) and creado_en > now() - interval '1 minute'",
-  [yoAlmacen, yoLogistica],
-)
+
+// El servicio de mentira, nombrado en la base del banco.
+const { rows: [ajuste] } = await base.query("select current_setting('avisos.servicio_de_prueba', true) as valor")
+if (ajuste?.valor !== SERVICIO) {
+  await base.query(`alter database ${base.database} set avisos.servicio_de_prueba = '${SERVICIO}'`)
+  console.error(`La base ahora nombra ${SERVICIO}: reinicia servidor.mjs y vuelve a correr la prueba.`)
+  process.exit(1)
+}
+
+// pg_net y el Vault de mentira, solo mientras dura la prueba.
+const { rows: [esquemas] } = await base.query("select to_regnamespace('net') is not null as net, to_regnamespace('vault') is not null as vault")
+if (esquemas.net || esquemas.vault) throw new Error('El banco ya tiene net o vault: esta prueba los imita y no los pisa.')
+await base.query(`
+  create schema net;
+  create table net.llamadas (en timestamptz default clock_timestamp(), url text, body jsonb, headers jsonb);
+  create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds integer)
+  returns bigint language sql as $$ insert into net.llamadas (url, body, headers) values (url, body, headers); select 1::bigint $$;
+  create schema vault;
+  create table vault.decrypted_secrets (name text, decrypted_secret text);
+  insert into vault.decrypted_secrets values
+    ('avisos_celular_url', 'https://funciones.banco.test/avisos-al-celular'),
+    ('avisos_celular_secreto', 'secreto-del-banco');
+`)
+
+await base.query(`delete from public.aparatos_de_avisos where endpoint like 'https://${SERVICIO}/%'`)
+/** La prueba del minuto anterior dejaría la de ahora fuera: se corre una hora atrás. */
+const correrLasPruebas = () =>
+  base.query(
+    "update public.notificaciones set creado_en = creado_en - interval '1 hour' where origen_tabla = 'aparatos_de_avisos' and usuario_id in ($1, $2) and creado_en > now() - interval '1 minute'",
+    [yoAlmacen, yoLogistica],
+  )
+await correrLasPruebas()
+
+/** Espera a que la base mande a la función de envío un aviso de prueba nuevo de esta persona, y lo devuelve. */
+const yaVistas = new Set()
+async function esperarLlamada(usuario) {
+  for (let i = 0; i < 50; i++) {
+    const { rows } = await base.query(
+      `select n.id from net.llamadas l join public.notificaciones n on n.id = (l.body->>'notificacion')::uuid
+        where n.usuario_id = $1 and n.origen_tabla = 'aparatos_de_avisos' order by l.en desc limit 1`,
+      [usuario],
+    )
+    if (rows[0] && !yaVistas.has(rows[0].id)) {
+      yaVistas.add(rows[0].id)
+      return rows[0].id
+    }
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  return null
+}
+/** Lo que anotaría la función de envío. */
+const anotarEnvio = (usuario, error = null) =>
+  base.query(
+    `update public.aparatos_de_avisos set ultimo_intento_en = now(), ultimo_envio_en = case when $2::text is null then now() else ultimo_envio_en end, ultimo_error = $2
+      where usuario_id = $1 and endpoint like 'https://${SERVICIO}/%'`,
+    [usuario, error],
+  )
 
 /**
  * La suscripción de mentira: misma forma que la de Chrome (endpoint https,
  * claves p256dh y auth, la clave del servidor en `options`), guardada en el
  * almacenamiento de la página para que sobreviva a recargar, como la real.
  */
-function suscripcionDeMentira({ estado = 'granted', instalada = false, sinPush = false } = {}) {
+function suscripcionDeMentira({ estado = 'granted', alPedir, instalada = false, sinPush = false, servicio } = {}) {
   if (sinPush) {
     delete window.PushManager
     return
   }
-  if (estado !== 'granted') {
-    Object.defineProperty(Notification, 'permission', { get: () => estado })
-    Notification.requestPermission = async () => estado
+  if (estado !== 'granted' || alPedir) {
+    let ahora = estado
+    Object.defineProperty(Notification, 'permission', { get: () => ahora })
+    Notification.requestPermission = async () => (ahora = alPedir ?? ahora)
   }
   if (instalada) {
     const original = window.matchMedia.bind(window)
@@ -102,9 +167,12 @@ function suscripcionDeMentira({ estado = 'granted', instalada = false, sinPush =
   }
   PushManager.prototype.subscribe = async function (opciones) {
     if (Notification.permission !== 'granted') throw new DOMException('Registration failed - permission denied', 'NotAllowedError')
+    // Como Chrome: el mismo navegador da la misma dirección mientras no se quite.
+    const ya = localStorage.getItem(CLAVE)
+    if (ya) return comoSuscripcion(JSON.parse(ya))
     const aleatorio = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
     const d = {
-      endpoint: `https://push.banco.test/${aleatorio()}`,
+      endpoint: `https://${servicio}/${aleatorio()}`,
       p256dh: `B${aleatorio()}${aleatorio()}${aleatorio()}${aleatorio()}`.slice(0, 87),
       auth: aleatorio().slice(0, 22),
       clave: Array.from(new Uint8Array(opciones.applicationServerKey)),
@@ -130,9 +198,9 @@ async function contexto(viewport, opciones = {}) {
       : movil
         ? 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
         : undefined,
-    permissions: opciones.estado === undefined || opciones.estado === 'granted' ? ['notifications'] : [],
+    permissions: (opciones.estado ?? 'granted') === 'granted' && !opciones.alPedir ? ['notifications'] : [],
   })
-  await ctx.addInitScript(suscripcionDeMentira, opciones)
+  await ctx.addInitScript(suscripcionDeMentira, { ...opciones, servicio: SERVICIO })
   return ctx
 }
 
@@ -163,6 +231,7 @@ async function abrirMas(pagina) {
 }
 
 const desborde = (pagina) => pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+const galletaDe = async (ctx) => (await ctx.cookies()).find((c) => c.name === 'mw-avisos-aparato' && c.value)
 
 try {
   // 1. Almacén activa los avisos en su celular ------------------------------------------------
@@ -176,35 +245,60 @@ try {
   ok((await bloque.getAttribute('data-avisos-celular')) === 'apagado', 'En «Más» los avisos salen apagados.')
   const activar = mas.getByRole('button', { name: 'Activar avisos en este celular' })
   ok(await activar.isVisible(), 'Ofrece «Activar avisos en este celular».')
-  await mas.locator('[data-avisos-celular]').scrollIntoViewIfNeeded()
+  await bloque.scrollIntoViewIfNeeded()
   await p1.screenshot({ path: join(CAPTURAS, '1-mas-apagado-390.png') })
-  await activar.tap()
-  await activar.tap({ timeout: 1000 }).catch(() => {})
-  await activar.tap({ timeout: 1000 }).catch(() => {})
+  // Tres toques en el mismo instante, antes de que React pinte nada.
+  await activar.evaluate((b) => {
+    b.click()
+    b.click()
+    b.click()
+  })
   await mas.locator('[data-avisos-celular="activo"]').waitFor({ timeout: 15000 })
-  ok(await mas.getByText('Los avisos te llegan a este celular.').isVisible(), 'Dice que los avisos le llegan a este celular.')
-  ok(await mas.getByRole('status').filter({ hasText: 'Listo: los avisos te llegarán' }).isVisible(), 'Y lo confirma con su siguiente paso.')
+  ok(await mas.getByText('Este celular está anotado para recibir tus avisos.').isVisible(), 'Dice que el celular quedó anotado.')
+  ok(await mas.getByRole('status').filter({ hasText: 'Listo: este celular quedó anotado' }).isVisible(), 'Y lo confirma con su siguiente paso.')
   let filas = await aparatosDe(yoAlmacen)
-  ok(filas.length === 1, `Tres toques dejan un solo aparato, a nombre de Almacén (${filas.length}).`)
+  ok(filas.length === 1, `Tres toques en el mismo instante dejan un solo aparato, a nombre de Almacén (${filas.length}).`)
   ok(filas[0]?.aparato === 'Android · Chrome', `Se reconoce como «${filas[0]?.aparato}».`)
-  const galleta = (await ctx1.cookies()).find((c) => c.name === 'mw-avisos-aparato')
-  ok(Boolean(galleta) && decodeURIComponent(galleta.value).startsWith(`${yoAlmacen}|https://push.banco.test/`), 'La galleta dice de quién es el aparato, para soltarlo al salir.')
+  const galleta = await galletaDe(ctx1)
+  ok(Boolean(galleta) && decodeURIComponent(galleta.value).startsWith(`${yoAlmacen}|https://${SERVICIO}/`), 'La galleta dice de quién es el aparato, para soltarlo al salir.')
   await p1.screenshot({ path: join(CAPTURAS, '2-mas-activo-390.png') })
 
-  // La prueba
-  const probar = mas.getByRole('button', { name: 'Enviarme uno de prueba' })
+  // La prueba que sale
+  const probar = mas.getByRole('button', { name: /Enviarme uno de prueba|Mirando si salió/ })
   await probar.tap()
-  await mas.getByRole('status').filter({ hasText: 'Te mandamos «Aviso de prueba»' }).waitFor({ timeout: 15000 })
+  const llamada = await esperarLlamada(yoAlmacen)
+  ok(Boolean(llamada), 'La prueba sale de la base hacia la función de envío.')
+  ok(await mas.getByRole('button', { name: 'Mirando si salió…' }).isVisible(), 'Mientras, el botón dice que está mirando si salió.')
+  await anotarEnvio(yoAlmacen)
+  await mas.getByRole('status').filter({ hasText: 'Salió a tu celular' }).waitFor({ timeout: 15000 })
+  ok(true, 'Cuando la función anota que salió, lo dice: «Salió a tu celular».')
   const { rows: pruebas } = await base.query(
     "select id from public.notificaciones where usuario_id = $1 and origen_tabla = 'aparatos_de_avisos' and creado_en > now() - interval '1 minute'",
     [yoAlmacen],
   )
   ok(pruebas.length === 1, 'La prueba deja un aviso en la campana de Almacén.')
-  await p1.screenshot({ path: join(CAPTURAS, '3-prueba-enviada-390.png') })
+  await p1.screenshot({ path: join(CAPTURAS, '3-prueba-salio-390.png') })
   await probar.tap()
-  const alerta = mas.getByRole('alert')
+  let alerta = mas.getByRole('alert')
   await alerta.waitFor({ timeout: 15000 })
   ok((await alerta.innerText()).includes('menos de un minuto'), `Otra dentro del minuto se rechaza: «${await alerta.innerText()}».`)
+
+  // La prueba que falla
+  await correrLasPruebas()
+  await probar.tap()
+  ok(Boolean(await esperarLlamada(yoAlmacen)), 'La segunda prueba también sale hacia la función.')
+  await anotarEnvio(yoAlmacen, 'El servicio de avisos no lo aceptó (500).')
+  await alerta.filter({ hasText: 'no salió' }).waitFor({ timeout: 15000 })
+  ok((await alerta.innerText()).includes('El aviso de prueba no salió: El servicio de avisos no lo aceptó (500).'),
+    `Si la función anota un fallo, lo dice con su motivo: «${await alerta.innerText()}».`)
+
+  // Sin el envío configurado
+  await correrLasPruebas()
+  await base.query("update vault.decrypted_secrets set decrypted_secret = '' where name = 'avisos_celular_url'")
+  await probar.tap()
+  await alerta.filter({ hasText: 'no está configurado' }).waitFor({ timeout: 15000 })
+  ok(true, `Sin el envío configurado no lo da por mandado: «${await alerta.innerText()}».`)
+  await base.query("update vault.decrypted_secrets set decrypted_secret = 'https://funciones.banco.test/avisos-al-celular' where name = 'avisos_celular_url'")
   await p1.keyboard.press('Escape')
 
   // 2. El aviso que llega, y tocarlo ------------------------------------------------------------
@@ -243,44 +337,93 @@ try {
   ok(Boolean(await esperarAviso((n) => n.titulo === 'Tienes un aviso nuevo en Metal Work' && n.url === '/avisos')),
     'Si el contenido no se puede leer, sale «Tienes un aviso nuevo en Metal Work» y lleva a la lista.')
 
-  await entregar(JSON.stringify({ id: aviso.id, titulo, cuerpo: 'RQ 0001: 4 planchas LAF 3 mm', sinLeer: 3 }))
+  const carga = JSON.stringify({ id: aviso.id, usuario: yoAlmacen, titulo, cuerpo: 'RQ 0001: 4 planchas LAF 3 mm', ruta: '/requerimientos', origen: null, sinLeer: 3 })
+  await entregar(carga)
   const mostrado = await esperarAviso((n) => n.titulo === titulo)
   ok(Boolean(mostrado), 'El trabajador muestra el aviso con su título.')
   ok(mostrado?.cuerpo === 'RQ 0001: 4 planchas LAF 3 mm', 'Con su detalle.')
-  ok(mostrado?.url === `/avisos/abrir/${aviso.id}`, 'Y al tocarlo abre ese aviso.')
+  ok(mostrado?.url === `/avisos/abrir/${aviso.id}`, 'Y con la aplicación cerrada, al tocarlo abre ese aviso.')
   ok(mostrado?.tag === aviso.id, 'El mismo aviso repetido no se apila.')
-  await entregar(JSON.stringify({ id: aviso.id, titulo, cuerpo: 'RQ 0001: 4 planchas LAF 3 mm', sinLeer: 3 }))
+  await entregar(carga)
   await p1.waitForTimeout(1500)
   ok((await enPantalla()).filter((n) => n.titulo === titulo).length === 1, 'Llegado dos veces, se ve una.')
   const insignia = await p1.request.get(new URL(mostrado?.insignia ?? '/x', BASE).href)
   ok(insignia.ok() && (insignia.headers()['content-type'] ?? '').includes('image/png'), 'La insignia de la barra de Android se sirve sin sesión.')
 
-  await p1.goto(`${BASE}/avisos/abrir/${aviso.id}`, { waitUntil: 'networkidle' })
-  ok(new URL(p1.url()).pathname === '/requerimientos', `Tocar el aviso abre su pantalla (${new URL(p1.url()).pathname}).`)
-  const { rows: [leido] } = await base.query('select leida_en from public.notificaciones where id = $1', [aviso.id])
+  // Tocarlo con la aplicación abierta: el trabajador le pide a la pantalla que lo abra.
+  await p1.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' })
+  await conReact(p1)
+  await p1.evaluate(() => (window.__sinRecargar = true))
+  const trabajador = ctx1.serviceWorkers().find((w) => w.url().endsWith('/sw.js'))
+  let tocadoDesdeElTrabajador = false
+  if (trabajador) {
+    tocadoDesdeElTrabajador = await trabajador
+      .evaluate(async (tag) => {
+        const [n] = await self.registration.getNotifications({ tag })
+        if (!n) return false
+        // Un evento armado por la prueba no deja usar `waitUntil` (el trabajador
+        // lo dice en la consola), pero lo que el trabajador hace corre igual.
+        self.dispatchEvent(new NotificationEvent('notificationclick', { notification: n }))
+        return true
+      }, aviso.id)
+      .catch(() => false)
+  }
+  if (!tocadoDesdeElTrabajador) {
+    console.log('    (el trabajador no se dejó tocar desde la prueba: se le manda a la pantalla lo mismo que él)')
+    await p1.evaluate((m) => {
+      const canal = new MessageChannel()
+      navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: m, ports: [canal.port2] }))
+    }, { tipo: 'metal-work:abrir-aviso', id: aviso.id, usuario: yoAlmacen, ruta: '/requerimientos', origen: null })
+  }
+  await p1.waitForURL((u) => u.pathname === '/requerimientos', { timeout: 15000 }).catch(() => {})
+  ok(new URL(p1.url()).pathname === '/requerimientos', `Con la aplicación abierta, tocar el aviso abre su pantalla (${new URL(p1.url()).pathname}).`)
+  ok(await p1.evaluate(() => window.__sinRecargar === true), 'Sin recargar la pantalla: no se pierde lo que se estaba escribiendo.')
+  let { rows: [leido] } = await base.query('select leida_en from public.notificaciones where id = $1', [aviso.id])
   ok(Boolean(leido?.leida_en), 'Y lo marca leído.')
-  const { rows: [ajeno] } = await base.query("select id from public.notificaciones where usuario_id = $1 limit 1", [yoLogistica])
+  ok((await enPantalla()).filter((n) => n.titulo === titulo).length === 0 || !tocadoDesdeElTrabajador, 'El aviso tocado se va de la barra del celular.')
+
+  // Con la aplicación cerrada: la ruta que abre el trabajador.
+  await base.query('update public.notificaciones set leida_en = null where id = $1', [aviso.id])
+  await p1.goto(`${BASE}/avisos/abrir/${aviso.id}`, { waitUntil: 'networkidle' })
+  ok(new URL(p1.url()).pathname === '/requerimientos', `Con la aplicación cerrada, tocarlo abre su pantalla (${new URL(p1.url()).pathname}).`)
+  ;({ rows: [leido] } = await base.query('select leida_en from public.notificaciones where id = $1', [aviso.id]))
+  ok(Boolean(leido?.leida_en), 'Y lo marca leído.')
+  const { rows: [ajeno] } = await base.query('select id, leida_en from public.notificaciones where usuario_id = $1 limit 1', [yoLogistica])
   if (ajeno) {
     await p1.goto(`${BASE}/avisos/abrir/${ajeno.id}`, { waitUntil: 'networkidle' })
-    const { rows: [sigue] } = await base.query('select leida_en from public.notificaciones where id = $1', [ajeno.id])
+    const { rows: [despues] } = await base.query('select leida_en from public.notificaciones where id = $1', [ajeno.id])
     ok(new URL(p1.url()).pathname === '/avisos', 'El aviso de otra cuenta lleva a la lista, sin abrirlo.')
-    ok(sigue && (await base.query('select leida_en is not distinct from $2::timestamptz as igual from public.notificaciones where id = $1', [ajeno.id, sigue.leida_en])).rows[0].igual, 'Y no lo toca.')
+    ok(String(despues?.leida_en) === String(ajeno.leida_en), 'Y no lo toca.')
   }
 
-  // 3. Sigue activo al recargar; al salir se suelta ---------------------------------------------
+  // 3. Recargar, quitado por la base, salir y otra cuenta en el mismo celular ---------------------
   console.log('Recargar, salir y otra cuenta en el mismo celular')
   await p1.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' })
   await conReact(p1)
-  const tarjeta = p1.locator('main [data-avisos-celular]')
-  await tarjeta.waitFor()
-  ok((await tarjeta.getAttribute('data-avisos-celular')) === 'activo', 'En /avisos del teléfono sale activo después de recargar.')
+  const enLaPagina = p1.locator('main [data-avisos-celular]')
+  await enLaPagina.waitFor()
+  ok((await enLaPagina.getAttribute('data-avisos-celular')) === 'activo', 'En /avisos del teléfono sale activo después de recargar.')
+  ok(await p1.locator('main [data-tus-aparatos]').getByText('Android · Chrome').isVisible(), '«Dónde te llegan» lista este celular.')
   ok((await desborde(p1)) <= 0, 'Y /avisos no se sale de ancho en 390.')
+  await p1.locator('main [data-avisos-celular]').scrollIntoViewIfNeeded()
   await p1.screenshot({ path: join(CAPTURAS, '4-avisos-activo-390.png') })
+
+  // El servicio dijo que el aparato ya no existe y la función lo quitó.
+  await base.query(`delete from public.aparatos_de_avisos where usuario_id = $1 and endpoint like 'https://${SERVICIO}/%'`, [yoAlmacen])
+  await p1.reload({ waitUntil: 'networkidle' })
+  await conReact(p1)
+  await p1.locator('main [data-avisos-celular="apagado"]').waitFor({ timeout: 10000 }).catch(() => {})
+  ok((await p1.locator('main [data-avisos-celular]').getAttribute('data-avisos-celular')) === 'apagado',
+    'Si la base lo quitó, sale apagado y no «activo» por lo que dice la galleta.')
+  ok(!(await galletaDe(ctx1)), 'Y la galleta se va.')
+  await p1.locator('main').getByRole('button', { name: 'Activar avisos en este celular' }).tap()
+  await p1.locator('main [data-avisos-celular="activo"]').waitFor({ timeout: 15000 })
+  ok((await aparatosDe(yoAlmacen)).length === 1, 'Se vuelve a activar con un toque.')
 
   mas = await abrirMas(p1)
   await Promise.all([p1.waitForURL(/\/ingresar/), mas.getByRole('button', { name: 'Cerrar sesión' }).tap()])
   ok((await aparatosDe(yoAlmacen)).length === 0, 'Al salir, el aparato se suelta: a Almacén ya no le llegan avisos ahí.')
-  ok(!(await ctx1.cookies()).some((c) => c.name === 'mw-avisos-aparato' && c.value), 'Y la galleta se borra.')
+  ok(!(await galletaDe(ctx1)), 'Y la galleta se borra.')
 
   const { pagina: p2, errores: e2 } = await entrar(ctx1, LOGISTICA)
   mas = await abrirMas(p2)
@@ -290,27 +433,51 @@ try {
   await mas.getByRole('button', { name: 'Activar avisos en este celular' }).tap()
   await mas.locator('[data-avisos-celular="activo"]').waitFor({ timeout: 15000 })
   ok((await aparatosDe(yoLogistica)).length === 1 && (await aparatosDe(yoAlmacen)).length === 0, 'Los activa y el aparato queda a nombre de Logística.')
+  await p2.keyboard.press('Escape')
+
+  // La sesión de Logística termina sin salir (venció) y entra Almacén en el mismo celular.
+  const queda = (await ctx1.cookies()).filter((c) => c.name === 'mw-avisos-aparato')
+  await ctx1.clearCookies()
+  await ctx1.addCookies(queda)
+  const { pagina: p2b, errores: e2b } = await entrar(ctx1, ALMACEN)
+  mas = await abrirMas(p2b)
+  await mas.locator('[data-avisos-celular]').waitFor()
+  for (let i = 0; i < 25 && (await aparatosDe(yoLogistica)).length; i++) await p2b.waitForTimeout(200)
+  ok((await aparatosDe(yoLogistica)).length === 0, 'Si Logística no salió, al entrar Almacén el celular se suelta: ya no le llegan los avisos de Logística.')
+  ok((await mas.locator('[data-avisos-celular]').getAttribute('data-avisos-celular')) === 'apagado', 'Y Almacén lo ve apagado.')
+  await mas.getByRole('button', { name: 'Activar avisos en este celular' }).tap()
+  await mas.locator('[data-avisos-celular="activo"]').waitFor({ timeout: 15000 })
+  ok((await aparatosDe(yoAlmacen)).length === 1, 'Almacén lo activa: queda a su nombre (se usa en el monitor, abajo).')
+  await mas.getByRole('button', { name: 'Dejar de recibirlos' }).waitFor()
+  await p2b.keyboard.press('Escape')
+  ok(![...e1, ...e2, ...e2b].length, `Sin errores de consola (${[...e1, ...e2, ...e2b].join(' | ') || 'ninguno'}).`)
+
+  // «Dejar de recibirlos», en otro celular de Logística
+  const ctx1b = await contexto(TELEFONO)
+  const { pagina: p2c } = await entrar(ctx1b, LOGISTICA)
+  mas = await abrirMas(p2c)
+  await mas.getByRole('button', { name: 'Activar avisos en este celular' }).tap()
+  await mas.locator('[data-avisos-celular="activo"]').waitFor({ timeout: 15000 })
   await mas.getByRole('button', { name: 'Dejar de recibirlos' }).tap()
   await mas.locator('[data-avisos-celular="apagado"]').waitFor({ timeout: 15000 })
   ok((await aparatosDe(yoLogistica)).length === 0, '«Dejar de recibirlos» lo quita.')
   ok(await mas.getByRole('status').filter({ hasText: 'Ya no te llegarán avisos a este celular' }).isVisible(), 'Y lo dice.')
-  await p2.keyboard.press('Escape')
-  ok(e1.length === 0 && e2.length === 0, `Sin errores de consola (${[...e1, ...e2].join(' | ') || 'ninguno'}).`)
-  await ctx1.close()
+  await ctx1b.close()
 
   // 4. La aplicación instalada, bloqueados y el iPhone sin instalar -----------------------------
   console.log('La aplicación instalada')
   const ctx2 = await contexto(TELEFONO, { instalada: true })
-  const { pagina: p3 } = await entrar(ctx2, ALMACEN)
+  const { pagina: p3 } = await entrar(ctx2, LOGISTICA)
   const banda = p3.locator('[data-aviso-activar-avisos]')
   await banda.waitFor({ timeout: 10000 })
   ok(await banda.getByText('Activa los avisos: te llegan aunque la aplicación esté cerrada.').isVisible(), 'La aplicación instalada ofrece activarlos arriba.')
+  const equis = await banda.getByRole('button', { name: 'No mostrar más este aviso' }).boundingBox()
+  ok(equis && equis.width >= 44 && equis.height >= 44, `La ✕ mide 44 px para el dedo (${equis?.width}×${equis?.height}).`)
   await p3.screenshot({ path: join(CAPTURAS, '5-instalada-aviso-arriba-390.png') })
   await banda.getByRole('button', { name: 'Activar' }).tap()
   await banda.getByText('Los avisos te llegan a este celular.').waitFor({ timeout: 15000 })
-  ok((await aparatosDe(yoAlmacen)).length === 1, 'Con un toque quedan activos.')
-  const iconoNum = await p3.evaluate(() => 'setAppBadge' in navigator)
-  ok(iconoNum, 'El navegador deja poner el número sobre el ícono.')
+  ok((await aparatosDe(yoLogistica)).length === 1, 'Con un toque quedan activos.')
+  ok(await p3.evaluate(() => 'setAppBadge' in navigator), 'El navegador deja poner el número sobre el ícono.')
   await banda.getByRole('button', { name: 'No mostrar más este aviso' }).tap()
   await p3.reload({ waitUntil: 'networkidle' })
   await conReact(p3)
@@ -322,21 +489,37 @@ try {
 
   console.log('Bloqueados')
   const ctx3 = await contexto(TELEFONO, { estado: 'denied' })
-  const { pagina: p4 } = await entrar(ctx3, ALMACEN)
+  const { pagina: p4 } = await entrar(ctx3, LOGISTICA)
   mas = await abrirMas(p4)
   await mas.locator('[data-avisos-celular="bloqueado"]').waitFor({ timeout: 10000 })
-  ok(await mas.getByText('Los avisos están bloqueados para Metal Work en este celular.').isVisible(), 'Bloqueados, lo dice.')
-  ok(await mas.getByText(/Notificaciones › Permitir/).isVisible(), 'Y dónde se cambia.')
+  ok(await mas.getByText('Los avisos están bloqueados en este celular.').isVisible(), 'Bloqueados, lo dice.')
+  ok(await mas.getByText(/Permisos › Notificaciones › Permitir/).isVisible(), 'Y dónde se cambia en el navegador.')
   await mas.locator('[data-avisos-celular]').scrollIntoViewIfNeeded()
   await p4.screenshot({ path: join(CAPTURAS, '6-bloqueados-390.png') })
   await ctx3.close()
 
+  console.log('Instalada, y la persona dice que no')
+  const ctx3b = await contexto(TELEFONO, { instalada: true, estado: 'default', alPedir: 'denied' })
+  const { pagina: p4b } = await entrar(ctx3b, LOGISTICA)
+  await p4b.evaluate(() => localStorage.removeItem('metalwork:avisos-celular-descartado'))
+  await p4b.reload({ waitUntil: 'networkidle' })
+  await conReact(p4b)
+  const banda2 = p4b.locator('[data-aviso-activar-avisos]')
+  await banda2.waitFor({ timeout: 10000 })
+  await banda2.getByRole('button', { name: 'Activar' }).tap()
+  await banda2.getByText('Los avisos están bloqueados en este celular.').waitFor({ timeout: 10000 })
+  ok((await banda2.getByRole('alert').count()) === 0, 'Dicho que no, arriba lo dice una vez, sin un aviso rojo que lo repita.')
+  ok(await banda2.getByText(/Información de la aplicación › Notificaciones/).isVisible(), 'Y en la aplicación instalada, dónde se cambia en el celular.')
+  mas = await abrirMas(p4b)
+  ok((await mas.locator('[data-avisos-celular="bloqueado"]').getByRole('alert').count()) === 0, 'En «Más» tampoco se repite.')
+  await ctx3b.close()
+
   console.log('iPhone sin instalar')
   const ctx4 = await contexto(TELEFONO, { iphone: true, sinPush: true })
-  const { pagina: p5 } = await entrar(ctx4, ALMACEN)
+  const { pagina: p5 } = await entrar(ctx4, LOGISTICA)
   mas = await abrirMas(p5)
   await mas.locator('[data-avisos-celular="iphone-sin-instalar"]').waitFor({ timeout: 10000 })
-  ok(await mas.getByText(/En el iPhone los avisos llegan solo a la aplicación instalada/).isVisible(), 'En el iPhone sin instalar, dice que primero hay que instalarla.')
+  ok(await mas.getByText(/Compartir › «Agregar a inicio»/).isVisible(), 'En el iPhone sin instalar, dice cómo instalarla.')
   await mas.locator('[data-avisos-celular]').scrollIntoViewIfNeeded()
   await p5.screenshot({ path: join(CAPTURAS, '7-iphone-sin-instalar-390.png') })
   await ctx4.close()
@@ -347,16 +530,26 @@ try {
   const { pagina: p6, errores: e6 } = await entrar(ctx5, ALMACEN)
   await p6.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' })
   await conReact(p6)
-  ok(!(await p6.locator('main [data-avisos-celular]').isVisible().catch(() => false)), 'En el monitor /avisos no muestra el bloque del celular.')
-  ok((await p6.locator('h1').innerText()).includes('Avisos'), 'La página de avisos abre igual.')
+  ok(!(await p6.locator('main [data-avisos-celular]').isVisible().catch(() => false)), 'En el monitor /avisos no ofrece activar este equipo.')
+  const lista = p6.locator('main [data-tus-aparatos]')
+  ok(await lista.getByText('Android · Chrome').isVisible(), 'Pero lista el celular de Almacén, para quitarlo si se pierde.')
+  await lista.scrollIntoViewIfNeeded()
   await p6.screenshot({ path: join(CAPTURAS, '8-avisos-monitor-1440.png') })
+  await lista.getByRole('button', { name: 'Quitar Android · Chrome' }).click()
+  await lista.getByRole('status').filter({ hasText: 'Se quitó' }).waitFor({ timeout: 15000 }).catch(() => {})
+  ok((await aparatosDe(yoAlmacen)).length === 0, '«Quitar» lo quita: al celular perdido ya no le llegan los avisos.')
+  await p6.reload({ waitUntil: 'networkidle' })
+  await conReact(p6)
+  ok(!(await p6.locator('main [data-tus-aparatos]').isVisible().catch(() => false)), 'Sin aparatos, el monitor no muestra nada del celular.')
   ok(e6.length === 0, `Sin errores de consola en el monitor (${e6.join(' | ') || 'ninguno'}).`)
   await ctx5.close()
+  await ctx1.close()
 } catch (e) {
   fallas++
   console.error(e)
 } finally {
-  await base.query("delete from public.aparatos_de_avisos where endpoint like 'https://push.banco.test/%'").catch(() => {})
+  await base.query(`delete from public.aparatos_de_avisos where endpoint like 'https://${SERVICIO}/%'`).catch(() => {})
+  await base.query('drop schema if exists net cascade; drop schema if exists vault cascade').catch(() => {})
   await base.end()
   await navegador.close()
 }

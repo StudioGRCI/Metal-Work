@@ -1,8 +1,8 @@
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { AvisoTope } from '@/components/estructura/paginacion'
-import { Tarjeta } from '@/components/ui/tarjeta'
-import { AvisosEnElCelular } from '@/components/estructura/avisos-en-el-celular'
-import { avisosSinLeer, misNotificaciones } from '@/lib/datos/notificaciones'
+import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
+import { AvisosEnElCelular, TusAparatos } from '@/components/estructura/avisos-en-el-celular'
+import { avisosSinLeer, misAparatosDeAvisos, misNotificaciones } from '@/lib/datos/notificaciones'
 import { exigirSesion } from '@/lib/sesion'
 
 import { FiltroAvisos } from './filtro-avisos'
@@ -24,7 +24,11 @@ export default async function PaginaAvisos({ searchParams }: PageProps<'/avisos'
   const params = await searchParams
   const ver = params.ver === 'sin-leer' ? 'sin-leer' : null
 
-  const [avisos, sinLeer] = await Promise.all([misNotificaciones(TOPE, ver === 'sin-leer'), avisosSinLeer()])
+  const [avisos, sinLeer, aparatos] = await Promise.all([
+    misNotificaciones(TOPE, ver === 'sin-leer'),
+    avisosSinLeer(),
+    misAparatosDeAvisos(),
+  ])
 
   return (
     <>
@@ -34,16 +38,26 @@ export default async function PaginaAvisos({ searchParams }: PageProps<'/avisos'
         ayuda="Lo que el circuito te fue dejando: cada uno lleva a la pantalla donde se resuelve."
       />
 
-      {/* En el teléfono, donde se activan: en el monitor la campana ya está a la vista. */}
-      <AvisosEnElCelular usuario={perfil.id} titulo enTarjeta="mb-5 lg:hidden" />
-
       <FiltroAvisos sinLeer={sinLeer} params={params} activo={ver} />
 
-      <Tarjeta className="overflow-hidden">
-        <ListaAvisos avisos={avisos} sinLeer={sinLeer} />
-      </Tarjeta>
+      <div className="space-y-5">
+        <Tarjeta className="overflow-hidden">
+          <ListaAvisos avisos={avisos} sinLeer={sinLeer} />
+        </Tarjeta>
 
-      <AvisoTope mostradas={avisos.length} tope={TOPE} />
+        <AvisoTope mostradas={avisos.length} tope={TOPE} />
+
+        {/* Al pie, para consultar: se activa una vez. En el teléfono, activar en
+            este; en el monitor, solo la lista, para quitar el celular perdido. */}
+        <Tarjeta className={aparatos.length ? undefined : 'lg:hidden'}>
+          <TarjetaCuerpo className="space-y-4">
+            <div className="lg:hidden">
+              <AvisosEnElCelular usuario={perfil.id} titulo />
+            </div>
+            {aparatos.length > 0 && <TusAparatos aparatos={aparatos} />}
+          </TarjetaCuerpo>
+        </Tarjeta>
+      </div>
     </>
   )
 }

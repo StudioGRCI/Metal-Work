@@ -9,8 +9,11 @@
  *     del sistema, y al descifrarlo trae el título, el detalle, el id y
  *     cuántos sin leer tiene.
  *   - El aparato que el servicio da por desaparecido (410) se quita; el que
- *     falla por otra cosa (500) se queda, con el motivo anotado; el que
- *     recibió, con la hora del envío.
+ *     falla por otra cosa (500) se queda, con un motivo corto (nunca lo que
+ *     contestó el servicio); el que recibió, con la hora del envío. Todos,
+ *     con la hora del intento.
+ *   - A una dirección que no es de un servicio de avisos no le escribe.
+ *   - A la cuenta que ya no está activa no le manda nada.
  *
  * Con la cuenta de Almacén del banco (`almacen.local@metalwork.test`), nunca
  * ADMIN. No usa claves de producción: genera su propio par VAPID y su clave.
@@ -25,6 +28,7 @@ import { spawn, execFileSync } from 'node:child_process'
 import { createECDH, createDecipheriv, generateKeyPairSync, hkdfSync, randomBytes } from 'node:crypto'
 import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:https'
+import { createServer as servidorSuelto } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -99,19 +103,34 @@ execFileSync('mkdir', ['-p', carpeta])
 copyFileSync(new URL('../../supabase/functions/avisos-al-celular/index.ts', import.meta.url), join(carpeta, 'index.ts'))
 // Sin esto Deno encuentra el package.json del repositorio y busca las dependencias en node_modules.
 writeFileSync(join(carpeta, 'deno.json'), '{}')
-// `Deno.serve()` escucha en el 8000, igual que en Supabase: tiene que estar libre.
-const PUERTO = 8000
+// Un puerto libre para `Deno.serve()` (DENO_SERVE_ADDRESS): en el 8000 de
+// siempre, una corrida anterior colgada lo tenía tomado.
+const PUERTO = await new Promise((listo) => {
+  const s = servidorSuelto().listen(0, '127.0.0.1', () => {
+    const { port } = s.address()
+    s.close(() => listo(port))
+  })
+})
 // Los tipos, como los revisaría Supabase al desplegar: TypeScript del proyecto no la mira.
 try {
-  execFileSync(DENO, ['check', 'index.ts'], { cwd: carpeta, stdio: 'pipe' })
+  execFileSync(DENO, ['check', 'index.ts'], { cwd: carpeta, stdio: 'pipe', env: entornoDeDeno() })
   ok(true, 'La función pasa `deno check`.')
 } catch (e) {
   ok(false, `La función no pasa \`deno check\`: ${e.stderr ?? e.message}`)
 }
+/**
+ * Lo que Deno necesita para correr, y nada más: el entorno de esta máquina
+ * puede tener claves (de Supabase, de GitHub) que la función no tiene por qué ver.
+ */
+function entornoDeDeno(extra = {}) {
+  const entorno = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '/tmp', ...extra }
+  if (process.env.DENO_DIR) entorno.DENO_DIR = process.env.DENO_DIR
+  return entorno
+}
 const funcion = spawn(DENO, ['run', '--allow-net', '--allow-env', '--allow-read', '--allow-sys', 'index.ts'], {
   cwd: carpeta,
-  env: {
-    ...process.env,
+  env: entornoDeDeno({
+    DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${PUERTO}`,
     DENO_CERT: join(dir, 'cert.pem'),
     NODE_EXTRA_CA_CERTS: join(dir, 'cert.pem'),
     NO_PROXY: '127.0.0.1,localhost',
@@ -122,7 +141,8 @@ const funcion = spawn(DENO, ['run', '--allow-net', '--allow-env', '--allow-read'
     VAPID_CONTACTO: 'https://metalworkperu.app',
     SUPABASE_URL: BANCO,
     SUPABASE_SERVICE_ROLE_KEY: SERVICIO,
-  },
+    AVISOS_SERVICIO_DE_PRUEBA: PUSH.replace('https://', ''),
+  }),
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 let salidaDeno = ''
@@ -160,14 +180,22 @@ try {
   await base.connect()
   // En Supabase la llave de servicio lee y escribe todo lo de `public` (privilegios
   // por omisión del proyecto); el armazón del banco no se los da. Solo lo que usa la función.
-  await base.query('grant select on public.notificaciones to service_role; grant select, update, delete on public.aparatos_de_avisos to service_role')
+  await base.query(
+    'grant select on public.notificaciones, public.usuarios to service_role; grant select, update, delete on public.aparatos_de_avisos to service_role',
+  )
   await esperarFuncion()
 
   const { rows: [yo] } = await base.query('select id from public.usuarios where correo = $1', [CUENTA])
   if (!yo) throw new Error(`No está la cuenta ${CUENTA}: corre preparar.sh.`)
   const p256dh = aparato.getPublicKey().toString('base64url')
   const auth = AUTH.toString('base64url')
-  await base.query('delete from public.aparatos_de_avisos where endpoint like $1', [`${PUSH}/%`])
+  await base.query("delete from public.aparatos_de_avisos where endpoint like $1 or endpoint like 'https://otro.ejemplo.test/%'", [`${PUSH}/%`])
+  // Una dirección que no es de un servicio de avisos (la base no la anotaría:
+  // se pone a mano, por encima de ella, para ver que la función tampoco le escribe).
+  await base.query(
+    `insert into public.aparatos_de_avisos (usuario_id, endpoint, p256dh, auth, aparato) values ($1, 'https://otro.ejemplo.test/x', $2, $3, 'Prueba del banco')`,
+    [yo.id, aparato.getPublicKey().toString('base64url'), AUTH.toString('base64url')],
+  )
   for (const ruta of ['vivo', 'vencido', 'caido']) {
     await base.query(
       `insert into public.aparatos_de_avisos (usuario_id, endpoint, p256dh, auth, aparato) values ($1, $2, $3, $4, 'Prueba del banco')`,
@@ -189,9 +217,9 @@ try {
   const r = await llamar(SECRETO, { notificacion: aviso.id })
   const cuenta = await r.json()
   ok(r.status === 200, `Con la clave responde 200 (${r.status}).`)
-  ok(cuenta.enviados === 1 && cuenta.quitados === 1 && cuenta.fallidos === 1,
-    `Uno entregado, uno quitado y uno fallido: ${JSON.stringify(cuenta)}.`)
-  ok(recibidos.length === 3, `El servicio recibió tres envíos (${recibidos.length}).`)
+  ok(cuenta.enviados === 1 && cuenta.quitados === 1 && cuenta.fallidos === 2,
+    `Uno entregado, uno quitado y dos fallidos (el caído y el que no es un servicio): ${JSON.stringify(cuenta)}.`)
+  ok(recibidos.length === 3, `El servicio recibió tres envíos, no el de la otra dirección (${recibidos.length}).`)
 
   const vivo = recibidos.find((x) => x.ruta === '/vivo')
   ok(vivo?.cabeceras['content-encoding'] === 'aes128gcm', 'Va cifrado (aes128gcm).')
@@ -207,21 +235,38 @@ try {
   ok(carga?.titulo === titulo, 'Trae el título del aviso.')
   ok(carga?.cuerpo === 'RQ 0001: 4 planchas LAF 3 mm', 'Trae el detalle.')
   ok(carga?.id === aviso.id, 'Trae el id, para abrirlo y marcarlo leído al tocarlo.')
+  ok(carga?.usuario === yo.id && carga?.ruta === '/almacen', 'Y de quién es y adónde lleva, para abrirlo sin recargar la aplicación abierta.')
   ok(carga?.sinLeer === sin_leer, `Trae cuántos sin leer tiene (${carga?.sinLeer} de ${sin_leer}), para el número del ícono.`)
 
   // 3. Lo que quedó anotado.
-  const { rows } = await base.query('select endpoint, ultimo_envio_en, ultimo_error from public.aparatos_de_avisos where endpoint like $1', [`${PUSH}/%`])
+  const { rows } = await base.query(
+    "select endpoint, ultimo_intento_en, ultimo_envio_en, ultimo_error from public.aparatos_de_avisos where endpoint like $1 or endpoint like 'https://otro.ejemplo.test/%'",
+    [`${PUSH}/%`],
+  )
   const de = (ruta) => rows.find((x) => x.endpoint.endsWith(`/${ruta}`))
   ok(de('vivo')?.ultimo_envio_en && !de('vivo')?.ultimo_error, 'El que recibió queda con la hora del envío.')
   ok(!de('vencido'), 'El que el servicio dio por desaparecido (410) se quitó.')
-  ok(de('caido') && /500/.test(de('caido').ultimo_error ?? '') && !de('caido').ultimo_envio_en,
-    `El que falló por otra cosa se queda, con el motivo: «${de('caido')?.ultimo_error}».`)
+  ok(de('caido')?.ultimo_error === 'El servicio de avisos no lo aceptó (500).' && !de('caido').ultimo_envio_en,
+    `El que falló por otra cosa se queda, con un motivo corto y sin lo que contestó el servicio: «${de('caido')?.ultimo_error}».`)
+  ok(rows.every((x) => x.ultimo_intento_en), 'Todos quedan con la hora del intento, para que la prueba de la pantalla sepa cómo le fue.')
+  const otro = rows.find((x) => x.endpoint.startsWith('https://otro.ejemplo.test/'))
+  ok(otro?.ultimo_error === 'La dirección no es de un servicio de avisos.', `A la otra dirección no le escribe: «${otro?.ultimo_error}».`)
+
+  // 4. La cuenta que ya no está activa.
+  const antes = recibidos.length
+  await base.query("set session_replication_role = replica; update public.usuarios set activo = false where id = $1; set session_replication_role = origin".replace('$1', `'${yo.id}'`))
+  const r2 = await llamar(SECRETO, { notificacion: aviso.id })
+  const cuenta2 = await r2.json()
+  await base.query("set session_replication_role = replica; update public.usuarios set activo = true where id = $1; set session_replication_role = origin".replace('$1', `'${yo.id}'`))
+  ok(cuenta2.enviados === 0 && recibidos.length === antes, `A la cuenta que ya no está activa no le manda nada (${JSON.stringify(cuenta2)}).`)
 } catch (e) {
   fallas++
   console.error(e)
   console.error(salidaDeno)
 } finally {
-  await base.query('delete from public.aparatos_de_avisos where endpoint like $1', [`${PUSH}/%`]).catch(() => {})
+  await base
+    .query("delete from public.aparatos_de_avisos where endpoint like $1 or endpoint like 'https://otro.ejemplo.test/%'", [`${PUSH}/%`])
+    .catch(() => {})
   await base.end().catch(() => {})
   funcion.kill()
   servicio.close()

@@ -23,8 +23,14 @@ export async function GET(request: Request, context: RouteContext<'/avisos/abrir
   if (!z.guid().safeParse(id).success) return NextResponse.redirect(lista, 303)
 
   const supabase = await createClient()
-  await supabase.from('notificaciones').update({ leida_en: new Date().toISOString() }).eq('id', id).is('leida_en', null)
-  const { data: aviso } = await supabase.from('notificaciones').select('ruta, origen_id').eq('id', id).maybeSingle()
-  const destino = aviso ? destinoAviso(aviso.ruta, aviso.origen_id) : null
+  // Primero se lee (también si ya estaba leído), después se marca. Si la base
+  // no contesta, la lista: ahí el aviso sigue, y se abre desde ella.
+  const { data: aviso, error } = await supabase.from('notificaciones').select('ruta, origen_id, leida_en').eq('id', id).maybeSingle()
+  if (error || !aviso) return NextResponse.redirect(lista, 303)
+  if (!aviso.leida_en) {
+    const marcado = await supabase.from('notificaciones').update({ leida_en: new Date().toISOString() }).eq('id', id).is('leida_en', null)
+    if (marcado.error) console.error(`No se pudo marcar leído el aviso ${id}: ${marcado.error.message}`)
+  }
+  const destino = destinoAviso(aviso.ruta, aviso.origen_id)
   return NextResponse.redirect(destino ? new URL(destino, request.url) : lista, 303)
 }

@@ -50,3 +50,27 @@ export async function avisosSinLeer(): Promise<number> {
   if (error) throw new Error(`No se pudieron contar los avisos: ${error.message}`)
   return count ?? 0
 }
+
+export type AparatoDeAvisos = {
+  id: string
+  aparato: string | null
+  creado_en: string
+  ultimo_envio_en: string | null
+  ultimo_error: string | null
+}
+
+/**
+ * Los aparatos donde esta persona activó los avisos (migración
+ * 20261209100000), para quitar el que ya no usa o el celular perdido. Solo los
+ * propios: la política de la tabla. La dirección y las claves no se traen: la
+ * pantalla no las necesita.
+ */
+export async function misAparatosDeAvisos(): Promise<AparatoDeAvisos[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('aparatos_de_avisos')
+    .select('id, aparato, creado_en, ultimo_envio_en, ultimo_error')
+    .order('creado_en', { ascending: true })
+  if (error) throw new Error(`No se pudieron leer tus aparatos: ${error.message}`)
+  return (data ?? []) as AparatoDeAvisos[]
+}

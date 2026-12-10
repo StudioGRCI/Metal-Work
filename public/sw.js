@@ -15,7 +15,7 @@
  * Al cambiar este archivo, subir VERSION: el navegador instala el nuevo y
  * borra la copia vieja de la página.
  */
-const VERSION = 'metal-work-2'
+const VERSION = 'metal-work-3'
 const SIN_CONEXION = '/sin-conexion.html'
 
 self.addEventListener('install', (evento) => {
@@ -48,9 +48,9 @@ self.addEventListener('fetch', (evento) => {
 })
 
 // ------------------------------------------------------------------ los avisos en el celular
-// La función `avisos-al-celular` manda { id, titulo, cuerpo, sinLeer }. El
-// navegador exige mostrar algo por cada aviso que llega: si el contenido no se
-// pudiera leer, sale igual uno genérico que lleva a la lista.
+// La función `avisos-al-celular` manda { id, usuario, titulo, cuerpo, ruta,
+// origen, sinLeer }. El navegador exige mostrar algo por cada aviso que llega:
+// si el contenido no se pudiera leer, sale igual uno genérico que lleva a la lista.
 self.addEventListener('push', (evento) => {
   let aviso = {}
   try {
@@ -66,7 +66,13 @@ self.addEventListener('push', (evento) => {
     lang: 'es-PE',
     // El mismo aviso no se apila dos veces si llega repetido.
     tag: id ?? undefined,
-    data: { url: id ? `/avisos/abrir/${id}` : '/avisos' },
+    data: {
+      url: id ? `/avisos/abrir/${id}` : '/avisos',
+      id,
+      usuario: typeof aviso.usuario === 'string' ? aviso.usuario : null,
+      ruta: typeof aviso.ruta === 'string' ? aviso.ruta : null,
+      origen: typeof aviso.origen === 'string' ? aviso.origen : null,
+    },
   })
   // El número sobre el ícono de la aplicación instalada, donde el sistema lo deja.
   const numero =
@@ -76,18 +82,47 @@ self.addEventListener('push', (evento) => {
   evento.waitUntil(Promise.all([mostrar, numero]))
 })
 
-// Tocar el aviso: si la aplicación ya está abierta, la trae al frente y la
-// lleva a la pantalla del aviso; si no, la abre ahí.
+/**
+ * Le pide a la pantalla abierta que abra el aviso ella misma, como desde la
+ * campana: así no se recarga y no se pierde lo que se está escribiendo
+ * (`AbrirAvisoDelCelular`). Contesta si lo tomó; si en 1,5 s no contesta (una
+ * pantalla fuera del sistema), no lo tomó.
+ */
+function pedirQueLoAbra(ventana, datos) {
+  return new Promise((listo) => {
+    const canal = new MessageChannel()
+    const tope = setTimeout(() => listo(false), 1500)
+    canal.port1.onmessage = () => {
+      clearTimeout(tope)
+      listo(true)
+    }
+    ventana.postMessage(
+      { tipo: 'metal-work:abrir-aviso', id: datos.id, usuario: datos.usuario, ruta: datos.ruta, origen: datos.origen },
+      [canal.port2],
+    )
+  })
+}
+
+// Tocar el aviso: si la aplicación ya está abierta, la trae al frente y le
+// pide que lo abra; si no lo toma, la lleva a la pantalla del aviso; si no
+// hay ninguna abierta, la abre ahí.
 self.addEventListener('notificationclick', (evento) => {
   evento.notification.close()
-  const destino = new URL(evento.notification.data?.url || '/avisos', self.location.origin).href
+  const datos = evento.notification.data || {}
+  const destino = new URL(datos.url || '/avisos', self.location.origin).href
   evento.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ventanas) => {
-      const abierta = ventanas.find((v) => new URL(v.url).origin === self.location.origin)
-      if (abierta) {
-        return abierta.focus().then((v) => (v && 'navigate' in v ? v.navigate(destino) : self.clients.openWindow(destino)))
+    (async () => {
+      const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const nuestras = ventanas.filter((v) => new URL(v.url).origin === self.location.origin)
+      const abierta = nuestras.find((v) => v.focused) || nuestras.find((v) => v.visibilityState === 'visible') || nuestras[0]
+      if (!abierta) return self.clients.openWindow(destino)
+      const enFrente = await abierta.focus().catch(() => abierta)
+      if (datos.id && (await pedirQueLoAbra(enFrente || abierta, datos))) return
+      if (enFrente && 'navigate' in enFrente) {
+        const fue = await enFrente.navigate(destino).catch(() => null)
+        if (fue) return
       }
       return self.clients.openWindow(destino)
-    }),
+    })(),
   )
 })
