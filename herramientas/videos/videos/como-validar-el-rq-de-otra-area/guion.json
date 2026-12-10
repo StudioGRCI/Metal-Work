@@ -65,8 +65,8 @@
         { "captura": "04-area", "resalte": ["area", "justificacion"], "desdeFrase": 1 }
       ],
       "frases": [
-        "En la ventana, elige el área que lo necesita.",
-        "Aquí, Maestranza, y escribe para qué es: luces del furgón."
+        "En la ventana, elige el área que lo necesita; por ejemplo, Maestranza.",
+        "Y escribe para qué es: luces del furgón."
       ]
     },
     {

@@ -9,7 +9,8 @@
  *   - En el almacén hay 4 faros y 3 alarmas: faltan 2 faros.
  *   - El supervisor de Producción pide 20 lijas de fierro para su área (hay
  *     30): gasto operativo, sin unidad ni OT. Requerimientos lo valida. No van
- *     guantes ni otro EPP, que piden además el formato de entrega firmado.
+ *     guantes ni otro EPP, que piden además el formato de entrega firmado, ni
+ *     la lija «ASA #80»: el OCR de la revisión lee «#80» como el monto «$80».
  *
  * Todo es inventado y del banco local. Devuelve el id y el número de cada RQ,
  * y `comprar()`: Logística emite la OC de lo que faltó, con su fecha.
@@ -22,7 +23,7 @@ export const RQ_UNIDAD = {
 }
 export const RQ_AREA = {
   justificacion: 'Lijas para preparar las planchas antes de pintar.',
-  lijas: { codigo: 'CI-LJ-FE-CD-00012', pide: 20, hay: 30 },
+  lijas: { codigo: 'CI-LJ-FE-CD-00016', pide: 20, hay: 30 },
 }
 
 const cuenta = (puesto) => `${puesto}.local@metalwork.test`
