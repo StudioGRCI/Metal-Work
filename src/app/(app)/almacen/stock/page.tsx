@@ -11,6 +11,7 @@ import { ALMACENES, ORDEN_ALMACENES, type Almacen, esAlmacen } from '@/lib/domin
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { cantidad, parteDe, porcentaje } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
+import { cn } from '@/lib/utils'
 
 export const metadata = { title: 'Stock en almacén' }
 
@@ -53,8 +54,14 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
   // Lo que busca: el nombre, el código del material, la familia y la
   // subfamilia, el código interno al que ya es algo, o el RQ que lo separó.
   const palabras = palabrasDeBusqueda(q)
+  // En plural también: el Excel dice NEUMATICO y Almacén pide «neumáticos».
+  const singulares = [palabras.map((p) => enSingular(p, 's')), palabras.map((p) => enSingular(p, 'es'))].filter((v) =>
+    v.some((p, i) => p !== palabras[i]),
+  )
+  const coincideAlgo = (campos: (string | null)[]) =>
+    coincide(palabras, campos) || singulares.some((v) => coincide(v, campos))
   const buscados = todos.filter((m) =>
-    coincide(palabras, [
+    coincideAlgo([
       m.descripcion,
       m.codigo,
       m.categoria,
@@ -104,7 +111,38 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
       materiales: mostrados.filter((m) => (a === POR_CLASIFICAR ? m.almacen === null : m.almacen === a)),
     }))
     .filter((g) => g.materiales.length > 0)
+  // Lo buscado que es el nombre de una subfamilia lleva a toda ella: la
+  // subfamilia está dentro de su familia, y «neumáticos» no dice que es de
+  // SISTEMA DE SUSPENSION.
+  const atajos = q
+    ? [...new Map(todos.filter((m) => m.familiaId && m.subfamiliaId && m.subfamilia).map((m) => [m.subfamiliaId as string, m])).values()]
+        .filter((m) => m.subfamiliaId !== sub && coincideAlgo([m.subfamilia]))
+        .map((m) => ({
+          familiaId: m.familiaId as string,
+          subfamiliaId: m.subfamiliaId as string,
+          nombre: `${m.subfamilia} · ${m.categoria}`,
+          conStock: conStock(todos.filter((x) => x.subfamiliaId === m.subfamiliaId)),
+        }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+        .slice(0, 4)
+    : []
   const sinClaves = (...claves: string[]) => Object.fromEntries(Object.entries(params).filter(([k]) => !claves.includes(k)))
+  const opcionesDeAlmacen = [
+    { valor: null, etiqueta: `Todos (${conStock(buscados)})` },
+    ...ORDEN_ALMACENES.map((a) => ({ valor: a, etiqueta: `${ALMACENES[a].etiqueta} (${conStock(deAlmacen(a))})` })),
+    ...(deAlmacen(POR_CLASIFICAR).length > 0 ? [{ valor: POR_CLASIFICAR, etiqueta: `Por clasificar (${conStock(deAlmacen(POR_CLASIFICAR))})` }] : []),
+  ]
+  const opcionesDeFamilia = [
+    { valor: null, etiqueta: `Todas las familias (${conStock(enElAlmacen)})` },
+    ...familias.map((f) => ({ valor: f.id, etiqueta: `${f.nombre} (${conStock(f.materiales)})` })),
+  ]
+  const opcionesDeSubfamilia = [
+    { valor: null, etiqueta: `Toda la familia (${conStock(enLaFamilia)})` },
+    ...subfamilias.map((f) => ({ valor: f.id, etiqueta: `${f.nombre} (${conStock(f.materiales)})` })),
+    ...(sinSubfamilia.length > 0 || sub === SIN_SUBFAMILIA
+      ? [{ valor: SIN_SUBFAMILIA, etiqueta: `Sin subfamilia (${conStock(sinSubfamilia)})` }]
+      : []),
+  ]
   const filtrado = familia !== null
   const nombreDelFiltro =
     familia === null
@@ -119,7 +157,7 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
     <>
       <EncabezadoPagina
         titulo="Stock en almacén"
-        ayuda="Cuánto hay de cada material en los cuatro almacenes, tal como lo reporta Almacén en su kardex. «Libre» es lo que se puede usar para un pedido nuevo. Lo demás sigue en el almacén pero está separado para un código interno (o PLANTA): lo que Almacén separó para un requerimiento abierto y todavía no entregó, lo que llegó de su compra, y los accesorios que entraron para una unidad. Lo ven Almacén, Supervisión, Requerimientos y Administración, sin precios."
+        ayuda="Cuánto hay de cada material en los cuatro almacenes, tal como lo reporta Almacén en su kardex. «Libre» es lo que se puede usar para un pedido nuevo. Lo demás sigue en el almacén pero está separado para un código interno (o PLANTA): lo que Almacén separó para un requerimiento abierto y todavía no entregó, lo que llegó de su compra, y los accesorios que entraron para una unidad. Se filtra por familia (la del catálogo, como CONSUMIBLES E INSUMOS) y, dentro de ella, por subfamilia (PERNERIA, PINTURA, NEUMATICO…); «Sin subfamilia» es lo que Almacén todavía no clasificó. Lo ven Almacén, Supervisión, Requerimientos y Administración, sin precios."
         // Quien pide vuelve a sus requerimientos desde las migas; las demás no
         // llevan enlace y no se muestran.
         migas={[
@@ -138,47 +176,55 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
       {/* 20 px entre los filtros y lo que muestran, como entre bloques (la escala de la skill diseno). */}
       <div className="space-y-5">
       <div className="space-y-3">
-        <BuscadorSimple ruta="/almacen/stock" etiqueta="Buscar en el stock" marcador="Material, código interno o RQ" />
-        <PastillaFiltro
-          ruta="/almacen/stock"
-          clave="almacen"
-          params={sinClaves('familia', 'sub')}
-          activo={almacen}
-          etiqueta="Qué almacén mostrar"
-          opciones={[
-            { valor: null, etiqueta: `Todos (${conStock(buscados)})` },
-            ...ORDEN_ALMACENES.map((a) => ({ valor: a, etiqueta: `${ALMACENES[a].etiqueta} (${conStock(deAlmacen(a))})` })),
-            ...(deAlmacen(POR_CLASIFICAR).length > 0 ? [{ valor: POR_CLASIFICAR, etiqueta: `Por clasificar (${conStock(deAlmacen(POR_CLASIFICAR))})` }] : []),
-          ]}
-        />
-        {familias.length > 0 && (
+        <BuscadorSimple ruta="/almacen/stock" etiqueta="Buscar en el stock" marcador="Material, familia, código interno o RQ" />
+        {atajos.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2" data-atajos-subfamilia="">
+            <p className="text-sm text-texto-suave">Toda la subfamilia:</p>
+            {atajos.map((a) => (
+              <EnlaceBoton
+                key={a.subfamiliaId}
+                href={`/almacen/stock?familia=${a.familiaId}&sub=${a.subfamiliaId}`}
+                variante="contorno"
+                tamano="sm"
+              >
+                {a.nombre} ({a.conStock})
+              </EnlaceBoton>
+            ))}
+          </div>
+        )}
+        <GrupoDeFiltro rotulo="Almacén" opciones={opcionesDeAlmacen.length}>
           <PastillaFiltro
             ruta="/almacen/stock"
-            clave="familia"
-            params={sinClaves('sub')}
-            activo={familia}
-            etiqueta="Qué familia mostrar"
-            opciones={[
-              { valor: null, etiqueta: `Todas las familias (${conStock(enElAlmacen)})` },
-              ...familias.map((f) => ({ valor: f.id, etiqueta: `${f.nombre} (${conStock(f.materiales)})` })),
-            ]}
+            clave="almacen"
+            params={sinClaves('familia', 'sub')}
+            activo={almacen}
+            etiqueta="Qué almacén mostrar"
+            opciones={opcionesDeAlmacen}
           />
+        </GrupoDeFiltro>
+        {familias.length > 0 && (
+          <GrupoDeFiltro rotulo="Familia" opciones={opcionesDeFamilia.length}>
+            <PastillaFiltro
+              ruta="/almacen/stock"
+              clave="familia"
+              params={sinClaves('sub')}
+              activo={familia}
+              etiqueta="Qué familia mostrar"
+              opciones={opcionesDeFamilia}
+            />
+          </GrupoDeFiltro>
         )}
         {familia !== null && (subfamilias.length > 0 || sub !== null) && (
-          <PastillaFiltro
-            ruta="/almacen/stock"
-            clave="sub"
-            params={params}
-            activo={sub}
-            etiqueta="Qué subfamilia mostrar"
-            opciones={[
-              { valor: null, etiqueta: `Toda la familia (${conStock(enLaFamilia)})` },
-              ...subfamilias.map((f) => ({ valor: f.id, etiqueta: `${f.nombre} (${conStock(f.materiales)})` })),
-              ...(sinSubfamilia.length > 0 || sub === SIN_SUBFAMILIA
-                ? [{ valor: SIN_SUBFAMILIA, etiqueta: `Sin subfamilia (${conStock(sinSubfamilia)})` }]
-                : []),
-            ]}
-          />
+          <GrupoDeFiltro rotulo="Subfamilia" opciones={opcionesDeSubfamilia.length}>
+            <PastillaFiltro
+              ruta="/almacen/stock"
+              clave="sub"
+              params={params}
+              activo={sub}
+              etiqueta="Qué subfamilia mostrar"
+              opciones={opcionesDeSubfamilia}
+            />
+          </GrupoDeFiltro>
         )}
         <p className="text-xs text-texto-suave">Entre paréntesis, cuántos materiales tienen stock.</p>
       </div>
@@ -198,8 +244,15 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
               q
                 ? `Prueba con otra palabra, con el código del material o con el código interno${filtrado ? ', o busca en todas las familias' : ''}.${pide ? ' Si Almacén no lo tiene, pídelo con un requerimiento.' : ''}`
                 : filtrado
-                  ? 'Elige otra familia, o «Todas las familias».'
+                  ? 'Elige otra familia, o todas.'
                   : 'Aparecen aquí apenas Almacén registra su primer ingreso o su conteo.'
+            }
+            accion={
+              filtrado && (
+                <EnlaceBoton href={`/almacen/stock${q ? `?q=${encodeURIComponent(q)}` : ''}`} variante="contorno">
+                  {q ? 'Buscar en todas las familias' : 'Ver todas las familias'}
+                </EnlaceBoton>
+              )
             }
           />
         </Tarjeta>
@@ -211,7 +264,7 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
                 titulo={g.almacen === POR_CLASIFICAR ? 'Por clasificar' : ALMACENES[g.almacen].etiqueta}
                 ayuda={
                   g.almacen === POR_CLASIFICAR
-                    ? 'Entraron sin familia de almacén: Almacén todavía no los ordena en uno de los cuatro.'
+                    ? 'Entraron sin almacén asignado: Almacén todavía no los ordena en uno de los cuatro.'
                     : ALMACENES[g.almacen].descripcion
                 }
               />
@@ -222,6 +275,32 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
       )}
       </div>
     </>
+  )
+}
+
+/**
+ * La palabra sin su plural: «neumáticos» → «neumatico», «aros» → «aro» (con
+ * `s`), «faroles» → «farol» (con `es`). Se prueban las dos, porque «llaves»
+ * es «llave». Sin bajar de tres letras ni tocar una medida.
+ */
+function enSingular(palabra: string, plural: 's' | 'es') {
+  if (/\d/.test(palabra) || !palabra.endsWith(plural) || palabra.length - plural.length < 3) return palabra
+  return palabra.slice(0, -plural.length)
+}
+
+/**
+ * El rótulo de un grupo de pastillas en el monitor. En el teléfono, el grupo de
+ * cinco o más es una lista desplegable que ya trae el suyo; el de menos sigue en
+ * pastillas y lo lleva también ahí.
+ */
+function GrupoDeFiltro({ rotulo, opciones, children }: { rotulo: string; opciones: number; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <p className={cn('text-xs font-medium text-texto-suave', opciones >= 5 && 'hidden sm:block')} aria-hidden="true">
+        {rotulo}
+      </p>
+      {children}
+    </div>
   )
 }
 

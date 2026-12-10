@@ -9,9 +9,17 @@
  *      deja solo las que no tienen.
  *   3. Cambiar de almacén suelta la familia y la subfamilia; cambiar de
  *      familia suelta la subfamilia.
- *   4. El buscador encuentra por el nombre de la subfamilia.
+ *   4. El buscador encuentra por el nombre de la subfamilia, también en plural:
+ *      «neumáticos» ofrece «Toda la subfamilia: NEUMATICO · SISTEMA DE
+ *      SUSPENSION», que lleva a esa familia y subfamilia.
  *   5. La Supervisión de Maestranza (almacen.stock) filtra igual.
- *   6. En 390 la familia es una lista desplegable y nada se sale de costado.
+ *   6. En 390 la familia es una lista desplegable y nada se sale de costado;
+ *      una familia con pocas subfamilias las da en pastillas, con su rótulo.
+ *
+ * Deja en la base del banco saldos iniciales «PRUEBA-FAMILIA» (3 de cada
+ * material sin movimientos de SISTEMA ELECTRICO —o la familia elegida— y de la
+ * familia de NEUMATICO): el catálogo del Excel casi no tiene stock en el banco.
+ * No se quitan: un movimiento no se borra. Solo en la base del banco.
  *
  * Cada número se compara con la base. Deja capturas en CAPTURAS.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
@@ -69,9 +77,16 @@ await base.query(
    select gen_random_uuid(), 'INGRESO', 3, u.id, m.id, 'SALDO_INICIAL', 'PRUEBA-FAMILIA', 0
      from public.materiales m
      cross join (select id from public.usuarios where correo = 'almacen.local@metalwork.test') u
-    where m.activo and m.categoria_id = $1
+    where m.activo
+      and (m.categoria_id = $1 or m.categoria_id = (select categoria_id from public.subfamilias_material where nombre = 'NEUMATICO' limit 1))
       and not exists (select 1 from public.v_existencias_materiales v where v.material_id = m.id)`,
   [familia.id],
+)
+const [neumatico] = await consulta(
+  `select s.id, s.categoria_id, c.nombre as familia, count(m.id)::int as materiales
+     from public.subfamilias_material s join public.categorias_material c on c.id = s.categoria_id
+     left join ${'public.materiales m join public.v_existencias_materiales v on v.material_id = m.id'} on m.subfamilia_id = s.id
+    where s.nombre = 'NEUMATICO' group by s.id, s.categoria_id, c.nombre`,
 )
 const enStock = `public.materiales m join public.v_existencias_materiales v on v.material_id = m.id`
 const [subfamilia] = await consulta(
@@ -124,6 +139,8 @@ async function tocar(pagina, etiqueta, empiezaCon) {
   const { pagina, contexto, errores } = await entrar('almacen.local@metalwork.test')
   await pagina.goto(`${BASE}/almacen/stock`, { waitUntil: 'networkidle' })
   comprobar(await grupo(pagina, 'Qué familia mostrar').isVisible(), 'Almacén ve el grupo de familias')
+  const rotulos = await pagina.locator('main p').allInnerTexts()
+  comprobar(rotulos.includes('Almacén') && rotulos.includes('Familia'), 'en el monitor cada grupo lleva su rótulo')
   comprobar(!(await grupo(pagina, 'Qué subfamilia mostrar').count()), 'sin familia elegida no hay grupo de subfamilias')
   const todas = await filas(pagina)
 
@@ -162,9 +179,25 @@ async function tocar(pagina, etiqueta, empiezaCon) {
   const buscadas = await filas(pagina)
   comprobar(buscadas.filter((f) => f.sub === subfamilia.nombre).length === subfamilia.materiales, `buscar «${subfamilia.nombre}» trae todos los de esa subfamilia`)
 
+  if (neumatico) {
+    await pagina.goto(`${BASE}/almacen/stock?q=${encodeURIComponent('neumáticos')}`, { waitUntil: 'networkidle' })
+    const atajo = pagina.locator('[data-atajos-subfamilia] a', { hasText: `NEUMATICO · ${neumatico.familia}` })
+    comprobar((await atajo.count()) === 1, '«neumáticos» ofrece toda la subfamilia NEUMATICO con su familia')
+    comprobar((await filas(pagina)).filter((f) => f.sub === 'NEUMATICO').length === neumatico.materiales, `«neumáticos», en plural, trae los ${neumatico.materiales} de NEUMATICO`)
+    await Promise.all([pagina.waitForURL((u) => u.searchParams.get('sub') === neumatico.id, { timeout: 15000 }), atajo.click()])
+    await pagina.waitForLoadState('networkidle')
+    const deNeumatico = await filas(pagina)
+    comprobar(
+      parametros(pagina).get('familia') === neumatico.categoria_id && !parametros(pagina).has('q') &&
+        deNeumatico.length === neumatico.materiales && deNeumatico.every((f) => f.sub === 'NEUMATICO'),
+      `el atajo deja la familia y la subfamilia elegidas (${deNeumatico.length} filas)`,
+    )
+  } else comprobar(false, 'el banco tiene la subfamilia NEUMATICO')
+
   await pagina.goto(`${BASE}/almacen/stock?familia=${familia.id}&q=zzzz-nada`, { waitUntil: 'networkidle' })
   const vacio = await pagina.locator('main').innerText()
   comprobar(vacio.includes(`Nada con «zzzz-nada» en ${familia.nombre}`), 'sin resultados dice en qué familia buscó')
+  comprobar((await pagina.getByRole('link', { name: 'Buscar en todas las familias' }).getAttribute('href')) === '/almacen/stock?q=zzzz-nada', 'y ofrece buscar en todas las familias')
   comprobar(errores.length === 0, `sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
   await contexto.close()
 }
@@ -189,6 +222,16 @@ async function tocar(pagina, etiqueta, empiezaCon) {
   await pagina.screenshot({ path: join(CAPTURAS, 'stock-familia-390.png'), fullPage: false })
   await pagina.goto(`${BASE}/almacen/stock?familia=${familia.id}&sub=${subfamilia.id}`, { waitUntil: 'networkidle' })
   await pagina.screenshot({ path: join(CAPTURAS, 'stock-subfamilia-390.png'), fullPage: false })
+  if (neumatico) {
+    await pagina.goto(`${BASE}/almacen/stock?familia=${neumatico.categoria_id}`, { waitUntil: 'networkidle' })
+    const pastillas = await grupo(pagina, 'Qué subfamilia mostrar').getByRole('link').count()
+    if (pastillas > 0 && pastillas < 5) {
+      comprobar(await pagina.locator('main p', { hasText: /^Subfamilia$/ }).isVisible(), `en 390 las ${pastillas} pastillas de subfamilia llevan su rótulo`)
+    }
+    const desborde2 = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    comprobar(desborde2 <= 0, `en 390, ${neumatico.familia} no se sale de costado (${desborde2} px)`)
+    await pagina.screenshot({ path: join(CAPTURAS, 'stock-neumaticos-390.png'), fullPage: false })
+  }
   comprobar(errores.length === 0, 'en 390, sin errores de consola')
   await contexto.close()
 }

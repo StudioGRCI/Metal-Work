@@ -1,8 +1,9 @@
 -- Las subfamilias del almacén: pernería, lijas, pintura, neumáticos (2026-12-09).
 --
 -- Almacén pidió dejar de subir el Excel de inventario y tener en el sistema una
--- lista ordenada «por familia» para filtrar y actualizar a mano: «filtrar acabados
--- pura pintura», «neumáticos, llantas, aros», «pernería». StudioGRCI aprobó el plan
+-- lista «organizado por familia», con filtros: «pintura acabados Cuantos galones
+-- pintura tengo color blanco», «perneria», «neumáticos , llantas ya aros», y poder
+-- enviar a quien lo pida «solo por ese grupo». StudioGRCI aprobó el plan
 -- el 2026-12-09 («Ok, con las 7 recomendaciones»); esta es su entrega 1.
 --
 -- La familia ya existe (`categorias_material`, 16 en uso, cada una en uno de los
@@ -18,12 +19,15 @@
 --   · `materiales.subfamilia_id`: la subfamilia de cada material. Vacía mientras
 --     Almacén no lo clasifica (los materiales dados de alta después del Excel).
 --   · El relleno: cada material que vino en el Excel toma su subfamilia de ahí,
---     bajo la familia que tiene hoy. Solo llena lo vacío: volver a correr la
---     migración no pisa lo que Almacén ya clasificó.
+--     bajo la familia que tiene hoy. Corre una sola vez, mientras ningún material
+--     tiene subfamilia: volver a correr la migración no pisa lo que Almacén ya
+--     clasificó, ni vuelve a llenar lo que dejó sin subfamilia a propósito.
 --   · Dos funciones para Almacén (`almacen.recibir`, el mismo permiso con que ya
 --     revisa el material que da de alta Logística): fijar o quitar la subfamilia
 --     de un material y crear una subfamilia nueva (por ejemplo, separar LLANTAS de
---     AROS). El resto del catálogo sigue siendo de Diseño (`diseno.planos`).
+--     AROS). El resto del catálogo sigue siendo de Diseño (`diseno.planos`), que
+--     por la política de `materiales` también puede fijarla al corregir un
+--     material; el disparador le exige lo mismo: una subfamilia de su familia.
 --
 -- Si un material cambia de familia, la subfamilia de la familia anterior se suelta
 -- sola: no hay pernería dentro de pintura. Fijar a mano una subfamilia de otra
@@ -85,10 +89,12 @@ comment on column public.materiales.subfamilia_id is
 
 -- La subfamilia es de la familia del material. Si cambia la familia y nadie tocó
 -- la subfamilia, se suelta; si se fija una de otra familia, se rechaza.
+-- Corre con el rol de quien escribe: solo lee la subfamilia y la familia, que
+-- lee toda cuenta activa.
 create or replace function public.fn_subfamilia_de_su_familia()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path to 'public'
 as $$
 declare
@@ -120,14 +126,23 @@ create or replace trigger trg_subfamilia_de_su_familia
   for each row execute function public.fn_subfamilia_de_su_familia();
 
 -- ============================================================ el relleno desde el Excel
+-- Una sola vez: si algún material ya tiene subfamilia, el relleno ya corrió y lo
+-- que hay es de Almacén.
+do $relleno$
+begin
+if exists (select 1 from public.materiales where subfamilia_id is not null) then
+  raise notice 'Las subfamilias ya se llenaron desde el Excel: no se vuelve a llenar.';
+  return;
+end if;
+
 -- Las subfamilias que traía el Excel, bajo la familia que cada material tiene hoy.
 insert into public.subfamilias_material (categoria_id, nombre, creado_por)
 select distinct m.categoria_id,
-       upper(regexp_replace(btrim(f.subfamilia_original), '\s+', ' ', 'g')),
+       upper(btrim(regexp_replace(f.subfamilia_original, '\s+', ' ', 'g'))),
        null::uuid
   from public.catalogo_almacen_fuente f
   join public.materiales m on m.id = f.material_id
- where char_length(btrim(coalesce(f.subfamilia_original, ''))) between 2 and 60
+ where char_length(btrim(regexp_replace(coalesce(f.subfamilia_original, ''), '\s+', ' ', 'g'))) between 2 and 60
 on conflict (categoria_id, nombre) do nothing;
 
 -- Cada material que vino en el Excel toma la subfamilia de su primera fila; solo
@@ -135,10 +150,10 @@ on conflict (categoria_id, nombre) do nothing;
 with fuente as (
   select distinct on (f.material_id)
          f.material_id,
-         upper(regexp_replace(btrim(f.subfamilia_original), '\s+', ' ', 'g')) as nombre
+         upper(btrim(regexp_replace(f.subfamilia_original, '\s+', ' ', 'g'))) as nombre
     from public.catalogo_almacen_fuente f
    where f.material_id is not null
-     and char_length(btrim(coalesce(f.subfamilia_original, ''))) between 2 and 60
+     and char_length(btrim(regexp_replace(coalesce(f.subfamilia_original, ''), '\s+', ' ', 'g'))) between 2 and 60
    order by f.material_id, f.fila_excel
 )
 update public.materiales m
@@ -148,6 +163,8 @@ update public.materiales m
  where m.id = x.material_id
    and s.categoria_id = m.categoria_id
    and m.subfamilia_id is null;
+end
+$relleno$;
 
 -- ============================================================ lo que hace Almacén
 create or replace function public.almacen_fijar_subfamilia(p_material uuid, p_subfamilia uuid)
@@ -196,7 +213,7 @@ security definer
 set search_path to 'public'
 as $$
 declare
-  v_nombre text := upper(regexp_replace(btrim(coalesce(p_nombre, '')), '\s+', ' ', 'g'));
+  v_nombre text := upper(btrim(regexp_replace(coalesce(p_nombre, ''), '\s+', ' ', 'g')));
   v_fam    public.categorias_material%rowtype;
   v_existe public.subfamilias_material%rowtype;
 begin
@@ -211,11 +228,18 @@ begin
   if not found or not v_fam.activo then
     raise exception 'Elige una familia activa.' using errcode = 'check_violation';
   end if;
+  -- Dos envíos que se cruzan: el segundo espera aquí al primero y después lo ve.
+  perform pg_advisory_xact_lock(hashtextextended('subfamilia:' || p_categoria::text || ':' || v_nombre, 0));
+  perform pg_advisory_xact_lock(hashtextextended('subfamilia-id:' || p_id::text, 0));
   -- El mismo envío otra vez: lo de antes.
   select * into v_existe from public.subfamilias_material where id = p_id;
   if found then
     if v_existe.categoria_id = p_categoria and v_existe.nombre = v_nombre then
       return p_id;
+    end if;
+    if v_existe.creado_por is not distinct from public.usuario_actual() then
+      raise exception 'La subfamilia «%» ya quedó registrada la primera vez que la enviaste: recarga la pantalla para ver cómo quedó.', v_existe.nombre
+        using errcode = 'unique_violation';
     end if;
     raise exception 'Esta subfamilia ya existe con otros datos. Recarga antes de intentar de nuevo.'
       using errcode = 'unique_violation';
