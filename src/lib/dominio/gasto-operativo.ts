@@ -10,7 +10,8 @@ export const GRUPOS_GASTO_OPERATIVO = [
   // Sin nombres de área («Almacén», «Servicios»): en la tabla por área se leían
   // como si un área le pagara a otra (auditoría de diseño, 27/11).
   { clave: 'MATERIALES', etiqueta: 'Herramientas e insumos' },
-  { clave: 'MANO_OBRA', etiqueta: 'Mano de obra' },
+  { clave: 'MANO_OBRA', etiqueta: 'Mano de obra propia' },
+  { clave: 'MANO_OBRA_SUBCONTRATADA', etiqueta: 'Mano de obra subcontratada' },
   { clave: 'SERVICIOS', etiqueta: 'Órdenes de servicio' },
   { clave: 'SUBCONTRATOS', etiqueta: 'Subcontratos' },
   { clave: 'CAJA', etiqueta: 'Caja' },

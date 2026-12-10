@@ -124,7 +124,7 @@ function ResumenCosteo({ ordenId, lineas, delCodigo }: { ordenId: string; lineas
   const falta = c ? faltanteDelCosto({ sinPrecio: c.sinPrecio, horasSinCosto: c.sinCosto, sinCambio: c.sinCambio }) : null
   return <Tarjeta>
     <TarjetaCabecera titulo="Costo de la unidad"
-      ayuda={`Se costea por su código interno, ${delCodigo.codigo}: la mano de obra del reporte diario, las salidas del almacén con su merma, las OS, los subcontratos, los gastos del mes, los gastos aprobados en esta OT y la caja. Es el mismo costo que ve Gerencia en Códigos internos.`}
+      ayuda={`Se costea por su código interno, ${delCodigo.codigo}: la mano de obra del reporte diario, la mano de obra subcontratada (lo pactado con cada soldador u oficio que lleva RR. HH.), las salidas del almacén con su merma, las OS, los demás subcontratos, los gastos del mes, los gastos aprobados en esta OT y la caja. Es el mismo costo que ve Gerencia en Códigos internos.`}
       acciones={delCodigo.enlace ? <Link href={delCodigo.enlace} className="inline-flex min-h-11 items-center text-xs text-acento hover:underline sm:min-h-0">Ver el costo del código</Link> : undefined} />
     <TarjetaCuerpo className="space-y-4">
       {c

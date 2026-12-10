@@ -52,8 +52,8 @@ declare
   v jsonb := public.codigos_internos_lista();
 begin
   perform test.afirmar(
-    (select array_agg(k order by k) from jsonb_object_keys(v) k) = array['avance', 'costo', 'diseno', 'resumen', 'servicios', 'subcontratos'],
-    'Gerencia recibe los seis arreglos de la pantalla');
+    (select array_agg(k order by k) from jsonb_object_keys(v) k) = array['avance', 'costo', 'diseno', 'mano_obra_subcontratada', 'resumen', 'servicios', 'subcontratos'],
+    'Gerencia recibe los siete arreglos de la pantalla');
   perform test.afirmar(v -> 'resumen' = (select coalesce(jsonb_agg(to_jsonb(r) order by r.ultima_actividad desc nulls last, r.codigo), '[]')
                                            from public.codigos_internos_resumen() r),
     'el resumen es el de codigos_internos_resumen, en su orden');
@@ -61,6 +61,9 @@ begin
     'las órdenes de servicio son las de codigos_internos_servicios');
   perform test.afirmar(v -> 'subcontratos' = (select coalesce(jsonb_agg(to_jsonb(s) order by s.codigo), '[]') from public.codigos_internos_subcontratos() s),
     'los subcontratos son los de codigos_internos_subcontratos');
+  perform test.afirmar(v -> 'mano_obra_subcontratada' = (select coalesce(jsonb_agg(to_jsonb(m) order by m.codigo), '[]')
+                                                           from public.codigos_internos_mano_obra_subcontratada() m),
+    'la mano de obra subcontratada es la de codigos_internos_mano_obra_subcontratada (migración 20261210400000)');
   perform test.afirmar(v -> 'costo' = (select coalesce(jsonb_agg(to_jsonb(k) order by k.codigo), '[]') from public.codigos_internos_costo() k),
     'el costo es el de codigos_internos_costo, con el precio que Gerencia ve');
   perform test.afirmar(v -> 'avance' = (select coalesce(jsonb_agg(to_jsonb(a) order by a.codigo), '[]') from public.codigos_internos_avance() a),

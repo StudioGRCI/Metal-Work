@@ -160,8 +160,9 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
             </p>
             <p>
               <strong className="text-texto">El costo</strong> suma, en soles, la mano de obra con el recargo de sus horas extras, los
-              materiales que salieron del almacén con la merma que Diseño evaluó en la OT, las órdenes de servicio aprobadas, los recibos por
-              honorarios de los subcontratos, los gastos del mes, los gastos que Administración aprobó en la OT y los egresos de caja con el
+              materiales que salieron del almacén con la merma que Diseño evaluó en la OT, la mano de obra subcontratada (lo pactado con
+              cada soldador u oficio que lleva Recursos Humanos, o lo facturado si se pasó o ya terminó), las órdenes de servicio aprobadas, los recibos por
+              honorarios de los demás subcontratos, los gastos del mes, los gastos que Administración aprobó en la OT y los egresos de caja con el
               código. La orden de servicio en dólares pesa el monto en soles que guarda, el mismo de Compras y de Tesorería; lo demás que está en dólares pasa a soles con el tipo de cambio que Contabilidad registró para el día de cada línea. Las compras se
               muestran aparte y no se suman: lo comprado se cuenta cuando sale del almacén.
             </p>
@@ -269,7 +270,7 @@ function FilaCodigo({
   const partes = [
     {
       clave: 'mano-obra',
-      etiqueta: 'Mano de obra',
+      etiqueta: 'Mano de obra propia',
       pen: c.mano_obra + c.recargo_extras,
       usd: 0,
       texto: faltaElPrecio(c.mano_obra + c.recargo_extras, c.horas_sin_costo, 'sin costo'),
@@ -283,8 +284,16 @@ function FilaCodigo({
       texto: faltaElPrecio(c.materiales_pen + c.materiales_usd, c.materiales_sin_precio, 'sin precio'),
       extra: c.merma_pen + c.merma_usd > 0 ? 'con su merma' : null,
     },
+    {
+      clave: 'mano-obra-subcontratada',
+      etiqueta: 'Mano de obra subcontratada',
+      pen: c.mano_obra_subcontratada.pen,
+      usd: c.mano_obra_subcontratada.usd,
+      texto: null,
+      extra: c.mano_obra_subcontratada.por_recibir > 0 ? 'con lo pactado sin recibo' : null,
+    },
     { clave: 'servicios', etiqueta: 'Servicios', pen: c.servicios_pen, usd: c.servicios_usd, texto: null, extra: null },
-    { clave: 'subcontratos', etiqueta: 'Subcontratos', pen: c.subcontratos_pen, usd: c.subcontratos_usd, texto: null, extra: null },
+    { clave: 'subcontratos', etiqueta: 'Otros subcontratos', pen: c.subcontratos_pen, usd: c.subcontratos_usd, texto: null, extra: null },
     {
       clave: 'gastos',
       etiqueta: 'Gastos y caja',
@@ -422,9 +431,9 @@ function FilaCodigo({
             {c.servicios_por_aprobar} OS por aprobar
           </Insignia>
         )}
-        {c.subcontratos_por_pagar > 0 && (
+        {c.subcontratos_por_pagar + c.mano_obra_subcontratada.por_pagar > 0 && (
           <Insignia tono="aviso">
-            {c.subcontratos_por_pagar} RxH por pagar
+            {c.subcontratos_por_pagar + c.mano_obra_subcontratada.por_pagar} RxH por pagar
           </Insignia>
         )}
         {c.compras_sin_precio > 0 && (

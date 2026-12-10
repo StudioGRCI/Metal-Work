@@ -79,7 +79,7 @@ export default async function PaginaGastoOperativo({ searchParams }: PageProps<'
   const total = solesDe(lineasDelMes)
   const totalVisto = solesDe(lineas)
   // El supervisor no ve la mano de obra ni los subcontratos: la base no se los da.
-  const grupos = GRUPOS_GASTO_OPERATIVO.filter((g) => todas || (g.clave !== 'MANO_OBRA' && g.clave !== 'SUBCONTRATOS'))
+  const grupos = GRUPOS_GASTO_OPERATIVO.filter((g) => todas || (g.clave !== 'MANO_OBRA' && g.clave !== 'MANO_OBRA_SUBCONTRATADA' && g.clave !== 'SUBCONTRATOS'))
   const porGrupo = grupos
     .map((g) => ({ ...g, soles: solesDe(lineas.filter((l) => l.grupo === g.clave)) }))
     .filter((g) => g.soles !== 0)

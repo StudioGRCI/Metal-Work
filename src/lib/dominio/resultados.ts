@@ -106,6 +106,7 @@ export function totalDeMetalWork(r: { codigos: Codigo[]; operativo: ConSoles[]; 
 const GRUPOS_OFICINA: Record<string, string> = {
   MATERIALES: 'Lo que salió del almacén',
   MANO_OBRA: 'Horas cargadas a OFICINA',
+  MANO_OBRA_SUBCONTRATADA: 'Mano de obra subcontratada',
   SERVICIOS: 'Órdenes de servicio',
   SUBCONTRATOS: 'Subcontratos',
   CAJA: 'Caja',

@@ -306,8 +306,9 @@ comprobar(
 }
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.gerencia)
-  // Desde el 2026-10-15 (#100) Gerencia no lo tiene en el menú, pero conserva el permiso y lo consulta por enlace.
-  comprobar((await pagina.locator('nav a[href="/subcontratos"]').count()) === 0, 'Gerencia no tiene «Subcontratos» en su menú, como pidió')
+  // Del 2026-10-15 (#100) al 2026-11-25 Gerencia no lo tenía en el menú; desde que consulta todas las
+  // pantallas que su permiso le deja leer (MENU_POR_PUESTO.GERENTE), lo tiene, en lectura.
+  comprobar((await pagina.locator('nav a[href="/subcontratos"]').count()) > 0, 'Gerencia tiene «Subcontratos» en su menú, para consultar')
   await pagina.goto(`${BASE}/subcontratos?estado=todos`, { waitUntil: 'networkidle' })
   comprobar((await pagina.locator(`[data-subcontrato="${numeroSc}"]`).count()) === 1, 'Gerencia ve el subcontrato en la lista')
   comprobar((await pagina.locator('[data-nuevo-subcontrato]').count()) === 0, 'Gerencia no registra subcontratos')
@@ -320,7 +321,7 @@ comprobar(
   const enCodigo = `/codigos-internos/detalle?${new URLSearchParams({ codigo: codigo.toUpperCase() })}`
   await pagina.goto(`${BASE}/codigos-internos?${new URLSearchParams({ q: codigo })}`, { waitUntil: 'networkidle' })
   const filaCodigo = limpio(await pagina.locator(`a[href="${enCodigo}"]`).first().textContent().catch(() => ''))
-  comprobar(filaCodigo.includes('Subcontratos S/ 2,000.00'), `la lista de Códigos internos suma el recibo por su bruto (${filaCodigo.slice(0, 160)})`)
+  comprobar(filaCodigo.includes('Otros subcontratos S/ 2,000.00'), `la lista de Códigos internos suma el recibo por su bruto (${filaCodigo.slice(0, 160)})`)
   await pagina.goto(`${BASE}${enCodigo}&vista=costeo`, { waitUntil: 'networkidle' })
   const reciboEnCodigo = limpio(await pagina.locator(`[data-recibo="${numeroRecibo}"]`).textContent().catch(() => ''))
   comprobar(
