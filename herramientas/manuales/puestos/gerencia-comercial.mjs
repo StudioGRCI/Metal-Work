@@ -1,0 +1,58 @@
+// Gerencia Comercial (GERENCIA_COMERCIAL). Sin cambios de pantalla propios desde el 28/11.
+const puesto = {
+  archivo: 'Manual-de-Gerencia-Comercial',
+  cuenta: 'gerencia.comercial',
+  titulo: 'Gerencia Comercial',
+  subtitulo: 'Seguir las ventas hasta su OT y registrar los reclamos de garantía',
+  ficha: [
+    ['Cuenta', 'gerencia.comercial@\nmetalworkperusac.com'],
+    ['Área', 'Gerencia Comercial'],
+    ['Se entra por', 'metalworkperu.app'],
+    ['Contraseña', 'En el PDF «Accesos por puesto»', 'Se puede cambiar con «Restablecer contraseña»'],
+  ],
+  intro:
+    'Gerencia Comercial sigue el trabajo del Agente de Ventas sin registrarlo: ve cada cotización con su precio y el visto de Gerencia General, los clientes y sus unidades, y las OT con su documento comercial. Registra los reclamos de garantía, igual que Ventas.',
+  columnas: {
+    ves: ['**Ventas**: Cotización, Clientes, Unidades, Órdenes de trabajo, Garantías y Trámites.', '**Reportar**: Reportar incidente y Reportar avería.'],
+    registras: ['El **reclamo de garantía**, como Ventas: la unidad, qué reclama el cliente y sus fotos.', 'Una **observación** en la bitácora de la OT, como Gerencia General.'],
+    noTeToca: [
+      'Aprobar o rechazar la cotización: Gerencia General.',
+      'Registrar o corregir clientes y cotizaciones: Ventas.',
+      'Registrar trámites: solo consultas los de las unidades.',
+    ],
+  },
+  nuevo: [
+    'La OT dice cuándo termina su código y si pasa la entrega al cliente.',
+    'En Trámites ves también la ficha técnica de la unidad, cuando Diseño ya la adjuntó.',
+  ],
+  tareas: [
+    {
+      titulo: 'Seguir una cotización hasta su OT',
+      cuando: 'Para saber en qué va una venta.',
+      pasos: [
+        'Entra a **Cotización**: cada una dice su precio, si Gerencia General ya la aprobó y en qué paso va.',
+        'Ábrela: su recorrido dice cuántos días lleva en cada paso. Cada cotización aprobada lleva a su OT.',
+        'En **Órdenes de trabajo** ves la OT con su documento comercial y puedes anotar una observación en su bitácora.',
+      ],
+    },
+    {
+      titulo: 'Registrar un reclamo de garantía',
+      cuando: 'Cuando un cliente vuelve con su unidad por algo que hizo el taller.',
+      pasos: [
+        'Entra a **Garantías** y toca [[Registrar reclamo]].',
+        'Elige la unidad, escribe qué reclama el cliente, quién lo trae y su contacto.',
+        'Pon hasta cuatro fotos y regístralo: sale con su número RG y le llega a Administración.',
+      ],
+      captura: {
+        ruta: '/garantias',
+        antes: async (p) => {
+          await p.getByRole('button', { name: 'Registrar reclamo' }).click()
+          await p.waitForTimeout(1000)
+        },
+        pie: 'La ventana «Registrar un reclamo de garantía».',
+      },
+    },
+  ],
+}
+
+export default puesto

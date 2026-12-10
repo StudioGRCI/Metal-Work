@@ -1,0 +1,81 @@
+// Gerencia General (GERENCIA). Desde el 28/11: Finanzas se parte en Contabilidad y Tesorería (PR 327), aprueba
+// la OC de cada área (PR 348), la OC por aprobar en PDF (PR 358), el término del código (PR 353), los informes
+// mensuales (PR 318 y 323) y el reporte diario con el plan del día siguiente (PR 346).
+const puesto = {
+  archivo: 'Manual-de-Gerencia-General',
+  cuenta: 'gerencia',
+  titulo: 'Gerencia General',
+  subtitulo: 'Aprobar lo que mueve dinero, validar el día del taller y consultar todas las áreas',
+  ficha: [
+    ['Cuenta', 'gerencia@\nmetalworkperusac.com'],
+    ['Área', 'Gerencia General'],
+    ['Se entra por', 'metalworkperu.app'],
+    ['Contraseña', 'En el PDF «Accesos por puesto»', 'Se puede cambiar con «Restablecer contraseña»'],
+  ],
+  intro:
+    'Gerencia General aprueba lo que mueve dinero (cotizaciones, compras y servicios), valida el reporte diario, aprueba los trabajos sin orden y cierra el costeo de cada código. Además consulta, sin registrar, todas las pantallas que su permiso le abre, ordenadas por área en el orden del circuito.',
+  columnas: {
+    ves: [
+      '**Por aprobar**: Por decidir, Cotización, Órdenes de trabajo, Aprobación de compras, Reporte diario y Trabajos sin orden.',
+      'Debajo, plegadas, las **consultas de cada área** en el orden del circuito: Ventas, Diseño, Requerimientos, Almacén, Logística, **Contabilidad**, **Tesorería**, RR. HH., SSOMA y Calidad, y Mantenimiento.',
+    ],
+    registras: [
+      'La aprobación de **cotizaciones, OT, compras y órdenes de servicio**, también la OC de cada área administrativa.',
+      'El **visto de Gerencia** del reporte diario y la aprobación de los **trabajos sin orden**.',
+      'El **cierre del costeo** de cada código interno, y la anulación de trámites que te piden.',
+    ],
+    noTeToca: [
+      'Registrar en las pantallas de consulta: ahí solo lees, cada área registra lo suyo.',
+      'Pagar: Tesorería. Comprar: Logística o el área, lo de su oficina.',
+      'Borrar: un documento numerado se anula con su motivo.',
+    ],
+  },
+  nuevo: [
+    'El grupo **Finanzas** de tu menú se partió en **Contabilidad** y **Tesorería**, cada uno con sus pantallas. Ningún permiso cambió.',
+    'Apruebas también la **OC de cada área administrativa** (Administración, RR. HH. y Contabilidad): en Aprobación de compras dice «Directa de» y el área.',
+    'Logística ya descarga el PDF de la OC que espera tu aprobación, con la marca **POR APROBAR** y «PENDIENTE DE GERENCIA» en la firma. La franja «COMPRA PARA» dice si es para PRODUCCIÓN u OFICINA.',
+    'El **término de cada código** sale de sus etapas; si pasa la entrega al cliente te llega un aviso con el código, y Tiempos de entrega filtra «Pasan la entrega».',
+    'El **reporte diario** dice qué hará la gente el día siguiente y se descarga en PDF. Acabados reporta por las actividades de su cronograma.',
+    'Consultas los **objetivos del mes** y las **funciones del MOF** de cada área que fija RR. HH., y lees los **informes mensuales** de los jefes en «Informes del mes».',
+  ],
+  tareas: [
+    {
+      titulo: 'Decidir lo que te espera',
+      cuando: 'Cada día, empezando por «Por decidir».',
+      pasos: [
+        'Entra a **Por decidir**: cotizaciones, compras y servicios, pagos detenidos por una OC sin aprobar, reportes diarios, trabajos sin orden y cierre de códigos, lo más antiguo primero y con sus días.',
+        'Toca cada fila: te lleva a su pantalla, donde apruebas o rechazas. En «Por decidir» no se aprueba.',
+        'Lo que ya decidiste queda abajo, en lectura.',
+      ],
+    },
+    {
+      titulo: 'Aprobar una cotización y su OT',
+      cuando: 'Cuando Ventas sube una cotización y cuando Administración sube su OT.',
+      pasos: [
+        'En **Cotización**, ábrela, revisa el PDF y apruébala, u obsérvala con su motivo: Ventas lo ve arriba.',
+        'En **Órdenes de trabajo**, aprueba la OT que subió Administración. Las OT por aprobar suman en tu globo.',
+      ],
+    },
+    {
+      titulo: 'Aprobar compras y servicios',
+      cuando: 'Cuando Logística o un área emite una OC u OS que necesita tu aprobación.',
+      pasos: [
+        'Entra a **Aprobación de compras**: cada fila dice cuántos días espera y si es de Logística o «Directa de» un área.',
+        'Revisa el proveedor, la moneda, el pago y las líneas. Lo que apruebas ya no cambia para nadie.',
+        'Aprueba o rechaza cada una. Un pago se detiene mientras su OC no esté aprobada; aprobada la del área, le llega a Tesorería.',
+      ],
+      captura: { ruta: '/compras/aprobacion', pie: 'Aprobación de compras: cada OC y OS con sus días de espera.' },
+    },
+    {
+      titulo: 'Validar el reporte diario y los trabajos sin orden',
+      cuando: 'Cuando los supervisores reportan su día.',
+      pasos: [
+        'En **Reporte diario**, revisa cada reporte, con lo que se hará el día siguiente, y da el visto de Gerencia, u obsérvalo para que el supervisor lo corrija. Vale el primero que lo da: tú o Gerencia de Producción.',
+        'Con el visto de Gerencia y el de RR. HH., las horas pasan a la planilla diaria.',
+        'En **Trabajos sin orden**, aprueba lo que el taller hace sin OT.',
+      ],
+    },
+  ],
+}
+
+export default puesto

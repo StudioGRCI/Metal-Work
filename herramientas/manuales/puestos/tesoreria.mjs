@@ -1,0 +1,71 @@
+// Tesorería (TESORERIA). Desde el 28/11: paga los recibos de los subcontratos de mano de obra de RR. HH.
+// (PR 326) y la OC de cada área administrativa (PR 348, 352 y 354).
+const puesto = {
+  archivo: 'Manual-de-Tesoreria',
+  cuenta: 'tesoreria',
+  titulo: 'Tesorería',
+  subtitulo: 'Cobrar, pagar, la planilla diaria y la caja de cada día',
+  ficha: [
+    ['Cuenta', 'tesoreria@\nmetalworkperusac.com'],
+    ['Área', 'Tesorería'],
+    ['Se entra por', 'metalworkperu.app'],
+    ['Contraseña', 'En el PDF «Accesos por puesto»', 'Se puede cambiar con «Restablecer contraseña»'],
+  ],
+  intro:
+    'Tesorería cobra las facturas de venta, paga las facturas de compra, la OC de cada área, los servicios, los recibos por honorarios y la planilla diaria, y lleva la caja diaria de cada cuenta, con su cierre contra el estado de cuenta del banco.',
+  columnas: {
+    ves: [
+      '**Tesorería**: Adquisiciones, Caja diaria, Cuentas por cobrar, Cuentas por pagar, Pagos de servicio, Recibos por honorarios y Planilla diaria.',
+      '**Consultas**: Cotización y Control de compras.',
+      '**Reportar**: Reportar incidente y Reportar avería.',
+    ],
+    registras: [
+      'Cada **cobro** y cada **pago**, con su voucher.',
+      'Los ingresos, egresos y transferencias de la **caja diaria**, y el cierre de cada día.',
+      'El pago de la **planilla diaria**, con su comprobante y su boleta.',
+    ],
+    noTeToca: ['Registrar las facturas: Contabilidad (o el área que anexó la suya).', 'Aprobar compras: Gerencia General.', 'Armar la planilla: RR. HH.', 'Registrar el tipo de cambio: Contabilidad.'],
+  },
+  nuevo: [
+    'Pagas también la **OC de cada área administrativa** (Administración, RR. HH. y Contabilidad): te llega cuando Gerencia la aprueba, y tu pago le avisa a toda el área. Si falta su boleta, dice «Lo tiene» y el área.',
+    'Los **recibos de los subcontratos de mano de obra** ahora los carga RR. HH.; los pagas igual en Recibos por honorarios y RR. HH. ve tu voucher.',
+    'Una OC que llegó con precios con IGV puede pasar a **boleta**: se paga como boleta.',
+  ],
+  tareas: [
+    {
+      titulo: 'Registrar un cobro',
+      cuando: 'Cuando el cliente paga una factura.',
+      pasos: [
+        'En **Cuentas por cobrar**, toca [[Registrar cobro]] en la factura.',
+        'Pon el día del cobro, el importe, si con este cobro queda cancelada, el N.º de operación, la cuenta a la que entró y el voucher.',
+        'Entra solo a la caja diaria.',
+      ],
+    },
+    {
+      titulo: 'Pagar una factura, la OC de un área, un servicio o un recibo',
+      cuando: 'Cuando vence o cuando corresponde.',
+      pasos: [
+        'En **Cuentas por pagar**, toca [[Registrar pago]]: día, importe, N.º de operación, cuenta de la que salió y voucher. La OC de un área dice cuál es; al pagarla, le avisa a esa área.',
+        'En **Pagos de servicio**, primero las OS que volvieron conformes: di qué pagas y si cancela la orden.',
+        'En **Recibos por honorarios**, paga el neto (el bruto menos la retención) y adjunta el voucher: RR. HH. o Administración lo ven en su subcontrato.',
+      ],
+    },
+    {
+      titulo: 'Pagar la planilla diaria',
+      cuando: 'Cuando RR. HH. te manda la planilla.',
+      pasos: ['En **Planilla diaria**, paga a cada persona a su cuenta.', 'Adjunta el comprobante y su boleta de pago.'],
+    },
+    {
+      titulo: 'Llevar y cerrar la caja del día',
+      cuando: 'Cada día.',
+      pasos: [
+        'En **Caja diaria**, los pagos y cobros del sistema entran solos.',
+        'Lo demás, como ingreso o egreso; entre cuentas, como transferencia.',
+        'Cierra el día de cada cuenta contra el estado de cuenta del banco. Los días cerrados quedan con su captura.',
+      ],
+      captura: { ruta: '/tesoreria/caja-diaria', pie: 'La caja diaria de cada cuenta.' },
+    },
+  ],
+}
+
+export default puesto
