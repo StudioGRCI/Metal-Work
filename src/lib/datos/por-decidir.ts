@@ -80,6 +80,7 @@ async function cotizacionesPorRevisar(): Promise<Leido> {
     .from('v_cotizaciones_pdf')
     .select('id, numero, cliente, carroceria, cantidad_unidades, monto_venta, moneda, version, registrado_por_nombre, creado_en, archivo_subido_en')
     .eq('estado', 'POR_REVISAR')
+    .is('archivada_en', null)
     .order('creado_en')
     .limit(300)
   if (error) throw new Error(`No se pudieron leer las cotizaciones por revisar: ${error.message}`)

@@ -877,7 +877,7 @@ const CIFRAS = {
     ruta: '/cotizaciones/pdf?estado=POR_REVISAR&de=mias',
     calcular: async (c) => {
       const deTodos = deVentas(c)
-      let consulta = c.supabase.from('v_cotizaciones_pdf').select('id', { count: 'exact', head: true }).eq('estado', 'POR_REVISAR')
+      let consulta = c.supabase.from('v_cotizaciones_pdf').select('id', { count: 'exact', head: true }).eq('estado', 'POR_REVISAR').is('archivada_en', null)
       if (!deTodos) consulta = consulta.eq('registrado_por', c.perfil.id)
       const r = await consulta
       fallo(r)

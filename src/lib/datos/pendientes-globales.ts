@@ -193,7 +193,8 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       tono: 'aviso',
       texto: (n) => plural(n, 'cotización por revisar', 'cotizaciones por revisar'),
       contar: () =>
-        cabeza(supabase.from('v_cotizaciones_pdf').select('id', { count: 'exact', head: true }).eq('estado', 'POR_REVISAR')),
+        // La archivada ya no espera a nadie (migración 20261210600000).
+        cabeza(supabase.from('v_cotizaciones_pdf').select('id', { count: 'exact', head: true }).eq('estado', 'POR_REVISAR').is('archivada_en', null)),
     })
   }
 
@@ -211,6 +212,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
             .from('v_cotizaciones_pdf')
             .select('id', { count: 'exact', head: true })
             .eq('estado', 'APROBADA')
+            .is('archivada_en', null)
             // Le falta alguna OT: una por unidad (migración 20261126760000).
             .gt('ordenes_faltantes', 0),
         ),
@@ -700,6 +702,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
             .from('v_cotizaciones_pdf')
             .select('id', { count: 'exact', head: true })
             .eq('estado', 'RECHAZADA')
+            .is('archivada_en', null)
             .eq('registrado_por', perfil.id),
         ),
     })
@@ -717,6 +720,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
             .select('id', { count: 'exact', head: true })
             .eq('estado', 'APROBADA')
             .eq('registrado_por', perfil.id)
+            .is('archivada_en', null)
             .not('reabierta_por_ot_anulada', 'is', null),
         ),
     })

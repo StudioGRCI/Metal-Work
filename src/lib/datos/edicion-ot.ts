@@ -6,6 +6,8 @@ export async function cotizacionesParaCambio(clienteId: string | null, carroceri
   let consulta = supabase.from('cotizaciones_pdf')
     .select('id, numero, cliente_id, cliente:clientes(razon_social)')
     .eq('estado', 'APROBADA')
+    // A la archivada no se le pasa ninguna OT (migración 20261210600000).
+    .is('archivada_en', null)
   if (clienteId) consulta = consulta.neq('cliente_id', clienteId)
   if (carroceriaId) consulta = consulta.eq('tipo_carroceria_id', carroceriaId)
   const { data, error } = await consulta.order('creado_en', { ascending: false }).limit(200)
