@@ -154,7 +154,7 @@ begin
       using errcode = 'check_violation';
   end if;
   if v_just = btrim(v_rq.justificacion) then
-    raise exception 'Completa para qué se necesita: «%» lo puso el sistema. Almacén y quien compra lo leen para priorizar.', v_rq.justificacion
+    raise exception 'Escribe para qué se necesita: «%» no basta para que Almacén y quien compra prioricen.', v_rq.justificacion
       using errcode = 'check_violation';
   end if;
   if p_fecha_requerida is not null and p_fecha_requerida < (now() at time zone 'America/Lima')::date then

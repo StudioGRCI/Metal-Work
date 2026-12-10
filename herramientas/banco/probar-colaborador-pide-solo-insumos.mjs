@@ -181,19 +181,25 @@ const conSuArea = await (async () => {
     `pide el área entre las de planta, sin Diseño ni las de oficina: ${opciones.join(', ')}`)
   comprobar(limpio(await pagina.locator(`[data-rq="${pedido.numero}"]`).innerText()).includes('falta el área que lo necesita'),
     'la tarjeta dice que le falta el área')
-  comprobar((await justificacion.inputValue()) === `Material para la OT ${ot.numero}`, 'trae «Material para la OT …» para completarla')
+  comprobar((await justificacion.inputValue()) === '' && limpio(await v.innerText()).includes(`Material para la OT ${ot.numero}`),
+    'la justificación va vacía, con lo que decía al pedirlo a la vista')
   await v.screenshot({ path: `${CAPTURAS}/requerimientos-completa-1440.png` })
   // Sin el área no se envía.
   await v.getByRole('button', { name: 'Validar y pasar a Almacén' }).click()
   await pagina.waitForTimeout(800)
   comprobar((await uno(`select estado from requerimientos where id = $1`, [pedido.id])).estado === 'PEDIDO' && (await v.count()) === 1,
     'sin elegir el área no se envía')
-  // Con el área pero la justificación como la puso el sistema, la base lo rechaza y no borra lo escrito.
+  // Con el área y la justificación tal como decía, la base la rechaza en su campo, con el cursor ahí, sin borrar el área.
   await area.selectOption({ label: 'Maestranza' })
+  await justificacion.fill(`Material para la OT ${ot.numero}`)
   await v.getByRole('button', { name: 'Validar y pasar a Almacén' }).click()
-  const rechazo = limpio(await v.getByRole('alert').innerText({ timeout: 15000 }).catch(() => ''))
-  comprobar(rechazo.includes('lo puso el sistema') && (await area.inputValue()) === areas.MTZ.id,
-    `la justificación sin completar se rechaza sin borrar el área: «${rechazo.slice(0, 90)}»`)
+  await pagina.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-invalid') === 'true', `#rq-justificacion-validacion-${pedido.id}`, { timeout: 15000 }).catch(() => {})
+  await pagina.waitForTimeout(1000)
+  const enfocado = await pagina.evaluate(() => `${document.activeElement?.tagName}#${document.activeElement?.id ?? ''}`.replace(/^[A-Z]+#(?=rq-)/, ''))
+  const rechazo = limpio(await v.innerText())
+  comprobar(rechazo.includes('no basta') && (await justificacion.getAttribute('aria-invalid')) === 'true' && enfocado === `rq-justificacion-validacion-${pedido.id}`
+      && (await area.inputValue()) === areas.MTZ.id,
+    `la justificación sin completar se rechaza en su campo, con el cursor ahí, sin borrar el área (cursor en «${enfocado}», aria-invalid ${await justificacion.getAttribute('aria-invalid')})`)
   await justificacion.fill(`Planchas del piso del furgón de la OT ${ot.numero}`)
   const fecha = (await uno(`select to_char((now() at time zone 'America/Lima')::date + 5, 'YYYY-MM-DD') f`)).f
   await v.locator(`#rq-fecha-validacion-${pedido.id}`).fill(fecha)

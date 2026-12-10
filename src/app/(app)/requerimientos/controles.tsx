@@ -7,7 +7,7 @@ import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
-import { useEnvio } from '@/lib/envio'
+import { useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { hoyLima } from '@/lib/format'
 
@@ -112,7 +112,7 @@ export function AnularRequerimiento({ id, numero, rechazo = false }: { id: strin
 type PorCompletar = {
   /** Las del requerimiento de operación: una es obligatoria, Diseño no se deja. */
   areas: { id: string; nombre: string }[]
-  /** «Material para la OT …»: se completa. */
+  /** Lo que puso el sistema al pedirlo, «Material para la OT …»: se muestra, y Requerimientos escribe para qué es. */
   justificacion: string
 }
 
@@ -134,6 +134,9 @@ export function ValidarRequerimiento({ id, numero, area, completa }: { id: strin
     },
     { corrige: true, documento: id },
   )
+  // La justificación que no basta se dice en su campo, y el cursor va ahí (skill `diseno` › Formularios).
+  const deLaJustificacion = completa && error && /para qué se necesita|justificación/i.test(error) ? error : null
+  useCursorAlRechazo(enviando, deLaJustificacion, () => document.getElementById(`rq-justificacion-validacion-${id}`))
   return (
     <>
       <Boton type="button" variante="primario" tamano="sm" onClick={() => setAbierta(true)} aria-label={`Validar el pedido ${numero}`}>
@@ -146,7 +149,7 @@ export function ValidarRequerimiento({ id, numero, area, completa }: { id: strin
         titulo={`Validar el pedido ${numero}`}
         descripcion={
           completa
-            ? `Lo pidió ${area} solo con sus insumos: pon el área que lo necesita, completa para qué es y, si la sabes, la fecha. Pasa a Almacén para revisar el stock, y a quien lo pidió le llega que lo validaste. Si se pasa del metrado de Diseño, Almacén lo revisa cuando tenga su sustento y el visto.`
+            ? `${area} pidió solo los insumos: pon el área que los necesita y para qué son. Después pasa a Almacén y a quien lo pidió le llega que lo validaste.`
             : `Pasa a Almacén para revisar el stock, y a ${area} le llega que lo validaste. Si se pasa del metrado de Diseño, Almacén lo revisa cuando tenga su sustento y el visto. Si algo está mal, ciérrala y corrígelo antes.`
         }
         ancho="md"
@@ -171,7 +174,9 @@ export function ValidarRequerimiento({ id, numero, area, completa }: { id: strin
                 etiqueta="Justificación"
                 htmlFor={`rq-justificacion-validacion-${id}`}
                 requerido
-                ayuda="Para qué se necesita: Almacén y quien compra la leen para priorizar."
+                ayuda={`Al pedirlo decía «${completa.justificacion}». Escribe para qué se necesita: Almacén y quien compra la leen para priorizar.`}
+                ayudaEnIcono={false}
+                error={deLaJustificacion ?? undefined}
               >
                 <AreaTexto
                   id={`rq-justificacion-validacion-${id}`}
@@ -180,7 +185,7 @@ export function ValidarRequerimiento({ id, numero, area, completa }: { id: strin
                   minLength={10}
                   maxLength={1000}
                   rows={2}
-                  defaultValue={completa.justificacion}
+                  placeholder="Por ejemplo: planchas del piso del furgón; el stock se acabó."
                 />
               </Campo>
               <Campo etiqueta="Se necesita para el" htmlFor={`rq-fecha-validacion-${id}`} ayuda="Opcional: el día en que el área lo necesita.">
@@ -195,7 +200,7 @@ export function ValidarRequerimiento({ id, numero, area, completa }: { id: strin
           >
             <AreaTexto id={`rq-nota-validacion-${id}`} name="nota" maxLength={500} rows={3} />
           </Campo>
-          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Validar y pasar a Almacén" />
+          <PieDeVentana error={deLaJustificacion ? null : error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Validar y pasar a Almacén" />
         </form>
       </Ventana>
     </>

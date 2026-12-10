@@ -141,7 +141,7 @@ export function VentanaDelRequerimiento({
       titulo={titulo}
       descripcion={
         catalogos.paraLaOt
-          ? 'Elige del catálogo de Almacén cada insumo y su cantidad. El número lo pone el sistema y le llega a Requerimientos, que completa el área y para qué es, lo valida y lo pasa a Almacén.'
+          ? 'Solo los insumos y su cantidad. Le llega a Requerimientos, que pone el área y para qué es, y lo pasa a Almacén.'
           : `Lo que ${areaFija ? `${areaFija.nombre} necesita` : 'un área necesita'}. El número lo pone el sistema y le llega primero a ${
               catalogos.pasaPorRequerimientos && !soloAdministracion ? 'Requerimientos, que lo valida y lo pasa a Almacén' : 'Almacén'
             }: lo que tiene lo separa y lo que falta lo compra ${soloAdministracion ? 'la administradora' : 'Logística'}.`
@@ -462,7 +462,7 @@ function FormularioRequerimiento({
         <p className="text-xs text-texto-suave">
           Elige cada insumo del catálogo de Almacén; un accesorio, por su grupo (Sistema eléctrico, Niplería…).
           {/* El colaborador de Diseño pide solo con la nomenclatura de Almacén (lámina 4; la base lo exige). */}
-          {!paraLaOt && ' Si no está, pídelo como material nuevo: Almacén lo da de alta al revisarlo.'}
+          {paraLaOt ? ' Si no está en el catálogo, pídeselo a Requerimientos.' : ' Si no está, pídelo como material nuevo: Almacén lo da de alta al revisarlo.'}
         </p>
         {insumos.map((x, i) => {
           const material = porId.get(x.material_id)
@@ -517,6 +517,7 @@ function FormularioRequerimiento({
                       onChange={(v) => cambiar(x.clave, { material_id: v, unidad_medida_id: porId.get(v)?.unidad_id ?? '', soltado: '' })}
                       marcador={x.grupo ? 'Elige del grupo…' : 'Elige del catálogo de Almacén…'}
                       marcadorBusqueda="Nombre o código del material…"
+                      sinCoincidencias={paraLaOt ? 'Si no está en el catálogo, pídeselo a Requerimientos.' : undefined}
                       opciones={opciones.filter((o) => {
                         const m = porId.get(o.valor)
                         if (o.valor === x.material_id) return true
@@ -642,7 +643,11 @@ function FormularioRequerimiento({
           Agregar insumo
         </Boton>
         {materiales.length === 0 && (
-          <p className="text-sm text-texto-suave">El catálogo de Almacén está vacío: pide cada insumo como material nuevo.</p>
+          <p className="text-sm text-texto-suave">
+            {paraLaOt
+              ? 'El catálogo de Almacén está vacío: pide los insumos a Requerimientos.'
+              : 'El catálogo de Almacén está vacío: pide cada insumo como material nuevo.'}
+          </p>
         )}
       </fieldset>
 

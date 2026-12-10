@@ -93,7 +93,7 @@ select test.debe_fallar(
   'no lo deja en Diseño', 'Elige el área que necesita los insumos');
 select test.debe_fallar(
   $q$select public.completar_y_validar_pedido(current_setting('prueba.rq')::uuid, current_setting('prueba.mtz')::uuid, 'Material para la OT 9554-2026', null, null)$q$,
-  'no deja la justificación como la puso el sistema', 'lo puso el sistema');
+  'no deja la justificación como la puso el sistema', 'no basta');
 select test.debe_fallar(
   $q$select public.completar_y_validar_pedido(current_setting('prueba.rq')::uuid, current_setting('prueba.mtz')::uuid, 'Para el chasis de la OT 9554', current_date - 2, null)$q$,
   'ni una fecha pasada', 'anterior a hoy');

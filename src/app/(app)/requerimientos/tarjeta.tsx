@@ -320,7 +320,8 @@ export function TarjetaRequerimiento({
   const porValidar = valida && rq.estado === 'PEDIDO'
   // Su área no es de su tipo (Diseño en uno de operación): Requerimientos pone la que lo necesita al validarlo.
   const areaDelRq = areas.find((a) => a.id === rq.area_id)
-  const faltaSuArea = rq.estado === 'PEDIDO' && areaDelRq !== undefined && areaDelRq.requerimiento !== rq.tipo
+  // Como `validar_requerimiento`: le falta si su área no pide por su tipo (sin las áreas no se sabe).
+  const faltaSuArea = rq.estado === 'PEDIDO' && areas.length > 0 && areaDelRq?.requerimiento !== rq.tipo
   const sinSuArea = porValidar && faltaSuArea
   const estado = porValidar
     ? { etiqueta: 'Por validar', tono: 'aviso' as const, descripcion: 'Pedido de un área: valídalo para que pase a Almacén, corrígelo o recházalo.' }
@@ -368,14 +369,18 @@ export function TarjetaRequerimiento({
           </div>
           <p className="mt-1 text-sm text-texto">
             {rq.area}
-            {faltaSuArea && <span className="text-texto-suave"> (falta el área que lo necesita)</span>} ·{' '}
-            <Link
-              href={`${enlaceCodigo}${encodeURIComponent(rq.codigo_interno)}`}
-              title="Ver los requerimientos de este código interno"
-              className="inline-flex min-h-11 items-center font-mono font-medium text-acento hover:underline sm:min-h-0"
-            >
-              {rq.codigo_interno}
-            </Link>
+            {faltaSuArea && <span className="text-texto-suave"> (falta el área que lo necesita)</span>}{' '}
+            {/* El «·» va con el código: a 390 quedaba colgando al final del renglón. */}
+            <span className="whitespace-nowrap">
+              ·{' '}
+              <Link
+                href={`${enlaceCodigo}${encodeURIComponent(rq.codigo_interno)}`}
+                title="Ver los requerimientos de este código interno"
+                className="inline-flex min-h-11 items-center font-mono font-medium text-acento hover:underline sm:min-h-0"
+              >
+                {rq.codigo_interno}
+              </Link>
+            </span>
           </p>
           <p className="mt-1 text-sm break-words text-texto-suave">{rq.justificacion}</p>
           <p className="mt-0.5 text-xs text-texto-tenue">
