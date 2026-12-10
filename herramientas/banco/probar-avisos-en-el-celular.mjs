@@ -557,11 +557,23 @@ try {
   await seQuito.waitFor({ timeout: 15000 })
   ok(await seQuito.isVisible(), `Dice que se quitó: «${await seQuito.innerText()}».`)
   ok(await lista.getByText('Ya no te llegan a ningún aparato.').isVisible(), 'Y, quitado el último, la lista lo dice en vez de irse.')
+  ok((await p6.getByRole('link', { name: /^Tus celulares/ }).count()) === 0, 'Y arriba se va «Tus celulares (1)», sin repintar la página.')
   ok(await p6.evaluate(() => document.activeElement?.textContent === 'Dónde te llegan los avisos'), 'El cursor vuelve al título de la lista.')
   ok((await aparatosDe(yoAlmacen)).length === 0, '«Quitar» lo quita: al celular perdido ya no le llegan los avisos.')
   await p6.reload({ waitUntil: 'networkidle' })
   await conReact(p6)
   ok(!(await p6.locator('main [data-tus-aparatos]').isVisible().catch(() => false)), 'Sin aparatos, el monitor no muestra nada del celular.')
+  // Si la lista no se puede leer, lo dice: vacía, quien perdió el celular creería que ya no le llega nada.
+  await base.query('revoke select on public.aparatos_de_avisos from authenticated')
+  try {
+    await p6.reload({ waitUntil: 'networkidle' })
+    await conReact(p6)
+    const sinLista = p6.locator('main [data-sin-lista-de-aparatos]')
+    ok(await sinLista.isVisible(), `Si no se puede leer la lista, lo dice: «${await sinLista.innerText().catch(() => '')}».`)
+    ok((await p6.locator('main').getByRole('listitem').count()) > 0 || (await p6.locator('main h1').innerText()) === 'Avisos', 'Y /avisos sigue en pie.')
+  } finally {
+    await base.query('grant select on public.aparatos_de_avisos to authenticated')
+  }
   ok(e6.length === 0, `Sin errores de consola en el monitor (${e6.join(' | ') || 'ninguno'}).`)
   await ctx5.close()
   await ctx1.close()
@@ -570,6 +582,7 @@ try {
   console.error(e)
 } finally {
   await base.query(`delete from public.aparatos_de_avisos where endpoint like 'https://${SERVICIO}/%'`).catch(() => {})
+  await base.query('grant select on public.aparatos_de_avisos to authenticated').catch(() => {})
   await base.query('drop schema if exists net cascade; drop schema if exists vault cascade').catch(() => {})
   await base.end()
   await navegador?.close()

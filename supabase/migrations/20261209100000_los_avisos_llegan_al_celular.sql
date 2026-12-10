@@ -72,6 +72,12 @@ create table if not exists public.aparatos_de_avisos (
   actualizado_en   timestamptz not null default now()
 );
 
+-- Una base que ya tenía la tabla de una versión anterior de esta migración
+-- (las de prueba) no recibe la columna por el `create table if not exists`, y
+-- `guardar_aparato_de_avisos` la nombra: sin esto, «Activar» caería.
+alter table public.aparatos_de_avisos
+  add column if not exists activado_en timestamptz not null default now();
+
 comment on table public.aparatos_de_avisos is
   'Los celulares y computadoras donde cada persona activó los avisos. Los escriben las funciones de la migración 20261209100000 y la función avisos-al-celular.';
 

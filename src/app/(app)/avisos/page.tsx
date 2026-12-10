@@ -2,9 +2,8 @@ import { cookies } from 'next/headers'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { AvisoTope } from '@/components/estructura/paginacion'
-import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { AvisosEnElCelular, TusAparatos } from '@/components/estructura/avisos-en-el-celular'
+import { AvisosEnElCelular, EnlaceATusAparatos, TusAparatos } from '@/components/estructura/avisos-en-el-celular'
 import { avisosSinLeer, misAparatosDeAvisos, misNotificaciones } from '@/lib/datos/notificaciones'
 import { GALLETA_DEL_APARATO, leerLaGalleta } from '@/lib/dominio/avisos-celular'
 import { exigirSesion } from '@/lib/sesion'
@@ -46,11 +45,7 @@ export default async function PaginaAvisos({ searchParams }: PageProps<'/avisos'
         acciones={
           // La lista de celulares va al pie, debajo de hasta doscientos avisos:
           // sin esto, quien perdió el celular no sabe que está ahí.
-          aparatos.length > 0 ? (
-            <EnlaceBoton href="#tus-aparatos" variante="contorno" tamano="sm">
-              Tus celulares ({aparatos.length})
-            </EnlaceBoton>
-          ) : undefined
+          aparatos?.length ? <EnlaceATusAparatos ids={aparatos.map((ap) => ap.id)} /> : undefined
         }
       />
 
@@ -65,12 +60,19 @@ export default async function PaginaAvisos({ searchParams }: PageProps<'/avisos'
 
         {/* Al pie, para consultar: se activa una vez. En el teléfono, activar en
             este; en el monitor, solo la lista, para quitar el celular perdido. */}
-        <Tarjeta className={aparatos.length ? undefined : 'lg:hidden'}>
+        <Tarjeta className={aparatos?.length !== 0 ? undefined : 'lg:hidden'}>
           <TarjetaCuerpo className="space-y-4">
             <div className="lg:hidden">
               <AvisosEnElCelular usuario={perfil.id} titulo />
             </div>
-            {aparatos.length > 0 && <TusAparatos aparatos={aparatos} />}
+            {aparatos === null ? (
+              // Sin la lista, quien perdió el celular no sabría que todavía le llegan ahí.
+              <p role="alert" className="rounded-xl bg-peligro-suave p-3 text-xs text-peligro" data-sin-lista-de-aparatos>
+                No se pudo leer la lista de tus celulares. Vuelve a cargar la pantalla para ver dónde te llegan los avisos.
+              </p>
+            ) : (
+              aparatos.length > 0 && <TusAparatos aparatos={aparatos} />
+            )}
           </TarjetaCuerpo>
         </Tarjeta>
       </div>

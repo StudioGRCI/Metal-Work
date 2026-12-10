@@ -14,6 +14,7 @@ import {
   soltarAparatoDeAvisos,
 } from '@/app/(app)/acciones-avisos'
 import { Boton } from '@/components/ui/boton'
+import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import type { ResultadoAccion } from '@/lib/acciones'
 import type { AparatoDeAvisos } from '@/lib/datos/notificaciones'
 import {
@@ -24,9 +25,11 @@ import {
   nombreDelAparato,
   valorDeLaGalleta,
 } from '@/lib/dominio/avisos-celular'
+import { anotarLeidoAqui } from '@/components/estructura/use-avisos'
 import {
   anotarQueHuboUnDespliegue,
   anotarQuePidioIr,
+  esDeLaVersionAnterior,
   laCompilacionDeLaPestana,
   laPestanaEsDeOtraCuenta,
   navegarSiEsDeLaPestana,
@@ -35,6 +38,7 @@ import {
 } from '@/lib/envio'
 import { destinoAviso } from '@/lib/dominio/destino-aviso'
 import { fechaHora } from '@/lib/format'
+import { hayVentanaAbierta } from '@/lib/ventanas-abiertas'
 
 /**
  * Los avisos en el celular (migración 20261209100000): activarlos en este
@@ -409,6 +413,35 @@ export function AvisosEnElCelular({ usuario, titulo = false }: { usuario: string
 
 // --------------------------------------------- tus aparatos, en /avisos
 /**
+ * Los quitados desde esta pestaña, para la lista y para «Tus celulares (N)»
+ * del encabezado, que se pinta en el servidor y no se repinta al quitar.
+ */
+let quitadosAqui: ReadonlySet<string> = new Set()
+const oyentesDeQuitados = new Set<() => void>()
+function anotarQuitado(id: string) {
+  quitadosAqui = new Set([...quitadosAqui, id])
+  for (const avisar of oyentesDeQuitados) avisar()
+}
+function suscribirseAQuitados(avisar: () => void) {
+  oyentesDeQuitados.add(avisar)
+  return () => void oyentesDeQuitados.delete(avisar)
+}
+const NINGUNO_QUITADO: ReadonlySet<string> = new Set()
+const useQuitados = () => useSyncExternalStore(suscribirseAQuitados, () => quitadosAqui, () => NINGUNO_QUITADO)
+
+/** «Tus celulares (N)», arriba de /avisos: baja con cada uno que se quita y se va con el último. */
+export function EnlaceATusAparatos({ ids }: { ids: string[] }) {
+  const quitados = useQuitados()
+  const quedan = ids.filter((id) => !quitados.has(id)).length
+  if (quedan === 0) return null
+  return (
+    <EnlaceBoton href="#tus-aparatos" variante="contorno" tamano="sm">
+      Tus celulares ({quedan})
+    </EnlaceBoton>
+  )
+}
+
+/**
  * Los aparatos donde la persona activó los avisos, con «Quitar»: el celular
  * perdido o el que ya no usa se quita desde cualquier otro, también desde la
  * computadora. Dice cuál es este, cuándo se activó cada uno, cuándo salió el
@@ -422,7 +455,7 @@ export function TusAparatos({ aparatos }: { aparatos: AparatoDeAvisos[] }) {
   const [quitando, setQuitando] = useState<string | null>(null)
   // El que se está quitando, para el `alTerminar`: el estado de la pintada del toque no lo tiene todavía.
   const quitandoAhora = useRef<string | null>(null)
-  const [quitados, setQuitados] = useState<ReadonlySet<string>>(new Set())
+  const quitados = useQuitados()
   const [quitado, setQuitado] = useState<string | null>(null)
   const titulo = useRef<HTMLHeadingElement>(null)
   const quitar = useAccion<null>(
@@ -433,12 +466,13 @@ export function TusAparatos({ aparatos }: { aparatos: AparatoDeAvisos[] }) {
     () => {
       const id = quitandoAhora.current
       const fue = aparatos.find((ap) => ap.id === id)
-      if (id) setQuitados((antes) => new Set([...antes, id]))
+      if (id) anotarQuitado(id)
       setQuitando(null)
       setQuitado(`Se quitó ${fue?.aparato ?? 'el aparato'}${fue?.este ? ' (este celular)' : ''}: ya no le llegan tus avisos.`)
       titulo.current?.focus()
-      // Si era este, el bloque vuelve a leer cómo está.
-      if (fue?.este) volverALeer()
+      // El bloque de activar vuelve a leer cómo está: «Este celular» sale de la
+      // galleta, y sin ella no se sabría que el quitado era este.
+      volverALeer()
     },
     { refrescar: false, siSeVa: null },
   )
@@ -599,14 +633,26 @@ export function AbrirAvisoDelCelular({ usuario }: { usuario: string }) {
     const m = evento.data
     if (m?.tipo !== 'metal-work:abrir-aviso' || typeof m.id !== 'string') return
     evento.ports[0]?.postMessage('abierto')
+    // Con una ventana abierta no se va a ningún lado: `partida()` la tomaría
+    // por la del envío y la ida se llevaría lo escrito. El aviso queda en la
+    // campana. Con la pestaña de otra cuenta tampoco: está la traba encima.
+    if (hayVentanaAbierta() || laPestanaEsDeOtraCuenta()) return
     anotarQuePidioIr()
     const desde = partida()
     if (m.usuario !== usuario) {
       navegarSiEsDeLaPestana(router, '/avisos', desde)
       return
     }
-    const leido = await marcarAvisoLeido(m.id, laCompilacionDeLaPestana()).catch(() => null)
-    if (leido?.ok && leido.datos?.otroDespliegue) anotarQueHuboUnDespliegue()
+    try {
+      const leido = await marcarAvisoLeido(m.id, laCompilacionDeLaPestana())
+      if (leido.ok && leido.datos?.otroDespliegue) {
+        anotarQueHuboUnDespliegue()
+        anotarLeidoAqui(m.id)
+      }
+    } catch (e) {
+      // Desde una pestaña de antes del último despliegue la anota como vieja; lo demás no detiene la ida.
+      esDeLaVersionAnterior(e)
+    }
     navegarSiEsDeLaPestana(router, destinoAviso(m.ruta ?? null, m.origen ?? null) ?? '/avisos', desde)
   })
   useEffect(() => {

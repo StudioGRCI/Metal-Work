@@ -106,12 +106,16 @@ reset role;
 -- todos llevan el mismo now(): se le pone la fecha a mano). Los otros recibieron
 -- un aviso hace poco y el iPhone hoy: lo que cuenta es cuándo se activaron, no
 -- el último envío, que también mueve `actualizado_en`.
-update public.aparatos_de_avisos set activado_en = now() - interval '30 days'
+-- Sin disparadores, para que `actualizado_en` quede como se escribe: el del
+-- iPhone, el más nuevo. Con el orden viejo (por `actualizado_en`) se iría otro.
+set local session_replication_role = replica;
+update public.aparatos_de_avisos set activado_en = now() - interval '30 days',
+       ultimo_intento_en = now(), ultimo_envio_en = now(), actualizado_en = now()
  where endpoint = 'https://web.push.apple.com/QGx1';
-update public.aparatos_de_avisos set activado_en = now() - interval '10 days', ultimo_envio_en = now() - interval '1 day'
+update public.aparatos_de_avisos set activado_en = now() - interval '10 days',
+       ultimo_envio_en = now() - interval '1 day', actualizado_en = now() - interval '1 day'
  where endpoint <> 'https://web.push.apple.com/QGx1' and usuario_id = :'alm_id';
-update public.aparatos_de_avisos set ultimo_intento_en = now(), ultimo_envio_en = now()
- where endpoint = 'https://web.push.apple.com/QGx1';
+set local session_replication_role = origin;
 select test.como_usuario(:'alm_id');
 set local role authenticated;
 do $$

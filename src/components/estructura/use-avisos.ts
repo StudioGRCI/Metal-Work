@@ -18,6 +18,13 @@ const NINGUNO: LeidosAqui = { todos: false, ids: new Set() }
 let leidosAqui = NINGUNO
 const oyentes = new Set<() => void>()
 
+/**
+ * El aviso que se abrió tocándolo en el celular desde una pestaña de otro
+ * despliegue (`AbrirAvisoDelCelular`): se pinta leído aquí, como desde la
+ * campana. Es uno que acaba de llegar, así que se cuenta sin leer.
+ */
+export const anotarLeidoAqui = (id: string) => leerAqui(id)
+
 function leerAqui(id: string | null) {
   leidosAqui = id === null ? { ...leidosAqui, todos: true } : { ...leidosAqui, ids: new Set([...leidosAqui.ids, id]) }
   for (const avisar of oyentes) avisar()

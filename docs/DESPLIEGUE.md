@@ -180,34 +180,53 @@ ningún chat ni documento (lo pidió StudioGRCI el 2026-12-09).
    otro par (`npx web-push generate-vapid-keys`), y entonces se cambia también la
    pública del código: si no coinciden, la prueba dice «rechazó las claves del
    sistema (403)».
-2. **La clave entre la base y la función.** Se genera una al azar
-   (`openssl rand -base64 32`, a una variable, sin mostrarla) y se guarda en los
-   dos lados: en **Edge Functions → Secrets** como `AVISOS_SECRETO`, y en el Vault
-   como `avisos_celular_secreto`.
-3. **La función**, sin verificación de JWT porque la llama la base con su propia
-   clave (`supabase/config.toml` ya lo dice, y la bandera lo repite):
-   `supabase functions deploy avisos-al-celular --no-verify-jwt`.
-4. **El Vault**, adónde llamar:
+2. **La clave entre la base y la función, la función y el Vault**, en una sola
+   terminal: la clave nace en una variable, va a los dos lados sin salir en
+   pantalla y se borra al final. Lo corre quien despliega, después de aplicar
+   la migración (el Vault y pg_net ya están en Supabase). `REF` es el id del
+   proyecto y `SUPABASE_ACCESS_TOKEN`, el token personal de la cuenta de
+   Supabase, que ya está en el entorno de quien despliega.
 
-   ```sql
-   select vault.create_secret('https://<proyecto>.supabase.co/functions/v1/avisos-al-celular', 'avisos_celular_url');
-   select vault.create_secret('<la clave del paso 2>', 'avisos_celular_secreto');
+   ```bash
+   REF=<id del proyecto>
+   CLAVE=$(openssl rand -base64 32)   # solo letras, números, + / =: entra tal cual entre comillas simples
+   supabase secrets set --project-ref "$REF" AVISOS_SECRETO="$CLAVE"
+   supabase functions deploy avisos-al-celular --project-ref "$REF" --no-verify-jwt
+   printf '{"query":"select vault.create_secret(%s, %s); select vault.create_secret(%s, %s);"}' \
+     "'$CLAVE'" "'avisos_celular_secreto'" \
+     "'https://$REF.supabase.co/functions/v1/avisos-al-celular'" "'avisos_celular_url'" |
+     curl -sS -o /dev/null -w '%{http_code}\n' -X POST \
+       "https://api.supabase.com/v1/projects/$REF/database/query" \
+       -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' \
+       --data-binary @-
+   unset CLAVE
    ```
 
-5. **Comprobar** con «Enviarme uno de prueba» en el menú «Más» del celular:
+   La función va sin verificación de JWT porque la llama la base con su propia
+   clave (`supabase/config.toml` ya lo dice, y la bandera lo repite). Si el
+   Vault ya tenía esos nombres (un segundo despliegue), `create_secret` los
+   rechaza: se cambian con `vault.update_secret(id, …)`, buscando el `id` en
+   `vault.secrets` por su `name`, con la misma receta.
+3. **Comprobar en la base**, sin ver la clave:
+   `select name from vault.secrets where name like 'avisos_celular_%'` da las dos,
+   y `select public.envio_al_celular_configurado()` da `true`.
+4. **Comprobar** con «Enviarme uno de prueba» en el menú «Más» del celular:
    - «Salió a tu celular»: listo.
    - «El aviso de prueba no salió. …»: lo dice el servicio de avisos (las claves
      VAPID, el celular).
-   - «…todavía no está configurado…»: falta el paso 4, o pg_net.
+   - «…todavía no está configurado…»: falta el Vault del paso 2, o pg_net.
    - «…a los 20 segundos todavía no se sabe si salió…»: la base llamó a la
      función y la función no anotó nada. Casi siempre es la clave del paso 2
      distinta en los dos lados (la función contesta 401), la función sin
      desplegar o con JWT, o la URL del Vault mal escrita. La respuesta de cada
      llamada queda en `net._http_response` (`status_code`, `content`).
+5. **Avisar a la gente** que active los avisos en su celular desde «Más».
 
 Solo se manda a los servicios de avisos de Google, Apple, Mozilla y Microsoft
 (`es_servicio_de_avisos` en la base y la misma lista en la función). Si se cambia
 el par VAPID, cada persona tiene que volver a activar los avisos en su celular.
+
+---
 
 ## 7. Dar de alta al resto del equipo
 

@@ -67,10 +67,11 @@ export type AparatoDeAvisos = {
  * propios: la política de la tabla. La dirección se lee solo para reconocer
  * este aparato y no sale al navegador, ni las claves.
  *
- * Si la lectura falla, la lista sale vacía y la página de avisos sigue: el
- * celular es un extra, la campana es lo que manda.
+ * Si la lectura falla devuelve `null`, no una lista vacía: la página de
+ * avisos sigue, pero dice que no se pudo leer. Vacía, quien perdió el celular
+ * creería que ya no le llega nada.
  */
-export async function misAparatosDeAvisos(direccionDeEste: string | null): Promise<AparatoDeAvisos[]> {
+export async function misAparatosDeAvisos(direccionDeEste: string | null): Promise<AparatoDeAvisos[] | null> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('aparatos_de_avisos')
@@ -78,7 +79,7 @@ export async function misAparatosDeAvisos(direccionDeEste: string | null): Promi
     .order('activado_en', { ascending: true })
   if (error) {
     console.error(`No se pudieron leer los aparatos de avisos: ${error.message}`)
-    return []
+    return null
   }
   return (data ?? []).map(({ endpoint, ...fila }) => ({ ...fila, este: endpoint === direccionDeEste }))
 }
