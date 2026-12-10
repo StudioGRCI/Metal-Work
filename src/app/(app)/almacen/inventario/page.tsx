@@ -207,7 +207,9 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
                 clave={`inventario:${perfil.id}:busqueda`}
                 materiales={buscados.slice(0, TOPE_DE_BUSQUEDA).map((m) => ({
                   ...aFila(m),
-                  ...(m.familiaId && ajusta ? { ir: { href: `${RUTA}?familia=${m.familiaId}&q=${encodeURIComponent(m.codigo)}`, texto: `Ajustar en ${m.familia}` } } : {}),
+                  ...(m.familiaId
+                    ? { ir: { href: `${RUTA}?familia=${m.familiaId}&q=${encodeURIComponent(m.codigo)}`, texto: `${ajusta ? 'Ajustar' : 'Ver'} en ${m.familia}` } }
+                    : {}),
                   subfamilia: m.subfamilia ? `${m.familia} › ${m.subfamilia}` : m.familia,
                 }))}
                 ajusta={false}

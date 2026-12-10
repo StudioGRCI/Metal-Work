@@ -236,11 +236,12 @@ declare
   v_fuente text;
 begin
   select prosrc into v_fuente from pg_proc where oid = to_regprocedure('public.validar_fecha_planilla_almacen(uuid, timestamptz)');
-  -- La de la migración 20261001200000, la del primer borrador de esta (solo en
-  -- las bases de prueba) o, al volver a correr, esta misma; si no es ninguna,
-  -- alguien la cambió a mano y no se pisa.
-  if md5(replace(v_fuente, E'\r', '')) not in ('2a655de3b5d006d5c71eaa108619db41', 'dd2d6acae5041f566d9d1b314c706b37')
-     and position('metalwork: la planilla se traba con un conteo o una corrección' in coalesce(v_fuente, '')) = 0 then
+  -- La de la migración 20261001200000 (2a655de3…), las de dos borradores de
+  -- esta que solo llegaron a las bases de prueba (dd2d6aca…, e040fe8f…) o, al
+  -- volver a correr, esta misma (efe0a2e4…); si no es ninguna, alguien la
+  -- cambió a mano y no se pisa.
+  if md5(replace(v_fuente, E'\r', '')) not in ('2a655de3b5d006d5c71eaa108619db41', 'dd2d6acae5041f566d9d1b314c706b37',
+                                                'e040fe8f73d65d5bdef234196beb3cad', 'efe0a2e46247a4be6ed3dacfd7c0bc34') then
     raise exception 'La función validar_fecha_planilla_almacen no es la que conoce el repositorio (huella %): no se reemplaza. Avisa antes de seguir.',
       md5(replace(v_fuente, E'\r', ''));
   end if;
@@ -250,7 +251,6 @@ create or replace function public.validar_fecha_planilla_almacen(p_material uuid
 returns void language plpgsql stable set search_path = 'public' as $$
 declare v_conteo timestamptz;
 begin
-  -- metalwork: la planilla se traba con un conteo o una corrección (migración 20261210300000).
   if p_fecha is null or p_fecha > now() + interval '5 minutes' then
     raise exception 'La fecha del movimiento no puede ser posterior a hoy.';
   end if;

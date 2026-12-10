@@ -192,6 +192,7 @@ select test.afirmar(
 -- La planilla sin internet se traba con un conteo o una corrección, no con
 -- «Llegó material»: por la función de la planilla, con la cuenta de Almacén.
 select test.como_usuario(current_setting('prueba.almacenero')::uuid);
+set local role authenticated;
 select test.afirmar(
   public.registrar_ajustes_de_inventario(gen_random_uuid(), 'LLEGO', null,
     jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'material', current_setting('prueba.m5'), 'saldo_visto', 0, 'cantidad', 3))) = 1,
