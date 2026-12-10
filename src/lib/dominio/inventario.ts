@@ -18,6 +18,8 @@ export const VER_INVENTARIO = {
   minimo: { etiqueta: 'Bajo el mínimo', cumple: (m: MaterialDelInventario) => bajoElMinimo(m) },
   'sin-saldo': { etiqueta: 'Sin saldo', cumple: (m: MaterialDelInventario) => m.existencia <= 0 },
   'sin-subfamilia': { etiqueta: 'Sin subfamilia', cumple: (m: MaterialDelInventario) => m.subfamiliaId === null },
+  // Para que Almacén encuentre a cuáles les falta (migración 20261210400000).
+  'sin-foto': { etiqueta: 'Sin foto', cumple: (m: MaterialDelInventario) => m.foto === null },
 } as const
 export type VerInventario = keyof typeof VER_INVENTARIO
 export const esVerInventario = (v: unknown): v is VerInventario => typeof v === 'string' && v in VER_INVENTARIO

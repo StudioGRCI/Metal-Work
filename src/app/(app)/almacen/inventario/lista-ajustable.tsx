@@ -17,6 +17,7 @@ import { cantidad } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { clasificarMaterial, guardarAjustes } from './acciones'
+import { FotoDelMaterial, type FotoDeLaFila } from './foto-del-material'
 
 /** Lo que la lista necesita de cada material: la pantalla ya lo filtró y lo ordenó. */
 export type FilaDelInventario = {
@@ -34,6 +35,8 @@ export type FilaDelInventario = {
   stockMinimo: number | null
   enCamino: number
   enCaminoOcs: string | null
+  /** Su foto vigente, o null si no tiene. */
+  foto: FotoDeLaFila | null
   /** En la búsqueda de todas las familias: el enlace a la suya, donde se ajusta. */
   ir?: { href: string; texto: string }
 }
@@ -142,6 +145,7 @@ export function ListaAjustable({
   clasifica,
   subfamilias,
   vacio,
+  fotos,
 }: {
   /** Dónde se guarda lo escrito en la pestaña: la cuenta y la familia. */
   clave: string
@@ -154,8 +158,17 @@ export function ListaAjustable({
   /** Las de la familia elegida, para clasificar. */
   subfamilias: { id: string; nombre: string }[]
   vacio: { titulo: string; descripcion: string }
+  /**
+   * El cuadro de la foto al lado de cada material: `pone` si es Almacén
+   * (`almacen.recibir`), con su cuenta para la carpeta de la subida. Sin
+   * foto en la lista y sin poder poner, no se pinta el cuadro.
+   */
+  fotos: { pone: boolean; cuentaId: string }
 }) {
   const router = useRouter()
+  const conCuadro = fotos.pone || materiales.some((m) => m.foto)
+  // Lo que se guardó de una foto, para el lector: una región para toda la lista.
+  const [dichoDeFoto, setDichoDeFoto] = useState('')
   const guardado = useSyncExternalStore(suscribir, () => leerGuardado(clave), () => '{}')
   const editados = useMemo(() => aEditados(guardado), [guardado])
   const setEditados = useCallback(
@@ -290,6 +303,10 @@ export function ListaAjustable({
 
   return (
     <div className="space-y-3">
+      {/* Siempre montada: la que nace con su texto no se anuncia. */}
+      <p role="status" className="sr-only" data-dicho-de-foto="">
+        {dichoDeFoto}
+      </p>
       <Tabla apilada>
         <TablaCabecera>
           <tr>
@@ -313,6 +330,11 @@ export function ListaAjustable({
               return (
                 <TR key={m.id} data-material={m.codigo} data-cambiado={cambio !== 0 ? '' : undefined} className={cn(cambio !== 0 && 'bg-acento-suave/40')}>
                   <TD className="align-top">
+                    <div className="flex items-start gap-3">
+                    {conCuadro && (
+                      <FotoDelMaterial material={m.id} descripcion={m.descripcion} codigo={m.codigo} foto={m.foto} pone={fotos.pone} cuentaId={fotos.cuentaId} alDecir={setDichoDeFoto} />
+                    )}
+                    <div className="min-w-0 flex-1">
                     <p className="font-medium text-texto">{m.descripcion}</p>
                     <p className="text-xs text-texto-suave">
                       <span className="tabular">{m.codigo}</span>
@@ -330,6 +352,8 @@ export function ListaAjustable({
                       </p>
                     )}
                     {clasifica && subfamilias.length > 0 && <Clasificar key={m.subfamiliaId ?? 'sin'} material={m} subfamilias={subfamilias} />}
+                    </div>
+                    </div>
                   </TD>
                   {/* Con mandos, en el teléfono el saldo es el del campo: la celda aparte duplicaba el número y alargaba cada ficha. */}
                   <TD data-rotulo="En almacén" className={cn('align-top md:text-right', ajusta && 'hidden md:table-cell')}>
