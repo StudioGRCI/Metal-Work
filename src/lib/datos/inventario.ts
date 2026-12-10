@@ -3,7 +3,7 @@ import 'server-only'
 import { reposicionDeStock } from '@/lib/datos/reposicion'
 import { stockEnAlmacen, type StockDeCodigo } from '@/lib/datos/stock-almacen'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
-import { type Almacen, esAlmacen } from '@/lib/dominio/almacen'
+import { type Almacen, BUCKET_FOTOS_MATERIALES, esAlmacen } from '@/lib/dominio/almacen'
 import { elegirDelInventario, type InventarioDeUnaFamilia } from '@/lib/dominio/inventario'
 import { sumarDias } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
@@ -34,6 +34,8 @@ export type MaterialDelInventario = {
   /** Lo de una compra aprobada que todavía no entra al kardex. */
   enCamino: number
   enCaminoOcs: string | null
+  /** La ruta de su foto vigente en `fotos-materiales`, o null si no tiene. */
+  foto: string | null
 }
 
 /**
@@ -47,7 +49,7 @@ export async function inventarioPorFamilia({ conEnCamino = true }: { conEnCamino
   sinEnCamino: boolean
 }> {
   const supabase = await createClient()
-  const [catalogo, stock, reposicion] = await Promise.all([
+  const [catalogo, stock, reposicion, fotos] = await Promise.all([
     todasLasFilas(
       () =>
         supabase
@@ -66,6 +68,7 @@ export async function inventarioPorFamilia({ conEnCamino = true }: { conEnCamino
           () => null,
         )
       : Promise.resolve([]),
+    fotosVigentes(),
   ])
   if (catalogo.error) throw new Error(`No se pudo leer el catálogo de materiales: ${catalogo.error.message}`)
   const porMaterial = new Map(stock.map((s) => [s.material_id, s]))
@@ -91,10 +94,47 @@ export async function inventarioPorFamilia({ conEnCamino = true }: { conEnCamino
         stockMinimo: m.stock_minimo == null ? null : Number(m.stock_minimo),
         enCamino: r?.en_camino ?? 0,
         enCaminoOcs: r?.en_camino_ocs ?? null,
+        foto: fotos.get(m.id) ?? null,
       }
     })
     .sort((a, b) => a.descripcion.localeCompare(b.descripcion, 'es'))
   return { materiales, sinEnCamino: reposicion === null }
+}
+
+/**
+ * La foto vigente de cada material (migración 20261210400000), por material.
+ * Si no se puede leer, la lista sale igual, sin fotos: el porqué queda en el
+ * registro del servidor.
+ */
+async function fotosVigentes(): Promise<Map<string, string>> {
+  const supabase = await createClient()
+  const { data, error } = await todasLasFilas(
+    () => supabase.from('material_fotos').select('id, material_id, ruta').is('quitada_en', null),
+    ['id'],
+  )
+  if (error) {
+    console.error(`No se pudieron leer las fotos de los materiales: ${error.message}`)
+    return new Map()
+  }
+  return new Map(data.map((f) => [f.material_id, f.ruta]))
+}
+
+/**
+ * Los enlaces firmados de las fotos que se van a pintar, por ruta. Vencen en
+ * una hora. Si no se pueden firmar, la fila dice que tiene foto y que no se
+ * pudo abrir, en vez de no pintar nada.
+ */
+export async function enlacesDeFotos(rutas: string[]): Promise<Record<string, string>> {
+  const enlaces: Record<string, string> = {}
+  if (rutas.length === 0) return enlaces
+  const supabase = await createClient()
+  const { data, error } = await supabase.storage.from(BUCKET_FOTOS_MATERIALES).createSignedUrls(rutas, 3600)
+  if (error || !data) {
+    console.error(`No se pudieron firmar las fotos de los materiales: ${error?.message ?? 'sin respuesta'}`)
+    return enlaces
+  }
+  for (const item of data) if (item.path && item.signedUrl) enlaces[item.path] = item.signedUrl
+  return enlaces
 }
 
 /** Las subfamilias de cada familia, para clasificar lo que entró sin ella. */

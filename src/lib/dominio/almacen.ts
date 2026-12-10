@@ -124,3 +124,7 @@ export function topeDeCantidad(n: number) {
 
 /** Cuántos cambios guarda a la vez el inventario por familia: el mismo tope de `registrar_ajustes_de_inventario` (migración 20261210300000). */
 export const TOPE_DE_UN_GUARDADO = 200
+
+/** Las fotos de los materiales (migración 20261210400000): privadas, ya achicadas en el teléfono. */
+export const BUCKET_FOTOS_MATERIALES = 'fotos-materiales'
+export const MAXIMO_MB_FOTO_MATERIAL = 5

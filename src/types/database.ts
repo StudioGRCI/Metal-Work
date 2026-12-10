@@ -5129,6 +5129,70 @@ export type Database = {
           }
         ]
       }
+      material_fotos: {
+        Row: {
+          id: string
+          material_id: string
+          ruta: string
+          mime_type: string
+          tamano_bytes: number
+          subida_por: string | null
+          subida_en: string
+          quitada_por: string | null
+          quitada_en: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          material_id: string
+          ruta: string
+          mime_type: string
+          tamano_bytes: number
+          subida_por?: string | null
+          subida_en?: string
+          quitada_por?: string | null
+          quitada_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          material_id?: string
+          ruta?: string
+          mime_type?: string
+          tamano_bytes?: number
+          subida_por?: string | null
+          subida_en?: string
+          quitada_por?: string | null
+          quitada_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "material_fotos_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: true
+            referencedRelation: "materiales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "material_fotos_quitada_por_fkey"
+            columns: ["quitada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "material_fotos_subida_por_fkey"
+            columns: ["subida_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       materiales: {
         Row: {
           id: string
@@ -15155,6 +15219,21 @@ export type Database = {
         }
         Returns: string
       }
+      almacen_poner_foto_material: {
+        Args: {
+          p_material: string | null
+          p_ruta: string | null
+          p_antes: string | null
+        }
+        Returns: string
+      }
+      almacen_quitar_foto_material: {
+        Args: {
+          p_material: string | null
+          p_ruta: string | null
+        }
+        Returns: string
+      }
       almacen_revisar_material: {
         Args: {
           p_id: string | null
@@ -18898,6 +18977,12 @@ export type Database = {
           p_a: string | null
         }
         Returns: null
+      }
+      foto_de_material_anotada: {
+        Args: {
+          p_ruta: string | null
+        }
+        Returns: boolean
       }
       foto_de_recojo_anotada: {
         Args: {

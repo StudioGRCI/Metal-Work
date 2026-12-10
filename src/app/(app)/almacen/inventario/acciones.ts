@@ -133,3 +133,57 @@ export async function crearSubfamilia(_previo: unknown, formulario: FormData): P
   revalidatePath('/almacen/stock')
   return { ok: true, mensaje: `Subfamilia ${v.data.nombre.toUpperCase()} creada: ya puedes clasificar en ella.` }
 }
+
+const esquemaDeLaFoto = z.object({
+  material: z.guid({ message: 'Recarga la lista: el material ya no está como se ve.' }),
+  // La foto ya subida a `fotos-materiales`: «{cuenta}/{material}/{foto}.jpg».
+  foto: z.string().min(1, 'Elige la foto.').max(300, 'Vuelve a elegir la foto.'),
+  // La que la pantalla mostraba: si la vigente es otra, la base no la pisa.
+  antes: z.string().max(300).transform((t) => t || null),
+})
+
+/**
+ * Pone o cambia la foto de un material (migración 20261210400000). Mismo
+ * permiso que `almacen_poner_foto_material`: `almacen.recibir`. La anterior
+ * queda como registro. El mismo envío otra vez lo reconoce la base.
+ */
+export async function ponerFotoMaterial(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'almacen.recibir')) return { ok: false, error: 'No tienes permiso para poner fotos a los materiales.' }
+
+  const v = esquemaDeLaFoto.safeParse({ material: dato(formulario, 'material'), foto: dato(formulario, 'foto'), antes: dato(formulario, 'antes') })
+  if (!v.success) return { ok: false, error: v.error.issues[0]?.message ?? 'Vuelve a elegir la foto.' }
+
+  const db = await createClient()
+  const { data, error } = await db.rpc('almacen_poner_foto_material', { p_material: v.data.material, p_ruta: v.data.foto, p_antes: v.data.antes })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== v.data.material) return { ok: false, error: NO_TOCO_NADA }
+
+  revalidatePath('/almacen/inventario')
+  return { ok: true, mensaje: v.data.antes ? 'Foto cambiada.' : 'Foto guardada.' }
+}
+
+/**
+ * Quita la foto que la pantalla mostraba (`almacen.recibir`, como
+ * `almacen_quitar_foto_material`). Queda como registro: no se borra.
+ */
+export async function quitarFotoMaterial(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'almacen.recibir')) return { ok: false, error: 'No tienes permiso para quitar fotos de los materiales.' }
+
+  const v = z
+    .object({
+      material: z.guid({ message: 'Recarga la lista: el material ya no está como se ve.' }),
+      foto: z.string().min(1, 'Recarga la lista.').max(300, 'Recarga la lista.'),
+    })
+    .safeParse({ material: dato(formulario, 'material'), foto: dato(formulario, 'foto') })
+  if (!v.success) return { ok: false, error: v.error.issues[0]?.message ?? 'Recarga la lista.' }
+
+  const db = await createClient()
+  const { data, error } = await db.rpc('almacen_quitar_foto_material', { p_material: v.data.material, p_ruta: v.data.foto })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== v.data.material) return { ok: false, error: NO_TOCO_NADA }
+
+  revalidatePath('/almacen/inventario')
+  return { ok: true, mensaje: 'Foto quitada.' }
+}

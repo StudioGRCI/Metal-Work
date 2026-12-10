@@ -14,6 +14,7 @@ import {
   cambiosDeInventario,
   familiasDelCatalogo,
   filtrosDeInventario,
+  enlacesDeFotos,
   inventarioPorFamilia,
   subfamiliasDelAlmacen,
   type CambioDeInventario,
@@ -152,6 +153,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
 
   // Sin familia: las tarjetas de cada una, por almacén, o lo buscado en todas.
   if (elegido.familia === null) {
+    const enlaces = q ? await enlacesDeFotos(fotosDe(buscados.slice(0, TOPE_DE_BUSQUEDA))) : {}
     const grupos = [...ORDEN_ALMACENES, POR_CLASIFICAR as typeof POR_CLASIFICAR]
       .map((a) => ({
         almacen: a,
@@ -191,7 +193,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
               <ListaAjustable
                 clave={`inventario:${perfil.id}:busqueda`}
                 materiales={buscados.slice(0, TOPE_DE_BUSQUEDA).map((m) => ({
-                  ...aFila(m),
+                  ...aFila(m, enlaces),
                   ...(m.familiaId
                     ? { ir: { href: `${RUTA}?familia=${m.familiaId}&q=${encodeURIComponent(m.codigo)}`, texto: `${ajusta ? 'Ajustar' : 'Ver'} en ${m.familia}` } }
                     : {}),
@@ -200,6 +202,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
                 ajusta={false}
                 clasifica={false}
                 subfamilias={[]}
+                fotos={{ pone: clasifica, cuentaId: perfil.id }}
                 vacio={{ titulo: `Nada con «${q}»`, descripcion: 'Prueba con otra palabra o con el código del material.' }}
               />
             </Tarjeta>
@@ -259,6 +262,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   const direccion = filtroDeLaDireccion(elegido)
   const version = `${direccion}|${huellaDeLaLista(orden)}`
   const claveDeLaLista = `inventario:${perfil.id}:${familia.id}`
+  const enlaces = await enlacesDeFotos(fotosDe(orden))
   // Clasificar va solo con el filtro de lo que falta: en cada fila, el selector
   // se repetía y dejaba de llamar la atención (auditoría de diseño).
   // O con «Clasificar»: cada fila pone o cambia su subfamilia (las llantas aparte de los aros).
@@ -323,10 +327,11 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
           <ListaAjustable
             clave={claveDeLaLista}
             verTodos={q || sub || ver ? `${RUTA}?familia=${familia.id}` : undefined}
-            materiales={orden.map(aFila)}
+            materiales={orden.map((m) => aFila(m, enlaces))}
             ajusta={ajusta}
             clasifica={clasificando}
             subfamilias={subsDeLaFamilia.map((s) => ({ id: s.id, nombre: s.nombre }))}
+            fotos={{ pone: clasifica, cuentaId: perfil.id }}
             vacio={
               q
                 ? { titulo: `Nada con «${q}» en ${familia.nombre}`, descripcion: 'Prueba con otra palabra, o búscalo en todas las familias.' }
@@ -339,7 +344,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   )
 }
 
-function aFila(m: MaterialDelInventario): FilaDelInventario {
+function aFila(m: MaterialDelInventario, enlaces: Record<string, string>): FilaDelInventario {
   return {
     id: m.id,
     codigo: m.codigo,
@@ -354,8 +359,12 @@ function aFila(m: MaterialDelInventario): FilaDelInventario {
     stockMinimo: m.stockMinimo,
     enCamino: m.enCamino,
     enCaminoOcs: m.enCaminoOcs,
+    foto: m.foto ? { ruta: m.foto, url: enlaces[m.foto] ?? null } : null,
   }
 }
+
+/** Las fotos que se van a pintar: solo esas se firman. */
+const fotosDe = (materiales: MaterialDelInventario[]) => materiales.flatMap((m) => (m.foto ? [m.foto] : []))
 
 /** El rótulo de un grupo de pastillas en el monitor; en el teléfono, la lista desplegable ya trae el suyo. */
 function GrupoDeFiltro({ rotulo, opciones, children }: { rotulo: string; opciones: number; children: React.ReactNode }) {
