@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 
 import { DocumentoOrdenServicio } from '@/lib/documentos/orden-servicio'
+import { archivoDelProveedor } from '@/lib/documentos/nombre-de-archivo'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { servicioSinPapel } from '@/lib/dominio/logistica'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -41,7 +42,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/ser
     db
       .from('ordenes_servicio')
       .select(
-        'id, numero, referencia, proveedor, descripcion, fecha_inicio, fecha_fin, moneda, monto, condicion_pago, dias_credito, aprobacion, aprobado_en, estado, anulado_en, motivo_anulacion, codigo_interno, creado_en, detraccion_afecta, detraccion_codigo, detraccion_porcentaje, detraccion_minimo, detraccion_motivo, total_con_igv_pen, detraccion_monto, emisor:usuarios!ordenes_servicio_creado_por_fkey(nombres, apellidos), aprobador:usuarios!ordenes_servicio_aprobado_por_fkey(nombres, apellidos), anulador:usuarios!ordenes_servicio_anulado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, telefono, contacto), ot:ordenes_trabajo(numero), area:areas(nombre), tipo_detraccion:detracciones_servicio(descripcion)',
+        'id, numero, referencia, proveedor, descripcion, fecha_inicio, fecha_fin, moneda, monto, condicion_pago, dias_credito, aprobacion, aprobado_en, estado, anulado_en, motivo_anulacion, codigo_interno, creado_en, detraccion_afecta, detraccion_codigo, detraccion_porcentaje, detraccion_minimo, detraccion_motivo, total_con_igv_pen, detraccion_monto, emisor:usuarios!ordenes_servicio_creado_por_fkey(nombres, apellidos), anulador:usuarios!ordenes_servicio_anulado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, telefono, contacto), ot:ordenes_trabajo(numero), area:areas(nombre), tipo_detraccion:detracciones_servicio(descripcion)',
       )
       .eq('id', id)
       .maybeSingle(),
@@ -94,7 +95,6 @@ export async function GET(_request: Request, context: RouteContext<'/compras/ser
           monto: numeroONulo(o.detraccion_monto),
         },
         emitidaPor: nombreDe(o.emisor),
-        aprobadaPor: nombreDe(o.aprobador),
         aprobadaEn: o.aprobado_en,
         anulacion: anulada ? { motivo: o.motivo_anulacion ?? '', por: nombreDe(o.anulador), en: o.anulado_en ?? '' } : null,
         proveedor: {
@@ -107,7 +107,8 @@ export async function GET(_request: Request, context: RouteContext<'/compras/ser
       }}
     />,
   )
-  const nombre = `MW-Servicio-${o.numero.replace(/[^a-zA-Z0-9-]/g, '_')}${anulada ? '-ANULADA' : ''}.pdf`
+  // «MW-PROVEEDOR-OS-0001.pdf», como la OC (DKS, 2026-12-10).
+  const nombre = archivoDelProveedor(o.proveedor, o.numero, anulada ? 'ANULADA' : null)
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',

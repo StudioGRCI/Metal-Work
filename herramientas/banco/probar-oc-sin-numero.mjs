@@ -370,7 +370,7 @@ writeFileSync(
   const archivoOc = join(CAPTURAS, `oc-sin-numero-${SUFIJO}.pdf`)
   writeFileSync(archivoOc, await respuesta.body())
   const enElPapel = respuesta.ok() ? limpio(execFileSync('pdftotext', ['-layout', archivoOc, '-']).toString()) : ''
-  comprobar(respuesta.ok() && disposicion.includes(`MW-Compra-sin-numero-ref-${REFERENCIA}.pdf`), `el PDF de la OC se descarga como sin número (${disposicion || respuesta.status()})`)
+  comprobar(respuesta.ok() && /filename="MW-[A-Z0-9-]+-OC-SIN-NUMERO-REF-[A-Z0-9-]+\.pdf"/.test(disposicion) && disposicion.includes(REFERENCIA.toUpperCase().replace(/[^A-Z0-9]+/g, '-')), `el PDF de la OC se descarga como sin número (${disposicion || respuesta.status()})`)
   comprobar(
     enElPapel.includes('N°: SIN NÚMERO') && !enElPapel.includes(`N°: ${REFERENCIA}`) && enElPapel.includes(`Según su cotización ${REFERENCIA}`) &&
       enElPapel.includes(`citando su cotización ${REFERENCIA}`) && !enElPapel.includes(`con el número ${REFERENCIA}`),

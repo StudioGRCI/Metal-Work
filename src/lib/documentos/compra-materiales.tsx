@@ -34,9 +34,8 @@ export type CompraPdf = {
   motivo: string | null
   /** Gerencia la aprobó; las de antes de la regla no pasaron por aprobación. */
   aprobada: boolean
-  /** Quién la emitió y quién la aprobó, con su nombre: lo que firma de verdad, no el área. */
+  /** Quién la emitió, con su nombre. La aprobación firma GERENCIA, el puesto, sin nombre (DKS, 2026-12-10). */
   emitidaPor: string | null
-  aprobadaPor: string | null
   /** Cuándo se aprobó (ISO). */
   aprobadaEn: string | null
   /** Va con el conductor: recojo en la tienda del proveedor. */
@@ -387,7 +386,7 @@ export function DocumentoCompraMateriales({
               {c.porAprobar
                 ? 'PENDIENTE DE GERENCIA'
                 : c.aprobada
-                  ? `${c.aprobadaPor ?? 'GERENCIA'}${c.aprobadaEn ? ` · ${fecha(c.aprobadaEn)}` : ''}`
+                  ? `GERENCIA${c.aprobadaEn ? ` · ${fecha(c.aprobadaEn)}` : ''}`
                   : 'SIN APROBACIÓN REQUERIDA'}
             </Text>
           </View>

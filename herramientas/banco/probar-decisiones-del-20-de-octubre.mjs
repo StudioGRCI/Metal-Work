@@ -14,7 +14,9 @@
  *      de subir.
  *   4. Almacén imprime el formato de una salida de materia prima con su número
  *      de la serie.
- *   5. Logística descarga la OC y dice quién la emitió y quién la aprobó.
+ *   5. Logística descarga la OC: dice quién la emitió, y en la aprobación,
+ *      GERENCIA y no el nombre de quien aprobó (DKS, 2026-12-10, reemplaza lo
+ *      del 20/10 para quien aprueba).
  *
  * Los datos de partida los pone el script en la base del banco, distintos en
  * cada corrida. Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS,
@@ -285,9 +287,9 @@ try {
       writeFileSync(archivo, await respuesta.body())
       const texto = execFileSync('pdftotext', ['-layout', archivo, '-']).toString().replace(/\s+/g, ' ')
       comprobar(texto.includes(nombres.emisor), `la OC dice quién la emitió (${nombres.emisor})`)
-      comprobar(texto.includes(nombres.aprobador), `y quién la aprobó (${nombres.aprobador})`)
-      comprobar(texto.includes(`SOLICITADO POR: ${nombres.emisor}`) && texto.includes(`APROBADO POR: ${nombres.aprobador} · `),
-        'cada nombre va en su firma, y la aprobación con su fecha')
+      comprobar(!texto.includes(nombres.aprobador), `y la aprobación no lleva el nombre de quien aprobó (${nombres.aprobador})`)
+      comprobar(texto.includes(`SOLICITADO POR: ${nombres.emisor}`) && /APROBADO POR: GERENCIA · \d{2}\/\d{2}\/\d{4}/.test(texto),
+        'el emisor va en su firma, y la aprobación dice GERENCIA con su fecha')
     }
     await contexto.close()
   }
