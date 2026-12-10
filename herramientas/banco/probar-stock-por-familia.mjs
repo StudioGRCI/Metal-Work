@@ -181,7 +181,7 @@ async function tocar(pagina, etiqueta, empiezaCon) {
 
   if (neumatico) {
     await pagina.goto(`${BASE}/almacen/stock?q=${encodeURIComponent('neumáticos')}`, { waitUntil: 'networkidle' })
-    const atajo = pagina.locator('[data-atajos-subfamilia] a', { hasText: `NEUMATICO · ${neumatico.familia}` })
+    const atajo = pagina.locator('[data-atajos-subfamilia] a', { hasText: `NEUMATICO (${neumatico.materiales}) · ${neumatico.familia}` })
     comprobar((await atajo.count()) === 1, '«neumáticos» ofrece toda la subfamilia NEUMATICO con su familia')
     comprobar((await filas(pagina)).filter((f) => f.sub === 'NEUMATICO').length === neumatico.materiales, `«neumáticos», en plural, trae los ${neumatico.materiales} de NEUMATICO`)
     await Promise.all([pagina.waitForURL((u) => u.searchParams.get('sub') === neumatico.id, { timeout: 15000 }), atajo.click()])
@@ -193,6 +193,18 @@ async function tocar(pagina, etiqueta, empiezaCon) {
       `el atajo deja la familia y la subfamilia elegidas (${deNeumatico.length} filas)`,
     )
   } else comprobar(false, 'el banco tiene la subfamilia NEUMATICO')
+
+  // El singular vale al empezar la palabra: «aros» no trae los FARO.
+  await pagina.goto(`${BASE}/almacen/stock?q=aros`, { waitUntil: 'networkidle' })
+  const deAros = await filas(pagina)
+  // Los faros que traen la palabra ARO («STOP ARO PLAS», «C/ARO») sí salen; los demás, no.
+  const [{ con_aro }] = await consulta(
+    `select count(*)::int as con_aro from ${enStock} join public.subfamilias_material s on s.id = m.subfamilia_id
+      where s.nombre = 'FARO' and m.descripcion ~* '(^|[^a-z0-9])aro'`,
+  )
+  const farosConAros = deAros.filter((f) => f.sub === 'FARO').length
+  comprobar(farosConAros === con_aro, `«aros» trae solo los ${con_aro} faros que dicen ARO, no los ${subfamilia.nombre === 'FARO' ? subfamilia.materiales : 'demás'} (${farosConAros})`)
+  comprobar((await pagina.locator('[data-atajos-subfamilia] a', { hasText: 'FARO' }).count()) === 0, '«aros» no ofrece la subfamilia FARO')
 
   await pagina.goto(`${BASE}/almacen/stock?familia=${familia.id}&q=zzzz-nada`, { waitUntil: 'networkidle' })
   const vacio = await pagina.locator('main').innerText()
@@ -232,6 +244,12 @@ async function tocar(pagina, etiqueta, empiezaCon) {
     comprobar(desborde2 <= 0, `en 390, ${neumatico.familia} no se sale de costado (${desborde2} px)`)
     await pagina.screenshot({ path: join(CAPTURAS, 'stock-neumaticos-390.png'), fullPage: false })
   }
+  // Los atajos con nombres largos parten renglón en vez de correr la página.
+  await pagina.goto(`${BASE}/almacen/stock?q=protecciones`, { waitUntil: 'networkidle' })
+  const atajos390 = await pagina.locator('[data-atajos-subfamilia] a').count()
+  const desborde3 = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  comprobar(desborde3 <= 0, `en 390, ${atajos390} atajos de «protecciones» no se salen de costado (${desborde3} px)`)
+  await pagina.screenshot({ path: join(CAPTURAS, 'stock-atajos-390.png'), fullPage: false })
   comprobar(errores.length === 0, 'en 390, sin errores de consola')
   await contexto.close()
 }

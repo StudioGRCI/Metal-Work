@@ -25,15 +25,18 @@
 --   · Dos funciones para Almacén (`almacen.recibir`, el mismo permiso con que ya
 --     revisa el material que da de alta Logística): fijar o quitar la subfamilia
 --     de un material y crear una subfamilia nueva (por ejemplo, separar LLANTAS de
---     AROS). El resto del catálogo sigue siendo de Diseño (`diseno.planos`), que
---     por la política de `materiales` también puede fijarla al corregir un
---     material; el disparador le exige lo mismo: una subfamilia de su familia.
+--     AROS). El resto del catálogo sigue siendo de Diseño (`diseno.planos`): su
+--     pantalla no trae la subfamilia, pero si cambia la familia de un material,
+--     la subfamilia se suelta; y por la API el disparador le exige lo mismo que a
+--     Almacén, una subfamilia de su familia.
 --
 -- Si un material cambia de familia, la subfamilia de la familia anterior se suelta
 -- sola: no hay pernería dentro de pintura. Fijar a mano una subfamilia de otra
 -- familia se rechaza.
 --
--- Solo agrega: no borra ni cambia ningún dato que no sea la subfamilia vacía.
+-- Solo agrega: no borra ni cambia ningún dato que no sea la subfamilia vacía. El
+-- relleno sí mueve `actualizado_en` de cada material que clasifica (su
+-- disparador de fechas); en la aplicación nadie lee ese campo de `materiales`.
 
 -- ============================================================ la tabla
 create table if not exists public.subfamilias_material (

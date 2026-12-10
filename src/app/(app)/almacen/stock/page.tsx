@@ -1,7 +1,7 @@
 import { SeparadoPara } from '@/components/almacen/separado-para'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
-import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
+import { PASTILLAS_PARA_LISTA, PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -55,11 +55,15 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
   // subfamilia, el código interno al que ya es algo, o el RQ que lo separó.
   const palabras = palabrasDeBusqueda(q)
   // En plural también: el Excel dice NEUMATICO y Almacén pide «neumáticos».
-  const singulares = [palabras.map((p) => enSingular(p, 's')), palabras.map((p) => enSingular(p, 'es'))].filter((v) =>
-    v.some((p, i) => p !== palabras[i]),
-  )
+  // El singular vale solo al empezar una palabra: «aro» está dentro de «faro».
+  const singulares = palabras.map((p) => [enSingular(p, 's'), enSingular(p, 'es')].filter((v) => v !== p).map(alEmpezar))
   const coincideAlgo = (campos: (string | null)[]) =>
-    coincide(palabras, campos) || singulares.some((v) => coincide(v, campos))
+    palabras.every(
+      (p, i) => coincide([p], campos) || singulares[i].some((v) => campos.some((c) => c !== null && v.test(sinTildes(c)))),
+    )
+  // Para el atajo, el nombre de la subfamilia empieza por lo buscado (o su singular).
+  const buscadas = palabras.map((p, i) => [alEmpezar(p), ...singulares[i]])
+  const esLaSubfamilia = (nombre: string) => buscadas.some((vs) => vs.some((v) => v.test(sinTildes(nombre))))
   const buscados = todos.filter((m) =>
     coincideAlgo([
       m.descripcion,
@@ -114,18 +118,20 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
   // Lo buscado que es el nombre de una subfamilia lleva a toda ella: la
   // subfamilia está dentro de su familia, y «neumáticos» no dice que es de
   // SISTEMA DE SUSPENSION.
-  const atajos = q
+  const todosLosAtajos = q
     ? [...new Map(todos.filter((m) => m.familiaId && m.subfamiliaId && m.subfamilia).map((m) => [m.subfamiliaId as string, m])).values()]
-        .filter((m) => m.subfamiliaId !== sub && coincideAlgo([m.subfamilia]))
+        .filter((m) => m.subfamiliaId !== sub && esLaSubfamilia(m.subfamilia as string))
         .map((m) => ({
           familiaId: m.familiaId as string,
           subfamiliaId: m.subfamiliaId as string,
-          nombre: `${m.subfamilia} · ${m.categoria}`,
+          subfamilia: m.subfamilia as string,
+          familia: m.categoria ?? '',
           conStock: conStock(todos.filter((x) => x.subfamiliaId === m.subfamiliaId)),
         }))
-        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-        .slice(0, 4)
+        .sort((a, b) => a.subfamilia.localeCompare(b.subfamilia, 'es') || a.familia.localeCompare(b.familia, 'es'))
     : []
+  const atajos = todosLosAtajos.slice(0, 4)
+  const masAtajos = todosLosAtajos.length - atajos.length
   const sinClaves = (...claves: string[]) => Object.fromEntries(Object.entries(params).filter(([k]) => !claves.includes(k)))
   const opcionesDeAlmacen = [
     { valor: null, etiqueta: `Todos (${conStock(buscados)})` },
@@ -143,6 +149,11 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
       ? [{ valor: SIN_SUBFAMILIA, etiqueta: `Sin subfamilia (${conStock(sinSubfamilia)})` }]
       : []),
   ]
+  const sinFamilia = new URLSearchParams(
+    Object.entries(sinClaves('familia', 'sub')).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])),
+  ).toString()
+  // Conserva el almacén y lo buscado, como la pastilla «Todas las familias».
+  const enlaceSinFamilia = `/almacen/stock${sinFamilia ? `?${sinFamilia}` : ''}`
   const filtrado = familia !== null
   const nombreDelFiltro =
     familia === null
@@ -181,15 +192,25 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
           <div className="flex flex-wrap items-center gap-2" data-atajos-subfamilia="">
             <p className="text-sm text-texto-suave">Toda la subfamilia:</p>
             {atajos.map((a) => (
+              // El nombre parte en dos renglones si no cabe: en 390 la familia
+              // larga corría la página de costado (auditoría de diseño).
               <EnlaceBoton
                 key={a.subfamiliaId}
                 href={`/almacen/stock?familia=${a.familiaId}&sub=${a.subfamiliaId}`}
                 variante="contorno"
                 tamano="sm"
+                className="h-auto min-h-11 max-w-full py-1.5 text-left whitespace-normal sm:min-h-8"
               >
-                {a.nombre} ({a.conStock})
+                <span>
+                  {a.subfamilia} ({a.conStock}) <span className="font-normal text-texto-suave">· {a.familia}</span>
+                </span>
               </EnlaceBoton>
             ))}
+            {masAtajos > 0 && (
+              <p className="text-sm text-texto-suave">
+                y {masAtajos} más: escribe el nombre entero o elige la familia.
+              </p>
+            )}
           </div>
         )}
         <GrupoDeFiltro rotulo="Almacén" opciones={opcionesDeAlmacen.length}>
@@ -242,14 +263,14 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
             }
             descripcion={
               q
-                ? `Prueba con otra palabra, con el código del material o con el código interno${filtrado ? ', o busca en todas las familias' : ''}.${pide ? ' Si Almacén no lo tiene, pídelo con un requerimiento.' : ''}`
+                ? `Prueba con otra palabra, con el código del material o con el código interno.${pide ? ' Si Almacén no lo tiene, pídelo con un requerimiento.' : ''}`
                 : filtrado
-                  ? 'Elige otra familia, o todas.'
+                  ? 'Elige otra familia.'
                   : 'Aparecen aquí apenas Almacén registra su primer ingreso o su conteo.'
             }
             accion={
               filtrado && (
-                <EnlaceBoton href={`/almacen/stock${q ? `?q=${encodeURIComponent(q)}` : ''}`} variante="contorno">
+                <EnlaceBoton href={enlaceSinFamilia} variante="contorno">
                   {q ? 'Buscar en todas las familias' : 'Ver todas las familias'}
                 </EnlaceBoton>
               )
@@ -278,6 +299,10 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
   )
 }
 
+const sinTildes = (texto: string) => texto.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
+/** La palabra al empezar una palabra del campo: «aro» en «ARO MAMUT», no en «FARO». */
+const alEmpezar = (palabra: string) => new RegExp(`(?:^|[^a-z0-9])${palabra.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`)
+
 /**
  * La palabra sin su plural: «neumáticos» → «neumatico», «aros» → «aro» (con
  * `s`), «faroles» → «farol» (con `es`). Se prueban las dos, porque «llaves»
@@ -296,7 +321,7 @@ function enSingular(palabra: string, plural: 's' | 'es') {
 function GrupoDeFiltro({ rotulo, opciones, children }: { rotulo: string; opciones: number; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
-      <p className={cn('text-xs font-medium text-texto-suave', opciones >= 5 && 'hidden sm:block')} aria-hidden="true">
+      <p className={cn('text-xs font-medium text-texto-suave', opciones >= PASTILLAS_PARA_LISTA && 'hidden sm:block')} aria-hidden="true">
         {rotulo}
       </p>
       {children}
