@@ -195,7 +195,14 @@ ningún chat ni documento (lo pidió StudioGRCI el 2026-12-09).
      REF=<id del proyecto>
      CLAVE=$(openssl rand -base64 32)   # solo letras, números, + / =: entra tal cual entre comillas simples
      URL="https://$REF.supabase.co/functions/v1/avisos-al-celular"
-     npx supabase functions deploy avisos-al-celular --project-ref "$REF" --no-verify-jwt
+     # La CLI (2.115) no lee el config.toml del repositorio («Invalid
+     # db.major_version: 16») y aun así sale con 0: se despliega desde una
+     # carpeta aparte y se exige que diga «Deployed Functions».
+     APARTE=$(mktemp -d); mkdir -p "$APARTE/supabase/functions"
+     cp -r supabase/functions/avisos-al-celular "$APARTE/supabase/functions/"
+     printf '[functions.avisos-al-celular]\nverify_jwt = false\n' > "$APARTE/supabase/config.toml"
+     (cd "$APARTE" && "$OLDPWD/node_modules/.bin/supabase" functions deploy avisos-al-celular \
+        --project-ref "$REF" --no-verify-jwt --use-api) | grep -q 'Deployed Functions'
      npx supabase secrets set --project-ref "$REF" AVISOS_SECRETO="$CLAVE" > /dev/null
      PONER="do \$\$ declare v uuid; begin select id into v from vault.secrets where name = '%s'; if v is null then perform vault.create_secret('%s', '%s'); else perform vault.update_secret(v, '%s'); end if; end \$\$;"
      printf "{\"query\":\"$PONER $PONER\"}" \
