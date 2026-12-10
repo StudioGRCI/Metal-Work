@@ -84,8 +84,8 @@ export async function guardarAjustes(_previo: unknown, formulario: FormData): Pr
 }
 
 /**
- * Pone la subfamilia a un material que entró sin ella. Con el mismo permiso que
- * exige `almacen_fijar_subfamilia`.
+ * Pone o cambia la subfamilia de un material (las llantas aparte de los aros).
+ * Con el mismo permiso que exige `almacen_fijar_subfamilia`.
  */
 export async function clasificarMaterial(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()

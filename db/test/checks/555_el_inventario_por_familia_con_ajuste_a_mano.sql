@@ -23,8 +23,8 @@ begin
     v_id := test.crear_usuario(v, 'Check 555', lower(v) || '.555@prueba.local', v);
     perform set_config('prueba.' || lower(v), v_id::text, true);
   end loop;
-  -- Tres materiales con saldo 10, 5 y 0 (un ingreso de saldo inicial).
-  for i in 1..4 loop
+  -- Tres materiales con saldo 10, 5 y 0 (un ingreso de saldo inicial); el 4 inactivo y el 5 para la planilla.
+  for i in 1..5 loop
     v_m := gen_random_uuid();
     insert into public.materiales (id, codigo, descripcion, categoria_id, unidad_medida_id)
     values (v_m, 'CHK555-' || i, 'Material ' || i || ' del check 555',
@@ -189,14 +189,21 @@ select test.afirmar(
   (select count(*) = 0 from public.conteos_inventario where lote_id is null and clase <> 'CONTEO'),
   'las filas de antes y el conteo físico siguen siendo CONTEO');
 
--- La planilla sin internet se traba con un conteo, no con «Llegó material».
-insert into public.conteos_inventario (id, material_id, cantidad_fisica, ajuste, motivo, registrado_por, lote_id, clase, saldo_antes)
-values (gen_random_uuid(), current_setting('prueba.m4')::uuid, 3, 3, 'Llegó material', current_setting('prueba.almacenero')::uuid,
-        gen_random_uuid(), 'LLEGO', 0);
-select public.validar_fecha_planilla_almacen(current_setting('prueba.m4')::uuid, now() - interval '1 day');
-select test.afirmar(true, 'tras «Llegó material», la planilla acepta un movimiento de ayer');
+-- La planilla sin internet se traba con un conteo o una corrección, no con
+-- «Llegó material»: por la función de la planilla, con la cuenta de Almacén.
+select test.como_usuario(current_setting('prueba.almacenero')::uuid);
+select test.afirmar(
+  public.registrar_ajustes_de_inventario(gen_random_uuid(), 'LLEGO', null,
+    jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'material', current_setting('prueba.m5'), 'saldo_visto', 0, 'cantidad', 3))) = 1,
+  '«Llegó material» en un material sin conteos');
+select test.afirmar(
+  public.registrar_ingreso_planilla(gen_random_uuid(), current_setting('prueba.m5')::uuid, 1, 'SALDO_INICIAL', 'CHK555-PLANILLA',
+                                    null, 'PEN', now() - interval '1 day') is not null,
+  'tras «Llegó material», la planilla registra un ingreso de ayer');
 select test.debe_fallar(
-  format('select public.validar_fecha_planilla_almacen(%L, now() - interval ''1 day'')', current_setting('prueba.m3')),
-  'tras un conteo, la planilla rechaza un movimiento de antes', 'se contó');
+  format('select public.registrar_ingreso_planilla(%L, %L, 1, %L, %L, null, ''PEN'', now() - interval ''1 day'')',
+         gen_random_uuid(), current_setting('prueba.m3'), 'SALDO_INICIAL', 'CHK555-PLANILLA'),
+  'tras un conteo, la planilla rechaza un ingreso de antes', 'se contó o se corrigió');
+reset role;
 
 rollback;

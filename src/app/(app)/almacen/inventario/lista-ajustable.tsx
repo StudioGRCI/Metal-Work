@@ -1,6 +1,7 @@
 'use client'
 
 import { Minus, Plus } from 'lucide-react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
@@ -33,6 +34,8 @@ export type FilaDelInventario = {
   stockMinimo: number | null
   enCamino: number
   enCaminoOcs: string | null
+  /** En la búsqueda de todas las familias: el enlace a la suya, donde se ajusta. */
+  ir?: { href: string; texto: string }
 }
 
 /**
@@ -116,6 +119,7 @@ const cambiosEnPalabras = (n: number) => (n === 1 ? '1 cambio' : `${n} cambios`)
  */
 export function ListaAjustable({
   clave,
+  verTodos,
   materiales,
   ajusta,
   clasifica,
@@ -124,6 +128,8 @@ export function ListaAjustable({
 }: {
   /** Dónde se guarda lo escrito en la pestaña: la cuenta y la familia. */
   clave: string
+  /** La lista de la familia sin filtros: donde se ve lo escrito que este filtro esconde. */
+  verTodos?: string
   materiales: FilaDelInventario[]
   ajusta: boolean
   /** Con el modo de clasificar: cada fila ofrece poner o cambiar su subfamilia. */
@@ -157,6 +163,8 @@ export function ListaAjustable({
   const firma = JSON.stringify(cambios.map((c) => [c.material.id, c.material.existencia, c.cantidad]))
   const hayAlgo = cambios.length > 0 || invalidos.length > 0
   const demasiados = cambios.length > TOPE_DE_UN_GUARDADO
+  // Una fila a la vista cuyo saldo se movió mientras se editaba: así no se guarda.
+  const movidos = materiales.filter((m) => editados[m.id] && editados[m.id].m.existencia !== m.existencia).length
   // «Llegó material» solo sube y «Se consumió» solo baja: con un guardado
   // mixto no se ofrecen, en vez de rechazarlo después de enviar.
   const sube = cambios.some((c) => c.cantidad > c.material.existencia)
@@ -293,6 +301,11 @@ export function ListaAjustable({
                       <span className="tabular">{m.codigo}</span>
                       {m.subfamilia ? ` · ${m.subfamilia}` : clasifica ? '' : ' · Sin subfamilia'}
                     </p>
+                    {m.ir && (
+                      <Link href={m.ir.href} className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-acento underline-offset-2 hover:underline md:min-h-0" data-ir-familia="">
+                        {m.ir.texto}
+                      </Link>
+                    )}
                     {m.separado > 0 && (
                       <p className="mt-1 text-xs text-texto-suave">
                         <span className="tabular">{cantidad(m.separado)}</span> separado{m.codigos.length ? ` para ${m.codigos.join(', ')}` : ''}
@@ -339,7 +352,7 @@ export function ListaAjustable({
                       {m.stockMinimo !== null && <p className="tabular mt-1 text-xs text-texto-suave md:hidden">mínimo {cantidad(m.stockMinimo)}</p>}
                       {invalido ? (
                         <p className="mt-1 text-xs text-peligro">Escribe una cantidad de 0 en adelante, con hasta 3 decimales.</p>
-                      ) : cambio !== 0 ? (
+                      ) : cambio !== 0 && !movido ? (
                         <p className="tabular mt-1 text-xs text-texto-suave" data-antes-ahora="">
                           antes {cantidad(base)} → ahora {cantidad(nuevo)}{' '}
                           <span className={cambio > 0 ? 'text-exito' : 'text-peligro'}>({conSigno(cambio)})</span>{' '}
@@ -389,7 +402,22 @@ export function ListaAjustable({
             <div className="flex flex-wrap items-center gap-2">
               <p className="basis-full text-sm font-medium text-texto sm:mr-auto sm:basis-auto" data-cuenta-cambios={cambios.length}>
                 {cambiosEnPalabras(cambios.length)} sin guardar
-                {fuera > 0 && <span className="font-normal text-texto-suave">, {fuera} fuera de este filtro</span>}
+                {fuera > 0 && (
+                  <span className="font-normal text-texto-suave">
+                    , {fuera} fuera de este filtro
+                    {verTodos && (
+                      <>
+                        {' · '}
+                        <Link href={verTodos} className="font-medium text-acento underline-offset-2 hover:underline">verlos</Link>
+                      </>
+                    )}
+                  </span>
+                )}
+                {movidos > 0 && (
+                  <span className="block text-xs font-normal text-peligro">
+                    {movidos === 1 ? 'Un saldo se movió' : `${movidos} saldos se movieron`} mientras editabas: en su fila, «Empezar de nuevo».
+                  </span>
+                )}
                 {invalidos.length > 0 && <span className="block text-xs font-normal text-peligro">Corrige la cantidad marcada en rojo.</span>}
                 {demasiados && (
                   <span className="block text-xs font-normal text-peligro">
@@ -410,7 +438,7 @@ export function ListaAjustable({
                     onClick={() => (cambios.length + invalidos.length > 1 ? setDescartando(true) : descartar())}>
                     Descartar
                   </Boton>
-                  <Boton type="button" onClick={abrir} disabled={cambios.length === 0 || invalidos.length > 0 || demasiados} ocupado={enviando && !abierta}>
+                  <Boton type="button" onClick={abrir} disabled={cambios.length === 0 || invalidos.length > 0 || demasiados || movidos > 0} ocupado={enviando && !abierta}>
                     Guardar
                   </Boton>
                 </div>

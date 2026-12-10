@@ -378,7 +378,10 @@ export async function leerPlanillaAlmacen(_previo: unknown, datos: FormData): Pr
   const materiales = [...new Set(resueltas.map((r) => r.material?.id).filter((x): x is string => Boolean(x)))]
   const [cargadas, conteos] = await Promise.all([
     db.from('movimientos_materiales').select('id').in('id', ids),
-    materiales.length ? db.from('conteos_inventario').select('material_id,registrado_en').in('material_id', materiales) : Promise.resolve({ data: [], error: null }),
+    materiales.length
+      ? // Como la base (validar_fecha_planilla_almacen): traba un conteo o una corrección, no «Llegó material» ni «Se consumió».
+        db.from('conteos_inventario').select('material_id,registrado_en').in('material_id', materiales).in('clase', ['CONTEO', 'CORRECCION'])
+      : Promise.resolve({ data: [], error: null }),
   ])
   if (cargadas.error || conteos.error) return { ok: false, error: 'No se pudo revisar lo que ya está en el kardex. Vuelve a intentar.' }
   const yaCargadas = new Set((cargadas.data ?? []).map((m) => m.id))
@@ -407,7 +410,7 @@ export async function leerPlanillaAlmacen(_previo: unknown, datos: FormData): Pr
       if (f.fecha > hoy || (f.hora && instante > ahora + 5 * 60000)) errores.push('La fecha es posterior a hoy.')
       else if (f.fecha < limite) errores.push('Es de hace más de 31 días: regularízalo con un conteo físico.')
       const conteo = material ? ultimoConteo.get(material.id) : undefined
-      if (conteo && fecha < new Date(conteo).toISOString()) errores.push(`Este material se contó el ${fechaHora(conteo)}: lo de antes ya está en ese saldo.`)
+      if (conteo && fecha < new Date(conteo).toISOString()) errores.push(`Este material se contó o se corrigió el ${fechaHora(conteo)}: lo de antes ya está en ese saldo.`)
     }
 
     const repetida = vistas.get(ids[i])

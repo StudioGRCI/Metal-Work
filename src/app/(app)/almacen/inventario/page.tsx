@@ -187,7 +187,6 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
             {pestanas(null)}
             <BuscadorSimple ruta={RUTA} etiqueta="Buscar un material" marcador="Material, código, familia o subfamilia" />
           </div>
-          {q && avisoSinEnCamino}
           {q ? (
             <Tarjeta>
               <TarjetaCabecera
@@ -206,7 +205,11 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
               />
               <ListaAjustable
                 clave={`inventario:${perfil.id}:busqueda`}
-                materiales={buscados.slice(0, TOPE_DE_BUSQUEDA).map((m) => ({ ...aFila(m), subfamilia: m.subfamilia ? `${m.familia} › ${m.subfamilia}` : m.familia }))}
+                materiales={buscados.slice(0, TOPE_DE_BUSQUEDA).map((m) => ({
+                  ...aFila(m),
+                  ...(m.familiaId && ajusta ? { ir: { href: `${RUTA}?familia=${m.familiaId}&q=${encodeURIComponent(m.codigo)}`, texto: `Ajustar en ${m.familia}` } } : {}),
+                  subfamilia: m.subfamilia ? `${m.familia} › ${m.subfamilia}` : m.familia,
+                }))}
                 ajusta={false}
                 clasifica={false}
                 subfamilias={[]}
@@ -321,6 +324,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
           />
           <ListaAjustable
             clave={`inventario:${perfil.id}:${familia.id}`}
+            verTodos={q || sub || ver ? `${RUTA}?familia=${familia.id}` : undefined}
             materiales={orden.map(aFila)}
             ajusta={ajusta}
             clasifica={clasificando}
