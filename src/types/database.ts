@@ -184,6 +184,59 @@ export type Database = {
           }
         ]
       }
+      aparatos_de_avisos: {
+        Row: {
+          id: string
+          usuario_id: string
+          endpoint: string
+          p256dh: string
+          auth: string
+          aparato: string | null
+          activado_en: string
+          ultimo_intento_en: string | null
+          ultimo_envio_en: string | null
+          ultimo_error: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          usuario_id: string
+          endpoint: string
+          p256dh: string
+          auth: string
+          aparato?: string | null
+          activado_en?: string
+          ultimo_intento_en?: string | null
+          ultimo_envio_en?: string | null
+          ultimo_error?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          usuario_id?: string
+          endpoint?: string
+          p256dh?: string
+          auth?: string
+          aparato?: string | null
+          activado_en?: string
+          ultimo_intento_en?: string | null
+          ultimo_envio_en?: string | null
+          ultimo_error?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aparatos_de_avisos_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       area_objetivos: {
         Row: {
           id: string
@@ -18404,6 +18457,10 @@ export type Database = {
         }
         Returns: string
       }
+      envio_al_celular_configurado: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       equipo_cambiar_a_cargo: {
         Args: {
           p_equipo: string | null
@@ -18490,6 +18547,12 @@ export type Database = {
       es_responsable_del_area: {
         Args: {
           p_area: string | null
+        }
+        Returns: boolean
+      }
+      es_servicio_de_avisos: {
+        Args: {
+          p_endpoint: string | null
         }
         Returns: boolean
       }
@@ -19061,6 +19124,15 @@ export type Database = {
           p_inicio_plan: string | null
           p_fin_plan: string | null
           p_planos: string[] | null
+        }
+        Returns: string
+      }
+      guardar_aparato_de_avisos: {
+        Args: {
+          p_endpoint: string | null
+          p_p256dh: string | null
+          p_auth: string | null
+          p_aparato: string | null
         }
         Returns: string
       }
@@ -20622,6 +20694,12 @@ export type Database = {
           costo_incompleto: boolean | null
         }[]
       }
+      probar_aviso_en_el_celular: {
+        Args: {
+          p_endpoint: string | null
+        }
+        Returns: string
+      }
       produccion_siguiente_numero: {
         Args: {
           p_tipo: Database["public"]["Enums"]["tipo_correlativo"] | null
@@ -20890,6 +20968,18 @@ export type Database = {
           primera_lectura: string | null
           ultima_lectura: string | null
         }[]
+      }
+      quitar_aparato_de_avisos: {
+        Args: {
+          p_endpoint: string | null
+        }
+        Returns: boolean
+      }
+      quitar_aparato_de_avisos_por_id: {
+        Args: {
+          p_id: string | null
+        }
+        Returns: boolean
       }
       quitar_descuento_nota_credito: {
         Args: {
@@ -22812,6 +22902,13 @@ export type Database = {
       }
       solo_leo_los_rq_de_mi_area: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      soltar_aparato_de_avisos: {
+        Args: {
+          p_endpoint: string | null
+          p_auth: string | null
+        }
         Returns: boolean
       }
       soltar_pago_de_la_boleta: {

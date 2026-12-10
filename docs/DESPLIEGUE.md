@@ -165,6 +165,81 @@ se borra nunca: por eso el archivo se detiene si no lleva la marca
    **Authentication → URL Configuration**, tanto en *Site URL* como en
    *Redirect URLs*. Sin esto el inicio de sesión no funciona en producción.
 
+## 6b. Avisos en el celular
+
+Con esto los avisos de la campana llegan también al celular con la aplicación
+cerrada (migración `20261210200000`). Sin estos pasos el sistema funciona igual:
+los avisos se quedan en la campana. Las claves las genera y las guarda quien
+despliega con las herramientas de Supabase, sin imprimirlas ni pegarlas en
+ningún chat ni documento (lo pidió StudioGRCI el 2026-12-09).
+
+1. **Claves VAPID.** El par de Metal Work ya existe: la pública está en
+   `src/lib/dominio/avisos-celular.ts` (`CLAVE_PUBLICA_AVISOS`) y la privada solo
+   en los secretos de la función (`VAPID_PRIVADA`, junto a `VAPID_PUBLICA` y
+   `VAPID_CONTACTO`, puestos el 2026-12-09). Solo en un proyecto nuevo se genera
+   otro par (`npx web-push generate-vapid-keys`), y entonces se cambia también la
+   pública del código: si no coinciden, la prueba dice «rechazó las claves del
+   sistema (403)».
+2. **La clave entre la base y la función, la función y el Vault**, de una sola
+   vez: la clave nace en una variable, va a los dos lados sin salir en pantalla
+   y se borra al final. Lo corre quien despliega, después de aplicar la
+   migración (el Vault y pg_net ya están en Supabase). `REF` es el id del
+   proyecto y `SUPABASE_ACCESS_TOKEN`, el token personal de la cuenta de
+   Supabase, que ya está en el entorno de quien despliega. Todo va en un
+   subshell que se detiene en el primer fallo, y el Vault se actualiza si ya
+   tenía la clave: correrlo otra vez deja la misma clave en los dos lados.
+
+   ```bash
+   (
+     set -euo pipefail
+     REF=<id del proyecto>
+     CLAVE=$(openssl rand -base64 32)   # solo letras, números, + / =: entra tal cual entre comillas simples
+     URL="https://$REF.supabase.co/functions/v1/avisos-al-celular"
+     # La CLI (2.115) no lee el config.toml del repositorio («Invalid
+     # db.major_version: 16») y aun así sale con 0: se despliega desde una
+     # carpeta aparte y se exige que diga «Deployed Functions».
+     APARTE=$(mktemp -d); mkdir -p "$APARTE/supabase/functions"
+     cp -r supabase/functions/avisos-al-celular "$APARTE/supabase/functions/"
+     printf '[functions.avisos-al-celular]\nverify_jwt = false\n' > "$APARTE/supabase/config.toml"
+     (cd "$APARTE" && "$OLDPWD/node_modules/.bin/supabase" functions deploy avisos-al-celular \
+        --project-ref "$REF" --no-verify-jwt --use-api) | grep -q 'Deployed Functions'
+     npx supabase secrets set --project-ref "$REF" AVISOS_SECRETO="$CLAVE" > /dev/null
+     PONER="do \$\$ declare v uuid; begin select id into v from vault.secrets where name = '%s'; if v is null then perform vault.create_secret('%s', '%s'); else perform vault.update_secret(v, '%s'); end if; end \$\$;"
+     printf "{\"query\":\"$PONER $PONER\"}" \
+       avisos_celular_secreto "$CLAVE" avisos_celular_secreto "$CLAVE" \
+       avisos_celular_url "$URL" avisos_celular_url "$URL" |
+       curl -sS --fail-with-body -o /dev/null -X POST \
+         "https://api.supabase.com/v1/projects/$REF/database/query" \
+         -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' \
+         --data-binary @-
+     unset CLAVE
+     echo 'Función, secreto y Vault puestos.'
+   )
+   ```
+
+   La función va sin verificación de JWT porque la llama la base con su propia
+   clave (`supabase/config.toml` ya lo dice, y la bandera lo repite). Si algo
+   falla a medias, se corre entero otra vez: la clave nueva reemplaza a la
+   anterior en los dos lados.
+3. **Comprobar en la base**, sin ver la clave:
+   `select name from vault.secrets where name like 'avisos_celular_%'` da las dos,
+   y `select public.envio_al_celular_configurado()` da `true`.
+4. **Comprobar** con «Enviarme uno de prueba» en el menú «Más» del celular:
+   - «Salió a tu celular»: listo.
+   - «El aviso de prueba no salió. …»: lo dice el servicio de avisos (las claves
+     VAPID, el celular).
+   - «…todavía no está configurado…»: falta el Vault del paso 2, o pg_net.
+   - «…a los 20 segundos todavía no se sabe si salió…»: la base llamó a la
+     función y la función no anotó nada. Casi siempre es la clave del paso 2
+     distinta en los dos lados (la función contesta 401), la función sin
+     desplegar o con JWT, o la URL del Vault mal escrita. La respuesta de cada
+     llamada queda en `net._http_response` (`status_code`, `content`).
+5. **Avisar a la gente** que active los avisos en su celular desde «Más».
+
+Solo se manda a los servicios de avisos de Google, Apple, Mozilla y Microsoft
+(`es_servicio_de_avisos` en la base y la misma lista en la función). Si se cambia
+el par VAPID, cada persona tiene que volver a activar los avisos en su celular.
+
 ---
 
 ## 7. Dar de alta al resto del equipo

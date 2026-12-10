@@ -34,3 +34,8 @@ double_confirm_changes = true
 [storage]
 enabled = true
 file_size_limit = "50MiB"
+
+# La llama la base con pg_net, no el navegador: no lleva la sesión de nadie.
+# Se protege con la clave `x-secreto` del Vault (migración 20261210200000).
+[functions.avisos-al-celular]
+verify_jwt = false

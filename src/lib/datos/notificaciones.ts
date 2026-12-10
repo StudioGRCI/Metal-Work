@@ -50,3 +50,36 @@ export async function avisosSinLeer(): Promise<number> {
   if (error) throw new Error(`No se pudieron contar los avisos: ${error.message}`)
   return count ?? 0
 }
+
+export type AparatoDeAvisos = {
+  id: string
+  aparato: string | null
+  activado_en: string
+  ultimo_envio_en: string | null
+  ultimo_error: string | null
+  /** Si es el aparato desde el que se mira (la galleta de este navegador). */
+  este: boolean
+}
+
+/**
+ * Los aparatos donde esta persona activó los avisos (migración
+ * 20261210200000), para quitar el que ya no usa o el celular perdido. Solo los
+ * propios: la política de la tabla. La dirección se lee solo para reconocer
+ * este aparato y no sale al navegador, ni las claves.
+ *
+ * Si la lectura falla devuelve `null`, no una lista vacía: la página de
+ * avisos sigue, pero dice que no se pudo leer. Vacía, quien perdió el celular
+ * creería que ya no le llega nada.
+ */
+export async function misAparatosDeAvisos(direccionDeEste: string | null): Promise<AparatoDeAvisos[] | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('aparatos_de_avisos')
+    .select('id, aparato, endpoint, activado_en, ultimo_envio_en, ultimo_error')
+    .order('activado_en', { ascending: true })
+  if (error) {
+    console.error(`No se pudieron leer los aparatos de avisos: ${error.message}`)
+    return null
+  }
+  return (data ?? []).map(({ endpoint, ...fila }) => ({ ...fila, este: endpoint === direccionDeEste }))
+}
