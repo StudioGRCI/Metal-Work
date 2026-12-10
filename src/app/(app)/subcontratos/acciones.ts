@@ -222,7 +222,17 @@ export async function cambiarEstadoSubcontrato(_previo: unknown, formulario: For
   if (data !== analisis.data.id) return { ok: false, error: 'No cambió. Recarga la pantalla.' }
 
   repintar(analisis.data.id)
-  return { ok: true, mensaje: analisis.data.estado === 'TERMINADO' ? 'Subcontrato terminado: sus recibos se siguen pagando.' : 'Subcontrato reabierto.' }
+  if (analisis.data.estado === 'VIGENTE') return { ok: true, mensaje: 'Subcontrato reabierto.' }
+  // El de mano de obra suma al costo lo pactado mientras está vigente; terminado, solo
+  // lo facturado (migración 20261210610000): se dice, porque el costo del código baja.
+  const { data: sub } = await supabase.from('subcontratos').select('tipo, codigo_interno').eq('id', analisis.data.id).maybeSingle()
+  return {
+    ok: true,
+    mensaje:
+      sub?.tipo === 'MANO_OBRA'
+        ? `Subcontrato terminado: sus recibos se siguen pagando, y al costo de ${sub.codigo_interno ?? 'su código'} ya solo suma lo facturado; lo pactado sin recibo deja de sumar.`
+        : 'Subcontrato terminado: sus recibos se siguen pagando.',
+  }
 }
 
 /** Anular un subcontrato registrado por error, sin recibos vigentes. Mismo permiso que `anular_subcontrato`. */
