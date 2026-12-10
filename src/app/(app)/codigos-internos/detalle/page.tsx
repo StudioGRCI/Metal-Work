@@ -793,16 +793,16 @@ function piesDeSubcontratos(c: ResumenCodigo) {
   return partes.join(' · ')
 }
 
-/**
- * «2 subcontratos · S/ 2,000.00 pagados · S/ 1,000.00 sin recibo»: lo pactado sin
- * recibo ya suma, como la OS aprobada que todavía no se paga (migración 20261210400000).
- */
 /** El detalle de una línea sin el número que ya va como su documento («SC-0012-2026 · Soldador» → «Soldador»). */
 function sinElDocumento(detalle: string | null, documento: string | null) {
   if (!detalle || !documento) return detalle
   return detalle.startsWith(`${documento} · `) ? detalle.slice(documento.length + 3) : detalle
 }
 
+/**
+ * «2 subcontratos · S/ 2,000.00 pagados · S/ 1,000.00 sin recibo»: lo pactado sin
+ * recibo ya suma, como la OS aprobada que todavía no se paga (migración 20261210400000).
+ */
 function piesDeManoObraSubcontratada(c: ResumenCodigo) {
   const m = c.mano_obra_subcontratada
   if (m.subcontratos === 0 && m.pen + m.usd === 0) return 'Ningún subcontrato de mano de obra'
