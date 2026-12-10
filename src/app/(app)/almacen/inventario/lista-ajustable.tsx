@@ -167,6 +167,8 @@ export function ListaAjustable({
 }) {
   const router = useRouter()
   const conCuadro = fotos.pone || materiales.some((m) => m.foto)
+  // Lo que se guardó de una foto, para el lector: una región para toda la lista.
+  const [dichoDeFoto, setDichoDeFoto] = useState('')
   const guardado = useSyncExternalStore(suscribir, () => leerGuardado(clave), () => '{}')
   const editados = useMemo(() => aEditados(guardado), [guardado])
   const setEditados = useCallback(
@@ -301,6 +303,10 @@ export function ListaAjustable({
 
   return (
     <div className="space-y-3">
+      {/* Siempre montada: la que nace con su texto no se anuncia. */}
+      <p role="status" className="sr-only" data-dicho-de-foto="">
+        {dichoDeFoto}
+      </p>
       <Tabla apilada>
         <TablaCabecera>
           <tr>
@@ -326,7 +332,7 @@ export function ListaAjustable({
                   <TD className="align-top">
                     <div className="flex items-start gap-3">
                     {conCuadro && (
-                      <FotoDelMaterial material={m.id} descripcion={m.descripcion} codigo={m.codigo} foto={m.foto} pone={fotos.pone} cuentaId={fotos.cuentaId} />
+                      <FotoDelMaterial material={m.id} descripcion={m.descripcion} codigo={m.codigo} foto={m.foto} pone={fotos.pone} cuentaId={fotos.cuentaId} alDecir={setDichoDeFoto} />
                     )}
                     <div className="min-w-0 flex-1">
                     <p className="font-medium text-texto">{m.descripcion}</p>

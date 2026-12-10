@@ -47,6 +47,8 @@ export type MaterialDelInventario = {
 export async function inventarioPorFamilia({ conEnCamino = true }: { conEnCamino?: boolean } = {}): Promise<{
   materiales: MaterialDelInventario[]
   sinEnCamino: boolean
+  /** No se pudieron leer las fotos: todas salen sin foto, y la pantalla lo dice. */
+  sinFotos: boolean
 }> {
   const supabase = await createClient()
   const [catalogo, stock, reposicion, fotos] = await Promise.all([
@@ -94,19 +96,20 @@ export async function inventarioPorFamilia({ conEnCamino = true }: { conEnCamino
         stockMinimo: m.stock_minimo == null ? null : Number(m.stock_minimo),
         enCamino: r?.en_camino ?? 0,
         enCaminoOcs: r?.en_camino_ocs ?? null,
-        foto: fotos.get(m.id) ?? null,
+        foto: fotos?.get(m.id) ?? null,
       }
     })
     .sort((a, b) => a.descripcion.localeCompare(b.descripcion, 'es'))
-  return { materiales, sinEnCamino: reposicion === null }
+  return { materiales, sinEnCamino: reposicion === null, sinFotos: fotos === null }
 }
 
 /**
  * La foto vigente de cada material (migración 20261210400000), por material.
- * Si no se puede leer, la lista sale igual, sin fotos: el porqué queda en el
- * registro del servidor.
+ * `null` si no se puede leer: la lista sale igual y la pantalla dice que las
+ * fotos no se pudieron leer, sin ofrecer ponerlas (la base rechazaría la de un
+ * material que sí tiene) ni el filtro «Sin foto», que contaría la familia entera.
  */
-async function fotosVigentes(): Promise<Map<string, string>> {
+async function fotosVigentes(): Promise<Map<string, string> | null> {
   const supabase = await createClient()
   const { data, error } = await todasLasFilas(
     () => supabase.from('material_fotos').select('id, material_id, ruta').is('quitada_en', null),
@@ -114,7 +117,7 @@ async function fotosVigentes(): Promise<Map<string, string>> {
   )
   if (error) {
     console.error(`No se pudieron leer las fotos de los materiales: ${error.message}`)
-    return new Map()
+    return null
   }
   return new Map(data.map((f) => [f.material_id, f.ruta]))
 }
@@ -247,7 +250,9 @@ export async function familiasDelCatalogo(): Promise<{ id: string; nombre: strin
  * `null` si la familia pedida no existe o no tiene materiales activos.
  */
 export async function inventarioParaCompartir(params: Record<string, string | string[] | undefined>): Promise<InventarioDeUnaFamilia | null> {
-  const [{ materiales }, subfamilias] = await Promise.all([inventarioPorFamilia({ conEnCamino: false }), subfamiliasDelAlmacen()])
+  const [{ materiales, sinFotos }, subfamilias] = await Promise.all([inventarioPorFamilia({ conEnCamino: false }), subfamiliasDelAlmacen()])
+  // Sin las fotos, «Sin foto» saldría con la familia entera: mejor no compartir nada.
+  if (sinFotos && params.ver === 'sin-foto') throw new Error('No se pudieron leer las fotos de los materiales.')
   const elegido = elegirDelInventario(materiales, subfamilias, params)
   return elegido.familia === null ? null : elegido
 }

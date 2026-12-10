@@ -68,6 +68,40 @@ alter policy ver_material_fotos on public.material_fotos to authenticated
 -- Nadie escribe directo: se pone y se quita por las funciones de abajo. Sin
 -- grant de insert, update ni delete.
 
+-- El registro no se cambia ni se borra: lo único que pasa con una fila es que
+-- se quita, una vez (quién y cuándo). Sin grant de escritura ya nadie lo hace
+-- desde la aplicación; esto lo cierra también para una función `security
+-- definer` futura o el editor de Supabase. La limpieza de los lotes de prueba
+-- (`pruebas_limpiar`) apaga los disparadores de borrado mientras quita lo suyo.
+create or replace function public.fn_material_foto_guardia()
+returns trigger language plpgsql set search_path to 'public' as $$
+begin
+  if tg_op = 'UPDATE' and old.quitada_en is null and new.quitada_en is not null
+     and new.id = old.id and new.material_id = old.material_id and new.ruta = old.ruta
+     and new.mime_type = old.mime_type and new.tamano_bytes = old.tamano_bytes
+     and new.subida_por is not distinct from old.subida_por and new.subida_en = old.subida_en
+     and new.creado_en = old.creado_en then
+    return new;
+  end if;
+  -- Una cuenta que se da de baja suelta su nombre (`on delete set null`): eso sí pasa.
+  if tg_op = 'UPDATE' and (row(new.id, new.material_id, new.ruta, new.mime_type, new.tamano_bytes, new.subida_en,
+                               new.quitada_en, new.creado_en)
+                           is not distinct from row(old.id, old.material_id, old.ruta, old.mime_type, old.tamano_bytes, old.subida_en,
+                               old.quitada_en, old.creado_en))
+     and (new.subida_por is null or new.subida_por = old.subida_por)
+     and (new.quitada_por is null or new.quitada_por is not distinct from old.quitada_por) then
+    return new;
+  end if;
+  raise exception 'La foto de un material queda como registro: no se cambia ni se borra. Para cambiarla, pon otra.'
+    using errcode = 'check_violation';
+end;
+$$;
+revoke all on function public.fn_material_foto_guardia() from public, anon, authenticated;
+-- Sin `drop`: en Supabase un DROP cuelga la migración (skill `datos` › Trampas).
+create or replace trigger trg_material_foto_guardia
+  before update or delete on public.material_fotos
+  for each row execute function public.fn_material_foto_guardia();
+
 do $$ begin
   perform public.activar_timestamps('material_fotos');
   perform public.activar_auditoria('material_fotos');
@@ -159,12 +193,13 @@ begin
   end if;
   select * into v_ya from public.material_fotos where ruta = p_ruta;
   if found then
-    raise exception 'Esa foto ya se usó y se cambió después. Elige la foto otra vez.' using errcode = 'check_violation';
+    raise exception 'La foto de «%» ya quedó la primera vez que la enviaste, y después se cambió. Recarga la pantalla para ver la de ahora.',
+      v_mat.descripcion using errcode = 'check_violation';
   end if;
 
   -- La pantalla mostraba otra cosa: alguien la cambió o la quitó mientras tanto.
   if v_vigente.ruta is distinct from p_antes then
-    raise exception 'Mientras tanto otra persona cambió la foto de «%». Recarga la pantalla para verla antes de cambiarla.',
+    raise exception 'Mientras tanto la foto de «%» cambió (en otra pestaña o por otra persona). Recarga la pantalla para verla antes de cambiarla.',
       v_mat.descripcion using errcode = 'check_violation';
   end if;
 
@@ -217,7 +252,7 @@ begin
   if v_vigente.id is null and v_ya.ruta = p_ruta and v_ya.quitada_por is not distinct from v_yo then
     return p_material;
   end if;
-  raise exception 'Mientras tanto otra persona cambió la foto de «%». Recarga la pantalla para verla.',
+  raise exception 'Mientras tanto la foto de «%» cambió (en otra pestaña o por otra persona). Recarga la pantalla para verla.',
     v_mat.descripcion using errcode = 'check_violation';
 end;
 $$;

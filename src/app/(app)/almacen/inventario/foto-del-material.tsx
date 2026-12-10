@@ -36,6 +36,7 @@ export function FotoDelMaterial({
   foto,
   pone,
   cuentaId,
+  alDecir,
 }: {
   material: string
   descripcion: string
@@ -44,18 +45,26 @@ export function FotoDelMaterial({
   /** Almacén (`almacen.recibir`): pone, cambia y quita la foto. */
   pone: boolean
   cuentaId: string
+  /**
+   * Lo que se guardó, para la región de la lista: la fila puede irse al
+   * ponerse al día (con «Sin foto», la que recibió su foto sale del filtro) y
+   * se llevaría una región suya sin que el lector la oyera.
+   */
+  alDecir: (texto: string) => void
 }) {
   const [abierta, setAbierta] = useState(false)
   // Con foto, la ventana la muestra; «Cambiar la foto» abre el selector.
   const [cambiando, setCambiando] = useState(false)
   const [quitando, setQuitando] = useState(false)
-  const [dicho, setDicho] = useState('')
+  // El enlace firmado que no cargó (venció a la hora, o se cortó): se dice en vez de un cuadro vacío.
+  const [rota, setRota] = useState<string | null>(null)
+  const url = foto?.url && foto.url !== rota ? foto.url : null
   const delEnvio = useFotosDelEnvio(BUCKET_FOTOS_MATERIALES)
   const { fotos, setFotos } = delEnvio
   const envio = useEnvio(
     delEnvio.conFotos(ponerFotoMaterial),
     (r) => {
-      setDicho(`${r.mensaje ?? 'Foto guardada.'} ${descripcion}.`)
+      alDecir(`${r.mensaje ?? 'Foto guardada.'} ${descripcion}.`)
       setAbierta(false)
     },
     { corrige: true, documento: material },
@@ -63,7 +72,7 @@ export function FotoDelMaterial({
   const quitar = useAccion(
     quitarFotoMaterial,
     (r) => {
-      setDicho(`${r.mensaje ?? 'Foto quitada.'} ${descripcion}.`)
+      alDecir(`${r.mensaje ?? 'Foto quitada.'} ${descripcion}.`)
       setAbierta(false)
     },
     { corrige: true, documento: material },
@@ -78,7 +87,7 @@ export function FotoDelMaterial({
     delEnvio.abrir()
     setCambiando(!foto)
     setQuitando(false)
-    setDicho('')
+    alDecir('')
     setAbierta(true)
   }
 
@@ -105,13 +114,13 @@ export function FotoDelMaterial({
           data-foto-material={foto ? 'con' : 'sin'}
           className={cn(
             CUADRO,
-            'grid place-items-center outline-offset-2',
+            'relative grid place-items-center outline-offset-2',
             foto ? 'border-borde bg-superficie-2 hover:opacity-90' : 'border-dashed border-borde-fuerte text-texto-suave hover:bg-superficie-2 hover:text-texto',
           )}
         >
-          {foto?.url ? (
+          {url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={foto.url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+            <img src={url} alt="" loading="lazy" decoding="async" onError={() => setRota(url)} className="absolute inset-0 size-full object-cover" />
           ) : foto ? (
             <ImageOff aria-hidden className="size-5 text-texto-suave" />
           ) : (
@@ -119,22 +128,25 @@ export function FotoDelMaterial({
           )}
         </button>
       ) : (
-        <span aria-hidden className={cn(CUADRO, 'border-transparent bg-superficie-2')} />
+        // Solo guarda el ancho, para que los nombres queden en columna: con alto y
+        // fondo, cada fila crecía y se leía como una foto que no cargó.
+        <span aria-hidden className="w-14 shrink-0 md:w-12" />
       )}
-      {/* Siempre montada: la que nace con su texto no se anuncia. */}
-      <span role="status" className="sr-only">
-        {dicho}
-      </span>
 
       <Ventana abierta={abierta} alCerrar={cerrar} titulo={descripcion} descripcion={codigo} ancho="md">
         <div className="space-y-4">
           {foto &&
-            (foto.url ? (
+            (url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={foto.url}
+                src={url}
                 alt={`Foto de ${descripcion}`}
-                className="max-h-[55vh] w-full rounded-[var(--radius-base)] border border-borde bg-superficie-2 object-contain"
+                onError={() => setRota(url)}
+                // Mientras se cambia, chica: el selector y «Guardar» quedan a la vista en un teléfono bajo.
+                className={cn(
+                  'w-full rounded-[var(--radius-base)] border border-borde bg-superficie-2 object-contain',
+                  cambiando ? 'max-h-32' : 'max-h-[55vh]',
+                )}
                 data-foto-grande=""
               />
             ) : (
@@ -158,7 +170,7 @@ export function FotoDelMaterial({
 
           {pone && foto && quitando && (
             <div className="space-y-3 rounded-[var(--radius-base)] border border-borde p-3">
-              <p className="text-sm text-texto">¿Quitar la foto? El material queda sin foto; la de ahora queda en el registro de cambios.</p>
+              <p className="text-sm text-texto">¿Quitar la foto? El material queda sin foto; la de ahora se guarda como registro.</p>
               {quitar.error && (
                 <p role="alert" className="text-sm text-peligro">
                   {quitar.error}

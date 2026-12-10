@@ -107,7 +107,7 @@ select test.afirmar(
 -- ============================================ 3. Lo que se rechaza
 select pg_temp.subir('almacenero', 'm1', 'f2');
 select test.debe_fallar(format('select public.almacen_poner_foto_material(%L, %L, null)', pg_temp.m('m1'), pg_temp.ruta('almacenero', 'm1', 'f2')),
-  'con la foto vista vieja (la pantalla creía que no tenía) no la pisa', 'otra persona cambió la foto');
+  'con la foto vista vieja (la pantalla creía que no tenía) no la pisa', 'la foto de «');
 select test.debe_fallar(format('select public.almacen_poner_foto_material(%L, %L, %L)', pg_temp.m('m2'), pg_temp.ruta('almacenero', 'm1', 'f2'), null),
   'una foto de la carpeta de otro material no va', 'Vuelve a elegir la foto');
 select test.debe_fallar(format('select public.almacen_poner_foto_material(%L, %L, null)', pg_temp.m('m2'), pg_temp.ruta('almacenero', 'm2', 'f4')),
@@ -136,7 +136,7 @@ select test.afirmar(
   and (select count(*) from public.material_fotos where material_id = pg_temp.m('m1')) = 2,
   'la nueva vigente; la anterior queda quitada, con quién y cuándo, sin borrarse');
 select test.debe_fallar(format('select public.almacen_poner_foto_material(%L, %L, %L)', pg_temp.m('m1'), pg_temp.ruta('almacenero', 'm1', 'f1'), pg_temp.ruta('almacenero', 'm1', 'f2')),
-  'la foto ya reemplazada no vuelve como nueva', 'ya se usó');
+  'la foto ya reemplazada no vuelve como nueva', 'la primera vez que la enviaste');
 with q as (delete from storage.objects where bucket_id = 'fotos-materiales' and name = pg_temp.ruta('almacenero', 'm1', 'f1') returning 1)
 select test.afirmar((select count(*) from q) = 0, 'la reemplazada no se quita de Storage, ni su dueño');
 select pg_temp.subir('almacenero', 'm1', 'suelta');
@@ -167,7 +167,7 @@ select test.debe_fallar($q$delete from public.material_fotos$q$, 'ni la borra', 
 
 -- ============================================ 4. Quitar
 select test.debe_fallar(format('select public.almacen_quitar_foto_material(%L, %L)', pg_temp.m('m1'), pg_temp.ruta('almacenero', 'm1', 'f1')),
-  'no quita con la foto vista vieja', 'otra persona cambió la foto');
+  'no quita con la foto vista vieja', 'la foto de «');
 select test.afirmar(public.almacen_quitar_foto_material(pg_temp.m('m1'), pg_temp.ruta('almacenero', 'm1', 'f2')) = pg_temp.m('m1'),
   'quita la que la pantalla mostraba');
 select test.afirmar(public.almacen_quitar_foto_material(pg_temp.m('m1'), pg_temp.ruta('almacenero', 'm1', 'f2')) = pg_temp.m('m1'),
@@ -180,11 +180,19 @@ select test.afirmar(public.almacen_poner_foto_material(pg_temp.m('m1'), pg_temp.
   'sin foto, pone otra con la vista vacía');
 reset role;
 
+-- El registro no se cambia ni se borra, ni sin sesión.
+select test.debe_fallar(format('update public.material_fotos set ruta = %L where ruta = %L', 'x', pg_temp.ruta('almacenero', 'm1', 'f1')),
+  'la ruta de una foto del registro no se cambia', 'queda como registro');
+select test.debe_fallar(format('update public.material_fotos set quitada_en = null where ruta = %L', pg_temp.ruta('almacenero', 'm1', 'f1')),
+  'la quitada no vuelve a vigente', 'queda como registro');
+select test.debe_fallar(format('delete from public.material_fotos where ruta = %L', pg_temp.ruta('almacenero', 'm1', 'f1')),
+  'ni se borra', 'queda como registro');
+
 -- Otra cuenta de Almacén, con la pantalla de antes de quitarla, no la quita de nuevo ni pisa la nueva.
 select pg_temp.como('almacenero2');
 set local role authenticated;
 select test.debe_fallar(format('select public.almacen_quitar_foto_material(%L, %L)', pg_temp.m('m1'), pg_temp.ruta('almacenero', 'm1', 'f2')),
-  'otra cuenta con la pantalla vieja no da por quitada la foto nueva', 'otra persona cambió la foto');
+  'otra cuenta con la pantalla vieja no da por quitada la foto nueva', 'la foto de «');
 reset role;
 select test.afirmar(pg_temp.vigente('m1') = pg_temp.ruta('almacenero', 'm1', 'f3'), 'la nueva sigue vigente');
 
