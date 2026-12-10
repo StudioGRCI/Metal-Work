@@ -41,7 +41,7 @@ export type ResumenCodigo = {
   subcontratos_por_pagar: number
   subcontratos_por_pagar_pen: number
   subcontratos_por_pagar_usd: number
-  /** Los subcontratos de mano de obra de RR. HH. (migración 20261210400000): suman aparte de los de Administración. */
+  /** Los subcontratos de mano de obra de RR. HH. (migración 20261210610000): suman aparte de los de Administración. */
   mano_obra_subcontratada: ManoObraSubcontratada
   ultima_actividad: string | null
   ultimo_reporte: string | null
@@ -58,7 +58,7 @@ export type ResumenCodigo = {
 
 /**
  * La mano de obra subcontratada de un código (`codigos_internos_mano_obra_subcontratada`,
- * migración 20261210400000): lo pactado de cada subcontrato de mano de obra
+ * migración 20261210610000): lo pactado de cada subcontrato de mano de obra
  * vigente, o lo facturado si se pasó o si ya terminó. Todo suma al costo; se
  * parte en lo pagado, lo que tiene recibo por pagar y lo que todavía no tiene recibo.
  */
@@ -294,7 +294,7 @@ type FilasDeLaLista = {
 }
 
 /**
- * La mano de obra subcontratada de cada código (migración 20261210400000, que va
+ * La mano de obra subcontratada de cada código (migración 20261210610000, que va
  * a producción antes que esta pantalla). Si no llega, la lista se cae como con
  * las demás partes: decir «Ningún subcontrato de mano de obra» sería mentir.
  */
@@ -592,7 +592,7 @@ export async function avanceDelCodigo(codigo: string): Promise<AvanceReportado[]
  * SUBCONTRATOS, cada recibo por honorarios pagado de un subcontrato de
  * Administración, por su bruto, y SUBCONTRATOS_POR_PAGAR, el que espera a
  * Tesorería: los dos van. De los subcontratos de mano de obra de RR. HH.
- * (migración 20261210400000): MANO_OBRA_SUBCONTRATADA, el recibo pagado;
+ * (migración 20261210610000): MANO_OBRA_SUBCONTRATADA, el recibo pagado;
  * MANO_OBRA_SUBCONTRATADA_POR_PAGAR, el que espera su pago; y
  * MANO_OBRA_SUBCONTRATADA_POR_RECIBIR, lo pactado que todavía no tiene recibo
  * (documento: el número del subcontrato): los tres van.

@@ -1,4 +1,4 @@
--- Lo que quedó pendiente del subcontrato de mano de obra (migración 20261210410000):
+-- Lo que quedó pendiente del subcontrato de mano de obra (migración 20261210620000):
 -- el aviso a quien lo lleva cuando el supervisor marca que terminó, el reporte
 -- diario que dice quién cerró el subcontrato y la segunda anulación que ya no
 -- devuelve «listo» a otro motivo. Cada paso con el rol que lo da —nunca ADMIN— y

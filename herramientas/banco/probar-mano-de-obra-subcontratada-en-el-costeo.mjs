@@ -1,6 +1,6 @@
 /**
  * Recorre con clic real cómo entra al costeo la mano de obra subcontratada
- * (migración 20261210400000), con la cuenta de cada puesto (nunca ADMIN):
+ * (migración 20261210610000), con la cuenta de cada puesto (nunca ADMIN):
  *
  *   1. Recursos Humanos da de alta a un soldador y registra dos subcontratos de
  *      mano de obra: uno de S/ 2,800 para una unidad nueva, con un recibo de

@@ -1,5 +1,5 @@
 -- La mano de obra subcontratada entra al costeo de su código con su nombre
--- (migración 20261210400000): lo pactado suma desde que RR. HH. registra el
+-- (migración 20261210610000): lo pactado suma desde que RR. HH. registra el
 -- subcontrato; cada recibo pasa de «por pagar» a pagado; si los recibos pasan lo
 -- pactado, cuentan los recibos; terminado, cuesta lo facturado. Los subcontratos
 -- de Administración siguen sumando solo sus recibos. Gerencia lo ve en el costeo,

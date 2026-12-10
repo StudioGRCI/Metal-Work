@@ -128,7 +128,7 @@ begin
 end;
 $function$;
 comment on function public.codigo_interno_lineas_subcontrato(text) is
-  'Las líneas de los subcontratos de un código interno (o de todos) para el costeo, en su moneda. De Administración (tipo OTRO): cada recibo por honorarios vigente por su bruto, SUBCONTRATOS si Tesorería ya lo pagó y SUBCONTRATOS_POR_PAGAR si no. De mano de obra (tipo MANO_OBRA, RR. HH.): MANO_OBRA_SUBCONTRATADA y MANO_OBRA_SUBCONTRATADA_POR_PAGAR, igual, y MANO_OBRA_SUBCONTRATADA_POR_RECIBIR, lo pactado que todavía no tiene recibo mientras el subcontrato esté vigente (referencia: el subcontrato). Todas suman al costo. Sin los anulados. No pide permiso: la llaman codigo_interno_lineas, codigos_internos_subcontratos y codigos_internos_mano_obra_subcontratada (migración 20261210400000).';
+  'Las líneas de los subcontratos de un código interno (o de todos) para el costeo, en su moneda. De Administración (tipo OTRO): cada recibo por honorarios vigente por su bruto, SUBCONTRATOS si Tesorería ya lo pagó y SUBCONTRATOS_POR_PAGAR si no. De mano de obra (tipo MANO_OBRA, RR. HH.): MANO_OBRA_SUBCONTRATADA y MANO_OBRA_SUBCONTRATADA_POR_PAGAR, igual, y MANO_OBRA_SUBCONTRATADA_POR_RECIBIR, lo pactado que todavía no tiene recibo mientras el subcontrato esté vigente (referencia: el subcontrato). Todas suman al costo. Sin los anulados. No pide permiso: la llaman codigo_interno_lineas, codigos_internos_subcontratos y codigos_internos_mano_obra_subcontratada (migración 20261210610000).';
 revoke all on function public.codigo_interno_lineas_subcontrato(text) from public, anon, authenticated;
 
 -- 2. Lo que suma al costo de cada código ---------------------------------------------------
@@ -697,7 +697,7 @@ end;
 $function$;
 
 comment on function public.codigos_internos_subcontratos() is
-  'Los recibos por honorarios de los subcontratos de Administración (tipo OTRO) de cada código: cuántos, su bruto en soles y en dólares, y cuántos y cuánto esperan el pago de Tesorería. La mano de obra subcontratada va en codigos_internos_mano_obra_subcontratada (migración 20261210400000). Exige codigos_internos.ver.';
+  'Los recibos por honorarios de los subcontratos de Administración (tipo OTRO) de cada código: cuántos, su bruto en soles y en dólares, y cuántos y cuánto esperan el pago de Tesorería. La mano de obra subcontratada va en codigos_internos_mano_obra_subcontratada (migración 20261210610000). Exige codigos_internos.ver.';
 
 -- 7. La mano de obra subcontratada de cada código, para la lista ---------------------------------
 create or replace function public.codigos_internos_mano_obra_subcontratada()
@@ -742,7 +742,7 @@ begin
 end;
 $function$;
 comment on function public.codigos_internos_mano_obra_subcontratada() is
-  'La mano de obra subcontratada (subcontratos de tipo MANO_OBRA, RR. HH.) de cada código: cuántos subcontratos, cuántos recibos, lo que suma al costo en soles y en dólares, y de eso lo pagado, lo que tiene recibo por pagar y lo pactado que todavía no tiene recibo. Las mismas líneas que el costeo del código (codigo_interno_lineas_subcontrato). Exige codigos_internos.ver (migración 20261210400000).';
+  'La mano de obra subcontratada (subcontratos de tipo MANO_OBRA, RR. HH.) de cada código: cuántos subcontratos, cuántos recibos, lo que suma al costo en soles y en dólares, y de eso lo pagado, lo que tiene recibo por pagar y lo pactado que todavía no tiene recibo. Las mismas líneas que el costeo del código (codigo_interno_lineas_subcontrato). Exige codigos_internos.ver (migración 20261210610000).';
 revoke all on function public.codigos_internos_mano_obra_subcontratada() from public, anon;
 grant execute on function public.codigos_internos_mano_obra_subcontratada() to authenticated;
 
@@ -770,4 +770,4 @@ $function$;
 
 -- 9. Lo que dice el costeo de cada código -----------------------------------------------------
 comment on function public.codigo_interno_costeo(text) is
-  'Las líneas del costeo de un código interno (o de todos): mano de obra con y sin costo, materiales con y sin precio, compras (no van al total), órdenes de servicio, recibos por honorarios de los subcontratos de Administración y la mano de obra subcontratada (recibos y lo pactado sin recibo, migración 20261210400000). Exige codigos_internos.ver.';
+  'Las líneas del costeo de un código interno (o de todos): mano de obra con y sin costo, materiales con y sin precio, compras (no van al total), órdenes de servicio, recibos por honorarios de los subcontratos de Administración y la mano de obra subcontratada (recibos y lo pactado sin recibo, migración 20261210610000). Exige codigos_internos.ver.';

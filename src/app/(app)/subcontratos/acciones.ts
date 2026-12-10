@@ -224,7 +224,7 @@ export async function cambiarEstadoSubcontrato(_previo: unknown, formulario: For
   repintar(analisis.data.id)
   if (analisis.data.estado === 'VIGENTE') return { ok: true, mensaje: 'Subcontrato reabierto.' }
   // El de mano de obra suma al costo lo pactado mientras está vigente; terminado, solo
-  // lo facturado (migración 20261210400000): se dice, porque el costo del código baja.
+  // lo facturado (migración 20261210610000): se dice, porque el costo del código baja.
   const { data: sub } = await supabase.from('subcontratos').select('tipo, codigo_interno').eq('id', analisis.data.id).maybeSingle()
   return {
     ok: true,

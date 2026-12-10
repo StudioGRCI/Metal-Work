@@ -801,7 +801,7 @@ function sinElDocumento(detalle: string | null, documento: string | null) {
 
 /**
  * «2 subcontratos · S/ 2,000.00 pagados · S/ 1,000.00 sin recibo»: lo pactado sin
- * recibo ya suma, como la OS aprobada que todavía no se paga (migración 20261210400000).
+ * recibo ya suma, como la OS aprobada que todavía no se paga (migración 20261210610000).
  */
 function piesDeManoObraSubcontratada(c: ResumenCodigo) {
   const m = c.mano_obra_subcontratada

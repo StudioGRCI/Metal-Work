@@ -7,7 +7,7 @@
 --
 --   1. Cuando el supervisor marca que el subcontrato terminó (su fecha real de
 --      fin), la lista decía «Terminó según el supervisor», pero a nadie le
---      llegaba un aviso. Ahora importa más: desde la migración 20261210400000 lo
+--      llegaba un aviso. Ahora importa más: desde la migración 20261210610000 lo
 --      pactado sin recibo de un subcontrato de mano de obra vigente suma al
 --      costo de su código, y solo deja de sumar cuando quien lo lleva lo da por
 --      terminado. El aviso va a quien lo lleva: RR. HH. (subcontratos.mano_obra)
@@ -57,7 +57,7 @@ end;
 $$;
 revoke all on function public.fn_subcontrato_avisa_que_termino() from public, anon, authenticated;
 comment on function public.fn_subcontrato_avisa_que_termino() is
-  'Cuando el supervisor marca la fecha real de fin de un subcontrato vigente, avisa a quien lo lleva (RR. HH. si es de mano de obra, Administración si no) para que lo dé por terminado. Migración 20261210410000.';
+  'Cuando el supervisor marca la fecha real de fin de un subcontrato vigente, avisa a quien lo lleva (RR. HH. si es de mano de obra, Administración si no) para que lo dé por terminado. Migración 20261210620000.';
 -- Sin lista de columnas: la fecha real la escribe una función, y el disparador decide adentro.
 create or replace trigger trg_subcontrato_avisa_que_termino
   after update on public.subcontratos
