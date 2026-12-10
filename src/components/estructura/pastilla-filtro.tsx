@@ -71,7 +71,7 @@ export const GRUPO_PASTILLAS = 'flex min-w-0 flex-wrap gap-2 sm:gap-1'
 
 // Desde cuántas pastillas el teléfono las cambia por una lista desplegable:
 // nueve en cuatro filas dejaban el primer resultado a media pantalla.
-const PASTILLAS_PARA_LISTA = 5
+export const PASTILLAS_PARA_LISTA = 5
 
 /** Vacío, `null` y ausente son la misma cosa: no hay filtro puesto. */
 function mismo(a: string | null | undefined, b: string | null | undefined) {

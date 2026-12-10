@@ -43,6 +43,15 @@ export type CompraPdf = {
   recojo: boolean
   /** La compra un área administrativa para su oficina (migración 20261204420000): la recibe ella. */
   areaQueRecibe?: string | null
+  /**
+   * Para quién es la compra, por su código interno: OFICINA (lo de la oficina),
+   * PRODUCCIÓN (PLANTA o una unidad) o AMBAS, si junta líneas de las dos.
+   */
+  para: 'PRODUCCION' | 'OFICINA' | 'AMBAS'
+  /** Si lo de producción es para una unidad; si no, es para la planta. Solo cambia la nota de la OC del área. */
+  paraUnaUnidad?: boolean
+  /** Espera la aprobación de Gerencia: sale con la marca POR APROBAR y no se manda al proveedor. */
+  porAprobar?: boolean
   proveedor: {
     nombre: string
     documento: string | null
@@ -115,7 +124,14 @@ const s = StyleSheet.create({
   pie: { position: 'absolute', bottom: 14, left: 28, right: 28, borderTopWidth: 0.5, borderColor: LINEA, paddingTop: 4 },
   // La marca de la anulada va `fixed` en cada hoja: sin `lineHeight`, como el pie.
   marca: { position: 'absolute', top: 360, left: 0, right: 0, textAlign: 'center', fontSize: 96, fontFamily: 'Helvetica-Bold', color: ROJO, opacity: 0.16, transform: 'rotate(-30deg)' },
+  // «POR APROBAR» tiene once letras: a 96 se saldría de la hoja girada.
+  marcaLarga: { fontSize: 64, top: 380 },
   anulada: { borderWidth: 1.25, borderColor: ROJO, paddingHorizontal: 6, paddingVertical: 4, marginBottom: 8 },
+  // Para quién es la compra, en una franja propia bajo la cabecera: lo primero que se lee.
+  para: { flexDirection: 'row', alignItems: 'center', borderWidth: 0.75, borderColor: TINTA, marginBottom: 8 },
+  paraRotulo: { backgroundColor: FONDO, borderRightWidth: 0.75, borderColor: TINTA, paddingHorizontal: 5, paddingVertical: 4, fontSize: 7.5, fontFamily: 'Helvetica-Bold', lineHeight: 1.25 },
+  paraValor: { paddingHorizontal: 6, paddingVertical: 3, fontSize: 10, fontFamily: 'Helvetica-Bold', color: AZUL, lineHeight: 1.25 },
+  paraNota: { flex: 1, paddingRight: 6, fontSize: 7, color: SUAVE, textAlign: 'right', lineHeight: 1.25 },
   anuladaTitulo: { fontSize: 10, fontFamily: 'Helvetica-Bold', color: ROJO, lineHeight: 1.3 },
   pieTexto: { fontSize: 6.8, color: SUAVE, textAlign: 'center' },
 })
@@ -178,6 +194,19 @@ export function DocumentoCompraMateriales({
   const pendiente = lineas.some((l) => l.precio === null)
   const pago = c.condicion === 'CREDITO' ? `CRÉDITO A ${c.dias} DÍAS` : 'CONTADO'
   const contacto = [c.proveedor.telefono, c.proveedor.contacto].filter(Boolean).join(' · ')
+  // La anulada manda sobre la por aprobar: una compra anulada ya no espera a nadie.
+  const marca = c.anulacion ? 'ANULADA' : c.porAprobar ? 'POR APROBAR' : null
+  const area = c.areaQueRecibe?.trim() || null
+  const para =
+    c.para === 'OFICINA'
+      ? area
+        ? { valor: `OFICINA · ${area.toUpperCase()}`, nota: `Compra de ${area} para su oficina.` }
+        : { valor: 'OFICINA', nota: 'Compra para la oficina, no para una unidad.' }
+      : c.para === 'AMBAS'
+        ? { valor: 'PRODUCCIÓN Y OFICINA', nota: 'Junta líneas del taller y de la oficina: ver el destino de cada una.' }
+        : area
+          ? { valor: 'PRODUCCIÓN', nota: `Compra de ${area} para ${c.paraUnaUnidad ? 'una unidad' : 'la planta'}; la recibe ${area}.` }
+          : { valor: 'PRODUCCIÓN', nota: 'Compra para el taller: sus OT, la planta o el almacén.' }
   const observaciones = [
     c.referenciaProveedor && c.referenciaProveedor !== c.numero ? `Según su cotización ${c.referenciaProveedor}.` : null,
     c.motivo,
@@ -192,9 +221,9 @@ export function DocumentoCompraMateriales({
   return (
     <Document title={`Orden de compra ${c.numero ?? 'sin número'}`} author={EMPRESA.razonSocial}>
       <Page size="A4" style={s.pagina}>
-        {c.anulacion && (
-          <Text style={s.marca} fixed>
-            ANULADA
+        {marca && (
+          <Text style={marca === 'ANULADA' ? s.marca : [s.marca, s.marcaLarga]} fixed>
+            {marca}
           </Text>
         )}
         <CabeceraDocumento logo={logo} titulo="ORDEN DE COMPRA" numero={`N°: ${c.numero ?? 'SIN NÚMERO'}`} lineas={[`FECHA DE EMISIÓN: ${fecha(c.emitida)}`]} />
@@ -206,6 +235,18 @@ export function DocumentoCompraMateriales({
             <Text style={s.texto}>{`Motivo: ${conPunto(c.anulacion.motivo)}`}</Text>
           </View>
         )}
+        {!c.anulacion && c.porAprobar && (
+          <View style={s.anulada} wrap={false}>
+            <Text style={s.anuladaTitulo}>POR APROBAR: GERENCIA AÚN NO APRUEBA ESTA ORDEN. NO ENVIAR AL PROVEEDOR.</Text>
+            <Text style={s.texto}>Es una copia para revisar. La orden que va al proveedor se descarga cuando Gerencia la apruebe.</Text>
+          </View>
+        )}
+
+        <View style={s.para} wrap={false}>
+          <Text style={s.paraRotulo}>COMPRA PARA:</Text>
+          <Text style={s.paraValor}>{para.valor}</Text>
+          <Text style={s.paraNota}>{para.nota}</Text>
+        </View>
 
         <View style={s.fila2}>
           <Caja titulo="Datos del proveedor" flex={3}>
@@ -343,9 +384,11 @@ export function DocumentoCompraMateriales({
           <View style={s.firma}>
             <Text style={s.firmaRotulo}>APROBADO POR:</Text>
             <Text style={s.firmaValor}>
-              {c.aprobada
-                ? `${c.aprobadaPor ?? 'GERENCIA'}${c.aprobadaEn ? ` · ${fecha(c.aprobadaEn)}` : ''}`
-                : 'SIN APROBACIÓN REQUERIDA'}
+              {c.porAprobar
+                ? 'PENDIENTE DE GERENCIA'
+                : c.aprobada
+                  ? `${c.aprobadaPor ?? 'GERENCIA'}${c.aprobadaEn ? ` · ${fecha(c.aprobadaEn)}` : ''}`
+                  : 'SIN APROBACIÓN REQUERIDA'}
             </Text>
           </View>
         </View>
@@ -354,7 +397,7 @@ export function DocumentoCompraMateriales({
           <Text style={s.pieTexto}>
             {`Si tiene problemas o consultas relacionados a esta orden de compra comunicarse con ${EMPRESA.consultas.area} - ${EMPRESA.consultas.telefono} - ${EMPRESA.consultas.correo}`}
           </Text>
-          <Text style={s.pieTexto} render={({ pageNumber, totalPages }) => `${c.numero ?? 'OC sin número'}${c.anulacion ? ' · ANULADA' : ''} · página ${pageNumber} de ${totalPages}`} />
+          <Text style={s.pieTexto} render={({ pageNumber, totalPages }) => `${c.numero ?? 'OC sin número'}${marca === 'POR APROBAR' ? ' · POR APROBAR – NO ENVIAR AL PROVEEDOR' : marca ? ` · ${marca}` : ''} · página ${pageNumber} de ${totalPages}`} />
         </View>
       </Page>
     </Document>

@@ -554,3 +554,10 @@ export const BUCKET_FOTOS_VEHICULO = 'fotos-vehiculos'
 
 /** Lo que pesa como máximo una foto ya achicada en el teléfono (el tope del bucket). */
 export const MAXIMO_MB_FOTO_VEHICULO = 5
+
+/**
+ * El área con que nace el RQ del colaborador de Diseño: pide solo los insumos
+ * de una OT, y Requerimientos pone el área que los necesita al validarlo
+ * (`emitir_requerimiento` y `completar_y_validar_pedido`, migración 20261209100000).
+ */
+export const AREA_DE_DISENO = 'DIS'

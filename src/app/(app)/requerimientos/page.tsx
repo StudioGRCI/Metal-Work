@@ -108,7 +108,8 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   const filtrosDeLista = { tipo: supervisaArea || vista === 'todos' ? undefined : vista, area: deSuArea, codigo, paraElArea: gasto ? gasto === 'area' : undefined } as const
   const [requerimientos, catalogos, enPlazo, cuentasDePlazo, pedidos] = await Promise.all([
     cargarRequerimientos(soloUno ? { id: soloUno, conEntregado: true } : { ...filtrosDeLista, conEntregado: true }),
-    emite ? catalogosDelRequerimiento() : Promise.resolve(null),
+    // Quien valida necesita las áreas para completar el pedido del colaborador de Diseño.
+    emite || valida ? catalogosDelRequerimiento() : Promise.resolve(null),
     plazo
       ? cargarRequerimientos({
           ...filtrosDeLista,
@@ -404,6 +405,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
               autoriza={autoriza}
               materiales={catalogos?.materiales ?? []}
               codigos={catalogos?.codigos ?? null}
+              areas={catalogos?.areas}
               correcciones={correcciones.get(r.id)}
               metrado={metrado}
               recorrido={recorridos ? describirRecorridoDelRequerimiento(recorridos.get(r.id) ?? []) : null}

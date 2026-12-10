@@ -84,6 +84,35 @@ export async function separadoEnAlmacen(): Promise<MaterialEnStock[]> {
   return aMateriales(data)
 }
 
+/** La familia y la subfamilia de un material, con las que Almacén filtra su stock. */
+export type ClasificacionDeMaterial = {
+  familiaId: string
+  /** Vacía mientras Almacén no lo clasifica. */
+  subfamiliaId: string | null
+  subfamilia: string | null
+}
+
+/**
+ * La familia y la subfamilia de cada material (migración 20261210100000). Se
+ * leen aparte de `stock_libre_en_almacen`, que no cambia sus columnas: la
+ * pantalla anterior sigue viva mientras se publica la nueva. La tabla la lee
+ * toda cuenta activa, así que llega también a quien solo ve el stock.
+ */
+export async function clasificacionDeMateriales(): Promise<Map<string, ClasificacionDeMaterial>> {
+  const supabase = await createClient()
+  const { data, error } = await todasLasFilas(
+    () => supabase.from('materiales').select('id, categoria_id, subfamilia:subfamilias_material(id, nombre)'),
+    ['id'],
+  )
+  if (error) throw new Error(`No se pudo leer la familia de los materiales: ${error.message}`)
+  return new Map(
+    data.map((m) => [
+      m.id,
+      { familiaId: m.categoria_id, subfamiliaId: m.subfamilia?.id ?? null, subfamilia: m.subfamilia?.nombre ?? null },
+    ]),
+  )
+}
+
 type FilaDeStock = Database['public']['Functions']['stock_libre_en_almacen']['Returns'][number]
 
 /**

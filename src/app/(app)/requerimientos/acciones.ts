@@ -433,6 +433,21 @@ const VALIDACION = z.object({
 })
 
 /**
+ * El pedido del colaborador de Diseño nace con el área Diseño y «Material para
+ * la OT …»: Requerimientos pone el área que lo necesita y completa para qué es
+ * al validarlo (`completar_y_validar_pedido`, migración 20261209100000).
+ */
+const COMPLETAR = z.object({
+  area_id: z.guid('Elige el área que necesita los insumos.'),
+  justificacion: z
+    .string()
+    .trim()
+    .min(10, 'Explica para qué se necesita, en al menos 10 caracteres.')
+    .max(1000, 'La justificación pasa de 1000 caracteres.'),
+  fecha_requerida: z.iso.date('Revisa la fecha en que se necesita.').optional(),
+})
+
+/**
  * Requerimientos valida el pedido de un área y lo pasa a Almacén (migración
  * 20261201100000). Exige `requerimientos.validar`, el mismo permiso que
  * `validar_requerimiento` en la base; la nota es opcional y la leen Almacén y
@@ -445,9 +460,26 @@ export async function validarRequerimiento(_previo: unknown, formulario: FormDat
   }
   const analisis = VALIDACION.safeParse({ id: formulario.get('id'), nota: dato(formulario, 'nota') })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+  // Solo el pedido que llega sin su área (el del colaborador de Diseño) trae estos campos.
+  const completa = formulario.has('area_id')
+    ? COMPLETAR.safeParse({
+        area_id: dato(formulario, 'area_id'),
+        justificacion: dato(formulario, 'justificacion'),
+        fecha_requerida: dato(formulario, 'fecha_requerida') || undefined,
+      })
+    : null
+  if (completa && !completa.success) return { ok: false, error: completa.error.issues[0]?.message ?? 'Revisa el área y para qué es.' }
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('validar_requerimiento', { p_id: analisis.data.id, p_nota: analisis.data.nota || null })
+  const { data, error } = completa
+    ? await supabase.rpc('completar_y_validar_pedido', {
+        p_id: analisis.data.id,
+        p_area_id: completa.data.area_id,
+        p_justificacion: completa.data.justificacion,
+        p_fecha_requerida: completa.data.fecha_requerida ?? null,
+        p_nota: analisis.data.nota || null,
+      })
+    : await supabase.rpc('validar_requerimiento', { p_id: analisis.data.id, p_nota: analisis.data.nota || null })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== analisis.data.id) return { ok: false, error: 'El pedido no se validó. Recarga la pantalla.' }
 

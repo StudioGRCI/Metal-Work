@@ -34,7 +34,7 @@ import type {
 } from '@/lib/datos/atencion-materiales'
 import type { ProveedorParaCompra } from '@/lib/datos/proveedores'
 import { montosCompra } from '@/lib/dominio/compra-materiales'
-import { APROBACION_COMPRA, comprobantePedido, compraDetenida, condicionDePago } from '@/lib/dominio/proveedores'
+import { APROBACION_COMPRA, comprobantePedido, compraConPdf, compraDetenida, condicionDePago } from '@/lib/dominio/proveedores'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
 import { RECOJO_COMPRA, VALIDACION_INGRESO, puedeIrARecojo, situacionCompra } from '@/lib/dominio/logistica'
@@ -229,7 +229,13 @@ export function TableroMateriales({
         return <Tarjeta key={compra.orden_compra_id}><TarjetaCabecera titulo={`${compra.sin_numero ? 'OC sin número' : compra.nombre} · ${compra.proveedor}`} descripcion={`${compra.sin_numero ? `Ref. del proveedor: ${compra.referencia} · ` : ''}${lineasCompra.length} ${lineasCompra.length === 1 ? 'insumo' : 'insumos'} · ${detenida?aprobacion?.descripcion:detalleDelRecojo(compra)}`} acciones={<Insignia tono={situacion.tono}>{situacion.etiqueta}</Insignia>}/><TarjetaCuerpo>
           <div className="space-y-3 border-t border-borde pt-3">
                   {puedeCrearCompra && detenida && (
-                    <p className="text-xs text-texto-suave">Mientras no se apruebe no se descarga, no se envía al proveedor ni se entrega a Almacén. La decide quien aprueba las compras en <Link href="/compras/aprobacion" className="font-medium text-acento underline">Aprobación de compras</Link>.</p>
+                    <p className="text-xs text-texto-suave">Mientras no se apruebe no se envía al proveedor ni se entrega a Almacén; su PDF sale con la marca POR APROBAR. La decide quien aprueba las compras en <Link href="/compras/aprobacion" className="font-medium text-acento underline">Aprobación de compras</Link>.</p>
+                  )}
+                  {/* La detenida también se descarga, con su marca (POR APROBAR o ANULADA); la rechazada no. */}
+                  {puedeCrearCompra && detenida && compraConPdf(compra.aprobacion) && (
+                    <a href={`/compras/${compra.orden_compra_id}/pdf`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-sm font-medium text-acento underline">
+                      Descargar compra {compra.nombre} ({aprobacion?.etiqueta.toLowerCase() ?? 'detenida'})
+                    </a>
                   )}
                   {puedeCrearCompra && !detenida && [compra].length > 0 && (
                     <div className="space-y-2">
