@@ -108,7 +108,7 @@ const GRUPOS_OFICINA: Record<string, string> = {
   MANO_OBRA: 'Horas cargadas a OFICINA',
   MANO_OBRA_SUBCONTRATADA: 'Mano de obra subcontratada',
   SERVICIOS: 'Órdenes de servicio',
-  SUBCONTRATOS: 'Subcontratos',
+  SUBCONTRATOS: 'Otros subcontratos',
   CAJA: 'Caja',
   GASTOS_DEL_MES: 'Gastos del mes cargados a OFICINA',
   OTROS: 'Otros',

@@ -13,7 +13,7 @@ export const GRUPOS_GASTO_OPERATIVO = [
   { clave: 'MANO_OBRA', etiqueta: 'Mano de obra propia' },
   { clave: 'MANO_OBRA_SUBCONTRATADA', etiqueta: 'Mano de obra subcontratada' },
   { clave: 'SERVICIOS', etiqueta: 'Órdenes de servicio' },
-  { clave: 'SUBCONTRATOS', etiqueta: 'Subcontratos' },
+  { clave: 'SUBCONTRATOS', etiqueta: 'Otros subcontratos' },
   { clave: 'CAJA', etiqueta: 'Caja' },
   { clave: 'OTROS', etiqueta: 'Otros' },
 ] as const

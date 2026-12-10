@@ -797,6 +797,12 @@ function piesDeSubcontratos(c: ResumenCodigo) {
  * «2 subcontratos · S/ 2,000.00 pagados · S/ 1,000.00 sin recibo»: lo pactado sin
  * recibo ya suma, como la OS aprobada que todavía no se paga (migración 20261210400000).
  */
+/** El detalle de una línea sin el número que ya va como su documento («SC-0012-2026 · Soldador» → «Soldador»). */
+function sinElDocumento(detalle: string | null, documento: string | null) {
+  if (!detalle || !documento) return detalle
+  return detalle.startsWith(`${documento} · `) ? detalle.slice(documento.length + 3) : detalle
+}
+
 function piesDeManoObraSubcontratada(c: ResumenCodigo) {
   const m = c.mano_obra_subcontratada
   if (m.subcontratos === 0 && m.pen + m.usd === 0) return 'Ningún subcontrato de mano de obra'
@@ -1203,7 +1209,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
     <>
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
-          titulo="Mano de obra"
+          titulo="Mano de obra propia"
           ayuda="Las horas del reporte diario y las que carga Recursos Humanos, a lo que cuesta la hora de cada persona; el recargo que la planilla diaria pagó por las horas extras, repartido entre los códigos que esa persona trabajó ese día; y, cuando Recursos Humanos cierra la planilla de taller del mes, el ajuste: la diferencia entre el costo real de cada persona y lo que entró por sus horas, repartida por esas mismas horas. Las horas de quien todavía no tiene costo se muestran sin sumar hasta que RR. HH. se lo ponga."
         />
         <Tabla>
@@ -1294,21 +1300,22 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                       <TD className="align-top">
                         {abreSubcontratos ? (
                           <Link
-                            href={`/subcontratos?tipo=MANO_OBRA&codigo=${encodeURIComponent(codigo)}`}
-                            className="font-medium text-acento hover:underline"
+                            href={`/subcontratos?tipo=MANO_OBRA&estado=todos&codigo=${encodeURIComponent(codigo)}`}
+                            className="font-medium whitespace-nowrap text-acento hover:underline"
                           >
                             {l.documento}
                           </Link>
                         ) : (
-                          <p className="font-medium text-texto">{l.documento}</p>
+                          <p className="font-medium whitespace-nowrap text-texto">{l.documento}</p>
                         )}
                         <p className="tabular text-xs text-texto-suave">
-                          {l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_RECIBIR' ? `Pactado · ${fecha(l.fecha)}` : `Recibo · ${fecha(l.fecha)}`}
+                          {l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_RECIBIR' ? `Saldo sin recibo · desde ${fecha(l.fecha)}` : `Recibo · ${fecha(l.fecha)}`}
                         </p>
                       </TD>
                       <TD className="align-top">
                         <p className="text-texto">{l.concepto}</p>
-                        <p className="text-xs text-texto-suave">{l.detalle}</p>
+                        {/* Del saldo, el documento ya es el subcontrato: el detalle no lo repite. */}
+                        <p className="text-xs text-texto-suave">{sinElDocumento(l.detalle, l.documento)}</p>
                         <p className="mt-1 sm:hidden">{estado}</p>
                       </TD>
                       <TD className="hidden align-top sm:table-cell">{estado}</TD>
@@ -1524,7 +1531,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                     <TR key={l.referencia_id ?? l.documento} data-recibo={l.documento}>
                       <TD className="align-top">
                         {abreSubcontratos ? (
-                          <Link href={`/subcontratos?tipo=OTRO&codigo=${encodeURIComponent(codigo)}`} className="font-medium text-acento hover:underline">
+                          <Link href={`/subcontratos?tipo=OTRO&estado=todos&codigo=${encodeURIComponent(codigo)}`} className="font-medium text-acento hover:underline">
                             {l.documento}
                           </Link>
                         ) : (

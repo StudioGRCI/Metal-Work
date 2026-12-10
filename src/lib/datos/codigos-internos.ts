@@ -277,7 +277,7 @@ export const leerListaDeCodigos = cache(async (): Promise<ListaDeCodigos> => {
     return parte as FilasDeLaLista[K]
   }
   return {
-    codigos: armarLista(filas('resumen'), filas('servicios'), filas('subcontratos'), manoObraSubcontratada(lista), mapaDeCosto(filas('costo'))),
+    codigos: armarLista(filas('resumen'), filas('servicios'), filas('subcontratos'), manoObraSubcontratada(filas('mano_obra_subcontratada')), mapaDeCosto(filas('costo'))),
     diseno: filas('diseno').flatMap(codigoDeDiseno),
     avances: mapaDeAvance(filas('avance')),
   }
@@ -294,18 +294,13 @@ type FilasDeLaLista = {
 }
 
 /**
- * La mano de obra subcontratada de cada código. Es la única parte que puede no
- * llegar: si la aplicación sale antes que la migración 20261210400000, la lista
- * no se cae; su costo ya va en el total (`costo`) y solo falta el desglose.
+ * La mano de obra subcontratada de cada código (migración 20261210400000, que va
+ * a producción antes que esta pantalla). Si no llega, la lista se cae como con
+ * las demás partes: decir «Ningún subcontrato de mano de obra» sería mentir.
  */
-function manoObraSubcontratada(lista: Partial<Record<keyof FilasDeLaLista, unknown>>): Map<string, ManoObraSubcontratada> {
-  const parte = lista.mano_obra_subcontratada
-  if (!Array.isArray(parte)) {
-    console.error('[codigos-internos] la lista no trae «mano_obra_subcontratada»: falta la migración 20261210400000')
-    return new Map()
-  }
+function manoObraSubcontratada(parte: FilasDeLaLista['mano_obra_subcontratada']): Map<string, ManoObraSubcontratada> {
   return new Map(
-    (parte as Fila<'codigos_internos_mano_obra_subcontratada'>[]).flatMap((m) =>
+    parte.flatMap((m) =>
       m.codigo
         ? [
             [

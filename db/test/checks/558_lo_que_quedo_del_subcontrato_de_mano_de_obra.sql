@@ -136,4 +136,23 @@ begin
   reset role;
 end $$;
 
+-- Otra persona de RR. HH. que lo anula después: ya estaba anulado, y queda como evidencia.
+do $$
+declare v_id uuid := gen_random_uuid();
+begin
+  insert into auth.users (id, email) values (v_id, 'recursos_humanos.2.558@prueba.local');
+  insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
+  select v_id, 'RECURSOS_HUMANOS 2', 'Check 558', 'recursos_humanos.2.558@prueba.local', r.id,
+         (select id from public.areas where codigo = 'ADM')
+    from public.roles r where r.codigo = 'RECURSOS_HUMANOS';
+  perform set_config('prueba.recursos_humanos_2', v_id::text, true);
+  perform pg_temp.como('recursos_humanos_2');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.anular_subcontrato(%L, %L)', pg_temp.id('sc_anular'), 'Se registró dos veces por error'),
+    'otra persona de RR. HH. recibe que ya estaba anulado, aun con el mismo motivo', 'ya estaba anulado');
+  perform test.afirmar((select motivo_anulacion from public.subcontratos where id = pg_temp.id('sc_anular')) = 'Se registró dos veces por error',
+    'y el motivo sigue siendo el primero');
+  reset role;
+end $$;
+
 rollback;

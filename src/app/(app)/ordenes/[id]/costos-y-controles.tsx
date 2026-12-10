@@ -177,7 +177,7 @@ function GastosDeAreas({ ordenId, datos, puedeRegistrar, puedeRevisar, esAdminis
       {puedeRegistrar && <Pliegue titulo="Registrar gasto de mi área" enCaja>
         <form ref={formulario} onSubmit={alEnviar} className="grid gap-3 sm:grid-cols-2">
           <input type="hidden" name="id" value={id} /><input type="hidden" name="orden_id" value={ordenId} />
-          {conCodigo && <p className="sm:col-span-2 text-sm text-texto-suave">Un servicio que ya tiene su orden de servicio, o un subcontrato con su recibo por honorarios registrado, ya suma al costo del código: no lo registres aquí, que se contaría dos veces.</p>}
+          {conCodigo && <p className="sm:col-span-2 text-sm text-texto-suave">Un servicio que ya tiene su orden de servicio, un subcontrato de Administración con su recibo por honorarios registrado, o un subcontrato de mano de obra que Recursos Humanos ya registró (suma lo pactado desde que se registra, con recibo o sin él) ya suma al costo del código: no lo registres aquí, que se contaría dos veces.</p>}
           <Campo etiqueta="Tipo" htmlFor="gasto-tipo" requerido><Seleccion id="gasto-tipo" name="tipo" defaultValue="SERVICIO"><option value="SERVICIO">Servicio</option><option value="TRANSPORTE">Transporte</option><option value="VIATICO">Viático</option><option value="SUBCONTRATO">Subcontrato</option><option value="OTRO">Otro</option>{esAdministracion && <><option value="TRAMITE">Trámites de placas y documentación</option><option value="COMISION">Comisión de venta</option></>}</Seleccion></Campo>
           <Campo etiqueta="Fecha" htmlFor="gasto-fecha" requerido><Entrada id="gasto-fecha" type="date" name="fecha" required /></Campo>
           <Campo etiqueta="Importe" htmlFor="gasto-monto" requerido ayuda="Sin el IGV si el comprobante es factura; completo si es boleta, ticket o recibo por honorarios."><Entrada id="gasto-monto" type="number" min="0.01" step="0.01" name="monto" required /></Campo>
@@ -196,7 +196,7 @@ function GastosDeAreas({ ordenId, datos, puedeRegistrar, puedeRevisar, esAdminis
           {g.url && <a className="text-acento underline" href={g.url} target="_blank" rel="noopener noreferrer">Ver comprobante</a>}
           {g.observacion_revision && <p className="mt-2 text-peligro">Observación: {g.observacion_revision}</p>}
           {conCodigo && puedeRevisar && g.estado === 'PENDIENTE' && (g.tipo === 'SERVICIO' || g.tipo === 'SUBCONTRATO') &&
-            <p className="mt-2 text-aviso" data-aviso-doble-conteo>Antes de aprobar: si este {g.tipo === 'SERVICIO' ? 'servicio ya tiene su orden de servicio' : 'subcontrato ya tiene su recibo por honorarios registrado'}, obsérvalo; aprobado, se sumaría dos veces al costo del código.</p>}
+            <p className="mt-2 text-aviso" data-aviso-doble-conteo>Antes de aprobar: si este {g.tipo === 'SERVICIO' ? 'servicio ya tiene su orden de servicio' : 'subcontrato ya tiene su recibo por honorarios registrado, o es mano de obra que Recursos Humanos ya registró como subcontrato'}, obsérvalo; aprobado, se sumaría dos veces al costo del código.</p>}
           {puedeRevisar && g.estado === 'PENDIENTE' && <RevisionGasto id={g.id} ordenId={ordenId} />}
         </li>)}</ol>}
     </TarjetaCuerpo>

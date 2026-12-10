@@ -134,6 +134,8 @@ export async function DetalleDeSubcontrato({
       {estado === 'TERMINADO' && (
         <p className="mb-4 rounded-lg border border-borde bg-superficie-2 px-3 py-2 text-sm text-texto">
           Terminado el {fecha(s.terminado_en)}: ya no recibe recibos, y los que tiene se siguen pagando.
+          {/* Vigente suma lo pactado; terminado, lo facturado (migración 20261210400000). */}
+          {s.tipo === 'MANO_OBRA' && ` Al costo de ${s.codigo_interno} ya solo suma lo facturado: lo pactado sin recibo dejó de sumar.`}
           {gestiona && ' Si falta un recibo, reábrelo.'}
         </p>
       )}

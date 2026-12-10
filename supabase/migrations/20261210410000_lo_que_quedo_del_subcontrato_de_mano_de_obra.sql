@@ -21,6 +21,12 @@
 -- Las dos funciones que cambian solo cambian esas líneas: se reescriben desde el
 -- texto que tiene la base, y si no es el que se espera se detiene en vez de
 -- pisar un cambio hecho a mano.
+--
+-- Por eso el texto completo de `reporte_diario_insertar` y `anular_subcontrato`
+-- ya no está en ninguna migración: quien vuelva a definir una de las dos
+-- copiando la última que la trae entera (20261204700000 y 20261201500000) tiene
+-- que traer también este cambio, o vuelve «Administración lo cerró» y la
+-- anulación repetida que calla. El check 558 lo detecta.
 -- =============================================================================
 
 -- 1. El aviso cuando el supervisor marca que terminó ------------------------------------------

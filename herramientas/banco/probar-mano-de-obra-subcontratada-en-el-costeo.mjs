@@ -223,7 +223,8 @@ comprobar(lineasBase.length === 2, `el costeo de la base trae dos líneas (${lin
   const porPagar = limpio(await tarjeta.locator('[data-linea-mano-obra-subcontratada="MANO_OBRA_SUBCONTRATADA_POR_PAGAR"]').innerText().catch(() => ''))
   const sinRecibo = limpio(await tarjeta.locator('[data-linea-mano-obra-subcontratada="MANO_OBRA_SUBCONTRATADA_POR_RECIBIR"]').innerText().catch(() => ''))
   comprobar(porPagar.includes('Por pagar') && porPagar.includes('S/ 1,000.00'), `la pestaña Costeo lista el recibo por pagar (${porPagar})`)
-  comprobar(sinRecibo.includes('Sin recibo') && sinRecibo.includes('S/ 1,800.00') && sinRecibo.includes('Pactado'), `y el saldo pactado sin recibo (${sinRecibo})`)
+  comprobar(sinRecibo.includes('Sin recibo') && sinRecibo.includes('S/ 1,800.00') && sinRecibo.includes('Saldo sin recibo · desde'), `y el saldo pactado sin recibo (${sinRecibo})`)
+  comprobar((sinRecibo.match(/SC-\d{4}-\d{4}/g) ?? []).length === 1, 'el saldo no repite el número del subcontrato en su detalle')
   const total = limpio(await tarjeta.locator('tbody tr').last().innerText().catch(() => ''))
   comprobar(total.includes('S/ 2,800.00'), `con su total (${total})`)
   const otros = await pagina.getByText('Otros subcontratos', { exact: true }).count()
@@ -232,6 +233,17 @@ comprobar(lineasBase.length === 2, `el costeo de la base trae dos líneas (${lin
   comprobar(ancho <= 0, `la tarjeta no se sale de costado en el monitor (${ancho} px)`)
   await tarjeta.scrollIntoViewIfNeeded()
   await pagina.screenshot({ path: join(CAPTURAS, 'moc-02-costeo-1440.png'), fullPage: true })
+
+  // El enlace del documento lleva a la lista con el subcontrato, también si ya no está vigente.
+  await Promise.all([
+    pagina.waitForURL(/\/subcontratos\?/, { timeout: 30000 }).catch(() => {}),
+    tarjeta.locator('[data-linea-mano-obra-subcontratada="MANO_OBRA_SUBCONTRATADA_POR_RECIBIR"] a').first().click(),
+  ])
+  await pagina.locator('[data-subcontrato]').first().waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar(
+    pagina.url().includes('estado=todos') && (await pagina.locator('[data-subcontrato]').count()) > 0,
+    `el enlace del documento abre la lista con su subcontrato (${pagina.url().replace(BASE, '')})`,
+  )
 
   await pagina.goto(`${BASE}/codigos-internos?q=${encodeURIComponent(codigo)}`, { waitUntil: 'networkidle' })
   const parte = limpio(await pagina.locator(`[data-codigo="${codigo}"] [data-costo-parte="mano-obra-subcontratada"]`).innerText().catch(() => ''))
