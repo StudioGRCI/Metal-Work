@@ -53,7 +53,7 @@ const esVer = (v: unknown): v is Ver => typeof v === 'string' && v in VER
  * que maneja —la pintura, los neumáticos, la pernería, los accesorios—, con
  * cada cambio anotado. Elige una familia, sube o baja las cantidades y las
  * guarda juntas; cada una queda en el kardex como ajuste (migración
- * 20261210200000). Gerencia ve lo mismo sin los mandos.
+ * 20261210300000). Gerencia ve lo mismo sin los mandos.
  */
 export default async function PaginaInventario({ searchParams }: PageProps<'/almacen/inventario'>) {
   const perfil = await exigirPermiso('almacen.ver')

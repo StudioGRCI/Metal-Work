@@ -1,5 +1,5 @@
 /**
- * El inventario por familia con ajuste a mano (migración 20261210200000,
+ * El inventario por familia con ajuste a mano (migración 20261210300000,
  * entrega 2), con clic real y la cuenta de cada puesto (nunca ADMIN):
  *
  *   1. Almacén ve las familias por almacén y entra a PINTURAS Y QUIMICOS.

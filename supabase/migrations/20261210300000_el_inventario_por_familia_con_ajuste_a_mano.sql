@@ -32,11 +32,11 @@ alter table public.conteos_inventario
   add column if not exists clase text not null default 'CONTEO',
   add column if not exists saldo_antes numeric;
 comment on column public.conteos_inventario.lote_id is
-  'Los cambios que Almacén guardó juntos desde el inventario por familia. Vacío en el conteo físico de uno en uno. Migración 20261210200000.';
+  'Los cambios que Almacén guardó juntos desde el inventario por familia. Vacío en el conteo físico de uno en uno. Migración 20261210300000.';
 comment on column public.conteos_inventario.clase is
-  'Qué pasó: LLEGO, CONSUMO, CONTEO o CORRECCION. El conteo físico y las filas de antes son CONTEO. Migración 20261210200000.';
+  'Qué pasó: LLEGO, CONSUMO, CONTEO o CORRECCION. El conteo físico y las filas de antes son CONTEO. Migración 20261210300000.';
 comment on column public.conteos_inventario.saldo_antes is
-  'El saldo que decía el sistema justo antes del cambio. Vacío en las filas de antes de la migración 20261210200000.';
+  'El saldo que decía el sistema justo antes del cambio. Vacío en las filas de antes de la migración 20261210300000.';
 
 do $$ begin
   if not exists (select 1 from pg_constraint where conrelid = 'public.conteos_inventario'::regclass
@@ -221,6 +221,6 @@ begin
 end;
 $$;
 comment on function public.registrar_ajustes_de_inventario(uuid, text, text, jsonb) is
-  'Almacén (almacen.ajustar) guarda juntos de 1 a 200 cambios de cantidad con qué pasó (LLEGO, CONSUMO, CONTEO, CORRECCION) y una nota; cada uno queda en conteos_inventario como un ajuste del kardex. Todo o nada; idempotente por lote. Migración 20261210200000.';
+  'Almacén (almacen.ajustar) guarda juntos de 1 a 200 cambios de cantidad con qué pasó (LLEGO, CONSUMO, CONTEO, CORRECCION) y una nota; cada uno queda en conteos_inventario como un ajuste del kardex. Todo o nada; idempotente por lote. Migración 20261210300000.';
 revoke all on function public.registrar_ajustes_de_inventario(uuid, text, text, jsonb) from public, anon;
 grant execute on function public.registrar_ajustes_de_inventario(uuid, text, text, jsonb) to authenticated;

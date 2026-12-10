@@ -1,4 +1,4 @@
--- Almacén ajusta a mano varios materiales a la vez (migración 20261210200000,
+-- Almacén ajusta a mano varios materiales a la vez (migración 20261210300000,
 -- plan del inventario por familia, entrega 2, aprobado por StudioGRCI el
 -- 2026-12-09).
 --
