@@ -111,7 +111,7 @@ export async function generarPlanillaAlmacen({ materiales, unidades, generadoEn,
     'Toda salida va a una unidad: elige su código de la hoja «Unidades» o, si todavía no está registrada, escribe su código de fabricación o su placa.',
     'Toma con el teléfono la foto de cada salida, como siempre. Al cargar la planilla adjuntas la foto de cada una.',
     'Al volver la señal: Kardex de Almacén → «Cargar planilla». Revisa lo que se va a registrar y confirma. Lo que ya se cargó no se registra dos veces.',
-    'Se cargan movimientos de los últimos 31 días y posteriores al último conteo físico de cada material.',
+    'Se cargan movimientos de los últimos 31 días y posteriores al último conteo físico o corrección de cada material.',
     'Las devoluciones y los conteos físicos se registran directamente en el sistema, no en la planilla.',
     'No cambies los encabezados ni el nombre de las hojas: el sistema los busca por su nombre.',
   ]

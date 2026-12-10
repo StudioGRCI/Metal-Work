@@ -376,6 +376,18 @@ html:has([data-fila-pegada]) {
   }
 }
 
+/* Con cambios sin guardar en el inventario por familia, su barra queda pegada
+   abajo (sobre las pestañas en el teléfono): el foco del teclado no cae debajo
+   de ella (WCAG 2.4.11, auditoría de diseño de la entrega 2, 2026-12-10). */
+html:has([data-barra-de-cambios]) {
+  scroll-padding-bottom: 9rem;
+}
+@media (width < 64rem) {
+  html:has([data-barra-de-cambios]) {
+    scroll-padding-bottom: calc(5rem + 9rem + env(safe-area-inset-bottom));
+  }
+}
+
 /* `relative` porque el `sr-only` de una cabecera sin título visible —la
    columna «Acciones»— se posiciona en absoluto: sin una caja que lo contenga
    se medía contra la página, la ensanchaba hasta 682 px en un teléfono de 390

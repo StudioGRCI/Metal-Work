@@ -39,6 +39,8 @@ export async function conteosFisicos(opciones: { material?: string; limite?: num
     .select(
       'id, material_id, cantidad_fisica, ajuste, motivo, registrado_en, material:materiales(codigo, descripcion, unidad:unidades_medida(codigo)), contador:usuarios!conteos_inventario_registrado_por_fkey(nombres, apellidos)',
     )
+  // «Llegó material» y «Se consumió» del inventario por familia no son conteos: van al kardex como ajuste, no aquí.
+  consulta = consulta.in('clase', ['CONTEO', 'CORRECCION'])
   if (opciones.material) consulta = consulta.eq('material_id', opciones.material)
   const { data, error } = await consulta.order('registrado_en', { ascending: false }).limit(opciones.limite ?? CONTEOS_POR_PAGINA)
   if (error) throw new Error(`No se pudieron leer los conteos físicos: ${error.message}`)

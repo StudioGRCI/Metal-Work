@@ -121,3 +121,6 @@ export function redondearCantidad(n: number) {
 export function topeDeCantidad(n: number) {
   return Math.floor(Math.round(n * 1e6) / 1000) / 1000
 }
+
+/** Cuántos cambios guarda a la vez el inventario por familia: el mismo tope de `registrar_ajustes_de_inventario` (migración 20261210300000). */
+export const TOPE_DE_UN_GUARDADO = 200

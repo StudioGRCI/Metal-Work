@@ -8,7 +8,7 @@ import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabl
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { clasificacionDeMateriales, stockEnAlmacen, type MaterialEnStock } from '@/lib/datos/stock-almacen'
 import { ALMACENES, ORDEN_ALMACENES, type Almacen, esAlmacen } from '@/lib/dominio/almacen'
-import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
+import { alEmpezar, coincide, enSingular, palabrasDeBusqueda, sinTildes } from '@/lib/dominio/busqueda'
 import { cantidad, parteDe, porcentaje } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
@@ -304,20 +304,6 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
       </div>
     </>
   )
-}
-
-const sinTildes = (texto: string) => texto.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
-/** La palabra al empezar una palabra del campo: «aro» en «ARO MAMUT», no en «FARO». */
-const alEmpezar = (palabra: string) => new RegExp(`(?:^|[^a-z0-9])${palabra.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`)
-
-/**
- * La palabra sin su plural: «neumáticos» → «neumatico», «aros» → «aro» (con
- * `s`), «faroles» → «farol» (con `es`). Se prueban las dos, porque «llaves»
- * es «llave». Sin bajar de tres letras ni tocar una medida.
- */
-function enSingular(palabra: string, plural: 's' | 'es') {
-  if (/\d/.test(palabra) || !palabra.endsWith(plural) || palabra.length - plural.length < 3) return palabra
-  return palabra.slice(0, -plural.length)
 }
 
 /**

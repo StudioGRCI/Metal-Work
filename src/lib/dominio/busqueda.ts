@@ -175,3 +175,31 @@ export function coincide(palabras: string[], campos: (string | null | undefined)
       siglas.some((t) => t.includes(p)),
   )
 }
+
+/** El texto en minúsculas y sin tildes, para comparar con una palabra buscada. */
+export const sinTildes = (texto: string) => texto.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
+
+/** La palabra al empezar una palabra del campo: «aro» en «ARO MAMUT», no en «FARO». */
+export const alEmpezar = (palabra: string) => new RegExp(`(?:^|[^a-z0-9])${palabra.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`)
+
+/**
+ * La palabra sin su plural: «neumáticos» → «neumatico», «aros» → «aro» (con
+ * `s`), «faroles» → «farol» (con `es`). Se prueban las dos, porque «llaves»
+ * es «llave». Sin bajar de tres letras ni tocar una medida.
+ */
+export function enSingular(palabra: string, plural: 's' | 'es') {
+  if (/\d/.test(palabra) || !palabra.endsWith(plural) || palabra.length - plural.length < 3) return palabra
+  return palabra.slice(0, -plural.length)
+}
+
+/**
+ * `coincide`, aceptando también el singular de cada palabra al empezar una
+ * palabra del campo: el Excel dice NEUMATICO y Almacén busca «neumáticos».
+ */
+export function coincideConPlural(palabras: string[], campos: (string | null)[]): boolean {
+  return palabras.every((p) => {
+    if (coincide([p], campos)) return true
+    const singulares = [enSingular(p, 's'), enSingular(p, 'es')].filter((v) => v !== p).map(alEmpezar)
+    return singulares.some((v) => campos.some((c) => c !== null && v.test(sinTildes(c))))
+  })
+}
