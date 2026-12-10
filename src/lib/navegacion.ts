@@ -6,6 +6,7 @@ import {
   Banknote,
   BanknoteArrowUp,
   Boxes,
+  Shapes,
   Calculator,
   Building2,
   CalendarClock,
@@ -408,6 +409,17 @@ export const NAVEGACION = [
         icono: Warehouse,
         permiso: 'almacen.ver',
         descripcion: 'Lo que ven Supervisión y quien pide: cuánto hay libre de cada material y cuánto es de cada código interno',
+        disponible: true,
+      },
+      // El inventario por familia (entrega 2 del plan del 2026-12-09): Almacén
+      // ajusta a mano la cantidad de una familia y guarda los cambios juntos.
+      // Gerencia lo consulta sin los mandos.
+      {
+        titulo: 'Inventario por familia',
+        ruta: '/almacen/inventario',
+        icono: Shapes,
+        permiso: 'almacen.ver',
+        descripcion: 'La cantidad de cada material por familia, ajustada a mano por Almacén, con cada cambio anotado',
         disponible: true,
       },
       // El stock de seguridad de lo que más rota y la compra por mayor (Almacén,
@@ -991,7 +1003,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // Al final, el padrón de equipos: Almacén entrega la herramienta y anota
       // ahí quién se la lleva (Plan 16.1).
       // Y lo que Calidad le observe a Almacén (A.1), para marcarlo corregido.
-      { titulo: 'Almacén', rutas: ['/almacen/kardex', '/almacen/compras', '/almacen/reposicion', '/almacen/stock', '/equipos', '/calidad'] },
+      { titulo: 'Almacén', rutas: ['/almacen/kardex', '/almacen/inventario', '/almacen/compras', '/almacen/reposicion', '/almacen/stock', '/equipos', '/calidad'] },
     ],
     telefono: ['/requerimientos/atencion', '/seguimiento?vista=materiales', '/almacen/kardex', '/'],
   },
@@ -1064,6 +1076,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         rutas: [
           '/requerimientos/atencion',
           '/almacen/kardex',
+          '/almacen/inventario',
           '/almacen/compras',
           '/almacen/stock',
           '/seguimiento?vista=materiales',
@@ -1629,6 +1642,7 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/tesoreria/caja-diaria', corto: 'Caja' },
   // Al final: así no le quita la pestaña a nadie que no tenga menú propio.
   { ruta: '/almacen/stock', corto: 'Stock' },
+  { ruta: '/almacen/inventario', corto: 'Inventario' },
   { ruta: '/almacen/reposicion', corto: 'Reposición' },
   { ruta: '/almacen/compras', corto: 'Control' },
   { ruta: '/equipos', corto: 'Equipos' },

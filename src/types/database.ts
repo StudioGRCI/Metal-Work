@@ -2311,6 +2311,9 @@ export type Database = {
           motivo: string
           registrado_por: string
           registrado_en: string
+          lote_id: string | null
+          clase: string
+          saldo_antes: number | null
         }
         Insert: {
           id: string
@@ -2320,6 +2323,9 @@ export type Database = {
           motivo: string
           registrado_por: string
           registrado_en?: string
+          lote_id?: string | null
+          clase?: string
+          saldo_antes?: number | null
         }
         Update: {
           id?: string
@@ -2329,6 +2335,9 @@ export type Database = {
           motivo?: string
           registrado_por?: string
           registrado_en?: string
+          lote_id?: string | null
+          clase?: string
+          saldo_antes?: number | null
         }
         Relationships: [
           {
@@ -21276,6 +21285,15 @@ export type Database = {
           p_orden_id: string | null
           p_config: Json | null
           p_etapa_actividad: string | null
+        }
+        Returns: number
+      }
+      registrar_ajustes_de_inventario: {
+        Args: {
+          p_lote: string | null
+          p_clase: string | null
+          p_nota: string | null
+          p_cambios: Json | null
         }
         Returns: number
       }
