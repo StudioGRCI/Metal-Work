@@ -30,7 +30,20 @@ export function leerFiltro(valor: unknown): FiltroEstado | null {
 }
 
 /** Lo que el filtro necesita saber de la producción y el cobro (`situacion_de_cotizaciones`). */
-export type SituacionParaFiltro = { enProduccion: number; estadoCobro: string }
+/**
+ * Quien ve el cobro de cada cotización (estado, facturas y montos): los mismos
+ * permisos que `situacion_de_cotizaciones` (quien lee los cobros, Gerencia y
+ * Administración). Ventas no: ve la producción.
+ */
+export const PERMISOS_DEL_COBRO = [
+  'cotizaciones.ver_aprobadas',
+  'tesoreria.ver_documentos',
+  'contabilidad.facturar',
+  'cotizaciones.revisar',
+  'ordenes.crear',
+]
+
+export type SituacionParaFiltro = { enProduccion: number; estadoCobro: string | null }
 
 type ParaFiltrar = {
   estado: string | null
@@ -67,12 +80,13 @@ export function otSinCodigo(c: { ordenes: { codigo_interno: string | null }[] })
 
 export function enFiltro(c: ParaFiltrar, filtro: FiltroEstado | null, mes: string, situacion?: SituacionParaFiltro | null) {
   if (filtro === 'ARCHIVADA') return estaArchivada(c)
+  // La archivada cuenta en «Aprobadas del mes», como en el Dashboard, y sale ahí
+  // con su insignia: la lista muestra lo que la pastilla cuenta.
+  if (filtro === 'APROBADA_MES') return aprobadaEsteMes(c, mes)
   if (estaArchivada(c)) return false
   switch (filtro) {
     case 'POR_REVISAR':
       return c.estado === 'POR_REVISAR'
-    case 'APROBADA_MES':
-      return aprobadaEsteMes(c, mes)
     case 'APROBADA_SIN_OT':
       return faltaSuOt(c)
     case 'RECHAZADA':

@@ -10,8 +10,8 @@
  *      «Vigentes» y de «Por revisar».
  *   2. Su reporte del año en Excel y en PDF: el logo, el periodo, las mismas
  *      cotizaciones que la lista y los montos de cobro.
- *   3. Ventas, en el teléfono: no tiene «Archivar» en las que no subió, ve
- *      «Por cobrar» sin montos, su Excel no trae las columnas de cobro, y no
+ *   3. Ventas, en el teléfono: no tiene «Archivar» en las que no subió, ve la
+ *      producción y no el cobro (tampoco en su Excel), y no
  *      desarchiva la que archivó Administración.
  *   4. Gerencia no tiene «Archivar» (D3); la desarchiva desde «Archivadas» y
  *      vuelve a «Por revisar».
@@ -209,7 +209,8 @@ const anchoDeMas = (pagina) => pagina.evaluate(() => document.documentElement.sc
   await pagina.goto(`${BASE}/cotizaciones/pdf`, { waitUntil: 'networkidle' })
   comprobar((await pagina.locator('[data-archivar]').count()) === 0, 'Ventas no tiene «Archivar» en las que no subió')
   const situacion = await tarjeta(pagina, conOt.id).locator('[data-produccion-y-cobro]').innerText().catch(() => '')
-  comprobar(situacion.length > 0 && !/S\/|US\$/.test(situacion), `Ventas ve producción y cobro, sin montos («${situacion.replace(/\s+/g, ' ')}»)`)
+  comprobar(situacion.includes('en producción') && !/S\/|US\$|cobr/i.test(situacion), `Ventas ve la producción, no el cobro («${situacion.replace(/\s+/g, ' ')}»)`)
+  comprobar((await pagina.locator('a, option', { hasText: /^Por cobrar/ }).count()) === 0, 'Ventas no tiene el filtro «Por cobrar»')
   comprobar((await anchoDeMas(pagina)) <= 0, 'en 390 nada se sale de costado')
   await pagina.screenshot({ path: join(CAPTURAS, 'cotizaciones-ventas-390.png'), fullPage: false })
   const reporte = pagina.locator('[data-reporte-por-periodo]')
@@ -218,7 +219,7 @@ const anchoDeMas = (pagina) => pagina.evaluate(() => document.documentElement.sc
   await pagina.screenshot({ path: join(CAPTURAS, 'reporte-por-periodo-390.png'), fullPage: false })
   const excel = await bajarReporte(pagina, 'excel')
   const { cabecera } = await hojaDelExcel(excel.ruta)
-  comprobar(!cabecera.includes('Facturado') && cabecera.includes('Cobro'), 'el Excel de Ventas no trae los montos de cobro')
+  comprobar(!cabecera.includes('Facturado') && !cabecera.includes('Cobro') && cabecera.includes('En producción'), 'el Excel de Ventas trae la producción y no el cobro')
   await pagina.goto(`${BASE}/cotizaciones/pdf?estado=ARCHIVADA`, { waitUntil: 'networkidle' })
   comprobar((await tarjeta(pagina, porArchivar.id).count()) === 1 && (await pagina.locator('[data-desarchivar]').count()) === 0,
     'Ventas ve la archivada, sin «Desarchivar»: la desarchiva Gerencia o Administración')

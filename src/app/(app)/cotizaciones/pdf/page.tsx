@@ -15,7 +15,7 @@ import { etiquetaDeMime } from '@/lib/archivo-cotizacion'
 import { catalogosDeCotizacion, listarCotizacionesPdf, otsParaEnganchar, situacionDeCotizaciones, unidadesLibresYaFacturadas } from '@/lib/datos/cotizaciones-pdf'
 import { recorridoDeCotizaciones } from '@/lib/datos/recorrido'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
-import { aprobadaEsteMes, COBRO_DE_COTIZACION, ETIQUETA_DEL_FILTRO, describirProduccion, enFiltro, estaArchivada, faltaSuOt, leerFiltro, otSinCodigo } from '@/lib/dominio/cotizacion-filtros'
+import { aprobadaEsteMes, COBRO_DE_COTIZACION, ETIQUETA_DEL_FILTRO, describirProduccion, enFiltro, estaArchivada, faltaSuOt, leerFiltro, otSinCodigo, PERMISOS_DEL_COBRO } from '@/lib/dominio/cotizacion-filtros'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { estadoFacturaVenta } from '@/lib/dominio/finanzas'
 import { describirRecorridoDeLaCotizacion } from '@/lib/dominio/recorrido'
@@ -166,6 +166,12 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
   const rechazadas = cotizaciones.filter((c) => enFiltro(c, 'RECHAZADA', mes)).length
   const conOrden = cotizaciones.filter((c) => enFiltro(c, 'CON_OT', mes)).length
   const enProduccion = cotizaciones.filter((c) => enFiltro(c, 'EN_PRODUCCION', mes, situacionDe(c))).length
+  // Administración pidió cuántas unidades: una venta de tres suma tres.
+  const unidadesEnProduccion = cotizaciones
+    .filter((c) => enFiltro(c, 'EN_PRODUCCION', mes, situacionDe(c)))
+    .reduce((suma, c) => suma + (situacionDe(c)?.enProduccion ?? 0), 0)
+  // «Por cobrar», solo a quien la base le da el cobro.
+  const veCobro = puede(perfil, PERMISOS_DEL_COBRO)
   const porCobrar = cotizaciones.filter((c) => enFiltro(c, 'POR_COBRAR', mes, situacionDe(c))).length
   const anuladas = cotizaciones.filter((c) => c.estado === 'ANULADA').length
   const archivadas = cotizaciones.filter(estaArchivada).length
@@ -263,8 +269,11 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
     { valor: 'CON_OT', etiqueta: `Con código y OT (${conOrden})` },
     ...(situacion
       ? [
-          { valor: 'EN_PRODUCCION', etiqueta: `En producción (${enProduccion})` },
-          { valor: 'POR_COBRAR', etiqueta: `Por cobrar (${porCobrar})` },
+          {
+            valor: 'EN_PRODUCCION',
+            etiqueta: `En producción (${enProduccion}${unidadesEnProduccion !== enProduccion ? ` · ${unidadesEnProduccion} unidades` : ''})`,
+          },
+          ...(veCobro ? [{ valor: 'POR_COBRAR', etiqueta: `Por cobrar (${porCobrar})` }] : []),
         ]
       : []),
     { valor: 'ANULADA', etiqueta: `Anuladas (${anuladas})` },
@@ -406,7 +415,8 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
             const archivada = estaArchivada(c)
             const sit = situacionDe(c)
             const produccion = describirProduccion(sit)
-            const cobro = sit && sit.facturas > 0 ? COBRO_DE_COTIZACION[sit.estadoCobro] : null
+            // El cobro, solo a quien lee los cobros (la base lo deja en blanco a los demás).
+            const cobro = sit && sit.estadoCobro && (sit.facturas ?? 0) > 0 ? COBRO_DE_COTIZACION[sit.estadoCobro] : null
             const quitable = !archivada && puedeQuitarCotizacion(perfil, c)
             // La facturada ya no se corrige (la base lo impide): sin el botón,
             // y con la razón a la vista para quien lo habría tenido.

@@ -29,10 +29,13 @@
 --     FACTURADA, ni con la salida confirmada en portería);
 --   * entregadas: las demás OT vigentes;
 --   * el cobro, de las facturas de venta que registró Contabilidad y los cobros
---     que registró Tesorería: «sin factura», «por cobrar» o «cobrada». Los
---     montos (facturado, cobrado y por cobrar) los ven quienes ya leen los
---     cobros (Contabilidad, Tesorería, Gerencia) y Administración, que lo
---     pidió; Ventas ve si está cobrada, sin montos.
+--     que registró Tesorería: «sin factura», «por cobrar» o «cobrada». Se
+--     compara con el total de la venta (con IGV, como lo cuenta Facturación):
+--     la venta facturada a medias sigue «por cobrar» aunque su adelanto ya se
+--     haya cobrado, y lo que falta cobrar suma lo que falta facturar. El cobro
+--     (estado, facturas y montos) lo ven quienes ya leen los cobros
+--     (Contabilidad, Tesorería, Gerencia) y Administración, que lo pidió; Ventas
+--     ve la producción, no el cobro.
 --
 -- La archivada sale también de Facturación de Contabilidad y de «Por cobrar» de
 -- Tesorería (`cotizaciones_para_facturar`): no tiene factura vigente, así que
@@ -186,11 +189,13 @@ begin
       raise exception 'La cotización % tiene las OT % vigentes: una venta en marcha no se archiva. Si no va, anula primero esas OT.', old.numero, v_ot
         using errcode = 'check_violation';
     end if;
-    select string_agg(f.numero, ', ' order by f.creado_en) into v_factura
+    -- Sin el número de la factura: Ventas no lee las facturas.
+    select count(*)::text into v_factura
       from public.facturas_venta f
-     where f.cotizacion_pdf_id = old.id and f.anulada_en is null;
+     where f.cotizacion_pdf_id = old.id and f.anulada_en is null
+    having count(*) > 0;
     if v_factura is not null then
-      raise exception 'La cotización % tiene facturas vigentes (%): una venta facturada no se archiva.', old.numero, v_factura
+      raise exception 'La cotización % ya se facturó: una venta facturada no se archiva.', old.numero
         using errcode = 'check_violation';
     end if;
     new.archivada_en := now();
@@ -378,7 +383,7 @@ create or replace trigger trg_cotizacion_archivada_cierra_sus_avisos
   when (new.archivada_en is distinct from old.archivada_en)
   execute function public.fn_cotizacion_archivada_cierra_sus_avisos();
 
--- 4. A la archivada no se le carga OT ni factura -------------------------------
+-- 4. A la archivada no se le carga OT ni factura, ni se le cambia el IGV -------
 -- Toda puerta que pone una cotización en una OT (cargar el código y la OT,
 -- enganchar una OT registrada, `registrar_orden_sin_cotizacion` no la nombra)
 -- termina en INSERT o UPDATE de `ordenes_trabajo.cotizacion_pdf_id`; toda
@@ -390,7 +395,8 @@ security definer
 set search_path to 'public'
 as $$
 declare
-  v_numero text;
+  v_numero    text;
+  v_archivada boolean;
 begin
   if new.cotizacion_pdf_id is null then
     return new;
@@ -398,9 +404,14 @@ begin
   if tg_op = 'UPDATE' and new.cotizacion_pdf_id is not distinct from old.cotizacion_pdf_id then
     return new;
   end if;
-  select c.numero into v_numero
+  -- `for share`: espera al archivo que esté en camino, y el archivo espera a esta.
+  select c.numero, c.archivada_en is not null into v_numero, v_archivada
     from public.cotizaciones_pdf c
-   where c.id = new.cotizacion_pdf_id and c.archivada_en is not null;
+   where c.id = new.cotizacion_pdf_id
+   for share;
+  if not coalesce(v_archivada, false) then
+    v_numero := null;
+  end if;
   if v_numero is not null then
     if tg_table_name = 'facturas_venta' then
       raise exception 'La cotización % está archivada: desarchívala antes de facturarla.', v_numero
@@ -427,6 +438,38 @@ create or replace trigger trg_factura_no_va_a_cotizacion_archivada
   before insert or update of cotizacion_pdf_id on public.facturas_venta
   for each row
   execute function public.fn_no_va_a_cotizacion_archivada();
+
+-- Ni se le cambia el IGV confirmado (`confirmar_igv_cotizacion`), que es lo que
+-- Facturación toma para el total: archivada, se conserva tal cual.
+create or replace function public.fn_igv_de_cotizacion_archivada_no_cambia()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_numero text;
+begin
+  select c.numero into v_numero
+    from public.cotizaciones_pdf c
+   where c.id = new.cotizacion_id and c.archivada_en is not null;
+  if v_numero is not null then
+    raise exception 'La cotización % está archivada: desarchívala antes de confirmar su IGV.', v_numero
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function public.fn_igv_de_cotizacion_archivada_no_cambia() is
+  'El IGV de una cotización archivada no se confirma ni se cambia: primero se desarchiva (migración 20261210600000).';
+
+revoke all on function public.fn_igv_de_cotizacion_archivada_no_cambia() from public, anon, authenticated;
+
+create or replace trigger trg_igv_de_cotizacion_archivada_no_cambia
+  before insert or update on public.cotizaciones_pdf_igv
+  for each row
+  execute function public.fn_igv_de_cotizacion_archivada_no_cambia();
 
 -- 5. Archivar y desarchivar -----------------------------------------------------
 -- Por función: Administración no escribe la tabla (la política es de quien la
@@ -694,12 +737,12 @@ returns table (
   cotizacion    uuid,
   en_produccion integer,
   entregadas    integer,
-  estado_cobro  text,     -- SIN_FACTURA, POR_COBRAR o COBRADA
+  estado_cobro  text,     -- SIN_FACTURA, POR_COBRAR o COBRADA; el cobro, solo a quien lee los cobros o a Administración
   facturas      integer,
   moneda        text,     -- la de sus facturas; vacía si no tiene o si son de dos monedas
-  facturado     numeric,  -- los montos, solo a quien lee los cobros o a Administración
+  facturado     numeric,
   cobrado       numeric,
-  por_cobrar    numeric
+  por_cobrar    numeric   -- lo facturado sin cobrar más lo que falta facturar de la venta, en esa moneda
 )
 language plpgsql
 stable
@@ -713,7 +756,8 @@ declare
   v_comercial constant boolean := public.tiene_permiso('cotizaciones.ver_pdf_comercial');
   v_aprobadas constant boolean := public.tiene_permiso('cotizaciones.ver_aprobadas');
   v_tesoreria constant boolean := public.tiene_permiso('tesoreria.ver_documentos');
-  -- Quien lee los cobros (la política de `cobros_factura_venta`), Gerencia y Administración.
+  -- Quien lee los cobros (la política de `cobros_factura_venta`), Gerencia y
+  -- Administración: el estado del cobro, las facturas y los montos. Ventas, no.
   v_montos    constant boolean := v_admin or v_aprobadas or v_tesoreria
                                   or public.tiene_permiso('contabilidad.facturar')
                                   or public.tiene_permiso('cotizaciones.revisar')
@@ -732,8 +776,13 @@ begin
   return query
   with cot as (
     -- Solo las que quien llama puede ver: la política `ver_cotizaciones_pdf`, tal cual.
-    select c.id
+    -- El total de la venta con IGV, como lo cuenta Facturación (`totalConIgv`).
+    select c.id, coalesce(c.moneda::text, 'PEN') as moneda_venta,
+           case when c.monto_venta is null then null
+                when ig.incluye_igv = false then round(c.monto_venta::numeric * 1.18, 2)
+                else c.monto_venta::numeric end as total_venta
       from public.cotizaciones_pdf c
+      left join public.cotizaciones_pdf_igv ig on ig.cotizacion_id = c.id
      where c.id = any (p_ids)
        and (v_admin or v_comercial
             or (v_tesoreria and exists (select 1 from public.cotizaciones_pdf_liberaciones_tesoreria l
@@ -772,22 +821,28 @@ begin
   select c.id,
          coalesce(t.en_produccion, 0),
          coalesce(t.entregadas, 0),
-         case when k.id is null then 'SIN_FACTURA'
-              when k.por_cobrar > 0 then 'POR_COBRAR'
+         case when not v_montos then null
+              when k.id is null then 'SIN_FACTURA'
+              when k.por_cobrar > 0 or ff.falta_facturar >= 0.01 then 'POR_COBRAR'
               else 'COBRADA' end,
-         coalesce(k.facturas, 0),
-         k.moneda,
+         case when v_montos then coalesce(k.facturas, 0) end,
+         case when v_montos then k.moneda end,
          case when v_montos and k.moneda is not null then k.facturado::numeric(14, 2) end,
          case when v_montos and k.moneda is not null then k.cobrado::numeric(14, 2) end,
-         case when v_montos and k.moneda is not null then k.por_cobrar::numeric(14, 2) end
+         case when v_montos and k.moneda is not null then (k.por_cobrar + ff.falta_facturar)::numeric(14, 2) end
     from cot c
     left join ots t on t.id = c.id
-    left join cobro k on k.id = c.id;
+    left join cobro k on k.id = c.id
+    -- Lo que falta facturar, solo si se factura en la moneda de la venta.
+    cross join lateral (
+      select case when k.id is not null and k.moneda = c.moneda_venta and c.total_venta is not null
+                  then greatest(c.total_venta - k.facturado, 0) else 0 end as falta_facturar
+    ) ff;
 end;
 $$;
 
 comment on function public.situacion_de_cotizaciones(uuid[]) is
-  'De cada cotización que quien llama puede ver: cuántas de sus OT vigentes siguen en producción (aprobadas y sin entregar; el borrador todavía no) y cuántas ya se entregaron (estado ENTREGADA o FACTURADA, o la salida confirmada en portería), y su cobro (SIN_FACTURA, POR_COBRAR o COBRADA) según las facturas de Contabilidad y los cobros de Tesorería. Los montos, en la moneda de sus facturas, solo a quien lee los cobros, a Gerencia y a Administración. Hasta 500 a la vez. Migración 20261210600000.';
+  'De cada cotización que quien llama puede ver: cuántas de sus OT vigentes siguen en producción (aprobadas y sin entregar; el borrador todavía no) y cuántas ya se entregaron (estado ENTREGADA o FACTURADA, o la salida confirmada en portería), y su cobro (SIN_FACTURA, POR_COBRAR o COBRADA) según las facturas de Contabilidad y los cobros de Tesorería, comparado con el total de la venta con IGV: la facturada a medias sigue por cobrar, y por_cobrar suma lo que falta facturar. El cobro, sus facturas y sus montos, en la moneda de sus facturas, solo a quien lee los cobros, a Gerencia y a Administración; a los demás, en blanco. Hasta 500 a la vez. Migración 20261210600000.';
 
 revoke all on function public.situacion_de_cotizaciones(uuid[]) from public, anon;
 grant execute on function public.situacion_de_cotizaciones(uuid[]) to authenticated;

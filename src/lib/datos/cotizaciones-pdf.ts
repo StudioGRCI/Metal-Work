@@ -339,15 +339,16 @@ export async function otsParaEnganchar(ids: string[]): Promise<Map<string, OtPar
 /**
  * Producción y cobro de cada cotización (observaciones de Administración,
  * entrega 1; migración 20261210600000): cuántas de sus OT siguen en producción
- * y cuántas se entregaron, y si está por facturar, por cobrar o cobrada. Los
- * montos llegan solo a quien lee los cobros, a Gerencia y a Administración; a
- * los demás, vacíos.
+ * y cuántas se entregaron, y si está por facturar, por cobrar o cobrada
+ * (comparado con el total de la venta). El cobro —estado, facturas y montos—
+ * llega solo a quien lee los cobros, a Gerencia y a Administración; a los
+ * demás, vacío (`estadoCobro` y `facturas` en `null`).
  */
 export type SituacionDeCotizacion = {
   enProduccion: number
   entregadas: number
-  estadoCobro: 'SIN_FACTURA' | 'POR_COBRAR' | 'COBRADA'
-  facturas: number
+  estadoCobro: 'SIN_FACTURA' | 'POR_COBRAR' | 'COBRADA' | null
+  facturas: number | null
   moneda: 'PEN' | 'USD' | null
   facturado: number | null
   cobrado: number | null
@@ -359,17 +360,20 @@ export async function situacionDeCotizaciones(ids: string[]): Promise<Map<string
   const unicos = [...new Set(ids)]
   if (unicos.length === 0) return mapa
   const supabase = await createClient()
-  // La base atiende hasta 500 a la vez.
-  for (let i = 0; i < unicos.length; i += 500) {
-    const { data, error } = await supabase.rpc('situacion_de_cotizaciones', { p_ids: unicos.slice(i, i + 500) })
+  // La base atiende hasta 500 a la vez: las tandas van juntas.
+  const tandas: string[][] = []
+  for (let i = 0; i < unicos.length; i += 500) tandas.push(unicos.slice(i, i + 500))
+  const respuestas = await Promise.all(tandas.map((p_ids) => supabase.rpc('situacion_de_cotizaciones', { p_ids })))
+  for (const { data, error } of respuestas) {
     if (error) throw new Error(`No se pudo leer la producción y el cobro de las cotizaciones: ${error.message}`)
     for (const f of data ?? []) {
       if (!f.cotizacion) continue
       mapa.set(f.cotizacion, {
         enProduccion: Number(f.en_produccion ?? 0),
         entregadas: Number(f.entregadas ?? 0),
-        estadoCobro: f.estado_cobro === 'POR_COBRAR' || f.estado_cobro === 'COBRADA' ? f.estado_cobro : 'SIN_FACTURA',
-        facturas: Number(f.facturas ?? 0),
+        estadoCobro:
+          f.estado_cobro === 'POR_COBRAR' || f.estado_cobro === 'COBRADA' || f.estado_cobro === 'SIN_FACTURA' ? f.estado_cobro : null,
+        facturas: f.facturas === null ? null : Number(f.facturas),
         moneda: f.moneda === 'USD' || f.moneda === 'PEN' ? f.moneda : null,
         facturado: f.facturado === null ? null : Number(f.facturado),
         cobrado: f.cobrado === null ? null : Number(f.cobrado),

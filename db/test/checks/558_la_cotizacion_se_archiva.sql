@@ -4,8 +4,8 @@
 -- cotización aprobada sin OT sigue pidiendo su OT para siempre. Archivarla no la
 -- borra ni la anula: sale de lo pendiente y queda tal cual, con quién, cuándo y por qué.
 -- Se comprueba, cada paso con la cuenta del puesto y `set local role authenticated`:
---   * la archiva quien la registró (Ventas), Administración o Gerencia; otro
---     vendedor y Almacén no;
+--   * la archiva quien la registró (Ventas) o Administración; otro vendedor,
+--     Gerencia y Almacén no. La desarchiva Gerencia o Administración; Ventas no;
 --   * no se archiva la anulada, la que tiene OT vigente ni la facturada, ni sin
 --     motivo de 10 caracteres;
 --   * quién y cuándo los pone la base, no quien llama;
@@ -202,7 +202,7 @@ begin
   perform test.debe_fallar(pg_temp.sql_archivar('a', 'No va'), 'sin un motivo de 10 caracteres no se archiva', 'al menos 10 caracteres');
   perform test.debe_fallar(pg_temp.sql_archivar('a', repeat('x', 501)), 'el motivo no pasa de 500', 'no pasa de 500');
   perform test.debe_fallar(pg_temp.sql_archivar('c'), 'la que tiene OT vigente no se archiva', 'la OT 55801-2026 vigente');
-  perform test.debe_fallar(pg_temp.sql_archivar('d'), 'la facturada no se archiva', 'facturas vigentes (F001-558)');
+  perform test.debe_fallar(pg_temp.sql_archivar('d'), 'la facturada no se archiva, sin decir el número de su factura', 'ya se facturó: una venta');
   perform test.debe_fallar(pg_temp.sql_archivar('e'), 'la anulada no se archiva', 'está anulada');
   reset role;
 end $$;
@@ -293,6 +293,8 @@ begin
   perform test.debe_fallar(format('select pg_temp.cargar(%L, %L, %L, %L)', current_setting('prueba.a'),
                                   current_setting('prueba.ot_a'), 'QA-558 A', '55802'),
     'a la archivada no se le carga OT', 'antes de cargarle su OT');
+  perform test.debe_fallar(format('select public.confirmar_igv_cotizacion(%L, false)', current_setting('prueba.a')),
+    'a la archivada no se le confirma el IGV', 'antes de confirmar su IGV');
   reset role;
 end $$;
 
@@ -410,8 +412,8 @@ begin
     'la C tiene una unidad en producción y nada facturado');
   select * into v from public.situacion_de_cotizaciones(v_ids) where cotizacion = current_setting('prueba.d')::uuid;
   perform test.afirmar(v.estado_cobro = 'POR_COBRAR' and v.facturas = 1 and v.moneda = 'PEN'
-                       and v.facturado = 1000 and v.cobrado = 400 and v.por_cobrar = 600,
-    'la D: facturado 1000, cobrado 400, faltan 600, para Administración');
+                       and v.facturado = 1000 and v.cobrado = 400 and v.por_cobrar = 8600,
+    'la D: venta de 9000, facturado 1000, cobrado 400: faltan 600 de la factura y 8000 por facturar');
   select * into v from public.situacion_de_cotizaciones(v_ids) where cotizacion = current_setting('prueba.a')::uuid;
   perform test.afirmar(v.en_produccion = 0 and v.estado_cobro = 'SIN_FACTURA', 'la A no tiene OT ni factura');
   reset role;
@@ -419,8 +421,9 @@ begin
   perform test.como_usuario(current_setting('prueba.ventas')::uuid);
   set local role authenticated;
   select * into v from public.situacion_de_cotizaciones(v_ids) where cotizacion = current_setting('prueba.d')::uuid;
-  perform test.afirmar(v.estado_cobro = 'POR_COBRAR' and v.facturado is null and v.cobrado is null and v.por_cobrar is null,
-    'Ventas ve que falta cobrar, sin los montos');
+  perform test.afirmar(v.en_produccion = 0 and v.estado_cobro is null and v.facturas is null and v.moneda is null
+                       and v.facturado is null and v.cobrado is null and v.por_cobrar is null,
+    'Ventas ve la producción, no el cobro: no lee las facturas ni los cobros');
   reset role;
 
   perform test.como_usuario(current_setting('prueba.almacen')::uuid);
@@ -433,7 +436,7 @@ begin
   perform test.como_usuario(current_setting('prueba.tesoreria')::uuid);
   set local role authenticated;
   select * into v from public.situacion_de_cotizaciones(v_ids) where cotizacion = current_setting('prueba.d')::uuid;
-  perform test.afirmar(v.por_cobrar = 600, 'Tesorería ve lo que falta cobrar de la D');
+  perform test.afirmar(v.por_cobrar = 8600, 'Tesorería ve lo que falta cobrar de la D');
   perform test.afirmar(not exists (select 1 from public.situacion_de_cotizaciones(array[current_setting('prueba.b')::uuid])),
     'Tesorería no recibe la situación de una cotización que nunca se aprobó');
   reset role;
@@ -454,6 +457,26 @@ begin
   reset role;
 end $$;
 
+-- La venta facturada a medias no queda «cobrada» porque su factura se cobró.
+do $$
+declare
+  v record;
+begin
+  perform set_config('session_replication_role', 'replica', true);
+  insert into public.cobros_factura_venta (id, factura_id, fecha, moneda, monto, cancela, archivo_ruta, archivo_mime,
+                                           archivo_tamano, registrado_por)
+  select gen_random_uuid(), f.id, current_date, 'PEN', 600, true, 'cobros/qa558b.pdf', 'application/pdf', 100,
+         current_setting('prueba.tesoreria')::uuid
+    from public.facturas_venta f where f.cotizacion_pdf_id = current_setting('prueba.d')::uuid;
+  perform set_config('session_replication_role', 'origin', true);
+  perform test.como_usuario(current_setting('prueba.oficina')::uuid);
+  set local role authenticated;
+  select * into v from public.situacion_de_cotizaciones(array[current_setting('prueba.d')::uuid]);
+  perform test.afirmar(v.estado_cobro = 'POR_COBRAR' and v.cobrado = 1000 and v.por_cobrar = 8000,
+    'la D cobró su factura de 1000, pero la venta es de 9000: sigue por cobrar, con 8000 por facturar');
+  reset role;
+end $$;
+
 -- 9. Las funciones nuevas: nadie anónimo, y las de disparador solo para el sistema --
 do $$
 begin
@@ -464,7 +487,8 @@ begin
   perform test.afirmar(not has_function_privilege('authenticated', 'public.fn_cotizacion_pdf_archivo()', 'execute')
                        and not has_function_privilege('authenticated', 'public.fn_no_va_a_cotizacion_archivada()', 'execute')
                        and not has_function_privilege('authenticated', 'public.fn_cotizacion_archivada_cierra_sus_avisos()', 'execute')
-                       and not has_function_privilege('authenticated', 'public.fn_cotizacion_archivada_no_se_quita()', 'execute'),
+                       and not has_function_privilege('authenticated', 'public.fn_cotizacion_archivada_no_se_quita()', 'execute')
+                       and not has_function_privilege('authenticated', 'public.fn_igv_de_cotizacion_archivada_no_cambia()', 'execute'),
     'las funciones de disparador no las llama la gente');
 end $$;
 

@@ -6,7 +6,15 @@ import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte } from '@/lib/documentos/reporte-tabla'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
-import { COBRO_DE_COTIZACION, describirProduccion, enFiltro, ETIQUETA_DEL_FILTRO, estaArchivada, leerFiltro } from '@/lib/dominio/cotizacion-filtros'
+import {
+  COBRO_DE_COTIZACION,
+  describirProduccion,
+  enFiltro,
+  ETIQUETA_DEL_FILTRO,
+  estaArchivada,
+  leerFiltro,
+  PERMISOS_DEL_COBRO,
+} from '@/lib/dominio/cotizacion-filtros'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { diaLima, fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -69,13 +77,7 @@ export async function GET(request: NextRequest) {
   // Los montos de facturas y cobros, a quien la base se los da: decidido por el
   // permiso y no por los datos, para que las columnas no desaparezcan en un
   // periodo sin facturas.
-  const conMontos = puede(perfil, [
-    'cotizaciones.ver_aprobadas',
-    'tesoreria.ver_documentos',
-    'contabilidad.facturar',
-    'cotizaciones.revisar',
-    'ordenes.crear',
-  ])
+  const conMontos = puede(perfil, PERMISOS_DEL_COBRO)
 
   const detalle = [
     `Registradas en el periodo · filtro «${ETIQUETA_DEL_FILTRO[filtro ?? 'VIGENTES']}»`,
@@ -91,8 +93,10 @@ export async function GET(request: NextRequest) {
         return s && s.moneda && s.porCobrar ? [{ moneda: s.moneda, monto: s.porCobrar }] : []
       }))
     : ''
+  const unidadesEnProduccion = cotizaciones.reduce((suma, c) => suma + (sitDe(c)?.enProduccion ?? 0), 0)
   const totales = [
     cotizaciones.length === 1 ? '1 cotización' : `${cotizaciones.length} cotizaciones`,
+    `Unidades en producción: ${unidadesEnProduccion}`,
     ...(totalVenta ? [`Total de venta, sin anuladas ni archivadas: ${totalVenta}`] : []),
     ...(porCobrar ? [`Por cobrar: ${porCobrar}`] : []),
   ]
@@ -100,7 +104,7 @@ export async function GET(request: NextRequest) {
   const estadoDe = (c: (typeof cotizaciones)[number]) => `${ESTADO[c.estado ?? ''] ?? c.estado ?? '—'}${estaArchivada(c) ? ' · archivada' : ''}`
   const otsDe = (c: (typeof cotizaciones)[number]) =>
     c.ordenes.map((o) => `${o.codigo_interno ?? 'sin código'}${o.numero ? ` · OT ${o.numero}` : ''}`).join(', ')
-  const cobroDe = (s: SituacionDeCotizacion | null) => (s ? COBRO_DE_COTIZACION[s.estadoCobro].etiqueta : '')
+  const cobroDe = (s: SituacionDeCotizacion | null) => (s?.estadoCobro ? COBRO_DE_COTIZACION[s.estadoCobro].etiqueta : '')
   const nombre = `MW-COTIZACIONES-${rango.paraArchivo}`
   const cabeceras = {
     'Cache-Control': 'private, no-store',
@@ -128,9 +132,9 @@ export async function GET(request: NextRequest) {
         { titulo: 'Códigos y OT', ancho: 34 },
         { titulo: 'En producción', ancho: 12, tipo: 'entero' },
         { titulo: 'Entregadas', ancho: 12, tipo: 'entero' },
-        { titulo: 'Cobro', ancho: 14 },
         ...(conMontos
           ? [
+              { titulo: 'Cobro', ancho: 14 },
               { titulo: 'Moneda facturada', ancho: 11 },
               { titulo: 'Facturado', ancho: 14, tipo: 'dinero' as const },
               { titulo: 'Cobrado', ancho: 14, tipo: 'dinero' as const },
@@ -155,8 +159,7 @@ export async function GET(request: NextRequest) {
           otsDe(c) || null,
           s ? s.enProduccion : null,
           s ? s.entregadas : null,
-          cobroDe(s) || null,
-          ...(conMontos ? [s?.moneda ?? null, s?.facturado ?? null, s?.cobrado ?? null, s?.porCobrar ?? null] : []),
+          ...(conMontos ? [cobroDe(s) || null, s?.moneda ?? null, s?.facturado ?? null, s?.cobrado ?? null, s?.porCobrar ?? null] : []),
           estaArchivada(c) ? `${c.archivada_por_nombre ?? ''}${c.archivada_en ? ` el ${fecha(c.archivada_en)}` : ''}: ${c.motivo_archivo ?? ''}` : null,
         ]
       }),
@@ -191,7 +194,7 @@ export async function GET(request: NextRequest) {
           { titulo: 'Total de venta', ancho: 82, derecha: true },
           { titulo: 'Códigos y OT', peso: 1.5 },
           { titulo: 'Producción', ancho: 92 },
-          { titulo: 'Cobro', ancho: conMontos ? 96 : 64 },
+          ...(conMontos ? [{ titulo: 'Cobro', ancho: 96 }] : []),
         ],
         filas: cotizaciones.map((c) => {
           const s = sitDe(c)
@@ -205,7 +208,9 @@ export async function GET(request: NextRequest) {
               c.monto_venta != null ? sinCorte(moneda(Number(c.monto_venta), comoMoneda(c.moneda))) : '—',
               otsDe(c),
               describirProduccion(s) ?? '',
-              s ? `${cobroDe(s)}${s.estadoCobro === 'POR_COBRAR' && s.porCobrar !== null && s.moneda ? ` · falta ${sinCorte(moneda(s.porCobrar, s.moneda))}` : ''}` : '',
+              ...(conMontos
+                ? [s ? `${cobroDe(s)}${s.estadoCobro === 'POR_COBRAR' && s.porCobrar !== null && s.moneda ? ` · falta ${sinCorte(moneda(s.porCobrar, s.moneda))}` : ''}` : '']
+                : []),
             ],
             detalle: [
               fecha(c.creado_en),
@@ -215,7 +220,9 @@ export async function GET(request: NextRequest) {
           }
         }),
         totales: totales.map(sinCorte),
-        nota: 'Por fecha de registro. «Producción» cuenta las OT vigentes que no salieron del taller; «Cobro», las facturas de Contabilidad y los cobros de Tesorería.',
+        nota: conMontos
+          ? 'Por fecha de registro. «Producción» cuenta las OT aprobadas que no salieron del taller; «Cobro», las facturas de Contabilidad y los cobros de Tesorería contra el total de la venta: lo que falta suma lo que falta facturar.'
+          : 'Por fecha de registro. «Producción» cuenta las OT aprobadas que no salieron del taller.',
         generado: fechaHora(new Date()),
         generadoPor,
       }}
