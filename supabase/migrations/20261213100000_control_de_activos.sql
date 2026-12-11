@@ -243,6 +243,13 @@ create table if not exists public.activo_pagos (
 );
 comment on table public.activo_pagos is
   'Lo que Tesorería paga por un activo (el SOAT, el seguro, la notaría, los impuestos) o cobra por su venta, cada uno con su comprobante, obligatorio. Se anula con motivo y queda a la vista. Migración 20261213100000.';
+-- Una base que recibió la primera versión de esta migración no tenía la marca.
+alter table public.activo_pagos add column if not exists cancela boolean not null default false;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'ck_activo_pago_cancela') then
+    alter table public.activo_pagos add constraint ck_activo_pago_cancela check (not cancela or concepto in ('SOAT', 'SEGURO'));
+  end if;
+end $$;
 -- La ficha del activo filtra sus pagos por esta columna (b).
 create index if not exists ix_activo_pagos_activo on public.activo_pagos (activo_id);
 -- El reporte por periodo filtra por el día del pago (b).
@@ -312,6 +319,10 @@ do $$ begin
       using (tabla not in ('activos', 'activo_polizas', 'activo_transferencias', 'activo_documentos', 'activo_pagos', 'activo_bajas')
              or (select public.activos_ve()));
   end if;
+  -- Reaplicada, deja la lista de tablas de esta versión.
+  alter policy activos_con_su_permiso on public.audit_log
+    using (tabla not in ('activos', 'activo_polizas', 'activo_transferencias', 'activo_documentos', 'activo_pagos', 'activo_bajas')
+           or (select public.activos_ve()));
 end $$;
 
 -- Nada se borra, tampoco por fuera de la aplicación.
@@ -384,7 +395,7 @@ revoke all on function public.activo_texto(text) from public, anon, authenticate
 -- Cómo se nombra un activo en un aviso o un mensaje: «ABC-123 · TOYOTA HILUX».
 create or replace function public.activo_en_texto(p_activo uuid)
 returns text language sql stable security definer set search_path to 'public' as $$
-  select concat_ws(' · ', coalesce(a.placa, a.vin, a.descripcion), nullif(concat_ws(' ', a.marca, a.modelo), ''))
+  select concat_ws(' · ', coalesce(a.placa, a.descripcion), nullif(concat_ws(' ', a.marca, a.modelo), ''))
     from public.activos a where a.id = p_activo;
 $$;
 revoke all on function public.activo_en_texto(uuid) from public, anon, authenticated;
@@ -826,7 +837,7 @@ begin
   -- Quien recibió el aviso de la venta se entera también de que se anuló.
   perform public.avisar_a_permiso('activos.ver',
     case v.tipo when 'VENTA' then 'Venta anulada: ' else 'Traspaso anulado: ' end || public.activo_en_texto(v.activo_id),
-    'Administración la anuló por «' || public.activo_texto(p_motivo) || '». El activo vuelve a estar en uso.',
+    'Administración ' || case v.tipo when 'VENTA' then 'la' else 'lo' end || ' anuló por «' || public.activo_texto(p_motivo) || '». El activo vuelve a estar en uso.',
     '/activos/' || v.activo_id, 'activo_transferencias', p_id);
   return p_id;
 end;

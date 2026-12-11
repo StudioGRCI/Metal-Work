@@ -16,6 +16,8 @@ import {
   TIPO_TRANSFERENCIA,
   nombreDelActivo,
   pagoDePoliza,
+  pagadoEnSuMoneda,
+  pideSoat,
   polizaVigente,
   vigenciaDePoliza,
 } from '@/lib/dominio/activos'
@@ -110,6 +112,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
       pideDetalle: false,
       monto: p.monto,
       moneda: p.moneda,
+      pagado: pagadoEnSuMoneda(p, pagosVivos.filter((g) => g.poliza_id === p.id)),
     })),
     ...(transferencia ? destinosDeTransferencia(transferencia) : []),
     { valor: 'IMPUESTO', etiqueta: 'Impuesto del activo', pideDetalle: true },
@@ -140,7 +143,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
                 <AccionesDeFila>
                   {gestiona && <AdjuntarDocumento activoId={a.id} transferenciaId={transferencia.id} />}
                   {paga && (
-                    <RegistrarPago activoId={a.id} hoy={hoy} pequeno destinos={destinosDeTransferencia(transferencia)}
+                    <RegistrarPago activoId={a.id} activo={nombre} lugar={`venta:${transferencia.id}`} hoy={hoy} pequeno destinos={destinosDeTransferencia(transferencia)}
                       texto={transferencia.tipo === 'VENTA' ? 'Registrar cobro o pago' : 'Registrar pago'} />
                   )}
                   {gestiona && (
@@ -206,17 +209,6 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
             Dado de baja por {puesto(a.baja)} el {fechaHora(a.baja_en)}: {a.baja_motivo}
           </p>
         )}
-        {f.bajas.length > 0 && (
-          <div className="space-y-1 rounded-[var(--radius-base)] border border-borde px-3 py-2 text-sm" data-bajas-deshechas>
-            <p className="text-xs font-medium text-texto-suave">{f.bajas.length === 1 ? 'Baja que se deshizo' : 'Bajas que se deshicieron'}</p>
-            {f.bajas.map((b) => (
-              <p key={b.id} className="text-texto">
-                Dado de baja por {puesto(b.quienBaja)} el {fechaHora(b.baja_en)}: {b.baja_motivo}.{' '}
-                <span className="text-texto-suave">Reactivado por {puesto(b.quienReactiva)} el {fechaHora(b.reactivado_en)}: {b.reactivacion_motivo}.</span>
-              </p>
-            ))}
-          </div>
-        )}
 
         {transferencia && tarjetaDeLaVenta}
 
@@ -240,13 +232,25 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
               <Dato rotulo="Registrado">{`${puesto(a.creador)} · ${fechaHora(a.creado_en)}`}</Dato>
             </dl>
           </TarjetaCuerpo>
+          {f.bajas.length > 0 && (
+            <div className="space-y-1 border-t border-borde px-4 py-3 text-sm" data-bajas-deshechas>
+              <p className="text-xs font-medium text-texto-suave">{f.bajas.length === 1 ? 'Baja que se deshizo' : 'Bajas que se deshicieron'}</p>
+              {f.bajas.map((b) => (
+                <p key={b.id} className="text-texto">
+                  Dado de baja por {puesto(b.quienBaja)} el {fechaHora(b.baja_en)}: {b.baja_motivo}.{' '}
+                  <span className="text-texto-suave">Reactivado por {puesto(b.quienReactiva)} el {fechaHora(b.reactivado_en)}: {b.reactivacion_motivo}.</span>
+                </p>
+              ))}
+            </div>
+          )}
+
         </Tarjeta>
 
         <Tarjeta className="overflow-hidden" id="soat-y-seguro" data-polizas>
           <TarjetaCabecera
             titulo="SOAT y seguro"
             descripcion={enUso
-              ? (['SOAT', 'SEGURO'] as const).map((t) => {
+              ? (['SOAT', 'SEGURO'] as const).filter((t) => t === 'SEGURO' || pideSoat(a) || vale.SOAT).map((t) => {
                 const p = vale[t]
                 return p ? `${TIPO_POLIZA[t]}: ${vigenciaDePoliza(p, hoy).etiqueta.toLowerCase()}` : `Sin ${t === 'SOAT' ? 'SOAT' : 'seguro'}`
               }).join(' · ')
@@ -310,11 +314,12 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
                         {!anulada && (
                           <AccionesDeFila>
                             {paga && pago.etiqueta !== 'Pagado' && (
-                              <RegistrarPago activoId={a.id} hoy={hoy} pequeno destinos={destinos} inicial={`poliza:${p.id}:${p.tipo}`} nombre={`${nombre} · ${tipo}`} />
+                              <RegistrarPago activoId={a.id} activo={nombre} lugar={`poliza:${p.id}`} hoy={hoy} pequeno
+                                destinos={destinos.filter((d) => d.valor === `poliza:${p.id}:${p.tipo}`)} inicial={`poliza:${p.id}:${p.tipo}`} />
                             )}
-                            {gestiona && !p.documento && <AdjuntarPoliza polizaId={p.id} nombre={`${tipo} ${p.aseguradora}`} />}
+                            {gestiona && !p.documento && <AdjuntarPoliza polizaId={p.id} nombre={`${tipo} ${p.aseguradora} hasta ${fecha(p.vigente_hasta)}`} />}
                             {gestiona && (
-                              <AnularConMotivo que="poliza" id={p.id} nombre={`${tipo} ${p.aseguradora}`}
+                              <AnularConMotivo que="poliza" id={p.id} nombre={`${tipo} ${p.aseguradora} hasta ${fecha(p.vigente_hasta)}`}
                                 descripcion="Deja de contar para los vencimientos y queda a la vista con su motivo. Si tiene un pago, Tesorería lo anula primero." />
                             )}
                           </AccionesDeFila>
@@ -335,7 +340,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
             titulo="Pagos y cobros"
             descripcion={pagosVivos.length === 0 ? null : `${pagosVivos.length} ${pagosVivos.length === 1 ? 'registrado' : 'registrados'}`}
             ayuda="Los registra Tesorería, cada uno con su comprobante: el SOAT, el seguro, la notaría, un impuesto o el cobro de la venta. Un pago anulado deja de contar y queda a la vista."
-            acciones={paga ? <RegistrarPago activoId={a.id} hoy={hoy} pequeno destinos={destinos} /> : undefined}
+            acciones={paga ? <RegistrarPago activoId={a.id} activo={nombre} lugar="pagos" hoy={hoy} pequeno destinos={destinos} /> : undefined}
           />
           <Tabla apilada>
             <TablaCabecera>

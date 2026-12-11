@@ -86,6 +86,14 @@ export function pagoDePoliza(p: { monto: number | null; moneda: string | null },
     : { etiqueta: 'Pago parcial', tono: 'aviso' }
 }
 
+/** Lo pagado de una póliza en la moneda de su prima: lo que falta es la prima menos esto. */
+export function pagadoEnSuMoneda(p: { moneda: string | null }, pagos: { monto: number; moneda: string }[]) {
+  return pagos.filter((g) => g.moneda === p.moneda).reduce((n, g) => n + Number(g.monto), 0)
+}
+
+/** El SOAT lo pide el vehículo con placa, el que sale a la vía; la máquina y el montacargas sin placa, no. */
+export const pideSoat = (a: { tipo: string; placa: string | null }) => a.tipo === 'VEHICULO' && a.placa !== null
+
 /** Cómo se nombra un activo: «ABC-123 · TOYOTA HILUX», o su descripción si no tiene placa. El VIN no es un nombre. */
 export function nombreDelActivo(a: { placa: string | null; descripcion: string; marca: string | null; modelo: string | null }) {
   const modelo = [a.marca, a.modelo].filter(Boolean).join(' ')

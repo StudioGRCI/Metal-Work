@@ -418,7 +418,7 @@ export function AdjuntarDocumento({ activoId, transferenciaId }: { activoId: str
 }
 
 /** Un destino posible del pago; el de una póliza trae su prima, para que el pago nazca con ella. */
-export type DestinoDePago = { valor: string; etiqueta: string; pideDetalle: boolean; monto?: number | null; moneda?: string | null }
+export type DestinoDePago = { valor: string; etiqueta: string; pideDetalle: boolean; monto?: number | null; moneda?: string | null; pagado?: number }
 
 /**
  * El verde del pago hecho desde una lista de la que la fila sale al pagarse
@@ -442,61 +442,83 @@ export function AvisoDelPago({ clave, className = '' }: { clave: string; classNa
  * Tesorería registra un pago del activo —el SOAT, el seguro, la notaría, un
  * impuesto— o el cobro de la venta, con su comprobante, obligatorio.
  */
-export function RegistrarPago({ activoId, destinos, inicial, hoy, texto = 'Registrar pago', pequeno = false, avisoEn, nombre }: {
+export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy, texto = 'Registrar pago', pequeno = false, avisoEn }: {
   activoId: string
+  /** El nombre del activo («ABC-123 · TOYOTA HILUX»): va en el título, en el nombre del botón y en el verde. */
+  activo: string
   destinos: DestinoDePago[]
   inicial?: string
+  /**
+   * De qué ventana es el envío: la fila de una póliza, la venta, «Pagos y
+   * cobros». Dos ventanas de la misma ficha no comparten el pendiente: el
+   * cobro sin respuesta lo tomaba el impuesto de la otra (funcionalidad P1).
+   */
+  lugar: string
   hoy: string
   texto?: string
   pequeno?: boolean
   /** La fila que se paga sale de la lista: su verde lo dice `AvisoDelPago` con esta clave, fuera de la fila. */
   avisoEn?: string
-  /** Lo que se paga, para el verde de `avisoEn`: «ABC-123 · TOYOTA HILUX · SOAT». */
-  nombre?: string
 }) {
   const [destino, setDestino] = useState(inicial ?? destinos[0]?.valor ?? '')
-  const elegidoAlAbrir = useRef('')
+  const elegidoAlEnviar = useRef('')
   const [, setAviso] = useEstadoCompartido<AvisoPagado | null>(avisoEn, null)
-  const a = useAlta('pago_activo', (datos, id, salio) =>
-    conArchivo(datos, id, salio, (d) => registrarPagoDeActivo(null, d), { obligatorio: true, falta: 'Falta el comprobante del pago: adjunta el voucher o la constancia (PDF o foto).' }),
+  const a = useAlta('pago_activo', (datos, id, salio) => {
+    elegidoAlEnviar.current = destinos.find((d) => d.valor === datos.get('destino'))?.etiqueta ?? ''
+    return conArchivo(datos, id, salio, (d) => registrarPagoDeActivo(null, d), { obligatorio: true, falta: 'Falta el comprobante del pago: adjunta el voucher o la constancia (PDF o foto).' })
+  },
+  `${activoId}:${lugar}`,
   // En la lista se dice de qué fue, porque la fila ya no está para decirlo.
-  `${activoId}:${inicial ?? 'pagos'}`,
-  avisoEn ? (mensaje) => setAviso({ mensaje: `${elegidoAlAbrir.current} — ${mensaje}`, vez: Date.now() }) : undefined)
+  avisoEn ? (mensaje) => setAviso({ mensaje: `${activo} · ${elegidoAlEnviar.current} — ${mensaje}`, vez: Date.now() }) : undefined)
   const elegido = destinos.find((d) => d.valor === destino)
   const esPoliza = destino.startsWith('poliza:')
+  const esCobro = destino.endsWith(':COBRO_DE_VENTA')
   const [moneda, setMoneda] = useState('PEN')
+  const [importe, setImporte] = useState('')
+  // La marca la decide el importe hasta que Tesorería la toca: una cuota no deja la póliza pagada sola.
+  const [marca, setMarca] = useState<boolean | null>(null)
+  const prima = esPoliza && elegido?.monto ? elegido.monto : null
+  const saldo = prima === null ? null : Math.max(0, Math.round((prima - (elegido?.pagado ?? 0)) * 100) / 100)
   const otraMoneda = Boolean(esPoliza && elegido?.moneda && elegido.moneda !== moneda)
+  const cubre = prima === null || otraMoneda || (importe !== '' && Number(importe) >= (saldo ?? 0))
+  const cancela = marca ?? cubre
   function elegir(valor: string) {
+    const d = destinos.find((x) => x.valor === valor)
     setDestino(valor)
-    // El pago nace con la prima de la póliza y en su moneda; si se paga en otra, se cambia.
-    setMoneda(destinos.find((d) => d.valor === valor)?.moneda ?? 'PEN')
+    // El pago nace con lo que falta de la prima, en su moneda; si se paga en otra, se cambia.
+    setMoneda(d?.moneda ?? 'PEN')
+    const falta = valor.startsWith('poliza:') && d?.monto ? Math.max(0, Math.round((d.monto - (d.pagado ?? 0)) * 100) / 100) : 0
+    setImporte(falta > 0 ? String(falta) : '')
+    setMarca(null)
   }
-  const prefijo = `pg-${activoId.slice(0, 8)}-${(inicial ?? 'x').slice(-8)}`
+  const prefijo = `pg-${activoId.slice(0, 8)}-${lugar.replace(/[^a-zA-Z0-9]/g, '').slice(-8)}`
+  const delQue = inicial ? destinos.find((d) => d.valor === inicial)?.etiqueta : undefined
   return (
     <>
-      <Boton variante="secundario" tamano={pequeno ? 'sm' : undefined} onClick={() => { elegir(inicial ?? destinos[0]?.valor ?? ''); elegidoAlAbrir.current = nombre ?? ''; a.abrir() }}
-        aria-label={nombre ? `${texto}: ${nombre}` : undefined} data-registrar-pago-activo={inicial ?? ''}>
+      <Boton variante="secundario" tamano={pequeno ? 'sm' : undefined} onClick={() => { elegir(inicial ?? destinos[0]?.valor ?? ''); a.abrir() }}
+        aria-label={`${texto}: ${activo}${delQue ? ` · ${delQue}` : ''}`} data-registrar-pago-activo={inicial ?? ''}>
         <HandCoins aria-hidden className="size-4" />{texto}
       </Boton>
       {!avisoEn && <Listo resultado={a.resultado} />}
-      <Ventana abierta={a.abierta} alCerrar={a.cerrar} titulo={nombre ? `Pago de ${nombre}` : 'Pago del activo'}
+      <Ventana abierta={a.abierta} alCerrar={a.cerrar} titulo={`${esCobro ? 'Cobro' : 'Pago'}: ${activo}`}
         descripcion="Con su comprobante: el voucher, la constancia de la transferencia o el recibo pagado." ancho="lg">
         <EnvioAnterior texto={a.envio.anterior} />
         <form key={a.envio.id ?? 'nuevo'} onSubmit={a.alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={a.envio.id ?? ''} />
           <input type="hidden" name="activo" value={activoId} />
-          <Campo etiqueta="Qué se pagó" htmlFor={`${prefijo}-destino`} requerido>
+          <Campo etiqueta={esCobro ? 'Qué se cobró' : 'Qué se pagó'} htmlFor={`${prefijo}-destino`} requerido
+            ayuda={prima !== null ? `Prima ${moneda === elegido?.moneda ? '' : `en ${elegido?.moneda === 'USD' ? 'dólares' : 'soles'} `}de ${elegido?.moneda === 'USD' ? 'US$' : 'S/'} ${prima.toFixed(2)}${elegido?.pagado ? `; ya se pagó ${elegido.moneda === 'USD' ? 'US$' : 'S/'} ${elegido.pagado.toFixed(2)}` : ''}.` : undefined}>
             <Seleccion id={`${prefijo}-destino`} name="destino" value={destino} onChange={(e) => elegir(e.target.value)} required>
               {destinos.map((d) => <option key={d.valor} value={d.valor}>{d.etiqueta}</option>)}
             </Seleccion>
           </Campo>
           <div className="grid gap-4 sm:grid-cols-[1fr_1fr_8rem]">
-            <Campo etiqueta="Día del pago" htmlFor={`${prefijo}-fecha`} requerido>
+            <Campo etiqueta={esCobro ? 'Día del cobro' : 'Día del pago'} htmlFor={`${prefijo}-fecha`} requerido>
               <Entrada id={`${prefijo}-fecha`} name="fecha" type="date" defaultValue={hoy} max={hoy} required className="tabular" />
             </Campo>
             <Campo etiqueta="Importe" htmlFor={`${prefijo}-monto`} requerido>
-              <Entrada key={destino} id={`${prefijo}-monto`} name="monto" type="number" inputMode="decimal" min={0.01} step="0.01" required className="tabular"
-                defaultValue={esPoliza && elegido?.monto ? String(elegido.monto) : undefined} />
+              <Entrada id={`${prefijo}-monto`} name="monto" type="number" inputMode="decimal" min={0.01} step="0.01" required className="tabular"
+                value={importe} onChange={(e) => setImporte(e.target.value)} />
             </Campo>
             <Campo etiqueta="Moneda" htmlFor={`${prefijo}-moneda`} requerido>
               <Seleccion id={`${prefijo}-moneda`} name="moneda" value={moneda} onChange={(e) => setMoneda(e.target.value)} required>
@@ -511,21 +533,25 @@ export function RegistrarPago({ activoId, destinos, inicial, hoy, texto = 'Regis
           </Campo>
           {esPoliza && (
             <label className="flex min-h-11 items-start gap-3 text-sm">
-              <input type="checkbox" name="cancela" value="si" defaultChecked className="mt-1 size-4 accent-[var(--acento)]" />
+              <input type="checkbox" name="cancela" value="si" checked={cancela} onChange={(e) => setMarca(e.target.checked)} className="mt-1 size-4 accent-[var(--acento)]" />
               <span>
                 Con este pago la póliza queda pagada
                 <span className="block text-xs text-texto-suave">
                   {otraMoneda
                     ? 'La prima está en otra moneda: sin esta marca, la póliza seguiría «por pagar».'
-                    : 'Desmárcalo si es una cuota y falta pagar el resto.'}
+                    : prima === null
+                      ? 'La póliza no tiene prima anotada: desmárcalo si es una cuota.'
+                      : cubre
+                        ? 'El importe cubre lo que falta de la prima.'
+                        : 'Es una cuota: la póliza sigue por pagar hasta completar la prima. Márcalo solo si con esto queda pagada.'}
                 </span>
               </span>
             </label>
           )}
-          <Campo etiqueta="Comprobante del pago" htmlFor={`${prefijo}-archivo`} requerido>
+          <Campo etiqueta={esCobro ? 'Comprobante del cobro' : 'Comprobante del pago'} htmlFor={`${prefijo}-archivo`} requerido>
             <ElegirArchivo id={`${prefijo}-archivo`} name="archivo" accept={ACEPTA_ARCHIVO_ACTIVO} hastaMb={MAXIMO_MB_FINANZAS} required />
           </Campo>
-          <PieDeVentana error={a.error} enviando={a.enviando} alCancelar={a.cerrar} texto="Registrar pago" />
+          <PieDeVentana error={a.error} enviando={a.enviando} alCancelar={a.cerrar} texto={esCobro ? 'Registrar cobro' : 'Registrar pago'} />
         </form>
       </Ventana>
     </>

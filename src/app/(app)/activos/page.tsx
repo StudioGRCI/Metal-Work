@@ -15,6 +15,8 @@ import {
   nombreDelActivo,
   pagoDePoliza,
   polizaVigente,
+  pagadoEnSuMoneda,
+  pideSoat,
   vigenciaDePoliza,
   type TipoPoliza,
 } from '@/lib/dominio/activos'
@@ -37,8 +39,6 @@ type Filtro = keyof typeof FILTROS
 
 const monedaDe = (m: string | null) => (m === 'USD' ? 'USD' : 'PEN')
 
-/** El SOAT lo pide el vehículo con placa, el que sale a la vía; el montacargas sin placa, no. */
-const pideSoat = (a: { tipo: string; placa: string | null }) => a.tipo === 'VEHICULO' && a.placa !== null
 
 /** La insignia de una póliza en la lista: su vigencia, o que falta. */
 function EstadoDePoliza({ a, tipo, hoy }: { a: ActivoDeLaLista; tipo: TipoPoliza; hoy: string }) {
@@ -170,10 +170,11 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
                       {/* Toda la lista está por pagar: la insignia queda para lo que es distinto. */}
                       {pago.etiqueta !== 'Por pagar' && <Insignia tono={pago.tono}>{pago.etiqueta}</Insignia>}
                       {paga && (
-                        <RegistrarPago activoId={a.id} hoy={hoy} pequeno texto="Registrar pago" inicial={`poliza:${p.id}:${tipo}`} avisoEn={AVISO_POR_PAGAR}
-                          nombre={`${nombreDelActivo(a)} · ${TIPO_POLIZA[tipo]}`}
+                        <RegistrarPago activoId={a.id} activo={nombreDelActivo(a)} hoy={hoy} pequeno texto="Registrar pago" inicial={`poliza:${p.id}:${tipo}`}
+                          lugar={`poliza:${p.id}`} avisoEn={AVISO_POR_PAGAR}
                           destinos={[{ valor: `poliza:${p.id}:${tipo}`, etiqueta: `${TIPO_POLIZA[tipo]} · ${p.aseguradora} · vence ${fecha(p.vigente_hasta)}`, pideDetalle: false,
-                            monto: p.monto === null ? null : Number(p.monto), moneda: p.moneda }]} />
+                            monto: p.monto === null ? null : Number(p.monto), moneda: p.moneda,
+                            pagado: pagadoEnSuMoneda(p, a.pagos.filter((g) => g.poliza_id === p.id)) }]} />
                       )}
                     </div>
                   </li>

@@ -403,8 +403,8 @@ async function queQuedo(supabase: Cliente, clave: ClaveDelEnvio, id: string, yo:
       return data && { por: data.registrado_por, lo: dicho('El gasto', 'Los gastos', 'otro', importe(data.monto, data.moneda, data.fecha_pago)) }
     }
     case 'activo': {
-      const { data } = await supabase.from('activos').select('placa, vin, descripcion, creado_por').eq('id', id).maybeSingle()
-      return data && { por: data.creado_por, lo: dicho('El activo', 'Los activos', 'otro', data.placa ?? data.vin ?? data.descripcion) }
+      const { data } = await supabase.from('activos').select('placa, descripcion, creado_por').eq('id', id).maybeSingle()
+      return data && { por: data.creado_por, lo: dicho('El activo', 'Los activos', 'otro', data.placa ?? data.descripcion) }
     }
     case 'poliza_activo': {
       const { data } = await supabase.from('activo_polizas').select('tipo, aseguradora, vigente_hasta, registrada_por').eq('id', id).maybeSingle()
