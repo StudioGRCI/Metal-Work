@@ -398,6 +398,59 @@ export async function cargarCodigoYOt(
   }
 
   const supabase = await createClient()
+
+  // Un código que otra unidad tomó mientras la ventana estaba abierta (pedido 9;
+  // auditorías del 2026-12-11). La ventana dice cuándo se calculó la sugerencia
+  // con la que se abrió; si una unidad nacida después tiene este código
+  // (comparado sin separadores, como lo compara la carga) o su correlativo del
+  // año, no se carga: con el mismo cliente, la base sumaba la OT a la unidad de
+  // otro vehículo. Un código viejo del cliente se le suma como siempre.
+  const sugeridoDesde = datos.get('sugerido_desde')
+  const codigoEscrito = v.codigo_interno.trim().toUpperCase()
+  if (typeof sugeridoDesde === 'string' && sugeridoDesde && !Number.isNaN(Date.parse(sugeridoDesde))) {
+    const NO_SE_COMPROBO = 'No se pudo comprobar que el código sigue libre: vuelve a guardar.'
+    const { data: tomado, error: errorTomado } = await supabase.rpc('codigo_interno_tomado', {
+      p_codigo: codigoEscrito,
+      p_cotizacion: v.cotizacion_id,
+      p_desde: sugeridoDesde,
+    })
+    if (errorTomado) return { ok: false, error: NO_SE_COMPROBO }
+    const fila = tomado?.[0]
+    if (fila?.tomado_por) {
+      // La misma carga otra vez (la respuesta se perdió): su OT ya está, y la
+      // base contesta como siempre. Solo se rechaza si esta OT no entró.
+      const { data: yaEntro, error: errorYaEntro } = await supabase
+        .from('ordenes_trabajo')
+        .select('id')
+        .eq('id', v.orden_id)
+        .eq('cotizacion_pdf_id', v.cotizacion_id)
+        .maybeSingle()
+      if (errorYaEntro) return { ok: false, error: NO_SE_COMPROBO }
+      if (!yaEntro) {
+        if (fila.de_esta_cotizacion && !fila.le_quedan_unidades) {
+          return {
+            ok: false,
+            error: `Esta cotización ya tiene su OT con el código ${fila.tomado_por}: la cargaron mientras la ventana estaba abierta. Cierra la ventana.`,
+          }
+        }
+        if (fila.de_esta_cotizacion) {
+          // Le quedan unidades: la tarjeta sigue montada, así que se pone al día
+          // con la ventana abierta y el selector deja de ofrecer la ya cargada.
+          revalidatePath('/cotizaciones/pdf')
+          return {
+            ok: false,
+            error: `El código ${fila.tomado_por} ya es de otra unidad de esta cotización: la cargaron mientras la ventana estaba abierta. El correlativo que sigue es /${fila.siguiente}.`,
+          }
+        }
+        const otroCodigo = fila.tomado_por.toUpperCase() === codigoEscrito ? '' : ` (lo tiene ${fila.tomado_por})`
+        return {
+          ok: false,
+          error: `El código ${codigoEscrito} ya no está libre${otroCodigo}: otra unidad lo tomó mientras la ventana estaba abierta. El correlativo que sigue es /${fila.siguiente}. Si es el mismo vehículo, recarga la página y vuelve a abrir la ventana.`,
+        }
+      }
+    }
+  }
+
   const unidad = typeof v.unidad === 'number' ? v.unidad : undefined
   const argumentos = {
     p_cotizacion: v.cotizacion_id,

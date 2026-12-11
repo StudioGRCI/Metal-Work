@@ -287,7 +287,7 @@ export async function catalogosDeCotizacion() {
  */
 export async function unidadesLibresYaFacturadas(ids: string[]): Promise<Map<string, { unidad: number; codigo: string }[]>> {
   const mapa = new Map<string, { unidad: number; codigo: string }[]>()
-  const unicos = [...new Set(ids)].slice(0, 500)
+  const unicos = [...new Set(ids)]
   if (unicos.length === 0) return mapa
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('unidades_libres_ya_facturadas', { p_ids: unicos })
@@ -295,6 +295,55 @@ export async function unidadesLibresYaFacturadas(ids: string[]): Promise<Map<str
   for (const f of data ?? []) {
     if (!f.cotizacion || f.numero_de_unidad == null || !f.codigo_facturado) continue
     mapa.set(f.cotizacion, [...(mapa.get(f.cotizacion) ?? []), { unidad: Number(f.numero_de_unidad), codigo: f.codigo_facturado }])
+  }
+  return mapa
+}
+
+/** El código interno que se le sugiere a una cotización al cargar su OT. */
+export type CodigoSugerido = {
+  /** El código armado, o null si esa carrocería nunca tuvo uno y faltan partes. */
+  codigo: string | null
+  /** Sin código armado, lo que el catálogo sí dice («PLA_SR_O3»). */
+  inicio: string | null
+  /** El año en dos cifras y el correlativo que sigue en él. */
+  anio: string
+  siguiente: number
+  /**
+   * De dónde sale: ANTERIOR (el último código de esa carrocería), CATALOGO (solo
+   * el comienzo), NINGUNO, o SU_OT_ANULADA (la cotización ya tuvo una OT, que
+   * se anuló: no se sugiere uno nuevo, se dice el que tenía).
+   */
+  deDonde: 'ANTERIOR' | 'CATALOGO' | 'NINGUNO' | 'SU_OT_ANULADA'
+  /** El código del que sale la sugerencia, o el de la OT anulada. */
+  anterior: string | null
+  /** Cuándo la calculó la base: al guardar se pregunta qué unidad nació después. */
+  calculadoEn: string | null
+}
+
+/**
+ * A quien carga la OT: el código interno que se sugiere para cada cotización
+ * (pedido 9 de Administración, migración 20261211200000): las partes del último
+ * código de esa carrocería, el año de hoy y el correlativo que sigue. Si falla,
+ * lanza: la página lo dice en la ventana en vez de callarlo.
+ */
+export async function codigosSugeridos(ids: string[]): Promise<Map<string, CodigoSugerido>> {
+  const mapa = new Map<string, CodigoSugerido>()
+  const unicos = [...new Set(ids)]
+  if (unicos.length === 0) return mapa
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('codigos_internos_sugeridos', { p_cotizaciones: unicos })
+  if (error) throw new Error(`No se pudo armar el código interno sugerido: ${error.message}`)
+  for (const f of data ?? []) {
+    if (!f.cotizacion || !f.anio || f.siguiente == null) continue
+    mapa.set(f.cotizacion, {
+      codigo: f.sugerido,
+      inicio: f.inicio,
+      anio: f.anio,
+      siguiente: Number(f.siguiente),
+      deDonde: (f.de_donde ?? 'NINGUNO') as CodigoSugerido['deDonde'],
+      anterior: f.anterior,
+      calculadoEn: f.calculado_en,
+    })
   }
   return mapa
 }
