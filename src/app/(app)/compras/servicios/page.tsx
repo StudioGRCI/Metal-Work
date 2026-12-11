@@ -52,7 +52,8 @@ export default async function PaginaOrdenesServicio({ searchParams }: { searchPa
   const [servicios, tipos, proveedores, areas, codigos] = await Promise.all([
     cargarOrdenesServicio(),
     cargarTiposDetraccion(),
-    emite ? proveedoresParaCompra() : Promise.resolve([]),
+    // La OS es de Logística: elige de su padrón (decisión D6); ADMIN, de todos.
+    emite ? proveedoresParaCompra(perfil.rol.codigo === 'ADMIN' ? undefined : 'logistica') : Promise.resolve([]),
     emite ? areasSolicitantes() : Promise.resolve([]),
     emite ? codigosParaElegir() : Promise.resolve(null),
   ])

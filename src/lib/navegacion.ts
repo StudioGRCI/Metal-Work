@@ -5,7 +5,9 @@ import {
   BadgeCheck,
   Banknote,
   BanknoteArrowUp,
+  BookUser,
   Boxes,
+  Briefcase,
   Shapes,
   Calculator,
   Building2,
@@ -18,6 +20,7 @@ import {
   Clock,
   ClockAlert,
   Cog,
+  Container,
   FileChartColumnIncreasing,
   Contact,
   Coins,
@@ -45,6 +48,7 @@ import {
   LayoutList,
   PackageCheck,
   PackagePlus,
+  PackageSearch,
   ListChecks,
   ListOrdered,
   MessageSquareWarning,
@@ -475,6 +479,60 @@ export const NAVEGACION = [
         icono: ShoppingBag,
         permiso: 'compras.directa_area',
         descripcion: 'Lo que tu área compra para su oficina: Gerencia la aprueba, Tesorería la paga y tú la recibes',
+        disponible: true,
+      },
+      // Las compras de oficina y las de planta, en dos apartados del menú de
+      // Administración (observaciones de Administración, pedido 22): la misma
+      // lista de RQ y de OC, cada una con su filtro puesto.
+      {
+        titulo: 'RQ de oficina',
+        ruta: '/requerimientos?tipo=ADMINISTRACION',
+        icono: ClipboardList,
+        permiso: 'requerimientos.administracion',
+        descripcion: 'Tus requerimientos de Administración (RQA), con su número y por dónde van',
+        disponible: true,
+      },
+      {
+        titulo: 'OC de oficina',
+        ruta: '/compras/ordenes?de=oficina',
+        icono: Briefcase,
+        permiso: 'compras.crear',
+        lectura: 'compras.ver',
+        descripcion: 'Las órdenes de compra de oficina: de tu RQ y las directas de las áreas',
+        disponible: true,
+      },
+      {
+        titulo: 'Insumos de oficina',
+        ruta: '/requerimientos/insumos-de-oficina',
+        icono: PackageSearch,
+        permiso: 'requerimientos.administracion',
+        lectura: 'compras.ver',
+        descripcion: 'La base de insumos de Administración, con sus códigos ADM: lo que pide el RQ de oficina',
+        disponible: true,
+      },
+      {
+        titulo: 'Proveedores de Administración',
+        ruta: '/proveedores?de=oficina',
+        icono: BookUser,
+        permiso: 'proveedores.oficina',
+        descripcion: 'Tu padrón de proveedores, aparte del de Logística',
+        disponible: true,
+      },
+      {
+        titulo: 'RQ de planta',
+        ruta: '/requerimientos?tipo=OPERACION',
+        icono: ClipboardCheck,
+        permiso: 'requerimientos.administracion',
+        descripcion: 'Los requerimientos de operación del taller, para consultar',
+        disponible: true,
+      },
+      {
+        titulo: 'OC de planta',
+        ruta: '/compras/ordenes?de=planta',
+        icono: Container,
+        permiso: 'compras.crear',
+        lectura: 'compras.ver',
+        descripcion: 'Las órdenes de compra de planta que hace Logística, para consultar',
         disponible: true,
       },
       {
@@ -1070,7 +1128,12 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         rutas: ['/seguimiento', '/materiales', '/diseno/informe-semanal', '/diseno/dxf'],
       },
       // «Insumos por autorizar» va con Requerimientos, que da ese visto desde el 2026-12-03.
-      { titulo: 'Requerimientos', consulta: true, rutas: ['/requerimientos', '/requerimientos/metrado', '/vehiculos', '/requerimientos/gasto-por-codigo'] },
+      // La base de insumos de oficina de Administración, para consultarla (pedido 24).
+      {
+        titulo: 'Requerimientos',
+        consulta: true,
+        rutas: ['/requerimientos', '/requerimientos/metrado', '/vehiculos', '/requerimientos/gasto-por-codigo', '/requerimientos/insumos-de-oficina'],
+      },
       {
         titulo: 'Almacén',
         consulta: true,
@@ -1269,17 +1332,33 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // Nace plegado desde el 2026-11-26: con los reclamos de garantía (A.2) el
       // menú no entraba a 760 px. Lo de oficina se pide de vez en cuando; el
       // grupo plegado suma sus pendientes y se abre solo si la pantalla está dentro.
+      // Desde la entrega 3 de las observaciones de Administración (2026-12-11,
+      // pedido 22), lo de su oficina y lo de la planta van en dos apartados: su
+      // RQ, su atención, sus OC (las de su RQ y las directas), su base de
+      // insumos y su padrón de proveedores; y aparte, para consultar, los RQ y
+      // las OC del taller y el stock. Los dos nacen plegados por el alto del menú.
       {
-        titulo: 'Requerimiento de Administración',
+        titulo: 'Compras de oficina',
         pliegue: 'plegado',
-        // «Mis órdenes de compra»: lo de oficina que compra sin RQ (migración 20261204420000).
-        rutas: ['/requerimientos', '/requerimientos/atencion', '/compras/ordenes', '/compras/mi-area', '/almacen/stock'],
+        rutas: [
+          '/requerimientos?tipo=ADMINISTRACION',
+          '/requerimientos/atencion',
+          '/compras/ordenes?de=oficina',
+          '/compras/mi-area',
+          '/requerimientos/insumos-de-oficina',
+          '/proveedores?de=oficina',
+        ],
+      },
+      {
+        titulo: 'Compras de planta',
+        pliegue: 'plegado',
+        rutas: ['/requerimientos?tipo=OPERACION', '/compras/ordenes?de=planta', '/almacen/stock'],
       },
       // Al final, los trámites que lleva el Tramitador, de su misma área: los consulta todos, sin registrar.
       // Las órdenes de servicio, para revisar la cuenta del proveedor y sus documentos (pedidos 16 y 17, 2026-12-11).
       { titulo: 'Consultas', rutas: ['/compras/servicios', '/diseno/evaluaciones', '/rrhh/tardanzas', '/rrhh/observaciones', '/vehiculos', '/clientes', '/tramites'] },
     ],
-    telefono: ['/cotizaciones/pdf', '/ordenes', '/subcontratos', '/requerimientos'],
+    telefono: ['/cotizaciones/pdf', '/ordenes', '/subcontratos', '/requerimientos?tipo=ADMINISTRACION'],
   },
   // Primero lo que espera por RR. HH. cada día: los reportes diarios por
   // validar, las horas extras por decidir y la planilla diaria por enviar.
@@ -1506,6 +1585,25 @@ export function menuDe(permisos: readonly string[], esAdmin: boolean, rolCodigo:
 }
 
 /**
+ * Qué entradas del menú llevan el globo de su ruta: la primera que la nombra.
+ * Los pendientes se cuentan por la ruta sin `?…`, y una pantalla puede estar
+ * dos veces con otro filtro (Administración: «RQ de oficina» y «RQ de planta»,
+ * pedido 22): sin esto, el mismo pendiente salía en las dos y el grupo plegado
+ * lo sumaba dos veces.
+ */
+export function entradasConGlobo(items: readonly { ruta: string }[]): Set<string> {
+  const vistas = new Set<string>()
+  const llevan = new Set<string>()
+  for (const i of items) {
+    const base = i.ruta.split('?')[0]
+    if (vistas.has(base)) continue
+    vistas.add(base)
+    llevan.add(i.ruta)
+  }
+  return llevan
+}
+
+/**
  * Los grupos del menú que son trabajo del puesto, sin lo que solo consulta
  * (salvo lo que su puesto pone en `alInicio`): «Tus módulos» del dashboard. A
  * Gerencia le quedan el dashboard, Códigos internos, lo que espera su visto y
@@ -1609,6 +1707,7 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/compras/gestion', corto: 'Gestión' },
   { ruta: '/compras/servicios', corto: 'OS' },
   { ruta: '/requerimientos', corto: 'RQ' },
+  { ruta: '/requerimientos?tipo=ADMINISTRACION', corto: 'RQ' },
   { ruta: '/requerimientos/atencion', corto: 'Atención' },
   { ruta: '/requerimientos/metrado', corto: 'Autorizar' },
   { ruta: '/vehiculos', corto: 'Vehículos' },

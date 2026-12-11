@@ -13,8 +13,12 @@ import { createClient } from '@/lib/supabase/server'
  * conductor, Contabilidad y quien sigue la compra en Adquisiciones. Vive fuera
  * de la Gestión de compras porque la abren también quienes no entran a ella.
  */
-export async function GET(_request: Request, context: RouteContext<'/compras/guia/[id]'>) {
-  await exigirPermiso(['compras.programar_recojo', 'compras.recojo', 'compras.guia_remision', 'adquisiciones.ver'])
+export async function GET(request: Request, context: RouteContext<'/compras/guia/[id]'>) {
+  // Quien consulta las OC (`compras.ver`) la abre en el visor de documentos de
+  // la OC (pedido 29 de Administración): la política de la guía lo acepta desde
+  // la migración 20261212100000. Con `?descargar=1`, el enlace la guarda.
+  await exigirPermiso(['compras.programar_recojo', 'compras.recojo', 'compras.guia_remision', 'adquisiciones.ver', 'compras.ver'])
+  const descargar = new URL(request.url).searchParams.get('descargar') === '1'
   const { id } = await context.params
   if (!z.guid().safeParse(id).success) return NextResponse.json({ error: 'La guía de remisión no está disponible.' }, { status: 404 })
   const supabase = await createClient()
@@ -22,7 +26,9 @@ export async function GET(_request: Request, context: RouteContext<'/compras/gui
   if (error) return NextResponse.json({ error: 'No se pudo leer la guía de remisión.' }, { status: 500 })
   if (!guia) return NextResponse.json({ error: 'La guía de remisión no está disponible.' }, { status: 404 })
 
-  const { data: enlace } = await supabase.storage.from(BUCKET_GUIAS_REMISION).createSignedUrl(guia.ruta, 300)
+  const { data: enlace } = await supabase.storage
+    .from(BUCKET_GUIAS_REMISION)
+    .createSignedUrl(guia.ruta, 300, descargar ? { download: `Guia-${guia.numero}.pdf` } : undefined)
   if (!enlace?.signedUrl) return NextResponse.json({ error: `No se pudo abrir el PDF de la guía ${guia.numero}.` }, { status: 502 })
   return NextResponse.redirect(enlace.signedUrl, 303)
 }

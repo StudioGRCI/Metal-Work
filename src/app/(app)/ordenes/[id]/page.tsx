@@ -56,7 +56,7 @@ import {
 import { CabeceraDeOrden, ESTADOS_CERRADOS, veCotizacionEnOt } from './cabecera-orden'
 import { ArchivosDeOrden, type AdjuntoEnPantalla } from './archivos-de-orden'
 import { OcDelCliente } from './oc-del-cliente'
-import { VisorDeDocumentos } from './visor-de-documentos'
+import { VisorDeDocumentos } from '@/components/ui/visor-de-documentos'
 import { documentosParaElVisor } from './documentos-del-visor'
 import { PonerCliente } from './poner-cliente'
 import { EditarOrden } from './editar-orden'

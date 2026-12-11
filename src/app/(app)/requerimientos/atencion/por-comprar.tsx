@@ -125,6 +125,8 @@ function GrupoDeInsumos({
             materiales={materiales}
             puedeRegistrarProveedor={puedeRegistrarProveedor}
             altaDeMaterial={altaDeMaterial}
+            // La OC de un RQA elige de la base de Administración (decisión D6).
+            padronProveedor={grupo.tipo === 'ADMINISTRACION' ? 'oficina' : undefined}
             alEmitir={(emitida) => {
               setMarcados(new Set())
               alEmitir(emitida)

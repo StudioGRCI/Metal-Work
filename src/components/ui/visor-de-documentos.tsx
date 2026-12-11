@@ -1,6 +1,6 @@
 'use client'
 
-import { ExternalLink, FileSpreadsheet, FileText, Image as IconoImagen, ReceiptText, Truck } from 'lucide-react'
+import { Download, ExternalLink, File as IconoArchivo, FileSpreadsheet, FileText, Image as IconoImagen, Receipt, ReceiptText, Truck } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
@@ -16,11 +16,13 @@ export type DocumentoDelVisor = {
   /** «Subido el 10/12/2026», «Generada con los datos de hoy». */
   detalle: string | null
   url: string | null
+  /** El enlace que lo guarda en el equipo, si no es el mismo `url` (el de Storage marcado como descarga). */
+  descarga?: string | null
   como: 'pdf' | 'imagen' | 'otro'
-  icono: 'ot' | 'oc' | 'cotizacion' | 'ficha' | 'cronograma'
+  icono: 'ot' | 'oc' | 'cotizacion' | 'ficha' | 'cronograma' | 'factura' | 'guia' | 'otro'
 }
 
-const ICONOS = { ot: FileText, oc: ReceiptText, cotizacion: FileText, ficha: Truck, cronograma: FileSpreadsheet }
+const ICONOS = { ot: FileText, oc: ReceiptText, cotizacion: FileText, ficha: Truck, cronograma: FileSpreadsheet, factura: Receipt, guia: Truck, otro: IconoArchivo }
 
 type Carga = { de: string; estado: 'cargando' } | { de: string; estado: 'listo'; archivo: File } | { de: string; estado: 'error' }
 
@@ -68,13 +70,23 @@ function PdfDelVisor({ documento }: { documento: DocumentoDelVisor }) {
 }
 
 /**
- * Los documentos de la OT juntos, con su vista previa (observaciones de
- * Administración, pedido 8, 2026-12-10): la OT que arma el sistema, su PDF, la
- * OC del cliente y la cotización (a quien ve lo comercial), la ficha técnica y
- * el cronograma. Cada uno llega solo si el RLS deja verlo a quien mira; los
- * planos siguen en su pestaña, con sus versiones por área.
+ * Los documentos de un documento juntos, con su vista previa (observaciones de
+ * Administración, pedidos 8 y 29): los de la OT —la OT que arma el sistema, su
+ * PDF, la OC del cliente y la cotización (a quien ve lo comercial), la ficha
+ * técnica y el cronograma— y los de una OC —su PDF, la factura o la boleta, la
+ * guía—. Cada uno llega solo si el RLS deja verlo a quien mira; los planos de la
+ * OT siguen en su pestaña, con sus versiones por área.
  */
-export function VisorDeDocumentos({ documentos, planos }: { documentos: DocumentoDelVisor[]; planos: string | null }) {
+export function VisorDeDocumentos({
+  documentos,
+  planos = null,
+  de = 'la OT',
+}: {
+  documentos: DocumentoDelVisor[]
+  planos?: string | null
+  /** De qué son: «la OT», «la OC». */
+  de?: string
+}) {
   const [elegido, setElegido] = useState(documentos[0]?.id ?? null)
   const vista = useRef<HTMLElement>(null)
   // En el teléfono la vista previa va debajo de la lista: al elegir, se trae a
@@ -89,12 +101,12 @@ export function VisorDeDocumentos({ documentos, planos }: { documentos: Document
   return (
     <Tarjeta data-visor-de-documentos="">
       <TarjetaCabecera
-        titulo="Documentos de la OT"
+        titulo={`Documentos de ${de}`}
         descripcion={`${documentos.length} ${documentos.length === 1 ? 'documento' : 'documentos'}`}
         ayuda="Elige un documento para verlo aquí. Solo aparecen los que tu puesto puede abrir."
       />
       <TarjetaCuerpo className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
-        <nav aria-label="Documentos de la OT" className="space-y-4">
+        <nav aria-label={`Documentos de ${de}`} className="space-y-4">
           {grupos.map((g) => (
             <div key={g} className="space-y-1">
               <p className="text-xs font-medium text-texto-suave">{g}</p>
@@ -140,17 +152,25 @@ export function VisorDeDocumentos({ documentos, planos }: { documentos: Document
 
         <section ref={vista} data-vista-previa aria-label={actual ? `Vista previa: ${actual.titulo}` : 'Vista previa'} className="flex min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-[var(--radius-base)] border border-borde bg-superficie-2">
           {!actual ? (
-            <SinDatos enTabla={false} titulo="Sin documentos" descripcion="Esta OT todavía no tiene documentos que tu puesto pueda abrir." />
+            <SinDatos enTabla={false} titulo="Sin documentos" descripcion={`${de.charAt(0).toUpperCase()}${de.slice(1)} todavía no tiene documentos que tu puesto pueda abrir.`} />
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-borde bg-superficie px-3 py-2">
                 <p className="min-w-0 truncate text-sm font-semibold text-texto">{actual.titulo}</p>
-                {actual.url && (
-                  <a href={actual.url} target="_blank" rel="noreferrer" data-abrir-aparte className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-acento hover:underline">
-                    <ExternalLink aria-hidden className="size-4" />
-                    Abrir aparte
-                  </a>
-                )}
+                <div className="flex flex-wrap items-center gap-x-4">
+                  {actual.url && (
+                    <a href={actual.url} target="_blank" rel="noreferrer" data-abrir-aparte className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-acento hover:underline">
+                      <ExternalLink aria-hidden className="size-4" />
+                      Abrir aparte
+                    </a>
+                  )}
+                  {actual.descarga && (
+                    <a href={actual.descarga} download data-descargar className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-acento hover:underline">
+                      <Download aria-hidden className="size-4" />
+                      Descargar
+                    </a>
+                  )}
+                </div>
               </div>
               {!actual.url ? (
                 <p role="status" className="px-4 py-8 text-center text-sm text-texto-suave">

@@ -6,6 +6,7 @@ import { tramosDeLasEtapas } from '@/lib/dominio/cronograma'
 import { AREAS_DE_PLANOS } from '@/lib/dominio/diseno-codigos'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { createClient } from '@/lib/supabase/server'
+import { filtroSinInsumosDeOficina } from '@/lib/datos/materiales'
 import type { Database } from '@/types/database'
 
 /**
@@ -393,10 +394,16 @@ export type MaterialParaElegir = { id: string; codigo: string; descripcion: stri
 /** El catálogo activo, para elegir el material de una línea. */
 export async function materialesParaElegir(): Promise<MaterialParaElegir[]> {
   const supabase = await createClient()
+  // Sin los insumos de la base de Administración: no van en la lista de una
+  // unidad (pedido 24).
+  const sinOficina = await filtroSinInsumosDeOficina()
   // El catálogo pasa de quinientos: pasado el mil, lo que venía después en orden
   // alfabético no se podía elegir.
   const { data, error } = await todasLasFilas(
-    () => supabase.from('materiales').select('id, codigo, descripcion, unidad:unidades_medida(codigo)').eq('activo', true),
+    () => {
+      const consulta = supabase.from('materiales').select('id, codigo, descripcion, unidad:unidades_medida(codigo)').eq('activo', true)
+      return sinOficina ? consulta.or(sinOficina) : consulta
+    },
     ['descripcion', 'id'],
   )
   if (error) throw new Error(`No se pudo leer el catálogo de materiales: ${error.message}`)

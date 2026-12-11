@@ -13,6 +13,7 @@ import { Ventana } from '@/components/ui/ventana'
 import type { AreaParaRequerimiento, MaterialParaRequerimiento, OpcionCatalogo } from '@/lib/datos/requerimientos'
 import { CODIGO_TODOS_LOS_ACTIVOS } from '@/lib/dominio/codigos-internos'
 import { delGrupo, detalleDelMaterial, gruposDeInsumo } from '@/lib/dominio/grupos-de-insumo'
+import { TIPOS_DE_INSUMO_DE_OFICINA } from '@/lib/dominio/insumos-de-oficina'
 import {
   CODIGO_DEL_GASTO_OPERATIVO,
   CODIGOS_FIJOS_DEL_RQ,
@@ -31,6 +32,8 @@ type Catalogos = {
   areas: AreaParaRequerimiento[]
   unidades: OpcionCatalogo[]
   categorias: OpcionCatalogo[]
+  /** Las categorías de la oficina (ADM_…), para el insumo nuevo del RQ de Administración. */
+  categoriasDeOficina?: OpcionCatalogo[]
   /** El catálogo de Almacén: cada insumo se pide con uno de estos nombres. */
   materiales: MaterialParaRequerimiento[]
   /** Los códigos internos que se ofrecen, con su unidad; `null` si no se pudieron leer. */
@@ -177,6 +180,8 @@ type Insumo = {
   cantidad: string
   unidad_medida_id: string
   categoria_id: string
+  /** El tipo del insumo nuevo de oficina (MAT, UTL…): forma su código ADM-<TIPO>-<CAT>-<NNN>. */
+  tipo_oficina: string
 }
 
 const OPCION =
@@ -189,13 +194,14 @@ const VETADO_PARA_UNA_UNIDAD = [
 ] as const
 
 function insumoVacio(): Insumo {
-  return { clave: crypto.randomUUID(), grupo: '', soltado: '', material_id: '', nuevo: false, descripcion: '', cantidad: '', unidad_medida_id: '', categoria_id: '' }
+  return { clave: crypto.randomUUID(), grupo: '', soltado: '', material_id: '', nuevo: false, descripcion: '', cantidad: '', unidad_medida_id: '', categoria_id: '', tipo_oficina: '' }
 }
 
 function FormularioRequerimiento({
   areas,
   unidades,
   categorias,
+  categoriasDeOficina = [],
   materiales,
   codigos,
   tipos,
@@ -243,19 +249,28 @@ function FormularioRequerimiento({
   const und = unidades.find((u) => u.codigo === 'UND')?.id ?? ''
 
   const porId = useMemo(() => new Map(materiales.map((m) => [m.id, m])), [materiales])
+  // El de Administración se pide de la base de insumos de oficina, sin lo que
+  // pide Ingeniería (pedido 24 de Administración, entrega 3).
+  const deOficina = tipo === 'ADMINISTRACION'
+  // Las dos bases no se mezclan (pedido 24): el de oficina pide de la suya, y el
+  // de planta no ve lo que nació en la oficina (útiles, papelería, equipos).
+  const delCatalogo = useMemo(
+    () => materiales.filter((m) => (deOficina ? m.de_oficina : !m.solo_oficina)),
+    [materiales, deOficina],
+  )
   const opciones = useMemo(
-    () => materiales.map((m) => ({ valor: m.id, etiqueta: m.descripcion, detalle: detalleDelMaterial(m) })),
-    [materiales],
+    () => delCatalogo.map((m) => ({ valor: m.id, etiqueta: m.descripcion, detalle: detalleDelMaterial(m) })),
+    [delCatalogo],
   )
   // Los accesorios se buscan por grupo: al elegirlo salen todos sus insumos del catálogo.
-  const grupos = useMemo(() => gruposDeInsumo(materiales), [materiales])
+  const grupos = useMemo(() => (deOficina ? [] : gruposDeInsumo(delCatalogo)), [delCatalogo, deOficina])
 
   function cambiar(clave: string, cambios: Partial<Insumo>) {
     setInsumos((lista) => lista.map((x) => (x.clave === clave ? { ...x, ...cambios } : x)))
   }
 
   const completos = insumos.every((x) =>
-    Number(x.cantidad) > 0 && (x.nuevo ? x.descripcion.trim().length >= 3 && x.unidad_medida_id && x.categoria_id : x.material_id),
+    Number(x.cantidad) > 0 && (x.nuevo ? x.descripcion.trim().length >= 3 && x.unidad_medida_id && x.categoria_id && (!deOficina || x.tipo_oficina) : x.material_id),
   )
 
   const unidadFija = codigoFijo ? codigos?.find((c) => c.codigo === codigoFijo)?.unidad : null
@@ -276,7 +291,9 @@ function FormularioRequerimiento({
         maxLength={1000}
         rows={2}
         placeholder={
-          paraElArea
+          deOficina
+            ? 'Para qué se necesita: por ejemplo, útiles del mes para la oficina de RR. HH.; se acabó el papel.'
+            : paraElArea
             ? 'Para qué la necesita el área: por ejemplo, la amoladora de la mesa 2 se quemó.'
             : 'Para qué se necesita: por ejemplo, armado del chasis de la plataforma; el stock de planchas se acabó.'
         }
@@ -293,7 +310,14 @@ function FormularioRequerimiento({
         value={JSON.stringify(
           insumos.map((x) =>
             x.nuevo
-              ? { nuevo: true, descripcion: x.descripcion, cantidad: x.cantidad, unidad_medida_id: x.unidad_medida_id, categoria_id: x.categoria_id }
+              ? {
+                  nuevo: true,
+                  descripcion: x.descripcion,
+                  cantidad: x.cantidad,
+                  unidad_medida_id: x.unidad_medida_id,
+                  categoria_id: x.categoria_id,
+                  ...(deOficina ? { tipo: x.tipo_oficina } : {}),
+                }
               : { material_id: x.material_id, cantidad: x.cantidad, unidad_medida_id: x.unidad_medida_id || null },
           ),
         )}
@@ -325,8 +349,15 @@ function FormularioRequerimiento({
                 required
                 value={tipo}
                 onChange={(e) => {
-                  setTipo(e.target.value as TipoRequerimiento)
+                  const nuevo = e.target.value as TipoRequerimiento
+                  setTipo(nuevo)
                   setAreaId('')
+                  // El insumo elegido que no es del catálogo del otro tipo se suelta.
+                  if (nuevo === 'ADMINISTRACION') {
+                    setInsumos((lista) => lista.map((x) => (x.material_id && !porId.get(x.material_id)?.de_oficina ? { ...x, material_id: '', grupo: '' } : x)))
+                  }
+                  // Las categorías del taller y las de la oficina no se cruzan: la del nuevo se vuelve a elegir.
+                  setInsumos((lista) => lista.map((x) => (x.nuevo ? { ...x, categoria_id: '', tipo_oficina: '' } : x)))
                 }}
               >
                 {tipos.map((t) => (
@@ -460,9 +491,15 @@ function FormularioRequerimiento({
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold text-texto">Insumos</legend>
         <p className="text-xs text-texto-suave">
-          Elige cada insumo del catálogo de Almacén; un accesorio, por su grupo (Sistema eléctrico, Niplería…).
-          {/* El colaborador de Diseño pide solo con la nomenclatura de Almacén (lámina 4; la base lo exige). */}
-          {paraLaOt ? ' Si no está en el catálogo, pídeselo a Requerimientos.' : ' Si no está, pídelo como material nuevo: Almacén lo da de alta al revisarlo.'}
+          {deOficina ? (
+            'Elige cada insumo de la base de insumos de oficina. Si no está, regístralo como insumo nuevo: queda en esa base para la próxima vez.'
+          ) : (
+            <>
+              Elige cada insumo del catálogo de Almacén; un accesorio, por su grupo (Sistema eléctrico, Niplería…).
+              {/* El colaborador de Diseño pide solo con la nomenclatura de Almacén (lámina 4; la base lo exige). */}
+              {paraLaOt ? ' Si no está en el catálogo, pídeselo a Requerimientos.' : ' Si no está, pídelo como material nuevo: Almacén lo da de alta al revisarlo.'}
+            </>
+          )}
         </p>
         {insumos.map((x, i) => {
           const material = porId.get(x.material_id)
@@ -495,13 +532,13 @@ function FormularioRequerimiento({
                   </Campo>
                 )}
                 {x.nuevo ? (
-                  <Campo etiqueta={`Insumo ${i + 1} · material nuevo`} htmlFor={`rq-desc-${x.clave}`} requerido>
+                  <Campo etiqueta={`Insumo ${i + 1} · ${deOficina ? 'insumo nuevo de oficina' : 'material nuevo'}`} htmlFor={`rq-desc-${x.clave}`} requerido>
                     <Entrada
                       id={`rq-desc-${x.clave}`}
                       required
                       minLength={3}
                       maxLength={300}
-                      placeholder="Nombre del material, como lo pediría a un proveedor"
+                      placeholder={deOficina ? 'Nombre del insumo, como lo pediría a un proveedor' : 'Nombre del material, como lo pediría a un proveedor'}
                       autoComplete="off"
                       value={x.descripcion}
                       onChange={(e) => cambiar(x.clave, { descripcion: e.target.value })}
@@ -578,7 +615,37 @@ function FormularioRequerimiento({
                 </Boton>
               </div>
               {x.nuevo ? (
-                <div className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_auto] sm:items-end">
+                <div
+                  className={
+                    deOficina
+                      ? 'grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end'
+                      : 'grid gap-2 sm:grid-cols-[minmax(0,2fr)_auto] sm:items-end'
+                  }
+                >
+                  {deOficina && (
+                    <Campo
+                      etiqueta="Tipo"
+                      htmlFor={`rq-tipo-${x.clave}`}
+                      requerido
+                      ayuda="Con el tipo y la categoría la base le pone su código: ADM-<tipo>-<categoría>-<número>, como en la hoja de Administración."
+                    >
+                      <Seleccion
+                        id={`rq-tipo-${x.clave}`}
+                        required
+                        value={x.tipo_oficina}
+                        onChange={(e) => cambiar(x.clave, { tipo_oficina: e.target.value })}
+                      >
+                        <option value="" disabled>
+                          Elige el tipo
+                        </option>
+                        {TIPOS_DE_INSUMO_DE_OFICINA.map((t) => (
+                          <option key={t.codigo} value={t.codigo}>
+                            {t.nombre}
+                          </option>
+                        ))}
+                      </Seleccion>
+                    </Campo>
+                  )}
                   <Campo etiqueta="Categoría" htmlFor={`rq-cat-${x.clave}`} requerido>
                     <Seleccion
                       id={`rq-cat-${x.clave}`}
@@ -589,7 +656,7 @@ function FormularioRequerimiento({
                       <option value="" disabled>
                         Elige la categoría
                       </option>
-                      {categorias.map((c) => (
+                      {(deOficina ? categoriasDeOficina : categorias).map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.nombre}
                         </option>
@@ -600,9 +667,9 @@ function FormularioRequerimiento({
                     type="button"
                     variante="contorno"
                     tamano="sm"
-                    onClick={() => cambiar(x.clave, { nuevo: false, descripcion: '', categoria_id: '', unidad_medida_id: '' })}
+                    onClick={() => cambiar(x.clave, { nuevo: false, descripcion: '', categoria_id: '', unidad_medida_id: '', tipo_oficina: '' })}
                   >
-                    Buscar en el catálogo
+                    {deOficina ? 'Buscar en la base' : 'Buscar en el catálogo'}
                   </Boton>
                 </div>
               ) : (
@@ -624,7 +691,7 @@ function FormularioRequerimiento({
                       onClick={() => cambiar(x.clave, { nuevo: true, material_id: '', unidad_medida_id: und })}
                     >
                       <PackagePlus aria-hidden className="size-4" />
-                      Pedirlo como material nuevo
+                      {deOficina ? 'Registrarlo como insumo nuevo' : 'Pedirlo como material nuevo'}
                     </Boton>
                   )}
                 </div>
@@ -642,9 +709,11 @@ function FormularioRequerimiento({
           <Plus aria-hidden className="size-4" />
           Agregar insumo
         </Boton>
-        {materiales.length === 0 && (
+        {delCatalogo.length === 0 && (
           <p className="text-sm text-texto-suave">
-            {paraLaOt
+            {deOficina
+              ? 'La base de insumos de oficina está vacía: registra cada insumo como nuevo.'
+              : paraLaOt
               ? 'El catálogo de Almacén está vacío: pide los insumos a Requerimientos.'
               : 'El catálogo de Almacén está vacío: pide cada insumo como material nuevo.'}
           </p>
