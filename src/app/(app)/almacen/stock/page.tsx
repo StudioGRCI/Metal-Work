@@ -51,7 +51,16 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
   const abreKardex = puede(perfil, 'almacen.ver')
   const pide = puede(perfil, ['requerimientos.emitir', 'requerimientos.administracion', 'requerimientos.area'])
 
-  const [enStock, clasificacion, prestado] = await Promise.all([stockEnAlmacen(), clasificacionDeMateriales(), prestamosAbiertos()])
+  const [enStock, clasificacion, prestado] = await Promise.all([
+    stockEnAlmacen(),
+    clasificacionDeMateriales(),
+    // Lo que le deben a cada código es un dato más de la lista: si no se pudo
+    // leer, el stock se muestra igual, sin él, y queda en el registro.
+    prestamosAbiertos().catch((e: unknown) => {
+      console.error('[stock] No se pudo leer lo prestado entre códigos:', e)
+      return new Map<string, { codigo_dueno: string; codigo_destino: string; cantidad: number }[]>()
+    }),
+  ])
   const todos: MaterialClasificado[] = enStock.map((m) => {
     const c = clasificacion.get(m.material_id)
     return {

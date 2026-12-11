@@ -87,14 +87,14 @@ export async function registrarSalidaAlmacen(_previo: unknown, formulario: FormD
   const prestamoEnviado = dato(formulario, 'prestamo_duenos')
   let prestamo: { duenos: { codigo: string; cantidad: number }[]; motivo: string } | null = null
   if (prestamoEnviado) {
-    if (!puede(perfil, 'almacen.prestar')) return { ok: false, error: 'No tienes permiso para prestar de un código a otro.' }
+    if (!puede(perfil, 'almacen.prestar') || !puede(perfil, 'almacen.despachar')) return { ok: false, error: 'No tienes permiso para prestar de un código a otro.' }
     let leido: unknown = null
     try { leido = JSON.parse(prestamoEnviado) } catch { leido = null }
     const p = z.object({
       duenos: z.array(z.object({
         codigo: z.string().trim().min(2).max(60),
         cantidad: z.number().positive().multipleOf(0.001),
-      })).min(1).max(20),
+      })).min(1).max(10),
       motivo: z.string().trim().min(10).max(300),
     }).safeParse({ duenos: leido, motivo: dato(formulario, 'prestamo_motivo') })
     if (!p.success) {

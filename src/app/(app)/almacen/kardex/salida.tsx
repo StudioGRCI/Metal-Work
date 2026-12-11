@@ -420,14 +420,21 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
         return k !== codigoDestino && k !== CODIGO_FIJO_PLANTA.codigo && k !== 'SIN CÓDIGO' && c.cantidad > 0
       })
     : []
+  const prestableTotal = redondearCantidad(prestables.reduce((suma, c) => suma + c.cantidad, 0))
+  // Lo que sale sin tocar lo de otros (ni lo que entró para otra unidad).
+  const puede = duenos ? Math.min(duenos.puede, sinTope ?? duenos.puede, topeAccesorio ? topeAccesorio.tope : Infinity) : 0
+  // El préstamo se ofrece solo si lo de los otros códigos alcanza para lo
+  // escrito; si no, la salida es la de siempre, con su aviso y su tope.
+  const escritaAhora = escrita?.para === `${id}-${lineaId}-${materialId}` ? Number(escrita.valor) : 0
+  const prestamoAlcanza = prestables.length > 0
+    && prestableTotal >= Math.max(redondearCantidad((Number.isFinite(escritaAhora) ? escritaAhora : 0) - puede), 0)
   // Con algo que prestar, el accesorio puede pasar de su tope: lo de otra unidad sale prestado.
-  const limitaElTope = topeAccesorio !== null && sinTope !== undefined && topeAccesorio.tope < sinTope && prestables.length === 0
+  const limitaElTope = topeAccesorio !== null && sinTope !== undefined && topeAccesorio.tope < sinTope && !prestamoAlcanza
   const maximo = limitaElTope ? topeAccesorio.tope : sinTope
   // Avisa si lo que puede salir pasa de lo que es de nadie o de esta salida, o
   // si se separó más de lo que hay.
   const avisar = duenos !== null && elegido !== undefined
     && ((duenos.ajenos.length > 0 && (maximo ?? 0) > duenos.puede) || elegido.deMas > 0)
-  const puede = duenos ? Math.min(duenos.puede, maximo ?? duenos.puede, topeAccesorio ? topeAccesorio.tope : Infinity) : 0
   // Con el tope en cero la base rechaza cualquier cantidad: no se deja enviar.
   const sinNada = limitaElTope && maximo !== undefined && maximo <= 0
   // Con un RQ se propone lo que falta, o lo que sale sin tocar lo de otros si
@@ -438,7 +445,7 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
   // Lo que pasa de lo que sale sin tocar lo de otros se presta: la base pide
   // que lo prestado sea justo eso (`registrar_prestamo_entre_codigos`).
   const cantidadPedida = Number(cantidadEscrita ?? propuesta ?? 0)
-  const faltaPrestar = prestables.length > 0 && Number.isFinite(cantidadPedida) && cantidadPedida <= (sinTope ?? 0)
+  const faltaPrestar = prestamoAlcanza && Number.isFinite(cantidadPedida) && cantidadPedida <= (sinTope ?? 0)
     ? Math.max(redondearCantidad(cantidadPedida - puede), 0) : 0
   const paraElPrestamo = `${paraLaCantidad}-${codigoDestino}-${faltaPrestar}`
   const sugeridas: Record<string, string> = {}
@@ -455,7 +462,6 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
     .map((c) => ({ codigo: normalizarCodigo(c.codigo), cantidad: Number(tomadas[normalizarCodigo(c.codigo)] || 0), tiene: c.cantidad }))
     .filter((d) => d.cantidad > 0)
   const sumaPrestada = redondearCantidad(duenosDelPrestamo.reduce((suma, d) => suma + d.cantidad, 0))
-  const prestableTotal = redondearCantidad(prestables.reduce((suma, c) => suma + c.cantidad, 0))
   const pasaDeLoSuyo = duenosDelPrestamo.find((d) => d.cantidad > d.tiene)
   const prestamoCuadra = faltaPrestar > 0 && sumaPrestada === faltaPrestar && !pasaDeLoSuyo
   // Un accesorio sale solo para una unidad con código interno: el vehículo que
@@ -678,7 +684,8 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
                 </span>
                 {duenos.ajenos.length > 0 && <>{' '}{puede > 0 && 'Ya tiene dueño: '}{duenos.ajenos.join(' · ')}.</>}
                 {duenos.delDestino.length > 0 && ` Si es para ${duenos.delDestino.join(' o ')}, elígelo en «Requerimiento que atiende»: así se descuenta de su pedido.`}
-                {prestables.length > 0 && ` Si escribes más, lo que pase se presta de otro código y Requerimientos lo repone con un RQ.`}
+                {prestables.length > 0 && faltaPrestar === 0 && prestableTotal > 0
+                  && ` Si escribes más, hasta ${enUnidad(redondearCantidad(puede + prestableTotal))}, lo que pase se presta de otro código y Requerimientos lo repone con un RQ.`}
               </p>
             )}
             {limitaElTope && topeAccesorio && codigoDestino && (
@@ -693,52 +700,6 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
               <p className="text-xs text-aviso">No se pudo leer lo separado para cada código: «libre» incluye lo que ya es de algún RQ.</p>
             )}
           </div>
-
-          {faltaPrestar > 0 && (
-            <fieldset className="space-y-3 rounded-[var(--radius-base)] border border-aviso p-3" data-prestamo>
-              <legend className="px-1 text-sm font-medium text-texto">Prestar de otro código</legend>
-              <p className="text-sm text-texto-suave">
-                Para {codigoDestino} faltan <span className="font-medium text-texto tabular">{enUnidad(faltaPrestar)}</span>: se toman de lo
-                separado para otro código y quedan como préstamo. Se avisará a Requerimientos para que registre el RQ de reposición
-                {duenosDelPrestamo.length > 0 ? ` de ${enLista(duenosDelPrestamo.map((d) => d.codigo))}` : ''}, y el costo va a {codigoDestino}.
-              </p>
-              {prestableTotal < faltaPrestar ? (
-                <p className="text-sm text-peligro" role="alert">
-                  Ni prestando alcanza: los otros códigos tienen {enUnidad(prestableTotal)} separados. Baja la cantidad.
-                </p>
-              ) : (
-                <>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {prestables.map((c) => {
-                      const k = normalizarCodigo(c.codigo)
-                      return (
-                        <Campo key={k} etiqueta={`De ${c.codigo}`} htmlFor={`sal-prestamo-${k}`} ayudaEnIcono={false}
-                          ayuda={`Tiene ${enUnidad(c.cantidad)} ${c.cantidad === 1 ? 'separado' : 'separados'}${c.requerimientos.length > 0 ? ` (${c.requerimientos.join(', ')})` : ''}`}>
-                          <Entrada id={`sal-prestamo-${k}`} type="number" inputMode="decimal" min={0} step="0.001" max={c.cantidad}
-                            value={tomadas[k] ?? ''} data-prestamo-de={k}
-                            onChange={(e) => setPrestamo({ para: paraElPrestamo, cantidades: { ...tomadas, [k]: e.target.value } })} />
-                        </Campo>
-                      )
-                    })}
-                  </div>
-                  <Campo etiqueta="¿Por qué se presta?" htmlFor="sal-prestamo-motivo" requerido
-                    ayuda="De 10 a 300 caracteres. Lo leen Requerimientos y Gerencia.">
-                    <AreaTexto id="sal-prestamo-motivo" name="prestamo_motivo" required minLength={10} maxLength={300} rows={2}
-                      value={motivoPrestamo} onChange={(e) => setMotivoPrestamo(e.target.value)} />
-                  </Campo>
-                  <input type="hidden" name="prestamo_duenos"
-                    value={JSON.stringify(duenosDelPrestamo.map((d) => ({ codigo: d.codigo, cantidad: d.cantidad })))} />
-                  {!prestamoCuadra && (
-                    <p className="text-sm text-peligro" role="alert">
-                      {pasaDeLoSuyo
-                        ? `${pasaDeLoSuyo.codigo} tiene ${enUnidad(pasaDeLoSuyo.tiene)} separado: no se le puede tomar más.`
-                        : `Lo que se toma tiene que sumar ${enUnidad(faltaPrestar)}: ahora suma ${enUnidad(sumaPrestada)}.`}
-                    </p>
-                  )}
-                </>
-              )}
-            </fieldset>
-          )}
 
           {regla && (
             <p className="rounded-[var(--radius-base)] border border-borde bg-superficie-2 px-3 py-2 text-sm text-texto-suave">
@@ -864,6 +825,49 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
           </fieldset>
           )}
           <AvisoParaElLector texto={(destinoDelRq ? avisoDelRq : destino === 'UNIDAD' ? avisoDelConsumible : notaDelCodigo) ?? ''} />
+
+          {faltaPrestar > 0 && (
+            <fieldset className="space-y-3 rounded-[var(--radius-base)] border border-aviso p-3" data-prestamo>
+              <legend className="px-1 text-sm font-medium text-texto">Prestar de otro código</legend>
+              <p className="text-sm text-texto-suave">
+                Para <span className="whitespace-nowrap">{codigoDestino}</span> faltan{' '}
+                <span className="font-medium text-texto tabular">{enUnidad(faltaPrestar)}</span>: se toman de lo
+                separado para otro código y quedan como préstamo. Se avisará a Requerimientos para que registre el RQ de reposición
+                {duenosDelPrestamo.length > 0 && <> de <span className="whitespace-nowrap">{enLista(duenosDelPrestamo.map((d) => d.codigo))}</span></>}
+                , y el costo va a <span className="whitespace-nowrap">{codigoDestino}</span>.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {prestables.map((c) => {
+                  const k = normalizarCodigo(c.codigo)
+                  const tomado = Number(tomadas[k] || 0)
+                  return (
+                    <Campo key={k} etiqueta={`De ${c.codigo}`} htmlFor={`sal-prestamo-${k}`} ayudaEnIcono={false}
+                      ayuda={`Tiene ${enUnidad(c.cantidad)} ${c.cantidad === 1 ? 'separado' : 'separados'}${c.requerimientos.length > 0 ? ` (${c.requerimientos.join(', ')})` : ''}`}
+                      error={tomado > c.cantidad
+                        ? `Tiene ${enUnidad(c.cantidad)} ${c.cantidad === 1 ? 'separado' : 'separados'}: no se le puede tomar más.`
+                        : undefined}>
+                      <Entrada id={`sal-prestamo-${k}`} type="number" inputMode="decimal" min={0} step="0.001" max={c.cantidad}
+                        value={tomadas[k] ?? ''} data-prestamo-de={k}
+                        onChange={(e) => setPrestamo({ para: paraElPrestamo, cantidades: { ...tomadas, [k]: e.target.value } })} />
+                    </Campo>
+                  )
+                })}
+              </div>
+              {/* Siempre puesto, para que el lector diga la suma cuando deja de cuadrar. */}
+              <p role="status" className={!prestamoCuadra && !pasaDeLoSuyo ? 'text-sm text-peligro' : 'sr-only'} data-prestamo-suma>
+                {!prestamoCuadra && !pasaDeLoSuyo
+                  ? `Lo que se toma tiene que sumar ${enUnidad(faltaPrestar)}: ahora suma ${enUnidad(sumaPrestada)}.`
+                  : ''}
+              </p>
+              <Campo etiqueta="¿Por qué se presta?" htmlFor="sal-prestamo-motivo" requerido
+                ayuda="De 10 a 300 caracteres. Lo leen Requerimientos y Gerencia.">
+                <AreaTexto id="sal-prestamo-motivo" name="prestamo_motivo" required minLength={10} maxLength={300} rows={2}
+                  value={motivoPrestamo} onChange={(e) => setMotivoPrestamo(e.target.value)} />
+              </Campo>
+              <input type="hidden" name="prestamo_duenos"
+                value={JSON.stringify(duenosDelPrestamo.map((d) => ({ codigo: d.codigo, cantidad: d.cantidad })))} />
+            </fieldset>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo etiqueta="Nombre de quien recibe" htmlFor="sal-recibe" requerido>

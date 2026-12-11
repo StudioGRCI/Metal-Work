@@ -1,18 +1,20 @@
 import Link from 'next/link'
 
+import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Vistas } from '@/components/estructura/vistas'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
-import { prestamosEntreCodigos, rqParaEnlazar, type EstadoPrestamo, type Prestamo } from '@/lib/datos/prestamos'
+import { cuentaDePrestamos, prestamosEntreCodigos, rqParaEnlazar, type EstadoPrestamo, type Prestamo } from '@/lib/datos/prestamos'
 import { areasQuePiden } from '@/lib/datos/requerimientos'
+import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { definir, ESTADO_PRESTAMO } from '@/lib/dominio/estados'
 import { ESTADO_REQUERIMIENTO } from '@/lib/dominio/requerimientos'
 import { cantidad, fechaHora } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
-import { AnularPrestamo, ReponerPrestamo } from './acciones-de-prestamo'
+import { AnularPrestamo, AvisoDePrestamos, ReponerPrestamo } from './acciones-de-prestamo'
 
 export const metadata = { title: 'Préstamos entre códigos' }
 
@@ -43,16 +45,21 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
   const params = await searchParams
   const vista = VISTAS.find((v) => v.valor === params.vista) ?? VISTAS[0]
 
-  const todos = await prestamosEntreCodigos()
-  const porEstado = (estado: EstadoPrestamo) => todos.filter((p) => p.estado === estado)
-  const mostrados = porEstado(vista.estado)
-  const pendientes = porEstado('PENDIENTE')
-  const [areas, enlazables] = repone && vista.estado === 'PENDIENTE'
-    ? await Promise.all([
-        areasQuePiden().then((a) => a.filter((x) => x.requerimiento === 'OPERACION')),
-        rqParaEnlazar(pendientes),
-      ])
-    : [[], []]
+  const termino = typeof params.q === 'string' ? params.q : ''
+  const palabras = palabrasDeBusqueda(termino)
+  const conReposicion = repone && vista.estado === 'PENDIENTE'
+
+  const [cuentas, deLaVista, areas] = await Promise.all([
+    cuentaDePrestamos(),
+    prestamosEntreCodigos(vista.estado),
+    conReposicion ? areasQuePiden().then((a) => a.filter((x) => x.requerimiento === 'OPERACION')) : Promise.resolve([]),
+  ])
+  const mostrados = palabras.length
+    ? deLaVista.filter((p) =>
+        coincide(palabras, [p.material, p.material_codigo, p.codigo_dueno, p.codigo_destino, p.motivo, p.rq?.numero, p.registrado_por]),
+      )
+    : deLaVista
+  const enlazables = conReposicion ? await rqParaEnlazar(mostrados) : []
   const conBotones = (repone || anula) && vista.estado === 'PENDIENTE'
   const ahora = new Date().getTime()
 
@@ -73,8 +80,8 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
       <EncabezadoPagina
         titulo="Préstamos entre códigos"
         descripcion={
-          pendientes.length > 0
-            ? `${pendientes.length} ${pendientes.length === 1 ? 'préstamo espera' : 'préstamos esperan'} su RQ de reposición.`
+          cuentas.PENDIENTE > 0
+            ? `${cuentas.PENDIENTE} ${cuentas.PENDIENTE === 1 ? 'préstamo espera' : 'préstamos esperan'} su RQ de reposición.`
             : 'Ningún préstamo espera su RQ de reposición.'
         }
         ayuda="Cuando a un código no le alcanza lo suyo, Almacén puede sacarlo de lo separado para otro código: la salida y su costo van al código que lo recibe, y lo prestado deja de contarse como del dueño. Requerimientos registra el RQ de reposición del dueño, con el mismo material y la misma cantidad, o enlaza uno que ya registró. Cuando ese RQ queda listo en Almacén, lo que llegó vuelve a ser del dueño, el préstamo queda repuesto y el RQ se da por entregado sin salida. Gerencia lo consulta."
@@ -82,6 +89,9 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
       />
 
       <div className="space-y-5">
+        <AvisoDePrestamos />
+        <div className="space-y-3">
+        <BuscadorSimple ruta="/almacen/prestamos" etiqueta="Buscar préstamos" marcador="Material, código, motivo o RQ" />
         <Vistas
           etiqueta="Vista"
           vistas={VISTAS.map((v) => ({
@@ -90,9 +100,10 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
             href: v.valor === 'por-reponer' ? '/almacen/prestamos' : `/almacen/prestamos?vista=${v.valor}`,
             activa: vista.valor === v.valor,
             descripcion: v.descripcion,
-            cuenta: porEstado(v.estado).length,
+            cuenta: cuentas[v.estado],
           }))}
         />
+        </div>
 
         <Tarjeta className="overflow-hidden">
           <Tabla apilada>
@@ -104,7 +115,7 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
                 <TH className="hidden xl:table-cell">Prestado</TH>
                 <TH>{vista.estado === 'ANULADO' ? 'Anulado' : 'RQ de reposición'}</TH>
                 {conBotones && (
-                  <TH className="md:w-72">
+                  <TH className={repone ? 'md:w-72' : 'md:w-28'}>
                     <span className="sr-only">Acciones</span>
                   </TH>
                 )}
@@ -112,7 +123,11 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
             </TablaCabecera>
             <tbody>
               {mostrados.length === 0 ? (
-                <SinDatos titulo={vacio.titulo} descripcion={vacio.descripcion} />
+                palabras.length > 0 && deLaVista.length > 0 ? (
+                  <SinDatos titulo="Ningún préstamo coincide" descripcion={`Nada en «${vista.titulo}» coincide con «${termino}».`} />
+                ) : (
+                  <SinDatos titulo={vacio.titulo} descripcion={vacio.descripcion} />
+                )
               ) : (
                 mostrados.map((p) => (
                   <Fila
@@ -156,7 +171,7 @@ function Fila({
   const dias = diasDesde(p.registrado_en, ahora)
   const estado = definir(ESTADO_PRESTAMO, p.estado)
   const hace = dias === 0 ? 'prestado hoy' : dias === 1 ? 'hace 1 día' : `hace ${dias} días`
-  const descripcion = `${cantidad(p.cantidad)}${u} de ${p.material} para ${p.codigo_destino}`
+  const cuanto = `${cantidad(p.cantidad)}${u} de ${p.material}`
   const prestado = (
     <>
       {fechaHora(p.registrado_en)}
@@ -168,11 +183,8 @@ function Fila({
     <TR data-prestamo={p.id}>
       <TD>
         <p className="break-words text-texto">{p.material}</p>
-        <p className="text-xs text-texto-suave">
-          {p.material_codigo && <span className="font-mono">{p.material_codigo}</span>}
-          {p.material_codigo && ' · '}
-          <span className="break-words">{p.motivo}</span>
-        </p>
+        {p.material_codigo && <p className="font-mono text-xs text-texto-suave">{p.material_codigo}</p>}
+        <p className="mt-1 text-xs break-words text-texto-suave">{p.motivo}</p>
         {/* «Prestado» se ve como columna desde 1280 px; hasta ahí, aquí, en una línea. */}
         <p className="mt-1 text-xs text-texto-suave xl:hidden">
           Prestado el {fechaHora(p.registrado_en)}
@@ -185,10 +197,10 @@ function Fila({
         {u}
       </TD>
       <TD data-rotulo="De → para">
-        <span className="font-mono">{p.codigo_dueno}</span>
+        <span className="font-mono whitespace-nowrap">{p.codigo_dueno}</span>
         <span aria-hidden> → </span>
         <span className="sr-only"> para </span>
-        <span className="font-mono">{p.codigo_destino}</span>
+        <span className="font-mono whitespace-nowrap">{p.codigo_destino}</span>
       </TD>
       <TD className="hidden xl:table-cell">{prestado}</TD>
       <TD data-rotulo={p.estado === 'ANULADO' ? 'Anulado' : 'RQ de reposición'}>
@@ -217,13 +229,16 @@ function Fila({
             {repone && (
               <ReponerPrestamo
                 prestamoId={p.id}
-                descripcion={descripcion}
+                cuanto={cuanto}
                 codigoDueno={p.codigo_dueno}
+                codigoDestino={p.codigo_destino}
                 areas={areas}
                 rqs={rqs}
               />
             )}
-            {anula && <AnularPrestamo prestamoId={p.id} descripcion={descripcion} />}
+            {anula && (
+              <AnularPrestamo prestamoId={p.id} cuanto={cuanto} codigoDueno={p.codigo_dueno} codigoDestino={p.codigo_destino} />
+            )}
           </AccionesDeFila>
         </TD>
       )}

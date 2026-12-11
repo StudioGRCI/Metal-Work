@@ -268,6 +268,8 @@ for (const ancho of [390, 1440]) {
        from public.prestamos_entre_codigos p join public.requerimientos r on r.id = p.requerimiento_reposicion_id
        join public.requerimiento_lineas l on l.requerimiento_id = r.id where p.material_id = $1`, [material.id])
   rqReposicion = p?.rq ?? null
+  const listo = await pagina.locator('main p[role="status"]').first().innerText().catch(() => '')
+  comprobar(/RQ/.test(listo), `el aviso de arriba dice lo que pasó aunque la fila se fue: «${listo.slice(0, 120)}»`)
   comprobar(p?.estado === 'REPOSICION_PEDIDA' && p?.codigo_interno === CODIGO_A && p?.cantidad === 3 && p?.material_id === material.id,
     `en la base, el RQ de reposición: ${JSON.stringify(p && { estado: p.estado, codigo: p.codigo_interno, cantidad: p.cantidad, rq: p.rq_estado })}`)
   await ir(pagina, '/almacen/prestamos?vista=pedida')
@@ -284,6 +286,12 @@ for (const ancho of [390, 1440]) {
   await ir(pagina, '/almacen/prestamos?vista=pedida')
   const fila = pagina.locator('tr[data-prestamo]', { hasText: material.descripcion })
   comprobar((await fila.count()) === 1, 'Gerencia ve el préstamo')
+  await pagina.screenshot({ path: join(CAPTURAS, 'prestamo-gerencia-1440.png'), fullPage: true })
+  await ir(pagina, `/almacen/prestamos?vista=pedida&q=${encodeURIComponent(material.codigo)}`)
+  comprobar((await pagina.locator('tr[data-prestamo]').count()) === 1, 'el buscador encuentra el préstamo por el código del material')
+  await ir(pagina, '/almacen/prestamos?vista=pedida&q=nada-que-coincida-563')
+  comprobar((await pagina.locator('tr[data-prestamo]').count()) === 0 && (await texto(pagina.locator('main'))).includes('Ningún préstamo coincide'),
+    'y dice cuando nada coincide')
   comprobar((await pagina.locator('main button[data-registrar-reposicion], main button[data-anular-prestamo]').count()) === 0, 'sin botones')
   await ir(pagina, '/almacen/prestamos')
   comprobar((await pagina.locator('main button[data-registrar-reposicion], main button[data-anular-prestamo]').count()) === 0,
@@ -303,6 +311,10 @@ await como(CUENTAS.almacen, 'select public.rq_marcar_listo_en_almacen($1, null)'
     `select p.estado, r.estado as rq from public.prestamos_entre_codigos p join public.requerimientos r on r.id = p.requerimiento_reposicion_id
       where p.material_id = $1`, [material.id])
   comprobar(p?.estado === 'REPUESTO' && p?.rq === 'ENTREGADO', `listo el RQ: préstamo ${p?.estado}, RQ ${p?.rq}`)
+  const [recoger] = await consulta(
+    `select count(*) filter (where cuerpo ilike '%puede recogerlo%')::int as recoger, count(*) filter (where titulo like 'Nada que recoger%')::int as nada
+       from public.notificaciones where origen_tabla = 'requerimientos' and origen_id = $1::uuid`, [rqReposicion])
+  comprobar(recoger?.recoger === 0 && recoger?.nada > 0, `ningún aviso dice «puede recogerlo» (${recoger?.recoger}); ${recoger?.nada} dicen «Nada que recoger»`)
   const fin = await deA()
   comprobar(fin.a === 8 && fin.libre === 0, `${CODIGO_A} vuelve a tener 8 (tiene ${fin.a}), libre ${fin.libre}`)
   const { pagina, contexto } = await entrar(CUENTAS.requerimientos)

@@ -23,7 +23,7 @@ begin
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
   perform set_config('prueba.area_mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
-  foreach v in array array['rqa', 'rqd', 'rqr', 'rqr2', 'rqotro', 'sal1', 'sal2', 'sal3', 'sal4'] loop
+  foreach v in array array['rqa', 'rqd', 'rqr', 'rqr2', 'rqr3', 'rqotro', 'sal1', 'sal2', 'sal3', 'sal4'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   insert into storage.objects (bucket_id, name, owner_id, metadata)
@@ -174,8 +174,37 @@ select test.debe_fallar(format($$select public.registrar_rq_de_reposicion('%s', 
     current_setting('prueba.rqr'), current_setting('prueba.area_mtz')),
   'Almacén no registra la reposición', 'requerimientos.validar');
 reset role;
+do $$
+declare v text;
+begin
+  perform set_config('prueba.prestamo1', (select id::text from public.prestamos_entre_codigos where movimiento_id = current_setting('prueba.sal1')::uuid), true);
+end $$;
+select pg_temp.como('gerente');
+set local role authenticated;
+select test.debe_fallar(format($$select public.registrar_rq_de_reposicion('%s', '%s', '%s', 'Reposición de lo prestado a CHK563-B', null)$$,
+    current_setting('prueba.prestamo1'), current_setting('prueba.rqr'), current_setting('prueba.area_mtz')),
+  'Gerencia no registra la reposición', 'requerimientos.validar');
+select test.debe_fallar(format($$select public.enlazar_rq_de_reposicion('%s', '%s')$$, current_setting('prueba.prestamo1'), current_setting('prueba.rqa')),
+  'Gerencia no enlaza', 'requerimientos.validar');
+select test.debe_fallar(format($$select public.anular_prestamo_entre_codigos('%s', 'Gerencia intenta anularlo sin permiso')$$, current_setting('prueba.prestamo1')),
+  'Gerencia no anula un préstamo', 'almacen.prestar');
+reset role;
+select pg_temp.como('supervisor');
+set local role authenticated;
+select test.debe_fallar(format($$select public.registrar_rq_de_reposicion('%s', '%s', '%s', 'Reposición de lo prestado a CHK563-B', null)$$,
+    current_setting('prueba.prestamo1'), current_setting('prueba.rqr'), current_setting('prueba.area_mtz')),
+  'Supervisión no registra la reposición', 'requerimientos.validar');
+select test.debe_fallar(format($$select public.enlazar_rq_de_reposicion('%s', '%s')$$, current_setting('prueba.prestamo1'), current_setting('prueba.rqa')),
+  'Supervisión no enlaza', 'requerimientos.validar');
+select test.debe_fallar(format($$select public.anular_prestamo_entre_codigos('%s', 'Supervisión intenta anularlo sin permiso')$$, current_setting('prueba.prestamo1')),
+  'Supervisión no anula un préstamo', 'almacen.prestar');
+reset role;
 select pg_temp.como('requerimientos');
 set local role authenticated;
+-- El RQ del que se prestó no lo repone: el préstamo quedaría «repuesto» sin
+-- que llegue nada.
+select test.debe_fallar(format($$select public.enlazar_rq_de_reposicion('%s', '%s')$$, current_setting('prueba.prestamo1'), current_setting('prueba.rqa')),
+  'El RQ del que se prestó no es su reposición', 'es del que se prestó');
 -- Un RQ de otro código no repone.
 select pg_temp.emitir('rqotro', 'CHK563-B', 'dis', 3);
 select test.debe_fallar(format($$select public.enlazar_rq_de_reposicion('%s', '%s')$$,
@@ -189,7 +218,23 @@ select test.afirmar((select p.estado = 'REPOSICION_PEDIDA' and r.codigo_interno 
                        from public.prestamos_entre_codigos p join public.requerimientos r on r.id = p.requerimiento_reposicion_id
                       where p.movimiento_id = current_setting('prueba.sal1')::uuid),
   'El RQ de reposición es de CHK563-A, pide los 3 discos y queda enlazado');
+-- El mismo envío otra vez no duplica; con otra justificación, ya quedó el primero.
+select public.registrar_rq_de_reposicion(current_setting('prueba.prestamo1')::uuid,
+  current_setting('prueba.rqr')::uuid, current_setting('prueba.area_mtz')::uuid, 'Reposición de lo prestado a CHK563-B', null);
+select test.afirmar((select count(*) from public.requerimientos where id = current_setting('prueba.rqr')::uuid) = 1,
+  'El reintento del mismo RQ de reposición no lo duplica');
+select test.debe_fallar(format($$select public.registrar_rq_de_reposicion('%s', '%s', '%s', 'Otra justificación distinta a la primera', null)$$,
+    current_setting('prueba.prestamo1'), current_setting('prueba.rqr'), current_setting('prueba.area_mtz')),
+  'Con otra justificación dice que ya quedó', 'la primera vez');
 reset role;
+-- Mientras repone, el RQ no se corrige: ni su código, ni la cantidad, ni otra línea.
+select test.debe_fallar($$update public.requerimientos set codigo_interno = 'CHK563-B' where id = current_setting('prueba.rqr')::uuid$$,
+  'El RQ de reposición no cambia de código', 'no se corrige');
+select test.debe_fallar($$update public.requerimiento_lineas set cantidad = 4 where requerimiento_id = current_setting('prueba.rqr')::uuid$$,
+  'El RQ de reposición no cambia la cantidad', 'no se corrige');
+select test.debe_fallar($$insert into public.requerimiento_lineas (requerimiento_id, item, material_id, cantidad)
+                          values (current_setting('prueba.rqr')::uuid, 2, current_setting('prueba.far')::uuid, 1)$$,
+  'Al RQ de reposición no se le suma otra línea', 'no se corrige');
 
 -- ============================================ 6. Llega la reposición: el préstamo se cierra
 select pg_temp.como('almacenero');
@@ -212,6 +257,11 @@ select test.afirmar((select estado = 'REPUESTO' and repuesto_en is not null from
 select test.afirmar((select estado = 'ENTREGADO' and nota_entrega like 'Repuso lo que Almacén prestó de CHK563-A a CHK563-B%'
                        from public.requerimientos where id = current_setting('prueba.rqr')::uuid),
   'El RQ de reposición se da por entregado: lo que llegó se queda para CHK563-A');
+select test.afirmar((select count(*) from public.notificaciones where origen_tabla = 'requerimientos' and titulo like 'Nada que recoger:%'
+                       and origen_id = current_setting('prueba.rqr')::uuid) > 0
+                    and (select count(*) from public.notificaciones where origen_tabla = 'requerimientos'
+                       and origen_id = current_setting('prueba.rqr')::uuid and cuerpo ilike '%puede recogerlo%') = 0,
+  'El aviso de «puede recogerlo» pasa a decir que no hay nada que recoger');
 select pg_temp.como('almacenero');
 set local role authenticated;
 select test.afirmar((select existencia = 8 and separado = 8 and libre = 0 from pg_temp.stock('dis'))
@@ -273,6 +323,39 @@ select test.afirmar((select estado = 'ANULADO' and anulado_por = current_setting
   'El préstamo queda anulado con quién y por qué');
 select test.afirmar(pg_temp.de('far', 'CHK563-C') = 2, 'CHK563-C vuelve a tener sus 2 faros');
 reset role;
+
+-- ============================================ 8. El RQ del dueño se cerró antes de la reposición
+-- Se prestan 2 discos de CHK563-A a CHK563-E; Requerimientos pide la
+-- reposición y el RQ de CHK563-A se entrega con faltante. Cuando la reposición llega, el
+-- préstamo queda repuesto, pero su RQ sigue listo: nadie le guarda nada a
+-- CHK563-A, así que lo que llegó sale con ese RQ.
+select pg_temp.como('almacenero');
+set local role authenticated;
+select public.registrar_prestamo_entre_codigos(current_setting('prueba.sal3')::uuid, current_setting('prueba.dis')::uuid, 2,
+  null, 'CHK563-E', 'Salida urgente para CHK563-E', 'Soldador MTZ', pg_temp.foto('sal3'), null,
+  '[{"codigo": "CHK563-A", "cantidad": 2}]', 'CHK563-E se queda sin discos a media soldadura');
+reset role;
+select pg_temp.como('requerimientos');
+set local role authenticated;
+select public.registrar_rq_de_reposicion((select id from public.prestamos_entre_codigos where movimiento_id = current_setting('prueba.sal3')::uuid),
+  current_setting('prueba.rqr3')::uuid, current_setting('prueba.area_mtz')::uuid, 'Reposición de lo prestado a CHK563-E', null);
+reset role;
+-- CHK563-A se entregó con faltante antes de que llegara la reposición (listo,
+-- ya no se anula; la entrega con faltante se siembra aquí sin sus disparadores).
+set local session_replication_role = replica;
+update public.requerimientos set estado = 'ENTREGADO', entregado_en = now(), entregado_por = current_setting('prueba.almacenero')::uuid
+ where id = current_setting('prueba.rqa')::uuid;
+set local session_replication_role = origin;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select public.rq_revisar_stock(current_setting('prueba.rqr3')::uuid, '[{"item": 1, "en_stock": 2}]', null);
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar((select estado = 'REPUESTO' from public.prestamos_entre_codigos where movimiento_id = current_setting('prueba.sal3')::uuid),
+  'Con el RQ de CHK563-A ya entregado, el préstamo queda repuesto igual');
+select test.afirmar((select estado = 'LISTO_EN_ALMACEN' from public.requerimientos where id = current_setting('prueba.rqr3')::uuid),
+  'Pero el RQ de reposición sigue listo: lo que llegó sale para CHK563-A, no se da por entregado sin salida');
 
 select test.debe_fallar($$delete from public.prestamos_entre_codigos$$, 'Un préstamo no se borra', 'no se borra');
 

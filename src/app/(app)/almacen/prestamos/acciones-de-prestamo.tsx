@@ -8,15 +8,31 @@ import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import { useEnvio } from '@/lib/envio'
+import { useEstadoCompartido } from '@/lib/estado-compartido'
 
 import { anularPrestamo, enlazarRqDeReposicion, registrarRqDeReposicion } from './acciones'
 
 type Listo = { texto: string; n: number } | null
+const CLAVE_DEL_AVISO = 'prestamos:listo'
 
-/** El aviso de «listo» de la fila: siempre puesto, para que el lector lo anuncie al cambiar. */
-function AvisoDeLaFila({ listo }: { listo: Listo }) {
+/** Lo que dice el aviso de arriba de la lista: la fila se va de la pestaña al registrar o anular. */
+function useAvisoDePrestamos() {
+  const [listo, setListo] = useEstadoCompartido<Listo>(CLAVE_DEL_AVISO, null)
+  return {
+    decir: (texto: string) => setListo({ texto, n: (listo?.n ?? 0) + 1 }),
+    callar: () => setListo(null),
+  }
+}
+
+/**
+ * El aviso de «listo», arriba de la lista y siempre puesto: el préstamo que
+ * se repone o se anula se va de la pestaña, y el aviso de su fila se iba con
+ * él.
+ */
+export function AvisoDePrestamos() {
+  const [listo] = useEstadoCompartido<Listo>(CLAVE_DEL_AVISO, null)
   return (
-    <p role="status" className={listo ? 'order-last basis-full text-xs text-exito md:text-right' : 'sr-only'}>
+    <p role="status" className={listo ? 'rounded-md bg-exito-suave px-3 py-2 text-sm text-exito' : 'sr-only'}>
       {listo && <span key={listo.n}>{listo.texto}</span>}
     </p>
   )
@@ -28,26 +44,31 @@ function AvisoDeLaFila({ listo }: { listo: Listo }) {
  */
 export function ReponerPrestamo({
   prestamoId,
-  descripcion,
+  cuanto,
   codigoDueno,
+  codigoDestino,
   areas,
   rqs,
 }: {
   prestamoId: string
-  /** «2 GLN de Pintura base para PLA-SR-04», para el título de las ventanas. */
-  descripcion: string
+  /** «2 GLN de Pintura base», lo que se prestó. */
+  cuanto: string
   codigoDueno: string
+  codigoDestino: string
   areas: { id: string; nombre: string }[]
   rqs: { id: string; numero: string; estado: string }[]
 }) {
   const [abierta, setAbierta] = useState<'registrar' | 'enlazar' | null>(null)
-  // El mismo envío lleva el mismo id: si la respuesta se pierde, la base devuelve el RQ que ya entró.
+  // El mismo envío lleva el mismo id: si la respuesta se pierde, la base
+  // compara lo que trae con el RQ que ya entró y devuelve ese mismo, o dice
+  // que lo primero ya quedó. Se renueva solo cuando entró.
   const [operacion, setOperacion] = useState(() => crypto.randomUUID())
-  const [listo, setListo] = useState<Listo>(null)
+  const aviso = useAvisoDePrestamos()
+  const queSePresto = `Lo que se prestó de ${codigoDueno} a ${codigoDestino}: ${cuanto}.`
   const terminar = (r: { mensaje?: string }) => {
     setAbierta(null)
     setOperacion(crypto.randomUUID())
-    setListo((previo) => ({ texto: r.mensaje ?? 'Listo.', n: (previo?.n ?? 0) + 1 }))
+    aviso.decir(r.mensaje ?? 'Listo.')
   }
   const registrar = useEnvio(registrarRqDeReposicion, terminar, { documento: `prestamo:${prestamoId}:rq` })
   const enlazar = useEnvio(enlazarRqDeReposicion, terminar, { documento: `prestamo:${prestamoId}:enlazar`, corrige: true })
@@ -58,10 +79,10 @@ export function ReponerPrestamo({
         tamano="sm"
         variante="contorno"
         onClick={() => {
-          setListo(null)
+          aviso.callar()
           setAbierta('registrar')
         }}
-        aria-label={`Registrar el RQ de reposición de ${codigoDueno}: ${descripcion}`}
+        aria-label={`Registrar el RQ de reposición de ${codigoDueno}: ${cuanto} prestado a ${codigoDestino}`}
         data-registrar-reposicion
       >
         <FilePlus2 aria-hidden className="size-4" />
@@ -71,25 +92,23 @@ export function ReponerPrestamo({
         <Boton
           type="button"
           tamano="sm"
-          variante="fantasma"
+          variante="contorno"
           onClick={() => {
-            setListo(null)
+            aviso.callar()
             setAbierta('enlazar')
           }}
-          aria-label={`Enlazar un RQ ya registrado de ${codigoDueno}: ${descripcion}`}
+          aria-label={`Enlazar un RQ ya registrado de ${codigoDueno}: ${cuanto} prestado a ${codigoDestino}`}
           data-enlazar-reposicion
         >
           <Link2 aria-hidden className="size-4" />
           Enlazar RQ
         </Boton>
       )}
-      <AvisoDeLaFila listo={listo} />
-
       <Ventana
         abierta={abierta === 'registrar'}
         alCerrar={() => setAbierta(null)}
         titulo={`RQ de reposición para ${codigoDueno}`}
-        descripcion={`Repone ${descripcion}. El RQ lleva ese material y esa cantidad, va con el código ${codigoDueno} y sigue el camino de todo RQ.`}
+        descripcion={`${queSePresto} El RQ lleva ese material y esa cantidad, va con el código ${codigoDueno} y sigue el camino de todo RQ.`}
         ancho="md"
       >
         <form onSubmit={registrar.alEnviar} className="space-y-4">
@@ -142,7 +161,7 @@ export function ReponerPrestamo({
         abierta={abierta === 'enlazar'}
         alCerrar={() => setAbierta(null)}
         titulo={`Enlazar un RQ de ${codigoDueno}`}
-        descripcion={`Un RQ ya registrado de ${codigoDueno} que pide solo ${descripcion}.`}
+        descripcion={`${queSePresto} Elige un RQ de ${codigoDueno}, registrado después del préstamo, que pida solo eso.`}
         ancho="md"
       >
         <form onSubmit={enlazar.alEnviar} className="space-y-4">
@@ -171,14 +190,24 @@ export function ReponerPrestamo({
 }
 
 /** Almacén anula el préstamo que no llegó a ser: la salida volvió entera al almacén. */
-export function AnularPrestamo({ prestamoId, descripcion }: { prestamoId: string; descripcion: string }) {
+export function AnularPrestamo({
+  prestamoId,
+  cuanto,
+  codigoDueno,
+  codigoDestino,
+}: {
+  prestamoId: string
+  cuanto: string
+  codigoDueno: string
+  codigoDestino: string
+}) {
   const [abierta, setAbierta] = useState(false)
-  const [listo, setListo] = useState<Listo>(null)
+  const aviso = useAvisoDePrestamos()
   const { alEnviar, enviando, error } = useEnvio(
     anularPrestamo,
     (r) => {
       setAbierta(false)
-      setListo((previo) => ({ texto: r.mensaje ?? 'Anulado.', n: (previo?.n ?? 0) + 1 }))
+      aviso.decir(r.mensaje ?? 'Anulado.')
     },
     { documento: `prestamo:${prestamoId}:anular`, corrige: true },
   )
@@ -189,21 +218,20 @@ export function AnularPrestamo({ prestamoId, descripcion }: { prestamoId: string
         tamano="sm"
         variante="fantasma"
         onClick={() => {
-          setListo(null)
+          aviso.callar()
           setAbierta(true)
         }}
-        aria-label={`Anular el préstamo de ${descripcion}`}
+        aria-label={`Anular el préstamo de ${cuanto} de ${codigoDueno} a ${codigoDestino}`}
         data-anular-prestamo
       >
         <Ban aria-hidden className="size-4" />
         Anular
       </Boton>
-      <AvisoDeLaFila listo={listo} />
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Anular el préstamo"
-        descripcion={`${descripcion}. Se anula solo si su salida volvió entera al almacén con una devolución: entonces no se prestó nada.`}
+        descripcion={`Lo que se prestó de ${codigoDueno} a ${codigoDestino}: ${cuanto}. Se anula solo si su salida volvió entera al almacén con una devolución: entonces no se prestó nada.`}
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">

@@ -37,17 +37,34 @@ const ESTADOS: EstadoPrestamo[] = ['PENDIENTE', 'REPOSICION_PEDIDA', 'REPUESTO',
 const nombre = (u: { nombres: string | null; apellidos: string | null } | null) =>
   u ? [u.nombres, u.apellidos].filter(Boolean).join(' ') || null : null
 
+/** Cuántos préstamos hay en cada estado, para las pestañas. Si no se pudo leer, lanza. */
+export async function cuentaDePrestamos(): Promise<Record<EstadoPrestamo, number>> {
+  const supabase = await createClient()
+  const cuentas = await Promise.all(
+    ESTADOS.map(async (estado) => {
+      const { count, error } = await supabase
+        .from('prestamos_entre_codigos')
+        .select('id', { count: 'exact', head: true })
+        .eq('estado', estado)
+      if (error) throw new Error(`No se pudieron contar los préstamos entre códigos: ${error.message}`)
+      return [estado, count ?? 0] as const
+    }),
+  )
+  return Object.fromEntries(cuentas) as Record<EstadoPrestamo, number>
+}
+
 /**
- * Los préstamos, lo abierto primero. Si no se pudo leer, lanza: una lista vacía
- * diría «nada por reponer».
+ * Los préstamos de un estado, lo último primero (a lo más 500). Si no se pudo
+ * leer, lanza: una lista vacía diría «nada por reponer».
  */
-export async function prestamosEntreCodigos(): Promise<Prestamo[]> {
+export async function prestamosEntreCodigos(estado: EstadoPrestamo): Promise<Prestamo[]> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('prestamos_entre_codigos')
     .select(
       'id, material_id, cantidad, codigo_dueno, codigo_destino, motivo, estado, registrado_en, repuesto_en, anulado_en, anulado_motivo, material:materiales(codigo, descripcion, unidad:unidades_medida(codigo)), rq:requerimientos!prestamos_entre_codigos_requerimiento_reposicion_id_fkey(id, numero, estado), registro:usuarios!prestamos_entre_codigos_registrado_por_fkey(nombres, apellidos)',
     )
+    .eq('estado', estado)
     .order('registrado_en', { ascending: false })
     .limit(500)
   if (error) throw new Error(`No se pudieron leer los préstamos entre códigos: ${error.message}`)
@@ -73,31 +90,38 @@ export async function prestamosEntreCodigos(): Promise<Prestamo[]> {
 
 /**
  * Los RQ ya registrados que pueden reponer cada préstamo pendiente, para
- * «Enlazar un RQ»: la base pide lo mismo (`enlazar_rq_de_reposicion`), y lo
- * dice si algo cambió entretanto.
+ * «Enlazar un RQ»: del código dueño, registrados después del préstamo (el RQ
+ * del que se prestó ya estaba, y no repone nada) y que piden solo ese
+ * material en esa cantidad. La base pide lo mismo
+ * (`enlazar_rq_de_reposicion`), y lo dice si algo cambió entretanto.
  */
 export async function rqParaEnlazar(pendientes: Prestamo[]): Promise<RqParaEnlazar[]> {
   if (pendientes.length === 0) return []
   const supabase = await createClient()
   const codigos = [...new Set(pendientes.map((p) => p.codigo_dueno))]
-  const { data, error } = await supabase
-    .from('requerimientos')
-    .select('id, numero, estado, codigo_interno, lineas:requerimiento_lineas(material_id, cantidad)')
-    .in('codigo_interno', codigos)
-    .not('estado', 'in', '("ENTREGADO","ANULADO")')
-    .order('creado_en', { ascending: false })
-    .limit(300)
+  const desde = pendientes.reduce((min, p) => (p.registrado_en < min ? p.registrado_en : min), pendientes[0].registrado_en)
+  const [{ data, error }, { data: usados, error: alLeerUsados }] = await Promise.all([
+    supabase
+      .from('requerimientos')
+      .select('id, numero, estado, codigo_interno, creado_en, lineas:requerimiento_lineas(material_id, cantidad)')
+      .in('codigo_interno', codigos)
+      .not('estado', 'in', '("ENTREGADO","ANULADO")')
+      .gte('creado_en', desde)
+      .order('creado_en', { ascending: false })
+      .limit(300),
+    supabase
+      .from('prestamos_entre_codigos')
+      .select('requerimiento_reposicion_id')
+      .not('requerimiento_reposicion_id', 'is', null),
+  ])
   if (error) throw new Error(`No se pudieron leer los RQ para enlazar: ${error.message}`)
-  const { data: usados, error: alLeerUsados } = await supabase
-    .from('prestamos_entre_codigos')
-    .select('requerimiento_reposicion_id')
-    .not('requerimiento_reposicion_id', 'is', null)
   if (alLeerUsados) throw new Error(`No se pudieron leer los RQ para enlazar: ${alLeerUsados.message}`)
   const yaReponen = new Set((usados ?? []).map((u) => u.requerimiento_reposicion_id))
   const salida: RqParaEnlazar[] = []
   for (const p of pendientes) {
     for (const r of data ?? []) {
       if (yaReponen.has(r.id) || normalizarCodigo(r.codigo_interno ?? '') !== p.codigo_dueno) continue
+      if (new Date(r.creado_en).getTime() < new Date(p.registrado_en).getTime()) continue
       const lineas = r.lineas ?? []
       if (lineas.length === 1 && lineas[0].material_id === p.material_id && Number(lineas[0].cantidad) === p.cantidad) {
         salida.push({ id: r.id, numero: r.numero, estado: r.estado, prestamo_id: p.id })

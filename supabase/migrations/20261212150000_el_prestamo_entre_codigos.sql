@@ -117,7 +117,7 @@ create unique index if not exists uq_prestamo_rq_de_reposicion
   on public.prestamos_entre_codigos(requerimiento_reposicion_id) where requerimiento_reposicion_id is not null;
 
 alter table public.prestamos_entre_codigos enable row level security;
-revoke all on public.prestamos_entre_codigos from public, anon;
+revoke all on public.prestamos_entre_codigos from public, anon, authenticated;
 grant select on public.prestamos_entre_codigos to authenticated;
 
 do $$ begin
@@ -629,7 +629,9 @@ declare
   v_unidad_medida text;
   v_cuantos int;
 begin
+  -- Prestar es sacar: pide los dos permisos (hoy los tiene solo Almacén).
   perform public.exigir_permiso('almacen.prestar');
+  perform public.exigir_permiso('almacen.despachar');
   if p_id is null or p_material is null or p_cantidad is null or p_cantidad <= 0 or p_cantidad <> round(p_cantidad, 3) then
     raise exception 'Indica material y cantidad de la salida.' using errcode = 'check_violation';
   end if;
@@ -658,7 +660,19 @@ begin
     v_total := v_total + v_d.cantidad;
   end loop;
 
-  -- Un reintento del mismo envío: la salida y sus préstamos ya entraron.
+  -- Los candados en el orden de la salida: el RQ, después el material.
+  if p_requerimiento_linea is not null then
+    select r.codigo_interno into v_rq_codigo
+      from public.requerimientos r join public.requerimiento_lineas l on l.requerimiento_id = r.id
+     where l.id = p_requerimiento_linea
+       for share of r;
+  end if;
+  select * into v_mat from public.materiales where id = p_material and activo for update;
+  if not found then raise exception 'El material no está activo.'; end if;
+
+  -- Un reintento del mismo envío: la salida y sus préstamos ya entraron. Se
+  -- mira con el candado puesto: dos envíos a la vez esperan uno al otro, y el
+  -- segundo ve lo que dejó el primero.
   select * into v_mov from public.movimientos_materiales where id = p_id;
   if found then
     if v_mov.registrado_por is distinct from v_yo then
@@ -675,15 +689,6 @@ begin
     raise exception 'Este préstamo ya quedó registrado la primera vez que lo enviaste: recarga la pantalla para ver cómo quedó.';
   end if;
 
-  -- Los candados en el orden de la salida: el RQ, después el material.
-  if p_requerimiento_linea is not null then
-    select r.codigo_interno into v_rq_codigo
-      from public.requerimientos r join public.requerimiento_lineas l on l.requerimiento_id = r.id
-     where l.id = p_requerimiento_linea
-       for share of r;
-  end if;
-  select * into v_mat from public.materiales where id = p_material and activo for update;
-  if not found then raise exception 'El material no está activo.'; end if;
   select u.codigo into v_unidad_medida from public.unidades_medida u where u.id = v_mat.unidad_medida_id;
   v_acc := public.almacen_de_material(p_material) = 'ACCESORIOS';
 
@@ -803,9 +808,15 @@ revoke all on function public.registrar_prestamo_entre_codigos(uuid, uuid, numer
 grant execute on function public.registrar_prestamo_entre_codigos(uuid, uuid, numeric, uuid, text, text, text, text, uuid, jsonb, text) to authenticated;
 
 -- ============================================================ el cierre
--- Lo que llegó para el RQ de reposición se queda en el almacén y vuelve a ser
--- del dueño: el préstamo queda repuesto, y el RQ se da por entregado sin salida
--- (cada ítem queda anotado como «no salió del kardex», con el porqué).
+-- Lo que llegó para el RQ de reposición vuelve a ser del dueño: el préstamo
+-- queda repuesto. Si las líneas del dueño a las que se les tomó siguen
+-- abiertas, lo que llegó se queda en el almacén separado para ellas, y el RQ
+-- de reposición se da por entregado sin salida (cada ítem queda anotado como
+-- «no salió del kardex», con el porqué). Si el RQ del dueño ya se cerró (se
+-- entregó con faltante o se anuló), nadie le guarda nada: el RQ de reposición
+-- se queda listo y sale para el dueño como cualquier otro.
+-- Antes de cerrar vuelve a mirar que el RQ pida justo lo prestado, para el
+-- dueño: si no, no cierra (el disparador de abajo ya no deja corregirlo).
 -- Uso interno: el enlace (si el RQ ya estaba listo) y el disparador del RQ.
 create or replace function public.prestamo_cerrar_con_su_rq(p_rq uuid)
 returns integer
@@ -818,6 +829,7 @@ declare
   v_p record;
   v_n int := 0;
   v_texto text;
+  v_vivas boolean := true;
 begin
   select * into v_rq from public.requerimientos where id = p_rq for update;
   if not found or v_rq.estado <> 'LISTO_EN_ALMACEN' then return 0; end if;
@@ -825,29 +837,92 @@ begin
     select p.*, m.descripcion from public.prestamos_entre_codigos p join public.materiales m on m.id = p.material_id
      where p.requerimiento_reposicion_id = p_rq and p.estado = 'REPOSICION_PEDIDA' for update of p
   loop
+    if public.normalizar_codigo_interno(v_rq.codigo_interno) is distinct from v_p.codigo_dueno
+       or (select count(*) from public.requerimiento_lineas l where l.requerimiento_id = p_rq) <> 1
+       or not exists (select 1 from public.requerimiento_lineas l
+                       where l.requerimiento_id = p_rq and l.material_id = v_p.material_id and l.cantidad = v_p.cantidad) then
+      continue;
+    end if;
+    -- ¿Siguen abiertas las líneas del dueño a las que se les tomó?
+    v_vivas := not exists (
+      select 1 from jsonb_array_elements(v_p.lineas) x
+        join public.requerimiento_lineas l on l.id = (x->>'linea')::uuid
+        join public.requerimientos r on r.id = l.requerimiento_id
+       where r.estado in ('ENTREGADO', 'ANULADO'));
     update public.prestamos_entre_codigos set estado = 'REPUESTO', repuesto_en = now() where id = v_p.id;
-    v_texto := format('Repuso lo que Almacén prestó de %s a %s (%s de «%s»): lo que llegó se quedó en el almacén para %s.',
-                      v_p.codigo_dueno, v_p.codigo_destino, trim_scale(v_p.cantidad), v_p.descripcion, v_p.codigo_dueno);
+    v_texto := case when v_vivas
+      then format('Repuso lo que Almacén prestó de %s a %s (%s de «%s»): lo que llegó se quedó en el almacén para %s, no hay nada que recoger.',
+                  v_p.codigo_dueno, v_p.codigo_destino, trim_scale(v_p.cantidad), v_p.descripcion, v_p.codigo_dueno)
+      else format('Repuso lo que Almacén prestó de %s a %s (%s de «%s»). El RQ de %s ya se cerró: lo que llegó sale con este RQ.',
+                  v_p.codigo_dueno, v_p.codigo_destino, trim_scale(v_p.cantidad), v_p.descripcion, v_p.codigo_dueno)
+      end;
     v_n := v_n + 1;
   end loop;
   if v_n = 0 then return 0; end if;
-  perform 1 from public.requerimiento_lineas l where l.requerimiento_id = p_rq for update;
-  perform set_config('metalwork.entregando', p_rq::text, true);
-  update public.requerimiento_lineas l
-     set sin_salida_al_entregar = v.pendiente
-    from public.v_rq_lineas_para_salida v
-   where v.linea_id = l.id and l.requerimiento_id = p_rq and v.pendiente > 0;
-  perform set_config('metalwork.entregando', '', true);
-  update public.requerimientos
-     set estado = 'ENTREGADO', entregado_en = now(), entregado_por = public.usuario_actual(),
-         nota_entrega = left(v_texto, 500)
-   where id = p_rq;
+  if v_vivas then
+    perform 1 from public.requerimiento_lineas l where l.requerimiento_id = p_rq for update;
+    perform set_config('metalwork.entregando', p_rq::text, true);
+    update public.requerimiento_lineas l
+       set sin_salida_al_entregar = v.pendiente
+      from public.v_rq_lineas_para_salida v
+     where v.linea_id = l.id and l.requerimiento_id = p_rq and v.pendiente > 0;
+    perform set_config('metalwork.entregando', '', true);
+    update public.requerimientos
+       set estado = 'ENTREGADO', entregado_en = now(), entregado_por = public.usuario_actual(),
+           nota_entrega = left(v_texto, 500)
+     where id = p_rq;
+    -- Al marcarlo listo se avisó que el área puede recogerlo, y no hay nada
+    -- que recoger: esos avisos dicen ahora lo que pasó.
+    update public.notificaciones
+       set titulo = 'Nada que recoger: ' || v_rq.numero, cuerpo = left(v_texto, 500), leida_en = coalesce(leida_en, now())
+     where origen_tabla = 'requerimientos' and origen_id = p_rq and cuerpo ilike '%puede recogerlo%';
+  end if;
   perform public.fn_rq_avisar(v_rq, 'Préstamo repuesto: ' || v_rq.numero, left(v_texto, 500), 'EMISOR');
   perform public.avisar_a_permiso('almacen.prestar', 'Préstamo repuesto: ' || v_rq.numero, left(v_texto, 500),
     '/almacen/prestamos', 'requerimientos', p_rq);
   return v_n;
 end $$;
 revoke all on function public.prestamo_cerrar_con_su_rq(uuid) from public, anon, authenticated;
+
+-- El RQ que repone un préstamo pide justo lo prestado, para el dueño: no se
+-- corrige mientras repone. Si hace falta otra cosa, se anula (el préstamo
+-- vuelve a esperar su reposición) y se registra otro.
+create or replace function public.fn_rq_de_reposicion_no_se_corrige()
+returns trigger language plpgsql security definer set search_path to 'public' as $$
+declare
+  v_rq uuid;
+  v_numero text;
+begin
+  if tg_table_name = 'requerimientos' then
+    if new.codigo_interno is not distinct from old.codigo_interno and new.tipo is not distinct from old.tipo then return new; end if;
+    v_rq := new.id;
+  elsif tg_op = 'UPDATE' then
+    if new.material_id is not distinct from old.material_id and new.cantidad is not distinct from old.cantidad
+       and new.requerimiento_id is not distinct from old.requerimiento_id then
+      return new;
+    end if;
+    v_rq := old.requerimiento_id;
+  elsif tg_op = 'INSERT' then
+    v_rq := new.requerimiento_id;
+  else
+    v_rq := old.requerimiento_id;
+  end if;
+  if exists (select 1 from public.prestamos_entre_codigos p
+              where p.requerimiento_reposicion_id = v_rq and p.estado = 'REPOSICION_PEDIDA') then
+    select numero into v_numero from public.requerimientos where id = v_rq;
+    raise exception 'El RQ % repone un préstamo entre códigos: no se corrige. Si hace falta otra cosa, anúlalo (el préstamo vuelve a esperar su reposición) y registra otro.',
+      coalesce(v_numero, '') using errcode = 'check_violation';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+revoke all on function public.fn_rq_de_reposicion_no_se_corrige() from public, anon, authenticated;
+
+create or replace trigger trg_rq_de_reposicion_no_se_corrige
+  before update of codigo_interno, tipo on public.requerimientos
+  for each row execute function public.fn_rq_de_reposicion_no_se_corrige();
+create or replace trigger trg_rq_linea_de_reposicion_no_se_corrige
+  before insert or update or delete on public.requerimiento_lineas
+  for each row execute function public.fn_rq_de_reposicion_no_se_corrige();
 
 -- El RQ de reposición, al cambiar de estado. Diferido: corre al final de la
 -- transacción, cuando la función que lo marcó listo ya terminó (después de
@@ -924,6 +999,16 @@ begin
   if exists (select 1 from public.prestamos_entre_codigos p where p.requerimiento_reposicion_id = p_requerimiento) then
     raise exception 'El RQ % ya repone otro préstamo.', v_rq.numero using errcode = 'check_violation';
   end if;
+  -- El RQ del que se prestó, u otro que ya estaba antes del préstamo, no lo
+  -- repone: lo suyo es lo que ya tenía separado. La reposición es un RQ nuevo.
+  if exists (select 1 from jsonb_array_elements(v_p.lineas) x
+               join public.requerimiento_lineas l on l.id = (x->>'linea')::uuid
+              where l.requerimiento_id = p_requerimiento) then
+    raise exception 'El RQ % es del que se prestó: la reposición va en un RQ nuevo.', v_rq.numero using errcode = 'check_violation';
+  end if;
+  if v_rq.creado_en < v_p.registrado_en then
+    raise exception 'El RQ % es de antes del préstamo: la reposición va en un RQ registrado después.', v_rq.numero using errcode = 'check_violation';
+  end if;
   if (select count(*) from public.requerimiento_lineas l where l.requerimiento_id = p_requerimiento) <> 1 then
     raise exception 'El RQ de reposición pide solo «%»: el RQ % lleva otros insumos.', v_mat, v_rq.numero using errcode = 'check_violation';
   end if;
@@ -961,7 +1046,11 @@ begin
   perform public.exigir_permiso('requerimientos.validar');
   select * into v_p from public.prestamos_entre_codigos where id = p_prestamo;
   if not found then raise exception 'El préstamo no existe: recarga la lista.' using errcode = 'check_violation'; end if;
-  if v_p.estado = 'REPOSICION_PEDIDA' and v_p.requerimiento_reposicion_id = p_id then
+  if v_p.estado in ('REPOSICION_PEDIDA', 'REPUESTO') and v_p.requerimiento_reposicion_id = p_id then
+    -- El mismo envío otra vez: `emitir_requerimiento` compara lo que trae y,
+    -- si cambió algo, dice que lo primero ya quedó.
+    perform public.emitir_requerimiento(p_id, 'OPERACION', p_area_id, v_p.codigo_dueno, p_justificacion, p_fecha_requerida,
+      jsonb_build_array(jsonb_build_object('material_id', v_p.material_id, 'cantidad', v_p.cantidad)));
     return p_id;
   end if;
   if v_p.estado <> 'PENDIENTE' then
