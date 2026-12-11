@@ -50,17 +50,17 @@ with oficina as (
     from public.ordenes_compra_materiales o
    where o.proveedor_id is not null
      and (o.area_id is not null
-          or exists (select 1 from public.orden_compra_material_detalles d
-                       join public.requerimientos r on r.id = d.requerimiento_id
-                      where d.orden_compra_id = o.id and r.tipo = 'ADMINISTRACION'))
+          or exists (select 1 from public.requerimiento_lineas l
+                       join public.requerimientos r on r.id = l.requerimiento_id
+                      where l.orden_compra_id = o.id and r.tipo = 'ADMINISTRACION'))
 ), planta as (
   select distinct o.proveedor_id
     from public.ordenes_compra_materiales o
    where o.proveedor_id is not null
      and o.area_id is null
-     and not exists (select 1 from public.orden_compra_material_detalles d
-                       join public.requerimientos r on r.id = d.requerimiento_id
-                      where d.orden_compra_id = o.id and r.tipo = 'ADMINISTRACION')
+     and not exists (select 1 from public.requerimiento_lineas l
+                       join public.requerimientos r on r.id = l.requerimiento_id
+                      where l.orden_compra_id = o.id and r.tipo = 'ADMINISTRACION')
 )
 update public.proveedores p
    set de_administracion = true,
@@ -152,7 +152,9 @@ update public.materiales m
    and not exists (select 1 from public.requerimiento_lineas l join public.requerimientos r on r.id = l.requerimiento_id
                     where l.material_id = m.id and r.tipo <> 'ADMINISTRACION')
    and not exists (select 1 from public.orden_compra_material_detalles d join public.ordenes_compra_materiales o on o.id = d.orden_compra_id
-                    where d.material_id = m.id and o.area_id is null and d.requerimiento_id is null);
+                    where d.material_id = m.id and o.area_id is null
+                      and not exists (select 1 from public.requerimiento_lineas l join public.requerimientos r on r.id = l.requerimiento_id
+                                       where l.orden_compra_id = o.id and r.tipo = 'ADMINISTRACION'));
 
 -- La codificación de Administración (hoja «Control» de su base de insumos):
 -- ADM-<tipo>-<categoría>-<correlativo>, como ADM-MAT-PAP-001 (papel bond A4) o
@@ -340,7 +342,11 @@ grant execute on function public.insumo_de_oficina(uuid, boolean) to authenticat
 
 -- 3. La guía de remisión, también para quien consulta las compras -------------------
 -- Su PDF lo deja ver la política de Storage si quien mira ve la fila
--- (`guia_remision_ver`), así que basta con esta.
+-- (`guia_remision_ver`), así que basta con esta. Con `compras.ver`, solo la de
+-- una OC de oficina (de un área o de un RQ de Administración) que esa persona
+-- ve: la política de la OC le esconde las de otras áreas, y la guía no puede
+-- dejar ver lo que la OC tapa. Las de planta siguen como estaban (Almacén no
+-- las ve, check 403).
 alter policy ver_guias_remision_compra on public.guias_remision_compra
   using (
     (select public.es_admin())
@@ -348,7 +354,14 @@ alter policy ver_guias_remision_compra on public.guias_remision_compra
     or (select public.tiene_permiso('compras.guia_remision'))
     or (select public.tiene_permiso('compras.recojo'))
     or (select public.tiene_permiso('adquisiciones.ver'))
-    or (select public.tiene_permiso('compras.ver'))
+    or ((select public.tiene_permiso('compras.ver'))
+        and exists (
+          select 1 from public.ordenes_compra_materiales o
+           where o.id = guias_remision_compra.orden_compra_id
+             and (o.area_id is not null
+                  or exists (select 1 from public.requerimiento_lineas l
+                               join public.requerimientos r on r.id = l.requerimiento_id
+                              where l.orden_compra_id = o.id and r.tipo = 'ADMINISTRACION'))))
   );
 
 -- 4. El precio de cada insumo contra las compras de antes ---------------------------
@@ -418,3 +431,5 @@ end;
 $$;
 revoke all on function public.precios_anteriores_de_compras(uuid[]) from public, anon;
 grant execute on function public.precios_anteriores_de_compras(uuid[]) to authenticated;
+comment on function public.precios_anteriores_de_compras(uuid[]) is
+  'mismo_oc y otro_oc: el nombre armado con nombre_de_oc(numero, referencia), no el número: la OC de antes de la serie se nombra por la referencia del proveedor. Para el precio de cada insumo frente a las compras de antes (pedido 28 de Administración).';

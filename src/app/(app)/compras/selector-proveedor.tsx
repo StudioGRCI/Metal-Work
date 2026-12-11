@@ -110,6 +110,8 @@ export function SelectorProveedor({
         <FormularioProveedor
           breve
           padron={padron}
+          // Las cuentas las guarda quien lleva el padrón: la oficina no las escribe.
+          cuentasVisibles={padron !== 'oficina'}
           alTerminar={(creado, mensaje) => {
             setAltaAbierta(false)
             if (!creado) return

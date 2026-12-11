@@ -117,3 +117,70 @@ begin
     end if;
   end loop;
 end $$;
+
+-- -----------------------------------------------------------------------------
+-- Solo Administración mueve su base (pedido 24: «solo Administración agrega un
+-- insumo nuevo», y su base no se mezcla con la de Ingeniería).
+--
+-- Las políticas de `materiales` dejan crear y corregir con `diseno.planos`, en
+-- cualquier columna: por la API, Diseño podía marcar un material como de
+-- oficina, sacarlo de la base o pasar un insumo ADM a una categoría del taller
+-- (con lo que volvía a salir en las OC de Logística). Este disparador lo cierra
+-- para quien escribe por la API sin el permiso de Administración. Las funciones
+-- de la base (`registrar_insumo_de_oficina`, `insumo_de_oficina`) corren como
+-- su dueño y piden ellas el permiso, así que no pasan por aquí; tampoco las
+-- migraciones. Un insumo de categoría ADM_ solo lo corrige o lo retira
+-- Administración; el material del taller que ella sumó a su base (el tóner, una
+-- cinta) lo sigue corrigiendo quien ya podía.
+-- -----------------------------------------------------------------------------
+create or replace function public.fn_materiales_base_de_oficina()
+returns trigger
+language plpgsql
+set search_path to 'public'
+as $$
+declare
+  v_categoria_adm_nueva boolean;
+  v_categoria_adm_antes boolean := false;
+begin
+  if current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+  if public.es_admin() or public.tiene_permiso('requerimientos.administracion') then
+    return new;
+  end if;
+
+  select coalesce(c.codigo like 'ADM\_%', false) into v_categoria_adm_nueva
+    from public.categorias_material c where c.id = new.categoria_id;
+  v_categoria_adm_nueva := coalesce(v_categoria_adm_nueva, false);
+
+  if tg_op = 'INSERT' then
+    if new.de_oficina or v_categoria_adm_nueva then
+      raise exception 'Solo Administración da de alta un insumo de oficina: lo hace desde su base de Insumos de oficina.';
+    end if;
+    return new;
+  end if;
+
+  select coalesce(c.codigo like 'ADM\_%', false) into v_categoria_adm_antes
+    from public.categorias_material c where c.id = old.categoria_id;
+  v_categoria_adm_antes := coalesce(v_categoria_adm_antes, false);
+
+  -- Un insumo de categoría ADM_ es de Administración entero: nadie más lo
+  -- renombra, le cambia el código o la unidad, ni lo retira (su serie de
+  -- códigos y su RQ dependen de eso).
+  if v_categoria_adm_antes
+     or new.de_oficina is distinct from old.de_oficina
+     or (new.categoria_id is distinct from old.categoria_id and v_categoria_adm_nueva) then
+    raise exception 'Solo Administración cambia su base de insumos de oficina: el material % sigue como estaba.', coalesce(old.codigo, old.descripcion);
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.fn_materiales_base_de_oficina() from public, anon, authenticated;
+
+create or replace trigger materiales_base_de_oficina
+  before insert or update on public.materiales
+  for each row execute function public.fn_materiales_base_de_oficina();
+
+comment on function public.fn_materiales_base_de_oficina() is
+  'Solo Administración (requerimientos.administracion) o el administrador marcan un material como de oficina, lo sacan de la base, lo mueven hacia una categoría ADM_ o tocan un insumo de categoría ADM_. Las funciones security definer no pasan por aquí.';

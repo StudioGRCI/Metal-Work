@@ -260,7 +260,14 @@ export function FormularioProveedor({
         </Campo>
       )}
 
-      {cuentasVisibles && <CuentasBancarias prefijo={prefijo} iniciales={proveedor?.cuentas ?? []} />}
+      {cuentasVisibles ? (
+        <CuentasBancarias prefijo={prefijo} iniciales={proveedor?.cuentas ?? []} />
+      ) : (
+        !proveedor &&
+        padron === 'oficina' && (
+          <p className="text-xs text-texto-suave">Sus cuentas bancarias las registra Logística en el padrón de proveedores.</p>
+        )
+      )}
 
       {!breve && (
         <>
@@ -320,6 +327,8 @@ export function NuevoProveedor({ padron }: { padron?: PadronDelFormulario }) {
       >
         <FormularioProveedor
           padron={padron}
+          // Las cuentas las guarda quien lleva el padrón: Administración no las escribe.
+          cuentasVisibles={padron !== 'oficina'}
           alTerminar={(_creado, mensaje) => {
             setAbierta(false)
             setAviso(mensaje ?? 'Proveedor registrado.')

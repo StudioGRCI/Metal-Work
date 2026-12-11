@@ -252,7 +252,12 @@ function FormularioRequerimiento({
   // El de Administración se pide de la base de insumos de oficina, sin lo que
   // pide Ingeniería (pedido 24 de Administración, entrega 3).
   const deOficina = tipo === 'ADMINISTRACION'
-  const delCatalogo = useMemo(() => (deOficina ? materiales.filter((m) => m.de_oficina) : materiales), [materiales, deOficina])
+  // Las dos bases no se mezclan (pedido 24): el de oficina pide de la suya, y el
+  // de planta no ve lo que nació en la oficina (útiles, papelería, equipos).
+  const delCatalogo = useMemo(
+    () => materiales.filter((m) => (deOficina ? m.de_oficina : !m.solo_oficina)),
+    [materiales, deOficina],
+  )
   const opciones = useMemo(
     () => delCatalogo.map((m) => ({ valor: m.id, etiqueta: m.descripcion, detalle: detalleDelMaterial(m) })),
     [delCatalogo],
@@ -286,7 +291,9 @@ function FormularioRequerimiento({
         maxLength={1000}
         rows={2}
         placeholder={
-          paraElArea
+          deOficina
+            ? 'Para qué se necesita: por ejemplo, útiles del mes para la oficina de RR. HH.; se acabó el papel.'
+            : paraElArea
             ? 'Para qué la necesita el área: por ejemplo, la amoladora de la mesa 2 se quemó.'
             : 'Para qué se necesita: por ejemplo, armado del chasis de la plataforma; el stock de planchas se acabó.'
         }
@@ -531,7 +538,7 @@ function FormularioRequerimiento({
                       required
                       minLength={3}
                       maxLength={300}
-                      placeholder="Nombre del material, como lo pediría a un proveedor"
+                      placeholder={deOficina ? 'Nombre del insumo, como lo pediría a un proveedor' : 'Nombre del material, como lo pediría a un proveedor'}
                       autoComplete="off"
                       value={x.descripcion}
                       onChange={(e) => cambiar(x.clave, { descripcion: e.target.value })}
@@ -662,7 +669,7 @@ function FormularioRequerimiento({
                     tamano="sm"
                     onClick={() => cambiar(x.clave, { nuevo: false, descripcion: '', categoria_id: '', unidad_medida_id: '', tipo_oficina: '' })}
                   >
-                    Buscar en el catálogo
+                    {deOficina ? 'Buscar en la base' : 'Buscar en el catálogo'}
                   </Boton>
                 </div>
               ) : (

@@ -154,7 +154,10 @@ export async function guardarProveedor(
   const v = analisis.data
   // Las cuentas se revisan antes de tocar el proveedor: una cuenta mal escrita
   // no deja el proveedor guardado a medias.
-  const { cuentas, error: errorCuentas } = leerCuentas(datos.get('cuentas'), v.razon_social)
+  // Las cuentas bancarias las guarda quien lleva el padrón (`guardar_cuentas_proveedor`
+  // exige `proveedores.editar`): a Administración el formulario no se las pide,
+  // y si llegaran no se mandan, o el alta diría «sin sus cuentas» sin haberlas escrito.
+  const { cuentas, error: errorCuentas } = soloOficina ? { cuentas: null, error: undefined } : leerCuentas(datos.get('cuentas'), v.razon_social)
   if (errorCuentas) return { ok: false, error: errorCuentas }
 
   const fila = {

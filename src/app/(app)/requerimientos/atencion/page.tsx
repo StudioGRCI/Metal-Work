@@ -10,7 +10,7 @@ import { Recorrido } from '@/components/ui/recorrido'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { HistorialDeCorrecciones } from '@/components/correcciones/historial'
-import { catalogoDeAlmacen, type MaterialParaConteo } from '@/lib/datos/atencion-materiales'
+import { catalogoDeAlmacen, catalogoDePlanta, insumosDeOficina, type MaterialParaConteo } from '@/lib/datos/atencion-materiales'
 import { notasAbiertasParaAlmacen } from '@/lib/datos/conformidad'
 import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
 import { insumosPorSacarDelKardex, type InsumoPorSacar } from '@/lib/datos/kardex'
@@ -104,7 +104,15 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
     compra
       ? proveedoresParaCompra(perfil.rol.codigo === 'ADMIN' ? undefined : compraComoLogistica(perfil) ? 'logistica' : 'oficina')
       : Promise.resolve([]),
-    compra ? catalogoDeAlmacen() : Promise.resolve([]),
+    // Y cada uno compra de su base (pedido 24): Logística, del catálogo de
+    // planta; la administradora, de los insumos de oficina.
+    !compra
+      ? Promise.resolve([])
+      : perfil.rol.codigo === 'ADMIN'
+        ? catalogoDeAlmacen()
+        : compraComoLogistica(perfil)
+          ? catalogoDePlanta()
+          : insumosDeOficina(),
     // Quien compra como Logística da de alta ahí mismo el material que no está en el
     // catálogo; la administradora no (el de su RQ lo resuelve Almacén).
     compra && compraComoLogistica(perfil)

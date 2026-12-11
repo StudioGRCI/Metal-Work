@@ -24,7 +24,9 @@ export function PreciosDeAntes({ precios, className }: { precios: PrecioDeAntes[
   if (precios === null) {
     return <p className={cn('text-xs text-texto-suave', className)}>No se pudo comparar el precio con las compras de antes.</p>
   }
-  if (!precios || precios.length === 0) return null
+  // Sin ninguna compra de antes con qué comparar no se pinta: en casi todas las
+  // filas decía solo «no hay con qué comparar» (auditoría de diseño).
+  if (!precios || !precios.some((p) => p.mismo || p.otro)) return null
   return (
     <Pliegue titulo="Precio frente a las compras de antes" className={className} data-precios-de-antes="">
       <ul className="space-y-2 text-xs">

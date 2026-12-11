@@ -14,7 +14,7 @@ import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/co
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { HistorialDeCorrecciones } from '@/components/correcciones/historial'
 import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
-import { catalogoDeAlmacen } from '@/lib/datos/atencion-materiales'
+import { catalogoDePlanta } from '@/lib/datos/atencion-materiales'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { devolucionesPorReponer } from '@/lib/datos/kardex'
 import { cargarOrdenesCompra, preciosAnterioresDeCompras, type OrdenCompraListada, type PrecioAnterior } from '@/lib/datos/logistica'
@@ -26,7 +26,7 @@ import { ORIGEN_COMPRA, puedeIrARecojo, situacionCompra } from '@/lib/dominio/lo
 import { FILTRO_ATRASADAS, type PlazoDeCompra } from '@/lib/dominio/plazos'
 import { correccionDeLaFecha, describirRecorridoDeLaOrdenDeCompra, type PasoDelRecorrido } from '@/lib/dominio/recorrido'
 import { comprobantePedido, compraConPdf, condicionDePago } from '@/lib/dominio/proveedores'
-import { compraEnFiltros, esCompraDeOficina, filtrosEnPalabras, leerFiltrosDeCompras } from '@/lib/dominio/filtros-de-compras'
+import { compraEnFiltros, esCompraDeOficina, filtrosEnPalabras, leerFiltrosDeCompras, TOPE_DE_LA_LISTA_DE_OC } from '@/lib/dominio/filtros-de-compras'
 import { fecha, hoyLima, moneda } from '@/lib/format'
 import { compraComoLogistica, exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
@@ -61,7 +61,7 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
     cargarOrdenesCompra(),
     // Logística elige de su padrón (decisión D6); ADMIN, de todos.
     emite ? proveedoresParaCompra(perfil.rol.codigo === 'ADMIN' ? undefined : 'logistica') : Promise.resolve([]),
-    emite ? catalogoDeAlmacen() : Promise.resolve([]),
+    emite ? catalogoDePlanta() : Promise.resolve([]),
     emite ? codigosParaElegir() : Promise.resolve(null),
     // Las categorías y unidades para dar de alta el material que no está en el catálogo.
     emite
@@ -123,7 +123,9 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
     Object.entries({ de: filtros.de, ver: soloAtrasadas ? FILTRO_ATRASADAS : null }).flatMap(([k, v]) => (v ? [[k, v]] : [])),
   ).toString()
   const enPalabras = filtrosEnPalabras({ ...filtros, de: null })
-  const sinComprobante = compras.filter((c) => !c.tiene_factura && c.aprobacion !== 'RECHAZADA' && c.aprobacion !== 'ANULADA').length
+  // Lo que se cuenta arriba es del apartado que se mira: en «De oficina» decía las
+  // doce de planta sin comprobante con la lista vacía (auditoría de diseño).
+  const sinComprobante = delApartado.filter((c) => !c.tiene_factura && c.aprobacion !== 'RECHAZADA' && c.aprobacion !== 'ANULADA').length
 
   return (
     <>
@@ -158,6 +160,12 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
           )
         }
       />
+
+      {compras.length >= TOPE_DE_LA_LISTA_DE_OC && (
+        <p role="status" className="mb-5 text-sm text-aviso">
+          La lista, la búsqueda y el reporte miran las {TOPE_DE_LA_LISTA_DE_OC} órdenes de compra más nuevas: una de antes no sale aquí.
+        </p>
+      )}
 
       {sinComprobante > 0 && (
         <p className="mb-5 text-sm text-texto-suave">
@@ -247,9 +255,12 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
             hoy={hoyLima()}
             conWord
             filtros={Object.fromEntries(
-              Object.entries({ de: filtros.de, q: filtros.q, pago: filtros.pago }).flatMap(([k, v]) => (v ? [[k, v]] : [])),
+              Object.entries({ de: filtros.de, q: filtros.q, pago: filtros.pago, desde: filtros.desde, hasta: filtros.hasta }).flatMap(([k, v]) =>
+                v ? [[k, v]] : [],
+              ),
             )}
-            detalle={filtrosEnPalabras(filtros, { fechas: false }).join(', ') || null}
+            // El apartado ya lo dice «que»; las fechas de arriba recortan el periodo que se elija.
+            detalle={filtrosEnPalabras({ ...filtros, de: null }).join(', ') || null}
             que={
               filtros.de === 'oficina'
                 ? 'las órdenes de compra de oficina emitidas'

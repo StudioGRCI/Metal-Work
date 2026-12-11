@@ -1,5 +1,5 @@
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
-import { diaLima } from '@/lib/format'
+import { diaLima, fecha } from '@/lib/format'
 
 /**
  * Los filtros de la lista de órdenes de compra (pedidos 22 y 26 de
@@ -55,11 +55,11 @@ type CompraFiltrable = {
   creado_en: string
 }
 
-/** Si la OC pasa los filtros. Sin `fechas`, no mira desde ni hasta (el reporte usa su periodo). */
-export function compraEnFiltros(c: CompraFiltrable, f: FiltrosDeCompras, { fechas = true } = {}): boolean {
+/** Si la OC pasa los filtros, también el desde y el hasta. */
+export function compraEnFiltros(c: CompraFiltrable, f: FiltrosDeCompras): boolean {
   if (f.de && (f.de === 'oficina') !== esCompraDeOficina(c)) return false
   if (f.pago && (f.pago === 'credito') !== (c.condicion_pago === 'CREDITO')) return false
-  if (fechas && (f.desde || f.hasta)) {
+  if (f.desde || f.hasta) {
     const dia = diaLima(c.creado_en)
     if (f.desde && dia < f.desde) return false
     if (f.hasta && dia > f.hasta) return false
@@ -69,12 +69,19 @@ export function compraEnFiltros(c: CompraFiltrable, f: FiltrosDeCompras, { fecha
 }
 
 /** Lo que acota la lista, en palabras, para el reporte y su detalle. */
-export function filtrosEnPalabras(f: FiltrosDeCompras, { fechas = true } = {}): string[] {
+export function filtrosEnPalabras(f: FiltrosDeCompras): string[] {
   return [
     ...(f.de ? [f.de === 'oficina' ? 'solo las de oficina' : 'solo las de planta'] : []),
     ...(f.pago ? [f.pago === 'credito' ? 'solo a crédito' : 'solo al contado'] : []),
     ...(f.q ? [`búsqueda «${f.q}»`] : []),
-    ...(fechas && f.desde ? [`desde el ${f.desde.split('-').reverse().join('/')}`] : []),
-    ...(fechas && f.hasta ? [`hasta el ${f.hasta.split('-').reverse().join('/')}`] : []),
+    ...(f.desde ? [`desde el ${fecha(f.desde)}`] : []),
+    ...(f.hasta ? [`hasta el ${fecha(f.hasta)}`] : []),
   ]
 }
+
+/**
+ * Cuántas OC lee la lista (`ordenes_compra_listado` lleva `limit 300`, las más
+ * nuevas). La búsqueda y el reporte miran solo esas: si se llega al tope, lo
+ * dicen, en vez de callar las de antes (auditoría de realización).
+ */
+export const TOPE_DE_LA_LISTA_DE_OC = 300

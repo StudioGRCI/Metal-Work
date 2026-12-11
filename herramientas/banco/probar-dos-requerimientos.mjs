@@ -157,7 +157,7 @@ let rqa = ''
   // de su oficina y lo de la planta van en dos apartados.
   const grupo = m.find((g) => g.grupo === 'Compras de oficina')
   comprobar(
-    grupo && grupo.items.map((t) => t.replace(/\d+$/, '')).join(',') === 'RQ de oficina,Atención de requerimiento,OC de oficina,Mis órdenes de compra,Insumos de oficina,Proveedores de oficina',
+    grupo && grupo.items.map((t) => t.replace(/\d+$/, '')).join(',') === 'RQ de oficina,Atención de requerimiento,OC de oficina,Mis órdenes de compra,Insumos de oficina,Proveedores de Administración',
     `su menú tiene las compras de oficina: ${JSON.stringify(grupo?.items)}`,
   )
   const planta = m.find((g) => g.grupo === 'Compras de planta')
@@ -197,6 +197,8 @@ let rqa = ''
   const resumen = await revisarStock(pagina, fila, [5, 2, 0], 'De electrodo queda media caja')
   comprobar(resumen.includes('Se compran 2 de 3 insumos') && resumen.includes('Logística'), `la ventana avisa qué se compra: «${resumen}»`)
   fila = pagina.locator('tbody tr', { hasText: rq })
+  // La ventana se cierra antes de que la fila se repinte: se espera el estado nuevo.
+  await fila.filter({ hasText: 'Por comprar' }).first().waitFor({ timeout: 20000 }).catch(() => {})
   const t = await texto(fila)
   comprobar(t.includes('Por comprar'), 'el RQ queda «Por comprar»')
   comprobar(t.includes('Almacén lo tiene'), 'el disco: «Almacén lo tiene»')
@@ -206,6 +208,7 @@ let rqa = ''
   const resumenA = await revisarStock(pagina, filaA, [3, 0])
   comprobar(resumenA.includes('la administradora'), `en el RQA, lo que falta va a la administradora: «${resumenA}»`)
   filaA = pagina.locator('tbody tr', { hasText: rqa })
+  await filaA.filter({ hasText: 'Por comprar' }).first().waitFor({ timeout: 20000 }).catch(() => {})
   comprobar((await texto(filaA)).includes('Por comprar'), 'el RQA queda «Por comprar»')
   await pagina.screenshot({ path: `${CAPTURAS}/dos-rq-almacen.png`, fullPage: true })
   comprobar(errores.length === 0, `sin errores de consola como Almacén ${errores.join(' | ')}`)

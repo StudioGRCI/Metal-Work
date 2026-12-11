@@ -1,7 +1,7 @@
 'use client'
 
 import { ArchiveX, Plus, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
@@ -14,6 +14,8 @@ import { useAccion, useEnvio } from '@/lib/envio'
 import { cambiarInsumoDeOficina, registrarInsumoDeOficina } from './acciones'
 
 type Opcion = { id: string; codigo: string; nombre: string }
+
+const EVENTO_SACADO = 'insumo-de-oficina-sacado'
 
 /**
  * Los dos botones del encabezado: dar de alta un insumo nuevo, que la base
@@ -35,6 +37,17 @@ export function AltasDeInsumoDeOficina({
   // El id del alta se fija al abrir y se conserva hasta que entra: si la
   // respuesta se pierde y se reenvía, la base reconoce el mismo envío.
   const [idDelAlta, setIdDelAlta] = useState<string | null>(null)
+  // Lo que dice «Sacar de la base» de una fila: la fila se va con su botón, así
+  // que el aviso y el cursor vienen aquí (auditoría de diseño).
+  const avisoRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const alSacar = (e: Event) => {
+      setAviso((e as CustomEvent<string>).detail)
+      requestAnimationFrame(() => avisoRef.current?.focus())
+    }
+    window.addEventListener(EVENTO_SACADO, alSacar)
+    return () => window.removeEventListener(EVENTO_SACADO, alSacar)
+  }, [])
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -62,7 +75,7 @@ export function AltasDeInsumoDeOficina({
         <Plus aria-hidden className="size-4" />
         Nuevo insumo
       </Boton>
-      <p role="status" className={aviso ? 'basis-full text-sm text-exito' : 'sr-only'}>
+      <p ref={avisoRef} tabIndex={-1} role="status" className={aviso ? 'basis-full text-sm text-exito outline-none' : 'sr-only'}>
         {aviso}
       </p>
 
@@ -216,7 +229,14 @@ function FormularioDelCatalogo({
  * con «Sumar del catálogo».
  */
 export function SacarDeLaBase({ id, descripcion }: { id: string; descripcion: string }) {
-  const accion = useAccion(cambiarInsumoDeOficina, undefined, { documento: `insumo-oficina-${id}`, corrige: true })
+  const accion = useAccion(
+    cambiarInsumoDeOficina,
+    (r) => {
+      const mensaje = `${r.mensaje ?? `${descripcion} salió de tu base.`} Vuelve a sumarlo con «Sumar del catálogo».`
+      window.dispatchEvent(new CustomEvent(EVENTO_SACADO, { detail: mensaje }))
+    },
+    { documento: `insumo-oficina-${id}`, corrige: true },
+  )
   return (
     <div className="contents">
       <Boton

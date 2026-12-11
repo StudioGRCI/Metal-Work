@@ -2,6 +2,7 @@ import 'server-only'
 
 import { fechasCorregidas } from '@/lib/datos/plazos-compras'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { esCategoriaDeOficina } from '@/lib/dominio/insumos-de-oficina'
 import { validacionDeCompra, type ValidacionIngreso } from '@/lib/dominio/logistica'
 import { createClient } from '@/lib/supabase/server'
 import type { Tablas, Vistas } from '@/types/database'
@@ -39,17 +40,17 @@ export type MaterialParaConteo = { id: string; descripcion: string; codigo: stri
 export type ResponsableMaterial = Pick<Tablas<'usuarios'>, 'id' | 'nombres' | 'apellidos' | 'area_id'>
 export type AreaMaterial = Pick<Tablas<'areas'>, 'id' | 'codigo' | 'nombre'>
 
-async function catalogoCompleto(db: Awaited<ReturnType<typeof createClient>>, soloDeOficina = false) {
+async function catalogoCompleto(db: Awaited<ReturnType<typeof createClient>>, soloDeOficina = false, sinOficina = false) {
   const materiales: MaterialParaConteo[]=[]
   let ultimo: string|undefined
   for (;;) {
-    let consulta=db.from('materiales').select('id,descripcion,codigo,unidad:unidades_medida(codigo)')
+    let consulta=db.from('materiales').select('id,descripcion,codigo,unidad:unidades_medida(codigo),categoria:categorias_material(codigo)')
       .eq('activo',true).eq('unidad_pendiente',false).order('id').limit(1000)
     if(soloDeOficina)consulta=consulta.eq('de_oficina',true)
     if(ultimo)consulta=consulta.gt('id',ultimo)
     const {data,error}=await consulta
     if(error)throw new Error(`No se pudo cargar el catálogo de Almacén: ${error.message}`)
-    materiales.push(...(data??[]).map(m=>({id:m.id,descripcion:m.descripcion,codigo:m.codigo,unidad:m.unidad?.codigo??null})))
+    materiales.push(...(data??[]).filter(m=>!sinOficina||!esCategoriaDeOficina(m.categoria?.codigo)).map(m=>({id:m.id,descripcion:m.descripcion,codigo:m.codigo,unidad:m.unidad?.codigo??null})))
     if(!data?.length||data.length<1000)break
     ultimo=data[data.length-1].id
   }
@@ -59,6 +60,15 @@ async function catalogoCompleto(db: Awaited<ReturnType<typeof createClient>>, so
 /** Todo el catálogo activo de Almacén, en orden alfabético. */
 export async function catalogoDeAlmacen(): Promise<MaterialParaConteo[]> {
   return (await catalogoCompleto(await createClient())).data
+}
+
+/**
+ * El catálogo de planta: sin lo que nació en la base de oficina (categoría
+ * ADM_…), para que Logística no compre útiles de oficina entre las planchas
+ * (pedido 24). Lo que Administración sumó del catálogo de Almacén sigue aquí.
+ */
+export async function catalogoDePlanta(): Promise<MaterialParaConteo[]> {
+  return (await catalogoCompleto(await createClient(), false, true)).data
 }
 
 /**

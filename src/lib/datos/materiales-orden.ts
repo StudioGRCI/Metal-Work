@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
-import { catalogosDeMateriales } from '@/lib/datos/materiales'
+import { catalogosDeMateriales, filtroSinInsumosDeOficina } from '@/lib/datos/materiales'
 
 export type MaterialDeOrden = {
   id: string
@@ -93,14 +93,18 @@ export type CatalogoMateriales = {
  */
 export async function catalogoDeMateriales(ordenId: string): Promise<CatalogoMateriales> {
   const supabase = await createClient()
-
-  const [materiales, planos, etapas, areas, catalogos] = await Promise.all([
-    supabase
+  // Los útiles de la oficina no van en el desglose de una OT (pedido 24), y le
+  // quitarían lugar al material del taller dentro de las mil filas.
+  const delTaller = filtroSinInsumosDeOficina().then((sinOficina) => {
+    const consulta = supabase
       .from('materiales')
       .select('id, codigo, descripcion, especificacion_tecnica, unidad:unidades_medida(codigo)')
       .eq('activo', true)
-      .order('descripcion')
-      .limit(1000),
+    return (sinOficina ? consulta.or(sinOficina) : consulta).order('descripcion').limit(1000)
+  })
+
+  const [materiales, planos, etapas, areas, catalogos] = await Promise.all([
+    delTaller,
     supabase
       .from('ot_planos')
       .select('id, numero_plano, nombre')

@@ -507,11 +507,11 @@ export const NAVEGACION = [
         icono: PackageSearch,
         permiso: 'requerimientos.administracion',
         lectura: 'compras.ver',
-        descripcion: 'Tu base de insumos, con sus códigos ADM: lo que pide el RQ de Administración',
+        descripcion: 'La base de insumos de Administración, con sus códigos ADM: lo que pide el RQ de oficina',
         disponible: true,
       },
       {
-        titulo: 'Proveedores de oficina',
+        titulo: 'Proveedores de Administración',
         ruta: '/proveedores?de=oficina',
         icono: BookUser,
         permiso: 'proveedores.oficina',
@@ -1127,7 +1127,12 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         rutas: ['/seguimiento', '/materiales', '/diseno/informe-semanal', '/diseno/dxf'],
       },
       // «Insumos por autorizar» va con Requerimientos, que da ese visto desde el 2026-12-03.
-      { titulo: 'Requerimientos', consulta: true, rutas: ['/requerimientos', '/requerimientos/metrado', '/vehiculos', '/requerimientos/gasto-por-codigo'] },
+      // La base de insumos de oficina de Administración, para consultarla (pedido 24).
+      {
+        titulo: 'Requerimientos',
+        consulta: true,
+        rutas: ['/requerimientos', '/requerimientos/metrado', '/vehiculos', '/requerimientos/gasto-por-codigo', '/requerimientos/insumos-de-oficina'],
+      },
       {
         titulo: 'Almacén',
         consulta: true,

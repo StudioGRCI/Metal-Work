@@ -11,7 +11,8 @@ insert into public.sedes (codigo, nombre) values ('QA411', 'Taller prueba 411') 
 select id as sede_id from public.sedes where codigo = 'QA411' \gset
 select test.crear_usuario('Gema', 'Gerente', 'gerencia411@demo.pe', 'GERENTE', :'sede_id') as gerente_id \gset
 select test.crear_usuario('Alma', 'Almacen', 'almacen411@demo.pe', 'ALMACENERO', :'sede_id') as almacen_id \gset
-select id as categoria_id from public.categorias_material order by 1 limit 1 \gset
+-- Una del taller: las ADM_ son de la base de Administración y las guarda su propio disparador.
+select id as categoria_id from public.categorias_material where codigo not like 'ADM\_%' order by 1 limit 1 \gset
 select id as unidad_id from public.unidades_medida order by 1 limit 1 \gset
 select set_config('prueba.categoria', :'categoria_id', true);
 select set_config('prueba.unidad', :'unidad_id', true);

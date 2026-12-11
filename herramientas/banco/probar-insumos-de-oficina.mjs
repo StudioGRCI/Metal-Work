@@ -1,9 +1,9 @@
 // Prueba con clic real la base de insumos de oficina (observaciones de
 // Administración, entrega 3, pedido 24): con la cuenta de Administración da de
 // alta un insumo nuevo, que la base codifica ADM-<TIPO>-<CAT>-<NNN>; lo saca de
-// la base y lo vuelve a sumar del catálogo; y pide un RQ de Administración con
-// un insumo nuevo, que entra con su código. Después del clic consulta la base.
-// Con la cuenta de Logística comprueba que la pantalla no la abre.
+// la base y lo vuelve a sumar del catálogo. Después del clic consulta la base.
+// Con la cuenta de Logística comprueba que la consulta sin los botones. El RQ
+// de Administración con un insumo nuevo lo prueba probar-dos-requerimientos.mjs.
 //
 //   BANCO_CLAVE=… node herramientas/banco/probar-insumos-de-oficina.mjs
 import { execFileSync } from 'node:child_process'
@@ -58,6 +58,8 @@ await adm.locator(`tr[data-insumo-de-oficina="${codigo}"]`).waitFor({ timeout: 2
 // 2. Sacarlo de la base y volver a sumarlo del catálogo.
 await adm.locator(`tr[data-insumo-de-oficina="${codigo}"] [data-sacar-insumo-de-oficina]`).click()
 await adm.locator(`tr[data-insumo-de-oficina="${codigo}"]`).waitFor({ state: 'detached', timeout: 20000 })
+await adm.locator('p[role="status"]', { hasText: 'salió de tu base' }).waitFor({ timeout: 20000 })
+afirmar(await adm.locator('p[role="status"]', { hasText: 'salió de tu base' }).evaluate((p) => p === document.activeElement), 'sacarlo lo dice arriba y deja ahí el cursor')
 afirmar(sql(`select de_oficina from materiales where codigo = '${codigo}'`) === 'f', 'sacarlo quita la marca y el material sigue en el catálogo')
 await adm.click('[data-sumar-del-catalogo]')
 const sumar = adm.locator('[data-formulario-sumar-insumo]')
@@ -71,7 +73,7 @@ afirmar(sql(`select de_oficina from materiales where codigo = '${codigo}'`) === 
 // 3. Logística no abre la pantalla.
 const log = await entrar('logistica.local@metalwork.test')
 await log.goto(`${BASE}/requerimientos/insumos-de-oficina`, { waitUntil: 'networkidle', timeout: 90000 })
-afirmar(!log.url().includes('/requerimientos/insumos-de-oficina') || (await log.locator('[data-nuevo-insumo-de-oficina]').count()) === 0, 'Logística no da de alta insumos de oficina')
+afirmar(!log.url().includes('/requerimientos/insumos-de-oficina') || (await log.locator('[data-nuevo-insumo-de-oficina]').count()) === 0, 'Logística la consulta sin «Nuevo insumo» (la base le niega el alta)')
 
 await navegador.close()
 console.log(fallas ? `${fallas} fallas` : 'todo bien')

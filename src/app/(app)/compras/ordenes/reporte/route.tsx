@@ -6,7 +6,7 @@ import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte, type ReportePdf } from '@/lib/documentos/reporte-tabla'
 import { generarReporteWord } from '@/lib/documentos/word-reporte'
-import { compraEnFiltros, esCompraDeOficina, filtrosEnPalabras, leerFiltrosDeCompras } from '@/lib/dominio/filtros-de-compras'
+import { compraEnFiltros, esCompraDeOficina, filtrosEnPalabras, leerFiltrosDeCompras, TOPE_DE_LA_LISTA_DE_OC } from '@/lib/dominio/filtros-de-compras'
 import { situacionCompra } from '@/lib/dominio/logistica'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { condicionDePago } from '@/lib/dominio/proveedores'
@@ -55,10 +55,13 @@ export async function GET(request: NextRequest) {
   const apartado = TITULO[filtros.de ?? 'todas']
 
   const logo = leerLogoDocumento()
-  const compras = (await cargarOrdenesCompra())
+  const leidas = await cargarOrdenesCompra()
+  const tope = leidas.length >= TOPE_DE_LA_LISTA_DE_OC
+  const compras = leidas
     .filter((c) => {
       const dia = diaLima(c.creado_en)
-      return dia >= rango.primerDia && dia <= rango.ultimoDia && compraEnFiltros(c, filtros, { fechas: false })
+      // Las fechas de la búsqueda, si las hay, recortan el periodo elegido.
+      return dia >= rango.primerDia && dia <= rango.ultimoDia && compraEnFiltros(c, filtros)
     })
     .sort((a, b) => a.creado_en.localeCompare(b.creado_en))
   // Sin la comparación el reporte sale igual, y lo dice.
@@ -74,8 +77,9 @@ export async function GET(request: NextRequest) {
 
   const detalle = [
     'Emitidas en el periodo',
-    ...filtrosEnPalabras(filtros, { fechas: false }),
+    ...filtrosEnPalabras({ ...filtros, de: null }),
     ...(precios ? [] : ['sin la comparación de precios: no se pudo leer']),
+    ...(tope ? [`solo entre las ${TOPE_DE_LA_LISTA_DE_OC} órdenes más nuevas: las de antes no entran`] : []),
   ]
   const vigentes = compras.filter((c) => c.aprobacion !== 'RECHAZADA' && c.aprobacion !== 'ANULADA')
   const suma = (codigo: string) => vigentes.filter((c) => divisa(c.moneda) === codigo).reduce((t, c) => t + c.total, 0)

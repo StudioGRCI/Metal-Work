@@ -333,6 +333,11 @@ export type MaterialParaRequerimiento = {
   unidad_pendiente: boolean
   /** Es de la base de insumos de oficina: el RQ de Administración ofrece solo estos (pedido 24). */
   de_oficina: boolean
+  /**
+   * Nació en la base de oficina (su categoría es ADM_…): el RQ de planta no lo
+   * ofrece. El de Almacén que Administración sumó a su base sigue en los dos.
+   */
+  solo_oficina: boolean
 }
 
 /**
@@ -345,7 +350,7 @@ async function materialesParaRequerimiento(db: Awaited<ReturnType<typeof createC
   for (;;) {
     let consulta = db
       .from('materiales')
-      .select('id, codigo, descripcion, unidad_pendiente, de_oficina, unidad_medida_id, unidad:unidades_medida(codigo), categoria:categorias_material(nombre)')
+      .select('id, codigo, descripcion, unidad_pendiente, de_oficina, unidad_medida_id, unidad:unidades_medida(codigo), categoria:categorias_material(codigo, nombre)')
       .eq('activo', true)
       .order('id')
       .limit(1000)
@@ -362,6 +367,7 @@ async function materialesParaRequerimiento(db: Awaited<ReturnType<typeof createC
         unidad: m.unidad?.codigo ?? '',
         unidad_pendiente: m.unidad_pendiente,
         de_oficina: m.de_oficina,
+        solo_oficina: esCategoriaDeOficina(m.categoria?.codigo),
       })),
     )
     if (!data?.length || data.length < 1000) break
