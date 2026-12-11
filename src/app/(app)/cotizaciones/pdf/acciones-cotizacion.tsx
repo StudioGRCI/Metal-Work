@@ -924,12 +924,20 @@ export function CargarCodigoYOt({
   const [avisoLectura, setAvisoLectura] = useState('')
   const [numeroOrden, setNumeroOrden] = useState('')
   const [codigo, setCodigo] = useState(sugerido?.codigo ?? '')
+  // El año y el correlativo que seguían al abrir la ventana: no cambian aunque
+  // la página se ponga al día. Con ellos la acción sabe si el código que se
+  // guarda es nuevo y pregunta si otra unidad lo tomó entretanto.
+  const [alAbrir, setAlAbrir] = useState(sugerido ? { anio: sugerido.anio, siguiente: sugerido.siguiente } : null)
+  // Si la acción dijo que el correlativo ya no está libre, el que sigue ahora.
+  const [siguienteNuevo, setSiguienteNuevo] = useState<number | null>(null)
   // Mientras se escribe, el aviso de «no tiene la forma» se calla (a medio escribir nada la tiene).
   const [escribiendoCodigo, setEscribiendoCodigo] = useState(false)
   const [tipo, setTipo] = useState(tipoUnidad ?? '')
+  const siguienteVigente = siguienteNuevo ?? sugerido?.siguiente
+  const sugeridoVigente = sugerido?.codigo && siguienteNuevo ? sugerido.codigo.replace(/\/\d+$/, `/${siguienteNuevo}`) : (sugerido?.codigo ?? null)
   const avisoForma = avisoDeLaFormaDelCodigo(codigo, {
     anio: sugerido?.anio,
-    siguiente: sugerido?.siguiente,
+    siguiente: siguienteVigente,
     tipo,
     escribiendo: escribiendoCodigo,
   })
@@ -951,6 +959,9 @@ export function CargarCodigoYOt({
   const campoUnidad = useRef<HTMLSelectElement>(null)
   const errorNumero = error && /^(Ya hay una OT|El número de la OT)/.test(error) ? error : null
   const errorCodigo = error && /^(Escribe el código interno|El código|PLANTA no es una unidad)/.test(error) ? error : null
+  // «…ya no está libre… El correlativo que sigue es /N.»: la línea del sugerido pasa a ese.
+  const yaNoLibre = errorCodigo ? /ya no está libre.*El correlativo que sigue es \/(\d+)\./.exec(errorCodigo) : null
+  if (yaNoLibre && Number(yaNoLibre[1]) !== siguienteNuevo) setSiguienteNuevo(Number(yaNoLibre[1]))
   /** Pone un código en el campo y deja el cursor ahí: el botón que lo pidió se va. */
   function ponerCodigo(nuevo: string) {
     setCodigo(nuevo)
@@ -990,6 +1001,8 @@ export function CargarCodigoYOt({
     setAvisoLectura('')
     setNumeroOrden('')
     setCodigo(sugerido?.codigo ?? '')
+    setAlAbrir(sugerido ? { anio: sugerido.anio, siguiente: sugerido.siguiente } : null)
+    setSiguienteNuevo(null)
     setTipo(tipoUnidad ?? '')
     setFechaEntrega('')
     setDatosLeidos(null)
@@ -1286,31 +1299,36 @@ export function CargarCodigoYOt({
               />
             </Campo>
             {/* Lo que el sistema sugiere y la forma del código (pedido 9): a la vista, no en la «i». */}
-            {sugerido?.codigo && <input type="hidden" name="codigo_sugerido" value={sugerido.codigo} />}
+            {alAbrir && (
+              <>
+                <input type="hidden" name="anio_al_abrir" value={alAbrir.anio} />
+                <input type="hidden" name="siguiente_al_abrir" value={alAbrir.siguiente} />
+              </>
+            )}
             {(sugerido || sinSugerencia) && (
               <p
                 id={`eo-sugerido-${cotizacionId}`}
                 className="text-xs text-texto-suave"
-                data-codigo-sugerido={sugerido?.codigo ?? ''}
+                data-codigo-sugerido={sugeridoVigente ?? ''}
                 data-de-donde={sugerido?.deDonde ?? 'NO_SE_LEYO'}
               >
                 {!sugerido ? (
                   <>No se pudo armar el código sugerido: escríbelo a mano.</>
-                ) : sugerido.codigo ? (
+                ) : sugeridoVigente ? (
                   <>
-                    Sugerido: <span className="font-mono text-texto slashed-zero">{sugerido.codigo}</span>
+                    Sugerido: <span className="font-mono text-texto slashed-zero">{sugeridoVigente}</span>
                     {sugerido.anterior && (
                       <>
                         {' '}· sale de <span className="font-mono slashed-zero">{sugerido.anterior}</span>
                       </>
                     )}
-                    {codigo.trim().toUpperCase() !== sugerido.codigo && (
+                    {codigo.trim().toUpperCase() !== sugeridoVigente && (
                       <>
                         {' · '}
                         <button
                           type="button"
                           className="inline-flex items-center font-medium text-acento hover:underline pointer-coarse:min-h-11"
-                          onClick={() => ponerCodigo(sugerido.codigo ?? '')}
+                          onClick={() => ponerCodigo(sugeridoVigente)}
                           data-volver-al-sugerido
                         >
                           Volver al sugerido
@@ -1323,7 +1341,7 @@ export function CargarCodigoYOt({
                     La OT anulada de esta cotización tenía el código{' '}
                     <span className="font-mono text-texto slashed-zero">{sugerido.anterior}</span>: si es el mismo vehículo, usa ese;
                     si es otro, el correlativo que sigue en 20{sugerido.anio} es{' '}
-                    <span className="font-mono text-texto slashed-zero">/{sugerido.siguiente}</span>.
+                    <span className="font-mono text-texto slashed-zero">/{siguienteVigente}</span>.
                     {codigo.trim().toUpperCase() !== sugerido.anterior.toUpperCase() && (
                       <>
                         {' '}
@@ -1347,7 +1365,7 @@ export function CargarCodigoYOt({
                         número de la configuración, y{' '}
                       </>
                     ) : null}
-                    el correlativo que sigue en 20{sugerido.anio} es <span className="font-mono text-texto slashed-zero">/{sugerido.siguiente}</span>.
+                    el correlativo que sigue en 20{sugerido.anio} es <span className="font-mono text-texto slashed-zero">/{siguienteVigente}</span>.
                   </>
                 )}
               </p>

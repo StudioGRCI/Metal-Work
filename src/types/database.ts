@@ -17423,6 +17423,17 @@ export type Database = {
           por_pagar_usd: number | null
         }[]
       }
+      codigo_interno_tomado: {
+        Args: {
+          p_codigo: string
+          p_cotizacion: string
+        }
+        Returns: {
+          tomado_por: string | null
+          de_esta_cotizacion: boolean | null
+          siguiente: number | null
+        }[]
+      }
       codigos_internos_sugeridos: {
         Args: {
           p_cotizaciones: string[] | null

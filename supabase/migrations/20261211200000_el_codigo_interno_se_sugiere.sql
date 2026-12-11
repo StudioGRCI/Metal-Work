@@ -121,3 +121,55 @@ comment on function public.codigos_internos_sugeridos(uuid[]) is
 
 revoke all on function public.codigos_internos_sugeridos(uuid[]) from public, anon;
 grant execute on function public.codigos_internos_sugeridos(uuid[]) to authenticated;
+
+-- Al guardar, si el código ya no está libre --------------------------------------
+-- La ventana dice el correlativo que seguía al abrirla. Si lo que se guarda es
+-- de ese año y con ese correlativo o uno mayor —un código nuevo, no el de una
+-- unidad que el cliente ya tiene—, la acción pregunta aquí si otra unidad lo
+-- tomó mientras la ventana estaba abierta: el mismo código (con el mismo
+-- cliente la carga sumaba la OT a la unidad de otro vehículo) o el mismo
+-- correlativo del año con otra carrocería. Contesta quién lo tiene, si es de
+-- esta misma cotización (la cargaron en otra pestaña) y el correlativo que
+-- sigue ahora. Auditoría del 2026-12-11.
+-- Entre esta pregunta y la carga quedan segundos sin candado: dos envíos en el
+-- mismo instante no los ve.
+drop function if exists public.codigo_interno_tomado(text, uuid);
+create function public.codigo_interno_tomado(p_codigo text, p_cotizacion uuid)
+returns table (tomado_por text, de_esta_cotizacion boolean, siguiente integer)
+language plpgsql stable security definer set search_path to 'public' as $$
+declare
+  c_forma constant text := '^([A-Z]{2,4})_(CM|SR)(?:_([NO0])([1-4]))?_0*([0-9]{1,2})_([0-9]{2})[/_]([0-9]{1,6})$';
+  v_codigo text := upper(btrim(coalesce(p_codigo, '')));
+  v_clave text := upper(regexp_replace(v_codigo, '[^A-Za-z0-9]', '', 'g'));
+  m text[] := regexp_match(v_codigo, c_forma);
+  v_anio text := to_char(now() at time zone 'America/Lima', 'YY');
+begin
+  if not (public.es_admin() or public.tiene_permiso('ordenes.crear')) then
+    raise exception 'No tienes permiso para cargar el código y la OT de una cotización.' using errcode = '42501';
+  end if;
+
+  return query
+  with tomada as (
+    select u.id, u.codigo_interno
+      from public.unidades u
+     where v_clave <> ''
+       and (upper(regexp_replace(coalesce(u.codigo_interno, ''), '[^A-Za-z0-9]', '', 'g')) = v_clave
+            or (m is not null
+                and (regexp_match(u.codigo_interno, c_forma))[6] = m[6]
+                and (regexp_match(u.codigo_interno, c_forma))[7]::integer = m[7]::integer))
+     order by u.creado_en desc
+     limit 1
+  )
+  select t.codigo_interno,
+         exists (select 1 from public.ordenes_trabajo o
+                  where o.unidad_id = t.id and o.cotizacion_pdf_id = p_cotizacion and o.estado <> 'ANULADA'),
+         (select coalesce(max((regexp_match(u.codigo_interno, c_forma))[7]::integer), 0) + 1
+            from public.unidades u
+           where u.codigo_interno ~ c_forma and (regexp_match(u.codigo_interno, c_forma))[6] = v_anio)
+    from tomada t;
+end $$;
+
+comment on function public.codigo_interno_tomado(text, uuid) is
+  'Si otra unidad ya tiene el código (o su correlativo del año) que se va a guardar como nuevo, cuál; si es de esta cotización; y el correlativo que sigue. La usa cargarCodigoYOt con el código sugerido. Solo con ordenes.crear (migración 20261211200000).';
+revoke all on function public.codigo_interno_tomado(text, uuid) from public, anon;
+grant execute on function public.codigo_interno_tomado(text, uuid) to authenticated;

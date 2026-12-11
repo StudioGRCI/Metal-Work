@@ -399,36 +399,54 @@ export async function cargarCodigoYOt(
 
   const supabase = await createClient()
 
-  // El código sugerido al abrir la ventana (pedido 9) se vuelve a pedir al
-  // guardarlo tal cual: si mientras la ventana estaba abierta otra unidad tomó
-  // ese correlativo (otra pestaña, otra cuenta), se rechaza y se dice el que
-  // sigue. Sin esto, con el mismo cliente la carga sumaba la OT a la unidad de
-  // otro vehículo, y con otro cliente o carrocería el correlativo salía doble
-  // (auditoría del 2026-12-11). El código escrito a mano sigue como siempre:
+  // Un código nuevo que otra unidad tomó mientras la ventana estaba abierta
+  // (pedido 9; auditoría del 2026-12-11). La ventana dice el año y el
+  // correlativo que seguía al abrirla: lo de ese año con ese correlativo o uno
+  // mayor es un código nuevo, no el de una unidad que el cliente ya tiene. Si
+  // otra unidad lo tiene —el mismo código, o el mismo correlativo con otra
+  // carrocería—, no se carga: con el mismo cliente, la base sumaba la OT a la
+  // unidad de otro vehículo. Lo de antes de ese correlativo sigue como siempre:
   // la base lo suma a la unidad del cliente que ya lo tiene.
-  const sugeridoAlAbrir = datos.get('codigo_sugerido')
   const codigoEscrito = v.codigo_interno.trim().toUpperCase()
-  if (typeof sugeridoAlAbrir === 'string' && sugeridoAlAbrir.trim().toUpperCase() === codigoEscrito) {
-    const correlativo = Number(/\/(\d+)$/.exec(codigoEscrito)?.[1] ?? Number.NaN)
-    const { data: ahora } = await supabase.rpc('codigos_internos_sugeridos', { p_cotizaciones: [v.cotizacion_id] })
-    const fila = ahora?.[0]
-    if (fila && fila.siguiente != null && Number.isFinite(correlativo) && correlativo < Number(fila.siguiente)) {
+  const anioAlAbrir = datos.get('anio_al_abrir')
+  const siguienteAlAbrir = Number(datos.get('siguiente_al_abrir'))
+  const partes = /_([0-9]{2})[/_]([0-9]{1,6})$/.exec(codigoEscrito)
+  if (
+    typeof anioAlAbrir === 'string' &&
+    Number.isInteger(siguienteAlAbrir) &&
+    partes &&
+    partes[1] === anioAlAbrir &&
+    Number(partes[2]) >= siguienteAlAbrir
+  ) {
+    const NO_SE_COMPROBO = 'No se pudo comprobar que el código sigue libre: vuelve a guardar.'
+    const { data: tomado, error: errorTomado } = await supabase.rpc('codigo_interno_tomado', {
+      p_codigo: codigoEscrito,
+      p_cotizacion: v.cotizacion_id,
+    })
+    if (errorTomado) return { ok: false, error: NO_SE_COMPROBO }
+    const fila = tomado?.[0]
+    if (fila?.tomado_por) {
       // La misma carga otra vez (la respuesta se perdió): su OT ya está, y la
       // base contesta como siempre. Solo se rechaza si esta OT no entró.
-      const { data: yaEntro } = await supabase
+      const { data: yaEntro, error: errorYaEntro } = await supabase
         .from('ordenes_trabajo')
         .select('id')
         .eq('id', v.orden_id)
         .eq('cotizacion_pdf_id', v.cotizacion_id)
         .maybeSingle()
+      if (errorYaEntro) return { ok: false, error: NO_SE_COMPROBO }
       if (!yaEntro) {
-        // La ventana se queda abierta y su «Sugerido» pasa al de ahora.
-        revalidatePath('/cotizaciones/pdf')
+        if (fila.de_esta_cotizacion) {
+          return {
+            ok: false,
+            error: `Esta cotización ya tiene su OT con el código ${fila.tomado_por}: la cargaron mientras la ventana estaba abierta. Cierra la ventana.`,
+          }
+        }
+        // Sin revalidar: la ventana sigue abierta con lo escrito, y dice el que sigue.
+        const otroCodigo = fila.tomado_por.toUpperCase() === codigoEscrito ? '' : ` (lo tiene ${fila.tomado_por})`
         return {
           ok: false,
-          error: `El código ${codigoEscrito} lo tomó otra unidad mientras la ventana estaba abierta: ${
-            fila.sugerido ? `el que sigue es ${fila.sugerido}` : `el correlativo que sigue es /${fila.siguiente}`
-          }. Corrígelo y vuelve a guardar.`,
+          error: `El código ${codigoEscrito} ya no está libre${otroCodigo}: otra unidad lo tomó mientras la ventana estaba abierta. El correlativo que sigue es /${fila.siguiente}.`,
         }
       }
     }

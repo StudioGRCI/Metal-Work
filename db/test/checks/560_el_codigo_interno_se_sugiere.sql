@@ -9,7 +9,10 @@
 --   * la que tampoco tiene catálogo útil no da nada;
 --   * la cotización cuya OT se anuló no recibe uno nuevo: se dice el que tenía;
 --   * un correlativo de siete cifras no corre la serie del año;
---   * Diseño, sin `ordenes.crear`, no la recibe; anon no la ejecuta.
+--   * al guardar, `codigo_interno_tomado` dice si el código nuevo ya no está
+--     libre: el mismo código con otros separadores, o el mismo correlativo del
+--     año con otra carrocería; el que sigue está libre;
+--   * Diseño, sin `ordenes.crear`, no recibe ninguna de las dos; anon no las ejecuta.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -82,8 +85,9 @@ end $$;
 
 -- 1. Quién la ejecuta ------------------------------------------------------------
 select test.afirmar(
-  not has_function_privilege('anon', 'public.codigos_internos_sugeridos(uuid[])', 'execute'),
-  'anon no ejecuta codigos_internos_sugeridos');
+  not has_function_privilege('anon', 'public.codigos_internos_sugeridos(uuid[])', 'execute')
+  and not has_function_privilege('anon', 'public.codigo_interno_tomado(text, uuid)', 'execute'),
+  'anon no ejecuta codigos_internos_sugeridos ni codigo_interno_tomado');
 select test.afirmar(
   (select prosecdef and proconfig::text like '%search_path=public%' from pg_proc where proname = 'codigos_internos_sugeridos'),
   'codigos_internos_sugeridos es security definer con search_path fijo');
@@ -125,6 +129,43 @@ select test.afirmar(
   and current_setting('prueba.r')::jsonb ->> 'de_donde' = 'NINGUNO',
   'una carrocería sin siglas ni código anterior no sugiere nada: ' || current_setting('prueba.r'));
 
+-- 4b. Al guardar: si el código nuevo ya no está libre (codigo_interno_tomado) -----
+create function pg_temp.tomado(p_codigo text, p_cot text) returns jsonb language plpgsql as $$
+declare
+  v jsonb;
+  v_cot constant uuid := pg_temp.id(p_cot);
+begin
+  perform test.como_usuario(current_setting('prueba.oficina')::uuid);
+  set local role authenticated;
+  select to_jsonb(t) into v from public.codigo_interno_tomado(p_codigo, v_cot) t;
+  reset role;
+  return v;
+end $$;
+-- El mismo código, escrito con otros separadores: tomado, por la unidad B.
+select set_config('prueba.r', coalesce(pg_temp.tomado(
+  'qax-sr-04-7-' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 2), 'cot_hist')::text, 'null'), true);
+select test.afirmar(
+  current_setting('prueba.r')::jsonb ->> 'tomado_por' like 'QAX_SR_04_7_%'
+  and (current_setting('prueba.r')::jsonb ->> 'de_esta_cotizacion')::boolean = false
+  and (current_setting('prueba.r')::jsonb ->> 'siguiente')::int = current_setting('prueba.max_previo')::int + 5,
+  'el mismo código (con otros separadores) ya no está libre, y se dice el correlativo que sigue: ' || current_setting('prueba.r'));
+-- El mismo correlativo del año con otra carrocería: tomado.
+select set_config('prueba.r', coalesce(pg_temp.tomado(
+  'QAY_CM_N3_1_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 1), 'cot_cat')::text, 'null'), true);
+select test.afirmar(
+  current_setting('prueba.r')::jsonb ->> 'tomado_por' like 'QAX_SR_O4_8_%',
+  'el mismo correlativo del año con otra carrocería tampoco está libre: ' || current_setting('prueba.r'));
+-- El que sigue: libre.
+select test.afirmar(
+  pg_temp.tomado('QAX_SR_O4_7_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 5), 'cot_hist') is null,
+  'el correlativo que sigue está libre');
+-- El de la OT vigente de esta misma cotización: lo dice.
+select set_config('prueba.r', coalesce(pg_temp.tomado(
+  'QAX_SR_O4_8_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 1), 'cot_a')::text, 'null'), true);
+select test.afirmar(
+  (current_setting('prueba.r')::jsonb ->> 'de_esta_cotizacion')::boolean,
+  'si lo tiene la OT de esta misma cotización, lo dice: ' || current_setting('prueba.r'));
+
 -- 5. Diseño, sin ordenes.crear, no la recibe ---------------------------------------
 select set_config('prueba.cot_hist', pg_temp.id('cot_hist')::text, true);
 select test.como_usuario(current_setting('prueba.diseno')::uuid);
@@ -132,6 +173,9 @@ set local role authenticated;
 select test.debe_fallar(
   format('select * from public.codigos_internos_sugeridos(array[%L]::uuid[])', current_setting('prueba.cot_hist')),
   'Diseño no recibe el código sugerido', 'No tienes permiso');
+select test.debe_fallar(
+  format('select * from public.codigo_interno_tomado(%L, %L)', 'X', current_setting('prueba.cot_hist')),
+  'Diseño no pregunta si un código está tomado', 'No tienes permiso');
 reset role;
 
 rollback;

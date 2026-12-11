@@ -14,10 +14,12 @@
  *      calla.
  *   4. La segunda nace vacía y dice que no hay código anterior y el
  *      correlativo que sigue.
- *   5. Mientras la ventana está abierta, otra unidad toma ese correlativo (otra
- *      pestaña): «Guardar» con el sugerido se rechaza junto al campo con el que
- *      sigue, no entra ninguna OT ni queda el PDF suelto, la línea pasa al
- *      sugerido de ahora y «Volver al sugerido» lo pone, con el cursor en el campo.
+ *   5. Mientras la ventana está abierta, otra unidad toma ese código (otra
+ *      pestaña): «Guardar» se rechaza junto al campo con el correlativo que
+ *      sigue, también la segunda vez sin tocar nada; la línea pasa al sugerido
+ *      de ahora y «Volver al sugerido» lo pone, con el cursor en el campo. Si
+ *      ese correlativo lo toma otra carrocería, también se rechaza. No entra
+ *      ninguna OT ni queda el PDF suelto.
  *   6. En el teléfono (390) nada se sale de costado; capturas en 390 y 1440.
  *
  * No carga ninguna OT. Deja las dos cotizaciones como estaban, quita la unidad
@@ -99,12 +101,12 @@ const porRevisar = await consulta(
 if (!conHistoria || porRevisar.length < 2) throw new Error('El banco no tiene una carrocería con código y dos cotizaciones por revisar sin OT: rehazlo con preparar.sh.')
 const [primera, segunda] = porRevisar
 const [{ ahora: inicio }] = await consulta('select clock_timestamp()::text as ahora')
-const unidadDeOtraPestana = (await consulta('select gen_random_uuid() as id'))[0].id
+const [{ a: unidadDeOtraPestana, b: unidadDeOtraCarroceria }] = await consulta('select gen_random_uuid() as a, gen_random_uuid() as b')
 
 async function dejarComoEstaban() {
   await base.query('begin')
   await base.query('set local session_replication_role = replica')
-  await consulta('delete from public.unidades where id = $1', [unidadDeOtraPestana])
+  await consulta('delete from public.unidades where id = any($1::uuid[])', [[unidadDeOtraPestana, unidadDeOtraCarroceria]])
   // Los avisos que dejó la aprobación de esta corrida.
   await consulta(`delete from public.notificaciones where creado_en >= $1::timestamptz and origen_id = any($2::uuid[])`, [
     inicio,
@@ -256,12 +258,37 @@ try {
   await campo.fill(deLaPrimera.sugerido)
   const otAntes = Number((await consulta('select count(*) from public.ordenes_trabajo'))[0].count)
   await pagina.getByRole('button', { name: 'Guardar código y OT' }).click()
-  const rechazo = pagina.locator('[role="alert"]', { hasText: 'lo tomó otra unidad' })
-  await rechazo.waitFor({ timeout: 30000 })
-  const textoRechazo = await rechazo.innerText()
+  const guardar = pagina.getByRole('button', { name: 'Guardar código y OT' })
+  /** Espera el rechazo de «ya no está libre» que menciona `texto`. */
+  async function rechazoCon(texto) {
+    const r = pagina.locator('[role="alert"]', { hasText: texto })
+    await r.waitFor({ timeout: 30000 })
+    return r.innerText()
+  }
+  let textoRechazo = await rechazoCon('ya no está libre')
   const siguienteAhora = deLaPrimera.sugerido.replace(/\/(\d+)$/, (_, n) => `/${Number(n) + 1}`)
-  comprobar(textoRechazo.includes(`el que sigue es ${siguienteAhora}`), `«Guardar» con el sugerido tomado se rechaza: ${textoRechazo}`)
+  comprobar(textoRechazo.includes(`El correlativo que sigue es /${deLaPrimera.siguiente + 1}`), `«Guardar» con el código tomado se rechaza: ${textoRechazo}`)
   comprobar((await campo.getAttribute('aria-invalid')) === 'true', 'el rechazo va junto al campo del código')
+  await pagina.locator('[data-codigo-sugerido]', { hasText: siguienteAhora }).waitFor({ timeout: 15000 })
+  comprobar(true, `la línea pasa al sugerido de ahora (${siguienteAhora})`)
+  // Otra vez, sin tocar nada: sigue sin entrar.
+  await pagina.waitForTimeout(500)
+  await guardar.click()
+  await pagina.waitForTimeout(3000)
+  textoRechazo = await rechazoCon('ya no está libre')
+  comprobar(Number((await consulta('select count(*) from public.ordenes_trabajo'))[0].count) === otAntes, `el segundo «Guardar» sin tocar nada tampoco entra: ${textoRechazo}`)
+  await pagina.locator('[data-volver-al-sugerido]').click()
+  comprobar((await campo.inputValue()) === siguienteAhora, `«Volver al sugerido» pone ${await campo.inputValue()}`)
+  comprobar(await campo.evaluate((e) => e === document.activeElement), 'y el cursor queda en el campo del código')
+  // Otra carrocería toma ese correlativo del año.
+  const deOtraCarroceria = `QAP_CM_N3_1_${deLaPrimera.anio}/${deLaPrimera.siguiente + 1}`
+  await base.query('begin')
+  await base.query('set local session_replication_role = replica')
+  await consulta('insert into public.unidades (id, cliente_id, codigo_interno) values ($1, $2, $3)', [unidadDeOtraCarroceria, primera.cliente_id, deOtraCarroceria])
+  await base.query('commit')
+  await guardar.click()
+  textoRechazo = await rechazoCon(`lo tiene ${deOtraCarroceria}`)
+  comprobar(textoRechazo.includes(`/${deLaPrimera.siguiente + 2}`), `el mismo correlativo con otra carrocería también se rechaza: ${textoRechazo}`)
   const otDespues = Number((await consulta('select count(*) from public.ordenes_trabajo'))[0].count)
   comprobar(otDespues === otAntes, `no entró ninguna OT (${otAntes} → ${otDespues})`)
   await pagina.waitForTimeout(1500)
@@ -271,18 +298,13 @@ try {
     [inicio],
   )
   comprobar(sueltos.length === 0, `no quedó el PDF suelto (${sueltos.map((x) => x.name).join(', ')})`)
-  await pagina.locator('[data-codigo-sugerido]', { hasText: siguienteAhora }).waitFor({ timeout: 15000 })
-  comprobar(true, `la línea pasa al sugerido de ahora (${siguienteAhora})`)
-  await pagina.locator('[data-volver-al-sugerido]').click()
-  comprobar((await campo.inputValue()) === siguienteAhora, `«Volver al sugerido» pone ${await campo.inputValue()}`)
-  comprobar(await campo.evaluate((e) => e === document.activeElement), 'y el cursor queda en el campo del código')
   await pagina.screenshot({ path: join(CAPTURAS, 'codigo-tomado-1440.png') })
   await pagina.keyboard.press('Escape')
   comprobar(oficina.errores.length === 0, `sin errores de consola en el monitor (${oficina.errores.join(' | ')})`)
   await oficina.contexto.close()
   await base.query('begin')
   await base.query('set local session_replication_role = replica')
-  await consulta('delete from public.unidades where id = $1', [unidadDeOtraPestana])
+  await consulta('delete from public.unidades where id = any($1::uuid[])', [[unidadDeOtraPestana, unidadDeOtraCarroceria]])
   await base.query('commit')
 
   // 6. En el teléfono.
