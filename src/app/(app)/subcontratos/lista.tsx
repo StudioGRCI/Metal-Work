@@ -17,6 +17,7 @@ import {
   type SubcontratoListado,
 } from '@/lib/datos/subcontratos'
 import { llaveParecido } from '@/lib/dominio/codigos-internos'
+import { PERMISOS_DE_LA_LISTA } from '@/lib/dominio/subcontratos'
 import {
   DIAS_VENCE_PRONTO,
   ESTADO_SUBCONTRATO,
@@ -37,12 +38,10 @@ import { fecha, hoyLima, moneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { AvanceReportado } from './avance-reportado'
+import { DescargarEstadoDeCuenta } from './estado-de-cuenta'
 import { AvisoDelPase, FormularioSubcontratista, NuevoSubcontrato, PasarDeOficina } from './formularios'
 
 export type ParamsSubcontratos = { vista?: string; codigo?: string; estado?: string; tipo?: string }
-
-/** Quién entra a la lista: quien lleva alguno de los dos tipos, o lo consulta (Tesorería, Gerencia, Contabilidad). */
-export const PERMISOS_DE_LA_LISTA = ['subcontratos.gestionar', 'subcontratos.mano_obra', 'subcontratos.ver', 'subcontratos.pagar']
 
 /**
  * La lista de subcontratos de un tipo, o de los dos. Los subcontratos de mano
@@ -200,7 +199,15 @@ export async function ListaDeSubcontratos({
             : 'Los trabajos que se le encargan a una persona de fuera, por código interno de la unidad y para Maestranza, Producción o Acabados, cuyo supervisor los ve sin montos y reporta su avance. '
         }Contra cada uno se suben sus recibos por honorarios; Tesorería los paga y adjunta el voucher. Lo pagado se cuenta en bruto (el neto que deposita Tesorería más la retención), y el saldo es lo pactado menos eso. «Vencen pronto» trae los vigentes cuyo fin pactado cae en los próximos ${DIAS_VENCE_PRONTO} días, o ya pasó sin que el supervisor anotara que terminaron.`}
         migas={[...migas, { titulo }]}
-        acciones={gestiona ? <NuevoSubcontrato subcontratistas={subcontratistas} codigos={codigos} tipo={tipo} /> : undefined}
+        acciones={
+          tipo !== 'OTRO' || gestiona ? (
+            <div className="flex flex-wrap gap-2">
+              {/* En «Todos» también: Tesorería y Gerencia entran ahí, y el Excel es solo de la mano de obra. */}
+              {tipo !== 'OTRO' && <DescargarEstadoDeCuenta hoy={hoy} />}
+              {gestiona && <NuevoSubcontrato subcontratistas={subcontratistas} codigos={codigos} tipo={tipo} />}
+            </div>
+          ) : undefined
+        }
       />
       {pestanaTipo}
       {pestanas}

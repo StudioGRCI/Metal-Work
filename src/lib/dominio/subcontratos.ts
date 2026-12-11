@@ -206,3 +206,11 @@ export function rutaDelTipoSubcontrato(tipo: TipoSubcontrato): string {
 export function rutaDelSubcontratoParaQuien(tipo: TipoSubcontrato, llevaManoObra: boolean): string {
   return tipo === 'MANO_OBRA' && llevaManoObra ? '/rrhh/subcontratos' : '/subcontratos'
 }
+
+/**
+ * Quién entra a la lista de subcontratos y a su estado de cuenta: quien lleva
+ * alguno de los dos tipos, o lo consulta (Tesorería, Gerencia, Contabilidad).
+ * Aquí y no en la pantalla, para que la ruta del Excel no importe un módulo con
+ * componentes de cliente.
+ */
+export const PERMISOS_DE_LA_LISTA = ['subcontratos.gestionar', 'subcontratos.mano_obra', 'subcontratos.ver', 'subcontratos.pagar']

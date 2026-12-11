@@ -18708,6 +18708,29 @@ export type Database = {
         }
         Returns: boolean
       }
+      estado_de_cuenta_contratistas: {
+        Args: {
+          p_corte: string | null
+        }
+        Returns: {
+          subcontrato_id: string | null
+          numero: string | null
+          subcontratista_id: string | null
+          subcontratista: string | null
+          codigo_interno: string | null
+          ot: string | null
+          cliente: string | null
+          descripcion: string | null
+          moneda: string | null
+          monto: number | null
+          estado: string | null
+          avance_antes: number | null
+          avance_corte: number | null
+          ultimo_reporte: string | null
+          pagado_antes: number | null
+          pagado_semana: number | null
+        }[]
+      }
       estado_del_plazo: {
         Args: {
           p_fin_programada: string | null
