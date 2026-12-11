@@ -82,7 +82,8 @@ export function resumenCuenta(c: { banco: string; moneda: string; numero_cuenta:
  */
 export function esCuentaDeDetracciones(banco: string): boolean {
   // «Nación» como palabra suelta: «Banco Internacional del Perú» (Interbank) no es.
-  return /(^|[^\p{L}])naci[oó]n(?![\p{L}])/iu.test(banco)
+  // Como `\m…\M` de Postgres: letras, dígitos y «_» cuentan como parte de la palabra.
+  return /(^|[^\p{L}\p{N}_])naci[oó]n(?![\p{L}\p{N}_])/iu.test(banco)
 }
 
 /**

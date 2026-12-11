@@ -133,11 +133,15 @@ function Servicio({
   // La factura y el contrato de la OS, con las cuentas del proveedor: lo que se mira para pagar.
   const documentos = s.documentos.map((d) => ({ clave: d.id, etiqueta: etiquetaDocumentoServicio(d), url: d.url }))
   const comprobante = s.documentos.some((d) => d.tipo === 'FACTURA' || d.tipo === 'BOLETA' || d.tipo === 'RECIBO')
-  const sinCuentas = verCuentas ? 'El proveedor no tiene cuentas activas para el pago en Proveedores (la del Banco de la Nación es solo para la detracción): pídeselas a Logística.' : null
   // La detracción va a su cuenta del Banco de la Nación: al elegirla, solo esa.
   const cuentasDetraccion = s.cuentas.filter((c) => esCuentaDeDetracciones(c.banco))
   // Al proveedor se le paga a sus otras cuentas: la del Banco de la Nación es solo para la detracción.
   const cuentasDelPago = s.cuentas.filter((c) => !esCuentaDeDetracciones(c.banco))
+  const sinCuentas = verCuentas
+    ? cuentasDetraccion.length > 0
+      ? 'El proveedor no tiene cuentas activas para el pago en Proveedores (la del Banco de la Nación es solo para la detracción): pídeselas a Logística.'
+      : 'El proveedor no tiene cuentas activas en Proveedores: pídeselas a Logística.'
+    : null
   const sinCuentaDetraccion = verCuentas ? 'El proveedor no tiene su cuenta del Banco de la Nación en Proveedores: pídesela a Logística.' : null
   return (
     <article className="rounded-[var(--radius-base)] border border-borde p-3" data-servicio={s.numero ?? undefined}>
