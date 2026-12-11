@@ -398,6 +398,42 @@ export async function cargarCodigoYOt(
   }
 
   const supabase = await createClient()
+
+  // El código sugerido al abrir la ventana (pedido 9) se vuelve a pedir al
+  // guardarlo tal cual: si mientras la ventana estaba abierta otra unidad tomó
+  // ese correlativo (otra pestaña, otra cuenta), se rechaza y se dice el que
+  // sigue. Sin esto, con el mismo cliente la carga sumaba la OT a la unidad de
+  // otro vehículo, y con otro cliente o carrocería el correlativo salía doble
+  // (auditoría del 2026-12-11). El código escrito a mano sigue como siempre:
+  // la base lo suma a la unidad del cliente que ya lo tiene.
+  const sugeridoAlAbrir = datos.get('codigo_sugerido')
+  const codigoEscrito = v.codigo_interno.trim().toUpperCase()
+  if (typeof sugeridoAlAbrir === 'string' && sugeridoAlAbrir.trim().toUpperCase() === codigoEscrito) {
+    const correlativo = Number(/\/(\d+)$/.exec(codigoEscrito)?.[1] ?? Number.NaN)
+    const { data: ahora } = await supabase.rpc('codigos_internos_sugeridos', { p_cotizaciones: [v.cotizacion_id] })
+    const fila = ahora?.[0]
+    if (fila && fila.siguiente != null && Number.isFinite(correlativo) && correlativo < Number(fila.siguiente)) {
+      // La misma carga otra vez (la respuesta se perdió): su OT ya está, y la
+      // base contesta como siempre. Solo se rechaza si esta OT no entró.
+      const { data: yaEntro } = await supabase
+        .from('ordenes_trabajo')
+        .select('id')
+        .eq('id', v.orden_id)
+        .eq('cotizacion_pdf_id', v.cotizacion_id)
+        .maybeSingle()
+      if (!yaEntro) {
+        // La ventana se queda abierta y su «Sugerido» pasa al de ahora.
+        revalidatePath('/cotizaciones/pdf')
+        return {
+          ok: false,
+          error: `El código ${codigoEscrito} lo tomó otra unidad mientras la ventana estaba abierta: ${
+            fila.sugerido ? `el que sigue es ${fila.sugerido}` : `el correlativo que sigue es /${fila.siguiente}`
+          }. Corrígelo y vuelve a guardar.`,
+        }
+      }
+    }
+  }
+
   const unidad = typeof v.unidad === 'number' ? v.unidad : undefined
   const argumentos = {
     p_cotizacion: v.cotizacion_id,

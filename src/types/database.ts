@@ -17434,6 +17434,7 @@ export type Database = {
           anio: string | null
           siguiente: number | null
           de_donde: string | null
+          anterior: string | null
         }[]
       }
       codigos_pausados_de_mi_area: {

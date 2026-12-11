@@ -259,7 +259,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
         })
       : null,
     // A quien carga la OT: el código interno sugerido (pedido 9). Si no se lee,
-    // la ventana pide el código a mano, como antes.
+    // la ventana lo dice y pide el código a mano, como antes.
     cargaOt
       ? codigosSugeridos(visibles.flatMap((c) => (c.id && sinCodigo(c) ? [c.id] : []))).catch((e: unknown) => {
           console.error('Cotización: no se pudo armar el código interno sugerido.', e)
@@ -757,6 +757,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                             numero={c.numero ?? 'cotización'}
                             tipoUnidad={c.tipo_unidad}
                             sugerido={sugeridos?.get(c.id) ?? null}
+                            sinSugerencia={sugeridos === null}
                             unidad={{
                               cual: siguiente,
                               de: unidades,

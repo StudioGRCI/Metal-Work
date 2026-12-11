@@ -14,14 +14,17 @@
  *      calla.
  *   4. La segunda nace vacía y dice que no hay código anterior y el
  *      correlativo que sigue.
- *   5. En el teléfono (390) nada se sale de costado; capturas en 390 y 1440.
+ *   5. Mientras la ventana está abierta, otra unidad toma ese correlativo (otra
+ *      pestaña): «Guardar» con el sugerido se rechaza junto al campo con el que
+ *      sigue, no entra ninguna OT ni queda el PDF suelto, la línea pasa al
+ *      sugerido de ahora y «Volver al sugerido» lo pone, con el cursor en el campo.
+ *   6. En el teléfono (390) nada se sale de costado; capturas en 390 y 1440.
  *
- * No carga la OT: la carga valida el código como siempre
- * (`cargar_codigo_y_ot_de_cotizacion`, sin cambios). Deja las dos cotizaciones
- * como estaban.
+ * No carga ninguna OT. Deja las dos cotizaciones como estaban, quita la unidad
+ * que puso y los avisos que la aprobación dejó.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import pg from 'pg'
@@ -83,7 +86,7 @@ const [conHistoria] = await consulta(
     order by u.creado_en desc limit 1`,
 )
 const porRevisar = await consulta(
-  `select c.id, c.numero, c.estado, c.tipo_carroceria_id, c.revisado_por, c.revisado_en, c.version, c.actualizado_en, c.observacion
+  `select c.id, c.numero, c.estado, c.tipo_carroceria_id, c.revisado_por, c.revisado_en::text, c.version, c.actualizado_en::text, c.observacion, c.cliente_id
      from public.cotizaciones_pdf c
      join public.tipos_carroceria tc on tc.id = c.tipo_carroceria_id
     where c.estado = 'POR_REVISAR' and c.archivada_en is null and coalesce(c.cantidad_unidades, 1) = 1
@@ -95,14 +98,22 @@ const porRevisar = await consulta(
 )
 if (!conHistoria || porRevisar.length < 2) throw new Error('El banco no tiene una carrocería con código y dos cotizaciones por revisar sin OT: rehazlo con preparar.sh.')
 const [primera, segunda] = porRevisar
+const [{ ahora: inicio }] = await consulta('select clock_timestamp()::text as ahora')
+const unidadDeOtraPestana = (await consulta('select gen_random_uuid() as id'))[0].id
 
 async function dejarComoEstaban() {
   await base.query('begin')
   await base.query('set local session_replication_role = replica')
+  await consulta('delete from public.unidades where id = $1', [unidadDeOtraPestana])
+  // Los avisos que dejó la aprobación de esta corrida.
+  await consulta(`delete from public.notificaciones where creado_en >= $1::timestamptz and origen_id = any($2::uuid[])`, [
+    inicio,
+    porRevisar.map((c) => c.id),
+  ])
   for (const c of porRevisar) {
     await consulta(
-      `update public.cotizaciones_pdf set estado = $2, tipo_carroceria_id = $3, revisado_por = $4, revisado_en = $5,
-              version = $6, actualizado_en = $7, observacion = $8 where id = $1`,
+      `update public.cotizaciones_pdf set estado = $2, tipo_carroceria_id = $3, revisado_por = $4, revisado_en = $5::timestamptz,
+              version = $6, actualizado_en = $7::timestamptz, observacion = $8 where id = $1`,
       [c.id, c.estado, c.tipo_carroceria_id, c.revisado_por, c.revisado_en, c.version, c.actualizado_en, c.observacion],
     )
   }
@@ -195,8 +206,20 @@ try {
   comprobar((await forma.getAttribute('role')) === 'status', 'el aviso de forma es una región que se anuncia')
   await pagina.locator('[data-volver-al-sugerido]').click()
   comprobar((await campo.inputValue()) === deLaPrimera.sugerido && (await forma.innerText()).trim() === '', '«Volver al sugerido» lo repone y el aviso se calla')
-  await campo.fill('PLA_CM_1_26/67')
-  comprobar((await forma.innerText()).trim() === '', 'un código de la casa sin categoría (PLA_CM_1_26/67) no avisa')
+  comprobar(await campo.evaluate((e) => e === document.activeElement), 'el cursor sigue en el campo tras «Volver al sugerido»')
+  const deDonde = await linea.innerText()
+  comprobar(deDonde.includes(`sale de ${conHistoria.codigo_interno}`), `la línea dice de qué código sale: «${deDonde}»`)
+  await campo.fill('PL')
+  comprobar((await forma.innerText()).trim() === '', 'a medio escribir («PL») no avisa nada')
+  await campo.fill(deLaPrimera.sugerido.replace(/\/\d+$/, '/9999'))
+  comprobar((await forma.innerText()).includes('se saltan números'), `un correlativo de más avisa: ${await forma.innerText()}`)
+  await campo.fill(deLaPrimera.sugerido.replace('_SR_', '_CM_'))
+  await pagina.locator('#eo-tipo').selectOption('SEMIRREMOLQUE')
+  comprobar((await forma.innerText()).includes('CM (carrocería montada)'), `CM con tipo semirremolque avisa: ${await forma.innerText()}`)
+  await pagina.locator('#eo-tipo').selectOption('CARROCERIA_MONTADA')
+  await campo.fill('PLA_CM_1_26/30')
+  await campo.blur()
+  comprobar((await forma.innerText()).trim() === '', 'un código de la casa sin categoría (PLA_CM_1_26/30) no avisa')
   await pagina.keyboard.press('Escape')
 
   // Al volver a abrir, nace otra vez con el sugerido.
@@ -213,10 +236,56 @@ try {
     `y dice «${texto}»`,
   )
   await pagina.screenshot({ path: join(CAPTURAS, 'codigo-sin-anterior-1440.png') })
+  await pagina.keyboard.press('Escape')
+
+  // 5. Otra pestaña toma el correlativo mientras la ventana está abierta.
+  campo = await abrirVentana(pagina, primera)
+  await base.query('begin')
+  await base.query('set local session_replication_role = replica')
+  await consulta('insert into public.unidades (id, cliente_id, codigo_interno) values ($1, $2, $3)', [
+    unidadDeOtraPestana,
+    primera.cliente_id,
+    deLaPrimera.sugerido,
+  ])
+  await base.query('commit')
+  const pdf = join(CAPTURAS, 'OT-PRUEBA-CODIGO.pdf')
+  writeFileSync(pdf, '%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n')
+  await pagina.locator(`#aprobar-pdf-${primera.id}`).setInputFiles(pdf)
+  await pagina.locator('#eo-numero').fill('99460')
+  await pagina.locator('#eo-tipo').selectOption('SEMIRREMOLQUE')
+  await campo.fill(deLaPrimera.sugerido)
+  const otAntes = Number((await consulta('select count(*) from public.ordenes_trabajo'))[0].count)
+  await pagina.getByRole('button', { name: 'Guardar código y OT' }).click()
+  const rechazo = pagina.locator('[role="alert"]', { hasText: 'lo tomó otra unidad' })
+  await rechazo.waitFor({ timeout: 30000 })
+  const textoRechazo = await rechazo.innerText()
+  const siguienteAhora = deLaPrimera.sugerido.replace(/\/(\d+)$/, (_, n) => `/${Number(n) + 1}`)
+  comprobar(textoRechazo.includes(`el que sigue es ${siguienteAhora}`), `«Guardar» con el sugerido tomado se rechaza: ${textoRechazo}`)
+  comprobar((await campo.getAttribute('aria-invalid')) === 'true', 'el rechazo va junto al campo del código')
+  const otDespues = Number((await consulta('select count(*) from public.ordenes_trabajo'))[0].count)
+  comprobar(otDespues === otAntes, `no entró ninguna OT (${otAntes} → ${otDespues})`)
+  await pagina.waitForTimeout(1500)
+  const sueltos = await consulta(
+    `select name from storage.objects where bucket_id = 'adjuntos-ot' and created_at >= $1::timestamptz
+        and not exists (select 1 from public.ot_adjuntos a where a.ruta_storage = name)`,
+    [inicio],
+  )
+  comprobar(sueltos.length === 0, `no quedó el PDF suelto (${sueltos.map((x) => x.name).join(', ')})`)
+  await pagina.locator('[data-codigo-sugerido]', { hasText: siguienteAhora }).waitFor({ timeout: 15000 })
+  comprobar(true, `la línea pasa al sugerido de ahora (${siguienteAhora})`)
+  await pagina.locator('[data-volver-al-sugerido]').click()
+  comprobar((await campo.inputValue()) === siguienteAhora, `«Volver al sugerido» pone ${await campo.inputValue()}`)
+  comprobar(await campo.evaluate((e) => e === document.activeElement), 'y el cursor queda en el campo del código')
+  await pagina.screenshot({ path: join(CAPTURAS, 'codigo-tomado-1440.png') })
+  await pagina.keyboard.press('Escape')
   comprobar(oficina.errores.length === 0, `sin errores de consola en el monitor (${oficina.errores.join(' | ')})`)
   await oficina.contexto.close()
+  await base.query('begin')
+  await base.query('set local session_replication_role = replica')
+  await consulta('delete from public.unidades where id = $1', [unidadDeOtraPestana])
+  await base.query('commit')
 
-  // 5. En el teléfono.
+  // 6. En el teléfono.
   const celular = await entrar('administracion.local@metalwork.test', CELULAR)
   campo = await abrirVentana(celular.pagina, primera)
   comprobar((await campo.inputValue()) === deLaPrimera.sugerido, 'en el teléfono también nace con el sugerido')

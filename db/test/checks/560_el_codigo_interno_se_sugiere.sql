@@ -7,6 +7,8 @@
 --     contando también el código viejo escrito con guion bajo;
 --   * la carrocería sin código anterior da solo el comienzo, del catálogo;
 --   * la que tampoco tiene catálogo útil no da nada;
+--   * la cotización cuya OT se anuló no recibe uno nuevo: se dice el que tenía;
+--   * un correlativo de siete cifras no corre la serie del año;
 --   * Diseño, sin `ordenes.crear`, no la recibe; anon no la ejecuta.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
@@ -20,7 +22,7 @@ select set_config('prueba.diseno', :'diseno_id', true);
 select set_config('prueba.anio', to_char(now() at time zone 'America/Lima', 'YY'), true);
 -- El correlativo que ya hay este año, para que la prueba valga con los datos que tenga la base.
 -- La forma es la de la función: lo que no calza con ella no cuenta para el correlativo.
-select set_config('prueba.forma', '^([A-Z]{2,4})_(CM|SR)(?:_([NO0])([1-4]))?_0*([0-9]{1,2})_([0-9]{2})[/_]([0-9]+)$', true);
+select set_config('prueba.forma', '^([A-Z]{2,4})_(CM|SR)(?:_([NO0])([1-4]))?_0*([0-9]{1,2})_([0-9]{2})[/_]([0-9]{1,6})$', true);
 select set_config('prueba.max_previo', coalesce((
   select max((regexp_match(codigo_interno, current_setting('prueba.forma')))[7]::int)
     from public.unidades
@@ -31,7 +33,8 @@ set local session_replication_role = replica;
 create temp table q560 (clave text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 insert into q560 (clave) values ('cliente'), ('tc_hist'), ('tc_cat'), ('tc_nada'),
   ('cot_a'), ('cot_b'), ('cot_c'), ('cot_d'), ('cot_hist'), ('cot_cat'), ('cot_nada'),
-  ('u_a'), ('u_b'), ('u_c'), ('u_d'), ('ot_a'), ('ot_b'), ('ot_c'), ('ot_d');
+  ('u_a'), ('u_b'), ('u_c'), ('u_d'), ('ot_a'), ('ot_b'), ('ot_c'), ('ot_d'),
+  ('cot_anul'), ('u_anul'), ('ot_anul'), ('u_larga');
 create function pg_temp.id(p text) returns uuid language sql as $$ select id from q560 where clave = p $$;
 
 insert into public.clientes (id, tipo_documento, numero_documento, razon_social)
@@ -43,7 +46,7 @@ insert into public.tipos_carroceria (id, codigo, nombre, tipo_unidad, categoria_
 insert into public.cotizaciones_pdf (id, numero, cliente_id, tipo_carroceria_id, nombre_archivo, ruta_storage)
 select pg_temp.id(c), '9' || row_number() over () || '60-2099', pg_temp.id('cliente'), pg_temp.id(tc), 'qa.pdf', 'cot/' || pg_temp.id(c) || '/qa.pdf'
   from (values ('cot_a', 'tc_hist'), ('cot_b', 'tc_hist'), ('cot_c', 'tc_hist'), ('cot_d', 'tc_cat'),
-               ('cot_hist', 'tc_hist'), ('cot_cat', 'tc_cat'), ('cot_nada', 'tc_nada')) v(c, tc);
+               ('cot_hist', 'tc_hist'), ('cot_cat', 'tc_cat'), ('cot_nada', 'tc_nada'), ('cot_anul', 'tc_hist')) v(c, tc);
 -- A, la más vieja; B, la última válida, con la categoría escrita con cero; C, más nueva pero de una OT
 -- anulada. D es de QAY, con OT anulada y el correlativo con guion bajo: cuenta para el correlativo, no
 -- como código anterior de QAY.
@@ -51,12 +54,17 @@ insert into public.unidades (id, cliente_id, codigo_interno, creado_en) values
   (pg_temp.id('u_a'), pg_temp.id('cliente'), 'QAX_SR_O4_8_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 1), now() - interval '3 days'),
   (pg_temp.id('u_b'), pg_temp.id('cliente'), 'QAX_SR_04_7_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 2), now() - interval '2 days'),
   (pg_temp.id('u_c'), pg_temp.id('cliente'), 'QAX_SR_O4_5_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 3), now() - interval '1 day'),
-  (pg_temp.id('u_d'), pg_temp.id('cliente'), 'QAZ_CM_N2_1_' || current_setting('prueba.anio') || '_' || (current_setting('prueba.max_previo')::int + 4), now() - interval '4 days');
+  (pg_temp.id('u_d'), pg_temp.id('cliente'), 'QAZ_CM_N2_1_' || current_setting('prueba.anio') || '_' || (current_setting('prueba.max_previo')::int + 4), now() - interval '4 days'),
+  -- La de la OT anulada de cot_anul, de otro año para no mover el correlativo de este.
+  (pg_temp.id('u_anul'), pg_temp.id('cliente'), 'QAX_SR_O4_9_' || lpad(((current_setting('prueba.anio')::int + 99) % 100)::text, 2, '0') || '/7', now() - interval '5 days'),
+  -- Un correlativo escrito con ceros de más: siete cifras, no cuenta.
+  (pg_temp.id('u_larga'), pg_temp.id('cliente'), 'QAW_SR_O4_1_' || current_setting('prueba.anio') || '/9999999', now() - interval '6 days');
 insert into public.ordenes_trabajo (id, numero, cliente_id, sede_id, tipo_trabajo, prioridad, descripcion, estado, fecha_registro, motivo_anulacion, cotizacion_pdf_id, unidad_id)
 select pg_temp.id(o), n, pg_temp.id('cliente'), :'sede_id', 'FABRICACION', 'NORMAL', 'Orden QA 560', e::public.estado_ot, current_date,
        case when e = 'ANULADA' then 'Prueba 560' end, pg_temp.id(c), pg_temp.id(u)
   from (values ('ot_a', '9561-2099', 'APROBADA', 'cot_a', 'u_a'), ('ot_b', '9562-2099', 'APROBADA', 'cot_b', 'u_b'),
-               ('ot_c', '9563-2099', 'ANULADA', 'cot_c', 'u_c'), ('ot_d', '9564-2099', 'ANULADA', 'cot_d', 'u_d')) v(o, n, e, c, u);
+               ('ot_c', '9563-2099', 'ANULADA', 'cot_c', 'u_c'), ('ot_d', '9564-2099', 'ANULADA', 'cot_d', 'u_d'),
+               ('ot_anul', '9565-2099', 'ANULADA', 'cot_anul', 'u_anul')) v(o, n, e, c, u);
 set local session_replication_role = origin;
 
 -- Lo que la cuenta recibe para la cotización.
@@ -86,7 +94,18 @@ select test.afirmar(
   current_setting('prueba.r')::jsonb ->> 'sugerido'
     = 'QAX_SR_O4_7_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 5),
   'Administración recibe la base de la última OT válida, con O4 y el correlativo que sigue (contando el de guion bajo): ' || current_setting('prueba.r'));
-select test.afirmar(current_setting('prueba.r')::jsonb ->> 'de_donde' = 'ANTERIOR', 'la sugerencia con historia dice ANTERIOR');
+select test.afirmar(
+  current_setting('prueba.r')::jsonb ->> 'de_donde' = 'ANTERIOR'
+  and current_setting('prueba.r')::jsonb ->> 'anterior' = 'QAX_SR_04_7_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 2),
+  'la sugerencia con historia dice ANTERIOR y de qué código sale, y el de siete cifras no corrió la serie');
+
+-- 2b. La cotización cuya OT se anuló: no recibe uno nuevo, se dice el que tenía.
+select set_config('prueba.r', pg_temp.sugerencia('oficina', 'cot_anul')::text, true);
+select test.afirmar(
+  current_setting('prueba.r')::jsonb ->> 'sugerido' is null
+  and current_setting('prueba.r')::jsonb ->> 'de_donde' = 'SU_OT_ANULADA'
+  and current_setting('prueba.r')::jsonb ->> 'anterior' like 'QAX_SR_O4_9_%/7',
+  'la cotización con su OT anulada no recibe un código nuevo y dice el que tenía: ' || current_setting('prueba.r'));
 
 -- 3. Solo catálogo: el comienzo, sin inventar el número de la configuración --------
 -- (la OT de D es de QAY pero está anulada: no cuenta como código anterior).
