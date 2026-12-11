@@ -1,15 +1,17 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, FileText } from 'lucide-react'
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { conceptosGastoGeneral, gastosGeneralesDelMes, oficinaDelMes, repartoDelMes } from '@/lib/datos/gastos-generales'
-import { cantidad, fechaHora, hoyLima, mesLargo, moneda, porcentaje } from '@/lib/format'
+import { conceptosGastoGeneral, gastosGeneralesDelMes, gastosPagadosEntre, oficinaDelMes, repartoDelMes } from '@/lib/datos/gastos-generales'
+import { rangoDelPeriodo } from '@/lib/dominio/periodo'
+import { cantidad, fecha, fechaHora, hoyLima, mesLargo, moneda, porcentaje } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
-import { AnularGastoGeneral, NuevoGastoGeneral } from './formularios'
+import { AnularGastoDelMes, NuevoGastoDelMes } from './formularios'
 
 export const metadata = { title: 'Gastos del mes' }
 
@@ -26,31 +28,63 @@ function otroMes(mes: string, delta: number) {
 
 const nombreDe = (u: { nombres: string; apellidos: string } | null) => (u ? `${u.nombres} ${u.apellidos}`.trim() : null)
 
+/** Lo de cada moneda por separado, sin mezclarlas; sin nada, cero soles. */
+function sumaPorMoneda(filas: { monto: number; moneda: string }[]) {
+  const total = new Map<'PEN' | 'USD', number>()
+  for (const f of filas) {
+    if (f.moneda !== 'PEN' && f.moneda !== 'USD') continue
+    total.set(f.moneda, Math.round(((total.get(f.moneda) ?? 0) + Number(f.monto)) * 100) / 100)
+  }
+  return total.size === 0 ? [{ moneda: 'PEN' as const, monto: 0 }] : (['PEN', 'USD'] as const).flatMap((m) => (total.has(m) ? [{ moneda: m, monto: total.get(m) ?? 0 }] : []))
+}
+
 /**
- * Lo que Administración paga cada mes y no es de una OT: los servicios del
- * local (luz, agua, internet…) y los gastos de operación (depreciación de
- * maquinaria y equipos). Desde la migración 20261020110000 cada uno se reparte
- * por horas entre las unidades que trabajaron ese mes, y el sueldo de la oficina
- * entra igual sin que nadie lo escriba (DKS lo eligió el 2026-10-20). Los ya
- * registrados con tasa o en partes iguales se siguen repartiendo así.
+ * Lo que se paga cada mes y no es de una OT: los servicios del local (luz,
+ * agua, internet…) y los gastos de operación (depreciación de maquinaria y
+ * equipos). Desde la migración 20261212130000 lo registra Tesorería, cada pago
+ * con su día y su comprobante, y Administración lo consulta con lo que se va
+ * gastando en el año, el mes, la semana y el día, y su reporte (observaciones
+ * de Administración, pedido 15). Cada gasto se reparte por horas entre las
+ * unidades que trabajaron ese mes, y el sueldo de la oficina entra igual sin
+ * que nadie lo escriba (DKS lo eligió el 2026-10-20).
  *
- * Escribe `costos.gastos_generales` (Administración); lee también `costos.ver`,
- * igual que la política `ver_gastos_generales_mes`.
+ * Escribe `tesoreria.gastos_del_mes` (Tesorería); leen también
+ * `costos.gastos_generales` y `costos.ver`, igual que la política
+ * `ver_gastos_generales_mes`.
  */
 export default async function PaginaGastosGenerales({ searchParams }: PageProps<'/costos/gastos-generales'>) {
-  const perfil = await exigirPermiso(['costos.gastos_generales', 'costos.ver'])
+  const perfil = await exigirPermiso(['tesoreria.gastos_del_mes', 'costos.gastos_generales', 'costos.ver'])
   const params = await searchParams
   const pedido = typeof params.mes === 'string' ? params.mes : ''
-  const mes = MES.test(pedido) ? pedido : hoyLima().slice(0, 7)
-  const puedeRegistrar = puede(perfil, 'costos.gastos_generales')
+  const hoy = hoyLima()
+  const mes = MES.test(pedido) ? pedido : hoy.slice(0, 7)
+  const puedeRegistrar = puede(perfil, 'tesoreria.gastos_del_mes')
+  // Entre qué unidades se reparte es del costeo: lo ven Administración y quien ve los costos, no Tesorería, que paga.
+  const veReparto = puede(perfil, ['costos.gastos_generales', 'costos.ver'])
   // El total de la oficina lo ve quien ve los costos: el de cada código ya lo lleva dentro.
   const veOficina = puede(perfil, ['costos.gastos_generales', 'codigos_internos.ver', 'costos.ver'])
   const veCodigos = puede(perfil, 'codigos_internos.ver')
 
-  const [conceptos, gastos, reparto, oficina] = await Promise.all([
-    conceptosGastoGeneral(), gastosGeneralesDelMes(`${mes}-01`), repartoDelMes(`${mes}-01`),
+  // Lo que se va gastando, por el día del pago: en el año, el mes, la semana (lunes a domingo) y hoy.
+  const anio = rangoDelPeriodo('anio', hoy, hoy)
+  const tramos = (['anio', 'mes', 'semana', 'dia'] as const).map((p) => rangoDelPeriodo(p, hoy, hoy))
+
+  const [conceptos, gastos, reparto, oficina, delAnio] = await Promise.all([
+    conceptosGastoGeneral(), gastosGeneralesDelMes(`${mes}-01`), veReparto ? repartoDelMes(`${mes}-01`) : Promise.resolve([]),
     veOficina ? oficinaDelMes(`${mes}-01`) : Promise.resolve({ monto: 0, sinPago: 0 }),
+    gastosPagadosEntre(anio.primerDia, anio.ultimoDia, { conLosDeAntes: true }),
   ])
+  const NOMBRE_DEL_TRAMO = { anio: `En ${hoy.slice(0, 4)}`, mes: `En ${mesLargo(`${hoy.slice(0, 7)}-01`)}`, semana: 'Esta semana', dia: 'Hoy' } as const
+  const loGastado = tramos.map((r) => ({
+    clave: r.periodo,
+    titulo: NOMBRE_DEL_TRAMO[r.periodo],
+    detalle: r.periodo === 'semana' ? r.etiqueta.replace('Semana del ', 'Del ') : r.periodo === 'dia' ? fecha(hoy) : null,
+    // Los de antes, sin día de pago, cuentan en su año y en su mes; en la semana y el día no se sabe.
+    sumas: sumaPorMoneda(delAnio.filter((g) => {
+      const dia = g.fecha_pago ?? (r.periodo === 'anio' || r.periodo === 'mes' ? g.periodo : null)
+      return dia !== null && dia >= r.primerDia && dia <= r.ultimoDia
+    })),
+  }))
   const horasDelMes = reparto.reduce((n, r) => n + r.horas, 0)
   // Sin horas en el mes, lo registrado todavía no llega a ninguna unidad: se dice arriba, no solo en la ayuda.
   const esperan = reparto.length === 0 && gastos.some((g) => g.estado === 'ACTIVO')
@@ -92,12 +126,14 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
     <>
       <EncabezadoPagina
         titulo="Gastos del mes"
-        ayuda="Servicios del local y gastos de operación que paga Administración. Cada uno se reparte por horas entre las unidades que trabajaron ese mes: cada una carga la parte de sus horas en el reporte diario o en el tareo de RR. HH. El sueldo de la oficina entra igual, solo, con lo que RR. HH. registra como pagado a cada persona de la oficina, menos las horas que esa persona ya cargó a algún código."
+        ayuda="Servicios del local y gastos de operación. Los registra Tesorería al pagarlos, cada uno con su comprobante; Administración y Gerencia los consultan. Cada gasto entra al mes del día en que se pagó y se reparte por horas entre las unidades que trabajaron ese mes: cada una carga la parte de sus horas en el reporte diario o en el tareo de RR. HH. El sueldo de la oficina entra igual, solo, con lo que RR. HH. registra como pagado a cada persona de la oficina, menos las horas que esa persona ya cargó a algún código."
         acciones={puedeRegistrar && (
-          <NuevoGastoGeneral mes={mes}
+          <NuevoGastoDelMes hoy={hoy}
             conceptos={conceptos.map((c) => ({ codigo: c.codigo, nombre: c.nombre, grupo: c.grupo }))} />
         )}
       />
+
+      <LoGastado tramos={loGastado} />
 
       <nav aria-label="Mes" className="mb-5 flex items-center gap-2">
         <Link href={`/costos/gastos-generales?mes=${otroMes(mes, -1)}`} aria-label="Mes anterior"
@@ -128,7 +164,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
         </dl>
       )}
 
-      {esperan && (
+      {veReparto && esperan && (
         <p className="mb-5 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-gastos-esperan>
           Estos gastos todavía no cargan a ninguna unidad: nadie tiene horas en {mesLargo(`${mes}-01`)}. Se reparten solos en cuanto alguien las reporte.
         </p>
@@ -144,6 +180,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
             <tr>
               <TH>Concepto</TH>
               <TH className="hidden md:table-cell">Detalle</TH>
+              <TH className="hidden sm:table-cell">Comprobante</TH>
               {conRepartoViejo && <TH>Reparto</TH>}
               <TH className="text-right">Importe</TH>
               <TH className="hidden lg:table-cell">Registro</TH>
@@ -153,11 +190,11 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
           <tbody>
             {gastos.length === 0 ? (
               <SinDatos
-                colSpan={(puedeRegistrar ? 6 : 5) - (conRepartoViejo ? 0 : 1)}
+                colSpan={(puedeRegistrar ? 7 : 6) - (conRepartoViejo ? 0 : 1)}
                 titulo="Ningún gasto registrado en este mes"
                 descripcion={puedeRegistrar
-                  ? 'Registra la luz, el agua, el internet y la depreciación del mes con «Registrar gasto».'
-                  : 'Administración registra aquí los servicios del local y los gastos de operación.'}
+                  ? 'Registra cada pago de luz, agua o internet con su comprobante, y la depreciación del mes, con «Registrar gasto».'
+                  : 'Tesorería registra aquí cada pago de los servicios del local y de la operación, con su comprobante.'}
               />
             ) : gastos.map((g) => {
               const concepto = porCodigo.get(g.concepto)
@@ -169,6 +206,8 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                     <span className={`block text-sm font-medium ${anulado ? 'text-texto-suave line-through' : 'text-texto'}`}>{concepto?.nombre ?? g.concepto}</span>
                     <span className="block text-xs text-texto-suave">{GRUPO[concepto?.grupo ?? ''] ?? ''}</span>
                     <span className="block text-xs text-texto-suave md:hidden">{g.descripcion}</span>
+                    {g.fecha_pago && <span className="tabular block text-xs text-texto-suave">Pagado el {fecha(g.fecha_pago)}</span>}
+                    <span className="block sm:hidden"><Comprobante g={g} /></span>
                   </TD>
                   <TD className="hidden max-w-72 md:table-cell">
                     <span className="line-clamp-2 text-sm">{g.descripcion}</span>
@@ -178,6 +217,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                       </span>
                     )}
                   </TD>
+                  <TD className="hidden sm:table-cell"><Comprobante g={g} /></TD>
                   {conRepartoViejo && (
                     <TD>
                       {g.reparto === 'TASA'
@@ -197,7 +237,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                   </TD>
                   {puedeRegistrar && (
                     <TD className="text-right">
-                      {!anulado && <AnularGastoGeneral id={g.id} nombre={concepto?.nombre ?? 'el gasto'} />}
+                      {!anulado && <AnularGastoDelMes id={g.id} nombre={concepto?.nombre ?? 'el gasto'} />}
                     </TD>
                   )}
                 </TR>
@@ -207,6 +247,8 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
         </Tabla>
       </Tarjeta>
 
+
+      {veReparto && (
       <Tarjeta className="mt-5 overflow-hidden" data-reparto-del-mes>
         <TarjetaCabecera
           titulo="Cómo se reparte"
@@ -258,6 +300,56 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
           </tbody>
         </Tabla>
       </Tarjeta>
+      )}
+
+      {/* El reporte de lo pagado por año, mes, semana o día (pedido 15 de Administración). */}
+      <div className="mt-5">
+        <ReportePorPeriodo
+          ruta="/costos/gastos-generales/reporte"
+          hoy={hoy}
+          que="los gastos pagados, con su comprobante,"
+          filtros={{}}
+          detalle="sin los anulados"
+        />
+      </div>
     </>
+  )
+}
+
+/** El enlace al comprobante del pago, o por qué no lo hay. */
+function Comprobante({ g }: { g: { url: string | null; faltaArchivo: boolean; comprobante_ruta: string | null; comprobante_nombre: string | null; concepto: string } }) {
+  if (g.url) {
+    return (
+      <a href={g.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 max-w-48 items-center gap-1 text-xs font-medium text-acento hover:underline sm:min-h-0" data-comprobante-gasto>
+        <FileText aria-hidden className="size-3.5 shrink-0" />
+        <span className="truncate">{g.comprobante_nombre ?? 'Comprobante'}</span>
+      </a>
+    )
+  }
+  if (g.comprobante_ruta) {
+    return <span className="text-xs text-aviso">{g.faltaArchivo ? 'El archivo no está.' : 'No se pudo abrir: recarga la pantalla.'}</span>
+  }
+  return <span className="text-xs text-texto-suave">{g.concepto.startsWith('DEPRECIACION_') ? 'No es un pago' : 'Sin comprobante'}</span>
+}
+
+/** Cuánto se va gastando: en el año, el mes, la semana (lunes a domingo) y hoy, por el día del pago. */
+function LoGastado({ tramos }: { tramos: { clave: string; titulo: string; detalle: string | null; sumas: { moneda: 'PEN' | 'USD'; monto: number }[] }[] }) {
+  return (
+    <section aria-labelledby="lo-gastado" className="mb-5" data-lo-gastado>
+      <h2 id="lo-gastado" className="mb-2 text-sm font-semibold text-texto">Cuánto se va gastando</h2>
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tramos.map((t) => (
+          <div key={t.clave} className="rounded-[var(--radius-base)] border border-borde bg-superficie px-3 py-2" data-tramo={t.clave}>
+            <dt className="text-xs text-texto-suave first-letter:uppercase">{t.titulo}</dt>
+            {t.detalle && <dd className="tabular text-xs text-texto-suave">{t.detalle}</dd>}
+            {t.sumas.map((s, i) => (
+              <dd key={s.moneda} className={i === 0 ? 'tabular mt-1 text-lg font-semibold text-texto' : 'tabular text-sm font-medium text-texto'}>
+                {`${i > 0 ? '+ ' : ''}${moneda(s.monto, s.moneda)}`}
+              </dd>
+            ))}
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }

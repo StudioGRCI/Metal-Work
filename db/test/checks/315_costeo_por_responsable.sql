@@ -167,8 +167,10 @@ begin
     (gen_random_uuid(), current_setting('prueba.periodo')::date, 'AGUA', 'Recibo de agua', 300, 'PEN', 'PARTES_IGUALES', null),
     (gen_random_uuid(), current_setting('prueba.periodo')::date, 'DEPRECIACION_MAQUINARIA', 'Depreciación del mes', 5000, 'PEN', 'TASA', 2),
     (v_anulado, current_setting('prueba.periodo')::date, 'CELULARES', 'Recibo duplicado', 999, 'PEN', 'TASA', 10);
-  set local role authenticated;
+  -- Se anula como dueño: desde la 20261212130000 lo anula Tesorería con
+  -- `anular_gasto_del_mes` (check 562), y este check solo necesita uno anulado.
   perform public.anular_gasto_general(v_anulado, 'Recibo cargado dos veces');
+  set local role authenticated;
   select area_id into v_area from public.usuarios where id = auth.uid();
   insert into public.ot_gastos_areas(id, orden_id, area_id, tipo, descripcion, fecha, monto, moneda, comprobante_ruta, comprobante_nombre, estado, registrado_por)
   values (v_tramite, current_setting('prueba.orden')::uuid, v_area, 'TRAMITE', 'Tarjeta de propiedad y placas de prueba', current_date, 250, 'PEN',

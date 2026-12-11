@@ -33,6 +33,7 @@ import { SeguimientoDeLaCompra } from '../seguimiento'
 import { VerTodas } from '../ver-todas'
 
 import { AvanceServicio, CorregirServicio } from './controles'
+import { ControlDocumentalDeServicio } from './control-documental'
 import { AdjuntarDocumentoServicio, ListaDocumentosServicio } from './documentos-servicio'
 import { NuevaOrdenServicio } from './formulario'
 
@@ -205,6 +206,7 @@ function FilaServicio({
       <TD>
         <p className="tabular font-semibold whitespace-nowrap text-texto">{s.numero}</p>
         <p className="text-xs text-texto">{s.proveedor}</p>
+        <CuentaDelProveedor servicio={s} />
         <p className="mt-1 text-xs text-texto-suave">{s.descripcion}</p>
         <p className="text-xs text-texto-suave">
           {[
@@ -219,6 +221,14 @@ function FilaServicio({
         {s.motivo_anulacion && <p className="mt-1 text-xs text-peligro">Anulada: {s.motivo_anulacion}</p>}
         {s.observacion_conformidad && <p className="mt-1 text-xs text-texto-suave">Conformidad: {s.observacion_conformidad}</p>}
         <ListaDocumentosServicio documentos={s.documentos} anula={adjunta && vigente} enOtraMoneda={s.moneda !== 'PEN'} />
+        {/* Lo que pide el control documental de Administración (pedido 17), plegado,
+            junto a los documentos: una sola vez, en el teléfono y en el monitor, porque
+            «No aplica» envía y no se pinta dos veces. */}
+        {vigente && (
+          <div className="mt-1">
+            <ControlDocumentalDeServicio ordenServicioId={s.id} numero={s.numero} control={s.control} marca={adjunta} />
+          </div>
+        )}
         <p className="mt-1 text-xs text-texto-suave xl:hidden">
           <span className="tabular font-medium text-texto" data-codigo>
             {s.codigo_interno ?? 'Sin código interno'}
@@ -339,5 +349,30 @@ function EnQueVa({
         femenino
       />
     </>
+  )
+}
+
+/**
+ * La cuenta del proveedor, que la OS necesita para pagarse (observaciones de
+ * Administración, pedido 16): quien lee las cuentas ve el banco y el número;
+ * los demás, si la tiene. Sin cuenta, Gerencia no la puede aprobar
+ * (`trg_os_aprobada_con_cuenta`), y se dice a la vista.
+ */
+function CuentaDelProveedor({ servicio: s }: { servicio: OrdenServicioListada }) {
+  if (s.cuenta) {
+    return (
+      <p className="tabular text-xs text-texto-suave" data-cuenta-proveedor>
+        {s.cuenta.banco} · {s.cuenta.moneda === 'USD' ? 'dólares' : 'soles'} · {s.cuenta.numero}
+      </p>
+    )
+  }
+  if (s.control?.tiene_cuenta) return <p className="text-xs text-texto-suave" data-cuenta-proveedor>Con cuenta bancaria registrada</p>
+  if (!s.control) return null
+  return (
+    <p className="text-xs text-aviso" data-sin-cuenta-proveedor>
+      {s.aprobacion === 'POR_APROBAR'
+        ? 'Sin cuenta bancaria: Gerencia no puede aprobarla hasta que Logística la registre en el padrón de proveedores.'
+        : 'Sin cuenta bancaria en el padrón de proveedores.'}
+    </p>
   )
 }

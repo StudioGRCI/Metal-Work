@@ -66,6 +66,9 @@ export const TIPO_DOCUMENTO_SERVICIO: Record<string, string> = {
   BOLETA: 'Boleta',
   RECIBO: 'Recibo',
   CONTRATO: 'Contrato',
+  // El control documental de la OS (pedido 17, migración 20261212140000).
+  GUIA: 'Guía de remisión',
+  INFORME: 'Informe del servicio',
   OTRO: 'Otro documento',
 }
 

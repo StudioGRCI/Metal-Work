@@ -21,6 +21,11 @@ begin
   insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
   values ('20600000340', 'Proveedor de prueba 348', 'Av. Argentina 348, Lima', '999 348 348')
   returning id::text into v;
+  -- Sin cuenta bancaria la OS no se aprueba (20261212140000): el proveedor de prueba lleva la suya.
+  insert into public.proveedor_cuentas (proveedor_id, banco, numero_cuenta, titular)
+  select p.id, 'BCP', '1910000348', p.razon_social from public.proveedores p
+   where upper(p.razon_social) like 'PROVEEDOR DE PRUEBA 348%'
+     and not exists (select 1 from public.proveedor_cuentas c where c.proveedor_id = p.id and c.activo);
   perform set_config('prueba.proveedor', v, true);
   perform set_config('prueba.os1', gen_random_uuid()::text, true);
   perform set_config('prueba.os2', gen_random_uuid()::text, true);

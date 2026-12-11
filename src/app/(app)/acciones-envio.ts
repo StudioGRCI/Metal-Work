@@ -206,6 +206,8 @@ async function queQuedo(supabase: Cliente, clave: ClaveDelEnvio, id: string, yo:
       if (data.tipo === 'BOLETA') return { por: data.subido_por, lo: dicho('La boleta', 'Las boletas', 'otra', detalle) }
       if (data.tipo === 'RECIBO') return { por: data.subido_por, lo: dicho('El recibo', 'Los recibos', 'otro', detalle) }
       if (data.tipo === 'CONTRATO') return { por: data.subido_por, lo: dicho('El contrato', 'Los contratos', 'otro', detalle) }
+      if (data.tipo === 'GUIA') return { por: data.subido_por, lo: dicho('La guía de remisión', 'Las guías de remisión', 'otra', detalle) }
+      if (data.tipo === 'INFORME') return { por: data.subido_por, lo: dicho('El informe del servicio', 'Los informes del servicio', 'otro', detalle) }
       return { por: data.subido_por, lo: dicho('El documento', 'Los documentos', 'otro', detalle) }
     }
     case 'factura_venta': {
@@ -394,6 +396,10 @@ async function queQuedo(supabase: Cliente, clave: ClaveDelEnvio, id: string, yo:
             ? dicho('La fecha corregida', 'Las fechas corregidas', 'otra', [de, data.fecha_nueva ? `al ${fecha(data.fecha_nueva)}` : null].filter(Boolean).join(' ') || null)
             : dicho('El motivo del atraso', 'Los motivos del atraso', 'otro', de),
       }
+    }
+    case 'gasto_del_mes': {
+      const { data } = await supabase.from('gastos_generales_mes').select('monto, moneda, fecha_pago, registrado_por').eq('id', id).maybeSingle()
+      return data && { por: data.registrado_por, lo: dicho('El gasto', 'Los gastos', 'otro', importe(data.monto, data.moneda, data.fecha_pago)) }
     }
     case 'cuenta_caja': {
       const { data } = await supabase.from('cajas').select('nombre, creado_por').eq('id', id).maybeSingle()

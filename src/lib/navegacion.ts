@@ -662,7 +662,8 @@ export const NAVEGACION = [
         disponible: true,
       },
       { titulo: 'Adquisiciones', ruta: '/adquisiciones', icono: Receipt, permiso: 'adquisiciones.ver', descripcion: 'Cada OC y OS de su RQ a su pago, con sus documentos; y cada factura con sus OC', disponible: true },
-      { titulo: 'Gastos del mes', ruta: '/costos/gastos-generales', icono: Wallet, permiso: ['costos.gastos_generales', 'costos.ver'], descripcion: 'Servicios del local y gastos de operación', disponible: true },
+      // Los registra Tesorería con el comprobante de cada pago; Administración y quien ve los costos los consultan (20261212130000).
+      { titulo: 'Gastos del mes', ruta: '/costos/gastos-generales', icono: Wallet, permiso: ['tesoreria.gastos_del_mes', 'costos.gastos_generales', 'costos.ver'], descripcion: 'Servicios del local y gastos de operación, con el comprobante de cada pago', disponible: true },
       // Lo que cada área gasta para trabajar y no carga a ninguna unidad (plan del
       // gasto operativo, entrega 2, migración 20261127190000): Gerencia y
       // Administración todas las áreas; el supervisor y Mantenimiento, la suya.
@@ -1166,6 +1167,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           '/tesoreria/por-pagar',
           '/tesoreria/pagos-de-servicio',
           '/tesoreria/recibos-por-honorarios',
+          // Los pagos del local y de la operación, con su comprobante (pedido 15 de Administración).
+          '/costos/gastos-generales',
           '/planilla-diaria',
         ],
       },
