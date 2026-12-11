@@ -9,17 +9,22 @@
 -- de pago de detracción (si aplica)».
 --
 --   1. Gerencia no aprueba una OS cuyo proveedor no tiene una cuenta bancaria
---      activa en el padrón: Tesorería no tendría adónde pagarle. Va en un
+--      activa en el padrón: Tesorería no tendría adónde pagarle. Administración
+--      pasa a leer las cuentas de los proveedores (`proveedores.ver_cuentas`). Va en un
 --      disparador propio sobre la aprobación (sin tocar `aprobar_orden_servicio`).
 --      En producción la única OS ya está aprobada y su proveedor tiene cuenta.
---   2. La OS acepta dos documentos más: la guía de remisión y el informe del
---      servicio del proveedor.
+--   2. La OS acepta tres documentos más: la conformidad firmada por el
+--      ingeniero supervisor, la guía de remisión y el informe del servicio del
+--      proveedor. La conformidad es un documento, no el paso «Conforme» que marca
+--      Logística: lo que Administración controla es que el acta esté.
 --   3. Lo que «si aplica» no aplica se marca así, con quién y cuándo
 --      (`documentos_servicio_no_aplican`); se puede desmarcar.
 --   4. `control_documental_de_servicios` dice, por cada OS que quien pregunta
 --      ve, en qué va cada documento: la OS aprobada, la conformidad del
 --      supervisor, el comprobante, la guía, el informe y el voucher de la
---      detracción (si la OS está afecta).
+--      detracción (si la OS está afecta). Los documentos los mira una función
+--      `security definer`: quien ve la OS sin leer sus documentos (Almacén,
+--      Costos, Supervisión General) recibiría «Falta» por lo que sí está.
 -- Idempotente. Sin borrados.
 -- =============================================================================
 
@@ -59,10 +64,16 @@ $$;
 revoke all on function public.proveedor_tiene_cuenta(uuid) from public, anon;
 grant execute on function public.proveedor_tiene_cuenta(uuid) to authenticated;
 
--- 2. La guía y el informe del servicio ------------------------------------------------
+-- Administración ve la cuenta de cada proveedor: la pidió para revisar la OS
+-- («visualizar … con la cuenta del proveedor», pedido 16). Solo la lee.
+insert into public.roles_permisos (rol_id, permiso_codigo)
+select r.id, 'proveedores.ver_cuentas' from public.roles r where r.codigo = 'ADMINISTRACION'
+on conflict do nothing;
+
+-- 2. La conformidad, la guía y el informe del servicio ------------------------------------------------
 alter table public.documentos_orden_servicio drop constraint if exists ck_documento_servicio_valores;
 alter table public.documentos_orden_servicio add constraint ck_documento_servicio_valores check (
-  tipo in ('FACTURA', 'BOLETA', 'RECIBO', 'CONTRATO', 'GUIA', 'INFORME', 'OTRO')
+  tipo in ('FACTURA', 'BOLETA', 'RECIBO', 'CONTRATO', 'CONFORMIDAD', 'GUIA', 'INFORME', 'OTRO')
   and ((tipo in ('FACTURA', 'BOLETA', 'RECIBO')) = (numero is not null))
   and char_length(btrim(nombre_archivo)) between 1 and 200
   and mime_type in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')
@@ -77,7 +88,7 @@ declare
 begin
   select md5(replace(p.prosrc, E'\r', '')) into v_md5
     from pg_proc p where p.oid = 'public.adjuntar_documento_servicio(uuid, uuid, text, text, text, text, date)'::regprocedure;
-  if v_md5 not in ('9df77046ea0f9d17e88d815fbe2c037c', '2b69abdc3fcc26c82fca157f99f014e3') then
+  if v_md5 not in ('9df77046ea0f9d17e88d815fbe2c037c', '06683fe65482ffe954aca21bc03ad130') then
     raise exception 'adjuntar_documento_servicio en esta base no es la que conoce el repositorio (md5 %): revísala antes de reemplazarla.', v_md5;
   end if;
 end $$;
@@ -112,7 +123,8 @@ begin
     raise exception 'Este documento ya quedó adjuntado la primera vez que lo enviaste: recarga la pantalla para ver cómo quedó.' using errcode = 'check_violation';
   end if;
   v_que := case p_tipo when 'FACTURA' then 'factura' when 'BOLETA' then 'boleta' when 'RECIBO' then 'recibo'
-                       when 'CONTRATO' then 'contrato' when 'GUIA' then 'guía de remisión'
+                       when 'CONTRATO' then 'contrato' when 'CONFORMIDAD' then 'conformidad del supervisor'
+                       when 'GUIA' then 'guía de remisión'
                        when 'INFORME' then 'informe del servicio' when 'OTRO' then 'documento' end;
   if v_que is null then raise exception 'Elige qué documento es.' using errcode = 'check_violation'; end if;
   select * into v_os from public.ordenes_servicio where id = p_orden_servicio;
@@ -241,9 +253,48 @@ revoke all on function public.documento_de_servicio_no_aplica(uuid, text, boolea
 grant execute on function public.documento_de_servicio_no_aplica(uuid, text, boolean) to authenticated;
 
 -- 4. El control documental de cada OS -------------------------------------------------
+-- Quien pregunta, ¿ve las órdenes de servicio? La misma condición que la política
+-- `ver_ordenes_servicio`: no depende de la fila.
+create or replace function public.ve_ordenes_de_servicio()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select public.es_admin() or public.tiene_permiso('compras.ver') or public.tiene_permiso('compras.crear')
+      or public.tiene_permiso('compras.detraccion') or public.tiene_permiso('tesoreria.ver_documentos')
+      or public.tiene_permiso('costos.ver') or public.es_aprobador_compras();
+$$;
+revoke all on function public.ve_ordenes_de_servicio() from public, anon;
+grant execute on function public.ve_ordenes_de_servicio() to authenticated;
+
+-- En qué va un documento de la OS: TIENE, NO_APLICA o FALTA. Mira los documentos
+-- por encima del RLS, porque quien ve la OS no siempre lee sus archivos; solo
+-- contesta a quien ve las OS. `COMPROBANTE` es la factura, la boleta o el recibo.
+create or replace function public.documento_de_la_os(p_orden_servicio uuid, p_documento text)
+returns text
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select case
+           when not public.ve_ordenes_de_servicio() then null
+           when exists (select 1 from public.documentos_orden_servicio d
+                         where d.orden_servicio_id = p_orden_servicio and d.anulado_en is null
+                           and (d.tipo = p_documento
+                                or (p_documento = 'COMPROBANTE' and d.tipo in ('FACTURA', 'BOLETA', 'RECIBO')))) then 'TIENE'
+           when exists (select 1 from public.documentos_servicio_no_aplican n
+                         where n.orden_servicio_id = p_orden_servicio and n.documento = p_documento and n.no_aplica) then 'NO_APLICA'
+           else 'FALTA'
+         end;
+$$;
+revoke all on function public.documento_de_la_os(uuid, text) from public, anon;
+grant execute on function public.documento_de_la_os(uuid, text) to authenticated;
+
 -- Si la OS tiene el voucher de su detracción (un pago a la cuenta de detracciones,
--- con su archivo, sin anular). Lo llama solo `control_documental_de_servicios`
--- para las OS que quien pregunta ve.
+-- con su archivo, sin anular). Solo contesta a quien ve las OS.
 create or replace function public.servicio_con_voucher_de_detraccion(p_orden_servicio uuid)
 returns boolean
 language sql
@@ -251,15 +302,16 @@ stable
 security definer
 set search_path to 'public'
 as $$
-  select exists (select 1 from public.pagos_orden_servicio p
+  select public.ve_ordenes_de_servicio()
+     and exists (select 1 from public.pagos_orden_servicio p
                   where p.orden_servicio_id = p_orden_servicio and p.destino = 'DETRACCION'
                     and p.anulado_en is null and p.archivo_ruta is not null);
 $$;
 revoke all on function public.servicio_con_voucher_de_detraccion(uuid) from public, anon;
 grant execute on function public.servicio_con_voucher_de_detraccion(uuid) to authenticated;
 
--- Cada punto: TIENE, FALTA o NO_APLICA. Corre con los permisos de quien pregunta:
--- solo responde por las OS que ve.
+-- Cada punto: TIENE, FALTA o NO_APLICA. Las OS salen con los permisos de quien
+-- pregunta (solo las que ve); sus documentos, con `documento_de_la_os`.
 create or replace function public.control_documental_de_servicios(p_ids uuid[])
 returns table (
   orden_servicio_id uuid,
@@ -278,20 +330,10 @@ as $$
   select s.id,
          public.proveedor_tiene_cuenta(s.proveedor_id),
          case when s.aprobacion = 'APROBADA' then 'TIENE' else 'FALTA' end,
-         case when s.conformidad_en is not null then 'TIENE' else 'FALTA' end,
-         case when exists (select 1 from public.documentos_orden_servicio d
-                            where d.orden_servicio_id = s.id and d.anulado_en is null and d.tipo in ('FACTURA', 'BOLETA', 'RECIBO'))
-              then 'TIENE' else 'FALTA' end,
-         case when exists (select 1 from public.documentos_orden_servicio d
-                            where d.orden_servicio_id = s.id and d.anulado_en is null and d.tipo = 'GUIA') then 'TIENE'
-              when exists (select 1 from public.documentos_servicio_no_aplican n
-                            where n.orden_servicio_id = s.id and n.documento = 'GUIA' and n.no_aplica) then 'NO_APLICA'
-              else 'FALTA' end,
-         case when exists (select 1 from public.documentos_orden_servicio d
-                            where d.orden_servicio_id = s.id and d.anulado_en is null and d.tipo = 'INFORME') then 'TIENE'
-              when exists (select 1 from public.documentos_servicio_no_aplican n
-                            where n.orden_servicio_id = s.id and n.documento = 'INFORME' and n.no_aplica) then 'NO_APLICA'
-              else 'FALTA' end,
+         public.documento_de_la_os(s.id, 'CONFORMIDAD'),
+         public.documento_de_la_os(s.id, 'COMPROBANTE'),
+         public.documento_de_la_os(s.id, 'GUIA'),
+         public.documento_de_la_os(s.id, 'INFORME'),
          case when not coalesce(s.detraccion_afecta, false) then 'NO_APLICA'
               when public.servicio_con_voucher_de_detraccion(s.id) then 'TIENE'
               else 'FALTA' end

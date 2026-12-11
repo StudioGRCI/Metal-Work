@@ -6,7 +6,7 @@ import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte } from '@/lib/documentos/reporte-tabla'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
-import { fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
+import { fecha, fechaHora, hoyLima, moneda, periodo } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
 
 type Moneda = 'PEN' | 'USD'
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
   const tope = gastos.length >= 5000
   const deAntes = gastos.some((g) => g.fecha_pago === null)
   // Sin día de pago (los registraba Administración por mes): su mes, a la vista.
-  const diaDe = (g: GastoPagado) => (g.fecha_pago ? fecha(g.fecha_pago) : `Mes ${g.periodo.slice(5, 7)}/${g.periodo.slice(0, 4)}`)
+  const diaDe = (g: GastoPagado) => (g.fecha_pago ? fecha(g.fecha_pago) : `Mes ${periodo(g.periodo)}`)
 
   const detalle = [
     'Por el día del pago · sin los anulados',
@@ -93,11 +93,11 @@ export async function GET(request: NextRequest) {
       ],
       filas: gastos.map((g) => [
         g.fecha_pago,
-        `${g.periodo.slice(5, 7)}/${g.periodo.slice(0, 4)}`,
+        periodo(g.periodo),
         conceptoDe(g),
         grupoDe(g),
         g.descripcion,
-        g.moneda,
+        g.moneda === 'USD' ? 'Dólares' : 'Soles',
         Number(g.monto),
         comprobanteDe(g),
         nombreDe(g.registrador),

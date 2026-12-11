@@ -85,6 +85,11 @@ const [{ id: proveedor }] = await consulta(
   `insert into proveedores (numero_documento, razon_social, direccion, telefono) values ($1, $2, 'Av. de prueba 123, Trujillo', '999 000 111') returning id`,
   [ruc.n, CONTRATISTA],
 )
+// Sin cuenta bancaria Gerencia no aprueba la OS (20261212140000), y el PDF la lleva.
+await consulta(
+  `insert into proveedor_cuentas (proveedor_id, banco, numero_cuenta, titular) values ($1, 'BCP', '1910000123', $2)`,
+  [proveedor, CONTRATISTA],
+)
 const [ot] = await consulta(`select id, numero from ordenes_trabajo where estado::text not in ('ANULADA', 'BORRADOR') order by creado_en desc limit 1`)
 if (!ot) throw new Error('El banco no tiene una OT vigente para la OS.')
 const [{ id: area }] = await consulta(`select id from areas where codigo = 'MTZ'`)

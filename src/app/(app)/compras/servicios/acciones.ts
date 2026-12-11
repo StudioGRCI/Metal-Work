@@ -231,7 +231,7 @@ export async function adjuntarDocumentoServicio(_previo: unknown, formulario: Fo
     .object({
       id: z.guid(),
       orden_servicio_id: z.guid(),
-      tipo: z.enum(['FACTURA', 'BOLETA', 'RECIBO', 'CONTRATO', 'GUIA', 'INFORME', 'OTRO'], 'Elige qué documento es.'),
+      tipo: z.enum(['FACTURA', 'BOLETA', 'RECIBO', 'CONTRATO', 'CONFORMIDAD', 'GUIA', 'INFORME', 'OTRO'], 'Elige qué documento es.'),
       numero: z.string().trim().max(30, 'El número pasa de 30 caracteres.'),
       nombre: z.string().trim().min(1, 'Adjunta el archivo.').max(200),
       ruta: z.string().min(1, 'Adjunta el archivo.').max(200),

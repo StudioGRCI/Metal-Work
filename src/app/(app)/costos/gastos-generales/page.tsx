@@ -80,7 +80,9 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
     titulo: NOMBRE_DEL_TRAMO[r.periodo],
     detalle: r.periodo === 'semana' ? r.etiqueta.replace('Semana del ', 'Del ') : r.periodo === 'dia' ? fecha(hoy) : null,
     // Los de antes, sin día de pago, cuentan en su año y en su mes; en la semana y el día no se sabe.
+    // La depreciación no es un pago: no suma en lo que se va gastando.
     sumas: sumaPorMoneda(delAnio.filter((g) => {
+      if (g.concepto.startsWith('DEPRECIACION_')) return false
       const dia = g.fecha_pago ?? (r.periodo === 'anio' || r.periodo === 'mes' ? g.periodo : null)
       return dia !== null && dia >= r.primerDia && dia <= r.ultimoDia
     })),
@@ -126,9 +128,9 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
     <>
       <EncabezadoPagina
         titulo="Gastos del mes"
-        ayuda="Servicios del local y gastos de operación. Los registra Tesorería al pagarlos, cada uno con su comprobante; Administración y Gerencia los consultan. Cada gasto entra al mes del día en que se pagó y se reparte por horas entre las unidades que trabajaron ese mes: cada una carga la parte de sus horas en el reporte diario o en el tareo de RR. HH. El sueldo de la oficina entra igual, solo, con lo que RR. HH. registra como pagado a cada persona de la oficina, menos las horas que esa persona ya cargó a algún código."
+        ayuda="Servicios del local y gastos de operación. Los registra Tesorería al pagarlos, cada uno con su comprobante; Administración y Gerencia los consultan. Cada gasto entra al mes de su consumo (la luz de noviembre pagada en diciembre es de noviembre) y se reparte por horas entre las unidades que trabajaron ese mes: cada una carga la parte de sus horas en el reporte diario o en el tareo de RR. HH. El sueldo de la oficina entra igual, solo, con lo que RR. HH. registra como pagado a cada persona de la oficina, menos las horas que esa persona ya cargó a algún código."
         acciones={puedeRegistrar && (
-          <NuevoGastoDelMes hoy={hoy}
+          <NuevoGastoDelMes hoy={hoy} mes={mes}
             conceptos={conceptos.map((c) => ({ codigo: c.codigo, nombre: c.nombre, grupo: c.grupo }))} />
         )}
       />
@@ -206,7 +208,17 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                     <span className={`block text-sm font-medium ${anulado ? 'text-texto-suave line-through' : 'text-texto'}`}>{concepto?.nombre ?? g.concepto}</span>
                     <span className="block text-xs text-texto-suave">{GRUPO[concepto?.grupo ?? ''] ?? ''}</span>
                     <span className="block text-xs text-texto-suave md:hidden">{g.descripcion}</span>
-                    {g.fecha_pago && <span className="tabular block text-xs text-texto-suave">Pagado el {fecha(g.fecha_pago)}</span>}
+                    {g.fecha_pago && (
+                      <span className="tabular block text-xs text-texto-suave">
+                        {g.concepto.startsWith('DEPRECIACION_') ? 'Registrado el' : 'Pagado el'} {fecha(g.fecha_pago)}
+                      </span>
+                    )}
+                    {/* En el teléfono la columna Detalle no sale: el motivo de la anulación va aquí. */}
+                    {anulado && (
+                      <span className="mt-1 block text-xs text-peligro md:hidden">
+                        Anulado{nombreDe(g.anulador) ? ` por ${nombreDe(g.anulador)}` : ''} el {fechaHora(g.anulado_en)}: {g.motivo_anulacion}
+                      </span>
+                    )}
                     <span className="block sm:hidden"><Comprobante g={g} /></span>
                   </TD>
                   <TD className="hidden max-w-72 md:table-cell">
@@ -307,7 +319,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
         <ReportePorPeriodo
           ruta="/costos/gastos-generales/reporte"
           hoy={hoy}
-          que="los gastos pagados, con su comprobante,"
+          que="los gastos pagados, con el nombre de su comprobante,"
           filtros={{}}
           detalle="sin los anulados"
         />
@@ -336,7 +348,9 @@ function Comprobante({ g }: { g: { url: string | null; faltaArchivo: boolean; co
 function LoGastado({ tramos }: { tramos: { clave: string; titulo: string; detalle: string | null; sumas: { moneda: 'PEN' | 'USD'; monto: number }[] }[] }) {
   return (
     <section aria-labelledby="lo-gastado" className="mb-5" data-lo-gastado>
-      <h2 id="lo-gastado" className="mb-2 text-sm font-semibold text-texto">Cuánto se va gastando</h2>
+      <h2 id="lo-gastado" className="mb-2 text-sm font-semibold text-texto">
+        Cuánto se va gastando <span className="font-normal text-texto-suave">al día de hoy, por el día del pago</span>
+      </h2>
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tramos.map((t) => (
           <div key={t.clave} className="rounded-[var(--radius-base)] border border-borde bg-superficie px-3 py-2" data-tramo={t.clave}>

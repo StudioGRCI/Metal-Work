@@ -38,7 +38,7 @@ const esDepreciacion = (concepto: string) => concepto.startsWith('DEPRECIACION_'
  * un reintento no registra otro, y si aquel entró, la ventana lo dice al
  * volver a abrirse y el siguiente lleva otro.
  */
-export function NuevoGastoDelMes({ conceptos, hoy }: { conceptos: ConceptoParaElegir[]; hoy: string }) {
+export function NuevoGastoDelMes({ conceptos, hoy, mes }: { conceptos: ConceptoParaElegir[]; hoy: string; mes: string }) {
   const envio = useIdDelEnvio('gasto_del_mes')
   const [abierta, setAbierta] = useState(false)
   const [concepto, setConcepto] = useState('')
@@ -48,15 +48,15 @@ export function NuevoGastoDelMes({ conceptos, hoy }: { conceptos: ConceptoParaEl
     const archivo = datos.get('archivo')
     datos.delete('archivo')
     if (!envio.id) return { ok: false, error: 'Vuelve a abrir el formulario.' }
-    const conArchivo = archivo instanceof File && archivo.size > 0
+    // El campo que nadie tocó llega sin nombre; uno de 0 bytes es un archivo elegido, y vacío.
+    const conArchivo = archivo instanceof File && archivo.name !== ''
+    if (conArchivo && archivo.size === 0) return { ok: false, error: 'El archivo del comprobante está vacío: elige otro.' }
     if (!conArchivo && !esDepreciacion(String(datos.get('concepto') ?? ''))) {
       return { ok: false, error: 'Falta el comprobante del pago: adjunta el voucher o la constancia (PDF o foto).' }
     }
     envio.salio()
     if (!conArchivo) return registrarGastoDelMes(null, datos)
     datos.set('nombre', archivo.name)
-    datos.set('mime', archivo.type)
-    datos.set('tamano', String(archivo.size))
     return subirArchivoFinanzas(BUCKET, envio.id, archivo, TIPOS_COMPROBANTE_PAGO, (ruta) => {
       datos.set('ruta', ruta)
       return registrarGastoDelMes(null, datos)
@@ -92,28 +92,38 @@ export function NuevoGastoDelMes({ conceptos, hoy }: { conceptos: ConceptoParaEl
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Gasto del mes"
-        descripcion="Un pago de los servicios del local o de la operación, con su comprobante. Entra al mes del día en que se pagó."
+        descripcion="Un pago de los servicios del local o de la operación, con su comprobante. Se reparte entre las unidades por sus horas del mes del gasto."
         ancho="lg"
       >
         <EnvioAnterior texto={envio.anterior} />
         <form key={envio.id ?? 'nuevo'} onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={envio.id ?? ''} />
 
-          <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
-            <Campo etiqueta="Día del pago" htmlFor="gm-fecha" requerido>
+          <Campo etiqueta="Concepto" htmlFor="gm-concepto" requerido>
+            <Seleccion id="gm-concepto" name="concepto" value={concepto} onChange={(e) => setConcepto(e.target.value)} required>
+              <option value="" disabled>Elige el concepto</option>
+              {GRUPOS.map((g) => (
+                <optgroup key={g.grupo} label={g.titulo}>
+                  {conceptos.filter((c) => c.grupo === g.grupo).map((c) => (
+                    <option key={c.codigo} value={c.codigo}>{c.nombre}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </Seleccion>
+          </Campo>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {/* La depreciación no es un pago: su fecha es la del registro. */}
+            <Campo etiqueta={pideComprobante ? 'Día del pago' : 'Fecha del registro'} htmlFor="gm-fecha" requerido>
               <Entrada id="gm-fecha" name="fecha_pago" type="date" defaultValue={hoy} max={hoy} required className="tabular" />
             </Campo>
-            <Campo etiqueta="Concepto" htmlFor="gm-concepto" requerido>
-              <Seleccion id="gm-concepto" name="concepto" value={concepto} onChange={(e) => setConcepto(e.target.value)} required>
-                <option value="" disabled>Elige el concepto</option>
-                {GRUPOS.map((g) => (
-                  <optgroup key={g.grupo} label={g.titulo}>
-                    {conceptos.filter((c) => c.grupo === g.grupo).map((c) => (
-                      <option key={c.codigo} value={c.codigo}>{c.nombre}</option>
-                    ))}
-                  </optgroup>
-                ))}
-              </Seleccion>
+            <Campo
+              etiqueta="Mes del gasto"
+              htmlFor="gm-periodo"
+              requerido
+              ayuda="El mes del consumo: la luz de noviembre pagada en diciembre es de noviembre. Se reparte entre las unidades que trabajaron ese mes."
+            >
+              <Entrada id="gm-periodo" name="periodo" type="month" defaultValue={mes} max={hoy.slice(0, 7)} required className="tabular" />
             </Campo>
           </div>
 

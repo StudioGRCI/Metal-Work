@@ -42,7 +42,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/ser
     db
       .from('ordenes_servicio')
       .select(
-        'id, numero, referencia, proveedor, descripcion, fecha_inicio, fecha_fin, moneda, monto, condicion_pago, dias_credito, aprobacion, aprobado_en, estado, anulado_en, motivo_anulacion, codigo_interno, creado_en, detraccion_afecta, detraccion_codigo, detraccion_porcentaje, detraccion_minimo, detraccion_motivo, total_con_igv_pen, detraccion_monto, emisor:usuarios!ordenes_servicio_creado_por_fkey(nombres, apellidos), anulador:usuarios!ordenes_servicio_anulado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, telefono, contacto), ot:ordenes_trabajo(numero), area:areas(nombre), tipo_detraccion:detracciones_servicio(descripcion)',
+        'id, numero, referencia, proveedor, proveedor_id, descripcion, fecha_inicio, fecha_fin, moneda, monto, condicion_pago, dias_credito, aprobacion, aprobado_en, estado, anulado_en, motivo_anulacion, codigo_interno, creado_en, detraccion_afecta, detraccion_codigo, detraccion_porcentaje, detraccion_minimo, detraccion_motivo, total_con_igv_pen, detraccion_monto, emisor:usuarios!ordenes_servicio_creado_por_fkey(nombres, apellidos), anulador:usuarios!ordenes_servicio_anulado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, telefono, contacto), ot:ordenes_trabajo(numero), area:areas(nombre), tipo_detraccion:detracciones_servicio(descripcion)',
       )
       .eq('id', id)
       .maybeSingle(),
@@ -63,6 +63,15 @@ export async function GET(_request: Request, context: RouteContext<'/compras/ser
   }
 
   const fila = listado.error ? null : listado.data
+  // La cuenta a la que se le paga, en la moneda de la OS (pedido 16 de Administración):
+  // la lee quien tiene `proveedores.ver_cuentas`; a los demás la OS les sale sin ella, como la OC.
+  const cuentas = await db
+    .from('proveedor_cuentas')
+    .select('banco, titular, numero_cuenta, moneda')
+    .eq('proveedor_id', o.proveedor_id)
+    .eq('activo', true)
+    .order('creado_en')
+  const cuenta = (cuentas.data ?? []).find((c) => c.moneda === o.moneda) ?? cuentas.data?.[0] ?? null
   // La base exige motivo, quién y cuándo para anular (`ck_os_estado`).
   const anulada = o.estado === 'ANULADA'
   const padron = o.padron
@@ -103,6 +112,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/ser
           direccion: padron?.direccion ?? null,
           telefono: padron?.telefono ?? null,
           contacto: padron?.contacto ?? null,
+          cuenta: cuenta ? { banco: cuenta.banco, titular: cuenta.titular, numero: cuenta.numero_cuenta, moneda: cuenta.moneda } : null,
         },
       }}
     />,

@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { cambioDeLosServicios, type CambioDelServicio, COLUMNAS_DETRACCION, cargarTiposDetraccion, controlDocumentalDeServicios, cuentasDeProveedores, detraccionDeFila, insumosPorCompra } from '@/lib/datos/logistica'
+import { cambioDeLosServicios, type CambioDelServicio, COLUMNAS_DETRACCION, cargarTiposDetraccion, controlDocumentalDeServicios, cuentaParaLaMoneda, cuentasDeProveedores, detraccionDeFila, insumosPorCompra } from '@/lib/datos/logistica'
 import { fechasCorregidas } from '@/lib/datos/plazos-compras'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { igvCompra, importeDeLinea, montosCompra } from '@/lib/dominio/compra-materiales'
@@ -243,8 +243,8 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
     controlDocumentalDeServicios(servicios),
     cuentasDeProveedores([...new Set((extra.data ?? []).map((f) => f.proveedor_id))]),
   ])
-  const cuentaDelProveedor = (id: string): CompraParaAprobar['cuenta'] => {
-    const propia = cuentas.get(porId.get(id)?.proveedor_id ?? '')
+  const cuentaDelProveedor = (id: string, moneda: string | null): CompraParaAprobar['cuenta'] => {
+    const propia = cuentaParaLaMoneda(cuentas.get(porId.get(id)?.proveedor_id ?? ''), moneda)
     if (propia) return propia
     const c = control?.get(id)
     return c ? (c.tiene_cuenta ? 'TIENE' : 'SIN_CUENTA') : null
@@ -327,7 +327,7 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
         detraccion: c.tipo === 'OS' ? detraccionDeFila(porId.get(c.id ?? ''), tipos, conFacturaODeposito(cambios.get(c.id ?? ''))) : null,
         con_factura: c.tipo === 'OS' ? true : (conFactura.get(c.id ?? '') ?? true),
         area_que_compra: c.tipo === 'OS' ? null : (areaQueCompra.get(c.id ?? '') ?? null),
-        cuenta: c.tipo === 'OS' ? cuentaDelProveedor(c.id ?? '') : null,
+        cuenta: c.tipo === 'OS' ? cuentaDelProveedor(c.id ?? '', c.moneda) : null,
       }
     }),
     // Operario y Solo consulta quedan fuera: la base tampoco los acepta. ADMIN

@@ -1276,7 +1276,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         rutas: ['/requerimientos', '/requerimientos/atencion', '/compras/ordenes', '/compras/mi-area', '/almacen/stock'],
       },
       // Al final, los trámites que lleva el Tramitador, de su misma área: los consulta todos, sin registrar.
-      { titulo: 'Consultas', rutas: ['/diseno/evaluaciones', '/rrhh/tardanzas', '/rrhh/observaciones', '/vehiculos', '/clientes', '/tramites'] },
+      // Las órdenes de servicio, para revisar la cuenta del proveedor y sus documentos (pedidos 16 y 17, 2026-12-11).
+      { titulo: 'Consultas', rutas: ['/compras/servicios', '/diseno/evaluaciones', '/rrhh/tardanzas', '/rrhh/observaciones', '/vehiculos', '/clientes', '/tramites'] },
     ],
     telefono: ['/cotizaciones/pdf', '/ordenes', '/subcontratos', '/requerimientos'],
   },

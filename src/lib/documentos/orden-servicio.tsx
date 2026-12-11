@@ -39,6 +39,8 @@ export type ServicioPdf = {
     direccion: string | null
     telefono: string | null
     contacto: string | null
+    /** La cuenta en la moneda de la OS. Null si no tiene, o si quien descarga no ve cuentas. */
+    cuenta: { banco: string; titular: string; numero: string; moneda: string } | null
   }
 }
 
@@ -193,6 +195,10 @@ export function DocumentoOrdenServicio({ servicio: o, logo }: { servicio: Servic
             <Dato titulo={o.proveedor.documento?.startsWith('RUC') ? 'Ruc:' : 'Documento:'} valor={o.proveedor.documento?.replace(/^RUC\s+/, '')} />
             <Dato titulo="Dirección:" valor={o.proveedor.direccion} />
             <Dato titulo="Número de contacto:" valor={contacto} />
+            {/* Como en la OC: la cuenta a la que se le paga (pedido 16 de Administración). */}
+            <Dato titulo="Banco:" valor={o.proveedor.cuenta ? `${o.proveedor.cuenta.banco} (${o.proveedor.cuenta.moneda === 'USD' ? 'dólares' : 'soles'})` : null} />
+            <Dato titulo="Titular de la cuenta:" valor={o.proveedor.cuenta?.titular} />
+            <Dato titulo="Nro de cuenta:" valor={o.proveedor.cuenta?.numero} />
           </Caja>
           {/* Sin `flex` en estas dos: con cuatro datos del contratista, la fila es baja y
               repartirla a medias encimaba el título de cada caja con su texto. */}

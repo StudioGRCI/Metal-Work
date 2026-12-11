@@ -206,6 +206,7 @@ async function queQuedo(supabase: Cliente, clave: ClaveDelEnvio, id: string, yo:
       if (data.tipo === 'BOLETA') return { por: data.subido_por, lo: dicho('La boleta', 'Las boletas', 'otra', detalle) }
       if (data.tipo === 'RECIBO') return { por: data.subido_por, lo: dicho('El recibo', 'Los recibos', 'otro', detalle) }
       if (data.tipo === 'CONTRATO') return { por: data.subido_por, lo: dicho('El contrato', 'Los contratos', 'otro', detalle) }
+      if (data.tipo === 'CONFORMIDAD') return { por: data.subido_por, lo: dicho('La conformidad del supervisor', 'Las conformidades del supervisor', 'otra', detalle) }
       if (data.tipo === 'GUIA') return { por: data.subido_por, lo: dicho('La guía de remisión', 'Las guías de remisión', 'otra', detalle) }
       if (data.tipo === 'INFORME') return { por: data.subido_por, lo: dicho('El informe del servicio', 'Los informes del servicio', 'otro', detalle) }
       return { por: data.subido_por, lo: dicho('El documento', 'Los documentos', 'otro', detalle) }

@@ -464,8 +464,16 @@ export async function controlDocumentalDeServicios(ids: string[]): Promise<Map<s
 }
 
 /** La cuenta activa de cada proveedor (la primera, la más antigua). Quien no lee las cuentas recibe el mapa vacío. */
-export async function cuentasDeProveedores(ids: string[]): Promise<Map<string, { banco: string; numero: string; moneda: string }>> {
-  const mapa = new Map<string, { banco: string; numero: string; moneda: string }>()
+type CuentaDeProveedor = { banco: string; numero: string; moneda: string }
+
+/** La cuenta en la moneda del documento, o la primera que se registró si no hay en esa moneda. */
+export function cuentaParaLaMoneda(cuentas: CuentaDeProveedor[] | undefined, moneda: string | null | undefined): CuentaDeProveedor | null {
+  if (!cuentas || cuentas.length === 0) return null
+  return cuentas.find((c) => c.moneda === moneda) ?? cuentas[0]
+}
+
+export async function cuentasDeProveedores(ids: string[]): Promise<Map<string, CuentaDeProveedor[]>> {
+  const mapa = new Map<string, CuentaDeProveedor[]>()
   if (ids.length === 0) return mapa
   const supabase = await createClient()
   const { data, error } = await supabase
@@ -479,7 +487,7 @@ export async function cuentasDeProveedores(ids: string[]): Promise<Map<string, {
     return mapa
   }
   for (const c of data ?? []) {
-    if (!mapa.has(c.proveedor_id)) mapa.set(c.proveedor_id, { banco: c.banco, numero: c.numero_cuenta, moneda: c.moneda })
+    mapa.set(c.proveedor_id, [...(mapa.get(c.proveedor_id) ?? []), { banco: c.banco, numero: c.numero_cuenta, moneda: c.moneda }])
   }
   return mapa
 }
@@ -703,7 +711,7 @@ export async function cargarOrdenesServicio(): Promise<OrdenServicioListada[]> {
     detraccion: detraccionDeFila(porId.get(s.id ?? ''), tipos, cambios.get(s.id ?? '')),
     documentos: documentos.get(s.id ?? '') ?? [],
     control: control ? (control.get(s.id ?? '') ?? null) : null,
-    cuenta: cuentas.get(porId.get(s.id ?? '')?.proveedor_id ?? '') ?? null,
+    cuenta: cuentaParaLaMoneda(cuentas.get(porId.get(s.id ?? '')?.proveedor_id ?? ''), s.moneda),
   }))
 }
 

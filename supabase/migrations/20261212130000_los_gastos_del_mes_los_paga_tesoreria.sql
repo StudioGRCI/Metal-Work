@@ -13,8 +13,10 @@
 --   * Tesorería registra cada pago (`tesoreria.gastos_del_mes`) con el día en
 --     que pagó y el comprobante del pago (PDF o foto), que es obligatorio. La
 --     depreciación no es un pago y no lleva comprobante.
---   * El mes del gasto sale del día del pago, y se sigue repartiendo por horas
---     entre las unidades de ese mes como antes.
+--   * El mes del gasto es el del consumo (la luz de noviembre pagada en
+--     diciembre es de noviembre), como cuando lo elegía Administración, y se
+--     sigue repartiendo por horas entre las unidades de ese mes. Si no se dice,
+--     es el mes del pago. El día del pago sirve para «cuánto se va gastando».
 --   * Administración (`costos.gastos_generales`) y quien ve los costos lo
 --     consultan, con los totales por año, mes, semana o día y el reporte.
 --   * Las funciones de antes (`registrar_gasto_general`, `anular_gasto_general`)
@@ -110,15 +112,14 @@ end $$;
 -- lo mismo, también el mismo comprobante; con otra cosa lo dice.
 create or replace function public.registrar_gasto_del_mes(
   p_id uuid,
+  p_periodo date,
   p_fecha_pago date,
   p_concepto text,
   p_descripcion text,
   p_monto numeric,
   p_moneda text,
   p_comprobante_ruta text,
-  p_comprobante_nombre text,
-  p_comprobante_mime text,
-  p_comprobante_tamano integer
+  p_comprobante_nombre text
 )
 returns uuid
 language plpgsql
@@ -128,15 +129,26 @@ as $$
 declare
   v public.gastos_generales_mes%rowtype;
   v_yo uuid := public.usuario_actual();
+  v_hoy date := (now() at time zone 'America/Lima')::date;
   v_depreciacion boolean;
   v_ruta text := nullif(btrim(coalesce(p_comprobante_ruta, '')), '');
+  v_obj storage.objects%rowtype;
+  v_periodo date;
 begin
   perform public.exigir_permiso('tesoreria.gastos_del_mes');
   if p_id is null then
     raise exception 'No se pudo identificar el envío. Vuelve a abrir la ventana.';
   end if;
-  if p_fecha_pago is null or p_fecha_pago > (now() at time zone 'America/Lima')::date then
+  if p_fecha_pago is null or p_fecha_pago > v_hoy then
     raise exception 'Indica el día en que se pagó: no puede ser después de hoy.';
+  end if;
+  if p_fecha_pago < v_hoy - interval '2 years' then
+    raise exception 'El día del pago es de hace más de dos años: revisa el año.';
+  end if;
+  v_periodo := date_trunc('month', coalesce(p_periodo, p_fecha_pago))::date;
+  if v_periodo < date_trunc('month', p_fecha_pago)::date - interval '12 months'
+     or v_periodo > date_trunc('month', p_fecha_pago)::date + interval '1 month' then
+    raise exception 'El mes del gasto va de un año antes del pago hasta el mes siguiente: revísalo.';
   end if;
   if length(btrim(coalesce(p_descripcion, ''))) not between 3 and 300 then
     raise exception 'Describe el gasto, de 3 a 300 caracteres (por ejemplo, «Luz de noviembre, suministro 123»).';
@@ -153,14 +165,6 @@ begin
   if v_ruta is null and not v_depreciacion then
     raise exception 'Falta el comprobante del pago: adjunta el voucher o la constancia (PDF o foto).';
   end if;
-  if v_ruta is not null and v_ruta not like p_id::text || '/%' then
-    raise exception 'El comprobante no es de este gasto. Vuelve a elegirlo.';
-  end if;
-  if v_ruta is not null and not exists (
-    select 1 from storage.objects o where o.bucket_id = 'gastos-del-mes' and o.name = v_ruta
-  ) then
-    raise exception 'El comprobante no terminó de subir. Vuelve a elegirlo.';
-  end if;
 
   perform pg_advisory_xact_lock(hashtextextended(p_id::text, 0));
   select * into v from public.gastos_generales_mes where id = p_id;
@@ -171,29 +175,36 @@ begin
     if v.estado <> 'ACTIVO' then
       raise exception 'Este gasto ya quedó registrado la primera vez que lo enviaste, y después se anuló: recarga la pantalla para ver cómo quedó.';
     end if;
-    if v.fecha_pago = p_fecha_pago and v.concepto = p_concepto and v.monto = p_monto and v.moneda = p_moneda
-       and v.descripcion = btrim(p_descripcion) and v.comprobante_ruta is not distinct from v_ruta then
+    if v.fecha_pago = p_fecha_pago and v.periodo = v_periodo and v.concepto = p_concepto and v.monto = p_monto
+       and v.moneda = p_moneda and v.descripcion = btrim(p_descripcion) and v.comprobante_ruta is not distinct from v_ruta then
       return p_id;
     end if;
     raise exception 'Este gasto ya quedó registrado la primera vez que lo enviaste: recarga la pantalla para ver cómo quedó.';
   end if;
 
+  -- El archivo lo subió quien registra, en la carpeta de este gasto; su tipo y su
+  -- tamaño son los que guardó Storage, no los que dice el navegador.
+  if v_ruta is not null then
+    v_obj := public.archivo_subido_por_mi('gastos-del-mes', v_ruta, p_id,
+                                          array['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+  end if;
+
   insert into public.gastos_generales_mes (id, periodo, concepto, descripcion, monto, moneda, reparto, tasa,
                                            fecha_pago, comprobante_ruta, comprobante_nombre, comprobante_mime, comprobante_tamano,
                                            registrado_por)
-  values (p_id, date_trunc('month', p_fecha_pago)::date, p_concepto, btrim(p_descripcion), p_monto, p_moneda, 'HORAS', null,
+  values (p_id, v_periodo, p_concepto, btrim(p_descripcion), p_monto, p_moneda, 'HORAS', null,
           p_fecha_pago, v_ruta,
-          case when v_ruta is null then null else left(btrim(coalesce(p_comprobante_nombre, 'comprobante')), 200) end,
-          case when v_ruta is null then null else p_comprobante_mime end,
-          case when v_ruta is null then null else p_comprobante_tamano end,
+          case when v_ruta is null then null else left(btrim(coalesce(nullif(btrim(p_comprobante_nombre), ''), 'comprobante')), 200) end,
+          case when v_ruta is null then null else v_obj.metadata->>'mimetype' end,
+          case when v_ruta is null then null else (v_obj.metadata->>'size')::integer end,
           v_yo);
   return p_id;
 end;
 $$;
-revoke all on function public.registrar_gasto_del_mes(uuid, date, text, text, numeric, text, text, text, text, integer) from public, anon;
-grant execute on function public.registrar_gasto_del_mes(uuid, date, text, text, numeric, text, text, text, text, integer) to authenticated;
-comment on function public.registrar_gasto_del_mes(uuid, date, text, text, numeric, text, text, text, text, integer) is
-  'Tesorería registra un gasto del mes con el día del pago y su comprobante (obligatorio salvo la depreciación). El mes sale del día del pago.';
+revoke all on function public.registrar_gasto_del_mes(uuid, date, date, text, text, numeric, text, text, text) from public, anon;
+grant execute on function public.registrar_gasto_del_mes(uuid, date, date, text, text, numeric, text, text, text) to authenticated;
+comment on function public.registrar_gasto_del_mes(uuid, date, date, text, text, numeric, text, text, text) is
+  'Tesorería registra un gasto del mes con el mes del consumo, el día del pago y su comprobante (obligatorio salvo la depreciación).';
 
 -- 5. Anular, nunca borrar ------------------------------------------------------------------
 create or replace function public.anular_gasto_del_mes(p_id uuid, p_motivo text)

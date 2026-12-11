@@ -3,13 +3,17 @@
 -- (migraciones 20261212130000 y 20261212140000; observaciones de
 -- Administración, entrega 4, 2026-12-11). Con la cuenta de cada puesto y
 -- `set local role authenticated`:
---   * Tesorería registra un gasto con su comprobante; sin comprobante no entra,
---     salvo la depreciación; el mismo envío otra vez devuelve el mismo; con otros
---     datos lo dice; lo anula con motivo;
---   * Administración ya no registra gastos (ni por la función de antes) y sí los ve;
+--   * Tesorería registra un gasto con su comprobante y el mes del consumo; sin
+--     comprobante no entra, salvo la depreciación; el comprobante tiene que ser
+--     suyo y haber subido entero; el mismo envío otra vez devuelve el mismo; con
+--     otros datos lo dice; el mes no se va a más de un año del pago; lo anula con
+--     motivo;
+--   * Administración ya no registra gastos (ni por la función de antes) y sí los
+--     ve; ve la cuenta del proveedor;
 --   * Gerencia no aprueba una OS sin cuenta del proveedor; con la cuenta, sí;
 --   * Logística marca la guía como «no aplica» y la desmarca; RR. HH. no;
---   * el control documental dice en qué va cada punto.
+--   * el control documental dice en qué va cada punto, también a quien ve la OS
+--     pero no lee sus archivos (Almacén); la conformidad es el acta subida.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -21,24 +25,33 @@ select test.crear_usuario('QA562', 'Oficina', 'qa-562-adm@demo.pe', 'ADMINISTRAC
 select test.crear_usuario('QA562', 'Gerencia', 'qa-562-ger@demo.pe', 'GERENTE', :'sede_id') as ger_id \gset
 select test.crear_usuario('QA562', 'Compras', 'qa-562-log@demo.pe', 'COMPRADOR', :'sede_id') as log_id \gset
 select test.crear_usuario('QA562', 'Personal', 'qa-562-rrhh@demo.pe', 'RECURSOS_HUMANOS', :'sede_id') as rrhh_id \gset
+select test.crear_usuario('QA562', 'Almacen', 'qa-562-alm@demo.pe', 'ALMACENERO', :'sede_id') as alm_id \gset
 select set_config('prueba.teso', :'teso_id', true);
 select set_config('prueba.adm', :'adm_id', true);
 select set_config('prueba.ger', :'ger_id', true);
 select set_config('prueba.log', :'log_id', true);
 select set_config('prueba.rrhh', :'rrhh_id', true);
+select set_config('prueba.alm', :'alm_id', true);
 select set_config('prueba.gasto', gen_random_uuid()::text, true);
 select set_config('prueba.prov', gen_random_uuid()::text, true);
 select set_config('prueba.os', gen_random_uuid()::text, true);
+select set_config('prueba.voucher', current_setting('prueba.gasto') || '/' || gen_random_uuid() || '.pdf', true);
+select set_config('prueba.gasto2', gen_random_uuid()::text, true);
+select set_config('prueba.ajeno', current_setting('prueba.gasto2') || '/' || gen_random_uuid() || '.pdf', true);
+select set_config('prueba.vacio', current_setting('prueba.gasto2') || '/' || gen_random_uuid() || '.pdf', true);
 
 create function pg_temp.como(p_quien text) returns void language plpgsql as $$
 begin
   perform test.como_usuario(current_setting('prueba.' || p_quien)::uuid);
 end $$;
 
--- Armazón: el comprobante ya subido por Tesorería, un proveedor sin cuenta y su OS.
+-- Armazón: el comprobante ya subido por Tesorería, uno subido por otra cuenta y
+-- uno vacío; un proveedor sin cuenta y su OS.
 set local session_replication_role = replica;
 insert into storage.objects (bucket_id, name, owner_id, metadata)
-values ('gastos-del-mes', current_setting('prueba.gasto') || '/voucher.pdf', :'teso_id', '{"size": 2048, "mimetype": "application/pdf"}');
+values ('gastos-del-mes', current_setting('prueba.voucher'), :'teso_id', '{"size": 2048, "mimetype": "application/pdf"}'),
+       ('gastos-del-mes', current_setting('prueba.ajeno'), :'adm_id', '{"size": 2048, "mimetype": "application/pdf"}'),
+       ('gastos-del-mes', current_setting('prueba.vacio'), :'teso_id', '{"size": 0, "mimetype": "application/pdf"}');
 insert into public.proveedores (id, tipo_documento, numero_documento, razon_social, condicion_pago, dias_credito)
 values (current_setting('prueba.prov')::uuid, 'RUC', '20990005649', 'QA SERVICIOS 562 S.A.C.', 'CONTADO', 0);
 insert into public.ordenes_servicio (id, numero, proveedor_id, proveedor, descripcion, monto, creado_por)
@@ -48,37 +61,57 @@ set local session_replication_role = origin;
 -- 1. Gastos del mes ----------------------------------------------------------------------
 select pg_temp.como('teso');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', null, null, null, null)$q$,
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', null, null)$q$,
   'Sin comprobante, el pago no entra', 'Falta el comprobante');
+select test.debe_fallar(
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto2')::uuid, null, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', current_setting('prueba.ajeno'), 'ajeno.pdf')$q$,
+  'Con un comprobante que subió otra cuenta, no entra', 'no terminó de subir');
+select test.debe_fallar(
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto2')::uuid, null, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', current_setting('prueba.vacio'), 'vacio.pdf')$q$,
+  'Con un comprobante vacío, no entra', 'no terminó de subir');
+select test.debe_fallar(
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), (current_date - interval '14 months')::date, current_date, 'DEPRECIACION_MAQUINARIA', 'Depreciación de prueba 562', 80, 'PEN', null, null)$q$,
+  'El mes del gasto no va a más de un año antes del pago', 'El mes del gasto va de un año antes');
+select test.debe_fallar(
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date + 1, 'DEPRECIACION_MAQUINARIA', 'Depreciación de prueba 562', 80, 'PEN', null, null)$q$,
+  'El día del pago no es después de hoy', 'no puede ser después de hoy');
+-- El mes del consumo es el anterior al del pago (la luz de noviembre se paga en diciembre).
+select set_config('prueba.mes', (date_trunc('month', current_date) - interval '1 month')::date::text, true);
 set local role authenticated;
-select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN',
-  current_setting('prueba.gasto') || '/voucher.pdf', 'voucher.pdf', 'application/pdf', 2048) as gasto \gset
-select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN',
-  current_setting('prueba.gasto') || '/voucher.pdf', 'voucher.pdf', 'application/pdf', 2048) as otra_vez \gset
-select public.registrar_gasto_del_mes(gen_random_uuid(), current_date, 'DEPRECIACION_MAQUINARIA', 'Depreciación de prueba 562', 80, 'PEN', null, null, null, null) as depreciacion \gset
+select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_setting('prueba.mes')::date, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN',
+  current_setting('prueba.voucher'), 'voucher.pdf') as gasto \gset
+select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_setting('prueba.mes')::date, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN',
+  current_setting('prueba.voucher'), 'voucher.pdf') as otra_vez \gset
+select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date, 'DEPRECIACION_MAQUINARIA', 'Depreciación de prueba 562', 80, 'PEN', null, null) as depreciacion \gset
 reset role;
 select test.afirmar(:'gasto' = current_setting('prueba.gasto') and :'otra_vez' = :'gasto', 'Tesorería registra el gasto con su comprobante, y el mismo envío no lo repite');
-select test.afirmar((select periodo = date_trunc('month', current_date)::date and fecha_pago = current_date and comprobante_ruta is not null
+select test.afirmar((select periodo = current_setting('prueba.mes')::date and fecha_pago = current_date
+                       and comprobante_ruta = current_setting('prueba.voucher')
+                       and comprobante_mime = 'application/pdf' and comprobante_tamano = 2048
                        and registrado_por = current_setting('prueba.teso')::uuid
                        from public.gastos_generales_mes where id = current_setting('prueba.gasto')::uuid),
-  'El gasto toma su mes del día del pago y guarda quién lo pagó y su comprobante');
+  'El gasto guarda el mes del consumo, el día del pago, quién lo pagó y su comprobante con el tipo y el tamaño de Storage');
+select test.afirmar((select periodo = date_trunc('month', current_date)::date from public.gastos_generales_mes where id = :'depreciacion'::uuid),
+  'Sin mes elegido, el gasto toma el del día del pago');
 select test.afirmar((select comprobante_ruta is null from public.gastos_generales_mes where id = :'depreciacion'::uuid),
   'La depreciación no es un pago: entra sin comprobante');
 select test.debe_fallar(
-  format($q$set local role authenticated; select public.registrar_gasto_del_mes(%L::uuid, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 999, 'PEN', %L, 'voucher.pdf', 'application/pdf', 2048)$q$,
-         current_setting('prueba.gasto'), current_setting('prueba.gasto') || '/voucher.pdf'),
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_setting('prueba.mes')::date, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 999, 'PEN', current_setting('prueba.voucher'), 'voucher.pdf')$q$,
   'El mismo envío con otro importe lo dice', 'la primera vez que lo enviaste');
+select test.debe_fallar(
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_date, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', current_setting('prueba.voucher'), 'voucher.pdf')$q$,
+  'El mismo envío con otro mes lo dice', 'la primera vez que lo enviaste');
 
 select pg_temp.como('adm');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), current_date, 'AGUA', 'Agua de prueba 562', 50, 'PEN', null, null, null, null)$q$,
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date, 'AGUA', 'Agua de prueba 562', 50, 'PEN', null, null)$q$,
   'Administración ya no registra gastos del mes', 'tesoreria.gastos_del_mes');
 select test.debe_fallar(
   $q$set local role authenticated; select public.registrar_gasto_general(gen_random_uuid(), current_date, 'AGUA', 'Agua de prueba 562', 50, 'PEN', 'HORAS', null)$q$,
   'Ni por la función de antes', 'permission denied');
 set local role authenticated;
 select count(*) as ve_adm from public.gastos_generales_mes where id = current_setting('prueba.gasto')::uuid \gset
-select count(*) as ve_voucher from storage.objects where bucket_id = 'gastos-del-mes' and name = current_setting('prueba.gasto') || '/voucher.pdf' \gset
+select count(*) as ve_voucher from storage.objects where bucket_id = 'gastos-del-mes' and name = current_setting('prueba.voucher') \gset
 reset role;
 select test.afirmar(:'ve_adm' = 1 and :'ve_voucher' = 1, 'Administración ve el gasto y su comprobante');
 
@@ -111,6 +144,11 @@ select public.aprobar_orden_servicio(current_setting('prueba.os')::uuid);
 reset role;
 select test.afirmar((select aprobacion = 'APROBADA' from public.ordenes_servicio where id = current_setting('prueba.os')::uuid),
   'Con la cuenta registrada, Gerencia la aprueba');
+select pg_temp.como('adm');
+set local role authenticated;
+select count(*) as adm_ve_cuenta from public.proveedor_cuentas where proveedor_id = current_setting('prueba.prov')::uuid \gset
+reset role;
+select test.afirmar(:'adm_ve_cuenta' = 1, 'Administración ve la cuenta del proveedor, la que va en la OS');
 
 -- 3. Control documental -------------------------------------------------------------------
 select pg_temp.como('log');
@@ -128,6 +166,26 @@ select public.documento_de_servicio_no_aplica(current_setting('prueba.os')::uuid
 select guia as guia_otra_vez from public.control_documental_de_servicios(array[current_setting('prueba.os')::uuid]) \gset
 reset role;
 select test.afirmar(:'guia_otra_vez' = 'FALTA', 'Desmarcada, la guía vuelve a faltar');
+
+-- La conformidad es el acta firmada subida a la OS, no el «Conforme» del avance.
+-- Almacén ve la OS pero no lee sus archivos: el control le dice lo mismo.
+set local session_replication_role = replica;
+insert into public.documentos_orden_servicio (orden_servicio_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+values (current_setting('prueba.os')::uuid, 'CONFORMIDAD', 'acta.pdf', current_setting('prueba.os') || '/acta.pdf', 'application/pdf', 2048, :'log_id');
+set local session_replication_role = origin;
+select pg_temp.como('log');
+set local role authenticated;
+select public.documento_de_servicio_no_aplica(current_setting('prueba.os')::uuid, 'INFORME', true);
+reset role;
+select pg_temp.como('alm');
+set local role authenticated;
+select count(*) as alm_lee_docs from public.documentos_orden_servicio where orden_servicio_id = current_setting('prueba.os')::uuid \gset
+select conformidad as alm_conformidad, informe as alm_informe, comprobante as alm_comprobante
+  from public.control_documental_de_servicios(array[current_setting('prueba.os')::uuid]) \gset
+reset role;
+select test.afirmar(:'alm_lee_docs' = 0, 'Almacén no lee los archivos de la OS');
+select test.afirmar(:'alm_conformidad' = 'TIENE' and :'alm_informe' = 'NO_APLICA' and :'alm_comprobante' = 'FALTA',
+  'A Almacén el control le dice lo mismo que a Logística: la conformidad subida, el informe que no aplica, la factura que falta');
 
 select pg_temp.como('rrhh');
 select test.debe_fallar(

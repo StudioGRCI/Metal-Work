@@ -1,4 +1,5 @@
 import { FileDown } from 'lucide-react'
+import Link from 'next/link'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -202,11 +203,12 @@ function FilaServicio({
   const abierta = s.estado === 'EMITIDA' || s.estado === 'EN_EJECUCION'
   const vigente = s.estado !== 'ANULADA' && s.aprobacion !== 'RECHAZADA'
   return (
-    <TR id={`os-${s.id}`} data-servicio={s.numero} className="scroll-mt-20 target:bg-acento-suave">
+    // Arriba cada celda: con el control documental abierto, la fila crece y lo demás quedaba al medio.
+    <TR id={`os-${s.id}`} data-servicio={s.numero} className="scroll-mt-20 target:bg-acento-suave [&>td]:align-top">
       <TD>
         <p className="tabular font-semibold whitespace-nowrap text-texto">{s.numero}</p>
         <p className="text-xs text-texto">{s.proveedor}</p>
-        <CuentaDelProveedor servicio={s} />
+        <CuentaDelProveedor servicio={s} vigente={vigente} alPadron={emite} />
         <p className="mt-1 text-xs text-texto-suave">{s.descripcion}</p>
         <p className="text-xs text-texto-suave">
           {[
@@ -226,7 +228,13 @@ function FilaServicio({
             «No aplica» envía y no se pinta dos veces. */}
         {vigente && (
           <div className="mt-1">
-            <ControlDocumentalDeServicio ordenServicioId={s.id} numero={s.numero} control={s.control} marca={adjunta} />
+            <ControlDocumentalDeServicio
+              ordenServicioId={s.id}
+              numero={s.numero}
+              control={s.control}
+              marca={adjunta}
+              porAprobar={s.aprobacion === 'POR_APROBAR'}
+            />
           </div>
         )}
         <p className="mt-1 text-xs text-texto-suave xl:hidden">
@@ -358,7 +366,7 @@ function EnQueVa({
  * los demás, si la tiene. Sin cuenta, Gerencia no la puede aprobar
  * (`trg_os_aprobada_con_cuenta`), y se dice a la vista.
  */
-function CuentaDelProveedor({ servicio: s }: { servicio: OrdenServicioListada }) {
+function CuentaDelProveedor({ servicio: s, vigente, alPadron }: { servicio: OrdenServicioListada; vigente: boolean; alPadron: boolean }) {
   if (s.cuenta) {
     return (
       <p className="tabular text-xs text-texto-suave" data-cuenta-proveedor>
@@ -367,12 +375,18 @@ function CuentaDelProveedor({ servicio: s }: { servicio: OrdenServicioListada })
     )
   }
   if (s.control?.tiene_cuenta) return <p className="text-xs text-texto-suave" data-cuenta-proveedor>Con cuenta bancaria registrada</p>
-  if (!s.control) return null
+  // En la anulada o la rechazada ya no avisa: nadie le va a pagar.
+  if (!s.control || !vigente) return null
   return (
     <p className="text-xs text-aviso" data-sin-cuenta-proveedor>
-      {s.aprobacion === 'POR_APROBAR'
-        ? 'Sin cuenta bancaria: Gerencia no puede aprobarla hasta que Logística la registre en el padrón de proveedores.'
-        : 'Sin cuenta bancaria en el padrón de proveedores.'}
+      Sin cuenta bancaria: {s.aprobacion === 'POR_APROBAR' ? 'Gerencia no puede aprobarla hasta que el proveedor tenga una. ' : 'Tesorería no tiene adónde pagarle. '}
+      {alPadron ? (
+        <Link href="/proveedores" className="font-medium text-acento underline-offset-2 hover:underline">
+          Agrega su cuenta en Proveedores
+        </Link>
+      ) : (
+        'Logística la agrega en el padrón de proveedores.'
+      )}
     </p>
   )
 }

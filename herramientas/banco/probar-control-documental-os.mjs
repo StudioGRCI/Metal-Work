@@ -132,7 +132,12 @@ try {
   const aprobar = tarjeta.locator('[data-aprobar]')
   comprobar(await aprobar.isDisabled(), '«Aprobar» va apagado')
   comprobar((await aprobar.getAttribute('aria-describedby')) === (await aviso.getAttribute('id')), 'y nombra el aviso que dice por qué')
-  await g.pagina.screenshot({ path: `${CAPTURAS}/os-sin-cuenta-1440.png`, fullPage: false })
+  await tarjeta.scrollIntoViewIfNeeded()
+  await tarjeta.screenshot({ path: `${CAPTURAS}/os-sin-cuenta-1440.png` })
+  await g.pagina.setViewportSize({ width: 390, height: 844 })
+  await tarjeta.scrollIntoViewIfNeeded()
+  comprobar((await aviso.isVisible()) && (await aprobar.isDisabled()), 'en el teléfono también se ve el aviso y «Aprobar» apagado')
+  await tarjeta.screenshot({ path: `${CAPTURAS}/os-sin-cuenta-390.png` })
   let rechazo = ''
   try {
     await comoPuesto(CUENTAS.gerencia, 'select public.aprobar_orden_servicio($1)', [OS])
