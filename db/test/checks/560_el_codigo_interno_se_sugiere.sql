@@ -218,6 +218,15 @@ select test.afirmar(
 select test.afirmar(
   (select codigo_desde is not null and codigo_desde > creado_en from public.unidades where id = pg_temp.id('u_vieja')),
   'la unidad anota cuándo recibió su código');
+-- El mismo código escrito con otros separadores no es un código nuevo: conserva la hora.
+set local session_replication_role = replica;
+update public.unidades set codigo_desde = null where id = pg_temp.id('u_a');
+set local session_replication_role = origin;
+update public.unidades set codigo_interno = replace(replace(codigo_interno, '_', '-'), '/', '-') where id = pg_temp.id('u_a');
+select test.afirmar(
+  (select codigo_desde is null from public.unidades where id = pg_temp.id('u_a'))
+  and pg_temp.tomado('QAX_SR_O4_8_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 1), 'cot_hist', interval '1 hour') is null,
+  'reescribir el mismo código con guiones no lo vuelve tomado');
 
 -- 5. Diseño, sin ordenes.crear, no la recibe ---------------------------------------
 select set_config('prueba.cot_hist', pg_temp.id('cot_hist')::text, true);

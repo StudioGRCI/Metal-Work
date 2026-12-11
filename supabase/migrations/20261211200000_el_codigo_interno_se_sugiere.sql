@@ -50,7 +50,11 @@ comment on column public.unidades.codigo_desde is
 create or replace function public.fn_unidad_codigo_desde()
 returns trigger language plpgsql set search_path to 'public' as $$
 begin
-  if tg_op = 'INSERT' or new.codigo_interno is distinct from old.codigo_interno then
+  -- El mismo código con otros separadores no es otro código: conserva su hora
+  -- (la guarda compara sin separadores, y lo rechazaba en falso).
+  if tg_op = 'INSERT'
+     or upper(regexp_replace(coalesce(new.codigo_interno, ''), '[^A-Za-z0-9]', '', 'g'))
+        is distinct from upper(regexp_replace(coalesce(old.codigo_interno, ''), '[^A-Za-z0-9]', '', 'g')) then
     new.codigo_desde := case when nullif(btrim(new.codigo_interno), '') is not null then clock_timestamp() end;
   else
     new.codigo_desde := old.codigo_desde;
