@@ -14030,6 +14030,7 @@ export type Database = {
           creado_en: string
           actualizado_en: string
           creado_por: string | null
+          codigo_desde: string | null
           codigo_interno: string | null
           numero_fmi: string | null
         }
@@ -14052,6 +14053,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           creado_por?: string | null
+          codigo_desde?: string | null
           codigo_interno?: string | null
           numero_fmi?: string | null
         }
@@ -14074,6 +14076,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           creado_por?: string | null
+          codigo_desde?: string | null
           codigo_interno?: string | null
           numero_fmi?: string | null
         }

@@ -318,6 +318,18 @@ try {
   comprobar(sueltos.length === 0, `no quedó el PDF suelto (${sueltos.map((x) => x.name).join(', ')})`)
   await pagina.screenshot({ path: join(CAPTURAS, 'codigo-tomado-1440.png') })
   await pagina.keyboard.press('Escape')
+  // Al cerrar, el sugerido se pone al día: vuelta a abrir no ofrece el código tomado.
+  const yaLibre = deLaPrimera.sugerido.replace(/\/(\d+)$/, `/${deLaPrimera.siguiente + 2}`)
+  let reabierto = ''
+  // Sin volver a cargar la página: la tarjeta que queda es la misma.
+  for (let i = 0; i < 20 && reabierto !== yaLibre; i++) {
+    await pagina.waitForTimeout(500)
+    await pagina.locator(`li[id="${primera.id}"]`).getByRole('button', { name: 'Dar código y cargar la OT' }).click()
+    await campo.waitFor({ state: 'visible', timeout: 15000 })
+    reabierto = await campo.inputValue()
+    await pagina.keyboard.press('Escape')
+  }
+  comprobar(reabierto === yaLibre, `cerrada tras el rechazo y vuelta a abrir, nace con ${reabierto} (el libre: ${yaLibre})`)
   comprobar(oficina.errores.length === 0, `sin errores de consola en el monitor (${oficina.errores.join(' | ')})`)
   await oficina.contexto.close()
   await base.query('begin')

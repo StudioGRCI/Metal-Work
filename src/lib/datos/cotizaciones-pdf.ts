@@ -287,7 +287,7 @@ export async function catalogosDeCotizacion() {
  */
 export async function unidadesLibresYaFacturadas(ids: string[]): Promise<Map<string, { unidad: number; codigo: string }[]>> {
   const mapa = new Map<string, { unidad: number; codigo: string }[]>()
-  const unicos = [...new Set(ids)].slice(0, 500)
+  const unicos = [...new Set(ids)]
   if (unicos.length === 0) return mapa
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('unidades_libres_ya_facturadas', { p_ids: unicos })
@@ -328,7 +328,7 @@ export type CodigoSugerido = {
  */
 export async function codigosSugeridos(ids: string[]): Promise<Map<string, CodigoSugerido>> {
   const mapa = new Map<string, CodigoSugerido>()
-  const unicos = [...new Set(ids)].slice(0, 500)
+  const unicos = [...new Set(ids)]
   if (unicos.length === 0) return mapa
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('codigos_internos_sugeridos', { p_cotizaciones: unicos })

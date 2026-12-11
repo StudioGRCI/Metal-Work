@@ -990,9 +990,13 @@ export function CargarCodigoYOt({
   function cerrar() {
     fuera.cerrar()
     setAbierto(false)
-    // La cargaron en otra pestaña mientras la ventana estaba abierta: al cerrarla,
-    // la tarjeta se pone al día (con la ventana abierta se habría desmontado).
-    if (error?.startsWith('Esta cotización ya tiene su OT')) refrescarSiEsDeLaPestana(router)
+    // La cargaron en otra pestaña, u otra unidad tomó el código, mientras la ventana
+    // estaba abierta: al cerrarla, la tarjeta y el sugerido se ponen al día (con la
+    // ventana abierta se habría desmontado). Sin esto, al volver a abrirla ofrecía
+    // el código ya tomado.
+    if (error && /^Esta cotización ya tiene su OT|^La cotización .* ya tiene su(s)? .*OT|ya no está libre|ya es de otra unidad de esta cotización/.test(error)) {
+      refrescarSiEsDeLaPestana(router)
+    }
   }
 
   function abrir() {

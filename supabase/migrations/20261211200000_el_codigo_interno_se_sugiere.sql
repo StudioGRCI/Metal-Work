@@ -36,6 +36,32 @@
 -- Idempotente: la función se vuelve a crear (todavía no está en producción con
 -- otras columnas; `drop … if exists` deja la misma).
 
+-- Cuándo recibió su código cada unidad -------------------------------------------
+-- La guarda de abajo pregunta qué unidad tomó un código desde que se abrió la
+-- ventana. El código no solo nace con la unidad: «Editar OT» y la ficha del
+-- cliente se lo dan a una que ya existía, y con la fecha en que nació la unidad
+-- no se veía (auditoría del 2026-12-11). Lo anota un disparador, con la hora
+-- del momento: nadie lo escribe a mano. Las unidades de antes quedan vacías y
+-- cuentan por su `creado_en`.
+alter table public.unidades add column if not exists codigo_desde timestamptz;
+comment on column public.unidades.codigo_desde is
+  'Cuándo recibió la unidad su código interno actual (lo pone trg_unidad_codigo_desde). Vacío en las de antes de la migración 20261211200000: valen por creado_en.';
+
+create or replace function public.fn_unidad_codigo_desde()
+returns trigger language plpgsql set search_path to 'public' as $$
+begin
+  if tg_op = 'INSERT' or new.codigo_interno is distinct from old.codigo_interno then
+    new.codigo_desde := case when nullif(btrim(new.codigo_interno), '') is not null then clock_timestamp() end;
+  else
+    new.codigo_desde := old.codigo_desde;
+  end if;
+  return new;
+end $$;
+revoke all on function public.fn_unidad_codigo_desde() from public, anon, authenticated;
+create or replace trigger trg_unidad_codigo_desde
+  before insert or update on public.unidades
+  for each row execute function public.fn_unidad_codigo_desde();
+
 drop function if exists public.codigos_internos_sugeridos(uuid[]);
 create function public.codigos_internos_sugeridos(p_cotizaciones uuid[])
 returns table (cotizacion uuid, sugerido text, inicio text, anio text, siguiente integer, de_donde text, anterior text, calculado_en timestamptz)
@@ -63,15 +89,18 @@ begin
     select c.id, c.tipo_carroceria_id from public.cotizaciones_pdf c
      where c.id = any(coalesce(p_cotizaciones, '{}'::uuid[]))
   ),
-  -- El último código bien formado de una unidad de esa carrocería.
+  -- El último código bien formado de una unidad de esa carrocería: la de la OT,
+  -- o la de su cotización si la OT no la dice. Cuentan también las OT que no
+  -- nacieron de una cotización (las de antes del circuito del 2026-10-27).
   anterior as (
     select distinct on (p.id) p.id, regexp_match(u.codigo_interno, c_forma) as m, u.codigo_interno as codigo
       from pedidas p
-      join public.cotizaciones_pdf c2 on c2.tipo_carroceria_id = p.tipo_carroceria_id
-      join public.ordenes_trabajo o on o.cotizacion_pdf_id = c2.id and o.estado <> 'ANULADA'
+      join public.ordenes_trabajo o on o.estado <> 'ANULADA'
+      left join public.cotizaciones_pdf c2 on c2.id = o.cotizacion_pdf_id
       join public.unidades u on u.id = o.unidad_id
-     where u.codigo_interno ~ c_forma
-     order by p.id, u.creado_en desc, u.id
+     where coalesce(o.tipo_carroceria_id, c2.tipo_carroceria_id) = p.tipo_carroceria_id
+       and u.codigo_interno ~ c_forma
+     order by p.id, coalesce(u.codigo_desde, u.creado_en) desc, u.id
   ),
   -- El código que tuvo la OT anulada de esta misma cotización, si tuvo una.
   -- La cotización que todavía espera y ya tiene otra OT vigente con código
@@ -124,7 +153,8 @@ grant execute on function public.codigos_internos_sugeridos(uuid[]) to authentic
 
 -- Al guardar, si el código ya no está libre --------------------------------------
 -- La ventana dice cuándo se calculó la sugerencia con la que se abrió. Si una
--- unidad nacida después tiene el código que se guarda (comparado sin
+-- unidad que recibió su código después (nació, o se lo dieron con «Editar OT»)
+-- tiene el código que se guarda (comparado sin
 -- separadores, como lo compara la carga) o el mismo correlativo del año con
 -- otra carrocería, otra pestaña o cuenta lo tomó mientras la ventana estaba
 -- abierta: la acción no carga (con el mismo cliente, la carga sumaba la OT a la
@@ -158,19 +188,21 @@ begin
   with tomada as (
     select u.id, u.codigo_interno
       from public.unidades u
-     where u.creado_en > p_desde
+     where coalesce(u.codigo_desde, u.creado_en) > p_desde
        and (upper(regexp_replace(coalesce(u.codigo_interno, ''), '[^A-Za-z0-9]', '', 'g')) = v_clave
             or (m is not null
                 and (regexp_match(u.codigo_interno, c_forma))[6] = m[1]
                 and (regexp_match(u.codigo_interno, c_forma))[7]::integer = m[2]::integer))
-     order by u.creado_en desc
+     order by coalesce(u.codigo_desde, u.creado_en) desc
      limit 1
   )
   select t.codigo_interno,
          exists (select 1 from public.ordenes_trabajo o
                   where o.unidad_id = t.id and o.cotizacion_pdf_id = p_cotizacion and o.estado <> 'ANULADA'),
+         -- Como `ordenes_faltantes`: las OT que pasaron a otro comprador tampoco esperan.
          (select coalesce(c.cantidad_unidades, 1) > (select count(*) from public.ordenes_trabajo o
                                                        where o.cotizacion_pdf_id = c.id and o.estado <> 'ANULADA')
+                                                    + cardinality(public.ordenes_que_salieron_de_la_cotizacion(c.id, null))
             from public.cotizaciones_pdf c where c.id = p_cotizacion),
          (select coalesce(max((regexp_match(u.codigo_interno, c_forma))[7]::integer), 0) + 1
             from public.unidades u
@@ -179,6 +211,6 @@ begin
 end $$;
 
 comment on function public.codigo_interno_tomado(text, uuid, timestamptz) is
-  'Si una unidad nacida después de p_desde ya tiene el código que se va a guardar (sin separadores) o su correlativo del año, cuál; si es de esta cotización y si le quedan unidades; y el correlativo que sigue. La usa cargarCodigoYOt. Solo con ordenes.crear (migración 20261211200000).';
+  'Si una unidad que recibió su código después de p_desde (codigo_desde, o creado_en en las de antes) ya tiene el código que se va a guardar (sin separadores) o su correlativo del año, cuál; si es de esta cotización y si le quedan unidades; y el correlativo que sigue. La usa cargarCodigoYOt. Solo con ordenes.crear (migración 20261211200000).';
 revoke all on function public.codigo_interno_tomado(text, uuid, timestamptz) from public, anon;
 grant execute on function public.codigo_interno_tomado(text, uuid, timestamptz) to authenticated;
