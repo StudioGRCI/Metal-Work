@@ -28,7 +28,7 @@ const GERENCIA = [
 
 const rutas = (grupos) => grupos.flatMap((g) => g.items.map((i) => i.ruta))
 
-test('Gerencia ve por área las 58 pantallas que su permiso le abre, cada una una vez', () => {
+test('Gerencia ve por área las 60 pantallas que su permiso le abre, cada una una vez', () => {
   const grupos = menuDe(GERENCIA, false, 'GERENTE')
   assert.deepEqual(grupos.map((g) => g.titulo), [
     'Principal', 'Por aprobar', 'Ventas', 'Diseño e Ingeniería', 'Requerimientos', 'Almacén', 'Logística', 'Administración',
@@ -39,9 +39,10 @@ test('Gerencia ve por área las 58 pantallas que su permiso le abre, cada una un
   // las inspecciones de calidad (A.1), las charlas e inducciones de SSOMA (plan 15, entrega 15.3), los reclamos de garantía (A.2),
   // los trámites (plan «El puesto de Tramitador», entrega 1),
   // las inspecciones de seguridad (plan 15, entrega 15.4), el EPP por persona (plan 15, entrega 15.5)
-  // y el inventario por familia de Almacén (entrega 2, 2026-12-10).
-  assert.equal(todas.length, 58)
-  assert.equal(new Set(todas).size, 58)
+  // el inventario por familia de Almacén (entrega 2, 2026-12-10), la base de insumos de oficina (#376, que no
+  // subió esta cuenta) y los préstamos entre códigos (entrega 4 del inventario por familia).
+  assert.equal(todas.length, 60)
+  assert.equal(new Set(todas).size, 60)
   // «Finanzas» se partió (Gerencia, 2026-12-02): Contabilidad con lo suyo y Tesorería con lo suyo, sin repetir ni perder ninguna.
   assert.ok(!grupos.some((g) => g.titulo === 'Finanzas'))
   // Con `gasto_operativo.ver`, que Gerencia tiene en la base y la lista de arriba no trae.

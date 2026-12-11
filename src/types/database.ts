@@ -9933,6 +9933,121 @@ export type Database = {
           }
         ]
       }
+      prestamos_entre_codigos: {
+        Row: {
+          id: string
+          material_id: string
+          cantidad: number
+          codigo_dueno: string
+          codigo_destino: string
+          movimiento_id: string
+          lineas: Json
+          de_accesorios: boolean
+          motivo: string
+          estado: string
+          requerimiento_reposicion_id: string | null
+          enlazado_por: string | null
+          enlazado_en: string | null
+          registrado_por: string | null
+          registrado_en: string
+          repuesto_en: string | null
+          anulado_por: string | null
+          anulado_en: string | null
+          anulado_motivo: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          material_id: string
+          cantidad: number
+          codigo_dueno: string
+          codigo_destino: string
+          movimiento_id: string
+          lineas?: Json
+          de_accesorios: boolean
+          motivo: string
+          estado?: string
+          requerimiento_reposicion_id?: string | null
+          enlazado_por?: string | null
+          enlazado_en?: string | null
+          registrado_por?: string | null
+          registrado_en?: string
+          repuesto_en?: string | null
+          anulado_por?: string | null
+          anulado_en?: string | null
+          anulado_motivo?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          material_id?: string
+          cantidad?: number
+          codigo_dueno?: string
+          codigo_destino?: string
+          movimiento_id?: string
+          lineas?: Json
+          de_accesorios?: boolean
+          motivo?: string
+          estado?: string
+          requerimiento_reposicion_id?: string | null
+          enlazado_por?: string | null
+          enlazado_en?: string | null
+          registrado_por?: string | null
+          registrado_en?: string
+          repuesto_en?: string | null
+          anulado_por?: string | null
+          anulado_en?: string | null
+          anulado_motivo?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prestamos_entre_codigos_anulado_por_fkey"
+            columns: ["anulado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prestamos_entre_codigos_enlazado_por_fkey"
+            columns: ["enlazado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prestamos_entre_codigos_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prestamos_entre_codigos_movimiento_id_fkey"
+            columns: ["movimiento_id"]
+            isOneToOne: false
+            referencedRelation: "movimientos_materiales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prestamos_entre_codigos_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prestamos_entre_codigos_requerimiento_reposicion_id_fkey"
+            columns: ["requerimiento_reposicion_id"]
+            isOneToOne: true
+            referencedRelation: "requerimientos"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       programacion_recojo: {
         Row: {
           id: string
@@ -15571,6 +15686,13 @@ export type Database = {
         }
         Returns: string
       }
+      anular_prestamo_entre_codigos: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
       anular_recibo_honorarios: {
         Args: {
           p_id: string | null
@@ -18715,6 +18837,13 @@ export type Database = {
         }
         Returns: string
       }
+      enlazar_rq_de_reposicion: {
+        Args: {
+          p_prestamo: string | null
+          p_requerimiento: string | null
+        }
+        Returns: string
+      }
       entregado_de_requerimientos: {
         Args: {
           p_ids: string[] | null
@@ -21021,6 +21150,26 @@ export type Database = {
           otro_en: string | null
         }[]
       }
+      prestamo_cerrar_con_su_rq: {
+        Args: {
+          p_rq: string | null
+        }
+        Returns: number
+      }
+      prestamos_abiertos: {
+        Args: {
+          p_materiales: string[] | null
+        }
+        Returns: {
+          prestamo_id: string | null
+          material_id: string | null
+          cantidad: number | null
+          codigo_dueno: string | null
+          codigo_destino: string | null
+          estado: string | null
+          registrado_en: string | null
+        }[]
+      }
       presupuesto_ot: {
         Args: {
           p_orden: string | null
@@ -22016,6 +22165,22 @@ export type Database = {
         }
         Returns: string
       }
+      registrar_prestamo_entre_codigos: {
+        Args: {
+          p_id: string | null
+          p_material: string | null
+          p_cantidad: number | null
+          p_unidad: string | null
+          p_codigo: string | null
+          p_motivo: string | null
+          p_recibe: string | null
+          p_foto: string | null
+          p_requerimiento_linea: string | null
+          p_duenos: Json | null
+          p_motivo_prestamo: string | null
+        }
+        Returns: string
+      }
       registrar_recepcion_material: {
         Args: {
           p_id: string | null
@@ -22088,6 +22253,16 @@ export type Database = {
           p_plan_siguiente: string | null
         }
         Returns: string[]
+      }
+      registrar_rq_de_reposicion: {
+        Args: {
+          p_prestamo: string | null
+          p_id: string | null
+          p_area_id: string | null
+          p_justificacion: string | null
+          p_fecha_requerida: string | null
+        }
+        Returns: string
       }
       registrar_salida_al_arenado: {
         Args: {
@@ -23110,6 +23285,21 @@ export type Database = {
           saldo_detraccion: number | null
           cancelada: boolean | null
         }[]
+      }
+      salida_de_material_interna: {
+        Args: {
+          p_id: string | null
+          p_material: string | null
+          p_cantidad: number | null
+          p_unidad: string | null
+          p_codigo: string | null
+          p_motivo: string | null
+          p_recibe: string | null
+          p_foto: string | null
+          p_requerimiento_linea: string | null
+          p_prestado: number | null
+        }
+        Returns: string
       }
       salidas_a_recojo: {
         Args: Record<PropertyKey, never>
