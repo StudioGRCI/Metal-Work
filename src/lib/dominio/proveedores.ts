@@ -81,7 +81,8 @@ export function resumenCuenta(c: { banco: string; moneda: string; numero_cuenta:
  * (`es_cuenta_de_detracciones`, migración 20261212140000).
  */
 export function esCuentaDeDetracciones(banco: string): boolean {
-  return /naci[oó]n/i.test(banco)
+  // «Nación» como palabra suelta: «Banco Internacional del Perú» (Interbank) no es.
+  return /(^|[^\p{L}])naci[oó]n(?![\p{L}])/iu.test(banco)
 }
 
 /**

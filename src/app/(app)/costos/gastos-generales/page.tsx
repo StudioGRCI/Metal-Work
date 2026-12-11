@@ -321,7 +321,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
           hoy={hoy}
           que="los gastos pagados, con el nombre de su comprobante,"
           filtros={{}}
-          detalle="sin los anulados"
+          detalle="sin los anulados ni la depreciación"
         />
       </div>
     </>

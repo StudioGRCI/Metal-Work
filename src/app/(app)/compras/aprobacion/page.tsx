@@ -344,7 +344,7 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
         {c.tipo === 'OS' && c.cuenta && (
           c.cuenta === 'SIN_CUENTA' ? (
             <p id={`sin-cuenta-${c.id}`} className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-sin-cuenta-proveedor>
-              {c.proveedor} no tiene una cuenta bancaria registrada: esta orden no se puede aprobar hasta que Logística la agregue en el padrón de proveedores.
+              {c.proveedor} no tiene una cuenta bancaria registrada para el pago (la del Banco de la Nación es solo para la detracción): esta orden no se puede aprobar hasta que Logística la agregue en el padrón de proveedores.
             </p>
           ) : (
             <p className="text-sm text-texto" data-cuenta-proveedor>

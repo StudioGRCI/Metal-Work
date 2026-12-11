@@ -147,7 +147,7 @@ export async function GET(request: NextRequest) {
           ],
         })),
         totales: totales.map(sinCorte),
-        nota: 'Por el día del pago. Los registra Tesorería con el comprobante de cada pago; la depreciación no es un pago y va sin comprobante.',
+        nota: 'Por el día del pago. Los registra Tesorería con el comprobante de cada pago. La depreciación no es un pago: no entra en este reporte.',
         generado: fechaHora(new Date()),
         generadoPor,
       }}

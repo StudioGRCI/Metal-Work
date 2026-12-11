@@ -38,6 +38,7 @@ select set_config('prueba.prov', gen_random_uuid()::text, true);
 select set_config('prueba.os', gen_random_uuid()::text, true);
 select set_config('prueba.prov_bn', gen_random_uuid()::text, true);
 select set_config('prueba.os_bn', gen_random_uuid()::text, true);
+select set_config('prueba.prov_ib', gen_random_uuid()::text, true);
 select set_config('prueba.voucher', current_setting('prueba.gasto') || '/' || gen_random_uuid() || '.pdf', true);
 select set_config('prueba.gasto2', gen_random_uuid()::text, true);
 select set_config('prueba.ajeno', current_setting('prueba.gasto2') || '/' || gen_random_uuid() || '.pdf', true);
@@ -151,6 +152,19 @@ set local role authenticated;
 select public.proveedor_tiene_cuenta(current_setting('prueba.prov_bn')::uuid) as bn_tiene \gset
 reset role;
 select test.afirmar(not :'bn_tiene'::boolean, 'Con solo la cuenta del Banco de la Nación, el proveedor no tiene cuenta para el pago');
+-- «Banco Internacional del Perú» (Interbank) no es el de la Nación aunque lleve «nacion» dentro.
+set local session_replication_role = replica;
+insert into public.proveedores (id, tipo_documento, numero_documento, razon_social, condicion_pago, dias_credito)
+values (current_setting('prueba.prov_ib')::uuid, 'RUC', '20990005665', 'QA INTERBANK 562 S.A.C.', 'CONTADO', 0);
+insert into public.proveedor_cuentas (proveedor_id, banco, numero_cuenta, titular, moneda, activo)
+values (current_setting('prueba.prov_ib')::uuid, 'BANCO INTERNACIONAL DEL PERU', '20000562056200', 'QA INTERBANK 562 S.A.C.', 'PEN', true);
+set local session_replication_role = origin;
+select pg_temp.como('ger');
+set local role authenticated;
+select public.proveedor_tiene_cuenta(current_setting('prueba.prov_ib')::uuid) as ib_tiene \gset
+reset role;
+select test.afirmar(:'ib_tiene'::boolean, 'La cuenta del Banco Internacional del Perú sí es una cuenta para el pago');
+select pg_temp.como('ger');
 set local session_replication_role = replica;
 insert into public.proveedor_cuentas (proveedor_id, banco, numero_cuenta, titular, moneda, activo)
 values (current_setting('prueba.prov')::uuid, 'BCP', '19100005620620', 'QA SERVICIOS 562 S.A.C.', 'PEN', true);

@@ -39,7 +39,8 @@ language sql
 immutable
 set search_path to 'public'
 as $$
-  select coalesce(p_banco ~* 'naci[oóÓ]n', false);
+  -- «Nación» como palabra suelta: «Banco Internacional del Perú» (Interbank) no es.
+  select coalesce(p_banco ~* '\mnaci[oóÓ]n\M', false);
 $$;
 revoke all on function public.es_cuenta_de_detracciones(text) from public, anon;
 grant execute on function public.es_cuenta_de_detracciones(text) to authenticated;
@@ -71,8 +72,11 @@ begin
      and not exists (select 1 from public.proveedor_cuentas c
                       where c.proveedor_id = new.proveedor_id and c.activo
                         and not public.es_cuenta_de_detracciones(c.banco)) then
-    raise exception 'La % no se puede aprobar: % no tiene una cuenta bancaria registrada para el pago (la del Banco de la Nación es solo para la detracción). Pide a Logística que la agregue en el padrón de proveedores.',
-      new.numero, coalesce(new.proveedor, 'el proveedor') using errcode = 'check_violation';
+    raise exception 'La % no se puede aprobar: % no tiene una cuenta bancaria registrada para el pago%. Pide a Logística que la agregue en el padrón de proveedores.',
+      new.numero, coalesce(new.proveedor, 'el proveedor'),
+      case when exists (select 1 from public.proveedor_cuentas c where c.proveedor_id = new.proveedor_id and c.activo)
+           then ' (la del Banco de la Nación es solo para la detracción)' else '' end
+      using errcode = 'check_violation';
   end if;
   return new;
 end;

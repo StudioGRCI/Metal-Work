@@ -379,7 +379,7 @@ function CuentaDelProveedor({ servicio: s, vigente, alPadron }: { servicio: Orde
   if (!s.control || !vigente) return null
   return (
     <p className="text-xs text-aviso" data-sin-cuenta-proveedor>
-      Sin cuenta bancaria: {s.aprobacion === 'POR_APROBAR' ? 'Gerencia no puede aprobarla hasta que el proveedor tenga una. ' : 'Tesorería no tiene adónde pagarle. '}
+      Sin cuenta bancaria para el pago: {s.aprobacion === 'POR_APROBAR' ? 'Gerencia no puede aprobarla hasta que el proveedor tenga una. ' : 'Tesorería no tiene adónde pagarle. '}
       {alPadron ? (
         <Link href="/proveedores" className="font-medium text-acento underline-offset-2 hover:underline">
           Agrega su cuenta en Proveedores
