@@ -935,12 +935,16 @@ revoke all on function public.fn_rq_de_reposicion_pide_lo_prestado() from public
 create or replace trigger trg_rq_de_reposicion_no_se_corrige
   before update of codigo_interno, tipo on public.requerimientos
   for each row execute function public.fn_rq_de_reposicion_no_cambia_de_codigo();
+-- Solo con lo que cambia lo que el RQ pide: un evento diferido pendiente traba
+-- un `alter table requerimiento_lineas` en la misma transacción («pending
+-- trigger events»), y una migración que rellena otra columna no debe
+-- encolarlo.
 do $$
 begin
   if not exists (select 1 from pg_trigger where tgname = 'trg_rq_linea_de_reposicion_pide_lo_prestado'
                     and tgrelid = 'public.requerimiento_lineas'::regclass) then
     create constraint trigger trg_rq_linea_de_reposicion_pide_lo_prestado
-      after insert or update or delete on public.requerimiento_lineas
+      after insert or delete or update of material_id, cantidad, requerimiento_id on public.requerimiento_lineas
       deferrable initially deferred
       for each row execute function public.fn_rq_de_reposicion_pide_lo_prestado();
   end if;
@@ -1119,18 +1123,9 @@ begin
                                 where d.devolucion_de = m.id and d.tipo = 'INGRESO'), 0)
     into v_salida, v_devuelto
     from public.movimientos_materiales m where m.id = v_p.movimiento_id;
-  -- Se anula si la salida volvió entera (no se prestó nada) o si ya nadie
-  -- espera lo prestado: cada RQ del dueño al que se le tomó se entregó o se
-  -- anuló, y la reposición no tendría para quién quedarse.
-  if v_devuelto < v_salida and (v_p.de_accesorios or jsonb_array_length(v_p.lineas) = 0 or exists (
-        select 1 from jsonb_array_elements(v_p.lineas) x
-          join public.requerimiento_lineas l on l.id = (x->>'linea')::uuid
-          join public.requerimientos r on r.id = l.requerimiento_id
-         where r.estado not in ('ENTREGADO', 'ANULADO'))) then
-    raise exception 'La salida del préstamo no se devolvió entera al almacén (volvieron % de %)%: lo prestado se usó, y se repone por RQ.',
-      trim_scale(v_devuelto), trim_scale(v_salida),
-      case when v_p.de_accesorios then '' else format(' y el RQ de %s sigue abierto', v_p.codigo_dueno) end
-      using errcode = 'check_violation';
+  if v_devuelto < v_salida then
+    raise exception 'La salida del préstamo no se devolvió entera al almacén (volvieron % de %): lo prestado se usó, y se repone por RQ.',
+      trim_scale(v_devuelto), trim_scale(v_salida) using errcode = 'check_violation';
   end if;
   update public.prestamos_entre_codigos
      set estado = 'ANULADO', anulado_por = public.usuario_actual(), anulado_en = now(), anulado_motivo = btrim(p_motivo)

@@ -305,7 +305,27 @@ await consulta(`
   insert into public.movimientos_materiales (id, tipo, material_id, cantidad, origen, documento_referencia, registrado_por)
   select gen_random_uuid(), 'INGRESO', $1::uuid, 3, 'INGRESO_GENERAL', $2, u.id from public.usuarios u where u.correo = $3`,
   [material.id, `GR REPOSICION ${sufijo}`, CUENTAS.almacen])
-await como(CUENTAS.almacen, 'select public.rq_marcar_listo_en_almacen($1, null)', [rqReposicion], true)
+{
+  // Almacén lo revisa con clic, en Atención, y tiene todo: la fila se va (el RQ se da
+  // por entregado sin salida) y arriba se dice que no hay nada que recoger.
+  const { pagina, contexto, errores } = await entrar(CUENTAS.almacen)
+  await ir(pagina, '/requerimientos/atencion')
+  const fila = pagina.locator(`#rq-${rqReposicion}`)
+  comprobar((await fila.count()) === 1, 'el RQ de reposición está en «Atención» de Almacén')
+  // Todavía por revisar: Almacén revisa el stock y tiene todo.
+  await fila.getByRole('button', { name: 'Revisar stock' }).click()
+  const v = pagina.locator('[role="dialog"]')
+  await v.waitFor()
+  await v.getByRole('button', { name: 'Tengo todo' }).click()
+  await v.getByRole('button', { name: 'Guardar la revisión' }).click()
+  await v.waitFor({ state: 'detached', timeout: 60000 }).catch(() => {})
+  await pagina.waitForTimeout(1500)
+  const dice = (await pagina.locator('body').innerText()).replace(/\s+/g, ' ')
+  comprobar(/Repuso lo que Almacén prestó/.test(dice) && /no hay nada que recoger/.test(dice), 'la pantalla dice que repuso y que no hay nada que recoger')
+  await pagina.screenshot({ path: join(CAPTURAS, 'prestamo-atencion-repuesto-1440.png') })
+  comprobar(errores.length === 0, `sin errores de consola en Atención ${errores.join(' | ')}`)
+  await contexto.close()
+}
 {
   const [p] = await consulta(
     `select p.estado, r.estado as rq from public.prestamos_entre_codigos p join public.requerimientos r on r.id = p.requerimiento_reposicion_id

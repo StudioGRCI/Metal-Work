@@ -68,13 +68,14 @@ const QUIEN: Record<keyof typeof PASOS, string> = {
  * hay nada que recoger. Devuelve lo que dice su nota, o null si no es uno así.
  */
 async function repusoUnPrestamo(supabase: Awaited<ReturnType<typeof createClient>>, id: string): Promise<string | null> {
-  const { data } = await supabase.from('requerimientos').select('estado, nota_entrega').eq('id', id).maybeSingle()
+  const { data, error } = await supabase.from('requerimientos').select('estado, nota_entrega').eq('id', id).maybeSingle()
+  if (error) return 'Listo en almacén. Recarga la pantalla: si repone un préstamo entre códigos, ya quedó repuesto.'
   if (data?.estado !== 'ENTREGADO' || !data.nota_entrega?.startsWith('Repuso')) return null
   revalidatePath('/almacen/prestamos')
   return `Listo en almacén. ${data.nota_entrega}`
 }
 
-export async function marcarPasoRequerimiento(_previo: unknown, formulario: FormData): Promise<ResultadoAccion<{ aviso: boolean }>> {
+export async function marcarPasoRequerimiento(_previo: unknown, formulario: FormData): Promise<ResultadoAccion<{ aviso?: boolean; salio?: boolean }>> {
   const analisis = z
     .object({
       id: z.guid(),
@@ -105,7 +106,7 @@ export async function marcarPasoRequerimiento(_previo: unknown, formulario: Form
   if (entrega && 'mensaje' in entrega) return { ok: true, mensaje: entrega.mensaje, datos: { aviso: true } }
   if (analisis.data.paso === 'listo') {
     const repuso = await repusoUnPrestamo(supabase, analisis.data.id)
-    if (repuso) return { ok: true, mensaje: repuso }
+    if (repuso) return { ok: true, mensaje: repuso, datos: { salio: true } }
   }
   return { ok: true, mensaje: paso.hecho }
 }
@@ -164,7 +165,7 @@ const CANTIDAD_EN_STOCK = /^\d{1,9}(\.\d{1,3})?$/
  * pedido. Si tiene todo, el RQ queda listo; si no, a quien compra le llega
  * solo lo que falta (`rq_revisar_stock`, migración 20261015162000).
  */
-export async function revisarStockRequerimiento(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+export async function revisarStockRequerimiento(_previo: unknown, formulario: FormData): Promise<ResultadoAccion<{ salio?: boolean }>> {
   let lineas: unknown
   try {
     lineas = JSON.parse(typeof formulario.get('lineas') === 'string' ? (formulario.get('lineas') as string) : '')
@@ -207,14 +208,15 @@ export async function revisarStockRequerimiento(_previo: unknown, formulario: Fo
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== analisis.data.id) return { ok: false, error: 'El requerimiento no cambió. Recarga la pantalla.' }
 
-  const { data: rq } = await supabase.from('requerimientos').select('estado, tipo, nota_entrega').eq('id', analisis.data.id).maybeSingle()
+  const { data: rq, error: alLeer } = await supabase.from('requerimientos').select('estado, tipo, nota_entrega').eq('id', analisis.data.id).maybeSingle()
 
   revalidatePath('/requerimientos')
   revalidatePath('/requerimientos/atencion')
   if (rq?.estado === 'ENTREGADO' && rq.nota_entrega?.startsWith('Repuso')) {
     revalidatePath('/almacen/prestamos')
-    return { ok: true, mensaje: `Tienes todo. ${rq.nota_entrega}` }
+    return { ok: true, mensaje: `Tienes todo. ${rq.nota_entrega}`, datos: { salio: true } }
   }
+  if (alLeer) return { ok: true, mensaje: 'Revisado. Recarga la pantalla para ver en qué quedó.' }
   if (rq?.estado === 'LISTO_EN_ALMACEN') return { ok: true, mensaje: 'Tienes todo: queda listo en almacén y le avisamos al área para que lo recoja.' }
   const quien = rq?.tipo === 'ADMINISTRACION' ? 'a la administradora' : 'a Logística'
   return { ok: true, mensaje: `Revisado. Le llegó ${quien} solo lo que falta comprar.` }

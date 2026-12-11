@@ -366,17 +366,15 @@ set local session_replication_role = replica;
 update public.requerimientos set estado = 'ENTREGADO', entregado_en = now(), entregado_por = current_setting('prueba.almacenero')::uuid
  where id = current_setting('prueba.rqa')::uuid;
 set local session_replication_role = origin;
--- Con el RQ de CHK563-A cerrado, nadie espera lo prestado: Almacén lo puede anular.
-savepoint antes_de_anular;
+-- Con el RQ de CHK563-A cerrado, lo prestado se usó igual: Almacén no lo
+-- anula (solo si la salida volvió entera). Requerimientos registra la
+-- reposición, que sale para CHK563-A.
 select pg_temp.como('almacenero');
 set local role authenticated;
-select public.anular_prestamo_entre_codigos((select id from public.prestamos_entre_codigos where movimiento_id = current_setting('prueba.sal3')::uuid),
-  'El RQ de CHK563-A ya se cerró: nadie espera lo prestado');
-select test.afirmar((select estado = 'ANULADO' from public.prestamos_entre_codigos where movimiento_id = current_setting('prueba.sal3')::uuid),
-  'Con el RQ del dueño cerrado, el préstamo se anula aunque la salida se usó');
+select test.debe_fallar(format($$select public.anular_prestamo_entre_codigos('%s', 'El RQ de CHK563-A ya se cerró')$$,
+    (select id from public.prestamos_entre_codigos where movimiento_id = current_setting('prueba.sal3')::uuid)),
+  'Con el RQ del dueño cerrado, un préstamo usado no se anula', 'no se devolvió entera');
 reset role;
-rollback to savepoint antes_de_anular;
--- O Requerimientos registra la reposición igual.
 select pg_temp.como('requerimientos');
 set local role authenticated;
 select public.registrar_rq_de_reposicion((select id from public.prestamos_entre_codigos where movimiento_id = current_setting('prueba.sal3')::uuid),
