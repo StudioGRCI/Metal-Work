@@ -40,6 +40,7 @@ import {
 } from '@/lib/dominio/expediente'
 import { CODIGO_SIN_AVANCE, codigoDeCosteoDeLaOt, enlaceCodigo, faltanteDelCosto } from '@/lib/dominio/codigos-internos'
 import { nombreDeUnidad } from '@/lib/dominio/unidades'
+import { veLoComercialDeLaOt } from '@/lib/dominio/lo-comercial-de-la-ot'
 import { cantidad, fecha, fechaHora, fechaLarga, hora, hoyLima, moneda, porcentajeYMonto, numero, porcentaje, precioUnitario } from '@/lib/format'
 import { cierraElCostoDeLaOt, exigirPermiso, puede } from '@/lib/sesion'
 import { cn, esUuid } from '@/lib/utils'
@@ -97,8 +98,8 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
   // Las llaves de `fijar_presupuesto_ot`: decidir y, además, ver costo y precio.
   const puedeFijarPresupuesto = verMargen && puede(perfil, ['cotizaciones.revisar', 'ordenes.editar'])
   // La misma regla que el resumen de la OT: el documento comercial solo lo
-  // abren Gerencia (la General y la Comercial), Administración y Tesorería.
-  const verCotizacion = ['GERENTE', 'GERENTE_COMERCIAL', 'ADMINISTRACION', 'TESORERIA', 'ADMIN'].includes(perfil.rol.codigo)
+  // abren Gerencia (la General y la Comercial), Administración, Tesorería y Contabilidad.
+  const verCotizacion = veLoComercialDeLaOt(perfil)
 
   // Con código interno, el costo de la unidad es el de su código (el mismo de
   // Códigos internos); lo de la tarjeta de costo es solo lo cargado a esta OT.

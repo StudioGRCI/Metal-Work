@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 export type Adjunto = {
   id: string
   orden_id: string
-  tipo: 'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO'
+  tipo: 'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO' | 'OC_CLIENTE'
   /** Solo en la ficha técnica: MEDIDAS o VISTAS. */
   parte: string | null
   nombre_archivo: string
@@ -20,15 +20,20 @@ export type Adjunto = {
 }
 
 /**
- * Los archivos de una orden —el PDF de la orden y el Excel del cronograma—, el
- * más reciente primero, cada uno con su enlace para abrirlo (migración 099).
+ * Los archivos de una orden —el PDF de la orden, el Excel del cronograma, la
+ * ficha técnica y la OC del cliente—, el más reciente primero, cada uno con su
+ * enlace para abrirlo (migración 099). Con `tipo`, solo los de ese tipo. La OC
+ * del cliente solo le llega a quien ve lo comercial: la tapa el RLS (migración
+ * 20261210700000).
  */
-export async function adjuntosDeOrden(ordenId: string): Promise<Adjunto[]> {
+export async function adjuntosDeOrden(ordenId: string, tipo?: Adjunto['tipo']): Promise<Adjunto[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase
+  let consulta = supabase
     .from('ot_adjuntos')
     .select('id, orden_id, tipo, parte, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por, creado_en')
     .eq('orden_id', ordenId)
+  if (tipo) consulta = consulta.eq('tipo', tipo)
+  const { data, error } = await consulta
     .order('creado_en', { ascending: false })
     .limit(50)
 
