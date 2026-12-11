@@ -34,6 +34,9 @@ select set_config('prueba.oc3', gen_random_uuid()::text, true);
 select id as categoria_id from public.categorias_material where activo order by nombre limit 1 \gset
 select id as unidad_id from public.unidades_medida where activo order by codigo limit 1 \gset
 select set_config('prueba.categoria', :'categoria_id', true);
+-- La categoría de oficina (papelería) para el insumo con su código ADM.
+select id as cat_ofi from public.categorias_material where codigo = 'ADM_PAP' \gset
+select set_config('prueba.cat_ofi', :'cat_ofi', true);
 select set_config('prueba.unidad', :'unidad_id', true);
 
 -- Armazón: dos proveedores de Logística, un material y tres OC con su precio.
@@ -58,7 +61,7 @@ set local session_replication_role = origin;
 -- 1. Las funciones -------------------------------------------------------------
 select test.afirmar(
   not has_function_privilege('anon', 'public.proveedor_de_oficina(uuid, boolean)', 'execute')
-  and not has_function_privilege('anon', 'public.registrar_insumo_de_oficina(uuid, text, uuid, uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.registrar_insumo_de_oficina(uuid, text, text, uuid, uuid)', 'execute')
   and not has_function_privilege('anon', 'public.insumo_de_oficina(uuid, boolean)', 'execute')
   and not has_function_privilege('anon', 'public.precios_anteriores_de_compras(uuid[])', 'execute'),
   'Ninguna función nueva la ejecuta anon');
@@ -147,28 +150,42 @@ reset role;
 -- 3. Los insumos de oficina ---------------------------------------------------------
 select pg_temp.como('oficina');
 set local role authenticated;
-select material_id as insumo, ya_estaba from public.registrar_insumo_de_oficina(current_setting('prueba.insumo')::uuid, 'QA Toner 561', current_setting('prueba.categoria')::uuid, current_setting('prueba.unidad')::uuid) \gset
+select material_id as insumo, ya_estaba from public.registrar_insumo_de_oficina(current_setting('prueba.insumo')::uuid, 'QA Toner 561', 'MAT', current_setting('prueba.cat_ofi')::uuid, current_setting('prueba.unidad')::uuid) \gset
 reset role;
 select test.afirmar(:'insumo'::uuid = current_setting('prueba.insumo')::uuid and not :'ya_estaba'::boolean
   and (select de_oficina from public.materiales where id = current_setting('prueba.insumo')::uuid),
   'Administración da de alta un insumo de oficina');
+-- Su código sigue la serie de su tipo y su categoría: tras el último ADM-MAT-PAP-NNN.
+select test.afirmar(
+  (select codigo from public.materiales where id = current_setting('prueba.insumo')::uuid)
+    = 'ADM-MAT-PAP-' || lpad((coalesce((select max(substring(codigo from 13)::int) from public.materiales
+                                         where codigo ~ '^ADM-MAT-PAP-\d+$' and id <> current_setting('prueba.insumo')::uuid), 0) + 1)::text, 3, '0'),
+  'El insumo nuevo toma el código que sigue en su serie ADM');
+select pg_temp.como('oficina');
+select test.debe_fallar(
+  $q$set local role authenticated; select * from public.registrar_insumo_de_oficina(gen_random_uuid(), 'QA Clip 561', 'MAT', current_setting('prueba.categoria')::uuid, current_setting('prueba.unidad')::uuid)$q$,
+  'Un insumo de oficina pide una categoría de oficina');
+select test.debe_fallar(
+  $q$set local role authenticated; select * from public.registrar_insumo_de_oficina(gen_random_uuid(), 'QA Clip 561', 'XYZ', current_setting('prueba.cat_ofi')::uuid, current_setting('prueba.unidad')::uuid)$q$,
+  'Un insumo de oficina pide su tipo de la codificación');
+reset role;
 
 select pg_temp.como('oficina');
 set local role authenticated;
-select material_id as repetido, ya_estaba as estaba from public.registrar_insumo_de_oficina(gen_random_uuid(), 'qa  TONER 561', current_setting('prueba.categoria')::uuid, current_setting('prueba.unidad')::uuid) \gset
+select material_id as repetido, ya_estaba as estaba from public.registrar_insumo_de_oficina(gen_random_uuid(), 'qa  TONER 561', 'MAT', current_setting('prueba.cat_ofi')::uuid, current_setting('prueba.unidad')::uuid) \gset
 reset role;
 select test.afirmar(:'repetido'::uuid = current_setting('prueba.insumo')::uuid and :'estaba'::boolean,
   'El mismo nombre en la misma unidad no crea otro insumo');
 
 select pg_temp.como('oficina');
 select test.debe_fallar(
-  $q$set local role authenticated; select * from public.registrar_insumo_de_oficina(current_setting('prueba.insumo')::uuid, 'QA Otro nombre 561', current_setting('prueba.categoria')::uuid, current_setting('prueba.unidad')::uuid)$q$,
+  $q$set local role authenticated; select * from public.registrar_insumo_de_oficina(current_setting('prueba.insumo')::uuid, 'QA Otro nombre 561', 'MAT', current_setting('prueba.cat_ofi')::uuid, current_setting('prueba.unidad')::uuid)$q$,
   'El mismo envío con otros datos lo dice');
 reset role;
 
 select pg_temp.como('compras');
 select test.debe_fallar(
-  $q$set local role authenticated; select * from public.registrar_insumo_de_oficina(gen_random_uuid(), 'QA De Logística 561', current_setting('prueba.categoria')::uuid, current_setting('prueba.unidad')::uuid)$q$,
+  $q$set local role authenticated; select * from public.registrar_insumo_de_oficina(gen_random_uuid(), 'QA De Logística 561', 'MAT', current_setting('prueba.cat_ofi')::uuid, current_setting('prueba.unidad')::uuid)$q$,
   'Logística no da de alta insumos de oficina');
 select test.debe_fallar(
   $q$set local role authenticated; select * from public.insumo_de_oficina(current_setting('prueba.material')::uuid, true)$q$,

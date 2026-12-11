@@ -154,11 +154,77 @@ update public.materiales m
    and not exists (select 1 from public.orden_compra_material_detalles d join public.ordenes_compra_materiales o on o.id = d.orden_compra_id
                     where d.material_id = m.id and o.area_id is null and d.requerimiento_id is null);
 
--- Administración da de alta un insumo de oficina. Si el mismo nombre en la misma
--- unidad ya está en el catálogo, lo suma a su base en vez de crear otro.
+-- La codificación de Administración (hoja «Control» de su base de insumos):
+-- ADM-<tipo>-<categoría>-<correlativo>, como ADM-MAT-PAP-001 (papel bond A4) o
+-- ADM-EQP-TIC-001 (laptop de gerencia). El tipo dice qué es (material, útil,
+-- equipo…) y la categoría, de qué familia de la oficina; cada categoría es una
+-- fila de `categorias_material` con el código ADM_<categoría>, para que el
+-- insumo de oficina tenga su categoría como cualquier material.
+insert into public.categorias_material (codigo, nombre, descripcion, orden_visual, activo)
+values
+  ('ADM_PAP', 'Papelería', 'Oficina: papel bond, membretado, cartulina, sobres, notas adhesivas.', 901, true),
+  ('ADM_ESC', 'Escritorio', 'Oficina: lapiceros, lápices, borradores, resaltadores, plumones.', 902, true),
+  ('ADM_ARC', 'Archivo', 'Oficina: folders, archivadores, micas, separadores, cajas archivadoras.', 903, true),
+  ('ADM_ACC', 'Accesorios de oficina', 'Oficina: grapadoras, perforadores, tijeras, reglas, bandejas.', 904, true),
+  ('ADM_ADH', 'Adhesivos', 'Oficina: cintas, goma, pegamento.', 905, true),
+  ('ADM_IMP', 'Impresión', 'Oficina: tóner, tintas, cartuchos.', 906, true),
+  ('ADM_SEL', 'Sellos', 'Oficina: sellos, almohadillas, tinta para sellos.', 907, true),
+  ('ADM_LIB', 'Libros de la empresa', 'Oficina: libro de actas, de matrícula de acciones y demás libros.', 908, true),
+  ('ADM_TIC', 'Tecnología', 'Oficina: laptops, PC, monitores, teclados, mouse, USB, cables.', 909, true),
+  ('ADM_OFI', 'Mobiliario de oficina', 'Oficina: escritorios, sillas, mesas, estantes, archivadores metálicos.', 910, true),
+  ('ADM_LIM', 'Limpieza de oficina', 'Oficina: paños, limpiavidrios, alcohol, desinfectante, papel toalla.', 911, true)
+on conflict (codigo) do nothing;
+
+-- Los tipos de la codificación de Administración, con lo que comprende cada uno.
+create or replace function public.tipo_de_insumo_de_oficina(p_tipo text)
+returns text
+language sql
+immutable
+set search_path to 'public'
+as $$
+  select case p_tipo
+    when 'MAT' then 'Material'
+    when 'UTL' then 'Útil'
+    when 'EQP' then 'Equipo'
+    when 'MOB' then 'Mobiliario'
+    when 'ACT' then 'Activo'
+    when 'ACC' then 'Accesorio'
+    when 'INS' then 'Insumo'
+    when 'OTR' then 'Otros'
+  end
+$$;
+revoke all on function public.tipo_de_insumo_de_oficina(text) from public, anon;
+grant execute on function public.tipo_de_insumo_de_oficina(text) to authenticated;
+
+-- El código que sigue en la serie de ese tipo y esa categoría: ADM-MAT-PAP-005
+-- tras el 004. Se llama con el candado de su serie ya tomado.
+create or replace function public.siguiente_codigo_de_oficina(p_tipo text, p_categoria text)
+returns text
+language plpgsql
+stable
+set search_path to 'public'
+as $$
+declare
+  v_prefijo text := 'ADM-' || p_tipo || '-' || p_categoria || '-';
+  v_ultimo  integer;
+begin
+  select coalesce(max(substring(m.codigo from char_length(v_prefijo) + 1)::integer), 0)
+    into v_ultimo
+    from public.materiales m
+   where m.codigo like v_prefijo || '%'
+     and substring(m.codigo from char_length(v_prefijo) + 1) ~ '^\d{1,6}$';
+  return v_prefijo || lpad((v_ultimo + 1)::text, 3, '0');
+end;
+$$;
+revoke all on function public.siguiente_codigo_de_oficina(text, text) from public, anon, authenticated;
+
+-- Administración da de alta un insumo de oficina, con su código ADM. Si el mismo
+-- nombre en la misma unidad ya está en el catálogo, lo suma a su base en vez de
+-- crear otro, y conserva el código que tenía.
 create or replace function public.registrar_insumo_de_oficina(
   p_id           uuid,
   p_descripcion  text,
+  p_tipo         text,
   p_categoria_id uuid,
   p_unidad_id    uuid
 )
@@ -168,10 +234,12 @@ security definer
 set search_path to 'public'
 as $$
 declare
-  v_yo       uuid := public.usuario_actual();
-  v_desc     text := btrim(coalesce(p_descripcion, ''));
-  v_material public.materiales%rowtype;
-  v_unidad   text;
+  v_yo        uuid := public.usuario_actual();
+  v_desc      text := btrim(coalesce(p_descripcion, ''));
+  v_material  public.materiales%rowtype;
+  v_unidad    text;
+  v_categoria text;
+  v_codigo    text;
 begin
   perform public.exigir_permiso('requerimientos.administracion');
   if p_id is null then
@@ -180,8 +248,14 @@ begin
   if char_length(v_desc) < 3 or char_length(v_desc) > 300 then
     raise exception 'Escribe cómo se llama el insumo, de 3 a 300 letras.' using errcode = 'check_violation';
   end if;
-  if not exists (select 1 from public.categorias_material c where c.id = p_categoria_id and c.activo) then
-    raise exception 'Elige la categoría del insumo.' using errcode = 'check_violation';
+  if public.tipo_de_insumo_de_oficina(p_tipo) is null then
+    raise exception 'Elige qué es el insumo: material, útil, equipo, mobiliario, activo, accesorio, insumo u otros.' using errcode = 'check_violation';
+  end if;
+  select substring(c.codigo from 5) into v_categoria
+    from public.categorias_material c
+   where c.id = p_categoria_id and c.activo and c.codigo like 'ADM\_%';
+  if not found then
+    raise exception 'Elige la categoría de oficina del insumo (papelería, escritorio, tecnología…).' using errcode = 'check_violation';
   end if;
   select um.codigo into v_unidad from public.unidades_medida um where um.id = p_unidad_id and um.activo;
   if not found then
@@ -194,7 +268,8 @@ begin
     if v_material.creado_por is distinct from v_yo
        or public.nombre_de_material(v_material.descripcion) <> public.nombre_de_material(v_desc)
        or v_material.unidad_medida_id <> p_unidad_id
-       or v_material.categoria_id <> p_categoria_id then
+       or v_material.categoria_id <> p_categoria_id
+       or v_material.codigo not like 'ADM-' || p_tipo || '-%' then
       raise exception 'Ese insumo ya quedó registrado la primera vez que lo enviaste con otros datos: busca "%" en los insumos de oficina.',
         v_material.descripcion using errcode = 'check_violation';
     end if;
@@ -216,17 +291,21 @@ begin
     return;
   end if;
 
+  -- El correlativo de su serie, de a uno: dos altas a la vez no se llevan el mismo número.
+  perform pg_advisory_xact_lock(hashtextextended('ADM-' || p_tipo || '-' || v_categoria, 0));
+  v_codigo := public.siguiente_codigo_de_oficina(p_tipo, v_categoria);
+
   insert into public.materiales (id, codigo, descripcion, categoria_id, unidad_medida_id,
                                  unidad_pendiente, activo, creado_por, observaciones, de_oficina)
-  values (p_id, 'OFI-' || upper(left(replace(p_id::text, '-', ''), 10)), v_desc, p_categoria_id, p_unidad_id,
+  values (p_id, v_codigo, v_desc, p_categoria_id, p_unidad_id,
           false, true, v_yo, 'Insumo de oficina dado de alta por Administración.', true)
   returning * into v_material;
 
   return query select v_material.id, false, v_material.codigo, v_material.descripcion, v_unidad;
 end;
 $$;
-revoke all on function public.registrar_insumo_de_oficina(uuid, text, uuid, uuid) from public, anon;
-grant execute on function public.registrar_insumo_de_oficina(uuid, text, uuid, uuid) to authenticated;
+revoke all on function public.registrar_insumo_de_oficina(uuid, text, text, uuid, uuid) from public, anon;
+grant execute on function public.registrar_insumo_de_oficina(uuid, text, text, uuid, uuid) to authenticated;
 
 -- Sumar a la base de oficina un material del catálogo, o sacarlo de ella. El
 -- material sigue en el catálogo: lo que ya se pidió o compró lo sigue nombrando.

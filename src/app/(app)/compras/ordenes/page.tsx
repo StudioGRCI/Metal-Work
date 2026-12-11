@@ -1,7 +1,12 @@
-import { FileDown } from 'lucide-react'
+import { FileDown, FolderOpen } from 'lucide-react'
+import Link from 'next/link'
 
+import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
+import { Boton } from '@/components/ui/boton'
+import { Entrada } from '@/components/ui/campos'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { ConAvisos } from '@/app/(app)/requerimientos/atencion/avisos'
 import { Recorrido } from '@/components/ui/recorrido'
@@ -12,7 +17,7 @@ import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
 import { catalogoDeAlmacen } from '@/lib/datos/atencion-materiales'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { devolucionesPorReponer } from '@/lib/datos/kardex'
-import { cargarOrdenesCompra, type OrdenCompraListada } from '@/lib/datos/logistica'
+import { cargarOrdenesCompra, preciosAnterioresDeCompras, type OrdenCompraListada, type PrecioAnterior } from '@/lib/datos/logistica'
 import { plazosDeCompras } from '@/lib/datos/plazos-compras'
 import { recorridoDeOrdenesCompra } from '@/lib/datos/recorrido'
 import { proveedoresParaCompra } from '@/lib/datos/proveedores'
@@ -21,7 +26,8 @@ import { ORIGEN_COMPRA, puedeIrARecojo, situacionCompra } from '@/lib/dominio/lo
 import { FILTRO_ATRASADAS, type PlazoDeCompra } from '@/lib/dominio/plazos'
 import { correccionDeLaFecha, describirRecorridoDeLaOrdenDeCompra, type PasoDelRecorrido } from '@/lib/dominio/recorrido'
 import { comprobantePedido, compraConPdf, condicionDePago } from '@/lib/dominio/proveedores'
-import { fecha, moneda } from '@/lib/format'
+import { compraEnFiltros, esCompraDeOficina, filtrosEnPalabras, leerFiltrosDeCompras } from '@/lib/dominio/filtros-de-compras'
+import { fecha, hoyLima, moneda } from '@/lib/format'
 import { compraComoLogistica, exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
 
@@ -32,6 +38,7 @@ import { SeguimientoDeLaCompra } from '../seguimiento'
 import { VerTodas } from '../ver-todas'
 
 import { AccionesCompra } from './acciones-compra'
+import { InsigniaDePrecios, PreciosDeAntes } from './precios-de-antes'
 import { NuevaCompraDirecta } from './formulario-directa'
 import { AvisoDelMaterialNuevo, NuevoMaterialDeCompra } from './nuevo-material'
 import { catalogosDeMateriales } from '@/lib/datos/materiales'
@@ -41,6 +48,7 @@ export const metadata = { title: 'Órdenes de compra' }
 function divisa(codigo: string) {
   return codigo === 'USD' ? 'USD' : 'PEN'
 }
+
 
 export default async function PaginaOrdenesCompra({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const perfil = await exigirPermiso(['compras.crear', 'compras.ver'])
@@ -85,23 +93,44 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
     searchParams,
   ])
   const esperan = new Set(porReponer.map((d) => d.orden_compra_id))
+  // De oficina o de planta, la búsqueda, crédito o contado y las fechas (pedidos 22 y 26 de
+  // Administración): el reporte de abajo lee los mismos, para que diga lo mismo que la lista.
+  const filtros = leerFiltrosDeCompras((clave) => {
+    const v = params[clave]
+    return Array.isArray(v) ? v[0] : v
+  })
+  const delApartado = filtros.de ? compras.filter((c) => (filtros.de === 'oficina') === esCompraDeOficina(c)) : compras
+  const filtradas = delApartado.filter((c) => compraEnFiltros(c, filtros))
+  const deOficina = compras.filter(esCompraDeOficina).length
+  const buscando = Boolean(filtros.q || filtros.pago || filtros.desde || filtros.hasta)
   const pideAtrasadas = params.ver === FILTRO_ATRASADAS
   const soloAtrasadas = pideAtrasadas && plazos !== null
-  const atrasadas = plazos ? compras.filter((c) => plazos.get(c.id)?.atrasada).length : 0
+  const atrasadas = plazos ? filtradas.filter((c) => plazos.get(c.id)?.atrasada).length : 0
   // Las atrasadas, de la que más días lleva a la que menos.
   const visibles = soloAtrasadas
-    ? compras
+    ? filtradas
         .filter((c) => plazos?.get(c.id)?.atrasada)
         .sort((a, b) => (plazos?.get(b.id)?.dias_atraso ?? 0) - (plazos?.get(a.id)?.dias_atraso ?? 0))
-    : compras
+    : filtradas
+  // Cada insumo de lo que se ve contra su última compra (pedido 28). Sin respuesta,
+  // la lista sale igual y cada fila lo dice bajo su número.
+  const precios = await preciosAnterioresDeCompras(visibles.map((c) => c.id)).catch((e: unknown) => {
+    console.error(e)
+    return null
+  })
+  const titulo = filtros.de === 'oficina' ? 'Órdenes de compra de oficina' : filtros.de === 'planta' ? 'Órdenes de compra de planta' : 'Órdenes de compra'
+  const sinBusqueda = new URLSearchParams(
+    Object.entries({ de: filtros.de, ver: soloAtrasadas ? FILTRO_ATRASADAS : null }).flatMap(([k, v]) => (v ? [[k, v]] : [])),
+  ).toString()
+  const enPalabras = filtrosEnPalabras({ ...filtros, de: null })
   const sinComprobante = compras.filter((c) => !c.tiene_factura && c.aprobacion !== 'RECHAZADA' && c.aprobacion !== 'ANULADA').length
 
   return (
     <>
       <EncabezadoPagina
-        titulo="Órdenes de compra"
+        titulo={titulo}
         ayuda="Todas las órdenes, con su número OC-…-MW: las que nacen de un requerimiento y las directas para el almacén, cada una con su código interno. Aquí se ve si esperan a Gerencia, si el conductor ya las recogió y si falta el comprobante."
-        migas={[{ titulo: 'Compras' }, { titulo: 'Órdenes de compra' }]}
+        migas={[{ titulo: 'Compras' }, filtros.de ? { titulo: 'Órdenes de compra', ruta: '/compras/ordenes' } : { titulo: 'Órdenes de compra' }, ...(filtros.de ? [{ titulo: filtros.de === 'oficina' ? 'De oficina' : 'De planta' }] : [])]}
         acciones={
           emite && (
             <>
@@ -151,6 +180,87 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
         </Tarjeta>
       )}
 
+      {compras.length > 0 && (
+        <div className="mb-5 space-y-3" data-buscador-oc>
+          {/* Dos apartados (pedido 22): las de oficina —un área o un RQA— y las de planta. */}
+          <PastillaFiltro
+            ruta="/compras/ordenes"
+            clave="de"
+            params={params}
+            activo={filtros.de}
+            etiqueta="De oficina o de planta"
+            opciones={[
+              { valor: null, etiqueta: `Todas (${compras.length})` },
+              { valor: 'planta', etiqueta: `De planta (${compras.length - deOficina})` },
+              { valor: 'oficina', etiqueta: `De oficina (${deOficina})` },
+            ]}
+          />
+          <BuscadorSimple
+            ruta="/compras/ordenes"
+            etiqueta="Buscar una orden de compra"
+            marcador="N.º de OC, proveedor, RUC, código interno, área o RQ"
+          />
+          <div className="flex flex-wrap items-end gap-3">
+            <PastillaFiltro
+              ruta="/compras/ordenes"
+              clave="pago"
+              params={params}
+              activo={filtros.pago}
+              etiqueta="Crédito o contado"
+              opciones={[
+                { valor: null, etiqueta: 'Crédito y contado' },
+                { valor: 'contado', etiqueta: 'Al contado' },
+                { valor: 'credito', etiqueta: 'A crédito' },
+              ]}
+            />
+            {/* Desde y hasta qué día se emitió: un formulario GET que conserva lo demás. */}
+            <form action="/compras/ordenes" method="get" className="flex flex-wrap items-end gap-2" data-fechas-oc>
+              {Object.entries({ de: filtros.de, q: filtros.q, pago: filtros.pago, ver: soloAtrasadas ? FILTRO_ATRASADAS : null }).map(([k, v]) =>
+                v ? <input key={k} type="hidden" name={k} value={v} /> : null,
+              )}
+              <label className="space-y-1 text-xs text-texto-suave">
+                <span className="block">Emitida desde</span>
+                <Entrada type="date" name="desde" defaultValue={filtros.desde ?? ''} min="2000-01-01" max="2100-12-31" className="w-auto" />
+              </label>
+              <label className="space-y-1 text-xs text-texto-suave">
+                <span className="block">hasta</span>
+                <Entrada type="date" name="hasta" defaultValue={filtros.hasta ?? ''} min="2000-01-01" max="2100-12-31" className="w-auto" />
+              </label>
+              <Boton type="submit" variante="contorno">
+                Ver esas fechas
+              </Boton>
+            </form>
+          </div>
+          {buscando && (
+            <p className="text-sm text-texto-suave" data-busqueda-oc>
+              {filtradas.length === 1 ? '1 orden' : `${filtradas.length} órdenes`}: {enPalabras.join(', ')}.{' '}
+              <Link
+                href={sinBusqueda ? `/compras/ordenes?${sinBusqueda}` : '/compras/ordenes'}
+                className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0"
+              >
+                Quitar la búsqueda
+              </Link>
+            </p>
+          )}
+          <ReportePorPeriodo
+            ruta="/compras/ordenes/reporte"
+            hoy={hoyLima()}
+            conWord
+            filtros={Object.fromEntries(
+              Object.entries({ de: filtros.de, q: filtros.q, pago: filtros.pago }).flatMap(([k, v]) => (v ? [[k, v]] : [])),
+            )}
+            detalle={filtrosEnPalabras(filtros, { fechas: false }).join(', ') || null}
+            que={
+              filtros.de === 'oficina'
+                ? 'las órdenes de compra de oficina emitidas'
+                : filtros.de === 'planta'
+                  ? 'las órdenes de compra de planta emitidas'
+                  : 'las órdenes de compra emitidas'
+            }
+          />
+        </div>
+      )}
+
       {plazos === null ? (
         <p role="status" className="mb-3 text-sm text-aviso">
           No se pudo leer el plazo de las órdenes: la lista sale sin sus fechas
@@ -167,7 +277,7 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
             etiqueta="Todas o solo las atrasadas"
             className="mb-3"
             opciones={[
-              { valor: null, etiqueta: `Todas (${compras.length})` },
+              { valor: null, etiqueta: `Todas (${filtradas.length})` },
               { valor: FILTRO_ATRASADAS, etiqueta: `Atrasadas (${atrasadas})` },
             ]}
           />
@@ -203,7 +313,25 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
             </tr>
           </TablaCabecera>
           <tbody>
-            {soloAtrasadas && compras.length > 0 && visibles.length === 0 ? (
+            {compras.length > 0 && filtradas.length === 0 ? (
+              <SinDatos
+                titulo={buscando ? 'Ninguna orden de compra con esa búsqueda' : filtros.de === 'oficina' ? 'Todavía no hay órdenes de compra de oficina' : 'Todavía no hay órdenes de compra de planta'}
+                descripcion={
+                  buscando
+                    ? filtros.de
+                      ? `Prueba con otras palabras u otras fechas, o búscala en «Todas»: puede ser ${filtros.de === 'oficina' ? 'de planta' : 'de oficina'}.`
+                      : 'Prueba con otras palabras, otras fechas, o quita el filtro de crédito o contado.'
+                    : filtros.de === 'oficina'
+                      ? 'Aparecen aquí las que compran para un área de oficina o un RQA de Administración.'
+                      : 'Aparecen aquí las que compran para el almacén o para los RQ de planta.'
+                }
+                accion={
+                  <Link href={buscando && sinBusqueda ? `/compras/ordenes?${sinBusqueda}` : '/compras/ordenes'} className="font-medium text-acento hover:underline">
+                    {buscando ? 'Quitar la búsqueda' : 'Ver todas'}
+                  </Link>
+                }
+              />
+            ) : soloAtrasadas && compras.length > 0 && visibles.length === 0 ? (
               <SinDatos
                 titulo="Ninguna orden de compra está atrasada"
                 descripcion="Ninguna vigente pasó la fecha que prometió el proveedor sin llegar completa."
@@ -220,7 +348,7 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
               />
             ) : (
               // La OC de un área la recibe el área: el plazo y su seguimiento son de Logística, no le van.
-              visibles.map((c) => <FilaCompra key={c.id} compra={c} plazo={c.area ? undefined : plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} />)
+              visibles.map((c) => <FilaCompra key={c.id} compra={c} precios={precios ? (precios.get(c.id) ?? []) : null} plazo={c.area ? undefined : plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} />)
             )}
           </tbody>
         </Tabla>
@@ -237,6 +365,7 @@ function esDeUnRqa(c: OrdenCompraListada) {
 
 function FilaCompra({
   compra: c,
+  precios,
   plazo,
   recorrido,
   emite,
@@ -245,6 +374,8 @@ function FilaCompra({
   esperaReposicion,
 }: {
   compra: OrdenCompraListada
+  /** `null`: no se pudo comparar con las compras de antes. */
+  precios: PrecioAnterior[] | null
   plazo: PlazoDeCompra | undefined
   /** `null`: no se pudo leer. */
   recorrido: PasoDelRecorrido[] | null
@@ -302,6 +433,7 @@ function FilaCompra({
           <Insignia tono={situacion.tono}>{situacion.etiqueta}</Insignia>
           <InsigniaDelPlazo plazo={plazo} />
           {reposicion}
+          <InsigniaDePrecios precios={precios ?? undefined} />
         </div>
         {/* Lo mismo que la columna «Comprobante», que no se ve hasta 1280 px. */}
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 xl:hidden">
@@ -341,6 +473,7 @@ function FilaCompra({
         <PlazoDeLaCompra plazo={plazo} corregida={corregida} className="mt-1 md:hidden" />
         <UltimoMotivo pasos={recorrido} className="mt-1 md:hidden" />
         <HistorialDeCorrecciones correcciones={correcciones} />
+        <PreciosDeAntes precios={precios} className="mt-1" />
         {/* En la ficha del teléfono el recorrido va a lo ancho; en el monitor, en «En qué va», junto al motivo. */}
         <div className="md:hidden">{historia}</div>
       </TD>
@@ -351,6 +484,7 @@ function FilaCompra({
           <Insignia tono={situacion.tono}>{situacion.etiqueta}</Insignia>
           <InsigniaDelPlazo plazo={plazo} />
           {reposicion}
+          <InsigniaDePrecios precios={precios ?? undefined} />
         </div>
         <PlazoDeLaCompra plazo={plazo} corregida={corregida} className="mt-1" />
         <UltimoMotivo pasos={recorrido} className="mt-1" />
@@ -391,6 +525,16 @@ function FilaCompra({
               PDF
             </a>
           )}
+          {/* La OC, sus facturas, guías y demás en un visor, cada uno para bajarlo (pedido 29). */}
+          <Link
+            href={`/compras/${c.id}/documentos`}
+            className="inline-flex min-h-11 items-center gap-1 px-1 text-xs text-acento hover:underline sm:min-h-0 sm:px-0"
+            aria-label={`Ver los documentos de la ${c.nombre}`}
+            data-documentos-oc
+          >
+            <FolderOpen aria-hidden className="size-4" />
+            Documentos
+          </Link>
           {emite && vigente && plazo && (
             <SeguimientoDeLaCompra
               documento={{ tipo: 'OC', id: c.id, nombre: c.nombre }}

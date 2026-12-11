@@ -130,7 +130,8 @@ export async function guardarProveedor(
   // Administración registra y corrige solo los suyos; quien lleva el padrón
   // elige de cuál es, o lo deja como estaba si el formulario no lo manda.
   const padron = soloOficina ? 'oficina' : PADRON.parse(datos.get('padron') ?? undefined)
-  const marcas = padron === 'oficina'
+  // Sin padrón elegido no se manda ninguna marca: la corrección no la cambia y el alta toma la de la base.
+  const marcas: { de_administracion?: boolean; de_logistica?: boolean } = padron === 'oficina'
     ? { de_administracion: true, de_logistica: false }
     : padron === 'logistica'
       ? { de_administracion: false, de_logistica: true }

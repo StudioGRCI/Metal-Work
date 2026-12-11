@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { cambiosDelFormulario, datosDeCorreccion } from '@/lib/correccion-accion'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
+import { CODIGOS_DE_TIPO_DE_OFICINA } from '@/lib/dominio/insumos-de-oficina'
 import { frenaElRq, pedidoPorUnArea, type EstadoMetrado } from '@/lib/dominio/metrado-rq'
 import { CODIGO_DEL_GASTO_OPERATIVO, MOTIVO_PLANTA_NO_ES_UNIDAD } from '@/lib/dominio/requerimientos'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -43,6 +44,8 @@ const MATERIAL_NUEVO = z.object({
   cantidad: CANTIDAD,
   unidad_medida_id: z.guid('Elige la unidad de cada material nuevo.'),
   categoria_id: z.guid('Elige la categoría de cada material nuevo.'),
+  /** Solo el insumo nuevo de oficina: el tipo de su código ADM-<TIPO>-<CAT>-<NNN>. */
+  tipo: z.enum(CODIGOS_DE_TIPO_DE_OFICINA, 'Elige el tipo de cada insumo nuevo de oficina.').optional(),
 })
 
 /** Una unión de zod responde «Invalid input» en inglés: cada insumo se mira con su forma. */
@@ -149,12 +152,38 @@ export async function emitirRequerimiento(_previo: unknown, formulario: FormData
     return { ok: false, error: MOTIVO_PLANTA_NO_ES_UNIDAD }
   }
   const supabase = await createClient()
+  // El insumo nuevo del RQ de Administración entra a la base de insumos de
+  // oficina antes del RQ, y el RQ lo pide del catálogo (pedido 24 de
+  // Administración): solo Administración lo agrega, y la próxima vez ya está. Si
+  // el mismo nombre y unidad ya estaba, la base devuelve ese y no lo duplica.
+  let lineasDelRq: unknown[] = lineas.data
+  if (tipo.data === 'ADMINISTRACION') {
+    lineasDelRq = []
+    for (const l of lineas.data as ({ nuevo?: true; descripcion?: string; unidad_medida_id?: string; categoria_id?: string; tipo?: string; cantidad: number } & Record<string, unknown>)[]) {
+      if (!l.nuevo) {
+        lineasDelRq.push(l)
+        continue
+      }
+      if (!l.tipo) return { ok: false, error: `Elige el tipo del insumo nuevo «${l.descripcion}».` }
+      const { data: insumo, error: sinInsumo } = await supabase
+        .rpc('registrar_insumo_de_oficina', {
+          p_id: crypto.randomUUID(),
+          p_descripcion: l.descripcion ?? '',
+          p_tipo: l.tipo,
+          p_categoria_id: l.categoria_id ?? '',
+          p_unidad_id: l.unidad_medida_id ?? '',
+        })
+        .single()
+      if (sinInsumo || !insumo?.material_id) return { ok: false, error: sinInsumo ? mensajeDeError(sinInsumo) : `No se pudo registrar el insumo «${l.descripcion}».` }
+      lineasDelRq.push({ material_id: insumo.material_id, cantidad: l.cantidad, unidad_medida_id: l.unidad_medida_id })
+    }
+  }
   const comun = {
     p_id: cabecera.data.operacion_id,
     p_area_id: cabecera.data.area_id,
     p_justificacion: cabecera.data.justificacion,
     p_fecha_requerida: cabecera.data.fecha_requerida ?? null,
-    p_lineas: lineas.data,
+    p_lineas: lineasDelRq as typeof lineas.data,
   }
   const { data, error } = paraElArea
     ? await supabase.rpc('emitir_requerimiento_del_area', comun)

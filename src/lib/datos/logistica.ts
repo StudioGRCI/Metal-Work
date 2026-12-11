@@ -645,3 +645,48 @@ export async function areasSolicitantes(): Promise<AreaSolicitante[]> {
   if (error) throw new Error(`No se pudieron leer las áreas: ${error.message}`)
   return data ?? []
 }
+
+export type PrecioAnterior = {
+  material_id: string
+  descripcion: string
+  unidad: string | null
+  moneda: string
+  /** Sin IGV, el de esta OC. */
+  precio: number
+  /** La última OC vigente de antes, con el mismo insumo y la misma moneda, al mismo proveedor. */
+  mismo: { precio: number; oc: string; en: string } | null
+  /** Y a otro proveedor. */
+  otro: { precio: number; oc: string; proveedor: string; en: string } | null
+}
+
+/**
+ * Cada insumo de esas OC contra lo que costó antes, al mismo proveedor y a
+ * otro (pedido 28 de Administración, entrega 3): lo calcula la base con los
+ * permisos de quien mira (`precios_anteriores_de_compras`), de 150 en 150.
+ */
+export async function preciosAnterioresDeCompras(ids: string[]): Promise<Map<string, PrecioAnterior[]>> {
+  const porCompra = new Map<string, PrecioAnterior[]>()
+  if (ids.length === 0) return porCompra
+  const supabase = await createClient()
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await supabase.rpc('precios_anteriores_de_compras', { p_ids: ids.slice(i, i + 150) })
+    if (error) throw new Error(`No se pudo comparar el precio de las compras con las de antes: ${error.message}`)
+    for (const f of data ?? []) {
+      if (!f.orden_compra_id || !f.material_id || f.precio === null) continue
+      const fila: PrecioAnterior = {
+        material_id: f.material_id,
+        descripcion: f.descripcion ?? '',
+        unidad: f.unidad,
+        moneda: f.moneda ?? 'PEN',
+        precio: Number(f.precio),
+        mismo: f.mismo_precio !== null && f.mismo_oc && f.mismo_en ? { precio: Number(f.mismo_precio), oc: f.mismo_oc, en: f.mismo_en } : null,
+        otro:
+          f.otro_precio !== null && f.otro_oc && f.otro_en
+            ? { precio: Number(f.otro_precio), oc: f.otro_oc, proveedor: f.otro_proveedor ?? '', en: f.otro_en }
+            : null,
+      }
+      porCompra.set(f.orden_compra_id, [...(porCompra.get(f.orden_compra_id) ?? []), fila])
+    }
+  }
+  return porCompra
+}

@@ -21728,6 +21728,7 @@ export type Database = {
         Args: {
           p_id: string | null
           p_descripcion: string | null
+          p_tipo: string | null
           p_categoria_id: string | null
           p_unidad_id: string | null
         }
@@ -23109,6 +23110,13 @@ export type Database = {
           ultimo_pago: string | null
         }[]
       }
+      siguiente_codigo_de_oficina: {
+        Args: {
+          p_tipo: string | null
+          p_categoria: string | null
+        }
+        Returns: string
+      }
       siguiente_correlativo: {
         Args: {
           p_tipo: Database["public"]["Enums"]["tipo_correlativo"] | null
@@ -24345,6 +24353,12 @@ export type Database = {
           p_fecha: string | null
         }
         Returns: number
+      }
+      tipo_de_insumo_de_oficina: {
+        Args: {
+          p_tipo: string | null
+        }
+        Returns: string
       }
       tomar_pago_de_la_boleta: {
         Args: {

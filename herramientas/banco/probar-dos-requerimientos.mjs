@@ -94,9 +94,12 @@ async function registrar(pagina, { area, codigo, justificacion, insumos }) {
     if (i > 0) await ventana.getByRole('button', { name: 'Agregar insumo' }).click()
     // Desde #98 cada insumo se elige del catálogo de Almacén; los del recorrido
     // son inventados, así que se piden como material nuevo.
-    await ventana.getByRole('button', { name: 'Pedirlo como material nuevo' }).last().click()
+    // En el de Administración el nuevo es un insumo de oficina, con su tipo
+    // (entrega 3 de las observaciones de Administración, pedido 24).
+    await ventana.getByRole('button', { name: /Pedirlo como material nuevo|Registrarlo como insumo nuevo/ }).last().click()
     await ventana.locator('[id^="rq-desc-"]').nth(i).fill(descripcion)
     await ventana.locator('[id^="rq-cant-"]').nth(i).fill(String(cantidad))
+    if (await ventana.locator('[id^="rq-tipo-"]').nth(i).count()) await ventana.locator('[id^="rq-tipo-"]').nth(i).selectOption('MAT')
     await ventana.locator('[id^="rq-cat-"]').nth(i).selectOption({ index: 1 })
   }
   await ventana.getByRole('button', { name: REGISTRAR_RQ }).click()
@@ -127,8 +130,8 @@ let rqa = ''
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.requerimientos)
   await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
-  comprobar((await pagina.locator('nav[aria-label="Requerimiento"] [aria-current="page"]').innerText()).startsWith('Operación'),
-    'Requerimientos abre en la pestaña «Operación»')
+  comprobar((await pagina.locator('nav[aria-label="Requerimiento"] [aria-current="page"]').innerText()).startsWith('Planta'),
+    'Requerimientos abre en la pestaña «Planta»')
   await pagina.getByRole('button', { name: 'Nuevo requerimiento', exact: true }).click()
   const ventana = pagina.locator('[role="dialog"]')
   comprobar((await ventana.locator('#rq-tipo').count()) === 0, 'no elige el tipo: el suyo es el de operación')
@@ -150,12 +153,18 @@ let rqa = ''
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.administracion)
   const m = await menu(pagina)
-  const grupo = m.find((g) => g.grupo === 'Requerimiento de Administración')
-  comprobar(grupo && grupo.items.join(',') === 'Requerimientos,Atención de requerimiento,Órdenes de compra,Stock en almacén',
-    `su menú tiene el requerimiento de Administración: ${JSON.stringify(grupo?.items)}`)
+  // Desde la entrega 3 de las observaciones de Administración (pedido 22), lo
+  // de su oficina y lo de la planta van en dos apartados.
+  const grupo = m.find((g) => g.grupo === 'Compras de oficina')
+  comprobar(
+    grupo && grupo.items.map((t) => t.replace(/\d+$/, '')).join(',') === 'RQ de oficina,Atención de requerimiento,OC de oficina,Mis órdenes de compra,Insumos de oficina,Proveedores de oficina',
+    `su menú tiene las compras de oficina: ${JSON.stringify(grupo?.items)}`,
+  )
+  const planta = m.find((g) => g.grupo === 'Compras de planta')
+  comprobar(planta && planta.items.map((t) => t.replace(/\d+$/, '')).join(',') === 'RQ de planta,OC de planta,Stock en almacén', `y aparte las de planta: ${JSON.stringify(planta?.items)}`)
   await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
-  comprobar((await pagina.locator('nav[aria-label="Requerimiento"] [aria-current="page"]').innerText()).startsWith('Administración'),
-    'abre en la pestaña «Administración»')
+  comprobar((await pagina.locator('nav[aria-label="Requerimiento"] [aria-current="page"]').innerText()).startsWith('Oficina'),
+    'abre en la pestaña «Oficina»')
   await pagina.getByRole('button', { name: 'Nuevo requerimiento de Administración' }).click()
   const ventana = pagina.locator('[role="dialog"]')
   const areas = await opciones(ventana.locator('#rq-area'))
