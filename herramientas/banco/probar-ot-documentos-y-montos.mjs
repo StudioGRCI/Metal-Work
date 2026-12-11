@@ -325,6 +325,18 @@ try {
     await pagina.goto(`${BASE}/ordenes/${ot.id}?vista=documentos`, { waitUntil: 'networkidle' })
     const tipos = await pagina.locator('[data-documento-del-visor]').evaluateAll((b) => b.map((x) => x.getAttribute('data-documento-del-visor')))
     comprobar(tipos.includes('oc') && tipos.includes('cotizacion'), `${correo}: «Documentos» trae la OC y la cotización`)
+    if (correo.startsWith('contabilidad')) {
+      // Contabilidad no lee clientes ni unidades: el reporte lo dice reservado, y el código sale del avance.
+      const f = await pedirArchivo(pagina, `/ordenes/reporte?formato=excel&periodo=anio&fecha=${anio}-06-01`, 'reporte-contabilidad.xlsx')
+      const l = new ExcelJS.Workbook()
+      await l.xlsx.readFile(f.ruta)
+      const h = l.worksheets[0]
+      const cab = h.getRow(7).values.slice(1)
+      let fila = null
+      for (let n = 8; n <= h.rowCount; n++) if (String(h.getRow(n).getCell(1).value) === ot.numero) fila = h.getRow(n).values.slice(1)
+      const [cli, uni, cod] = ['Cliente', 'Unidad', 'Código interno'].map((t) => String(fila?.[cab.indexOf(t)] ?? ''))
+      comprobar(cli === 'Reservado' && uni === 'Reservado' && /_/.test(cod), `${correo}: el reporte dice cliente «${cli}», unidad «${uni}» y código «${cod}»`)
+    }
     await pagina.context().close()
   }
 

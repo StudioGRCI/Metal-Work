@@ -119,9 +119,9 @@ export async function documentoDeLaOt(ordenId: string, perfil: PerfilSesion): Pr
         // `unidades`) se dice reservada, como el cliente: «Sin unidad asignada»
         // sería falso en un archivo que se manda (auditoría de la entrega 2).
         ['Unidad', !unidad && orden.unidad_id ? 'Reservado' : nombreDeUnidad(unidad)],
-        ['Código interno', o(unidad?.codigo_interno)],
-        ['Chasis', o(unidad?.numero_chasis)],
-        ['Marca y modelo', o([unidad?.marca, unidad?.modelo, unidad?.anio].filter(Boolean).join(' '))],
+        ['Código interno', o(unidad?.codigo_interno ?? orden.avance_del_codigo)],
+        ['Chasis', !unidad && orden.unidad_id ? 'Reservado' : o(unidad?.numero_chasis)],
+        ['Marca y modelo', !unidad && orden.unidad_id ? 'Reservado' : o([unidad?.marca, unidad?.modelo, unidad?.anio].filter(Boolean).join(' '))],
         ['Carrocería', o(carroceria?.nombre)],
         ['Tipo de trabajo', definir(TIPO_TRABAJO, orden.tipo_trabajo).etiqueta],
       ],

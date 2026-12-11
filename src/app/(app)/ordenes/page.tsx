@@ -266,6 +266,8 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
               filtros.estado ? `con el estado «${filtros.estado === 'ABIERTAS' ? 'En taller' : definir(ESTADO_OT, filtros.estado).etiqueta}»` : 'sin las anuladas',
               filtros.prioridad ? `la prioridad «${definir(PRIORIDAD, filtros.prioridad).etiqueta}»` : null,
               filtros.atrasadas ? 'solo las que van con atraso' : null,
+              // Ese filtro es de la lista: el reporte no lo toma, y lo dice.
+              costoPorCerrar ? 'sin el filtro «costo por cerrar», que es solo de la lista' : null,
               palabrasDeBusqueda(filtros.busqueda).length > 0 && filtros.busqueda ? `la búsqueda «${filtros.busqueda}»` : null,
             ].filter(Boolean).join(' y ')}
           />

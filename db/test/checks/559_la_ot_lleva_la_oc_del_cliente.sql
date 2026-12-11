@@ -174,7 +174,7 @@ begin
   perform pg_temp.archivo(v_ruta, current_setting('prueba.oficina'));
   perform test.como_usuario(current_setting('prueba.oficina')::uuid);
   set local role authenticated;
-  perform test.debe_fallar(pg_temp.sql_anotar(v_ruta, 'OC_CLIENTE', current_setting('prueba.ot_anulada')), 'la OT anulada no recibe la OC del cliente');
+  perform test.debe_fallar(pg_temp.sql_anotar(v_ruta, 'OC_CLIENTE', current_setting('prueba.ot_anulada')), 'la OT anulada no recibe la OC del cliente', 'ya no se le sube');
   reset role;
 end $$;
 
@@ -196,7 +196,7 @@ begin
   perform test.afirmar(v = 1, 'Administración ve la OC de la OT anulada');
   perform test.debe_fallar(
     format('delete from public.ot_adjuntos where tipo = %L and orden_id = %L', 'OC_CLIENTE', current_setting('prueba.ot_anulada')),
-    'Administración no quita la OC de la OT anulada: queda como evidencia');
+    'Administración no quita la OC de la OT anulada: queda como evidencia', 'se queda como evidencia');
   reset role;
   select count(*) into v from public.ot_adjuntos where tipo = 'OC_CLIENTE' and orden_id = current_setting('prueba.ot_anulada')::uuid;
   perform test.afirmar(v = 1, 'la OC de la OT anulada sigue ahí');

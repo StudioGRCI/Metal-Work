@@ -26,10 +26,22 @@ function sumaPorMoneda(partes: { moneda: Moneda; monto: number }[]) {
   return (['PEN', 'USD'] as const).flatMap((m) => (total.has(m) ? [moneda(Math.round((total.get(m) ?? 0) * 100) / 100, m)] : [])).join(' · ')
 }
 
-const unidadDe = (o: OrdenDelReporte) =>
-  o.unidad_id
-    ? nombreDeUnidadOCodigo({ placa: o.placa, codigo_interno: o.codigo_interno, numero_chasis: o.numero_chasis, marca: o.marca, modelo: o.modelo }, o.codigo_interno)
-    : 'Sin unidad'
+// Lo que el RLS le tapa a quien baja el reporte (Contabilidad y Tesorería no
+// leen clientes ni unidades) se dice reservado: «—» o «Unidad sin placa»
+// serían falsos en un archivo que se manda (segunda auditoría de la entrega 2).
+const unidadDe = (o: OrdenDelReporte) => {
+  if (!o.unidad_id) return 'Sin unidad'
+  if (!o.placa && !o.codigo_interno && !o.numero_chasis && !o.marca && !o.modelo) return 'Reservado'
+  return nombreDeUnidadOCodigo({ placa: o.placa, codigo_interno: o.codigo_interno, numero_chasis: o.numero_chasis, marca: o.marca, modelo: o.modelo }, o.codigo_interno)
+}
+/** En el PDF el código va en su columna: la unidad sin placa no lo repite
+ *  (un código o un chasis de 17 letras no se parte y pisaba la columna vecina). */
+const unidadEnPdf = (o: OrdenDelReporte) => {
+  const u = unidadDe(o)
+  return o.unidad_id && u !== 'Reservado' && !o.placa ? 'Sin placa' : u
+}
+/** El código de la unidad o, si el RLS la tapa, el que lleva el avance de la OT. */
+const codigoDe = (o: OrdenDelReporte) => o.codigo_interno ?? o.avance_del_codigo
 
 /**
  * El reporte de las OT registradas por año, mes, semana o día, en Excel o PDF,
@@ -95,7 +107,7 @@ export async function GET(request: NextRequest) {
   const estadoDe = (o: OrdenDelReporte) => estadoDeOrden(o.estado, o.abierta_en_taller).etiqueta
   const tipoDe = (o: OrdenDelReporte) => o.tipo_carroceria ?? definir(TIPO_TRABAJO, o.tipo_trabajo).etiqueta
   // Razón social y número de OT en mayúsculas, como en los documentos de la empresa.
-  const clienteDe = (o: OrdenDelReporte) => (o.cliente ? o.cliente.toUpperCase() : '—')
+  const clienteDe = (o: OrdenDelReporte) => (o.cliente ? o.cliente.toUpperCase() : o.cliente_id ? 'Reservado' : '—')
 
   if (formato === 'excel') {
     const archivo = await generarReporteExcel({
@@ -130,7 +142,7 @@ export async function GET(request: NextRequest) {
         o.fecha_registro,
         clienteDe(o),
         unidadDe(o),
-        o.codigo_interno,
+        codigoDe(o),
         tipoDe(o),
         estadoDe(o),
         o.fecha_entrega_comprometida,
@@ -182,8 +194,8 @@ export async function GET(request: NextRequest) {
             o.numero ?? '—',
             fecha(o.fecha_registro),
             clienteDe(o),
-            unidadDe(o),
-            o.codigo_interno ?? '—',
+            unidadEnPdf(o),
+            codigoDe(o) ?? '—',
             tipoDe(o),
             `${estadoDe(o)}${(o.dias_atraso ?? 0) > 0 ? ` · ${o.dias_atraso} d de atraso` : ''}`,
             fecha(o.fecha_entrega_comprometida),

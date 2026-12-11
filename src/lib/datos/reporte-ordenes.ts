@@ -10,11 +10,11 @@ export type VentaDeLaOt = { cotizacion: string; numero: string | null; monto: nu
 
 /** Lo que el reporte pinta, y nada más: el select es explícito. */
 const COLUMNAS =
-  'id, numero, estado, prioridad, tipo_trabajo, cliente, unidad_id, placa, tipo_carroceria, descripcion, fecha_registro, fecha_entrega_comprometida, avance_porcentaje, dias_atraso, codigo_interno, numero_chasis, marca, modelo, abierta_en_taller, creado_en' as const
+  'id, numero, estado, prioridad, tipo_trabajo, cliente_id, cliente, unidad_id, placa, tipo_carroceria, descripcion, fecha_registro, fecha_entrega_comprometida, avance_porcentaje, dias_atraso, codigo_interno, numero_chasis, marca, modelo, abierta_en_taller, creado_en' as const
 
 type FilaDelResumen = Pick<
   ResumenOrden,
-  | 'id' | 'numero' | 'estado' | 'prioridad' | 'tipo_trabajo' | 'cliente' | 'unidad_id' | 'placa' | 'tipo_carroceria' | 'descripcion'
+  | 'id' | 'numero' | 'estado' | 'prioridad' | 'tipo_trabajo' | 'cliente_id' | 'cliente' | 'unidad_id' | 'placa' | 'tipo_carroceria' | 'descripcion'
   | 'fecha_registro' | 'fecha_entrega_comprometida' | 'avance_porcentaje' | 'dias_atraso' | 'codigo_interno' | 'numero_chasis'
   | 'marca' | 'modelo' | 'abierta_en_taller' | 'creado_en'
 >
