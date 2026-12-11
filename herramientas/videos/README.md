@@ -295,6 +295,22 @@ revisión lo cuenta como dos palabras que faltan. Y el total se elige para que e
 «S/ 50.00» pasó. Desde entonces `revisar.py` lee «70,00» (una coma con dos cifras detrás, que no
 puede ser de miles) como 70.00: el OCR también confundía ahí el punto con una coma.
 
+Los dos del estado de cuenta y el costeo de la mano de obra subcontratada (PR 370 y 372, del
+10 y 11 de diciembre de 2026) van seguidos sobre un banco recién preparado:
+`como-descargar-el-estado-de-cuenta-de-contratistas` (RR. HH.) siembra fuera de cámara, cada paso
+con la sesión de su puesto, al soldador JUAN QUISPE PRUEBA con S/ 3,000 pactados en
+FUL_CM_N3_10_26/43, sus reportes de 30 % y 60 % y un recibo de S/ 900 que Tesorería paga en la
+semana del corte, y se detiene si el soldador ya está; después
+`como-ver-la-mano-de-obra-subcontratada-en-el-costeo` (Gerencia, que solo mira) usa ese mismo
+subcontrato y se detiene si no está. El Excel se baja de verdad con el botón; Chromium sin
+ventana no lo muestra, así que LibreOffice lo pasa a PDF (calculando sus fórmulas) y va en un
+visor sencillo, con los recuadros sacados de dónde está cada palabra en el PDF. La hoja es muy
+ancha: entera, la letra no se lee, así que el video la muestra entera una vez y después acercada,
+como Excel con zoom, corrida de costado. Y cada vista deja a la vista solo los importes de lo que
+explica: con todos, la cámara a medio acercarse cortaba una cifra en el borde o juntaba dos
+(«900.00 S/» salía «900.007»), y la revisión las contaba como montos sin declarar, aunque todos
+los de la hoja lo estuvieran.
+
 Cuatro cosas que la revisión enseñó aquí y valen para los que vengan. Mejor que «¿Por qué
 importa? Porque…», «Esto importa porque…»: Whisper a veces oye lo primero como «Porque importa» y
 la revisión cuenta dos palabras seguidas que faltan (aquí falló una vez; los de Logística y

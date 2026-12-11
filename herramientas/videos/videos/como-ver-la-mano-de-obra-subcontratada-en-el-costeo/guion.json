@@ -1,0 +1,99 @@
+{
+  "id": "como-ver-la-mano-de-obra-subcontratada-en-el-costeo",
+  "tarea": "Cómo ver la mano de obra subcontratada en el costeo",
+  "puesto": "Gerencia",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia, Códigos internos, mano de obra subcontratada, soldador, pactado, Sin recibo, recibos por honorarios, monto bruto, Tesorería, Costeo, costo hasta hoy, margen.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Lo que cuesta el soldador subcontratado, **desde el primer día**",
+      "frases": ["Mira cuánto le cuesta a cada unidad el soldador subcontratado, desde el primer día."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La mano de obra subcontratada no entraba al costo", "El margen parecía mejor de lo que era"],
+      "ahora": { "captura": "02-codigo", "resalte": "cifra", "puntos": ["Suma lo pactado desde que se registra", "Con cada recibo, pagado o no"] },
+      "frases": [
+        "Antes, lo que se pactaba con un soldador de fuera no entraba al costo del código, y el margen parecía mejor de lo que era.",
+        "Ahora suma lo pactado desde que Recursos Humanos registra el subcontrato, con cada recibo, pagado o no."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Códigos internos»",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "codigo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Códigos internos.",
+        "Busca el código de la unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira la parte subcontratada",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "parte" }
+      ],
+      "frases": [
+        "En su línea de costos ves la mano de obra subcontratada, y cuánto pesa en el total.",
+        "Si dice con lo pactado sin recibo, ya suma, aunque todavía falte el recibo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra al código",
+      "tomas": [
+        { "captura": "02-codigo", "resalte": "cifra" },
+        { "captura": "02-codigo", "resalte": "costo", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Toca el código.",
+        "La tarjeta te dice cuánto pagó Tesorería, y cuánto está pactado sin recibo.",
+        "Y todo eso ya va en el costo hasta hoy, y en el margen."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la pestaña «Costeo»",
+      "tomas": [
+        { "captura": "03-costeo", "resalte": "titulo" },
+        { "captura": "03-costeo", "resalte": "recibo", "desdeFrase": 1 },
+        { "captura": "03-costeo", "resalte": "saldo", "desdeFrase": 2 },
+        { "captura": "03-costeo", "resalte": "total", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "En la pestaña Costeo está el detalle.",
+        "Cada recibo por honorarios va por su monto bruto, pagado o por pagar.",
+        "Lo que falta de lo pactado va como Sin recibo.",
+        "Y el total es lo pactado con el soldador."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El costo no espera al último recibo", "El margen real desde el primer día"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el costo de la unidad no espera al último recibo.",
+        "Ves el margen real desde el primer día del subcontrato.",
+        "El sistema te guía; tú decides."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre el código en Códigos internos", "Mira la mano de obra subcontratada", "Revisa sus recibos en Costeo"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el código en Códigos internos.",
+        "Dos: mira la mano de obra subcontratada.",
+        "Tres: revisa sus recibos en la pestaña Costeo."
+      ]
+    }
+  ]
+}

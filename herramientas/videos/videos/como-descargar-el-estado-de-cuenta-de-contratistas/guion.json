@@ -1,0 +1,204 @@
+{
+  "id": "como-descargar-el-estado-de-cuenta-de-contratistas",
+  "tarea": "Cómo descargar el estado de cuenta de contratistas",
+  "puesto": "Recursos Humanos",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, Subcontratos, Estado de cuenta, contratista, día de corte, Descargar el Excel, Producción, Tesorería, reportes diarios, costo total, pactado, pago a cuenta, pago de hoy, deuda anterior, deuda actual, préstamos.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "El estado de cuenta de tus contratistas, **en un clic**",
+      "frases": [
+        "El estado de cuenta de tus contratistas, en un clic, con el avance de la semana."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El Excel se llenaba a mano cada semana",
+        "Avances y pagos, copiados de varios lados"
+      ],
+      "ahora": {
+        "captura": "03-excel",
+        "resalte": "fila",
+        "puntos": [
+          "Sale del sistema, con el mismo modelo",
+          "Con el avance y los pagos ya registrados"
+        ]
+      },
+      "frases": [
+        "Antes, el estado de cuenta se llenaba a mano cada semana, copiando avances y pagos de varios lados.",
+        "Ahora sale del sistema, con el mismo modelo, el avance que reporta Producción y lo que pagó Tesorería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Subcontratos»",
+      "tomas": [
+        {
+          "captura": "01-lista",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-lista",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Subcontratos.",
+        "Y toca Estado de cuenta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el día de corte",
+      "tomas": [
+        {
+          "captura": "02-ventana",
+          "resalte": "fecha"
+        },
+        {
+          "captura": "02-ventana",
+          "resalte": "semana",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-ventana",
+          "resalte": "descargar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Elige el día de corte. Si no lo cambias, es hoy.",
+        "Debajo ves qué semana cuenta: los siete días que terminan ese día.",
+        "Toca Descargar el Excel."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa cada contratista",
+      "tomas": [
+        {
+          "captura": "04-avance",
+          "resalte": "soldador"
+        },
+        {
+          "captura": "04-avance",
+          "resalte": "trabajo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-avance",
+          "resalte": "pactado",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cada contratista va en su fila.",
+        "Con la orden de trabajo, el subcontrato, el trabajo, el cliente y el código.",
+        "El costo total es lo pactado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira el avance de la semana",
+      "tomas": [
+        {
+          "captura": "04-avance",
+          "resalte": "avance"
+        }
+      ],
+      "frases": [
+        "El avance pasado y el de hoy salen de los reportes diarios de Producción.",
+        "La diferencia es lo que avanzó en la semana."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa lo que se debe",
+      "tomas": [
+        {
+          "captura": "05-ganado",
+          "resalte": "ejecutado"
+        },
+        {
+          "captura": "06-pagos",
+          "resalte": "pagos",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "07-se-debe",
+          "resalte": "sedebe",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "08-deuda",
+          "resalte": "deuda",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Con ese avance, el sistema calcula lo ganado hasta hoy.",
+        "Pago a cuenta y pago de hoy son lo que pagó Tesorería, antes y en la semana.",
+        "Se debe pagar hoy suma lo avanzado en la semana y la deuda anterior.",
+        "Y la deuda actual es lo que queda, después de lo que se pagó hoy."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Llena a mano descuentos y préstamos",
+      "tomas": [
+        {
+          "captura": "07-se-debe",
+          "resalte": "descuentos"
+        },
+        {
+          "captura": "04-avance",
+          "resalte": "prestamos",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Los descuentos por equipos de protección o por un mal trabajo se llenan a mano.",
+        "Igual los préstamos. Las fórmulas ya están puestas, y el total se ajusta solo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada cifra sale de lo registrado",
+        "Nadie copia avances ni pagos"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque cada cifra sale de lo que Producción y Tesorería ya registraron.",
+        "Nadie copia avances ni pagos a mano, y nada se cuadra dos veces.",
+        "El sistema te guía; tú decides cuánto se paga."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Toca «Estado de cuenta»",
+        "Elige el día de corte",
+        "Llena descuentos y préstamos"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: toca Estado de cuenta.",
+        "Dos: elige el día de corte, y descarga el Excel.",
+        "Tres: llena a mano los descuentos y los préstamos."
+      ]
+    }
+  ]
+}
