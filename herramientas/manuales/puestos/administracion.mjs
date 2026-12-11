@@ -15,7 +15,7 @@ const puesto = {
     'Administración le da el código interno a cada unidad aprobada y sube su OT, atiende los reclamos de garantía, encarga los subcontratos de otros terceros, registra el tipo de cambio, y pide y compra lo que necesita la oficina. Consulta además los gastos del mes que registra Tesorería, las órdenes de servicio con la cuenta del proveedor y su control documental, los códigos internos, el stock, las tardanzas, las observaciones del personal, los vehículos, los clientes y los trámites.',
   columnas: {
     ves: [
-      '**Administración**: Cotización, Órdenes de trabajo, Garantías, Trabajos sin orden, Subcontratos, Gastos del mes, Gasto operativo y Tipo de cambio.',
+      '**Administración**: Cotización, Órdenes de trabajo, Garantías, Trabajos sin orden, Subcontratos, Control de activos, Gastos del mes, Gasto operativo y Tipo de cambio.',
       '**Requerimiento de Administración**: Requerimientos, Atención de requerimiento, Órdenes de compra, Mis órdenes de compra y Stock en almacén.',
       '**Consultas** (plegado) y **Reportar**.',
     ],
@@ -24,6 +24,7 @@ const puesto = {
       'La OT de **garantía** de un reclamo, o «No procede» con su motivo, y la garantía terminada.',
       'Los **subcontratos de otros terceros** y sus recibos; el **tipo de cambio**.',
       'Los **requerimientos de Administración** y la **OC de tu oficina**, que marcas «Recibido».',
+      'Los **activos** de la empresa, con su SOAT, su seguro y su venta o traspaso con los documentos notariales.',
     ],
     noTeToca: [
       'Los subcontratos de mano de obra (soldadores y demás oficios): RR. HH.',
@@ -35,6 +36,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Control de activos**: registras cada vehículo y equipo de la empresa con su placa, modelo y VIN, cargas su SOAT y su seguro con el vencimiento (te avisa a ti y a Gerencia a los 30, 15 y 7 días) y registras su venta o traspaso con los documentos notariales. Tesorería sube el pago; Contabilidad y Gerencia lo consultan. Bajas su reporte en Excel o PDF.',
     '**Gastos del mes**: los registra Tesorería al pagarlos, con su comprobante. Ves cuánto se va gastando en el año, el mes, la semana y el día, y bajas el reporte en Excel o PDF.',
     '**Órdenes de servicio** (en Consultas): cada OS con la cuenta del proveedor, que también sale en su PDF, y su control documental: la conformidad del supervisor, la factura, la guía, el informe y el voucher de la detracción. Sin cuenta, Gerencia no la puede aprobar.',
     '**Mis órdenes de compra**: haces la OC de lo de tu oficina sin requerimiento. Gerencia la aprueba, Tesorería la paga y te avisa a ti y a tu área, y cuando llega la marcas «Recibido». No pasa por el almacén ni por el conductor.',
@@ -44,6 +46,24 @@ const puesto = {
     'Cuando el término de un código pasa la entrega al cliente, te llega un aviso con su OT. La entrega no se mueve sola.',
   ],
   tareas: [
+    {
+      titulo: 'Registrar un activo y su SOAT',
+      cuando: 'Cuando la empresa compra un vehículo o un equipo, o cuando se renueva su SOAT o su seguro.',
+      pasos: [
+        'En **Control de activos**, toca [[Registrar activo]]: clase, qué es, marca, modelo, año, placa y VIN.',
+        'Abre su ficha y toca [[Cargar SOAT o seguro]]: aseguradora, desde y hasta cuándo vale, la prima y la póliza escaneada. A Tesorería le llega el aviso para pagarlo.',
+        'Al renovarlo, cargas la póliza nueva: la que vence más tarde es la que vale. Una mal cargada se anula con su motivo.',
+      ],
+      captura: { ruta: '/activos', pie: 'Los activos, con lo que vence en 30 días arriba.' },
+    },
+    {
+      titulo: 'Vender o traspasar un activo',
+      cuando: 'Cuando la empresa vende o traspasa un vehículo o un equipo.',
+      pasos: [
+        'En su ficha, toca [[Vender o traspasar]]: a quién, su RUC o DNI, el precio y la notaría.',
+        'Toca [[Adjuntar documento notarial]] y sube el acta o el contrato. Contabilidad, Tesorería y Gerencia reciben el aviso.',
+      ],
+    },
     {
       titulo: 'Darle código interno y OT a una cotización aprobada',
       cuando: 'Cuando Gerencia General aprueba una cotización: te llega a «Te toca».',
