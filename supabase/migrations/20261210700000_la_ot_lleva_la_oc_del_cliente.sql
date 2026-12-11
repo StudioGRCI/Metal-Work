@@ -127,3 +127,29 @@ revoke all on function public.fn_la_oc_del_cliente_no_va_a_ot_anulada() from pub
 create or replace trigger trg_la_oc_del_cliente_no_va_a_ot_anulada
   before insert on public.ot_adjuntos
   for each row execute function public.fn_la_oc_del_cliente_no_va_a_ot_anulada();
+
+-- 5. Ni se le quita la que tiene -----------------------------------------------------
+-- Cerrado desde los dos lados (skill `esquema`): anulada, la OC que tenía se queda
+-- como evidencia, como su PDF (`fn_el_pdf_de_la_orden_se_queda`). Sin esto, solo la
+-- pantalla escondía el tacho y una pestaña abierta antes de anular la quitaba
+-- (auditoría de la entrega 2). Disparador propio: no se redefine el del PDF.
+create or replace function public.fn_la_oc_de_la_ot_anulada_se_queda()
+returns trigger language plpgsql set search_path to 'public' as $$
+declare
+  v_numero text;
+begin
+  if old.tipo = 'OC_CLIENTE' then
+    select o.numero into v_numero from public.ordenes_trabajo o
+     where o.id = old.orden_id and o.estado = 'ANULADA';
+    if found then
+      raise exception 'La orden % está anulada: su OC del cliente se queda como evidencia.', v_numero
+        using errcode = 'check_violation';
+    end if;
+  end if;
+  return old;
+end;
+$$;
+revoke all on function public.fn_la_oc_de_la_ot_anulada_se_queda() from public, anon, authenticated;
+create or replace trigger trg_la_oc_de_la_ot_anulada_se_queda
+  before delete on public.ot_adjuntos
+  for each row execute function public.fn_la_oc_de_la_ot_anulada_se_queda();

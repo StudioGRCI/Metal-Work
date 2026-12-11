@@ -43,7 +43,7 @@ const subidasEnCurso = new Set<string>()
  * Puede haber más de una (una ampliación, la OC corregida): todas quedan, la
  * más nueva arriba, y se quita la que no va.
  */
-export function OcDelCliente({ ordenId, ocs, puedeSubir }: { ordenId: string; ocs: AdjuntoEnPantalla[]; puedeSubir: boolean }) {
+export function OcDelCliente({ ordenId, ocs, puedeSubir, anulada = false }: { ordenId: string; ocs: AdjuntoEnPantalla[]; puedeSubir: boolean; anulada?: boolean }) {
   const router = useRouter()
   const [subiendo, setSubiendo] = useEstadoCompartido(`oc-cliente:${ordenId}:subiendo`, false, { guardar: true })
   const [elegido, setElegido] = useEstadoCompartido<File | null>(`oc-cliente:${ordenId}:elegido`, null, { guardar: true })
@@ -82,15 +82,20 @@ export function OcDelCliente({ ordenId, ocs, puedeSubir }: { ordenId: string; oc
 
   async function subir(archivo: File | undefined) {
     if (!archivo || subidasEnCurso.has(ordenId)) return
+    // Se marca antes de revisar el archivo, que espera: dos elecciones seguidas
+    // dejaban dos OC (auditoría de la entrega 2).
+    subidasEnCurso.add(ordenId)
     setError(null)
     setAviso(null)
     const noSirve = await revisarArchivo(archivo, ACEPTA, MAXIMO_ADJUNTO_MB)
     setElegido(archivo)
     setAvisoSubida(noSirve)
-    if (noSirve) return
+    if (noSirve) return void subidasEnCurso.delete(ordenId)
     // Se sube al elegirla, sin pasar por `useAccion`: se mira la sesión aquí.
-    if (laPestanaEsDeOtraCuenta()) return setAvisoSubida(NO_SUBIO_OTRA_CUENTA)
-    subidasEnCurso.add(ordenId)
+    if (laPestanaEsDeOtraCuenta()) {
+      subidasEnCurso.delete(ordenId)
+      return setAvisoSubida(NO_SUBIO_OTRA_CUENTA)
+    }
     setSubiendo(true)
     const desde = partida()
     const de: DeFormulario = { instancia, campos: `oc-cliente:${ordenId}` }
@@ -146,7 +151,7 @@ export function OcDelCliente({ ordenId, ocs, puedeSubir }: { ordenId: string; oc
         <div ref={zona} tabIndex={-1} className="outline-none">
           {ocs.length === 0 ? (
             <p className="text-sm text-texto-suave" data-sin-oc>
-              Todavía no se subió la OC del cliente.{!puedeSubir && ' La sube Administración.'}
+              {anulada ? 'La orden está anulada: ya no recibe la OC del cliente.' : <>Todavía no se subió la OC del cliente.{!puedeSubir && ' La sube Administración.'}</>}
             </p>
           ) : (
             <ul className="divide-y divide-borde">

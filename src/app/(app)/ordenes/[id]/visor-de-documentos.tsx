@@ -1,7 +1,8 @@
 'use client'
 
 import { ExternalLink, FileSpreadsheet, FileText, Image as IconoImagen, ReceiptText, Truck } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
 
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { SinDatos } from '@/components/ui/tabla'
@@ -75,6 +76,13 @@ function PdfDelVisor({ documento }: { documento: DocumentoDelVisor }) {
  */
 export function VisorDeDocumentos({ documentos, planos }: { documentos: DocumentoDelVisor[]; planos: string | null }) {
   const [elegido, setElegido] = useState(documentos[0]?.id ?? null)
+  const vista = useRef<HTMLElement>(null)
+  // En el teléfono la vista previa va debajo de la lista: al elegir, se trae a
+  // la vista, o el toque no parecía hacer nada (auditoría de la entrega 2).
+  function elegir(id: string) {
+    setElegido(id)
+    if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => vista.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }
   const actual = documentos.find((d) => d.id === elegido) ?? documentos[0] ?? null
   const grupos = [...new Set(documentos.map((d) => d.grupo))]
 
@@ -101,7 +109,7 @@ export function VisorDeDocumentos({ documentos, planos }: { documentos: Document
                         <button
                           type="button"
                           aria-pressed={activo}
-                          onClick={() => setElegido(d.id)}
+                          onClick={() => elegir(d.id)}
                           data-documento-del-visor={d.icono}
                           className={`flex min-h-11 w-full items-start gap-2 rounded-[var(--radius-base)] border px-3 py-2 text-left text-sm transition-colors ${
                             activo ? 'border-acento bg-acento-suave text-texto' : 'border-borde bg-superficie text-texto hover:bg-superficie-2'
@@ -122,15 +130,15 @@ export function VisorDeDocumentos({ documentos, planos }: { documentos: Document
           {planos && (
             <p className="text-xs text-texto-suave">
               Los planos están en{' '}
-              <a href={planos} className="font-medium text-acento hover:underline">
+              <Link href={planos} className="font-medium text-acento hover:underline">
                 Planos y revisiones
-              </a>
+              </Link>
               , con sus versiones por área.
             </p>
           )}
         </nav>
 
-        <section aria-label={actual ? `Vista previa: ${actual.titulo}` : 'Vista previa'} className="flex min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-[var(--radius-base)] border border-borde bg-superficie-2">
+        <section ref={vista} data-vista-previa aria-label={actual ? `Vista previa: ${actual.titulo}` : 'Vista previa'} className="flex min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-[var(--radius-base)] border border-borde bg-superficie-2">
           {!actual ? (
             <SinDatos enTabla={false} titulo="Sin documentos" descripcion="Esta OT todavía no tiene documentos que tu puesto pueda abrir." />
           ) : (
@@ -138,7 +146,7 @@ export function VisorDeDocumentos({ documentos, planos }: { documentos: Document
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-borde bg-superficie px-3 py-2">
                 <p className="min-w-0 truncate text-sm font-semibold text-texto">{actual.titulo}</p>
                 {actual.url && (
-                  <a href={actual.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-acento hover:underline">
+                  <a href={actual.url} target="_blank" rel="noreferrer" data-abrir-aparte className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-acento hover:underline">
                     <ExternalLink aria-hidden className="size-4" />
                     Abrir aparte
                   </a>

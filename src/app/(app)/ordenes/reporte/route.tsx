@@ -1,13 +1,13 @@
 import { renderToBuffer } from '@react-pdf/renderer'
 import { NextRequest, NextResponse } from 'next/server'
 
-import { comoEstado } from '@/lib/datos/ordenes'
+import { comoEstado, comoPrioridad } from '@/lib/datos/ordenes'
 import { ordenesDelPeriodo, type OrdenDelReporte } from '@/lib/datos/reporte-ordenes'
 import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte } from '@/lib/documentos/reporte-tabla'
 import { soloVeLaOrdenEnPapel, trabajaPorCodigo } from '@/lib/dominio/acceso-orden'
-import { ESTADO_OT, TIPO_TRABAJO, definir, estadoDeOrden } from '@/lib/dominio/estados'
+import { ESTADO_OT, PRIORIDAD, TIPO_TRABAJO, definir, estadoDeOrden } from '@/lib/dominio/estados'
 import { veLoComercialDeLaOt } from '@/lib/dominio/lo-comercial-de-la-ot'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { nombreDeUnidadOCodigo } from '@/lib/dominio/unidades'
@@ -49,15 +49,19 @@ export async function GET(request: NextRequest) {
   }
   const rango = rangoDelPeriodo(p.get('periodo'), p.get('fecha'), hoyLima())
   const estado = comoEstado(p.get('estado'))
+  const prioridad = comoPrioridad(p.get('prioridad'))
+  const atrasadas = p.get('atrasadas') === '1'
   const busqueda = (p.get('q') ?? '').trim().slice(0, 100)
   const comercial = veLoComercialDeLaOt(perfil)
 
   const logo = leerLogoDocumento()
-  const { filas: ordenes, tope } = await ordenesDelPeriodo(rango.primerDia, rango.ultimoDia, { estado, busqueda }, comercial)
+  const { filas: ordenes, tope } = await ordenesDelPeriodo(rango.primerDia, rango.ultimoDia, { estado, prioridad, atrasadas, busqueda }, comercial)
 
   const etiquetaDelEstado = estado === 'ABIERTAS' ? 'En taller' : estado ? definir(ESTADO_OT, estado).etiqueta : 'Todas, sin anuladas'
   const detalle = [
     `Registradas en el periodo · estado «${etiquetaDelEstado}»`,
+    ...(prioridad ? [`prioridad «${definir(PRIORIDAD, prioridad).etiqueta}»`] : []),
+    ...(atrasadas ? ['solo las que van con atraso'] : []),
     ...(busqueda ? [`búsqueda «${busqueda}»`] : []),
     ...(tope ? ['solo las primeras 2000 del periodo: elige uno más corto para verlas todas'] : []),
   ]
@@ -67,7 +71,7 @@ export async function GET(request: NextRequest) {
     const e = estadoDeOrden(o.estado, o.abierta_en_taller).etiqueta
     porEstado.set(e, (porEstado.get(e) ?? 0) + 1)
   }
-  const atrasadas = ordenes.filter((o) => (o.dias_atraso ?? 0) > 0).length
+  const conAtraso = ordenes.filter((o) => (o.dias_atraso ?? 0) > 0).length
   // Cada cotización suma una vez, aunque la compartan varias OT; las de OT
   // anuladas no suman.
   const yaSumadas = new Set<string>()
@@ -81,7 +85,7 @@ export async function GET(request: NextRequest) {
   const totales = [
     ordenes.length === 1 ? '1 orden de trabajo' : `${ordenes.length} órdenes de trabajo`,
     ...(porEstado.size > 0 ? [[...porEstado].map(([e, n]) => `${e}: ${n}`).join(' · ')] : []),
-    ...(atrasadas > 0 ? [`Con atraso: ${atrasadas}`] : []),
+    ...(conAtraso > 0 ? [`Con atraso: ${conAtraso}`] : []),
     ...(totalVenta ? [`Venta de sus cotizaciones, cada una una vez: ${totalVenta}`] : []),
   ]
   const generadoPor = `${perfil.nombres} ${perfil.apellidos}`.trim()
@@ -161,10 +165,13 @@ export async function GET(request: NextRequest) {
         apaisado: true,
         vacio,
         columnas: [
-          { titulo: 'N.º OT', ancho: 64, negrita: true },
+          { titulo: 'N.º OT', ancho: 58, negrita: true },
+          { titulo: 'Registrada', ancho: 58 },
           { titulo: 'Cliente', peso: 2 },
-          { titulo: 'Unidad', peso: 1.3 },
-          { titulo: 'Carrocería o trabajo', peso: 1.3 },
+          { titulo: 'Unidad', peso: 1 },
+          // Un código como «VPP_CM_N3_10_26/41» no se parte: va con su ancho.
+          { titulo: 'Código interno', ancho: 104 },
+          { titulo: 'Carrocería o trabajo', peso: 1.2 },
           { titulo: 'Estado', ancho: 78 },
           { titulo: 'Entrega', ancho: 58 },
           { titulo: 'Avance', ancho: 44, derecha: true },
@@ -173,20 +180,22 @@ export async function GET(request: NextRequest) {
         filas: ordenes.map((o) => ({
           celdas: [
             o.numero ?? '—',
+            fecha(o.fecha_registro),
             clienteDe(o),
             unidadDe(o),
+            o.codigo_interno ?? '—',
             tipoDe(o),
             `${estadoDe(o)}${(o.dias_atraso ?? 0) > 0 ? ` · ${o.dias_atraso} d de atraso` : ''}`,
             fecha(o.fecha_entrega_comprometida),
             porcentaje(o.avance_porcentaje),
             ...(comercial
-              ? [o.venta && o.venta.monto !== null ? sinCorte(moneda(o.venta.monto, o.venta.moneda)) + (o.venta.unidades > 1 ? ` · ${o.venta.unidades} u.` : '') : '—']
+              ? [
+                  [
+                    o.venta && o.venta.monto !== null ? sinCorte(moneda(o.venta.monto, o.venta.moneda)) + (o.venta.unidades > 1 ? ` · ${o.venta.unidades} u.` : '') : '—',
+                    ...(o.venta?.numero ? [`Cot. ${o.venta.numero}`] : []),
+                  ].join('\n'),
+                ]
               : []),
-          ],
-          detalle: [
-            `Registrada el ${fecha(o.fecha_registro)}`,
-            ...(o.codigo_interno ? [o.codigo_interno] : []),
-            ...(comercial && o.venta?.numero ? [`Cotización ${o.venta.numero}`] : []),
           ],
         })),
         totales: totales.map(sinCorte),

@@ -428,7 +428,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     <>
       <CabeceraDeOrden orden={orden} perfil={perfil} vista={vista} secciones={secciones}
         contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo}
-        ocDelCliente={ocsDelCliente ? { ultima: ocsDelCliente[0] ? { url: ocsDelCliente[0].url, cuantas: ocsDelCliente.length } : null, falta: puede(perfil, 'ordenes.crear') } : null}
+        ocDelCliente={ocsDelCliente ? { ultima: ocsDelCliente[0] ? { url: ocsDelCliente[0].url, cuantas: ocsDelCliente.length } : null, falta: orden.estado !== 'ANULADA' && puede(perfil, 'ordenes.crear') } : null}
         creada={query.creada === '1'} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden} />
 
       <div className="mt-5 space-y-5">
@@ -448,7 +448,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
           <div className="grid items-start gap-4 lg:grid-cols-3 *:min-w-0">
             <div className="space-y-4 lg:col-start-3 lg:row-start-1">
               {tarjetaDeLaOrden}
-              {ocs && <OcDelCliente ordenId={orden.id} ocs={ocs} puedeSubir={subeOc} />}
+              {ocs && <OcDelCliente ordenId={orden.id} ocs={ocs} puedeSubir={subeOc} anulada={anulada} />}
               {fechasClave ? (
                 <FechasClave
                   fechas={fechasClave}

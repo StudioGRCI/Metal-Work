@@ -4,10 +4,10 @@
 --   * la sube Administración (`ordenes.crear`) con su nombre propio; la
 --     Supervisión de área, Diseño, Contabilidad, Gerencia y Ventas no la suben;
 --   * la ven Administración, Contabilidad, Tesorería, Gerencia General y Gerencia
---     Comercial; el jefe de producción, Diseño y Ventas no la ven, ni la fila ni el archivo;
---   * el jefe de producción no la quita aunque edite la OT; Administración sí;
---   * el PDF de la orden sigue como antes: el jefe de producción lo sube;
---   * la OT anulada no recibe otra OC.
+--     Comercial; la Supervisión de área, Diseño y Ventas no la ven, ni la fila ni el archivo;
+--   * Diseño no la quita; Administración sí;
+--   * el PDF de la orden sigue como antes: Administración lo sube;
+--   * la OT anulada no recibe otra OC, ni se le quita la que tiene.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -56,7 +56,7 @@ $$;
 
 create function pg_temp.sql_anotar(p_ruta text, p_tipo text default 'OC_CLIENTE', p_ot text default null) returns text language sql as $$
   select format($f$insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes)
-                   values (%L, %L, 'OC 4500012345.pdf', %L, 'application/pdf', 120)$f$,
+                   values (%L, %L, 'OC del cliente QA.pdf', %L, 'application/pdf', 120)$f$,
                 coalesce(p_ot, current_setting('prueba.ot')), p_tipo, p_ruta)
 $$;
 
@@ -176,6 +176,30 @@ begin
   set local role authenticated;
   perform test.debe_fallar(pg_temp.sql_anotar(v_ruta, 'OC_CLIENTE', current_setting('prueba.ot_anulada')), 'la OT anulada no recibe la OC del cliente');
   reset role;
+end $$;
+
+-- 8. Ni se le quita la que tenía -------------------------------------------------------
+-- La OC que se subió antes de anular, sembrada sin pasar por las reglas.
+set local session_replication_role = replica;
+insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+values (current_setting('prueba.ot_anulada')::uuid, 'OC_CLIENTE', 'OC de antes de anular.pdf',
+        'ot/' || current_setting('prueba.ot_anulada') || '/oc-cliente-' || gen_random_uuid() || '.pdf', 'application/pdf', 4096,
+        current_setting('prueba.oficina')::uuid);
+set local session_replication_role = origin;
+do $$
+declare
+  v integer;
+begin
+  perform test.como_usuario(current_setting('prueba.oficina')::uuid);
+  set local role authenticated;
+  select count(*) into v from public.ot_adjuntos where tipo = 'OC_CLIENTE' and orden_id = current_setting('prueba.ot_anulada')::uuid;
+  perform test.afirmar(v = 1, 'Administración ve la OC de la OT anulada');
+  perform test.debe_fallar(
+    format('delete from public.ot_adjuntos where tipo = %L and orden_id = %L', 'OC_CLIENTE', current_setting('prueba.ot_anulada')),
+    'Administración no quita la OC de la OT anulada: queda como evidencia');
+  reset role;
+  select count(*) into v from public.ot_adjuntos where tipo = 'OC_CLIENTE' and orden_id = current_setting('prueba.ot_anulada')::uuid;
+  perform test.afirmar(v = 1, 'la OC de la OT anulada sigue ahí');
 end $$;
 
 rollback;

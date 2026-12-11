@@ -142,6 +142,20 @@ async function pedir(pagina, ruta) {
   }, ruta)
 }
 
+/** Un archivo pedido con la sesión de la página, guardado en el disco. */
+async function pedirArchivo(pagina, ruta, nombre) {
+  const r = await pagina.evaluate(async (r) => {
+    const resp = await fetch(r, { credentials: 'same-origin' })
+    const bytes = new Uint8Array(await resp.arrayBuffer())
+    let binario = ''
+    for (const b of bytes) binario += String.fromCharCode(b)
+    return { estado: resp.status, disposicion: resp.headers.get('content-disposition') ?? '', base64: btoa(binario) }
+  }, ruta)
+  const destino = join(CAPTURAS, nombre)
+  writeFileSync(destino, Buffer.from(r.base64, 'base64'))
+  return { ...r, ruta: destino }
+}
+
 async function bajarReporte(pagina, formato) {
   const reporte = pagina.locator('[data-reporte-por-periodo]')
   if (!(await reporte.evaluate((d) => d.open))) await reporte.locator('summary').click()
@@ -207,6 +221,13 @@ try {
     await pagina.locator('[data-visor-de-documentos] canvas').waitFor({ state: 'visible', timeout: 60000 }).catch(() => {})
     comprobar(await pagina.locator('[data-visor-de-documentos] canvas').isVisible(), 'la vista previa dibuja la OT del sistema')
     await pagina.screenshot({ path: join(CAPTURAS, 'ot-documentos-1440.png'), fullPage: false })
+    const aparte = await pagina.locator('[data-abrir-aparte]').getAttribute('href')
+    const abierta = await pedirArchivo(pagina, aparte ?? '', 'ot-abierta-aparte.pdf')
+    comprobar(abierta.estado === 200 && abierta.disposicion.startsWith('inline') && textoDelPdf(abierta.ruta).includes(`N.º ${ot.numero}`), `«Abrir aparte» abre la OT en el navegador (${abierta.disposicion})`)
+    const bajada = await pedirArchivo(pagina, `/ordenes/${ot.id}/documento?formato=excel&ver=1`, 'ot-excel-con-ver.xlsx')
+    comprobar(bajada.disposicion.startsWith('attachment'), 'el Excel sigue bajando aunque pidan verlo')
+    const grupos = await pagina.locator('[data-visor-de-documentos]').locator('..').innerText()
+    comprobar(grupos.includes('OC del cliente'), 'la OC va en su grupo «OC del cliente»')
     await pagina.locator('[data-documento-del-visor="oc"]').click()
     comprobar((await pagina.locator('[data-documento-del-visor="oc"]').getAttribute('aria-pressed')) === 'true', 'tocar la OC la elige')
     await pagina.locator('[data-visor-de-documentos] canvas').waitFor({ state: 'visible', timeout: 60000 }).catch(() => {})
@@ -235,9 +256,30 @@ try {
     comprobar(JSON.stringify(filas.map((f) => f[0]).sort()) === JSON.stringify(esperadas), `trae las ${esperadas.length} OT del año de la base (${filas.length})`)
     const iVenta = cabecera.indexOf('Venta de la cotización')
     comprobar(iVenta >= 0 && filas.some((f) => f[0] === ot.numero && Number(f[iVenta]) === Number(ot.monto_venta)), 'con la venta de la cotización de cada OT')
+    // Con la prioridad y «Con atraso» de la lista.
+    for (const [filtro, donde] of [
+      ['prioridad=ALTA', "prioridad = 'ALTA'"],
+      ['atrasadas=1', 'id in (select id from public.ot_resumen where dias_atraso > 0)'],
+    ]) {
+      const deLaBase = (
+        await consulta(`select numero from public.ordenes_trabajo where estado <> 'ANULADA' and extract(year from fecha_registro) = $1 and ${donde} order by numero`, [Number(anio)])
+      ).map((r) => r.numero)
+      const f = await pedirArchivo(pagina, `/ordenes/reporte?formato=excel&periodo=anio&fecha=${anio}-06-01&${filtro}`, `reporte-${filtro.replace('=', '-')}.xlsx`)
+      const l = new ExcelJS.Workbook()
+      await l.xlsx.readFile(f.ruta)
+      const h = l.worksheets[0]
+      const nums = []
+      for (let n = 8; n <= h.rowCount; n++) {
+        const v = h.getRow(n).getCell(1).value
+        if (!v || !/^\d/.test(String(v))) break
+        nums.push(String(v))
+      }
+      comprobar(JSON.stringify(nums.sort()) === JSON.stringify(deLaBase), `con ${filtro} trae las ${deLaBase.length} de la base (${nums.length})`)
+    }
     const repPdf = await bajarReporte(pagina, 'pdf')
     const tRep = textoDelPdf(repPdf.ruta)
     comprobar(tRep.includes('REPORTE DE ÓRDENES DE TRABAJO') && esperadas.every((n) => tRep.includes(n)), 'el reporte en PDF trae las mismas OT')
+    comprobar(tRep.toUpperCase().includes('CÓDIGO INTERNO'), 'y el código interno va en su columna')
     execFileSync('pdftoppm', ['-r', '90', '-png', '-f', '1', '-l', '1', repPdf.ruta, join(CAPTURAS, 'reporte-ot-pdf-hoja-1')])
     await pagina.locator('[data-reporte-por-periodo]').scrollIntoViewIfNeeded()
     await pagina.screenshot({ path: join(CAPTURAS, 'ordenes-reporte-1440.png'), fullPage: false })
@@ -258,6 +300,12 @@ try {
     comprobar((await anchoDeMas(pagina)) <= 0, 'en 390 «Documentos» no se sale de costado')
     await pagina.locator('[data-visor-de-documentos] canvas').waitFor({ state: 'visible', timeout: 60000 }).catch(() => {})
     await pagina.screenshot({ path: join(CAPTURAS, 'ot-documentos-390.png'), fullPage: true })
+    await pagina.evaluate(() => window.scrollTo(0, 0))
+    await pagina.locator('[data-documento-del-visor="oc"]').click()
+    await pagina.waitForTimeout(900)
+    // Bajo la barra de arriba y la fila de pestañas (unos 120 px), en la mitad de arriba.
+    const arriba = await pagina.locator('[data-vista-previa]').evaluate((s) => s.getBoundingClientRect().top)
+    comprobar(arriba >= 110 && arriba < 422, `en el teléfono, elegir la OC trae su vista previa a la vista (arriba en ${Math.round(arriba)} px)`)
     await pagina.goto(`${BASE}/ordenes`, { waitUntil: 'networkidle' })
     comprobar((await anchoDeMas(pagina)) <= 0, 'en 390 la lista de OT no se sale de costado')
     await pagina.locator('[data-reporte-por-periodo] summary').click()

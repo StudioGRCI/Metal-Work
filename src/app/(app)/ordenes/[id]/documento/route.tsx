@@ -52,7 +52,9 @@ export async function GET(request: NextRequest, context: RouteContext<'/ordenes/
   return new NextResponse(new Uint8Array(archivo), {
     headers: {
       'Content-Type': TIPO[formato].contenido,
-      'Content-Disposition': `attachment; filename="${nombre}"`,
+      // `?ver=1` la abre en el navegador («Abrir aparte» del visor): sin él, la
+      // pestaña nueva quedaba en blanco y el archivo caía en descargas. Solo el PDF.
+      'Content-Disposition': `${formato === 'pdf' && request.nextUrl.searchParams.get('ver') === '1' ? 'inline' : 'attachment'}; filename="${nombre}"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

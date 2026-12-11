@@ -115,7 +115,10 @@ export async function documentoDeLaOt(ordenId: string, perfil: PerfilSesion): Pr
     {
       titulo: 'Unidad',
       filas: [
-        ['Unidad', nombreDeUnidad(unidad)],
+        // La unidad que el RLS le tapa a quien descarga (Contabilidad no lee
+        // `unidades`) se dice reservada, como el cliente: «Sin unidad asignada»
+        // sería falso en un archivo que se manda (auditoría de la entrega 2).
+        ['Unidad', !unidad && orden.unidad_id ? 'Reservado' : nombreDeUnidad(unidad)],
         ['Código interno', o(unidad?.codigo_interno)],
         ['Chasis', o(unidad?.numero_chasis)],
         ['Marca y modelo', o([unidad?.marca, unidad?.modelo, unidad?.anio].filter(Boolean).join(' '))],

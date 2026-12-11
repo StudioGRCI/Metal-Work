@@ -42,17 +42,17 @@ export function documentosParaElVisor(
       grupo: 'La OT',
       titulo: `Orden de trabajo ${orden.numero}`,
       detalle: 'Armada por el sistema con los datos de hoy',
-      url: `/ordenes/${orden.id}/documento?formato=pdf`,
+      url: `/ordenes/${orden.id}/documento?formato=pdf&ver=1`,
       como: 'pdf',
       icono: 'ot',
     },
     ...deTipo('ORDEN').map((a, i) => ({ ...archivo(a, 'La OT', 'ot'), detalle: `${i === 0 ? 'PDF vigente' : 'PDF anterior'} · ${subido(a)}` })),
-    ...(comercial ? deTipo('OC_CLIENTE').map((a) => archivo(a, 'Comercial', 'oc', `OC del cliente · ${a.nombre_archivo}`)) : []),
+    ...(comercial ? deTipo('OC_CLIENTE').map((a) => archivo(a, 'OC del cliente', 'oc')) : []),
     ...(comercial && cotizacion?.url
       ? [
           {
             id: 'cotizacion',
-            grupo: 'Comercial',
+            grupo: 'Cotización',
             titulo: `Cotización ${cotizacion.numero ?? ''}`.trim(),
             detalle: cotizacion.revisionPendiente ? 'Versión aprobada anterior: hay una corrección por revisar' : 'Aprobada por Gerencia',
             url: cotizacion.url,
