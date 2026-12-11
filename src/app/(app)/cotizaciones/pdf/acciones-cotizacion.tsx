@@ -12,6 +12,8 @@ import { Ventana } from '@/components/ui/ventana'
 import { VistaPreviaPdf } from '@/components/ui/vista-previa-pdf'
 import { motivoDeSubida } from '@/lib/acciones'
 import { MAXIMO_ADJUNTO_MB } from '@/lib/adjuntos'
+import type { CodigoSugerido } from '@/lib/datos/cotizaciones-pdf'
+import { avisoDeLaFormaDelCodigo } from '@/lib/dominio/codigo-interno'
 import { fecha } from '@/lib/format'
 import { leerArchivoOrden } from '@/lib/archivo-orden'
 import type { DatosOrdenPdf } from '@/lib/orden-pdf'
@@ -854,11 +856,18 @@ export function CargarCodigoYOt({
   cotizacionId,
   numero,
   tipoUnidad,
+  sugerido,
   unidad,
 }: {
   cotizacionId: string
   numero: string
   tipoUnidad?: string | null
+  /**
+   * El código interno que se sugiere (pedido 9, migración 20261211200000): el
+   * campo nace con él y Administración lo corrige antes de cargar. Sin él, se
+   * escribe a mano como antes.
+   */
+  sugerido?: CodigoSugerido | null
   /**
    * La unidad que se carga y cuántas lleva la cotización (migración
    * 20261126760000): con más de una, el botón y la ventana dicen cuál es, y
@@ -911,7 +920,8 @@ export function CargarCodigoYOt({
   const [leyendo, setLeyendo] = useState(false)
   const [avisoLectura, setAvisoLectura] = useState('')
   const [numeroOrden, setNumeroOrden] = useState('')
-  const [codigo, setCodigo] = useState('')
+  const [codigo, setCodigo] = useState(sugerido?.codigo ?? '')
+  const avisoForma = avisoDeLaFormaDelCodigo(codigo)
   const [tipo, setTipo] = useState(tipoUnidad ?? '')
   const [fechaEntrega, setFechaEntrega] = useState('')
   const [datosLeidos, setDatosLeidos] = useState<DatosOrdenPdf | null>(null)
@@ -963,7 +973,7 @@ export function CargarCodigoYOt({
     setFaltaPdf(false)
     setAvisoLectura('')
     setNumeroOrden('')
-    setCodigo('')
+    setCodigo(sugerido?.codigo ?? '')
     setTipo(tipoUnidad ?? '')
     setFechaEntrega('')
     setDatosLeidos(null)
@@ -1211,41 +1221,89 @@ export function CargarCodigoYOt({
               </Seleccion>
             </Campo>
           )}
-          <Campo
-            etiqueta="Código interno"
-            htmlFor="eo-codigo-interno"
-            ayuda={
-              varias
-                ? 'El de esta unidad, como VSC_SR_O4_6_26/30: cada unidad de la cotización lleva el suyo.'
-                : 'El que tendrá la unidad, como VSC_SR_O4_6_26/30. Si ya existe para este cliente, la OT se suma a esa unidad.'
-            }
-            error={errorCodigo ?? undefined}
-            requerido
-          >
-            <Entrada
-              ref={campoCodigo}
-              id="eo-codigo-interno"
-              name="codigo_interno"
-              autoComplete="off"
-              autoCapitalize="characters"
-              required
-              minLength={2}
-              maxLength={40}
-              value={codigo}
-              onChange={(e) => {
-                if (errorCodigo) setError(null)
-                setCodigo(e.target.value)
-              }}
-              // Los códigos que ya tienen las otras unidades también se leen al llegar al campo.
-              // Y el aviso de la unidad ya facturada: el cursor cae aquí, y sin esto el lector de pantalla lo salta.
-              aria-describedby={
-                [varias && hayYaFacturadas ? `eo-facturada-${cotizacionId}` : null, varias?.otras?.length ? `eo-otras-${cotizacionId}` : null]
-                  .filter(Boolean)
-                  .join(' ') || undefined
+          {/* El campo y lo que dice de él van juntos: 6 px, como la ayuda de un Campo. */}
+          <div className="space-y-1.5">
+            <Campo
+              etiqueta="Código interno"
+              htmlFor="eo-codigo-interno"
+              ayuda={
+                (varias
+                  ? 'El de esta unidad, como VSC_SR_O4_6_26/30: cada unidad de la cotización lleva el suyo.'
+                  : 'El que tendrá la unidad, como VSC_SR_O4_6_26/30. Si ya existe para este cliente, la OT se suma a esa unidad.') +
+                (sugerido?.codigo
+                  ? ' El sugerido toma las partes del último código de esta carrocería y el correlativo que sigue: corrígelo si esta unidad lleva otra configuración.'
+                  : '')
               }
-              className="font-mono"
-            />
-          </Campo>
+              error={errorCodigo ?? undefined}
+              requerido
+            >
+              <Entrada
+                ref={campoCodigo}
+                id="eo-codigo-interno"
+                name="codigo_interno"
+                autoComplete="off"
+                autoCapitalize="characters"
+                required
+                minLength={2}
+                maxLength={40}
+                value={codigo}
+                onChange={(e) => {
+                  if (errorCodigo) setError(null)
+                  setCodigo(e.target.value)
+                }}
+                // Los códigos que ya tienen las otras unidades también se leen al llegar al campo.
+                // Y el aviso de la unidad ya facturada: el cursor cae aquí, y sin esto el lector de pantalla lo salta.
+                aria-describedby={
+                  [
+                    varias && hayYaFacturadas ? `eo-facturada-${cotizacionId}` : null,
+                    sugerido ? `eo-sugerido-${cotizacionId}` : null,
+                    avisoForma ? `eo-forma-${cotizacionId}` : null,
+                    varias?.otras?.length ? `eo-otras-${cotizacionId}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+                // El cero con su raya: el pedido 9 nació de «04» escrito por «O4», y en letra fija casi no se distinguen.
+                className="font-mono slashed-zero"
+              />
+            </Campo>
+            {/* Lo que el sistema sugiere y la forma del código (pedido 9): a la vista, no en la «i». */}
+            {sugerido && (
+              <p id={`eo-sugerido-${cotizacionId}`} className="text-xs text-texto-suave" data-codigo-sugerido={sugerido.codigo ?? ''}>
+                {sugerido.codigo ? (
+                  <>
+                    Sugerido: <span className="font-mono text-texto slashed-zero">{sugerido.codigo}</span>
+                    {codigo.trim().toUpperCase() !== sugerido.codigo && (
+                      <>
+                        {' · '}
+                        <button
+                          type="button"
+                          className="inline-flex items-center font-medium text-acento hover:underline pointer-coarse:min-h-11"
+                          onClick={() => setCodigo(sugerido.codigo ?? '')}
+                          data-volver-al-sugerido
+                        >
+                          Volver al sugerido
+                        </button>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    Esta carrocería todavía no tiene un código anterior:{' '}
+                    {sugerido.inicio ? (
+                      <>
+                        empieza como <span className="font-mono text-texto slashed-zero">{sugerido.inicio}_</span>, falta el número de la configuración, y{' '}
+                      </>
+                    ) : null}
+                    el correlativo que sigue en 20{sugerido.anio} es <span className="font-mono text-texto slashed-zero">/{sugerido.siguiente}</span>.
+                  </>
+                )}
+              </p>
+            )}
+            <p id={`eo-forma-${cotizacionId}`} role="status" className={avisoForma ? 'text-xs text-aviso' : 'sr-only'} data-forma-del-codigo>
+              {avisoForma ?? ''}
+            </p>
+          </div>
           {varias && varias.otras && varias.otras.length > 0 && (
             <p id={`eo-otras-${cotizacionId}`} className="text-xs text-texto-suave">
               Ya tienen código:{' '}

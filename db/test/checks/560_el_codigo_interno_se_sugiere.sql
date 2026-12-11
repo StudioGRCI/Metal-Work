@@ -1,0 +1,118 @@
+-- El código interno se sugiere al cargar la OT (migración 20261211200000;
+-- observaciones de Administración, pedido 9, 2026-12-11).
+-- Se comprueba con la cuenta del puesto y `set local role authenticated`:
+--   * Administración (`ordenes.crear`) recibe la sugerencia: las partes del
+--     último código de esa carrocería (sin el de una OT anulada), la categoría
+--     escrita con letra (04 → O4), el año de hoy y el correlativo que sigue,
+--     contando también el código viejo escrito con guion bajo;
+--   * la carrocería sin código anterior da solo el comienzo, del catálogo;
+--   * la que tampoco tiene catálogo útil no da nada;
+--   * Diseño, sin `ordenes.crear`, no la recibe; anon no la ejecuta.
+-- Termina en rollback.
+\set ON_ERROR_STOP on
+begin;
+
+select id as sede_id from public.sedes order by nombre limit 1 \gset
+select test.crear_usuario('QA560', 'Oficina', 'qa-560-oficina@demo.pe', 'ADMINISTRACION', :'sede_id') as oficina_id \gset
+select test.crear_usuario('QA560', 'Diseño', 'qa-560-diseno@demo.pe', 'DISENO', :'sede_id') as diseno_id \gset
+select set_config('prueba.oficina', :'oficina_id', true);
+select set_config('prueba.diseno', :'diseno_id', true);
+select set_config('prueba.anio', to_char(now() at time zone 'America/Lima', 'YY'), true);
+-- El correlativo que ya hay este año, para que la prueba valga con los datos que tenga la base.
+-- La forma es la de la función: lo que no calza con ella no cuenta para el correlativo.
+select set_config('prueba.forma', '^([A-Z]{2,4})_(CM|SR)(?:_([NO0])([1-4]))?_0*([0-9]{1,2})_([0-9]{2})[/_]([0-9]+)$', true);
+select set_config('prueba.max_previo', coalesce((
+  select max((regexp_match(codigo_interno, current_setting('prueba.forma')))[7]::int)
+    from public.unidades
+   where (regexp_match(codigo_interno, current_setting('prueba.forma')))[6] = current_setting('prueba.anio')), 0)::text, true);
+
+-- Armazón, sin pasar por las reglas de esas tablas.
+set local session_replication_role = replica;
+create temp table q560 (clave text primary key, id uuid not null default gen_random_uuid()) on commit drop;
+insert into q560 (clave) values ('cliente'), ('tc_hist'), ('tc_cat'), ('tc_nada'),
+  ('cot_a'), ('cot_b'), ('cot_c'), ('cot_d'), ('cot_hist'), ('cot_cat'), ('cot_nada'),
+  ('u_a'), ('u_b'), ('u_c'), ('u_d'), ('ot_a'), ('ot_b'), ('ot_c'), ('ot_d');
+create function pg_temp.id(p text) returns uuid language sql as $$ select id from q560 where clave = p $$;
+
+insert into public.clientes (id, tipo_documento, numero_documento, razon_social)
+values (pg_temp.id('cliente'), 'RUC', '20990000560', 'QA CLIENTE DEL CODIGO 560 S.A.C.');
+insert into public.tipos_carroceria (id, codigo, nombre, tipo_unidad, categoria_vehicular) values
+  (pg_temp.id('tc_hist'), 'QAX', 'QA con historia 560', 'SEMIRREMOLQUE', 'O4'),
+  (pg_temp.id('tc_cat'),  'QAY', 'QA solo catálogo 560', 'CARROCERIA_MONTADA', 'N3'),
+  (pg_temp.id('tc_nada'), 'QA_SIN_SIGLAS_560', 'QA sin siglas 560', null, null);
+insert into public.cotizaciones_pdf (id, numero, cliente_id, tipo_carroceria_id, nombre_archivo, ruta_storage)
+select pg_temp.id(c), '9' || row_number() over () || '60-2099', pg_temp.id('cliente'), pg_temp.id(tc), 'qa.pdf', 'cot/' || pg_temp.id(c) || '/qa.pdf'
+  from (values ('cot_a', 'tc_hist'), ('cot_b', 'tc_hist'), ('cot_c', 'tc_hist'), ('cot_d', 'tc_cat'),
+               ('cot_hist', 'tc_hist'), ('cot_cat', 'tc_cat'), ('cot_nada', 'tc_nada')) v(c, tc);
+-- A, la más vieja; B, la última válida, con la categoría escrita con cero; C, más nueva pero de una OT
+-- anulada. D es de QAY, con OT anulada y el correlativo con guion bajo: cuenta para el correlativo, no
+-- como código anterior de QAY.
+insert into public.unidades (id, cliente_id, codigo_interno, creado_en) values
+  (pg_temp.id('u_a'), pg_temp.id('cliente'), 'QAX_SR_O4_8_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 1), now() - interval '3 days'),
+  (pg_temp.id('u_b'), pg_temp.id('cliente'), 'QAX_SR_04_7_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 2), now() - interval '2 days'),
+  (pg_temp.id('u_c'), pg_temp.id('cliente'), 'QAX_SR_O4_5_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 3), now() - interval '1 day'),
+  (pg_temp.id('u_d'), pg_temp.id('cliente'), 'QAZ_CM_N2_1_' || current_setting('prueba.anio') || '_' || (current_setting('prueba.max_previo')::int + 4), now() - interval '4 days');
+insert into public.ordenes_trabajo (id, numero, cliente_id, sede_id, tipo_trabajo, prioridad, descripcion, estado, fecha_registro, motivo_anulacion, cotizacion_pdf_id, unidad_id)
+select pg_temp.id(o), n, pg_temp.id('cliente'), :'sede_id', 'FABRICACION', 'NORMAL', 'Orden QA 560', e::public.estado_ot, current_date,
+       case when e = 'ANULADA' then 'Prueba 560' end, pg_temp.id(c), pg_temp.id(u)
+  from (values ('ot_a', '9561-2099', 'APROBADA', 'cot_a', 'u_a'), ('ot_b', '9562-2099', 'APROBADA', 'cot_b', 'u_b'),
+               ('ot_c', '9563-2099', 'ANULADA', 'cot_c', 'u_c'), ('ot_d', '9564-2099', 'ANULADA', 'cot_d', 'u_d')) v(o, n, e, c, u);
+set local session_replication_role = origin;
+
+-- Lo que la cuenta recibe para la cotización.
+create function pg_temp.sugerencia(p_quien text, p_cot text) returns jsonb language plpgsql as $$
+declare
+  v jsonb;
+  v_cot constant uuid := pg_temp.id(p_cot);
+begin
+  perform test.como_usuario(current_setting('prueba.' || p_quien)::uuid);
+  set local role authenticated;
+  select to_jsonb(s) into v from public.codigos_internos_sugeridos(array[v_cot]) s;
+  reset role;
+  return v;
+end $$;
+
+-- 1. Quién la ejecuta ------------------------------------------------------------
+select test.afirmar(
+  not has_function_privilege('anon', 'public.codigos_internos_sugeridos(uuid[])', 'execute'),
+  'anon no ejecuta codigos_internos_sugeridos');
+select test.afirmar(
+  (select prosecdef and proconfig::text like '%search_path=public%' from pg_proc where proname = 'codigos_internos_sugeridos'),
+  'codigos_internos_sugeridos es security definer con search_path fijo');
+
+-- 2. Con historia: la última válida, con O4, el año y el correlativo que sigue -----
+select set_config('prueba.r', pg_temp.sugerencia('oficina', 'cot_hist')::text, true);
+select test.afirmar(
+  current_setting('prueba.r')::jsonb ->> 'sugerido'
+    = 'QAX_SR_O4_7_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 5),
+  'Administración recibe la base de la última OT válida, con O4 y el correlativo que sigue (contando el de guion bajo): ' || current_setting('prueba.r'));
+select test.afirmar(current_setting('prueba.r')::jsonb ->> 'de_donde' = 'ANTERIOR', 'la sugerencia con historia dice ANTERIOR');
+
+-- 3. Solo catálogo: el comienzo, sin inventar el número de la configuración --------
+-- (la OT de D es de QAY pero está anulada: no cuenta como código anterior).
+select set_config('prueba.r', pg_temp.sugerencia('oficina', 'cot_cat')::text, true);
+select test.afirmar(
+  current_setting('prueba.r')::jsonb ->> 'sugerido' is null
+  and current_setting('prueba.r')::jsonb ->> 'inicio' = 'QAY_CM_N3'
+  and current_setting('prueba.r')::jsonb ->> 'de_donde' = 'CATALOGO'
+  and (current_setting('prueba.r')::jsonb ->> 'siguiente')::int = current_setting('prueba.max_previo')::int + 5,
+  'sin código anterior se da el comienzo del catálogo y el correlativo, sin código entero: ' || current_setting('prueba.r'));
+
+-- 4. Sin siglas útiles: nada que sugerir, salvo el correlativo --------------------
+select set_config('prueba.r', pg_temp.sugerencia('oficina', 'cot_nada')::text, true);
+select test.afirmar(
+  current_setting('prueba.r')::jsonb ->> 'sugerido' is null
+  and current_setting('prueba.r')::jsonb ->> 'inicio' is null
+  and current_setting('prueba.r')::jsonb ->> 'de_donde' = 'NINGUNO',
+  'una carrocería sin siglas ni código anterior no sugiere nada: ' || current_setting('prueba.r'));
+
+-- 5. Diseño, sin ordenes.crear, no la recibe ---------------------------------------
+select set_config('prueba.cot_hist', pg_temp.id('cot_hist')::text, true);
+select test.como_usuario(current_setting('prueba.diseno')::uuid);
+set local role authenticated;
+select test.debe_fallar(
+  format('select * from public.codigos_internos_sugeridos(array[%L]::uuid[])', current_setting('prueba.cot_hist')),
+  'Diseño no recibe el código sugerido', 'No tienes permiso');
+reset role;
+
+rollback;

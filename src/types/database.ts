@@ -17423,6 +17423,19 @@ export type Database = {
           por_pagar_usd: number | null
         }[]
       }
+      codigos_internos_sugeridos: {
+        Args: {
+          p_cotizaciones: string[] | null
+        }
+        Returns: {
+          cotizacion: string | null
+          sugerido: string | null
+          inicio: string | null
+          anio: string | null
+          siguiente: number | null
+          de_donde: string | null
+        }[]
+      }
       codigos_pausados_de_mi_area: {
         Args: Record<PropertyKey, never>
         Returns: {

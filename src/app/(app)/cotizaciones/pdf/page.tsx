@@ -12,7 +12,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Recorrido } from '@/components/ui/recorrido'
 import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { etiquetaDeMime } from '@/lib/archivo-cotizacion'
-import { catalogosDeCotizacion, listarCotizacionesPdf, otsParaEnganchar, situacionDeCotizaciones, unidadesLibresYaFacturadas } from '@/lib/datos/cotizaciones-pdf'
+import { catalogosDeCotizacion, codigosSugeridos, listarCotizacionesPdf, otsParaEnganchar, situacionDeCotizaciones, unidadesLibresYaFacturadas } from '@/lib/datos/cotizaciones-pdf'
 import { recorridoDeCotizaciones } from '@/lib/datos/recorrido'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { aprobadaEsteMes, COBRO_DE_COTIZACION, ETIQUETA_DEL_FILTRO, describirProduccion, enFiltro, estaArchivada, faltaSuOt, leerFiltro, otSinCodigo, PERMISOS_DEL_COBRO } from '@/lib/dominio/cotizacion-filtros'
@@ -231,7 +231,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
 
   // Tres lecturas que no dependen una de otra: van juntas.
   const conId = visibles.flatMap((c) => (c.id ? [c.id] : []))
-  const [recorridos, yaFacturadas, registradas] = await Promise.all([
+  const [recorridos, yaFacturadas, registradas, sugeridos] = await Promise.all([
     // El recorrido de las que se muestran. Sin él, la tarjeta sigue con todo lo demás y lo dice en su lugar.
     recorridoDeCotizaciones(conId).catch((e: unknown) => {
       console.error('Cotización: no se pudo leer el recorrido.', e)
@@ -255,6 +255,14 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
     cargaOt
       ? otsParaEnganchar(visibles.flatMap((c) => (c.id && sinCodigo(c) ? [c.id] : []))).catch((e: unknown) => {
           console.error('Cotización: no se pudo leer qué OT ya registradas se pueden enganchar.', e)
+          return null
+        })
+      : null,
+    // A quien carga la OT: el código interno sugerido (pedido 9). Si no se lee,
+    // la ventana pide el código a mano, como antes.
+    cargaOt
+      ? codigosSugeridos(visibles.flatMap((c) => (c.id && sinCodigo(c) ? [c.id] : []))).catch((e: unknown) => {
+          console.error('Cotización: no se pudo armar el código interno sugerido.', e)
           return null
         })
       : null,
@@ -748,6 +756,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                             cotizacionId={c.id}
                             numero={c.numero ?? 'cotización'}
                             tipoUnidad={c.tipo_unidad}
+                            sugerido={sugeridos?.get(c.id) ?? null}
                             unidad={{
                               cual: siguiente,
                               de: unidades,
