@@ -12,10 +12,10 @@ const puesto = {
     ['Contraseña', 'En el PDF «Accesos por puesto»', 'Se puede cambiar con «Restablecer contraseña»'],
   ],
   intro:
-    'Tesorería cobra las facturas de venta, paga las facturas de compra, la OC de cada área, los servicios, los recibos por honorarios y la planilla diaria, y lleva la caja diaria de cada cuenta, con su cierre contra el estado de cuenta del banco.',
+    'Tesorería cobra las facturas de venta, paga las facturas de compra, la OC de cada área, los servicios, los recibos por honorarios y la planilla diaria, y lleva la caja diaria de cada cuenta, con su cierre contra el estado de cuenta del banco. Registra además cada gasto del mes que paga, con su comprobante.',
   columnas: {
     ves: [
-      '**Tesorería**: Adquisiciones, Caja diaria, Cuentas por cobrar, Cuentas por pagar, Pagos de servicio, Recibos por honorarios y Planilla diaria.',
+      '**Tesorería**: Adquisiciones, Caja diaria, Cuentas por cobrar, Cuentas por pagar, Pagos de servicio, Recibos por honorarios, Gastos del mes y Planilla diaria.',
       '**Consultas**: Cotización y Control de compras.',
       '**Reportar**: Reportar incidente y Reportar avería.',
     ],
@@ -23,10 +23,12 @@ const puesto = {
       'Cada **cobro** y cada **pago**, con su voucher.',
       'Los ingresos, egresos y transferencias de la **caja diaria**, y el cierre de cada día.',
       'El pago de la **planilla diaria**, con su comprobante y su boleta.',
+      'Los **gastos del mes** que pagas (luz, agua, internet…), con su comprobante.',
     ],
     noTeToca: ['Registrar las facturas: Contabilidad (o el área que anexó la suya).', 'Aprobar compras: Gerencia General.', 'Armar la planilla: RR. HH.', 'Registrar el tipo de cambio: Contabilidad.'],
   },
   nuevo: [
+    '**Gastos del mes**: ahora los registras tú al pagarlos, con su comprobante; antes los registraba Administración. Pones el día del pago y el mes del consumo: la luz de noviembre pagada en diciembre es de noviembre.',
     'Pagas también la **OC de cada área administrativa** (Administración, RR. HH. y Contabilidad): te llega cuando Gerencia la aprueba, y tu pago le avisa a toda el área. Si falta su boleta, dice «Lo tiene» y el área.',
     'Los **recibos de los subcontratos de mano de obra** ahora los carga RR. HH.; los pagas igual en Recibos por honorarios y RR. HH. ve tu voucher.',
     'Una OC que llegó con precios con IGV puede pasar a **boleta**: se paga como boleta.',
@@ -48,6 +50,15 @@ const puesto = {
         'En **Cuentas por pagar**, toca [[Registrar pago]]: día, importe, N.º de operación, cuenta de la que salió y voucher. La OC de un área dice cuál es; al pagarla, le avisa a esa área.',
         'En **Pagos de servicio**, primero las OS que volvieron conformes: di qué pagas y si cancela la orden.',
         'En **Recibos por honorarios**, paga el neto (el bruto menos la retención) y adjunta el voucher: RR. HH. o Administración lo ven en su subcontrato.',
+      ],
+    },
+    {
+      titulo: 'Registrar un gasto del mes',
+      cuando: 'Cuando pagas un servicio del local o un gasto de operación.',
+      pasos: [
+        'Entra a **Gastos del mes** y toca [[Registrar gasto]].',
+        'Elige el concepto, el día del pago y el mes del consumo; escribe el detalle, el importe y la moneda, y adjunta el comprobante.',
+        'Se reparte solo por horas entre las unidades que trabajaron ese mes. Uno mal registrado se anula con su motivo.',
       ],
     },
     {

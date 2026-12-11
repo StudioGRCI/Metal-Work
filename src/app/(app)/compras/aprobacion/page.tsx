@@ -340,6 +340,19 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
           </div>
         </dl>
         {c.detraccion && <LineaDetraccion detraccion={c.detraccion} />}
+        {/* La OS se paga a la cuenta del proveedor: sin ella no se aprueba (pedido 16 de Administración, 20261212140000). */}
+        {c.tipo === 'OS' && c.cuenta && (
+          c.cuenta === 'SIN_CUENTA' ? (
+            <p id={`sin-cuenta-${c.id}`} className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-sin-cuenta-proveedor>
+              {c.proveedor} no tiene una cuenta bancaria registrada para el pago (la del Banco de la Nación es solo para la detracción): esta orden no se puede aprobar hasta que Logística la agregue en el padrón de proveedores.
+            </p>
+          ) : (
+            <p className="text-sm text-texto" data-cuenta-proveedor>
+              <span className="text-xs text-texto-suave">Cuenta del proveedor: </span>
+              {c.cuenta === 'TIENE' ? 'registrada en el padrón' : <span className="tabular">{c.cuenta.banco} · {c.cuenta.moneda === 'USD' ? 'dólares' : 'soles'} · {c.cuenta.numero}</span>}
+            </p>
+          )
+        )}
 
         {c.lineas.length > 0 && (
         <div className="overflow-x-auto rounded-md border border-borde">
@@ -430,7 +443,13 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
         )}
 
         {aprueba ? (
-          <DecisionCompra id={c.id} numero={c.nombre} tipo={c.tipo} area={c.area_que_compra} />
+          <DecisionCompra
+            id={c.id}
+            numero={c.nombre}
+            tipo={c.tipo}
+            area={c.area_que_compra}
+            sinCuenta={c.tipo === 'OS' && c.cuenta === 'SIN_CUENTA' ? `sin-cuenta-${c.id}` : null}
+          />
         ) : (
           <p className="text-xs text-texto-suave">La decide quien aprueba las compras; te avisa el sistema cuando lo haga.</p>
         )}

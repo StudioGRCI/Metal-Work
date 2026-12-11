@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { cambioDeLosServicios, type CambioDelServicio, COLUMNAS_DETRACCION, cargarTiposDetraccion, detraccionDeFila, insumosPorCompra } from '@/lib/datos/logistica'
+import { cambioDeLosServicios, type CambioDelServicio, COLUMNAS_DETRACCION, cargarTiposDetraccion, controlDocumentalDeServicios, cuentaParaLaMoneda, cuentasDeProveedores, detraccionDeFila, insumosPorCompra } from '@/lib/datos/logistica'
 import { fechasCorregidas } from '@/lib/datos/plazos-compras'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { igvCompra, importeDeLinea, montosCompra } from '@/lib/dominio/compra-materiales'
@@ -78,6 +78,13 @@ export type CompraParaAprobar = {
   con_factura: boolean
   /** El área administrativa que la compra para su oficina (Administración, RR. HH., Contabilidad); `null` si es de Logística. */
   area_que_compra: string | null
+  /**
+   * En la OS, la cuenta del proveedor (pedido 16 de Administración): con banco
+   * y número si quien mira lee las cuentas, `'TIENE'` si solo sabe que la tiene,
+   * `'SIN_CUENTA'` si no tiene ninguna activa (la base no deja aprobarla) y
+   * `null` en la OC o si no se pudo leer.
+   */
+  cuenta: { banco: string; numero: string; moneda: string } | 'TIENE' | 'SIN_CUENTA' | null
 }
 
 export type ReglaAprobacion = {
@@ -205,7 +212,7 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
   // leen de la tabla, que Gerencia puede ver.
   const servicios = (compras.data ?? []).filter((c) => c.tipo === 'OS' && c.id).map((c) => c.id as string)
   const [extra, tipos] = servicios.length
-    ? await Promise.all([supabase.from('ordenes_servicio').select(COLUMNAS_DETRACCION).in('id', servicios), cargarTiposDetraccion()])
+    ? await Promise.all([supabase.from('ordenes_servicio').select(`${COLUMNAS_DETRACCION}, proveedor_id`).in('id', servicios), cargarTiposDetraccion()])
     : [{ data: [], error: null }, []]
   if (extra.error) throw new Error(`No se pudo leer la detracción de las órdenes de servicio: ${extra.error.message}`)
   const porId = new Map((extra.data ?? []).map((f) => [f.id, f]))
@@ -213,7 +220,7 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
   // y si la OC va con factura o con boleta: `documentos_por_aprobar` no lo trae,
   // y sin eso la pantalla sumaría el IGV a una compra que no lo lleva.
   const idsOc = (compras.data ?? []).flatMap((c) => (c.tipo !== 'OS' && c.id ? [c.id] : []))
-  const [cambios, insumos, comprobante, stock, corregidas] = await Promise.all([
+  const [cambios, insumos, comprobante, stock, corregidas, control, cuentas] = await Promise.all([
     // Con qué cambio va la OS en otra moneda que ya tiene su factura. La que todavía no la tiene
     // no lo dice aquí: se aprueba antes de que exista, y «falta su factura» saldría en todas.
     // Sin leerlo, se aprueba igual: solo no se dice con qué cambio va.
@@ -232,7 +239,16 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
       console.error('Aprobación de compras: no se pudo leer si se corrigió la fecha.', e instanceof Error ? e.message : e)
       return null
     }),
+    // Si el proveedor de cada OS tiene cuenta: sin ella la base no la deja aprobar (20261212140000).
+    controlDocumentalDeServicios(servicios),
+    cuentasDeProveedores([...new Set((extra.data ?? []).map((f) => f.proveedor_id))]),
   ])
+  const cuentaDelProveedor = (id: string, moneda: string | null): CompraParaAprobar['cuenta'] => {
+    const propia = cuentaParaLaMoneda(cuentas.get(porId.get(id)?.proveedor_id ?? ''), moneda)
+    if (propia) return propia
+    const c = control?.get(id)
+    return c ? (c.tiene_cuenta ? 'TIENE' : 'SIN_CUENTA') : null
+  }
   if (comprobante.error) throw new Error(`No se pudo leer si las compras van con factura: ${comprobante.error.message}`)
   const conFactura = new Map((comprobante.data ?? []).map((o) => [o.id, o.con_factura ?? true]))
   // La OC directa de un área administrativa (migración 20261204420000): Gerencia ve para qué oficina es.
@@ -311,6 +327,7 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
         detraccion: c.tipo === 'OS' ? detraccionDeFila(porId.get(c.id ?? ''), tipos, conFacturaODeposito(cambios.get(c.id ?? ''))) : null,
         con_factura: c.tipo === 'OS' ? true : (conFactura.get(c.id ?? '') ?? true),
         area_que_compra: c.tipo === 'OS' ? null : (areaQueCompra.get(c.id ?? '') ?? null),
+        cuenta: c.tipo === 'OS' ? cuentaDelProveedor(c.id ?? '', c.moneda) : null,
       }
     }),
     // Operario y Solo consulta quedan fuera: la base tampoco los acepta. ADMIN

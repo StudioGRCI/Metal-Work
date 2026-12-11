@@ -141,9 +141,9 @@ begin
     (gen_random_uuid(), current_setting('prueba.periodo')::date, 'AGUA', 'Recibo de agua del mes', 300, 'PEN', 'PARTES_IGUALES', null),
     (gen_random_uuid(), current_setting('prueba.periodo')::date, 'INTERNET', 'Internet del mes', 100, 'USD', 'TASA', 10),
     (v_anulado, current_setting('prueba.periodo')::date, 'SEGUROS', 'Seguro registrado dos veces', 5000, 'PEN', 'TASA', 5);
-  set local role authenticated;
+  -- Se anula como dueño: desde la 20261212130000 lo anula Tesorería con
+  -- `anular_gasto_del_mes` (check 562), y este check solo necesita uno anulado.
   v := public.anular_gasto_general(v_anulado, 'Se registró dos veces');
-  reset role;
 end $$;
 
 -- ------------------------------------------------------ Tesorería: la caja diaria

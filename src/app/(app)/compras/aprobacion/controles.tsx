@@ -66,8 +66,24 @@ export function FormularioRegla({ regla, puestos }: { regla: ReglaAprobacion | n
   )
 }
 
-/** `area`: la OC de un área administrativa; el motivo le llega a ella, no a Logística. */
-export function DecisionCompra({ id, numero, tipo, area = null }: { id: string; numero: string; tipo: 'OC' | 'OS'; area?: string | null }) {
+/**
+ * `area`: la OC de un área administrativa; el motivo le llega a ella, no a Logística.
+ * `sinCuenta`: el id del aviso de la OS cuyo proveedor no tiene cuenta. «Aprobar» va
+ * apagado y lo nombra: la base la rechazaría igual (20261212140000). Rechazar sigue.
+ */
+export function DecisionCompra({
+  id,
+  numero,
+  tipo,
+  area = null,
+  sinCuenta = null,
+}: {
+  id: string
+  numero: string
+  tipo: 'OC' | 'OS'
+  area?: string | null
+  sinCuenta?: string | null
+}) {
   const [rechazando, setRechazando] = useState(false)
   const aprobacion = useAccion(aprobarCompra, undefined, { documento: id })
   const rechazo = useEnvio(rechazarCompra, () => setRechazando(false))
@@ -81,7 +97,14 @@ export function DecisionCompra({ id, numero, tipo, area = null }: { id: string; 
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Boton type="button" cargando={aprobacion.enviando} onClick={aprobar}>
+      <Boton
+        type="button"
+        cargando={aprobacion.enviando}
+        onClick={aprobar}
+        disabled={sinCuenta !== null}
+        aria-describedby={sinCuenta ?? undefined}
+        data-aprobar={numero}
+      >
         <Check aria-hidden className="size-4" />
         Aprobar
       </Boton>

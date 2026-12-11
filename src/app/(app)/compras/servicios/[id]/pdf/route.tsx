@@ -7,6 +7,7 @@ import { DocumentoOrdenServicio } from '@/lib/documentos/orden-servicio'
 import { archivoDelProveedor } from '@/lib/documentos/nombre-de-archivo'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { servicioSinPapel } from '@/lib/dominio/logistica'
+import { cuentaDePago } from '@/lib/dominio/proveedores'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -42,7 +43,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/ser
     db
       .from('ordenes_servicio')
       .select(
-        'id, numero, referencia, proveedor, descripcion, fecha_inicio, fecha_fin, moneda, monto, condicion_pago, dias_credito, aprobacion, aprobado_en, estado, anulado_en, motivo_anulacion, codigo_interno, creado_en, detraccion_afecta, detraccion_codigo, detraccion_porcentaje, detraccion_minimo, detraccion_motivo, total_con_igv_pen, detraccion_monto, emisor:usuarios!ordenes_servicio_creado_por_fkey(nombres, apellidos), anulador:usuarios!ordenes_servicio_anulado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, telefono, contacto), ot:ordenes_trabajo(numero), area:areas(nombre), tipo_detraccion:detracciones_servicio(descripcion)',
+        'id, numero, referencia, proveedor, proveedor_id, descripcion, fecha_inicio, fecha_fin, moneda, monto, condicion_pago, dias_credito, aprobacion, aprobado_en, estado, anulado_en, motivo_anulacion, codigo_interno, creado_en, detraccion_afecta, detraccion_codigo, detraccion_porcentaje, detraccion_minimo, detraccion_motivo, total_con_igv_pen, detraccion_monto, emisor:usuarios!ordenes_servicio_creado_por_fkey(nombres, apellidos), anulador:usuarios!ordenes_servicio_anulado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, telefono, contacto), ot:ordenes_trabajo(numero), area:areas(nombre), tipo_detraccion:detracciones_servicio(descripcion)',
       )
       .eq('id', id)
       .maybeSingle(),
@@ -63,6 +64,19 @@ export async function GET(_request: Request, context: RouteContext<'/compras/ser
   }
 
   const fila = listado.error ? null : listado.data
+  // La cuenta a la que se le paga, en la moneda de la OS (pedido 16 de Administración):
+  // la lee quien tiene `proveedores.ver_cuentas`; a los demás la OS les sale sin ella, como la OC.
+  // Nunca la del Banco de la Nación, que es solo para la detracción.
+  const cuentas = await db
+    .from('proveedor_cuentas')
+    .select('banco, titular, numero_cuenta, moneda')
+    .eq('proveedor_id', o.proveedor_id)
+    .eq('activo', true)
+    .order('creado_en')
+    .order('id')
+  // Que no se pueda leer no es «sin cuenta»: el papel saldría sin ella sin que nadie lo sepa.
+  if (cuentas.error) return NextResponse.json({ error: 'No se pudo leer la cuenta del proveedor. Vuelve a intentarlo.' }, { status: 500 })
+  const cuenta = cuentaDePago(cuentas.data ?? [], o.moneda)
   // La base exige motivo, quién y cuándo para anular (`ck_os_estado`).
   const anulada = o.estado === 'ANULADA'
   const padron = o.padron
@@ -103,6 +117,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/ser
           direccion: padron?.direccion ?? null,
           telefono: padron?.telefono ?? null,
           contacto: padron?.contacto ?? null,
+          cuenta: cuenta ? { banco: cuenta.banco, titular: cuenta.titular, numero: cuenta.numero_cuenta, moneda: cuenta.moneda } : null,
         },
       }}
     />,

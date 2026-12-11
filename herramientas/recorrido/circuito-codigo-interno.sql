@@ -24,8 +24,8 @@
 -- suyo del mismo código, y tiene que decir lo mismo. Ninguna otra cuenta abre
 -- Códigos internos.
 --
--- El costeo completo (migración 20261017300000): Administración registra la
--- luz del mes (por horas desde la 20261020110000), Tesorería paga S/ 300 por caja chica con el código,
+-- El costeo completo (migración 20261017300000): Tesorería registra la
+-- luz del mes con su comprobante (por horas desde la 20261020110000; Tesorería desde la entrega 4), Tesorería paga S/ 300 por caja chica con el código,
 -- Producción reporta horas de más, Diseño evalúa la merma y Gerencia fija el
 -- presupuesto. Gerencia, Administración y Supervisión general leen el mismo
 -- costo (Supervisión general sin precio ni margen); Gerencia no puede cerrar con
@@ -63,6 +63,7 @@ declare
   v_r1    uuid := gen_random_uuid();  v_r2    uuid := gen_random_uuid();
   v_rq    uuid := gen_random_uuid();  v_linea uuid;  v_rq_numero text;
   v_prov  uuid;  v_ruc_prov text;  v_ruc_sub text;
+  v_luz   uuid;  v_luz_ruta text;
   v_oc    uuid := gen_random_uuid();  v_pend uuid;
   v_sal   uuid := gen_random_uuid();
   v_os1   uuid := gen_random_uuid();  v_os2  uuid := gen_random_uuid();
@@ -294,6 +295,9 @@ begin
     insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
     values (v_ruc_prov, 'Proveedor del ensayo S.A.C.', 'Av. del Ensayo 123, Lima', '999 000 999')
     returning id into v_prov;
+    -- Sin cuenta bancaria, Gerencia no puede aprobar la OS de este proveedor (entrega 4).
+    perform public.guardar_cuentas_proveedor(v_prov, jsonb_build_array(jsonb_build_object(
+      'banco', 'BCP', 'numero_cuenta', '1910000999', 'titular', 'Proveedor del ensayo S.A.C.', 'moneda', 'PEN')));
     -- 5 × S/ 13.00 = S/ 65.00 sin IGV.
     perform public.emitir_compra_del_requerimiento(v_oc, v_rq, null, v_prov, null,
       jsonb_build_array(jsonb_build_object('material_id', v_mat, 'cantidad', 5, 'precio', 13)),
@@ -472,9 +476,16 @@ begin
     select jsonb_object_agg(x.fuente, x.monto) into b_antes
       from (select l.fuente, coalesce(sum(l.monto), 0) as monto from public.codigo_interno_costeo(c) l group by l.fuente) x;
 
-    v_paso := 'Administración registra la luz del mes (se reparte por horas)';
-    reset role; perform pg_temp.ensayo_como((k->>'ADMINISTRACION')::uuid);
-    perform public.registrar_gasto_general(gen_random_uuid(), v_hoy, 'ELECTRICIDAD', 'Recibo de luz del ensayo', 1000, 'PEN', 'HORAS', null);
+    v_paso := 'Tesorería registra la luz del mes con su comprobante (se reparte por horas)';
+    -- Desde la entrega 4 el gasto del mes lo registra Tesorería al pagarlo, con el comprobante en Storage.
+    reset role;
+    v_luz := gen_random_uuid();
+    insert into storage.objects (bucket_id, name, owner_id, metadata)
+    values ('gastos-del-mes', v_luz || '/' || gen_random_uuid() || '.pdf', k->>'TESORERIA',
+            jsonb_build_object('mimetype', 'application/pdf', 'size', 80000))
+    returning name into v_luz_ruta;
+    perform pg_temp.ensayo_como((k->>'TESORERIA')::uuid);
+    perform public.registrar_gasto_del_mes(v_luz, null, v_hoy, 'ELECTRICIDAD', 'Recibo de luz del ensayo', 1000, 'PEN', v_luz_ruta, 'recibo-luz.pdf');
 
     v_paso := 'Tesorería paga S/ 300 de movilidad por caja chica con el código';
     reset role; perform pg_temp.ensayo_como((k->>'TESORERIA')::uuid);

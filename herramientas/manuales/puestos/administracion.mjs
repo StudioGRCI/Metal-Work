@@ -12,7 +12,7 @@ const puesto = {
     ['Contraseña', 'En el PDF «Accesos por puesto»', 'Se puede cambiar con «Restablecer contraseña»'],
   ],
   intro:
-    'Administración le da el código interno a cada unidad aprobada y sube su OT, atiende los reclamos de garantía, encarga los subcontratos de otros terceros, registra los gastos del mes y el tipo de cambio, y pide y compra lo que necesita la oficina. Consulta además los códigos internos, el stock, las tardanzas, las observaciones del personal, los vehículos, los clientes y los trámites.',
+    'Administración le da el código interno a cada unidad aprobada y sube su OT, atiende los reclamos de garantía, encarga los subcontratos de otros terceros, registra el tipo de cambio, y pide y compra lo que necesita la oficina. Consulta además los gastos del mes que registra Tesorería, las órdenes de servicio con la cuenta del proveedor y su control documental, los códigos internos, el stock, las tardanzas, las observaciones del personal, los vehículos, los clientes y los trámites.',
   columnas: {
     ves: [
       '**Administración**: Cotización, Órdenes de trabajo, Garantías, Trabajos sin orden, Subcontratos, Gastos del mes, Gasto operativo y Tipo de cambio.',
@@ -22,18 +22,21 @@ const puesto = {
     registras: [
       'La **OT** de cada unidad aprobada, con su código interno y su fecha de entrega; la pausas o la reanudas con su motivo.',
       'La OT de **garantía** de un reclamo, o «No procede» con su motivo, y la garantía terminada.',
-      'Los **subcontratos de otros terceros** y sus recibos; los **gastos del mes**; el **tipo de cambio**.',
+      'Los **subcontratos de otros terceros** y sus recibos; el **tipo de cambio**.',
       'Los **requerimientos de Administración** y la **OC de tu oficina**, que marcas «Recibido».',
     ],
     noTeToca: [
       'Los subcontratos de mano de obra (soldadores y demás oficios): RR. HH.',
       'Aprobar cotizaciones, compras o servicios: Gerencia General.',
       'Pagar: Tesorería.',
+      'Registrar los gastos del mes: Tesorería, al pagarlos, con su comprobante. Tú los consultas y bajas su reporte.',
       'Personal y Configuración: el administrador del sistema.',
       'Borrar: un documento numerado se anula con su motivo.',
     ],
   },
   nuevo: [
+    '**Gastos del mes**: los registra Tesorería al pagarlos, con su comprobante. Ves cuánto se va gastando en el año, el mes, la semana y el día, y bajas el reporte en Excel o PDF.',
+    '**Órdenes de servicio** (en Consultas): cada OS con la cuenta del proveedor, que también sale en su PDF, y su control documental: la conformidad del supervisor, la factura, la guía, el informe y el voucher de la detracción. Sin cuenta, Gerencia no la puede aprobar.',
     '**Mis órdenes de compra**: haces la OC de lo de tu oficina sin requerimiento. Gerencia la aprueba, Tesorería la paga y te avisa a ti y a tu área, y cuando llega la marcas «Recibido». No pasa por el almacén ni por el conductor.',
     'El PDF de una OC que espera a Gerencia ya se descarga, con la marca **POR APROBAR** en cada hoja: no se envía al proveedor. La franja «COMPRA PARA» dice si es para PRODUCCIÓN u OFICINA.',
     'En **Órdenes de compra** ves solo las OC que te tocan, ya no las de las otras áreas.',
@@ -89,12 +92,12 @@ const puesto = {
       ],
     },
     {
-      titulo: 'Registrar un gasto del mes',
-      cuando: 'Cuando pagas un servicio del local o un gasto de operación.',
+      titulo: 'Ver cuánto se gasta y bajar el reporte',
+      cuando: 'Cuando quieres saber cuánto se va gastando en servicios del local y gastos de operación.',
       pasos: [
-        'Entra a **Gastos del mes** y toca [[Registrar gasto]].',
-        'Elige el mes y el concepto, escribe el detalle, el importe del mes y la moneda.',
-        'Cada gasto se reparte solo por horas entre las unidades que trabajaron ese mes. Uno mal registrado se anula.',
+        'Entra a **Gastos del mes**: arriba, lo gastado en el año, el mes, la semana y hoy, por el día del pago.',
+        'Cada gasto lleva el comprobante que subió Tesorería; ábrelo desde su fila.',
+        'Abre **Reporte en Excel o PDF**, elige el periodo y descárgalo.',
       ],
     },
     {

@@ -3521,6 +3521,51 @@ export type Database = {
           }
         ]
       }
+      documentos_servicio_no_aplican: {
+        Row: {
+          id: string
+          orden_servicio_id: string
+          documento: string
+          no_aplica: boolean
+          marcado_por: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          orden_servicio_id: string
+          documento: string
+          no_aplica?: boolean
+          marcado_por?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          orden_servicio_id?: string
+          documento?: string
+          no_aplica?: boolean
+          marcado_por?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documentos_servicio_no_aplican_marcado_por_fkey"
+            columns: ["marcado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documentos_servicio_no_aplican_orden_servicio_id_fkey"
+            columns: ["orden_servicio_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_servicio"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       empresa: {
         Row: {
           id: string
@@ -4456,6 +4501,11 @@ export type Database = {
           registrado_por: string
           creado_en: string
           actualizado_en: string
+          fecha_pago: string | null
+          comprobante_ruta: string | null
+          comprobante_nombre: string | null
+          comprobante_mime: string | null
+          comprobante_tamano: number | null
         }
         Insert: {
           id: string
@@ -4473,6 +4523,11 @@ export type Database = {
           registrado_por?: string
           creado_en?: string
           actualizado_en?: string
+          fecha_pago?: string | null
+          comprobante_ruta?: string | null
+          comprobante_nombre?: string | null
+          comprobante_mime?: string | null
+          comprobante_tamano?: number | null
         }
         Update: {
           id?: string
@@ -4490,6 +4545,11 @@ export type Database = {
           registrado_por?: string
           creado_en?: string
           actualizado_en?: string
+          fecha_pago?: string | null
+          comprobante_ruta?: string | null
+          comprobante_nombre?: string | null
+          comprobante_mime?: string | null
+          comprobante_tamano?: number | null
         }
         Relationships: [
           {
@@ -14039,9 +14099,9 @@ export type Database = {
           creado_en: string
           actualizado_en: string
           creado_por: string | null
-          codigo_desde: string | null
           codigo_interno: string | null
           numero_fmi: string | null
+          codigo_desde: string | null
         }
         Insert: {
           id?: string
@@ -14062,9 +14122,9 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           creado_por?: string | null
-          codigo_desde?: string | null
           codigo_interno?: string | null
           numero_fmi?: string | null
+          codigo_desde?: string | null
         }
         Update: {
           id?: string
@@ -14085,9 +14145,9 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           creado_por?: string | null
-          codigo_desde?: string | null
           codigo_interno?: string | null
           numero_fmi?: string | null
+          codigo_desde?: string | null
         }
         Relationships: [
           {
@@ -15409,6 +15469,13 @@ export type Database = {
       anular_factura_venta: {
         Args: {
           p_factura: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
+      anular_gasto_del_mes: {
+        Args: {
+          p_id: string | null
           p_motivo: string | null
         }
         Returns: string
@@ -17183,6 +17250,19 @@ export type Database = {
           avance: number | null
         }[]
       }
+      codigo_interno_tomado: {
+        Args: {
+          p_codigo: string | null
+          p_cotizacion: string | null
+          p_desde: string | null
+        }
+        Returns: {
+          tomado_por: string | null
+          de_esta_cotizacion: boolean | null
+          le_quedan_unidades: boolean | null
+          siguiente: number | null
+        }[]
+      }
       codigo_plano_historial: {
         Args: {
           p_plano: string | null
@@ -17433,19 +17513,6 @@ export type Database = {
           por_pagar: number | null
           por_pagar_pen: number | null
           por_pagar_usd: number | null
-        }[]
-      }
-      codigo_interno_tomado: {
-        Args: {
-          p_codigo: string
-          p_cotizacion: string
-          p_desde: string
-        }
-        Returns: {
-          tomado_por: string | null
-          de_esta_cotizacion: boolean | null
-          le_quedan_unidades: boolean | null
-          siguiente: number | null
         }[]
       }
       codigos_internos_sugeridos: {
@@ -17771,6 +17838,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      comprobante_de_gasto_del_mes_anotado: {
+        Args: {
+          p_ruta: string | null
+        }
+        Returns: boolean
+      }
       comprobante_en_camino: {
         Args: {
           p_compra: string | null
@@ -17847,6 +17920,21 @@ export type Database = {
           recibio: string | null
           recepcion_actualizada_en: string | null
           comprobante_registrado: string | null
+        }[]
+      }
+      control_documental_de_servicios: {
+        Args: {
+          p_ids: string[] | null
+        }
+        Returns: {
+          orden_servicio_id: string | null
+          tiene_cuenta: boolean | null
+          aprobada: string | null
+          conformidad: string | null
+          comprobante: string | null
+          guia: string | null
+          informe: string | null
+          detraccion: string | null
         }[]
       }
       corregir_factura_compra: {
@@ -18342,6 +18430,21 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      documento_de_la_os: {
+        Args: {
+          p_orden_servicio: string | null
+          p_documento: string | null
+        }
+        Returns: string
+      }
+      documento_de_servicio_no_aplica: {
+        Args: {
+          p_orden_servicio: string | null
+          p_documento: string | null
+          p_no_aplica: boolean | null
+        }
+        Returns: boolean
+      }
       documentos_compra_tesoreria: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -18707,6 +18810,12 @@ export type Database = {
       es_compra_de_mi_area: {
         Args: {
           p_compra: string | null
+        }
+        Returns: boolean
+      }
+      es_cuenta_de_detracciones: {
+        Args: {
+          p_banco: string | null
         }
         Returns: boolean
       }
@@ -21002,6 +21111,12 @@ export type Database = {
           de_logistica: boolean | null
         }[]
       }
+      proveedor_tiene_cuenta: {
+        Args: {
+          p_proveedor: string | null
+        }
+        Returns: boolean
+      }
       pruebas_abrir: {
         Args: {
           p_motivo: string | null
@@ -21636,6 +21751,20 @@ export type Database = {
           p_ruta: string | null
           p_nombre_archivo: string | null
           p_unidad: number | null
+        }
+        Returns: string
+      }
+      registrar_gasto_del_mes: {
+        Args: {
+          p_id: string | null
+          p_periodo: string | null
+          p_fecha_pago: string | null
+          p_concepto: string | null
+          p_descripcion: string | null
+          p_monto: number | null
+          p_moneda: string | null
+          p_comprobante_ruta: string | null
+          p_comprobante_nombre: string | null
         }
         Returns: string
       }
@@ -23079,6 +23208,12 @@ export type Database = {
         }[]
       }
       servicio_con_el_cambio_fijo: {
+        Args: {
+          p_orden_servicio: string | null
+        }
+        Returns: boolean
+      }
+      servicio_con_voucher_de_detraccion: {
         Args: {
           p_orden_servicio: string | null
         }
@@ -24865,6 +25000,14 @@ export type Database = {
         Returns: string
       }
       ve_las_compras_de_las_areas: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      ve_lo_comercial_de_la_ot: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      ve_ordenes_de_servicio: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }

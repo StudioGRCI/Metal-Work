@@ -104,6 +104,13 @@ await q(
    on conflict (tipo_documento, numero_documento) do update set activo = true`,
 )
 const [{ proveedor }] = await q(`select id as proveedor from public.proveedores where activo order by razon_social limit 1`)
+// Sin cuenta bancaria Gerencia no aprueba la OS (20261212140000).
+await q(
+  `insert into public.proveedor_cuentas (proveedor_id, banco, numero_cuenta, titular)
+   select p.id, 'BCP', '1910000556', p.razon_social from public.proveedores p
+    where p.id = $1 and not exists (select 1 from public.proveedor_cuentas c where c.proveedor_id = p.id and c.activo)`,
+  [proveedor],
+)
 const emitidas = {}
 /** Logística emite la OS para el código y Gerencia la aprueba. */
 async function emitir(clave, moneda, monto, que) {

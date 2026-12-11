@@ -463,22 +463,41 @@ await reenvio({
 })
 
 // ---------------------------------------------------------------- 7. Gasto del mes
+// Desde la entrega 4 lo registra Tesorería al pagarlo, con su comprobante.
+function voucherDelGasto() {
+  const ruta = join(CAPTURAS, 'voucher-del-gasto.pdf')
+  if (!existsSync(ruta)) {
+    mkdirSync(CAPTURAS, { recursive: true })
+    writeFileSync(ruta, Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'))
+  }
+  return ruta
+}
 await reenvio({
   nombre: 'Gasto del mes',
   clave: 'gasto',
-  puesto: 'administracion',
+  puesto: 'tesoreria',
   ruta: '/costos/gastos-generales',
   nuevo: (p) => p.getByRole('button', { name: 'Registrar gasto', exact: true }).first(),
   enviar: 'Registrar gasto',
   reabrir: true,
+  // Cada envío sube su comprobante a una ruta nueva: vuelta a abrir, la ventana
+  // pregunta a la base, dice que el de antes sí quedó y el siguiente es otro.
+  pregunta: true,
+  anterior: 'El gasto que enviaste antes sí quedó',
+  // Con el comprobante, la subida pregunta otra vez con el mismo id antes de decir que no llegó.
+  cortes: 2,
   valores: ['100', '150'],
   yaQuedo: 'Este gasto ya quedó registrado la primera vez que lo enviaste.',
   async llenar(v, p, marca, monto) {
-    await v.locator('select[name="concepto"]').selectOption({ index: 1 })
+    await v.locator('select[name="concepto"]').selectOption('ELECTRICIDAD')
     await v.locator('input[name="descripcion"]').fill(`Recibo de prueba ${marca}`)
     await v.locator('input[name="monto"]').fill(monto)
+    await v.locator('#gm-archivo').setInputFiles(voucherDelGasto())
   },
-  cambiar: (v, p, monto) => v.locator('input[name="monto"]').fill(monto),
+  async cambiar(v, p, monto) {
+    await v.locator('input[name="monto"]').fill(monto)
+    if ((await v.locator('#gm-archivo').evaluate((e) => e.files.length)) === 0) await v.locator('#gm-archivo').setInputFiles(voucherDelGasto())
+  },
   contar: (marca) => consulta(`select monto::float as valor from gastos_generales_mes where descripcion = $1`, [`Recibo de prueba ${marca}`]),
 })
 

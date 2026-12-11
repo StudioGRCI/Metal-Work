@@ -5,6 +5,7 @@ import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { igvCompra, lineasGuardadas, montosCompra } from '@/lib/dominio/compra-materiales'
 import { BUCKET_DOCUMENTOS_SERVICIO } from '@/lib/dominio/finanzas'
 import { BUCKET_FOTOS_RECOJO, validacionDeCompra, type ValidacionIngreso } from '@/lib/dominio/logistica'
+import { cuentaDePago } from '@/lib/dominio/proveedores'
 import { diaLima } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
@@ -412,6 +413,82 @@ export type OrdenServicioListada = {
   codigo_interno: string | null
   detraccion: DetraccionDeServicio
   documentos: DocumentoDeServicio[]
+  /** Cada documento de la OS (pedido 17 de Administración); `null` si no se pudo leer. */
+  control: ControlDocumental | null
+  /** La cuenta activa del proveedor, para quien lee las cuentas (`proveedores.ver_cuentas`); los demás solo saben si la tiene. */
+  cuenta: { banco: string; numero: string; moneda: string } | null
+}
+
+export type PuntoDocumental = 'TIENE' | 'FALTA' | 'NO_APLICA'
+
+/** Lo que pide el control documental de una OS (`control_documental_de_servicios`, migración 20261212140000). */
+export type ControlDocumental = {
+  tiene_cuenta: boolean
+  aprobada: PuntoDocumental
+  conformidad: PuntoDocumental
+  comprobante: PuntoDocumental
+  guia: PuntoDocumental
+  informe: PuntoDocumental
+  detraccion: PuntoDocumental
+}
+
+const comoPunto = (v: string | null): PuntoDocumental => (v === 'TIENE' || v === 'NO_APLICA' ? v : 'FALTA')
+
+/**
+ * El control documental de esas OS, por su id. Corre con el RLS de quien
+ * pregunta: la OS que no ve no viene. Sin respuesta de la base, `null`: la
+ * lista sale igual y lo dice.
+ */
+export async function controlDocumentalDeServicios(ids: string[]): Promise<Map<string, ControlDocumental> | null> {
+  if (ids.length === 0) return new Map()
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('control_documental_de_servicios', { p_ids: ids })
+  if (error) {
+    console.error(`No se pudo leer el control documental de las órdenes de servicio: ${error.message}`)
+    return null
+  }
+  return new Map(
+    (data ?? []).flatMap((c) =>
+      c.orden_servicio_id
+        ? [[c.orden_servicio_id, {
+            tiene_cuenta: c.tiene_cuenta === true,
+            aprobada: comoPunto(c.aprobada),
+            conformidad: comoPunto(c.conformidad),
+            comprobante: comoPunto(c.comprobante),
+            guia: comoPunto(c.guia),
+            informe: comoPunto(c.informe),
+            detraccion: comoPunto(c.detraccion),
+          }] as const]
+        : [],
+    ),
+  )
+}
+
+/** Las cuentas activas de cada proveedor, de la más antigua a la más nueva. Quien no lee las cuentas recibe el mapa vacío. */
+type CuentaDeProveedor = { banco: string; numero: string; moneda: string }
+
+/** La cuenta a la que se le paga, en la moneda del documento; nunca la de detracciones. */
+export function cuentaParaLaMoneda(cuentas: CuentaDeProveedor[] | undefined, moneda: string | null | undefined): CuentaDeProveedor | null {
+  return cuentaDePago(cuentas, moneda)
+}
+
+export async function cuentasDeProveedores(ids: string[]): Promise<Map<string, CuentaDeProveedor[]>> {
+  const mapa = new Map<string, CuentaDeProveedor[]>()
+  if (ids.length === 0) return mapa
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('proveedor_cuentas')
+    .select('proveedor_id, banco, numero_cuenta, moneda')
+    .in('proveedor_id', ids)
+    .eq('activo', true)
+    .order('creado_en')
+    .order('id')
+  // Que no se pueda leer no es «sin cuenta»: la pantalla diría que falta lo que está.
+  if (error) throw new Error(`No se pudieron leer las cuentas de los proveedores: ${error.message}`)
+  for (const c of data ?? []) {
+    mapa.set(c.proveedor_id, [...(mapa.get(c.proveedor_id) ?? []), { banco: c.banco, numero: c.numero_cuenta, moneda: c.moneda }])
+  }
+  return mapa
 }
 
 /** La factura, la boleta, el recibo o el contrato de una OS, con su enlace (migración 20261020210000). */
@@ -591,15 +668,18 @@ export async function cargarOrdenesServicio(): Promise<OrdenServicioListada[]> {
   const supabase = await createClient()
   const [{ data, error }, extra, tipos] = await Promise.all([
     supabase.rpc('ordenes_servicio_listado'),
-    supabase.from('ordenes_servicio').select(COLUMNAS_DETRACCION).order('creado_en', { ascending: false }).limit(300),
+    supabase.from('ordenes_servicio').select(`${COLUMNAS_DETRACCION}, proveedor_id`).order('creado_en', { ascending: false }).limit(300),
     cargarTiposDetraccion(),
   ])
   if (error) throw new Error(`No se pudieron leer las órdenes de servicio: ${error.message}`)
   if (extra.error) throw new Error(`No se pudo leer la detracción de las órdenes de servicio: ${extra.error.message}`)
   const porId = new Map((extra.data ?? []).map((f) => [f.id, f]))
-  const [documentos, cambios] = await Promise.all([
-    documentosDeServicios((data ?? []).flatMap((s) => (s.id ? [s.id] : []))),
+  const ids = (data ?? []).flatMap((s) => (s.id ? [s.id] : []))
+  const [documentos, cambios, control, cuentas] = await Promise.all([
+    documentosDeServicios(ids),
     cambioDeLosServicios((extra.data ?? []).filter((f) => f.moneda !== 'PEN').map((f) => f.id)),
+    controlDocumentalDeServicios(ids),
+    cuentasDeProveedores([...new Set((extra.data ?? []).map((f) => f.proveedor_id))]),
   ])
   return (data ?? []).map((s) => ({
     id: s.id ?? '',
@@ -629,6 +709,8 @@ export async function cargarOrdenesServicio(): Promise<OrdenServicioListada[]> {
     codigo_interno: porId.get(s.id ?? '')?.codigo_interno ?? null,
     detraccion: detraccionDeFila(porId.get(s.id ?? ''), tipos, cambios.get(s.id ?? '')),
     documentos: documentos.get(s.id ?? '') ?? [],
+    control: control ? (control.get(s.id ?? '') ?? null) : null,
+    cuenta: cuentaParaLaMoneda(cuentas.get(porId.get(s.id ?? '')?.proveedor_id ?? ''), s.moneda),
   }))
 }
 

@@ -4,14 +4,16 @@
  *
  *   1. RR. HH. carga 8 h de un soldador a una unidad nueva; hay una persona
  *      nueva de Administración, con el pago de su mes registrado (20261020120000).
- *   2. Administración registra la luz del mes: el formulario ya no pregunta
- *      cómo se reparte, la base la guarda POR HORAS, y «Cómo se reparte» lista
- *      la unidad con sus horas y su parte, y el sueldo de la oficina sumado.
+ *   2. Tesorería paga la luz y la registra con su día y su comprobante (desde la
+ *      20261212130000): sin comprobante no sale, la base la guarda POR HORAS,
+ *      «Hoy» la suma y el reporte sale en Excel y PDF. Administración la
+ *      consulta sin registrar: «Cómo se reparte» lista la unidad con sus horas y
+ *      su parte, y el sueldo de la oficina sumado.
  *   3. Gerencia ve en el costeo de la unidad su parte de la luz y de la
  *      oficina, con las horas que la explican, y el total cuadra con la base.
  *      Abre Gastos del mes desde su menú y ve el sueldo de la oficina sumado.
  *   4. Ventas no entra a Gastos del mes.
- *   5. Administración anula la luz con su motivo: deja de sumar en la unidad.
+ *   5. Tesorería anula la luz con su motivo: deja de sumar en la unidad.
  *
  * Necesita las cuentas `*.local@metalwork.test` de cada puesto. El código y las
  * personas los crea el script, distintos en cada corrida; al final, aunque algo
@@ -30,6 +32,7 @@ const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const CUENTAS = {
   administracion: 'administracion.local@metalwork.test',
+  tesoreria: 'tesoreria.local@metalwork.test',
   gerencia: 'gerencia.local@metalwork.test',
   rrhh: 'rrhh.local@metalwork.test',
   ventas: 'ventas.local@metalwork.test',
@@ -101,6 +104,8 @@ const [{ hoy, mes }] = await consulta(`select (now() at time zone 'America/Lima'
 const sello = Date.now().toString().slice(-8)
 const CODIGO = `GPH${sello.slice(-4)}_SR_O4_1_26/41`
 const DETALLE = `Recibo de luz del banco ${sello}`
+// Un PDF mínimo que pasa la revisión de la firma.
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n')
 const TAREO = randomUUID()
 console.log(`  · código de la prueba: ${CODIGO}`)
 
@@ -142,29 +147,67 @@ try {
   ])
   comprobar(Number(horasUnidad?.horas) === 8, `la unidad tiene sus 8 h en el mes (de ${horasUnidad?.total} h de todas las unidades)`)
 
-  // ------------------------------------------------- 2. Administración registra la luz
+  // ------------------------------------ 2. Tesorería paga la luz y la registra con su comprobante
+  // Desde la 20261212130000 los gastos del mes los registra Tesorería, cada pago
+  // con su día y su comprobante (pedido 15 de Administración).
   {
-    const { pagina, contexto, errores } = await entrar(CUENTAS.administracion)
+    const { pagina, contexto, errores } = await entrar(CUENTAS.tesoreria)
     await pagina.goto(`${BASE}/costos/gastos-generales`, { waitUntil: 'networkidle' })
-    await pagina.getByRole('button', { name: 'Registrar gasto' }).first().click()
+    const antesHoy = limpio(await pagina.locator('[data-tramo="dia"]').innerText())
+    await pagina.locator('[data-registrar-gasto-del-mes]').click()
     const v = pagina.locator('[role="dialog"]')
-    comprobar((await v.getByRole('button', { name: /Tasa por código|Partes iguales/ }).count()) === 0, 'el formulario ya no pregunta cómo se reparte')
-    comprobar(limpio(await v.innerText()).includes('Se reparten por horas entre las unidades'), 'y la ventana dice que se reparte por horas')
-    await v.locator('#gg-concepto').selectOption('ELECTRICIDAD')
-    await v.locator('#gg-descripcion').fill(DETALLE)
-    await v.locator('#gg-monto').fill('1234.56')
+    comprobar((await v.getByRole('button', { name: /Tasa por código|Partes iguales/ }).count()) === 0, 'el formulario no pregunta cómo se reparte')
+    comprobar((await v.locator('#gm-fecha').inputValue()) === hoy, `el día del pago sale con hoy (${hoy})`)
+    await v.locator('#gm-concepto').selectOption('ELECTRICIDAD')
+    await v.locator('#gm-descripcion').fill(DETALLE)
+    await v.locator('#gm-monto').fill('1234.56')
+    // Sin comprobante no sale: el navegador lo pide antes de enviar.
+    await v.getByRole('button', { name: 'Registrar gasto' }).click()
+    await pagina.waitForTimeout(500)
+    comprobar((await consulta(`select 1 from gastos_generales_mes where descripcion = $1`, [DETALLE])).length === 0, 'sin comprobante no se registra')
+    await v.locator('#gm-archivo').setInputFiles({ name: 'voucher-luz.pdf', mimeType: 'application/pdf', buffer: PDF })
     await v.screenshot({ path: `${CAPTURAS}/gph-formulario.png` })
     // Tres toques seguidos: un solo gasto.
     const boton = v.getByRole('button', { name: 'Registrar gasto' })
     await boton.evaluate((b) => { b.click(); b.click(); b.click() })
-    await pagina.getByText('Gasto registrado: entra al costo de cada unidad por sus horas').waitFor({ timeout: 20000 })
-    const gastos = await consulta(`select id, reparto, tasa from gastos_generales_mes where descripcion = $1`, [DETALLE])
+    await pagina.getByText('Gasto registrado con su comprobante').waitFor({ timeout: 20000 })
+    const gastos = await consulta(`select id, reparto, tasa, fecha_pago::text, comprobante_ruta, comprobante_nombre from gastos_generales_mes where descripcion = $1`, [DETALLE])
     comprobar(gastos.length === 1, `tres toques, un solo gasto (${gastos.length})`)
     comprobar(gastos[0]?.reparto === 'HORAS' && gastos[0]?.tasa === null, 'la base lo guarda POR HORAS, sin tasa')
+    comprobar(gastos[0]?.fecha_pago === hoy, `con el día del pago (${gastos[0]?.fecha_pago})`)
+    const archivo = await consulta(`select 1 from storage.objects where bucket_id = 'gastos-del-mes' and name = $1`, [gastos[0]?.comprobante_ruta ?? ''])
+    comprobar(gastos[0]?.comprobante_ruta?.startsWith(`${gastos[0]?.id}/`) && archivo.length === 1, `y su comprobante en Storage (${gastos[0]?.comprobante_ruta})`)
     await pagina.reload({ waitUntil: 'networkidle' })
     const fila = pagina.locator('tr', { hasText: DETALLE })
-    comprobar(limpio(await fila.innerText()).includes('1,234.56'), 'la lista trae la luz con su importe')
+    const textoFila = limpio(await fila.innerText())
+    comprobar(textoFila.includes('1,234.56') && textoFila.includes('voucher-luz.pdf'), `la lista trae la luz con su importe y su comprobante: «${textoFila}»`)
+    comprobar((await fila.locator('[data-comprobante-gasto]').first().getAttribute('href'))?.includes('gastos-del-mes') === true, 'el comprobante se abre con su enlace')
+    const despuesHoy = limpio(await pagina.locator('[data-tramo="dia"]').innerText())
+    comprobar(antesHoy !== despuesHoy, `«Hoy» suma el pago: «${antesHoy}» → «${despuesHoy}»`)
+    comprobar((await pagina.locator('[data-reparto-del-mes]').count()) === 0, 'Tesorería no ve entre qué unidades se reparte: eso es del costeo')
+    await pagina.screenshot({ path: `${CAPTURAS}/gph-gastos-del-mes-tesoreria.png`, fullPage: true })
 
+    // El reporte del mes, en Excel y en PDF.
+    await pagina.locator('[data-reporte-por-periodo] summary').click()
+    for (const [boton, tipo] of [['[data-bajar-excel]', 'spreadsheetml'], ['[data-bajar-pdf]', 'application/pdf']]) {
+      const [respuesta] = await Promise.all([
+        pagina.waitForResponse((r) => r.url().includes('/costos/gastos-generales/reporte'), { timeout: 30000 }),
+        pagina.locator(boton).click(),
+      ])
+      comprobar(respuesta.ok() && (respuesta.headers()['content-type'] ?? '').includes(tipo), `el reporte sale en ${tipo} (${respuesta.status()})`)
+    }
+    comprobar(errores.length === 0, `sin errores en la consola (${errores.join(' | ')})`)
+    await contexto.close()
+  }
+
+  // ------------------------------------------- 2b. Administración lo consulta, sin registrar
+  {
+    const { pagina, contexto, errores } = await entrar(CUENTAS.administracion)
+    await pagina.goto(`${BASE}/costos/gastos-generales`, { waitUntil: 'networkidle' })
+    comprobar((await pagina.locator('[data-registrar-gasto-del-mes]').count()) === 0, 'Administración ya no registra gastos del mes')
+    const fila = pagina.locator('tr', { hasText: DETALLE })
+    comprobar((await fila.getByRole('button', { name: /^Anular/ }).count()) === 0, 'ni los anula')
+    comprobar((await fila.locator('[data-comprobante-gasto]').count()) > 0, 'y ve el comprobante del pago')
     const tarjeta = pagina.locator('[data-reparto-del-mes]')
     const texto = limpio(await tarjeta.innerText())
     const [parte] = await consulta(`select parte from public.horas_por_codigo_del_mes($1::date) h,
@@ -217,11 +260,11 @@ try {
     const cierre = limpio(await pagina.locator('[data-cierre="incompleto"]').innerText())
     comprobar(cierre.includes('que termine el mes'), `antes de intentar cerrarla, dice que espera a que termine el mes: «${cierre}»`)
 
-    // Gerencia también abre Gastos del mes desde su menú (Consultas) y ve el sueldo de la oficina sumado.
-    // «Consultas» nace plegado (entrega 2 del plan de orden y diseño): se abre antes de tocar su enlace.
+    // Gerencia también abre Gastos del mes desde su menú (grupo «Contabilidad») y ve el sueldo de la oficina sumado.
+    // El grupo nace plegado (entrega 2 del plan de orden y diseño): se abre antes de tocar su enlace.
     {
       // Hasta que hidrata el botón no responde: se toca hasta que se abre.
-      const grupo = pagina.locator('nav[aria-label="Menú principal"] button[aria-expanded]', { hasText: 'Consultas' })
+      const grupo = pagina.locator('nav[aria-label="Menú principal"] button[aria-expanded]', { hasText: 'Contabilidad' })
       for (let i = 0; i < 20 && (await grupo.getAttribute('aria-expanded').catch(() => null)) === 'false'; i++) {
         await grupo.click()
         await pagina.waitForTimeout(300)
@@ -248,9 +291,9 @@ try {
     await contexto.close()
   }
 
-  // ------------------------------------------------- 5. Administración anula la luz
+  // ------------------------------------------------------ 5. Tesorería anula la luz
   {
-    const { pagina, contexto } = await entrar(CUENTAS.administracion)
+    const { pagina, contexto } = await entrar(CUENTAS.tesoreria)
     await pagina.goto(`${BASE}/costos/gastos-generales`, { waitUntil: 'networkidle' })
     await pagina.locator('tr', { hasText: DETALLE }).getByRole('button', { name: /^Anular/ }).click()
     const v = pagina.locator('[role="dialog"]')
@@ -266,7 +309,7 @@ try {
   // Pase lo que pase, la prueba no deja nada sumando en el banco: la luz, el pago de
   // la asistente y las 8 h anulados con su motivo, y las dos personas de baja.
   for (const g of await consulta(`select id from gastos_generales_mes where descripcion = $1 and estado = 'ACTIVO'`, [DETALLE])) {
-    await comoPuesto(CUENTAS.administracion, 'select public.anular_gasto_general($1, $2)', [g.id, 'Prueba del banco: se deja anulada al terminar'])
+    await comoPuesto(CUENTAS.tesoreria, 'select public.anular_gasto_del_mes($1, $2)', [g.id, 'Prueba del banco: se deja anulada al terminar'])
   }
   if ((await consulta(`select 1 from tareos where id = $1 and anulado_en is null`, [TAREO])).length > 0) {
     await comoPuesto(CUENTAS.rrhh, 'select public.rrhh_anular_tareo($1, $2)', [TAREO, 'Prueba del banco: se deja anulada al terminar'])

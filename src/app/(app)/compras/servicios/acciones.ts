@@ -231,7 +231,7 @@ export async function adjuntarDocumentoServicio(_previo: unknown, formulario: Fo
     .object({
       id: z.guid(),
       orden_servicio_id: z.guid(),
-      tipo: z.enum(['FACTURA', 'BOLETA', 'RECIBO', 'CONTRATO', 'OTRO'], 'Elige qué documento es.'),
+      tipo: z.enum(['FACTURA', 'BOLETA', 'RECIBO', 'CONTRATO', 'CONFORMIDAD', 'GUIA', 'INFORME', 'OTRO'], 'Elige qué documento es.'),
       numero: z.string().trim().max(30, 'El número pasa de 30 caracteres.'),
       nombre: z.string().trim().min(1, 'Adjunta el archivo.').max(200),
       ruta: z.string().min(1, 'Adjunta el archivo.').max(200),
@@ -337,4 +337,32 @@ export async function anularDocumentoServicio(_previo: unknown, formulario: Form
   if (data !== analisis.data.id) return { ok: false, error: 'El documento no se anuló. Recarga la pantalla.' }
   repintarDocumentos()
   return { ok: true, mensaje: 'Documento anulado: queda en el historial con su motivo.' }
+}
+
+/**
+ * Marca que la guía de remisión o el informe del servicio no aplica a esa OS, o
+ * lo desmarca (control documental, pedido 17 de Administración). La marcan los
+ * mismos que adjuntan sus documentos (`documento_de_servicio_no_aplica` exige
+ * `puede_adjuntar_documento_servicio`). No se borra: la fila queda con el último valor.
+ */
+export async function marcarDocumentoNoAplica(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!adjuntaAServicios(perfil)) return { ok: false, error: NO_ADJUNTA }
+  const analisis = z
+    .object({ orden_servicio_id: z.guid(), documento: z.enum(['GUIA', 'INFORME']), no_aplica: z.enum(['si', 'no']) })
+    .safeParse({ orden_servicio_id: dato(formulario, 'orden_servicio_id'), documento: dato(formulario, 'documento'), no_aplica: dato(formulario, 'no_aplica') })
+  if (!analisis.success) return { ok: false, error: 'Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const marca = analisis.data.no_aplica === 'si'
+  const { data, error } = await supabase.rpc('documento_de_servicio_no_aplica', {
+    p_orden_servicio: analisis.data.orden_servicio_id,
+    p_documento: analisis.data.documento,
+    p_no_aplica: marca,
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== marca) return { ok: false, error: 'No se guardó. Recarga la pantalla.' }
+  repintarDocumentos()
+  const que = analisis.data.documento === 'GUIA' ? 'La guía de remisión' : 'El informe del servicio'
+  return { ok: true, mensaje: marca ? `${que} quedó como «no aplica».` : `${que} vuelve a pedirse.` }
 }

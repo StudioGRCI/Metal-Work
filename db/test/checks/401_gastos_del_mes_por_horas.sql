@@ -105,8 +105,20 @@ reset role;
 select test.como_usuario(:'admin_id');
 
 -- ------------------------------------------------- 1. Administración registra POR HORAS
+-- Desde la 20261212130000 el gasto del mes lo registra Tesorería con su
+-- comprobante (`registrar_gasto_del_mes`, check 562): la función de antes ya no
+-- la llama nadie con su sesión. Aquí se sigue llamando como dueño, con la
+-- cuenta de Administración, porque arma los gastos que este check reparte y
+-- todavía la usan la demostración y las cargas.
 select pg_temp.como('oficina');
 set local role authenticated;
+select test.debe_fallar($q$select public.registrar_gasto_general(gen_random_uuid(), date '2021-03-20', 'AGUA',
+  'Administración ya no registra', 100, 'PEN', 'HORAS', null)$q$, 'Administración ya no registra gastos del mes con su sesión', 'permission denied');
+select test.debe_fallar($q$select public.anular_gasto_general(gen_random_uuid(), 'Administración ya no anula')$q$,
+  'ni los anula', 'permission denied');
+reset role;
+select pg_temp.como('oficina');
+-- Como dueño: desde la 20261212130000 nadie la llama desde la pantalla (check 562).
 select public.registrar_gasto_general(current_setting('prueba.luz')::uuid, date '2021-03-20', 'ELECTRICIDAD',
   'Recibo de luz de marzo', 1000, 'PEN', 'HORAS', null);
 select test.afirmar(public.registrar_gasto_general(current_setting('prueba.luz')::uuid, date '2021-03-20', 'ELECTRICIDAD',
@@ -124,13 +136,13 @@ select test.afirmar((select monto = 1000 and descripcion = 'Recibo de luz de mar
                       where id = current_setting('prueba.luz')::uuid), 'el gasto sigue como la primera vez');
 reset role;
 select pg_temp.como('oficina2');
-set local role authenticated;
+-- Como dueño: desde la 20261212130000 nadie la llama desde la pantalla (check 562).
 select test.debe_fallar(format($q$select public.registrar_gasto_general(%L, date '2021-03-20', 'ELECTRICIDAD',
   'Recibo de luz de marzo', 1000, 'PEN', 'HORAS', null)$q$, current_setting('prueba.luz')),
   'el gasto de otra persona de Administración no se da por suyo', 'Ese gasto ya existe con otros datos');
 reset role;
 select pg_temp.como('oficina');
-set local role authenticated;
+-- Como dueño: desde la 20261212130000 nadie la llama desde la pantalla (check 562).
 select test.debe_fallar($q$select public.registrar_gasto_general(gen_random_uuid(), date '2021-03-20', 'AGUA',
   'Por horas con tasa', 100, 'PEN', 'HORAS', 5)$q$, 'por horas no lleva tasa', 'se reparten por horas');
 select test.debe_fallar($q$select public.registrar_gasto_general(gen_random_uuid(), date '2021-03-20', 'AGUA',
@@ -144,7 +156,7 @@ reset role;
 select pg_temp.como('vendedor');
 set local role authenticated;
 select test.debe_fallar($q$select public.registrar_gasto_general(gen_random_uuid(), date '2021-03-20', 'AGUA',
-  'Ventas no registra gastos', 100, 'PEN', 'HORAS', null)$q$, 'Ventas no registra gastos del mes', 'costos.gastos_generales');
+  'Ventas no registra gastos', 100, 'PEN', 'HORAS', null)$q$, 'Ventas no registra gastos del mes', 'permission denied');
 reset role;
 
 -- ---------------------------------- 2 y 3. Gerencia ve cada unidad con su parte, y la oficina
@@ -193,7 +205,7 @@ reset role;
 
 -- ------------------------------------------- 4. Un mes sin horas no reparte hasta que las haya
 select pg_temp.como('oficina');
-set local role authenticated;
+-- Como dueño: desde la 20261212130000 nadie la llama desde la pantalla (check 562).
 select public.registrar_gasto_general(current_setting('prueba.agua')::uuid, date '2021-05-03', 'AGUA',
   'Recibo de agua de mayo', 300, 'PEN', 'HORAS', null);
 reset role;
@@ -299,7 +311,7 @@ insert into public.tareos (trabajador_id, fecha, codigo_interno, horas, labor, c
   (current_setting('prueba.beto')::uuid, date '2021-07-05', 'CHK401_C_21/07', 1, 'Repaso', 10, 10);
 select set_config('prueba.julio', gen_random_uuid()::text, true);
 select pg_temp.como('oficina');
-set local role authenticated;
+-- Como dueño: desde la 20261212130000 nadie la llama desde la pantalla (check 562).
 select public.registrar_gasto_general(current_setting('prueba.julio')::uuid, date '2021-07-10', 'AGUA', 'Recibo de agua de julio', 100, 'PEN', 'HORAS', null);
 select public.anular_gasto_general(current_setting('prueba.julio')::uuid, 'Prueba del número anulado');
 select test.debe_fallar(format($q$select public.registrar_gasto_general(%L, date '2021-07-10', 'AGUA', 'Recibo de agua de julio', 100, 'PEN', 'HORAS', null)$q$,

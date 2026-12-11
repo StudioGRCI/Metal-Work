@@ -76,6 +76,26 @@ export function resumenCuenta(c: { banco: string; moneda: string; numero_cuenta:
 }
 
 /**
+ * La cuenta del Banco de la Nación es la de detracciones: ahí va solo la
+ * detracción, no el pago del servicio. El mismo criterio que la base
+ * (`es_cuenta_de_detracciones`, migración 20261212140000).
+ */
+export function esCuentaDeDetracciones(banco: string): boolean {
+  // «Nación» como palabra suelta: «Banco Internacional del Perú» (Interbank) no es.
+  // Como `\m…\M` de Postgres: letras, dígitos y «_» cuentan como parte de la palabra.
+  return /(^|[^\p{L}\p{N}_])naci[oó]n(?![\p{L}\p{N}_])/iu.test(banco)
+}
+
+/**
+ * La cuenta a la que se le paga una OS: la activa en su moneda que no sea la de
+ * detracciones; si no hay en esa moneda, la primera de las demás. Sin ninguna, nada.
+ */
+export function cuentaDePago<T extends { moneda: string; banco: string }>(cuentas: T[] | undefined, moneda: string | null | undefined): T | null {
+  const dePago = (cuentas ?? []).filter((c) => !esCuentaDeDetracciones(c.banco))
+  return dePago.find((c) => c.moneda === moneda) ?? dePago[0] ?? null
+}
+
+/**
  * La cuenta que va en la OC: la activa en la moneda de la compra; si no hay,
  * la primera que tenga. Sin cuentas, ninguna.
  */

@@ -40,6 +40,11 @@ begin
    where public.ruc_es_valido(r)
    order by r limit 1
   on conflict (tipo_documento, numero_documento) do update set activo = true;
+  -- Sin cuenta bancaria la OS no se aprueba (20261212140000): el proveedor de prueba lleva la suya.
+  insert into public.proveedor_cuentas (proveedor_id, banco, numero_cuenta, titular)
+  select p.id, 'BCP', '1910000487', p.razon_social from public.proveedores p
+   where upper(p.razon_social) like 'PROVEEDOR DE PRUEBA 487%'
+     and not exists (select 1 from public.proveedor_cuentas c where c.proveedor_id = p.id and c.activo);
   perform set_config('prueba.proveedor', (select id::text from public.proveedores where razon_social = 'PROVEEDOR DE PRUEBA 487'), true);
   foreach v in array array['os1', 'os2', 'os3', 'os4', 'os5', 'tc', 'tc2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);

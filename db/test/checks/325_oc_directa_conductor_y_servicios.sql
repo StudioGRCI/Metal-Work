@@ -39,6 +39,11 @@ begin
   values ('20100047218', 'PROVEEDOR DE PRUEBA 325 S.A.C.', 'Av. Argentina 123, Lima', '999 111 222', 'Rosa')
   on conflict (tipo_documento, numero_documento) do update set activo = true
   returning id into v_mat;
+  -- Sin cuenta bancaria la OS no se aprueba (20261212140000): el proveedor de prueba lleva la suya.
+  insert into public.proveedor_cuentas (proveedor_id, banco, numero_cuenta, titular)
+  select p.id, 'BCP', '1910000325', p.razon_social from public.proveedores p
+   where upper(p.razon_social) like 'PROVEEDOR DE PRUEBA 325%'
+     and not exists (select 1 from public.proveedor_cuentas c where c.proveedor_id = p.id and c.activo);
   perform set_config('prueba.proveedor', v_mat::text, true);
   for i in 1..2 loop
     insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
