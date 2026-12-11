@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { cache } from 'react'
+
 import { createClient } from '@/lib/supabase/server'
 import { filtrosDeBusqueda } from '@/lib/dominio/busqueda'
 import { paginaQueExiste } from '@/lib/dominio/paginas'
@@ -19,7 +21,24 @@ export type MaterialDelCatalogo = {
 const TAMANO_PAGINA = 50
 
 /**
+ * El filtro que deja fuera los insumos de la base de Administración (categorías
+ * ADM_…): el catálogo de Diseño e Ingeniería y el desglose de la OT no los
+ * listan, ni los corrigen ni los retiran (pedido 24: las dos bases no se
+ * mezclan). Va como `or` para no perder un material sin categoría. Devuelve
+ * `null` si no hay categorías de oficina. Una sola lectura por pedido (`cache`).
+ */
+export const filtroSinInsumosDeOficina = cache(async (): Promise<string | null> => {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('categorias_material').select('id').like('codigo', 'ADM\\_%')
+  if (error) throw new Error(`No se pudieron leer las categorías de la oficina: ${error.message}`)
+  const ids = (data ?? []).map((c) => c.id)
+  return ids.length ? `categoria_id.is.null,categoria_id.not.in.(${ids.join(',')})` : null
+})
+
+/**
  * Catálogo de Diseño y Almacén, incluida la codificación original del Excel.
+ * Sin los insumos de la base de Administración: esos los lleva ella en
+ * Insumos de oficina.
  */
 export async function listarCatalogoMateriales(
   filtros: { busqueda?: string; inactivos?: boolean; unidadPendiente?: boolean; pagina?: number } = {},
@@ -27,6 +46,7 @@ export async function listarCatalogoMateriales(
   const supabase = await createClient()
 
   const pagina = Math.max(1, Math.floor(filtros.pagina ?? 1))
+  const sinOficina = await filtroSinInsumosDeOficina()
 
   let consulta = supabase
     .from('materiales')
@@ -43,6 +63,7 @@ export async function listarCatalogoMateriales(
     .range((pagina - 1) * TAMANO_PAGINA, pagina * TAMANO_PAGINA - 1)
 
   if (!filtros.inactivos) consulta = consulta.eq('activo', true)
+  if (sinOficina) consulta = consulta.or(sinOficina)
   // Solo los que esperan que alguien confirme en qué se cuentan (el Excel no lo dice).
   if (filtros.unidadPendiente) consulta = consulta.eq('unidad_pendiente', true)
 
@@ -66,6 +87,11 @@ export async function listarCatalogoMateriales(
 export async function materialesConUnidadPendiente(busqueda?: string): Promise<number | null> {
   const supabase = await createClient()
   let consulta = supabase.from('materiales').select('id', { count: 'exact', head: true }).eq('activo', true).eq('unidad_pendiente', true)
+  const sinOficina = await filtroSinInsumosDeOficina().catch((e: Error) => {
+    console.error('[materiales] categorías de la oficina:', e.message)
+    return null
+  })
+  if (sinOficina) consulta = consulta.or(sinOficina)
   for (const filtro of filtrosDeBusqueda(['descripcion', 'codigo'], busqueda)) consulta = consulta.or(filtro)
   const { count, error } = await consulta
   if (error) {
@@ -84,6 +110,9 @@ export async function catalogosDeMateriales() {
       .from('categorias_material')
       .select('id, codigo, nombre')
       .eq('activo', true)
+      // Las de la oficina (ADM_…) son de la base de Administración: el alta de
+      // un material del taller no las ofrece (pedido 24).
+      .not('codigo', 'like', 'ADM\\_%')
       .order('orden_visual')
       .order('nombre'),
     supabase.from('unidades_medida').select('id, codigo, nombre').eq('activo', true).order('codigo'),

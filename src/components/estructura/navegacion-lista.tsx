@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
-import { cookieDelMenu, menuDe, rutaActiva, pendientesEnPalabras, type GrupoNavegacion } from '@/lib/navegacion'
+import { cookieDelMenu, entradasConGlobo, menuDe, rutaActiva, pendientesEnPalabras, type GrupoNavegacion } from '@/lib/navegacion'
 import { cn } from '@/lib/utils'
 
 /**
@@ -144,6 +144,10 @@ export function NavegacionLista({
   }, [activa])
 
   const base = (r: string) => r.split('?')[0]
+  // El globo de una ruta va en la primera entrada que la nombra (`entradasConGlobo`).
+  const conGlobo = entradasConGlobo(grupos.flatMap((g) => g.items))
+  const pendienteDe = (r: string) => (conGlobo.has(r) ? (pendientes[base(r)] ?? 0) : 0)
+  const fallaDe = (r: string) => conGlobo.has(r) && sinComprobar.includes(base(r))
 
   return (
     <nav ref={navRef} aria-label="Menú principal" className={cn('flex h-full flex-col overflow-y-auto px-3', compacto ? 'gap-1 py-2' : 'gap-4 py-5')}>
@@ -153,8 +157,8 @@ export function NavegacionLista({
         const id = `${prefijo}-grupo-${indice}`
         // Plegado, el grupo suma lo que esperan sus módulos: lo que le toca a
         // la persona no se esconde con el pliegue.
-        const suma = grupo.items.reduce((n, i) => n + (pendientes[base(i.ruta)] ?? 0), 0)
-        const fallaEnGrupo = grupo.items.some((i) => sinComprobar.includes(base(i.ruta)))
+        const suma = grupo.items.reduce((n, i) => n + pendienteDe(i.ruta), 0)
+        const fallaEnGrupo = grupo.items.some((i) => fallaDe(i.ruta))
         return (
           // `data-grupo`: el título que leen las pruebas del banco, sea texto fijo o botón.
           <div key={grupo.titulo} data-grupo={grupo.titulo}>
@@ -210,8 +214,8 @@ export function NavegacionLista({
                 }
 
                 // Los pendientes van por la ruta base, sin `?…`, como se cuentan.
-                const n = pendientes[base(item.ruta)] ?? 0
-                const falla = sinComprobar.includes(base(item.ruta))
+                const n = pendienteDe(item.ruta)
+                const falla = fallaDe(item.ruta)
                 return (
                   <li key={item.ruta}>
                     <Link

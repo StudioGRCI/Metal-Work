@@ -124,9 +124,12 @@ export function NuevaCompraDirecta({
   puedeRegistrarProveedor,
   altaDeMaterial = null,
   deArea = false,
+  padronProveedor,
 }: {
   proveedores: ProveedorParaCompra[]
   materiales: MaterialParaConteo[]
+  /** `oficina`: elige de la base de Administración y registra en ella (decisión D6). */
+  padronProveedor?: 'oficina'
   /** Para el buscador de código interno; `null` si la lista no se pudo leer. */
   codigos: CodigoParaElegir[] | null
   puedeRegistrarProveedor: boolean
@@ -186,6 +189,7 @@ export function NuevaCompraDirecta({
             puedeRegistrarProveedor={puedeRegistrarProveedor}
             altaDeMaterial={altaDeMaterial}
             deArea={deArea}
+            padronProveedor={padronProveedor}
             alTerminar={(emitida) => {
               setAbierta(false)
               ids.otros()
@@ -211,8 +215,11 @@ export function GenerarCompraDeInsumos({
   materiales,
   puedeRegistrarProveedor,
   altaDeMaterial = null,
+  padronProveedor,
   alEmitir,
 }: {
+  /** `oficina`: la OC de un RQA elige de la base de Administración (decisión D6). */
+  padronProveedor?: 'oficina'
   /** El grupo de «Por comprar»: el envío pendiente de uno no lo toma la ventana de otro. */
   grupo: string
   insumos: InsumoParaCompra[]
@@ -266,6 +273,7 @@ export function GenerarCompraDeInsumos({
             materiales={materiales}
             puedeRegistrarProveedor={puedeRegistrarProveedor}
             altaDeMaterial={altaDeMaterial}
+            padronProveedor={padronProveedor}
             alTerminar={(emitida) => {
               setAbierta(false)
               ids.otros()
@@ -319,9 +327,11 @@ function FormularioCompraDirecta({
   puedeRegistrarProveedor,
   altaDeMaterial = null,
   deArea = false,
+  padronProveedor,
   alTerminar,
 }: {
   ids: ReturnType<typeof useIdsDeLaCompra>
+  padronProveedor?: 'oficina'
   alCancelar: () => void
   /** Los insumos de RQ que compra la orden; sin ellos, es la directa. */
   insumos?: InsumoParaCompra[]
@@ -520,6 +530,7 @@ function FormularioCompraDirecta({
             id="ocd-proveedor"
             proveedores={proveedores}
             puedeRegistrar={puedeRegistrarProveedor}
+            padron={padronProveedor}
             valor={proveedorId}
             alElegir={elegirProveedor}
           />

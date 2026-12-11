@@ -1,6 +1,6 @@
 'use client'
 
-import { FileSpreadsheet, FileText } from 'lucide-react'
+import { FileSpreadsheet, FileText, FileType } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
@@ -12,6 +12,7 @@ import { PERIODOS, rangoDelPeriodo, type Periodo } from '@/lib/dominio/periodo'
 const TIPOS = {
   excel: { tipo: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', nombre: 'el Excel', archivo: 'MW-Reporte.xlsx' },
   pdf: { tipo: 'application/pdf', nombre: 'el PDF', archivo: 'MW-Reporte.pdf' },
+  word: { tipo: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', nombre: 'el Word', archivo: 'MW-Reporte.docx' },
 } as const
 type Formato = keyof typeof TIPOS
 
@@ -29,6 +30,7 @@ type Estado = { tipo: 'nada' } | { tipo: 'preparando'; que: Formato } | { tipo: 
  *
  * `ruta` responde a `?periodo=&fecha=&formato=` más lo que lleve `filtros`
  * (el filtro y la búsqueda de la lista), y `detalle` dice en palabras qué filtro va.
+ * Con `conWord` ofrece también el Word (las órdenes de compra, pedido 27).
  */
 export function ReportePorPeriodo({
   ruta,
@@ -36,6 +38,7 @@ export function ReportePorPeriodo({
   filtros,
   detalle,
   que,
+  conWord = false,
 }: {
   ruta: string
   hoy: string
@@ -44,6 +47,7 @@ export function ReportePorPeriodo({
   detalle: string | null
   /** Qué sale, en plural: «las cotizaciones registradas». */
   que: string
+  conWord?: boolean
 }) {
   const [periodo, setPeriodo] = useState<Periodo>('mes')
   const [fecha, setFecha] = useState(hoy)
@@ -82,7 +86,7 @@ export function ReportePorPeriodo({
 
   const preparando = estado.tipo === 'preparando'
   return (
-    <Pliegue titulo="Reporte en Excel o PDF" enCaja data-reporte-por-periodo="">
+    <Pliegue titulo={conWord ? 'Reporte en Excel, PDF o Word' : 'Reporte en Excel o PDF'} enCaja data-reporte-por-periodo="">
       <div className="space-y-3">
         <p className="text-xs text-texto-suave">
           Sale con el logo, {que} en el periodo que elijas{detalle ? `, ${detalle}` : ''}.
@@ -109,6 +113,12 @@ export function ReportePorPeriodo({
             <FileText aria-hidden className="size-3.5" />
             Bajar en PDF
           </Boton>
+          {conWord && (
+            <Boton type="button" tamano="sm" variante="contorno" cargando={estado.tipo === 'preparando' && estado.que === 'word'} disabled={preparando} onClick={() => bajar('word')} data-bajar-word>
+              <FileType aria-hidden className="size-3.5" />
+              Bajar en Word
+            </Boton>
+          )}
         </div>
         {/* Siempre montadas: la región que nace con su texto no se anuncia. */}
         <p role="status" className={estado.tipo === 'preparando' || estado.tipo === 'listo' ? 'text-xs text-texto-suave' : 'sr-only'}>

@@ -1,7 +1,9 @@
 import Link from 'next/link'
 
+import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
+import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { Vistas } from '@/components/estructura/vistas'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
@@ -13,7 +15,7 @@ import { PERMISO_OTS_DE_MANTENIMIENTO } from '@/lib/dominio/mantenimiento'
 import { esperaSuSustento, pedidoPorUnArea } from '@/lib/dominio/metrado-rq'
 import { esFiltroDePlazo, fechasDelFiltro, FILTROS_DE_PLAZO, type FiltroDePlazo } from '@/lib/dominio/plazo-rq'
 import { describirRecorridoDelRequerimiento } from '@/lib/dominio/recorrido'
-import { cargarRequerimientos, catalogosDelRequerimiento, contarRequerimientosAbiertos } from '@/lib/datos/requerimientos'
+import { areasQuePiden, cargarRequerimientos, catalogosDelRequerimiento, contarRequerimientosAbiertos } from '@/lib/datos/requerimientos'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { CODIGO_DEL_GASTO_OPERATIVO, tieneParaRecoger, TIPO_REQUERIMIENTO, type TipoRequerimiento } from '@/lib/dominio/requerimientos'
 import { hoyLima } from '@/lib/format'
@@ -30,11 +32,15 @@ import { ResumenDeRequerimientos, TarjetaRequerimiento, tieneNotaAbierta } from 
 
 export const metadata = { title: 'Requerimientos' }
 
+// Planta y oficina son dos apartados, cada uno con su título (pedido 22 de
+// Administración, entrega 3): el de operación es el de la planta.
 const VISTAS = [
   { valor: 'todos', titulo: 'Todos' },
-  { valor: 'OPERACION', titulo: 'Operación' },
-  { valor: 'ADMINISTRACION', titulo: 'Administración' },
+  { valor: 'OPERACION', titulo: 'Planta' },
+  { valor: 'ADMINISTRACION', titulo: 'Oficina' },
 ] as const
+
+const TITULO_DE_LA_VISTA = { todos: 'Requerimientos', OPERACION: 'Requerimientos de planta', ADMINISTRACION: 'Requerimientos de oficina' } as const
 
 export default async function PaginaRequerimientos({ searchParams }: PageProps<'/requerimientos'>) {
   const perfil = await exigirPermiso([
@@ -95,6 +101,11 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   // Mantenimiento, lo mismo, sin «Todas las áreas»: las demás no son lo suyo.
   const supervisaArea = (perfil.rol.codigo === 'SUPERVISOR' || porOt) && perfil.area_id !== null
   const deSuArea = supervisaArea && (porOt || params.area !== 'todas') ? (perfil.area_id ?? undefined) : undefined
+  // El buscador de la lista: por el área que pidió (`?del=`) y por parte del
+  // código interno (`?buscar=`), para hallar el gasto de oficina de un área o
+  // de un código (pedido 23 de Administración). El supervisor ya tiene sus pestañas de área.
+  const delArea = !supervisaArea && typeof params.del === 'string' && esUuid(params.del) ? params.del : undefined
+  const buscar = typeof params.buscar === 'string' && params.buscar.trim() ? params.buscar.trim().slice(0, 60) : undefined
   // `?plazo=` deja los RQ en camino que se necesitan de hoy al domingo, o los
   // vencidos (plan 3, entrega 3.1). Los pide a la base por su fecha, con los
   // demás filtros (tipo, área, código): con la lista de los 300 más nuevos los
@@ -105,8 +116,8 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   // `?ver=validar` deja solo los pedidos que esperan a Requerimientos: el enlace
   // del pendiente y de la cifra del inicio. Se piden aparte, sin el tope de la lista.
   const soloValidar = valida && !soloUno && !plazo && params.ver === 'validar'
-  const filtrosDeLista = { tipo: supervisaArea || vista === 'todos' ? undefined : vista, area: deSuArea, codigo, paraElArea: gasto ? gasto === 'area' : undefined } as const
-  const [requerimientos, catalogos, enPlazo, cuentasDePlazo, pedidos] = await Promise.all([
+  const filtrosDeLista = { tipo: supervisaArea || vista === 'todos' ? undefined : vista, area: deSuArea ?? delArea, codigo, buscar, paraElArea: gasto ? gasto === 'area' : undefined } as const
+  const [requerimientos, catalogos, enPlazo, cuentasDePlazo, pedidos, areasDelBuscador] = await Promise.all([
     cargarRequerimientos(soloUno ? { id: soloUno, conEntregado: true } : { ...filtrosDeLista, conEntregado: true }),
     // Quien valida necesita las áreas para completar el pedido del colaborador de Diseño.
     emite || valida ? catalogosDelRequerimiento() : Promise.resolve(null),
@@ -129,6 +140,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
           }),
         ).then((cuentas) => new Map(cuentas)),
     valida && !soloUno ? cargarRequerimientos({ soloPedidos: true, conEntregado: true }) : Promise.resolve([]),
+    !supervisaArea && !soloUno ? areasQuePiden() : Promise.resolve([]),
   ])
   // `?ver=recoger` deja solo los que tienen algo para recoger en Almacén: es la
   // cifra verde de arriba. Las cifras siguen contando todos.
@@ -187,6 +199,8 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   if (supervisaArea && !deSuArea) filtros.set('area', 'todas')
   if (codigo) filtros.set('codigo', codigo)
   if (gasto) filtros.set('gasto', gasto)
+  if (delArea) filtros.set('del', delArea)
+  if (buscar) filtros.set('buscar', buscar)
   const sinRecoger = `/requerimientos${filtros.size > 0 ? `?${filtros}` : ''}`
   filtros.set('ver', 'sustentar')
   const conSustentar = `/requerimientos?${filtros}`
@@ -195,7 +209,29 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   // Los pedidos son de operación y de cualquier código: su lista va sin la pestaña ni el código puestos.
   const conValidar = '/requerimientos?ver=validar'
   const verTodos = supervisaArea && !deSuArea ? '/requerimientos?area=todas' : '/requerimientos'
-  const vacio = listaVacia({ plazo, soloRecoger, soloSustentar, soloValidar, codigo, deSuArea: Boolean(deSuArea), emite, pideSuArea, porOt, sinRecoger, verTodos })
+  // La lista del apartado sin lo buscado: para «Quitar la búsqueda».
+  const sinBusqueda = `/requerimientos${pedida ? `?tipo=${pedida}` : ''}`
+  const vacio = listaVacia({
+    plazo,
+    soloRecoger,
+    soloSustentar,
+    soloValidar,
+    codigo,
+    buscando: Boolean(delArea || buscar),
+    sinBusqueda,
+    deSuArea: Boolean(deSuArea),
+    emite,
+    pideSuArea,
+    porOt,
+    sinRecoger,
+    verTodos,
+  })
+  const titulo = supervisaArea ? 'Requerimientos' : TITULO_DE_LA_VISTA[vista]
+  // Las áreas del apartado que se mira: las de oficina en Oficina, las de planta en Planta.
+  const areasDelApartado = areasDelBuscador.filter((a) => vista === 'todos' || a.requerimiento === vista)
+  const areaBuscada = delArea ? areasDelBuscador.find((a) => a.id === delArea)?.nombre : undefined
+  // El reporte es de un apartado: el de oficina y el de planta salen por separado (pedido 25).
+  const reporteDe = !supervisaArea && !soloUno && vista !== 'todos' ? vista : null
   // Las pestañas y el «Ver todos» del código conservan la fecha elegida.
   const conPlazo = (href: string) => (plazo ? `${href}${href.includes('?') ? '&' : '?'}plazo=${plazo}` : href)
   // La pastilla de la fecha quita «para recoger» y «esperan tu sustento»: no se suman.
@@ -204,7 +240,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   return (
     <>
       <EncabezadoPagina
-        titulo="Requerimientos"
+        titulo={titulo}
         ayuda={
           porOt
             ? 'Lo que pidió tu área. Pide los materiales de cada OT de mantenimiento desde «Por OT», con su número ya puesto, o aquí con «Nuevo requerimiento». La barra de cada insumo dice cuánto ya puedes recoger en Almacén (verde), cuánto falta que traiga Logística y en qué va, y cuánto ya se entregó. Lo que pides le llega primero a Requerimientos, que lo valida y lo pasa a Almacén. Corriges y anulas solo los que registraste tú.'
@@ -216,7 +252,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
               ? 'Lo que pidió tu área, y con «Todas las áreas» lo de las demás. La barra de cada insumo dice cuánto ya puedes recoger en Almacén (verde), cuánto falta que traiga Logística y en qué va, y cuánto ya se entregó. El código interno muestra solo los RQ de esa unidad. El «Avance %» de cada RQ es el promedio de las etapas de sus insumos, no lo recibido.'
               : 'Los requerimientos de operación y de Administración. La barra de cada insumo dice cuánto ya se puede recoger en Almacén (verde), cuánto falta que llegue y en qué va, y cuánto ya se entregó. El «Avance %» de cada RQ es el promedio de las etapas de sus insumos, no lo recibido.'
         }
-        migas={[{ titulo: 'Requerimientos' }]}
+        migas={[{ titulo }]}
         acciones={
           // Sin un área que pida por el RQ de operación, el supervisor no tiene
           // para quién pedir: la base le rechazaría cualquier otra.
@@ -259,6 +295,30 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
           cuenta: !soloUno && v.activa ? mostrados.length : undefined,
         }))}
       />
+
+      {!supervisaArea && !soloUno && !soloValidar && (
+        <div className="space-y-3" data-buscador-rq>
+          <BuscadorSimple ruta="/requerimientos" etiqueta="Buscar por código interno" marcador="Código interno: OFICINA, PLA_SR_04…" clave="buscar" />
+          {areasDelApartado.length > 1 && (
+            <PastillaFiltro
+              etiqueta="Área que pidió"
+              ruta="/requerimientos"
+              clave="del"
+              params={sinVer}
+              activo={delArea ?? null}
+              opciones={[{ valor: null, etiqueta: 'Todas las áreas' }, ...areasDelApartado.map((a) => ({ valor: a.id, etiqueta: a.nombre }))]}
+            />
+          )}
+          {(buscar || areaBuscada) && (
+            <p className="text-sm text-texto-suave" data-busqueda-rq>
+              Solo los {[areaBuscada ? `de ${areaBuscada}` : null, buscar ? `con el código que lleva «${buscar}»` : null].filter(Boolean).join(' y ')}.{' '}
+              <Link href={conPlazo(sinBusqueda)} className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0">
+                Quitar la búsqueda
+              </Link>
+            </p>
+          )}
+        </div>
+      )}
 
       {!soloUno && codigo && (
         <p className="text-sm text-texto-suave">
@@ -380,6 +440,16 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
         />
       )}
 
+      {reporteDe && (
+        <ReportePorPeriodo
+          ruta="/requerimientos/reporte"
+          hoy={hoy}
+          filtros={{ tipo: reporteDe, ...(delArea ? { del: delArea } : {}), ...(buscar ? { buscar } : {}) }}
+          detalle={[areaBuscada ? `de ${areaBuscada}` : null, buscar ? `con el código que lleva «${buscar}»` : null].filter(Boolean).join(' y ') || null}
+          que={reporteDe === 'ADMINISTRACION' ? 'los requerimientos de oficina registrados' : 'los requerimientos de planta registrados'}
+        />
+      )}
+
       {mostrados.length === 0 ? (
         !soloUno && (
           <Tarjeta>
@@ -430,6 +500,8 @@ function listaVacia({
   soloSustentar,
   soloValidar,
   codigo,
+  buscando,
+  sinBusqueda,
   deSuArea,
   emite,
   pideSuArea,
@@ -443,6 +515,9 @@ function listaVacia({
   soloSustentar: boolean
   soloValidar: boolean
   codigo: string | undefined
+  /** Con el área o el código del buscador puestos. */
+  buscando: boolean
+  sinBusqueda: string
   deSuArea: boolean
   emite: boolean
   /** El supervisor que pide para su área: lo invita a pedir por unidad. */
@@ -488,6 +563,13 @@ function listaVacia({
       titulo: 'Nada para recoger en Almacén todavía',
       descripcion: 'Cuando Almacén tenga algo de lo pedido, el requerimiento aparece aquí.',
       accion: enlace(sinRecoger, 'Ver todos'),
+    }
+  }
+  if (buscando) {
+    return {
+      titulo: 'Ningún requerimiento con esa búsqueda',
+      descripcion: 'Revisa el código o el área, o quita la búsqueda para ver todos.',
+      accion: enlace(sinBusqueda, 'Quitar la búsqueda'),
     }
   }
   if (codigo) {

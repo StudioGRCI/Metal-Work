@@ -10,7 +10,7 @@ import { AvisosEnElCelular } from '@/components/estructura/avisos-en-el-celular'
 import { InstalarApp } from '@/components/estructura/instalar-app'
 import { Ventana } from '@/components/ui/ventana'
 import { NavegacionLista } from '@/components/estructura/navegacion-lista'
-import { menuDe, pendientesEnPalabras, pestanasDe, rutaActiva } from '@/lib/navegacion'
+import { entradasConGlobo, menuDe, pendientesEnPalabras, pestanasDe, rutaActiva } from '@/lib/navegacion'
 import { cn } from '@/lib/utils'
 
 /**
@@ -64,9 +64,14 @@ export function BarraInferior({
   // teléfono nadie se enteraba de un servicio o una planilla por pagar hasta
   // abrir «Más». El Dashboard lo lista en «Te toca», pero de otra pantalla no se ve.
   const base = (r: string) => r.split('?')[0]
+  // El globo de una ruta va en la primera entrada que la nombra (`entradasConGlobo`),
+  // la pestaña antes que «Más».
+  const conGlobo = entradasConGlobo([...pestanas, ...visibles])
+  const pendienteDe = (r: string) => (conGlobo.has(r) ? (pendientes[base(r)] ?? 0) : 0)
+  const fallaDe = (r: string) => conGlobo.has(r) && sinComprobar.includes(base(r))
   const otros = visibles.filter((i) => !pestanas.some((p) => p.ruta === i.ruta))
-  const enOtros = otros.reduce((suma, i) => suma + (pendientes[base(i.ruta)] ?? 0), 0)
-  const fallaEnOtros = otros.some((i) => sinComprobar.includes(base(i.ruta)))
+  const enOtros = otros.reduce((suma, i) => suma + pendienteDe(i.ruta), 0)
+  const fallaEnOtros = otros.some((i) => fallaDe(i.ruta))
 
   const clasePestana = (activo: boolean) =>
     cn(
@@ -94,8 +99,8 @@ export function BarraInferior({
           {pestanas.map((p) => {
             const Icono = p.icono
             const activo = p.ruta === activa
-            const n = pendientes[base(p.ruta)] ?? 0
-            const falla = sinComprobar.includes(base(p.ruta))
+            const n = pendienteDe(p.ruta)
+            const falla = fallaDe(p.ruta)
             return (
               <li key={p.ruta}>
                 <Link

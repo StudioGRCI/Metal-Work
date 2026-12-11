@@ -2,7 +2,7 @@ import type { Adjunto } from '@/lib/datos/adjuntos'
 import { etiquetaDeFicha, ORDEN_DE_PARTES } from '@/lib/dominio/ficha-tecnica'
 import { fecha } from '@/lib/format'
 
-import type { DocumentoDelVisor } from './visor-de-documentos'
+import type { DocumentoDelVisor } from '@/components/ui/visor-de-documentos'
 
 const comoSeVe = (mime: string | null | undefined, nombre: string): DocumentoDelVisor['como'] => {
   const m = (mime ?? '').toLowerCase()

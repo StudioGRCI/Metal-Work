@@ -4,6 +4,7 @@ import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { fechasCorregidas } from '@/lib/datos/plazos-compras'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { esCategoriaDeOficina } from '@/lib/dominio/insumos-de-oficina'
 import { ESTADOS_RQ_ABIERTOS } from '@/lib/dominio/requerimientos'
 import { createClient } from '@/lib/supabase/server'
 
@@ -124,6 +125,15 @@ export type OpcionCatalogo = { id: string; codigo: string; nombre: string }
 /** Un área que puede pedir, con el requerimiento en que va (OPERACION o ADMINISTRACION). */
 export type AreaParaRequerimiento = OpcionCatalogo & { requerimiento: string }
 
+/**
+ * Lo que se busca en el código, sin el comodín «%» de `ilike` ni la coma que
+ * corta el filtro de la API. El «_» se deja: va en los códigos y en `ilike`
+ * calza también consigo mismo.
+ */
+function sinComodines(texto: string) {
+  return texto.replace(/[%\\,()]/g, '').trim()
+}
+
 const SELECT_RQ =
   'id, numero, tipo, area_id, creado_por, codigo_interno, para_el_area, justificacion, fecha_requerida, estado, motivo_anulacion, nota_almacen, nota_logistica, nota_entrega, faltante_al_entregar, motivo_del_faltante, validado_en, nota_validacion, revision_stock_en, en_atencion_en, listo_en_almacen_en, entregado_en, creado_en, area:areas(nombre), lineas:requerimiento_lineas(id, item, descripcion, cantidad, cantidad_en_stock, sin_salida_al_entregar, material_id, material_nuevo, recompra_de, material:materiales(codigo, descripcion, unidad_pendiente), unidad:unidades_medida(codigo), categoria:categorias_material(nombre), orden_compra:ordenes_compra_materiales(id, numero, referencia, aprobacion, fecha_estimada))'
 
@@ -136,6 +146,7 @@ export async function contarRequerimientosAbiertos(opciones: {
   tipo?: 'OPERACION' | 'ADMINISTRACION'
   area?: string
   codigo?: string
+  buscar?: string
   /** Con PLANTA: true, solo el gasto operativo del área; false, solo los de antes de esa opción. */
   paraElArea?: boolean
   necesitadoDesde: string | null
@@ -146,6 +157,7 @@ export async function contarRequerimientosAbiertos(opciones: {
   if (opciones.tipo) consulta = consulta.eq('tipo', opciones.tipo)
   if (opciones.area) consulta = consulta.eq('area_id', opciones.area)
   if (opciones.codigo) consulta = consulta.eq('codigo_interno', opciones.codigo)
+  if (opciones.buscar) consulta = consulta.ilike('codigo_interno', `%${sinComodines(opciones.buscar)}%`)
   if (opciones.paraElArea !== undefined) consulta = consulta.eq('para_el_area', opciones.paraElArea)
   if (opciones.necesitadoDesde) consulta = consulta.gte('fecha_requerida', opciones.necesitadoDesde)
   const { count, error } = await consulta.lte('fecha_requerida', opciones.necesitadoHasta)
@@ -176,6 +188,8 @@ export async function cargarRequerimientos(
     ids?: string[]
     area?: string
     codigo?: string
+    /** Parte del código interno, como se escribe en el buscador (pedido 23 de Administración). */
+    buscar?: string
     /** Solo los que registró esta cuenta: lo que espera el sustento del colaborador de Diseño. */
     creadoPor?: string
     /** Sin los entregados ni los anulados: lo que todavía puede esperar algo. */
@@ -200,6 +214,7 @@ export async function cargarRequerimientos(
   if (opciones.ids) consulta = consulta.in('id', opciones.ids)
   if (opciones.area) consulta = consulta.eq('area_id', opciones.area)
   if (opciones.codigo) consulta = consulta.eq('codigo_interno', opciones.codigo)
+  if (opciones.buscar) consulta = consulta.ilike('codigo_interno', `%${sinComodines(opciones.buscar)}%`)
   if (opciones.creadoPor) consulta = consulta.eq('creado_por', opciones.creadoPor)
   if (opciones.vivos) consulta = consulta.not('estado', 'in', '("ENTREGADO","ANULADO")')
   if (opciones.paraElArea !== undefined) consulta = consulta.eq('para_el_area', opciones.paraElArea)
@@ -316,6 +331,13 @@ export type MaterialParaRequerimiento = {
   unidad: string
   /** La unidad todavía es provisional: quien pide dice en cuál lo necesita y Almacén la confirma. */
   unidad_pendiente: boolean
+  /** Es de la base de insumos de oficina: el RQ de Administración ofrece solo estos (pedido 24). */
+  de_oficina: boolean
+  /**
+   * Nació en la base de oficina (su categoría es ADM_…): el RQ de planta no lo
+   * ofrece. El de Almacén que Administración sumó a su base sigue en los dos.
+   */
+  solo_oficina: boolean
 }
 
 /**
@@ -328,7 +350,7 @@ async function materialesParaRequerimiento(db: Awaited<ReturnType<typeof createC
   for (;;) {
     let consulta = db
       .from('materiales')
-      .select('id, codigo, descripcion, unidad_pendiente, unidad_medida_id, unidad:unidades_medida(codigo), categoria:categorias_material(nombre)')
+      .select('id, codigo, descripcion, unidad_pendiente, de_oficina, unidad_medida_id, unidad:unidades_medida(codigo), categoria:categorias_material(codigo, nombre)')
       .eq('activo', true)
       .order('id')
       .limit(1000)
@@ -344,6 +366,8 @@ async function materialesParaRequerimiento(db: Awaited<ReturnType<typeof createC
         unidad_id: m.unidad_medida_id,
         unidad: m.unidad?.codigo ?? '',
         unidad_pendiente: m.unidad_pendiente,
+        de_oficina: m.de_oficina,
+        solo_oficina: esCategoriaDeOficina(m.categoria?.codigo),
       })),
     )
     if (!data?.length || data.length < 1000) break
@@ -385,10 +409,15 @@ export async function catalogosDelRequerimiento() {
   // si las de Almacén existen, se ofrecen solo esas para no clasificar doble.
   const todas = categorias.data ?? []
   const deAlmacen = todas.filter((c) => c.codigo.startsWith('ALM_'))
+  // Las de la oficina (ADM_…) no se mezclan con las del taller (pedido 24 de
+  // Administración): el insumo nuevo de oficina elige solo entre ellas.
+  const deOficina = todas.filter((c) => esCategoriaDeOficina(c.codigo))
+  const delTaller = todas.filter((c) => !esCategoriaDeOficina(c.codigo))
   return {
     areas: (areas.data ?? []).flatMap((a) => (a.requerimiento ? [{ id: a.id, codigo: a.codigo, nombre: a.nombre, requerimiento: a.requerimiento }] : [])),
     unidades: unidades.data ?? [],
-    categorias: deAlmacen.length > 0 ? deAlmacen : todas,
+    categorias: deAlmacen.length > 0 ? deAlmacen : delTaller,
+    categoriasDeOficina: deOficina,
     materiales,
     codigos,
   }
@@ -491,4 +520,77 @@ export async function insumosPedidosDelCodigo(codigo: string): Promise<InsumoPed
         pedido_en: r.creado_en,
       })),
   )
+}
+
+/** Las áreas que piden por requerimiento, para el buscador de la lista (pedido 23 de Administración). */
+export async function areasQuePiden(): Promise<AreaParaRequerimiento[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('areas').select('id, codigo, nombre, requerimiento').eq('activo', true).not('requerimiento', 'is', null).order('nombre')
+  if (error) throw new Error(`No se pudieron leer las áreas: ${error.message}`)
+  return (data ?? []).flatMap((a) => (a.requerimiento ? [{ id: a.id, codigo: a.codigo, nombre: a.nombre, requerimiento: a.requerimiento }] : []))
+}
+
+export type RequerimientoDeReporte = {
+  id: string
+  numero: string
+  creado_en: string
+  estado: string
+  codigo_interno: string | null
+  justificacion: string
+  fecha_requerida: string | null
+  area: string | null
+  insumos: { item: number; descripcion: string; cantidad: number; unidad: string | null; oc: string | null }[]
+}
+
+/**
+ * Los requerimientos de un tipo registrados en el periodo, para el reporte de
+ * oficina o de planta (pedido 25 de Administración, entrega 3). Con el área y
+ * el código que se buscan en la lista. Lee de mil en mil, hasta 2000.
+ */
+export async function requerimientosDelPeriodo(opciones: {
+  tipo: 'OPERACION' | 'ADMINISTRACION'
+  desde: string
+  hasta: string
+  area?: string
+  buscar?: string
+}): Promise<{ filas: RequerimientoDeReporte[]; tope: boolean }> {
+  const TOPE = 2000
+  const supabase = await createClient()
+  const { data, error } = await todasLasFilas(() => {
+    let consulta = supabase
+      .from('requerimientos')
+      .select(
+        'id, numero, creado_en, estado, codigo_interno, justificacion, fecha_requerida, area:areas(nombre), lineas:requerimiento_lineas(item, descripcion, cantidad, unidad:unidades_medida(codigo), orden_compra:ordenes_compra_materiales(numero, referencia))',
+      )
+      .eq('tipo', opciones.tipo)
+      .gte('creado_en', opciones.desde)
+      .lt('creado_en', opciones.hasta)
+    if (opciones.area) consulta = consulta.eq('area_id', opciones.area)
+    if (opciones.buscar) consulta = consulta.ilike('codigo_interno', `%${sinComodines(opciones.buscar)}%`)
+    return consulta
+  }, ['creado_en', 'id'])
+  if (error) throw new Error(`No se pudieron leer los requerimientos del periodo: ${error.message}`)
+  const filas = data ?? []
+  return {
+    tope: filas.length > TOPE,
+    filas: filas.slice(0, TOPE).map((r) => ({
+      id: r.id,
+      numero: r.numero,
+      creado_en: r.creado_en,
+      estado: r.estado,
+      codigo_interno: r.codigo_interno,
+      justificacion: r.justificacion,
+      fecha_requerida: r.fecha_requerida,
+      area: r.area?.nombre ?? null,
+      insumos: [...(r.lineas ?? [])]
+        .sort((a, b) => a.item - b.item)
+        .map((l) => ({
+          item: l.item,
+          descripcion: l.descripcion,
+          cantidad: Number(l.cantidad),
+          unidad: l.unidad?.codigo ?? null,
+          oc: l.orden_compra ? nombreDeOc(l.orden_compra) : null,
+        })),
+    })),
+  }
 }
