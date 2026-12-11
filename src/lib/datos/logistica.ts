@@ -5,6 +5,7 @@ import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { igvCompra, lineasGuardadas, montosCompra } from '@/lib/dominio/compra-materiales'
 import { BUCKET_DOCUMENTOS_SERVICIO } from '@/lib/dominio/finanzas'
 import { BUCKET_FOTOS_RECOJO, validacionDeCompra, type ValidacionIngreso } from '@/lib/dominio/logistica'
+import { cuentaDePago } from '@/lib/dominio/proveedores'
 import { diaLima } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
@@ -463,13 +464,12 @@ export async function controlDocumentalDeServicios(ids: string[]): Promise<Map<s
   )
 }
 
-/** La cuenta activa de cada proveedor (la primera, la más antigua). Quien no lee las cuentas recibe el mapa vacío. */
+/** Las cuentas activas de cada proveedor, de la más antigua a la más nueva. Quien no lee las cuentas recibe el mapa vacío. */
 type CuentaDeProveedor = { banco: string; numero: string; moneda: string }
 
-/** La cuenta en la moneda del documento, o la primera que se registró si no hay en esa moneda. */
+/** La cuenta a la que se le paga, en la moneda del documento; nunca la de detracciones. */
 export function cuentaParaLaMoneda(cuentas: CuentaDeProveedor[] | undefined, moneda: string | null | undefined): CuentaDeProveedor | null {
-  if (!cuentas || cuentas.length === 0) return null
-  return cuentas.find((c) => c.moneda === moneda) ?? cuentas[0]
+  return cuentaDePago(cuentas, moneda)
 }
 
 export async function cuentasDeProveedores(ids: string[]): Promise<Map<string, CuentaDeProveedor[]>> {
@@ -482,10 +482,9 @@ export async function cuentasDeProveedores(ids: string[]): Promise<Map<string, C
     .in('proveedor_id', ids)
     .eq('activo', true)
     .order('creado_en')
-  if (error) {
-    console.error(`No se pudieron leer las cuentas de los proveedores: ${error.message}`)
-    return mapa
-  }
+    .order('id')
+  // Que no se pueda leer no es «sin cuenta»: la pantalla diría que falta lo que está.
+  if (error) throw new Error(`No se pudieron leer las cuentas de los proveedores: ${error.message}`)
   for (const c of data ?? []) {
     mapa.set(c.proveedor_id, [...(mapa.get(c.proveedor_id) ?? []), { banco: c.banco, numero: c.numero_cuenta, moneda: c.moneda }])
   }

@@ -18804,6 +18804,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      es_cuenta_de_detracciones: {
+        Args: {
+          p_banco: string | null
+        }
+        Returns: boolean
+      }
       es_foto_de_salida_de_requerimiento: {
         Args: {
           p_nombre: string | null

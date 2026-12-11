@@ -9,7 +9,8 @@
 -- de pago de detracción (si aplica)».
 --
 --   1. Gerencia no aprueba una OS cuyo proveedor no tiene una cuenta bancaria
---      activa en el padrón: Tesorería no tendría adónde pagarle. Administración
+--      activa en el padrón: Tesorería no tendría adónde pagarle. La del Banco
+--      de la Nación no cuenta: es la de detracciones. Administración
 --      pasa a leer las cuentas de los proveedores (`proveedores.ver_cuentas`). Va en un
 --      disparador propio sobre la aprobación (sin tocar `aprobar_orden_servicio`).
 --      En producción la única OS ya está aprobada y su proveedor tiene cuenta.
@@ -29,6 +30,36 @@
 -- =============================================================================
 
 -- 1. La aprobación pide la cuenta del proveedor -------------------------------------
+-- La cuenta del Banco de la Nación es la de detracciones: ahí se deposita solo la
+-- detracción (Pagos de servicio la reconoce igual), no es la cuenta a la que se le
+-- paga el servicio. Un solo criterio para la base y la pantalla.
+create or replace function public.es_cuenta_de_detracciones(p_banco text)
+returns boolean
+language sql
+immutable
+set search_path to 'public'
+as $$
+  select coalesce(p_banco ~* 'naci[oóÓ]n', false);
+$$;
+revoke all on function public.es_cuenta_de_detracciones(text) from public, anon;
+grant execute on function public.es_cuenta_de_detracciones(text) to authenticated;
+
+-- Quien pregunta, ¿ve las órdenes de servicio? La misma condición que la política
+-- `ver_ordenes_servicio`: no depende de la fila.
+create or replace function public.ve_ordenes_de_servicio()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select public.es_admin() or public.tiene_permiso('compras.ver') or public.tiene_permiso('compras.crear')
+      or public.tiene_permiso('compras.detraccion') or public.tiene_permiso('tesoreria.ver_documentos')
+      or public.tiene_permiso('costos.ver') or public.es_aprobador_compras();
+$$;
+revoke all on function public.ve_ordenes_de_servicio() from public, anon;
+grant execute on function public.ve_ordenes_de_servicio() to authenticated;
+
 create or replace function public.fn_os_aprobada_con_cuenta()
 returns trigger
 language plpgsql
@@ -38,8 +69,9 @@ as $$
 begin
   if new.aprobacion = 'APROBADA' and old.aprobacion is distinct from 'APROBADA'
      and not exists (select 1 from public.proveedor_cuentas c
-                      where c.proveedor_id = new.proveedor_id and c.activo) then
-    raise exception 'La % no se puede aprobar: % no tiene una cuenta bancaria registrada. Pide a Logística que la agregue en el padrón de proveedores.',
+                      where c.proveedor_id = new.proveedor_id and c.activo
+                        and not public.es_cuenta_de_detracciones(c.banco)) then
+    raise exception 'La % no se puede aprobar: % no tiene una cuenta bancaria registrada para el pago (la del Banco de la Nación es solo para la detracción). Pide a Logística que la agregue en el padrón de proveedores.',
       new.numero, coalesce(new.proveedor, 'el proveedor') using errcode = 'check_violation';
   end if;
   return new;
@@ -51,7 +83,8 @@ create or replace trigger trg_os_aprobada_con_cuenta
   before update of aprobacion on public.ordenes_servicio
   for each row execute function public.fn_os_aprobada_con_cuenta();
 
--- Si el proveedor tiene una cuenta activa, para quien no puede leer las cuentas.
+-- Si el proveedor tiene una cuenta activa para el pago, para quien ve las OS y no
+-- puede leer las cuentas. A quien no ve las OS no le contesta.
 create or replace function public.proveedor_tiene_cuenta(p_proveedor uuid)
 returns boolean
 language sql
@@ -59,7 +92,10 @@ stable
 security definer
 set search_path to 'public'
 as $$
-  select exists (select 1 from public.proveedor_cuentas c where c.proveedor_id = p_proveedor and c.activo);
+  select case when not public.ve_ordenes_de_servicio() then null
+              else exists (select 1 from public.proveedor_cuentas c
+                            where c.proveedor_id = p_proveedor and c.activo
+                              and not public.es_cuenta_de_detracciones(c.banco)) end;
 $$;
 revoke all on function public.proveedor_tiene_cuenta(uuid) from public, anon;
 grant execute on function public.proveedor_tiene_cuenta(uuid) to authenticated;
@@ -253,21 +289,6 @@ revoke all on function public.documento_de_servicio_no_aplica(uuid, text, boolea
 grant execute on function public.documento_de_servicio_no_aplica(uuid, text, boolean) to authenticated;
 
 -- 4. El control documental de cada OS -------------------------------------------------
--- Quien pregunta, ¿ve las órdenes de servicio? La misma condición que la política
--- `ver_ordenes_servicio`: no depende de la fila.
-create or replace function public.ve_ordenes_de_servicio()
-returns boolean
-language sql
-stable
-security definer
-set search_path to 'public'
-as $$
-  select public.es_admin() or public.tiene_permiso('compras.ver') or public.tiene_permiso('compras.crear')
-      or public.tiene_permiso('compras.detraccion') or public.tiene_permiso('tesoreria.ver_documentos')
-      or public.tiene_permiso('costos.ver') or public.es_aprobador_compras();
-$$;
-revoke all on function public.ve_ordenes_de_servicio() from public, anon;
-grant execute on function public.ve_ordenes_de_servicio() to authenticated;
 
 -- En qué va un documento de la OS: TIENE, NO_APLICA o FALTA. Mira los documentos
 -- por encima del RLS, porque quien ve la OS no siempre lee sus archivos; solo

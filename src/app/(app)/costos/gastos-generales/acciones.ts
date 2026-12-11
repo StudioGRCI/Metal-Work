@@ -71,7 +71,12 @@ export async function registrarGastoDelMes(_previo: unknown, formulario: FormDat
   if (data !== v.data.id) return { ok: false, error: NO_TOCO_NADA }
 
   revalidatePath('/costos/gastos-generales')
-  return { ok: true, mensaje: 'Gasto registrado con su comprobante: entra al costo de cada unidad por sus horas de ese mes.' }
+  return {
+    ok: true,
+    mensaje: conArchivo
+      ? 'Gasto registrado con su comprobante: entra al costo de cada unidad por sus horas de ese mes.'
+      : 'Depreciación registrada: entra al costo de cada unidad por sus horas de ese mes.',
+  }
 }
 
 /** Anular, nunca borrar: el gasto queda a la vista con el motivo, quién y cuándo. Lo anula Tesorería, que lo registró. */

@@ -123,7 +123,7 @@ export function NuevoGastoDelMes({ conceptos, hoy, mes }: { conceptos: ConceptoP
               requerido
               ayuda="El mes del consumo: la luz de noviembre pagada en diciembre es de noviembre. Se reparte entre las unidades que trabajaron ese mes."
             >
-              <Entrada id="gm-periodo" name="periodo" type="month" defaultValue={mes} max={hoy.slice(0, 7)} required className="tabular" />
+              <Entrada id="gm-periodo" name="periodo" type="month" defaultValue={mes > hoy.slice(0, 7) ? hoy.slice(0, 7) : mes} max={hoy.slice(0, 7)} required className="tabular" />
             </Campo>
           </div>
 

@@ -17,6 +17,7 @@ import { cambioDeLaVispera, diaDelCambio, faltaDelServicio, resumenDetraccion } 
 import { faltaDelServicio as queLeFaltaAlServicio } from '@/lib/dominio/lo-que-falta'
 import { resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { ESTADO_SERVICIO } from '@/lib/dominio/logistica'
+import { esCuentaDeDetracciones } from '@/lib/dominio/proveedores'
 import { fecha, hoyLima, moneda, parteDe, porcentaje } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
@@ -134,7 +135,7 @@ function Servicio({
   const comprobante = s.documentos.some((d) => d.tipo === 'FACTURA' || d.tipo === 'BOLETA' || d.tipo === 'RECIBO')
   const sinCuentas = verCuentas ? 'El proveedor no tiene cuentas activas en Proveedores: pídeselas a Logística.' : null
   // La detracción va a su cuenta del Banco de la Nación: al elegirla, solo esa.
-  const cuentasDetraccion = s.cuentas.filter((c) => /naci[oó]n/i.test(c.banco))
+  const cuentasDetraccion = s.cuentas.filter((c) => esCuentaDeDetracciones(c.banco))
   const sinCuentaDetraccion = verCuentas ? 'El proveedor no tiene su cuenta del Banco de la Nación en Proveedores: pídesela a Logística.' : null
   return (
     <article className="rounded-[var(--radius-base)] border border-borde p-3" data-servicio={s.numero ?? undefined}>

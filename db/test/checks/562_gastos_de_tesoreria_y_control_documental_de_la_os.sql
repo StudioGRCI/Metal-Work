@@ -10,7 +10,8 @@
 --     motivo;
 --   * Administración ya no registra gastos (ni por la función de antes) y sí los
 --     ve; ve la cuenta del proveedor;
---   * Gerencia no aprueba una OS sin cuenta del proveedor; con la cuenta, sí;
+--   * Gerencia no aprueba una OS sin cuenta del proveedor, ni con solo la del
+--     Banco de la Nación (la de detracciones); con la cuenta, sí;
 --   * Logística marca la guía como «no aplica» y la desmarca; RR. HH. no;
 --   * el control documental dice en qué va cada punto, también a quien ve la OS
 --     pero no lee sus archivos (Almacén); la conformidad es el acta subida.
@@ -35,6 +36,8 @@ select set_config('prueba.alm', :'alm_id', true);
 select set_config('prueba.gasto', gen_random_uuid()::text, true);
 select set_config('prueba.prov', gen_random_uuid()::text, true);
 select set_config('prueba.os', gen_random_uuid()::text, true);
+select set_config('prueba.prov_bn', gen_random_uuid()::text, true);
+select set_config('prueba.os_bn', gen_random_uuid()::text, true);
 select set_config('prueba.voucher', current_setting('prueba.gasto') || '/' || gen_random_uuid() || '.pdf', true);
 select set_config('prueba.gasto2', gen_random_uuid()::text, true);
 select set_config('prueba.ajeno', current_setting('prueba.gasto2') || '/' || gen_random_uuid() || '.pdf', true);
@@ -56,6 +59,13 @@ insert into public.proveedores (id, tipo_documento, numero_documento, razon_soci
 values (current_setting('prueba.prov')::uuid, 'RUC', '20990005649', 'QA SERVICIOS 562 S.A.C.', 'CONTADO', 0);
 insert into public.ordenes_servicio (id, numero, proveedor_id, proveedor, descripcion, monto, creado_por)
 values (current_setting('prueba.os')::uuid, 'OS-9562-MW', current_setting('prueba.prov')::uuid, 'QA SERVICIOS 562 S.A.C.', 'Prueba 562', 500, :'log_id');
+-- Otro proveedor con solo la cuenta del Banco de la Nación: la de detracciones.
+insert into public.proveedores (id, tipo_documento, numero_documento, razon_social, condicion_pago, dias_credito)
+values (current_setting('prueba.prov_bn')::uuid, 'RUC', '20990005657', 'QA DETRACCIONES 562 S.A.C.', 'CONTADO', 0);
+insert into public.proveedor_cuentas (proveedor_id, banco, numero_cuenta, titular, moneda, activo)
+values (current_setting('prueba.prov_bn')::uuid, 'BANCO DE LA NACIÓN', '00056200562', 'QA DETRACCIONES 562 S.A.C.', 'PEN', true);
+insert into public.ordenes_servicio (id, numero, proveedor_id, proveedor, descripcion, monto, creado_por)
+values (current_setting('prueba.os_bn')::uuid, 'OS-9563-MW', current_setting('prueba.prov_bn')::uuid, 'QA DETRACCIONES 562 S.A.C.', 'Prueba 562 BN', 500, :'log_id');
 set local session_replication_role = origin;
 
 -- 1. Gastos del mes ----------------------------------------------------------------------
@@ -134,6 +144,13 @@ select pg_temp.como('ger');
 select test.debe_fallar(
   $q$set local role authenticated; select public.aprobar_orden_servicio(current_setting('prueba.os')::uuid)$q$,
   'Gerencia no aprueba la OS sin cuenta del proveedor', 'cuenta bancaria');
+select test.debe_fallar(
+  $q$set local role authenticated; select public.aprobar_orden_servicio(current_setting('prueba.os_bn')::uuid)$q$,
+  'Ni con solo la cuenta del Banco de la Nación, que es la de detracciones', 'Banco de la Nación es solo para la detracción');
+set local role authenticated;
+select public.proveedor_tiene_cuenta(current_setting('prueba.prov_bn')::uuid) as bn_tiene \gset
+reset role;
+select test.afirmar(not :'bn_tiene'::boolean, 'Con solo la cuenta del Banco de la Nación, el proveedor no tiene cuenta para el pago');
 set local session_replication_role = replica;
 insert into public.proveedor_cuentas (proveedor_id, banco, numero_cuenta, titular, moneda, activo)
 values (current_setting('prueba.prov')::uuid, 'BCP', '19100005620620', 'QA SERVICIOS 562 S.A.C.', 'PEN', true);
@@ -195,5 +212,9 @@ set local role authenticated;
 select count(*) as rrhh_ve_os from public.control_documental_de_servicios(array[current_setting('prueba.os')::uuid]) \gset
 reset role;
 select test.afirmar(:'rrhh_ve_os' = 0, 'El control documental no responde por una OS que RR. HH. no ve');
+set local role authenticated;
+select coalesce(public.proveedor_tiene_cuenta(current_setting('prueba.prov')::uuid)::text, 'nada') as rrhh_tiene \gset
+reset role;
+select test.afirmar(:'rrhh_tiene' = 'nada', 'A quien no ve las OS no le dice si el proveedor tiene cuenta');
 
 rollback;

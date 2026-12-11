@@ -46,18 +46,21 @@ export async function GET(request: NextRequest) {
   const rango = rangoDelPeriodo(p.get('periodo'), p.get('fecha'), hoyLima())
 
   const logo = leerLogoDocumento()
-  const [gastos, conceptos] = await Promise.all([gastosPagadosEntre(rango.primerDia, rango.ultimoDia, { conLosDeAntes: rango.periodo === 'anio' || rango.periodo === 'mes' }), conceptosGastoGeneral()])
+  const [registrados, conceptos] = await Promise.all([gastosPagadosEntre(rango.primerDia, rango.ultimoDia, { conLosDeAntes: rango.periodo === 'anio' || rango.periodo === 'mes' }), conceptosGastoGeneral()])
+  // La depreciación no es un pago: queda fuera, como en «Cuánto se va gastando», para
+  // que el reporte y la pantalla den la misma cifra.
+  const gastos = registrados.filter((g) => !g.concepto.startsWith('DEPRECIACION_'))
   const porCodigo = new Map(conceptos.map((c) => [c.codigo, c]))
   const conceptoDe = (g: GastoPagado) => porCodigo.get(g.concepto)?.nombre ?? g.concepto
   const grupoDe = (g: GastoPagado) => GRUPO[porCodigo.get(g.concepto)?.grupo ?? ''] ?? '—'
-  const comprobanteDe = (g: GastoPagado) => (g.comprobante_ruta ? (g.comprobante_nombre ?? 'Adjunto') : g.concepto.startsWith('DEPRECIACION_') ? 'No es un pago' : 'Sin comprobante')
-  const tope = gastos.length >= 5000
+  const comprobanteDe = (g: GastoPagado) => (g.comprobante_ruta ? (g.comprobante_nombre ?? 'Adjunto') : 'Sin comprobante')
+  const tope = registrados.length >= 5000
   const deAntes = gastos.some((g) => g.fecha_pago === null)
   // Sin día de pago (los registraba Administración por mes): su mes, a la vista.
   const diaDe = (g: GastoPagado) => (g.fecha_pago ? fecha(g.fecha_pago) : `Mes ${periodo(g.periodo)}`)
 
   const detalle = [
-    'Por el día del pago · sin los anulados',
+    'Por el día del pago · sin los anulados ni la depreciación, que no es un pago',
     ...(tope ? ['solo los primeros 5000 del periodo: elige uno más corto para verlos todos'] : []),
     ...(deAntes ? ['los registrados por mes, sin día de pago, van con su mes'] : []),
   ]
