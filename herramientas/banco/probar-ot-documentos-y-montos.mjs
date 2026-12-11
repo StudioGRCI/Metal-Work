@@ -156,6 +156,18 @@ async function pedirArchivo(pagina, ruta, nombre) {
   return { ...r, ruta: destino }
 }
 
+/** Cliente, unidad y código de la OT en el reporte del año que baja esa cuenta. Tesorería no lee clientes ni unidades: «Reservado». */
+async function columnasDelReporte(pagina, correo) {
+  const f = await pedirArchivo(pagina, `/ordenes/reporte?formato=excel&periodo=anio&fecha=${anio}-06-01`, `reporte-${correo.split('.')[0]}.xlsx`)
+  const l = new ExcelJS.Workbook()
+  await l.xlsx.readFile(f.ruta)
+  const h = l.worksheets[0]
+  const cab = h.getRow(7).values.slice(1)
+  let fila = null
+  for (let n = 8; n <= h.rowCount; n++) if (String(h.getRow(n).getCell(1).value) === ot.numero) fila = h.getRow(n).values.slice(1)
+  return ['Cliente', 'Unidad', 'Código interno'].map((t) => String(fila?.[cab.indexOf(t)] ?? ''))
+}
+
 async function bajarReporte(pagina, formato) {
   const reporte = pagina.locator('[data-reporte-por-periodo]')
   if (!(await reporte.evaluate((d) => d.open))) await reporte.locator('summary').click()
@@ -315,7 +327,7 @@ try {
   }
 
   // 2. Contabilidad y Gerencia ven lo comercial ----------------------------------
-  for (const correo of ['contabilidad.local@metalwork.test', 'gerencia.local@metalwork.test']) {
+  for (const correo of ['contabilidad.local@metalwork.test', 'gerencia.local@metalwork.test', 'tesoreria.local@metalwork.test']) {
     const { pagina } = await entrar(correo)
     await pagina.goto(`${BASE}/ordenes/${ot.id}`, { waitUntil: 'networkidle' })
     const monto = await pagina.locator('[data-monto-de-la-ot]').innerText().catch(() => '')
@@ -326,17 +338,16 @@ try {
     const tipos = await pagina.locator('[data-documento-del-visor]').evaluateAll((b) => b.map((x) => x.getAttribute('data-documento-del-visor')))
     comprobar(tipos.includes('oc') && tipos.includes('cotizacion'), `${correo}: «Documentos» trae la OC y la cotización`)
     if (correo.startsWith('contabilidad')) {
-      // Contabilidad lee los clientes desde la 20261211100000 (decisión del 2026-12-11): el reporte trae el cliente, la unidad y el código.
-      const f = await pedirArchivo(pagina, `/ordenes/reporte?formato=excel&periodo=anio&fecha=${anio}-06-01`, 'reporte-contabilidad.xlsx')
-      const l = new ExcelJS.Workbook()
-      await l.xlsx.readFile(f.ruta)
-      const h = l.worksheets[0]
-      const cab = h.getRow(7).values.slice(1)
-      let fila = null
-      for (let n = 8; n <= h.rowCount; n++) if (String(h.getRow(n).getCell(1).value) === ot.numero) fila = h.getRow(n).values.slice(1)
-      const [cli, uni, cod] = ['Cliente', 'Unidad', 'Código interno'].map((t) => String(fila?.[cab.indexOf(t)] ?? ''))
-      comprobar(cli === String(ot.cliente).toUpperCase() && uni !== 'Reservado' && uni !== '' && /_/.test(cod), `${correo}: el reporte dice cliente «${cli}», unidad «${uni}» y código «${cod}»`)
+      // Contabilidad lee los clientes desde la 20261211100000 (decisión del 2026-12-11).
+      await pagina.goto(`${BASE}/ordenes/${ot.id}`, { waitUntil: 'networkidle' })
+      const cabecera = await pagina.locator('main').innerText()
+      comprobar(cabecera.includes(String(ot.cliente).toUpperCase()), `${correo}: la cabecera de la OT dice el cliente`)
     }
+    const [cli, uni, cod] = await columnasDelReporte(pagina, correo)
+    comprobar(
+      correo.startsWith('tesoreria') ? cli === 'Reservado' && uni === 'Reservado' && /_/.test(cod) : cli === String(ot.cliente).toUpperCase() && uni !== 'Reservado' && uni !== '' && /_/.test(cod),
+      `${correo}: el reporte dice cliente «${cli}», unidad «${uni}» y código «${cod}»`,
+    )
     await pagina.context().close()
   }
 

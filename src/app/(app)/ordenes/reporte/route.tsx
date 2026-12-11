@@ -26,8 +26,8 @@ function sumaPorMoneda(partes: { moneda: Moneda; monto: number }[]) {
   return (['PEN', 'USD'] as const).flatMap((m) => (total.has(m) ? [moneda(Math.round((total.get(m) ?? 0) * 100) / 100, m)] : [])).join(' · ')
 }
 
-// Lo que el RLS le tapa a quien baja el reporte (Contabilidad y Tesorería no
-// leen clientes ni unidades) se dice reservado: «—» o «Unidad sin placa»
+// Lo que el RLS le tapa a quien baja el reporte (Tesorería no lee clientes ni
+// unidades) se dice reservado: «—» o «Unidad sin placa»
 // serían falsos en un archivo que se manda (segunda auditoría de la entrega 2).
 const unidadDe = (o: OrdenDelReporte) => {
   if (!o.unidad_id) return 'Sin unidad'
