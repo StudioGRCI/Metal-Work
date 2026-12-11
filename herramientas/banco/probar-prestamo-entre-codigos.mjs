@@ -239,6 +239,11 @@ for (const ancho of [390, 1440]) {
     await ir(pagina, '/')
     const teToca = await texto(pagina.locator('main'))
     comprobar(/préstamos? entre códigos sin su RQ de reposición/.test(teToca), '«Te toca» le cuenta el préstamo sin RQ')
+    // En «Stock en almacén», al dueño le dicen lo que le deben.
+    await ir(pagina, `/almacen/stock?q=${encodeURIComponent(material.codigo)}`)
+    const deben = await pagina.locator(`tr[data-material="${material.codigo}"] [data-le-deben="${CODIGO_A}"]`).first().innerText().catch(() => '')
+    comprobar(deben.replace(/\s+/g, ' ').trim() === `Le deben 3 UND: prestado a ${CODIGO_B}`, `en el stock, ${CODIGO_A}: «${deben}»`)
+    await pagina.screenshot({ path: join(CAPTURAS, 'prestamo-stock-le-deben-1440.png') })
   }
   await ir(pagina, '/almacen/prestamos')
   const fila = pagina.locator('tr[data-prestamo]', { hasText: material.descripcion })
@@ -301,6 +306,8 @@ await como(CUENTAS.almacen, 'select public.rq_marcar_listo_en_almacen($1, null)'
   const fin = await deA()
   comprobar(fin.a === 8 && fin.libre === 0, `${CODIGO_A} vuelve a tener 8 (tiene ${fin.a}), libre ${fin.libre}`)
   const { pagina, contexto } = await entrar(CUENTAS.requerimientos)
+  await ir(pagina, `/almacen/stock?q=${encodeURIComponent(material.codigo)}`)
+  comprobar((await pagina.locator(`tr[data-material="${material.codigo}"] [data-le-deben]`).count()) === 0, 'repuesto, el stock ya no dice «Le deben»')
   await ir(pagina, '/almacen/prestamos?vista=repuestos')
   const fila = pagina.locator('tr[data-prestamo]', { hasText: material.descripcion })
   comprobar((await texto(fila)).includes('repuesto el'), `«Repuestos» lo dice: «${(await texto(fila)).slice(0, 140)}»`)

@@ -106,3 +106,21 @@ export async function rqParaEnlazar(pendientes: Prestamo[]): Promise<RqParaEnlaz
   }
   return salida
 }
+
+/**
+ * Lo prestado que todavía no se repone, por material: lo que le deben a cada
+ * código dueño (`prestamos_abiertos`). Si no se pudo leer, lanza.
+ */
+export async function prestamosAbiertos(): Promise<Map<string, { codigo_dueno: string; codigo_destino: string; cantidad: number }[]>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('prestamos_abiertos', { p_materiales: null })
+  if (error) throw new Error(`No se pudo leer lo prestado entre códigos: ${error.message}`)
+  const porMaterial = new Map<string, { codigo_dueno: string; codigo_destino: string; cantidad: number }[]>()
+  for (const p of data ?? []) {
+    if (!p.material_id || !p.codigo_dueno || !p.codigo_destino) continue
+    const lista = porMaterial.get(p.material_id) ?? []
+    lista.push({ codigo_dueno: p.codigo_dueno, codigo_destino: p.codigo_destino, cantidad: Number(p.cantidad) })
+    porMaterial.set(p.material_id, lista)
+  }
+  return porMaterial
+}
