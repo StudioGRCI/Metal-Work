@@ -22,7 +22,7 @@ import {
 import { fecha, fechaHora, hoyLima, moneda, puesto } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
-import { AdjuntarDocumento, AnularConMotivo, FormularioActivo, NuevaPoliza, NuevaTransferencia, ReactivarActivo, RegistrarPago, type DestinoDePago } from '../formularios'
+import { AdjuntarDocumento, AdjuntarPoliza, AnularConMotivo, FormularioActivo, NuevaPoliza, NuevaTransferencia, ReactivarActivo, RegistrarPago, type DestinoDePago } from '../formularios'
 
 export const metadata = { title: 'Activo' }
 
@@ -108,6 +108,8 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
       valor: `poliza:${p.id}:${p.tipo}`,
       etiqueta: `${TIPO_POLIZA[p.tipo as keyof typeof TIPO_POLIZA] ?? p.tipo} · ${p.aseguradora} · hasta ${fecha(p.vigente_hasta)}`,
       pideDetalle: false,
+      monto: p.monto,
+      moneda: p.moneda,
     })),
     ...(transferencia ? destinosDeTransferencia(transferencia) : []),
     { valor: 'IMPUESTO', etiqueta: 'Impuesto del activo', pideDetalle: true },
@@ -118,13 +120,70 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
     <AccionesDeFila>
       {enUso && <FormularioActivo hoy={hoy} activo={{ ...a, valor_adquisicion: a.valor_adquisicion === null ? null : Number(a.valor_adquisicion) }} />}
       <NuevaTransferencia activoId={a.id} nombre={nombre} hoy={hoy} ofrecer={enUso} />
-      {a.estado === 'DADO_DE_BAJA' && <ReactivarActivo id={a.id} />}
+      {a.estado === 'DADO_DE_BAJA' && <ReactivarActivo id={a.id} nombre={nombre} />}
       {enUso && (
         <AnularConMotivo que="baja" id={a.id} nombre={nombre}
           descripcion="Deja de estar en uso: chatarra, siniestro total o robo. Deja de avisar sus vencimientos y queda a la vista con su motivo. Si fue un error, se reactiva." />
       )}
     </AccionesDeFila>
   ) : null
+
+  // Con una venta o un traspaso vigente, lo que falta (el acta, el cobro) va
+  // arriba, antes de los datos, que son consulta.
+  const tarjetaDeLaVenta = (transferencia || transferenciasAnuladas.length > 0) ? (
+          <Tarjeta id="venta-o-traspaso" data-transferencia>
+            <TarjetaCabecera
+              titulo={transferencia ? (transferencia.tipo === 'VENTA' ? 'Venta' : 'Traspaso') : 'Venta o traspaso'}
+              descripcion={transferencia ? `${fecha(transferencia.fecha)} · ${transferencia.adquirente}` : 'Anulado'}
+              ayuda="Lo registra Administración, con los documentos notariales (el acta, el contrato, la constancia). Los ven Contabilidad, Tesorería y Gerencia. Tesorería registra el cobro de la venta y los pagos de la notaría con su comprobante."
+              acciones={transferencia && (gestiona || paga) ? (
+                <AccionesDeFila>
+                  {gestiona && <AdjuntarDocumento activoId={a.id} transferenciaId={transferencia.id} />}
+                  {paga && (
+                    <RegistrarPago activoId={a.id} hoy={hoy} pequeno destinos={destinosDeTransferencia(transferencia)}
+                      texto={transferencia.tipo === 'VENTA' ? 'Registrar cobro o pago' : 'Registrar pago'} />
+                  )}
+                  {gestiona && (
+                    <AnularConMotivo que="transferencia" id={transferencia.id} nombre={transferencia.tipo === 'VENTA' ? 'la venta' : 'el traspaso'}
+                      descripcion="El activo vuelve a estar en uso. Queda a la vista con su motivo, con sus documentos. Si tiene un cobro o un pago, Tesorería lo anula primero." />
+                  )}
+                </AccionesDeFila>
+              ) : undefined}
+            />
+            {transferencia && (
+              <TarjetaCuerpo className="space-y-4">
+                <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <Dato rotulo={transferencia.tipo === 'VENTA' ? 'Comprador' : 'A quién se traspasó'}>{transferencia.adquirente}</Dato>
+                  <Dato rotulo="RUC o DNI">{transferencia.adquirente_documento && <span className="tabular">{transferencia.adquirente_documento}</span>}</Dato>
+                  <Dato rotulo={transferencia.tipo === 'VENTA' ? 'Precio de venta' : 'Monto'}>
+                    {transferencia.monto === null ? null : <span className="tabular">{moneda(transferencia.monto, monedaDe(transferencia.moneda))}</span>}
+                  </Dato>
+                  <Dato rotulo="Notaría">{transferencia.notaria}</Dato>
+                  <Dato rotulo="Registrado">{`${puesto(transferencia.registro)} · ${fechaHora(transferencia.creado_en)}`}</Dato>
+                  {transferencia.notas && <Dato rotulo="Notas" ancho><span className="whitespace-pre-line">{transferencia.notas}</span></Dato>}
+                </dl>
+                <ListaDeDocumentos titulo="Documentos notariales" documentos={documentosDeLaVenta(transferencia.id)} gestiona={gestiona}
+                  vacio={gestiona ? 'Adjunta el acta o el contrato con «Adjuntar documento notarial».' : 'Administración adjunta aquí el acta o el contrato.'} />
+              </TarjetaCuerpo>
+            )}
+            {transferenciasAnuladas.length > 0 && (
+              <TarjetaCuerpo className="space-y-2 border-t border-borde">
+                <p className="text-xs font-medium text-texto-suave">Anuladas</p>
+                {transferenciasAnuladas.map((t) => (
+                  <div key={t.id} className="text-sm" data-transferencia-anulada={t.id}>
+                    <span className="text-texto-suave line-through">
+                      {TIPO_TRANSFERENCIA[t.tipo as keyof typeof TIPO_TRANSFERENCIA] ?? t.tipo} a {t.adquirente} · {fecha(t.fecha)}
+                    </span>
+                    <Anulado que="Anulada" en={t.anulada_en} por={t.anulador} motivo={t.motivo_anulacion} />
+                    {documentosDeLaVenta(t.id).length > 0 && (
+                      <ListaDeDocumentos titulo="Sus documentos" documentos={documentosDeLaVenta(t.id)} gestiona={false} vacio="" />
+                    )}
+                  </div>
+                ))}
+              </TarjetaCuerpo>
+            )}
+          </Tarjeta>
+        ) : null
 
   return (
     <>
@@ -147,6 +206,19 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
             Dado de baja por {puesto(a.baja)} el {fechaHora(a.baja_en)}: {a.baja_motivo}
           </p>
         )}
+        {f.bajas.length > 0 && (
+          <div className="space-y-1 rounded-[var(--radius-base)] border border-borde px-3 py-2 text-sm" data-bajas-deshechas>
+            <p className="text-xs font-medium text-texto-suave">{f.bajas.length === 1 ? 'Baja que se deshizo' : 'Bajas que se deshicieron'}</p>
+            {f.bajas.map((b) => (
+              <p key={b.id} className="text-texto">
+                Dado de baja por {puesto(b.quienBaja)} el {fechaHora(b.baja_en)}: {b.baja_motivo}.{' '}
+                <span className="text-texto-suave">Reactivado por {puesto(b.quienReactiva)} el {fechaHora(b.reactivado_en)}: {b.reactivacion_motivo}.</span>
+              </p>
+            ))}
+          </div>
+        )}
+
+        {transferencia && tarjetaDeLaVenta}
 
         <Tarjeta data-datos-del-activo>
           <TarjetaCabecera titulo="Datos del activo" />
@@ -238,8 +310,9 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
                         {!anulada && (
                           <AccionesDeFila>
                             {paga && pago.etiqueta !== 'Pagado' && (
-                              <RegistrarPago activoId={a.id} hoy={hoy} pequeno destinos={destinos} inicial={`poliza:${p.id}:${p.tipo}`} />
+                              <RegistrarPago activoId={a.id} hoy={hoy} pequeno destinos={destinos} inicial={`poliza:${p.id}:${p.tipo}`} nombre={`${nombre} · ${tipo}`} />
                             )}
+                            {gestiona && !p.documento && <AdjuntarPoliza polizaId={p.id} nombre={`${tipo} ${p.aseguradora}`} />}
                             {gestiona && (
                               <AnularConMotivo que="poliza" id={p.id} nombre={`${tipo} ${p.aseguradora}`}
                                 descripcion="Deja de contar para los vencimientos y queda a la vista con su motivo. Si tiene un pago, Tesorería lo anula primero." />
@@ -255,60 +328,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
           </Tabla>
         </Tarjeta>
 
-        {(transferencia || transferenciasAnuladas.length > 0) && (
-          <Tarjeta id="venta-o-traspaso" data-transferencia>
-            <TarjetaCabecera
-              titulo={transferencia ? (transferencia.tipo === 'VENTA' ? 'Venta' : 'Traspaso') : 'Venta o traspaso'}
-              descripcion={transferencia ? `${fecha(transferencia.fecha)} · ${transferencia.adquirente}` : 'Anulado'}
-              ayuda="Lo registra Administración, con los documentos notariales (el acta, el contrato, la constancia). Los ven Contabilidad, Tesorería y Gerencia. Tesorería registra el cobro de la venta y los pagos de la notaría con su comprobante."
-              acciones={transferencia && (gestiona || paga) ? (
-                <AccionesDeFila>
-                  {gestiona && <AdjuntarDocumento activoId={a.id} transferenciaId={transferencia.id} />}
-                  {paga && (
-                    <RegistrarPago activoId={a.id} hoy={hoy} pequeno destinos={destinosDeTransferencia(transferencia)}
-                      texto={transferencia.tipo === 'VENTA' ? 'Registrar cobro o pago' : 'Registrar pago'} />
-                  )}
-                  {gestiona && (
-                    <AnularConMotivo que="transferencia" id={transferencia.id} nombre={transferencia.tipo === 'VENTA' ? 'la venta' : 'el traspaso'}
-                      descripcion="El activo vuelve a estar en uso. Queda a la vista con su motivo, con sus documentos. Si tiene un cobro o un pago, Tesorería lo anula primero." />
-                  )}
-                </AccionesDeFila>
-              ) : undefined}
-            />
-            {transferencia && (
-              <TarjetaCuerpo className="space-y-4">
-                <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <Dato rotulo={transferencia.tipo === 'VENTA' ? 'Comprador' : 'A quién se traspasó'}>{transferencia.adquirente}</Dato>
-                  <Dato rotulo="RUC o DNI">{transferencia.adquirente_documento && <span className="tabular">{transferencia.adquirente_documento}</span>}</Dato>
-                  <Dato rotulo={transferencia.tipo === 'VENTA' ? 'Precio de venta' : 'Monto'}>
-                    {transferencia.monto === null ? null : <span className="tabular">{moneda(transferencia.monto, monedaDe(transferencia.moneda))}</span>}
-                  </Dato>
-                  <Dato rotulo="Notaría">{transferencia.notaria}</Dato>
-                  <Dato rotulo="Registrado">{`${puesto(transferencia.registro)} · ${fechaHora(transferencia.creado_en)}`}</Dato>
-                  {transferencia.notas && <Dato rotulo="Notas" ancho><span className="whitespace-pre-line">{transferencia.notas}</span></Dato>}
-                </dl>
-                <ListaDeDocumentos titulo="Documentos notariales" documentos={documentosDeLaVenta(transferencia.id)} gestiona={gestiona}
-                  vacio={gestiona ? 'Adjunta el acta o el contrato con «Adjuntar documento notarial».' : 'Administración adjunta aquí el acta o el contrato.'} />
-              </TarjetaCuerpo>
-            )}
-            {transferenciasAnuladas.length > 0 && (
-              <TarjetaCuerpo className="space-y-2 border-t border-borde">
-                <p className="text-xs font-medium text-texto-suave">Anuladas</p>
-                {transferenciasAnuladas.map((t) => (
-                  <div key={t.id} className="text-sm" data-transferencia-anulada={t.id}>
-                    <span className="text-texto-suave line-through">
-                      {TIPO_TRANSFERENCIA[t.tipo as keyof typeof TIPO_TRANSFERENCIA] ?? t.tipo} a {t.adquirente} · {fecha(t.fecha)}
-                    </span>
-                    <Anulado que="Anulada" en={t.anulada_en} por={t.anulador} motivo={t.motivo_anulacion} />
-                    {documentosDeLaVenta(t.id).length > 0 && (
-                      <ListaDeDocumentos titulo="Sus documentos" documentos={documentosDeLaVenta(t.id)} gestiona={false} vacio="" />
-                    )}
-                  </div>
-                ))}
-              </TarjetaCuerpo>
-            )}
-          </Tarjeta>
-        )}
+        {!transferencia && tarjetaDeLaVenta}
 
         <Tarjeta className="overflow-hidden" id="pagos" data-pagos-del-activo>
           <TarjetaCabecera

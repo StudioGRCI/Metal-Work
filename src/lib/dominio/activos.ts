@@ -71,20 +71,25 @@ export function polizaVigente<T extends { tipo: string; vigente_hasta: string; a
   return polizas.filter((p) => p.tipo === tipo && !p.anulada_en).sort((a, b) => b.vigente_hasta.localeCompare(a.vigente_hasta))[0] ?? null
 }
 
-/** Si la póliza ya se pagó: con prima, lo pagado la cubre; sin prima, basta un pago. */
-export function pagoDePoliza(p: { monto: number | null; moneda: string | null }, pagos: { monto: number; moneda: string }[]): Def {
+/**
+ * Si la póliza ya se pagó: un pago que Tesorería marcó como el que la paga
+ * (`cancela`: la prima en dólares pagada en soles no se suma sin tipo de
+ * cambio); si no, con prima, lo pagado en su moneda la cubre; sin prima, basta
+ * un pago.
+ */
+export function pagoDePoliza(p: { monto: number | null; moneda: string | null }, pagos: { monto: number; moneda: string; cancela?: boolean }[]): Def {
   if (pagos.length === 0) return { etiqueta: 'Por pagar', tono: 'aviso' }
-  if (p.monto === null) return { etiqueta: 'Pagado', tono: 'exito' }
+  if (p.monto === null || pagos.some((g) => g.cancela)) return { etiqueta: 'Pagado', tono: 'exito' }
   const pagado = pagos.filter((g) => g.moneda === p.moneda).reduce((n, g) => n + Number(g.monto), 0)
   return Math.round(pagado * 100) >= Math.round(Number(p.monto) * 100)
     ? { etiqueta: 'Pagado', tono: 'exito' }
     : { etiqueta: 'Pago parcial', tono: 'aviso' }
 }
 
-/** Cómo se nombra un activo: «ABC-123 · TOYOTA HILUX», o su descripción si no tiene placa. */
-export function nombreDelActivo(a: { placa: string | null; vin: string | null; descripcion: string; marca: string | null; modelo: string | null }) {
+/** Cómo se nombra un activo: «ABC-123 · TOYOTA HILUX», o su descripción si no tiene placa. El VIN no es un nombre. */
+export function nombreDelActivo(a: { placa: string | null; descripcion: string; marca: string | null; modelo: string | null }) {
   const modelo = [a.marca, a.modelo].filter(Boolean).join(' ')
-  return [a.placa ?? a.vin ?? a.descripcion, modelo || null].filter(Boolean).join(' · ')
+  return [a.placa ?? a.descripcion, modelo || null].filter(Boolean).join(' · ')
 }
 
 /** Los archivos que se suben: PDF o foto, como los comprobantes de Tesorería. */

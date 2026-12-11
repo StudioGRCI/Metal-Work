@@ -202,6 +202,7 @@ create table if not exists public.activo_documentos (
 );
 comment on table public.activo_documentos is
   'Los documentos de un activo: la tarjeta de propiedad y los notariales de su venta o traspaso (con la transferencia que los pide). Los sube Administración; se quitan con motivo y quedan a la vista. Migración 20261213100000.';
+-- La ficha del activo filtra sus documentos por esta columna (b).
 create index if not exists ix_activo_documentos_activo on public.activo_documentos (activo_id);
 
 -- 6. Los pagos, con su comprobante ---------------------------------------------------------
@@ -225,6 +226,10 @@ create table if not exists public.activo_pagos (
   anulado_en         timestamptz,
   anulado_por        uuid constraint activo_pagos_anulado_por_fkey references public.usuarios(id),
   motivo_anulacion   text,
+  -- Tesorería dice que con este pago la póliza queda pagada: la prima puede
+  -- estar en dólares y pagarse en soles, y sin tipo de cambio no se suma.
+  cancela            boolean not null default false,
+  constraint ck_activo_pago_cancela check (not cancela or concepto in ('SOAT', 'SEGURO')),
   constraint ck_activo_pago_concepto check (concepto in ('SOAT', 'SEGURO', 'NOTARIA', 'COBRO_DE_VENTA', 'IMPUESTO', 'OTRO')),
   constraint ck_activo_pago_enlace check (
     (concepto in ('SOAT', 'SEGURO') and poliza_id is not null and transferencia_id is null)
@@ -238,9 +243,31 @@ create table if not exists public.activo_pagos (
 );
 comment on table public.activo_pagos is
   'Lo que Tesorería paga por un activo (el SOAT, el seguro, la notaría, los impuestos) o cobra por su venta, cada uno con su comprobante, obligatorio. Se anula con motivo y queda a la vista. Migración 20261213100000.';
+-- La ficha del activo filtra sus pagos por esta columna (b).
 create index if not exists ix_activo_pagos_activo on public.activo_pagos (activo_id);
 -- El reporte por periodo filtra por el día del pago (b).
 create index if not exists ix_activo_pagos_fecha on public.activo_pagos (fecha);
+
+-- 6b. Las bajas que se deshicieron -------------------------------------------------------------
+-- Una baja por error se deshace con su motivo; la baja de antes y su
+-- reactivación quedan aquí, a la vista de quien ve el activo (en la auditoría
+-- no la leen Contabilidad ni Gerencia). Como `equipo_bajas`.
+create table if not exists public.activo_bajas (
+  id                  uuid primary key default gen_random_uuid(),
+  activo_id           uuid not null constraint activo_bajas_activo_id_fkey references public.activos(id) on delete restrict,
+  baja_motivo         text not null,
+  baja_por            uuid constraint activo_bajas_baja_por_fkey references public.usuarios(id),
+  baja_en             timestamptz not null,
+  reactivacion_motivo text not null,
+  reactivado_por      uuid not null constraint activo_bajas_reactivado_por_fkey references public.usuarios(id),
+  reactivado_en       timestamptz not null default now(),
+  creado_en           timestamptz not null default now(),
+  actualizado_en      timestamptz not null default now()
+);
+comment on table public.activo_bajas is
+  'Cada baja de un activo que se deshizo: la baja (motivo, quién y cuándo) y la reactivación con su motivo. La escribe solo activos_reactivar. Migración 20261213100000.';
+-- La ficha del activo lee sus bajas por esta columna (b).
+create index if not exists ix_activo_bajas_activo on public.activo_bajas (activo_id);
 
 -- 7. Lo que ya se avisó ------------------------------------------------------------------------
 create table if not exists public.activo_avisos (
@@ -262,7 +289,7 @@ create unique index if not exists uq_activo_aviso on public.activo_avisos (poliz
 do $$
 declare t text;
 begin
-  foreach t in array array['activos', 'activo_polizas', 'activo_transferencias', 'activo_documentos', 'activo_pagos', 'activo_avisos'] loop
+  foreach t in array array['activos', 'activo_polizas', 'activo_transferencias', 'activo_documentos', 'activo_pagos', 'activo_bajas', 'activo_avisos'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated', t);
     perform public.activar_timestamps(t);
@@ -282,7 +309,7 @@ end $$;
 do $$ begin
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'audit_log' and policyname = 'activos_con_su_permiso') then
     create policy activos_con_su_permiso on public.audit_log as restrictive for select to authenticated
-      using (tabla not in ('activos', 'activo_polizas', 'activo_transferencias', 'activo_documentos', 'activo_pagos')
+      using (tabla not in ('activos', 'activo_polizas', 'activo_transferencias', 'activo_documentos', 'activo_pagos', 'activo_bajas')
              or (select public.activos_ve()));
   end if;
 end $$;
@@ -298,7 +325,7 @@ revoke all on function public.fn_activos_no_se_borra() from public, anon, authen
 do $$
 declare t text;
 begin
-  foreach t in array array['activos', 'activo_polizas', 'activo_transferencias', 'activo_documentos', 'activo_pagos'] loop
+  foreach t in array array['activos', 'activo_polizas', 'activo_transferencias', 'activo_documentos', 'activo_pagos', 'activo_bajas'] loop
     execute format('create or replace trigger trg_%s_no_se_borra before delete on public.%I for each row execute function public.fn_activos_no_se_borra()', t, t);
   end loop;
 end $$;
@@ -512,21 +539,41 @@ $$;
 revoke all on function public.activos_dar_de_baja(uuid, text) from public, anon;
 grant execute on function public.activos_dar_de_baja(uuid, text) to authenticated;
 
--- Si la baja fue un error. La de antes queda en la auditoría.
-create or replace function public.activos_reactivar(p_id uuid)
+-- Si la baja fue un error: se deshace con su motivo, y la baja de antes queda
+-- en `activo_bajas`, a la vista en la ficha.
+create or replace function public.activos_reactivar(p_id uuid, p_motivo text)
 returns uuid language plpgsql security definer set search_path to 'public' as $$
+declare
+  v_yo     uuid := public.activos_exigir('activos.gestionar');
+  v_motivo text := public.activo_texto(p_motivo);
+  v        public.activos%rowtype;
+  v_ultima public.activo_bajas%rowtype;
 begin
-  perform public.activos_exigir('activos.gestionar');
-  update public.activos set estado = 'EN_USO', baja_motivo = null, baja_por = null, baja_en = null
-   where id = p_id and estado = 'DADO_DE_BAJA';
+  if char_length(coalesce(v_motivo, '')) not between 5 and 300 then
+    raise exception 'Escribe por qué vuelve a usarse (de 5 a 300 caracteres).' using errcode = 'check_violation';
+  end if;
+  select * into v from public.activos where id = p_id for update;
   if not found then
+    raise exception 'El activo no existe: recarga la pantalla.' using errcode = 'no_data_found';
+  end if;
+  if v.estado <> 'DADO_DE_BAJA' then
+    -- El mismo envío otra vez: la última reactivación es de esta cuenta, con este motivo.
+    select * into v_ultima from public.activo_bajas where activo_id = p_id order by reactivado_en desc limit 1;
+    if v.estado = 'EN_USO' and v_ultima.reactivado_por = v_yo and v_ultima.reactivacion_motivo = v_motivo then
+      return p_id;
+    end if;
     raise exception 'El activo no está dado de baja: recarga la pantalla.' using errcode = 'check_violation';
   end if;
+  insert into public.activo_bajas (activo_id, baja_motivo, baja_por, baja_en, reactivacion_motivo, reactivado_por)
+  values (p_id, v.baja_motivo, v.baja_por, v.baja_en, v_motivo, v_yo);
+  update public.activos set estado = 'EN_USO', baja_motivo = null, baja_por = null, baja_en = null where id = p_id;
   return p_id;
 end;
 $$;
-revoke all on function public.activos_reactivar(uuid) from public, anon;
-grant execute on function public.activos_reactivar(uuid) to authenticated;
+comment on function public.activos_reactivar(uuid, text) is
+  'Administración (activos.gestionar) deshace la baja de un activo, con su motivo; la baja de antes queda en activo_bajas.';
+revoke all on function public.activos_reactivar(uuid, text) from public, anon;
+grant execute on function public.activos_reactivar(uuid, text) to authenticated;
 
 -- 13. El SOAT y el seguro ---------------------------------------------------------------------------
 create or replace function public.activos_registrar_poliza(
@@ -611,6 +658,45 @@ comment on function public.activos_registrar_poliza(uuid, uuid, text, text, text
   'Administración (activos.gestionar) carga el SOAT o el seguro de un activo en uso, con su vigencia, su prima y la póliza escaneada (opcional). Avisa a Tesorería.';
 revoke all on function public.activos_registrar_poliza(uuid, uuid, text, text, text, date, date, numeric, text, text, text) from public, anon;
 grant execute on function public.activos_registrar_poliza(uuid, uuid, text, text, text, date, date, numeric, text, text, text) to authenticated;
+
+-- La póliza cargada sin escanear recibe su escaneo después, una vez: sin esto
+-- había que anularla (y que Tesorería anulara antes su pago) para subirlo.
+create or replace function public.activos_adjuntar_poliza(p_poliza uuid, p_ruta text, p_nombre text)
+returns uuid language plpgsql security definer set search_path to 'public' as $$
+declare
+  v_yo   uuid := public.activos_exigir('activos.gestionar');
+  v_ruta text := nullif(btrim(coalesce(p_ruta, '')), '');
+  v      public.activo_polizas%rowtype;
+  v_obj  storage.objects%rowtype;
+begin
+  select * into v from public.activo_polizas where id = p_poliza for update;
+  if not found or v.anulada_en is not null then
+    raise exception 'La póliza no existe o está anulada: recarga la pantalla.' using errcode = 'check_violation';
+  end if;
+  if v_ruta is null then
+    raise exception 'Falta la póliza escaneada: elige el PDF o la foto.' using errcode = 'check_violation';
+  end if;
+  if v.documento_ruta is not null then
+    -- El mismo envío otra vez (la respuesta se perdió): ya quedó con ese archivo.
+    if v.documento_ruta = v_ruta then
+      return p_poliza;
+    end if;
+    raise exception 'Esta póliza ya tiene su escaneo: recarga la pantalla.' using errcode = 'check_violation';
+  end if;
+  v_obj := public.archivo_subido_por_mi('activos', v_ruta, p_poliza, array['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+  update public.activo_polizas
+     set documento_ruta = v_ruta,
+         documento_nombre = left(coalesce(public.activo_texto(p_nombre), 'póliza'), 200),
+         documento_mime = v_obj.metadata->>'mimetype',
+         documento_tamano = (v_obj.metadata->>'size')::integer
+   where id = p_poliza;
+  return p_poliza;
+end;
+$$;
+comment on function public.activos_adjuntar_poliza(uuid, text, text) is
+  'Administración (activos.gestionar) sube el escaneo de una póliza que se cargó sin él. Una vez: la que ya lo tiene no lo cambia.';
+revoke all on function public.activos_adjuntar_poliza(uuid, text, text) from public, anon;
+grant execute on function public.activos_adjuntar_poliza(uuid, text, text) to authenticated;
 
 create or replace function public.activos_anular_poliza(p_id uuid, p_motivo text)
 returns uuid language plpgsql security definer set search_path to 'public' as $$
@@ -737,6 +823,11 @@ begin
   end if;
   update public.activo_transferencias set anulada_en = now(), anulada_por = v_yo, motivo_anulacion = public.activo_texto(p_motivo) where id = p_id;
   update public.activos set estado = 'EN_USO' where id = v.activo_id and estado in ('VENDIDO', 'TRASPASADO');
+  -- Quien recibió el aviso de la venta se entera también de que se anuló.
+  perform public.avisar_a_permiso('activos.ver',
+    case v.tipo when 'VENTA' then 'Venta anulada: ' else 'Traspaso anulado: ' end || public.activo_en_texto(v.activo_id),
+    'Administración la anuló por «' || public.activo_texto(p_motivo) || '». El activo vuelve a estar en uso.',
+    '/activos/' || v.activo_id, 'activo_transferencias', p_id);
   return p_id;
 end;
 $$;
@@ -830,13 +921,13 @@ grant execute on function public.activos_quitar_documento(uuid, text) to authent
 -- obligatorio, como en los gastos del mes.
 create or replace function public.activos_registrar_pago(
   p_id uuid, p_activo uuid, p_poliza uuid, p_transferencia uuid, p_concepto text, p_fecha date,
-  p_monto numeric, p_moneda text, p_descripcion text, p_ruta text, p_nombre text
+  p_monto numeric, p_moneda text, p_descripcion text, p_ruta text, p_nombre text, p_cancela boolean
 ) returns uuid
 language plpgsql security definer set search_path to 'public' as $$
 declare
   v_yo     uuid := public.activos_exigir('activos.pagar');
   v_hoy    constant date := (now() at time zone 'America/Lima')::date;
-  v_envio  constant jsonb := jsonb_build_array(p_activo, p_poliza, p_transferencia, p_concepto, p_fecha, p_monto, p_moneda, p_descripcion, p_ruta);
+  v_envio  constant jsonb := jsonb_build_array(p_activo, p_poliza, p_transferencia, p_concepto, p_fecha, p_monto, p_moneda, p_descripcion, p_ruta, coalesce(p_cancela, false));
   v_actual public.activo_pagos%rowtype;
   v_poliza public.activo_polizas%rowtype;
   v_transf public.activo_transferencias%rowtype;
@@ -902,6 +993,9 @@ begin
   if char_length(coalesce(v_desc, '')) > 300 then
     raise exception 'El detalle pasa de 300 caracteres.' using errcode = 'check_violation';
   end if;
+  if coalesce(p_cancela, false) and p_concepto not in ('SOAT', 'SEGURO') then
+    raise exception 'Solo el pago del SOAT o del seguro deja la póliza pagada.' using errcode = 'check_violation';
+  end if;
   if p_fecha is null or p_fecha > v_hoy then
     raise exception 'Indica el día en que se pagó: no puede ser después de hoy.' using errcode = 'check_violation';
   end if;
@@ -917,18 +1011,18 @@ begin
   v_obj := public.archivo_subido_por_mi('activos', v_ruta, p_id, array['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 
   insert into public.activo_pagos (id, activo_id, poliza_id, transferencia_id, concepto, fecha, monto, moneda, descripcion,
-                                   comprobante_ruta, comprobante_nombre, comprobante_mime, comprobante_tamano, registrado_por)
+                                   comprobante_ruta, comprobante_nombre, comprobante_mime, comprobante_tamano, registrado_por, cancela)
   values (p_id, p_activo, case when p_concepto in ('SOAT', 'SEGURO') then p_poliza end, p_transferencia, p_concepto, p_fecha, p_monto, p_moneda, v_desc,
           v_ruta, left(coalesce(public.activo_texto(p_nombre), 'comprobante'), 200),
-          v_obj.metadata->>'mimetype', (v_obj.metadata->>'size')::integer, v_yo);
+          v_obj.metadata->>'mimetype', (v_obj.metadata->>'size')::integer, v_yo, coalesce(p_cancela, false));
   perform public.anotar_envio(p_id, 'ACTIVO_PAGO', v_envio);
   return p_id;
 end;
 $$;
-comment on function public.activos_registrar_pago(uuid, uuid, uuid, uuid, text, date, numeric, text, text, text, text) is
+comment on function public.activos_registrar_pago(uuid, uuid, uuid, uuid, text, date, numeric, text, text, text, text, boolean) is
   'Tesorería (activos.pagar) registra un pago de un activo (SOAT, seguro, notaría, impuesto, otro) o el cobro de su venta, con su comprobante obligatorio.';
-revoke all on function public.activos_registrar_pago(uuid, uuid, uuid, uuid, text, date, numeric, text, text, text, text) from public, anon;
-grant execute on function public.activos_registrar_pago(uuid, uuid, uuid, uuid, text, date, numeric, text, text, text, text) to authenticated;
+revoke all on function public.activos_registrar_pago(uuid, uuid, uuid, uuid, text, date, numeric, text, text, text, text, boolean) from public, anon;
+grant execute on function public.activos_registrar_pago(uuid, uuid, uuid, uuid, text, date, numeric, text, text, text, text, boolean) to authenticated;
 
 create or replace function public.activos_anular_pago(p_id uuid, p_motivo text)
 returns uuid language plpgsql security definer set search_path to 'public' as $$

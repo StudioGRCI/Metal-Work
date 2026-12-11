@@ -47,6 +47,67 @@ export type Database = {
           }
         ]
       }
+      activo_bajas: {
+        Row: {
+          id: string
+          activo_id: string
+          baja_motivo: string
+          baja_por: string | null
+          baja_en: string
+          reactivacion_motivo: string
+          reactivado_por: string
+          reactivado_en: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          activo_id: string
+          baja_motivo: string
+          baja_por?: string | null
+          baja_en: string
+          reactivacion_motivo: string
+          reactivado_por: string
+          reactivado_en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          activo_id?: string
+          baja_motivo?: string
+          baja_por?: string | null
+          baja_en?: string
+          reactivacion_motivo?: string
+          reactivado_por?: string
+          reactivado_en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activo_bajas_activo_id_fkey"
+            columns: ["activo_id"]
+            isOneToOne: false
+            referencedRelation: "activos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_bajas_baja_por_fkey"
+            columns: ["baja_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_bajas_reactivado_por_fkey"
+            columns: ["reactivado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       activo_documentos: {
         Row: {
           id: string
@@ -151,6 +212,7 @@ export type Database = {
           anulado_en: string | null
           anulado_por: string | null
           motivo_anulacion: string | null
+          cancela: boolean
         }
         Insert: {
           id: string
@@ -172,6 +234,7 @@ export type Database = {
           anulado_en?: string | null
           anulado_por?: string | null
           motivo_anulacion?: string | null
+          cancela?: boolean
         }
         Update: {
           id?: string
@@ -193,6 +256,7 @@ export type Database = {
           anulado_en?: string | null
           anulado_por?: string | null
           motivo_anulacion?: string | null
+          cancela?: boolean
         }
         Relationships: [
           {
@@ -15755,6 +15819,14 @@ export type Database = {
         }
         Returns: string
       }
+      activos_adjuntar_poliza: {
+        Args: {
+          p_poliza: string | null
+          p_ruta: string | null
+          p_nombre: string | null
+        }
+        Returns: string
+      }
       activos_anular_pago: {
         Args: {
           p_id: string | null
@@ -15820,6 +15892,7 @@ export type Database = {
       activos_reactivar: {
         Args: {
           p_id: string | null
+          p_motivo: string | null
         }
         Returns: string
       }
@@ -15836,6 +15909,7 @@ export type Database = {
           p_descripcion: string | null
           p_ruta: string | null
           p_nombre: string | null
+          p_cancela: boolean | null
         }
         Returns: string
       }

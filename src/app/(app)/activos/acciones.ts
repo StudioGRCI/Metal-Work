@@ -208,7 +208,8 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
     descripcion: z.string().max(300),
     ruta: ruta.min(1),
     nombre: z.string().max(200),
-  }).safeParse(Object.fromEntries(['id', 'activo', 'destino', 'fecha', 'monto', 'moneda', 'descripcion', 'ruta', 'nombre'].map((k) => [k, dato(formulario, k)])))
+    cancela: z.enum(['', 'si']),
+  }).safeParse(Object.fromEntries(['id', 'activo', 'destino', 'fecha', 'monto', 'moneda', 'descripcion', 'ruta', 'nombre', 'cancela'].map((k) => [k, dato(formulario, k)])))
   if (!v.success) return { ok: false, error: 'Revisa qué se pagó, el día, el importe (hasta dos decimales) y el comprobante.' }
   const d = v.data
   const [clase, enlace, conceptoDeVenta] = d.destino.split(':')
@@ -240,6 +241,7 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
     p_descripcion: vacio(d.descripcion),
     p_ruta: d.ruta,
     p_nombre: d.nombre || 'comprobante',
+    p_cancela: poliza !== null && d.cancela === 'si',
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.id) return { ok: false, error: NO_TOCO_NADA }
@@ -281,12 +283,28 @@ export async function anularEnActivos(_previo: unknown, formulario: FormData): P
 export async function reactivarActivo(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'activos.gestionar')) return { ok: false, error: SOLO_ADMINISTRACION }
-  const id = z.guid().safeParse(dato(formulario, 'id'))
-  if (!id.success) return { ok: false, error: NO_TOCO_NADA }
+  const v = z.object({ id: z.guid(), motivo: z.string().min(5).max(300) })
+    .safeParse({ id: dato(formulario, 'id'), motivo: dato(formulario, 'motivo') })
+  if (!v.success) return { ok: false, error: 'Escribe por qué vuelve a usarse (de 5 a 300 caracteres).' }
   const db = await createClient()
-  const { data, error } = await db.rpc('activos_reactivar', { p_id: id.data })
+  const { data, error } = await db.rpc('activos_reactivar', { p_id: v.data.id, p_motivo: v.data.motivo })
   if (error) return { ok: false, error: mensajeDeError(error) }
-  if (data !== id.data) return { ok: false, error: NO_TOCO_NADA }
+  if (data !== v.data.id) return { ok: false, error: NO_TOCO_NADA }
   alDia()
   return { ok: true, mensaje: 'Activo reactivado: vuelve a estar en uso.' }
+}
+
+/** Administración sube el escaneo de una póliza que se cargó sin él; ya está en `activos/{póliza}/…`. */
+export async function adjuntarPoliza(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'activos.gestionar')) return { ok: false, error: SOLO_ADMINISTRACION }
+  const v = z.object({ poliza: z.guid(), ruta: ruta.min(1), nombre: z.string().max(200) })
+    .safeParse({ poliza: dato(formulario, 'poliza'), ruta: dato(formulario, 'ruta'), nombre: dato(formulario, 'nombre') })
+  if (!v.success) return { ok: false, error: 'Falta la póliza escaneada: elige el PDF o la foto.' }
+  const db = await createClient()
+  const { data, error } = await db.rpc('activos_adjuntar_poliza', { p_poliza: v.data.poliza, p_ruta: v.data.ruta, p_nombre: v.data.nombre || 'póliza' })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== v.data.poliza) return { ok: false, error: NO_TOCO_NADA }
+  alDia()
+  return { ok: true, mensaje: 'Póliza escaneada adjunta.' }
 }

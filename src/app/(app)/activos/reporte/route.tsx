@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
       moneda: t.monto === null ? null : monedaDe(t.moneda),
       importe: t.monto,
       comprobante: '—',
-      registro: 'Administración',
+      registro: puesto(t.registro),
       orden: 2,
     })),
     ...m.vencen.map((v) => ({
@@ -92,18 +92,18 @@ export async function GET(request: NextRequest) {
       moneda: null,
       importe: null,
       comprobante: '—',
-      registro: 'Administración',
+      registro: puesto(v.registro),
       orden: 3,
     })),
     ...m.altas.map((a) => ({
-      dia: a.fecha_adquisicion ?? '',
+      dia: a.dia,
       movimiento: 'Alta',
       activo: nombre(a),
       detalle: TIPO_ACTIVO[a.tipo as keyof typeof TIPO_ACTIVO] ?? a.tipo,
       moneda: a.valor_adquisicion === null ? null : monedaDe(a.moneda),
       importe: a.valor_adquisicion,
       comprobante: '—',
-      registro: 'Administración',
+      registro: puesto(a.creador),
       orden: 4,
     })),
   ].sort((x, y) => x.dia.localeCompare(y.dia) || x.orden - y.orden)
@@ -112,7 +112,7 @@ export async function GET(request: NextRequest) {
   const cobros = m.pagos.filter((g) => g.concepto === 'COBRO_DE_VENTA')
   const tope = [m.pagos, m.vencen, m.transferencias, m.altas].some((l) => l.length >= 5000)
   const detalle = [
-    'Pagos y cobros por el día del pago · ventas y traspasos por su fecha · vencimientos de SOAT y seguro · altas por la fecha de adquisición · sin lo anulado',
+    'Pagos y cobros por el día del pago · ventas y traspasos por su fecha · vencimientos de SOAT y seguro · altas por la fecha de adquisición (o la de registro, si no la tiene) · vencimientos solo de los activos en uso · sin lo anulado',
     ...(tope ? ['solo los primeros 5000 de cada clase: elige un periodo más corto para verlos todos'] : []),
   ]
   const totales = [

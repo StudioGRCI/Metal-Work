@@ -202,6 +202,11 @@ try {
     comprobar((await pagina.locator('[data-registrar-activo]').count()) === 0, 'Tesorería no registra activos')
     await fila.locator('[data-registrar-pago-activo]').click()
     const v = pagina.locator('[role="dialog"]')
+    const tituloPago = limpio(await v.locator('h2').first().innerText())
+    comprobar(tituloPago.includes(PLACA) && tituloPago.includes('SOAT'), `la ventana dice qué se paga: «${tituloPago}»`)
+    comprobar(await v.locator('input[name="monto"]').inputValue() === '450' && await v.locator('select[name="moneda"]').inputValue() === 'PEN',
+      'el pago nace con la prima de la póliza y su moneda')
+    comprobar(await v.locator('input[name="cancela"]').isChecked(), '«Con este pago la póliza queda pagada» viene marcado')
     await v.locator('input[name="monto"]').fill('450')
     // Sin comprobante no sale.
     await v.getByRole('button', { name: 'Registrar pago' }).click()
@@ -215,6 +220,7 @@ try {
     comprobar(avisoPago.includes(PLACA) && avisoPago.includes('SOAT'), `el verde queda en la tarjeta y dice de qué fue: «${avisoPago}»`)
     const pagos = await consulta(`select concepto, poliza_id, monto::numeric, comprobante_ruta from activo_pagos where activo_id = $1`, [activoId])
     comprobar(pagos.length === 1 && pagos[0].concepto === 'SOAT' && pagos[0].poliza_id === poliza.id && Number(pagos[0].monto) === 450, `dos toques, un pago del SOAT por 450 (${pagos.length})`)
+    comprobar((await consulta(`select cancela from activo_pagos where activo_id = $1`, [activoId]))[0]?.cancela === true, 'el pago queda como el que paga la póliza')
     await fila.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
     comprobar((await fila.count()) === 0, 'y sale de «Por pagar»')
     await pagina.goto(`${BASE}/activos/${activoId}`, { waitUntil: 'networkidle' })

@@ -46,7 +46,9 @@ function EstadoDePoliza({ a, tipo, hoy }: { a: ActivoDeLaLista; tipo: TipoPoliza
   if (!p) {
     // El SOAT es obligatorio para el vehículo que circula; el seguro, no.
     if (a.estado === 'EN_USO' && pideSoat(a) && tipo === 'SOAT') return <Insignia tono="peligro">Sin SOAT</Insignia>
-    return <span className="text-xs text-texto-suave">Sin {tipo === 'SOAT' ? 'SOAT' : 'seguro'}</span>
+    // La máquina y el vehículo sin placa no llevan SOAT: «Sin SOAT» se leía como una falta.
+    if (tipo === 'SOAT' && !pideSoat(a)) return <span className="text-xs text-texto-suave"><span aria-hidden>—</span><span className="sr-only">No lleva SOAT</span></span>
+    return <span className="text-xs text-texto-suave">Sin seguro</span>
   }
   if (a.estado !== 'EN_USO') return <span className="tabular text-xs text-texto-suave">Hasta {fecha(p.vigente_hasta)}</span>
   const v = vigenciaDePoliza(p, hoy)
@@ -109,16 +111,7 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
     }),
   ).sort((x, y) => x.p.vigente_hasta.localeCompare(y.p.vigente_hasta))
 
-  return (
-    <>
-      <EncabezadoPagina
-        titulo="Control de activos"
-        descripcion={`${cuenta.enUso} ${cuenta.enUso === 1 ? 'activo en uso' : 'activos en uso'}`}
-        ayuda="Los vehículos, máquinas y equipos de Metal Work, con su placa, su modelo y su N° de serie (VIN). Administración los registra y carga su SOAT y su seguro con la vigencia; Gerencia y Administración reciben el aviso a los 30, 15 y 7 días del vencimiento, y cuando vence. Tesorería registra el pago con su comprobante. La venta o el traspaso se registra con sus documentos notariales, y los ven Contabilidad, Tesorería y Gerencia. Nada se borra: lo que se registró mal se anula con su motivo."
-        acciones={gestiona && <FormularioActivo hoy={hoy} />}
-      />
-
-      <div className="space-y-5">
+  const tarjetaVencimientos = (
         <Tarjeta data-vencimientos>
           <TarjetaCabecera
             titulo="SOAT y seguro por vencer"
@@ -149,8 +142,8 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
             </ul>
           )}
         </Tarjeta>
-
-        {(paga || porPagar.length > 0) && (
+  )
+  const tarjetaPorPagar = (paga || porPagar.length > 0) ? (
           <Tarjeta data-por-pagar>
             <TarjetaCabecera
               titulo="SOAT y seguro por pagar"
@@ -174,11 +167,13 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Insignia tono={pago.tono}>{pago.etiqueta}</Insignia>
+                      {/* Toda la lista está por pagar: la insignia queda para lo que es distinto. */}
+                      {pago.etiqueta !== 'Por pagar' && <Insignia tono={pago.tono}>{pago.etiqueta}</Insignia>}
                       {paga && (
                         <RegistrarPago activoId={a.id} hoy={hoy} pequeno texto="Registrar pago" inicial={`poliza:${p.id}:${tipo}`} avisoEn={AVISO_POR_PAGAR}
                           nombre={`${nombreDelActivo(a)} · ${TIPO_POLIZA[tipo]}`}
-                          destinos={[{ valor: `poliza:${p.id}:${tipo}`, etiqueta: `${TIPO_POLIZA[tipo]} · ${p.aseguradora} · vence ${fecha(p.vigente_hasta)}`, pideDetalle: false }]} />
+                          destinos={[{ valor: `poliza:${p.id}:${tipo}`, etiqueta: `${TIPO_POLIZA[tipo]} · ${p.aseguradora} · vence ${fecha(p.vigente_hasta)}`, pideDetalle: false,
+                            monto: p.monto === null ? null : Number(p.monto), moneda: p.moneda }]} />
                       )}
                     </div>
                   </li>
@@ -186,7 +181,22 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
               </ul>
             )}
           </Tarjeta>
-        )}
+        ) : null
+
+  return (
+    <>
+      <EncabezadoPagina
+        titulo="Control de activos"
+        descripcion={`${cuenta.enUso} ${cuenta.enUso === 1 ? 'activo en uso' : 'activos en uso'}`}
+        ayuda="Los vehículos, máquinas y equipos de Metal Work, con su placa, su modelo y su N° de serie (VIN). Administración los registra y carga su SOAT y su seguro con la vigencia; Gerencia y Administración reciben el aviso a los 30, 15 y 7 días del vencimiento, y cuando vence. Tesorería registra el pago con su comprobante. La venta o el traspaso se registra con sus documentos notariales, y los ven Contabilidad, Tesorería y Gerencia. Nada se borra: lo que se registró mal se anula con su motivo."
+        acciones={gestiona && <FormularioActivo hoy={hoy} />}
+      />
+
+      <div className="space-y-5">
+        {/* Para Tesorería lo suyo es pagar: su bandeja va primero; los vencimientos son consulta. */}
+        {paga && tarjetaPorPagar}
+        {tarjetaVencimientos}
+        {!paga && tarjetaPorPagar}
 
         <div className="space-y-3">
           <PastillaFiltro
@@ -237,7 +247,7 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
                           {modelo ? ` · ${modelo}` : ''}
                         </span>
                         {a.vin && <span className="tabular block text-xs text-texto-suave">VIN {a.vin}</span>}
-                        {a.a_cargo_de && <span className="block text-xs text-texto-suave lg:hidden">A cargo de {a.a_cargo_de}</span>}
+                        {a.a_cargo_de && a.estado === 'EN_USO' && <span className="block text-xs text-texto-suave lg:hidden">A cargo de {a.a_cargo_de}</span>}
                         <DetalleEnTelefono>
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs text-texto-suave">SOAT</span><EstadoDePoliza a={a} tipo="SOAT" hoy={hoy} />
@@ -250,7 +260,7 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
                       </TD>
                       <TD className="hidden sm:table-cell"><EstadoDePoliza a={a} tipo="SOAT" hoy={hoy} /></TD>
                       <TD className="hidden sm:table-cell"><EstadoDePoliza a={a} tipo="SEGURO" hoy={hoy} /></TD>
-                      <TD className="hidden text-sm lg:table-cell">{a.a_cargo_de ?? <span className="text-texto-suave">—</span>}</TD>
+                      <TD className="hidden text-sm lg:table-cell">{a.estado === 'EN_USO' && a.a_cargo_de ? a.a_cargo_de : <span className="text-texto-suave">—</span>}</TD>
                       <TD className="hidden sm:table-cell"><Insignia tono={estado.tono}>{estado.etiqueta}</Insignia></TD>
                     </TR>
                   )

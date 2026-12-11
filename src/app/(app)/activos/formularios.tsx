@@ -18,7 +18,7 @@ import { MAXIMO_MB_FINANZAS } from '@/lib/dominio/finanzas'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 
-import { adjuntarDocumento, anularEnActivos, guardarActivo, reactivarActivo, registrarPagoDeActivo, registrarPoliza, registrarTransferencia } from './acciones'
+import { adjuntarDocumento, adjuntarPoliza, anularEnActivos, guardarActivo, reactivarActivo, registrarPagoDeActivo, registrarPoliza, registrarTransferencia } from './acciones'
 
 /*
  * Los formularios del control de activos (observaciones de Administración,
@@ -214,9 +214,11 @@ export function FormularioActivo({ activo, hoy }: { activo?: DatosDelActivo; hoy
 function useAlta(
   clave: ClaveDelEnvio,
   accion: (datos: FormData, id: string, salio: () => void) => Promise<ResultadoAccion>,
+  /** De qué es la ventana (la póliza que se paga, la venta, el activo): el pendiente de una no lo toma otra. */
+  donde: string,
   alEntrar?: (mensaje: string) => void,
 ) {
-  const envio = useIdDelEnvio(clave)
+  const envio = useIdDelEnvio(clave, undefined, donde)
   const [abierta, setAbierta] = useState(false)
   async function enviar(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
     if (!envio.id) return { ok: false, error: 'Vuelve a abrir el formulario.' }
@@ -249,7 +251,7 @@ function useAlta(
 /** Administración carga el SOAT o el seguro, con su vigencia, su prima y la póliza escaneada. */
 export function NuevaPoliza({ activoId, hoy }: { activoId: string; hoy: string }) {
   const a = useAlta('poliza_activo', (datos, id, salio) =>
-    conArchivo(datos, id, salio, (d) => registrarPoliza(null, d), { obligatorio: false, falta: '' }))
+    conArchivo(datos, id, salio, (d) => registrarPoliza(null, d), { obligatorio: false, falta: '' }), activoId)
   return (
     <>
       <Boton variante="secundario" tamano="sm" onClick={a.abrir} data-nueva-poliza>
@@ -311,7 +313,7 @@ export function NuevaTransferencia({ activoId, nombre, hoy, ofrecer }: { activoI
   const a = useAlta('transferencia_activo', (datos, _id, salio) => {
     salio()
     return registrarTransferencia(null, datos)
-  })
+  }, activoId)
   // Vendido, el botón se va, pero no el componente: su verde dice qué sigue
   // (adjuntar el acta), y desmontado se perdía con la página puesta al día.
   return (
@@ -375,7 +377,8 @@ export function NuevaTransferencia({ activoId, nombre, hoy, ofrecer }: { activoI
 export function AdjuntarDocumento({ activoId, transferenciaId }: { activoId: string; transferenciaId?: string }) {
   const notarial = Boolean(transferenciaId)
   const a = useAlta('documento_activo', (datos, id, salio) =>
-    conArchivo(datos, id, salio, (d) => adjuntarDocumento(null, d), { obligatorio: true, falta: 'Falta el archivo: adjunta el PDF o la foto del documento.' }))
+    conArchivo(datos, id, salio, (d) => adjuntarDocumento(null, d), { obligatorio: true, falta: 'Falta el archivo: adjunta el PDF o la foto del documento.' }),
+  `${activoId}:${transferenciaId ?? 'activo'}`)
   const prefijo = notarial ? 'dn' : 'dp'
   return (
     <>
@@ -414,7 +417,8 @@ export function AdjuntarDocumento({ activoId, transferenciaId }: { activoId: str
   )
 }
 
-export type DestinoDePago = { valor: string; etiqueta: string; pideDetalle: boolean }
+/** Un destino posible del pago; el de una póliza trae su prima, para que el pago nazca con ella. */
+export type DestinoDePago = { valor: string; etiqueta: string; pideDetalle: boolean; monto?: number | null; moneda?: string | null }
 
 /**
  * El verde del pago hecho desde una lista de la que la fila sale al pagarse
@@ -447,7 +451,7 @@ export function RegistrarPago({ activoId, destinos, inicial, hoy, texto = 'Regis
   pequeno?: boolean
   /** La fila que se paga sale de la lista: su verde lo dice `AvisoDelPago` con esta clave, fuera de la fila. */
   avisoEn?: string
-  /** Lo que se paga, para el verde de `avisoEn`: «BXR-702 · HINO 500 · SOAT». */
+  /** Lo que se paga, para el verde de `avisoEn`: «ABC-123 · TOYOTA HILUX · SOAT». */
   nombre?: string
 }) {
   const [destino, setDestino] = useState(inicial ?? destinos[0]?.valor ?? '')
@@ -456,24 +460,33 @@ export function RegistrarPago({ activoId, destinos, inicial, hoy, texto = 'Regis
   const a = useAlta('pago_activo', (datos, id, salio) =>
     conArchivo(datos, id, salio, (d) => registrarPagoDeActivo(null, d), { obligatorio: true, falta: 'Falta el comprobante del pago: adjunta el voucher o la constancia (PDF o foto).' }),
   // En la lista se dice de qué fue, porque la fila ya no está para decirlo.
+  `${activoId}:${inicial ?? 'pagos'}`,
   avisoEn ? (mensaje) => setAviso({ mensaje: `${elegidoAlAbrir.current} — ${mensaje}`, vez: Date.now() }) : undefined)
   const elegido = destinos.find((d) => d.valor === destino)
+  const esPoliza = destino.startsWith('poliza:')
+  const [moneda, setMoneda] = useState('PEN')
+  const otraMoneda = Boolean(esPoliza && elegido?.moneda && elegido.moneda !== moneda)
+  function elegir(valor: string) {
+    setDestino(valor)
+    // El pago nace con la prima de la póliza y en su moneda; si se paga en otra, se cambia.
+    setMoneda(destinos.find((d) => d.valor === valor)?.moneda ?? 'PEN')
+  }
   const prefijo = `pg-${activoId.slice(0, 8)}-${(inicial ?? 'x').slice(-8)}`
   return (
     <>
-      <Boton variante="secundario" tamano={pequeno ? 'sm' : undefined} onClick={() => { setDestino(inicial ?? destinos[0]?.valor ?? ''); elegidoAlAbrir.current = nombre ?? ''; a.abrir() }}
-        data-registrar-pago-activo={inicial ?? ''}>
+      <Boton variante="secundario" tamano={pequeno ? 'sm' : undefined} onClick={() => { elegir(inicial ?? destinos[0]?.valor ?? ''); elegidoAlAbrir.current = nombre ?? ''; a.abrir() }}
+        aria-label={nombre ? `${texto}: ${nombre}` : undefined} data-registrar-pago-activo={inicial ?? ''}>
         <HandCoins aria-hidden className="size-4" />{texto}
       </Boton>
       {!avisoEn && <Listo resultado={a.resultado} />}
-      <Ventana abierta={a.abierta} alCerrar={a.cerrar} titulo="Pago del activo"
+      <Ventana abierta={a.abierta} alCerrar={a.cerrar} titulo={nombre ? `Pago de ${nombre}` : 'Pago del activo'}
         descripcion="Con su comprobante: el voucher, la constancia de la transferencia o el recibo pagado." ancho="lg">
         <EnvioAnterior texto={a.envio.anterior} />
         <form key={a.envio.id ?? 'nuevo'} onSubmit={a.alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={a.envio.id ?? ''} />
           <input type="hidden" name="activo" value={activoId} />
           <Campo etiqueta="Qué se pagó" htmlFor={`${prefijo}-destino`} requerido>
-            <Seleccion id={`${prefijo}-destino`} name="destino" value={destino} onChange={(e) => setDestino(e.target.value)} required>
+            <Seleccion id={`${prefijo}-destino`} name="destino" value={destino} onChange={(e) => elegir(e.target.value)} required>
               {destinos.map((d) => <option key={d.valor} value={d.valor}>{d.etiqueta}</option>)}
             </Seleccion>
           </Campo>
@@ -482,10 +495,11 @@ export function RegistrarPago({ activoId, destinos, inicial, hoy, texto = 'Regis
               <Entrada id={`${prefijo}-fecha`} name="fecha" type="date" defaultValue={hoy} max={hoy} required className="tabular" />
             </Campo>
             <Campo etiqueta="Importe" htmlFor={`${prefijo}-monto`} requerido>
-              <Entrada id={`${prefijo}-monto`} name="monto" type="number" inputMode="decimal" min={0.01} step="0.01" required className="tabular" />
+              <Entrada key={destino} id={`${prefijo}-monto`} name="monto" type="number" inputMode="decimal" min={0.01} step="0.01" required className="tabular"
+                defaultValue={esPoliza && elegido?.monto ? String(elegido.monto) : undefined} />
             </Campo>
             <Campo etiqueta="Moneda" htmlFor={`${prefijo}-moneda`} requerido>
-              <Seleccion id={`${prefijo}-moneda`} name="moneda" defaultValue="PEN" required>
+              <Seleccion id={`${prefijo}-moneda`} name="moneda" value={moneda} onChange={(e) => setMoneda(e.target.value)} required>
                 <option value="PEN">Soles</option>
                 <option value="USD">Dólares</option>
               </Seleccion>
@@ -495,6 +509,19 @@ export function RegistrarPago({ activoId, destinos, inicial, hoy, texto = 'Regis
             ayuda={elegido?.pideDetalle ? 'Qué se pagó: «Impuesto vehicular 2026», «Revisión técnica».' : undefined}>
             <Entrada id={`${prefijo}-descripcion`} name="descripcion" maxLength={300} required={elegido?.pideDetalle} minLength={elegido?.pideDetalle ? 3 : undefined} />
           </Campo>
+          {esPoliza && (
+            <label className="flex min-h-11 items-start gap-3 text-sm">
+              <input type="checkbox" name="cancela" value="si" defaultChecked className="mt-1 size-4 accent-[var(--acento)]" />
+              <span>
+                Con este pago la póliza queda pagada
+                <span className="block text-xs text-texto-suave">
+                  {otraMoneda
+                    ? 'La prima está en otra moneda: sin esta marca, la póliza seguiría «por pagar».'
+                    : 'Desmárcalo si es una cuota y falta pagar el resto.'}
+                </span>
+              </span>
+            </label>
+          )}
           <Campo etiqueta="Comprobante del pago" htmlFor={`${prefijo}-archivo`} requerido>
             <ElegirArchivo id={`${prefijo}-archivo`} name="archivo" accept={ACEPTA_ARCHIVO_ACTIVO} hastaMb={MAXIMO_MB_FINANZAS} required />
           </Campo>
@@ -537,16 +564,55 @@ export function AnularConMotivo({ que, id, nombre, descripcion }: { que: keyof t
   )
 }
 
-/** Si la baja fue un error: el activo vuelve a estar en uso. */
-export function ReactivarActivo({ id }: { id: string }) {
-  const { alEnviar, enviando, error } = useEnvio(reactivarActivo, undefined, { corrige: true })
+/** Si la baja fue un error: el activo vuelve a estar en uso, con su motivo, y la baja queda a la vista. */
+export function ReactivarActivo({ id, nombre }: { id: string; nombre: string }) {
+  const [abierta, setAbierta] = useState(false)
+  const { alEnviar, enviando, error } = useEnvio(reactivarActivo, () => setAbierta(false), { corrige: true })
   return (
-    <form onSubmit={alEnviar} className="contents">
-      <input type="hidden" name="id" value={id} />
-      <Boton type="submit" variante="secundario" cargando={enviando} data-reactivar-activo>
+    <>
+      <Boton variante="secundario" onClick={() => setAbierta(true)} data-reactivar-activo>
         <RotateCcw aria-hidden className="size-4" />Reactivar
       </Boton>
-      {error && <p role="alert" className="basis-full text-sm text-peligro sm:text-right">{error}</p>}
-    </form>
+      <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`Reactivar ${nombre}`}
+        descripcion="Vuelve a estar en uso. La baja de antes, con su motivo, queda a la vista en la ficha." ancho="md">
+        <form onSubmit={alEnviar} className="space-y-4">
+          <input type="hidden" name="id" value={id} />
+          <Campo etiqueta="Por qué vuelve a usarse" htmlFor={`reactivar-${id}`} requerido>
+            <AreaTexto id={`reactivar-${id}`} name="motivo" rows={3} required minLength={5} maxLength={300} placeholder="Ej.: se dio de baja por error; se reparó" />
+          </Campo>
+          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Reactivar" />
+        </form>
+      </Ventana>
+    </>
+  )
+}
+
+/** La póliza que se cargó sin escanear recibe su escaneo después, una vez. */
+export function AdjuntarPoliza({ polizaId, nombre }: { polizaId: string; nombre: string }) {
+  const [abierta, setAbierta] = useState(false)
+  // La carpeta es la póliza misma: su escaneo va a `activos/{póliza}/…`, como al cargarla.
+  async function enviar(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
+    return conArchivo(datos, polizaId, () => {}, (d) => adjuntarPoliza(null, d), {
+      obligatorio: true,
+      falta: 'Falta la póliza escaneada: elige el PDF o la foto.',
+    })
+  }
+  const { alEnviar, enviando, error } = useEnvio(enviar, () => setAbierta(false), { corrige: true })
+  return (
+    <>
+      <Boton tamano="sm" variante="secundario" onClick={() => setAbierta(true)} aria-label={`Adjuntar póliza escaneada: ${nombre}`} data-adjuntar-poliza={polizaId}>
+        <FilePlus2 aria-hidden className="size-4" />Adjuntar póliza
+      </Boton>
+      <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`Póliza escaneada: ${nombre}`}
+        descripcion="El certificado del SOAT o la póliza del seguro. Se adjunta una vez." ancho="md">
+        <form onSubmit={alEnviar} className="space-y-4">
+          <input type="hidden" name="poliza" value={polizaId} />
+          <Campo etiqueta="Póliza escaneada" htmlFor={`adp-${polizaId}`} requerido>
+            <ElegirArchivo id={`adp-${polizaId}`} name="archivo" accept={ACEPTA_ARCHIVO_ACTIVO} hastaMb={MAXIMO_MB_FINANZAS} required />
+          </Campo>
+          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Adjuntar" />
+        </form>
+      </Ventana>
+    </>
   )
 }
