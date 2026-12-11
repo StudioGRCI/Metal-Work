@@ -924,10 +924,10 @@ export function CargarCodigoYOt({
   const [avisoLectura, setAvisoLectura] = useState('')
   const [numeroOrden, setNumeroOrden] = useState('')
   const [codigo, setCodigo] = useState(sugerido?.codigo ?? '')
-  // El año y el correlativo que seguían al abrir la ventana: no cambian aunque
-  // la página se ponga al día. Con ellos la acción sabe si el código que se
-  // guarda es nuevo y pregunta si otra unidad lo tomó entretanto.
-  const [alAbrir, setAlAbrir] = useState(sugerido ? { anio: sugerido.anio, siguiente: sugerido.siguiente } : null)
+  // Cuándo se calculó la sugerencia con la que se abrió la ventana: no cambia
+  // aunque la página se ponga al día. Al guardar, la acción pregunta si una
+  // unidad nacida después tiene ese código o su correlativo.
+  const [sugeridoDesde, setSugeridoDesde] = useState(sugerido?.calculadoEn ?? null)
   // Si la acción dijo que el correlativo ya no está libre, el que sigue ahora.
   const [siguienteNuevo, setSiguienteNuevo] = useState<number | null>(null)
   // Mientras se escribe, el aviso de «no tiene la forma» se calla (a medio escribir nada la tiene).
@@ -935,12 +935,11 @@ export function CargarCodigoYOt({
   const [tipo, setTipo] = useState(tipoUnidad ?? '')
   const siguienteVigente = siguienteNuevo ?? sugerido?.siguiente
   const sugeridoVigente = sugerido?.codigo && siguienteNuevo ? sugerido.codigo.replace(/\/\d+$/, `/${siguienteNuevo}`) : (sugerido?.codigo ?? null)
-  const avisoForma = avisoDeLaFormaDelCodigo(codigo, {
-    anio: sugerido?.anio,
-    siguiente: siguienteVigente,
-    tipo,
-    escribiendo: escribiendoCodigo,
-  })
+  const contextoDelCodigo = { anio: sugerido?.anio, siguiente: siguienteVigente, tipo }
+  const avisoForma = avisoDeLaFormaDelCodigo(codigo, { ...contextoDelCodigo, escribiendo: escribiendoCodigo })
+  // El aviso que se calla mientras se escribe guarda su sitio: si naciera al salir
+  // del campo, «Guardar» bajaría bajo el puntero y el clic que sale del campo se perdería.
+  const avisoReservado = avisoDeLaFormaDelCodigo(codigo, contextoDelCodigo)
   const [fechaEntrega, setFechaEntrega] = useState('')
   const [datosLeidos, setDatosLeidos] = useState<DatosOrdenPdf | null>(null)
   const [enviando, iniciar] = useTransition()
@@ -959,8 +958,8 @@ export function CargarCodigoYOt({
   const campoUnidad = useRef<HTMLSelectElement>(null)
   const errorNumero = error && /^(Ya hay una OT|El número de la OT)/.test(error) ? error : null
   const errorCodigo = error && /^(Escribe el código interno|El código|PLANTA no es una unidad)/.test(error) ? error : null
-  // «…ya no está libre… El correlativo que sigue es /N.»: la línea del sugerido pasa a ese.
-  const yaNoLibre = errorCodigo ? /ya no está libre.*El correlativo que sigue es \/(\d+)\./.exec(errorCodigo) : null
+  // «…El correlativo que sigue es /N.»: la línea del sugerido pasa a ese.
+  const yaNoLibre = errorCodigo ? /El correlativo que sigue es \/(\d+)\./.exec(errorCodigo) : null
   if (yaNoLibre && Number(yaNoLibre[1]) !== siguienteNuevo) setSiguienteNuevo(Number(yaNoLibre[1]))
   /** Pone un código en el campo y deja el cursor ahí: el botón que lo pidió se va. */
   function ponerCodigo(nuevo: string) {
@@ -991,6 +990,9 @@ export function CargarCodigoYOt({
   function cerrar() {
     fuera.cerrar()
     setAbierto(false)
+    // La cargaron en otra pestaña mientras la ventana estaba abierta: al cerrarla,
+    // la tarjeta se pone al día (con la ventana abierta se habría desmontado).
+    if (error?.startsWith('Esta cotización ya tiene su OT')) refrescarSiEsDeLaPestana(router)
   }
 
   function abrir() {
@@ -1001,7 +1003,7 @@ export function CargarCodigoYOt({
     setAvisoLectura('')
     setNumeroOrden('')
     setCodigo(sugerido?.codigo ?? '')
-    setAlAbrir(sugerido ? { anio: sugerido.anio, siguiente: sugerido.siguiente } : null)
+    setSugeridoDesde(sugerido?.calculadoEn ?? null)
     setSiguienteNuevo(null)
     setTipo(tipoUnidad ?? '')
     setFechaEntrega('')
@@ -1299,12 +1301,7 @@ export function CargarCodigoYOt({
               />
             </Campo>
             {/* Lo que el sistema sugiere y la forma del código (pedido 9): a la vista, no en la «i». */}
-            {alAbrir && (
-              <>
-                <input type="hidden" name="anio_al_abrir" value={alAbrir.anio} />
-                <input type="hidden" name="siguiente_al_abrir" value={alAbrir.siguiente} />
-              </>
-            )}
+            {sugeridoDesde && <input type="hidden" name="sugerido_desde" value={sugeridoDesde} />}
             {(sugerido || sinSugerencia) && (
               <p
                 id={`eo-sugerido-${cotizacionId}`}
@@ -1370,8 +1367,8 @@ export function CargarCodigoYOt({
                 )}
               </p>
             )}
-            <p id={`eo-forma-${cotizacionId}`} role="status" className={avisoForma ? 'text-xs text-aviso' : 'sr-only'} data-forma-del-codigo>
-              {avisoForma ?? ''}
+            <p id={`eo-forma-${cotizacionId}`} role="status" className={avisoReservado ? 'text-xs text-aviso' : 'sr-only'} data-forma-del-codigo>
+              {avisoForma ?? (avisoReservado ? <span className="invisible" aria-hidden="true">{avisoReservado}</span> : '')}
             </p>
           </div>
           {varias && varias.otras && varias.otras.length > 0 && (

@@ -316,6 +316,8 @@ export type CodigoSugerido = {
   deDonde: 'ANTERIOR' | 'CATALOGO' | 'NINGUNO' | 'SU_OT_ANULADA'
   /** El código del que sale la sugerencia, o el de la OT anulada. */
   anterior: string | null
+  /** Cuándo la calculó la base: al guardar se pregunta qué unidad nació después. */
+  calculadoEn: string | null
 }
 
 /**
@@ -340,6 +342,7 @@ export async function codigosSugeridos(ids: string[]): Promise<Map<string, Codig
       siguiente: Number(f.siguiente),
       deDonde: (f.de_donde ?? 'NINGUNO') as CodigoSugerido['deDonde'],
       anterior: f.anterior,
+      calculadoEn: f.calculado_en,
     })
   }
   return mapa

@@ -86,11 +86,12 @@ end $$;
 -- 1. Quién la ejecuta ------------------------------------------------------------
 select test.afirmar(
   not has_function_privilege('anon', 'public.codigos_internos_sugeridos(uuid[])', 'execute')
-  and not has_function_privilege('anon', 'public.codigo_interno_tomado(text, uuid)', 'execute'),
+  and not has_function_privilege('anon', 'public.codigo_interno_tomado(text, uuid, timestamptz)', 'execute'),
   'anon no ejecuta codigos_internos_sugeridos ni codigo_interno_tomado');
 select test.afirmar(
-  (select prosecdef and proconfig::text like '%search_path=public%' from pg_proc where proname = 'codigos_internos_sugeridos'),
-  'codigos_internos_sugeridos es security definer con search_path fijo');
+  (select bool_and(prosecdef and proconfig::text like '%search_path=public%') and count(*) = 2
+     from pg_proc where proname in ('codigos_internos_sugeridos', 'codigo_interno_tomado')),
+  'codigos_internos_sugeridos y codigo_interno_tomado son security definer con search_path fijo');
 
 -- 2. Con historia: la última válida, con O4, el año y el correlativo que sigue -----
 select set_config('prueba.r', pg_temp.sugerencia('oficina', 'cot_hist')::text, true);
@@ -130,14 +131,16 @@ select test.afirmar(
   'una carrocería sin siglas ni código anterior no sugiere nada: ' || current_setting('prueba.r'));
 
 -- 4b. Al guardar: si el código nuevo ya no está libre (codigo_interno_tomado) -----
-create function pg_temp.tomado(p_codigo text, p_cot text) returns jsonb language plpgsql as $$
+-- Las unidades del armazón nacieron hace 1 a 6 días: «desde hace 10 días» las ve
+-- nacer con la ventana abierta; «desde hace una hora», no.
+create function pg_temp.tomado(p_codigo text, p_cot text, p_desde interval default interval '10 days') returns jsonb language plpgsql as $$
 declare
   v jsonb;
   v_cot constant uuid := pg_temp.id(p_cot);
 begin
   perform test.como_usuario(current_setting('prueba.oficina')::uuid);
   set local role authenticated;
-  select to_jsonb(t) into v from public.codigo_interno_tomado(p_codigo, v_cot) t;
+  select to_jsonb(t) into v from public.codigo_interno_tomado(p_codigo, v_cot, now() - p_desde) t;
   reset role;
   return v;
 end $$;
@@ -155,6 +158,11 @@ select set_config('prueba.r', coalesce(pg_temp.tomado(
 select test.afirmar(
   current_setting('prueba.r')::jsonb ->> 'tomado_por' like 'QAX_SR_O4_8_%',
   'el mismo correlativo del año con otra carrocería tampoco está libre: ' || current_setting('prueba.r'));
+-- El mismo código, pero de una unidad que ya estaba al abrir la ventana: es el
+-- código viejo del cliente, se le suma como siempre.
+select test.afirmar(
+  pg_temp.tomado('QAX_SR_04_7_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 2), 'cot_hist', interval '1 hour') is null,
+  'una unidad que ya estaba al abrir la ventana no cuenta como tomada');
 -- El que sigue: libre.
 select test.afirmar(
   pg_temp.tomado('QAX_SR_O4_7_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 5), 'cot_hist') is null,
@@ -163,8 +171,19 @@ select test.afirmar(
 select set_config('prueba.r', coalesce(pg_temp.tomado(
   'QAX_SR_O4_8_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 1), 'cot_a')::text, 'null'), true);
 select test.afirmar(
-  (current_setting('prueba.r')::jsonb ->> 'de_esta_cotizacion')::boolean,
-  'si lo tiene la OT de esta misma cotización, lo dice: ' || current_setting('prueba.r'));
+  (current_setting('prueba.r')::jsonb ->> 'de_esta_cotizacion')::boolean
+  and not (current_setting('prueba.r')::jsonb ->> 'le_quedan_unidades')::boolean,
+  'si lo tiene la OT de esta misma cotización, lo dice, y que no le quedan unidades: ' || current_setting('prueba.r'));
+-- La misma cotización, de dos unidades: le queda una, y la ventana lo dice distinto.
+set local session_replication_role = replica;
+update public.cotizaciones_pdf set cantidad_unidades = 2 where id = pg_temp.id('cot_a');
+set local session_replication_role = origin;
+select set_config('prueba.r', coalesce(pg_temp.tomado(
+  'QAX_SR_O4_8_' || current_setting('prueba.anio') || '/' || (current_setting('prueba.max_previo')::int + 1), 'cot_a')::text, 'null'), true);
+select test.afirmar(
+  (current_setting('prueba.r')::jsonb ->> 'de_esta_cotizacion')::boolean
+  and (current_setting('prueba.r')::jsonb ->> 'le_quedan_unidades')::boolean,
+  'con dos unidades y una OT, le queda una unidad: ' || current_setting('prueba.r'));
 
 -- 5. Diseño, sin ordenes.crear, no la recibe ---------------------------------------
 select set_config('prueba.cot_hist', pg_temp.id('cot_hist')::text, true);
@@ -174,7 +193,7 @@ select test.debe_fallar(
   format('select * from public.codigos_internos_sugeridos(array[%L]::uuid[])', current_setting('prueba.cot_hist')),
   'Diseño no recibe el código sugerido', 'No tienes permiso');
 select test.debe_fallar(
-  format('select * from public.codigo_interno_tomado(%L, %L)', 'X', current_setting('prueba.cot_hist')),
+  format('select * from public.codigo_interno_tomado(%L, %L, now())', 'X', current_setting('prueba.cot_hist')),
   'Diseño no pregunta si un código está tomado', 'No tienes permiso');
 reset role;
 

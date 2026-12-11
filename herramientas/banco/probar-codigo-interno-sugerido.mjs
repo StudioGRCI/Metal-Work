@@ -18,8 +18,9 @@
  *      pestaña): «Guardar» se rechaza junto al campo con el correlativo que
  *      sigue, también la segunda vez sin tocar nada; la línea pasa al sugerido
  *      de ahora y «Volver al sugerido» lo pone, con el cursor en el campo. Si
- *      ese correlativo lo toma otra carrocería, también se rechaza. No entra
- *      ninguna OT ni queda el PDF suelto.
+ *      ese correlativo lo toma otra carrocería, también se rechaza, y el mismo
+ *      código escrito con guion también. No entra ninguna OT ni queda el PDF
+ *      suelto.
  *   6. En el teléfono (390) nada se sale de costado; capturas en 390 y 1440.
  *
  * No carga ninguna OT. Deja las dos cotizaciones como estaban, quita la unidad
@@ -107,6 +108,11 @@ async function dejarComoEstaban() {
   await base.query('begin')
   await base.query('set local session_replication_role = replica')
   await consulta('delete from public.unidades where id = any($1::uuid[])', [[unidadDeOtraPestana, unidadDeOtraCarroceria]])
+  // Lo que la aprobación de esta corrida dejó en la auditoría.
+  await consulta(`delete from public.audit_log where creado_en >= $1::timestamptz and tabla = 'cotizaciones_pdf' and registro_id = any($2::uuid[])`, [
+    inicio,
+    porRevisar.map((c) => c.id),
+  ])
   // Los avisos que dejó la aprobación de esta corrida.
   await consulta(`delete from public.notificaciones where creado_en >= $1::timestamptz and origen_id = any($2::uuid[])`, [
     inicio,
@@ -289,6 +295,18 @@ try {
   await guardar.click()
   textoRechazo = await rechazoCon(`lo tiene ${deOtraCarroceria}`)
   comprobar(textoRechazo.includes(`/${deLaPrimera.siguiente + 2}`), `el mismo correlativo con otra carrocería también se rechaza: ${textoRechazo}`)
+  // El mismo código tomado, escrito con guion en vez de barra.
+  const conGuionTomado = deLaPrimera.sugerido.replace('/', '-')
+  await campo.fill(conGuionTomado)
+  // Sale del campo con el mismo clic: el aviso de la forma no corre el botón.
+  const antesDelClic = await guardar.boundingBox()
+  await campo.blur()
+  const despuesDelClic = await guardar.boundingBox()
+  comprobar(antesDelClic.y === despuesDelClic.y, `«Guardar» no se mueve al salir del campo (${antesDelClic.y} → ${despuesDelClic.y})`)
+  await campo.focus()
+  await guardar.click()
+  textoRechazo = await rechazoCon(`El código ${conGuionTomado} ya no está libre`)
+  comprobar(textoRechazo.includes(`lo tiene ${deLaPrimera.sugerido}`), `con guion también se rechaza: ${textoRechazo}`)
   const otDespues = Number((await consulta('select count(*) from public.ordenes_trabajo'))[0].count)
   comprobar(otDespues === otAntes, `no entró ninguna OT (${otAntes} → ${otDespues})`)
   await pagina.waitForTimeout(1500)

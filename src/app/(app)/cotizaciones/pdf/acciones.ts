@@ -399,29 +399,20 @@ export async function cargarCodigoYOt(
 
   const supabase = await createClient()
 
-  // Un código nuevo que otra unidad tomó mientras la ventana estaba abierta
-  // (pedido 9; auditoría del 2026-12-11). La ventana dice el año y el
-  // correlativo que seguía al abrirla: lo de ese año con ese correlativo o uno
-  // mayor es un código nuevo, no el de una unidad que el cliente ya tiene. Si
-  // otra unidad lo tiene —el mismo código, o el mismo correlativo con otra
-  // carrocería—, no se carga: con el mismo cliente, la base sumaba la OT a la
-  // unidad de otro vehículo. Lo de antes de ese correlativo sigue como siempre:
-  // la base lo suma a la unidad del cliente que ya lo tiene.
+  // Un código que otra unidad tomó mientras la ventana estaba abierta (pedido 9;
+  // auditorías del 2026-12-11). La ventana dice cuándo se calculó la sugerencia
+  // con la que se abrió; si una unidad nacida después tiene este código
+  // (comparado sin separadores, como lo compara la carga) o su correlativo del
+  // año, no se carga: con el mismo cliente, la base sumaba la OT a la unidad de
+  // otro vehículo. Un código viejo del cliente se le suma como siempre.
+  const sugeridoDesde = datos.get('sugerido_desde')
   const codigoEscrito = v.codigo_interno.trim().toUpperCase()
-  const anioAlAbrir = datos.get('anio_al_abrir')
-  const siguienteAlAbrir = Number(datos.get('siguiente_al_abrir'))
-  const partes = /_([0-9]{2})[/_]([0-9]{1,6})$/.exec(codigoEscrito)
-  if (
-    typeof anioAlAbrir === 'string' &&
-    Number.isInteger(siguienteAlAbrir) &&
-    partes &&
-    partes[1] === anioAlAbrir &&
-    Number(partes[2]) >= siguienteAlAbrir
-  ) {
+  if (typeof sugeridoDesde === 'string' && sugeridoDesde && !Number.isNaN(Date.parse(sugeridoDesde))) {
     const NO_SE_COMPROBO = 'No se pudo comprobar que el código sigue libre: vuelve a guardar.'
     const { data: tomado, error: errorTomado } = await supabase.rpc('codigo_interno_tomado', {
       p_codigo: codigoEscrito,
       p_cotizacion: v.cotizacion_id,
+      p_desde: sugeridoDesde,
     })
     if (errorTomado) return { ok: false, error: NO_SE_COMPROBO }
     const fila = tomado?.[0]
@@ -436,17 +427,25 @@ export async function cargarCodigoYOt(
         .maybeSingle()
       if (errorYaEntro) return { ok: false, error: NO_SE_COMPROBO }
       if (!yaEntro) {
-        if (fila.de_esta_cotizacion) {
+        if (fila.de_esta_cotizacion && !fila.le_quedan_unidades) {
           return {
             ok: false,
             error: `Esta cotización ya tiene su OT con el código ${fila.tomado_por}: la cargaron mientras la ventana estaba abierta. Cierra la ventana.`,
           }
         }
-        // Sin revalidar: la ventana sigue abierta con lo escrito, y dice el que sigue.
+        if (fila.de_esta_cotizacion) {
+          // Le quedan unidades: la tarjeta sigue montada, así que se pone al día
+          // con la ventana abierta y el selector deja de ofrecer la ya cargada.
+          revalidatePath('/cotizaciones/pdf')
+          return {
+            ok: false,
+            error: `El código ${fila.tomado_por} ya es de otra unidad de esta cotización: la cargaron mientras la ventana estaba abierta. El correlativo que sigue es /${fila.siguiente}.`,
+          }
+        }
         const otroCodigo = fila.tomado_por.toUpperCase() === codigoEscrito ? '' : ` (lo tiene ${fila.tomado_por})`
         return {
           ok: false,
-          error: `El código ${codigoEscrito} ya no está libre${otroCodigo}: otra unidad lo tomó mientras la ventana estaba abierta. El correlativo que sigue es /${fila.siguiente}.`,
+          error: `El código ${codigoEscrito} ya no está libre${otroCodigo}: otra unidad lo tomó mientras la ventana estaba abierta. El correlativo que sigue es /${fila.siguiente}. Si es el mismo vehículo, recarga la página y vuelve a abrir la ventana.`,
         }
       }
     }

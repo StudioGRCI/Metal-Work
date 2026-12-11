@@ -17427,10 +17427,12 @@ export type Database = {
         Args: {
           p_codigo: string
           p_cotizacion: string
+          p_desde: string
         }
         Returns: {
           tomado_por: string | null
           de_esta_cotizacion: boolean | null
+          le_quedan_unidades: boolean | null
           siguiente: number | null
         }[]
       }
@@ -17446,6 +17448,7 @@ export type Database = {
           siguiente: number | null
           de_donde: string | null
           anterior: string | null
+          calculado_en: string | null
         }[]
       }
       codigos_pausados_de_mi_area: {

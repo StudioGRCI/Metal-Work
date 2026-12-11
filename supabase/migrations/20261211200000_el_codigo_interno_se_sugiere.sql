@@ -38,7 +38,7 @@
 
 drop function if exists public.codigos_internos_sugeridos(uuid[]);
 create function public.codigos_internos_sugeridos(p_cotizaciones uuid[])
-returns table (cotizacion uuid, sugerido text, inicio text, anio text, siguiente integer, de_donde text, anterior text)
+returns table (cotizacion uuid, sugerido text, inicio text, anio text, siguiente integer, de_donde text, anterior text, calculado_en timestamptz)
 language plpgsql stable security definer set search_path to 'public' as $$
 declare
   v_anio text := to_char(now() at time zone 'America/Lima', 'YY');
@@ -112,64 +112,73 @@ begin
       left join public.tipos_carroceria tc on tc.id = p.tipo_carroceria_id
   )
   select pt.id, case when pt.base is not null then pt.base || '_' || v_anio || '/' || v_siguiente end,
-         pt.inicio, v_anio, v_siguiente, pt.de_donde, pt.anterior
+         pt.inicio, v_anio, v_siguiente, pt.de_donde, pt.anterior, clock_timestamp()
     from partes pt;
 end $$;
 
 comment on function public.codigos_internos_sugeridos(uuid[]) is
-  'El código interno que se sugiere al cargar la OT de cada cotización: las partes del último código de esa carrocería (en `anterior`), el año de hoy y el correlativo que sigue. La cotización cuya OT se anuló no recibe uno nuevo: `anterior` dice el que tenía (SU_OT_ANULADA). Solo con ordenes.crear (migración 20261211200000).';
+  'El código interno que se sugiere al cargar la OT de cada cotización: las partes del último código de esa carrocería (en `anterior`), el año de hoy y el correlativo que sigue, y cuándo se calculó (`calculado_en`, para preguntar al guardar qué unidad nació después). La cotización cuya OT se anuló no recibe uno nuevo: `anterior` dice el que tenía (SU_OT_ANULADA). Solo con ordenes.crear (migración 20261211200000).';
 
 revoke all on function public.codigos_internos_sugeridos(uuid[]) from public, anon;
 grant execute on function public.codigos_internos_sugeridos(uuid[]) to authenticated;
 
 -- Al guardar, si el código ya no está libre --------------------------------------
--- La ventana dice el correlativo que seguía al abrirla. Si lo que se guarda es
--- de ese año y con ese correlativo o uno mayor —un código nuevo, no el de una
--- unidad que el cliente ya tiene—, la acción pregunta aquí si otra unidad lo
--- tomó mientras la ventana estaba abierta: el mismo código (con el mismo
--- cliente la carga sumaba la OT a la unidad de otro vehículo) o el mismo
--- correlativo del año con otra carrocería. Contesta quién lo tiene, si es de
--- esta misma cotización (la cargaron en otra pestaña) y el correlativo que
--- sigue ahora. Auditoría del 2026-12-11.
+-- La ventana dice cuándo se calculó la sugerencia con la que se abrió. Si una
+-- unidad nacida después tiene el código que se guarda (comparado sin
+-- separadores, como lo compara la carga) o el mismo correlativo del año con
+-- otra carrocería, otra pestaña o cuenta lo tomó mientras la ventana estaba
+-- abierta: la acción no carga (con el mismo cliente, la carga sumaba la OT a la
+-- unidad de otro vehículo). Las unidades de antes no cuentan: un código viejo
+-- del cliente se le suma como siempre. Contesta quién lo tiene, si es de esta
+-- misma cotización, si a la cotización le quedan unidades sin OT y el
+-- correlativo que sigue ahora. Auditorías del 2026-12-11.
 -- Entre esta pregunta y la carga quedan segundos sin candado: dos envíos en el
 -- mismo instante no los ve.
 drop function if exists public.codigo_interno_tomado(text, uuid);
-create function public.codigo_interno_tomado(p_codigo text, p_cotizacion uuid)
-returns table (tomado_por text, de_esta_cotizacion boolean, siguiente integer)
+drop function if exists public.codigo_interno_tomado(text, uuid, timestamptz);
+create function public.codigo_interno_tomado(p_codigo text, p_cotizacion uuid, p_desde timestamptz)
+returns table (tomado_por text, de_esta_cotizacion boolean, le_quedan_unidades boolean, siguiente integer)
 language plpgsql stable security definer set search_path to 'public' as $$
 declare
   c_forma constant text := '^([A-Z]{2,4})_(CM|SR)(?:_([NO0])([1-4]))?_0*([0-9]{1,2})_([0-9]{2})[/_]([0-9]{1,6})$';
   v_codigo text := upper(btrim(coalesce(p_codigo, '')));
   v_clave text := upper(regexp_replace(v_codigo, '[^A-Za-z0-9]', '', 'g'));
-  m text[] := regexp_match(v_codigo, c_forma);
+  -- El año y el correlativo de lo escrito, con cualquier separador.
+  m text[] := regexp_match(v_codigo, '[^A-Z0-9]([0-9]{2})[^A-Z0-9]+([0-9]{1,6})[^A-Z0-9]*$');
   v_anio text := to_char(now() at time zone 'America/Lima', 'YY');
 begin
   if not (public.es_admin() or public.tiene_permiso('ordenes.crear')) then
     raise exception 'No tienes permiso para cargar el código y la OT de una cotización.' using errcode = '42501';
+  end if;
+  if p_desde is null or v_clave = '' then
+    return;
   end if;
 
   return query
   with tomada as (
     select u.id, u.codigo_interno
       from public.unidades u
-     where v_clave <> ''
+     where u.creado_en > p_desde
        and (upper(regexp_replace(coalesce(u.codigo_interno, ''), '[^A-Za-z0-9]', '', 'g')) = v_clave
             or (m is not null
-                and (regexp_match(u.codigo_interno, c_forma))[6] = m[6]
-                and (regexp_match(u.codigo_interno, c_forma))[7]::integer = m[7]::integer))
+                and (regexp_match(u.codigo_interno, c_forma))[6] = m[1]
+                and (regexp_match(u.codigo_interno, c_forma))[7]::integer = m[2]::integer))
      order by u.creado_en desc
      limit 1
   )
   select t.codigo_interno,
          exists (select 1 from public.ordenes_trabajo o
                   where o.unidad_id = t.id and o.cotizacion_pdf_id = p_cotizacion and o.estado <> 'ANULADA'),
+         (select coalesce(c.cantidad_unidades, 1) > (select count(*) from public.ordenes_trabajo o
+                                                       where o.cotizacion_pdf_id = c.id and o.estado <> 'ANULADA')
+            from public.cotizaciones_pdf c where c.id = p_cotizacion),
          (select coalesce(max((regexp_match(u.codigo_interno, c_forma))[7]::integer), 0) + 1
             from public.unidades u
            where u.codigo_interno ~ c_forma and (regexp_match(u.codigo_interno, c_forma))[6] = v_anio)
     from tomada t;
 end $$;
 
-comment on function public.codigo_interno_tomado(text, uuid) is
-  'Si otra unidad ya tiene el código (o su correlativo del año) que se va a guardar como nuevo, cuál; si es de esta cotización; y el correlativo que sigue. La usa cargarCodigoYOt con el código sugerido. Solo con ordenes.crear (migración 20261211200000).';
-revoke all on function public.codigo_interno_tomado(text, uuid) from public, anon;
-grant execute on function public.codigo_interno_tomado(text, uuid) to authenticated;
+comment on function public.codigo_interno_tomado(text, uuid, timestamptz) is
+  'Si una unidad nacida después de p_desde ya tiene el código que se va a guardar (sin separadores) o su correlativo del año, cuál; si es de esta cotización y si le quedan unidades; y el correlativo que sigue. La usa cargarCodigoYOt. Solo con ordenes.crear (migración 20261211200000).';
+revoke all on function public.codigo_interno_tomado(text, uuid, timestamptz) from public, anon;
+grant execute on function public.codigo_interno_tomado(text, uuid, timestamptz) to authenticated;
