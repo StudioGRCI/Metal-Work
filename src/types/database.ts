@@ -14039,6 +14039,7 @@ export type Database = {
           creado_en: string
           actualizado_en: string
           creado_por: string | null
+          codigo_desde: string | null
           codigo_interno: string | null
           numero_fmi: string | null
         }
@@ -14061,6 +14062,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           creado_por?: string | null
+          codigo_desde?: string | null
           codigo_interno?: string | null
           numero_fmi?: string | null
         }
@@ -14083,6 +14085,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           creado_por?: string | null
+          codigo_desde?: string | null
           codigo_interno?: string | null
           numero_fmi?: string | null
         }
@@ -17430,6 +17433,34 @@ export type Database = {
           por_pagar: number | null
           por_pagar_pen: number | null
           por_pagar_usd: number | null
+        }[]
+      }
+      codigo_interno_tomado: {
+        Args: {
+          p_codigo: string
+          p_cotizacion: string
+          p_desde: string
+        }
+        Returns: {
+          tomado_por: string | null
+          de_esta_cotizacion: boolean | null
+          le_quedan_unidades: boolean | null
+          siguiente: number | null
+        }[]
+      }
+      codigos_internos_sugeridos: {
+        Args: {
+          p_cotizaciones: string[] | null
+        }
+        Returns: {
+          cotizacion: string | null
+          sugerido: string | null
+          inicio: string | null
+          anio: string | null
+          siguiente: number | null
+          de_donde: string | null
+          anterior: string | null
+          calculado_en: string | null
         }[]
       }
       codigos_pausados_de_mi_area: {
