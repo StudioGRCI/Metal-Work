@@ -7,7 +7,8 @@
 --     Comercial; la Supervisión de área, Diseño y Ventas no la ven, ni la fila ni el archivo;
 --   * Diseño no la quita; Administración sí;
 --   * el PDF de la orden sigue como antes: Administración lo sube;
---   * la OT anulada no recibe otra OC, ni se le quita la que tiene.
+--   * la OT anulada no recibe otra OC, ni se le quita la que tiene;
+--   * Contabilidad lee el cliente de la OT, sin corregirlo (20261211100000).
 -- Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -200,6 +201,27 @@ begin
   reset role;
   select count(*) into v from public.ot_adjuntos where tipo = 'OC_CLIENTE' and orden_id = current_setting('prueba.ot_anulada')::uuid;
   perform test.afirmar(v = 1, 'la OC de la OT anulada sigue ahí');
+end $$;
+
+-- 9. Contabilidad ve de quién es la venta (migración 20261211100000): lee el
+--    cliente de la OT, en consulta; no lo corrige.
+do $$
+declare v text; n int;
+begin
+  perform test.como_usuario(current_setting('prueba.conta')::uuid);
+  set local role authenticated;
+  select cliente into v from public.ot_resumen where id = current_setting('prueba.ot')::uuid;
+  perform test.afirmar(v = 'QA CLIENTE DE LA OC 559 S.A.C.', format('Contabilidad ve el cliente de la OT (%s)', coalesce(v, 'nada')));
+  update public.clientes set razon_social = 'OTRO' where id = current_setting('prueba.cliente')::uuid;
+  get diagnostics n = row_count;
+  perform test.afirmar(n = 0, 'Contabilidad no corrige el cliente');
+  reset role;
+  -- Tesorería, que no tiene clientes.ver, lo sigue viendo reservado.
+  perform test.como_usuario(current_setting('prueba.teso')::uuid);
+  set local role authenticated;
+  select cliente into v from public.ot_resumen where id = current_setting('prueba.ot')::uuid;
+  perform test.afirmar(v is null, 'Tesorería sigue sin leer el cliente');
+  reset role;
 end $$;
 
 rollback;

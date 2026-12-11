@@ -77,7 +77,7 @@ function pdfConTexto(texto) {
 
 // La OT de una cotización aprobada, sin OC del cliente todavía.
 const [ot] = await consulta(
-  `select o.id, o.numero, c.numero as cotizacion, c.monto_venta from public.ordenes_trabajo o
+  `select o.id, o.numero, c.numero as cotizacion, c.monto_venta, (select razon_social from public.clientes where id = o.cliente_id) as cliente from public.ordenes_trabajo o
      join public.cotizaciones_pdf c on c.id = o.cotizacion_pdf_id
     where o.estado not in ('ANULADA', 'ENTREGADA', 'FACTURADA') and c.estado = 'APROBADA' and c.monto_venta is not null
       and not exists (select 1 from public.ot_adjuntos a where a.orden_id = o.id and a.tipo = 'OC_CLIENTE')
@@ -326,7 +326,7 @@ try {
     const tipos = await pagina.locator('[data-documento-del-visor]').evaluateAll((b) => b.map((x) => x.getAttribute('data-documento-del-visor')))
     comprobar(tipos.includes('oc') && tipos.includes('cotizacion'), `${correo}: «Documentos» trae la OC y la cotización`)
     if (correo.startsWith('contabilidad')) {
-      // Contabilidad no lee clientes ni unidades: el reporte lo dice reservado, y el código sale del avance.
+      // Contabilidad lee los clientes desde la 20261211100000 (decisión del 2026-12-11): el reporte trae el cliente, la unidad y el código.
       const f = await pedirArchivo(pagina, `/ordenes/reporte?formato=excel&periodo=anio&fecha=${anio}-06-01`, 'reporte-contabilidad.xlsx')
       const l = new ExcelJS.Workbook()
       await l.xlsx.readFile(f.ruta)
@@ -335,7 +335,7 @@ try {
       let fila = null
       for (let n = 8; n <= h.rowCount; n++) if (String(h.getRow(n).getCell(1).value) === ot.numero) fila = h.getRow(n).values.slice(1)
       const [cli, uni, cod] = ['Cliente', 'Unidad', 'Código interno'].map((t) => String(fila?.[cab.indexOf(t)] ?? ''))
-      comprobar(cli === 'Reservado' && uni === 'Reservado' && /_/.test(cod), `${correo}: el reporte dice cliente «${cli}», unidad «${uni}» y código «${cod}»`)
+      comprobar(cli === String(ot.cliente).toUpperCase() && uni !== 'Reservado' && uni !== '' && /_/.test(cod), `${correo}: el reporte dice cliente «${cli}», unidad «${uni}» y código «${cod}»`)
     }
     await pagina.context().close()
   }
