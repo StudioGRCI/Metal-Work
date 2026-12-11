@@ -58,14 +58,14 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
     // leer, el stock se muestra igual, sin él, y queda en el registro.
     prestamosAbiertos().catch((e: unknown) => {
       console.error('[stock] No se pudo leer lo prestado entre códigos:', e)
-      return new Map<string, { codigo_dueno: string; codigo_destino: string; cantidad: number }[]>()
+      return null
     }),
   ])
   const todos: MaterialClasificado[] = enStock.map((m) => {
     const c = clasificacion.get(m.material_id)
     return {
       ...m, familiaId: c?.familiaId ?? null, subfamiliaId: c?.subfamiliaId ?? null, subfamilia: c?.subfamilia ?? null,
-      prestado: prestado.get(m.material_id) ?? [],
+      prestado: prestado?.get(m.material_id) ?? [],
     }
   })
   // Lo que busca: el nombre, el código del material, la familia y la
@@ -210,6 +210,11 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
 
       {/* 20 px entre los filtros y lo que muestran, como entre bloques (la escala de la skill diseno). */}
       <div className="space-y-5">
+      {prestado === null && (
+        <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso" data-sin-prestado>
+          No se pudo leer lo prestado entre códigos: lo separado de cada código no dice lo que le deben. Vuelve a cargar la pantalla.
+        </p>
+      )}
       <div className="space-y-3">
         <BuscadorSimple ruta="/almacen/stock" etiqueta="Buscar en el stock" marcador="Material, familia, código interno o RQ" />
         {atajos.length > 0 && (

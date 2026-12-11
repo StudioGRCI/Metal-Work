@@ -230,16 +230,41 @@ reset role;
 -- Mientras repone, el RQ no se corrige: ni su código, ni la cantidad, ni otra línea.
 select test.debe_fallar($$update public.requerimientos set codigo_interno = 'CHK563-B' where id = current_setting('prueba.rqr')::uuid$$,
   'El RQ de reposición no cambia de código', 'no se corrige');
-select test.debe_fallar($$update public.requerimiento_lineas set cantidad = 4 where requerimiento_id = current_setting('prueba.rqr')::uuid$$,
+-- Las líneas se miran al final de la transacción: aquí se adelanta.
+select test.debe_fallar($$select set_config('metalwork.corrigiendo', 'requerimiento', true);
+                          update public.requerimiento_lineas set cantidad = 4 where requerimiento_id = current_setting('prueba.rqr')::uuid;
+                          set constraints all immediate$$,
   'El RQ de reposición no cambia la cantidad', 'no se corrige');
-select test.debe_fallar($$insert into public.requerimiento_lineas (requerimiento_id, item, material_id, cantidad)
-                          values (current_setting('prueba.rqr')::uuid, 2, current_setting('prueba.far')::uuid, 1)$$,
+select test.debe_fallar($$select set_config('metalwork.corrigiendo', 'requerimiento', true);
+                          insert into public.requerimiento_lineas (requerimiento_id, item, descripcion, cantidad, unidad_medida_id, categoria_id, material_id, material_nuevo)
+                          select requerimiento_id, 2, 'Faro', 1, unidad_medida_id, categoria_id, current_setting('prueba.far')::uuid, false
+                            from public.requerimiento_lineas where requerimiento_id = current_setting('prueba.rqr')::uuid;
+                          set constraints all immediate$$,
   'Al RQ de reposición no se le suma otra línea', 'no se corrige');
+set constraints all deferred;
+-- La devolución al proveedor sin reposición parte la línea en dos (2 + 1 que se
+-- compra otra vez, `recomprar_lo_devuelto`): el RQ sigue pidiendo lo mismo, y pasa.
+do $$
+begin
+  perform set_config('metalwork.corrigiendo', 'requerimiento', true);
+  update public.requerimiento_lineas set cantidad = 2 where requerimiento_id = current_setting('prueba.rqr')::uuid and item = 1;
+  insert into public.requerimiento_lineas (requerimiento_id, item, descripcion, cantidad, unidad_medida_id, categoria_id, material_id,
+                                           material_nuevo, cantidad_en_stock, stock_revisado_en, stock_revisado_por, recompra_de, recompra_por)
+  -- (la devolución que la origina: aquí, un movimiento cualquiera de la prueba)
+  select requerimiento_id, 2, descripcion, 1, unidad_medida_id, categoria_id, material_id, false, 0, now(),
+         current_setting('prueba.almacenero')::uuid, id, current_setting('prueba.sal1')::uuid
+    from public.requerimiento_lineas where requerimiento_id = current_setting('prueba.rqr')::uuid and item = 1;
+  perform set_config('metalwork.corrigiendo', '', true);
+end $$;
+set constraints all immediate;
+set constraints all deferred;
+select test.afirmar((select count(*) = 2 and sum(cantidad) = 3 from public.requerimiento_lineas where requerimiento_id = current_setting('prueba.rqr')::uuid),
+  'La línea partida por la devolución al proveedor sigue pidiendo los 3 discos');
 
 -- ============================================ 6. Llega la reposición: el préstamo se cierra
 select pg_temp.como('almacenero');
 set local role authenticated;
-select public.rq_revisar_stock(current_setting('prueba.rqr')::uuid, '[{"item": 1, "en_stock": 0}]', null);
+select public.rq_revisar_stock(current_setting('prueba.rqr')::uuid, '[{"item": 1, "en_stock": 0}, {"item": 2, "en_stock": 0}]', null);
 reset role;
 select pg_temp.como('almacenero');
 -- Llegan 3 discos (como dueño de la tabla, igual que el ingreso de arriba).
@@ -335,17 +360,29 @@ select public.registrar_prestamo_entre_codigos(current_setting('prueba.sal3')::u
   null, 'CHK563-E', 'Salida urgente para CHK563-E', 'Soldador MTZ', pg_temp.foto('sal3'), null,
   '[{"codigo": "CHK563-A", "cantidad": 2}]', 'CHK563-E se queda sin discos a media soldadura');
 reset role;
-select pg_temp.como('requerimientos');
-set local role authenticated;
-select public.registrar_rq_de_reposicion((select id from public.prestamos_entre_codigos where movimiento_id = current_setting('prueba.sal3')::uuid),
-  current_setting('prueba.rqr3')::uuid, current_setting('prueba.area_mtz')::uuid, 'Reposición de lo prestado a CHK563-E', null);
-reset role;
 -- CHK563-A se entregó con faltante antes de que llegara la reposición (listo,
 -- ya no se anula; la entrega con faltante se siembra aquí sin sus disparadores).
 set local session_replication_role = replica;
 update public.requerimientos set estado = 'ENTREGADO', entregado_en = now(), entregado_por = current_setting('prueba.almacenero')::uuid
  where id = current_setting('prueba.rqa')::uuid;
 set local session_replication_role = origin;
+-- Con el RQ de CHK563-A cerrado, nadie espera lo prestado: Almacén lo puede anular.
+savepoint antes_de_anular;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select public.anular_prestamo_entre_codigos((select id from public.prestamos_entre_codigos where movimiento_id = current_setting('prueba.sal3')::uuid),
+  'El RQ de CHK563-A ya se cerró: nadie espera lo prestado');
+select test.afirmar((select estado = 'ANULADO' from public.prestamos_entre_codigos where movimiento_id = current_setting('prueba.sal3')::uuid),
+  'Con el RQ del dueño cerrado, el préstamo se anula aunque la salida se usó');
+reset role;
+rollback to savepoint antes_de_anular;
+-- O Requerimientos registra la reposición igual.
+select pg_temp.como('requerimientos');
+set local role authenticated;
+select public.registrar_rq_de_reposicion((select id from public.prestamos_entre_codigos where movimiento_id = current_setting('prueba.sal3')::uuid),
+  current_setting('prueba.rqr3')::uuid, current_setting('prueba.area_mtz')::uuid, 'Reposición de lo prestado a CHK563-E', null);
+reset role;
+
 select pg_temp.como('almacenero');
 set local role authenticated;
 select public.rq_revisar_stock(current_setting('prueba.rqr3')::uuid, '[{"item": 1, "en_stock": 2}]', null);

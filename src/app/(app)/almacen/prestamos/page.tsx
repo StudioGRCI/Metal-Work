@@ -26,6 +26,17 @@ const VISTAS: { valor: string; titulo: string; estado: EstadoPrestamo; descripci
 ]
 
 const DIA = 86_400_000
+/** Lo prestado sigue abierto hasta que se repone: también con su RQ en camino. */
+const abierto = (p: Prestamo) => p.estado === 'PENDIENTE' || p.estado === 'REPOSICION_PEDIDA'
+const enLista = (cosas: string[]) => (cosas.length < 2 ? cosas.join('') : `${cosas.slice(0, -1).join(', ')} o ${cosas[cosas.length - 1]}`)
+/** La dirección de una pestaña, con lo buscado. */
+function conBusqueda(vista: string | null, termino: string) {
+  const q = new URLSearchParams()
+  if (vista) q.set('vista', vista)
+  if (termino) q.set('q', termino)
+  const texto = q.toString()
+  return texto ? `?${texto}` : ''
+}
 /** Días desde que se prestó, contados en el servidor al pintar. */
 function diasDesde(cuando: string, ahora: number) {
   return Math.max(Math.floor((ahora - new Date(cuando).getTime()) / DIA), 0)
@@ -97,7 +108,7 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
           vistas={VISTAS.map((v) => ({
             clave: v.valor,
             titulo: v.titulo,
-            href: v.valor === 'por-reponer' ? '/almacen/prestamos' : `/almacen/prestamos?vista=${v.valor}`,
+            href: `/almacen/prestamos${conBusqueda(v.valor === 'por-reponer' ? null : v.valor, termino)}`,
             activa: vista.valor === v.valor,
             descripcion: v.descripcion,
             cuenta: cuentas[v.estado],
@@ -113,7 +124,8 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
                 <TH className="text-right">Cantidad</TH>
                 <TH>De → para</TH>
                 <TH className="hidden xl:table-cell">Prestado</TH>
-                <TH>{vista.estado === 'ANULADO' ? 'Anulado' : 'RQ de reposición'}</TH>
+                {/* En «Por reponer» ninguno tiene RQ todavía: la columna diría lo mismo en cada fila. */}
+                {vista.estado !== 'PENDIENTE' && <TH>{vista.estado === 'ANULADO' ? 'Anulado' : 'RQ de reposición'}</TH>}
                 {conBotones && (
                   <TH className={repone ? 'md:w-72' : 'md:w-28'}>
                     <span className="sr-only">Acciones</span>
@@ -124,7 +136,10 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
             <tbody>
               {mostrados.length === 0 ? (
                 palabras.length > 0 && deLaVista.length > 0 ? (
-                  <SinDatos titulo="Ningún préstamo coincide" descripcion={`Nada en «${vista.titulo}» coincide con «${termino}».`} />
+                  <SinDatos
+                    titulo="Ningún préstamo coincide"
+                    descripcion={`Nada en «${vista.titulo}» coincide con «${termino}». Mira en ${enLista(VISTAS.filter((v) => v.valor !== vista.valor).map((v) => `«${v.titulo}»`))}, o borra la búsqueda.`}
+                  />
                 ) : (
                   <SinDatos titulo={vacio.titulo} descripcion={vacio.descripcion} />
                 )
@@ -174,9 +189,9 @@ function Fila({
   const cuanto = `${cantidad(p.cantidad)}${u} de ${p.material}`
   const prestado = (
     <>
-      {fechaHora(p.registrado_en)}
+      <span className="whitespace-nowrap">{fechaHora(p.registrado_en)}</span>
       {p.registrado_por && <span className="block text-xs text-texto-suave">{p.registrado_por}</span>}
-      {p.estado === 'PENDIENTE' && <span className={`block text-xs ${dias >= 7 ? 'text-aviso' : 'text-texto-suave'}`}>{hace}</span>}
+      {abierto(p) && <span className={`block text-xs ${dias >= 7 ? 'text-aviso' : 'text-texto-suave'}`}>{hace}</span>}
     </>
   )
   return (
@@ -189,7 +204,7 @@ function Fila({
         <p className="mt-1 text-xs text-texto-suave xl:hidden">
           Prestado el {fechaHora(p.registrado_en)}
           {p.registrado_por && ` por ${p.registrado_por}`}
-          {p.estado === 'PENDIENTE' && <span className={dias >= 7 ? 'text-aviso' : undefined}> · {hace}</span>}
+          {abierto(p) && <span className={dias >= 7 ? 'text-aviso' : undefined}> · {hace}</span>}
         </p>
       </TD>
       <TD className="tabular md:text-right" data-rotulo="Cantidad">
@@ -203,6 +218,7 @@ function Fila({
         <span className="font-mono whitespace-nowrap">{p.codigo_destino}</span>
       </TD>
       <TD className="hidden xl:table-cell">{prestado}</TD>
+      {p.estado !== 'PENDIENTE' && (
       <TD data-rotulo={p.estado === 'ANULADO' ? 'Anulado' : 'RQ de reposición'}>
         {p.estado === 'ANULADO' ? (
           <>
@@ -223,6 +239,7 @@ function Fila({
           <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
         )}
       </TD>
+      )}
       {conBotones && (
         <TD>
           <AccionesDeFila>

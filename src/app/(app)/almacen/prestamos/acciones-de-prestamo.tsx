@@ -231,7 +231,7 @@ export function AnularPrestamo({
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Anular el préstamo"
-        descripcion={`Lo que se prestó de ${codigoDueno} a ${codigoDestino}: ${cuanto}. Se anula solo si su salida volvió entera al almacén con una devolución: entonces no se prestó nada.`}
+        descripcion={`Lo que se prestó de ${codigoDueno} a ${codigoDestino}: ${cuanto}. Se anula si su salida volvió entera al almacén con una devolución (no se prestó nada) o si el RQ de ${codigoDueno} ya se cerró y nadie espera lo prestado.`}
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">

@@ -808,6 +808,17 @@ revoke all on function public.registrar_prestamo_entre_codigos(uuid, uuid, numer
 grant execute on function public.registrar_prestamo_entre_codigos(uuid, uuid, numeric, uuid, text, text, text, text, uuid, jsonb, text) to authenticated;
 
 -- ============================================================ el cierre
+-- ¿El RQ pide justo lo prestado? Solo ese material y, entre todas sus líneas,
+-- esa cantidad: la devolución al proveedor sin reposición parte una línea en
+-- dos (`recomprar_lo_devuelto`) sin cambiar lo que el RQ pide.
+create or replace function public.rq_pide_lo_prestado(p_rq uuid, p_material uuid, p_cantidad numeric)
+returns boolean language sql stable security definer set search_path to 'public' as $$
+  select not exists (select 1 from public.requerimiento_lineas l
+                      where l.requerimiento_id = p_rq and l.material_id is distinct from p_material)
+     and coalesce((select sum(l.cantidad) from public.requerimiento_lineas l where l.requerimiento_id = p_rq), 0) = p_cantidad;
+$$;
+revoke all on function public.rq_pide_lo_prestado(uuid, uuid, numeric) from public, anon, authenticated;
+
 -- Lo que llegó para el RQ de reposición vuelve a ser del dueño: el préstamo
 -- queda repuesto. Si las líneas del dueño a las que se les tomó siguen
 -- abiertas, lo que llegó se queda en el almacén separado para ellas, y el RQ
@@ -838,9 +849,7 @@ begin
      where p.requerimiento_reposicion_id = p_rq and p.estado = 'REPOSICION_PEDIDA' for update of p
   loop
     if public.normalizar_codigo_interno(v_rq.codigo_interno) is distinct from v_p.codigo_dueno
-       or (select count(*) from public.requerimiento_lineas l where l.requerimiento_id = p_rq) <> 1
-       or not exists (select 1 from public.requerimiento_lineas l
-                       where l.requerimiento_id = p_rq and l.material_id = v_p.material_id and l.cantidad = v_p.cantidad) then
+       or not public.rq_pide_lo_prestado(p_rq, v_p.material_id, v_p.cantidad) then
       continue;
     end if;
     -- ¿Siguen abiertas las líneas del dueño a las que se les tomó?
@@ -886,43 +895,56 @@ revoke all on function public.prestamo_cerrar_con_su_rq(uuid) from public, anon,
 
 -- El RQ que repone un préstamo pide justo lo prestado, para el dueño: no se
 -- corrige mientras repone. Si hace falta otra cosa, se anula (el préstamo
--- vuelve a esperar su reposición) y se registra otro.
-create or replace function public.fn_rq_de_reposicion_no_se_corrige()
+-- vuelve a esperar su reposición) y se registra otro. El código no cambia; las
+-- líneas se miran al final de la transacción (diferido): la devolución al
+-- proveedor sin reposición parte una línea en dos y el RQ sigue pidiendo lo
+-- mismo, y eso sí pasa.
+create or replace function public.fn_rq_de_reposicion_no_cambia_de_codigo()
+returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  if new.codigo_interno is not distinct from old.codigo_interno and new.tipo is not distinct from old.tipo then return new; end if;
+  if exists (select 1 from public.prestamos_entre_codigos p
+              where p.requerimiento_reposicion_id = new.id and p.estado = 'REPOSICION_PEDIDA') then
+    raise exception 'El RQ % repone un préstamo entre códigos: no se corrige. Si hace falta otra cosa, anúlalo (el préstamo vuelve a esperar su reposición) y registra otro.',
+      new.numero using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+revoke all on function public.fn_rq_de_reposicion_no_cambia_de_codigo() from public, anon, authenticated;
+
+create or replace function public.fn_rq_de_reposicion_pide_lo_prestado()
 returns trigger language plpgsql security definer set search_path to 'public' as $$
 declare
-  v_rq uuid;
-  v_numero text;
+  v_rq uuid := case when tg_op = 'DELETE' then old.requerimiento_id else new.requerimiento_id end;
+  v_p record;
 begin
-  if tg_table_name = 'requerimientos' then
-    if new.codigo_interno is not distinct from old.codigo_interno and new.tipo is not distinct from old.tipo then return new; end if;
-    v_rq := new.id;
-  elsif tg_op = 'UPDATE' then
-    if new.material_id is not distinct from old.material_id and new.cantidad is not distinct from old.cantidad
-       and new.requerimiento_id is not distinct from old.requerimiento_id then
-      return new;
+  for v_p in
+    select p.requerimiento_reposicion_id as rq, p.material_id, p.cantidad from public.prestamos_entre_codigos p
+     where p.requerimiento_reposicion_id in (v_rq, case when tg_op = 'UPDATE' then old.requerimiento_id end)
+       and p.estado = 'REPOSICION_PEDIDA'
+  loop
+    if not public.rq_pide_lo_prestado(v_p.rq, v_p.material_id, v_p.cantidad) then
+      raise exception 'El RQ % repone un préstamo entre códigos: no se corrige. Si hace falta otra cosa, anúlalo (el préstamo vuelve a esperar su reposición) y registra otro.',
+        (select numero from public.requerimientos where id = v_p.rq) using errcode = 'check_violation';
     end if;
-    v_rq := old.requerimiento_id;
-  elsif tg_op = 'INSERT' then
-    v_rq := new.requerimiento_id;
-  else
-    v_rq := old.requerimiento_id;
-  end if;
-  if exists (select 1 from public.prestamos_entre_codigos p
-              where p.requerimiento_reposicion_id = v_rq and p.estado = 'REPOSICION_PEDIDA') then
-    select numero into v_numero from public.requerimientos where id = v_rq;
-    raise exception 'El RQ % repone un préstamo entre códigos: no se corrige. Si hace falta otra cosa, anúlalo (el préstamo vuelve a esperar su reposición) y registra otro.',
-      coalesce(v_numero, '') using errcode = 'check_violation';
-  end if;
-  return case when tg_op = 'DELETE' then old else new end;
+  end loop;
+  return null;
 end $$;
-revoke all on function public.fn_rq_de_reposicion_no_se_corrige() from public, anon, authenticated;
+revoke all on function public.fn_rq_de_reposicion_pide_lo_prestado() from public, anon, authenticated;
 
 create or replace trigger trg_rq_de_reposicion_no_se_corrige
   before update of codigo_interno, tipo on public.requerimientos
-  for each row execute function public.fn_rq_de_reposicion_no_se_corrige();
-create or replace trigger trg_rq_linea_de_reposicion_no_se_corrige
-  before insert or update or delete on public.requerimiento_lineas
-  for each row execute function public.fn_rq_de_reposicion_no_se_corrige();
+  for each row execute function public.fn_rq_de_reposicion_no_cambia_de_codigo();
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgname = 'trg_rq_linea_de_reposicion_pide_lo_prestado'
+                    and tgrelid = 'public.requerimiento_lineas'::regclass) then
+    create constraint trigger trg_rq_linea_de_reposicion_pide_lo_prestado
+      after insert or update or delete on public.requerimiento_lineas
+      deferrable initially deferred
+      for each row execute function public.fn_rq_de_reposicion_pide_lo_prestado();
+  end if;
+end $$;
 
 -- El RQ de reposición, al cambiar de estado. Diferido: corre al final de la
 -- transacción, cuando la función que lo marcó listo ya terminó (después de
@@ -1097,9 +1119,18 @@ begin
                                 where d.devolucion_de = m.id and d.tipo = 'INGRESO'), 0)
     into v_salida, v_devuelto
     from public.movimientos_materiales m where m.id = v_p.movimiento_id;
-  if v_devuelto < v_salida then
-    raise exception 'La salida del préstamo no se devolvió entera al almacén (volvieron % de %): lo prestado se usó, y se repone por RQ.',
-      trim_scale(v_devuelto), trim_scale(v_salida) using errcode = 'check_violation';
+  -- Se anula si la salida volvió entera (no se prestó nada) o si ya nadie
+  -- espera lo prestado: cada RQ del dueño al que se le tomó se entregó o se
+  -- anuló, y la reposición no tendría para quién quedarse.
+  if v_devuelto < v_salida and (v_p.de_accesorios or jsonb_array_length(v_p.lineas) = 0 or exists (
+        select 1 from jsonb_array_elements(v_p.lineas) x
+          join public.requerimiento_lineas l on l.id = (x->>'linea')::uuid
+          join public.requerimientos r on r.id = l.requerimiento_id
+         where r.estado not in ('ENTREGADO', 'ANULADO'))) then
+    raise exception 'La salida del préstamo no se devolvió entera al almacén (volvieron % de %)%: lo prestado se usó, y se repone por RQ.',
+      trim_scale(v_devuelto), trim_scale(v_salida),
+      case when v_p.de_accesorios then '' else format(' y el RQ de %s sigue abierto', v_p.codigo_dueno) end
+      using errcode = 'check_violation';
   end if;
   update public.prestamos_entre_codigos
      set estado = 'ANULADO', anulado_por = public.usuario_actual(), anulado_en = now(), anulado_motivo = btrim(p_motivo)
