@@ -99,7 +99,11 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
         return { requerimientos: await cargarRequerimientos({ soloAbiertos: vista !== 'todos', sinPedidos: true }), sinEntregado: true }
       },
     ),
-    compra ? proveedoresParaCompra() : Promise.resolve([]),
+    // Cada uno elige de su padrón (decisión D6): Logística, de los suyos; la
+    // administradora, de la base de Administración; ADMIN, de todos.
+    compra
+      ? proveedoresParaCompra(perfil.rol.codigo === 'ADMIN' ? undefined : compraComoLogistica(perfil) ? 'logistica' : 'oficina')
+      : Promise.resolve([]),
     compra ? catalogoDeAlmacen() : Promise.resolve([]),
     // Quien compra como Logística da de alta ahí mismo el material que no está en el
     // catálogo; la administradora no (el de su RQ lo resuelve Almacén).
@@ -119,7 +123,10 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
       : Promise.resolve([]),
   ])
   const altaDeMaterial = catalogoDeAlta && catalogoDeAlta !== 'fallo' ? catalogoDeAlta : null
-  const paraComprar = compra ? { proveedores, materiales, puedeRegistrarProveedor: puede(perfil, 'proveedores.editar'), altaDeMaterial } : null
+  // La administradora registra en su base (`proveedores.oficina`).
+  const paraComprar = compra
+    ? { proveedores, materiales, puedeRegistrarProveedor: puede(perfil, compraComoLogistica(perfil) ? 'proveedores.editar' : ['proveedores.editar', 'proveedores.oficina']), altaDeMaterial }
+    : null
   // Almacén asocia o da de alta el material nuevo al revisar el stock: el catálogo
   // solo se carga si hay alguno por revisar.
   const hayNuevos = recibe && requerimientos.some((r) => r.estado === 'POR_ATENDER' && r.lineas.some((l) => l.material_nuevo && !l.material_id))

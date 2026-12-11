@@ -22,20 +22,26 @@ export function SelectorProveedor({
   puedeRegistrar,
   valor,
   alElegir,
+  padron,
 }: {
   id: string
   proveedores: ProveedorParaCompra[]
   puedeRegistrar: boolean
+  /** `oficina`: la OC de oficina elige de la base de Administración, y el alta queda en ella (decisión D6). */
+  padron?: 'oficina'
   valor: string
   alElegir: (proveedor: ProveedorParaCompra | undefined) => void
 }) {
   const [nuevos, setNuevos] = useState<ProveedorParaCompra[]>([])
   const [altaAbierta, setAltaAbierta] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
-  const padron = useMemo(() => {
+  const lista = useMemo(() => {
     const vistos = new Set(proveedores.map((p) => p.id))
     return [...proveedores, ...nuevos.filter((n) => !vistos.has(n.id))]
   }, [proveedores, nuevos])
+  const aQuien = padron === 'oficina'
+    ? 'Si no está en la base de Administración, pídele a Administración que lo registre o lo sume.'
+    : 'Si no está en el padrón, pídele a Logística o a Contabilidad que lo registre.'
 
   return (
     <Campo
@@ -45,10 +51,12 @@ export function SelectorProveedor({
       // Quien no da de alta proveedores (las áreas administrativas) sabe a quién pedírselo.
       ayuda={
         puedeRegistrar
-          ? padron.length === 0
-            ? 'El padrón está vacío: registra el primero.'
+          ? lista.length === 0
+            ? padron === 'oficina'
+              ? 'La base de Administración está vacía: registra el primero con «Nuevo».'
+              : 'El padrón está vacío: registra el primero.'
             : undefined
-          : 'Si no está en el padrón, pídele a Logística o a Contabilidad que lo registre.'
+          : aQuien
       }
     >
       <div className="flex gap-2">
@@ -58,12 +66,12 @@ export function SelectorProveedor({
           className="min-w-0 flex-1"
           requerido
           // Lo mismo, donde se lo busca: escribió uno y no está.
-          sinCoincidencias={puedeRegistrar ? undefined : 'Si no está en el padrón, pídele a Logística o a Contabilidad que lo registre.'}
+          sinCoincidencias={puedeRegistrar ? undefined : aQuien}
           valor={valor}
-          onChange={(v) => alElegir(padron.find((p) => p.id === v))}
+          onChange={(v) => alElegir(lista.find((p) => p.id === v))}
           marcador="Elige del padrón…"
           marcadorBusqueda="Razón social o RUC…"
-          opciones={padron.map((p) => ({
+          opciones={lista.map((p) => ({
             valor: p.id,
             etiqueta: p.razon_social,
             detalle: `${p.numero_documento} · ${condicionDePago(p.condicion_pago, p.dias_credito)}`,
@@ -91,7 +99,7 @@ export function SelectorProveedor({
       <Ventana
         abierta={altaAbierta}
         alCerrar={() => setAltaAbierta(false)}
-        titulo="Nuevo proveedor"
+        titulo={padron === 'oficina' ? 'Nuevo proveedor de Administración' : 'Nuevo proveedor'}
         descripcion="Queda en el padrón y elegido para esta orden. Lo demás se completa en Proveedores."
         ancho="md"
       >
@@ -101,6 +109,7 @@ export function SelectorProveedor({
         <div onSubmit={(e) => e.stopPropagation()}>
         <FormularioProveedor
           breve
+          padron={padron}
           alTerminar={(creado, mensaje) => {
             setAltaAbierta(false)
             if (!creado) return

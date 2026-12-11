@@ -19,7 +19,8 @@ export async function AtencionMaterialesDeOrden({ ordenId, perfil }: { ordenId: 
 
   const [datos, proveedores, codigos] = await Promise.all([
     cargarAtencionMateriales(permisos, ordenId),
-    permisos.crearCompra ? proveedoresParaCompra() : Promise.resolve([]),
+    // La compra de la OT es de Logística: elige de su padrón (decisión D6); ADMIN, de todos.
+    permisos.crearCompra ? proveedoresParaCompra(perfil?.rol.codigo === 'ADMIN' ? undefined : 'logistica') : Promise.resolve([]),
     permisos.crearCompra ? codigosParaElegir() : Promise.resolve(null),
   ])
   const clavesCompra = Object.fromEntries(

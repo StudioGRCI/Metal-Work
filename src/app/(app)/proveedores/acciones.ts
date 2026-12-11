@@ -9,10 +9,16 @@ import { rucEsValido } from '@/lib/dominio/proveedores'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
-// El mismo permiso que acepta la política de `proveedores` para escribir. Si
-// estos dos se separan, la escritura afecta cero filas sin error y la pantalla
-// dice «guardado» sin haber guardado nada.
+// Los mismos permisos que acepta la política de `proveedores` para escribir. Si
+// se separan, la escritura afecta cero filas sin error y la pantalla dice
+// «guardado» sin haber guardado nada. `proveedores.oficina` (Administración,
+// migración 20261212100000) escribe solo los que son solo de Administración: la
+// política se lo exige a la fila, y esta acción se los marca así.
 const PERMISO = 'proveedores.editar'
+const PERMISO_OFICINA = 'proveedores.oficina'
+
+/** De qué padrón es (decisión D6): el formulario lo manda solo a quien lo elige o a quien registra para la oficina. */
+const PADRON = z.enum(['logistica', 'oficina', 'ambos']).optional().catch(undefined)
 
 const texto = (maximo: number) => z.string().trim().max(maximo, `Ese dato pasa de ${maximo} caracteres.`).optional()
 
@@ -118,7 +124,19 @@ export async function guardarProveedor(
   datos: FormData,
 ): Promise<ResultadoAccion<ProveedorParaCompra>> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, PERMISO)) return { ok: false, error: 'Tu perfil no puede registrar ni corregir proveedores.' }
+  const llevaElPadron = puede(perfil, PERMISO)
+  const soloOficina = !llevaElPadron && puede(perfil, PERMISO_OFICINA)
+  if (!llevaElPadron && !soloOficina) return { ok: false, error: 'Tu perfil no puede registrar ni corregir proveedores.' }
+  // Administración registra y corrige solo los suyos; quien lleva el padrón
+  // elige de cuál es, o lo deja como estaba si el formulario no lo manda.
+  const padron = soloOficina ? 'oficina' : PADRON.parse(datos.get('padron') ?? undefined)
+  const marcas = padron === 'oficina'
+    ? { de_administracion: true, de_logistica: false }
+    : padron === 'logistica'
+      ? { de_administracion: false, de_logistica: true }
+      : padron === 'ambos'
+        ? { de_administracion: true, de_logistica: true }
+        : {}
 
   const crudo = Object.fromEntries(datos)
   const analisis = esquemaProveedor.safeParse({
@@ -152,6 +170,7 @@ export async function guardarProveedor(
     condicion_pago: v.condicion_pago,
     dias_credito: v.dias_credito,
     observaciones: nulo(v.observaciones),
+    ...marcas,
   }
   const columnas = 'id, razon_social, numero_documento, condicion_pago, dias_credito'
   const supabase = await createClient()
@@ -193,7 +212,29 @@ export async function guardarProveedor(
           error: `Ese documento ya está en el padrón como ${existente.razon_social}, dado de baja. Reactívalo en Proveedores para volver a comprarle.`,
         }
       }
+      // Quien registra para la oficina uno que ya está en el padrón de Logística:
+      // entra también a la base de Administración, sin tocar sus datos.
+      let sumado = false
+      if (existente && padron === 'oficina') {
+        const { data: suma, error: errorSuma } = await supabase.rpc('proveedor_de_oficina', { p_proveedor: existente.id, p_de_oficina: true })
+        if (errorSuma) return { ok: false, error: mensajeDeError(errorSuma) }
+        sumado = Boolean((Array.isArray(suma) ? suma[0] : suma)?.de_administracion)
+        revalidatePath('/proveedores')
+      }
       if (existente) {
+        if (sumado) {
+          return {
+            ok: true,
+            mensaje: `Ese documento ya estaba en el padrón: ${existente.razon_social}. Quedó también en el de Administración y elegido.`,
+            datos: {
+              id: existente.id,
+              razon_social: existente.razon_social,
+              numero_documento: existente.numero_documento,
+              condicion_pago: existente.condicion_pago,
+              dias_credito: existente.dias_credito,
+            },
+          }
+        }
         return {
           ok: true,
           // Sus cuentas no se tocan desde aquí: quien lo buscaba no estaba corrigiendo el padrón.
@@ -227,7 +268,8 @@ export async function guardarProveedor(
 /** Dar de baja o reactivar. Un proveedor no se borra: sus compras lo nombran. */
 export async function cambiarEstadoProveedor(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, PERMISO)) return { ok: false, error: 'Tu perfil no puede dar de baja proveedores.' }
+  // Administración da de baja solo los suyos: la política le esconde los demás.
+  if (!puede(perfil, [PERMISO, PERMISO_OFICINA])) return { ok: false, error: 'Tu perfil no puede dar de baja proveedores.' }
 
   const analisis = z
     .object({ id: z.guid(), activo: z.enum(['true', 'false']) })
@@ -248,4 +290,36 @@ export async function cambiarEstadoProveedor(_previo: unknown, datos: FormData):
   revalidatePath('/proveedores')
   revalidatePath('/compras')
   return { ok: true, mensaje: activo ? 'Proveedor reactivado.' : 'Proveedor dado de baja. Sus compras anteriores quedan como estaban.' }
+}
+
+/**
+ * Sumar a la base de Administración un proveedor que ya está en el padrón, o
+ * sacarlo de ella (decisión D6, migración 20261212100000). La función exige
+ * `proveedores.oficina` o `proveedores.editar`, los mismos que pide aquí.
+ */
+export async function proveedorDeOficina(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, [PERMISO, PERMISO_OFICINA])) return { ok: false, error: 'Tu puesto no lleva el padrón de proveedores de Administración.' }
+  const analisis = z
+    .object({ id: z.guid(), de_oficina: z.enum(['true', 'false']) })
+    .safeParse({ id: datos.get('id'), de_oficina: datos.get('de_oficina') })
+  if (!analisis.success) return { ok: false, error: 'No se reconoció el proveedor. Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('proveedor_de_oficina', {
+    p_proveedor: analisis.data.id,
+    p_de_oficina: analisis.data.de_oficina === 'true',
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  const fila = Array.isArray(data) ? data[0] : data
+  if (!fila) return { ok: false, error: NO_TOCO_NADA }
+
+  revalidatePath('/proveedores')
+  revalidatePath('/compras')
+  return {
+    ok: true,
+    mensaje: fila.de_administracion
+      ? `${fila.razon_social} quedó en los proveedores de Administración.`
+      : `${fila.razon_social} salió de los proveedores de Administración; sigue en el de Logística.`,
+  }
 }

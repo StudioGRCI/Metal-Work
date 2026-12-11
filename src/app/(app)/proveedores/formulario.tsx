@@ -1,6 +1,6 @@
 'use client'
 
-import { Archive, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Archive, BriefcaseBusiness, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
@@ -10,7 +10,20 @@ import type { Proveedor, ProveedorParaCompra } from '@/lib/datos/proveedores'
 import { BANCOS_SUGERIDOS, rucEsValido } from '@/lib/dominio/proveedores'
 import { useAccion, useEnvio } from '@/lib/envio'
 
-import { cambiarEstadoProveedor, guardarProveedor } from './acciones'
+import { cambiarEstadoProveedor, guardarProveedor, proveedorDeOficina } from './acciones'
+
+/**
+ * De qué padrón es el proveedor (decisión D6, migración 20261212100000):
+ * `elige`, quien lleva el padrón lo elige en el formulario; `oficina`, se
+ * registra para Administración. Sin él, el alta queda en el de Logística y la
+ * corrección no lo cambia.
+ */
+export type PadronDelFormulario = 'elige' | 'oficina'
+
+function padronActual(p: Pick<Proveedor, 'de_administracion' | 'de_logistica'> | undefined) {
+  if (!p) return 'logistica'
+  return p.de_administracion ? (p.de_logistica ? 'ambos' : 'oficina') : 'logistica'
+}
 
 type FilaCuenta = { clave: string; id?: string; banco: string; numero_cuenta: string; titular: string; moneda: string }
 
@@ -121,10 +134,12 @@ export function FormularioProveedor({
   proveedor,
   breve = false,
   cuentasVisibles = true,
+  padron,
   alTerminar,
 }: {
   proveedor?: Proveedor
   breve?: boolean
+  padron?: PadronDelFormulario
   /** Sin `proveedores.ver_cuentas` las cuentas llegan vacías: no se ofrecen, para no darlas de baja al guardar. */
   cuentasVisibles?: boolean
   alTerminar: (creado: ProveedorParaCompra | undefined, mensaje: string | undefined) => void
@@ -147,6 +162,7 @@ export function FormularioProveedor({
   return (
     <form onSubmit={alEnviar} className="space-y-4">
       {proveedor && <input type="hidden" name="id" value={proveedor.id} />}
+      {padron === 'oficina' && <input type="hidden" name="padron" value="oficina" />}
       <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
         <Campo etiqueta="Documento" htmlFor={`${prefijo}-tipo`}>
           <Seleccion id={`${prefijo}-tipo`} name="tipo_documento" value={tipo} onChange={(e) => setTipo(e.target.value)}>
@@ -230,6 +246,20 @@ export function FormularioProveedor({
         <Entrada id={`${prefijo}-recojo`} name="direccion_recojo" defaultValue={proveedor?.direccion_recojo ?? ''} maxLength={250} />
       </Campo>
 
+      {padron === 'elige' && (
+        <Campo
+          etiqueta="Padrón"
+          htmlFor={`${prefijo}-padron`}
+          ayuda="De quién es el proveedor: sale al elegirlo en las OC de Logística, en las de oficina (Administración) o en las dos."
+        >
+          <Seleccion id={`${prefijo}-padron`} name="padron" defaultValue={padronActual(proveedor)}>
+            <option value="logistica">Logística</option>
+            <option value="oficina">Administración</option>
+            <option value="ambos">Los dos</option>
+          </Seleccion>
+        </Campo>
+      )}
+
       {cuentasVisibles && <CuentasBancarias prefijo={prefijo} iniciales={proveedor?.cuentas ?? []} />}
 
       {!breve && (
@@ -262,7 +292,7 @@ export function FormularioProveedor({
   )
 }
 
-export function NuevoProveedor() {
+export function NuevoProveedor({ padron }: { padron?: PadronDelFormulario }) {
   const [abierta, setAbierta] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
   return (
@@ -279,16 +309,17 @@ export function NuevoProveedor() {
         }}
       >
         <Plus aria-hidden className="size-4" />
-        Nuevo proveedor
+        {padron === 'oficina' ? 'Nuevo proveedor de oficina' : 'Nuevo proveedor'}
       </Boton>
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
-        titulo="Nuevo proveedor"
-        descripcion="Queda en el padrón y se elige desde la orden de compra."
+        titulo={padron === 'oficina' ? 'Nuevo proveedor de Administración' : 'Nuevo proveedor'}
+        descripcion={padron === 'oficina' ? 'Queda en tu base y se elige en las OC de oficina.' : 'Queda en el padrón y se elige desde la orden de compra.'}
         ancho="lg"
       >
         <FormularioProveedor
+          padron={padron}
           alTerminar={(_creado, mensaje) => {
             setAbierta(false)
             setAviso(mensaje ?? 'Proveedor registrado.')
@@ -299,7 +330,15 @@ export function NuevoProveedor() {
   )
 }
 
-export function AccionesProveedor({ proveedor, cuentasVisibles }: { proveedor: Proveedor; cuentasVisibles: boolean }) {
+export function AccionesProveedor({
+  proveedor,
+  cuentasVisibles,
+  padron,
+}: {
+  proveedor: Proveedor
+  cuentasVisibles: boolean
+  padron?: PadronDelFormulario
+}) {
   const [editando, setEditando] = useState(false)
   const estado = useAccion(cambiarEstadoProveedor, undefined, { documento: proveedor.id })
 
@@ -327,8 +366,46 @@ export function AccionesProveedor({ proveedor, cuentasVisibles }: { proveedor: P
         </span>
       )}
       <Ventana abierta={editando} alCerrar={() => setEditando(false)} titulo={proveedor.razon_social} descripcion="Corregir los datos del proveedor." ancho="lg">
-        <FormularioProveedor proveedor={proveedor} cuentasVisibles={cuentasVisibles} alTerminar={() => setEditando(false)} />
+        <FormularioProveedor proveedor={proveedor} cuentasVisibles={cuentasVisibles} padron={padron} alTerminar={() => setEditando(false)} />
       </Ventana>
+    </div>
+  )
+}
+
+/**
+ * Sumar a la base de Administración un proveedor del padrón de Logística, o
+ * sacarlo de ella (decisión D6). El que es solo de Administración no se saca:
+ * se da de baja con «Dar de baja».
+ */
+export function ProveedorDeOficina({ proveedor }: { proveedor: Pick<Proveedor, 'id' | 'razon_social' | 'de_administracion' | 'de_logistica' | 'activo'> }) {
+  const accion = useAccion(proveedorDeOficina, undefined, { documento: `oficina-${proveedor.id}`, corrige: true })
+  if (!proveedor.activo || (proveedor.de_administracion && !proveedor.de_logistica)) return null
+  const sumar = !proveedor.de_administracion
+  function enviar() {
+    const datos = new FormData()
+    datos.set('id', proveedor.id)
+    datos.set('de_oficina', String(sumar))
+    accion.ejecutar(datos)
+  }
+  return (
+    <div className="contents">
+      <Boton
+        type="button"
+        tamano="sm"
+        variante={sumar ? 'contorno' : 'fantasma'}
+        cargando={accion.enviando}
+        onClick={enviar}
+        data-proveedor-de-oficina={sumar ? 'sumar' : 'sacar'}
+        aria-label={sumar ? `Sumar ${proveedor.razon_social} a los proveedores de Administración` : `Sacar ${proveedor.razon_social} de los proveedores de Administración`}
+      >
+        <BriefcaseBusiness aria-hidden className="size-3.5" />
+        {sumar ? 'Sumar a Administración' : 'Sacar de Administración'}
+      </Boton>
+      {accion.error && (
+        <span role="alert" className="basis-full order-last text-xs text-peligro md:text-right">
+          {accion.error}
+        </span>
+      )}
     </div>
   )
 }

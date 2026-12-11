@@ -22,6 +22,8 @@ export type Proveedor = Pick<
   | 'dias_credito'
   | 'observaciones'
   | 'activo'
+  | 'de_administracion'
+  | 'de_logistica'
 > & {
   /** Solo las activas. Llega vacío para quien no tiene `proveedores.ver_cuentas`: lo esconde el RLS. */
   cuentas: CuentaProveedor[]
@@ -37,10 +39,13 @@ export type ProveedorParaCompra = Pick<
 
 export const PROVEEDORES_POR_PAGINA = 25
 
-const COLUMNAS =
-  'id, tipo_documento, numero_documento, razon_social, nombre_comercial, rubro, contacto, telefono, correo, direccion, direccion_recojo, condicion_pago, dias_credito, observaciones, activo, cuentas:proveedor_cuentas(id, banco, numero_cuenta, titular, moneda, activo)'
+/** De qué padrón se elige: el de Administración (oficina) o el de Logística (planta y servicios). */
+export type PadronDeProveedores = 'oficina' | 'logistica'
 
-export async function listarProveedores(filtros: { busqueda?: string; pagina?: number; incluirInactivos?: boolean } = {}) {
+const COLUMNAS =
+  'id, tipo_documento, numero_documento, razon_social, nombre_comercial, rubro, contacto, telefono, correo, direccion, direccion_recojo, condicion_pago, dias_credito, observaciones, activo, de_administracion, de_logistica, cuentas:proveedor_cuentas(id, banco, numero_cuenta, titular, moneda, activo)'
+
+export async function listarProveedores(filtros: { busqueda?: string; pagina?: number; incluirInactivos?: boolean; padron?: PadronDeProveedores } = {}) {
   const supabase = await createClient()
   const pagina = Math.max(1, filtros.pagina ?? 1)
   const desde = (pagina - 1) * PROVEEDORES_POR_PAGINA
@@ -48,6 +53,8 @@ export async function listarProveedores(filtros: { busqueda?: string; pagina?: n
   let consulta = supabase.from('proveedores').select(COLUMNAS, { count: 'exact' }).order('razon_social').order('id')
 
   if (!filtros.incluirInactivos) consulta = consulta.eq('activo', true)
+  if (filtros.padron === 'oficina') consulta = consulta.eq('de_administracion', true)
+  if (filtros.padron === 'logistica') consulta = consulta.eq('de_logistica', true)
 
   for (const filtro of filtrosDeBusqueda(['razon_social', 'nombre_comercial', 'numero_documento', 'rubro'], filtros.busqueda)) consulta = consulta.or(filtro)
 
@@ -74,14 +81,19 @@ export async function listarProveedores(filtros: { busqueda?: string; pagina?: n
  * Los proveedores activos, para el desplegable de la orden de compra. Un
  * proveedor dado de baja no aparece: la base tampoco deja comprarle.
  */
-export async function proveedoresParaCompra(): Promise<ProveedorParaCompra[]> {
+export async function proveedoresParaCompra(padron?: PadronDeProveedores): Promise<ProveedorParaCompra[]> {
   const supabase = await createClient()
   const lista: ProveedorParaCompra[] = []
   for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await supabase
+    let consulta = supabase
       .from('proveedores')
       .select('id, razon_social, numero_documento, condicion_pago, dias_credito')
       .eq('activo', true)
+    // El padrón de quien compra (decisión D6, migración 20261212100000): la OC de
+    // oficina elige entre los de Administración; la de Logística, entre los suyos.
+    if (padron === 'oficina') consulta = consulta.eq('de_administracion', true)
+    if (padron === 'logistica') consulta = consulta.eq('de_logistica', true)
+    const { data, error } = await consulta
       .order('razon_social')
       .order('id')
       .range(desde, desde + 999)

@@ -4,7 +4,7 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
-import { catalogoDeAlmacen } from '@/lib/datos/atencion-materiales'
+import { insumosDeOficina } from '@/lib/datos/atencion-materiales'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { comprasDeMiArea } from '@/lib/datos/compras-del-area'
 import { proveedoresParaCompra } from '@/lib/datos/proveedores'
@@ -30,8 +30,10 @@ export default async function PaginaComprasDeMiArea() {
   const perfil = await exigirPermiso('compras.directa_area')
   const [compras, proveedores, materiales, codigos] = await Promise.all([
     comprasDeMiArea(),
-    proveedoresParaCompra(),
-    catalogoDeAlmacen(),
+    // Lo de oficina, sin lo de planta (observaciones de Administración, pedidos 24 y
+    // 30): los proveedores y los insumos de la base de Administración.
+    proveedoresParaCompra('oficina'),
+    insumosDeOficina(),
     codigosParaElegir(),
   ])
   const area = compras[0]?.area
@@ -51,7 +53,8 @@ export default async function PaginaComprasDeMiArea() {
             proveedores={proveedores}
             materiales={materiales}
             codigos={codigos}
-            puedeRegistrarProveedor={puede(perfil, 'proveedores.editar')}
+            puedeRegistrarProveedor={puede(perfil, ['proveedores.editar', 'proveedores.oficina'])}
+            padronProveedor="oficina"
           />
         }
       />

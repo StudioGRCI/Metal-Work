@@ -51,7 +51,8 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
   const verAdquisiciones = puede(perfil, 'adquisiciones.ver')
   const [compras, proveedores, materiales, codigos, catalogoDeAlta, porReponer] = await Promise.all([
     cargarOrdenesCompra(),
-    emite ? proveedoresParaCompra() : Promise.resolve([]),
+    // Logística elige de su padrón (decisión D6); ADMIN, de todos.
+    emite ? proveedoresParaCompra(perfil.rol.codigo === 'ADMIN' ? undefined : 'logistica') : Promise.resolve([]),
     emite ? catalogoDeAlmacen() : Promise.resolve([]),
     emite ? codigosParaElegir() : Promise.resolve(null),
     // Las categorías y unidades para dar de alta el material que no está en el catálogo.

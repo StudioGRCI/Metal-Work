@@ -39,12 +39,13 @@ export type MaterialParaConteo = { id: string; descripcion: string; codigo: stri
 export type ResponsableMaterial = Pick<Tablas<'usuarios'>, 'id' | 'nombres' | 'apellidos' | 'area_id'>
 export type AreaMaterial = Pick<Tablas<'areas'>, 'id' | 'codigo' | 'nombre'>
 
-async function catalogoCompleto(db: Awaited<ReturnType<typeof createClient>>) {
+async function catalogoCompleto(db: Awaited<ReturnType<typeof createClient>>, soloDeOficina = false) {
   const materiales: MaterialParaConteo[]=[]
   let ultimo: string|undefined
   for (;;) {
     let consulta=db.from('materiales').select('id,descripcion,codigo,unidad:unidades_medida(codigo)')
       .eq('activo',true).eq('unidad_pendiente',false).order('id').limit(1000)
+    if(soloDeOficina)consulta=consulta.eq('de_oficina',true)
     if(ultimo)consulta=consulta.gt('id',ultimo)
     const {data,error}=await consulta
     if(error)throw new Error(`No se pudo cargar el catálogo de Almacén: ${error.message}`)
@@ -58,6 +59,15 @@ async function catalogoCompleto(db: Awaited<ReturnType<typeof createClient>>) {
 /** Todo el catálogo activo de Almacén, en orden alfabético. */
 export async function catalogoDeAlmacen(): Promise<MaterialParaConteo[]> {
   return (await catalogoCompleto(await createClient())).data
+}
+
+/**
+ * Los insumos de oficina (`materiales.de_oficina`, migración 20261212100000):
+ * lo que una OC de área compra, sin las planchas ni los perfiles de planta
+ * (observaciones de Administración, pedido 24).
+ */
+export async function insumosDeOficina(): Promise<MaterialParaConteo[]> {
+  return (await catalogoCompleto(await createClient(), true)).data
 }
 
 async function existenciasCompletas(db: Awaited<ReturnType<typeof createClient>>) {
