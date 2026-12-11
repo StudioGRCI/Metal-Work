@@ -101,7 +101,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
 
   // Lo que Tesorería puede pagar: cada póliza viva, lo de la venta o el traspaso, y lo suelto del activo.
   const destinosDeTransferencia = (t: NonNullable<typeof transferencia>): DestinoDePago[] => [
-    ...(t.tipo === 'VENTA' ? [{ valor: `transferencia:${t.id}:COBRO_DE_VENTA`, etiqueta: `Cobro de la venta a ${t.adquirente}`, pideDetalle: false }] : []),
+    ...(t.tipo === 'VENTA' ? [{ valor: `transferencia:${t.id}:COBRO_DE_VENTA`, etiqueta: 'Cobro de la venta', pideDetalle: false }] : []),
     { valor: `transferencia:${t.id}:NOTARIA`, etiqueta: `Notaría ${t.tipo === 'VENTA' ? 'de la venta' : 'del traspaso'}`, pideDetalle: false },
     { valor: `transferencia:${t.id}:IMPUESTO`, etiqueta: `Impuesto ${t.tipo === 'VENTA' ? 'de la venta' : 'del traspaso'}`, pideDetalle: true },
     { valor: `transferencia:${t.id}:OTRO`, etiqueta: `Otro pago ${t.tipo === 'VENTA' ? 'de la venta' : 'del traspaso'}`, pideDetalle: true },
@@ -109,7 +109,8 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
   const destinos: DestinoDePago[] = [
     ...polizasVivas.map((p) => ({
       valor: `poliza:${p.id}:${p.tipo}`,
-      etiqueta: `${TIPO_POLIZA[p.tipo as keyof typeof TIPO_POLIZA] ?? p.tipo} · ${p.aseguradora} · hasta ${fecha(p.vigente_hasta)}`,
+      // La fecha antes de la aseguradora: en el teléfono el desplegable corta el final, y es lo que distingue la renovada.
+      etiqueta: `${TIPO_POLIZA[p.tipo as keyof typeof TIPO_POLIZA] ?? p.tipo} hasta ${fecha(p.vigente_hasta)} · ${p.aseguradora}`,
       pideDetalle: false,
       monto: p.monto,
       moneda: p.moneda,
@@ -350,7 +351,10 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
             titulo="Pagos y cobros"
             descripcion={pagosVivos.length === 0 ? null : `${pagosVivos.length} ${pagosVivos.length === 1 ? 'registrado' : 'registrados'}`}
             ayuda="Los registra Tesorería, cada uno con su comprobante: el SOAT, el seguro, la notaría, un impuesto o el cobro de la venta. Un pago anulado deja de contar y queda a la vista."
-            acciones={paga ? <RegistrarPago activoId={a.id} activo={nombre} lugar="pagos" hoy={hoy} pequeno destinos={destinosGenerales} /> : undefined}
+            acciones={paga ? (
+              <RegistrarPago activoId={a.id} activo={nombre} lugar="pagos" hoy={hoy} pequeno destinos={destinosGenerales}
+                texto={transferencia?.tipo === 'VENTA' ? 'Registrar cobro o pago' : 'Registrar pago'} />
+            ) : undefined}
           />
           <Tabla apilada>
             <TablaCabecera>

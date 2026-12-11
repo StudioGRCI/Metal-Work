@@ -168,11 +168,13 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
                         {/* En una pagada en parte se dice cuánto falta, en la moneda de la prima. */}
                         {p.monto !== null && pago.etiqueta === 'Pago parcial' && (() => {
                           const suyos = a.pagos.filter((g) => g.poliza_id === p.id)
-                          const falta = Math.max(0, Number(p.monto) - pagadoEnSuMoneda(p, suyos))
+                          const enSuMoneda = pagadoEnSuMoneda(p, suyos)
+                          const falta = Math.max(0, Number(p.monto) - enSuMoneda)
                           const otra = pagadoEnOtraMoneda(p, suyos)
                           return (
                             <>
-                              {' · '}<span className="tabular whitespace-nowrap">falta {moneda(falta, monedaDe(p.moneda))}</span>
+                              {/* Sin nada en su moneda, «falta» igual a la prima se leía como que no se pagó nada. */}
+                              {enSuMoneda > 0 && <>{' · '}<span className="tabular whitespace-nowrap">falta {moneda(falta, monedaDe(p.moneda))}</span></>}
                               {otra > 0 && <>{' · '}<span className="tabular whitespace-nowrap">pagado {moneda(otra, p.moneda === 'USD' ? 'PEN' : 'USD')} en otra moneda</span></>}
                             </>
                           )
@@ -185,7 +187,7 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
                       {paga && (
                         <RegistrarPago activoId={a.id} activo={nombreDelActivo(a)} hoy={hoy} pequeno texto="Registrar pago" inicial={`poliza:${p.id}:${tipo}`}
                           lugar={`poliza:${p.id}`} avisoEn={AVISO_POR_PAGAR}
-                          destinos={[{ valor: `poliza:${p.id}:${tipo}`, etiqueta: `${TIPO_POLIZA[tipo]} · ${p.aseguradora} · vence ${fecha(p.vigente_hasta)}`, pideDetalle: false,
+                          destinos={[{ valor: `poliza:${p.id}:${tipo}`, etiqueta: `${TIPO_POLIZA[tipo]} hasta ${fecha(p.vigente_hasta)} · ${p.aseguradora}`, pideDetalle: false,
                             monto: p.monto === null ? null : Number(p.monto), moneda: p.moneda,
                             pagado: pagadoEnSuMoneda(p, a.pagos.filter((g) => g.poliza_id === p.id)),
                             pagadoOtra: pagadoEnOtraMoneda(p, a.pagos.filter((g) => g.poliza_id === p.id)) }]} />

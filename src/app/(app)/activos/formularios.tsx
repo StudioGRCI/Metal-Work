@@ -526,17 +526,16 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
           <input type="hidden" name="id" value={a.envio.id ?? ''} />
           <input type="hidden" name="activo" value={activoId} />
           {(() => {
-            const ayuda = prima !== null
-              ? [
-                  `Prima de ${deLaPrima(prima)}`,
-                  elegido?.pagado ? `ya se pagó ${deLaPrima(elegido.pagado)}` : null,
-                  pagadoOtra ? `y ${deLaOtra(pagadoOtra)} en ${elegido?.moneda === 'USD' ? 'soles' : 'dólares'}` : null,
-                ].filter(Boolean).join('; ').replace('; y ', ' y ') + '.'
-              : undefined
+            // «Prima de US$ 800.00; ya se pagó S/ 3,000.00 en soles.»: lo pagado siempre después de «ya se pagó».
+            const pagadoDicho = [
+              elegido?.pagado ? deLaPrima(elegido.pagado) : null,
+              pagadoOtra ? `${deLaOtra(pagadoOtra)} en ${elegido?.moneda === 'USD' ? 'soles' : 'dólares'}` : null,
+            ].filter(Boolean).join(' y ')
+            const ayuda = prima !== null ? `Prima de ${deLaPrima(prima)}${pagadoDicho ? `; ya se pagó ${pagadoDicho}` : ''}.` : undefined
             // Con una sola opción (la fila de una póliza) va como texto: el desplegable la cortaba en el teléfono.
             return destinos.length === 1 ? (
               <div className="space-y-1">
-                <p className="text-sm font-medium text-texto">{esCobro ? 'Qué se cobra' : 'Qué se paga'}</p>
+                <p className="text-sm font-medium text-texto">{esCobro ? 'Qué se cobró' : 'Qué se pagó'}</p>
                 <p className="text-sm text-texto" data-destino-del-pago>{destinos[0].etiqueta}</p>
                 {ayuda && <p className="text-xs text-texto-suave">{ayuda}</p>}
                 <input type="hidden" name="destino" value={destino} />
@@ -574,8 +573,10 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
               <span>
                 Con este pago la póliza queda pagada
                 <span className="block text-xs text-texto-suave">
-                  {otraMoneda || pagadoOtra > 0
+                  {otraMoneda
                     ? 'La prima está en otra moneda: márcalo si con este pago la póliza queda pagada; sin la marca seguiría «por pagar».'
+                    : pagadoOtra > 0
+                    ? `Ya hay ${deLaOtra(pagadoOtra)} pagados en otra moneda: márcalo si con este pago la póliza queda pagada.`
                     : prima === null
                       ? 'La póliza no tiene prima anotada: desmárcalo si es una cuota.'
                       : cubre
