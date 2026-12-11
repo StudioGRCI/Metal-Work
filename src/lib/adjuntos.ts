@@ -29,19 +29,24 @@ const TIPOS = {
 export async function subirAdjunto(
   ordenId: string,
   archivo: File,
-  tipo: 'ORDEN' | 'CRONOGRAMA',
+  tipo: 'ORDEN' | 'CRONOGRAMA' | 'OC_CLIENTE',
 ): Promise<ResultadoAccion> {
   const esPdf = archivo.type === TIPOS.pdf || /\.pdf$/i.test(archivo.name)
   const esExcel = archivo.type === TIPOS.xlsx || /\.xlsx$/i.test(archivo.name)
+  const esJpg = archivo.type === TIPOS.jpg || /\.jpe?g$/i.test(archivo.name)
+  const esPng = archivo.type === TIPOS.png || /\.png$/i.test(archivo.name)
 
   if (tipo === 'ORDEN' && !esPdf) return { ok: false, error: 'La orden se sube en PDF.' }
   if (tipo === 'CRONOGRAMA' && !esExcel) return { ok: false, error: 'El cronograma se sube en Excel (.xlsx).' }
+  // La OC del cliente llega como la manda el cliente: en PDF o en foto (migración 20261210700000).
+  if (tipo === 'OC_CLIENTE' && !esPdf && !esJpg && !esPng) return { ok: false, error: 'La OC del cliente se sube en PDF o en foto (JPG o PNG).' }
   if (archivo.size > MAXIMO_ADJUNTO_MB * 1024 * 1024) {
     return { ok: false, error: `El archivo pesa más de ${MAXIMO_ADJUNTO_MB} MB.` }
   }
 
-  const ext = tipo === 'CRONOGRAMA' ? 'xlsx' : 'pdf'
-  const ruta = `ot/${ordenId}/${crypto.randomUUID()}.${ext}`
+  const ext = tipo === 'CRONOGRAMA' ? 'xlsx' : tipo === 'OC_CLIENTE' && !esPdf ? (esJpg ? 'jpg' : 'png') : 'pdf'
+  // La OC lleva su nombre propio: la política solo deja anotar `oc-cliente-<uuid>` como OC.
+  const ruta = `ot/${ordenId}/${tipo === 'OC_CLIENTE' ? 'oc-cliente-' : ''}${crypto.randomUUID()}.${ext}`
   const contentType = TIPOS[ext]
   const supabase = createClient()
 

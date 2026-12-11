@@ -10,7 +10,8 @@ import { createClient } from '@/lib/supabase/server'
 /**
  * Los archivos de la orden (migración 099): el PDF de la orden de trabajo, el
  * Excel del cronograma y la ficha técnica del vehículo (migración 20261106100000). El archivo viaja del navegador a Storage; acá solo se
- * anota en la orden. Los permisos son los mismos que piden la política de
+ * anota en la orden; la OC del cliente, desde el 2026-12-10, solo Administración
+ * (migración 20261210700000). Los permisos son los mismos que piden la política de
  * `ot_adjuntos` y las de Storage: quien arma la hoja, la oficina que hace
  * órdenes, y quien las abre desde el taller.
  */
@@ -19,16 +20,24 @@ const PUEDEN_SUBIR = ['produccion.actividades', 'ordenes.editar', 'ordenes.crear
 const PUEDEN_SUBIR_CRONOGRAMA = [...PUEDEN_SUBIR, 'diseno.planos']
 // El encargado de Diseño adjunta la ficha técnica del camión o tracto (migración 20261106100000).
 const PUEDEN_SUBIR_FICHA = [...PUEDEN_SUBIR, 'diseno.codigos']
-const PUEDEN: Record<'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO', string[]> = {
+// La OC del cliente la sube Administración, que carga la OT (migración 20261210700000).
+const PUEDEN_SUBIR_OC = ['ordenes.crear']
+const PUEDEN: Record<'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO' | 'OC_CLIENTE', string[]> = {
   ORDEN: PUEDEN_SUBIR,
   CRONOGRAMA: PUEDEN_SUBIR_CRONOGRAMA,
   FICHA_VEHICULO: PUEDEN_SUBIR_FICHA,
+  OC_CLIENTE: PUEDEN_SUBIR_OC,
 }
-const GUARDADO = { ORDEN: 'PDF guardado en la orden.', CRONOGRAMA: 'Excel guardado en la orden.', FICHA_VEHICULO: 'Archivo de la ficha técnica guardado en la orden.' }
+const GUARDADO = {
+  ORDEN: 'PDF guardado en la orden.',
+  CRONOGRAMA: 'Excel guardado en la orden.',
+  FICHA_VEHICULO: 'Archivo de la ficha técnica guardado en la orden.',
+  OC_CLIENTE: 'OC del cliente guardada en la orden.',
+}
 
 const esquemaAdjunto = z.object({
   orden_id: z.guid(),
-  tipo: z.enum(['ORDEN', 'CRONOGRAMA', 'FICHA_VEHICULO']),
+  tipo: z.enum(['ORDEN', 'CRONOGRAMA', 'FICHA_VEHICULO', 'OC_CLIENTE']),
   // Solo en la ficha técnica: qué parte es (migración 20261203200000).
   parte: z.enum(['MEDIDAS', 'VISTAS']).optional(),
   // De varios archivos seguidos, solo el último repinta la pantalla.

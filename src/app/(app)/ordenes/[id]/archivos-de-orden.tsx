@@ -1,6 +1,6 @@
 'use client'
 
-import { FileSpreadsheet, FileText, RefreshCw, Trash2, Truck } from 'lucide-react'
+import { FileSpreadsheet, FileText, ReceiptText, RefreshCw, Trash2, Truck } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react'
@@ -26,7 +26,7 @@ const SI_SE_VA: SiSeVa = { que: 'el PDF de la orden', enlace: 'Volver a la orden
 
 export type AdjuntoEnPantalla = {
   id: string
-  tipo: 'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO'
+  tipo: 'ORDEN' | 'CRONOGRAMA' | 'FICHA_VEHICULO' | 'OC_CLIENTE'
   /** Solo en la ficha técnica: MEDIDAS o VISTAS. */
   parte?: string | null
   nombre_archivo: string
@@ -335,7 +335,7 @@ export function ArchivosDeOrden({
   )
 }
 
-function FilaAdjunto({
+export function FilaAdjunto({
   adjunto: a,
   ordenId,
   quedaria,
@@ -369,7 +369,7 @@ function FilaAdjunto({
       tacho.current?.focus()
     }
   }, [confirmando])
-  const Icono = a.tipo === 'CRONOGRAMA' ? FileSpreadsheet : a.tipo === 'FICHA_VEHICULO' ? Truck : FileText
+  const Icono = a.tipo === 'CRONOGRAMA' ? FileSpreadsheet : a.tipo === 'FICHA_VEHICULO' ? Truck : a.tipo === 'OC_CLIENTE' ? ReceiptText : FileText
   const vigente = Boolean(quedaria)
   const cuando = fechaHora(a.creado_en)
 
@@ -393,7 +393,7 @@ function FilaAdjunto({
             <p className="truncate text-sm font-medium text-texto">{a.nombre_archivo}</p>
           )}
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-texto-suave">
-            {[a.tipo === 'CRONOGRAMA' ? 'Cronograma' : a.tipo === 'FICHA_VEHICULO' ? etiquetaDeFicha(a.parte) : 'Orden de trabajo', tamano(a.tamano_bytes)]
+            {[a.tipo === 'CRONOGRAMA' ? 'Cronograma' : a.tipo === 'FICHA_VEHICULO' ? etiquetaDeFicha(a.parte) : a.tipo === 'OC_CLIENTE' ? 'OC del cliente' : 'Orden de trabajo', tamano(a.tamano_bytes)]
               .filter(Boolean)
               .join(' · ')}
             {/* Con la hora: dos PDF del mismo día se veían iguales. Entera, sin partir «p. m.». */}

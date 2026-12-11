@@ -80,6 +80,9 @@ export function seccionesDeOrden(
     // El expediente lo ve quien ve la orden: cada bloque se lee con su propio
     // RLS, y el costo solo se pide con `costos.ver`.
     'expediente',
+    // Los documentos de la OT juntos, con su vista previa (pedido 8 de
+    // Administración, 2026-12-10): cada uno llega solo si el RLS lo deja ver.
+    'documentos',
     ...(!porCodigo && tiene('ordenes.editar', 'produccion.ver', 'diseno.planos') ? ['ficha'] : []),
     ...(!porCodigo && tiene('ordenes.listar', 'produccion.ver') ? ['etapas'] : []),
     ...(tecnico ? ['planos'] : []),

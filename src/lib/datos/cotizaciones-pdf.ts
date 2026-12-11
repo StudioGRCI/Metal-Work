@@ -185,8 +185,8 @@ export async function listarCotizacionesPdf(limite = 200): Promise<CotizacionPdf
 
 /**
  * El cliente de las cotizaciones que quien mira ve sin ver el padrón de
- * clientes: Tesorería y Contabilidad no tienen `clientes.ver`, y la vista les
- * da el cliente vacío. `clientes_de_cotizaciones` (migración 20261026110000) les
+ * clientes: Tesorería no tiene `clientes.ver` (Contabilidad lo tiene desde la
+ * migración 20261211100000), y la vista le da el cliente vacío. `clientes_de_cotizaciones` (migración 20261026110000) les
  * da el nombre de las aprobadas, el mismo que ven en Cuentas por cobrar, y el de
  * las liberadas a Tesorería. Quien no ve ninguna de las dos, sin nombre.
  */
@@ -221,7 +221,7 @@ export async function cotizacionPdfDeOrden(ordenId: string) {
 
   const { data, error } = await supabase
     .from('v_cotizaciones_pdf')
-    .select('id, numero, estado, nombre_archivo, ruta_storage, mime_type')
+    .select('id, numero, estado, nombre_archivo, ruta_storage, mime_type, monto_venta, moneda, cantidad_unidades')
     .eq('id', orden.cotizacion_pdf_id)
     .maybeSingle()
 
@@ -247,6 +247,12 @@ export async function cotizacionPdfDeOrden(ordenId: string) {
     mime_type: archivo.mime_type,
     url: (archivo.ruta_storage && enlaces.get(archivo.ruta_storage)) ?? null,
     revisionPendiente: data.estado !== 'APROBADA',
+    // El monto de la venta, solo de la versión aprobada: el de una corrección por
+    // revisar todavía no es el que vale (observaciones de Administración, pedido 5).
+    venta:
+      data.estado === 'APROBADA' && data.monto_venta != null
+        ? { monto: Number(data.monto_venta), moneda: (data.moneda === 'USD' ? 'USD' : 'PEN') as 'PEN' | 'USD', unidades: data.cantidad_unidades ?? 1 }
+        : null,
   }
 }
 
