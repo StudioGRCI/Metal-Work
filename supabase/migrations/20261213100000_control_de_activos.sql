@@ -956,7 +956,8 @@ begin
       return p_id;
     end if;
     if v_actual.registrado_por = v_yo then
-      raise exception 'El pago ya quedó registrado la primera vez que lo enviaste: lo que cambiaste después no se guardó. Si algo está mal, anúlalo y regístralo otra vez.'
+      raise exception '% ya quedó registrado la primera vez que lo enviaste: lo que cambiaste después no se guardó. Si algo está mal, anúlalo y regístralo otra vez.',
+        case v_actual.concepto when 'COBRO_DE_VENTA' then 'El cobro' else 'El pago' end
         using errcode = 'check_violation';
     end if;
     raise exception 'Ese pago ya existe con otros datos: vuelve a abrir el formulario.' using errcode = 'unique_violation';

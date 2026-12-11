@@ -15,6 +15,7 @@ import {
   nombreDelActivo,
   pagoDePoliza,
   polizaVigente,
+  pagadoEnOtraMoneda,
   pagadoEnSuMoneda,
   pideSoat,
   vigenciaDePoliza,
@@ -164,6 +165,18 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
                       <span className="block text-xs text-texto-suave">
                         {TIPO_POLIZA[tipo]} · {p.aseguradora} · vence {fecha(p.vigente_hasta)}
                         {p.monto !== null && <> · <span className="tabular whitespace-nowrap">{moneda(Number(p.monto), monedaDe(p.moneda))}</span></>}
+                        {/* En una pagada en parte se dice cuánto falta, en la moneda de la prima. */}
+                        {p.monto !== null && pago.etiqueta === 'Pago parcial' && (() => {
+                          const suyos = a.pagos.filter((g) => g.poliza_id === p.id)
+                          const falta = Math.max(0, Number(p.monto) - pagadoEnSuMoneda(p, suyos))
+                          const otra = pagadoEnOtraMoneda(p, suyos)
+                          return (
+                            <>
+                              {' · '}<span className="tabular whitespace-nowrap">falta {moneda(falta, monedaDe(p.moneda))}</span>
+                              {otra > 0 && <>{' · '}<span className="tabular whitespace-nowrap">pagado {moneda(otra, p.moneda === 'USD' ? 'PEN' : 'USD')} en otra moneda</span></>}
+                            </>
+                          )
+                        })()}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -174,7 +187,8 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
                           lugar={`poliza:${p.id}`} avisoEn={AVISO_POR_PAGAR}
                           destinos={[{ valor: `poliza:${p.id}:${tipo}`, etiqueta: `${TIPO_POLIZA[tipo]} · ${p.aseguradora} · vence ${fecha(p.vigente_hasta)}`, pideDetalle: false,
                             monto: p.monto === null ? null : Number(p.monto), moneda: p.moneda,
-                            pagado: pagadoEnSuMoneda(p, a.pagos.filter((g) => g.poliza_id === p.id)) }]} />
+                            pagado: pagadoEnSuMoneda(p, a.pagos.filter((g) => g.poliza_id === p.id)),
+                            pagadoOtra: pagadoEnOtraMoneda(p, a.pagos.filter((g) => g.poliza_id === p.id)) }]} />
                       )}
                     </div>
                   </li>

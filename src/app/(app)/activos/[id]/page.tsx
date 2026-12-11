@@ -16,6 +16,7 @@ import {
   TIPO_TRANSFERENCIA,
   nombreDelActivo,
   pagoDePoliza,
+  pagadoEnOtraMoneda,
   pagadoEnSuMoneda,
   pideSoat,
   polizaVigente,
@@ -113,8 +114,17 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
       monto: p.monto,
       moneda: p.moneda,
       pagado: pagadoEnSuMoneda(p, pagosVivos.filter((g) => g.poliza_id === p.id)),
+      pagadoOtra: pagadoEnOtraMoneda(p, pagosVivos.filter((g) => g.poliza_id === p.id)),
+      pagada: pagoDePoliza({ monto: p.monto, moneda: p.moneda }, pagosVivos.filter((g) => g.poliza_id === p.id)).etiqueta === 'Pagado',
     })),
     ...(transferencia ? destinosDeTransferencia(transferencia) : []),
+    { valor: 'IMPUESTO', etiqueta: 'Impuesto del activo', pideDetalle: true },
+    { valor: 'OTRO', etiqueta: 'Otro pago del activo', pideDetalle: true },
+  ]
+  // «Pagos y cobros» no ofrece la póliza ya pagada, y con una venta abre en su cobro.
+  const destinosGenerales: DestinoDePago[] = [
+    ...(transferencia ? destinosDeTransferencia(transferencia) : []),
+    ...destinos.filter((d) => d.valor.startsWith('poliza:') && !d.pagada),
     { valor: 'IMPUESTO', etiqueta: 'Impuesto del activo', pideDetalle: true },
     { valor: 'OTRO', etiqueta: 'Otro pago del activo', pideDetalle: true },
   ]
@@ -340,7 +350,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
             titulo="Pagos y cobros"
             descripcion={pagosVivos.length === 0 ? null : `${pagosVivos.length} ${pagosVivos.length === 1 ? 'registrado' : 'registrados'}`}
             ayuda="Los registra Tesorería, cada uno con su comprobante: el SOAT, el seguro, la notaría, un impuesto o el cobro de la venta. Un pago anulado deja de contar y queda a la vista."
-            acciones={paga ? <RegistrarPago activoId={a.id} activo={nombre} lugar="pagos" hoy={hoy} pequeno destinos={destinos} /> : undefined}
+            acciones={paga ? <RegistrarPago activoId={a.id} activo={nombre} lugar="pagos" hoy={hoy} pequeno destinos={destinosGenerales} /> : undefined}
           />
           <Tabla apilada>
             <TablaCabecera>

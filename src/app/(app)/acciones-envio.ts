@@ -419,8 +419,9 @@ async function queQuedo(supabase: Cliente, clave: ClaveDelEnvio, id: string, yo:
       return data && { por: data.subido_por, lo: dicho('El documento', 'Los documentos', 'otro', data.titulo) }
     }
     case 'pago_activo': {
-      const { data } = await supabase.from('activo_pagos').select('monto, moneda, fecha, registrado_por').eq('id', id).maybeSingle()
-      return data && { por: data.registrado_por, lo: dicho('El pago', 'Los pagos', 'otro', importe(data.monto, data.moneda, data.fecha)) }
+      const { data } = await supabase.from('activo_pagos').select('concepto, monto, moneda, fecha, registrado_por').eq('id', id).maybeSingle()
+      const cobro = data?.concepto === 'COBRO_DE_VENTA'
+      return data && { por: data.registrado_por, lo: dicho(cobro ? 'El cobro' : 'El pago', cobro ? 'Los cobros' : 'Los pagos', 'otro', importe(data.monto, data.moneda, data.fecha)) }
     }
     case 'cuenta_caja': {
       const { data } = await supabase.from('cajas').select('nombre, creado_por').eq('id', id).maybeSingle()

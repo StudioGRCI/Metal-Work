@@ -91,6 +91,11 @@ export function pagadoEnSuMoneda(p: { moneda: string | null }, pagos: { monto: n
   return pagos.filter((g) => g.moneda === p.moneda).reduce((n, g) => n + Number(g.monto), 0)
 }
 
+/** Lo pagado de una póliza en la otra moneda: no se resta de la prima sin tipo de cambio, pero se dice. */
+export function pagadoEnOtraMoneda(p: { moneda: string | null }, pagos: { monto: number; moneda: string }[]) {
+  return p.moneda === null ? 0 : pagos.filter((g) => g.moneda !== p.moneda).reduce((n, g) => n + Number(g.monto), 0)
+}
+
 /** El SOAT lo pide el vehículo con placa, el que sale a la vía; la máquina y el montacargas sin placa, no. */
 export const pideSoat = (a: { tipo: string; placa: string | null }) => a.tipo === 'VEHICULO' && a.placa !== null
 

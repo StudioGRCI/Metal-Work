@@ -17,6 +17,7 @@ import type { ClaveDelEnvio } from '@/lib/dominio/envios'
 import { MAXIMO_MB_FINANZAS } from '@/lib/dominio/finanzas'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
+import { moneda as enMoneda } from '@/lib/format'
 
 import { adjuntarDocumento, adjuntarPoliza, anularEnActivos, guardarActivo, reactivarActivo, registrarPagoDeActivo, registrarPoliza, registrarTransferencia } from './acciones'
 
@@ -418,7 +419,19 @@ export function AdjuntarDocumento({ activoId, transferenciaId }: { activoId: str
 }
 
 /** Un destino posible del pago; el de una póliza trae su prima, para que el pago nazca con ella. */
-export type DestinoDePago = { valor: string; etiqueta: string; pideDetalle: boolean; monto?: number | null; moneda?: string | null; pagado?: number }
+export type DestinoDePago = {
+  valor: string
+  etiqueta: string
+  pideDetalle: boolean
+  monto?: number | null
+  moneda?: string | null
+  /** Lo pagado en la moneda de la prima. */
+  pagado?: number
+  /** Lo pagado en la otra moneda: sin tipo de cambio no se resta, pero se dice. */
+  pagadoOtra?: number
+  /** Ya pagada: «Pagos y cobros» no la ofrece. */
+  pagada?: boolean
+}
 
 /**
  * El verde del pago hecho desde una lista de la que la fila sale al pagarse
@@ -480,14 +493,18 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
   const prima = esPoliza && elegido?.monto ? elegido.monto : null
   const saldo = prima === null ? null : Math.max(0, Math.round((prima - (elegido?.pagado ?? 0)) * 100) / 100)
   const otraMoneda = Boolean(esPoliza && elegido?.moneda && elegido.moneda !== moneda)
-  const cubre = prima === null || otraMoneda || (importe !== '' && Number(importe) >= (saldo ?? 0))
+  const pagadoOtra = esPoliza ? (elegido?.pagadoOtra ?? 0) : 0
+  // Con algo pagado en otra moneda, o pagando en otra, no se sabe si cubre: decide Tesorería con la marca.
+  const cubre = prima === null || (!otraMoneda && pagadoOtra === 0 && importe !== '' && Number(importe) >= (saldo ?? 0))
   const cancela = marca ?? cubre
+  const deLaPrima = (n: number) => enMoneda(n, elegido?.moneda === 'USD' ? 'USD' : 'PEN')
+  const deLaOtra = (n: number) => enMoneda(n, elegido?.moneda === 'USD' ? 'PEN' : 'USD')
   function elegir(valor: string) {
     const d = destinos.find((x) => x.valor === valor)
     setDestino(valor)
     // El pago nace con lo que falta de la prima, en su moneda; si se paga en otra, se cambia.
     setMoneda(d?.moneda ?? 'PEN')
-    const falta = valor.startsWith('poliza:') && d?.monto ? Math.max(0, Math.round((d.monto - (d.pagado ?? 0)) * 100) / 100) : 0
+    const falta = valor.startsWith('poliza:') && d?.monto && !d.pagadoOtra ? Math.max(0, Math.round((d.monto - (d.pagado ?? 0)) * 100) / 100) : 0
     setImporte(falta > 0 ? String(falta) : '')
     setMarca(null)
   }
@@ -501,17 +518,37 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
       </Boton>
       {!avisoEn && <Listo resultado={a.resultado} />}
       <Ventana abierta={a.abierta} alCerrar={a.cerrar} titulo={`${esCobro ? 'Cobro' : 'Pago'}: ${activo}`}
-        descripcion="Con su comprobante: el voucher, la constancia de la transferencia o el recibo pagado." ancho="lg">
+        descripcion={esCobro
+          ? 'Con su comprobante: el depósito o la constancia de la transferencia del comprador.'
+          : 'Con su comprobante: el voucher, la constancia de la transferencia o el recibo pagado.'} ancho="lg">
         <EnvioAnterior texto={a.envio.anterior} />
         <form key={a.envio.id ?? 'nuevo'} onSubmit={a.alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={a.envio.id ?? ''} />
           <input type="hidden" name="activo" value={activoId} />
-          <Campo etiqueta={esCobro ? 'Qué se cobró' : 'Qué se pagó'} htmlFor={`${prefijo}-destino`} requerido
-            ayuda={prima !== null ? `Prima ${moneda === elegido?.moneda ? '' : `en ${elegido?.moneda === 'USD' ? 'dólares' : 'soles'} `}de ${elegido?.moneda === 'USD' ? 'US$' : 'S/'} ${prima.toFixed(2)}${elegido?.pagado ? `; ya se pagó ${elegido.moneda === 'USD' ? 'US$' : 'S/'} ${elegido.pagado.toFixed(2)}` : ''}.` : undefined}>
-            <Seleccion id={`${prefijo}-destino`} name="destino" value={destino} onChange={(e) => elegir(e.target.value)} required>
-              {destinos.map((d) => <option key={d.valor} value={d.valor}>{d.etiqueta}</option>)}
-            </Seleccion>
-          </Campo>
+          {(() => {
+            const ayuda = prima !== null
+              ? [
+                  `Prima de ${deLaPrima(prima)}`,
+                  elegido?.pagado ? `ya se pagó ${deLaPrima(elegido.pagado)}` : null,
+                  pagadoOtra ? `y ${deLaOtra(pagadoOtra)} en ${elegido?.moneda === 'USD' ? 'soles' : 'dólares'}` : null,
+                ].filter(Boolean).join('; ').replace('; y ', ' y ') + '.'
+              : undefined
+            // Con una sola opción (la fila de una póliza) va como texto: el desplegable la cortaba en el teléfono.
+            return destinos.length === 1 ? (
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-texto">{esCobro ? 'Qué se cobra' : 'Qué se paga'}</p>
+                <p className="text-sm text-texto" data-destino-del-pago>{destinos[0].etiqueta}</p>
+                {ayuda && <p className="text-xs text-texto-suave">{ayuda}</p>}
+                <input type="hidden" name="destino" value={destino} />
+              </div>
+            ) : (
+              <Campo etiqueta={esCobro ? 'Qué se cobró' : 'Qué se pagó'} htmlFor={`${prefijo}-destino`} requerido ayuda={ayuda}>
+                <Seleccion id={`${prefijo}-destino`} name="destino" value={destino} onChange={(e) => elegir(e.target.value)} required>
+                  {destinos.map((d) => <option key={d.valor} value={d.valor}>{d.etiqueta}</option>)}
+                </Seleccion>
+              </Campo>
+            )
+          })()}
           <div className="grid gap-4 sm:grid-cols-[1fr_1fr_8rem]">
             <Campo etiqueta={esCobro ? 'Día del cobro' : 'Día del pago'} htmlFor={`${prefijo}-fecha`} requerido>
               <Entrada id={`${prefijo}-fecha`} name="fecha" type="date" defaultValue={hoy} max={hoy} required className="tabular" />
@@ -537,8 +574,8 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
               <span>
                 Con este pago la póliza queda pagada
                 <span className="block text-xs text-texto-suave">
-                  {otraMoneda
-                    ? 'La prima está en otra moneda: sin esta marca, la póliza seguiría «por pagar».'
+                  {otraMoneda || pagadoOtra > 0
+                    ? 'La prima está en otra moneda: márcalo si con este pago la póliza queda pagada; sin la marca seguiría «por pagar».'
                     : prima === null
                       ? 'La póliza no tiene prima anotada: desmárcalo si es una cuota.'
                       : cubre
