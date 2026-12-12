@@ -10,6 +10,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
+import { fichaRxh, recibosRxh, type FichaRxh, type ReciboRxh } from '@/lib/datos/rxh-personal'
 import { pagosDeLaPersona, tardanzasDeLaPersona, type PagoDeLaHoja, type TardanzaDeLaHoja } from '@/lib/datos/hoja-personal'
 import { listarObservaciones, listarPermisos, resumenTardanzas, trabajadorPorId, type Observacion, type Permiso } from '@/lib/datos/rrhh'
 import {
@@ -27,6 +28,8 @@ import {
 } from '@/lib/dominio/rrhh'
 import { fecha, hoyLima, mesLargo, moneda } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
+
+import { ReciboPorHonorariosDeLaPersona } from './recibo-por-honorarios'
 
 export const metadata = { title: 'Hoja de la persona' }
 
@@ -75,14 +78,18 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
   // La planilla diaria, además, con el permiso de su pantalla y de su política (`puede_ver_planilla_diaria`).
   const veDiarias = llevaElPersonal && puede(perfil, 'planilla_diaria.preparar')
   const veSueldo = puede(perfil, ['rrhh.personal', 'planilla_diaria.preparar'])
+  // El recibo por honorarios con su monto fijo (pedido 14): lo lleva RR. HH., lo aprueba Gerencia y lo consulta Administración, como su política.
+  const veRxh = puede(perfil, ['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh'])
 
-  const [persona, marcas, resumen, permisos, observaciones, pagos] = await Promise.all([
+  const [persona, marcas, resumen, permisos, observaciones, pagos, rxh, recibosDeRxh] = await Promise.all([
     trabajadorPorId(id, { conDni: llevaElPersonal }),
     tardanzasDeLaPersona(id, mes),
     resumenTardanzas(mes).then((r) => r.find((x) => x.trabajador.id === id) ?? null),
     ve.permisos ? listarPermisos(mes).then((l) => l.filter((p) => p.trabajador_id === id)) : Promise.resolve([] as Permiso[]),
     listarObservaciones({ trabajadorId: id, mes }),
     ve.pagos ? pagosDeLaPersona(id, mes, { diarias: veDiarias }) : Promise.resolve([] as PagoDeLaHoja[]),
+    veRxh ? fichaRxh(id) : Promise.resolve(null as FichaRxh | null),
+    veRxh ? recibosRxh({ trabajadorId: id, sinEnlaces: true }) : Promise.resolve([] as ReciboRxh[]),
   ])
   if (!persona) notFound()
 
@@ -272,6 +279,18 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
         </Tarjeta>
 
         <Ficha persona={persona} llevaElPersonal={llevaElPersonal} corrige={corrige} />
+
+        {veRxh && (
+          <ReciboPorHonorariosDeLaPersona
+            trabajadorId={persona.id}
+            nombre={`${persona.apellidos}, ${persona.nombres}`.toUpperCase()}
+            ficha={rxh}
+            recibos={recibosDeRxh}
+            carga={corrige}
+            aprueba={editaComoRrhh(perfil, 'rrhh.aprobar_rxh')}
+            hoy={hoy}
+          />
+        )}
 
         {/* El perfil entero en un archivo (pedido 33 de Administración): lo mismo que esta hoja ve quien la mira. */}
         <ReportePorPeriodo
