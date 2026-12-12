@@ -35,8 +35,8 @@
 -- Tesorería (`tesoreria.registrar_pagos` y `tesoreria.caja`, que ya tiene) paga
 -- el aprobado y solo ve los aprobados; Administración (permiso nuevo
 -- `rrhh.ver_rxh`) consulta y baja el reporte. Lo de RR. HH. y de Gerencia lo
--- escribe solo su puesto (`exigir_permiso_del_puesto`, como la 20261020167000):
--- el administrador mira. El monto de cada persona no sale por `audit_log` a
+-- escribe solo su puesto (`exigir_permiso_del_puesto`, como la 20261020167000),
+-- y lo de Tesorería, solo Tesorería: el administrador mira, sin pagar ni anular el pago. El monto de cada persona no sale por `audit_log` a
 -- quien no lo ve en la tabla (política restrictiva).
 --
 -- No entra al costeo por código: el pago de la oficina lo sigue registrando
@@ -486,6 +486,9 @@ begin
     if v_ya.registrado_por is distinct from v_yo then
       raise exception 'Ese recibo ya existe con otros datos. Recarga antes de intentar de nuevo.' using errcode = 'check_violation';
     end if;
+    if v_ya.anulado_en is not null then
+      raise exception 'Este recibo se cargó y después se anuló: recarga la pantalla para ver cómo quedó.' using errcode = 'check_violation';
+    end if;
     if v_ya.archivo_ruta = p_ruta and v_ya.trabajador_id = p_trabajador_id
        and v_ya.numero = v_numero and v_ya.fecha_emision = p_fecha_emision and v_ya.monto_bruto = p_monto_bruto
        and v_ya.periodo_desde = p_periodo_desde and v_ya.periodo_hasta = p_periodo_hasta
@@ -756,6 +759,10 @@ begin
   if found then
     if v_ya.registrado_por is distinct from v_yo then
       raise exception 'Ese pago ya existe con otros datos. Recarga antes de intentar de nuevo.' using errcode = 'check_violation';
+    end if;
+    -- Si después se anuló, no se dice «registrado»: el recibo está otra vez por pagar.
+    if v_ya.anulado_en is not null then
+      raise exception 'Este pago se registró y después se anuló: recarga la pantalla para ver cómo quedó.' using errcode = 'check_violation';
     end if;
     if v_ya.voucher_ruta = p_ruta and v_ya.rxh_id = p_rxh_id
        and v_ya.fecha_pago = p_fecha_pago and v_ya.operacion is not distinct from v_op

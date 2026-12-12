@@ -22,6 +22,13 @@ begin
       from public.roles r where r.codigo = split_part(v, ':', 1);
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
+  -- Otra persona de Tesorería, para el mismo id enviado por otra cuenta.
+  v_id := gen_random_uuid();
+  insert into auth.users (id, email) values (v_id, 'tesoreria2.566@prueba.local');
+  insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
+  select v_id, 'TESORERIA2', 'Check 566', 'tesoreria2.566@prueba.local', r.id, (select id from public.areas where codigo = 'TES')
+    from public.roles r where r.codigo = 'TESORERIA';
+  perform set_config('prueba.tesoreria2', v_id::text, true);
   perform set_config('prueba.ruc', (select '1045566000' || d from generate_series(0, 9) d
                                      where public.ruc_es_valido('1045566000' || d) limit 1), true);
   perform set_config('prueba.ruc2', (select '1045566001' || d from generate_series(0, 9) d
@@ -159,7 +166,7 @@ begin
   perform pg_temp.como('tesoreria');
   set local role authenticated;
   perform test.afirmar((select count(*) from public.rxh_personal) = 0, 'Tesorería no ve el recibo por aprobar');
-  perform test.afirmar((select count(*) from public.trabajador_rxh) = 0, 'Tesorería no ve las fichas ni los montos fijos');
+  perform test.afirmar((select count(*) from public.trabajador_rxh) = 0, 'Tesorería no ve las fichas (el monto fijo lo lee solo en el recibo aprobado que paga)');
   v_voucher := pg_temp.subir(pg_temp.id('persona')::text);
   perform set_config('prueba.voucher1', v_voucher, true);
   perform test.debe_fallar(format('select public.tesoreria_pagar_rxh_personal(%L, %L, current_date, null, %L, %L, null)',
@@ -235,6 +242,14 @@ begin
       pg_temp.id('pago1'), pg_temp.id('rec1'), current_setting('prueba.voucher1'), current_setting('prueba.caja2')),
     'reenviado desde otra cuenta de la caja, no se da por bueno', 'primera vez');
   reset role;
+  -- Otra persona de Tesorería con el mismo id no recibe «la primera vez»: no fue ella.
+  perform pg_temp.como('tesoreria2');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.tesoreria_pagar_rxh_personal(%L, %L, (now() at time zone ''America/Lima'')::date, ''00566001'', %L, %L, null)',
+      pg_temp.id('pago1'), pg_temp.id('rec1'), current_setting('prueba.voucher1'), current_setting('prueba.caja')),
+    'otra persona con el mismo id: ya existe con otros datos', 'otros datos');
+  reset role;
+  perform pg_temp.como('tesoreria');
   perform test.afirmar((select monto = 1840 from public.rxh_personal_pagos where id = pg_temp.id('pago1')), 'se paga el neto');
   perform test.afirmar((select count(*) from public.movimientos_caja
                          where origen = 'PAGO_RXH_PERSONAL' and origen_id = pg_temp.id('pago1')

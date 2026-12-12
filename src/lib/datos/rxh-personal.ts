@@ -218,6 +218,7 @@ async function enlacesDeArchivos(rutas: string[]) {
 }
 
 /** Cuántos recibos del personal están aprobados y sin pagar: la cifra de la pastilla de Tesorería. */
+/** Cuántos recibos del personal esperan el pago; `null` si no se pudo contar. */
 export async function rxhPorPagar(): Promise<number | null> {
   const supabase = await createClient()
   const { data, error } = await supabase
@@ -226,6 +227,9 @@ export async function rxhPorPagar(): Promise<number | null> {
     .eq('estado', 'APROBADO')
     .is('anulado_en', null)
     .limit(1000)
-  if (error) return null
+  if (error) {
+    console.error('No se pudieron contar los recibos del personal por pagar:', error.message)
+    return null
+  }
   return (data ?? []).filter((r) => !([] as { anulado_en: string | null }[]).concat((r.pagos ?? []) as never).some((p) => !p.anulado_en)).length
 }

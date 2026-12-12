@@ -49,7 +49,7 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
     // Sin respuesta queda `undefined`, y la fila dice que no se pudo leer, no que no tiene cuenta.
     dePersonal ? cuentasParaLosRxh() : Promise.resolve(undefined),
     // Lo que espera en la otra pastilla, para que no pase de largo.
-    vePersonal && veSubcontratos && !dePersonal ? rxhPorPagar() : Promise.resolve(null),
+    vePersonal && veSubcontratos && !dePersonal ? rxhPorPagar() : Promise.resolve(0),
   ])
   // Para quien lleva la caja, de qué cuenta salió cada pago.
   const cajas = puede(perfil, 'tesoreria.caja')
@@ -108,7 +108,15 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
           etiqueta="De quién"
           opciones={[
             { valor: null, etiqueta: 'Subcontratos' },
-            { valor: 'personal', etiqueta: personalPorPagar ? `Personal de la casa (${personalPorPagar} por pagar)` : 'Personal de la casa' },
+            {
+              valor: 'personal',
+              etiqueta:
+                personalPorPagar === null
+                  ? 'Personal de la casa (no se pudo contar)'
+                  : personalPorPagar
+                    ? `Personal de la casa (${personalPorPagar} por pagar)`
+                    : 'Personal de la casa',
+            },
           ]}
           params={{ de: params.de }}
           activo={dePersonal ? 'personal' : null}
