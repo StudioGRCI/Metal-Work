@@ -1,0 +1,290 @@
+{
+  "id": "recorrido-diseno",
+  "clase": "recorrido",
+  "tarea": "Todo lo que tiene Diseño e Ingeniería",
+  "puesto": "Diseño e Ingeniería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Diseño e Ingeniería, metrado, insumos por autorizar, planos, gestión de materiales, control de etapas, DXF, plasma, Maestranza, Producción, informe semanal, evaluación de desempeño, Calidad, carrocerías, SSOMA, Mantenimiento. Lista de materiales, merma, Recursos Humanos, Maestranza, Requerimientos.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Todo lo de Diseño, **por código interno**",
+      "frases": [
+        "Todo lo que tiene Diseño, código por código."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los planos iban por correo",
+        "Se pedía material sin mirar el metrado"
+      ],
+      "ahora": {
+        "captura": "03-ayuda",
+        "resalte": "ayuda",
+        "puntos": [
+          "Cada plano con su versión y su aviso",
+          "Cada código con su lista de materiales"
+        ]
+      },
+      "frases": [
+        {
+          "texto": "Antes, los planos iban por correo, y se pedía material sin mirar el metrado.",
+          "vertical": ""
+        },
+        "Ahora cada plano tiene su versión y su aviso, y cada código su lista de materiales."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Lo que tienes",
+      "rotulo": "Tu Dashboard y tu menú",
+      "tomas": [
+        {
+          "captura": "01-dashboard",
+          "resalte": "teToca"
+        },
+        {
+          "captura": "01-dashboard",
+          "resalte": "menu",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Arriba, el Dashboard pone lo que te toca: los planos, las etapas y los informes que faltan.",
+        "Tu menú: Por código interno; Diseño e Ingeniería; Catálogos; y Consultas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 1 de 10",
+      "rotulo": "Planos",
+      "tomas": [
+        {
+          "captura": "02-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Planos subes los de cada unidad por su código interno, ya revisados.",
+        "El supervisor del área los abre y marca que los recibió. Cada versión dice quién la subió."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 2 de 10",
+      "rotulo": "Gestión de materiales",
+      "tomas": [
+        {
+          "captura": "03-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Gestión de materiales cargas la lista de materiales de cada unidad, con su merma. Contra esa lista se compara lo que se pide, lo comprado y lo salido del almacén."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 3 de 10",
+      "rotulo": "Control de etapas",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Control de etapas consultas las etapas que Recursos Humanos reparte por área, con su plazo, y marcas solo las de Diseño."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 4 de 10",
+      "rotulo": "Archivos DXF",
+      "tomas": [
+        {
+          "captura": "05-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Archivos DXF subes los archivos para el corte en plasma, sueltos o comprimidos. Los descarga Maestranza."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 5 de 10",
+      "rotulo": "Órdenes de trabajo",
+      "tomas": [
+        {
+          "captura": "06-menu",
+          "resalte": "menu"
+        }
+      ],
+      "frases": [
+        "En el grupo Diseño e Ingeniería, Órdenes de trabajo te muestra cada OT que sigue en taller, con su código y su fecha."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 6 de 10",
+      "rotulo": "Informe semanal",
+      "tomas": [
+        {
+          "captura": "07-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Informe semanal ves el de cada colaborador, en el formato de siempre, y lo apruebas u observas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 7 de 10",
+      "rotulo": "Evaluación de desempeño",
+      "tomas": [
+        {
+          "captura": "08-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Evaluación de desempeño evalúas a tu personal y la envías a Administración. Solo la ven tú y Administración."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 8 de 10",
+      "rotulo": "Observaciones de calidad",
+      "tomas": [
+        {
+          "captura": "09-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "En Observaciones de calidad te llega lo que Calidad marca no conforme en tu área, también lo de Ingeniería. Lo corriges y lo marcas corregido."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 9 de 10",
+      "rotulo": "Catálogos",
+      "tomas": [
+        {
+          "captura": "10-ayuda",
+          "resalte": "ayuda"
+        },
+        {
+          "captura": "10-ventana",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "11-menu",
+          "resalte": "menu",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En Catálogos, Materiales es el catálogo que compartes con Almacén.",
+        "Toca Nuevo material: su nombre, su categoría y su unidad.",
+        "En Carrocerías llevas los tipos, con sus medidas; y en Unidades, los vehículos de los clientes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Pantalla 10 de 10",
+      "rotulo": "Consultas",
+      "tomas": [
+        {
+          "captura": "13-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "14-ayuda",
+          "resalte": "ayuda",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Consultas ves los requerimientos y los clientes.",
+        "Y en Insumos por autorizar, lo que se pasa de tu metrado: lo autoriza Requerimientos. Si tu metrado estaba incompleto, amplíalo y ya no pide visto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "Para todos",
+      "rotulo": "Reportar incidente y avería",
+      "tomas": [
+        {
+          "captura": "16-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "17-boton",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Al final del menú, Reportar incidente le avisa a SSOMA de un accidente o una condición insegura.",
+        "Y Reportar avería le avisa a Mantenimiento de una máquina que falla. Abajo ves en qué va cada reporte tuyo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "insignia": "No te toca",
+      "rotulo": "Lo que no te toca",
+      "tomas": [
+        {
+          "captura": "04-ayuda",
+          "resalte": "ayuda"
+        }
+      ],
+      "frases": [
+        "Lo que no te toca: repartir las etapas por área. Lo hace Recursos Humanos.",
+        "Autorizar lo que se pasa del metrado lo hace Requerimientos; tú lo consultas.",
+        "Y los requerimientos los pide cada área."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada unidad con sus planos",
+        "Se compra solo lo que lleva"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque cada unidad tiene sus planos, sus etapas y sus DXF a tiempo,",
+        "y se compra solo lo que de verdad lleva.",
+        "El sistema te guía; tú defines cómo se fabrica."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Carga cada código",
+        "Aprueba y evalúa",
+        "Corrige lo observado"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: carga los planos, la lista de materiales y los DXF de cada código.",
+        "Dos: aprueba el informe semanal y evalúa a tu personal.",
+        "Tres: corrige lo que Calidad te observa."
+      ]
+    }
+  ]
+}
