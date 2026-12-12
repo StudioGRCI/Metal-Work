@@ -81,9 +81,60 @@ export async function registrarSalidaAlmacen(_previo: unknown, formulario: FormD
   if (!porRq && v.data.destino === 'UNIDAD' && !v.data.unidad_id) return { ok: false, error: 'Elige el vehículo que recibe el material.' }
   if (!porRq && v.data.destino === 'CODIGO' && !v.data.codigo_unidad) return { ok: false, error: 'Elige el código de la unidad (de 2 a 60 caracteres).' }
 
+  // Lo que falta para ese código se toma prestado de otros, si Almacén lo
+  // escribió así (migración 20261212150000): la salida y el préstamo entran
+  // juntos, y Requerimientos registra después el RQ de reposición.
+  const prestamoEnviado = dato(formulario, 'prestamo_duenos')
+  let prestamo: { duenos: { codigo: string; cantidad: number }[]; motivo: string } | null = null
+  if (prestamoEnviado) {
+    if (!puede(perfil, 'almacen.prestar') || !puede(perfil, 'almacen.despachar')) return { ok: false, error: 'No tienes permiso para prestar de un código a otro.' }
+    let leido: unknown = null
+    try { leido = JSON.parse(prestamoEnviado) } catch { leido = null }
+    const p = z.object({
+      duenos: z.array(z.object({
+        codigo: z.string().trim().min(2).max(60),
+        cantidad: z.number().positive().multipleOf(0.001),
+      })).min(1).max(10),
+      motivo: z.string().trim().min(10).max(300),
+    }).safeParse({ duenos: leido, motivo: dato(formulario, 'prestamo_motivo') })
+    if (!p.success) {
+      return { ok: false, error: p.error.issues.some((i) => i.path[0] === 'motivo')
+        ? 'Cuenta por qué se presta, en 10 a 300 caracteres: lo leen Requerimientos y Gerencia.'
+        : 'Revisa cuánto se toma de cada código.' }
+    }
+    prestamo = p.data
+  }
+
   const supabase = await createClient()
   const foto = await comprobarFoto(supabase, v.data.foto_ruta)
   if (foto) return { ok: false, error: foto }
+
+  if (prestamo) {
+    const { data, error } = await supabase.rpc('registrar_prestamo_entre_codigos', {
+      p_id: v.data.operacion_id,
+      p_material: v.data.material_id,
+      p_cantidad: v.data.cantidad,
+      p_unidad: v.data.destino === 'UNIDAD' ? v.data.unidad_id ?? null : null,
+      p_codigo: v.data.destino === 'CODIGO' ? v.data.codigo_unidad ?? null : null,
+      p_motivo: v.data.motivo,
+      p_recibe: v.data.recibido_por_nombre,
+      p_foto: v.data.foto_ruta,
+      p_requerimiento_linea: v.data.requerimiento_linea_id ?? null,
+      p_duenos: prestamo.duenos,
+      p_motivo_prestamo: prestamo.motivo,
+    })
+    if (error) return { ok: false, error: mensajeDeError(error) }
+    if (data !== v.data.operacion_id) return { ok: false, error: NO_TOCO_NADA }
+    revalidatePath('/almacen/kardex')
+    revalidatePath('/almacen/prestamos')
+    revalidatePath('/requerimientos')
+    const de = prestamo.duenos.map((d) => normalizarCodigo(d.codigo))
+    const lista = de.length < 2 ? de.join('') : `${de.slice(0, -1).join(', ')} y ${de[de.length - 1]}`
+    return {
+      ok: true,
+      mensaje: `Salida registrada con préstamo de ${lista}. Se avisó a Requerimientos para que registre el RQ de reposición.`,
+    }
+  }
 
   const { data, error } = await supabase.rpc('registrar_salida_material', {
     p_id: v.data.operacion_id,

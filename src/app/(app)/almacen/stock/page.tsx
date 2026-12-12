@@ -1,4 +1,4 @@
-import { SeparadoPara } from '@/components/almacen/separado-para'
+import { SeparadoPara, type PrestadoDeUnCodigo } from '@/components/almacen/separado-para'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PASTILLAS_PARA_LISTA, PastillaFiltro } from '@/components/estructura/pastilla-filtro'
@@ -6,6 +6,7 @@ import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
+import { prestamosAbiertos } from '@/lib/datos/prestamos'
 import { clasificacionDeMateriales, stockEnAlmacen, type MaterialEnStock } from '@/lib/datos/stock-almacen'
 import { ALMACENES, ORDEN_ALMACENES, type Almacen, esAlmacen } from '@/lib/dominio/almacen'
 import { alEmpezar, coincide, enSingular, palabrasDeBusqueda, sinTildes } from '@/lib/dominio/busqueda'
@@ -21,7 +22,11 @@ const POR_CLASIFICAR = 'POR_CLASIFICAR'
 const SIN_SUBFAMILIA = 'sin'
 
 /** El material con su familia y su subfamilia, para filtrar y para decirlas en la fila. */
-type MaterialClasificado = MaterialEnStock & { familiaId: string | null; subfamiliaId: string | null; subfamilia: string | null }
+type MaterialClasificado = MaterialEnStock & {
+  familiaId: string | null; subfamiliaId: string | null; subfamilia: string | null
+  /** Lo que cada código prestó y todavía no le repusieron. */
+  prestado: PrestadoDeUnCodigo[]
+}
 
 /**
  * Cuánto hay de cada material en los cuatro almacenes, cuánto de eso está libre
@@ -46,10 +51,22 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
   const abreKardex = puede(perfil, 'almacen.ver')
   const pide = puede(perfil, ['requerimientos.emitir', 'requerimientos.administracion', 'requerimientos.area'])
 
-  const [enStock, clasificacion] = await Promise.all([stockEnAlmacen(), clasificacionDeMateriales()])
+  const [enStock, clasificacion, prestado] = await Promise.all([
+    stockEnAlmacen(),
+    clasificacionDeMateriales(),
+    // Lo que le deben a cada código es un dato más de la lista: si no se pudo
+    // leer, el stock se muestra igual, sin él, y queda en el registro.
+    prestamosAbiertos().catch((e: unknown) => {
+      console.error('[stock] No se pudo leer lo prestado entre códigos:', e)
+      return null
+    }),
+  ])
   const todos: MaterialClasificado[] = enStock.map((m) => {
     const c = clasificacion.get(m.material_id)
-    return { ...m, familiaId: c?.familiaId ?? null, subfamiliaId: c?.subfamiliaId ?? null, subfamilia: c?.subfamilia ?? null }
+    return {
+      ...m, familiaId: c?.familiaId ?? null, subfamiliaId: c?.subfamiliaId ?? null, subfamilia: c?.subfamilia ?? null,
+      prestado: prestado?.get(m.material_id) ?? [],
+    }
   })
   // Lo que busca: el nombre, el código del material, la familia y la
   // subfamilia, el código interno al que ya es algo, o el RQ que lo separó.
@@ -73,6 +90,7 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
       m.categoria,
       m.subfamilia,
       ...m.por_codigo.flatMap((c) => [c.codigo, ...c.requerimientos]),
+      ...m.prestado.map((p) => p.codigo_dueno),
     ]),
   )
   const deAlmacen = (a: Almacen | typeof POR_CLASIFICAR) =>
@@ -192,6 +210,11 @@ export default async function PaginaStockEnAlmacen({ searchParams }: PageProps<'
 
       {/* 20 px entre los filtros y lo que muestran, como entre bloques (la escala de la skill diseno). */}
       <div className="space-y-5">
+      {prestado === null && (
+        <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso" data-sin-prestado>
+          No se pudo leer lo prestado entre códigos: lo separado de cada código no dice lo que le deben. Vuelve a cargar la pantalla.
+        </p>
+      )}
       <div className="space-y-3">
         <BuscadorSimple ruta="/almacen/stock" etiqueta="Buscar en el stock" marcador="Material, familia, código interno o RQ" />
         {atajos.length > 0 && (
@@ -353,6 +376,8 @@ function TablaDeStock({ materiales }: { materiales: MaterialClasificado[] }) {
 function FilaDeStock({ material: m }: { material: MaterialClasificado }) {
   const bajoMinimo = m.stock_minimo !== null && m.existencia < m.stock_minimo
   const ocupado = m.separado > 0 || m.reservado_ot > 0
+  // Lo prestado se dice junto a su dueño aunque ya no tenga nada separado.
+  const conLista = ocupado || m.prestado.length > 0
   return (
     <TR data-material={m.codigo} data-subfamilia={m.subfamilia ?? ''}>
       <TD className="align-top">
@@ -362,7 +387,7 @@ function FilaDeStock({ material: m }: { material: MaterialClasificado }) {
           {m.categoria && ` · ${m.categoria}`}
           {m.subfamilia && ` › ${m.subfamilia}`}
         </p>
-        {ocupado && <SeparadoPara material={m} className="mt-1.5 sm:hidden" />}
+        {conLista && <SeparadoPara material={m} prestado={m.prestado} className="mt-1.5 sm:hidden" />}
       </TD>
       <TD className="text-right align-top whitespace-nowrap" data-libre={m.libre}>
         {m.existencia <= 0 ? (
@@ -394,7 +419,7 @@ function FilaDeStock({ material: m }: { material: MaterialClasificado }) {
         )}
       </TD>
       <TD className="hidden align-top text-xs sm:table-cell">
-        {ocupado ? <SeparadoPara material={m} /> : <span className="text-texto-suave">—</span>}
+        {conLista ? <SeparadoPara material={m} prestado={m.prestado} /> : <span className="text-texto-suave">—</span>}
       </TD>
     </TR>
   )

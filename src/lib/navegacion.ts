@@ -57,6 +57,7 @@ import {
   NotebookText,
   Presentation,
   Receipt,
+  Repeat,
   ReceiptText,
   Route,
   ScanSearch,
@@ -435,6 +436,17 @@ export const NAVEGACION = [
         icono: PackagePlus,
         permiso: ['almacen.ver', 'almacen.stock'],
         descripcion: 'Lo que está bajo su stock de seguridad y cuánto comprar, con lo que ya viene en camino',
+        disponible: true,
+      },
+      // Lo que Almacén prestó de un código a otro y su RQ de reposición (entrega 4
+      // del inventario por familia, migración 20261212150000): Requerimientos
+      // registra la reposición, Almacén anula lo que no llegó a ser, Gerencia consulta.
+      {
+        titulo: 'Préstamos entre códigos',
+        ruta: '/almacen/prestamos',
+        icono: Repeat,
+        permiso: ['almacen.ver', 'requerimientos.validar'],
+        descripcion: 'Lo que se sacó para un código de lo separado para otro, y el RQ que se lo repone al dueño',
         disponible: true,
       },
       // El CONTROL DE FACTURAS de Almacén, ya sin Excel (25/11/2026): cada OC y
@@ -1058,7 +1070,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   // sigue en «Más».
   REQUERIMIENTOS: {
     grupos: [
-      { titulo: 'Requerimientos', rutas: ['/requerimientos', '/requerimientos/metrado', '/vehiculos'] },
+      { titulo: 'Requerimientos', rutas: ['/requerimientos', '/requerimientos/metrado', '/almacen/prestamos', '/vehiculos'] },
       { titulo: 'Consultas', rutas: ['/almacen/stock', '/requerimientos/gasto-por-codigo'] },
     ],
     telefono: ['/requerimientos', '/requerimientos/metrado', '/almacen/stock', '/vehiculos'],
@@ -1075,7 +1087,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // Al final, el padrón de equipos: Almacén entrega la herramienta y anota
       // ahí quién se la lleva (Plan 16.1).
       // Y lo que Calidad le observe a Almacén (A.1), para marcarlo corregido.
-      { titulo: 'Almacén', rutas: ['/almacen/kardex', '/almacen/inventario', '/almacen/compras', '/almacen/reposicion', '/almacen/stock', '/equipos', '/calidad'] },
+      { titulo: 'Almacén', rutas: ['/almacen/kardex', '/almacen/inventario', '/almacen/prestamos', '/almacen/compras', '/almacen/reposicion', '/almacen/stock', '/equipos', '/calidad'] },
     ],
     telefono: ['/requerimientos/atencion', '/seguimiento?vista=materiales', '/almacen/kardex', '/'],
   },
@@ -1154,6 +1166,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           '/requerimientos/atencion',
           '/almacen/kardex',
           '/almacen/inventario',
+          '/almacen/prestamos',
           '/almacen/compras',
           '/almacen/stock',
           '/seguimiento?vista=materiales',
@@ -1766,6 +1779,7 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/almacen/stock', corto: 'Stock' },
   { ruta: '/almacen/inventario', corto: 'Inventario' },
   { ruta: '/almacen/reposicion', corto: 'Reposición' },
+  { ruta: '/almacen/prestamos', corto: 'Préstamos' },
   { ruta: '/almacen/compras', corto: 'Control' },
   { ruta: '/equipos', corto: 'Equipos' },
   { ruta: '/mantenimiento', corto: 'OT' },

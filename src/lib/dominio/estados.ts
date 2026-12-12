@@ -199,6 +199,14 @@ export const ESTADO_EVALUACION_DISENO: Record<string, Def> = {
   RECIBIDA: { etiqueta: 'Recibida', tono: 'exito', descripcion: 'Administración la recibió' },
 }
 
+/** Lo que Almacén prestó de un código a otro (migración 20261212150000). */
+export const ESTADO_PRESTAMO: Record<string, Def> = {
+  PENDIENTE: { etiqueta: 'Sin RQ de reposición', tono: 'aviso', descripcion: 'Requerimientos registra o enlaza el RQ que lo repone' },
+  REPOSICION_PEDIDA: { etiqueta: 'Reposición pedida', tono: 'info', descripcion: 'El RQ de reposición sigue su camino; al estar listo en Almacén, queda repuesto' },
+  REPUESTO: { etiqueta: 'Repuesto', tono: 'exito', descripcion: 'Lo que llegó con el RQ volvió a ser del código dueño' },
+  ANULADO: { etiqueta: 'Anulado', tono: 'neutro', descripcion: 'La salida volvió entera al almacén' },
+}
+
 export const TIPO_PLANILLA: Record<string, Def> = {
   TALLER: { etiqueta: 'Planilla de taller', tono: 'neutro' },
   ADMINISTRATIVA: { etiqueta: 'Planilla administrativa', tono: 'neutro' },

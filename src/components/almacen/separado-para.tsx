@@ -6,8 +6,24 @@ import { redondearCantidad } from '@/lib/dominio/almacen'
 import { cantidad } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-/** Para qué código es lo que no está libre, con el RQ que lo separó, y si se separó más de lo que hay. */
-export function SeparadoPara({ material: m, className }: { material: MaterialEnStock; className?: string }) {
+/** Lo que un código prestó y todavía no le repusieron (`prestamos_abiertos`, migración 20261212150000). */
+export type PrestadoDeUnCodigo = { codigo_dueno: string; codigo_destino: string; cantidad: number }
+
+/**
+ * Para qué código es lo que no está libre, con el RQ que lo separó, y si se
+ * separó más de lo que hay. Con `prestado`, a cada código dueño le dice lo que
+ * le deben: lo prestado ya no se cuenta como suyo hasta que llegue su RQ de
+ * reposición (entrega 4 del inventario por familia).
+ */
+export function SeparadoPara({ material: m, className, prestado = [] }: { material: MaterialEnStock; className?: string; prestado?: PrestadoDeUnCodigo[] }) {
+  const leDeben = (codigo: string) => prestado.filter((p) => p.codigo_dueno === codigo)
+  const soloLeDeben = [...new Set(prestado.map((p) => p.codigo_dueno))].filter((c) => !m.por_codigo.some((x) => x.codigo === c))
+  const deudas = (codigo: string) =>
+    leDeben(codigo).map((p, i) => (
+      <span key={`${p.codigo_destino}-${i}`} className="tabular block text-xs text-aviso" data-le-deben={codigo}>
+        Le deben {cantidad(p.cantidad)} {m.unidad}: prestado a {p.codigo_destino}
+      </span>
+    ))
   // Lo separado pasa lo que hay: se separó dos veces lo mismo o salió por otro
   // lado. Lo libre queda en cero y Almacén tiene que revisarlo.
   const deMas = m.de_mas
@@ -35,6 +51,14 @@ export function SeparadoPara({ material: m, className }: { material: MaterialEnS
               {cantidad(redondearCantidad(c.cantidad - c.de_requerimientos))} {m.unidad} para la unidad, sin RQ
             </span>
           )}
+          {deudas(c.codigo)}
+        </li>
+      ))}
+      {soloLeDeben.map((codigo) => (
+        <li key={codigo}>
+          <span className="font-mono text-texto">{codigo}</span>{' '}
+          <span className="tabular whitespace-nowrap text-texto-suave">0 {m.unidad}</span>
+          {deudas(codigo)}
         </li>
       ))}
       {m.reservado_ot > 0 && (

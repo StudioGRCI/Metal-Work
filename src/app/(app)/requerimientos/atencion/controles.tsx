@@ -67,8 +67,9 @@ export function PasoRequerimiento({ id, numero, paso, variante }: {
   const { alEnviar, enviando, error } = useEnvio(marcarPasoRequerimiento, (r) => {
     setAbierta(false)
     // Entregado, la fila se va de «Por atender»: lo que pasó se dice arriba.
-    // Los otros pasos la dejan donde está, con su estado nuevo.
-    if (paso === 'entregado' && r.mensaje) avisar(`${numero}: ${r.mensaje}`, r.datos?.aviso)
+    // También si al quedar listo repuso un préstamo entre códigos (se da por
+    // entregado sin salida). Los otros pasos la dejan donde está.
+    if ((paso === 'entregado' || r.datos?.salio) && r.mensaje) avisar(`${numero}: ${r.mensaje}`, r.datos?.aviso)
   })
   const d = PASO[paso]
   const Icono = d.icono
@@ -259,6 +260,7 @@ export function RevisarStock({
   /** El stock de cada material del catálogo con kardex, para el material nuevo que se asocie; vacío si no se pudo leer. */
   stockDelCatalogo: Record<string, StockDelSistema> | null
 }) {
+  const avisar = useAvisar()
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   return (
@@ -289,7 +291,11 @@ export function RevisarStock({
           insumos={insumos}
           materiales={materiales}
           stockDelCatalogo={stockDelCatalogo}
-          alTerminar={() => setAbierta(false)}
+          alTerminar={(r) => {
+            setAbierta(false)
+            // El RQ que repone un préstamo se cierra solo: la fila se va, y lo que pasó se dice arriba.
+            if (r?.datos?.salio && r.mensaje) avisar(`${numero}: ${r.mensaje}`)
+          }}
         />
       </Ventana>
     </>
@@ -311,7 +317,8 @@ function FormularioStock({
   insumos: InsumoPorRevisar[]
   materiales: MaterialParaRequerimiento[]
   stockDelCatalogo: Record<string, StockDelSistema> | null
-  alTerminar: () => void
+  /** Con lo que contestó la base al revisar; sin nada, al cancelar. */
+  alTerminar: (r?: { mensaje?: string; datos?: { salio?: boolean } }) => void
 }) {
   const [valores, setValores] = useState<Record<number, string>>({})
   // El material del catálogo que Almacén elige para cada material nuevo; vacío, se da de alta.
@@ -481,7 +488,7 @@ function FormularioStock({
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <Boton type="button" variante="contorno" onClick={alTerminar}>
+        <Boton type="button" variante="contorno" onClick={() => alTerminar()}>
           Cancelar
         </Boton>
         <Boton type="submit" cargando={enviando} disabled={!todos}>

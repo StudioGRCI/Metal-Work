@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { EntradaCodigoInterno, type CodigoParaElegir } from '@/components/codigo-interno/elegir-codigo'
 import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
-import { Campo, Entrada } from '@/components/ui/campos'
+import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
 import { ElegirArchivo } from '@/components/ui/elegir-archivo'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
@@ -177,8 +177,10 @@ function topeDeAccesorio(m: MaterialParaSalida, destino: string | null) {
  * código interno, elegido de la misma lista que el RQ (se busca también por la
  * placa o la marca).
  */
-export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqConSalida = [], rqInicial, stockLeido = true }: {
+export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqConSalida = [], rqInicial, stockLeido = true, presta = false }: {
   materiales: MaterialParaSalida[]; unidades: UnidadParaElegir[]; lineasRq?: LineaRqParaElegir[]
+  /** Si la cuenta presta de un código a otro (`almacen.prestar`, migración 20261212150000). */
+  presta?: boolean
   /**
    * De los RQ cuyo código es la placa de un vehículo con otro código, los que ya
    * tienen una salida cargada a ese código: el suyo ya no se corrige. `null` si
@@ -235,6 +237,9 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
   // y volver a escribirlo en el teléfono, ítem por ítem, cansa.
   const recibioEnviado = useRef('')
   const [recibe, setRecibe] = useState('')
+  // Lo que se toma de cada código al prestar, por la cantidad y el destino para los que se escribió.
+  const [prestamo, setPrestamo] = useState<{ para: string; cantidades: Record<string, string> } | null>(null)
+  const [motivoPrestamo, setMotivoPrestamo] = useState('')
   // La cantidad que escribió Almacén, para este envío, ítem y material. Con un
   // RQ de PLANTA la propuesta cambia con el destino, que se elige después: lo
   // escrito no lo toca (antes la cantidad volvía a la propuesta y salía esa).
@@ -297,6 +302,8 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
     setLineaId('')
     setUnidadId('')
     setRecibe('')
+    setPrestamo(null)
+    setMotivoPrestamo('')
     setCodigo('')
     setCodigoAceptado('')
     setVolver(!hecha || hecha.requerimiento_id !== deAtencion ? null : cantidadEnviada.current >= hecha.pendiente ? 'ENTREGAR' : 'VER')
@@ -402,13 +409,32 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
   const duenos = elegido && stockLeido ? duenosDe(elegido, linea, codigoDestino) : null
   // El accesorio que entró para otra unidad no sale hacia esta: la base lo rechaza.
   const topeAccesorio = elegido && stockLeido ? topeDeAccesorio(elegido, codigoDestino) : null
-  const limitaElTope = topeAccesorio !== null && sinTope !== undefined && topeAccesorio.tope < sinTope
+  // De qué códigos se puede prestar: los que tienen algo separado, menos el
+  // que recibe y los que no son una unidad (la base no presta de PLANTA). Con
+  // un RQ de otro código (uno de PLANTA hacia una unidad) no se presta: la base
+  // reparte esa salida de otra manera (migración 20261212150000).
+  const prestables = presta && elegido && stockLeido && codigoDestino && !delArea
+    && (!linea || normalizarCodigo(linea.codigo_interno) === codigoDestino)
+    ? elegido.porCodigo.filter((c) => {
+        const k = normalizarCodigo(c.codigo)
+        return k !== codigoDestino && k !== CODIGO_FIJO_PLANTA.codigo && k !== 'SIN CÓDIGO' && c.cantidad > 0
+      })
+    : []
+  const prestableTotal = redondearCantidad(prestables.reduce((suma, c) => suma + c.cantidad, 0))
+  // Lo que sale sin tocar lo de otros (ni lo que entró para otra unidad).
+  const puede = duenos ? Math.min(duenos.puede, sinTope ?? duenos.puede, topeAccesorio ? topeAccesorio.tope : Infinity) : 0
+  // El préstamo se ofrece solo si lo de los otros códigos alcanza para lo
+  // escrito; si no, la salida es la de siempre, con su aviso y su tope.
+  const escritaAhora = escrita?.para === `${id}-${lineaId}-${materialId}` ? Number(escrita.valor) : 0
+  const prestamoAlcanza = prestables.length > 0
+    && prestableTotal >= Math.max(redondearCantidad((Number.isFinite(escritaAhora) ? escritaAhora : 0) - puede), 0)
+  // Con algo que prestar, el accesorio puede pasar de su tope: lo de otra unidad sale prestado.
+  const limitaElTope = topeAccesorio !== null && sinTope !== undefined && topeAccesorio.tope < sinTope && !prestamoAlcanza
   const maximo = limitaElTope ? topeAccesorio.tope : sinTope
   // Avisa si lo que puede salir pasa de lo que es de nadie o de esta salida, o
   // si se separó más de lo que hay.
   const avisar = duenos !== null && elegido !== undefined
     && ((duenos.ajenos.length > 0 && (maximo ?? 0) > duenos.puede) || elegido.deMas > 0)
-  const puede = duenos ? Math.min(duenos.puede, maximo ?? duenos.puede) : 0
   // Con el tope en cero la base rechaza cualquier cantidad: no se deja enviar.
   const sinNada = limitaElTope && maximo !== undefined && maximo <= 0
   // Con un RQ se propone lo que falta, o lo que sale sin tocar lo de otros si
@@ -416,6 +442,28 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
   const paraLaCantidad = `${id}-${lineaId}-${materialId}`
   const propuesta = linea && maximo ? (avisar ? (puede > 0 ? puede : undefined) : maximo) : undefined
   const cantidadEscrita = escrita?.para === paraLaCantidad ? escrita.valor : null
+  // Lo que pasa de lo que sale sin tocar lo de otros se presta: la base pide
+  // que lo prestado sea justo eso (`registrar_prestamo_entre_codigos`).
+  const cantidadPedida = Number(cantidadEscrita ?? propuesta ?? 0)
+  const faltaPrestar = prestamoAlcanza && Number.isFinite(cantidadPedida) && cantidadPedida <= (sinTope ?? 0)
+    ? Math.max(redondearCantidad(cantidadPedida - puede), 0) : 0
+  const paraElPrestamo = `${paraLaCantidad}-${codigoDestino}-${faltaPrestar}`
+  const sugeridas: Record<string, string> = {}
+  {
+    let queda = faltaPrestar
+    for (const c of prestables) {
+      const n = redondearCantidad(Math.min(queda, c.cantidad))
+      queda = redondearCantidad(queda - n)
+      sugeridas[normalizarCodigo(c.codigo)] = n > 0 ? String(n) : ''
+    }
+  }
+  const tomadas = prestamo?.para === paraElPrestamo ? prestamo.cantidades : sugeridas
+  const duenosDelPrestamo = prestables
+    .map((c) => ({ codigo: normalizarCodigo(c.codigo), cantidad: Number(tomadas[normalizarCodigo(c.codigo)] || 0), tiene: c.cantidad }))
+    .filter((d) => d.cantidad > 0)
+  const sumaPrestada = redondearCantidad(duenosDelPrestamo.reduce((suma, d) => suma + d.cantidad, 0))
+  const pasaDeLoSuyo = duenosDelPrestamo.find((d) => d.cantidad > d.tiene)
+  const prestamoCuadra = faltaPrestar > 0 && sumaPrestada === faltaPrestar && !pasaDeLoSuyo
   // Un accesorio sale solo para una unidad con código interno: el vehículo que
   // no lo tiene, la base lo rechaza (y antes lo decía después de la foto).
   const accesorioSinRq = elegido?.almacen === 'ACCESORIOS' && !destinoDelRq
@@ -636,6 +684,8 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
                 </span>
                 {duenos.ajenos.length > 0 && <>{' '}{puede > 0 && 'Ya tiene dueño: '}{duenos.ajenos.join(' · ')}.</>}
                 {duenos.delDestino.length > 0 && ` Si es para ${duenos.delDestino.join(' o ')}, elígelo en «Requerimiento que atiende»: así se descuenta de su pedido.`}
+                {prestables.length > 0 && faltaPrestar === 0 && prestableTotal > 0
+                  && ` Si escribes más, hasta ${enUnidad(redondearCantidad(puede + prestableTotal))}, lo que pase se presta de otro código y Requerimientos lo repone con un RQ.`}
               </p>
             )}
             {limitaElTope && topeAccesorio && codigoDestino && (
@@ -776,6 +826,49 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
           )}
           <AvisoParaElLector texto={(destinoDelRq ? avisoDelRq : destino === 'UNIDAD' ? avisoDelConsumible : notaDelCodigo) ?? ''} />
 
+          {faltaPrestar > 0 && (
+            <fieldset className="space-y-3 rounded-[var(--radius-base)] border border-aviso p-3" data-prestamo>
+              <legend className="px-1 text-sm font-medium text-texto">Prestar de otro código</legend>
+              <p className="text-sm text-texto-suave">
+                Para <span className="whitespace-nowrap">{codigoDestino}</span> faltan{' '}
+                <span className="font-medium text-texto tabular">{enUnidad(faltaPrestar)}</span>: se toman de lo
+                separado para otro código y quedan como préstamo. Se avisará a Requerimientos para que registre el RQ de reposición
+                {duenosDelPrestamo.length > 0 && <> de <span className="whitespace-nowrap">{enLista(duenosDelPrestamo.map((d) => d.codigo))}</span></>}
+                , y el costo va a <span className="whitespace-nowrap">{codigoDestino}</span>.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {prestables.map((c) => {
+                  const k = normalizarCodigo(c.codigo)
+                  const tomado = Number(tomadas[k] || 0)
+                  return (
+                    <Campo key={k} etiqueta={`De ${c.codigo}`} htmlFor={`sal-prestamo-${k}`} ayudaEnIcono={false}
+                      ayuda={`Tiene ${enUnidad(c.cantidad)} ${c.cantidad === 1 ? 'separado' : 'separados'}${c.requerimientos.length > 0 ? ` (${c.requerimientos.join(', ')})` : ''}`}
+                      error={tomado > c.cantidad
+                        ? `Tiene ${enUnidad(c.cantidad)} ${c.cantidad === 1 ? 'separado' : 'separados'}: no se le puede tomar más.`
+                        : undefined}>
+                      <Entrada id={`sal-prestamo-${k}`} type="number" inputMode="decimal" min={0} step="0.001" max={c.cantidad}
+                        value={tomadas[k] ?? ''} data-prestamo-de={k}
+                        onChange={(e) => setPrestamo({ para: paraElPrestamo, cantidades: { ...tomadas, [k]: e.target.value } })} />
+                    </Campo>
+                  )
+                })}
+              </div>
+              {/* Siempre puesto, para que el lector diga la suma cuando deja de cuadrar. */}
+              <p role="status" className={!prestamoCuadra && !pasaDeLoSuyo ? 'text-sm text-peligro' : 'sr-only'} data-prestamo-suma>
+                {!prestamoCuadra && !pasaDeLoSuyo
+                  ? `Lo que se toma tiene que sumar ${enUnidad(faltaPrestar)}: ahora suma ${enUnidad(sumaPrestada)}.`
+                  : ''}
+              </p>
+              <Campo etiqueta="¿Por qué se presta?" htmlFor="sal-prestamo-motivo" requerido
+                ayuda="De 10 a 300 caracteres. Lo leen Requerimientos y Gerencia.">
+                <AreaTexto id="sal-prestamo-motivo" name="prestamo_motivo" required minLength={10} maxLength={300} rows={2}
+                  value={motivoPrestamo} onChange={(e) => setMotivoPrestamo(e.target.value)} />
+              </Campo>
+              <input type="hidden" name="prestamo_duenos"
+                value={JSON.stringify(duenosDelPrestamo.map((d) => ({ codigo: d.codigo, cantidad: d.cantidad })))} />
+            </fieldset>
+          )}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo etiqueta="Nombre de quien recibe" htmlFor="sal-recibe" requerido>
               <Entrada id="sal-recibe" name="recibido_por_nombre" required minLength={3} maxLength={160} defaultValue={recibe || undefined} />
@@ -790,7 +883,7 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
             enviando={enviando}
             alCancelar={() => cerrar({ cancelada: true })}
             texto="Confirmar salida"
-            disabled={conSaldo.length === 0 || sinNada || unidadSinCodigo || (destino === 'CODIGO' && placaDeVarios)}
+            disabled={conSaldo.length === 0 || sinNada || unidadSinCodigo || (destino === 'CODIGO' && placaDeVarios) || (faltaPrestar > 0 && !prestamoCuadra)}
           />
         </form>
       </Ventana>
