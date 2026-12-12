@@ -505,7 +505,7 @@ begin
   perform pg_temp.como('recursos_humanos');
   set local role authenticated;
   perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''OTRO'', ''Se pasó por error a RR. HH.'')', current_setting('prueba.sub_ot')),
-    'el subcontrato que espera a Gerencia no se lleva a Administración', 'no pasa a Administración');
+    'el subcontrato que espera a Gerencia no se lleva a Administración', 'pasa a Administración cerrado');
   perform public.anular_subcontrato(current_setting('prueba.sc_ot')::uuid, 'Se registró en RR. HH. por error: lo lleva Administración');
   perform public.pasar_subcontratista_de_tipo(current_setting('prueba.sub_ot')::uuid, 'OTRO', 'Se pasó por error a RR. HH.');
   reset role;

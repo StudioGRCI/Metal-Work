@@ -138,6 +138,16 @@ export async function listarSubcontratos(tipo?: TipoSubcontrato, subcontratistaI
 }
 
 /**
+ * Los de mano de obra que llevan la aprobación de Gerencia y no están anulados:
+ * de ellos sale qué subcontratos traban el pase de su contratista a
+ * Administración (`porQueNoPasaAAdministracion`). Sin tope de 300: el
+ * terminado con un recibo por pagar también traba.
+ */
+export async function subcontratosConCostoDeGerencia(): Promise<SubcontratoListado[]> {
+  return leerSubcontratos((c) => c.neq('estado', 'ANULADO').not('costo_estado', 'is', null).limit(5000), 'MANO_OBRA')
+}
+
+/**
  * Los trabajos de un periodo, para el reporte (pedidos 12 y 14 de
  * Administración): cuentan por su inicio pactado y, el que no lo tiene, por el
  * día en que se registró. Sin los anulados. Hasta 5000 de cada lado.
@@ -165,7 +175,7 @@ export async function subcontratosDelPeriodo(
 }
 
 // Lo que se le puede pedir a la consulta de la lista: el corte de estado, de fechas y de tope.
-type Corte = <C extends { eq: (c: string, v: string) => C; neq: (c: string, v: string) => C; gte: (c: string, v: string) => C; lte: (c: string, v: string) => C; is: (c: string, v: null) => C; limit: (n: number) => C }>(c: C) => C
+type Corte = <C extends { eq: (c: string, v: string) => C; neq: (c: string, v: string) => C; gte: (c: string, v: string) => C; lte: (c: string, v: string) => C; is: (c: string, v: null) => C; not: (c: string, o: string, v: null) => C; limit: (n: number) => C }>(c: C) => C
 
 async function leerSubcontratos(corte: Corte, tipo?: TipoSubcontrato, subcontratistaId?: string): Promise<SubcontratoListado[]> {
   const supabase = await createClient()

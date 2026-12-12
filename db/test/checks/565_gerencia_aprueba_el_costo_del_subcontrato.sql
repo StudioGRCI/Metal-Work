@@ -32,7 +32,12 @@ begin
                                          where public.ruc_es_valido('1040000565' || d) limit 1), true);
   perform set_config('prueba.ruc_mo3', (select '1071234566' || d from generate_series(0, 9) d
                                          where public.ruc_es_valido('1071234566' || d) limit 1), true);
-  foreach v in array array['sub_mo', 'sub_ot', 'sc_mo', 'sc_viejo', 'sc_ot', 'rec1', 'rec2', 'rec3', 'rec4', 'rec5', 'pago1', 'pago2', 'pago4', 'sub_ot2', 'sc_ot2', 'sub_mo3', 'sc_mo3', 'sc_viejo3', 'rec6', 'rec7'] loop
+  perform set_config('prueba.ruc_mo4', (select '1071234567' || d from generate_series(0, 9) d
+                                         where public.ruc_es_valido('1071234567' || d) limit 1), true);
+  perform set_config('prueba.ruc_ot4', (select '1040000567' || d from generate_series(0, 9) d
+                                         where public.ruc_es_valido('1040000567' || d) limit 1), true);
+  foreach v in array array['sub_mo', 'sub_ot', 'sc_mo', 'sc_viejo', 'sc_ot', 'rec1', 'rec2', 'rec3', 'rec4', 'rec5', 'pago1', 'pago2', 'pago4', 'sub_ot2', 'sc_ot2', 'sub_mo3', 'sc_mo3', 'sc_viejo3', 'rec6', 'rec7',
+                           'sub_mo4', 'sc_mo4', 'sc_mo5', 'rec8', 'pago8', 'sub_ot4', 'sc_ot4', 'rec9', 'pago9'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
@@ -348,7 +353,7 @@ begin
   perform public.registrar_recibo_honorarios(pg_temp.id('rec3'), pg_temp.id('sc_viejo'), 'E001-3',
     (now() at time zone 'America/Lima')::date, null, 150, false, v_ruta);
   perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''OTRO'', ''Ahora lo lleva Administración'')', pg_temp.id('sub_mo')),
-    'lo que espera a Gerencia no se escapa pasándolo a Administración', 'no pasa a Administración');
+    'lo que espera a Gerencia no se escapa pasándolo a Administración', 'espera que Gerencia apruebe su costo');
   reset role;
 
   -- Al revés: el de Administración terminado con un recibo sin pagar pide la aprobación al pasar a mano de obra.
@@ -420,7 +425,7 @@ begin
   perform test.afirmar((select count(*) from public.notificaciones where usuario_id = pg_temp.id('gerente') and origen_id = pg_temp.id('sc_mo3')) = v_avisos + 1,
     'y Gerencia recibe el aviso con la cifra nueva');
 
-  -- El de antes de la regla, sin estado de costo: lo pactado no se frena, lo que lo pasa va a Gerencia.
+  -- El de antes de la regla, sin estado de costo: el recibo que pasa lo pactado lo lleva a Gerencia, con todos sus recibos sin pagar.
   perform pg_temp.como('recursos_humanos');
   set local role authenticated;
   perform public.registrar_subcontrato_mano_obra(pg_temp.id('sc_viejo3'), pg_temp.id('sub_mo3'),
@@ -439,6 +444,81 @@ begin
     and exists (select 1 from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_viejo3')
                  and accion = 'PEDIDO' and monto = 1200 and motivo like '%más de los S/ 1,000.00 pactados.'),
     'el de antes de la regla con recibos por encima de lo pactado pasa por Gerencia');
+end $$;
+
+-- ============================================ 7d. Cerrado, pasa a Administración; el terminado que se reabre vuelve a Gerencia
+do $$
+declare v_ruta text;
+begin
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.guardar_subcontratista_mano_obra(pg_temp.id('sub_mo4'), current_setting('prueba.ruc_mo4'),
+    'Luis Pintor Huamán', null, 'BCP', '1919876543099', null, true);
+  perform public.registrar_subcontrato_mano_obra(pg_temp.id('sc_mo4'), pg_temp.id('sub_mo4'),
+    'PLANTA', 'Pintura de la tolva', 'PEN', 2000, null, null, 'PRD');
+  perform public.registrar_subcontrato_mano_obra(pg_temp.id('sc_mo5'), pg_temp.id('sub_mo4'),
+    'PLANTA', 'Masillado de la tolva', 'PEN', 500, null, null, 'PRD');
+  reset role;
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc_mo4'), true, 2000, null);
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc_mo5'), true, 500, null);
+  reset role;
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  v_ruta := pg_temp.subir('subcontratos', current_setting('prueba.sc_mo4'), 'application/pdf');
+  perform public.registrar_recibo_honorarios(pg_temp.id('rec8'), pg_temp.id('sc_mo4'), 'E008-1',
+    (now() at time zone 'America/Lima')::date, null, 2000, false, v_ruta);
+  reset role;
+  perform pg_temp.como('tesoreria');
+  set local role authenticated;
+  perform public.registrar_pago_recibo_honorarios(pg_temp.id('pago8'), pg_temp.id('rec8'), (now() at time zone 'America/Lima')::date,
+    '00565008', pg_temp.subir('subcontratos', current_setting('prueba.sc_mo4'), 'image/jpeg'), current_setting('prueba.caja')::uuid, null);
+  reset role;
+
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.cambiar_estado_subcontrato(pg_temp.id('sc_mo4'), 'TERMINADO');
+  -- sc_mo4 ya está cerrado; sc_mo5, aprobado pero vigente, todavía traba.
+  perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''OTRO'', ''Ahora pinta para Administración'')', pg_temp.id('sub_mo4')),
+    'el aprobado que sigue vigente traba el pase', 'sigue vigente');
+  perform public.cambiar_estado_subcontrato(pg_temp.id('sc_mo5'), 'TERMINADO');
+  perform public.pasar_subcontratista_de_tipo(pg_temp.id('sub_mo4'), 'OTRO', 'Ahora pinta para Administración');
+  reset role;
+  perform test.afirmar((pg_temp.sc('sc_mo4')).tipo = 'OTRO' and (pg_temp.sc('sc_mo4')).costo_estado is null
+    and (pg_temp.sc('sc_mo5')).tipo = 'OTRO',
+    'cerrados (aprobados, pagados y terminados), pasan a Administración con su contratista');
+  perform test.afirmar(exists (select 1 from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_mo4') and accion = 'APROBADO'),
+    'y la aprobación de Gerencia queda en su historial');
+
+  -- El terminado de Administración, sin recibos, pasa a RR. HH. sin pedir nada; al reabrirlo, lo pide.
+  perform pg_temp.como('administracion');
+  set local role authenticated;
+  perform public.guardar_subcontratista(pg_temp.id('sub_ot4'), current_setting('prueba.ruc_ot4'), 'Pedro Soldador de Planta', null, null, null, null, true);
+  perform public.registrar_subcontrato(pg_temp.id('sc_ot4'), pg_temp.id('sub_ot4'), 'PLANTA', 'Soldadura de la baranda', 'PEN', 3000, null, null, 'MTZ');
+  perform public.cambiar_estado_subcontrato(pg_temp.id('sc_ot4'), 'TERMINADO');
+  perform public.pasar_subcontratista_de_tipo(pg_temp.id('sub_ot4'), 'MANO_OBRA', 'Es soldador: lo lleva RR. HH.');
+  reset role;
+  perform test.afirmar((pg_temp.sc('sc_ot4')).tipo = 'MANO_OBRA' and (pg_temp.sc('sc_ot4')).costo_estado is null,
+    'el terminado sin recibos pasa a RR. HH. sin esperar a Gerencia');
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.cambiar_estado_subcontrato(pg_temp.id('sc_ot4'), 'VIGENTE');
+  v_ruta := pg_temp.subir('subcontratos', current_setting('prueba.sc_ot4'), 'application/pdf');
+  perform public.registrar_recibo_honorarios(pg_temp.id('rec9'), pg_temp.id('sc_ot4'), 'E009-1',
+    (now() at time zone 'America/Lima')::date, null, 3000, false, v_ruta);
+  reset role;
+  perform test.afirmar((pg_temp.sc('sc_ot4')).costo_estado = 'POR_APROBAR'
+    and exists (select 1 from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_ot4')
+                 and accion = 'PEDIDO' and motivo = 'Se reabrió.'),
+    'reabierto en RR. HH., espera a Gerencia y lo dice el historial');
+  perform pg_temp.como('tesoreria');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.registrar_pago_recibo_honorarios(%L, %L, %L::date, ''00565009'', %L, %L, null)',
+      pg_temp.id('pago9'), pg_temp.id('rec9'), (now() at time zone 'America/Lima')::date,
+      pg_temp.subir('subcontratos', current_setting('prueba.sc_ot4'), 'image/jpeg'), current_setting('prueba.caja')),
+    'y Tesorería no paga su recibo sin Gerencia', 'Gerencia todavía no aprueba');
+  reset role;
 end $$;
 
 -- ============================================ 8. La foto del contratista

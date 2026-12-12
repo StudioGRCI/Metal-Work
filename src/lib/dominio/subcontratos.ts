@@ -273,3 +273,23 @@ export function esperaDeGerencia(
 ): 'POR_APROBAR' | 'OBSERVADO' | null {
   return sc && sc.estado !== 'ANULADO' && (sc.costo_estado === 'POR_APROBAR' || sc.costo_estado === 'OBSERVADO') ? sc.costo_estado : null
 }
+
+/**
+ * Por qué un subcontrato de mano de obra no pasa todavía a Administración con
+ * su contratista (migración 20261214100000), o null si pasa. Pasa el anulado,
+ * el de antes de la regla y el cerrado: costo aprobado, terminado y sus
+ * recibos pagados. Lo demás sigue con Gerencia hasta cerrarse: la base lo
+ * rechaza con la misma razón.
+ */
+export function porQueNoPasaAAdministracion(sc: {
+  estado: string
+  costo_estado: string | null
+  recibos: { anulado_en: string | null; pagos: { anulado_en: string | null }[] }[]
+}): string | null {
+  if (sc.estado === 'ANULADO' || !sc.costo_estado) return null
+  if (sc.costo_estado === 'POR_APROBAR') return 'espera que Gerencia apruebe su costo'
+  if (sc.costo_estado === 'OBSERVADO') return 'tiene su costo observado por Gerencia'
+  if (sc.recibos.some((r) => !r.anulado_en && !r.pagos.some((p) => !p.anulado_en))) return 'tiene recibos por pagar'
+  if (sc.estado === 'VIGENTE') return 'sigue vigente'
+  return null
+}

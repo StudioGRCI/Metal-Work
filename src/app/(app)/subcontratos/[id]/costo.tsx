@@ -5,6 +5,7 @@ import { useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo } from '@/components/ui/campos'
+import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import { useEnvio } from '@/lib/envio'
 import { moneda as formatoMoneda } from '@/lib/format'
@@ -77,19 +78,13 @@ export function DecidirCosto({
               maxLength={500}
             />
           </Campo>
-          {error && (
-            <p role="alert" className="text-sm text-peligro">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Boton type="button" variante="contorno" disabled={enviando} onClick={() => setAbierta(null)}>
-              Cancelar
-            </Boton>
-            <Boton type="submit" variante={aprobar ? 'primario' : 'peligro'} cargando={enviando}>
-              {aprobar ? 'Aprobar' : 'Observar'}
-            </Boton>
-          </div>
+          <PieDeVentana
+            error={error}
+            enviando={enviando}
+            alCancelar={() => setAbierta(null)}
+            texto={aprobar ? 'Aprobar' : 'Observar'}
+            variante={aprobar ? 'primario' : 'peligro'}
+          />
         </form>
       </Ventana>
     </>
@@ -123,19 +118,7 @@ export function ResponderAGerencia({ id, numero, observacion }: { id: string; nu
           >
             <AreaTexto id={`costo-respuesta-${id}`} name="respuesta" rows={3} required minLength={5} maxLength={500} />
           </Campo>
-          {error && (
-            <p role="alert" className="text-sm text-peligro">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Boton type="button" variante="contorno" disabled={enviando} onClick={() => setAbierta(false)}>
-              Cancelar
-            </Boton>
-            <Boton type="submit" cargando={enviando}>
-              Enviar a Gerencia
-            </Boton>
-          </div>
+          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Enviar a Gerencia" />
         </form>
       </Ventana>
     </>

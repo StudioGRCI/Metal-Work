@@ -23,15 +23,18 @@
 --   * El costo que Gerencia aprueba es lo pactado o, si los recibos lo pasan, lo
 --     que suman los recibos: un recibo que pasa lo aprobado lo devuelve a
 --     Gerencia, y no se paga por encima de lo aprobado.
---   * Un subcontrato que lleva la aprobación de Gerencia (por aprobar,
---     observado o aprobado) no pasa a Administración, que no la pide: esa
---     salida dejaba pagar lo observado. El registrado en RR. HH. por error se
---     anula con su motivo. El que pasa a mano de obra vigente, o con recibos
---     sin pagar, la pide.
---   * Los subcontratos de mano de obra registrados antes de esta regla no se
---     frenan: quedan sin estado de costo (sus pagos siguen como estaban), y
---     pasan por Gerencia solo si se les cambia el monto o si sus recibos pasan
---     lo pactado.
+--   * Un subcontrato que lleva la aprobación de Gerencia pasa a Administración
+--     con su contratista solo cerrado: costo aprobado, recibos pagados y
+--     terminado. Mientras siga con Gerencia (por aprobar, observado, vigente o
+--     con recibos por pagar) no pasa: esa salida dejaba pagar lo observado. El
+--     registrado en RR. HH. por error, sin recibos, se anula con su motivo. El
+--     que pasa a mano de obra vigente, o con recibos sin pagar, la pide; y el
+--     terminado sin ella que RR. HH. reabre, también.
+--   * Los subcontratos de mano de obra registrados antes de esta regla quedan
+--     sin estado de costo (sus pagos siguen como estaban), y pasan por Gerencia
+--     si se les cambia el monto, si se reabren o si sus recibos pasan lo
+--     pactado: entonces esperan a Gerencia todos sus recibos sin pagar, también
+--     los que cabían en lo pactado.
 --   * El aviso a Gerencia dice el monto que tiene que aprobar: si mientras
 --     espera llega un recibo que lo sube, se le vuelve a avisar con la cifra
 --     nueva. La misma decisión enviada otra vez con otra nota no se da por
@@ -70,7 +73,7 @@ alter table public.subcontratos add column if not exists costo_decidido_en times
 alter table public.subcontratos add column if not exists costo_motivo text;
 
 comment on column public.subcontratos.costo_estado is
-  'El costo frente a Gerencia, solo en los de mano de obra: POR_APROBAR, APROBADO u OBSERVADO. Vacío en los de Administración y en los de mano de obra registrados antes de la regla (migración 20261214100000), que no se frenan.';
+  'El costo frente a Gerencia, solo en los de mano de obra: POR_APROBAR, APROBADO u OBSERVADO. Vacío en los de Administración y en los de mano de obra registrados antes de la regla (migración 20261214100000), que pasan por Gerencia si se les cambia el monto, se reabren o sus recibos pasan lo pactado.';
 comment on column public.subcontratos.costo_monto is 'El monto que Gerencia aprobó u observó.';
 comment on column public.subcontratos.costo_pedido_en is 'Desde cuándo espera a Gerencia.';
 comment on column public.subcontratos.costo_motivo is 'Por qué Gerencia lo observó.';
@@ -176,6 +179,7 @@ revoke all on function public.recortar_para_aviso(text) from public, anon, authe
 -- funciones de este archivo (`metalwork.costo`), nunca un UPDATE suelto.
 create or replace function public.fn_subcontrato_costo()
 returns trigger language plpgsql set search_path to 'public' as $$
+declare v_traba text;
 begin
   if coalesce(current_setting('metalwork.costo', true), '') = 'si' then
     return new;
@@ -198,22 +202,30 @@ begin
       using errcode = 'check_violation';
   end if;
 
-  -- El que lleva la aprobación de Gerencia no sale de ella pasándolo a
-  -- Administración (`pasar_subcontratista_de_tipo`, el único camino por el que
-  -- cambia el tipo): ahí sus recibos, los de ahora y los que vengan, se pagarían
-  -- sin que Gerencia los viera. Tampoco el aprobado: un recibo por encima de lo
-  -- aprobado ya no volvería a Gerencia. El que se registró en RR. HH. por error
-  -- se anula con su motivo, queda como evidencia, y Administración lo registra.
-  -- Los de antes de la regla (sin estado de costo) pasan como antes.
+  -- El que sigue con Gerencia no sale de ella pasándolo a Administración
+  -- (`pasar_subcontratista_de_tipo`, el único camino por el que cambia el tipo):
+  -- ahí sus recibos, los de ahora y los que vengan, se pagarían sin que Gerencia
+  -- los viera. Pasa cerrado: costo aprobado, recibos pagados y terminado (su
+  -- aprobación queda en el historial). Antes no pasaba ni así, y el contratista
+  -- con un trabajo pagado no volvía nunca a Administración. Los de antes de la
+  -- regla (sin estado de costo) pasan como antes. La pantalla del pase nombra
+  -- los que traban con las mismas razones (`porQueNoPasaAAdministracion`).
   if coalesce(current_setting('metalwork.pasando_tipo', true), '') = 'si'
      and old.tipo = 'MANO_OBRA' and new.tipo <> 'MANO_OBRA' and old.estado <> 'ANULADO'
      and old.costo_estado is not null then
-    raise exception 'El subcontrato % %: no pasa a Administración. Si se registró en RR. HH. por error, anúlalo con su motivo y que Administración lo registre de nuevo.',
-      old.numero,
-      case old.costo_estado when 'APROBADO' then 'tiene su costo aprobado por Gerencia'
-                            when 'OBSERVADO' then 'tiene su costo observado por Gerencia'
-                            else 'espera que Gerencia apruebe su costo' end
-      using errcode = 'check_violation';
+    v_traba := case
+      when old.costo_estado = 'POR_APROBAR' then 'espera que Gerencia apruebe su costo'
+      when old.costo_estado = 'OBSERVADO' then 'tiene su costo observado por Gerencia'
+      when exists (select 1 from public.recibos_honorarios r
+                    where r.subcontrato_id = old.id and r.anulado_en is null
+                      and not exists (select 1 from public.pagos_recibo_honorarios g
+                                       where g.recibo_id = r.id and g.anulado_en is null)) then 'tiene recibos por pagar'
+      when old.estado = 'VIGENTE' then 'sigue vigente'
+    end;
+    if v_traba is not null then
+      raise exception 'El subcontrato % %: pasa a Administración cerrado, con su costo aprobado por Gerencia, sus recibos pagados y terminado. Si se registró en RR. HH. por error y no tiene recibos, anúlalo con su motivo.',
+        old.numero, v_traba using errcode = 'check_violation';
+    end if;
   end if;
 
   if new.tipo <> 'MANO_OBRA' then
@@ -226,7 +238,10 @@ begin
                                where r.subcontrato_id = new.id and r.anulado_en is null
                                  and not exists (select 1 from public.pagos_recibo_honorarios g
                                                   where g.recibo_id = r.id and g.anulado_en is null))))
-             or new.monto is distinct from old.monto) then
+             or new.monto is distinct from old.monto
+             -- El terminado sin la aprobación (llegó de Administración, o es de
+             -- antes de la regla) que se reabre vuelve a pagar recibos: la pide.
+             or (old.estado = 'TERMINADO' and new.estado = 'VIGENTE' and old.costo_estado is null)) then
     new.costo_estado := 'POR_APROBAR';
     new.costo_pedido_en := now();
     new.costo_motivo := null;
@@ -254,7 +269,11 @@ begin
     insert into public.subcontrato_costo_historial (subcontrato_id, accion, monto, moneda, por, motivo)
     values (new.id, 'PEDIDO', v_monto, new.moneda, public.usuario_actual(),
             case when tg_op = 'UPDATE' and new.monto is distinct from old.monto then
-              'El monto cambió de ' || public.subcontrato_monto_en_texto(old.monto, old.moneda) || ' a ' || public.subcontrato_monto_en_texto(new.monto, new.moneda) || '.'
+                   'El monto cambió de ' || public.subcontrato_monto_en_texto(old.monto, old.moneda) || ' a ' || public.subcontrato_monto_en_texto(new.monto, new.moneda) || '.'
+                 when tg_op = 'UPDATE' and old.tipo is distinct from new.tipo then
+                   'Pasó de Administración a RR. HH.'
+                 when tg_op = 'UPDATE' and old.estado = 'TERMINADO' and new.estado = 'VIGENTE' then
+                   'Se reabrió.'
             end);
     select s.nombre into v_nombre from public.subcontratistas s where s.id = new.subcontratista_id;
     perform public.avisar_a_permiso('subcontratos.aprobar_costo',
@@ -308,8 +327,9 @@ create or replace trigger trg_pago_espera_el_costo
 
 -- El recibo que hace pasar lo aprobado devuelve el costo a Gerencia, con la
 -- suma de los recibos como costo a aprobar. Lo mismo el que pasa lo pactado en
--- uno de mano de obra de antes de la regla (sin estado de costo): lo pactado
--- quedó como estaba, lo que va por encima lo aprueba Gerencia. Y si ya esperaba
+-- uno de mano de obra de antes de la regla (sin estado de costo): desde ahí
+-- todos sus recibos sin pagar esperan a Gerencia, también los que cabían en lo
+-- pactado, porque Gerencia aprueba el costo entero. Y si ya esperaba
 -- a Gerencia, el recibo que sube lo que hay que aprobar se lo vuelve a avisar
 -- con la cifra nueva, para que el aviso no quede con la de antes.
 create or replace function public.fn_recibo_pasa_lo_aprobado()

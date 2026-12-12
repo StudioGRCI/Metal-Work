@@ -362,7 +362,7 @@ async function costosDeSubcontratos(): Promise<Leido> {
               (s.recibos ?? []).filter((r) => !r.anulado_en).reduce((n, r) => n + Number(r.monto_bruto), 0),
             ),
             divisa(s.moneda),
-          ),
+          ) + ' a aprobar',
         ]
           .filter(Boolean)
           .join(' · '),

@@ -93,8 +93,8 @@ export async function DetalleDeSubcontrato({
         : espera
           ? 'Tesorería lo paga cuando Gerencia apruebe el costo del subcontrato.'
           : s.costo_estado === 'APROBADO' && s.costo_monto !== null
-            ? `Tesorería recibe el aviso y lo paga. Si con él los recibos pasan los ${moneda(s.costo_monto, s.moneda)} que aprobó Gerencia, vuelve a su aprobación antes del pago.`
-            : `Tesorería recibe el aviso y lo paga. Si con él los recibos pasan los ${moneda(s.monto, s.moneda)} pactados, Gerencia aprueba el costo antes del pago.`
+            ? `Tesorería recibe el aviso y lo paga. Si con él los recibos pasan los ${moneda(s.costo_monto, s.moneda)} que aprobó Gerencia, vuelve a su aprobación, y sus recibos sin pagar esperan hasta entonces.`
+            : `Tesorería recibe el aviso y lo paga. Si con él los recibos pasan los ${moneda(s.monto, s.moneda)} pactados, Gerencia aprueba el costo, y sus recibos sin pagar esperan hasta entonces.`
   const rutaFicha = sub ? `${enRrhh ? '/rrhh/subcontratos' : '/subcontratos'}/contratistas/${sub.id}` : null
 
   return (
@@ -268,9 +268,15 @@ export async function DetalleDeSubcontrato({
                 tono={c.pagado > 0 ? 'text-exito' : undefined}
               />
               <Cifra
-                etiqueta={espera && c.porPagar > 0 ? 'Por pagar cuando Gerencia apruebe' : 'Por pagar'}
+                etiqueta="Por pagar"
                 valor={moneda(c.porPagar, s.moneda)}
-                pie={parteDe(c.porPagar, c.pagado + c.porPagar) === null ? undefined : `${porcentaje(parteDe(c.porPagar, c.pagado + c.porPagar))} del neto`}
+                pie={
+                  espera && c.porPagar > 0
+                    ? 'Cuando Gerencia apruebe el costo'
+                    : parteDe(c.porPagar, c.pagado + c.porPagar) === null
+                      ? undefined
+                      : `${porcentaje(parteDe(c.porPagar, c.pagado + c.porPagar))} del neto`
+                }
                 tono={c.porPagar > 0 && !espera ? 'text-aviso' : undefined}
               />
               {/* Lo mismo que la lista dice en «Pagado y saldo» (plan 8, entrega 8.2): el contrato se descuenta en bruto. */}

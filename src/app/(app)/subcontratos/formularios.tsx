@@ -433,7 +433,14 @@ export function AvisoDelPase() {
  * quedaron como «otro»: así los pasa Administración a RR. HH. a mano. Lo hace
  * quien lo lleva hoy.
  */
-export function PasarDeOficina({ subcontratista: s }: { subcontratista: Subcontratista }) {
+export function PasarDeOficina({
+  subcontratista: s,
+  traban = [],
+}: {
+  subcontratista: Subcontratista
+  /** Los subcontratos que todavía siguen con Gerencia: mientras haya alguno, no pasa a Administración. */
+  traban?: { numero: string; motivo: string }[]
+}) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   const destino: TipoSubcontrato = s.tipo === 'MANO_OBRA' ? 'OTRO' : 'MANO_OBRA'
@@ -461,18 +468,37 @@ export function PasarDeOficina({ subcontratista: s }: { subcontratista: Subcontr
         titulo={`Pasar a ${s.nombre} a ${aDonde}`}
         descripcion={`Pasa él y sus subcontratos vigentes o terminados a ${aDonde}, que los lleva desde ahora: sus recibos y pagos van con ellos. Los anulados se quedan donde estaban, como evidencia. ${
           destino === 'MANO_OBRA'
-            ? 'Los vigentes, y los que tengan recibos sin pagar, esperan que Gerencia apruebe su costo: Tesorería no los paga hasta entonces.'
-            : 'Los que llevan la aprobación de Gerencia no pasan: si se registraron aquí por error, anúlalos primero con su motivo.'
+            ? 'Los vigentes, y los que tengan recibos sin pagar, esperan que Gerencia apruebe su costo: Tesorería no paga sus recibos hasta entonces.'
+            : 'Pasa cuando cada subcontrato que lleva la aprobación de Gerencia está cerrado: su costo aprobado, sus recibos pagados y terminado.'
         }`}
         ancho="md"
       >
-        <DatosDelPase key={vez} subcontratista={s} destino={destino} aDonde={aDonde} alTerminar={() => setAbierta(false)} />
+        <DatosDelPase
+          key={vez}
+          subcontratista={s}
+          destino={destino}
+          aDonde={aDonde}
+          traban={destino === 'OTRO' ? traban : []}
+          alTerminar={() => setAbierta(false)}
+        />
       </Ventana>
     </>
   )
 }
 
-function DatosDelPase({ subcontratista: s, destino, aDonde, alTerminar }: { subcontratista: Subcontratista; destino: TipoSubcontrato; aDonde: string; alTerminar: () => void }) {
+function DatosDelPase({
+  subcontratista: s,
+  destino,
+  aDonde,
+  traban,
+  alTerminar,
+}: {
+  subcontratista: Subcontratista
+  destino: TipoSubcontrato
+  aDonde: string
+  traban: { numero: string; motivo: string }[]
+  alTerminar: () => void
+}) {
   // Lo pasado sale de esta lista: se cierra con la lista ya al día (`corrige`).
   // La fila pasada sale de la lista: el aviso vive aparte (`AvisoDelPase`), que sigue montado.
   const [, decir] = useEstadoCompartido<string>(CLAVE_DEL_PASE, '')
@@ -492,10 +518,33 @@ function DatosDelPase({ subcontratista: s, destino, aDonde, alTerminar }: { subc
     <form onSubmit={alEnviar} className="space-y-4">
       <input type="hidden" name="id" value={s.id} />
       <input type="hidden" name="tipo" value={destino} />
-      <Campo etiqueta="Motivo" htmlFor={`pasar-${s.id}`} requerido ayuda={`Se le avisa a ${aDonde}.`}>
-        <AreaTexto id={`pasar-${s.id}`} name="motivo" required minLength={10} maxLength={500} />
-      </Campo>
-      <PieDeVentana error={error} enviando={enviando} alCancelar={alTerminar} texto={`Pasar a ${aDonde}`} />
+      {traban.length > 0 ? (
+        <div className="space-y-1 text-sm" data-traban-el-pase>
+          <p className="font-medium text-texto">Todavía no pasa: {traban.length === 1 ? 'este subcontrato sigue' : 'estos subcontratos siguen'} con Gerencia.</p>
+          <ul className="list-disc space-y-1 pl-5 text-texto-suave">
+            {traban.map((t) => (
+              <li key={t.numero}>
+                <span className="tabular">{t.numero}</span> {t.motivo}.
+              </li>
+            ))}
+          </ul>
+          <p className="text-texto-suave">
+            Pasa cerrado: con su costo aprobado por Gerencia, sus recibos pagados y terminado. Si se registró aquí por error y no tiene
+            recibos, anúlalo con su motivo.
+          </p>
+        </div>
+      ) : (
+        <Campo etiqueta="Motivo" htmlFor={`pasar-${s.id}`} requerido ayuda={`Se le avisa a ${aDonde}.`}>
+          <AreaTexto id={`pasar-${s.id}`} name="motivo" required minLength={10} maxLength={500} />
+        </Campo>
+      )}
+      <PieDeVentana
+        error={error}
+        enviando={enviando}
+        alCancelar={alTerminar}
+        texto={`Pasar a ${aDonde}`}
+        disabled={traban.length > 0}
+      />
     </form>
   )
 }

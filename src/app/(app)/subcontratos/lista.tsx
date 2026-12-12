@@ -13,6 +13,7 @@ import {
   avanceDeSubcontratosManoObra,
   listarSubcontratistas,
   listarSubcontratos,
+  subcontratosConCostoDeGerencia,
   type AvanceDeManoObra,
   type Subcontratista,
   type SubcontratoListado,
@@ -33,6 +34,7 @@ import {
   nombreDeAreaSubcontrato,
   nombreDeTipoSubcontrato,
   permisoDelTipoSubcontrato,
+  porQueNoPasaAAdministracion,
   rutaDelSubcontratoParaQuien,
   tipoDeSubcontrato,
   vencePronto,
@@ -138,6 +140,15 @@ export async function ListaDeSubcontratos({
     const subcontratistas = (await listarSubcontratistas(tipoLeido))
       .filter(delTipo)
       .filter((s) => coincide(palabrasPadron, [s.nombre, s.ruc, s.telefono]))
+    // Lo que traba pasar a Administración a uno de mano de obra: la ventana lo
+    // nombra y no ofrece enviar lo que la base rechazaría.
+    const traban: Record<string, { numero: string; motivo: string }[]> = {}
+    if (gestiona && subcontratistas.some((s) => s.tipo === 'MANO_OBRA')) {
+      for (const sc of await subcontratosConCostoDeGerencia()) {
+        const motivo = porQueNoPasaAAdministracion(sc)
+        if (motivo && sc.subcontratista) (traban[sc.subcontratista.id] ??= []).push({ numero: sc.numero, motivo })
+      }
+    }
     return (
       <>
         <EncabezadoPagina
@@ -158,6 +169,7 @@ export async function ListaDeSubcontratos({
         </div>
         <Padron
           subcontratistas={subcontratistas}
+          traban={traban}
           gestiona={gestiona}
           mezclado={tipo === 'todos'}
           buscado={palabrasPadron.length > 0 ? buscadoPadron : null}
@@ -565,11 +577,12 @@ function EnQueVa({
           {ESTADO_COSTO[costo].etiqueta}
         </Insignia>
       )}
-      {/* Lo que espera a Gerencia no se dice «por pagar»: Tesorería no lo paga todavía (como en su pantalla y la ficha). */}
+      {/* Lo que espera a Gerencia no se dice «por pagar»: Tesorería no lo paga todavía (como en su pantalla y la ficha).
+          Ni «espera a Gerencia» con una cifra al lado: se leía como lo que Gerencia aprueba, que es otra. */}
       {c.porPagar > 0 &&
         (costo === 'POR_APROBAR' || costo === 'OBSERVADO' ? (
           <Insignia tono="neutro" data-espera-gerencia={costo}>
-            Espera a Gerencia {moneda(c.porPagar, monedaSc)}
+            Recibos sin pagar {moneda(c.porPagar, monedaSc)}
           </Insignia>
         ) : (
           <Insignia tono="aviso">Por pagar {moneda(c.porPagar, monedaSc)}</Insignia>
@@ -581,12 +594,14 @@ function EnQueVa({
 
 function Padron({
   subcontratistas,
+  traban,
   gestiona,
   mezclado,
   buscado,
   rutaFicha,
 }: {
   subcontratistas: Subcontratista[]
+  traban: Record<string, { numero: string; motivo: string }[]>
   gestiona: boolean
   mezclado: boolean
   buscado: string | null
@@ -648,7 +663,7 @@ function Padron({
                   <TD className="md:text-right">
                     <AccionesDeFila>
                       <FormularioSubcontratista subcontratista={s} tipo={s.tipo} />
-                      {s.activo && <PasarDeOficina subcontratista={s} />}
+                      {s.activo && <PasarDeOficina subcontratista={s} traban={traban[s.id] ?? []} />}
                     </AccionesDeFila>
                   </TD>
                 )}
