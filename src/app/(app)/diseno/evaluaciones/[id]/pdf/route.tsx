@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { obtenerEvaluacionDiseno } from '@/lib/datos/evaluaciones-diseno'
 import { DocumentoEvaluacionDiseno } from '@/lib/documentos/evaluacion-diseno'
 import { exigirPermiso } from '@/lib/sesion'
+import { PERMISOS_DE_EVALUAR } from '@/lib/dominio/evaluacion-diseno'
 
 /** El logo va dentro del PDF; si no se pudo leer, el documento sale igual con el nombre en texto. */
 async function leerLogo() {
@@ -16,7 +17,7 @@ async function leerLogo() {
 }
 
 export async function GET(_request: Request, context: RouteContext<'/diseno/evaluaciones/[id]/pdf'>) {
-  await exigirPermiso(['diseno.evaluar', 'administracion.recibir_evaluacion'])
+  await exigirPermiso([...PERMISOS_DE_EVALUAR, 'administracion.recibir_evaluacion'])
   const { id } = await context.params
   // El RLS decide: quien no la puede ver recibe «no está disponible», igual que si no existiera.
   const e = await obtenerEvaluacionDiseno(id)

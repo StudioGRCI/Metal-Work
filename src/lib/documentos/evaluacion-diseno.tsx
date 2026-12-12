@@ -111,7 +111,7 @@ export function DocumentoEvaluacionDiseno({ e, logo }: { e: EvaluacionPdf; logo:
             : <Text style={s.marcaTexto}>METAL WORK PERÚ S.A.C.</Text>}
           <View>
             <Text style={s.ruc}>RUC: 20601538840</Text>
-            <Text style={s.ruc}>Diseño e Ingeniería</Text>
+            <Text style={s.ruc}>{e.area_servicio}</Text>
           </View>
         </View>
         <View style={s.filete}>

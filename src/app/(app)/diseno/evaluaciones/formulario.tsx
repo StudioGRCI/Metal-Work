@@ -1,10 +1,11 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { YaQuedo } from '@/components/estructura/ida-que-no-salio'
 import { Boton } from '@/components/ui/boton'
-import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
+import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
+import type { PersonaParaEvaluar } from '@/lib/datos/evaluaciones-diseno'
 import { CRITERIOS_DISENO, ESCALA_DISENO, criteriosPorGrupo, mesDeIngreso } from '@/lib/dominio/evaluacion-diseno'
 import { navegarSiEsDeLaPestana, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
@@ -12,6 +13,7 @@ import { guardarEvaluacionDiseno } from './acciones'
 
 type Inicial = {
   id: string
+  trabajador_id: string | null
   evaluado_nombre: string
   puesto: string
   area_servicio: string
@@ -31,12 +33,32 @@ const GRUPOS = criteriosPorGrupo()
  * El puntaje total se ve mientras se califica. Guardar no envía: la evaluación
  * se revisa en su ficha y desde ahí se manda a Administración.
  */
-export function FormularioEvaluacion({ inicial, hoy, nombres }: {
+export function FormularioEvaluacion({ inicial, hoy, nombres, personal, areaDeOmision }: {
   inicial?: Inicial
   hoy: string
   nombres: string[]
+  /** El personal activo para elegir a quién se evalúa (pedido 31); vacío, se escribe el nombre. */
+  personal: PersonaParaEvaluar[]
+  /** El área que se propone si no se elige a nadie de la lista: «Ingeniería» para Diseño. */
+  areaDeOmision: string
 }) {
   const router = useRouter()
+  // Elegida de la lista, la persona llena su nombre, puesto, área e ingreso; se pueden cambiar.
+  const [trabajador, setTrabajador] = useState(inicial?.trabajador_id ?? '')
+  const nombreRef = useRef<HTMLInputElement>(null)
+  const puestoRef = useRef<HTMLInputElement>(null)
+  const areaRef = useRef<HTMLInputElement>(null)
+  const ingresoRef = useRef<HTMLInputElement>(null)
+  const areas = [...new Set(personal.map((p) => p.area ?? 'Sin área'))]
+  function elegir(idElegido: string) {
+    setTrabajador(idElegido)
+    const p = personal.find((x) => x.id === idElegido)
+    if (!p) return
+    if (nombreRef.current) nombreRef.current.value = p.nombre
+    if (puestoRef.current && p.cargo) puestoRef.current.value = p.cargo
+    if (areaRef.current && p.area) areaRef.current.value = p.area
+    if (ingresoRef.current) ingresoRef.current.value = mesDeIngreso(p.fecha_ingreso) ?? ''
+  }
   const [id] = useState(() => inicial?.id ?? crypto.randomUUID())
   const [puntajes, setPuntajes] = useState<(number | null)[]>(
     () => inicial?.respuestas ?? CRITERIOS_DISENO.map(() => null),
@@ -65,20 +87,41 @@ export function FormularioEvaluacion({ inicial, hoy, nombres }: {
     <form onSubmit={envio.alEnviar} className="space-y-5">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="nueva" value={inicial ? 'no' : 'si'} />
+      <input type="hidden" name="trabajador_id" value={trabajador} />
       <fieldset disabled={Boolean(entro)} className="min-w-0 space-y-5">
 
         <fieldset className="grid gap-3 sm:grid-cols-2">
           <legend className="mb-3 text-sm font-semibold text-texto">Datos de la evaluación</legend>
+          {personal.length > 0 && (
+            <Campo
+              etiqueta="Persona del personal"
+              htmlFor="ev-persona"
+              className="sm:col-span-2"
+              ayuda="Elígela y se llenan su nombre, su puesto, su área y su ingreso. Si no está en la lista, escribe su nombre abajo."
+              ayudaEnIcono={false}
+            >
+              <Seleccion id="ev-persona" value={trabajador} onChange={(e) => elegir(e.target.value)} data-elegir-persona>
+                <option value="">No está en la lista: escribo el nombre</option>
+                {areas.map((a) => (
+                  <optgroup key={a} label={a}>
+                    {personal.filter((p) => (p.area ?? 'Sin área') === a).map((p) => (
+                      <option key={p.id} value={p.id}>{p.nombre}{p.cargo ? ` · ${p.cargo}` : ''}</option>
+                    ))}
+                  </optgroup>
+                ))}
+              </Seleccion>
+            </Campo>
+          )}
           <Campo etiqueta="Evaluado" htmlFor="ev-nombre" requerido>
-            <Entrada id="ev-nombre" name="evaluado_nombre" list="ev-equipo" maxLength={120} required autoComplete="off"
+            <Entrada ref={nombreRef} id="ev-nombre" name="evaluado_nombre" list="ev-equipo" maxLength={120} required autoComplete="off"
               defaultValue={inicial?.evaluado_nombre} placeholder="Nombre y apellido" />
             <datalist id="ev-equipo">{nombres.map((n) => <option key={n} value={n} />)}</datalist>
           </Campo>
           <Campo etiqueta="Puesto" htmlFor="ev-puesto" requerido>
-            <Entrada id="ev-puesto" name="puesto" maxLength={100} required defaultValue={inicial?.puesto} placeholder="Ej.: Diseñador" />
+            <Entrada ref={puestoRef} id="ev-puesto" name="puesto" maxLength={100} required defaultValue={inicial?.puesto} placeholder="Ej.: Soldador" />
           </Campo>
           <Campo etiqueta="Fecha de ingreso" htmlFor="ev-ingreso" ayuda="Mes y año en que entró a la empresa.">
-            <Entrada id="ev-ingreso" name="fecha_ingreso" type="month" pattern="\d{4}-\d{2}" placeholder="AAAA-MM"
+            <Entrada ref={ingresoRef} id="ev-ingreso" name="fecha_ingreso" type="month" pattern="\d{4}-\d{2}" placeholder="AAAA-MM"
               defaultValue={mesDeIngreso(inicial?.fecha_ingreso) ?? ''} />
           </Campo>
           <Campo etiqueta="Fecha de evaluación" htmlFor="ev-fecha" requerido>
@@ -89,17 +132,17 @@ export function FormularioEvaluacion({ inicial, hoy, nombres }: {
             etiqueta="Evaluador"
             htmlFor="ev-evaluador"
             requerido
-            ayuda="Nombre y apellido de quien evalúa, como va bajo su firma: por ejemplo, el supervisor de Diseño. No es el de la cuenta."
+            ayuda="Nombre y apellido de quien evalúa, como va bajo su firma: el jefe o supervisor del área. No es el de la cuenta."
           >
             <Entrada id="ev-evaluador" name="evaluador_nombre" maxLength={120} minLength={2} required autoComplete="off"
               defaultValue={inicial?.evaluador_nombre ?? ''} placeholder="Nombre y apellido de quien evalúa" />
           </Campo>
           <Campo etiqueta="Cargo del evaluador, como va bajo su firma" htmlFor="ev-cargo">
             <Entrada id="ev-cargo" name="evaluador_cargo" maxLength={100}
-              defaultValue={inicial?.evaluador_cargo ?? ''} placeholder="Ej.: Supervisor de diseño" />
+              defaultValue={inicial?.evaluador_cargo ?? ''} placeholder="Ej.: Supervisor de Maestranza" />
           </Campo>
           <Campo etiqueta="Área / servicio" htmlFor="ev-area" requerido>
-            <Entrada id="ev-area" name="area_servicio" maxLength={60} required defaultValue={inicial?.area_servicio ?? 'Ingeniería'} />
+            <Entrada ref={areaRef} id="ev-area" name="area_servicio" maxLength={60} required defaultValue={inicial?.area_servicio ?? areaDeOmision} />
           </Campo>
         </fieldset>
 
@@ -144,7 +187,7 @@ export function FormularioEvaluacion({ inicial, hoy, nombres }: {
                           <span
                             aria-hidden
                             className={cn(
-                              'tabular flex h-10 items-center justify-center rounded-[var(--radius-base)] border border-borde text-sm font-medium text-texto-suave',
+                              'tabular flex h-11 items-center justify-center rounded-[var(--radius-base)] border border-borde text-sm font-medium text-texto-suave',
                               'peer-hover:border-acento peer-checked:border-acento peer-checked:bg-acento peer-checked:text-acento-texto',
                               'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-acento',
                             )}
@@ -154,6 +197,10 @@ export function FormularioEvaluacion({ inicial, hoy, nombres }: {
                         </label>
                       ))}
                     </div>
+                    {/* En el teléfono se marca con el pulgar: lo que significa el número elegido, a la vista. */}
+                    <p aria-hidden className="text-xs text-texto-suave sm:col-start-2 sm:text-right" data-nivel-elegido={indice}>
+                      {puntajes[indice] ? `${puntajes[indice]} · ${ESCALA_DISENO.find((e) => e.valor === puntajes[indice])?.nivel ?? ''}` : 'Sin calificar'}
+                    </p>
                   </li>
                 ))}
               </ol>

@@ -1,11 +1,15 @@
 import Link from 'next/link'
 
+import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { FiltroDeFecha } from '@/components/estructura/filtro-de-fecha'
 import { Vistas } from '@/components/estructura/vistas'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { areasParaPersonal, listarTrabajadores, periodosAnteriores, type Trabajador } from '@/lib/datos/rrhh'
+import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
+import { filtroDeFecha } from '@/lib/dominio/periodo'
 import { HORAS_DEL_MES, TIPO_CUENTA, horaCorta } from '@/lib/dominio/rrhh'
 import { fecha, hoyLima, moneda, parteDe, porcentaje } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -27,12 +31,26 @@ export default async function PaginaPersonalRRHH({ searchParams }: PageProps<'/r
   const hoy = hoyLima()
   const params = await searchParams
   const filtro = params.estado === 'todos' ? 'todos' : 'activos'
+  const busqueda = typeof params.q === 'string' ? params.q : ''
+  const ingreso = filtroDeFecha(params.ingreso)
   // Los periodos de quien volvió a entrar y el DNI solo los lee RR. HH.
-  const [personal, areas, periodos] = await Promise.all([
+  const [todos, areas, periodos] = await Promise.all([
     listarTrabajadores(filtro, { conDni: ve }),
     areasParaPersonal(),
     ve ? periodosAnteriores() : Promise.resolve(new Map<string, { ingreso: string | null; baja: string }[]>()),
   ])
+  // El buscador (pedido 32 de Administración): por nombre, DNI (solo quien lo ve), cargo o área, y por el
+  // año, mes o día en que ingresó, o en que entró antes si volvió. El personal cabe entero en una lectura.
+  const palabras = palabrasDeBusqueda(busqueda)
+  const personal = todos.filter(
+    (t) =>
+      coincide(palabras, [t.nombres, t.apellidos, t.dni, t.cargo, t.area?.nombre]) &&
+      (ingreso.incluye(t.fecha_ingreso) || (periodos.get(t.id) ?? []).some((q) => ingreso.incluye(q.ingreso))),
+  )
+  const anioDeHoy = Number(hoy.slice(0, 4))
+  const primerAnio = todos.reduce((min, t) => (t.fecha_ingreso ? Math.min(min, Number(t.fecha_ingreso.slice(0, 4))) : min), anioDeHoy)
+  const anios = Array.from({ length: anioDeHoy - primerAnio + 1 }, (_, i) => anioDeHoy - i)
+  const filtrando = palabras.length > 0 || ingreso.valor !== null
 
   return (
     <>
@@ -43,17 +61,24 @@ export default async function PaginaPersonalRRHH({ searchParams }: PageProps<'/r
         acciones={gestiona && <NuevoTrabajador areas={areas} />}
       />
 
-      <Vistas
-        etiqueta="Filtro"
-        className="mb-3"
-        vistas={FILTROS.map((f) => ({
-          clave: f.valor,
-          titulo: f.titulo,
-          href: f.valor === 'activos' ? '/rrhh/personal' : `/rrhh/personal?estado=${f.valor}`,
-          activa: filtro === f.valor,
-          cuenta: filtro === f.valor ? personal.length : undefined,
-        }))}
-      />
+      <div className="mb-4 space-y-3">
+        <Vistas
+          etiqueta="Filtro"
+          vistas={FILTROS.map((f) => ({
+            clave: f.valor,
+            titulo: f.titulo,
+            href: conFiltros(f.valor === 'activos' ? null : f.valor, busqueda, ingreso.valor),
+            activa: filtro === f.valor,
+            cuenta: filtro === f.valor ? personal.length : undefined,
+          }))}
+        />
+        <div className="flex flex-col gap-3 md:flex-row md:items-end">
+          <div className="md:w-80">
+            <BuscadorSimple ruta="/rrhh/personal" etiqueta="Buscar" marcador={ve ? 'Nombre, DNI, cargo o área' : 'Nombre, cargo o área'} />
+          </div>
+          <FiltroDeFecha ruta="/rrhh/personal" clave="ingreso" etiqueta="Ingresó en" anios={anios} />
+        </div>
+      </div>
 
       <Tarjeta className="overflow-hidden">
         {/* En el teléfono cada persona es una ficha: con los botones al lado el nombre quedaba en 115 px y tres renglones. */}
@@ -76,10 +101,21 @@ export default async function PaginaPersonalRRHH({ searchParams }: PageProps<'/r
           </TablaCabecera>
           <tbody>
             {personal.length === 0 ? (
-              <SinDatos
-                titulo={filtro === 'activos' ? 'No hay personal activo' : 'Todavía no hay nadie registrado'}
-                descripcion={gestiona ? 'Registra a la primera persona con el botón de arriba.' : 'Recursos Humanos registra al personal.'}
-              />
+              filtrando ? (
+                <SinDatos
+                  titulo="Nadie coincide con la búsqueda"
+                  descripcion={
+                    filtro === 'activos'
+                      ? 'Prueba con menos palabras, otro año de ingreso o en «Todos», que incluye al personal de baja.'
+                      : 'Prueba con menos palabras u otro año de ingreso.'
+                  }
+                />
+              ) : (
+                <SinDatos
+                  titulo={filtro === 'activos' ? 'No hay personal activo' : 'Todavía no hay nadie registrado'}
+                  descripcion={gestiona ? 'Registra a la primera persona con el botón de arriba.' : 'Recursos Humanos registra al personal.'}
+                />
+              )
             ) : (
               personal.map((t) => (
                 <FilaTrabajador key={t.id} trabajador={t} areas={areas} ve={ve} gestiona={gestiona} hoy={hoy} antes={periodos.get(t.id) ?? []} />
@@ -90,6 +126,16 @@ export default async function PaginaPersonalRRHH({ searchParams }: PageProps<'/r
       </Tarjeta>
     </>
   )
+}
+
+/** La dirección de la lista con el estado, la búsqueda y el ingreso que ya están puestos. */
+function conFiltros(estado: string | null, q: string, ingreso: string | null) {
+  const p = new URLSearchParams()
+  if (estado) p.set('estado', estado)
+  if (q) p.set('q', q)
+  if (ingreso) p.set('ingreso', ingreso)
+  const resto = p.toString()
+  return resto ? `/rrhh/personal?${resto}` : '/rrhh/personal'
 }
 
 /** «+20 % sobre el sueldo»: lo que la persona cuesta de más (o de menos) que lo que gana. */

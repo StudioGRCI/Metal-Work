@@ -79,6 +79,7 @@ import {
   Warehouse,
   TriangleAlert,
   Wrench,
+  ChartColumn,
 } from 'lucide-react'
 
 /**
@@ -299,14 +300,17 @@ export const NAVEGACION = [
         descripcion: 'Las actividades del día de los colaboradores, en el Word del formato',
         disponible: true,
       },
-      // La hace la jefatura de Diseño y la recibe Administración; nadie más la
-      // ve, ni Recursos Humanos (migración 20261001190000).
+      // La hace cada jefe para la gente de su área (Diseño desde la migración
+      // 20261001190000, los demás desde la 20261215100000, pedido 31 de
+      // Administración) y la recibe Administración; nadie más la ve, ni
+      // Recursos Humanos ni Gerencia General. Conserva su dirección: los avisos
+      // ya enviados llevan a ella.
       {
         titulo: 'Evaluación de desempeño',
         ruta: '/diseno/evaluaciones',
         icono: Award,
-        permiso: ['diseno.evaluar', 'administracion.recibir_evaluacion'],
-        descripcion: 'La evaluación del personal de Diseño e Ingeniería, enviada a Administración',
+        permiso: ['diseno.evaluar', 'evaluaciones.evaluar', 'administracion.recibir_evaluacion'],
+        descripcion: 'La evaluación del personal de cada área, hecha por su jefe y enviada a Administración',
         disponible: true,
       },
     ],
@@ -830,6 +834,9 @@ export const NAVEGACION = [
       // código interno y área y sube sus recibos; Producción reporta su avance.
       { titulo: 'Subcontratos', ruta: '/rrhh/subcontratos', icono: Handshake, permiso: 'subcontratos.mano_obra', descripcion: 'Soldadores y demás oficios contratados por fuera: su padrón, su subcontrato por código interno y área, su avance y sus recibos', disponible: true },
       { titulo: 'Observaciones', ruta: '/rrhh/observaciones', icono: MessageSquareWarning, permiso: ['rrhh.personal', 'asistencia.ver'], descripcion: 'Observaciones, amonestaciones y suspensiones del personal', disponible: true },
+      // Los indicadores de tardanzas, permisos y faltas sin justificar por área y persona
+      // (pedido 34 de Administración, 2026-12-12): lo leen quienes ven la asistencia.
+      { titulo: 'Indicadores del personal', ruta: '/rrhh/indicadores', icono: ChartColumn, permiso: ['rrhh.personal', 'asistencia.ver'], descripcion: 'Tardanzas, permisos y faltas sin justificar por área y por persona, del mes o del año', disponible: true },
       // Las funciones (MOF) y los objetivos mensuales de cada área (informes mensuales,
       // entrega 1, migración 20261201200000): los registra RR. HH.; Gerencia consulta.
       { titulo: 'Funciones y objetivos', ruta: '/rrhh/objetivos', icono: Target, permiso: ['rrhh.objetivos', 'rrhh.objetivos_ver'], descripcion: 'Lo que cada área hace según el MOF y los objetivos que mide cada mes', disponible: true },
@@ -1107,6 +1114,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // lectura: qué OC ya tienen su factura y si calza. «Aprobación de
       // compras» sale del menú: el visto de cada OC se ve en Órdenes de compra.
       { titulo: 'Consultas', rutas: ['/adquisiciones', '/proveedores', '/compras/valorizacion'] },
+      // La evaluación de la gente de Logística y Almacén (pedido 31 de Administración).
+      { titulo: 'Personal de su área', rutas: ['/diseno/evaluaciones'] },
     ],
     telefono: ['/requerimientos/atencion', '/compras/gestion', '/compras/ordenes', '/compras/servicios'],
   },
@@ -1222,6 +1231,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           '/rrhh/horas-extras',
           '/planilla-diaria',
           '/rrhh/observaciones',
+          '/rrhh/indicadores',
           '/rrhh/tiempos-de-entrega',
           // Las funciones y objetivos de cada área y sus informes del mes (informes mensuales), en consulta.
           '/rrhh/objetivos',
@@ -1388,7 +1398,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       },
       // Al final, los trámites que lleva el Tramitador, de su misma área: los consulta todos, sin registrar.
       // Las órdenes de servicio, para revisar la cuenta del proveedor y sus documentos (pedidos 16 y 17, 2026-12-11).
-      { titulo: 'Consultas', rutas: ['/compras/servicios', '/diseno/evaluaciones', '/rrhh/tardanzas', '/rrhh/observaciones', '/vehiculos', '/clientes', '/tramites'] },
+      { titulo: 'Consultas', rutas: ['/compras/servicios', '/diseno/evaluaciones', '/rrhh/tardanzas', '/rrhh/observaciones', '/rrhh/indicadores', '/vehiculos', '/clientes', '/tramites'] },
     ],
     telefono: ['/cotizaciones/pdf', '/ordenes', '/subcontratos', '/requerimientos?tipo=ADMINISTRACION'],
   },
@@ -1407,7 +1417,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       {
         titulo: 'Control del personal',
         pliegue: 'plegado',
-        rutas: ['/rrhh/personal', '/rrhh/cuentas', '/rrhh/asistencia', '/rrhh/tardanzas', '/rrhh/permisos', '/rrhh/observaciones'],
+        rutas: ['/rrhh/personal', '/rrhh/cuentas', '/rrhh/asistencia', '/rrhh/tardanzas', '/rrhh/permisos', '/rrhh/observaciones', '/rrhh/indicadores'],
       },
       // Nace plegado desde el 2026-11-26: con «Reportar» al final, el menú de
       // RR. HH. no entraba a 760 px. Las planillas son trabajo de fin de mes; el
@@ -1465,6 +1475,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       },
       // Desde el 2026-12-02 consulta las OT (pedido del puesto de Producción), sin trabajar en ellas.
       { titulo: 'Consultas', consulta: true, rutas: ['/ordenes'] },
+      // La evaluación de la gente de su área (pedido 31 de Administración): de cada cierto tiempo, al final.
+      { titulo: 'Personal de su área', rutas: ['/diseno/evaluaciones'] },
     ],
     // En el teléfono, RQ abre la lista, que lleva la cifra de lo listo para
     // recoger; «Por unidad» es su primera pestaña.
@@ -1484,6 +1496,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         rutas: ['/almacen/kardex', '/compras/valorizacion'],
       },
       { titulo: 'Finanzas', rutas: ['/costos/gastos-generales'] },
+      // La evaluación de los supervisores a su cargo (pedido 31 de Administración).
+      { titulo: 'Personal de su área', rutas: ['/diseno/evaluaciones'] },
     ],
     telefono: ['/seguimiento', '/requerimientos', '/almacen/kardex', '/'],
   },
@@ -1512,6 +1526,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
     grupos: [
       { titulo: 'Por validar', rutas: ['/reportes-diarios'] },
       { titulo: 'Avance', rutas: ['/seguimiento', '/rrhh/tiempos-de-entrega'] },
+      // La evaluación de la gente a su cargo (pedido 31 de Administración).
+      { titulo: 'Personal de su área', rutas: ['/diseno/evaluaciones'] },
     ],
     telefono: ['/reportes-diarios', '/seguimiento', '/rrhh/tiempos-de-entrega', '/'],
   },
@@ -1753,6 +1769,7 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/rrhh/costeo', corto: 'Costeo' },
   { ruta: '/rrhh/pagos-oficina', corto: 'Pagos' },
   { ruta: '/rrhh/observaciones', corto: 'Observaciones' },
+  { ruta: '/rrhh/indicadores', corto: 'Indicadores' },
   { ruta: '/ssoma', corto: 'Seguridad' },
   { ruta: '/ssoma/charlas', corto: 'Charlas' },
   { ruta: '/ssoma/inspecciones', corto: 'Inspecciones' },

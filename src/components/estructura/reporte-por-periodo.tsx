@@ -39,6 +39,7 @@ export function ReportePorPeriodo({
   detalle,
   que,
   conWord = false,
+  periodos = PERIODOS.map((p) => p.valor),
 }: {
   ruta: string
   hoy: string
@@ -48,8 +49,10 @@ export function ReportePorPeriodo({
   /** Qué sale, en plural: «las cotizaciones registradas». */
   que: string
   conWord?: boolean
+  /** Los periodos que ofrece, si no son los cuatro: los indicadores del personal salen por mes o año. */
+  periodos?: Periodo[]
 }) {
-  const [periodo, setPeriodo] = useState<Periodo>('mes')
+  const [periodo, setPeriodo] = useState<Periodo>(periodos.includes('mes') ? 'mes' : periodos[0])
   const [fecha, setFecha] = useState(hoy)
   const [estado, setEstado] = useState<Estado>({ tipo: 'nada' })
   const ocupado = useRef(false)
@@ -94,12 +97,12 @@ export function ReportePorPeriodo({
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo etiqueta="Periodo" htmlFor={idPeriodo}>
             <Seleccion id={idPeriodo} value={periodo} onChange={(e) => setPeriodo(e.target.value as Periodo)} disabled={preparando}>
-              {PERIODOS.map((p) => (
+              {PERIODOS.filter((p) => periodos.includes(p.valor)).map((p) => (
                 <option key={p.valor} value={p.valor}>{p.etiqueta}</option>
               ))}
             </Seleccion>
           </Campo>
-          <Campo etiqueta="Un día del periodo" htmlFor={idFecha} ayuda="Se toma su año, su mes o su semana." ayudaEnIcono={false}>
+          <Campo etiqueta="Un día del periodo" htmlFor={idFecha} ayuda={periodos.includes('semana') ? 'Se toma su año, su mes o su semana.' : 'Se toma su año o su mes.'} ayudaEnIcono={false}>
             <Entrada id={idFecha} type="date" value={fecha} max="2100-12-31" min="2000-01-01" onChange={(e) => setFecha(e.target.value)} disabled={preparando} />
           </Campo>
         </div>

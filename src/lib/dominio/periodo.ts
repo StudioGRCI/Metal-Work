@@ -123,3 +123,21 @@ export function rangoDelPeriodo(periodo: unknown, fecha: unknown, hoy: string): 
     paraArchivo: archivo,
   }
 }
+
+/**
+ * Un filtro de fecha por año, mes o día («2026», «2026-03», «2026-03-15»), como
+ * lo arma `FiltroDeFecha` (el ingreso del trabajador, pedido 32). Devuelve sus
+ * partes y si una fecha `YYYY-MM-DD` cae dentro; un valor que no es ninguno de
+ * los tres no filtra.
+ */
+export function filtroDeFecha(valor: unknown): { anio: string; mes: string; dia: string; valor: string | null; incluye: (fecha: string | null | undefined) => boolean } {
+  const m = typeof valor === 'string' ? /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(valor) : null
+  const limpio = m ? valor as string : null
+  return {
+    anio: m?.[1] ?? '',
+    mes: m?.[2] ?? '',
+    dia: m?.[3] ?? '',
+    valor: limpio,
+    incluye: (fecha) => !limpio || Boolean(fecha && fecha.startsWith(limpio)),
+  }
+}

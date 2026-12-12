@@ -97,3 +97,24 @@ export function mesDeIngreso(valor: string | null | undefined): string | null {
   const partes = valor ? /^(\d{4})-(\d{2})/.exec(valor.trim()) : null
   return partes ? `${partes[1]}-${partes[2]}` : null
 }
+
+/**
+ * Quién evalúa (pedido 31 de Administración, migración 20261215100000): Diseño
+ * con su permiso de siempre y la jefatura de cada área con el suyo. La base
+ * acepta cualquiera de los dos (`puede_evaluar_desempeno`).
+ */
+export const PERMISOS_DE_EVALUAR = ['diseno.evaluar', 'evaluaciones.evaluar'] as const
+
+/** Los filtros de la lista y del reporte de evaluaciones: el área evaluada y quién evaluó (pedido 31: «por cada jefe y área»). */
+export function filtrosDeEvaluaciones(leer: (clave: string) => string | null | undefined) {
+  const limpio = (v: string | null | undefined) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : null)
+  return { area: limpio(leer('area')), evaluador: limpio(leer('evaluador')) }
+}
+
+/** Si una evaluación cae en los filtros. El evaluador se compara por su nombre escrito, que es el que firma. */
+export function evaluacionEnFiltros(
+  e: { area_servicio: string; evaluador_nombre: string | null },
+  f: { area: string | null; evaluador: string | null },
+) {
+  return (!f.area || e.area_servicio === f.area) && (!f.evaluador || (e.evaluador_nombre ?? '') === f.evaluador)
+}

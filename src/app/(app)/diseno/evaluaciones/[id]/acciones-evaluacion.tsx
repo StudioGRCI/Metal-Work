@@ -76,7 +76,7 @@ function RecibirODevolver({ id }: { id: string }) {
             Marcar como recibida
           </Boton>
           <Boton type="button" variante="secundario" className="w-full justify-center" onClick={() => { devolver.limpiar(); setDevolviendo(true) }}>
-            Devolver a Diseño para corregir
+            Devolver para corregir
           </Boton>
           {recibir.error && <p role="alert" className="text-sm text-peligro">{recibir.error}</p>}
           <p className="text-xs text-texto-suave">Recibida, ya no se puede devolver.</p>

@@ -38,15 +38,16 @@ select test.afirmar(
 
 set local role authenticated;
 
--- El colaborador y Gerencia no evalúan.
+-- El colaborador y Recursos Humanos no evalúan. Gerencia sí, desde la
+-- 20261215100000 (cada jefe evalúa a su gente): lo prueba el check 567.
 select test.como_usuario(:'colab_id');
 select test.debe_fallar($$insert into public.diseno_evaluaciones (evaluado_nombre, puesto, fecha_evaluacion, respuestas, evaluador_id)
   values ('Persona QA', 'Diseñador', '2026-08-31', array_fill(3::smallint, array[20]), public.usuario_actual())$$,
   'el colaborador de Diseño no registra evaluaciones');
-select test.como_usuario(:'gerente_id');
+select test.como_usuario(:'rrhh_id');
 select test.debe_fallar($$insert into public.diseno_evaluaciones (evaluado_nombre, puesto, fecha_evaluacion, respuestas, evaluador_id)
   values ('Persona QA', 'Diseñador', '2026-08-31', array_fill(3::smallint, array[20]), public.usuario_actual())$$,
-  'Gerencia no registra evaluaciones');
+  'Recursos Humanos no registra evaluaciones');
 
 -- Diseño la registra. Lo que mande en estado o sellos no vale.
 select test.como_usuario(:'diseno_id');
@@ -109,7 +110,7 @@ select test.afirmar((select count(*) = 0 from public.diseno_evaluaciones), 'el c
 select test.como_usuario(:'oficina_id');
 select test.afirmar((select count(*) = 1 from public.diseno_evaluaciones), 'Administración ve la evaluación enviada');
 select test.debe_fallar($$update public.diseno_evaluaciones set comentarios = 'Otra cosa' where id = current_setting('prueba.e.id')::uuid$$,
-  'Administración no corrige la evaluación', 'diseno.evaluar');
+  'Administración no corrige la evaluación ajena', 'Solo quien hizo la evaluación');
 select test.debe_fallar($$update public.diseno_evaluaciones set estado = 'OBSERVADA', observacion = 'Falta' where id = current_setting('prueba.e.id')::uuid$$,
   'no se devuelve sin explicar', 'al menos 10 caracteres');
 delete from public.diseno_evaluaciones where id = current_setting('prueba.e.id')::uuid;

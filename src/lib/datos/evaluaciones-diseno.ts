@@ -3,27 +3,29 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 
 /**
- * Las evaluaciones de desempeño de Diseño. Quién ve cuál lo decide el RLS de
- * `diseno_evaluaciones` (migración 20261001190000): el evaluador, las suyas;
- * Administración, las que ya le enviaron. Recursos Humanos no ve ninguna.
+ * Las evaluaciones de desempeño: las de Diseño y, desde la migración
+ * 20261215100000, las de la jefatura de cada área. Quién ve cuál lo decide el
+ * RLS de `diseno_evaluaciones`: el evaluador, las suyas; Administración, las
+ * que ya le enviaron. Recursos Humanos no ve ninguna.
  *
  * Sin embebidos hacia `usuarios`: la tabla tiene tres llaves hacia ella y el
  * nombre del evaluador viaja copiado en la fila (`evaluador_nombre`).
  */
 const CAMPOS_LISTA =
-  'id, evaluado_nombre, puesto, area_servicio, fecha_evaluacion, respuestas, estado, evaluador_nombre, evaluador_id, enviada_en, observada_en, recibida_en'
+  'id, trabajador_id, evaluado_nombre, puesto, area_servicio, fecha_evaluacion, respuestas, estado, evaluador_nombre, evaluador_id, enviada_en, observada_en, recibida_en'
 
 const CAMPOS_FICHA =
-  'id, evaluado_nombre, puesto, area_servicio, fecha_ingreso, fecha_evaluacion, respuestas, comentarios, estado, evaluador_id, evaluador_nombre, evaluador_cargo, creado_en, enviada_en, observacion, observada_en, recibida_en'
+  'id, trabajador_id, evaluado_nombre, puesto, area_servicio, fecha_ingreso, fecha_evaluacion, respuestas, comentarios, estado, evaluador_id, evaluador_nombre, evaluador_cargo, creado_en, enviada_en, observacion, observada_en, recibida_en'
 
-export async function listarEvaluacionesDiseno() {
+/** Las que quien mira puede ver, las más nuevas primero; `desde`/`hasta` (días, incluidos) para un reporte. */
+export async function listarEvaluacionesDiseno(rango?: { desde: string; hasta: string }) {
   const db = await createClient()
-  const { data, error } = await db
-    .from('diseno_evaluaciones')
-    .select(CAMPOS_LISTA)
+  let consulta = db.from('diseno_evaluaciones').select(CAMPOS_LISTA)
+  if (rango) consulta = consulta.gte('fecha_evaluacion', rango.desde).lte('fecha_evaluacion', rango.hasta)
+  const { data, error } = await consulta
     .order('fecha_evaluacion', { ascending: false })
     .order('creado_en', { ascending: false })
-    .limit(200)
+    .limit(rango ? 5000 : 500)
   if (error) throw new Error(`No se pudieron cargar las evaluaciones: ${error.message}`)
   return data ?? []
 }
@@ -55,4 +57,39 @@ export async function nombresDelEquipoDeDiseno() {
     if (nombre && !vistos.has(clave)) vistos.set(clave, nombre)
   }
   return [...vistos.values()]
+}
+
+/** Las evaluaciones de una persona de Personal que quien mira puede ver (el RLS decide: RR. HH., ninguna). */
+export async function evaluacionesDeLaPersona(trabajadorId: string, rango: { desde: string; hasta: string }) {
+  const db = await createClient()
+  const { data, error } = await db
+    .from('diseno_evaluaciones')
+    .select(CAMPOS_LISTA)
+    .eq('trabajador_id', trabajadorId)
+    .gte('fecha_evaluacion', rango.desde)
+    .lte('fecha_evaluacion', rango.hasta)
+    .order('fecha_evaluacion')
+    .limit(200)
+  if (error) throw new Error(`No se pudieron cargar las evaluaciones de la persona: ${error.message}`)
+  return data ?? []
+}
+
+/** Una persona que se puede evaluar: del personal activo, sin nada de RR. HH. */
+export type PersonaParaEvaluar = { id: string; nombre: string; cargo: string | null; area: string | null; fecha_ingreso: string | null }
+
+/**
+ * El personal activo para elegir a quién se evalúa (`personal_para_evaluar`):
+ * los jefes no leen la tabla del personal. Si no se puede leer, el formulario
+ * sigue con el nombre escrito a mano.
+ */
+export async function personalParaEvaluar(): Promise<PersonaParaEvaluar[]> {
+  const db = await createClient()
+  const { data, error } = await db.rpc('personal_para_evaluar')
+  if (error) {
+    console.error(`No se pudo leer el personal para evaluar: ${error.message}`)
+    return []
+  }
+  return (data ?? []).flatMap((f) =>
+    f.trabajador_id && f.nombre ? [{ id: f.trabajador_id, nombre: f.nombre, cargo: f.cargo, area: f.area, fecha_ingreso: f.fecha_ingreso }] : [],
+  )
 }

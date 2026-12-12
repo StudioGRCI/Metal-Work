@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { Vistas } from '@/components/estructura/vistas'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
@@ -271,6 +272,17 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
         </Tarjeta>
 
         <Ficha persona={persona} llevaElPersonal={llevaElPersonal} corrige={corrige} />
+
+        {/* El perfil entero en un archivo (pedido 33 de Administración): lo mismo que esta hoja ve quien la mira. */}
+        <ReportePorPeriodo
+          ruta={`/rrhh/personal/${id}/perfil`}
+          hoy={hoy}
+          filtros={{}}
+          detalle={null}
+          que={`el perfil de ${persona.nombres} ${persona.apellidos}: su ficha, el resumen y lo de cada día`}
+          conWord
+          periodos={['mes', 'anio']}
+        />
       </div>
     </>
   )
