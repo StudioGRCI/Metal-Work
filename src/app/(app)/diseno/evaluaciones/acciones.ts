@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { type ResultadoAccion, mensajeDeError, NO_TOCO_NADA } from '@/lib/acciones'
-import { CRITERIOS_DISENO, PERMISOS_DE_EVALUAR, puntajeDiseno } from '@/lib/dominio/evaluacion-diseno'
+import { CRITERIOS_DISENO, PERMISOS_DE_EVALUAR, PERMISO_DE_RECIBIR, puntajeDiseno } from '@/lib/dominio/evaluacion-diseno'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -15,7 +15,7 @@ const RUTA = '/diseno/evaluaciones'
  * pide el mismo permiso que acepta la política de `diseno_evaluaciones`:
  * `diseno.evaluar` o `evaluaciones.evaluar` (la jefatura de cada área, migración
  * 20261215100000) para escribir, enviar y borrar el borrador;
- * `administracion.recibir_evaluacion` para recibir o devolver.
+ * `evaluaciones.recibir` (Recursos Humanos, desde el 2026-12-12) para recibir o devolver.
  */
 const DatosEvaluacion = z.object({
   id: z.guid(),
@@ -92,7 +92,7 @@ export async function cambiarEstadoEvaluacion(_previo: unknown, datos: FormData)
   if (accion === 'enviar' && !puede(perfil, [...PERMISOS_DE_EVALUAR])) {
     return { ok: false, error: 'No tienes permiso para enviar la evaluación.' }
   }
-  if (accion !== 'enviar' && !puede(perfil, 'administracion.recibir_evaluacion')) {
+  if (accion !== 'enviar' && !puede(perfil, PERMISO_DE_RECIBIR)) {
     return { ok: false, error: 'No tienes permiso para recibir o devolver las evaluaciones.' }
   }
   if (accion === 'devolver' && observacion.length < 10) {
@@ -113,7 +113,7 @@ export async function cambiarEstadoEvaluacion(_previo: unknown, datos: FormData)
   revalidatePath(RUTA)
   revalidatePath(`${RUTA}/${id}`)
   const mensaje = {
-    enviar: 'Enviada a Administración. Ya no se puede corregir salvo que Administración la devuelva.',
+    enviar: 'Enviada a Recursos Humanos. Ya no se puede corregir salvo que Recursos Humanos la devuelva.',
     recibir: 'Evaluación recibida.',
     devolver: 'Devuelta a quien la hizo, con tu observación.',
   }[accion]

@@ -477,15 +477,29 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     })
   }
 
-  // La evaluación de desempeño que Diseño envió y Administración todavía no
-  // recibe ni devuelve (la base además le avisa al enviarla, migración 20261026160000).
-  if (puede(perfil, 'administracion.recibir_evaluacion')) {
+  // La evaluación de desempeño que un jefe envió y Recursos Humanos todavía no
+  // recibe ni devuelve (la base además le avisa al enviarla; desde la migración
+  // 20261215100000 la recibe RR. HH. y no Administración).
+  if (puede(perfil, 'evaluaciones.recibir')) {
     tareas.push({
       clave: 'evaluaciones_por_recibir',
       ruta: '/diseno/evaluaciones',
       tono: 'aviso',
       texto: (n) => plural(n, 'evaluación de desempeño por recibir', 'evaluaciones de desempeño por recibir'),
       contar: () => cabeza(supabase.from('diseno_evaluaciones').select('id', { count: 'exact', head: true }).eq('estado', 'ENVIADA')),
+    })
+  }
+  // Y la que RR. HH. le devolvió a quien la hizo: espera que la corrija y la reenvíe.
+  if (puede(perfil, ['diseno.evaluar', 'evaluaciones.evaluar'])) {
+    tareas.push({
+      clave: 'evaluaciones_devueltas',
+      ruta: '/diseno/evaluaciones',
+      tono: 'aviso',
+      texto: (n) => plural(n, 'evaluación de desempeño devuelta para corregir', 'evaluaciones de desempeño devueltas para corregir'),
+      contar: () =>
+        cabeza(
+          supabase.from('diseno_evaluaciones').select('id', { count: 'exact', head: true }).eq('estado', 'OBSERVADA').eq('evaluador_id', perfil.id),
+        ),
     })
   }
 

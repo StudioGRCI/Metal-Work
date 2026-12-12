@@ -100,7 +100,7 @@ export default async function PaginaIndicadores({ searchParams }: PageProps<'/rr
             pie={plural(conFalta, 'persona', 'personas')}
           />
           <Indicador
-            titulo="Personas con alguna"
+            titulo="Con tardanza, permiso o falta"
             icono={Users}
             valor={<span className="tabular" data-cifra="con-alguna">{total.conAlguna}</span>}
             pie={`de ${plural(total.personas, 'persona', 'personas')}`}
@@ -205,7 +205,7 @@ export default async function PaginaIndicadores({ searchParams }: PageProps<'/rr
                 />
               ) : (
                 personas.map((p) => (
-                  <TR key={p.id} data-persona={p.id} className={p.activo ? undefined : 'opacity-60'}>
+                  <TR key={p.id} data-persona={p.id}>
                     <TD>
                       <Link href={fichaDe(p.id)} className="inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline sm:min-h-0">
                         {p.nombre}
@@ -281,8 +281,11 @@ export default async function PaginaIndicadores({ searchParams }: PageProps<'/rr
         )}
 
         <ReportePorPeriodo
+          key={periodo.valor}
           ruta={`${RUTA}/reporte`}
           hoy={hoy}
+          periodoInicial={periodo.mes ? 'mes' : 'anio'}
+          fechaInicial={`${periodo.anio}-${periodo.mes || '01'}-01`}
           filtros={area ? { area } : {}}
           detalle={area ? `solo el área ${area}` : null}
           que="los indicadores por área y por persona"

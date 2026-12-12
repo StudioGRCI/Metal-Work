@@ -64,7 +64,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const veDiarias = llevaElPersonal && puede(perfil, 'planilla_diaria.preparar')
 
   const logo = leerLogoDocumento()
-  // Las evaluaciones de desempeño, solo las que quien mira puede leer: RR. HH. ninguna (regla del 2026-10-01).
+  // Las evaluaciones de desempeño, solo las que quien mira puede leer (el RLS): RR. HH., que las recibe, y
+  // Administración, que las consulta, las enviadas; Gerencia, ninguna de otros (decisión del 2026-12-12).
   const desde = `${meses[0]}-01`
   const hasta = new Date(Date.parse(`${rangoDelMes(meses[meses.length - 1]).hasta}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
   const [persona, marcas, permisos, observaciones, pagos, evaluaciones] = await Promise.all([

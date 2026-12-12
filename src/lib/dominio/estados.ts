@@ -191,12 +191,17 @@ export const ESTADO_COMPROBANTE: Record<string, Def> = {
   REGISTRADA: { etiqueta: 'Registrado', tono: 'exito' },
 }
 
-/** La evaluación de desempeño de Diseño, de su evaluador a Administración (migración 20261001190000). */
+/**
+ * La evaluación de desempeño, de su evaluador a quien la recibe: Administración
+ * hasta el 2026-12-12 y Recursos Humanos desde entonces (migraciones
+ * 20261001190000 y 20261215100000). Las etiquetas no nombran a quien recibe:
+ * las de antes las recibió Administración.
+ */
 export const ESTADO_EVALUACION_DISENO: Record<string, Def> = {
   BORRADOR: { etiqueta: 'Borrador', tono: 'neutro', descripcion: 'La ve solo quien la hizo; todavía se corrige' },
-  ENVIADA: { etiqueta: 'Enviada a Administración', tono: 'info', descripcion: 'Cerrada; espera que Administración la reciba' },
-  OBSERVADA: { etiqueta: 'Devuelta para corregir', tono: 'aviso', descripcion: 'Administración la devolvió con una observación' },
-  RECIBIDA: { etiqueta: 'Recibida', tono: 'exito', descripcion: 'Administración la recibió' },
+  ENVIADA: { etiqueta: 'Enviada, por recibir', tono: 'info', descripcion: 'Cerrada; espera que Recursos Humanos la reciba' },
+  OBSERVADA: { etiqueta: 'Devuelta para corregir', tono: 'aviso', descripcion: 'Se devolvió con una observación' },
+  RECIBIDA: { etiqueta: 'Recibida', tono: 'exito', descripcion: 'Ya se recibió' },
 }
 
 /** Lo que Almacén prestó de un código a otro (migración 20261212150000). */

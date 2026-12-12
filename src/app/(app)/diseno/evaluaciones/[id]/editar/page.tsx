@@ -36,7 +36,7 @@ export default async function PaginaCorregirEvaluacion({ params }: PageProps<'/d
         ]}
         titulo={`Corregir la evaluación de ${e.evaluado_nombre}`}
         descripcion={e.estado === 'OBSERVADA' && e.observacion
-          ? `Administración pidió: «${e.observacion}». Después de guardar, reenvíala desde su ficha.`
+          ? `Recursos Humanos pidió: «${e.observacion}». Después de guardar, reenvíala desde su ficha.`
           : 'Sigue en borrador: después de guardar, envíala desde su ficha.'}
       />
       <Tarjeta>

@@ -9,13 +9,14 @@
  *       su área, con las cifras de la base; el Excel y el PDF bajan. Almacén
  *       no entra.
  *   31. El supervisor de Maestranza evalúa desde el teléfono: elige a la
- *       persona de la lista (se llenan su nombre, puesto y área), marca los
- *       veinte criterios, guarda y la envía. Administración la ve en «Por
- *       recibir» y la recibe; el reporte en Excel y PDF baja. RR. HH. y
- *       Gerencia no la ven.
+ *       persona de la lista (la de su área primero; se llenan su nombre,
+ *       puesto y área), marca los veinte criterios, guarda y la envía a RR. HH.
+ *       (decisión del 2026-12-12). Administración la ve y baja el reporte en
+ *       Excel y PDF, pero no la recibe; RR. HH. la ve en «Por recibir» y la
+ *       recibe. Gerencia abre la pantalla (evalúa a los suyos) y no la ve.
  *   33. Administración baja el perfil de la persona en Excel, PDF y Word, y el
- *       Excel lleva la evaluación; el de RR. HH. lleva el DNI y el de
- *       Administración no.
+ *       Excel lleva la evaluación; el de RR. HH. lleva el DNI y la evaluación,
+ *       el de Administración no lleva el DNI, y el de Gerencia no la lleva.
  *
  * Las capturas salen en monitor (1440) y en teléfono (390), con datos de
  * prueba. Al terminar deja anulado lo sembrado y a la persona de baja.
@@ -246,6 +247,8 @@ try {
     await pagina.goto(`${BASE}/diseno/evaluaciones/nueva`, { waitUntil: 'networkidle' })
     const opcion = pagina.locator(`#ev-persona option[value="${pedro.id}"]`)
     comprobar((await opcion.count()) === 1, 'Pedro está en la lista del personal para evaluar')
+    const primerGrupo = await pagina.locator('#ev-persona optgroup').first().getAttribute('label')
+    comprobar(primerGrupo === nombreMtz, `la lista empieza por la gente de su área (${primerGrupo})`)
     await pagina.selectOption('#ev-persona', pedro.id)
     comprobar((await pagina.inputValue('#ev-nombre')).includes(pedro.apellidos), 'elegirlo llena su nombre')
     comprobar((await pagina.inputValue('#ev-puesto')) === 'Soldador', 'y su puesto')
@@ -264,11 +267,11 @@ try {
     comprobar(Boolean(evaluacion), `guardada, abre su ficha (${pagina.url()})`)
     const [fila] = evaluacion ? await consulta('select trabajador_id, estado from diseno_evaluaciones where id = $1', [evaluacion]) : [null]
     comprobar(fila?.trabajador_id === pedro.id && fila?.estado === 'BORRADOR', `en la base queda en borrador y enlazada a Pedro (${JSON.stringify(fila)})`)
-    await pagina.getByRole('button', { name: 'Enviar a Administración' }).click()
+    await pagina.getByRole('button', { name: 'Enviar a RR. HH.' }).click()
     await pagina.getByRole('button', { name: 'Enviar', exact: true }).click()
     await pagina.waitForTimeout(2500)
     const [enviada] = evaluacion ? await consulta('select estado from diseno_evaluaciones where id = $1', [evaluacion]) : [null]
-    comprobar(enviada?.estado === 'ENVIADA', `enviada a Administración (${enviada?.estado})`)
+    comprobar(enviada?.estado === 'ENVIADA', `enviada a RR. HH. (${enviada?.estado})`)
     await pagina.screenshot({ path: `${CAPTURAS}/e7-31-supervisor-390-enviada.png`, fullPage: true })
     comprobar(errores.length === 0, `supervisor sin errores en la consola (${errores.join(' · ')})`)
     await contexto.close()
@@ -299,10 +302,7 @@ try {
       const pdf = await bajar(pagina, `/diseno/evaluaciones/reporte?periodo=mes&fecha=${hoy}&formato=pdf`)
       comprobar(pdf.estado === 200 && pdf.tipo.includes(PDF), `administración: el PDF del mes baja (${pdf.estado})`)
       await pagina.goto(`${BASE}/diseno/evaluaciones/${evaluacion}`, { waitUntil: 'networkidle' })
-      await pagina.getByRole('button', { name: 'Marcar como recibida' }).click()
-      await pagina.waitForTimeout(2500)
-      const [recibida] = await consulta('select estado from diseno_evaluaciones where id = $1', [evaluacion])
-      comprobar(recibida?.estado === 'RECIBIDA', `administración la recibe (${recibida?.estado})`)
+      comprobar((await pagina.getByRole('button', { name: 'Marcar como recibida' }).count()) === 0, 'administración no tiene «Marcar como recibida»: la recibe RR. HH.')
 
       for (const [formato, tipo] of [
         ['excel', EXCEL],
@@ -328,24 +328,41 @@ try {
     await contexto.close()
   }
 
-  // RR. HH.: su perfil lleva el DNI y no la evaluación; no abre las evaluaciones.
-  {
-    const { pagina, contexto } = await entrar(CUENTAS.rrhh, { width: 1440, height: 900 })
-    const r = await bajar(pagina, `/rrhh/personal/${pedro.id}/perfil?periodo=anio&fecha=${hoy}&formato=excel`)
-    comprobar(r.estado === 200, `rrhh: el perfil del año baja (${r.estado})`)
-    if (r.estado === 200) {
-      const t = await textoDelExcel(r.cuerpo)
-      comprobar(t.includes(pedro.dni), 'el perfil de RR. HH. lleva el DNI')
-      comprobar(!t.includes('Evaluación de desempeño'), 'y no la evaluación de desempeño')
-    }
+  // RR. HH.: la recibe desde «Por recibir»; su perfil lleva el DNI y la evaluación.
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    const { pagina, contexto, errores } = await entrar(CUENTAS.rrhh, viewport)
+    const ancho = viewport.width
     await pagina.goto(`${BASE}/diseno/evaluaciones`, { waitUntil: 'networkidle' })
-    comprobar(pagina.url().includes('/sin-permiso'), `rrhh no abre las evaluaciones (${pagina.url()})`)
+    comprobar(!pagina.url().includes('/sin-permiso'), `rrhh ${ancho} abre las evaluaciones`)
+    await pagina.screenshot({ path: `${CAPTURAS}/e7-31-rrhh-${ancho}-por-recibir.png`, fullPage: true })
+    if (ancho === 1440) {
+      comprobar((await pagina.locator(`[data-evaluacion="${evaluacion}"]`).count()) === 1, 'rrhh: la evaluación sale una sola vez, en «Por recibir»')
+      await pagina.goto(`${BASE}/diseno/evaluaciones/${evaluacion}`, { waitUntil: 'networkidle' })
+      await pagina.getByRole('button', { name: 'Marcar como recibida' }).click()
+      await pagina.waitForTimeout(2500)
+      const [recibida] = await consulta('select estado, recibida_por from diseno_evaluaciones where id = $1', [evaluacion])
+      comprobar(recibida?.estado === 'RECIBIDA' && recibida?.recibida_por === rrhhId, `rrhh la recibe (${recibida?.estado})`)
+      const r = await bajar(pagina, `/rrhh/personal/${pedro.id}/perfil?periodo=anio&fecha=${hoy}&formato=excel`)
+      comprobar(r.estado === 200, `rrhh: el perfil del año baja (${r.estado})`)
+      if (r.estado === 200) {
+        const t = await textoDelExcel(r.cuerpo)
+        comprobar(t.includes(pedro.dni), 'el perfil de RR. HH. lleva el DNI')
+        comprobar(t.includes('Evaluación de desempeño'), 'y la evaluación de desempeño, que ahora recibe')
+      }
+      const x = await bajar(pagina, `/diseno/evaluaciones/reporte?periodo=anio&fecha=${hoy}&formato=excel`)
+      comprobar(x.estado === 200 && x.tipo.includes(EXCEL), `rrhh: el Excel del año baja (${x.estado})`)
+    }
+    comprobar(errores.length === 0, `rrhh ${ancho}: sin errores en la consola (${errores.join(' · ')})`)
     await contexto.close()
   }
   {
     const { pagina, contexto } = await entrar(CUENTAS.gerencia, { width: 1440, height: 900 })
     await pagina.goto(`${BASE}/diseno/evaluaciones`, { waitUntil: 'networkidle' })
-    comprobar(pagina.url().includes('/sin-permiso'), `gerencia no abre las evaluaciones (${pagina.url()})`)
+    comprobar(!pagina.url().includes('/sin-permiso'), `gerencia abre las evaluaciones: evalúa a los suyos (${pagina.url()})`)
+    comprobar((await pagina.locator(`[data-evaluacion="${evaluacion}"]`).count()) === 0, 'gerencia no ve la evaluación del supervisor')
     const r = await bajar(pagina, `/rrhh/personal/${pedro.id}/perfil?periodo=mes&fecha=${hoy}&formato=excel`)
     if (r.estado === 200) comprobar(!(await textoDelExcel(r.cuerpo)).includes('Evaluación de desempeño'), 'el perfil de Gerencia no lleva la evaluación')
     await contexto.close()

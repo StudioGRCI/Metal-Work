@@ -275,8 +275,11 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
 
         {/* El perfil entero en un archivo (pedido 33 de Administración): lo mismo que esta hoja ve quien la mira. */}
         <ReportePorPeriodo
+          key={mes}
           ruta={`/rrhh/personal/${id}/perfil`}
           hoy={hoy}
+          periodoInicial="mes"
+          fechaInicial={`${mes}-01`}
           filtros={{}}
           detalle={null}
           que={`el perfil de ${persona.nombres} ${persona.apellidos}: su ficha, el resumen y lo de cada día`}

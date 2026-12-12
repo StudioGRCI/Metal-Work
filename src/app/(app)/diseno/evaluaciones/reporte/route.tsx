@@ -6,7 +6,7 @@ import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte, type ReportePdf } from '@/lib/documentos/reporte-tabla'
 import { ESTADO_EVALUACION_DISENO, definir } from '@/lib/dominio/estados'
-import { CRITERIOS_DISENO, PERMISOS_DE_EVALUAR, criteriosPorGrupo, evaluacionEnFiltros, filtrosDeEvaluaciones, puntajeDeGrupo, puntajeDiseno } from '@/lib/dominio/evaluacion-diseno'
+import { CRITERIOS_DISENO, PERMISOS_DE_EVALUACIONES, criteriosPorGrupo, evaluacionEnFiltros, filtrosDeEvaluaciones, puntajeDeGrupo, puntajeDiseno } from '@/lib/dominio/evaluacion-diseno'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { fecha, fechaHora, hoyLima } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
@@ -22,18 +22,20 @@ const GRUPOS = criteriosPorGrupo()
  * El reporte de las evaluaciones de desempeño por año, mes, semana o día, en
  * Excel o PDF con el logo (pedido 31 de Administración): la fecha de la
  * evaluación, la persona, su área, quién evaluó, el puntaje y en qué va. Cada
- * uno baja lo que ve en la lista: el evaluador, las suyas; Administración, las
- * que le enviaron. El Excel lleva además el puntaje de cada criterio.
+ * uno baja lo que ve en la lista: el evaluador, las suyas; RR. HH., las que
+ * le enviaron; Administración, las enviadas de todas las áreas. El Excel lleva
+ * además el puntaje de cada criterio.
  */
 export async function GET(request: NextRequest) {
-  const perfil = await exigirPermiso([...PERMISOS_DE_EVALUAR, 'administracion.recibir_evaluacion'])
+  const perfil = await exigirPermiso([...PERMISOS_DE_EVALUACIONES])
   const p = request.nextUrl.searchParams
   const formato = p.get('formato')
   if (formato !== 'excel' && formato !== 'pdf') {
     return NextResponse.json({ error: 'Elige si el reporte sale en Excel o en PDF.' }, { status: 400 })
   }
   const rango = rangoDelPeriodo(p.get('periodo'), p.get('fecha'), hoyLima())
-  const filtros = filtrosDeEvaluaciones((c) => p.get(c))
+  // La fecha del reporte es la del periodo: el filtro de fecha de la lista no viaja.
+  const filtros = { ...filtrosDeEvaluaciones((c) => p.get(c)), fecha: null }
 
   const logo = leerLogoDocumento()
   const evaluaciones = (await listarEvaluacionesDiseno({ desde: rango.primerDia, hasta: rango.ultimoDia }))
@@ -43,7 +45,8 @@ export async function GET(request: NextRequest) {
   const detalle = [
     'Por fecha de evaluación',
     filtros.area ? `del área ${filtros.area}` : 'todas las áreas que puedes ver',
-    ...(filtros.evaluador ? [`evaluadas por ${filtros.evaluador}`] : []),
+    ...(filtros.evaluador ? [`evaluadas por ${evaluaciones.find((e) => e.evaluador_id === filtros.evaluador)?.evaluador_nombre ?? 'el evaluador elegido'}`] : []),
+    ...(filtros.q ? [`persona: «${filtros.q}»`] : []),
   ]
   const puntajes = evaluaciones.map((e) => puntajeDiseno(e.respuestas))
   const promedio = puntajes.length ? Math.round((puntajes.reduce((a, b) => a + b, 0) / puntajes.length) * 10) / 10 : null
@@ -112,6 +115,7 @@ export async function GET(request: NextRequest) {
     periodo: rango.etiqueta,
     detalle,
     apaisado: true,
+    detalleALoAncho: true,
     vacio,
     columnas: [
       { titulo: 'Fecha', ancho: 58 },

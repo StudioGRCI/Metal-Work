@@ -105,16 +105,46 @@ export function mesDeIngreso(valor: string | null | undefined): string | null {
  */
 export const PERMISOS_DE_EVALUAR = ['diseno.evaluar', 'evaluaciones.evaluar'] as const
 
-/** Los filtros de la lista y del reporte de evaluaciones: el área evaluada y quién evaluó (pedido 31: «por cada jefe y área»). */
+/**
+ * Quién recibe y devuelve (decisión de StudioGRCI del 2026-12-12, «Jefes
+ * evalúan; recibe RR. HH.») y quién solo las consulta y baja los reportes
+ * (Administración). Migración 20261215100000.
+ */
+export const PERMISO_DE_RECIBIR = 'evaluaciones.recibir'
+export const PERMISO_DE_CONSULTAR = 'evaluaciones.consultar'
+export const PERMISOS_DE_EVALUACIONES = [...PERMISOS_DE_EVALUAR, PERMISO_DE_RECIBIR, PERMISO_DE_CONSULTAR] as const
+
+/**
+ * Los filtros de la lista y del reporte de evaluaciones (pedido 31: «por cada
+ * jefe y área»; pedido 32: buscar a la persona por año, mes o día): el área
+ * evaluada, quién evaluó (su cuenta, no el nombre escrito, que puede variar),
+ * el nombre de la persona y la fecha de la evaluación.
+ */
 export function filtrosDeEvaluaciones(leer: (clave: string) => string | null | undefined) {
   const limpio = (v: string | null | undefined) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : null)
-  return { area: limpio(leer('area')), evaluador: limpio(leer('evaluador')) }
+  const evaluador = limpio(leer('evaluador'))
+  const fecha = limpio(leer('evaluada'))
+  return {
+    area: limpio(leer('area')),
+    evaluador: evaluador && /^[0-9a-f-]{36}$/i.test(evaluador) ? evaluador : null,
+    q: limpio(leer('q')),
+    fecha: fecha && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(fecha) ? fecha : null,
+  }
 }
 
-/** Si una evaluación cae en los filtros. El evaluador se compara por su nombre escrito, que es el que firma. */
+const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/** Si una evaluación cae en los filtros. El nombre se busca por palabras, sin tildes ni mayúsculas. */
 export function evaluacionEnFiltros(
-  e: { area_servicio: string; evaluador_nombre: string | null },
-  f: { area: string | null; evaluador: string | null },
+  e: { area_servicio: string; evaluador_id: string | null; evaluado_nombre: string; fecha_evaluacion: string },
+  f: { area: string | null; evaluador: string | null; q?: string | null; fecha?: string | null },
 ) {
-  return (!f.area || e.area_servicio === f.area) && (!f.evaluador || (e.evaluador_nombre ?? '') === f.evaluador)
+  const nombre = sinTildes(e.evaluado_nombre)
+  const palabras = f.q ? sinTildes(f.q).split(/\s+/).filter(Boolean) : []
+  return (
+    (!f.area || e.area_servicio === f.area) &&
+    (!f.evaluador || e.evaluador_id === f.evaluador) &&
+    palabras.every((w) => nombre.includes(w)) &&
+    (!f.fecha || e.fecha_evaluacion.startsWith(f.fecha))
+  )
 }

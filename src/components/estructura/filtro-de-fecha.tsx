@@ -78,11 +78,11 @@ export function FiltroDeFecha({
         </label>
         <Seleccion
           id={`${id}-anio`}
-          className="w-28"
+          className="w-auto"
           value={elegido.anio}
           onChange={(e) => ir({ anio: e.target.value, mes: e.target.value ? elegido.mes : '', dia: e.target.value ? elegido.dia : '' })}
         >
-          {!obligatorio && <option value="">Todo año</option>}
+          {!obligatorio && <option value="">Todos los años</option>}
           {anios.map((a) => (
             <option key={a} value={String(a)}>
               {a}
@@ -94,7 +94,7 @@ export function FiltroDeFecha({
         </label>
         <Seleccion
           id={`${id}-mes`}
-          className="w-36"
+          className="w-auto"
           value={elegido.mes}
           disabled={!elegido.anio}
           onChange={(e) => ir({ ...elegido, mes: e.target.value, dia: e.target.value ? elegido.dia : '' })}
@@ -113,7 +113,7 @@ export function FiltroDeFecha({
             </label>
             <Seleccion
               id={`${id}-dia`}
-              className="w-28"
+              className="w-auto"
               value={elegido.dia}
               disabled={!elegido.mes}
               onChange={(e) => ir({ ...elegido, dia: e.target.value })}

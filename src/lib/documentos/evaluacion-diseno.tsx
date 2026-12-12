@@ -88,9 +88,9 @@ const s = StyleSheet.create({
 const GRUPOS = criteriosPorGrupo()
 
 function constancia(e: EvaluacionPdf) {
-  if (e.recibida_en) return `Enviada a Administración el ${fechaHora(e.enviada_en)} · recibida el ${fechaHora(e.recibida_en)}`
-  if (e.estado === 'ENVIADA') return `Enviada a Administración el ${fechaHora(e.enviada_en)}`
-  return 'Borrador: todavía no se envió a Administración'
+  if (e.recibida_en) return `Enviada el ${fechaHora(e.enviada_en)} · recibida el ${fechaHora(e.recibida_en)}`
+  if (e.estado === 'ENVIADA') return `Enviada el ${fechaHora(e.enviada_en)}, por recibir`
+  return 'Borrador: todavía no se envió'
 }
 
 /**

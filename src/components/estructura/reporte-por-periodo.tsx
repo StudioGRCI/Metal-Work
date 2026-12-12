@@ -40,6 +40,8 @@ export function ReportePorPeriodo({
   que,
   conWord = false,
   periodos = PERIODOS.map((p) => p.valor),
+  periodoInicial,
+  fechaInicial,
 }: {
   ruta: string
   hoy: string
@@ -51,9 +53,18 @@ export function ReportePorPeriodo({
   conWord?: boolean
   /** Los periodos que ofrece, si no son los cuatro: los indicadores del personal salen por mes o año. */
   periodos?: Periodo[]
+  /**
+   * El periodo que la pantalla está mirando (el año o el mes elegido arriba),
+   * para que el reporte salga de ese y no del mes de hoy. Quien lo pasa le pone
+   * `key` con él, para que cambie cuando se elige otro.
+   */
+  periodoInicial?: Periodo
+  fechaInicial?: string
 }) {
-  const [periodo, setPeriodo] = useState<Periodo>(periodos.includes('mes') ? 'mes' : periodos[0])
-  const [fecha, setFecha] = useState(hoy)
+  const [periodo, setPeriodo] = useState<Periodo>(
+    periodoInicial && periodos.includes(periodoInicial) ? periodoInicial : periodos.includes('mes') ? 'mes' : periodos[0],
+  )
+  const [fecha, setFecha] = useState(fechaInicial && fechaInicial <= hoy ? fechaInicial : hoy)
   const [estado, setEstado] = useState<Estado>({ tipo: 'nada' })
   const ocupado = useRef(false)
   const idPeriodo = useId()

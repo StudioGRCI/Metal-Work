@@ -31,7 +31,7 @@ const GRUPOS = criteriosPorGrupo()
  * El formato de evaluación en pantalla: los datos de la persona y los veinte
  * comportamientos con su escala de 1 a 5, como se marcan con una X en el papel.
  * El puntaje total se ve mientras se califica. Guardar no envía: la evaluación
- * se revisa en su ficha y desde ahí se manda a Administración.
+ * se revisa en su ficha y desde ahí se manda a Recursos Humanos.
  */
 export function FormularioEvaluacion({ inicial, hoy, nombres, personal, areaDeOmision }: {
   inicial?: Inicial
@@ -50,14 +50,35 @@ export function FormularioEvaluacion({ inicial, hoy, nombres, personal, areaDeOm
   const areaRef = useRef<HTMLInputElement>(null)
   const ingresoRef = useRef<HTMLInputElement>(null)
   const areas = [...new Set(personal.map((p) => p.area ?? 'Sin área'))]
+  // Si se corrige el nombre a mano, la evaluación deja de ir a la ficha de quien se eligió:
+  // saldría en el perfil de otra persona. Se dice debajo del nombre.
+  const [soltada, setSoltada] = useState<string | null>(null)
   function elegir(idElegido: string) {
+    const antes = personal.find((x) => x.id === trabajador)
     setTrabajador(idElegido)
+    setSoltada(null)
     const p = personal.find((x) => x.id === idElegido)
-    if (!p) return
+    if (!p) {
+      // «No está en la lista»: se va lo que puso la lista, no lo que se escribió.
+      if (antes) {
+        if (nombreRef.current?.value === antes.nombre) nombreRef.current.value = ''
+        if (puestoRef.current && puestoRef.current.value === (antes.cargo ?? '')) puestoRef.current.value = ''
+        if (areaRef.current && areaRef.current.value === (antes.area ?? '')) areaRef.current.value = areaDeOmision
+        if (ingresoRef.current && ingresoRef.current.value === (mesDeIngreso(antes.fecha_ingreso) ?? '')) ingresoRef.current.value = ''
+      }
+      return
+    }
     if (nombreRef.current) nombreRef.current.value = p.nombre
-    if (puestoRef.current && p.cargo) puestoRef.current.value = p.cargo
-    if (areaRef.current && p.area) areaRef.current.value = p.area
+    if (puestoRef.current) puestoRef.current.value = p.cargo ?? ''
+    if (areaRef.current) areaRef.current.value = p.area ?? areaDeOmision
     if (ingresoRef.current) ingresoRef.current.value = mesDeIngreso(p.fecha_ingreso) ?? ''
+  }
+  function alCambiarElNombre(valor: string) {
+    const p = personal.find((x) => x.id === trabajador)
+    if (p && valor.trim() !== p.nombre) {
+      setTrabajador('')
+      setSoltada(p.nombre)
+    }
   }
   const [id] = useState(() => inicial?.id ?? crypto.randomUUID())
   const [puntajes, setPuntajes] = useState<(number | null)[]>(
@@ -114,7 +135,10 @@ export function FormularioEvaluacion({ inicial, hoy, nombres, personal, areaDeOm
           )}
           <Campo etiqueta="Evaluado" htmlFor="ev-nombre" requerido>
             <Entrada ref={nombreRef} id="ev-nombre" name="evaluado_nombre" list="ev-equipo" maxLength={120} required autoComplete="off"
-              defaultValue={inicial?.evaluado_nombre} placeholder="Nombre y apellido" />
+              defaultValue={inicial?.evaluado_nombre} placeholder="Nombre y apellido" onChange={(e) => alCambiarElNombre(e.target.value)} />
+            <p role="status" className={soltada ? 'mt-1 text-xs text-aviso' : 'sr-only'}>
+              {soltada ? `Cambiaste el nombre: ya no va a la ficha de ${soltada}. Si es esa persona, vuelve a elegirla arriba.` : ''}
+            </p>
             <datalist id="ev-equipo">{nombres.map((n) => <option key={n} value={n} />)}</datalist>
           </Campo>
           <Campo etiqueta="Puesto" htmlFor="ev-puesto" requerido>

@@ -1,5 +1,5 @@
 -- =============================================================================
--- LA EVALUACIÓN DE DESEMPEÑO LA HACE CADA JEFE DE SU ÁREA, Y LA RECIBE ADMINISTRACIÓN
+-- LA EVALUACIÓN DE DESEMPEÑO LA HACE CADA JEFE DE SU ÁREA, Y LA RECIBE RECURSOS HUMANOS
 -- -----------------------------------------------------------------------------
 -- Pedido 31 de Administración (observaciones del 2026-12-10): «Evaluación de
 -- desempeño: didáctica y fácil de usar desde el móvil, se requiere por cada
@@ -8,19 +8,20 @@
 --
 -- Hasta hoy el «Formato para evaluación del desempeño laboral del personal de
 -- la empresa Metal Work Perú SAC» solo lo llenaba Diseño e Ingeniería
--- (`diseno.evaluar`, migración 20261001190000). Ahora lo llena cada jefe para
--- la gente de su área, con el mismo formato, el mismo circuito y la misma
--- reserva (decisión del 2026-12-12, la recomendada: «Jefes evalúan; recibe
--- Administración»):
---   · `evaluaciones.evaluar`: Gerencia de Producción, Supervisión General y la
---     Supervisión de cada área, Logística y Administración (la de su oficina).
---     Gerencia General no: no ve las evaluaciones (regla del 2026-10-01). Diseño
---     sigue con `diseno.evaluar`, que vale lo mismo. Las jefaturas de
---     producción y de taller ya no tienen cuentas (las reemplazó Supervisión).
---   · Escriben las suyas, las corrigen mientras no salgan y las envían.
---   · Administración las recibe o las devuelve, como las de Diseño.
---   · Nadie más las lee: ni Recursos Humanos ni Supervisión General ven las
---     de otros (regla de la empresa del 2026-10-01).
+-- (`diseno.evaluar`, migración 20261001190000) y lo recibía Administración.
+-- Desde la decisión de StudioGRCI del 2026-12-12 («Jefes evalúan; recibe RR. HH.»):
+--   · `evaluaciones.evaluar`: Gerencia General, Gerencia de Producción,
+--     Supervisión General y la Supervisión de cada área, Logística y
+--     Administración (la de su oficina). Diseño sigue con `diseno.evaluar`, que
+--     vale lo mismo. Las jefaturas de producción y de taller ya no tienen
+--     cuentas (las reemplazó Supervisión). Cada uno ve solo las suyas.
+--   · `evaluaciones.recibir`: Recursos Humanos las recibe o las devuelve con
+--     una observación, en vez de Administración. Quien la hizo no la recibe.
+--   · `evaluaciones.consultar`: Administración ve las enviadas de todas las
+--     áreas y baja los reportes, sin recibirlas ni devolverlas.
+--   · `administracion.recibir_evaluacion` se retira: ya no lo pide nada.
+--   · El aviso de la evaluación enviada va a Recursos Humanos, y la devuelta le
+--     avisa a quien la hizo (antes no se enteraba).
 --
 -- La evaluación puede nombrar a la persona de Personal (`trabajador_id`): así
 -- se elige de la lista en el teléfono en vez de escribir el nombre, y sale en
@@ -28,10 +29,11 @@
 -- puesto y el área siguen copiados en la fila, como en el papel.
 --
 -- La tabla conserva su nombre (`diseno_evaluaciones`) y la pantalla su
--- dirección: los avisos ya enviados a Administración llevan a ella.
+-- dirección: los avisos ya enviados llevan a ella.
 --
--- La función del disparador se compara antes con el texto que el repositorio
--- conoce (20261202100000); si alguien la cambió a mano, la migración se detiene.
+-- Las dos funciones de disparador se comparan antes con el texto que el
+-- repositorio conoce (20261202100000 y 20261026160000); si alguien las cambió a
+-- mano, la migración se detiene.
 -- =============================================================================
 
 do $$
@@ -42,19 +44,40 @@ begin
                 and p.prosrc not like '%evaluacion-por-jefe-2026-12-15%') then
     raise exception 'La función controlar_evaluacion_diseno de producción no es la que conoce el repositorio: revisarla antes de reescribirla.';
   end if;
+  if exists (select 1 from pg_proc p
+              where p.proname = 'fn_evaluacion_diseno_avisa' and p.pronamespace = 'public'::regnamespace
+                and md5(replace(p.prosrc, E'\r', '')) <> '6ed41fb516b37ea181269dd2235c479e'
+                and p.prosrc not like '%evaluacion-a-rrhh-2026-12-15%') then
+    raise exception 'La función fn_evaluacion_diseno_avisa de producción no es la que conoce el repositorio: revisarla antes de reescribirla.';
+  end if;
 end $$;
 
--- 1. El permiso y quién lo tiene ---------------------------------------------------------------------
+-- 1. Los permisos y quién los tiene ------------------------------------------------------------------
 
 insert into public.permisos (codigo, modulo, descripcion) values
-  ('evaluaciones.evaluar', 'Recursos Humanos', 'Evaluar el desempeño del personal de su área y enviarlo a Administración')
+  ('evaluaciones.evaluar', 'Recursos Humanos', 'Evaluar el desempeño del personal a su cargo y enviarlo a Recursos Humanos'),
+  ('evaluaciones.recibir', 'Recursos Humanos', 'Recibir o devolver las evaluaciones de desempeño que envía cada jefe'),
+  ('evaluaciones.consultar', 'Recursos Humanos', 'Consultar las evaluaciones de desempeño enviadas y bajar sus reportes')
 on conflict (codigo) do update set descripcion = excluded.descripcion;
 
 insert into public.roles_permisos (rol_id, permiso_codigo)
-select r.id, 'evaluaciones.evaluar'
+select r.id, p.codigo
   from public.roles r
- where r.codigo in ('GERENTE_PRODUCCION', 'SUPERVISOR_GENERAL', 'SUPERVISOR', 'COMPRADOR', 'ADMINISTRACION')
+  join (values ('GERENTE', 'evaluaciones.evaluar'), ('GERENTE_PRODUCCION', 'evaluaciones.evaluar'),
+               ('SUPERVISOR_GENERAL', 'evaluaciones.evaluar'), ('SUPERVISOR', 'evaluaciones.evaluar'),
+               ('COMPRADOR', 'evaluaciones.evaluar'), ('ADMINISTRACION', 'evaluaciones.evaluar'),
+               ('RECURSOS_HUMANOS', 'evaluaciones.recibir'), ('ADMINISTRACION', 'evaluaciones.consultar')) as p(rol, codigo)
+    on p.rol = r.codigo
 on conflict do nothing;
+
+-- Recibir ya no es de Administración: el permiso de antes queda sin puesto y sin uso.
+do $$
+begin
+  delete from public.roles_permisos where permiso_codigo = 'administracion.recibir_evaluacion';
+end $$;
+update public.permisos
+   set descripcion = 'Retirado el 2026-12-12: las evaluaciones las recibe Recursos Humanos (evaluaciones.recibir)'
+ where codigo = 'administracion.recibir_evaluacion';
 
 -- Quien evalúa: Diseño con su permiso de siempre, los demás jefes con el nuevo.
 create or replace function public.puede_evaluar_desempeno()
@@ -112,7 +135,9 @@ begin
       from public.trabajadores t
       left join public.areas a on a.id = t.area_id
      where t.activo
-     order by a.nombre nulls last, t.apellidos, t.nombres;
+     -- Primero la gente del área de quien evalúa: el supervisor no recorre toda la empresa.
+     order by (t.area_id is not distinct from (select u.area_id from public.usuarios u where u.id = public.usuario_actual())) desc,
+              a.nombre nulls last, t.apellidos, t.nombres;
 end;
 $$;
 revoke all on function public.personal_para_evaluar() from public, anon;
@@ -164,7 +189,7 @@ begin
 
   if tg_op = 'DELETE' then
     if old.estado <> 'BORRADOR' or old.enviada_en is not null then
-      raise exception 'Esta evaluación ya salió hacia Administración: queda como constancia y no se borra.';
+      raise exception 'Esta evaluación ya se envió: queda como constancia y no se borra.';
     end if;
     if v_usuario is not null and v_usuario is distinct from old.evaluador_id and not public.es_admin() then
       raise exception 'Solo quien hizo la evaluación puede borrar su borrador.';
@@ -185,7 +210,7 @@ begin
       raise exception 'Solo quien hizo la evaluación puede corregirla.';
     end if;
     if old.estado not in ('BORRADOR', 'OBSERVADA') then
-      raise exception 'La evaluación ya se envió a Administración y está cerrada. Para corregirla, Administración tiene que devolverla.';
+      raise exception 'La evaluación ya se envió a Recursos Humanos y está cerrada. Para corregirla, Recursos Humanos tiene que devolverla.';
     end if;
   end if;
 
@@ -201,13 +226,19 @@ begin
       end if;
       new.enviada_en := now();
     elsif new.estado = 'OBSERVADA' and old.estado = 'ENVIADA' then
-      perform public.exigir_permiso('administracion.recibir_evaluacion');
+      perform public.exigir_permiso('evaluaciones.recibir');
+      if v_usuario is not null and v_usuario = old.evaluador_id then
+        raise exception 'Quien hizo la evaluación no la devuelve: lo hace Recursos Humanos.';
+      end if;
       if length(coalesce(v_observacion, '')) < 10 then
         raise exception 'Explica en al menos 10 caracteres qué hay que corregir en la evaluación.';
       end if;
       new.observacion := v_observacion; new.observada_por := v_usuario; new.observada_en := now();
     elsif new.estado = 'RECIBIDA' and old.estado = 'ENVIADA' then
-      perform public.exigir_permiso('administracion.recibir_evaluacion');
+      perform public.exigir_permiso('evaluaciones.recibir');
+      if v_usuario is not null and v_usuario = old.evaluador_id then
+        raise exception 'Quien hizo la evaluación no la recibe: lo hace Recursos Humanos.';
+      end if;
       new.recibida_por := v_usuario; new.recibida_en := now();
     else
       raise exception 'Una evaluación % no puede pasar a %.',
@@ -220,12 +251,13 @@ end;
 $function$;
 revoke all on function public.controlar_evaluacion_diseno() from public, anon, authenticated;
 
--- 4. Quién la ve y la escribe: el que la hizo (Diseño o un jefe) y Administración --------------------
+-- 4. Quién la ve y la escribe: el que la hizo, Recursos Humanos (recibe) y Administración (consulta) ---
 alter policy diseno_evaluaciones_ver on public.diseno_evaluaciones
   using (
     (select public.es_admin())
     or ((select public.puede_evaluar_desempeno()) and evaluador_id = (select auth.uid()))
-    or ((select public.tiene_permiso('administracion.recibir_evaluacion')) and estado in ('ENVIADA', 'OBSERVADA', 'RECIBIDA'))
+    or (((select public.tiene_permiso('evaluaciones.recibir')) or (select public.tiene_permiso('evaluaciones.consultar')))
+        and estado in ('ENVIADA', 'OBSERVADA', 'RECIBIDA'))
   );
 
 alter policy diseno_evaluaciones_crear on public.diseno_evaluaciones
@@ -238,12 +270,12 @@ alter policy diseno_evaluaciones_editar on public.diseno_evaluaciones
   using (
     (select public.es_admin())
     or ((select public.puede_evaluar_desempeno()) and evaluador_id = (select auth.uid()))
-    or ((select public.tiene_permiso('administracion.recibir_evaluacion')) and estado in ('ENVIADA', 'OBSERVADA', 'RECIBIDA'))
+    or ((select public.tiene_permiso('evaluaciones.recibir')) and estado in ('ENVIADA', 'OBSERVADA', 'RECIBIDA'))
   )
   with check (
     (select public.es_admin())
     or ((select public.puede_evaluar_desempeno()) and evaluador_id = (select auth.uid()))
-    or ((select public.tiene_permiso('administracion.recibir_evaluacion')) and estado in ('OBSERVADA', 'RECIBIDA'))
+    or ((select public.tiene_permiso('evaluaciones.recibir')) and estado in ('OBSERVADA', 'RECIBIDA'))
   );
 
 alter policy diseno_evaluaciones_borrar on public.diseno_evaluaciones
@@ -253,4 +285,33 @@ alter policy diseno_evaluaciones_borrar on public.diseno_evaluaciones
   );
 
 comment on table public.diseno_evaluaciones is
-  'Evaluaciones de desempeño del personal: las hace Diseño o la jefatura de cada área y las recibe Administración (migraciones 20261001190000 y 20261215100000).';
+  'Evaluaciones de desempeño del personal: las hace Diseño o la jefatura de cada área, las recibe Recursos Humanos y las consulta Administración (migraciones 20261001190000 y 20261215100000).';
+
+-- 5. Los avisos: la enviada, a Recursos Humanos; la devuelta, a quien la hizo -------------------------
+create or replace function public.fn_evaluacion_diseno_avisa()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+begin
+  -- evaluacion-a-rrhh-2026-12-15
+  if new.estado = 'ENVIADA' and (tg_op = 'INSERT' or old.estado is distinct from 'ENVIADA') then
+    perform public.notificar_a_permiso(
+      'evaluaciones.recibir',
+      'Evaluación de desempeño por recibir: ' || new.evaluado_nombre,
+      new.puesto || ' · ' || new.area_servicio || ' · ' || to_char(new.fecha_evaluacion, 'DD/MM/YYYY'),
+      '/diseno/evaluaciones/' || new.id,
+      'diseno_evaluaciones', new.id, public.usuario_actual());
+  elsif tg_op = 'UPDATE' and new.estado = 'OBSERVADA' and old.estado = 'ENVIADA' and new.evaluador_id is not null then
+    perform public.notificar_a_usuario(
+      new.evaluador_id,
+      'Evaluación devuelta para corregir: ' || new.evaluado_nombre,
+      'Recursos Humanos pide: ' || coalesce(new.observacion, ''),
+      '/diseno/evaluaciones/' || new.id,
+      'diseno_evaluaciones', new.id, public.usuario_actual());
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.fn_evaluacion_diseno_avisa() from public, anon, authenticated;

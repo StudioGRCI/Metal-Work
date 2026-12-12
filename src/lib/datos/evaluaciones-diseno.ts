@@ -5,8 +5,9 @@ import { createClient } from '@/lib/supabase/server'
 /**
  * Las evaluaciones de desempeño: las de Diseño y, desde la migración
  * 20261215100000, las de la jefatura de cada área. Quién ve cuál lo decide el
- * RLS de `diseno_evaluaciones`: el evaluador, las suyas; Administración, las
- * que ya le enviaron. Recursos Humanos no ve ninguna.
+ * RLS de `diseno_evaluaciones`: el evaluador, las suyas; Recursos Humanos, que
+ * las recibe, y Administración, que las consulta, las que ya se enviaron.
+ * Gerencia General no ve las de los demás.
  *
  * Sin embebidos hacia `usuarios`: la tabla tiene tres llaves hacia ella y el
  * nombre del evaluador viaja copiado en la fila (`evaluador_nombre`).
@@ -78,17 +79,15 @@ export async function evaluacionesDeLaPersona(trabajadorId: string, rango: { des
 export type PersonaParaEvaluar = { id: string; nombre: string; cargo: string | null; area: string | null; fecha_ingreso: string | null }
 
 /**
- * El personal activo para elegir a quién se evalúa (`personal_para_evaluar`):
- * los jefes no leen la tabla del personal. Si no se puede leer, el formulario
- * sigue con el nombre escrito a mano.
+ * El personal activo para elegir a quién se evalúa (`personal_para_evaluar`),
+ * primero el área de quien evalúa: los jefes no leen la tabla del personal. Si
+ * no se puede leer, falla: sin la lista, la evaluación quedaría sin enlazar a
+ * la persona y no saldría en su perfil, sin que nadie lo sepa.
  */
 export async function personalParaEvaluar(): Promise<PersonaParaEvaluar[]> {
   const db = await createClient()
   const { data, error } = await db.rpc('personal_para_evaluar')
-  if (error) {
-    console.error(`No se pudo leer el personal para evaluar: ${error.message}`)
-    return []
-  }
+  if (error) throw new Error(`No se pudo leer el personal para evaluar: ${error.message}`)
   return (data ?? []).flatMap((f) =>
     f.trabajador_id && f.nombre ? [{ id: f.trabajador_id, nombre: f.nombre, cargo: f.cargo, area: f.area, fecha_ingreso: f.fecha_ingreso }] : [],
   )

@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { Plus } from 'lucide-react'
+import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { FiltroDeFecha } from '@/components/estructura/filtro-de-fecha'
 import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { SeleccionDeFiltro } from '@/components/estructura/seleccion-de-filtro'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
@@ -9,7 +11,15 @@ import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabl
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { type EvaluacionEnLista, listarEvaluacionesDiseno } from '@/lib/datos/evaluaciones-diseno'
 import { ESTADO_EVALUACION_DISENO, definir } from '@/lib/dominio/estados'
-import { PERMISOS_DE_EVALUAR, evaluacionEnFiltros, filtrosDeEvaluaciones, puntajeDiseno } from '@/lib/dominio/evaluacion-diseno'
+import {
+  PERMISOS_DE_EVALUACIONES,
+  PERMISOS_DE_EVALUAR,
+  PERMISO_DE_CONSULTAR,
+  PERMISO_DE_RECIBIR,
+  evaluacionEnFiltros,
+  filtrosDeEvaluaciones,
+  puntajeDiseno,
+} from '@/lib/dominio/evaluacion-diseno'
 import { fecha, hoyLima } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
@@ -20,72 +30,91 @@ const RUTA = '/diseno/evaluaciones'
 /**
  * Las evaluaciones de desempeño: las hace la jefatura de cada área (Diseño
  * desde el 2026-10-01; los demás jefes desde el pedido 31 de Administración,
- * migración 20261215100000) y las recibe Administración. Cada evaluador ve las
- * suyas; Administración, las que le enviaron, por área y por evaluador, y las
- * baja en Excel o PDF por año, mes, semana o día.
+ * migración 20261215100000) y las recibe Recursos Humanos, que las devuelve si
+ * hay que corregir (decisión del 2026-12-12). Cada evaluador ve las suyas; RR.
+ * HH., las que le enviaron; Administración consulta las enviadas de todas las
+ * áreas y las baja en Excel o PDF por año, mes, semana o día.
  */
 export default async function PaginaEvaluaciones({ searchParams }: PageProps<'/diseno/evaluaciones'>) {
-  const perfil = await exigirPermiso([...PERMISOS_DE_EVALUAR, 'administracion.recibir_evaluacion'])
+  const perfil = await exigirPermiso([...PERMISOS_DE_EVALUACIONES])
   const evalua = puede(perfil, [...PERMISOS_DE_EVALUAR])
-  const recibe = puede(perfil, 'administracion.recibir_evaluacion')
+  const recibe = puede(perfil, PERMISO_DE_RECIBIR)
+  const consulta = puede(perfil, PERMISO_DE_CONSULTAR)
   const params = await searchParams
   const filtros = filtrosDeEvaluaciones((c) => (typeof params[c] === 'string' ? (params[c] as string) : null))
   const todas = await listarEvaluacionesDiseno()
   const evaluaciones = todas.filter((e) => evaluacionEnFiltros(e, filtros))
 
-  const porRecibir = evaluaciones.filter((e) => e.estado === 'ENVIADA')
   const mias = evaluaciones.filter((e) => e.evaluador_id === perfil.id)
   const borradoresYDevueltas = mias.filter((e) => e.estado === 'BORRADOR' || e.estado === 'OBSERVADA')
-  // Administración ya tiene arriba las que esperan su recibo; abajo, su historial.
-  const soloRecibe = recibe && !evalua
-  const soloEvalua = evalua && !recibe
-  const historial = soloRecibe ? evaluaciones.filter((e) => e.estado !== 'ENVIADA') : soloEvalua ? mias : evaluaciones
+  const deOtros = evaluaciones.filter((e) => e.evaluador_id !== perfil.id)
+  // RR. HH.: arriba lo que espera su recibo; abajo, lo que ya recibió o devolvió. Cada una sale una vez.
+  const porRecibir = recibe ? deOtros.filter((e) => e.estado === 'ENVIADA') : []
+  const yaAtendidas = recibe ? deOtros.filter((e) => e.estado !== 'ENVIADA') : []
+  // Administración: las enviadas por los demás jefes, para consultarlas (las suyas van en «Mis evaluaciones»).
+  const enviadasDeOtros = consulta && !recibe ? deOtros : []
 
-  // Los filtros salen de lo que quien mira puede ver: el área evaluada y quién firmó.
+  // Los filtros salen de lo que quien mira puede ver: el área evaluada y quién evaluó, por su cuenta.
   const areas = [...new Set(todas.map((e) => e.area_servicio))].sort((a, b) => a.localeCompare(b, 'es'))
-  const evaluadores = [...new Set(todas.flatMap((e) => (e.evaluador_nombre ? [e.evaluador_nombre] : [])))].sort((a, b) => a.localeCompare(b, 'es'))
+  const evaluadores = [...new Map(todas.filter((e) => e.evaluador_id).map((e) => [e.evaluador_id as string, e.evaluador_nombre ?? 'Sin nombre'])).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1], 'es'))
+  const anios = [...new Set([Number(hoyLima().slice(0, 4)), ...todas.map((e) => Number(e.fecha_evaluacion.slice(0, 4)))])].sort((a, b) => b - a)
   const con = (cambio: { area?: string | null; evaluador?: string | null }) => {
     const q = new URLSearchParams()
     const area = cambio.area === undefined ? filtros.area : cambio.area
     const evaluador = cambio.evaluador === undefined ? filtros.evaluador : cambio.evaluador
     if (area) q.set('area', area)
     if (evaluador) q.set('evaluador', evaluador)
+    if (filtros.q) q.set('q', filtros.q)
+    if (filtros.fecha) q.set('evaluada', filtros.fecha)
     const s = q.toString()
     return s ? `${RUTA}?${s}` : RUTA
   }
-  const filtrando = Boolean(filtros.area || filtros.evaluador)
-  const detalle = [filtros.area ? `del área ${filtros.area}` : null, filtros.evaluador ? `evaluadas por ${filtros.evaluador}` : null].filter(Boolean).join(' · ')
+  const filtrando = Boolean(filtros.area || filtros.evaluador || filtros.q || filtros.fecha)
+  const nombreDelEvaluador = evaluadores.find(([id]) => id === filtros.evaluador)?.[1]
+  const detalle = [
+    filtros.area ? `del área ${filtros.area}` : null,
+    nombreDelEvaluador ? `evaluadas por ${nombreDelEvaluador}` : null,
+    filtros.q ? `persona: «${filtros.q}»` : null,
+  ].filter(Boolean).join(' · ')
+  const vacioDelFiltro = { titulo: 'Ninguna evaluación con ese filtro', descripcion: 'Cambia la búsqueda, el área, el evaluador o la fecha arriba.' }
 
   return (
     <>
       <EncabezadoPagina
         titulo="Evaluación de desempeño"
-        ayuda={soloRecibe
-          ? 'Las evaluaciones que te envía la jefatura de cada área. Solo las ven quien las hizo y Administración.'
-          : 'La jefatura de cada área evalúa a su personal con el formato de la empresa y la envía a Administración. Solo la ven quien la hizo y Administración.'}
+        ayuda={recibe && !evalua
+          ? 'Las evaluaciones que te envía la jefatura de cada área. Las recibes o las devuelves para corregir. Las ven quien las hizo, Recursos Humanos y Administración, que baja los reportes.'
+          : 'La jefatura de cada área evalúa a su personal con el formato de la empresa y la envía a Recursos Humanos. Las ven quien la hizo, Recursos Humanos y Administración, que baja los reportes.'}
         acciones={evalua && (
           <EnlaceBoton href={`${RUTA}/nueva`}><Plus aria-hidden className="size-4" /> Nueva evaluación</EnlaceBoton>
         )}
       />
       <div className="space-y-5">
-        {(areas.length > 1 || evaluadores.length > 1 || filtrando) && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl" data-filtros-evaluaciones>
-            <SeleccionDeFiltro
-              etiqueta="Área"
-              opciones={[
-                { etiqueta: 'Todas las áreas', href: con({ area: null }), activa: !filtros.area },
-                ...areas.map((a) => ({ etiqueta: a, href: con({ area: a }), activa: filtros.area === a })),
-              ]}
-            />
-            <SeleccionDeFiltro
-              etiqueta="Evaluador"
-              opciones={[
-                { etiqueta: 'Todos los evaluadores', href: con({ evaluador: null }), activa: !filtros.evaluador },
-                ...evaluadores.map((n) => ({ etiqueta: n, href: con({ evaluador: n }), activa: filtros.evaluador === n })),
-              ]}
-            />
+        <div className="space-y-3" data-filtros-evaluaciones>
+          <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
+            <BuscadorSimple ruta={RUTA} etiqueta="Buscar a la persona" marcador="Nombre de la persona evaluada" />
+            <FiltroDeFecha ruta={RUTA} clave="evaluada" etiqueta="Evaluada en" anios={anios} />
           </div>
-        )}
+          {(areas.length > 1 || evaluadores.length > 1 || filtros.area || filtros.evaluador) && (
+            <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
+              <SeleccionDeFiltro
+                etiqueta="Área"
+                opciones={[
+                  { etiqueta: 'Todas las áreas', href: con({ area: null }), activa: !filtros.area },
+                  ...areas.map((a) => ({ etiqueta: a, href: con({ area: a }), activa: filtros.area === a })),
+                ]}
+              />
+              <SeleccionDeFiltro
+                etiqueta="Evaluador"
+                opciones={[
+                  { etiqueta: 'Todos los evaluadores', href: con({ evaluador: null }), activa: !filtros.evaluador },
+                  ...evaluadores.map(([id, n]) => ({ etiqueta: n, href: con({ evaluador: id }), activa: filtros.evaluador === id })),
+                ]}
+              />
+            </div>
+          )}
+        </div>
         {recibe && (
           <Tarjeta>
             <TarjetaCabecera
@@ -96,7 +125,7 @@ export default async function PaginaEvaluaciones({ searchParams }: PageProps<'/d
               <ListaEvaluaciones
                 filas={porRecibir}
                 conEvaluador
-                vacio={{ titulo: 'No hay evaluaciones por recibir', descripcion: 'Aparecen aquí apenas la jefatura de un área las envía.' }}
+                vacio={filtrando ? vacioDelFiltro : { titulo: 'No hay evaluaciones por recibir', descripcion: 'Aparecen aquí apenas la jefatura de un área las envía.' }}
               />
             </TarjetaCuerpo>
           </Tarjeta>
@@ -105,41 +134,65 @@ export default async function PaginaEvaluaciones({ searchParams }: PageProps<'/d
           <Tarjeta>
             <TarjetaCabecera
               titulo="Borradores y devueltas"
-              ayuda="Las que todavía no enviaste y las que Administración te devolvió con observaciones."
+              ayuda="Las que todavía no enviaste y las que Recursos Humanos te devolvió con observaciones."
             />
             <TarjetaCuerpo className="p-0">
               <ListaEvaluaciones filas={borradoresYDevueltas} vacio={{ titulo: '' }} />
             </TarjetaCuerpo>
           </Tarjeta>
         )}
-        <Tarjeta>
-          <TarjetaCabecera
-            titulo={soloEvalua ? 'Mis evaluaciones' : soloRecibe ? 'Recibidas y devueltas' : 'Todas las evaluaciones'}
-            ayuda={soloEvalua
-              ? 'Las que hiciste, en cualquier estado. Enviada, ya no se corrige salvo que Administración la devuelva.'
-              : soloRecibe
-                ? 'Las que ya recibiste y las que devolviste para corregir.'
-                : undefined}
-          />
-          <TarjetaCuerpo className="p-0">
-            <ListaEvaluaciones
-              filas={historial}
-              conEvaluador={recibe}
-              vacio={filtrando
-                ? { titulo: 'Ninguna evaluación con ese filtro', descripcion: 'Elige otra área u otro evaluador arriba.' }
-                : evalua
-                  ? { titulo: 'Aún no hay evaluaciones', descripcion: 'Registra la primera con «Nueva evaluación».' }
-                  : { titulo: 'Todavía no recibiste ninguna', descripcion: 'Las que recibas o devuelvas quedan aquí como historial.' }}
+        {recibe && (
+          <Tarjeta>
+            <TarjetaCabecera titulo="Recibidas y devueltas" ayuda="Las que ya recibiste y las que devolviste para corregir." />
+            <TarjetaCuerpo className="p-0">
+              <ListaEvaluaciones
+                filas={yaAtendidas}
+                conEvaluador
+                vacio={filtrando ? vacioDelFiltro : { titulo: 'Todavía no recibiste ninguna', descripcion: 'Las que recibas o devuelvas quedan aquí como historial.' }}
+              />
+            </TarjetaCuerpo>
+          </Tarjeta>
+        )}
+        {evalua && (
+          <Tarjeta>
+            <TarjetaCabecera
+              titulo="Mis evaluaciones"
+              ayuda="Las que hiciste, en cualquier estado. Enviada, ya no se corrige salvo que Recursos Humanos la devuelva."
             />
-          </TarjetaCuerpo>
-        </Tarjeta>
+            <TarjetaCuerpo className="p-0">
+              <ListaEvaluaciones
+                filas={mias}
+                vacio={filtrando ? vacioDelFiltro : { titulo: 'Aún no hay evaluaciones', descripcion: 'Registra la primera con «Nueva evaluación».' }}
+              />
+            </TarjetaCuerpo>
+          </Tarjeta>
+        )}
+        {consulta && !recibe && (
+          <Tarjeta>
+            <TarjetaCabecera
+              titulo="De las demás áreas"
+              ayuda="Las que la jefatura de cada área envió a Recursos Humanos. Las consultas y las bajas en Excel o PDF; las recibe o devuelve Recursos Humanos."
+            />
+            <TarjetaCuerpo className="p-0">
+              <ListaEvaluaciones
+                filas={enviadasDeOtros}
+                conEvaluador
+                vacio={filtrando ? vacioDelFiltro : { titulo: 'Todavía no hay evaluaciones enviadas', descripcion: 'Aparecen aquí apenas la jefatura de un área las envía a Recursos Humanos.' }}
+              />
+            </TarjetaCuerpo>
+          </Tarjeta>
+        )}
 
         <ReportePorPeriodo
           ruta={`${RUTA}/reporte`}
           hoy={hoyLima()}
-          filtros={{ ...(filtros.area ? { area: filtros.area } : {}), ...(filtros.evaluador ? { evaluador: filtros.evaluador } : {}) }}
+          filtros={{
+            ...(filtros.area ? { area: filtros.area } : {}),
+            ...(filtros.evaluador ? { evaluador: filtros.evaluador } : {}),
+            ...(filtros.q ? { q: filtros.q } : {}),
+          }}
           detalle={detalle || null}
-          que={soloRecibe ? 'las evaluaciones que te enviaron, con su puntaje,' : 'las evaluaciones que puedes ver, con su puntaje,'}
+          que={recibe || consulta ? 'las evaluaciones que puedes ver, con su puntaje,' : 'tus evaluaciones, con su puntaje,'}
         />
       </div>
     </>

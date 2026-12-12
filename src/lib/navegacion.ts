@@ -300,17 +300,17 @@ export const NAVEGACION = [
         descripcion: 'Las actividades del día de los colaboradores, en el Word del formato',
         disponible: true,
       },
-      // La hace cada jefe para la gente de su área (Diseño desde la migración
+      // La hace cada jefe para la gente a su cargo (Diseño desde la migración
       // 20261001190000, los demás desde la 20261215100000, pedido 31 de
-      // Administración) y la recibe Administración; nadie más la ve, ni
-      // Recursos Humanos ni Gerencia General. Conserva su dirección: los avisos
-      // ya enviados llevan a ella.
+      // Administración), la recibe Recursos Humanos y la consulta Administración
+      // (decisión del 2026-12-12). Conserva su dirección: los avisos ya
+      // enviados llevan a ella.
       {
         titulo: 'Evaluación de desempeño',
         ruta: '/diseno/evaluaciones',
         icono: Award,
-        permiso: ['diseno.evaluar', 'evaluaciones.evaluar', 'administracion.recibir_evaluacion'],
-        descripcion: 'La evaluación del personal de cada área, hecha por su jefe y enviada a Administración',
+        permiso: ['diseno.evaluar', 'evaluaciones.evaluar', 'evaluaciones.recibir', 'evaluaciones.consultar'],
+        descripcion: 'La evaluación del personal de cada área, hecha por su jefe y enviada a Recursos Humanos',
         disponible: true,
       },
     ],
@@ -1136,8 +1136,9 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   // proveedores). Lo de las áreas no es su trabajo (`consulta`): no le cuenta
   // pendientes, cifras ni el bloque de OT, y no va en «Tus módulos», salvo las
   // cinco que ya consultaba desde su menú antes (`alInicio`). No ve los datos
-  // reservados del personal (planillas, costeo, pagos de la oficina, DNI), la
-  // evaluación de desempeño ni la administración del sistema, ni las pantallas
+  // reservados del personal (planillas, costeo, pagos de la oficina, DNI), las
+  // evaluaciones de desempeño de los demás (solo las de los jefes a su cargo,
+  // desde el 2026-12-12) ni la administración del sistema, ni las pantallas
   // de trabajo de un solo puesto o área que repiten lo que ya ve de todas
   // (los planos, materiales y etapas de Diseño, Planos y etapas, Subcontratos
   // del área, RQ por unidad y Recojos).
@@ -1232,6 +1233,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           '/planilla-diaria',
           '/rrhh/observaciones',
           '/rrhh/indicadores',
+          // La de los jefes a su cargo, que hace y envía a RR. HH. (pedido 31, decisión del 2026-12-12).
+          '/diseno/evaluaciones',
           '/rrhh/tiempos-de-entrega',
           // Las funciones y objetivos de cada área y sus informes del mes (informes mensuales), en consulta.
           '/rrhh/objetivos',
@@ -1411,7 +1414,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
     grupos: [
       // Los subcontratos de mano de obra (soldadores y demás oficios) son trabajo de todos los días: alta,
       // recibos y avance; no de fin de mes, así que no van en el grupo plegado.
-      { titulo: 'Recursos Humanos', rutas: ['/reportes-diarios', '/rrhh/horas-extras', '/planilla-diaria', '/rrhh/subcontratos'] },
+      // Las evaluaciones de desempeño que envía cada jefe, por recibir (decisión del 2026-12-12).
+      { titulo: 'Recursos Humanos', rutas: ['/reportes-diarios', '/rrhh/horas-extras', '/planilla-diaria', '/rrhh/subcontratos', '/diseno/evaluaciones'] },
       // Nace plegado desde el 2026-12-04, por lo mismo: se abre solo si la pantalla
       // que se abre está dentro, y cada persona lo deja como prefiera.
       {
