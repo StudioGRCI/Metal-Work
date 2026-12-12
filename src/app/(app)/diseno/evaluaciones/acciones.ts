@@ -113,7 +113,8 @@ export async function cambiarEstadoEvaluacion(_previo: unknown, datos: FormData)
     .maybeSingle()
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (!data) {
-    const { data: ahora } = await db.from('diseno_evaluaciones').select('estado').eq('id', id).maybeSingle()
+    const { data: ahora, error: alLeer } = await db.from('diseno_evaluaciones').select('estado').eq('id', id).maybeSingle()
+    if (alLeer) return { ok: false, error: mensajeDeError(alLeer) }
     if (ahora && !desde.includes(ahora.estado)) {
       // Sin revalidar: la ficha puesta al día se llevaría el formulario y este aviso con él.
       return { ok: false, error: 'Esta evaluación ya cambió: la atendió otra persona o se hizo desde otra pestaña. Vuelve a cargar la pantalla para ver cómo quedó.' }

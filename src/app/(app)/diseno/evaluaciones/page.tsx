@@ -172,7 +172,9 @@ export default async function PaginaEvaluaciones({ searchParams }: PageProps<'/d
               <ListaEvaluaciones
                 filas={misEnviadas}
                 vacio={filtrando
-                  ? vacioDelFiltro
+                  ? borradoresYDevueltas.length > 0
+                    ? { titulo: 'Ninguna enviada con ese filtro', descripcion: 'Las que calzan están arriba, sin enviar o devueltas.' }
+                    : vacioDelFiltro
                   : mias.length === 0
                     ? { titulo: 'Aún no hay evaluaciones', descripcion: 'Registra la primera con «Nueva evaluación».' }
                     : { titulo: 'Ninguna enviada todavía', descripcion: 'Cuando envíes una a Recursos Humanos, queda aquí.' }}
