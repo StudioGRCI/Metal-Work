@@ -38,6 +38,13 @@ export const CLAVES_DEL_ENVIO = [
   'cuenta_caja',
   // El gasto del mes de Tesorería, con su comprobante (20261212130000).
   'gasto_del_mes',
+  // El control de activos (20261213100000): el alta, la póliza, la venta, el documento y el pago
+  // no entran dos veces tras «No llegó la respuesta».
+  'activo',
+  'poliza_activo',
+  'transferencia_activo',
+  'documento_activo',
+  'pago_activo',
   // El reporte a SSOMA (Plan 15.1): reabrir tras «No llegó la respuesta» no da otro número RI al mismo hecho.
   'reporte_ssoma',
   // SSOMA 15.2: la acción correctiva (no se encarga dos veces) y su cierre con evidencia.

@@ -402,6 +402,27 @@ async function queQuedo(supabase: Cliente, clave: ClaveDelEnvio, id: string, yo:
       const { data } = await supabase.from('gastos_generales_mes').select('monto, moneda, fecha_pago, registrado_por').eq('id', id).maybeSingle()
       return data && { por: data.registrado_por, lo: dicho('El gasto', 'Los gastos', 'otro', importe(data.monto, data.moneda, data.fecha_pago)) }
     }
+    case 'activo': {
+      const { data } = await supabase.from('activos').select('placa, descripcion, creado_por').eq('id', id).maybeSingle()
+      return data && { por: data.creado_por, lo: dicho('El activo', 'Los activos', 'otro', data.placa ?? data.descripcion) }
+    }
+    case 'poliza_activo': {
+      const { data } = await supabase.from('activo_polizas').select('tipo, aseguradora, vigente_hasta, registrada_por').eq('id', id).maybeSingle()
+      return data && { por: data.registrada_por, lo: dicho('La póliza', 'Las pólizas', 'otra', `${data.tipo === 'SOAT' ? 'SOAT' : 'seguro'} de ${data.aseguradora}, hasta el ${fecha(data.vigente_hasta)}`) }
+    }
+    case 'transferencia_activo': {
+      const { data } = await supabase.from('activo_transferencias').select('tipo, adquirente, registrada_por').eq('id', id).maybeSingle()
+      return data && { por: data.registrada_por, lo: dicho(data.tipo === 'VENTA' ? 'La venta' : 'El traspaso', 'Las ventas o traspasos', data.tipo === 'VENTA' ? 'otra' : 'otro', `a ${data.adquirente}`) }
+    }
+    case 'documento_activo': {
+      const { data } = await supabase.from('activo_documentos').select('titulo, subido_por').eq('id', id).maybeSingle()
+      return data && { por: data.subido_por, lo: dicho('El documento', 'Los documentos', 'otro', data.titulo) }
+    }
+    case 'pago_activo': {
+      const { data } = await supabase.from('activo_pagos').select('concepto, monto, moneda, fecha, registrado_por').eq('id', id).maybeSingle()
+      const cobro = data?.concepto === 'COBRO_DE_VENTA'
+      return data && { por: data.registrado_por, lo: dicho(cobro ? 'El cobro' : 'El pago', cobro ? 'Los cobros' : 'Los pagos', 'otro', importe(data.monto, data.moneda, data.fecha)) }
+    }
     case 'cuenta_caja': {
       const { data } = await supabase.from('cajas').select('nombre, creado_por').eq('id', id).maybeSingle()
       return data && { por: data.creado_por, lo: dicho('La cuenta', 'Las cuentas', 'otra', data.nombre) }

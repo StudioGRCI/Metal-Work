@@ -31,6 +31,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Control de activos** (en Administración): los vehículos y equipos de la empresa con su SOAT y su seguro. Te avisa a los 30, 15 y 7 días de cada vencimiento y cuando vence, y con cada venta o traspaso; ves si Tesorería ya pagó, con su comprobante, y bajas el reporte en Excel o PDF.',
     'El grupo **Finanzas** de tu menú se partió en **Contabilidad** y **Tesorería**, cada uno con sus pantallas. Ningún permiso cambió.',
     'Apruebas también la **OC de cada área administrativa** (Administración, RR. HH. y Contabilidad): en Aprobación de compras dice «Directa de» y el área.',
     'Logística ya descarga el PDF de la OC que espera tu aprobación, con la marca **POR APROBAR** y «PENDIENTE DE GERENCIA» en la firma. La franja «COMPRA PARA» dice si es para PRODUCCIÓN u OFICINA.',

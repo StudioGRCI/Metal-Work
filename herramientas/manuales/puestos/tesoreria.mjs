@@ -15,7 +15,7 @@ const puesto = {
     'Tesorería cobra las facturas de venta, paga las facturas de compra, la OC de cada área, los servicios, los recibos por honorarios y la planilla diaria, y lleva la caja diaria de cada cuenta, con su cierre contra el estado de cuenta del banco. Registra además cada gasto del mes que paga, con su comprobante.',
   columnas: {
     ves: [
-      '**Tesorería**: Adquisiciones, Caja diaria, Cuentas por cobrar, Cuentas por pagar, Pagos de servicio, Recibos por honorarios, Gastos del mes y Planilla diaria.',
+      '**Tesorería**: Adquisiciones, Caja diaria, Cuentas por cobrar, Cuentas por pagar, Pagos de servicio, Recibos por honorarios, Gastos del mes, Control de activos y Planilla diaria.',
       '**Consultas**: Cotización y Control de compras.',
       '**Reportar**: Reportar incidente y Reportar avería.',
     ],
@@ -24,10 +24,12 @@ const puesto = {
       'Los ingresos, egresos y transferencias de la **caja diaria**, y el cierre de cada día.',
       'El pago de la **planilla diaria**, con su comprobante y su boleta.',
       'Los **gastos del mes** que pagas (luz, agua, internet…), con su comprobante.',
+      'El pago del **SOAT, el seguro y la notaría** de cada activo, y el cobro de su venta, con su comprobante.',
     ],
     noTeToca: ['Registrar las facturas: Contabilidad (o el área que anexó la suya).', 'Aprobar compras: Gerencia General.', 'Armar la planilla: RR. HH.', 'Registrar el tipo de cambio: Contabilidad.'],
   },
   nuevo: [
+    '**Control de activos**: cuando Administración carga el SOAT o el seguro de un vehículo, te llega el aviso y sale en «SOAT y seguro por pagar»; registras el pago con su comprobante. También el cobro de una venta y los pagos de la notaría.',
     '**Gastos del mes**: ahora los registras tú al pagarlos, con su comprobante; antes los registraba Administración. Pones el día del pago y el mes del consumo: la luz de noviembre pagada en diciembre es de noviembre.',
     'Pagas también la **OC de cada área administrativa** (Administración, RR. HH. y Contabilidad): te llega cuando Gerencia la aprueba, y tu pago le avisa a toda el área. Si falta su boleta, dice «Lo tiene» y el área.',
     'Los **recibos de los subcontratos de mano de obra** ahora los carga RR. HH.; los pagas igual en Recibos por honorarios y RR. HH. ve tu voucher.',
@@ -59,6 +61,15 @@ const puesto = {
         'Entra a **Gastos del mes** y toca [[Registrar gasto]].',
         'Elige el concepto, el día del pago y el mes del consumo; escribe el detalle, el importe y la moneda, y adjunta el comprobante.',
         'Se reparte solo por horas entre las unidades que trabajaron ese mes. Uno mal registrado se anula con su motivo.',
+      ],
+    },
+    {
+      titulo: 'Pagar el SOAT o el seguro de un activo',
+      cuando: 'Cuando te llega el aviso de Administración.',
+      pasos: [
+        'En **Control de activos**, en «SOAT y seguro por pagar», toca [[Registrar pago]].',
+        'Pon el día del pago, el importe y la moneda, y adjunta el comprobante. Sale de la lista y queda «Pagado» para todos.',
+        'El cobro de una venta y la notaría, desde la ficha del activo, en «Venta».',
       ],
     },
     {
