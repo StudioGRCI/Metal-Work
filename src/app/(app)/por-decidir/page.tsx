@@ -1,4 +1,4 @@
-import { BadgeCheck, FilePenLine, Hammer, HardHat, Lock, NotebookPen, Stamp, Wallet } from 'lucide-react'
+import { BadgeCheck, FilePenLine, FileUser, Hammer, HardHat, Lock, NotebookPen, Stamp, Wallet } from 'lucide-react'
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -24,6 +24,7 @@ const ICONOS: Record<ClaveGrupo, typeof FilePenLine> = {
   cierres: Lock,
   tramites: Stamp,
   subcontratos: HardHat,
+  rxh: FileUser,
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`

@@ -186,6 +186,14 @@ async function queQuedo(supabase: Cliente, clave: ClaveDelEnvio, id: string, yo:
         }
       )
     }
+    case 'rxh_personal': {
+      const { data } = await supabase.from('rxh_personal').select('numero, registrado_por').eq('id', id).maybeSingle()
+      return data && { por: data.registrado_por, lo: dicho('El recibo por honorarios', 'Los recibos por honorarios', 'otro', data.numero) }
+    }
+    case 'pago_rxh_personal': {
+      const { data } = await supabase.from('rxh_personal_pagos').select('monto, fecha_pago, registrado_por').eq('id', id).maybeSingle()
+      return data && { por: data.registrado_por, lo: dicho('El pago', 'Los pagos', 'otro', importe(data.monto, 'PEN', data.fecha_pago)) }
+    }
     case 'documento_compra': {
       const { data } = await supabase
         .from('documentos_compra_material')

@@ -214,6 +214,11 @@ export function fotoDePrueba() {
  *
  * `barras`: las capturas salen con las barras de desplazamiento a la vista, para
  * el video que enseña a usar una (la de la lista de materiales).
+ *
+ * `cambiarA(cuenta)`: en un recorrido que muestra a otro puesto (Administración
+ * abre la OT del reclamo que registró Ventas), entra con la cuenta de prueba de
+ * ese puesto y desde ahí `tomar` captura su pantalla. Devuelve `{ pagina, ir }`
+ * de la sesión nueva; `origen.json` anota todas las cuentas con que se tomó.
  */
 export async function abrir({ video, formato, cuenta, montosInventados = [], tapar = null, barras = false, telefono = false, alPreparar = null }) {
   const carpeta = join(dirname(fileURLToPath(video)), 'capturas', formato)
@@ -226,9 +231,20 @@ export async function abrir({ video, formato, cuenta, montosInventados = [], tap
   const enMarco = telefono ? await marcoDeTelefono(lienzo) : null
   const sesion = await entrar(cuenta, formato, { barras, telefono, alPreparar })
   // De dónde salieron: la revisión automática no deja pasar capturas que no sean del banco local.
-  writeFileSync(join(carpeta, 'origen.json'), `${JSON.stringify({ base: BASE, cuenta: `${cuenta}.local@metalwork.test`, tomadas: new Date().toISOString(), montosInventados }, null, 2)}\n`)
-  const { pagina } = sesion
+  const cuentas = [`${cuenta}.local@metalwork.test`]
+  const anotarOrigen = () =>
+    writeFileSync(join(carpeta, 'origen.json'), `${JSON.stringify({ base: BASE, cuenta: cuentas[0], cuentas, tomadas: new Date().toISOString(), montosInventados }, null, 2)}\n`)
+  anotarOrigen()
+  let { pagina } = sesion
   const tomadas = {}
+
+  async function cambiarA(otra) {
+    const nueva = await entrar(otra, formato, { barras, telefono, alPreparar })
+    pagina = nueva.pagina
+    if (!cuentas.includes(`${otra}.local@metalwork.test`)) cuentas.push(`${otra}.local@metalwork.test`)
+    anotarOrigen()
+    return nueva
+  }
 
   /**
    * Toma la pantalla como está. `resaltes` es `{ nombre: locator }`: lo que la
@@ -275,7 +291,7 @@ export async function abrir({ video, formato, cuenta, montosInventados = [], tap
     console.log(`  ${formato} · ${nombre}${Object.keys(cajas).length ? ` (${Object.keys(cajas).join(', ')})` : ''}`)
   }
 
-  return { ...sesion, tomar }
+  return { ...sesion, tomar, cambiarA }
 }
 
 /**
