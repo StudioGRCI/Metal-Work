@@ -1,0 +1,328 @@
+-- Gerencia aprueba el costo del subcontrato de mano de obra y el contratista lleva
+-- su foto (migración 20261214100000; observaciones de Administración, pedidos 11
+-- y 13). RR. HH. registra; el costo espera a Gerencia; Tesorería no paga hasta
+-- que Gerencia lo apruebe; Gerencia lo observa con motivo y RR. HH. responde;
+-- cambiar el monto lo vuelve a mandar. Cada paso con el rol que lo da —nunca
+-- ADMIN— y `set local role authenticated`. Termina en rollback.
+\set ON_ERROR_STOP on
+begin;
+
+alter table storage.objects enable row level security;
+grant select, insert, delete on storage.objects to authenticated;
+
+do $$
+declare v text; v_id uuid;
+begin
+  foreach v in array array['RECURSOS_HUMANOS:ADM', 'ADMINISTRACION:ADM', 'TESORERIA:TES', 'GERENTE:GGE', 'CONTABILIDAD:CON', 'SUPERVISOR:MTZ'] loop
+    v_id := gen_random_uuid();
+    insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.564@prueba.local');
+    insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
+    select v_id, split_part(v, ':', 1), 'Check 564', lower(replace(v, ':', '.')) || '.564@prueba.local', r.id,
+           (select id from public.areas where codigo = split_part(v, ':', 2))
+      from public.roles r where r.codigo = split_part(v, ':', 1);
+    perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
+  end loop;
+  perform set_config('prueba.ruc_mo', (select '1071234564' || d from generate_series(0, 9) d
+                                        where public.ruc_es_valido('1071234564' || d) limit 1), true);
+  perform set_config('prueba.ruc_ot', (select '1040000564' || d from generate_series(0, 9) d
+                                        where public.ruc_es_valido('1040000564' || d) limit 1), true);
+  foreach v in array array['sub_mo', 'sub_ot', 'sc_mo', 'sc_viejo', 'sc_ot', 'rec1', 'rec2', 'pago1', 'pago2'] loop
+    perform set_config('prueba.' || v, gen_random_uuid()::text, true);
+  end loop;
+end $$;
+select set_config('prueba.caja', test.crear_caja()::text, true);
+
+create or replace function pg_temp.como(p_clave text) returns void language plpgsql as $$
+begin
+  perform test.como_usuario(current_setting('prueba.' || p_clave)::uuid);
+end $$;
+create or replace function pg_temp.id(p_clave text) returns uuid language sql as $$
+  select current_setting('prueba.' || p_clave)::uuid
+$$;
+-- Un archivo en Storage a nombre de quien tiene la sesión, como lo deja el navegador.
+create or replace function pg_temp.subir(p_bucket text, p_carpeta text, p_mime text) returns text language plpgsql as $$
+declare v_ruta text := p_carpeta || '/' || gen_random_uuid() || case when p_mime = 'application/pdf' then '.pdf' else '.jpg' end;
+begin
+  insert into storage.objects (bucket_id, name, owner_id, metadata)
+  values (p_bucket, v_ruta, public.usuario_actual()::text, jsonb_build_object('mimetype', p_mime, 'size', 84000));
+  return v_ruta;
+end $$;
+create or replace function pg_temp.sc(p_clave text) returns public.subcontratos language sql as $$
+  select * from public.subcontratos where id = current_setting('prueba.' || p_clave)::uuid
+$$;
+
+-- ============================================ 1. El permiso es de Gerencia, y solo de Gerencia
+do $$
+begin
+  perform test.afirmar(
+    (select array_agg(r.codigo order by r.codigo) from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
+      where rp.permiso_codigo = 'subcontratos.aprobar_costo') = array['GERENTE'],
+    'aprobar el costo lo tiene Gerencia y nadie más (no queda tapiado)');
+end $$;
+
+-- ============================================ 2. RR. HH. registra: el de mano de obra espera a Gerencia
+do $$
+begin
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.guardar_subcontratista_mano_obra(pg_temp.id('sub_mo'), current_setting('prueba.ruc_mo'),
+    'Luis Alberto Soldador Ramos', null, 'BCP', '1911234567012', null, true);
+  perform public.registrar_subcontrato_mano_obra(pg_temp.id('sc_mo'), pg_temp.id('sub_mo'),
+    'PLANTA', 'Soldadura de la tolva', 'PEN', 3000, null, null, 'PRD');
+  perform public.registrar_subcontrato_mano_obra(pg_temp.id('sc_viejo'), pg_temp.id('sub_mo'),
+    'PLANTA', 'Refuerzo del piso', 'PEN', 800, null, null, 'PRD');
+  perform test.afirmar((pg_temp.sc('sc_mo')).costo_estado = 'POR_APROBAR' and (pg_temp.sc('sc_mo')).costo_pedido_en is not null,
+    'el subcontrato de mano de obra nace con el costo por aprobar');
+  perform test.afirmar((select count(*) from public.subcontrato_costo_historial
+                         where subcontrato_id = pg_temp.id('sc_mo') and accion = 'PEDIDO' and monto = 3000) = 1,
+    'RR. HH. ve en el historial que lo pidió');
+  perform test.afirmar(public.subcontratos_costo_por_aprobar() = 0, 'a RR. HH. no le cuenta lo que espera a Gerencia');
+  perform test.debe_fallar(format('select public.subcontratos_decidir_costo(%L, true, 3000, null)', pg_temp.id('sc_mo')),
+    'RR. HH. no aprueba su propio costo', 'lo aprueba Gerencia');
+  perform test.debe_fallar(format('update public.subcontratos set costo_estado = ''APROBADO'' where id = %L', pg_temp.id('sc_mo')),
+    'nadie lo aprueba por fuera de la función', 'permission denied');
+  reset role;
+
+  perform test.debe_fallar(format('update public.subcontratos set costo_estado = ''APROBADO'' where id = %L', pg_temp.id('sc_mo')),
+    'ni por debajo de la API', 'la da Gerencia');
+
+  perform pg_temp.como('administracion');
+  set local role authenticated;
+  perform public.guardar_subcontratista(pg_temp.id('sub_ot'), current_setting('prueba.ruc_ot'), 'Pedro Pintor', null, null, null, null, true);
+  perform public.registrar_subcontrato(pg_temp.id('sc_ot'), pg_temp.id('sub_ot'), 'PLANTA', 'Pintura del galpón', 'PEN', 1500, null, null, 'ACB');
+  perform test.afirmar((pg_temp.sc('sc_ot')).costo_estado is null, 'el de Administración no pasa por esta aprobación');
+  perform test.debe_fallar(format('select public.subcontratos_decidir_costo(%L, true, 3000, null)', pg_temp.id('sc_mo')),
+    'Administración tampoco aprueba', 'lo aprueba Gerencia');
+  reset role;
+
+  perform test.afirmar(exists (select 1 from public.notificaciones
+                                where usuario_id = pg_temp.id('gerente') and origen_id = pg_temp.id('sc_mo')
+                                  and titulo like 'Costo por aprobar: SC-%'),
+    'a Gerencia le llega el aviso del costo por aprobar');
+  perform test.afirmar(not exists (select 1 from public.notificaciones where origen_id = pg_temp.id('sc_ot') and titulo like 'Costo por aprobar%'),
+    'por el de Administración no avisa');
+end $$;
+
+-- ============================================ 3. Tesorería no paga lo que Gerencia no aprobó
+do $$
+declare v_ruta text;
+begin
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  v_ruta := pg_temp.subir('subcontratos', current_setting('prueba.sc_mo'), 'application/pdf');
+  perform public.registrar_recibo_honorarios(pg_temp.id('rec1'), pg_temp.id('sc_mo'), 'E001-1',
+    (now() at time zone 'America/Lima')::date, 'Primer avance', 1000, false, v_ruta);
+  reset role;
+
+  perform pg_temp.como('tesoreria');
+  set local role authenticated;
+  v_ruta := pg_temp.subir('subcontratos', current_setting('prueba.sc_mo'), 'image/jpeg');
+  perform set_config('prueba.voucher1', v_ruta, true);
+  perform test.debe_fallar(format('select public.registrar_pago_recibo_honorarios(%L, %L, current_date, null, %L, %L, null)',
+      pg_temp.id('pago1'), pg_temp.id('rec1'), v_ruta, current_setting('prueba.caja')),
+    'RR. HH. sube el recibo, pero Tesorería no lo paga sin la aprobación', 'Gerencia todavía no aprueba');
+  perform test.debe_fallar(format('select public.subcontratos_decidir_costo(%L, true, 3000, null)', pg_temp.id('sc_mo')),
+    'Tesorería no aprueba', 'lo aprueba Gerencia');
+  reset role;
+
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.subcontratos_decidir_costo(%L, true, 3000, null)', pg_temp.id('sc_mo')),
+    'Contabilidad consulta y no aprueba', 'lo aprueba Gerencia');
+  perform test.afirmar((select count(*) from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_mo')) = 1,
+    'Contabilidad ve el historial del costo');
+  reset role;
+
+  perform pg_temp.como('supervisor');
+  set local role authenticated;
+  perform test.afirmar((select count(*) from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_mo')) = 0,
+    'el supervisor del área no ve el costo');
+  reset role;
+end $$;
+
+-- ============================================ 4. Gerencia observa; RR. HH. responde
+do $$
+begin
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform test.afirmar(public.subcontratos_costo_por_aprobar() = 2, 'a Gerencia le cuentan los dos que esperan');
+  perform test.debe_fallar(format('select public.subcontratos_decidir_costo(%L, false, 3000, ''no'')', pg_temp.id('sc_mo')),
+    'observar pide su motivo', 'por qué observas');
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc_mo'), false, 3000, 'El precio del metro de soldadura está alto');
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc_mo'), false, 3000, 'El precio del metro de soldadura está alto');
+  perform test.afirmar((pg_temp.sc('sc_mo')).costo_estado = 'OBSERVADO'
+    and (select count(*) from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_mo') and accion = 'OBSERVADO') = 1,
+    'queda observado una sola vez aunque el envío llegue dos veces');
+  perform test.debe_fallar(format('select public.subcontratos_decidir_costo(%L, true, 3000, null)', pg_temp.id('sc_mo')),
+    'lo observado no se aprueba hasta que RR. HH. responda', 'ya quedó observado');
+  reset role;
+
+  perform pg_temp.como('tesoreria');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.registrar_pago_recibo_honorarios(%L, %L, current_date, null, %L, %L, null)',
+      pg_temp.id('pago1'), pg_temp.id('rec1'), current_setting('prueba.voucher1'), current_setting('prueba.caja')),
+    'lo observado tampoco se paga', 'Gerencia observó');
+  reset role;
+
+  perform test.afirmar(exists (select 1 from public.notificaciones
+                                where usuario_id = pg_temp.id('recursos_humanos') and origen_id = pg_temp.id('sc_mo')
+                                  and titulo like 'Costo observado:%' and cuerpo like '%metro de soldadura%'),
+    'a RR. HH. le llega la observación con su motivo');
+
+  perform pg_temp.como('administracion');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.subcontratos_reenviar_costo(%L, ''Lo revisé con el taller'')', pg_temp.id('sc_mo')),
+    'Administración no responde por RR. HH.', 'subcontratos.mano_obra');
+  reset role;
+
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.subcontratos_reenviar_costo(%L, ''ok'')', pg_temp.id('sc_mo')),
+    'la respuesta lleva texto', 'Escribe tu respuesta');
+  perform public.subcontratos_reenviar_costo(pg_temp.id('sc_mo'), 'Es el precio de mercado: lo cotizamos con tres soldadores');
+  perform public.subcontratos_reenviar_costo(pg_temp.id('sc_mo'), 'Es el precio de mercado: lo cotizamos con tres soldadores');
+  perform test.afirmar((pg_temp.sc('sc_mo')).costo_estado = 'POR_APROBAR'
+    and (select count(*) from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_mo') and accion = 'REENVIADO') = 1,
+    'RR. HH. responde y vuelve a Gerencia, una sola vez');
+  reset role;
+end $$;
+
+-- ============================================ 5. Gerencia aprueba lo que vio; Tesorería paga
+do $$
+declare v uuid;
+begin
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.subcontratos_decidir_costo(%L, true, 2800, null)', pg_temp.id('sc_mo')),
+    'no se aprueba un monto que no es el del subcontrato', 'cambió a S/ 3,000.00');
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc_mo'), true, 3000, null);
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc_mo'), true, 3000, null);
+  perform test.afirmar((pg_temp.sc('sc_mo')).costo_estado = 'APROBADO' and (pg_temp.sc('sc_mo')).costo_monto = 3000
+    and (pg_temp.sc('sc_mo')).costo_decidido_por = pg_temp.id('gerente') and (pg_temp.sc('sc_mo')).costo_motivo is null,
+    'queda aprobado por 3,000, a nombre de Gerencia');
+  reset role;
+
+  perform test.afirmar(exists (select 1 from public.notificaciones
+                                where usuario_id = pg_temp.id('tesoreria') and origen_id = pg_temp.id('sc_mo') and titulo like 'Recibos por pagar:%'),
+    'a Tesorería le avisan que ya puede pagar el recibo que esperaba');
+
+  perform pg_temp.como('tesoreria');
+  set local role authenticated;
+  v := public.registrar_pago_recibo_honorarios(pg_temp.id('pago1'), pg_temp.id('rec1'), (now() at time zone 'America/Lima')::date,
+         '00564001', current_setting('prueba.voucher1'), current_setting('prueba.caja')::uuid, null);
+  perform test.afirmar((select count(*) from public.pagos_recibo_honorarios where id = v and anulado_en is null) = 1,
+    'aprobado, Tesorería paga el recibo');
+  reset role;
+end $$;
+
+-- ============================================ 6. El costo final cambia: vuelve a Gerencia
+do $$
+begin
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.corregir_subcontrato(pg_temp.id('sc_mo'), 'PLANTA', 'Soldadura de la tolva, con el adicional', 3600, null, null, null);
+  perform test.afirmar((pg_temp.sc('sc_mo')).costo_estado = 'POR_APROBAR',
+    'RR. HH. cambia el monto de uno aprobado y vuelve a Gerencia');
+  perform test.afirmar(exists (select 1 from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_mo')
+                         and accion = 'PEDIDO' and monto = 3600 and motivo = 'El monto cambió de S/ 3,000.00 a S/ 3,600.00.'),
+    'el historial dice de cuánto a cuánto');
+  perform public.corregir_subcontrato(pg_temp.id('sc_mo'), 'PLANTA', 'Soldadura de la tolva, con el adicional y fotos', 3600, null, null, null);
+  perform test.afirmar((select count(*) from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_mo') and accion = 'PEDIDO') = 2,
+    'corregir la descripción sin tocar el monto no lo vuelve a pedir');
+  reset role;
+
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.subcontratos_decidir_costo(%L, true, 3000, null)', pg_temp.id('sc_mo')),
+    'lo que vio antes ya no vale', 'cambió a S/ 3,600.00');
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc_mo'), true, 3600, null);
+  perform test.afirmar(public.subcontratos_costo_por_aprobar() = 1, 'queda uno por aprobar');
+  reset role;
+
+  perform test.debe_fallar(format('delete from public.subcontrato_costo_historial where subcontrato_id = %L', pg_temp.id('sc_mo')),
+    'el historial no se borra', 'queda como evidencia');
+end $$;
+
+-- ============================================ 7. Lo registrado antes de la regla no se frena
+do $$
+declare v_ruta text;
+begin
+  -- El armazón: el subcontrato de antes de la migración, sin estado de costo.
+  perform set_config('metalwork.costo', 'si', true);
+  update public.subcontratos set costo_estado = null, costo_pedido_en = null where id = pg_temp.id('sc_viejo');
+  perform set_config('metalwork.costo', '', true);
+
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  v_ruta := pg_temp.subir('subcontratos', current_setting('prueba.sc_viejo'), 'application/pdf');
+  perform public.registrar_recibo_honorarios(pg_temp.id('rec2'), pg_temp.id('sc_viejo'), 'E001-2',
+    (now() at time zone 'America/Lima')::date, null, 800, false, v_ruta);
+  reset role;
+
+  perform pg_temp.como('tesoreria');
+  set local role authenticated;
+  perform public.registrar_pago_recibo_honorarios(pg_temp.id('pago2'), pg_temp.id('rec2'), (now() at time zone 'America/Lima')::date,
+    '00564002', pg_temp.subir('subcontratos', current_setting('prueba.sc_viejo'), 'image/jpeg'), current_setting('prueba.caja')::uuid, null);
+  perform test.afirmar(exists (select 1 from public.pagos_recibo_honorarios where id = pg_temp.id('pago2')),
+    'el de antes de la regla se sigue pagando');
+  reset role;
+
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.corregir_subcontrato(pg_temp.id('sc_viejo'), 'PLANTA', 'Refuerzo del piso', 950, null, null, null);
+  perform test.afirmar((pg_temp.sc('sc_viejo')).costo_estado = 'POR_APROBAR',
+    'pero si le cambian el monto, pasa por Gerencia');
+  reset role;
+end $$;
+
+-- ============================================ 8. La foto del contratista
+do $$
+declare v_ruta text; v_ruta2 text; v_antes text;
+begin
+  perform pg_temp.como('administracion');
+  set local role authenticated;
+  perform test.debe_fallar(format('select pg_temp.subir(''subcontratistas'', %L, ''image/jpeg'')', current_setting('prueba.sub_mo')),
+    'Administración no sube la foto del contratista de RR. HH.', 'row-level security');
+  reset role;
+
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  v_ruta := pg_temp.subir('subcontratistas', current_setting('prueba.sub_mo'), 'image/jpeg');
+  perform test.debe_fallar(format('select public.subcontratistas_poner_foto(%L, %L)', pg_temp.id('sub_ot'), v_ruta),
+    'RR. HH. no le pone foto al de Administración', 'subcontratos.gestionar');
+  v_antes := public.subcontratistas_poner_foto(pg_temp.id('sub_mo'), v_ruta);
+  perform test.afirmar(v_antes is null and (select foto_ruta from public.subcontratistas where id = pg_temp.id('sub_mo')) = v_ruta,
+    'RR. HH. le pone su foto');
+  perform test.afirmar(public.subcontratistas_poner_foto(pg_temp.id('sub_mo'), v_ruta) is null, 'la misma foto otra vez no cambia nada');
+  v_ruta2 := pg_temp.subir('subcontratistas', current_setting('prueba.sub_mo'), 'image/jpeg');
+  perform test.afirmar(public.subcontratistas_poner_foto(pg_temp.id('sub_mo'), v_ruta2) = v_ruta,
+    'al cambiarla devuelve la de antes, para quitarla');
+  delete from storage.objects where bucket_id = 'subcontratistas' and name = v_ruta;
+  perform test.afirmar(not exists (select 1 from storage.objects where bucket_id = 'subcontratistas' and name = v_ruta),
+    'la de antes, que ya nadie nombra, la quita quien la subió');
+  delete from storage.objects where bucket_id = 'subcontratistas' and name = v_ruta2;
+  perform test.afirmar(exists (select 1 from storage.objects where bucket_id = 'subcontratistas' and name = v_ruta2),
+    'la que el padrón nombra no se quita');
+  perform test.debe_fallar(format('select public.subcontratistas_poner_foto(%L, %L)', pg_temp.id('sub_mo'),
+      pg_temp.subir('subcontratistas', current_setting('prueba.sub_mo'), 'application/pdf')),
+    'un PDF no es una foto', 'terminó de subir');
+  perform test.debe_fallar(format('select public.subcontratistas_poner_foto(%L, %L)', pg_temp.id('sub_mo'),
+      pg_temp.subir('subcontratos', current_setting('prueba.sc_mo'), 'image/jpeg')),
+    'ni la foto de otra carpeta', 'Vuelve a adjuntar');
+  perform set_config('prueba.foto', v_ruta2, true);
+  reset role;
+
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform test.afirmar(exists (select 1 from storage.objects where bucket_id = 'subcontratistas' and name = current_setting('prueba.foto')),
+    'Gerencia ve la foto del contratista');
+  reset role;
+
+  perform pg_temp.como('supervisor');
+  set local role authenticated;
+  perform test.afirmar(not exists (select 1 from storage.objects where bucket_id = 'subcontratistas'),
+    'el supervisor no ve las fotos del padrón');
+  reset role;
+end $$;
+
+rollback;

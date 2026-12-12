@@ -13479,6 +13479,7 @@ export type Database = {
           creado_en: string
           actualizado_en: string
           tipo: string
+          foto_ruta: string | null
         }
         Insert: {
           id?: string
@@ -13493,6 +13494,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           tipo?: string
+          foto_ruta?: string | null
         }
         Update: {
           id?: string
@@ -13507,6 +13509,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           tipo?: string
+          foto_ruta?: string | null
         }
         Relationships: [
           {
@@ -13569,6 +13572,60 @@ export type Database = {
           }
         ]
       }
+      subcontrato_costo_historial: {
+        Row: {
+          id: string
+          subcontrato_id: string
+          accion: string
+          monto: number
+          moneda: string
+          motivo: string | null
+          por: string | null
+          en: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          subcontrato_id: string
+          accion: string
+          monto: number
+          moneda: string
+          motivo?: string | null
+          por?: string | null
+          en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          subcontrato_id?: string
+          accion?: string
+          monto?: number
+          moneda?: string
+          motivo?: string | null
+          por?: string | null
+          en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subcontrato_costo_historial_por_fkey"
+            columns: ["por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subcontrato_costo_historial_subcontrato_id_fkey"
+            columns: ["subcontrato_id"]
+            isOneToOne: false
+            referencedRelation: "subcontratos"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       subcontratos: {
         Row: {
           id: string
@@ -13595,6 +13652,12 @@ export type Database = {
           fechas_reales_por: string | null
           fechas_reales_en: string | null
           tipo: string
+          costo_estado: string | null
+          costo_monto: number | null
+          costo_pedido_en: string | null
+          costo_decidido_por: string | null
+          costo_decidido_en: string | null
+          costo_motivo: string | null
         }
         Insert: {
           id?: string
@@ -13621,6 +13684,12 @@ export type Database = {
           fechas_reales_por?: string | null
           fechas_reales_en?: string | null
           tipo?: string
+          costo_estado?: string | null
+          costo_monto?: number | null
+          costo_pedido_en?: string | null
+          costo_decidido_por?: string | null
+          costo_decidido_en?: string | null
+          costo_motivo?: string | null
         }
         Update: {
           id?: string
@@ -13647,6 +13716,12 @@ export type Database = {
           fechas_reales_por?: string | null
           fechas_reales_en?: string | null
           tipo?: string
+          costo_estado?: string | null
+          costo_monto?: number | null
+          costo_pedido_en?: string | null
+          costo_decidido_por?: string | null
+          costo_decidido_en?: string | null
+          costo_motivo?: string | null
         }
         Relationships: [
           {
@@ -13661,6 +13736,13 @@ export type Database = {
             columns: ["area_id"]
             isOneToOne: false
             referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subcontratos_costo_decidido_por_fkey"
+            columns: ["costo_decidido_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           },
           {
@@ -19924,6 +20006,12 @@ export type Database = {
         }
         Returns: string
       }
+      foto_de_subcontratista_anotada: {
+        Args: {
+          p_ruta: string | null
+        }
+        Returns: boolean
+      }
       garantias_a_quien_se_aviso: {
         Args: {
           p_reclamo: string | null
@@ -24832,6 +24920,13 @@ export type Database = {
           por_codigo: Json | null
         }[]
       }
+      subcontratistas_poner_foto: {
+        Args: {
+          p_id: string | null
+          p_ruta: string | null
+        }
+        Returns: string
+      }
       subcontrato_archivo: {
         Args: {
           p_subcontrato: string | null
@@ -24855,6 +24950,13 @@ export type Database = {
         }
         Returns: null
       }
+      subcontrato_monto_en_texto: {
+        Args: {
+          p_monto: number | null
+          p_moneda: string | null
+        }
+        Returns: string
+      }
       subcontrato_ruta_adjunta: {
         Args: {
           p_ruta: string | null
@@ -24866,6 +24968,10 @@ export type Database = {
         Returns: {
           codigo: string | null
         }[]
+      }
+      subcontratos_costo_por_aprobar: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       subcontratos_de_mano_obra_con_avance: {
         Args: Record<PropertyKey, never>
@@ -24893,6 +24999,15 @@ export type Database = {
           terminado_en: string | null
           recibos: Json | null
         }[]
+      }
+      subcontratos_decidir_costo: {
+        Args: {
+          p_id: string | null
+          p_aprobar: boolean | null
+          p_monto: number | null
+          p_motivo: string | null
+        }
+        Returns: string
       }
       subcontratos_del_area: {
         Args: Record<PropertyKey, never>
@@ -24934,6 +25049,13 @@ export type Database = {
           fin_real: string | null
           fechas_reales_en: string | null
         }[]
+      }
+      subcontratos_reenviar_costo: {
+        Args: {
+          p_id: string | null
+          p_respuesta: string | null
+        }
+        Returns: string
       }
       subir_boleta_planilla_diaria: {
         Args: {

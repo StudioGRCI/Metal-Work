@@ -15,7 +15,7 @@ grant select, insert, delete on storage.objects to authenticated;
 do $$
 declare v text; v_id uuid; v_cli uuid; v_uni uuid; v_ot uuid;
 begin
-  foreach v in array array['RECURSOS_HUMANOS:ADM', 'ADMINISTRACION:ADM', 'TESORERIA:TES', 'SUPERVISOR:MTZ', 'REQUERIMIENTOS:REQ'] loop
+  foreach v in array array['RECURSOS_HUMANOS:ADM', 'ADMINISTRACION:ADM', 'TESORERIA:TES', 'SUPERVISOR:MTZ', 'REQUERIMIENTOS:REQ', 'GERENTE:GGE'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.559@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -59,6 +59,16 @@ begin
   insert into storage.objects (bucket_id, name, owner_id, metadata)
   values ('subcontratos', v_ruta, public.usuario_actual()::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 84000));
   return v_ruta;
+end $$;
+-- Tesorería paga cuando Gerencia aprobó el costo (migración 20261214100000): aquí
+-- se prueba el estado de cuenta, así que Gerencia aprueba todo lo que espera.
+create or replace function pg_temp.gerencia_aprueba() returns void language plpgsql as $$
+begin
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.subcontratos_decidir_costo(s.id, true, s.monto, null)
+     from public.subcontratos s where s.costo_estado = 'POR_APROBAR' and s.estado <> 'ANULADO';
+  reset role;
 end $$;
 create or replace function pg_temp.hoy() returns date language sql as $$ select (now() at time zone 'America/Lima')::date $$;
 -- El avance del día que reporta el supervisor de Maestranza para un subcontrato.
@@ -106,6 +116,7 @@ begin
   perform pg_temp.reportar(pg_temp.hoy() - 1, 'sc_a', 70);
   reset role;
 
+  perform pg_temp.gerencia_aprueba();
   perform pg_temp.como('tesoreria');
   set local role authenticated;
   perform public.registrar_pago_recibo_honorarios(pg_temp.id('pago1'), pg_temp.id('rec1'), pg_temp.hoy() - 10, '00559001',
@@ -181,6 +192,7 @@ begin
   perform public.registrar_recibo_honorarios(pg_temp.id('rec_extra'), pg_temp.id('sc_a'), 'E001-5', pg_temp.hoy(), 'Adicional',
                                              1300, false, pg_temp.subir('sc_a'));
   reset role;
+  perform pg_temp.gerencia_aprueba();
   perform pg_temp.como('tesoreria');
   set local role authenticated;
   perform public.registrar_pago_recibo_honorarios(pg_temp.id('pago_desc'), pg_temp.id('rec_desc'), pg_temp.hoy() - 15, '00559003',

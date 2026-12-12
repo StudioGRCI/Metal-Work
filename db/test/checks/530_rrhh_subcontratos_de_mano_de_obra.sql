@@ -280,6 +280,19 @@ begin
   perform pg_temp.como('tesoreria');
   set local role authenticated;
   perform pg_temp.subir(current_setting('prueba.voucher1'), 'image/jpeg');
+  -- Gerencia todavía no aprueba el costo (migración 20261214100000): no se paga.
+  perform test.debe_fallar(format('select public.registrar_pago_recibo_honorarios(%L, %L, current_date, null, %L, current_setting(''prueba.caja'')::uuid, null)',
+      current_setting('prueba.pago1'), current_setting('prueba.rec1'), current_setting('prueba.voucher1')),
+    'sin la aprobación de Gerencia, Tesorería no paga', 'Gerencia todavía no aprueba');
+  reset role;
+
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.subcontratos_decidir_costo(current_setting('prueba.sc_mo')::uuid, true, 3500, null);
+  reset role;
+
+  perform pg_temp.como('tesoreria');
+  set local role authenticated;
   v := public.registrar_pago_recibo_honorarios(current_setting('prueba.pago1')::uuid, current_setting('prueba.rec1')::uuid,
          (now() at time zone 'America/Lima')::date, '00123456', current_setting('prueba.voucher1'), current_setting('prueba.caja')::uuid, null);
   perform test.afirmar((select monto = 1840 from public.pagos_recibo_honorarios where id = v), 'Tesorería paga el neto del recibo de mano de obra');
