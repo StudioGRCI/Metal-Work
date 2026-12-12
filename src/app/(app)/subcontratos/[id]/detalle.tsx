@@ -176,11 +176,18 @@ export async function DetalleDeSubcontrato({
       )}
 
       <div className="max-w-4xl space-y-5">
-        {costo && (
-          <Tarjeta id="costo" className="scroll-mt-20" data-costo={costo}>
+        {/* Sin estado de costo y con historial: pasó a Administración cerrado; su aprobación sigue a la vista. */}
+        {(costo || s.costo_historial.length > 0) && (
+          <Tarjeta id="costo" className="scroll-mt-20" data-costo={costo ?? 'HISTORIAL'}>
             <TarjetaCabecera
               titulo="Costo frente a Gerencia"
-              descripcion={ESTADO_COSTO[costo].explica}
+              descripcion={
+                costo
+                  ? ESTADO_COSTO[costo].explica
+                  : anulado
+                    ? 'Lo que se decidió sobre su costo antes de anularlo.'
+                    : 'Gerencia lo aprobó cuando lo llevaba RR. HH. Pasó cerrado a Administración: aquí queda lo que se decidió.'
+              }
               ayuda="RR. HH. registra el subcontrato y Gerencia aprueba su costo antes de que Tesorería pague los recibos. Si el monto pactado cambia, vuelve a esperar la aprobación."
               acciones={
                 aprueba && costo === 'POR_APROBAR' ? (

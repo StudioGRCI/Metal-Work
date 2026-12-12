@@ -29,7 +29,8 @@
 --     con recibos por pagar) no pasa: esa salida dejaba pagar lo observado. El
 --     registrado en RR. HH. por error, sin recibos, se anula con su motivo. El
 --     que pasa a mano de obra vigente, o con recibos sin pagar, la pide; y el
---     terminado sin ella que RR. HH. reabre, también.
+--     terminado sin ella que RR. HH. reabre, también. El que pasó cerrado no
+--     se reabre en Administración: el trabajo nuevo va en otro subcontrato.
 --   * Los subcontratos de mano de obra registrados antes de esta regla quedan
 --     sin estado de costo (sus pagos siguen como estaban), y pasan por Gerencia
 --     si se les cambia el monto, si se reabren o si sus recibos pasan lo
@@ -226,6 +227,16 @@ begin
       raise exception 'El subcontrato % %: pasa a Administración cerrado, con su costo aprobado por Gerencia, sus recibos pagados y terminado. Si se registró en RR. HH. por error y no tiene recibos, anúlalo con su motivo.',
         old.numero, v_traba using errcode = 'check_violation';
     end if;
+  end if;
+
+  -- El que pasó cerrado a Administración con la aprobación de Gerencia en su
+  -- historial no se reabre allí: recibiría recibos por encima de lo aprobado sin
+  -- que Gerencia los viera. El trabajo nuevo va en un subcontrato nuevo.
+  if old.tipo <> 'MANO_OBRA' and new.tipo <> 'MANO_OBRA'
+     and old.estado = 'TERMINADO' and new.estado = 'VIGENTE'
+     and exists (select 1 from public.subcontrato_costo_historial h where h.subcontrato_id = old.id) then
+    raise exception 'El subcontrato % lo aprobó Gerencia cuando lo llevaba RR. HH. y pasó cerrado: no se reabre. Si hay trabajo nuevo, regístralo en un subcontrato nuevo.',
+      old.numero using errcode = 'check_violation';
   end if;
 
   if new.tipo <> 'MANO_OBRA' then

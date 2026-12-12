@@ -143,8 +143,8 @@ export async function ListaDeSubcontratos({
     // Lo que traba pasar a Administración a uno de mano de obra: la ventana lo
     // nombra y no ofrece enviar lo que la base rechazaría.
     const traban: Record<string, { numero: string; motivo: string }[]> = {}
-    if (gestiona && subcontratistas.some((s) => s.tipo === 'MANO_OBRA')) {
-      for (const sc of await subcontratosConCostoDeGerencia()) {
+    if (gestiona) {
+      for (const sc of await subcontratosConCostoDeGerencia(subcontratistas.filter((s) => s.tipo === 'MANO_OBRA').map((s) => s.id))) {
         const motivo = porQueNoPasaAAdministracion(sc)
         if (motivo && sc.subcontratista) (traban[sc.subcontratista.id] ??= []).push({ numero: sc.numero, motivo })
       }

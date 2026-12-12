@@ -490,6 +490,11 @@ begin
     'cerrados (aprobados, pagados y terminados), pasan a Administración con su contratista');
   perform test.afirmar(exists (select 1 from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_mo4') and accion = 'APROBADO'),
     'y la aprobación de Gerencia queda en su historial');
+  perform pg_temp.como('administracion');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.cambiar_estado_subcontrato(%L, ''VIGENTE'')', pg_temp.id('sc_mo4')),
+    'Administración no reabre el que Gerencia aprobó: lo pagaría por encima sin que lo viera', 'no se reabre');
+  reset role;
 
   -- El terminado de Administración, sin recibos, pasa a RR. HH. sin pedir nada; al reabrirlo, lo pide.
   perform pg_temp.como('administracion');
