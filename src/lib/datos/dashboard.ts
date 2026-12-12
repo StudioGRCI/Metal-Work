@@ -41,6 +41,7 @@ import { CODIGO_SIN_AVANCE, costoDelCodigo, enlaceCodigo } from '@/lib/dominio/c
 import { faltaDelServicio } from '@/lib/dominio/detraccion'
 import { estadoDeReporte } from '@/lib/dominio/reporte-diario'
 import { ESTADOS_RQ_ABIERTOS, type TipoRequerimiento } from '@/lib/dominio/requerimientos'
+import { esperaDeGerencia } from '@/lib/dominio/subcontratos'
 import { reglaTardanza, resumenTardanzas } from '@/lib/datos/rrhh'
 import { hoyLima, moneda, numero, parteDe, porcentaje, porcentajeCorto, sumarDias } from '@/lib/format'
 import { rutasDeTrabajo } from '@/lib/navegacion'
@@ -609,12 +610,15 @@ const CIFRAS = {
     calcular: async (c) => {
       const r = await c.supabase
         .from('recibos_honorarios')
-        .select('moneda, monto_neto, pagos:pagos_recibo_honorarios!pagos_recibo_honorarios_recibo_id_fkey(anulado_en)')
+        .select('moneda, monto_neto, pagos:pagos_recibo_honorarios!pagos_recibo_honorarios_recibo_id_fkey(anulado_en), subcontrato:subcontratos!recibos_honorarios_subcontrato_id_fkey(estado, costo_estado)')
         .is('anulado_en', null)
         .limit(1000)
       fallo(r)
       const pagos = (f: { pagos: unknown }) => ([] as { anulado_en: string | null }[]).concat((f.pagos ?? []) as never)
-      const pendientes = (r.data ?? []).filter((f) => !pagos(f).some((p) => !p.anulado_en))
+      // El de mano de obra que espera a Gerencia todavía no se paga (migración 20261214100000): como en «Te toca».
+      const espera = (f: { subcontrato: unknown }) =>
+        esperaDeGerencia(([] as { estado: string; costo_estado: string | null }[]).concat((f.subcontrato ?? []) as never)[0]) !== null
+      const pendientes = (r.data ?? []).filter((f) => !pagos(f).some((p) => !p.anulado_en) && !espera(f))
       return {
         titulo: 'Honorarios por pagar',
         ...soles(

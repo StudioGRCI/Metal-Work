@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
+import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { Insignia, type Tono } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
@@ -12,26 +13,32 @@ import {
   avanceDeSubcontratosManoObra,
   listarSubcontratistas,
   listarSubcontratos,
+  subcontratosConCostoDeGerencia,
   type AvanceDeManoObra,
   type Subcontratista,
   type SubcontratoListado,
 } from '@/lib/datos/subcontratos'
+import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { llaveParecido } from '@/lib/dominio/codigos-internos'
 import { PERMISOS_DE_LA_LISTA } from '@/lib/dominio/subcontratos'
 import {
   DIAS_VENCE_PRONTO,
+  ESTADO_COSTO,
   ESTADO_SUBCONTRATO,
   cuandoVence,
   cuentasDeSubcontrato,
   diasParaVencer,
+  esperaDeGerencia,
   estadoDeSubcontrato,
   llevaElTipoSubcontrato,
   nombreDeAreaSubcontrato,
   nombreDeTipoSubcontrato,
   permisoDelTipoSubcontrato,
+  porQueNoPasaAAdministracion,
   rutaDelSubcontratoParaQuien,
   tipoDeSubcontrato,
   vencePronto,
+  type EstadoCosto,
   type TipoSubcontrato,
 } from '@/lib/dominio/subcontratos'
 import { fecha, hoyLima, moneda } from '@/lib/format'
@@ -41,7 +48,7 @@ import { AvanceReportado } from './avance-reportado'
 import { DescargarEstadoDeCuenta } from './estado-de-cuenta'
 import { AvisoDelPase, FormularioSubcontratista, NuevoSubcontrato, PasarDeOficina } from './formularios'
 
-export type ParamsSubcontratos = { vista?: string; codigo?: string; estado?: string; tipo?: string }
+export type ParamsSubcontratos = { vista?: string; codigo?: string; q?: string; estado?: string; tipo?: string }
 
 /**
  * La lista de subcontratos de un tipo, o de los dos. Los subcontratos de mano
@@ -128,7 +135,20 @@ export async function ListaDeSubcontratos({
   )
 
   if (vista === 'subcontratistas') {
-    const subcontratistas = (await listarSubcontratistas(tipoLeido)).filter(delTipo)
+    const buscadoPadron = (params.q ?? '').trim()
+    const palabrasPadron = palabrasDeBusqueda(buscadoPadron)
+    const subcontratistas = (await listarSubcontratistas(tipoLeido))
+      .filter(delTipo)
+      .filter((s) => coincide(palabrasPadron, [s.nombre, s.ruc, s.telefono]))
+    // Lo que traba pasar a Administración a uno de mano de obra: la ventana lo
+    // nombra y no ofrece enviar lo que la base rechazaría.
+    const traban: Record<string, { numero: string; motivo: string }[]> = {}
+    if (gestiona) {
+      for (const sc of await subcontratosConCostoDeGerencia(subcontratistas.filter((s) => s.tipo === 'MANO_OBRA').map((s) => s.id))) {
+        const motivo = porQueNoPasaAAdministracion(sc)
+        if (motivo && sc.subcontratista) (traban[sc.subcontratista.id] ??= []).push({ numero: sc.numero, motivo })
+      }
+    }
     return (
       <>
         <EncabezadoPagina
@@ -144,16 +164,39 @@ export async function ListaDeSubcontratos({
         {pestanaTipo}
         {pestanas}
         <AvisoDelPase />
-        <Padron subcontratistas={subcontratistas} gestiona={gestiona} mezclado={tipo === 'todos'} />
+        <div className="mb-4">
+          <BuscadorSimple ruta={ruta} clave="q" etiqueta="Buscar al contratista" marcador="Nombre, apellido o RUC" />
+        </div>
+        <Padron
+          subcontratistas={subcontratistas}
+          traban={traban}
+          gestiona={gestiona}
+          mezclado={tipo === 'todos'}
+          buscado={palabrasPadron.length > 0 ? buscadoPadron : null}
+          rutaFicha={(id) => `${tipoFijo ? '/rrhh/subcontratos' : '/subcontratos'}/contratistas/${id}`}
+        />
       </>
     )
   }
 
+  // El buscador amplio (pedido 10): número, contratista (nombre o apellido, sin
+  // tildes y palabra por palabra), RUC, código interno y trabajo. `?codigo=` sigue
+  // valiendo para los enlaces de antes y los avisos.
+  const buscadoQ = (params.q ?? '').trim()
+  const palabras = palabrasDeBusqueda(buscadoQ)
   const buscado = (params.codigo ?? '').trim()
+  const conCosto = tipo !== 'OTRO'
   const estado =
-    params.estado === 'TERMINADO' || params.estado === 'ANULADO' || params.estado === 'todos' || params.estado === 'pronto'
+    params.estado === 'TERMINADO' ||
+    params.estado === 'ANULADO' ||
+    params.estado === 'todos' ||
+    params.estado === 'pronto' ||
+    (conCosto && (params.estado === 'costo' || params.estado === 'observado'))
       ? params.estado
-      : 'VIGENTE'
+      : // Quien busca a un contratista busca también en sus trabajos cerrados.
+        palabras.length > 0
+        ? 'todos'
+        : 'VIGENTE'
   // «Vencen pronto» (plan 8, entrega 8.2): vigentes cuyo fin pactado cae en los
   // próximos siete días (DKS), o ya pasó (propuesta del hilo), y el supervisor
   // no anotó que terminaron. Por fecha de Lima, y el que vence antes arriba.
@@ -170,24 +213,35 @@ export async function ListaDeSubcontratos({
   const llave = llaveParecido(buscado)
   const dias = new Map(subcontratos.map((s) => [s.id, diasParaVencer(s, hoy)]))
   const pronto = (s: SubcontratoListado) => vencePronto(dias.get(s.id) ?? null)
+  // «Costo sin aprobar»: lo que espera a Gerencia y lo que Gerencia observó (D4).
+  const sinAprobar = (s: SubcontratoListado) => esperaDeGerencia(s) !== null
+  // Cada uno espera a otro: el por aprobar, a Gerencia; el observado, a RR. HH.
+  const porAprobar = (s: SubcontratoListado) => esperaDeGerencia(s) === 'POR_APROBAR'
+  const observado = (s: SubcontratoListado) => esperaDeGerencia(s) === 'OBSERVADO'
   const visibles = subcontratos.filter(
     (s) =>
-      (estado === 'todos' || (estado === 'pronto' ? pronto(s) : s.estado === estado)) &&
-      (!buscado || llaveParecido(s.codigo_interno).includes(llave)),
+      (estado === 'todos' || (estado === 'pronto' ? pronto(s) : estado === 'costo' ? porAprobar(s) : estado === 'observado' ? observado(s) : s.estado === estado)) &&
+      (!buscado || llaveParecido(s.codigo_interno).includes(llave)) &&
+      coincide(palabras, [s.numero, s.subcontratista?.nombre, s.subcontratista?.ruc, s.codigo_interno, s.descripcion]),
   )
   if (estado === 'pronto') {
     visibles.sort((a, b) => (dias.get(a.id) ?? 0) - (dias.get(b.id) ?? 0) || a.numero.localeCompare(b.numero))
   }
   const cuenta = (e: string) => subcontratos.filter((s) => s.estado === e).length
   const cuantosPronto = subcontratos.filter(pronto).length
-  // Lo que falta pagar, en soles: los subcontratos en dólares, que son raros, se ven en su fila.
-  const porPagar = subcontratos.filter((s) => s.moneda === 'PEN').reduce((n, s) => n + cuentasDeSubcontrato(s.monto, s.recibos).porPagar, 0)
+  const cuantosPorAprobar = subcontratos.filter(porAprobar).length
+  const cuantosObservados = subcontratos.filter(observado).length
+  const busqueda = [buscado ? `el código ${buscado}` : null, palabras.length > 0 ? `«${buscadoQ}»` : null].filter(Boolean).join(' y ')
+  // Lo que falta pagar, en soles: los subcontratos en dólares, que son raros, se ven en su fila. El de mano de obra
+  // cuyo costo Gerencia no aprobó todavía no lo paga Tesorería (migración 20261214100000): se cuenta aparte.
+  const porPagar = subcontratos
+    .filter((s) => s.moneda === 'PEN' && !sinAprobar(s))
+    .reduce((n, s) => n + cuentasDeSubcontrato(s.monto, s.recibos).porPagar, 0)
   // Los de antes del área (migración 20261017100000): ni Producción ni Acabados los ven hasta que se les ponga.
   const sinArea = subcontratos.filter((s) => s.estado !== 'ANULADO' && !s.area_codigo).length
-  const recibosPorPagar = subcontratos.reduce(
-    (n, s) => n + s.recibos.filter((r) => !r.anulado_en && !r.pagos.some((p) => !p.anulado_en)).length,
-    0,
-  )
+  const sinPagar = (s: SubcontratoListado) => s.recibos.filter((r) => !r.anulado_en && !r.pagos.some((p) => !p.anulado_en)).length
+  const recibosPorPagar = subcontratos.filter((s) => !sinAprobar(s)).reduce((n, s) => n + sinPagar(s), 0)
+  const recibosEnEspera = subcontratos.filter(sinAprobar).reduce((n, s) => n + sinPagar(s), 0)
 
   return (
     <>
@@ -219,21 +273,44 @@ export async function ListaDeSubcontratos({
         </p>
       )}
 
-      {recibosPorPagar > 0 && (
+      {(recibosPorPagar > 0 || recibosEnEspera > 0) && (
         <p className="mb-4 rounded-lg border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-por-pagar>
-          {recibosPorPagar === 1 ? 'Un recibo espera' : `${recibosPorPagar} recibos esperan`} el pago de Tesorería
-          {porPagar > 0 && (
+          {recibosPorPagar > 0 && (
             <>
-              {' '}
-              por <span className="tabular whitespace-nowrap font-semibold">{moneda(porPagar)}</span> neto
+              {recibosPorPagar === 1 ? 'Un recibo espera' : `${recibosPorPagar} recibos esperan`} el pago de Tesorería
+              {porPagar > 0 && (
+                <>
+                  {' '}
+                  por <span className="tabular whitespace-nowrap font-semibold">{moneda(porPagar)}</span> neto
+                </>
+              )}
+              .{recibosEnEspera > 0 && ' '}
             </>
           )}
-          .
+          {recibosEnEspera > 0 && (
+            <span data-recibos-esperan-gerencia={recibosEnEspera}>
+              {recibosEnEspera === 1 ? 'Un recibo se paga' : `${recibosEnEspera} recibos se pagan`} cuando Gerencia apruebe el costo de su
+              subcontrato.
+            </span>
+          )}
         </p>
       )}
 
       <div className="mb-4 space-y-3">
-        <BuscadorSimple ruta={ruta} clave="codigo" etiqueta="Buscar por código interno" marcador="Código interno, por ejemplo SR_04" />
+        <BuscadorSimple
+          ruta={ruta}
+          clave="q"
+          etiqueta="Buscar subcontrato o contratista"
+          marcador="Nombre, RUC, código o SC-"
+        />
+        {buscado && (
+          <p className="text-xs text-texto-suave" data-filtro-codigo>
+            Solo el código interno {buscado}.{' '}
+            <Link href={ruta + (tipoFijo || !params.tipo ? '' : `?tipo=${params.tipo}`)} className="font-medium text-acento hover:underline">
+              Quitar
+            </Link>
+          </p>
+        )}
         <PastillaFiltro
           ruta={ruta}
           clave="estado"
@@ -241,12 +318,35 @@ export async function ListaDeSubcontratos({
           opciones={[
             { valor: null, etiqueta: `Vigentes (${cuenta('VIGENTE')})` },
             { valor: 'pronto', etiqueta: `Vencen pronto (${cuantosPronto})` },
+            ...(conCosto
+              ? [
+                  { valor: 'costo', etiqueta: `Costo por aprobar (${cuantosPorAprobar})` },
+                  { valor: 'observado', etiqueta: `Costo observado (${cuantosObservados})` },
+                ]
+              : []),
             { valor: 'TERMINADO', etiqueta: `Terminados (${cuenta('TERMINADO')})` },
             { valor: 'ANULADO', etiqueta: `Anulados (${cuenta('ANULADO')})` },
             { valor: 'todos', etiqueta: 'Todos' },
           ]}
           params={params}
           activo={estado === 'VIGENTE' ? null : estado}
+        />
+        {/* Cuántos trabajos tuvo cada contratista, por periodo (pedidos 12 y 14). */}
+        <ReportePorPeriodo
+          ruta="/subcontratos/reporte"
+          hoy={hoy}
+          que="los trabajos de los contratistas"
+          filtros={{
+            ...(tipo !== 'todos' ? { tipo } : {}),
+            ...(palabras.length > 0 ? { q: buscadoQ } : {}),
+          }}
+          detalle={[
+            tipo === 'todos' ? 'de los dos tipos' : tipo === 'MANO_OBRA' ? 'solo la mano de obra' : 'solo los otros terceros',
+            palabras.length > 0 ? `la búsqueda «${buscadoQ}»` : null,
+            'sin los anulados',
+          ]
+            .filter(Boolean)
+            .join(', ')}
         />
       </div>
 
@@ -266,10 +366,14 @@ export async function ListaDeSubcontratos({
             {visibles.length === 0 ? (
               <SinDatos
                 titulo={
-                  buscado && estado === 'pronto'
-                    ? `Con el código ${buscado}, ninguno vence pronto`
-                    : buscado
-                    ? `Ningún subcontrato lleva el código ${buscado}`
+                  busqueda && estado === 'pronto'
+                    ? `Con ${busqueda}, ninguno vence pronto`
+                    : busqueda
+                    ? `Nada con ${busqueda} aquí`
+                    : estado === 'costo'
+                      ? 'Ningún costo espera a Gerencia'
+                    : estado === 'observado'
+                      ? 'Ningún costo observado por responder'
                     : estado === 'VIGENTE'
                       ? 'No hay subcontratos vigentes'
                       : estado === 'pronto'
@@ -277,10 +381,16 @@ export async function ListaDeSubcontratos({
                         : 'No hay subcontratos aquí'
                 }
                 descripcion={
-                  buscado && estado === 'pronto'
+                  busqueda && estado === 'pronto'
                     ? 'Puede estar entre los vigentes que vencen más adelante: elige «Vigentes» o «Todos».'
-                    : buscado
-                    ? 'Revisa cómo está escrito o borra la búsqueda para ver todos.'
+                    : busqueda
+                    ? estado === 'VIGENTE'
+                      ? 'Puede estar entre los terminados: elige «Todos», o revisa cómo está escrito.'
+                      : 'Revisa cómo está escrito, elige «Todos» o borra la búsqueda.'
+                    : estado === 'costo'
+                      ? 'Aquí aparecen los de mano de obra cuyo costo espera que Gerencia lo apruebe. Los que Gerencia observó están en «Costo observado».'
+                    : estado === 'observado'
+                      ? 'Aquí aparecen los de mano de obra cuyo costo observó Gerencia: RR. HH. le responde desde cada subcontrato.'
                     : estado === 'pronto'
                       ? `Aquí aparecen los vigentes ${DIAS_VENCE_PRONTO} días antes de su fecha de fin, y los que ya la pasaron sin que el supervisor anote que terminaron. Para ver todos, elige «Vigentes».`
                       : gestiona
@@ -364,7 +474,7 @@ function FilaSubcontrato({
         <div className="mt-2 space-y-1 sm:hidden">
           <p className="tabular text-sm font-semibold text-texto">{moneda(s.monto, s.moneda)} pactado</p>
           <PagadoYSaldo cuentas={c} monedaSc={s.moneda} anulado={anulado} enLinea />
-          <EnQueVa tono={def.tono} etiqueta={def.etiqueta} cuentas={c} monedaSc={s.moneda} />
+          <EnQueVa tono={def.tono} etiqueta={def.etiqueta} cuentas={c} monedaSc={s.moneda} costo={anulado ? null : s.costo_estado} />
         </div>
       </TD>
       <TD className="hidden md:table-cell">
@@ -384,7 +494,7 @@ function FilaSubcontrato({
         <PagadoYSaldo cuentas={c} monedaSc={s.moneda} anulado={anulado} />
       </TD>
       <TD className="hidden sm:table-cell">
-        <EnQueVa tono={def.tono} etiqueta={def.etiqueta} cuentas={c} monedaSc={s.moneda} />
+        <EnQueVa tono={def.tono} etiqueta={def.etiqueta} cuentas={c} monedaSc={s.moneda} costo={anulado ? null : s.costo_estado} />
       </TD>
     </TR>
   )
@@ -450,22 +560,53 @@ function EnQueVa({
   etiqueta,
   cuentas: c,
   monedaSc,
+  costo,
 }: {
   tono: Tono
   etiqueta: string
   cuentas: ReturnType<typeof cuentasDeSubcontrato>
   monedaSc: 'PEN' | 'USD'
+  /** Solo lo que es la excepción: el aprobado no lleva insignia (un aviso en todas las filas deja de avisar). */
+  costo: EstadoCosto | null
 }) {
   return (
     <div className="flex flex-wrap gap-1">
       <Insignia tono={tono}>{etiqueta}</Insignia>
-      {c.porPagar > 0 && <Insignia tono="aviso">Por pagar {moneda(c.porPagar, monedaSc)}</Insignia>}
+      {costo && costo !== 'APROBADO' && (
+        <Insignia tono={ESTADO_COSTO[costo].tono} data-costo={costo}>
+          {ESTADO_COSTO[costo].etiqueta}
+        </Insignia>
+      )}
+      {/* Lo que espera a Gerencia no se dice «por pagar»: Tesorería no lo paga todavía (como en su pantalla y la ficha).
+          Ni «espera a Gerencia» con una cifra al lado: se leía como lo que Gerencia aprueba, que es otra. */}
+      {c.porPagar > 0 &&
+        (costo === 'POR_APROBAR' || costo === 'OBSERVADO' ? (
+          <Insignia tono="neutro" data-espera-gerencia={costo}>
+            Recibos sin pagar {moneda(c.porPagar, monedaSc)}
+          </Insignia>
+        ) : (
+          <Insignia tono="aviso">Por pagar {moneda(c.porPagar, monedaSc)}</Insignia>
+        ))}
       {c.recibos > 0 && c.porPagar === 0 && <Insignia tono="exito">Recibos pagados</Insignia>}
     </div>
   )
 }
 
-function Padron({ subcontratistas, gestiona, mezclado }: { subcontratistas: Subcontratista[]; gestiona: boolean; mezclado: boolean }) {
+function Padron({
+  subcontratistas,
+  traban,
+  gestiona,
+  mezclado,
+  buscado,
+  rutaFicha,
+}: {
+  subcontratistas: Subcontratista[]
+  traban: Record<string, { numero: string; motivo: string }[]>
+  gestiona: boolean
+  mezclado: boolean
+  buscado: string | null
+  rutaFicha: (id: string) => string
+}) {
   return (
     <Tarjeta className="overflow-hidden">
       <Tabla apilada>
@@ -481,7 +622,9 @@ function Padron({ subcontratistas, gestiona, mezclado }: { subcontratistas: Subc
           </tr>
         </TablaCabecera>
         <tbody>
-          {subcontratistas.length === 0 ? (
+          {subcontratistas.length === 0 && buscado ? (
+            <SinDatos titulo={`Nadie en el padrón con «${buscado}»`} descripcion="Revisa cómo está escrito, o busca por el RUC." />
+          ) : subcontratistas.length === 0 ? (
             <SinDatos
               titulo="El padrón está vacío"
               descripcion={gestiona ? 'Da de alta al primero con «Nuevo subcontratista»: su RUC, su nombre y su cuenta.' : 'Administración los da de alta, y Recursos Humanos a los de mano de obra.'}
@@ -491,7 +634,9 @@ function Padron({ subcontratistas, gestiona, mezclado }: { subcontratistas: Subc
               <TR key={s.id} data-subcontratista={s.ruc} className={s.activo ? '' : 'opacity-60'}>
                 <TD>
                   <p className="font-medium text-texto">
-                    {s.nombre}
+                    <Link href={rutaFicha(s.id)} className="-my-3 inline-block py-3 text-acento hover:underline" data-ficha-contratista>
+                      {s.nombre}
+                    </Link>
                     {mezclado && (
                       <Insignia tono="neutro" className="ml-2">
                         {nombreDeTipoSubcontrato(s.tipo)}
@@ -518,7 +663,7 @@ function Padron({ subcontratistas, gestiona, mezclado }: { subcontratistas: Subc
                   <TD className="md:text-right">
                     <AccionesDeFila>
                       <FormularioSubcontratista subcontratista={s} tipo={s.tipo} />
-                      {s.activo && <PasarDeOficina subcontratista={s} />}
+                      {s.activo && <PasarDeOficina subcontratista={s} traban={traban[s.id] ?? []} />}
                     </AccionesDeFila>
                   </TD>
                 )}

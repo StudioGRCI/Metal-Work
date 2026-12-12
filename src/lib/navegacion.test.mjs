@@ -94,16 +94,17 @@ test('lo que Gerencia consulta no es su trabajo; lo que ya tenía en su menú, s
   assert.deepEqual(grupos.filter((g) => !g.consulta).map((g) => g.titulo), ['Principal', 'Por aprobar'])
   // Las once rutas que su menú tenía en main, más «Por decidir» (plan 12.1), que no lleva
   // pendiente propio, las OT por aprobar (2026-11-26) y los trámites, cuya anulación aprueba
-  // (plan «El puesto de Tramitador», entrega 1): ni un pendiente ni una cifra de más.
+  // (plan «El puesto de Tramitador», entrega 1), y los subcontratos de mano de obra, cuyo costo
+  // aprueba (observaciones de Administración, entrega 6): ni un pendiente ni una cifra de más.
   assert.deepEqual([...rutasDeTrabajo(GERENCIA, false, 'GERENTE')].sort(), [
     '/', '/adquisiciones', '/avance/trabajos', '/codigos-internos', '/compras/aprobacion', '/costos/gastos-generales',
-    '/cotizaciones/pdf', '/ordenes', '/por-decidir', '/reportes-diarios', '/rrhh/tiempos-de-entrega', '/tesoreria/por-cobrar', '/tesoreria/por-pagar',
-    '/tramites',
+    '/cotizaciones/pdf', '/ordenes', '/por-decidir', '/reportes-diarios', '/rrhh/tiempos-de-entrega', '/subcontratos', '/tesoreria/por-cobrar',
+    '/tesoreria/por-pagar', '/tramites',
   ])
   // Las OT por aprobar son su trabajo (2026-11-26): /ordenes va en «Por aprobar» y cuenta.
   assert.ok(rutasDeTrabajo(GERENCIA, false, 'GERENTE').has('/ordenes'))
   assert.deepEqual(rutas(modulosDelInicio(GERENCIA, false, 'GERENTE')), [
-    '/', '/codigos-internos', '/por-decidir', '/cotizaciones/pdf', '/ordenes', '/compras/aprobacion', '/reportes-diarios', '/avance/trabajos',
+    '/', '/codigos-internos', '/por-decidir', '/cotizaciones/pdf', '/ordenes', '/compras/aprobacion', '/reportes-diarios', '/avance/trabajos', '/subcontratos',
     '/tramites', '/adquisiciones', '/costos/gastos-generales', '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/rrhh/tiempos-de-entrega',
   ])
   assert.deepEqual(pestanasDe(GERENCIA, false, 'GERENTE').map((p) => p.ruta), [

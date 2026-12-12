@@ -259,11 +259,12 @@ begin
     'Administración no anula el recibo de mano de obra', 'subcontratos.mano_obra');
   reset role;
 
-  -- Tesorería lo ve y lo paga, igual que los demás.
+  -- Mientras el costo espera a Gerencia (migración 20261214100000), Tesorería no
+  -- recibe el aviso de un recibo que todavía no puede pagar: le llega al aprobarse.
   perform test.afirmar((select count(*) from public.notificaciones
                          where usuario_id = current_setting('prueba.tesoreria')::uuid and ruta = '/tesoreria/recibos-por-honorarios'
-                           and creado_en >= now()) >= 1,
-    'a Tesorería le llega el aviso para pagar el recibo de mano de obra');
+                           and creado_en >= now()) = 0,
+    'a Tesorería no le llega el aviso del recibo mientras el costo espera a Gerencia');
 end $$;
 
 -- ============================================ 5. Tesorería paga; RR. HH. ve el pago pero no paga
@@ -280,6 +281,23 @@ begin
   perform pg_temp.como('tesoreria');
   set local role authenticated;
   perform pg_temp.subir(current_setting('prueba.voucher1'), 'image/jpeg');
+  -- Gerencia todavía no aprueba el costo (migración 20261214100000): no se paga.
+  perform test.debe_fallar(format('select public.registrar_pago_recibo_honorarios(%L, %L, current_date, null, %L, current_setting(''prueba.caja'')::uuid, null)',
+      current_setting('prueba.pago1'), current_setting('prueba.rec1'), current_setting('prueba.voucher1')),
+    'sin la aprobación de Gerencia, Tesorería no paga', 'Gerencia todavía no aprueba');
+  reset role;
+
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.subcontratos_decidir_costo(current_setting('prueba.sc_mo')::uuid, true, 3500, null);
+  reset role;
+  perform test.afirmar((select count(*) from public.notificaciones
+                         where usuario_id = current_setting('prueba.tesoreria')::uuid and ruta = '/tesoreria/recibos-por-honorarios'
+                           and creado_en >= now()) >= 1,
+    'aprobado el costo, a Tesorería le llega el aviso para pagar el recibo de mano de obra');
+
+  perform pg_temp.como('tesoreria');
+  set local role authenticated;
   v := public.registrar_pago_recibo_honorarios(current_setting('prueba.pago1')::uuid, current_setting('prueba.rec1')::uuid,
          (now() at time zone 'America/Lima')::date, '00123456', current_setting('prueba.voucher1'), current_setting('prueba.caja')::uuid, null);
   perform test.afirmar((select monto = 1840 from public.pagos_recibo_honorarios where id = v), 'Tesorería paga el neto del recibo de mano de obra');
@@ -480,14 +498,20 @@ begin
     'y Administración ya no lo reabre', 'subcontratos.mano_obra');
   reset role;
 
-  -- Y se puede devolver: lo pasa quien lo lleva ahora.
+  -- Y se puede devolver: lo pasa quien lo lleva ahora. Su subcontrato, que ya
+  -- pide la aprobación de Gerencia (migración 20261214100000), no sale de ella
+  -- pasándolo: se anula con su motivo, queda como evidencia en RR. HH., y el
+  -- subcontratista vuelve solo.
   perform pg_temp.como('recursos_humanos');
   set local role authenticated;
+  perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''OTRO'', ''Se pasó por error a RR. HH.'')', current_setting('prueba.sub_ot')),
+    'el subcontrato que espera a Gerencia no se lleva a Administración', 'pasa a Administración cerrado');
+  perform public.anular_subcontrato(current_setting('prueba.sc_ot')::uuid, 'Se registró en RR. HH. por error: lo lleva Administración');
   perform public.pasar_subcontratista_de_tipo(current_setting('prueba.sub_ot')::uuid, 'OTRO', 'Se pasó por error a RR. HH.');
   reset role;
   perform test.afirmar((select tipo = 'OTRO' from public.subcontratistas where id = current_setting('prueba.sub_ot')::uuid)
-    and (select tipo = 'OTRO' from public.subcontratos where id = current_setting('prueba.sc_ot')::uuid),
-    'RR. HH. lo devolvió a Administración, y su subcontrato con él');
+    and (select tipo = 'MANO_OBRA' and estado = 'ANULADO' from public.subcontratos where id = current_setting('prueba.sc_ot')::uuid),
+    'RR. HH. lo devolvió a Administración; su subcontrato anulado queda donde se anuló');
 end $$;
 
 rollback;

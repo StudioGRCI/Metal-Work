@@ -1,6 +1,7 @@
 // Gerencia General (GERENCIA). Desde el 28/11: Finanzas se parte en Contabilidad y Tesorería (PR 327), aprueba
 // la OC de cada área (PR 348), la OC por aprobar en PDF (PR 358), el término del código (PR 353), los informes
-// mensuales (PR 318 y 323) y el reporte diario con el plan del día siguiente (PR 346).
+// mensuales (PR 318 y 323) y el reporte diario con el plan del día siguiente (PR 346). Desde la entrega 6 de
+// Administración: aprueba el costo de cada subcontrato de mano de obra antes de que Tesorería pague.
 const puesto = {
   archivo: 'Manual-de-Gerencia-General',
   cuenta: 'gerencia',
@@ -23,6 +24,7 @@ const puesto = {
       'La aprobación de **cotizaciones, OT, compras y órdenes de servicio**, también la OC de cada área administrativa.',
       'El **visto de Gerencia** del reporte diario y la aprobación de los **trabajos sin orden**.',
       'El **cierre del costeo** de cada código interno, y la anulación de trámites que te piden.',
+      'La aprobación del **costo de cada subcontrato de mano de obra** que registra RR. HH., antes de que Tesorería pague sus recibos.',
     ],
     noTeToca: [
       'Registrar en las pantallas de consulta: ahí solo lees, cada área registra lo suyo.',
@@ -31,6 +33,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Costo de la mano de obra subcontratada**: cada subcontrato de mano de obra que RR. HH. registra espera tu aprobación antes de que Tesorería pague sus recibos. Lo apruebas o lo observas con su motivo desde «Por decidir»; si sus recibos pasan lo que aprobaste, vuelve a pedírtela.',
     '**Control de activos** (en Administración): los vehículos y equipos de la empresa con su SOAT y su seguro. Te avisa a los 30, 15 y 7 días de cada vencimiento y cuando vence, y con cada venta o traspaso; ves si Tesorería ya pagó, con su comprobante, y bajas el reporte en Excel o PDF.',
     'El grupo **Finanzas** de tu menú se partió en **Contabilidad** y **Tesorería**, cada uno con sus pantallas. Ningún permiso cambió.',
     'Apruebas también la **OC de cada área administrativa** (Administración, RR. HH. y Contabilidad): en Aprobación de compras dice «Directa de» y el área.',
@@ -74,6 +77,16 @@ const puesto = {
         'En **Reporte diario**, revisa cada reporte, con lo que se hará el día siguiente, y da el visto de Gerencia, u obsérvalo para que el supervisor lo corrija. Vale el primero que lo da: tú o Gerencia de Producción.',
         'Con el visto de Gerencia y el de RR. HH., las horas pasan a la planilla diaria.',
         'En **Trabajos sin orden**, aprueba lo que el taller hace sin OT.',
+      ],
+    },
+    {
+      titulo: 'Aprobar el costo de un subcontrato de mano de obra',
+      cuando: 'Cuando RR. HH. registra uno, corrige lo pactado o sus recibos pasan lo que aprobaste.',
+      pasos: [
+        'En **Por decidir**, toca el subcontrato: se abre su ficha con el contratista, el código, lo pactado y sus recibos.',
+        'Toca **Aprobar costo**, con una nota si quieres: le llega a RR. HH. con el aviso, y Tesorería ya puede pagar sus recibos.',
+        'Si algo no cuadra, toca **Observar** y escribe qué tiene que revisar RR. HH.: no se paga hasta que lo responda y lo apruebes.',
+        'Los que esperan están también en **Subcontratos**, en «Costo por aprobar» y «Costo observado».',
       ],
     },
   ],

@@ -10,7 +10,7 @@ import { SinDatos } from '@/components/ui/tabla'
 import { cajaDeLosPagos, cuentasParaPagar, type CajaDelPago } from '@/lib/datos/caja'
 import { recibosParaTesoreria, type ReciboParaPagar } from '@/lib/datos/subcontratos'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
-import { llevaElTipoSubcontrato, rutaDelSubcontratoParaQuien, tipoDeSubcontrato } from '@/lib/dominio/subcontratos'
+import { esperaDeGerencia, llevaElTipoSubcontrato, rutaDelSubcontratoParaQuien, tipoDeSubcontrato } from '@/lib/dominio/subcontratos'
 import { resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -50,7 +50,18 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
   const pagados = recibos
     .filter((r) => pagoDe(r))
     .sort((a, b) => (pagoDe(b)?.fecha_pago ?? '').localeCompare(pagoDe(a)?.fecha_pago ?? '') || b.creado_en.localeCompare(a.creado_en))
-  const resumen = resumenPorMoneda(porPagar.map((r) => ({ moneda: r.moneda, monto: r.monto_neto })), ['recibo', 'recibos'])
+  // El de mano de obra que espera a Gerencia sale en la lista, pero no se cuenta como por pagar: el globo del menú tampoco.
+  const enEspera = porPagar.filter((r) => esperaDeGerencia(r.subcontrato)).length
+  const resumen = resumenPorMoneda(
+    porPagar.filter((r) => !esperaDeGerencia(r.subcontrato)).map((r) => ({ moneda: r.moneda, monto: r.monto_neto })),
+    ['recibo', 'recibos'],
+  )
+  const descripcion = [
+    resumen ? `Por pagar: ${resumen}, por su neto.` : null,
+    enEspera > 0 ? (enEspera === 1 ? 'Uno espera la aprobación de Gerencia.' : `${enEspera} esperan la aprobación de Gerencia.`) : null,
+  ]
+    .filter(Boolean)
+    .join(' ')
   const lista = ver === 'pagados' ? pagados : porPagar
   const hoy = hoyLima()
 
@@ -60,7 +71,7 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
         titulo="Recibos por honorarios"
         // Una línea, como en las otras bandejas de Tesorería: el recuadro amarillo
         // que había aquí repetía la cuenta de la pestaña y se leía como alarma.
-        descripcion={resumen && <span data-total-por-pagar>Por pagar: {resumen}, por su neto.</span>}
+        descripcion={descripcion && <span data-total-por-pagar>{descripcion}</span>}
         ayuda={
           paga
             ? 'Los recibos de los subcontratos que suben Administración y, los de mano de obra, Recursos Humanos. Paga el neto —el bruto menos la retención, si la lleva— a la cuenta del subcontratista y adjunta el voucher: quien subió el recibo lo ve en el subcontrato.'
@@ -74,7 +85,10 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
         clave="ver"
         etiqueta="Qué ver"
         opciones={[
-          { valor: null, etiqueta: `Por pagar (${porPagar.length})` },
+          {
+            valor: null,
+            etiqueta: `Por pagar (${porPagar.length - enEspera})${enEspera > 0 ? ` · ${enEspera} en espera` : ''}`,
+          },
           { valor: 'pagados', etiqueta: `Pagados (${pagados.length})` },
         ]}
         params={params}
@@ -121,6 +135,8 @@ function Fila({
   const pago = r.pagos.find((p) => !p.anulado_en) ?? null
   const sub = r.subcontratista
   const sc = r.subcontrato
+  // El de mano de obra se paga cuando Gerencia aprobó su costo (migración 20261214100000); la base lo exige igual.
+  const espera = esperaDeGerencia(r.subcontrato)
   return (
     <li className="space-y-2 px-4 py-3" data-recibo={r.numero}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -181,7 +197,15 @@ function Fila({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        {pago ? <Insignia tono="exito">Pagado el {fecha(pago.fecha_pago)}</Insignia> : <Insignia tono="aviso">Por pagar</Insignia>}
+        {pago ? (
+          <Insignia tono="exito">Pagado el {fecha(pago.fecha_pago)}</Insignia>
+        ) : espera ? (
+          <Insignia tono={espera === 'OBSERVADO' ? 'peligro' : 'neutro'} data-espera-gerencia={espera}>
+            {espera === 'OBSERVADO' ? 'Gerencia observó el costo' : 'Espera la aprobación de Gerencia'}
+          </Insignia>
+        ) : (
+          <Insignia tono="aviso">Por pagar</Insignia>
+        )}
         <EnlaceArchivo enlace={r.enlace} texto="Recibo" />
         {pago && (
           <>
@@ -194,7 +218,14 @@ function Fila({
             )}
           </>
         )}
-        {paga && !pago && (
+        {paga && !pago && espera && (
+          <span className="basis-full text-texto-suave sm:basis-auto">
+            {espera === 'OBSERVADO'
+              ? 'Se paga cuando RR. HH. responda y Gerencia apruebe el costo del subcontrato.'
+              : 'Se paga cuando Gerencia apruebe el costo del subcontrato: te llega el aviso.'}
+          </span>
+        )}
+        {paga && !pago && !espera && (
           <PagarRecibo
             hoy={hoy}
             cuentas={cuentasCaja}
