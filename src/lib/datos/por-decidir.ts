@@ -21,7 +21,7 @@ import { createClient } from '@/lib/supabase/server'
  * con su sesión, así que el RLS y las funciones de la base dejan fuera lo que
  * no es suyo. Un grupo que no se pudo leer lo dice: nunca sale como vacío.
  */
-export type ClaveGrupo = 'cotizaciones' | 'compras' | 'pagos' | 'reportes' | 'trabajos' | 'cierres' | 'tramites' | 'subcontratos'
+export type ClaveGrupo = 'cotizaciones' | 'compras' | 'pagos' | 'reportes' | 'trabajos' | 'cierres' | 'tramites' | 'subcontratos' | 'rxh'
 
 export type FilaPorDecidir = {
   id: string
@@ -374,6 +374,35 @@ async function costosDeSubcontratos(): Promise<Leido> {
   }
 }
 
+/** Los recibos por honorarios del personal que cargó RR. HH. y esperan a Gerencia (pedido 14, migración 20261214200000). */
+async function recibosDelPersonal(): Promise<Leido> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('rxh_personal')
+    .select('id, numero, nombre, monto_bruto, monto_fijo, creado_en')
+    .eq('estado', 'POR_APROBAR')
+    .is('anulado_en', null)
+    .order('creado_en')
+    .limit(300)
+  if (error) throw new Error(`No se pudieron leer los recibos por honorarios del personal: ${error.message}`)
+  return {
+    nota: siLlegoAlTope(data?.length ?? 0, 300),
+    filas: (data ?? []).map((r) => {
+      const aparta = Number(r.monto_bruto) !== Number(r.monto_fijo)
+      return {
+        id: r.id,
+        que: `Recibo por honorarios ${r.numero}`,
+        detalle: [r.nombre, moneda(Number(r.monto_bruto)), aparta ? `fijo ${moneda(Number(r.monto_fijo))}` : null]
+          .filter(Boolean)
+          .join('\u00a0· '),
+        quien: 'Recursos Humanos',
+        desde: r.creado_en,
+        ruta: `/rrhh/recibos-por-honorarios?ver=por-aprobar#rxh-${r.id}`,
+      }
+    }),
+  }
+}
+
 type DefGrupo = {
   clave: ClaveGrupo
   titulo: string
@@ -472,6 +501,17 @@ const GRUPOS: DefGrupo[] = [
     // El administrador entra por `es_admin()`: la aprobación es de Gerencia.
     resuelve: (p) => p.rol.codigo !== 'ADMIN' && puede(p, 'subcontratos.aprobar_costo'),
     leer: costosDeSubcontratos,
+  },
+  {
+    clave: 'rxh',
+    corto: 'Recibos del personal',
+    titulo: 'Recibos por honorarios del personal por aprobar',
+    pantalla: { titulo: 'Recibos por honorarios', ruta: '/rrhh/recibos-por-honorarios?ver=por-aprobar' },
+    accion: 'Aprobar u observar',
+    cuenta: { uno: 'por aprobar', varios: 'por aprobar' },
+    // El administrador entra por `es_admin()`: la aprobación es de Gerencia.
+    resuelve: (p) => p.rol.codigo !== 'ADMIN' && puede(p, 'rrhh.aprobar_rxh'),
+    leer: recibosDelPersonal,
   },
 ]
 

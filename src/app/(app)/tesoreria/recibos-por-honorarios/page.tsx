@@ -8,6 +8,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { SinDatos } from '@/components/ui/tabla'
 import { cajaDeLosPagos, cuentasParaPagar, type CajaDelPago } from '@/lib/datos/caja'
+import { cuentasParaLosRxh, recibosRxh, rxhPorPagar, type ReciboRxh } from '@/lib/datos/rxh-personal'
 import { recibosParaTesoreria, type ReciboParaPagar } from '@/lib/datos/subcontratos'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
 import { esperaDeGerencia, llevaElTipoSubcontrato, rutaDelSubcontratoParaQuien, tipoDeSubcontrato } from '@/lib/dominio/subcontratos'
@@ -17,6 +18,7 @@ import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { EnlaceArchivo } from '../../subcontratos/enlace-archivo'
 import { AnularPago, PagarRecibo } from './controles'
+import { RecibosDelPersonal } from './personal'
 
 export const metadata = { title: 'Recibos por honorarios' }
 
@@ -25,21 +27,35 @@ export const metadata = { title: 'Recibos por honorarios' }
  * contra sus subcontratos. Tesorería paga el neto a la cuenta del
  * subcontratista y adjunta el voucher; Gerencia y Contabilidad lo consultan.
  */
-export default async function PaginaRecibosPorHonorarios({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
-  const perfil = await exigirPermiso(['subcontratos.pagar', 'subcontratos.ver', 'subcontratos.gestionar'])
-  // Paga quien lleva la caja: el pago sale de una de sus cuentas (la base pide los dos permisos).
-  const paga = puede(perfil, 'subcontratos.pagar') && puede(perfil, 'tesoreria.caja')
+export default async function PaginaRecibosPorHonorarios({ searchParams }: { searchParams: Promise<{ ver?: string; de?: string }> }) {
+  // Los del personal de la casa (pedido 14) los paga Tesorería con `tesoreria.registrar_pagos`, el permiso de su política.
+  const perfil = await exigirPermiso(['subcontratos.pagar', 'subcontratos.ver', 'subcontratos.gestionar', 'tesoreria.registrar_pagos'])
+  const veSubcontratos = puede(perfil, ['subcontratos.pagar', 'subcontratos.ver', 'subcontratos.gestionar'])
+  // Sin el atajo del administrador: la cuenta de la persona y el voucher solo se le abren a Tesorería.
+  const vePersonal = Boolean(perfil?.permisos.includes('tesoreria.registrar_pagos'))
   const params = await searchParams
   const ver = params.ver === 'pagados' ? 'pagados' : 'por-pagar'
+  const dePersonal = vePersonal && (params.de === 'personal' || !veSubcontratos)
+  // Paga quien lleva la caja: el pago sale de una de sus cuentas (la base pide los dos permisos).
+  const paga = dePersonal
+    ? vePersonal && Boolean(perfil?.permisos.includes('tesoreria.caja'))
+    : puede(perfil, 'subcontratos.pagar') && puede(perfil, 'tesoreria.caja')
 
-  const [recibos, cuentasCaja] = await Promise.all([
-    recibosParaTesoreria(),
+  const [recibos, cuentasCaja, delPersonal, cuentasDelPersonal, personalPorPagar] = await Promise.all([
+    dePersonal ? Promise.resolve([] as ReciboParaPagar[]) : recibosParaTesoreria(),
     // La cuenta de la que sale cada pago: la caja diaria se mueve sola (20261019100000).
     paga ? cuentasParaPagar() : Promise.resolve([]),
+    dePersonal ? recibosRxh() : Promise.resolve([] as ReciboRxh[]),
+    // Sin respuesta queda `undefined`, y la fila dice que no se pudo leer, no que no tiene cuenta.
+    dePersonal ? cuentasParaLosRxh() : Promise.resolve(undefined),
+    // Lo que espera en la otra pastilla, para que no pase de largo.
+    vePersonal && veSubcontratos && !dePersonal ? rxhPorPagar() : Promise.resolve(0),
   ])
   // Para quien lleva la caja, de qué cuenta salió cada pago.
   const cajas = puede(perfil, 'tesoreria.caja')
-    ? await cajaDeLosPagos('PAGO_RECIBO_HONORARIOS', recibos.flatMap((r) => r.pagos.map((p) => p.id)))
+    ? dePersonal
+      ? await cajaDeLosPagos('PAGO_RXH_PERSONAL', delPersonal.flatMap((r) => r.pagos.map((p) => p.id)))
+      : await cajaDeLosPagos('PAGO_RECIBO_HONORARIOS', recibos.flatMap((r) => r.pagos.map((p) => p.id)))
     : undefined
   const pagoDe = (r: ReciboParaPagar) => r.pagos.find((p) => !p.anulado_en) ?? null
   // Los por pagar, del más viejo, el más atrasado, al más nuevo.
@@ -56,12 +72,17 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
     porPagar.filter((r) => !esperaDeGerencia(r.subcontrato)).map((r) => ({ moneda: r.moneda, monto: r.monto_neto })),
     ['recibo', 'recibos'],
   )
-  const descripcion = [
-    resumen ? `Por pagar: ${resumen}, por su neto.` : null,
-    enEspera > 0 ? (enEspera === 1 ? 'Uno espera la aprobación de Gerencia.' : `${enEspera} esperan la aprobación de Gerencia.`) : null,
-  ]
-    .filter(Boolean)
-    .join(' ')
+  const netoDelPersonal = delPersonal.filter((r) => !r.anulado_en && r.estado === 'APROBADO' && !r.pago).reduce((t, r) => t + r.monto_neto, 0)
+  const descripcion = dePersonal
+    ? netoDelPersonal > 0
+      ? `Por pagar: ${moneda(netoDelPersonal)}, por su neto.`
+      : ''
+    : [
+        resumen ? `Por pagar: ${resumen}, por su neto.` : null,
+        enEspera > 0 ? (enEspera === 1 ? 'Uno espera la aprobación de Gerencia.' : `${enEspera} esperan la aprobación de Gerencia.`) : null,
+      ]
+        .filter(Boolean)
+        .join(' ')
   const lista = ver === 'pagados' ? pagados : porPagar
   const hoy = hoyLima()
 
@@ -74,12 +95,48 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
         descripcion={descripcion && <span data-total-por-pagar>{descripcion}</span>}
         ayuda={
           paga
-            ? 'Los recibos de los subcontratos que suben Administración y, los de mano de obra, Recursos Humanos. Paga el neto —el bruto menos la retención, si la lleva— a la cuenta del subcontratista y adjunta el voucher: quien subió el recibo lo ve en el subcontrato.'
+            ? 'Los recibos de los subcontratos que suben Administración y, los de mano de obra, Recursos Humanos; y en «Personal de la casa», los de quienes cobran con recibo por honorarios, que carga RR. HH. y aprueba Gerencia. Paga el neto —el bruto menos la retención, si la lleva— a la cuenta y adjunta el voucher: quien subió el recibo lo ve.'
             : 'Los recibos de los subcontratos, con su retención y lo que Tesorería pagó.'
         }
         migas={[{ titulo: 'Tesorería' }, { titulo: 'Recibos por honorarios' }]}
       />
 
+      {veSubcontratos && vePersonal && (
+        <PastillaFiltro
+          ruta="/tesoreria/recibos-por-honorarios"
+          clave="de"
+          etiqueta="De quién"
+          opciones={[
+            { valor: null, etiqueta: 'Subcontratos' },
+            {
+              valor: 'personal',
+              etiqueta:
+                personalPorPagar === null
+                  ? 'Personal de la casa (no se pudo contar)'
+                  : personalPorPagar
+                    ? `Personal de la casa (${personalPorPagar} por pagar)`
+                    : 'Personal de la casa',
+            },
+          ]}
+          params={{ de: params.de }}
+          activo={dePersonal ? 'personal' : null}
+          className="mb-3"
+        />
+      )}
+
+      {dePersonal ? (
+        <RecibosDelPersonal
+          recibos={delPersonal}
+          ver={ver}
+          params={params}
+          paga={paga}
+          hoy={hoy}
+          cuentasCaja={cuentasCaja}
+          cuentasDelPersonal={cuentasDelPersonal}
+          cajas={cajas}
+        />
+      ) : (
+        <>
       <PastillaFiltro
         ruta="/tesoreria/recibos-por-honorarios"
         clave="ver"
@@ -115,6 +172,8 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
           </ul>
         )}
       </Tarjeta>
+        </>
+      )}
     </AvisoDeLaCaja>
   )
 }
