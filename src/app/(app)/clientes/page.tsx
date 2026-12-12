@@ -33,12 +33,21 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
   const busqueda = typeof params.q === 'string' && palabrasDeBusqueda(params.q).length > 0 ? params.q : undefined
   const incluirInactivos = params.estado === 'inactivas'
   // La clasificación y el histórico de cada cliente (pedidos 37 y 38 de
-  // Administración), que calcula la base. Sin ellos la lista sigue y lo dice.
-  const pedida = esClasificacion(params.clase) ? params.clase : null
-  const pidiendoRegla = reglaDeClasificacion().catch((e: unknown) => {
-    console.error('Clientes: no se pudo leer la regla de la clasificación.', e)
-    return null
-  })
+  // Administración), que calcula la base con las OT. Los ve quien ve OT, como
+  // la ficha (20261126452000): a Supervisión general, que ve los clientes y no
+  // las OT, la base se las daría en cero y aquí no se le muestran.
+  const veHistorial = puede(perfil, ['ordenes.ver', 'cotizaciones.ver_pdf_comercial'])
+  // Sin el permiso de las cotizaciones, «potencial» no se distingue: la base cuenta solo las que el puesto ve.
+  const veTodasLasCotizaciones = puede(perfil, 'cotizaciones.ver_pdf_comercial')
+  const clases = veTodasLasCotizaciones ? CLASIFICACIONES : CLASIFICACIONES.filter((c) => c !== 'POTENCIAL')
+  const pedida = veHistorial && esClasificacion(params.clase) && clases.includes(params.clase) ? params.clase : null
+  // Sin el histórico o sin la regla, la lista sigue y lo dice.
+  const pidiendoRegla = veHistorial
+    ? reglaDeClasificacion().catch((e: unknown) => {
+        console.error('Clientes: no se pudo leer la regla de la clasificación.', e)
+        return null
+      })
+    : Promise.resolve(null)
   const sinHistorial = (e: unknown) => {
     console.error('Clientes: no se pudo leer el histórico.', e)
     return null
@@ -63,14 +72,12 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
   } else {
     // Sin clase, el histórico solo de los 25 de la página.
     lista = await listarClientes({ busqueda, pagina: paginaPedida(params.pagina), incluirInactivos })
-    historial = await historialDeClientes({ clientes: lista.clientes.map((c) => c.id) }).catch(sinHistorial)
+    historial = veHistorial ? await historialDeClientes({ clientes: lista.clientes.map((c) => c.id) }).catch(sinHistorial) : null
   }
   const regla = await pidiendoRegla
   // Si el histórico no se leyó, la lista sale entera: el encabezado no dice una clase que no filtró.
   const clase = historial ? pedida : null
   const { clientes, total, pagina, paginas } = lista
-  // Quien no ve todas las cotizaciones las ve contadas solo en parte (la base cuenta las que su puesto ve).
-  const veTodasLasCotizaciones = perfil.rol.codigo === 'ADMIN' || puede(perfil, 'cotizaciones.ver_pdf_comercial')
   // Un enlace con la búsqueda y el estado puestos, y la clasificación elegida.
   const conClase = (c: string | null) => {
     const q = new URLSearchParams()
@@ -115,9 +122,9 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
         descripcion={
           // «1 cliente potencial», «3 clientes frecuentes con «ruta»».
           [
-            total === 0 && !clase ? (busqueda ? 'Ningún cliente' : null) : total === 1 ? '1 cliente' : `${total} clientes`,
+            total === 0 && !clase ? 'Ningún cliente' : total === 1 ? '1 cliente' : `${total} clientes`,
             clase ? (total === 1 ? CLASIFICACION_CLIENTE[clase].etiqueta : CLASIFICACION_CLIENTE[clase].plural).toLowerCase() : null,
-            busqueda ? `con «${busqueda}»` : !clase ? (total === 1 ? 'registrado' : 'registrados') : null,
+            busqueda ? `con «${busqueda}»` : !clase ? (total > 1 ? 'registrados' : 'registrado') : null,
           ].filter(Boolean).join(' ')
         }
         acciones={
@@ -155,12 +162,12 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
               etiqueta="Clasificación"
               opciones={[
                 { etiqueta: 'Todas', href: conClase(null), activa: !clase },
-                ...CLASIFICACIONES.map((c) => ({ etiqueta: CLASIFICACION_CLIENTE[c].plural, href: conClase(c), activa: clase === c })),
+                ...clases.map((c) => ({ etiqueta: CLASIFICACION_CLIENTE[c].plural, href: conClase(c), activa: clase === c })),
               ]}
             />
           )}
         </div>
-        {!historial && (
+        {veHistorial && !historial && (
           <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-historial-sin-leer>
             No se pudo leer el histórico de los clientes: la lista sale sin su clasificación ni su última compra. Vuelve a cargar la
             pantalla en un momento.
@@ -178,7 +185,7 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                     chica, que es donde el dedo ya está mirando. */}
                 <TH className="hidden sm:table-cell">Contacto</TH>
                 {/* La clasificación y la última compra desde 768 px; antes, bajo el nombre. */}
-                <TH className="hidden md:table-cell">Clasificación</TH>
+                {veHistorial && <TH className="hidden md:table-cell">Clasificación</TH>}
                 {/* Entre 640 y 1279 px no caben siete columnas (a 1024 la tabla se salía
                     98 px): ubicación, unidades y órdenes bajan a la celda del nombre. */}
                 <TH className="hidden xl:table-cell">Ubicación</TH>
@@ -191,7 +198,7 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
             <tbody>
               {clientes.length === 0 ? (
                 <SinDatos
-                  colSpan={puede(perfil, 'clientes.editar') ? 8 : 7}
+                  colSpan={(puede(perfil, 'clientes.editar') ? 8 : 7) - (veHistorial ? 0 : 1)}
                   titulo={busqueda || clase ? 'Ningún cliente coincide' : 'Aún no hay clientes'}
                   descripcion={
                     busqueda
@@ -281,10 +288,12 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                           </p>
                         )}
                       </TD>
-                      <TD className="hidden md:table-cell" data-clasificacion={h?.clasificacion ?? ''}>
-                        {def ? <Insignia tono={def.tono}>{def.etiqueta}</Insignia> : <span className="text-texto-suave">—</span>}
-                        {ultima && <p className="mt-1 text-xs text-texto-suave">{ultima}</p>}
-                      </TD>
+                      {veHistorial && (
+                        <TD className="hidden md:table-cell" data-clasificacion={h?.clasificacion ?? ''}>
+                          {def ? <Insignia tono={def.tono}>{def.etiqueta}</Insignia> : <span className="text-texto-suave">—</span>}
+                          {ultima && <p className="mt-1 text-xs text-texto-suave">{ultima}</p>}
+                        </TD>
+                      )}
                       <TD className="hidden text-texto-suave xl:table-cell">{ubicacion || '—'}</TD>
                       <TD className="tabular hidden text-right xl:table-cell">{unidades}</TD>
                       <TD className="tabular hidden text-right xl:table-cell">{ordenes}</TD>
@@ -311,7 +320,8 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
         params={params}
       />
 
-      {/* Lo que se consulta, al final: el reporte y la regla. 20 px entre bloques. */}
+      {/* Lo que se consulta, al final: el reporte y la regla, para quien ve el histórico. 20 px entre bloques. */}
+      {veHistorial && (
       <div className="mt-5 space-y-5">
         <ReportePorPeriodo
           ruta="/clientes/reporte"
@@ -327,15 +337,22 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
           ].filter(Boolean).join(' · ') || null}
           que="el histórico de cada cliente —unidades (OT) en fabricación, entregadas y compradas en el periodo, primer vínculo, última compra y clasificación—"
         />
-        {regla && (
+        {regla ? (
           <ReglaDeClasificacion
             umbral={regla.umbral}
             meses={regla.meses}
             puedeCambiar={puede(perfil, 'clientes.clasificacion')}
             veTodasLasCotizaciones={veTodasLasCotizaciones}
           />
+        ) : (
+          // Sin la regla se iba, callada, la tarjeta y con ella «Cambiar la regla».
+          <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-regla-sin-leer>
+            No se pudo leer la regla de la clasificación: la lista la sigue usando, pero aquí no se puede ver ni cambiar. Vuelve a cargar la
+            pantalla en un momento.
+          </p>
         )}
       </div>
+      )}
     </>
   )
 }

@@ -10,7 +10,7 @@ import { palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { CLASIFICACIONES, CLASIFICACION_CLIENTE, esClasificacion, textoDeLaRegla } from '@/lib/dominio/clasificacion-cliente'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { fecha, fechaHora, hoyLima, puesto } from '@/lib/format'
-import { exigirPermiso } from '@/lib/sesion'
+import { exigirPermiso, puede } from '@/lib/sesion'
 
 /**
  * El histórico de los clientes en Excel o PDF, con el logo (pedidos 37 y 38 de
@@ -21,12 +21,19 @@ import { exigirPermiso } from '@/lib/sesion'
  * (por la fecha de la OT); lo demás es el histórico entero hasta hoy. Sin
  * montos: lo baja quien ve los clientes.
  */
+/** Hasta cuántas filas lleva el PDF: 1000 tardaban más de un minuto en armarse (300, unos 11 s). */
+const TOPE_PDF = 500
+
 export async function GET(request: NextRequest) {
   const perfil = await exigirPermiso('clientes.ver')
   const p = request.nextUrl.searchParams
   const formato = p.get('formato')
   if (formato !== 'excel' && formato !== 'pdf') {
     return NextResponse.json({ error: 'Elige si el reporte sale en Excel o en PDF.' }, { status: 400 })
+  }
+  // El histórico se arma con las OT: lo baja quien las ve, como la ficha (20261126452000).
+  if (!puede(perfil, ['ordenes.ver', 'cotizaciones.ver_pdf_comercial'])) {
+    return NextResponse.json({ error: 'El histórico de los clientes se arma con sus órdenes de trabajo: lo baja quien ve las OT.' }, { status: 403 })
   }
   const rango = rangoDelPeriodo(p.get('periodo'), p.get('fecha'), hoyLima())
   const q = p.get('q')
@@ -121,13 +128,16 @@ export async function GET(request: NextRequest) {
     })
   }
 
+  // El PDF crece mucho más rápido que sus filas: lleva los primeros TOPE_PDF (los que más
+  // compraron en el periodo), y para más está el Excel.
+  const filasDelPdf = filas.slice(0, TOPE_PDF)
   const buffer = await renderToBuffer(
     <DocumentoReporte
       logo={await logo}
       r={{
         titulo: 'REPORTE HISTÓRICO DE CLIENTES',
         periodo: rango.etiqueta,
-        detalle,
+        detalle: filas.length > TOPE_PDF ? [...detalle, `este PDF lleva los ${TOPE_PDF} primeros de ${filas.length}: el Excel los lleva todos`] : detalle,
         apaisado: true,
         vacio,
         columnas: [
@@ -140,7 +150,7 @@ export async function GET(request: NextRequest) {
           { titulo: 'Primer vínculo', ancho: 62 },
           { titulo: 'Última compra', ancho: 62 },
         ],
-        filas: filas.map(({ c, h }) => ({
+        filas: filasDelPdf.map(({ c, h }) => ({
           celdas: [
             c.razon_social,
             CLASIFICACION_CLIENTE[h.clasificacion].etiqueta,

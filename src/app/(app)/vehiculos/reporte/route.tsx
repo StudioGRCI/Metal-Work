@@ -19,6 +19,8 @@ import { exigirPermiso } from '@/lib/sesion'
  * los primeros» sale de verdad si se llega.
  */
 const TOPE = 5000
+/** Hasta cuántas filas lleva el PDF: 1000 tardaban más de un minuto en armarse (300, unos 11 s). */
+const TOPE_PDF = 500
 
 /**
  * El ingreso y salida de vehículos por año, mes, semana (lunes a domingo) o
@@ -77,11 +79,14 @@ export async function GET(request: NextRequest) {
 
   const detalle = [
     'Por la fecha de ingreso',
-    vista === 'en_planta' ? 'solo los que siguen en planta' : 'los que siguen en planta y los que ya salieron',
+    // Con «En planta» el archivo no es todo lo que está adentro: solo lo que entró en el periodo.
+    vista === 'en_planta'
+      ? `solo los que siguen en planta y entraron en el periodo (${rango.etiqueta.toLowerCase()}); para todos, elige un periodo más largo`
+      : 'los que siguen en planta y los que ya salieron',
     ...(filtros.motivo ? [`motivo ${MOTIVO_VEHICULO[filtros.motivo]?.etiqueta.toLowerCase() ?? filtros.motivo}`] : []),
     ...(filtros.salida ? [SALIDAS_VEHICULO.find((s) => s.valor === filtros.salida)?.etiqueta.toLowerCase() ?? ''] : []),
     ...(filtros.q ? [`búsqueda «${filtros.q}»`] : []),
-    ...(leidos.length >= TOPE ? [`solo los primeros ${TOPE} ingresos del periodo: elige uno más corto para verlos todos`] : []),
+    ...(leidos.length >= TOPE ? [`solo los ${TOPE} ingresos más recientes del periodo: elige uno más corto para verlos todos`] : []),
   ]
   const porMotivo = Object.entries(MOTIVO_VEHICULO)
     .map(([valor, m]) => [m.etiqueta, registros.filter((r) => r.motivo === valor).length] as const)
@@ -150,13 +155,16 @@ export async function GET(request: NextRequest) {
     })
   }
 
+  // El PDF crece mucho más rápido que sus filas (1500 tardaban casi tres minutos): lleva
+  // los más recientes hasta TOPE_PDF, y para más está el Excel.
+  const filasDelPdf = filas.slice(-TOPE_PDF)
   const buffer = await renderToBuffer(
     <DocumentoReporte
       logo={await logo}
       r={{
         titulo: 'REPORTE DE INGRESO Y SALIDA DE VEHÍCULOS',
         periodo: rango.etiqueta,
-        detalle,
+        detalle: filas.length > TOPE_PDF ? [...detalle, `este PDF lleva los ${TOPE_PDF} más recientes de ${filas.length}: el Excel los lleva todos`] : detalle,
         apaisado: true,
         detalleALoAncho: true,
         vacio,
@@ -169,7 +177,7 @@ export async function GET(request: NextRequest) {
           { titulo: 'Días', ancho: 34, derecha: true },
           { titulo: 'Fotos', peso: 0.7 },
         ],
-        filas: filas.map((f) => ({
+        filas: filasDelPdf.map((f) => ({
           celdas: [
             fechaHora(f.ingreso),
             f.vehiculo,

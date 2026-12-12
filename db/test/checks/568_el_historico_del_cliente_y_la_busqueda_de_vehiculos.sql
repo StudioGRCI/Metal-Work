@@ -63,9 +63,11 @@ select g.id, g.numero, g.cliente, :'carroceria_id', g.estado::public.estado_coti
     (gen_random_uuid(), 'QA-568-3', :'c_pot'::uuid, 'ANULADA', interval '900 days', 'QA anulada')
   ) as g(id, numero, cliente, estado, hace, motivo);
 -- Un vehículo de la unidad del frecuente y uno de cochera, sin unidad.
-insert into public.registro_vehiculos (id, placa, unidad, empresa, motivo, ingreso_por, ingreso_en, unidad_id) values
-  (:'veh_id', 'QAF-568', 'VOLVO FMX', 'ESCRITO AL ENTRAR', 'FABRICACION', :'req_id', now() - interval '2 days', :'u_frec'),
-  (:'veh_libre', 'QAC-568', 'Tracto', 'TERCERO DE COCHERA', 'COCHERA', :'req_id', now() - interval '1 day', null);
+-- El del frecuente entra con su OT en proceso: Supervisión general no ve su número.
+insert into public.registro_vehiculos (id, placa, unidad, empresa, motivo, ingreso_por, ingreso_en, unidad_id, orden_id) values
+  (:'veh_id', 'QAF-568', 'VOLVO FMX', 'ESCRITO AL ENTRAR', 'FABRICACION', :'req_id', now() - interval '2 days', :'u_frec',
+   (select id from public.ordenes_trabajo where numero = '95681-2099')),
+  (:'veh_libre', 'QAC-568', 'Tracto', 'TERCERO DE COCHERA', 'COCHERA', :'req_id', now() - interval '1 day', null, null);
 set local session_replication_role = origin;
 
 select set_config('prueba.frec', :'c_frec', true);
@@ -114,7 +116,7 @@ select test.debe_fallar(format('select * from public.vehiculos_de_quien(array[%L
 -- 2. Requerimientos ve el cliente de cada vehículo y no el histórico -------------------------------
 select test.como_usuario(:'req_id');
 select test.afirmar(
-  (select row(cliente, tipo_documento, documento, tipo_vehiculo) = row('QA FRECUENTE 568 S.A.C.', 'RUC', '20990000568', 'VOLQUETE')
+  (select row(cliente, tipo_documento, documento, tipo_vehiculo, orden_numero) = row('QA FRECUENTE 568 S.A.C.', 'RUC', '20990000568', 'VOLQUETE', '95681-2099')
      from public.vehiculos_de_quien(array[current_setting('prueba.veh')::uuid])),
   'Requerimientos lee el cliente, su RUC y el tipo de la unidad del vehículo');
 select test.afirmar(
@@ -125,7 +127,7 @@ select test.debe_fallar($$select * from public.clientes_historial()$$,
 select test.debe_fallar($$select * from public.vehiculos_de_quien(array(select gen_random_uuid() from generate_series(1, 2001)))$$,
   'no más de 2000 ingresos a la vez', 'demasiados');
 
--- 2b. Supervisión general ve los clientes y ninguna cotización: el histórico no se las cuenta --------
+-- 2b. Supervisión general ve los clientes, y ni sus OT ni sus cotizaciones: el histórico no se las cuenta
 select test.como_usuario(:'sup_id');
 select test.afirmar(
   (select count(*) = 0 from public.cotizaciones_pdf where cliente_id = current_setting('prueba.pot')::uuid),
@@ -135,8 +137,16 @@ select test.afirmar(
      from public.clientes_historial() where cliente_id = current_setting('prueba.pot')::uuid),
   'y el histórico tampoco se las cuenta: ni cuántas, ni desde cuándo, ni que es potencial');
 select test.afirmar(
-  (select row(unidades_total, cotizaciones) = row(3, 0) from public.clientes_historial() where cliente_id = current_setting('prueba.frec')::uuid),
-  'las unidades del frecuente sí, sin su cotización');
+  (select count(*) = 0 from public.ordenes_trabajo where cliente_id = current_setting('prueba.frec')::uuid),
+  'Supervisión general no lee las OT del frecuente en la tabla');
+select test.afirmar(
+  (select row(unidades_en_fabricacion, unidades_entregadas, unidades_total, cotizaciones, ultima_compra, clasificacion)
+     is not distinct from row(0, 0, 0, 0, null::date, 'SIN_MOVIMIENTO')
+     from public.clientes_historial() where cliente_id = current_setting('prueba.frec')::uuid),
+  'y el histórico tampoco le cuenta sus OT: ni cuántas, ni en qué van, ni la última compra (decisión de la 20261126452000)');
+select test.afirmar(
+  (select cliente is not null and orden_numero is null from public.vehiculos_de_quien(array[current_setting('prueba.veh')::uuid])),
+  'del vehículo ve el cliente, que es su trabajo, y no el número de la OT');
 
 -- 3. Administración y Gerencia cambian la regla, y la clasificación la sigue -----------------------
 select test.como_usuario(:'adm_id');

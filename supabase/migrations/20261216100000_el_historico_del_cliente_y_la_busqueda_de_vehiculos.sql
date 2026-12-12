@@ -23,12 +23,16 @@
 -- vehículos registrados del cliente. Los dos números de la regla (3 y 12) los
 -- cambian Gerencia y Administración (`clientes.clasificacion`).
 --
--- El histórico solo da cuentas y fechas, sin montos: lo lee quien ya ve los
--- clientes (`clientes.ver`), aunque no vea cada OT de ese cliente. Las
--- cotizaciones, en cambio, se cuentan solo las que la política de
--- `cotizaciones_pdf` le deja ver a quien pregunta: Diseño, el Jefe de Taller o
--- Supervisión general tienen `clientes.ver` y ninguna cotización, y por aquí
--- habrían sabido cuántas tiene cada cliente (auditoría del 2026-12-12).
+-- El histórico solo da cuentas y fechas, sin montos, a quien ve los clientes
+-- (`clientes.ver`), y cuenta solo lo que ese puesto puede ver:
+--   · las OT, con `ordenes.ver` o `cotizaciones.ver_pdf_comercial`, como la
+--     ficha del cliente desde la 20261126452000 (DKS: la OT, su estado y su
+--     fecha solo los ve quien ve OT). Supervisión general ve los clientes y no
+--     las OT: el histórico le sale en cero y la pantalla no se lo muestra;
+--   · las cotizaciones, las que la política de `cotizaciones_pdf` le deja ver:
+--     Diseño o Contabilidad tienen `clientes.ver` y ninguna o solo las
+--     aprobadas, y por aquí habrían sabido cuántas tiene cada cliente.
+-- (Auditorías del 2026-12-12.)
 --
 -- La búsqueda de vehículos necesita el cliente de cada ingreso con su RUC o
 -- DNI, que Requerimientos —quien registra el ingreso— no lee en la tabla de
@@ -150,6 +154,8 @@ begin
      where o.cliente_id is not null
        and (p_clientes is null or o.cliente_id = any (p_clientes))
        and o.estado not in ('ANULADA', 'BORRADOR')
+       -- Las OT, solo para quien las ve (la misma condición que unidades_del_cliente_con_su_entrega).
+       and (public.es_admin() or public.tiene_permiso('ordenes.ver') or public.tiene_permiso('cotizaciones.ver_pdf_comercial'))
   ), compras as (
     select ot.cliente_id,
            count(*) filter (where ot.estado in ('APROBADA', 'PROGRAMADA', 'EN_PROCESO', 'PAUSADA', 'CONTROL_CALIDAD', 'TERMINADA'))::int as en_fabricacion,
@@ -227,7 +233,9 @@ begin
          cl.razon_social,
          cl.tipo_documento::text,
          cl.numero_documento,
-         o.numero,
+         -- El número de la OT, a quien ve OT o registra el ingreso (que ya la elige al entrar).
+         case when public.es_admin() or public.tiene_permiso('ordenes.ver') or public.tiene_permiso('cotizaciones.ver_pdf_comercial')
+                   or public.tiene_permiso('vehiculos.registrar') then o.numero end,
          coalesce(u.tipo_vehiculo::text, uo.tipo_vehiculo::text)
     from public.registro_vehiculos v
     left join public.unidades u on u.id = v.unidad_id

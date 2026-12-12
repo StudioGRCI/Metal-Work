@@ -133,7 +133,10 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
         <div className="lg:max-w-md">
           <BuscadorSimple ruta={RUTA} etiqueta="Buscar" marcador="Cliente, RUC o DNI, placa, chasis, código o tipo" />
         </div>
-        <FiltrosPlegables activos={[rango, filtros.motivo, filtros.salida].filter(Boolean).length}>
+        <FiltrosPlegables
+          activos={[rango, filtros.motivo, filtros.salida].filter(Boolean).length}
+          etiqueta={vista === 'historial' ? 'Filtrar por fecha, motivo y salida' : 'Filtrar por fecha y motivo'}
+        >
         <FiltroDePeriodo ruta={RUTA} etiqueta="Fecha de ingreso" hoy={hoy} />
         <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
           <SeleccionDeFiltro
@@ -165,7 +168,8 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
       {cortado && (
         <p className="text-xs text-texto-suave" data-lista-cortada>
           Se leyeron los {tope} ingresos {vista === 'en_planta' ? 'más antiguos' : 'más recientes'}
-          {filtrando ? ' que calzan con la fecha y el motivo' : ''}: para ver los demás, elige un periodo de fecha más corto.
+          {rango || filtros.motivo ? ` que calzan con ${[rango ? 'la fecha' : null, filtros.motivo ? 'el motivo' : null].filter(Boolean).join(' y ')}` : ''}: para ver los
+          demás, elige un periodo de fecha más corto.
         </p>
       )}
 
@@ -244,7 +248,11 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
           ...(filtros.salida ? { salida: filtros.salida } : {}),
         }}
         detalle={detalle ? `con el filtro de la lista: ${detalle}` : null}
-        que="los vehículos que entraron, con su cliente, RUC o DNI, motivo, salida y fotos,"
+        que={
+          vista === 'en_planta'
+            ? 'los vehículos que siguen en planta y entraron en el periodo elegido, con su cliente, RUC o DNI, motivo y fotos,'
+            : 'los vehículos que entraron, con su cliente, RUC o DNI, motivo, salida y fotos,'
+        }
       />
       </div>
     </>

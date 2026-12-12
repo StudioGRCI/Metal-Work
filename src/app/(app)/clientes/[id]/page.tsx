@@ -52,6 +52,7 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
   // Las cotizaciones del cliente, para quien ve Cotización (Ventas, Gerencia,
   // Administración): cómo va cada una sin abrir esa pantalla (Plan 9.2).
   const veCotizaciones = puede(perfil, 'cotizaciones.ver_pdf_comercial')
+  const veHistorial = puede(perfil, ['ordenes.ver', 'cotizaciones.ver_pdf_comercial'])
 
   // Quién tiene cada cotización y hace cuántos días: el paso que espera de su
   // recorrido. Se pide apenas llegan las cotizaciones, sin esperar al resto.
@@ -80,12 +81,15 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
     }),
     veCotizaciones ? cotizacionesConRecorrido() : Promise.resolve(null),
     // Su histórico y su clasificación (pedidos 37 y 38). Sin ellos, la ficha sigue y lo dice.
-    Promise.all([historialDeClientes({ clientes: [id] }), reglaDeClasificacion()])
-      .then(([h, regla]) => ({ h: h.get(id) ?? null, regla }))
-      .catch((e: unknown) => {
-        console.error('Ficha del cliente: no se pudo leer su histórico.', e)
-        return null
-      }),
+    // Con las OT: lo ve quien ve OT, como la sección de órdenes de esta ficha (20261126452000).
+    veHistorial
+      ? Promise.all([historialDeClientes({ clientes: [id] }), reglaDeClasificacion()])
+          .then(([h, regla]) => ({ h: h.get(id) ?? null, regla }))
+          .catch((e: unknown) => {
+            console.error('Ficha del cliente: no se pudo leer su histórico.', e)
+            return null
+          })
+      : Promise.resolve(null),
   ])
   const delCliente = cotizaciones?.delCliente ?? null
   const recorridos = cotizaciones?.recorridos ?? null
@@ -121,7 +125,7 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
       />
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <HistoricoDelCliente historico={historico} />
+        {veHistorial && <HistoricoDelCliente historico={historico} />}
 
         <Tarjeta>
           <TarjetaCabecera titulo="Datos" />
