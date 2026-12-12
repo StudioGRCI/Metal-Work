@@ -22,6 +22,21 @@ pide por su nombre.
 **Un video por tarea, no por puesto.** El título es la tarea («Cómo pedir un
 RQ»). Si un cambio toca a varios puestos, un video por puesto y por tarea.
 
+**Y uno por puesto, el recorrido, cuando se pide «todo lo del usuario».** DKS lo
+pidió el 28/11/2026 («videos que expliquen todo lo que contiene el usuario, no
+solo el proceso, igual que los manuales»). Un recorrido lleva `"clase":
+"recorrido"` en su guion y sigue su manual: lo que tiene (Dashboard y menú),
+cada pantalla o tarea (`"insignia": "Pantalla 2 de 6"` en el paso, en vez de
+«Paso 2 de 9»), lo que no le toca, por qué importa y el cierre. Dura de 150 a
+600 s, no de 1 a 2 min. `scripts/recorrer-pantallas.mjs` toma cada pantalla del
+menú (el menú, su «Para qué sirve», su botón y su ventana) con los datos tapados,
+y `cambiarA(cuenta)` de `captura.mjs` entra con la cuenta de otro puesto cuando
+la tarea pasa por varios. En el Drive van partidos en partes de un minuto y
+menos de 7 MB, el tope para subir por el conector. El 12/12/2026 se pusieron al
+día los de Requerimientos, Almacén, Logística, Supervisión, Diseño y Colaborador
+de Diseño (validar el RQ, Insumos por autorizar, préstamos, inventario por
+familia, la OC por aprobar y el reporte del día siguiente).
+
 Todo video tiene estas seis partes, en este orden. La plantilla las arma, y
 `voz.py` y `revisar.py` no dejan pasar un guion al que le falte una, que las
 traiga en otro orden, que cierre con otra cantidad de puntos o que use otra voz:

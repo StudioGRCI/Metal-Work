@@ -264,7 +264,7 @@ export function Paso({ escena, tiempos, capturas, numero, total }: { escena: De<
   return (
     <AbsoluteFill>
       <Ventana tomas={tomas.filter((t) => Number.isFinite(t.desde))} />
-      <Rotulo paso={numero} total={total} texto={escena.rotulo} />
+      <Rotulo paso={numero} total={total} texto={escena.rotulo} insignia={escena.insignia} />
     </AbsoluteFill>
   )
 }

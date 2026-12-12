@@ -13,7 +13,8 @@ export type EscenaGuion =
   | { tipo: 'gancho'; titular?: string; frases: Frase[] }
   | { tipo: 'portada'; duracion?: number }
   | { tipo: 'antes-despues'; antes: string[]; ahora: { captura: string; resalte?: string | string[]; puntos: string[] }; frases: Frase[] }
-  | { tipo: 'paso'; rotulo: string; tomas: Toma[]; frases: Frase[] }
+  /** `insignia`: en un recorrido, lo que dice la marca azul en vez de «Paso N de M» («Tarea 2 de 5»). */
+  | { tipo: 'paso'; rotulo: string; tomas: Toma[]; frases: Frase[]; insignia?: string }
   | { tipo: 'porque'; titulo: string; puntos: string[]; lema: string; frases: Frase[] }
   | { tipo: 'cierre'; titulo: string; puntos: string[]; frases: Frase[] }
 
@@ -22,6 +23,11 @@ export type Guion = {
   /** El título del video es la tarea: «Cómo pedir un RQ». */
   tarea: string
   puesto: string
+  /**
+   * `tarea` (lo de siempre): una tarea, de 60 a 120 s. `recorrido`: todo lo que
+   * tiene un puesto, como su manual (su menú, cada tarea y lo que no le toca), de 3 a 10 minutos.
+   */
+  clase?: 'tarea' | 'recorrido'
   voz: { nombre: string; velocidad: string }
   pronunciacion?: Record<string, string>
   pista_whisper?: string

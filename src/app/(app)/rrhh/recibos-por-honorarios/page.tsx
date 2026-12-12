@@ -1,0 +1,277 @@
+import Link from 'next/link'
+
+import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
+import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
+import { Insignia } from '@/components/ui/etiqueta-estado'
+import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
+import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
+import { personasConRxh, recibosRxh, type ReciboRxh } from '@/lib/datos/rxh-personal'
+import {
+  EN_QUE_VA_EL_RXH,
+  FRECUENCIA_RXH,
+  VISTA_DEL_ESTADO,
+  VISTAS_RXH,
+  diferenciaConElFijo,
+  enQueVaElRxh,
+  nombreDeLaPersona,
+  type VistaRxh,
+} from '@/lib/dominio/rxh-personal'
+import { fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
+import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
+
+import { EnlaceArchivo } from '../../subcontratos/enlace-archivo'
+import { AnularRxh, CargarRxh, DecidirRxh, ResponderRxh } from './formularios'
+
+export const metadata = { title: 'Recibos por honorarios del personal' }
+
+const TITULO_DE_LA_VISTA: Record<VistaRxh, string> = {
+  'por-aprobar': 'Por aprobar',
+  observados: 'Observados',
+  'por-pagar': 'Por pagar',
+  pagados: 'Pagados',
+  anulados: 'Anulados',
+}
+
+/**
+ * El personal de la casa que emite recibo por honorarios, con su monto fijo
+ * (observaciones de Administración, pedido 14; migración 20261214200000). RR.
+ * HH. carga el recibo de cada periodo, Gerencia lo aprueba u observa, y
+ * Tesorería lo paga desde «Recibos por honorarios». Lo ven RR. HH. y Gerencia,
+ * con los mismos permisos que la política de la tabla.
+ */
+export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rrhh/recibos-por-honorarios'>) {
+  // Administración la consulta (`rrhh.ver_rxh`); el administrador ve, pero no carga ni aprueba (`exigir_permiso_del_puesto`).
+  const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh'])
+  const carga = editaComoRrhh(perfil, 'rrhh.personal')
+  const aprueba = editaComoRrhh(perfil, 'rrhh.aprobar_rxh')
+  const params = await searchParams
+  const pedida = typeof params.ver === 'string' && (VISTAS_RXH as readonly string[]).includes(params.ver) ? (params.ver as VistaRxh) : null
+  const hoy = hoyLima()
+
+  const [recibos, personas] = await Promise.all([recibosRxh(), personasConRxh()])
+  const porVista = new Map<VistaRxh, ReciboRxh[]>(VISTAS_RXH.map((v) => [v, []]))
+  for (const r of recibos) porVista.get(VISTA_DEL_ESTADO[enQueVaElRxh({ ...r, pagado: r.pago !== null })])?.push(r)
+  // Lo que espera a quien entra va primero: Gerencia aprueba; RR. HH. contesta lo observado.
+  const deOmision: VistaRxh = carga && (porVista.get('observados')?.length ?? 0) > 0 ? 'observados' : 'por-aprobar'
+  const ver = pedida ?? deOmision
+  const lista = porVista.get(ver) ?? []
+  const activas = personas.filter((p) => p.activo)
+  const porAprobar = porVista.get('por-aprobar') ?? []
+  const totalPorAprobar = porAprobar.reduce((n, r) => n + r.monto_bruto, 0)
+
+  return (
+    <>
+      <EncabezadoPagina
+        titulo="Recibos por honorarios del personal"
+        descripcion={
+          porAprobar.length > 0
+            ? `${porAprobar.length} por aprobar, ${moneda(totalPorAprobar)} en bruto.`
+            : `${activas.length} ${activas.length === 1 ? 'persona emite' : 'personas emiten'} recibo por honorarios.`
+        }
+        ayuda={
+          carga
+            ? 'La gente de la casa —de la oficina o del taller— que cobra con recibo por honorarios. Se marca en su ficha de personal, con su RUC y su monto fijo; cada periodo cargas su recibo con el PDF, Gerencia lo aprueba y Tesorería paga el neto. Lo que dice un recibo no se corrige: se anula con su motivo y se carga de nuevo.'
+            : aprueba
+              ? 'Los recibos por honorarios del personal que carga RR. HH. Cada uno espera tu aprobación antes de que Tesorería lo pague: ves si se aparta del monto fijo de la persona, su periodo y el PDF. Si algo no cuadra, obsérvalo con tu motivo y RR. HH. te contesta.'
+              : 'Los recibos por honorarios del personal de la casa: los carga RR. HH., los aprueba Gerencia y los paga Tesorería. Aquí ves en qué va cada uno y bajas el reporte por año, mes, semana o día.'
+        }
+        migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Recibos por honorarios del personal' }]}
+        acciones={
+          carga ? (
+            <CargarRxh
+              hoy={hoy}
+              personas={activas.map((p) => ({
+                trabajador_id: p.trabajador_id,
+                nombre: nombreDeLaPersona(p),
+                cargo: p.cargo,
+                monto_fijo: p.monto_fijo,
+                frecuencia: p.frecuencia,
+                suspension_cuarta: p.suspension_cuarta,
+                ultimo_hasta: p.ultimo_hasta,
+              }))}
+            />
+          ) : undefined
+        }
+      />
+
+      <div className="space-y-5">
+        <PastillaFiltro
+          ruta="/rrhh/recibos-por-honorarios"
+          clave="ver"
+          etiqueta="Qué ver"
+          opciones={VISTAS_RXH.map((v) => ({
+            valor: v,
+            etiqueta: `${TITULO_DE_LA_VISTA[v]} (${porVista.get(v)?.length ?? 0})`,
+          }))}
+          params={params}
+          activo={ver}
+        />
+
+        <Tarjeta className="overflow-hidden">
+          {lista.length === 0 ? (
+            <SinDatos
+              enTabla={false}
+              titulo={`No hay recibos ${TITULO_DE_LA_VISTA[ver].toLowerCase()}`}
+              descripcion={
+                ver === 'por-aprobar'
+                  ? carga
+                    ? activas.length === 0
+                      ? 'Primero marca en la ficha de la persona que emite recibo por honorarios, con su monto fijo.'
+                      : 'Carga el recibo del periodo con el botón de arriba: Gerencia recibe el aviso.'
+                    : aprueba
+                      ? 'Cuando RR. HH. cargue un recibo, te llega el aviso y aparece aquí.'
+                      : 'Cuando RR. HH. cargue un recibo, aparece aquí hasta que Gerencia lo decida.'
+                  : 'Cuando haya alguno, aparece aquí.'
+              }
+            />
+          ) : (
+            <ul className="divide-y divide-borde">
+              {lista.map((r) => (
+                <FilaRxh key={r.id} r={r} carga={carga} aprueba={aprueba} />
+              ))}
+            </ul>
+          )}
+        </Tarjeta>
+
+        <Tarjeta className="overflow-hidden" id="quienes-emiten">
+          <TarjetaCabecera
+            titulo="Quiénes emiten recibo por honorarios"
+            ayuda={
+              carga
+                ? 'Se marca, se corrige el monto fijo o se marca que ya no emite desde su hoja de personal: toca el nombre.'
+                : 'Las personas que RR. HH. marcó en su ficha, con su monto fijo.'
+            }
+          />
+          {personas.length === 0 ? (
+            <SinDatos compacto titulo="Nadie marcado todavía" descripcion="RR. HH. lo marca en la hoja de la persona, en Personal." />
+          ) : (
+            <Tabla>
+              <TablaCabecera>
+                <TR>
+                  <TH>Persona</TH>
+                  <TH className="hidden md:table-cell">RUC</TH>
+                  <TH className="text-right">Monto fijo</TH>
+                  <TH className="hidden sm:table-cell">Emite</TH>
+                  <TH className="hidden md:table-cell">Último periodo hasta</TH>
+                </TR>
+              </TablaCabecera>
+              <tbody>
+                {personas.map((p) => (
+                  <TR key={p.trabajador_id} data-persona-rxh={p.trabajador_id}>
+                    <TD>
+                      <Link href={`/rrhh/personal/${p.trabajador_id}#recibo-por-honorarios`} className="font-medium text-acento hover:underline">
+                        {nombreDeLaPersona(p)}
+                      </Link>
+                      {!p.activo && (
+                        <>
+                          {' '}
+                          <Insignia tono="neutro">Ya no emite</Insignia>
+                        </>
+                      )}
+                      <p className="text-xs text-texto-suave md:hidden">
+                        <span className="tabular">RUC {p.ruc}</span>
+                        <span className="sm:hidden"> · {FRECUENCIA_RXH[p.frecuencia] ?? p.frecuencia}</span>
+                        <span> · {p.ultimo_hasta ? `último periodo hasta ${fecha(p.ultimo_hasta)}` : 'sin recibos'}</span>
+                      </p>
+                    </TD>
+                    <TD className="hidden tabular md:table-cell">{p.ruc}</TD>
+                    <TD className="whitespace-nowrap text-right tabular">{moneda(p.monto_fijo)}</TD>
+                    <TD className="hidden sm:table-cell">{FRECUENCIA_RXH[p.frecuencia] ?? p.frecuencia}</TD>
+                    <TD className="hidden md:table-cell">{p.ultimo_hasta ? fecha(p.ultimo_hasta) : 'Sin recibos'}</TD>
+                  </TR>
+                ))}
+              </tbody>
+            </Tabla>
+          )}
+        </Tarjeta>
+
+        {/* Los recibos por año, mes, semana o día (pedido 14). */}
+        <ReportePorPeriodo
+          ruta="/rrhh/recibos-por-honorarios/reporte"
+          hoy={hoy}
+          que="los recibos por honorarios del personal"
+          filtros={{}}
+          detalle="por la fecha de emisión de cada recibo, sin los anulados"
+        />
+      </div>
+    </>
+  )
+}
+
+function FilaRxh({ r, carga, aprueba }: { r: ReciboRxh; carga: boolean; aprueba: boolean }) {
+  const enQueVa = enQueVaElRxh({ ...r, pagado: r.pago !== null })
+  const estado = EN_QUE_VA_EL_RXH[enQueVa]
+  const aparta = diferenciaConElFijo(r)
+  const nombre = r.nombre
+  const botones = [
+    aprueba && enQueVa === 'POR_APROBAR' && (
+      <DecidirRxh key="decidir" id={r.id} numero={r.numero} persona={nombre} bruto={r.monto_bruto} neto={r.monto_neto} fijo={r.monto_fijo} />
+    ),
+    carga && enQueVa === 'OBSERVADO' && <ResponderRxh key="responder" id={r.id} numero={r.numero} observacion={r.observacion} />,
+    carga && enQueVa !== 'ANULADO' && enQueVa !== 'PAGADO' && <AnularRxh key="anular" id={r.id} numero={r.numero} trabajadorId={r.trabajador_id} />,
+  ].filter(Boolean)
+  return (
+    <li id={`rxh-${r.id}`} className="scroll-mt-20 space-y-2 px-4 py-3 target:bg-acento-suave" data-rxh={r.numero} data-en-que-va={enQueVa}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <p className="font-medium text-texto">
+            <Link href={`/rrhh/personal/${r.trabajador_id}#recibo-por-honorarios`} className="text-acento hover:underline">
+              {nombre}
+            </Link>
+            {r.persona.cargo && <span className="text-sm font-normal text-texto-suave"> · {r.persona.cargo}</span>}
+          </p>
+          <p className="text-xs text-texto-suave">
+            Recibo <span className="tabular text-texto">{r.numero}</span> del {fecha(r.fecha_emision)} · periodo del {fecha(r.periodo_desde)} al{' '}
+            {fecha(r.periodo_hasta)}
+            {r.concepto && ` · ${r.concepto}`}
+          </p>
+        </div>
+        <div className="sm:text-right">
+          <p className="tabular text-base font-semibold text-texto">{moneda(r.monto_bruto)}</p>
+          <p className="text-xs text-texto-suave">
+            {aparta === 0 ? (
+              'su monto fijo'
+            ) : (
+              <span className="text-aviso" data-se-aparta>
+                {aparta > 0 ? `${moneda(aparta)} más` : `${moneda(-aparta)} menos`} que su fijo de {moneda(r.monto_fijo)}
+              </span>
+            )}
+          </p>
+          <p className="text-xs text-texto-suave">
+            neto <span className="tabular">{moneda(r.monto_neto)}</span>
+            {r.retencion_porcentaje > 0 ? ` (retención ${moneda(r.retencion_monto)})` : ' · sin retención'}
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <Insignia tono={estado.tono}>{enQueVa === 'PAGADO' && r.pago ? `Pagado el ${fecha(r.pago.fecha_pago)}` : aprueba && enQueVa === 'POR_APROBAR' ? 'Por aprobar' : estado.etiqueta}</Insignia>
+        <EnlaceArchivo enlace={r.enlace} texto="Recibo" />
+        {r.pago && <EnlaceArchivo enlace={r.pago.enlace} texto="Voucher" />}
+        {botones.length > 0 && <AccionesDeFila>{botones}</AccionesDeFila>}
+      </div>
+      {r.observacion && enQueVa !== 'ANULADO' && (
+        <p className="text-xs text-texto">
+          <span className="text-texto-suave">Gerencia observó:</span> {r.observacion}
+        </p>
+      )}
+      {r.respuesta && enQueVa !== 'ANULADO' && (
+        <p className="text-xs text-texto">
+          <span className="text-texto-suave">RR. HH. contestó:</span> {r.respuesta}
+        </p>
+      )}
+      {r.anulado_en && (
+        <p className="text-xs text-texto-suave">
+          Anulado por RR. HH. el {fechaHora(r.anulado_en)}: {r.motivo_anulacion}
+        </p>
+      )}
+      {r.pagos
+        .filter((p) => p.anulado_en)
+        .map((p) => (
+          <p key={p.id} className="text-xs text-texto-suave">
+            Pago del {fecha(p.fecha_pago)} anulado por Tesorería el {fechaHora(p.anulado_en)}: {p.motivo_anulacion}
+          </p>
+        ))}
+    </li>
+  )
+}

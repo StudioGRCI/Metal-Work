@@ -1139,6 +1139,50 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       return (data ?? []).filter((r) => !pagosDe(r).some((p) => !p.anulado_en) && !espera(r)).length
     },
   })
+  // Los recibos por honorarios del personal de la casa (pedido 14, migración 20261214200000):
+  // Gerencia aprueba lo que carga RR. HH., RR. HH. contesta lo observado y Tesorería paga.
+  // El conteo de cada uno se lee con su sesión: la política ya le deja ver solo lo suyo.
+  if (perfil.permisos.includes('tesoreria.registrar_pagos')) tareas.push({
+    clave: 'rxh_personal_por_pagar', ruta: '/tesoreria/recibos-por-honorarios?de=personal', tono: 'aviso',
+    texto: n => plural(n, 'recibo por honorarios del personal por pagar', 'recibos por honorarios del personal por pagar'),
+    contar: async () => {
+      const { data, error } = await supabase
+        .from('rxh_personal')
+        .select('id, pagos:rxh_personal_pagos!rxh_personal_pagos_rxh_id_fkey(anulado_en)')
+        .eq('estado', 'APROBADO')
+        .is('anulado_en', null)
+        .limit(1000)
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      const pagosDe = (r: { pagos: unknown }) => ([] as { anulado_en: string | null }[]).concat((r.pagos ?? []) as never)
+      return (data ?? []).filter((r) => !pagosDe(r).some((p) => !p.anulado_en)).length
+    },
+  })
+  if (perfil.rol.codigo !== 'ADMIN' && puede(perfil, 'rrhh.aprobar_rxh')) tareas.push({
+    clave: 'rxh_personal_por_aprobar', ruta: '/rrhh/recibos-por-honorarios?ver=por-aprobar', tono: 'aviso',
+    texto: n => plural(n, 'recibo por honorarios del personal por aprobar', 'recibos por honorarios del personal por aprobar'),
+    contar: async () => {
+      const { count, error } = await supabase
+        .from('rxh_personal')
+        .select('id', { count: 'exact', head: true })
+        .eq('estado', 'POR_APROBAR')
+        .is('anulado_en', null)
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      return count ?? 0
+    },
+  })
+  if (perfil.rol.codigo !== 'ADMIN' && puede(perfil, 'rrhh.personal')) tareas.push({
+    clave: 'rxh_personal_observados', ruta: '/rrhh/recibos-por-honorarios?ver=observados', tono: 'peligro',
+    texto: n => plural(n, 'recibo por honorarios observado por Gerencia', 'recibos por honorarios observados por Gerencia'),
+    contar: async () => {
+      const { count, error } = await supabase
+        .from('rxh_personal')
+        .select('id', { count: 'exact', head: true })
+        .eq('estado', 'OBSERVADO')
+        .is('anulado_en', null)
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      return count ?? 0
+    },
+  })
   // Gerencia aprueba el costo del subcontrato de mano de obra antes de que se pague (D4).
   if (perfil.rol.codigo !== 'ADMIN' && puede(perfil, 'subcontratos.aprobar_costo')) tareas.push({
     clave: 'costos_de_subcontratos', ruta: '/subcontratos?tipo=MANO_OBRA&estado=costo', tono: 'aviso',
