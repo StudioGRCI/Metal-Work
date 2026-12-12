@@ -82,6 +82,9 @@ export const CLAVES_DEL_ENVIO = [
   // La evidencia del informe mensual del jefe (entrega 2): reabrir tras «No llegó la
   // respuesta» no suma dos veces el mismo archivo.
   'evidencia_informe',
+  // Los documentos de la unidad (observaciones de Administración, entrega 9): reabrir tras
+  // «No llegó la respuesta» no sube dos veces el mismo DUA ni la misma factura.
+  'documento_unidad',
 ] as const
 
 export type ClaveDelEnvio = (typeof CLAVES_DEL_ENVIO)[number]

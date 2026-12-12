@@ -76,67 +76,87 @@ function anchoDe(c: ColumnaDePdf) {
 export function DocumentoReporte({ logo, r }: { logo: Buffer | null; r: ReportePdf }) {
   return (
     <Document title={`${r.titulo} · ${r.periodo}`} author={EMPRESA.razonSocial} creator="Metal Work">
-      <Page size="A4" orientation={r.apaisado ? 'landscape' : 'portrait'} style={s.pagina}>
-        <CabeceraDocumento
-          logo={logo}
-          titulo={r.titulo}
-          numero={r.periodo.toLocaleUpperCase('es-PE')}
-          lineas={[...r.detalle, `Generado el ${r.generado}`, `por ${r.generadoPor}`]}
-        />
+      <PaginaReporte logo={logo} r={r} />
+    </Document>
+  )
+}
 
-        <View style={s.tabla}>
-          <View style={s.cabeza} fixed>
-            {r.columnas.map((c) => (
-              <Text key={c.titulo} style={[s.cabezaTexto, anchoDe(c), c.derecha ? { textAlign: 'right' } : {}]}>
-                {c.titulo.toLocaleUpperCase('es-PE')}
-              </Text>
-            ))}
-          </View>
-          {r.filas.length === 0 ? (
-            <Text style={s.vacio}>{r.vacio}</Text>
-          ) : (
-            r.filas.map((f, i) => {
-              const ultima = i === r.filas.length - 1
-              const minimo = ultima && r.totales?.length ? 28 : undefined
-              if (r.detalleALoAncho) {
-                return (
-                  <View key={i} style={i % 2 === 1 ? [s.filaConDetalle, s.filaPar] : s.filaConDetalle} wrap={false} minPresenceAhead={minimo}>
-                    <View style={s.filaCeldas}>
-                      {r.columnas.map((c, j) => (
-                        <View key={c.titulo} style={[s.celda, anchoDe(c)]}>
-                          <Text style={[s.texto, c.negrita ? s.negrita : {}, c.derecha ? { textAlign: 'right' } : {}]}>{f.celdas[j] || '—'}</Text>
-                        </View>
-                      ))}
-                    </View>
-                    {f.detalle?.length ? <Text style={s.detalleAncho}>{f.detalle.join(' · ')}</Text> : null}
-                  </View>
-                )
-              }
+/**
+ * Varios reportes en un mismo PDF, cada uno desde una hoja nueva con su
+ * cabecera (el reporte trimestral de PRODUCE: fabricación y montaje).
+ */
+export function DocumentoReportes({ logo, titulo, reportes }: { logo: Buffer | null; titulo: string; reportes: ReportePdf[] }) {
+  return (
+    <Document title={titulo} author={EMPRESA.razonSocial} creator="Metal Work">
+      {reportes.map((r) => (
+        <PaginaReporte key={r.titulo} logo={logo} r={r} />
+      ))}
+    </Document>
+  )
+}
+
+function PaginaReporte({ logo, r }: { logo: Buffer | null; r: ReportePdf }) {
+  return (
+    <Page size="A4" orientation={r.apaisado ? 'landscape' : 'portrait'} style={s.pagina}>
+      <CabeceraDocumento
+        logo={logo}
+        titulo={r.titulo}
+        numero={r.periodo.toLocaleUpperCase('es-PE')}
+        lineas={[...r.detalle, `Generado el ${r.generado}`, `por ${r.generadoPor}`]}
+      />
+
+      <View style={s.tabla}>
+        <View style={s.cabeza} fixed>
+          {r.columnas.map((c) => (
+            <Text key={c.titulo} style={[s.cabezaTexto, anchoDe(c), c.derecha ? { textAlign: 'right' } : {}]}>
+              {c.titulo.toLocaleUpperCase('es-PE')}
+            </Text>
+          ))}
+        </View>
+        {r.filas.length === 0 ? (
+          <Text style={s.vacio}>{r.vacio}</Text>
+        ) : (
+          r.filas.map((f, i) => {
+            const ultima = i === r.filas.length - 1
+            const minimo = ultima && r.totales?.length ? 28 : undefined
+            if (r.detalleALoAncho) {
               return (
-                // La última fila se lleva los totales a la hoja siguiente si no caben juntos.
-                <View key={i} style={i % 2 === 1 ? [s.fila, s.filaPar] : s.fila} wrap={false} minPresenceAhead={minimo}>
-                  {r.columnas.map((c, j) => (
-                    <View key={c.titulo} style={[s.celda, anchoDe(c)]}>
-                      <Text style={[s.texto, c.negrita ? s.negrita : {}, c.derecha ? { textAlign: 'right' } : {}]}>{f.celdas[j] || '—'}</Text>
-                      {j === 0 && f.detalle?.length ? <Text style={s.detalle}>{f.detalle.join(' · ')}</Text> : null}
-                    </View>
-                  ))}
+                <View key={i} style={i % 2 === 1 ? [s.filaConDetalle, s.filaPar] : s.filaConDetalle} wrap={false} minPresenceAhead={minimo}>
+                  <View style={s.filaCeldas}>
+                    {r.columnas.map((c, j) => (
+                      <View key={c.titulo} style={[s.celda, anchoDe(c)]}>
+                        <Text style={[s.texto, c.negrita ? s.negrita : {}, c.derecha ? { textAlign: 'right' } : {}]}>{f.celdas[j] || '—'}</Text>
+                      </View>
+                    ))}
+                  </View>
+                  {f.detalle?.length ? <Text style={s.detalleAncho}>{f.detalle.join(' · ')}</Text> : null}
                 </View>
               )
-            })
-          )}
-          {r.filas.length > 0 && r.totales?.length ? (
-            <View style={s.totales} wrap={false}>
-              {r.totales.map((t) => <Text key={t} style={s.total}>{t}</Text>)}
-            </View>
-          ) : null}
-        </View>
+            }
+            return (
+              // La última fila se lleva los totales a la hoja siguiente si no caben juntos.
+              <View key={i} style={i % 2 === 1 ? [s.fila, s.filaPar] : s.fila} wrap={false} minPresenceAhead={minimo}>
+                {r.columnas.map((c, j) => (
+                  <View key={c.titulo} style={[s.celda, anchoDe(c)]}>
+                    <Text style={[s.texto, c.negrita ? s.negrita : {}, c.derecha ? { textAlign: 'right' } : {}]}>{f.celdas[j] || '—'}</Text>
+                    {j === 0 && f.detalle?.length ? <Text style={s.detalle}>{f.detalle.join(' · ')}</Text> : null}
+                  </View>
+                ))}
+              </View>
+            )
+          })
+        )}
+        {r.filas.length > 0 && r.totales?.length ? (
+          <View style={s.totales} wrap={false}>
+            {r.totales.map((t) => <Text key={t} style={s.total}>{t}</Text>)}
+          </View>
+        ) : null}
+      </View>
 
-        <View style={s.pie} fixed>
-          {r.nota ? <Text style={s.pieTexto}>{r.nota}</Text> : null}
-          <Text style={s.pieTexto} render={({ pageNumber, totalPages }) => `${EMPRESA.razonSocial} · ${r.titulo} · ${r.periodo} · Página ${pageNumber} de ${totalPages}`} />
-        </View>
-      </Page>
-    </Document>
+      <View style={s.pie} fixed>
+        {r.nota ? <Text style={s.pieTexto}>{r.nota}</Text> : null}
+        <Text style={s.pieTexto} render={({ pageNumber, totalPages }) => `${EMPRESA.razonSocial} · ${r.titulo} · ${r.periodo} · Página ${pageNumber} de ${totalPages}`} />
+      </View>
+    </Page>
   )
 }

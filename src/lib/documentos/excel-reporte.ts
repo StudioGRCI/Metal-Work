@@ -74,9 +74,22 @@ function letraDeColumna(n: number) {
 }
 
 export async function generarReporteExcel(r: ReporteExcel): Promise<Buffer> {
+  return generarLibroExcel([r])
+}
+
+/**
+ * Varios reportes en un mismo archivo, una hoja cada uno, con el mismo formato
+ * (el reporte trimestral de PRODUCE lleva la fabricación y el montaje).
+ */
+export async function generarLibroExcel(reportes: ReporteExcel[]): Promise<Buffer> {
   const libro = new ExcelJS.Workbook()
   libro.creator = 'Metal Work'
-  libro.created = r.generadoEn
+  libro.created = reportes[0]?.generadoEn ?? new Date()
+  for (const r of reportes) agregarHoja(libro, r)
+  return Buffer.from(await libro.xlsx.writeBuffer())
+}
+
+function agregarHoja(libro: ExcelJS.Workbook, r: ReporteExcel) {
   const n = r.columnas.length
   // Las filas 1 a 3 son del logo; el título va en la 4, lo que acota en la 5 y
   // la cabecera de la tabla en la 7.
@@ -179,6 +192,4 @@ export async function generarReporteExcel(r: ReporteExcel): Promise<Buffer> {
     c.font = { bold: true }
     fila++
   }
-
-  return Buffer.from(await libro.xlsx.writeBuffer())
 }

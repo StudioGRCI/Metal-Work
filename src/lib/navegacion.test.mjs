@@ -32,7 +32,7 @@ const GERENCIA = [
 
 const rutas = (grupos) => grupos.flatMap((g) => g.items.map((i) => i.ruta))
 
-test('Gerencia ve por área las 63 pantallas que su permiso le abre, cada una una vez', () => {
+test('Gerencia ve por área las 65 pantallas que su permiso le abre, cada una una vez', () => {
   const grupos = menuDe(GERENCIA, false, 'GERENTE')
   assert.deepEqual(grupos.map((g) => g.titulo), [
     'Principal', 'Por aprobar', 'Ventas', 'Diseño e Ingeniería', 'Requerimientos', 'Almacén', 'Logística', 'Administración',
@@ -46,9 +46,10 @@ test('Gerencia ve por área las 63 pantallas que su permiso le abre, cada una un
   // y el inventario por familia de Almacén (entrega 2, 2026-12-10), los insumos de oficina de Requerimientos
   // (entrega 3 de las observaciones de Administración, que no subió esta cuenta), el control de activos (entrega 5)
   // los préstamos entre códigos (entrega 4 del inventario por familia) y los indicadores del personal
-  // (pedido 34 de Administración, entrega 7) y la evaluación de desempeño de los jefes a su cargo (pedido 31).
-  assert.equal(todas.length, 63)
-  assert.equal(new Set(todas).size, 63)
+  // (pedido 34 de Administración, entrega 7) y la evaluación de desempeño de los jefes a su cargo (pedido 31),
+  // la documentación de las unidades y el reporte PRODUCE (pedidos 39 a 41, entrega 9).
+  assert.equal(todas.length, 65)
+  assert.equal(new Set(todas).size, 65)
   // «Finanzas» se partió (Gerencia, 2026-12-02): Contabilidad con lo suyo y Tesorería con lo suyo, sin repetir ni perder ninguna.
   assert.ok(!grupos.some((g) => g.titulo === 'Finanzas'))
   // Con `gasto_operativo.ver`, que Gerencia tiene en la base y la lista de arriba no trae.
@@ -59,7 +60,7 @@ test('Gerencia ve por área las 63 pantallas que su permiso le abre, cada una un
     '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/tesoreria/pagos-de-servicio', '/tesoreria/recibos-por-honorarios', '/tesoreria/caja-diaria',
   ])
   // Los trámites, con lo que consulta de Administración: un grupo más no entraba en el monitor.
-  assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Administración')), ['/subcontratos', '/tramites', '/activos'])
+  assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Administración')), ['/subcontratos', '/tramites', '/tramites/documentacion', '/tramites/produce', '/activos'])
   // Los reclamos de garantía, en lo que consulta de Ventas: un grupo más no entraba en el monitor.
   assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Ventas')), ['/clientes', '/unidades', '/carrocerias', '/garantias'])
   // Calidad la consulta con su permiso: la entrada del área (sin permiso) no la reemplaza.
@@ -257,14 +258,19 @@ test('los reclamos de garantía: Ventas y Gerencia Comercial registran, Administ
 test('los trámites: el Tramitador los lleva, Gerencia aprueba su anulación, Administración y Ventas los consultan; los demás no', () => {
   const menu = (rol, permisos) => rutas(menuDe(permisos, false, rol))
   // El Tramitador: su inicio, sus trámites y, como todos, lo que se reporta.
-  assert.deepEqual(menu('TRAMITADOR', ['tramites.gestionar']), ['/', '/tramites', '/ssoma', '/averias'])
-  assert.deepEqual(pestanasDe(['tramites.gestionar'], false, 'TRAMITADOR').map((p) => p.ruta), ['/tramites', '/'])
+  // Con la documentación de las unidades y el reporte PRODUCE (entrega 9), junto a sus trámites.
+  assert.deepEqual(menu('TRAMITADOR', ['tramites.gestionar']), ['/', '/tramites', '/tramites/documentacion', '/tramites/produce', '/ssoma', '/averias'])
+  assert.deepEqual(pestanasDe(['tramites.gestionar'], false, 'TRAMITADOR').map((p) => p.ruta), ['/tramites', '/tramites/documentacion', '/tramites/produce', '/'])
   assert.ok(rutasDeTrabajo(['tramites.gestionar'], false, 'TRAMITADOR').has('/tramites'), 'su globo cuenta los vencidos')
   // Gerencia los consulta, pero aprueba la anulación: le cuentan como suyos.
   assert.ok(rutasDeTrabajo(GERENCIA, false, 'GERENTE').has('/tramites'), 'el globo de Gerencia cuenta las anulaciones por aprobar')
   // Administración los consulta: al final de sus «Consultas», que nacen plegadas.
   const administracion = menuDe(['cotizaciones.ver_aprobadas', 'ordenes.listar', 'clientes.ver', 'tramites.ver'], false, 'ADMINISTRACION')
-  assert.deepEqual(rutas(administracion.filter((g) => g.titulo === 'Consultas')).slice(-2), ['/clientes', '/tramites'])
+  assert.deepEqual(rutas(administracion.filter((g) => g.titulo === 'Consultas')).slice(-4), ['/clientes', '/tramites', '/tramites/documentacion', '/tramites/produce'])
+  // Contabilidad, tras su facturación: sube la factura de Metal Work de cada unidad.
+  const contabilidad = rutas(menuDe(['contabilidad.facturar', 'adquisiciones.registrar'], false, 'CONTABILIDAD'))
+  assert.equal(contabilidad[contabilidad.indexOf('/contabilidad/facturacion') + 1], '/tramites/documentacion')
+  assert.ok(!contabilidad.includes('/tramites'), 'Contabilidad no lleva los trámites')
   assert.equal(administracion.find((g) => g.titulo === 'Consultas')?.pliegue, 'plegado')
   // Ventas y Gerencia Comercial, al final de lo suyo.
   assert.deepEqual(menu('VENDEDOR', ['cotizaciones.crear', 'clientes.ver', 'garantias.registrar', 'tramites.ver_de_unidades']).slice(-4), ['/garantias', '/tramites', '/ssoma', '/averias'])
@@ -272,6 +278,7 @@ test('los trámites: el Tramitador los lleva, Gerencia aprueba su anulación, Ad
   // Sin su permiso no sale: la entrada desaparece en vez de llevar a «Sin permiso».
   for (const puesto of ['TESORERIA', 'CONTABILIDAD', 'COMPRADOR', 'SUPERVISOR', 'VENDEDOR']) {
     assert.ok(!menu(puesto, ['reporte_diario.ver']).includes('/tramites'), puesto)
+    assert.ok(!menu(puesto, ['reporte_diario.ver']).includes('/tramites/documentacion'), puesto)
   }
 })
 
