@@ -66,7 +66,10 @@ create or replace function pg_temp.gerencia_aprueba() returns void language plpg
 begin
   perform pg_temp.como('gerente');
   set local role authenticated;
-  perform public.subcontratos_decidir_costo(s.id, true, s.monto, null)
+  -- Lo que aprueba es lo pactado o, si los recibos lo pasan, lo que suman.
+  perform public.subcontratos_decidir_costo(s.id, true,
+            greatest(s.monto, coalesce((select sum(r.monto_bruto) from public.recibos_honorarios r
+                                         where r.subcontrato_id = s.id and r.anulado_en is null), 0)), null)
      from public.subcontratos s where s.costo_estado = 'POR_APROBAR' and s.estado <> 'ANULADO';
   reset role;
 end $$;

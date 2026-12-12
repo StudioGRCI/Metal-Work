@@ -13,6 +13,7 @@ import {
   ESTADO_COSTO,
   ESTADO_RECIBO,
   ESTADO_SUBCONTRATO,
+  costoAAprobar,
   cuentasDeSubcontrato,
   estadoDeRecibo,
   estadoDeSubcontrato,
@@ -78,6 +79,8 @@ export async function DetalleDeSubcontrato({
   const area = nombreDeAreaSubcontrato(s.area_codigo)
   const aprueba = puede(perfil, 'subcontratos.aprobar_costo')
   const costo = !anulado && s.costo_estado ? s.costo_estado : null
+  // Lo que Gerencia aprueba: lo pactado o, si los recibos lo pasan, lo que suman.
+  const aAprobar = costoAAprobar(s.monto, c.recibido)
   const rutaFicha = sub ? `${enRrhh ? '/rrhh/subcontratos' : '/subcontratos'}/contratistas/${sub.id}` : null
 
   return (
@@ -157,7 +160,14 @@ export async function DetalleDeSubcontrato({
               ayuda="RR. HH. registra el subcontrato y Gerencia aprueba su costo antes de que Tesorería pague los recibos. Si el monto pactado cambia, vuelve a esperar la aprobación."
               acciones={
                 aprueba && costo === 'POR_APROBAR' ? (
-                  <DecidirCosto id={s.id} numero={s.numero} monto={s.monto} moneda={s.moneda} contratista={sub?.nombre ?? 'Subcontratista'} />
+                  <DecidirCosto
+                    id={s.id}
+                    numero={s.numero}
+                    monto={aAprobar}
+                    porRecibos={aAprobar > s.monto}
+                    moneda={s.moneda}
+                    contratista={sub?.nombre ?? 'Subcontratista'}
+                  />
                 ) : gestiona && costo === 'OBSERVADO' ? (
                   <ResponderAGerencia id={s.id} numero={s.numero} observacion={s.costo_motivo} />
                 ) : null
@@ -171,13 +181,16 @@ export async function DetalleDeSubcontrato({
               )}
               {costo === 'APROBADO' && s.costo_monto !== null && (
                 <p className="text-sm text-texto">
-                  Aprobado por <span className="tabular font-medium">{moneda(s.costo_monto, s.moneda)}</span>
-                  {s.costo_decidido_en && ` el ${fechaHora(s.costo_decidido_en)}`}.
+                  Aprobado por <span className="tabular whitespace-nowrap font-medium">{moneda(s.costo_monto, s.moneda)}</span>
+                  {s.costo_decidido_en && ` el ${fechaHora(s.costo_decidido_en)}`}
+                  {s.costo_decidido_en && fechaHora(s.costo_decidido_en).endsWith('.') ? '' : '.'}
                 </p>
               )}
               {costo === 'POR_APROBAR' && s.costo_pedido_en && (
                 <p className="text-sm text-texto">
-                  Espera desde el {fechaHora(s.costo_pedido_en)} por <span className="tabular font-medium">{moneda(s.monto, s.moneda)}</span>.
+                  Espera desde el {fechaHora(s.costo_pedido_en)} por{' '}
+                  <span className="tabular whitespace-nowrap font-medium">{moneda(aAprobar, s.moneda)}</span>
+                  {aAprobar > s.monto ? ', lo que suman sus recibos (pasan lo pactado).' : '.'}
                 </p>
               )}
               {s.costo_historial.length > 0 && (
@@ -187,7 +200,7 @@ export async function DetalleDeSubcontrato({
                       <span className="tabular text-texto-suave">{fechaHora(p.en)}</span>
                       <span className="text-texto">
                         {p.quien ? `${p.quien}: ` : ''}
-                        {ACCION_COSTO[p.accion]} · <span className="tabular">{moneda(p.monto, p.moneda)}</span>
+                        {ACCION_COSTO[p.accion]} · <span className="tabular whitespace-nowrap">{moneda(p.monto, p.moneda)}</span>
                       </span>
                       {p.motivo && <span className="basis-full text-texto-suave">{p.motivo}</span>}
                     </li>

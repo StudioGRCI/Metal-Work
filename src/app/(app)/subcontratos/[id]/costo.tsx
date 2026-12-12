@@ -21,18 +21,22 @@ export function DecidirCosto({
   id,
   numero,
   monto,
+  porRecibos,
   moneda,
   contratista,
 }: {
   id: string
   numero: string
+  /** Lo que se aprueba: lo pactado o, si los recibos lo pasan, lo que suman (`costoAAprobar`). */
   monto: number
+  porRecibos: boolean
   moneda: 'PEN' | 'USD'
   contratista: string
 }) {
   const [abierta, setAbierta] = useState<'aprobar' | 'observar' | null>(null)
   const { alEnviar, enviando, error } = useEnvio(decidirCostoSubcontrato, () => setAbierta(null), { corrige: true })
   const aprobar = abierta === 'aprobar'
+  const cuanto = `${formatoMoneda(monto, moneda)} ${porRecibos ? 'que suman sus recibos (pasan lo pactado)' : 'pactado'}`
   return (
     <>
       <Boton type="button" onClick={() => setAbierta('aprobar')} data-aprobar-costo>
@@ -49,8 +53,8 @@ export function DecidirCosto({
         titulo={aprobar ? `Aprobar el costo del ${numero}` : `Observar el costo del ${numero}`}
         descripcion={
           aprobar
-            ? `${contratista}: ${formatoMoneda(monto, moneda)} pactado. Con tu aprobación, Tesorería paga sus recibos.`
-            : `${contratista}: ${formatoMoneda(monto, moneda)} pactado. RR. HH. recibe tu motivo y te responde; mientras, sus recibos no se pagan.`
+            ? `${contratista}: ${cuanto}. Con tu aprobación, Tesorería paga sus recibos.`
+            : `${contratista}: ${cuanto}. RR. HH. recibe tu motivo y te responde; mientras, sus recibos no se pagan.`
         }
         ancho="md"
       >
@@ -60,6 +64,7 @@ export function DecidirCosto({
           <input type="hidden" name="decision" value={aprobar ? 'aprobar' : 'observar'} />
           <Campo
             etiqueta={aprobar ? 'Nota para RR. HH. (opcional)' : 'Qué tiene que revisar RR. HH.'}
+            ayuda={aprobar ? 'Queda en el historial del costo y le llega a RR. HH. con el aviso de la aprobación.' : undefined}
             htmlFor={`costo-motivo-${id}`}
             requerido={!aprobar}
           >

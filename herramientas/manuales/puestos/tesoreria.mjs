@@ -1,4 +1,5 @@
 // Tesorería (TESORERIA). Desde el 28/11: paga los recibos de los subcontratos de mano de obra de RR. HH.
+// Desde la entrega 6 de Administración, cuando Gerencia aprobó su costo.
 // (PR 326) y la OC de cada área administrativa (PR 348, 352 y 354).
 const puesto = {
   archivo: 'Manual-de-Tesoreria',
@@ -33,6 +34,7 @@ const puesto = {
     '**Gastos del mes**: ahora los registras tú al pagarlos, con su comprobante; antes los registraba Administración. Pones el día del pago y el mes del consumo: la luz de noviembre pagada en diciembre es de noviembre.',
     'Pagas también la **OC de cada área administrativa** (Administración, RR. HH. y Contabilidad): te llega cuando Gerencia la aprueba, y tu pago le avisa a toda el área. Si falta su boleta, dice «Lo tiene» y el área.',
     'Los **recibos de los subcontratos de mano de obra** ahora los carga RR. HH.; los pagas igual en Recibos por honorarios y RR. HH. ve tu voucher.',
+    'El recibo de mano de obra se paga cuando **Gerencia aprobó el costo** de su subcontrato: mientras tanto dice «Espera la aprobación de Gerencia», no cuenta en lo que tienes por pagar y te llega el aviso cuando lo aprueba.',
     'Una OC que llegó con precios con IGV puede pasar a **boleta**: se paga como boleta.',
   ],
   tareas: [
@@ -51,7 +53,7 @@ const puesto = {
       pasos: [
         'En **Cuentas por pagar**, toca [[Registrar pago]]: día, importe, N.º de operación, cuenta de la que salió y voucher. La OC de un área dice cuál es; al pagarla, le avisa a esa área.',
         'En **Pagos de servicio**, primero las OS que volvieron conformes: di qué pagas y si cancela la orden.',
-        'En **Recibos por honorarios**, paga el neto (el bruto menos la retención) y adjunta el voucher: RR. HH. o Administración lo ven en su subcontrato.',
+        'En **Recibos por honorarios**, paga el neto (el bruto menos la retención) y adjunta el voucher: RR. HH. o Administración lo ven en su subcontrato. El de mano de obra espera a que Gerencia apruebe su costo.',
       ],
     },
     {

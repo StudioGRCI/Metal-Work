@@ -259,11 +259,12 @@ begin
     'Administración no anula el recibo de mano de obra', 'subcontratos.mano_obra');
   reset role;
 
-  -- Tesorería lo ve y lo paga, igual que los demás.
+  -- Mientras el costo espera a Gerencia (migración 20261214100000), Tesorería no
+  -- recibe el aviso de un recibo que todavía no puede pagar: le llega al aprobarse.
   perform test.afirmar((select count(*) from public.notificaciones
                          where usuario_id = current_setting('prueba.tesoreria')::uuid and ruta = '/tesoreria/recibos-por-honorarios'
-                           and creado_en >= now()) >= 1,
-    'a Tesorería le llega el aviso para pagar el recibo de mano de obra');
+                           and creado_en >= now()) = 0,
+    'a Tesorería no le llega el aviso del recibo mientras el costo espera a Gerencia');
 end $$;
 
 -- ============================================ 5. Tesorería paga; RR. HH. ve el pago pero no paga
@@ -290,6 +291,10 @@ begin
   set local role authenticated;
   perform public.subcontratos_decidir_costo(current_setting('prueba.sc_mo')::uuid, true, 3500, null);
   reset role;
+  perform test.afirmar((select count(*) from public.notificaciones
+                         where usuario_id = current_setting('prueba.tesoreria')::uuid and ruta = '/tesoreria/recibos-por-honorarios'
+                           and creado_en >= now()) >= 1,
+    'aprobado el costo, a Tesorería le llega el aviso para pagar el recibo de mano de obra');
 
   perform pg_temp.como('tesoreria');
   set local role authenticated;

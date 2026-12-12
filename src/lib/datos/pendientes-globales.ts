@@ -18,6 +18,7 @@ import { ESTADOS_ACTIVOS_OT } from '@/lib/dominio/estados'
 import { FILTRO_COSTO_POR_CERRAR } from '@/lib/dominio/expediente'
 import { DIAS_DE_AVISO_DEL_INFORME, JEFE_DE_AREA } from '@/lib/dominio/informes'
 import { esperaFactura, totalConIgv } from '@/lib/dominio/finanzas'
+import { esperaDeGerencia } from '@/lib/dominio/subcontratos'
 import { PERMISO_OTS_DE_MANTENIMIENTO, tieneTrabajoHoy } from '@/lib/dominio/mantenimiento'
 import { pedidoPorUnArea } from '@/lib/dominio/metrado-rq'
 import { devueltaEntera } from '@/lib/dominio/pago-de-boleta'
@@ -1112,17 +1113,15 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     contar: async () => {
       const { data, error } = await supabase
         .from('recibos_honorarios')
-        .select('id, pagos:pagos_recibo_honorarios!pagos_recibo_honorarios_recibo_id_fkey(anulado_en), subcontrato:subcontratos!recibos_honorarios_subcontrato_id_fkey(costo_estado)')
+        .select('id, pagos:pagos_recibo_honorarios!pagos_recibo_honorarios_recibo_id_fkey(anulado_en), subcontrato:subcontratos!recibos_honorarios_subcontrato_id_fkey(estado, costo_estado)')
         .is('anulado_en', null)
         .limit(1000)
       if (error) throw new Error('No se pudo consultar el pendiente.')
       // El tipo generado lo da por uno solo; la pantalla lo lee como lista.
       const pagosDe = (r: { pagos: unknown }) => ([] as { anulado_en: string | null }[]).concat((r.pagos ?? []) as never)
       // El que espera a Gerencia (o que Gerencia observó) todavía no se puede pagar (migración 20261214100000).
-      const espera = (r: { subcontrato: unknown }) => {
-        const sc = ([] as { costo_estado: string | null }[]).concat((r.subcontrato ?? []) as never)[0]
-        return sc?.costo_estado === 'POR_APROBAR' || sc?.costo_estado === 'OBSERVADO'
-      }
+      const espera = (r: { subcontrato: unknown }) =>
+        esperaDeGerencia(([] as { estado: string; costo_estado: string | null }[]).concat((r.subcontrato ?? []) as never)[0]) !== null
       return (data ?? []).filter((r) => !pagosDe(r).some((p) => !p.anulado_en) && !espera(r)).length
     },
   })
@@ -1138,7 +1137,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   })
   // RR. HH. responde lo que Gerencia observó del costo.
   if (puede(perfil, 'subcontratos.mano_obra')) tareas.push({
-    clave: 'costos_observados', ruta: '/rrhh/subcontratos?estado=costo', tono: 'peligro',
+    clave: 'costos_observados', ruta: '/rrhh/subcontratos?estado=observado', tono: 'peligro',
     texto: n => plural(n, 'subcontrato con el costo observado por Gerencia', 'subcontratos con el costo observado por Gerencia'),
     contar: async () => {
       const { count, error } = await supabase

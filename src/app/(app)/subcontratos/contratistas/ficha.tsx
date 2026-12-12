@@ -13,6 +13,7 @@ import {
   ESTADO_SUBCONTRATO,
   PERMISOS_DE_LA_LISTA,
   cuentasDeSubcontrato,
+  esperaDeGerencia,
   estadoDeRecibo,
   estadoDeSubcontrato,
   nombreDeAreaSubcontrato,
@@ -42,14 +43,17 @@ const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export async function FichaDeContratista({ id, enRrhh }: { id: string; enRrhh: boolean }) {
   const perfil = await exigirPermiso(PERMISOS_DE_LA_LISTA)
   if (!GUID.test(id)) notFound()
-  const c = await subcontratistaPorId(id)
+  // Los trabajos y los recibos se piden junto con la ficha: la política decide igual qué ve cada uno.
+  const [c, trabajos, recibos] = await Promise.all([subcontratistaPorId(id), listarSubcontratos(undefined, id), recibosDelContratista(id)])
   if (!c) notFound()
   const llevaManoObra = puede(perfil, 'subcontratos.mano_obra')
   // Cada quien lo abre en su pantalla, como el subcontrato.
   const propia = rutaDelSubcontratoParaQuien(c.tipo, llevaManoObra)
   if ((propia === '/rrhh/subcontratos') !== enRrhh) redirect(`${propia}/contratistas/${id}`)
   const gestiona = puede(perfil, permisoDelTipoSubcontrato(c.tipo))
-  const [trabajos, recibos] = await Promise.all([listarSubcontratos(undefined, id), recibosDelContratista(id)])
+  const sinAnular = recibos.filter((r) => !r.anulado_en)
+  const porPagar = sinAnular.filter((r) => estadoDeRecibo(r) === 'POR_PAGAR')
+  const enEspera = porPagar.filter((r) => esperaDeGerencia(r.subcontrato)).length
 
   const vigentes = trabajos.filter((s) => s.estado === 'VIGENTE').length
   const delTotal = trabajos.filter((s) => s.estado !== 'ANULADO')
@@ -100,8 +104,8 @@ export async function FichaDeContratista({ id, enRrhh }: { id: string; enRrhh: b
               <Cifra etiqueta="Pagado en bruto" valor={moneda(pagado)} pie="con la retención" />
               <Cifra
                 etiqueta="Recibos"
-                valor={String(recibos.filter((r) => !r.anulado_en).length)}
-                pie={`${recibos.filter((r) => estadoDeRecibo(r) === 'POR_PAGAR').length} por pagar`}
+                valor={String(sinAnular.length)}
+                pie={`${porPagar.length - enEspera} por pagar${enEspera > 0 ? ` · ${enEspera} ${enEspera === 1 ? 'espera' : 'esperan'} a Gerencia` : ''}`}
               />
               <div className="col-span-2 sm:col-span-4">
                 <dt className="text-xs text-texto-suave">Cuenta donde se le paga</dt>
@@ -226,6 +230,8 @@ function Cifra({ etiqueta, valor, pie }: { etiqueta: string; valor: string; pie?
 function Recibo({ r, tipo, llevaManoObra }: { r: ReciboDelContratista; tipo: TipoSubcontrato; llevaManoObra: boolean }) {
   const estado = estadoDeRecibo(r)
   const pago = r.pagos.find((p) => !p.anulado_en) ?? null
+  // Como en Tesorería: el de mano de obra no se paga hasta que Gerencia apruebe su costo.
+  const espera = estado === 'POR_PAGAR' ? esperaDeGerencia(r.subcontrato) : null
   return (
     <li className={`flex flex-wrap items-start justify-between gap-3 px-4 py-3 ${r.anulado_en ? 'opacity-60' : ''}`} data-recibo={r.numero}>
       <div className="min-w-0 space-y-1">
@@ -246,7 +252,13 @@ function Recibo({ r, tipo, llevaManoObra }: { r: ReciboDelContratista; tipo: Tip
         </p>
         {r.concepto && <p className="text-xs text-texto-suave">{r.concepto}</p>}
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <Insignia tono={ESTADO_RECIBO[estado].tono}>{pago ? `Pagado el ${fecha(pago.fecha_pago)}` : ESTADO_RECIBO[estado].etiqueta}</Insignia>
+          {espera ? (
+            <Insignia tono={espera === 'OBSERVADO' ? 'peligro' : 'neutro'} data-espera-gerencia={espera}>
+              {espera === 'OBSERVADO' ? 'Gerencia observó el costo' : 'Espera la aprobación de Gerencia'}
+            </Insignia>
+          ) : (
+            <Insignia tono={ESTADO_RECIBO[estado].tono}>{pago ? `Pagado el ${fecha(pago.fecha_pago)}` : ESTADO_RECIBO[estado].etiqueta}</Insignia>
+          )}
           <EnlaceArchivo enlace={r.enlace} texto="Recibo" />
           {pago && <EnlaceArchivo enlace={pago.enlace} texto="Voucher" />}
         </div>

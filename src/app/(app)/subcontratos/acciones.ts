@@ -5,7 +5,7 @@ import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { CODIGO_INTERNO_LARGO, FALTA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
-import { permisoDelTipoSubcontrato, tipoDeSubcontrato, llevaElTipoSubcontrato, type TipoSubcontrato } from '@/lib/dominio/subcontratos'
+import { esperaDeGerencia, permisoDelTipoSubcontrato, tipoDeSubcontrato, llevaElTipoSubcontrato, type TipoSubcontrato } from '@/lib/dominio/subcontratos'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -159,7 +159,14 @@ export async function registrarSubcontrato(_previo: unknown, formulario: FormDat
   if (data !== d.id) return { ok: false, error: 'El subcontrato no quedó registrado. Recarga la pantalla.' }
 
   repintar(d.id)
-  return { ok: true, mensaje: 'Subcontrato registrado: ya puedes subir sus recibos por honorarios.', datos: { id: d.id } }
+  return {
+    ok: true,
+    mensaje:
+      tipo === 'MANO_OBRA'
+        ? 'Subcontrato registrado: ya puedes subir sus recibos por honorarios. Tesorería los paga cuando Gerencia apruebe el costo.'
+        : 'Subcontrato registrado: ya puedes subir sus recibos por honorarios.',
+    datos: { id: d.id },
+  }
 }
 
 /**
@@ -205,7 +212,15 @@ export async function corregirSubcontrato(_previo: unknown, formulario: FormData
   if (data !== d.id) return { ok: false, error: 'El subcontrato no se corrigió. Recarga la pantalla.' }
 
   repintar(d.id)
-  return { ok: true, mensaje: 'Subcontrato corregido.' }
+  // Cambiar lo pactado del de mano de obra lo devuelve a Gerencia (migración 20261214100000): se dice.
+  const { data: ahora } = await supabase.from('subcontratos').select('costo_estado').eq('id', d.id).maybeSingle()
+  return {
+    ok: true,
+    mensaje:
+      ahora?.costo_estado === 'POR_APROBAR'
+        ? 'Subcontrato corregido: el costo vuelve a esperar la aprobación de Gerencia, y sus recibos se pagan cuando lo apruebe.'
+        : 'Subcontrato corregido.',
+  }
 }
 
 /** Darlo por terminado (ya no recibe recibos) o reabrirlo. Mismo permiso que `cambiar_estado_subcontrato`. */
@@ -297,7 +312,14 @@ export async function registrarRecibo(_previo: unknown, formulario: FormData): P
   if (data !== d.id) return { ok: false, error: 'El recibo no quedó registrado. Recarga la pantalla.' }
 
   repintar(d.subcontrato_id)
-  return { ok: true, mensaje: `Recibo ${d.numero} registrado: Tesorería recibe el aviso para pagarlo.` }
+  // El de mano de obra cuyo costo espera a Gerencia (o que este recibo pasó de lo aprobado) no se paga todavía.
+  const { data: sc } = await supabase.from('subcontratos').select('estado, costo_estado').eq('id', d.subcontrato_id).maybeSingle()
+  return {
+    ok: true,
+    mensaje: esperaDeGerencia(sc)
+      ? `Recibo ${d.numero} registrado: Tesorería lo paga cuando Gerencia apruebe el costo del subcontrato.`
+      : `Recibo ${d.numero} registrado: Tesorería recibe el aviso para pagarlo.`,
+  }
 }
 
 /** Anular un recibo mal registrado, mientras Tesorería no lo haya pagado. Mismo permiso que `anular_recibo_honorarios`. */

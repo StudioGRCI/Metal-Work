@@ -1,6 +1,7 @@
 // Recursos Humanos (RRHH). Desde el 28/11: las funciones del MOF, los objetivos y los informes del mes (PR 318 y
 // 323), las etapas por área (PR 321), los subcontratos de mano de obra (PR 326), el plazo de cada área y su
-// ampliación (PR 347 y 349), el término del código (PR 353) y la OC de su oficina (PR 348).
+// ampliación (PR 347 y 349), el término del código (PR 353) y la OC de su oficina (PR 348). Desde la entrega 6
+// de Administración: el buscador y la ficha del contratista, su reporte, y Gerencia aprueba el costo.
 const puesto = {
   archivo: 'Manual-de-Recursos-Humanos',
   cuenta: 'rrhh',
@@ -33,10 +34,13 @@ const puesto = {
       'Marcar la asistencia: la portería.',
       'Pagar: Tesorería.',
       'Dar el visto de Gerencia: Gerencia General o de Producción.',
+      'Aprobar el costo de un subcontrato de mano de obra: Gerencia General.',
       'Armar el cronograma de actividades de un área: su supervisor, dentro del plazo que pones tú.',
     ],
   },
   nuevo: [
+    '**Costo del subcontrato por Gerencia**: cada subcontrato de mano de obra que registras espera que Gerencia apruebe su costo; Tesorería paga sus recibos después. Si Gerencia lo observa, lo corriges y le respondes desde el subcontrato; el filtro «Costo observado» los junta.',
+    '**Ficha del contratista**: su foto, su cuenta, sus trabajos y sus recibos con el archivo y el voucher; el buscador encuentra por nombre, apellido, RUC o número, y el reporte de sus trabajos sale por año, mes, semana o día, en Excel o PDF.',
     '**Etapas por área**: en Tiempos de entrega das a cada área su etapa del código, con inicio y fecha comprometida; la mueves con su motivo y queda el historial. Diseño solo consulta.',
     '**Ampliar plazo** en cada etapa: por días hábiles o hasta una fecha, con motivo. Primero ves la vista previa; al confirmar, las áreas que empezaban cuando ella terminaba se corren solas, con su cronograma.',
     'Cada área arma su **cronograma de actividades** dentro de tu plazo. El **término del código** sale de sus etapas, y Tiempos de entrega filtra «Pasan la entrega».',
@@ -75,7 +79,8 @@ const puesto = {
       pasos: [
         'En **Subcontratos**, toca [[Nuevo subcontrato]].',
         'Elige el subcontratista, el trabajo, el área (Maestranza, Producción o Acabados) y el código interno; pon lo pactado, el inicio y el término.',
-        'Contra cada subcontrato subes sus recibos por honorarios; Tesorería los paga. El supervisor lo ve sin montos y reporta su avance.',
+        'Gerencia aprueba su costo; contra cada subcontrato subes sus recibos por honorarios y Tesorería los paga cuando el costo está aprobado. El supervisor lo ve sin montos y reporta su avance.',
+        'Si Gerencia lo observa, ábrelo, corrige lo que pidió y toca **Responder a Gerencia**.',
       ],
     },
     {

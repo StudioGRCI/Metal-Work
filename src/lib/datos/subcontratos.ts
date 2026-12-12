@@ -557,7 +557,9 @@ export async function estadoDeCuentaContratistas(corte: string): Promise<FilaEst
   }))
 }
 
-export type ReciboDelContratista = ReciboHonorarios & { subcontrato: { id: string; numero: string; tipo: string } | null }
+export type ReciboDelContratista = ReciboHonorarios & {
+  subcontrato: { id: string; numero: string; tipo: string; estado: string; costo_estado: string | null } | null
+}
 
 /**
  * Los recibos por honorarios de un contratista, de todos sus subcontratos y
@@ -568,13 +570,13 @@ export async function recibosDelContratista(subcontratistaId: string): Promise<R
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('recibos_honorarios')
-    .select(`${COLUMNAS_RECIBO}, subcontrato:subcontratos!recibos_honorarios_subcontrato_id_fkey(id, numero, tipo)`)
+    .select(`${COLUMNAS_RECIBO}, subcontrato:subcontratos!recibos_honorarios_subcontrato_id_fkey(id, numero, tipo, estado, costo_estado)`)
     .eq('subcontratista_id', subcontratistaId)
     .order('fecha_emision', { ascending: false })
     .order('id')
     .limit(1000)
   if (error) throw new Error(`No se pudieron leer los recibos del contratista: ${error.message}`)
-  type Fila = FilaRecibo & { subcontrato: Uno<{ id: string; numero: string; tipo: string }> }
+  type Fila = FilaRecibo & { subcontrato: Uno<{ id: string; numero: string; tipo: string; estado: string; costo_estado: string | null }> }
   const filas = (data ?? []) as unknown as Fila[]
   const enlaces = await enlacesDeArchivos(rutasDe(filas))
   return filas.map(({ subcontrato, ...r }) => ({ ...armarRecibo(r, enlaces), subcontrato: unico(subcontrato) }))

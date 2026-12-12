@@ -18,7 +18,14 @@
 --     A uno observado RR. HH. le contesta corrigiendo el monto o reenviándolo
 --     con su respuesta.
 --   * Mientras el costo no esté aprobado, Tesorería no paga sus recibos. RR. HH.
---     sí puede subirlos: el trabajo avanza y el recibo llega.
+--     sí puede subirlos: el trabajo avanza y el recibo llega. Tesorería recibe
+--     el aviso del recibo cuando Gerencia aprueba, no antes.
+--   * El costo que Gerencia aprueba es lo pactado o, si los recibos lo pasan, lo
+--     que suman los recibos: un recibo que pasa lo aprobado lo devuelve a
+--     Gerencia, y no se paga por encima de lo aprobado.
+--   * Un subcontrato que espera a Gerencia con recibos sin pagar no pasa a
+--     Administración (que no la pide): esa salida dejaba pagar lo observado. El que pasa a mano de obra
+--     con recibos sin pagar la pide aunque ya haya terminado.
 --   * Los subcontratos de mano de obra registrados antes de esta regla no se
 --     frenan: quedan sin estado de costo (sus pagos siguen como estaban), y
 --     pasan por Gerencia solo si se les cambia el monto.
@@ -88,12 +95,16 @@ create table if not exists public.subcontrato_costo_historial (
   moneda          text not null,
   motivo          text,
   por             uuid constraint subcontrato_costo_historial_por_fkey references public.usuarios(id) on delete restrict,
-  en              timestamptz not null default now(),
-  creado_en       timestamptz not null default now(),
+  -- La hora de cada paso, no la de la transacción: dos pasos de una misma
+  -- transacción (un check) no empatan al buscar el último.
+  en              timestamptz not null default clock_timestamp(),
+  creado_en       timestamptz not null default clock_timestamp(),
   actualizado_en  timestamptz not null default now()
 );
 comment on table public.subcontrato_costo_historial is
   'Cada paso del costo de un subcontrato de mano de obra frente a Gerencia: lo pidió RR. HH. (al registrarlo, al cambiar el monto o al reenviarlo con su respuesta), Gerencia lo aprobó o lo observó. No se borra ni se corrige.';
+alter table public.subcontrato_costo_historial alter column en set default clock_timestamp();
+alter table public.subcontrato_costo_historial alter column creado_en set default clock_timestamp();
 -- Cumple (b): la ficha del subcontrato lee su historial por esta columna.
 create index if not exists ix_costo_historial_subcontrato on public.subcontrato_costo_historial (subcontrato_id, en);
 
@@ -127,6 +138,22 @@ create or replace trigger trg_costo_historial_no_cambia
   for each row execute function public.fn_costo_historial_no_cambia();
 
 -- 4. Cuándo se pide la aprobación ---------------------------------------------------
+-- Lo que suman en bruto los recibos vigentes de un subcontrato, y el costo que
+-- Gerencia aprueba: lo pactado o, si los recibos lo pasan, lo que suman. Solo
+-- para las funciones de este archivo.
+create or replace function public.subcontrato_recibido_bruto(p_id uuid)
+returns numeric language sql stable security definer set search_path to 'public' as $$
+  select coalesce(sum(r.monto_bruto), 0) from public.recibos_honorarios r
+   where r.subcontrato_id = p_id and r.anulado_en is null;
+$$;
+revoke all on function public.subcontrato_recibido_bruto(uuid) from public, anon, authenticated;
+
+create or replace function public.subcontrato_costo_a_aprobar(p_id uuid)
+returns numeric language sql stable security definer set search_path to 'public' as $$
+  select greatest(s.monto, public.subcontrato_recibido_bruto(s.id)) from public.subcontratos s where s.id = p_id;
+$$;
+revoke all on function public.subcontrato_costo_a_aprobar(uuid) from public, anon, authenticated;
+
 -- Antes de escribir el subcontrato: el de mano de obra nace por aprobar; el que
 -- cambia de monto vuelve a Gerencia; el que pasa a Administración la suelta; el
 -- que pasa a mano de obra estando vigente la pide. El estado lo ponen solo las
@@ -155,11 +182,31 @@ begin
       using errcode = 'check_violation';
   end if;
 
+  -- El que espera a Gerencia con recibos sin pagar no sale de su aprobación
+  -- pasándolo a Administración (`pasar_subcontratista_de_tipo`, el único camino
+  -- por el que cambia el tipo): esos recibos se pagarían sin que Gerencia los
+  -- viera. Sin recibos por pagar, el que se pasó por error sí vuelve.
+  if coalesce(current_setting('metalwork.pasando_tipo', true), '') = 'si'
+     and old.tipo = 'MANO_OBRA' and new.tipo <> 'MANO_OBRA' and old.estado <> 'ANULADO'
+     and old.costo_estado in ('POR_APROBAR', 'OBSERVADO')
+     and exists (select 1 from public.recibos_honorarios r
+                  where r.subcontrato_id = old.id and r.anulado_en is null
+                    and not exists (select 1 from public.pagos_recibo_honorarios g
+                                     where g.recibo_id = r.id and g.anulado_en is null)) then
+    raise exception 'El subcontrato % tiene recibos sin pagar y espera que Gerencia apruebe su costo: no pasa a Administración hasta que lo apruebe o se anulen sus recibos.', old.numero
+      using errcode = 'check_violation';
+  end if;
+
   if new.tipo <> 'MANO_OBRA' then
     new.costo_estado := null; new.costo_pedido_en := null; new.costo_monto := null;
     new.costo_decidido_por := null; new.costo_decidido_en := null; new.costo_motivo := null;
   elsif new.estado <> 'ANULADO'
-        and ((old.tipo <> 'MANO_OBRA' and new.estado = 'VIGENTE')
+        and ((old.tipo <> 'MANO_OBRA'
+              and (new.estado = 'VIGENTE'
+                   or exists (select 1 from public.recibos_honorarios r
+                               where r.subcontrato_id = new.id and r.anulado_en is null
+                                 and not exists (select 1 from public.pagos_recibo_honorarios g
+                                                  where g.recibo_id = r.id and g.anulado_en is null))))
              or new.monto is distinct from old.monto) then
     new.costo_estado := 'POR_APROBAR';
     new.costo_pedido_en := now();
@@ -177,22 +224,23 @@ create or replace trigger trg_subcontrato_costo
 -- funciones de abajo lo anotan ellas, con su motivo.
 create or replace function public.fn_subcontrato_costo_pedido()
 returns trigger language plpgsql security definer set search_path to 'public' as $$
-declare v_nombre text;
+declare v_nombre text; v_monto numeric;
 begin
   if coalesce(current_setting('metalwork.costo', true), '') = 'si' then
     return null;
   end if;
   if new.costo_estado = 'POR_APROBAR'
      and (tg_op = 'INSERT' or old.costo_estado is distinct from 'POR_APROBAR' or new.monto is distinct from old.monto) then
+    v_monto := greatest(new.monto, public.subcontrato_recibido_bruto(new.id));
     insert into public.subcontrato_costo_historial (subcontrato_id, accion, monto, moneda, por, motivo)
-    values (new.id, 'PEDIDO', new.monto, new.moneda, public.usuario_actual(),
+    values (new.id, 'PEDIDO', v_monto, new.moneda, public.usuario_actual(),
             case when tg_op = 'UPDATE' and new.monto is distinct from old.monto then
               'El monto cambió de ' || public.subcontrato_monto_en_texto(old.monto, old.moneda) || ' a ' || public.subcontrato_monto_en_texto(new.monto, new.moneda) || '.'
             end);
     select s.nombre into v_nombre from public.subcontratistas s where s.id = new.subcontratista_id;
     perform public.avisar_a_permiso('subcontratos.aprobar_costo',
       'Costo por aprobar: ' || new.numero,
-      format('%s · %s por «%s» (%s).', v_nombre, public.subcontrato_monto_en_texto(new.monto, new.moneda),
+      format('%s · %s por «%s» (%s).', v_nombre, public.subcontrato_monto_en_texto(v_monto, new.moneda),
              left(new.descripcion, 140), new.codigo_interno),
       '/subcontratos/' || new.id, 'subcontratos', new.id);
   end if;
@@ -226,6 +274,10 @@ begin
   elsif v_sc.costo_estado = 'OBSERVADO' then
     raise exception 'Gerencia observó el costo del subcontrato %: RR. HH. tiene que responderle antes de que se pague.', v_sc.numero
       using errcode = 'check_violation';
+  elsif v_sc.costo_estado = 'APROBADO' and public.subcontrato_recibido_bruto(v_sc.id) > v_sc.costo_monto then
+    raise exception 'Los recibos del subcontrato % suman % y Gerencia aprobó %: vuelve a pedir su aprobación.', v_sc.numero,
+      public.subcontrato_monto_en_texto(public.subcontrato_recibido_bruto(v_sc.id), v_sc.moneda),
+      public.subcontrato_monto_en_texto(v_sc.costo_monto, v_sc.moneda) using errcode = 'check_violation';
   end if;
   return new;
 end;
@@ -234,6 +286,64 @@ revoke all on function public.fn_pago_espera_el_costo() from public, anon, authe
 create or replace trigger trg_pago_espera_el_costo
   before insert on public.pagos_recibo_honorarios
   for each row execute function public.fn_pago_espera_el_costo();
+
+-- El recibo que hace pasar lo aprobado devuelve el costo a Gerencia, con la
+-- suma de los recibos como costo a aprobar.
+create or replace function public.fn_recibo_pasa_lo_aprobado()
+returns trigger language plpgsql security definer set search_path to 'public' as $$
+declare v_sc public.subcontratos%rowtype; v_recibido numeric; v_nombre text;
+begin
+  select * into v_sc from public.subcontratos where id = new.subcontrato_id for update;
+  if v_sc.costo_estado is distinct from 'APROBADO' or v_sc.estado = 'ANULADO' then
+    return null;
+  end if;
+  v_recibido := public.subcontrato_recibido_bruto(v_sc.id);
+  if v_recibido <= v_sc.costo_monto then
+    return null;
+  end if;
+  perform set_config('metalwork.costo', 'si', true);
+  update public.subcontratos set costo_estado = 'POR_APROBAR', costo_pedido_en = now(), costo_motivo = null where id = v_sc.id;
+  insert into public.subcontrato_costo_historial (subcontrato_id, accion, monto, moneda, motivo, por)
+  values (v_sc.id, 'PEDIDO', v_recibido, v_sc.moneda,
+          format('El recibo %s hace que los recibos sumen %s, más de los %s que Gerencia aprobó.', new.numero,
+                 public.subcontrato_monto_en_texto(v_recibido, v_sc.moneda), public.subcontrato_monto_en_texto(v_sc.costo_monto, v_sc.moneda)),
+          public.usuario_actual());
+  perform set_config('metalwork.costo', '', true);
+  select s.nombre into v_nombre from public.subcontratistas s where s.id = v_sc.subcontratista_id;
+  perform public.avisar_a_permiso('subcontratos.aprobar_costo',
+    'Costo por aprobar: ' || v_sc.numero,
+    format('Los recibos de %s suman %s y aprobaste %s.', v_nombre,
+           public.subcontrato_monto_en_texto(v_recibido, v_sc.moneda), public.subcontrato_monto_en_texto(v_sc.costo_monto, v_sc.moneda)),
+    '/subcontratos/' || v_sc.id, 'subcontratos', v_sc.id);
+  return null;
+end;
+$$;
+revoke all on function public.fn_recibo_pasa_lo_aprobado() from public, anon, authenticated;
+create or replace trigger trg_recibo_pasa_lo_aprobado
+  after insert on public.recibos_honorarios
+  for each row execute function public.fn_recibo_pasa_lo_aprobado();
+
+-- `registrar_recibo_honorarios` (migración 20261201500000) avisa a Tesorería de
+-- cada recibo nuevo. El de un subcontrato que espera a Gerencia no lo puede
+-- pagar todavía: ese aviso no se da, y Tesorería recibe el suyo cuando Gerencia
+-- aprueba (`subcontratos_decidir_costo`). Se hace aquí para no reescribir esa
+-- función, que producción ya tiene.
+create or replace function public.fn_aviso_de_recibo_que_espera()
+returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  if new.origen_tabla = 'recibos_honorarios' and new.titulo like 'Recibo por honorarios por pagar:%'
+     and exists (select 1 from public.recibos_honorarios r join public.subcontratos s on s.id = r.subcontrato_id
+                  where r.id = new.origen_id and s.estado <> 'ANULADO' and s.costo_estado in ('POR_APROBAR', 'OBSERVADO')) then
+    return null;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.fn_aviso_de_recibo_que_espera() from public, anon, authenticated;
+create or replace trigger trg_aviso_de_recibo_que_espera
+  before insert on public.notificaciones
+  for each row when (new.origen_tabla = 'recibos_honorarios')
+  execute function public.fn_aviso_de_recibo_que_espera();
 
 -- 6. Gerencia aprueba u observa -------------------------------------------------------
 -- `p_monto` es el que Gerencia vio: si cambió mientras miraba, no se aprueba
@@ -247,6 +357,7 @@ declare
   v_motivo text := nullif(btrim(regexp_replace(coalesce(p_motivo, ''), '\s+', ' ', 'g')), '');
   v_estado text := case when p_aprobar then 'APROBADO' else 'OBSERVADO' end;
   v_nombre text;
+  v_a_aprobar numeric;
 begin
   if v_yo is null or not public.es_usuario_activo()
      or not (public.es_admin() or public.tiene_permiso('subcontratos.aprobar_costo')) then
@@ -257,6 +368,9 @@ begin
   end if;
   if not p_aprobar and (v_motivo is null or length(v_motivo) < 5 or length(v_motivo) > 500) then
     raise exception 'Escribe por qué observas el costo (de 5 a 500 letras): RR. HH. lo lee para responderte.' using errcode = 'check_violation';
+  end if;
+  if p_aprobar and length(v_motivo) > 500 then
+    raise exception 'La nota para RR. HH. va hasta 500 letras.' using errcode = 'check_violation';
   end if;
 
   select * into v_sc from public.subcontratos where id = p_id for update;
@@ -278,9 +392,10 @@ begin
       else format('El subcontrato %s no espera la aprobación de su costo.', v_sc.numero) end
       using errcode = 'check_violation';
   end if;
-  if v_sc.monto <> p_monto then
+  v_a_aprobar := greatest(v_sc.monto, public.subcontrato_recibido_bruto(p_id));
+  if v_a_aprobar <> p_monto then
     raise exception 'El costo del subcontrato % cambió a % mientras lo mirabas: recarga la pantalla y revísalo otra vez.',
-      v_sc.numero, public.subcontrato_monto_en_texto(v_sc.monto, v_sc.moneda) using errcode = 'check_violation';
+      v_sc.numero, public.subcontrato_monto_en_texto(v_a_aprobar, v_sc.moneda) using errcode = 'check_violation';
   end if;
 
   perform set_config('metalwork.costo', 'si', true);
@@ -289,7 +404,7 @@ begin
          costo_motivo = case when p_aprobar then null else v_motivo end
    where id = p_id;
   insert into public.subcontrato_costo_historial (subcontrato_id, accion, monto, moneda, motivo, por)
-  values (p_id, v_estado, p_monto, v_sc.moneda, case when p_aprobar then null else v_motivo end, v_yo);
+  values (p_id, v_estado, p_monto, v_sc.moneda, v_motivo, v_yo);
   perform set_config('metalwork.costo', '', true);
 
   select s.nombre into v_nombre from public.subcontratistas s where s.id = v_sc.subcontratista_id;
@@ -297,6 +412,7 @@ begin
     case when p_aprobar then 'Costo aprobado: ' else 'Costo observado: ' end || v_sc.numero,
     case when p_aprobar
       then format('Gerencia aprobó %s para %s: Tesorería ya puede pagar sus recibos.', public.subcontrato_monto_en_texto(p_monto, v_sc.moneda), v_nombre)
+           || coalesce(' Nota: ' || v_motivo, '')
       else format('Gerencia observó %s de %s: %s', public.subcontrato_monto_en_texto(p_monto, v_sc.moneda), v_nombre, v_motivo) end,
     '/rrhh/subcontratos/' || p_id, 'subcontratos', p_id);
   if p_aprobar and exists (select 1 from public.recibos_honorarios r where r.subcontrato_id = p_id and r.anulado_en is null
@@ -349,13 +465,14 @@ begin
      set costo_estado = 'POR_APROBAR', costo_pedido_en = now()
    where id = p_id;
   insert into public.subcontrato_costo_historial (subcontrato_id, accion, monto, moneda, motivo, por)
-  values (p_id, 'REENVIADO', v_sc.monto, v_sc.moneda, v_resp, v_yo);
+  values (p_id, 'REENVIADO', greatest(v_sc.monto, public.subcontrato_recibido_bruto(p_id)), v_sc.moneda, v_resp, v_yo);
   perform set_config('metalwork.costo', '', true);
 
   select s.nombre into v_nombre from public.subcontratistas s where s.id = v_sc.subcontratista_id;
   perform public.avisar_a_permiso('subcontratos.aprobar_costo',
     'Costo por aprobar: ' || v_sc.numero,
-    format('RR. HH. respondió tu observación sobre %s (%s): %s', v_nombre, public.subcontrato_monto_en_texto(v_sc.monto, v_sc.moneda), v_resp),
+    format('RR. HH. respondió tu observación sobre %s (%s): %s', v_nombre,
+           public.subcontrato_monto_en_texto(greatest(v_sc.monto, public.subcontrato_recibido_bruto(p_id)), v_sc.moneda), v_resp),
     '/subcontratos/' || p_id, 'subcontratos', p_id);
   return p_id;
 end;

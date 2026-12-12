@@ -27,6 +27,7 @@ import {
   cuandoVence,
   cuentasDeSubcontrato,
   diasParaVencer,
+  esperaDeGerencia,
   estadoDeSubcontrato,
   llevaElTipoSubcontrato,
   nombreDeAreaSubcontrato,
@@ -178,9 +179,12 @@ export async function ListaDeSubcontratos({
     params.estado === 'ANULADO' ||
     params.estado === 'todos' ||
     params.estado === 'pronto' ||
-    (conCosto && params.estado === 'costo')
+    (conCosto && (params.estado === 'costo' || params.estado === 'observado'))
       ? params.estado
-      : 'VIGENTE'
+      : // Quien busca a un contratista busca también en sus trabajos cerrados.
+        palabras.length > 0
+        ? 'todos'
+        : 'VIGENTE'
   // «Vencen pronto» (plan 8, entrega 8.2): vigentes cuyo fin pactado cae en los
   // próximos siete días (DKS), o ya pasó (propuesta del hilo), y el supervisor
   // no anotó que terminaron. Por fecha de Lima, y el que vence antes arriba.
@@ -198,10 +202,13 @@ export async function ListaDeSubcontratos({
   const dias = new Map(subcontratos.map((s) => [s.id, diasParaVencer(s, hoy)]))
   const pronto = (s: SubcontratoListado) => vencePronto(dias.get(s.id) ?? null)
   // «Costo sin aprobar»: lo que espera a Gerencia y lo que Gerencia observó (D4).
-  const sinAprobar = (s: SubcontratoListado) => s.estado !== 'ANULADO' && (s.costo_estado === 'POR_APROBAR' || s.costo_estado === 'OBSERVADO')
+  const sinAprobar = (s: SubcontratoListado) => esperaDeGerencia(s) !== null
+  // Cada uno espera a otro: el por aprobar, a Gerencia; el observado, a RR. HH.
+  const porAprobar = (s: SubcontratoListado) => esperaDeGerencia(s) === 'POR_APROBAR'
+  const observado = (s: SubcontratoListado) => esperaDeGerencia(s) === 'OBSERVADO'
   const visibles = subcontratos.filter(
     (s) =>
-      (estado === 'todos' || (estado === 'pronto' ? pronto(s) : estado === 'costo' ? sinAprobar(s) : s.estado === estado)) &&
+      (estado === 'todos' || (estado === 'pronto' ? pronto(s) : estado === 'costo' ? porAprobar(s) : estado === 'observado' ? observado(s) : s.estado === estado)) &&
       (!buscado || llaveParecido(s.codigo_interno).includes(llave)) &&
       coincide(palabras, [s.numero, s.subcontratista?.nombre, s.subcontratista?.ruc, s.codigo_interno, s.descripcion]),
   )
@@ -210,7 +217,8 @@ export async function ListaDeSubcontratos({
   }
   const cuenta = (e: string) => subcontratos.filter((s) => s.estado === e).length
   const cuantosPronto = subcontratos.filter(pronto).length
-  const cuantosSinAprobar = subcontratos.filter(sinAprobar).length
+  const cuantosPorAprobar = subcontratos.filter(porAprobar).length
+  const cuantosObservados = subcontratos.filter(observado).length
   const busqueda = [buscado ? `el código ${buscado}` : null, palabras.length > 0 ? `«${buscadoQ}»` : null].filter(Boolean).join(' y ')
   // Lo que falta pagar, en soles: los subcontratos en dólares, que son raros, se ven en su fila. El de mano de obra
   // cuyo costo Gerencia no aprobó todavía no lo paga Tesorería (migración 20261214100000): se cuenta aparte.
@@ -281,7 +289,7 @@ export async function ListaDeSubcontratos({
           ruta={ruta}
           clave="q"
           etiqueta="Buscar subcontrato o contratista"
-          marcador="Nombre, apellido, RUC, código interno o número SC"
+          marcador="Nombre, RUC, código o SC-"
         />
         {buscado && (
           <p className="text-xs text-texto-suave" data-filtro-codigo>
@@ -298,7 +306,12 @@ export async function ListaDeSubcontratos({
           opciones={[
             { valor: null, etiqueta: `Vigentes (${cuenta('VIGENTE')})` },
             { valor: 'pronto', etiqueta: `Vencen pronto (${cuantosPronto})` },
-            ...(conCosto ? [{ valor: 'costo', etiqueta: `Costo sin aprobar (${cuantosSinAprobar})` }] : []),
+            ...(conCosto
+              ? [
+                  { valor: 'costo', etiqueta: `Costo por aprobar (${cuantosPorAprobar})` },
+                  { valor: 'observado', etiqueta: `Costo observado (${cuantosObservados})` },
+                ]
+              : []),
             { valor: 'TERMINADO', etiqueta: `Terminados (${cuenta('TERMINADO')})` },
             { valor: 'ANULADO', etiqueta: `Anulados (${cuenta('ANULADO')})` },
             { valor: 'todos', etiqueta: 'Todos' },
@@ -347,6 +360,8 @@ export async function ListaDeSubcontratos({
                     ? `Nada con ${busqueda} aquí`
                     : estado === 'costo'
                       ? 'Ningún costo espera a Gerencia'
+                    : estado === 'observado'
+                      ? 'Gerencia no tiene ningún costo observado'
                     : estado === 'VIGENTE'
                       ? 'No hay subcontratos vigentes'
                       : estado === 'pronto'
@@ -361,7 +376,9 @@ export async function ListaDeSubcontratos({
                       ? 'Puede estar entre los terminados: elige «Todos», o revisa cómo está escrito.'
                       : 'Revisa cómo está escrito, elige «Todos» o borra la búsqueda.'
                     : estado === 'costo'
-                      ? 'Aquí aparecen los de mano de obra que esperan la aprobación de su costo y los que Gerencia observó.'
+                      ? 'Aquí aparecen los de mano de obra cuyo costo espera que Gerencia lo apruebe. Los que Gerencia observó están en «Costo observado».'
+                    : estado === 'observado'
+                      ? 'Aquí aparecen los de mano de obra cuyo costo observó Gerencia: RR. HH. le responde desde cada subcontrato.'
                     : estado === 'pronto'
                       ? `Aquí aparecen los vigentes ${DIAS_VENCE_PRONTO} días antes de su fecha de fin, y los que ya la pasaron sin que el supervisor anote que terminaron. Para ver todos, elige «Vigentes».`
                       : gestiona
@@ -594,7 +611,7 @@ function Padron({
               <TR key={s.id} data-subcontratista={s.ruc} className={s.activo ? '' : 'opacity-60'}>
                 <TD>
                   <p className="font-medium text-texto">
-                    <Link href={rutaFicha(s.id)} className="text-acento hover:underline" data-ficha-contratista>
+                    <Link href={rutaFicha(s.id)} className="-my-3 inline-block py-3 text-acento hover:underline" data-ficha-contratista>
                       {s.nombre}
                     </Link>
                     {mezclado && (

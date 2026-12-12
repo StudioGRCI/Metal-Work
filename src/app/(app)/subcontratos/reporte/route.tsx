@@ -17,7 +17,7 @@ import {
   nombreDeTipoSubcontrato,
 } from '@/lib/dominio/subcontratos'
 import { fecha, fechaHora, hoyLima, moneda, puesto } from '@/lib/format'
-import { exigirPermiso } from '@/lib/sesion'
+import { exigirPermiso, puede } from '@/lib/sesion'
 
 type Moneda = 'PEN' | 'USD'
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -54,7 +54,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Elige si el reporte sale en Excel o en PDF.' }, { status: 400 })
   }
   const rango = rangoDelPeriodo(p.get('periodo'), p.get('fecha'), hoyLima())
-  const tipo = p.get('tipo') === 'MANO_OBRA' || p.get('tipo') === 'OTRO' ? (p.get('tipo') as 'MANO_OBRA' | 'OTRO') : undefined
+  const pedido = p.get('tipo') === 'MANO_OBRA' || p.get('tipo') === 'OTRO' ? (p.get('tipo') as 'MANO_OBRA' | 'OTRO') : undefined
+  // RR. HH. solo ve la mano de obra (`puede_ver_subcontrato_de_mano_obra`): el reporte lo dice así y no «los dos tipos».
+  const soloManoObra = !['subcontratos.gestionar', 'subcontratos.pagar', 'subcontratos.ver'].some((x) => puede(perfil, x))
+  const tipo = pedido ?? (soloManoObra ? 'MANO_OBRA' : undefined)
   const contratista = GUID.test(p.get('subcontratista') ?? '') ? (p.get('subcontratista') as string) : undefined
   const q = (p.get('q') ?? '').slice(0, 120)
   const palabras = palabrasDeBusqueda(q)
@@ -98,7 +101,7 @@ export async function GET(request: NextRequest) {
     ...(tope ? ['solo los primeros 5000: elige un periodo más corto para verlos todos'] : []),
   ]
   const totales = [
-    `Trabajos: ${filas.length} de ${porContratista.size} ${porContratista.size === 1 ? 'contratista' : 'contratistas'}`,
+    `${filas.length} ${filas.length === 1 ? 'trabajo' : 'trabajos'}, ${porContratista.size} ${porContratista.size === 1 ? 'contratista' : 'contratistas'}`,
     `Pactado: ${sumaPorMoneda(filas.map(({ s }) => ({ moneda: s.moneda, monto: s.monto })))}`,
     `Pagado en bruto: ${sumaPorMoneda(filas.map(({ s, c }) => ({ moneda: s.moneda, monto: c.pagadoBruto })))}`,
     ...resumen,
@@ -189,12 +192,14 @@ export async function GET(request: NextRequest) {
         periodo: rango.etiqueta,
         detalle,
         apaisado: true,
+        detalleALoAncho: true,
         vacio,
         columnas: [
           { titulo: 'Día', ancho: 58 },
           { titulo: 'Subcontrato', ancho: 66, negrita: true },
           { titulo: 'Contratista', peso: 1.3 },
-          { titulo: 'Código y área', peso: 0.9 },
+          // Ancho fijo: un código interno largo («SHL-2025-0103-PLA») se montaba sobre «Trabajo».
+          { titulo: 'Código y área', ancho: 110 },
           { titulo: 'Trabajo', peso: 1.8 },
           { titulo: 'Estado y costo', peso: 0.9 },
           { titulo: 'Pactado', ancho: 84, derecha: true },
@@ -206,7 +211,7 @@ export async function GET(request: NextRequest) {
             fecha(diaDelTrabajo(s)),
             s.numero,
             `${s.subcontratista?.nombre ?? '—'}\nRUC ${s.subcontratista?.ruc ?? '—'}`,
-            `${s.codigo_interno} · ${nombreDeAreaSubcontrato(s.area_codigo) ?? 'sin área'}`,
+            `${s.codigo_interno}\n${nombreDeAreaSubcontrato(s.area_codigo) ?? 'Sin área'}`,
             s.descripcion,
             `${ESTADO_SUBCONTRATO[estadoDeSubcontrato(s.estado)].etiqueta}${s.tipo === 'MANO_OBRA' ? ` · costo ${costo.toLowerCase()}` : ''}`,
             sinCorte(moneda(s.monto, s.moneda)),

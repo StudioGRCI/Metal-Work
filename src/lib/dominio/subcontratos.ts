@@ -243,7 +243,7 @@ export const ESTADO_COSTO: Record<EstadoCosto, { etiqueta: string; tono: Tono; e
   OBSERVADO: {
     etiqueta: 'Costo observado',
     tono: 'peligro',
-    explica: 'Gerencia observó el costo: RR. HH. le responde desde la ficha y vuelve a esperar su aprobación.',
+    explica: 'Gerencia observó el costo: RR. HH. le responde desde este subcontrato y vuelve a esperar su aprobación.',
   },
 }
 
@@ -252,4 +252,24 @@ export const ACCION_COSTO: Record<'PEDIDO' | 'APROBADO' | 'OBSERVADO' | 'REENVIA
   APROBADO: 'Aprobó el costo',
   OBSERVADO: 'Observó el costo',
   REENVIADO: 'Respondió y lo volvió a enviar',
+}
+
+/**
+ * El costo que Gerencia aprueba: lo pactado o, si los recibos vigentes lo pasan,
+ * lo que suman en bruto (migración 20261214100000, `subcontrato_costo_a_aprobar`).
+ * La pantalla manda este monto al aprobar; si cambió, la base no aprueba otro.
+ */
+export function costoAAprobar(monto: number, recibido: number): number {
+  return Math.round(Math.max(monto, recibido) * 100) / 100
+}
+
+/**
+ * El subcontrato de mano de obra cuyo costo Gerencia todavía no aprueba (o
+ * observó): sus recibos no se pagan hasta entonces. Lo usan la bandeja de
+ * Tesorería, la lista, la ficha del contratista y los pendientes.
+ */
+export function esperaDeGerencia(
+  sc: { estado: string; costo_estado: string | null } | null | undefined,
+): 'POR_APROBAR' | 'OBSERVADO' | null {
+  return sc && sc.estado !== 'ANULADO' && (sc.costo_estado === 'POR_APROBAR' || sc.costo_estado === 'OBSERVADO') ? sc.costo_estado : null
 }

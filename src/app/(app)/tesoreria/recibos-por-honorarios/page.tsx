@@ -10,7 +10,7 @@ import { SinDatos } from '@/components/ui/tabla'
 import { cajaDeLosPagos, cuentasParaPagar, type CajaDelPago } from '@/lib/datos/caja'
 import { recibosParaTesoreria, type ReciboParaPagar } from '@/lib/datos/subcontratos'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
-import { llevaElTipoSubcontrato, rutaDelSubcontratoParaQuien, tipoDeSubcontrato } from '@/lib/dominio/subcontratos'
+import { esperaDeGerencia, llevaElTipoSubcontrato, rutaDelSubcontratoParaQuien, tipoDeSubcontrato } from '@/lib/dominio/subcontratos'
 import { resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -51,9 +51,9 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
     .filter((r) => pagoDe(r))
     .sort((a, b) => (pagoDe(b)?.fecha_pago ?? '').localeCompare(pagoDe(a)?.fecha_pago ?? '') || b.creado_en.localeCompare(a.creado_en))
   // El de mano de obra que espera a Gerencia sale en la lista, pero no se cuenta como por pagar: el globo del menú tampoco.
-  const enEspera = porPagar.filter((r) => esperaDeGerencia(r)).length
+  const enEspera = porPagar.filter((r) => esperaDeGerencia(r.subcontrato)).length
   const resumen = resumenPorMoneda(
-    porPagar.filter((r) => !esperaDeGerencia(r)).map((r) => ({ moneda: r.moneda, monto: r.monto_neto })),
+    porPagar.filter((r) => !esperaDeGerencia(r.subcontrato)).map((r) => ({ moneda: r.moneda, monto: r.monto_neto })),
     ['recibo', 'recibos'],
   )
   const descripcion = [
@@ -85,7 +85,10 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
         clave="ver"
         etiqueta="Qué ver"
         opciones={[
-          { valor: null, etiqueta: `Por pagar (${porPagar.length})` },
+          {
+            valor: null,
+            etiqueta: `Por pagar (${porPagar.length - enEspera})${enEspera > 0 ? ` · ${enEspera} en espera` : ''}`,
+          },
           { valor: 'pagados', etiqueta: `Pagados (${pagados.length})` },
         ]}
         params={params}
@@ -133,7 +136,7 @@ function Fila({
   const sub = r.subcontratista
   const sc = r.subcontrato
   // El de mano de obra se paga cuando Gerencia aprobó su costo (migración 20261214100000); la base lo exige igual.
-  const espera = esperaDeGerencia(r)
+  const espera = esperaDeGerencia(r.subcontrato)
   return (
     <li className="space-y-2 px-4 py-3" data-recibo={r.numero}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -250,10 +253,4 @@ function Fila({
         ))}
     </li>
   )
-}
-
-/** El costo de su subcontrato de mano de obra que Gerencia todavía no aprueba (o observó): no se paga hasta entonces. */
-function esperaDeGerencia(r: ReciboParaPagar): 'POR_APROBAR' | 'OBSERVADO' | null {
-  const sc = r.subcontrato
-  return sc && sc.estado !== 'ANULADO' && (sc.costo_estado === 'POR_APROBAR' || sc.costo_estado === 'OBSERVADO') ? sc.costo_estado : null
 }
