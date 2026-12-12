@@ -42,9 +42,10 @@ test('Gerencia ve por área las 60 pantallas que su permiso le abre, cada una un
   // los trámites (plan «El puesto de Tramitador», entrega 1),
   // las inspecciones de seguridad (plan 15, entrega 15.4), el EPP por persona (plan 15, entrega 15.5)
   // y el inventario por familia de Almacén (entrega 2, 2026-12-10), los insumos de oficina de Requerimientos
-  // (entrega 3 de las observaciones de Administración, que no subió esta cuenta) y el control de activos (entrega 5).
-  assert.equal(todas.length, 60)
-  assert.equal(new Set(todas).size, 60)
+  // (entrega 3 de las observaciones de Administración, que no subió esta cuenta), el control de activos (entrega 5)
+  // y los préstamos entre códigos (entrega 4 del inventario por familia).
+  assert.equal(todas.length, 61)
+  assert.equal(new Set(todas).size, 61)
   // «Finanzas» se partió (Gerencia, 2026-12-02): Contabilidad con lo suyo y Tesorería con lo suyo, sin repetir ni perder ninguna.
   assert.ok(!grupos.some((g) => g.titulo === 'Finanzas'))
   // Con `gasto_operativo.ver`, que Gerencia tiene en la base y la lista de arriba no trae.

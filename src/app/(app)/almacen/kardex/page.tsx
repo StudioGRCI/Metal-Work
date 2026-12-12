@@ -226,6 +226,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
                 }
               })}
               stockLeido={stockLeido}
+              presta={puede(perfil, 'almacen.prestar')}
               lineasRq={lineasRq}
               rqConSalida={rqConSalida}
               codigos={codigos}

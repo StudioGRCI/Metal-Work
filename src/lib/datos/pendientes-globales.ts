@@ -172,6 +172,19 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     contar: async () => (await enGestion()).filter((c) => c.recojo === 'EN_RECOJO' || c.recojo === 'RECOGIDO' || (c.recojo === 'POR_RECOGER' && c.en_lista)).length,
   })
 
+  // Requerimientos: lo que Almacén prestó de un código a otro y espera su RQ
+  // de reposición (migración 20261212150000).
+  if (puede(perfil, 'requerimientos.validar')) tareas.push({
+    clave: 'prestamos_por_reponer', ruta: '/almacen/prestamos', tono: 'aviso',
+    texto: n => plural(n, 'préstamo entre códigos sin su RQ de reposición', 'préstamos entre códigos sin su RQ de reposición'),
+    contar: async () => {
+      const { count, error } = await supabase.from('prestamos_entre_codigos')
+        .select('id', { count: 'exact', head: true }).eq('estado', 'PENDIENTE')
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      return count ?? 0
+    },
+  })
+
   // La OC de un área administrativa ya aprobada: le toca adjuntar su comprobante
   // y marcarla «Recibido» cuando llega (migración 20261204420000).
   if (puede(perfil, 'compras.directa_area')) tareas.push({
