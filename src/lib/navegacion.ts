@@ -91,7 +91,7 @@ const JEFE_DE_AREA = 'jefe_de_area'
  * cotizaciones y cierra el costeo de los códigos. El menú y la puerta de la
  * pantalla piden lo mismo; los grupos de adentro, cada uno el suyo.
  */
-export const PERMISOS_POR_DECIDIR = ['cotizaciones.revisar', 'codigos_internos.cerrar']
+export const PERMISOS_POR_DECIDIR = ['cotizaciones.revisar', 'codigos_internos.cerrar', 'subcontratos.aprobar_costo']
 
 export type ItemNavegacion = {
   titulo: string
@@ -1222,8 +1222,9 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
     ],
     // «Por decidir» en lugar de «Aprobar»: lo eligió DKS el 2026-11-26 (plan 12, entrega 12.1).
     telefono: ['/codigos-internos', '/cotizaciones/pdf', '/por-decidir', '/reportes-diarios'],
-    // Lo que consultaba desde su menú antes del 2026-11-25 sigue en su inicio.
-    alInicio: ['/rrhh/tiempos-de-entrega', '/adquisiciones', '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/costos/gastos-generales', '/tramites'],
+    // Lo que consultaba desde su menú antes del 2026-11-25 sigue en su inicio. Los
+    // subcontratos, porque aprueba el costo de la mano de obra (pedido 13, D4).
+    alInicio: ['/rrhh/tiempos-de-entrega', '/adquisiciones', '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/costos/gastos-generales', '/tramites', '/subcontratos'],
   },
   // Cerrado desde #28, como lo estuvo Gerencia hasta el 2026-11-25.
   // Primero Adquisiciones y después la caja diaria, con la que abre y cierra

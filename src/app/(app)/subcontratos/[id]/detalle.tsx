@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
 import { AdjuntarContrato, ContratoVigente } from '@/components/estructura/contrato-adjunto'
@@ -7,7 +8,9 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { avanceDeSubcontratosManoObra, subcontratoDetalle, type ReciboHonorarios } from '@/lib/datos/subcontratos'
 import {
+  ACCION_COSTO,
   BUCKET_SUBCONTRATOS,
+  ESTADO_COSTO,
   ESTADO_RECIBO,
   ESTADO_SUBCONTRATO,
   cuentasDeSubcontrato,
@@ -28,6 +31,7 @@ import { adjuntarContratoSubcontrato } from '../acciones'
 import { AvanceReportado } from '../avance-reportado'
 import { EnlaceArchivo } from '../enlace-archivo'
 import { AnularConMotivo, CambiarEstado, CorregirSubcontrato, SubirRecibo } from './controles'
+import { DecidirCosto, ResponderAGerencia } from './costo'
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -72,6 +76,9 @@ export async function DetalleDeSubcontrato({
   const sub = s.subcontratista
   const conRecibosVigentes = s.recibos.some((r) => !r.anulado_en)
   const area = nombreDeAreaSubcontrato(s.area_codigo)
+  const aprueba = puede(perfil, 'subcontratos.aprobar_costo')
+  const costo = !anulado && s.costo_estado ? s.costo_estado : null
+  const rutaFicha = sub ? `${enRrhh ? '/rrhh/subcontratos' : '/subcontratos'}/contratistas/${sub.id}` : null
 
   return (
     <>
@@ -95,6 +102,7 @@ export async function DetalleDeSubcontrato({
           <>
             <Insignia tono={ESTADO_SUBCONTRATO[estado].tono}>{ESTADO_SUBCONTRATO[estado].etiqueta}</Insignia>
             {s.tipo === 'MANO_OBRA' && <Insignia tono="neutro">{nombreDeTipoSubcontrato(s.tipo)}</Insignia>}
+            {costo && <Insignia tono={ESTADO_COSTO[costo].tono}>{ESTADO_COSTO[costo].etiqueta}</Insignia>}
             {gestiona && vigente && <SubirRecibo subcontratoId={s.id} hoy={hoyLima()} moneda={s.moneda} />}
             {gestiona && vigente && <CorregirSubcontrato subcontrato={s} codigos={codigos} />}
             {gestiona && !anulado && <CambiarEstado id={s.id} terminar={vigente} />}
@@ -141,6 +149,55 @@ export async function DetalleDeSubcontrato({
       )}
 
       <div className="max-w-4xl space-y-5">
+        {costo && (
+          <Tarjeta id="costo" className="scroll-mt-20" data-costo={costo}>
+            <TarjetaCabecera
+              titulo="Costo frente a Gerencia"
+              descripcion={ESTADO_COSTO[costo].explica}
+              ayuda="RR. HH. registra el subcontrato y Gerencia aprueba su costo antes de que Tesorería pague los recibos. Si el monto pactado cambia, vuelve a esperar la aprobación."
+              acciones={
+                aprueba && costo === 'POR_APROBAR' ? (
+                  <DecidirCosto id={s.id} numero={s.numero} monto={s.monto} moneda={s.moneda} contratista={sub?.nombre ?? 'Subcontratista'} />
+                ) : gestiona && costo === 'OBSERVADO' ? (
+                  <ResponderAGerencia id={s.id} numero={s.numero} observacion={s.costo_motivo} />
+                ) : null
+              }
+            />
+            <TarjetaCuerpo className="space-y-3">
+              {costo === 'OBSERVADO' && s.costo_motivo && (
+                <p className="rounded-lg border border-peligro bg-peligro-suave px-3 py-2 text-sm text-texto" data-observacion>
+                  Gerencia observó: {s.costo_motivo}
+                </p>
+              )}
+              {costo === 'APROBADO' && s.costo_monto !== null && (
+                <p className="text-sm text-texto">
+                  Aprobado por <span className="tabular font-medium">{moneda(s.costo_monto, s.moneda)}</span>
+                  {s.costo_decidido_en && ` el ${fechaHora(s.costo_decidido_en)}`}.
+                </p>
+              )}
+              {costo === 'POR_APROBAR' && s.costo_pedido_en && (
+                <p className="text-sm text-texto">
+                  Espera desde el {fechaHora(s.costo_pedido_en)} por <span className="tabular font-medium">{moneda(s.monto, s.moneda)}</span>.
+                </p>
+              )}
+              {s.costo_historial.length > 0 && (
+                <ol className="space-y-2 border-t border-borde pt-3 text-sm" data-historial-costo>
+                  {s.costo_historial.map((p) => (
+                    <li key={p.id} className="flex flex-wrap gap-x-2">
+                      <span className="tabular text-texto-suave">{fechaHora(p.en)}</span>
+                      <span className="text-texto">
+                        {p.quien ? `${p.quien}: ` : ''}
+                        {ACCION_COSTO[p.accion]} · <span className="tabular">{moneda(p.monto, p.moneda)}</span>
+                      </span>
+                      {p.motivo && <span className="basis-full text-texto-suave">{p.motivo}</span>}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </TarjetaCuerpo>
+          </Tarjeta>
+        )}
+
         <Tarjeta>
           <TarjetaCabecera
             titulo="Cómo va"
@@ -296,7 +353,13 @@ export async function DetalleDeSubcontrato({
               <div>
                 <dt className="text-xs text-texto-suave">Subcontratista</dt>
                 <dd className="text-texto">
-                  {sub?.nombre ?? '—'}
+                  {sub && rutaFicha ? (
+                    <Link href={rutaFicha} className="font-medium text-acento underline-offset-2 hover:underline" data-ficha-contratista>
+                      {sub.nombre}
+                    </Link>
+                  ) : (
+                    '—'
+                  )}
                   {sub && <span className="tabular block text-xs text-texto-suave">RUC {sub.ruc}{sub.telefono && ` · ${sub.telefono}`}</span>}
                 </dd>
               </div>

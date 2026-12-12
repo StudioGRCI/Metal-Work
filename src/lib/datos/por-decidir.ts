@@ -20,7 +20,7 @@ import { createClient } from '@/lib/supabase/server'
  * con su sesión, así que el RLS y las funciones de la base dejan fuera lo que
  * no es suyo. Un grupo que no se pudo leer lo dice: nunca sale como vacío.
  */
-export type ClaveGrupo = 'cotizaciones' | 'compras' | 'pagos' | 'reportes' | 'trabajos' | 'cierres' | 'tramites'
+export type ClaveGrupo = 'cotizaciones' | 'compras' | 'pagos' | 'reportes' | 'trabajos' | 'cierres' | 'tramites' | 'subcontratos'
 
 export type FilaPorDecidir = {
   id: string
@@ -316,6 +316,38 @@ async function tramitesPorAnular(): Promise<Leido> {
   }
 }
 
+/**
+ * Los subcontratos de mano de obra cuyo costo espera a Gerencia (migración
+ * 20261214100000, decisión D4 del plan de Administración): RR. HH. los
+ * registra y Tesorería no paga sus recibos hasta que Gerencia lo apruebe.
+ */
+async function costosDeSubcontratos(): Promise<Leido> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('subcontratos')
+    .select('id, numero, codigo_interno, moneda, monto, costo_pedido_en, subcontratista:subcontratistas!subcontratos_subcontratista_id_fkey(nombre)')
+    .eq('costo_estado', 'POR_APROBAR')
+    .neq('estado', 'ANULADO')
+    .order('costo_pedido_en')
+    .limit(300)
+  if (error) throw new Error(`No se pudieron leer los costos de los subcontratos: ${error.message}`)
+  type Fila = { id: string; numero: string; codigo_interno: string; moneda: string; monto: number | string; costo_pedido_en: string | null; subcontratista: { nombre: string } | { nombre: string }[] | null }
+  return {
+    nota: siLlegoAlTope(data?.length ?? 0, 300),
+    filas: ((data ?? []) as unknown as Fila[]).map((s) => {
+      const sub = Array.isArray(s.subcontratista) ? s.subcontratista[0] : s.subcontratista
+      return {
+        id: s.id,
+        que: `Costo del subcontrato ${s.numero}`,
+        detalle: [sub?.nombre, s.codigo_interno, moneda(Number(s.monto), divisa(s.moneda))].filter(Boolean).join(' · '),
+        quien: 'Recursos Humanos',
+        desde: s.costo_pedido_en,
+        ruta: `/subcontratos/${s.id}#costo`,
+      }
+    }),
+  }
+}
+
 type DefGrupo = {
   clave: ClaveGrupo
   titulo: string
@@ -403,6 +435,17 @@ const GRUPOS: DefGrupo[] = [
     // El administrador entra por `es_admin()`: el visto es de quien tiene el permiso.
     resuelve: (p) => p.rol.codigo !== 'ADMIN' && puede(p, 'tramites.aprobar_anulacion'),
     leer: tramitesPorAnular,
+  },
+  {
+    clave: 'subcontratos',
+    corto: 'Subcontratos',
+    titulo: 'Costos de subcontratos de mano de obra por aprobar',
+    pantalla: { titulo: 'Subcontratos de mano de obra', ruta: '/subcontratos?tipo=MANO_OBRA&estado=costo' },
+    accion: 'Aprobar u observar',
+    cuenta: { uno: 'por aprobar', varios: 'por aprobar' },
+    // El administrador entra por `es_admin()`: la aprobación es de Gerencia.
+    resuelve: (p) => p.rol.codigo !== 'ADMIN' && puede(p, 'subcontratos.aprobar_costo'),
+    leer: costosDeSubcontratos,
   },
 ]
 

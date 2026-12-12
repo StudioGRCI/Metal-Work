@@ -1099,13 +1099,43 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     contar: async () => {
       const { data, error } = await supabase
         .from('recibos_honorarios')
-        .select('id, pagos:pagos_recibo_honorarios!pagos_recibo_honorarios_recibo_id_fkey(anulado_en)')
+        .select('id, pagos:pagos_recibo_honorarios!pagos_recibo_honorarios_recibo_id_fkey(anulado_en), subcontrato:subcontratos!recibos_honorarios_subcontrato_id_fkey(costo_estado)')
         .is('anulado_en', null)
         .limit(1000)
       if (error) throw new Error('No se pudo consultar el pendiente.')
       // El tipo generado lo da por uno solo; la pantalla lo lee como lista.
       const pagosDe = (r: { pagos: unknown }) => ([] as { anulado_en: string | null }[]).concat((r.pagos ?? []) as never)
-      return (data ?? []).filter((r) => !pagosDe(r).some((p) => !p.anulado_en)).length
+      // El que espera a Gerencia (o que Gerencia observó) todavía no se puede pagar (migración 20261214100000).
+      const espera = (r: { subcontrato: unknown }) => {
+        const sc = ([] as { costo_estado: string | null }[]).concat((r.subcontrato ?? []) as never)[0]
+        return sc?.costo_estado === 'POR_APROBAR' || sc?.costo_estado === 'OBSERVADO'
+      }
+      return (data ?? []).filter((r) => !pagosDe(r).some((p) => !p.anulado_en) && !espera(r)).length
+    },
+  })
+  // Gerencia aprueba el costo del subcontrato de mano de obra antes de que se pague (D4).
+  if (perfil.rol.codigo !== 'ADMIN' && puede(perfil, 'subcontratos.aprobar_costo')) tareas.push({
+    clave: 'costos_de_subcontratos', ruta: '/subcontratos?tipo=MANO_OBRA&estado=costo', tono: 'aviso',
+    texto: n => plural(n, 'costo de subcontrato por aprobar', 'costos de subcontratos por aprobar'),
+    contar: async () => {
+      const { data, error } = await supabase.rpc('subcontratos_costo_por_aprobar')
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      return Number(data ?? 0)
+    },
+  })
+  // RR. HH. responde lo que Gerencia observó del costo.
+  if (puede(perfil, 'subcontratos.mano_obra')) tareas.push({
+    clave: 'costos_observados', ruta: '/rrhh/subcontratos?estado=costo', tono: 'peligro',
+    texto: n => plural(n, 'subcontrato con el costo observado por Gerencia', 'subcontratos con el costo observado por Gerencia'),
+    contar: async () => {
+      const { count, error } = await supabase
+        .from('subcontratos')
+        .select('id', { count: 'exact', head: true })
+        .eq('tipo', 'MANO_OBRA')
+        .eq('costo_estado', 'OBSERVADO')
+        .neq('estado', 'ANULADO')
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      return count ?? 0
     },
   })
   if (puede(perfil, 'planilla_diaria.pagar')) tareas.push({

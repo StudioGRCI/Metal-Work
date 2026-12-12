@@ -1,7 +1,7 @@
 import 'server-only'
 
 import type { ContratoAdjunto } from '@/lib/dominio/contratos'
-import { AREAS_SUBCONTRATO, BUCKET_SUBCONTRATOS, tipoDeSubcontrato, type TipoSubcontrato } from '@/lib/dominio/subcontratos'
+import { AREAS_SUBCONTRATO, BUCKET_FOTOS_SUBCONTRATISTAS, BUCKET_SUBCONTRATOS, tipoDeSubcontrato, type TipoSubcontrato } from '@/lib/dominio/subcontratos'
 import { createClient } from '@/lib/supabase/server'
 
 /*
@@ -32,9 +32,11 @@ export type Subcontratista = {
   activo: boolean
   /** Mano de obra (la lleva RR. HH.) u otro tercero (Administración), migración 20261201500000. */
   tipo: TipoSubcontrato
+  /** Su foto en el bucket `subcontratistas` (migración 20261214100000); null si no tiene. */
+  foto_ruta: string | null
 }
 
-const COLUMNAS_SUBCONTRATISTA = 'id, ruc, nombre, telefono, banco, numero_cuenta, cci, activo, tipo'
+const COLUMNAS_SUBCONTRATISTA = 'id, ruc, nombre, telefono, banco, numero_cuenta, cci, activo, tipo, foto_ruta'
 
 /** El padrón, por nombre. */
 export async function listarSubcontratistas(tipo?: TipoSubcontrato): Promise<Subcontratista[]> {
@@ -45,13 +47,37 @@ export async function listarSubcontratistas(tipo?: TipoSubcontrato): Promise<Sub
   return (data ?? []).map((s) => ({ ...s, tipo: tipoDeSubcontrato(s.tipo) }))
 }
 
+/** Uno del padrón, con su foto, o null si no existe o quien mira no lo ve. */
+export async function subcontratistaPorId(id: string): Promise<(Subcontratista & { foto: string | null }) | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('subcontratistas').select(COLUMNAS_SUBCONTRATISTA).eq('id', id).maybeSingle()
+  if (error) throw new Error(`No se pudo leer al contratista: ${error.message}`)
+  if (!data) return null
+  const fotos = await fotosDeSubcontratistas([data.foto_ruta])
+  return { ...data, tipo: tipoDeSubcontrato(data.tipo), foto: data.foto_ruta ? (fotos[data.foto_ruta] ?? null) : null }
+}
+
+/** Enlaces temporales de las fotos del padrón: el bucket es privado y su política decide quién las ve. */
+export async function fotosDeSubcontratistas(rutas: (string | null)[]): Promise<Record<string, string>> {
+  const conFoto = rutas.filter((r): r is string => Boolean(r))
+  if (conFoto.length === 0) return {}
+  const supabase = await createClient()
+  const { data, error } = await supabase.storage.from(BUCKET_FOTOS_SUBCONTRATISTAS).createSignedUrls(conFoto, 3600)
+  if (error || !data) return {}
+  const enlaces: Record<string, string> = {}
+  for (const item of data) if (item.path && item.signedUrl) enlaces[item.path] = item.signedUrl
+  return enlaces
+}
+
 /** Lo que cuenta de un recibo para saber en qué va. */
 export type ReciboResumen = {
+  numero: string
+  fecha_emision: string
   monto_bruto: number
   retencion_monto: number
   monto_neto: number
   anulado_en: string | null
-  pagos: { anulado_en: string | null }[]
+  pagos: { anulado_en: string | null; fecha_pago: string }[]
 }
 
 export type SubcontratoListado = {
@@ -73,15 +99,23 @@ export type SubcontratoListado = {
   estado: string
   creado_en: string
   motivo_anulacion: string | null
-  subcontratista: { nombre: string; ruc: string } | null
+  /** El costo frente a Gerencia (migración 20261214100000): solo en los de mano de obra; null en los de antes de la regla. */
+  costo_estado: EstadoCostoSubcontrato | null
+  /** Desde cuándo espera a Gerencia. */
+  costo_pedido_en: string | null
+  subcontratista: { id: string; nombre: string; ruc: string } | null
   recibos: ReciboResumen[]
 }
+
+export type EstadoCostoSubcontrato = 'POR_APROBAR' | 'APROBADO' | 'OBSERVADO'
+const estadoDeCosto = (v: string | null): EstadoCostoSubcontrato | null =>
+  v === 'POR_APROBAR' || v === 'APROBADO' || v === 'OBSERVADO' ? v : null
 
 type FilaResumen = Omit<ReciboResumen, 'monto_bruto' | 'retencion_monto' | 'monto_neto' | 'pagos'> & {
   monto_bruto: Num
   retencion_monto: Num
   monto_neto: Num
-  pagos: { anulado_en: string | null }[] | null
+  pagos: { anulado_en: string | null; fecha_pago: string }[] | null
 }
 
 function resumen(r: FilaResumen): ReciboResumen {
@@ -95,36 +129,72 @@ function resumen(r: FilaResumen): ReciboResumen {
  * cuenta sin aviso. Los terminados y anulados, los 300 más recientes.
  */
 /** Con `tipo`, solo ese: el corte de 300 de los que ya no están vigentes se aplica dentro de él, no antes de filtrar. */
-export async function listarSubcontratos(tipo?: TipoSubcontrato): Promise<SubcontratoListado[]> {
-  const [vigentes, otros] = await Promise.all([leerSubcontratos('VIGENTE', tipo), leerSubcontratos('OTROS', tipo)])
+export async function listarSubcontratos(tipo?: TipoSubcontrato, subcontratistaId?: string): Promise<SubcontratoListado[]> {
+  const [vigentes, otros] = await Promise.all([
+    leerSubcontratos((c) => c.eq('estado', 'VIGENTE'), tipo, subcontratistaId),
+    leerSubcontratos((c) => c.neq('estado', 'VIGENTE').limit(300), tipo, subcontratistaId),
+  ])
   return [...vigentes, ...otros].sort((a, b) => Date.parse(b.creado_en) - Date.parse(a.creado_en))
 }
 
-async function leerSubcontratos(cuales: 'VIGENTE' | 'OTROS', tipo?: TipoSubcontrato): Promise<SubcontratoListado[]> {
+/**
+ * Los trabajos de un periodo, para el reporte (pedidos 12 y 14 de
+ * Administración): cuentan por su inicio pactado y, el que no lo tiene, por el
+ * día en que se registró. Sin los anulados. Hasta 5000 de cada lado.
+ */
+export async function subcontratosDelPeriodo(
+  desde: string,
+  hasta: string,
+  filtros: { tipo?: TipoSubcontrato; subcontratistaId?: string } = {},
+): Promise<{ filas: SubcontratoListado[]; tope: boolean }> {
+  const [conInicio, sinInicio] = await Promise.all([
+    leerSubcontratos((c) => c.neq('estado', 'ANULADO').gte('fecha_inicio', desde).lte('fecha_inicio', hasta).limit(5000), filtros.tipo, filtros.subcontratistaId),
+    leerSubcontratos(
+      (c) =>
+        c
+          .neq('estado', 'ANULADO')
+          .is('fecha_inicio', null)
+          .gte('creado_en', `${desde}T00:00:00-05:00`)
+          .lte('creado_en', `${hasta}T23:59:59.999-05:00`)
+          .limit(5000),
+      filtros.tipo,
+      filtros.subcontratistaId,
+    ),
+  ])
+  return { filas: [...conInicio, ...sinInicio], tope: conInicio.length >= 5000 || sinInicio.length >= 5000 }
+}
+
+// Lo que se le puede pedir a la consulta de la lista: el corte de estado, de fechas y de tope.
+type Corte = <C extends { eq: (c: string, v: string) => C; neq: (c: string, v: string) => C; gte: (c: string, v: string) => C; lte: (c: string, v: string) => C; is: (c: string, v: null) => C; limit: (n: number) => C }>(c: C) => C
+
+async function leerSubcontratos(corte: Corte, tipo?: TipoSubcontrato, subcontratistaId?: string): Promise<SubcontratoListado[]> {
   const supabase = await createClient()
   const consulta = supabase
     .from('subcontratos')
     .select(
       'id, numero, codigo_interno, descripcion, tipo, moneda, monto, fecha_inicio, fecha_fin, inicio_real, fin_real, estado, creado_en, motivo_anulacion,' +
-        ' subcontratista:subcontratistas!subcontratos_subcontratista_id_fkey(nombre, ruc),' +
+        ' costo_estado, costo_pedido_en, subcontratista:subcontratistas!subcontratos_subcontratista_id_fkey(id, nombre, ruc),' +
         ' area:areas!subcontratos_area_id_fkey(codigo),' +
-        ' recibos:recibos_honorarios!recibos_honorarios_subcontrato_id_fkey(monto_bruto, retencion_monto, monto_neto, anulado_en,' +
-        ' pagos:pagos_recibo_honorarios!pagos_recibo_honorarios_recibo_id_fkey(anulado_en))',
+        ' recibos:recibos_honorarios!recibos_honorarios_subcontrato_id_fkey(numero, fecha_emision, monto_bruto, retencion_monto, monto_neto, anulado_en,' +
+        ' pagos:pagos_recibo_honorarios!pagos_recibo_honorarios_recibo_id_fkey(anulado_en, fecha_pago))',
     )
     .order('creado_en', { ascending: false })
   const delTipo = tipo ? consulta.eq('tipo', tipo) : consulta
-  const { data, error } = await (cuales === 'VIGENTE' ? delTipo.eq('estado', 'VIGENTE') : delTipo.neq('estado', 'VIGENTE').limit(300))
+  const delContratista = subcontratistaId ? delTipo.eq('subcontratista_id', subcontratistaId) : delTipo
+  const { data, error } = await corte(delContratista)
   if (error) throw new Error(`No se pudieron leer los subcontratos: ${error.message}`)
-  type Fila = Omit<SubcontratoListado, 'area_codigo' | 'monto' | 'moneda' | 'tipo' | 'subcontratista' | 'recibos'> & {
+  type Fila = Omit<SubcontratoListado, 'area_codigo' | 'monto' | 'moneda' | 'tipo' | 'subcontratista' | 'recibos' | 'costo_estado'> & {
     area: Uno<{ codigo: string }>
     tipo: string
     monto: Num
     moneda: string
-    subcontratista: Uno<{ nombre: string; ruc: string }>
+    costo_estado: string | null
+    subcontratista: Uno<{ id: string; nombre: string; ruc: string }>
     recibos: FilaResumen[] | null
   }
   return ((data ?? []) as unknown as Fila[]).map(({ area, ...s }) => ({
     ...s,
+    costo_estado: estadoDeCosto(s.costo_estado),
     area_codigo: unico(area)?.codigo ?? null,
     tipo: tipoDeSubcontrato(s.tipo),
     moneda: s.moneda === 'USD' ? 'USD' : 'PEN',
@@ -164,7 +234,24 @@ export type ReciboHonorarios = {
   pagos: PagoRecibo[]
 }
 
+/** Un paso del costo frente a Gerencia: quién lo pidió, lo aprobó, lo observó o lo reenvió, y por qué. */
+export type PasoDelCosto = {
+  id: string
+  accion: 'PEDIDO' | 'APROBADO' | 'OBSERVADO' | 'REENVIADO'
+  monto: number
+  moneda: 'PEN' | 'USD'
+  motivo: string | null
+  en: string
+  /** El puesto de quien lo dio, como lo dice la pantalla («Gerencia», «Recursos Humanos»). */
+  quien: string | null
+}
+
 export type SubcontratoDetalle = Omit<SubcontratoListado, 'subcontratista' | 'recibos'> & {
+  costo_monto: number | null
+  costo_motivo: string | null
+  costo_decidido_en: string | null
+  /** Del más viejo al más reciente. */
+  costo_historial: PasoDelCosto[]
   terminado_en: string | null
   anulado_en: string | null
   fechas_reales_en: string | null
@@ -217,6 +304,9 @@ export async function subcontratoDetalle(id: string): Promise<SubcontratoDetalle
     .from('subcontratos')
     .select(
       'id, numero, codigo_interno, descripcion, tipo, moneda, monto, fecha_inicio, fecha_fin, inicio_real, fin_real, fechas_reales_en, estado, creado_en,' +
+        ' costo_estado, costo_pedido_en, costo_monto, costo_motivo, costo_decidido_en,' +
+        ' costo_historial:subcontrato_costo_historial!subcontrato_costo_historial_subcontrato_id_fkey(id, accion, monto, moneda, motivo, en, creado_en,' +
+        ' por:usuarios!subcontrato_costo_historial_por_fkey(nombres, apellidos, puesto)),' +
         ` terminado_en, anulado_en, motivo_anulacion, subcontratista:subcontratistas!subcontratos_subcontratista_id_fkey(${COLUMNAS_SUBCONTRATISTA}),` +
         ' area:areas!subcontratos_area_id_fkey(codigo),' +
         ' marco:usuarios!subcontratos_fechas_reales_por_fkey(nombres, apellidos),' +
@@ -230,7 +320,20 @@ export async function subcontratoDetalle(id: string): Promise<SubcontratoDetalle
   if (!data) return null
 
   type Persona = { nombres: string; apellidos: string }
-  type Fila = Omit<SubcontratoDetalle, 'area_codigo' | 'monto' | 'moneda' | 'tipo' | 'subcontratista' | 'recibos' | 'contratos' | 'fechas_reales_por'> & {
+  type FilaPaso = Omit<PasoDelCosto, 'monto' | 'moneda' | 'quien' | 'accion'> & {
+    accion: string
+    monto: Num
+    moneda: string
+    creado_en: string
+    por: Uno<Persona & { puesto: string | null }>
+  }
+  type Fila = Omit<
+    SubcontratoDetalle,
+    'area_codigo' | 'monto' | 'moneda' | 'tipo' | 'subcontratista' | 'recibos' | 'contratos' | 'fechas_reales_por' | 'costo_estado' | 'costo_monto' | 'costo_historial'
+  > & {
+    costo_estado: string | null
+    costo_monto: Num
+    costo_historial: FilaPaso[] | null
     area: Uno<{ codigo: string }>
     marco: Uno<Persona>
     tipo: string
@@ -240,7 +343,7 @@ export async function subcontratoDetalle(id: string): Promise<SubcontratoDetalle
     recibos: FilaRecibo[] | null
     contratos: (Omit<ContratoAdjunto, 'subido_por' | 'enlace'> & { subio: Uno<Persona> })[] | null
   }
-  const { area, marco, contratos: filasContrato, ...fila } = data as unknown as Fila
+  const { area, marco, contratos: filasContrato, costo_historial: pasos, ...fila } = data as unknown as Fila
   const recibos = [...(fila.recibos ?? [])].sort((a, b) => a.fecha_emision.localeCompare(b.fecha_emision) || a.creado_en.localeCompare(b.creado_en))
   const contratos = [...(filasContrato ?? [])].sort((a, b) => b.creado_en.localeCompare(a.creado_en))
   const enlaces = await enlacesDeArchivos([...rutasDe(recibos), ...contratos.map((c) => c.archivo_ruta)])
@@ -250,6 +353,17 @@ export async function subcontratoDetalle(id: string): Promise<SubcontratoDetalle
   }
   return {
     ...fila,
+    costo_estado: estadoDeCosto(fila.costo_estado),
+    costo_monto: fila.costo_monto === null ? null : num(fila.costo_monto),
+    costo_historial: [...(pasos ?? [])]
+      .sort((a, b) => a.en.localeCompare(b.en) || a.creado_en.localeCompare(b.creado_en))
+      .map(({ por, creado_en: _creado, ...p }) => ({
+        ...p,
+        accion: p.accion as PasoDelCosto['accion'],
+        monto: num(p.monto),
+        moneda: p.moneda === 'USD' ? 'USD' : 'PEN',
+        quien: unico(por)?.puesto ?? nombre(por),
+      })),
     area_codigo: unico(area)?.codigo ?? null,
     tipo: tipoDeSubcontrato(fila.tipo),
     fechas_reales_por: nombre(marco),
@@ -263,7 +377,7 @@ export async function subcontratoDetalle(id: string): Promise<SubcontratoDetalle
 
 /** Un recibo en la bandeja de Tesorería, con el subcontrato y la cuenta donde se paga. */
 export type ReciboParaPagar = ReciboHonorarios & {
-  subcontrato: { id: string; numero: string; codigo_interno: string; estado: string; tipo: string } | null
+  subcontrato: { id: string; numero: string; codigo_interno: string; estado: string; tipo: string; costo_estado: string | null } | null
   subcontratista: Pick<Subcontratista, 'nombre' | 'ruc' | 'banco' | 'numero_cuenta' | 'cci'> | null
 }
 
@@ -283,7 +397,7 @@ export async function recibosParaTesoreria(): Promise<ReciboParaPagar[]> {
       .from('recibos_honorarios')
       .select(
         `${COLUMNAS_RECIBO},` +
-          ' subcontrato:subcontratos!recibos_honorarios_subcontrato_id_fkey(id, numero, codigo_interno, estado, tipo),' +
+          ' subcontrato:subcontratos!recibos_honorarios_subcontrato_id_fkey(id, numero, codigo_interno, estado, tipo, costo_estado),' +
           ' subcontratista:subcontratistas!recibos_honorarios_subcontratista_id_fkey(nombre, ruc, banco, numero_cuenta, cci)',
       )
       .is('anulado_en', null)
@@ -441,4 +555,27 @@ export async function estadoDeCuentaContratistas(corte: string): Promise<FilaEst
     pagado_antes: num(f.pagado_antes),
     pagado_semana: num(f.pagado_semana),
   }))
+}
+
+export type ReciboDelContratista = ReciboHonorarios & { subcontrato: { id: string; numero: string; tipo: string } | null }
+
+/**
+ * Los recibos por honorarios de un contratista, de todos sus subcontratos y
+ * también los anulados, con el enlace al recibo y al voucher (pedido 11: ver
+ * sus RxH desde su ficha). El más reciente arriba.
+ */
+export async function recibosDelContratista(subcontratistaId: string): Promise<ReciboDelContratista[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('recibos_honorarios')
+    .select(`${COLUMNAS_RECIBO}, subcontrato:subcontratos!recibos_honorarios_subcontrato_id_fkey(id, numero, tipo)`)
+    .eq('subcontratista_id', subcontratistaId)
+    .order('fecha_emision', { ascending: false })
+    .order('id')
+    .limit(1000)
+  if (error) throw new Error(`No se pudieron leer los recibos del contratista: ${error.message}`)
+  type Fila = FilaRecibo & { subcontrato: Uno<{ id: string; numero: string; tipo: string }> }
+  const filas = (data ?? []) as unknown as Fila[]
+  const enlaces = await enlacesDeArchivos(rutasDe(filas))
+  return filas.map(({ subcontrato, ...r }) => ({ ...armarRecibo(r, enlaces), subcontrato: unico(subcontrato) }))
 }

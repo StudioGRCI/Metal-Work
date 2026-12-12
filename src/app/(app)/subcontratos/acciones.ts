@@ -409,3 +409,87 @@ export async function pasarSubcontratista(_previo: unknown, formulario: FormData
     mensaje: `Pasó a ${analisis.data.tipo === 'MANO_OBRA' ? 'Recursos Humanos' : 'Administración'}, con sus subcontratos vigentes y terminados.`,
   }
 }
+
+const RESPUESTA = z
+  .string()
+  .trim()
+  .min(5, 'Escribe el motivo en al menos 5 caracteres.')
+  .max(500, 'El texto pasa de 500 caracteres.')
+
+/**
+ * Gerencia aprueba u observa el costo de un subcontrato de mano de obra
+ * (migración 20261214100000, decisión D4 del plan de Administración). Manda el
+ * monto que vio: si RR. HH. lo cambió mientras tanto, la base lo rechaza en vez
+ * de aprobar otro. Mismo permiso que `subcontratos_decidir_costo`.
+ */
+export async function decidirCostoSubcontrato(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'subcontratos.aprobar_costo')) return { ok: false, error: 'El costo del subcontrato lo aprueba Gerencia.' }
+  const aprobar = dato(formulario, 'decision') === 'aprobar'
+  const analisis = z
+    .object({ id: z.guid(), monto: MONTO, motivo: aprobar ? z.string().trim().max(500, 'El texto pasa de 500 caracteres.') : RESPUESTA })
+    .safeParse({ id: dato(formulario, 'id'), monto: dato(formulario, 'monto'), motivo: dato(formulario, 'motivo') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('subcontratos_decidir_costo', {
+    p_id: analisis.data.id,
+    p_aprobar: aprobar,
+    p_monto: analisis.data.monto,
+    p_motivo: analisis.data.motivo || null,
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== analisis.data.id) return { ok: false, error: 'No quedó la decisión. Recarga la pantalla.' }
+
+  repintar(analisis.data.id)
+  revalidatePath('/por-decidir')
+  return {
+    ok: true,
+    mensaje: aprobar
+      ? 'Costo aprobado: Tesorería ya puede pagar sus recibos, y RR. HH. recibe el aviso.'
+      : 'Costo observado: RR. HH. recibe el aviso con tu motivo.',
+  }
+}
+
+/** RR. HH. responde a la observación de Gerencia y lo vuelve a enviar. Mismo permiso que `subcontratos_reenviar_costo`. */
+export async function reenviarCostoSubcontrato(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  if (!(await puedeGestionarTipo('MANO_OBRA'))) return { ok: false, error: NO_LLEVA('MANO_OBRA') }
+  const analisis = z
+    .object({ id: z.guid(), respuesta: RESPUESTA })
+    .safeParse({ id: dato(formulario, 'id'), respuesta: dato(formulario, 'respuesta') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('subcontratos_reenviar_costo', { p_id: analisis.data.id, p_respuesta: analisis.data.respuesta })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== analisis.data.id) return { ok: false, error: 'No se volvió a enviar. Recarga la pantalla.' }
+
+  repintar(analisis.data.id)
+  revalidatePath('/por-decidir')
+  return { ok: true, mensaje: 'Respuesta enviada: Gerencia vuelve a revisar el costo.' }
+}
+
+/**
+ * Pone la foto del contratista, ya subida a Storage. Devuelve la ruta de la que
+ * tenía, para que el navegador la quite (solo la quita quien la subió, y solo si
+ * ninguna fila la nombra). Mismo permiso que `subcontratistas_poner_foto`.
+ */
+export async function ponerFotoSubcontratista(
+  _previo: unknown,
+  formulario: FormData,
+): Promise<ResultadoAccion<{ anterior: string | null }>> {
+  if (!(await puedeGestionar())) return { ok: false, error: NO_GESTIONA }
+  const analisis = z
+    .object({ id: z.guid(), ruta: z.string().min(5).max(200) })
+    .safeParse({ id: dato(formulario, 'id'), ruta: dato(formulario, 'ruta') })
+  if (!analisis.success || !analisis.data.ruta.startsWith(`${analisis.data.id}/`)) return { ok: false, error: 'Vuelve a elegir la foto.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('subcontratistas_poner_foto', { p_id: analisis.data.id, p_ruta: analisis.data.ruta })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+
+  repintar()
+  revalidatePath(`/subcontratos/contratistas/${analisis.data.id}`)
+  revalidatePath(`/rrhh/subcontratos/contratistas/${analisis.data.id}`)
+  return { ok: true, mensaje: 'Foto guardada.', datos: { anterior: typeof data === 'string' ? data : null } }
+}
