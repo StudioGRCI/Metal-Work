@@ -314,7 +314,7 @@ function CamposDeLaHoja({ hoja: h, hoy, error, campoMalo }: { hoja: HojaDeUnidad
           {fabrica ? 'El vehículo fabricado' : 'El vehículo después del montaje'}
         </h3>
         <div className="grid gap-3 sm:grid-cols-3">
-          <CampoDeLaHoja nombre="tipo_vehiculo" etiqueta="Tipo de vehículo" valor={deLaUnidad(h.tipo_vehiculo, null)} error={errorDe('tipo_vehiculo')} maxLength={60} placeholder="SEMIRREMOLQUE" />
+          <CampoDeLaHoja nombre="tipo_vehiculo" etiqueta="Tipo de vehículo" valor={deLaUnidad(h.tipo_vehiculo, h.tipo_vehiculo_unidad)} error={errorDe('tipo_vehiculo')} maxLength={60} placeholder="SEMIRREMOLQUE" />
           <CampoDeLaHoja nombre="categoria" etiqueta="Categoría" valor={h.categoria} error={errorDe('categoria')} maxLength={3} placeholder="O4" ayuda="Como en la tarjeta: N3, O4…" />
           <CampoDeLaHoja nombre="carroceria" etiqueta="Carrocería" valor={deLaUnidad(h.carroceria, h.carroceria_catalogo)} error={errorDe('carroceria')} maxLength={80} placeholder="VOLQUETE" />
           <CampoDeLaHoja nombre="marca" etiqueta="Marca" valor={h.marca ?? (nueva && fabrica ? 'METAL WORK' : null)} error={errorDe('marca')} maxLength={60} placeholder="METAL WORK" />
@@ -335,7 +335,7 @@ function CamposDeLaHoja({ hoja: h, hoy, error, campoMalo }: { hoja: HojaDeUnidad
               valor={deLaUnidad(h.tipo_origen, TIPOS_DE_CHASIS.includes(h.tipo_vehiculo_unidad ?? '') ? h.tipo_vehiculo_unidad : null)}
               error={errorDe('tipo_origen')}
               maxLength={60}
-              placeholder="CAMION"
+              ayuda="Como en la tarjeta del chasis: CAMION, TRACTO…"
             />
             <CampoDeLaHoja nombre="categoria_origen" etiqueta="Categoría de origen" valor={h.categoria_origen} error={errorDe('categoria_origen')} maxLength={3} placeholder="N3" ayuda="Como en su tarjeta: N3, O4…" />
             <CampoDeLaHoja nombre="marca_origen" etiqueta="Marca de origen" valor={deLaUnidad(h.marca_origen, h.unidad_marca)} error={errorDe('marca_origen')} maxLength={60} placeholder="INTERNATIONAL" />

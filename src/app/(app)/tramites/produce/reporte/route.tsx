@@ -174,7 +174,7 @@ export async function GET(request: NextRequest) {
       vacio: vacioMod,
       columnas: MODIFICADOS.map((c) => ({ titulo: c.titulo, ...c.pdf })),
       filas: mod.map((h, i) => ({ celdas: filaModificados(h, i) })),
-      totales: [`Vehículos modificados: ${mod.length}`],
+      totales: [`Vehículos modificados: ${mod.length}`, ...(porActividad(mod).length > 1 ? [porActividad(mod).join(' · ')] : [])],
     },
   ]
   const buffer = await renderToBuffer(<DocumentoReportes logo={await logo} titulo={`REPORTE TRIMESTRAL PRODUCE · ${periodo}`} reportes={reportes} />)

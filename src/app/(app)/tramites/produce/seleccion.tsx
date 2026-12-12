@@ -210,7 +210,7 @@ function TablaDelTrimestre({
             </TH>
             <TH>Unidad</TH>
             <TH className="hidden md:table-cell">Cliente</TH>
-            <TH className="hidden sm:table-cell">{conActividad ? 'Tipo y categoría de origen' : 'Tipo y categoría'}</TH>
+            <TH className="hidden sm:table-cell">{conActividad ? 'Origen: tipo y categoría' : 'Tipo y categoría'}</TH>
             <TH className="hidden lg:table-cell">VIN</TH>
           </tr>
         </TablaCabecera>

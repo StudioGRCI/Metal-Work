@@ -148,6 +148,38 @@ begin
 end $$;
 reset role;
 
+-- 1b. La factura de Metal Work que Contabilidad ya registró en Facturación -------------
+-- Una OT de antes de la 20261126760000 no tiene número de unidad (es la 1), y su
+-- factura vigente cuenta; la anulada no. Se siembra por debajo: el circuito entero
+-- de cotización, OT y factura lo prueban sus propios checks.
+set local session_replication_role = replica;
+do $$
+declare v_cot uuid := gen_random_uuid(); v_fac uuid := gen_random_uuid(); v_anu uuid := gen_random_uuid();
+begin
+  insert into public.cotizaciones_pdf (id, numero, cliente_id, tipo_carroceria_id, nombre_archivo, ruta_storage)
+  values (v_cot, '0569-2026', (select cliente_id from public.unidades where id = pg_temp.id('unidad_b')),
+          (select id from public.tipos_carroceria limit 1), 'cot.pdf', 'cot/' || v_cot || '/cot.pdf');
+  insert into public.ordenes_trabajo (sede_id, descripcion, cliente_id, unidad_id, cotizacion_pdf_id, numero_de_unidad)
+  values ((select id from public.sedes where codigo = 'QA569'), 'OT de antes del número de unidad',
+          (select cliente_id from public.unidades where id = pg_temp.id('unidad_b')), pg_temp.id('unidad_b'), v_cot, null);
+  insert into public.facturas_venta (id, codigo_interno, cotizacion_pdf_id, cotizacion_numero, cliente, numero, fecha_emision,
+                                     fecha_vencimiento, moneda, total, ruta_storage, nombre_archivo, tamano_bytes,
+                                     anulada_en, anulada_por, motivo_anulacion)
+  values (v_fac, 'CHK569', v_cot, '0569-2026', 'QA CLIENTE 569', 'E001-569', current_date, current_date, 'PEN', 100,
+          'fac/569.pdf', 'fac.pdf', 10, null, null, null),
+         (v_anu, 'CHK569', v_cot, '0569-2026', 'QA CLIENTE 569', 'E001-570', current_date, current_date, 'PEN', 100,
+          'fac/570.pdf', 'fac.pdf', 10, now(), current_setting('prueba.con')::uuid, 'Anulada para la prueba 569');
+  insert into public.facturas_venta_unidades (factura_id, numero_de_unidad, de_unidades, codigo_interno, monto)
+  values (v_fac, 1, 1, 'CHK569', 100), (v_anu, 1, 1, 'CHK569', 100);
+end $$;
+set local session_replication_role = origin;
+
+select test.como_usuario(current_setting('prueba.tra')::uuid);
+set local role authenticated;
+select test.afirmar((select facturas_mwp from public.documentacion_de_unidades(pg_temp.id('unidad_b'))) = 'E001-569',
+  'el Tramitador ve el número de la factura vigente de la OT sin número de unidad, y no la anulada');
+reset role;
+
 -- 2. Los documentos: quién sube cada uno -------------------------------------------
 select test.como_usuario(current_setting('prueba.tra')::uuid);
 set local role authenticated;
