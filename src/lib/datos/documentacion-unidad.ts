@@ -18,7 +18,8 @@ const SELECT_HOJA = [
   'hoja_id, actividad, fecha, producto, tipo_vehiculo, categoria, marca, modelo, carroceria, color',
   'largo_m, ancho_m, alto_m, peso_bruto_kg, peso_neto_kg, carga_util_kg, vin, ejes, ruedas, tipo_llanta, formula_rodante',
   'marca_origen, modelo_origen, anio_fabricacion, anio_modificacion, requiere_modificacion, modificacion_detalle, nota',
-  'documentos, registrado_en, actualizado_en, actualizo',
+  'tipo_origen, categoria_origen, ejes_origen, ruedas_origen',
+  'documentos, facturas_mwp, registrado_en, actualizado_en, actualizo',
 ].join(', ')
 
 export type HojaDeUnidad = {
@@ -35,7 +36,7 @@ export type HojaDeUnidad = {
   cliente: string | null
   tipo_documento: string | null
   documento: string | null
-  /** Sin hoja todavía: solo al pedir una unidad por su id. */
+  /** Sin hoja todavía: al pedir una unidad por su id, o la que ya tiene documentos. */
   hoja_id: string | null
   actividad: string | null
   fecha: string | null
@@ -64,8 +65,15 @@ export type HojaDeUnidad = {
   requiere_modificacion: boolean
   modificacion_detalle: string | null
   nota: string | null
+  /** El vehículo antes del montaje o de la modificación (tabla II de PRODUCE). */
+  tipo_origen: string | null
+  categoria_origen: string | null
+  ejes_origen: number | null
+  ruedas_origen: number | null
   /** Las clases de los documentos vigentes. */
   documentos: string[]
+  /** Los números de la factura de Metal Work registrada en Facturación para la unidad. */
+  facturas_mwp: string | null
   registrado_en: string | null
   actualizado_en: string | null
   actualizo: string | null
@@ -102,7 +110,7 @@ export async function listarHojas(): Promise<HojaDeUnidad[]> {
   const supabase = await createClient()
   const { data, error } = await todasLasFilas(
     () => supabase.rpc('documentacion_de_unidades', { p_unidad: undefined }).select(SELECT_HOJA),
-    ['fecha.desc', 'unidad_id'],
+    ['fecha.desc.nullslast', 'unidad_id'],
   )
   if (error) throw new Error(`No se pudo leer la documentación de las unidades: ${error.message}`)
   return (data as unknown as FilaDeLaBase[]).flatMap(aHoja)
@@ -182,6 +190,9 @@ export const VISTAS_DOCUMENTACION = [
   { valor: 'MONTAJE', titulo: 'Montaje' },
   { valor: 'MODIFICACION', titulo: 'Modificación' },
   { valor: 'faltan', titulo: 'Faltan documentos' },
+  { valor: 'factura', titulo: 'Sin factura de Metal Work' },
+  { valor: 'sin_vin', titulo: 'Sin VIN' },
+  { valor: 'sin_hoja', titulo: 'Sin hoja' },
   { valor: 'requieren', titulo: 'Requieren modificación' },
 ] as const
 export type VistaDocumentacion = (typeof VISTAS_DOCUMENTACION)[number]['valor']
@@ -192,7 +203,10 @@ export function leerVista(valor: unknown): VistaDocumentacion {
 
 export function enLaVista(h: HojaDeUnidad, vista: VistaDocumentacion): boolean {
   if (vista === 'todas') return true
-  if (vista === 'faltan') return documentosQueFaltan(h.actividad, h.documentos).length > 0
+  if (vista === 'faltan') return documentosQueFaltan(h.actividad, h.documentos, h.facturas_mwp).length > 0
+  if (vista === 'factura') return !h.documentos.includes('FACTURA_MWP') && !h.facturas_mwp
+  if (vista === 'sin_hoja') return !h.hoja_id
+  if (vista === 'sin_vin') return Boolean(h.hoja_id) && !h.vin
   if (vista === 'requieren') return h.requiere_modificacion
   return h.actividad === vista
 }

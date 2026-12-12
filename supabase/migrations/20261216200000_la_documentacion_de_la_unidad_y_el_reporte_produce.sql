@@ -77,6 +77,12 @@ create table if not exists public.unidad_documentacion (
   formula_rodante       text check (formula_rodante is null or char_length(btrim(formula_rodante)) between 2 and 60),
   marca_origen          text check (marca_origen is null or char_length(btrim(marca_origen)) between 1 and 60),
   modelo_origen         text check (modelo_origen is null or char_length(btrim(modelo_origen)) between 1 and 60),
+  -- En el montaje y la modificación, el vehículo antes del trabajo: el bloque
+  -- «antes» de la tabla II de PRODUCE. Lo de arriba es el vehículo después.
+  tipo_origen           text check (tipo_origen is null or char_length(btrim(tipo_origen)) between 2 and 60),
+  categoria_origen      text check (categoria_origen is null or categoria_origen ~ '^[LMNO][0-9][A-Z]?$'),
+  ejes_origen           smallint check (ejes_origen is null or ejes_origen between 1 and 12),
+  ruedas_origen         smallint check (ruedas_origen is null or ruedas_origen between 2 and 60),
   anio_fabricacion      smallint check (anio_fabricacion is null or anio_fabricacion between 1950 and 2100),
   anio_modificacion     smallint check (anio_modificacion is null or anio_modificacion between 1950 and 2100),
   requiere_modificacion boolean not null default false,
@@ -95,6 +101,12 @@ create table if not exists public.unidad_documentacion (
 comment on table public.unidad_documentacion is
   'La hoja «Datos para documentación de unidad» (pedido 39 de Administración): una por unidad, con sus medidas, pesos, VIN de 17 caracteres y lo que pide el reporte trimestral de PRODUCE. La lleva el Tramitador con guardar_documentacion_unidad.';
 comment on column public.unidad_documentacion.fecha is 'La fecha de fabricación o de montaje: decide en qué trimestre de PRODUCE entra.';
+-- Idempotente: una base que ya tenía la tabla sin el vehículo de origen.
+alter table public.unidad_documentacion
+  add column if not exists tipo_origen text check (tipo_origen is null or char_length(btrim(tipo_origen)) between 2 and 60),
+  add column if not exists categoria_origen text check (categoria_origen is null or categoria_origen ~ '^[LMNO][0-9][A-Z]?$'),
+  add column if not exists ejes_origen smallint check (ejes_origen is null or ejes_origen between 1 and 12),
+  add column if not exists ruedas_origen smallint check (ruedas_origen is null or ruedas_origen between 2 and 60);
 comment on column public.unidad_documentacion.vin is 'En la fabricación, el VIN que asigna Metal Work; en el montaje y la modificación, el VIN de origen del chasis.';
 
 alter table public.unidad_documentacion enable row level security;
@@ -138,6 +150,7 @@ create table if not exists public.unidad_documentos (
     (retirado_en is null and retirado_por is null and retiro_motivo is null)
     or (retirado_en is not null and retirado_por is not null and char_length(btrim(coalesce(retiro_motivo, ''))) between 10 and 500))
 );
+-- Cumple la (b) de la skill `datos`: la ficha y la lista filtran los documentos por su unidad.
 create index if not exists ix_unidad_documentos_unidad on public.unidad_documentos (unidad_id, creado_en desc);
 comment on table public.unidad_documentos is
   'Los documentos de cada unidad (pedido 39 de Administración): lo que entrega el cliente (DUA, factura del chasis, DNI y vigencia de poder), los certificados, la tarjeta de propiedad y la factura de Metal Work. No se borran: se retiran con su motivo.';
@@ -268,6 +281,26 @@ declare
   v_fecha date;
   v_num  numeric;
   c      text;
+  v_cat_o text := upper(public.texto_de_la_hoja(p_datos, 'categoria_origen'));
+  v_t    text;
+  v_n    numeric;
+  -- Cada texto con su nombre, su mínimo y su máximo: el rechazo lo dice con palabras.
+  v_textos constant text[][] := array[
+    ['tipo_vehiculo', 'El tipo de vehículo', '2', '60'], ['tipo_origen', 'El tipo de vehículo de origen', '2', '60'],
+    ['marca', 'La marca', '1', '60'], ['modelo', 'El modelo', '1', '60'], ['carroceria', 'La carrocería', '2', '80'],
+    ['color', 'El color', '2', '60'], ['tipo_llanta', 'El tipo de llanta', '2', '60'], ['formula_rodante', 'La fórmula rodante', '2', '60'],
+    ['marca_origen', 'La marca de origen', '1', '60'], ['modelo_origen', 'El modelo de origen', '1', '60'], ['nota', 'La nota', '1', '1000']];
+  -- Cada número con su nombre y su rango, como lo dice el formulario.
+  v_numeros constant text[][] := array[
+    ['largo_m', 'El largo va de 0.01 a 30 m.', '0.01', '30'], ['ancho_m', 'El ancho va de 0.01 a 5 m.', '0.01', '5'],
+    ['alto_m', 'El alto va de 0.01 a 6 m.', '0.01', '6'],
+    ['peso_bruto_kg', 'El peso bruto va de 1 a 200,000 kg, en kilos enteros.', '1', '200000'],
+    ['peso_neto_kg', 'El peso neto va de 1 a 200,000 kg, en kilos enteros.', '1', '200000'],
+    ['ejes', 'Los ejes van de 1 a 12.', '1', '12'], ['ruedas', 'Las ruedas van de 2 a 60.', '2', '60'],
+    ['ejes_origen', 'Los ejes de origen van de 1 a 12.', '1', '12'], ['ruedas_origen', 'Las ruedas de origen van de 2 a 60.', '2', '60'],
+    ['anio_fabricacion', 'El año de fabricación va de 1950 a 2100.', '1950', '2100'],
+    ['anio_modificacion', 'El año de modificación va de 1950 a 2100.', '1950', '2100']];
+  i      integer;
 begin
   if v_yo is null or not public.es_usuario_activo() or not (public.es_admin() or public.tiene_permiso('tramites.gestionar')) then
     raise exception 'No tienes permiso para llevar la documentación de las unidades.' using errcode = 'insufficient_privilege';
@@ -301,18 +334,37 @@ begin
   if v_cat is not null and v_cat !~ '^[LMNO][0-9][A-Z]?$' then
     raise exception 'La categoría va como en la tarjeta: N3, O4, M2…' using errcode = 'check_violation';
   end if;
+  if v_cat_o is not null and v_cat_o !~ '^[LMNO][0-9][A-Z]?$' then
+    raise exception 'La categoría de origen va como en la tarjeta: N3, O4, M2…' using errcode = 'check_violation';
+  end if;
+  for i in 1 .. array_length(v_textos, 1) loop
+    v_t := public.texto_de_la_hoja(p_datos, v_textos[i][1]);
+    if v_t is not null and char_length(v_t) not between v_textos[i][3]::integer and v_textos[i][4]::integer then
+      raise exception '% va de % a % caracteres.', v_textos[i][2], v_textos[i][3], v_textos[i][4] using errcode = 'check_violation';
+    end if;
+  end loop;
   if v_req and char_length(coalesce(v_det, '')) not between 5 and 500 then
     raise exception 'Cuenta qué modificación requiere la unidad, en 5 a 500 caracteres.' using errcode = 'check_violation';
   end if;
-  foreach c in array array['largo_m', 'ancho_m', 'alto_m', 'peso_bruto_kg', 'peso_neto_kg', 'ejes', 'ruedas', 'anio_fabricacion', 'anio_modificacion'] loop
+  for i in 1 .. array_length(v_numeros, 1) loop
+    c := v_numeros[i][1];
     if coalesce(p_datos ->> c, '') <> '' then
       begin
         v_num := (p_datos ->> c)::numeric;
       exception when others then
-        raise exception 'Revisa %: va un número.', replace(replace(c, '_kg', ''), '_m', '') using errcode = 'check_violation';
+        raise exception '%', v_numeros[i][2] using errcode = 'check_violation';
       end;
+      -- Las medidas se guardan con dos decimales; lo demás, entero.
+      v_n := case when c like '%\_m' then round(v_num, 2) else v_num end;
+      if v_n < v_numeros[i][3]::numeric or v_n > v_numeros[i][4]::numeric or (c not like '%\_m' and v_n <> trunc(v_n)) then
+        raise exception '%', v_numeros[i][2] using errcode = 'check_violation';
+      end if;
     end if;
   end loop;
+  if coalesce(p_datos ->> 'anio_fabricacion', '') <> '' and coalesce(p_datos ->> 'anio_modificacion', '') <> ''
+     and (p_datos ->> 'anio_modificacion')::numeric < (p_datos ->> 'anio_fabricacion')::numeric then
+    raise exception 'El año de modificación no puede ser anterior al de fabricación.' using errcode = 'check_violation';
+  end if;
   if coalesce((p_datos ->> 'peso_bruto_kg')::numeric, 0) > 0 and coalesce((p_datos ->> 'peso_neto_kg')::numeric, 0) > (p_datos ->> 'peso_bruto_kg')::numeric then
     raise exception 'El peso neto no puede pasar al peso bruto: la carga útil es la diferencia.' using errcode = 'check_violation';
   end if;
@@ -321,6 +373,7 @@ begin
     unidad_id, actividad, fecha, producto, tipo_vehiculo, categoria, marca, modelo, carroceria, color,
     largo_m, ancho_m, alto_m, peso_bruto_kg, peso_neto_kg, vin, ejes, ruedas, tipo_llanta, formula_rodante,
     marca_origen, modelo_origen, anio_fabricacion, anio_modificacion, requiere_modificacion, modificacion_detalle, nota,
+    tipo_origen, categoria_origen, ejes_origen, ruedas_origen,
     registrado_por, actualizado_por)
   values (
     p_unidad, v_act, v_fecha, upper(public.texto_de_la_hoja(p_datos, 'producto')), upper(public.texto_de_la_hoja(p_datos, 'tipo_vehiculo')), v_cat,
@@ -333,6 +386,8 @@ begin
     upper(public.texto_de_la_hoja(p_datos, 'marca_origen')), upper(public.texto_de_la_hoja(p_datos, 'modelo_origen')),
     nullif(p_datos ->> 'anio_fabricacion', '')::numeric, nullif(p_datos ->> 'anio_modificacion', '')::numeric,
     v_req, case when v_req then v_det end, public.texto_de_la_hoja(p_datos, 'nota'),
+    upper(public.texto_de_la_hoja(p_datos, 'tipo_origen')), v_cat_o,
+    nullif(p_datos ->> 'ejes_origen', '')::numeric, nullif(p_datos ->> 'ruedas_origen', '')::numeric,
     v_yo, v_yo)
   on conflict (unidad_id) do update set
     actividad = excluded.actividad, fecha = excluded.fecha, producto = excluded.producto, tipo_vehiculo = excluded.tipo_vehiculo,
@@ -343,6 +398,8 @@ begin
     marca_origen = excluded.marca_origen, modelo_origen = excluded.modelo_origen,
     anio_fabricacion = excluded.anio_fabricacion, anio_modificacion = excluded.anio_modificacion,
     requiere_modificacion = excluded.requiere_modificacion, modificacion_detalle = excluded.modificacion_detalle, nota = excluded.nota,
+    tipo_origen = excluded.tipo_origen, categoria_origen = excluded.categoria_origen,
+    ejes_origen = excluded.ejes_origen, ruedas_origen = excluded.ruedas_origen,
     actualizado_por = v_yo
   returning d.id into v_id;
   return v_id;
@@ -482,7 +539,8 @@ returns table (
   largo_m numeric, ancho_m numeric, alto_m numeric, peso_bruto_kg integer, peso_neto_kg integer, carga_util_kg integer, vin text,
   ejes smallint, ruedas smallint, tipo_llanta text, formula_rodante text, marca_origen text, modelo_origen text,
   anio_fabricacion smallint, anio_modificacion smallint, requiere_modificacion boolean, modificacion_detalle text, nota text,
-  documentos text[], registrado_en timestamptz, actualizado_en timestamptz, actualizo text
+  tipo_origen text, categoria_origen text, ejes_origen smallint, ruedas_origen smallint,
+  documentos text[], facturas_mwp text, registrado_en timestamptz, actualizado_en timestamptz, actualizo text
 )
 language plpgsql stable security definer rows 200 set search_path to 'public' as $$
 #variable_conflict use_column
@@ -498,20 +556,33 @@ begin
            d.largo_m, d.ancho_m, d.alto_m, d.peso_bruto_kg, d.peso_neto_kg, d.carga_util_kg, d.vin,
            d.ejes, d.ruedas, d.tipo_llanta, d.formula_rodante, d.marca_origen, d.modelo_origen,
            d.anio_fabricacion, d.anio_modificacion, coalesce(d.requiere_modificacion, false), d.modificacion_detalle, d.nota,
+           d.tipo_origen, d.categoria_origen, d.ejes_origen, d.ruedas_origen,
            coalesce((select array_agg(distinct x.clase order by x.clase) from public.unidad_documentos x
                       where x.unidad_id = u.id and x.retirado_en is null), array[]::text[]),
+           -- La factura de Metal Work que Contabilidad ya registró en Facturación
+           -- para esta unidad (por su OT vigente y su parte de la cotización):
+           -- cuenta como presente sin volver a subir el PDF.
+           (select string_agg(distinct f.numero, ', ' order by f.numero)
+              from public.ordenes_trabajo o
+              join public.facturas_venta f on f.cotizacion_pdf_id = o.cotizacion_pdf_id and f.anulada_en is null
+              join public.facturas_venta_unidades p on p.factura_id = f.id and p.numero_de_unidad = o.numero_de_unidad
+             where o.unidad_id = u.id and o.estado <> 'ANULADA'),
            d.creado_en, d.actualizado_en,
            (select coalesce(nullif(btrim(concat_ws(' ', us.nombres, us.apellidos)), ''), 'Otra cuenta') from public.usuarios us where us.id = d.actualizado_por)
       from public.unidades u
       left join public.unidad_documentacion d on d.unidad_id = u.id
       left join public.clientes c on c.id = u.cliente_id
       left join public.tipos_carroceria tc on tc.id = u.tipo_carroceria_id
-     where (p_unidad is null and d.id is not null) or u.id = p_unidad
+     -- La lista: las unidades con hoja y las que ya tienen documentos sin hoja
+     -- (Contabilidad pudo subir la factura antes que el Tramitador la hoja).
+     where (p_unidad is null and (d.id is not null
+              or exists (select 1 from public.unidad_documentos x where x.unidad_id = u.id and x.retirado_en is null)))
+        or u.id = p_unidad
      order by d.fecha desc nulls last, u.id;
 end;
 $$;
 comment on function public.documentacion_de_unidades(uuid) is
-  'Las hojas de documentación de las unidades con su unidad, su cliente (razón social y RUC o DNI) y las clases de documentos vigentes. Con p_unidad, esa unidad aunque no tenga hoja. La lee quien ve la documentación (ve_documentacion_de_unidades).';
+  'Las hojas de documentación de las unidades (y las unidades con documentos sin hoja) con su unidad, su cliente (razón social y RUC o DNI), las clases de documentos vigentes y el número de la factura de Metal Work registrada en Facturación. Con p_unidad, esa unidad aunque no tenga hoja. La lee quien ve la documentación (ve_documentacion_de_unidades).';
 revoke all on function public.documentacion_de_unidades(uuid) from public, anon;
 grant execute on function public.documentacion_de_unidades(uuid) to authenticated;
 

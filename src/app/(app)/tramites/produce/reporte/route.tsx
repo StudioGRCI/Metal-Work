@@ -7,14 +7,12 @@ import { generarLibroExcel, type ReporteExcel } from '@/lib/documentos/excel-rep
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReportes, type ReportePdf } from '@/lib/documentos/reporte-tabla'
 import { ACTIVIDAD, esActividad, PERMISOS_DOCUMENTACION, trimestreDeLaUrl } from '@/lib/dominio/documentacion-unidad'
-import { tipoDeVehiculo } from '@/lib/dominio/unidades'
 import { fechaHora, hoyLima, puesto } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
 
 const t = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '' : String(v))
 /** «05/2026»: la fecha de montaje va en mes y año, como pide el formato. */
 const mesAnio = (dia: string | null) => (dia ? `${dia.slice(5, 7)}/${dia.slice(0, 4)}` : '')
-const tipo = (h: HojaDeUnidad) => h.tipo_vehiculo ?? tipoDeVehiculo(h.tipo_vehiculo_unidad) ?? ''
 
 /** Las columnas de «I. Fabricación», como el formato de PRODUCE. */
 const FABRICACION = [
@@ -32,7 +30,7 @@ const FABRICACION = [
 
 const filaFabricacion = (h: HojaDeUnidad, i: number) => [
   String(i + 1),
-  tipo(h),
+  t(h.tipo_vehiculo),
   t(h.categoria),
   t(h.marca),
   t(h.modelo),
@@ -43,15 +41,21 @@ const filaFabricacion = (h: HojaDeUnidad, i: number) => [
   t(h.vin),
 ]
 
-/** Las columnas de «II. Información de los vehículos modificados»: antes y después del montaje. */
+/**
+ * Las columnas de «II. Información de los vehículos modificados»: el vehículo
+ * antes (de origen: tipo, categoría, marca, modelo, ejes, ruedas, VIN y años) y
+ * después del montaje (carrocería, marca, modelo y su fecha). «Trabajo» dice si
+ * fue montaje o modificación.
+ */
 const MODIFICADOS = [
   { titulo: 'N.°', ancho: 6, pdf: { ancho: 22 } },
-  { titulo: 'Tipo de vehículo', ancho: 18, pdf: { peso: 1 } },
-  { titulo: 'Categoría', ancho: 10, pdf: { ancho: 40 } },
+  { titulo: 'Trabajo', ancho: 14, pdf: { ancho: 58 } },
+  { titulo: 'Tipo de vehículo (origen)', ancho: 18, pdf: { peso: 1 } },
+  { titulo: 'Categoría (origen)', ancho: 10, pdf: { ancho: 44 } },
   { titulo: 'Marca de origen', ancho: 16, pdf: { peso: 0.9 } },
   { titulo: 'Modelo de origen', ancho: 16, pdf: { peso: 0.9 } },
-  { titulo: 'N.° de ejes', ancho: 9, pdf: { ancho: 32 } },
-  { titulo: 'N.° de ruedas', ancho: 10, pdf: { ancho: 36 } },
+  { titulo: 'N.° de ejes (origen)', ancho: 9, pdf: { ancho: 34 } },
+  { titulo: 'N.° de ruedas (origen)', ancho: 10, pdf: { ancho: 38 } },
   { titulo: 'N.° VIN de origen', ancho: 22, pdf: { ancho: 100 } },
   { titulo: 'Año de fabricación', ancho: 11, pdf: { ancho: 44 } },
   { titulo: 'Año de modificación', ancho: 11, pdf: { ancho: 50 } },
@@ -63,12 +67,13 @@ const MODIFICADOS = [
 
 const filaModificados = (h: HojaDeUnidad, i: number) => [
   String(i + 1),
-  tipo(h),
-  t(h.categoria),
+  esActividad(h.actividad) ? ACTIVIDAD[h.actividad].etiqueta.toLocaleUpperCase('es-PE') : '',
+  t(h.tipo_origen),
+  t(h.categoria_origen),
   t(h.marca_origen),
   t(h.modelo_origen),
-  t(h.ejes),
-  t(h.ruedas),
+  t(h.ejes_origen),
+  t(h.ruedas_origen),
   t(h.vin),
   t(h.anio_fabricacion),
   t(h.anio_modificacion),
@@ -114,6 +119,9 @@ export async function GET(request: NextRequest) {
   ]
   const archivo = `MW-REPORTE-TRIMESTRAL-PRODUCE-${trimestre.anio}-T${trimestre.numero}`
   const cabeceras = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }
+  // Si la tabla sale vacía porque se quitaron sus unidades, se dice así: no es que no las hubo.
+  const vacioFab = fabricacion.length > 0 ? 'Ninguna unidad marcada en esta tabla.' : 'Ningún vehículo fabricado en este trimestre.'
+  const vacioMod = modificados.length > 0 ? 'Ninguna unidad marcada en esta tabla.' : 'Ningún montaje ni modificación en este trimestre.'
   const porActividad = (lista: HojaDeUnidad[]) =>
     Object.entries(ACTIVIDAD)
       .map(([valor, a]) => [a.etiqueta, lista.filter((h) => h.actividad === valor).length] as const)
@@ -127,7 +135,7 @@ export async function GET(request: NextRequest) {
         ...comun,
         titulo: 'REPORTE TRIMESTRAL PRODUCE · I. FABRICACIÓN',
         hoja: 'I. Fabricación',
-        vacio: 'Ningún vehículo fabricado en este trimestre.',
+        vacio: vacioFab,
         columnas: FABRICACION.map((c) => ({ titulo: c.titulo, ancho: c.ancho })),
         filas: fab.map(filaFabricacion),
         totales: [`Vehículos fabricados: ${fab.length}`],
@@ -136,7 +144,7 @@ export async function GET(request: NextRequest) {
         ...comun,
         titulo: 'REPORTE TRIMESTRAL PRODUCE · II. VEHÍCULOS MODIFICADOS',
         hoja: 'II. Vehículos modificados',
-        vacio: 'Ningún montaje ni modificación en este trimestre.',
+        vacio: vacioMod,
         columnas: MODIFICADOS.map((c) => ({ titulo: c.titulo, ancho: c.ancho })),
         filas: mod.map(filaModificados),
         totales: [`Vehículos modificados: ${mod.length}`, ...(porActividad(mod).length > 1 ? [porActividad(mod).join(' · ')] : [])],
@@ -157,7 +165,7 @@ export async function GET(request: NextRequest) {
     {
       ...comun,
       titulo: 'REPORTE TRIMESTRAL PRODUCE · I. FABRICACIÓN',
-      vacio: 'Ningún vehículo fabricado en este trimestre.',
+      vacio: vacioFab,
       columnas: FABRICACION.map((c) => ({ titulo: c.titulo, ...c.pdf })),
       filas: fab.map((h, i) => ({ celdas: filaFabricacion(h, i) })),
       totales: [`Vehículos fabricados: ${fab.length}`],
@@ -165,9 +173,9 @@ export async function GET(request: NextRequest) {
     {
       ...comun,
       titulo: 'REPORTE TRIMESTRAL PRODUCE · II. VEHÍCULOS MODIFICADOS',
-      vacio: 'Ningún montaje ni modificación en este trimestre.',
+      vacio: vacioMod,
       columnas: MODIFICADOS.map((c) => ({ titulo: c.titulo, ...c.pdf })),
-      filas: mod.map((h, i) => ({ celdas: filaModificados(h, i), detalle: esActividad(h.actividad) && h.actividad === 'MODIFICACION' ? ['Modificación'] : undefined })),
+      filas: mod.map((h, i) => ({ celdas: filaModificados(h, i) })),
       totales: [`Vehículos modificados: ${mod.length}`],
     },
   ]

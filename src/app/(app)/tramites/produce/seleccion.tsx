@@ -143,7 +143,7 @@ export function SeleccionProduce({
         elegidas={elegidas}
         alternar={alternar}
         deshabilitado={preparando}
-        vacio="Ningún vehículo fabricado en este trimestre."
+        vacio="Ningún vehículo fabricado en este trimestre"
         marca="fabricacion"
       />
       <TablaDelTrimestre
@@ -153,7 +153,7 @@ export function SeleccionProduce({
         elegidas={elegidas}
         alternar={alternar}
         deshabilitado={preparando}
-        vacio="Ningún montaje ni modificación en este trimestre."
+        vacio="Ningún montaje ni modificación en este trimestre"
         marca="modificados"
         conActividad
       />
@@ -216,25 +216,28 @@ function TablaDelTrimestre({
         </TablaCabecera>
         <tbody>
           {unidades.length === 0 ? (
-            <SinDatos titulo={vacio} descripcion="Sale aquí la unidad cuya hoja tiene la fecha de fabricación o de montaje dentro del trimestre." />
+            <SinDatos titulo={vacio} descripcion="Elige otro trimestre arriba, o registra la hoja de la unidad en Documentación de unidades: sale aquí la que tiene su fecha dentro del trimestre." />
           ) : (
             unidades.map((u, i) => (
               <TR key={u.id} data-unidad-produce={u.id}>
                 <TD className="align-top">
-                  <input
-                    type="checkbox"
-                    id={`produce-${u.id}`}
-                    checked={elegidas.has(u.id)}
-                    disabled={deshabilitado}
-                    onChange={(e) => alternar(u.id, e.target.checked)}
-                    className="mt-0.5 size-5 accent-[var(--acento)]"
-                    aria-label={`Incluir ${u.unidad} en el reporte`}
-                  />
+                  {/* 44 px para el dedo: la casilla sola medía 20. */}
+                  <label htmlFor={`produce-${u.id}`} className="-m-3 flex size-11 cursor-pointer items-center justify-center sm:m-0 sm:size-auto">
+                    <input
+                      type="checkbox"
+                      id={`produce-${u.id}`}
+                      checked={elegidas.has(u.id)}
+                      disabled={deshabilitado}
+                      onChange={(e) => alternar(u.id, e.target.checked)}
+                      className="size-5 accent-[var(--acento)] sm:mt-0.5"
+                      aria-label={`Incluir ${u.unidad} en el reporte`}
+                    />
+                  </label>
                 </TD>
                 <TD className="align-top">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="tabular text-xs text-texto-suave">{i + 1}.</span>
-                    <Link href={`/tramites/documentacion/${u.id}`} className="tabular font-semibold text-acento hover:underline">
+                    <Link href={`/tramites/documentacion/${u.id}`} className="tabular inline-flex min-h-11 items-center font-semibold text-acento hover:underline sm:min-h-0">
                       {u.unidad}
                     </Link>
                     {conActividad && <Insignia tono="info">{u.actividad}</Insignia>}

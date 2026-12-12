@@ -22,7 +22,6 @@ import {
   PERMISOS_DOCUMENTACION,
   subeLaClase,
 } from '@/lib/dominio/documentacion-unidad'
-import { tipoDeVehiculo } from '@/lib/dominio/unidades'
 import { fecha, fechaHora, hoyLima, numero, tamanoArchivo } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
@@ -54,7 +53,7 @@ export default async function PaginaDocumentacionDeLaUnidad({ params, searchPara
   // `puede` deja pasar al administrador, como `puede_llevar_documento_unidad`.
   const permisos = { tramites: puede(perfil, 'tramites.gestionar'), contabilidad: puede(perfil, 'contabilidad.facturar') }
   const clases = CLASES_DOCUMENTO.filter((c) => subeLaClase(c, permisos))
-  const faltan = documentosQueFaltan(hoja.actividad, hoja.documentos)
+  const faltan = documentosQueFaltan(hoja.actividad, hoja.documentos, hoja.facturas_mwp)
   const nombre = nombreDeLaUnidadDocumentada(hoja)
 
   return (
@@ -82,7 +81,9 @@ export default async function PaginaDocumentacionDeLaUnidad({ params, searchPara
               descripcion={
                 registra
                   ? 'Toca «Registrar la hoja» para llenar sus datos: la actividad, el producto, las medidas, los pesos y el VIN.'
-                  : 'La llena quien lleva los trámites. Mientras tanto, ya se pueden subir sus documentos.'
+                  : clases.length > 0
+                    ? 'La llena quien lleva los trámites. Mientras tanto, ya puedes subir lo tuyo con «Subir documento».'
+                    : 'La llena quien lleva los trámites.'
               }
             />
           </Tarjeta>
@@ -105,13 +106,16 @@ export default async function PaginaDocumentacionDeLaUnidad({ params, searchPara
             {esActividad(hoja.actividad) && (
               <ul className="grid gap-2 sm:grid-cols-2" aria-label="Lo que pide la actividad" data-obligatorios>
                 {OBLIGATORIOS[hoja.actividad].map((c) => {
-                  const esta = hoja.documentos.includes(c)
+                  // La factura que Contabilidad ya registró en Facturación cuenta, con su número.
+                  const enFacturacion = c === 'FACTURA_MWP' && !hoja.documentos.includes(c) ? hoja.facturas_mwp : null
+                  const esta = hoja.documentos.includes(c) || enFacturacion !== null
                   const Icono = esta ? CircleCheck : CircleDashed
                   return (
                     <li key={c} className="flex items-center gap-2 text-sm" data-obligatorio={c} data-esta={esta || undefined}>
                       <Icono aria-hidden className={cn('size-4 shrink-0', esta ? 'text-exito' : 'text-texto-suave')} />
                       <span className={esta ? 'text-texto' : 'text-texto-suave'}>
                         {CLASE_DOCUMENTO[c].etiqueta}
+                        {enFacturacion && <span className="text-xs text-texto-suave"> · {enFacturacion}, registrada en Facturación</span>}
                         <span className="sr-only">{esta ? ': está' : ': falta'}</span>
                       </span>
                     </li>
@@ -119,7 +123,7 @@ export default async function PaginaDocumentacionDeLaUnidad({ params, searchPara
                 })}
               </ul>
             )}
-            <ListaDeDocumentos documentos={documentos} permisos={permisos} cuentaId={perfil.id} />
+            <ListaDeDocumentos documentos={documentos} permisos={permisos} cuentaId={perfil.id} sube={clases.length > 0} />
           </TarjetaCuerpo>
         </Tarjeta>
       </div>
@@ -152,7 +156,7 @@ function Hoja({ hoja: h }: { hoja: HojaDeUnidad }) {
             <p className={cn('tabular font-mono text-sm tracking-wide', h.vin ? 'text-texto' : 'text-texto-suave')}>{h.vin ?? 'Sin asignar'}</p>
           </ConRotulo>
           <ConRotulo rotulo="Tipo y categoría">
-            <p className="text-sm text-texto">{[h.tipo_vehiculo ?? tipoDeVehiculo(h.tipo_vehiculo_unidad), h.categoria].filter(Boolean).join(' · ') || '—'}</p>
+            <p className="text-sm text-texto">{[h.tipo_vehiculo, h.categoria].filter(Boolean).join(' · ') || '—'}</p>
           </ConRotulo>
           <ConRotulo rotulo="Marca, modelo y carrocería">
             <p className="text-sm text-texto">{[h.marca, h.modelo, h.carroceria].filter(Boolean).join(' · ') || '—'}</p>
@@ -177,8 +181,11 @@ function Hoja({ hoja: h }: { hoja: HojaDeUnidad }) {
             {h.formula_rodante && <p className="text-xs text-texto-suave">Fórmula rodante: {h.formula_rodante}</p>}
           </ConRotulo>
           {actividad && !fabrica && (
-            <ConRotulo rotulo="Chasis de origen">
-              <p className="text-sm text-texto">{[h.marca_origen, h.modelo_origen].filter(Boolean).join(' · ') || '—'}</p>
+            <ConRotulo rotulo={actividad === 'MONTAJE' ? 'Chasis de origen' : 'Vehículo de origen'}>
+              <p className="text-sm text-texto">{[h.tipo_origen, h.categoria_origen, h.marca_origen, h.modelo_origen].filter(Boolean).join(' · ') || '—'}</p>
+              <p className="tabular text-xs text-texto-suave">
+                {[h.ejes_origen !== null ? `${h.ejes_origen} ${h.ejes_origen === 1 ? 'eje' : 'ejes'}` : null, h.ruedas_origen !== null ? `${h.ruedas_origen} ruedas` : null].filter(Boolean).join(' · ') || 'Sin ejes ni ruedas de origen'}
+              </p>
               <p className="tabular text-xs text-texto-suave">
                 Fabricado en {o(h.anio_fabricacion)} · modificado en {o(h.anio_modificacion)}
               </p>
@@ -200,13 +207,21 @@ function ListaDeDocumentos({
   documentos,
   permisos,
   cuentaId,
+  sube,
 }: {
   documentos: DocumentoDeUnidad[]
   permisos: { tramites: boolean; contabilidad: boolean }
   cuentaId: string
+  sube: boolean
 }) {
   if (documentos.length === 0) {
-    return <SinDatos compacto titulo="Todavía no hay documentos" descripcion="Sube el primero con «Subir documento»." />
+    return (
+      <SinDatos
+        compacto
+        titulo="Todavía no hay documentos"
+        descripcion={sube ? 'Sube el primero con «Subir documento».' : 'Los suben quien lleva los trámites y Contabilidad.'}
+      />
+    )
   }
   return (
     <ul className="divide-y divide-borde rounded-[var(--radius-base)] border border-borde" data-documentos>

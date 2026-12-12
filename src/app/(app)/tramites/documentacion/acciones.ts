@@ -25,14 +25,28 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/
 /** `{unidad}/{uuid}.ext`, como la arma `subirDocumentoUnidad`. */
 const RUTA_DEL_ARCHIVO = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/
 
-/** Un número opcional: vacío o un número que no pasa del tope. Con coma o punto decimal. */
-const numeroOpcional = (que: string, tope: number, entero = false) =>
+/**
+ * Un número opcional: vacío o un número entre el mínimo y el tope, con coma o
+ * punto decimal. Las medidas cuentan redondeadas a dos decimales, como las
+ * guarda la base. El aviso es el mismo que da `guardar_documentacion_unidad`.
+ */
+const numeroOpcional = (aviso: string, minimo: number, tope: number, entero = false) =>
   z
     .string()
     .transform((v) => v.replace(',', '.'))
-    .refine((v) => v === '' || (!Number.isNaN(Number(v)) && Number(v) > 0 && Number(v) <= tope && (!entero || Number.isInteger(Number(v)))), `Revisa ${que}.`)
+    .refine((v) => {
+      if (v === '') return true
+      const n = Number(v)
+      if (Number.isNaN(n)) return false
+      const guardado = entero ? n : Math.round(n * 100) / 100
+      return guardado >= minimo && guardado <= tope && (!entero || Number.isInteger(n))
+    }, aviso)
 
-const textoOpcional = (que: string, maximo: number) => z.string().max(maximo, `${que} pasa de ${maximo} caracteres.`)
+/** Un texto opcional con su largo, con las mismas palabras que la base. */
+const textoOpcional = (que: string, minimo: number, maximo: number) =>
+  z.string().refine((v) => v === '' || (v.length >= minimo && v.length <= maximo), `${que} va de ${minimo} a ${maximo} caracteres.`)
+
+const CATEGORIA = /^[LMNO][0-9][A-Z]?$/i
 
 const HOJA = z
   .object({
@@ -40,34 +54,41 @@ const HOJA = z
     actividad: z.enum(ACTIVIDADES, { message: 'Elige si la unidad es de fabricación, de montaje o de modificación.' }),
     fecha: z.string().regex(FECHA, 'Pon la fecha de fabricación o de montaje: decide en qué trimestre de PRODUCE entra.'),
     producto: z.string().min(3, 'Escribe el producto, como va en la hoja: «01 REMOLQUE TOLVA VOLQUETE DE 24M3».').max(200, 'El producto pasa de 200 caracteres.'),
-    tipo_vehiculo: textoOpcional('El tipo de vehículo', 60),
-    categoria: z.string().refine((v) => v === '' || /^[LMNO][0-9][A-Z]?$/i.test(v), 'La categoría va como en la tarjeta: N3, O4, M2…'),
-    marca: textoOpcional('La marca', 60),
-    modelo: textoOpcional('El modelo', 60),
-    carroceria: textoOpcional('La carrocería', 80),
-    color: textoOpcional('El color', 60),
-    largo_m: numeroOpcional('el largo (hasta 30 m)', 30),
-    ancho_m: numeroOpcional('el ancho (hasta 5 m)', 5),
-    alto_m: numeroOpcional('el alto (hasta 6 m)', 6),
-    peso_bruto_kg: numeroOpcional('el peso bruto, en kilos enteros', 200000, true),
-    peso_neto_kg: numeroOpcional('el peso neto, en kilos enteros', 200000, true),
+    tipo_vehiculo: textoOpcional('El tipo de vehículo', 2, 60),
+    categoria: z.string().refine((v) => v === '' || CATEGORIA.test(v), 'La categoría va como en la tarjeta: N3, O4, M2…'),
+    marca: textoOpcional('La marca', 1, 60),
+    modelo: textoOpcional('El modelo', 1, 60),
+    carroceria: textoOpcional('La carrocería', 2, 80),
+    color: textoOpcional('El color', 2, 60),
+    largo_m: numeroOpcional('El largo va de 0.01 a 30 m.', 0.01, 30),
+    ancho_m: numeroOpcional('El ancho va de 0.01 a 5 m.', 0.01, 5),
+    alto_m: numeroOpcional('El alto va de 0.01 a 6 m.', 0.01, 6),
+    peso_bruto_kg: numeroOpcional('El peso bruto va de 1 a 200,000 kg, en kilos enteros.', 1, 200000, true),
+    peso_neto_kg: numeroOpcional('El peso neto va de 1 a 200,000 kg, en kilos enteros.', 1, 200000, true),
     vin: z.string().superRefine((v, ctx) => {
       const aviso = avisoDelVin(v)
       if (aviso) ctx.addIssue({ code: 'custom', message: aviso })
     }),
-    ejes: numeroOpcional('los ejes (de 1 a 12)', 12, true),
-    ruedas: numeroOpcional('las ruedas (de 2 a 60)', 60, true),
-    tipo_llanta: textoOpcional('El tipo de llanta', 60),
-    formula_rodante: textoOpcional('La fórmula rodante', 60),
-    marca_origen: textoOpcional('La marca de origen', 60),
-    modelo_origen: textoOpcional('El modelo de origen', 60),
-    anio_fabricacion: numeroOpcional('el año de fabricación', 2100, true),
-    anio_modificacion: numeroOpcional('el año de modificación', 2100, true),
+    ejes: numeroOpcional('Los ejes van de 1 a 12.', 1, 12, true),
+    ruedas: numeroOpcional('Las ruedas van de 2 a 60.', 2, 60, true),
+    tipo_llanta: textoOpcional('El tipo de llanta', 2, 60),
+    formula_rodante: textoOpcional('La fórmula rodante', 2, 60),
+    tipo_origen: textoOpcional('El tipo de vehículo de origen', 2, 60),
+    categoria_origen: z.string().refine((v) => v === '' || CATEGORIA.test(v), 'La categoría de origen va como en la tarjeta: N3, O4, M2…'),
+    marca_origen: textoOpcional('La marca de origen', 1, 60),
+    modelo_origen: textoOpcional('El modelo de origen', 1, 60),
+    ejes_origen: numeroOpcional('Los ejes de origen van de 1 a 12.', 1, 12, true),
+    ruedas_origen: numeroOpcional('Las ruedas de origen van de 2 a 60.', 2, 60, true),
+    anio_fabricacion: numeroOpcional('El año de fabricación va de 1950 a 2100.', 1950, 2100, true),
+    anio_modificacion: numeroOpcional('El año de modificación va de 1950 a 2100.', 1950, 2100, true),
     requiere_modificacion: z.boolean(),
-    modificacion_detalle: textoOpcional('Lo que requiere', 500),
-    nota: textoOpcional('La nota', 1000),
+    modificacion_detalle: z.string().max(500, 'Cuenta qué modificación requiere la unidad, en 5 a 500 caracteres.'),
+    nota: textoOpcional('La nota', 1, 1000),
   })
   .superRefine((d, ctx) => {
+    if (d.anio_fabricacion && d.anio_modificacion && Number(d.anio_modificacion) < Number(d.anio_fabricacion)) {
+      ctx.addIssue({ code: 'custom', path: ['anio_modificacion'], message: 'El año de modificación no puede ser anterior al de fabricación.' })
+    }
     if (d.requiere_modificacion && d.modificacion_detalle.length < 5) {
       ctx.addIssue({ code: 'custom', path: ['modificacion_detalle'], message: 'Cuenta qué modificación requiere la unidad, en 5 a 500 caracteres.' })
     }
@@ -80,7 +101,8 @@ const HOJA = z
 const CAMPOS = [
   'actividad', 'fecha', 'producto', 'tipo_vehiculo', 'categoria', 'marca', 'modelo', 'carroceria', 'color',
   'largo_m', 'ancho_m', 'alto_m', 'peso_bruto_kg', 'peso_neto_kg', 'vin', 'ejes', 'ruedas', 'tipo_llanta', 'formula_rodante',
-  'marca_origen', 'modelo_origen', 'anio_fabricacion', 'anio_modificacion', 'modificacion_detalle', 'nota',
+  'tipo_origen', 'categoria_origen', 'marca_origen', 'modelo_origen', 'ejes_origen', 'ruedas_origen',
+  'anio_fabricacion', 'anio_modificacion', 'modificacion_detalle', 'nota',
 ] as const
 
 /**

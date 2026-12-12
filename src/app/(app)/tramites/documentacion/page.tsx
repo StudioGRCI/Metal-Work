@@ -1,4 +1,3 @@
-import { FileWarning, Wrench } from 'lucide-react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
@@ -8,7 +7,6 @@ import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { Vistas } from '@/components/estructura/vistas'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
-import { Indicador } from '@/components/ui/indicador'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import {
@@ -22,7 +20,7 @@ import {
   type UnidadParaDocumentar,
   type VistaDocumentacion as Vista,
 } from '@/lib/datos/documentacion-unidad'
-import { ACTIVIDAD, CLASE_DOCUMENTO, documentosQueFaltan, esActividad, nombreDeLaUnidadDocumentada, PERMISOS_DOCUMENTACION, PERMISOS_QUE_SUBEN } from '@/lib/dominio/documentacion-unidad'
+import { ACTIVIDAD, CLASE_DOCUMENTO, documentosQueFaltan, esActividad, esClaseDocumento, nombreDeLaUnidadDocumentada, PERMISOS_DOCUMENTACION, PERMISOS_QUE_SUBEN } from '@/lib/dominio/documentacion-unidad'
 import { fecha, hoyLima } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 
@@ -52,9 +50,7 @@ export default async function PaginaDocumentacion({ searchParams }: PageProps<'/
   const encontradas = conLaBusqueda(hojas, busqueda)
   const cuenta = (v: Vista) => encontradas.filter((h) => enLaVista(h, v)).length
   const lista = encontradas.filter((h) => enLaVista(h, vista))
-  const faltan = hojas.filter((h) => documentosQueFaltan(h.actividad, h.documentos).length > 0).length
-  const requieren = hojas.filter((h) => h.requiere_modificacion).length
-  const sinVin = hojas.filter((h) => !h.vin).length
+  const conHoja = hojas.filter((h) => h.hoja_id).length
   const hoy = hoyLima()
 
   const conBusqueda = (ruta: string) => (busqueda ? `${ruta}${ruta.includes('?') ? '&' : '?'}buscar=${encodeURIComponent(busqueda)}` : ruta)
@@ -63,7 +59,11 @@ export default async function PaginaDocumentacion({ searchParams }: PageProps<'/
     <>
       <EncabezadoPagina
         titulo="Documentación de unidades"
-        descripcion={hojas.length === 0 ? undefined : `${hojas.length} ${hojas.length === 1 ? 'unidad con su hoja' : 'unidades con su hoja'}.${!sube ? ' Solo consulta.' : ''}`}
+        descripcion={
+          hojas.length === 0
+            ? undefined
+            : `${conHoja} ${conHoja === 1 ? 'unidad con su hoja' : 'unidades con su hoja'}${hojas.length > conHoja ? ` y ${hojas.length - conHoja} con documentos sin hoja` : ''}.${!sube ? ' Solo consulta.' : ''}`
+        }
         ayuda="La hoja «Datos para documentación de unidad» de cada unidad (placa, plaqueta, tarjeta y certificados): el cliente con su RUC o DNI, el producto, las medidas, los pesos, el VIN de 17 caracteres y si es de fabricación, de montaje o de modificación. Con ella van sus documentos: el DUA y la factura del chasis que entrega el cliente, el DNI y la vigencia de poder, el certificado de montaje, la tarjeta de propiedad y la factura de Metal Work, que sube Contabilidad. De aquí sale el reporte trimestral de PRODUCE. Un documento no se borra: se retira con su motivo."
         migas={[{ titulo: 'Trámites', ruta: '/tramites' }, { titulo: 'Documentación de unidades' }]}
         acciones={
@@ -119,34 +119,6 @@ export default async function PaginaDocumentacion({ searchParams }: PageProps<'/
             </tbody>
           </Tabla>
         </Tarjeta>
-        {hojas.length > 0 && (
-          <section aria-label="Cómo va la documentación" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Indicador
-              titulo="Faltan documentos"
-              icono={FileWarning}
-              valor={faltan}
-              tono={faltan > 0 ? 'aviso' : 'neutro'}
-              pie="Les falta alguno de los que pide su actividad"
-              href={`${RUTA}?vista=faltan`}
-            />
-            <Indicador
-              titulo="Requieren modificación"
-              icono={Wrench}
-              valor={requieren}
-              tono={requieren > 0 ? 'aviso' : 'neutro'}
-              pie="Marcadas en su hoja"
-              href={`${RUTA}?vista=requieren`}
-            />
-            <Indicador
-              className="col-span-2 sm:col-span-1 [&_.rotulo-indicador]:min-h-0"
-              titulo="Sin VIN"
-              icono={FileWarning}
-              valor={sinVin}
-              tono={sinVin > 0 ? 'aviso' : 'neutro'}
-              pie="Todavía sin asignar: PRODUCE lo pide"
-            />
-          </section>
-        )}
         <ReportePorPeriodo
           ruta={`${RUTA}/reporte`}
           hoy={hoy}
@@ -166,10 +138,14 @@ export default async function PaginaDocumentacion({ searchParams }: PageProps<'/
 
 function FilaHoja({ hoja: h }: { hoja: HojaDeUnidad }) {
   const actividad = esActividad(h.actividad) ? ACTIVIDAD[h.actividad] : null
-  const faltan = documentosQueFaltan(h.actividad, h.documentos)
+  const faltan = documentosQueFaltan(h.actividad, h.documentos, h.facturas_mwp)
   const documentos = (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      {faltan.length === 0 ? (
+      {!h.hoja_id ? (
+        <span className="text-xs text-texto-suave" data-sin-hoja>
+          {h.documentos.map((c) => (esClaseDocumento(c) ? CLASE_DOCUMENTO[c].etiqueta : c)).join(', ')}. Lo que falta se sabe al registrar la hoja.
+        </span>
+      ) : faltan.length === 0 ? (
         <Insignia tono="exito">Completos</Insignia>
       ) : (
         <span className="text-xs text-texto-suave" data-faltan={faltan.length}>
@@ -185,10 +161,10 @@ function FilaHoja({ hoja: h }: { hoja: HojaDeUnidad }) {
           <Link href={`${RUTA}/${h.unidad_id}`} className="tabular inline-flex min-h-11 items-center font-semibold text-acento hover:underline sm:min-h-0">
             {nombreDeLaUnidadDocumentada(h)}
           </Link>
-          {actividad && <Insignia tono="info">{actividad.etiqueta}</Insignia>}
+          {actividad ? <Insignia tono="info">{actividad.etiqueta}</Insignia> : <Insignia tono="neutro">Sin hoja</Insignia>}
           {h.requiere_modificacion && <Insignia tono="aviso">Requiere modificación</Insignia>}
         </div>
-        <p className="tabular mt-1 font-mono text-xs tracking-wide text-texto-suave">{h.vin ? `VIN ${h.vin}` : 'Sin VIN'}</p>
+        {h.hoja_id && <p className="tabular mt-1 font-mono text-xs tracking-wide text-texto-suave">{h.vin ? `VIN ${h.vin}` : 'Sin VIN'}</p>}
         {h.fecha && <p className="tabular mt-0.5 text-xs text-texto-suave">{fecha(h.fecha)}</p>}
         <div className="mt-1 space-y-1 md:hidden">
           <p className="text-sm text-texto">{h.cliente ?? 'Sin cliente'}</p>

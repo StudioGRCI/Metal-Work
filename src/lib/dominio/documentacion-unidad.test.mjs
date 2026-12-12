@@ -30,6 +30,8 @@ test('cada actividad pide sus documentos, y quién sube cada uno', () => {
   assert.deepEqual(documentosQueFaltan('FABRICACION', ['TARJETA_PROPIEDAD']), ['FACTURA_MWP'])
   assert.deepEqual(documentosQueFaltan('MONTAJE', ['DUA', 'FACTURA_MWP']), ['FACTURA_CHASIS', 'CERTIFICADO_MONTAJE', 'TARJETA_PROPIEDAD'])
   assert.deepEqual(documentosQueFaltan(null, []), [])
+  // La factura que Contabilidad ya registró en Facturación cuenta sin subir el PDF otra vez.
+  assert.deepEqual(documentosQueFaltan('FABRICACION', ['TARJETA_PROPIEDAD'], 'E001-9405'), [])
   const tramitador = { tramites: true, contabilidad: false }
   const contabilidad = { tramites: false, contabilidad: true }
   assert.equal(subeLaClase('DUA', tramitador), true)

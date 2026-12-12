@@ -97,7 +97,22 @@ begin
   perform test.debe_fallar(format($q$select public.guardar_documentacion_unidad(%L, pg_temp.hoja('{"categoria":"camion"}'))$q$, pg_temp.id('unidad_a')),
     'la categoría va como en la tarjeta', 'N3, O4');
   perform test.debe_fallar(format($q$select public.guardar_documentacion_unidad(%L, pg_temp.hoja('{"largo_m":"nueve"}'))$q$, pg_temp.id('unidad_a')),
-    'una medida con letras no entra', 'va un número');
+    'una medida con letras no entra', 'El largo va de 0.01 a 30 m.');
+  -- Las reglas de la tabla se dicen con palabras antes de llegar a ella (auditoría de la entrega 9).
+  perform test.debe_fallar(format($q$select public.guardar_documentacion_unidad(%L, pg_temp.hoja('{"anio_fabricacion":"2024","anio_modificacion":"2023"}'))$q$, pg_temp.id('unidad_a')),
+    'el año de modificación no va antes del de fabricación', 'no puede ser anterior al de fabricación');
+  perform test.debe_fallar(format($q$select public.guardar_documentacion_unidad(%L, pg_temp.hoja('{"color":"R"}'))$q$, pg_temp.id('unidad_a')),
+    'un color de una letra se dice', 'El color va de 2 a 60 caracteres');
+  perform test.debe_fallar(format($q$select public.guardar_documentacion_unidad(%L, pg_temp.hoja('{"ruedas":"1"}'))$q$, pg_temp.id('unidad_a')),
+    'una sola rueda se dice', 'Las ruedas van de 2 a 60');
+  perform test.debe_fallar(format($q$select public.guardar_documentacion_unidad(%L, pg_temp.hoja('{"largo_m":"0.001"}'))$q$, pg_temp.id('unidad_a')),
+    'una medida que se redondea a cero se dice', 'El largo va de 0.01 a 30 m.');
+  perform test.debe_fallar(format($q$select public.guardar_documentacion_unidad(%L, pg_temp.hoja('{"anio_fabricacion":"1900"}'))$q$, pg_temp.id('unidad_a')),
+    'un año de antes de 1950 se dice', 'El año de fabricación va de 1950 a 2100');
+  perform test.debe_fallar(format($q$select public.guardar_documentacion_unidad(%L, pg_temp.hoja('{"categoria_origen":"x9"}'))$q$, pg_temp.id('unidad_a')),
+    'la categoría de origen va como en la tarjeta', 'La categoría de origen');
+  perform test.debe_fallar(format($q$select public.guardar_documentacion_unidad(%L, pg_temp.hoja('{"ejes_origen":"2.5"}'))$q$, pg_temp.id('unidad_a')),
+    'los ejes de origen van enteros', 'Los ejes de origen van de 1 a 12');
 
   v_id := public.guardar_documentacion_unidad(pg_temp.id('unidad_a'), pg_temp.hoja('{"vin":"9a8b-c123 4567 89012"}'));
   select * into d from public.unidad_documentacion where id = v_id;
@@ -113,7 +128,10 @@ begin
     'la segunda vez corrige la misma hoja (una por unidad), anota la modificación y el VIN puede quedar por asignar');
 
   perform public.guardar_documentacion_unidad(pg_temp.id('unidad_b'), pg_temp.hoja(
-    '{"actividad":"montaje","fecha":"2026-05-03","vin":"3HAMSAAR0FL123456","categoria":"n3","marca_origen":"international","modelo_origen":"7600","anio_fabricacion":"2015","anio_modificacion":"2026"}'));
+    '{"actividad":"montaje","fecha":"2026-05-03","vin":"3HAMSAAR0FL123456","categoria":"n3","marca_origen":"international","modelo_origen":"7600","anio_fabricacion":"2015","anio_modificacion":"2026","tipo_origen":"camion","categoria_origen":"n3","ejes_origen":"2","ruedas_origen":"6"}'));
+  perform test.afirmar((select (tipo_origen, categoria_origen, ejes_origen, ruedas_origen) = ('CAMION', 'N3', 2::smallint, 6::smallint)
+                          from public.documentacion_de_unidades(pg_temp.id('unidad_b'))),
+    'el montaje guarda el vehículo de origen (tabla II de PRODUCE) en mayúsculas');
   perform test.afirmar((select count(*) from public.documentacion_de_unidades()) = 2
     and (select cliente from public.documentacion_de_unidades(pg_temp.id('unidad_b'))) = 'QA CLIENTE 569'
     and (select documento from public.documentacion_de_unidades(pg_temp.id('unidad_b'))) = '20990000569',

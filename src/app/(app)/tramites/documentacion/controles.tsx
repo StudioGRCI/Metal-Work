@@ -24,6 +24,7 @@ import {
   type Actividad,
   type ClaseDocumento,
 } from '@/lib/dominio/documentacion-unidad'
+import { tipoDeVehiculo } from '@/lib/dominio/unidades'
 import { refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { cn } from '@/lib/utils'
@@ -319,9 +320,18 @@ function CamposDeLaHoja({ hoja: h, hoy, error, campoMalo }: { hoja: HojaDeUnidad
       {actividad !== '' && !fabrica && (
         <section className={GRUPO} aria-labelledby="hoja-grupo-origen">
           <h3 id="hoja-grupo-origen" className={TITULO_GRUPO}>
-            El chasis que trajo el cliente
+            El vehículo antes del {actividad === 'MONTAJE' ? 'montaje: el chasis que trajo el cliente' : 'cambio'}
           </h3>
           <div className="grid gap-3 sm:grid-cols-2">
+            <CampoDeLaHoja
+              nombre="tipo_origen"
+              etiqueta="Tipo de origen"
+              valor={deLaUnidad(h.tipo_origen, tipoDeVehiculo(h.tipo_vehiculo_unidad)?.toUpperCase() ?? null)}
+              error={errorDe('tipo_origen')}
+              maxLength={60}
+              placeholder="CAMION"
+            />
+            <CampoDeLaHoja nombre="categoria_origen" etiqueta="Categoría de origen" valor={h.categoria_origen} error={errorDe('categoria_origen')} maxLength={3} placeholder="N3" ayuda="Como en su tarjeta: N3, O4…" />
             <CampoDeLaHoja nombre="marca_origen" etiqueta="Marca de origen" valor={deLaUnidad(h.marca_origen, h.unidad_marca)} error={errorDe('marca_origen')} maxLength={60} placeholder="INTERNATIONAL" />
             <CampoDeLaHoja nombre="modelo_origen" etiqueta="Modelo de origen" valor={deLaUnidad(h.modelo_origen, h.unidad_modelo)} error={errorDe('modelo_origen')} maxLength={60} placeholder="7600" />
             <CampoDeLaHoja
@@ -344,6 +354,8 @@ function CamposDeLaHoja({ hoja: h, hoy, error, campoMalo }: { hoja: HojaDeUnidad
               valor={h.anio_modificacion ?? (nueva ? Number(hoy.slice(0, 4)) : null)}
               error={errorDe('anio_modificacion')}
             />
+            <CampoDeLaHoja nombre="ejes_origen" etiqueta="N.° de ejes de origen" type="number" inputMode="numeric" min={1} max={12} valor={h.ejes_origen} error={errorDe('ejes_origen')} />
+            <CampoDeLaHoja nombre="ruedas_origen" etiqueta="N.° de ruedas de origen" type="number" inputMode="numeric" min={2} max={60} valor={h.ruedas_origen} error={errorDe('ruedas_origen')} />
           </div>
         </section>
       )}

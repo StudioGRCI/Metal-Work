@@ -750,7 +750,7 @@ como evidencia.
 | Subir la factura de Metal Work | `contabilidad.facturar`: Contabilidad | `puede_llevar_documento_unidad('FACTURA_MWP')`, en `adjuntar_documento_unidad` y en la política de subida del bucket. |
 | Subir la tarjeta de propiedad | Tramitador o Contabilidad | La misma función, con `tramites.gestionar` o `contabilidad.facturar`. |
 | Subir el DUA, la factura del chasis, los certificados y otros | Tramitador | La misma función, con `tramites.gestionar`. |
-| Retirar un documento, con motivo | Quien puede subir esa clase | `retirar_documento_unidad`; el disparador `fn_unidad_documentos_guardia` rechaza todo `delete` y todo cambio que no sea el retiro. |
+| Retirar un documento, con motivo | Quien puede subir esa clase | `retirar_documento_unidad`; el disparador `fn_unidad_documento_guardia` rechaza todo `delete` y todo cambio que no sea el retiro. |
 | Consultar las hojas, sus documentos y el reporte PRODUCE, y bajarlos en Excel o PDF | `tramites.gestionar`, `tramites.ver` o `tramites.aprobar_anulacion` (Tramitador, Gerencia, Administración) y `contabilidad.facturar` (Contabilidad) | `ve_documentacion_de_unidades()` en las políticas de lectura de las dos tablas y del bucket, y en `documentacion_de_unidades` y `documentos_de_la_unidad`. Ventas y los demás puestos no entran (`/sin-permiso`). |
 | Elegir la unidad que no tiene hoja | Tramitador y Contabilidad | `documentacion_unidades_para_elegir` (`security definer`): el Tramitador no lee `unidades` (no tiene `clientes.ver`). |
 

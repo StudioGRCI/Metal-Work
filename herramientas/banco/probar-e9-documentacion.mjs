@@ -182,6 +182,11 @@ try {
     await ventana.locator('#hoja-carroceria').fill('FURGON')
     await ventana.locator('#hoja-marca').fill('METAL WORK')
     await ventana.locator('#hoja-modelo').fill('FT30')
+    await ventana.locator('#hoja-tipo_origen').fill('CAMION')
+    await ventana.locator('#hoja-categoria_origen').fill('N3')
+    await ventana.locator('#hoja-ejes_origen').fill('2')
+    await ventana.locator('#hoja-ruedas_origen').fill('6')
+    await ventana.locator('#hoja-tipo_vehiculo').fill('CAMION FURGON')
     await ventana.locator('#hoja-largo_m').fill('8.50')
     await ventana.locator('#hoja-peso_bruto_kg').fill('18000')
     await ventana.locator('#hoja-peso_neto_kg').fill('7000')
@@ -201,7 +206,8 @@ try {
     await ventana.locator('#hoja-vin').fill('9BWZZZ377VT004261')
     await ventana.getByRole('button', { name: 'Guardar la hoja' }).click()
     await ventana.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
-    const [hoja] = await consulta('select actividad, vin, carga_util_kg, producto from unidad_documentacion where unidad_id = $1', [deMontaje.id])
+    const [hoja] = await consulta('select actividad, vin, carga_util_kg, producto, tipo_origen, ejes_origen from unidad_documentacion where unidad_id = $1', [deMontaje.id])
+    comprobar(hoja?.tipo_origen === 'CAMION' && Number(hoja?.ejes_origen) === 2, 'la hoja guarda el vehículo de origen del montaje')
     comprobar(hoja?.actividad === 'MONTAJE' && hoja?.vin === '9BWZZZ377VT004261', `la hoja quedó de montaje con su VIN de 17 (${hoja?.vin})`)
     comprobar(Number(hoja?.carga_util_kg) === 11000, `la carga útil la calcula la base: ${hoja?.carga_util_kg} kg`)
     const corregir = pagina.locator('[data-accion="editar-hoja"]', { hasText: 'Corregir la hoja' })
@@ -210,14 +216,18 @@ try {
     comprobar((await corregir.count()) === 1 && (await corregir.isEnabled()), 'tras guardar, el botón pasa a «Corregir la hoja» y queda activo')
     comprobar((await pagina.locator('[data-aviso="hoja"]').innerText()).length > 0, `la ficha dice que la hoja se guardó («${await pagina.locator('[data-aviso="hoja"]').innerText()}»)`)
 
+    const duasEnPantalla = () => pagina.locator('li[data-documento="DUA"]:not([data-retirado])').count()
+    const duasAntes = await duasEnPantalla()
     await subirDocumento(pagina, 'DUA', 'dua-de-prueba.pdf')
-    await pagina.locator('text=dua-de-prueba.pdf').first().waitFor({ timeout: 15000 }).catch(() => {})
+    await pagina
+      .waitForFunction((n) => document.querySelectorAll('li[data-documento="DUA"]:not([data-retirado])').length > n, duasAntes, { timeout: 15000 })
+      .catch(() => {})
     const dua = await consulta(
       `select d.archivo_ruta, (select count(*) from storage.objects o where o.bucket_id = 'documentos-unidad' and o.name = d.archivo_ruta) as en_storage
          from unidad_documentos d where d.unidad_id = $1 and d.clase = 'DUA' and d.archivo_nombre = 'dua-de-prueba.pdf' and d.retirado_en is null`,
       [deMontaje.id],
     )
-    comprobar(dua.length >= 1 && Number(dua[0].en_storage) === 1, `el DUA quedó anotado y su archivo está en Storage (${dua.length})`)
+    comprobar(dua.length === duasAntes + 1 && dua.every((d) => Number(d.en_storage) === 1), `el clic anotó un DUA más y su archivo está en Storage (${duasAntes} → ${dua.length})`)
     await pagina.screenshot({ path: `${CAPTURAS}/e9-39-ficha-1440-despues.png`, fullPage: true })
     comprobar(errores.length === 0, `sin errores de consola del Tramitador${errores.length ? `: ${errores[0]}` : ''}`)
     await contexto.close()
@@ -234,14 +244,23 @@ try {
     comprobar((await ventana.locator('input[name="clase"][value="DUA"]').count()) === 0, 'a Contabilidad no se le ofrece el DUA')
     comprobar((await ventana.locator('input[name="clase"][value="FACTURA_MWP"]').count()) === 1, 'a Contabilidad se le ofrece la factura de Metal Work')
     await pagina.keyboard.press('Escape')
+    const contar = async () =>
+      (
+        await consulta(
+          `select count(*)::int as n from unidad_documentos d join usuarios u on u.id = d.subido_por
+            where d.unidad_id = $1 and d.clase = 'FACTURA_MWP' and u.correo = $2 and d.retirado_en is null`,
+          [deMontaje.id, CUENTAS.contabilidad],
+        )
+      )[0].n
+    const facturasAntes = await contar()
+    const enPantalla = await pagina.locator('li[data-documento="FACTURA_MWP"]').count()
     await subirDocumento(pagina, 'FACTURA_MWP', 'factura-mwp-prueba.pdf')
-    await pagina.locator('text=factura-mwp-prueba.pdf').first().waitFor({ timeout: 15000 }).catch(() => {})
-    const [{ n }] = await consulta(
-      `select count(*)::int as n from unidad_documentos d join usuarios u on u.id = d.subido_por
-        where d.unidad_id = $1 and d.clase = 'FACTURA_MWP' and u.correo = $2 and d.retirado_en is null`,
-      [deMontaje.id, CUENTAS.contabilidad],
-    )
-    comprobar(n >= 1, 'la factura de Metal Work quedó a nombre de Contabilidad')
+    await pagina.waitForFunction((n) => document.querySelectorAll('li[data-documento="FACTURA_MWP"]').length > n, enPantalla, { timeout: 15000 }).catch(() => {})
+    await pagina.waitForTimeout(500)
+    const facturasDespues = await contar()
+    comprobar(facturasDespues === facturasAntes + 1, `el clic anotó una factura de Metal Work a nombre de Contabilidad (${facturasAntes} → ${facturasDespues})`)
+    await pagina.goto(`${BASE}/tramites/documentacion?vista=factura`, { waitUntil: 'networkidle' })
+    comprobar((await pagina.locator(`tr[data-unidad="${deMontaje.id}"]`).count()) === 0, 'con su factura, la unidad sale de «Sin factura de Metal Work»')
     await pagina.screenshot({ path: `${CAPTURAS}/e9-39-ficha-contabilidad-1440.png`, fullPage: true })
     comprobar(errores.length === 0, `sin errores de consola de Contabilidad${errores.length ? `: ${errores[0]}` : ''}`)
     await contexto.close()

@@ -13,7 +13,6 @@ import {
   trimestreDeFecha,
   trimestreDeLaUrl,
 } from '@/lib/dominio/documentacion-unidad'
-import { tipoDeVehiculo } from '@/lib/dominio/unidades'
 import { fecha, hoyLima } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 
@@ -28,12 +27,13 @@ function paraElegir(h: HojaDeUnidad): UnidadDelTrimestre {
     id: h.unidad_id,
     unidad: nombreDeLaUnidadDocumentada(h),
     cliente: h.cliente ?? 'Sin cliente',
-    tipo: h.tipo_vehiculo ?? tipoDeVehiculo(h.tipo_vehiculo_unidad) ?? '',
-    categoria: h.categoria,
+    // Lo que va en la tabla: el vehículo fabricado, o el de origen en un montaje o modificación.
+    tipo: (h.actividad === 'FABRICACION' ? h.tipo_vehiculo : h.tipo_origen) ?? '',
+    categoria: h.actividad === 'FABRICACION' ? h.categoria : h.categoria_origen,
     vin: h.vin,
     fecha: h.fecha ? fecha(h.fecha) : '',
     actividad: esActividad(h.actividad) ? ACTIVIDAD[h.actividad].etiqueta : '',
-    falta: faltaParaProduce({ ...h, tipo_vehiculo: h.tipo_vehiculo ?? tipoDeVehiculo(h.tipo_vehiculo_unidad) }),
+    falta: faltaParaProduce(h),
   }
 }
 

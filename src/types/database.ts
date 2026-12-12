@@ -14906,6 +14906,10 @@ export type Database = {
           actualizado_por: string | null
           creado_en: string
           actualizado_en: string
+          tipo_origen: string | null
+          categoria_origen: string | null
+          ejes_origen: number | null
+          ruedas_origen: number | null
         }
         Insert: {
           id?: string
@@ -14940,6 +14944,10 @@ export type Database = {
           actualizado_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          tipo_origen?: string | null
+          categoria_origen?: string | null
+          ejes_origen?: number | null
+          ruedas_origen?: number | null
         }
         Update: {
           id?: string
@@ -14974,6 +14982,10 @@ export type Database = {
           actualizado_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          tipo_origen?: string | null
+          categoria_origen?: string | null
+          ejes_origen?: number | null
+          ruedas_origen?: number | null
         }
         Relationships: [
           {
@@ -19667,7 +19679,12 @@ export type Database = {
           requiere_modificacion: boolean | null
           modificacion_detalle: string | null
           nota: string | null
+          tipo_origen: string | null
+          categoria_origen: string | null
+          ejes_origen: number | null
+          ruedas_origen: number | null
           documentos: string[] | null
+          facturas_mwp: string | null
           registrado_en: string | null
           actualizado_en: string | null
           actualizo: string | null

@@ -66,10 +66,14 @@ export const OBLIGATORIOS: Record<Actividad, ClaseDocumento[]> = {
   MODIFICACION: ['CERTIFICADO_MONTAJE', 'FACTURA_MWP', 'TARJETA_PROPIEDAD'],
 }
 
-/** Los obligatorios que todavía no están, en el orden de la lista. */
-export function documentosQueFaltan(actividad: string | null, tiene: readonly string[]): ClaseDocumento[] {
+/**
+ * Los obligatorios que todavía no están, en el orden de la lista. La factura de
+ * Metal Work que Contabilidad ya registró en Facturación para la unidad
+ * (`facturasMwp`, sus números) cuenta como presente: no se sube dos veces.
+ */
+export function documentosQueFaltan(actividad: string | null, tiene: readonly string[], facturasMwp: string | null = null): ClaseDocumento[] {
   if (!esActividad(actividad)) return []
-  return OBLIGATORIOS[actividad].filter((c) => !tiene.includes(c))
+  return OBLIGATORIOS[actividad].filter((c) => !tiene.includes(c) && !(c === 'FACTURA_MWP' && facturasMwp))
 }
 
 /** Si quien tiene esos permisos sube esa clase (sin contar al administrador, que sube todas). */
@@ -145,22 +149,37 @@ export const TIPOS_ARCHIVO_DOCUMENTOS_UNIDAD: Record<string, string> = {
  * acción y en la base): ahí vuelve el cursor. `null` si no es de un campo.
  */
 export function campoDelRechazo(error: string): string | null {
+  // Lo de origen va antes: «El tipo de vehículo de origen» también empieza por «El tipo de vehículo».
   const reglas: [RegExp, string][] = [
     [/^El VIN/, 'vin'],
+    [/^La categoría de origen/, 'categoria_origen'],
+    [/^El tipo de vehículo de origen/, 'tipo_origen'],
+    [/^Los ejes de origen/, 'ejes_origen'],
+    [/^Las ruedas de origen/, 'ruedas_origen'],
+    [/^La marca de origen/, 'marca_origen'],
+    [/^El modelo de origen/, 'modelo_origen'],
     [/^La categoría/, 'categoria'],
+    [/^El tipo de vehículo/, 'tipo_vehiculo'],
+    [/^La marca/, 'marca'],
+    [/^El modelo/, 'modelo'],
+    [/^La carrocería/, 'carroceria'],
+    [/^El color/, 'color'],
+    [/^El tipo de llanta/, 'tipo_llanta'],
+    [/^La fórmula rodante/, 'formula_rodante'],
+    [/^La nota/, 'nota'],
     [/peso neto/, 'peso_neto_kg'],
     [/modificación requiere/, 'modificacion_detalle'],
     [/fecha de fabricación o de montaje/, 'fecha'],
     [/^Escribe el producto|^El producto/, 'producto'],
     [/fabricación, de montaje o de modificación/, 'actividad'],
-    [/el largo/, 'largo_m'],
-    [/el ancho/, 'ancho_m'],
-    [/el alto/, 'alto_m'],
-    [/el peso bruto/, 'peso_bruto_kg'],
-    [/los ejes/, 'ejes'],
-    [/las ruedas/, 'ruedas'],
+    [/^El largo/, 'largo_m'],
+    [/^El ancho/, 'ancho_m'],
+    [/^El alto/, 'alto_m'],
+    [/^El peso bruto/, 'peso_bruto_kg'],
+    [/^Los ejes/, 'ejes'],
+    [/^Las ruedas/, 'ruedas'],
+    [/^El año de modificación/, 'anio_modificacion'],
     [/año de fabricación/, 'anio_fabricacion'],
-    [/año de modificación/, 'anio_modificacion'],
   ]
   return reglas.find(([re]) => re.test(error))?.[1] ?? null
 }
@@ -184,21 +203,41 @@ type HojaParaProduce = {
   marca_origen: string | null
   modelo_origen: string | null
   anio_fabricacion: number | null
+  tipo_origen: string | null
+  categoria_origen: string | null
+  ejes_origen: number | null
+  ruedas_origen: number | null
 }
 
 /** Lo que el formato de PRODUCE pide y la hoja todavía no tiene: se avisa antes de bajar el reporte. */
 export function faltaParaProduce(h: HojaParaProduce): string[] {
-  const comunes: [unknown, string][] = [
-    [h.tipo_vehiculo, 'tipo de vehículo'],
-    [h.categoria, 'categoría'],
-    [h.carroceria, 'carrocería'],
-    [h.ejes, 'ejes'],
-    [h.ruedas, 'ruedas'],
-    [h.vin, 'VIN'],
-  ]
-  const propios: [unknown, string][] =
+  // Las columnas de cada tabla del formato: «I. Fabricación» pide el vehículo
+  // fabricado; «II» pide el vehículo antes (de origen) y después del trabajo.
+  const pide: [unknown, string][] =
     h.actividad === 'FABRICACION'
-      ? [[h.marca, 'marca'], [h.modelo, 'modelo'], [h.formula_rodante, 'fórmula rodante']]
-      : [[h.marca_origen, 'marca de origen'], [h.modelo_origen, 'modelo de origen'], [h.anio_fabricacion, 'año de fabricación'], [h.marca, 'marca'], [h.modelo, 'modelo']]
-  return [...comunes, ...propios].filter(([v]) => v === null || v === '').map(([, nombre]) => nombre)
+      ? [
+          [h.tipo_vehiculo, 'tipo de vehículo'],
+          [h.categoria, 'categoría'],
+          [h.marca, 'marca'],
+          [h.modelo, 'modelo'],
+          [h.carroceria, 'carrocería'],
+          [h.ejes, 'ejes'],
+          [h.ruedas, 'ruedas'],
+          [h.formula_rodante, 'fórmula rodante'],
+          [h.vin, 'VIN'],
+        ]
+      : [
+          [h.tipo_origen, 'tipo de origen'],
+          [h.categoria_origen, 'categoría de origen'],
+          [h.marca_origen, 'marca de origen'],
+          [h.modelo_origen, 'modelo de origen'],
+          [h.ejes_origen, 'ejes de origen'],
+          [h.ruedas_origen, 'ruedas de origen'],
+          [h.vin, 'VIN'],
+          [h.anio_fabricacion, 'año de fabricación'],
+          [h.carroceria, 'carrocería'],
+          [h.marca, 'marca'],
+          [h.modelo, 'modelo'],
+        ]
+  return pide.filter(([v]) => v === null || v === '').map(([, nombre]) => nombre)
 }

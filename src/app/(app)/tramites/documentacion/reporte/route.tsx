@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
     actividad: esActividad(h.actividad) ? ACTIVIDAD[h.actividad].etiqueta : '—',
     cliente: h.cliente ?? 'Sin cliente',
     documento: h.documento ? `${h.tipo_documento ?? ''} ${h.documento}`.trim() : '—',
-    tipo: [h.tipo_vehiculo ?? tipoDeVehiculo(h.tipo_vehiculo_unidad), h.categoria].filter(Boolean).join(' · ') || '—',
+    tipo: [h.tipo_vehiculo ?? h.tipo_origen ?? tipoDeVehiculo(h.tipo_vehiculo_unidad)?.toLocaleUpperCase('es-PE'), h.categoria].filter(Boolean).join(' · ') || '—',
     placa: h.placa ?? 'Sin placa',
     codigo: h.codigo_interno ?? '',
     vin: h.vin ?? 'Sin asignar',
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
       : '',
     modificacion: h.requiere_modificacion ? `Sí: ${h.modificacion_detalle ?? ''}` : 'No',
     documentos: nombres(h.documentos),
-    faltan: nombres(documentosQueFaltan(h.actividad, h.documentos)),
+    faltan: nombres(documentosQueFaltan(h.actividad, h.documentos, h.facturas_mwp)),
   }))
 
   const detalle = [
