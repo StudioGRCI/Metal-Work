@@ -40,6 +40,9 @@ const puesto = {
     'Si el material **no está en el catálogo**, lo das de alta desde la misma lista al elegirlo; Almacén solo se entera y lo revisa.',
     'Una OC que ya llegó con precios con IGV puede **pasar a boleta**: el IGV queda como costo.',
     'Las OC que hacen las **áreas administrativas** para su oficina salen en tu lista para consultar: no las corriges ni les adjuntas nada.',
+    'El PDF de la OC y de la OS firma **«APROBADO POR: GERENCIA»** con la fecha, sin el nombre de quien aprobó, y se descarga como **MW-PROVEEDOR-OC-0001.pdf** (o -OS-…). La que espera a Gerencia termina en -POR-APROBAR.',
+    'Cada proveedor lleva su marca: **Logística, Administración o ambas**, sin duplicar el padrón. Las cuentas bancarias las sigues llevando tú.',
+    'Los **insumos de oficina** de Administración (códigos ADM-…) van aparte: no salen en tu catálogo ni en tus OC.',
   ],
   tareas: [
     {

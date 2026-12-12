@@ -26,7 +26,11 @@ const puesto = {
       'Registrar trámites: el Tramitador. Tú solo los consultas.',
     ],
   },
-  nuevo: ['En **Trámites** ves también la ficha técnica de la unidad, cuando Diseño ya la adjuntó.'],
+  nuevo: [
+    'En **Trámites** ves también la ficha técnica de la unidad, cuando Diseño ya la adjuntó.',
+    'En **Cotización** archivas la que registraste y el cliente no compró, con su motivo: sale de lo pendiente y se conserva tal cual. Desarchivarla le toca a Gerencia o a Administración.',
+    'Cada cotización dice cuántas unidades están **en producción** y cuántas se entregaron, y el reporte sale por año, mes, semana o día en Excel y PDF.',
+  ],
   tareas: [
     {
       titulo: 'Subir una cotización',

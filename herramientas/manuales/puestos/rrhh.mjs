@@ -48,6 +48,8 @@ const puesto = {
     '**Funciones y objetivos**: las funciones del MOF y los objetivos del mes de cada área, con meta y peso. No se borran: se retiran desde un mes, con su motivo.',
     '**Informes del mes**: el informe de logro de objetivos que envía cada jefe; vence el día 5 del mes siguiente.',
     '**Mis órdenes de compra**: la OC de lo de tu oficina, sin requerimiento.',
+    'La **mano de obra subcontratada** entra al costeo de cada código desde que la registras. Cuando el supervisor marca que el trabajo terminó, te llega el aviso para cerrarlo.',
+    'En **Subcontratos**, «Estado de cuenta» baja en Excel lo que se debe a cada contratista a una fecha de corte, con el modelo de la empresa; los descuentos y préstamos se llenan a mano.',
   ],
   tareas: [
     {

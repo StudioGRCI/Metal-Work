@@ -41,6 +41,10 @@ const puesto = {
     'El **término de cada código** sale de sus etapas; si pasa la entrega al cliente te llega un aviso con el código, y Tiempos de entrega filtra «Pasan la entrega».',
     'El **reporte diario** dice qué hará la gente el día siguiente y se descarga en PDF. Acabados reporta por las actividades de su cronograma.',
     'Consultas los **objetivos del mes** y las **funciones del MOF** de cada área que fija RR. HH., y lees los **informes mensuales** de los jefes en «Informes del mes».',
+    '**Cotizaciones archivadas**: Ventas o Administración archivan la que no se vendió, con su motivo; tú la puedes desarchivar. Cada una dice cuántas unidades están en producción y cuánto falta cobrar, y el reporte sale por periodo en Excel y PDF.',
+    'La **OT** se descarga en PDF, Word o Excel con el logo, y su pestaña **Documentos** junta la OT, la OC del cliente, la cotización, la ficha técnica y el cronograma. El reporte de OT sale por año, mes, semana o día.',
+    '**Inventario por familia** y **Préstamos entre códigos** (Almacén): los consultas sin botones, y bajas una familia en PDF o Excel. Te llega el aviso de cada préstamo.',
+    'La **mano de obra subcontratada** entra al costeo de cada código, aparte de la mano de obra propia y de los otros subcontratos. En Subcontratos, «Estado de cuenta» baja en Excel lo que se debe a cada contratista.',
   ],
   tareas: [
     {

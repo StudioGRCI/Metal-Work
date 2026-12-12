@@ -34,6 +34,8 @@ const puesto = {
     'En **Adquisiciones** ves qué área anexó cada factura: Logística o el área que hizo su propia OC.',
     'El precio de cada línea va **con IGV o sin IGV**, como lo da el proveedor, con hasta diez decimales: el total de la OC es el de la factura.',
     'Una OC que ya llegó con precios con IGV puede **pasar a boleta**: el IGV queda como costo, también en su kardex y su costeo.',
+    'En la **OT** y en su reporte ves el cliente junto a la venta.',
+    'Las **cotizaciones archivadas** salen de tu Facturación.',
   ],
   tareas: [
     {

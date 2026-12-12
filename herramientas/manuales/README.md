@@ -10,7 +10,8 @@ BANCO_CLAVE='…' node herramientas/manuales/armar.mjs                   # los 2
 BANCO_CLAVE='…' node herramientas/manuales/armar.mjs almacen logistica  # los que se nombran
 ```
 
-Los PDF quedan en `salida/` (no se sube al repositorio). Entra por `../videos/scripts/captura.mjs`,
+Los PDF quedan en `salida/` (no se sube al repositorio). El Drive no acepta más de 7 MB por archivo: el que pase se achica con
+`python3 herramientas/manuales/achicar-pdf.py <pdf> <pdf-para-el-drive> 1400 62` (recomprime las capturas). Entra por `../videos/scripts/captura.mjs`,
 que solo acepta el banco local: ninguna captura sale de producción ni lleva datos reales.
 
 ## Qué sale solo y qué se escribe

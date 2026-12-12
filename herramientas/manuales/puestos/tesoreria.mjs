@@ -36,6 +36,7 @@ const puesto = {
     'Los **recibos de los subcontratos de mano de obra** ahora los carga RR. HH.; los pagas igual en Recibos por honorarios y RR. HH. ve tu voucher.',
     'El recibo de mano de obra se paga cuando **Gerencia aprobó el costo** de su subcontrato: mientras tanto dice «Espera la aprobación de Gerencia», no cuenta en lo que tienes por pagar y te llega el aviso cuando lo aprueba.',
     'Una OC que llegó con precios con IGV puede pasar a **boleta**: se paga como boleta.',
+    'Las **cotizaciones archivadas** salen de tu «Por cobrar».',
   ],
   tareas: [
     {
