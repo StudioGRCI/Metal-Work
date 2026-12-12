@@ -60,7 +60,7 @@ const puesto = {
       cuando: 'Cada semana y cuando toca evaluar.',
       pasos: [
         'En **Informe semanal de Diseño**, toca [[Ver semana]] y aprueba el informe de cada colaborador (formato MW-IF-DI-01), u obsérvalo con su motivo.',
-        'En **Evaluación de desempeño**, toca [[Nueva evaluación]], escribe tu nombre como evaluador y envíala a Administración. Solo la ven tú y Administración.',
+        'En **Evaluación de desempeño**, toca [[Nueva evaluación]], escribe tu nombre como evaluador y envíala a Recursos Humanos, que la recibe. La ven tú, Recursos Humanos y Administración, que baja los reportes.',
       ],
     },
     {

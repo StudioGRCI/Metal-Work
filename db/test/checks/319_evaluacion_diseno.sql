@@ -1,14 +1,18 @@
--- La evaluación de desempeño de Diseño: la hace Diseño, la recibe Administración.
+-- La evaluación de desempeño de Diseño: la hace Diseño y, desde el 2026-12-12
+-- (migración 20261215100000), la recibe Recursos Humanos y la consulta
+-- Administración.
 --
 -- Diseño e ingeniería registra una evaluación (queda en borrador aunque mande
 -- otro estado o sellos), la corrige y la envía. En borrador no la ve nadie más:
--- ni Administración, ni el Líder de Diseño. Enviada, queda cerrada: no se
--- corrige ni se borra. Administración la ve, no la puede corregir, no la puede
--- devolver sin explicar, la devuelve con su observación, Diseño la corrige y la
--- reenvía, y Administración la recibe. Recursos Humanos, Supervisión General,
--- Gerencia y el colaborador de Diseño no la ven nunca ni la pueden crear. Un
--- borrador que no salió se borra; nada de esto pasa por `audit_log`, que leen
--- Gerencia y Supervisión General.
+-- ni RR. HH., ni Administración, ni el Líder de Diseño. Enviada, queda cerrada:
+-- no se corrige ni se borra. Administración la ve, pero no la corrige, ni la
+-- devuelve, ni la recibe. Recursos Humanos no la corrige, no la puede devolver
+-- sin explicar, la devuelve con su observación, Diseño la corrige y la
+-- reenvía, y RR. HH. la recibe. Supervisión General, Gerencia y el
+-- colaborador de Diseño no la ven (Supervisión General y Gerencia evalúan a su
+-- gente, pero solo ven las suyas: check 567); RR. HH. y el colaborador no la
+-- pueden crear. Un borrador que no salió se borra; nada de esto pasa por
+-- `audit_log`, que leen Gerencia y Supervisión General.
 begin;
 
 select id as sede_id from public.sedes order by nombre limit 1 \gset
@@ -23,6 +27,7 @@ update public.usuarios set cargo = 'Supervisor de diseño' where id = :'diseno_i
 
 select set_config('prueba.e.diseno', :'diseno_id', true);
 select set_config('prueba.e.oficina', :'oficina_id', true);
+select set_config('prueba.e.rrhh', :'rrhh_id', true);
 select set_config('prueba.e.id', gen_random_uuid()::text, true);
 select set_config('prueba.e.borrador', gen_random_uuid()::text, true);
 
@@ -33,20 +38,28 @@ select test.afirmar(
   'diseno.evaluar lo tienen Diseño e ingeniería y Líder de Diseño');
 select test.afirmar(
   (select array_agg(r.codigo order by r.codigo) from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
-    where rp.permiso_codigo = 'administracion.recibir_evaluacion') = array['ADMINISTRACION'],
-  'administracion.recibir_evaluacion lo tiene solo Administración');
+    where rp.permiso_codigo = 'evaluaciones.recibir') = array['RECURSOS_HUMANOS'],
+  'evaluaciones.recibir lo tiene solo Recursos Humanos');
+select test.afirmar(
+  (select array_agg(r.codigo order by r.codigo) from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
+    where rp.permiso_codigo = 'evaluaciones.consultar') = array['ADMINISTRACION'],
+  'evaluaciones.consultar lo tiene solo Administración');
+select test.afirmar(
+  not exists (select 1 from public.roles_permisos where permiso_codigo = 'administracion.recibir_evaluacion'),
+  'administracion.recibir_evaluacion quedó sin puesto');
 
 set local role authenticated;
 
--- El colaborador y Gerencia no evalúan.
+-- El colaborador y Recursos Humanos no evalúan. Gerencia y Supervisión General
+-- sí, desde la 20261215100000 (cada jefe evalúa a su gente): lo prueba el 567.
 select test.como_usuario(:'colab_id');
 select test.debe_fallar($$insert into public.diseno_evaluaciones (evaluado_nombre, puesto, fecha_evaluacion, respuestas, evaluador_id)
   values ('Persona QA', 'Diseñador', '2026-08-31', array_fill(3::smallint, array[20]), public.usuario_actual())$$,
   'el colaborador de Diseño no registra evaluaciones');
-select test.como_usuario(:'gerente_id');
+select test.como_usuario(:'rrhh_id');
 select test.debe_fallar($$insert into public.diseno_evaluaciones (evaluado_nombre, puesto, fecha_evaluacion, respuestas, evaluador_id)
   values ('Persona QA', 'Diseñador', '2026-08-31', array_fill(3::smallint, array[20]), public.usuario_actual())$$,
-  'Gerencia no registra evaluaciones');
+  'Recursos Humanos no registra evaluaciones');
 
 -- Diseño la registra. Lo que mande en estado o sellos no vale.
 select test.como_usuario(:'diseno_id');
@@ -72,6 +85,8 @@ select test.afirmar(
 -- En borrador no la ve nadie más, y nadie más la toca.
 select test.como_usuario(:'oficina_id');
 select test.afirmar((select count(*) = 0 from public.diseno_evaluaciones), 'Administración no ve un borrador');
+select test.como_usuario(:'rrhh_id');
+select test.afirmar((select count(*) = 0 from public.diseno_evaluaciones), 'Recursos Humanos no ve un borrador');
 update public.diseno_evaluaciones set estado = 'RECIBIDA' where id = current_setting('prueba.e.id')::uuid;
 select test.como_usuario(:'lider_id');
 select test.afirmar((select count(*) = 0 from public.diseno_evaluaciones), 'otro evaluador no ve la evaluación ajena');
@@ -79,7 +94,7 @@ update public.diseno_evaluaciones set comentarios = 'Cambio ajeno' where id = cu
 select test.como_usuario(:'diseno_id');
 select test.afirmar(
   (select estado = 'BORRADOR' and comentarios like 'Tiene dificultades%' from public.diseno_evaluaciones where id = current_setting('prueba.e.id')::uuid),
-  'ni Administración la recibió ni el líder la cambió estando en borrador');
+  'ni RR. HH. la recibió ni el líder la cambió estando en borrador');
 
 -- Diseño la envía. Enviada, queda cerrada.
 select test.debe_fallar($$update public.diseno_evaluaciones set estado = 'RECIBIDA' where id = current_setting('prueba.e.id')::uuid$$,
@@ -89,15 +104,13 @@ select test.afirmar(
   (select estado = 'ENVIADA' and enviada_en is not null from public.diseno_evaluaciones where id = current_setting('prueba.e.id')::uuid),
   'Diseño la envía y queda sellada la hora');
 select test.debe_fallar($$update public.diseno_evaluaciones set respuestas[1] = 5 where id = current_setting('prueba.e.id')::uuid$$,
-  'enviada no se corrige', 'ya se envió a Administración');
+  'enviada no se corrige', 'ya se envió a Recursos Humanos');
 select test.debe_fallar($$delete from public.diseno_evaluaciones where id = current_setting('prueba.e.id')::uuid$$,
   'enviada no se borra', 'no se borra');
 select test.debe_fallar($$update public.diseno_evaluaciones set estado = 'RECIBIDA' where id = current_setting('prueba.e.id')::uuid$$,
-  'el evaluador no puede recibirla por Administración', 'administracion.recibir_evaluacion');
+  'el evaluador no puede recibirla por Recursos Humanos', 'evaluaciones.recibir');
 
--- Recursos Humanos, Supervisión General y Gerencia no la ven nunca.
-select test.como_usuario(:'rrhh_id');
-select test.afirmar((select count(*) = 0 from public.diseno_evaluaciones), 'Recursos Humanos no ve la evaluación enviada');
+-- Supervisión General, Gerencia y el colaborador no ven la de Diseño.
 select test.como_usuario(:'general_id');
 select test.afirmar((select count(*) = 0 from public.diseno_evaluaciones), 'Supervisión General no ve la evaluación enviada');
 select test.como_usuario(:'gerente_id');
@@ -105,31 +118,41 @@ select test.afirmar((select count(*) = 0 from public.diseno_evaluaciones), 'Gere
 select test.como_usuario(:'colab_id');
 select test.afirmar((select count(*) = 0 from public.diseno_evaluaciones), 'el colaborador de Diseño no ve la evaluación enviada');
 
--- Administración la ve, no la corrige y no la devuelve sin explicar.
+-- Administración la consulta: la ve, pero no la corrige, ni la devuelve, ni la recibe.
 select test.como_usuario(:'oficina_id');
 select test.afirmar((select count(*) = 1 from public.diseno_evaluaciones), 'Administración ve la evaluación enviada');
+update public.diseno_evaluaciones set comentarios = 'Otra cosa' where id = current_setting('prueba.e.id')::uuid;
+update public.diseno_evaluaciones set estado = 'RECIBIDA' where id = current_setting('prueba.e.id')::uuid;
+select test.como_usuario(:'diseno_id');
+select test.afirmar(
+  (select estado = 'ENVIADA' and comentarios like 'Tiene dificultades%' from public.diseno_evaluaciones where id = current_setting('prueba.e.id')::uuid),
+  'Administración no la corrigió ni la recibió: solo la consulta');
+
+-- Recursos Humanos la ve, no la corrige y no la devuelve sin explicar.
+select test.como_usuario(:'rrhh_id');
+select test.afirmar((select count(*) = 1 from public.diseno_evaluaciones), 'Recursos Humanos ve la evaluación enviada');
 select test.debe_fallar($$update public.diseno_evaluaciones set comentarios = 'Otra cosa' where id = current_setting('prueba.e.id')::uuid$$,
-  'Administración no corrige la evaluación', 'diseno.evaluar');
+  'Recursos Humanos no corrige la evaluación ajena', 'tu puesto no evalúa');
 select test.debe_fallar($$update public.diseno_evaluaciones set estado = 'OBSERVADA', observacion = 'Falta' where id = current_setting('prueba.e.id')::uuid$$,
   'no se devuelve sin explicar', 'al menos 10 caracteres');
 delete from public.diseno_evaluaciones where id = current_setting('prueba.e.id')::uuid;
-select test.afirmar((select count(*) = 1 from public.diseno_evaluaciones), 'Administración no la borra: el borrado no la alcanza');
+select test.afirmar((select count(*) = 1 from public.diseno_evaluaciones), 'Recursos Humanos no la borra: el borrado no la alcanza');
 update public.diseno_evaluaciones set estado = 'OBSERVADA', observacion = '  Falta la fecha de ingreso exacta.  '
  where id = current_setting('prueba.e.id')::uuid;
 select test.afirmar(
-  (select estado = 'OBSERVADA' and observacion = 'Falta la fecha de ingreso exacta.' and observada_por = current_setting('prueba.e.oficina')::uuid
+  (select estado = 'OBSERVADA' and observacion = 'Falta la fecha de ingreso exacta.' and observada_por = current_setting('prueba.e.rrhh')::uuid
           and observada_en is not null
      from public.diseno_evaluaciones where id = current_setting('prueba.e.id')::uuid),
-  'Administración la devuelve con su observación, firmada');
+  'Recursos Humanos la devuelve con su observación, firmada');
 
--- Diseño la corrige y la reenvía; Administración la recibe.
+-- Diseño la corrige y la reenvía; Recursos Humanos la recibe.
 select test.como_usuario(:'diseno_id');
 update public.diseno_evaluaciones set fecha_ingreso = '2026-08-03' where id = current_setting('prueba.e.id')::uuid;
 update public.diseno_evaluaciones set estado = 'ENVIADA' where id = current_setting('prueba.e.id')::uuid;
-select test.como_usuario(:'oficina_id');
+select test.como_usuario(:'rrhh_id');
 update public.diseno_evaluaciones set estado = 'RECIBIDA' where id = current_setting('prueba.e.id')::uuid;
 select test.afirmar(
-  (select estado = 'RECIBIDA' and recibida_por = current_setting('prueba.e.oficina')::uuid and recibida_en is not null
+  (select estado = 'RECIBIDA' and recibida_por = current_setting('prueba.e.rrhh')::uuid and recibida_en is not null
           and fecha_ingreso = '2026-08-03' and observacion = 'Falta la fecha de ingreso exacta.'
      from public.diseno_evaluaciones where id = current_setting('prueba.e.id')::uuid),
   'corregida, reenviada y recibida; la devolución queda como historia');
@@ -151,5 +174,5 @@ select test.afirmar(
   (select count(*) = 0 from public.audit_log where tabla = 'diseno_evaluaciones'),
   'la evaluación no se copia en audit_log');
 
-select 'OK: Diseño evalúa y envía; Administración ve solo lo enviado, devuelve y recibe; RR. HH., Supervisión General y Gerencia no la ven. Ensayo revertido.' as comprobacion;
+select 'OK: Diseño evalúa y envía; RR. HH. ve solo lo enviado, devuelve y recibe; Administración lo consulta; Supervisión General y Gerencia no la ven. Ensayo revertido.' as comprobacion;
 rollback;

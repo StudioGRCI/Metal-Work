@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { type ResultadoAccion, mensajeDeError, NO_TOCO_NADA } from '@/lib/acciones'
-import { CRITERIOS_DISENO, puntajeDiseno } from '@/lib/dominio/evaluacion-diseno'
+import { CRITERIOS_DISENO, PERMISOS_DE_EVALUAR, PERMISO_DE_RECIBIR, puntajeDiseno } from '@/lib/dominio/evaluacion-diseno'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -13,12 +13,15 @@ const RUTA = '/diseno/evaluaciones'
  * Las reglas viven en la base (migración 20261001190000): quién escribe, en qué
  * estado y qué transición le toca a cada uno. Aquí se valida la entrada y se
  * pide el mismo permiso que acepta la política de `diseno_evaluaciones`:
- * `diseno.evaluar` para escribir, enviar y borrar el borrador;
- * `administracion.recibir_evaluacion` para recibir o devolver.
+ * `diseno.evaluar` o `evaluaciones.evaluar` (la jefatura de cada área, migración
+ * 20261215100000) para escribir, enviar y borrar el borrador;
+ * `evaluaciones.recibir` (Recursos Humanos, desde el 2026-12-12) para recibir o devolver.
  */
 const DatosEvaluacion = z.object({
   id: z.guid(),
   nueva: z.enum(['si', 'no']),
+  // La persona de Personal, si se eligió de la lista; vacío si se escribió el nombre.
+  trabajador_id: z.union([z.guid(), z.literal('')]).default(''),
   evaluado_nombre: z.string().trim().min(2).max(120),
   puesto: z.string().trim().min(2).max(100),
   area_servicio: z.string().trim().min(2).max(60),
@@ -33,7 +36,7 @@ const DatosEvaluacion = z.object({
 
 export async function guardarEvaluacionDiseno(_previo: unknown, datos: FormData): Promise<ResultadoAccion<{ id: string }>> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'diseno.evaluar')) {
+  if (!puede(perfil, [...PERMISOS_DE_EVALUAR])) {
     return { ok: false, error: 'No tienes permiso para registrar evaluaciones.' }
   }
   const entrada = DatosEvaluacion.safeParse(Object.fromEntries(datos))
@@ -51,6 +54,7 @@ export async function guardarEvaluacionDiseno(_previo: unknown, datos: FormData)
 
   const v = entrada.data
   const fila = {
+    trabajador_id: v.trabajador_id || null,
     evaluado_nombre: v.evaluado_nombre.replace(/\s+/g, ' '),
     puesto: v.puesto,
     area_servicio: v.area_servicio,
@@ -85,10 +89,10 @@ export async function cambiarEstadoEvaluacion(_previo: unknown, datos: FormData)
   if (!entrada.success) return { ok: false, error: 'No se entendió qué hacer con la evaluación. Vuelve a cargar la pantalla.' }
 
   const { id, accion, observacion = '' } = entrada.data
-  if (accion === 'enviar' && !puede(perfil, 'diseno.evaluar')) {
+  if (accion === 'enviar' && !puede(perfil, [...PERMISOS_DE_EVALUAR])) {
     return { ok: false, error: 'No tienes permiso para enviar la evaluación.' }
   }
-  if (accion !== 'enviar' && !puede(perfil, 'administracion.recibir_evaluacion')) {
+  if (accion !== 'enviar' && !puede(perfil, PERMISO_DE_RECIBIR)) {
     return { ok: false, error: 'No tienes permiso para recibir o devolver las evaluaciones.' }
   }
   if (accion === 'devolver' && observacion.length < 10) {
@@ -97,28 +101,40 @@ export async function cambiarEstadoEvaluacion(_previo: unknown, datos: FormData)
 
   const estado = ESTADO_DE_LA_ACCION[accion]
   const db = await createClient()
+  // Solo desde el estado en que la pantalla la mostró: con dos pestañas abiertas,
+  // la segunda devolución o recepción afectaba la fila ya atendida y decía «listo».
+  const desde = accion === 'enviar' ? ['BORRADOR', 'OBSERVADA'] : ['ENVIADA']
   const { data, error } = await db
     .from('diseno_evaluaciones')
     .update(accion === 'devolver' ? { estado, observacion } : { estado })
     .eq('id', id)
+    .in('estado', desde)
     .select('id')
     .maybeSingle()
   if (error) return { ok: false, error: mensajeDeError(error) }
-  if (!data) return { ok: false, error: NO_TOCO_NADA }
+  if (!data) {
+    const { data: ahora, error: alLeer } = await db.from('diseno_evaluaciones').select('estado').eq('id', id).maybeSingle()
+    if (alLeer) return { ok: false, error: mensajeDeError(alLeer) }
+    if (ahora && !desde.includes(ahora.estado)) {
+      // Sin revalidar: la ficha puesta al día se llevaría el formulario y este aviso con él.
+      return { ok: false, error: 'Esta evaluación ya cambió: la atendió otra persona o se hizo desde otra pestaña. Vuelve a cargar la pantalla para ver cómo quedó.' }
+    }
+    return { ok: false, error: NO_TOCO_NADA }
+  }
 
   revalidatePath(RUTA)
   revalidatePath(`${RUTA}/${id}`)
   const mensaje = {
-    enviar: 'Enviada a Administración. Ya no se puede corregir salvo que Administración la devuelva.',
+    enviar: 'Enviada a Recursos Humanos. Ya no se puede corregir salvo que Recursos Humanos la devuelva.',
     recibir: 'Evaluación recibida.',
-    devolver: 'Devuelta a Diseño con tu observación.',
+    devolver: 'Devuelta a quien la hizo, con tu observación.',
   }[accion]
   return { ok: true, mensaje }
 }
 
 export async function borrarEvaluacionDiseno(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'diseno.evaluar')) return { ok: false, error: 'No tienes permiso para borrar el borrador de la evaluación.' }
+  if (!puede(perfil, [...PERMISOS_DE_EVALUAR])) return { ok: false, error: 'No tienes permiso para borrar el borrador de la evaluación.' }
   const id = z.guid().safeParse(datos.get('id'))
   if (!id.success) return { ok: false, error: 'No se entendió qué evaluación borrar. Vuelve a cargar la pantalla.' }
 

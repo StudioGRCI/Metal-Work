@@ -1,19 +1,25 @@
 import { notFound, redirect } from 'next/navigation'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { nombresDelEquipoDeDiseno, obtenerEvaluacionDiseno } from '@/lib/datos/evaluaciones-diseno'
+import { nombresDelEquipoDeDiseno, obtenerEvaluacionDiseno, personalParaEvaluar } from '@/lib/datos/evaluaciones-diseno'
+import { PERMISOS_DE_EVALUAR } from '@/lib/dominio/evaluacion-diseno'
 import { hoyLima } from '@/lib/format'
-import { exigirPermiso } from '@/lib/sesion'
+import { exigirPermiso, puede } from '@/lib/sesion'
 import { FormularioEvaluacion } from '../../formulario'
 import { esUuid } from '@/lib/utils'
 
-export const metadata = { title: 'Corregir evaluación · Diseño e Ingeniería' }
+export const metadata = { title: 'Corregir evaluación de desempeño' }
 
 export default async function PaginaCorregirEvaluacion({ params }: PageProps<'/diseno/evaluaciones/[id]/editar'>) {
-  const perfil = await exigirPermiso('diseno.evaluar')
+  const perfil = await exigirPermiso([...PERMISOS_DE_EVALUAR])
+  const deDiseno = puede(perfil, 'diseno.evaluar')
   const { id } = await params
   if (!esUuid(id)) notFound()
-  const [e, nombres] = await Promise.all([obtenerEvaluacionDiseno(id), nombresDelEquipoDeDiseno()])
+  const [e, nombres, personal] = await Promise.all([
+    obtenerEvaluacionDiseno(id),
+    deDiseno ? nombresDelEquipoDeDiseno() : Promise.resolve([]),
+    personalParaEvaluar(),
+  ])
   if (!e) notFound()
   // Enviada o recibida ya no se corrige; la base lo rechazaría igual.
   if (e.evaluador_id !== perfil.id || (e.estado !== 'BORRADOR' && e.estado !== 'OBSERVADA')) {
@@ -30,7 +36,7 @@ export default async function PaginaCorregirEvaluacion({ params }: PageProps<'/d
         ]}
         titulo={`Corregir la evaluación de ${e.evaluado_nombre}`}
         descripcion={e.estado === 'OBSERVADA' && e.observacion
-          ? `Administración pidió: «${e.observacion}». Después de guardar, reenvíala desde su ficha.`
+          ? `Recursos Humanos pidió: «${e.observacion}». Después de guardar, reenvíala desde su ficha.`
           : 'Sigue en borrador: después de guardar, envíala desde su ficha.'}
       />
       <Tarjeta>
@@ -38,8 +44,11 @@ export default async function PaginaCorregirEvaluacion({ params }: PageProps<'/d
           <FormularioEvaluacion
             hoy={hoyLima()}
             nombres={nombres}
+            personal={personal}
+            areaDeOmision={deDiseno ? 'Ingeniería' : ''}
             inicial={{
               id: e.id,
+              trabajador_id: e.trabajador_id,
               evaluado_nombre: e.evaluado_nombre,
               puesto: e.puesto,
               area_servicio: e.area_servicio,

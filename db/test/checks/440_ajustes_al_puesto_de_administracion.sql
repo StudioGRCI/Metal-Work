@@ -6,7 +6,8 @@
 --   * Los avisos de pago de compras le llegan a Logística y no a Administración.
 --   * Administración registra clientes.
 --   * Aprueba los reportes de los trabajos sin orden, no los de la OT.
---   * La evaluación que Diseño envía le avisa a Administración.
+--   * La evaluación que Diseño envía le avisaba a Administración; desde el
+--     2026-12-12 (migración 20261215100000) le avisa a Recursos Humanos, que la recibe.
 --   * El avance de la OT es el de su código interno.
 -- La OC se mira al cerrar la transacción; aquí, `pg_temp.y_cerrar` adelanta
 -- esa revisión al final de la sentencia. Termina en rollback.
@@ -236,9 +237,15 @@ update public.diseno_evaluaciones set estado = 'ENVIADA' where id = current_sett
 reset role;
 select test.afirmar((select count(*) from public.notificaciones
                       where origen_id = current_setting('prueba.eva')::uuid
-                        and usuario_id = current_setting('prueba.administracion')::uuid
-                        and ruta = '/diseno/evaluaciones/' || current_setting('prueba.eva')) = 1,
-  'la evaluación enviada le avisa a Administración');
+                        and usuario_id = current_setting('prueba.administracion')::uuid) = 0,
+  'la evaluación enviada ya no le avisa a Administración: la recibe RR. HH.');
+select test.afirmar((select count(*) from public.notificaciones n
+                       join public.usuarios u on u.id = n.usuario_id join public.roles r on r.id = u.rol_id
+                      where n.origen_id = current_setting('prueba.eva')::uuid and r.codigo = 'RECURSOS_HUMANOS'
+                        and n.ruta = '/diseno/evaluaciones/' || current_setting('prueba.eva')) >= 1
+                    or not exists (select 1 from public.usuarios u join public.roles r on r.id = u.rol_id
+                                    where r.codigo = 'RECURSOS_HUMANOS' and u.activo),
+  'la evaluación enviada le avisa a Recursos Humanos');
 select test.afirmar((select count(*) from public.notificaciones
                       where origen_id = current_setting('prueba.eva')::uuid
                         and usuario_id = current_setting('prueba.diseno')::uuid) = 0,

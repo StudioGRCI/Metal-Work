@@ -3670,6 +3670,7 @@ export type Database = {
           recibida_por: string | null
           recibida_en: string | null
           actualizado_en: string
+          trabajador_id: string | null
         }
         Insert: {
           id?: string
@@ -3692,6 +3693,7 @@ export type Database = {
           recibida_por?: string | null
           recibida_en?: string | null
           actualizado_en?: string
+          trabajador_id?: string | null
         }
         Update: {
           id?: string
@@ -3714,6 +3716,7 @@ export type Database = {
           recibida_por?: string | null
           recibida_en?: string | null
           actualizado_en?: string
+          trabajador_id?: string | null
         }
         Relationships: [
           {
@@ -3735,6 +3738,13 @@ export type Database = {
             columns: ["recibida_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "diseno_evaluaciones_trabajador_id_fkey"
+            columns: ["trabajador_id"]
+            isOneToOne: false
+            referencedRelation: "trabajadores"
             referencedColumns: ["id"]
           }
         ]
@@ -20082,6 +20092,10 @@ export type Database = {
         }
         Returns: string
       }
+      exigir_evaluar_desempeno: {
+        Args: Record<PropertyKey, never>
+        Returns: null
+      }
       exigir_gestion_de_subcontrato: {
         Args: {
           p_tipo: string | null
@@ -22017,6 +22031,16 @@ export type Database = {
           a_descontar: number | null
         }[]
       }
+      personal_para_evaluar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          trabajador_id: string | null
+          nombre: string | null
+          cargo: string | null
+          area: string | null
+          fecha_ingreso: string | null
+        }[]
+      }
       planilla_ajuste_desde: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -22353,6 +22377,10 @@ export type Database = {
           p_orden_id: string | null
           p_area_id: string | null
         }
+        Returns: boolean
+      }
+      puede_evaluar_desempeno: {
+        Args: Record<PropertyKey, never>
         Returns: boolean
       }
       puede_hoja_de_actividad: {

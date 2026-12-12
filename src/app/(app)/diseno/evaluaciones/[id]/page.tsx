@@ -7,19 +7,19 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { obtenerEvaluacionDiseno } from '@/lib/datos/evaluaciones-diseno'
 import { ESTADO_EVALUACION_DISENO, definir } from '@/lib/dominio/estados'
-import { ESCALA_DISENO, criteriosPorGrupo, puntajeDiseno } from '@/lib/dominio/evaluacion-diseno'
+import { ESCALA_DISENO, PERMISOS_DE_EVALUACIONES, PERMISOS_DE_EVALUAR, PERMISO_DE_RECIBIR, criteriosPorGrupo, puntajeDiseno } from '@/lib/dominio/evaluacion-diseno'
 import { fecha, fechaHora, mesLargo, porcentaje } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
 import { AccionesEvaluacion } from './acciones-evaluacion'
 import { esUuid } from '@/lib/utils'
 
-export const metadata = { title: 'Evaluación de desempeño · Diseño e Ingeniería' }
+export const metadata = { title: 'Evaluación de desempeño' }
 
 const GRUPOS = criteriosPorGrupo()
 
 export default async function PaginaEvaluacion({ params }: PageProps<'/diseno/evaluaciones/[id]'>) {
-  const perfil = await exigirPermiso(['diseno.evaluar', 'administracion.recibir_evaluacion'])
+  const perfil = await exigirPermiso([...PERMISOS_DE_EVALUACIONES])
   const { id } = await params
   if (!esUuid(id)) notFound()
   // Sin acceso, el RLS no la devuelve: para quien no la puede ver, no existe.
@@ -27,7 +27,7 @@ export default async function PaginaEvaluacion({ params }: PageProps<'/diseno/ev
   if (!e) notFound()
 
   const estado = definir(ESTADO_EVALUACION_DISENO, e.estado)
-  const esSuya = e.evaluador_id === perfil.id && puede(perfil, 'diseno.evaluar')
+  const esSuya = e.evaluador_id === perfil.id && puede(perfil, [...PERMISOS_DE_EVALUAR])
   const corregible = esSuya && (e.estado === 'BORRADOR' || e.estado === 'OBSERVADA')
   const total = puntajeDiseno(e.respuestas)
 
@@ -134,23 +134,23 @@ export default async function PaginaEvaluacion({ params }: PageProps<'/diseno/ev
           <TarjetaCuerpo className="space-y-4">
             {e.estado === 'OBSERVADA' && e.observacion && (
               <div role="note" className="rounded-[var(--radius-base)] border border-aviso/40 bg-aviso-suave p-3 text-sm">
-                <p className="font-medium text-aviso">Administración la devolvió para corregir</p>
+                <p className="font-medium text-aviso">Se devolvió para corregir</p>
                 <p className="mt-1 whitespace-pre-wrap text-texto">{e.observacion}</p>
               </div>
             )}
             <ol className="space-y-2 text-sm">
-              <Paso hecho texto={`Hecha por ${e.evaluador_nombre ?? 'Diseño e Ingeniería'}`} cuando={e.creado_en} />
-              <Paso hecho={Boolean(e.enviada_en)} texto="Enviada a Administración" cuando={e.enviada_en} />
+              <Paso hecho texto={`Hecha por ${e.evaluador_nombre ?? 'quien evalúa'}`} cuando={e.creado_en} />
+              <Paso hecho={Boolean(e.enviada_en)} texto="Enviada" cuando={e.enviada_en} />
               {e.observada_en && e.estado !== 'OBSERVADA' && (
                 <Paso hecho texto={`Se devolvió una vez para corregir: «${e.observacion ?? ''}»`} cuando={e.observada_en} />
               )}
-              <Paso hecho={Boolean(e.recibida_en)} texto="Recibida por Administración" cuando={e.recibida_en} />
+              <Paso hecho={Boolean(e.recibida_en)} texto="Recibida" cuando={e.recibida_en} />
             </ol>
             <AccionesEvaluacion
               id={e.id}
               puedeEnviar={corregible}
               puedeBorrar={esSuya && e.estado === 'BORRADOR' && !e.enviada_en}
-              puedeRecibir={puede(perfil, 'administracion.recibir_evaluacion') && e.estado === 'ENVIADA'}
+              puedeRecibir={puede(perfil, PERMISO_DE_RECIBIR) && e.estado === 'ENVIADA' && e.evaluador_id !== perfil.id}
               reenvio={e.estado === 'OBSERVADA'}
             />
           </TarjetaCuerpo>

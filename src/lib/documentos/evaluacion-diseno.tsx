@@ -88,9 +88,10 @@ const s = StyleSheet.create({
 const GRUPOS = criteriosPorGrupo()
 
 function constancia(e: EvaluacionPdf) {
-  if (e.recibida_en) return `Enviada a Administración el ${fechaHora(e.enviada_en)} · recibida el ${fechaHora(e.recibida_en)}`
-  if (e.estado === 'ENVIADA') return `Enviada a Administración el ${fechaHora(e.enviada_en)}`
-  return 'Borrador: todavía no se envió a Administración'
+  if (e.recibida_en) return `Enviada el ${fechaHora(e.enviada_en)} · recibida el ${fechaHora(e.recibida_en)}`
+  if (e.estado === 'ENVIADA') return `Enviada el ${fechaHora(e.enviada_en)}, por recibir`
+  if (e.estado === 'OBSERVADA') return `Devuelta para corregir${e.enviada_en ? ` (se había enviado el ${fechaHora(e.enviada_en)})` : ''}`
+  return 'Borrador: todavía no se envió'
 }
 
 /**
@@ -111,7 +112,7 @@ export function DocumentoEvaluacionDiseno({ e, logo }: { e: EvaluacionPdf; logo:
             : <Text style={s.marcaTexto}>METAL WORK PERÚ S.A.C.</Text>}
           <View>
             <Text style={s.ruc}>RUC: 20601538840</Text>
-            <Text style={s.ruc}>Diseño e Ingeniería</Text>
+            <Text style={s.ruc}>{e.area_servicio}</Text>
           </View>
         </View>
         <View style={s.filete}>

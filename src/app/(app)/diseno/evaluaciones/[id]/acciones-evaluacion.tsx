@@ -43,16 +43,16 @@ function Enviar({ id, reenvio }: { id: string; reenvio: boolean }) {
   return (
     <>
       <Boton type="button" className="w-full justify-center" onClick={() => { accion.limpiar(); setAbierta(true) }}>
-        {reenvio ? 'Reenviar corregida a Administración' : 'Enviar a Administración'}
+        {reenvio ? 'Reenviar corregida a RR. HH.' : 'Enviar a RR. HH.'}
       </Boton>
       <p className="text-xs text-texto-suave">
-        Revísala antes: enviada, queda cerrada y Administración la recibe tal cual.
+        Revísala antes: enviada, queda cerrada y Recursos Humanos la recibe tal cual.
       </p>
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
-        titulo={reenvio ? '¿Reenviar la evaluación corregida?' : '¿Enviar la evaluación a Administración?'}
-        descripcion="Después ya no se puede corregir, salvo que Administración la devuelva con una observación."
+        titulo={reenvio ? '¿Reenviar la evaluación corregida?' : '¿Enviar la evaluación a Recursos Humanos?'}
+        descripcion="Después ya no se puede corregir, salvo que Recursos Humanos la devuelva con una observación."
       >
         {accion.error && <p role="alert" className="mb-3 text-sm text-peligro">{accion.error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
@@ -76,7 +76,7 @@ function RecibirODevolver({ id }: { id: string }) {
             Marcar como recibida
           </Boton>
           <Boton type="button" variante="secundario" className="w-full justify-center" onClick={() => { devolver.limpiar(); setDevolviendo(true) }}>
-            Devolver a Diseño para corregir
+            Devolver para corregir
           </Boton>
           {recibir.error && <p role="alert" className="text-sm text-peligro">{recibir.error}</p>}
           <p className="text-xs text-texto-suave">Recibida, ya no se puede devolver.</p>
@@ -114,7 +114,7 @@ function Borrar({ id }: { id: string }) {
         Borrar borrador
       </Boton>
       <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo="¿Borrar este borrador?"
-        descripcion="Nunca salió hacia Administración, así que se puede borrar. No hay forma de recuperarlo.">
+        descripcion="Nunca se envió, así que se puede borrar. No hay forma de recuperarlo.">
         {accion.error && <p role="alert" className="mb-3 text-sm text-peligro">{accion.error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <Boton type="button" variante="secundario" onClick={() => setAbierta(false)}>Cancelar</Boton>
