@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { conAvanceDelCodigo } from '@/lib/datos/ordenes'
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { createClient } from '@/lib/supabase/server'
 import type { Tablas } from '@/types/database'
 import { filtrosDeBusqueda } from '@/lib/dominio/busqueda'
@@ -11,6 +12,9 @@ export type Unidad = Tablas<'unidades'>
 
 export const CLIENTES_POR_PAGINA = 25
 
+const COLUMNAS_DE_LA_LISTA =
+  'id, tipo_documento, numero_documento, razon_social, nombre_comercial, telefono, correo, distrito, provincia, activo, unidades(count), ordenes_trabajo(count)'
+
 export async function listarClientes(filtros: { busqueda?: string; pagina?: number; incluirInactivos?: boolean } = {}) {
   const supabase = await createClient()
   const pagina = Math.max(1, filtros.pagina ?? 1)
@@ -18,7 +22,7 @@ export async function listarClientes(filtros: { busqueda?: string; pagina?: numb
 
   let consulta = supabase
     .from('clientes')
-    .select('id, tipo_documento, numero_documento, razon_social, nombre_comercial, telefono, correo, distrito, provincia, activo, unidades(count), ordenes_trabajo(count)', { count: 'exact' })
+    .select(COLUMNAS_DE_LA_LISTA, { count: 'exact' })
     .order('razon_social')
     // Desempate entre razones sociales iguales: sin él, al pasar de página uno
     // podía salir dos veces y otro ninguna, como pasó en Materiales.
@@ -42,6 +46,24 @@ export async function listarClientes(filtros: { busqueda?: string; pagina?: numb
     pagina,
     paginas: Math.max(1, Math.ceil((count ?? 0) / CLIENTES_POR_PAGINA)),
   }
+}
+
+/**
+ * Todos los clientes de la lista con su búsqueda, sin paginar y de mil en mil:
+ * para filtrar por clasificación —que calcula la base y no es una columna— y
+ * paginar después, y para el reporte del histórico (pedidos 37 y 38). Pasar
+ * los ids de una clase en la URL se caía con unos cientos de clientes.
+ */
+export async function todosLosClientesDeLaLista(filtros: { busqueda?: string; incluirInactivos?: boolean } = {}) {
+  const supabase = await createClient()
+  const { data, error } = await todasLasFilas(() => {
+    let consulta = supabase.from('clientes').select(COLUMNAS_DE_LA_LISTA)
+    if (!filtros.incluirInactivos) consulta = consulta.eq('activo', true)
+    for (const filtro of filtrosDeBusqueda(['razon_social', 'nombre_comercial', 'numero_documento'], filtros.busqueda)) consulta = consulta.or(filtro)
+    return consulta
+  }, ['razon_social', 'id'])
+  if (error) throw new Error(`No se pudieron leer los clientes: ${error.message}`)
+  return data
 }
 
 export async function obtenerCliente(id: string) {

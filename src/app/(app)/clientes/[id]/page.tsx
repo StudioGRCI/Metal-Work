@@ -25,6 +25,8 @@ import {
   ordenesDeCliente,
 } from '@/lib/datos/comercial'
 import { recorridoDeCotizaciones } from '@/lib/datos/recorrido'
+import { historialDeClientes, reglaDeClasificacion, type HistorialDeCliente } from '@/lib/datos/clientes-historial'
+import { CLASIFICACION_CLIENTE, significadoDe } from '@/lib/dominio/clasificacion-cliente'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { NuevoContacto } from '@/components/comercial/nuevo-contacto'
 import { AccionesCatalogo } from '@/app/(app)/catalogos/acciones-catalogo'
@@ -50,6 +52,7 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
   // Las cotizaciones del cliente, para quien ve Cotización (Ventas, Gerencia,
   // Administración): cómo va cada una sin abrir esa pantalla (Plan 9.2).
   const veCotizaciones = puede(perfil, 'cotizaciones.ver_pdf_comercial')
+  const veHistorial = puede(perfil, ['ordenes.ver', 'cotizaciones.ver_pdf_comercial'])
 
   // Quién tiene cada cotización y hace cuántos días: el paso que espera de su
   // recorrido. Se pide apenas llegan las cotizaciones, sin esperar al resto.
@@ -67,7 +70,7 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
     })
     return { delCliente, recorridos, fallo: false }
   }
-  const [unidades, contactos, { ordenes, total: totalOrdenes }, entregas, cotizaciones] = await Promise.all([
+  const [unidades, contactos, { ordenes, total: totalOrdenes }, entregas, cotizaciones, historico] = await Promise.all([
     listarUnidades({ clienteId: id }),
     contactosDeCliente(id),
     ordenesDeCliente(id),
@@ -77,6 +80,16 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
       return null
     }),
     veCotizaciones ? cotizacionesConRecorrido() : Promise.resolve(null),
+    // Su histórico y su clasificación (pedidos 37 y 38). Sin ellos, la ficha sigue y lo dice.
+    // Con las OT: lo ve quien ve OT, como la sección de órdenes de esta ficha (20261126452000).
+    veHistorial
+      ? Promise.all([historialDeClientes({ clientes: [id] }), reglaDeClasificacion()])
+          .then(([h, regla]) => ({ h: h.get(id) ?? null, regla }))
+          .catch((e: unknown) => {
+            console.error('Ficha del cliente: no se pudo leer su histórico.', e)
+            return null
+          })
+      : Promise.resolve(null),
   ])
   const delCliente = cotizaciones?.delCliente ?? null
   const recorridos = cotizaciones?.recorridos ?? null
@@ -112,6 +125,8 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
       />
 
       <div className="grid gap-4 lg:grid-cols-3">
+        {veHistorial && <HistoricoDelCliente historico={historico} />}
+
         <Tarjeta>
           <TarjetaCabecera titulo="Datos" />
           <TarjetaCuerpo className="space-y-0">
@@ -452,6 +467,59 @@ function EntregaDeLaUnidad({ entrega }: { entrega: EntregaDeUnidad | undefined }
         <span>Sin fecha prometida</span>
       )}
     </p>
+  )
+}
+
+/**
+ * El histórico del cliente (pedido 37): unidades en fabricación, entregadas y
+ * en total, garantías, cotizaciones, primer vínculo, última compra y su
+ * clasificación (pedido 38), con lo que significa según la regla vigente.
+ */
+function HistoricoDelCliente({ historico }: { historico: { h: HistorialDeCliente | null; regla: { umbral: number; meses: number } } | null }) {
+  if (!historico?.h) {
+    return (
+      <Tarjeta className="lg:col-span-3">
+        <TarjetaCabecera titulo="Histórico" />
+        <TarjetaCuerpo>
+          <p role="status" className="text-sm text-aviso">
+            No se pudo leer el histórico de este cliente. Recarga la página; si continúa, avisa al administrador.
+          </p>
+        </TarjetaCuerpo>
+      </Tarjeta>
+    )
+  }
+  const { h, regla } = historico
+  const def = CLASIFICACION_CLIENTE[h.clasificacion]
+  const cifras: { etiqueta: string; valor: string; dato: string }[] = [
+    // «Unidades (OT)»: la tarjeta «Unidades» de al lado cuenta los vehículos registrados, que es otra cosa.
+    { etiqueta: 'En fabricación (OT)', valor: String(h.en_fabricacion), dato: 'en-fabricacion' },
+    { etiqueta: 'Entregadas (OT)', valor: String(h.entregadas), dato: 'entregadas' },
+    { etiqueta: 'Unidades (OT) en total', valor: String(h.total), dato: 'total' },
+    { etiqueta: `Compradas en ${regla.meses === 1 ? 'el último mes' : `los últimos ${regla.meses} meses`}`, valor: String(h.recientes), dato: 'recientes' },
+    { etiqueta: 'Garantías', valor: String(h.garantias), dato: 'garantias' },
+    { etiqueta: 'Cotizaciones', valor: String(h.cotizaciones), dato: 'cotizaciones' },
+    { etiqueta: 'Primer vínculo', valor: h.primer_vinculo ? fecha(h.primer_vinculo) : '—', dato: 'primer-vinculo' },
+    { etiqueta: 'Última compra', valor: h.ultima_compra ? fecha(h.ultima_compra) : '—', dato: 'ultima-compra' },
+  ]
+  return (
+    <Tarjeta className="lg:col-span-3" data-historico-cliente={h.clasificacion}>
+      <TarjetaCabecera
+        titulo="Histórico"
+        ayuda="Unidades (OT): las órdenes de trabajo del cliente que no están anuladas, en borrador ni son de garantía, por la fecha de la OT; no son sus vehículos registrados. El primer vínculo es su primera cotización u OT; la última compra, su OT más reciente. Las cotizaciones son las que tu puesto puede ver. La clasificación la calcula el sistema; la regla la fijan Gerencia y Administración en Clientes."
+        acciones={<Insignia tono={def.tono}>{def.etiqueta}</Insignia>}
+      />
+      <TarjetaCuerpo className="space-y-4">
+        <p className="text-sm text-texto-suave">{significadoDe(h.clasificacion, regla.umbral, regla.meses)}</p>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+          {cifras.map((c) => (
+            <div key={c.dato} className="space-y-1" data-cifra={c.dato}>
+              <dt className="text-xs text-texto-suave">{c.etiqueta}</dt>
+              <dd className="tabular text-lg font-semibold text-texto">{c.valor}</dd>
+            </div>
+          ))}
+        </dl>
+      </TarjetaCuerpo>
+    </Tarjeta>
   )
 }
 

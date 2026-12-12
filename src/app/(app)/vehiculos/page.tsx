@@ -1,7 +1,11 @@
 import { Camera, Clock } from 'lucide-react'
 import Link from 'next/link'
 
+import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { FiltroDePeriodo } from '@/components/estructura/filtro-de-periodo'
+import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
+import { SeleccionDeFiltro } from '@/components/estructura/seleccion-de-filtro'
 import { Vistas } from '@/components/estructura/vistas'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -10,17 +14,23 @@ import { diasEnEspera } from '@/lib/datos/dias-en-espera'
 import {
   cargarVehiculos,
   codigosParaIngreso,
+  deQuienSonLosVehiculos,
   estadosDeSalida,
   otsParaIngreso,
+  type DeQuienEsElVehiculo,
   type EstadoDeSalida,
   type RegistroVehiculo,
 } from '@/lib/datos/vehiculos'
 import { diasEntre, textoEnPlanta, textoEstuvo } from '@/lib/dominio/dias-en-planta'
+import { SALIDAS_VEHICULO, clienteDelIngreso, filtrosDeVehiculos, ingresoEnFiltros } from '@/lib/dominio/filtro-vehiculos'
+import { periodoDeLaUrl } from '@/lib/dominio/periodo'
 import { conQueVuelveDelArenado, MOTIVO_VEHICULO } from '@/lib/dominio/requerimientos'
-import { diaLima, fechaHora } from '@/lib/format'
+import { tipoDeVehiculo } from '@/lib/dominio/unidades'
+import { diaLima, fechaHora, hoyLima } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { ControlesVehiculo } from './controles'
+import { FiltrosPlegables } from './filtros-plegables'
 import { NuevoIngresoVehiculo } from './formulario'
 
 export const metadata = { title: 'Ingreso y salida de vehículos' }
@@ -30,16 +40,41 @@ const VISTAS = [
   { valor: 'historial', titulo: 'Historial' },
 ] as const
 
+const RUTA = '/vehiculos'
+/** Sin filtro, los últimos 300; con búsqueda o con un filtro, hasta 2000 para buscar entre ellos. */
+const TOPE_SIN_FILTRO = 300
+const TOPE_CON_FILTRO = 2000
+
 export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehiculos'>) {
   const perfil = await exigirPermiso(['vehiculos.registrar', 'vehiculos.ver'])
   const registra = puede(perfil, 'vehiculos.registrar')
   const params = await searchParams
   const vista = params.vista === 'historial' ? 'historial' : 'en_planta'
+  const texto = (clave: string) => {
+    const v = params[clave]
+    return typeof v === 'string' ? v : null
+  }
+  const hoy = hoyLima()
+  // El buscador del pedido 35 de Administración: cliente, RUC o DNI, placa, tipo,
+  // motivo y fecha (año, mes, semana o día). La salida, solo en el historial.
+  const filtros = filtrosDeVehiculos(texto)
+  if (vista === 'en_planta') filtros.salida = null
+  const rango = periodoDeLaUrl(texto('periodo'), texto('dia'), hoy)
+  const filtrando = Boolean(filtros.q || filtros.motivo || filtros.salida || rango)
+  const tope = filtrando ? TOPE_CON_FILTRO : TOPE_SIN_FILTRO
   // Los códigos y las OT que puede elegir quien registra el ingreso no dependen
   // de la lista: se piden a la vez.
   const pidiendoCodigos = registra ? codigosParaIngreso() : Promise.resolve([])
   const pidiendoOts = registra ? otsParaIngreso() : Promise.resolve([])
-  const registros = await cargarVehiculos(vista)
+  const leidos = await cargarVehiculos(vista, { desde: rango?.desde, hasta: rango?.hasta, motivo: filtros.motivo, tope })
+  // El cliente y su RUC o DNI de cada uno, para mostrarlo y para buscarlo. Sin
+  // él la lista sigue, con el cliente que se escribió al entrar.
+  const quien = await deQuienSonLosVehiculos(leidos.map((r) => r.id)).catch((e: unknown) => {
+    console.error('Vehículos: no se pudo leer el cliente de cada ingreso.', e)
+    return null
+  })
+  const registros = leidos.filter((r) => ingresoEnFiltros(r, quien?.get(r.id), filtros))
+  const cortado = leidos.length >= tope
   // Lo que le falta a cada vehículo de trabajo para salir.
   const enPlanta = registros.filter((r) => !r.salida_en && !r.anulado_en).map((r) => r.id)
   const [estados, codigos, ots, dias] = await Promise.all([
@@ -54,11 +89,27 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
     }),
   ])
 
+  // Un enlace con lo demás de la URL puesto y un cambio (el motivo, la salida, la vista).
+  const con = (cambio: Record<string, string | null>) => {
+    const q = new URLSearchParams()
+    for (const clave of ['vista', 'q', 'periodo', 'dia', 'motivo', 'salida']) {
+      const valor = clave in cambio ? cambio[clave] : texto(clave)
+      if (valor) q.set(clave, valor)
+    }
+    const s = q.toString()
+    return s ? `${RUTA}?${s}` : RUTA
+  }
+  const detalle = [
+    filtros.motivo ? `motivo ${MOTIVO_VEHICULO[filtros.motivo]?.etiqueta.toLowerCase() ?? filtros.motivo}` : null,
+    filtros.salida ? SALIDAS_VEHICULO.find((s) => s.valor === filtros.salida)?.etiqueta.toLowerCase() : null,
+    filtros.q ? `búsqueda «${filtros.q}»` : null,
+  ].filter(Boolean).join(' · ')
+
   return (
     <>
       <EncabezadoPagina
         titulo="Ingreso y salida de vehículos"
-        ayuda="Cada vez que un vehículo entra a la planta —para fabricación, mantenimiento, garantía o de vuelta del arenado— y cuándo sale, con fotos de cómo entró y cómo salió. La fabricación entra con su código interno; el mantenimiento y la garantía, con el N.º de su OT. En planta va primero el que lleva más días, y cada uno dice cuántos lleva, qué puesto registró su ingreso y su salida, y qué le falta para salir según las reglas de la base. Reemplaza el seguimiento de portería en Excel."
+        ayuda="Cada vez que un vehículo entra a la planta —para fabricación, mantenimiento, garantía o de vuelta del arenado— y cuándo sale, con fotos de cómo entró y cómo salió: sin al menos una foto al entrar, el ingreso no se registra. La fabricación entra con su código interno; el mantenimiento y la garantía, con el N.º de su OT. En planta va primero el que lleva más días, y cada uno dice cuántos lleva, qué puesto registró su ingreso y su salida, y qué le falta para salir según las reglas de la base. Se busca por cliente, RUC o DNI, placa, chasis, código, tipo de unidad, motivo y fecha de ingreso (año, mes, semana o día), y al pie sale el reporte en Excel o PDF. Reemplaza el seguimiento de portería en Excel."
         migas={[{ titulo: 'Vehículos' }]}
         acciones={registra && <NuevoIngresoVehiculo cuentaId={perfil.id} codigos={codigos} ots={ots} />}
       />
@@ -70,11 +121,56 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
         vistas={VISTAS.map((v) => ({
           clave: v.valor,
           titulo: v.titulo,
-          href: v.valor === 'en_planta' ? '/vehiculos' : `/vehiculos?vista=${v.valor}`,
+          // La búsqueda, la fecha y el motivo siguen al cambiar de vista; la salida es del historial.
+          href: con({ vista: v.valor === 'en_planta' ? null : v.valor, salida: null }),
           activa: vista === v.valor,
           cuenta: vista === v.valor ? registros.length : undefined,
         }))}
       />
+
+      <div className="space-y-3" data-filtros-vehiculos>
+        <div className="lg:max-w-md">
+          <BuscadorSimple ruta={RUTA} etiqueta="Buscar" marcador="Cliente, RUC o DNI, placa, chasis, código o tipo" />
+        </div>
+        <FiltrosPlegables
+          activos={[rango, filtros.motivo, filtros.salida].filter(Boolean).length}
+          etiqueta={vista === 'historial' ? 'Filtrar por fecha, motivo y salida' : 'Filtrar por fecha y motivo'}
+        >
+        <FiltroDePeriodo ruta={RUTA} etiqueta="Fecha de ingreso" hoy={hoy} />
+        <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
+          <SeleccionDeFiltro
+            etiqueta="Motivo de ingreso"
+            opciones={[
+              { etiqueta: 'Todos los motivos', href: con({ motivo: null }), activa: !filtros.motivo },
+              ...Object.entries(MOTIVO_VEHICULO).map(([valor, m]) => ({ etiqueta: m.etiqueta, href: con({ motivo: valor }), activa: filtros.motivo === valor })),
+            ]}
+          />
+          {vista === 'historial' && (
+            <SeleccionDeFiltro
+              etiqueta="Salida"
+              opciones={[
+                { etiqueta: 'Todos', href: con({ salida: null }), activa: !filtros.salida },
+                ...SALIDAS_VEHICULO.map((s) => ({ etiqueta: s.etiqueta, href: con({ salida: s.valor }), activa: filtros.salida === s.valor })),
+              ]}
+            />
+          )}
+        </div>
+        </FiltrosPlegables>
+      </div>
+
+      {quien === null && leidos.length > 0 && (
+        <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-clientes-sin-leer>
+          No se pudo leer el cliente registrado de cada vehículo: cada uno muestra la empresa que se escribió al entrar, y la búsqueda
+          por RUC o DNI no encuentra nada. Vuelve a cargar la pantalla en un momento.
+        </p>
+      )}
+      {cortado && (
+        <p className="text-xs text-texto-suave" data-lista-cortada>
+          Se leyeron los {tope} ingresos {vista === 'en_planta' ? 'más antiguos' : 'más recientes'}
+          {rango || filtros.motivo ? ` que calzan con ${[rango ? 'la fecha' : null, filtros.motivo ? 'el motivo' : null].filter(Boolean).join(' y ')}` : ''}: para ver los
+          demás, elige un periodo de fecha más corto.
+        </p>
+      )}
 
       {dias === null && vista === 'en_planta' && enPlanta.length > 0 && (
         <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-dias-sin-leer>
@@ -90,7 +186,8 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
         <Tabla apilada>
           <TablaCabecera>
             <tr>
-              <TH>Vehículo</TH>
+              {/* Con su ancho: lleva chasis, código, unidad y tipo, y el cliente con su RUC. */}
+              <TH className="md:w-1/3">Vehículo</TH>
               <TH className="hidden md:table-cell">Motivo</TH>
               {/* Ingreso y salida desde 1280 px: entre 768 y 1279 (una laptop con el
                   zoom de Windows) los botones iban uno por renglón. Hasta ahí,
@@ -105,18 +202,57 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
           </TablaCabecera>
           <tbody>
             {registros.length === 0 ? (
-              <SinDatos
-                titulo={vista === 'en_planta' ? 'No hay vehículos en la planta' : 'Todavía no hay ingresos registrados'}
-                descripcion={registra ? 'Cuando entre uno, anótalo con «Registrar ingreso».' : 'El área de Requerimientos registra cada ingreso.'}
-              />
+              filtrando ? (
+                <SinDatos
+                  titulo="Ningún vehículo con ese filtro"
+                  descripcion={
+                    vista === 'en_planta'
+                      ? 'Cambia la búsqueda, la fecha o el motivo arriba, o mira el historial, donde están también los que ya salieron.'
+                      : 'Cambia la búsqueda, la fecha, el motivo o la salida arriba.'
+                  }
+                />
+              ) : (
+                <SinDatos
+                  titulo={vista === 'en_planta' ? 'No hay vehículos en la planta' : 'Todavía no hay ingresos registrados'}
+                  descripcion={registra ? 'Cuando entre uno, anótalo con «Registrar ingreso».' : 'El área de Requerimientos registra cada ingreso.'}
+                />
+              )
             ) : (
               registros.map((r, i) => (
-                <FilaVehiculo key={r.id} registro={r} registra={registra} cuentaId={perfil.id} estado={estados.get(r.id)} dias={dias?.[i] ?? null} />
+                <FilaVehiculo
+                  key={r.id}
+                  registro={r}
+                  quien={quien?.get(r.id)}
+                  registra={registra}
+                  cuentaId={perfil.id}
+                  estado={estados.get(r.id)}
+                  dias={dias?.[i] ?? null}
+                />
               ))
             )}
           </tbody>
         </Tabla>
       </Tarjeta>
+
+      <ReportePorPeriodo
+        key={`${rango?.periodo ?? ''}|${rango?.fecha ?? ''}`}
+        periodoInicial={rango?.periodo}
+        fechaInicial={rango?.fecha}
+        ruta={`${RUTA}/reporte`}
+        hoy={hoy}
+        filtros={{
+          vista,
+          ...(filtros.q ? { q: filtros.q } : {}),
+          ...(filtros.motivo ? { motivo: filtros.motivo } : {}),
+          ...(filtros.salida ? { salida: filtros.salida } : {}),
+        }}
+        detalle={detalle ? `con el filtro de la lista: ${detalle}` : null}
+        que={
+          vista === 'en_planta'
+            ? 'los vehículos que siguen en planta y entraron en el periodo elegido, con su cliente, RUC o DNI, motivo y fotos,'
+            : 'los vehículos que entraron, con su cliente, RUC o DNI, motivo, salida y fotos,'
+        }
+      />
       </div>
     </>
   )
@@ -124,12 +260,15 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
 
 function FilaVehiculo({
   registro: r,
+  quien,
   registra,
   cuentaId,
   estado,
   dias,
 }: {
   registro: RegistroVehiculo
+  /** El cliente registrado de su unidad u OT; sin él, la empresa que se escribió al entrar. */
+  quien: DeQuienEsElVehiculo | undefined
   registra: boolean
   cuentaId: string
   estado: EstadoDeSalida | undefined
@@ -148,7 +287,12 @@ function FilaVehiculo({
         {r.placa && r.chasis && <p className="tabular text-xs text-texto-suave">Chasis {r.chasis}</p>}
         {r.codigo_interno && (r.placa || r.chasis) && <p className="tabular text-xs text-texto-suave">{/^OT /.test(r.codigo_interno) ? r.codigo_interno : `Código ${r.codigo_interno}`}</p>}
         <p className="text-xs text-texto">
-          {r.unidad} · {r.empresa}
+          {r.unidad}
+          {quien?.tipo_vehiculo && ` · ${tipoDeVehiculo(quien.tipo_vehiculo)}`}
+        </p>
+        <p className="text-xs text-texto" data-cliente-vehiculo>
+          {clienteDelIngreso(r, quien)}
+          {quien?.documento && <span className="tabular text-texto-suave"> · {quien.tipo_documento ?? 'Doc.'} {quien.documento}</span>}
         </p>
         <p className="text-xs text-texto-suave md:hidden">{motivo?.etiqueta ?? r.motivo}</p>
         {(r.fotos_ingreso > 0 || r.fotos_salida > 0) && (
