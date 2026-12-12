@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
-import { editaComoRrhh, exigirSesion, puede } from '@/lib/sesion'
+import { editaComoRrhh, exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
 /*
@@ -142,7 +142,7 @@ export async function registrarRxh(_previo: unknown, formulario: FormData): Prom
 /** Gerencia aprueba u observa un recibo. Mismo permiso que `gerencia_decidir_rxh_personal`. */
 export async function decidirRxh(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'rrhh.aprobar_rxh')) return { ok: false, error: SOLO_GERENCIA }
+  if (!editaComoRrhh(perfil, 'rrhh.aprobar_rxh')) return { ok: false, error: SOLO_GERENCIA }
   const aprobar = dato(formulario, 'decision') === 'aprobar'
   const analisis = z
     .object({

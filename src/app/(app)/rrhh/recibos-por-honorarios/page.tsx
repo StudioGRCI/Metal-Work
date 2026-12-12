@@ -18,7 +18,7 @@ import {
   type VistaRxh,
 } from '@/lib/dominio/rxh-personal'
 import { fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
-import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
+import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
 import { EnlaceArchivo } from '../../subcontratos/enlace-archivo'
 import { AnularRxh, CargarRxh, DecidirRxh, ResponderRxh } from './formularios'
@@ -41,9 +41,10 @@ const TITULO_DE_LA_VISTA: Record<VistaRxh, string> = {
  * con los mismos permisos que la política de la tabla.
  */
 export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rrhh/recibos-por-honorarios'>) {
-  const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh'])
+  // Administración la consulta (`rrhh.ver_rxh`); el administrador ve, pero no carga ni aprueba (`exigir_permiso_del_puesto`).
+  const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh'])
   const carga = editaComoRrhh(perfil, 'rrhh.personal')
-  const aprueba = puede(perfil, 'rrhh.aprobar_rxh')
+  const aprueba = editaComoRrhh(perfil, 'rrhh.aprobar_rxh')
   const params = await searchParams
   const pedida = typeof params.ver === 'string' && (VISTAS_RXH as readonly string[]).includes(params.ver) ? (params.ver as VistaRxh) : null
   const hoy = hoyLima()
@@ -167,6 +168,7 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
                       <p className="text-xs text-texto-suave md:hidden">
                         <span className="tabular">RUC {p.ruc}</span>
                         <span className="sm:hidden"> · {FRECUENCIA_RXH[p.frecuencia] ?? p.frecuencia}</span>
+                        <span> · {p.ultimo_hasta ? `último periodo hasta ${fecha(p.ultimo_hasta)}` : 'sin recibos'}</span>
                       </p>
                     </TD>
                     <TD className="hidden tabular md:table-cell">{p.ruc}</TD>
@@ -197,7 +199,7 @@ function FilaRxh({ r, carga, aprueba }: { r: ReciboRxh; carga: boolean; aprueba:
   const enQueVa = enQueVaElRxh({ ...r, pagado: r.pago !== null })
   const estado = EN_QUE_VA_EL_RXH[enQueVa]
   const aparta = diferenciaConElFijo(r)
-  const nombre = nombreDeLaPersona(r.persona)
+  const nombre = r.nombre
   const botones = [
     aprueba && enQueVa === 'POR_APROBAR' && (
       <DecidirRxh key="decidir" id={r.id} numero={r.numero} persona={nombre} bruto={r.monto_bruto} neto={r.monto_neto} fijo={r.monto_fijo} />
@@ -210,7 +212,7 @@ function FilaRxh({ r, carga, aprueba }: { r: ReciboRxh; carga: boolean; aprueba:
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <p className="font-medium text-texto">
-            <Link href={`/rrhh/personal/${r.trabajador_id}#recibo-por-honorarios`} className="hover:underline">
+            <Link href={`/rrhh/personal/${r.trabajador_id}#recibo-por-honorarios`} className="text-acento hover:underline">
               {nombre}
             </Link>
             {r.persona.cargo && <span className="text-sm font-normal text-texto-suave"> · {r.persona.cargo}</span>}
@@ -239,7 +241,7 @@ function FilaRxh({ r, carga, aprueba }: { r: ReciboRxh; carga: boolean; aprueba:
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <Insignia tono={estado.tono}>{enQueVa === 'PAGADO' && r.pago ? `Pagado el ${fecha(r.pago.fecha_pago)}` : estado.etiqueta}</Insignia>
+        <Insignia tono={estado.tono}>{enQueVa === 'PAGADO' && r.pago ? `Pagado el ${fecha(r.pago.fecha_pago)}` : aprueba && enQueVa === 'POR_APROBAR' ? 'Por aprobar' : estado.etiqueta}</Insignia>
         <EnlaceArchivo enlace={r.enlace} texto="Recibo" />
         {r.pago && <EnlaceArchivo enlace={r.pago.enlace} texto="Voucher" />}
         {botones.length > 0 && <AccionesDeFila>{botones}</AccionesDeFila>}
@@ -256,7 +258,7 @@ function FilaRxh({ r, carga, aprueba }: { r: ReciboRxh; carga: boolean; aprueba:
       )}
       {r.anulado_en && (
         <p className="text-xs text-texto-suave">
-          Anulado el {fechaHora(r.anulado_en)}: {r.motivo_anulacion}
+          Anulado por RR. HH. el {fechaHora(r.anulado_en)}: {r.motivo_anulacion}
         </p>
       )}
       {r.pagos

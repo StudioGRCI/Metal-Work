@@ -13,7 +13,7 @@ grant select, insert, delete on storage.objects to authenticated;
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['RECURSOS_HUMANOS:ADM', 'ADMINISTRACION:ADM', 'TESORERIA:TES', 'GERENTE:GGE', 'SUPERVISOR_GENERAL:PRD'] loop
+  foreach v in array array['RECURSOS_HUMANOS:ADM', 'ADMINISTRACION:ADM', 'TESORERIA:TES', 'GERENTE:GGE', 'SUPERVISOR_GENERAL:PRD', 'ADMIN:ADM'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.566@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -210,6 +210,10 @@ begin
   perform pg_temp.como('tesoreria');
   set local role authenticated;
   perform test.afirmar((select count(*) from public.rxh_personal) = 1, 'Tesorería ve el recibo aprobado');
+  -- No lee la ficha del personal: el nombre va en el recibo (lo vio el auditor: pagaba sin saber a quién).
+  perform test.afirmar((select count(*) from public.trabajadores where id = pg_temp.id('persona')) = 0
+                       and (select nombre from public.rxh_personal where id = pg_temp.id('rec1')) = 'CONTADORA CHECK, ROSA',
+    'Tesorería no lee la ficha, pero el recibo le dice a quién paga');
   -- La cuenta de la persona: la de quien tiene un recibo aprobado sin pagar, nada más.
   reset role;
   insert into public.trabajador_cuentas (trabajador_id, banco, tipo_cuenta, numero_cuenta)
@@ -293,6 +297,29 @@ begin
   perform test.debe_fallar(format('select public.rrhh_registrar_rxh_personal(%L, %L, ''E001-47'', current_date, current_date, current_date, 2000, true, null, %L)',
       pg_temp.id('rec3'), pg_temp.id('persona'), pg_temp.subir(pg_temp.id('persona')::text)),
     'sin la marca, ya no se carga', 'márcalo en su ficha');
+  reset role;
+end $$;
+
+-- ============================================ 9. El administrador mira; Administración consulta
+do $$
+begin
+  perform pg_temp.como('admin');
+  set local role authenticated;
+  perform test.afirmar((select count(*) from public.rxh_personal) > 0, 'el administrador ve los recibos');
+  perform test.debe_fallar(format('select public.rrhh_guardar_rxh_trabajador(%L, %L, 1500, ''MENSUAL'', false, true)',
+      pg_temp.id('sin_ficha'), current_setting('prueba.ruc2')),
+    'el administrador no marca la ficha: lo de RR. HH. lo cambia RR. HH.', 'no lo cambia');
+  perform test.debe_fallar(format('select public.rrhh_anular_rxh_personal(%L, ''Prueba del administrador'')', pg_temp.id('rec1')),
+    'ni anula un recibo', 'no lo cambia');
+  perform test.debe_fallar(format('select public.gerencia_decidir_rxh_personal(%L, true, null)', pg_temp.id('rec1')),
+    'ni lo aprueba: eso es de Gerencia', 'no lo decide');
+  reset role;
+  perform pg_temp.como('administracion');
+  set local role authenticated;
+  perform test.afirmar((select count(*) from public.rxh_personal) > 0 and (select count(*) from public.rxh_personal_pagos) > 0,
+    'Administración, que pidió el reporte, consulta los recibos y sus pagos');
+  perform test.debe_fallar(format('select public.rrhh_anular_rxh_personal(%L, ''Prueba de Administración'')', pg_temp.id('rec1')),
+    'sin cargar ni anular nada', 'permiso');
   reset role;
 end $$;
 

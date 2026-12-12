@@ -15,6 +15,13 @@ export const FRECUENCIA_RXH: Record<string, string> = {
   MENSUAL: 'Mensual',
 }
 
+/** Cada cuánto, para leerlo en una frase: «Emite cada mes». */
+export const CADA_CUANTO_RXH: Record<string, string> = {
+  SEMANAL: 'cada semana',
+  QUINCENAL: 'cada quincena',
+  MENSUAL: 'cada mes',
+}
+
 /** Dónde está cada recibo, de RR. HH. a Tesorería. */
 export type EnQueVaElRxh = 'POR_APROBAR' | 'OBSERVADO' | 'POR_PAGAR' | 'PAGADO' | 'ANULADO'
 
@@ -45,9 +52,10 @@ export const VISTA_DEL_ESTADO: Record<EnQueVaElRxh, VistaRxh> = {
   ANULADO: 'anulados',
 }
 
-/** El nombre como lo lee la gente: «APELLIDOS, NOMBRES». */
+/** El nombre como lo lee la gente: «APELLIDOS, NOMBRES»; sin los dos, «Persona», nunca una coma sola. */
 export function nombreDeLaPersona(p: { apellidos: string; nombres: string } | null | undefined): string {
-  return p ? `${p.apellidos}, ${p.nombres}`.toUpperCase() : 'Persona'
+  const partes = [p?.apellidos?.trim(), p?.nombres?.trim()].filter(Boolean)
+  return partes.length ? partes.join(', ').toUpperCase() : 'Persona'
 }
 
 /**

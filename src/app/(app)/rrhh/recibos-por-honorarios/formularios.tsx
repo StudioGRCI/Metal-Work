@@ -11,7 +11,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoRxhPersonal } from '@/lib/archivos-rxh-personal'
-import { FRECUENCIA_RXH, periodoSiguiente } from '@/lib/dominio/rxh-personal'
+import { CADA_CUANTO_RXH, FRECUENCIA_RXH, periodoSiguiente } from '@/lib/dominio/rxh-personal'
 import { AYUDA_RETENCION, MAXIMO_MB_SUBCONTRATOS, RETENCION_PORCENTAJE, UMBRAL_RETENCION_PEN, retencionYNeto } from '@/lib/dominio/subcontratos'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
@@ -50,7 +50,7 @@ export function FichaRxhDeLaPersona({ trabajadorId, nombre, ficha }: { trabajado
     <>
       <Boton type="button" tamano="sm" variante={activa ? 'contorno' : 'primario'} onClick={() => setAbierta('guardar')} data-ficha-rxh>
         {activa ? <Pencil aria-hidden className="size-4" /> : <UserCheck aria-hidden className="size-4" />}
-        {activa ? 'Corregir' : ficha ? 'Vuelve a emitir' : 'Marcar que emite RxH'}
+        {activa ? 'Corregir' : ficha ? 'Marcar que vuelve a emitir' : 'Marcar que emite RxH'}
       </Boton>
       {activa && (
         <Boton type="button" tamano="sm" variante="fantasma" onClick={() => setAbierta('dejar')} data-dejar-rxh>
@@ -288,14 +288,14 @@ function FormularioRxh({
       {/* El periodo se rehace con la persona: sigue a su último recibo. */}
       <div className="grid gap-4 sm:grid-cols-2" key={quien}>
         <Campo
-          etiqueta="Paga desde"
+          etiqueta="Periodo desde"
           htmlFor={`${prefijo}-desde`}
           requerido
           ayuda={persona?.ultimo_hasta ? `Su último recibo cubre hasta el ${fecha(persona.ultimo_hasta)}.` : undefined}
         >
           <Entrada id={`${prefijo}-desde`} name="desde" type="date" required defaultValue={sugerido?.desde ?? ''} />
         </Campo>
-        <Campo etiqueta="Hasta" htmlFor={`${prefijo}-hasta`} requerido ayuda={persona ? `Emite ${FRECUENCIA_RXH[persona.frecuencia]?.toLowerCase() ?? ''}.` : undefined}>
+        <Campo etiqueta="Hasta" htmlFor={`${prefijo}-hasta`} requerido ayuda={persona ? `Emite ${CADA_CUANTO_RXH[persona.frecuencia] ?? ''}.` : undefined}>
           <Entrada id={`${prefijo}-hasta`} name="hasta" type="date" required defaultValue={sugerido?.hasta ?? ''} />
         </Campo>
       </div>

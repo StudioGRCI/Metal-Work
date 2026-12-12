@@ -6,7 +6,6 @@ import { SinDatos } from '@/components/ui/tabla'
 import type { CajaDelPago } from '@/lib/datos/caja'
 import type { CuentaParaElRxh, ReciboRxh } from '@/lib/datos/rxh-personal'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
-import { nombreDeLaPersona } from '@/lib/dominio/rxh-personal'
 import { fecha, fechaHora, moneda, porcentajeCorto } from '@/lib/format'
 
 import { EnlaceArchivo } from '../../subcontratos/enlace-archivo'
@@ -34,7 +33,8 @@ export function RecibosDelPersonal({
   paga: boolean
   hoy: string
   cuentasCaja: CuentaParaPagar[]
-  cuentasDelPersonal: Map<string, CuentaParaElRxh>
+  /** `undefined` si no se pudieron leer. */
+  cuentasDelPersonal: Map<string, CuentaParaElRxh> | undefined
   cajas: Map<string, CajaDelPago> | undefined
 }) {
   const vigentes = recibos.filter((r) => !r.anulado_en && r.estado === 'APROBADO')
@@ -71,7 +71,7 @@ export function RecibosDelPersonal({
         ) : (
           <ul className="divide-y divide-borde">
             {lista.map((r) => (
-              <Fila key={r.id} r={r} paga={paga} hoy={hoy} cuentasCaja={cuentasCaja} cuenta={cuentasDelPersonal.get(r.id) ?? null} cajas={cajas} />
+              <Fila key={r.id} r={r} paga={paga} hoy={hoy} cuentasCaja={cuentasCaja} cuenta={cuentasDelPersonal ? (cuentasDelPersonal.get(r.id) ?? null) : undefined} cajas={cajas} />
             ))}
           </ul>
         )}
@@ -92,11 +92,12 @@ function Fila({
   paga: boolean
   hoy: string
   cuentasCaja: CuentaParaPagar[]
-  cuenta: CuentaParaElRxh | null
+  /** `null` si no tiene; `undefined` si no se pudo leer. */
+  cuenta: CuentaParaElRxh | null | undefined
   cajas: Map<string, CajaDelPago> | undefined
 }) {
   const pago = r.pago
-  const nombre = nombreDeLaPersona(r.persona)
+  const nombre = r.nombre
   return (
     <li className="space-y-2 px-4 py-3" data-rxh={r.numero}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -120,6 +121,8 @@ function Fila({
                   <span className="tabular">{cuenta.numero_cuenta}</span>
                   {cuenta.cci && <span className="tabular text-texto-suave"> · CCI {cuenta.cci}</span>}
                 </>
+              ) : cuenta === undefined ? (
+                <span className="text-aviso">No se pudo leer su cuenta: vuelve a cargar la pantalla.</span>
               ) : (
                 <span className="text-aviso">Sin cuenta registrada: pídela a RR. HH.</span>
               )}
@@ -175,7 +178,7 @@ function Fila({
         .filter((p) => p.anulado_en)
         .map((p) => (
           <p key={p.id} className="text-xs text-texto-suave">
-            Pago del {fecha(p.fecha_pago)} anulado el {fechaHora(p.anulado_en)}: {p.motivo_anulacion}
+            Pago del {fecha(p.fecha_pago)} anulado por Tesorería el {fechaHora(p.anulado_en)}: {p.motivo_anulacion}
             <CajaDeLaLinea cajas={cajas} id={p.id} tipo="pago" monedaDocumento="PEN" />
           </p>
         ))}

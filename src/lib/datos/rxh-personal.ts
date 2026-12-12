@@ -77,6 +77,9 @@ export type PagoRxh = {
 export type ReciboRxh = {
   id: string
   trabajador_id: string
+  /** «APELLIDOS, NOMBRES», guardado al cargarlo: Tesorería no lee la ficha del personal. */
+  nombre: string
+  /** De la ficha; vacía para quien no la lee (Tesorería). */
   persona: {
     nombres: string
     apellidos: string
@@ -108,7 +111,7 @@ export type ReciboRxh = {
 }
 
 const COLUMNAS_RECIBO =
-  'id, trabajador_id, ruc, numero, fecha_emision, periodo_desde, periodo_hasta, concepto, monto_fijo, monto_bruto,' +
+  'id, trabajador_id, nombre, ruc, numero, fecha_emision, periodo_desde, periodo_hasta, concepto, monto_fijo, monto_bruto,' +
   ' retencion_porcentaje, retencion_monto, monto_neto, estado, observacion, respuesta, decidido_en, creado_en,' +
   ' anulado_en, motivo_anulacion, archivo_ruta,' +
   ' persona:trabajadores!rxh_personal_trabajador_id_fkey(nombres, apellidos, cargo, planilla),' +
@@ -125,7 +128,9 @@ type FilaRecibo = Omit<ReciboRxh, 'enlace' | 'pagos' | 'pago' | 'persona'> & {
  * Con `trabajadorId`, los de esa persona; con `desde` y `hasta`, los emitidos
  * esos días (el reporte).
  */
-export async function recibosRxh(filtro: { trabajadorId?: string; desde?: string; hasta?: string } = {}): Promise<ReciboRxh[]> {
+export async function recibosRxh(
+  filtro: { trabajadorId?: string; desde?: string; hasta?: string; sinEnlaces?: boolean } = {},
+): Promise<ReciboRxh[]> {
   const supabase = await createClient()
   const filas: FilaRecibo[] = []
   for (let desde = 0; ; desde += 1000) {
@@ -142,17 +147,25 @@ export async function recibosRxh(filtro: { trabajadorId?: string; desde?: string
     if ((r.data ?? []).length < 1000) break
   }
   const rutas = filas.flatMap((f) => [f.archivo_ruta, ...(f.pagos ?? []).map((p) => p.voucher_ruta)])
-  const enlaces = await enlacesDeArchivos(rutas)
+  // El reporte no abre archivos: no se firman.
+  const enlaces = filtro.sinEnlaces ? ({} as Record<string, string>) : await enlacesDeArchivos(rutas)
   return filas.map(({ archivo_ruta, persona, pagos, ...r }) => {
     const lista = (pagos ?? [])
       .map(({ voucher_ruta, ...p }) => ({
         ...p,
+        monto: Number(p.monto),
         enlace: enlaces[voucher_ruta] ?? null,
       }))
       .sort((a, b) => b.fecha_pago.localeCompare(a.fecha_pago))
     const p = Array.isArray(persona) ? persona[0] : persona
     return {
       ...r,
+      // PostgREST da los numéricos como número; el banco local, como texto. Se suman en la pantalla y en el reporte.
+      monto_fijo: Number(r.monto_fijo),
+      monto_bruto: Number(r.monto_bruto),
+      retencion_porcentaje: Number(r.retencion_porcentaje),
+      retencion_monto: Number(r.retencion_monto),
+      monto_neto: Number(r.monto_neto),
       persona: p ?? { nombres: '', apellidos: '', cargo: null, planilla: null },
       enlace: enlaces[archivo_ruta] ?? null,
       pagos: lista,
@@ -168,11 +181,18 @@ export type CuentaParaElRxh = {
   cci: string | null
 }
 
-/** La cuenta de cada persona con un recibo aprobado por pagar: la lee Tesorería por una función de la base. */
-export async function cuentasParaLosRxh(): Promise<Map<string, CuentaParaElRxh>> {
+/**
+ * La cuenta de cada persona con un recibo aprobado por pagar: la lee Tesorería
+ * por una función de la base, sin el atajo del administrador. Si no se puede
+ * leer, `undefined`: la pantalla dice que no se pudo, no «sin cuenta».
+ */
+export async function cuentasParaLosRxh(): Promise<Map<string, CuentaParaElRxh> | undefined> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('rxh_personal_cuentas_por_pagar')
-  if (error) throw new Error(`No se pudieron leer las cuentas del personal: ${error.message}`)
+  if (error) {
+    console.error('No se pudieron leer las cuentas del personal con recibo por honorarios.', error.message)
+    return undefined
+  }
   const cuentas = new Map<string, CuentaParaElRxh>()
   for (const c of data ?? []) {
     if (!c.rxh_id || !c.banco || !c.numero_cuenta) continue
@@ -195,4 +215,17 @@ async function enlacesDeArchivos(rutas: string[]) {
   const enlaces: Record<string, string> = {}
   for (const item of data) if (item.path && item.signedUrl) enlaces[item.path] = item.signedUrl
   return enlaces
+}
+
+/** Cuántos recibos del personal están aprobados y sin pagar: la cifra de la pastilla de Tesorería. */
+export async function rxhPorPagar(): Promise<number | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('rxh_personal')
+    .select('id, pagos:rxh_personal_pagos!rxh_personal_pagos_rxh_id_fkey(anulado_en)')
+    .eq('estado', 'APROBADO')
+    .is('anulado_en', null)
+    .limit(1000)
+  if (error) return null
+  return (data ?? []).filter((r) => !([] as { anulado_en: string | null }[]).concat((r.pagos ?? []) as never).some((p) => !p.anulado_en)).length
 }

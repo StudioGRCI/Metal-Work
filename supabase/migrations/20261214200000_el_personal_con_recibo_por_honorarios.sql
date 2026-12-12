@@ -33,8 +33,11 @@
 -- Quién: RR. HH. (`rrhh.personal`) marca la ficha, carga, contesta y anula;
 -- Gerencia (permiso nuevo `rrhh.aprobar_rxh`, asignado aquí) aprueba u observa;
 -- Tesorería (`tesoreria.registrar_pagos` y `tesoreria.caja`, que ya tiene) paga
--- el aprobado y solo ve los aprobados. El monto de cada persona no sale por
--- `audit_log` a quien no lo ve en la tabla (política restrictiva).
+-- el aprobado y solo ve los aprobados; Administración (permiso nuevo
+-- `rrhh.ver_rxh`) consulta y baja el reporte. Lo de RR. HH. y de Gerencia lo
+-- escribe solo su puesto (`exigir_permiso_del_puesto`, como la 20261020167000):
+-- el administrador mira. El monto de cada persona no sale por `audit_log` a
+-- quien no lo ve en la tabla (política restrictiva).
 --
 -- No entra al costeo por código: el pago de la oficina lo sigue registrando
 -- RR. HH. en «Pagos de la oficina», como hasta hoy. Se dice en el PR.
@@ -53,6 +56,16 @@ on conflict (codigo) do update set modulo = excluded.modulo, descripcion = exclu
 
 insert into public.roles_permisos (rol_id, permiso_codigo)
 select r.id, 'rrhh.aprobar_rxh' from public.roles r where r.codigo = 'GERENTE'
+on conflict do nothing;
+
+-- Administración, que hizo el pedido («requiero descargar reportes»), los
+-- consulta y baja el reporte, sin cargar, aprobar ni pagar.
+insert into public.permisos (codigo, modulo, descripcion) values
+  ('rrhh.ver_rxh', 'Recursos Humanos', 'Consultar los recibos por honorarios del personal y descargar su reporte, sin cargarlos ni aprobarlos')
+on conflict (codigo) do update set modulo = excluded.modulo, descripcion = excluded.descripcion;
+
+insert into public.roles_permisos (rol_id, permiso_codigo)
+select r.id, 'rrhh.ver_rxh' from public.roles r where r.codigo = 'ADMINISTRACION'
 on conflict do nothing;
 
 -- 2. La ficha: si emite RxH y su monto fijo --------------------------------------------
@@ -87,6 +100,9 @@ select public.activar_registro_de_prueba('trabajador_rxh');
 create table if not exists public.rxh_personal (
   id                    uuid primary key default gen_random_uuid(),
   trabajador_id         uuid not null references public.trabajadores(id) on delete restrict,
+  -- «APELLIDOS, NOMBRES» al cargarlo: Tesorería, que paga, no lee la ficha del
+  -- personal (`puede_ver_trabajadores`), y sin esto no sabría a quién le paga.
+  nombre                text not null,
   -- El emisor, como estaba en la ficha: un número de recibo vale una vez por RUC.
   ruc                   text not null,
   numero                text not null,
@@ -252,11 +268,12 @@ create or replace trigger trg_trabajador_rxh_guardia
   for each row execute function public.fn_trabajador_rxh_guardia();
 
 -- 6. Quién ve qué ---------------------------------------------------------------------------
--- RR. HH. (lo lleva) y Gerencia (aprueba) ven todo; Tesorería, los recibos
--- aprobados y sus pagos, que es lo que paga.
+-- RR. HH. (lo lleva), Gerencia (aprueba) y Administración (consulta) ven todo;
+-- Tesorería, los recibos aprobados y sus pagos, que es lo que paga.
 create or replace function public.puede_llevar_rxh_personal()
 returns boolean language sql stable security definer set search_path to 'public' as $$
-  select public.es_admin() or public.tiene_permiso('rrhh.personal') or public.tiene_permiso('rrhh.aprobar_rxh');
+  select public.es_admin() or public.tiene_permiso('rrhh.personal') or public.tiene_permiso('rrhh.aprobar_rxh')
+      or public.tiene_permiso('rrhh.ver_rxh');
 $$;
 revoke all on function public.puede_llevar_rxh_personal() from public, anon;
 grant execute on function public.puede_llevar_rxh_personal() to authenticated;
@@ -314,7 +331,7 @@ on conflict (id) do nothing;
 
 create or replace function public.rxh_personal_puede_subir(p_nombre text)
 returns boolean language sql stable security definer set search_path to 'public' as $$
-  select (public.es_admin() or public.tiene_permiso('rrhh.personal') or public.tiene_permiso('tesoreria.registrar_pagos'))
+  select (public.tiene_permiso('rrhh.personal') or public.tiene_permiso('tesoreria.registrar_pagos'))
      and exists (select 1 from public.trabajador_rxh t where t.trabajador_id::text = split_part(p_nombre, '/', 1));
 $$;
 revoke all on function public.rxh_personal_puede_subir(text) from public, anon;
@@ -398,7 +415,7 @@ declare
   v_otro  uuid;
   v_antes public.trabajador_rxh%rowtype;
 begin
-  perform public.exigir_permiso('rrhh.personal');
+  perform public.exigir_permiso_del_puesto('rrhh.personal');
   if not exists (select 1 from public.trabajadores where id = p_trabajador_id) then
     raise exception 'Esa persona no está en el personal: vuelve a cargar la pantalla.' using errcode = 'check_violation';
   end if;
@@ -457,7 +474,7 @@ declare
   v_obj     storage.objects%rowtype;
   v_nombre  text;
 begin
-  perform public.exigir_permiso('rrhh.personal');
+  perform public.exigir_permiso_del_puesto('rrhh.personal');
   if p_id is null then
     raise exception 'Vuelve a abrir el formulario del recibo.' using errcode = 'check_violation';
   end if;
@@ -476,7 +493,7 @@ begin
       using errcode = 'check_violation';
   end if;
 
-  select * into v_ficha from public.trabajador_rxh where trabajador_id = p_trabajador_id for share;
+  select * into v_ficha from public.trabajador_rxh where trabajador_id = p_trabajador_id for update;
   v_nombre := public.rxh_nombre_de(p_trabajador_id);
   if v_nombre is null then
     raise exception 'Esa persona no está en el personal: vuelve a cargar la pantalla.' using errcode = 'check_violation';
@@ -518,9 +535,9 @@ begin
   end if;
   v_obj := public.rxh_personal_archivo(p_trabajador_id, p_ruta);
 
-  insert into public.rxh_personal (id, trabajador_id, ruc, numero, fecha_emision, periodo_desde, periodo_hasta, concepto,
+  insert into public.rxh_personal (id, trabajador_id, nombre, ruc, numero, fecha_emision, periodo_desde, periodo_hasta, concepto,
                                    monto_fijo, monto_bruto, retencion_porcentaje, archivo_ruta, archivo_mime, archivo_tamano, registrado_por)
-  values (p_id, p_trabajador_id, v_ficha.ruc, v_numero, p_fecha_emision, p_periodo_desde, p_periodo_hasta, v_conc,
+  values (p_id, p_trabajador_id, v_nombre, v_ficha.ruc, v_numero, p_fecha_emision, p_periodo_desde, p_periodo_hasta, v_conc,
           v_ficha.monto_fijo, p_monto_bruto, case when p_retencion then 8 else 0 end, p_ruta,
           v_obj.metadata->>'mimetype', (v_obj.metadata->>'size')::integer, v_yo);
 
@@ -545,7 +562,11 @@ declare
   v_obs     text := nullif(btrim(coalesce(p_observacion, '')), '');
   v_nombre  text;
 begin
-  perform public.exigir_permiso('rrhh.aprobar_rxh');
+  -- La decisión es de Gerencia: el administrador la ve, pero no la toma.
+  if public.usuario_actual() is not null and public.es_admin() and not public.tiene_permiso('rrhh.aprobar_rxh') then
+    raise exception 'Esto lo aprueba Gerencia: el administrador lo ve, pero no lo decide.' using errcode = 'insufficient_privilege';
+  end if;
+  perform public.exigir_permiso_del_puesto('rrhh.aprobar_rxh');
   if p_aprobar is null then
     raise exception 'Elige si lo apruebas o lo observas.' using errcode = 'check_violation';
   end if;
@@ -598,7 +619,7 @@ declare
   v_rec  public.rxh_personal%rowtype;
   v_res  text := nullif(btrim(coalesce(p_respuesta, '')), '');
 begin
-  perform public.exigir_permiso('rrhh.personal');
+  perform public.exigir_permiso_del_puesto('rrhh.personal');
   if char_length(coalesce(v_res, '')) not between 10 and 500 then
     raise exception 'Contesta a Gerencia en 10 a 500 caracteres.' using errcode = 'check_violation';
   end if;
@@ -632,7 +653,7 @@ returns uuid language plpgsql security definer set search_path to 'public' as $$
 declare
   v_rec public.rxh_personal%rowtype;
 begin
-  perform public.exigir_permiso('rrhh.personal');
+  perform public.exigir_permiso_del_puesto('rrhh.personal');
   if char_length(btrim(coalesce(p_motivo, ''))) not between 10 and 500 then
     raise exception 'Cuenta por qué se anula, en 10 a 500 caracteres.' using errcode = 'check_violation';
   end if;

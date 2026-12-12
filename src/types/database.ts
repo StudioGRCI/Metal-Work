@@ -12557,6 +12557,7 @@ export type Database = {
         Row: {
           id: string
           trabajador_id: string
+          nombre: string
           ruc: string
           numero: string
           fecha_emision: string
@@ -12586,6 +12587,7 @@ export type Database = {
         Insert: {
           id?: string
           trabajador_id: string
+          nombre: string
           ruc: string
           numero: string
           fecha_emision: string
@@ -12613,6 +12615,7 @@ export type Database = {
         Update: {
           id?: string
           trabajador_id?: string
+          nombre?: string
           ruc?: string
           numero?: string
           fecha_emision?: string

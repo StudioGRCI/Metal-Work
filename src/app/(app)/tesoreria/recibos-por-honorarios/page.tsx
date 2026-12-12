@@ -8,7 +8,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { SinDatos } from '@/components/ui/tabla'
 import { cajaDeLosPagos, cuentasParaPagar, type CajaDelPago } from '@/lib/datos/caja'
-import { cuentasParaLosRxh, recibosRxh, type CuentaParaElRxh, type ReciboRxh } from '@/lib/datos/rxh-personal'
+import { cuentasParaLosRxh, recibosRxh, rxhPorPagar, type ReciboRxh } from '@/lib/datos/rxh-personal'
 import { recibosParaTesoreria, type ReciboParaPagar } from '@/lib/datos/subcontratos'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
 import { esperaDeGerencia, llevaElTipoSubcontrato, rutaDelSubcontratoParaQuien, tipoDeSubcontrato } from '@/lib/dominio/subcontratos'
@@ -38,13 +38,16 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
   // Paga quien lleva la caja: el pago sale de una de sus cuentas (la base pide los dos permisos).
   const paga = (dePersonal ? vePersonal : puede(perfil, 'subcontratos.pagar')) && puede(perfil, 'tesoreria.caja')
 
-  const [recibos, cuentasCaja, delPersonal] = await Promise.all([
+  const [recibos, cuentasCaja, delPersonal, cuentasDelPersonal, personalPorPagar] = await Promise.all([
     dePersonal ? Promise.resolve([] as ReciboParaPagar[]) : recibosParaTesoreria(),
     // La cuenta de la que sale cada pago: la caja diaria se mueve sola (20261019100000).
     paga ? cuentasParaPagar() : Promise.resolve([]),
     dePersonal ? recibosRxh() : Promise.resolve([] as ReciboRxh[]),
+    // Sin respuesta queda `undefined`, y la fila dice que no se pudo leer, no que no tiene cuenta.
+    dePersonal ? cuentasParaLosRxh() : Promise.resolve(undefined),
+    // Lo que espera en la otra pastilla, para que no pase de largo.
+    vePersonal && veSubcontratos && !dePersonal ? rxhPorPagar() : Promise.resolve(null),
   ])
-  const cuentasDelPersonal = dePersonal ? await cuentasParaLosRxh() : new Map<string, CuentaParaElRxh>()
   // Para quien lleva la caja, de qué cuenta salió cada pago.
   const cajas = puede(perfil, 'tesoreria.caja')
     ? dePersonal
@@ -102,7 +105,7 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
           etiqueta="De quién"
           opciones={[
             { valor: null, etiqueta: 'Subcontratos' },
-            { valor: 'personal', etiqueta: 'Personal de la casa' },
+            { valor: 'personal', etiqueta: personalPorPagar ? `Personal de la casa (${personalPorPagar} por pagar)` : 'Personal de la casa' },
           ]}
           params={{ de: params.de }}
           activo={dePersonal ? 'personal' : null}

@@ -4,7 +4,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { FichaRxh, ReciboRxh } from '@/lib/datos/rxh-personal'
-import { EN_QUE_VA_EL_RXH, FRECUENCIA_RXH, diferenciaConElFijo, enQueVaElRxh } from '@/lib/dominio/rxh-personal'
+import { CADA_CUANTO_RXH, EN_QUE_VA_EL_RXH, FRECUENCIA_RXH, diferenciaConElFijo, enQueVaElRxh } from '@/lib/dominio/rxh-personal'
 import { fecha, fechaHora, moneda } from '@/lib/format'
 
 import { CargarRxh, FichaRxhDeLaPersona } from '../../recibos-por-honorarios/formularios'
@@ -40,7 +40,7 @@ export function ReciboPorHonorariosDeLaPersona({
         titulo="Recibo por honorarios"
         descripcion={
           ficha?.activo
-            ? `Emite ${FRECUENCIA_RXH[ficha.frecuencia]?.toLowerCase() ?? ''}, monto fijo ${moneda(ficha.monto_fijo)}`
+            ? `Emite ${CADA_CUANTO_RXH[ficha.frecuencia] ?? ''}, monto fijo ${moneda(ficha.monto_fijo)}`
             : ficha
               ? 'Ya no emite recibo por honorarios'
               : 'No emite recibo por honorarios'
@@ -100,7 +100,7 @@ export function ReciboPorHonorariosDeLaPersona({
             </div>
             <div className="space-y-1">
               <dt className="text-xs text-texto-suave">Retención</dt>
-              <dd className="text-texto">{ficha.suspension_cuarta ? 'Con suspensión: sin retención' : 'Sin suspensión'}</dd>
+              <dd className="text-texto">{ficha.suspension_cuarta ? 'Sin retención: tiene suspensión de cuarta' : 'Con retención del 8 %'}</dd>
             </div>
           </dl>
           {recibos.length === 0 ? (
@@ -130,7 +130,7 @@ export function ReciboPorHonorariosDeLaPersona({
                     </span>
                     {r.anulado_en && (
                       <span className="basis-full text-xs text-texto-suave">
-                        Anulado el {fechaHora(r.anulado_en)}: {r.motivo_anulacion}
+                        Anulado por RR. HH. el {fechaHora(r.anulado_en)}: {r.motivo_anulacion}
                       </span>
                     )}
                   </li>

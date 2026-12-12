@@ -19,6 +19,7 @@
  *
  * La persona la elige el script: una activa con cuenta de pago y sin ficha de
  * recibo por honorarios. Variables: BANCO_CLAVE, BASE, CAPTURAS, BANCO_BASE.
+ * Con SOLO_CARGAR=1 se detiene con el recibo por aprobar (para las capturas de Gerencia).
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -36,6 +37,7 @@ const CUENTAS = {
   rrhh: process.env.RRHH ?? 'rrhh.local@metalwork.test',
   gerencia: process.env.GERENCIA ?? 'gerencia.local@metalwork.test',
   tesoreria: process.env.TESORERIA ?? 'tesoreria.local@metalwork.test',
+  administracion: process.env.ADMINISTRACION ?? 'administracion.local@metalwork.test',
 }
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
@@ -160,6 +162,12 @@ console.log(`Persona: ${persona.nombre} · RUC ${RUC} · recibo ${NUMERO}`)
 }
 
 const recibo = globalThis.recibo
+if (process.env.SOLO_CARGAR) {
+  await navegador.close()
+  await base.end()
+  console.log(fallas.length ? `\n${fallas.length} fallas.` : '\nQuedó por aprobar.')
+  process.exit(fallas.length ? 1 : 0)
+}
 // 3. Gerencia observa; RR. HH. contesta; Gerencia aprueba.
 {
   const { pagina, contexto } = await entrar(CUENTAS.gerencia)
@@ -208,6 +216,8 @@ const recibo = globalThis.recibo
   const fila = pagina.locator(`li[data-rxh="${NUMERO}"]`)
   comprobar((await fila.count()) === 1, 'Tesorería ve el recibo aprobado en «Personal de la casa»')
   comprobar(!limpio(await fila.innerText()).includes('Sin cuenta registrada'), 'con la cuenta de la persona a la vista')
+  // Tesorería no lee `trabajadores`: el nombre viaja en el recibo (lo vieron los auditores).
+  comprobar(limpio(await fila.innerText()).includes(persona.nombre), `con el nombre de la persona (${persona.nombre})`)
   await fila.locator(`[data-pagar-rxh="${NUMERO}"]`).click()
   const v = pagina.locator(VENTANA)
   const [caja] = await consulta(
@@ -234,13 +244,29 @@ const recibo = globalThis.recibo
   await contexto.close()
 }
 
-// 5. El reporte.
-{
-  const { pagina, contexto } = await entrar(CUENTAS.rrhh)
+// 5. El reporte: RR. HH. y Administración, que lo pidió (pedido 14).
+for (const quien of ['rrhh', 'administracion']) {
+  const { pagina, contexto, errores } = await entrar(CUENTAS[quien])
   for (const formato of ['excel', 'pdf']) {
     const r = await pagina.request.get(`${BASE}/rrhh/recibos-por-honorarios/reporte?formato=${formato}&periodo=mes`)
     const cuerpo = await r.body()
-    comprobar(r.ok() && cuerpo.length > 500, `el reporte en ${formato} se descarga (${r.status()}, ${cuerpo.length} bytes)`)
+    comprobar(r.ok() && cuerpo.length > 500, `${quien}: el reporte en ${formato} se descarga (${r.status()}, ${cuerpo.length} bytes)`)
+    if (formato === 'excel' && r.ok()) {
+      // El Excel es un zip: se mira el texto de sus hojas, sin cifras «NaN» y con el nombre.
+      const { default: JSZip } = await import('jszip')
+      const zip = await JSZip.loadAsync(cuerpo)
+      let texto = ''
+      for (const f of Object.keys(zip.files).filter((n) => n.startsWith('xl/'))) texto += await zip.files[f].async('string')
+      comprobar(!texto.includes('NaN'), `${quien}: el Excel no tiene «NaN»`)
+      comprobar(texto.includes(persona.nombre.split(',')[0]), `${quien}: el Excel lleva el nombre de la persona`)
+    }
+  }
+  if (quien === 'administracion') {
+    await pagina.goto(`${BASE}/rrhh/recibos-por-honorarios?ver=pagados`, { waitUntil: 'networkidle' })
+    const fila = pagina.locator(`li[data-rxh="${NUMERO}"]`)
+    comprobar((await fila.count()) === 1, 'Administración consulta el recibo pagado')
+    comprobar((await pagina.locator('button', { hasText: /Cargar|Anular|Aprobar|Decidir/ }).count()) === 0, 'Administración no tiene botones para cargar, anular ni aprobar')
+    comprobar(errores.length === 0, `sin errores de consola en Administración (${errores.join(' | ')})`)
   }
   await contexto.close()
 }

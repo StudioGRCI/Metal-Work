@@ -379,7 +379,7 @@ async function recibosDelPersonal(): Promise<Leido> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('rxh_personal')
-    .select('id, numero, monto_bruto, monto_fijo, creado_en, persona:trabajadores!rxh_personal_trabajador_id_fkey(nombres, apellidos)')
+    .select('id, numero, nombre, monto_bruto, monto_fijo, creado_en')
     .eq('estado', 'POR_APROBAR')
     .is('anulado_en', null)
     .order('creado_en')
@@ -388,12 +388,11 @@ async function recibosDelPersonal(): Promise<Leido> {
   return {
     nota: siLlegoAlTope(data?.length ?? 0, 300),
     filas: (data ?? []).map((r) => {
-      const p = ([] as { nombres: string; apellidos: string }[]).concat((r.persona ?? []) as never)[0]
       const aparta = Number(r.monto_bruto) !== Number(r.monto_fijo)
       return {
         id: r.id,
         que: `Recibo por honorarios ${r.numero}`,
-        detalle: [p ? `${p.apellidos}, ${p.nombres}`.toUpperCase() : null, moneda(Number(r.monto_bruto)), aparta ? `fijo ${moneda(Number(r.monto_fijo))}` : null]
+        detalle: [r.nombre, moneda(Number(r.monto_bruto)), aparta ? `fijo ${moneda(Number(r.monto_fijo))}` : null]
           .filter(Boolean)
           .join('\u00a0· '),
         quien: 'Recursos Humanos',

@@ -829,7 +829,7 @@ export const NAVEGACION = [
       { titulo: 'Pagos de la oficina', ruta: '/rrhh/pagos-oficina', icono: Wallet, permiso: 'rrhh.personal', descripcion: 'Lo que se le paga a cada persona de la oficina, semana, quincena o mes', disponible: true },
       // Quien cobra con recibo por honorarios y monto fijo (pedido 14 de Administración,
       // migración 20261214200000): RR. HH. lo carga, Gerencia lo aprueba, Tesorería paga.
-      { titulo: 'Recibos por honorarios', ruta: '/rrhh/recibos-por-honorarios', icono: FileUser, permiso: ['rrhh.personal', 'rrhh.aprobar_rxh'], descripcion: 'El recibo por honorarios de quien lo emite, con su monto fijo: cargarlo, aprobarlo y ver si se pagó', disponible: true },
+      { titulo: 'Recibos del personal', ruta: '/rrhh/recibos-por-honorarios', icono: FileUser, permiso: ['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh'], descripcion: 'El recibo por honorarios de quien lo emite, con su monto fijo: cargarlo, aprobarlo y ver si se pagó', disponible: true },
       // Los soldadores y demás oficios que el taller contrata por fuera para producción
       // (StudioGRCI, 2026-12-01, migración 20261201500000): RR. HH. los registra por
       // código interno y área y sube sus recibos; Producción reporta su avance.
@@ -1244,7 +1244,17 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
     telefono: ['/codigos-internos', '/cotizaciones/pdf', '/por-decidir', '/reportes-diarios'],
     // Lo que consultaba desde su menú antes del 2026-11-25 sigue en su inicio. Los
     // subcontratos, porque aprueba el costo de la mano de obra (pedido 13, D4).
-    alInicio: ['/rrhh/tiempos-de-entrega', '/adquisiciones', '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/costos/gastos-generales', '/tramites', '/subcontratos'],
+    // Los recibos por honorarios del personal, porque los aprueba (pedido 14): sin esto su globo no contaba.
+    alInicio: [
+      '/rrhh/tiempos-de-entrega',
+      '/adquisiciones',
+      '/tesoreria/por-cobrar',
+      '/tesoreria/por-pagar',
+      '/costos/gastos-generales',
+      '/tramites',
+      '/subcontratos',
+      '/rrhh/recibos-por-honorarios',
+    ],
   },
   // Cerrado desde #28, como lo estuvo Gerencia hasta el 2026-11-25.
   // Primero Adquisiciones y después la caja diaria, con la que abre y cierra
@@ -1395,7 +1405,11 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       },
       // Al final, los trámites que lleva el Tramitador, de su misma área: los consulta todos, sin registrar.
       // Las órdenes de servicio, para revisar la cuenta del proveedor y sus documentos (pedidos 16 y 17, 2026-12-11).
-      { titulo: 'Consultas', rutas: ['/compras/servicios', '/diseno/evaluaciones', '/rrhh/tardanzas', '/rrhh/observaciones', '/vehiculos', '/clientes', '/tramites'] },
+      // Los recibos por honorarios del personal y su reporte por periodo, en consulta (pedido 14: «requiero descargar reportes»).
+      {
+        titulo: 'Consultas',
+        rutas: ['/compras/servicios', '/diseno/evaluaciones', '/rrhh/tardanzas', '/rrhh/observaciones', '/rrhh/recibos-por-honorarios', '/vehiculos', '/clientes', '/tramites'],
+      },
     ],
     telefono: ['/cotizaciones/pdf', '/ordenes', '/subcontratos', '/requerimientos?tipo=ADMINISTRACION'],
   },

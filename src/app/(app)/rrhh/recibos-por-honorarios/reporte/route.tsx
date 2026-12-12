@@ -6,7 +6,7 @@ import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte } from '@/lib/documentos/reporte-tabla'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
-import { EN_QUE_VA_EL_RXH, FRECUENCIA_RXH, enQueVaElRxh, nombreDeLaPersona } from '@/lib/dominio/rxh-personal'
+import { EN_QUE_VA_EL_RXH, FRECUENCIA_RXH, enQueVaElRxh } from '@/lib/dominio/rxh-personal'
 import { fecha, fechaHora, hoyLima, moneda, puesto } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
 
@@ -24,7 +24,8 @@ const redondear = (n: number) => Math.round(n * 100) / 100
  * base le deja ver.
  */
 export async function GET(request: NextRequest) {
-  const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh'])
+  // También Administración, que lo pidió (`rrhh.ver_rxh`), como las políticas de la base.
+  const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh'])
   const p = request.nextUrl.searchParams
   const formato = p.get('formato')
   if (formato !== 'excel' && formato !== 'pdf') {
@@ -32,13 +33,13 @@ export async function GET(request: NextRequest) {
   }
   const rango = rangoDelPeriodo(p.get('periodo'), p.get('fecha'), hoyLima())
   const logo = leerLogoDocumento()
-  const recibos = (await recibosRxh({ desde: rango.primerDia, hasta: rango.ultimoDia }))
+  const recibos = (await recibosRxh({ desde: rango.primerDia, hasta: rango.ultimoDia, sinEnlaces: true }))
     .filter((r) => !r.anulado_en)
     .sort((a, b) => a.fecha_emision.localeCompare(b.fecha_emision) || a.numero.localeCompare(b.numero))
 
   const filas = recibos.map((r) => {
     const enQueVa = enQueVaElRxh({ ...r, pagado: r.pago !== null })
-    return { r, nombre: nombreDeLaPersona(r.persona), estado: enQueVa === 'PAGADO' && r.pago ? `Pagado el ${fecha(r.pago.fecha_pago)}` : EN_QUE_VA_EL_RXH[enQueVa].etiqueta }
+    return { r, nombre: r.nombre, estado: enQueVa === 'PAGADO' && r.pago ? `Pagado el ${fecha(r.pago.fecha_pago)}` : EN_QUE_VA_EL_RXH[enQueVa].etiqueta }
   })
 
   const porPersona = new Map<string, { nombre: string; recibos: number; bruto: number; neto: number; pagado: number }>()
@@ -79,7 +80,7 @@ export async function GET(request: NextRequest) {
         { titulo: 'Persona', ancho: 34 },
         { titulo: 'RUC', ancho: 14 },
         { titulo: 'Cargo', ancho: 22 },
-        { titulo: 'Paga desde', ancho: 12, tipo: 'fecha' },
+        { titulo: 'Periodo desde', ancho: 12, tipo: 'fecha' },
         { titulo: 'Hasta', ancho: 12, tipo: 'fecha' },
         { titulo: 'Concepto', ancho: 30 },
         { titulo: 'Monto fijo', ancho: 13, tipo: 'dinero' },
