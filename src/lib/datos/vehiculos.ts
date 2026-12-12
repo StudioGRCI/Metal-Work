@@ -61,21 +61,68 @@ function conConteo({ fotos, registro_ingreso, registro_salida, ...r }: FilaConFo
   }
 }
 
+/** Lo que se pide de la lista: el ingreso entre dos instantes y un motivo (pedido 35 de Administración). */
+export type FiltroDeVehiculos = {
+  /** Ingreso desde, incluido, y hasta, sin incluir («2026-12-01T00:00:00-05:00»). */
+  desde?: string
+  hasta?: string
+  motivo?: string | null
+  /** Cuántos como mucho: 300 sin filtro; con búsqueda se piden más y se filtran después. */
+  tope?: number
+}
+
 /**
  * `en_planta`: lo que está adentro ahora, primero el que lleva más tiempo (plan 3,
- * entrega 3.2, como las bandejas del plan 0). `historial`: los últimos 300 ingresos.
+ * entrega 3.2, como las bandejas del plan 0). `historial`: los últimos ingresos,
+ * del más nuevo al más viejo. Con `filtro`, solo los de ese periodo y ese motivo.
  */
-export async function cargarVehiculos(vista: 'en_planta' | 'historial'): Promise<RegistroVehiculo[]> {
+export async function cargarVehiculos(vista: 'en_planta' | 'historial', filtro: FiltroDeVehiculos = {}): Promise<RegistroVehiculo[]> {
   const supabase = await createClient()
   let consulta = supabase
     .from('registro_vehiculos')
     .select(`${COLUMNAS}, fotos:registro_vehiculo_fotos!registro_vehiculo_fotos_registro_id_fkey(momento)`)
     .order('ingreso_en', { ascending: vista === 'en_planta' })
-    .limit(300)
+    .limit(filtro.tope ?? 300)
   if (vista === 'en_planta') consulta = consulta.is('salida_en', null).is('anulado_en', null)
+  if (filtro.desde) consulta = consulta.gte('ingreso_en', filtro.desde)
+  if (filtro.hasta) consulta = consulta.lt('ingreso_en', filtro.hasta)
+  if (filtro.motivo) consulta = consulta.eq('motivo', filtro.motivo)
   const { data, error } = await consulta
   if (error) throw new Error(`No se pudo leer el registro de vehículos: ${error.message}`)
   return (data ?? []).map((f) => conConteo(f as unknown as FilaConFotos))
+}
+
+/** De quién es cada ingreso: el cliente con su RUC o DNI, la OT y el tipo de vehículo. */
+export type DeQuienEsElVehiculo = {
+  cliente: string | null
+  tipo_documento: string | null
+  documento: string | null
+  orden_numero: string | null
+  tipo_vehiculo: string | null
+}
+
+/**
+ * El cliente de cada ingreso, que Requerimientos —quien registra— no lee en la
+ * tabla de clientes: lo da `vehiculos_de_quien` solo para los ingresos que ya
+ * ve (migración 20261216100000). Hasta 2000 a la vez.
+ */
+export async function deQuienSonLosVehiculos(ids: string[]): Promise<Map<string, DeQuienEsElVehiculo>> {
+  const mapa = new Map<string, DeQuienEsElVehiculo>()
+  if (ids.length === 0) return mapa
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('vehiculos_de_quien', { p_ids: ids })
+  if (error) throw new Error(`No se pudo leer el cliente de cada vehículo: ${error.message}`)
+  for (const f of data ?? []) {
+    if (!f.registro_id) continue
+    mapa.set(f.registro_id, {
+      cliente: f.cliente,
+      tipo_documento: f.tipo_documento,
+      documento: f.documento,
+      orden_numero: f.orden_numero,
+      tipo_vehiculo: f.tipo_vehiculo,
+    })
+  }
+  return mapa
 }
 
 /**

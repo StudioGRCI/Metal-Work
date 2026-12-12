@@ -25,6 +25,8 @@ import {
   ordenesDeCliente,
 } from '@/lib/datos/comercial'
 import { recorridoDeCotizaciones } from '@/lib/datos/recorrido'
+import { historialDeClientes, reglaDeClasificacion, type HistorialDeCliente } from '@/lib/datos/clientes-historial'
+import { CLASIFICACION_CLIENTE, significadoDe } from '@/lib/dominio/clasificacion-cliente'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { NuevoContacto } from '@/components/comercial/nuevo-contacto'
 import { AccionesCatalogo } from '@/app/(app)/catalogos/acciones-catalogo'
@@ -67,7 +69,7 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
     })
     return { delCliente, recorridos, fallo: false }
   }
-  const [unidades, contactos, { ordenes, total: totalOrdenes }, entregas, cotizaciones] = await Promise.all([
+  const [unidades, contactos, { ordenes, total: totalOrdenes }, entregas, cotizaciones, historico] = await Promise.all([
     listarUnidades({ clienteId: id }),
     contactosDeCliente(id),
     ordenesDeCliente(id),
@@ -77,6 +79,13 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
       return null
     }),
     veCotizaciones ? cotizacionesConRecorrido() : Promise.resolve(null),
+    // Su histórico y su clasificación (pedidos 37 y 38). Sin ellos, la ficha sigue y lo dice.
+    Promise.all([historialDeClientes({ cliente: id }), reglaDeClasificacion()])
+      .then(([h, regla]) => ({ h: h.get(id) ?? null, regla }))
+      .catch((e: unknown) => {
+        console.error('Ficha del cliente: no se pudo leer su histórico.', e)
+        return null
+      }),
   ])
   const delCliente = cotizaciones?.delCliente ?? null
   const recorridos = cotizaciones?.recorridos ?? null
@@ -112,6 +121,8 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
       />
 
       <div className="grid gap-4 lg:grid-cols-3">
+        <HistoricoDelCliente historico={historico} />
+
         <Tarjeta>
           <TarjetaCabecera titulo="Datos" />
           <TarjetaCuerpo className="space-y-0">
@@ -452,6 +463,58 @@ function EntregaDeLaUnidad({ entrega }: { entrega: EntregaDeUnidad | undefined }
         <span>Sin fecha prometida</span>
       )}
     </p>
+  )
+}
+
+/**
+ * El histórico del cliente (pedido 37): unidades en fabricación, entregadas y
+ * en total, garantías, cotizaciones, primer vínculo, última compra y su
+ * clasificación (pedido 38), con lo que significa según la regla vigente.
+ */
+function HistoricoDelCliente({ historico }: { historico: { h: HistorialDeCliente | null; regla: { umbral: number; meses: number } } | null }) {
+  if (!historico?.h) {
+    return (
+      <Tarjeta className="lg:col-span-3">
+        <TarjetaCabecera titulo="Histórico" />
+        <TarjetaCuerpo>
+          <p role="status" className="text-sm text-aviso">
+            No se pudo leer el histórico de este cliente. Recarga la página; si continúa, avisa al administrador.
+          </p>
+        </TarjetaCuerpo>
+      </Tarjeta>
+    )
+  }
+  const { h, regla } = historico
+  const def = CLASIFICACION_CLIENTE[h.clasificacion]
+  const cifras: { etiqueta: string; valor: string; dato: string }[] = [
+    { etiqueta: 'En fabricación', valor: String(h.en_fabricacion), dato: 'en-fabricacion' },
+    { etiqueta: 'Entregadas', valor: String(h.entregadas), dato: 'entregadas' },
+    { etiqueta: 'Unidades en total', valor: String(h.total), dato: 'total' },
+    { etiqueta: `En los últimos ${regla.meses} meses`, valor: String(h.recientes), dato: 'recientes' },
+    { etiqueta: 'Garantías', valor: String(h.garantias), dato: 'garantias' },
+    { etiqueta: 'Cotizaciones', valor: String(h.cotizaciones), dato: 'cotizaciones' },
+    { etiqueta: 'Primer vínculo', valor: h.primer_vinculo ? fecha(h.primer_vinculo) : '—', dato: 'primer-vinculo' },
+    { etiqueta: 'Última compra', valor: h.ultima_compra ? fecha(h.ultima_compra) : '—', dato: 'ultima-compra' },
+  ]
+  return (
+    <Tarjeta className="lg:col-span-3" data-historico-cliente={h.clasificacion}>
+      <TarjetaCabecera
+        titulo="Histórico"
+        ayuda="Unidades: las órdenes de trabajo del cliente que no están anuladas, en borrador ni son de garantía, por la fecha de la OT. El primer vínculo es su primera cotización u OT; la última compra, su OT más reciente. La clasificación la calcula el sistema; la regla la fijan Gerencia y Administración en Clientes."
+        acciones={<Insignia tono={def.tono}>{def.etiqueta}</Insignia>}
+      />
+      <TarjetaCuerpo className="space-y-4">
+        <p className="text-sm text-texto-suave">{significadoDe(h.clasificacion, regla.umbral, regla.meses)}</p>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+          {cifras.map((c) => (
+            <div key={c.dato} className="space-y-1" data-cifra={c.dato}>
+              <dt className="text-xs text-texto-suave">{c.etiqueta}</dt>
+              <dd className="tabular text-lg font-semibold text-texto">{c.valor}</dd>
+            </div>
+          ))}
+        </dl>
+      </TarjetaCuerpo>
+    </Tarjeta>
   )
 }
 

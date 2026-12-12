@@ -4,16 +4,24 @@ import { Plus } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Paginacion } from '@/components/estructura/paginacion'
+import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
+import { SeleccionDeFiltro } from '@/components/estructura/seleccion-de-filtro'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
+import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
+import { historialDeClientes, reglaDeClasificacion } from '@/lib/datos/clientes-historial'
 import { CLIENTES_POR_PAGINA, listarClientes } from '@/lib/datos/comercial'
 import { palabrasDeBusqueda } from '@/lib/dominio/busqueda'
+import { CLASIFICACIONES, CLASIFICACION_CLIENTE, esClasificacion } from '@/lib/dominio/clasificacion-cliente'
+import { fecha, hoyLima } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { AccionesCatalogo } from '@/app/(app)/catalogos/acciones-catalogo'
 import { paginaPedida } from '@/lib/dominio/paginas'
+
+import { ReglaDeClasificacion } from './regla-clasificacion'
 
 export const metadata = { title: 'Clientes' }
 
@@ -23,15 +31,39 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
 
   // Solo signos («%») no es una búsqueda: la lista sale entera y no dice «con «%»».
   const busqueda = typeof params.q === 'string' && palabrasDeBusqueda(params.q).length > 0 ? params.q : undefined
+  // La clasificación y el histórico de cada cliente (pedidos 37 y 38 de
+  // Administración), que calcula la base. Sin ellos la lista sigue y lo dice.
+  const clase = esClasificacion(params.clase) ? params.clase : null
+  const [historial, regla] = await Promise.all([
+    historialDeClientes().catch((e: unknown) => {
+      console.error('Clientes: no se pudo leer el histórico.', e)
+      return null
+    }),
+    reglaDeClasificacion().catch((e: unknown) => {
+      console.error('Clientes: no se pudo leer la regla de la clasificación.', e)
+      return null
+    }),
+  ])
   const { clientes, total, pagina, paginas } = await listarClientes({
     busqueda,
     pagina: paginaPedida(params.pagina),
     incluirInactivos: params.estado === 'inactivas',
+    ids: clase && historial ? [...historial.values()].filter((h) => h.clasificacion === clase).map((h) => h.cliente_id) : undefined,
   })
+  // Un enlace con la búsqueda y el estado puestos, y la clasificación elegida.
+  const conClase = (c: string | null) => {
+    const q = new URLSearchParams()
+    if (typeof params.q === 'string' && params.q) q.set('q', params.q)
+    if (params.estado === 'inactivas') q.set('estado', 'inactivas')
+    if (c) q.set('clase', c)
+    const s = q.toString()
+    return s ? `/clientes?${s}` : '/clientes'
+  }
   const incluirInactivos = params.estado === 'inactivas'
   // El otro listado, con el mismo término.
   const verOtros = new URLSearchParams({
     ...(typeof params.q === 'string' && params.q ? { q: params.q } : {}),
+    ...(clase ? { clase } : {}),
     ...(incluirInactivos ? {} : { estado: 'inactivas' }),
   }).toString()
 
@@ -41,7 +73,7 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
   // primer caso el siguiente paso es dar de alta, en el segundo es soltar la
   // búsqueda. El botón del estado vacío es el que da ese paso.
   let accionSinDatos: ReactNode = null
-  if (busqueda) {
+  if (busqueda || clase) {
     accionSinDatos = (
       <EnlaceBoton href="/clientes" variante="contorno">
         Ver todos los clientes
@@ -60,9 +92,12 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
     <>
       <EncabezadoPagina
         titulo="Clientes"
-        descripcion={busqueda
-          ? total === 0 ? `Ningún cliente con «${busqueda}»` : `${total === 1 ? '1 cliente' : `${total} clientes`} con «${busqueda}»`
-          : total === 1 ? '1 cliente registrado' : `${total} clientes registrados`}
+        descripcion={[
+          busqueda
+            ? total === 0 ? `Ningún cliente con «${busqueda}»` : `${total === 1 ? '1 cliente' : `${total} clientes`} con «${busqueda}»`
+            : clase ? `${total === 1 ? '1 cliente' : `${total} clientes`}` : total === 1 ? '1 cliente registrado' : `${total} clientes registrados`,
+          clase ? `${CLASIFICACION_CLIENTE[clase].plural.toLowerCase()}` : null,
+        ].filter(Boolean).join(' · ')}
         acciones={
           <div className="flex flex-wrap items-center gap-3">
             {crea && (
@@ -87,11 +122,28 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
 
       {/* 20 px entre los bloques (la escala de la skill diseno), sin márgenes sueltos. */}
       <div className="space-y-5">
-        <BuscadorSimple
-          ruta="/clientes"
-          etiqueta="Buscar clientes"
-          marcador="Razón social, nombre comercial o RUC"
-        />
+        <div className="grid gap-3 sm:grid-cols-2 lg:max-w-3xl" data-filtros-clientes>
+          <BuscadorSimple
+            ruta="/clientes"
+            etiqueta="Buscar clientes"
+            marcador="Razón social, nombre comercial o RUC"
+          />
+          {historial && (
+            <SeleccionDeFiltro
+              etiqueta="Clasificación"
+              opciones={[
+                { etiqueta: 'Todas', href: conClase(null), activa: !clase },
+                ...CLASIFICACIONES.map((c) => ({ etiqueta: CLASIFICACION_CLIENTE[c].plural, href: conClase(c), activa: clase === c })),
+              ]}
+            />
+          )}
+        </div>
+        {!historial && (
+          <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-historial-sin-leer>
+            No se pudo leer el histórico de los clientes: la lista sale sin su clasificación ni su última compra. Vuelve a cargar la
+            pantalla en un momento.
+          </p>
+        )}
 
         <Tarjeta className="overflow-hidden">
           <Tabla>
@@ -103,6 +155,8 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                     ubicación se esconden aquí y bajan a la celda del nombre en letra
                     chica, que es donde el dedo ya está mirando. */}
                 <TH className="hidden sm:table-cell">Contacto</TH>
+                {/* La clasificación y la última compra desde 768 px; antes, bajo el nombre. */}
+                <TH className="hidden md:table-cell">Clasificación</TH>
                 {/* Entre 640 y 1279 px no caben siete columnas (a 1024 la tabla se salía
                     98 px): ubicación, unidades y órdenes bajan a la celda del nombre. */}
                 <TH className="hidden xl:table-cell">Ubicación</TH>
@@ -114,12 +168,14 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
             <tbody>
               {clientes.length === 0 ? (
                 <SinDatos
-                  colSpan={puede(perfil, 'clientes.editar') ? 7 : 6}
-                  titulo={busqueda ? 'Ningún cliente coincide' : 'Aún no hay clientes'}
+                  colSpan={puede(perfil, 'clientes.editar') ? 8 : 7}
+                  titulo={busqueda || clase ? 'Ningún cliente coincide' : 'Aún no hay clientes'}
                   descripcion={
                     busqueda
-                      ? 'Prueba con menos palabras, con el RUC o con el nombre comercial.'
-                      : 'Registra el primer cliente para poder abrir órdenes de trabajo.'
+                      ? `Prueba con menos palabras, con el RUC o con el nombre comercial${clase ? ', o elige otra clasificación' : ''}.`
+                      : clase
+                        ? `Ningún cliente${incluirInactivos ? '' : ' activo'} es ${CLASIFICACION_CLIENTE[clase].etiqueta.toLowerCase()} ahora. Elige otra clasificación arriba.`
+                        : 'Registra el primer cliente para poder abrir órdenes de trabajo.'
                   }
                   accion={accionSinDatos}
                 />
@@ -128,6 +184,9 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                   const unidades = (c.unidades as unknown as { count: number }[])?.[0]?.count ?? 0
                   const ordenes = (c.ordenes_trabajo as unknown as { count: number }[])?.[0]?.count ?? 0
                   const ubicacion = [c.distrito, c.provincia].filter(Boolean).join(', ')
+                  const h = historial?.get(c.id)
+                  const def = h ? CLASIFICACION_CLIENTE[h.clasificacion] : null
+                  const ultima = h?.ultima_compra ? `Última compra ${fecha(h.ultima_compra)}` : h ? 'Sin compras todavía' : null
                   // Lo que en el teléfono se pierde al esconder las columnas vuelve
                   // aquí en una sola línea; sin esto el listado móvil no diría ni el
                   // teléfono del cliente ni de dónde es.
@@ -153,6 +212,12 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                         </Link>
                         {c.nombre_comercial && (
                           <p className="text-xs text-texto-suave">{c.nombre_comercial}</p>
+                        )}
+                        {def && (
+                          <p className="mt-1 flex flex-wrap items-center gap-2 md:hidden">
+                            <Insignia tono={def.tono}>{def.etiqueta}</Insignia>
+                            {ultima && <span className="text-xs text-texto-suave">{ultima}</span>}
+                          </p>
                         )}
                         {enElTelefono && (
                           <p className="text-xs text-texto-suave sm:hidden">{enElTelefono}</p>
@@ -184,6 +249,10 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                           </p>
                         )}
                       </TD>
+                      <TD className="hidden md:table-cell" data-clasificacion={h?.clasificacion ?? ''}>
+                        {def ? <Insignia tono={def.tono}>{def.etiqueta}</Insignia> : <span className="text-texto-suave">—</span>}
+                        {ultima && <p className="mt-1 text-xs whitespace-nowrap text-texto-suave">{ultima}</p>}
+                      </TD>
                       <TD className="hidden text-texto-suave xl:table-cell">{ubicacion || '—'}</TD>
                       <TD className="tabular hidden text-right xl:table-cell">{unidades}</TD>
                       <TD className="tabular hidden text-right xl:table-cell">{ordenes}</TD>
@@ -209,6 +278,25 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
         porPagina={CLIENTES_POR_PAGINA}
         params={params}
       />
+
+      {/* Lo que se consulta, al final: el reporte y la regla. 20 px entre bloques. */}
+      <div className="mt-5 space-y-5">
+        <ReportePorPeriodo
+          ruta="/clientes/reporte"
+          hoy={hoyLima()}
+          filtros={{
+            ...(busqueda ? { q: busqueda } : {}),
+            ...(clase ? { clase } : {}),
+            ...(incluirInactivos ? { estado: 'inactivas' } : {}),
+          }}
+          detalle={[
+            clase ? `solo los ${CLASIFICACION_CLIENTE[clase].plural.toLowerCase()}` : null,
+            busqueda ? `búsqueda «${busqueda}»` : null,
+          ].filter(Boolean).join(' · ') || null}
+          que="el histórico de cada cliente —unidades en fabricación, entregadas y compradas en el periodo, primer vínculo, última compra y clasificación—"
+        />
+        {regla && <ReglaDeClasificacion umbral={regla.umbral} meses={regla.meses} puedeCambiar={puede(perfil, 'clientes.clasificacion')} />}
+      </div>
     </>
   )
 }

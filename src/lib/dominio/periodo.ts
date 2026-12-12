@@ -141,3 +141,11 @@ export function filtroDeFecha(valor: unknown): { anio: string; mes: string; dia:
     incluye: (fecha) => !limpio || Boolean(fecha && fecha.startsWith(limpio)),
   }
 }
+
+/**
+ * El periodo con que se filtra una lista (`FiltroDePeriodo`: `?periodo=&dia=`),
+ * ya entendido: su rango, o `null` si no filtra.
+ */
+export function periodoDeLaUrl(periodo: unknown, dia: unknown, hoy: string): RangoDelPeriodo | null {
+  return esPeriodo(periodo) ? rangoDelPeriodo(periodo, leerDia(dia) ?? hoy, hoy) : null
+}

@@ -355,3 +355,29 @@ export async function crearContactoRapido(
 
   return { ok: true, mensaje: 'Contacto registrado.', datos: data }
 }
+
+const esquemaRegla = z.object({
+  umbral: z.coerce.number({ error: 'Escribe cuántas unidades.' }).int('Escribe un número entero de unidades.').min(2, 'Un cliente frecuente compra al menos 2 unidades.').max(50, 'Hasta 50 unidades.'),
+  meses: z.coerce.number({ error: 'Escribe cuántos meses.' }).int('Escribe un número entero de meses.').min(1, 'El periodo es de al menos 1 mes.').max(60, 'Hasta 60 meses.'),
+})
+
+/**
+ * Cuántas unidades en cuántos meses hacen a un cliente frecuente (pedido 38,
+ * decisión D5): lo cambian Gerencia y Administración (`clientes.clasificacion`).
+ * La función exige el mismo permiso y sella quién lo cambió.
+ */
+export async function guardarReglaClasificacion(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'clientes.clasificacion')) {
+    return { ok: false, error: 'Solo Gerencia y Administración cambian la regla de la clasificación.' }
+  }
+  const analisis = esquemaRegla.safeParse(Object.fromEntries(datos))
+  if (!analisis.success) {
+    return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa los dos números de la regla.' }
+  }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('guardar_regla_clasificacion_clientes', { p_umbral: analisis.data.umbral, p_meses: analisis.data.meses })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  revalidatePath('/clientes', 'layout')
+  return { ok: true }
+}

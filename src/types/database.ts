@@ -1864,6 +1864,44 @@ export type Database = {
           }
         ]
       }
+      clientes_regla_clasificacion: {
+        Row: {
+          id: string
+          unica: boolean
+          umbral_frecuente: number
+          meses: number
+          actualizado_por: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          unica?: boolean
+          umbral_frecuente?: number
+          meses?: number
+          actualizado_por?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          unica?: boolean
+          umbral_frecuente?: number
+          meses?: number
+          actualizado_por?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clientes_regla_clasificacion_actualizado_por_fkey"
+            columns: ["actualizado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       cobros_factura_venta: {
         Row: {
           id: string
@@ -17532,6 +17570,26 @@ export type Database = {
           cliente: string | null
         }[]
       }
+      clientes_historial: {
+        Args: {
+          p_desde?: string | null
+          p_hasta?: string | null
+          p_cliente?: string | null
+        }
+        Returns: {
+          cliente_id: string | null
+          unidades_en_fabricacion: number | null
+          unidades_entregadas: number | null
+          unidades_total: number | null
+          unidades_en_el_periodo: number | null
+          unidades_recientes: number | null
+          garantias: number | null
+          cotizaciones: number | null
+          primer_vinculo: string | null
+          ultima_compra: string | null
+          clasificacion: string | null
+        }[]
+      }
       codigo_de_costeo_de_la_ot: {
         Args: {
           p_tipo_trabajo: string | null
@@ -20475,6 +20533,13 @@ export type Database = {
           p_observacion: string | null
         }
         Returns: string
+      }
+      guardar_regla_clasificacion_clientes: {
+        Args: {
+          p_umbral: number | null
+          p_meses: number | null
+        }
+        Returns: null
       }
       guardar_subcontratista: {
         Args: {
@@ -26145,6 +26210,19 @@ export type Database = {
           chasis: string | null
           en_planta: boolean | null
           garantia_numero: string | null
+        }[]
+      }
+      vehiculos_de_quien: {
+        Args: {
+          p_ids: string[] | null
+        }
+        Returns: {
+          registro_id: string | null
+          cliente: string | null
+          tipo_documento: string | null
+          documento: string | null
+          orden_numero: string | null
+          tipo_vehiculo: string | null
         }[]
       }
       vehiculos_estado_de_salida: {

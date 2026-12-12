@@ -11,7 +11,8 @@ export type Unidad = Tablas<'unidades'>
 
 export const CLIENTES_POR_PAGINA = 25
 
-export async function listarClientes(filtros: { busqueda?: string; pagina?: number; incluirInactivos?: boolean } = {}) {
+/** `ids`: solo esos clientes (los de una clasificación, que calcula la base y no es una columna). */
+export async function listarClientes(filtros: { busqueda?: string; pagina?: number; incluirInactivos?: boolean; ids?: string[] } = {}) {
   const supabase = await createClient()
   const pagina = Math.max(1, filtros.pagina ?? 1)
   const desde = (pagina - 1) * CLIENTES_POR_PAGINA
@@ -25,6 +26,7 @@ export async function listarClientes(filtros: { busqueda?: string; pagina?: numb
     .order('id')
 
   if (!filtros.incluirInactivos) consulta = consulta.eq('activo', true)
+  if (filtros.ids) consulta = filtros.ids.length > 0 ? consulta.in('id', filtros.ids) : consulta.is('id', null)
 
   for (const filtro of filtrosDeBusqueda(['razon_social', 'nombre_comercial', 'numero_documento'], filtros.busqueda)) consulta = consulta.or(filtro)
 
@@ -42,6 +44,25 @@ export async function listarClientes(filtros: { busqueda?: string; pagina?: numb
     pagina,
     paginas: Math.max(1, Math.ceil((count ?? 0) / CLIENTES_POR_PAGINA)),
   }
+}
+
+/** Hasta cuántos clientes lee el reporte del histórico: la cartera entera cabe con holgura. */
+export const TOPE_REPORTE_CLIENTES = 5000
+
+/** Los clientes del reporte del histórico (pedido 37): todos los que calzan, sin paginar. */
+export async function clientesParaReporte(filtros: { busqueda?: string; incluirInactivos?: boolean } = {}) {
+  const supabase = await createClient()
+  let consulta = supabase
+    .from('clientes')
+    .select('id, tipo_documento, numero_documento, razon_social, nombre_comercial, activo')
+    .order('razon_social')
+    .order('id')
+    .limit(TOPE_REPORTE_CLIENTES)
+  if (!filtros.incluirInactivos) consulta = consulta.eq('activo', true)
+  for (const filtro of filtrosDeBusqueda(['razon_social', 'nombre_comercial', 'numero_documento'], filtros.busqueda)) consulta = consulta.or(filtro)
+  const { data, error } = await consulta
+  if (error) throw new Error(`No se pudieron leer los clientes: ${error.message}`)
+  return data ?? []
 }
 
 export async function obtenerCliente(id: string) {
