@@ -738,7 +738,8 @@ documentación de unidad» y el reporte de PRODUCE: actividad (fabricación,
 montaje o modificación), fecha, producto, tipo, categoría, marca, modelo,
 carrocería, color, medidas, pesos (la carga útil la calcula la base), VIN de 17
 caracteres exactos (sin I, O ni Q; vacío mientras no se asigna), ejes, ruedas,
-llantas, fórmula rodante, el chasis de origen y si requiere modificación. Y sus
+llantas, fórmula rodante, el vehículo de origen (tipo, categoría, marca, modelo,
+ejes, ruedas y años, para la tabla II de PRODUCE) y si requiere modificación. Y sus
 **documentos** (`unidad_documentos`, bucket privado `documentos-unidad`): DUA,
 factura del chasis, certificados, tarjeta de propiedad, factura de Metal Work y
 otros. Un documento no se borra ni se cambia: se retira con su motivo y queda
@@ -752,6 +753,7 @@ como evidencia.
 | Subir el DUA, la factura del chasis, los certificados y otros | Tramitador | La misma función, con `tramites.gestionar`. |
 | Retirar un documento, con motivo | Quien puede subir esa clase | `retirar_documento_unidad`; el disparador `fn_unidad_documento_guardia` rechaza todo `delete` y todo cambio que no sea el retiro. |
 | Consultar las hojas, sus documentos y el reporte PRODUCE, y bajarlos en Excel o PDF | `tramites.gestionar`, `tramites.ver` o `tramites.aprobar_anulacion` (Tramitador, Gerencia, Administración) y `contabilidad.facturar` (Contabilidad) | `ve_documentacion_de_unidades()` en las políticas de lectura de las dos tablas y del bucket, y en `documentacion_de_unidades` y `documentos_de_la_unidad`. Ventas y los demás puestos no entran (`/sin-permiso`). |
+| Ver si la unidad ya tiene la factura de Metal Work registrada en Facturación (su número) | Quien ve la documentación | `documentacion_de_unidades` (`security definer`) da solo el número de la factura vigente de la unidad (por su OT y su parte, `facturas_venta_unidades`): el Tramitador, Gerencia y Administración leen ese número sin leer `facturas_venta` ni su PDF. Cuenta como presente en lo que falta. |
 | Elegir la unidad que no tiene hoja | Tramitador y Contabilidad | `documentacion_unidades_para_elegir` (`security definer`): el Tramitador no lee `unidades` (no tiene `clientes.ver`). |
 
 Pantallas: `/tramites/documentacion` (la lista, con lo que falta de cada unidad y

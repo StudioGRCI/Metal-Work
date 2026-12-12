@@ -7,7 +7,6 @@ import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte } from '@/lib/documentos/reporte-tabla'
 import { ACTIVIDAD, CLASE_DOCUMENTO, documentosQueFaltan, esActividad, esClaseDocumento, PERMISOS_DOCUMENTACION } from '@/lib/dominio/documentacion-unidad'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
-import { tipoDeVehiculo } from '@/lib/dominio/unidades'
 import { fecha, fechaHora, hoyLima, numero, puesto } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
 
@@ -44,7 +43,7 @@ export async function GET(request: NextRequest) {
     actividad: esActividad(h.actividad) ? ACTIVIDAD[h.actividad].etiqueta : '—',
     cliente: h.cliente ?? 'Sin cliente',
     documento: h.documento ? `${h.tipo_documento ?? ''} ${h.documento}`.trim() : '—',
-    tipo: [h.tipo_vehiculo ?? h.tipo_origen ?? tipoDeVehiculo(h.tipo_vehiculo_unidad)?.toLocaleUpperCase('es-PE'), h.categoria].filter(Boolean).join(' · ') || '—',
+    tipo: [h.tipo_vehiculo, h.categoria].filter(Boolean).join(' · ') || '—',
     placa: h.placa ?? 'Sin placa',
     codigo: h.codigo_interno ?? '',
     vin: h.vin ?? 'Sin asignar',

@@ -365,7 +365,9 @@ begin
      and (p_datos ->> 'anio_modificacion')::numeric < (p_datos ->> 'anio_fabricacion')::numeric then
     raise exception 'El año de modificación no puede ser anterior al de fabricación.' using errcode = 'check_violation';
   end if;
-  if coalesce((p_datos ->> 'peso_bruto_kg')::numeric, 0) > 0 and coalesce((p_datos ->> 'peso_neto_kg')::numeric, 0) > (p_datos ->> 'peso_bruto_kg')::numeric then
+  -- Vacíos llegan como '': sin nullif, la hoja sin pesos no se guardaba (segunda auditoría).
+  if coalesce(nullif(p_datos ->> 'peso_bruto_kg', '')::numeric, 0) > 0
+     and coalesce(nullif(p_datos ->> 'peso_neto_kg', '')::numeric, 0) > nullif(p_datos ->> 'peso_bruto_kg', '')::numeric then
     raise exception 'El peso neto no puede pasar al peso bruto: la carga útil es la diferencia.' using errcode = 'check_violation';
   end if;
 
@@ -565,7 +567,8 @@ begin
            (select string_agg(distinct f.numero, ', ' order by f.numero)
               from public.ordenes_trabajo o
               join public.facturas_venta f on f.cotizacion_pdf_id = o.cotizacion_pdf_id and f.anulada_en is null
-              join public.facturas_venta_unidades p on p.factura_id = f.id and p.numero_de_unidad = o.numero_de_unidad
+              -- La OT de antes de la 20261126760000 no tiene número de unidad: es la 1.
+              join public.facturas_venta_unidades p on p.factura_id = f.id and p.numero_de_unidad = coalesce(o.numero_de_unidad, 1)
              where o.unidad_id = u.id and o.estado <> 'ANULADA'),
            d.creado_en, d.actualizado_en,
            (select coalesce(nullif(btrim(concat_ws(' ', us.nombres, us.apellidos)), ''), 'Otra cuenta') from public.usuarios us where us.id = d.actualizado_por)

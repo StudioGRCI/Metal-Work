@@ -113,6 +113,11 @@ begin
     'la categoría de origen va como en la tarjeta', 'La categoría de origen');
   perform test.debe_fallar(format($q$select public.guardar_documentacion_unidad(%L, pg_temp.hoja('{"ejes_origen":"2.5"}'))$q$, pg_temp.id('unidad_a')),
     'los ejes de origen van enteros', 'Los ejes de origen van de 1 a 12');
+  -- Sin pesos (llegan vacíos, '') la hoja entra: la primera versión los convertía a número y caía.
+  perform public.guardar_documentacion_unidad(pg_temp.id('unidad_a'), pg_temp.hoja('{"peso_bruto_kg":"","peso_neto_kg":""}'));
+  perform test.afirmar((select peso_bruto_kg is null and peso_neto_kg is null from public.unidad_documentacion where unidad_id = pg_temp.id('unidad_a')),
+    'la hoja sin pesos se guarda con los pesos vacíos');
+  perform public.guardar_documentacion_unidad(pg_temp.id('unidad_a'), pg_temp.hoja('{"peso_neto_kg":""}'));
 
   v_id := public.guardar_documentacion_unidad(pg_temp.id('unidad_a'), pg_temp.hoja('{"vin":"9a8b-c123 4567 89012"}'));
   select * into d from public.unidad_documentacion where id = v_id;

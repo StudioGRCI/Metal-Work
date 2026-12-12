@@ -24,7 +24,6 @@ import {
   type Actividad,
   type ClaseDocumento,
 } from '@/lib/dominio/documentacion-unidad'
-import { tipoDeVehiculo } from '@/lib/dominio/unidades'
 import { refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { cn } from '@/lib/utils'
@@ -174,6 +173,13 @@ function CampoDeLaHoja({
     </Campo>
   )
 }
+
+/**
+ * Los tipos de Unidades que son de un chasis y se proponen como tipo de origen,
+ * con su código tal cual (sin tilde). VOLQUETE o FURGON dicen cómo queda la
+ * unidad terminada, no lo que trajo el cliente: ahí el campo va vacío.
+ */
+const TIPOS_DE_CHASIS: readonly string[] = ['CAMION', 'TRACTO', 'SEMIRREMOLQUE', 'REMOLQUE']
 
 const GRUPO = 'space-y-3 rounded-[var(--radius-base)] border border-borde p-3'
 const TITULO_GRUPO = 'text-xs font-semibold uppercase tracking-wide text-texto-suave'
@@ -326,7 +332,7 @@ function CamposDeLaHoja({ hoja: h, hoy, error, campoMalo }: { hoja: HojaDeUnidad
             <CampoDeLaHoja
               nombre="tipo_origen"
               etiqueta="Tipo de origen"
-              valor={deLaUnidad(h.tipo_origen, tipoDeVehiculo(h.tipo_vehiculo_unidad)?.toUpperCase() ?? null)}
+              valor={deLaUnidad(h.tipo_origen, TIPOS_DE_CHASIS.includes(h.tipo_vehiculo_unidad ?? '') ? h.tipo_vehiculo_unidad : null)}
               error={errorDe('tipo_origen')}
               maxLength={60}
               placeholder="CAMION"
@@ -334,6 +340,8 @@ function CamposDeLaHoja({ hoja: h, hoy, error, campoMalo }: { hoja: HojaDeUnidad
             <CampoDeLaHoja nombre="categoria_origen" etiqueta="Categoría de origen" valor={h.categoria_origen} error={errorDe('categoria_origen')} maxLength={3} placeholder="N3" ayuda="Como en su tarjeta: N3, O4…" />
             <CampoDeLaHoja nombre="marca_origen" etiqueta="Marca de origen" valor={deLaUnidad(h.marca_origen, h.unidad_marca)} error={errorDe('marca_origen')} maxLength={60} placeholder="INTERNATIONAL" />
             <CampoDeLaHoja nombre="modelo_origen" etiqueta="Modelo de origen" valor={deLaUnidad(h.modelo_origen, h.unidad_modelo)} error={errorDe('modelo_origen')} maxLength={60} placeholder="7600" />
+            <CampoDeLaHoja nombre="ejes_origen" etiqueta="N.° de ejes de origen" type="number" inputMode="numeric" min={1} max={12} valor={h.ejes_origen} error={errorDe('ejes_origen')} />
+            <CampoDeLaHoja nombre="ruedas_origen" etiqueta="N.° de ruedas de origen" type="number" inputMode="numeric" min={2} max={60} valor={h.ruedas_origen} error={errorDe('ruedas_origen')} />
             <CampoDeLaHoja
               nombre="anio_fabricacion"
               etiqueta="Año de fabricación"
@@ -354,8 +362,6 @@ function CamposDeLaHoja({ hoja: h, hoy, error, campoMalo }: { hoja: HojaDeUnidad
               valor={h.anio_modificacion ?? (nueva ? Number(hoy.slice(0, 4)) : null)}
               error={errorDe('anio_modificacion')}
             />
-            <CampoDeLaHoja nombre="ejes_origen" etiqueta="N.° de ejes de origen" type="number" inputMode="numeric" min={1} max={12} valor={h.ejes_origen} error={errorDe('ejes_origen')} />
-            <CampoDeLaHoja nombre="ruedas_origen" etiqueta="N.° de ruedas de origen" type="number" inputMode="numeric" min={2} max={60} valor={h.ruedas_origen} error={errorDe('ruedas_origen')} />
           </div>
         </section>
       )}

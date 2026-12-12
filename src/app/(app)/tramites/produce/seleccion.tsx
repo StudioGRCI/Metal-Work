@@ -210,7 +210,7 @@ function TablaDelTrimestre({
             </TH>
             <TH>Unidad</TH>
             <TH className="hidden md:table-cell">Cliente</TH>
-            <TH className="hidden sm:table-cell">Tipo y categoría</TH>
+            <TH className="hidden sm:table-cell">{conActividad ? 'Tipo y categoría de origen' : 'Tipo y categoría'}</TH>
             <TH className="hidden lg:table-cell">VIN</TH>
           </tr>
         </TablaCabecera>
@@ -244,7 +244,10 @@ function TablaDelTrimestre({
                   </div>
                   <p className="tabular mt-0.5 text-xs text-texto-suave">{u.fecha}</p>
                   <p className="mt-0.5 text-xs text-texto md:hidden">{u.cliente}</p>
-                  <p className="mt-0.5 text-xs text-texto-suave sm:hidden">{[u.tipo, u.categoria].filter(Boolean).join(' · ')}</p>
+                  <p className="mt-0.5 text-xs text-texto-suave sm:hidden">
+                    {conActividad ? 'Origen: ' : ''}
+                    {[u.tipo, u.categoria].filter(Boolean).join(' · ') || '—'}
+                  </p>
                   <p className="tabular mt-0.5 font-mono text-xs text-texto-suave lg:hidden">{u.vin ? `VIN ${u.vin}` : 'Sin VIN'}</p>
                   {u.falta.length > 0 && (
                     <p className="mt-1 text-xs text-aviso" data-falta-produce>

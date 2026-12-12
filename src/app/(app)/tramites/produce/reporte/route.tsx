@@ -6,7 +6,7 @@ import { hojasDelTrimestre, listarHojas, type HojaDeUnidad } from '@/lib/datos/d
 import { generarLibroExcel, type ReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReportes, type ReportePdf } from '@/lib/documentos/reporte-tabla'
-import { ACTIVIDAD, esActividad, PERMISOS_DOCUMENTACION, trimestreDeLaUrl } from '@/lib/dominio/documentacion-unidad'
+import { ACTIVIDAD, PERMISOS_DOCUMENTACION, trimestreDeLaUrl } from '@/lib/dominio/documentacion-unidad'
 import { fechaHora, hoyLima, puesto } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
 
@@ -44,12 +44,11 @@ const filaFabricacion = (h: HojaDeUnidad, i: number) => [
 /**
  * Las columnas de «II. Información de los vehículos modificados»: el vehículo
  * antes (de origen: tipo, categoría, marca, modelo, ejes, ruedas, VIN y años) y
- * después del montaje (carrocería, marca, modelo y su fecha). «Trabajo» dice si
- * fue montaje o modificación.
+ * después del montaje (carrocería, marca, modelo y su fecha), en el orden del
+ * formato para pegarlo en su plantilla.
  */
 const MODIFICADOS = [
   { titulo: 'N.°', ancho: 6, pdf: { ancho: 22 } },
-  { titulo: 'Trabajo', ancho: 14, pdf: { ancho: 58 } },
   { titulo: 'Tipo de vehículo (origen)', ancho: 18, pdf: { peso: 1 } },
   { titulo: 'Categoría (origen)', ancho: 10, pdf: { ancho: 44 } },
   { titulo: 'Marca de origen', ancho: 16, pdf: { peso: 0.9 } },
@@ -67,7 +66,6 @@ const MODIFICADOS = [
 
 const filaModificados = (h: HojaDeUnidad, i: number) => [
   String(i + 1),
-  esActividad(h.actividad) ? ACTIVIDAD[h.actividad].etiqueta.toLocaleUpperCase('es-PE') : '',
   t(h.tipo_origen),
   t(h.categoria_origen),
   t(h.marca_origen),
