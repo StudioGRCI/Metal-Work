@@ -81,12 +81,14 @@ export async function GET(request: NextRequest) {
     'Por la fecha de ingreso',
     // Con «En planta» el archivo no es todo lo que está adentro: solo lo que entró en el periodo.
     vista === 'en_planta'
-      ? `solo los que siguen en planta y entraron en el periodo (${rango.etiqueta.toLowerCase()}); para todos, elige un periodo más largo`
+      ? `solo los que siguen en planta y entraron en el periodo (${rango.etiqueta.toLowerCase()})`
       : 'los que siguen en planta y los que ya salieron',
     ...(filtros.motivo ? [`motivo ${MOTIVO_VEHICULO[filtros.motivo]?.etiqueta.toLowerCase() ?? filtros.motivo}`] : []),
     ...(filtros.salida ? [SALIDAS_VEHICULO.find((s) => s.valor === filtros.salida)?.etiqueta.toLowerCase() ?? ''] : []),
     ...(filtros.q ? [`búsqueda «${filtros.q}»`] : []),
-    ...(leidos.length >= TOPE ? [`solo los ${TOPE} ingresos más recientes del periodo: elige uno más corto para verlos todos`] : []),
+    ...(leidos.length >= TOPE
+      ? [`solo los ${TOPE} ingresos ${vista === 'en_planta' ? 'más antiguos' : 'más recientes'} del periodo: elige uno más corto para verlos todos`]
+      : []),
   ]
   const porMotivo = Object.entries(MOTIVO_VEHICULO)
     .map(([valor, m]) => [m.etiqueta, registros.filter((r) => r.motivo === valor).length] as const)

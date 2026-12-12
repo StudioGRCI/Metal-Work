@@ -194,6 +194,8 @@ begin
          nullif(least(coalesce(co.primera, 'infinity'::date), coalesce(ct.primera, 'infinity'::date)), 'infinity'::date),
          co.ultima,
          case
+           -- Sin ver OT no hay con qué clasificar: «sin movimiento» afirmaría algo falso.
+           when not (public.es_admin() or public.tiene_permiso('ordenes.ver') or public.tiene_permiso('cotizaciones.ver_pdf_comercial')) then null
            when coalesce(co.recientes, 0) >= v_umbral then 'FRECUENTE'
            when coalesce(co.total, 0) > 0 then 'OCASIONAL'
            when coalesce(ct.n, 0) > 0 then 'POTENCIAL'
@@ -207,7 +209,7 @@ begin
 end;
 $$;
 comment on function public.clientes_historial(date, date, uuid[]) is
-  'Por cliente (o solo los de p_clientes): unidades (OT) en fabricación, entregadas y en total (OT que no están anuladas, en borrador ni son de garantía), las del periodo, las de los últimos meses de la regla, garantías, cotizaciones que quien pregunta puede ver, primer vínculo, última compra y su clasificación. Sin montos. Con clientes.ver.';
+  'Por cliente (o solo los de p_clientes): unidades (OT) en fabricación, entregadas y en total (OT que no están anuladas, en borrador ni son de garantía), las del periodo, las de los últimos meses de la regla, garantías, cotizaciones que quien pregunta puede ver, primer vínculo, última compra y su clasificación. Sin montos. Con clientes.ver; las OT cuentan solo con ordenes.ver o cotizaciones.ver_pdf_comercial, y sin ellos la clasificación sale vacía.';
 revoke all on function public.clientes_historial(date, date, uuid[]) from public, anon;
 grant execute on function public.clientes_historial(date, date, uuid[]) to authenticated;
 
@@ -246,6 +248,6 @@ begin
 end;
 $$;
 comment on function public.vehiculos_de_quien(uuid[]) is
-  'El cliente (razón social y RUC o DNI), la OT y el tipo de vehículo de cada ingreso que pide quien ve el registro de vehículos. Para buscarlos y para su reporte (pedido 35 de Administración).';
+  'El cliente (razón social y RUC o DNI), la OT y el tipo de vehículo de cada ingreso que pide quien ve el registro de vehículos. Para buscarlos y para su reporte (pedido 35 de Administración). El número de la OT, solo a quien ve OT o registra el ingreso; a los demás, vacío.';
 revoke all on function public.vehiculos_de_quien(uuid[]) from public, anon;
 grant execute on function public.vehiculos_de_quien(uuid[]) to authenticated;

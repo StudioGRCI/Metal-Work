@@ -48,7 +48,8 @@ export async function historialDeClientes(
     : await todasLasFilas(() => supabase.rpc('clientes_historial', argumentos), ['cliente_id'])
   if (error) throw new Error(`No se pudo leer el histórico de los clientes: ${error.message}`)
   for (const f of data ?? []) {
-    if (!f.cliente_id) continue
+    // Sin clasificación, el puesto no ve las OT: no hay histórico que mostrar (las pantallas ya no lo piden).
+    if (!f.cliente_id || !esClasificacion(f.clasificacion)) continue
     mapa.set(f.cliente_id, {
       cliente_id: f.cliente_id,
       en_fabricacion: f.unidades_en_fabricacion ?? 0,
@@ -60,7 +61,7 @@ export async function historialDeClientes(
       cotizaciones: f.cotizaciones ?? 0,
       primer_vinculo: f.primer_vinculo,
       ultima_compra: f.ultima_compra,
-      clasificacion: esClasificacion(f.clasificacion) ? f.clasificacion : 'SIN_MOVIMIENTO',
+      clasificacion: f.clasificacion,
     })
   }
   return mapa

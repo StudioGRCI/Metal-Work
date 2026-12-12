@@ -118,7 +118,7 @@ export type DeQuienEsElVehiculo = {
 /**
  * El cliente de cada ingreso, que Requerimientos —quien registra— no lee en la
  * tabla de clientes: lo da `vehiculos_de_quien` solo para los ingresos que ya
- * ve (migración 20261216100000). Se pide en tandas de mil, las que la función acepta de una vez.
+ * ve (migración 20261216100000). Se pide en tandas de mil: la función da una fila por ingreso y Supabase corta cada respuesta en mil.
  */
 export async function deQuienSonLosVehiculos(ids: string[]): Promise<Map<string, DeQuienEsElVehiculo>> {
   const mapa = new Map<string, DeQuienEsElVehiculo>()

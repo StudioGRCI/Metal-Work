@@ -103,7 +103,6 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
     filtros.motivo ? `motivo ${MOTIVO_VEHICULO[filtros.motivo]?.etiqueta.toLowerCase() ?? filtros.motivo}` : null,
     filtros.salida ? SALIDAS_VEHICULO.find((s) => s.valor === filtros.salida)?.etiqueta.toLowerCase() : null,
     filtros.q ? `búsqueda «${filtros.q}»` : null,
-    vista === 'en_planta' ? 'solo los que siguen en planta' : null,
   ].filter(Boolean).join(' · ')
 
   return (

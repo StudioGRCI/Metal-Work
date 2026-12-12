@@ -133,7 +133,7 @@ select test.afirmar(
   (select count(*) = 0 from public.cotizaciones_pdf where cliente_id = current_setting('prueba.pot')::uuid),
   'Supervisión general no lee las cotizaciones del potencial en la tabla');
 select test.afirmar(
-  (select row(cotizaciones, primer_vinculo, clasificacion) is not distinct from row(0, null::date, 'SIN_MOVIMIENTO')
+  (select row(cotizaciones, primer_vinculo, clasificacion) is not distinct from row(0, null::date, null::text)
      from public.clientes_historial() where cliente_id = current_setting('prueba.pot')::uuid),
   'y el histórico tampoco se las cuenta: ni cuántas, ni desde cuándo, ni que es potencial');
 select test.afirmar(
@@ -141,9 +141,9 @@ select test.afirmar(
   'Supervisión general no lee las OT del frecuente en la tabla');
 select test.afirmar(
   (select row(unidades_en_fabricacion, unidades_entregadas, unidades_total, cotizaciones, ultima_compra, clasificacion)
-     is not distinct from row(0, 0, 0, 0, null::date, 'SIN_MOVIMIENTO')
+     is not distinct from row(0, 0, 0, 0, null::date, null::text)
      from public.clientes_historial() where cliente_id = current_setting('prueba.frec')::uuid),
-  'y el histórico tampoco le cuenta sus OT: ni cuántas, ni en qué van, ni la última compra (decisión de la 20261126452000)');
+  'y el histórico tampoco le cuenta sus OT: ni cuántas, ni en qué van, ni la última compra (decisión de la 20261126452000); sin ellas no se clasifica: vacío, no «sin movimiento»');
 select test.afirmar(
   (select cliente is not null and orden_numero is null from public.vehiculos_de_quien(array[current_setting('prueba.veh')::uuid])),
   'del vehículo ve el cliente, que es su trabajo, y no el número de la OT');
