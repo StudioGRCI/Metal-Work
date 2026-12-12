@@ -213,11 +213,12 @@ export async function corregirSubcontrato(_previo: unknown, formulario: FormData
 
   repintar(d.id)
   // Cambiar lo pactado del de mano de obra lo devuelve a Gerencia (migración 20261214100000): se dice.
-  const { data: ahora } = await supabase.from('subcontratos').select('costo_estado').eq('id', d.id).maybeSingle()
+  // Si la relectura falla, se dice lo que es seguro: quedó corregido.
+  const { data: ahora, error: sinLeer } = await supabase.from('subcontratos').select('costo_estado').eq('id', d.id).maybeSingle()
   return {
     ok: true,
     mensaje:
-      ahora?.costo_estado === 'POR_APROBAR'
+      !sinLeer && ahora?.costo_estado === 'POR_APROBAR'
         ? 'Subcontrato corregido: el costo vuelve a esperar la aprobación de Gerencia, y sus recibos se pagan cuando lo apruebe.'
         : 'Subcontrato corregido.',
   }
@@ -313,12 +314,15 @@ export async function registrarRecibo(_previo: unknown, formulario: FormData): P
 
   repintar(d.subcontrato_id)
   // El de mano de obra cuyo costo espera a Gerencia (o que este recibo pasó de lo aprobado) no se paga todavía.
-  const { data: sc } = await supabase.from('subcontratos').select('estado, costo_estado').eq('id', d.subcontrato_id).maybeSingle()
+  // Si la relectura falla, no se promete el aviso a Tesorería: se dice solo que quedó.
+  const { data: sc, error: sinLeer } = await supabase.from('subcontratos').select('estado, costo_estado').eq('id', d.subcontrato_id).maybeSingle()
   return {
     ok: true,
-    mensaje: esperaDeGerencia(sc)
-      ? `Recibo ${d.numero} registrado: Tesorería lo paga cuando Gerencia apruebe el costo del subcontrato.`
-      : `Recibo ${d.numero} registrado: Tesorería recibe el aviso para pagarlo.`,
+    mensaje: sinLeer
+      ? `Recibo ${d.numero} registrado.`
+      : esperaDeGerencia(sc)
+        ? `Recibo ${d.numero} registrado: Tesorería lo paga cuando Gerencia apruebe el costo del subcontrato.`
+        : `Recibo ${d.numero} registrado: Tesorería recibe el aviso para pagarlo.`,
   }
 }
 

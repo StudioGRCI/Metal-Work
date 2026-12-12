@@ -80,7 +80,7 @@ const puesto = {
         'En **Subcontratos**, toca [[Nuevo subcontrato]].',
         'Elige el subcontratista, el trabajo, el área (Maestranza, Producción o Acabados) y el código interno; pon lo pactado, el inicio y el término.',
         'Gerencia aprueba su costo; contra cada subcontrato subes sus recibos por honorarios y Tesorería los paga cuando el costo está aprobado. El supervisor lo ve sin montos y reporta su avance.',
-        'Si Gerencia lo observa, ábrelo, corrige lo que pidió y toca **Responder a Gerencia**.',
+        'Si Gerencia lo observa, ábrelo: si hay que cambiar lo pactado, corrígelo con **Corregir** y vuelve solo a Gerencia; si estaba bien, toca **Responder a Gerencia** y explícale por qué.',
       ],
     },
     {

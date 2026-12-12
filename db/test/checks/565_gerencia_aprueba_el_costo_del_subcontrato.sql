@@ -30,7 +30,9 @@ begin
                                         where public.ruc_es_valido('1040000564' || d) limit 1), true);
   perform set_config('prueba.ruc_ot2', (select '1040000565' || d from generate_series(0, 9) d
                                          where public.ruc_es_valido('1040000565' || d) limit 1), true);
-  foreach v in array array['sub_mo', 'sub_ot', 'sc_mo', 'sc_viejo', 'sc_ot', 'rec1', 'rec2', 'rec3', 'rec4', 'rec5', 'pago1', 'pago2', 'pago4', 'sub_ot2', 'sc_ot2'] loop
+  perform set_config('prueba.ruc_mo3', (select '1071234566' || d from generate_series(0, 9) d
+                                         where public.ruc_es_valido('1071234566' || d) limit 1), true);
+  foreach v in array array['sub_mo', 'sub_ot', 'sc_mo', 'sc_viejo', 'sc_ot', 'rec1', 'rec2', 'rec3', 'rec4', 'rec5', 'pago1', 'pago2', 'pago4', 'sub_ot2', 'sc_ot2', 'sub_mo3', 'sc_mo3', 'sc_viejo3', 'rec6', 'rec7'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
@@ -366,6 +368,77 @@ begin
   reset role;
   perform test.afirmar((pg_temp.sc('sc_ot2')).tipo = 'MANO_OBRA' and (pg_temp.sc('sc_ot2')).costo_estado = 'POR_APROBAR',
     'el terminado con un recibo sin pagar que pasa a mano de obra espera a Gerencia');
+end $$;
+
+-- ============================================ 7c. Ninguna salida de la aprobación, y el mismo envío es todo lo que lleva
+do $$
+declare v_ruta text; v_avisos integer;
+begin
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.guardar_subcontratista_mano_obra(pg_temp.id('sub_mo3'), current_setting('prueba.ruc_mo3'),
+    'Mario Esmerilador Quispe', null, 'BCP', '1919876543012', null, true);
+  perform public.registrar_subcontrato_mano_obra(pg_temp.id('sc_mo3'), pg_temp.id('sub_mo3'),
+    'PLANTA', 'Esmerilado de la estructura', 'PEN', 5000, null, null, 'PRD');
+  reset role;
+
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc_mo3'), false, 5000, 'El precio es el doble del de mercado');
+  reset role;
+
+  -- Observado y sin un solo recibo: tampoco sale de Gerencia pasándolo a Administración.
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''OTRO'', ''Ahora lo lleva Administración'')', pg_temp.id('sub_mo3')),
+    'el observado sin recibos no se lleva a Administración', 'tiene su costo observado');
+  perform public.subcontratos_reenviar_costo(pg_temp.id('sc_mo3'), 'Lo cotizamos con tres esmeriladores');
+  perform test.debe_fallar(format('select public.subcontratos_reenviar_costo(%L, ''Otra respuesta distinta'')', pg_temp.id('sc_mo3')),
+    'la respuesta repetida con otro texto no se da por guardada', 'la primera vez que lo enviaste');
+  reset role;
+
+  -- Gerencia: la misma aprobación con otra nota no se da por guardada.
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc_mo'), true, 4000, 'Se acepta el adicional de la tolva');
+  perform test.debe_fallar(format('select public.subcontratos_decidir_costo(%L, true, 4000, ''Otra nota'')', pg_temp.id('sc_mo')),
+    'la aprobación repetida con otra nota lo dice', 'la primera vez que lo enviaste');
+  reset role;
+
+  -- Mientras espera, el recibo que sube lo que hay que aprobar se lo vuelve a avisar con la cifra nueva.
+  v_avisos := (select count(*) from public.notificaciones where usuario_id = pg_temp.id('gerente') and origen_id = pg_temp.id('sc_mo3'));
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  v_ruta := pg_temp.subir('subcontratos', current_setting('prueba.sc_mo3'), 'application/pdf');
+  perform public.registrar_recibo_honorarios(pg_temp.id('rec6'), pg_temp.id('sc_mo3'), 'E006-1',
+    (now() at time zone 'America/Lima')::date, null, 5600, false, v_ruta);
+  reset role;
+  perform test.afirmar((pg_temp.sc('sc_mo3')).costo_estado = 'POR_APROBAR'
+    and exists (select 1 from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_mo3')
+                 and accion = 'PEDIDO' and monto = 5600 and motivo like 'El recibo E006-1 hace que los recibos sumen S/ 5,600.00%'),
+    'el recibo que sube lo que espera a Gerencia queda en el historial');
+  perform test.afirmar((select count(*) from public.notificaciones where usuario_id = pg_temp.id('gerente') and origen_id = pg_temp.id('sc_mo3')) = v_avisos + 1,
+    'y Gerencia recibe el aviso con la cifra nueva');
+
+  -- El de antes de la regla, sin estado de costo: lo pactado no se frena, lo que lo pasa va a Gerencia.
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.registrar_subcontrato_mano_obra(pg_temp.id('sc_viejo3'), pg_temp.id('sub_mo3'),
+    'PLANTA', 'Pulido de soldaduras', 'PEN', 1000, null, null, 'PRD');
+  reset role;
+  perform set_config('metalwork.costo', 'si', true);
+  update public.subcontratos set costo_estado = null, costo_pedido_en = null where id = pg_temp.id('sc_viejo3');  -- el armazón
+  perform set_config('metalwork.costo', '', true);
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  v_ruta := pg_temp.subir('subcontratos', current_setting('prueba.sc_viejo3'), 'application/pdf');
+  perform public.registrar_recibo_honorarios(pg_temp.id('rec7'), pg_temp.id('sc_viejo3'), 'E007-1',
+    (now() at time zone 'America/Lima')::date, null, 1200, false, v_ruta);
+  reset role;
+  perform test.afirmar((pg_temp.sc('sc_viejo3')).costo_estado = 'POR_APROBAR'
+    and exists (select 1 from public.subcontrato_costo_historial where subcontrato_id = pg_temp.id('sc_viejo3')
+                 and accion = 'PEDIDO' and monto = 1200 and motivo like '%más de los S/ 1,000.00 pactados.'),
+    'el de antes de la regla con recibos por encima de lo pactado pasa por Gerencia');
 end $$;
 
 -- ============================================ 8. La foto del contratista

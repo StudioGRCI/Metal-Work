@@ -8,6 +8,7 @@ import { mesesSinPagosDeOficina, mesesSinPlanillaDeTaller, repartoDelMes } from 
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { enlaceCodigo, faltaParaCerrar, noEsUnidad } from '@/lib/dominio/codigos-internos'
 import { destinoDeCompra } from '@/lib/dominio/logistica'
+import { costoAAprobar } from '@/lib/dominio/subcontratos'
 import { fecha, hoyLima, moneda, type CodigoMoneda } from '@/lib/format'
 import { apruebaSinOrden, puede, type PerfilSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -325,13 +326,25 @@ async function costosDeSubcontratos(): Promise<Leido> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('subcontratos')
-    .select('id, numero, codigo_interno, moneda, monto, costo_pedido_en, subcontratista:subcontratistas!subcontratos_subcontratista_id_fkey(nombre)')
+    .select(
+      'id, numero, codigo_interno, moneda, monto, costo_pedido_en, subcontratista:subcontratistas!subcontratos_subcontratista_id_fkey(nombre),' +
+        ' recibos:recibos_honorarios!recibos_honorarios_subcontrato_id_fkey(monto_bruto, anulado_en)',
+    )
     .eq('costo_estado', 'POR_APROBAR')
     .neq('estado', 'ANULADO')
     .order('costo_pedido_en')
     .limit(300)
   if (error) throw new Error(`No se pudieron leer los costos de los subcontratos: ${error.message}`)
-  type Fila = { id: string; numero: string; codigo_interno: string; moneda: string; monto: number | string; costo_pedido_en: string | null; subcontratista: { nombre: string } | { nombre: string }[] | null }
+  type Fila = {
+    id: string
+    numero: string
+    codigo_interno: string
+    moneda: string
+    monto: number | string
+    costo_pedido_en: string | null
+    subcontratista: { nombre: string } | { nombre: string }[] | null
+    recibos: { monto_bruto: number | string; anulado_en: string | null }[] | null
+  }
   return {
     nota: siLlegoAlTope(data?.length ?? 0, 300),
     filas: ((data ?? []) as unknown as Fila[]).map((s) => {
@@ -339,7 +352,20 @@ async function costosDeSubcontratos(): Promise<Leido> {
       return {
         id: s.id,
         que: `Costo del subcontrato ${s.numero}`,
-        detalle: [sub?.nombre, s.codigo_interno, moneda(Number(s.monto), divisa(s.moneda))].filter(Boolean).join(' · '),
+        // Lo que se aprueba, como en su ficha: lo pactado o, si sus recibos lo pasan, lo que suman.
+        detalle: [
+          sub?.nombre,
+          s.codigo_interno,
+          moneda(
+            costoAAprobar(
+              Number(s.monto),
+              (s.recibos ?? []).filter((r) => !r.anulado_en).reduce((n, r) => n + Number(r.monto_bruto), 0),
+            ),
+            divisa(s.moneda),
+          ),
+        ]
+          .filter(Boolean)
+          .join(' · '),
         quien: 'Recursos Humanos',
         desde: s.costo_pedido_en,
         ruta: `/subcontratos/${s.id}#costo`,

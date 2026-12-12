@@ -361,7 +361,7 @@ export async function ListaDeSubcontratos({
                     : estado === 'costo'
                       ? 'Ningún costo espera a Gerencia'
                     : estado === 'observado'
-                      ? 'Gerencia no tiene ningún costo observado'
+                      ? 'Ningún costo observado por responder'
                     : estado === 'VIGENTE'
                       ? 'No hay subcontratos vigentes'
                       : estado === 'pronto'
@@ -565,7 +565,15 @@ function EnQueVa({
           {ESTADO_COSTO[costo].etiqueta}
         </Insignia>
       )}
-      {c.porPagar > 0 && <Insignia tono="aviso">Por pagar {moneda(c.porPagar, monedaSc)}</Insignia>}
+      {/* Lo que espera a Gerencia no se dice «por pagar»: Tesorería no lo paga todavía (como en su pantalla y la ficha). */}
+      {c.porPagar > 0 &&
+        (costo === 'POR_APROBAR' || costo === 'OBSERVADO' ? (
+          <Insignia tono="neutro" data-espera-gerencia={costo}>
+            Espera a Gerencia {moneda(c.porPagar, monedaSc)}
+          </Insignia>
+        ) : (
+          <Insignia tono="aviso">Por pagar {moneda(c.porPagar, monedaSc)}</Insignia>
+        ))}
       {c.recibos > 0 && c.porPagar === 0 && <Insignia tono="exito">Recibos pagados</Insignia>}
     </div>
   )

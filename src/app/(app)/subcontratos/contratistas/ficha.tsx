@@ -105,7 +105,12 @@ export async function FichaDeContratista({ id, enRrhh }: { id: string; enRrhh: b
               <Cifra
                 etiqueta="Recibos"
                 valor={String(sinAnular.length)}
-                pie={`${porPagar.length - enEspera} por pagar${enEspera > 0 ? ` · ${enEspera} ${enEspera === 1 ? 'espera' : 'esperan'} a Gerencia` : ''}`}
+                pie={[
+                  porPagar.length - enEspera > 0 || enEspera === 0 ? `${porPagar.length - enEspera} por pagar` : null,
+                  enEspera > 0 ? `${enEspera} ${enEspera === 1 ? 'espera' : 'esperan'} a Gerencia` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               />
               <div className="col-span-2 sm:col-span-4">
                 <dt className="text-xs text-texto-suave">Cuenta donde se le paga</dt>

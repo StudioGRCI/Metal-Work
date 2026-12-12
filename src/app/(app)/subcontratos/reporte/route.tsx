@@ -12,6 +12,7 @@ import {
   ESTADO_SUBCONTRATO,
   PERMISOS_DE_LA_LISTA,
   cuentasDeSubcontrato,
+  esperaDeGerencia,
   estadoDeSubcontrato,
   nombreDeAreaSubcontrato,
   nombreDeTipoSubcontrato,
@@ -71,11 +72,14 @@ export async function GET(request: NextRequest) {
   const filas = trabajos.map((s) => {
     const c = cuentasDeSubcontrato(s.monto, s.recibos)
     const costo = s.costo_estado ? ESTADO_COSTO[s.costo_estado].etiqueta.replace('Costo ', '') : s.tipo === 'MANO_OBRA' ? 'De antes de la regla' : '—'
+    // Lo que espera a Gerencia no se dice «por pagar»: Tesorería no lo paga todavía.
+    const espera = esperaDeGerencia(s)
+    const sinPagar = espera === 'OBSERVADO' ? 'espera a Gerencia (costo observado)' : espera ? 'espera a Gerencia' : 'por pagar'
     const recibos = s.recibos
       .filter((r) => !r.anulado_en)
       .map((r) => {
         const pago = r.pagos.find((g) => !g.anulado_en)
-        return `RxH ${r.numero} del ${fecha(r.fecha_emision)}: bruto ${moneda(r.monto_bruto, s.moneda)}, neto ${moneda(r.monto_neto, s.moneda)}, ${pago ? `pagado el ${fecha(pago.fecha_pago)}` : 'por pagar'}`
+        return `RxH ${r.numero} del ${fecha(r.fecha_emision)}: bruto ${moneda(r.monto_bruto, s.moneda)}, neto ${moneda(r.monto_neto, s.moneda)}, ${pago ? `pagado el ${fecha(pago.fecha_pago)}` : sinPagar}`
       })
     return { s, c, costo, recibos }
   })

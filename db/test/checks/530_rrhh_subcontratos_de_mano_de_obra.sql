@@ -498,14 +498,20 @@ begin
     'y Administración ya no lo reabre', 'subcontratos.mano_obra');
   reset role;
 
-  -- Y se puede devolver: lo pasa quien lo lleva ahora.
+  -- Y se puede devolver: lo pasa quien lo lleva ahora. Su subcontrato, que ya
+  -- pide la aprobación de Gerencia (migración 20261214100000), no sale de ella
+  -- pasándolo: se anula con su motivo, queda como evidencia en RR. HH., y el
+  -- subcontratista vuelve solo.
   perform pg_temp.como('recursos_humanos');
   set local role authenticated;
+  perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''OTRO'', ''Se pasó por error a RR. HH.'')', current_setting('prueba.sub_ot')),
+    'el subcontrato que espera a Gerencia no se lleva a Administración', 'no pasa a Administración');
+  perform public.anular_subcontrato(current_setting('prueba.sc_ot')::uuid, 'Se registró en RR. HH. por error: lo lleva Administración');
   perform public.pasar_subcontratista_de_tipo(current_setting('prueba.sub_ot')::uuid, 'OTRO', 'Se pasó por error a RR. HH.');
   reset role;
   perform test.afirmar((select tipo = 'OTRO' from public.subcontratistas where id = current_setting('prueba.sub_ot')::uuid)
-    and (select tipo = 'OTRO' from public.subcontratos where id = current_setting('prueba.sc_ot')::uuid),
-    'RR. HH. lo devolvió a Administración, y su subcontrato con él');
+    and (select tipo = 'MANO_OBRA' and estado = 'ANULADO' from public.subcontratos where id = current_setting('prueba.sc_ot')::uuid),
+    'RR. HH. lo devolvió a Administración; su subcontrato anulado queda donde se anuló');
 end $$;
 
 rollback;

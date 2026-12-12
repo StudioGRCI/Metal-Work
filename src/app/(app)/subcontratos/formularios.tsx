@@ -459,7 +459,11 @@ export function PasarDeOficina({ subcontratista: s }: { subcontratista: Subcontr
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Pasar a ${s.nombre} a ${aDonde}`}
-        descripcion={`Pasa él y sus subcontratos vigentes o terminados a ${aDonde}, que los lleva desde ahora: sus recibos y pagos van con ellos. Los anulados se quedan donde estaban, como evidencia.`}
+        descripcion={`Pasa él y sus subcontratos vigentes o terminados a ${aDonde}, que los lleva desde ahora: sus recibos y pagos van con ellos. Los anulados se quedan donde estaban, como evidencia. ${
+          destino === 'MANO_OBRA'
+            ? 'Los vigentes, y los que tengan recibos sin pagar, esperan que Gerencia apruebe su costo: Tesorería no los paga hasta entonces.'
+            : 'Los que llevan la aprobación de Gerencia no pasan: si se registraron aquí por error, anúlalos primero con su motivo.'
+        }`}
         ancho="md"
       >
         <DatosDelPase key={vez} subcontratista={s} destino={destino} aDonde={aDonde} alTerminar={() => setAbierta(false)} />
@@ -475,7 +479,11 @@ function DatosDelPase({ subcontratista: s, destino, aDonde, alTerminar }: { subc
   const { alEnviar, enviando, error } = useEnvio(
     pasarSubcontratista,
     () => {
-      decir(`${s.nombre} pasó a ${aDonde}, con sus subcontratos vigentes y terminados.`)
+      decir(
+        `${s.nombre} pasó a ${aDonde}, con sus subcontratos vigentes y terminados.${
+          destino === 'MANO_OBRA' ? ' Los vigentes o con recibos sin pagar esperan que Gerencia apruebe su costo.' : ''
+        }`,
+      )
       alTerminar()
     },
     { corrige: true },
