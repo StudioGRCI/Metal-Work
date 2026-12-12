@@ -56,6 +56,7 @@ import {
   NotebookPen,
   NotebookText,
   Presentation,
+  FileUser,
   Receipt,
   Repeat,
   ReceiptText,
@@ -788,8 +789,9 @@ export const NAVEGACION = [
         titulo: 'Recibos por honorarios',
         ruta: '/tesoreria/recibos-por-honorarios',
         icono: ScrollText,
-        permiso: ['subcontratos.pagar', 'subcontratos.ver'],
-        descripcion: 'Pagar los recibos de los subcontratos a la cuenta del subcontratista, con su voucher',
+        // Y los del personal de la casa, ya aprobados por Gerencia (pedido 14), con `tesoreria.registrar_pagos`.
+        permiso: ['subcontratos.pagar', 'subcontratos.ver', 'tesoreria.registrar_pagos'],
+        descripcion: 'Pagar los recibos de los subcontratos y del personal de la casa a su cuenta, con su voucher',
         disponible: true,
       },
       // Donde termina cada pago y cada cobro: el saldo de cada cuenta día por día,
@@ -825,6 +827,9 @@ export const NAVEGACION = [
       { titulo: 'Planilla diaria', ruta: '/planilla-diaria', icono: Banknote, permiso: ['planilla_diaria.preparar', 'planilla_diaria.ver'], descripcion: 'Las horas validadas que se pagan, enviadas a Tesorería', disponible: true },
       { titulo: 'Costeo por código', ruta: '/rrhh/costeo', icono: Calculator, permiso: 'rrhh.personal', descripcion: 'Horas de cada persona por código interno y lo que cuestan', disponible: true },
       { titulo: 'Pagos de la oficina', ruta: '/rrhh/pagos-oficina', icono: Wallet, permiso: 'rrhh.personal', descripcion: 'Lo que se le paga a cada persona de la oficina, semana, quincena o mes', disponible: true },
+      // Quien cobra con recibo por honorarios y monto fijo (pedido 14 de Administración,
+      // migración 20261214200000): RR. HH. lo carga, Gerencia lo aprueba, Tesorería paga.
+      { titulo: 'Recibos por honorarios', ruta: '/rrhh/recibos-por-honorarios', icono: FileUser, permiso: ['rrhh.personal', 'rrhh.aprobar_rxh'], descripcion: 'El recibo por honorarios de quien lo emite, con su monto fijo: cargarlo, aprobarlo y ver si se pagó', disponible: true },
       // Los soldadores y demás oficios que el taller contrata por fuera para producción
       // (StudioGRCI, 2026-12-01, migración 20261201500000): RR. HH. los registra por
       // código interno y área y sube sus recibos; Producción reporta su avance.
@@ -1221,6 +1226,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           '/rrhh/permisos',
           '/rrhh/horas-extras',
           '/planilla-diaria',
+          // Los recibos por honorarios del personal: los aprueba (pedido 14); su globo también sale en «Por decidir».
+          '/rrhh/recibos-por-honorarios',
           '/rrhh/observaciones',
           '/rrhh/tiempos-de-entrega',
           // Las funciones y objetivos de cada área y sus informes del mes (informes mensuales), en consulta.
@@ -1421,7 +1428,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       {
         titulo: 'Planillas, costeo e informes',
         pliegue: 'plegado',
-        rutas: ['/rrhh', '/rrhh/costeo', '/rrhh/pagos-oficina', '/rrhh/informes', '/rrhh/objetivos', '/rrhh/tiempos-de-entrega'],
+        rutas: ['/rrhh', '/rrhh/costeo', '/rrhh/pagos-oficina', '/rrhh/recibos-por-honorarios', '/rrhh/informes', '/rrhh/objetivos', '/rrhh/tiempos-de-entrega'],
       },
       // Lo que RR. HH. compra para su oficina (migración 20261204420000). Plegado: con un grupo más abierto, el menú no entra a 760 px.
       { titulo: 'Compras de tu área', pliegue: 'plegado', rutas: ['/compras/mi-area'] },
@@ -1752,6 +1759,7 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/rrhh/permisos', corto: 'Permisos' },
   { ruta: '/rrhh/costeo', corto: 'Costeo' },
   { ruta: '/rrhh/pagos-oficina', corto: 'Pagos' },
+  { ruta: '/rrhh/recibos-por-honorarios', corto: 'RxH' },
   { ruta: '/rrhh/observaciones', corto: 'Observaciones' },
   { ruta: '/ssoma', corto: 'Seguridad' },
   { ruta: '/ssoma/charlas', corto: 'Charlas' },

@@ -1,0 +1,198 @@
+import 'server-only'
+
+import { BUCKET_RXH_PERSONAL } from '@/lib/dominio/rxh-personal'
+import { createClient } from '@/lib/supabase/server'
+
+/*
+ * El personal que emite recibo por honorarios (migración 20261214200000). La
+ * ficha y los recibos los leen RR. HH. y Gerencia; Tesorería, por su política,
+ * solo los recibos aprobados y sus pagos. El select es explícito.
+ */
+
+export type FichaRxh = {
+  trabajador_id: string
+  ruc: string
+  monto_fijo: number
+  frecuencia: string
+  suspension_cuarta: boolean
+  activo: boolean
+  actualizado_en: string
+}
+
+const COLUMNAS_FICHA = 'trabajador_id, ruc, monto_fijo, frecuencia, suspension_cuarta, activo, actualizado_en'
+
+export async function fichaRxh(trabajadorId: string): Promise<FichaRxh | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('trabajador_rxh').select(COLUMNAS_FICHA).eq('trabajador_id', trabajadorId).maybeSingle()
+  if (error) throw new Error(`No se pudo leer la ficha del recibo por honorarios: ${error.message}`)
+  return data
+}
+
+export type PersonaConRxh = FichaRxh & {
+  nombres: string
+  apellidos: string
+  cargo: string | null
+  /** El fin del periodo de su último recibo vigente: sugiere el siguiente. */
+  ultimo_hasta: string | null
+}
+
+/** Quienes están marcados en su ficha, para elegir a quién se le carga el recibo. */
+export async function personasConRxh(): Promise<PersonaConRxh[]> {
+  const supabase = await createClient()
+  const [fichas, ultimos] = await Promise.all([
+    supabase
+      .from('trabajador_rxh')
+      .select(`${COLUMNAS_FICHA}, trabajador:trabajadores!trabajador_rxh_trabajador_id_fkey(nombres, apellidos, cargo)`)
+      .limit(1000),
+    supabase.from('rxh_personal').select('trabajador_id, periodo_hasta').is('anulado_en', null).order('periodo_hasta', { ascending: false }).limit(1000),
+  ])
+  if (fichas.error) throw new Error(`No se pudo leer quiénes emiten recibo por honorarios: ${fichas.error.message}`)
+  if (ultimos.error) throw new Error(`No se pudieron leer los recibos por honorarios: ${ultimos.error.message}`)
+  const ultimo = new Map<string, string>()
+  for (const r of ultimos.data ?? []) if (!ultimo.has(r.trabajador_id)) ultimo.set(r.trabajador_id, r.periodo_hasta)
+  return (fichas.data ?? [])
+    .map(({ trabajador, ...f }) => {
+      const t = Array.isArray(trabajador) ? trabajador[0] : trabajador
+      return {
+        ...f,
+        nombres: t?.nombres ?? '',
+        apellidos: t?.apellidos ?? '',
+        cargo: t?.cargo ?? null,
+        ultimo_hasta: ultimo.get(f.trabajador_id) ?? null,
+      }
+    })
+    .sort((a, b) => a.apellidos.localeCompare(b.apellidos, 'es') || a.nombres.localeCompare(b.nombres, 'es'))
+}
+
+export type PagoRxh = {
+  id: string
+  fecha_pago: string
+  monto: number
+  operacion: string | null
+  anulado_en: string | null
+  motivo_anulacion: string | null
+  enlace: string | null
+}
+
+export type ReciboRxh = {
+  id: string
+  trabajador_id: string
+  persona: {
+    nombres: string
+    apellidos: string
+    cargo: string | null
+    planilla: string | null
+  }
+  ruc: string
+  numero: string
+  fecha_emision: string
+  periodo_desde: string
+  periodo_hasta: string
+  concepto: string | null
+  monto_fijo: number
+  monto_bruto: number
+  retencion_porcentaje: number
+  retencion_monto: number
+  monto_neto: number
+  estado: string
+  observacion: string | null
+  respuesta: string | null
+  decidido_en: string | null
+  creado_en: string
+  anulado_en: string | null
+  motivo_anulacion: string | null
+  enlace: string | null
+  pagos: PagoRxh[]
+  /** El pago vigente, si lo hay. */
+  pago: PagoRxh | null
+}
+
+const COLUMNAS_RECIBO =
+  'id, trabajador_id, ruc, numero, fecha_emision, periodo_desde, periodo_hasta, concepto, monto_fijo, monto_bruto,' +
+  ' retencion_porcentaje, retencion_monto, monto_neto, estado, observacion, respuesta, decidido_en, creado_en,' +
+  ' anulado_en, motivo_anulacion, archivo_ruta,' +
+  ' persona:trabajadores!rxh_personal_trabajador_id_fkey(nombres, apellidos, cargo, planilla),' +
+  ' pagos:rxh_personal_pagos!rxh_personal_pagos_rxh_id_fkey(id, fecha_pago, monto, operacion, anulado_en, motivo_anulacion, voucher_ruta)'
+
+type FilaRecibo = Omit<ReciboRxh, 'enlace' | 'pagos' | 'pago' | 'persona'> & {
+  archivo_ruta: string
+  persona: ReciboRxh['persona'] | ReciboRxh['persona'][] | null
+  pagos: (Omit<PagoRxh, 'enlace'> & { voucher_ruta: string })[] | null
+}
+
+/**
+ * Los recibos que la política deja ver, del periodo más reciente al más viejo.
+ * Con `trabajadorId`, los de esa persona; con `desde` y `hasta`, los emitidos
+ * esos días (el reporte).
+ */
+export async function recibosRxh(filtro: { trabajadorId?: string; desde?: string; hasta?: string } = {}): Promise<ReciboRxh[]> {
+  const supabase = await createClient()
+  const filas: FilaRecibo[] = []
+  for (let desde = 0; ; desde += 1000) {
+    let q = supabase.from('rxh_personal').select(COLUMNAS_RECIBO)
+    if (filtro.trabajadorId) q = q.eq('trabajador_id', filtro.trabajadorId)
+    if (filtro.desde) q = q.gte('fecha_emision', filtro.desde)
+    if (filtro.hasta) q = q.lte('fecha_emision', filtro.hasta)
+    const r = await q
+      .order('periodo_desde', { ascending: false })
+      .order('id')
+      .range(desde, desde + 999)
+    if (r.error) throw new Error(`No se pudieron leer los recibos por honorarios del personal: ${r.error.message}`)
+    filas.push(...((r.data ?? []) as unknown as FilaRecibo[]))
+    if ((r.data ?? []).length < 1000) break
+  }
+  const rutas = filas.flatMap((f) => [f.archivo_ruta, ...(f.pagos ?? []).map((p) => p.voucher_ruta)])
+  const enlaces = await enlacesDeArchivos(rutas)
+  return filas.map(({ archivo_ruta, persona, pagos, ...r }) => {
+    const lista = (pagos ?? [])
+      .map(({ voucher_ruta, ...p }) => ({
+        ...p,
+        enlace: enlaces[voucher_ruta] ?? null,
+      }))
+      .sort((a, b) => b.fecha_pago.localeCompare(a.fecha_pago))
+    const p = Array.isArray(persona) ? persona[0] : persona
+    return {
+      ...r,
+      persona: p ?? { nombres: '', apellidos: '', cargo: null, planilla: null },
+      enlace: enlaces[archivo_ruta] ?? null,
+      pagos: lista,
+      pago: lista.find((x) => !x.anulado_en) ?? null,
+    }
+  })
+}
+
+export type CuentaParaElRxh = {
+  banco: string
+  tipo_cuenta: string
+  numero_cuenta: string
+  cci: string | null
+}
+
+/** La cuenta de cada persona con un recibo aprobado por pagar: la lee Tesorería por una función de la base. */
+export async function cuentasParaLosRxh(): Promise<Map<string, CuentaParaElRxh>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('rxh_personal_cuentas_por_pagar')
+  if (error) throw new Error(`No se pudieron leer las cuentas del personal: ${error.message}`)
+  const cuentas = new Map<string, CuentaParaElRxh>()
+  for (const c of data ?? []) {
+    if (!c.rxh_id || !c.banco || !c.numero_cuenta) continue
+    cuentas.set(c.rxh_id, {
+      banco: c.banco,
+      tipo_cuenta: c.tipo_cuenta ?? '',
+      numero_cuenta: c.numero_cuenta,
+      cci: c.cci,
+    })
+  }
+  return cuentas
+}
+
+/** Enlaces temporales para abrir los recibos y los vouchers: el bucket es privado y la política decide quién. */
+async function enlacesDeArchivos(rutas: string[]) {
+  if (rutas.length === 0) return {} as Record<string, string>
+  const supabase = await createClient()
+  const { data, error } = await supabase.storage.from(BUCKET_RXH_PERSONAL).createSignedUrls(rutas, 3600)
+  if (error || !data) return {} as Record<string, string>
+  const enlaces: Record<string, string> = {}
+  for (const item of data) if (item.path && item.signedUrl) enlaces[item.path] = item.signedUrl
+  return enlaces
+}

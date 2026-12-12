@@ -14,6 +14,9 @@ export const CLAVES_DEL_ENVIO = [
   'contrato_subcontrato',
   'recibo_honorarios',
   'pago_recibo',
+  // El recibo por honorarios del personal y su pago (20261214200000).
+  'rxh_personal',
+  'pago_rxh_personal',
   'documento_compra',
   'documento_servicio',
   'factura_venta',
