@@ -3,6 +3,7 @@ import 'server-only'
 import { bajarComo } from '@/lib/descarga'
 import { BUCKET_FICHAS_VEHICULO } from '@/lib/dominio/ficha-vehiculo'
 import { BUCKET_FOTOS_VEHICULO } from '@/lib/dominio/requerimientos'
+import { FILAS_POR_CONSULTA } from '@/lib/datos/todas-las-filas'
 import { createClient } from '@/lib/supabase/server'
 import type { Json } from '@/types/database'
 
@@ -67,7 +68,11 @@ export type FiltroDeVehiculos = {
   desde?: string
   hasta?: string
   motivo?: string | null
-  /** Cuántos como mucho: 300 sin filtro; con búsqueda se piden más y se filtran después. */
+  /**
+   * Cuántos como mucho: 300 sin filtro; con búsqueda se piden más y se filtran
+   * después. Pasado mil se leen de mil en mil: Supabase corta cada respuesta en
+   * mil filas sin avisar, y la lista y el reporte perdían ingresos callados.
+   */
   tope?: number
 }
 
@@ -78,18 +83,27 @@ export type FiltroDeVehiculos = {
  */
 export async function cargarVehiculos(vista: 'en_planta' | 'historial', filtro: FiltroDeVehiculos = {}): Promise<RegistroVehiculo[]> {
   const supabase = await createClient()
-  let consulta = supabase
-    .from('registro_vehiculos')
-    .select(`${COLUMNAS}, fotos:registro_vehiculo_fotos!registro_vehiculo_fotos_registro_id_fkey(momento)`)
-    .order('ingreso_en', { ascending: vista === 'en_planta' })
-    .limit(filtro.tope ?? 300)
-  if (vista === 'en_planta') consulta = consulta.is('salida_en', null).is('anulado_en', null)
-  if (filtro.desde) consulta = consulta.gte('ingreso_en', filtro.desde)
-  if (filtro.hasta) consulta = consulta.lt('ingreso_en', filtro.hasta)
-  if (filtro.motivo) consulta = consulta.eq('motivo', filtro.motivo)
-  const { data, error } = await consulta
-  if (error) throw new Error(`No se pudo leer el registro de vehículos: ${error.message}`)
-  return (data ?? []).map((f) => conConteo(f as unknown as FilaConFotos))
+  const tope = filtro.tope ?? 300
+  const filas: FilaConFotos[] = []
+  // De mil en mil hasta el tope, con el id de desempate para que entre dos
+  // tandas ningún ingreso salga dos veces ni se quede fuera.
+  for (let desde = 0; desde < tope; desde += FILAS_POR_CONSULTA) {
+    let consulta = supabase
+      .from('registro_vehiculos')
+      .select(`${COLUMNAS}, fotos:registro_vehiculo_fotos!registro_vehiculo_fotos_registro_id_fkey(momento)`)
+      .order('ingreso_en', { ascending: vista === 'en_planta' })
+      .order('id')
+    if (vista === 'en_planta') consulta = consulta.is('salida_en', null).is('anulado_en', null)
+    if (filtro.desde) consulta = consulta.gte('ingreso_en', filtro.desde)
+    if (filtro.hasta) consulta = consulta.lt('ingreso_en', filtro.hasta)
+    if (filtro.motivo) consulta = consulta.eq('motivo', filtro.motivo)
+    const hasta = Math.min(desde + FILAS_POR_CONSULTA, tope) - 1
+    const { data, error } = await consulta.range(desde, hasta)
+    if (error) throw new Error(`No se pudo leer el registro de vehículos: ${error.message}`)
+    filas.push(...((data ?? []) as unknown as FilaConFotos[]))
+    if ((data ?? []).length < hasta - desde + 1) break
+  }
+  return filas.map(conConteo)
 }
 
 /** De quién es cada ingreso: el cliente con su RUC o DNI, la OT y el tipo de vehículo. */
@@ -110,9 +124,15 @@ export async function deQuienSonLosVehiculos(ids: string[]): Promise<Map<string,
   const mapa = new Map<string, DeQuienEsElVehiculo>()
   if (ids.length === 0) return mapa
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('vehiculos_de_quien', { p_ids: ids })
+  // En tandas de mil: la función da una fila por ingreso y Supabase corta en mil.
+  const tandas = await Promise.all(
+    Array.from({ length: Math.ceil(ids.length / FILAS_POR_CONSULTA) }, (_, i) =>
+      supabase.rpc('vehiculos_de_quien', { p_ids: ids.slice(i * FILAS_POR_CONSULTA, (i + 1) * FILAS_POR_CONSULTA) }),
+    ),
+  )
+  const error = tandas.find((t) => t.error)?.error
   if (error) throw new Error(`No se pudo leer el cliente de cada vehículo: ${error.message}`)
-  for (const f of data ?? []) {
+  for (const f of tandas.flatMap((t) => t.data ?? [])) {
     if (!f.registro_id) continue
     mapa.set(f.registro_id, {
       cliente: f.cliente,

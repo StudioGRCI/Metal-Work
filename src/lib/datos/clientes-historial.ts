@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { esClasificacion, type ClasificacionCliente } from '@/lib/dominio/clasificacion-cliente'
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -8,7 +9,9 @@ import { createClient } from '@/lib/supabase/server'
  * fabricación, entregadas y en total, las del periodo, las garantías y las
  * cotizaciones, el primer vínculo comercial, la última compra y su
  * clasificación. Lo calcula `clientes_historial` (migración 20261216100000),
- * sin montos, para quien ve los clientes.
+ * sin montos, para quien ve los clientes. «Unidades» son OT: cada una, una
+ * unidad que entró a trabajarse. Las cotizaciones, solo las que quien pregunta
+ * puede ver.
  */
 export type HistorialDeCliente = {
   cliente_id: string
@@ -24,17 +27,26 @@ export type HistorialDeCliente = {
   clasificacion: ClasificacionCliente
 }
 
+/**
+ * `clientes`: solo esos (una página de la lista, o la ficha de uno). Sin ellos,
+ * todos, de mil en mil: Supabase corta cada respuesta en mil filas sin avisar,
+ * y con una cartera más grande la clasificación se saltaba clientes.
+ */
 export async function historialDeClientes(
-  opciones: { desde?: string | null; hasta?: string | null; cliente?: string | null } = {},
+  opciones: { desde?: string | null; hasta?: string | null; clientes?: string[] } = {},
 ): Promise<Map<string, HistorialDeCliente>> {
+  const mapa = new Map<string, HistorialDeCliente>()
+  if (opciones.clientes && opciones.clientes.length === 0) return mapa
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('clientes_historial', {
+  const argumentos = {
     p_desde: opciones.desde ?? null,
     p_hasta: opciones.hasta ?? null,
-    p_cliente: opciones.cliente ?? null,
-  })
+    p_clientes: opciones.clientes ?? null,
+  }
+  const { data, error } = opciones.clientes
+    ? await supabase.rpc('clientes_historial', argumentos)
+    : await todasLasFilas(() => supabase.rpc('clientes_historial', argumentos), ['cliente_id'])
   if (error) throw new Error(`No se pudo leer el histórico de los clientes: ${error.message}`)
-  const mapa = new Map<string, HistorialDeCliente>()
   for (const f of data ?? []) {
     if (!f.cliente_id) continue
     mapa.set(f.cliente_id, {

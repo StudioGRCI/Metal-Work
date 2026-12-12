@@ -17,12 +17,18 @@
 --   · OCASIONAL: alguna unidad comprada, menos que eso en esos meses;
 --   · POTENCIAL: tiene cotización y ninguna unidad comprada;
 --   · SIN_MOVIMIENTO: ni cotización ni OT todavía.
--- «Unidad comprada» es una OT que no está anulada ni en borrador y no es de
--- garantía (la garantía no se cobra). Los dos números de la regla (3 y 12) los
+-- «Unidad comprada» es una OT —una unidad que entró a trabajarse— que no está
+-- anulada ni en borrador y no es de garantía (la garantía no se cobra); la
+-- pantalla las llama así, «unidades (OT)», para que no se confundan con los
+-- vehículos registrados del cliente. Los dos números de la regla (3 y 12) los
 -- cambian Gerencia y Administración (`clientes.clasificacion`).
 --
 -- El histórico solo da cuentas y fechas, sin montos: lo lee quien ya ve los
--- clientes (`clientes.ver`), aunque no vea cada OT de ese cliente.
+-- clientes (`clientes.ver`), aunque no vea cada OT de ese cliente. Las
+-- cotizaciones, en cambio, se cuentan solo las que la política de
+-- `cotizaciones_pdf` le deja ver a quien pregunta: Diseño, el Jefe de Taller o
+-- Supervisión general tienen `clientes.ver` y ninguna cotización, y por aquí
+-- habrían sabido cuántas tiene cada cliente (auditoría del 2026-12-12).
 --
 -- La búsqueda de vehículos necesita el cliente de cada ingreso con su RUC o
 -- DNI, que Requerimientos —quien registra el ingreso— no lee en la tabla de
@@ -72,6 +78,7 @@ grant select on public.clientes_regla_clasificacion to authenticated;
 
 select public.activar_timestamps('clientes_regla_clasificacion');
 select public.activar_auditoria('clientes_regla_clasificacion');
+select public.activar_registro_de_prueba('clientes_regla_clasificacion');
 
 create or replace function public.guardar_regla_clasificacion_clientes(p_umbral smallint, p_meses smallint)
 returns void
@@ -90,6 +97,10 @@ begin
   update public.clientes_regla_clasificacion
      set umbral_frecuente = p_umbral, meses = p_meses, actualizado_por = public.usuario_actual()
    where unica;
+  -- Sin la fila, la pantalla diría «guardado» sin haber guardado nada.
+  if not found then
+    raise exception 'No se encontró la regla de la clasificación: avisa a quien administra el sistema.' using errcode = 'no_data_found';
+  end if;
 end;
 $$;
 revoke all on function public.guardar_regla_clasificacion_clientes(smallint, smallint) from public, anon;
@@ -97,7 +108,9 @@ grant execute on function public.guardar_regla_clasificacion_clientes(smallint, 
 
 -- 3. El histórico de cada cliente ------------------------------------------------------------------
 
-create or replace function public.clientes_historial(p_desde date default null, p_hasta date default null, p_cliente uuid default null)
+-- p_clientes: solo esos (los de una página de la lista, o la ficha de uno). Sin él, todos: la
+-- aplicación los lee de mil en mil, ordenados por cliente_id.
+create or replace function public.clientes_historial(p_desde date default null, p_hasta date default null, p_clientes uuid[] default null)
 returns table (
   cliente_id               uuid,
   unidades_en_fabricacion  integer,
@@ -135,7 +148,7 @@ begin
            coalesce(o.fecha_registro, (o.creado_en at time zone 'America/Lima')::date) as dia
       from public.ordenes_trabajo o
      where o.cliente_id is not null
-       and (p_cliente is null or o.cliente_id = p_cliente)
+       and (p_clientes is null or o.cliente_id = any (p_clientes))
        and o.estado not in ('ANULADA', 'BORRADOR')
   ), compras as (
     select ot.cliente_id,
@@ -155,7 +168,13 @@ begin
     select c.cliente_id, count(*)::int as n, min((c.creado_en at time zone 'America/Lima')::date) as primera
       from public.cotizaciones_pdf c
      where c.cliente_id is not null and c.estado::text <> 'ANULADA'
-       and (p_cliente is null or c.cliente_id = p_cliente)
+       and (p_clientes is null or c.cliente_id = any (p_clientes))
+       -- La misma condición que la política ver_cotizaciones_pdf: solo las que quien pregunta ve.
+       and (public.es_admin()
+            or public.tiene_permiso('cotizaciones.ver_pdf_comercial')
+            or (public.tiene_permiso('tesoreria.ver_documentos')
+                and exists (select 1 from public.cotizaciones_pdf_liberaciones_tesoreria l where l.cotizacion_pdf_id = c.id))
+            or (public.tiene_permiso('cotizaciones.ver_aprobadas') and public.cotizacion_fue_aprobada(c.id)))
      group by c.cliente_id
   )
   select cl.id,
@@ -178,13 +197,13 @@ begin
     left join compras co on co.cliente_id = cl.id
     left join gar g on g.cliente_id = cl.id
     left join cot ct on ct.cliente_id = cl.id
-   where p_cliente is null or cl.id = p_cliente;
+   where p_clientes is null or cl.id = any (p_clientes);
 end;
 $$;
-comment on function public.clientes_historial(date, date, uuid) is
-  'Por cliente (o solo p_cliente): unidades en fabricación, entregadas y en total (OT que no están anuladas, en borrador ni son de garantía), las del periodo, las de los últimos meses de la regla, garantías, cotizaciones, primer vínculo, última compra y su clasificación. Sin montos. Con clientes.ver.';
-revoke all on function public.clientes_historial(date, date, uuid) from public, anon;
-grant execute on function public.clientes_historial(date, date, uuid) to authenticated;
+comment on function public.clientes_historial(date, date, uuid[]) is
+  'Por cliente (o solo los de p_clientes): unidades (OT) en fabricación, entregadas y en total (OT que no están anuladas, en borrador ni son de garantía), las del periodo, las de los últimos meses de la regla, garantías, cotizaciones que quien pregunta puede ver, primer vínculo, última compra y su clasificación. Sin montos. Con clientes.ver.';
+revoke all on function public.clientes_historial(date, date, uuid[]) from public, anon;
+grant execute on function public.clientes_historial(date, date, uuid[]) to authenticated;
 
 -- 4. El cliente de cada ingreso de vehículo --------------------------------------------------------
 

@@ -171,6 +171,12 @@ try {
 
     // Por la fecha: la semana, elegida en el filtro, con el día del último ingreso; el año pasado, nada.
     await pagina.goto(`${BASE}/vehiculos?vista=historial`, { waitUntil: 'networkidle' })
+    // En el teléfono los filtros van plegados bajo «Filtrar por fecha y motivo».
+    const plegados = pagina.locator('[data-filtrar-vehiculos]')
+    if (await plegados.isVisible()) {
+      comprobar(!(await pagina.locator('[data-filtro-periodo]').isVisible()), `${ancho}: sin filtro puesto, la fecha y el motivo van plegados`)
+      await plegados.click()
+    }
     await pagina.locator('[data-filtro-periodo]').selectOption('semana')
     await pagina.waitForURL((u) => u.searchParams.get('periodo') === 'semana', { timeout: 15000 })
     await pagina.waitForLoadState('networkidle')
@@ -238,7 +244,7 @@ try {
     const t = limpio(await pagina.locator('main').innerText())
     comprobar(t.includes('Ocasional') && t.includes('Última compra'), `${ancho}: la lista dice la clasificación y la última compra`)
     comprobar((await pagina.locator('[data-cambiar-regla]').count()) === 0, `${ancho}: ventas no ve «Cambiar la regla»`)
-    comprobar((await pagina.locator('[data-regla-clasificacion]').innerText()).includes('3 o más unidades en los últimos 12 meses'), `${ancho}: la regla vigente se lee`)
+    comprobar((await pagina.locator('[data-regla-clasificacion]').innerText()).includes('3 o más unidades (OT) en los últimos 12 meses'), `${ancho}: la regla vigente se lee`)
     await pagina.screenshot({ path: `${CAPTURAS}/e8-38-clientes-${ancho}-lista.png`, fullPage: true })
     await pagina.goto(`${BASE}/clientes?clase=OCASIONAL`, { waitUntil: 'networkidle' })
     const filas = await pagina.locator('tbody tr').filter({ has: pagina.locator('a[href^="/clientes/"]') }).count()
@@ -273,6 +279,8 @@ try {
   if (conDos) {
     const { pagina, contexto, errores } = await entrar(CUENTAS.administracion, { width: 1440, height: 900 })
     await pagina.goto(`${BASE}/clientes`, { waitUntil: 'networkidle' })
+    // La regla va plegada al final: se abre para cambiarla.
+    await pagina.locator('[data-regla-clasificacion] summary').click()
     await pagina.locator('[data-cambiar-regla]').click()
     await pagina.locator('#regla-umbral').fill('2')
     await pagina.locator('#regla-meses').fill('12')
@@ -286,10 +294,24 @@ try {
     comprobar((await celda.getAttribute('data-clasificacion')) === 'FRECUENTE', `${conDos.razon_social}, con 2 este año, pasa a frecuente`)
     await pagina.screenshot({ path: `${CAPTURAS}/e8-38-clientes-1440-regla-cambiada.png`, fullPage: true })
     // La de 1 unidad no se acepta: lo dice la ventana.
+    if (!(await pagina.locator('[data-cambiar-regla]').isVisible())) await pagina.locator('[data-regla-clasificacion] summary').click()
     await pagina.locator('[data-cambiar-regla]').click()
     await pagina.locator('#regla-umbral').fill('1')
     await pagina.getByRole('button', { name: 'Guardar la regla' }).click()
     comprobar((await pagina.locator('#regla-umbral').evaluate((e) => e.validity.valid)) === false, 'el campo no deja guardar menos de 2')
+    // Sin el tope del navegador, el rechazo del servidor va en su campo y el cursor a él.
+    await pagina.locator('#regla-umbral').evaluate((e) => {
+      e.removeAttribute('min')
+      e.removeAttribute('max')
+    })
+    await pagina.getByRole('button', { name: 'Guardar la regla' }).click()
+    await pagina.locator('#regla-umbral[aria-invalid="true"]').waitFor({ timeout: 15000 })
+    comprobar(
+      (await pagina.evaluate(() => document.activeElement?.id)) === 'regla-umbral' &&
+        (await pagina.getByRole('dialog').innerText()).includes('al menos 2 unidades'),
+      'el rechazo del servidor sale en el campo de las unidades y el cursor vuelve a él',
+    )
+    comprobar((await pagina.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).count()) === 1, 'la ventana de la regla tiene «Cancelar»')
     await pagina.locator('#regla-umbral').fill('3')
     await pagina.getByRole('button', { name: 'Guardar la regla' }).click()
     await pagina.locator('#regla-umbral').waitFor({ state: 'detached', timeout: 15000 })

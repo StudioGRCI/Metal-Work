@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { conAvanceDelCodigo } from '@/lib/datos/ordenes'
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { createClient } from '@/lib/supabase/server'
 import type { Tablas } from '@/types/database'
 import { filtrosDeBusqueda } from '@/lib/dominio/busqueda'
@@ -11,22 +12,23 @@ export type Unidad = Tablas<'unidades'>
 
 export const CLIENTES_POR_PAGINA = 25
 
-/** `ids`: solo esos clientes (los de una clasificación, que calcula la base y no es una columna). */
-export async function listarClientes(filtros: { busqueda?: string; pagina?: number; incluirInactivos?: boolean; ids?: string[] } = {}) {
+const COLUMNAS_DE_LA_LISTA =
+  'id, tipo_documento, numero_documento, razon_social, nombre_comercial, telefono, correo, distrito, provincia, activo, unidades(count), ordenes_trabajo(count)'
+
+export async function listarClientes(filtros: { busqueda?: string; pagina?: number; incluirInactivos?: boolean } = {}) {
   const supabase = await createClient()
   const pagina = Math.max(1, filtros.pagina ?? 1)
   const desde = (pagina - 1) * CLIENTES_POR_PAGINA
 
   let consulta = supabase
     .from('clientes')
-    .select('id, tipo_documento, numero_documento, razon_social, nombre_comercial, telefono, correo, distrito, provincia, activo, unidades(count), ordenes_trabajo(count)', { count: 'exact' })
+    .select(COLUMNAS_DE_LA_LISTA, { count: 'exact' })
     .order('razon_social')
     // Desempate entre razones sociales iguales: sin él, al pasar de página uno
     // podía salir dos veces y otro ninguna, como pasó en Materiales.
     .order('id')
 
   if (!filtros.incluirInactivos) consulta = consulta.eq('activo', true)
-  if (filtros.ids) consulta = filtros.ids.length > 0 ? consulta.in('id', filtros.ids) : consulta.is('id', null)
 
   for (const filtro of filtrosDeBusqueda(['razon_social', 'nombre_comercial', 'numero_documento'], filtros.busqueda)) consulta = consulta.or(filtro)
 
@@ -46,23 +48,22 @@ export async function listarClientes(filtros: { busqueda?: string; pagina?: numb
   }
 }
 
-/** Hasta cuántos clientes lee el reporte del histórico: la cartera entera cabe con holgura. */
-export const TOPE_REPORTE_CLIENTES = 5000
-
-/** Los clientes del reporte del histórico (pedido 37): todos los que calzan, sin paginar. */
-export async function clientesParaReporte(filtros: { busqueda?: string; incluirInactivos?: boolean } = {}) {
+/**
+ * Todos los clientes de la lista con su búsqueda, sin paginar y de mil en mil:
+ * para filtrar por clasificación —que calcula la base y no es una columna— y
+ * paginar después, y para el reporte del histórico (pedidos 37 y 38). Pasar
+ * los ids de una clase en la URL se caía con unos cientos de clientes.
+ */
+export async function todosLosClientesDeLaLista(filtros: { busqueda?: string; incluirInactivos?: boolean } = {}) {
   const supabase = await createClient()
-  let consulta = supabase
-    .from('clientes')
-    .select('id, tipo_documento, numero_documento, razon_social, nombre_comercial, activo')
-    .order('razon_social')
-    .order('id')
-    .limit(TOPE_REPORTE_CLIENTES)
-  if (!filtros.incluirInactivos) consulta = consulta.eq('activo', true)
-  for (const filtro of filtrosDeBusqueda(['razon_social', 'nombre_comercial', 'numero_documento'], filtros.busqueda)) consulta = consulta.or(filtro)
-  const { data, error } = await consulta
+  const { data, error } = await todasLasFilas(() => {
+    let consulta = supabase.from('clientes').select(COLUMNAS_DE_LA_LISTA)
+    if (!filtros.incluirInactivos) consulta = consulta.eq('activo', true)
+    for (const filtro of filtrosDeBusqueda(['razon_social', 'nombre_comercial', 'numero_documento'], filtros.busqueda)) consulta = consulta.or(filtro)
+    return consulta
+  }, ['razon_social', 'id'])
   if (error) throw new Error(`No se pudieron leer los clientes: ${error.message}`)
-  return data ?? []
+  return data
 }
 
 export async function obtenerCliente(id: string) {

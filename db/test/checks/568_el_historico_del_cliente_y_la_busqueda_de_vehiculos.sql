@@ -15,6 +15,7 @@ select test.crear_usuario('QA','Ventas','qa-568-ven@demo.pe','VENDEDOR', :'sede_
 select test.crear_usuario('QA','Requerimientos','qa-568-req@demo.pe','REQUERIMIENTOS', :'sede_id') as req_id \gset
 select test.crear_usuario('QA','Oficina','qa-568-adm@demo.pe','ADMINISTRACION', :'sede_id') as adm_id \gset
 select test.crear_usuario('QA','Gerencia','qa-568-ger@demo.pe','GERENTE', :'sede_id') as ger_id \gset
+select test.crear_usuario('QA','Supervision','qa-568-sup@demo.pe','SUPERVISOR_GENERAL', :'sede_id') as sup_id \gset
 select id as carroceria_id from public.tipos_carroceria where activo order by orden_secuencia limit 1 \gset
 
 select gen_random_uuid() as c_frec \gset
@@ -99,8 +100,8 @@ select test.afirmar(
     where cliente_id = current_setting('prueba.frec')::uuid),
   'en el periodo de los últimos 90 días caen 2 de sus 3 compras');
 select test.afirmar(
-  (select count(*) = 1 from public.clientes_historial(null, null, current_setting('prueba.pot')::uuid)),
-  'con p_cliente, solo ese cliente');
+  (select count(*) = 2 from public.clientes_historial(null, null, array[current_setting('prueba.pot')::uuid, current_setting('prueba.ocas')::uuid])),
+  'con p_clientes, solo esos clientes');
 -- La regla no la cambia el vendedor.
 select test.debe_fallar($$select public.guardar_regla_clasificacion_clientes(2::smallint, 12::smallint)$$,
   'el vendedor no cambia la regla', 'clientes.clasificacion');
@@ -123,6 +124,19 @@ select test.debe_fallar($$select * from public.clientes_historial()$$,
   'Requerimientos no lee el histórico de los clientes', 'permiso para ver los clientes');
 select test.debe_fallar($$select * from public.vehiculos_de_quien(array(select gen_random_uuid() from generate_series(1, 2001)))$$,
   'no más de 2000 ingresos a la vez', 'demasiados');
+
+-- 2b. Supervisión general ve los clientes y ninguna cotización: el histórico no se las cuenta --------
+select test.como_usuario(:'sup_id');
+select test.afirmar(
+  (select count(*) = 0 from public.cotizaciones_pdf where cliente_id = current_setting('prueba.pot')::uuid),
+  'Supervisión general no lee las cotizaciones del potencial en la tabla');
+select test.afirmar(
+  (select row(cotizaciones, primer_vinculo, clasificacion) is not distinct from row(0, null::date, 'SIN_MOVIMIENTO')
+     from public.clientes_historial() where cliente_id = current_setting('prueba.pot')::uuid),
+  'y el histórico tampoco se las cuenta: ni cuántas, ni desde cuándo, ni que es potencial');
+select test.afirmar(
+  (select row(unidades_total, cotizaciones) = row(3, 0) from public.clientes_historial() where cliente_id = current_setting('prueba.frec')::uuid),
+  'las unidades del frecuente sí, sin su cotización');
 
 -- 3. Administración y Gerencia cambian la regla, y la clasificación la sigue -----------------------
 select test.como_usuario(:'adm_id');

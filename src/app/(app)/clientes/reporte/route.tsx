@@ -2,7 +2,7 @@ import { renderToBuffer } from '@react-pdf/renderer'
 import { NextRequest, NextResponse } from 'next/server'
 
 import { historialDeClientes, reglaDeClasificacion } from '@/lib/datos/clientes-historial'
-import { TOPE_REPORTE_CLIENTES, clientesParaReporte } from '@/lib/datos/comercial'
+import { todosLosClientesDeLaLista } from '@/lib/datos/comercial'
 import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte } from '@/lib/documentos/reporte-tabla'
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
   const logo = leerLogoDocumento()
   const [clientes, historial, regla] = await Promise.all([
-    clientesParaReporte({ busqueda, incluirInactivos }),
+    todosLosClientesDeLaLista({ busqueda, incluirInactivos }),
     historialDeClientes({ desde: rango.primerDia, hasta: rango.ultimoDia }),
     reglaDeClasificacion(),
   ])
@@ -49,13 +49,13 @@ export async function GET(request: NextRequest) {
     .sort((a, b) => b.h.en_el_periodo - a.h.en_el_periodo || a.c.razon_social.localeCompare(b.c.razon_social, 'es'))
 
   const detalle = [
-    'Unidades: órdenes de trabajo que no están anuladas, en borrador ni son de garantía, por la fecha de la OT',
+    'Unidades (OT): órdenes de trabajo que no están anuladas, en borrador ni son de garantía, por la fecha de la OT; no son los vehículos registrados',
+    'Cotizaciones: las que el puesto de quien baja el reporte puede ver',
     '«En el periodo» cuenta las del periodo elegido; lo demás es el histórico hasta hoy',
     `Frecuente: ${textoDeLaRegla(regla.umbral, regla.meses)}; ocasional: alguna, menos que eso; potencial: con cotización y sin unidades`,
     incluirInactivos ? 'activos y desactivados' : 'solo los clientes activos',
     ...(clase ? [`solo los ${CLASIFICACION_CLIENTE[clase].plural.toLowerCase()}`] : []),
     ...(busqueda ? [`búsqueda «${busqueda}»`] : []),
-    ...(clientes.length >= TOPE_REPORTE_CLIENTES ? [`solo los primeros ${TOPE_REPORTE_CLIENTES} clientes: busca para acotar`] : []),
   ]
   const suma = (k: 'en_fabricacion' | 'entregadas' | 'en_el_periodo') => filas.reduce((s, f) => s + f.h[k], 0)
   const totales = [
@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
         { titulo: 'Clasificación', ancho: 15 },
         { titulo: 'En fabricación', ancho: 12, tipo: 'entero' },
         { titulo: 'Entregadas', ancho: 11, tipo: 'entero' },
-        { titulo: 'Unidades en total', ancho: 12, tipo: 'entero' },
+        { titulo: 'Unidades (OT) en total', ancho: 14, tipo: 'entero' },
         { titulo: 'En el periodo', ancho: 11, tipo: 'entero' },
         { titulo: `En los últimos ${regla.meses} meses`, ancho: 13, tipo: 'entero' },
         { titulo: 'Garantías', ancho: 10, tipo: 'entero' },

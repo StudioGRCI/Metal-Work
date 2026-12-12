@@ -9,7 +9,8 @@ import type { Tono } from '@/components/ui/etiqueta-estado'
 export const CLASIFICACION_CLIENTE = {
   FRECUENTE: { etiqueta: 'Frecuente', tono: 'exito', plural: 'Frecuentes' },
   OCASIONAL: { etiqueta: 'Ocasional', tono: 'info', plural: 'Ocasionales' },
-  POTENCIAL: { etiqueta: 'Potencial', tono: 'acento', plural: 'Potenciales' },
+  // Ámbar: es el que Ventas tiene que seguir, y con «acento» se confundía con el azul de ocasional.
+  POTENCIAL: { etiqueta: 'Potencial', tono: 'aviso', plural: 'Potenciales' },
   SIN_MOVIMIENTO: { etiqueta: 'Sin movimiento', tono: 'neutro', plural: 'Sin movimiento' },
 } as const satisfies Record<string, { etiqueta: string; tono: Tono; plural: string }>
 
@@ -20,9 +21,13 @@ export function esClasificacion(valor: unknown): valor is ClasificacionCliente {
   return typeof valor === 'string' && Object.hasOwn(CLASIFICACION_CLIENTE, valor)
 }
 
-/** La regla vigente en palabras: «3 o más unidades en los últimos 12 meses». */
+/**
+ * La regla vigente en palabras: «3 o más unidades (OT) en los últimos 12 meses».
+ * «(OT)» porque la misma pantalla cuenta aparte los vehículos registrados del
+ * cliente, y «unidades» a secas se leía como eso (auditoría del 2026-12-12).
+ */
 export function textoDeLaRegla(umbral: number, meses: number): string {
-  return `${umbral} o más unidades en ${meses === 1 ? 'el último mes' : `los últimos ${meses} meses`}`
+  return `${umbral} o más unidades (OT) en ${meses === 1 ? 'el último mes' : `los últimos ${meses} meses`}`
 }
 
 /** Lo que significa cada una, con la regla vigente. */
@@ -31,10 +36,11 @@ export function significadoDe(c: ClasificacionCliente, umbral: number, meses: nu
     case 'FRECUENTE':
       return `Compró ${textoDeLaRegla(umbral, meses)}.`
     case 'OCASIONAL':
-      return `Compró alguna unidad, pero menos de ${umbral} en ${meses === 1 ? 'el último mes' : `los últimos ${meses} meses`}.`
+      return `Compró alguna unidad (OT), pero menos de ${umbral} en ${meses === 1 ? 'el último mes' : `los últimos ${meses} meses`}.`
     case 'POTENCIAL':
-      return 'Tiene cotización y todavía ninguna unidad comprada.'
+      return 'Tiene cotización y todavía ninguna OT aprobada.'
     case 'SIN_MOVIMIENTO':
-      return 'Ni cotización ni orden de trabajo todavía.'
+      // Una OT en borrador no cuenta: la fila puede decir «1 orden» y seguir sin movimiento.
+      return 'Ni cotización ni OT aprobada todavía.'
   }
 }

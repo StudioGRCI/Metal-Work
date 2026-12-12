@@ -13,8 +13,12 @@ import { tipoDeVehiculo } from '@/lib/dominio/unidades'
 import { diaLima, fechaHora, hoyLima, puesto } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
 
-/** Hasta cuántos ingresos lee el reporte: un año entero del taller cabe con holgura. */
-const TOPE = 2000
+/**
+ * Hasta cuántos ingresos lee el reporte: un año entero del taller cabe con
+ * holgura. Se leen de mil en mil (`cargarVehiculos`), así que la nota de «solo
+ * los primeros» sale de verdad si se llega.
+ */
+const TOPE = 5000
 
 /**
  * El ingreso y salida de vehículos por año, mes, semana (lunes a domingo) o

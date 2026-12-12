@@ -80,7 +80,7 @@ export default async function PaginaCliente({ params }: PageProps<'/clientes/[id
     }),
     veCotizaciones ? cotizacionesConRecorrido() : Promise.resolve(null),
     // Su histórico y su clasificación (pedidos 37 y 38). Sin ellos, la ficha sigue y lo dice.
-    Promise.all([historialDeClientes({ cliente: id }), reglaDeClasificacion()])
+    Promise.all([historialDeClientes({ clientes: [id] }), reglaDeClasificacion()])
       .then(([h, regla]) => ({ h: h.get(id) ?? null, regla }))
       .catch((e: unknown) => {
         console.error('Ficha del cliente: no se pudo leer su histórico.', e)
@@ -487,10 +487,11 @@ function HistoricoDelCliente({ historico }: { historico: { h: HistorialDeCliente
   const { h, regla } = historico
   const def = CLASIFICACION_CLIENTE[h.clasificacion]
   const cifras: { etiqueta: string; valor: string; dato: string }[] = [
-    { etiqueta: 'En fabricación', valor: String(h.en_fabricacion), dato: 'en-fabricacion' },
-    { etiqueta: 'Entregadas', valor: String(h.entregadas), dato: 'entregadas' },
-    { etiqueta: 'Unidades en total', valor: String(h.total), dato: 'total' },
-    { etiqueta: `En los últimos ${regla.meses} meses`, valor: String(h.recientes), dato: 'recientes' },
+    // «Unidades (OT)»: la tarjeta «Unidades» de al lado cuenta los vehículos registrados, que es otra cosa.
+    { etiqueta: 'En fabricación (OT)', valor: String(h.en_fabricacion), dato: 'en-fabricacion' },
+    { etiqueta: 'Entregadas (OT)', valor: String(h.entregadas), dato: 'entregadas' },
+    { etiqueta: 'Unidades (OT) en total', valor: String(h.total), dato: 'total' },
+    { etiqueta: `Compradas en ${regla.meses === 1 ? 'el último mes' : `los últimos ${regla.meses} meses`}`, valor: String(h.recientes), dato: 'recientes' },
     { etiqueta: 'Garantías', valor: String(h.garantias), dato: 'garantias' },
     { etiqueta: 'Cotizaciones', valor: String(h.cotizaciones), dato: 'cotizaciones' },
     { etiqueta: 'Primer vínculo', valor: h.primer_vinculo ? fecha(h.primer_vinculo) : '—', dato: 'primer-vinculo' },
@@ -500,7 +501,7 @@ function HistoricoDelCliente({ historico }: { historico: { h: HistorialDeCliente
     <Tarjeta className="lg:col-span-3" data-historico-cliente={h.clasificacion}>
       <TarjetaCabecera
         titulo="Histórico"
-        ayuda="Unidades: las órdenes de trabajo del cliente que no están anuladas, en borrador ni son de garantía, por la fecha de la OT. El primer vínculo es su primera cotización u OT; la última compra, su OT más reciente. La clasificación la calcula el sistema; la regla la fijan Gerencia y Administración en Clientes."
+        ayuda="Unidades (OT): las órdenes de trabajo del cliente que no están anuladas, en borrador ni son de garantía, por la fecha de la OT; no son sus vehículos registrados. El primer vínculo es su primera cotización u OT; la última compra, su OT más reciente. Las cotizaciones son las que tu puesto puede ver. La clasificación la calcula el sistema; la regla la fijan Gerencia y Administración en Clientes."
         acciones={<Insignia tono={def.tono}>{def.etiqueta}</Insignia>}
       />
       <TarjetaCuerpo className="space-y-4">

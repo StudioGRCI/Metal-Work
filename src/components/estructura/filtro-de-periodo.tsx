@@ -2,7 +2,7 @@
 
 import { Loader2, X } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useId, useState, useTransition } from 'react'
+import { useId, useRef, useState, useTransition, type KeyboardEvent } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Entrada, Seleccion } from '@/components/ui/campos'
@@ -14,6 +14,11 @@ import { PERIODOS, esPeriodo, leerDia, rangoDelPeriodo, type Periodo } from '@/l
  * Lo pidió Administración para el ingreso de vehículos (pedido 35: «fecha año,
  * mes, semana, día»). Viaja en la URL como `?periodo=semana&dia=2026-12-07`, con
  * lo demás de la URL puesto; sin periodo, no filtra.
+ *
+ * Con el teclado, como `SeleccionDeFiltro`: las flechas y lo que se escribe
+ * solo cambian el campo, y se navega con Enter o al salir de él; sin eso,
+ * escribir el día cargaba una página por tecla (auditoría del 2026-12-12). Con
+ * el dedo, el ratón o el calendario, la elección es una sola y se navega ya.
  */
 export function FiltroDePeriodo({ ruta, etiqueta, hoy }: { ruta: string; etiqueta: string; hoy: string }) {
   const router = useRouter()
@@ -30,8 +35,27 @@ export function FiltroDePeriodo({ ruta, etiqueta, hoy }: { ruta: string; etiquet
     setElegido(enLaUrl)
   }
 
+  // Qué campo se está cambiando con el teclado: ese navega con Enter o al salir.
+  const conTeclado = useRef<'periodo' | 'dia' | null>(null)
+  function alTeclear(campo: 'periodo' | 'dia', e: KeyboardEvent<HTMLElement>) {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      conTeclado.current = null
+      ir(elegido)
+    } else if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End' || e.key === 'Backspace' || e.key === 'Delete' || e.key.length === 1) {
+      conTeclado.current = campo
+    }
+  }
+  function alSalir(campo: 'periodo' | 'dia') {
+    if (conTeclado.current !== campo) return
+    conTeclado.current = null
+    ir(elegido)
+  }
+
   function ir(p: { periodo: string; dia: string }) {
     setElegido(p)
+    // Lo que ya dice la URL no se vuelve a pedir.
+    if (p.periodo === enLaUrl.periodo && (!esPeriodo(p.periodo) || (leerDia(p.dia) ?? hoy) === enLaUrl.dia)) return
     const query = new URLSearchParams(window.location.search)
     if (esPeriodo(p.periodo)) {
       query.set('periodo', p.periodo)
@@ -62,7 +86,13 @@ export function FiltroDePeriodo({ ruta, etiqueta, hoy }: { ruta: string; etiquet
           id={`${id}-periodo`}
           className="w-auto"
           value={elegido.periodo}
-          onChange={(e) => ir({ periodo: e.target.value, dia: elegido.dia || hoy })}
+          onKeyDown={(e) => alTeclear('periodo', e)}
+          onBlur={() => alSalir('periodo')}
+          onChange={(e) => {
+            const p = { periodo: e.target.value, dia: elegido.dia || hoy }
+            if (conTeclado.current === 'periodo') setElegido(p)
+            else ir(p)
+          }}
           data-filtro-periodo
         >
           <option value="">Cualquier fecha</option>
@@ -85,8 +115,13 @@ export function FiltroDePeriodo({ ruta, etiqueta, hoy }: { ruta: string; etiquet
               min="2000-01-01"
               max="2100-12-31"
               // Solo con un día completo: mientras se escribe a mano, el campo vale «».
+              onKeyDown={(e) => alTeclear('dia', e)}
+              onBlur={() => alSalir('dia')}
               onChange={(e) => {
-                if (leerDia(e.target.value)) ir({ periodo, dia: e.target.value })
+                if (!leerDia(e.target.value)) return
+                const p = { periodo, dia: e.target.value }
+                if (conTeclado.current === 'dia') setElegido(p)
+                else ir(p)
               }}
               data-filtro-dia
             />

@@ -30,6 +30,7 @@ import { diaLima, fechaHora, hoyLima } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { ControlesVehiculo } from './controles'
+import { FiltrosPlegables } from './filtros-plegables'
 import { NuevoIngresoVehiculo } from './formulario'
 
 export const metadata = { title: 'Ingreso y salida de vehículos' }
@@ -132,6 +133,7 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
         <div className="lg:max-w-md">
           <BuscadorSimple ruta={RUTA} etiqueta="Buscar" marcador="Cliente, RUC o DNI, placa, chasis, código o tipo" />
         </div>
+        <FiltrosPlegables activos={[rango, filtros.motivo, filtros.salida].filter(Boolean).length}>
         <FiltroDePeriodo ruta={RUTA} etiqueta="Fecha de ingreso" hoy={hoy} />
         <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
           <SeleccionDeFiltro
@@ -151,6 +153,7 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
             />
           )}
         </div>
+        </FiltrosPlegables>
       </div>
 
       {quien === null && leidos.length > 0 && (
@@ -180,7 +183,8 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
         <Tabla apilada>
           <TablaCabecera>
             <tr>
-              <TH>Vehículo</TH>
+              {/* Con su ancho: lleva chasis, código, unidad y tipo, y el cliente con su RUC. */}
+              <TH className="md:w-1/3">Vehículo</TH>
               <TH className="hidden md:table-cell">Motivo</TH>
               {/* Ingreso y salida desde 1280 px: entre 768 y 1279 (una laptop con el
                   zoom de Windows) los botones iban uno por renglón. Hasta ahí,

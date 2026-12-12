@@ -11,7 +11,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { historialDeClientes, reglaDeClasificacion } from '@/lib/datos/clientes-historial'
-import { CLIENTES_POR_PAGINA, listarClientes } from '@/lib/datos/comercial'
+import { CLIENTES_POR_PAGINA, listarClientes, todosLosClientesDeLaLista } from '@/lib/datos/comercial'
 import { palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { CLASIFICACIONES, CLASIFICACION_CLIENTE, esClasificacion } from '@/lib/dominio/clasificacion-cliente'
 import { fecha, hoyLima } from '@/lib/format'
@@ -31,25 +31,46 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
 
   // Solo signos («%») no es una búsqueda: la lista sale entera y no dice «con «%»».
   const busqueda = typeof params.q === 'string' && palabrasDeBusqueda(params.q).length > 0 ? params.q : undefined
+  const incluirInactivos = params.estado === 'inactivas'
   // La clasificación y el histórico de cada cliente (pedidos 37 y 38 de
   // Administración), que calcula la base. Sin ellos la lista sigue y lo dice.
-  const clase = esClasificacion(params.clase) ? params.clase : null
-  const [historial, regla] = await Promise.all([
-    historialDeClientes().catch((e: unknown) => {
-      console.error('Clientes: no se pudo leer el histórico.', e)
-      return null
-    }),
-    reglaDeClasificacion().catch((e: unknown) => {
-      console.error('Clientes: no se pudo leer la regla de la clasificación.', e)
-      return null
-    }),
-  ])
-  const { clientes, total, pagina, paginas } = await listarClientes({
-    busqueda,
-    pagina: paginaPedida(params.pagina),
-    incluirInactivos: params.estado === 'inactivas',
-    ids: clase && historial ? [...historial.values()].filter((h) => h.clasificacion === clase).map((h) => h.cliente_id) : undefined,
+  const pedida = esClasificacion(params.clase) ? params.clase : null
+  const pidiendoRegla = reglaDeClasificacion().catch((e: unknown) => {
+    console.error('Clientes: no se pudo leer la regla de la clasificación.', e)
+    return null
   })
+  const sinHistorial = (e: unknown) => {
+    console.error('Clientes: no se pudo leer el histórico.', e)
+    return null
+  }
+  let lista: Awaited<ReturnType<typeof listarClientes>>
+  let historial: Awaited<ReturnType<typeof historialDeClientes>> | null
+  if (pedida) {
+    // La clase no es una columna: se leen todos los de la búsqueda y su
+    // histórico, se filtra y se pagina aquí. Pasar los ids de la clase en la
+    // URL se caía con unos cientos de clientes.
+    const [todos, h] = await Promise.all([todosLosClientesDeLaLista({ busqueda, incluirInactivos }), historialDeClientes().catch(sinHistorial)])
+    historial = h
+    const deLaClase = h ? todos.filter((c) => h.get(c.id)?.clasificacion === pedida) : todos
+    const paginasDeLaClase = Math.max(1, Math.ceil(deLaClase.length / CLIENTES_POR_PAGINA))
+    const paginaDeLaClase = Math.min(paginaPedida(params.pagina), paginasDeLaClase)
+    lista = {
+      clientes: deLaClase.slice((paginaDeLaClase - 1) * CLIENTES_POR_PAGINA, paginaDeLaClase * CLIENTES_POR_PAGINA),
+      total: deLaClase.length,
+      pagina: paginaDeLaClase,
+      paginas: paginasDeLaClase,
+    }
+  } else {
+    // Sin clase, el histórico solo de los 25 de la página.
+    lista = await listarClientes({ busqueda, pagina: paginaPedida(params.pagina), incluirInactivos })
+    historial = await historialDeClientes({ clientes: lista.clientes.map((c) => c.id) }).catch(sinHistorial)
+  }
+  const regla = await pidiendoRegla
+  // Si el histórico no se leyó, la lista sale entera: el encabezado no dice una clase que no filtró.
+  const clase = historial ? pedida : null
+  const { clientes, total, pagina, paginas } = lista
+  // Quien no ve todas las cotizaciones las ve contadas solo en parte (la base cuenta las que su puesto ve).
+  const veTodasLasCotizaciones = perfil.rol.codigo === 'ADMIN' || puede(perfil, 'cotizaciones.ver_pdf_comercial')
   // Un enlace con la búsqueda y el estado puestos, y la clasificación elegida.
   const conClase = (c: string | null) => {
     const q = new URLSearchParams()
@@ -59,7 +80,6 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
     const s = q.toString()
     return s ? `/clientes?${s}` : '/clientes'
   }
-  const incluirInactivos = params.estado === 'inactivas'
   // El otro listado, con el mismo término.
   const verOtros = new URLSearchParams({
     ...(typeof params.q === 'string' && params.q ? { q: params.q } : {}),
@@ -92,12 +112,14 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
     <>
       <EncabezadoPagina
         titulo="Clientes"
-        descripcion={[
-          busqueda
-            ? total === 0 ? `Ningún cliente con «${busqueda}»` : `${total === 1 ? '1 cliente' : `${total} clientes`} con «${busqueda}»`
-            : clase ? `${total === 1 ? '1 cliente' : `${total} clientes`}` : total === 1 ? '1 cliente registrado' : `${total} clientes registrados`,
-          clase ? `${CLASIFICACION_CLIENTE[clase].plural.toLowerCase()}` : null,
-        ].filter(Boolean).join(' · ')}
+        descripcion={
+          // «1 cliente potencial», «3 clientes frecuentes con «ruta»».
+          [
+            total === 0 && !clase ? (busqueda ? 'Ningún cliente' : null) : total === 1 ? '1 cliente' : `${total} clientes`,
+            clase ? (total === 1 ? CLASIFICACION_CLIENTE[clase].etiqueta : CLASIFICACION_CLIENTE[clase].plural).toLowerCase() : null,
+            busqueda ? `con «${busqueda}»` : !clase ? (total === 1 ? 'registrado' : 'registrados') : null,
+          ].filter(Boolean).join(' ')
+        }
         acciones={
           <div className="flex flex-wrap items-center gap-3">
             {crea && (
@@ -160,7 +182,8 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                 {/* Entre 640 y 1279 px no caben siete columnas (a 1024 la tabla se salía
                     98 px): ubicación, unidades y órdenes bajan a la celda del nombre. */}
                 <TH className="hidden xl:table-cell">Ubicación</TH>
-                <TH className="hidden text-right xl:table-cell">Unidades</TH>
+                {/* Los vehículos registrados del cliente, no las unidades (OT) que cuenta la clasificación. */}
+                <TH className="hidden text-right xl:table-cell">Vehículos</TH>
                 <TH className="hidden text-right xl:table-cell">Órdenes</TH>
                 {puede(perfil, 'clientes.editar') && <TH>Acciones</TH>}
               </tr>
@@ -186,7 +209,16 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                   const ubicacion = [c.distrito, c.provincia].filter(Boolean).join(', ')
                   const h = historial?.get(c.id)
                   const def = h ? CLASIFICACION_CLIENTE[h.clasificacion] : null
-                  const ultima = h?.ultima_compra ? `Última compra ${fecha(h.ultima_compra)}` : h ? 'Sin compras todavía' : null
+                  // Dos piezas que no se parten por dentro: entera en `whitespace-nowrap`, la
+                  // columna sacaba la tabla de costado a 1024 y 1280 px con la de acciones.
+                  const ultima = h?.ultima_compra ? (
+                    <>
+                      <span className="whitespace-nowrap">Última compra</span> <span className="whitespace-nowrap tabular">{fecha(h.ultima_compra)}</span>
+                    </>
+                  ) : h ? (
+                    'Sin compras todavía'
+                  ) : null
+                  const vehiculos = `${unidades}\u00a0${unidades === 1 ? 'vehículo' : 'vehículos'}`
                   // Lo que en el teléfono se pierde al esconder las columnas vuelve
                   // aquí en una sola línea; sin esto el listado móvil no diría ni el
                   // teléfono del cliente ni de dónde es.
@@ -194,11 +226,11 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                     `${c.tipo_documento} ${c.numero_documento}`, c.telefono, ubicacion,
                     // Espacio duro entre la cifra y su nombre: si la línea se parte,
                     // no deja el «0» arriba y «unidades» abajo.
-                    `${unidades}\u00a0${unidades === 1 ? 'unidad' : 'unidades'}`, `${ordenes}\u00a0${ordenes === 1 ? 'orden' : 'órdenes'}`,
+                    vehiculos, `${ordenes}\u00a0${ordenes === 1 ? 'orden' : 'órdenes'}`,
                   ].filter(Boolean).join(' · ')
                   const enLaLaptop = [
                     ubicacion,
-                    `${unidades}\u00a0${unidades === 1 ? 'unidad' : 'unidades'}`, `${ordenes}\u00a0${ordenes === 1 ? 'orden' : 'órdenes'}`,
+                    vehiculos, `${ordenes}\u00a0${ordenes === 1 ? 'orden' : 'órdenes'}`,
                   ].filter(Boolean).join(' · ')
 
                   return (
@@ -251,7 +283,7 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                       </TD>
                       <TD className="hidden md:table-cell" data-clasificacion={h?.clasificacion ?? ''}>
                         {def ? <Insignia tono={def.tono}>{def.etiqueta}</Insignia> : <span className="text-texto-suave">—</span>}
-                        {ultima && <p className="mt-1 text-xs whitespace-nowrap text-texto-suave">{ultima}</p>}
+                        {ultima && <p className="mt-1 text-xs text-texto-suave">{ultima}</p>}
                       </TD>
                       <TD className="hidden text-texto-suave xl:table-cell">{ubicacion || '—'}</TD>
                       <TD className="tabular hidden text-right xl:table-cell">{unidades}</TD>
@@ -293,9 +325,16 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
             clase ? `solo los ${CLASIFICACION_CLIENTE[clase].plural.toLowerCase()}` : null,
             busqueda ? `búsqueda «${busqueda}»` : null,
           ].filter(Boolean).join(' · ') || null}
-          que="el histórico de cada cliente —unidades en fabricación, entregadas y compradas en el periodo, primer vínculo, última compra y clasificación—"
+          que="el histórico de cada cliente —unidades (OT) en fabricación, entregadas y compradas en el periodo, primer vínculo, última compra y clasificación—"
         />
-        {regla && <ReglaDeClasificacion umbral={regla.umbral} meses={regla.meses} puedeCambiar={puede(perfil, 'clientes.clasificacion')} />}
+        {regla && (
+          <ReglaDeClasificacion
+            umbral={regla.umbral}
+            meses={regla.meses}
+            puedeCambiar={puede(perfil, 'clientes.clasificacion')}
+            veTodasLasCotizaciones={veTodasLasCotizaciones}
+          />
+        )}
       </div>
     </>
   )

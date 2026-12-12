@@ -17574,7 +17574,7 @@ export type Database = {
         Args: {
           p_desde?: string | null
           p_hasta?: string | null
-          p_cliente?: string | null
+          p_clientes?: string[] | null
         }
         Returns: {
           cliente_id: string | null
