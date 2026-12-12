@@ -80,6 +80,8 @@ import {
   TriangleAlert,
   Wrench,
   ChartColumn,
+  FileChartColumn,
+  FolderCheck,
 } from 'lucide-react'
 
 /**
@@ -716,6 +718,26 @@ export const NAVEGACION = [
         descripcion: 'Los trámites de las unidades y de la empresa, con su número TR, su plazo y en qué van',
         disponible: true,
       },
+      // La documentación de cada unidad y el reporte trimestral de PRODUCE
+      // (observaciones de Administración, entrega 9, migración 20261216200000):
+      // el Tramitador la lleva, Contabilidad sube la factura de Metal Work, y
+      // Gerencia y Administración la consultan.
+      {
+        titulo: 'Documentación de unidades',
+        ruta: '/tramites/documentacion',
+        icono: FolderCheck,
+        permiso: ['tramites.gestionar', 'tramites.ver', 'tramites.aprobar_anulacion', 'contabilidad.facturar'],
+        descripcion: 'La hoja de cada unidad con su VIN, sus medidas y sus documentos: DUA, factura del chasis, certificados, tarjeta y factura de Metal Work',
+        disponible: true,
+      },
+      {
+        titulo: 'Reporte PRODUCE',
+        ruta: '/tramites/produce',
+        icono: FileChartColumn,
+        permiso: ['tramites.gestionar', 'tramites.ver', 'tramites.aprobar_anulacion', 'contabilidad.facturar'],
+        descripcion: 'El reporte trimestral de fabricación y montaje para PRODUCE, en Excel o PDF',
+        disponible: true,
+      },
       // Los vehículos y equipos de la empresa (observaciones de Administración,
       // entrega 5, migración 20261213100000): Administración los registra con su
       // SOAT y su seguro y su venta o traspaso, Tesorería paga con su
@@ -1197,7 +1219,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       // Los trámites (plan «El puesto de Tramitador»), en consulta: aprueba su
       // anulación, y por eso le cuentan como suyos (`alInicio`).
       // El control de activos, con los vencimientos de SOAT y seguro (pedido 18 de Administración).
-      { titulo: 'Administración', consulta: true, rutas: ['/subcontratos', '/tramites', '/activos'] },
+      // La documentación de las unidades y el reporte PRODUCE (entrega 9), junto a los trámites.
+      { titulo: 'Administración', consulta: true, rutas: ['/subcontratos', '/tramites', '/tramites/documentacion', '/tramites/produce', '/activos'] },
       // «Finanzas» se partió el 2026-12-02 (Gerencia): cada puesto con lo suyo.
       // Gerencia los consulta, sin registrar. Gastos del mes y Gasto operativo van en
       // Contabilidad aunque ese puesto no las abre (las lleva Administración): Gerencia
@@ -1297,7 +1320,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       {
         titulo: 'Contabilidad',
         // Lo de su oficina, al final: se compra de vez en cuando (migración 20261204420000).
-        rutas: ['/adquisiciones', '/contabilidad/facturacion', '/compras/servicios', '/compras/mi-area'],
+        // Tras la facturación, la documentación de las unidades: sube su factura de Metal Work (entrega 9).
+        rutas: ['/adquisiciones', '/contabilidad/facturacion', '/tramites/documentacion', '/compras/servicios', '/compras/mi-area'],
       },
       // Los recibos por honorarios, por la retención de cuarta categoría que declara cada mes.
       {
@@ -1401,7 +1425,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       },
       // Al final, los trámites que lleva el Tramitador, de su misma área: los consulta todos, sin registrar.
       // Las órdenes de servicio, para revisar la cuenta del proveedor y sus documentos (pedidos 16 y 17, 2026-12-11).
-      { titulo: 'Consultas', rutas: ['/compras/servicios', '/diseno/evaluaciones', '/rrhh/tardanzas', '/rrhh/observaciones', '/rrhh/indicadores', '/vehiculos', '/clientes', '/tramites'] },
+      // La documentación de las unidades y el reporte PRODUCE (pedidos 39 a 41, entrega 9), que pidió Administración.
+      { titulo: 'Consultas', rutas: ['/compras/servicios', '/diseno/evaluaciones', '/rrhh/tardanzas', '/rrhh/observaciones', '/rrhh/indicadores', '/vehiculos', '/clientes', '/tramites', '/tramites/documentacion', '/tramites/produce'] },
     ],
     telefono: ['/cotizaciones/pdf', '/ordenes', '/subcontratos', '/requerimientos?tipo=ADMINISTRACION'],
   },
@@ -1555,9 +1580,10 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   // pantalla es la de los trámites que registra y lleva. Va arriba, junto al
   // Dashboard: un grupo «Trámites» con una sola entrada «Trámites» repetía el nombre.
   TRAMITADOR: {
-    principal: ['/tramites'],
+    // La documentación de cada unidad y el reporte PRODUCE (entrega 9), junto a sus trámites.
+    principal: ['/tramites', '/tramites/documentacion', '/tramites/produce'],
     grupos: [],
-    telefono: ['/tramites', '/'],
+    telefono: ['/tramites', '/tramites/documentacion', '/tramites/produce', '/'],
   },
 }
 // El líder de Diseño hace el trabajo de Diseño y además revisa el de su equipo
@@ -1811,4 +1837,6 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/calidad', corto: 'Calidad' },
   { ruta: '/garantias', corto: 'Garantías' },
   { ruta: '/tramites', corto: 'Trámites' },
+  { ruta: '/tramites/documentacion', corto: 'Unidades' },
+  { ruta: '/tramites/produce', corto: 'PRODUCE' },
 ]

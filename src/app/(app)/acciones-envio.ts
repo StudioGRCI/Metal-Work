@@ -355,6 +355,10 @@ async function queQuedo(supabase: Cliente, clave: ClaveDelEnvio, id: string, yo:
         }
       )
     }
+    case 'documento_unidad': {
+      const { data } = await supabase.from('unidad_documentos').select('archivo_nombre, subido_por').eq('id', id).maybeSingle()
+      return data && { por: data.subido_por, lo: dicho('El documento', 'Los documentos', 'otro', data.archivo_nombre) }
+    }
     case 'gestion_tramite': {
       const { data } = await supabase.from('tramite_gestiones').select('fecha, registrado_por').eq('id', id).maybeSingle()
       return data && { por: data.registrado_por, lo: dicho('La gestión', 'Las gestiones', 'otra', `del ${fecha(data.fecha)}`) }

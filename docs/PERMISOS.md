@@ -729,6 +729,40 @@ La OT, las renovaciones y la lectura de Gerencia (entrega 4), sin permiso nuevo:
 | Ver en la OT sus trámites y si la tarjeta y las placas se cumplieron (cumplida, con atraso o hasta cuándo) | Quien ve la OT | `tramites_de_la_orden` (`security definer`), con `puede_ver_orden`. El enlace a la ficha, solo a quien ve los trámites de las unidades (`ve`); Calidad y los demás ven el número y el plazo sin enlace. Cuenta la tarjeta y las placas por su tipo (`de_la_regla`), también las registradas a mano; si una se anuló y no hay otra viva, dice «anulado, sin otro» en vez de «Cumplida». En la OT con plan de etapas de Diseño (todas las nuevas) va en su tarjeta «Trámites de la OT»; en las históricas, dentro de «Fechas clave» |
 | Las cifras de la lista: por vencer, vencidos y concluidos este mes, cada una lleva a su vista | Quien ve los trámites: Tramitador, Gerencia, Administración; Ventas y Gerencia Comercial, los de las unidades | `tramites_visibles` da `por_vencer` (abierto y dentro de los días de aviso de su tipo), `vencido` y las renovaciones (`renueva_a`, `renovado_con`, `puede_renovar`) |
 
+## Documentación de unidades y reporte trimestral PRODUCE
+
+Desde la migración `20261216200000` (observaciones de Administración, pedidos 39 a
+41, 2026-12-12). Cada unidad tiene una **hoja de documentación**
+(`unidad_documentacion`, una por unidad) con lo que pide la hoja «Datos para
+documentación de unidad» y el reporte de PRODUCE: actividad (fabricación,
+montaje o modificación), fecha, producto, tipo, categoría, marca, modelo,
+carrocería, color, medidas, pesos (la carga útil la calcula la base), VIN de 17
+caracteres exactos (sin I, O ni Q; vacío mientras no se asigna), ejes, ruedas,
+llantas, fórmula rodante, el chasis de origen y si requiere modificación. Y sus
+**documentos** (`unidad_documentos`, bucket privado `documentos-unidad`): DUA,
+factura del chasis, certificados, tarjeta de propiedad, factura de Metal Work y
+otros. Un documento no se borra ni se cambia: se retira con su motivo y queda
+como evidencia.
+
+| Qué | Quién | Cómo lo hace cumplir la base |
+| --- | --- | --- |
+| Registrar o corregir la hoja | `tramites.gestionar`: Tramitador | `guardar_documentacion_unidad` (`security definer`, exige el permiso o `es_admin()`). La tabla no tiene `grant` de escritura. |
+| Subir la factura de Metal Work | `contabilidad.facturar`: Contabilidad | `puede_llevar_documento_unidad('FACTURA_MWP')`, en `adjuntar_documento_unidad` y en la política de subida del bucket. |
+| Subir la tarjeta de propiedad | Tramitador o Contabilidad | La misma función, con `tramites.gestionar` o `contabilidad.facturar`. |
+| Subir el DUA, la factura del chasis, los certificados y otros | Tramitador | La misma función, con `tramites.gestionar`. |
+| Retirar un documento, con motivo | Quien puede subir esa clase | `retirar_documento_unidad`; el disparador `fn_unidad_documentos_guardia` rechaza todo `delete` y todo cambio que no sea el retiro. |
+| Consultar las hojas, sus documentos y el reporte PRODUCE, y bajarlos en Excel o PDF | `tramites.gestionar`, `tramites.ver` o `tramites.aprobar_anulacion` (Tramitador, Gerencia, Administración) y `contabilidad.facturar` (Contabilidad) | `ve_documentacion_de_unidades()` en las políticas de lectura de las dos tablas y del bucket, y en `documentacion_de_unidades` y `documentos_de_la_unidad`. Ventas y los demás puestos no entran (`/sin-permiso`). |
+| Elegir la unidad que no tiene hoja | Tramitador y Contabilidad | `documentacion_unidades_para_elegir` (`security definer`): el Tramitador no lee `unidades` (no tiene `clientes.ver`). |
+
+Pantallas: `/tramites/documentacion` (la lista, con lo que falta de cada unidad y
+su reporte por periodo), `/tramites/documentacion/[unidad]` (la ficha) y
+`/tramites/produce` (el reporte trimestral: enero a marzo, abril a junio, julio a
+septiembre y octubre a diciembre; las dos tablas del formato, «I. Fabricación» y
+«II. Vehículos modificados», con todas las unidades marcadas para quitar la que
+no va, en Excel o PDF). La fecha de fabricación o de montaje de la hoja decide el
+trimestre. Comprobado con el rol real en el check 569 y con clic en el banco
+(`probar-e9-documentacion.mjs`: Tramitador, Contabilidad, Gerencia y Ventas).
+
 ## Responsables de área
 
 Migración `20261125205000_el_responsable_de_cada_area_es_una_cuenta`,
@@ -1137,7 +1171,7 @@ punto y coma con su nombre delante.
 | Supervisor General | Seguimiento por código, Informe semanal de Diseño; Clientes y Unidades (la cotización ya no); Requerimientos y Vehículos; Kardex (los cuatro almacenes, desde su tablero) y Valorización; Gastos del mes, cada bloque con el nombre de su área y en el orden del circuito | — | Seguimiento, RQ, Kardex, Dashboard |
 | Administración | Códigos internos, segundo después del Dashboard (en lectura, desde el 2026-10-19); Administración: Cotización, Órdenes de trabajo, Garantías (desde el 2026-11-26), Trabajos sin orden (desde el 2026-10-20), Subcontratos, Gastos del mes, Gasto operativo (desde el 2026-11-27, de todas las áreas), Tipo de cambio; Requerimiento de Administración: Requerimientos, Atención de requerimiento, Órdenes de compra, Stock en almacén (desde el 2026-10-20; nace plegado desde el 2026-11-26, para que el menú entre a 760 px con los reclamos de garantía). Personal y Configuración salieron de su menú y de sus permisos el 2026-10-19: son del administrador del sistema | Órdenes de servicio (desde el 2026-12-11: la cuenta del proveedor y el control documental de cada OS), Evaluación de desempeño, Tardanzas, Observaciones, Vehículos, Clientes y, al final, Trámites (los consulta todos, desde el 2026-11-26) | Cotizar, Órdenes, Subcontratos, RQ |
 | Tesorería | Adquisiciones, Caja diaria, Cuentas por cobrar, Cuentas por pagar, Pagos de servicio, Recibos por honorarios, Planilla diaria. El tipo de cambio salió el 2026-10-20: lo registra Contabilidad | Cotización | Compras, Caja, Por cobrar, Por pagar |
-| Contabilidad | Adquisiciones (la factura de compra y la guía de remisión), Facturación, Órdenes de servicio (la detracción) | Kardex, Recibos por honorarios, Proveedores, Tipo de cambio (lo registra ella). Sin Cotización (la abre desde su factura en Facturación) ni Requerimientos desde el 2026-10-20 | Compras, Facturar, OS, Kardex |
+| Contabilidad | Adquisiciones (la factura de compra y la guía de remisión), Facturación, Documentación de unidades (desde el 2026-12-12: sube la factura de Metal Work), Órdenes de servicio (la detracción) | Kardex, Recibos por honorarios, Proveedores, Tipo de cambio (lo registra ella). Sin Cotización (la abre desde su factura en Facturación) ni Requerimientos desde el 2026-10-20 | Compras, Facturar, OS, Kardex |
 | Diseño e Ingeniería | Por código interno: Planos, Gestión de materiales, Control de etapas, Archivos DXF; Diseño e Ingeniería: Órdenes de trabajo, Informe semanal, Evaluación de desempeño; Catálogos (plegado): Materiales (desde el 2026-11-26, para que el menú entre a 760 px), Carrocerías, Unidades; Observaciones de calidad (desde el 2026-11-26) al final de «Diseño e Ingeniería» | Requerimientos, Insumos por autorizar (del 2026-11-20 al 2026-12-03 era su trabajo y abría el menú; ahora solo lo consulta), Clientes | Planos, Materiales, Etapas, Órdenes |
 | Colaborador de Diseño | Desde el 2026-12-07: Diseño e Ingeniería: Informe semanal de Diseño, Órdenes de trabajo, Requerimientos; Consultas: Materiales. Hasta entonces tenía además Observaciones de calidad, Gestión de materiales y Stock en almacén | — | Informe, Órdenes, RQ, Dashboard |
 | Recursos Humanos | Reporte diario (lo valida), Horas extras, Planilla diaria, Subcontratos (mano de obra, desde la `20261201500000`); Control del personal (plegado desde el 2026-12-04): Personal, DNI de las cuentas, Asistencia, Tardanzas, Permisos, Observaciones; Planillas, costeo e informes (desde el 2026-12-04 un solo grupo plegado, que junta los de antes «Planillas y costeo», «Informes de las áreas» y «Entregas»): Planillas, Costeo por código interno, Pagos de la oficina, Informes del mes, Funciones y objetivos, Tiempos de entrega; Compras de tu área: Mis órdenes de compra | — | Reporte, Planilla, Personal, Asistencia |
@@ -1148,7 +1182,7 @@ punto y coma con su nombre delante.
 | Gerencia de Producción (desde el 2026-11-25) | Por validar: Reporte diario (da el visto de Gerencia); Avance: Seguimiento por código y Tiempos de entrega (de RR. HH., en consulta) | — | Reporte, Seguimiento, Entregas, Dashboard |
 | Control de calidad (desde el 2026-11-26) | Inspecciones de calidad, Garantías (anota la causa) | Seguimiento por código, Órdenes de trabajo | Calidad, Garantías, Seguimiento, Dashboard (Garantías desde el 2026-11-26: anota la causa en el teléfono) |
 | SSOMA | Reportes de seguridad (desde el 2026-11-25, con «Acciones correctivas» desde la entrega 15.2), Inspecciones de seguridad (entrega 15.4) y Charlas e inducciones (entrega 15.3); el EPP se suma con su entrega | — | Seguridad, Inspecciones, Charlas, Dashboard |
-| Tramitador (desde el 2026-11-26) | Trámites | — | Trámites, Dashboard |
+| Tramitador (desde el 2026-11-26) | Trámites; Documentación de unidades y Reporte PRODUCE (desde el 2026-12-12) | — | Trámites, Unidades, PRODUCE, Dashboard |
 
 «Mi informe mensual» (desde la `20261201400000`) no es de un puesto: sale al
 final, en «Reportar», a quien es responsable (`areas.jefe_id`) de un área activa

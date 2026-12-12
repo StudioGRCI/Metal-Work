@@ -14871,6 +14871,207 @@ export type Database = {
           }
         ]
       }
+      unidad_documentacion: {
+        Row: {
+          id: string
+          unidad_id: string
+          actividad: string
+          fecha: string
+          producto: string
+          tipo_vehiculo: string | null
+          categoria: string | null
+          marca: string | null
+          modelo: string | null
+          carroceria: string | null
+          color: string | null
+          largo_m: number | null
+          ancho_m: number | null
+          alto_m: number | null
+          peso_bruto_kg: number | null
+          peso_neto_kg: number | null
+          carga_util_kg: number | null
+          vin: string | null
+          ejes: number | null
+          ruedas: number | null
+          tipo_llanta: string | null
+          formula_rodante: string | null
+          marca_origen: string | null
+          modelo_origen: string | null
+          anio_fabricacion: number | null
+          anio_modificacion: number | null
+          requiere_modificacion: boolean
+          modificacion_detalle: string | null
+          nota: string | null
+          registrado_por: string | null
+          actualizado_por: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          unidad_id: string
+          actividad: string
+          fecha: string
+          producto: string
+          tipo_vehiculo?: string | null
+          categoria?: string | null
+          marca?: string | null
+          modelo?: string | null
+          carroceria?: string | null
+          color?: string | null
+          largo_m?: number | null
+          ancho_m?: number | null
+          alto_m?: number | null
+          peso_bruto_kg?: number | null
+          peso_neto_kg?: number | null
+          vin?: string | null
+          ejes?: number | null
+          ruedas?: number | null
+          tipo_llanta?: string | null
+          formula_rodante?: string | null
+          marca_origen?: string | null
+          modelo_origen?: string | null
+          anio_fabricacion?: number | null
+          anio_modificacion?: number | null
+          requiere_modificacion?: boolean
+          modificacion_detalle?: string | null
+          nota?: string | null
+          registrado_por?: string | null
+          actualizado_por?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          unidad_id?: string
+          actividad?: string
+          fecha?: string
+          producto?: string
+          tipo_vehiculo?: string | null
+          categoria?: string | null
+          marca?: string | null
+          modelo?: string | null
+          carroceria?: string | null
+          color?: string | null
+          largo_m?: number | null
+          ancho_m?: number | null
+          alto_m?: number | null
+          peso_bruto_kg?: number | null
+          peso_neto_kg?: number | null
+          vin?: string | null
+          ejes?: number | null
+          ruedas?: number | null
+          tipo_llanta?: string | null
+          formula_rodante?: string | null
+          marca_origen?: string | null
+          modelo_origen?: string | null
+          anio_fabricacion?: number | null
+          anio_modificacion?: number | null
+          requiere_modificacion?: boolean
+          modificacion_detalle?: string | null
+          nota?: string | null
+          registrado_por?: string | null
+          actualizado_por?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "unidad_documentacion_actualizado_por_fkey"
+            columns: ["actualizado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "unidad_documentacion_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "unidad_documentacion_unidad_id_fkey"
+            columns: ["unidad_id"]
+            isOneToOne: true
+            referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      unidad_documentos: {
+        Row: {
+          id: string
+          unidad_id: string
+          clase: string
+          descripcion: string | null
+          archivo_ruta: string
+          archivo_nombre: string | null
+          archivo_mime: string
+          archivo_tamano: number
+          subido_por: string
+          retirado_por: string | null
+          retirado_en: string | null
+          retiro_motivo: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id: string
+          unidad_id: string
+          clase: string
+          descripcion?: string | null
+          archivo_ruta: string
+          archivo_nombre?: string | null
+          archivo_mime: string
+          archivo_tamano: number
+          subido_por?: string
+          retirado_por?: string | null
+          retirado_en?: string | null
+          retiro_motivo?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          unidad_id?: string
+          clase?: string
+          descripcion?: string | null
+          archivo_ruta?: string
+          archivo_nombre?: string | null
+          archivo_mime?: string
+          archivo_tamano?: number
+          subido_por?: string
+          retirado_por?: string | null
+          retirado_en?: string | null
+          retiro_motivo?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "unidad_documentos_retirado_por_fkey"
+            columns: ["retirado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "unidad_documentos_subido_por_fkey"
+            columns: ["subido_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "unidad_documentos_unidad_id_fkey"
+            columns: ["unidad_id"]
+            isOneToOne: false
+            referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       unidades: {
         Row: {
           id: string
@@ -16211,6 +16412,17 @@ export type Database = {
           p_nombre: string | null
           p_ruta: string | null
           p_fecha_emision: string | null
+        }
+        Returns: string
+      }
+      adjuntar_documento_unidad: {
+        Args: {
+          p_id: string | null
+          p_unidad: string | null
+          p_clase: string | null
+          p_descripcion: string | null
+          p_ruta: string | null
+          p_nombre: string | null
         }
         Returns: string
       }
@@ -19408,6 +19620,70 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      documentacion_de_unidades: {
+        Args: {
+          p_unidad?: string | null
+        }
+        Returns: {
+          unidad_id: string | null
+          placa: string | null
+          codigo_interno: string | null
+          numero_chasis: string | null
+          unidad_marca: string | null
+          unidad_modelo: string | null
+          unidad_anio: number | null
+          unidad_color: string | null
+          carroceria_catalogo: string | null
+          tipo_vehiculo_unidad: string | null
+          cliente_id: string | null
+          cliente: string | null
+          tipo_documento: string | null
+          documento: string | null
+          hoja_id: string | null
+          actividad: string | null
+          fecha: string | null
+          producto: string | null
+          tipo_vehiculo: string | null
+          categoria: string | null
+          marca: string | null
+          modelo: string | null
+          carroceria: string | null
+          color: string | null
+          largo_m: number | null
+          ancho_m: number | null
+          alto_m: number | null
+          peso_bruto_kg: number | null
+          peso_neto_kg: number | null
+          carga_util_kg: number | null
+          vin: string | null
+          ejes: number | null
+          ruedas: number | null
+          tipo_llanta: string | null
+          formula_rodante: string | null
+          marca_origen: string | null
+          modelo_origen: string | null
+          anio_fabricacion: number | null
+          anio_modificacion: number | null
+          requiere_modificacion: boolean | null
+          modificacion_detalle: string | null
+          nota: string | null
+          documentos: string[] | null
+          registrado_en: string | null
+          actualizado_en: string | null
+          actualizo: string | null
+        }[]
+      }
+      documentacion_unidades_para_elegir: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string | null
+          placa: string | null
+          codigo_interno: string | null
+          carroceria: string | null
+          cliente: string | null
+          tiene_hoja: boolean | null
+        }[]
+      }
       documento_de_la_os: {
         Args: {
           p_orden_servicio: string | null
@@ -19422,6 +19698,25 @@ export type Database = {
           p_no_aplica: boolean | null
         }
         Returns: boolean
+      }
+      documento_unidad_carpeta_valida: {
+        Args: {
+          p_ruta: string | null
+        }
+        Returns: boolean
+      }
+      documento_unidad_ruta_adjunta: {
+        Args: {
+          p_ruta: string | null
+        }
+        Returns: boolean
+      }
+      documento_unidad_subido: {
+        Args: {
+          p_unidad: string | null
+          p_ruta: string | null
+        }
+        Returns: string
       }
       documentos_compra_tesoreria: {
         Args: Record<PropertyKey, never>
@@ -19442,6 +19737,25 @@ export type Database = {
           numero_ot: string | null
           area_destino: string | null
           vinculos_ot: Json | null
+        }[]
+      }
+      documentos_de_la_unidad: {
+        Args: {
+          p_unidad: string | null
+        }
+        Returns: {
+          id: string | null
+          clase: string | null
+          descripcion: string | null
+          archivo_nombre: string | null
+          archivo_mime: string | null
+          archivo_tamano: number | null
+          subido_en: string | null
+          subido_por: string | null
+          subio: string | null
+          retirado_en: string | null
+          retiro_motivo: string | null
+          retiro: string | null
         }[]
       }
       documentos_de_las_compras: {
@@ -20468,6 +20782,13 @@ export type Database = {
           p_cuentas: Json | null
         }
         Returns: number
+      }
+      guardar_documentacion_unidad: {
+        Args: {
+          p_unidad: string | null
+          p_datos: Json | null
+        }
+        Returns: string
       }
       guardar_etapa_codigo: {
         Args: {
@@ -22207,6 +22528,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      puede_llevar_documento_unidad: {
+        Args: {
+          p_clase: string | null
+        }
+        Returns: boolean
+      }
       puede_tocar_etapa: {
         Args: {
           p_etapa: string | null
@@ -23538,6 +23865,13 @@ export type Database = {
           moneda: string | null
           monto: number | null
         }[]
+      }
+      retirar_documento_unidad: {
+        Args: {
+          p_documento: string | null
+          p_motivo: string | null
+        }
+        Returns: string
       }
       revisar_activos: {
         Args: {
@@ -25425,6 +25759,13 @@ export type Database = {
           terminado: boolean | null
         }[]
       }
+      texto_de_la_hoja: {
+        Args: {
+          p: Json | null
+          p_clave: string | null
+        }
+        Returns: string
+      }
       texto_monto: {
         Args: {
           p_moneda: string | null
@@ -26145,6 +26486,10 @@ export type Database = {
           p_con_igv: boolean | null
         }
         Returns: string
+      }
+      ve_documentacion_de_unidades: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       ve_las_compras_de_las_areas: {
         Args: Record<PropertyKey, never>
