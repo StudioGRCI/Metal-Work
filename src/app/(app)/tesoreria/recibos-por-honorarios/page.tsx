@@ -31,12 +31,15 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
   // Los del personal de la casa (pedido 14) los paga Tesorería con `tesoreria.registrar_pagos`, el permiso de su política.
   const perfil = await exigirPermiso(['subcontratos.pagar', 'subcontratos.ver', 'subcontratos.gestionar', 'tesoreria.registrar_pagos'])
   const veSubcontratos = puede(perfil, ['subcontratos.pagar', 'subcontratos.ver', 'subcontratos.gestionar'])
-  const vePersonal = puede(perfil, 'tesoreria.registrar_pagos')
+  // Sin el atajo del administrador: la cuenta de la persona y el voucher solo se le abren a Tesorería.
+  const vePersonal = Boolean(perfil?.permisos.includes('tesoreria.registrar_pagos'))
   const params = await searchParams
   const ver = params.ver === 'pagados' ? 'pagados' : 'por-pagar'
   const dePersonal = vePersonal && (params.de === 'personal' || !veSubcontratos)
   // Paga quien lleva la caja: el pago sale de una de sus cuentas (la base pide los dos permisos).
-  const paga = (dePersonal ? vePersonal : puede(perfil, 'subcontratos.pagar')) && puede(perfil, 'tesoreria.caja')
+  const paga = dePersonal
+    ? vePersonal && Boolean(perfil?.permisos.includes('tesoreria.caja'))
+    : puede(perfil, 'subcontratos.pagar') && puede(perfil, 'tesoreria.caja')
 
   const [recibos, cuentasCaja, delPersonal, cuentasDelPersonal, personalPorPagar] = await Promise.all([
     dePersonal ? Promise.resolve([] as ReciboParaPagar[]) : recibosParaTesoreria(),

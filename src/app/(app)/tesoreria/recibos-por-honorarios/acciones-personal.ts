@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
-import { exigirSesion, puede } from '@/lib/sesion'
+import { exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
 /*
@@ -38,8 +38,8 @@ function repintar(trabajadorId: string) {
  */
 export async function pagarRxhPersonal(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'tesoreria.registrar_pagos')) return { ok: false, error: NO_PAGA }
-  if (!puede(perfil, 'tesoreria.caja')) return { ok: false, error: SIN_CAJA }
+  if (!perfil.permisos.includes('tesoreria.registrar_pagos')) return { ok: false, error: NO_PAGA }
+  if (!perfil.permisos.includes('tesoreria.caja')) return { ok: false, error: SIN_CAJA }
   const analisis = z
     .object({
       id: z.guid(),
@@ -94,7 +94,7 @@ export async function pagarRxhPersonal(_previo: unknown, formulario: FormData): 
 /** Anular un pago mal registrado: el recibo vuelve a quedar por pagar y la caja anula su egreso. */
 export async function anularPagoRxhPersonal(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!puede(perfil, 'tesoreria.registrar_pagos')) return { ok: false, error: NO_PAGA }
+  if (!perfil.permisos.includes('tesoreria.registrar_pagos')) return { ok: false, error: NO_PAGA }
   const analisis = z
     .object({
       id: z.guid(),

@@ -174,7 +174,10 @@ if (process.env.SOLO_CARGAR) {
   await pagina.goto(`${BASE}/por-decidir`, { waitUntil: 'networkidle' })
   comprobar(limpio(await pagina.locator('main').innerText()).includes(NUMERO), '«Por decidir» de Gerencia lista el recibo')
   await pagina.goto(`${BASE}/rrhh/personal/${persona.id}`, { waitUntil: 'networkidle' })
-  comprobar((await pagina.locator('[data-ficha-rxh], [data-cargar-rxh]').count()) === 0, 'Gerencia ve la tarjeta sin «Marcar» ni «Cargar recibo»')
+  comprobar(
+    (await pagina.locator('[data-rxh-de-la-persona]').count()) === 1 && (await pagina.locator('[data-ficha-rxh], [data-cargar-rxh]').count()) === 0,
+    'Gerencia ve la tarjeta sin «Marcar» ni «Cargar recibo»',
+  )
   await pagina.goto(`${BASE}/rrhh/recibos-por-honorarios?ver=por-aprobar`, { waitUntil: 'networkidle' })
   await pagina.locator(`[data-observar-rxh="${NUMERO}"]`).click()
   const v = pagina.locator(VENTANA)
@@ -265,7 +268,17 @@ for (const quien of ['rrhh', 'administracion']) {
     await pagina.goto(`${BASE}/rrhh/recibos-por-honorarios?ver=pagados`, { waitUntil: 'networkidle' })
     const fila = pagina.locator(`li[data-rxh="${NUMERO}"]`)
     comprobar((await fila.count()) === 1, 'Administración consulta el recibo pagado')
-    comprobar((await pagina.locator('button', { hasText: /Cargar|Anular|Aprobar|Decidir/ }).count()) === 0, 'Administración no tiene botones para cargar, anular ni aprobar')
+    let botones = 0
+    for (const ver of ['por-aprobar', 'observados', 'por-pagar', 'pagados']) {
+      await pagina.goto(`${BASE}/rrhh/recibos-por-honorarios?ver=${ver}`, { waitUntil: 'networkidle' })
+      botones += await pagina.locator('main button', { hasText: /Cargar|Anular|Aprobar|Observar|Contestar/ }).count()
+    }
+    comprobar(botones === 0, 'Administración no tiene botones para cargar, anular, aprobar ni contestar en ninguna vista')
+    await pagina.goto(`${BASE}/rrhh/personal/${persona.id}`, { waitUntil: 'networkidle' })
+    comprobar(
+      (await pagina.locator('[data-rxh-de-la-persona]').count()) === 1 && (await pagina.locator('[data-ficha-rxh], [data-cargar-rxh]').count()) === 0,
+      'Administración ve la tarjeta de la hoja, sin «Marcar» ni «Cargar recibo»',
+    )
     comprobar(errores.length === 0, `sin errores de consola en Administración (${errores.join(' | ')})`)
   }
   await contexto.close()

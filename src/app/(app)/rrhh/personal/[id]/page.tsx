@@ -77,8 +77,8 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
   // La planilla diaria, además, con el permiso de su pantalla y de su política (`puede_ver_planilla_diaria`).
   const veDiarias = llevaElPersonal && puede(perfil, 'planilla_diaria.preparar')
   const veSueldo = puede(perfil, ['rrhh.personal', 'planilla_diaria.preparar'])
-  // El recibo por honorarios con su monto fijo (pedido 14): lo lleva RR. HH. y lo aprueba Gerencia, como su política.
-  const veRxh = puede(perfil, ['rrhh.personal', 'rrhh.aprobar_rxh'])
+  // El recibo por honorarios con su monto fijo (pedido 14): lo lleva RR. HH., lo aprueba Gerencia y lo consulta Administración, como su política.
+  const veRxh = puede(perfil, ['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh'])
 
   const [persona, marcas, resumen, permisos, observaciones, pagos, rxh, recibosDeRxh] = await Promise.all([
     trabajadorPorId(id, { conDni: llevaElPersonal }),
@@ -88,7 +88,7 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
     listarObservaciones({ trabajadorId: id, mes }),
     ve.pagos ? pagosDeLaPersona(id, mes, { diarias: veDiarias }) : Promise.resolve([] as PagoDeLaHoja[]),
     veRxh ? fichaRxh(id) : Promise.resolve(null as FichaRxh | null),
-    veRxh ? recibosRxh({ trabajadorId: id }) : Promise.resolve([] as ReciboRxh[]),
+    veRxh ? recibosRxh({ trabajadorId: id, sinEnlaces: true }) : Promise.resolve([] as ReciboRxh[]),
   ])
   if (!persona) notFound()
 
@@ -286,6 +286,7 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
             ficha={rxh}
             recibos={recibosDeRxh}
             carga={corrige}
+            aprueba={editaComoRrhh(perfil, 'rrhh.aprobar_rxh')}
             hoy={hoy}
           />
         )}

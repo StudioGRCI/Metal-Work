@@ -41,6 +41,7 @@ begin
   end loop;
 end $$;
 select set_config('prueba.caja', test.crear_caja()::text, true);
+select set_config('prueba.caja2', test.crear_caja()::text, true);
 
 create or replace function pg_temp.como(p_clave text) returns void language plpgsql as $$
 begin
@@ -229,6 +230,10 @@ begin
   perform test.afirmar(public.tesoreria_pagar_rxh_personal(pg_temp.id('pago1'), pg_temp.id('rec1'), (now() at time zone 'America/Lima')::date,
          '00566001', current_setting('prueba.voucher1'), current_setting('prueba.caja')::uuid, null) = pg_temp.id('pago1'),
     'el mismo pago enviado otra vez no se registra dos veces');
+  -- Con otra cuenta de la caja ya no es el mismo envío: el egreso quedó en la primera.
+  perform test.debe_fallar(format('select public.tesoreria_pagar_rxh_personal(%L, %L, (now() at time zone ''America/Lima'')::date, ''00566001'', %L, %L, null)',
+      pg_temp.id('pago1'), pg_temp.id('rec1'), current_setting('prueba.voucher1'), current_setting('prueba.caja2')),
+    'reenviado desde otra cuenta de la caja, no se da por bueno', 'primera vez');
   reset role;
   perform test.afirmar((select monto = 1840 from public.rxh_personal_pagos where id = pg_temp.id('pago1')), 'se paga el neto');
   perform test.afirmar((select count(*) from public.movimientos_caja
@@ -300,7 +305,7 @@ begin
   reset role;
 end $$;
 
--- ============================================ 9. El administrador mira; Administración consulta
+-- ============================================ 8. El administrador mira; Administración consulta
 do $$
 begin
   perform pg_temp.como('admin');
@@ -313,6 +318,11 @@ begin
     'ni anula un recibo', 'no lo cambia');
   perform test.debe_fallar(format('select public.gerencia_decidir_rxh_personal(%L, true, null)', pg_temp.id('rec1')),
     'ni lo aprueba: eso es de Gerencia', 'no lo decide');
+  perform test.debe_fallar(format('select public.tesoreria_anular_pago_rxh_personal(%L, ''Prueba del administrador'')', pg_temp.id('pago1')),
+    'ni anula el pago de Tesorería', 'no lo cambia');
+  perform test.debe_fallar(format('select public.tesoreria_pagar_rxh_personal(%L, %L, current_date, null, %L, %L, null)',
+      gen_random_uuid(), pg_temp.id('rec1'), current_setting('prueba.voucher1'), current_setting('prueba.caja')),
+    'ni paga: eso es de Tesorería', 'no lo paga');
   reset role;
   perform pg_temp.como('administracion');
   set local role authenticated;

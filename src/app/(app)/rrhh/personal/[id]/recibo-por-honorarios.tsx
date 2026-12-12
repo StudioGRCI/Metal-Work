@@ -23,6 +23,7 @@ export function ReciboPorHonorariosDeLaPersona({
   ficha,
   recibos,
   carga,
+  aprueba,
   hoy,
 }: {
   trabajadorId: string
@@ -30,6 +31,8 @@ export function ReciboPorHonorariosDeLaPersona({
   ficha: FichaRxh | null
   recibos: ReciboRxh[]
   carga: boolean
+  /** Gerencia: lo que espera su visto se le dice «Por aprobar», como en su lista. */
+  aprueba: boolean
   hoy: string
 }) {
   const vigentes = recibos.filter((r) => !r.anulado_en)
@@ -125,7 +128,7 @@ export function ReciboPorHonorariosDeLaPersona({
                         <span className="text-xs text-aviso">{aparta > 0 ? `+${moneda(aparta)}` : `−${moneda(-aparta)}`} del fijo</span>
                       )}
                       <Insignia tono={EN_QUE_VA_EL_RXH[enQueVa].tono}>
-                        {enQueVa === 'PAGADO' && r.pago ? `Pagado el ${fecha(r.pago.fecha_pago)}` : EN_QUE_VA_EL_RXH[enQueVa].etiqueta}
+                        {enQueVa === 'PAGADO' && r.pago ? `Pagado el ${fecha(r.pago.fecha_pago)}` : aprueba && enQueVa === 'POR_APROBAR' ? 'Por aprobar' : EN_QUE_VA_EL_RXH[enQueVa].etiqueta}
                       </Insignia>
                     </span>
                     {r.anulado_en && (

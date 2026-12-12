@@ -480,9 +480,13 @@ begin
   end if;
   -- El mismo envío repetido (la respuesta se perdió) se reconoce por su
   -- archivo, quién lo anotó y lo que dice; otro envío con el mismo id, no.
+  perform pg_advisory_xact_lock(hashtextextended(p_id::text, 0));
   select * into v_ya from public.rxh_personal where id = p_id;
   if found then
-    if v_ya.archivo_ruta = p_ruta and v_ya.registrado_por = v_yo and v_ya.trabajador_id = p_trabajador_id
+    if v_ya.registrado_por is distinct from v_yo then
+      raise exception 'Ese recibo ya existe con otros datos. Recarga antes de intentar de nuevo.' using errcode = 'check_violation';
+    end if;
+    if v_ya.archivo_ruta = p_ruta and v_ya.trabajador_id = p_trabajador_id
        and v_ya.numero = v_numero and v_ya.fecha_emision = p_fecha_emision and v_ya.monto_bruto = p_monto_bruto
        and v_ya.periodo_desde = p_periodo_desde and v_ya.periodo_hasta = p_periodo_hasta
        and v_ya.retencion_porcentaje = (case when p_retencion then 8 else 0 end)
@@ -601,7 +605,7 @@ begin
       '/tesoreria/recibos-por-honorarios?de=personal', 'rxh_personal', p_id, v_yo);
     perform public.notificar_a_permiso('rrhh.personal', 'Gerencia aprobó el recibo ' || v_rec.numero,
       v_nombre || ' · pasa a Tesorería para su pago.',
-      '/rrhh/recibos-por-honorarios', 'rxh_personal', p_id, v_yo);
+      '/rrhh/recibos-por-honorarios?ver=por-pagar#rxh-' || p_id, 'rxh_personal', p_id, v_yo);
   else
     perform public.notificar_a_permiso('rrhh.personal', 'Gerencia observó el recibo ' || v_rec.numero,
       v_nombre || ' · ' || v_obs, '/rrhh/recibos-por-honorarios?ver=observados', 'rxh_personal', p_id, v_yo);
@@ -667,7 +671,7 @@ begin
   if v_rec.estado = 'POR_APROBAR' then
     perform public.notificar_a_permiso('rrhh.aprobar_rxh', 'Recibo anulado: ' || v_rec.numero,
       public.rxh_nombre_de(v_rec.trabajador_id) || ' · RR. HH. lo anuló: ' || btrim(p_motivo),
-      '/rrhh/recibos-por-honorarios', 'rxh_personal', p_id, public.usuario_actual());
+      '/rrhh/recibos-por-honorarios?ver=anulados#rxh-' || p_id, 'rxh_personal', p_id, public.usuario_actual());
   elsif v_rec.estado = 'APROBADO' then
     perform public.notificar_a_permiso('tesoreria.registrar_pagos', 'Recibo anulado: ' || v_rec.numero,
       public.rxh_nombre_de(v_rec.trabajador_id) || ' · ya no se paga. RR. HH.: ' || btrim(p_motivo),
@@ -736,15 +740,30 @@ declare
   v_op     text := nullif(btrim(coalesce(p_operacion, '')), '');
   v_nombre text;
 begin
+  -- Paga Tesorería, no el administrador: la cuenta de la persona y el voucher
+  -- tampoco se le abren (`rxh_personal_cuentas_por_pagar`, `rxh_personal_puede_subir`).
+  if public.es_admin() and not public.tiene_permiso('tesoreria.registrar_pagos') then
+    raise exception 'Esto lo paga Tesorería: el administrador lo ve, pero no lo paga.' using errcode = 'insufficient_privilege';
+  end if;
   perform public.exigir_permiso('tesoreria.registrar_pagos');
   if p_id is null then
     raise exception 'Vuelve a abrir el formulario del pago.' using errcode = 'check_violation';
   end if;
-  -- El mismo envío repetido se reconoce por su voucher, quién lo anotó y lo que dice.
+  perform pg_advisory_xact_lock(hashtextextended(p_id::text, 0));
+  -- El mismo envío repetido se reconoce por su voucher, quién lo anotó, lo que
+  -- dice y la cuenta de la que salió (como `registrar_pago_parte_con_boleta`).
   select * into v_ya from public.rxh_personal_pagos where id = p_id;
   if found then
-    if v_ya.voucher_ruta = p_ruta and v_ya.registrado_por = v_yo and v_ya.rxh_id = p_rxh_id
-       and v_ya.fecha_pago = p_fecha_pago and v_ya.operacion is not distinct from v_op then
+    if v_ya.registrado_por is distinct from v_yo then
+      raise exception 'Ese pago ya existe con otros datos. Recarga antes de intentar de nuevo.' using errcode = 'check_violation';
+    end if;
+    if v_ya.voucher_ruta = p_ruta and v_ya.rxh_id = p_rxh_id
+       and v_ya.fecha_pago = p_fecha_pago and v_ya.operacion is not distinct from v_op
+       and not exists (
+         select 1 from public.movimientos_caja m join public.cajas c on c.id = m.caja_id
+          where m.origen = 'PAGO_RXH_PERSONAL' and m.origen_id = p_id and m.tipo = 'EGRESO'
+            and (m.caja_id is distinct from p_caja
+                 or m.monto is distinct from case when c.moneda = 'PEN' then v_ya.monto else p_monto_cuenta end)) then
       return p_id;
     end if;
     raise exception 'Este pago ya quedó registrado la primera vez que lo enviaste: recarga la pantalla para ver cómo quedó.'
@@ -792,6 +811,9 @@ declare
   v_pago public.rxh_personal_pagos%rowtype;
   v_rec  public.rxh_personal%rowtype;
 begin
+  if public.es_admin() and not public.tiene_permiso('tesoreria.registrar_pagos') then
+    raise exception 'Esto lo anula Tesorería: el administrador lo ve, pero no lo cambia.' using errcode = 'insufficient_privilege';
+  end if;
   perform public.exigir_permiso('tesoreria.registrar_pagos');
   if char_length(btrim(coalesce(p_motivo, ''))) not between 10 and 500 then
     raise exception 'Cuenta por qué se anula, en 10 a 500 caracteres.' using errcode = 'check_violation';
@@ -806,7 +828,7 @@ begin
   select * into v_rec from public.rxh_personal where id = v_pago.rxh_id;
   perform public.notificar_a_permiso('rrhh.personal', 'Pago anulado: recibo ' || v_rec.numero,
     public.rxh_nombre_de(v_rec.trabajador_id) || ' · Tesorería anuló el pago: el recibo vuelve a quedar por pagar. Motivo: ' || btrim(p_motivo),
-    '/rrhh/recibos-por-honorarios', 'rxh_personal', v_rec.id, public.usuario_actual());
+    '/rrhh/recibos-por-honorarios?ver=por-pagar#rxh-' || v_rec.id, 'rxh_personal', v_rec.id, public.usuario_actual());
   return p_id;
 end;
 $$;

@@ -91,6 +91,7 @@ export async function GET(request: NextRequest) {
         { titulo: 'Pagado', ancho: 13, tipo: 'dinero' },
         { titulo: 'Operación', ancho: 14 },
         { titulo: 'Observación de Gerencia', ancho: 40 },
+        { titulo: 'Respuesta de RR. HH.', ancho: 40 },
       ],
       filas: filas.map(({ r, nombre, estado }) => [
         r.fecha_emision,
@@ -109,6 +110,7 @@ export async function GET(request: NextRequest) {
         r.pago?.monto ?? 0,
         r.pago?.operacion ?? '',
         r.observacion ?? '',
+        r.respuesta ?? '',
       ]),
       totales,
       generadoEn: new Date(),
@@ -155,7 +157,10 @@ export async function GET(request: NextRequest) {
             sinCorte(moneda(r.monto_neto)),
             estado,
           ],
-          detalle: r.observacion ? [`Gerencia observó: ${r.observacion}`] : undefined,
+          // Con lo que contestó RR. HH.: sola, la observación parecía pendiente en un recibo ya pagado.
+          detalle: r.observacion
+            ? [`Gerencia observó: ${r.observacion}`, ...(r.respuesta ? [`RR. HH. contestó: ${r.respuesta}`] : [])]
+            : undefined,
         })),
         totales: totales.map(sinCorte),
         nota: `Los recibos los carga Recursos Humanos (${Object.values(FRECUENCIA_RXH).join(', ').toLowerCase()}, con el monto fijo de cada persona), los aprueba Gerencia y los paga Tesorería.`,

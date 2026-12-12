@@ -1128,7 +1128,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   // Los recibos por honorarios del personal de la casa (pedido 14, migración 20261214200000):
   // Gerencia aprueba lo que carga RR. HH., RR. HH. contesta lo observado y Tesorería paga.
   // El conteo de cada uno se lee con su sesión: la política ya le deja ver solo lo suyo.
-  if (puede(perfil, 'tesoreria.registrar_pagos')) tareas.push({
+  if (perfil.permisos.includes('tesoreria.registrar_pagos')) tareas.push({
     clave: 'rxh_personal_por_pagar', ruta: '/tesoreria/recibos-por-honorarios?de=personal', tono: 'aviso',
     texto: n => plural(n, 'recibo por honorarios del personal por pagar', 'recibos por honorarios del personal por pagar'),
     contar: async () => {

@@ -53,7 +53,7 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
   const porVista = new Map<VistaRxh, ReciboRxh[]>(VISTAS_RXH.map((v) => [v, []]))
   for (const r of recibos) porVista.get(VISTA_DEL_ESTADO[enQueVaElRxh({ ...r, pagado: r.pago !== null })])?.push(r)
   // Lo que espera a quien entra va primero: Gerencia aprueba; RR. HH. contesta lo observado.
-  const deOmision: VistaRxh = !aprueba && (porVista.get('observados')?.length ?? 0) > 0 ? 'observados' : 'por-aprobar'
+  const deOmision: VistaRxh = carga && (porVista.get('observados')?.length ?? 0) > 0 ? 'observados' : 'por-aprobar'
   const ver = pedida ?? deOmision
   const lista = porVista.get(ver) ?? []
   const activas = personas.filter((p) => p.activo)
@@ -72,7 +72,9 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
         ayuda={
           carga
             ? 'La gente de la casa —de la oficina o del taller— que cobra con recibo por honorarios. Se marca en su ficha de personal, con su RUC y su monto fijo; cada periodo cargas su recibo con el PDF, Gerencia lo aprueba y Tesorería paga el neto. Lo que dice un recibo no se corrige: se anula con su motivo y se carga de nuevo.'
-            : 'Los recibos por honorarios del personal que carga RR. HH. Cada uno espera tu aprobación antes de que Tesorería lo pague: ves si se aparta del monto fijo de la persona, su periodo y el PDF. Si algo no cuadra, obsérvalo con tu motivo y RR. HH. te contesta.'
+            : aprueba
+              ? 'Los recibos por honorarios del personal que carga RR. HH. Cada uno espera tu aprobación antes de que Tesorería lo pague: ves si se aparta del monto fijo de la persona, su periodo y el PDF. Si algo no cuadra, obsérvalo con tu motivo y RR. HH. te contesta.'
+              : 'Los recibos por honorarios del personal de la casa: los carga RR. HH., los aprueba Gerencia y los paga Tesorería. Aquí ves en qué va cada uno y bajas el reporte por año, mes, semana o día.'
         }
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Recibos por honorarios del personal' }]}
         acciones={
@@ -117,7 +119,9 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
                     ? activas.length === 0
                       ? 'Primero marca en la ficha de la persona que emite recibo por honorarios, con su monto fijo.'
                       : 'Carga el recibo del periodo con el botón de arriba: Gerencia recibe el aviso.'
-                    : 'Cuando RR. HH. cargue un recibo, te llega el aviso y aparece aquí.'
+                    : aprueba
+                      ? 'Cuando RR. HH. cargue un recibo, te llega el aviso y aparece aquí.'
+                      : 'Cuando RR. HH. cargue un recibo, aparece aquí hasta que Gerencia lo decida.'
                   : 'Cuando haya alguno, aparece aquí.'
               }
             />
@@ -172,7 +176,7 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
                       </p>
                     </TD>
                     <TD className="hidden tabular md:table-cell">{p.ruc}</TD>
-                    <TD className="text-right tabular">{moneda(p.monto_fijo)}</TD>
+                    <TD className="whitespace-nowrap text-right tabular">{moneda(p.monto_fijo)}</TD>
                     <TD className="hidden sm:table-cell">{FRECUENCIA_RXH[p.frecuencia] ?? p.frecuencia}</TD>
                     <TD className="hidden md:table-cell">{p.ultimo_hasta ? fecha(p.ultimo_hasta) : 'Sin recibos'}</TD>
                   </TR>
@@ -188,7 +192,7 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
           hoy={hoy}
           que="los recibos por honorarios del personal"
           filtros={{}}
-          detalle="Por la fecha de emisión de cada recibo, sin los anulados"
+          detalle="por la fecha de emisión de cada recibo, sin los anulados"
         />
       </div>
     </>
