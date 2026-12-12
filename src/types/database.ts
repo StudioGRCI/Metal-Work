@@ -6,6 +6,553 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      activo_avisos: {
+        Row: {
+          id: string
+          poliza_id: string
+          tipo: string
+          dias: number | null
+          dia_revision: string
+          avisados: number
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          poliza_id: string
+          tipo: string
+          dias?: number | null
+          dia_revision: string
+          avisados?: number
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          poliza_id?: string
+          tipo?: string
+          dias?: number | null
+          dia_revision?: string
+          avisados?: number
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activo_avisos_poliza_id_fkey"
+            columns: ["poliza_id"]
+            isOneToOne: false
+            referencedRelation: "activo_polizas"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      activo_bajas: {
+        Row: {
+          id: string
+          activo_id: string
+          baja_motivo: string
+          baja_por: string | null
+          baja_en: string
+          reactivacion_motivo: string
+          reactivado_por: string
+          reactivado_en: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          activo_id: string
+          baja_motivo: string
+          baja_por?: string | null
+          baja_en: string
+          reactivacion_motivo: string
+          reactivado_por: string
+          reactivado_en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          activo_id?: string
+          baja_motivo?: string
+          baja_por?: string | null
+          baja_en?: string
+          reactivacion_motivo?: string
+          reactivado_por?: string
+          reactivado_en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activo_bajas_activo_id_fkey"
+            columns: ["activo_id"]
+            isOneToOne: false
+            referencedRelation: "activos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_bajas_baja_por_fkey"
+            columns: ["baja_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_bajas_reactivado_por_fkey"
+            columns: ["reactivado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      activo_documentos: {
+        Row: {
+          id: string
+          activo_id: string
+          transferencia_id: string | null
+          tipo: string
+          titulo: string
+          archivo_ruta: string
+          archivo_nombre: string
+          archivo_mime: string
+          archivo_tamano: number
+          subido_por: string
+          creado_en: string
+          actualizado_en: string
+          anulado_en: string | null
+          anulado_por: string | null
+          motivo_anulacion: string | null
+        }
+        Insert: {
+          id: string
+          activo_id: string
+          transferencia_id?: string | null
+          tipo: string
+          titulo: string
+          archivo_ruta: string
+          archivo_nombre: string
+          archivo_mime: string
+          archivo_tamano: number
+          subido_por: string
+          creado_en?: string
+          actualizado_en?: string
+          anulado_en?: string | null
+          anulado_por?: string | null
+          motivo_anulacion?: string | null
+        }
+        Update: {
+          id?: string
+          activo_id?: string
+          transferencia_id?: string | null
+          tipo?: string
+          titulo?: string
+          archivo_ruta?: string
+          archivo_nombre?: string
+          archivo_mime?: string
+          archivo_tamano?: number
+          subido_por?: string
+          creado_en?: string
+          actualizado_en?: string
+          anulado_en?: string | null
+          anulado_por?: string | null
+          motivo_anulacion?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activo_documentos_activo_id_fkey"
+            columns: ["activo_id"]
+            isOneToOne: false
+            referencedRelation: "activos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_documentos_anulado_por_fkey"
+            columns: ["anulado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_documentos_subido_por_fkey"
+            columns: ["subido_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_documentos_transferencia_id_fkey"
+            columns: ["transferencia_id"]
+            isOneToOne: false
+            referencedRelation: "activo_transferencias"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      activo_pagos: {
+        Row: {
+          id: string
+          activo_id: string
+          poliza_id: string | null
+          transferencia_id: string | null
+          concepto: string
+          fecha: string
+          monto: number
+          moneda: string
+          descripcion: string | null
+          comprobante_ruta: string
+          comprobante_nombre: string
+          comprobante_mime: string
+          comprobante_tamano: number
+          registrado_por: string
+          creado_en: string
+          actualizado_en: string
+          anulado_en: string | null
+          anulado_por: string | null
+          motivo_anulacion: string | null
+          cancela: boolean
+        }
+        Insert: {
+          id: string
+          activo_id: string
+          poliza_id?: string | null
+          transferencia_id?: string | null
+          concepto: string
+          fecha: string
+          monto: number
+          moneda: string
+          descripcion?: string | null
+          comprobante_ruta: string
+          comprobante_nombre: string
+          comprobante_mime: string
+          comprobante_tamano: number
+          registrado_por: string
+          creado_en?: string
+          actualizado_en?: string
+          anulado_en?: string | null
+          anulado_por?: string | null
+          motivo_anulacion?: string | null
+          cancela?: boolean
+        }
+        Update: {
+          id?: string
+          activo_id?: string
+          poliza_id?: string | null
+          transferencia_id?: string | null
+          concepto?: string
+          fecha?: string
+          monto?: number
+          moneda?: string
+          descripcion?: string | null
+          comprobante_ruta?: string
+          comprobante_nombre?: string
+          comprobante_mime?: string
+          comprobante_tamano?: number
+          registrado_por?: string
+          creado_en?: string
+          actualizado_en?: string
+          anulado_en?: string | null
+          anulado_por?: string | null
+          motivo_anulacion?: string | null
+          cancela?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activo_pagos_activo_id_fkey"
+            columns: ["activo_id"]
+            isOneToOne: false
+            referencedRelation: "activos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_pagos_anulado_por_fkey"
+            columns: ["anulado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_pagos_poliza_id_fkey"
+            columns: ["poliza_id"]
+            isOneToOne: false
+            referencedRelation: "activo_polizas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_pagos_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_pagos_transferencia_id_fkey"
+            columns: ["transferencia_id"]
+            isOneToOne: false
+            referencedRelation: "activo_transferencias"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      activo_polizas: {
+        Row: {
+          id: string
+          activo_id: string
+          tipo: string
+          aseguradora: string
+          numero: string | null
+          vigente_desde: string
+          vigente_hasta: string
+          monto: number | null
+          moneda: string | null
+          documento_ruta: string | null
+          documento_nombre: string | null
+          documento_mime: string | null
+          documento_tamano: number | null
+          registrada_por: string
+          creado_en: string
+          actualizado_en: string
+          anulada_en: string | null
+          anulada_por: string | null
+          motivo_anulacion: string | null
+        }
+        Insert: {
+          id: string
+          activo_id: string
+          tipo: string
+          aseguradora: string
+          numero?: string | null
+          vigente_desde: string
+          vigente_hasta: string
+          monto?: number | null
+          moneda?: string | null
+          documento_ruta?: string | null
+          documento_nombre?: string | null
+          documento_mime?: string | null
+          documento_tamano?: number | null
+          registrada_por: string
+          creado_en?: string
+          actualizado_en?: string
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
+        }
+        Update: {
+          id?: string
+          activo_id?: string
+          tipo?: string
+          aseguradora?: string
+          numero?: string | null
+          vigente_desde?: string
+          vigente_hasta?: string
+          monto?: number | null
+          moneda?: string | null
+          documento_ruta?: string | null
+          documento_nombre?: string | null
+          documento_mime?: string | null
+          documento_tamano?: number | null
+          registrada_por?: string
+          creado_en?: string
+          actualizado_en?: string
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activo_polizas_activo_id_fkey"
+            columns: ["activo_id"]
+            isOneToOne: false
+            referencedRelation: "activos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_polizas_anulada_por_fkey"
+            columns: ["anulada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_polizas_registrada_por_fkey"
+            columns: ["registrada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      activo_transferencias: {
+        Row: {
+          id: string
+          activo_id: string
+          tipo: string
+          fecha: string
+          adquirente: string
+          adquirente_documento: string | null
+          monto: number | null
+          moneda: string | null
+          notaria: string | null
+          notas: string | null
+          registrada_por: string
+          creado_en: string
+          actualizado_en: string
+          anulada_en: string | null
+          anulada_por: string | null
+          motivo_anulacion: string | null
+        }
+        Insert: {
+          id: string
+          activo_id: string
+          tipo: string
+          fecha: string
+          adquirente: string
+          adquirente_documento?: string | null
+          monto?: number | null
+          moneda?: string | null
+          notaria?: string | null
+          notas?: string | null
+          registrada_por: string
+          creado_en?: string
+          actualizado_en?: string
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
+        }
+        Update: {
+          id?: string
+          activo_id?: string
+          tipo?: string
+          fecha?: string
+          adquirente?: string
+          adquirente_documento?: string | null
+          monto?: number | null
+          moneda?: string | null
+          notaria?: string | null
+          notas?: string | null
+          registrada_por?: string
+          creado_en?: string
+          actualizado_en?: string
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activo_transferencias_activo_id_fkey"
+            columns: ["activo_id"]
+            isOneToOne: true
+            referencedRelation: "activos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_transferencias_anulada_por_fkey"
+            columns: ["anulada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activo_transferencias_registrada_por_fkey"
+            columns: ["registrada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      activos: {
+        Row: {
+          id: string
+          tipo: string
+          descripcion: string
+          marca: string | null
+          modelo: string | null
+          anio: number | null
+          color: string | null
+          placa: string | null
+          vin: string | null
+          numero_motor: string | null
+          fecha_adquisicion: string | null
+          valor_adquisicion: number | null
+          moneda: string | null
+          a_cargo_de: string | null
+          notas: string | null
+          estado: string
+          baja_motivo: string | null
+          baja_por: string | null
+          baja_en: string | null
+          creado_por: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id: string
+          tipo?: string
+          descripcion: string
+          marca?: string | null
+          modelo?: string | null
+          anio?: number | null
+          color?: string | null
+          placa?: string | null
+          vin?: string | null
+          numero_motor?: string | null
+          fecha_adquisicion?: string | null
+          valor_adquisicion?: number | null
+          moneda?: string | null
+          a_cargo_de?: string | null
+          notas?: string | null
+          estado?: string
+          baja_motivo?: string | null
+          baja_por?: string | null
+          baja_en?: string | null
+          creado_por: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          tipo?: string
+          descripcion?: string
+          marca?: string | null
+          modelo?: string | null
+          anio?: number | null
+          color?: string | null
+          placa?: string | null
+          vin?: string | null
+          numero_motor?: string | null
+          fecha_adquisicion?: string | null
+          valor_adquisicion?: number | null
+          moneda?: string | null
+          a_cargo_de?: string | null
+          notas?: string | null
+          estado?: string
+          baja_motivo?: string | null
+          baja_por?: string | null
+          baja_en?: string | null
+          creado_por?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activos_baja_por_fkey"
+            columns: ["baja_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activos_creado_por_fkey"
+            columns: ["creado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       adquisiciones: {
         Row: {
           id: string
@@ -15363,6 +15910,159 @@ export type Database = {
         }
         Returns: null
       }
+      activo_en_texto: {
+        Args: {
+          p_activo: string | null
+        }
+        Returns: string
+      }
+      activo_texto: {
+        Args: {
+          p: string | null
+        }
+        Returns: string
+      }
+      activos_adjuntar_documento: {
+        Args: {
+          p_id: string | null
+          p_activo: string | null
+          p_transferencia: string | null
+          p_tipo: string | null
+          p_titulo: string | null
+          p_ruta: string | null
+          p_nombre: string | null
+        }
+        Returns: string
+      }
+      activos_adjuntar_poliza: {
+        Args: {
+          p_poliza: string | null
+          p_ruta: string | null
+          p_nombre: string | null
+        }
+        Returns: string
+      }
+      activos_anular_pago: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
+      activos_anular_poliza: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
+      activos_anular_transferencia: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
+      activos_dar_de_baja: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
+      activos_exigir: {
+        Args: {
+          p_permiso: string | null
+        }
+        Returns: string
+      }
+      activos_guardar: {
+        Args: {
+          p_id: string | null
+          p_alta: boolean | null
+          p_tipo: string | null
+          p_descripcion: string | null
+          p_marca: string | null
+          p_modelo: string | null
+          p_anio: number | null
+          p_color: string | null
+          p_placa: string | null
+          p_vin: string | null
+          p_numero_motor: string | null
+          p_fecha_adquisicion: string | null
+          p_valor: number | null
+          p_moneda: string | null
+          p_a_cargo_de: string | null
+          p_notas: string | null
+        }
+        Returns: string
+      }
+      activos_quitar_documento: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
+      activos_reactivar: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
+      activos_registrar_pago: {
+        Args: {
+          p_id: string | null
+          p_activo: string | null
+          p_poliza: string | null
+          p_transferencia: string | null
+          p_concepto: string | null
+          p_fecha: string | null
+          p_monto: number | null
+          p_moneda: string | null
+          p_descripcion: string | null
+          p_ruta: string | null
+          p_nombre: string | null
+          p_cancela: boolean | null
+        }
+        Returns: string
+      }
+      activos_registrar_poliza: {
+        Args: {
+          p_id: string | null
+          p_activo: string | null
+          p_tipo: string | null
+          p_aseguradora: string | null
+          p_numero: string | null
+          p_desde: string | null
+          p_hasta: string | null
+          p_monto: number | null
+          p_moneda: string | null
+          p_documento_ruta: string | null
+          p_documento_nombre: string | null
+        }
+        Returns: string
+      }
+      activos_registrar_transferencia: {
+        Args: {
+          p_id: string | null
+          p_activo: string | null
+          p_tipo: string | null
+          p_fecha: string | null
+          p_adquirente: string | null
+          p_documento: string | null
+          p_monto: number | null
+          p_moneda: string | null
+          p_notaria: string | null
+          p_notas: string | null
+        }
+        Returns: string
+      }
+      activos_ve: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       adjuntar_contrato_subcontrato: {
         Args: {
           p_id: string | null
@@ -15769,6 +16469,12 @@ export type Database = {
           p_motivo: string | null
         }
         Returns: string
+      }
+      archivo_de_activo_anotado: {
+        Args: {
+          p_ruta: string | null
+        }
+        Returns: boolean
       }
       archivo_de_cotizacion_aprobada: {
         Args: {
@@ -22646,6 +23352,16 @@ export type Database = {
           monto: number | null
         }[]
       }
+      revisar_activos: {
+        Args: {
+          p_hoy?: string | null
+        }
+        Returns: {
+          tipo: string | null
+          polizas: number | null
+          cuentas: number | null
+        }[]
+      }
       revisar_entregas_al_cliente: {
         Args: {
           p_hoy: string | null
@@ -22783,6 +23499,14 @@ export type Database = {
           p_nota: string | null
         }
         Returns: string
+      }
+      rq_pide_lo_prestado: {
+        Args: {
+          p_rq: string | null
+          p_material: string | null
+          p_cantidad: number | null
+        }
+        Returns: boolean
       }
       rq_que_leo: {
         Args: {

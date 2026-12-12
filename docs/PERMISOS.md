@@ -1063,6 +1063,42 @@ Lo que tiene que saber quien cruce permisos:
   Contabilidad al principio de «Consultas». En el catálogo, en Contabilidad,
   después de Tipo de cambio.
 
+## Control de activos
+
+Desde la migración `20261213100000` (observaciones de Administración, entrega 5;
+DKS, 2026-12: pedidos 18 a 21 y decisión D8). `/activos` lleva los vehículos y
+equipos de la empresa con su placa, modelo y VIN, su SOAT y su seguro con la
+vigencia, los pagos con su comprobante y la venta o el traspaso con los
+documentos notariales. El reporte (`/activos/reporte`) da los movimientos del
+día, la semana, el mes o el año en Excel o PDF.
+
+| Permiso | Quién lo tiene | Qué hace |
+| --- | --- | --- |
+| `activos.gestionar` | Administración | Da de alta y corrige el activo, carga el SOAT y el seguro, registra la venta o el traspaso, adjunta los documentos, lo da de baja y lo reactiva. Anula con motivo. |
+| `activos.pagar` | Tesorería | Registra y anula cada pago (SOAT, seguro, notaría, impuestos) y el cobro de una venta, con su comprobante. |
+| `activos.ver` | Tesorería, Contabilidad, Gerencia | Consulta todo: activos, pólizas, pagos, documentos notariales y el reporte. |
+| `activos.vencimientos` | Administración, Gerencia | Recibe el aviso del SOAT o el seguro a los 30, 15 y 7 días y al vencer (`revisar_activos`, pg_cron, 7:05 de Lima, día laborable). |
+
+Lo que tiene que saber quien cruce permisos:
+
+- Las tablas (`activos`, `activo_polizas`, `activo_transferencias`,
+  `activo_documentos`, `activo_pagos`) solo tienen `grant select`: toda
+  escritura pasa por funciones `security definer` que exigen el permiso dentro
+  (`activos_exigir`). Leer pide cualquiera de los tres permisos de la pantalla.
+- Nada numerado ni pagado se borra: la póliza, la transferencia, el documento y
+  el pago se anulan con motivo, quién y cuándo; el activo se da de baja con
+  motivo y se reactiva.
+- Cargar una póliza avisa a Tesorería (`activos.pagar`); registrar una venta o
+  un traspaso avisa a quien tiene `activos.ver`.
+- El bucket `activos` es privado: sube Administración (pólizas y documentos) y
+  Tesorería (comprobantes); un archivo se lee si quien mira ve la fila que lo
+  nombra, o si lo subió él; se quita solo el suyo que ninguna fila nombra
+  (`archivo_de_activo_anotado`).
+- En el menú: Administración en su grupo, después de Subcontratos; Tesorería
+  después de Gastos del mes; Contabilidad en «Consultas», antes de Tipo de
+  cambio; Gerencia en su grupo de consulta «Administración», con Subcontratos y
+  Trámites. En el catálogo, en Administración.
+
 ## El menú de cada puesto
 
 Desde el 2026-10-14 cada puesto tiene su propio menú (`MENU_POR_PUESTO` en

@@ -24,6 +24,8 @@ const GERENCIA = [
   'ssoma.ver',
   'garantias.ver',
   'tramites.ver', 'tramites.aprobar_anulacion',
+  // El control de activos (observaciones de Administración, entrega 5, migración 20261213100000).
+  'activos.ver',
 ]
 
 const rutas = (grupos) => grupos.flatMap((g) => g.items.map((i) => i.ruta))
@@ -39,10 +41,11 @@ test('Gerencia ve por área las 60 pantallas que su permiso le abre, cada una un
   // las inspecciones de calidad (A.1), las charlas e inducciones de SSOMA (plan 15, entrega 15.3), los reclamos de garantía (A.2),
   // los trámites (plan «El puesto de Tramitador», entrega 1),
   // las inspecciones de seguridad (plan 15, entrega 15.4), el EPP por persona (plan 15, entrega 15.5)
-  // el inventario por familia de Almacén (entrega 2, 2026-12-10), la base de insumos de oficina (#376, que no
-  // subió esta cuenta) y los préstamos entre códigos (entrega 4 del inventario por familia).
-  assert.equal(todas.length, 60)
-  assert.equal(new Set(todas).size, 60)
+  // y el inventario por familia de Almacén (entrega 2, 2026-12-10), los insumos de oficina de Requerimientos
+  // (entrega 3 de las observaciones de Administración, que no subió esta cuenta), el control de activos (entrega 5)
+  // y los préstamos entre códigos (entrega 4 del inventario por familia).
+  assert.equal(todas.length, 61)
+  assert.equal(new Set(todas).size, 61)
   // «Finanzas» se partió (Gerencia, 2026-12-02): Contabilidad con lo suyo y Tesorería con lo suyo, sin repetir ni perder ninguna.
   assert.ok(!grupos.some((g) => g.titulo === 'Finanzas'))
   // Con `gasto_operativo.ver`, que Gerencia tiene en la base y la lista de arriba no trae.
@@ -53,7 +56,7 @@ test('Gerencia ve por área las 60 pantallas que su permiso le abre, cada una un
     '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/tesoreria/pagos-de-servicio', '/tesoreria/recibos-por-honorarios', '/tesoreria/caja-diaria',
   ])
   // Los trámites, con lo que consulta de Administración: un grupo más no entraba en el monitor.
-  assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Administración')), ['/subcontratos', '/tramites'])
+  assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Administración')), ['/subcontratos', '/tramites', '/activos'])
   // Los reclamos de garantía, en lo que consulta de Ventas: un grupo más no entraba en el monitor.
   assert.deepEqual(rutas(grupos.filter((g) => g.titulo === 'Ventas')), ['/clientes', '/unidades', '/carrocerias', '/garantias'])
   // Calidad la consulta con su permiso: la entrada del área (sin permiso) no la reemplaza.
@@ -336,4 +339,14 @@ test('el visto de lo que se pasa del metrado es trabajo de Requerimientos; Dise�
   assert.equal(dondeGerencia?.titulo, 'Requerimientos', 'Gerencia lo consulta con lo de Requerimientos')
   assert.ok(dondeGerencia?.consulta)
   assert.ok(!rutasDeTrabajo(GERENCIA, false, 'GERENTE').has('/requerimientos/metrado'), 'a Gerencia no le cuenta pendientes')
+})
+
+test('el control de activos: Administración lo lleva, Tesorería paga, Contabilidad consulta; Almacén no lo ve', () => {
+  const de = (permisos, rol) => rutas(menuDe(permisos, false, rol))
+  assert.ok(menuDe(['activos.gestionar'], false, 'ADMINISTRACION').find((g) => g.titulo === 'Administración')?.items.some((i) => i.ruta === '/activos'))
+  assert.ok(menuDe(['activos.pagar', 'activos.ver'], false, 'TESORERIA').find((g) => g.titulo === 'Tesorería')?.items.some((i) => i.ruta === '/activos'))
+  assert.ok(menuDe(['activos.ver'], false, 'CONTABILIDAD').find((g) => g.titulo === 'Consultas')?.items.some((i) => i.ruta === '/activos'))
+  assert.ok(!de(['almacen.ver'], 'ALMACEN').includes('/activos'))
+  // Sin el permiso, el menú no la nombra aunque el puesto la tenga en su lista.
+  assert.ok(!de([], 'TESORERIA').includes('/activos'))
 })

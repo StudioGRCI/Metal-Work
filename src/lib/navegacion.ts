@@ -42,6 +42,7 @@ import {
   Hash,
   IdCard,
   Inbox,
+  KeyRound,
   Landmark,
   Layers,
   LayoutDashboard,
@@ -711,6 +712,18 @@ export const NAVEGACION = [
         descripcion: 'Los trámites de las unidades y de la empresa, con su número TR, su plazo y en qué van',
         disponible: true,
       },
+      // Los vehículos y equipos de la empresa (observaciones de Administración,
+      // entrega 5, migración 20261213100000): Administración los registra con su
+      // SOAT y su seguro y su venta o traspaso, Tesorería paga con su
+      // comprobante, Contabilidad y Gerencia consultan.
+      {
+        titulo: 'Control de activos',
+        ruta: '/activos',
+        icono: KeyRound,
+        permiso: ['activos.gestionar', 'activos.pagar', 'activos.ver'],
+        descripcion: 'Los vehículos y equipos de la empresa, con su SOAT, su seguro, sus pagos y su venta o traspaso',
+        disponible: true,
+      },
     ],
   },
   // La factura de venta cuelga del código interno (migración 20261015124000):
@@ -1173,7 +1186,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       },
       // Los trámites (plan «El puesto de Tramitador»), en consulta: aprueba su
       // anulación, y por eso le cuentan como suyos (`alInicio`).
-      { titulo: 'Administración', consulta: true, rutas: ['/subcontratos', '/tramites'] },
+      // El control de activos, con los vencimientos de SOAT y seguro (pedido 18 de Administración).
+      { titulo: 'Administración', consulta: true, rutas: ['/subcontratos', '/tramites', '/activos'] },
       // «Finanzas» se partió el 2026-12-02 (Gerencia): cada puesto con lo suyo.
       // Gerencia los consulta, sin registrar. Gastos del mes y Gasto operativo van en
       // Contabilidad aunque ese puesto no las abre (las lleva Administración): Gerencia
@@ -1245,6 +1259,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           '/tesoreria/recibos-por-honorarios',
           // Los pagos del local y de la operación, con su comprobante (pedido 15 de Administración).
           '/costos/gastos-generales',
+          // El SOAT, el seguro y la notaría de los activos, con su comprobante (pedido 18).
+          '/activos',
           '/planilla-diaria',
         ],
       },
@@ -1274,7 +1290,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         titulo: 'Consultas',
         // Abierto: el tipo de cambio lo registra cada día, aunque viva aquí.
         pliegue: 'abierto',
-        rutas: ['/resultados', '/almacen/kardex', '/almacen/compras', '/tesoreria/recibos-por-honorarios', '/proveedores', '/tesoreria/tipo-de-cambio'],
+        // Los activos de la empresa, con sus pagos y los documentos notariales de su venta (pedido 18).
+        rutas: ['/resultados', '/almacen/kardex', '/almacen/compras', '/tesoreria/recibos-por-honorarios', '/proveedores', '/activos', '/tesoreria/tipo-de-cambio'],
       },
     ],
     telefono: ['/adquisiciones', '/contabilidad/facturacion', '/compras/servicios', '/almacen/kardex'],
@@ -1339,7 +1356,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       {
         titulo: 'Administración',
         // Los reclamos de garantía, después de las OT: abre la de cada uno (A.2).
-        rutas: ['/cotizaciones/pdf', '/ordenes', '/garantias', '/avance/trabajos', '/subcontratos', '/costos/gastos-generales', '/gasto-operativo', '/tesoreria/tipo-de-cambio'],
+        // Los vehículos y equipos de la empresa, después de los subcontratos (pedidos 18 a 21, 2026-12-11).
+        rutas: ['/cotizaciones/pdf', '/ordenes', '/garantias', '/avance/trabajos', '/subcontratos', '/activos', '/costos/gastos-generales', '/gasto-operativo', '/tesoreria/tipo-de-cambio'],
       },
       // El stock de Almacén, para ver qué hay antes de pedir (2026-10-20).
       // Nace plegado desde el 2026-11-26: con los reclamos de garantía (A.2) el
@@ -1705,6 +1723,7 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/tesoreria/pagos-de-servicio', corto: 'Servicios' },
   { ruta: '/rrhh', corto: 'Planillas' },
   { ruta: '/costos/gastos-generales', corto: 'Gastos' },
+  { ruta: '/activos', corto: 'Activos' },
   { ruta: '/compras/valorizacion', corto: 'Precios' },
   { ruta: '/clientes', corto: 'Clientes' },
   { ruta: '/', corto: 'Dashboard' },
