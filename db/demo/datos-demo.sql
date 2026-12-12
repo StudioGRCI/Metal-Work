@@ -3266,8 +3266,10 @@ begin
   perform public.averias_confirmar(v_av[1], true, 'Ya suelda bien.');
 
   -- ---------------------------------------------------------------- Diseño
-  -- La jefa de Diseño evalúa a su colaborador (enviada a Administración, que
-  -- la recibe) y a un practicante (enviada, espera a Administración).
+  -- La jefa de Diseño evalúa a su colaborador (enviada a Recursos Humanos, que
+  -- la recibe) y a un practicante (enviada, espera a RR. HH.). Desde el
+  -- 2026-12-12 las recibe RR. HH. y Administración solo las consulta
+  -- (migración 20261215100000).
   perform pg_temp.demo_como(v_dis);
   set local role authenticated;
   insert into public.diseno_evaluaciones (id, evaluado_nombre, puesto, area_servicio, evaluador_cargo, fecha_ingreso,
@@ -3284,13 +3286,13 @@ begin
   if v_n <> 2 then
     raise exception 'Taller y documentos: la política de evaluaciones ya no deja a Diseño enviarlas (envió % de 2).', v_n;
   end if;
-  perform pg_temp.demo_como(v_adm);
+  perform pg_temp.demo_como(pg_temp.demo_puesto('RECURSOS_HUMANOS', null));
   set local role authenticated;
   update public.diseno_evaluaciones set estado = 'RECIBIDA' where id = v_ev[1];
   get diagnostics v_n = row_count;
   reset role;
   if v_n <> 1 then
-    raise exception 'Taller y documentos: la política de evaluaciones ya no deja a Administración recibirlas.';
+    raise exception 'Taller y documentos: la política de evaluaciones ya no deja a Recursos Humanos recibirlas.';
   end if;
   -- El informe de hace dos semanas, aprobado, y el de la semana pasada, enviado
   -- a revisión. La de esta semana queda libre: el colaborador todavía la escribe.

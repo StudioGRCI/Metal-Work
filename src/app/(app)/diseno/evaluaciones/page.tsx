@@ -77,7 +77,16 @@ export default async function PaginaEvaluaciones({ searchParams }: PageProps<'/d
     nombreDelEvaluador ? `evaluadas por ${nombreDelEvaluador}` : null,
     filtros.q ? `persona: «${filtros.q}»` : null,
   ].filter(Boolean).join(' · ')
-  const vacioDelFiltro = { titulo: 'Ninguna evaluación con ese filtro', descripcion: 'Cambia la búsqueda, el área, el evaluador o la fecha arriba.' }
+  const conSelectores = areas.length > 1 || evaluadores.length > 1 || Boolean(filtros.area || filtros.evaluador)
+  const vacioDelFiltro = {
+    titulo: 'Ninguna evaluación con ese filtro',
+    descripcion: conSelectores ? 'Cambia la búsqueda, la fecha, el área o el evaluador arriba.' : 'Cambia la búsqueda o la fecha arriba.',
+  }
+  // Las enviadas y recibidas; las de borrador y devueltas ya van en su propia tarjeta.
+  const misEnviadas = mias.filter((e) => e.estado === 'ENVIADA' || e.estado === 'RECIBIDA')
+  // El reporte abre en el periodo que se filtró con «Evaluada en» (año, mes o día).
+  const periodoDelFiltro = !filtros.fecha ? undefined : filtros.fecha.length === 4 ? 'anio' as const : filtros.fecha.length === 7 ? 'mes' as const : 'dia' as const
+  const fechaDelFiltro = !filtros.fecha ? undefined : filtros.fecha.length === 4 ? `${filtros.fecha}-01-01` : filtros.fecha.length === 7 ? `${filtros.fecha}-01` : filtros.fecha
 
   return (
     <>
@@ -92,11 +101,11 @@ export default async function PaginaEvaluaciones({ searchParams }: PageProps<'/d
       />
       <div className="space-y-5">
         <div className="space-y-3" data-filtros-evaluaciones>
-          <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
+          <div className="lg:max-w-md">
             <BuscadorSimple ruta={RUTA} etiqueta="Buscar a la persona" marcador="Nombre de la persona evaluada" />
-            <FiltroDeFecha ruta={RUTA} clave="evaluada" etiqueta="Evaluada en" anios={anios} />
           </div>
-          {(areas.length > 1 || evaluadores.length > 1 || filtros.area || filtros.evaluador) && (
+          <FiltroDeFecha ruta={RUTA} clave="evaluada" etiqueta="Evaluada en" anios={anios} />
+          {conSelectores && (
             <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
               <SeleccionDeFiltro
                 etiqueta="Área"
@@ -157,12 +166,16 @@ export default async function PaginaEvaluaciones({ searchParams }: PageProps<'/d
           <Tarjeta>
             <TarjetaCabecera
               titulo="Mis evaluaciones"
-              ayuda="Las que hiciste, en cualquier estado. Enviada, ya no se corrige salvo que Recursos Humanos la devuelva."
+              ayuda="Las que ya enviaste a Recursos Humanos. Enviada, ya no se corrige salvo que Recursos Humanos la devuelva."
             />
             <TarjetaCuerpo className="p-0">
               <ListaEvaluaciones
-                filas={mias}
-                vacio={filtrando ? vacioDelFiltro : { titulo: 'Aún no hay evaluaciones', descripcion: 'Registra la primera con «Nueva evaluación».' }}
+                filas={misEnviadas}
+                vacio={filtrando
+                  ? vacioDelFiltro
+                  : mias.length === 0
+                    ? { titulo: 'Aún no hay evaluaciones', descripcion: 'Registra la primera con «Nueva evaluación».' }
+                    : { titulo: 'Ninguna enviada todavía', descripcion: 'Cuando envíes una a Recursos Humanos, queda aquí.' }}
               />
             </TarjetaCuerpo>
           </Tarjeta>
@@ -184,6 +197,9 @@ export default async function PaginaEvaluaciones({ searchParams }: PageProps<'/d
         )}
 
         <ReportePorPeriodo
+          key={filtros.fecha ?? ''}
+          periodoInicial={periodoDelFiltro}
+          fechaInicial={fechaDelFiltro}
           ruta={`${RUTA}/reporte`}
           hoy={hoyLima()}
           filtros={{
@@ -226,7 +242,7 @@ function ListaEvaluaciones({ filas, conEvaluador = false, vacio }: {
                   {e.evaluado_nombre}
                 </Link>
                 <span className="block text-xs text-texto-suave">
-                  {e.puesto} · {e.area_servicio}<span className="sm:hidden"> · {fecha(e.fecha_evaluacion)} · <span className="tabular">{puntajeDiseno(e.respuestas)} / 100</span></span>
+                  {e.puesto} · {e.area_servicio}<span className="sm:hidden"> · {fecha(e.fecha_evaluacion)} · <span className="tabular whitespace-nowrap">{puntajeDiseno(e.respuestas)} / 100</span></span>
                   {conEvaluador && <span className="md:hidden"> · {e.evaluador_nombre ?? 'Sin evaluador'}</span>}
                 </span>
               </TD>

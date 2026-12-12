@@ -146,7 +146,7 @@ export default async function PaginaIndicadores({ searchParams }: PageProps<'/rr
                       </Link>
                       <DetalleEnTelefono>
                         <p className="text-xs text-texto-suave">
-                          {plural(a.personas, 'persona', 'personas')} · {a.conAlguna} con alguna
+                          {plural(a.personas, 'persona', 'personas')} · {a.conAlguna} con tardanza, permiso o falta
                         </p>
                         <CifrasEnTelefono
                           cifras={[
@@ -159,7 +159,7 @@ export default async function PaginaIndicadores({ searchParams }: PageProps<'/rr
                     </TD>
                     <TD className="hidden text-right sm:table-cell">
                       <p className="tabular">{a.personas}</p>
-                      <p className="text-xs text-texto-suave">{a.conAlguna} con alguna</p>
+                      <p className="text-xs text-texto-suave">{a.conAlguna} con tardanza, permiso o falta</p>
                     </TD>
                     <TD className="hidden text-right sm:table-cell">
                       <Cifra valor={a.tardanzas} max={maxArea.tardanzas} titulo={`${plural(a.tardanzas, 'tardanza', 'tardanzas')} en ${a.area}`} pie={a.minutos ? minutosLargos(a.minutos) : null} />
@@ -185,7 +185,7 @@ export default async function PaginaIndicadores({ searchParams }: PageProps<'/rr
         <Tarjeta className="overflow-hidden" data-por-persona>
           <TarjetaCabecera
             titulo={area ? `Por persona · ${area}` : 'Por persona'}
-            descripcion={`${plural(personas.length, 'persona', 'personas')} con alguna${sinNada > 0 ? ` · ${sinNada} sin ninguna` : ''}`}
+            descripcion={`${plural(personas.length, 'persona', 'personas')} con tardanza, permiso o falta${sinNada > 0 ? ` · ${sinNada} sin ninguna` : ''}`}
             ayuda="Primero quien tiene más faltas, después más tardanzas. Cada barra se mide contra la persona que más tiene de esa misma cifra. Toca el nombre para abrir su ficha."
           />
           <Tabla>

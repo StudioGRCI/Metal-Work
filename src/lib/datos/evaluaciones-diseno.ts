@@ -60,7 +60,7 @@ export async function nombresDelEquipoDeDiseno() {
   return [...vistos.values()]
 }
 
-/** Las evaluaciones de una persona de Personal que quien mira puede ver (el RLS decide: RR. HH., ninguna). */
+/** Las evaluaciones de una persona de Personal que quien mira puede ver (el RLS decide: RR. HH. y Administración, las enviadas; quien evaluó, las suyas). */
 export async function evaluacionesDeLaPersona(trabajadorId: string, rango: { desde: string; hasta: string }) {
   const db = await createClient()
   const { data, error } = await db

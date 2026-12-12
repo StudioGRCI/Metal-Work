@@ -341,10 +341,23 @@ try {
     if (ancho === 1440) {
       comprobar((await pagina.locator(`[data-evaluacion="${evaluacion}"]`).count()) === 1, 'rrhh: la evaluación sale una sola vez, en «Por recibir»')
       await pagina.goto(`${BASE}/diseno/evaluaciones/${evaluacion}`, { waitUntil: 'networkidle' })
+      // Otra pestaña con la misma evaluación abierta antes de recibirla.
+      const otra = await contexto.newPage()
+      await otra.goto(`${BASE}/diseno/evaluaciones/${evaluacion}`, { waitUntil: 'networkidle' })
       await pagina.getByRole('button', { name: 'Marcar como recibida' }).click()
       await pagina.waitForTimeout(2500)
       const [recibida] = await consulta('select estado, recibida_por from diseno_evaluaciones where id = $1', [evaluacion])
       comprobar(recibida?.estado === 'RECIBIDA' && recibida?.recibida_por === rrhhId, `rrhh la recibe (${recibida?.estado})`)
+      // Desde la pestaña vieja, devolverla ya no dice «listo»: dice que cambió.
+      await otra.getByRole('button', { name: 'Devolver para corregir' }).click()
+      await otra.locator('textarea[name="observacion"]').fill('Prueba desde la pestaña vieja: no debe entrar.')
+      await otra.getByRole('button', { name: 'Devolver con esta observación' }).click()
+      const aviso = otra.getByRole('alert').filter({ hasText: 'ya cambió' })
+      await aviso.waitFor({ timeout: 15000 }).catch(() => {})
+      comprobar((await aviso.count()) === 1, `la pestaña vieja dice que la evaluación ya cambió (${(await otra.getByRole('alert').allInnerTexts()).join(' · ')})`)
+      const [sigue] = await consulta('select estado from diseno_evaluaciones where id = $1', [evaluacion])
+      comprobar(sigue?.estado === 'RECIBIDA', `y sigue recibida (${sigue?.estado})`)
+      await otra.close()
       const r = await bajar(pagina, `/rrhh/personal/${pedro.id}/perfil?periodo=anio&fecha=${hoy}&formato=excel`)
       comprobar(r.estado === 200, `rrhh: el perfil del año baja (${r.estado})`)
       if (r.estado === 200) {

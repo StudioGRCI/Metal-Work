@@ -122,7 +122,7 @@ export function FormularioEvaluacion({ inicial, hoy, nombres, personal, areaDeOm
               ayudaEnIcono={false}
             >
               <Seleccion id="ev-persona" value={trabajador} onChange={(e) => elegir(e.target.value)} data-elegir-persona>
-                <option value="">No está en la lista: escribo el nombre</option>
+                <option value="">No está en la lista</option>
                 {areas.map((a) => (
                   <optgroup key={a} label={a}>
                     {personal.filter((p) => (p.area ?? 'Sin área') === a).map((p) => (

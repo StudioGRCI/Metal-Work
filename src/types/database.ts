@@ -12563,197 +12563,6 @@ export type Database = {
           }
         ]
       }
-      rxh_personal: {
-        Row: {
-          id: string
-          trabajador_id: string
-          nombre: string
-          ruc: string
-          numero: string
-          fecha_emision: string
-          periodo_desde: string
-          periodo_hasta: string
-          concepto: string | null
-          monto_fijo: number
-          monto_bruto: number
-          retencion_porcentaje: number
-          retencion_monto: number | null
-          monto_neto: number | null
-          archivo_ruta: string
-          archivo_mime: string
-          archivo_tamano: number
-          estado: string
-          observacion: string | null
-          respuesta: string | null
-          decidido_por: string | null
-          decidido_en: string | null
-          registrado_por: string
-          anulado_por: string | null
-          anulado_en: string | null
-          motivo_anulacion: string | null
-          creado_en: string
-          actualizado_en: string
-        }
-        Insert: {
-          id?: string
-          trabajador_id: string
-          nombre: string
-          ruc: string
-          numero: string
-          fecha_emision: string
-          periodo_desde: string
-          periodo_hasta: string
-          concepto?: string | null
-          monto_fijo: number
-          monto_bruto: number
-          retencion_porcentaje?: number
-          archivo_ruta: string
-          archivo_mime: string
-          archivo_tamano: number
-          estado?: string
-          observacion?: string | null
-          respuesta?: string | null
-          decidido_por?: string | null
-          decidido_en?: string | null
-          registrado_por?: string
-          anulado_por?: string | null
-          anulado_en?: string | null
-          motivo_anulacion?: string | null
-          creado_en?: string
-          actualizado_en?: string
-        }
-        Update: {
-          id?: string
-          trabajador_id?: string
-          nombre?: string
-          ruc?: string
-          numero?: string
-          fecha_emision?: string
-          periodo_desde?: string
-          periodo_hasta?: string
-          concepto?: string | null
-          monto_fijo?: number
-          monto_bruto?: number
-          retencion_porcentaje?: number
-          archivo_ruta?: string
-          archivo_mime?: string
-          archivo_tamano?: number
-          estado?: string
-          observacion?: string | null
-          respuesta?: string | null
-          decidido_por?: string | null
-          decidido_en?: string | null
-          registrado_por?: string
-          anulado_por?: string | null
-          anulado_en?: string | null
-          motivo_anulacion?: string | null
-          creado_en?: string
-          actualizado_en?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "rxh_personal_anulado_por_fkey"
-            columns: ["anulado_por"]
-            isOneToOne: false
-            referencedRelation: "usuarios"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "rxh_personal_decidido_por_fkey"
-            columns: ["decidido_por"]
-            isOneToOne: false
-            referencedRelation: "usuarios"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "rxh_personal_registrado_por_fkey"
-            columns: ["registrado_por"]
-            isOneToOne: false
-            referencedRelation: "usuarios"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "rxh_personal_trabajador_id_fkey"
-            columns: ["trabajador_id"]
-            isOneToOne: false
-            referencedRelation: "trabajadores"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
-      rxh_personal_pagos: {
-        Row: {
-          id: string
-          rxh_id: string
-          fecha_pago: string
-          monto: number
-          operacion: string | null
-          voucher_ruta: string
-          voucher_mime: string
-          voucher_tamano: number
-          registrado_por: string
-          anulado_por: string | null
-          anulado_en: string | null
-          motivo_anulacion: string | null
-          creado_en: string
-          actualizado_en: string
-        }
-        Insert: {
-          id?: string
-          rxh_id: string
-          fecha_pago: string
-          monto: number
-          operacion?: string | null
-          voucher_ruta: string
-          voucher_mime: string
-          voucher_tamano: number
-          registrado_por?: string
-          anulado_por?: string | null
-          anulado_en?: string | null
-          motivo_anulacion?: string | null
-          creado_en?: string
-          actualizado_en?: string
-        }
-        Update: {
-          id?: string
-          rxh_id?: string
-          fecha_pago?: string
-          monto?: number
-          operacion?: string | null
-          voucher_ruta?: string
-          voucher_mime?: string
-          voucher_tamano?: number
-          registrado_por?: string
-          anulado_por?: string | null
-          anulado_en?: string | null
-          motivo_anulacion?: string | null
-          creado_en?: string
-          actualizado_en?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "rxh_personal_pagos_anulado_por_fkey"
-            columns: ["anulado_por"]
-            isOneToOne: false
-            referencedRelation: "usuarios"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "rxh_personal_pagos_registrado_por_fkey"
-            columns: ["registrado_por"]
-            isOneToOne: false
-            referencedRelation: "usuarios"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "rxh_personal_pagos_rxh_id_fkey"
-            columns: ["rxh_id"]
-            isOneToOne: true
-            referencedRelation: "rxh_personal"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
       sedes: {
         Row: {
           id: string
@@ -14554,60 +14363,6 @@ export type Database = {
           },
           {
             foreignKeyName: "trabajador_remuneraciones_trabajador_id_fkey"
-            columns: ["trabajador_id"]
-            isOneToOne: true
-            referencedRelation: "trabajadores"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
-      trabajador_rxh: {
-        Row: {
-          id: string
-          trabajador_id: string
-          ruc: string
-          monto_fijo: number
-          frecuencia: string
-          suspension_cuarta: boolean
-          activo: boolean
-          actualizado_por: string
-          creado_en: string
-          actualizado_en: string
-        }
-        Insert: {
-          id?: string
-          trabajador_id: string
-          ruc: string
-          monto_fijo: number
-          frecuencia?: string
-          suspension_cuarta?: boolean
-          activo?: boolean
-          actualizado_por?: string
-          creado_en?: string
-          actualizado_en?: string
-        }
-        Update: {
-          id?: string
-          trabajador_id?: string
-          ruc?: string
-          monto_fijo?: number
-          frecuencia?: string
-          suspension_cuarta?: boolean
-          activo?: boolean
-          actualizado_por?: string
-          creado_en?: string
-          actualizado_en?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "trabajador_rxh_actualizado_por_fkey"
-            columns: ["actualizado_por"]
-            isOneToOne: false
-            referencedRelation: "usuarios"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "trabajador_rxh_trabajador_id_fkey"
             columns: ["trabajador_id"]
             isOneToOne: true
             referencedRelation: "trabajadores"
@@ -20614,14 +20369,6 @@ export type Database = {
           parte: number | null
         }[]
       }
-      gerencia_decidir_rxh_personal: {
-        Args: {
-          p_id: string | null
-          p_aprobar: boolean | null
-          p_observacion: string | null
-        }
-        Returns: string
-      }
       guardar_actividad_cronograma: {
         Args: {
           p_id: string | null
@@ -22395,14 +22142,6 @@ export type Database = {
         }
         Returns: boolean
       }
-      puede_llevar_rxh_personal: {
-        Args: Record<PropertyKey, never>
-        Returns: boolean
-      }
-      puede_pagar_rxh_personal: {
-        Args: Record<PropertyKey, never>
-        Returns: boolean
-      }
       puede_tocar_etapa: {
         Args: {
           p_etapa: string | null
@@ -23933,13 +23672,6 @@ export type Database = {
         }
         Returns: string
       }
-      rrhh_anular_rxh_personal: {
-        Args: {
-          p_id: string | null
-          p_motivo: string | null
-        }
-        Returns: string
-      }
       rrhh_anular_tareo: {
         Args: {
           p_id: string | null
@@ -24088,17 +23820,6 @@ export type Database = {
         Args: {
           p_trabajador_id: string | null
           p_remuneracion_mensual: number | null
-        }
-        Returns: string
-      }
-      rrhh_guardar_rxh_trabajador: {
-        Args: {
-          p_trabajador_id: string | null
-          p_ruc: string | null
-          p_monto_fijo: number | null
-          p_frecuencia: string | null
-          p_suspension_cuarta: boolean | null
-          p_activo: boolean | null
         }
         Returns: string
       }
@@ -24286,21 +24007,6 @@ export type Database = {
         }
         Returns: string
       }
-      rrhh_registrar_rxh_personal: {
-        Args: {
-          p_id: string | null
-          p_trabajador_id: string | null
-          p_numero: string | null
-          p_fecha_emision: string | null
-          p_periodo_desde: string | null
-          p_periodo_hasta: string | null
-          p_monto_bruto: number | null
-          p_retencion: boolean | null
-          p_concepto: string | null
-          p_ruta: string | null
-        }
-        Returns: string
-      }
       rrhh_registrar_tareo: {
         Args: {
           p_id: string | null
@@ -24318,13 +24024,6 @@ export type Database = {
           p_permiso_id: string | null
           p_tipo: string | null
           p_nota?: string | null
-        }
-        Returns: string
-      }
-      rrhh_responder_rxh_personal: {
-        Args: {
-          p_id: string | null
-          p_respuesta: string | null
         }
         Returns: string
       }
@@ -24375,47 +24074,6 @@ export type Database = {
       ruc_es_valido: {
         Args: {
           p_ruc: string | null
-        }
-        Returns: boolean
-      }
-      rxh_nombre_de: {
-        Args: {
-          p_trabajador: string | null
-        }
-        Returns: string
-      }
-      rxh_personal_archivo: {
-        Args: {
-          p_trabajador: string | null
-          p_ruta: string | null
-        }
-        Returns: string
-      }
-      rxh_personal_archivo_vinculado: {
-        Args: {
-          p_nombre: string | null
-        }
-        Returns: boolean
-      }
-      rxh_personal_archivo_visible: {
-        Args: {
-          p_nombre: string | null
-        }
-        Returns: boolean
-      }
-      rxh_personal_cuentas_por_pagar: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          rxh_id: string | null
-          banco: string | null
-          tipo_cuenta: string | null
-          numero_cuenta: string | null
-          cci: string | null
-        }[]
-      }
-      rxh_personal_puede_subir: {
-        Args: {
-          p_nombre: string | null
         }
         Returns: boolean
       }
@@ -25701,25 +25359,6 @@ export type Database = {
           etapas_sin_fecha: number | null
           terminado: boolean | null
         }[]
-      }
-      tesoreria_anular_pago_rxh_personal: {
-        Args: {
-          p_id: string | null
-          p_motivo: string | null
-        }
-        Returns: string
-      }
-      tesoreria_pagar_rxh_personal: {
-        Args: {
-          p_id: string | null
-          p_rxh_id: string | null
-          p_fecha_pago: string | null
-          p_operacion: string | null
-          p_ruta: string | null
-          p_caja: string | null
-          p_monto_cuenta: number | null
-        }
-        Returns: string
       }
       texto_monto: {
         Args: {

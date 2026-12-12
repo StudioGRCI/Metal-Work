@@ -90,6 +90,7 @@ const GRUPOS = criteriosPorGrupo()
 function constancia(e: EvaluacionPdf) {
   if (e.recibida_en) return `Enviada el ${fechaHora(e.enviada_en)} · recibida el ${fechaHora(e.recibida_en)}`
   if (e.estado === 'ENVIADA') return `Enviada el ${fechaHora(e.enviada_en)}, por recibir`
+  if (e.estado === 'OBSERVADA') return `Devuelta por Recursos Humanos para corregir${e.enviada_en ? ` (se había enviado el ${fechaHora(e.enviada_en)})` : ''}`
   return 'Borrador: todavía no se envió'
 }
 

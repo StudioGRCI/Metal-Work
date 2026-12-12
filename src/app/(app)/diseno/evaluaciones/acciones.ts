@@ -101,14 +101,25 @@ export async function cambiarEstadoEvaluacion(_previo: unknown, datos: FormData)
 
   const estado = ESTADO_DE_LA_ACCION[accion]
   const db = await createClient()
+  // Solo desde el estado en que la pantalla la mostró: con dos pestañas abiertas,
+  // la segunda devolución o recepción afectaba la fila ya atendida y decía «listo».
+  const desde = accion === 'enviar' ? ['BORRADOR', 'OBSERVADA'] : ['ENVIADA']
   const { data, error } = await db
     .from('diseno_evaluaciones')
     .update(accion === 'devolver' ? { estado, observacion } : { estado })
     .eq('id', id)
+    .in('estado', desde)
     .select('id')
     .maybeSingle()
   if (error) return { ok: false, error: mensajeDeError(error) }
-  if (!data) return { ok: false, error: NO_TOCO_NADA }
+  if (!data) {
+    const { data: ahora } = await db.from('diseno_evaluaciones').select('estado').eq('id', id).maybeSingle()
+    if (ahora && !desde.includes(ahora.estado)) {
+      // Sin revalidar: la ficha puesta al día se llevaría el formulario y este aviso con él.
+      return { ok: false, error: 'Esta evaluación ya cambió: la atendió otra persona o se hizo desde otra pestaña. Vuelve a cargar la pantalla para ver cómo quedó.' }
+    }
+    return { ok: false, error: NO_TOCO_NADA }
+  }
 
   revalidatePath(RUTA)
   revalidatePath(`${RUTA}/${id}`)
