@@ -5,7 +5,7 @@ import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { CODIGO_INTERNO_LARGO, FALTA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
-import { permisoDelTipoSubcontrato, tipoDeSubcontrato, llevaElTipoSubcontrato, type TipoSubcontrato } from '@/lib/dominio/subcontratos'
+import { esperaDeGerencia, permisoDelTipoSubcontrato, tipoDeSubcontrato, llevaElTipoSubcontrato, type TipoSubcontrato } from '@/lib/dominio/subcontratos'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -159,7 +159,14 @@ export async function registrarSubcontrato(_previo: unknown, formulario: FormDat
   if (data !== d.id) return { ok: false, error: 'El subcontrato no quedó registrado. Recarga la pantalla.' }
 
   repintar(d.id)
-  return { ok: true, mensaje: 'Subcontrato registrado: ya puedes subir sus recibos por honorarios.', datos: { id: d.id } }
+  return {
+    ok: true,
+    mensaje:
+      tipo === 'MANO_OBRA'
+        ? 'Subcontrato registrado: ya puedes subir sus recibos por honorarios. Tesorería los paga cuando Gerencia apruebe el costo.'
+        : 'Subcontrato registrado: ya puedes subir sus recibos por honorarios.',
+    datos: { id: d.id },
+  }
 }
 
 /**
@@ -205,7 +212,16 @@ export async function corregirSubcontrato(_previo: unknown, formulario: FormData
   if (data !== d.id) return { ok: false, error: 'El subcontrato no se corrigió. Recarga la pantalla.' }
 
   repintar(d.id)
-  return { ok: true, mensaje: 'Subcontrato corregido.' }
+  // Cambiar lo pactado del de mano de obra lo devuelve a Gerencia (migración 20261214100000): se dice.
+  // Si la relectura falla, se dice lo que es seguro: quedó corregido.
+  const { data: ahora, error: sinLeer } = await supabase.from('subcontratos').select('costo_estado').eq('id', d.id).maybeSingle()
+  return {
+    ok: true,
+    mensaje:
+      !sinLeer && ahora?.costo_estado === 'POR_APROBAR'
+        ? 'Subcontrato corregido: el costo vuelve a esperar la aprobación de Gerencia, y sus recibos se pagan cuando lo apruebe.'
+        : 'Subcontrato corregido.',
+  }
 }
 
 /** Darlo por terminado (ya no recibe recibos) o reabrirlo. Mismo permiso que `cambiar_estado_subcontrato`. */
@@ -297,7 +313,17 @@ export async function registrarRecibo(_previo: unknown, formulario: FormData): P
   if (data !== d.id) return { ok: false, error: 'El recibo no quedó registrado. Recarga la pantalla.' }
 
   repintar(d.subcontrato_id)
-  return { ok: true, mensaje: `Recibo ${d.numero} registrado: Tesorería recibe el aviso para pagarlo.` }
+  // El de mano de obra cuyo costo espera a Gerencia (o que este recibo pasó de lo aprobado) no se paga todavía.
+  // Si la relectura falla, no se promete el aviso a Tesorería: se dice solo que quedó.
+  const { data: sc, error: sinLeer } = await supabase.from('subcontratos').select('estado, costo_estado').eq('id', d.subcontrato_id).maybeSingle()
+  return {
+    ok: true,
+    mensaje: sinLeer
+      ? `Recibo ${d.numero} registrado.`
+      : esperaDeGerencia(sc)
+        ? `Recibo ${d.numero} registrado: Tesorería lo paga cuando Gerencia apruebe el costo del subcontrato.`
+        : `Recibo ${d.numero} registrado: Tesorería recibe el aviso para pagarlo.`,
+  }
 }
 
 /** Anular un recibo mal registrado, mientras Tesorería no lo haya pagado. Mismo permiso que `anular_recibo_honorarios`. */
@@ -408,4 +434,88 @@ export async function pasarSubcontratista(_previo: unknown, formulario: FormData
     ok: true,
     mensaje: `Pasó a ${analisis.data.tipo === 'MANO_OBRA' ? 'Recursos Humanos' : 'Administración'}, con sus subcontratos vigentes y terminados.`,
   }
+}
+
+const RESPUESTA = z
+  .string()
+  .trim()
+  .min(5, 'Escribe el motivo en al menos 5 caracteres.')
+  .max(500, 'El texto pasa de 500 caracteres.')
+
+/**
+ * Gerencia aprueba u observa el costo de un subcontrato de mano de obra
+ * (migración 20261214100000, decisión D4 del plan de Administración). Manda el
+ * monto que vio: si RR. HH. lo cambió mientras tanto, la base lo rechaza en vez
+ * de aprobar otro. Mismo permiso que `subcontratos_decidir_costo`.
+ */
+export async function decidirCostoSubcontrato(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'subcontratos.aprobar_costo')) return { ok: false, error: 'El costo del subcontrato lo aprueba Gerencia.' }
+  const aprobar = dato(formulario, 'decision') === 'aprobar'
+  const analisis = z
+    .object({ id: z.guid(), monto: MONTO, motivo: aprobar ? z.string().trim().max(500, 'El texto pasa de 500 caracteres.') : RESPUESTA })
+    .safeParse({ id: dato(formulario, 'id'), monto: dato(formulario, 'monto'), motivo: dato(formulario, 'motivo') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('subcontratos_decidir_costo', {
+    p_id: analisis.data.id,
+    p_aprobar: aprobar,
+    p_monto: analisis.data.monto,
+    p_motivo: analisis.data.motivo || null,
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== analisis.data.id) return { ok: false, error: 'No quedó la decisión. Recarga la pantalla.' }
+
+  repintar(analisis.data.id)
+  revalidatePath('/por-decidir')
+  return {
+    ok: true,
+    mensaje: aprobar
+      ? 'Costo aprobado: Tesorería ya puede pagar sus recibos, y RR. HH. recibe el aviso.'
+      : 'Costo observado: RR. HH. recibe el aviso con tu motivo.',
+  }
+}
+
+/** RR. HH. responde a la observación de Gerencia y lo vuelve a enviar. Mismo permiso que `subcontratos_reenviar_costo`. */
+export async function reenviarCostoSubcontrato(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  if (!(await puedeGestionarTipo('MANO_OBRA'))) return { ok: false, error: NO_LLEVA('MANO_OBRA') }
+  const analisis = z
+    .object({ id: z.guid(), respuesta: RESPUESTA })
+    .safeParse({ id: dato(formulario, 'id'), respuesta: dato(formulario, 'respuesta') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('subcontratos_reenviar_costo', { p_id: analisis.data.id, p_respuesta: analisis.data.respuesta })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== analisis.data.id) return { ok: false, error: 'No se volvió a enviar. Recarga la pantalla.' }
+
+  repintar(analisis.data.id)
+  revalidatePath('/por-decidir')
+  return { ok: true, mensaje: 'Respuesta enviada: Gerencia vuelve a revisar el costo.' }
+}
+
+/**
+ * Pone la foto del contratista, ya subida a Storage. Devuelve la ruta de la que
+ * tenía, para que el navegador la quite (solo la quita quien la subió, y solo si
+ * ninguna fila la nombra). Mismo permiso que `subcontratistas_poner_foto`.
+ */
+export async function ponerFotoSubcontratista(
+  _previo: unknown,
+  formulario: FormData,
+): Promise<ResultadoAccion<{ anterior: string | null }>> {
+  if (!(await puedeGestionar())) return { ok: false, error: NO_GESTIONA }
+  const analisis = z
+    .object({ id: z.guid(), ruta: z.string().min(5).max(200) })
+    .safeParse({ id: dato(formulario, 'id'), ruta: dato(formulario, 'ruta') })
+  if (!analisis.success || !analisis.data.ruta.startsWith(`${analisis.data.id}/`)) return { ok: false, error: 'Vuelve a elegir la foto.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('subcontratistas_poner_foto', { p_id: analisis.data.id, p_ruta: analisis.data.ruta })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+
+  repintar()
+  revalidatePath(`/subcontratos/contratistas/${analisis.data.id}`)
+  revalidatePath(`/rrhh/subcontratos/contratistas/${analisis.data.id}`)
+  return { ok: true, mensaje: 'Foto guardada.', datos: { anterior: typeof data === 'string' ? data : null } }
 }

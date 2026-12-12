@@ -38,6 +38,12 @@ export type ReportePdf = {
   generado: string
   generadoPor: string
   apaisado?: boolean
+  /**
+   * Lo de debajo de cada fila va a lo ancho de la fila y no bajo la primera
+   * columna: para un detalle largo (los recibos de un subcontrato), que bajo
+   * una columna de 58 pt se volvía una tira de una palabra por renglón.
+   */
+  detalleALoAncho?: boolean
 }
 
 // El `lineHeight` va en cada texto y nunca en la página ni en lo `fixed`: con
@@ -48,6 +54,9 @@ const s = StyleSheet.create({
   cabeza: { flexDirection: 'row', alignItems: 'flex-end', backgroundColor: AZUL, paddingVertical: 4 },
   cabezaTexto: { color: '#ffffff', fontSize: 7, fontFamily: 'Helvetica-Bold', paddingHorizontal: 4 },
   fila: { flexDirection: 'row', paddingVertical: 3.5, borderBottomWidth: 0.5, borderColor: LINEA_SUAVE },
+  filaConDetalle: { paddingVertical: 3.5, borderBottomWidth: 0.5, borderColor: LINEA_SUAVE },
+  filaCeldas: { flexDirection: 'row' },
+  detalleAncho: { fontSize: 7, color: SUAVE, lineHeight: 1.3, paddingHorizontal: 4, paddingTop: 2 },
   filaPar: { backgroundColor: FONDO },
   celda: { paddingHorizontal: 4 },
   texto: { fontSize: 8, lineHeight: 1.3 },
@@ -88,9 +97,24 @@ export function DocumentoReporte({ logo, r }: { logo: Buffer | null; r: ReporteP
           ) : (
             r.filas.map((f, i) => {
               const ultima = i === r.filas.length - 1
+              const minimo = ultima && r.totales?.length ? 28 : undefined
+              if (r.detalleALoAncho) {
+                return (
+                  <View key={i} style={i % 2 === 1 ? [s.filaConDetalle, s.filaPar] : s.filaConDetalle} wrap={false} minPresenceAhead={minimo}>
+                    <View style={s.filaCeldas}>
+                      {r.columnas.map((c, j) => (
+                        <View key={c.titulo} style={[s.celda, anchoDe(c)]}>
+                          <Text style={[s.texto, c.negrita ? s.negrita : {}, c.derecha ? { textAlign: 'right' } : {}]}>{f.celdas[j] || '—'}</Text>
+                        </View>
+                      ))}
+                    </View>
+                    {f.detalle?.length ? <Text style={s.detalleAncho}>{f.detalle.join(' · ')}</Text> : null}
+                  </View>
+                )
+              }
               return (
                 // La última fila se lleva los totales a la hoja siguiente si no caben juntos.
-                <View key={i} style={i % 2 === 1 ? [s.fila, s.filaPar] : s.fila} wrap={false} minPresenceAhead={ultima && r.totales?.length ? 28 : undefined}>
+                <View key={i} style={i % 2 === 1 ? [s.fila, s.filaPar] : s.fila} wrap={false} minPresenceAhead={minimo}>
                   {r.columnas.map((c, j) => (
                     <View key={c.titulo} style={[s.celda, anchoDe(c)]}>
                       <Text style={[s.texto, c.negrita ? s.negrita : {}, c.derecha ? { textAlign: 'right' } : {}]}>{f.celdas[j] || '—'}</Text>

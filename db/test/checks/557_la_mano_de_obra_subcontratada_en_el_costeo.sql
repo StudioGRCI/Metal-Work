@@ -118,6 +118,8 @@ begin
   perform test.afirmar(pg_temp.mo('MANO_OBRA_SUBCONTRATADA_POR_PAGAR') = 2000 and pg_temp.mo('MANO_OBRA_SUBCONTRATADA_POR_RECIBIR') = 1000
       and pg_temp.mo('MANO_OBRA_SUBCONTRATADA') = 0 and pg_temp.costo() = 3000,
     'con un recibo de 2,000: 2,000 por pagar y 1,000 por recibir; el costo sigue en 3,000');
+  -- Desde la 20261214100000 el recibo de mano de obra se paga cuando Gerencia aprobó el costo (check 565).
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc_a'), true, 3000, null);
   reset role;
 
   perform pg_temp.como('tesoreria');

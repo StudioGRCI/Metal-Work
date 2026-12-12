@@ -88,6 +88,8 @@ async function sembrar() {
     conRol(correo, `insert into storage.objects (bucket_id, name, owner_id, metadata) values ('subcontratos', $1, public.usuario_actual()::text, '{"mimetype":"application/pdf","size":84000}')`, [nombre])
   await archivo(RRHH, `${ids.sc}/${ids.rec}.pdf`)
   await conRol(RRHH, `select public.registrar_recibo_honorarios($1, $2, 'E001-31', $3::date - 3, 'Primer avance de la soldadura', $4, false, $5)`, [ids.rec, ids.sc, ids.hoy, PAGADO, `${ids.sc}/${ids.rec}.pdf`])
+  // Desde la migración 20261214100000 el recibo de mano de obra se paga cuando Gerencia aprobó el costo.
+  await conRol('gerencia.local@metalwork.test', 'select public.subcontratos_decidir_costo($1, true, $2, null)', [ids.sc, PACTADO])
   const TESORERIA = 'tesoreria.local@metalwork.test'
   await archivo(TESORERIA, `${ids.sc}/${ids.pago}.pdf`)
   await conRol(

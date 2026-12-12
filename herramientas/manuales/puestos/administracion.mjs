@@ -43,6 +43,7 @@ const puesto = {
     'El PDF de una OC que espera a Gerencia ya se descarga, con la marca **POR APROBAR** en cada hoja: no se envía al proveedor. La franja «COMPRA PARA» dice si es para PRODUCCIÓN u OFICINA.',
     'En **Órdenes de compra** ves solo las OC que te tocan, ya no las de las otras áreas.',
     '**Subcontratos**: los de mano de obra los lleva RR. HH.; tú registras los de otros terceros y consultas los de RR. HH. en su pestaña.',
+    'En **Subcontratos**, el buscador encuentra al contratista por nombre, apellido, RUC o número, y su **ficha** junta su foto, sus trabajos y sus recibos con el archivo y el voucher. El reporte de sus trabajos sale por año, mes, semana o día.',
     'Cuando el término de un código pasa la entrega al cliente, te llega un aviso con su OT. La entrega no se mueve sola.',
   ],
   tareas: [

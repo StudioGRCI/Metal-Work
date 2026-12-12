@@ -43,7 +43,18 @@ function sacarArchivo(datos: FormData): File | null {
  * respuesta», cancelar y volver a abrir lleva el mismo, y si aquel entró, la
  * ventana lo dice y el siguiente lleva otro.
  */
-export function SubirRecibo({ subcontratoId, hoy, moneda }: { subcontratoId: string; hoy: string; moneda: 'PEN' | 'USD' }) {
+export function SubirRecibo({
+  subcontratoId,
+  hoy,
+  moneda,
+  quienPaga = 'Tesorería recibe el aviso y lo paga a la cuenta del subcontratista.',
+}: {
+  subcontratoId: string
+  hoy: string
+  moneda: 'PEN' | 'USD'
+  /** Cuándo lo paga Tesorería: el de mano de obra espera a que Gerencia apruebe su costo (lo arma la ficha). */
+  quienPaga?: string
+}) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   const recibo = useIdDelEnvio('recibo_honorarios', undefined, subcontratoId)
@@ -65,7 +76,7 @@ export function SubirRecibo({ subcontratoId, hoy, moneda }: { subcontratoId: str
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Subir un recibo por honorarios"
-        descripcion="Copia los datos del recibo y adjúntalo. Tesorería recibe el aviso y lo paga a la cuenta del subcontratista."
+        descripcion={`Copia los datos del recibo y adjúntalo. ${quienPaga}`}
         ancho="md"
       >
         <EnvioAnterior texto={recibo.anterior} />
@@ -216,6 +227,7 @@ function FormularioRecibo({
 export function CorregirSubcontrato({
   subcontrato: s,
   codigos,
+  avisoDelCosto,
 }: {
   subcontrato: {
     id: string
@@ -229,6 +241,8 @@ export function CorregirSubcontrato({
     fecha_fin: string | null
   }
   codigos: CodigoParaElegir[] | null
+  /** En el de mano de obra: que cambiar lo pactado lo devuelve a Gerencia. */
+  avisoDelCosto?: string
 }) {
   const [abierta, setAbierta] = useState(false)
   // Mientras guarda no se cierra (`corrige`): se cierra con lo pactado ya
@@ -244,7 +258,7 @@ export function CorregirSubcontrato({
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Corregir el subcontrato ${s.numero}`}
-        descripcion="El subcontratista y la moneda no se cambian: si están mal, anula este y registra otro."
+        descripcion={`El subcontratista y la moneda no se cambian: si están mal, anula este y registra otro.${avisoDelCosto ? ` ${avisoDelCosto}` : ''}`}
         ancho="lg"
       >
         <form onSubmit={alEnviar} className="space-y-4">

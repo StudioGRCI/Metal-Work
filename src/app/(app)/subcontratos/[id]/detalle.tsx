@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
 import { AdjuntarContrato, ContratoVigente } from '@/components/estructura/contrato-adjunto'
@@ -7,9 +8,13 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { avanceDeSubcontratosManoObra, subcontratoDetalle, type ReciboHonorarios } from '@/lib/datos/subcontratos'
 import {
+  ACCION_COSTO,
   BUCKET_SUBCONTRATOS,
+  ESTADO_COSTO,
   ESTADO_RECIBO,
   ESTADO_SUBCONTRATO,
+  costoAAprobar,
+  esperaDeGerencia,
   cuentasDeSubcontrato,
   estadoDeRecibo,
   estadoDeSubcontrato,
@@ -28,6 +33,7 @@ import { adjuntarContratoSubcontrato } from '../acciones'
 import { AvanceReportado } from '../avance-reportado'
 import { EnlaceArchivo } from '../enlace-archivo'
 import { AnularConMotivo, CambiarEstado, CorregirSubcontrato, SubirRecibo } from './controles'
+import { DecidirCosto, ResponderAGerencia } from './costo'
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -72,6 +78,24 @@ export async function DetalleDeSubcontrato({
   const sub = s.subcontratista
   const conRecibosVigentes = s.recibos.some((r) => !r.anulado_en)
   const area = nombreDeAreaSubcontrato(s.area_codigo)
+  const aprueba = puede(perfil, 'subcontratos.aprobar_costo')
+  const costo = !anulado && s.costo_estado ? s.costo_estado : null
+  // Lo que Gerencia aprueba: lo pactado o, si los recibos lo pasan, lo que suman.
+  const aAprobar = costoAAprobar(s.monto, c.recibido)
+  // Mientras espera a Gerencia, lo que se debe no se dice «por pagar»: Tesorería no lo paga todavía.
+  const espera = esperaDeGerencia(s)
+  // Lo que la ventana del recibo dice de su pago, con lo que la base hace en cada caso (migración 20261214100000).
+  const quienPaga =
+    s.tipo !== 'MANO_OBRA'
+      ? undefined
+      : espera === 'OBSERVADO'
+        ? 'Tesorería lo paga cuando respondas a Gerencia y apruebe el costo.'
+        : espera
+          ? 'Tesorería lo paga cuando Gerencia apruebe el costo del subcontrato.'
+          : s.costo_estado === 'APROBADO' && s.costo_monto !== null
+            ? `Tesorería recibe el aviso y lo paga. Si con él los recibos pasan los ${moneda(s.costo_monto, s.moneda)} que aprobó Gerencia, vuelve a su aprobación, y sus recibos sin pagar esperan hasta entonces.`
+            : `Tesorería recibe el aviso y lo paga. Si con él los recibos pasan los ${moneda(s.monto, s.moneda)} pactados, Gerencia aprueba el costo, y sus recibos sin pagar esperan hasta entonces.`
+  const rutaFicha = sub ? `${enRrhh ? '/rrhh/subcontratos' : '/subcontratos'}/contratistas/${sub.id}` : null
 
   return (
     <>
@@ -95,8 +119,19 @@ export async function DetalleDeSubcontrato({
           <>
             <Insignia tono={ESTADO_SUBCONTRATO[estado].tono}>{ESTADO_SUBCONTRATO[estado].etiqueta}</Insignia>
             {s.tipo === 'MANO_OBRA' && <Insignia tono="neutro">{nombreDeTipoSubcontrato(s.tipo)}</Insignia>}
-            {gestiona && vigente && <SubirRecibo subcontratoId={s.id} hoy={hoyLima()} moneda={s.moneda} />}
-            {gestiona && vigente && <CorregirSubcontrato subcontrato={s} codigos={codigos} />}
+            {costo && <Insignia tono={ESTADO_COSTO[costo].tono}>{ESTADO_COSTO[costo].etiqueta}</Insignia>}
+            {gestiona && vigente && <SubirRecibo subcontratoId={s.id} hoy={hoyLima()} moneda={s.moneda} quienPaga={quienPaga} />}
+            {gestiona && vigente && (
+              <CorregirSubcontrato
+                subcontrato={s}
+                codigos={codigos}
+                avisoDelCosto={
+                  s.tipo === 'MANO_OBRA'
+                    ? 'Si cambias lo pactado, el costo vuelve a la aprobación de Gerencia y Tesorería no paga sus recibos hasta que lo apruebe.'
+                    : undefined
+                }
+              />
+            )}
             {gestiona && !anulado && <CambiarEstado id={s.id} terminar={vigente} />}
             {gestiona && !anulado && !conRecibosVigentes && (
               <AnularConMotivo
@@ -141,6 +176,72 @@ export async function DetalleDeSubcontrato({
       )}
 
       <div className="max-w-4xl space-y-5">
+        {/* Sin estado de costo y con historial: pasó a Administración cerrado; su aprobación sigue a la vista. */}
+        {(costo || s.costo_historial.length > 0) && (
+          <Tarjeta id="costo" className="scroll-mt-20" data-costo={costo ?? 'HISTORIAL'}>
+            <TarjetaCabecera
+              titulo="Costo frente a Gerencia"
+              descripcion={
+                costo
+                  ? ESTADO_COSTO[costo].explica
+                  : anulado
+                    ? 'Lo que se decidió sobre su costo antes de anularlo.'
+                    : 'Gerencia lo aprobó cuando lo llevaba RR. HH. Pasó cerrado a Administración: aquí queda lo que se decidió.'
+              }
+              ayuda="RR. HH. registra el subcontrato y Gerencia aprueba su costo antes de que Tesorería pague los recibos. Si el monto pactado cambia, vuelve a esperar la aprobación."
+              acciones={
+                aprueba && costo === 'POR_APROBAR' ? (
+                  <DecidirCosto
+                    id={s.id}
+                    numero={s.numero}
+                    monto={aAprobar}
+                    porRecibos={aAprobar > s.monto}
+                    moneda={s.moneda}
+                    contratista={sub?.nombre ?? 'Subcontratista'}
+                  />
+                ) : gestiona && costo === 'OBSERVADO' ? (
+                  <ResponderAGerencia id={s.id} numero={s.numero} observacion={s.costo_motivo} />
+                ) : null
+              }
+            />
+            <TarjetaCuerpo className="space-y-3">
+              {costo === 'OBSERVADO' && s.costo_motivo && (
+                <p className="rounded-lg border border-peligro bg-peligro-suave px-3 py-2 text-sm text-texto" data-observacion>
+                  Gerencia observó: {s.costo_motivo}
+                </p>
+              )}
+              {costo === 'APROBADO' && s.costo_monto !== null && (
+                <p className="text-sm text-texto">
+                  Aprobado por <span className="tabular whitespace-nowrap font-medium">{moneda(s.costo_monto, s.moneda)}</span>
+                  {s.costo_decidido_en && ` el ${fechaHora(s.costo_decidido_en)}`}
+                  {s.costo_decidido_en && fechaHora(s.costo_decidido_en).endsWith('.') ? '' : '.'}
+                </p>
+              )}
+              {costo === 'POR_APROBAR' && s.costo_pedido_en && (
+                <p className="text-sm text-texto">
+                  Espera desde el {fechaHora(s.costo_pedido_en)} por{' '}
+                  <span className="tabular whitespace-nowrap font-medium">{moneda(aAprobar, s.moneda)}</span>
+                  {aAprobar > s.monto ? ', lo que suman sus recibos (pasan lo pactado).' : '.'}
+                </p>
+              )}
+              {s.costo_historial.length > 0 && (
+                <ol className="space-y-2 border-t border-borde pt-3 text-sm" data-historial-costo>
+                  {s.costo_historial.map((p) => (
+                    <li key={p.id} className="flex flex-wrap gap-x-2">
+                      <span className="tabular text-texto-suave">{fechaHora(p.en)}</span>
+                      <span className="text-texto">
+                        {p.quien ? `${p.quien}: ` : ''}
+                        {ACCION_COSTO[p.accion]} · <span className="tabular whitespace-nowrap">{moneda(p.monto, p.moneda)}</span>
+                      </span>
+                      {p.motivo && <span className="basis-full text-texto-suave">{p.motivo}</span>}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </TarjetaCuerpo>
+          </Tarjeta>
+        )}
+
         <Tarjeta>
           <TarjetaCabecera
             titulo="Cómo va"
@@ -176,8 +277,14 @@ export async function DetalleDeSubcontrato({
               <Cifra
                 etiqueta="Por pagar"
                 valor={moneda(c.porPagar, s.moneda)}
-                pie={parteDe(c.porPagar, c.pagado + c.porPagar) === null ? undefined : `${porcentaje(parteDe(c.porPagar, c.pagado + c.porPagar))} del neto`}
-                tono={c.porPagar > 0 ? 'text-aviso' : undefined}
+                pie={
+                  espera && c.porPagar > 0
+                    ? 'Cuando Gerencia apruebe el costo'
+                    : parteDe(c.porPagar, c.pagado + c.porPagar) === null
+                      ? undefined
+                      : `${porcentaje(parteDe(c.porPagar, c.pagado + c.porPagar))} del neto`
+                }
+                tono={c.porPagar > 0 && !espera ? 'text-aviso' : undefined}
               />
               {/* Lo mismo que la lista dice en «Pagado y saldo» (plan 8, entrega 8.2): el contrato se descuenta en bruto. */}
               <Cifra
@@ -221,7 +328,7 @@ export async function DetalleDeSubcontrato({
           ) : (
             <ul className="divide-y divide-borde">
               {s.recibos.map((r) => (
-                <Recibo key={r.id} r={r} subcontratoId={s.id} gestiona={gestiona} />
+                <Recibo key={r.id} r={r} subcontratoId={s.id} gestiona={gestiona} espera={espera} />
               ))}
             </ul>
           )}
@@ -296,7 +403,13 @@ export async function DetalleDeSubcontrato({
               <div>
                 <dt className="text-xs text-texto-suave">Subcontratista</dt>
                 <dd className="text-texto">
-                  {sub?.nombre ?? '—'}
+                  {sub && rutaFicha ? (
+                    <Link href={rutaFicha} className="font-medium text-acento underline-offset-2 hover:underline" data-ficha-contratista>
+                      {sub.nombre}
+                    </Link>
+                  ) : (
+                    '—'
+                  )}
                   {sub && <span className="tabular block text-xs text-texto-suave">RUC {sub.ruc}{sub.telefono && ` · ${sub.telefono}`}</span>}
                 </dd>
               </div>
@@ -338,9 +451,20 @@ function Cifra({ etiqueta, valor, pie, tono }: { etiqueta: string; valor: string
   )
 }
 
-function Recibo({ r, subcontratoId, gestiona }: { r: ReciboHonorarios; subcontratoId: string; gestiona: boolean }) {
+function Recibo({
+  r,
+  subcontratoId,
+  gestiona,
+  espera: esperaDelSubcontrato,
+}: {
+  r: ReciboHonorarios
+  subcontratoId: string
+  gestiona: boolean
+  espera: ReturnType<typeof esperaDeGerencia>
+}) {
   const estado = estadoDeRecibo(r)
   const pago = r.pagos.find((p) => !p.anulado_en) ?? null
+  const espera = estado === 'POR_PAGAR' ? esperaDelSubcontrato : null
   const anulados = r.pagos.filter((p) => p.anulado_en)
   return (
     <li className={`space-y-2 px-4 py-3 ${r.anulado_en ? 'opacity-60' : ''}`} data-recibo={r.numero}>
@@ -369,9 +493,13 @@ function Recibo({ r, subcontratoId, gestiona }: { r: ReciboHonorarios; subcontra
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <Insignia tono={ESTADO_RECIBO[estado].tono}>
-          {pago ? `Pagado el ${fecha(pago.fecha_pago)}` : ESTADO_RECIBO[estado].etiqueta}
-        </Insignia>
+        {espera ? (
+          <Insignia tono={espera === 'OBSERVADO' ? 'peligro' : 'neutro'} data-espera-gerencia={espera}>
+            {espera === 'OBSERVADO' ? 'Gerencia observó el costo' : 'Espera la aprobación de Gerencia'}
+          </Insignia>
+        ) : (
+          <Insignia tono={ESTADO_RECIBO[estado].tono}>{pago ? `Pagado el ${fecha(pago.fecha_pago)}` : ESTADO_RECIBO[estado].etiqueta}</Insignia>
+        )}
         <EnlaceArchivo enlace={r.enlace} texto="Recibo" />
         {pago && (
           <>

@@ -9,6 +9,16 @@ import type { Tono } from '@/components/ui/etiqueta-estado'
 /** El bucket privado de los recibos y los vouchers: la ruta es `{subcontrato}/{archivo}`. */
 export const BUCKET_SUBCONTRATOS = 'subcontratos'
 
+/** El bucket privado de las fotos del padrón: la ruta es `{subcontratista}/{archivo}` (migración 20261214100000). */
+export const BUCKET_FOTOS_SUBCONTRATISTAS = 'subcontratistas'
+
+/** Lo que acepta ese bucket: solo fotos. */
+export const TIPOS_FOTO_SUBCONTRATISTA: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+}
+
 /** Lo que puede pesar un recibo o un voucher. */
 export const MAXIMO_MB_SUBCONTRATOS = 10
 
@@ -214,3 +224,72 @@ export function rutaDelSubcontratoParaQuien(tipo: TipoSubcontrato, llevaManoObra
  * componentes de cliente.
  */
 export const PERMISOS_DE_LA_LISTA = ['subcontratos.gestionar', 'subcontratos.mano_obra', 'subcontratos.ver', 'subcontratos.pagar']
+
+/**
+ * El costo del subcontrato de mano de obra frente a Gerencia (migración
+ * 20261214100000, decisión D4 del plan de Administración): RR. HH. lo registra,
+ * Gerencia lo aprueba u observa, y Tesorería paga sus recibos cuando está
+ * aprobado. Los de antes de la regla no lo llevan (null) y se pagan como antes.
+ */
+export type EstadoCosto = 'POR_APROBAR' | 'APROBADO' | 'OBSERVADO'
+
+export const ESTADO_COSTO: Record<EstadoCosto, { etiqueta: string; tono: Tono; explica: string }> = {
+  POR_APROBAR: {
+    etiqueta: 'Costo por aprobar',
+    tono: 'aviso',
+    explica: 'Gerencia todavía no aprueba el costo: Tesorería paga sus recibos cuando lo apruebe.',
+  },
+  APROBADO: { etiqueta: 'Costo aprobado', tono: 'exito', explica: 'Gerencia aprobó el costo: sus recibos se pagan.' },
+  OBSERVADO: {
+    etiqueta: 'Costo observado',
+    tono: 'peligro',
+    explica: 'Gerencia observó el costo: RR. HH. le responde desde este subcontrato y vuelve a esperar su aprobación.',
+  },
+}
+
+export const ACCION_COSTO: Record<'PEDIDO' | 'APROBADO' | 'OBSERVADO' | 'REENVIADO', string> = {
+  PEDIDO: 'Pidió la aprobación',
+  APROBADO: 'Aprobó el costo',
+  OBSERVADO: 'Observó el costo',
+  REENVIADO: 'Respondió y lo volvió a enviar',
+}
+
+/**
+ * El costo que Gerencia aprueba: lo pactado o, si los recibos vigentes lo pasan,
+ * lo que suman en bruto (migración 20261214100000, `subcontrato_costo_a_aprobar`).
+ * La pantalla manda este monto al aprobar; si cambió, la base no aprueba otro.
+ */
+export function costoAAprobar(monto: number, recibido: number): number {
+  return Math.round(Math.max(monto, recibido) * 100) / 100
+}
+
+/**
+ * El subcontrato de mano de obra cuyo costo Gerencia todavía no aprueba (o
+ * observó): sus recibos no se pagan hasta entonces. Lo usan la bandeja de
+ * Tesorería, la lista, la ficha del contratista y los pendientes.
+ */
+export function esperaDeGerencia(
+  sc: { estado: string; costo_estado: string | null } | null | undefined,
+): 'POR_APROBAR' | 'OBSERVADO' | null {
+  return sc && sc.estado !== 'ANULADO' && (sc.costo_estado === 'POR_APROBAR' || sc.costo_estado === 'OBSERVADO') ? sc.costo_estado : null
+}
+
+/**
+ * Por qué un subcontrato de mano de obra no pasa todavía a Administración con
+ * su contratista (migración 20261214100000), o null si pasa. Pasa el anulado,
+ * el de antes de la regla y el cerrado: costo aprobado, terminado y sus
+ * recibos pagados. Lo demás sigue con Gerencia hasta cerrarse: la base lo
+ * rechaza con la misma razón.
+ */
+export function porQueNoPasaAAdministracion(sc: {
+  estado: string
+  costo_estado: string | null
+  recibos: { anulado_en: string | null; pagos: { anulado_en: string | null }[] }[]
+}): string | null {
+  if (sc.estado === 'ANULADO' || !sc.costo_estado) return null
+  if (sc.costo_estado === 'POR_APROBAR') return 'espera que Gerencia apruebe su costo'
+  if (sc.costo_estado === 'OBSERVADO') return 'tiene su costo observado por Gerencia'
+  if (sc.recibos.some((r) => !r.anulado_en && !r.pagos.some((p) => !p.anulado_en))) return 'tiene recibos por pagar'
+  if (sc.estado === 'VIGENTE') return 'sigue vigente'
+  return null
+}
