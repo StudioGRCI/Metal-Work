@@ -34,7 +34,8 @@ const sesion = await abrir({
   video: import.meta.url,
   formato,
   cuenta: 'tramitador',
-  montosInventados: medidas.map((valor) => ({ moneda: 'PEN', valor })),
+  // Las medidas no salen como montos en ninguna captura (la revisión lo comprobó): no se declaran.
+  montosInventados: [],
   tapar: (p) => p.locator('[data-tapar]'),
 })
 const { pagina, ir } = sesion
