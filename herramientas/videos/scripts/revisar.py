@@ -181,6 +181,10 @@ def datos_en(texto: str, inventados: tuple[tuple[str, float], ...] = (), vistos:
         for m in patron.finditer(texto):
             if nombre == 'correo' and CORREO_DE_PRUEBA.search(m.group(0)):
                 continue
+            if nombre == 'monto' and re.fullmatch(r'\$\s?\d', m.group(0)) and re.match(r'\s+[^\W\d_]{3}', texto[m.end() :]):
+                # «$3 Reporte diario»: el ícono de un renglón del menú, no un monto. El sistema
+                # escribe los dólares como «US$ 1,234.00», con su US y sus decimales.
+                continue
             if nombre == 'monto':
                 valor, moneda = valor_del_monto(m.group(0)), moneda_del_monto(m.group(0))
                 suyo = next((d for d in inventados if d[1] == valor and moneda in (None, d[0])), None)
