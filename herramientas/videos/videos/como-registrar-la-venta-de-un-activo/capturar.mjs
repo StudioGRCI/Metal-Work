@@ -13,7 +13,7 @@ import { abrir, cerrar, formatoPedido, tapando } from '../../scripts/captura.mjs
 import { activoDeLaPlaca, PDF_DE_PRUEBA, registrarVehiculo, vehiculo } from '../../scripts/activos-de-prueba.mjs'
 
 const formato = formatoPedido()
-const V = vehiculo('PRU-419', '8AJPRUEBA21000419')
+const V = vehiculo('PRU-419', '8AJPRUEBAKXD00419')
 const PRECIO = 72000 // inventado
 const COMPRADOR = 'COMERCIAL PRUEBA NORTE S.A.C.' // inventado
 

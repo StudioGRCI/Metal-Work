@@ -13,7 +13,7 @@ import { abrir, cerrar, entrar, formatoPedido, tapando } from '../../scripts/cap
 import { activoDeLaPlaca, cargarSoat, PDF_DE_PRUEBA, registrarVehiculo, vehiculo } from '../../scripts/activos-de-prueba.mjs'
 
 const formato = formatoPedido()
-const V = vehiculo('PRU-418', '8AJPRUEBA21000418')
+const V = vehiculo('PRU-418', '8AJPRUEBAKXD00418')
 const PRIMA = 450 // inventada
 
 if (activoDeLaPlaca(V.placa)) throw new Error(`La placa ${V.placa} ya está en el banco: rehacer el banco antes de capturar.`)
