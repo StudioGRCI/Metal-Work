@@ -337,7 +337,7 @@ como una sola («Bain»): se señala con el recuadro y la voz no lo nombra.
 ### Los de las observaciones de Administración (entregas 1 a 9)
 
 Las nueve entregas de las observaciones de Administración (PR 371 a 385, diciembre de 2026) tienen
-27 videos, uno por tarea y por puesto. Los que crean algo salen de un banco recién preparado y se
+26 videos, uno por tarea y por puesto. Los que crean algo salen de un banco recién preparado y se
 detienen si lo que siembran ya está; los que solo miran y bajan un reporte van en cualquier momento.
 Lo que no es del puesto que sale en cámara se hace fuera de cámara, con la sesión del puesto que lo
 hace (`entrar('gerencia', formato)`) o, si no tiene pantalla en el camino, con la función de la base
