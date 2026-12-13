@@ -334,6 +334,56 @@ otro si entre los dos hay un monto: a medio camino lo corta y se lee otro monto;
 van juntos en una sola toma. Y el nombre de un campo hecho de dos palabras cortas («Va en») se oye
 como una sola («Bain»): se señala con el recuadro y la voz no lo nombra.
 
+### Los de las observaciones de Administración (entregas 1 a 9)
+
+Las nueve entregas de las observaciones de Administración (PR 371 a 385, diciembre de 2026) tienen
+27 videos, uno por tarea y por puesto. Los que crean algo salen de un banco recién preparado y se
+detienen si lo que siembran ya está; los que solo miran y bajan un reporte van en cualquier momento.
+Lo que no es del puesto que sale en cámara se hace fuera de cámara, con la sesión del puesto que lo
+hace (`entrar('gerencia', formato)`) o, si no tiene pantalla en el camino, con la función de la base
+y la sesión de ese puesto (`set local role authenticated`), nunca como ADMIN.
+
+| Entrega | Videos (puesto) |
+| --- | --- |
+| 1 | `como-archivar-una-cotizacion-que-no-se-vendio` (Ventas), `como-seguir-la-produccion-y-el-cobro-de-las-cotizaciones` (Administración) |
+| 2 | `como-cargar-la-ot-con-el-codigo-interno-sugerido`, `como-subir-la-oc-del-cliente-y-descargar-la-ot`, `como-sacar-el-reporte-de-ot-por-periodo` (Administración) |
+| 3 | `como-buscar-una-oc-y-sacar-su-reporte`, `como-dar-de-alta-un-insumo-de-oficina`, `como-sumar-un-proveedor-a-administracion` (Administración) |
+| 4 | `como-registrar-un-gasto-del-mes` (Tesorería), `como-llevar-el-control-documental-de-una-os` (Logística) |
+| 5 | `como-registrar-un-vehiculo-con-su-soat`, `como-registrar-la-venta-de-un-activo` (Administración), `como-pagar-el-soat-o-el-seguro-de-un-vehiculo` (Tesorería) |
+| 6 | `como-cargar-el-recibo-por-honorarios-del-personal` y `como-buscar-un-contratista-y-ver-su-ficha` (RR. HH.), `como-aprobar-un-recibo-por-honorarios-del-personal` y `como-aprobar-el-costo-de-un-subcontrato` (Gerencia), `como-pagar-el-recibo-por-honorarios-del-personal` (Tesorería) |
+| 7 | `como-evaluar-a-una-persona-de-tu-area` (supervisor de área), `como-recibir-la-evaluacion-y-bajar-el-perfil-del-trabajador` (RR. HH.), `como-ver-los-indicadores-del-personal` (Administración) |
+| 8 | `como-buscar-un-vehiculo-y-sacar-su-reporte` (Administración), `como-ver-el-historico-y-la-clasificacion-de-un-cliente` (Ventas) |
+| 9 | `como-llenar-la-hoja-de-documentacion-de-una-unidad` y `como-sacar-el-reporte-produce` (Tramitador), `como-subir-la-factura-de-metal-work-de-una-unidad` (Contabilidad) |
+
+Comparten piezas en `scripts/`:
+
+- `visor-pdf.mjs`: el PDF que baja el sistema, puesto en un visor (Chromium sin ventana no
+  muestra un PDF). La hoja se pasa a imagen con `pdftoppm` y los recuadros salen de dónde está
+  cada renglón (`pdftotext -bbox-layout`). Lo que no es de la tarea sale tapado con una barra
+  opaca, no con un desenfoque que se pueda leer: seis cifras seguidas o más, un correo, un importe
+  que no esté en `dejar`, los renglones de dirección y teléfono. `reportePorPeriodo(pagina)`
+  maneja el pliegue «Reporte en Excel o PDF» que comparten las listas. Si el nombre del archivo
+  lleva un RUC, el video lo pasa con puntos.
+- `activos-de-prueba.mjs` (vehículos con su SOAT), `honorarios-de-prueba.mjs` (contratistas,
+  subcontratos y recibos por honorarios, con un RUC de prueba que no existe),
+  `evaluaciones-de-prueba.mjs` (la evaluación del supervisor de Maestranza) y
+  `documentacion-de-prueba.mjs` (la hoja de una unidad, con un VIN de prueba).
+
+Lo que enseñaron:
+
+- `tapando` envuelve en `span[data-tapar]` lo que calza, pero solo se desenfoca si el `abrir` del
+  video tapa `[data-tapar]`. El valor de un campo no es texto de la página: si muestra un RUC, el
+  campo va en `tapar` por su selector.
+- Las medidas de una unidad salen con dos decimales («9.20 m») y la revisión las lee como montos:
+  van declaradas en `montosInventados` (el número solo pasa por su valor) y en `dejar`, y son
+  tres, dentro del máximo de cuatro.
+- Una foto de persona es siempre una silueta dibujada en el propio `capturar.mjs`, nunca una cara.
+- Whisper oyó «Usa» como «Yo hace» al empezar, y «desde y hasta qué día» como «desde ella hasta
+  qué días»: el gancho no empieza con un verbo corto y las frases evitan una «y» entre palabras
+  cortas.
+- En la tabla de proveedores la fila entera no cabe a 1440 y el botón del final queda cortado: se
+  busca al proveedor antes, para que quede una sola fila.
+
 ### El reloj del banco
 
 La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la
@@ -517,7 +567,12 @@ queda como `DATO-…png` en `generado/<formato>/revision/`. Queda como
 - un número suelto que las capturas muestran con un guion, una barra o un
   espacio que el OCR se comió («9001-2026» leído «90012026», «1. 10 KG» leído
   «1.10»). Ocho cifras partidas por un espacio no entran aquí: se marcan como
-  DNI en la propia captura.
+  DNI en la propia captura;
+- diez cifras que parecen un teléfono y son, a medio fundido, un número de
+  documento con su año que las capturas muestran («9702-2026» encimado leído
+  «0197022026»: el documento con dos cifras sueltas pegadas como mucho), o una
+  fecha que las capturas muestran con sus barras leídas como «1» o «7»
+  («12/12/2026» leído «1211212026»).
 
 El informe lista todas las lecturas dudosas, juntas por lo que se leyó y por
 qué no se tomó como dato, con cada momento en que salen. Unas y otras se miran

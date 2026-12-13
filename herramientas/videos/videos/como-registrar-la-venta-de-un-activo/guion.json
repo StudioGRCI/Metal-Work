@@ -1,0 +1,184 @@
+{
+  "id": "como-registrar-la-venta-de-un-activo",
+  "tarea": "Cómo registrar la venta de un activo",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, Control de activos, Vender o traspasar, Registrar venta, comprador, precio de venta, notaría, Adjuntar documento notarial, acta de transferencia, Vendidos o traspasados, Contabilidad, Tesorería, Gerencia.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Vende un vehículo **y deja la venta en regla**",
+      "frases": [
+        "Vende un vehículo y deja la venta en regla, con sus papeles notariales."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El vehículo vendido seguía en la lista",
+        "El acta notarial, en una carpeta"
+      ],
+      "ahora": {
+        "captura": "05-con-acta",
+        "resalte": "venta",
+        "puntos": [
+          "Pasa a «Vendido» y deja de avisar",
+          "El acta queda en su ficha"
+        ]
+      },
+      "frases": [
+        "Antes, el vehículo vendido seguía en la lista, y el acta notarial quedaba en una carpeta.",
+        "Ahora pasa a vendido, deja de avisar sus vencimientos, y el acta queda en su ficha."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En la ficha, toca «Vender o traspasar»",
+      "tomas": [
+        {
+          "captura": "01-ficha",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "01-ficha",
+          "resalte": "vender",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Control de activos, abre la ficha del vehículo.",
+        "Toca Vender o traspasar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Comprador, precio y notaría",
+      "tomas": [
+        {
+          "captura": "02-venta",
+          "resalte": "tipo"
+        },
+        {
+          "captura": "02-venta",
+          "resalte": "comprador",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-venta",
+          "resalte": "precio",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "02-venta",
+          "resalte": "registrar",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Elige Venta y la fecha.",
+        "Escribe el comprador como en el contrato.",
+        "Pon el precio de venta y la notaría.",
+        "Toca Registrar venta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda vendido; faltan sus papeles",
+      "tomas": [
+        {
+          "captura": "03-registrada",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "03-registrada",
+          "resalte": "adjuntar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El vehículo pasa a Vendido, y Contabilidad, Tesorería y Gerencia reciben el aviso.",
+        "Ahora toca Adjuntar documento notarial."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube el acta notarial",
+      "tomas": [
+        {
+          "captura": "04-acta",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "04-acta",
+          "resalte": "archivo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-con-acta",
+          "resalte": "acta",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Escribe qué documento es, por ejemplo, el acta de transferencia.",
+        "Sube el archivo y toca Adjuntar.",
+        "El acta queda en la venta, a la vista de quien la necesite."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sale de «En uso»",
+      "tomas": [
+        {
+          "captura": "06-vendidos",
+          "resalte": "pestana"
+        },
+        {
+          "captura": "06-vendidos",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En la lista ya no está en uso.",
+        "Lo encuentras en Vendidos o traspasados, con todo su historial."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Tesorería registra el cobro",
+        "Nada se borra: se anula con motivo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque Tesorería registra el cobro de la venta con su comprobante, en la misma ficha,",
+        "y Contabilidad encuentra los papeles notariales sin pedirlos.",
+        "Una venta mal registrada no se borra: se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Toca «Vender o traspasar»",
+        "Pon comprador, precio y notaría",
+        "Adjunta el acta notarial"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: en la ficha, toca Vender o traspasar.",
+        "Dos: pon el comprador, el precio y la notaría.",
+        "Tres: adjunta el acta notarial."
+      ]
+    }
+  ]
+}

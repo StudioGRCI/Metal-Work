@@ -1,0 +1,177 @@
+{
+  "id": "como-aprobar-el-costo-de-un-subcontrato",
+  "tarea": "Cómo aprobar el costo de un subcontrato",
+  "puesto": "Gerencia",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia, Por decidir, Subcontratos, costo del subcontrato, Aprobar u observar, Costo frente a Gerencia, Aprobar costo, Observar, RR. HH., Tesorería, recibos por honorarios, Por pagar.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Ningún subcontrato se paga **sin tu visto bueno**",
+      "frases": [
+        "Ningún subcontrato de mano de obra se paga sin tu visto bueno."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El costo se conocía al pagar",
+        "Los recibos se pagaban sin revisar el trato"
+      ],
+      "ahora": {
+        "captura": "05-aprobado",
+        "resalte": "costo",
+        "puntos": [
+          "Apruebas el costo antes del pago",
+          "Queda quién, cuándo y por cuánto"
+        ]
+      },
+      "frases": [
+        "Antes, el costo de un subcontrato se conocía recién al pagarlo.",
+        "Ahora lo apruebas antes, y queda anotado quién, cuándo y por cuánto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Por decidir",
+      "tomas": [
+        {
+          "captura": "01-por-decidir",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-por-decidir",
+          "resalte": "cifra",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Por decidir.",
+        "La cifra de Subcontratos te dice cuántos costos esperan tu decisión."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca el costo que espera",
+      "tomas": [
+        {
+          "captura": "02-fila",
+          "resalte": "fila"
+        },
+        {
+          "captura": "02-fila",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Más abajo, cada costo con el contratista, el monto y desde cuándo espera.",
+        "Toca Aprobar u observar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa el costo frente a Gerencia",
+      "tomas": [
+        {
+          "captura": "03-costo",
+          "resalte": "costo"
+        },
+        {
+          "captura": "03-costo",
+          "resalte": "espera",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-costo",
+          "resalte": "aprobar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Se abre el subcontrato, con su costo arriba.",
+        "Ves el monto que se aprueba y desde cuándo espera.",
+        "Si está conforme, toca Aprobar costo. Si no, Observar, con el motivo para Recursos Humanos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Aprueba, con una nota si quieres",
+      "tomas": [
+        {
+          "captura": "04-aprobar",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "04-aprobar",
+          "resalte": "nota",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-aprobar",
+          "resalte": "boton",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "La ventana te recuerda el contratista y el monto.",
+        "Puedes dejar una nota para Recursos Humanos.",
+        "Toca Aprobar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda aprobado y el recibo, por pagar",
+      "tomas": [
+        {
+          "captura": "05-aprobado",
+          "resalte": "historial"
+        },
+        {
+          "captura": "05-aprobado",
+          "resalte": "recibo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Queda en el historial, con tu nota.",
+        "Y su recibo pasa a Por pagar: Tesorería ya puede pagarlo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Controlas el costo antes de pagar",
+        "Si cambia el monto, vuelve a ti"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque controlas el costo antes de que salga el dinero,",
+        "y si el monto pactado cambia, vuelve a esperar tu aprobación."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Míralo en «Por decidir»",
+        "Revisa el costo y apruébalo",
+        "Tesorería ya puede pagar"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: míralo en Por decidir.",
+        "Dos: revisa el costo y apruébalo, u obsérvalo con su motivo.",
+        "Tres: con tu aprobación, Tesorería ya puede pagar sus recibos."
+      ]
+    }
+  ]
+}

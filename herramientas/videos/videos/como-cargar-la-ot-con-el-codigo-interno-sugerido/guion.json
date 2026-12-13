@@ -1,0 +1,191 @@
+{
+  "id": "como-cargar-la-ot-con-el-codigo-interno-sugerido",
+  "tarea": "Cómo cargar la OT con el código interno sugerido",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, cotización, código interno, OT, Gerencia, Volver al sugerido, letra O, correlativo, semirremolque, Guardar código y OT.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "El código interno **ya viene armado**: solo confírmalo",
+      "frases": [
+        "El código interno ya viene armado: solo confírmalo y carga la OT."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El código se escribía a mano",
+        "Un cero en vez de la letra O pasaba"
+      ],
+      "ahora": {
+        "captura": "03-sugerido",
+        "resalte": [
+          "codigo",
+          "linea"
+        ],
+        "puntos": [
+          "Nace armado con el correlativo",
+          "Avisa si algo no calza"
+        ]
+      },
+      "frases": [
+        "Antes, el código interno se escribía a mano, y un cero en lugar de la letra O pasaba sin que nadie lo viera.",
+        "Ahora el código nace armado, con el correlativo que sigue, y el sistema avisa si algo no calza."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Aprobadas que esperan OT»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "pastilla",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Cotización.",
+        "Toca Aprobadas que esperan OT: son las que Gerencia ya aprobó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Dar código y cargar la OT»",
+      "tomas": [
+        {
+          "captura": "02-tarjeta",
+          "resalte": "numero"
+        },
+        {
+          "captura": "02-tarjeta",
+          "resalte": "cargar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Busca la cotización aprobada.",
+        "Toca Dar código y cargar la OT."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El código ya viene armado",
+      "tomas": [
+        {
+          "captura": "03-sugerido",
+          "resalte": "codigo"
+        },
+        {
+          "captura": "03-sugerido",
+          "resalte": "linea",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El código interno ya viene puesto, con el año de hoy y el correlativo que sigue.",
+        "Debajo dice de qué código sale: el último de esa misma carrocería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si algo no calza, el sistema avisa",
+      "tomas": [
+        {
+          "captura": "04-aviso",
+          "resalte": "forma"
+        },
+        {
+          "captura": "04-aviso",
+          "resalte": "volver",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si escribes un cero donde va la letra O, el sistema te lo dice en ámbar.",
+        "Toca Volver al sugerido y el código queda bien otra vez."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube el PDF de la OT y elige el tipo",
+      "tomas": [
+        {
+          "captura": "05-ot",
+          "resalte": "archivo"
+        },
+        {
+          "captura": "05-ot",
+          "resalte": [
+            "numero",
+            "tipo"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige el PDF de la orden de trabajo; el sistema lee sus datos.",
+        "Revisa el número de la OT y elige el tipo de unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Guardar código y OT»",
+      "tomas": [
+        {
+          "captura": "06-guardar",
+          "resalte": "guardar"
+        },
+        {
+          "captura": "07-cargada",
+          "resalte": "codigo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Guardar código y OT. Si otra unidad tomó ese código mientras tanto, el sistema no lo guarda y te dice el que sigue.",
+        "La cotización ya lleva su código interno y su OT, y Diseño recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ningún código se repite",
+        "La serie sigue en orden"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el código interno sigue a la unidad hasta el final: costos, compras y trámites.",
+        "Si nace bien, ningún código se repite y la serie sigue en orden.",
+        "El sistema te sugiere el código; tú lo confirmas o lo corriges."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre «Dar código y cargar la OT»",
+        "Revisa el código sugerido",
+        "Sube la OT y guarda"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: en la cotización aprobada, toca Dar código y cargar la OT.",
+        "Dos: revisa el código sugerido y atiende los avisos.",
+        "Tres: sube el PDF de la OT y guarda."
+      ]
+    }
+  ]
+}

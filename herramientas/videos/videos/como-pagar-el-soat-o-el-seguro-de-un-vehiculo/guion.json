@@ -1,0 +1,178 @@
+{
+  "id": "como-pagar-el-soat-o-el-seguro-de-un-vehiculo",
+  "tarea": "Cómo pagar el SOAT o el seguro de un vehículo",
+  "puesto": "Tesorería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tesorería, Control de activos, SOAT y seguro por pagar, Registrar pago, prima, voucher, comprobante, Pagado, Pagos y cobros, Administración.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga el SOAT **y deja el voucher donde todos lo encuentran**",
+      "frases": [
+        "Paga el SOAT y deja el voucher donde todos lo encuentran."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "No sabías qué póliza faltaba pagar",
+        "El voucher quedaba en un correo"
+      ],
+      "ahora": {
+        "captura": "05-ficha",
+        "resalte": "pagos",
+        "puntos": [
+          "Lo que falta pagar, en una lista",
+          "Cada pago con su comprobante"
+        ]
+      },
+      "frases": [
+        "Antes, no sabías qué póliza faltaba pagar, y el voucher quedaba perdido en un correo.",
+        "Ahora lo que falta pagar está en una lista, y cada pago queda en la ficha del vehículo con su comprobante."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Control de activos",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "porPagar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú de Tesorería, entra a Control de activos.",
+        "Arriba está lo que falta pagar: el SOAT y los seguros que cargó Administración."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar pago» en la póliza",
+      "tomas": [
+        {
+          "captura": "02-fila",
+          "resalte": "poliza"
+        },
+        {
+          "captura": "02-fila",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cada póliza dice el vehículo, cuándo vence y su prima.",
+        "Toca Registrar pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa el importe y sube el voucher",
+      "tomas": [
+        {
+          "captura": "03-pago",
+          "resalte": "destino"
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "importe",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "cancela",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "comprobante",
+          "desdeFrase": 3
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "registrar",
+          "desdeFrase": 4
+        }
+      ],
+      "frases": [
+        "La ventana ya sabe qué estás pagando.",
+        "El importe viene con la prima; cámbialo si pagas una cuota.",
+        "Si cubre la prima, la póliza queda pagada. Si es una cuota, sigue por pagar.",
+        "Sube el voucher: sin comprobante no se registra.",
+        "Toca Registrar pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sale de lo que falta pagar",
+      "tomas": [
+        {
+          "captura": "04-registrado",
+          "resalte": "aviso"
+        }
+      ],
+      "frases": [
+        "El sistema te confirma el pago con su comprobante, y la póliza sale de la lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En la ficha: pagada, con su voucher",
+      "tomas": [
+        {
+          "captura": "05-ficha",
+          "resalte": "poliza"
+        },
+        {
+          "captura": "05-ficha",
+          "resalte": "pagos",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En la ficha del vehículo, el SOAT dice Pagado, con el día y el importe.",
+        "Y el pago queda en Pagos y cobros, con el voucher a un clic."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ningún SOAT se vence sin pagar",
+        "Contabilidad ve el comprobante"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ningún SOAT se vence sin que alguien lo pague,",
+        "y Contabilidad y Gerencia encuentran el comprobante en la ficha, sin pedirlo.",
+        "Un pago mal registrado no se borra: se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Mira lo que falta pagar",
+        "Registra el pago con su voucher",
+        "Queda pagado en la ficha"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: mira el SOAT y los seguros por pagar.",
+        "Dos: registra el pago con su voucher.",
+        "Tres: queda pagado en la ficha del vehículo."
+      ]
+    }
+  ]
+}

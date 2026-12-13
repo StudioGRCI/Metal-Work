@@ -1,0 +1,216 @@
+{
+  "id": "como-cargar-el-recibo-por-honorarios-del-personal",
+  "tarea": "Cómo cargar el recibo por honorarios del personal",
+  "puesto": "RR. HH.",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, Personal, recibo por honorarios, Marcar que emite, RUC, monto fijo, Mensual, Cargar recibo, retención del 8 %, Gerencia, Tesorería, Espera a Gerencia.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "El recibo por honorarios, **con el monto que ya pactaste**",
+      "frases": [
+        "Carga el recibo por honorarios de tu personal con el monto que ya pactaste."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El recibo llegaba por correo",
+        "El monto se revisaba a mano cada mes"
+      ],
+      "ahora": {
+        "captura": "07-por-aprobar",
+        "resalte": "recibo",
+        "puntos": [
+          "Cada recibo, en la hoja de la persona",
+          "Con su monto fijo y su retención"
+        ]
+      },
+      "frases": [
+        "Antes, el recibo llegaba por correo y el monto se revisaba a mano cada mes.",
+        "Ahora cada recibo queda en la hoja de la persona, con su monto fijo y su retención ya calculada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la hoja de la persona",
+      "tomas": [
+        {
+          "captura": "01-persona",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-persona",
+          "resalte": "nombre",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Personal.",
+        "Abre la hoja de la persona que emite recibo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Marcar que emite RxH»",
+      "tomas": [
+        {
+          "captura": "02-tarjeta",
+          "resalte": "tarjeta"
+        },
+        {
+          "captura": "02-tarjeta",
+          "resalte": "marcar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Abajo está la tarjeta Recibo por honorarios.",
+        "Toca Marcar que emite. Esto se hace una sola vez."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "RUC, monto fijo y cada cuánto emite",
+      "tomas": [
+        {
+          "captura": "03-marcar",
+          "resalte": "ruc"
+        },
+        {
+          "captura": "03-marcar",
+          "resalte": "frecuencia",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-marcar",
+          "resalte": "guardar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Escribe su RUC y el monto fijo que pactaste.",
+        "Elige cada cuánto emite, por ejemplo, cada mes.",
+        "Toca Guardar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cada mes, toca «Cargar recibo»",
+      "tomas": [
+        {
+          "captura": "04-marcada",
+          "resalte": "tarjeta"
+        },
+        {
+          "captura": "04-marcada",
+          "resalte": "cargar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La tarjeta ya dice su RUC, su monto y su retención.",
+        "Cada periodo, toca Cargar recibo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Número, periodo y monto",
+      "tomas": [
+        {
+          "captura": "05-cargar",
+          "resalte": "numero"
+        },
+        {
+          "captura": "05-cargar",
+          "resalte": "periodo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-cargar",
+          "resalte": "monto",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Copia el número del recibo.",
+        "El periodo ya viene puesto.",
+        "Y el monto sale del fijo: si el recibo dice otro, el sistema te avisa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa la retención y sube el PDF",
+      "tomas": [
+        {
+          "captura": "06-archivo",
+          "resalte": "retencion"
+        },
+        {
+          "captura": "06-archivo",
+          "resalte": "archivo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "06-archivo",
+          "resalte": "cargar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "El sistema calcula la retención y lo que paga Tesorería.",
+        "Sube el PDF del recibo.",
+        "Toca Cargar recibo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Espera la aprobación de Gerencia",
+      "tomas": [
+        {
+          "captura": "07-por-aprobar",
+          "resalte": "recibo"
+        }
+      ],
+      "frases": [
+        "El recibo queda esperando a Gerencia, que recibe el aviso para aprobarlo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Gerencia aprueba, Tesorería paga",
+        "El mismo periodo no se carga dos veces"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque Gerencia aprueba cada recibo antes de que Tesorería lo pague,",
+        "y el mismo periodo no se puede cargar dos veces.",
+        "Un recibo mal cargado no se borra: se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Marca que emite, una vez",
+        "Carga el recibo de cada mes",
+        "Gerencia lo aprueba"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: marca una vez que la persona emite recibo, con su monto fijo.",
+        "Dos: cada mes, carga su recibo con el PDF.",
+        "Tres: Gerencia lo aprueba y Tesorería lo paga."
+      ]
+    }
+  ]
+}

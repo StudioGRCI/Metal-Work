@@ -1,0 +1,197 @@
+{
+  "id": "como-buscar-una-oc-y-sacar-su-reporte",
+  "tarea": "Cómo buscar una OC y sacar su reporte",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, orden de compra, OC, OC de planta, OC de oficina, proveedor, RUC, código interno, crédito, contado, Documentos, factura, guía, reporte, Excel, PDF, Word.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Encuentra cualquier OC **en segundos**",
+      "frases": [
+        "Encuentra cualquier orden de compra en segundos, y mira si el precio subió."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Se buscaba la OC fila por fila",
+        "No se sabía si el precio subió"
+      ],
+      "ahora": {
+        "captura": "04-precio",
+        "resalte": "cambio",
+        "puntos": [
+          "Buscador y filtros",
+          "El precio frente a la última compra"
+        ]
+      },
+      "frases": [
+        "Antes, una orden de compra se buscaba fila por fila, y nadie sabía si el precio había subido.",
+        "Ahora la encuentras con el buscador, y cada orden te dice cómo cambió el precio frente a la última compra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «OC de planta» u «OC de oficina»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "pastillas",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, abre Compras de planta y entra a OC de planta.",
+        "Las de oficina van aparte, en Compras de oficina, cada una con su título."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca por número, proveedor o código",
+      "tomas": [
+        {
+          "captura": "02-busqueda",
+          "resalte": "caja"
+        },
+        {
+          "captura": "02-busqueda",
+          "resalte": "resultado",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Escribe el número de la orden, el proveedor, su RUC o el código interno.",
+        "Debajo te dice cuántas órdenes encontró."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Filtra por pago y por fechas",
+      "tomas": [
+        {
+          "captura": "03-filtros",
+          "resalte": "pago"
+        },
+        {
+          "captura": "03-filtros",
+          "resalte": "fechas",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige si son al contado o a crédito.",
+        "Pon la fecha de inicio y la de fin, y toca Ver esas fechas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira cómo cambió el precio",
+      "tomas": [
+        {
+          "captura": "04-precio",
+          "resalte": "orden"
+        },
+        {
+          "captura": "04-precio",
+          "resalte": "cambio",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Bajo la orden, abre Precio frente a las compras de antes.",
+        "Cada insumo dice si subió o bajó, cuánto por ciento, y frente a qué orden anterior."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "«Documentos» abre la OC y sus papeles",
+      "tomas": [
+        {
+          "captura": "05-documentos",
+          "resalte": "documentos"
+        },
+        {
+          "captura": "06-visor",
+          "resalte": [
+            "titulo",
+            "lista"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Documentos en la fila de la orden.",
+        "Ves la orden, su factura y su guía cuando las tiene, cada una para abrirla o descargarla en PDF."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Baja el reporte en Excel, PDF o Word",
+      "tomas": [
+        {
+          "captura": "07-reporte",
+          "resalte": "periodo"
+        },
+        {
+          "captura": "07-reporte",
+          "resalte": "botones",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "08-pdf",
+          "resalte": [
+            "nombre",
+            "titulo"
+          ],
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Abre el reporte y elige el periodo.",
+        "Bájalo en Excel, en PDF o en Word, con los mismos filtros que usaste.",
+        "Sale con el logo, el periodo y el precio frente a las compras de antes."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cuidas el precio de cada compra",
+        "Oficina y planta, cada una aparte"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ves al instante si un proveedor subió el precio, o si otro lo vende más barato.",
+        "Y las compras de oficina y de planta van cada una aparte, con su propio reporte.",
+        "El sistema compara los precios; tú decides a quién comprarle."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Busca y filtra la OC",
+        "Revisa el precio y sus documentos",
+        "Baja el reporte"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: busca la orden por número, proveedor o código, y filtra.",
+        "Dos: revisa cómo cambió el precio y sus documentos.",
+        "Tres: baja el reporte en Excel, PDF o Word."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,202 @@
+{
+  "id": "como-buscar-un-contratista-y-ver-su-ficha",
+  "tarea": "Cómo buscar un contratista y ver su ficha",
+  "puesto": "RR. HH.",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, Subcontratos, Subcontratistas, ficha del contratista, Ramírez, Poner foto, Guardar foto, pactado, pagado en bruto, recibos por honorarios, Gerencia, Reporte en Excel o PDF, Bajar en PDF.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Todo de un contratista, **en una sola ficha**",
+      "frases": [
+        "Encuentra a cualquier contratista y ve todo lo suyo en una sola ficha."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Sus trabajos, en hojas sueltas",
+        "Para saber cuánto se le pagó, había que sumar"
+      ],
+      "ahora": {
+        "captura": "05-con-foto",
+        "resalte": "foto",
+        "puntos": [
+          "Su foto, sus trabajos y sus recibos",
+          "Lo pactado y lo pagado, ya sumados"
+        ]
+      },
+      "frases": [
+        "Antes, los trabajos de cada contratista estaban en hojas sueltas, y había que sumar para saber cuánto se le pagó.",
+        "Ahora su ficha junta su foto, sus trabajos y sus recibos, con todo ya sumado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Subcontratos › Subcontratistas",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "pestana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú de Recursos Humanos, entra a Subcontratos.",
+        "Toca la pestaña Subcontratistas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Búscalo por su nombre o su RUC",
+      "tomas": [
+        {
+          "captura": "02-buscar",
+          "resalte": "buscar"
+        },
+        {
+          "captura": "02-buscar",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Escribe su nombre o su RUC. No hace falta la tilde.",
+        "Aparece con la cuenta donde se le paga. Toca su nombre."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Su ficha: trabajos, pactado, pagado y recibos",
+      "tomas": [
+        {
+          "captura": "03-ficha",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "03-ficha",
+          "resalte": "cifras",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Arriba, su nombre y su RUC.",
+        "Y en cifras: cuántos trabajos tuvo, cuánto se pactó, cuánto se le pagó y cuántos recibos esperan."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ponle su foto",
+      "tomas": [
+        {
+          "captura": "04-foto",
+          "resalte": "foto"
+        },
+        {
+          "captura": "04-foto",
+          "resalte": "guardar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-con-foto",
+          "resalte": "foto",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Toca Poner foto y elige una foto de frente.",
+        "Toca Guardar foto.",
+        "Así cualquiera lo reconoce cuando entra al taller."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sus trabajos y sus recibos",
+      "tomas": [
+        {
+          "captura": "06-trabajos",
+          "resalte": "trabajos"
+        },
+        {
+          "captura": "06-trabajos",
+          "resalte": "recibo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Más abajo, cada trabajo con lo pactado y en qué va.",
+        "Y cada recibo por honorarios, con lo que falta: aquí, la aprobación de Gerencia."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Baja el reporte del periodo",
+      "tomas": [
+        {
+          "captura": "07-reporte",
+          "resalte": "periodo"
+        },
+        {
+          "captura": "07-reporte",
+          "resalte": "pdf",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "08-pdf",
+          "resalte": "titulo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "09-filas",
+          "resalte": "filas",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Abre Reporte en Excel o PDF y elige el periodo: año, mes, semana o día.",
+        "Toca Bajar en PDF.",
+        "Sale con el logo, solo de este contratista.",
+        "Cada trabajo, con sus recibos y su saldo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Sabes cuánto se le debe",
+        "Lo reconoces en el taller"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque sabes, sin sumar, cuánto se le pactó y cuánto se le debe,",
+        "y lo reconoces por su foto cuando llega al taller."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Búscalo en «Subcontratistas»",
+        "Mira su ficha y ponle foto",
+        "Baja su reporte en PDF"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: búscalo en Subcontratistas, por su nombre o su RUC.",
+        "Dos: mira su ficha y ponle su foto.",
+        "Tres: baja su reporte del periodo en PDF."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,183 @@
+{
+  "id": "como-ver-los-indicadores-del-personal",
+  "tarea": "Cómo ver los indicadores del personal",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, Consultas, Indicadores del personal, tardanzas, permisos, faltas sin justificar, Por área, Por persona, Maestranza, Reporte en Excel o PDF, Bajar en PDF, Portería, RR. HH.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Tardanzas, permisos y faltas, **de un vistazo**",
+      "frases": [
+        "Mira las tardanzas, los permisos y las faltas de todo el personal de un vistazo."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Había que pedir el conteo a RR. HH.",
+        "Cada área se sumaba a mano"
+      ],
+      "ahora": {
+        "captura": "03-por-area",
+        "resalte": "porArea",
+        "puntos": [
+          "Las cifras del mes, al día",
+          "Por área y por persona"
+        ]
+      },
+      "frases": [
+        "Antes, había que pedirle el conteo a Recursos Humanos, y cada área se sumaba a mano.",
+        "Ahora las cifras del mes están al día, por área y por persona."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Indicadores del personal",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        }
+      ],
+      "frases": [
+        "En Consultas, entra a Indicadores del personal."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el periodo y mira las cifras",
+      "tomas": [
+        {
+          "captura": "02-cifras",
+          "resalte": "periodo"
+        },
+        {
+          "captura": "02-cifras",
+          "resalte": "tardanzas",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-cifras",
+          "resalte": "permisos",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "02-cifras",
+          "resalte": "faltas",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Arriba eliges el año y el mes.",
+        "Las tardanzas, con los minutos y cuántas personas.",
+        "Los permisos, con las horas que faltan justificar.",
+        "Y las faltas sin justificar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Compara las áreas",
+      "tomas": [
+        {
+          "captura": "03-por-area",
+          "resalte": "porArea"
+        },
+        {
+          "captura": "03-por-area",
+          "resalte": "maestranza",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Por área, cada área con su gente y sus cifras, con una barra para comparar.",
+        "Toca un área para ver solo a su gente."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira a cada persona del área",
+      "tomas": [
+        {
+          "captura": "04-maestranza",
+          "resalte": "porPersona"
+        },
+        {
+          "captura": "04-maestranza",
+          "resalte": "primera",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Abajo quedan solo las personas de esa área con alguna tardanza, permiso o falta.",
+        "Toca un nombre para abrir su hoja."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Baja el reporte del periodo",
+      "tomas": [
+        {
+          "captura": "05-reporte",
+          "resalte": "periodo"
+        },
+        {
+          "captura": "05-reporte",
+          "resalte": "pdf",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "06-pdf",
+          "resalte": "titulo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "07-filas",
+          "resalte": "filas",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Abre Reporte en Excel o PDF y elige el mes o el año.",
+        "Toca Bajar en PDF.",
+        "Sale con el logo y con el filtro del área que elegiste.",
+        "Cada persona con sus cifras, y el total del área."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ves a tiempo lo que se repite",
+        "Las cifras salen de Portería y RR. HH."
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ves a tiempo lo que se repite en un área o en una persona,",
+        "y las cifras salen de lo que marca Portería y registra Recursos Humanos, sin contar a mano."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Elige el periodo",
+        "Compara áreas y personas",
+        "Baja el reporte en PDF"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: elige el año y el mes.",
+        "Dos: compara las áreas y toca una para ver a su gente.",
+        "Tres: baja el reporte en PDF o en Excel."
+      ]
+    }
+  ]
+}

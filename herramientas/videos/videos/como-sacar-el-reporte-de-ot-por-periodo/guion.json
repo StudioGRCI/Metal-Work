@@ -1,0 +1,174 @@
+{
+  "id": "como-sacar-el-reporte-de-ot-por-periodo",
+  "tarea": "Cómo sacar el reporte de OT por periodo",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, órdenes de trabajo, OT, reporte, periodo, año, mes, semana, día, Excel, PDF, En taller, prioridad, Solo atrasadas.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "El reporte de OT del periodo, **con un clic**",
+      "frases": [
+        "Saca el reporte de las órdenes de trabajo del periodo, con un clic."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Se copiaba la lista a un Excel",
+        "Cada reporte salía distinto"
+      ],
+      "ahora": {
+        "captura": "06-pdf",
+        "resalte": "titulo",
+        "puntos": [
+          "Sale con el logo y el periodo",
+          "Con los mismos filtros de la lista"
+        ]
+      },
+      "frases": [
+        "Antes, el reporte de órdenes se copiaba a mano a un Excel, y cada vez salía distinto.",
+        "Ahora sale con el logo, el periodo que eliges y los mismos filtros de la lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Órdenes de trabajo»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "02-filtros",
+          "resalte": [
+            "buscar",
+            "estado",
+            "prioridad",
+            "atrasadas"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Órdenes de trabajo.",
+        "Arriba están los filtros: buscar, estado, prioridad y solo atrasadas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Filtra lo que quieres reportar",
+      "tomas": [
+        {
+          "captura": "03-en-taller",
+          "resalte": "estado"
+        },
+        {
+          "captura": "03-en-taller",
+          "resalte": "lista",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Por ejemplo, elige En taller, abiertas.",
+        "La lista muestra solo esas órdenes, y el reporte saldrá igual."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el periodo",
+      "tomas": [
+        {
+          "captura": "04-reporte",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "04-reporte",
+          "resalte": [
+            "periodo",
+            "elegido"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Abre Reporte en Excel o PDF.",
+        "Elige año, mes, semana o día, y un día de ese periodo. Debajo ves cuál quedó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Baja en Excel o en PDF",
+      "tomas": [
+        {
+          "captura": "05-bajar",
+          "resalte": [
+            "excel",
+            "pdf"
+          ]
+        }
+      ],
+      "frases": [
+        "Toca Bajar en Excel para trabajarlo, o Bajar en PDF para enviarlo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sale con el logo, el periodo y el filtro",
+      "tomas": [
+        {
+          "captura": "06-pdf",
+          "resalte": [
+            "nombre",
+            "titulo"
+          ]
+        },
+        {
+          "captura": "07-filas",
+          "resalte": "tabla",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El reporte dice el periodo y el filtro que usaste.",
+        "Trae cada orden con su cliente, su estado, su entrega, su avance y la venta, y abajo los totales."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cuadra con la lista",
+        "Siempre el mismo formato"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el reporte cuadra con lo que ves en pantalla, y siempre sale con el mismo formato.",
+        "La planta lo baja sin montos: la venta solo sale para quien la puede ver.",
+        "El sistema arma el reporte; tú decides qué periodo revisar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Filtra la lista",
+        "Elige el periodo",
+        "Baja en Excel o PDF"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: filtra las órdenes que quieres ver.",
+        "Dos: abre el reporte y elige el periodo.",
+        "Tres: bájalo en Excel o en PDF."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+{
+  "id": "como-sacar-el-reporte-produce",
+  "tarea": "Cómo sacar el reporte PRODUCE",
+  "puesto": "Tramitador",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Trámites, Documentación de unidades, Faltan documentos, Sin factura de Metal Work, Reporte PRODUCE, Reporte trimestral PRODUCE, Octubre a diciembre, Fabricación, Vehículos modificados, montaje, Descargar en Excel, Descargar en PDF, VIN.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "El reporte de PRODUCE, **listo en un clic**",
+      "frases": [
+        "Saca el reporte trimestral de PRODUCE en un clic, con las dos tablas del formato."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El reporte se armaba a mano cada trimestre",
+        "Había que buscar las unidades una por una"
+      ],
+      "ahora": {
+        "captura": "04-tablas",
+        "resalte": "fabricacion",
+        "puntos": [
+          "Sale solo de las hojas",
+          "Con las dos tablas del formato"
+        ]
+      },
+      "frases": [
+        "Antes, el reporte se armaba a mano cada trimestre, buscando las unidades una por una.",
+        "Ahora sale solo de las hojas de documentación, con las dos tablas del formato."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa qué le falta a cada unidad",
+      "tomas": [
+        {
+          "captura": "01-lista",
+          "resalte": "vistas"
+        },
+        {
+          "captura": "01-lista",
+          "resalte": "tabla",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Documentación de unidades, las pestañas separan por actividad y por lo que falta.",
+        "Cada unidad dice qué documentos le faltan."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el reporte PRODUCE",
+      "tomas": [
+        {
+          "captura": "02-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "03-produce",
+          "resalte": "trimestre",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-produce",
+          "resalte": "elegidas",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Toca Reporte PRODUCE.",
+        "Elige el año y el trimestre.",
+        "Todas las unidades del trimestre ya vienen marcadas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa las dos tablas",
+      "tomas": [
+        {
+          "captura": "04-tablas",
+          "resalte": "fabricacion"
+        },
+        {
+          "captura": "04-tablas",
+          "resalte": "modificados",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La tabla uno, Fabricación: lo que Metal Work fabricó, con su VIN.",
+        "La tabla dos, los vehículos modificados y los montajes. Si a una hoja le falta algo, te lo dice. Quita la marca de la que no corresponda."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Descárgalo en PDF o Excel",
+      "tomas": [
+        {
+          "captura": "05-bajar",
+          "resalte": "pdf"
+        },
+        {
+          "captura": "06-pdf",
+          "resalte": "titulo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "07-filas",
+          "resalte": "filas",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Toca Descargar en PDF, o en Excel.",
+        "Sale con el logo, el trimestre y el formato de PRODUCE.",
+        "Cada unidad con sus datos, lista para presentar."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ninguna unidad se queda fuera",
+        "Los datos vienen de una sola hoja"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ninguna unidad del trimestre se queda fuera,",
+        "y los datos salen de la misma hoja que usas para la placa y la tarjeta."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Completa las hojas",
+        "Elige el trimestre",
+        "Descarga en PDF o Excel"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: completa la hoja de cada unidad.",
+        "Dos: abre Reporte PRODUCE y elige el trimestre.",
+        "Tres: revisa las dos tablas y descárgalo en PDF o en Excel."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,171 @@
+{
+  "id": "como-pagar-el-recibo-por-honorarios-del-personal",
+  "tarea": "Cómo pagar el recibo por honorarios del personal",
+  "puesto": "Tesorería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tesorería, Recibos por honorarios, Personal de la casa, Por pagar, Pagados, neto, retención del 8 %, Registrar pago, número de operación, caja diaria, voucher, Gerencia, RR. HH.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga el neto exacto, **ya aprobado por Gerencia**",
+      "frases": [
+        "Paga el recibo por honorarios con el neto exacto, ya aprobado por Gerencia."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La retención se calculaba a mano",
+        "El pago no llegaba a la caja"
+      ],
+      "ahora": {
+        "captura": "04-pagado",
+        "resalte": "recibo",
+        "puntos": [
+          "El neto ya viene calculado",
+          "El egreso sale solo en la caja"
+        ]
+      },
+      "frases": [
+        "Antes, la retención se calculaba a mano y el pago no siempre llegaba a la caja.",
+        "Ahora el neto ya viene calculado, y el egreso sale solo en la caja diaria."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Recibos por honorarios › Personal de la casa",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "pestana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú de Tesorería, entra a Recibos por honorarios.",
+        "Toca Personal de la casa: aquí están los recibos que Gerencia ya aprobó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa el neto y toca «Registrar pago»",
+      "tomas": [
+        {
+          "captura": "02-recibo",
+          "resalte": "recibo"
+        },
+        {
+          "captura": "02-recibo",
+          "resalte": "neto",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-recibo",
+          "resalte": "pagar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cada recibo trae la persona, su periodo y su cuenta para el pago.",
+        "A la derecha, el neto: el bruto menos la retención del ocho por ciento.",
+        "Toca Registrar pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Día, operación, cuenta y voucher",
+      "tomas": [
+        {
+          "captura": "03-pago",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "fecha",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "caja",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "voucher",
+          "desdeFrase": 3
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "registrar",
+          "desdeFrase": 4
+        }
+      ],
+      "frases": [
+        "La ventana te dice cuánto se paga.",
+        "Pon el día del pago y el número de operación del banco.",
+        "Elige la cuenta de la que salió: el egreso sale solo en la caja diaria.",
+        "Sube el voucher.",
+        "Toca Registrar el pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en «Pagados», con su voucher",
+      "tomas": [
+        {
+          "captura": "04-pagado",
+          "resalte": "pestana"
+        },
+        {
+          "captura": "04-pagado",
+          "resalte": "recibo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El recibo pasa a Pagados.",
+        "Con el día, la operación, la cuenta y el voucher. Recursos Humanos recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Solo pagas lo que Gerencia aprobó",
+        "La caja cuadra sola"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque solo pagas lo que Gerencia aprobó,",
+        "y la caja diaria cuadra sin anotar el egreso dos veces.",
+        "Un pago mal registrado no se borra: se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre «Personal de la casa»",
+        "Registra el pago con su voucher",
+        "Queda en «Pagados»"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Personal de la casa en Recibos por honorarios.",
+        "Dos: registra el pago del neto con su voucher.",
+        "Tres: queda en Pagados, y la caja lo anota sola."
+      ]
+    }
+  ]
+}

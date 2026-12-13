@@ -1,0 +1,196 @@
+{
+  "id": "como-llevar-el-control-documental-de-una-os",
+  "tarea": "Cómo llevar el control documental de una OS",
+  "puesto": "Logística",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Logística, Órdenes de servicio, OS, control documental, conformidad del ingeniero supervisor, acta, factura, guía de remisión, informe, voucher de la detracción, Marcar que no aplica, Adjuntar documento, Gerencia, Tesorería.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Mira de un vistazo **qué documento le falta a cada OS**",
+      "frases": [
+        "Mira de un vistazo qué documento le falta a cada orden de servicio."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los papeles de la OS se buscaban uno por uno",
+        "Nadie sabía qué faltaba para pagar"
+      ],
+      "ahora": {
+        "captura": "03-control",
+        "resalte": "conformidad",
+        "puntos": [
+          "Cada documento, con «Está» o «Falta»",
+          "Con la cuenta del proveedor a la vista"
+        ]
+      },
+      "frases": [
+        "Antes, los papeles de la orden de servicio se buscaban uno por uno, y nadie sabía qué faltaba para pagar.",
+        "Ahora cada orden dice qué documento está y cuál falta, con la cuenta del proveedor a la vista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Logística › Órdenes de servicio",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Órdenes de servicio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira la cuenta y el resumen de documentos",
+      "tomas": [
+        {
+          "captura": "02-fila",
+          "resalte": "numero"
+        },
+        {
+          "captura": "02-fila",
+          "resalte": "cuenta",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-fila",
+          "resalte": "resumen",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Busca la orden de servicio.",
+        "Debajo del proveedor está su cuenta para el pago.",
+        "Y aquí, cuántos documentos tiene y cuántos faltan."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el control: lo que está y lo que falta",
+      "tomas": [
+        {
+          "captura": "03-control",
+          "resalte": "aprobada"
+        },
+        {
+          "captura": "03-control",
+          "resalte": "conformidad",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-control",
+          "resalte": "detraccion",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Ábrelo: la orden aprobada ya está.",
+        "Falta el acta de conformidad del ingeniero supervisor, la factura, la guía y el informe.",
+        "El voucher de la detracción lo sube Tesorería cuando la paga."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si un documento no aplica, márcalo",
+      "tomas": [
+        {
+          "captura": "04-no-aplica",
+          "resalte": "guia"
+        },
+        {
+          "captura": "04-no-aplica",
+          "resalte": "resumen",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Este servicio no lleva guía: toca Marcar que no aplica.",
+        "Ya no se cuenta como faltante, y puedes volver a pedirla si te equivocas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube el acta con «Adjuntar documento»",
+      "tomas": [
+        {
+          "captura": "05-adjuntar",
+          "resalte": "tipo"
+        },
+        {
+          "captura": "05-adjuntar",
+          "resalte": "archivo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-adjuntar",
+          "resalte": "boton",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Toca Adjuntar documento y elige Conformidad del supervisor.",
+        "Sube el acta firmada.",
+        "Toca Adjuntar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La conformidad ya está",
+      "tomas": [
+        {
+          "captura": "06-conformidad",
+          "resalte": "conformidad"
+        },
+        {
+          "captura": "06-conformidad",
+          "resalte": "resumen",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La conformidad pasa a Está.",
+        "Y el resumen baja lo que falta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Se paga con todo en regla",
+        "Sin cuenta, Gerencia no aprueba"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el servicio se paga con todos sus papeles en regla.",
+        "Y si el proveedor no tiene cuenta para el pago, Gerencia no puede aprobar la orden: el sistema lo avisa antes."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre el control de la OS",
+        "Marca lo que no aplica",
+        "Adjunta lo que falta"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el control documental de la orden.",
+        "Dos: marca lo que no aplica.",
+        "Tres: adjunta lo que falta, como el acta de conformidad."
+      ]
+    }
+  ]
+}

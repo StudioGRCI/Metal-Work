@@ -1,0 +1,202 @@
+{
+  "id": "como-evaluar-a-una-persona-de-tu-area",
+  "tarea": "Cómo evaluar a una persona de tu área",
+  "puesto": "Supervisor de área",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Personal de su área, Evaluación de desempeño, Nueva evaluación, Persona del personal, Evaluado, Puesto, Fecha de ingreso, Evaluador, Área / servicio, Muy alto, Puntaje total, Guardar evaluación, Enviar a RR. HH., Recursos Humanos.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Evalúa a tu gente **desde el teléfono, en minutos**",
+      "frases": [
+        "Evalúa a la gente de tu área en minutos, y llega sola a Recursos Humanos."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La hoja se llenaba a mano",
+        "Se perdía antes de llegar a RR. HH."
+      ],
+      "ahora": {
+        "captura": "05-total",
+        "resalte": "total",
+        "puntos": [
+          "El puntaje se suma solo",
+          "Llega a RR. HH. con un toque"
+        ]
+      },
+      "frases": [
+        "Antes, la hoja de evaluación se llenaba a mano y a veces se perdía antes de llegar a Recursos Humanos.",
+        "Ahora el puntaje se suma solo, y la envías con un toque."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Evaluación de desempeño",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "nueva",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Personal de su área, entra a Evaluación de desempeño.",
+        "Toca Nueva evaluación."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige a la persona",
+      "tomas": [
+        {
+          "captura": "02-persona",
+          "resalte": "persona"
+        },
+        {
+          "captura": "02-persona",
+          "resalte": "nombre",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-persona",
+          "resalte": "ingreso",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Elige a la persona de la lista. Primero sale la gente de tu área.",
+        "Se llenan solos su nombre y su puesto.",
+        "Y también su fecha de ingreso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe quién evalúa",
+      "tomas": [
+        {
+          "captura": "03-evaluador",
+          "resalte": "evaluador"
+        },
+        {
+          "captura": "03-evaluador",
+          "resalte": "cargo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Escribe tu nombre como va bajo tu firma.",
+        "Y tu cargo. El área ya viene llena."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Marca los veinte criterios, de 1 a 5",
+      "tomas": [
+        {
+          "captura": "04-criterios",
+          "resalte": "criterio"
+        },
+        {
+          "captura": "04-criterios",
+          "resalte": "nivel",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-criterios",
+          "resalte": "total",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Para cada criterio, toca un número del uno al cinco.",
+        "Debajo te dice qué significa: cinco es muy alto.",
+        "Abajo, el puntaje se va sumando y te dice cuántos faltan."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa el puntaje y guarda",
+      "tomas": [
+        {
+          "captura": "05-total",
+          "resalte": "total"
+        },
+        {
+          "captura": "05-total",
+          "resalte": "guardar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Con los veinte marcados, ves el puntaje total sobre cien.",
+        "Toca Guardar evaluación."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Envíala a RR. HH.",
+      "tomas": [
+        {
+          "captura": "06-guardada",
+          "resalte": "enviar"
+        },
+        {
+          "captura": "07-enviar",
+          "resalte": "enviar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "08-enviada",
+          "resalte": "estado",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Revísala y toca Enviar a Recursos Humanos.",
+        "Confirma con Enviar. Ya no se corrige, salvo que te la devuelvan.",
+        "Queda enviada, por recibir, con la hora de cada paso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Nadie suma a mano",
+        "Llega a su ficha"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque nadie suma a mano,",
+        "y la evaluación llega a la ficha de la persona, donde Recursos Humanos la encuentra."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Elige a la persona",
+        "Marca los veinte criterios",
+        "Guárdala y envíala"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: elige a la persona, y sus datos se llenan solos.",
+        "Dos: marca los veinte criterios del uno al cinco.",
+        "Tres: guárdala y envíala a Recursos Humanos."
+      ]
+    }
+  ]
+}

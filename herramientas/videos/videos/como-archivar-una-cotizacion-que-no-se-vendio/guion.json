@@ -1,0 +1,172 @@
+{
+  "id": "como-archivar-una-cotizacion-que-no-se-vendio",
+  "tarea": "Cómo archivar una cotización que no se vendió",
+  "puesto": "Ventas",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Ventas, cotización, Archivar, Archivadas, Vigentes, Gerencia, Administración, OT, motivo, Las que subiste.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Saca de tu lista **la cotización que no se vendió**",
+      "frases": [
+        "Saca de tu lista la cotización que no se vendió, sin perderla."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Se quedaba en pendientes para siempre",
+        "Nadie sabía por qué no se vendió"
+      ],
+      "ahora": {
+        "captura": "04-archivada",
+        "resalte": "nota",
+        "puntos": [
+          "Sale de lo pendiente",
+          "Queda quién, cuándo y por qué"
+        ]
+      },
+      "frases": [
+        "Antes, la cotización que no se vendía se quedaba en pendientes para siempre, y nadie sabía por qué.",
+        "Ahora la archivas: sale de lo pendiente y queda quién la archivó, cuándo y por qué."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Cotización › «Las que subiste»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "mias",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Cotización.",
+        "Toca Las que subiste: solo archivas las cotizaciones que tú registraste."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca la cotización y toca «Archivar»",
+      "tomas": [
+        {
+          "captura": "02-tarjeta",
+          "resalte": "numero"
+        },
+        {
+          "captura": "02-tarjeta",
+          "resalte": "archivar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Busca la cotización que el cliente ya no va a comprar.",
+        "Toca Archivar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe por qué no se vendió",
+      "tomas": [
+        {
+          "captura": "03-motivo",
+          "resalte": "aviso"
+        },
+        {
+          "captura": "03-motivo",
+          "resalte": "motivo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-motivo",
+          "resalte": "confirmar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "El sistema te recuerda que no se borra: se guarda con su número y su archivo.",
+        "Escribe el motivo, por ejemplo, que el cliente compró en otro taller.",
+        "Toca Archivar la cotización."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en «Archivadas», con su motivo",
+      "tomas": [
+        {
+          "captura": "04-archivada",
+          "resalte": "pestana"
+        },
+        {
+          "captura": "04-archivada",
+          "resalte": "nota",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La cotización pasa a Archivadas.",
+        "La tarjeta dice quién la archivó, el día y el motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ya no sale en «Vigentes»",
+      "tomas": [
+        {
+          "captura": "05-vigentes",
+          "resalte": "vigentes"
+        },
+        {
+          "captura": "05-vigentes",
+          "resalte": "archivadas",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Vigentes ya no aparece, y tu lista queda con lo que sí se está trabajando.",
+        "Si el cliente vuelve, Gerencia o Administración la devuelven a la lista, tal como estaba."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Tu lista muestra solo lo vivo",
+        "Nada se borra: queda el motivo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque tu lista muestra solo las ventas que siguen vivas,",
+        "y el motivo queda guardado para entender por qué se pierde una venta.",
+        "Una cotización con OT o con factura no se archiva: el sistema te lo dice."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Toca «Archivar» en la tarjeta",
+        "Escribe el motivo",
+        "Queda en «Archivadas»"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: en la tarjeta de la cotización, toca Archivar.",
+        "Dos: escribe por qué no se vendió.",
+        "Tres: la encuentras en Archivadas, con su motivo."
+      ]
+    }
+  ]
+}

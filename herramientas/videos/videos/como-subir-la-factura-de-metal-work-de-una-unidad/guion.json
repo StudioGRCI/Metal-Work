@@ -1,0 +1,171 @@
+{
+  "id": "como-subir-la-factura-de-metal-work-de-una-unidad",
+  "tarea": "Cómo subir la factura de Metal Work de una unidad",
+  "puesto": "Contabilidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Contabilidad, Documentación de unidades, Sin factura de Metal Work, Subir documento, Factura de Metal Work, Tarjeta de propiedad, SUNARP, Guardar en la unidad, Tramitador.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Sabe qué unidad **espera su factura**",
+      "frases": [
+        "Ve qué unidades esperan su factura, y súbela en la misma ficha que usa el Tramitador."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La factura se mandaba por correo",
+        "Nadie sabía cuál faltaba"
+      ],
+      "ahora": {
+        "captura": "07-completa",
+        "resalte": "lista",
+        "puntos": [
+          "Cada documento en su unidad",
+          "La lista dice cuál falta"
+        ]
+      },
+      "frases": [
+        "Antes, la factura de cada unidad se mandaba por correo y nadie sabía cuál faltaba.",
+        "Ahora cada documento queda en su unidad, y la lista te dice cuál falta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Sin factura de Metal Work»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "02-sin-factura",
+          "resalte": "sinFactura",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-sin-factura",
+          "resalte": "fila",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Entra a Documentación de unidades.",
+        "Toca la pestaña Sin factura de Metal Work.",
+        "Ahí están las unidades que esperan su factura. Toca la unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira lo que falta y sube el documento",
+      "tomas": [
+        {
+          "captura": "03-falta",
+          "resalte": "falta"
+        },
+        {
+          "captura": "03-falta",
+          "resalte": "subir",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Documentos, la ficha te dice cuántos faltan de los que pide la actividad.",
+        "Toca Subir documento."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige «Factura de Metal Work» y guarda",
+      "tomas": [
+        {
+          "captura": "04-factura",
+          "resalte": "clase"
+        },
+        {
+          "captura": "04-factura",
+          "resalte": "archivo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-factura-subida",
+          "resalte": "factura",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Marca Factura de Metal Work: solo Contabilidad la sube.",
+        "Elige el PDF y toca Guardar en la unidad.",
+        "La factura queda en la ficha, con quién la subió y cuándo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La tarjeta de propiedad, cuando llegue",
+      "tomas": [
+        {
+          "captura": "06-tarjeta",
+          "resalte": "clase"
+        },
+        {
+          "captura": "07-completa",
+          "resalte": "estan",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cuando SUNARP entregue la tarjeta de propiedad, súbela igual.",
+        "Con los dos, la ficha dice que están todos los que pide."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sale de la lista de pendientes",
+      "tomas": [
+        {
+          "captura": "08-sin-pendientes",
+          "resalte": "lista"
+        }
+      ],
+      "frases": [
+        "Y la unidad ya no aparece en Sin factura de Metal Work."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ninguna unidad se queda sin factura",
+        "Todo en una sola ficha"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ninguna unidad se queda sin su factura,",
+        "y el Tramitador encuentra todo en la misma ficha para el trámite."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre «Sin factura de Metal Work»",
+        "Sube la factura en la unidad",
+        "Sale de la lista"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre la pestaña Sin factura de Metal Work.",
+        "Dos: en la unidad, sube la factura, y la tarjeta cuando llegue.",
+        "Tres: la unidad sale de la lista de pendientes."
+      ]
+    }
+  ]
+}

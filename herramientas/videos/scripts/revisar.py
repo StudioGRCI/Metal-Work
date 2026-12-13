@@ -464,8 +464,21 @@ def revisar(carpeta: Path, formato: str) -> bool:
     sin_guiones = [re.sub(r'[/-]+', '', '\n'.join(t)) for t in textos]
     sin_espacios = [re.sub(r'\s+', '', '\n'.join(t)) for t in textos]
 
+    # Los números de documento con su año que las capturas muestran (9702-2026), sin el guion. A medio
+    # fundido se ven dos «9702-2026» encimados y el OCR lee «0197022026»: diez cifras, como un teléfono.
+    documentos = {m.group(1) + m.group(2) for t in textos for m in re.finditer(r'(?<!\d)(\d{4})[-/](20\d\d)(?!\d)', '\n'.join(t))}
+    # Las fechas que las capturas muestran (12/12/2026). El OCR lee a veces cada barra como un «1» o un
+    # «7» y sale «1211212026»: diez cifras, como un teléfono. Solo esa fecha, con sus barras mal leídas.
+    fechas = {(m.group(1), m.group(2), m.group(3)) for t in textos for m in re.finditer(r'(?<!\d)(\d{2})/(\d{2})/(20\d\d)(?!\d)', '\n'.join(t))}
+
     def es_texto_pegado(hallado) -> bool:
         clase, valor = hallado
+        if clase == 'teléfono':
+            # Solo si es uno de esos documentos con, a lo más, dos cifras sueltas pegadas.
+            digitos = re.sub(r'\D', '', valor)
+            if any(re.fullmatch(rf'{d}[17]?{m}[17]?{a}', digitos) for d, m, a in fechas):
+                return True
+            return any(d in digitos and len(digitos) - len(d) <= 2 for d in documentos)
         if clase == 'DNI':
             return bool(re.fullmatch(r'\d{8}', valor)) and any(re.search(rf'(?<!\d){valor}(?!\d)', pegado) for pegado in sin_guiones)
         if clase == 'monto' and not moneda_del_monto(valor):

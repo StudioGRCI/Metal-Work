@@ -1,0 +1,178 @@
+{
+  "id": "como-dar-de-alta-un-insumo-de-oficina",
+  "tarea": "Cómo dar de alta un insumo de oficina",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, Insumos de oficina, Nuevo insumo, Registrar insumo, Sumar del catálogo, Almacén, RQ, OC, engrapadora, código ADM.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Tu insumo nuevo, **con su código en segundos**",
+      "frases": [
+        "Da de alta un insumo de oficina y el sistema le pone su código solo."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los útiles se mezclaban con lo del taller",
+        "El código se armaba a mano en la hoja"
+      ],
+      "ahora": {
+        "captura": "04-codigo",
+        "resalte": "fila",
+        "puntos": [
+          "Tu base va aparte de la de planta",
+          "El código sale solo"
+        ]
+      },
+      "frases": [
+        "Antes, los útiles de oficina se mezclaban con los materiales del taller, y el código se armaba a mano.",
+        "Ahora tienes tu propia base, y el código sale solo, como en la hoja de Administración."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Compras de oficina › Insumos de oficina",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "tipos",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Insumos de oficina.",
+        "Aquí está todo lo que pide tu área, separado por tipo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca primero, para no repetirlo",
+      "tomas": [
+        {
+          "captura": "02-buscar",
+          "resalte": "buscador"
+        },
+        {
+          "captura": "02-buscar",
+          "resalte": "vacio",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-buscar",
+          "resalte": "nuevo",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Antes de crear, busca el insumo por su nombre.",
+        "Si no aparece, no está en tu base.",
+        "Entonces toca Nuevo insumo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Nombre, tipo, categoría y unidad",
+      "tomas": [
+        {
+          "captura": "03-formulario",
+          "resalte": "nombre"
+        },
+        {
+          "captura": "03-formulario",
+          "resalte": "tipo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-formulario",
+          "resalte": "unidad",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "03-formulario",
+          "resalte": "registrar",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Escribe el nombre del insumo.",
+        "Elige el tipo y la categoría: con ellos se arma el código.",
+        "Elige la unidad.",
+        "Toca Registrar insumo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en tu base, con su código",
+      "tomas": [
+        {
+          "captura": "04-codigo",
+          "resalte": "aviso"
+        },
+        {
+          "captura": "04-codigo",
+          "resalte": "codigo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El sistema te avisa que el insumo quedó en tu base.",
+        "Y le pone su código: tipo, categoría y número, sin que lo escribas tú."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si Almacén ya lo tiene, súmalo del catálogo",
+      "tomas": [
+        {
+          "captura": "05-catalogo",
+          "resalte": "ventana"
+        }
+      ],
+      "frases": [
+        "Si el insumo ya está en el catálogo de Almacén, no lo crees de nuevo: súmalo con su código desde Sumar del catálogo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Tu RQ y tu OC eligen de tu base",
+        "Un solo código para cada insumo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque tu requerimiento y tu orden de compra eligen de esta base,",
+        "y cada insumo tiene un solo código, sin repetirse.",
+        "La planta no ve tus útiles, y tú no ves sus planchas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Busca antes de crear",
+        "Llena nombre, tipo, categoría y unidad",
+        "El código sale solo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: busca el insumo antes de crearlo.",
+        "Dos: llena el nombre, el tipo, la categoría y la unidad.",
+        "Tres: el sistema le pone su código."
+      ]
+    }
+  ]
+}
