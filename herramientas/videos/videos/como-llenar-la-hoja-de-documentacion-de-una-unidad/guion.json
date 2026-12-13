@@ -13,7 +13,7 @@
       "tipo": "gancho",
       "titular": "Los datos de cada unidad, **una sola vez y sin errores**",
       "frases": [
-        "Llena los datos de cada unidad una sola vez, y el sistema te avisa si el VIN está mal."
+        "Llena los datos de cada unidad una vez, y el sistema revisa el VIN."
       ]
     },
     {
