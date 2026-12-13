@@ -400,6 +400,19 @@ def revisar(carpeta: Path, formato: str) -> bool:
     oidas = oir(audio16, guion.get('pista_whisper', ''))
     frases = [t for e in guion['escenas'] for t in (texto_del_formato(x, formato) for x in e.get('frases', [])) if t]
     escritas = [p for t in frases for p in palabras_de(t)]
+    # Whisper escribe junto lo que se dice junto: «Metal Work» sale «Metalwork» y «De Logística»,
+    # «DeLogística». Si lo oído es exactamente dos palabras seguidas del guion pegadas, se separa.
+    juntas = {}
+    for a, b in zip(escritas, escritas[1:]):
+        juntas.setdefault(comparable(a) + comparable(b), (a, b))
+    separadas = []
+    for p in oidas:
+        par = juntas.get(comparable(p['t']))
+        if par and comparable(p['t']) not in {comparable(x) for x in escritas}:
+            separadas += [{**p, 't': par[0]}, {**p, 't': par[1]}]
+        else:
+            separadas.append(p)
+    oidas = separadas
     g = [comparable(p) for p in escritas]
     o = [comparable(p['t']) for p in oidas]
     cruce = difflib.SequenceMatcher(None, g, o, autojunk=False)
