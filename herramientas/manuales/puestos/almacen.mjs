@@ -38,6 +38,10 @@ const puesto = {
     '**Materiales por revisar**, en el Kardex: el material que Logística dio de alta porque no estaba en el catálogo. Lo confirmas, lo corriges o lo unes al que ya estaba.',
     '**Stock en almacén** se filtra por familia (la del catálogo, como CONSUMIBLES E INSUMOS) y, dentro de ella, por subfamilia (PERNERIA, PINTURA, NEUMATICO…). «Sin subfamilia» es lo que todavía falta clasificar.',
     'El precio de un ingreso se escribe **con IGV o sin IGV**, como lo da el proveedor, con hasta diez decimales.',
+    '**Inventario por familia**: las familias en tarjetas, por almacén. Ajustas cada material con − y + o escribes la cantidad; al guardar dices qué pasó (Llegó material, Se consumió, Conteo o Corrección) y todo entra junto al kardex, con el saldo de antes, quién y cuándo. «Clasificar» pone la subfamilia de cada material y «Cambios» lista lo ajustado entre dos fechas.',
+    'Cada material del inventario lleva su **foto**: «Tomar foto» con la cámara del teléfono o «De la galería». La cambias o la quitas, y nunca se borra. El filtro «Sin foto» te dice cuáles faltan.',
+    'Una familia se **comparte sola en PDF o Excel**, sin precios y tal como la ves filtrada: en el teléfono, «Compartir» la manda por WhatsApp o correo.',
+    '**Préstamo entre códigos**: si a un código no le alcanza lo suyo, la salida ofrece «Prestar de otro código», con su motivo. La salida y su costo van al código que lo usa; Requerimientos registra el RQ que lo repone. Si la salida volvió entera, anulas el préstamo con su motivo.',
   ],
   tareas: [
     {

@@ -46,6 +46,8 @@ const puesto = {
     'El colaborador de Diseño pide **solo los insumos y su cantidad** desde la OT. Al validarlo, tú pones el área que lo necesita, la justificación y, si quieres, la fecha.',
     'El colaborador ya no corrige ni anula sus RQ: si algo salió mal, te lo pide a ti.',
     'Si un RQ se frena esperando el visto, Almacén y Logística no reciben avisos de él hasta que lo autorices.',
+    '**Préstamos entre códigos**: cuando Almacén presta material de un código a otro, te llega el aviso y sale en «Te toca». Registras el **RQ de reposición** del dueño, con el mismo material y la misma cantidad, o enlazas uno ya registrado. Cuando ese RQ queda listo en almacén, el préstamo queda repuesto.',
+    'En **Stock en almacén** el dueño de lo prestado ve «Le deben N: prestado a …».',
   ],
   tareas: [
     {

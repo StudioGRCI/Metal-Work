@@ -2,6 +2,8 @@
 // (PR 326), la OC de su oficina (PR 348, 352, 354, 358) y el aviso del código que pasa la entrega (PR 353).
 const puesto = {
   archivo: 'Manual-de-Administracion',
+  // En el banco no hay activos: estos tres salen en la ficha de cada uno (activos/formularios.tsx).
+  botonesSinVer: ['Cargar SOAT o seguro', 'Vender o traspasar', 'Adjuntar documento notarial'],
   cuenta: 'administracion',
   titulo: 'Administración',
   subtitulo: 'La OT de cada unidad, las garantías, los gastos y lo que compra la oficina',
@@ -45,6 +47,13 @@ const puesto = {
     '**Subcontratos**: los de mano de obra los lleva RR. HH.; tú registras los de otros terceros y consultas los de RR. HH. en su pestaña.',
     'En **Subcontratos**, el buscador encuentra al contratista por nombre, apellido, RUC o número, y su **ficha** junta su foto, sus trabajos y sus recibos con el archivo y el voucher. El reporte de sus trabajos sale por año, mes, semana o día.',
     'Cuando el término de un código pasa la entrega al cliente, te llega un aviso con su OT. La entrega no se mueve sola.',
+    'Tu menú separa **Compras de oficina** (RQ y atención de oficina, OC de oficina, Mis órdenes de compra, Insumos de oficina y Proveedores de Administración) de **Compras de planta** (RQ y OC de planta, y stock).',
+    '**Órdenes de compra**: buscas por número, proveedor, RUC o código interno, con fechas y contado o crédito, y bajas el reporte del periodo en Excel, PDF o Word. Cada insumo se compara con la última compra al mismo proveedor y a otro, y el visor junta la OC, la factura y la guía.',
+    '**Insumos de oficina**: tu propia base, con códigos ADM-…. Solo tú das de alta, sacas o sumas un insumo; la planta no la ve.',
+    '**Cotización**: archivas la que el cliente no compró, con su motivo; sale de lo pendiente y se conserva tal cual. Tú y Gerencia la pueden desarchivar. Cada tarjeta dice cuántas unidades están en producción y cuánto falta cobrar, y el reporte sale por año, mes, semana o día en Excel y PDF.',
+    'Al cargar el código y la OT de una cotización aprobada, el **código interno sale armado** desde el último de esa carrocería, con el correlativo que sigue; lo puedes corregir antes de guardar, y si otra unidad ya lo tomó te lo dice.',
+    'En la **OT** subes la **OC del cliente**, descargas la OT en PDF, Word o Excel con el logo y bajas el reporte de OT por periodo. La pestaña **Documentos** junta la OT, la OC del cliente, la cotización, la ficha técnica y el cronograma.',
+    'En **Subcontratos**, «Estado de cuenta» baja en Excel lo que se debe a cada contratista a una fecha de corte, con el modelo de la empresa.',
   ],
   tareas: [
     {
