@@ -72,7 +72,10 @@ DATOS = [
 ]
 MONTOS_INVENTADOS_MAXIMO = 4
 CORREO_DE_PRUEBA = re.compile(r'@metalwork\.test$', re.I)
-NUMEROS = {'uno': '1', 'dos': '2', 'tres': '3', 'cuatro': '4', 'cinco': '5', 'seis': '6', 'siete': '7', 'ocho': '8', 'nueve': '9', 'diez': '10'}
+NUMEROS = {'uno': '1', 'dos': '2', 'tres': '3', 'cuatro': '4', 'cinco': '5', 'seis': '6', 'siete': '7', 'ocho': '8', 'nueve': '9', 'diez': '10',
+           # Whisper escribe en cifras los números que se dicen («a los treinta, quince y siete días» → «30, 15»)
+           'once': '11', 'doce': '12', 'trece': '13', 'catorce': '14', 'quince': '15', 'veinte': '20',
+           'treinta': '30', 'cuarenta': '40', 'cincuenta': '50', 'sesenta': '60', 'noventa': '90', 'cien': '100'}
 
 
 def correr(*args: str, binario: bool = False):
