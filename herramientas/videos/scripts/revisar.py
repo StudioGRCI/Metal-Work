@@ -575,6 +575,20 @@ def revisar(carpeta: Path, formato: str) -> bool:
             dudosos.append((numero, por_que))
             archivo.rename(trabajo / f'dudoso-{numero / fps:07.2f}s.png')
     filtro.unlink()
+    # Un monto inventado con una cifra cambiada que sale en UN solo cuadro es el borde del resalte
+    # cruzando la cifra mientras se mueve de un lugar a otro: sale igual en las tres lecturas porque
+    # es el mismo cuadro, pero un monto pintado de verdad se queda en pantalla varios cuadros. Y las
+    # capturas, de donde sale todo lo que el video muestra, ya se leyeron limpias a su tamaño completo.
+    veces = {}
+    for _, hallados in en_cuadros:
+        for h in hallados:
+            veces[mismo_dato(h)] = veces.get(mismo_dato(h), 0) + 1
+    def de_paso(h):
+        return h[0] == 'monto' and es_inventado_mal_leido(h[1], inventados) and veces[mismo_dato(h)] == 1
+    for numero, hallados in [c for c in en_cuadros if all(de_paso(h) for h in c[1])]:
+        en_cuadros.remove((numero, hallados))
+        dudosos.append((numero, [(h, 'monto inventado con una cifra cambiada en un solo cuadro: el borde del resalte de paso') for h in hallados]))
+        (trabajo / f'DATO-{numero / fps:07.2f}s.png').rename(trabajo / f'dudoso-{numero / fps:07.2f}s.png')
     inf.paso(
         not en_cuadros,
         f'los {total} cuadros del video comparados uno por uno; leídos con OCR los {len(elegidos)} en que la imagen cambia: {sin_datos}'
