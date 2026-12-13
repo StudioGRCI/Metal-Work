@@ -229,6 +229,12 @@ def es_inventado_mal_leido(escrito: str, inventados: tuple[tuple[str, float], ..
     return False
 
 
+def es_inventado_con_otra_puntuacion(escrito: str, inventados: tuple[tuple[str, float], ...]) -> bool:
+    """Un monto inventado con las mismas cifras y la puntuación cambiada: «S/ 1,840,00,» es S/ 1,840.00."""
+    moneda, leidas = moneda_del_monto(escrito), cifras(escrito)
+    return any(moneda in (None, suya) and leidas == f'{valor:.2f}'.replace('.', '') for suya, valor in inventados)
+
+
 def por_que_es_dudoso(hallado: tuple[str, str], repite: list[bool], inventados: tuple[tuple[str, float], ...], es_texto_pegado) -> str | None:
     """Por qué una lectura de un cuadro no se toma como dato, o None si es un dato.
 
@@ -240,6 +246,8 @@ def por_que_es_dudoso(hallado: tuple[str, str], repite: list[bool], inventados: 
     clase, valor = hallado
     if not any(repite):
         return 'no se repite al leer el cuadro al doble ni al triple'
+    if clase == 'monto' and es_inventado_con_otra_puntuacion(valor, inventados):
+        return 'monto inventado con la puntuación mal leída'
     if clase == 'monto' and es_inventado_mal_leido(valor, inventados):
         # Primero esta: «35,000.00» es 45,000.00 con una cifra cambiada y también el final de 135,000.00.
         return None if all(repite) else 'monto inventado con una cifra cambiada, que no sale igual en las tres lecturas'

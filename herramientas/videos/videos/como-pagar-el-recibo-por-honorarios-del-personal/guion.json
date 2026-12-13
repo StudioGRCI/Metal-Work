@@ -78,7 +78,7 @@
       ],
       "frases": [
         "Cada recibo trae la persona, su periodo y su cuenta para el pago.",
-        "A la derecha, el neto: el bruto menos la retención del ocho por ciento.",
+        "A la derecha, el neto: el bruto menos la retención.",
         "Toca Registrar pago."
       ]
     },
@@ -164,7 +164,7 @@
         "En resumen.",
         "Uno: abre Personal de la casa en Recibos por honorarios.",
         "Dos: registra el pago del neto con su voucher.",
-        "Tres: queda en Pagados, y la caja lo anota sola."
+        "Tres: el recibo queda pagado y la caja lo anota sola."
       ]
     }
   ]
