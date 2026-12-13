@@ -114,12 +114,15 @@ def datos_de_pantalla(lectura: tuple[str, str], inventados: tuple[tuple[str, flo
 
     De la lectura suelta, todo. De la lectura en bloque, solo lo que la suelta
     se salta —las cifras: un RUC, un DNI, un teléfono o un monto con sus dos
-    decimales—, porque en bloque un ícono del menú sale como «$8».
+    decimales—, porque en bloque un ícono del menú sale como «$8». Y un monto
+    de menos de un sol sin moneda tampoco: en bloque, la campana con su «9+» y
+    el ícono de al lado salen «TG 0.98».
     """
     suelto, bloque = lectura
     hallados = datos_en(suelto, inventados, vistos)
     for h in datos_en(bloque, inventados, vistos):
-        if h not in hallados and (h[0] in ('RUC', 'DNI', 'teléfono') or (h[0] == 'monto' and re.search(r'\.\d{2}(?!\d)', h[1]))):
+        de_icono = h[0] == 'monto' and not moneda_del_monto(h[1]) and (valor_del_monto(h[1]) or 0) < 1
+        if h not in hallados and not de_icono and (h[0] in ('RUC', 'DNI', 'teléfono') or (h[0] == 'monto' and re.search(r'\.\d{2}(?!\d)', h[1]))):
             hallados.append(h)
     return hallados
 
