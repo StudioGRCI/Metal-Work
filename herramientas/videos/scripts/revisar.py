@@ -66,7 +66,7 @@ DATOS = [
     ('teléfono', re.compile(r'(?<!\d)(?:\d{7}|\d{9}|\d{10})(?!\d)|(?<![\d-])9\d{2}[ -]\d{3}[ -]\d{3}(?![\d-])|\(0?\d{1,2}\)\s?\d{3}[ -]?\d{4}(?!\d)|(?<![\w-])0?1 \d{3} \d{4}(?!\d)'
                              # Con guion («452-1200», «01-452-1200»), sin tomar un número de documento leído sin su primera cifra («101-2026», «001-9001»).
                              r'|(?<![\d-])(?:0?1[ -])?[2-7]\d{2}-(?!20\d\d(?!\d))\d{4}(?![\d-])')),
-    ('monto', re.compile(MONEDA + r'\s*\d[\d.,]*|(?<![\d.,])\d[\d,]*\.\d{2}(?![\d])(?!\s?%)|\d[\d.,]*\s?(?:soles|d[oó]lares)\b', re.I)),
+    ('monto', re.compile(MONEDA + r'[ \t\u00a0]*\d[\d.,]*|(?<![\d.,])\d[\d,]*\.\d{2}(?![\d])(?!\s?%)|\d[\d.,]*\s?(?:soles|d[oó]lares)\b', re.I)),
     ('correo', re.compile(r'[\w.+-]+@[\w-]+\.[\w.-]+')),
     ('clave', re.compile(r'contrase[ñn]a|password|\bclave\b|\btoken\b|api[ _-]?key', re.I)),
 ]
