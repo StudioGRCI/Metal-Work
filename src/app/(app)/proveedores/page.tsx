@@ -130,13 +130,14 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
               <TH className="hidden md:table-cell">Documento</TH>
               {/* En el teléfono, contacto y pago bajan a la celda del nombre: así
                   caben el RUC y Editar sin correr la tabla de lado. */}
-              {/* Contacto, cumplimiento y cuentas desde 1280 px: entre 768 y 1279 (una
-                  laptop con el zoom de Windows) la tabla se salía de costado. Hasta
-                  ahí, bajan a la celda del nombre. */}
-              <TH className="hidden xl:table-cell">Contacto</TH>
+              {/* Cumplimiento desde 1280 px; contacto y cuentas desde 1700: con un
+                  proveedor de Logística, que lleva «Sumar a Administración», la tabla
+                  pedía 1 183 px y a 1440 cortaba ese botón. Hasta ahí, bajan a la
+                  celda del nombre. */}
+              <TH className="hidden min-[1700px]:table-cell">Contacto</TH>
               <TH className="hidden md:table-cell">Pago</TH>
               <TH className="hidden xl:table-cell">Cumplimiento</TH>
-              {verCuentas && <TH className="hidden xl:table-cell">Cuentas</TH>}
+              {verCuentas && <TH className="hidden min-[1700px]:table-cell">Cuentas</TH>}
               {conAcciones && <TH className="md:w-80">Acciones</TH>}
             </tr>
           </TablaCabecera>
@@ -186,11 +187,11 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
                         {[`${p.tipo_documento} ${p.numero_documento}`, pago].join(' · ')}
                       </p>
                       {(contacto || p.correo) && (
-                        <p className="text-xs text-texto-suave xl:hidden">{[contacto, p.correo].filter(Boolean).join(' · ')}</p>
+                        <p className="text-xs text-texto-suave min-[1700px]:hidden">{[contacto, p.correo].filter(Boolean).join(' · ')}</p>
                       )}
-                      {/* Lo mismo que la columna «Cuentas», que no se ve hasta 1280 px. */}
+                      {/* Lo mismo que la columna «Cuentas», que no se ve hasta 1700 px. */}
                       {verCuentas && (
-                        <div className="mt-1 text-xs text-texto-suave xl:hidden" data-cuentas-en-ficha>
+                        <div className="mt-1 text-xs text-texto-suave min-[1700px]:hidden" data-cuentas-en-ficha>
                           {p.cuentas.length === 0 ? (
                             <p className="text-aviso">Sin cuenta</p>
                           ) : (
@@ -209,7 +210,7 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
                     <TD className="hidden whitespace-nowrap md:table-cell">
                       <span className="text-texto-suave">{p.tipo_documento} </span><span className="tabular">{p.numero_documento}</span>
                     </TD>
-                    <TD className="hidden text-texto-suave xl:table-cell">
+                    <TD className="hidden text-texto-suave min-[1700px]:table-cell">
                       {contacto || '—'}
                       {p.correo && <p className="text-xs">{p.correo}</p>}
                     </TD>
@@ -218,7 +219,7 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
                       {cumplimiento ? <Cumplimiento datos={cumplimiento.get(p.id)} /> : <span className="text-texto-tenue">—</span>}
                     </TD>
                     {verCuentas && (
-                      <TD className="hidden text-texto-suave xl:table-cell">
+                      <TD className="hidden text-texto-suave min-[1700px]:table-cell">
                         {p.cuentas.length === 0 ? (
                           <span className="text-aviso">Sin cuenta</span>
                         ) : (
