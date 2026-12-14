@@ -8,6 +8,8 @@
  *   2. En el teléfono (390) el cumplimiento baja bajo el nombre, en un renglón;
  *      a 1 024 la tabla cabe en su caja sin deslizarse de costado,
  *      y nada se sale de la pantalla.
+ *   2b. Administración, en «Todos», a 1 280 y 1 440: cada «Sumar a Administración»
+ *      se ve entero y la tabla no se desliza de costado.
  *   3. Almacén, que ve el padrón, lo ve igual; Ventas no entra al padrón.
  *   4. Si la base no contesta el cumplimiento, el padrón sale igual y lo dice.
  *   5. Capturas en 390 y 1440 con la cuenta de Logística.
@@ -198,6 +200,20 @@ for (const ancho of [1440, 1024, 390]) {
   await sinDesborde(pagina, `/proveedores, Logística a ${ancho}`)
   if (ancho !== 390) await tablaSinCorrerse(pagina, `/proveedores, Logística a ${ancho}`)
   if (ancho !== 1024) await capturar(pagina, `proveedores-${ancho}.png`)
+  await contexto.close()
+}
+
+// ------------------------------------------------ 2b. Administración, en «Todos»: lleva «Sumar a Administración»
+// en las filas de Logística, y a 1440 la tabla pedía 1 183 px y cortaba ese botón.
+for (const ancho of [1280, 1440]) {
+  const { pagina, contexto } = await entrar('administracion', ancho)
+  await ir(pagina, '/proveedores?de=todos')
+  const caja = await pagina.locator('main table').evaluate((t) => (t.closest('.overflow-x-auto') ?? t.parentElement).getBoundingClientRect().right)
+  const sumar = pagina.locator('[data-proveedor-de-oficina="sumar"]')
+  const cuantos = await sumar.count()
+  const cortados = await sumar.evaluateAll((bs, borde) => bs.filter((b) => b.getBoundingClientRect().right > borde + 0.5).length, caja)
+  comprobar(cuantos > 0 && cortados === 0, `administracion a ${ancho}: los ${cuantos} «Sumar a Administración» se ven enteros (${cortados} cortados)`)
+  await tablaSinCorrerse(pagina, `/proveedores?de=todos, Administración a ${ancho}`)
   await contexto.close()
 }
 

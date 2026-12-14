@@ -23,8 +23,12 @@ const { pagina, ir, tomar: tomarEntera } = await abrir({
   video: import.meta.url,
   formato,
   cuenta: 'administracion',
-  // Documento, contacto y cuentas de cada proveedor; y lo mismo en la ficha angosta.
-  tapar: (p) => p.locator('tr[data-proveedor] td:nth-child(2), tr[data-proveedor] td:nth-child(3), tr[data-proveedor] td:nth-child(6), [data-cuentas-en-ficha]'),
+  // Documento, contacto y cuentas de cada proveedor; y lo mismo donde bajan a la celda del nombre
+  // (hasta 1700 px el contacto y las cuentas, y en el teléfono también el RUC).
+  tapar: (p) =>
+    p.locator(
+      'tr[data-proveedor] td:nth-child(2), tr[data-proveedor] td:nth-child(3), tr[data-proveedor] td:nth-child(6), [data-cuentas-en-ficha], [data-contacto-en-ficha], [data-documento-en-ficha]',
+    ),
 })
 const tomar = tapando(pagina, tomarEntera)
 const main = pagina.locator('main')
@@ -58,7 +62,8 @@ await tomar('02-logistica', {
   proveedor: cenido(fila().getByText(PROVEEDOR, { exact: true })),
 })
 
-// 3. «Sumar a Administración» en su fila. A 1440 px la tabla pasa un poco del borde: se corre a la derecha, como lo haría la persona.
+// 3. «Sumar a Administración» en su fila. A 1440 px la tabla ya cabe entera; correrla al fondo queda por si
+// otro formato la hace pasar del borde, como lo haría la persona.
 const alFondo = () => fila().locator('xpath=ancestor::div[contains(@class,"overflow-x-auto")][1]').evaluate((d) => { d.scrollLeft = d.scrollWidth })
 await alFondo()
 const sumar = fila().locator('[data-proveedor-de-oficina="sumar"]')

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Fragment } from 'react'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -19,6 +20,16 @@ import { paginaPedida } from '@/lib/dominio/paginas'
 export const metadata = { title: 'Proveedores' }
 
 /** El padrón que se mira (decisión D6, migración 20261212100000): `?de=oficina` es la base de Administración. */
+/** «Nombre · teléfono» que se parte entre las piezas, nunca dentro de una. */
+function piezas(partes: string[]) {
+  return partes.map((parte, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' · '}
+      <span className="whitespace-nowrap">{parte}</span>
+    </Fragment>
+  ))
+}
+
 function padronPedido(valor: unknown) {
   return valor === 'oficina' || valor === 'logistica' ? valor : undefined
 }
@@ -132,8 +143,9 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
                   caben el RUC y Editar sin correr la tabla de lado. */}
               {/* Cumplimiento desde 1280 px; contacto y cuentas desde 1700: con un
                   proveedor de Logística, que lleva «Sumar a Administración», la tabla
-                  pedía 1 183 px y a 1440 cortaba ese botón. Hasta ahí, bajan a la
-                  celda del nombre. */}
+                  pedía 1 183 px y a 1440 cortaba ese botón. A 1536 tampoco: con una
+                  cuenta del BCP («BANCO DE CREDITO DEL PERU · S/ · 191-…») se salía
+                  77 px. Hasta ahí, bajan a la celda del nombre. */}
               <TH className="hidden min-[1700px]:table-cell">Contacto</TH>
               <TH className="hidden md:table-cell">Pago</TH>
               <TH className="hidden xl:table-cell">Cumplimiento</TH>
@@ -160,7 +172,8 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
               />
             ) : (
               proveedores.map((p) => {
-                const contacto = [p.contacto, p.telefono].filter(Boolean).join(' · ')
+                // Cada pieza en un renglón entero: el teléfono partido en el guion se lee mal al marcarlo.
+                const contacto = [p.contacto, p.telefono].filter((x): x is string => Boolean(x))
                 const pago = condicionDePago(p.condicion_pago, p.dias_credito)
                 return (
                   <TR key={p.id} data-proveedor={p.id}>
@@ -183,12 +196,20 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
                         <p className="text-xs text-texto-suave">{[p.nombre_comercial, p.rubro].filter(Boolean).join(' · ')}</p>
                       )}
                       {/* En el teléfono el RUC baja aquí: su columna aparte dejaba el nombre en cuatro renglones. */}
-                      <p className="text-xs text-texto-suave md:hidden">
+                      <p className="text-xs text-texto-suave md:hidden" data-documento-en-ficha>
                         {[`${p.tipo_documento} ${p.numero_documento}`, pago].join(' · ')}
                       </p>
-                      {(contacto || p.correo) && (
-                        <p className="text-xs text-texto-suave min-[1700px]:hidden">{[contacto, p.correo].filter(Boolean).join(' · ')}</p>
-                      )}
+                      {/* Lo mismo que la columna «Contacto», también cuando no hay: «Sin contacto», no un hueco. */}
+                      <div className="text-xs text-texto-suave min-[1700px]:hidden" data-contacto-en-ficha>
+                        {contacto.length === 0 && !p.correo ? (
+                          <p>Sin contacto</p>
+                        ) : (
+                          <>
+                            {contacto.length > 0 && <p>{piezas(contacto)}</p>}
+                            {p.correo && <p>{p.correo}</p>}
+                          </>
+                        )}
+                      </div>
                       {/* Lo mismo que la columna «Cuentas», que no se ve hasta 1700 px. */}
                       {verCuentas && (
                         <div className="mt-1 text-xs text-texto-suave min-[1700px]:hidden" data-cuentas-en-ficha>
@@ -211,7 +232,7 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
                       <span className="text-texto-suave">{p.tipo_documento} </span><span className="tabular">{p.numero_documento}</span>
                     </TD>
                     <TD className="hidden text-texto-suave min-[1700px]:table-cell">
-                      {contacto || '—'}
+                      {contacto.length > 0 ? piezas(contacto) : '—'}
                       {p.correo && <p className="text-xs">{p.correo}</p>}
                     </TD>
                     <TD className="hidden whitespace-nowrap text-texto-suave md:table-cell">{pago}</TD>
