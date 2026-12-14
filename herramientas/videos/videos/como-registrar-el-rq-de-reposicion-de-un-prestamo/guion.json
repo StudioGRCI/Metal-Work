@@ -1,0 +1,178 @@
+{
+  "id": "como-registrar-el-rq-de-reposicion-de-un-prestamo",
+  "tarea": "Cómo registrar el RQ de reposición de un préstamo",
+  "puesto": "Requerimientos",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Requerimientos, Te toca, Préstamos entre códigos, Por reponer, Registrar RQ, RQ de reposición, área que pide, Maestranza, justificación, Registrar el RQ, Reposición pedida, Repuestos, Almacén, Gerencia.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Devuélvele al código **lo que Almacén le prestó**",
+      "frases": [
+        "Devuélvele a cada código lo que Almacén le prestó a otro, con un solo RQ."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Lo prestado no se reponía",
+        "El dueño se quedaba corto"
+      ],
+      "ahora": {
+        "captura": "02-por-reponer",
+        "resalte": "fila",
+        "puntos": [
+          "Te avisa qué préstamo repones",
+          "El RQ ya trae material y cantidad"
+        ]
+      },
+      "frases": [
+        "Antes, lo prestado entre códigos no se reponía, y el dueño se quedaba corto cuando le tocaba usarlo.",
+        "Ahora el sistema te avisa, y el RQ de reposición ya trae el material y la cantidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Te toca: préstamos sin RQ",
+      "tomas": [
+        {
+          "captura": "01-te-toca",
+          "resalte": "aviso"
+        },
+        {
+          "captura": "01-te-toca",
+          "resalte": "entrada",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En tu inicio, Te toca te cuenta los préstamos que esperan su RQ.",
+        "Entra a Préstamos entre códigos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En «Por reponer», toca «Registrar RQ»",
+      "tomas": [
+        {
+          "captura": "02-por-reponer",
+          "resalte": "fila"
+        },
+        {
+          "captura": "02-por-reponer",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cada préstamo dice el material, la cantidad, de qué código a cuál, y por qué se prestó.",
+        "Toca Registrar RQ."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el área y registra",
+      "tomas": [
+        {
+          "captura": "03-rq",
+          "resalte": "explica"
+        },
+        {
+          "captura": "03-rq",
+          "resalte": "area",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-rq",
+          "resalte": "justificacion",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "03-rq",
+          "resalte": "boton",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "El RQ lleva el mismo material y la misma cantidad, con el código del dueño.",
+        "Elige el área que pide.",
+        "La justificación ya viene escrita; puedes ajustarla.",
+        "Toca Registrar el RQ."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pasa a «Reposición pedida»",
+      "tomas": [
+        {
+          "captura": "04-registrado",
+          "resalte": "listo"
+        },
+        {
+          "captura": "05-pedida",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Arriba te dice el número del RQ.",
+        "El préstamo pasa a Reposición pedida, con su RQ al lado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Al quedar listo, queda repuesto",
+      "tomas": [
+        {
+          "captura": "06-repuesto",
+          "resalte": "pestana"
+        },
+        {
+          "captura": "06-repuesto",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cuando llega lo comprado y Almacén deja el RQ listo,",
+        "el préstamo pasa a Repuestos, con la fecha en que se repuso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada código recupera lo suyo",
+        "Gerencia ve cada préstamo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque cada código recupera lo que le prestaron,",
+        "y nadie tiene que acordarse: el aviso queda en Te toca hasta que registras el RQ.",
+        "Gerencia ve cada préstamo, con su motivo, sin tener que preguntar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Entra a «Préstamos entre códigos»",
+        "Toca «Registrar RQ»",
+        "Elige el área y registra"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: entra a Préstamos entre códigos.",
+        "Dos: en el préstamo, toca Registrar RQ.",
+        "Tres: elige el área y regístralo."
+      ]
+    }
+  ]
+}

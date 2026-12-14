@@ -1,0 +1,191 @@
+{
+  "id": "como-prestar-material-de-otro-codigo",
+  "tarea": "Cómo prestar material de otro código",
+  "puesto": "Almacén",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Almacén, Kardex, Registrar salida, código de la unidad, separado, Prestar de otro código, préstamo, Requerimientos, RQ de reposición, Confirmar salida, Préstamos entre códigos, Por reponer, Anular, Stock en almacén, Le deben, Gerencia.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Saca hoy lo que falta, **tomado de otro código**",
+      "frases": [
+        "Saca hoy lo que le falta a un código, tomándolo de otro, sin perder la cuenta."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Se sacaba lo separado para otro código",
+        "Nadie pedía que se reponga"
+      ],
+      "ahora": {
+        "captura": "03-prestar",
+        "resalte": "paso",
+        "puntos": [
+          "Queda como préstamo, con su motivo",
+          "Requerimientos pide la reposición"
+        ]
+      },
+      "frases": [
+        "Antes, se sacaba el material separado para otro código, y nadie pedía que se reponga.",
+        "Ahora queda como un préstamo con su motivo, y Requerimientos recibe el aviso para pedir la reposición."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En Kardex, toca «Registrar salida»",
+      "tomas": [
+        {
+          "captura": "01-kardex",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-kardex",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Kardex.",
+        "Toca Registrar salida, como siempre."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Material, código y cantidad",
+      "tomas": [
+        {
+          "captura": "02-salida",
+          "resalte": "material"
+        },
+        {
+          "captura": "02-salida",
+          "resalte": "codigo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-salida",
+          "resalte": "cantidad",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Elige el material.",
+        "Escribe el código de la unidad que lo va a usar.",
+        "Pon la cantidad. Aquí piden cinco, y libres solo hay dos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Te ofrece prestar de otro código",
+      "tomas": [
+        {
+          "captura": "03-prestar",
+          "resalte": "explica"
+        },
+        {
+          "captura": "03-prestar",
+          "resalte": "de",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Como no alcanza, la salida te ofrece prestar de lo separado para otro código.",
+        "Te propone cuánto tomar de cada uno: aquí, tres."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Tiene que sumar lo que falta",
+      "tomas": [
+        {
+          "captura": "04-no-suma",
+          "resalte": "de"
+        },
+        {
+          "captura": "04-no-suma",
+          "resalte": "suma",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si tomas menos de lo que falta,",
+        "te dice cuánto tiene que sumar, y no deja confirmar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuenta por qué y confirma",
+      "tomas": [
+        {
+          "captura": "05-motivo",
+          "resalte": "motivo"
+        },
+        {
+          "captura": "05-motivo",
+          "resalte": "confirmar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Escribe por qué se presta. Lo leen Requerimientos y Gerencia.",
+        "Toca Confirmar salida."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda por reponer",
+      "tomas": [
+        {
+          "captura": "06-prestamos",
+          "resalte": "fila"
+        },
+        {
+          "captura": "07-le-deben",
+          "resalte": "deben",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Préstamos entre códigos, queda por reponer, de quién a quién.",
+        "Y en el stock, al dueño le dice cuánto le deben."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El costo va al código que lo usó",
+        "Al dueño le reponen lo suyo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el costo va al código que lo usó,",
+        "y el dueño no se queda corto: Requerimientos le pide la reposición, y al llegar, vuelve a ser suyo.",
+        "Si la salida vuelve entera, el préstamo se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Registra la salida como siempre",
+        "Toma lo que falta de otro código",
+        "Escribe por qué y confirma"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: registra la salida como siempre.",
+        "Dos: toma lo que falta de otro código.",
+        "Tres: escribe por qué y confirma."
+      ]
+    }
+  ]
+}

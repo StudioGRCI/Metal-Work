@@ -66,13 +66,16 @@ DATOS = [
     ('teléfono', re.compile(r'(?<!\d)(?:\d{7}|\d{9}|\d{10})(?!\d)|(?<![\d-])9\d{2}[ -]\d{3}[ -]\d{3}(?![\d-])|\(0?\d{1,2}\)\s?\d{3}[ -]?\d{4}(?!\d)|(?<![\w-])0?1 \d{3} \d{4}(?!\d)'
                              # Con guion («452-1200», «01-452-1200»), sin tomar un número de documento leído sin su primera cifra («101-2026», «001-9001»).
                              r'|(?<![\d-])(?:0?1[ -])?[2-7]\d{2}-(?!20\d\d(?!\d))\d{4}(?![\d-])')),
-    ('monto', re.compile(MONEDA + r'\s*\d[\d.,]*|(?<![\d.,])\d[\d,]*\.\d{2}(?![\d])(?!\s?%)|\d[\d.,]*\s?(?:soles|d[oó]lares)\b', re.I)),
+    ('monto', re.compile(MONEDA + r'[ \t\u00a0]*\d[\d.,]*|(?<![\d.,])\d[\d,]*\.\d{2}(?![\d])(?!\s?%)|\d[\d.,]*\s?(?:soles|d[oó]lares)\b', re.I)),
     ('correo', re.compile(r'[\w.+-]+@[\w-]+\.[\w.-]+')),
     ('clave', re.compile(r'contrase[ñn]a|password|\bclave\b|\btoken\b|api[ _-]?key', re.I)),
 ]
 MONTOS_INVENTADOS_MAXIMO = 4
 CORREO_DE_PRUEBA = re.compile(r'@metalwork\.test$', re.I)
-NUMEROS = {'uno': '1', 'dos': '2', 'tres': '3', 'cuatro': '4', 'cinco': '5', 'seis': '6', 'siete': '7', 'ocho': '8', 'nueve': '9', 'diez': '10'}
+NUMEROS = {'uno': '1', 'dos': '2', 'tres': '3', 'cuatro': '4', 'cinco': '5', 'seis': '6', 'siete': '7', 'ocho': '8', 'nueve': '9', 'diez': '10',
+           # Whisper escribe en cifras los números que se dicen («a los treinta, quince y siete días» → «30, 15»)
+           'once': '11', 'doce': '12', 'trece': '13', 'catorce': '14', 'quince': '15', 'dieciseis': '16', 'diecisiete': '17', 'dieciocho': '18', 'diecinueve': '19', 'veinte': '20',
+           'treinta': '30', 'cuarenta': '40', 'cincuenta': '50', 'sesenta': '60', 'noventa': '90', 'cien': '100'}
 
 
 def correr(*args: str, binario: bool = False):
@@ -111,12 +114,15 @@ def datos_de_pantalla(lectura: tuple[str, str], inventados: tuple[tuple[str, flo
 
     De la lectura suelta, todo. De la lectura en bloque, solo lo que la suelta
     se salta —las cifras: un RUC, un DNI, un teléfono o un monto con sus dos
-    decimales—, porque en bloque un ícono del menú sale como «$8».
+    decimales—, porque en bloque un ícono del menú sale como «$8». Y un monto
+    de menos de un sol sin moneda tampoco: en bloque, la campana con su «9+» y
+    el ícono de al lado salen «TG 0.98».
     """
     suelto, bloque = lectura
     hallados = datos_en(suelto, inventados, vistos)
     for h in datos_en(bloque, inventados, vistos):
-        if h not in hallados and (h[0] in ('RUC', 'DNI', 'teléfono') or (h[0] == 'monto' and re.search(r'\.\d{2}(?!\d)', h[1]))):
+        de_icono = h[0] == 'monto' and not moneda_del_monto(h[1]) and (valor_del_monto(h[1]) or 0) < 1
+        if h not in hallados and not de_icono and (h[0] in ('RUC', 'DNI', 'teléfono') or (h[0] == 'monto' and re.search(r'\.\d{2}(?!\d)', h[1]))):
             hallados.append(h)
     return hallados
 
@@ -175,6 +181,10 @@ def datos_en(texto: str, inventados: tuple[tuple[str, float], ...] = (), vistos:
         for m in patron.finditer(texto):
             if nombre == 'correo' and CORREO_DE_PRUEBA.search(m.group(0)):
                 continue
+            if nombre == 'monto' and re.fullmatch(r'\$\s?\d', m.group(0)) and re.match(r'\s+[^\W\d_]{3}', texto[m.end() :]):
+                # «$3 Reporte diario»: el ícono de un renglón del menú, no un monto. El sistema
+                # escribe los dólares como «US$ 1,234.00», con su US y sus decimales.
+                continue
             if nombre == 'monto':
                 valor, moneda = valor_del_monto(m.group(0)), moneda_del_monto(m.group(0))
                 suyo = next((d for d in inventados if d[1] == valor and moneda in (None, d[0])), None)
@@ -223,6 +233,12 @@ def es_inventado_mal_leido(escrito: str, inventados: tuple[tuple[str, float], ..
     return False
 
 
+def es_inventado_con_otra_puntuacion(escrito: str, inventados: tuple[tuple[str, float], ...]) -> bool:
+    """Un monto inventado con las mismas cifras y la puntuación cambiada: «S/ 1,840,00,» es S/ 1,840.00."""
+    moneda, leidas = moneda_del_monto(escrito), cifras(escrito)
+    return any(moneda in (None, suya) and leidas == f'{valor:.2f}'.replace('.', '') for suya, valor in inventados)
+
+
 def por_que_es_dudoso(hallado: tuple[str, str], repite: list[bool], inventados: tuple[tuple[str, float], ...], es_texto_pegado) -> str | None:
     """Por qué una lectura de un cuadro no se toma como dato, o None si es un dato.
 
@@ -234,6 +250,8 @@ def por_que_es_dudoso(hallado: tuple[str, str], repite: list[bool], inventados: 
     clase, valor = hallado
     if not any(repite):
         return 'no se repite al leer el cuadro al doble ni al triple'
+    if clase == 'monto' and es_inventado_con_otra_puntuacion(valor, inventados):
+        return 'monto inventado con la puntuación mal leída'
     if clase == 'monto' and es_inventado_mal_leido(valor, inventados):
         # Primero esta: «35,000.00» es 45,000.00 con una cifra cambiada y también el final de 135,000.00.
         return None if all(repite) else 'monto inventado con una cifra cambiada, que no sale igual en las tres lecturas'
@@ -382,6 +400,19 @@ def revisar(carpeta: Path, formato: str) -> bool:
     oidas = oir(audio16, guion.get('pista_whisper', ''))
     frases = [t for e in guion['escenas'] for t in (texto_del_formato(x, formato) for x in e.get('frases', [])) if t]
     escritas = [p for t in frases for p in palabras_de(t)]
+    # Whisper escribe junto lo que se dice junto: «Metal Work» sale «Metalwork» y «De Logística»,
+    # «DeLogística». Si lo oído es exactamente dos palabras seguidas del guion pegadas, se separa.
+    juntas = {}
+    for a, b in zip(escritas, escritas[1:]):
+        juntas.setdefault(comparable(a) + comparable(b), (a, b))
+    separadas = []
+    for p in oidas:
+        par = juntas.get(comparable(p['t']))
+        if par and comparable(p['t']) not in {comparable(x) for x in escritas}:
+            separadas += [{**p, 't': par[0]}, {**p, 't': par[1]}]
+        else:
+            separadas.append(p)
+    oidas = separadas
     g = [comparable(p) for p in escritas]
     o = [comparable(p['t']) for p in oidas]
     cruce = difflib.SequenceMatcher(None, g, o, autojunk=False)
@@ -464,8 +495,21 @@ def revisar(carpeta: Path, formato: str) -> bool:
     sin_guiones = [re.sub(r'[/-]+', '', '\n'.join(t)) for t in textos]
     sin_espacios = [re.sub(r'\s+', '', '\n'.join(t)) for t in textos]
 
+    # Los números de documento con su año que las capturas muestran (9702-2026), sin el guion. A medio
+    # fundido se ven dos «9702-2026» encimados y el OCR lee «0197022026»: diez cifras, como un teléfono.
+    documentos = {m.group(1) + m.group(2) for t in textos for m in re.finditer(r'(?<!\d)(\d{4})[-/](20\d\d)(?!\d)', '\n'.join(t))}
+    # Las fechas que las capturas muestran (12/12/2026). El OCR lee a veces cada barra como un «1» o un
+    # «7» y sale «1211212026»: diez cifras, como un teléfono. Solo esa fecha, con sus barras mal leídas.
+    fechas = {(m.group(1), m.group(2), m.group(3)) for t in textos for m in re.finditer(r'(?<!\d)(\d{2})/(\d{2})/(20\d\d)(?!\d)', '\n'.join(t))}
+
     def es_texto_pegado(hallado) -> bool:
         clase, valor = hallado
+        if clase == 'teléfono':
+            # Solo si es uno de esos documentos con, a lo más, dos cifras sueltas pegadas.
+            digitos = re.sub(r'\D', '', valor)
+            if any(re.fullmatch(rf'{d}[17]?{m}[17]?{a}', digitos) for d, m, a in fechas):
+                return True
+            return any(d in digitos and len(digitos) - len(d) <= 2 for d in documentos)
         if clase == 'DNI':
             return bool(re.fullmatch(r'\d{8}', valor)) and any(re.search(rf'(?<!\d){valor}(?!\d)', pegado) for pegado in sin_guiones)
         if clase == 'monto' and not moneda_del_monto(valor):
@@ -559,6 +603,20 @@ def revisar(carpeta: Path, formato: str) -> bool:
             dudosos.append((numero, por_que))
             archivo.rename(trabajo / f'dudoso-{numero / fps:07.2f}s.png')
     filtro.unlink()
+    # Un monto inventado con una cifra cambiada que sale en UN solo cuadro es el borde del resalte
+    # cruzando la cifra mientras se mueve de un lugar a otro: sale igual en las tres lecturas porque
+    # es el mismo cuadro, pero un monto pintado de verdad se queda en pantalla varios cuadros. Y las
+    # capturas, de donde sale todo lo que el video muestra, ya se leyeron limpias a su tamaño completo.
+    veces = {}
+    for _, hallados in en_cuadros:
+        for h in hallados:
+            veces[mismo_dato(h)] = veces.get(mismo_dato(h), 0) + 1
+    def de_paso(h):
+        return h[0] == 'monto' and es_inventado_mal_leido(h[1], inventados) and veces[mismo_dato(h)] == 1
+    for numero, hallados in [c for c in en_cuadros if all(de_paso(h) for h in c[1])]:
+        en_cuadros.remove((numero, hallados))
+        dudosos.append((numero, [(h, 'monto inventado con una cifra cambiada en un solo cuadro: el borde del resalte de paso') for h in hallados]))
+        (trabajo / f'DATO-{numero / fps:07.2f}s.png').rename(trabajo / f'dudoso-{numero / fps:07.2f}s.png')
     inf.paso(
         not en_cuadros,
         f'los {total} cuadros del video comparados uno por uno; leídos con OCR los {len(elegidos)} en que la imagen cambia: {sin_datos}'

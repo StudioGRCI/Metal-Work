@@ -1,0 +1,219 @@
+{
+  "id": "como-seguir-la-produccion-y-el-cobro-de-las-cotizaciones",
+  "tarea": "Cómo seguir la producción y el cobro de las cotizaciones",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, cotización, En producción, Por cobrar, Archivadas, Desarchivar, Ventas, Contabilidad, Tesorería, reporte, Excel, PDF.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Mira qué se fabrica **y qué falta cobrar**, en una sola lista",
+      "frases": [
+        "Mira qué se está fabricando y qué falta cobrar, en una sola lista."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El cobro se buscaba en Tesorería",
+        "El reporte se armaba a mano"
+      ],
+      "ahora": {
+        "captura": "02-produccion",
+        "resalte": [
+          "unidades",
+          "cobro"
+        ],
+        "puntos": [
+          "Producción y cobro en cada tarjeta",
+          "El reporte sale con un clic"
+        ]
+      },
+      "frases": [
+        "Antes, para saber si una venta estaba cobrada, había que preguntar a Tesorería, y el reporte se armaba a mano.",
+        "Ahora cada cotización dice cuántas unidades se fabrican y cuánto falta cobrar, y el reporte sale con un clic."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Cotización › «En producción»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "produccion",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Cotización.",
+        "Toca En producción: ahí están las ventas que ya tienen su unidad en el taller."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cada tarjeta dice producción y cobro",
+      "tomas": [
+        {
+          "captura": "02-produccion",
+          "resalte": "unidades"
+        },
+        {
+          "captura": "02-produccion",
+          "resalte": "cobro",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La tarjeta dice cuántas unidades están en producción y cuántas se entregaron.",
+        "Al lado, cuánto falta cobrar, según las facturas de Contabilidad y los cobros de Tesorería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "«Por cobrar» junta lo que falta cobrar",
+      "tomas": [
+        {
+          "captura": "03-por-cobrar",
+          "resalte": "pastilla"
+        },
+        {
+          "captura": "03-por-cobrar",
+          "resalte": "tarjeta",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Por cobrar para ver solo las ventas con saldo.",
+        "Una venta facturada a medias sigue aquí hasta que se cobre completa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En «Archivadas», puedes desarchivar",
+      "tomas": [
+        {
+          "captura": "04-archivadas",
+          "resalte": "pastilla"
+        },
+        {
+          "captura": "04-archivadas",
+          "resalte": "nota",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-archivadas",
+          "resalte": "desarchivar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En Archivadas están las cotizaciones que no se vendieron.",
+        "Cada una dice quién la archivó y el motivo.",
+        "Si el cliente vuelve, toca Desarchivar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Vuelve a la lista, tal como estaba",
+      "tomas": [
+        {
+          "captura": "05-desarchivada",
+          "resalte": [
+            "numero",
+            "estado"
+          ]
+        }
+      ],
+      "frases": [
+        "La cotización vuelve a la lista con el estado que tenía, y Gerencia la ve otra vez."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el periodo y baja el reporte",
+      "tomas": [
+        {
+          "captura": "06-reporte",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "06-reporte",
+          "resalte": "periodo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "06-reporte",
+          "resalte": "botones",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Abre Reporte en Excel o PDF.",
+        "Elige el periodo: año, mes, semana o día.",
+        "Toca Bajar en Excel o Bajar en PDF."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sale con el logo y los totales",
+      "tomas": [
+        {
+          "captura": "07-pdf",
+          "resalte": [
+            "nombre",
+            "titulo"
+          ]
+        },
+        {
+          "captura": "08-totales",
+          "resalte": "totales",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El reporte sale con el logo, con las mismas cotizaciones que ves en la lista.",
+        "Abajo trae el total de venta, las unidades en producción y lo que falta cobrar."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ves la venta de punta a punta",
+        "El reporte cuadra con la lista"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ves cada venta de punta a punta, desde la cotización hasta el cobro,",
+        "sin preguntar a otra área, y el reporte cuadra con lo que ves en pantalla.",
+        "El sistema te muestra lo pendiente; tú decides a quién llamar primero."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "«En producción» y «Por cobrar»",
+        "«Desarchivar» si el cliente vuelve",
+        "El reporte, por periodo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: usa En producción y Por cobrar para seguir cada venta.",
+        "Dos: si el cliente vuelve, desarchiva su cotización.",
+        "Tres: baja el reporte del periodo en Excel o PDF."
+      ]
+    }
+  ]
+}

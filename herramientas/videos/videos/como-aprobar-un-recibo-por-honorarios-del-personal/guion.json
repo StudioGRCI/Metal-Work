@@ -1,0 +1,172 @@
+{
+  "id": "como-aprobar-un-recibo-por-honorarios-del-personal",
+  "tarea": "Cómo aprobar un recibo por honorarios del personal",
+  "puesto": "Gerencia",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia, Recursos Humanos, Recibos del personal, recibo por honorarios, Por aprobar, monto fijo, Aprobar, Observar, Por pagar, Tesorería, RR. HH.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Aprueba un recibo **viendo el monto que se pactó**",
+      "frases": [
+        "Aprueba cada recibo por honorarios viendo, al lado, el monto que se pactó."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Se pagaba sin que Gerencia lo viera",
+        "Nadie comparaba con lo pactado"
+      ],
+      "ahora": {
+        "captura": "02-recibo",
+        "resalte": "monto",
+        "puntos": [
+          "Nada se paga sin tu aprobación",
+          "Cada recibo, al lado de su monto fijo"
+        ]
+      },
+      "frases": [
+        "Antes, el recibo se pagaba sin pasar por Gerencia, y nadie lo comparaba con lo pactado.",
+        "Ahora Tesorería no paga hasta que lo apruebas, y ves cada recibo al lado de su monto fijo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Recibos del personal",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "pestana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Recursos Humanos, entra a Recibos del personal.",
+        "En Por aprobar está lo que espera tu decisión."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Compara con el monto fijo y mira el recibo",
+      "tomas": [
+        {
+          "captura": "02-recibo",
+          "resalte": "recibo"
+        },
+        {
+          "captura": "02-recibo",
+          "resalte": "monto",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-recibo",
+          "resalte": "pdf",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cada recibo dice quién lo emite, su número y su periodo.",
+        "A la derecha, el monto al lado del fijo que pactó Recursos Humanos, y lo que paga Tesorería.",
+        "Con Recibo abres el PDF."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Aprobar», o «Observar» si algo no cuadra",
+      "tomas": [
+        {
+          "captura": "02-recibo",
+          "resalte": "aprobar"
+        },
+        {
+          "captura": "02-recibo",
+          "resalte": "observar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si todo está bien, toca Aprobar.",
+        "Si algo no cuadra, toca Observar y escribe por qué: Recursos Humanos te contesta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Confirma",
+      "tomas": [
+        {
+          "captura": "03-aprobar",
+          "resalte": "ventana"
+        },
+        {
+          "captura": "03-aprobar",
+          "resalte": "confirmar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La ventana te repite el bruto y lo que paga Tesorería.",
+        "Toca Aprobar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pasa a «Por pagar»",
+      "tomas": [
+        {
+          "captura": "04-por-pagar",
+          "resalte": "pestana"
+        },
+        {
+          "captura": "04-por-pagar",
+          "resalte": "recibo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El recibo pasa a Por pagar.",
+        "Y Tesorería recibe el aviso para pagarlo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Nada se paga sin tu visto",
+        "Lo observado vuelve con respuesta"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ningún recibo se paga sin tu aprobación,",
+        "y lo que observas vuelve a ti con la respuesta de Recursos Humanos.",
+        "También lo encuentras en Por decidir, con lo demás que espera tu firma."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre «Por aprobar»",
+        "Compara con el monto fijo",
+        "Aprueba u observa"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Por aprobar en Recibos del personal.",
+        "Dos: compara cada recibo con su monto fijo.",
+        "Tres: apruébalo, u obsérvalo con tu motivo."
+      ]
+    }
+  ]
+}

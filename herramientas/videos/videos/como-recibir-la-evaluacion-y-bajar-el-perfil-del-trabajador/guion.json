@@ -1,0 +1,170 @@
+{
+  "id": "como-recibir-la-evaluacion-y-bajar-el-perfil-del-trabajador",
+  "tarea": "Cómo recibir la evaluación y bajar el perfil del trabajador",
+  "puesto": "RR. HH.",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, Evaluación de desempeño, Por recibir, Marcar como recibida, Devolver para corregir, Puntaje total, Personal, perfil del trabajador, Reporte en Excel o PDF, Bajar en PDF, Word.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Todo de una persona, **en un solo PDF**",
+      "frases": [
+        "Recibe la evaluación y baja el perfil completo de una persona en un solo archivo."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Las evaluaciones llegaban en papel",
+        "El historial se armaba de varias hojas"
+      ],
+      "ahora": {
+        "captura": "08-evaluacion",
+        "resalte": "evaluacion",
+        "puntos": [
+          "La evaluación llega al sistema",
+          "Su perfil sale en un solo archivo"
+        ]
+      },
+      "frases": [
+        "Antes, las evaluaciones llegaban en papel, y el historial de una persona se armaba de varias hojas.",
+        "Ahora la evaluación llega al sistema, y su perfil sale entero en un solo archivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre Evaluación de desempeño › Por recibir",
+      "tomas": [
+        {
+          "captura": "01-por-recibir",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-por-recibir",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Recursos Humanos, entra a Evaluación de desempeño.",
+        "En Por recibir están las que envió cada jefe, con su puntaje. Toca el nombre."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa y márcala recibida",
+      "tomas": [
+        {
+          "captura": "02-evaluacion",
+          "resalte": "datos"
+        },
+        {
+          "captura": "03-puntaje",
+          "resalte": "total",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-evaluacion",
+          "resalte": "recibir",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "04-recibida",
+          "resalte": "estado",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Revisa los datos: quién es, su área y quién la evaluó.",
+        "Abajo, el puntaje total.",
+        "Si está bien, toca Marcar como recibida. Si falta algo, devuélvela con tu observación.",
+        "Queda recibida, con la hora de cada paso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre su hoja en Personal",
+      "tomas": [
+        {
+          "captura": "05-hoja",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "05-hoja",
+          "resalte": "cifras",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Personal, abre la hoja de la persona.",
+        "Arriba, sus tardanzas, permisos, observaciones y pagos del mes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Baja su perfil del año",
+      "tomas": [
+        {
+          "captura": "06-perfil",
+          "resalte": "periodo"
+        },
+        {
+          "captura": "06-perfil",
+          "resalte": "pdf",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "07-pdf",
+          "resalte": "titulo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "08-evaluacion",
+          "resalte": "evaluacion",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Más abajo, abre Reporte y elige el mes o el año.",
+        "Toca Bajar en PDF. También sale en Excel o en Word.",
+        "Sale con el logo: su ficha, su resumen y lo de cada día.",
+        "Y su evaluación de desempeño, con el puntaje."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ninguna evaluación se pierde",
+        "Su historial, en un minuto"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ninguna evaluación se queda en el camino,",
+        "y el historial de una persona lo tienes en un minuto, sin juntar hojas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Revísala en «Por recibir»",
+        "Márcala recibida o devuélvela",
+        "Baja su perfil en PDF"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa la evaluación en Por recibir.",
+        "Dos: márcala recibida, o devuélvela con tu observación.",
+        "Tres: baja su perfil del mes o del año en PDF."
+      ]
+    }
+  ]
+}

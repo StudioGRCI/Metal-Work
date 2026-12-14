@@ -1,0 +1,184 @@
+{
+  "id": "como-registrar-un-gasto-del-mes",
+  "tarea": "Cómo registrar un gasto del mes",
+  "puesto": "Tesorería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tesorería, Gastos del mes, Registrar gasto, Electricidad, Día del pago, Mes del gasto, comprobante, voucher, Hoy, Esta semana, Reporte en Excel o PDF, Bajar en PDF.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga, registra y **sabe cuánto va gastado hoy**",
+      "frases": [
+        "Registra el gasto al pagarlo y mira al instante cuánto va gastado hoy."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El gasto se anotaba después, sin comprobante",
+        "La luz de noviembre caía en diciembre"
+      ],
+      "ahora": {
+        "captura": "04-noviembre",
+        "resalte": "fila",
+        "puntos": [
+          "Lo registra quien paga, con su voucher",
+          "Cada gasto, en el mes de su consumo"
+        ]
+      },
+      "frases": [
+        "Antes, el gasto se anotaba después y sin comprobante, y la luz de noviembre caía en diciembre.",
+        "Ahora lo registra Tesorería al pagar, con su voucher, y cada gasto va al mes en que se consumió."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Tesorería › Gastos del mes",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "tramos",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "registrar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Gastos del mes.",
+        "Arriba ves cuánto se va gastando en el año, el mes, la semana y hoy.",
+        "Toca Registrar gasto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Concepto, fechas, detalle, importe y voucher",
+      "tomas": [
+        {
+          "captura": "02-formulario",
+          "resalte": "concepto"
+        },
+        {
+          "captura": "02-formulario",
+          "resalte": "fechas",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-formulario",
+          "resalte": "detalle",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "02-formulario",
+          "resalte": "importe",
+          "desdeFrase": 3
+        },
+        {
+          "captura": "02-formulario",
+          "resalte": "registrar",
+          "desdeFrase": 4
+        }
+      ],
+      "frases": [
+        "Elige el concepto, por ejemplo, electricidad.",
+        "El día del pago es hoy; el mes del gasto es noviembre, el mes del consumo.",
+        "Escribe el detalle del recibo.",
+        "Pon el importe pagado y sube el voucher: sin comprobante no se registra.",
+        "Toca Registrar gasto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Se suma a «Hoy» y a «Esta semana»",
+      "tomas": [
+        {
+          "captura": "03-hoy",
+          "resalte": "hoy"
+        }
+      ],
+      "frases": [
+        "El pago se suma al instante en Hoy y en Esta semana, por el día en que pagaste."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en noviembre, con su voucher",
+      "tomas": [
+        {
+          "captura": "04-noviembre",
+          "resalte": "mes"
+        },
+        {
+          "captura": "04-noviembre",
+          "resalte": "comprobante",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Vuelve a noviembre: el gasto está en su mes.",
+        "Con el voucher a un clic, para quien lo revise."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Baja el reporte del día, la semana o el mes",
+      "tomas": [
+        {
+          "captura": "05-reporte",
+          "resalte": "periodo"
+        },
+        {
+          "captura": "06-pdf",
+          "resalte": "gasto",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el reporte, elige el periodo y baja el Excel o el PDF.",
+        "Sale con el logo y el nombre de cada comprobante."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Cada gasto con su comprobante",
+        "El costo de cada unidad, en su mes"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque cada gasto queda con su comprobante,",
+        "y entra al costo de las unidades que trabajaron ese mes.",
+        "Un gasto mal registrado no se borra: se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Regístralo al pagarlo",
+        "Pon el mes del consumo y el voucher",
+        "Mira lo gastado y baja el reporte"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: registra el gasto al pagarlo.",
+        "Dos: pon el mes del consumo y sube el voucher.",
+        "Tres: mira cuánto va gastado y baja el reporte."
+      ]
+    }
+  ]
+}

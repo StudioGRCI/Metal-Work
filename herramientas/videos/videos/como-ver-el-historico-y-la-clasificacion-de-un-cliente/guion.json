@@ -1,0 +1,183 @@
+{
+  "id": "como-ver-el-historico-y-la-clasificacion-de-un-cliente",
+  "tarea": "Cómo ver el histórico y la clasificación de un cliente",
+  "puesto": "Ventas",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Ventas, Clientes, Clasificación, Frecuente, Ocasional, Potencial, Sin movimiento, Histórico, En fabricación, Entregadas, Unidades en total, Primer vínculo, Última compra, OT, Cómo se clasifica, Reporte en Excel o PDF, Gerencia, Administración.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Sabe al instante **quién te compra seguido**",
+      "frases": [
+        "Sabe al instante qué cliente te compra seguido y cuál hace tiempo no vuelve."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Había que contar sus OT a mano",
+        "Nadie sabía cuándo compró por última vez"
+      ],
+      "ahora": {
+        "captura": "03-historico",
+        "resalte": "historico",
+        "puntos": [
+          "Su histórico, ya contado",
+          "Una clasificación que se calcula sola"
+        ]
+      },
+      "frases": [
+        "Antes, para saber cuánto compró un cliente, había que contar sus órdenes a mano.",
+        "Ahora su histórico ya viene contado, y el sistema lo clasifica solo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira la clasificación en Clientes",
+      "tomas": [
+        {
+          "captura": "01-lista",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-lista",
+          "resalte": "clasificacion",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Clientes.",
+        "Cada cliente dice su clasificación y la fecha de su última compra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Filtra por clasificación",
+      "tomas": [
+        {
+          "captura": "02-filtro",
+          "resalte": "clase"
+        },
+        {
+          "captura": "02-filtro",
+          "resalte": "tabla",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Clasificación, elige frecuentes, ocasionales, potenciales o sin movimiento.",
+        "La lista deja solo a esos clientes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre su ficha: el histórico",
+      "tomas": [
+        {
+          "captura": "03-historico",
+          "resalte": "clase"
+        },
+        {
+          "captura": "03-historico",
+          "resalte": "fabricacion",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-historico",
+          "resalte": "total",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "03-historico",
+          "resalte": "ultima",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Toca el cliente. Arriba, en el histórico, su clasificación.",
+        "Cuántas unidades están en fabricación y cuántas ya se entregaron.",
+        "Cuántas en total.",
+        "Y desde cuándo trabaja con la empresa, y su última compra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee cómo se clasifica",
+      "tomas": [
+        {
+          "captura": "04-regla",
+          "resalte": "regla"
+        }
+      ],
+      "frases": [
+        "Al pie de la lista, Cómo se clasifica te dice la regla. La fijan Gerencia y Administración."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Baja el reporte del histórico",
+      "tomas": [
+        {
+          "captura": "05-reporte",
+          "resalte": "periodo"
+        },
+        {
+          "captura": "05-reporte",
+          "resalte": "pdf",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "06-pdf",
+          "resalte": "titulo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "07-filas",
+          "resalte": "filas",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Abre Reporte en Excel o PDF y elige el periodo.",
+        "Toca Bajar en PDF.",
+        "Sale con el logo y con la regla escrita arriba.",
+        "Cada cliente con su clasificación y sus cifras."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Sabes a quién llamar",
+        "Nadie clasifica a ojo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque sabes a quién cuidar y a quién volver a llamar,",
+        "y la clasificación sale de sus órdenes, no de la memoria de nadie."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Filtra por clasificación",
+        "Mira su histórico en la ficha",
+        "Baja el reporte en PDF"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: en Clientes, filtra por clasificación.",
+        "Dos: abre su ficha y mira su histórico.",
+        "Tres: baja el reporte en PDF o en Excel."
+      ]
+    }
+  ]
+}

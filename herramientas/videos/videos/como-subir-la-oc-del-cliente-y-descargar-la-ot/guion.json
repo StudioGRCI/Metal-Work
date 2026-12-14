@@ -1,0 +1,199 @@
+{
+  "id": "como-subir-la-oc-del-cliente-y-descargar-la-ot",
+  "tarea": "Cómo subir la OC del cliente y descargar la OT",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, orden de trabajo, OT, OC del cliente, Subir OC, Abrir OC, PDF, Word, Excel, Documentos, cotización, planta.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "La OT, la OC del cliente y la cotización, **en un solo lugar**",
+      "frases": [
+        "Ten la OT, la orden de compra del cliente y la cotización en un solo lugar."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La OC del cliente iba suelta",
+        "La OT se armaba aparte"
+      ],
+      "ahora": {
+        "captura": "08-documentos",
+        "resalte": [
+          "lista"
+        ],
+        "puntos": [
+          "La OC queda en la OT",
+          "La OT se baja en PDF, Word o Excel"
+        ]
+      },
+      "frases": [
+        "Antes, la orden de compra del cliente iba suelta, y la OT se armaba aparte para enviarla.",
+        "Ahora la orden de compra queda dentro de la OT, y la OT se baja lista en PDF, Word o Excel."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la OT en «Órdenes de trabajo»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "ot",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Órdenes de trabajo.",
+        "Abre la orden que quieres completar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Arriba: la venta y «Subir OC»",
+      "tomas": [
+        {
+          "captura": "02-cabecera",
+          "resalte": "monto"
+        },
+        {
+          "captura": "02-cabecera",
+          "resalte": "subir",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Arriba ves el monto de la venta. Solo lo ven Administración, Contabilidad, Tesorería y Gerencia; la planta no.",
+        "Si falta la orden de compra del cliente, dice Subir OC."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube la OC del cliente en su tarjeta",
+      "tomas": [
+        {
+          "captura": "03-tarjeta",
+          "resalte": "tarjeta"
+        },
+        {
+          "captura": "04-subida",
+          "resalte": "archivo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En la tarjeta OC del cliente, toca Subir la OC del cliente y elige el PDF o la foto.",
+        "Queda guardada en la orden, con tu nombre y la hora."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ahora dice «Abrir OC»",
+      "tomas": [
+        {
+          "captura": "05-abrir-oc",
+          "resalte": "oc"
+        },
+        {
+          "captura": "05-abrir-oc",
+          "resalte": "descargar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Arriba ya dice Abrir OC: cualquiera de tu equipo la encuentra al momento.",
+        "Al lado, en Descargar la OT, elige PDF, Word o Excel."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La OT sale con el logo y lo comercial",
+      "tomas": [
+        {
+          "captura": "06-pdf",
+          "resalte": [
+            "nombre",
+            "titulo"
+          ]
+        },
+        {
+          "captura": "07-comercial",
+          "resalte": "comercial",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La orden de trabajo sale con el logo, el cliente y la unidad.",
+        "Abajo trae la cotización, el monto de la venta y la orden de compra del cliente."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En «Documentos», todo junto",
+      "tomas": [
+        {
+          "captura": "08-documentos",
+          "resalte": "pestana"
+        },
+        {
+          "captura": "08-documentos",
+          "resalte": "lista",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "09-vista",
+          "resalte": [
+            "titulo",
+            "aparte"
+          ],
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Toca la pestaña Documentos.",
+        "Ahí están la OT del sistema, su PDF, la orden de compra del cliente y la cotización.",
+        "Toca uno para verlo al lado, o Abrir aparte para verlo en grande."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Nada se pierde en el correo",
+        "El monto solo lo ve quien debe"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque los papeles de cada venta quedan juntos, y nadie los busca en el correo.",
+        "Y el monto de la venta lo ve solo quien debe verlo: la planta abre la misma OT sin montos.",
+        "El sistema ordena los documentos; tú decides qué enviar al cliente."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Sube la OC del cliente",
+        "Baja la OT en PDF, Word o Excel",
+        "Revisa todo en «Documentos»"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: sube la orden de compra del cliente en su tarjeta.",
+        "Dos: baja la OT en PDF, Word o Excel.",
+        "Tres: revisa todos sus papeles en Documentos."
+      ]
+    }
+  ]
+}

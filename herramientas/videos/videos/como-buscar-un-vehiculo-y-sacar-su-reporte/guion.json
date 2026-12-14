@@ -1,0 +1,164 @@
+{
+  "id": "como-buscar-un-vehiculo-y-sacar-su-reporte",
+  "tarea": "Cómo buscar un vehículo y sacar su reporte",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, Consultas, Vehículos, Ingreso y salida de vehículos, Historial, RUC, DNI, placa, chasis, Fecha de ingreso, Motivo de ingreso, Fabricación, Reporte en Excel o PDF, Bajar en PDF, Requerimientos.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Encuentra cualquier unidad **por el RUC de su cliente**",
+      "frases": [
+        "Encuentra cualquier unidad que entró a la planta, con solo el RUC de su cliente."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Había que preguntar a Requerimientos",
+        "El cuaderno no decía de qué cliente era"
+      ],
+      "ahora": {
+        "captura": "03-filtros",
+        "resalte": "fila",
+        "puntos": [
+          "Cliente, RUC y tipo en cada fila",
+          "Por fecha, motivo o búsqueda"
+        ]
+      },
+      "frases": [
+        "Antes, para saber qué unidades entraron de un cliente, había que preguntarle a Requerimientos.",
+        "Ahora cada fila dice el cliente, su RUC y el tipo de unidad, y la buscas como quieras."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Vehículos › Historial",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "historial",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Consultas, entra a Vehículos.",
+        "Toca Historial: ahí están las que siguen en planta y las que ya salieron."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca por el RUC o el DNI del cliente",
+      "tomas": [
+        {
+          "captura": "02-por-ruc",
+          "resalte": "buscar"
+        },
+        {
+          "captura": "02-por-ruc",
+          "resalte": "filas",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Escribe el RUC o el DNI del cliente. También sirve la placa, el chasis o el código.",
+        "Salen solo sus unidades, con el motivo, el ingreso y la salida."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Afina por fecha y por motivo",
+      "tomas": [
+        {
+          "captura": "03-filtros",
+          "resalte": "fecha"
+        },
+        {
+          "captura": "03-filtros",
+          "resalte": "periodo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-filtros",
+          "resalte": "motivo",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En Fecha de ingreso elige el día, la semana, el mes o el año, y un día de ese periodo.",
+        "Debajo te dice qué periodo estás mirando.",
+        "Y en Motivo de ingreso, por ejemplo, solo las de fabricación."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Baja el reporte con la misma búsqueda",
+      "tomas": [
+        {
+          "captura": "04-reporte",
+          "resalte": "periodo"
+        },
+        {
+          "captura": "04-reporte",
+          "resalte": "pdf",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-pdf",
+          "resalte": "titulo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "06-filas",
+          "resalte": "filas",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Abre Reporte en Excel o PDF y elige el periodo.",
+        "Toca Bajar en PDF.",
+        "Sale con el logo y dice con qué búsqueda y qué motivo se armó.",
+        "Cada unidad con su cliente, su salida y sus días en planta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Respondes al cliente al instante",
+        "Lo mismo en pantalla y en el reporte"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque respondes al instante qué unidades de un cliente entraron y cuáles siguen en planta,",
+        "y el reporte lleva lo mismo que ves en la pantalla."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Busca por RUC o DNI",
+        "Filtra por fecha y motivo",
+        "Baja el reporte en PDF"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: en el Historial, busca por el RUC o el DNI del cliente.",
+        "Dos: filtra por la fecha de ingreso y el motivo.",
+        "Tres: baja el reporte en PDF o en Excel."
+      ]
+    }
+  ]
+}

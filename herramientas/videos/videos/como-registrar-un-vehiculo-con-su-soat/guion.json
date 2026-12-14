@@ -1,0 +1,208 @@
+{
+  "id": "como-registrar-un-vehiculo-con-su-soat",
+  "tarea": "Cómo registrar un vehículo con su SOAT",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, Control de activos, Registrar activo, vehículo, camioneta, placa, VIN, SOAT, seguro, Cargar SOAT o seguro, Cargar póliza, prima, Tesorería, Gerencia, por vencer.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Que ningún SOAT **se venza sin que lo sepas**",
+      "frases": [
+        "Registra tus vehículos y que ningún SOAT se venza sin que lo sepas."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los datos del vehículo, en papeles sueltos",
+        "El vencimiento del SOAT, de memoria"
+      ],
+      "ahora": {
+        "captura": "07-vence",
+        "resalte": "vencimientos",
+        "puntos": [
+          "Cada vehículo con su placa y su VIN",
+          "Lo que vence, a la vista"
+        ]
+      },
+      "frases": [
+        "Antes, los datos de cada vehículo estaban en papeles sueltos, y el vencimiento del SOAT se llevaba de memoria.",
+        "Ahora cada vehículo tiene su ficha, y lo que está por vencer sale arriba, a la vista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Control de activos",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú de Administración, entra a Control de activos.",
+        "Toca Registrar activo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Qué es, marca, modelo, placa y VIN",
+      "tomas": [
+        {
+          "captura": "02-datos",
+          "resalte": "clase"
+        },
+        {
+          "captura": "02-datos",
+          "resalte": "modelo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-datos",
+          "resalte": "placa",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Elige Vehículo y escribe qué es.",
+        "Pon la marca, el modelo y el año.",
+        "Escribe la placa y el número de serie: el sistema no deja repetir una placa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Su valor y quién lo tiene",
+      "tomas": [
+        {
+          "captura": "03-valor",
+          "resalte": "valor"
+        },
+        {
+          "captura": "03-valor",
+          "resalte": "cargo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-valor",
+          "resalte": "registrar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Pon el valor de adquisición.",
+        "Escribe quién lo usa, por ejemplo, Logística.",
+        "Toca Registrar activo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En su ficha, carga el SOAT",
+      "tomas": [
+        {
+          "captura": "04-ficha",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "04-ficha",
+          "resalte": "poliza",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Abre la ficha del vehículo.",
+        "Toca Cargar SOAT o seguro."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Aseguradora, vigencia, prima y póliza",
+      "tomas": [
+        {
+          "captura": "05-soat",
+          "resalte": "tipo"
+        },
+        {
+          "captura": "05-soat",
+          "resalte": "vigencia",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-soat",
+          "resalte": "prima",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "05-soat",
+          "resalte": "cargar",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Elige SOAT y escribe la aseguradora.",
+        "Pon desde cuándo vale y cuándo vence.",
+        "Escribe la prima y sube el certificado escaneado.",
+        "Toca Cargar póliza."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda por pagar, con su vencimiento",
+      "tomas": [
+        {
+          "captura": "06-poliza",
+          "resalte": "poliza"
+        },
+        {
+          "captura": "07-vence",
+          "resalte": "vencimientos",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El SOAT queda por pagar, y Tesorería recibe el aviso para pagarlo.",
+        "Como vence en diez días, sale arriba en SOAT y seguro por vencer."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Avisa a los 30, 15 y 7 días",
+        "Nada se borra: se anula con motivo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque Gerencia y Administración reciben el aviso a los treinta, quince y siete días del vencimiento.",
+        "Y nada se borra: una póliza mal cargada se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Registra el vehículo con su placa",
+        "Carga su SOAT con la vigencia",
+        "Mira lo que vence"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: registra el vehículo con su placa y su número de serie.",
+        "Dos: en su ficha, carga el SOAT con su vigencia y su prima.",
+        "Tres: lo que está por vencer sale arriba, a la vista."
+      ]
+    }
+  ]
+}

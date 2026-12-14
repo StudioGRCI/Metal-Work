@@ -1,0 +1,172 @@
+{
+  "id": "como-sumar-un-proveedor-a-administracion",
+  "tarea": "Cómo sumar un proveedor a Administración",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, Logística, Proveedores de Administración, De Logística, Sumar a Administración, Sacar de Administración, Nuevo proveedor de oficina, OC de oficina, San Jorge.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Usa los proveedores de Logística **sin registrarlos otra vez**",
+      "frases": [
+        "Suma a tu padrón un proveedor que ya tiene Logística, sin registrarlo otra vez."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Un solo padrón para todas las compras",
+        "O el mismo proveedor registrado dos veces"
+      ],
+      "ahora": {
+        "captura": "05-tu-padron",
+        "resalte": "proveedor",
+        "puntos": [
+          "Tu padrón, aparte",
+          "El mismo proveedor, con la marca de los dos"
+        ]
+      },
+      "frases": [
+        "Antes, las compras de oficina y las de planta usaban el mismo padrón, o el proveedor se registraba dos veces.",
+        "Ahora tienes tu propio padrón, y un proveedor puede ser de las dos áreas sin repetirse."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Proveedores de Administración",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "vacio",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Compras de oficina, entra a Proveedores de Administración.",
+        "Aquí ves solo los tuyos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira «De Logística» y busca al proveedor",
+      "tomas": [
+        {
+          "captura": "02-logistica",
+          "resalte": "pestana"
+        },
+        {
+          "captura": "02-logistica",
+          "resalte": "buscador",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-logistica",
+          "resalte": "proveedor",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Toca De Logística.",
+        "Busca al proveedor por su nombre.",
+        "Aquí está, con sus compras y su cumplimiento."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Sumar a Administración»",
+      "tomas": [
+        {
+          "captura": "03-sumar",
+          "resalte": "sumar"
+        }
+      ],
+      "frases": [
+        "En su fila, toca Sumar a Administración."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda con la marca de los dos",
+      "tomas": [
+        {
+          "captura": "04-sumado",
+          "resalte": "marca"
+        },
+        {
+          "captura": "04-sumado",
+          "resalte": "sacar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Ahora dice Administración y Logística: es el mismo proveedor, para las dos áreas.",
+        "Si te equivocaste, Sacar de Administración lo quita de tu padrón."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ya está en tu padrón",
+      "tomas": [
+        {
+          "captura": "05-tu-padron",
+          "resalte": "pestana"
+        },
+        {
+          "captura": "05-tu-padron",
+          "resalte": "proveedor",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-tu-padron",
+          "resalte": "nuevo",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Vuelve a De Administración.",
+        "El proveedor ya está en tu padrón, listo para tu orden de compra.",
+        "Si Logística no lo tiene, regístralo con Nuevo proveedor de oficina."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Tu OC elige solo de tu padrón",
+        "Un proveedor, un solo registro"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque tu orden de compra de oficina elige solo de tu padrón,",
+        "y el proveedor tiene un solo registro, con sus compras de las dos áreas.",
+        "Las cuentas bancarias las sigue llevando Logística."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Busca en «De Logística»",
+        "Toca «Sumar a Administración»",
+        "Ya está en tu padrón"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: busca al proveedor que ya tiene Logística.",
+        "Dos: toca Sumar a Administración.",
+        "Tres: ya está en tu padrón, con la marca de los dos."
+      ]
+    }
+  ]
+}

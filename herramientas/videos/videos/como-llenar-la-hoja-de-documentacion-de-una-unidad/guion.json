@@ -1,0 +1,208 @@
+{
+  "id": "como-llenar-la-hoja-de-documentacion-de-una-unidad",
+  "tarea": "Cómo llenar la hoja de documentación de una unidad",
+  "puesto": "Tramitador",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Trámites, Documentación de unidades, Registrar la hoja de una unidad, Abrir su ficha, Fabricación, Montaje, Modificación, Producto, VIN, 17 caracteres, Medidas y pesos, carga útil, Guardar la hoja, Subir documento, Tarjeta de propiedad, PRODUCE.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Los datos de cada unidad, **una sola vez y sin errores**",
+      "frases": [
+        "Llena los datos de cada unidad una vez, y el sistema revisa el VIN."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Los datos se copiaban en cada trámite",
+        "Un VIN mal escrito se veía en SUNARP"
+      ],
+      "ahora": {
+        "captura": "09-hoja",
+        "resalte": "hoja",
+        "puntos": [
+          "Una hoja por unidad, para todo",
+          "El VIN se revisa al guardar"
+        ]
+      },
+      "frases": [
+        "Antes, los datos de la unidad se copiaban en cada trámite, y un VIN mal escrito se descubría tarde.",
+        "Ahora llenas una hoja por unidad, y el VIN se revisa antes de guardar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Documentación de unidades",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Trámites, entra a Documentación de unidades.",
+        "Toca Registrar la hoja de una unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige la unidad y abre su ficha",
+      "tomas": [
+        {
+          "captura": "02-elegir",
+          "resalte": "unidad"
+        },
+        {
+          "captura": "03-ficha",
+          "resalte": "editar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige la unidad por su placa o su código, y toca Abrir su ficha.",
+        "En su ficha, toca Registrar la hoja."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Qué se hizo, el vehículo y sus medidas",
+      "tomas": [
+        {
+          "captura": "04-actividad",
+          "resalte": "actividad"
+        },
+        {
+          "captura": "04-actividad",
+          "resalte": "producto",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-vehiculo",
+          "resalte": "vehiculo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "06-medidas",
+          "resalte": "medidas",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Marca qué se hizo: fabricación, montaje o modificación.",
+        "Escribe el producto. La fecha decide el trimestre de PRODUCE.",
+        "Llena el tipo de vehículo, la categoría, la marca y el color.",
+        "Y las medidas y los pesos. La carga útil sale sola."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El VIN lleva 17 caracteres",
+      "tomas": [
+        {
+          "captura": "07-vin-corto",
+          "resalte": "vin"
+        },
+        {
+          "captura": "08-vin",
+          "resalte": "vin",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "08-vin",
+          "resalte": "guardar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Si al VIN le falta un caracter, no se guarda: te dice cuántos escribiste y el cursor vuelve al VIN.",
+        "Corrígelo con sus diecisiete caracteres.",
+        "Toca Guardar la hoja."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La hoja queda en su ficha",
+      "tomas": [
+        {
+          "captura": "09-hoja",
+          "resalte": "vin"
+        },
+        {
+          "captura": "09-hoja",
+          "resalte": "pesos",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La hoja queda en la ficha, con el VIN asignado.",
+        "Y los pesos, con la carga útil calculada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube sus documentos",
+      "tomas": [
+        {
+          "captura": "10-subir",
+          "resalte": "clase"
+        },
+        {
+          "captura": "10-subir",
+          "resalte": "guardar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "11-subido",
+          "resalte": "subido",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Toca Subir documento y elige cuál es, por ejemplo la tarjeta de propiedad.",
+        "Elige el archivo y toca Guardar en la unidad.",
+        "Queda en la lista, y la ficha te dice qué falta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Un VIN mal escrito no pasa",
+        "PRODUCE sale de estas hojas"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque un VIN mal escrito no llega a la tarjeta,",
+        "y el reporte de PRODUCE se arma solo con estas hojas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Elige la unidad",
+        "Llena la hoja con su VIN",
+        "Sube sus documentos"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: elige la unidad y abre su ficha.",
+        "Dos: llena la hoja, con el VIN de diecisiete caracteres.",
+        "Tres: sube sus documentos y mira qué falta."
+      ]
+    }
+  ]
+}
