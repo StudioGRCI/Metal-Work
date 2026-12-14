@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Fragment } from 'react'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -19,6 +20,16 @@ import { paginaPedida } from '@/lib/dominio/paginas'
 export const metadata = { title: 'Proveedores' }
 
 /** El padrón que se mira (decisión D6, migración 20261212100000): `?de=oficina` es la base de Administración. */
+/** «Nombre · teléfono» que se parte entre las piezas, nunca dentro de una. */
+function piezas(partes: string[]) {
+  return partes.map((parte, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' · '}
+      <span className="whitespace-nowrap">{parte}</span>
+    </Fragment>
+  ))
+}
+
 function padronPedido(valor: unknown) {
   return valor === 'oficina' || valor === 'logistica' ? valor : undefined
 }
@@ -130,13 +141,15 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
               <TH className="hidden md:table-cell">Documento</TH>
               {/* En el teléfono, contacto y pago bajan a la celda del nombre: así
                   caben el RUC y Editar sin correr la tabla de lado. */}
-              {/* Contacto, cumplimiento y cuentas desde 1280 px: entre 768 y 1279 (una
-                  laptop con el zoom de Windows) la tabla se salía de costado. Hasta
-                  ahí, bajan a la celda del nombre. */}
-              <TH className="hidden xl:table-cell">Contacto</TH>
+              {/* Cumplimiento desde 1280 px; contacto y cuentas desde 1700: con un
+                  proveedor de Logística, que lleva «Sumar a Administración», la tabla
+                  pedía 1 183 px y a 1440 cortaba ese botón. A 1536 tampoco: con una
+                  cuenta del BCP («BANCO DE CREDITO DEL PERU · S/ · 191-…») se salía
+                  77 px. Hasta ahí, bajan a la celda del nombre. */}
+              <TH className="hidden min-[1700px]:table-cell">Contacto</TH>
               <TH className="hidden md:table-cell">Pago</TH>
               <TH className="hidden xl:table-cell">Cumplimiento</TH>
-              {verCuentas && <TH className="hidden xl:table-cell">Cuentas</TH>}
+              {verCuentas && <TH className="hidden min-[1700px]:table-cell">Cuentas</TH>}
               {conAcciones && <TH className="md:w-80">Acciones</TH>}
             </tr>
           </TablaCabecera>
@@ -159,7 +172,8 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
               />
             ) : (
               proveedores.map((p) => {
-                const contacto = [p.contacto, p.telefono].filter(Boolean).join(' · ')
+                // Cada pieza en un renglón entero: el teléfono partido en el guion se lee mal al marcarlo.
+                const contacto = [p.contacto, p.telefono].filter((x): x is string => Boolean(x))
                 const pago = condicionDePago(p.condicion_pago, p.dias_credito)
                 return (
                   <TR key={p.id} data-proveedor={p.id}>
@@ -182,15 +196,23 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
                         <p className="text-xs text-texto-suave">{[p.nombre_comercial, p.rubro].filter(Boolean).join(' · ')}</p>
                       )}
                       {/* En el teléfono el RUC baja aquí: su columna aparte dejaba el nombre en cuatro renglones. */}
-                      <p className="text-xs text-texto-suave md:hidden">
+                      <p className="text-xs text-texto-suave md:hidden" data-documento-en-ficha>
                         {[`${p.tipo_documento} ${p.numero_documento}`, pago].join(' · ')}
                       </p>
-                      {(contacto || p.correo) && (
-                        <p className="text-xs text-texto-suave xl:hidden">{[contacto, p.correo].filter(Boolean).join(' · ')}</p>
-                      )}
-                      {/* Lo mismo que la columna «Cuentas», que no se ve hasta 1280 px. */}
+                      {/* Lo mismo que la columna «Contacto», también cuando no hay: «Sin contacto», no un hueco. */}
+                      <div className="text-xs text-texto-suave min-[1700px]:hidden" data-contacto-en-ficha>
+                        {contacto.length === 0 && !p.correo ? (
+                          <p>Sin contacto</p>
+                        ) : (
+                          <>
+                            {contacto.length > 0 && <p>{piezas(contacto)}</p>}
+                            {p.correo && <p>{p.correo}</p>}
+                          </>
+                        )}
+                      </div>
+                      {/* Lo mismo que la columna «Cuentas», que no se ve hasta 1700 px. */}
                       {verCuentas && (
-                        <div className="mt-1 text-xs text-texto-suave xl:hidden" data-cuentas-en-ficha>
+                        <div className="mt-1 text-xs text-texto-suave min-[1700px]:hidden" data-cuentas-en-ficha>
                           {p.cuentas.length === 0 ? (
                             <p className="text-aviso">Sin cuenta</p>
                           ) : (
@@ -209,8 +231,8 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
                     <TD className="hidden whitespace-nowrap md:table-cell">
                       <span className="text-texto-suave">{p.tipo_documento} </span><span className="tabular">{p.numero_documento}</span>
                     </TD>
-                    <TD className="hidden text-texto-suave xl:table-cell">
-                      {contacto || '—'}
+                    <TD className="hidden text-texto-suave min-[1700px]:table-cell">
+                      {contacto.length > 0 ? piezas(contacto) : '—'}
                       {p.correo && <p className="text-xs">{p.correo}</p>}
                     </TD>
                     <TD className="hidden whitespace-nowrap text-texto-suave md:table-cell">{pago}</TD>
@@ -218,7 +240,7 @@ export default async function PaginaProveedores({ searchParams }: PageProps<'/pr
                       {cumplimiento ? <Cumplimiento datos={cumplimiento.get(p.id)} /> : <span className="text-texto-tenue">—</span>}
                     </TD>
                     {verCuentas && (
-                      <TD className="hidden text-texto-suave xl:table-cell">
+                      <TD className="hidden text-texto-suave min-[1700px]:table-cell">
                         {p.cuentas.length === 0 ? (
                           <span className="text-aviso">Sin cuenta</span>
                         ) : (
