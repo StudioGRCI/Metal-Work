@@ -79,7 +79,7 @@ const puesto = {
       cuando: 'Cuando Gerencia General aprueba una cotización: te llega a «Te toca».',
       pasos: [
         'Entra a **Cotización**, pestaña «Aprobadas que esperan OT», o a **Órdenes de trabajo**.',
-        'Toca [[Cargar la OT]] de cada unidad. En su tarjeta, **Crear la OT** la hace en el sistema: el número sale solo, la ficha técnica parte de la plantilla de la carrocería y la ajustas a lo que pidió el cliente, con su código interno y la fecha de entrega comprometida. El PDF sale sin precios ni forma de pago. Revísala antes de emitir: por ahora la ficha no se corrige después.',
+        'Toca [[Cargar la OT]] de cada unidad. En su tarjeta, **Crear la OT** la hace en el sistema: el número sale solo, la ficha técnica parte de la plantilla de la carrocería y la ajustas a lo que pidió el cliente, con su código interno y la fecha de entrega comprometida. El PDF sale sin precios ni forma de pago. Revísala antes de emitir: por ahora la ficha no se corrige después. Se puede emitir sin fecha de entrega, pero su PDF dice «Por definir» aunque la fecha se ponga después.',
         'Si la OT ya está hecha en papel, **Subir el PDF de la OT** sigue en la misma tarjeta, por si pasa algo.',
         'Sin la OT, el código y la fecha, Diseño, el taller y el seguimiento de entregas no tienen con qué trabajar.',
         'Si hay que detener una OT, páusala con su motivo; reanúdala igual. La supervisión del taller recibe el aviso.',

@@ -80,8 +80,12 @@ const [cot] = await consulta(
   `select v.id, v.numero, v.cantidad_unidades, v.ordenes_faltantes
      from public.v_cotizaciones_pdf v
     where v.estado = 'APROBADA' and v.archivada_en is null and v.ordenes_faltantes > 0
+      and ($1::text = '' or v.numero = $1)
       and exists (select 1 from public.plantillas_ficha p where p.tipo_carroceria_id = v.tipo_carroceria_id and p.activa)
     order by v.creado_en limit 1`,
+  // COT=<número> elige la cotización: sin ella toma la más antigua, que puede ser
+  // la que otro está mirando en el mismo banco.
+  [process.env.COT ?? ''],
 )
 if (!cot) throw new Error('El banco no tiene una cotización aprobada que espere su OT y tenga plantilla: rehazlo con preparar.sh.')
 const [{ n: numeroEsperado }] = await comoCuenta(ADMINISTRACION, 'select public.numero_de_la_proxima_ot() as n')
@@ -167,13 +171,32 @@ try {
   comprobar((await pagina.locator('[data-linea-de-ficha]').count()) < lineasAlAbrir, 'quitar la sección se lleva sus líneas')
   await pagina.locator('[data-deshacer] button').click()
   comprobar((await pagina.locator('[data-linea-de-ficha]').count()) === lineasAlAbrir, '«Deshacer» las devuelve')
+  await pagina.waitForFunction(() => document.activeElement?.id?.startsWith('ficha-detalle-'), null, { timeout: 3000 }).catch(() => {})
+  comprobar(
+    await pagina.evaluate(() => {
+      const a = document.activeElement
+      return Boolean(a?.id?.startsWith('ficha-detalle-') && a.closest('details')?.open)
+    }),
+    'tras «Deshacer», el cursor va a la sección devuelta, abierta (no a la página)',
+  )
   // Escribir después de quitar apaga «Deshacer»: si no, devolvía la foto de antes y se llevaba lo escrito.
   // Una sección de al menos dos líneas, que sigue ahí después de quitar una.
   const conVarias = await pagina.locator('details[data-seccion-de-ficha]').evaluateAll((ds) => ds.findIndex((d, i) => i > 0 && d.querySelectorAll('[data-linea-de-ficha]').length > 1))
+  comprobar(conVarias > 0, 'la plantilla trae otra sección con más de una línea para renombrar')
   const segunda = pagina.locator('details[data-seccion-de-ficha]').nth(conVarias)
   await segunda.locator('summary').click()
   await segunda.locator('[data-linea-de-ficha]').first().getByRole('button', { name: /^Quitar/ }).click()
   comprobar(await pagina.evaluate(() => document.activeElement?.closest('[data-deshacer]') !== null), 'tras la ✕, el cursor va a su «Deshacer»')
+  // Con el teclado: Enter en «Deshacer» devuelve la línea y deja el cursor en ella.
+  const quitadaId = await segunda.locator('[data-linea-de-ficha]').count()
+  await pagina.keyboard.press('Enter')
+  await pagina.waitForFunction(() => document.activeElement?.id?.startsWith('ficha-detalle-'), null, { timeout: 3000 }).catch(() => {})
+  comprobar(
+    (await segunda.locator('[data-linea-de-ficha]').count()) === quitadaId + 1 &&
+      (await pagina.evaluate(() => document.activeElement?.id?.startsWith('ficha-detalle-'))),
+    'Enter en «Deshacer» devuelve la línea con el cursor en ella',
+  )
+  await segunda.locator('[data-linea-de-ficha]').first().getByRole('button', { name: /^Quitar/ }).click()
   await segunda.locator('textarea').first().fill('ESCRITO DESPUÉS DE QUITAR')
   comprobar((await pagina.locator('[data-deshacer]').count()) === 0, 'escribir después apaga «Deshacer» y no se pierde lo escrito')
   // Renombrar una sección no la pliega ni pierde el cursor.

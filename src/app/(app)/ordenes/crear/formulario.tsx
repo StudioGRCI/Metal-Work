@@ -28,20 +28,24 @@ type Accesorio = AccesorioDeFicha & { clave: string }
 
 const SECCION_EN_BLANCO = 'DESCRIPCIÓN DEL TRABAJO'
 
+const recortar = (texto: string, hasta: number) => (texto.length > hasta ? `${texto.slice(0, hasta).trimEnd()}…` : texto)
+
 // Las claves nacen del orden de la plantilla, no al azar: el servidor pinta la
 // misma pantalla que el navegador y los `id` de los campos tienen que coincidir.
-const conClave = <T,>(lista: T[], prefijo: string) => lista.map((x, i) => ({ ...x, clave: `${prefijo}${i}` }))
+// El guion separa el prefijo del orden: sin él, «n1»+«0» daba «n10», la misma
+// clave que la décima línea agregada, y las dos se editaban y se quitaban juntas.
+const conClave = <T,>(lista: T[], prefijo: string) => lista.map((x, i) => ({ ...x, clave: `${prefijo}-${i}` }))
 
 function lineasDe(ficha: FichaDePlantilla | null, prefijo: string): Linea[] {
   if (ficha && ficha.lineas.length > 0) {
     const grupos = new Map<string, string>()
     return conClave(ficha.lineas, prefijo).map((l) => {
       const nombre = l.seccion.trim().toLocaleUpperCase('es-PE')
-      if (!grupos.has(nombre)) grupos.set(nombre, `${prefijo}g${grupos.size}`)
+      if (!grupos.has(nombre)) grupos.set(nombre, `${prefijo}-g${grupos.size}`)
       return { ...l, grupo: grupos.get(nombre)! }
     })
   }
-  return [{ clave: `${prefijo}0`, grupo: `${prefijo}g0`, seccion: SECCION_EN_BLANCO, etiqueta: null, detalle: '' }]
+  return [{ clave: `${prefijo}-0`, grupo: `${prefijo}-g0`, seccion: SECCION_EN_BLANCO, etiqueta: null, detalle: '' }]
 }
 
 /** Las secciones en el orden en que aparecen, cada una con sus líneas. */
@@ -170,7 +174,8 @@ export function FormularioCrearOt({
    * accesorios) y el cursor va a su «Deshacer»: en `body` no sabía dónde seguir.
    */
   const quitar = useCallback((texto: string, claves: Set<string>, donde: string) => {
-    setQuitado({ texto, donde, ...actual.current })
+    const [primera] = claves
+    setQuitado({ texto, donde, primera, ...actual.current })
     setTocada(true)
     setLineas((antes) => antes.filter((l) => !claves.has(l.clave)))
     setAccesorios((antes) => antes.filter((a) => !claves.has(a.clave)))
@@ -182,6 +187,16 @@ export function FormularioCrearOt({
     setLineas(q.lineas)
     setAccesorios(q.accesorios)
     setQuitado(null)
+    // «Deshacer» desaparece al pulsarlo: el cursor va a lo que volvió, y no a
+    // la página, lejos de lo devuelto (tercera pasada del auditor de diseño).
+    const id = q.lineas.some((l) => l.clave === q.primera) ? `ficha-detalle-${q.primera}` : `acc-descripcion-${q.primera}`
+    requestAnimationFrame(() => {
+      const campo = document.getElementById(id)
+      const pliegue = campo?.closest('details')
+      if (pliegue) pliegue.open = true
+      campo?.focus()
+      campo?.scrollIntoView({ block: 'nearest' })
+    })
   }, [])
 
   function usarPlantilla(id: string) {
@@ -625,7 +640,7 @@ function idaALaOt(o: { id: string; numero: string; yaEstaba?: boolean }, mostrad
 
 const cantidadValida = (c: string) => c.trim() === '' || (/^\d{1,6}(\.\d{1,2})?$/.test(c.trim()) && Number(c) > 0)
 
-type Quitado = { texto: string; donde: string; lineas: Linea[]; accesorios: Accesorio[] }
+type Quitado = { texto: string; donde: string; primera: string | undefined; lineas: Linea[]; accesorios: Accesorio[] }
 
 /** «Se quitó PINTURA · Deshacer», donde estaba lo quitado; el cursor llega a su botón, que lo lee. */
 function Deshacer({ quitado, alDeshacer }: { quitado: { texto: string } | null; alDeshacer: () => void }) {
@@ -765,7 +780,7 @@ const LineaDeLaFicha = memo(function LineaDeLaFicha({
         variante="fantasma"
         tamano="icono"
         aria-label={linea.etiqueta ? `Quitar la línea «${linea.etiqueta}»` : 'Quitar esta línea'}
-        onClick={() => alQuitar(linea.etiqueta ? `Se quitó la línea «${linea.etiqueta}».` : 'Se quitó una línea.', new Set([linea.clave]), seccion)}
+        onClick={() => alQuitar(linea.etiqueta ? `Se quitó la línea «${recortar(linea.etiqueta, 40)}».` : 'Se quitó una línea.', new Set([linea.clave]), seccion)}
         className="justify-self-end sm:order-last"
       >
         <X aria-hidden className="size-4" />
@@ -839,7 +854,7 @@ const FilaDeAccesorio = memo(function FilaDeAccesorio({
         variante="fantasma"
         tamano="icono"
         aria-label={`Quitar el accesorio ${numero}`}
-        onClick={() => alQuitar(accesorio.descripcion.trim() ? `Se quitó el accesorio «${accesorio.descripcion.trim().slice(0, 40)}».` : 'Se quitó un accesorio.', new Set([accesorio.clave]), 'accesorios')}
+        onClick={() => alQuitar(accesorio.descripcion.trim() ? `Se quitó el accesorio «${recortar(accesorio.descripcion.trim(), 40)}».` : 'Se quitó un accesorio.', new Set([accesorio.clave]), 'accesorios')}
         className="sm:order-last"
       >
         <X aria-hidden className="size-4" />

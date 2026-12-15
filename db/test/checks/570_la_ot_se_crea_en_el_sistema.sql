@@ -156,6 +156,15 @@ begin
   exception when check_violation then
     perform test.afirmar(sqlerrm like '%mayor que cero%', 'la cantidad cero se dice así: ' || sqlerrm);
   end;
+  -- Tres decimales no entran: la columna guarda dos y redondear cambiaría lo escrito.
+  begin
+    perform public.crear_ot_de_cotizacion_en_el_sistema(current_setting('prueba.cot')::uuid, current_setting('prueba.ot_mala')::uuid,
+      v_num, 'QA570 SR/1', 'SEMIRREMOLQUE', null, v_ruta, 'MW-OT.pdf', 2048, '', '', null, null,
+      '[{"seccion":"PINTURA","detalle":"Base epóxica"}]'::jsonb, '[{"descripcion":"Cinta","cantidad":"1.234","unidad":"m","incluye":true}]'::jsonb);
+    raise exception 'FALLA: entró una OT con un accesorio de tres decimales';
+  exception when check_violation then
+    perform test.afirmar(sqlerrm like '%dos decimales%', 'los tres decimales se dicen así: ' || sqlerrm);
+  end;
   perform test.afirmar(not exists (select 1 from public.ordenes_trabajo where id = current_setting('prueba.ot_mala')::uuid),
     'ninguno de los rechazados dejó una OT');
 

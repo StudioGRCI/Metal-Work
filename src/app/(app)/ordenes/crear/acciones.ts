@@ -18,6 +18,17 @@ const ES_FECHA = /^\d{4}-\d{2}-\d{2}$/
 const ES_NUMERO_OT = /^\d{4,9}-\d{4}$/
 
 /** El contenido de una plantilla para llenar la OT con ella. */
+/**
+ * Por qué no se guardó el PDF, sin repetir «no se pudo guardar» detrás de
+ * «No se pudo guardar el PDF de la OT.» (tercera pasada de funcionalidad). En
+ * el servidor no se culpa a la señal: la red que falló es la del servidor.
+ */
+function motivoDelPdf(error: { message: string }): string {
+  const motivo = mensajeDeArchivo(error)
+  const repetido = 'El archivo no se pudo guardar. '
+  return motivo.startsWith(repetido) ? motivo.slice(repetido.length) : motivo
+}
+
 export async function leerFichaDePlantilla(plantillaId: string): Promise<ResultadoAccion<FichaDePlantilla>> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'ordenes.crear')) return { ok: false, error: SIN_PERMISO }
@@ -123,7 +134,7 @@ export async function crearOtEnElSistema(
   }
   const yaQuedo = (o: { id: string; numero: string }): ResultadoAccion<{ id: string; numero: string; yaEstaba?: boolean }> => ({
     ok: true,
-    mensaje: `La OT ${o.numero} ya había quedado emitida la primera vez que la enviaste: lo que cambiaste después no se guardó.`,
+    mensaje: `La OT ${o.numero} ya había quedado emitida la primera vez que la enviaste: si cambiaste algo después, no se guardó.`,
     datos: { id: o.id, numero: o.numero, yaEstaba: true },
   })
   let antes: { id: string; numero: string } | null
@@ -212,7 +223,7 @@ export async function crearOtEnElSistema(
     if (subida.error) {
       // Un 5xx o un corte pueden llegar con el archivo guardado: se quita (nadie lo nombra).
       await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
-      return { ok: false, error: `No se pudo guardar el PDF de la OT. ${mensajeDeArchivo(subida.error)}` }
+      return { ok: false, error: `No se pudo guardar el PDF de la OT. ${motivoDelPdf(subida.error)}` }
     }
 
     const { error } = await supabase.rpc('crear_ot_de_cotizacion_en_el_sistema', {
@@ -255,8 +266,12 @@ export async function crearOtEnElSistema(
     const enDuda = !error.code || error.code.startsWith('08') || error.code === 'PGRST001'
     if (enDuda) {
       const quedo = await yaEsta().catch(() => null)
-      // Entró con este mismo envío: lo que se ve es lo que quedó.
-      if (quedo) return emitida(quedo.numero)
+      if (quedo) {
+        // Si la emitió otro toque del mismo envío, este PDF no lo nombra nadie y
+        // se quita; si es el suyo, Storage no deja quitarlo (una fila lo nombra).
+        await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
+        return emitida(quedo.numero)
+      }
       return {
         ok: false,
         error: 'No se sabe si la OT se emitió: no llegó la respuesta de la base. Mira en Cotización si la tarjeta ya la tiene antes de volver a emitirla.',
