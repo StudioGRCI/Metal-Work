@@ -442,7 +442,7 @@ async function noSirveAlEnviar(viewport) {
     }
     const { pagina: p, contexto } = await entrar('administracion.local@metalwork.test', viewport)
     await ir(p, '/cotizaciones/pdf?estado=APROBADA_SIN_OT')
-    await p.locator('li').filter({ hasText: cot.numero }).first().getByRole('button', { name: 'Dar código y cargar la OT' }).click()
+    await p.locator('li').filter({ hasText: cot.numero }).first().getByRole('button', { name: 'Subir el PDF de la OT' }).click()
     const v = p.getByRole('dialog')
     await v.waitFor()
     const campo = v.locator(`#aprobar-pdf-${cot.id}`)

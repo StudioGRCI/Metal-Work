@@ -5,7 +5,7 @@
  *
  *   1. Gerencia aprueba dos cotizaciones (con su sesión y el RLS puesto): una
  *      de una carrocería que ya tiene código y otra que nunca tuvo.
- *   2. Administración, en el monitor, abre «Dar código y cargar la OT» de la
+ *   2. Administración, en el monitor, abre «Subir el PDF de la OT» de la
  *      primera: el campo nace con el código que da la base para su puesto
  *      (las partes del último código de esa carrocería y el correlativo que
  *      sigue), y lo dice debajo.
@@ -155,7 +155,7 @@ async function entrar(correo, viewport = MONITOR) {
 async function abrirVentana(pagina, cot) {
   await pagina.goto(`${BASE}/cotizaciones/pdf?q=${encodeURIComponent(cot.numero)}`, { waitUntil: 'networkidle' })
   const tarjeta = pagina.locator(`li[id="${cot.id}"]`)
-  await tarjeta.getByRole('button', { name: 'Dar código y cargar la OT' }).click()
+  await tarjeta.getByRole('button', { name: 'Subir el PDF de la OT' }).click()
   const campo = pagina.locator('#eo-codigo-interno')
   await campo.waitFor({ state: 'visible', timeout: 15000 })
   return campo
@@ -324,7 +324,7 @@ try {
   // Sin volver a cargar la página: la tarjeta que queda es la misma.
   for (let i = 0; i < 20 && reabierto !== yaLibre; i++) {
     await pagina.waitForTimeout(500)
-    await pagina.locator(`li[id="${primera.id}"]`).getByRole('button', { name: 'Dar código y cargar la OT' }).click()
+    await pagina.locator(`li[id="${primera.id}"]`).getByRole('button', { name: 'Subir el PDF de la OT' }).click()
     await campo.waitFor({ state: 'visible', timeout: 15000 })
     reabierto = await campo.inputValue()
     await pagina.keyboard.press('Escape')

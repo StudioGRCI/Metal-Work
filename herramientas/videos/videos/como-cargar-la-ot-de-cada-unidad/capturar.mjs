@@ -98,7 +98,7 @@ const ventana = pagina.getByRole('dialog')
 const codigo = ventana.locator('input[name="codigo_interno"]')
 const numero = ventana.locator('input[name="numero"]')
 const guardar = ventana.getByRole('button', { name: 'Guardar código y OT' })
-const botonDeLa = (cual) => tarjeta.getByRole('button', { name: `Cargar la OT ${cual} de ${UNIDADES}` })
+const botonDeLa = (cual) => tarjeta.getByRole('button', { name: `Subir el PDF de la OT ${cual} de ${UNIDADES}` })
 const ordenes = tarjeta.locator(`ul[aria-label="OT de las ${UNIDADES} unidades"]`)
 
 /** Abre la ventana de la unidad `cual` y elige su PDF; el código y el guardado quedan para quien llama. */

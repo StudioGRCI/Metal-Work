@@ -7,7 +7,7 @@
  * Entrega 2 de Administración, pedido 9 (PR 375). Fuera de cámara, Ventas sube una cotización
  * INVENTADA (la 9702-2026, sin RUC) de una tolva volquete de piso semicircular, la carrocería
  * que en la demostración ya tiene código (VSC_SR_O4_11_26/45), y Gerencia la aprueba. En cámara,
- * Administración abre «Dar código y cargar la OT»: el código nace armado, escribe un cero donde va
+ * Administración abre «Subir el PDF de la OT»: el código nace armado, escribe un cero donde va
  * la letra O y el sistema avisa, vuelve al sugerido, sube la OT (un PDF inventado) y guarda.
  * Se detiene si la 9702-2026 ya existe: rehacer el banco antes de otra corrida.
  */
@@ -85,7 +85,7 @@ await tarjeta.waitFor()
 await tomar('01-entrada', { entrada: menu.getByRole('link', { name: /^Cotización/ }), pastilla })
 
 // 2. La cotización aprobada y su botón.
-const cargar = tarjeta.getByRole('button', { name: 'Dar código y cargar la OT' })
+const cargar = tarjeta.getByRole('button', { name: 'Subir el PDF de la OT' })
 await tomar('02-tarjeta', { numero: cenido(tarjeta.getByText(NUMERO, { exact: true }).first()), cargar }, { arriba: tarjeta })
 
 // 3. El código nace armado y dice de dónde sale.

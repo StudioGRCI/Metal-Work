@@ -8053,6 +8053,58 @@ export type Database = {
           }
         ]
       }
+      ot_emitidas_en_sistema: {
+        Row: {
+          id: string
+          orden_id: string
+          plantilla_ficha_id: string | null
+          emitida_por: string | null
+          emitida_en: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          orden_id: string
+          plantilla_ficha_id?: string | null
+          emitida_por?: string | null
+          emitida_en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          orden_id?: string
+          plantilla_ficha_id?: string | null
+          emitida_por?: string | null
+          emitida_en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ot_emitidas_en_sistema_emitida_por_fkey"
+            columns: ["emitida_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_emitidas_en_sistema_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: true
+            referencedRelation: "ordenes_trabajo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_emitidas_en_sistema_plantilla_ficha_id_fkey"
+            columns: ["plantilla_ficha_id"]
+            isOneToOne: false
+            referencedRelation: "plantillas_ficha"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       ot_entregas: {
         Row: {
           id: string
@@ -8334,6 +8386,50 @@ export type Database = {
             columns: ["responsable_id"]
             isOneToOne: false
             referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      ot_ficha_tecnica: {
+        Row: {
+          id: string
+          orden_id: string
+          seccion: string
+          orden_seccion: number
+          orden_linea: number
+          etiqueta: string | null
+          detalle: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          orden_id: string
+          seccion: string
+          orden_seccion: number
+          orden_linea: number
+          etiqueta?: string | null
+          detalle: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          orden_id?: string
+          seccion?: string
+          orden_seccion?: number
+          orden_linea?: number
+          etiqueta?: string | null
+          detalle?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ot_ficha_tecnica_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_trabajo"
             referencedColumns: ["id"]
           }
         ]
@@ -15142,6 +15238,10 @@ export type Database = {
           formula_rodante: string | null
           marca_origen: string | null
           modelo_origen: string | null
+          tipo_origen: string | null
+          categoria_origen: string | null
+          ejes_origen: number | null
+          ruedas_origen: number | null
           anio_fabricacion: number | null
           anio_modificacion: number | null
           requiere_modificacion: boolean
@@ -15151,10 +15251,6 @@ export type Database = {
           actualizado_por: string | null
           creado_en: string
           actualizado_en: string
-          tipo_origen: string | null
-          categoria_origen: string | null
-          ejes_origen: number | null
-          ruedas_origen: number | null
         }
         Insert: {
           id?: string
@@ -15180,6 +15276,10 @@ export type Database = {
           formula_rodante?: string | null
           marca_origen?: string | null
           modelo_origen?: string | null
+          tipo_origen?: string | null
+          categoria_origen?: string | null
+          ejes_origen?: number | null
+          ruedas_origen?: number | null
           anio_fabricacion?: number | null
           anio_modificacion?: number | null
           requiere_modificacion?: boolean
@@ -15189,10 +15289,6 @@ export type Database = {
           actualizado_por?: string | null
           creado_en?: string
           actualizado_en?: string
-          tipo_origen?: string | null
-          categoria_origen?: string | null
-          ejes_origen?: number | null
-          ruedas_origen?: number | null
         }
         Update: {
           id?: string
@@ -15218,6 +15314,10 @@ export type Database = {
           formula_rodante?: string | null
           marca_origen?: string | null
           modelo_origen?: string | null
+          tipo_origen?: string | null
+          categoria_origen?: string | null
+          ejes_origen?: number | null
+          ruedas_origen?: number | null
           anio_fabricacion?: number | null
           anio_modificacion?: number | null
           requiere_modificacion?: boolean
@@ -15227,10 +15327,6 @@ export type Database = {
           actualizado_por?: string | null
           creado_en?: string
           actualizado_en?: string
-          tipo_origen?: string | null
-          categoria_origen?: string | null
-          ejes_origen?: number | null
-          ruedas_origen?: number | null
         }
         Relationships: [
           {
@@ -19547,6 +19643,26 @@ export type Database = {
         }
         Returns: string
       }
+      crear_ot_de_cotizacion_en_el_sistema: {
+        Args: {
+          p_cotizacion: string | null
+          p_orden: string | null
+          p_numero: string | null
+          p_codigo_interno: string | null
+          p_tipo_unidad: Database["public"]["Enums"]["tipo_unidad_carroceria"] | null
+          p_fecha_entrega: string | null
+          p_ruta_pdf: string | null
+          p_nombre_pdf: string | null
+          p_tamano_pdf: number | null
+          p_marca: string | null
+          p_modelo: string | null
+          p_unidad: number | null
+          p_plantilla: string | null
+          p_ficha: Json | null
+          p_accesorios: Json | null
+        }
+        Returns: string
+      }
       crear_personal: {
         Args: {
           p_nombres: string | null
@@ -20661,6 +20777,12 @@ export type Database = {
           p_os: string | null
         }
         Returns: string
+      }
+      ficha_de_la_plantilla_para_la_ot: {
+        Args: {
+          p_plantilla: string | null
+        }
+        Returns: Json
       }
       ficha_tecnica_de_unidades: {
         Args: {
@@ -22020,6 +22142,10 @@ export type Database = {
         }
         Returns: number
       }
+      numero_de_la_proxima_ot: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       observar_reporte_diario: {
         Args: {
           p_id: string | null
@@ -22539,6 +22665,20 @@ export type Database = {
           p_tipo: string | null
         }
         Returns: string
+      }
+      plantillas_de_ficha_para_la_ot: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string | null
+          nombre: string | null
+          descripcion: string | null
+          predeterminada: boolean | null
+          tipo_carroceria_id: string | null
+          carroceria: string | null
+          tipo_unidad: string | null
+          lineas: number | null
+          accesorios: number | null
+        }[]
       }
       plazos_de_compras: {
         Args: {

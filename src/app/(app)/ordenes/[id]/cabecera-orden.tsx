@@ -159,6 +159,13 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
             : 'Orden registrada con su PDF. Gerencia la aprueba para que Diseño pueda definir las etapas.'}
         </AvisoEnfocado>
       )}
+      {/* La emitida en el sistema desde su cotización (plan de las OT en el
+          sistema, entrega 1) nace aprobada: Diseño ya la tiene. */}
+      {creada && orden.estado === 'APROBADA' && (
+        <AvisoEnfocado className="mb-4 rounded-[var(--radius-base)] bg-exito-suave px-3 py-2">
+          <span data-ot-emitida>OT emitida con su PDF y su ficha técnica. Diseño ya la tiene para definir las etapas, y Gerencia recibió el aviso.</span>
+        </AvisoEnfocado>
+      )}
 
       {/* La que abrió el taller: se dice quién la revisa y que el trabajo no
           espera. Al abrirla se llega acá, a la pestaña de actividades. */}

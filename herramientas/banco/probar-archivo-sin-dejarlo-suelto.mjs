@@ -1820,7 +1820,7 @@ async function cotizacionSinRespuesta(viewport) {
   const administracion = await entrar('administracion.local@metalwork.test', viewport)
   const g = administracion.pagina
   await ir(g, '/cotizaciones/pdf?estado=APROBADA_SIN_OT')
-  await g.locator(`li[id="${cot.id}"]`).getByRole('button', { name: 'Dar código y cargar la OT' }).click()
+  await g.locator(`li[id="${cot.id}"]`).getByRole('button', { name: 'Subir el PDF de la OT' }).click()
   const a = g.getByRole('dialog').first()
   await a.waitFor({ timeout: 20000 })
   await a.locator('#eo-codigo-interno').fill(`QA_SUELTO_${sello}/26`)

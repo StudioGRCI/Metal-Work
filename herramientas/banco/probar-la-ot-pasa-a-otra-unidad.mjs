@@ -289,7 +289,7 @@ for (const [quien, ancho, alto] of [['administracion', 1440, 900], ['administrac
     && fTres[1].startsWith('Unidad 2') && fTres[1].includes(`OT ${ots.a2.numero}`) && fTres[1].includes('Pasó a otro comprador')
     && fTres[2].startsWith('Unidad 3') && fTres[2].includes(`OT ${ots.a3.numero}`) && fTres[2].includes('Pasó a otro comprador'),
   `${quien} ${ancho}: ${cot.tres.numero} dice que pasaron la unidad 2 y la 3, cada una con su OT (${fTres.join(' | ')})`)
-  comprobar((await tres.getByRole('button', { name: /Cargar la OT|Dar código y cargar la OT/ }).count()) === 0,
+  comprobar((await tres.getByRole('button', { name: /Subir el PDF de la OT/ }).count()) === 0,
     `${quien} ${ancho}: y no ofrece cargar otra OT`)
   await tres.evaluate((e) => e.scrollIntoView({ block: 'start' }))
   await pagina.evaluate(() => window.scrollBy(0, -80))
@@ -301,7 +301,7 @@ for (const [quien, ancho, alto] of [['administracion', 1440, 900], ['administrac
     && fOtra[1].startsWith('Unidad 2') && fOtra[1].includes(ots.a3.codigo),
   `${quien} ${ancho}: ${cot.otra.numero} lleva su OT en la unidad 1 y la que llegó en la 2 (${fOtra.join(' | ')})`)
   if (quien === 'administracion') {
-    comprobar((await otra.getByRole('button', { name: 'Cargar la OT 3 de 3' }).count()) === 1,
+    comprobar((await otra.getByRole('button', { name: 'Subir el PDF de la OT 3 de 3' }).count()) === 1,
       `${quien} ${ancho}: y ofrece cargar la que falta, la 3`)
   }
   await otra.evaluate((e) => e.scrollIntoView({ block: 'start' }))

@@ -8,6 +8,8 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
+import { fichaTecnicaDeLaOt } from '@/lib/datos/crear-ot'
+import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
 import { ESTADO_ETAPA, TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
 import { fecha, fechaHora, hoyLima, numero as fmtNumero, puesto, porcentaje } from '@/lib/format'
 import { nombreDeUnidad } from '@/lib/dominio/unidades'
@@ -296,6 +298,10 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     vista === 'resumen'
       ? await Promise.all([observacionesDeOrden(id), areasDelTaller(), ordenTienePdf(id), adjuntosDeOrden(id)])
       : [[], [], false, null]
+  // La ficha técnica de la OT emitida en el sistema (plan de las OT en el
+  // sistema, entrega 1): lo que el taller fabrica, sin precios. La que se subió
+  // en PDF no la tiene y la tarjeta no sale.
+  const fichaTecnica = vista === 'resumen' && !soloLaOrden ? await fichaTecnicaDeLaOt(id).catch(() => null) : null
 
   // El visor reúne lo que quien mira puede abrir (pedido 8 de Administración).
   const documentosDelVisor = vista === 'documentos' ? documentosParaElVisor(orden, await adjuntosDeOrden(id), cotizacionPdf, puedeVerCotizacionEnOt) : null
@@ -629,6 +635,30 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                 </p>
               </TarjetaCuerpo>
             </Tarjeta>
+          )}
+
+          {fichaTecnica && fichaTecnica.lineas.length > 0 && (
+            <SeccionDesplegable
+              id="ficha-tecnica"
+              titulo="Ficha técnica"
+              descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}`}
+            >
+              <div className="space-y-4" data-ficha-tecnica-de-la-ot>
+                {fichaPorSeccion(fichaTecnica.lineas).map((s, n) => (
+                  <section key={`${s.seccion}-${n}`} className="space-y-1">
+                    <h3 className="text-xs font-semibold tracking-wide text-texto uppercase">{s.seccion}</h3>
+                    <dl className="divide-y divide-borde">
+                      {s.lineas.map((l, i) => (
+                        <div key={i} className="grid gap-x-4 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+                          <dt className="text-xs font-medium text-texto-suave">{l.etiqueta ?? ''}</dt>
+                          <dd className="text-sm whitespace-pre-wrap text-texto">{l.detalle}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                ))}
+              </div>
+            </SeccionDesplegable>
           )}
 
         </>

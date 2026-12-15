@@ -9,7 +9,7 @@
  *      unidad; Administración pasa tres OT a otro comprador con la función de
  *      «Editar OT» (`editar_ot_con_historial`), con su rol.
  *   3. Administración, en Cotización: la de una unidad dice de qué OT fue la
- *      venta y ya no ofrece «Dar código y cargar la OT»; su recorrido dice
+ *      venta y ya no ofrece «Subir el PDF de la OT»; su recorrido dice
  *      «Pasó a otro comprador» y no espera a nadie. La de tres dice qué OT pasó
  *      y sigue ofreciendo cargar la que falta.
  *   4. En «Por completar» de Órdenes de trabajo la de una unidad ya no está; la
@@ -307,8 +307,8 @@ for (const [ancho, alto] of [[1440, 900], [390, 844]]) {
     `${ancho}: la de una unidad dice de qué OT fue la venta («${textoUna}»)`)
   comprobar((await una.getByText('Pasó a otro comprador', { exact: true }).count()) >= 1,
     `${ancho}: y lo dice también junto a «Aprobada»`)
-  comprobar((await una.getByRole('button', { name: 'Dar código y cargar la OT' }).count()) === 0,
-    `${ancho}: y ya no ofrece «Dar código y cargar la OT»`)
+  comprobar((await una.getByRole('button', { name: 'Subir el PDF de la OT' }).count()) === 0,
+    `${ancho}: y ya no ofrece «Subir el PDF de la OT»`)
   const pUna = await pasos(una)
   comprobar(pUna.includes('OTRO_COMPRADOR:HECHO') && !pUna.some((p) => p.endsWith(':AHORA')),
     `${ancho}: su recorrido dice que pasó a otro comprador y no espera a nadie (${pUna.join(', ')})`)
@@ -331,7 +331,7 @@ for (const [ancho, alto] of [[1440, 900], [390, 844]]) {
   const unidades = await tres.locator('ul[aria-label^="OT de las"] > li').evaluateAll((l) => l.map((e) => e.textContent.match(/Unidad \d/)?.[0]))
   comprobar(unidades.join(',') === 'Unidad 1,Unidad 2', `${ancho}: en orden de unidad (${unidades.join(', ')})`)
   // La unidad 1 pasó y la 2 tiene la suya: la que falta es la 3.
-  comprobar((await tres.getByRole('button', { name: 'Cargar la OT 3 de 3' }).count()) === 1,
+  comprobar((await tres.getByRole('button', { name: 'Subir el PDF de la OT 3 de 3' }).count()) === 1,
     `${ancho}: y ofrece cargar la que falta, la 3`)
   const pTres = await pasos(tres)
   comprobar(pTres.includes('OTRO_COMPRADOR:HECHO') && pTres.includes('CODIGO_Y_OT:AHORA'),
@@ -437,7 +437,7 @@ for (const [ancho, alto] of [[1440, 900], [390, 844]]) {
     && aviso.includes('Antes de cargarle otra OT, confirma con') && aviso.includes('si la venta sigue'),
   `Administración: la venta reabierta dice qué OT se anuló y con quién confirmar antes de cargarla («${aviso}»)`)
   comprobar((await t.getByRole('button', { name: 'Cancelar la venta' }).count()) === 0, 'Administración: sin «Cancelar la venta»')
-  comprobar((await t.getByRole('button', { name: 'Dar código y cargar la OT' }).count()) === 1, 'Administración: y puede cargarle su OT otra vez')
+  comprobar((await t.getByRole('button', { name: 'Subir el PDF de la OT' }).count()) === 1, 'Administración: y puede cargarle su OT otra vez')
   await pagina.goto(`${BASE}/ordenes`, { waitUntil: 'networkidle' })
   const f = await aLaVista(pagina, cot.reabierta.numero)
   const textoFila = limpio(await f.textContent().catch(() => ''))
@@ -452,7 +452,7 @@ for (const [ancho, alto] of [[1440, 900], [390, 844]]) {
   const cerrada = await laTarjeta(pagina, cot.otravez)
   comprobar((await cerrada.locator('[data-venta-reabierta]').count()) === 0
     && (await nota(cerrada)).includes(`Su OT ${ots.ot7.numero} pasó a otro comprador`)
-    && (await cerrada.getByRole('button', { name: 'Dar código y cargar la OT' }).count()) === 0,
+    && (await cerrada.getByRole('button', { name: 'Subir el PDF de la OT' }).count()) === 0,
   `Administración: su tarjeta dice que la OT ${ots.ot7.numero} pasó a otro comprador, sin «volvió a esperar su OT» ni botón de carga`)
   await contexto.close()
 }
