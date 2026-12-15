@@ -22,7 +22,8 @@ const TIPOS_UNIDAD = [
   ['CARROCERIA_MONTADA', 'Carrocería montada'],
 ] as const
 
-type Linea = LineaDeFicha & { clave: string }
+/** `grupo`: la sección a la que nació, fija aunque se renombre o se quite su primera línea. */
+type Linea = LineaDeFicha & { clave: string; grupo: string }
 type Accesorio = AccesorioDeFicha & { clave: string }
 
 const SECCION_EN_BLANCO = 'DESCRIPCIÓN DEL TRABAJO'
@@ -32,18 +33,27 @@ const SECCION_EN_BLANCO = 'DESCRIPCIÓN DEL TRABAJO'
 const conClave = <T,>(lista: T[], prefijo: string) => lista.map((x, i) => ({ ...x, clave: `${prefijo}${i}` }))
 
 function lineasDe(ficha: FichaDePlantilla | null, prefijo: string): Linea[] {
-  if (ficha && ficha.lineas.length > 0) return conClave(ficha.lineas, prefijo)
-  return [{ clave: `${prefijo}0`, seccion: SECCION_EN_BLANCO, etiqueta: null, detalle: '' }]
+  if (ficha && ficha.lineas.length > 0) {
+    const grupos = new Map<string, string>()
+    return conClave(ficha.lineas, prefijo).map((l) => {
+      const nombre = l.seccion.trim().toLocaleUpperCase('es-PE')
+      if (!grupos.has(nombre)) grupos.set(nombre, `${prefijo}g${grupos.size}`)
+      return { ...l, grupo: grupos.get(nombre)! }
+    })
+  }
+  return [{ clave: `${prefijo}0`, grupo: `${prefijo}g0`, seccion: SECCION_EN_BLANCO, etiqueta: null, detalle: '' }]
 }
 
 /** Las secciones en el orden en que aparecen, cada una con sus líneas. */
 function porSeccion(lineas: Linea[]) {
-  const secciones: { nombre: string; lineas: Linea[] }[] = []
+  // La clave de la sección es el grupo con que nació: no cambia al renombrarla ni
+  // al quitar o devolver una línea, y React no la vuelve a montar (perdía el foco y se plegaba).
+  const secciones: { clave: string; nombre: string; lineas: Linea[] }[] = []
   for (const l of lineas) {
     const nombre = l.seccion.trim().toLocaleUpperCase('es-PE')
     const ultima = secciones.find((s) => s.nombre === nombre)
     if (ultima) ultima.lineas.push(l)
-    else secciones.push({ nombre, lineas: [l] })
+    else secciones.push({ clave: l.grupo, nombre, lineas: [l] })
   }
   return secciones
 }
@@ -95,7 +105,8 @@ export function FormularioCrearOt({
   // Tras el primer intento de emitir con algo vacío, cada campo dice lo suyo.
   const [intentado, setIntentado] = useState(false)
   // Lo último que se quitó, para deshacerlo: un toque de más se llevaba una sección entera.
-  const [quitado, setQuitado] = useState<{ texto: string; lineas: Linea[]; accesorios: Accesorio[] } | null>(null)
+  const [quitado, setQuitado] = useState<Quitado | null>(null)
+  const quitadoRef = useRef<Quitado | null>(null)
   const [todasAbiertas, setTodasAbiertas] = useState(false)
   const fichaRef = useRef<HTMLDivElement>(null)
   const actual = useRef({ lineas: [] as Linea[], accesorios: [] as Accesorio[] })
@@ -105,7 +116,9 @@ export function FormularioCrearOt({
   const { alEnviar, enviando, resultado, error } = useEnvio(
     crearOtEnElSistema,
     (r, desde) => {
-      if (r.datos) {
+      // Si ya había quedado la primera vez, la pantalla se queda trabada con su
+      // «Ver la OT»: yéndose sola, el aviso de que lo cambiado no se guardó no se leía.
+      if (r.datos && !r.datos.yaEstaba) {
         const { url, ...dicho } = idaALaOt(r.datos, numero)
         navegarSiEsDeLaPestana(router, url, desde, { ...dicho, juntoAlBoton: true })
       }
@@ -126,6 +139,8 @@ export function FormularioCrearOt({
   const avisoForma = avisoDeLaFormaDelCodigo(codigo, { ...contexto, escribiendo: escribiendoCodigo })
   const avisoReservado = avisoDeLaFormaDelCodigo(codigo, contexto)
   const secciones = porSeccion(lineas)
+  // Dónde se dice lo quitado: en su sección si sigue, si no al pie de la ficha.
+  const lugarDeshacer = !quitado ? null : quitado.donde === 'accesorios' ? 'accesorios' : secciones.some((x) => x.clave === quitado.donde) ? quitado.donde : 'ficha'
   const esDeEsta = (p: PlantillaParaLaOt) => p.tipoCarroceriaId !== null && p.tipoCarroceriaId === cotizacion.tipoCarroceriaId
   const deEstaCarroceria = (plantillas ?? []).filter(esDeEsta)
   const deOtras = (plantillas ?? []).filter((p) => !esDeEsta(p))
@@ -133,23 +148,40 @@ export function FormularioCrearOt({
 
   useEffect(() => {
     actual.current = { lineas, accesorios }
+    quitadoRef.current = quitado
   })
 
   // Estables, para que cada línea se vuelva a pintar solo cuando cambia ella.
+  // Escribir después de quitar algo apaga «Deshacer»: devolver la foto de antes
+  // se llevaba lo escrito entre medio (segunda pasada del auditor de diseño).
   const tocar = useCallback((cambio: (antes: Linea[]) => Linea[]) => {
     setTocada(true)
+    setQuitado(null)
     setLineas(cambio)
   }, [])
   const tocarAccesorios = useCallback((cambio: (antes: Accesorio[]) => Accesorio[]) => {
     setTocada(true)
+    setQuitado(null)
     setAccesorios(cambio)
   }, [])
-  /** Quita líneas o accesorios dejando a mano cómo estaba, para «Deshacer». */
-  const quitar = useCallback((texto: string, claves: Set<string>) => {
-    setQuitado({ texto, ...actual.current })
+  /**
+   * Quita líneas o accesorios dejando a mano cómo estaba, para «Deshacer». El
+   * aviso sale donde estaba lo quitado (`donde`: la sección, la ficha o los
+   * accesorios) y el cursor va a su «Deshacer»: en `body` no sabía dónde seguir.
+   */
+  const quitar = useCallback((texto: string, claves: Set<string>, donde: string) => {
+    setQuitado({ texto, donde, ...actual.current })
     setTocada(true)
     setLineas((antes) => antes.filter((l) => !claves.has(l.clave)))
     setAccesorios((antes) => antes.filter((a) => !claves.has(a.clave)))
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-deshacer] button')?.focus())
+  }, [])
+  const deshacer = useCallback(() => {
+    const q = quitadoRef.current
+    if (!q) return
+    setLineas(q.lineas)
+    setAccesorios(q.accesorios)
+    setQuitado(null)
   }, [])
 
   function usarPlantilla(id: string) {
@@ -388,7 +420,7 @@ export function FormularioCrearOt({
               <Campo
                 etiqueta="Fecha de entrega al cliente"
                 htmlFor="crear-fecha"
-                ayuda="El día prometido al cliente. Si todavía no está, emítela sin fecha: queda pendiente en Órdenes de trabajo"
+                ayuda="El día prometido al cliente. Si todavía no está, emítela sin fecha: queda pendiente en Órdenes de trabajo, y el PDF dice «Por definir» aunque después se ponga"
               >
                 <Entrada id="crear-fecha" name="fecha_entrega" type="date" />
               </Campo>
@@ -485,20 +517,13 @@ export function FormularioCrearOt({
             <p role="status" className={avisoPlantilla ? (avisoPlantilla.falla ? 'text-xs text-peligro' : 'text-xs text-texto-suave') : 'sr-only'}>
               {leyendo ? 'Leyendo la plantilla…' : (avisoPlantilla?.texto ?? '')}
             </p>
-            <Deshacer
-              quitado={quitado}
-              alDeshacer={() => {
-                if (!quitado) return
-                setLineas(quitado.lineas)
-                setAccesorios(quitado.accesorios)
-                setQuitado(null)
-              }}
-            />
-
             <div ref={fichaRef} className="space-y-3" aria-busy={leyendo || undefined}>
               {secciones.map((s, i) => (
                 <SeccionDeFicha
-                  key={`${s.nombre}-${i}`}
+                  key={s.clave}
+                  clave={s.clave}
+                  quitado={lugarDeshacer === s.clave ? quitado : null}
+                  alDeshacer={deshacer}
                   indice={i}
                   nombre={s.nombre}
                   lineas={s.lineas}
@@ -509,10 +534,11 @@ export function FormularioCrearOt({
                 />
               ))}
             </div>
+            {lugarDeshacer === 'ficha' && <Deshacer quitado={quitado} alDeshacer={deshacer} />}
             <NuevaSeccion
               alAgregar={(nombre) => {
                 const clave = nuevaClave()
-                tocar((antes) => [...antes, { clave, seccion: nombre, etiqueta: null, detalle: '' }])
+                tocar((antes) => [...antes, { clave, grupo: clave, seccion: nombre, etiqueta: null, detalle: '' }])
                 requestAnimationFrame(() => {
                   const campo = document.getElementById(`ficha-detalle-${clave}`)
                   campo?.closest('details')?.setAttribute('open', '')
@@ -534,6 +560,7 @@ export function FormularioCrearOt({
             ayuda="Lo que lleva la unidad además de la carrocería. Desmarca «Incluye» si el cliente no lo pidió: sale en la OT como «No incluye»."
           />
           <TarjetaCuerpo className="space-y-3">
+            {lugarDeshacer === 'accesorios' && <Deshacer quitado={quitado} alDeshacer={deshacer} />}
             {accesorios.length > 0 && (
               <ul className="divide-y divide-borde rounded-[var(--radius-base)] border border-borde">
                 {accesorios.map((a, i) => (
@@ -567,7 +594,9 @@ export function FormularioCrearOt({
       <YaQuedo ida={emitida} aMedias={emitida?.yaEstaba} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs text-texto-suave">La OT sale sin precios ni forma de pago: el taller la ve tal cual.</p>
+        <p className="text-xs text-texto-suave text-pretty" data-revisala-antes>
+          La OT sale sin precios ni forma de pago: el taller la ve tal cual. Revísala antes de emitir: por ahora la ficha y su PDF no se corrigen después.
+        </p>
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <EnlaceBoton href="/cotizaciones/pdf" variante="contorno">
             Cancelar
@@ -594,21 +623,25 @@ function idaALaOt(o: { id: string; numero: string; yaEstaba?: boolean }, mostrad
   }
 }
 
-const cantidadValida = (c: string) => c.trim() === '' || (/^\d{1,6}(\.\d{1,3})?$/.test(c.trim()) && Number(c) > 0)
+const cantidadValida = (c: string) => c.trim() === '' || (/^\d{1,6}(\.\d{1,2})?$/.test(c.trim()) && Number(c) > 0)
 
-/** «Se quitó PINTURA · Deshacer», siempre montada para que el lector la anuncie. */
+type Quitado = { texto: string; donde: string; lineas: Linea[]; accesorios: Accesorio[] }
+
+/** «Se quitó PINTURA · Deshacer», donde estaba lo quitado; el cursor llega a su botón, que lo lee. */
 function Deshacer({ quitado, alDeshacer }: { quitado: { texto: string } | null; alDeshacer: () => void }) {
+  if (!quitado) return null
   return (
-    <p role="status" className={quitado ? 'flex flex-wrap items-center gap-x-2 text-xs text-texto-suave' : 'sr-only'} data-deshacer={quitado ? '' : undefined}>
-      {quitado && (
-        <>
-          <span>{quitado.texto}</span>
-          <button type="button" onClick={alDeshacer} className="inline-flex items-center gap-1 font-medium text-acento hover:underline pointer-coarse:min-h-11">
-            <Undo2 aria-hidden className="size-3.5" />
-            Deshacer
-          </button>
-        </>
-      )}
+    <p className="flex flex-wrap items-center gap-x-2 rounded-[var(--radius-base)] bg-neutro-suave px-3 py-1 text-xs text-texto-suave" data-deshacer>
+      <span id="ficha-quitado">{quitado.texto}</span>
+      <button
+        type="button"
+        onClick={alDeshacer}
+        aria-describedby="ficha-quitado"
+        className="inline-flex min-h-11 items-center gap-1 font-medium text-acento hover:underline sm:min-h-8"
+      >
+        <Undo2 aria-hidden className="size-3.5" />
+        Deshacer
+      </button>
     </p>
   )
 }
@@ -618,6 +651,9 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
   indice,
   nombre,
   lineas,
+  clave,
+  quitado,
+  alDeshacer,
   alCambiar,
   alQuitar,
   intentado,
@@ -626,8 +662,11 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
   indice: number
   nombre: string
   lineas: Linea[]
+  clave: string
+  quitado: Quitado | null
+  alDeshacer: () => void
   alCambiar: (cambio: (antes: Linea[]) => Linea[]) => void
-  alQuitar: (texto: string, claves: Set<string>) => void
+  alQuitar: (texto: string, claves: Set<string>, donde: string) => void
   intentado: boolean
   nuevaClave: () => string
 }) {
@@ -662,29 +701,30 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
         </Campo>
         <ul className="divide-y divide-borde">
           {lineas.map((l) => (
-            <LineaDeLaFicha key={l.clave} linea={l} alCambiar={alCambiar} alQuitar={alQuitar} intentado={intentado} />
+            <LineaDeLaFicha key={l.clave} linea={l} seccion={clave} alCambiar={alCambiar} alQuitar={alQuitar} intentado={intentado} />
           ))}
         </ul>
+        <Deshacer quitado={quitado} alDeshacer={alDeshacer} />
         <div className="flex flex-wrap gap-2">
           <Boton
             type="button"
             variante="contorno"
             tamano="sm"
             onClick={() => {
-              const clave = nuevaClave()
+              const claveNueva = nuevaClave()
               const ultima = lineas[lineas.length - 1]?.clave
               alCambiar((antes) => {
                 const donde = antes.findIndex((l) => l.clave === ultima)
-                const nueva = { clave, seccion: nombre, etiqueta: null, detalle: '' }
+                const nueva = { clave: claveNueva, grupo: clave, seccion: nombre, etiqueta: null, detalle: '' }
                 return donde < 0 ? [...antes, nueva] : [...antes.slice(0, donde + 1), nueva, ...antes.slice(donde + 1)]
               })
-              requestAnimationFrame(() => document.getElementById(`ficha-detalle-${clave}`)?.focus())
+              requestAnimationFrame(() => document.getElementById(`ficha-detalle-${claveNueva}`)?.focus())
             }}
           >
             <Plus aria-hidden className="size-3.5" />
             Agregar una línea
           </Boton>
-          <Boton type="button" variante="fantasma" tamano="sm" onClick={() => alQuitar(`Se quitó la sección ${nombre || 'sin título'}.`, claves)}>
+          <Boton type="button" variante="fantasma" tamano="sm" onClick={() => alQuitar(`Se quitó la sección ${nombre || 'sin título'}.`, claves, 'ficha')}>
             Quitar la sección
           </Boton>
         </div>
@@ -695,13 +735,16 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
 
 const LineaDeLaFicha = memo(function LineaDeLaFicha({
   linea,
+  seccion,
   alCambiar,
   alQuitar,
   intentado,
 }: {
   linea: Linea
+  /** La clave de su sección, donde se dice «Se quitó…». */
+  seccion: string
   alCambiar: (cambio: (antes: Linea[]) => Linea[]) => void
-  alQuitar: (texto: string, claves: Set<string>) => void
+  alQuitar: (texto: string, claves: Set<string>, donde: string) => void
   intentado: boolean
 }) {
   const poner = (cambio: Partial<Linea>) => alCambiar((antes) => antes.map((l) => (l.clave === linea.clave ? { ...l, ...cambio } : l)))
@@ -722,7 +765,7 @@ const LineaDeLaFicha = memo(function LineaDeLaFicha({
         variante="fantasma"
         tamano="icono"
         aria-label={linea.etiqueta ? `Quitar la línea «${linea.etiqueta}»` : 'Quitar esta línea'}
-        onClick={() => alQuitar(linea.etiqueta ? `Se quitó la línea «${linea.etiqueta}».` : 'Se quitó una línea.', new Set([linea.clave]))}
+        onClick={() => alQuitar(linea.etiqueta ? `Se quitó la línea «${linea.etiqueta}».` : 'Se quitó una línea.', new Set([linea.clave]), seccion)}
         className="justify-self-end sm:order-last"
       >
         <X aria-hidden className="size-4" />
@@ -760,7 +803,7 @@ const FilaDeAccesorio = memo(function FilaDeAccesorio({
   numero: number
   accesorio: Accesorio
   alCambiar: (cambio: (antes: Accesorio[]) => Accesorio[]) => void
-  alQuitar: (texto: string, claves: Set<string>) => void
+  alQuitar: (texto: string, claves: Set<string>, donde: string) => void
   intentado: boolean
 }) {
   const poner = (cambio: Partial<Accesorio>) =>
@@ -796,7 +839,7 @@ const FilaDeAccesorio = memo(function FilaDeAccesorio({
         variante="fantasma"
         tamano="icono"
         aria-label={`Quitar el accesorio ${numero}`}
-        onClick={() => alQuitar(accesorio.descripcion.trim() ? `Se quitó el accesorio «${accesorio.descripcion.trim().slice(0, 40)}».` : 'Se quitó un accesorio.', new Set([accesorio.clave]))}
+        onClick={() => alQuitar(accesorio.descripcion.trim() ? `Se quitó el accesorio «${accesorio.descripcion.trim().slice(0, 40)}».` : 'Se quitó un accesorio.', new Set([accesorio.clave]), 'accesorios')}
         className="sm:order-last"
       >
         <X aria-hidden className="size-4" />
@@ -831,7 +874,7 @@ const FilaDeAccesorio = memo(function FilaDeAccesorio({
         </label>
         {malaCantidad && (
           <p id={`${id}-cantidad`} className="col-span-3 text-xs text-peligro sm:order-last sm:col-span-full">
-            La cantidad tiene que ser un número mayor que cero.
+            La cantidad va mayor que cero y con hasta dos decimales, como 1 o 2.50.
           </p>
         )}
       </div>

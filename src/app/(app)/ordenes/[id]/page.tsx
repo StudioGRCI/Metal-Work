@@ -441,7 +441,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
         ocDelCliente={ocsDelCliente ? { ultima: ocsDelCliente[0] ? { url: ocsDelCliente[0].url, cuantas: ocsDelCliente.length } : null, falta: orden.estado !== 'ANULADA' && puede(perfil, 'ordenes.crear') } : null}
         creada={creada} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden}
         emitidaEnSistema={typeof fichaTecnica === 'object' && Boolean(fichaTecnica?.emitida)}
-        numeroMostrado={typeof query.mostrado === 'string' ? query.mostrado : null} />
+        numeroMostrado={typeof query.mostrado === 'string' && /^\d{4,9}-\d{4}$/.test(query.mostrado) ? query.mostrado : null} />
 
       <div className="mt-5 space-y-5">
         <div className="min-w-0 space-y-4">
@@ -645,13 +645,13 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
 
           {fichaTecnica === 'no-se-pudo-leer' && (
             <p id="ficha-tecnica" role="status" className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-ficha-no-se-leyo>
-              No se pudo leer la ficha técnica de esta OT: vuelve a cargar la pantalla. Si sigue, avisa a Administración.
+              No se pudo leer la ficha técnica de la OT: vuelve a cargar la pantalla. Si sigue, avisa a Administración.
             </p>
           )}
           {fichaTecnica && fichaTecnica !== 'no-se-pudo-leer' && fichaTecnica.lineas.length > 0 && (
             <SeccionDesplegable
               id="ficha-tecnica"
-              titulo="Ficha técnica"
+              titulo="Ficha técnica de la OT"
               abierta={creada}
               descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}`}
             >

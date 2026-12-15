@@ -167,6 +167,22 @@ try {
   comprobar((await pagina.locator('[data-linea-de-ficha]').count()) < lineasAlAbrir, 'quitar la sección se lleva sus líneas')
   await pagina.locator('[data-deshacer] button').click()
   comprobar((await pagina.locator('[data-linea-de-ficha]').count()) === lineasAlAbrir, '«Deshacer» las devuelve')
+  // Escribir después de quitar apaga «Deshacer»: si no, devolvía la foto de antes y se llevaba lo escrito.
+  // Una sección de al menos dos líneas, que sigue ahí después de quitar una.
+  const conVarias = await pagina.locator('details[data-seccion-de-ficha]').evaluateAll((ds) => ds.findIndex((d, i) => i > 0 && d.querySelectorAll('[data-linea-de-ficha]').length > 1))
+  const segunda = pagina.locator('details[data-seccion-de-ficha]').nth(conVarias)
+  await segunda.locator('summary').click()
+  await segunda.locator('[data-linea-de-ficha]').first().getByRole('button', { name: /^Quitar/ }).click()
+  comprobar(await pagina.evaluate(() => document.activeElement?.closest('[data-deshacer]') !== null), 'tras la ✕, el cursor va a su «Deshacer»')
+  await segunda.locator('textarea').first().fill('ESCRITO DESPUÉS DE QUITAR')
+  comprobar((await pagina.locator('[data-deshacer]').count()) === 0, 'escribir después apaga «Deshacer» y no se pierde lo escrito')
+  // Renombrar una sección no la pliega ni pierde el cursor.
+  const titulo = segunda.locator('input[id^="ficha-seccion-"]')
+  await titulo.fill('SECCIÓN RENOMBRADA')
+  await titulo.press('Tab')
+  comprobar(await pagina.evaluate(() => document.activeElement !== document.body), 'al renombrar una sección el cursor sigue en ella')
+  comprobar(await pagina.locator('details[data-seccion-de-ficha="SECCIÓN RENOMBRADA"]').evaluate((d) => d.open), 'y la sección sigue abierta')
+  await segunda.locator('summary').click().catch(() => {})
 
   // Corrige la primera línea, deja un accesorio fuera y agrega una línea vacía.
   const primera = pagina.locator('details[data-seccion-de-ficha]').first()
@@ -175,9 +191,10 @@ try {
   const original = await detalle.inputValue()
   await detalle.fill(`${original} · PRUEBA BANCO`)
   if (accesoriosAlAbrir > 0) await pagina.locator('[data-accesorio]').first().getByLabel('Incluye').uncheck()
+  const antesDeAgregar = await pagina.locator('[data-linea-de-ficha]').count()
   await primera.getByRole('button', { name: 'Agregar una línea' }).click()
   const lineasConLaNueva = await pagina.locator('[data-linea-de-ficha]').count()
-  comprobar(lineasConLaNueva === lineasAlAbrir + 1, 'agregar una línea suma una')
+  comprobar(lineasConLaNueva === antesDeAgregar + 1, 'agregar una línea suma una')
   // La sección de la línea nueva, plegada: el navegador solo no la encontraría.
   await primera.locator('summary').click()
   await pagina.locator('[data-emitir-ot]').click()
@@ -212,11 +229,11 @@ try {
   const ot = ots[0]
   comprobar(ot?.id === id && ot.numero === numeroEsperado && ot.estado === 'APROBADA', `la OT ${ot?.numero} está aprobada con el número de la serie`)
   const [ficha] = await consulta(
-    `select count(*)::int as n, bool_or(detalle like '%PRUEBA BANCO') as corregida, bool_or(detalle = 'Línea agregada en la prueba del banco.') as agregada
+    `select count(*)::int as n, bool_or(detalle like '%PRUEBA BANCO') as corregida, bool_or(detalle = 'Línea agregada en la prueba del banco.') as agregada, bool_or(seccion = 'SECCIÓN RENOMBRADA' and detalle = 'ESCRITO DESPUÉS DE QUITAR') as renombrada
        from public.ot_ficha_tecnica where orden_id = $1`,
     [id],
   )
-  comprobar(ficha.n === lineasConLaNueva && ficha.corregida && ficha.agregada, `la ficha quedó como se ajustó (${ficha.n} líneas, corregida y agregada)`)
+  comprobar(ficha.n === lineasConLaNueva && ficha.corregida && ficha.agregada && ficha.renombrada, `la ficha quedó como se ajustó (${ficha.n} líneas, corregida, agregada y la sección renombrada)`)
   const [acc] = await consulta('select count(*)::int as n, count(*) filter (where not incluye_el_accesorio)::int as fuera from public.ot_accesorios where orden_id = $1', [id])
   comprobar(acc.n === accesoriosAlAbrir && acc.fuera === (accesoriosAlAbrir > 0 ? 1 : 0), `los accesorios: ${acc.n}, ${acc.fuera} en «No incluye»`)
   const pdf = await consulta(

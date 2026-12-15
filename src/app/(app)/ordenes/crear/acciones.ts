@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { mensajeDeArchivo, mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { fichaDePlantilla, type FichaDePlantilla } from '@/lib/datos/crear-ot'
 import { pdfDeOtEmitida } from '@/lib/documentos/generar-ot-emitida'
 import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
@@ -41,7 +41,7 @@ const accesorio = z.object({
   cantidad: z
     .string()
     .trim()
-    .regex(/^(\d{1,6}(\.\d{1,3})?)?$/, 'La cantidad de un accesorio no es un número.')
+    .regex(/^(\d{1,6}(\.\d{1,2})?)?$/, 'La cantidad de un accesorio va con hasta dos decimales, como 1 o 2.50.')
     .refine((c) => c === '' || Number(c) > 0, 'La cantidad de un accesorio tiene que ser mayor que cero.'),
   unidad: z.string().trim().max(20, 'La unidad de un accesorio pasa de 20 caracteres.'),
   incluye: z.boolean(),
@@ -212,7 +212,7 @@ export async function crearOtEnElSistema(
     if (subida.error) {
       // Un 5xx o un corte pueden llegar con el archivo guardado: se quita (nadie lo nombra).
       await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
-      return { ok: false, error: 'No se pudo guardar el PDF de la OT: revisa la conexión y vuelve a intentar.' }
+      return { ok: false, error: `No se pudo guardar el PDF de la OT. ${mensajeDeArchivo(subida.error)}` }
     }
 
     const { error } = await supabase.rpc('crear_ot_de_cotizacion_en_el_sistema', {
@@ -234,7 +234,7 @@ export async function crearOtEnElSistema(
       p_accesorios: v.accesorios,
     })
 
-    if (!error) {
+    const emitida = (n: string): ResultadoAccion<{ id: string; numero: string; yaEstaba?: boolean }> => {
       revalidatePath('/cotizaciones/pdf')
       revalidatePath('/ordenes')
       revalidatePath('/codigos-internos')
@@ -242,16 +242,25 @@ export async function crearOtEnElSistema(
       revalidatePath('/diseno/codigo')
       return {
         ok: true,
-        mensaje: `Listo: la OT ${numero} quedó emitida con el código ${codigoEscrito}. Diseño y el taller ya la tienen.`,
-        datos: { id: v.orden_id, numero },
+        mensaje: `Listo: la OT ${n} quedó emitida con el código ${codigoEscrito}. Diseño y el taller ya la tienen.`,
+        datos: { id: v.orden_id, numero: n },
       }
     }
+    if (!error) return emitida(numero)
 
-    // Sin respuesta de la base, la OT pudo entrar: se pregunta antes de nada.
+    // Sin respuesta de la base (un corte, un 502 de la pasarela), la OT pudo
+    // entrar o seguir entrando: se pregunta, y si no aparece no se quita nada.
+    // Quitar el PDF de una OT que confirma después la dejaba en planta sin él
+    // (segunda pasada de los auditores); suelto, solo lo ve quien lo subió.
     const enDuda = !error.code || error.code.startsWith('08') || error.code === 'PGRST001'
     if (enDuda) {
       const quedo = await yaEsta().catch(() => null)
-      if (quedo) return yaQuedo(quedo)
+      // Entró con este mismo envío: lo que se ve es lo que quedó.
+      if (quedo) return emitida(quedo.numero)
+      return {
+        ok: false,
+        error: 'No se sabe si la OT se emitió: no llegó la respuesta de la base. Mira en Cotización si la tarjeta ya la tiene antes de volver a emitirla.',
+      }
     }
 
     // La base no la registró: el PDF que viajó no lo nombra nadie y se quita (si

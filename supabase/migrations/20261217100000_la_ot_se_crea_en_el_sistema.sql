@@ -284,8 +284,8 @@ begin
     if char_length(v_e->>'descripcion') > 300 or char_length(coalesce(v_e->>'unidad', '')) > 20 then
       raise exception 'El accesorio «%» es demasiado largo: acórtalo.', left(v_e->>'descripcion', 40) using errcode = 'check_violation';
     end if;
-    if coalesce(v_e->>'cantidad', '') <> '' and (v_e->>'cantidad') !~ '^\d{1,6}(\.\d{1,3})?$' then
-      raise exception 'La cantidad del accesorio «%» no es un número.', left(v_e->>'descripcion', 40) using errcode = 'check_violation';
+    if coalesce(v_e->>'cantidad', '') <> '' and (v_e->>'cantidad') !~ '^\d{1,6}(\.\d{1,2})?$' then
+      raise exception 'La cantidad del accesorio «%» va con hasta dos decimales, como 1 o 2.50.', left(v_e->>'descripcion', 40) using errcode = 'check_violation';
     end if;
     if coalesce(v_e->>'cantidad', '') <> '' and (v_e->>'cantidad')::numeric <= 0 then
       raise exception 'La cantidad del accesorio «%» tiene que ser mayor que cero.', left(v_e->>'descripcion', 40) using errcode = 'check_violation';
