@@ -147,6 +147,15 @@ begin
     raise exception 'FALLA: entró una OT con una línea sin detalle';
   exception when check_violation then null;
   end;
+  -- Un accesorio con cantidad cero lo dice con su texto, no con el nombre de la regla de la tabla.
+  begin
+    perform public.crear_ot_de_cotizacion_en_el_sistema(current_setting('prueba.cot')::uuid, current_setting('prueba.ot_mala')::uuid,
+      v_num, 'QA570 SR/1', 'SEMIRREMOLQUE', null, v_ruta, 'MW-OT.pdf', 2048, '', '', null, null,
+      '[{"seccion":"PINTURA","detalle":"Base epóxica"}]'::jsonb, '[{"descripcion":"Gata","cantidad":"0","unidad":"unid","incluye":true}]'::jsonb);
+    raise exception 'FALLA: entró una OT con un accesorio de cantidad cero';
+  exception when check_violation then
+    perform test.afirmar(sqlerrm like '%mayor que cero%', 'la cantidad cero se dice así: ' || sqlerrm);
+  end;
   perform test.afirmar(not exists (select 1 from public.ordenes_trabajo where id = current_setting('prueba.ot_mala')::uuid),
     'ninguno de los rechazados dejó una OT');
 

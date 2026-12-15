@@ -38,7 +38,11 @@ const lineaDeFicha = z.object({
 })
 const accesorio = z.object({
   descripcion: z.string().trim().min(1, 'Hay un accesorio sin descripción: escríbela o quítalo.').max(300, 'La descripción de un accesorio pasa de 300 caracteres.'),
-  cantidad: z.string().trim().regex(/^(\d{1,6}(\.\d{1,3})?)?$/, 'La cantidad de un accesorio no es un número.'),
+  cantidad: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,6}(\.\d{1,3})?)?$/, 'La cantidad de un accesorio no es un número.')
+    .refine((c) => c === '' || Number(c) > 0, 'La cantidad de un accesorio tiene que ser mayor que cero.'),
   unidad: z.string().trim().max(20, 'La unidad de un accesorio pasa de 20 caracteres.'),
   incluye: z.boolean(),
 })
@@ -92,7 +96,7 @@ const TIPO = { SEMIRREMOLQUE: 'Semirremolque', CARROCERIA_MONTADA: 'Carrocería 
 export async function crearOtEnElSistema(
   _previo: unknown,
   datos: FormData,
-): Promise<ResultadoAccion<{ id: string; numero: string }>> {
+): Promise<ResultadoAccion<{ id: string; numero: string; yaEstaba?: boolean }>> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'ordenes.crear')) return { ok: false, error: SIN_PERMISO }
 
@@ -104,24 +108,31 @@ export async function crearOtEnElSistema(
   const supabase = await createClient()
 
   // La misma OT otra vez (la respuesta se perdió y se volvió a pulsar): si es la
-  // de este envío y la creó quien la crea, ya quedó.
-  const yaEsta = async () =>
-    (
-      await supabase
-        .from('ordenes_trabajo')
-        .select('id, numero')
-        .eq('id', v.orden_id)
-        .eq('cotizacion_pdf_id', v.cotizacion_id)
-        .eq('creado_por', perfil.id)
-        .maybeSingle()
-    ).data
-  const antes = await yaEsta()
-  if (antes) {
-    return {
-      ok: false,
-      error: `La OT ${antes.numero} ya quedó registrada la primera vez que la enviaste: recarga la pantalla para verla.`,
-    }
+  // de este envío y la creó quien la crea, ya quedó. No es un rechazo: la
+  // pantalla lleva a la OT y dice que lo cambiado después no se guardó.
+  const yaEsta = async () => {
+    const { data, error } = await supabase
+      .from('ordenes_trabajo')
+      .select('id, numero')
+      .eq('id', v.orden_id)
+      .eq('cotizacion_pdf_id', v.cotizacion_id)
+      .eq('creado_por', perfil.id)
+      .maybeSingle()
+    if (error) throw error
+    return data
   }
+  const yaQuedo = (o: { id: string; numero: string }): ResultadoAccion<{ id: string; numero: string; yaEstaba?: boolean }> => ({
+    ok: true,
+    mensaje: `La OT ${o.numero} ya había quedado emitida la primera vez que la enviaste: lo que cambiaste después no se guardó.`,
+    datos: { id: o.id, numero: o.numero, yaEstaba: true },
+  })
+  let antes: { id: string; numero: string } | null
+  try {
+    antes = await yaEsta()
+  } catch {
+    return { ok: false, error: 'No se pudo comprobar si la OT ya estaba emitida: revisa la conexión y vuelve a intentar.' }
+  }
+  if (antes) return yaQuedo(antes)
 
   // El código que otra unidad tomó mientras la pantalla estaba abierta, como en
   // la carga con PDF (pedido 9).
@@ -151,9 +162,11 @@ export async function crearOtEnElSistema(
     .maybeSingle()
   if (errorCot) return { ok: false, error: 'No se pudo leer la cotización: revisa la conexión y vuelve a intentar.' }
   if (!cot) return { ok: false, error: 'No se encontró la cotización: vuelve a abrirla desde Cotización.' }
-  const { data: cliente } = cot.cliente_id
+  const { data: cliente, error: errorCliente } = cot.cliente_id
     ? await supabase.from('clientes').select('razon_social, numero_documento').eq('id', cot.cliente_id).maybeSingle()
-    : { data: null }
+    : { data: null, error: null }
+  // Sin el cliente, el PDF saldría para siempre sin su RUC.
+  if (errorCliente) return { ok: false, error: 'No se pudo leer el cliente de la cotización: revisa la conexión y vuelve a intentar.' }
 
   const unidad = typeof v.unidad === 'number' ? v.unidad : undefined
   const cantidad = cot.cantidad_unidades ?? 1
@@ -234,7 +247,15 @@ export async function crearOtEnElSistema(
       }
     }
 
-    // La base no la registró: el PDF que viajó no lo nombra nadie y se quita.
+    // Sin respuesta de la base, la OT pudo entrar: se pregunta antes de nada.
+    const enDuda = !error.code || error.code.startsWith('08') || error.code === 'PGRST001'
+    if (enDuda) {
+      const quedo = await yaEsta().catch(() => null)
+      if (quedo) return yaQuedo(quedo)
+    }
+
+    // La base no la registró: el PDF que viajó no lo nombra nadie y se quita (si
+    // una fila lo nombrara, Storage no deja quitarlo).
     await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
 
     // Se emitió otra OT mientras tanto: se arma de nuevo con el número que sigue.
@@ -246,13 +267,15 @@ export async function crearOtEnElSistema(
     }
     // La misma OT, que sí quedó (la respuesta de la base se perdió y se volvió a pedir).
     if (error.code === '23505') {
-      const quedo = await yaEsta()
-      if (quedo) {
-        return { ok: false, error: `La OT ${quedo.numero} ya quedó registrada la primera vez que la enviaste: recarga la pantalla para verla.` }
-      }
+      const quedo = await yaEsta().catch(() => null)
+      if (quedo) return yaQuedo(quedo)
     }
-    const delMotor = /violates|duplicate key|permission denied/i.test(error.message)
-    return { ok: false, error: delMotor ? mensajeDeError(error) : error.message }
+    // Los textos propios de la base pasan tal cual; lo del motor (en inglés, un
+    // tiempo agotado, la red) lo traduce `mensajeDeError`, que también dice
+    // «no se sabe si se guardó» cuando la respuesta se perdió. El «no está» de
+    // la base usa el código de llave foránea, que `mensajeDeError` reescribe.
+    const propio = error.code === '23503' && !/violates foreign key/i.test(error.message)
+    return { ok: false, error: propio ? error.message : mensajeDeError(error) }
   }
   return { ok: false, error: 'Se emitieron otras OT mientras llenabas esta: vuelve a intentar en un momento.' }
 }

@@ -153,6 +153,21 @@ try {
   if (!(await pagina.locator('#crear-tipo').inputValue())) await pagina.locator('#crear-tipo').selectOption('SEMIRREMOLQUE')
   await pagina.screenshot({ path: join(CAPTURAS, 'crear-ot-1440.png'), fullPage: false })
 
+  // «Abrir todas» abre las secciones de una vez y «Plegar todas» las cierra.
+  if (secciones > 1) {
+    await pagina.locator('[data-abrir-todas]').click()
+    comprobar((await pagina.locator('details[data-seccion-de-ficha][open]').count()) === secciones, `«Abrir todas» abre las ${secciones} secciones`)
+    await pagina.locator('[data-abrir-todas]').click()
+    comprobar((await pagina.locator('details[data-seccion-de-ficha][open]').count()) === 0, '«Plegar todas» las cierra')
+  }
+  // Quitar una sección se deshace con un toque.
+  const ultima = pagina.locator('details[data-seccion-de-ficha]').last()
+  await ultima.locator('summary').click()
+  await ultima.getByRole('button', { name: 'Quitar la sección' }).click()
+  comprobar((await pagina.locator('[data-linea-de-ficha]').count()) < lineasAlAbrir, 'quitar la sección se lleva sus líneas')
+  await pagina.locator('[data-deshacer] button').click()
+  comprobar((await pagina.locator('[data-linea-de-ficha]').count()) === lineasAlAbrir, '«Deshacer» las devuelve')
+
   // Corrige la primera línea, deja un accesorio fuera y agrega una línea vacía.
   const primera = pagina.locator('details[data-seccion-de-ficha]').first()
   await primera.locator('summary').click()
@@ -163,20 +178,26 @@ try {
   await primera.getByRole('button', { name: 'Agregar una línea' }).click()
   const lineasConLaNueva = await pagina.locator('[data-linea-de-ficha]').count()
   comprobar(lineasConLaNueva === lineasAlAbrir + 1, 'agregar una línea suma una')
+  // La sección de la línea nueva, plegada: el navegador solo no la encontraría.
+  await primera.locator('summary').click()
   await pagina.locator('[data-emitir-ot]').click()
-  const aviso = pagina.getByRole('alert').filter({ hasText: 'línea de la ficha sin detalle' })
-  await aviso.waitFor({ timeout: 5000 }).catch(() => {})
-  comprobar(await aviso.isVisible(), 'con una línea vacía no sale: lo dice')
+  await pagina.waitForFunction(() => document.activeElement?.id?.startsWith('ficha-detalle-'), null, { timeout: 5000 }).catch(() => {})
   const enfocado = await pagina.evaluate(() => document.activeElement?.id ?? '')
-  comprobar(enfocado.startsWith('ficha-detalle-'), `y el cursor va a esa línea (${enfocado})`)
+  comprobar(enfocado.startsWith('ficha-detalle-'), `con una línea vacía no sale y el cursor va a esa línea (${enfocado})`)
+  const motivo = pagina.locator(`#${enfocado}-falta`)
+  comprobar((await motivo.textContent())?.trim() === 'Escribe el detalle o quita la línea.', 'la línea dice qué le falta, junto a ella')
+  comprobar((await pagina.locator(`#${enfocado}`).getAttribute('aria-describedby')) === `${enfocado}-falta`, 'y el lector lo lee al llegar')
+  comprobar(await motivo.isVisible() && (await motivo.evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })), 'el motivo queda a la vista')
   comprobar(Number((await consulta('select count(*)::int as n from public.ordenes_trabajo where cotizacion_pdf_id = $1', [cot.id]))[0].n) === otsAntes, 'no entró ninguna OT')
   await pagina.locator(`#${enfocado}`).fill('Línea agregada en la prueba del banco.')
 
-  // Tres toques seguidos: una sola OT.
-  const boton = pagina.locator('[data-emitir-ot]')
-  await boton.click()
-  await boton.click({ timeout: 1000 }).catch(() => {})
-  await boton.click({ timeout: 1000 }).catch(() => {})
+  // Tres toques en el mismo instante, antes de que el botón alcance a apagarse: una sola OT.
+  await pagina.evaluate(() => {
+    const b = document.querySelector('[data-emitir-ot]')
+    b.click()
+    b.click()
+    b.click()
+  })
   await pagina.waitForURL(/\/ordenes\/[0-9a-f-]{36}\?creada=1/, { timeout: 60000 })
   await pagina.locator('[data-ot-emitida]').waitFor({ timeout: 30000 })
   comprobar(true, `lleva a la OT y dice «${(await pagina.locator('[data-ot-emitida]').textContent())?.trim()}»`)
@@ -215,7 +236,7 @@ try {
       where n.origen_id = $1 and n.titulo like '%emitida en el sistema'`,
     [id],
   )
-  comprobar(avisos.length > 0 && avisos.every((a) => a.codigo === 'GERENTE'), `Gerencia recibe el aviso (${avisos.length})`)
+  comprobar(avisos.some((a) => a.codigo === 'GERENTE') && avisos.every((a) => ['GERENTE', 'ADMIN'].includes(a.codigo)), `Gerencia (y el administrador) reciben el aviso (${avisos.map((a) => a.codigo).join(', ')})`)
   comprobar(errores.length === 0, `[1440] sin errores de consola (${errores.join(' | ')})`)
   await contexto.close()
 

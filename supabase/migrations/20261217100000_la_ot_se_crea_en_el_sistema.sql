@@ -237,6 +237,8 @@ declare
   v_nl       integer := 0;
   v_i        integer := 0;
   v_cantidad numeric;
+  v_cot_numero text;
+  v_cliente  text;
 begin
   if public.usuario_actual() is null or not (public.es_admin() or public.tiene_permiso('ordenes.crear')) then
     raise exception 'No tienes permiso para crear la OT de la cotización.' using errcode = 'insufficient_privilege';
@@ -285,6 +287,9 @@ begin
     if coalesce(v_e->>'cantidad', '') <> '' and (v_e->>'cantidad') !~ '^\d{1,6}(\.\d{1,3})?$' then
       raise exception 'La cantidad del accesorio «%» no es un número.', left(v_e->>'descripcion', 40) using errcode = 'check_violation';
     end if;
+    if coalesce(v_e->>'cantidad', '') <> '' and (v_e->>'cantidad')::numeric <= 0 then
+      raise exception 'La cantidad del accesorio «%» tiene que ser mayor que cero.', left(v_e->>'descripcion', 40) using errcode = 'check_violation';
+    end if;
   end loop;
   if p_plantilla is not null and not exists (select 1 from public.plantillas_ficha where id = p_plantilla) then
     raise exception 'La plantilla elegida ya no está: elige otra.' using errcode = 'foreign_key_violation';
@@ -332,17 +337,18 @@ begin
 
   -- Nace aprobada y va directo a planta (decisión 5 del plan): Gerencia no la
   -- aprueba, pero se entera, con el número, la cotización y el cliente.
-  insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
-  select u.id,
-         'OT ' || v_esperado || ' emitida en el sistema',
-         'Administración emitió la OT ' || v_esperado || ' de la cotización ' || coalesce(c.numero, '') ||
-           coalesce(' (' || upper(cl.razon_social) || ')', '') || '. Ya está en planta.',
-         '/ordenes/' || p_orden, 'ordenes_trabajo', p_orden
-    from public.usuarios u
-    join public.roles_permisos rp on rp.rol_id = u.rol_id and rp.permiso_codigo = 'ordenes.aprobar'
-    cross join public.cotizaciones_pdf c
+  -- Por `notificar_a_permiso`, como el resto del circuito: a quien aprueba las
+  -- OT y al administrador, menos a quien la emitió.
+  select c.numero, cl.razon_social into v_cot_numero, v_cliente
+    from public.cotizaciones_pdf c
     left join public.clientes cl on cl.id = c.cliente_id
-   where c.id = p_cotizacion and u.activo and u.id is distinct from public.usuario_actual();
+   where c.id = p_cotizacion;
+  perform public.notificar_a_permiso(
+    'ordenes.aprobar',
+    'OT ' || v_esperado || ' emitida en el sistema',
+    'Administración emitió la OT ' || v_esperado || ' de la cotización ' || coalesce(v_cot_numero, '') ||
+      coalesce(' (' || upper(v_cliente) || ')', '') || '. Ya está en planta.',
+    '/ordenes/' || p_orden, 'ordenes_trabajo', p_orden, public.usuario_actual());
 
   return p_orden;
 end;

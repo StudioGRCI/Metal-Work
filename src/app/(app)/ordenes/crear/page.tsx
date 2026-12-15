@@ -27,7 +27,13 @@ export default async function PaginaCrearOt({ searchParams }: PageProps<'/ordene
   const id = typeof params.cotizacion === 'string' && FORMA_DE_ID.test(params.cotizacion) ? params.cotizacion : null
   const pedida = typeof params.unidad === 'string' ? Number(params.unidad) : NaN
 
-  const cotizacion = id ? await cotizacionParaCrearOt(id) : null
+  // El número y las plantillas no dependen de la cotización: van a la vez.
+  const supabase = await createClient()
+  const [cotizacion, numero, plantillas] = await Promise.all([
+    id ? cotizacionParaCrearOt(id) : null,
+    supabase.rpc('numero_de_la_proxima_ot'),
+    plantillasParaLaOt().catch(() => null),
+  ])
   const noSePuede = motivoParaNoCrear(cotizacion)
   if (!cotizacion || noSePuede) {
     return (
@@ -49,13 +55,10 @@ export default async function PaginaCrearOt({ searchParams }: PageProps<'/ordene
     )
   }
 
-  const supabase = await createClient()
-  const [numero, plantillas] = await Promise.all([
-    supabase.rpc('numero_de_la_proxima_ot'),
-    plantillasParaLaOt().catch(() => null),
-  ])
   const elegida = plantillaPropuesta(plantillas ?? [], cotizacion.tipoCarroceriaId)
   const ficha: FichaDePlantilla | null = elegida ? await fichaDePlantilla(elegida.id).catch(() => null) : null
+  // La propuesta que no se pudo leer se dice: la ficha en blanco parecía que la carrocería no tenía plantilla.
+  const fichaQueFallo = elegida && !ficha ? elegida.nombre : null
   const unidad = cotizacion.libres.includes(pedida) ? pedida : (cotizacion.libres[0] ?? 1)
 
   return (
@@ -67,7 +70,7 @@ export default async function PaginaCrearOt({ searchParams }: PageProps<'/ordene
           <>
             <span className="font-medium text-texto uppercase">{cotizacion.cliente ?? 'Cliente sin nombre'}</span>
             {cotizacion.carroceria ? ` · ${cotizacion.carroceria}` : ''}
-            {cotizacion.cantidadUnidades > 1 ? ` · ${cotizacion.cantidadUnidades} unidades, faltan ${cotizacion.faltan} OT` : ''}
+            {cotizacion.cantidadUnidades > 1 ? ` · ${cotizacion.cantidadUnidades} unidades, ${cotizacion.faltan === 1 ? 'falta 1 OT' : `faltan ${cotizacion.faltan} OT`}` : ''}
           </>
         }
         ayuda="La OT se hace aquí y el sistema arma su PDF: el número sale solo, la ficha técnica parte de la plantilla de la carrocería y la ajustas a lo que pidió el cliente. El PDF no lleva precios ni forma de pago, así que el taller la ve tal cual. Si algo falla, en la tarjeta de la cotización sigue «Subir el PDF de la OT»."
@@ -79,6 +82,7 @@ export default async function PaginaCrearOt({ searchParams }: PageProps<'/ordene
         plantillas={plantillas}
         plantillaInicial={ficha ? (elegida?.id ?? null) : null}
         fichaInicial={ficha}
+        fichaQueFallo={fichaQueFallo}
       />
     </>
   )
@@ -94,7 +98,7 @@ function motivoParaNoCrear(c: Awaited<ReturnType<typeof cotizacionParaCrearOt>>)
   if (c.faltan <= 0 || c.libres.length === 0) {
     return {
       titulo: c.cantidadUnidades > 1 ? `Las ${c.cantidadUnidades} unidades de la ${c.numero} ya tienen su OT` : `La cotización ${c.numero} ya tiene su OT`,
-      descripcion: 'Búscala en Órdenes de trabajo. Si hay que cambiarla, se corrige desde la OT.',
+      descripcion: 'Búscala en Órdenes de trabajo.',
     }
   }
   return null

@@ -53,6 +53,9 @@ export async function cotizacionParaCrearOt(id: string): Promise<CotizacionParaC
     codigosSugeridos([c.id]).catch(() => null),
   ])
 
+  // El documento del cliente se lee en la pantalla para reconocerlo: sin él, mejor
+  // decirlo que mostrar un cliente sin RUC. El tipo solo propone y, si falta, se elige.
+  if (cliente.error) throw new Error(`No se pudo leer el cliente de la cotización: ${cliente.error.message}`)
   const ordenes = (Array.isArray(c.ordenes) ? c.ordenes : []) as OrdenDeCotizacion[]
   const pasaron = (Array.isArray(c.unidades_a_otro_comprador) ? c.unidades_a_otro_comprador : []) as UnidadQuePaso[]
   const unidades = c.cantidad_unidades ?? 1

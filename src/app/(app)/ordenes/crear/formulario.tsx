@@ -1,8 +1,8 @@
 'use client'
 
-import { ExternalLink, Plus, X } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, ExternalLink, Plus, Undo2, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { memo, useCallback, useRef, useState, useTransition, type FormEvent } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, useTransition, type FormEvent } from 'react'
 
 import { YaQuedo } from '@/components/estructura/ida-que-no-salio'
 import { Boton } from '@/components/ui/boton'
@@ -12,7 +12,8 @@ import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { AccesorioDeFicha, CotizacionParaCrearOt, FichaDePlantilla, LineaDeFicha, PlantillaParaLaOt } from '@/lib/datos/crear-ot'
 import { avisoDeLaFormaDelCodigo } from '@/lib/dominio/codigo-interno'
-import { navegarSiEsDeLaPestana, useCursorAlRechazo, useEnvio } from '@/lib/envio'
+import { esDeLaVersionAnterior, navegarSiEsDeLaPestana, SE_ACTUALIZO_EL_SISTEMA, useCursorAlRechazo, useEnvio } from '@/lib/envio'
+import { cn } from '@/lib/utils'
 
 import { crearOtEnElSistema, leerFichaDePlantilla } from './acciones'
 
@@ -61,6 +62,7 @@ export function FormularioCrearOt({
   plantillas,
   plantillaInicial,
   fichaInicial,
+  fichaQueFallo = null,
 }: {
   cotizacion: CotizacionParaCrearOt
   /** El que tendrá si nadie emite otra antes; null si no se pudo leer (sale al emitir). */
@@ -70,6 +72,8 @@ export function FormularioCrearOt({
   plantillas: PlantillaParaLaOt[] | null
   plantillaInicial: string | null
   fichaInicial: FichaDePlantilla | null
+  /** La plantilla propuesta que no se pudo leer al abrir. */
+  fichaQueFallo?: string | null
 }) {
   const router = useRouter()
   const [ordenId] = useState(() => crypto.randomUUID())
@@ -85,8 +89,16 @@ export function FormularioCrearOt({
   const [tocada, setTocada] = useState(false)
   const [porCambiar, setPorCambiar] = useState<string | null>(null)
   const [leyendo, leer] = useTransition()
-  const [avisoPlantilla, setAvisoPlantilla] = useState<{ texto: string; falla: boolean } | null>(null)
-  const [avisoLocal, setAvisoLocal] = useState<string | null>(null)
+  const [avisoPlantilla, setAvisoPlantilla] = useState<{ texto: string; falla: boolean } | null>(() =>
+    fichaQueFallo ? { texto: `No se pudo leer la plantilla «${fichaQueFallo}»: elígela en la lista para cargarla, o escribe la ficha a mano.`, falla: true } : null,
+  )
+  // Tras el primer intento de emitir con algo vacío, cada campo dice lo suyo.
+  const [intentado, setIntentado] = useState(false)
+  // Lo último que se quitó, para deshacerlo: un toque de más se llevaba una sección entera.
+  const [quitado, setQuitado] = useState<{ texto: string; lineas: Linea[]; accesorios: Accesorio[] } | null>(null)
+  const [todasAbiertas, setTodasAbiertas] = useState(false)
+  const fichaRef = useRef<HTMLDivElement>(null)
+  const actual = useRef({ lineas: [] as Linea[], accesorios: [] as Accesorio[] })
   const nuevas = useRef(0)
   const nuevaClave = useCallback(() => `n${nuevas.current++}`, [])
 
@@ -94,13 +106,13 @@ export function FormularioCrearOt({
     crearOtEnElSistema,
     (r, desde) => {
       if (r.datos) {
-        const { url, ...dicho } = idaALaOt(r.datos.id, r.datos.numero)
+        const { url, ...dicho } = idaALaOt(r.datos, numero)
         navegarSiEsDeLaPestana(router, url, desde, { ...dicho, juntoAlBoton: true })
       }
     },
     { refrescar: false, siSeVa: { que: 'la OT', enlace: 'Volver a crear la OT' } },
   )
-  const emitida = resultado?.ok && resultado.datos ? idaALaOt(resultado.datos.id, resultado.datos.numero) : null
+  const emitida = resultado?.ok && resultado.datos ? idaALaOt(resultado.datos, numero) : null
   const trabado = enviando || Boolean(emitida)
 
   const campoCodigo = useRef<HTMLInputElement>(null)
@@ -119,16 +131,25 @@ export function FormularioCrearOt({
   const deOtras = (plantillas ?? []).filter((p) => !esDeEsta(p))
   const nombreDePlantilla = (id: string) => plantillas?.find((p) => p.id === id)?.nombre ?? 'la plantilla'
 
+  useEffect(() => {
+    actual.current = { lineas, accesorios }
+  })
+
   // Estables, para que cada línea se vuelva a pintar solo cuando cambia ella.
   const tocar = useCallback((cambio: (antes: Linea[]) => Linea[]) => {
     setTocada(true)
-    setAvisoLocal(null)
     setLineas(cambio)
   }, [])
   const tocarAccesorios = useCallback((cambio: (antes: Accesorio[]) => Accesorio[]) => {
     setTocada(true)
-    setAvisoLocal(null)
     setAccesorios(cambio)
+  }, [])
+  /** Quita líneas o accesorios dejando a mano cómo estaba, para «Deshacer». */
+  const quitar = useCallback((texto: string, claves: Set<string>) => {
+    setQuitado({ texto, ...actual.current })
+    setTocada(true)
+    setLineas((antes) => antes.filter((l) => !claves.has(l.clave)))
+    setAccesorios((antes) => antes.filter((a) => !claves.has(a.clave)))
   }, [])
 
   function usarPlantilla(id: string) {
@@ -138,11 +159,24 @@ export function FormularioCrearOt({
       setLineas(lineasDe(null, nuevaClave()))
       setAccesorios([])
       setTocada(false)
+      setQuitado(null)
       setAvisoPlantilla({ texto: 'La ficha quedó en blanco: escríbela desde cero.', falla: false })
       return
     }
     leer(async () => {
-      const r = await leerFichaDePlantilla(id)
+      let r: Awaited<ReturnType<typeof leerFichaDePlantilla>>
+      try {
+        r = await leerFichaDePlantilla(id)
+      } catch (e) {
+        // Sin red, o la pantalla es de antes del último despliegue: lo escrito se queda.
+        setAvisoPlantilla({
+          texto: esDeLaVersionAnterior(e)
+            ? SE_ACTUALIZO_EL_SISTEMA
+            : 'No se pudo leer la plantilla: revisa la conexión y vuelve a elegirla. Lo que escribiste sigue aquí.',
+          falla: true,
+        })
+        return
+      }
       if (!r.ok || !r.datos) {
         setAvisoPlantilla({ texto: r.ok ? 'No se pudo leer la plantilla.' : r.error, falla: true })
         return
@@ -152,6 +186,7 @@ export function FormularioCrearOt({
       setLineas(lineasDe(r.datos, `${prefijo}l`))
       setAccesorios(conClave(r.datos.accesorios, `${prefijo}a`))
       setTocada(false)
+      setQuitado(null)
       setAvisoPlantilla({ texto: `La ficha y los accesorios salen ahora de «${r.datos.nombre}».`, falla: false })
     })
   }
@@ -162,28 +197,37 @@ export function FormularioCrearOt({
     else usarPlantilla(id)
   }
 
-  /** Lo que el navegador ve antes de enviar: el campo vacío dentro de una sección plegada no lo encuentra solo. */
-  function revisarAntes(): { mensaje: string; campo: string } | null {
-    const vacia = lineas.find((l) => !l.detalle.trim())
-    if (vacia) return { mensaje: 'Hay una línea de la ficha sin detalle: escríbelo o quita la línea.', campo: `ficha-detalle-${vacia.clave}` }
-    const sinNombre = lineas.find((l) => !l.seccion.trim())
-    if (sinNombre) return { mensaje: 'Hay una sección sin título: escríbelo.', campo: `ficha-detalle-${sinNombre.clave}` }
-    const accesorio = accesorios.find((a) => !a.descripcion.trim())
-    if (accesorio) return { mensaje: 'Hay un accesorio sin descripción: escríbela o quítalo.', campo: `acc-descripcion-${accesorio.clave}` }
+  /**
+   * El primer campo que falta, en el orden de la pantalla. El navegador no ve el
+   * vacío dentro de una sección plegada: se abre y el cursor va ahí, y el campo
+   * dice qué le falta (`intentado`).
+   */
+  function primeroQueFalta(): string | null {
+    for (const [i, s] of secciones.entries()) {
+      if (!s.nombre) return `ficha-seccion-${i}`
+      const vacia = s.lineas.find((l) => !l.detalle.trim())
+      if (vacia) return `ficha-detalle-${vacia.clave}`
+    }
+    for (const a of accesorios) {
+      if (!a.descripcion.trim()) return `acc-descripcion-${a.clave}`
+      if (!cantidadValida(a.cantidad)) return `acc-cantidad-${a.clave}`
+    }
     return null
   }
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
-    const problema = revisarAntes()
-    if (problema) {
+    const falta = primeroQueFalta()
+    if (falta) {
       evento.preventDefault()
-      setAvisoLocal(problema.mensaje)
-      const campo = document.getElementById(problema.campo)
-      campo?.closest('details')?.setAttribute('open', '')
-      campo?.focus()
+      setIntentado(true)
+      requestAnimationFrame(() => {
+        const campo = document.getElementById(falta)
+        campo?.closest('details')?.setAttribute('open', '')
+        campo?.focus()
+        campo?.scrollIntoView({ block: 'center' })
+      })
       return
     }
-    setAvisoLocal(null)
     alEnviar(evento, (datos) => {
       datos.set('cotizacion_id', cotizacion.id)
       datos.set('orden_id', ordenId)
@@ -196,7 +240,7 @@ export function FormularioCrearOt({
     })
   }
 
-  const aviso = avisoLocal ?? (errorCodigo || errorUnidad ? null : error)
+  const aviso = errorCodigo || errorUnidad ? null : error
 
   return (
     <form onSubmit={enviar} className="max-w-4xl space-y-5" data-crear-ot>
@@ -231,7 +275,7 @@ export function FormularioCrearOt({
 
             {cotizacion.cantidadUnidades > 1 && (
               <Campo
-                etiqueta={`Unidad · faltan ${cotizacion.libres.length} OT de ${cotizacion.cantidadUnidades}`}
+                etiqueta={`Unidad · ${cotizacion.libres.length === 1 ? 'falta 1 OT' : `faltan ${cotizacion.libres.length} OT`} de ${cotizacion.cantidadUnidades}`}
                 htmlFor="crear-unidad"
                 ayuda="Cada unidad de la cotización lleva su OT y su código interno"
                 error={errorUnidad ?? undefined}
@@ -329,7 +373,7 @@ export function FormularioCrearOt({
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <Campo etiqueta="Tipo" htmlFor="crear-tipo" ayuda={cotizacion.tipoUnidad ? 'Propuesto por la carrocería de la cotización' : undefined} requerido>
+              <Campo etiqueta="Tipo de unidad" htmlFor="crear-tipo" ayuda={cotizacion.tipoUnidad ? 'Propuesto por la carrocería de la cotización' : undefined} requerido>
                 <Seleccion id="crear-tipo" name="tipo_unidad" required value={tipo} onChange={(e) => setTipo(e.target.value)}>
                   <option value="" disabled>
                     Elige el tipo
@@ -363,6 +407,27 @@ export function FormularioCrearOt({
             titulo="Ficha técnica"
             descripcion={`${lineas.length} ${lineas.length === 1 ? 'línea' : 'líneas'} en ${secciones.length} ${secciones.length === 1 ? 'sección' : 'secciones'}`}
             ayuda="Parte de la plantilla de la carrocería y la ajustas a lo que pidió el cliente: cada cambio queda solo en esta OT, la plantilla no se toca. Es lo que el taller fabrica, sin precios."
+            acciones={
+              secciones.length > 1 ? (
+                <Boton
+                  type="button"
+                  variante="contorno"
+                  tamano="sm"
+                  aria-expanded={todasAbiertas}
+                  data-abrir-todas
+                  onClick={() => {
+                    const abrir = !todasAbiertas
+                    fichaRef.current?.querySelectorAll('details').forEach((d) => {
+                      d.open = abrir
+                    })
+                    setTodasAbiertas(abrir)
+                  }}
+                >
+                  {todasAbiertas ? <ChevronsDownUp aria-hidden className="size-3.5" /> : <ChevronsUpDown aria-hidden className="size-3.5" />}
+                  {todasAbiertas ? 'Plegar todas' : 'Abrir todas'}
+                </Boton>
+              ) : undefined
+            }
           />
           <TarjetaCuerpo className="space-y-4">
             {plantillas === null ? (
@@ -420,8 +485,17 @@ export function FormularioCrearOt({
             <p role="status" className={avisoPlantilla ? (avisoPlantilla.falla ? 'text-xs text-peligro' : 'text-xs text-texto-suave') : 'sr-only'}>
               {leyendo ? 'Leyendo la plantilla…' : (avisoPlantilla?.texto ?? '')}
             </p>
+            <Deshacer
+              quitado={quitado}
+              alDeshacer={() => {
+                if (!quitado) return
+                setLineas(quitado.lineas)
+                setAccesorios(quitado.accesorios)
+                setQuitado(null)
+              }}
+            />
 
-            <div className="space-y-3" aria-busy={leyendo || undefined}>
+            <div ref={fichaRef} className="space-y-3" aria-busy={leyendo || undefined}>
               {secciones.map((s, i) => (
                 <SeccionDeFicha
                   key={`${s.nombre}-${i}`}
@@ -429,6 +503,8 @@ export function FormularioCrearOt({
                   nombre={s.nombre}
                   lineas={s.lineas}
                   alCambiar={tocar}
+                  alQuitar={quitar}
+                  intentado={intentado}
                   nuevaClave={nuevaClave}
                 />
               ))}
@@ -461,7 +537,7 @@ export function FormularioCrearOt({
             {accesorios.length > 0 && (
               <ul className="divide-y divide-borde rounded-[var(--radius-base)] border border-borde">
                 {accesorios.map((a, i) => (
-                  <FilaDeAccesorio key={a.clave} numero={i + 1} accesorio={a} alCambiar={tocarAccesorios} />
+                  <FilaDeAccesorio key={a.clave} numero={i + 1} accesorio={a} alCambiar={tocarAccesorios} alQuitar={quitar} intentado={intentado} />
                 ))}
               </ul>
             )}
@@ -488,7 +564,7 @@ export function FormularioCrearOt({
         </p>
       )}
 
-      <YaQuedo ida={emitida} />
+      <YaQuedo ida={emitida} aMedias={emitida?.yaEstaba} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-texto-suave">La OT sale sin precios ni forma de pago: el taller la ve tal cual.</p>
@@ -505,7 +581,37 @@ export function FormularioCrearOt({
   )
 }
 
-const idaALaOt = (id: string, numero: string) => ({ url: `/ordenes/${id}?creada=1`, dice: `La OT ${numero} quedó emitida.`, enlace: 'Ver la OT' })
+/** Adónde va y qué dice al emitir: si salió con otro número que el mostrado, lo dice la OT. */
+function idaALaOt(o: { id: string; numero: string; yaEstaba?: boolean }, mostrado: string | null) {
+  const otro = mostrado && mostrado !== o.numero ? `&mostrado=${encodeURIComponent(mostrado)}` : ''
+  return {
+    url: `/ordenes/${o.id}?creada=1${otro}`,
+    dice: o.yaEstaba
+      ? `La OT ${o.numero} ya había quedado emitida la primera vez que la enviaste: lo que cambiaste después no se guardó.`
+      : `La OT ${o.numero} quedó emitida.`,
+    enlace: 'Ver la OT',
+    yaEstaba: Boolean(o.yaEstaba),
+  }
+}
+
+const cantidadValida = (c: string) => c.trim() === '' || (/^\d{1,6}(\.\d{1,3})?$/.test(c.trim()) && Number(c) > 0)
+
+/** «Se quitó PINTURA · Deshacer», siempre montada para que el lector la anuncie. */
+function Deshacer({ quitado, alDeshacer }: { quitado: { texto: string } | null; alDeshacer: () => void }) {
+  return (
+    <p role="status" className={quitado ? 'flex flex-wrap items-center gap-x-2 text-xs text-texto-suave' : 'sr-only'} data-deshacer={quitado ? '' : undefined}>
+      {quitado && (
+        <>
+          <span>{quitado.texto}</span>
+          <button type="button" onClick={alDeshacer} className="inline-flex items-center gap-1 font-medium text-acento hover:underline pointer-coarse:min-h-11">
+            <Undo2 aria-hidden className="size-3.5" />
+            Deshacer
+          </button>
+        </>
+      )}
+    </p>
+  )
+}
 
 /** Una sección de la ficha: su título, que se puede corregir, y sus líneas. */
 const SeccionDeFicha = memo(function SeccionDeFicha({
@@ -513,12 +619,16 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
   nombre,
   lineas,
   alCambiar,
+  alQuitar,
+  intentado,
   nuevaClave,
 }: {
   indice: number
   nombre: string
   lineas: Linea[]
   alCambiar: (cambio: (antes: Linea[]) => Linea[]) => void
+  alQuitar: (texto: string, claves: Set<string>) => void
+  intentado: boolean
   nuevaClave: () => string
 }) {
   const claves = new Set(lineas.map((l) => l.clave))
@@ -537,7 +647,7 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
       }
     >
       <div className="space-y-3">
-        <Campo etiqueta="Título de la sección" htmlFor={idTitulo}>
+        <Campo etiqueta="Título de la sección" htmlFor={idTitulo} error={intentado && !nombre ? 'Escribe el título de la sección.' : undefined}>
           <Entrada
             id={idTitulo}
             defaultValue={nombre}
@@ -552,7 +662,7 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
         </Campo>
         <ul className="divide-y divide-borde">
           {lineas.map((l) => (
-            <LineaDeLaFicha key={l.clave} linea={l} alCambiar={alCambiar} />
+            <LineaDeLaFicha key={l.clave} linea={l} alCambiar={alCambiar} alQuitar={alQuitar} intentado={intentado} />
           ))}
         </ul>
         <div className="flex flex-wrap gap-2">
@@ -574,7 +684,7 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
             <Plus aria-hidden className="size-3.5" />
             Agregar una línea
           </Boton>
-          <Boton type="button" variante="fantasma" tamano="sm" onClick={() => alCambiar((antes) => antes.filter((l) => !claves.has(l.clave)))}>
+          <Boton type="button" variante="fantasma" tamano="sm" onClick={() => alQuitar(`Se quitó la sección ${nombre || 'sin título'}.`, claves)}>
             Quitar la sección
           </Boton>
         </div>
@@ -586,11 +696,17 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
 const LineaDeLaFicha = memo(function LineaDeLaFicha({
   linea,
   alCambiar,
+  alQuitar,
+  intentado,
 }: {
   linea: Linea
   alCambiar: (cambio: (antes: Linea[]) => Linea[]) => void
+  alQuitar: (texto: string, claves: Set<string>) => void
+  intentado: boolean
 }) {
   const poner = (cambio: Partial<Linea>) => alCambiar((antes) => antes.map((l) => (l.clave === linea.clave ? { ...l, ...cambio } : l)))
+  const id = `ficha-detalle-${linea.clave}`
+  const falta = intentado && !linea.detalle.trim()
   return (
     // En el teléfono el título y la ✕ van en un renglón y el detalle debajo, a lo ancho.
     <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-start" data-linea-de-ficha>
@@ -606,22 +722,30 @@ const LineaDeLaFicha = memo(function LineaDeLaFicha({
         variante="fantasma"
         tamano="icono"
         aria-label={linea.etiqueta ? `Quitar la línea «${linea.etiqueta}»` : 'Quitar esta línea'}
-        onClick={() => alCambiar((antes) => antes.filter((l) => l.clave !== linea.clave))}
+        onClick={() => alQuitar(linea.etiqueta ? `Se quitó la línea «${linea.etiqueta}».` : 'Se quitó una línea.', new Set([linea.clave]))}
         className="justify-self-end sm:order-last"
       >
         <X aria-hidden className="size-4" />
       </Boton>
-      <AreaTexto
-        id={`ficha-detalle-${linea.clave}`}
-        aria-label={linea.etiqueta ? `Detalle de «${linea.etiqueta}»` : 'Detalle'}
-        placeholder="Qué se fabrica o instala"
-        value={linea.detalle}
-        maxLength={2000}
-        rows={2}
-        className="col-span-2 min-h-11 [field-sizing:content] sm:col-span-1"
-        aria-invalid={!linea.detalle.trim() || undefined}
-        onChange={(e) => poner({ detalle: e.target.value })}
-      />
+      <div className="col-span-2 space-y-1 sm:col-span-1">
+        <AreaTexto
+          id={id}
+          aria-label={linea.etiqueta ? `Detalle de «${linea.etiqueta}»` : 'Detalle'}
+          placeholder="Qué se fabrica o instala"
+          value={linea.detalle}
+          maxLength={2000}
+          rows={2}
+          className="min-h-11 [field-sizing:content]"
+          aria-invalid={falta || undefined}
+          aria-describedby={falta ? `${id}-falta` : undefined}
+          onChange={(e) => poner({ detalle: e.target.value })}
+        />
+        {falta && (
+          <p id={`${id}-falta`} className="text-xs text-peligro">
+            Escribe el detalle o quita la línea.
+          </p>
+        )}
+      </div>
     </li>
   )
 })
@@ -630,42 +754,62 @@ const FilaDeAccesorio = memo(function FilaDeAccesorio({
   numero,
   accesorio,
   alCambiar,
+  alQuitar,
+  intentado,
 }: {
   numero: number
   accesorio: Accesorio
   alCambiar: (cambio: (antes: Accesorio[]) => Accesorio[]) => void
+  alQuitar: (texto: string, claves: Set<string>) => void
+  intentado: boolean
 }) {
   const poner = (cambio: Partial<Accesorio>) =>
     alCambiar((antes) => antes.map((a) => (a.clave === accesorio.clave ? { ...a, ...cambio } : a)))
   const id = `acc-${accesorio.clave}`
+  const sinDescripcion = intentado && !accesorio.descripcion.trim()
+  const malaCantidad = intentado && !cantidadValida(accesorio.cantidad)
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 p-3 sm:grid-cols-[auto_minmax(0,1fr)_5rem_5rem_auto_auto] sm:items-center" data-accesorio>
       <span className="pt-2.5 text-xs text-texto-suave tabular sm:pt-0">{numero}.</span>
-      <Entrada
-        id={`acc-descripcion-${accesorio.clave}`}
-        aria-label={`Descripción del accesorio ${numero}`}
-        placeholder="Descripción"
-        value={accesorio.descripcion}
-        maxLength={300}
-        onChange={(e) => poner({ descripcion: e.target.value })}
-        className={accesorio.incluye ? undefined : 'text-texto-suave line-through'}
-      />
+      <div className="space-y-1">
+        {/* Un renglón que crece: en el teléfono la descripción entera se lee sin desplazar dentro del campo. */}
+        <AreaTexto
+          id={`acc-descripcion-${accesorio.clave}`}
+          aria-label={`Descripción del accesorio ${numero}`}
+          placeholder="Descripción"
+          value={accesorio.descripcion}
+          maxLength={300}
+          rows={1}
+          aria-invalid={sinDescripcion || undefined}
+          aria-describedby={sinDescripcion ? `${id}-falta` : undefined}
+          onChange={(e) => poner({ descripcion: e.target.value })}
+          className={cn('min-h-11 resize-none [field-sizing:content] sm:min-h-9', !accesorio.incluye && 'text-texto-suave line-through')}
+        />
+        {sinDescripcion && (
+          <p id={`${id}-falta`} className="text-xs text-peligro">
+            Escribe la descripción o quita el accesorio.
+          </p>
+        )}
+      </div>
       <Boton
         type="button"
         variante="fantasma"
         tamano="icono"
         aria-label={`Quitar el accesorio ${numero}`}
-        onClick={() => alCambiar((antes) => antes.filter((a) => a.clave !== accesorio.clave))}
+        onClick={() => alQuitar(accesorio.descripcion.trim() ? `Se quitó el accesorio «${accesorio.descripcion.trim().slice(0, 40)}».` : 'Se quitó un accesorio.', new Set([accesorio.clave]))}
         className="sm:order-last"
       >
         <X aria-hidden className="size-4" />
       </Boton>
       <div className="col-span-3 grid grid-cols-[5rem_5rem_minmax(0,1fr)] items-center gap-2 sm:contents">
         <Entrada
+          id={`acc-cantidad-${accesorio.clave}`}
           aria-label={`Cantidad del accesorio ${numero}`}
           inputMode="decimal"
           value={accesorio.cantidad}
           maxLength={10}
+          aria-invalid={malaCantidad || undefined}
+          aria-describedby={malaCantidad ? `${id}-cantidad` : undefined}
           onChange={(e) => poner({ cantidad: e.target.value })}
           className="tabular"
         />
@@ -685,6 +829,11 @@ const FilaDeAccesorio = memo(function FilaDeAccesorio({
           />
           Incluye
         </label>
+        {malaCantidad && (
+          <p id={`${id}-cantidad`} className="col-span-3 text-xs text-peligro sm:order-last sm:col-span-full">
+            La cantidad tiene que ser un número mayor que cero.
+          </p>
+        )}
       </div>
     </li>
   )
