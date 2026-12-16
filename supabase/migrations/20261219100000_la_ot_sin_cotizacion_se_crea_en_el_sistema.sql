@@ -449,6 +449,12 @@ begin
      or current_setting('mw.ficha_de_la_ot', true) = new.orden_id::text then
     return new;
   end if;
+  -- La anulada ya no cambia su PDF de ninguna forma: lo dice su propio disparador
+  -- (`trg_la_orden_anulada_no_cambia_su_pdf`, que corre después de este), y no este,
+  -- que mandaría a corregir una ficha que ya no se corrige.
+  if exists (select 1 from public.ordenes_trabajo o where o.id = new.orden_id and o.estado = 'ANULADA') then
+    return new;
+  end if;
   select o.numero into v_numero from public.ordenes_trabajo o where o.id = new.orden_id;
   raise exception 'El PDF de la OT % lo arma el sistema con su ficha: para cambiarlo, usa «Corregir la ficha» en la OT.', v_numero
     using errcode = 'check_violation';

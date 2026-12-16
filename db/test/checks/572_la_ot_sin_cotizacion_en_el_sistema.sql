@@ -237,4 +237,28 @@ begin
   raise notice '  ok · aprobada por Gerencia, la ficha se corrige a la versión 3 y se enteran Diseño y el taller';
 end $$;
 
+-- 6. Anulada, el PDF suelto se rechaza por anulada, no mandando a corregir la ficha --
+do $$
+declare v_ruta text; v_n int;
+begin
+  perform test.como_usuario(current_setting('prueba.gerente')::uuid);
+  set local role authenticated;
+  update public.ordenes_trabajo set estado = 'ANULADA', motivo_anulacion = 'Se registró dos veces (prueba 572)' where id = current_setting('prueba.ot')::uuid;
+  get diagnostics v_n = row_count;
+  perform test.afirmar(v_n = 1, 'Gerencia anula la OT hecha en el sistema: ' || v_n);
+  reset role;
+
+  perform test.como_usuario(current_setting('prueba.oficina')::uuid);
+  set local role authenticated;
+  v_ruta := pg_temp.subir(current_setting('prueba.ot'), current_setting('prueba.oficina'));
+  begin
+    insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+    values (current_setting('prueba.ot')::uuid, 'ORDEN', 'otro-papel.pdf', v_ruta, 'application/pdf', 2048, current_setting('prueba.oficina')::uuid);
+    raise exception 'FALLO: la OT anulada aceptó otro PDF';
+  exception when check_violation then
+    perform test.afirmar(sqlerrm like '%está anulada%' and sqlerrm not like '%Corregir la ficha%', 'anulada, el PDF suelto se rechaza por anulada: ' || sqlerrm);
+  end;
+  reset role;
+end $$;
+
 rollback;
