@@ -1,11 +1,19 @@
 'use server'
 
+import { randomUUID } from 'node:crypto'
+
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { createClient } from '@/lib/supabase/server'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { mensajeDeError, type ResultadoAccion, NO_TOCO_NADA } from '@/lib/acciones'
+import { pdfDeOtEmitida } from '@/lib/documentos/generar-ot-emitida'
+import { TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
+import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
+import { fecha } from '@/lib/format'
+
+import { accesorio, enJson, lineaDeFicha, motivoDelPdf } from './ficha-esquemas'
 
 const esquemaNuevaOrden = z.object({
   // El número lo trae el papel, como el de la OT de una cotización (migración
@@ -63,49 +71,21 @@ export async function crearOrden(
   }
   const supabase = await createClient()
 
-  // La OT que nace de un reclamo de garantía va con su cliente y su unidad, y
-  // es de garantía: si no, la base no la enlaza, y una OT numerada ya no se
-  // borra. Se mira antes de registrarla, no después.
-  if (v.reclamo_id) {
-    const [{ data: rec, error: errorRec }, { data: aqui, error: errorAqui }] = await Promise.all([
-      supabase.from('garantia_reclamos').select('numero, cliente_id, unidad_id, orden_id').eq('id', v.reclamo_id).maybeSingle(),
-      supabase.rpc('garantias_reclamos_visibles', { p_id: v.reclamo_id }).select('puede_enlazar, situacion').maybeSingle(),
-    ])
-    if (errorRec || errorAqui) return { ok: false, error: mensajeDeError((errorRec ?? errorAqui)!) }
-    if (!rec || !aqui) return { ok: false, error: 'Ese reclamo de garantía ya no está a la vista: ábrelo otra vez desde Garantías.' }
-    // Si el reclamo se cerró o se anuló mientras se llenaba, la OT no nace: nacía
-    // numerada y sin enlazar. El mismo envío repetido (ya enlazada a esta OT) sí sigue.
-    // Salvo que esta misma OT ya haya quedado registrada por este envío (se
-    // perdió la respuesta): entonces sigue por el camino de «ya quedó», que no
-    // dice «no se registró» de lo que sí se registró.
-    const yaQuedoEsta =
-      !aqui.puede_enlazar && rec.orden_id !== v.orden_id
-        ? Boolean(
-            (
-              await supabase
-                .from('ot_adjuntos')
-                .select('orden_id')
-                .eq('ruta_storage', v.ruta_pdf)
-                .eq('orden_id', v.orden_id)
-                .eq('subido_por', perfil.id)
-                .eq('tipo', 'ORDEN')
-                .maybeSingle()
-            ).data,
-          )
-        : false
-    if (!aqui.puede_enlazar && rec.orden_id !== v.orden_id && !yaQuedoEsta) {
-      return {
-        ok: false,
-        error: `El reclamo ${rec.numero} ya no espera su OT (se cerró, se anuló o ya tiene otra). La orden no se registró: vuelve al reclamo.`,
-      }
-    }
-    if (v.tipo_trabajo !== 'GARANTIA' || rec.cliente_id !== v.cliente_id || rec.unidad_id !== (v.unidad_id || null)) {
-      return {
-        ok: false,
-        error: `La OT del reclamo ${rec.numero} es de garantía y va con su mismo cliente y su misma unidad. No se registró: vuelve a abrirla desde el reclamo.`,
-      }
-    }
-  }
+  const noNace = await porQueNoNaceDelReclamo(v, async () =>
+    Boolean(
+      (
+        await supabase
+          .from('ot_adjuntos')
+          .select('orden_id')
+          .eq('ruta_storage', v.ruta_pdf)
+          .eq('orden_id', v.orden_id)
+          .eq('subido_por', perfil.id)
+          .eq('tipo', 'ORDEN')
+          .maybeSingle()
+      ).data,
+    ),
+  )
+  if (noNace) return { ok: false, error: noNace }
 
   const { data, error } = await supabase.rpc('registrar_orden_sin_cotizacion', {
     p_orden: v.orden_id,
@@ -160,6 +140,37 @@ export async function crearOrden(
 }
 
 /**
+ * La OT que nace de un reclamo de garantía va con su cliente y su unidad, y es
+ * de garantía: si no, la base no la enlaza, y una OT numerada ya no se borra.
+ * Se mira antes de registrarla, no después. Devuelve por qué no nace, o `null`.
+ */
+async function porQueNoNaceDelReclamo(
+  v: { reclamo_id?: string; orden_id: string; tipo_trabajo: string; cliente_id: string; unidad_id?: string },
+  yaQuedoEstaOrden: () => Promise<boolean>,
+): Promise<string | null> {
+  if (!v.reclamo_id) return null
+  const supabase = await createClient()
+  const [{ data: rec, error: errorRec }, { data: aqui, error: errorAqui }] = await Promise.all([
+    supabase.from('garantia_reclamos').select('numero, cliente_id, unidad_id, orden_id').eq('id', v.reclamo_id).maybeSingle(),
+    supabase.rpc('garantias_reclamos_visibles', { p_id: v.reclamo_id }).select('puede_enlazar, situacion').maybeSingle(),
+  ])
+  if (errorRec || errorAqui) return mensajeDeError((errorRec ?? errorAqui)!)
+  if (!rec || !aqui) return 'Ese reclamo de garantía ya no está a la vista: ábrelo otra vez desde Garantías.'
+  // Si el reclamo se cerró o se anuló mientras se llenaba, la OT no nace: nacía
+  // numerada y sin enlazar. El mismo envío repetido (ya enlazada a esta OT) sí
+  // sigue. Salvo que esta misma OT ya haya quedado registrada por este envío
+  // (se perdió la respuesta): entonces sigue por el camino de «ya quedó», que
+  // no dice «no se registró» de lo que sí se registró.
+  if (!aqui.puede_enlazar && rec.orden_id !== v.orden_id && !(await yaQuedoEstaOrden())) {
+    return `El reclamo ${rec.numero} ya no espera su OT (se cerró, se anuló o ya tiene otra). La orden no se registró: vuelve al reclamo.`
+  }
+  if (v.tipo_trabajo !== 'GARANTIA' || rec.cliente_id !== v.cliente_id || rec.unidad_id !== (v.unidad_id || null)) {
+    return `La OT del reclamo ${rec.numero} es de garantía y va con su mismo cliente y su misma unidad. No se registró: vuelve a abrirla desde el reclamo.`
+  }
+  return null
+}
+
+/**
  * La OT de garantía que nace desde su reclamo queda enlazada a él, con la misma
  * función (y el mismo permiso, `garantias.atender`) que el botón del reclamo.
  * La orden ya quedó: si el enlace no entra, no se deshace, y se dice por qué
@@ -175,6 +186,222 @@ async function enlazarAlReclamo(reclamo: string | undefined, orden: string): Pro
   if (error) return { reclamo: { id: reclamo, numero, noSeEnlazo: mensajeDeError(error) } }
   if (data?.reclamo !== reclamo) return { reclamo: { id: reclamo, numero, noSeEnlazo: 'la base no contestó el enlace.' } }
   return { reclamo: { id: reclamo, numero, noSeEnlazo: null } }
+}
+
+const ES_NUMERO_OT = /^\d{4,9}-\d{4}$/
+
+// La misma orden, sin el papel: no trae número escrito ni PDF elegido, y sí la
+// ficha y los accesorios. El número es el que la pantalla mostró de la serie.
+const esquemaOrdenEnElSistema = esquemaNuevaOrden.omit({ numero: true, ruta_pdf: true, nombre_pdf: true, tamano_pdf: true }).extend({
+  // Vacío si la pantalla no pudo leerlo: se toma el que sigue al emitir.
+  numero: z.union([z.literal(''), z.string().trim().regex(ES_NUMERO_OT, 'Vuelve a cargar la pantalla: el número de la OT no llegó bien.')]),
+  plantilla_id: z.union([z.literal(''), z.guid()]).optional(),
+  ficha: enJson(
+    z.array(lineaDeFicha).min(1, 'La ficha técnica está vacía: elige una plantilla o escribe al menos una línea de lo que se va a hacer.').max(400, 'La ficha técnica pasa de 400 líneas: júntalas por sección.'),
+    'La ficha técnica no llegó bien: vuelve a intentar.',
+  ),
+  accesorios: enJson(z.array(accesorio).max(200, 'Los accesorios pasan de 200: revisa la lista.'), 'Los accesorios no llegaron bien: vuelve a intentar.'),
+})
+
+type OrdenEnElSistema = { id: string; numero: string; yaEstaba?: boolean; reclamo?: ReclamoEnlazado }
+
+/**
+ * Administración crea en el sistema la OT sin cotización: garantía, reparación
+ * o trabajo directo (plan de las OT en el sistema, entrega 1, parte 3;
+ * migración 20261219100000). Como la de una cotización (`crearOtEnElSistema`):
+ * el número lo da la serie, y el PDF lo arma el sistema —sin precios— y viaja
+ * a la carpeta de la OT antes de registrarla, porque la base registra la OT y
+ * su PDF juntos o nada. Si mientras tanto se emitió otra OT, se arma de nuevo
+ * con el número siguiente. Nace en borrador: Gerencia la aprueba.
+ */
+export async function crearOrdenEnElSistema(_previo: unknown, datos: FormData): Promise<ResultadoAccion<OrdenEnElSistema>> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'ordenes.crear')) return { ok: false, error: 'No tienes permiso para crear órdenes.' }
+
+  const analisis = esquemaOrdenEnElSistema.safeParse(Object.fromEntries(datos))
+  if (!analisis.success) {
+    return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa los datos del formulario.' }
+  }
+  const v = analisis.data
+  if (v.tipo_trabajo === 'GARANTIA' && !v.unidad_id) {
+    return { ok: false, error: 'La OT de garantía va con la unidad que vuelve: elige su unidad.' }
+  }
+  const supabase = await createClient()
+
+  // La misma OT otra vez (la respuesta se perdió y se volvió a pulsar): si es la
+  // de este envío y la registró quien la registra, ya quedó.
+  const yaEsta = async () => {
+    const { data, error } = await supabase
+      .from('ordenes_trabajo')
+      .select('id, numero')
+      .eq('id', v.orden_id)
+      .is('cotizacion_pdf_id', null)
+      .eq('creado_por', perfil.id)
+      .maybeSingle()
+    if (error) throw error
+    return data
+  }
+  const yaQuedo = async (o: { id: string; numero: string }): Promise<ResultadoAccion<OrdenEnElSistema>> => {
+    revalidatePath('/ordenes')
+    return {
+      ok: true,
+      mensaje: `La OT ${o.numero} ya había quedado registrada la primera vez que la enviaste: si cambiaste algo después, no se guardó.`,
+      // Si la primera respuesta se perdió antes de enlazarla, se enlaza ahora: es idempotente.
+      datos: { id: o.id, numero: o.numero, yaEstaba: true, ...(await enlazarAlReclamo(v.reclamo_id, o.id)) },
+    }
+  }
+  let antes: { id: string; numero: string } | null
+  try {
+    antes = await yaEsta()
+  } catch {
+    return { ok: false, error: 'No se pudo comprobar si la OT ya estaba registrada: revisa la conexión y vuelve a intentar.' }
+  }
+  if (antes) return yaQuedo(antes)
+
+  const noNace = await porQueNoNaceDelReclamo(v, async () => false)
+  if (noNace) return { ok: false, error: noNace }
+
+  // Lo que el PDF dice: el cliente, la unidad y la carrocería, con sus nombres.
+  const [cliente, unidad, tipo] = await Promise.all([
+    supabase.from('clientes').select('razon_social, numero_documento').eq('id', v.cliente_id).maybeSingle(),
+    v.unidad_id
+      ? supabase.from('unidades').select('placa, marca, modelo, codigo_interno').eq('id', v.unidad_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    v.tipo_carroceria_id
+      ? supabase.from('tipos_carroceria').select('nombre').eq('id', v.tipo_carroceria_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ])
+  // Sin ellos el PDF saldría para siempre sin su cliente o sin su unidad.
+  if (cliente.error || unidad.error || tipo.error) {
+    return { ok: false, error: 'No se pudieron leer el cliente y la unidad de la OT: revisa la conexión y vuelve a intentar.' }
+  }
+  if (!cliente.data) return { ok: false, error: 'Ese cliente ya no está a la vista: elige otro.' }
+  if (v.unidad_id && !unidad.data) return { ok: false, error: 'Esa unidad ya no está a la vista: elige otra.' }
+
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const marcaModelo = [unidad.data?.marca, unidad.data?.modelo].filter((t) => t && t.trim()).join(' ') || null
+
+  let numero = v.numero
+  if (!numero) {
+    const { data: siguiente, error: errorNumero } = await supabase.rpc('numero_de_la_proxima_ot')
+    if (errorNumero || !siguiente) return { ok: false, error: 'No se pudo leer el número que sigue en la serie de las OT: vuelve a intentar.' }
+    numero = siguiente
+  }
+  for (let intento = 0; intento < 3; intento++) {
+    let pdf: Buffer
+    try {
+      pdf = await pdfDeOtEmitida({
+        numero,
+        emitida: fecha(hoy),
+        emitidaPor: `${`${perfil.nombres} ${perfil.apellidos}`.trim().toLocaleUpperCase('es-PE')} · ${perfil.puesto.toLocaleUpperCase('es-PE')}`,
+        cliente: { razonSocial: cliente.data.razon_social, documento: cliente.data.numero_documento },
+        cotizacion: null,
+        unidadDeLaCotizacion: null,
+        carroceria: tipo.data?.nombre ?? '—',
+        tipoUnidad: null,
+        codigoInterno: unidad.data?.codigo_interno ?? null,
+        marcaModelo: marcaModelo ? marcaModelo.toLocaleUpperCase('es-PE') : null,
+        fechaEntrega: v.fecha_entrega_comprometida ? fecha(v.fecha_entrega_comprometida) : null,
+        trabajo: {
+          tipo: definir(TIPO_TRABAJO, v.tipo_trabajo).etiqueta,
+          placa: unidad.data?.placa ?? null,
+          descripcion: v.descripcion,
+          especificaciones: v.especificaciones_tecnicas || null,
+        },
+        ficha: fichaPorSeccion(v.ficha),
+        accesorios: v.accesorios.map((a) => ({
+          cantidad: a.cantidad || '1',
+          unidad: a.unidad || 'unid',
+          descripcion: a.descripcion.toLocaleUpperCase('es-PE'),
+          incluye: a.incluye,
+        })),
+      })
+    } catch {
+      return { ok: false, error: 'No se pudo armar el PDF de la OT. Vuelve a intentar; si sigue, cambia a «Subir el PDF de su papel».' }
+    }
+
+    const ruta = `ot/${v.orden_id}/${randomUUID()}.pdf`
+    const subida = await supabase.storage.from('adjuntos-ot').upload(ruta, pdf, { contentType: 'application/pdf', upsert: false })
+    if (subida.error) {
+      // Un 5xx o un corte pueden llegar con el archivo guardado: se quita (nadie lo nombra).
+      await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
+      return { ok: false, error: `No se pudo guardar el PDF de la OT. ${motivoDelPdf(subida.error)}` }
+    }
+
+    const { error } = await supabase.rpc('crear_ot_sin_cotizacion_en_el_sistema', {
+      p_orden: v.orden_id,
+      p_numero: numero,
+      p_cliente: v.cliente_id,
+      p_unidad: opcional(v.unidad_id ?? null),
+      p_sede: v.sede_id,
+      p_tipo_carroceria: opcional(v.tipo_carroceria_id ?? null),
+      p_tipo_trabajo: v.tipo_trabajo,
+      p_prioridad: v.prioridad,
+      p_descripcion: v.descripcion,
+      p_especificaciones: opcional(v.especificaciones_tecnicas ?? null),
+      p_inicio: opcional(v.fecha_inicio_programada ?? null),
+      p_fin: opcional(v.fecha_fin_programada ?? null),
+      p_entrega: opcional(v.fecha_entrega_comprometida ?? null),
+      p_responsable: opcional(v.responsable_id ?? null),
+      p_observaciones: opcional(v.observaciones ?? null),
+      p_ruta_pdf: ruta,
+      p_nombre_pdf: `MW-OT-${numero}.pdf`,
+      p_tamano_pdf: pdf.byteLength,
+      p_plantilla: v.plantilla_id || null,
+      p_ficha: v.ficha,
+      p_accesorios: v.accesorios,
+    })
+
+    const registrada = async (n: string): Promise<ResultadoAccion<OrdenEnElSistema>> => {
+      revalidatePath('/ordenes')
+      return {
+        ok: true,
+        mensaje: `Listo: la OT ${n} quedó registrada con su PDF. Gerencia la aprueba.`,
+        datos: { id: v.orden_id, numero: n, ...(await enlazarAlReclamo(v.reclamo_id, v.orden_id)) },
+      }
+    }
+    if (!error) return registrada(numero)
+
+    // Sin respuesta de la base (un corte, un 502 de la pasarela), la OT pudo
+    // entrar o seguir entrando: se pregunta, y si no aparece no se quita nada.
+    // Quitar el PDF de una OT que confirma después la dejaba sin él.
+    const enDuda = !error.code || error.code.startsWith('08') || error.code === 'PGRST001'
+    if (enDuda) {
+      const quedo = await yaEsta().catch(() => null)
+      if (quedo) {
+        // Si la registró otro toque del mismo envío, este PDF no lo nombra nadie y
+        // se quita; si es el suyo, Storage no deja quitarlo (una fila lo nombra).
+        await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
+        return registrada(quedo.numero)
+      }
+      return {
+        ok: false,
+        error: 'No se sabe si la OT se registró: no llegó la respuesta de la base. Búscala en Órdenes de trabajo antes de volver a enviarla.',
+      }
+    }
+
+    // La base no la registró: el PDF que viajó no lo nombra nadie y se quita (si
+    // una fila lo nombrara, Storage no deja quitarlo).
+    await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
+
+    // Se emitió otra OT mientras tanto: se arma de nuevo con el número que sigue.
+    if (error.code === '40001') {
+      const { data: siguiente, error: errorSiguiente } = await supabase.rpc('numero_de_la_proxima_ot')
+      if (errorSiguiente || !siguiente) return { ok: false, error: 'Se emitió otra OT mientras llenabas esta: vuelve a intentar.' }
+      numero = siguiente
+      continue
+    }
+    // La misma OT, que sí quedó (la respuesta de la base se perdió y se volvió a pedir).
+    if (error.code === '23505' || error.code === '23514') {
+      const quedo = await yaEsta().catch(() => null)
+      if (quedo) return yaQuedo(quedo)
+    }
+    // Los textos propios de la base pasan tal cual; el «no está» usa el código
+    // de llave foránea, que `mensajeDeError` reescribe.
+    const propio = error.code === '23503' && !/violates foreign key/i.test(error.message)
+    return { ok: false, error: propio ? error.message : mensajeDeError(error) }
+  }
+  return { ok: false, error: 'Se emitieron otras OT mientras llenabas esta: vuelve a intentar en un momento.' }
 }
 
 const esquemaCambioEstado = z.object({

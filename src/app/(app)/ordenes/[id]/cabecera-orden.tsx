@@ -159,10 +159,16 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
           nada (vigesimosexta pasada). */}
       {creada && orden.estado === 'BORRADOR' && (
         <AvisoEnfocado className="mb-4 rounded-[var(--radius-base)] bg-exito-suave px-3 py-2">
-          {/* A quien no aprueba no se le pide que apruebe: se le dice quién lo hace. */}
-          {puede(perfil, 'ordenes.aprobar')
-            ? 'Orden registrada con su PDF. Apruébala para que Diseño pueda definir las etapas.'
-            : 'Orden registrada con su PDF. Gerencia la aprueba para que Diseño pueda definir las etapas.'}
+          <span data-orden-registrada>
+            {/* La creada en el sistema toma el número al registrarse: si no es el que se mostró, se dice. */}
+            {emitidaEnSistema && numeroMostrado && numeroMostrado !== orden.numero
+              ? `Salió con el número ${orden.numero}: mientras la llenabas se emitió la ${numeroMostrado}. `
+              : ''}
+            {/* A quien no aprueba no se le pide que apruebe: se le dice quién lo hace. */}
+            {puede(perfil, 'ordenes.aprobar')
+              ? 'Orden registrada con su PDF. Apruébala para que Diseño pueda definir las etapas.'
+              : 'Orden registrada con su PDF. Gerencia la aprueba para que Diseño pueda definir las etapas.'}
+          </span>
         </AvisoEnfocado>
       )}
       {/* La emitida en el sistema desde su cotización (plan de las OT en el

@@ -1692,6 +1692,8 @@ async function ordenNuevaSinRespuesta(viewport) {
     await contexto.close()
     return comprobar(false, `[Administración ${tam}] hay un número de OT libre entre 8000 y 8999`)
   }
+  // La orden nueva nace «en el sistema»: estas pruebas son de la que sube el PDF de su papel.
+  await p.locator('input[name="modo"][value="papel"]').check()
   await p.locator('#numero').fill(String(libre))
   await p.locator('#pdf_orden').setInputFiles({ name: `QA-ORDEN-SIN-RESPUESTA-${sello}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`ORDEN DE TRABAJO ${sello}`]) })
   let registros = 0

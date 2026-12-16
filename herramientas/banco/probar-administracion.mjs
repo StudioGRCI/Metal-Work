@@ -302,6 +302,8 @@ let ordenId = ''
   // El número es el del papel (migración 20261021110000): primero uno que ya
   // tiene otra orden, después el bueno.
   const repetido = (await uno(`select numero from public.ordenes_trabajo order by creado_en limit 1`))?.numero ?? ''
+  // La orden nueva nace «en el sistema»: estas pruebas son de la que sube el PDF de su papel.
+  await pagina.locator('input[name="modo"][value="papel"]').check()
   await pagina.locator('#numero').fill(repetido)
   await pagina.getByRole('button', { name: 'Registrar orden' }).click()
   // Lo que falta lo dice el campo del PDF, como el número dice lo suyo, y el cursor va ahí.
@@ -346,6 +348,8 @@ let ordenId = ''
   }
   // Sin ceros adelante: la base los quita («016992» queda 16992).
   const numeroPapel = String(Number(sello) || 1)
+  // La orden nueva nace «en el sistema»: estas pruebas son de la que sube el PDF de su papel.
+  await pagina.locator('input[name="modo"][value="papel"]').check()
   await pagina.locator('#numero').fill(numeroPapel)
   comprobar(limpio(await pagina.locator('main').innerText()).includes(`Se registrará como la OT ${numeroPapel.padStart(4, '0')}-`),
     'antes de registrar, dice cómo va a quedar el número')
