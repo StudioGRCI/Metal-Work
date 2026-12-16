@@ -45,7 +45,7 @@ const archivoOrden = {
   await administracion.ir(`/cotizaciones/pdf?q=${APROBADA.numero}`)
   const suya = administracion.pagina.locator('li[id]', { hasText: APROBADA.numero }).first()
   await suya.waitFor()
-  const cargar = suya.getByRole('button', { name: /^(Dar código y cargar la OT|Cargar la OT)/ })
+  const cargar = suya.getByRole('button', { name: /^(Subir el PDF de la OT|Cargar la OT)/ })
   if (await cargar.count()) {
     await cargar.first().click()
     const carga = administracion.pagina.getByRole('dialog')

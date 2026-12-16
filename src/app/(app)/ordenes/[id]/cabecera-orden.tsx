@@ -49,7 +49,7 @@ type Orden = NonNullable<Awaited<ReturnType<typeof obtenerOrden>>>
  * otra cabecera —sin estado, sin cliente, sin avance— y al pasar de una pestaña
  * a otra cambiaba todo lo de arriba, no solo el contenido.
  */
-export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, terminoDelCodigo = null, creada = false, abierta = false, soloLaOrden = false, ocDelCliente = null }: {
+export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, terminoDelCodigo = null, creada = false, abierta = false, soloLaOrden = false, ocDelCliente = null, emitidaEnSistema = false, numeroMostrado = null }: {
   orden: Orden
   perfil: PerfilSesion
   vista: string
@@ -60,6 +60,10 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
   terminoDelCodigo?: TerminoDelCodigo | 'no-se-pudo-leer' | null
   /** Se llega recién registrada (`?creada=1`). */
   creada?: boolean
+  /** La OT se emitió en el sistema (tiene su ficha técnica): solo entonces el aviso de `creada` la nombra. */
+  emitidaEnSistema?: boolean
+  /** El número que mostraba la pantalla de crear, si la OT salió con otro (`?mostrado=`). */
+  numeroMostrado?: string | null
   /** Se llega recién abierta por el taller (`?abierta=1`). */
   abierta?: boolean
   /**
@@ -157,6 +161,22 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
           {puede(perfil, 'ordenes.aprobar')
             ? 'Orden registrada con su PDF. Apruébala para que Diseño pueda definir las etapas.'
             : 'Orden registrada con su PDF. Gerencia la aprueba para que Diseño pueda definir las etapas.'}
+        </AvisoEnfocado>
+      )}
+      {/* La emitida en el sistema desde su cotización (plan de las OT en el
+          sistema, entrega 1) nace aprobada: Diseño ya la tiene. */}
+      {creada && orden.estado === 'APROBADA' && emitidaEnSistema && (
+        <AvisoEnfocado className="mb-4 rounded-[var(--radius-base)] bg-exito-suave px-3 py-2">
+          <span data-ot-emitida>
+            {numeroMostrado && numeroMostrado !== orden.numero
+              ? `Salió con el número ${orden.numero}: mientras la llenabas se emitió la ${numeroMostrado}. `
+              : ''}
+            OT emitida con su PDF y su{' '}
+            <a href="#ficha-tecnica" className="font-medium text-acento underline">
+              ficha técnica
+            </a>
+            . Diseño ya la tiene para definir las etapas, y Gerencia recibió el aviso.
+          </span>
         </AvisoEnfocado>
       )}
 

@@ -6,13 +6,13 @@
  *      y «Unidades» se llena con 3 (con otra cifra avisa en ámbar). La
  *      tarjeta dice «3 unidades» y el precio por unidad.
  *   2. Gerencia la aprueba con un toque, como siempre.
- *   3. Administración ve «Cargar la OT 1 de 3» y carga las tres OT, cada una con
+ *   3. Administración ve «Subir el PDF de la OT 1 de 3» y carga las tres OT, cada una con
  *      su código interno y su PDF: la ventana dice qué unidad es, un código que
  *      ya es de otra unidad de la misma cotización se rechaza en su campo (sin
  *      dejar el PDF suelto), y al terminar la tercera ya no hay botón.
  *   4. Diseño recibe el aviso de cada código y entra al de la unidad 2.
  *   5. Ventas ve las tres OT en su tarjeta, y sus avisos dicen cuántas faltan.
- *   6. La cotización de una unidad sigue igual: «Dar código y cargar la OT».
+ *   6. La cotización de una unidad sigue igual: «Subir el PDF de la OT».
  *
  * En monitor (1440) y, con capturas, en teléfono (390). Arma sus propios datos
  * ficticios (QA-UNI-…) y las cuentas `*.uni@banco.test` con la clave local.
@@ -273,7 +273,7 @@ if (!cotTres) {
   await pagina.goto(`${BASE}/cotizaciones/pdf?estado=POR_REVISAR`, { waitUntil: 'networkidle' })
   const t = pagina.locator(`li[id="${cotTres.id}"]`)
   const ofrece = await botones(t)
-  comprobar(ofrece.includes('Aprobar') && !ofrece.some((b) => /Cargar la OT|Dar código/.test(b)), `Gerencia ve «Aprobar», sin cargar OT (${ofrece.join(' · ')})`)
+  comprobar(ofrece.includes('Aprobar') && !ofrece.some((b) => /Subir el PDF de la OT|Crear la OT/.test(b)), `Gerencia ve «Aprobar», sin cargar OT (${ofrece.join(' · ')})`)
   await t.getByRole('button', { name: 'Aprobar', exact: true }).click()
   await esperar(async () => (await uno('select estado from public.cotizaciones_pdf where id = $1', [cotTres.id])).estado === 'APROBADA')
   await t.getByText(/Falta que Administración/).waitFor({ timeout: 30000 }).catch(() => {})
@@ -295,8 +295,8 @@ if (!cotTres) {
   for (const [i, u] of UNIDADES.entries()) {
     const cual = i + 1
     if (i > 0) await pagina.goto(`${BASE}/cotizaciones/pdf?estado=APROBADA_SIN_OT`, { waitUntil: 'networkidle' })
-    const boton = t.getByRole('button', { name: `Cargar la OT ${cual} de 3` })
-    comprobar((await boton.count()) === 1, `la tarjeta ofrece «Cargar la OT ${cual} de 3» (${(await botones(t)).join(' · ')})`)
+    const boton = t.getByRole('button', { name: `Subir el PDF de la OT ${cual} de 3` })
+    comprobar((await boton.count()) === 1, `la tarjeta ofrece «Subir el PDF de la OT ${cual} de 3» (${(await botones(t)).join(' · ')})`)
     if (cual === 2) {
       await pagina.setViewportSize(TELEFONO)
       await t.scrollIntoViewIfNeeded()
@@ -356,7 +356,7 @@ if (!cotTres) {
   const ofrece = await botones(t)
   comprobar(UNIDADES.every((u, i) => texto.includes(`Unidad ${i + 1} ${u.codigo} · OT ${u.n}-${anio}`)),
     `la tarjeta lista las tres unidades con su código y su OT («${texto.slice(0, 400)}»)`)
-  comprobar(!ofrece.some((b) => /Cargar la OT|Dar código/.test(b)) && !texto.includes('Falta'), 'y ya no ofrece cargar otra')
+  comprobar(!ofrece.some((b) => /Subir el PDF de la OT|Crear la OT/.test(b)) && !texto.includes('Falta'), 'y ya no ofrece cargar otra')
   await t.screenshot({ path: join(CAPTURAS, 'unidades-5-administracion-tres-ot-1440.png') })
   await pagina.setViewportSize(TELEFONO)
   await pagina.waitForTimeout(300)
@@ -373,9 +373,9 @@ if (!cotTres) {
   await pagina.goto(`${BASE}/cotizaciones/pdf?estado=APROBADA_SIN_OT`, { waitUntil: 'networkidle' })
   const una = pagina.locator(`li[id="${cotUna.id}"]`)
   const ofreceUna = await botones(una)
-  comprobar(ofreceUna.includes('Dar código y cargar la OT') && !limpio(await una.textContent()).includes('unidades'),
-    `la de una unidad sigue con «Dar código y cargar la OT» (${ofreceUna.join(' · ')})`)
-  await una.getByRole('button', { name: 'Dar código y cargar la OT' }).click()
+  comprobar(ofreceUna.includes('Subir el PDF de la OT') && !limpio(await una.textContent()).includes('unidades'),
+    `la de una unidad sigue con «Subir el PDF de la OT» (${ofreceUna.join(' · ')})`)
+  await una.getByRole('button', { name: 'Subir el PDF de la OT' }).click()
   const tituloUna = limpio(await v.locator('h2').first().textContent())
   comprobar(tituloUna === `Código interno y OT de la ${cotUna.numero}`, `y su ventana, como antes («${tituloUna}»)`)
   await v.getByRole('button', { name: 'Cancelar' }).click()

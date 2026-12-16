@@ -160,7 +160,7 @@
  *       «Nueva tarea» no lo borra. Antes el envío y su desenlace se perdían.
  *   1t-correccion. La corrección cerrada en vuelo que entra (Ventas): lo dice
  *       en verde junto a su botón. Antes la tarjeta cambiaba callada.
- *   1t-dos-tarjetas. «Dar código y cargar la OT» de una cotización entra con
+ *   1t-dos-tarjetas. «Subir el PDF de la OT» de una cotización entra con
  *       la ventana de otra abierta y escrita (Administración): no recarga ni
  *       se va; el encabezado dice que ya tiene su OT, con «Ver su tarjeta».
  *       Cuando la otra entra con su ventana abierta, va a su tarjeta,
@@ -249,7 +249,7 @@
  *   1y-reporte-que-entro. El reporte que entra con «Más» abierta se queda
  *       trabado con su foto; al saberse vieja la pestaña, la foto no se quita
  *       ni dice «Se quitó», y «Volver a cargar» tampoco la toca.
- *   1y-la-ot-se-lleva-la-linea. La OT de «Dar código y cargar la OT» va a su
+ *   1y-la-ot-se-lleva-la-linea. La OT de «Subir el PDF de la OT» va a su
  *       tarjeta sin la línea de otro documento encima (Administración).
  *   1z-rechazo-de-la-orden, 1z-rechazo-con-un-aviso, 1z-rechazo-del-trabajo y
  *       1z-rechazo-del-reporte. El rechazo que vuelve cuando la persona ya pidió
@@ -2849,7 +2849,7 @@ if (corre('1t-correccion')) {
   await contexto.close()
 }
 
-// ------------------------------------------- 1t-dos-tarjetas. «Dar código y cargar la OT» de una, con la otra en su ventana (Administración)
+// ------------------------------------------- 1t-dos-tarjetas. «Subir el PDF de la OT» de una, con la otra en su ventana (Administración)
 // La que entraba recargaba la pantalla para ir a su tarjeta: la ventana de la
 // otra cotización se cerraba con lo escrito, y si ya iba, su OT no entraba y
 // su PDF quedaba suelto (X1 de la crítica de la trigesimoquinta). Esperar a
@@ -2893,10 +2893,10 @@ const numerosLibres = async (n) =>
   (await consulta(`select n from generate_series(9100, 9999) n
                    where not exists (select 1 from ordenes_trabajo o where o.numero = n || '-' || $1) order by n desc limit $2`, [anioDeLima(), n])).map((x) => x.n)
 const otDe = async (id) => Number((await consulta(`select count(*) n from ordenes_trabajo where cotizacion_pdf_id = $1`, [id]))[0].n)
-/** Abre «Dar código y cargar la OT» de la tarjeta `id` y la deja lista para guardar. */
+/** Abre «Subir el PDF de la OT» de la tarjeta `id` y la deja lista para guardar. */
 async function llenarLaOt(pagina, id, codigo, n) {
   const anio = anioDeLima()
-  const boton = pagina.locator(`li[id="${id}"]`).getByRole('button', { name: 'Dar código y cargar la OT' })
+  const boton = pagina.locator(`li[id="${id}"]`).getByRole('button', { name: 'Subir el PDF de la OT' })
   await boton.scrollIntoViewIfNeeded().catch(() => {})
   await boton.click()
   const d = pagina.getByRole('dialog').first()
@@ -4272,7 +4272,7 @@ if (corre('1x-enter-y-lector')) {
 // Un aviso de la campana es un botón: abrirlo mientras el formulario entraba no
 // contaba como pedir otra pantalla, la ida del formulario salía y la del aviso
 // la pisaba, y la persona terminaba en el aviso sin saber que lo suyo había
-// entrado (X2 de la crítica). Y «Dar código y cargar la OT» iba a su tarjeta
+// entrado (X2 de la crítica). Y «Subir el PDF de la OT» iba a su tarjeta
 // con la línea de otro documento encima (R2 de realización).
 if (corre('1y-aviso-mientras-entra')) {
   for (const viewport of [{ width: 1280, height: 900 }, CELULAR]) {

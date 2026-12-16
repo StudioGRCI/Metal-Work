@@ -302,12 +302,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const { pagina, contexto } = await entrar('administracion.local@metalwork.test', viewport)
     await ir(pagina, '/cotizaciones/pdf?estado=APROBADA_SIN_OT')
     const tarjeta = pagina.locator('li').filter({ hasText: numeroCot }).first()
-    await tarjeta.getByRole('button', { name: 'Dar código y cargar la OT' }).click()
+    await tarjeta.getByRole('button', { name: 'Subir el PDF de la OT' }).click()
     const v = pagina.getByRole('dialog')
     await v.waitFor()
     const campo = v.locator('[id^="aprobar-pdf-"]')
     comprobar((await dice(campo)).includes('Elegir el PDF de la OT') && (await dice(campo)).includes('Solo PDF, hasta 20 MB'),
-      `[Administración ${tam}] «Dar código y cargar la OT» dice qué pide y el tope: «${await dice(campo)}»`)
+      `[Administración ${tam}] «Subir el PDF de la OT» dice qué pide y el tope: «${await dice(campo)}»`)
     await campo.setInputFiles(WORD_COMO_PDF)
     await esperarQueDiga(campo, 'Está dañado o no es un PDF de verdad', 5000)
     comprobar((await dice(campo)).includes(`OT-FALSA-${sello}.pdf`) && (await dice(campo)).includes('Está dañado o no es un PDF de verdad'),

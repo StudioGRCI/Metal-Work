@@ -130,7 +130,7 @@ async function prepararLaOt() {
 
   const adm = await entrar('administracion', formato)
   await adm.ir(`/cotizaciones/pdf?q=${OT}`)
-  await adm.pagina.locator('li[id]', { hasText: OT }).first().getByRole('button', { name: 'Dar código y cargar la OT' }).click()
+  await adm.pagina.locator('li[id]', { hasText: OT }).first().getByRole('button', { name: 'Subir el PDF de la OT' }).click()
   const c = adm.pagina.getByRole('dialog')
   await adm.pagina.locator('#eo-codigo-interno').waitFor({ state: 'visible', timeout: 15000 })
   await c.locator('input[type="file"]').first().setInputFiles({ name: `OT ${OT}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`ORDEN DE TRABAJO N ${OT}`, `CLIENTE: ${cliente}`, 'FECHA DE ENTREGA DE LA UNIDAD: 15 de marzo de 2027', 'Documento de prueba del banco local de Metal Work.']) })

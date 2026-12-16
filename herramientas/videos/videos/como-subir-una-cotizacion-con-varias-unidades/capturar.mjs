@@ -128,7 +128,7 @@ await tomar('08-tarjeta', { unidades: cenido(tarjeta.getByText(`${UNIDADES} unid
   const administracion = await entrar('administracion')
   await administracion.ir('/cotizaciones/pdf?estado=APROBADA_SIN_OT')
   const suya = administracion.pagina.locator('li[id]', { hasText: NUMERO }).first()
-  await suya.getByRole('button', { name: `Cargar la OT 1 de ${UNIDADES}` }).click()
+  await suya.getByRole('button', { name: `Subir el PDF de la OT 1 de ${UNIDADES}` }).click()
   const carga = administracion.pagina.getByRole('dialog')
   await carga.waitFor()
   await carga.locator('input[type="file"]').setInputFiles(archivoOrden)

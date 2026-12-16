@@ -225,7 +225,7 @@ const textos = async (lista) => (await lista.allTextContents()).map(limpio)
   const t = pagina.locator(`li[id="${cot.id}"]`)
   const boton = t.getByRole('button', { name: 'Usar una OT ya registrada' })
   comprobar((await boton.count()) === 1, 'la tarjeta de la cotización ofrece «Usar una OT ya registrada»')
-  comprobar((await t.getByRole('button', { name: 'Cargar la OT 1 de 3' }).count()) === 1, 'y sigue ofreciendo cargar una OT nueva')
+  comprobar((await t.getByRole('button', { name: 'Subir el PDF de la OT 1 de 3' }).count()) === 1, 'y sigue ofreciendo cargar una OT nueva')
   const avisoTarjeta = limpio(await t.locator('[data-aviso-ot-registrada]').textContent().catch(() => ''))
   comprobar(registradas.every((r) => avisoTarjeta.includes(r.numero)) && avisoTarjeta.includes('en vez de cargar otra'),
     `la tarjeta avisa que el cliente ya tiene OT registradas («${avisoTarjeta}»)`)

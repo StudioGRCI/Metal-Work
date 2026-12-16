@@ -1,6 +1,6 @@
 'use client'
 
-import { AlertTriangle, Ban, Check, Hash, MessageSquareWarning, RefreshCw, Trash2 } from 'lucide-react'
+import { AlertTriangle, Ban, Check, MessageSquareWarning, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type Ref } from 'react'
 
@@ -1177,10 +1177,13 @@ export function CargarCodigoYOt({
   return (
     <>
       <span className="inline-flex flex-wrap items-center gap-2">
-        <Boton type="button" tamano="sm" onClick={abrir} ocupado={ocupado} aria-describedby={fuera.sigue ? fuera.idDelEstado : undefined}>
-          {!ocupado && <Hash aria-hidden className="size-3.5" />}
+        {/* Desde la entrega 1 del plan de las OT en el sistema la OT se crea en
+            la pantalla «Crear la OT»; subir el PDF hecho a mano queda por si
+            pasa algo (StudioGRCI, 14/12/2026: «deja la opción»). */}
+        <Boton type="button" tamano="sm" variante="contorno" onClick={abrir} ocupado={ocupado} aria-describedby={fuera.sigue ? fuera.idDelEstado : undefined}>
+          {!ocupado && <Upload aria-hidden className="size-3.5" />}
           {/* La primera libre; en la ventana se elige otra (entrega 3). */}
-          {varias ? `Cargar la OT ${varias.cual} de ${varias.de}` : 'Dar código y cargar la OT'}
+          {varias ? `Subir el PDF de la OT ${varias.cual} de ${varias.de}` : 'Subir el PDF de la OT'}
         </Boton>
         <EstadoDelEnvio id={fuera.idDelEstado} sigue={fuera.sigue} desenlace={fuera.desenlace} registro="La OT" femenino />
       </span>

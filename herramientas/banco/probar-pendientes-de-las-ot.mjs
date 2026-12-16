@@ -235,7 +235,7 @@ let otId = null
   comprobar(await c.isVisible().catch(() => false), 'y «Cargar la OT» lleva a la tarjeta de la cotización')
 
   // 3. Código y OT sin fecha de entrega.
-  await c.getByRole('button', { name: 'Dar código y cargar la OT' }).click()
+  await c.getByRole('button', { name: 'Subir el PDF de la OT' }).click()
   const v = pagina.locator('[role="dialog"]')
   const fecha = v.locator('input[name="fecha_entrega"]')
   comprobar(!(await fecha.evaluate((e) => e.required)), 'la fecha de entrega ya no es obligatoria')

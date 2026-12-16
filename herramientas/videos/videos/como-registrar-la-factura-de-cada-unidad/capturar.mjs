@@ -99,7 +99,7 @@ const archivoFactura = pdf(`Factura ${FACTURA}.pdf`, [
   const carga = administracion.pagina.getByRole('dialog')
   for (const [i, orden] of ORDENES.entries()) {
     await administracion.ir('/cotizaciones/pdf')
-    await suya.getByRole('button', { name: `Cargar la OT ${i + 1} de ${UNIDADES}` }).click()
+    await suya.getByRole('button', { name: `Subir el PDF de la OT ${i + 1} de ${UNIDADES}` }).click()
     await carga.waitFor()
     await carga.locator('input[type="file"]').setInputFiles(archivoOrden(orden))
     await carga.getByText(/Datos leídos del PDF|No se reconocieron|No se pudo leer/).waitFor({ timeout: 30000 }).catch(() => {})

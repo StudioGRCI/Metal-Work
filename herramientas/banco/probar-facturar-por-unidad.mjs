@@ -601,7 +601,7 @@ const delaSalida = (pagina, que) => pagina.locator('li, article').filter({ hasTe
   }
   const { pagina, contexto } = await entrar(CUENTAS.administracion)
   await ir(pagina, `${BASE}/cotizaciones/pdf?${new URLSearchParams({ q: tres.numero })}`)
-  await pagina.getByRole('button', { name: 'Cargar la OT 2 de 3' }).first().click()
+  await pagina.getByRole('button', { name: 'Subir el PDF de la OT 2 de 3' }).first().click()
   const v = pagina.locator('[role="dialog"]')
   const aviso = limpio(await v.locator('[data-unidad-ya-facturada]').textContent({ timeout: 10000 }).catch(() => ''))
   comprobar(aviso.includes('La unidad 2 ya tiene factura') && aviso.includes(C2) && aviso.includes('solo si esta OT es de ese mismo vehículo') && !/S\/\s?\d/.test(aviso),
@@ -612,7 +612,7 @@ const delaSalida = (pagina, que) => pagina.locator('li, article').filter({ hasTe
   // La de una unidad, y la que tiene una sola libre, no avisan: cargada una, la que falta es la del otro vehículo.
   await cargarOt(tres, `QA-FU2B ${sello}`)
   await ir(pagina, `${BASE}/cotizaciones/pdf?${new URLSearchParams({ q: tres.numero })}`)
-  await pagina.getByRole('button', { name: 'Cargar la OT 3 de 3' }).first().click()
+  await pagina.getByRole('button', { name: 'Subir el PDF de la OT 3 de 3' }).first().click()
   await v.locator('#eo-codigo-interno').waitFor({ timeout: 10000 })
   comprobar((await v.locator('[data-unidad-ya-facturada]').count()) === 0, 'con una sola unidad libre la ventana no avisa nada')
   await v.getByRole('button', { name: 'Cancelar' }).click()
@@ -657,7 +657,7 @@ const delaSalida = (pagina, que) => pagina.locator('li, article').filter({ hasTe
       const darle = pagina.locator('[data-darle-el-codigo]')
       comprobar((await darle.count()) === 1 && limpio(await darle.textContent()) === `Darle el código a la OT ${ot1.numero}`,
         `Administración: «Darle el código a la OT ${ot1.numero}» en la cotización`)
-      const cargar = await pagina.getByRole('button', { name: /^Cargar la OT/ }).allTextContents()
+      const cargar = await pagina.getByRole('button', { name: /^Subir el PDF de la OT/ }).allTextContents()
       comprobar(cargar.length === 1 && cargar[0].includes('3 de 3'), `y «Cargar la OT» solo para la unidad que no tiene («${cargar.join(' | ')}»)`)
       await darle.click()
       await pagina.waitForURL(/\/ordenes\//, { timeout: 15000 })

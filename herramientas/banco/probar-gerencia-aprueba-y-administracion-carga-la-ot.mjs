@@ -229,7 +229,7 @@ const ESPERA_ADMINISTRACION = 'Falta que Administración le dé su código inter
   const { pagina, contexto } = await entrar('gerencia')
   await pagina.goto(`${BASE}/cotizaciones/pdf`, { waitUntil: 'networkidle' })
   const v = pagina.locator('[role="dialog"]')
-  const darCodigo = () => pagina.getByRole('button', { name: 'Dar código y cargar la OT' }).count()
+  const darCodigo = () => pagina.getByRole('button', { name: 'Subir el PDF de la OT' }).count()
 
   // La B en «Vigentes» y la A en «Por revisar»: en los dos casos la tarjeta
   // aprobada se queda donde estaba, y bajo el dedo no queda el «Aprobar» de otra.
@@ -257,7 +257,7 @@ const ESPERA_ADMINISTRACION = 'Falta que Administración le dé su código inter
       `en ${ruta === '/cotizaciones/pdf' ? '«Vigentes»' : '«Por revisar»'} la tarjeta no se mueve y bajo el dedo no queda otro «Aprobar» (${antes} → ${despues}; debajo: «${debajo}»)`)
   }
   await pagina.goto(`${BASE}/cotizaciones/pdf`, { waitUntil: 'networkidle' })
-  comprobar((await darCodigo()) === 0, 'Gerencia no tiene «Dar código y cargar la OT» en ninguna tarjeta')
+  comprobar((await darCodigo()) === 0, 'Gerencia no tiene «Subir el PDF de la OT» en ninguna tarjeta')
 
   // «Descargar» baja la cotización con su nombre, no con el del almacenamiento.
   const a = pagina.locator(`li[id="${cot.A.id}"]`)
@@ -294,12 +294,12 @@ comprobar(avisoAdministracion?.titulo === 'Cotización aprobada: falta su códig
   const v = pagina.locator('[role="dialog"]')
   const a = pagina.locator(`li[id="${cot.A.id}"]`)
   const ofrece = await botones(a)
-  comprobar(ofrece.includes('Dar código y cargar la OT') && !ofrece.some((b) => /^Aprobar|^Rechazar/.test(b)),
-    `el aviso la lleva a la cotización, con «Dar código y cargar la OT» y sin aprobar (${ofrece.join(' · ')})`)
+  comprobar(ofrece.includes('Subir el PDF de la OT') && !ofrece.some((b) => /^Aprobar|^Rechazar/.test(b)),
+    `el aviso la lleva a la cotización, con «Subir el PDF de la OT» y sin aprobar (${ofrece.join(' · ')})`)
 
   // La B: el número, la fecha y el tipo salen del PDF.
   const b = pagina.locator(`li[id="${cot.B.id}"]`)
-  await b.getByRole('button', { name: 'Dar código y cargar la OT' }).click()
+  await b.getByRole('button', { name: 'Subir el PDF de la OT' }).click()
   const ventana = limpio(await v.textContent())
   comprobar(ventana.includes(`Código interno y OT de la ${cot.B.numero}`) && ventana.includes('Gerencia ya la aprobó'), 'abre «Código interno y OT»')
   // La ayuda corta se lee bajo el campo, sin tocar la «i».
@@ -326,7 +326,7 @@ comprobar(avisoAdministracion?.titulo === 'Cotización aprobada: falta su códig
 
   // La A, desde las aprobadas sin código: sin código el navegador no envía; sin PDF tampoco.
   await pagina.goto(`${BASE}/cotizaciones/pdf?estado=APROBADA_SIN_OT`, { waitUntil: 'networkidle' })
-  await a.getByRole('button', { name: 'Dar código y cargar la OT' }).click()
+  await a.getByRole('button', { name: 'Subir el PDF de la OT' }).click()
   await v.locator('input[name="numero"]').fill(N2)
   await v.locator('input[name="fecha_entrega"]').fill(`${anio}-11-28`)
   await v.locator('select[name="tipo_unidad"]').selectOption('SEMIRREMOLQUE')

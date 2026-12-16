@@ -8,6 +8,8 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
+import { fichaTecnicaDeLaOt } from '@/lib/datos/crear-ot'
+import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
 import { ESTADO_ETAPA, TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
 import { fecha, fechaHora, hoyLima, numero as fmtNumero, puesto, porcentaje } from '@/lib/format'
 import { nombreDeUnidad } from '@/lib/dominio/unidades'
@@ -142,6 +144,12 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const soloLaOrden = soloVeLaOrdenEnPapel(perfil)
   if (!secciones.includes(vista)) redirect((perfil.rol.codigo === 'SUPERVISOR' || soloLaOrden) && secciones.length > 0 ? `/ordenes/${id}` : '/sin-permiso')
   if (orden.plan_etapas_manual && vista === 'avance') redirect(`/ordenes/${id}?vista=actividades`)
+  // La ficha técnica de la OT emitida en el sistema (plan de las OT en el
+  // sistema, entrega 1): lo que el taller fabrica, sin precios. Sale ya, junto
+  // con lo demás; la que se subió en PDF no la tiene y la tarjeta no sale. Si
+  // no se pudo leer se dice: callada, la planta creía que no había ficha.
+  const fichaPedida =
+    vista === 'resumen' && !soloLaOrden ? fichaTecnicaDeLaOt(id).catch(() => 'no-se-pudo-leer' as const) : Promise.resolve(null)
 
   // Por qué la hoja de Diseño no acepta planos: en borrador falta quien la
   // apruebe; cerrada, ya no hay qué repartir.
@@ -296,6 +304,8 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     vista === 'resumen'
       ? await Promise.all([observacionesDeOrden(id), areasDelTaller(), ordenTienePdf(id), adjuntosDeOrden(id)])
       : [[], [], false, null]
+  const fichaTecnica = await fichaPedida
+  const creada = query.creada === '1'
 
   // El visor reúne lo que quien mira puede abrir (pedido 8 de Administración).
   const documentosDelVisor = vista === 'documentos' ? documentosParaElVisor(orden, await adjuntosDeOrden(id), cotizacionPdf, puedeVerCotizacionEnOt) : null
@@ -429,7 +439,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
       <CabeceraDeOrden orden={orden} perfil={perfil} vista={vista} secciones={secciones}
         contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo}
         ocDelCliente={ocsDelCliente ? { ultima: ocsDelCliente[0] ? { url: ocsDelCliente[0].url, cuantas: ocsDelCliente.length } : null, falta: orden.estado !== 'ANULADA' && puede(perfil, 'ordenes.crear') } : null}
-        creada={query.creada === '1'} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden} />
+        creada={creada} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden}
+        emitidaEnSistema={typeof fichaTecnica === 'object' && Boolean(fichaTecnica?.emitida)}
+        numeroMostrado={typeof query.mostrado === 'string' && /^\d{4,9}-\d{4}$/.test(query.mostrado) ? query.mostrado : null} />
 
       <div className="mt-5 space-y-5">
         <div className="min-w-0 space-y-4">
@@ -629,6 +641,36 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                 </p>
               </TarjetaCuerpo>
             </Tarjeta>
+          )}
+
+          {fichaTecnica === 'no-se-pudo-leer' && (
+            <p id="ficha-tecnica" role="status" className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-ficha-no-se-leyo>
+              No se pudo leer la ficha técnica de la OT: vuelve a cargar la pantalla. Si sigue, avisa a Administración.
+            </p>
+          )}
+          {fichaTecnica && fichaTecnica !== 'no-se-pudo-leer' && fichaTecnica.lineas.length > 0 && (
+            <SeccionDesplegable
+              id="ficha-tecnica"
+              titulo="Ficha técnica de la OT"
+              abierta={creada}
+              descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}`}
+            >
+              <div className="space-y-4" data-ficha-tecnica-de-la-ot>
+                {fichaPorSeccion(fichaTecnica.lineas).map((s, n) => (
+                  <section key={`${s.seccion}-${n}`} className="space-y-1">
+                    <h3 className="text-xs font-semibold tracking-wide text-texto uppercase">{s.seccion}</h3>
+                    <dl className="divide-y divide-borde">
+                      {s.lineas.map((l, i) => (
+                        <div key={i} className="grid gap-x-4 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+                          <dt className="text-xs font-medium text-texto-suave">{l.etiqueta ?? ''}</dt>
+                          <dd className="text-sm whitespace-pre-wrap text-texto">{l.detalle}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                ))}
+              </div>
+            </SeccionDesplegable>
           )}
 
         </>

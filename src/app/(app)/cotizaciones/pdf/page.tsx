@@ -1,4 +1,4 @@
-import { Archive, Download, Factory, FileText, Hash, History, Hourglass, MessageSquareWarning, ReceiptText, RotateCcw, UserRoundX } from 'lucide-react'
+import { Archive, Download, Factory, FilePlus2, FileText, Hash, History, Hourglass, MessageSquareWarning, ReceiptText, RotateCcw, UserRoundX } from 'lucide-react'
 import Link from 'next/link'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
@@ -750,6 +750,13 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                       <div className="flex flex-wrap items-center gap-2">
                         {revisa && c.estado === 'POR_REVISAR' && !archivada && c.id && (
                           <RevisarCotizacion id={c.id} conOrden={c.ordenes.length > 0} />
+                        )}
+                        {cargaOt && sinCodigo(c) && c.id && (
+                          // La OT se hace en el sistema (plan de las OT en el sistema, entrega 1).
+                          <EnlaceBoton href={`/ordenes/crear?cotizacion=${c.id}&unidad=${siguiente}`} tamano="sm" data-crear-la-ot>
+                            <FilePlus2 aria-hidden className="size-3.5" />
+                            {unidades > 1 ? `Crear la OT ${siguiente} de ${unidades}` : 'Crear la OT'}
+                          </EnlaceBoton>
                         )}
                         {cargaOt && sinCodigo(c) && c.id && (
                           <CargarCodigoYOt

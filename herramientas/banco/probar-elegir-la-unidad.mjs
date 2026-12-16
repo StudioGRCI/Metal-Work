@@ -4,7 +4,7 @@
  *
  *   1. Gerencia ve en «Por decidir» que la cotización es de 3 unidades: el
  *      total es de todas.
- *   2. Administración abre «Cargar la OT 1 de 3» y la ventana trae «Unidad»
+ *   2. Administración abre «Subir el PDF de la OT 1 de 3» y la ventana trae «Unidad»
  *      con las tres libres y la primera elegida. Elige la 3: el título dice
  *      «Unidad 3 de 3» y la OT entra en la unidad 3, con su descripción.
  *   3. Al volver, la lista ofrece solo las dos que quedan libres, y la tarjeta
@@ -216,7 +216,7 @@ const opciones = async (v) => (await v.locator('[data-elige-la-unidad] option').
   await pagina.goto(`${BASE}/cotizaciones/pdf?estado=APROBADA_SIN_OT`, { waitUntil: 'networkidle' })
   const t = pagina.locator(`li[id="${cot.id}"]`)
   const v = pagina.getByRole('dialog')
-  await t.getByRole('button', { name: 'Cargar la OT 1 de 3' }).click()
+  await t.getByRole('button', { name: 'Subir el PDF de la OT 1 de 3' }).click()
   await v.waitFor()
   const lista = v.locator('[data-elige-la-unidad]')
   comprobar((await lista.count()) === 1, 'la ventana trae «Unidad» para elegir')
@@ -250,7 +250,7 @@ const opciones = async (v) => (await v.locator('[data-elige-la-unidad] option').
   comprobar(texto.includes(`Unidad 3 ${CODIGO} · OT ${nOt}-${anio}`), `la tarjeta lista la unidad 3 con su código y su OT («${texto.slice(0, 300)}»)`)
   comprobar((await desborde(pagina)) <= 0, 'en el teléfono la tarjeta no se desborda')
   await t.screenshot({ path: join(CAPTURAS, 'elegir-unidad-2-tarjeta-390.png') })
-  await t.getByRole('button', { name: 'Cargar la OT 1 de 3' }).click()
+  await t.getByRole('button', { name: 'Subir el PDF de la OT 1 de 3' }).click()
   await v.waitFor()
   const quedan = await opciones(v)
   comprobar(quedan.join(' · ') === 'Unidad 1 de 3 · Unidad 2 de 3', `la lista ofrece solo las dos libres (${quedan.join(' · ')})`)
