@@ -30,6 +30,10 @@
  *      decir que salió con otro número.
  *   9. Lo mismo desde un reclamo de garantía, que al recargar ya tiene su OT:
  *      la pantalla lo dice y no invita a registrarla otra vez.
+ *  10. Desde un reclamo, sin respuesta y sin recargar, el segundo toque con la
+ *      descripción cambiada dice que ya había quedado y que eso no se guardó.
+ *  11. La OT hecha en el sistema no ofrece «Cambiar el PDF» y la base rechaza
+ *      el PDF suelto; la subida en papel lo conserva.
  *
  * Deja las OT en borrador (una OT numerada no se borra) y los reclamos que registra.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE,
@@ -585,13 +589,28 @@ try {
       await a.pagina.unroute('**/ordenes/nueva**')
       const [r] = await consulta('select orden_id, estado::text from public.garantia_reclamos where id = $1', [rg.id])
       comprobar(cortadas === 1 && r?.estado === 'CON_OT' && Boolean(r.orden_id), `[reclamo, sin respuesta] la OT sí quedó y el reclamo ${rg.numero} ya la tiene (${r?.estado})`)
-      await a.pagina.reload({ waitUntil: 'networkidle' })
+      // Aquí la base contesta tarde y la persona ya escribe: el aviso no le quita el cursor.
+      await a.pagina.route('**/ordenes/nueva**', async (ruta) => {
+        const pedido = ruta.request()
+        if (pedido.method() === 'POST' && pedido.headers()['next-action']) await new Promise((listo) => setTimeout(listo, 5000))
+        return ruta.continue()
+      })
+      await a.pagina.reload({ waitUntil: 'load' })
+      await a.pagina.locator('#descripcion').click()
+      await a.pagina.locator('#descripcion').pressSequentially('sigo escribiendo', { delay: 60 })
       const aviso = a.pagina.locator('[data-envio-anterior]')
       const dicho = await aviso.waitFor({ timeout: 30000 }).then(() => true, () => false)
+      await a.pagina.unroute('**/ordenes/nueva**')
       comprobar(dicho, '[reclamo, sin respuesta] al recargar, la pantalla dice que la OT que se envió antes sí quedó')
       if (dicho) {
         const texto = await aviso.innerText()
         comprobar(texto.includes(esperado) && (await aviso.locator(`a[href="/ordenes/${r.orden_id}"]`).count()) === 1, `[reclamo, sin respuesta] con su número y su enlace («${texto.trim()}»)`)
+        const donde = await aviso.evaluate((e) => {
+          const c = e.getBoundingClientRect()
+          return { arriba: Math.round(c.top), abajo: Math.round(c.bottom), alto: window.innerHeight, cursor: document.activeElement?.id ?? '' }
+        })
+        comprobar(donde.cursor === 'descripcion', `[reclamo, sin respuesta] a quien ya escribía no le quita el cursor (está en «${donde.cursor}»)`)
+        comprobar(donde.arriba >= 56 && donde.abajo <= donde.alto, `[reclamo, sin respuesta] y el aviso queda a la vista (de ${donde.arriba} a ${donde.abajo} px de ${donde.alto})`)
       }
       comprobar((await a.pagina.locator('[data-reclamo-sin-efecto]').count()) === 0, '[reclamo, sin respuesta] y no dice «esta orden nace sin él», que invitaba a registrarla otra vez')
       const deEseReclamo = await consulta(
@@ -602,6 +621,84 @@ try {
       comprobar(a.errores.filter((e) => !/Failed to fetch|ERR_FAILED|Failed to load resource/i.test(e)).length === 0, `[reclamo, sin respuesta] sin otros errores de consola (${a.errores.join(' | ')})`)
       await a.contexto.close()
     }
+  }
+
+  // 10. Desde un reclamo, sin respuesta y sin recargar: se cambia la descripción y se vuelve a
+  // tocar. Dice que ya había quedado y que lo cambiado no se guardó.
+  {
+    const rg = await sembrarReclamo(`Gotea el sello del cilindro de levante, prueba del banco ${sello}`)
+    if (!rg) {
+      console.log('  (sin unidad libre para sembrar un reclamo: el paso 10 no corrió)')
+    } else {
+      const a = await entrar(ADMINISTRACION, MONITOR)
+      await a.pagina.goto(`${BASE}/ordenes/nueva?reclamo=${rg.id}`, { waitUntil: 'networkidle' })
+      await a.pagina.locator('[data-desde-el-reclamo]').waitFor({ timeout: 30000 })
+      let cortadas = 0
+      await a.pagina.route('**/ordenes/nueva**', async (ruta) => {
+        const pedido = ruta.request()
+        if (pedido.method() !== 'POST' || !pedido.headers()['next-action'] || cortadas > 0) return ruta.continue()
+        cortadas++
+        await ruta.fetch().catch(() => null)
+        await ruta.abort('failed')
+      })
+      await a.pagina.locator('[data-registrar-orden]').click()
+      await a.pagina.getByText(/No llegó la respuesta/).first().waitFor({ timeout: 60000 })
+      await a.pagina.unroute('**/ordenes/nueva**')
+      const [antes] = await consulta('select o.id, o.numero, o.descripcion from public.garantia_reclamos r join public.ordenes_trabajo o on o.id = r.orden_id where r.id = $1', [rg.id])
+      await a.pagina.locator('#descripcion').fill(`${antes?.descripcion ?? ''} CAMBIADA DESPUÉS ${sello}`)
+      await a.pagina.locator('[data-registrar-orden]').click()
+      await a.pagina.locator('[data-ya-quedo]').waitFor({ timeout: 60000 })
+      const dicho = (await a.pagina.locator('[data-ya-quedo]').innerText()).trim()
+      comprobar(
+        dicho.includes(`La OT ${antes?.numero} ya había quedado registrada la primera vez`) && dicho.includes(rg.numero) && dicho.includes('si cambiaste algo después, no se guardó'),
+        `[reclamo, otro toque] dice que ya había quedado, enlazada al reclamo, y que lo cambiado no se guardó («${dicho}»)`,
+      )
+      const [despues] = await consulta('select descripcion from public.ordenes_trabajo where id = $1', [antes?.id])
+      const deEseReclamo = await consulta(`select 1 from public.ordenes_trabajo o where o.tipo_trabajo = 'GARANTIA' and o.unidad_id = $1 and o.creado_en >= $2::timestamptz`, [rg.unidad_id, inicio])
+      comprobar(deEseReclamo.length === 1 && despues?.descripcion === antes?.descripcion, '[reclamo, otro toque] y es cierto: una sola OT, con la descripción de la primera vez')
+      await a.contexto.close()
+    }
+  }
+
+  // 11. El PDF de la OT hecha en el sistema cambia solo con «Corregir la ficha»; la subida en
+  // papel conserva «Cambiar el PDF».
+  {
+    const [delSistema] = await consulta(
+      `select o.id, o.numero from public.ordenes_trabajo o join public.ot_emitidas_en_sistema e on e.orden_id = o.id
+        where o.cotizacion_pdf_id is null and o.estado = 'BORRADOR' and o.creado_en >= $1::timestamptz order by o.creado_en limit 1`,
+      [inicio],
+    )
+    const [enPapel] = await consulta(
+      `select o.id, o.numero from public.ordenes_trabajo o
+        where o.cotizacion_pdf_id is null and o.estado = 'BORRADOR' and o.creado_en >= $1::timestamptz
+          and not exists (select 1 from public.ot_emitidas_en_sistema e where e.orden_id = o.id)
+          and exists (select 1 from public.ot_adjuntos a where a.orden_id = o.id and a.tipo = 'ORDEN') order by o.creado_en limit 1`,
+      [inicio],
+    )
+    const a = await entrar(ADMINISTRACION, MONITOR)
+    const cambiar = a.pagina.getByRole('button', { name: 'Cambiar el PDF' })
+    if (delSistema) {
+      await a.pagina.goto(`${BASE}/ordenes/${delSistema.id}`, { waitUntil: 'networkidle' })
+      await a.pagina.getByText(`MW-OT-${delSistema.numero}.pdf`).first().waitFor({ timeout: 30000 })
+      comprobar((await cambiar.count()) === 0, `[PDF] la OT ${delSistema.numero}, hecha en el sistema, no ofrece «Cambiar el PDF»`)
+      comprobar((await a.pagina.locator('a[href$="/corregir-ficha"]').count()) >= 1, '[PDF] y sí «Corregir la ficha»')
+      // Por fuera de la pantalla tampoco entra: lo rechaza la base, con la sesión de Administración.
+      const rechazo = await comoCuenta(
+        ADMINISTRACION,
+        `insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+         select $1, 'ORDEN', 'otro-papel.pdf', a.ruta_storage, 'application/pdf', 2048, public.usuario_actual()
+           from public.ot_adjuntos a where a.orden_id = $1 and a.tipo = 'ORDEN' limit 1 returning id`,
+        [delSistema.id],
+      ).then((filas) => `entró (${filas.length} fila)`, (e) => e.message)
+      comprobar(/lo arma el sistema con su ficha/.test(rechazo), `[PDF] y la base rechaza el PDF suelto: ${rechazo}`)
+    } else comprobar(false, '[PDF] no quedó ninguna OT hecha en el sistema para mirar')
+    if (enPapel) {
+      await a.pagina.goto(`${BASE}/ordenes/${enPapel.id}`, { waitUntil: 'networkidle' })
+      const sigue = await cambiar.first().waitFor({ timeout: 30000 }).then(() => true, () => false)
+      comprobar(sigue, `[PDF] la OT ${enPapel.numero}, subida en papel, conserva «Cambiar el PDF»`)
+    } else comprobar(false, '[PDF] no quedó ninguna OT subida en papel para mirar')
+    comprobar(a.errores.length === 0, `[PDF] sin errores de consola (${a.errores.join(' | ')})`)
+    await a.contexto.close()
   }
 } finally {
   await navegador.close()

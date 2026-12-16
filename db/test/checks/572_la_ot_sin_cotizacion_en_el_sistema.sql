@@ -177,6 +177,18 @@ declare v_ruta text; v_n int;
 begin
   perform test.como_usuario(current_setting('prueba.oficina')::uuid);
   set local role authenticated;
+  -- Subirle otro PDF por fuera de la corrección no entra: quedaría vigente un
+  -- papel que no dice lo que dice su ficha, sin versión ni aviso.
+  v_ruta := pg_temp.subir(current_setting('prueba.ot'), current_setting('prueba.oficina'));
+  begin
+    insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+    values (current_setting('prueba.ot')::uuid, 'ORDEN', 'otro-papel.pdf', v_ruta, 'application/pdf', 2048, current_setting('prueba.oficina')::uuid);
+    raise exception 'FALLO: la OT hecha en el sistema aceptó otro PDF por fuera de «Corregir la ficha»';
+  exception when check_violation then
+    perform test.afirmar(sqlerrm like '%lo arma el sistema con su ficha%«Corregir la ficha»%', 'el PDF suelto se rechaza diciendo por dónde se cambia: ' || sqlerrm);
+  end;
+  select count(*) into v_n from public.ot_adjuntos where orden_id = current_setting('prueba.ot')::uuid and tipo = 'ORDEN';
+  perform test.afirmar(v_n = 1, 'y la OT sigue con un solo PDF, el que armó el sistema: ' || v_n);
   v_ruta := pg_temp.subir(current_setting('prueba.ot'), current_setting('prueba.oficina'));
   perform public.corregir_ficha_de_la_ot(current_setting('prueba.ot')::uuid, 2::smallint, 'El cliente pidió plancha de 8 mm',
     '[{"seccion":"TRABAJO","etiqueta":"Piso","detalle":"Cambio de piso en plancha de 8 mm"}]'::jsonb,

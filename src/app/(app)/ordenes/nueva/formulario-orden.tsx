@@ -521,10 +521,11 @@ export function FormularioOrden({
     <form onSubmit={enviar} className="max-w-4xl space-y-4">
       {/* La base contesta con el formulario ya a la vista, y tras recargar el navegador
           deja la página donde estaba, abajo, junto al botón: el aviso se lleva el cursor
-          y la vista, o quien vuelve a tocar «Registrar» no lo llega a ver. */}
+          y la vista, o quien vuelve a tocar «Registrar» no lo llega a ver. A quien ya
+          escribe en un campo no se lo quita: lo que siguiera tecleando se perdía. */}
       {delSistema.anterior && !quedo && (
         <div data-envio-anterior>
-          <AvisoEnfocado aviso className="rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-texto text-pretty">
+          <AvisoEnfocado aviso sinQuitarloAQuienEscribe className="rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-texto text-pretty">
             {delSistema.anterior}{' '}
             {delSistema.idAnterior && (
               <Link href={`/ordenes/${delSistema.idAnterior}`} className="font-medium text-acento underline underline-offset-2">
@@ -956,9 +957,16 @@ function idaDelSistema(
   if (o.reclamo) {
     // Desde un reclamo se vuelve a él, que no dice el número: si no es el que se mostraba, se dice aquí.
     const ida = idaAlReclamo(o.reclamo.id, o.reclamo.numero, o.reclamo.noSeEnlazo, o.id)
+    // El segundo toque de la que ya había quedado: lo cambiado después no se guardó, y se
+    // dice también aquí. «Quedó registrada y enlazada» a secas se leía como que sí entró.
+    const dice = !o.yaEstaba
+      ? ida.dice
+      : o.reclamo.noSeEnlazo
+        ? `${ida.dice} Ya había quedado registrada la primera vez que la enviaste: si cambiaste algo después, no se guardó.`
+        : `La OT ${o.numero} ya había quedado registrada la primera vez que la enviaste, enlazada al reclamo ${o.reclamo.numero}: si cambiaste algo después, no se guardó.`
     return {
       ...ida,
-      dice: salioConOtro ? `${ida.dice} Salió con el número ${o.numero}: el ${mostrado} que se mostraba ya no estaba libre.` : ida.dice,
+      dice: salioConOtro ? `${dice} Salió con el número ${o.numero}: el ${mostrado} que se mostraba ya no estaba libre.` : dice,
       aMedias: Boolean(o.reclamo.noSeEnlazo) || Boolean(o.yaEstaba),
     }
   }

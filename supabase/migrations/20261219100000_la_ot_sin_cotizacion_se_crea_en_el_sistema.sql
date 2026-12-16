@@ -37,7 +37,7 @@ do $$
 declare
   conocidas constant jsonb := '{
     "la_ot_avanzo(uuid)": ["e18452d5f4420fba8237d1a34433185e", "0c7beb7f4f55d7bc46c13c0bd5e53ef0"],
-    "corregir_ficha_de_la_ot(uuid,smallint,text,jsonb,jsonb,text,text,bigint)": ["ed7579cb770d22be263f9d2bbf6cb255", "24f8aca351381a53c2334805b89ea759"]
+    "corregir_ficha_de_la_ot(uuid,smallint,text,jsonb,jsonb,text,text,bigint)": ["ed7579cb770d22be263f9d2bbf6cb255", "3b436e13f3fd875990bf574a9957c3fe"]
   }';
   firma text;
   huella text;
@@ -359,6 +359,10 @@ begin
                                                'incluye', a.incluye_el_accesorio) order by a.orden), '[]'::jsonb)
     into v_acc_antes from public.ot_accesorios a where a.orden_id = p_orden;
 
+  -- El PDF y los accesorios de la OT emitida solo cambian por aquí
+  -- (`fn_el_pdf_de_la_ot_sale_de_su_ficha`, `fn_los_accesorios_salen_de_la_ficha`).
+  perform set_config('mw.ficha_de_la_ot', p_orden::text, true);
+
   -- El PDF de la versión: el más nuevo de la OT es el que vale.
   insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
   values (p_orden, 'ORDEN', coalesce(nullif(btrim(p_nombre_pdf), ''), 'orden.pdf'), p_ruta_pdf, 'application/pdf',
@@ -366,8 +370,6 @@ begin
   returning id into v_adjunto;
 
   -- La ficha y los accesorios nuevos reemplazan a los de antes (que quedan en la corrección).
-  -- Los accesorios de la OT emitida solo cambian por aquí (`fn_los_accesorios_salen_de_la_ficha`).
-  perform set_config('mw.ficha_de_la_ot', p_orden::text, true);
   delete from public.ot_ficha_tecnica where orden_id = p_orden;
   delete from public.ot_accesorios where orden_id = p_orden;
   for v_e in select value from jsonb_array_elements(p_ficha) loop
@@ -423,3 +425,36 @@ grant execute on function public.corregir_ficha_de_la_ot(uuid, smallint, text, j
 
 comment on function public.corregir_ficha_de_la_ot(uuid, smallint, text, jsonb, jsonb, text, text, bigint) is
   'Administración corrige la ficha y los accesorios de una OT emitida en el sistema mientras no avanzó: versión nueva con su motivo y su PDF, y aviso a Diseño, al taller y a Gerencia; en borrador, solo a Gerencia (migraciones 20261218100000 y 20261219100000).';
+
+-- 4. El PDF de la OT hecha en el sistema sale de su ficha ----------------------------
+-- La OT sin cotización conserva «Cambiar el PDF» para la que se subió en papel.
+-- En la que se hizo en el sistema, subir otro PDF dejaba como vigente un papel
+-- que ya no dice lo que dice su ficha, sin versión, sin motivo y sin aviso:
+-- Gerencia aprueba mirando la ficha, y Diseño y el taller leen el PDF. Su PDF
+-- cambia solo con «Corregir la ficha», que arma el de la versión nueva. Vale
+-- también para la OT de una cotización emitida en el sistema, donde la pantalla
+-- ya no lo ofrecía. En la emisión, el PDF entra antes que
+-- `ot_emitidas_en_sistema`, así que no lo frena.
+create or replace function public.fn_el_pdf_de_la_ot_sale_de_su_ficha()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_numero text;
+begin
+  if new.tipo <> 'ORDEN'
+     or not exists (select 1 from public.ot_emitidas_en_sistema e where e.orden_id = new.orden_id)
+     or current_setting('mw.ficha_de_la_ot', true) = new.orden_id::text then
+    return new;
+  end if;
+  select o.numero into v_numero from public.ordenes_trabajo o where o.id = new.orden_id;
+  raise exception 'El PDF de la OT % lo arma el sistema con su ficha: para cambiarlo, usa «Corregir la ficha» en la OT.', v_numero
+    using errcode = 'check_violation';
+end;
+$$;
+revoke all on function public.fn_el_pdf_de_la_ot_sale_de_su_ficha() from public, anon, authenticated;
+
+create or replace trigger trg_el_pdf_de_la_ot_sale_de_su_ficha before insert on public.ot_adjuntos
+  for each row execute function public.fn_el_pdf_de_la_ot_sale_de_su_ficha();
