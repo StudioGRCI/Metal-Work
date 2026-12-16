@@ -47,7 +47,7 @@ export default async function PaginaCorregirFicha({ params }: PageProps<'/ordene
             }
           : {
               titulo: `La ficha de la OT ${ot.numero} ya no se corrige`,
-              descripcion: `${mayuscula(avanzo ?? '')}. Lo que haya que cambiar se anota como observación en la OT.`,
+              descripcion: `${mayuscula(avanzo ?? '')}.${ot.estado === 'ANULADA' ? '' : ' Lo que haya que cambiar se anota como observación en la OT.'}`,
             }
     return (
       <>

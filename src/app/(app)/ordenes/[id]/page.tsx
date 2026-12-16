@@ -8,6 +8,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { Pliegue, SeccionDesplegable } from '@/components/ui/seccion-desplegable'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { fichaTecnicaDeLaOt, otEmitidaEnSistema, porQueYaNoSeCorrige, versionesDeLosPdf } from '@/lib/datos/crear-ot'
 import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
 import { ESTADO_ETAPA, TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
@@ -686,6 +687,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
               No se pudo leer la ficha técnica de la OT: vuelve a cargar la pantalla. Si sigue, avisa a Administración.
             </p>
           )}
+          {/* Quien llega por el aviso de la campana desde otra pantalla cae en
+              la ficha: la ida de Next sola lo dejaba arriba de la OT. */}
+          {llegaPorElAviso && corregidaA === null && <IrALaTarjetaDelAviso />}
           {fichaTecnica && fichaTecnica !== 'no-se-pudo-leer' && fichaTecnica.lineas.length > 0 && (
             <SeccionDesplegable
               id="ficha-tecnica"
@@ -713,7 +717,16 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                       )}
                       {yaNoSeCorrige && (
                         <p className="text-pretty" data-ficha-ya-no-se-corrige>
-                          Ya no se corrige: {yaNoSeCorrige}.{anulada ? '' : ' Lo que haya que cambiar se anota como observación en la OT.'}
+                          Ya no se corrige: {yaNoSeCorrige}.
+                          {!anulada && (
+                            <>
+                              {' Lo que haya que cambiar se anota como '}
+                              <a href="#observaciones" className="font-medium text-acento underline">
+                                observación
+                              </a>
+                              {' en la OT.'}
+                            </>
+                          )}
                         </p>
                       )}
                       {noSeSupoSiSeCorrige && (

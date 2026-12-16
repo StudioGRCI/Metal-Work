@@ -277,11 +277,25 @@ try {
       [ot.id, inicio, DISENO],
     )
     comprobar(aviso?.ruta === `/ordenes/${ot.id}?version=2#ficha-tecnica`, `[Diseño] el aviso lleva a la ficha (${aviso?.ruta})`)
-    await d.pagina.goto(`${BASE}${aviso?.ruta ?? `/ordenes/${ot.id}`}`, { waitUntil: 'networkidle' })
+    // Por la campana y desde otra pantalla, como llega de verdad: la ida de
+    // Next sola abría la ficha pero dejaba la página arriba de la OT.
+    await d.pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+    await d.pagina.locator('button[aria-label^="Avisos"]').first().click()
+    await d.pagina.locator('#panel-avisos li button', { hasText: `Ficha corregida: OT ${ot.numero}` }).first().click()
+    await d.pagina.waitForURL(/version=2/, { timeout: 30000 })
     const t = d.pagina.locator('#ficha-tecnica')
-    comprobar(await t.evaluate((e) => e.open === true), '[Diseño 390] por el aviso, la ficha sale abierta')
+    await t.waitFor({ timeout: 30000 })
+    await d.pagina.waitForTimeout(1500)
+    comprobar(await t.evaluate((e) => e.open === true), '[Diseño 390] por la campana desde el Dashboard, la ficha sale abierta')
     const arriba = await t.evaluate((e) => e.getBoundingClientRect().top)
     comprobar(arriba >= 0 && arriba < 500, `[Diseño 390] y a la vista (a ${Math.round(arriba)} px del borde)`)
+    // Y con la carga completa de esa dirección (el aviso del celular, recargar).
+    for (let n = 1; n <= 3; n++) {
+      await d.pagina.goto(`${BASE}${aviso?.ruta ?? `/ordenes/${ot.id}`}`, { waitUntil: 'networkidle' })
+      await d.pagina.waitForTimeout(800)
+      const y = await t.evaluate((e) => e.getBoundingClientRect().top)
+      comprobar(y >= 0 && y < 500, `[Diseño 390] carga completa ${n}: la ficha a la vista (a ${Math.round(y)} px)`)
+    }
     comprobar((await d.pagina.locator('[data-ficha-corregida]').count()) === 0, '[Diseño] sin el aviso verde de quien corrigió')
     await d.pagina.goto(`${BASE}/ordenes/${ot.id}?corregida=2`, { waitUntil: 'networkidle' })
     comprobar((await d.pagina.locator('[data-ficha-corregida]').count()) === 0, '[Diseño] tampoco con la dirección de quien corrigió')

@@ -104,7 +104,8 @@ export async function corregirFichaDeLaOt(_previo: unknown, datos: FormData): Pr
   const { data: avanzo, error: errorAvanzo } = await supabase.rpc('la_ot_avanzo', { p_orden: v.orden_id })
   if (errorAvanzo) return { ok: false, error: mensajeDeError(errorAvanzo) }
   if (avanzo) {
-    return { ok: false, error: `La ficha de la OT ${ot.numero} ya no se corrige: ${avanzo}. Lo que haya que cambiar se anota como observación en la OT.` }
+    const queHacer = ot.estado === 'ANULADA' ? '' : ' Lo que haya que cambiar se anota como observación en la OT.'
+    return { ok: false, error: `La ficha de la OT ${ot.numero} ya no se corrige: ${avanzo}.${queHacer}` }
   }
 
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())

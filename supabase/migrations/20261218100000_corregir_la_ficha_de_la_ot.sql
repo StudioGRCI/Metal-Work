@@ -133,12 +133,16 @@ begin
                   and public.normalizar_codigo_interno(r.codigo_interno) = v_codigo) then
       return 'el taller ya reportó avance del código ' || v_codigo;
     end if;
-    -- La etapa puede ser de antes (el código ya era del cliente): lo que
-    -- cuenta es que se empezó o se cerró desde el día en que la OT se emitió.
+    -- La etapa puede ser de antes (el código ya era del cliente): cuenta la
+    -- que se empezó o se cerró desde el día en que la OT se emitió, y la que
+    -- se creó después de emitirla y ya tiene fecha real, aunque sea anterior.
+    -- La de un trabajo anterior del mismo código que se cierra ahora también
+    -- frena: el taller está trabajando ese código.
     if exists (select 1 from public.codigo_etapas ce
                 where ce.quitada_en is null
                   and (ce.inicio_real >= (v_emitida at time zone 'America/Lima')::date
-                       or ce.fin_real >= (v_emitida at time zone 'America/Lima')::date)
+                       or ce.fin_real >= (v_emitida at time zone 'America/Lima')::date
+                       or (ce.creado_en >= v_emitida and ce.inicio_real is not null))
                   and public.normalizar_codigo_interno(ce.codigo_interno) = v_codigo) then
       return 'ya empezó una etapa del código ' || v_codigo;
     end if;
