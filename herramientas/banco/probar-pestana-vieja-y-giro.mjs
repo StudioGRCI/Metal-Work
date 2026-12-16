@@ -4085,7 +4085,11 @@ if (corre('1x-orden-con-mas')) {
   // órdenes de prueba: se busca por su número, como lo haría la persona.
   const [o] = await ordenes()
   await pagina.getByRole('searchbox', { name: 'Buscar órdenes' }).fill(`${libre}-${anioDeLima()}`)
+  // Se espera a que la búsqueda llegue a la dirección: la orden recién registrada
+  // ya está en la lista sin filtrar, y el toque dado antes lo pisaba la búsqueda al entrar.
+  await pagina.waitForURL((u) => u.searchParams.get('q') === `${libre}-${anioDeLima()}`, { timeout: 20000 }).catch(() => {})
   await pagina.locator(`a[href="/ordenes/${o?.id}"]`).first().waitFor({ state: 'attached', timeout: 20000 }).catch(() => {})
+  await quieta(pagina)
   const enBusqueda = await idaQueNoSalio(pagina)
   await (await enlaceVisible(pagina, `/ordenes/${o?.id}`)).tap()
   await pagina.waitForURL((u) => u.pathname === `/ordenes/${o?.id}`, { timeout: 20000 }).catch(() => {})
