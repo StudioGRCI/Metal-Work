@@ -1,0 +1,257 @@
+/**
+ * La ficha de la OT emitida en el sistema se corrige mientras el taller no
+ * empiece (plan de las OT en el sistema, entrega 1, parte 2), con clic real y
+ * la cuenta de cada puesto (nunca ADMIN):
+ *
+ *   1. Administración ve en el Resumen de la OT «Versión 1» y «Corregir la
+ *      ficha»; la pantalla de corrección cabe en el teléfono (390).
+ *   2. Sin cambiar nada, «Guardar» no sale y lo dice. Sin motivo, el navegador
+ *      lo pide. Con un cambio y su motivo, tres toques seguidos guardan una
+ *      sola versión 2: la ficha cambia, la de antes queda en la historia, el
+ *      PDF nuevo dice «Versión 2» y su motivo, el de la versión 1 sigue en los
+ *      archivos y no queda ningún PDF suelto. Lleva a la OT con el aviso.
+ *   3. Gerencia, Diseño y Producción reciben el aviso; quien corrige, no.
+ *   4. Diseño ve «Versión 2» y su motivo en la OT, sin «Corregir la ficha».
+ *      Ventas no entra a la corrección.
+ *
+ *      Los archivos de la OT nombran el PDF de cada versión y no los ofrecen
+ *      para quitar.
+ *
+ * Deja la versión 2 guardada (la historia de una OT no se borra): para
+ * repetirla, rehacer el banco con preparar.sh, o pasar OT=<número> de otra.
+ * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE,
+ * BANCO_ARCHIVOS (/tmp/banco-archivos).
+ */
+import { execFileSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+import pg from 'pg'
+import { chromium } from 'playwright-core'
+
+import { esperarReactAlNavegar } from './con-react.mjs'
+
+const BASE = process.env.BASE ?? 'http://localhost:3111'
+const CLAVE = process.env.BANCO_CLAVE
+const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium'
+const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
+const ARCHIVOS = process.env.BANCO_ARCHIVOS ?? '/tmp/banco-archivos'
+if (!CLAVE) {
+  console.error('Falta BANCO_CLAVE.')
+  process.exit(1)
+}
+mkdirSync(CAPTURAS, { recursive: true })
+
+const base = new pg.Client({
+  host: process.env.PGHOST ?? '/tmp',
+  port: Number(process.env.PGPORT ?? 5433),
+  user: process.env.PGUSER ?? 'postgres',
+  database: process.env.BANCO_BASE ?? 'mw_demo',
+})
+await base.connect()
+const consulta = async (sql, valores = []) => (await base.query(sql, valores)).rows
+
+const fallas = []
+function comprobar(cond, texto) {
+  console.log(`${cond ? '  ok' : 'FALLA'} · ${texto}`)
+  if (!cond) fallas.push(texto)
+}
+
+/** Corre `sql` con la sesión de la cuenta y el RLS puesto, y deshace. */
+async function comoCuenta(correo, sql, valores = []) {
+  await base.query('begin')
+  try {
+    const [{ id }] = await consulta('select id from public.usuarios where correo = $1', [correo])
+    await consulta(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)`, [
+      id,
+      JSON.stringify({ sub: id, role: 'authenticated' }),
+    ])
+    await base.query('set local role authenticated')
+    return await consulta(sql, valores)
+  } finally {
+    await base.query('rollback')
+  }
+}
+
+const ADMINISTRACION = 'administracion.local@metalwork.test'
+const DISENO = 'diseno.local@metalwork.test'
+const VENTAS = 'ventas.local@metalwork.test'
+
+// Una OT emitida en el sistema, sin corregir y sin avance (lo dice la base con la cuenta del puesto).
+const candidatas = await consulta(
+  `select o.id, o.numero from public.ot_emitidas_en_sistema e join public.ordenes_trabajo o on o.id = e.orden_id
+    where ($1::text = '' or o.numero = $1)
+      and not exists (select 1 from public.ot_ficha_correcciones c where c.orden_id = o.id)
+    order by e.emitida_en desc`,
+  [process.env.OT ?? ''],
+)
+let ot = null
+for (const c of candidatas) {
+  const [{ motivo }] = await comoCuenta(ADMINISTRACION, 'select public.la_ot_avanzo($1) as motivo', [c.id])
+  if (!motivo) {
+    ot = c
+    break
+  }
+}
+if (!ot) throw new Error('El banco no tiene una OT emitida en el sistema sin corregir y sin avance: corre antes probar-crear-ot-en-el-sistema.mjs.')
+console.log(`OT ${ot.numero}`)
+const [{ ahora: inicio }] = await consulta('select clock_timestamp()::text as ahora')
+const pdfsAntes = await consulta(`select ruta_storage from public.ot_adjuntos where orden_id = $1 and tipo = 'ORDEN'`, [ot.id])
+
+const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+const CELULAR = { width: 390, height: 844 }
+const MONITOR = { width: 1440, height: 900 }
+
+async function entrar(correo, viewport = MONITOR) {
+  const movil = viewport.width < 500
+  const contexto = await navegador.newContext({ viewport, isMobile: movil, hasTouch: movil, deviceScaleFactor: 2, timezoneId: 'America/Lima' })
+  const pagina = esperarReactAlNavegar(await contexto.newPage())
+  const errores = []
+  pagina.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
+  })
+  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await pagina.fill('input[type="email"]', correo)
+  await pagina.fill('input[type="password"]', CLAVE)
+  await Promise.all([
+    pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}),
+    pagina.click('button[type="submit"]'),
+  ])
+  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
+  return { pagina, contexto, errores }
+}
+
+const seSaleDeCostado = (pagina) => pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+const correcciones = async () => consulta('select version, motivo, ficha_anterior, adjunto_id from public.ot_ficha_correcciones where orden_id = $1', [ot.id])
+
+try {
+  // 1. En el teléfono: la OT ofrece corregir y la pantalla cabe.
+  {
+    const { pagina, contexto, errores } = await entrar(ADMINISTRACION, CELULAR)
+    await pagina.goto(`${BASE}/ordenes/${ot.id}?vista=resumen`, { waitUntil: 'networkidle' })
+    const tarjeta = pagina.locator('#ficha-tecnica')
+    await tarjeta.locator('summary').click()
+    comprobar((await tarjeta.locator('[data-version-de-la-ficha="1"]').count()) === 1, '[390] la OT dice «Versión 1, la que se emitió.»')
+    const boton = tarjeta.locator('a[data-corregir-ficha]')
+    comprobar((await boton.count()) === 1, '[390] y ofrece «Corregir la ficha»')
+    await tarjeta.screenshot({ path: join(CAPTURAS, 'ficha-con-corregir-390.png') })
+    await boton.click()
+    await pagina.waitForURL(/\/corregir-ficha$/, { timeout: 30000 })
+    await pagina.locator('[data-version-que-sigue]').waitFor({ timeout: 30000 })
+    comprobar((await pagina.locator('[data-version-que-sigue]').getAttribute('data-version-que-sigue')) === '2', '[390] la corrección va a ser la versión 2')
+    comprobar((await seSaleDeCostado(pagina)) <= 0, `[390] nada se sale de costado (${await seSaleDeCostado(pagina)} px)`)
+    await pagina.screenshot({ path: join(CAPTURAS, 'corregir-ficha-390.png'), fullPage: false })
+    comprobar(errores.length === 0, `[390] sin errores de consola (${errores.join(' | ')})`)
+    await contexto.close()
+  }
+
+  // 2. En el monitor: corrige y guarda.
+  const { pagina, contexto, errores } = await entrar(ADMINISTRACION, MONITOR)
+  await pagina.goto(`${BASE}/ordenes/${ot.id}/corregir-ficha`, { waitUntil: 'networkidle' })
+  await pagina.locator('[data-version-que-sigue]').waitFor({ timeout: 30000 })
+  const lineas = await pagina.locator('[data-linea-de-ficha]').count()
+  const [{ n: enLaBase }] = await consulta('select count(*)::int as n from public.ot_ficha_tecnica where orden_id = $1', [ot.id])
+  comprobar(lineas === enLaBase && lineas > 0, `la ficha sale como está en la OT (${lineas} líneas)`)
+  await pagina.screenshot({ path: join(CAPTURAS, 'corregir-ficha-1440.png'), fullPage: false })
+
+  // Sin motivo, el navegador lo pide.
+  await pagina.locator('[data-guardar-version]').click()
+  comprobar(await pagina.evaluate(() => document.activeElement?.id === 'corregir-motivo'), 'sin motivo, el cursor va al motivo')
+  // Con motivo y sin cambios, no sale y lo dice.
+  await pagina.locator('#corregir-motivo').fill('Prueba del banco: el cliente pidió otra cosa')
+  await pagina.locator('[data-guardar-version]').click()
+  await pagina.getByRole('alert').filter({ hasText: 'No cambiaste nada' }).waitFor({ timeout: 5000 }).catch(() => {})
+  comprobar((await pagina.getByRole('alert').filter({ hasText: 'No cambiaste nada' }).count()) === 1, 'sin cambios no sale y lo dice')
+  comprobar((await correcciones()).length === 0, 'y no entró ninguna corrección')
+
+  // Cambia la primera línea y guarda con tres toques en el mismo instante.
+  const primera = pagina.locator('details[data-seccion-de-ficha]').first()
+  await primera.locator('summary').click()
+  const detalle = primera.locator('textarea').first()
+  const original = await detalle.inputValue()
+  await detalle.fill(`${original} · CORREGIDA EN EL BANCO`)
+  await pagina.evaluate(() => {
+    const b = document.querySelector('[data-guardar-version]')
+    b.click()
+    b.click()
+    b.click()
+  })
+  await pagina.waitForURL(/\/ordenes\/[0-9a-f-]{36}\?corregida=2/, { timeout: 60000 })
+  await pagina.locator('[data-ficha-corregida]').waitFor({ timeout: 30000 })
+  comprobar(true, `lleva a la OT y dice «${(await pagina.locator('[data-ficha-corregida]').textContent())?.trim()}»`)
+  comprobar(await pagina.evaluate(() => Boolean(document.activeElement?.closest('[role="status"], [tabindex="-1"]')) || document.activeElement?.tagName === 'P'), 'el cursor queda en el aviso')
+  const tarjeta = pagina.locator('#ficha-tecnica')
+  comprobar(await tarjeta.evaluate((d) => d.open), 'la ficha sale abierta')
+  comprobar((await tarjeta.locator('[data-version-de-la-ficha="2"]').count()) === 1, 'y dice «Versión 2» con su motivo')
+  comprobar((await tarjeta.innerText()).includes('CORREGIDA EN EL BANCO'), 'con la línea corregida')
+  await pagina.screenshot({ path: join(CAPTURAS, 'ficha-corregida-1440.png'), fullPage: false })
+  // Los PDF de cada versión se nombran con ella y no se ofrecen para quitar.
+  comprobar(
+    (await pagina.locator('[data-version-del-pdf="1"]').count()) === 1 && (await pagina.locator('[data-version-del-pdf="2"]').count()) === 1,
+    'los archivos dicen «versión 1» y «versión 2»',
+  )
+  const tachos = await pagina.locator('li:has([data-version-del-pdf]) button[aria-label^="Quitar"]').count()
+  comprobar(tachos === 0, `sin tacho en los PDF de las versiones (${tachos})`)
+  comprobar((await pagina.locator('[data-versiones-se-quedan]').count()) === 1, 'y dice que quedan como historia, sin «Quita el anterior»')
+
+  const hechas = await correcciones()
+  comprobar(hechas.length === 1 && hechas[0].version === 2, `tres toques, una versión 2 (${hechas.length})`)
+  comprobar(JSON.stringify(hechas[0]?.ficha_anterior ?? []).includes(original.slice(0, 20)), 'la historia guarda la línea de antes')
+  const pdfs = await consulta(
+    `select a.id, a.ruta_storage, a.nombre_archivo, exists (select 1 from storage.objects s where s.bucket_id = 'adjuntos-ot' and s.name = a.ruta_storage) as en_storage
+       from public.ot_adjuntos a where a.orden_id = $1 and a.tipo = 'ORDEN' order by a.creado_en`,
+    [ot.id],
+  )
+  const nuevo = pdfs.find((p) => p.id === hechas[0]?.adjunto_id)
+  comprobar(pdfs.length === pdfsAntes.length + 1 && nuevo?.en_storage, `el PDF de la versión 2 quedó anotado y en Storage (${nuevo?.nombre_archivo})`)
+  comprobar(pdfsAntes.every((p) => pdfs.some((q) => q.ruta_storage === p.ruta_storage)), 'el de la versión 1 sigue en los archivos')
+  comprobar(pdfs.at(-1)?.id === nuevo?.id, 'y el nuevo es el último, el que vale')
+  if (nuevo) {
+    const texto = execFileSync('pdftotext', ['-layout', join(ARCHIVOS, 'adjuntos-ot', nuevo.ruta_storage), '-']).toString()
+    comprobar(/Versi[oó]n 2/.test(texto) && texto.includes('Prueba del banco: el cliente pidió otra cosa'), 'el PDF dice «Versión 2» y su motivo')
+    comprobar(texto.includes('CORREGIDA EN EL BANCO') && !/(^|\s)(S\/|US\$)\s?\d/m.test(texto), 'con la ficha corregida y sin precios')
+  }
+  const sueltos = await consulta(
+    `select s.name from storage.objects s where s.bucket_id = 'adjuntos-ot' and s.name like $1 and not exists (select 1 from public.ot_adjuntos a where a.ruta_storage = s.name)`,
+    [`ot/${ot.id}/%`],
+  )
+  comprobar(sueltos.length === 0, `ningún PDF suelto en su carpeta (${sueltos.length})`)
+  comprobar(errores.length === 0, `[1440] sin errores de consola (${errores.join(' | ')})`)
+  await contexto.close()
+
+  // 3. Los avisos.
+  const avisos = await consulta(
+    `select distinct r.codigo from public.notificaciones n join public.usuarios u on u.id = n.usuario_id join public.roles r on r.id = u.rol_id
+      where n.origen_id = $1 and n.titulo like 'Ficha corregida%' and n.creado_en >= $2::timestamptz`,
+    [ot.id, inicio],
+  )
+  const codigos = avisos.map((a) => a.codigo)
+  comprobar(['GERENTE', 'DISENO'].every((c) => codigos.includes(c)), `Gerencia y Diseño reciben el aviso (${codigos.join(', ')})`)
+  comprobar(!codigos.includes('ADMINISTRACION'), 'quien corrige no se avisa a sí misma')
+
+  // 4. Diseño ve la versión y no corrige; Ventas no entra.
+  {
+    const d = await entrar(DISENO, CELULAR)
+    await d.pagina.goto(`${BASE}/ordenes/${ot.id}?vista=resumen`, { waitUntil: 'networkidle' })
+    const t = d.pagina.locator('#ficha-tecnica')
+    await t.locator('summary').click()
+    comprobar((await t.locator('[data-version-de-la-ficha="2"]').count()) === 1, '[Diseño 390] ve «Versión 2» y su motivo')
+    comprobar((await t.locator('a[data-corregir-ficha]').count()) === 0, '[Diseño] sin «Corregir la ficha»')
+    comprobar((await seSaleDeCostado(d.pagina)) <= 0, '[Diseño 390] nada se sale de costado')
+    await t.screenshot({ path: join(CAPTURAS, 'ficha-version-2-390.png') })
+    await d.pagina.goto(`${BASE}/ordenes/${ot.id}/corregir-ficha`, { waitUntil: 'networkidle' })
+    comprobar(!(await d.pagina.locator('[data-corregir-ficha-form]').count()), `[Diseño] no entra a la corrección (${new URL(d.pagina.url()).pathname})`)
+    comprobar(d.errores.length === 0, `[Diseño] sin errores de consola (${d.errores.join(' | ')})`)
+    await d.contexto.close()
+  }
+  const v = await entrar(VENTAS, MONITOR)
+  await v.pagina.goto(`${BASE}/ordenes/${ot.id}/corregir-ficha`, { waitUntil: 'networkidle' })
+  comprobar(!(await v.pagina.locator('[data-corregir-ficha-form]').count()), `[Ventas] no entra a la corrección (${new URL(v.pagina.url()).pathname})`)
+  await v.contexto.close()
+} finally {
+  await navegador.close()
+  await base.end()
+}
+
+console.log(fallas.length ? `\n${fallas.length} FALLAS` : '\nTodo pasa.')
+process.exit(fallas.length ? 1 : 0)

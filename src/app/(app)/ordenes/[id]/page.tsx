@@ -8,7 +8,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
-import { fichaTecnicaDeLaOt } from '@/lib/datos/crear-ot'
+import { fichaTecnicaDeLaOt, porQueYaNoSeCorrige, versionesDeLosPdf } from '@/lib/datos/crear-ot'
 import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
 import { ESTADO_ETAPA, TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
 import { fecha, fechaHora, hoyLima, numero as fmtNumero, puesto, porcentaje } from '@/lib/format'
@@ -304,8 +304,20 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     vista === 'resumen'
       ? await Promise.all([observacionesDeOrden(id), areasDelTaller(), ordenTienePdf(id), adjuntosDeOrden(id)])
       : [[], [], false, null]
+  // El PDF de cada versión de la ficha (OT emitida en el sistema): se nombra
+  // con su versión y no se ofrece para quitar, como en la base.
+  const versionesDePdf = adjuntos ? await versionesDeLosPdf(id).catch(() => new Map<string, number>()) : new Map<string, number>()
   const fichaTecnica = await fichaPedida
   const creada = query.creada === '1'
+  // La ficha emitida en el sistema se corrige mientras el taller no empiece
+  // (entrega 1, parte 2): a quien la emite se le dice si todavía puede, y si
+  // no, por qué. Lo decide la base con la misma regla que la corrección.
+  const fichaEmitida = typeof fichaTecnica === 'object' && fichaTecnica !== null && Boolean(fichaTecnica.emitida)
+  const yaNoSeCorrige =
+    fichaEmitida && puede(perfil, 'ordenes.crear')
+      ? await porQueYaNoSeCorrige(id).catch(() => 'no se pudo saber si el taller ya empezó: vuelve a cargar la pantalla')
+      : undefined
+  const corregidaA = typeof query.corregida === 'string' && /^\d{1,3}$/.test(query.corregida) ? Number(query.corregida) : null
 
   // El visor reúne lo que quien mira puede abrir (pedido 8 de Administración).
   const documentosDelVisor = vista === 'documentos' ? documentosParaElVisor(orden, await adjuntosDeOrden(id), cotizacionPdf, puedeVerCotizacionEnOt) : null
@@ -338,7 +350,10 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
         tamano_bytes: a.tamano_bytes,
         creado_en: a.creado_en,
         url: a.url,
-        quitable: (quitaCualquiera || a.subido_por === perfil.id) && (a.tipo !== 'ORDEN' || (pdfsDeOrden > 1 && !anulada)),
+        version: versionesDePdf.get(a.id) ?? null,
+        quitable:
+          (quitaCualquiera || a.subido_por === perfil.id) &&
+          (a.tipo !== 'ORDEN' || (pdfsDeOrden > 1 && !anulada && !versionesDePdf.has(a.id))),
       }))
     : null
   // Sube la OC del cliente Administración (la misma llave que la política, migración
@@ -439,7 +454,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
       <CabeceraDeOrden orden={orden} perfil={perfil} vista={vista} secciones={secciones}
         contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo}
         ocDelCliente={ocsDelCliente ? { ultima: ocsDelCliente[0] ? { url: ocsDelCliente[0].url, cuantas: ocsDelCliente.length } : null, falta: orden.estado !== 'ANULADA' && puede(perfil, 'ordenes.crear') } : null}
-        creada={creada} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden}
+        creada={creada} corregidaA={corregidaA} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden}
         emitidaEnSistema={typeof fichaTecnica === 'object' && Boolean(fichaTecnica?.emitida)}
         numeroMostrado={typeof query.mostrado === 'string' && /^\d{4,9}-\d{4}$/.test(query.mostrado) ? query.mostrado : null} />
 
@@ -652,10 +667,39 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
             <SeccionDesplegable
               id="ficha-tecnica"
               titulo="Ficha técnica de la OT"
-              abierta={creada}
-              descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}`}
+              abierta={creada || corregidaA !== null}
+              descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.version ? `versión ${fichaTecnica.version.numero} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}`}
             >
               <div className="space-y-4" data-ficha-tecnica-de-la-ot>
+                {(fichaTecnica.version || yaNoSeCorrige !== undefined) && (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 space-y-1 text-xs text-texto-suave" data-version-de-la-ficha={fichaTecnica.version?.numero ?? 1}>
+                      {fichaTecnica.version ? (
+                        <>
+                          <p>
+                            <span className="font-semibold text-texto">Versión {fichaTecnica.version.numero}</span>
+                            {' · corregida el '}
+                            {fecha(fichaTecnica.version.en)}
+                            {fichaTecnica.version.puesto ? ` por ${fichaTecnica.version.puesto}` : ''}. El PDF de la OT es el de esta versión.
+                          </p>
+                          <p className="text-pretty">Motivo: {fichaTecnica.version.motivo}</p>
+                        </>
+                      ) : (
+                        <p>Versión 1, la que se emitió.</p>
+                      )}
+                      {yaNoSeCorrige && (
+                        <p className="text-pretty" data-ficha-ya-no-se-corrige>
+                          Ya no se corrige: {yaNoSeCorrige}. Si hay que cambiar lo que se fabrica, habla con Gerencia.
+                        </p>
+                      )}
+                    </div>
+                    {yaNoSeCorrige === null && (
+                      <EnlaceBoton href={`/ordenes/${orden.id}/corregir-ficha`} variante="contorno" tamano="sm" className="shrink-0" data-corregir-ficha>
+                        Corregir la ficha
+                      </EnlaceBoton>
+                    )}
+                  </div>
+                )}
                 {fichaPorSeccion(fichaTecnica.lineas).map((s, n) => (
                   <section key={`${s.seccion}-${n}`} className="space-y-1">
                     <h3 className="text-xs font-semibold tracking-wide text-texto uppercase">{s.seccion}</h3>

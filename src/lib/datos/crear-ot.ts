@@ -143,9 +143,11 @@ export async function fichaDePlantilla(id: string): Promise<FichaDePlantilla | n
 export async function fichaTecnicaDeLaOt(ordenId: string): Promise<{
   lineas: LineaDeFicha[]
   emitida: { en: string; plantilla: string | null } | null
+  /** La última corrección (parte 2): `null` mientras sigue la versión 1. */
+  version: VersionDeLaFicha | null
 }> {
   const supabase = await createClient()
-  const [lineas, emitida] = await Promise.all([
+  const [lineas, emitida, version] = await Promise.all([
     supabase
       .from('ot_ficha_tecnica')
       .select('seccion, etiqueta, detalle')
@@ -153,11 +155,143 @@ export async function fichaTecnicaDeLaOt(ordenId: string): Promise<{
       .order('orden_seccion')
       .order('orden_linea'),
     supabase.from('ot_emitidas_en_sistema').select('emitida_en, plantilla_ficha_id').eq('orden_id', ordenId).maybeSingle(),
+    supabase
+      .from('ot_ficha_correcciones')
+      .select('version, motivo, corregida_en, corregidor:usuarios!ot_ficha_correcciones_corregida_por_fkey(puesto)')
+      .eq('orden_id', ordenId)
+      .order('version', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ])
   if (lineas.error) throw new Error(`No se pudo leer la ficha técnica de la OT: ${lineas.error.message}`)
   if (emitida.error) throw new Error(`No se pudo saber si la OT se emitió en el sistema: ${emitida.error.message}`)
+  if (version.error) throw new Error(`No se pudo leer la versión de la ficha: ${version.error.message}`)
+  const v = version.data as { version: number; motivo: string; corregida_en: string; corregidor: { puesto: string | null } | null } | null
   return {
     lineas: (lineas.data ?? []).map((l) => ({ seccion: l.seccion, etiqueta: l.etiqueta, detalle: l.detalle })),
     emitida: emitida.data ? { en: emitida.data.emitida_en, plantilla: emitida.data.plantilla_ficha_id } : null,
+    version: v ? { numero: v.version, motivo: v.motivo, en: v.corregida_en, puesto: v.corregidor?.puesto ?? null } : null,
+  }
+}
+
+export type VersionDeLaFicha = { numero: number; motivo: string; en: string; puesto: string | null }
+
+/**
+ * Si la ficha de la OT todavía se corrige: `null` si sí; si no, por qué, en
+ * palabras de la planta («el taller ya reportó avance»). Lo decide la base
+ * (`la_ot_avanzo`), con la misma regla que la corrección.
+ */
+export async function porQueYaNoSeCorrige(ordenId: string): Promise<string | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('la_ot_avanzo', { p_orden: ordenId })
+  if (error) throw new Error(`No se pudo saber si la OT ya avanzó: ${error.message}`)
+  return typeof data === 'string' && data ? data : null
+}
+
+/**
+ * El PDF de cada versión de la ficha de una OT emitida en el sistema, por el id
+ * de su archivo: la 1 es la de la emisión. Vacío en la OT subida en PDF.
+ */
+export async function versionesDeLosPdf(ordenId: string): Promise<Map<string, number>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('versiones_de_los_pdf_de_la_ot', { p_orden: ordenId })
+  if (error) throw new Error(`No se pudo leer las versiones de la OT: ${error.message}`)
+  const pares = (data ?? []).flatMap((f) => (f.adjunto && f.version ? [[f.adjunto, f.version] as const] : []))
+  return new Map(pares)
+}
+
+/**
+ * Lo que la corrección de la ficha necesita de la OT: la ficha y los accesorios
+ * como están, la versión que sigue, y lo que el PDF repite (cliente, código,
+ * carrocería, fechas, quién la emitió). `null` si la OT no se emitió en el
+ * sistema o quien mira no la ve.
+ */
+export type OtParaCorregir = {
+  id: string
+  numero: string
+  estado: string
+  cliente: string
+  clienteDocumento: string | null
+  cotizacion: string | null
+  cotizacionId: string | null
+  unidadDeLaCotizacion: string | null
+  tipoCarroceriaId: string | null
+  carroceria: string
+  tipoUnidad: string | null
+  codigoInterno: string | null
+  marcaModelo: string | null
+  fechaEntrega: string | null
+  emitidaEn: string
+  emitidaPor: string
+  plantillaId: string | null
+  /** La versión que nace al guardar: 2 en la primera corrección. */
+  versionQueSigue: number
+  ficha: FichaDePlantilla
+}
+
+export async function otParaCorregir(ordenId: string): Promise<OtParaCorregir | null> {
+  const supabase = await createClient()
+  const { data: o, error } = await supabase
+    .from('ordenes_trabajo')
+    .select(
+      'id, numero, estado, cotizacion_pdf_id, numero_de_unidad, tipo_carroceria_id, tipo_unidad, fecha_entrega_comprometida, cliente:clientes(razon_social, numero_documento), unidad:unidades(codigo_interno, marca, modelo), tipo:tipos_carroceria(nombre)',
+    )
+    .eq('id', ordenId)
+    .maybeSingle()
+  if (error) throw new Error(`No se pudo leer la OT: ${error.message}`)
+  if (!o) return null
+  const [emitida, lineas, accesorios, versiones, cot] = await Promise.all([
+    supabase
+      .from('ot_emitidas_en_sistema')
+      .select('emitida_en, plantilla_ficha_id, emisor:usuarios!ot_emitidas_en_sistema_emitida_por_fkey(nombres, apellidos, puesto)')
+      .eq('orden_id', ordenId)
+      .maybeSingle(),
+    supabase.from('ot_ficha_tecnica').select('seccion, etiqueta, detalle').eq('orden_id', ordenId).order('orden_seccion').order('orden_linea'),
+    supabase.from('ot_accesorios').select('descripcion, cantidad, unidad, incluye_el_accesorio').eq('orden_id', ordenId).order('orden'),
+    supabase.from('ot_ficha_correcciones').select('version').eq('orden_id', ordenId).order('version', { ascending: false }).limit(1),
+    o.cotizacion_pdf_id
+      ? supabase.from('v_cotizaciones_pdf').select('numero, cantidad_unidades').eq('id', o.cotizacion_pdf_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ])
+  for (const r of [emitida, lineas, accesorios, versiones, cot]) {
+    if (r.error) throw new Error(`No se pudo leer la OT para corregirla: ${r.error.message}`)
+  }
+  if (!emitida.data) return null
+  const emisor = emitida.data.emisor as unknown as { nombres: string | null; apellidos: string | null; puesto: string | null } | null
+  const cliente = o.cliente as unknown as { razon_social: string; numero_documento: string | null } | null
+  const unidad = o.unidad as unknown as { codigo_interno: string | null; marca: string | null; modelo: string | null } | null
+  const tipo = o.tipo as unknown as { nombre: string } | null
+  const cantidad = (cot.data as { cantidad_unidades: number | null } | null)?.cantidad_unidades ?? 1
+  const marcaModelo = [unidad?.marca, unidad?.modelo].filter(Boolean).join(' ')
+  return {
+    id: o.id,
+    numero: o.numero,
+    estado: o.estado,
+    cliente: cliente?.razon_social ?? 'Cliente',
+    clienteDocumento: cliente?.numero_documento ?? null,
+    cotizacion: (cot.data as { numero: string | null } | null)?.numero ?? null,
+    cotizacionId: o.cotizacion_pdf_id,
+    unidadDeLaCotizacion: cantidad > 1 ? `Unidad ${o.numero_de_unidad ?? '—'} de ${cantidad}` : null,
+    tipoCarroceriaId: o.tipo_carroceria_id,
+    carroceria: tipo?.nombre ?? 'Carrocería',
+    tipoUnidad: o.tipo_unidad,
+    codigoInterno: unidad?.codigo_interno ?? null,
+    marcaModelo: marcaModelo || null,
+    fechaEntrega: o.fecha_entrega_comprometida,
+    emitidaEn: emitida.data.emitida_en,
+    emitidaPor: `${`${emisor?.nombres ?? ''} ${emisor?.apellidos ?? ''}`.trim().toLocaleUpperCase('es-PE')} · ${(emisor?.puesto ?? '').toLocaleUpperCase('es-PE')}`,
+    plantillaId: emitida.data.plantilla_ficha_id,
+    versionQueSigue: ((versiones.data ?? [])[0]?.version ?? 1) + 1,
+    ficha: {
+      id: emitida.data.plantilla_ficha_id ?? '',
+      nombre: 'la ficha de la OT',
+      lineas: (lineas.data ?? []).map((l) => ({ seccion: l.seccion, etiqueta: l.etiqueta, detalle: l.detalle })),
+      accesorios: (accesorios.data ?? []).map((a) => ({
+        descripcion: a.descripcion,
+        cantidad: String(Number(a.cantidad)),
+        unidad: a.unidad,
+        incluye: a.incluye_el_accesorio,
+      })),
+    },
   }
 }

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { mensajeDeArchivo, mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { fichaDePlantilla, type FichaDePlantilla } from '@/lib/datos/crear-ot'
 import { pdfDeOtEmitida } from '@/lib/documentos/generar-ot-emitida'
 import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
@@ -13,22 +13,13 @@ import { fecha } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
+import { accesorio, enJson, lineaDeFicha, motivoDelPdf } from '../ficha-esquemas'
+
 const SIN_PERMISO = 'No tienes permiso para crear la OT de la cotización.'
 const ES_FECHA = /^\d{4}-\d{2}-\d{2}$/
 const ES_NUMERO_OT = /^\d{4,9}-\d{4}$/
 
 /** El contenido de una plantilla para llenar la OT con ella. */
-/**
- * Por qué no se guardó el PDF, sin repetir «no se pudo guardar» detrás de
- * «No se pudo guardar el PDF de la OT.» (tercera pasada de funcionalidad). En
- * el servidor no se culpa a la señal: la red que falló es la del servidor.
- */
-function motivoDelPdf(error: { message: string }): string {
-  const motivo = mensajeDeArchivo(error)
-  const repetido = 'El archivo no se pudo guardar. '
-  return motivo.startsWith(repetido) ? motivo.slice(repetido.length) : motivo
-}
-
 export async function leerFichaDePlantilla(plantillaId: string): Promise<ResultadoAccion<FichaDePlantilla>> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'ordenes.crear')) return { ok: false, error: SIN_PERMISO }
@@ -41,32 +32,6 @@ export async function leerFichaDePlantilla(plantillaId: string): Promise<Resulta
     return { ok: false, error: 'No se pudo leer la plantilla: revisa la conexión y vuelve a elegirla.' }
   }
 }
-
-const lineaDeFicha = z.object({
-  seccion: z.string().trim().min(1, 'Cada línea de la ficha va en una sección: escribe su título.').max(120, 'El título de una sección pasa de 120 caracteres: acórtalo.'),
-  etiqueta: z.string().trim().max(120, 'El título de una línea pasa de 120 caracteres: acórtalo.').nullable(),
-  detalle: z.string().trim().min(1, 'Hay una línea de la ficha sin detalle: escríbelo o quita la línea.').max(2000, 'Una línea de la ficha pasa de 2000 caracteres: pártela en dos.'),
-})
-const accesorio = z.object({
-  descripcion: z.string().trim().min(1, 'Hay un accesorio sin descripción: escríbela o quítalo.').max(300, 'La descripción de un accesorio pasa de 300 caracteres.'),
-  cantidad: z
-    .string()
-    .trim()
-    .regex(/^(\d{1,6}(\.\d{1,2})?)?$/, 'La cantidad de un accesorio va con hasta dos decimales, como 1 o 2.50.')
-    .refine((c) => c === '' || Number(c) > 0, 'La cantidad de un accesorio tiene que ser mayor que cero.'),
-  unidad: z.string().trim().max(20, 'La unidad de un accesorio pasa de 20 caracteres.'),
-  incluye: z.boolean(),
-})
-
-const enJson = <T extends z.ZodType>(esquema: T, mensaje: string) =>
-  z.string().transform((texto, ctx) => {
-    try {
-      return JSON.parse(texto) as unknown
-    } catch {
-      ctx.addIssue({ code: 'custom', message: mensaje })
-      return z.NEVER
-    }
-  }).pipe(esquema)
 
 const esquemaCrear = z.object({
   cotizacion_id: z.guid({ message: 'No se pudo identificar la cotización: vuelve a abrirla desde Cotización.' }),

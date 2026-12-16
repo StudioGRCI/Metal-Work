@@ -35,6 +35,8 @@ export type AdjuntoEnPantalla = {
   url: string | null
   /** Si quien mira lo puede quitar: lo decide el servidor, igual que la política. */
   quitable: boolean
+  /** El PDF de una versión de la ficha (OT emitida en el sistema): no se quita. */
+  version?: number | null
 }
 
 // Las órdenes cuyo PDF está subiendo: un solo envío por orden, aunque la tarjeta se desmonte y vuelva.
@@ -317,6 +319,11 @@ export function ArchivosDeOrden({
             para que el taller no abra el viejo.
           </p>
         )}
+        {anteriores.some((a) => a.version) && !anteriores.some((a) => a.quitable) && (
+          <p className="text-xs text-texto-suave" data-versiones-se-quedan>
+            Vale el marcado «Vigente». Los anteriores son las versiones de la ficha: quedan como su historia y no se quitan.
+          </p>
+        )}
 
         {error && (
           <p role="alert" className="rounded-[var(--radius-base)] bg-peligro-suave px-3 py-2 text-xs text-peligro">
@@ -398,6 +405,7 @@ export function FilaAdjunto({
               .join(' · ')}
             {/* Con la hora: dos PDF del mismo día se veían iguales. Entera, sin partir «p. m.». */}
             <span className="whitespace-nowrap">· {cuando}</span>
+            {a.version ? <span className="whitespace-nowrap" data-version-del-pdf={a.version}>· versión {a.version}</span> : null}
             {vigente && <Insignia tono="exito">Vigente</Insignia>}
           </p>
         </div>
