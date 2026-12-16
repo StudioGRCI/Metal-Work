@@ -694,6 +694,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
             <SeccionDesplegable
               id="ficha-tecnica"
               titulo="Ficha técnica de la OT"
+              /* Recibe el cursor de quien llega por el aviso: es texto, no un
+                 mando, y no pinta anillo; lo marca el borde, como en Cotización. */
+              className="outline-none data-del-aviso:border-acento"
               abierta={creada || corregidaA !== null || llegaPorElAviso}
               descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.version ? `versión ${fichaTecnica.version.numero} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}${yaNoSeCorrige === null ? ' · se corrige mientras el taller no empiece' : ''}`}
             >
