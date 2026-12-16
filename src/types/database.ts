@@ -8390,6 +8390,73 @@ export type Database = {
           }
         ]
       }
+      ot_ficha_correcciones: {
+        Row: {
+          id: string
+          orden_id: string
+          version: number
+          motivo: string
+          ficha_anterior: Json
+          accesorios_anteriores: Json
+          adjunto_id: string | null
+          corregida_por: string | null
+          corregida_en: string
+          creado_en: string
+          actualizado_en: string
+          huella: string | null
+        }
+        Insert: {
+          id?: string
+          orden_id: string
+          version: number
+          motivo: string
+          ficha_anterior: Json
+          accesorios_anteriores: Json
+          adjunto_id?: string | null
+          corregida_por?: string | null
+          corregida_en?: string
+          creado_en?: string
+          actualizado_en?: string
+          huella?: string | null
+        }
+        Update: {
+          id?: string
+          orden_id?: string
+          version?: number
+          motivo?: string
+          ficha_anterior?: Json
+          accesorios_anteriores?: Json
+          adjunto_id?: string | null
+          corregida_por?: string | null
+          corregida_en?: string
+          creado_en?: string
+          actualizado_en?: string
+          huella?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ot_ficha_correcciones_adjunto_id_fkey"
+            columns: ["adjunto_id"]
+            isOneToOne: false
+            referencedRelation: "ot_adjuntos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_ficha_correcciones_corregida_por_fkey"
+            columns: ["corregida_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_ficha_correcciones_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_trabajo"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       ot_ficha_tecnica: {
         Row: {
           id: string
@@ -19480,6 +19547,16 @@ export type Database = {
           detraccion: string | null
         }[]
       }
+      correccion_de_la_ficha_guardada: {
+        Args: {
+          p_orden: string | null
+          p_version: number | null
+          p_motivo: string | null
+          p_ficha: Json | null
+          p_accesorios: Json | null
+        }
+        Returns: string
+      }
       corregir_factura_compra: {
         Args: {
           p_correccion: string | null
@@ -19501,6 +19578,19 @@ export type Database = {
           p_nota: string | null
         }
         Returns: string
+      }
+      corregir_ficha_de_la_ot: {
+        Args: {
+          p_orden: string | null
+          p_version: number | null
+          p_motivo: string | null
+          p_ficha: Json | null
+          p_accesorios: Json | null
+          p_ruta_pdf: string | null
+          p_nombre_pdf: string | null
+          p_tamano_pdf: number | null
+        }
+        Returns: number
       }
       corregir_orden_compra: {
         Args: {
@@ -21573,6 +21663,12 @@ export type Database = {
           p_ruta: string | null
         }
         Returns: boolean
+      }
+      la_ot_avanzo: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: string
       }
       leo_el_rq_de_la_linea: {
         Args: {
@@ -24310,6 +24406,13 @@ export type Database = {
           avisos: number | null
           cuentas: number | null
         }[]
+      }
+      revisar_ficha_de_la_ot: {
+        Args: {
+          p_ficha: Json | null
+          p_accesorios: Json | null
+        }
+        Returns: null
       }
       revisar_objetivo_de_area: {
         Args: {
@@ -27172,6 +27275,15 @@ export type Database = {
           codigo: string | null
           pasos: number | null
           por_marcar: number | null
+        }[]
+      }
+      versiones_de_los_pdf_de_la_ot: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: {
+          adjunto: string | null
+          version: number | null
         }[]
       }
     }

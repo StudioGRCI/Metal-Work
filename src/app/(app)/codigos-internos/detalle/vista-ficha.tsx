@@ -9,6 +9,7 @@ import {
   repuestosDeOrden,
   verificacionesDeOrden,
 } from '@/lib/datos/ficha-ot'
+import { otEmitidaEnSistema } from '@/lib/datos/crear-ot'
 import { obtenerOrden } from '@/lib/datos/ordenes'
 import { puede, type PerfilSesion } from '@/lib/sesion'
 
@@ -38,12 +39,14 @@ export async function VistaFicha({ codigo, perfil }: { codigo: string; perfil: P
     )
   }
 
-  const [orden, accesorios, repuestos, verificaciones, personal] = await Promise.all([
+  const [orden, accesorios, repuestos, verificaciones, personal, emitida] = await Promise.all([
     obtenerOrden(deLaOrden.id),
     accesoriosDeOrden(deLaOrden.id),
     repuestosDeOrden(deLaOrden.id),
     verificacionesDeOrden(deLaOrden.id),
     personalDelTaller(),
+    // Si no se pudo saber, se trata como emitida: la base rechazaría el cambio igual.
+    otEmitidaEnSistema(deLaOrden.id).catch(() => true),
   ])
   if (!orden) {
     return (
@@ -97,6 +100,7 @@ export async function VistaFicha({ codigo, perfil }: { codigo: string; perfil: P
         puedeArmar={escribe}
         rolVerificacion={null}
         puedeCrearVerificacion={escribe}
+        accesoriosDeLaFicha={emitida}
       />
     </div>
   )

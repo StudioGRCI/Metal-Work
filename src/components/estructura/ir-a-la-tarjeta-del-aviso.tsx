@@ -13,8 +13,9 @@ function idDeLaDireccion(): string {
 }
 
 /**
- * El aviso de la campana llega a esta pantalla con `#<id>` de la cotización
- * (`destinoAviso`), y la ficha del cliente enlaza igual. Pero la ida de Next no
+ * El aviso de la campana llega a la pantalla con `#<id>` de lo que anuncia: la
+ * cotización en su lista (`destinoAviso`, y la ficha del cliente enlaza igual)
+ * o la ficha técnica en la OT (`#ficha-tecnica`). Pero la ida de Next no
  * baja hasta ella cuando viene de otra pantalla (busca el ancla mientras se ve
  * el esqueleto de carga), y como navega sin recargar, `:target` nunca se
  * enciende: con la lista larga, el vendedor caía arriba o sobre otra tarjeta

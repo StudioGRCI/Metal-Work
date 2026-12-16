@@ -25,7 +25,7 @@ import { exigirPermiso, puede, puedeCorregirCotizacion, puedeQuitarCotizacion } 
 import { CancelarVenta, CargarCodigoYOt, CorregirCotizacion, EstadoDeLaOt, QuitarCotizacion, RevisarCotizacion } from './acciones-cotizacion'
 import { ArchivarCotizacion, DesarchivarCotizacion } from './archivar-cotizacion'
 import { AvisoDeOtRegistrada, EngancharOtRegistrada, EngancheEnLaTarjeta, EstadoDelEnganche } from './enganchar-ot'
-import { IrALaTarjetaDelAviso } from './ir-a-la-tarjeta-del-aviso'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { EstadoDeSubirCotizacion, SubirCotizacion } from './subir-cotizacion'
 
 export const metadata = { title: 'Cotización' }

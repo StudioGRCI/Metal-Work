@@ -35,6 +35,8 @@ export type AdjuntoEnPantalla = {
   url: string | null
   /** Si quien mira lo puede quitar: lo decide el servidor, igual que la política. */
   quitable: boolean
+  /** El PDF de una versión de la ficha (OT emitida en el sistema): no se quita. */
+  version?: number | null
 }
 
 // Las órdenes cuyo PDF está subiendo: un solo envío por orden, aunque la tarjeta se desmonte y vuelva.
@@ -62,6 +64,7 @@ export function ArchivosDeOrden({
   tienePdf,
   fichaEnOtra = null,
   soloElPdf = false,
+  versionesSinLeer = false,
   children,
 }: {
   ordenId: string
@@ -73,6 +76,8 @@ export function ArchivosDeOrden({
   fichaEnOtra?: { id: string; numero: string } | null
   /** El colaborador de Diseño ve solo el PDF de la orden: sin la línea de la ficha técnica. */
   soloElPdf?: boolean
+  /** No se pudo leer qué PDF es de cada versión de la ficha: ninguno se ofrece para quitar, y se dice. */
+  versionesSinLeer?: boolean
   children?: ReactNode
 }) {
   const router = useRouter()
@@ -317,6 +322,16 @@ export function ArchivosDeOrden({
             para que el taller no abra el viejo.
           </p>
         )}
+        {versionesSinLeer && anteriores.length > 0 && (
+          <p role="status" className="text-xs text-texto-suave" data-versiones-sin-leer>
+            No se pudo leer qué PDF es de cada versión de la ficha, y por eso ninguno se ofrece para quitar: vuelve a cargar la pantalla.
+          </p>
+        )}
+        {anteriores.some((a) => a.version) && !anteriores.some((a) => a.quitable) && (
+          <p className="text-xs text-texto-suave" data-versiones-se-quedan>
+            Vale el marcado «Vigente». Los anteriores son las versiones de la ficha: quedan como su historia y no se quitan.
+          </p>
+        )}
 
         {error && (
           <p role="alert" className="rounded-[var(--radius-base)] bg-peligro-suave px-3 py-2 text-xs text-peligro">
@@ -398,6 +413,7 @@ export function FilaAdjunto({
               .join(' · ')}
             {/* Con la hora: dos PDF del mismo día se veían iguales. Entera, sin partir «p. m.». */}
             <span className="whitespace-nowrap">· {cuando}</span>
+            {a.version ? <span className="whitespace-nowrap" data-version-del-pdf={a.version}>· versión {a.version}</span> : null}
             {vigente && <Insignia tono="exito">Vigente</Insignia>}
           </p>
         </div>

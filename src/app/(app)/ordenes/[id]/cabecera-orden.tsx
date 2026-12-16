@@ -49,7 +49,7 @@ type Orden = NonNullable<Awaited<ReturnType<typeof obtenerOrden>>>
  * otra cabecera —sin estado, sin cliente, sin avance— y al pasar de una pestaña
  * a otra cambiaba todo lo de arriba, no solo el contenido.
  */
-export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, terminoDelCodigo = null, creada = false, abierta = false, soloLaOrden = false, ocDelCliente = null, emitidaEnSistema = false, numeroMostrado = null }: {
+export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, terminoDelCodigo = null, creada = false, corregidaA = null, abierta = false, soloLaOrden = false, ocDelCliente = null, emitidaEnSistema = false, numeroMostrado = null }: {
   orden: Orden
   perfil: PerfilSesion
   vista: string
@@ -60,6 +60,8 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
   terminoDelCodigo?: TerminoDelCodigo | 'no-se-pudo-leer' | null
   /** Se llega recién registrada (`?creada=1`). */
   creada?: boolean
+  /** Se llega de corregir la ficha (`?corregida=N`): la versión que quedó. */
+  corregidaA?: number | null
   /** La OT se emitió en el sistema (tiene su ficha técnica): solo entonces el aviso de `creada` la nombra. */
   emitidaEnSistema?: boolean
   /** El número que mostraba la pantalla de crear, si la OT salió con otro (`?mostrado=`). */
@@ -176,6 +178,20 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
               ficha técnica
             </a>
             . Diseño ya la tiene para definir las etapas, y Gerencia recibió el aviso.
+          </span>
+        </AvisoEnfocado>
+      )}
+
+      {/* La ficha corregida (entrega 1, parte 2): la OT dice a qué versión
+          pasó y a quién se le avisó, con el cursor ahí. */}
+      {corregidaA !== null && emitidaEnSistema && (
+        <AvisoEnfocado className="mb-4 rounded-[var(--radius-base)] bg-exito-suave px-3 py-2">
+          <span data-ficha-corregida={corregidaA}>
+            La{' '}
+            <a href="#ficha-tecnica" className="font-medium text-acento underline">
+              ficha técnica
+            </a>{' '}
+            quedó en la versión {corregidaA}, con su PDF nuevo. Diseño, Producción y Gerencia recibieron el aviso.
           </span>
         </AvisoEnfocado>
       )}

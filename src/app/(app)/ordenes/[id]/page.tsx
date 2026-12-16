@@ -7,8 +7,9 @@ import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
-import { fichaTecnicaDeLaOt } from '@/lib/datos/crear-ot'
+import { Pliegue, SeccionDesplegable } from '@/components/ui/seccion-desplegable'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
+import { fichaTecnicaDeLaOt, otEmitidaEnSistema, porQueYaNoSeCorrige, versionesDeLosPdf } from '@/lib/datos/crear-ot'
 import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
 import { ESTADO_ETAPA, TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
 import { fecha, fechaHora, hoyLima, numero as fmtNumero, puesto, porcentaje } from '@/lib/format'
@@ -304,8 +305,39 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     vista === 'resumen'
       ? await Promise.all([observacionesDeOrden(id), areasDelTaller(), ordenTienePdf(id), adjuntosDeOrden(id)])
       : [[], [], false, null]
-  const fichaTecnica = await fichaPedida
+  // El PDF de cada versión de la ficha (OT emitida en el sistema): se nombra
+  // con su versión y no se ofrece para quitar, como en la base.
+  // La ficha emitida en el sistema se corrige mientras el taller no empiece
+  // (entrega 1, parte 2): a quien la emite se le dice si todavía puede, y si
+  // no, por qué. Lo decide la base con la misma regla que la corrección. Las
+  // tres lecturas van a la vez.
+  const [versionesLeidas, fichaTecnica, avanzo, emitidaLeida] = await Promise.all([
+    adjuntos ? versionesDeLosPdf(id).catch(() => null) : new Map<string, number>(),
+    fichaPedida,
+    vista === 'resumen' && !soloLaOrden && puede(perfil, 'ordenes.crear')
+      ? porQueYaNoSeCorrige(id).catch(() => 'no-se-supo' as const)
+      : undefined,
+    // Si la OT se emitió en el sistema: para sus PDF y para la ficha de taller.
+    adjuntos || vista === 'ficha' ? otEmitidaEnSistema(id).catch(() => null) : false,
+  ])
+  // Si no se pudo leer cuáles son de una versión, ningún PDF de la orden se
+  // ofrece para quitar, y se dice: la base no deja quitar los de una versión.
+  // En la OT subida en PDF no hay versiones que cuidar y no cambia nada.
+  const versionesDePdf = versionesLeidas ?? new Map<string, number>()
+  const versionesSinLeer = versionesLeidas === null && emitidaLeida !== false
   const creada = query.creada === '1'
+  const fichaEmitida = typeof fichaTecnica === 'object' && fichaTecnica !== null && Boolean(fichaTecnica.emitida)
+  const noSeSupoSiSeCorrige = fichaEmitida && avanzo === 'no-se-supo'
+  const yaNoSeCorrige = fichaEmitida && avanzo !== 'no-se-supo' ? avanzo : undefined
+  // El aviso de «quedó en la versión N» solo si esa es la versión de la ficha:
+  // la dirección sola no basta para decirlo.
+  const versionDeLaFicha = typeof fichaTecnica === 'object' && fichaTecnica !== null ? (fichaTecnica.version?.numero ?? null) : null
+  // Es para quien corrige: a quien llega por la campana (`?version=N`) la
+  // tarjeta de la ficha le dice quién la corrigió y por qué, y se le abre.
+  const corregidaA =
+    puede(perfil, 'ordenes.crear') &&
+    typeof query.corregida === 'string' && /^\d{1,3}$/.test(query.corregida) && Number(query.corregida) === versionDeLaFicha ? versionDeLaFicha : null
+  const llegaPorElAviso = [query.version, query.corregida].some((v) => typeof v === 'string' && /^\d{1,3}$/.test(v))
 
   // El visor reúne lo que quien mira puede abrir (pedido 8 de Administración).
   const documentosDelVisor = vista === 'documentos' ? documentosParaElVisor(orden, await adjuntosDeOrden(id), cotizacionPdf, puedeVerCotizacionEnOt) : null
@@ -338,7 +370,10 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
         tamano_bytes: a.tamano_bytes,
         creado_en: a.creado_en,
         url: a.url,
-        quitable: (quitaCualquiera || a.subido_por === perfil.id) && (a.tipo !== 'ORDEN' || (pdfsDeOrden > 1 && !anulada)),
+        version: versionesDePdf.get(a.id) ?? null,
+        quitable:
+          (quitaCualquiera || a.subido_por === perfil.id) &&
+          (a.tipo !== 'ORDEN' || (pdfsDeOrden > 1 && !anulada && !versionesSinLeer && !versionesDePdf.has(a.id))),
       }))
     : null
   // Sube la OC del cliente Administración (la misma llave que la política, migración
@@ -400,6 +435,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const faltaContemplar = Math.max(0, 100 - etapas.reduce((suma, e) => suma + Number(e.peso_pct ?? 0), 0))
   // Las etapas del código las ve quien ve lo que Diseño carga por código (`puede_ver_codigos_de_diseno`).
   const veEtapasDelCodigo = puede(perfil, ['diseno.codigos', 'codigos_internos.ver', 'codigos_internos.area', 'codigos_internos.seguimiento'])
+  // En la OT emitida en el sistema los accesorios salen de su ficha: la ficha de
+  // taller no los arma. Si no se pudo saber, tampoco: la base lo rechazaría igual.
+  const accesoriosDeLaFicha = vista === 'ficha' ? (emitidaLeida ?? true) : false
   const areaSupervisor = vista === 'ficha' && perfil.rol.codigo === 'SUPERVISOR' && perfil.area_id
     ? (await areasDelTaller()).find((a) => a.id === perfil.area_id)?.codigo
     : null
@@ -412,6 +450,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
       adjuntos={archivos ?? []}
       puedeSubir={puedeSubirArchivos}
       tienePdf={tienePdf}
+      versionesSinLeer={versionesSinLeer}
       fichaEnOtra={fichaEnOtra}
       soloElPdf={soloLaOrden}
     >
@@ -439,7 +478,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
       <CabeceraDeOrden orden={orden} perfil={perfil} vista={vista} secciones={secciones}
         contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo}
         ocDelCliente={ocsDelCliente ? { ultima: ocsDelCliente[0] ? { url: ocsDelCliente[0].url, cuantas: ocsDelCliente.length } : null, falta: orden.estado !== 'ANULADA' && puede(perfil, 'ordenes.crear') } : null}
-        creada={creada} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden}
+        creada={creada} corregidaA={corregidaA} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden}
         emitidaEnSistema={typeof fichaTecnica === 'object' && Boolean(fichaTecnica?.emitida)}
         numeroMostrado={typeof query.mostrado === 'string' && /^\d{4,9}-\d{4}$/.test(query.mostrado) ? query.mostrado : null} />
 
@@ -648,14 +687,86 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
               No se pudo leer la ficha técnica de la OT: vuelve a cargar la pantalla. Si sigue, avisa a Administración.
             </p>
           )}
+          {/* Quien llega por el aviso de la campana desde otra pantalla cae en
+              la ficha: la ida de Next sola lo dejaba arriba de la OT. */}
+          {llegaPorElAviso && corregidaA === null && <IrALaTarjetaDelAviso />}
           {fichaTecnica && fichaTecnica !== 'no-se-pudo-leer' && fichaTecnica.lineas.length > 0 && (
             <SeccionDesplegable
               id="ficha-tecnica"
               titulo="Ficha técnica de la OT"
-              abierta={creada}
-              descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}`}
+              /* Recibe el cursor de quien llega por el aviso: es texto, no un
+                 mando, y no pinta anillo; lo marca el borde, como en Cotización. */
+              className="outline-none data-del-aviso:border-acento"
+              abierta={creada || corregidaA !== null || llegaPorElAviso}
+              descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.version ? `versión ${fichaTecnica.version.numero} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}${yaNoSeCorrige === null ? ' · se corrige mientras el taller no empiece' : ''}`}
             >
               <div className="space-y-4" data-ficha-tecnica-de-la-ot>
+                {(fichaTecnica.version || yaNoSeCorrige !== undefined || noSeSupoSiSeCorrige) && (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 space-y-1 text-xs text-texto-suave" data-version-de-la-ficha={fichaTecnica.version?.numero ?? 1}>
+                      {fichaTecnica.version ? (
+                        <>
+                          <p>
+                            <span className="font-semibold text-texto">Versión {fichaTecnica.version.numero}</span>
+                            {' · corregida el '}
+                            {fecha(fichaTecnica.version.en)}
+                            {fichaTecnica.version.puesto ? ` por ${fichaTecnica.version.puesto}` : ''}. Su PDF quedó en los archivos de la OT.
+                          </p>
+                          {/* Lo único que dice qué cambió: con el color del texto, no en gris. */}
+                          <p className="text-sm text-texto text-pretty">Motivo: {fichaTecnica.version.motivo}</p>
+                        </>
+                      ) : (
+                        <p>Versión 1, la que se emitió.</p>
+                      )}
+                      {yaNoSeCorrige && (
+                        <p className="text-pretty" data-ficha-ya-no-se-corrige>
+                          Ya no se corrige: {yaNoSeCorrige}.
+                          {!anulada && (
+                            <>
+                              {' Lo que haya que cambiar se anota como '}
+                              <a href="#observaciones" className="font-medium text-acento underline">
+                                observación
+                              </a>
+                              {' en la OT.'}
+                            </>
+                          )}
+                        </p>
+                      )}
+                      {noSeSupoSiSeCorrige && (
+                        <p className="text-pretty" data-ficha-no-se-supo>
+                          No se pudo saber si la ficha todavía se corrige: vuelve a cargar la pantalla.
+                        </p>
+                      )}
+                    </div>
+                    {yaNoSeCorrige === null && (
+                      <EnlaceBoton href={`/ordenes/${orden.id}/corregir-ficha`} variante="contorno" tamano="sm" className="shrink-0" data-corregir-ficha>
+                        Corregir la ficha
+                      </EnlaceBoton>
+                    )}
+                  </div>
+                )}
+                {/* «Cada corrección queda en el historial»: todas las versiones, con su motivo. */}
+                {fichaTecnica.versiones.length > 0 && (
+                  <Pliegue titulo={`Historia de la ficha (${fichaTecnica.versiones.length + 1} versiones)`} data-historia-de-la-ficha="">
+                    <ol className="divide-y divide-borde text-sm">
+                      {fichaTecnica.versiones.map((v) => (
+                        <li key={v.numero} className="space-y-0.5 py-2" data-version={v.numero}>
+                          <p className="text-xs text-texto-suave">
+                            <span className="font-semibold text-texto">Versión {v.numero}</span>
+                            {' · '}
+                            {fecha(v.en)}
+                            {v.puesto ? ` · ${v.puesto}` : ''}
+                          </p>
+                          <p className="text-texto text-pretty">{v.motivo}</p>
+                        </li>
+                      ))}
+                      <li className="py-2 text-xs text-texto-suave" data-version="1">
+                        <span className="font-semibold text-texto">Versión 1</span>
+                        {fichaTecnica.emitida ? ` · ${fecha(fichaTecnica.emitida.en)} · la que se emitió` : ' · la que se emitió'}
+                      </li>
+                    </ol>
+                  </Pliegue>
+                )}
                 {fichaPorSeccion(fichaTecnica.lineas).map((s, n) => (
                   <section key={`${s.seccion}-${n}`} className="space-y-1">
                     <h3 className="text-xs font-semibold tracking-wide text-texto uppercase">{s.seccion}</h3>
@@ -702,6 +813,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
           puedeEditar={puede(perfil, 'ordenes.editar') && !ESTADOS_CERRADOS.includes(orden.estado)}
           puedeEscribirOrden={puede(perfil, 'ordenes.editar') && !ESTADOS_CERRADOS.includes(orden.estado)}
           puedeArmar={puede(perfil, 'ordenes.editar') && !ESTADOS_CERRADOS.includes(orden.estado)}
+          accesoriosDeLaFicha={accesoriosDeLaFicha}
           rolVerificacion={
             ESTADOS_CERRADOS.includes(orden.estado) ? null :
             areaSupervisor === 'PRD' || areaSupervisor === 'MTZ' ? areaSupervisor : null

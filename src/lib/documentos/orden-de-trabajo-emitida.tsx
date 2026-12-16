@@ -29,6 +29,11 @@ export type OtEmitida = {
   fechaEntrega: string | null
   ficha: { seccion: string; lineas: { etiqueta: string | null; detalle: string }[] }[]
   accesorios: { cantidad: string; unidad: string; descripcion: string; incluye: boolean }[]
+  /**
+   * La corrección de la ficha (parte 2 de la entrega 1): la versión 2 en
+   * adelante dice cuál es, cuándo y por qué se corrigió. `null` en la primera.
+   */
+  version?: { numero: number; corregida: string; corregidaPor: string; motivo: string } | null
 }
 
 const { azul: AZUL, tinta: TINTA, suave: SUAVE, linea: LINEA, lineaSuave: LINEA_SUAVE, fondo: FONDO, firma: FIRMA } = PALETA_DOCUMENTO
@@ -92,7 +97,11 @@ export function DocumentoOtEmitida({ ot, logo }: { ot: OtEmitida; logo: Buffer |
           logo={logo}
           titulo="ORDEN DE TRABAJO"
           numero={`N.º ${ot.numero}`}
-          lineas={[`Emitida el ${ot.emitida}`, ot.cotizacion ? `Cotización ${ot.cotizacion}` : 'Sin cotización']}
+          lineas={[
+            `Emitida el ${ot.emitida}`,
+            ...(ot.version ? [`Versión ${ot.version.numero} · corregida el ${ot.version.corregida}`] : []),
+            ot.cotizacion ? `Cotización ${ot.cotizacion}` : 'Sin cotización',
+          ]}
         />
 
         <View style={s.bloques}>
@@ -155,6 +164,14 @@ export function DocumentoOtEmitida({ ot, logo }: { ot: OtEmitida; logo: Buffer |
           )}
         </View>
 
+        {ot.version && (
+          <View style={s.apartado} wrap={false}>
+            <Titulo>{`Versión ${ot.version.numero}`}</Titulo>
+            <Text style={s.nota}>{`Corregida el ${ot.version.corregida} por ${ot.version.corregidaPor}. Motivo: ${ot.version.motivo}`}</Text>
+            <Text style={s.nota}>Reemplaza a las versiones anteriores de esta OT.</Text>
+          </View>
+        )}
+
         <View style={s.firmas} wrap={false}>
           <View style={s.firma}>
             <Text style={s.firmaPuesto}>EMITIDA POR</Text>
@@ -173,7 +190,7 @@ export function DocumentoOtEmitida({ ot, logo }: { ot: OtEmitida; logo: Buffer |
         <View style={s.pie} fixed>
           <Text
             style={s.pieTexto}
-            render={({ pageNumber, totalPages }) => `${EMPRESA.razonSocial} · Orden de trabajo ${ot.numero} · Emitida en el sistema · Página ${pageNumber} de ${totalPages}`}
+            render={({ pageNumber, totalPages }) => `${EMPRESA.razonSocial} · Orden de trabajo ${ot.numero}${ot.version ? ` · versión ${ot.version.numero}` : ''} · Emitida en el sistema · Página ${pageNumber} de ${totalPages}`}
           />
         </View>
       </Page>
