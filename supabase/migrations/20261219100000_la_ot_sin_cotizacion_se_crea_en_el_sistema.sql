@@ -28,6 +28,32 @@ begin
   end if;
 end $$;
 
+-- Las secciones 2 y 3 reemplazan enteras dos funciones que ya están en
+-- producción (20261218100000). Cada una tiene que ser la que el repositorio
+-- conoce: su texto de antes o el de después de esta migración, sin los `\r` de
+-- un pegado desde Windows. Si alguna se cambió a mano en la base, la migración
+-- se detiene en vez de pisar ese cambio sin que nadie lo vea.
+do $$
+declare
+  conocidas constant jsonb := '{
+    "la_ot_avanzo(uuid)": ["e18452d5f4420fba8237d1a34433185e", "0c7beb7f4f55d7bc46c13c0bd5e53ef0"],
+    "corregir_ficha_de_la_ot(uuid,smallint,text,jsonb,jsonb,text,text,bigint)": ["ed7579cb770d22be263f9d2bbf6cb255", "24f8aca351381a53c2334805b89ea759"]
+  }';
+  firma text;
+  huella text;
+begin
+  for firma in select jsonb_object_keys(conocidas) loop
+    select md5(replace(p.prosrc, E'\r', '')) into huella
+      from pg_proc p where p.oid = to_regprocedure('public.' || firma);
+    if huella is null then
+      raise exception 'Falta la función %: esta base no tiene las migraciones anteriores.', firma;
+    end if;
+    if not conocidas -> firma ? huella then
+      raise exception 'La función % no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.', firma;
+    end if;
+  end loop;
+end $$;
+
 -- 1. Crear la OT sin cotización en el sistema ------------------------------------
 -- Reutiliza `registrar_orden_sin_cotizacion` (migración 20261021110000) con el
 -- número de la serie: la OT, su PDF y el salto de la serie entran por el camino

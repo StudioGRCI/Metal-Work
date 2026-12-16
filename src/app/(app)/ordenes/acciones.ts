@@ -203,7 +203,13 @@ const esquemaOrdenEnElSistema = esquemaNuevaOrden.omit({ numero: true, ruta_pdf:
   accesorios: enJson(z.array(accesorio).max(200, 'Los accesorios pasan de 200: revisa la lista.'), 'Los accesorios no llegaron bien: vuelve a intentar.'),
 })
 
-type OrdenEnElSistema = { id: string; numero: string; yaEstaba?: boolean; reclamo?: ReclamoEnlazado }
+/**
+ * `mostrado` es el número que la pantalla enseñaba al enviar, y va solo con la
+ * OT recién registrada: la pantalla no lo saca de lo que muestra al volver la
+ * respuesta, que tras registrarla ya es el número siguiente y hacía decir «el
+ * que se mostraba ya no estaba libre» de una OT que salió con el suyo.
+ */
+type OrdenEnElSistema = { id: string; numero: string; mostrado?: string; yaEstaba?: boolean; reclamo?: ReclamoEnlazado }
 
 /**
  * Administración crea en el sistema la OT sin cotización: garantía, reparación
@@ -357,7 +363,7 @@ export async function crearOrdenEnElSistema(_previo: unknown, datos: FormData): 
       return {
         ok: true,
         mensaje: `Listo: la OT ${n} quedó registrada con su PDF. Gerencia la aprueba.`,
-        datos: { id: v.orden_id, numero: n, ...(await enlazarAlReclamo(v.reclamo_id, v.orden_id)) },
+        datos: { id: v.orden_id, numero: n, ...(v.numero ? { mostrado: v.numero } : {}), ...(await enlazarAlReclamo(v.reclamo_id, v.orden_id)) },
       }
     }
     if (!error) return registrada(numero)

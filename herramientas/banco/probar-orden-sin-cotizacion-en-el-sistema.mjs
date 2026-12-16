@@ -19,15 +19,19 @@
  *      Administración puede corregir la ficha. Ventas no entra a «Nueva orden».
  *   5. «Subir el PDF de su papel» sigue registrando la orden con el número
  *      que se escribe y el PDF que se elige, sin ficha.
- *   6. Si el banco tiene un reclamo de garantía que espera su OT, nace en el
- *      sistema desde él y queda enlazada.
+ *   6. Desde un reclamo de garantía que espera su OT (el que haya, o uno que
+ *      Ventas registra aquí), nace en el sistema y queda enlazada.
  *   7. Con otra sección escrita y la línea de nacimiento vacía, registra igual:
  *      esa línea no sale en la ficha. Corregida en borrador, el aviso va solo
  *      a Gerencia, y la pantalla lo dice así.
  *   8. Si no llega la respuesta y la persona recarga, la pantalla dice que la
- *      OT sí quedó, con su número y su enlace, y no hay dos.
+ *      OT sí quedó, con su número y su enlace, a la vista y con el cursor, y
+ *      no hay dos. Sin recargar, el segundo toque dice «ya había quedado», sin
+ *      decir que salió con otro número.
+ *   9. Lo mismo desde un reclamo de garantía, que al recargar ya tiene su OT:
+ *      la pantalla lo dice y no invita a registrarla otra vez.
  *
- * Deja las OT en borrador (una OT numerada no se borra).
+ * Deja las OT en borrador (una OT numerada no se borra) y los reclamos que registra.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE,
  * BANCO_ARCHIVOS (/tmp/banco-archivos).
  */
@@ -79,6 +83,34 @@ async function comoCuenta(correo, sql, valores = []) {
     return await consulta(sql, valores)
   } finally {
     await base.query('rollback')
+  }
+}
+
+/**
+ * Un reclamo de garantía que espera su OT, registrado por Ventas con su función
+ * (queda en el banco, como los que deja probar-garantias.mjs).
+ */
+async function sembrarReclamo(texto) {
+  const [u] = await consulta(
+    `select u.id from public.unidades u
+      where u.activo and u.cliente_id is not null
+        and not exists (select 1 from public.garantia_reclamos r where r.unidad_id = u.id and r.estado in ('REGISTRADO', 'CON_OT'))
+      order by u.creado_en limit 1`,
+  )
+  if (!u) return null
+  await base.query('begin')
+  try {
+    const [{ id }] = await consulta('select id from public.usuarios where correo = $1', [VENTAS])
+    await consulta(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)`, [id, JSON.stringify({ sub: id, role: 'authenticated' })])
+    await base.query('set local role authenticated')
+    const [{ rg }] = await consulta('select gen_random_uuid() as rg')
+    await consulta(`select public.garantias_registrar($1, $2, $3, null, null, '[]'::jsonb)`, [rg, u.id, texto])
+    await base.query('commit')
+    return (await consulta('select id, numero, unidad_id from public.garantia_reclamos where id = $1', [rg]))[0] ?? null
+  } catch (e) {
+    await base.query('rollback')
+    console.log(`  (no se pudo sembrar un reclamo de garantía: ${e.message})`)
+    return null
   }
 }
 
@@ -379,9 +411,10 @@ try {
 
   // 6. Desde un reclamo de garantía que espera su OT: nace en el sistema y queda enlazada.
   {
-    const [rg] = await consulta(`select id, numero, unidad_id from public.garantia_reclamos where estado = 'REGISTRADO' and orden_id is null and unidad_id is not null order by creado_en limit 1`)
+    const [espera] = await consulta(`select id, numero, unidad_id from public.garantia_reclamos where estado = 'REGISTRADO' and orden_id is null and unidad_id is not null order by creado_en limit 1`)
+    const rg = espera ?? (await sembrarReclamo(`Fuga en el sello de la compuerta, prueba del banco ${sello}`))
     if (!rg) {
-      console.log('  (sin reclamo de garantía que espere su OT en el banco: el paso 6 no corrió; lo deja probar-garantias.mjs)')
+      console.log('  (sin reclamo de garantía que espere su OT ni unidad libre para sembrarlo: el paso 6 no corrió)')
     } else {
       const a = await entrar(ADMINISTRACION, MONITOR)
       await a.pagina.goto(`${BASE}/ordenes/nueva?reclamo=${rg.id}`, { waitUntil: 'networkidle' })
@@ -483,6 +516,8 @@ try {
     const [quedo] = await consulta('select id, numero from public.ordenes_trabajo where descripcion = $1', [descripcion])
     comprobar(cortadas === 1 && quedo?.numero === esperado, `sin respuesta, la OT ${quedo?.numero} sí quedó en la base`)
     await a.pagina.unroute('**/ordenes/nueva**')
+    // El navegador recarga con la página donde estaba: abajo, junto al botón.
+    await a.pagina.locator('[data-registrar-orden]').scrollIntoViewIfNeeded()
     await a.pagina.reload({ waitUntil: 'networkidle' })
     const aviso = a.pagina.locator('[data-envio-anterior]')
     const dicho = await aviso.waitFor({ timeout: 30000 }).then(() => true, () => false)
@@ -491,6 +526,12 @@ try {
       const texto = await aviso.innerText()
       comprobar(texto.includes(esperado), `con su número («${texto.trim()}»)`)
       comprobar((await aviso.locator(`a[href="/ordenes/${quedo.id}"]`).count()) === 1, 'y el enlace a esa orden')
+      const donde = await aviso.evaluate((e) => {
+        const r = e.getBoundingClientRect()
+        return { arriba: Math.round(r.top), abajo: Math.round(r.bottom), alto: window.innerHeight, conCursor: e.contains(document.activeElement) }
+      })
+      comprobar(donde.arriba >= 56 && donde.abajo <= donde.alto, `el aviso queda a la vista, bajo la barra (de ${donde.arriba} a ${donde.abajo} px de ${donde.alto})`)
+      comprobar(donde.conCursor, 'y se lleva el cursor, para que se lea')
     }
     comprobar((await a.pagina.locator('[data-numero-de-la-ot]').innerText()).trim() !== esperado, 'el número que se muestra ya es el siguiente')
     comprobar((await consulta('select 1 from public.ordenes_trabajo where descripcion = $1', [descripcion])).length === 1, 'y en la base hay una sola')
@@ -512,10 +553,55 @@ try {
     await a.pagina.unroute('**/ordenes/nueva**')
     await a.pagina.locator('[data-registrar-orden]').click()
     await a.pagina.locator('[data-ya-quedo]').waitFor({ timeout: 60000 })
-    comprobar((await a.pagina.locator('[data-ya-quedo]').innerText()).includes('ya había quedado registrada la primera vez'), 'sin recargar, el segundo toque dice que ya había quedado')
+    const yaQuedo = await a.pagina.locator('[data-ya-quedo]').innerText()
+    comprobar(yaQuedo.includes('ya había quedado registrada la primera vez'), 'sin recargar, el segundo toque dice que ya había quedado')
+    comprobar(!/Salió con el número/.test(yaQuedo), `y no dice que salió con otro número: salió con el suyo («${yaQuedo.trim()}»)`)
     comprobar((await consulta('select 1 from public.ordenes_trabajo where descripcion = $1', [otra])).length === 1, 'y tampoco hay dos')
     comprobar(a.errores.filter((e) => !/Failed to fetch|ERR_FAILED|Failed to load resource/i.test(e)).length === 0, `[respuesta perdida] sin otros errores de consola (${a.errores.join(' | ')})`)
     await a.contexto.close()
+  }
+
+  // 9. Lo mismo desde un reclamo de garantía: registrada la OT, el reclamo ya no la espera, y la
+  // pantalla recargada no invita a registrarla otra vez.
+  {
+    const rg = await sembrarReclamo(`Rajadura en la bisagra de la compuerta, prueba del banco ${sello}`)
+    if (!rg) {
+      console.log('  (sin unidad libre para sembrar un reclamo: el paso 9 no corrió)')
+    } else {
+      const a = await entrar(ADMINISTRACION, MONITOR)
+      await a.pagina.goto(`${BASE}/ordenes/nueva?reclamo=${rg.id}`, { waitUntil: 'networkidle' })
+      await a.pagina.locator('[data-desde-el-reclamo]').waitFor({ timeout: 30000 })
+      const esperado = await numeroQueSigue()
+      let cortadas = 0
+      await a.pagina.route('**/ordenes/nueva**', async (ruta) => {
+        const pedido = ruta.request()
+        if (pedido.method() !== 'POST' || !pedido.headers()['next-action'] || cortadas > 0) return ruta.continue()
+        cortadas++
+        await ruta.fetch().catch(() => null)
+        await ruta.abort('failed')
+      })
+      await a.pagina.locator('[data-registrar-orden]').click()
+      await a.pagina.getByText(/No llegó la respuesta/).first().waitFor({ timeout: 60000 })
+      await a.pagina.unroute('**/ordenes/nueva**')
+      const [r] = await consulta('select orden_id, estado::text from public.garantia_reclamos where id = $1', [rg.id])
+      comprobar(cortadas === 1 && r?.estado === 'CON_OT' && Boolean(r.orden_id), `[reclamo, sin respuesta] la OT sí quedó y el reclamo ${rg.numero} ya la tiene (${r?.estado})`)
+      await a.pagina.reload({ waitUntil: 'networkidle' })
+      const aviso = a.pagina.locator('[data-envio-anterior]')
+      const dicho = await aviso.waitFor({ timeout: 30000 }).then(() => true, () => false)
+      comprobar(dicho, '[reclamo, sin respuesta] al recargar, la pantalla dice que la OT que se envió antes sí quedó')
+      if (dicho) {
+        const texto = await aviso.innerText()
+        comprobar(texto.includes(esperado) && (await aviso.locator(`a[href="/ordenes/${r.orden_id}"]`).count()) === 1, `[reclamo, sin respuesta] con su número y su enlace («${texto.trim()}»)`)
+      }
+      comprobar((await a.pagina.locator('[data-reclamo-sin-efecto]').count()) === 0, '[reclamo, sin respuesta] y no dice «esta orden nace sin él», que invitaba a registrarla otra vez')
+      const deEseReclamo = await consulta(
+        `select o.numero from public.ordenes_trabajo o where o.tipo_trabajo = 'GARANTIA' and o.unidad_id = $1 and o.creado_en >= $2::timestamptz`,
+        [rg.unidad_id, inicio],
+      )
+      comprobar(deEseReclamo.length === 1, `[reclamo, sin respuesta] hay una sola OT de garantía de esa unidad (${deEseReclamo.map((x) => x.numero).join(', ')})`)
+      comprobar(a.errores.filter((e) => !/Failed to fetch|ERR_FAILED|Failed to load resource/i.test(e)).length === 0, `[reclamo, sin respuesta] sin otros errores de consola (${a.errores.join(' | ')})`)
+      await a.contexto.close()
+    }
   }
 } finally {
   await navegador.close()

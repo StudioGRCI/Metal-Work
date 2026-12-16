@@ -431,6 +431,7 @@ export function TarjetasDeLaFicha({
               alCambiar={tocar}
               alQuitar={quitar}
               intentado={intentado}
+              sobra={sobra}
               nuevaClave={nuevaClave}
             />
           ))}
@@ -520,6 +521,7 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
   alCambiar,
   alQuitar,
   intentado,
+  sobra,
   nuevaClave,
 }: {
   indice: number
@@ -531,6 +533,8 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
   alCambiar: (cambio: (antes: Linea[]) => Linea[]) => void
   alQuitar: (texto: string, claves: Set<string>, donde: string) => void
   intentado: boolean
+  /** La línea vacía de nacimiento que no sale en la ficha: no se marca como si faltara. */
+  sobra: string | null
   nuevaClave: () => string
 }) {
   const claves = new Set(lineas.map((l) => l.clave))
@@ -564,7 +568,7 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
         </Campo>
         <ul className="divide-y divide-borde">
           {lineas.map((l) => (
-            <LineaDeLaFicha key={l.clave} linea={l} seccion={clave} alCambiar={alCambiar} alQuitar={alQuitar} intentado={intentado} />
+            <LineaDeLaFicha key={l.clave} linea={l} seccion={clave} alCambiar={alCambiar} alQuitar={alQuitar} intentado={intentado && l.clave !== sobra} />
           ))}
         </ul>
         <Deshacer quitado={quitado} alDeshacer={alDeshacer} />

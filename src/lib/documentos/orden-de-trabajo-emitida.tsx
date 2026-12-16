@@ -106,11 +106,10 @@ export function DocumentoOtEmitida({ ot, logo }: { ot: OtEmitida; logo: Buffer |
   // descripción del trabajo: ya está en «Trabajo a realizar», y no se imprime dos veces.
   const linea = ot.ficha.length === 1 && ot.ficha[0].lineas.length === 1 ? ot.ficha[0].lineas[0] : null
   // Una descripción más larga que una línea de la ficha (2 000 letras) entra en ella recortada: sigue siendo la misma.
+  // Se compara con el mismo recorte, y sin espacios al borde: si la letra 2 000 era un espacio, la línea quedó de 1 999.
   const descripcion = ot.trabajo?.descripcion.trim() ?? ''
   const detalle = linea && !linea.etiqueta ? linea.detalle.trim() : null
-  const fichaEsLaDescripcion = Boolean(
-    ot.trabajo && detalle && (detalle === descripcion || (detalle.length >= LARGO_DE_UNA_LINEA && descripcion.startsWith(detalle))),
-  )
+  const fichaEsLaDescripcion = Boolean(ot.trabajo && detalle && detalle === descripcion.slice(0, LARGO_DE_UNA_LINEA).trim())
   return (
     <Document title={`Orden de trabajo ${ot.numero}`} author={EMPRESA.razonSocial} creator="Metal Work">
       <Page size="A4" style={s.pagina}>

@@ -20,12 +20,13 @@ select test.crear_usuario('Gera', 'Gerente', 'gerente572@demo.pe', 'GERENTE', :'
 select test.crear_usuario('Vera', 'Ventas', 'ventas572@demo.pe', 'VENDEDOR', :'sede_id') as ventas_id \gset
 select test.crear_usuario('Olga', 'Oficina', 'oficina572@demo.pe', 'ADMINISTRACION', :'sede_id') as oficina_id \gset
 select test.crear_usuario('Dino', 'Diseño', 'diseno572@demo.pe', 'DISENO', :'sede_id') as diseno_id \gset
+select test.crear_usuario('Saúl', 'Supervisor', 'supervisor572@demo.pe', 'SUPERVISOR', :'sede_id') as taller_id \gset
 
 insert into public.clientes (tipo_documento, numero_documento, razon_social) values ('RUC', '20990000572', 'QA CLIENTE DE LA OT 572');
 
 select set_config('prueba.gerente', :'gerente_id', true), set_config('prueba.ventas', :'ventas_id', true),
        set_config('prueba.oficina', :'oficina_id', true), set_config('prueba.sede', :'sede_id', true),
-       set_config('prueba.diseno', :'diseno_id', true),
+       set_config('prueba.diseno', :'diseno_id', true), set_config('prueba.taller', :'taller_id', true),
        set_config('prueba.cliente', (select id::text from public.clientes where numero_documento = '20990000572'), true),
        set_config('prueba.ot', gen_random_uuid()::text, true),
        set_config('prueba.otra', gen_random_uuid()::text, true);
@@ -190,7 +191,10 @@ begin
   perform test.afirmar(not exists (select 1 from public.notificaciones where origen_id = current_setting('prueba.ot')::uuid
                                      and usuario_id = current_setting('prueba.diseno')::uuid and titulo like 'Ficha corregida%'),
     'y no a Diseño: la OT todavía no se le anunció');
-  raise notice '  ok · en borrador, la ficha de la OT sin cotización se corrige a la versión 2 y se entera solo Gerencia';
+  perform test.afirmar(not exists (select 1 from public.notificaciones where origen_id = current_setting('prueba.ot')::uuid
+                                     and usuario_id = current_setting('prueba.taller')::uuid and titulo like 'Ficha corregida%'),
+    'ni al taller, por lo mismo');
+  raise notice '  ok · en borrador, la ficha de la OT sin cotización se corrige a la versión 2 y se entera solo Gerencia, ni Diseño ni el taller';
 end $$;
 
 -- 5. Gerencia la aprueba, y aprobada se corrige igual: ahí ya se entera Diseño ----
@@ -215,7 +219,10 @@ begin
   perform test.afirmar(exists (select 1 from public.notificaciones where origen_id = current_setting('prueba.ot')::uuid
                                  and usuario_id = current_setting('prueba.diseno')::uuid and titulo like 'Ficha corregida: OT %'),
     'aprobada, la corrección ya le llega a Diseño');
-  raise notice '  ok · aprobada por Gerencia, la ficha se corrige a la versión 3 y se entera Diseño';
+  perform test.afirmar(exists (select 1 from public.notificaciones where origen_id = current_setting('prueba.ot')::uuid
+                                 and usuario_id = current_setting('prueba.taller')::uuid and titulo like 'Ficha corregida: OT %'),
+    'y al taller, que carga sus tareas');
+  raise notice '  ok · aprobada por Gerencia, la ficha se corrige a la versión 3 y se enteran Diseño y el taller';
 end $$;
 
 rollback;

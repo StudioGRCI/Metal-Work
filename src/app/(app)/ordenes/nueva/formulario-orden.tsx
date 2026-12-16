@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useEffectEvent, useRef, useState, useTransition, type FormEvent } from 'react'
 
 import { YaQuedo } from '@/components/estructura/ida-que-no-salio'
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo, revisarArchivo } from '@/components/ui/elegir-archivo'
@@ -108,7 +109,10 @@ export function FormularioOrden({
   // que no hay número del papel que reconozca la orden repetida. Tras «No llegó
   // la respuesta», recargar daba otro id y el número siguiente, y la misma OT
   // entraba dos veces. Al montar se pregunta a la base si aquella entró.
-  const delSistema = useIdDelEnvio('orden_en_el_sistema', undefined, reclamo?.id ?? '')
+  // El lugar es el reclamo de la dirección, espere todavía su OT o no: registrada
+  // la OT, el reclamo deja de esperarla, y con el lugar de «sin reclamo» la
+  // pantalla recargada no preguntaba por la que acababa de entrar.
+  const delSistema = useIdDelEnvio('orden_en_el_sistema', undefined, reclamo?.id ?? reclamoSinEfecto ?? '')
   const preguntarPorLaAnterior = useEffectEvent(() => delSistema.abrir())
   useEffect(() => {
     preguntarPorLaAnterior()
@@ -122,12 +126,12 @@ export function FormularioOrden({
       // Entró, o ya había entrado: el envío siguiente de esta pestaña es otro.
       delSistema.otro()
       if (!r.datos || r.datos.yaEstaba || r.datos.reclamo?.noSeEnlazo) return
-      const { url, dice, enlace } = idaDelSistema(r.datos, numeroDelSistema)
+      const { url, dice, enlace } = idaDelSistema(r.datos)
       navegarSiEsDeLaPestana(router, url, desde, { dice, enlace, juntoAlBoton: true })
     },
     { refrescar: false, siSeVa: SI_SE_VA },
   )
-  const quedoEnSistema = sistema.resultado?.ok && sistema.resultado.datos ? idaDelSistema(sistema.resultado.datos, numeroDelSistema) : null
+  const quedoEnSistema = sistema.resultado?.ok && sistema.resultado.datos ? idaDelSistema(sistema.resultado.datos) : null
   const quedo = quedoEnPapel ?? quedoEnSistema
   const enviando = pendiente || sistema.enviando
   const rechazo = enSistema ? sistema.error : error
@@ -515,20 +519,24 @@ export function FormularioOrden({
 
   return (
     <form onSubmit={enviar} className="max-w-4xl space-y-4">
-      {/* Siempre montada, para que se lea al aparecer: la base contesta con el formulario ya a la vista. */}
-      <div aria-live="polite" aria-atomic="true" className={delSistema.anterior && !quedo ? undefined : 'sr-only'}>
-        {delSistema.anterior && !quedo && (
-          <p data-envio-anterior className="rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-sm text-texto text-pretty">
+      {/* La base contesta con el formulario ya a la vista, y tras recargar el navegador
+          deja la página donde estaba, abajo, junto al botón: el aviso se lleva el cursor
+          y la vista, o quien vuelve a tocar «Registrar» no lo llega a ver. */}
+      {delSistema.anterior && !quedo && (
+        <div data-envio-anterior>
+          <AvisoEnfocado aviso className="rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-texto text-pretty">
             {delSistema.anterior}{' '}
             {delSistema.idAnterior && (
               <Link href={`/ordenes/${delSistema.idAnterior}`} className="font-medium text-acento underline underline-offset-2">
                 Ver la orden
               </Link>
             )}
-          </p>
-        )}
-      </div>
-      {!reclamo && reclamoSinEfecto && !quedo && (
+          </AvisoEnfocado>
+        </div>
+      )}
+      {/* Con la OT de ese reclamo recién registrada desde aquí, lo dice el aviso de
+          arriba: «nace sin él» invitaba a registrarla otra vez. */}
+      {!reclamo && reclamoSinEfecto && !quedo && !delSistema.anterior && (
         <p className="rounded-[var(--radius-base)] border border-borde bg-aviso-suave px-3 py-2 text-sm text-texto" data-reclamo-sin-efecto>
           Ese reclamo de garantía ya no espera su OT, o no lo puedes enlazar: esta orden nace sin él.{' '}
           <Link href={`/garantias/${reclamoSinEfecto}`} className="font-medium text-acento underline underline-offset-2">
@@ -935,13 +943,15 @@ type Ida = { url: string; dice: string; enlace: string }
 const idaALaOrden = (id: string): Ida => ({ url: `/ordenes/${id}?creada=1`, dice: 'La orden quedó registrada.', enlace: 'Ver la orden' })
 /**
  * Adónde va y qué dice la OT creada en el sistema: con su número, que puede no
- * ser el mostrado (lo dice la OT con `mostrado`); si ya había quedado la primera
+ * ser el que se mostraba al enviar (lo dice la OT con `mostrado`); si ya había quedado la primera
  * vez o no se enlazó a su reclamo, en ámbar y sin irse sola.
  */
 function idaDelSistema(
-  o: { id: string; numero: string; yaEstaba?: boolean; reclamo?: { id: string; numero: string; noSeEnlazo: string | null } },
-  mostrado: string | null,
+  o: { id: string; numero: string; mostrado?: string; yaEstaba?: boolean; reclamo?: { id: string; numero: string; noSeEnlazo: string | null } },
 ): Ida & { aMedias: boolean } {
+  // El número mostrado lo dice la acción, y solo de la OT recién registrada: lo
+  // que la pantalla muestra al volver la respuesta ya es el que sigue.
+  const mostrado = o.yaEstaba ? undefined : o.mostrado
   const salioConOtro = Boolean(mostrado && mostrado !== o.numero)
   if (o.reclamo) {
     // Desde un reclamo se vuelve a él, que no dice el número: si no es el que se mostraba, se dice aquí.
