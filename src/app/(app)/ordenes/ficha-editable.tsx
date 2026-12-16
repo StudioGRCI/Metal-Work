@@ -350,8 +350,8 @@ export function TarjetasDeLaFicha({
           <div role="alert" className="space-y-2 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-cambiar-plantilla>
             <p>
               {porCambiar
-                ? `Usar «${nombreDePlantilla(porCambiar)}» reemplaza la ficha y los accesorios que ya ajustaste.`
-                : 'Empezar desde cero borra la ficha y los accesorios que ya ajustaste.'}
+                ? `Usar «${nombreDePlantilla(porCambiar)}» reemplaza la ficha y los accesorios ${corrige ? 'de la OT por los de la plantilla' : 'que ya ajustaste'}.`
+                : `Empezar desde cero borra la ficha y los accesorios ${corrige ? 'de la OT' : 'que ya ajustaste'}.`}
             </p>
             <div className="flex flex-wrap gap-2">
               <Boton type="button" tamano="sm" onClick={() => usarPlantilla(porCambiar)}>

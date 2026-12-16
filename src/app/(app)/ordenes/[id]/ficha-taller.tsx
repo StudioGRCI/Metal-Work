@@ -673,7 +673,7 @@ function Accesorios({
         descripcion={accesorios.length ? `${puestos} de ${accesorios.length} con visto bueno.` : undefined}
         ayuda={
           deLaFicha
-            ? 'Salen de la ficha de la OT, que se emitió en el sistema: se agregan o quitan con «Corregir la ficha» en la OT, mientras el taller no empiece. Aquí se da el visto bueno.'
+            ? 'Salen de la ficha de la OT, que se emitió en el sistema: Administración los agrega o quita con «Corregir la ficha» en la OT, mientras el taller no empiece. Aquí se da el visto bueno.'
             : 'Salen de lo que se cotizó: lo prometido es lo que hay que montar.'
         }
         acciones={
@@ -734,7 +734,9 @@ function Accesorios({
             descripcion={
               puedeArmar
                 ? 'Se traen solos de la cotización al armar la ficha. Si esta unidad lleva algo que no se cotizó, agrégalo con el botón de arriba.'
-                : 'Se traen de la cotización al armar la ficha de taller.'
+                : deLaFicha
+                  ? 'Salen de la ficha de la OT: Administración los agrega con «Corregir la ficha», mientras el taller no empiece.'
+                  : 'Se traen de la cotización al armar la ficha de taller.'
             }
           />
         ) : (

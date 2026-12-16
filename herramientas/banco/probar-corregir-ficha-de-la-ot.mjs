@@ -269,9 +269,22 @@ try {
   // 4. Diseño ve la versión y no corrige; Ventas no entra.
   {
     const d = await entrar(DISENO, CELULAR)
-    await d.pagina.goto(`${BASE}/ordenes/${ot.id}?vista=resumen`, { waitUntil: 'networkidle' })
+    // Llega por el aviso de la campana: la ficha abierta y a la vista, sin el
+    // verde que es para quien corrigió.
+    const [aviso] = await consulta(
+      `select n.ruta from public.notificaciones n join public.usuarios u on u.id = n.usuario_id
+        where n.origen_id = $1 and n.titulo like 'Ficha corregida%' and n.creado_en >= $2::timestamptz and u.correo = $3 limit 1`,
+      [ot.id, inicio, DISENO],
+    )
+    comprobar(aviso?.ruta === `/ordenes/${ot.id}?version=2#ficha-tecnica`, `[Diseño] el aviso lleva a la ficha (${aviso?.ruta})`)
+    await d.pagina.goto(`${BASE}${aviso?.ruta ?? `/ordenes/${ot.id}`}`, { waitUntil: 'networkidle' })
     const t = d.pagina.locator('#ficha-tecnica')
-    await t.locator('> summary').click()
+    comprobar(await t.evaluate((e) => e.open === true), '[Diseño 390] por el aviso, la ficha sale abierta')
+    const arriba = await t.evaluate((e) => e.getBoundingClientRect().top)
+    comprobar(arriba >= 0 && arriba < 500, `[Diseño 390] y a la vista (a ${Math.round(arriba)} px del borde)`)
+    comprobar((await d.pagina.locator('[data-ficha-corregida]').count()) === 0, '[Diseño] sin el aviso verde de quien corrigió')
+    await d.pagina.goto(`${BASE}/ordenes/${ot.id}?corregida=2`, { waitUntil: 'networkidle' })
+    comprobar((await d.pagina.locator('[data-ficha-corregida]').count()) === 0, '[Diseño] tampoco con la dirección de quien corrigió')
     comprobar((await t.locator('[data-version-de-la-ficha="2"]').count()) === 1, '[Diseño 390] ve «Versión 2» y su motivo')
     comprobar((await t.locator('a[data-corregir-ficha]').count()) === 0, '[Diseño] sin «Corregir la ficha»')
     comprobar((await seSaleDeCostado(d.pagina)) <= 0, '[Diseño 390] nada se sale de costado')

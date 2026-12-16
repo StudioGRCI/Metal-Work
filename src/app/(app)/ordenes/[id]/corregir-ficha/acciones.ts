@@ -93,7 +93,7 @@ export async function corregirFichaDeLaOt(_previo: unknown, datos: FormData): Pr
   } catch {
     return { ok: false, error: 'No se pudo leer la OT para corregirla: revisa la conexión y vuelve a intentar.' }
   }
-  if (!ot) return { ok: false, error: 'Esa OT no se emitió en el sistema o ya no la ves: su PDF se corrige subiendo el corregido en la OT.' }
+  if (!ot) return { ok: false, error: 'Esa OT no se emitió en el sistema o ya no la ves: aquí se corrigen solo las fichas emitidas en el sistema.' }
   if (ot.versionQueSigue !== v.version) {
     return {
       ok: false,
@@ -104,7 +104,7 @@ export async function corregirFichaDeLaOt(_previo: unknown, datos: FormData): Pr
   const { data: avanzo, error: errorAvanzo } = await supabase.rpc('la_ot_avanzo', { p_orden: v.orden_id })
   if (errorAvanzo) return { ok: false, error: mensajeDeError(errorAvanzo) }
   if (avanzo) {
-    return { ok: false, error: `La ficha de la OT ${ot.numero} ya no se corrige: ${avanzo}. Si hay que cambiar lo que se fabrica, habla con Gerencia.` }
+    return { ok: false, error: `La ficha de la OT ${ot.numero} ya no se corrige: ${avanzo}. Lo que haya que cambiar se anota como observación en la OT.` }
   }
 
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -178,6 +178,6 @@ export async function corregirFichaDeLaOt(_previo: unknown, datos: FormData): Pr
   if (error.code === '23505' && (await yaEsta().catch(() => null)) === 'misma') return yaQuedo(ot.numero)
   // Los textos de la función ya hablan con la persona («ya no se corrige: …»);
   // los del motor («violates check constraint…») pasan por `mensajeDeError`.
-  const propio = ['23514', '40001', 'P0002', '42501', '23505'].includes(error.code) && !/violates|duplicate key|constraint/i.test(error.message)
+  const propio = ['23514', '40001', 'P0002', '42501', '23505'].includes(error.code) && !/violates|duplicate key|constraint|permission denied|row-level|could not serialize/i.test(error.message)
   return { ok: false, error: propio ? error.message : mensajeDeError(error) }
 }

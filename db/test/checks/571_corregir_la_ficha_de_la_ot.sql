@@ -27,12 +27,13 @@ select test.crear_usuario('Vera', 'Ventas', 'ventas571@demo.pe', 'VENDEDOR', :'s
 select test.crear_usuario('Olga', 'Oficina', 'oficina571@demo.pe', 'ADMINISTRACION', :'sede_id') as oficina_id \gset
 select test.crear_usuario('Dino', 'Diseño', 'diseno571@demo.pe', 'DISENO', :'sede_id') as diseno_id \gset
 select test.crear_usuario('Ada', 'Admin', 'admin571@demo.pe', 'ADMIN', :'sede_id') as admin_id \gset
+select test.crear_usuario('Sara', 'Supervisora', 'sup571@demo.pe', 'SUPERVISOR', :'sede_id') as sup_id \gset
 
 insert into public.clientes (tipo_documento, numero_documento, razon_social) values ('RUC', '20990000571', 'QA CLIENTE DE LA OT 571');
 
 select set_config('prueba.gerente', :'gerente_id', true), set_config('prueba.ventas', :'ventas_id', true),
        set_config('prueba.oficina', :'oficina_id', true), set_config('prueba.diseno', :'diseno_id', true),
-       set_config('prueba.admin', :'admin_id', true),
+       set_config('prueba.admin', :'admin_id', true), set_config('prueba.sup', :'sup_id', true),
        set_config('prueba.cliente', (select id::text from public.clientes where numero_documento = '20990000571'), true),
        set_config('prueba.carroceria', (select id::text from public.tipos_carroceria where activo order by orden_secuencia, id limit 1), true),
        set_config('prueba.cot', gen_random_uuid()::text, true),
@@ -192,14 +193,14 @@ begin
     raise exception 'FALLA: se agregó un accesorio fuera de la ficha';
   exception when check_violation then
     perform test.afirmar(sqlerrm like '%se cambian con «Corregir la ficha»%', 'agregar por fuera lo dice: ' || sqlerrm);
-  when insufficient_privilege then null;
   end;
   reset role;
 
   select count(*) into v_avisos from public.notificaciones
    where origen_id = current_setting('prueba.ot')::uuid and titulo = 'Ficha corregida: OT ' || current_setting('prueba.num')
-     and usuario_id in (current_setting('prueba.gerente')::uuid, current_setting('prueba.diseno')::uuid);
-  perform test.afirmar(v_avisos = 2, 'Gerencia y Diseño reciben el aviso de la ficha corregida: ' || v_avisos);
+     and ruta = '/ordenes/' || current_setting('prueba.ot') || '?version=2#ficha-tecnica'
+     and usuario_id in (current_setting('prueba.gerente')::uuid, current_setting('prueba.diseno')::uuid, current_setting('prueba.sup')::uuid);
+  perform test.afirmar(v_avisos = 3, 'Gerencia, Diseño y Supervisión reciben el aviso de la ficha corregida, con el enlace a la ficha: ' || v_avisos);
   perform test.afirmar(exists (select 1 from public.ot_bitacora where orden_id = current_setting('prueba.ot')::uuid
                                  and descripcion like 'Ficha corregida a la versión 2. Motivo: El cliente pidió la tolva de 4 mm%'),
     'la corrección queda en la historia de la OT');
@@ -245,16 +246,16 @@ end $$;
 
 -- 4. Con el taller ya trabajando, no --------------------------------------------
 do $$
-declare v_ruta text; v_motivo text;
+declare v_ruta text; v_motivo text; v_n int;
 begin
-  -- El taller da visto bueno a un accesorio (lo de la planta no es lo que se prueba aquí).
-  set local session_replication_role = replica;
-  update public.ot_accesorios set verificado = true, verificado_en = now()
-   where id = (select id from public.ot_accesorios where orden_id = current_setting('prueba.ot')::uuid order by orden limit 1);
-  set local session_replication_role = origin;
-
+  -- El visto bueno de un accesorio sí pasa por la ficha de taller, con la
+  -- cuenta de quien lo da: el disparador de los accesorios no lo frena.
   perform test.como_usuario(current_setting('prueba.oficina')::uuid);
   set local role authenticated;
+  update public.ot_accesorios set verificado = true, verificado_en = now()
+   where id = (select id from public.ot_accesorios where orden_id = current_setting('prueba.ot')::uuid order by orden limit 1);
+  get diagnostics v_n = row_count;
+  perform test.afirmar(v_n = 1, 'el visto bueno de un accesorio de la OT emitida sí entra: ' || v_n);
   v_motivo := public.la_ot_avanzo(current_setting('prueba.ot')::uuid);
   perform test.afirmar(v_motivo like '%visto bueno a un accesorio%', 'la base dice por qué ya no: ' || coalesce(v_motivo, 'null'));
   v_ruta := pg_temp.subir(current_setting('prueba.ot'));
@@ -289,9 +290,40 @@ begin
   raise notice '  ok · el reporte diario del código también frena la corrección';
 end $$;
 
+-- 4c. La etapa del código que empieza, aunque sea de antes -----------------------
+do $$
+declare v_codigo text; v_motivo text;
+begin
+  select public.normalizar_codigo_interno(u.codigo_interno) into v_codigo
+    from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
+   where o.id = current_setting('prueba.ot')::uuid;
+  -- Solo la etapa: se anula el reporte de antes. La etapa se creó un mes antes
+  -- de emitir la OT (el código ya era del cliente) y todavía no empieza.
+  set local session_replication_role = replica;
+  update public.reportes_diarios set anulado_en = now(), anulado_por = current_setting('prueba.admin')::uuid, motivo_anulacion = 'Solo para mirar la etapa'
+   where public.normalizar_codigo_interno(codigo_interno) = v_codigo;
+  insert into public.codigo_etapas (codigo_interno, orden, nombre, creado_por, creado_en)
+  values (v_codigo, 1, 'Armado', current_setting('prueba.diseno')::uuid, now() - interval '30 days');
+  set local session_replication_role = origin;
+  perform test.como_usuario(current_setting('prueba.oficina')::uuid);
+  set local role authenticated;
+  v_motivo := public.la_ot_avanzo(current_setting('prueba.ot')::uuid);
+  perform test.afirmar(v_motivo is null, 'una etapa sin empezar no frena la corrección: ' || coalesce(v_motivo, 'null'));
+  reset role;
+  set local session_replication_role = replica;
+  update public.codigo_etapas set inicio_real = (now() at time zone 'America/Lima')::date where codigo_interno = v_codigo;
+  set local session_replication_role = origin;
+  perform test.como_usuario(current_setting('prueba.oficina')::uuid);
+  set local role authenticated;
+  v_motivo := public.la_ot_avanzo(current_setting('prueba.ot')::uuid);
+  perform test.afirmar(v_motivo like 'ya empezó una etapa del código%', 'la etapa de antes que empieza hoy ya frena: ' || coalesce(v_motivo, 'null'));
+  reset role;
+  raise notice '  ok · la etapa del código que empieza frena la corrección, aunque se haya creado antes';
+end $$;
+
 -- 5. La OT que se subió en PDF no pasa por aquí ---------------------------------
 do $$
-declare v_ot uuid; v_ruta text;
+declare v_ot uuid; v_ruta text; v_n int;
 begin
   perform test.como_usuario(current_setting('prueba.admin')::uuid);
   insert into public.ordenes_trabajo (numero, cliente_id, sede_id, tipo_trabajo, estado, descripcion)
@@ -307,8 +339,26 @@ begin
   exception when check_violation then
     perform test.afirmar(sqlerrm like '%no se emitió en el sistema%', 'la de PDF lo dice: ' || sqlerrm);
   end;
+  -- Un accesorio no se pasa de una OT a otra: ni sale de la emitida ni entra a ella.
+  begin
+    update public.ot_accesorios set orden_id = v_ot where orden_id = current_setting('prueba.ot')::uuid;
+    get diagnostics v_n = row_count;
+    raise exception 'FALLA: % accesorio(s) de la OT emitida pasaron a otra OT', v_n;
+  exception when check_violation then
+    perform test.afirmar(sqlerrm like 'Un accesorio no se pasa de una OT a otra%', 'sacarlo de la emitida lo dice: ' || sqlerrm);
+  end;
+  insert into public.ot_accesorios (orden_id, orden, cantidad, unidad, descripcion) values (v_ot, 1, 1, 'unid', 'Accesorio de la OT en papel');
+  get diagnostics v_n = row_count;
+  perform test.afirmar(v_n = 1, 'la OT subida en PDF sigue armando sus accesorios en la ficha de taller: ' || v_n);
+  begin
+    update public.ot_accesorios set orden_id = current_setting('prueba.ot')::uuid where orden_id = v_ot;
+    get diagnostics v_n = row_count;
+    raise exception 'FALLA: % accesorio(s) entraron a la OT emitida desde otra', v_n;
+  exception when check_violation then
+    perform test.afirmar(sqlerrm like 'Un accesorio no se pasa de una OT a otra%', 'meterlo a la emitida lo dice: ' || sqlerrm);
+  end;
   reset role;
-  raise notice '  ok · la OT subida en PDF se corrige subiendo el PDF, no aquí';
+  raise notice '  ok · la OT subida en PDF no se corrige aquí, y los accesorios no pasan de una OT a otra';
 end $$;
 
 rollback;

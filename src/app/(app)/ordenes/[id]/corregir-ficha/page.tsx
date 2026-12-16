@@ -43,11 +43,11 @@ export default async function PaginaCorregirFicha({ params }: PageProps<'/ordene
         : !ot
           ? {
               titulo: 'Esta OT no se emitió en el sistema',
-              descripcion: 'Su ficha es la del PDF que se subió: si hay que corregirla, sube el PDF corregido en la OT.',
+              descripcion: 'Su ficha es la del PDF con que se registró: aquí se corrigen solo las fichas emitidas en el sistema.',
             }
           : {
               titulo: `La ficha de la OT ${ot.numero} ya no se corrige`,
-              descripcion: `${mayuscula(avanzo ?? '')}. Si hay que cambiar lo que se fabrica, habla con Gerencia.`,
+              descripcion: `${mayuscula(avanzo ?? '')}. Lo que haya que cambiar se anota como observación en la OT.`,
             }
     return (
       <>

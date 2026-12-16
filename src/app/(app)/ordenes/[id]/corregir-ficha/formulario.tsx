@@ -125,7 +125,7 @@ export function FormularioCorregirFicha({ ot, plantillas }: { ot: OtParaCorregir
           Al guardar, el sistema arma el PDF de la versión {version} sin precios ni forma de pago, y avisa a Diseño, Producción y Gerencia.
         </p>
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
-          <EnlaceBoton href={`/ordenes/${ot.id}`} variante="contorno">
+          <EnlaceBoton href={`/ordenes/${ot.id}`} variante="contorno" tamano="lg">
             Cancelar
           </EnlaceBoton>
           <Boton type="submit" tamano="lg" cargando={enviando} disabled={Boolean(guardada) || editor.leyendo} className="w-full sm:w-auto" data-guardar-version>

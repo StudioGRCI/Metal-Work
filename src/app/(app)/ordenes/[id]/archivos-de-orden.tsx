@@ -64,6 +64,7 @@ export function ArchivosDeOrden({
   tienePdf,
   fichaEnOtra = null,
   soloElPdf = false,
+  versionesSinLeer = false,
   children,
 }: {
   ordenId: string
@@ -75,6 +76,8 @@ export function ArchivosDeOrden({
   fichaEnOtra?: { id: string; numero: string } | null
   /** El colaborador de Diseño ve solo el PDF de la orden: sin la línea de la ficha técnica. */
   soloElPdf?: boolean
+  /** No se pudo leer qué PDF es de cada versión de la ficha: ninguno se ofrece para quitar, y se dice. */
+  versionesSinLeer?: boolean
   children?: ReactNode
 }) {
   const router = useRouter()
@@ -317,6 +320,11 @@ export function ArchivosDeOrden({
               ? `el anterior (${anteriores[0].nombre_archivo}, del ${fechaHora(anteriores[0].creado_en)})`
               : 'los anteriores, los que no dicen «Vigente»,'}{' '}
             para que el taller no abra el viejo.
+          </p>
+        )}
+        {versionesSinLeer && anteriores.length > 0 && (
+          <p role="status" className="text-xs text-texto-suave" data-versiones-sin-leer>
+            No se pudo leer qué PDF es de cada versión de la ficha, y por eso ninguno se ofrece para quitar: vuelve a cargar la pantalla.
           </p>
         )}
         {anteriores.some((a) => a.version) && !anteriores.some((a) => a.quitable) && (

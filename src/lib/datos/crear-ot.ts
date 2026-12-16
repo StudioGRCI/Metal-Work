@@ -198,10 +198,7 @@ export async function porQueYaNoSeCorrige(ordenId: string): Promise<string | nul
   return typeof data === 'string' && data ? data : null
 }
 
-/**
- * El PDF de cada versión de la ficha de una OT emitida en el sistema, por el id
- * de su archivo: la 1 es la de la emisión. Vacío en la OT subida en PDF.
- */
+/** Si la OT se emitió en el sistema (parte 1): la que se subió en PDF no. */
 export async function otEmitidaEnSistema(ordenId: string): Promise<boolean> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('ot_emitidas_en_sistema').select('orden_id').eq('orden_id', ordenId).maybeSingle()
@@ -209,6 +206,10 @@ export async function otEmitidaEnSistema(ordenId: string): Promise<boolean> {
   return Boolean(data)
 }
 
+/**
+ * El PDF de cada versión de la ficha de una OT emitida en el sistema, por el id
+ * de su archivo: la 1 es la de la emisión. Vacío en la OT subida en PDF.
+ */
 export async function versionesDeLosPdf(ordenId: string): Promise<Map<string, number>> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('versiones_de_los_pdf_de_la_ot', { p_orden: ordenId })
