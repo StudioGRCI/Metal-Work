@@ -14574,27 +14574,27 @@ export type Database = {
         Row: {
           id: string
           trabajador_id: string
-          banco: string
+          banco: string | null
           tipo_cuenta: string
-          numero_cuenta: string
+          numero_cuenta: string | null
           cci: string | null
           actualizado_en: string
         }
         Insert: {
           id?: string
           trabajador_id: string
-          banco: string
+          banco?: string | null
           tipo_cuenta: string
-          numero_cuenta: string
+          numero_cuenta?: string | null
           cci?: string | null
           actualizado_en?: string
         }
         Update: {
           id?: string
           trabajador_id?: string
-          banco?: string
+          banco?: string | null
           tipo_cuenta?: string
-          numero_cuenta?: string
+          numero_cuenta?: string | null
           cci?: string | null
           actualizado_en?: string
         }

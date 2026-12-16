@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { Boton } from '@/components/ui/boton'
+import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
 import { ElegirArchivo } from '@/components/ui/elegir-archivo'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
@@ -45,7 +46,8 @@ export function RegistrarPago({
   planillaId: string
   pagoId: string
   hoy: string
-  porPagar: { id: string; nombre: string; total: number }[]
+  /** `efectivo`: se le paga en efectivo, con su constancia firmada (migración 20261217200000). */
+  porPagar: { id: string; nombre: string; total: number; efectivo: boolean }[]
   cuentas: CuentaParaPagar[]
 }) {
   const [abierta, setAbierta] = useState(false)
@@ -53,7 +55,12 @@ export function RegistrarPago({
   const [dia, setDia] = useState(hoy)
   // De qué cuenta salió, o por qué la caja no se movió: lo dice la página, porque este botón desaparece al pagar a todos.
   const avisar = useAvisoDeLaCaja()
-  const [marcadas, setMarcadas] = useState<string[]>(() => porPagar.map((p) => p.id))
+  // Quien cobra en efectivo no sale marcado en el lote: se le paga aparte, con su
+  // constancia firmada como comprobante. Si solo queda una persona, va marcada.
+  const [marcadas, setMarcadas] = useState<string[]>(() =>
+    porPagar.length === 1 ? [porPagar[0].id] : porPagar.filter((p) => !p.efectivo).map((p) => p.id),
+  )
+  const efectivoMarcado = porPagar.some((p) => p.efectivo && marcadas.includes(p.id))
   const total = porPagar.filter((p) => marcadas.includes(p.id)).reduce((n, p) => n + p.total, 0)
 
   async function pagar(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
@@ -110,12 +117,17 @@ export function RegistrarPago({
                     className="size-5 accent-[var(--acento)]"
                   />
                   <span className="text-sm text-texto">{p.nombre}</span>
+                  {p.efectivo && <Insignia tono="aviso">Efectivo</Insignia>}
                 </span>
-                <span className="tabular text-sm text-texto">{moneda(p.total)}</span>
+                <span className="tabular whitespace-nowrap text-sm text-texto">{moneda(p.total)}</span>
               </label>
             ))}
             <p className="pt-1 text-right text-sm font-medium text-texto">
               Total marcado: <span className="tabular">{moneda(total)}</span>
+            </p>
+            <p role="status" className={efectivoMarcado ? 'rounded-lg bg-aviso-suave px-3 py-2 text-xs text-texto' : 'sr-only'} data-aviso-efectivo>
+              {efectivoMarcado &&
+                'Marcaste a quien cobra en efectivo: págale aparte, desde la cuenta de efectivo de la caja, y sube como comprobante el papel que firmó con su nombre, DNI y teléfono escritos de su puño (una constancia por persona). Es el respaldo ante SUNAFIL.'}
             </p>
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-2">

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CajaDeLaLinea } from '@/components/finanzas/caja-del-pago'
+import { PagoEnEfectivo } from '@/components/finanzas/pago-en-efectivo'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -11,7 +12,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { planillaDiaria, type PagoPlanilla, type PersonaPlanilla } from '@/lib/datos/planilla-diaria'
 import { ESTADO_PLANILLA, estadoDePlanilla, personasTexto } from '@/lib/dominio/planilla-diaria'
-import { TIPO_CUENTA, horasCortas } from '@/lib/dominio/rrhh'
+import { TIPO_CUENTA, cobraEnEfectivo, horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
@@ -68,7 +69,7 @@ export default async function PaginaPlanilla({ params }: PageProps<'/planilla-di
                 planillaId={p.id}
                 pagoId={crypto.randomUUID()}
                 hoy={hoy}
-                porPagar={porPagar.map((g) => ({ id: g.id, nombre: g.nombre, total: g.total }))}
+                porPagar={porPagar.map((g) => ({ id: g.id, nombre: g.nombre, total: g.total, efectivo: cobraEnEfectivo(g.cuenta?.tipo_cuenta) }))}
                 cuentas={cuentasCaja}
               />
             )}
@@ -191,8 +192,8 @@ function Persona({
 }) {
   return (
     <li className="space-y-3 px-4 py-3" data-persona={g.nombre}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <p className="font-medium text-texto">{g.nombre}</p>
           <p className="text-xs text-texto-suave">{g.cargo ?? 'Sin cargo'}</p>
           <p className="mt-1 text-xs text-texto">
@@ -236,6 +237,9 @@ function Persona({
             <p className="mt-1 text-xs text-texto-suave" data-cuenta>
               {cuentaSinLeer ? (
                 'No se pudo leer su cuenta: vuelve a cargar la pantalla'
+              ) : cobraEnEfectivo(g.cuenta?.tipo_cuenta) ? (
+                // El recordatorio, a quien paga y mientras falte pagarle; a los demás, solo cómo cobra.
+                paga && !pago ? <PagoEnEfectivo /> : 'Cobra en efectivo'
               ) : g.cuenta?.numero_cuenta ? (
                 <>
                   {g.cuenta.banco} · {TIPO_CUENTA[g.cuenta.tipo_cuenta ?? '']?.etiqueta ?? g.cuenta.tipo_cuenta} ·{' '}
@@ -248,7 +252,7 @@ function Persona({
             </p>
           )}
         </div>
-        <p className="tabular text-right text-base font-semibold text-texto">{moneda(g.total)}</p>
+        <p className="tabular shrink-0 text-right text-base font-semibold text-texto">{moneda(g.total)}</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs">

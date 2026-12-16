@@ -12,8 +12,36 @@ export const TIPO_CUENTA: Record<string, Def> = {
   CORRIENTE: { etiqueta: 'Corriente', tono: 'neutro' },
   SUELDO: { etiqueta: 'Cuenta sueldo', tono: 'neutro' },
   CTS: { etiqueta: 'CTS', tono: 'neutro' },
+  // No es una cuenta: se le paga en efectivo (migración 20261217200000).
+  EFECTIVO: { etiqueta: 'Efectivo', tono: 'aviso' },
 }
+/** Los tipos de cuenta bancaria; el efectivo va aparte, sin banco ni número. */
 export const TIPOS_CUENTA = ['AHORROS', 'CORRIENTE', 'SUELDO', 'CTS'] as const
+export const EFECTIVO = 'EFECTIVO'
+
+/** A quien se le paga en efectivo: la base lo guarda como `tipo_cuenta = 'EFECTIVO'`. */
+export function cobraEnEfectivo(tipoCuenta: string | null | undefined): boolean {
+  return tipoCuenta === EFECTIVO
+}
+
+/**
+ * Lo que se le recuerda a quien registra o paga en efectivo. Sin el papel firmado
+ * no hay cómo probar el pago si la persona denuncia ante SUNAFIL (DKS, 2026-12-16).
+ */
+/**
+ * Lo que se recuerda a quien registra o paga a alguien en efectivo, igual en la
+ * ficha de RR. HH. y en Tesorería. Sin el papel firmado no hay cómo probar el pago
+ * si la persona denuncia ante SUNAFIL (DKS, 2026-12-16).
+ */
+export const AVISO_EFECTIVO =
+  'Ten cuidado: en cada pago en efectivo (sueldo o bono), hazle firmar un papel de que lo recibió, con su nombre, DNI y teléfono escritos de su puño. Es el respaldo ante SUNAFIL.'
+
+/** «BCP · Ahorros · 191-… · CCI …», o «Efectivo» si se le paga en efectivo. */
+export function textoDeLaCuenta(c: { banco: string | null; tipo_cuenta: string; numero_cuenta: string | null; cci: string | null }): string {
+  if (cobraEnEfectivo(c.tipo_cuenta)) return 'Efectivo (firma una constancia en cada pago)'
+  const tipo = TIPO_CUENTA[c.tipo_cuenta]?.etiqueta ?? c.tipo_cuenta
+  return `${c.banco ?? ''} · ${tipo} · ${c.numero_cuenta ?? ''}${c.cci ? ` · CCI ${c.cci}` : ''}`
+}
 
 /** Los bancos más comunes de la planilla, para no escribirlos de tres maneras. */
 export const BANCOS = ['BCP', 'BBVA', 'Interbank', 'Scotiabank', 'Banco de la Nación', 'Caja Piura', 'Caja Trujillo'] as const

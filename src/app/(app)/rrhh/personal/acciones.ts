@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
-import { TIPOS_CUENTA } from '@/lib/dominio/rrhh'
+import { EFECTIVO, TIPOS_CUENTA } from '@/lib/dominio/rrhh'
 import { editaComoRrhh, exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -34,10 +34,17 @@ export async function guardarTrabajador(_previo: unknown, formulario: FormData):
       hora_salida: z.string().regex(HORA, 'Elige la hora de salida.'),
       fecha_ingreso: z.string().regex(FECHA, 'Pon la fecha de ingreso: el primer día que trabajó.'),
       planilla: z.enum(['TALLER', 'ADMINISTRATIVA'], { message: 'Elige la planilla: de taller o administrativa.' }),
-      banco: z.string().min(2, 'Escribe el banco.').max(60, 'El banco pasa de 60 caracteres.'),
-      tipo_cuenta: z.enum(TIPOS_CUENTA, { message: 'Elige el tipo de cuenta.' }),
-      numero_cuenta: z.string().regex(/^[0-9-]{6,30}$/, 'El número de cuenta lleva solo dígitos y guiones (de 6 a 30).'),
-      cci: z.union([z.literal(''), z.string().regex(/^\d{20}$/, 'El CCI lleva 20 dígitos.')]),
+      // En efectivo no lleva banco ni cuenta; en cuenta, los de siempre.
+      pago: z.discriminatedUnion('forma', [
+        z.object({ forma: z.literal(EFECTIVO) }),
+        z.object({
+          forma: z.literal('CUENTA'),
+          banco: z.string().min(2, 'Escribe el banco.').max(60, 'El banco pasa de 60 caracteres.'),
+          tipo_cuenta: z.enum(TIPOS_CUENTA, { message: 'Elige el tipo de cuenta.' }),
+          numero_cuenta: z.string().regex(/^[0-9-]{6,30}$/, 'El número de cuenta lleva solo dígitos y guiones (de 6 a 30).'),
+          cci: z.union([z.literal(''), z.string().regex(/^\d{20}$/, 'El CCI lleva 20 dígitos.')]),
+        }),
+      ], { message: 'Elige cómo se le paga: depósito en cuenta o efectivo.' }),
       costo_mensual: z.union([
         z.literal(''),
         z.coerce.number('Escribe el costo mensual en soles.').positive('El costo mensual va en soles, mayor que cero.').max(100000, 'El costo mensual pasa de S/ 100 000.'),
@@ -61,10 +68,14 @@ export async function guardarTrabajador(_previo: unknown, formulario: FormData):
       hora_salida: dato(formulario, 'hora_salida'),
       fecha_ingreso: dato(formulario, 'fecha_ingreso'),
       planilla: dato(formulario, 'planilla'),
-      banco: dato(formulario, 'banco'),
-      tipo_cuenta: dato(formulario, 'tipo_cuenta'),
-      numero_cuenta: dato(formulario, 'numero_cuenta').replace(/\s/g, ''),
-      cci: dato(formulario, 'cci').replace(/\s/g, ''),
+      pago: {
+        // Una pestaña de antes de esta opción no la manda: era siempre con cuenta.
+        forma: dato(formulario, 'forma_pago') || 'CUENTA',
+        banco: dato(formulario, 'banco'),
+        tipo_cuenta: dato(formulario, 'tipo_cuenta'),
+        numero_cuenta: dato(formulario, 'numero_cuenta').replace(/\s/g, ''),
+        cci: dato(formulario, 'cci').replace(/\s/g, ''),
+      },
       costo_mensual: dato(formulario, 'costo_mensual').replace(/[\s,]/g, ''),
       remuneracion_mensual: dato(formulario, 'remuneracion_mensual').replace(/[\s,]/g, ''),
     })
@@ -82,10 +93,11 @@ export async function guardarTrabajador(_previo: unknown, formulario: FormData):
     p_area_id: d.area_id || null,
     p_hora_entrada: d.hora_entrada,
     p_hora_salida: d.hora_salida,
-    p_banco: d.banco,
-    p_tipo_cuenta: d.tipo_cuenta,
-    p_numero_cuenta: d.numero_cuenta,
-    p_cci: d.cci || null,
+    // En efectivo la base no guarda banco ni cuenta (migración 20261217200000).
+    p_banco: d.pago.forma === EFECTIVO ? null : d.pago.banco,
+    p_tipo_cuenta: d.pago.forma === EFECTIVO ? EFECTIVO : d.pago.tipo_cuenta,
+    p_numero_cuenta: d.pago.forma === EFECTIVO ? null : d.pago.numero_cuenta,
+    p_cci: d.pago.forma === EFECTIVO ? null : d.pago.cci || null,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.id) return { ok: false, error: 'La ficha no quedó guardada. Recarga la pantalla.' }

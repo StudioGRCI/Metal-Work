@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { BUCKET_RXH_PERSONAL } from '@/lib/dominio/rxh-personal'
+import { cobraEnEfectivo } from '@/lib/dominio/rrhh'
 import { createClient } from '@/lib/supabase/server'
 
 /*
@@ -174,10 +175,11 @@ export async function recibosRxh(
   })
 }
 
+/** Con `tipo_cuenta = 'EFECTIVO'` se le paga en efectivo: sin banco ni número. */
 export type CuentaParaElRxh = {
-  banco: string
+  banco: string | null
   tipo_cuenta: string
-  numero_cuenta: string
+  numero_cuenta: string | null
   cci: string | null
 }
 
@@ -195,7 +197,8 @@ export async function cuentasParaLosRxh(): Promise<Map<string, CuentaParaElRxh> 
   }
   const cuentas = new Map<string, CuentaParaElRxh>()
   for (const c of data ?? []) {
-    if (!c.rxh_id || !c.banco || !c.numero_cuenta) continue
+    const efectivo = cobraEnEfectivo(c.tipo_cuenta)
+    if (!c.rxh_id || (!efectivo && (!c.banco || !c.numero_cuenta))) continue
     cuentas.set(c.rxh_id, {
       banco: c.banco,
       tipo_cuenta: c.tipo_cuenta ?? '',
