@@ -8403,6 +8403,7 @@ export type Database = {
           corregida_en: string
           creado_en: string
           actualizado_en: string
+          huella: string | null
         }
         Insert: {
           id?: string
@@ -8416,6 +8417,7 @@ export type Database = {
           corregida_en?: string
           creado_en?: string
           actualizado_en?: string
+          huella?: string | null
         }
         Update: {
           id?: string
@@ -8429,6 +8431,7 @@ export type Database = {
           corregida_en?: string
           creado_en?: string
           actualizado_en?: string
+          huella?: string | null
         }
         Relationships: [
           {
@@ -19543,6 +19546,16 @@ export type Database = {
           informe: string | null
           detraccion: string | null
         }[]
+      }
+      correccion_de_la_ficha_guardada: {
+        Args: {
+          p_orden: string | null
+          p_version: number | null
+          p_motivo: string | null
+          p_ficha: Json | null
+          p_accesorios: Json | null
+        }
+        Returns: string
       }
       corregir_factura_compra: {
         Args: {

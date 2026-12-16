@@ -33,7 +33,7 @@ function huella(ponerEn: (datos: FormData) => void) {
  */
 export function FormularioCorregirFicha({ ot, plantillas }: { ot: OtParaCorregir; plantillas: PlantillaParaLaOt[] | null }) {
   const router = useRouter()
-  const editor = useFichaEditable({ fichaInicial: ot.ficha, plantillaInicial: ot.plantillaId, fichaQueFallo: null })
+  const editor = useFichaEditable({ fichaInicial: ot.ficha, plantillaInicial: ot.plantillaId, fichaQueFallo: null, tocadaAlAbrir: true })
   // Como estaba al abrir: el editor todavía no se tocó en la primera pintada.
   const [alAbrir] = useState(() => huella(editor.ponerEn))
   const [sinCambios, setSinCambios] = useState(false)
@@ -84,25 +84,10 @@ export function FormularioCorregirFicha({ ot, plantillas }: { ot: OtParaCorregir
             ayuda="El PDF de la versión nueva reemplaza al anterior como el que vale; los anteriores quedan en los archivos de la OT. El número de la OT no cambia."
           />
           <TarjetaCuerpo className="space-y-4">
-            <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
-              <div className="space-y-1">
-                <dt className="text-xs text-texto-suave">OT</dt>
-                <dd className="font-mono text-lg font-semibold text-texto tabular" data-numero-de-la-ot>
-                  {ot.numero}
-                </dd>
-              </div>
-              <div className="space-y-1">
-                <dt className="text-xs text-texto-suave">Emitida</dt>
-                <dd className="text-sm text-texto">{fecha(ot.emitidaEn)}</dd>
-                <dd className="text-xs text-texto-suave">{ot.emitidaPor}</dd>
-              </div>
-              <div className="space-y-1">
-                <dt className="text-xs text-texto-suave">Va a quedar</dt>
-                <dd className="text-sm text-texto" data-version-que-sigue={version}>
-                  {version === 2 ? 'Versión 2, la primera corrección' : `Versión ${version}, reemplaza a la ${version - 1}`}
-                </dd>
-              </div>
-            </dl>
+            <p className="text-sm text-texto-suave" data-version-que-sigue={version}>
+              Emitida el <span className="text-texto">{fecha(ot.emitidaEn)}</span> por {ot.emitidaPor}.{' '}
+              {version === 2 ? 'Esta es su primera corrección.' : `Reemplaza a la versión ${version - 1}.`}
+            </p>
             <Campo
               etiqueta="Motivo de la corrección"
               htmlFor="corregir-motivo"
@@ -124,7 +109,7 @@ export function FormularioCorregirFicha({ ot, plantillas }: { ot: OtParaCorregir
           </TarjetaCuerpo>
         </Tarjeta>
 
-        <TarjetasDeLaFicha editor={editor} plantillas={plantillas} tipoCarroceriaId={ot.tipoCarroceriaId} />
+        <TarjetasDeLaFicha editor={editor} plantillas={plantillas} tipoCarroceriaId={ot.tipoCarroceriaId} corrige />
       </fieldset>
 
       {aviso && (

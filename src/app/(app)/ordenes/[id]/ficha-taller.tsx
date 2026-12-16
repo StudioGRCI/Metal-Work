@@ -86,6 +86,7 @@ export function FichaTaller({
   puedeArmar,
   rolVerificacion,
   puedeCrearVerificacion,
+  accesoriosDeLaFicha = false,
 }: {
   ordenId: string
   ficha: FichaFisica
@@ -101,6 +102,12 @@ export function FichaTaller({
   puedeArmar: boolean
   rolVerificacion: 'PRD' | 'MTZ' | null
   puedeCrearVerificacion: boolean
+  /**
+   * La OT se emitió en el sistema: sus accesorios salen de su ficha y se
+   * cambian solo con «Corregir la ficha» (la base no acepta otra puerta,
+   * migración 20261218100000). El visto bueno sigue aquí.
+   */
+  accesoriosDeLaFicha?: boolean
 }) {
   const sinArmar = accesorios.length === 0 && verificaciones.length === 0
 
@@ -124,7 +131,8 @@ export function FichaTaller({
         ordenId={ordenId}
         accesorios={accesorios}
         puedeEditar={puedeEditar}
-        puedeArmar={puedeArmar}
+        puedeArmar={puedeArmar && !accesoriosDeLaFicha}
+        deLaFicha={accesoriosDeLaFicha}
       />
 
       <Repuestos ordenId={ordenId} repuestos={repuestos} puedeEditar={puedeArmar} />
@@ -624,6 +632,7 @@ function Accesorios({
   accesorios,
   puedeEditar,
   puedeArmar,
+  deLaFicha = false,
 }: {
   ordenId: string
   accesorios: AccesorioOT[]
@@ -631,6 +640,8 @@ function Accesorios({
   puedeEditar: boolean
   /** Agregar y quitar accesorios: solo el taller. */
   puedeArmar: boolean
+  /** Salen de la ficha de la OT emitida en el sistema: no se arman aquí. */
+  deLaFicha?: boolean
 }) {
   const [abierto, setAbierto] = useState(false)
   const { alEnviar, enviando, resultado } = useEnvio(agregarAccesorioOT)
@@ -660,7 +671,11 @@ function Accesorios({
       <TarjetaCabecera
         titulo="Accesorios"
         descripcion={accesorios.length ? `${puestos} de ${accesorios.length} con visto bueno.` : undefined}
-        ayuda="Salen de lo que se cotizó: lo prometido es lo que hay que montar."
+        ayuda={
+          deLaFicha
+            ? 'Salen de la ficha de la OT, que se emitió en el sistema: se agregan o quitan con «Corregir la ficha» en la OT, mientras el taller no empiece. Aquí se da el visto bueno.'
+            : 'Salen de lo que se cotizó: lo prometido es lo que hay que montar.'
+        }
         acciones={
           puedeArmar && (
             <Boton variante="secundario" tamano="sm" onClick={() => setAbierto((a) => !a)}>

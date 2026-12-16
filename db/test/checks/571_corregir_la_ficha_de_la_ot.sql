@@ -166,13 +166,33 @@ begin
   exception when unique_violation then
     perform test.afirmar(sqlerrm like '%la primera vez que la enviaste%', 'el mismo envío dice que ya quedó: ' || sqlerrm);
   end;
-  -- La versión 2 otra vez con otro PDF: alguien ya guardó la 2.
+  -- La misma versión con otro contenido (otra pestaña): no es «la primera vez».
+  perform test.afirmar(public.correccion_de_la_ficha_guardada(current_setting('prueba.ot')::uuid, 2::smallint,
+    'El cliente pidió la tolva de 4 mm', v_ficha, v_acc) = 'misma', 'la pantalla reconoce el mismo envío');
+  perform test.afirmar(public.correccion_de_la_ficha_guardada(current_setting('prueba.ot')::uuid, 2::smallint,
+    'Otra cosa', v_ficha, v_acc) = 'otra', 'y distingue otro contenido');
   begin
     perform public.corregir_ficha_de_la_ot(current_setting('prueba.ot')::uuid, 2::smallint, 'Otra cosa', v_ficha, v_acc,
       pg_temp.subir(current_setting('prueba.ot')), 'x.pdf', 2048);
     raise exception 'FALLA: entró otra versión 2';
   exception when serialization_failure then
-    perform test.afirmar(sqlerrm like '%pasó a la versión 2%', 'la versión vieja dice a cuál pasó: ' || sqlerrm);
+    perform test.afirmar(sqlerrm like '%ya la guardaste antes con otro contenido%', 'otro contenido no se da por guardado: ' || sqlerrm);
+  end;
+  -- Un PDF que no está en Storage no se anota.
+  begin
+    perform public.corregir_ficha_de_la_ot(current_setting('prueba.ot')::uuid, 3::smallint, 'Tolva de 5 mm', v_ficha, v_acc,
+      'ot/' || current_setting('prueba.ot') || '/no-existe.pdf', 'x.pdf', 2048);
+    raise exception 'FALLA: entró una versión con un PDF que no está en Storage';
+  exception when check_violation then null;
+  end;
+  -- Los accesorios de la OT emitida no cambian por la ficha de taller.
+  begin
+    insert into public.ot_accesorios (orden_id, orden, cantidad, unidad, descripcion)
+    values (current_setting('prueba.ot')::uuid, 9, 1, 'unid', 'Agregado por la ficha de taller');
+    raise exception 'FALLA: se agregó un accesorio fuera de la ficha';
+  exception when check_violation then
+    perform test.afirmar(sqlerrm like '%se cambian con «Corregir la ficha»%', 'agregar por fuera lo dice: ' || sqlerrm);
+  when insufficient_privilege then null;
   end;
   reset role;
 
@@ -180,6 +200,9 @@ begin
    where origen_id = current_setting('prueba.ot')::uuid and titulo = 'Ficha corregida: OT ' || current_setting('prueba.num')
      and usuario_id in (current_setting('prueba.gerente')::uuid, current_setting('prueba.diseno')::uuid);
   perform test.afirmar(v_avisos = 2, 'Gerencia y Diseño reciben el aviso de la ficha corregida: ' || v_avisos);
+  perform test.afirmar(exists (select 1 from public.ot_bitacora where orden_id = current_setting('prueba.ot')::uuid
+                                 and descripcion like 'Ficha corregida a la versión 2. Motivo: El cliente pidió la tolva de 4 mm%'),
+    'la corrección queda en la historia de la OT');
   perform test.afirmar(not exists (select 1 from public.notificaciones where origen_id = current_setting('prueba.ot')::uuid
                                      and titulo like 'Ficha corregida%' and usuario_id = current_setting('prueba.oficina')::uuid),
     'quien corrige no se avisa a sí misma');
@@ -244,6 +267,26 @@ begin
   end;
   reset role;
   raise notice '  ok · con el taller trabajando, la ficha ya no se corrige';
+end $$;
+
+-- 4b. El reporte diario del código también frena la corrección ----------------
+do $$
+declare v_codigo text; v_motivo text;
+begin
+  -- Se quita el visto bueno de antes para mirar solo el reporte.
+  set local session_replication_role = replica;
+  update public.ot_accesorios set verificado = false, verificado_en = null where orden_id = current_setting('prueba.ot')::uuid;
+  select u.codigo_interno into v_codigo from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
+   where o.id = current_setting('prueba.ot')::uuid;
+  insert into public.reportes_diarios (fecha, codigo_interno, asunto, descripcion, registrado_por)
+  values (current_date, v_codigo, 'Armado', 'Se empezó el armado', current_setting('prueba.oficina')::uuid);
+  set local session_replication_role = origin;
+  perform test.como_usuario(current_setting('prueba.oficina')::uuid);
+  set local role authenticated;
+  v_motivo := public.la_ot_avanzo(current_setting('prueba.ot')::uuid);
+  perform test.afirmar(v_motivo like 'el taller ya reportó avance del código%', 'con un reporte diario del código ya no: ' || coalesce(v_motivo, 'null'));
+  reset role;
+  raise notice '  ok · el reporte diario del código también frena la corrección';
 end $$;
 
 -- 5. La OT que se subió en PDF no pasa por aquí ---------------------------------

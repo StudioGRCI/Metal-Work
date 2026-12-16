@@ -27,7 +27,7 @@ export default async function PaginaCorregirFicha({ params }: PageProps<'/ordene
   const [ot, plantillas, avanzo] = await Promise.all([
     otParaCorregir(id).catch(() => 'no-se-pudo-leer' as const),
     plantillasParaLaOt().catch(() => null),
-    porQueYaNoSeCorrige(id).catch(() => 'no se pudo saber si el taller ya empezó: vuelve a cargar la pantalla'),
+    porQueYaNoSeCorrige(id).catch(() => 'no-se-supo' as const),
   ])
 
   const migas = [
@@ -38,8 +38,8 @@ export default async function PaginaCorregirFicha({ params }: PageProps<'/ordene
 
   if (ot === 'no-se-pudo-leer' || !ot || avanzo) {
     const motivo =
-      ot === 'no-se-pudo-leer'
-        ? { titulo: 'No se pudo leer la OT', descripcion: 'Revisa la conexión y vuelve a cargar la pantalla.' }
+      ot === 'no-se-pudo-leer' || (ot && avanzo === 'no-se-supo')
+        ? { titulo: 'No se pudo leer la OT', descripcion: 'No se supo si su ficha todavía se corrige. Revisa la conexión y vuelve a cargar la pantalla.' }
         : !ot
           ? {
               titulo: 'Esta OT no se emitió en el sistema',

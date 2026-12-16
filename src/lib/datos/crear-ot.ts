@@ -145,6 +145,8 @@ export async function fichaTecnicaDeLaOt(ordenId: string): Promise<{
   emitida: { en: string; plantilla: string | null } | null
   /** La última corrección (parte 2): `null` mientras sigue la versión 1. */
   version: VersionDeLaFicha | null
+  /** Todas las correcciones, de la más nueva a la más vieja. */
+  versiones: VersionDeLaFicha[]
 }> {
   const supabase = await createClient()
   const [lineas, emitida, version] = await Promise.all([
@@ -159,18 +161,26 @@ export async function fichaTecnicaDeLaOt(ordenId: string): Promise<{
       .from('ot_ficha_correcciones')
       .select('version, motivo, corregida_en, corregidor:usuarios!ot_ficha_correcciones_corregida_por_fkey(puesto)')
       .eq('orden_id', ordenId)
-      .order('version', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .order('version', { ascending: false }),
   ])
   if (lineas.error) throw new Error(`No se pudo leer la ficha técnica de la OT: ${lineas.error.message}`)
   if (emitida.error) throw new Error(`No se pudo saber si la OT se emitió en el sistema: ${emitida.error.message}`)
-  if (version.error) throw new Error(`No se pudo leer la versión de la ficha: ${version.error.message}`)
-  const v = version.data as { version: number; motivo: string; corregida_en: string; corregidor: { puesto: string | null } | null } | null
+  // Sin la tabla de las correcciones (la aplicación llegó antes que su
+  // migración), la ficha se sigue viendo, en su versión 1.
+  const sinTabla = version.error && (version.error.code === '42P01' || version.error.code === 'PGRST205')
+  if (version.error && !sinTabla) throw new Error(`No se pudo leer la versión de la ficha: ${version.error.message}`)
+  const filas = (sinTabla ? [] : (version.data ?? [])) as unknown as {
+    version: number
+    motivo: string
+    corregida_en: string
+    corregidor: { puesto: string | null } | null
+  }[]
+  const versiones = filas.map((f) => ({ numero: f.version, motivo: f.motivo, en: f.corregida_en, puesto: f.corregidor?.puesto ?? null }))
   return {
     lineas: (lineas.data ?? []).map((l) => ({ seccion: l.seccion, etiqueta: l.etiqueta, detalle: l.detalle })),
     emitida: emitida.data ? { en: emitida.data.emitida_en, plantilla: emitida.data.plantilla_ficha_id } : null,
-    version: v ? { numero: v.version, motivo: v.motivo, en: v.corregida_en, puesto: v.corregidor?.puesto ?? null } : null,
+    version: versiones[0] ?? null,
+    versiones,
   }
 }
 
@@ -192,6 +202,13 @@ export async function porQueYaNoSeCorrige(ordenId: string): Promise<string | nul
  * El PDF de cada versión de la ficha de una OT emitida en el sistema, por el id
  * de su archivo: la 1 es la de la emisión. Vacío en la OT subida en PDF.
  */
+export async function otEmitidaEnSistema(ordenId: string): Promise<boolean> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('ot_emitidas_en_sistema').select('orden_id').eq('orden_id', ordenId).maybeSingle()
+  if (error) throw new Error(`No se pudo saber si la OT se emitió en el sistema: ${error.message}`)
+  return Boolean(data)
+}
+
 export async function versionesDeLosPdf(ordenId: string): Promise<Map<string, number>> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('versiones_de_los_pdf_de_la_ot', { p_orden: ordenId })

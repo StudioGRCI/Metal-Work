@@ -52,19 +52,24 @@ export async function corregirFichaDeLaOt(_previo: unknown, datos: FormData): Pr
   const v = analisis.data
   const supabase = await createClient()
 
-  // La misma corrección otra vez (la respuesta se perdió y se volvió a pulsar):
-  // si esa versión ya está y la guardó quien corrige, ya quedó.
-  const yaEsta = async () => {
-    const { data, error } = await supabase
-      .from('ot_ficha_correcciones')
-      .select('version')
-      .eq('orden_id', v.orden_id)
-      .eq('version', v.version)
-      .eq('corregida_por', perfil.id)
-      .maybeSingle()
+  // ¿Esa versión ya está? 'misma': la guardó quien corrige con lo mismo (la
+  // respuesta se perdió y volvió a pulsar); 'otra': con otro contenido (otra
+  // pestaña) o la guardó otra persona; null: no está.
+  const yaEsta = async (): Promise<'misma' | 'otra' | null> => {
+    const { data, error } = await supabase.rpc('correccion_de_la_ficha_guardada', {
+      p_orden: v.orden_id,
+      p_version: v.version,
+      p_motivo: v.motivo,
+      p_ficha: v.ficha,
+      p_accesorios: v.accesorios,
+    })
     if (error) throw error
-    return Boolean(data)
+    return data === 'misma' || data === 'otra' ? data : null
   }
+  const otraVersion = (numero: string): ResultadoAccion<Corregida> => ({
+    ok: false,
+    error: `La versión ${v.version} de la OT ${numero} ya está guardada con otro contenido (otra pestaña u otra persona): vuelve a abrir la corrección para ver lo último.`,
+  })
   const yaQuedo = (numero: string): ResultadoAccion<Corregida> => ({
     ok: true,
     mensaje: `La versión ${v.version} de la OT ${numero} ya había quedado guardada la primera vez que la enviaste: si cambiaste algo después, no se guardó.`,
@@ -82,11 +87,9 @@ export async function corregirFichaDeLaOt(_previo: unknown, datos: FormData): Pr
 
   let ot: Awaited<ReturnType<typeof otParaCorregir>>
   try {
-    if (await yaEsta()) {
-      const { data } = await supabase.from('ordenes_trabajo').select('numero').eq('id', v.orden_id).maybeSingle()
-      return yaQuedo(data?.numero ?? '')
-    }
-    ot = await otParaCorregir(v.orden_id)
+    const [estaba, leida] = await Promise.all([yaEsta(), otParaCorregir(v.orden_id)])
+    if (estaba && leida) return estaba === 'misma' ? yaQuedo(leida.numero) : otraVersion(leida.numero)
+    ot = leida
   } catch {
     return { ok: false, error: 'No se pudo leer la OT para corregirla: revisa la conexión y vuelve a intentar.' }
   }
@@ -162,8 +165,8 @@ export async function corregirFichaDeLaOt(_previo: unknown, datos: FormData): Pr
   // aparece no se quita el PDF (si entró, lo nombra y es el que vale).
   const enDuda = !error.code || error.code.startsWith('08') || error.code === 'PGRST001'
   if (enDuda) {
-    const quedo = await yaEsta().catch(() => false)
-    if (quedo) return corregida(ot.numero)
+    const quedo = await yaEsta().catch(() => null)
+    if (quedo === 'misma') return corregida(ot.numero)
     return {
       ok: false,
       error: 'No se sabe si la corrección se guardó: no llegó la respuesta de la base. Vuelve a abrir la OT y mira su versión antes de corregirla otra vez.',
@@ -172,8 +175,9 @@ export async function corregirFichaDeLaOt(_previo: unknown, datos: FormData): Pr
 
   // La base no la guardó: el PDF que viajó no lo nombra nadie y se quita.
   await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
-  if (error.code === '23505' && (await yaEsta().catch(() => false))) return yaQuedo(ot.numero)
-  // Los textos de la base ya hablan con la persona («ya no se corrige: …»).
-  const propio = ['23514', '40001', 'P0002', '42501', '23505'].includes(error.code)
+  if (error.code === '23505' && (await yaEsta().catch(() => null)) === 'misma') return yaQuedo(ot.numero)
+  // Los textos de la función ya hablan con la persona («ya no se corrige: …»);
+  // los del motor («violates check constraint…») pasan por `mensajeDeError`.
+  const propio = ['23514', '40001', 'P0002', '42501', '23505'].includes(error.code) && !/violates|duplicate key|constraint/i.test(error.message)
   return { ok: false, error: propio ? error.message : mensajeDeError(error) }
 }

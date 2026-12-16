@@ -13,7 +13,9 @@
 --   · Se corrige solo la OT emitida en el sistema (la subida en papel se
 --     corrige como siempre, subiendo el PDF corregido) y solo mientras el
 --     taller no empezó: la OT sigue aprobada o programada, nadie reportó
---     avance, ni dio visto bueno a un accesorio ni a un paso de verificación.
+--     avance (ni en la OT ni en el reporte diario de su código interno, que es
+--     como reporta el taller la OT de una cotización), ni hay etapas del código
+--     empezadas, ni visto bueno a un accesorio ni a un paso de verificación.
 --     `la_ot_avanzo` dice por qué ya no, con palabras de la planta.
 --   · La OT conserva su número y su código. Cambian la ficha y los accesorios,
 --     y el PDF que arma el sistema con la versión: «Versión 2 · corregida el…».
@@ -22,11 +24,16 @@
 --   · Cada corrección queda en `ot_ficha_correcciones` con su motivo, quién y
 --     cuándo, y la ficha y los accesorios como estaban antes: la versión 1 se
 --     puede leer siempre.
---   · Diseño, el taller y Gerencia reciben el aviso de la versión nueva.
+--   · Diseño, el taller y Gerencia reciben el aviso de la versión nueva, y la
+--     corrección queda en la bitácora de la OT (pestaña «Historial»).
+--   · Los accesorios de la OT emitida en el sistema salen de su ficha: ya no se
+--     agregan ni se quitan por la ficha de taller (el visto bueno sí), solo con
+--     la corrección. Si no, el PDF vigente dejaba de decir lo que hay que montar.
+--   · El PDF de cada versión ya no se puede quitar (sección 5).
 --
--- No cambia ni borra datos de antes: suma una tabla y tres funciones. Las
--- líneas de la ficha y los accesorios que se reemplazan quedan en la
--- corrección y en la auditoría.
+-- No cambia ni borra datos de antes: suma una tabla, sus funciones y dos
+-- disparadores sobre `ot_adjuntos` y `ot_accesorios`. Las líneas de la ficha y
+-- los accesorios que se reemplazan quedan en la corrección y en la auditoría.
 -- =============================================================================
 
 do $$
@@ -54,6 +61,9 @@ create table if not exists public.ot_ficha_correcciones (
   actualizado_en        timestamptz not null default now(),
   unique (orden_id, version)
 );
+-- Lo que trajo el envío (motivo, ficha y accesorios): el mismo envío repetido
+-- se reconoce por esto, no solo por la versión y la persona.
+alter table public.ot_ficha_correcciones add column if not exists huella text;
 
 alter table public.ot_ficha_correcciones enable row level security;
 do $$
@@ -84,11 +94,16 @@ set search_path to 'public'
 as $$
 declare
   v_estado text;
+  v_codigo text;
+  v_emitida timestamptz;
 begin
   if public.usuario_actual() is null or not public.puede_ver_orden(p_orden) then
     raise exception 'No tienes acceso a esa OT.' using errcode = 'insufficient_privilege';
   end if;
-  select o.estado::text into v_estado from public.ordenes_trabajo o where o.id = p_orden;
+  select o.estado::text, public.normalizar_codigo_interno(u.codigo_interno)
+    into v_estado, v_codigo
+    from public.ordenes_trabajo o left join public.unidades u on u.id = o.unidad_id
+   where o.id = p_orden;
   if v_estado is null then
     return 'la OT ya no está';
   end if;
@@ -107,6 +122,23 @@ begin
      or exists (select 1 from public.ot_etapa_reportes where orden_id = p_orden)
      or exists (select 1 from public.ot_actividad_avances where orden_id = p_orden and avance_pct > 0) then
     return 'el taller ya reportó avance';
+  end if;
+  -- La OT de una cotización se reporta por su código interno: el reporte
+  -- diario y las etapas del código. Cuenta lo de después de emitirla, porque
+  -- el código puede venir de una unidad con trabajos anteriores.
+  select e.emitida_en into v_emitida from public.ot_emitidas_en_sistema e where e.orden_id = p_orden;
+  if v_codigo is not null and v_emitida is not null then
+    if exists (select 1 from public.reportes_diarios r
+                where r.anulado_en is null and r.creado_en >= v_emitida
+                  and public.normalizar_codigo_interno(r.codigo_interno) = v_codigo) then
+      return 'el taller ya reportó avance del código ' || v_codigo;
+    end if;
+    if exists (select 1 from public.codigo_etapas ce
+                where ce.quitada_en is null and ce.creado_en >= v_emitida
+                  and (ce.inicio_real is not null or ce.fin_real is not null)
+                  and public.normalizar_codigo_interno(ce.codigo_interno) = v_codigo) then
+      return 'ya empezó una etapa del código ' || v_codigo;
+    end if;
   end if;
   if exists (select 1 from public.ot_accesorios where orden_id = p_orden and verificado) then
     return 'el taller ya dio visto bueno a un accesorio';
@@ -212,6 +244,7 @@ declare
   v_acc_antes   jsonb;
   v_codigo   text;
   v_aviso    text;
+  v_huella   text := md5(btrim(coalesce(p_motivo, '')) || '|' || coalesce(p_ficha, '[]'::jsonb)::text || '|' || coalesce(p_accesorios, '[]'::jsonb)::text);
 begin
   if public.usuario_actual() is null or not (public.es_admin() or public.tiene_permiso('ordenes.crear')) then
     raise exception 'No tienes permiso para corregir la ficha de la OT.' using errcode = 'insufficient_privilege';
@@ -227,16 +260,26 @@ begin
     raise exception 'La OT % no se emitió en el sistema: su PDF se corrige subiendo el corregido en la OT.', v_ot.numero
       using errcode = 'check_violation';
   end if;
+  -- El visto bueno de un accesorio o de un paso que llega mientras tanto
+  -- espera a la corrección: sin esto, la corrección borraba el accesorio que
+  -- el taller acababa de dar por montado.
+  perform 1 from public.ot_accesorios where orden_id = p_orden for update;
+  perform 1 from public.ot_verificaciones where orden_id = p_orden for update;
 
-  -- La misma corrección otra vez (la respuesta se perdió y se volvió a pulsar).
-  select c.version, c.corregida_por, a.ruta_storage into v_hecha
+  -- La misma corrección otra vez (la respuesta se perdió y se volvió a pulsar):
+  -- la misma persona con lo mismo. Con otro contenido no es la primera vez
+  -- (otra pestaña, o cambió algo antes de reenviar), y se dice.
+  select c.version, c.corregida_por, c.huella into v_hecha
     from public.ot_ficha_correcciones c
-    left join public.ot_adjuntos a on a.id = c.adjunto_id
    where c.orden_id = p_orden and c.version = p_version;
   if v_hecha.version is not null then
-    if v_hecha.corregida_por = public.usuario_actual() and v_hecha.ruta_storage = p_ruta_pdf then
+    if v_hecha.corregida_por = public.usuario_actual() and v_hecha.huella = v_huella then
       raise exception 'La versión % de la OT % ya quedó guardada la primera vez que la enviaste.', p_version, v_ot.numero
         using errcode = 'unique_violation';
+    end if;
+    if v_hecha.corregida_por = public.usuario_actual() then
+      raise exception 'La versión % de la OT % ya la guardaste antes con otro contenido: vuelve a abrir la corrección para ver lo último.',
+        p_version, v_ot.numero using errcode = 'serialization_failure';
     end if;
     raise exception 'Mientras corregías, la ficha de la OT % pasó a la versión %: vuelve a abrir la corrección para ver lo último.',
       v_ot.numero, v_hecha.version using errcode = 'serialization_failure';
@@ -260,7 +303,9 @@ begin
     raise exception 'El motivo pasa de 500 caracteres: acórtalo.' using errcode = 'check_violation';
   end if;
   perform public.revisar_ficha_de_la_ot(p_ficha, p_accesorios);
-  if p_ruta_pdf is null or p_ruta_pdf not like 'ot/' || p_orden || '/%' then
+  if p_ruta_pdf is null or p_ruta_pdf not like 'ot/' || p_orden || '/%'
+     or not exists (select 1 from storage.objects s
+                     where s.bucket_id = 'adjuntos-ot' and s.name = p_ruta_pdf and s.owner_id = (auth.uid())::text) then
     raise exception 'El PDF de la versión nueva no llegó en su sitio: vuelve a intentar.' using errcode = 'check_violation';
   end if;
 
@@ -279,6 +324,8 @@ begin
   returning id into v_adjunto;
 
   -- La ficha y los accesorios nuevos reemplazan a los de antes (que quedan en la corrección).
+  -- Los accesorios de la OT emitida solo cambian por aquí (`fn_los_accesorios_salen_de_la_ficha`).
+  perform set_config('mw.ficha_de_la_ot', p_orden::text, true);
   delete from public.ot_ficha_tecnica where orden_id = p_orden;
   delete from public.ot_accesorios where orden_id = p_orden;
   for v_e in select value from jsonb_array_elements(p_ficha) loop
@@ -300,19 +347,27 @@ begin
             coalesce((v_e->>'incluye')::boolean, true));
   end loop;
 
-  insert into public.ot_ficha_correcciones (orden_id, version, motivo, ficha_anterior, accesorios_anteriores, adjunto_id, corregida_por)
-  values (p_orden, p_version, btrim(p_motivo), v_ficha_antes, v_acc_antes, v_adjunto, public.usuario_actual());
+  perform set_config('mw.ficha_de_la_ot', '', true);
+
+  insert into public.ot_ficha_correcciones (orden_id, version, motivo, ficha_anterior, accesorios_anteriores, adjunto_id, corregida_por, huella)
+  values (p_orden, p_version, btrim(p_motivo), v_ficha_antes, v_acc_antes, v_adjunto, public.usuario_actual(), v_huella);
+
+  -- En la historia de la OT (pestaña «Historial»), con su motivo: la tarjeta
+  -- de la ficha lista además todas las versiones.
+  perform public.ot_registrar_evento_interna(p_orden, 'DOCUMENTO',
+    format('Ficha corregida a la versión %s. Motivo: %s', p_version, public.con_punto_final(btrim(p_motivo))),
+    jsonb_build_object('version', p_version, 'adjunto_id', v_adjunto), null, public.usuario_actual());
 
   -- Quien trabaja con la ficha se entera: Diseño, el taller y Gerencia.
   select u.codigo_interno into v_codigo from public.unidades u where u.id = v_ot.unidad_id;
   v_aviso := format('Administración corrigió la ficha de la OT %s%s: versión %s. Motivo: %s',
                     v_ot.numero, coalesce(' (' || v_codigo || ')', ''), p_version, public.con_punto_final(btrim(p_motivo)));
   perform public.notificar_a_permiso('diseno.codigos', 'Ficha corregida: OT ' || v_ot.numero, v_aviso,
-    '/ordenes/' || p_orden, 'ordenes_trabajo', p_orden, public.usuario_actual());
+    '/ordenes/' || p_orden || '?corregida=' || p_version || '#ficha-tecnica', 'ordenes_trabajo', p_orden, public.usuario_actual());
   perform public.notificar_a_permiso('produccion.actividades', 'Ficha corregida: OT ' || v_ot.numero, v_aviso,
-    '/ordenes/' || p_orden, 'ordenes_trabajo', p_orden, public.usuario_actual());
+    '/ordenes/' || p_orden || '?corregida=' || p_version || '#ficha-tecnica', 'ordenes_trabajo', p_orden, public.usuario_actual());
   perform public.notificar_a_permiso('ordenes.aprobar', 'Ficha corregida: OT ' || v_ot.numero, v_aviso,
-    '/ordenes/' || p_orden, 'ordenes_trabajo', p_orden, public.usuario_actual());
+    '/ordenes/' || p_orden || '?corregida=' || p_version || '#ficha-tecnica', 'ordenes_trabajo', p_orden, public.usuario_actual());
 
   return p_version;
 end;
@@ -384,3 +439,65 @@ revoke all on function public.fn_el_pdf_de_una_version_se_queda() from public, a
 -- `create or replace`, no `drop … create`: un DROP cuelga el conector de Supabase.
 create or replace trigger trg_el_pdf_de_una_version_se_queda before delete on public.ot_adjuntos
   for each row execute function public.fn_el_pdf_de_una_version_se_queda();
+
+-- 6. Los accesorios de la OT emitida salen de su ficha --------------------------
+-- La ficha de taller (Códigos internos › Ficha) dejaba agregar y quitar
+-- accesorios: el PDF vigente ya no decía lo que hay que montar, y la
+-- corrección siguiente borraba lo agregado sin decirlo. En la OT emitida en el
+-- sistema se cambian solo con «Corregir la ficha»; el visto bueno del taller
+-- sigue por la ficha de taller. En la emisión, los accesorios entran antes que
+-- `ot_emitidas_en_sistema` (migración 20261217100000), así que no los frena.
+create or replace function public.fn_los_accesorios_salen_de_la_ficha()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_orden uuid := coalesce(new.orden_id, old.orden_id);
+  v_numero text;
+begin
+  if tg_op = 'UPDATE'
+     and new.orden_id = old.orden_id and new.descripcion is not distinct from old.descripcion
+     and new.cantidad is not distinct from old.cantidad and new.unidad is not distinct from old.unidad
+     and new.incluye_el_accesorio is not distinct from old.incluye_el_accesorio then
+    return new;
+  end if;
+  if not exists (select 1 from public.ot_emitidas_en_sistema e where e.orden_id = v_orden)
+     or current_setting('mw.ficha_de_la_ot', true) = v_orden::text then
+    return coalesce(new, old);
+  end if;
+  select o.numero into v_numero from public.ordenes_trabajo o where o.id = v_orden;
+  raise exception 'Los accesorios de la OT % salen de su ficha: se cambian con «Corregir la ficha» en la OT, mientras el taller no empiece.', v_numero
+    using errcode = 'check_violation';
+end;
+$$;
+revoke all on function public.fn_los_accesorios_salen_de_la_ficha() from public, anon, authenticated;
+
+create or replace trigger trg_los_accesorios_salen_de_la_ficha before insert or update or delete on public.ot_accesorios
+  for each row execute function public.fn_los_accesorios_salen_de_la_ficha();
+
+-- 7. ¿Esta corrección ya entró? -------------------------------------------------
+-- Para la pantalla, antes de armar el PDF y cuando la respuesta se perdió:
+-- 'misma' si quien pregunta ya guardó esa versión con lo mismo, 'otra' si la
+-- guardó con otro contenido o la guardó otra persona, null si no está.
+create or replace function public.correccion_de_la_ficha_guardada(
+  p_orden uuid, p_version smallint, p_motivo text, p_ficha jsonb, p_accesorios jsonb
+)
+returns text
+language sql
+stable
+security invoker
+set search_path to 'public'
+as $$
+  select case
+           when c.corregida_por = public.usuario_actual()
+                and c.huella = md5(btrim(coalesce(p_motivo, '')) || '|' || coalesce(p_ficha, '[]'::jsonb)::text || '|' || coalesce(p_accesorios, '[]'::jsonb)::text)
+             then 'misma'
+           else 'otra'
+         end
+    from public.ot_ficha_correcciones c
+   where c.orden_id = p_orden and c.version = p_version
+$$;
+revoke all on function public.correccion_de_la_ficha_guardada(uuid, smallint, text, jsonb, jsonb) from public, anon;
+grant execute on function public.correccion_de_la_ficha_guardada(uuid, smallint, text, jsonb, jsonb) to authenticated;

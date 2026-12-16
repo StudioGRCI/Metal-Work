@@ -65,17 +65,24 @@ export function useFichaEditable({
   fichaInicial,
   plantillaInicial,
   fichaQueFallo = null,
+  tocadaAlAbrir = false,
 }: {
   fichaInicial: FichaDePlantilla | null
   plantillaInicial: string | null
   /** La plantilla propuesta que no se pudo leer al abrir. */
   fichaQueFallo?: string | null
+  /**
+   * La ficha que se abre ya es trabajo de alguien (la de una OT emitida, al
+   * corregirla): cambiar de plantilla pregunta desde el primer momento. Al
+   * crear, la ficha recién salida de la plantilla se reemplaza sin preguntar.
+   */
+  tocadaAlAbrir?: boolean
 }) {
   const [plantillaId, setPlantillaId] = useState(plantillaInicial ?? '')
   const [lineas, setLineas] = useState<Linea[]>(() => lineasDe(fichaInicial, 'l'))
   const [accesorios, setAccesorios] = useState<Accesorio[]>(() => conClave(fichaInicial?.accesorios ?? [], 'a'))
   // Lo escrito a mano en la ficha: cambiar de plantilla lo reemplazaría, y se pregunta antes.
-  const [tocada, setTocada] = useState(false)
+  const [tocada, setTocada] = useState(tocadaAlAbrir)
   const [porCambiar, setPorCambiar] = useState<string | null>(null)
   const [leyendo, leer] = useTransition()
   const [avisoPlantilla, setAvisoPlantilla] = useState<{ texto: string; falla: boolean } | null>(() =>
@@ -247,10 +254,13 @@ export function TarjetasDeLaFicha({
   editor,
   plantillas,
   tipoCarroceriaId,
+  corrige = false,
 }: {
   editor: FichaEditable
   plantillas: PlantillaParaLaOt[] | null
   tipoCarroceriaId: string | null
+  /** Se corrige la ficha de una OT ya emitida: los textos hablan de ella, no de la plantilla. */
+  corrige?: boolean
 }) {
   const {
     plantillaId, lineas, accesorios, secciones, porCambiar, setPorCambiar, leyendo, avisoPlantilla, intentado, quitado,
@@ -267,7 +277,11 @@ export function TarjetasDeLaFicha({
       <TarjetaCabecera
         titulo="Ficha técnica"
         descripcion={`${lineas.length} ${lineas.length === 1 ? 'línea' : 'líneas'} en ${secciones.length} ${secciones.length === 1 ? 'sección' : 'secciones'}`}
-        ayuda="Parte de la plantilla de la carrocería y la ajustas a lo que pidió el cliente: cada cambio queda solo en esta OT, la plantilla no se toca. Es lo que el taller fabrica, sin precios."
+        ayuda={
+          corrige
+            ? 'Es la ficha de la OT como está hoy: cambia solo lo que haga falta. Es lo que el taller fabrica, sin precios.'
+            : 'Parte de la plantilla de la carrocería y la ajustas a lo que pidió el cliente: cada cambio queda solo en esta OT, la plantilla no se toca. Es lo que el taller fabrica, sin precios.'
+        }
         acciones={
           secciones.length > 1 ? (
             <Boton
@@ -297,9 +311,15 @@ export function TarjetasDeLaFicha({
           </p>
         ) : (
           <Campo
-            etiqueta="Plantilla"
+            etiqueta={corrige ? 'Rehacer desde una plantilla' : 'Plantilla'}
             htmlFor="crear-plantilla"
-            ayuda={deEstaCarroceria.length === 0 ? 'Esta carrocería todavía no tiene plantilla: elige la de otra parecida o escríbela desde cero' : undefined}
+            ayuda={
+              corrige
+                ? 'Solo si hay que rehacerla entera: reemplaza la ficha y los accesorios de la OT por los de la plantilla, y pregunta antes'
+                : deEstaCarroceria.length === 0
+                  ? 'Esta carrocería todavía no tiene plantilla: elige la de otra parecida o escríbela desde cero'
+                  : undefined
+            }
             ayudaEnIcono={false}
           >
             <Seleccion id="crear-plantilla" value={porCambiar ?? plantillaId} onChange={(e) => elegirPlantilla(e.target.value)} disabled={leyendo}>

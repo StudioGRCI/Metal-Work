@@ -17,6 +17,10 @@
  *      Los archivos de la OT nombran el PDF de cada versión y no los ofrecen
  *      para quitar.
  *
+ *   5. Cambiar de plantilla pregunta antes; la tarjeta lista la historia de
+ *      versiones y la corrección queda en el Historial; los accesorios de la OT
+ *      emitida no se agregan ni se quitan por la ficha de taller.
+ *
  * Deja la versión 2 guardada (la historia de una OT no se borra): para
  * repetirla, rehacer el banco con preparar.sh, o pasar OT=<número> de otra.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE,
@@ -130,7 +134,7 @@ try {
     const { pagina, contexto, errores } = await entrar(ADMINISTRACION, CELULAR)
     await pagina.goto(`${BASE}/ordenes/${ot.id}?vista=resumen`, { waitUntil: 'networkidle' })
     const tarjeta = pagina.locator('#ficha-tecnica')
-    await tarjeta.locator('summary').click()
+    await tarjeta.locator('> summary').click()
     comprobar((await tarjeta.locator('[data-version-de-la-ficha="1"]').count()) === 1, '[390] la OT dice «Versión 1, la que se emitió.»')
     const boton = tarjeta.locator('a[data-corregir-ficha]')
     comprobar((await boton.count()) === 1, '[390] y ofrece «Corregir la ficha»')
@@ -164,6 +168,15 @@ try {
   comprobar((await pagina.getByRole('alert').filter({ hasText: 'No cambiaste nada' }).count()) === 1, 'sin cambios no sale y lo dice')
   comprobar((await correcciones()).length === 0, 'y no entró ninguna corrección')
 
+  // Rehacer desde otra plantilla pregunta antes: la ficha que se abre ya es la de la OT.
+  const otra = await pagina.locator('#crear-plantilla option').evaluateAll((os, actual) => os.map((o) => o.value).find((v) => v && v !== actual) ?? null, await pagina.locator('#crear-plantilla').inputValue())
+  if (otra) {
+    await pagina.locator('#crear-plantilla').selectOption(otra)
+    comprobar((await pagina.locator('[data-cambiar-plantilla]').count()) === 1, 'cambiar de plantilla pregunta antes de reemplazar la ficha de la OT')
+    await pagina.getByRole('button', { name: 'Dejar lo que tengo' }).click()
+    comprobar((await pagina.locator('[data-linea-de-ficha]').count()) === lineas, 'y «Dejar lo que tengo» no toca la ficha')
+  }
+
   // Cambia la primera línea y guarda con tres toques en el mismo instante.
   const primera = pagina.locator('details[data-seccion-de-ficha]').first()
   await primera.locator('summary').click()
@@ -185,6 +198,14 @@ try {
   comprobar((await tarjeta.locator('[data-version-de-la-ficha="2"]').count()) === 1, 'y dice «Versión 2» con su motivo')
   comprobar((await tarjeta.innerText()).includes('CORREGIDA EN EL BANCO'), 'con la línea corregida')
   await pagina.screenshot({ path: join(CAPTURAS, 'ficha-corregida-1440.png'), fullPage: false })
+  // La historia: todas las versiones en la tarjeta, y el evento en la bitácora de la OT.
+  const historia = tarjeta.locator('[data-historia-de-la-ficha]')
+  comprobar((await historia.locator('[data-version]').count()) === 2, 'la tarjeta lista la historia: versión 2 y versión 1')
+  const [{ n: enBitacora }] = await consulta(
+    `select count(*)::int as n from public.ot_bitacora where orden_id = $1 and descripcion like 'Ficha corregida a la versión 2. Motivo: Prueba del banco%'`,
+    [ot.id],
+  )
+  comprobar(enBitacora === 1, 'y la corrección queda en el Historial de la OT')
   // Los PDF de cada versión se nombran con ella y no se ofrecen para quitar.
   comprobar(
     (await pagina.locator('[data-version-del-pdf="1"]').count()) === 1 && (await pagina.locator('[data-version-del-pdf="2"]').count()) === 1,
@@ -216,6 +237,22 @@ try {
     [`ot/${ot.id}/%`],
   )
   comprobar(sueltos.length === 0, `ningún PDF suelto en su carpeta (${sueltos.length})`)
+  // Los accesorios de la OT emitida no se arman por la ficha de taller: ni en la pantalla ni en la base.
+  const [{ codigo: codigoDeLaOt }] = await consulta('select u.codigo_interno as codigo from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = $1', [ot.id])
+  await pagina.goto(`${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: codigoDeLaOt, vista: 'ficha' })}`, { waitUntil: 'networkidle' })
+  const tarjetaAccesorios = pagina.getByRole('heading', { name: 'Accesorios', exact: true }).locator('xpath=ancestor::div[3]')
+  const accesoriosEnLaBase = await consulta('select descripcion from public.ot_accesorios where orden_id = $1', [ot.id])
+  comprobar((await pagina.getByRole('heading', { name: 'Accesorios', exact: true }).count()) === 1, 'la ficha de taller del código muestra sus accesorios')
+  comprobar((await tarjetaAccesorios.getByRole('button', { name: 'Agregar', exact: true }).count()) === 0, 'sin «Agregar» en los accesorios de la OT emitida')
+  let quitables = 0
+  for (const a of accesoriosEnLaBase) quitables += await pagina.getByRole('button', { name: `Quitar ${a.descripcion}`, exact: true }).count()
+  comprobar(quitables === 0, `y sin «Quitar» en ninguno (${quitables} de ${accesoriosEnLaBase.length})`)
+  const rechazo = await comoCuenta(
+    ADMINISTRACION,
+    `insert into public.ot_accesorios (orden_id, orden, cantidad, unidad, descripcion) values ($1, 99, 1, 'unid', 'Por fuera de la ficha') returning id`,
+    [ot.id],
+  ).then(() => null, (e) => e.message)
+  comprobar(/se cambian con «Corregir la ficha»/.test(rechazo ?? ''), `la base tampoco lo acepta con la cuenta de Administración (${rechazo ?? 'entró'})`)
   comprobar(errores.length === 0, `[1440] sin errores de consola (${errores.join(' | ')})`)
   await contexto.close()
 
@@ -234,7 +271,7 @@ try {
     const d = await entrar(DISENO, CELULAR)
     await d.pagina.goto(`${BASE}/ordenes/${ot.id}?vista=resumen`, { waitUntil: 'networkidle' })
     const t = d.pagina.locator('#ficha-tecnica')
-    await t.locator('summary').click()
+    await t.locator('> summary').click()
     comprobar((await t.locator('[data-version-de-la-ficha="2"]').count()) === 1, '[Diseño 390] ve «Versión 2» y su motivo')
     comprobar((await t.locator('a[data-corregir-ficha]').count()) === 0, '[Diseño] sin «Corregir la ficha»')
     comprobar((await seSaleDeCostado(d.pagina)) <= 0, '[Diseño 390] nada se sale de costado')
