@@ -1235,11 +1235,15 @@ export function useEnvio<T = never>(
  *
  * Uso: `abrir()` al abrir la ventana, `salio()` al enviar (dentro de la acción),
  * `otro()` con el ok y con `alYaEntrar`; `anterior`, dentro de la ventana
- * (`EnvioAnterior`).
+ * (`EnvioAnterior`). Un formulario de página entera, que no se abre con un
+ * botón, llama a `abrir()` al montarse (la orden nueva en el sistema), y con
+ * `idAnterior` enlaza lo que quedó.
  */
 export function useIdDelEnvio(clave?: ClaveDelEnvio, alEntrar?: (cuentas: Cuentas) => void, donde = '') {
   const [id, setId] = useState<string | null>(null)
   const [anterior, setAnterior] = useState<string | null>(null)
+  // El id del envío de este lugar que la base dijo que entró: para enlazar lo que quedó (la orden nueva).
+  const [idAnterior, setIdAnterior] = useState<string | null>(null)
   // El id que salió sin que se sepa cómo terminó, y de qué cuenta.
   const pendiente = useRef<{ cuenta: string | null; id: string } | null>(null)
   // Cambia con cada apertura y cada envío: la respuesta de una consulta vieja no pisa lo que vino después.
@@ -1257,12 +1261,14 @@ export function useIdDelEnvio(clave?: ClaveDelEnvio, alEntrar?: (cuentas: Cuenta
   function nuevo() {
     turno.current++
     setAnterior(null)
+    setIdAnterior(null)
     anotar(null)
     setId(crypto.randomUUID())
   }
   return {
     id,
     anterior,
+    idAnterior,
     abrir() {
       // La ventana se abre ya trabada si la sesión cambió sin que nada avisara.
       laPestanaEsDeOtraCuenta()
@@ -1308,6 +1314,7 @@ export function useIdDelEnvio(clave?: ClaveDelEnvio, alEntrar?: (cuentas: Cuenta
           }
           if (entraron.length === 0) return
           setAnterior(contarLoQueEntro(propios, deOtraCuenta))
+          setIdAnterior(suyo ? previo : null)
           alEntrar?.(entraron)
         },
         // Sin respuesta tampoco se sabe: sigue el mismo id. Si la pregunta ya no
@@ -1320,6 +1327,7 @@ export function useIdDelEnvio(clave?: ClaveDelEnvio, alEntrar?: (cuentas: Cuenta
       if (laPestanaEsDeOtraCuenta()) throw new OtraCuentaEnLaPestana()
       turno.current++
       setAnterior(null)
+      setIdAnterior(null)
       if (id) anotar(id)
     },
     /**

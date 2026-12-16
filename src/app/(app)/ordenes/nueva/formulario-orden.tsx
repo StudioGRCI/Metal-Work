@@ -3,7 +3,7 @@
 import { X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useTransition, type FormEvent } from 'react'
 
 import { YaQuedo } from '@/components/estructura/ida-que-no-salio'
 import { Boton } from '@/components/ui/boton'
@@ -17,7 +17,7 @@ import { PRIORIDAD, TIPO_TRABAJO, opciones } from '@/lib/dominio/estados'
 import { descripcionDeLaOt } from '@/lib/dominio/garantias'
 import { MAXIMO_ADJUNTO_MB } from '@/lib/adjuntos'
 import type { PlantillaParaLaOt } from '@/lib/datos/crear-ot'
-import { camposDe, decirElRechazoSiSeFue, type DeFormulario, laPestanaEsDeLaVersionAnterior, laPestanaEsDeOtraCuenta, mientrasSeEnvia, navegarSiEsDeLaPestana, NO_SE_GUARDO_OTRA_CUENTA, nombreDe, OtraCuentaEnLaPestana, partida, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana, type SiSeVa, useCursorAlRechazo, useEnvio, useFormularioMontado } from '@/lib/envio'
+import { camposDe, decirElRechazoSiSeFue, type DeFormulario, laPestanaEsDeLaVersionAnterior, laPestanaEsDeOtraCuenta, mientrasSeEnvia, navegarSiEsDeLaPestana, NO_SE_GUARDO_OTRA_CUENTA, nombreDe, OtraCuentaEnLaPestana, partida, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana, type SiSeVa, useCursorAlRechazo, useEnvio, useFormularioMontado, useIdDelEnvio } from '@/lib/envio'
 import { subirARutaNueva } from '@/lib/ruta-nueva'
 import { anotarSinDejarloSuelto } from '@/lib/subida-privada'
 import { createClient } from '@/lib/supabase/client'
@@ -72,7 +72,7 @@ export function FormularioOrden({
   // por si pasa algo (Administración, 14/12/2026).
   const [modo, setModo] = useState<'sistema' | 'papel'>('sistema')
   const enSistema = modo === 'sistema'
-  const editor = useFichaEditable({ fichaInicial: null, plantillaInicial: null })
+  const editor = useFichaEditable({ fichaInicial: null, plantillaInicial: null, sinEscribirVale: true })
   // La plantilla que este formulario puso por la carrocería elegida ('' es la
   // ficha en blanco): solo esa se cambia sola al cambiar la carrocería o el tipo
   // de trabajo. La que eligió la persona, o la ficha que ya tocó, no.
@@ -103,9 +103,24 @@ export function FormularioOrden({
   // En el sistema no hay archivo que subir antes: va con `useEnvio`, como la OT
   // de una cotización. Registrada, queda dicha junto al botón; si ya había
   // quedado la primera vez o no se enlazó a su reclamo, no se va sola.
+  //
+  // Su id vive en la pestaña (`useIdDelEnvio`): el número sale de la serie, así
+  // que no hay número del papel que reconozca la orden repetida. Tras «No llegó
+  // la respuesta», recargar daba otro id y el número siguiente, y la misma OT
+  // entraba dos veces. Al montar se pregunta a la base si aquella entró.
+  const delSistema = useIdDelEnvio('orden_en_el_sistema', undefined, reclamo?.id ?? '')
+  const preguntarPorLaAnterior = useEffectEvent(() => delSistema.abrir())
+  useEffect(() => {
+    preguntarPorLaAnterior()
+  }, [])
   const sistema = useEnvio(
-    crearOrdenEnElSistema,
+    (previo: unknown, datos: FormData) => {
+      delSistema.salio()
+      return crearOrdenEnElSistema(previo, datos)
+    },
     (r, desde) => {
+      // Entró, o ya había entrado: el envío siguiente de esta pestaña es otro.
+      delSistema.otro()
       if (!r.datos || r.datos.yaEstaba || r.datos.reclamo?.noSeEnlazo) return
       const { url, dice, enlace } = idaDelSistema(r.datos, numeroDelSistema)
       navegarSiEsDeLaPestana(router, url, desde, { dice, enlace, juntoAlBoton: true })
@@ -384,7 +399,7 @@ export function FormularioOrden({
       // La ficha sin escribir vale: lleva la descripción del trabajo.
       if (!editor.revisar(evento, { enBlancoVale: true })) return
       sistema.alEnviar(evento, (datos) => {
-        datos.set('orden_id', ordenId)
+        datos.set('orden_id', delSistema.id ?? ordenId)
         datos.set('numero', numeroDelSistema ?? '')
         const descripcion = datos.get('descripcion')
         editor.ponerEn(datos, typeof descripcion === 'string' ? descripcion : undefined)
@@ -500,6 +515,19 @@ export function FormularioOrden({
 
   return (
     <form onSubmit={enviar} className="max-w-4xl space-y-4">
+      {/* Siempre montada, para que se lea al aparecer: la base contesta con el formulario ya a la vista. */}
+      <div aria-live="polite" aria-atomic="true" className={delSistema.anterior && !quedo ? undefined : 'sr-only'}>
+        {delSistema.anterior && !quedo && (
+          <p data-envio-anterior className="rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-sm text-texto text-pretty">
+            {delSistema.anterior}{' '}
+            {delSistema.idAnterior && (
+              <Link href={`/ordenes/${delSistema.idAnterior}`} className="font-medium text-acento underline underline-offset-2">
+                Ver la orden
+              </Link>
+            )}
+          </p>
+        )}
+      </div>
       {!reclamo && reclamoSinEfecto && !quedo && (
         <p className="rounded-[var(--radius-base)] border border-borde bg-aviso-suave px-3 py-2 text-sm text-texto" data-reclamo-sin-efecto>
           Ese reclamo de garantía ya no espera su OT, o no lo puedes enlazar: esta orden nace sin él.{' '}
@@ -914,12 +942,21 @@ function idaDelSistema(
   o: { id: string; numero: string; yaEstaba?: boolean; reclamo?: { id: string; numero: string; noSeEnlazo: string | null } },
   mostrado: string | null,
 ): Ida & { aMedias: boolean } {
-  if (o.reclamo) return { ...idaAlReclamo(o.reclamo.id, o.reclamo.numero, o.reclamo.noSeEnlazo, o.id), aMedias: Boolean(o.reclamo.noSeEnlazo) || Boolean(o.yaEstaba) }
-  const otro = mostrado && mostrado !== o.numero ? `&mostrado=${encodeURIComponent(mostrado)}` : ''
+  const salioConOtro = Boolean(mostrado && mostrado !== o.numero)
+  if (o.reclamo) {
+    // Desde un reclamo se vuelve a él, que no dice el número: si no es el que se mostraba, se dice aquí.
+    const ida = idaAlReclamo(o.reclamo.id, o.reclamo.numero, o.reclamo.noSeEnlazo, o.id)
+    return {
+      ...ida,
+      dice: salioConOtro ? `${ida.dice} Salió con el número ${o.numero}: el ${mostrado} que se mostraba ya no estaba libre.` : ida.dice,
+      aMedias: Boolean(o.reclamo.noSeEnlazo) || Boolean(o.yaEstaba),
+    }
+  }
+  const otro = salioConOtro ? `&mostrado=${encodeURIComponent(mostrado ?? '')}` : ''
   return {
     url: `/ordenes/${o.id}?creada=1${otro}`,
     dice: o.yaEstaba
-      ? `La OT ${o.numero} ya había quedado registrada la primera vez que la enviaste: lo que cambiaste después no se guardó.`
+      ? `La OT ${o.numero} ya había quedado registrada la primera vez que la enviaste: si cambiaste algo después, no se guardó.`
       : `La OT ${o.numero} quedó registrada con su PDF. Gerencia la aprueba.`,
     enlace: 'Ver la OT',
     aMedias: Boolean(o.yaEstaba),

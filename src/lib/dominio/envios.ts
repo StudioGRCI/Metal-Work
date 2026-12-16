@@ -85,6 +85,10 @@ export const CLAVES_DEL_ENVIO = [
   // Los documentos de la unidad (observaciones de Administración, entrega 9): reabrir tras
   // «No llegó la respuesta» no sube dos veces el mismo DUA ni la misma factura.
   'documento_unidad',
+  // La OT sin cotización hecha en el sistema (20261219100000): su número sale de la
+  // serie, así que ya no hay número del papel que la reconozca. Recargar tras «No
+  // llegó la respuesta» registraba la misma OT otra vez con el número siguiente.
+  'orden_en_el_sistema',
 ] as const
 
 export type ClaveDelEnvio = (typeof CLAVES_DEL_ENVIO)[number]

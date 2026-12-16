@@ -258,11 +258,10 @@ export async function crearOrdenEnElSistema(_previo: unknown, datos: FormData): 
   }
   if (antes) return yaQuedo(antes)
 
-  const noNace = await porQueNoNaceDelReclamo(v, async () => false)
-  if (noNace) return { ok: false, error: noNace }
-
-  // Lo que el PDF dice: el cliente, la unidad y la carrocería, con sus nombres.
-  const [cliente, unidad, tipo] = await Promise.all([
+  // Si el reclamo todavía espera su OT, y lo que el PDF dice (el cliente, la
+  // unidad y la carrocería, con sus nombres): no dependen uno de otro, van juntos.
+  const [noNace, cliente, unidad, tipo] = await Promise.all([
+    porQueNoNaceDelReclamo(v, async () => false),
     supabase.from('clientes').select('razon_social, numero_documento').eq('id', v.cliente_id).maybeSingle(),
     v.unidad_id
       ? supabase.from('unidades').select('placa, marca, modelo, codigo_interno').eq('id', v.unidad_id).maybeSingle()
@@ -271,6 +270,7 @@ export async function crearOrdenEnElSistema(_previo: unknown, datos: FormData): 
       ? supabase.from('tipos_carroceria').select('nombre').eq('id', v.tipo_carroceria_id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ])
+  if (noNace) return { ok: false, error: noNace }
   // Sin ellos el PDF saldría para siempre sin su cliente o sin su unidad.
   if (cliente.error || unidad.error || tipo.error) {
     return { ok: false, error: 'No se pudieron leer el cliente y la unidad de la OT: revisa la conexión y vuelve a intentar.' }

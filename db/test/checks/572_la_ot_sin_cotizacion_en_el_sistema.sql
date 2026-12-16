@@ -7,7 +7,8 @@
 --   · el número que ya no es el siguiente, la ficha vacía y el PDF que no está
 --     en Storage se rechazan, y no queda nada a medias;
 --   · el mismo envío otra vez dice que ya quedó;
---   · en borrador su ficha se corrige (versión 2) y, aprobada, también.
+--   · en borrador su ficha se corrige (versión 2) y se entera solo Gerencia;
+--     aprobada por Gerencia, se corrige igual (versión 3) y ya se entera Diseño.
 begin;
 set constraints all immediate;
 
@@ -18,11 +19,13 @@ select id as sede_id from public.sedes where codigo = 'QA572' \gset
 select test.crear_usuario('Gera', 'Gerente', 'gerente572@demo.pe', 'GERENTE', :'sede_id') as gerente_id \gset
 select test.crear_usuario('Vera', 'Ventas', 'ventas572@demo.pe', 'VENDEDOR', :'sede_id') as ventas_id \gset
 select test.crear_usuario('Olga', 'Oficina', 'oficina572@demo.pe', 'ADMINISTRACION', :'sede_id') as oficina_id \gset
+select test.crear_usuario('Dino', 'Diseño', 'diseno572@demo.pe', 'DISENO', :'sede_id') as diseno_id \gset
 
 insert into public.clientes (tipo_documento, numero_documento, razon_social) values ('RUC', '20990000572', 'QA CLIENTE DE LA OT 572');
 
 select set_config('prueba.gerente', :'gerente_id', true), set_config('prueba.ventas', :'ventas_id', true),
        set_config('prueba.oficina', :'oficina_id', true), set_config('prueba.sede', :'sede_id', true),
+       set_config('prueba.diseno', :'diseno_id', true),
        set_config('prueba.cliente', (select id::text from public.clientes where numero_documento = '20990000572'), true),
        set_config('prueba.ot', gen_random_uuid()::text, true),
        set_config('prueba.otra', gen_random_uuid()::text, true);
@@ -181,7 +184,38 @@ begin
   perform test.afirmar(v_n = 2, 'la OT nombra el PDF de la versión 1 y el de la 2: ' || v_n);
   perform test.afirmar((select count(*) from public.ot_ficha_tecnica where orden_id = current_setting('prueba.ot')::uuid) = 1, 'la ficha quedó como la corregida');
   reset role;
-  raise notice '  ok · en borrador, la ficha de la OT sin cotización se corrige a la versión 2';
+  perform test.afirmar(exists (select 1 from public.notificaciones where origen_id = current_setting('prueba.ot')::uuid
+                                 and usuario_id = current_setting('prueba.gerente')::uuid and titulo like 'Ficha corregida: OT %'),
+    'en borrador, la corrección le llega a Gerencia, que la tiene por aprobar');
+  perform test.afirmar(not exists (select 1 from public.notificaciones where origen_id = current_setting('prueba.ot')::uuid
+                                     and usuario_id = current_setting('prueba.diseno')::uuid and titulo like 'Ficha corregida%'),
+    'y no a Diseño: la OT todavía no se le anunció');
+  raise notice '  ok · en borrador, la ficha de la OT sin cotización se corrige a la versión 2 y se entera solo Gerencia';
+end $$;
+
+-- 5. Gerencia la aprueba, y aprobada se corrige igual: ahí ya se entera Diseño ----
+do $$
+declare v_ruta text; v_n int;
+begin
+  perform test.como_usuario(current_setting('prueba.gerente')::uuid);
+  set local role authenticated;
+  update public.ordenes_trabajo set estado = 'APROBADA' where id = current_setting('prueba.ot')::uuid;
+  get diagnostics v_n = row_count;
+  perform test.afirmar(v_n = 1, 'Gerencia aprueba la OT hecha en el sistema: ' || v_n);
+  reset role;
+
+  perform test.como_usuario(current_setting('prueba.oficina')::uuid);
+  set local role authenticated;
+  perform test.afirmar(public.la_ot_avanzo(current_setting('prueba.ot')::uuid) is null, 'aprobada y sin empezar, la ficha todavía se corrige');
+  v_ruta := pg_temp.subir(current_setting('prueba.ot'), current_setting('prueba.oficina'));
+  perform public.corregir_ficha_de_la_ot(current_setting('prueba.ot')::uuid, 3::smallint, 'Se suma el cambio de bisagras',
+    '[{"seccion":"TRABAJO","etiqueta":"Piso","detalle":"Cambio de piso en plancha de 8 mm"},{"seccion":"TRABAJO","etiqueta":"Bisagras","detalle":"Cambio de 4 bisagras"}]'::jsonb,
+    '[]'::jsonb, v_ruta, 'MW-OT-v3.pdf', 2048);
+  reset role;
+  perform test.afirmar(exists (select 1 from public.notificaciones where origen_id = current_setting('prueba.ot')::uuid
+                                 and usuario_id = current_setting('prueba.diseno')::uuid and titulo like 'Ficha corregida: OT %'),
+    'aprobada, la corrección ya le llega a Diseño');
+  raise notice '  ok · aprobada por Gerencia, la ficha se corrige a la versión 3 y se entera Diseño';
 end $$;
 
 rollback;

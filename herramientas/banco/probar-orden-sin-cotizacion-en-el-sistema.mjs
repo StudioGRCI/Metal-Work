@@ -21,8 +21,13 @@
  *      que se escribe y el PDF que se elige, sin ficha.
  *   6. Si el banco tiene un reclamo de garantía que espera su OT, nace en el
  *      sistema desde él y queda enlazada.
+ *   7. Con otra sección escrita y la línea de nacimiento vacía, registra igual:
+ *      esa línea no sale en la ficha. Corregida en borrador, el aviso va solo
+ *      a Gerencia, y la pantalla lo dice así.
+ *   8. Si no llega la respuesta y la persona recarga, la pantalla dice que la
+ *      OT sí quedó, con su número y su enlace, y no hay dos.
  *
- * Deja las tres OT en borrador (una OT numerada no se borra).
+ * Deja las OT en borrador (una OT numerada no se borra).
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE,
  * BANCO_ARCHIVOS (/tmp/banco-archivos).
  */
@@ -323,7 +328,9 @@ try {
     comprobar(/Borrador|Por aprobar/i.test(principal), '[Gerencia 390] ve la OT en borrador')
     const tarjeta = g.pagina.locator('#ficha-tecnica')
     comprobar((await tarjeta.count()) === 1, '[Gerencia 390] con su ficha técnica')
+    comprobar((await g.pagina.locator('[data-revisa-la-ficha] a[href="#ficha-tecnica"]').count()) === 1, '[Gerencia 390] arriba se le dice dónde está lo que aprueba, con su enlace')
     if (await tarjeta.count()) {
+      comprobar(await tarjeta.evaluate((d) => d.open), '[Gerencia 390] la ficha ya viene abierta: es lo que mira antes de aprobar')
       if (!(await tarjeta.evaluate((d) => d.open))) await tarjeta.locator('> summary').click()
       const texto = await tarjeta.innerText()
       comprobar(texto.includes(sello) && !/S\/\s?\d|US\$\s?\d/.test(texto), '[Gerencia 390] que dice el trabajo, sin precios')
@@ -396,6 +403,119 @@ try {
       comprobar(a.errores.length === 0, `[reclamo] sin errores de consola (${a.errores.join(' | ')})`)
       await a.contexto.close()
     }
+  }
+
+  // 7. Otra sección escrita y la línea de nacimiento vacía: registra, y esa línea no sale.
+  {
+    const a = await entrar(ADMINISTRACION, CELULAR)
+    await a.pagina.goto(`${BASE}/ordenes/nueva`, { waitUntil: 'networkidle' })
+    const descripcion = `Pintado de la tolva, prueba del banco ${sello}`
+    await elegirCliente(a.pagina)
+    await a.pagina.locator('#tipo_trabajo').selectOption('REPARACION')
+    await a.pagina.locator('#descripcion').fill(descripcion)
+    comprobar((await a.pagina.locator('main').innerText()).includes('Sin escribir: lleva la descripción del trabajo'), '[390] la ficha sin escribir no cuenta «1 línea»: dice qué lleva')
+    await a.pagina.locator('#crear-nueva-seccion').fill('Pintura')
+    await a.pagina.locator('#crear-nueva-seccion').press('Enter')
+    const pintura = a.pagina.locator('details[data-seccion-de-ficha="PINTURA"]')
+    await pintura.waitFor({ timeout: 10000 })
+    if (!(await pintura.evaluate((d) => d.open))) await pintura.locator('summary').click()
+    await pintura.locator('textarea').first().fill(`Base anticorrosiva y dos manos de esmalte ${sello}`)
+    comprobar((await a.pagina.locator('[data-ficha-linea-que-sobra]').count()) === 1, '[390] dice que la línea vacía de «Descripción del trabajo» no sale en la ficha')
+    await a.pagina.locator('[data-registrar-orden]').click()
+    const fue = await a.pagina.waitForURL(/\/ordenes\/[0-9a-f-]{36}\?creada=1/, { timeout: 60000 }).then(() => true, () => false)
+    comprobar(fue, '[390] con otra sección escrita y esa línea vacía, registra sin trabarse')
+    if (fue) {
+      const id = a.pagina.url().match(/ordenes\/([0-9a-f-]{36})/)[1]
+      const q = await loQueQuedo(id)
+      comprobar(q.ficha.length === 1 && q.ficha[0].seccion === 'PINTURA', `la ficha lleva solo lo escrito (${q.ficha.map((l) => l.seccion).join(', ')})`)
+      if (q.pdf[0]?.en_storage) {
+        const texto = textoDelPdf(q.pdf[0].ruta_storage)
+        comprobar(texto.includes(descripcion) && texto.includes('PINTURA') && texto.includes('Base anticorrosiva'), 'el PDF lleva la descripción del trabajo y la sección escrita')
+      }
+
+      // Corregida en borrador: se entera solo quien la aprueba.
+      await a.pagina.goto(`${BASE}/ordenes/${id}/corregir-ficha`, { waitUntil: 'networkidle' })
+      comprobar((await a.pagina.locator('main').innerText()).includes('avisa a Gerencia, que la tiene por aprobar'), '[390] al corregir en borrador, dice que avisa a Gerencia')
+      const seccion = a.pagina.locator('details[data-seccion-de-ficha]').first()
+      if (!(await seccion.evaluate((d) => d.open))) await seccion.locator('summary').click()
+      await seccion.locator('textarea').first().fill(`Base anticorrosiva y tres manos de esmalte ${sello}`)
+      await a.pagina.locator('#corregir-motivo').fill('Prueba del banco: una mano más de esmalte')
+      await a.pagina.locator('[data-guardar-version]').click()
+      const guardo = await a.pagina.waitForURL(/\?corregida=2/, { timeout: 60000 }).then(() => true, () => false)
+      comprobar(guardo, '[390] la corrección en borrador se guarda como versión 2')
+      if (guardo) {
+        await a.pagina.locator('[data-ficha-corregida]').waitFor({ timeout: 30000 })
+        comprobar((await a.pagina.locator('[data-ficha-corregida]').innerText()).includes('Gerencia, que la tiene por aprobar, recibió el aviso'), '[390] y la OT dice que se enteró Gerencia')
+        const avisos = await consulta(
+          `select distinct r.codigo from public.notificaciones n join public.usuarios u on u.id = n.usuario_id join public.roles r on r.id = u.rol_id
+            where n.origen_id = $1 and n.titulo like 'Ficha corregida%'`,
+          [id],
+        )
+        const quienes = avisos.map((x) => x.codigo)
+        comprobar(quienes.includes('GERENTE') && !quienes.includes('DISENO') && !quienes.includes('SUPERVISOR'), `«Ficha corregida» en borrador llega a quien aprueba, no a Diseño ni al taller (${quienes.join(', ')})`)
+      }
+    }
+    comprobar((await seSaleDeCostado(a.pagina)) <= 0, `[390] nada se sale de costado (${await seSaleDeCostado(a.pagina)} px)`)
+    comprobar(a.errores.length === 0, `[otra sección] sin errores de consola (${a.errores.join(' | ')})`)
+    await a.contexto.close()
+  }
+
+  // 8. No llega la respuesta y la persona recarga: la pantalla dice que la OT sí quedó, y no hay dos.
+  {
+    const a = await entrar(ADMINISTRACION, MONITOR)
+    await a.pagina.goto(`${BASE}/ordenes/nueva`, { waitUntil: 'networkidle' })
+    const descripcion = `Respuesta perdida, prueba del banco ${sello}`
+    const esperado = await numeroQueSigue()
+    await elegirCliente(a.pagina)
+    await a.pagina.locator('#tipo_trabajo').selectOption('REPARACION')
+    await a.pagina.locator('#descripcion').fill(descripcion)
+    // El servidor la registra, y la respuesta no llega al navegador.
+    let cortadas = 0
+    await a.pagina.route('**/ordenes/nueva**', async (ruta) => {
+      const pedido = ruta.request()
+      if (pedido.method() !== 'POST' || !pedido.headers()['next-action'] || cortadas > 0) return ruta.continue()
+      cortadas++
+      await ruta.fetch().catch(() => null)
+      await ruta.abort('failed')
+    })
+    await a.pagina.locator('[data-registrar-orden]').click()
+    await a.pagina.getByText(/No llegó la respuesta/).first().waitFor({ timeout: 60000 })
+    const [quedo] = await consulta('select id, numero from public.ordenes_trabajo where descripcion = $1', [descripcion])
+    comprobar(cortadas === 1 && quedo?.numero === esperado, `sin respuesta, la OT ${quedo?.numero} sí quedó en la base`)
+    await a.pagina.unroute('**/ordenes/nueva**')
+    await a.pagina.reload({ waitUntil: 'networkidle' })
+    const aviso = a.pagina.locator('[data-envio-anterior]')
+    const dicho = await aviso.waitFor({ timeout: 30000 }).then(() => true, () => false)
+    comprobar(dicho, 'al recargar, la pantalla dice que la OT que se envió antes sí quedó')
+    if (dicho) {
+      const texto = await aviso.innerText()
+      comprobar(texto.includes(esperado), `con su número («${texto.trim()}»)`)
+      comprobar((await aviso.locator(`a[href="/ordenes/${quedo.id}"]`).count()) === 1, 'y el enlace a esa orden')
+    }
+    comprobar((await a.pagina.locator('[data-numero-de-la-ot]').innerText()).trim() !== esperado, 'el número que se muestra ya es el siguiente')
+    comprobar((await consulta('select 1 from public.ordenes_trabajo where descripcion = $1', [descripcion])).length === 1, 'y en la base hay una sola')
+    // Sin recargar: otra respuesta perdida y volver a pulsar dice «ya quedó», sin otra OT.
+    const otra = `Respuesta perdida y otro toque, prueba del banco ${sello}`
+    await elegirCliente(a.pagina)
+    await a.pagina.locator('#tipo_trabajo').selectOption('REPARACION')
+    await a.pagina.locator('#descripcion').fill(otra)
+    cortadas = 0
+    await a.pagina.route('**/ordenes/nueva**', async (ruta) => {
+      const pedido = ruta.request()
+      if (pedido.method() !== 'POST' || !pedido.headers()['next-action'] || cortadas > 0) return ruta.continue()
+      cortadas++
+      await ruta.fetch().catch(() => null)
+      await ruta.abort('failed')
+    })
+    await a.pagina.locator('[data-registrar-orden]').click()
+    await a.pagina.getByText(/No llegó la respuesta/).first().waitFor({ timeout: 60000 })
+    await a.pagina.unroute('**/ordenes/nueva**')
+    await a.pagina.locator('[data-registrar-orden]').click()
+    await a.pagina.locator('[data-ya-quedo]').waitFor({ timeout: 60000 })
+    comprobar((await a.pagina.locator('[data-ya-quedo]').innerText()).includes('ya había quedado registrada la primera vez'), 'sin recargar, el segundo toque dice que ya había quedado')
+    comprobar((await consulta('select 1 from public.ordenes_trabajo where descripcion = $1', [otra])).length === 1, 'y tampoco hay dos')
+    comprobar(a.errores.filter((e) => !/Failed to fetch|ERR_FAILED|Failed to load resource/i.test(e)).length === 0, `[respuesta perdida] sin otros errores de consola (${a.errores.join(' | ')})`)
+    await a.contexto.close()
   }
 } finally {
   await navegador.close()

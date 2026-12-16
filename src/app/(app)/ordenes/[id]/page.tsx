@@ -697,7 +697,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
               /* Recibe el cursor de quien llega por el aviso: es texto, no un
                  mando, y no pinta anillo; lo marca el borde, como en Cotización. */
               className="outline-none data-del-aviso:border-acento"
-              abierta={creada || corregidaA !== null || llegaPorElAviso}
+              /* En borrador es lo que Gerencia mira antes de aprobar (no abre
+                 el PDF): plegada y al fondo, aprobaba sin ver qué. */
+              abierta={creada || corregidaA !== null || llegaPorElAviso || (orden.estado === 'BORRADOR' && Boolean(fichaTecnica.emitida))}
               descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.version ? `versión ${fichaTecnica.version.numero} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}${yaNoSeCorrige === null ? ' · se corrige mientras el taller no empiece' : ''}`}
             >
               <div className="space-y-4" data-ficha-tecnica-de-la-ot>

@@ -4045,10 +4045,10 @@ if (corre('1x-orden-con-mas')) {
   await pagina.locator('#cliente_id').click()
   await pagina.getByRole('option').first().click()
   await pagina.locator('textarea[name="descripcion"]').fill(`${marca} orden de prueba del banco`)
-  await pagina.locator('input[type="file"]').first().setInputFiles({ name: `${marca}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`ORDEN DE TRABAJO N ${libre}-${anioDeLima()}`, marca]) })
-  await pagina.waitForTimeout(1500)
   // La orden nueva nace «en el sistema»: estas pruebas son de la que sube el PDF de su papel.
   await pagina.locator('input[name="modo"][value="papel"]').check()
+  await pagina.locator('input[type="file"]').first().setInputFiles({ name: `${marca}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`ORDEN DE TRABAJO N ${libre}-${anioDeLima()}`, marca]) })
+  await pagina.waitForTimeout(1500)
   await pagina.locator('input[name="numero"], #numero').first().fill(String(libre))
   const boton = pagina.getByRole('button', { name: 'Registrar orden' })
   corte.marca = marca
@@ -4116,10 +4116,10 @@ if (corre('1x-orden-atras-con-mas')) {
   await pagina.locator('#cliente_id').click()
   await pagina.getByRole('option').first().click()
   await pagina.locator('textarea[name="descripcion"]').fill(`${marca} orden de prueba del banco`)
-  await pagina.locator('input[type="file"]').first().setInputFiles({ name: `${marca}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`ORDEN DE TRABAJO N ${libre}-${anioDeLima()}`, marca]) })
-  await pagina.waitForTimeout(1500)
   // La orden nueva nace «en el sistema»: estas pruebas son de la que sube el PDF de su papel.
   await pagina.locator('input[name="modo"][value="papel"]').check()
+  await pagina.locator('input[type="file"]').first().setInputFiles({ name: `${marca}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`ORDEN DE TRABAJO N ${libre}-${anioDeLima()}`, marca]) })
+  await pagina.waitForTimeout(1500)
   await pagina.locator('input[name="numero"], #numero').first().fill(String(libre))
   corte.marca = marca
   await pagina.getByRole('button', { name: 'Registrar orden' }).tap()
@@ -4385,10 +4385,10 @@ async function ordenLlena(pagina, marca, numero) {
   await pagina.locator('#cliente_id').click()
   await pagina.getByRole('option').first().click()
   await pagina.locator('textarea[name="descripcion"]').fill(`${marca} orden de prueba del banco`)
-  await pagina.locator('input[type="file"]').first().setInputFiles({ name: `${marca}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`ORDEN DE TRABAJO N ${numero}-${anioDeLima()}`, marca]) })
-  await pagina.waitForTimeout(1500)
   // La orden nueva nace «en el sistema»: estas pruebas son de la que sube el PDF de su papel.
   await pagina.locator('input[name="modo"][value="papel"]').check()
+  await pagina.locator('input[type="file"]').first().setInputFiles({ name: `${marca}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`ORDEN DE TRABAJO N ${numero}-${anioDeLima()}`, marca]) })
+  await pagina.waitForTimeout(1500)
   await pagina.locator('input[name="numero"], #numero').first().fill(String(numero))
   return pagina.getByRole('button', { name: 'Registrar orden' })
 }

@@ -76,7 +76,8 @@ export default async function PaginaCorregirFicha({ params }: PageProps<'/ordene
         descripcion={
           <>
             <span className="font-medium text-texto uppercase">{ot.cliente}</span>
-            {` · ${ot.carroceria}`}
+            {/* La OT sin cotización puede no llevar carrocería: sin ella no va el separador. */}
+            {ot.carroceria !== '—' ? ` · ${ot.carroceria}` : ''}
             {ot.codigoInterno ? (
               <>
                 {' · '}
@@ -85,7 +86,7 @@ export default async function PaginaCorregirFicha({ params }: PageProps<'/ordene
             ) : null}
           </>
         }
-        ayuda="Mientras el taller no empiece, la ficha técnica y los accesorios se corrigen aquí. Al guardar, el sistema arma el PDF de la versión nueva con el mismo formato y avisa a Diseño, Producción y Gerencia. La versión de antes queda en la historia de la OT, con su motivo."
+        ayuda="Mientras el taller no empiece, la ficha técnica y los accesorios se corrigen aquí. Al guardar, el sistema arma el PDF de la versión nueva con el mismo formato y avisa a Diseño, Producción y Gerencia (si la OT sigue en borrador, solo a Gerencia, que la tiene por aprobar). La versión de antes queda en la historia de la OT, con su motivo."
       />
       <FormularioCorregirFicha ot={ot} plantillas={plantillas} />
     </>

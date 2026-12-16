@@ -70,6 +70,7 @@ const s = StyleSheet.create({
   noIncluye: { fontSize: 8, paddingHorizontal: 4, lineHeight: 1.3, color: SUAVE },
   nota: { marginTop: 4, fontSize: 7.5, color: SUAVE, lineHeight: 1.35 },
   trabajo: { marginTop: 3, fontSize: 8.5, lineHeight: 1.4 },
+  trabajoRotulo: { marginTop: 6, fontSize: 7.5, color: SUAVE, lineHeight: 1.35 },
   firmas: { flexDirection: 'row', gap: 18, marginTop: 28 },
   firma: { flex: 1, borderTopWidth: 0.75, borderColor: FIRMA, paddingTop: 4 },
   firmaPuesto: { fontSize: 7.5, fontFamily: 'Helvetica-Bold', textAlign: 'center', lineHeight: 1.3 },
@@ -97,11 +98,19 @@ function Par({ rotulo, dato, fuerte = false }: { rotulo: string; dato: string; f
 const ANCHOS = [24, 40, 46, 0, 62]
 const ancho = (i: number) => (ANCHOS[i] ? { width: ANCHOS[i] } : { flex: 1 })
 
+// Lo que entra en el detalle de una línea de la ficha (`ponerEn` en la ficha editable).
+const LARGO_DE_UNA_LINEA = 2000
+
 export function DocumentoOtEmitida({ ot, logo }: { ot: OtEmitida; logo: Buffer | null }) {
   // La OT sin cotización cuya ficha se dejó en blanco lleva en ella la
   // descripción del trabajo: ya está en «Trabajo a realizar», y no se imprime dos veces.
   const linea = ot.ficha.length === 1 && ot.ficha[0].lineas.length === 1 ? ot.ficha[0].lineas[0] : null
-  const fichaEsLaDescripcion = Boolean(ot.trabajo && linea && !linea.etiqueta && linea.detalle.trim() === ot.trabajo.descripcion.trim())
+  // Una descripción más larga que una línea de la ficha (2 000 letras) entra en ella recortada: sigue siendo la misma.
+  const descripcion = ot.trabajo?.descripcion.trim() ?? ''
+  const detalle = linea && !linea.etiqueta ? linea.detalle.trim() : null
+  const fichaEsLaDescripcion = Boolean(
+    ot.trabajo && detalle && (detalle === descripcion || (detalle.length >= LARGO_DE_UNA_LINEA && descripcion.startsWith(detalle))),
+  )
   return (
     <Document title={`Orden de trabajo ${ot.numero}`} author={EMPRESA.razonSocial} creator="Metal Work">
       <Page size="A4" style={s.pagina}>
@@ -136,11 +145,20 @@ export function DocumentoOtEmitida({ ot, logo }: { ot: OtEmitida; logo: Buffer |
         </View>
 
         {ot.trabajo && (
-          <View style={s.apartado} wrap={false}>
-            <Titulo>Trabajo a realizar</Titulo>
-            <Par rotulo="Tipo de trabajo" dato={MAYUSCULAS(ot.trabajo.tipo)} fuerte />
+          <View style={s.apartado}>
+            {/* El título va con el tipo de trabajo; el texto, que puede ser largo, sí pasa de página. */}
+            <View wrap={false}>
+              <Titulo>Trabajo a realizar</Titulo>
+              <Par rotulo="Tipo de trabajo" dato={MAYUSCULAS(ot.trabajo.tipo)} fuerte />
+            </View>
             <Text style={s.trabajo}>{ot.trabajo.descripcion}</Text>
-            {ot.trabajo.especificaciones ? <Text style={s.trabajo}>{ot.trabajo.especificaciones}</Text> : null}
+            {ot.trabajo.especificaciones ? (
+              <>
+                {/* Con su rótulo: sin él se leían como la continuación de la descripción. */}
+                <Text style={s.trabajoRotulo}>Especificaciones técnicas</Text>
+                <Text style={s.trabajo}>{ot.trabajo.especificaciones}</Text>
+              </>
+            ) : null}
           </View>
         )}
 

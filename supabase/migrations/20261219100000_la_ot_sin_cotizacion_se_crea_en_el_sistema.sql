@@ -14,6 +14,20 @@
 --
 -- Idempotente: volver a correrla deja lo mismo.
 
+-- 0. Lo que esta migración necesita de antes -----------------------------------
+-- Sin la corrección de la ficha (20261218100000) se crearía sin error y
+-- fallaría al usarse: se detiene aquí, diciendo cuál falta.
+do $$
+begin
+  if to_regprocedure('public.revisar_ficha_de_la_ot(jsonb,jsonb)') is null
+     or to_regprocedure('public.corregir_ficha_de_la_ot(uuid,smallint,text,jsonb,jsonb,text,text,bigint)') is null then
+    raise exception 'Falta la migración 20261218100000 (corregir la ficha de la OT): aplícala antes que esta.';
+  end if;
+  if not exists (select 1 from pg_proc where proname = 'registrar_orden_sin_cotizacion' and pronamespace = 'public'::regnamespace) then
+    raise exception 'Falta la migración 20261021110000 (la orden sin cotización): aplícala antes que esta.';
+  end if;
+end $$;
+
 -- 1. Crear la OT sin cotización en el sistema ------------------------------------
 -- Reutiliza `registrar_orden_sin_cotizacion` (migración 20261021110000) con el
 -- número de la serie: la OT, su PDF y el salto de la serie entran por el camino
@@ -205,3 +219,181 @@ end;
 $$;
 revoke all on function public.la_ot_avanzo(uuid) from public, anon;
 grant execute on function public.la_ot_avanzo(uuid) to authenticated;
+
+-- 3. Corregir en borrador avisa solo a quien la aprueba ---------------------------
+-- Con el punto 2, la ficha se corrige también en borrador. La función de la
+-- migración 20261218100000 avisaba siempre a Diseño y al taller, y les llegaba
+-- «Ficha corregida» de una OT que todavía no se les anunció y que no pueden
+-- trabajar. En borrador el aviso va solo a Gerencia, que es quien la tiene por
+-- aprobar. Lo demás de la función no cambia.
+create or replace function public.corregir_ficha_de_la_ot(
+  p_orden      uuid,
+  p_version    smallint,
+  p_motivo     text,
+  p_ficha      jsonb,
+  p_accesorios jsonb,
+  p_ruta_pdf   text,
+  p_nombre_pdf text,
+  p_tamano_pdf bigint
+)
+returns smallint
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_ot       record;
+  v_actual   smallint;
+  v_hecha    record;
+  v_avanzo   text;
+  v_adjunto  uuid;
+  v_e        jsonb;
+  v_seccion  text;
+  v_anterior text;
+  v_ns       integer := -1;
+  v_nl       integer := 0;
+  v_i        integer := 0;
+  v_ficha_antes jsonb;
+  v_acc_antes   jsonb;
+  v_codigo   text;
+  v_aviso    text;
+  v_huella   text := md5(btrim(coalesce(p_motivo, '')) || '|' || coalesce(p_ficha, '[]'::jsonb)::text || '|' || coalesce(p_accesorios, '[]'::jsonb)::text);
+begin
+  if public.usuario_actual() is null or not (public.es_admin() or public.tiene_permiso('ordenes.crear')) then
+    raise exception 'No tienes permiso para corregir la ficha de la OT.' using errcode = 'insufficient_privilege';
+  end if;
+
+  -- La OT se toma: dos correcciones a la vez no se pisan.
+  select o.id, o.numero, o.estado::text as estado, o.unidad_id into v_ot
+    from public.ordenes_trabajo o where o.id = p_orden for update;
+  if v_ot.id is null then
+    raise exception 'Esa OT ya no está.' using errcode = 'no_data_found';
+  end if;
+  if not exists (select 1 from public.ot_emitidas_en_sistema where orden_id = p_orden) then
+    raise exception 'La OT % no se emitió en el sistema: su ficha es la del PDF con que se registró y no se corrige aquí.', v_ot.numero
+      using errcode = 'check_violation';
+  end if;
+  -- El visto bueno de un accesorio o de un paso que llega mientras tanto
+  -- espera a la corrección: sin esto, la corrección borraba el accesorio que
+  -- el taller acababa de dar por montado.
+  perform 1 from public.ot_accesorios where orden_id = p_orden for update;
+  perform 1 from public.ot_verificaciones where orden_id = p_orden for update;
+
+  -- La misma corrección otra vez (la respuesta se perdió y se volvió a pulsar):
+  -- la misma persona con lo mismo. Con otro contenido no es la primera vez
+  -- (otra pestaña, o cambió algo antes de reenviar), y se dice.
+  select c.version, c.corregida_por, c.huella into v_hecha
+    from public.ot_ficha_correcciones c
+   where c.orden_id = p_orden and c.version = p_version;
+  if v_hecha.version is not null then
+    if v_hecha.corregida_por = public.usuario_actual() and v_hecha.huella = v_huella then
+      raise exception 'La versión % de la OT % ya quedó guardada la primera vez que la enviaste.', p_version, v_ot.numero
+        using errcode = 'unique_violation';
+    end if;
+    if v_hecha.corregida_por = public.usuario_actual() then
+      raise exception 'La versión % de la OT % ya la guardaste antes con otro contenido: vuelve a abrir la corrección para ver lo último.',
+        p_version, v_ot.numero using errcode = 'serialization_failure';
+    end if;
+    raise exception 'Mientras corregías, la ficha de la OT % pasó a la versión %: vuelve a abrir la corrección para ver lo último.',
+      v_ot.numero, v_hecha.version using errcode = 'serialization_failure';
+  end if;
+  select coalesce(max(c.version), 1) into v_actual from public.ot_ficha_correcciones c where c.orden_id = p_orden;
+  if p_version is distinct from (v_actual + 1)::smallint then
+    raise exception 'Mientras corregías, la ficha de la OT % pasó a la versión %: vuelve a abrir la corrección para ver lo último.',
+      v_ot.numero, v_actual using errcode = 'serialization_failure';
+  end if;
+
+  v_avanzo := public.la_ot_avanzo(p_orden);
+  if v_avanzo is not null then
+    if v_ot.estado = 'ANULADA' then
+      raise exception 'La ficha de la OT % ya no se corrige: la OT está anulada.', v_ot.numero using errcode = 'check_violation';
+    end if;
+    raise exception 'La ficha de la OT % ya no se corrige: %. Lo que haya que cambiar se anota como observación en la OT.', v_ot.numero, v_avanzo
+      using errcode = 'check_violation';
+  end if;
+
+  if char_length(btrim(coalesce(p_motivo, ''))) < 5 then
+    raise exception 'Escribe por qué se corrige la ficha: queda en la OT y en el PDF.' using errcode = 'check_violation';
+  end if;
+  if char_length(btrim(p_motivo)) > 500 then
+    raise exception 'El motivo pasa de 500 caracteres: acórtalo.' using errcode = 'check_violation';
+  end if;
+  perform public.revisar_ficha_de_la_ot(p_ficha, p_accesorios);
+  if p_ruta_pdf is null or p_ruta_pdf not like 'ot/' || p_orden || '/%'
+     or not exists (select 1 from storage.objects s
+                     where s.bucket_id = 'adjuntos-ot' and s.name = p_ruta_pdf and s.owner_id = (auth.uid())::text) then
+    raise exception 'El PDF de la versión nueva no llegó en su sitio: vuelve a intentar.' using errcode = 'check_violation';
+  end if;
+
+  -- Cómo estaban, para la historia.
+  select coalesce(jsonb_agg(jsonb_build_object('seccion', f.seccion, 'etiqueta', f.etiqueta, 'detalle', f.detalle)
+                            order by f.orden_seccion, f.orden_linea), '[]'::jsonb)
+    into v_ficha_antes from public.ot_ficha_tecnica f where f.orden_id = p_orden;
+  select coalesce(jsonb_agg(jsonb_build_object('descripcion', a.descripcion, 'cantidad', a.cantidad, 'unidad', a.unidad,
+                                               'incluye', a.incluye_el_accesorio) order by a.orden), '[]'::jsonb)
+    into v_acc_antes from public.ot_accesorios a where a.orden_id = p_orden;
+
+  -- El PDF de la versión: el más nuevo de la OT es el que vale.
+  insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+  values (p_orden, 'ORDEN', coalesce(nullif(btrim(p_nombre_pdf), ''), 'orden.pdf'), p_ruta_pdf, 'application/pdf',
+          p_tamano_pdf, public.usuario_actual())
+  returning id into v_adjunto;
+
+  -- La ficha y los accesorios nuevos reemplazan a los de antes (que quedan en la corrección).
+  -- Los accesorios de la OT emitida solo cambian por aquí (`fn_los_accesorios_salen_de_la_ficha`).
+  perform set_config('mw.ficha_de_la_ot', p_orden::text, true);
+  delete from public.ot_ficha_tecnica where orden_id = p_orden;
+  delete from public.ot_accesorios where orden_id = p_orden;
+  for v_e in select value from jsonb_array_elements(p_ficha) loop
+    v_seccion := upper(btrim(v_e->>'seccion'));
+    if v_seccion is distinct from v_anterior then
+      v_ns := v_ns + 1;
+      v_nl := 0;
+      v_anterior := v_seccion;
+    end if;
+    insert into public.ot_ficha_tecnica (orden_id, seccion, orden_seccion, orden_linea, etiqueta, detalle)
+    values (p_orden, v_seccion, v_ns, v_nl, nullif(upper(btrim(coalesce(v_e->>'etiqueta', ''))), ''), btrim(v_e->>'detalle'));
+    v_nl := v_nl + 1;
+  end loop;
+  for v_e in select value from jsonb_array_elements(coalesce(p_accesorios, '[]'::jsonb)) loop
+    v_i := v_i + 1;
+    insert into public.ot_accesorios (orden_id, orden, cantidad, unidad, descripcion, incluye_el_accesorio)
+    values (p_orden, v_i, coalesce(nullif(v_e->>'cantidad', '')::numeric, 1),
+            coalesce(nullif(btrim(coalesce(v_e->>'unidad', '')), ''), 'unid'), btrim(v_e->>'descripcion'),
+            coalesce((v_e->>'incluye')::boolean, true));
+  end loop;
+
+  perform set_config('mw.ficha_de_la_ot', '', true);
+
+  insert into public.ot_ficha_correcciones (orden_id, version, motivo, ficha_anterior, accesorios_anteriores, adjunto_id, corregida_por, huella)
+  values (p_orden, p_version, btrim(p_motivo), v_ficha_antes, v_acc_antes, v_adjunto, public.usuario_actual(), v_huella);
+
+  -- En la historia de la OT (pestaña «Historial»), con su motivo: la tarjeta
+  -- de la ficha lista además todas las versiones.
+  perform public.ot_registrar_evento_interna(p_orden, 'DOCUMENTO',
+    format('Ficha corregida a la versión %s. Motivo: %s', p_version, public.con_punto_final(btrim(p_motivo))),
+    jsonb_build_object('version', p_version, 'adjunto_id', v_adjunto), null, public.usuario_actual());
+
+  -- Quien trabaja con la ficha se entera: Diseño, el taller y Gerencia. La OT
+  -- en borrador todavía no se le anunció a Diseño ni al taller (se les avisa
+  -- cuando Gerencia la aprueba): ahí solo se entera quien la aprueba.
+  select u.codigo_interno into v_codigo from public.unidades u where u.id = v_ot.unidad_id;
+  v_aviso := format('Administración corrigió la ficha de la OT %s%s: versión %s. Motivo: %s',
+                    v_ot.numero, coalesce(' (' || v_codigo || ')', ''), p_version, public.con_punto_final(btrim(p_motivo)));
+  if v_ot.estado <> 'BORRADOR' then
+    perform public.notificar_a_permiso('diseno.codigos', 'Ficha corregida: OT ' || v_ot.numero, v_aviso,
+      '/ordenes/' || p_orden || '?version=' || p_version || '#ficha-tecnica', 'ordenes_trabajo', p_orden, public.usuario_actual());
+    perform public.notificar_a_permiso('produccion.actividades', 'Ficha corregida: OT ' || v_ot.numero, v_aviso,
+      '/ordenes/' || p_orden || '?version=' || p_version || '#ficha-tecnica', 'ordenes_trabajo', p_orden, public.usuario_actual());
+  end if;
+  perform public.notificar_a_permiso('ordenes.aprobar', 'Ficha corregida: OT ' || v_ot.numero, v_aviso,
+    '/ordenes/' || p_orden || '?version=' || p_version || '#ficha-tecnica', 'ordenes_trabajo', p_orden, public.usuario_actual());
+
+  return p_version;
+end;
+$$;
+revoke all on function public.corregir_ficha_de_la_ot(uuid, smallint, text, jsonb, jsonb, text, text, bigint) from public, anon;
+grant execute on function public.corregir_ficha_de_la_ot(uuid, smallint, text, jsonb, jsonb, text, text, bigint) to authenticated;
+
+comment on function public.corregir_ficha_de_la_ot(uuid, smallint, text, jsonb, jsonb, text, text, bigint) is
+  'Administración corrige la ficha y los accesorios de una OT emitida en el sistema mientras no avanzó: versión nueva con su motivo y su PDF, y aviso a Diseño, al taller y a Gerencia; en borrador, solo a Gerencia (migraciones 20261218100000 y 20261219100000).';

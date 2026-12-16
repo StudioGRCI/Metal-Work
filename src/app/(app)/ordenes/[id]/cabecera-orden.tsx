@@ -162,7 +162,7 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
           <span data-orden-registrada>
             {/* La creada en el sistema toma el número al registrarse: si no es el que se mostró, se dice. */}
             {emitidaEnSistema && numeroMostrado && numeroMostrado !== orden.numero
-              ? `Salió con el número ${orden.numero}: mientras la llenabas se emitió la ${numeroMostrado}. `
+              ? `Salió con el número ${orden.numero}: el ${numeroMostrado} que se mostraba ya no estaba libre al registrarla. `
               : ''}
             {/* A quien no aprueba no se le pide que apruebe: se le dice quién lo hace. */}
             {puede(perfil, 'ordenes.aprobar')
@@ -171,13 +171,24 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
           </span>
         </AvisoEnfocado>
       )}
+      {/* A quien la aprueba se le dice dónde está lo que aprueba: el PDF no lo
+          abre, y la ficha va al final del resumen. */}
+      {!creada && vista === 'resumen' && orden.estado === 'BORRADOR' && emitidaEnSistema && puede(perfil, 'ordenes.aprobar') && (
+        <p className="mb-4 rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-sm text-texto text-pretty" data-revisa-la-ficha>
+          Esta OT se hizo en el sistema y espera la aprobación. Lo que se va a trabajar está en su{' '}
+          <a href="#ficha-tecnica" className="font-medium text-acento underline">
+            ficha técnica
+          </a>
+          .
+        </p>
+      )}
       {/* La emitida en el sistema desde su cotización (plan de las OT en el
           sistema, entrega 1) nace aprobada: Diseño ya la tiene. */}
       {creada && orden.estado === 'APROBADA' && emitidaEnSistema && (
         <AvisoEnfocado className="mb-4 rounded-[var(--radius-base)] bg-exito-suave px-3 py-2">
           <span data-ot-emitida>
             {numeroMostrado && numeroMostrado !== orden.numero
-              ? `Salió con el número ${orden.numero}: mientras la llenabas se emitió la ${numeroMostrado}. `
+              ? `Salió con el número ${orden.numero}: el ${numeroMostrado} que se mostraba ya no estaba libre al registrarla. `
               : ''}
             OT emitida con su PDF y su{' '}
             <a href="#ficha-tecnica" className="font-medium text-acento underline">
@@ -197,7 +208,9 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
             <a href="#ficha-tecnica" className="font-medium text-acento underline">
               ficha técnica
             </a>{' '}
-            quedó en la versión {corregidaA}, con su PDF nuevo. Diseño, Producción y Gerencia recibieron el aviso.
+            quedó en la versión {corregidaA}, con su PDF nuevo.{' '}
+            {/* En borrador la OT todavía no se le anunció a Diseño ni al taller. */}
+            {orden.estado === 'BORRADOR' ? 'Gerencia, que la tiene por aprobar, recibió el aviso.' : 'Diseño, Producción y Gerencia recibieron el aviso.'}
           </span>
         </AvisoEnfocado>
       )}

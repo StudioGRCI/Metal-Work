@@ -122,7 +122,7 @@ export function FormularioCorregirFicha({ ot, plantillas }: { ot: OtParaCorregir
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-texto-suave text-pretty">
-          Al guardar, el sistema arma el PDF de la versión {version} sin precios ni forma de pago, y avisa a Diseño, Producción y Gerencia.
+          Al guardar, el sistema arma el PDF de la versión {version} sin precios ni forma de pago, y avisa a {ot.estado === 'BORRADOR' ? 'Gerencia, que la tiene por aprobar' : 'Diseño, Producción y Gerencia'}.
         </p>
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <EnlaceBoton href={`/ordenes/${ot.id}`} variante="contorno" tamano="lg">
