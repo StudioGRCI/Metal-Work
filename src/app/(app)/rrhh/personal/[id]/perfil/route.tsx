@@ -12,7 +12,7 @@ import { ESTADO_EVALUACION_DISENO, definir } from '@/lib/dominio/estados'
 import { puntajeDiseno } from '@/lib/dominio/evaluacion-diseno'
 import { etiquetaDelPeriodo, mesesDelPeriodo, periodoDeIndicadores } from '@/lib/dominio/indicadores-rrhh'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
-import { HORAS_DEL_MES, MOTIVO_OBSERVACION, TIPO_CUENTA, TIPO_OBSERVACION, horaCorta, horasCortas, minutosLargos } from '@/lib/dominio/rrhh'
+import { HORAS_DEL_MES, MOTIVO_OBSERVACION, TIPO_OBSERVACION, horaCorta, horasCortas, minutosLargos, textoDeLaCuenta } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
@@ -113,9 +113,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           seccion: 'Ficha',
           fecha: null,
           dato: 'Cuenta',
-          detalle: persona.cuenta
-            ? `${persona.cuenta.banco} · ${TIPO_CUENTA[persona.cuenta.tipo_cuenta]?.etiqueta ?? persona.cuenta.tipo_cuenta} · ${persona.cuenta.numero_cuenta}${persona.cuenta.cci ? ` · CCI ${persona.cuenta.cci}` : ''}`
-            : 'Sin cuenta',
+          detalle: persona.cuenta ? textoDeLaCuenta(persona.cuenta) : 'Sin cuenta',
         }]
       : []),
     ...(llevaElPersonal

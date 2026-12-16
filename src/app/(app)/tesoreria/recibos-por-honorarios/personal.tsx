@@ -1,4 +1,5 @@
 import { CajaDeLaLinea } from '@/components/finanzas/caja-del-pago'
+import { PagoEnEfectivo } from '@/components/finanzas/pago-en-efectivo'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta } from '@/components/ui/tarjeta'
@@ -6,6 +7,7 @@ import { SinDatos } from '@/components/ui/tabla'
 import type { CajaDelPago } from '@/lib/datos/caja'
 import type { CuentaParaElRxh, ReciboRxh } from '@/lib/datos/rxh-personal'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
+import { cobraEnEfectivo } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, moneda, porcentajeCorto } from '@/lib/format'
 
 import { EnlaceArchivo } from '../../subcontratos/enlace-archivo'
@@ -114,7 +116,9 @@ function Fila({
           </p>
           {!pago && (
             <p className="mt-1 text-xs text-texto" data-cuenta>
-              {cuenta ? (
+              {cuenta && cobraEnEfectivo(cuenta.tipo_cuenta) ? (
+                <PagoEnEfectivo />
+              ) : cuenta ? (
                 <>
                   {cuenta.banco}
                   {' · '}

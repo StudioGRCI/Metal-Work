@@ -10,7 +10,7 @@ import { Tarjeta } from '@/components/ui/tarjeta'
 import { areasParaPersonal, listarTrabajadores, periodosAnteriores, type Trabajador } from '@/lib/datos/rrhh'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { filtroDeFecha } from '@/lib/dominio/periodo'
-import { HORAS_DEL_MES, TIPO_CUENTA, horaCorta } from '@/lib/dominio/rrhh'
+import { HORAS_DEL_MES, TIPO_CUENTA, cobraEnEfectivo, horaCorta } from '@/lib/dominio/rrhh'
 import { fecha, hoyLima, moneda, parteDe, porcentaje } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
@@ -196,7 +196,9 @@ function FilaTrabajador({
         )}
         {gestiona && (
           <p className="hidden text-xs text-texto-suave md:block xl:hidden">
-            {t.cuenta ? (
+            {t.cuenta && cobraEnEfectivo(t.cuenta.tipo_cuenta) ? (
+              'Cobra en efectivo'
+            ) : t.cuenta ? (
               <>
                 {t.cuenta.banco} · <span className="tabular">{t.cuenta.numero_cuenta}</span>
               </>
@@ -212,7 +214,12 @@ function FilaTrabajador({
       </TD>
       {ve && (
         <TD className="hidden align-top xl:table-cell">
-          {!gestiona ? null : t.cuenta ? (
+          {!gestiona ? null : t.cuenta && cobraEnEfectivo(t.cuenta.tipo_cuenta) ? (
+            <>
+              <p className="text-sm text-texto">Efectivo</p>
+              <p className="text-xs text-texto-suave">Firma una constancia en cada pago</p>
+            </>
+          ) : t.cuenta ? (
             <>
               <p className="text-sm text-texto">
                 {t.cuenta.banco} · {TIPO_CUENTA[t.cuenta.tipo_cuenta]?.etiqueta ?? t.cuenta.tipo_cuenta}

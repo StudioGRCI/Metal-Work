@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CajaDeLaLinea } from '@/components/finanzas/caja-del-pago'
+import { PagoEnEfectivo } from '@/components/finanzas/pago-en-efectivo'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -11,7 +12,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { planillaDiaria, type PagoPlanilla, type PersonaPlanilla } from '@/lib/datos/planilla-diaria'
 import { ESTADO_PLANILLA, estadoDePlanilla, personasTexto } from '@/lib/dominio/planilla-diaria'
-import { TIPO_CUENTA, horasCortas } from '@/lib/dominio/rrhh'
+import { TIPO_CUENTA, cobraEnEfectivo, horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
@@ -236,6 +237,8 @@ function Persona({
             <p className="mt-1 text-xs text-texto-suave" data-cuenta>
               {cuentaSinLeer ? (
                 'No se pudo leer su cuenta: vuelve a cargar la pantalla'
+              ) : cobraEnEfectivo(g.cuenta?.tipo_cuenta) ? (
+                <PagoEnEfectivo />
               ) : g.cuenta?.numero_cuenta ? (
                 <>
                   {g.cuenta.banco} · {TIPO_CUENTA[g.cuenta.tipo_cuenta ?? '']?.etiqueta ?? g.cuenta.tipo_cuenta} ·{' '}

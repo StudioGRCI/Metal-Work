@@ -29,7 +29,7 @@ export type Trabajador = {
   planilla: 'TALLER' | 'ADMINISTRATIVA'
   area: { id: string; codigo: string; nombre: string } | null
   /** Solo la ve RR. HH.: para el portero el embed llega vacío. */
-  cuenta: { banco: string; tipo_cuenta: string; numero_cuenta: string; cci: string | null } | null
+  cuenta: { banco: string | null; tipo_cuenta: string; numero_cuenta: string | null; cci: string | null } | null
   /** Lo que cuesta al mes. Solo lo ve RR. HH.: de ahí sale el costo de su hora en el tareo. */
   costo_mensual: number | null
   /** Lo que se le paga al mes, sin aportes. Solo lo ve RR. HH.: de ahí sale su hora en la planilla diaria. */

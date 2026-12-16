@@ -12,8 +12,35 @@ export const TIPO_CUENTA: Record<string, Def> = {
   CORRIENTE: { etiqueta: 'Corriente', tono: 'neutro' },
   SUELDO: { etiqueta: 'Cuenta sueldo', tono: 'neutro' },
   CTS: { etiqueta: 'CTS', tono: 'neutro' },
+  // No es una cuenta: se le paga en efectivo (migración 20261217200000).
+  EFECTIVO: { etiqueta: 'Efectivo', tono: 'aviso' },
 }
+/** Los tipos de cuenta bancaria; el efectivo va aparte, sin banco ni número. */
 export const TIPOS_CUENTA = ['AHORROS', 'CORRIENTE', 'SUELDO', 'CTS'] as const
+export const EFECTIVO = 'EFECTIVO'
+
+/** A quien se le paga en efectivo: la base lo guarda como `tipo_cuenta = 'EFECTIVO'`. */
+export function cobraEnEfectivo(tipoCuenta: string | null | undefined): boolean {
+  return tipoCuenta === EFECTIVO
+}
+
+/**
+ * Lo que se le recuerda a quien registra o paga en efectivo. Sin el papel firmado
+ * no hay cómo probar el pago si la persona denuncia ante SUNAFIL (DKS, 2026-12-16).
+ */
+/** Lo mismo, corto, para quien paga (Tesorería), junto a la persona. */
+export const AVISO_EFECTIVO_AL_PAGAR =
+  'Se le paga en efectivo: hazle firmar un papel de que recibió el pago, con su nombre, DNI y teléfono escritos de su puño, y súbelo como comprobante. Es el respaldo ante SUNAFIL.'
+
+export const AVISO_EFECTIVO =
+  'Ten cuidado con el pago en efectivo: cada vez que se le pague (sueldo o bono), hazle firmar un papel que diga que lo recibió en efectivo, con su nombre, su DNI y su teléfono escritos de su puño. Guárdalo: es el respaldo ante una denuncia en SUNAFIL.'
+
+/** «BCP · Ahorros · 191-… · CCI …», o «Efectivo» si se le paga en efectivo. */
+export function textoDeLaCuenta(c: { banco: string | null; tipo_cuenta: string; numero_cuenta: string | null; cci: string | null }): string {
+  if (cobraEnEfectivo(c.tipo_cuenta)) return 'Efectivo (firma una constancia en cada pago)'
+  const tipo = TIPO_CUENTA[c.tipo_cuenta]?.etiqueta ?? c.tipo_cuenta
+  return `${c.banco ?? ''} · ${tipo} · ${c.numero_cuenta ?? ''}${c.cci ? ` · CCI ${c.cci}` : ''}`
+}
 
 /** Los bancos más comunes de la planilla, para no escribirlos de tres maneras. */
 export const BANCOS = ['BCP', 'BBVA', 'Interbank', 'Scotiabank', 'Banco de la Nación', 'Caja Piura', 'Caja Trujillo'] as const

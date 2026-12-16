@@ -16,7 +16,6 @@ import { listarObservaciones, listarPermisos, resumenTardanzas, trabajadorPorId,
 import {
   HORAS_DEL_MES,
   MOTIVO_OBSERVACION,
-  TIPO_CUENTA,
   TIPO_OBSERVACION,
   horaCorta,
   horasCortas,
@@ -25,6 +24,7 @@ import {
   mesVecino,
   minutosLargos,
   porcentajeCorto,
+  textoDeLaCuenta,
 } from '@/lib/dominio/rrhh'
 import { fecha, hoyLima, mesLargo, moneda } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -570,9 +570,7 @@ function Ficha({
       // la base no se la da, y diría «Sin cuenta».
       ...(corrige ? ([[
         'Cuenta',
-        t.cuenta
-          ? `${t.cuenta.banco} · ${TIPO_CUENTA[t.cuenta.tipo_cuenta]?.etiqueta ?? t.cuenta.tipo_cuenta} · ${t.cuenta.numero_cuenta}${t.cuenta.cci ? ` · CCI ${t.cuenta.cci}` : ''}`
-          : 'Sin cuenta',
+        t.cuenta ? textoDeLaCuenta(t.cuenta) : 'Sin cuenta',
       ]] as [string, ReactNode][]) : []),
       ['Gana al mes', t.remuneracion_mensual ? `${moneda(t.remuneracion_mensual)} · ${moneda(t.remuneracion_mensual / HORAS_DEL_MES)} la hora` : 'Sin remuneración'],
       ['Cuesta al mes', t.costo_mensual ? `${moneda(t.costo_mensual)} · ${moneda(t.costo_mensual / HORAS_DEL_MES)} la hora` : 'Sin costo mensual'],
