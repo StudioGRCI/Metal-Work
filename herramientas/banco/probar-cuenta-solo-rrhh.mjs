@@ -47,10 +47,10 @@ async function entrar(correo, viewport) {
 
 try {
   await db.connect()
-  // Una persona activa con cuenta: el número es inventado.
+  // Una persona activa con cuenta en un banco (no en efectivo, que no tiene número): el número es inventado.
   const { rows } = await db.query(
     `select t.id, t.apellidos, t.nombres, c.numero_cuenta from trabajadores t join trabajador_cuentas c on c.trabajador_id = t.id
-      where t.activo order by t.creado_en desc limit 1`,
+      where t.activo and c.tipo_cuenta <> 'EFECTIVO' order by t.creado_en desc limit 1`,
   )
   if (rows.length === 0) throw new Error('El banco no tiene a nadie activo con cuenta: corre antes probar-hoja-de-la-persona.mjs')
   const p = rows[0]

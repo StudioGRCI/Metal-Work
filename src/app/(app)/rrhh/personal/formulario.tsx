@@ -1,7 +1,7 @@
 'use client'
 
 import { Banknote, Landmark, Pencil, TriangleAlert, UserPlus, UserRoundCheck, UserRoundX } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
@@ -206,6 +206,7 @@ function FormularioTrabajador({
   })
   const t = trabajador
   const [enEfectivo, setEnEfectivo] = useState(() => cobraEnEfectivo(t?.cuenta?.tipo_cuenta))
+  const radioEfectivo = useRef<HTMLInputElement>(null)
   return (
     <form onSubmit={alEnviar} className="space-y-5">
       <input type="hidden" name="id" value={id} />
@@ -273,11 +274,9 @@ function FormularioTrabajador({
       </fieldset>
 
       <fieldset className="space-y-4">
-        <legend className="text-sm font-semibold text-texto">Dónde se le paga</legend>
+        <legend className="text-sm font-semibold text-texto">Cómo se le paga</legend>
         <fieldset>
-          <legend className="mb-2 text-xs font-medium text-texto-suave">
-            Cómo se le paga<span className="ml-0.5 text-peligro">*</span>
-          </legend>
+          <legend className="sr-only">Forma de pago (obligatoria)</legend>
           <div className="grid gap-2 sm:grid-cols-2">
             <label className={OPCION}>
               <input
@@ -298,6 +297,7 @@ function FormularioTrabajador({
                 type="radio"
                 name="forma_pago"
                 value={EFECTIVO}
+                ref={radioEfectivo}
                 checked={enEfectivo}
                 onChange={() => setEnEfectivo(true)}
                 className={RADIO}
@@ -309,57 +309,65 @@ function FormularioTrabajador({
             </label>
           </div>
         </fieldset>
-        {enEfectivo ? (
-          <p className="flex items-start gap-2 rounded-[var(--radius-base)] border border-aviso/40 bg-aviso-suave px-3 py-2 text-sm text-texto" data-aviso-efectivo>
-            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-aviso" />
-            <span>{AVISO_EFECTIVO}</span>
-          </p>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Campo etiqueta="Banco" htmlFor={`tr-banco-${id}`} requerido>
-              <Entrada
-                id={`tr-banco-${id}`}
-                name="banco"
-                required
-                minLength={2}
-                maxLength={60}
-                list={`tr-bancos-${id}`}
-                defaultValue={t?.cuenta?.banco ?? ''}
-                autoComplete="off"
-                onChange={(e) => {
-                  // Quien busca «Efectivo» en la lista de bancos lo encuentra ahí también.
-                  if (e.currentTarget.value.trim().toLowerCase() === 'efectivo') setEnEfectivo(true)
-                }}
-              />
-              <datalist id={`tr-bancos-${id}`}>
-                {BANCOS.map((b) => (
-                  <option key={b} value={b} />
-                ))}
-                <option value="Efectivo" />
-              </datalist>
-            </Campo>
-            <Campo etiqueta="Tipo de cuenta" htmlFor={`tr-tipo-${id}`} requerido>
-              <Seleccion
-                id={`tr-tipo-${id}`}
-                name="tipo_cuenta"
-                required
-                defaultValue={t?.cuenta && !cobraEnEfectivo(t.cuenta.tipo_cuenta) ? t.cuenta.tipo_cuenta : 'AHORROS'}
-              >
-                {TIPOS_CUENTA.map((valor) => (
-                  <option key={valor} value={valor}>
-                    {TIPO_CUENTA[valor].etiqueta}
-                  </option>
-                ))}
-              </Seleccion>
-            </Campo>
-            <Campo etiqueta="Número de cuenta" htmlFor={`tr-cuenta-${id}`} requerido>
-              <Entrada id={`tr-cuenta-${id}`} name="numero_cuenta" required inputMode="numeric" pattern="[0-9\-]{6,30}" maxLength={30} defaultValue={t?.cuenta?.numero_cuenta ?? ''} autoComplete="off" className="tabular" />
-            </Campo>
-            <Campo etiqueta="CCI" htmlFor={`tr-cci-${id}`} ayuda="Los 20 dígitos, si el pago va a otro banco.">
-              <Entrada id={`tr-cci-${id}`} name="cci" inputMode="numeric" pattern="[0-9]{20}" maxLength={20} defaultValue={t?.cuenta?.cci ?? ''} autoComplete="off" className="tabular" />
-            </Campo>
-          </div>
-        )}
+        {/* Siempre montada: el aviso que nace con su texto no se anuncia. */}
+        <div role="status" className={enEfectivo ? undefined : 'sr-only'}>
+          {enEfectivo && (
+            <p className="flex items-start gap-2 rounded-[var(--radius-base)] border border-aviso/40 bg-aviso-suave px-3 py-2 text-sm text-texto" data-aviso-efectivo>
+              <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-aviso" />
+              <span>{AVISO_EFECTIVO}</span>
+            </p>
+          )}
+        </div>
+        {/* En efectivo se esconde y se apaga (no se envía ni se exige), pero guarda lo escrito por si se vuelve a cuenta. */}
+        <fieldset disabled={enEfectivo} className={enEfectivo ? 'hidden' : 'grid min-w-0 gap-4 sm:grid-cols-2'}>
+          <Campo etiqueta="Banco" htmlFor={`tr-banco-${id}`} requerido>
+            <Entrada
+              id={`tr-banco-${id}`}
+              name="banco"
+              required
+              minLength={2}
+              maxLength={60}
+              list={`tr-bancos-${id}`}
+              defaultValue={t?.cuenta?.banco ?? ''}
+              autoComplete="off"
+              onChange={(e) => {
+                // Quien busca «Efectivo» en la lista de bancos lo encuentra ahí también.
+                if (e.currentTarget.value.trim().toLowerCase() === 'efectivo') {
+                  e.currentTarget.value = ''
+                  setEnEfectivo(true)
+                  // El campo se esconde con el cursor adentro: pasa a «Efectivo», que es lo que cambió.
+                  requestAnimationFrame(() => radioEfectivo.current?.focus())
+                }
+              }}
+            />
+            <datalist id={`tr-bancos-${id}`}>
+              {BANCOS.map((b) => (
+                <option key={b} value={b} />
+              ))}
+              <option value="Efectivo" />
+            </datalist>
+          </Campo>
+          <Campo etiqueta="Tipo de cuenta" htmlFor={`tr-tipo-${id}`} requerido>
+            <Seleccion
+              id={`tr-tipo-${id}`}
+              name="tipo_cuenta"
+              required
+              defaultValue={t?.cuenta && !cobraEnEfectivo(t.cuenta.tipo_cuenta) ? t.cuenta.tipo_cuenta : 'AHORROS'}
+            >
+              {TIPOS_CUENTA.map((valor) => (
+                <option key={valor} value={valor}>
+                  {TIPO_CUENTA[valor].etiqueta}
+                </option>
+              ))}
+            </Seleccion>
+          </Campo>
+          <Campo etiqueta="Número de cuenta" htmlFor={`tr-cuenta-${id}`} requerido>
+            <Entrada id={`tr-cuenta-${id}`} name="numero_cuenta" required inputMode="numeric" pattern="[0-9\-]{6,30}" maxLength={30} defaultValue={t?.cuenta?.numero_cuenta ?? ''} autoComplete="off" className="tabular" />
+          </Campo>
+          <Campo etiqueta="CCI" htmlFor={`tr-cci-${id}`} ayuda="Los 20 dígitos, si el pago va a otro banco.">
+            <Entrada id={`tr-cci-${id}`} name="cci" inputMode="numeric" pattern="[0-9]{20}" maxLength={20} defaultValue={t?.cuenta?.cci ?? ''} autoComplete="off" className="tabular" />
+          </Campo>
+        </fieldset>
       </fieldset>
 
       <fieldset className="space-y-4">

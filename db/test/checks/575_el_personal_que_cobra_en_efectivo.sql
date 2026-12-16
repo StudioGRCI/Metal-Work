@@ -78,6 +78,12 @@ begin
   set local role authenticated;
   select tipo_cuenta, banco into v_tipo, v_banco from public.planilla_diaria_cuentas(current_setting('prueba.pd')::uuid);
   perform test.afirmar(v_tipo = 'EFECTIVO' and v_banco is null, 'Tesorería lee que se le paga en efectivo');
+  -- Y no puede cambiarle la forma de pago: la ficha es de RR. HH.
+  perform test.debe_fallar(
+    format('select public.rrhh_guardar_trabajador(%L, ''Elsa'', ''Efectivo'', ''70000575'', null, null, ''08:00'', ''18:00'', ''BCP'', ''AHORROS'', ''123456'', null)',
+           current_setting('prueba.t1')),
+    'Tesorería no cambia la forma de pago de nadie');
+  perform test.afirmar((select count(*) from public.trabajador_cuentas) = 0, 'Tesorería no lee la tabla de cuentas');
   reset role;
 end $$;
 

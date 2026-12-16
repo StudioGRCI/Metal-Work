@@ -1,6 +1,6 @@
 import { Banknote } from 'lucide-react'
 
-import { AVISO_EFECTIVO_AL_PAGAR } from '@/lib/dominio/rrhh'
+import { AVISO_EFECTIVO } from '@/lib/dominio/rrhh'
 
 /**
  * Lo que ve Tesorería en lugar de la cuenta de quien cobra en efectivo: que no
@@ -11,7 +11,9 @@ export function PagoEnEfectivo() {
   return (
     <span className="flex items-start gap-1.5 text-aviso" data-pago-efectivo>
       <Banknote aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-      <span>{AVISO_EFECTIVO_AL_PAGAR}</span>
+      <span>
+        <span className="font-medium">Efectivo.</span> {AVISO_EFECTIVO}
+      </span>
     </span>
   )
 }

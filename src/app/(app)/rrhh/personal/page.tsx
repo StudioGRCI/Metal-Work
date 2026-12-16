@@ -195,7 +195,8 @@ function FilaTrabajador({
           </p>
         )}
         {gestiona && (
-          <p className="hidden text-xs text-texto-suave md:block xl:hidden">
+          // Quien cobra en efectivo se dice también en el teléfono: es la excepción.
+          <p className={`text-xs text-texto-suave xl:hidden ${t.cuenta && cobraEnEfectivo(t.cuenta.tipo_cuenta) ? '' : 'hidden md:block'}`}>
             {t.cuenta && cobraEnEfectivo(t.cuenta.tipo_cuenta) ? (
               'Cobra en efectivo'
             ) : t.cuenta ? (

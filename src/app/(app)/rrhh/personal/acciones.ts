@@ -69,7 +69,8 @@ export async function guardarTrabajador(_previo: unknown, formulario: FormData):
       fecha_ingreso: dato(formulario, 'fecha_ingreso'),
       planilla: dato(formulario, 'planilla'),
       pago: {
-        forma: dato(formulario, 'forma_pago'),
+        // Una pestaña de antes de esta opción no la manda: era siempre con cuenta.
+        forma: dato(formulario, 'forma_pago') || 'CUENTA',
         banco: dato(formulario, 'banco'),
         tipo_cuenta: dato(formulario, 'tipo_cuenta'),
         numero_cuenta: dato(formulario, 'numero_cuenta').replace(/\s/g, ''),

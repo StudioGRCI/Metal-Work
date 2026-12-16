@@ -102,8 +102,8 @@ function Fila({
   const nombre = r.nombre
   return (
     <li className="space-y-2 px-4 py-3" data-rxh={r.numero}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
+        <div className="min-w-0 flex-1">
           <p className="font-medium text-texto">{nombre}</p>
           <p className="text-xs text-texto-suave">
             Recibo <span className="tabular text-texto">{r.numero}</span> del {fecha(r.fecha_emision)}

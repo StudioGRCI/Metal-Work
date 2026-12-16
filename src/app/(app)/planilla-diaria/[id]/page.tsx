@@ -69,7 +69,7 @@ export default async function PaginaPlanilla({ params }: PageProps<'/planilla-di
                 planillaId={p.id}
                 pagoId={crypto.randomUUID()}
                 hoy={hoy}
-                porPagar={porPagar.map((g) => ({ id: g.id, nombre: g.nombre, total: g.total }))}
+                porPagar={porPagar.map((g) => ({ id: g.id, nombre: g.nombre, total: g.total, efectivo: cobraEnEfectivo(g.cuenta?.tipo_cuenta) }))}
                 cuentas={cuentasCaja}
               />
             )}
@@ -192,8 +192,8 @@ function Persona({
 }) {
   return (
     <li className="space-y-3 px-4 py-3" data-persona={g.nombre}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <p className="font-medium text-texto">{g.nombre}</p>
           <p className="text-xs text-texto-suave">{g.cargo ?? 'Sin cargo'}</p>
           <p className="mt-1 text-xs text-texto">
@@ -238,7 +238,8 @@ function Persona({
               {cuentaSinLeer ? (
                 'No se pudo leer su cuenta: vuelve a cargar la pantalla'
               ) : cobraEnEfectivo(g.cuenta?.tipo_cuenta) ? (
-                <PagoEnEfectivo />
+                // El recordatorio, a quien paga y mientras falte pagarle; a los demás, solo cómo cobra.
+                paga && !pago ? <PagoEnEfectivo /> : 'Cobra en efectivo'
               ) : g.cuenta?.numero_cuenta ? (
                 <>
                   {g.cuenta.banco} · {TIPO_CUENTA[g.cuenta.tipo_cuenta ?? '']?.etiqueta ?? g.cuenta.tipo_cuenta} ·{' '}
@@ -251,7 +252,7 @@ function Persona({
             </p>
           )}
         </div>
-        <p className="tabular text-right text-base font-semibold text-texto">{moneda(g.total)}</p>
+        <p className="tabular shrink-0 text-right text-base font-semibold text-texto">{moneda(g.total)}</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs">

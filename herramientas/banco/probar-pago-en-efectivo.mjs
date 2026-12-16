@@ -91,6 +91,15 @@ async function cuentaEnLaBase() {
   return rows[0]
 }
 
+// Si algo falla a medias, la persona vuelve a su cuenta igual: el banco no queda cambiado.
+async function devolverSuCuenta() {
+  await base.query(
+    'update public.trabajador_cuentas set banco = $2, tipo_cuenta = $3, numero_cuenta = $4, cci = $5 where trabajador_id = $1',
+    [persona.id, persona.banco, persona.tipo_cuenta, persona.numero_cuenta, persona.cci],
+  )
+}
+
+try {
 // ---------------------------------------------------------------- RR. HH., monitor
 {
   const { pagina, contexto, errores } = await entrar('rrhh.local@metalwork.test', 1440)
@@ -100,15 +109,23 @@ async function cuentaEnLaBase() {
   // Escribir «Efectivo» en el banco también la pasa a efectivo.
   await ventana.getByLabel('Banco').fill('Efectivo')
   comprobar(await ventana.locator('[data-aviso-efectivo]').isVisible(), 'escribir «Efectivo» en el banco la pasa a efectivo')
+  await pagina.waitForTimeout(200)
+  comprobar(await ventana.getByLabel('Efectivo').evaluate((el) => el === document.activeElement), 'y el cursor pasa a la opción «Efectivo»')
   await ventana.getByLabel('Depósito en cuenta').check()
   comprobar(await ventana.getByLabel('Banco').isVisible(), 'de vuelta a «Depósito en cuenta» pide el banco otra vez')
+  // Lo escrito del banco se conserva al ir y volver.
+  await ventana.getByLabel('Número de cuenta').fill('123-4567890')
+  await ventana.getByLabel('Efectivo').check()
+  await ventana.getByLabel('Depósito en cuenta').check()
+  comprobar((await ventana.getByLabel('Número de cuenta').inputValue()) === '123-4567890', 'ir a efectivo y volver no borra lo escrito')
+  await ventana.getByLabel('Número de cuenta').fill(persona.numero_cuenta)
 
   await ventana.getByLabel('Efectivo').check()
   const aviso = ventana.locator('[data-aviso-efectivo]')
   comprobar(await aviso.isVisible(), 'al elegir «Efectivo» sale el aviso')
   const texto = (await aviso.innerText()).toLowerCase()
   comprobar(['firmar', 'dni', 'nombre', 'teléfono', 'sunafil'].every((p) => texto.includes(p)), `el aviso pide firma, DNI, nombre, teléfono y nombra SUNAFIL («${texto.slice(0, 80)}…»)`)
-  comprobar((await ventana.getByLabel('Banco').count()) === 0, 'en efectivo ya no pide banco ni cuenta')
+  comprobar(!(await ventana.getByLabel('Banco').isVisible()) && (await ventana.getByLabel('Banco').isDisabled()), 'en efectivo ya no pide banco ni cuenta')
   await aviso.scrollIntoViewIfNeeded()
   await pagina.screenshot({ path: join(CAPTURAS, 'efectivo-ficha-rrhh-1440.png') })
 
@@ -143,9 +160,17 @@ async function cuentaEnLaBase() {
 for (const ancho of [1440, 390]) {
   const { pagina, contexto, errores } = await entrar('tesoreria.local@metalwork.test', ancho)
   await pagina.goto(`${BASE}/planilla-diaria/${persona.planilla}`, { waitUntil: 'networkidle' })
-  const linea = pagina.locator('[data-pago-efectivo]').first()
+  const fila = pagina.locator(`li[data-persona="${persona.nombre}"]`)
+  const linea = fila.locator('[data-pago-efectivo]')
   const visible = await linea.isVisible().catch(() => false)
-  comprobar(visible, `Tesorería ve en ${persona.planilla ? persona.numero : ''} que se le paga en efectivo (${ancho})`)
+  comprobar(visible, `Tesorería ve en ${persona.numero}, en la fila de la persona, que se le paga en efectivo (${ancho})`)
+  // El monto sigue a la derecha, en el renglón del nombre, como en las demás filas.
+  const [cajaNombre, cajaMonto] = await Promise.all([
+    fila.locator('p.font-medium').first().boundingBox(),
+    fila.locator('p.tabular.font-semibold').first().boundingBox(),
+  ])
+  comprobar(cajaNombre && cajaMonto && Math.abs(cajaNombre.y - cajaMonto.y) < 12 && cajaMonto.x > cajaNombre.x,
+    `el monto queda a la derecha del nombre (${JSON.stringify(cajaNombre)} / ${JSON.stringify(cajaMonto)})`)
   if (visible) {
     const t = (await linea.innerText()).toLowerCase()
     comprobar(t.includes('firmar') && t.includes('dni') && t.includes('sunafil'), 'con el aviso de la constancia')
@@ -153,6 +178,26 @@ for (const ancho of [1440, 390]) {
     await pagina.evaluate(() => window.scrollBy(0, -200))
   }
   await pagina.screenshot({ path: join(CAPTURAS, `efectivo-planilla-tesoreria-${ancho}.png`) })
+
+  // La ventana del pago la distingue y no la marca en el lote.
+  const registrar = pagina.locator('[data-registrar-pago]')
+  if (await registrar.isVisible().catch(() => false)) {
+    await registrar.click()
+    const ventana = pagina.getByRole('dialog')
+    await ventana.waitFor({ state: 'visible', timeout: 15000 })
+    const suCasilla = ventana.locator('label', { hasText: persona.nombre })
+    comprobar((await suCasilla.innerText()).includes('Efectivo'), 'en la ventana del pago lleva la insignia «Efectivo»')
+    comprobar(!(await suCasilla.locator('input[type="checkbox"]').isChecked()), 'no sale marcada en el lote')
+    comprobar((await ventana.locator('[data-aviso-efectivo]').textContent()).trim() === '', 'sin marcarla, no hay aviso')
+    await suCasilla.locator('input[type="checkbox"]').check()
+    const aviso = ventana.locator('[data-aviso-efectivo]')
+    comprobar(await aviso.isVisible(), 'al marcarla, la ventana pide pagarle aparte con su constancia')
+    await aviso.scrollIntoViewIfNeeded()
+    await pagina.screenshot({ path: join(CAPTURAS, `efectivo-ventana-pago-${ancho}.png`) })
+    await pagina.keyboard.press('Escape')
+  } else {
+    comprobar(false, 'Tesorería tiene «Registrar pago» en la planilla')
+  }
   comprobar(errores.length === 0, `sin errores de consola (${errores.join(' | ')})`)
   await contexto.close()
 }
@@ -163,8 +208,10 @@ for (const ancho of [1440, 390]) {
   const ventana = await abrirFicha(pagina)
   await ventana.getByLabel('Depósito en cuenta').check()
   await ventana.getByRole('button', { name: 'Guardar la ficha' }).click()
-  const rechazo = await ventana.locator('[role="alert"], :invalid').first().isVisible().catch(() => false)
-  comprobar(rechazo || (await ventana.isVisible()), 'sin banco ni cuenta, la ficha no se guarda')
+  // La cuenta escrita antes de pasar a efectivo se conserva al volver; aquí venía de la base y se borró, así que se escribe.
+  await pagina.waitForTimeout(800)
+  comprobar((await cuentaEnLaBase())?.tipo_cuenta === 'EFECTIVO' && (await ventana.locator('input:invalid').count()) > 0,
+    'sin banco ni cuenta, la ficha no se guarda')
   await ventana.getByLabel('Banco').fill(persona.banco)
   await ventana.getByLabel('Tipo de cuenta').selectOption(persona.tipo_cuenta)
   await ventana.getByLabel('Número de cuenta').fill(persona.numero_cuenta)
@@ -172,9 +219,12 @@ for (const ancho of [1440, 390]) {
   await ventana.getByRole('button', { name: 'Guardar la ficha' }).click()
   await ventana.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
   const c = await cuentaEnLaBase()
-  comprobar(c?.tipo_cuenta === persona.tipo_cuenta && c.banco === persona.banco && c.numero_cuenta === persona.numero_cuenta,
+  comprobar(c?.tipo_cuenta === persona.tipo_cuenta && c.banco === persona.banco && c.numero_cuenta === persona.numero_cuenta && (c.cci ?? null) === (persona.cci ?? null),
     'de vuelta a su cuenta, la base queda como estaba')
   await contexto.close()
+}
+} finally {
+  await devolverSuCuenta()
 }
 
 await navegador.close()
