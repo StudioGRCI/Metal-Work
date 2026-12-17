@@ -3,6 +3,7 @@
 import { ArrowLeftRight, Ban, HandCoins, Undo2, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
 import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { ImportePropuesto } from '@/components/finanzas/importe-propuesto'
@@ -610,6 +611,7 @@ export function PagarCompra({
   cuentas,
   paraPagar,
   principal = true,
+  aCuenta,
 }: {
   ordenCompraId: string
   numero: string
@@ -622,6 +624,12 @@ export function PagarCompra({
   paraPagar?: ReactNode
   /** La que el proveedor devolvió entera no se debe: pagarla es la excepción y el botón va de contorno. */
   principal?: boolean
+  /**
+   * La OC con factura que Contabilidad todavía no registra (regla 24, entrega 3):
+   * se paga a cuenta, sin boleta. `motivo`: es el primer pago y pide por qué no
+   * se espera a Contabilidad.
+   */
+  aCuenta?: { motivo: boolean }
 }) {
   const pago = useIdDelEnvio('pago_compra', undefined, ordenCompraId)
   const [abierta, setAbierta] = useState(false)
@@ -667,13 +675,17 @@ export function PagarCompra({
         data-pagar-compra={numero}
       >
         <Wallet aria-hidden className="size-4" />
-        Registrar pago
+        {aCuenta ? 'Pagar a cuenta' : 'Registrar pago'}
       </Boton>
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Pago de la ${numero}`}
-        descripcion={`${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV.`}
+        descripcion={
+          aCuenta
+            ? `${conPunto(proveedor)} Va con factura y Contabilidad todavía no la registra: lo que pagues queda a cuenta. Hasta su total faltan ${montoEntero(saldo, codigoMoneda)}.`
+            : `${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV.`
+        }
         ancho="md"
       >
         <EnvioAnterior texto={pago.anterior} />
@@ -682,6 +694,13 @@ export function PagarCompra({
           {paraPagar}
           <input type="hidden" name="id" value={pago.id ?? ''} />
           <input type="hidden" name="orden_compra_id" value={ordenCompraId} />
+          {aCuenta && (
+            <>
+              <input type="hidden" name="con_factura" value="si" />
+              <input type="hidden" name="cancela" value="no" />
+              <input type="hidden" name="comprobante" value="" />
+            </>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo etiqueta="Día del pago" htmlFor={campo('fecha')} requerido>
               <Entrada id={campo('fecha')} name="fecha_pago" type="date" required value={dia} onChange={(e) => setDia(e.target.value)} max={hoy} />
@@ -700,24 +719,42 @@ export function PagarCompra({
                 className="tabular"
               />
             </Campo>
-            <Campo etiqueta="¿Cancela la OC?" htmlFor={campo('cancela')} requerido ayuda="«A cuenta» si todavía falta pagarle al proveedor; si llega al total, se cancela sola.">
-              <Seleccion id={campo('cancela')} name="cancela" defaultValue="si">
-                <option value="si">Sí, queda pagada</option>
-                <option value="no">No, es a cuenta</option>
-              </Seleccion>
-            </Campo>
+            {!aCuenta && (
+              <Campo etiqueta="¿Cancela la OC?" htmlFor={campo('cancela')} requerido ayuda="«A cuenta» si todavía falta pagarle al proveedor; si llega al total, se cancela sola.">
+                <Seleccion id={campo('cancela')} name="cancela" defaultValue="si">
+                  <option value="si">Sí, queda pagada</option>
+                  <option value="no">No, es a cuenta</option>
+                </Seleccion>
+              </Campo>
+            )}
             <Campo etiqueta="N.º de operación" htmlFor={campo('operacion')} ayuda="El que da el banco, si lo hay.">
               <Entrada id={campo('operacion')} name="operacion" maxLength={60} autoComplete="off" className="tabular" />
             </Campo>
-            <Campo etiqueta="Boleta, nota de venta o recibo" htmlFor={campo('comprobante')} ayuda="Su número, si ya la entregaron: B001-45.">
-              <Entrada id={campo('comprobante')} name="comprobante" minLength={3} maxLength={30} autoComplete="off" className="tabular uppercase" />
-            </Campo>
+            {!aCuenta && (
+              <Campo etiqueta="Boleta, nota de venta o recibo" htmlFor={campo('comprobante')} ayuda="Su número, si ya la entregaron: B001-45.">
+                <Entrada id={campo('comprobante')} name="comprobante" minLength={3} maxLength={30} autoComplete="off" className="tabular uppercase" />
+              </Campo>
+            )}
             <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} prefijo={`compra-${ordenCompraId}`} />
           </div>
           <Campo etiqueta="Voucher o constancia del pago" htmlFor={campo('archivo')} requerido>
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />
           </Campo>
-          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Registrar el pago" disabled={cuentas.length === 0} />
+          {aCuenta?.motivo && (
+            <MotivoParaSeguir
+              falta="Contabilidad todavía no registra la factura de esta compra."
+              espera="Contabilidad"
+              luego="pagas a cuenta con tu voucher y Contabilidad recibe el aviso; al registrar la factura, este pago ya figura descontado."
+              ejemplo="Ej.: el proveedor no despacha sin el adelanto"
+            />
+          )}
+          <PieDeVentana
+            error={error}
+            enviando={enviando}
+            alCancelar={() => setAbierta(false)}
+            texto={aCuenta ? 'Registrar el pago a cuenta' : 'Registrar el pago'}
+            disabled={cuentas.length === 0}
+          />
         </form>
       </Ventana>
     </>

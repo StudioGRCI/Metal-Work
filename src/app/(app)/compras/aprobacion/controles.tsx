@@ -3,11 +3,13 @@
 import { Ban, Check, X } from 'lucide-react'
 import { useState } from 'react'
 
+import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
 import type { PuestoAprobador, ReglaAprobacion } from '@/lib/datos/aprobacion-compras'
-import { useAccion, useEnvio } from '@/lib/envio'
+import { useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 
 import { anularCompra, aprobarCompra, fijarReglaAprobacion, rechazarCompra } from './acciones'
 
@@ -70,6 +72,9 @@ export function FormularioRegla({ regla, puestos }: { regla: ReglaAprobacion | n
  * `area`: la OC de un área administrativa; el motivo le llega a ella, no a Logística.
  * `sinCuenta`: el id del aviso de la OS cuyo proveedor no tiene cuenta. «Aprobar» va
  * apagado y lo nombra: la base la rechazaría igual (20261212140000). Rechazar sigue.
+ * `sinEsperarCuenta`: la regla 28 está en «Avisa» (entrega 3 del plan de áreas
+ * conectadas pero independientes) y quien aprueba puede seguir: «Aprobar» abre la
+ * ventana que pide el motivo, y Logística recibe el aviso para registrar la cuenta.
  */
 export function DecisionCompra({
   id,
@@ -77,14 +82,18 @@ export function DecisionCompra({
   tipo,
   area = null,
   sinCuenta = null,
+  sinEsperarCuenta = null,
 }: {
   id: string
   numero: string
   tipo: 'OC' | 'OS'
   area?: string | null
   sinCuenta?: string | null
+  sinEsperarCuenta?: { proveedor: string } | null
 }) {
   const [rechazando, setRechazando] = useState(false)
+  const [sinCuentaAbierta, setSinCuentaAbierta] = useState(false)
+  const conMotivo = sinCuenta !== null && sinEsperarCuenta !== null
   const aprobacion = useAccion(aprobarCompra, undefined, { documento: id })
   const rechazo = useEnvio(rechazarCompra, () => setRechazando(false))
 
@@ -100,8 +109,8 @@ export function DecisionCompra({
       <Boton
         type="button"
         cargando={aprobacion.enviando}
-        onClick={aprobar}
-        disabled={sinCuenta !== null}
+        onClick={conMotivo ? () => setSinCuentaAbierta(true) : aprobar}
+        disabled={sinCuenta !== null && !conMotivo}
         aria-describedby={sinCuenta ?? undefined}
         data-aprobar={numero}
       >
@@ -116,6 +125,15 @@ export function DecisionCompra({
         <p role="alert" className="w-full text-sm text-peligro">
           {aprobacion.error}
         </p>
+      )}
+      {conMotivo && (
+        <AprobarSinCuenta
+          id={id}
+          numero={numero}
+          proveedor={sinEsperarCuenta.proveedor}
+          abierta={sinCuentaAbierta}
+          alCerrar={() => setSinCuentaAbierta(false)}
+        />
       )}
       <Ventana
         abierta={rechazando}
@@ -212,5 +230,60 @@ export function AnularCompra({ id, numero, area = null }: { id: string; numero: 
         </form>
       </Ventana>
     </>
+  )
+}
+
+/**
+ * Aprobar la OS cuyo proveedor no tiene cuenta bancaria (regla 28 en «Avisa»).
+ * La ventana dice qué falta y de quién, y pide el motivo junto al botón; la
+ * base anota el pendiente para Logística, que lo cierra al registrar la cuenta.
+ */
+function AprobarSinCuenta({
+  id,
+  numero,
+  proveedor,
+  abierta,
+  alCerrar,
+}: {
+  id: string
+  numero: string
+  proveedor: string
+  abierta: boolean
+  alCerrar: () => void
+}) {
+  const { alEnviar, enviando, error } = useEnvio(aprobarCompra, alCerrar, { documento: `aprobar-sin-cuenta:${id}` })
+  const delMotivo = error !== null && /por qué sigues sin esperar|El motivo va en una línea/.test(error)
+  // El rechazo que no es del motivo lo dice `AvisoEnfocado`, que se lleva el cursor solo.
+  useCursorAlRechazo(enviando, delMotivo ? error : null, () =>
+    document.getElementById(`aprobar-sin-cuenta-${id}`)?.querySelector<HTMLElement>('input[name="motivo_para_seguir"]') ?? null,
+  )
+  return (
+    <Ventana abierta={abierta} alCerrar={alCerrar} titulo={`Aprobar la ${numero}`} descripcion={proveedor} ancho="md">
+      <form id={`aprobar-sin-cuenta-${id}`} onSubmit={alEnviar} className="space-y-4">
+        <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="tipo" value="OS" />
+        <fieldset disabled={enviando}>
+          <MotivoParaSeguir
+            falta={`${proveedor} todavía no tiene una cuenta bancaria registrada para el pago.`}
+            espera="Logística"
+            luego="la apruebas y Logística recibe el aviso para registrarla; la cuenta se pide recién al pagar."
+            error={delMotivo ? error : undefined}
+            ejemplo="Ej.: el servicio es urgente; el proveedor envía su cuenta hoy"
+          />
+        </fieldset>
+        {error && !delMotivo && (
+          <AvisoEnfocado rol="alert">{error}</AvisoEnfocado>
+        )}
+        <div className="flex justify-end gap-2">
+          <Boton type="button" variante="contorno" onClick={alCerrar}>
+            Cancelar
+          </Boton>
+          <Boton type="submit" cargando={enviando} data-aprobar-sin-cuenta={numero}>
+            <Check aria-hidden className="size-4" />
+            Aprobar sin la cuenta
+          </Boton>
+        </div>
+      </form>
+    </Ventana>
   )
 }

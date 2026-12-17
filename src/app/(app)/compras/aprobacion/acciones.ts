@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
+import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -70,6 +72,12 @@ export async function aprobarCompra(_previo: unknown, datos: FormData): Promise<
   const tipo = TIPO.parse(datos.get('tipo'))
 
   const supabase = await createClient()
+  // La OS cuyo proveedor no tiene cuenta (regla 28 en «Avisa», entrega 3): con el
+  // motivo, Gerencia la aprueba y Logística recibe el aviso para registrar la cuenta.
+  if (tipo === 'OS') {
+    const noSigue = await seguirSinEsperar(supabase, datos, REGLAS_DE_COMPRAS.aprobarSinCuenta, 'ORDEN_SERVICIO', id.data, 'Logística')
+    if (noSigue) return { ok: false, error: noSigue }
+  }
   const { error } =
     tipo === 'OS'
       ? await supabase.rpc('aprobar_orden_servicio', { p_id: id.data })
@@ -81,7 +89,9 @@ export async function aprobarCompra(_previo: unknown, datos: FormData): Promise<
     ok: true,
     mensaje:
       tipo === 'OS'
-        ? 'Orden de servicio aprobada. Logística ya puede encargar el trabajo.'
+        ? datos.has('motivo_para_seguir')
+          ? 'Orden de servicio aprobada sin la cuenta del proveedor. Logística recibe el aviso para registrarla antes del pago.'
+          : 'Orden de servicio aprobada. Logística ya puede encargar el trabajo.'
         : 'Compra aprobada. Logística ya puede enviarla al proveedor y programar su recojo con el conductor en Gestión de compras.',
   }
 }

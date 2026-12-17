@@ -314,6 +314,51 @@ comment on function public.dar_por_revisada_la_recepcion(uuid) is
 revoke all on function public.dar_por_revisada_la_recepcion(uuid) from public, anon;
 grant execute on function public.dar_por_revisada_la_recepcion(uuid) to authenticated;
 
+-- Lo que Almacén puede recibir sin la entrega de Logística: cada línea con algo
+-- por llegar de las OC aprobadas que nadie marcó entregadas y que el conductor
+-- no tiene en camino. La pantalla («Control de compras») ofrece recibirlas con
+-- su motivo; la línea que el conductor ya dejó se valida en el kardex.
+create or replace function public.lineas_por_recibir_sin_entrega()
+returns table (orden_compra_id uuid, linea uuid, descripcion text, unidad text, comprada numeric, pendiente numeric)
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+as $$
+begin
+  if not (public.es_admin() or coalesce(public.tiene_permiso('almacen.recibir'), false)) then
+    raise exception 'Solo Almacén recibe las compras.' using errcode = 'insufficient_privilege';
+  end if;
+  return query
+  select c.id, x.id,
+         coalesce(m.descripcion, l.descripcion, 'Material sin nombre')::text,
+         u.codigo::text,
+         x.cantidad::numeric,
+         greatest(x.cantidad::numeric - k.sin_reponer - k.neto, 0)
+    from public.ordenes_compra_materiales c
+    join public.orden_compra_material_detalles x on x.orden_compra_id = c.id
+    cross join lateral public.cuenta_de_la_linea_de_compra(x.id) k
+    left join public.materiales m on m.id = x.material_id
+    left join lateral (
+      select rl.descripcion, rl.unidad_medida_id from public.requerimiento_lineas rl
+       where rl.orden_compra_detalle_id = x.id and rl.descripcion is not null
+       order by rl.descripcion limit 1
+    ) l on true
+    left join public.unidades_medida u on u.id = coalesce(m.unidad_medida_id, l.unidad_medida_id)
+   where c.aprobacion = 'APROBADA' and c.anulada_en is null and c.entregado_almacen_en is null
+     and (c.recojo is null or c.recojo = 'POR_RECOGER')
+     and public.puede_ver_compra_por_su_area(c.id)
+     and x.cantidad::numeric - k.sin_reponer - k.neto > 0
+     and not exists (select 1 from public.ingresos_pendientes_almacen i
+                      where i.orden_compra_detalle_id = x.id and i.estado = 'PENDIENTE')
+   order by c.id, 3;
+end;
+$$;
+comment on function public.lineas_por_recibir_sin_entrega() is
+  'Regla 18: las líneas con algo por llegar de las OC aprobadas sin entrega marcada ni recojo en camino, que Almacén puede recibir con un motivo. Solo Almacén (almacen.recibir) y el administrador.';
+revoke all on function public.lineas_por_recibir_sin_entrega() from public, anon;
+grant execute on function public.lineas_por_recibir_sin_entrega() to authenticated;
+
 
 
 -- 3. Regla 24: Tesorería paga a cuenta la OC con factura que Contabilidad todavía no registra ------

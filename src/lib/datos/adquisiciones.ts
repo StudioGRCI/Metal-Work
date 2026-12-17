@@ -867,6 +867,46 @@ export async function comprasConBoletaPorPagar(verCuentas: boolean): Promise<Com
   })
 }
 
+type CompraConFacturaFila = Funciones<'compras_con_factura_sin_registrar'>['Returns'][number]
+export type CompraConFacturaACuenta = CompraConFacturaFila & {
+  /** Lo pagado a cuenta, vigente o anulado, con su voucher. */
+  pagos: (PagoCompraFila & { url: string | null })[]
+  cuentasProveedor: CuentaDelProveedor[]
+}
+
+/**
+ * Las OC con factura aprobadas que Contabilidad todavía no registra (regla 24,
+ * entrega 3 del plan de áreas conectadas pero independientes): Tesorería las
+ * paga a cuenta con su voucher, y al registrarse la factura lo pagado ya
+ * figura descontado. Con lo pagado y cada voucher, y las cuentas del proveedor.
+ */
+export async function comprasConFacturaPorPagarACuenta(verCuentas: boolean): Promise<CompraConFacturaACuenta[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('compras_con_factura_sin_registrar')
+  if (error) throw new Error(`No se pudieron leer las OC con factura por registrar: ${error.message}`)
+  const filas = data ?? []
+  const ids = filas.flatMap((f) => (f.id ? [f.id] : []))
+  const [pagos, cuentas] = await Promise.all([
+    enTandas(ids, async (tanda) => {
+      const r = await supabase
+        .from('pagos_orden_compra')
+        .select('id, orden_compra_id, fecha_pago, moneda, monto, cancela, cancela_sin_completar, operacion, comprobante_proveedor, archivo_ruta, anulado_en, motivo_anulacion, pagado_fuera')
+        .in('orden_compra_id', tanda)
+        .order('fecha_pago')
+        .order('creado_en')
+      if (r.error) throw new Error(`No se pudieron leer los pagos a cuenta de las OC: ${r.error.message}`)
+      return r.data ?? []
+    }),
+    cuentasDeProveedores(filas.flatMap((f) => (f.proveedor_id ? [f.proveedor_id] : [])), verCuentas),
+  ])
+  const vouchers = await enlaces(BUCKET_PAGOS_COMPRAS, pagos.map((p) => p.archivo_ruta))
+  return filas.map((f) => ({
+    ...f,
+    pagos: pagos.filter((p) => p.orden_compra_id === f.id).map((p) => ({ ...p, url: (p.archivo_ruta && vouchers.get(p.archivo_ruta)) || null })),
+    cuentasProveedor: (f.proveedor_id && cuentas.get(f.proveedor_id)) || [],
+  }))
+}
+
 type ParteConBoletaFila = Funciones<'partes_con_boleta_por_pagar'>['Returns'][number]
 type PagoDeLaParteFila = Pick<
   Tablas<'pagos_parte_con_boleta'>,

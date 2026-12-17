@@ -29,6 +29,8 @@ import { comprobantePedido, compraConPdf, condicionDePago } from '@/lib/dominio/
 import { compraEnFiltros, esCompraDeOficina, filtrosEnPalabras, leerFiltrosDeCompras, TOPE_DE_LA_LISTA_DE_OC } from '@/lib/dominio/filtros-de-compras'
 import { fecha, hoyLima, moneda } from '@/lib/format'
 import { compraComoLogistica, exigirPermiso, puede } from '@/lib/sesion'
+import { pasosSinEsperar, type PasoSinEsperar } from '@/lib/datos/reglas-entre-areas'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { cn } from '@/lib/utils'
 
 import { EsperanReposicion } from '../../almacen/kardex/devolucion-proveedor'
@@ -40,6 +42,7 @@ import { VerTodas } from '../ver-todas'
 import { AccionesCompra } from './acciones-compra'
 import { InsigniaDePrecios, PreciosDeAntes } from './precios-de-antes'
 import { NuevaCompraDirecta } from './formulario-directa'
+import { RecibidaSinEntrega } from './recibida-sin-entrega'
 import { AvisoDelMaterialNuevo, NuevoMaterialDeCompra } from './nuevo-material'
 import { catalogosDeMateriales } from '@/lib/datos/materiales'
 
@@ -76,7 +79,7 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
   // Sin categorías ni unidades no hay alta: se dice, en vez de que el botón desaparezca.
   const altaDeMaterial = catalogoDeAlta && catalogoDeAlta !== 'fallo' ? catalogoDeAlta : null
   const monedaDe = new Map(compras.map((c) => [c.id, c.moneda]))
-  const [correcciones, plazos, recorridos, params] = await Promise.all([
+  const [correcciones, plazos, recorridos, params, sinEntrega] = await Promise.all([
     correccionesDe('ORDEN_COMPRA', compras.map((c) => c.id), (id) => monedaDe.get(id) ?? null),
     // Cada OC contra la fecha que prometió el proveedor. Si la base no contesta,
     // la lista sale igual, sin plazos, y lo dice arriba.
@@ -91,6 +94,8 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
       return null
     }),
     searchParams,
+    // Lo que Almacén recibió sin la entrega marcada y Logística no revisó (regla 18).
+    pasosSinEsperar(REGLAS_DE_COMPRAS.recibirSinEntrega),
   ])
   const esperan = new Set(porReponer.map((d) => d.orden_compra_id))
   // De oficina o de planta, la búsqueda, crédito o contado y las fechas (pedidos 22 y 26 de
@@ -359,7 +364,7 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
               />
             ) : (
               // La OC de un área la recibe el área: el plazo y su seguimiento son de Logística, no le van.
-              visibles.map((c) => <FilaCompra key={c.id} compra={c} precios={precios ? (precios.get(c.id) ?? []) : null} plazo={c.area ? undefined : plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} />)
+              visibles.map((c) => <FilaCompra key={c.id} compra={c} precios={precios ? (precios.get(c.id) ?? []) : null} plazo={c.area ? undefined : plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} recibidaSinEntrega={sinEntrega?.get(c.id)} revisa={emite} />)
             )}
           </tbody>
         </Tabla>
@@ -383,6 +388,8 @@ function FilaCompra({
   verAdquisiciones,
   correcciones,
   esperaReposicion,
+  recibidaSinEntrega,
+  revisa,
 }: {
   compra: OrdenCompraListada
   /** `null`: no se pudo comparar con las compras de antes. */
@@ -394,6 +401,10 @@ function FilaCompra({
   verAdquisiciones: boolean
   correcciones: CorreccionVista[] | undefined
   esperaReposicion: boolean
+  /** Almacén la recibió sin la entrega de Logística y Logística no la revisa todavía (regla 18). */
+  recibidaSinEntrega?: PasoSinEsperar
+  /** Logística: da por revisada la recepción. */
+  revisa: boolean
 }) {
   // Validada en el almacén, pero Almacén devolvió parte y el proveedor la repone: la tarjeta de arriba dice cuánto.
   const reposicion = esperaReposicion && (
@@ -480,6 +491,7 @@ function FilaCompra({
           </p>
         )}
         <p className="text-xs text-texto-suave xl:hidden">Para {para || '—'}</p>
+        {recibidaSinEntrega && <RecibidaSinEntrega compraId={c.id} nombre={c.nombre} paso={recibidaSinEntrega} revisa={revisa} />}
         {/* En el teléfono el plazo va aquí, con el resto de la fila. */}
         <PlazoDeLaCompra plazo={plazo} corregida={corregida} className="mt-1 md:hidden" />
         <UltimoMotivo pasos={recorrido} className="mt-1 md:hidden" />

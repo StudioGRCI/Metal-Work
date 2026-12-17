@@ -186,8 +186,16 @@ select set_config('prueba.caja', test.crear_caja('PEN')::text, true);
 select test.afirmar((select bool_and(recojo = 'POR_RECOGER' and entregado_almacen_en is null) from public.ordenes_compra_materiales
                       where id in (pg_temp.id('oc18'), pg_temp.id('oc18b'), pg_temp.id('oc18c'), pg_temp.id('oc18d'))),
   'aprobadas, las compras de Logística salen solas a recojo, sin entrega a Almacén: así esperan hoy');
+select pg_temp.como('comprador');
+set local role authenticated;
+select test.debe_fallar($$ select count(*) from public.lineas_por_recibir_sin_entrega() $$,
+  'lo que Almacén puede recibir sin la entrega es suyo', 'Solo Almacén recibe');
+reset role;
 select pg_temp.como('almacenero');
 set local role authenticated;
+select test.afirmar((select count(*) = 1 and bool_and(linea = pg_temp.linea('oc18') and pendiente > 0 and descripcion <> 'Material sin nombre')
+                       from public.lineas_por_recibir_sin_entrega() where orden_compra_id = pg_temp.id('oc18')),
+  'Almacén ve la línea de la compra que espera entrega, con lo que falta y su nombre');
 select test.debe_fallar($$ select pg_temp.recibir('i1', 'oc18') $$,
   'sin decir por qué, Almacén sigue esperando la entrega de Logística', 'Logística debe marcar la entrega');
 select test.debe_fallar($$ select public.entre_areas_seguir('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'ORDEN_COMPRA', pg_temp.id('oc18'), 'ya') $$,
@@ -195,6 +203,8 @@ select test.debe_fallar($$ select public.entre_areas_seguir('ENTREGA_MARCADA_PAR
 select public.entre_areas_seguir('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'ORDEN_COMPRA', pg_temp.id('oc18'),
   'El proveedor trajo las planchas a la planta');
 select test.afirmar(pg_temp.recibir('i1', 'oc18') = pg_temp.id('i1'), 'con su motivo, Almacén recibe la compra');
+select test.afirmar(not exists (select 1 from public.lineas_por_recibir_sin_entrega() where orden_compra_id = pg_temp.id('oc18')),
+  'recibida, la compra ya no espera entrega: sale de lo que se puede recibir sin ella');
 reset role;
 select test.afirmar(
   (select entregado_almacen_en is not null and entregado_almacen_por = pg_temp.id('almacenero')
@@ -269,6 +279,8 @@ select public.entre_areas_seguir('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'ORDE
   'Ya la vimos llegar en la camioneta');
 select test.debe_fallar($$ select pg_temp.recibir('i3', 'oc18b') $$,
   'con el conductor en camino, la entrega la marca él', 'está con el conductor');
+select test.afirmar(not exists (select 1 from public.lineas_por_recibir_sin_entrega() where orden_compra_id = pg_temp.id('oc18b')),
+  'la que el conductor ya recogió no se ofrece para recibir');
 reset role;
 
 -- 2.3 Vuelve a «Frena»: vuelve lo de antes.

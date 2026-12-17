@@ -3,6 +3,8 @@ import { TableroMateriales } from '@/app/(app)/materiales/atencion/tablero'
 import { cargarAtencionMateriales } from '@/lib/datos/atencion-materiales'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { proveedoresParaCompra } from '@/lib/datos/proveedores'
+import { dejaSeguir, reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { puede, type PerfilSesion } from '@/lib/sesion'
 
 export async function AtencionMaterialesDeOrden({ ordenId, perfil }: { ordenId: string; perfil: PerfilSesion }) {
@@ -17,11 +19,12 @@ export async function AtencionMaterialesDeOrden({ ordenId, perfil }: { ordenId: 
   }
   if (!permisos.verRequerimientos) return null
 
-  const [datos, proveedores, codigos] = await Promise.all([
+  const [datos, proveedores, codigos, reglas] = await Promise.all([
     cargarAtencionMateriales(permisos, ordenId),
     // La compra de la OT es de Logística: elige de su padrón (decisión D6); ADMIN, de todos.
     permisos.crearCompra ? proveedoresParaCompra(perfil?.rol.codigo === 'ADMIN' ? undefined : 'logistica') : Promise.resolve([]),
     permisos.crearCompra ? codigosParaElegir() : Promise.resolve(null),
+    permisos.recibir ? reglasDeCompras() : Promise.resolve(null),
   ])
   const clavesCompra = Object.fromEntries(
     [...new Set(datos.lineas.map((linea) => linea.requerimiento_id).filter((id): id is string => Boolean(id)))]
@@ -61,6 +64,7 @@ export async function AtencionMaterialesDeOrden({ ordenId, perfil }: { ordenId: 
       puedeDespachar={permisos.despachar}
       clavesCompra={clavesCompra}
       clavesRecepcion={clavesRecepcion}
+      recibeSinEntrega={dejaSeguir(reglas?.[REGLAS_DE_COMPRAS.recibirSinEntrega])}
       clavesDespacho={clavesDespacho}
       clavesDocumento={clavesDocumento}
       proveedores={proveedores}

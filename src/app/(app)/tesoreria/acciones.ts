@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
+import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
 import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
 import { nombreMoneda } from '@/lib/dominio/caja'
@@ -260,6 +262,11 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
   const d = analisis.data
 
   const supabase = await createClient()
+  // La OC con factura que Contabilidad todavía no registra se paga a cuenta con
+  // un motivo (regla 24 en «Avisa», entrega 3): se anota antes del pago, que lo
+  // usa para abrir el pendiente de Contabilidad. Si falla, el voucher se quita.
+  const sinSeguir = await seguirSinEsperar(supabase, formulario, REGLAS_DE_COMPRAS.pagarACuenta, 'ORDEN_COMPRA', d.orden_compra_id, 'Contabilidad')
+  if (sinSeguir) return { ok: false, error: sinSeguir }
   const { data, error } = await supabase.rpc('registrar_pago_compra', {
     p_id: d.id,
     p_orden_compra: d.orden_compra_id,
@@ -285,9 +292,11 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
   const pagado =
     guardado.error || !guardado.data
       ? 'Pago registrado.'
-      : guardado.data.cancela
-        ? 'Pago registrado: la OC queda pagada.'
-        : 'Pago a cuenta registrado.'
+      : dato(formulario, 'con_factura') === 'si'
+        ? 'Pago a cuenta registrado: cuando Contabilidad registre la factura, ya figura descontado.'
+        : guardado.data.cancela
+          ? 'Pago registrado: la OC queda pagada.'
+          : 'Pago a cuenta registrado.'
   return { ok: true, mensaje: `${pagado} ${caja}`.trim() }
 }
 

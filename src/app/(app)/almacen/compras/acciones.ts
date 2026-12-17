@@ -4,6 +4,9 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
+import { cantidad as conDecimales } from '@/lib/format'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
+import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -97,4 +100,110 @@ export async function leerRecepcionDeAhora(tipo: 'OC' | 'OS', ordenId: string): 
       mostrado: data?.actualizado_en ?? null,
     },
   }
+}
+
+const RECIBIR_SIN_ENTREGA = z.object({
+  orden_compra_id: z.guid({ message: 'Elige la orden de compra.' }),
+  nombre: z.string().max(60),
+  documento: z
+    .string()
+    .min(2, 'Escribe la guía o el documento con que llegó.')
+    .max(100, 'La guía o el documento va hasta 100 caracteres.'),
+})
+
+/**
+ * Almacén recibe lo que llegó de una OC aprobada que Logística no marcó
+ * entregada (regla 18 en «Avisa», entrega 3 del plan de áreas conectadas pero
+ * independientes). Primero anota el motivo (`entre_areas_seguir`); después
+ * registra cada línea con su id de esta pantalla, así que reenviar lo mismo
+ * tras perder la respuesta no la recibe dos veces. La primera recepción da la
+ * entrega por hecha y Logística recibe el aviso para revisarla.
+ */
+export async function recibirSinEntrega(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'almacen.recibir')) return { ok: false, error: 'Lo que llega de cada compra lo recibe Almacén.' }
+  const v = RECIBIR_SIN_ENTREGA.safeParse({
+    orden_compra_id: dato(formulario, 'orden_compra_id'),
+    nombre: dato(formulario, 'nombre'),
+    documento: dato(formulario, 'documento'),
+  })
+  if (!v.success) return { ok: false, error: v.error.issues[0]?.message ?? 'Revisa lo que llegó y la guía.' }
+
+  // Lo que llegó de cada línea, con su id; la que se deja en cero no se recibe.
+  const pedidas: { linea: string; clave: string; cantidad: number }[] = []
+  for (const linea of formulario.getAll('linea')) {
+    const id = z.guid().safeParse(linea)
+    const clave = z.guid().safeParse(dato(formulario, `clave_${linea}`))
+    const texto = dato(formulario, `cantidad_${linea}`)
+    const cantidad = texto === '' ? 0 : Number(texto)
+    if (!id.success || !clave.success || !Number.isFinite(cantidad) || cantidad < 0) {
+      return { ok: false, error: 'Escribe cuánto llegó de cada material, o 0 si no llegó.' }
+    }
+    if (cantidad > 0) pedidas.push({ linea: id.data, clave: clave.data, cantidad })
+  }
+  if (pedidas.length === 0) return { ok: false, error: 'Escribe cuánto llegó de al menos un material.' }
+
+  const supabase = await createClient()
+  // Lo que se puede recibir ahora: si Logística la marcó o el conductor salió
+  // entretanto, ya no espera la entrega y se dice en vez de chocar con la base.
+  const { data: lineas, error: lectura } = await supabase.rpc('lineas_por_recibir_sin_entrega')
+  if (lectura) return { ok: false, error: mensajeDeError(lectura) }
+  const deLaCompra = new Map((lineas ?? []).filter((l) => l.orden_compra_id === v.data.orden_compra_id).map((l) => [l.linea, l]))
+  if (deLaCompra.size === 0) {
+    return {
+      ok: false,
+      error: `La ${v.data.nombre || 'compra'} ya no espera la entrega de Logística: recarga la pantalla para ver cómo está.`,
+    }
+  }
+  for (const p of pedidas) {
+    const l = deLaCompra.get(p.linea)
+    if (!l) return { ok: false, error: 'Uno de los materiales ya no está por recibir: recarga la pantalla.' }
+    if (p.cantidad > Number(l.pendiente ?? 0)) {
+      return { ok: false, error: `De ${l.descripcion} faltan llegar ${conDecimales(Number(l.pendiente ?? 0))}${l.unidad ? ` ${l.unidad}` : ''}: no se puede recibir más.` }
+    }
+  }
+
+  const sinSeguir = await seguirSinEsperar(
+    supabase,
+    formulario,
+    REGLAS_DE_COMPRAS.recibirSinEntrega,
+    'ORDEN_COMPRA',
+    v.data.orden_compra_id,
+    'Logística',
+  )
+  if (sinSeguir) return { ok: false, error: sinSeguir }
+
+  let recibidas = 0
+  for (const p of pedidas) {
+    const { data, error } = await supabase.rpc('registrar_recepcion_material', {
+      p_id: p.clave,
+      p_orden_compra_detalle_id: p.linea,
+      p_cantidad: p.cantidad,
+      p_documento_referencia: v.data.documento,
+    })
+    if (error || data !== p.clave) {
+      if (recibidas > 0) revalidar()
+      const motivo = error ? mensajeDeError(error) : NO_TOCO_NADA
+      return {
+        ok: false,
+        error:
+          recibidas > 0
+            ? `Se recibieron ${recibidas} de ${pedidas.length} materiales; el siguiente no: ${motivo}`
+            : motivo,
+      }
+    }
+    recibidas++
+  }
+  revalidar()
+  return {
+    ok: true,
+    mensaje: `Recibido: ${recibidas === 1 ? '1 material' : `${recibidas} materiales`}. Logística recibe el aviso para revisarla.`,
+  }
+}
+
+function revalidar() {
+  revalidatePath('/almacen/compras')
+  revalidatePath('/almacen/kardex')
+  revalidatePath('/compras/ordenes')
+  revalidatePath('/recojos')
 }

@@ -19595,6 +19595,32 @@ export type Database = {
           sin_completar_al_anular: Json | null
         }[]
       }
+      compras_con_factura_sin_registrar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string | null
+          numero: string | null
+          referencia: string | null
+          proveedor_id: string | null
+          proveedor: string | null
+          proveedor_documento: string | null
+          codigo_interno: string | null
+          moneda: string | null
+          total: number | null
+          sin_precio: boolean | null
+          condicion_pago: string | null
+          dias_credito: number | null
+          creado_en: string | null
+          aprobado_en: string | null
+          pagado: number | null
+          cancelada: boolean | null
+          ultimo_pago: string | null
+          factura_anexada: string | null
+          siguio_puesto: string | null
+          siguio_motivo: string | null
+          siguio_en: string | null
+        }[]
+      }
       compras_de_la_factura: {
         Args: {
           p_factura: string | null
@@ -20230,6 +20256,12 @@ export type Database = {
           sin_fecha: number | null
           nuestras: number | null
         }[]
+      }
+      dar_por_revisada_la_recepcion: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: number
       }
       dar_por_terminada_la_garantia: {
         Args: {
@@ -22175,6 +22207,17 @@ export type Database = {
         }
         Returns: {
           detalle_id: string | null
+        }[]
+      }
+      lineas_por_recibir_sin_entrega: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          orden_compra_id: string | null
+          linea: string | null
+          descripcion: string | null
+          unidad: string | null
+          comprada: number | null
+          pendiente: number | null
         }[]
       }
       llegado_de_la_linea_de_compra: {
@@ -27677,6 +27720,18 @@ export type Database = {
       }
       ve_documentacion_de_unidades: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      ve_la_orden_de_compra: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: boolean
+      }
+      ve_la_orden_de_servicio: {
+        Args: {
+          p_os: string | null
+        }
         Returns: boolean
       }
       ve_las_compras_de_las_areas: {

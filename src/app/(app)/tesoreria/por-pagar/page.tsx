@@ -15,10 +15,12 @@ import { AvisosDelDetector, avisosDeFacturaRegistrada, InsigniaDelDetector } fro
 import {
   codigosDeOcs,
   comprasConBoletaPorPagar,
+  comprasConFacturaPorPagarACuenta,
   cuentasPorPagar,
   PAGADAS_A_LA_VISTA,
   partesConBoletaPorPagar,
   type CompraConBoleta,
+  type CompraConFacturaACuenta,
   type CuentaPorPagar,
   type ParteConBoleta,
 } from '@/lib/datos/adquisiciones'
@@ -35,6 +37,8 @@ import { CONTROL_FACTURA_COMPRA, detalleDelControl, resumenPorMoneda } from '@/l
 import { devueltaEntera, queQuedaSinElPago, queQuedaTrasLaDevolucion, topeDeLaDevolucion, type BoletaParaDevolver } from '@/lib/dominio/pago-de-boleta'
 import { fecha, hoyLima, moneda, parteDe, periodo, porcentaje, type CodigoMoneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
+import { dejaSeguir, reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { createClient } from '@/lib/supabase/server'
 
 import { AnularPagoCompra, AnularPagoFactura, PagarCompra, PagarFactura } from '../formularios'
@@ -75,7 +79,7 @@ export default async function PaginaPorPagar() {
   const verCuentas = puede(perfil, 'proveedores.ver_cuentas')
   const verOc = puede(perfil, 'compras.ver')
   const db = await createClient()
-  const [cuentas, boletas, partes, pendientes, planillas, cuentasCaja, notas] = await Promise.all([
+  const [cuentas, boletas, partes, pendientes, planillas, cuentasCaja, notas, aCuenta, reglas] = await Promise.all([
     cuentasPorPagar(verCuentas),
     comprasConBoletaPorPagar(verCuentas),
     // Las boletas de una parte de la OC que llega en partes (migración 20261022200000).
@@ -86,13 +90,20 @@ export default async function PaginaPorPagar() {
     paga ? cuentasParaPagar() : Promise.resolve([]),
     // Lo que queda a favor de las notas de crédito del proveedor (migración 20261022190000).
     notasAFavor(pasa),
+    // Las OC con factura que Contabilidad no registra: se pagan a cuenta (regla 24, entrega 3).
+    comprasConFacturaPorPagarACuenta(verCuentas),
+    reglasDeCompras(),
   ])
+  const pagaACuenta = paga && dejaSeguir(reglas?.[REGLAS_DE_COMPRAS.pagarACuenta])
+  // Sin la regla en «Avisa» no se ofrece; lo ya pagado a cuenta se sigue viendo.
+  const conPagoACuenta = aCuenta.filter((c) => Number(c.pagado ?? 0) > 0 || c.pagos.length > 0)
+  const comprasACuenta = pagaACuenta || !paga ? aCuenta : conPagoACuenta
   for (const r of [pendientes, planillas]) if (r.error) throw new Error(`No se pudieron cargar las cuentas por pagar: ${r.error.message}`)
   const hoy = hoyLima()
   // Las correcciones de cada factura, con su justificante: Tesorería paga lo que quedó.
   // Y, para quien lleva la caja, de qué cuenta salió cada pago.
   const verCaja = puede(perfil, 'tesoreria.caja')
-  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito] = await Promise.all([
+  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito, cajasACuenta] = await Promise.all([
     correccionesDe('FACTURA_COMPRA', cuentas.flatMap((c) => (c.id ? [c.id] : []))),
     verCaja ? cajaDeLosPagos('PAGO_ADQUISICION', cuentas.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
     verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', boletas.flatMap((b) => b.pagos.map((p) => p.id))) : undefined,
@@ -101,6 +112,7 @@ export default async function PaginaPorPagar() {
     pasa ? paraLasVentanasDeLaBoleta(db, boletas) : { descontables: new Map<string, FacturaParaDescontar[]>(), cambios: new Map<string, number | null>() },
     // El código interno de cada compra a crédito sin comprobante, como en Adquisiciones.
     codigosDeOcs((pendientes.data ?? []).flatMap((c) => (c.orden_compra_id ? [c.orden_compra_id] : []))),
+    verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', aCuenta.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
   ])
   // La factura en otra moneda que espera lo pagado por la boleta no se paga encima: primero se le pasa al cambio.
   // Lo que espera a Gerencia, con los días desde que se pidió su aprobación (plan 11.2), y la regla que la pide.
@@ -364,6 +376,28 @@ export default async function PaginaPorPagar() {
           )}
         </TarjetaCuerpo>
       </Tarjeta>
+
+      {/* La OC con factura que Contabilidad todavía no registra (regla 24): se paga a cuenta. Plegada,
+          salvo que ya tenga un pago a cuenta; sin ninguna, no ocupa la pantalla. El id es el ancla del aviso. */}
+      {comprasACuenta.length > 0 && (
+        <SeccionDesplegable
+          id="compras-a-cuenta"
+          titulo={`OC con factura que Contabilidad no registra (${comprasACuenta.length})`}
+          abierta={conPagoACuenta.length > 0}
+          className="mt-5 scroll-mt-20"
+        >
+          <div className="space-y-3">
+            <p className="text-sm text-texto-suave">
+              {pagaACuenta
+                ? 'Si hay que pagarle al proveedor antes de que Contabilidad registre la factura, págala a cuenta con el voucher: cuando la registre, el pago ya figura descontado.'
+                : 'Lo pagado a cuenta antes de que Contabilidad registre la factura. Al registrarla, el pago figura descontado.'}
+            </p>
+            {comprasACuenta.map((c) => (
+              <CompraACuentaFila key={c.id} compra={c} paga={pagaACuenta} anula={paga} verOc={verOc} verCuentas={verCuentas} hoy={hoy} cuentasCaja={cuentasCaja} cajas={cajasACuenta} />
+            ))}
+          </div>
+        </SeccionDesplegable>
+      )}
 
       {/* La OC que llega en partes: sin ninguna, la tarjeta no ocupa la pantalla. El id es el ancla del aviso a Tesorería. */}
       {partes.length > 0 && (
@@ -1899,5 +1933,147 @@ function NotasAFavor({
         })}
       </TarjetaCuerpo>
     </Tarjeta>
+  )
+}
+
+/**
+ * Una OC con factura que Contabilidad todavía no registra (regla 24, entrega 3
+ * del plan de áreas conectadas pero independientes): Tesorería la paga a cuenta
+ * con su voucher. El primer pago pide por qué no se espera a Contabilidad; al
+ * registrarse la factura, lo pagado ya figura descontado y la OC sale de aquí.
+ */
+function CompraACuentaFila({
+  compra: c,
+  paga,
+  anula,
+  verOc,
+  verCuentas,
+  hoy,
+  cuentasCaja,
+  cajas,
+}: {
+  compra: CompraConFacturaACuenta
+  /** Quien lleva la caja y la regla avisa: paga a cuenta. */
+  paga: boolean
+  /** Quien lleva la caja: anula el pago a cuenta mal registrado. */
+  anula: boolean
+  verOc: boolean
+  verCuentas: boolean
+  hoy: string
+  cuentasCaja: CuentaParaPagar[]
+  cajas: Map<string, CajaDelPago> | undefined
+}) {
+  if (!c.id) return null
+  const m = codigoMoneda(c.moneda)
+  const nombre = nombreDeOc(c)
+  const total = Number(c.total ?? 0)
+  const pagado = Number(c.pagado ?? 0)
+  const saldo = redondear(Math.max(total - pagado, 0))
+  const condicion = c.condicion_pago === 'CREDITO' ? `crédito a ${c.dias_credito ?? 0} días` : 'contado'
+  const documentos: DocumentoParaPagar[] = verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(c.id), descarga: true }] : []
+  const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio && !c.factura_anexada
+  return (
+    <article id={`a-cuenta-${c.id}`} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento" data-compra-a-cuenta={nombre}>
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+        <div className="min-w-0 sm:flex-1">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-texto">
+              {c.proveedor} · <span className={`tabular ${c.numero ? 'whitespace-nowrap' : ''}`}>{nombre}</span>
+            </span>
+            {c.cancelada ? (
+              <Insignia tono="exito">Pagada a cuenta</Insignia>
+            ) : pagado > 0 ? (
+              <Insignia tono="aviso">Pagada en parte</Insignia>
+            ) : null}
+            {c.sin_precio && <Insignia tono="aviso">Líneas sin precio</Insignia>}
+          </p>
+          <p className="text-xs text-texto-suave">
+            Factura · {condicion}
+            {c.codigo_interno && ` · ${c.codigo_interno}`}
+            {c.aprobado_en && ` · aprobada el ${fecha(c.aprobado_en)}`}
+          </p>
+          {c.factura_anexada && (
+            <p className="text-xs text-aviso">
+              Logística anexó la factura {c.factura_anexada}: Contabilidad la registra y lo que falte se paga por ella en «Facturas por pagar».
+            </p>
+          )}
+          {c.sin_precio && <p className="text-xs text-aviso">Logística tiene que completar los precios antes del pago.</p>}
+          {c.siguio_motivo && (
+            <p className="text-xs text-texto-suave" data-siguio>
+              {c.siguio_puesto ?? 'Tesorería'} pagó sin esperar a Contabilidad
+              {c.siguio_en && <span className="whitespace-nowrap"> el {fecha(c.siguio_en)}</span>}: «{c.siguio_motivo}». Contabilidad
+              tiene el aviso para registrar la factura.
+            </p>
+          )}
+        </div>
+        <div className="sm:text-right">
+          <p className="tabular text-sm font-semibold text-texto">
+            {saldo > 0 && pagado > 0 ? 'Falta ' : 'Total '}
+            <span className="whitespace-nowrap">{moneda(saldo > 0 && pagado > 0 ? saldo : total, m)}</span>
+          </p>
+          {pagado > 0 && (
+            <p className="tabular text-xs text-texto-suave">
+              Total <span className="whitespace-nowrap">{moneda(total, m)}</span>
+              {' · pagado a cuenta '}
+              <span className="whitespace-nowrap">{moneda(pagado, m)}</span>
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="mt-2 space-y-2">
+        <ParaPagar documentos={documentos} cuentas={cobra ? c.cuentasProveedor : []} monedaDocumento={m} sinCuentas={cobra ? sinCuentas(verCuentas, true) : null} />
+        {cobra && (
+          <div className="flex flex-wrap items-center gap-2">
+            <PagarCompra
+              ordenCompraId={c.id}
+              numero={nombre}
+              proveedor={c.proveedor ?? ''}
+              hoy={hoy}
+              saldo={saldo}
+              codigoMoneda={m}
+              cuentas={cuentasCaja}
+              paraPagar={<ParaPagar documentos={documentos} cuentas={c.cuentasProveedor} monedaDocumento={m} sinCuentas={sinCuentas(verCuentas, true)} />}
+              principal={false}
+              aCuenta={{ motivo: !c.siguio_motivo }}
+            />
+          </div>
+        )}
+      </div>
+      {c.pagos.length > 0 && (
+        <ol className="mt-2 space-y-1.5 border-t border-borde pt-2">
+          {c.pagos.map((p) => (
+            <li key={p.id} className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:justify-between">
+              <span className="text-texto-suave">
+                <span className={p.anulado_en ? 'line-through' : undefined}>
+                  Pago a cuenta del {fecha(p.fecha_pago)} · <span className="tabular text-texto">{moneda(p.monto, m)}</span>
+                  {p.operacion && ` · op. ${p.operacion}`}
+                </span>
+                <CajaDeLaLinea cajas={cajas} id={p.id} tipo="pago" monedaDocumento={m} />
+              </span>
+              <span className="flex flex-wrap items-center gap-2">
+                {p.anulado_en && <span className="text-peligro">Anulado: {p.motivo_anulacion}</span>}
+                {p.url && (
+                  <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
+                    <FileText aria-hidden className="size-3.5" />
+                    Voucher
+                  </a>
+                )}
+                {anula && !p.anulado_en && (
+                  <AnularPagoCompra
+                    pagoId={p.id}
+                    compraId={c.id!}
+                    etiqueta={`el pago a cuenta del ${fecha(p.fecha_pago)} por ${moneda(p.monto, m)}`}
+                    queQueda="La OC queda sin ese pago a cuenta; su egreso de la caja también se anula."
+                    puedeDevolver={false}
+                    alCambio={null}
+                    tomadoAMano={null}
+                  />
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </article>
   )
 }
