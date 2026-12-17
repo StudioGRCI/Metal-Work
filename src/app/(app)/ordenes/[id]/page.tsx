@@ -10,7 +10,6 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { Pliegue, SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { fichaTecnicaDeLaOt, otEmitidaEnSistema, porQueYaNoSeCorrige, versionesDeLosPdf } from '@/lib/datos/crear-ot'
-import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
 import { ESTADO_ETAPA, TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
 import { fecha, fechaHora, hoyLima, numero as fmtNumero, puesto, porcentaje } from '@/lib/format'
 import { nombreDeUnidad } from '@/lib/dominio/unidades'
@@ -29,7 +28,7 @@ import {
 import { actividadesDeOrden, areasDelTaller, despachosParaReporte } from '@/lib/datos/actividades'
 import { adjuntosDeOrden, fichaCompletaEnOtraOrden, ordenTienePdf } from '@/lib/datos/adjuntos'
 import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
-import { cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
+import { cotizacionAprobadaDeLaOt, cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
 import { recorridoDeCotizaciones } from '@/lib/datos/recorrido'
 import { tramitesDeLaOrden } from '@/lib/datos/tramites'
 import { describirRecorridoDeLaCotizacion, recorridoDeLaUnidad } from '@/lib/dominio/recorrido'
@@ -59,6 +58,8 @@ import {
 import { CabeceraDeOrden, ESTADOS_CERRADOS, veCotizacionEnOt } from './cabecera-orden'
 import { ArchivosDeOrden, type AdjuntoEnPantalla } from './archivos-de-orden'
 import { OcDelCliente } from './oc-del-cliente'
+import { FichaPorSecciones } from './ficha-por-secciones'
+import { CotizacionAprobada } from './cotizacion-aprobada'
 import { VisorDeDocumentos } from '@/components/ui/visor-de-documentos'
 import { documentosParaElVisor } from './documentos-del-visor'
 import { PonerCliente } from './poner-cliente'
@@ -90,6 +91,7 @@ export async function generateMetadata({ params }: PageProps<'/ordenes/[id]'>): 
 
 const VISTAS = [
   'resumen',
+  'cotizacion',
   'documentos',
   'ficha',
   'etapas',
@@ -150,7 +152,13 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   // con lo demás; la que se subió en PDF no la tiene y la tarjeta no sale. Si
   // no se pudo leer se dice: callada, la planta creía que no había ficha.
   const fichaPedida =
-    vista === 'resumen' && !soloLaOrden ? fichaTecnicaDeLaOt(id).catch(() => 'no-se-pudo-leer' as const) : Promise.resolve(null)
+    (vista === 'resumen' || vista === 'cotizacion') && !soloLaOrden
+      ? fichaTecnicaDeLaOt(id).catch(() => 'no-se-pudo-leer' as const)
+      : Promise.resolve(null)
+  // La cotización aprobada de la OT (entrega 2): todo el que ve la OT, sin lo
+  // comercial si no le toca; eso lo decide la base.
+  const cotizacionAprobadaPedida =
+    vista === 'cotizacion' ? cotizacionAprobadaDeLaOt(id).catch(() => 'no-se-pudo-leer' as const) : Promise.resolve(null)
 
   // Por qué la hoja de Diseño no acepta planos: en borrador falta quien la
   // apruebe; cerrada, ya no hay qué repartir.
@@ -174,7 +182,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     await Promise.all([
       vista === 'etapas' || (vista === 'resumen' && !soloLaOrden) || vista === 'actividades' ? listarEtapas(id) : Promise.resolve([]),
       vista === 'bitacora' ? timelineDeOrden(id) : Promise.resolve([]),
-      verFicha ? accesoriosDeOrden(id) : Promise.resolve([]),
+      verFicha || vista === 'cotizacion' ? accesoriosDeOrden(id) : Promise.resolve([]),
       verFicha ? repuestosDeOrden(id) : Promise.resolve([]),
       verFicha ? verificacionesDeOrden(id) : Promise.resolve([]),
       verFicha ? personalDelTaller() : Promise.resolve([]),
@@ -311,7 +319,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   // (entrega 1, parte 2): a quien la emite se le dice si todavía puede, y si
   // no, por qué. Lo decide la base con la misma regla que la corrección. Las
   // tres lecturas van a la vez.
-  const [versionesLeidas, fichaTecnica, avanzo, emitidaLeida] = await Promise.all([
+  const [versionesLeidas, fichaTecnica, avanzo, emitidaLeida, cotizacionAprobada] = await Promise.all([
     adjuntos ? versionesDeLosPdf(id).catch(() => null) : new Map<string, number>(),
     fichaPedida,
     vista === 'resumen' && !soloLaOrden && puede(perfil, 'ordenes.crear')
@@ -319,6 +327,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
       : undefined,
     // Si la OT se emitió en el sistema: para sus PDF y para la ficha de taller.
     adjuntos || vista === 'ficha' ? otEmitidaEnSistema(id).catch(() => null) : false,
+    cotizacionAprobadaPedida,
   ])
   // Si no se pudo leer cuáles son de una versión, ningún PDF de la orden se
   // ofrece para quitar, y se dice: la base no deja quitar los de una versión.
@@ -490,6 +499,17 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
         <div className="min-w-0 space-y-4">
       {vista === 'documentos' && documentosDelVisor && (
         <VisorDeDocumentos documentos={documentosDelVisor} planos={secciones.includes('planos') ? `/ordenes/${id}/planos` : null} />
+      )}
+      {vista === 'cotizacion' && (
+        <CotizacionAprobada
+          cotizacion={cotizacionAprobada}
+          ficha={fichaTecnica === 'no-se-pudo-leer' ? fichaTecnica : (fichaTecnica?.lineas ?? null)}
+          accesorios={accesorios}
+          entrega={orden.fecha_entrega_comprometida}
+          pdf={cotizacionPdf ? { url: cotizacionPdf.url, revisionPendiente: cotizacionPdf.revisionPendiente } : null}
+          oc={ocs && <OcDelCliente ordenId={orden.id} ocs={ocs} puedeSubir={subeOc} anulada={anulada} />}
+          dondeEstaElPdfDeLaOt={secciones.includes('documentos') ? `/ordenes/${id}?vista=documentos` : `/ordenes/${id}`}
+        />
       )}
       {vista === 'resumen' && soloLaOrden && <div className="max-w-2xl">{tarjetaDeLaOrden}</div>}
       {vista === 'resumen' && !soloLaOrden && (
@@ -773,19 +793,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                     </ol>
                   </Pliegue>
                 )}
-                {fichaPorSeccion(fichaTecnica.lineas).map((s, n) => (
-                  <section key={`${s.seccion}-${n}`} className="space-y-1">
-                    <h3 className="text-xs font-semibold tracking-wide text-texto uppercase">{s.seccion}</h3>
-                    <dl className="divide-y divide-borde">
-                      {s.lineas.map((l, i) => (
-                        <div key={i} className="grid gap-x-4 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-                          <dt className="text-xs font-medium text-texto-suave">{l.etiqueta ?? ''}</dt>
-                          <dd className="text-sm whitespace-pre-wrap text-texto">{l.detalle}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </section>
-                ))}
+                <FichaPorSecciones lineas={fichaTecnica.lineas} />
               </div>
             </SeccionDesplegable>
           )}

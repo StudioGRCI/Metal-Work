@@ -136,6 +136,7 @@ export function CorregirCotizacion({
   conOrdenes,
   pasaron = 0,
   unidadMayor = 0,
+  formaPago = null,
   clientes,
   carrocerias,
 }: {
@@ -159,12 +160,15 @@ export function CorregirCotizacion({
   pasaron?: number
   /** La unidad mayor con OT vigente o que pasó a otro comprador: la cantidad tampoco baja de ahí. */
   unidadMayor?: number
+  /** La forma de pago de la versión de hoy: la corrección parte de ella (plan de las OT en el sistema, entrega 2). */
+  formaPago?: string | null
   clientes: { id: string; razon_social: string }[]
   carrocerias: { id: string; nombre: string }[]
 }) {
   const router = useRouter()
   const [abierto, setAbierto] = useState(false)
   const [archivo, setArchivo] = useState<File | null>(null)
+  const [forma, setForma] = useState(formaPago ?? '')
   const [cantidad, setCantidad] = useState(String(unidades))
   // Las que dice el archivo corregido: si quedan otras, se avisa en ámbar.
   const [unidadesLeidas, setUnidadesLeidas] = useState<number | null>(null)
@@ -233,6 +237,7 @@ export function CorregirCotizacion({
     setCarroceria(carroceriaId)
     setCantidad(String(unidades))
     setUnidadesLeidas(null)
+    setForma(formaPago ?? '')
     setMotivo('')
     setProgreso('')
     setAbierto(true)
@@ -288,6 +293,10 @@ export function CorregirCotizacion({
     }
     if (!incluyeIgv) {
       setError('Indica si el total de la cotización corregida incluye IGV.')
+      return
+    }
+    if (forma.trim().length < 3) {
+      setError('Escribe la forma de pago que dice la cotización corregida.')
       return
     }
     if (archivo.size > MAXIMO_ADJUNTO_MB * 1024 * 1024) {
@@ -347,6 +356,7 @@ export function CorregirCotizacion({
         datos.set('monto_venta', total.monto ?? '')
         datos.set('moneda', total.moneda ?? '')
         datos.set('incluye_igv', incluyeIgv)
+        datos.set('forma_pago', forma.trim())
 
         // Si la base dice que no, o no responde y la corrección no quedó, el
         // archivo nuevo se quita: uno que ninguna fila nombra no lo ve nadie.
@@ -555,6 +565,22 @@ export function CorregirCotizacion({
               </Seleccion>
             </Campo>
           </div>
+          <Campo
+            etiqueta="Forma de pago"
+            htmlFor="corregir-forma-pago"
+            ayuda={formaPago ? 'Viene de la versión de hoy: cámbiala si la corrección dice otra.' : 'La que dice la cotización corregida. En la OT la ven Gerencia, Administración, Contabilidad y Tesorería, nunca la planta.'}
+            requerido
+          >
+            <Entrada
+              id="corregir-forma-pago"
+              value={forma}
+              onChange={(e) => setForma(e.target.value)}
+              placeholder="Ej.: 50 % de adelanto y 50 % contra entrega"
+              minLength={3}
+              maxLength={300}
+              required
+            />
+          </Campo>
 
           {otroNumero && (
             <p role="status" className="flex items-start gap-2 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-xs text-aviso">

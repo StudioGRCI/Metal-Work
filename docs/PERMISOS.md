@@ -1319,6 +1319,23 @@ leer sale con «—» y lo dice; nunca como si fuera cero.
   que Administración cargó para esa cotización.
 - La OT conserva `cotizacion_pdf_id` para trazar de qué cotización aprobada
   salió. El personal del taller no recibe ese documento ni su importe.
+- Desde la migración `20261220100000` (plan de las OT en el sistema, entrega
+  2; Administración, 14/12/2026) la cotización lleva su **forma de pago**
+  (`cotizaciones_pdf.forma_pago`): Ventas la escribe al subirla y al
+  corregirla, Gerencia la ve al aprobar, y cambiarla es una corrección (versión
+  nueva que vuelve a Gerencia). La OT tiene la pestaña **«Cotización
+  aprobada»** para todo el que ve la OT (`puede_ver_orden`): el número, la
+  versión y la fecha de aprobación, la carrocería, la unidad, la entrega al
+  cliente, la ficha técnica y los accesorios. Lo comercial —precio, IGV, forma
+  de pago, el PDF y la OC del cliente— lo da `cotizacion_aprobada_de_la_ot`
+  solo a quien pasa `ve_lo_comercial_de_la_ot()`: Gerencia, Gerencia
+  Comercial, Administración, Contabilidad y Tesorería. La planta (Diseño,
+  Supervisión, Calidad, el operario) y Ventas, dentro de la OT, reciben la
+  misma fila con esos campos vacíos; la tabla de la cotización no la leen. Con
+  una corrección por revisar, la OT sigue mostrando la versión aprobada y lo
+  comercial de la corrección no sale hasta que Gerencia la apruebe. Comprobado
+  con el check `573` y con clic por puesto en el banco
+  (`probar-cotizacion-aprobada-en-la-ot.mjs`).
 - `ordenes_trabajo` no guarda un monto de cotización. Lo que Tesorería cobra
   sale de la factura de venta (`facturas_venta`), no de la cotización.
 - La cotización de venta no se arma ni se costea dentro de la aplicación. Se

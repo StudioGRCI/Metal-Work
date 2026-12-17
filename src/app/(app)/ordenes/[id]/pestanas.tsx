@@ -2,6 +2,7 @@ import { SeccionesDelDocumento } from '@/components/estructura/secciones-del-doc
 
 const SECCIONES = [
   { clave: 'resumen', titulo: 'Resumen' },
+  { clave: 'cotizacion', titulo: 'Cotización aprobada' },
   { clave: 'expediente', titulo: 'Expediente' },
   { clave: 'documentos', titulo: 'Documentos' },
   { clave: 'ficha', titulo: 'Ficha de taller' },

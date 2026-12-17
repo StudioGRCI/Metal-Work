@@ -69,7 +69,7 @@ export default async function PaginaPlanos({ params, searchParams }: {
           : null
   const esSupervision = perfil.rol.codigo === 'SUPERVISOR'
   return <>
-    <CabeceraDeOrden orden={orden} perfil={perfil} vista="planos" secciones={secciones}
+    <CabeceraDeOrden orden={orden} perfil={perfil} vista="planos" secciones={seccionesDeOrden(perfil, orden)}
       contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo} />
     <div className="mt-5 space-y-5">
       <div className="min-w-0 space-y-4">

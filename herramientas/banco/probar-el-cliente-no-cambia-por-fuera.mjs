@@ -258,6 +258,7 @@ async function guardarCorreccion(pagina, ventana, c, motivo) {
   await ventana.locator('#corregir-monto').fill('45000')
   await ventana.locator('#corregir-moneda').selectOption('USD')
   await ventana.locator('#corregir-igv').selectOption('no')
+  await ventana.locator('#corregir-forma-pago').fill('Contado contra entrega')
   await boton.click()
   const cerro = await esperar(async () => (await pagina.getByRole('dialog').count()) === 0, 40000)
   return cerro ? '' : limpio((await ventana.locator('[role=alert]').allInnerTexts().catch(() => [])).join(' '))

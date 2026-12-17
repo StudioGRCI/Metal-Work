@@ -108,7 +108,7 @@ export async function listarCotizacionesPdf(limite = 200): Promise<CotizacionPdf
   const { data, error } = await supabase
     .from('v_cotizaciones_pdf')
     .select(
-      'id, numero, estado, observacion, cliente_id, cliente, tipo_carroceria_id, carroceria, nombre_archivo, ruta_storage, tamano_bytes, creado_en, registrado_por, registrado_por_nombre, revisado_en, revisado_por_nombre, orden_id, orden_numero, orden_estado, tuvo_orden, version, mime_type, archivo_subido_en, monto_venta, moneda, codigo_interno, cantidad_unidades, ordenes, ordenes_vigentes, ordenes_faltantes, ordenes_a_otro_comprador, unidades_a_otro_comprador, reabierta_por_ot_anulada, archivada_en, archivada_por_nombre, motivo_archivo',
+      'id, numero, estado, observacion, cliente_id, cliente, tipo_carroceria_id, carroceria, nombre_archivo, ruta_storage, tamano_bytes, creado_en, registrado_por, registrado_por_nombre, revisado_en, revisado_por_nombre, orden_id, orden_numero, orden_estado, tuvo_orden, version, mime_type, archivo_subido_en, monto_venta, moneda, codigo_interno, cantidad_unidades, ordenes, ordenes_vigentes, ordenes_faltantes, ordenes_a_otro_comprador, unidades_a_otro_comprador, reabierta_por_ot_anulada, archivada_en, archivada_por_nombre, motivo_archivo, forma_pago',
     )
     .order('creado_en', { ascending: false })
     .limit(limite)
@@ -253,6 +253,54 @@ export async function cotizacionPdfDeOrden(ordenId: string) {
       data.estado === 'APROBADA' && data.monto_venta != null
         ? { monto: Number(data.monto_venta), moneda: (data.moneda === 'USD' ? 'USD' : 'PEN') as 'PEN' | 'USD', unidades: data.cantidad_unidades ?? 1 }
         : null,
+  }
+}
+
+export type CotizacionAprobadaDeLaOt = {
+  numero: string
+  version: number
+  aprobadaEn: string | null
+  aprobadaPor: string | null
+  /** Ventas subió una corrección que Gerencia todavía no revisa: vale la versión aprobada. */
+  correccionPorRevisar: boolean
+  unidades: number
+  unidad: number | null
+  carroceria: string | null
+  /** `null` para quien no ve lo comercial de la OT: la base no se lo da. */
+  comercial: { monto: number | null; moneda: 'PEN' | 'USD'; incluyeIgv: boolean | null; formaPago: string | null } | null
+}
+
+/**
+ * La cotización aprobada de una OT, para quien ve la OT (plan de las OT en el
+ * sistema, entrega 2): qué se aprobó, cuándo y quién. El precio, el IGV y la
+ * forma de pago los da la base solo a quien ve lo comercial
+ * (`cotizacion_aprobada_de_la_ot`, migración 20261220100000): aquí no se tapa
+ * nada, se pinta lo que llega. `null` si la OT no salió de una cotización, está
+ * anulada o quien mira no la ve.
+ */
+export async function cotizacionAprobadaDeLaOt(ordenId: string): Promise<CotizacionAprobadaDeLaOt | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('cotizacion_aprobada_de_la_ot', { p_orden: ordenId })
+  if (error) throw new Error(`No se pudo leer la cotización aprobada de la OT: ${error.message}`)
+  const f = (data ?? [])[0]
+  if (!f?.numero) return null
+  return {
+    numero: f.numero,
+    version: f.version ?? 1,
+    aprobadaEn: f.aprobada_en,
+    aprobadaPor: f.aprobada_por,
+    correccionPorRevisar: Boolean(f.correccion_por_revisar),
+    unidades: f.cantidad_unidades ?? 1,
+    unidad: f.numero_de_unidad,
+    carroceria: f.carroceria,
+    comercial: f.ve_lo_comercial
+      ? {
+          monto: f.monto_venta === null ? null : Number(f.monto_venta),
+          moneda: f.moneda === 'USD' ? 'USD' : 'PEN',
+          incluyeIgv: f.incluye_igv,
+          formaPago: f.forma_pago,
+        }
+      : null,
   }
 }
 

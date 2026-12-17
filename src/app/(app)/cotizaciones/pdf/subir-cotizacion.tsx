@@ -88,6 +88,9 @@ export function SubirCotizacion({ clientes, carrocerias }: { clientes: Cliente[]
   const totalDelDocumento = totalDelDocumentoSiNoCalza(total, totalLeido)
   // Si el total trae IGV: sin ese dato el margen de la OT saldría inflado en el 18 % de la venta.
   const [incluyeIgv, setIncluyeIgv] = useState<'' | 'si' | 'no'>('')
+  // Cómo paga el cliente: Gerencia la lee al aprobar, y en la OT solo la ven
+  // quienes ven lo comercial (plan de las OT en el sistema, entrega 2).
+  const [formaPago, setFormaPago] = useState('')
   const [progreso, setProgreso] = useState('')
   const [error, setError] = useState<string | null>(null)
   // Por qué el archivo elegido no sirve: va en su campo, no con los errores de subir.
@@ -149,6 +152,7 @@ export function SubirCotizacion({ clientes, carrocerias }: { clientes: Cliente[]
     setTotal({ monto: null, moneda: null })
     setTotalLeido(null)
     setIncluyeIgv('')
+    setFormaPago('')
     setProgreso('')
     setError(null)
     setAvisoArchivo(null)
@@ -238,6 +242,7 @@ export function SubirCotizacion({ clientes, carrocerias }: { clientes: Cliente[]
     if (!total.monto || !Number.isFinite(Number(total.monto)) || Number(total.monto) <= 0) return 'Escribe el monto total de venta de la cotización.'
     if (!total.moneda) return 'Confirma si el total está en soles o dólares.'
     if (!incluyeIgv) return 'Indica si el total de la cotización incluye IGV.'
+    if (formaPago.trim().length < 3) return 'Escribe la forma de pago que dice la cotización.'
     if (clienteNuevo) {
       if (razonSocial.trim().length < 3) return 'Escribe el nombre o la razón social del cliente nuevo.'
       if (tipoDoc === 'RUC' && !/^\d{11}$/.test(numeroDoc.trim())) return 'El RUC del cliente tiene 11 dígitos.'
@@ -362,6 +367,7 @@ export function SubirCotizacion({ clientes, carrocerias }: { clientes: Cliente[]
         datos.set('monto_venta', total.monto ?? '')
         datos.set('moneda', total.moneda ?? '')
         datos.set('incluye_igv', incluyeIgv)
+        datos.set('forma_pago', formaPago.trim())
 
         // Si la base dice que no, o no responde y la cotización no quedó, el
         // archivo se quita: uno que ninguna fila nombra no lo ve nadie.
@@ -576,6 +582,22 @@ export function SubirCotizacion({ clientes, carrocerias }: { clientes: Cliente[]
               </Seleccion>
             </Campo>
           </div>
+          <Campo
+            etiqueta="Forma de pago"
+            htmlFor="cot-forma-pago"
+            ayuda="La que dice la cotización. Gerencia la ve al aprobar; en la OT la ven Gerencia, Administración, Contabilidad y Tesorería, nunca la planta."
+            requerido
+          >
+            <Entrada
+              id="cot-forma-pago"
+              value={formaPago}
+              onChange={(e) => setFormaPago(e.target.value)}
+              placeholder="Ej.: 50 % de adelanto y 50 % contra entrega"
+              minLength={3}
+              maxLength={300}
+              required
+            />
+          </Campo>
 
           {/* ------------------------------------------------------ cliente */}
           {clienteNuevo ? (
