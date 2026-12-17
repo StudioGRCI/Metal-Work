@@ -370,7 +370,7 @@ async function pagarACuenta(ancho, oc) {
   )
   const tope = `S/ ${Number(cuenta.tope).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   const cabecera = (await conParcial.count()) ? limpio(await conParcial.innerText()) : ''
-  comprobar(cabecera.includes(`Falta a cuenta ${tope}`), `la fila dice lo que falta a cuenta sin lo facturado (${tope})`)
+  comprobar(cabecera.includes(`Falta pagar ${tope}`), `la fila dice lo que le falta pagar a la OC (${tope})`)
   await conParcial.locator(`[data-pagar-compra="${oc.numero}"]`).click()
   const ventana = tes.locator('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])').last()
   await ventana.waitFor({ timeout: 10000 })
@@ -406,7 +406,8 @@ async function pagarACuenta(ancho, oc) {
   comprobar(/Espera de esta OC S\/ 40\.00/.test(lineaSin), `la fila dice lo que la parcial espera de la OC: «${lineaSin}»`)
   const [falta] = await consulta(`select round(public.total_orden_compra($1), 2)::numeric as t`, [oc.id])
   const todo = `S/ ${Number(falta.t).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-  comprobar(limpio(await sinPago.innerText()).includes(`Falta a cuenta ${todo}`), `y que le falta pagar su total (${todo}), con lo que espera la parcial`)
+  const cabeceraSin = limpio(await sinPago.innerText())
+  comprobar(cabeceraSin.includes(`Total ${todo}`) && !cabeceraSin.includes('Falta pagar'), `y que le falta su total (${todo}), dicho una sola vez`)
 }
 
 /** La factura parcial que registra Contabilidad, con su sesión y su PDF en Storage. */

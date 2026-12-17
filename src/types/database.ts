@@ -19631,6 +19631,7 @@ export type Database = {
           por_pagar: number | null
           factura_otra_moneda: string | null
           parciales_deben: number | null
+          factura_comun: string | null
         }[]
       }
       compras_de_la_factura: {
@@ -21263,6 +21264,12 @@ export type Database = {
           alcanza: boolean | null
         }[]
       }
+      factura_parcial_comun: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: string
+      }
       factura_que_no_toma_lo_pagado_a_cuenta: {
         Args: {
           p_ordenes: string[] | null
@@ -22295,6 +22302,7 @@ export type Database = {
           debe: number | null
           por_pagar: number | null
           otra_moneda: string | null
+          comun: string | null
         }[]
       }
       logistica_alta_material: {

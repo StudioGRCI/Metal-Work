@@ -309,7 +309,7 @@ export default async function PaginaPorPagar() {
         ayuda="Las facturas de compra que registró Contabilidad, al contado o a crédito, y las OC con boleta, que se pagan directo, como las boletas de una parte de la OC que llega en partes. Van de la que vence antes a la que vence después; cada pago va con su voucher. Al pagar se ven la OC, su factura o boleta y las cuentas del proveedor."
       />
 
-      <Tarjeta>
+      <Tarjeta id="facturas-por-pagar" className="scroll-mt-20">
         <TarjetaCabecera
           titulo="Facturas por pagar"
           descripcion={
@@ -2035,9 +2035,10 @@ function CompraACuentaFila({
   const debe = Number(c.parciales_deben ?? 0)
   const condicion = c.condicion_pago === 'CREDITO' ? `crédito a ${c.dias_credito ?? 0} días` : 'contado'
   const documentos: DocumentoParaPagar[] = verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(c.id), descarga: true }] : []
-  const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio && !c.factura_otra_moneda
-  // Con una factura en otra moneda no se paga a cuenta: la cabecera dice el total, no lo que falta a cuenta.
-  const conFalta = saldo > 0 && (pagado > 0 || facturado > 0) && !c.factura_otra_moneda
+  const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio && !c.factura_otra_moneda && !c.factura_comun
+  // Con una factura en otra moneda o de varias OC no se paga a cuenta: la cabecera dice el total. Si lo que falta
+  // es el total, el total una sola vez.
+  const conFalta = saldo > 0 && Math.abs(saldo - total) > 0.005 && !c.factura_otra_moneda && !c.factura_comun
   return (
     <article id={`a-cuenta-${c.id}`} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento" data-compra-a-cuenta={nombre}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -2085,14 +2086,30 @@ function CompraACuentaFila({
                 </>
               )}
               .{' '}
-              {c.factura_otra_moneda ? null : debe > 0 ? (
+              {c.factura_otra_moneda || c.factura_comun ? null : debe > 0 ? (
                 <>
                   {varias ? 'Esperan' : 'Espera'} de esta OC <span className="tabular whitespace-nowrap">{moneda(debe, m)}</span>: lo toma
-                  el próximo pago a cuenta, o se paga en «Facturas por pagar». Lo demás queda para la factura del resto.
+                  el próximo pago a cuenta, o se paga en{' '}
+                  <a href="#facturas-por-pagar" className="font-medium text-acento underline-offset-2 hover:underline">
+                    «Facturas por pagar»
+                  </a>
+                  . Lo demás queda para la factura del resto.
                 </>
+              ) : c.cancelada ? (
+                `${varias ? 'Ya están cubiertas' : 'Ya está cubierta'}.`
               ) : (
                 `${varias ? 'Ya están cubiertas' : 'Ya está cubierta'}: lo que se pague a cuenta queda para la factura del resto.`
               )}
+            </p>
+          )}
+          {c.factura_comun && !c.factura_otra_moneda && (
+            <p className="text-xs text-aviso" data-factura-comun>
+              Contabilidad registró la factura {c.factura_comun} como parcial de esta OC y de otras: un pago a cuenta no se puede repartir
+              entre ellas. Lo que falta se paga por sus facturas en{' '}
+              <a href="#facturas-por-pagar" className="font-medium underline-offset-2 hover:underline">
+                «Facturas por pagar»
+              </a>
+              .
             </p>
           )}
           {c.factura_otra_moneda && (
@@ -2113,7 +2130,7 @@ function CompraACuentaFila({
         <div className="sm:text-right">
           {/* Lo que falta a cuenta, con lo pagado y lo facturado debajo; pagada, el total una sola vez. */}
           <p className="tabular text-sm font-semibold text-texto">
-            {conFalta ? 'Falta a cuenta ' : 'Total '}
+            {conFalta ? 'Falta pagar ' : 'Total '}
             <span className="whitespace-nowrap">{moneda(conFalta ? saldo : total, m)}</span>
           </p>
           {(pagado > 0 || facturado > 0) && (

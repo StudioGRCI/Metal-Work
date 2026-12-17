@@ -350,7 +350,7 @@ export async function anularPagoCompra(_previo: unknown, formulario: FormData): 
   // El pago a cuenta de una OC con factura: lo que falta se ve en su fila, que cuenta lo facturado y lo pagado por sus facturas.
   const queQueda =
     dato(formulario, 'a_cuenta') === 'si'
-      ? 'Pago a cuenta anulado: si una factura lo tomaba, lo vuelve a tomar de lo que quede pagado a cuenta, y lo que no alcance lo debe en «Facturas por pagar». Lo que falta pagar se ve en la fila de la OC.'
+      ? 'Pago a cuenta anulado: si una factura lo tomaba, lo vuelve a tomar de lo que quede pagado a cuenta, y lo que no alcance lo debe en «Facturas por pagar». Lo que falta pagar se ve en la fila de la OC o, si ya tiene sus facturas, en ellas.'
       : queQuedaTrasAnular(situacion)
   return { ok: true, mensaje: `${queQueda} ${caja}`.trim() }
 }

@@ -474,75 +474,81 @@ select test.afirmar(
   (select anulado_en is null from public.pagos_orden_compra where id = pg_temp.id('p1'))
   and not exists (select 1 from public.pagos_orden_compra where id = pg_temp.id('p7')),
   'el ensayo no deja nada: el primer pago sigue y el de más no existe');
--- La factura parcial de dos OC pagadas a cuenta: cada una le da solo lo que le
--- toca de ella. Si la primera daba más, a la otra le quedaba plata a cuenta que
--- su factura del resto no podía tomar (Contabilidad no podía registrarla) y la
--- factura del resto de la primera se pedía pagar otra vez. Se ensaya y se deshace.
+-- La factura parcial de varias OC no se cruza con un pago a cuenta: la base la
+-- reparte en proporción al total de cada OC, no por lo que de verdad trae de
+-- cada una, y repartido así el pago salía dos veces o la factura del resto no se
+-- podía registrar. Se cierra desde los dos lados. Se ensaya y se deshace.
+create or replace function pg_temp.registrar_comun() returns void language plpgsql as $f$
+begin
+  perform pg_temp.como('contabilidad');
+  insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+  values ('comprobantes-financieros', 'adquisiciones/' || pg_temp.id('f24c') || '/comprobante.pdf', pg_temp.id('contabilidad'),
+          pg_temp.id('contabilidad')::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 2048))
+  on conflict do nothing;
+  execute 'set local role authenticated';
+  insert into public.adquisiciones (id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago)
+  select pg_temp.id('f24c'), 'FACTURA_COMPRA', p.razon_social, p.numero_documento, 'F001-586', current_setting('prueba.hoy')::date,
+         current_setting('prueba.hoy')::date, 'PEN', 100, 'CONTADO'
+    from public.proveedores p where p.id = pg_temp.id('proveedor');
+  insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id, parcial)
+  values (pg_temp.id('f24c'), pg_temp.id('oc24'), true), (pg_temp.id('f24c'), pg_temp.id('oc24b'), true);
+  update public.adquisiciones set estado = 'REGISTRADA', ruta_storage = 'adquisiciones/' || id || '/comprobante.pdf'
+   where id = pg_temp.id('f24c');
+  execute 'reset role';
+end $f$;
+select pg_temp.como('contabilidad');
+set local role authenticated;
+select test.afirmar(
+  public.factura_que_no_toma_lo_pagado_a_cuenta(array[pg_temp.id('oc24'), pg_temp.id('oc24b')], array[pg_temp.id('oc24')], 'PEN', 100)
+    like '%parcial de varias OC no puede tomar lo pagado a cuenta%',
+  'antes de crearla, Contabilidad sabe que la parcial de varias OC no toma lo pagado a cuenta');
+reset role;
 do $$
 declare
+  v_err text;
   v_x   record;
-  v_cc  record;
-  v_tb  numeric := public.total_orden_compra(pg_temp.id('oc24b'));
-  v_pag numeric;
 begin
+  -- Con la OC pagada a cuenta, la factura parcial de varias OC no se registra.
+  begin
+    begin
+      perform pg_temp.registrar_comun();
+      raise exception 'FALLA: la factura parcial de varias OC se registró con una OC pagada a cuenta';
+    exception when check_violation then
+      get stacked diagnostics v_err = message_text;
+      if v_err not like '%no se puede repartir entre ellas%' then
+        raise exception 'FALLA: la factura parcial de varias OC cayó por otra cosa: %', v_err;
+      end if;
+    end;
+    raise notice '  ok · la factura parcial de varias OC no se registra si alguna se pagó a cuenta';
+    raise exception 'deshacer' using errcode = 'ZZ582';
+  exception when sqlstate 'ZZ582' then null;
+  end;
+  -- Y al revés: registrada sin pagos a cuenta, ya no se paga a cuenta ninguna de sus OC.
   begin
     perform pg_temp.como('tesoreria');
     execute 'set local role authenticated';
-    perform public.entre_areas_seguir('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', pg_temp.id('oc24b'), 'El proveedor pide todo adelantado');
-    perform pg_temp.pagar('p8', 'oc24b', v_tb);
-    execute 'reset role';
-    perform pg_temp.como('contabilidad');
-    insert into public.adquisiciones (id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago)
-    select pg_temp.id('f24c'), 'FACTURA_COMPRA', p.razon_social, p.numero_documento, 'F001-586', current_setting('prueba.hoy')::date,
-           current_setting('prueba.hoy')::date, 'PEN', 100, 'CONTADO'
-      from public.proveedores p where p.id = pg_temp.id('proveedor');
-    insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
-    values ('comprobantes-financieros', 'adquisiciones/' || pg_temp.id('f24c') || '/comprobante.pdf', pg_temp.id('contabilidad'),
-            pg_temp.id('contabilidad')::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 2048));
-    insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id, parcial)
-    values (pg_temp.id('f24c'), pg_temp.id('oc24'), true), (pg_temp.id('f24c'), pg_temp.id('oc24b'), true);
-    update public.adquisiciones set estado = 'REGISTRADA', ruta_storage = 'adquisiciones/' || id || '/comprobante.pdf'
-     where id = pg_temp.id('f24c');
-    -- Cada OC le dio a la factura común a lo más su parte, y lo que le queda a
-    -- cuenta cabe en lo que le falta facturar: su factura del resto lo puede tomar.
-    for v_x in
-      select o.id, o.total, cf.facturado, (e->>'parte')::numeric as parte,
-             coalesce((select sum(x.monto) from public.pagos_adquisicion x
-                        join public.pagos_orden_compra p on p.id = x.pago_orden_compra_id and p.anulado_en is null
-                       where x.adquisicion_id = pg_temp.id('f24c') and x.anulado_en is null and p.orden_compra_id = o.id), 0) as dio,
-             (select coalesce(sum(p.monto), 0) from public.pagos_orden_compra p where p.orden_compra_id = o.id and p.anulado_en is null) as pagado,
-             (select coalesce(sum(x.monto), 0) from public.pagos_adquisicion x
-                join public.pagos_orden_compra p on p.id = x.pago_orden_compra_id and p.anulado_en is null
-               where p.orden_compra_id = o.id and x.anulado_en is null) as tomado
-        from (select c.id, public.total_orden_compra(c.id) as total from public.ordenes_compra_materiales c
-               where c.id in (pg_temp.id('oc24'), pg_temp.id('oc24b'))) o
-        cross join lateral public.compras_facturadas(array[o.id], null) cf
-        cross join lateral jsonb_array_elements(cf.facturas) e
-       where cf.orden_compra_id = o.id and e->>'id' = pg_temp.id('f24c')::text
-    loop
-      if v_x.dio > v_x.parte + 0.005 then
-        raise exception 'FALLA: una OC le dio a la factura común más que su parte: %', row_to_json(v_x);
-      end if;
-      if v_x.pagado - v_x.tomado > v_x.total - v_x.facturado + 0.005 then
-        raise exception 'FALLA: a una OC le queda a cuenta más de lo que su factura del resto puede tomar: %', row_to_json(v_x);
-      end if;
+    for v_x in select id from public.pagos_orden_compra where orden_compra_id = pg_temp.id('oc24') and anulado_en is null loop
+      perform public.anular_pago_compra(v_x.id, 'Ensayo de la factura de varias OC');
     end loop;
-    -- Lo que la pantalla ofrece a cuenta es lo que le falta pagar, y la base lo acepta.
-    select coalesce(sum(monto), 0) into v_pag from public.pagos_orden_compra
-     where orden_compra_id = pg_temp.id('oc24') and anulado_en is null;
+    execute 'reset role';
+    perform pg_temp.registrar_comun();
     perform pg_temp.como('tesoreria');
     execute 'set local role authenticated';
-    select facturado, tomado, por_pagar into v_cc from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24');
-    if v_cc.por_pagar <> current_setting('prueba.total24')::numeric - v_pag then
-      raise exception 'FALLA: con la factura de dos OC, a cuenta se ofrece % y a la OC le faltan %', v_cc.por_pagar,
-        current_setting('prueba.total24')::numeric - v_pag;
+    select factura_comun, por_pagar into v_x from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24b');
+    if v_x.factura_comun is distinct from 'F001-586' then
+      raise exception 'FALLA: la fila de Tesorería no dice la factura parcial de varias OC: %', row_to_json(v_x);
     end if;
-    if not exists (select 1 from public.pendientes_entre_areas where regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR'
-                    and documento_id = pg_temp.id('oc24') and estado = 'ABIERTO') then
-      perform public.entre_areas_seguir('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', pg_temp.id('oc24'), 'El proveedor pide el resto');
-    end if;
-    perform pg_temp.pagar('p7', 'oc24', v_cc.por_pagar);
-    raise notice '  ok · con la factura parcial de dos OC pagadas a cuenta, cada una le da su parte, y el tope a cuenta es lo que le falta a la OC';
+    perform public.entre_areas_seguir('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', pg_temp.id('oc24b'), 'El proveedor pide adelanto');
+    begin
+      perform pg_temp.pagar('p8', 'oc24b', 50);
+      raise exception 'FALLA: se pagó a cuenta una OC con factura parcial de varias OC';
+    exception when check_violation then
+      get stacked diagnostics v_err = message_text;
+      if v_err not like '%no se puede repartir entre ellas%' then
+        raise exception 'FALLA: el pago a cuenta cayó por otra cosa: %', v_err;
+      end if;
+    end;
+    raise notice '  ok · y con ella registrada, Tesorería no paga a cuenta sus OC: se pagan por sus facturas';
     raise exception 'deshacer' using errcode = 'ZZ582';
   exception when sqlstate 'ZZ582' then null;
   end;
