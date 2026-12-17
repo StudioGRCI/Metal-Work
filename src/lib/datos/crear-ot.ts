@@ -2,6 +2,7 @@ import 'server-only'
 
 import { codigosSugeridos, type CodigoSugerido, type OrdenDeCotizacion, type UnidadQuePaso } from '@/lib/datos/cotizaciones-pdf'
 import { createClient } from '@/lib/supabase/server'
+import { TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
 
 /**
  * Lo que la pantalla «Crear la OT» necesita de la cotización aprobada (plan de
@@ -239,6 +240,8 @@ export type OtParaCorregir = {
   codigoInterno: string | null
   marcaModelo: string | null
   fechaEntrega: string | null
+  /** Solo en la OT sin cotización: qué trabajo es y qué se pidió, para su PDF. */
+  trabajo: { tipo: string; placa: string | null; descripcion: string; especificaciones: string | null } | null
   emitidaEn: string
   emitidaPor: string
   plantillaId: string | null
@@ -252,7 +255,7 @@ export async function otParaCorregir(ordenId: string): Promise<OtParaCorregir | 
   const { data: o, error } = await supabase
     .from('ordenes_trabajo')
     .select(
-      'id, numero, estado, cotizacion_pdf_id, numero_de_unidad, tipo_carroceria_id, tipo_unidad, fecha_entrega_comprometida, cliente:clientes(razon_social, numero_documento), unidad:unidades(codigo_interno, marca, modelo), tipo:tipos_carroceria(nombre)',
+      'id, numero, estado, cotizacion_pdf_id, numero_de_unidad, tipo_carroceria_id, tipo_unidad, tipo_trabajo, descripcion, especificaciones_tecnicas, fecha_entrega_comprometida, cliente:clientes(razon_social, numero_documento), unidad:unidades(codigo_interno, marca, modelo, placa), tipo:tipos_carroceria(nombre)',
     )
     .eq('id', ordenId)
     .maybeSingle()
@@ -277,7 +280,7 @@ export async function otParaCorregir(ordenId: string): Promise<OtParaCorregir | 
   if (!emitida.data) return null
   const emisor = emitida.data.emisor as unknown as { nombres: string | null; apellidos: string | null; puesto: string | null } | null
   const cliente = o.cliente as unknown as { razon_social: string; numero_documento: string | null } | null
-  const unidad = o.unidad as unknown as { codigo_interno: string | null; marca: string | null; modelo: string | null } | null
+  const unidad = o.unidad as unknown as { codigo_interno: string | null; marca: string | null; modelo: string | null; placa: string | null } | null
   const tipo = o.tipo as unknown as { nombre: string } | null
   const cantidad = (cot.data as { cantidad_unidades: number | null } | null)?.cantidad_unidades ?? 1
   const marcaModelo = [unidad?.marca, unidad?.modelo].filter(Boolean).join(' ')
@@ -291,8 +294,16 @@ export async function otParaCorregir(ordenId: string): Promise<OtParaCorregir | 
     cotizacionId: o.cotizacion_pdf_id,
     unidadDeLaCotizacion: cantidad > 1 ? `Unidad ${o.numero_de_unidad ?? '—'} de ${cantidad}` : null,
     tipoCarroceriaId: o.tipo_carroceria_id,
-    carroceria: tipo?.nombre ?? 'Carrocería',
+    carroceria: tipo?.nombre ?? (o.cotizacion_pdf_id ? 'Carrocería' : '—'),
     tipoUnidad: o.tipo_unidad,
+    trabajo: o.cotizacion_pdf_id
+      ? null
+      : {
+          tipo: definir(TIPO_TRABAJO, o.tipo_trabajo).etiqueta,
+          placa: unidad?.placa ?? null,
+          descripcion: o.descripcion ?? '',
+          especificaciones: o.especificaciones_tecnicas,
+        },
     codigoInterno: unidad?.codigo_interno ?? null,
     marcaModelo: marcaModelo || null,
     fechaEntrega: o.fecha_entrega_comprometida,

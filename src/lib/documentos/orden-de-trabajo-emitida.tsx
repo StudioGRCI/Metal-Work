@@ -23,10 +23,17 @@ export type OtEmitida = {
   /** «Unidad 2 de 3» en la cotización de varias; `null` en la de una. */
   unidadDeLaCotizacion: string | null
   carroceria: string
-  tipoUnidad: string
-  codigoInterno: string
+  /** Semirremolque o carrocería montada; `null` en la OT sin cotización, que no lo pregunta. */
+  tipoUnidad: string | null
+  codigoInterno: string | null
   marcaModelo: string | null
   fechaEntrega: string | null
+  /**
+   * La OT sin cotización (garantía, reparación, trabajo directo; parte 3 de la
+   * entrega 1): qué trabajo es, sobre qué unidad y qué se pidió. `null` o
+   * ausente en la de una cotización.
+   */
+  trabajo?: { tipo: string; placa: string | null; descripcion: string; especificaciones: string | null } | null
   ficha: { seccion: string; lineas: { etiqueta: string | null; detalle: string }[] }[]
   accesorios: { cantidad: string; unidad: string; descripcion: string; incluye: boolean }[]
   /**
@@ -62,6 +69,8 @@ const s = StyleSheet.create({
   celda: { fontSize: 8, paddingHorizontal: 4, lineHeight: 1.3 },
   noIncluye: { fontSize: 8, paddingHorizontal: 4, lineHeight: 1.3, color: SUAVE },
   nota: { marginTop: 4, fontSize: 7.5, color: SUAVE, lineHeight: 1.35 },
+  trabajo: { marginTop: 3, fontSize: 8.5, lineHeight: 1.4 },
+  trabajoRotulo: { marginTop: 6, fontSize: 7.5, color: SUAVE, lineHeight: 1.35 },
   firmas: { flexDirection: 'row', gap: 18, marginTop: 28 },
   firma: { flex: 1, borderTopWidth: 0.75, borderColor: FIRMA, paddingTop: 4 },
   firmaPuesto: { fontSize: 7.5, fontFamily: 'Helvetica-Bold', textAlign: 'center', lineHeight: 1.3 },
@@ -89,7 +98,18 @@ function Par({ rotulo, dato, fuerte = false }: { rotulo: string; dato: string; f
 const ANCHOS = [24, 40, 46, 0, 62]
 const ancho = (i: number) => (ANCHOS[i] ? { width: ANCHOS[i] } : { flex: 1 })
 
+// Lo que entra en el detalle de una línea de la ficha (`ponerEn` en la ficha editable).
+const LARGO_DE_UNA_LINEA = 2000
+
 export function DocumentoOtEmitida({ ot, logo }: { ot: OtEmitida; logo: Buffer | null }) {
+  // La OT sin cotización cuya ficha se dejó en blanco lleva en ella la
+  // descripción del trabajo: ya está en «Trabajo a realizar», y no se imprime dos veces.
+  const linea = ot.ficha.length === 1 && ot.ficha[0].lineas.length === 1 ? ot.ficha[0].lineas[0] : null
+  // Una descripción más larga que una línea de la ficha (2 000 letras) entra en ella recortada: sigue siendo la misma.
+  // Se compara con el mismo recorte, y sin espacios al borde: si la letra 2 000 era un espacio, la línea quedó de 1 999.
+  const descripcion = ot.trabajo?.descripcion.trim() ?? ''
+  const detalle = linea && !linea.etiqueta ? linea.detalle.trim() : null
+  const fichaEsLaDescripcion = Boolean(ot.trabajo && detalle && detalle === descripcion.slice(0, LARGO_DE_UNA_LINEA).trim())
   return (
     <Document title={`Orden de trabajo ${ot.numero}`} author={EMPRESA.razonSocial} creator="Metal Work">
       <Page size="A4" style={s.pagina}>
@@ -115,30 +135,51 @@ export function DocumentoOtEmitida({ ot, logo }: { ot: OtEmitida; logo: Buffer |
           <View style={s.bloque} wrap={false}>
             <Titulo>Unidad</Titulo>
             <Par rotulo="Carrocería" dato={MAYUSCULAS(ot.carroceria)} fuerte />
-            <Par rotulo="Tipo" dato={ot.tipoUnidad} />
-            <Par rotulo="Código interno" dato={ot.codigoInterno} fuerte />
+            {ot.tipoUnidad ? <Par rotulo="Tipo" dato={ot.tipoUnidad} /> : null}
+            {ot.trabajo ? <Par rotulo="Placa" dato={ot.trabajo.placa ?? '—'} /> : null}
+            <Par rotulo="Código interno" dato={ot.codigoInterno ?? '—'} fuerte={Boolean(ot.codigoInterno)} />
             <Par rotulo="Marca y modelo" dato={ot.marcaModelo ?? '—'} />
             <Par rotulo="Entrega al cliente" dato={ot.fechaEntrega ?? 'Por definir'} />
           </View>
         </View>
 
-        <View style={s.apartado}>
-          <Titulo>Ficha técnica</Titulo>
-          {ot.ficha.map((sec, i) => (
-            <View key={`${sec.seccion}-${i}`} style={s.seccion}>
-              {/* El título no se queda solo al pie de la página: va con su primera línea. */}
-              <View wrap={false}>
-                <Text style={s.seccionTitulo}>{MAYUSCULAS(sec.seccion)}</Text>
-                {sec.lineas.slice(0, 1).map((l, j) => (
+        {ot.trabajo && (
+          <View style={s.apartado}>
+            {/* El título va con el tipo de trabajo; el texto, que puede ser largo, sí pasa de página. */}
+            <View wrap={false}>
+              <Titulo>Trabajo a realizar</Titulo>
+              <Par rotulo="Tipo de trabajo" dato={MAYUSCULAS(ot.trabajo.tipo)} fuerte />
+            </View>
+            <Text style={s.trabajo}>{ot.trabajo.descripcion}</Text>
+            {ot.trabajo.especificaciones ? (
+              <>
+                {/* Con su rótulo: sin él se leían como la continuación de la descripción. */}
+                <Text style={s.trabajoRotulo}>Especificaciones técnicas</Text>
+                <Text style={s.trabajo}>{ot.trabajo.especificaciones}</Text>
+              </>
+            ) : null}
+          </View>
+        )}
+
+        {!fichaEsLaDescripcion && (
+          <View style={s.apartado}>
+            <Titulo>Ficha técnica</Titulo>
+            {ot.ficha.map((sec, i) => (
+              <View key={`${sec.seccion}-${i}`} style={s.seccion}>
+                {/* El título no se queda solo al pie de la página: va con su primera línea. */}
+                <View wrap={false}>
+                  <Text style={s.seccionTitulo}>{MAYUSCULAS(sec.seccion)}</Text>
+                  {sec.lineas.slice(0, 1).map((l, j) => (
+                    <LineaFicha key={j} etiqueta={l.etiqueta} detalle={l.detalle} />
+                  ))}
+                </View>
+                {sec.lineas.slice(1).map((l, j) => (
                   <LineaFicha key={j} etiqueta={l.etiqueta} detalle={l.detalle} />
                 ))}
               </View>
-              {sec.lineas.slice(1).map((l, j) => (
-                <LineaFicha key={j} etiqueta={l.etiqueta} detalle={l.detalle} />
-              ))}
-            </View>
-          ))}
-        </View>
+            ))}
+          </View>
+        )}
 
         <View style={s.apartado}>
           <Titulo>Accesorios</Titulo>

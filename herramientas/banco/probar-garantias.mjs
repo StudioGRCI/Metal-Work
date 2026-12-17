@@ -307,6 +307,8 @@ let numeroOt = null
     const candidato = String(800000 + Math.floor(Math.random() * 99999))
     if ((await consulta(`select 1 from public.ordenes_trabajo where numero like $1`, [`${candidato}-%`])).length === 0) numeroOt = candidato
   }
+  // La orden nueva nace «en el sistema»: estas pruebas son de la que sube el PDF de su papel.
+  await pagina.locator('input[name="modo"][value="papel"]').check()
   await pagina.locator('#numero').fill(numeroOt)
   await pagina.locator('#pdf_orden').setInputFiles(pdf)
   await pagina.screenshot({ path: join(CAPTURAS, 'a2-administracion-ot-nueva-1440.png'), fullPage: true })

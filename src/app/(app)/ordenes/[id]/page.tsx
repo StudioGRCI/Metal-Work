@@ -349,7 +349,11 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const anulada = orden.estado === 'ANULADA'
   // La Supervisión de área consulta la OT (desde el 2026-12-02) y no sube ni cambia su
   // PDF: antes lo hacía con `produccion.actividades`, cuando abría la OT.
-  const puedeSubirArchivos = !anulada && !orden.cotizacion_pdf_id && puede(perfil, 'ordenes.crear')
+  // El PDF de la OT hecha en el sistema lo arma el sistema con su ficha: cambia solo
+  // con «Corregir la ficha» (migración 20261219100000, que rechaza el suelto). Subirle
+  // otro dejaba vigente un papel sin versión, motivo ni aviso. Si no se pudo leer cómo
+  // se hizo, no se ofrece.
+  const puedeSubirArchivos = !anulada && !orden.cotizacion_pdf_id && emitidaLeida === false && puede(perfil, 'ordenes.crear')
   // Ver todas las áreas no basta para quitar lo ajeno: hace falta cargar
   // actividades (migración 20261020206000), y Gerencia solo consulta.
   const quitaCualquiera =
@@ -697,7 +701,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
               /* Recibe el cursor de quien llega por el aviso: es texto, no un
                  mando, y no pinta anillo; lo marca el borde, como en Cotización. */
               className="outline-none data-del-aviso:border-acento"
-              abierta={creada || corregidaA !== null || llegaPorElAviso}
+              /* En borrador es lo que Gerencia mira antes de aprobar (no abre
+                 el PDF): plegada y al fondo, aprobaba sin ver qué. */
+              abierta={creada || corregidaA !== null || llegaPorElAviso || (orden.estado === 'BORRADOR' && Boolean(fichaTecnica.emitida))}
               descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.version ? `versión ${fichaTecnica.version.numero} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}${yaNoSeCorrige === null ? ' · se corrige mientras el taller no empiece' : ''}`}
             >
               <div className="space-y-4" data-ficha-tecnica-de-la-ot>

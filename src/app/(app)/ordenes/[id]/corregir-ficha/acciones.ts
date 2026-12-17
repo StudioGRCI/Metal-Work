@@ -119,8 +119,10 @@ export async function corregirFichaDeLaOt(_previo: unknown, datos: FormData): Pr
       cotizacion: ot.cotizacion,
       unidadDeLaCotizacion: ot.unidadDeLaCotizacion,
       carroceria: ot.carroceria,
-      tipoUnidad: ot.tipoUnidad ? (TIPO[ot.tipoUnidad] ?? ot.tipoUnidad) : '—',
-      codigoInterno: ot.codigoInterno ?? '—',
+      // La OT sin cotización no pregunta el tipo de unidad: su PDF no lo lleva.
+      tipoUnidad: ot.tipoUnidad ? (TIPO[ot.tipoUnidad] ?? ot.tipoUnidad) : ot.trabajo ? null : '—',
+      codigoInterno: ot.codigoInterno,
+      trabajo: ot.trabajo,
       marcaModelo: ot.marcaModelo ? ot.marcaModelo.toLocaleUpperCase('es-PE') : null,
       // La fecha de hoy de la OT: la que se puso después de emitirla ya sale.
       fechaEntrega: ot.fechaEntrega ? fecha(ot.fechaEntrega) : null,

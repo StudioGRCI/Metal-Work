@@ -342,6 +342,10 @@ async function queQuedo(supabase: Cliente, clave: ClaveDelEnvio, id: string, yo:
           : dicho('El uso de las horas reservadas', 'Los usos de las horas reservadas', 'otro', detalle),
       }
     }
+    case 'orden_en_el_sistema': {
+      const { data } = await supabase.from('ordenes_trabajo').select('numero, creado_por').eq('id', id).maybeSingle()
+      return data?.creado_por ? { por: data.creado_por, lo: dicho('La orden de trabajo', 'Las órdenes de trabajo', 'otra', data.numero) } : null
+    }
     case 'reclamo_garantia': {
       const { data } = await supabase.from('garantia_reclamos').select('numero, registrado_por').eq('id', id).maybeSingle()
       return data && { por: data.registrado_por, lo: dicho('El reclamo', 'Los reclamos', 'otro', data.numero) }

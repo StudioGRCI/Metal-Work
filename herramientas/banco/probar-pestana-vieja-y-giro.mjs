@@ -4045,6 +4045,8 @@ if (corre('1x-orden-con-mas')) {
   await pagina.locator('#cliente_id').click()
   await pagina.getByRole('option').first().click()
   await pagina.locator('textarea[name="descripcion"]').fill(`${marca} orden de prueba del banco`)
+  // La orden nueva nace «en el sistema»: estas pruebas son de la que sube el PDF de su papel.
+  await pagina.locator('input[name="modo"][value="papel"]').check()
   await pagina.locator('input[type="file"]').first().setInputFiles({ name: `${marca}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`ORDEN DE TRABAJO N ${libre}-${anioDeLima()}`, marca]) })
   await pagina.waitForTimeout(1500)
   await pagina.locator('input[name="numero"], #numero').first().fill(String(libre))
@@ -4083,7 +4085,11 @@ if (corre('1x-orden-con-mas')) {
   // órdenes de prueba: se busca por su número, como lo haría la persona.
   const [o] = await ordenes()
   await pagina.getByRole('searchbox', { name: 'Buscar órdenes' }).fill(`${libre}-${anioDeLima()}`)
+  // Se espera a que la búsqueda llegue a la dirección: la orden recién registrada
+  // ya está en la lista sin filtrar, y el toque dado antes lo pisaba la búsqueda al entrar.
+  await pagina.waitForURL((u) => u.searchParams.get('q') === `${libre}-${anioDeLima()}`, { timeout: 20000 }).catch(() => {})
   await pagina.locator(`a[href="/ordenes/${o?.id}"]`).first().waitFor({ state: 'attached', timeout: 20000 }).catch(() => {})
+  await quieta(pagina)
   const enBusqueda = await idaQueNoSalio(pagina)
   await (await enlaceVisible(pagina, `/ordenes/${o?.id}`)).tap()
   await pagina.waitForURL((u) => u.pathname === `/ordenes/${o?.id}`, { timeout: 20000 }).catch(() => {})
@@ -4114,6 +4120,8 @@ if (corre('1x-orden-atras-con-mas')) {
   await pagina.locator('#cliente_id').click()
   await pagina.getByRole('option').first().click()
   await pagina.locator('textarea[name="descripcion"]').fill(`${marca} orden de prueba del banco`)
+  // La orden nueva nace «en el sistema»: estas pruebas son de la que sube el PDF de su papel.
+  await pagina.locator('input[name="modo"][value="papel"]').check()
   await pagina.locator('input[type="file"]').first().setInputFiles({ name: `${marca}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`ORDEN DE TRABAJO N ${libre}-${anioDeLima()}`, marca]) })
   await pagina.waitForTimeout(1500)
   await pagina.locator('input[name="numero"], #numero').first().fill(String(libre))
@@ -4381,6 +4389,8 @@ async function ordenLlena(pagina, marca, numero) {
   await pagina.locator('#cliente_id').click()
   await pagina.getByRole('option').first().click()
   await pagina.locator('textarea[name="descripcion"]').fill(`${marca} orden de prueba del banco`)
+  // La orden nueva nace «en el sistema»: estas pruebas son de la que sube el PDF de su papel.
+  await pagina.locator('input[name="modo"][value="papel"]').check()
   await pagina.locator('input[type="file"]').first().setInputFiles({ name: `${marca}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`ORDEN DE TRABAJO N ${numero}-${anioDeLima()}`, marca]) })
   await pagina.waitForTimeout(1500)
   await pagina.locator('input[name="numero"], #numero').first().fill(String(numero))

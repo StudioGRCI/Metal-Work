@@ -66,6 +66,7 @@ export function useFichaEditable({
   plantillaInicial,
   fichaQueFallo = null,
   tocadaAlAbrir = false,
+  sinEscribirVale = false,
 }: {
   fichaInicial: FichaDePlantilla | null
   plantillaInicial: string | null
@@ -77,6 +78,8 @@ export function useFichaEditable({
    * crear, la ficha recién salida de la plantilla se reemplaza sin preguntar.
    */
   tocadaAlAbrir?: boolean
+  /** La ficha sin escribir vale: quien envía la llena con otra cosa (`ponerEn(datos, texto)`, en «Nueva orden»). */
+  sinEscribirVale?: boolean
 }) {
   const [plantillaId, setPlantillaId] = useState(plantillaInicial ?? '')
   const [lineas, setLineas] = useState<Linea[]>(() => lineasDe(fichaInicial, 'l'))
@@ -100,6 +103,18 @@ export function useFichaEditable({
   const nuevaClave = useCallback(() => `n${nuevas.current++}`, [])
 
   const secciones = porSeccion(lineas)
+  // Sin nada escrito: la línea en blanco con que nace. En «Nueva orden» vale así
+  // (la ficha toma la descripción del trabajo); al emitir desde una cotización, no.
+  const enBlanco = lineas.length === 1 && !lineas[0].detalle.trim() && !(lineas[0].etiqueta ?? '').trim()
+  // Donde la ficha sin escribir vale (`sinEscribirVale`), la línea vacía con que
+  // nace tampoco frena si se escribió en otra sección: no sale en la ficha. Antes
+  // trababa el envío en «DESCRIPCIÓN DEL TRABAJO», que en esa pantalla es también
+  // el nombre de un campo obligatorio, y no se sabía cuál faltaba.
+  const deNacimiento = secciones.find((x) => x.nombre === SECCION_EN_BLANCO)
+  const sobra =
+    sinEscribirVale && lineas.length > 1 && deNacimiento?.lineas.length === 1 && !deNacimiento.lineas[0].detalle.trim() && !(deNacimiento.lineas[0].etiqueta ?? '').trim()
+      ? deNacimiento.lineas[0].clave
+      : null
   // Dónde se dice lo quitado: en su sección si sigue, si no al pie de la ficha.
   const lugarDeshacer = !quitado ? null : quitado.donde === 'accesorios' ? 'accesorios' : secciones.some((x) => x.clave === quitado.donde) ? quitado.donde : 'ficha'
 
@@ -160,7 +175,10 @@ export function useFichaEditable({
       setAccesorios([])
       setTocada(false)
       setQuitado(null)
-      setAvisoPlantilla({ texto: 'La ficha quedó en blanco: escríbela desde cero.', falla: false })
+      setAvisoPlantilla({
+        texto: sinEscribirVale ? 'La ficha quedó en blanco: lleva la descripción del trabajo, o escríbela desde cero.' : 'La ficha quedó en blanco: escríbela desde cero.',
+        falla: false,
+      })
       return
     }
     leer(async () => {
@@ -202,10 +220,10 @@ export function useFichaEditable({
    * vacío dentro de una sección plegada: se abre y el cursor va ahí, y el campo
    * dice qué le falta (`intentado`).
    */
-  function primeroQueFalta(): string | null {
-    for (const [i, s] of secciones.entries()) {
+  function primeroQueFalta(enBlancoVale: boolean): string | null {
+    for (const [i, s] of enBlancoVale && enBlanco ? [] : secciones.entries()) {
       if (!s.nombre) return `ficha-seccion-${i}`
-      const vacia = s.lineas.find((l) => !l.detalle.trim())
+      const vacia = s.lineas.find((l) => !l.detalle.trim() && l.clave !== sobra)
       if (vacia) return `ficha-detalle-${vacia.clave}`
     }
     for (const a of accesorios) {
@@ -215,9 +233,13 @@ export function useFichaEditable({
     return null
   }
 
-  /** Si falta algo, no sale: el cursor va al primero y cada campo dice lo suyo. */
-  function revisar(evento: FormEvent<HTMLFormElement>): boolean {
-    const falta = primeroQueFalta()
+  /**
+   * Si falta algo, no sale: el cursor va al primero y cada campo dice lo suyo.
+   * `enBlancoVale`: la ficha sin escribir no frena (quien envía la llena con
+   * `ponerEn(datos, texto)`).
+   */
+  function revisar(evento: FormEvent<HTMLFormElement>, { enBlancoVale = false } = {}): boolean {
+    const falta = primeroQueFalta(enBlancoVale)
     if (!falta) return true
     evento.preventDefault()
     setIntentado(true)
@@ -230,17 +252,28 @@ export function useFichaEditable({
     return false
   }
 
-  /** La ficha y los accesorios, en el orden de la pantalla, para el envío. */
-  function ponerEn(datos: FormData) {
+  /**
+   * La ficha y los accesorios, en el orden de la pantalla, para el envío.
+   * `siEnBlanco`: lo que lleva la ficha si no se escribió nada (la descripción
+   * del trabajo, en «Nueva orden»), en una sola línea.
+   */
+  function ponerEn(datos: FormData, siEnBlanco?: string) {
     datos.set('plantilla_id', plantillaId)
-    datos.set('ficha', JSON.stringify(secciones.flatMap((x) => x.lineas).map(({ seccion, etiqueta, detalle }) => ({ seccion, etiqueta: etiqueta?.trim() || null, detalle }))))
+    const lineasDelEnvio =
+      enBlanco && siEnBlanco?.trim()
+        ? [{ seccion: SECCION_EN_BLANCO, etiqueta: null, detalle: siEnBlanco.trim().slice(0, 2000) }]
+        : secciones
+            .flatMap((x) => x.lineas)
+            .filter((l) => l.clave !== sobra)
+            .map(({ seccion, etiqueta, detalle }) => ({ seccion, etiqueta: etiqueta?.trim() || null, detalle }))
+    datos.set('ficha', JSON.stringify(lineasDelEnvio))
     datos.set('accesorios', JSON.stringify(accesorios.map(({ descripcion, cantidad, unidad: u, incluye }) => ({ descripcion, cantidad, unidad: u, incluye }))))
   }
 
   return {
     plantillaId, lineas, accesorios, secciones, porCambiar, setPorCambiar, leyendo, avisoPlantilla, intentado, quitado,
     lugarDeshacer, todasAbiertas, setTodasAbiertas, fichaRef, nuevaClave, tocar, tocarAccesorios, quitar, deshacer,
-    usarPlantilla, elegirPlantilla, revisar, ponerEn, tocada,
+    usarPlantilla, elegirPlantilla, revisar, ponerEn, tocada, enBlanco, sobra,
   }
 }
 
@@ -255,17 +288,20 @@ export function TarjetasDeLaFicha({
   plantillas,
   tipoCarroceriaId,
   corrige = false,
+  siQuedaEnBlanco,
 }: {
   editor: FichaEditable
   plantillas: PlantillaParaLaOt[] | null
   tipoCarroceriaId: string | null
   /** Se corrige la ficha de una OT ya emitida: los textos hablan de ella, no de la plantilla. */
   corrige?: boolean
+  /** Qué pasa si la ficha se envía sin escribir (solo donde vale así): se dice mientras está en blanco. */
+  siQuedaEnBlanco?: string
 }) {
   const {
     plantillaId, lineas, accesorios, secciones, porCambiar, setPorCambiar, leyendo, avisoPlantilla, intentado, quitado,
     lugarDeshacer, todasAbiertas, setTodasAbiertas, fichaRef, nuevaClave, tocar, tocarAccesorios, quitar, deshacer,
-    usarPlantilla, elegirPlantilla,
+    usarPlantilla, elegirPlantilla, enBlanco, sobra,
   } = editor
   const esDeEsta = (p: PlantillaParaLaOt) => p.tipoCarroceriaId !== null && p.tipoCarroceriaId === tipoCarroceriaId
   const deEstaCarroceria = (plantillas ?? []).filter(esDeEsta)
@@ -276,7 +312,11 @@ export function TarjetasDeLaFicha({
     <Tarjeta>
       <TarjetaCabecera
         titulo="Ficha técnica"
-        descripcion={`${lineas.length} ${lineas.length === 1 ? 'línea' : 'líneas'} en ${secciones.length} ${secciones.length === 1 ? 'sección' : 'secciones'}`}
+        descripcion={
+          siQuedaEnBlanco && enBlanco
+            ? 'Sin escribir: lleva la descripción del trabajo'
+            : `${lineas.length} ${lineas.length === 1 ? 'línea' : 'líneas'} en ${secciones.length} ${secciones.length === 1 ? 'sección' : 'secciones'}`
+        }
         ayuda={
           corrige
             ? 'Es la ficha de la OT como está hoy: cambia solo lo que haga falta. Es lo que el taller fabrica, sin precios.'
@@ -316,9 +356,11 @@ export function TarjetasDeLaFicha({
             ayuda={
               corrige
                 ? 'Solo si hay que rehacerla entera: reemplaza la ficha y los accesorios de la OT por los de la plantilla, y pregunta antes'
-                : deEstaCarroceria.length === 0
-                  ? 'Esta carrocería todavía no tiene plantilla: elige la de otra parecida o escríbela desde cero'
-                  : undefined
+                : tipoCarroceriaId === null
+                  ? 'Sin tipo de carrocería: salen las plantillas de todas'
+                  : deEstaCarroceria.length === 0
+                    ? 'Esta carrocería todavía no tiene plantilla: elige la de otra parecida o escríbela desde cero'
+                    : undefined
             }
             ayudaEnIcono={false}
           >
@@ -366,6 +408,16 @@ export function TarjetasDeLaFicha({
         <p role="status" className={avisoPlantilla ? (avisoPlantilla.falla ? 'text-xs text-peligro' : 'text-xs text-texto-suave') : 'sr-only'}>
           {leyendo ? 'Leyendo la plantilla…' : (avisoPlantilla?.texto ?? '')}
         </p>
+        {siQuedaEnBlanco && enBlanco && !leyendo && (
+          <p className="text-xs text-texto-suave" data-ficha-en-blanco>
+            {siQuedaEnBlanco}
+          </p>
+        )}
+        {sobra && !leyendo && (
+          <p className="text-xs text-texto-suave" data-ficha-linea-que-sobra>
+            La línea vacía de «{SECCION_EN_BLANCO}» no sale en la ficha: escríbela si hace falta, o déjala así.
+          </p>
+        )}
         <div ref={fichaRef} className="space-y-3" aria-busy={leyendo || undefined}>
           {secciones.map((s, i) => (
             <SeccionDeFicha
@@ -379,6 +431,7 @@ export function TarjetasDeLaFicha({
               alCambiar={tocar}
               alQuitar={quitar}
               intentado={intentado}
+              sobra={sobra}
               nuevaClave={nuevaClave}
             />
           ))}
@@ -468,6 +521,7 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
   alCambiar,
   alQuitar,
   intentado,
+  sobra,
   nuevaClave,
 }: {
   indice: number
@@ -479,6 +533,8 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
   alCambiar: (cambio: (antes: Linea[]) => Linea[]) => void
   alQuitar: (texto: string, claves: Set<string>, donde: string) => void
   intentado: boolean
+  /** La línea vacía de nacimiento que no sale en la ficha: no se marca como si faltara. */
+  sobra: string | null
   nuevaClave: () => string
 }) {
   const claves = new Set(lineas.map((l) => l.clave))
@@ -512,7 +568,7 @@ const SeccionDeFicha = memo(function SeccionDeFicha({
         </Campo>
         <ul className="divide-y divide-borde">
           {lineas.map((l) => (
-            <LineaDeLaFicha key={l.clave} linea={l} seccion={clave} alCambiar={alCambiar} alQuitar={alQuitar} intentado={intentado} />
+            <LineaDeLaFicha key={l.clave} linea={l} seccion={clave} alCambiar={alCambiar} alQuitar={alQuitar} intentado={intentado && l.clave !== sobra} />
           ))}
         </ul>
         <Deshacer quitado={quitado} alDeshacer={alDeshacer} />

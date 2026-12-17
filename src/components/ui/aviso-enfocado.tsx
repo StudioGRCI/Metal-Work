@@ -18,6 +18,7 @@ export function AvisoEnfocado({
   children,
   rol = 'status',
   aviso = false,
+  sinQuitarloAQuienEscribe = false,
   className,
 }: {
   children: React.ReactNode
@@ -25,11 +26,25 @@ export function AvisoEnfocado({
   rol?: 'status' | 'alert'
   /** Un `status` que no es un éxito: no se cambió nada, o no se sabe cómo quedó. */
   aviso?: boolean
+  /**
+   * Para el aviso que llega solo, sin que la persona haya tocado nada (la base
+   * contesta con el formulario ya a la vista): si ya escribe en un campo, el
+   * cursor se queda ahí y el aviso solo se trae a la vista. Quitárselo mandaba
+   * lo que siguiera tecleando a ningún lado.
+   */
+  sinQuitarloAQuienEscribe?: boolean
   className?: string
 }) {
   const elemento = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
+    if (sinQuitarloAQuienEscribe && document.activeElement?.matches('input, textarea, select')) {
+      // Sin el cursor, por lo menos a la vista.
+      elemento.current?.scrollIntoView({ block: 'nearest' })
+      return
+    }
     elemento.current?.focus()
+    // Solo al aparecer: lo que cambie después no vuelve a mover el cursor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return (
     // scroll-mt-20: la barra de arriba se queda pegada (56 px); con menos margen, el aviso

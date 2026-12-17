@@ -19753,6 +19753,32 @@ export type Database = {
         }
         Returns: string
       }
+      crear_ot_sin_cotizacion_en_el_sistema: {
+        Args: {
+          p_orden: string | null
+          p_numero: string | null
+          p_cliente: string | null
+          p_unidad: string | null
+          p_sede: string | null
+          p_tipo_carroceria: string | null
+          p_tipo_trabajo: Database["public"]["Enums"]["tipo_trabajo_ot"] | null
+          p_prioridad: Database["public"]["Enums"]["prioridad_ot"] | null
+          p_descripcion: string | null
+          p_especificaciones: string | null
+          p_inicio: string | null
+          p_fin: string | null
+          p_entrega: string | null
+          p_responsable: string | null
+          p_observaciones: string | null
+          p_ruta_pdf: string | null
+          p_nombre_pdf: string | null
+          p_tamano_pdf: number | null
+          p_plantilla: string | null
+          p_ficha: Json | null
+          p_accesorios: Json | null
+        }
+        Returns: string
+      }
       crear_personal: {
         Args: {
           p_nombres: string | null

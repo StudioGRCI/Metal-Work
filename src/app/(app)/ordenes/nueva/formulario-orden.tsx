@@ -3,9 +3,10 @@
 import { X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useTransition, type FormEvent } from 'react'
 
 import { YaQuedo } from '@/components/estructura/ida-que-no-salio'
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo, revisarArchivo } from '@/components/ui/elegir-archivo'
@@ -16,7 +17,8 @@ import { motivoDeSubida } from '@/lib/acciones'
 import { PRIORIDAD, TIPO_TRABAJO, opciones } from '@/lib/dominio/estados'
 import { descripcionDeLaOt } from '@/lib/dominio/garantias'
 import { MAXIMO_ADJUNTO_MB } from '@/lib/adjuntos'
-import { camposDe, decirElRechazoSiSeFue, type DeFormulario, laPestanaEsDeLaVersionAnterior, laPestanaEsDeOtraCuenta, mientrasSeEnvia, navegarSiEsDeLaPestana, NO_SE_GUARDO_OTRA_CUENTA, nombreDe, OtraCuentaEnLaPestana, partida, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana, type SiSeVa, useCursorAlRechazo, useFormularioMontado } from '@/lib/envio'
+import type { PlantillaParaLaOt } from '@/lib/datos/crear-ot'
+import { camposDe, decirElRechazoSiSeFue, type DeFormulario, laPestanaEsDeLaVersionAnterior, laPestanaEsDeOtraCuenta, mientrasSeEnvia, navegarSiEsDeLaPestana, NO_SE_GUARDO_OTRA_CUENTA, nombreDe, OtraCuentaEnLaPestana, partida, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana, type SiSeVa, useCursorAlRechazo, useEnvio, useFormularioMontado, useIdDelEnvio } from '@/lib/envio'
 import { subirARutaNueva } from '@/lib/ruta-nueva'
 import { anotarSinDejarloSuelto } from '@/lib/subida-privada'
 import { createClient } from '@/lib/supabase/client'
@@ -29,7 +31,8 @@ import { NuevoCliente } from '@/components/comercial/nuevo-cliente'
 
 import type { Enums } from '@/types/database'
 
-import { crearOrden } from '../acciones'
+import { crearOrden, crearOrdenEnElSistema } from '../acciones'
+import { TarjetasDeLaFicha, useFichaEditable } from '../ficha-editable'
 
 const ACEPTA_PDF = 'application/pdf,.pdf'
 
@@ -48,10 +51,16 @@ type ReclamoDeLaOt = { id: string; numero: string; cliente_id: string; cliente: 
 
 export function FormularioOrden({
   catalogos,
+  numeroDelSistema,
+  plantillas,
   reclamo: reclamoAlAbrir = null,
   reclamoSinEfecto = null,
 }: {
   catalogos: Catalogos
+  /** El número que sigue en la serie de las OT; `null` si no se pudo leer (se toma al registrar). */
+  numeroDelSistema: string | null
+  /** Las plantillas de la ficha; `null` si no se pudieron leer. */
+  plantillas: PlantillaParaLaOt[] | null
   reclamo?: ReclamoDeLaOt | null
   /** El reclamo pedido en la dirección que ya no espera su OT (o que quien mira no enlaza). */
   reclamoSinEfecto?: string | null
@@ -59,6 +68,16 @@ export function FormularioOrden({
   // El reclamo con el que se abrió: la página se repinta al registrar la OT y, si
   // el reclamo se cerró entretanto, llega sin él; la pantalla no cambia por eso.
   const [reclamo] = useState(reclamoAlAbrir)
+  // Cómo se hace la OT: en el sistema (el número sale de la serie y el PDF lo
+  // arma el sistema con la ficha) o subiendo el PDF de su papel, como siempre,
+  // por si pasa algo (Administración, 14/12/2026).
+  const [modo, setModo] = useState<'sistema' | 'papel'>('sistema')
+  const enSistema = modo === 'sistema'
+  const editor = useFichaEditable({ fichaInicial: null, plantillaInicial: null, sinEscribirVale: true })
+  // La plantilla que este formulario puso por la carrocería elegida ('' es la
+  // ficha en blanco): solo esa se cambia sola al cambiar la carrocería o el tipo
+  // de trabajo. La que eligió la persona, o la ficha que ya tocó, no.
+  const propuesta = useRef('')
   // Un envío por toque, como `useEnvio`; aquí a mano porque el PDF viaja antes
   // que la orden. El id se decide al abrir: un reintento tras perder la señal
   // encuentra la orden ya registrada en vez de crear otra.
@@ -80,11 +99,45 @@ export function FormularioOrden({
   // Registrada, la orden queda dicha junto al botón y el formulario trabado,
   // salga la ida o no: con otra ventana abierta al volver no salía, y el botón
   // seguía vivo y mudo (`YaQuedo`).
-  const [quedo, setQuedo] = useState<ReturnType<typeof idaALaOrden> | null>(null)
+  const [quedoEnPapel, setQuedo] = useState<Ida | null>(null)
+  const router = useRouter()
+  // En el sistema no hay archivo que subir antes: va con `useEnvio`, como la OT
+  // de una cotización. Registrada, queda dicha junto al botón; si ya había
+  // quedado la primera vez o no se enlazó a su reclamo, no se va sola.
+  //
+  // Su id vive en la pestaña (`useIdDelEnvio`): el número sale de la serie, así
+  // que no hay número del papel que reconozca la orden repetida. Tras «No llegó
+  // la respuesta», recargar daba otro id y el número siguiente, y la misma OT
+  // entraba dos veces. Al montar se pregunta a la base si aquella entró.
+  // El lugar es el reclamo de la dirección, espere todavía su OT o no: registrada
+  // la OT, el reclamo deja de esperarla, y con el lugar de «sin reclamo» la
+  // pantalla recargada no preguntaba por la que acababa de entrar.
+  const delSistema = useIdDelEnvio('orden_en_el_sistema', undefined, reclamo?.id ?? reclamoSinEfecto ?? '')
+  const preguntarPorLaAnterior = useEffectEvent(() => delSistema.abrir())
+  useEffect(() => {
+    preguntarPorLaAnterior()
+  }, [])
+  const sistema = useEnvio(
+    (previo: unknown, datos: FormData) => {
+      delSistema.salio()
+      return crearOrdenEnElSistema(previo, datos)
+    },
+    (r, desde) => {
+      // Entró, o ya había entrado: el envío siguiente de esta pestaña es otro.
+      delSistema.otro()
+      if (!r.datos || r.datos.yaEstaba || r.datos.reclamo?.noSeEnlazo) return
+      const { url, dice, enlace } = idaDelSistema(r.datos)
+      navegarSiEsDeLaPestana(router, url, desde, { dice, enlace, juntoAlBoton: true })
+    },
+    { refrescar: false, siSeVa: SI_SE_VA },
+  )
+  const quedoEnSistema = sistema.resultado?.ok && sistema.resultado.datos ? idaDelSistema(sistema.resultado.datos) : null
+  const quedo = quedoEnPapel ?? quedoEnSistema
+  const enviando = pendiente || sistema.enviando
+  const rechazo = enSistema ? sistema.error : error
   // Al volver de un rechazo, el cursor va al número o al aviso.
   const avisoError = useRef<HTMLParagraphElement>(null)
-  useCursorAlRechazo(pendiente, errorNumero ?? error, () => (errorNumero ? campoNumero.current : avisoError.current))
-  const router = useRouter()
+  useCursorAlRechazo(enviando, errorNumero ?? rechazo, () => (errorNumero ? campoNumero.current : avisoError.current))
   const enCurso = useRef(false)
   const instancia = useFormularioMontado()
   // Desde un reclamo, con su cliente y su unidad ya elegidos.
@@ -93,7 +146,8 @@ export function FormularioOrden({
   // La garantía es de un vehículo que vuelve: va con su unidad (migración 20261021120000).
   const [tipoTrabajo, setTipoTrabajo] = useState(reclamo ? 'GARANTIA' : 'FABRICACION')
   // Registrada y sin enlazar a su reclamo: el aviso de abajo va en ámbar.
-  const [aMedias, setAMedias] = useState(false)
+  const [aMediasEnPapel, setAMedias] = useState(false)
+  const aMedias = aMediasEnPapel || Boolean(quedoEnSistema?.aMedias)
   const esGarantia = tipoTrabajo === 'GARANTIA'
   const [carroceriaId, setCarroceriaId] = useState('')
   const [responsableId, setResponsableId] = useState('')
@@ -311,6 +365,18 @@ export function FormularioOrden({
     setAparte((a) => (a.carroceria === duda ? { ...a, carroceria: `La carrocería ${data.nombre} ya está en el catálogo, aunque no llegó la respuesta. Está en la lista, sin elegir.` } : a))
   }
 
+  // La ficha parte de la plantilla de la carrocería cuando lo que se hace es
+  // fabricarla (decisión 2 del plan). En una garantía o una reparación no: su
+  // ficha es lo que se le hace a la unidad, no la carrocería entera.
+  function proponerPlantilla(carroceria: string, tipo: string) {
+    if (editor.tocada || editor.leyendo || editor.plantillaId !== propuesta.current) return
+    const suyas = tipo === 'FABRICACION' && carroceria ? (plantillas ?? []).filter((p) => p.tipoCarroceriaId === carroceria) : []
+    const id = (suyas.find((p) => p.predeterminada) ?? suyas[0])?.id ?? ''
+    if (id === propuesta.current) return
+    propuesta.current = id
+    editor.usarPlantilla(id)
+  }
+
   function carroceriaCreada(t: { id: string; nombre: string }, { elegir }: { elegir: boolean }) {
     setCarroceriasNuevas((lista) => (lista.some((x) => x.id === t.id) ? lista : [t, ...lista]))
     if (!elegir) {
@@ -319,6 +385,7 @@ export function FormularioOrden({
     }
     setCarroceriaId(t.id)
     quitarAparte('carroceria')
+    proponerPlantilla(t.id, tipoTrabajo)
   }
 
   async function elegirArchivo(elegido: File | undefined) {
@@ -332,6 +399,17 @@ export function FormularioOrden({
   }
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
+    if (enSistema) {
+      // La ficha sin escribir vale: lleva la descripción del trabajo.
+      if (!editor.revisar(evento, { enBlancoVale: true })) return
+      sistema.alEnviar(evento, (datos) => {
+        datos.set('orden_id', delSistema.id ?? ordenId)
+        datos.set('numero', numeroDelSistema ?? '')
+        const descripcion = datos.get('descripcion')
+        editor.ponerEn(datos, typeof descripcion === 'string' ? descripcion : undefined)
+      })
+      return
+    }
     evento.preventDefault()
     if (enCurso.current) return
     const datos = new FormData(evento.currentTarget)
@@ -441,7 +519,25 @@ export function FormularioOrden({
 
   return (
     <form onSubmit={enviar} className="max-w-4xl space-y-4">
-      {!reclamo && reclamoSinEfecto && !quedo && (
+      {/* La base contesta con el formulario ya a la vista, y tras recargar el navegador
+          deja la página donde estaba, abajo, junto al botón: el aviso se lleva el cursor
+          y la vista, o quien vuelve a tocar «Registrar» no lo llega a ver. A quien ya
+          escribe en un campo no se lo quita: lo que siguiera tecleando se perdía. */}
+      {delSistema.anterior && !quedo && (
+        <div data-envio-anterior>
+          <AvisoEnfocado aviso sinQuitarloAQuienEscribe className="rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-texto text-pretty">
+            {delSistema.anterior}{' '}
+            {delSistema.idAnterior && (
+              <Link href={`/ordenes/${delSistema.idAnterior}`} className="font-medium text-acento underline underline-offset-2">
+                Ver la orden
+              </Link>
+            )}
+          </AvisoEnfocado>
+        </div>
+      )}
+      {/* Con la OT de ese reclamo recién registrada desde aquí, lo dice el aviso de
+          arriba: «nace sin él» invitaba a registrarla otra vez. */}
+      {!reclamo && reclamoSinEfecto && !quedo && !delSistema.anterior && (
         <p className="rounded-[var(--radius-base)] border border-borde bg-aviso-suave px-3 py-2 text-sm text-texto" data-reclamo-sin-efecto>
           Ese reclamo de garantía ya no espera su OT, o no lo puedes enlazar: esta orden nace sin él.{' '}
           <Link href={`/garantias/${reclamoSinEfecto}`} className="font-medium text-acento underline underline-offset-2">
@@ -462,7 +558,7 @@ export function FormularioOrden({
         </>
       )}
       {/* Mientras se registra, nada se cambia: la orden sale con lo que se envió. */}
-      <fieldset disabled={pendiente || Boolean(quedo)} className="min-w-0 space-y-4">
+      <fieldset disabled={enviando || Boolean(quedo)} className="min-w-0 space-y-4">
         <Tarjeta>
           <TarjetaCabecera titulo="Cliente y unidad" />
           {reclamo ? (
@@ -601,6 +697,7 @@ export function FormularioOrden({
                   onChange={(v) => {
                     setCarroceriaId(v)
                     quitarAparte('carroceria')
+                    proponerPlantilla(v, tipoTrabajo)
                   }}
                   marcador="Sin especificar"
                   marcadorBusqueda="Tolva, cisterna, furgón…"
@@ -619,7 +716,15 @@ export function FormularioOrden({
               </div>
             ) : (
               <Campo etiqueta="Tipo de trabajo" htmlFor="tipo_trabajo" requerido>
-                <Seleccion id="tipo_trabajo" name="tipo_trabajo" value={tipoTrabajo} onChange={(e) => setTipoTrabajo(e.target.value)}>
+                <Seleccion
+                  id="tipo_trabajo"
+                  name="tipo_trabajo"
+                  value={tipoTrabajo}
+                  onChange={(e) => {
+                    setTipoTrabajo(e.target.value)
+                    proponerPlantilla(carroceriaId, e.target.value)
+                  }}
+                >
                   {TIPOS_TRABAJO.map((o) => (
                     <option key={o.valor} value={o.valor}>
                       {o.etiqueta}
@@ -713,64 +818,111 @@ export function FormularioOrden({
 
         <Tarjeta>
           <TarjetaCabecera
-            titulo="La orden en papel"
-            ayuda="Su número y su PDF: la orden de trabajo firmada, la misma que se imprime. Sin los dos la orden no se registra."
+            titulo="El documento de la OT"
+            ayuda="En el sistema, el número lo da la serie de las OT y el PDF lo arma el sistema con la ficha técnica, sin precios. Subir el PDF de su papel sigue aquí por si pasa algo: va con el número que trae el papel. De las dos formas nace en borrador y Gerencia la aprueba."
           />
           <TarjetaCuerpo className="space-y-4">
-            {/* El número lo trae el papel, como en la OT de una cotización
-                (migración 20261021110000): la orden en la mano y la de la
-                pantalla son la misma. */}
-            <Campo
-              etiqueta="N.º de la OT"
-              htmlFor="numero"
-              ayuda={
-                numeroFinal
-                  ? `Se registrará como la OT ${numeroFinal}: revisa que sea la de su PDF`
-                  : 'El que trae su PDF: 2922, o 2922-2026 si quieres escribir el año'
-              }
-              error={errorNumero ?? undefined}
-              requerido
-            >
-              <Entrada
-                ref={campoNumero}
-                id="numero"
-                name="numero"
-                autoComplete="off"
-                // Texto y no `numeric`: el teclado de cifras del iPhone no trae el guion del año.
-                inputMode="text"
-                required
-                maxLength={11}
-                pattern={'\\d{1,6}(-\\d{4})?'}
-                title="El número de la OT, como 2922 o 2922-2026"
-                placeholder="2922"
-                className="sm:max-w-48"
-                onChange={(e) => {
-                  setErrorNumero(null)
-                  setNumeroEscrito(e.target.value)
-                }}
-              />
-            </Campo>
-            <Campo etiqueta="PDF de la orden" htmlFor="pdf_orden" requerido>
-              {/* Sin `name`: el archivo va a Storage, no dentro del formulario a la acción. */}
-              <ElegirArchivo
-                ref={campoPdf}
-                id="pdf_orden"
-                required
-                accept={ACEPTA_PDF}
-                texto="Elegir el PDF de la orden"
-                hastaMb={MAXIMO_ADJUNTO_MB}
-                archivo={archivo}
-                aviso={avisoPdf}
-                onChange={(e) => void elegirArchivo(e.target.files?.[0])}
-              />
-            </Campo>
+            <fieldset>
+              <legend className="mb-2 text-xs font-medium text-texto-suave">Cómo se hace</legend>
+              <div className="grid gap-2 sm:grid-cols-2" data-modo-de-la-ot>
+                <label className={OPCION}>
+                  <input type="radio" name="modo" value="sistema" checked={enSistema} onChange={() => setModo('sistema')} className={RADIO} />
+                  <span>
+                    <span className="font-medium">Crearla en el sistema</span>
+                    <span className="block text-xs text-texto-suave">El número sale solo y el sistema arma su PDF</span>
+                  </span>
+                </label>
+                <label className={OPCION}>
+                  <input type="radio" name="modo" value="papel" checked={!enSistema} onChange={() => setModo('papel')} className={RADIO} />
+                  <span>
+                    <span className="font-medium">Subir el PDF de su papel</span>
+                    <span className="block text-xs text-texto-suave">Con el número que trae el papel</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            {enSistema ? (
+              <dl data-numero-del-sistema>
+                <div className="space-y-1">
+                  <dt className="text-xs text-texto-suave">Número de la OT</dt>
+                  <dd className="font-mono text-lg font-semibold text-texto tabular" data-numero-de-la-ot>
+                    {numeroDelSistema ?? 'Al registrarla'}
+                  </dd>
+                  <dd className="text-xs text-texto-suave">
+                    {numeroDelSistema
+                      ? 'El que sigue en la serie. Si mientras la llenas se emite otra OT, la tuya toma el siguiente y te lo dice.'
+                      : 'No se pudo leer el que sigue en la serie: se toma al registrarla.'}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <>
+                {/* El número lo trae el papel, como en la OT de una cotización
+                    (migración 20261021110000): la orden en la mano y la de la
+                    pantalla son la misma. */}
+                <Campo
+                  etiqueta="N.º de la OT"
+                  htmlFor="numero"
+                  ayuda={
+                    numeroFinal
+                      ? `Se registrará como la OT ${numeroFinal}: revisa que sea la de su PDF`
+                      : 'El que trae su PDF: 2922, o 2922-2026 si quieres escribir el año'
+                  }
+                  error={errorNumero ?? undefined}
+                  requerido
+                >
+                  <Entrada
+                    ref={campoNumero}
+                    id="numero"
+                    name="numero"
+                    autoComplete="off"
+                    // Texto y no `numeric`: el teclado de cifras del iPhone no trae el guion del año.
+                    inputMode="text"
+                    required
+                    maxLength={11}
+                    pattern={'\\d{1,6}(-\\d{4})?'}
+                    title="El número de la OT, como 2922 o 2922-2026"
+                    placeholder="2922"
+                    className="sm:max-w-48"
+                    onChange={(e) => {
+                      setErrorNumero(null)
+                      setNumeroEscrito(e.target.value)
+                    }}
+                  />
+                </Campo>
+                <Campo etiqueta="PDF de la orden" htmlFor="pdf_orden" requerido>
+                  {/* Sin `name`: el archivo va a Storage, no dentro del formulario a la acción. */}
+                  <ElegirArchivo
+                    ref={campoPdf}
+                    id="pdf_orden"
+                    required
+                    accept={ACEPTA_PDF}
+                    texto="Elegir el PDF de la orden"
+                    hastaMb={MAXIMO_ADJUNTO_MB}
+                    archivo={archivo}
+                    aviso={avisoPdf}
+                    onChange={(e) => void elegirArchivo(e.target.files?.[0])}
+                  />
+                </Campo>
+              </>
+            )}
           </TarjetaCuerpo>
         </Tarjeta>
+
+        {enSistema && (
+          <TarjetasDeLaFicha
+            editor={editor}
+            plantillas={plantillas}
+            tipoCarroceriaId={carroceriaId || null}
+            siQuedaEnBlanco="Si la dejas en blanco, la ficha lleva la descripción del trabajo. Con una plantilla, o escribiéndola, sale lo que pongas aquí."
+          />
+        )}
       </fieldset>
 
-      {error && (
+      {rechazo && (
         <p ref={avisoError} role="alert" tabIndex={-1} className="rounded-[var(--radius-base)] bg-peligro-suave px-3 py-2 text-sm text-peligro">
-          {error}
+          {rechazo}
         </p>
       )}
 
@@ -780,15 +932,58 @@ export function FormularioOrden({
         <EnlaceBoton href={reclamo ? `/garantias/${reclamo.id}` : '/ordenes'} variante="fantasma">
           Cancelar
         </EnlaceBoton>
-        <Boton type="submit" cargando={pendiente} disabled={Boolean(quedo)}>
-          Registrar orden
+        <Boton type="submit" cargando={enviando} disabled={Boolean(quedo) || (enSistema && editor.leyendo)} data-registrar-orden>
+          {enSistema && numeroDelSistema ? `Registrar la OT ${numeroDelSistema}` : 'Registrar orden'}
         </Boton>
       </div>
     </form>
   )
 }
 
-const idaALaOrden = (id: string) => ({ url: `/ordenes/${id}?creada=1`, dice: 'La orden quedó registrada.', enlace: 'Ver la orden' })
+type Ida = { url: string; dice: string; enlace: string }
+const idaALaOrden = (id: string): Ida => ({ url: `/ordenes/${id}?creada=1`, dice: 'La orden quedó registrada.', enlace: 'Ver la orden' })
+/**
+ * Adónde va y qué dice la OT creada en el sistema: con su número, que puede no
+ * ser el que se mostraba al enviar (lo dice la OT con `mostrado`); si ya había quedado la primera
+ * vez o no se enlazó a su reclamo, en ámbar y sin irse sola.
+ */
+function idaDelSistema(
+  o: { id: string; numero: string; mostrado?: string; yaEstaba?: boolean; reclamo?: { id: string; numero: string; noSeEnlazo: string | null } },
+): Ida & { aMedias: boolean } {
+  // El número mostrado lo dice la acción, y solo de la OT recién registrada: lo
+  // que la pantalla muestra al volver la respuesta ya es el que sigue.
+  const mostrado = o.yaEstaba ? undefined : o.mostrado
+  const salioConOtro = Boolean(mostrado && mostrado !== o.numero)
+  if (o.reclamo) {
+    // Desde un reclamo se vuelve a él, que no dice el número: si no es el que se mostraba, se dice aquí.
+    const ida = idaAlReclamo(o.reclamo.id, o.reclamo.numero, o.reclamo.noSeEnlazo, o.id)
+    // El segundo toque de la que ya había quedado: lo cambiado después no se guardó, y se
+    // dice también aquí. «Quedó registrada y enlazada» a secas se leía como que sí entró.
+    const dice = !o.yaEstaba
+      ? ida.dice
+      : o.reclamo.noSeEnlazo
+        ? `${ida.dice} Ya había quedado registrada la primera vez que la enviaste: si cambiaste algo después, no se guardó.`
+        : `La OT ${o.numero} ya había quedado registrada la primera vez que la enviaste, enlazada al reclamo ${o.reclamo.numero}: si cambiaste algo después, no se guardó.`
+    return {
+      ...ida,
+      dice: salioConOtro ? `${dice} Salió con el número ${o.numero}: el ${mostrado} que se mostraba ya no estaba libre.` : dice,
+      aMedias: Boolean(o.reclamo.noSeEnlazo) || Boolean(o.yaEstaba),
+    }
+  }
+  const otro = salioConOtro ? `&mostrado=${encodeURIComponent(mostrado ?? '')}` : ''
+  return {
+    url: `/ordenes/${o.id}?creada=1${otro}`,
+    dice: o.yaEstaba
+      ? `La OT ${o.numero} ya había quedado registrada la primera vez que la enviaste: si cambiaste algo después, no se guardó.`
+      : `La OT ${o.numero} quedó registrada con su PDF. Gerencia la aprueba.`,
+    enlace: 'Ver la OT',
+    aMedias: Boolean(o.yaEstaba),
+  }
+}
+// Las dos formas de hacer la OT, como las opciones de Trámites.
+const OPCION =
+  'flex min-h-11 cursor-pointer items-start gap-3 rounded-[var(--radius-base)] border border-borde px-3 py-2 text-sm text-texto has-[:checked]:border-acento has-[:checked]:bg-acento-suave'
+const RADIO = 'mt-0.5 size-4 shrink-0 accent-[var(--acento)]'
 // Desde un reclamo de garantía se vuelve a él: ahí se ve la OT enlazada. Si no
 // se enlazó, el enlace es a la OT, que ya está registrada y sin reclamo.
 const idaAlReclamo = (id: string, numero: string, noSeEnlazo: string | null, orden: string) =>

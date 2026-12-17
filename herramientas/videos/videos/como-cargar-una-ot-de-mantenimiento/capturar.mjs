@@ -46,6 +46,8 @@ async function dejarLaOtConSuVehiculoEnLaPlanta() {
     await p.locator('#tipo_trabajo').selectOption({ label: 'Mantenimiento' })
     await p.locator('#descripcion').fill(TRABAJO)
     await p.locator('#fecha_entrega_comprometida').fill(enDias(7))
+    // El video es de la OT que sube el PDF de su papel; la orden nueva nace «en el sistema».
+    await p.locator('input[name="modo"][value="papel"]').check()
     await p.locator('#numero').fill(NUMERO)
     await p.locator('#pdf_orden').setInputFiles({
       name: `OT ${OT}.pdf`,
