@@ -80,7 +80,15 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
   // es solo la marca, y la lista sale igual sin ella.
   const [porCerrar, lasQueEsperanElActa] = await Promise.all([
     costoPorCerrar ? ordenesConCostoPorCerrar() : Promise.resolve(undefined),
-    !atiendeLaSalida ? Promise.resolve(undefined) : faltaElActa ? ordenesQueEsperanElActa() : ordenesQueEsperanElActa().catch(() => undefined),
+    !atiendeLaSalida
+      ? Promise.resolve(undefined)
+      : faltaElActa
+        ? ordenesQueEsperanElActa()
+        : ordenesQueEsperanElActa().catch((e: unknown) => {
+            // La lista sale sin la marca «Sin acta», y queda anotado por qué.
+            console.error('[ordenes] No se pudo leer cuáles esperan su acta:', e)
+            return undefined
+          }),
   ])
   const esperanElActa = faltaElActa ? lasQueEsperanElActa?.map((o) => o.id) : undefined
   const entregadasSinActa = new Set((lasQueEsperanElActa ?? []).filter((o) => o.estado === 'ENTREGADA').map((o) => o.id))

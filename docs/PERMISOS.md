@@ -1251,7 +1251,7 @@ Lo que tiene que saber quien cruce permisos:
   (`registrarEntrega`, `registrarSalidaFisica`, `confirmarSalida`), las
   funciones (`confirmar_salida_porteria`, `registrar_salida_fisica`) y el
   pendiente «espera el acta de entrega». La acción y la política no se separan.
-- **La liberación de tesorería no cambia** (regla 34, que sigue en FRENA: es
+- **La liberación de Tesorería no cambia** (regla 34, que sigue en FRENA: es
   plata). El acta, también la que llega con la unidad ya afuera, pide la
   liberación (`fn_entrega_exige_liberacion`), que da quien tiene
   `tesoreria.liberar`.
@@ -1264,7 +1264,7 @@ Lo que tiene que saber quien cruce permisos:
 - **De dónde salió el estado lo anota el sistema** (`estado_segun`,
   `estado_segun_detalle`, `estado_desde` en `ordenes_trabajo`): escribirlo a
   mano se rechaza. Lo lee quien lee la OT, y la cabecera de la OT lo dice.
-- **En «Te toca»**, «espera la liberación de tesorería» (`tesoreria.liberar`) y
+- **En «Te toca»**, «espera la liberación de Tesorería» (`tesoreria.liberar`) y
   «espera el acta de entrega» (`ordenes.entregar`) cuentan también la OT cuyo
   vehículo ya salió de la planta y sigue sin acta, y llevan a la lista de órdenes con el
   filtro «Falta el acta» (`/ordenes?acta=falta`), que se ofrece a quien tiene
@@ -1278,6 +1278,25 @@ Lo que tiene que saber quien cruce permisos:
   no acepta el acta; ya liberadas, a quien tiene `ordenes.entregar` con cuenta
   activa. Con la regla 7 otra vez en FRENA, el tablero vuelve a nombrar a quien
   la pasa a «En proceso».
+- **La garantía y el mantenimiento solo cambian de estado.** Su vehículo sale
+  por su propio camino: Administración da por terminado el trabajo y la salida
+  se registra en «Ingreso y salida de vehículos». La OT de esos dos tipos pasa
+  a «Terminada» y a «Entregada» con esos registros y no le pide a nadie la
+  liberación de la OT, ni el acta, ni la factura: no manda esos avisos, no
+  entra en las tres cuentas de «Te toca» ni en el filtro «Falta el acta», no
+  lleva la marca «Sin acta» y, ya terminada o entregada, tampoco sale en
+  «Entre áreas» (sin empezar espera su primer registro, como toda OT). El acta
+  se puede registrar igual, con el mismo permiso (`ordenes.entregar`) y con la
+  liberación de Tesorería por delante. Para marcarla «Facturada» la base pide
+  el acta, como a toda OT.
+- **La OT reabierta la vuelve a cerrar una persona.** El sistema no toca la
+  que alguien devolvió de «Terminada» o de «Control de calidad» a «En
+  proceso» (`estado_segun` REABIERTA): la termina otra vez quien tiene
+  `ordenes.cambiar_estado`. Si esa OT no se lleva por sus etapas propias
+  (`ot_como_se_lleva`: la lleva el avance de su código, o es una garantía o un
+  mantenimiento), sus etapas abiertas no detienen ese cierre, igual que no
+  detuvieron al sistema la primera vez. A quien no ve la unidad de la OT le
+  vale la regla de siempre: con etapas abiertas no la cierra.
 - **El acta queda sellada, mande lo que mande la regla 33.** `authenticated` ya
   no tiene `update` sobre `ot_entregas` (se quitó también su política), y al
   registrarla escribe solo las columnas del formulario (`orden_id`,

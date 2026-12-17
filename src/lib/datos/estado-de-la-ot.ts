@@ -2,7 +2,12 @@ import 'server-only'
 import { cache } from 'react'
 
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
-import { REGLAS_DE_LA_OT, reglasDeLaOtDesde, type ReglasDeLaOt } from '@/lib/dominio/estado-de-la-ot'
+import {
+  REGLAS_DE_LA_OT,
+  TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO,
+  reglasDeLaOtDesde,
+  type ReglasDeLaOt,
+} from '@/lib/dominio/estado-de-la-ot'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -89,8 +94,12 @@ export type OtQueEsperaElActa = {
  * antigua: las terminadas y, desde la entrega 2 del plan de áreas
  * independientes, las entregadas que todavía no la tienen, porque las entregó
  * la salida del vehículo, sin esperar el acta. Son las de los pendientes «espera
- * la liberación de tesorería» y «espera el acta de entrega», y las del filtro
+ * la liberación de Tesorería» y «espera el acta de entrega», y las del filtro
  * «Falta el acta» de la lista de órdenes.
+ *
+ * La garantía y el mantenimiento no entran: su OT solo cambia de estado y no se
+ * le pide la liberación, ni el acta, ni la factura
+ * (`TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO`; la base tampoco manda esos avisos).
  *
  * De las entregadas se miran solo las que la base no dejó marcadas «con acta»
  * (`estado_segun`), que son pocas, y el acta se confirma en su tabla: la marca
@@ -108,6 +117,8 @@ export const ordenesQueEsperanElActa = cache(async (): Promise<OtQueEsperaElActa
         .from('ordenes_trabajo')
         .select('id, estado')
         .in('estado', ['TERMINADA', 'ENTREGADA'])
+        // `tipo_trabajo` nunca es nulo: el «no está en» no deja fuera a ninguna otra.
+        .not('tipo_trabajo', 'in', `(${TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO.join(',')})`)
         .or('estado.eq.TERMINADA,estado_segun.is.null,estado_segun.neq.ACTA'),
     // En el orden de la lista de órdenes: la más reciente primero.
     ['fecha_registro.desc', 'numero.desc', 'id'],
@@ -126,7 +137,7 @@ export const ordenesQueEsperanElActa = cache(async (): Promise<OtQueEsperaElActa
   const liberadas = new Set<string>()
   const conActa = new Set<string>()
   for (const { data, error: e } of liberaciones) {
-    if (e) throw new Error('No se pudieron leer las liberaciones de tesorería.')
+    if (e) throw new Error('No se pudieron leer las liberaciones de Tesorería.')
     for (const l of data ?? []) liberadas.add(l.orden_id)
   }
   for (const { data, error: e } of actas) {

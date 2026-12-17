@@ -12,10 +12,14 @@
 --     sigue pidiéndose) y la OT queda entregada;
 --   * se registra la salida del vehículo y la OT queda entregada; si ese
 --     registro se anula, vuelve a terminada;
---   * el mantenimiento termina cuando Administración lo da por terminado;
+--   * el mantenimiento termina cuando Administración lo da por terminado; la
+--     garantía y el mantenimiento solo cambian de estado: su vehículo sale por
+--     su camino y la OT no pide la liberación, el acta ni la factura;
 --   * lo que una persona pone a mano no se deshace solo, la OT reabierta queda
 --     en sus manos, nadie escribe de dónde salió el estado, y la marca del
---     sistema no vale en un cambio que llega directo;
+--     sistema no vale en un cambio que llega directo; la reabierta que va por
+--     su código se vuelve a terminar aunque tenga etapas propias abiertas, y la
+--     que va por sus etapas sigue pidiéndolas;
 --   * con cada regla de vuelta en «Frena», su candado queda como antes;
 --   * la revisión de cada hora corre sin sesión y recoge lo que cambió por un
 --     camino sin disparador; las funciones internas y la tabla de la señal
@@ -186,6 +190,15 @@ select test.afirmar(
   (select estado = 'APROBADA' and estado_segun is null and estado_segun_detalle is null and estado_desde is not null
           and plan_etapas_manual and cotizacion_pdf_id is not null from pg_temp.ot('ot_a')),
   'la OT recién emitida está aprobada desde que nació, sin etapas, y todavía nadie puso su estado');
+select test.afirmar(
+  public.ot_como_se_lleva('MANTENIMIENTO', null, null) = 'POR_SU_OT'
+  and public.ot_como_se_lleva('GARANTIA', gen_random_uuid(), 'QA581A SR/1') = 'POR_SU_OT'
+  and public.ot_como_se_lleva('FABRICACION', gen_random_uuid(), 'QA581A SR/1') = 'POR_CODIGO'
+  and public.ot_como_se_lleva('FABRICACION', gen_random_uuid(), 'PLANTA') = 'POR_ETAPAS'
+  and public.ot_como_se_lleva('FABRICACION', gen_random_uuid(), null) = 'POR_ETAPAS'
+  and public.ot_como_se_lleva('FABRICACION', null, 'QA581A SR/1') = 'POR_ETAPAS'
+  and (select clase = 'POR_CODIGO' and codigo = pg_temp.txt('cod_ot_a') from public.ot_lo_registrado(pg_temp.id('ot_a'))),
+  'cómo se lleva una OT: la garantía y el mantenimiento, por su número; la de cotización con código, por su código; las demás, por sus etapas');
 
 -- ============================================================ 1. El taller reporta y la OT avanza
 select pg_temp.como('sup');
@@ -721,6 +734,19 @@ returning id as mant_id \gset
 select set_config('prueba.ot_t', :'mant_id', true),
        set_config('prueba.cod_ot_t', public.normalizar_codigo_interno(public.codigo_de_la_ot('9581-2026')), true);
 
+-- Su vehículo entra con la OT, no con el código de una unidad.
+select set_config('prueba.v_t', gen_random_uuid()::text, true);
+select pg_temp.como('req');
+set local role authenticated;
+select public.registrar_ingreso_vehiculo(pg_temp.id('v_t'), 'QAT 581', null, null, 'Camión', '', 'MANTENIMIENTO', null,
+  'Viene por frenos', pg_temp.foto('v_t', 'ingreso'), pg_temp.id('ot_t'));
+select pg_temp.cierre();
+reset role;
+select test.afirmar(
+  (select orden_id = pg_temp.id('ot_t') from public.registro_vehiculos where id = pg_temp.id('v_t'))
+  and (select estado = 'APROBADA' and estado_segun is null from pg_temp.ot('ot_t')),
+  'el vehículo del mantenimiento entra con su OT, y entrar no la inicia');
+
 select pg_temp.como('sup');
 set local role authenticated;
 select pg_temp.reportar('r9', 'OT 9581-2026', 1, jsonb_build_object('descripcion', 'Cambio de frenos', 'avance', 100));
@@ -742,6 +768,84 @@ select test.afirmar(
           and estado_segun_detalle = format('Administración dio por terminado el mantenimiento el %s.', to_char(pg_temp.dia(0), 'DD/MM/YYYY'))
      from pg_temp.ot('ot_t')),
   'lo termina Administración cuando da por terminado el trabajo');
+
+-- 6.1 La garantía y el mantenimiento solo cambian de estado. Su vehículo sale
+-- por su camino de siempre: el trabajo terminado y el visto de Tesorería en el
+-- registro del vehículo. Su OT no le pide a Tesorería la liberación, ni a
+-- Administración el acta ni la factura; a la de fabricación sí (secciones 1 y 5).
+select test.afirmar(
+  exists (select 1 from public.notificaciones n
+           where n.usuario_id = pg_temp.id('req') and n.origen_id = pg_temp.id('v_t')
+             and n.titulo = 'El mantenimiento de la OT 9581-2026 está terminado'),
+  'al terminarlo se avisa a quien lleva el registro del vehículo, como siempre');
+select test.afirmar(
+  not exists (select 1 from public.notificaciones n
+               where n.origen_tabla = 'ordenes_trabajo' and n.origen_id = pg_temp.id('ot_t')),
+  'y la OT no le pide a Tesorería la liberación ni avisa que está lista para entregar');
+
+-- Lo que sigue se deshace, para que las secciones de abajo encuentren el
+-- mantenimiento terminado.
+savepoint sale_el_mantenimiento;
+select pg_temp.sale_el_vehiculo('v_t');
+select test.afirmar(
+  (select estado = 'ENTREGADA' and estado_segun = 'SALIDA_DEL_VEHICULO'
+          and estado_segun_detalle = format('El vehículo salió de la planta el %s.', to_char(pg_temp.dia(0), 'DD/MM/YYYY'))
+     from pg_temp.ot('ot_t'))
+  and not exists (select 1 from public.liberaciones_tesoreria where orden_id = pg_temp.id('ot_t'))
+  and not exists (select 1 from public.ot_entregas where orden_id = pg_temp.id('ot_t')),
+  'el vehículo del mantenimiento sale con el visto de Tesorería en su registro y la OT queda entregada, sin liberación de la OT ni acta');
+select test.afirmar(
+  not exists (select 1 from public.notificaciones n
+               where n.origen_tabla = 'ordenes_trabajo' and n.origen_id = pg_temp.id('ot_t')),
+  'y esa entrega no le pide a nadie el acta ni la factura');
+-- El acta sigue ahí para el mantenimiento que la necesite, con la liberación
+-- de Tesorería como toda acta, y tampoco manda a facturar.
+select pg_temp.como('oficina');
+set local role authenticated;
+select test.debe_fallar(pg_temp.acta_sql('ot_t'),
+  'el acta del mantenimiento, si se quiere, pide la liberación de Tesorería como toda acta', 'tesorería todavía no confirma');
+reset role;
+select pg_temp.como('tes');
+set local role authenticated;
+select pg_temp.liberar('ot_t');
+reset role;
+select pg_temp.como('oficina');
+set local role authenticated;
+select pg_temp.acta('ot_t');
+select pg_temp.cierre();
+reset role;
+select test.afirmar(
+  (select estado = 'ENTREGADA' and estado_segun = 'ACTA' from pg_temp.ot('ot_t'))
+  and not exists (select 1 from public.notificaciones n
+                   where n.origen_tabla = 'ordenes_trabajo' and n.origen_id = pg_temp.id('ot_t')),
+  'con su acta queda entregada por el acta, y tampoco sale el aviso de facturar');
+
+-- La garantía, igual: Administración la da por terminada y la OT queda
+-- «Terminada» sin pedirle nada a Tesorería.
+select pg_temp.como('admin');
+insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
+select '9582-2026', t.cliente_id, t.unidad_id, t.sede_id, 'GARANTIA', 'NORMAL', 'Garantía de prueba 581', 'APROBADA'
+  from public.ordenes_trabajo t where t.id = pg_temp.id('ot_a')
+returning id as gar_id \gset
+select set_config('prueba.ot_w', :'gar_id', true);
+select pg_temp.como('oficina');
+set local role authenticated;
+select public.dar_por_terminada_la_garantia(pg_temp.id('ot_w'), 'Soldadura repasada');
+select pg_temp.cierre();
+reset role;
+select test.afirmar(
+  (select estado = 'TERMINADA' and estado_segun = 'TRABAJO_TERMINADO'
+          and estado_segun_detalle = format('Administración dio por terminada la garantía el %s.', to_char(pg_temp.dia(0), 'DD/MM/YYYY'))
+     from pg_temp.ot('ot_w'))
+  and (select clase = 'POR_SU_OT' from public.ot_lo_registrado(pg_temp.id('ot_w')))
+  and not exists (select 1 from public.notificaciones n
+                   where n.origen_tabla = 'ordenes_trabajo' and n.origen_id = pg_temp.id('ot_w')),
+  'la garantía que Administración da por terminada queda «Terminada», y tampoco pide la liberación ni avisa que está lista para entregar');
+rollback to savepoint sale_el_mantenimiento;
+select test.afirmar(
+  (select estado = 'TERMINADA' and estado_segun = 'TRABAJO_TERMINADO' from pg_temp.ot('ot_t'))
+  and (select salida_en is null from public.registro_vehiculos where id = pg_temp.id('v_t')),
+  'deshecho lo anterior, el mantenimiento sigue terminado y su vehículo en la planta');
 
 -- ============================================================ 7. Lo que se pone a mano
 -- A mano, hoy solo cambia el estado el administrador del sistema (las jefaturas
@@ -861,6 +965,64 @@ select pg_temp.cierre();
 reset role;
 select test.afirmar((select estado = 'TERMINADA' and estado_segun = 'A_MANO' from pg_temp.ot('ot_m')),
   'y quien la reabrió la da por terminada');
+
+-- 7.8 La reabierta que va por su código no se queda sin salida. Una OT de
+-- cotización puede tener, además de su código, etapas propias que Diseño le
+-- puso y que nadie marca, porque el taller reporta por el código. El sistema la
+-- termina por el avance del código con esas etapas abiertas. Si después una
+-- persona la reabre, el sistema ya no la toca, y la regla de siempre («termine
+-- u omita todas las etapas») la dejaba sin poder cerrarse otra vez.
+select pg_temp.emitir('ot_r', 'QA581R SR/10');
+select set_config('prueba.etapa_r', gen_random_uuid()::text, true);
+select pg_temp.como('diseno');
+set local role authenticated;
+select public.guardar_etapas_libres(pg_temp.id('ot_r'), jsonb_build_array(
+  jsonb_build_object('id', pg_temp.id('etapa_r'), 'nombre', 'Habilitado', 'area_id', :'mtz_id', 'peso_pct', 100)), null);
+select pg_temp.cierre();
+reset role;
+select pg_temp.como('sup');
+set local role authenticated;
+select pg_temp.reportar('r13', 'QA581R SR/10', 2, jsonb_build_object('descripcion', 'Armado de la cisterna', 'avance', 60));
+select pg_temp.cierre();
+reset role;
+select test.afirmar(
+  (select estado = 'EN_PROCESO' and estado_segun = 'PRIMER_REGISTRO' from pg_temp.ot('ot_r'))
+  and (select clase = 'POR_CODIGO' from public.ot_lo_registrado(pg_temp.id('ot_r')))
+  and (select count(*) = 1 and bool_and(e.estado = 'PENDIENTE') from public.ot_etapas e where e.orden_id = pg_temp.id('ot_r')),
+  'la OT de cotización con una etapa propia va por su código: el reporte la inicia y su etapa propia sigue pendiente');
+-- La que nadie reabrió sigue con la regla de siempre.
+select pg_temp.como('admin');
+set local role authenticated;
+select test.debe_fallar(pg_temp.a_estado('ot_r', 'TERMINADA'),
+  'a mano, la que nadie reabrió no se da por terminada con etapas abiertas: la regla de siempre', 'tiene etapas sin terminar');
+reset role;
+select pg_temp.como('sup');
+set local role authenticated;
+select pg_temp.reportar('r14', 'QA581R SR/10', 1,
+  jsonb_build_object('actividad_id', pg_temp.actividad('QA581R SR/10', 'Armado de la cisterna'), 'avance', 100));
+select pg_temp.cierre();
+reset role;
+select test.afirmar(
+  (select estado = 'TERMINADA' and estado_segun = 'AVANCE_COMPLETO' from pg_temp.ot('ot_r'))
+  and (select count(*) = 1 and bool_and(e.estado = 'PENDIENTE') from public.ot_etapas e where e.orden_id = pg_temp.id('ot_r')),
+  'el sistema la termina por el avance de su código, con su etapa propia todavía abierta');
+select pg_temp.como('admin');
+set local role authenticated;
+update public.ordenes_trabajo set estado = 'EN_PROCESO' where id = pg_temp.id('ot_r');
+select pg_temp.cierre();
+reset role;
+select test.afirmar((select estado = 'EN_PROCESO' and estado_segun = 'REABIERTA' from pg_temp.ot('ot_r')),
+  'una persona la reabre para retrabajo y queda en sus manos');
+select pg_temp.como('admin');
+set local role authenticated;
+select test.afirmar(pg_temp.intenta(pg_temp.a_estado('ot_r', 'TERMINADA')) = 'PASÓ',
+  'quien la reabrió la vuelve a dar por terminada aunque su etapa propia siga abierta: esa OT va por su código');
+select pg_temp.cierre();
+reset role;
+select test.afirmar(
+  (select estado = 'TERMINADA' and estado_segun = 'A_MANO' from pg_temp.ot('ot_r'))
+  and (select count(*) = 1 and bool_and(e.estado = 'PENDIENTE') from public.ot_etapas e where e.orden_id = pg_temp.id('ot_r')),
+  'y queda «Terminada», a mano, sin que nadie haya tenido que inventarle un cierre a su etapa');
 
 -- ============================================================ 8. El código que ya tuvo otra OT, y la revisión de cada hora
 -- Armazón sin disparadores: dos reportes de días atrás que entraron por un
@@ -1137,6 +1299,33 @@ select test.afirmar(
          from pg_temp.ot('ot_p')),
   'con la hoja al 100 % y su etapa terminada, queda «Terminada»');
 
+-- La reabierta que va por sus etapas sigue pidiéndolas: la salida de la 7.8 es
+-- solo para la OT que no se mide por ellas. Se deshace.
+savepoint reabierta_por_sus_etapas;
+select pg_temp.como('admin');
+set local role authenticated;
+update public.ordenes_trabajo set estado = 'EN_PROCESO' where id = pg_temp.id('ot_p');
+select pg_temp.cierre();
+reset role;
+select pg_temp.como('sup');
+set local role authenticated;
+delete from public.ot_actividad_avances where orden_id = pg_temp.id('ot_p') and fecha = pg_temp.dia(1);
+select pg_temp.cierre();
+reset role;
+select test.afirmar(
+  (select estado = 'EN_PROCESO' and estado_segun = 'REABIERTA' from pg_temp.ot('ot_p'))
+  and exists (select 1 from public.ot_etapas e
+               where e.orden_id = pg_temp.id('ot_p') and e.estado not in ('TERMINADA', 'OMITIDA')),
+  'la OT sin código, reabierta y con su etapa otra vez abierta, sigue en manos de quien la reabrió');
+select pg_temp.como('admin');
+set local role authenticated;
+select test.debe_fallar(pg_temp.a_estado('ot_p', 'TERMINADA'),
+  'y esa, que se mide por sus etapas, no se da por terminada con una abierta', 'tiene etapas sin terminar');
+reset role;
+rollback to savepoint reabierta_por_sus_etapas;
+select test.afirmar((select estado = 'TERMINADA' and estado_segun = 'AVANCE_COMPLETO' from pg_temp.ot('ot_p')),
+  'deshecho lo anterior, la OT sin código sigue terminada por su avance');
+
 select pg_temp.como('sup');
 set local role authenticated;
 delete from public.ot_actividad_avances where orden_id = pg_temp.id('ot_p') and fecha = pg_temp.dia(1);
@@ -1245,6 +1434,14 @@ select test.afirmar(
                         'fn_reglas_de_la_ot_cambian_de_modo', 'fn_ot_exigir_plan_de_etapas',
                         'ot_avance_de_sus_etapas', 'ot_anotar_que_no_se_puso_al_dia', 'ot_poner_al_dia_y_anotar')),
   'ninguna de las quince funciones internas queda abierta a la gente ni a quien no tiene sesión');
+-- «Cómo se lleva una OT» sí la ejecuta la gente: la usa la regla del cambio de
+-- estado, que corre con la sesión de quien lo hace. No lee ninguna tabla.
+select test.afirmar(
+  has_function_privilege('authenticated', 'public.ot_como_se_lleva(text,uuid,text)', 'execute')
+  and not has_function_privilege('anon', 'public.ot_como_se_lleva(text,uuid,text)', 'execute')
+  and not has_function_privilege('public', 'public.ot_como_se_lleva(text,uuid,text)', 'execute')
+  and (select not p.prosecdef and p.provolatile = 'i' from pg_proc p where p.oid = 'public.ot_como_se_lleva(text,uuid,text)'::regprocedure),
+  'la función que dice cómo se lleva una OT la ejecuta quien tiene sesión y nadie más, sin privilegios de dueño');
 select test.afirmar(
   (select count(*) = 0 from public.ot_estados_por_revisar)
   and (select relrowsecurity from pg_class where oid = 'public.ot_estados_por_revisar'::regclass)

@@ -270,6 +270,12 @@ export type OtDelTablero = {
   liberada?: boolean | null
   /** Cuándo la liberó: desde entonces la tiene quien registra el acta. */
   liberadaEn?: string | null
+  /**
+   * Es una garantía o un mantenimiento (`soloCambiaDeEstado` de
+   * `estado-de-la-ot.ts`): su OT solo cambia de estado, y terminada o entregada
+   * no espera la liberación ni el acta.
+   */
+  soloCambiaDeEstado?: boolean
 }
 
 /**
@@ -299,6 +305,9 @@ const masReciente = (horas: readonly (string | null)[]) =>
  *   En las dos, mientras falte la liberación de Tesorería (`liberada` en falso)
  *   la tiene Tesorería: sin la liberación el acta no entra, y decir «registra
  *   el acta» mandaba a un paso que la base rechaza.
+ * - La garantía y el mantenimiento, terminados o entregados, no esperan a
+ *   nadie aquí: su OT solo cambia de estado, con la salida de su vehículo, y
+ *   no se le pide la liberación ni el acta (`soloCambiaDeEstado`).
  *
  * Sin las reglas a la vista (`null`) se toma lo de siempre: las dos frenan. La
  * que está en proceso, pausada o cerrada no espera a otra área: `null`.
@@ -309,6 +318,7 @@ export function loQueEsperaLaOt(
   reglas: ReglasDelInicio | null = null,
 ): { tiene: string; espera: string; desde: string | null; sinCuenta: boolean } | null {
   if (ot.estado === 'TERMINADA' || ot.estado === 'ENTREGADA') {
+    if (ot.soloCambiaDeEstado) return null
     const yaSalio = ot.estado === 'ENTREGADA'
     if (yaSalio && !ot.sinActa) return null
     // La terminada espera desde que terminó; la que ya salió, desde ese día, que es cuando pasó a «Entregada».

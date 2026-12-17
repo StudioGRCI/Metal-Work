@@ -3,12 +3,15 @@ import assert from 'node:assert/strict'
 import {
   PREFIJO_POR_LO_REGISTRADO,
   REGLAS_DE_LA_OT,
+  TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO,
   cambiosPorLoRegistrado,
+  comoSeDiceQueFaltaElActa,
   comoVaElEstado,
   conLasQueYaSalieron,
   cuandoSalioDePlanta,
   elDiaQueDiceLaFrase,
   elEstadoSaleDeLoRegistrado,
+  lineaDeQueFaltaElActa,
   loQueFaltaParaElActa,
   loQueHaceTerminarElTrabajo,
   loQueSigueAlAprobar,
@@ -17,6 +20,7 @@ import {
   quienRegistraElActa,
   reglasDeLaOtDesde,
   sinRepetirElDia,
+  soloCambiaDeEstado,
 } from './estado-de-la-ot.ts'
 
 const QUITADAS = { estado: 'SE_QUITA', inicio: 'SE_QUITA', acta: 'SE_QUITA' }
@@ -110,6 +114,71 @@ test('terminada: se entrega con el acta o con la salida del vehículo', () => {
       sigue: 'Se entrega con el acta de conformidad, o sola cuando se registra la salida del vehículo.',
     },
   )
+})
+
+test('terminada sin la liberación de Tesorería: se dice que el acta la espera, y sin el dato no se afirma', () => {
+  const terminada = ot({ estado: 'TERMINADA', estado_segun: 'AVANCE_COMPLETO', estado_segun_detalle: 'El avance del código PLA_CM_N3_10_26/44 llegó al 100 % el 12/12/2026.' })
+  assert.equal(
+    comoVaElEstado({ ...terminada, liberada: false }, QUITADAS).sigue,
+    'Se entrega con el acta de conformidad, que espera la liberación de Tesorería, o sola cuando se registra la salida del vehículo.',
+  )
+  // Con el candado del estado puesto, la entrega es solo con el acta, y espera lo mismo.
+  assert.equal(comoVaElEstado({ ...terminada, liberada: false }, FRENAN).sigue, 'Se entrega con el acta de conformidad, que espera la liberación de Tesorería.')
+  // Liberada, o sin haberlo podido leer: no se dice que falta.
+  for (const liberada of [true, null, undefined]) {
+    assert.equal(
+      comoVaElEstado({ ...terminada, liberada }, QUITADAS).sigue,
+      'Se entrega con el acta de conformidad, o sola cuando se registra la salida del vehículo.',
+      String(liberada),
+    )
+  }
+  // La liberación solo cuenta para la terminada: en proceso no se nombra.
+  assert.equal(comoVaElEstado(ot({ liberada: false }), QUITADAS).sigue, 'Se termina sola cuando el avance llega al 100 %.')
+})
+
+test('la garantía y el mantenimiento solo cambian de estado: terminados, los entrega la salida de su vehículo, sin acta', () => {
+  assert.deepEqual([...TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO], ['GARANTIA', 'MANTENIMIENTO'])
+  for (const tipo of ['GARANTIA', 'MANTENIMIENTO']) assert.equal(soloCambiaDeEstado(tipo), true, tipo)
+  for (const tipo of ['FABRICACION', 'REPARACION', 'REPOTENCIACION', '', null, undefined]) assert.equal(soloCambiaDeEstado(tipo), false, String(tipo))
+
+  const terminado = ot({
+    estado: 'TERMINADA',
+    estado_segun: 'TRABAJO_TERMINADO',
+    estado_segun_detalle: 'Administración dio por terminado el mantenimiento el 16/12/2026.',
+    tipo_trabajo: 'MANTENIMIENTO',
+    porCodigo: false,
+  })
+  assert.deepEqual(comoVaElEstado(terminado, QUITADAS), {
+    motivo: 'Administración dio por terminado el mantenimiento el 16/12/2026.',
+    sigue: 'Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad.',
+  })
+  // No se le pide la liberación: que falte no cambia lo que se dice.
+  assert.equal(
+    comoVaElEstado({ ...terminado, tipo_trabajo: 'GARANTIA', liberada: false }, QUITADAS).sigue,
+    'Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad.',
+  )
+  // Con el candado del estado puesto no pasa sola: la entrega el acta, como a todas.
+  assert.equal(comoVaElEstado(terminado, FRENAN).sigue, 'Se entrega con el acta de conformidad.')
+  assert.equal(comoVaElEstado({ ...terminado, liberada: false }, FRENAN).sigue, 'Se entrega con el acta de conformidad, que espera la liberación de Tesorería.')
+})
+
+test('entregada sin acta: en ámbar a quien tiene un paso, en la línea a los demás, y a nadie en garantía o mantenimiento', () => {
+  const nadie = { registraElActa: false, libera: false, marcaFacturada: false }
+  // Quien libera, quien registra el acta y quien marca la OT facturada: cada uno tiene su paso.
+  assert.equal(comoSeDiceQueFaltaElActa('FABRICACION', { ...nadie, libera: true }), 'aviso')
+  assert.equal(comoSeDiceQueFaltaElActa('FABRICACION', { ...nadie, registraElActa: true }), 'aviso')
+  assert.equal(comoSeDiceQueFaltaElActa('REPARACION', { ...nadie, marcaFacturada: true }), 'aviso')
+  // El que solo consulta lo lee en la línea del estado, sin color.
+  assert.equal(comoSeDiceQueFaltaElActa('FABRICACION', nadie), 'linea')
+  assert.equal(comoSeDiceQueFaltaElActa(null, nadie), 'linea')
+  assert.equal(lineaDeQueFaltaElActa(QUITADAS), 'Le falta su acta de conformidad: la registra Administración.')
+  assert.equal(lineaDeQueFaltaElActa(FRENAN), 'Le falta su acta de conformidad: la registra el responsable de la entrega.')
+  assert.equal(lineaDeQueFaltaElActa(null), 'Le falta su acta de conformidad: la registra el responsable de la entrega.')
+  // A la garantía y al mantenimiento no se les pide: ni a quien tiene todos los permisos.
+  const todos = { registraElActa: true, libera: true, marcaFacturada: true }
+  assert.equal(comoSeDiceQueFaltaElActa('GARANTIA', todos), null)
+  assert.equal(comoSeDiceQueFaltaElActa('MANTENIMIENTO', todos), null)
+  assert.equal(comoSeDiceQueFaltaElActa('MANTENIMIENTO', nadie), null)
 })
 
 test('pausada: no se dice el motivo del «En proceso», que la base guarda para cuando se reanude', () => {

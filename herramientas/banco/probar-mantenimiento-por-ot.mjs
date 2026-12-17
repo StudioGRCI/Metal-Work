@@ -12,13 +12,24 @@
  *      20261221100000, plan de áreas independientes, entrega 2), y a
  *      Requerimientos le llega el aviso. Si la regla del estado de la OT vuelve
  *      a frenar, la OT no cambia de estado: la sonda lee la regla de hoy.
+ *      El mantenimiento solo cambia de estado: terminado, la cabecera dice
+ *      que lo entrega la salida de su vehículo, sin acta; no se ofrece
+ *      «Registrar entrega», y ni «Te toca», ni la lista con «Falta el acta», ni
+ *      la tarjeta «Salida de la unidad» le piden liberación o acta (monitor y
+ *      teléfono).
  *   3. Requerimientos ve el mantenimiento terminado, falta Tesorería.
  *   4. Requerimientos, en el monitor, abre un RQ: el buscador de código ofrece
  *      «OT 9455-AAAA» con «Mantenimiento», y en el insumo el grupo «NIPLERÍA»
  *      muestra todos los insumos de niplería del catálogo, y el de «SISTEMA
  *      ELECTRICO», los suyos. El RQ entra con el código de la OT.
+ *   5. El vehículo sale y la OT queda «Entregada» sola. Administración no la ve
+ *      entre las que esperan el acta ni entre las entregadas sin facturar; en
+ *      la lista va sin la marca «Sin acta», y la cabecera no avisa que falte.
+ *      Gerencia no la tiene en «Entre áreas». Esa salida se arma como dueño de
+ *      la base y se deshace al final: el vehículo vuelve a la planta y la OT a
+ *      «Terminada», como las dejaba esta prueba.
  *
- * El visto de Tesorería y la salida los prueba la base en el check 455.
+ * El visto de Tesorería y la salida los prueba la base en los checks 455 y 581.
  *
  * Arma, como dueño de la base del banco, la OT de mantenimiento 9455-AAAA sin
  * unidad, aprobada, del primer cliente. Si una vuelta anterior la dio por
@@ -42,6 +53,7 @@ const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const CUENTAS = {
   requerimientos: 'requerimientos.local@metalwork.test',
   administracion: 'administracion.local@metalwork.test',
+  gerencia: 'gerencia.local@metalwork.test',
 }
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
@@ -66,6 +78,52 @@ function comprobar(cond, texto) {
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 const sinTildes = (t) => (t ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toUpperCase()
 
+/**
+ * Lo que la aplicación cuenta en «Te toca» de quien atiende la salida: las OT
+ * que esperan la liberación, las que esperan el acta y las entregadas sin
+ * facturar. La garantía y el mantenimiento no entran en ninguna: su OT solo
+ * cambia de estado.
+ */
+const loQueEsperaElActa = async () =>
+  (
+    await consulta(
+      `with esperan as (
+         select exists (select 1 from public.liberaciones_tesoreria l where l.orden_id = o.id) as liberada
+           from public.ordenes_trabajo o
+          where o.tipo_trabajo not in ('GARANTIA', 'MANTENIMIENTO')
+            and (o.estado = 'TERMINADA'
+                 or (o.estado = 'ENTREGADA' and not exists (select 1 from public.ot_entregas e where e.orden_id = o.id))))
+       select (select count(*)::int from esperan where not liberada) as sin_liberar,
+              (select count(*)::int from esperan where liberada) as liberadas,
+              (select count(*)::int from public.ordenes_trabajo o
+                where o.estado = 'ENTREGADA' and o.tipo_trabajo not in ('GARANTIA', 'MANTENIMIENTO')
+                  and exists (select 1 from public.ot_entregas e where e.orden_id = o.id)) as por_facturar`,
+    )
+  )[0]
+
+/** Las filas de «Te toca» del Dashboard: lo que dicen, adónde llevan y cuántas cuentan. */
+async function teToca(pagina) {
+  await pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+  await pagina.locator('[data-te-toca]').waitFor({ timeout: 30000 })
+  return pagina.evaluate(() =>
+    [...document.querySelectorAll('[data-te-toca] li a')].map((a) => ({
+      texto: a.innerText.replace(/\s+/g, ' ').trim(),
+      href: a.getAttribute('href'),
+      cantidad: Number(a.dataset.cantidad ?? NaN),
+    })),
+  )
+}
+const sobra = (pagina) => pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+const HOY = (() => {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date())
+      .map((x) => [x.type, x.value]),
+  )
+  return `${p.day}/${p.month}/${p.year}`
+})()
+const MONITOR = { width: 1440, height: 900 }
+
 // ------------------------------------------------------------ armazón
 const anio = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' }).format(new Date())
 const NUMERO = `9455-${anio}`
@@ -84,6 +142,29 @@ if (!orden) {
     [NUMERO, cliente.id, cliente.sede_id],
   )
 }
+/**
+ * El vehículo del mantenimiento vuelve a la planta: se le quita la salida que
+ * esta prueba arma en su paso 5. Como dueño de la base y sin disparadores,
+ * porque una salida registrada no se corrige; después la OT se pone al día.
+ */
+async function volverALaPlanta() {
+  await base.query('begin')
+  try {
+    await base.query('set local session_replication_role = replica')
+    await base.query(
+      `update public.registro_vehiculos set salida_en = null, salida_por = null, observacion_salida = null
+        where orden_id = $1 and salida_en is not null and anulado_en is null`,
+      [orden.id],
+    )
+    await base.query('commit')
+  } catch (e) {
+    await base.query('rollback').catch(() => {})
+    throw e
+  }
+  await consulta(`select * from public.ot_poner_al_dia_y_anotar($1)`, [orden.id])
+}
+// Si una vuelta anterior se cortó con el vehículo afuera, primero vuelve.
+await volverALaPlanta()
 await consulta(`delete from public.ot_garantia_terminada where orden_id = $1`, [orden.id])
 // Desde que el estado sale de lo registrado, la marca también termina la OT, y
 // quitarla la devuelve sola a «Aprobada»: se vuelve a leer cómo quedó.
@@ -266,6 +347,19 @@ let registroId = null
         (await pagina.locator('h1').getByText(/^Mantenimiento (terminado|por terminar)$/).count()) === 0,
       'y el título dice «Terminada», sin repetirlo con la insignia del mantenimiento',
     )
+    // El mantenimiento solo cambia de estado: lo entrega la salida de su
+    // vehículo y no se le pide el acta, así que tampoco se ofrece registrarla.
+    const linea = limpio(await pagina.locator('[data-estado-de-la-ot="TERMINADA"]').first().innerText().catch(() => ''))
+    comprobar(
+      linea.includes('Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad.'),
+      `la cabecera dice qué la entrega, sin pedir acta: «${linea}»`,
+    )
+    comprobar((await pagina.getByRole('button', { name: 'Registrar entrega', exact: true }).count()) === 0, 'y no ofrece «Registrar entrega»')
+    const deLaOt = await consulta(
+      `select titulo from public.notificaciones where origen_tabla = 'ordenes_trabajo' and origen_id = $1 and creado_en > $2`,
+      [orden.id, inicio],
+    )
+    comprobar(deLaOt.length === 0, `la OT no le pide a nadie la liberación ni el acta (${deLaOt.length} avisos de la OT${deLaOt.length ? `: ${deLaOt.map((a) => a.titulo).join(' | ')}` : ''})`)
   } else {
     comprobar(despues.estado === orden.estado, `la OT sigue ${despues.estado}`)
   }
@@ -276,6 +370,37 @@ let registroId = null
   comprobar(avisos.length === 1 && avisos[0].ruta === `/vehiculos/${registroId}`, 'a Requerimientos le llega el aviso, con el enlace al vehículo')
   comprobar(errores.length === 0, `Administración sin errores de consola (${errores.join(' | ')})`)
   await contexto.close()
+}
+
+// ---------------------------------------- 2b. Terminado: nadie le pide liberación ni acta
+if (SOLA) {
+  for (const pantalla of [MONITOR, CELULAR]) {
+    const ancho = pantalla.width
+    const { pagina, contexto, errores } = await entrar(CUENTAS.administracion, pantalla)
+    const cuentas = await loQueEsperaElActa()
+    const filas = await teToca(pagina)
+    const porLiberar = filas.find((f) => f.texto.includes('liberación de Tesorería'))
+    comprobar((porLiberar?.cantidad ?? 0) === cuentas.sin_liberar,
+      `${ancho} · «Te toca» de Administración no cuenta el mantenimiento entre las que esperan la liberación (${porLiberar?.cantidad ?? 0}, y en la base sin él ${cuentas.sin_liberar})`)
+    await pagina.goto(`${BASE}/ordenes?acta=falta`, { waitUntil: 'networkidle' })
+    comprobar(await pagina.getByLabel('Falta el acta').isChecked().catch(() => false) && (await pagina.locator(`a[href^="/ordenes/${orden.id}"]`).count()) === 0,
+      `${ancho} · y la lista con «Falta el acta» no lo trae`)
+    await pagina.goto(`${BASE}/ordenes/${orden.id}?vista=entrega`, { waitUntil: 'networkidle' })
+    const tarjeta = pagina.locator('#salida-de-la-unidad')
+    await tarjeta.waitFor({ timeout: 30000 })
+    const dice = limpio(await tarjeta.innerText())
+    comprobar(
+      (await tarjeta.locator('[data-siguiente-de-la-salida="sin-obligacion"]').count()) === 1 && dice.includes('Este mantenimiento no necesita acta') &&
+        dice.includes('La OT pasa a «Entregada» sola cuando se registra la salida de su vehículo. Estos pasos quedan por si el cliente pide el acta de conformidad: empiezan con la liberación de Tesorería.') &&
+        !dice.includes('de 4 pasos registrados') && dice.includes('Solo hace falta para registrar el acta de conformidad.'),
+      `${ancho} · la tarjeta «Salida de la unidad» dice que el mantenimiento no necesita acta, sin «0 de 4»: «${dice.slice(0, 230)}»`,
+    )
+    comprobar((await sobra(pagina)) <= 0, `${ancho} · nada se sale de la pantalla`)
+    await tarjeta.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await pagina.screenshot({ path: join(CAPTURAS, `mantenimiento-6-${ancho}-terminado-no-necesita-acta.png`) })
+    comprobar(errores.length === 0, `${ancho} · Administración sin errores de consola (${errores.join(' | ')})`)
+    await contexto.close()
+  }
 }
 
 // ---------------------------------------- 3 y 4. Requerimientos: la salida y el RQ
@@ -359,6 +484,104 @@ let registroId = null
   comprobar(rqs.length === 1 && sinTildes(rqs[0].categoria) === 'SISTEMA ELECTRICO', `en la base: el RQ entra con ${CODIGO_OT} y el insumo eléctrico (${JSON.stringify(rqs)})`)
   comprobar(errores.length === 0, `Requerimientos sin errores de consola (${errores.join(' | ')})`)
   await contexto.close()
+}
+
+// ---------------------------------------- 5. El vehículo sale: la OT queda «Entregada» y nadie le pide acta
+// La salida se arma como dueño de la base: su circuito (la ficha firmada, el
+// visto de Tesorería y la salida que marca Requerimientos) lo prueban los
+// checks 455 y 581. La OT sí pasa sola, por el disparador de siempre.
+if (SOLA && registroId) {
+  await consulta(
+    `update public.registro_vehiculos set salida_en = now(), salida_por = $2, observacion_salida = 'Sale con su mantenimiento terminado (banco)' where id = $1`,
+    [registroId, req.id],
+  )
+  try {
+    const [salio] = await consulta(
+      `select o.estado, o.estado_segun, o.estado_segun_detalle,
+              (select count(*)::int from public.ot_entregas e where e.orden_id = o.id) as actas,
+              (select count(*)::int from public.liberaciones_tesoreria l where l.orden_id = o.id) as liberaciones
+         from public.ordenes_trabajo o where o.id = $1`,
+      [orden.id],
+    )
+    comprobar(
+      salio.estado === 'ENTREGADA' && salio.estado_segun === 'SALIDA_DEL_VEHICULO' && salio.estado_segun_detalle === `El vehículo salió de la planta el ${HOY}.` &&
+        salio.actas === 0 && salio.liberaciones === 0,
+      `con la salida del vehículo la OT pasa sola a «Entregada», sin acta ni liberación (${JSON.stringify(salio)})`,
+    )
+    const deLaOt = await consulta(
+      `select titulo from public.notificaciones where origen_tabla = 'ordenes_trabajo' and origen_id = $1 and creado_en > $2`,
+      [orden.id, inicio],
+    )
+    comprobar(deLaOt.length === 0, `y la base no le pide a nadie el acta ni la factura (${deLaOt.length} avisos de la OT${deLaOt.length ? `: ${deLaOt.map((a) => a.titulo).join(' | ')}` : ''})`)
+
+    for (const pantalla of [MONITOR, CELULAR]) {
+      const ancho = pantalla.width
+      const { pagina, contexto, errores } = await entrar(CUENTAS.administracion, pantalla)
+      const cuentas = await loQueEsperaElActa()
+      const filas = await teToca(pagina)
+      const porLiberar = filas.find((f) => f.texto.includes('liberación de Tesorería'))
+      const porActa = filas.find((f) => /esperan? el acta de entrega/.test(f.texto))
+      const sinFacturar = filas.find((f) => f.texto.includes('sin facturar') && f.href?.startsWith('/ordenes'))
+      comprobar(
+        (porLiberar?.cantidad ?? 0) === cuentas.sin_liberar && (porActa?.cantidad ?? 0) === cuentas.liberadas && (sinFacturar?.cantidad ?? 0) === cuentas.por_facturar,
+        `${ancho} · «Te toca» no lo cuenta: esperan la liberación ${porLiberar?.cantidad ?? 0} (en la base sin él ${cuentas.sin_liberar}), el acta ${porActa?.cantidad ?? 0} (${cuentas.liberadas}) y la factura ${sinFacturar?.cantidad ?? 0} (${cuentas.por_facturar})`,
+      )
+      await pagina.goto(`${BASE}/ordenes?acta=falta`, { waitUntil: 'networkidle' })
+      comprobar(await pagina.getByLabel('Falta el acta').isChecked().catch(() => false) && (await pagina.locator(`a[href^="/ordenes/${orden.id}"]`).count()) === 0,
+        `${ancho} · la lista con «Falta el acta» no lo trae`)
+      await pagina.goto(`${BASE}/ordenes?estado=ENTREGADA`, { waitUntil: 'networkidle' })
+      const enLaLista = pagina.locator('li, tr').filter({ has: pagina.locator(`a[href^="/ordenes/${orden.id}"]`) }).locator('visible=true')
+      await enLaLista.first().waitFor({ timeout: 30000 }).catch(() => {})
+      comprobar((await enLaLista.count()) >= 1 && (await enLaLista.locator('[data-sin-acta]').count()) === 0,
+        `${ancho} · la lista de entregadas lo trae, sin la marca «Sin acta» (${await enLaLista.count()})`)
+      await pagina.goto(`${BASE}/ordenes/${orden.id}`, { waitUntil: 'networkidle' })
+      const estado = pagina.locator('[data-estado-de-la-ot="ENTREGADA"]').first()
+      const linea = limpio(await estado.innerText().catch(() => ''))
+      comprobar(
+        linea.startsWith(`Entregada desde el ${HOY}`) && linea.includes('El vehículo salió de la planta ese día.') &&
+          (await pagina.locator('[data-le-falta-el-acta]').count()) === 0 && (await pagina.locator('[data-entregada-sin-acta]').count()) === 0,
+        `${ancho} · la cabecera dice que la entregó la salida del vehículo, sin avisar que le falte el acta: «${linea}»`,
+      )
+      comprobar(
+        (await pagina.getByRole('button', { name: 'Registrar acta', exact: true }).count()) === 0 &&
+          (await pagina.getByRole('button', { name: 'Marcar facturada', exact: true }).count()) === 0,
+        `${ancho} · sin «Registrar acta» ni «Marcar facturada»: no le falta nada`,
+      )
+      await pagina.screenshot({ path: join(CAPTURAS, `mantenimiento-7-${ancho}-entregado-sin-aviso.png`) })
+      await pagina.goto(`${BASE}/ordenes/${orden.id}?vista=entrega`, { waitUntil: 'networkidle' })
+      const tarjeta = pagina.locator('#salida-de-la-unidad')
+      await tarjeta.waitFor({ timeout: 30000 })
+      const nota = limpio(await tarjeta.locator('[data-siguiente-de-la-salida="sin-obligacion"]').innerText().catch(() => ''))
+      comprobar(
+        (await tarjeta.getAttribute('data-ya-salio')) === 'si' && limpio(await tarjeta.innerText()).includes('Este mantenimiento no necesita acta') &&
+          nota === `El vehículo salió de la planta el ${HOY}. Estos pasos quedan por si el cliente pide el acta de conformidad: empiezan con la liberación de Tesorería.`,
+        `${ancho} · la tarjeta «Salida de la unidad» dice que ya salió y que no necesita acta: «${nota}»`,
+      )
+      comprobar((await sobra(pagina)) <= 0, `${ancho} · nada se sale de la pantalla`)
+      await tarjeta.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await pagina.screenshot({ path: join(CAPTURAS, `mantenimiento-8-${ancho}-entregado-salida-de-la-unidad.png`) })
+      comprobar(errores.length === 0, `${ancho} · Administración sin errores de consola (${errores.join(' | ')})`)
+      await contexto.close()
+    }
+
+    // Gerencia: en «Entre áreas» no espera a nadie.
+    const { pagina, contexto, errores } = await entrar(CUENTAS.gerencia, MONITOR)
+    await pagina.goto(`${BASE}/entre-areas`, { waitUntil: 'networkidle' })
+    await pagina.locator('h1').first().waitFor({ timeout: 30000 })
+    comprobar((await pagina.locator(`tr[data-entre-areas="orden:${orden.id}"]`).count()) === 0,
+      `Gerencia no tiene el mantenimiento entregado en «Entre áreas» (${limpio(await pagina.locator('h1').first().innerText())})`)
+    comprobar(errores.length === 0, `Gerencia sin errores de consola (${errores.join(' | ')})`)
+    await contexto.close()
+  } finally {
+    // El vehículo vuelve a la planta, y la OT a «Terminada»: como las dejaba esta prueba.
+    await volverALaPlanta()
+  }
+  const [alFinal] = await consulta(
+    `select o.estado, (select count(*)::int from public.registro_vehiculos v where v.orden_id = o.id and v.salida_en is null and v.anulado_en is null) as en_planta
+       from public.ordenes_trabajo o where o.id = $1`,
+    [orden.id],
+  )
+  comprobar(alFinal.estado === 'TERMINADA' && alFinal.en_planta === 1, `al final el vehículo queda en la planta y la OT terminada (${JSON.stringify(alFinal)})`)
 }
 
 await navegador.close()

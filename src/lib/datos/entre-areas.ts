@@ -13,6 +13,7 @@ import {
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { enlaceCodigo } from '@/lib/dominio/codigos-internos'
+import { soloCambiaDeEstado } from '@/lib/dominio/estado-de-la-ot'
 import {
   agruparPorArea,
   juntarPartes,
@@ -420,6 +421,10 @@ async function leerAverias(): Promise<Leido> {
  * pide esta fuente. El filtro va plano, como allá (los cuatro estados, y de
  * ellos la que no está entregada o no tiene la marca del acta): un `and(…)`
  * anidado dentro del `or` no lo sabe traducir el banco local.
+ *
+ * La garantía y el mantenimiento, terminados o entregados, no salen: su OT solo
+ * cambia de estado y no se le pide la liberación ni el acta (`loQueEsperaLaOt`
+ * con `soloCambiaDeEstado`). Sin empezar esperan su primer registro, como toda OT.
  */
 async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
   const supabase = await createClient()
@@ -429,7 +434,7 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
     supabase
       .from('ordenes_trabajo')
       .select(
-        'id, numero, estado, estado_segun, estado_desde, plan_etapas_manual, creado_en, fecha_fin_real, cliente:clientes(razon_social), unidad:unidades(codigo_interno), tipo_carroceria:tipos_carroceria(nombre),' +
+        'id, numero, estado, estado_segun, estado_desde, tipo_trabajo, plan_etapas_manual, creado_en, fecha_fin_real, cliente:clientes(razon_social), unidad:unidades(codigo_interno), tipo_carroceria:tipos_carroceria(nombre),' +
           ' etapas:ot_etapas!ot_etapas_orden_id_fkey(fecha_inicio_programada, fecha_fin_programada, creado_en, actualizado_en),' +
           ' acta:ot_entregas!ot_entregas_orden_id_fkey(id),' +
           ' liberacion:liberaciones_tesoreria!liberaciones_tesoreria_orden_id_fkey(liberado_en)',
@@ -446,6 +451,7 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
     estado: string
     estado_segun: string | null
     estado_desde: string | null
+    tipo_trabajo: string | null
     plan_etapas_manual: boolean
     creado_en: string | null
     fecha_fin_real: string | null
@@ -481,6 +487,7 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
           sinActa: o.estado === 'ENTREGADA' && !uno(o.acta),
           liberada: Boolean(uno(o.liberacion)),
           liberadaEn: uno(o.liberacion)?.liberado_en ?? null,
+          soloCambiaDeEstado: soloCambiaDeEstado(o.tipo_trabajo),
         },
         puedeDar,
         reglas,

@@ -22822,6 +22822,14 @@ export type Database = {
         }
         Returns: number
       }
+      ot_como_se_lleva: {
+        Args: {
+          p_tipo: string | null
+          p_cotizacion: string | null
+          p_codigo_de_la_unidad: string | null
+        }
+        Returns: string
+      }
       ot_con_su_vehiculo_en_el_arenado: {
         Args: {
           p_orden: string | null

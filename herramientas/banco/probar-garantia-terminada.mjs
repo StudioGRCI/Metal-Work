@@ -15,7 +15,10 @@
  *      20261221100000, plan de áreas independientes, entrega 2), y a
  *      Requerimientos le llega el aviso. Si la regla del estado de la OT vuelve
  *      a frenar, la OT no cambia de estado: la sonda lee la regla de hoy y
- *      espera lo que corresponde.
+ *      espera lo que corresponde. La garantía solo cambia de estado: terminada,
+ *      la cabecera dice que la entrega la salida de su vehículo, sin acta; no
+ *      se ofrece «Registrar entrega», y la tarjeta «Salida de la unidad» dice
+ *      que no necesita acta.
  *   4. Requerimientos ve la garantía terminada en la lista y en el detalle, y
  *      el detalle ya no dice que espera el avance.
  *
@@ -256,6 +259,13 @@ let registroId = null
       linea.includes('Terminada desde el') && linea.includes('Administración dio por terminada la garantía ese día.'),
       `y debajo, desde cuándo y por qué: «${linea}»`,
     )
+    // La garantía solo cambia de estado: la entrega la salida de su vehículo y
+    // no se le pide el acta, así que tampoco se ofrece registrarla.
+    comprobar(
+      linea.includes('Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad.') &&
+        (await pagina.getByRole('button', { name: 'Registrar entrega', exact: true }).count()) === 0,
+      'la cabecera dice que la entrega la salida de su vehículo, sin acta, y no ofrece «Registrar entrega»',
+    )
   } else {
     comprobar((await pagina.locator('h1').getByText('Garantía terminada', { exact: true }).count()) === 1, 'y el título dice «Garantía terminada»')
   }
@@ -279,6 +289,18 @@ let registroId = null
     [req.id, registroId, `La garantía de la OT ${NUMERO} está terminada`],
   )
   comprobar(avisos.length === 1 && avisos[0].ruta === `/vehiculos/${registroId}`, 'a Requerimientos le llega el aviso, con el enlace al vehículo')
+  if (SOLA) {
+    await pagina.goto(`${BASE}/ordenes/${orden.id}?vista=entrega`, { waitUntil: 'networkidle' })
+    const tarjeta = pagina.locator('#salida-de-la-unidad')
+    await tarjeta.waitFor({ timeout: 30000 }).catch(() => {})
+    const dice = limpio(await tarjeta.innerText().catch(() => ''))
+    comprobar(
+      (await tarjeta.locator('[data-siguiente-de-la-salida="sin-obligacion"]').count()) === 1 && dice.includes('Esta garantía no necesita acta') &&
+        !dice.includes('de 4 pasos registrados') && dice.includes('Solo hace falta para registrar el acta de conformidad.'),
+      `la tarjeta «Salida de la unidad» dice que la garantía no necesita acta, sin «0 de 4»: «${dice.slice(0, 200)}»`,
+    )
+    await pagina.screenshot({ path: join(CAPTURAS, 'garantia-3b-salida-de-la-unidad.png') })
+  }
   comprobar(errores.length === 0, `Administración sin errores de consola (${errores.join(' | ')})`)
   await contexto.close()
 }

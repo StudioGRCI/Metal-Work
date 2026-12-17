@@ -266,6 +266,22 @@ test('la OT que ya salió de la planta sin su acta la espera quien la registra; 
   }
 })
 
+test('la garantía y el mantenimiento, terminados o entregados, no esperan la liberación ni el acta', () => {
+  const CON_QUIEN_LIBERA = { ...PUEDE, liberar: { nombre: 'Administración, Gerencia y Tesorería', sinCuenta: false } }
+  const terminada = ot({ estado: 'TERMINADA', terminadaEn: '2026-12-10T12:00:00-05:00', liberada: false, soloCambiaDeEstado: true })
+  const salio = ot({ estado: 'ENTREGADA', terminadaEn: '2026-12-10T12:00:00-05:00', estadoDesde: '2026-12-12T09:30:00-05:00', sinActa: true, liberada: false, soloCambiaDeEstado: true })
+  for (const reglas of [SOLA, null]) {
+    assert.equal(loQueEsperaLaOt(terminada, CON_QUIEN_LIBERA, reglas), null)
+    assert.equal(loQueEsperaLaOt(salio, CON_QUIEN_LIBERA, reglas), null)
+    // Tampoco con la liberación dada: el acta no se le pide.
+    assert.equal(loQueEsperaLaOt({ ...salio, liberada: true, liberadaEn: '2026-12-14T08:00:00-05:00' }, CON_QUIEN_LIBERA, reglas), null)
+  }
+  // Sin empezar sí espera, como cualquier OT: el primer registro del taller la inicia.
+  assert.equal(loQueEsperaLaOt(ot({ planManual: false, soloCambiaDeEstado: true }), PUEDE, SOLA)?.tiene, 'Supervisión')
+  // Y la que no es de esos tipos sigue esperando su liberación.
+  assert.equal(loQueEsperaLaOt({ ...terminada, soloCambiaDeEstado: false }, CON_QUIEN_LIBERA, SOLA)?.tiene, 'Tesorería')
+})
+
 test('mientras falte la liberación de Tesorería, la OT que espera su acta la tiene Tesorería', () => {
   const CON_QUIEN_LIBERA = { ...PUEDE, liberar: { nombre: 'Administración, Gerencia y Tesorería', sinCuenta: false } }
   // Terminada y sin liberar: el acta no entra todavía, así que no se le pide a quien la registra.

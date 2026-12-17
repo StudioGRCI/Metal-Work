@@ -132,9 +132,10 @@ export function AccionesEstado({
     /** Lo que dejó escrito la base de esa salida («El vehículo salió de la planta el …»). */
     salidaDelVehiculo?: string | null
     /**
-     * Entregada sin acta y Tesorería todavía no libera su salida: la base no
-     * acepta el acta, así que no se ofrece hasta que esté la liberación (la
-     * cabecera dice qué falta primero).
+     * Tesorería todavía no libera su salida: la base no acepta el acta, así que
+     * no se ofrece —ni «Registrar entrega» en la terminada ni «Registrar acta»
+     * en la que ya salió— hasta que esté la liberación. La cabecera dice que
+     * el acta la espera. Sin el dato no se afirma, y el botón se ofrece.
      */
     sinLiberar?: boolean
     /** Tesorería ya liberó su salida: la ventana del acta no vuelve a pedirlo. Sin el dato no se afirma. */
@@ -175,11 +176,11 @@ export function AccionesEstado({
 
   // El acta es la única acción que no cambia el estado sino que registra un
   // documento. Va con la orden terminada, que con ella queda entregada, y con la
-  // que ya salió de la planta y todavía no la tiene. A esa, mientras Tesorería
-  // no libere su salida, no se le ofrece: la base la rechaza, y la cabecera ya
-  // dice que primero va la liberación.
+  // que ya salió de la planta y todavía no la tiene. Mientras Tesorería no
+  // libere su salida no se ofrece en ninguna de las dos: la base la rechaza, y
+  // la cabecera ya dice que el acta espera la liberación.
   const puedeEntregar =
-    (orden.estado === 'TERMINADA' || (sinActa && !orden.sinLiberar)) && (esAdmin || permisos.includes('ordenes.entregar'))
+    (orden.estado === 'TERMINADA' || sinActa) && !orden.sinLiberar && (esAdmin || permisos.includes('ordenes.entregar'))
 
   if (disponibles.length === 0 && !puedeEntregar) return null
 

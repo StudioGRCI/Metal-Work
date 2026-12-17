@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { confirmarSalida, liberarTesoreria, registrarSalidaFisica } from '../acciones'
 import type { estadoDeSalida } from '@/lib/datos/ordenes'
 import type { TramiteDeLaOrden } from '@/lib/datos/tramites'
+import { soloCambiaDeEstado } from '@/lib/dominio/estado-de-la-ot'
 import { SITUACION_TRAMITE } from '@/lib/dominio/tramites'
 
 type Liberacion = {
@@ -85,6 +86,12 @@ function Compuerta({
  * ni esperar a que salga, y el cuarto paso se llama «Constancia de salida»,
  * porque la salida ya consta en el registro del vehículo y lo que falta es
  * quién retiró la unidad.
+ *
+ * En la garantía y el mantenimiento (`tipoTrabajo`) la OT solo cambia de
+ * estado: la entrega la salida de su vehículo y el acta no se le pide. Mientras
+ * no se registre ningún paso, la tarjeta lo dice en vez de «0 de 4» y de un
+ * «Siguiente» que nadie tiene que dar; los pasos quedan por si el cliente pide
+ * el acta, y desde el primero que se registre se cuentan como siempre.
  */
 export function SalidaDeUnidad({
   ordenId,
@@ -98,8 +105,11 @@ export function SalidaDeUnidad({
   registraElActa,
   entregadaSinActa,
   salidaDelVehiculo,
+  tipoTrabajo,
 }: {
   ordenId: string
+  /** El tipo de trabajo de la OT: en una garantía o un mantenimiento estos pasos no son obligatorios. */
+  tipoTrabajo: string | null
   liberacion: Liberacion
   entrega: Entrega
   fisica: Awaited<ReturnType<typeof estadoDeSalida>>['fisica']
@@ -126,6 +136,8 @@ export function SalidaDeUnidad({
   // paso que falta dice solo lo suyo.
   const yaSalio = Boolean(salidaDelVehiculo)
   const completo = Boolean(liberacion && entrega?.salida_confirmada_en && fisica)
+  // Garantía o mantenimiento sin ningún paso registrado: no hay nada pendiente.
+  const sinObligacion = soloCambiaDeEstado(tipoTrabajo) && completados === 0
 
   return (
     // El aviso «Entregada sin acta» de la cabecera baja hasta aquí con su ancla.
@@ -136,22 +148,35 @@ export function SalidaDeUnidad({
       />
       <TarjetaCuerpo className="space-y-4">
         <div className="rounded-[var(--radius-base)] bg-acento-suave px-3 py-2 text-sm text-acento">
-          <p className="font-semibold">{completados} de 4 pasos registrados</p>
-          <p className="mt-0.5 text-xs" data-siguiente-de-la-salida>
-            {yaSalio && !completo ? `${salidaDelVehiculo} ` : null}
-            {/* Los pasos se nombran como en sus títulos de abajo («liberación de
-                tesorería», «aviso a portería»). */}
-            {!liberacion ? 'Siguiente: Administración o Gerencia confirma la liberación de tesorería.'
-              : !entrega ? `Siguiente: ${registraElActa} registra el acta de conformidad.`
-                : !entrega.salida_confirmada_en ? (yaSalio ? 'Siguiente: quien coordina la entrega confirma el aviso a portería.' : 'Siguiente: quien coordina la entrega avisa a portería.')
-                  : !fisica ? (yaSalio ? 'Siguiente: el responsable de entrega deja la constancia de quién retiró la unidad.' : 'Siguiente: el responsable de entrega registra la salida física cuando el vehículo haya salido.')
-                    : yaSalio ? 'Constancia de salida registrada. El circuito de entrega está completo.'
-                      : 'Salida física registrada. El circuito de entrega está completo.'}
-          </p>
+          {sinObligacion ? (
+            <>
+              <p className="font-semibold">{tipoTrabajo === 'GARANTIA' ? 'Esta garantía no necesita acta' : 'Este mantenimiento no necesita acta'}</p>
+              <p className="mt-0.5 text-xs" data-siguiente-de-la-salida="sin-obligacion">
+                {yaSalio ? `${salidaDelVehiculo} ` : 'La OT pasa a «Entregada» sola cuando se registra la salida de su vehículo. '}
+                Estos pasos quedan por si el cliente pide el acta de conformidad: empiezan con la liberación de Tesorería.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-semibold">{completados} de 4 pasos registrados</p>
+              <p className="mt-0.5 text-xs" data-siguiente-de-la-salida>
+                {yaSalio && !completo ? `${salidaDelVehiculo} ` : null}
+                {/* Los pasos se nombran como en sus títulos de abajo («Aviso a
+                    portería», «Constancia de salida»), y cada uno con el área
+                    que lo da, la misma que dicen la cabecera y «Entre áreas». */}
+                {!liberacion ? 'Siguiente: Tesorería libera la salida.'
+                  : !entrega ? `Siguiente: ${registraElActa} registra el acta de conformidad.`
+                    : !entrega.salida_confirmada_en ? (yaSalio ? 'Siguiente: quien coordina la entrega confirma el aviso a portería.' : 'Siguiente: quien coordina la entrega avisa a portería.')
+                      : !fisica ? (yaSalio ? 'Siguiente: el responsable de entrega deja la constancia de salida.' : 'Siguiente: el responsable de entrega registra la salida física cuando el vehículo haya salido.')
+                        : yaSalio ? 'Constancia de salida registrada. El circuito de entrega está completo.'
+                          : 'Salida física registrada. El circuito de entrega está completo.'}
+              </p>
+            </>
+          )}
         </div>
         <Compuerta
           cumplida={Boolean(liberacion)}
-          titulo="Liberación de tesorería"
+          titulo="Liberación de Tesorería"
           detalle={
             liberacion ? (
               <>
@@ -162,6 +187,9 @@ export function SalidaDeUnidad({
                 {fechaHora(liberacion.liberado_en)}
                 {liberacion.observacion && <span className="block">{liberacion.observacion}</span>}
               </>
+            ) : soloCambiaDeEstado(tipoTrabajo) ? (
+              // Garantía o mantenimiento: su vehículo no la espera para salir.
+              'Solo hace falta para registrar el acta de conformidad.'
             ) : yaSalio ? (
               // La unidad ya salió: lo que la liberación destraba ahora es el acta.
               'Falta confirmar que el cliente está al día: sin eso el acta no se registra.'
@@ -207,7 +235,7 @@ export function SalidaDeUnidad({
                 : puedeRegistrarSalida
                   ? 'Salida liberada. El acta se registra cuando la OT esté terminada.'
                   : `Salida liberada. Falta que ${registraElActa} registre el acta de conformidad del cliente.`
-              : 'Primero se necesita la liberación de tesorería.'}
+              : 'Primero se necesita la liberación de Tesorería.'}
         />
 
         <Compuerta
@@ -250,7 +278,8 @@ export function SalidaDeUnidad({
         <Compuerta cumplida={Boolean(fisica)} titulo={yaSalio ? 'Constancia de salida' : 'Salida física del vehículo'}
           detalle={fisica ? <>{fechaHora(fisica.creado_en)} · {fisica.responsable?.cargo || 'Responsable de entrega'}<span className="block">{fisica.constancia}</span></>
             : yaSalio
-              ? 'La salida del vehículo ya está registrada. Falta la constancia de quien entregó: quién retiró la unidad.'
+              // Quién retiró la unidad lo pide el campo de abajo: aquí no se repite.
+              ? 'La salida del vehículo ya está registrada. Falta la constancia de quien entregó.'
               : 'El aviso a portería no sustituye la constancia de que el vehículo salió.'} />
         {entrega?.salida_confirmada_en && !fisica && puedeRegistrarSalida && <form onSubmit={salidaFisica.alEnviar} className="space-y-3 sm:ml-8">
           <input type="hidden" name="entrega_id" value={entrega.id} />
@@ -261,7 +290,7 @@ export function SalidaDeUnidad({
             etiqueta={yaSalio ? 'Quién retiró la unidad' : 'Constancia de salida'}
             htmlFor="constancia-salida"
             requerido
-            ayuda={yaSalio ? 'Quién la retiró y cómo se comprobó; 10 a 500 caracteres.' : 'Quién retiró la unidad y cómo se verificó la salida; 10 a 500 caracteres.'}
+            ayuda={yaSalio ? 'Su nombre y cómo se comprobó; 10 a 500 caracteres.' : 'Quién retiró la unidad y cómo se verificó la salida; 10 a 500 caracteres.'}
           >
             <Entrada id="constancia-salida" name="constancia" required minLength={10} maxLength={500} />
           </Campo>

@@ -15,7 +15,7 @@ import { planillaAjusteDesde } from '@/lib/datos/rrhh'
 import { codigosConTiempos } from '@/lib/datos/tiempos-entrega'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { loQueLeTocaAlArea } from '@/lib/dominio/compras-del-area'
-import { FILTRO_FALTA_EL_ACTA, conLasQueYaSalieron } from '@/lib/dominio/estado-de-la-ot'
+import { FILTRO_FALTA_EL_ACTA, TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO, conLasQueYaSalieron } from '@/lib/dominio/estado-de-la-ot'
 import { ESTADOS_ACTIVOS_OT } from '@/lib/dominio/estados'
 import { FILTRO_COSTO_POR_CERRAR } from '@/lib/dominio/expediente'
 import { DIAS_DE_AVISO_DEL_INFORME, JEFE_DE_AREA } from '@/lib/dominio/informes'
@@ -551,26 +551,28 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     })
   }
 
-  // Las que esperan a tesorería o el acta: las terminadas y, desde la entrega 2
+  // Las que esperan a Tesorería o el acta: las terminadas y, desde la entrega 2
   // del plan de áreas independientes, las que ya salieron de la planta y siguen
   // sin su acta (`ordenesQueEsperanElActa`, que se lee una vez por pedido y solo
   // si alguna de estas tareas queda en el menú del puesto). El enlace lleva a
   // las mismas, con el filtro «Falta el acta»: con el de «Terminada», la que ya
   // salió quedaba contada y sin listar. Si alguna ya salió, la fila lo dice.
+  // La garantía y el mantenimiento no se cuentan en ninguna de las tres: su OT
+  // solo cambia de estado.
   const faltaElActa = `/ordenes?acta=${FILTRO_FALTA_EL_ACTA}`
   if (puede(perfil, 'tesoreria.liberar')) {
     tareas.push({
       clave: 'liberar',
       ruta: faltaElActa,
       tono: 'aviso',
-      texto: (n) => plural(n, 'orden terminada espera la liberación de tesorería', 'órdenes terminadas esperan la liberación de tesorería'),
+      texto: (n) => plural(n, 'orden terminada espera la liberación de Tesorería', 'órdenes terminadas esperan la liberación de Tesorería'),
       contar: async () => {
         const sinLiberar = (await ordenesQueEsperanElActa()).filter((o) => !o.liberada)
         const yaSalieron = sinLiberar.filter((o) => o.estado === 'ENTREGADA').length
         return {
           cantidad: sinLiberar.length,
           texto: yaSalieron > 0
-            ? conLasQueYaSalieron(plural(sinLiberar.length, 'orden espera la liberación de tesorería', 'órdenes esperan la liberación de tesorería'), sinLiberar.length, yaSalieron)
+            ? conLasQueYaSalieron(plural(sinLiberar.length, 'orden espera la liberación de Tesorería', 'órdenes esperan la liberación de Tesorería'), sinLiberar.length, yaSalieron)
             : undefined,
         }
       },
@@ -600,10 +602,17 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       tono: 'neutro',
       texto: (n) => plural(n, 'orden entregada sin facturar', 'órdenes entregadas sin facturar'),
       // La entregada sin acta todavía no se factura (la base lo rechaza): esa
-      // espera su acta, y se cuenta allí.
+      // espera su acta, y se cuenta allí. Y a la garantía y al mantenimiento no
+      // se les pide la factura: entregados, no les falta nada.
       contar: async () => {
         const [entregadas, esperan] = await Promise.all([
-          cabeza(supabase.from('ordenes_trabajo').select('id', { count: 'exact', head: true }).eq('estado', 'ENTREGADA')),
+          cabeza(
+            supabase
+              .from('ordenes_trabajo')
+              .select('id', { count: 'exact', head: true })
+              .eq('estado', 'ENTREGADA')
+              .not('tipo_trabajo', 'in', `(${TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO.join(',')})`),
+          ),
           ordenesQueEsperanElActa(),
         ])
         return Math.max(0, entregadas - esperan.filter((o) => o.estado === 'ENTREGADA').length)

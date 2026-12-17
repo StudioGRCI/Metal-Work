@@ -911,7 +911,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
               que es un formulario largo, después. Antes el «0 de 4 pasos ·
               Siguiente…» quedaba al fondo, debajo de toda la ficha. La
               liberación no depende de la ficha: son dos caminos paralelos. */}
-          {salida && <SalidaDeUnidad ordenId={orden.id}
+          {salida && <SalidaDeUnidad ordenId={orden.id} tipoTrabajo={orden.tipo_trabajo}
             liberacion={salida.liberacion} entrega={salida.entrega} fisica={salida.fisica}
             puedeRegistrarSalida={puede(perfil, 'ordenes.entregar')}
             puedeLiberar={puede(perfil, 'tesoreria.liberar')}

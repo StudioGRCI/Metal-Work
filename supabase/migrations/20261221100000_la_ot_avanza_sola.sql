@@ -26,7 +26,10 @@
 --     en esa área y no deja trabada la orden de otra.
 --     Lo que una persona pone a mano se respeta: el sistema no deshace un
 --     estado que puso una persona, y la OT que alguien reabre para retrabajo
---     queda en sus manos hasta que la dé por terminada. Tampoco toca la OT en
+--     queda en sus manos hasta que la dé por terminada. Al darla por terminada
+--     otra vez, si no se lleva por sus etapas (la lleva el avance de su código,
+--     o es una garantía o un mantenimiento), no la detienen sus etapas propias,
+--     que nadie lleva: tampoco detuvieron al sistema. Tampoco toca la OT en
 --     borrador, pausada, en control de calidad, facturada o anulada; pausarla
 --     y reanudarla no cambia de dónde salió su estado.
 --     La OT guarda de dónde salió su estado y desde cuándo, para que la
@@ -47,6 +50,15 @@
 --     Como la OT ahora puede estar «Entregada» sin acta (la entregó la salida
 --     del vehículo), lo que el acta frena pasa de la entrega a la factura: sin
 --     acta no se marca «Facturada». Las dos las registra el mismo puesto.
+--
+--   · LA GARANTÍA Y EL MANTENIMIENTO SOLO CAMBIAN DE ESTADO. Su vehículo ya
+--     tiene su propio camino para salir (DKS, 2026-10-21 y 2026-11-20):
+--     Administración da por terminado el trabajo y Tesorería revisa la salida
+--     en el registro del vehículo. La OT de esos dos tipos se pone al día con
+--     esos registros («Terminada», «Entregada»), y no le pide a nadie la
+--     liberación de la OT, ni el acta, ni la factura: no manda esos avisos y la
+--     aplicación no la cuenta entre lo que espera a Tesorería ni a quien
+--     registra el acta. El acta se puede registrar igual, si hace falta.
 --
 -- Lo que NO cambia: la liberación de Tesorería para el acta (regla 34, es
 -- plata), la aprobación de Gerencia para la OT (firma), y los botones de
@@ -83,11 +95,11 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "fn_ot_antes_update()": ["743f463697b57d917914c3c56726dcc7", "de7cf8786177021d7bb8e3fb034ca385"],
+    "fn_ot_antes_update()": ["743f463697b57d917914c3c56726dcc7", "bfd50d4c7e47c6cdaf8f7dce944e249d"],
     "fn_ot_permiso_por_estado()": ["ebe3cbb87feeb0a4c4bf137e582c62a3", "fa5a6f5c576c333ba22c5aca7ddc81dd"],
     "fn_ot_exigir_plan_de_etapas()": ["43af1998c0b4490e4be5a3e4f7c439b9", "f5a77ac5b1820e430ee7245b7de964e3"],
     "ot_transicion_valida(public.estado_ot,public.estado_ot)": ["312cc2775fffc562ae83c8cdb7a39f3e", "7e61e0075877437998607778dcf14c42"],
-    "fn_ot_avisa_de_estado()": ["1566e66e6c854b1901332781ea5b4380", "9507d9a16b49ed010af913bb139db140"]
+    "fn_ot_avisa_de_estado()": ["1566e66e6c854b1901332781ea5b4380", "0c43c9cc2e3624de521610ae8be04e35"]
   }';
   firma text;
   huella text;
@@ -173,6 +185,36 @@ as $$
       ]);
 $$;
 
+-- 2.1 Cómo se lleva una OT ---------------------------------------------------------------------------
+-- De qué registros sale su «Terminada». Una sola definición, para lo que mira
+-- los registros (`ot_lo_registrado`) y para la regla de las etapas abiertas
+-- (`fn_ot_antes_update`):
+--   · POR_SU_OT: la garantía y el mantenimiento. No tienen código interno ni un
+--     avance que llegue a 100 %: Administración da por terminado el trabajo.
+--   · POR_CODIGO: la OT de una cotización cuya unidad tiene código interno. La
+--     lleva el avance de ese código, el mismo que muestra la lista de órdenes.
+--   · POR_ETAPAS: las demás, por sus etapas propias.
+-- Recibe el código de la unidad ya normalizado. No lee ninguna tabla.
+create or replace function public.ot_como_se_lleva(p_tipo text, p_cotizacion uuid, p_codigo_de_la_unidad text)
+returns text
+language sql
+immutable
+set search_path to 'public'
+as $$
+  select case
+           when p_tipo in ('MANTENIMIENTO', 'GARANTIA') then 'POR_SU_OT'
+           when p_cotizacion is not null
+                and p_codigo_de_la_unidad is not null
+                and p_codigo_de_la_unidad <> 'PLANTA' then 'POR_CODIGO'
+           else 'POR_ETAPAS'
+         end
+$$;
+comment on function public.ot_como_se_lleva(text, uuid, text) is
+  'Cómo se lleva una OT, por su tipo, su cotización y el código normalizado de su unidad: POR_SU_OT (garantía y mantenimiento), POR_CODIGO (la de una cotización con código interno) o POR_ETAPAS (por sus etapas propias). No lee tablas. La usan ot_lo_registrado y fn_ot_antes_update.';
+-- La llama `fn_ot_antes_update`, que corre con el rol de quien cambia la OT.
+revoke all on function public.ot_como_se_lleva(text, uuid, text) from public, anon;
+grant execute on function public.ot_como_se_lleva(text, uuid, text) to authenticated, service_role;
+
 -- 3. Las dos funciones que deciden si un cambio de estado pasa --------------------------------------
 -- El cambio que hace `ot_poner_al_dia_su_estado` lleva una marca que vale dentro
 -- de su transacción y solo para esa OT (`metalwork.estado_por_lo_registrado`).
@@ -189,6 +231,8 @@ as $$
 declare
   -- El sistema pone la OT al día con lo registrado: ese cambio lleva su marca.
   v_por_lo_registrado boolean;
+  -- ¿Sus etapas propias cuentan para darla por terminada a mano?
+  v_cuentan_sus_etapas boolean := true;
 begin
   v_por_lo_registrado := coalesce(current_setting('metalwork.estado_por_lo_registrado', true), '') = new.id::text
                          and current_user not in ('authenticated', 'anon', 'service_role');
@@ -226,13 +270,28 @@ begin
     -- No se cierra una OT con etapas de taller todavía abiertas. Cuando la
     -- cierra el sistema ya miró lo que corresponde a esa OT: el avance de su
     -- código, o sus etapas si se lleva por ellas.
-    if new.estado = 'TERMINADA' and not v_por_lo_registrado
-       and exists (select 1 from public.ot_etapas e
-                    where e.orden_id = new.id
-                      and e.estado not in ('TERMINADA', 'OMITIDA')) then
-      raise exception 'La OT % tiene etapas sin terminar', old.numero
-        using errcode = 'check_violation',
-              hint = 'Termine u omita todas las etapas antes de dar por terminada la OT.';
+    if new.estado = 'TERMINADA' and not v_por_lo_registrado then
+      -- La que alguien reabrió para retrabajo la vuelve a cerrar esa persona: el
+      -- sistema no toca la reabierta. Si no se lleva por sus etapas (la lleva
+      -- el avance de su código, o es una garantía o un mantenimiento), sus
+      -- etapas propias no la detienen, igual que no detuvieron al sistema la
+      -- primera vez; si no, se quedaba «En proceso» para siempre por etapas
+      -- que nadie lleva. La unidad se lee con los ojos de quien cambia el
+      -- estado: a quien no la ve le vale la regla de siempre.
+      if old.estado_segun = 'REABIERTA' then
+        v_cuentan_sus_etapas := public.ot_como_se_lleva(
+          new.tipo_trabajo::text, new.cotizacion_pdf_id,
+          (select public.normalizar_codigo_interno(u.codigo_interno)
+             from public.unidades u where u.id = new.unidad_id)) = 'POR_ETAPAS';
+      end if;
+      if v_cuentan_sus_etapas
+         and exists (select 1 from public.ot_etapas e
+                      where e.orden_id = new.id
+                        and e.estado not in ('TERMINADA', 'OMITIDA')) then
+        raise exception 'La OT % tiene etapas sin terminar', old.numero
+          using errcode = 'check_violation',
+                hint = 'Termine u omita todas las etapas antes de dar por terminada la OT.';
+      end if;
     end if;
 
     -- Sellado automático de las fechas reales.
@@ -604,11 +663,10 @@ begin
     return;
   end if;
 
-  if o.tipo in ('MANTENIMIENTO', 'GARANTIA') then
-    v_clase := 'POR_SU_OT';
+  v_clase := public.ot_como_se_lleva(o.tipo, o.cotizacion_pdf_id, o.codigo_unidad);
+  if v_clase = 'POR_SU_OT' then
     v_codigo := public.normalizar_codigo_interno(public.codigo_de_la_ot(o.numero));
-  elsif o.cotizacion_pdf_id is not null and o.codigo_unidad is not null and o.codigo_unidad <> 'PLANTA' then
-    v_clase := 'POR_CODIGO';
+  elsif v_clase = 'POR_CODIGO' then
     v_codigo := o.codigo_unidad;
     -- ¿El código ya tuvo otra OT antes de esta? Entonces sus registros de
     -- antes son de aquel trabajo.
@@ -621,8 +679,6 @@ begin
          and public.normalizar_codigo_interno(ux.codigo_interno) = v_codigo);
     v_desde := coalesce(o.emitida_en, o.creado_en);
     v_dia := (v_desde at time zone 'America/Lima')::date;
-  else
-    v_clase := 'POR_ETAPAS';
   end if;
 
   -- EMPEZÓ. Se queda con el registro más antiguo.
@@ -874,12 +930,15 @@ begin
      where t.id = o.id;
     perform set_config('metalwork.estado_por_lo_registrado', '', true);
     -- Con el acta ya se puede facturar: el aviso que la OT entregada por la
-    -- salida del vehículo no dio en su momento (ahí pidió el acta).
-    perform public.notificar_a_permiso(
-      'ordenes.editar',
-      'Orden ' || o.numero || ' entregada: falta facturar',
-      'La unidad ya salió y su acta de conformidad ya está registrada. Cuando esté la factura, márcala como facturada.',
-      '/ordenes/' || o.id, 'ordenes_trabajo', o.id, public.usuario_actual());
+    -- salida del vehículo no dio en su momento (ahí pidió el acta). La garantía
+    -- y el mantenimiento no piden factura (`fn_ot_avisa_de_estado`).
+    if o.tipo_trabajo::text not in ('GARANTIA', 'MANTENIMIENTO') then
+      perform public.notificar_a_permiso(
+        'ordenes.editar',
+        'Orden ' || o.numero || ' entregada: falta facturar',
+        'La unidad ya salió y su acta de conformidad ya está registrada. Cuando esté la factura, márcala como facturada.',
+        '/ordenes/' || o.id, 'ordenes_trabajo', o.id, public.usuario_actual());
+    end if;
     return null;
   end if;
 
@@ -1524,6 +1583,16 @@ end $$;
 -- (`ot_poner_al_dia_su_estado`).
 -- Y la OT que vuelve de «Entregada» a «Terminada» porque se anuló la salida del
 -- vehículo no avisa otra vez que «el taller la dio por terminada»: no pasó.
+-- LA GARANTÍA Y EL MANTENIMIENTO NO MANDAN NINGUNO DE ESOS AVISOS. Su vehículo
+-- sale por su propio camino (DKS, 2026-10-21 y 2026-11-20): Administración da
+-- por terminado el trabajo, Requerimientos le pide a Tesorería la revisión de
+-- la salida y Tesorería la da en el registro del vehículo
+-- (`dar_por_terminada_la_garantia`, que ya avisa a quien toca). Hasta hoy su OT
+-- no cambiaba de estado sola, así que nunca llegaba a pedir la liberación de la
+-- OT, el acta ni la factura. Ahora que su estado sale de lo registrado, esos
+-- avisos le habrían pedido a Tesorería, a quien registra el acta y a
+-- Administración un segundo circuito que nadie decidió: la OT de garantía o de
+-- mantenimiento solo cambia de estado.
 -- Se redefine la función de los avisos (`trg_ot_avisa_de_estado` no cambia),
 -- con la guarda de arriba; lo demás queda como estaba.
 create or replace function public.fn_ot_avisa_de_estado()
@@ -1535,6 +1604,9 @@ as $$
 declare
   v_yo   constant uuid := public.usuario_actual();
   v_ruta constant text := '/ordenes/' || new.id;
+  -- La garantía y el mantenimiento solo cambian de estado: su OT no pide la
+  -- liberación, el acta ni la factura.
+  v_solo_cambia_de_estado constant boolean := new.tipo_trabajo::text in ('GARANTIA', 'MANTENIMIENTO');
 begin
   if new.estado is not distinct from old.estado then
     return null;
@@ -1552,6 +1624,9 @@ begin
       left(coalesce(new.descripcion, ''), 160) || '. Revisen la hoja de su área.',
       v_ruta || '?vista=actividades', 'ordenes_trabajo', new.id, v_yo);
 
+  elsif v_solo_cambia_de_estado then
+    null;
+
   elsif new.estado = 'TERMINADA' and old.estado is distinct from 'ENTREGADA' then
     perform public.notificar_a_permiso(
       'tesoreria.liberar',
@@ -1561,7 +1636,7 @@ begin
     perform public.notificar_a_permiso(
       'ordenes.entregar',
       'Orden ' || new.numero || ' terminada',
-      'Lista para entregar cuando tesorería libere la salida.',
+      'Lista para entregar cuando Tesorería libere la salida.',
       v_ruta, 'ordenes_trabajo', new.id, v_yo);
 
   elsif new.estado = 'ENTREGADA' and new.estado_segun = 'SALIDA_DEL_VEHICULO' then

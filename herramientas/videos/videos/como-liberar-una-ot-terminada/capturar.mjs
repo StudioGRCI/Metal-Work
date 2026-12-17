@@ -39,7 +39,7 @@ await pagina.waitForURL(/ordenes\/[0-9a-f-]{36}/)
 const pestana = pagina.getByRole('link', { name: 'Entrega', exact: true })
 await pestana.click()
 await pagina.waitForURL(/vista=entrega/)
-const titulo = pagina.getByText(/^Liberación de tesorería/)
+const titulo = pagina.getByText(/^Liberación de Tesorería/)
 await titulo.waitFor()
 const tarjeta = pagina.getByText('Salida de la unidad', { exact: true }).first()
 if (!(await pagina.getByRole('button', { name: 'Liberar salida' }).count())) {
@@ -59,7 +59,7 @@ await tomar('03-constancia', { constancia: campo(constancia), liberar }, { arrib
 await liberar.click()
 await pagina.getByText('1 de 4 pasos registrados').waitFor({ timeout: 30000 })
 await pagina.waitForTimeout(600)
-await tomar('04-liberada', { paso: cenido(pagina.getByText(/^Liberación de tesorería/)), pasos: cenido(pagina.getByText('1 de 4 pasos registrados')) }, { arriba: tarjeta })
+await tomar('04-liberada', { paso: cenido(pagina.getByText(/^Liberación de Tesorería/)), pasos: cenido(pagina.getByText('1 de 4 pasos registrados')) }, { arriba: tarjeta })
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. La OT ${NUMERO} quedó liberada por Tesorería.`)

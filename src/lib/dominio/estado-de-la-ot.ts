@@ -59,10 +59,28 @@ export type OtParaSuEstado = {
   plan_etapas_manual: boolean | null
   /** El avance es el de su código interno (`avance_del_codigo`): termina con él, no con sus etapas. */
   porCodigo: boolean
+  /**
+   * `false`: Tesorería todavía no libera su salida, y sin eso el acta de
+   * conformidad no entra. Sin el dato (`null` o nada) no se dice que falta.
+   */
+  liberada?: boolean | null
 }
 
-/** La garantía y el mantenimiento no tienen un avance que llegue al 100 %: los da por terminados Administración. */
-const SE_TERMINAN_A_MANO: readonly string[] = ['GARANTIA', 'MANTENIMIENTO']
+/**
+ * La garantía y el mantenimiento. No tienen un avance que llegue al 100 %: los
+ * da por terminados Administración. Y su OT solo cambia de estado —«Terminada»
+ * con eso, «Entregada» con la salida de su vehículo—: no pide la liberación de
+ * Tesorería, ni el acta de conformidad, ni la factura (entrega 2 del plan de
+ * áreas independientes; la base tampoco manda esos avisos,
+ * `fn_ot_avisa_de_estado`). El acta queda para cuando el cliente la pide, con
+ * la liberación de Tesorería, como toda acta.
+ */
+export const TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO: readonly string[] = ['GARANTIA', 'MANTENIMIENTO']
+
+/** Si la OT es de las que solo cambian de estado (`TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO`). */
+export function soloCambiaDeEstado(tipoTrabajo: string | null | undefined): boolean {
+  return TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO.includes(tipoTrabajo ?? '')
+}
 
 /**
  * Por qué la OT está en su estado y qué la hace avanzar.
@@ -95,15 +113,23 @@ export function comoVaElEstado(ot: OtParaSuEstado, reglas: ReglasDeLaOt | null):
   } else if (ot.estado === 'EN_PROCESO') {
     if (reabierta) sigue = 'Vuelve a «Terminada» cuando la dé por terminada quien la reabrió.'
     // La garantía y el mantenimiento ya lo dicen en su aviso («Garantía por terminar…»).
-    else if (sola && !SE_TERMINAN_A_MANO.includes(ot.tipo_trabajo ?? '')) {
+    else if (sola && !soloCambiaDeEstado(ot.tipo_trabajo)) {
       sigue = ot.porCodigo
         ? 'Se termina sola cuando el avance llega al 100 %.'
         : 'Se termina sola cuando el avance llega al 100 % y sus etapas quedan terminadas.'
     }
   } else if (ot.estado === 'TERMINADA') {
-    sigue = sola
-      ? 'Se entrega con el acta de conformidad, o sola cuando se registra la salida del vehículo.'
-      : 'Se entrega con el acta de conformidad.'
+    if (sola && soloCambiaDeEstado(ot.tipo_trabajo)) {
+      // La garantía y el mantenimiento solo cambian de estado: no se les pide el acta.
+      sigue = 'Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad.'
+    } else {
+      // Sin la liberación de Tesorería la base no acepta el acta: se dice aquí,
+      // porque «Registrar entrega» no se ofrece hasta que esté.
+      const conElActa = ot.liberada === false
+        ? 'Se entrega con el acta de conformidad, que espera la liberación de Tesorería'
+        : 'Se entrega con el acta de conformidad'
+      sigue = sola ? `${conElActa}, o sola cuando se registra la salida del vehículo.` : `${conElActa}.`
+    }
   }
 
   return { motivo, sigue }
@@ -114,7 +140,7 @@ export function comoVaElEstado(ot: OtParaSuEstado, reglas: ReglasDeLaOt | null):
  * la única forma en que el estado se mueve solo.
  */
 export const AYUDA_DEL_ESTADO_DE_LA_OT =
-  'El estado de la OT sale de lo que cada área registra, sin esperar a que alguien lo cambie: el primer registro del taller la inicia; el avance al 100 % la termina (la garantía y el mantenimiento, cuando Administración da por terminado el trabajo); y el acta de conformidad, o la salida del vehículo registrada en «Ingreso y salida de vehículos», la entregan. Si ese registro se anula o se corrige, la OT vuelve sola al estado que le toca. Aprobarla, pausarla, anularla y marcarla facturada lo sigue decidiendo su puesto.'
+  'El estado de la OT sale de lo que cada área registra, sin esperar a que alguien lo cambie: el primer registro del taller la inicia; el avance al 100 % la termina (la garantía y el mantenimiento, cuando Administración da por terminado el trabajo); y el acta de conformidad, o la salida del vehículo registrada en «Ingreso y salida de vehículos», la entregan. Si ese registro se anula o se corrige, la OT vuelve sola al estado que le toca. La garantía y el mantenimiento se entregan con la salida de su vehículo, sin necesidad de acta. Aprobarla, pausarla, anularla y marcarla facturada lo sigue decidiendo su puesto.'
 
 /** Lo que confirma «Aprobar orden»: qué pasa después de aprobarla, según las reglas de hoy. */
 export function loQueSigueAlAprobar(reglas: ReglasDeLaOt | null): string {
@@ -207,6 +233,32 @@ export function loQueFaltaParaElActa(
 }
 
 /**
+ * Cómo se le dice a quien mira que la OT entregada no tiene su acta de
+ * conformidad:
+ *
+ * - `aviso`, en ámbar y con su paso (`loQueFaltaParaElActa`), a quien tiene
+ *   algo que hacer: libera la salida, registra el acta, o marca la OT
+ *   facturada, que sin acta no se puede.
+ * - `linea`, sin color, en la línea del estado (`lineaDeQueFaltaElActa`), a los
+ *   demás: es un dato de la OT, no algo que les toque. Un aviso en ámbar para
+ *   todo el que abre la OT deja de avisar.
+ * - `null`, a nadie, en la garantía y el mantenimiento: su OT solo cambia de
+ *   estado y el acta no se le pide (`soloCambiaDeEstado`).
+ */
+export function comoSeDiceQueFaltaElActa(
+  tipoTrabajo: string | null | undefined,
+  quienMira: { registraElActa: boolean; libera: boolean; marcaFacturada: boolean },
+): 'aviso' | 'linea' | null {
+  if (soloCambiaDeEstado(tipoTrabajo)) return null
+  return quienMira.registraElActa || quienMira.libera || quienMira.marcaFacturada ? 'aviso' : 'linea'
+}
+
+/** Lo que la línea del estado le dice, de la OT entregada sin acta, a quien no tiene un paso que dar. */
+export function lineaDeQueFaltaElActa(reglas: ReglasDeLaOt | null): string {
+  return `Le falta su acta de conformidad: la registra ${quienRegistraElActa(reglas)}.`
+}
+
+/**
  * Los meses de garantía que propone el acta de conformidad. Una carrocería
  * sale con doce. El acta de un trabajo de garantía o de un mantenimiento
  * propone cero: esa entrega no vuelve a empezar la garantía de la unidad, y la
@@ -215,7 +267,7 @@ export function loQueFaltaParaElActa(
  * cambia si se acordó otra cosa.
  */
 export function mesesDeGarantiaQueProponeElActa(tipoTrabajo: string | null | undefined): number {
-  return SE_TERMINAN_A_MANO.includes(tipoTrabajo ?? '') ? 0 : 12
+  return soloCambiaDeEstado(tipoTrabajo) ? 0 : 12
 }
 
 /**
@@ -288,7 +340,8 @@ export function cuandoSalioDePlanta(fuentes: {
 /**
  * El filtro de la lista de órdenes con las que esperan su acta de conformidad
  * (`/ordenes?acta=falta`, `ordenesQueEsperanElActa`): adonde llevan los
- * pendientes «espera la liberación de tesorería» y «espera el acta de entrega».
+ * pendientes «espera la liberación de Tesorería» y «espera el acta de entrega».
+ * La garantía y el mantenimiento no entran: no se les pide el acta.
  */
 export const FILTRO_FALTA_EL_ACTA = 'falta'
 

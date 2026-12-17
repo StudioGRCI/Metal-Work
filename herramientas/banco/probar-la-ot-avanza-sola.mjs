@@ -12,15 +12,21 @@
  *      OT vuelve sola a «Aprobada».
  *   2. «Aprobar orden» le dice a Gerencia que después no hace falta iniciarla.
  *   3. El camino de siempre. La OT terminada espera en «Te toca» y en la lista
- *      con «Falta el acta». Sin la liberación de Tesorería el acta no entra (ese
- *      candado se queda) y lo escrito no se pierde. Administración libera,
- *      registra el acta, avisa a portería y deja la constancia: 4 de 4.
+ *      con «Falta el acta». Mientras falta la liberación de Tesorería, la
+ *      cabecera dice que el acta la espera y «Registrar entrega» no se ofrece.
+ *      Administración libera y abre el acta. Ese candado se queda, en la base:
+ *      con la ventana abierta, la prueba saca la liberación por debajo, la base
+ *      rechaza el acta y lo escrito no se pierde; devuelta la liberación, la
+ *      misma ventana la registra. Después avisa a portería y deja la
+ *      constancia: 4 de 4.
  *   4. El camino nuevo. Requerimientos pide la revisión, Tesorería la responde y
  *      Requerimientos marca la salida del vehículo: la OT queda «Entregada» sin
  *      esperar el acta. Administración lo ve en «Te toca», en la lista (con la
  *      marca «Sin acta») y en la cabecera, que dice que primero va la
  *      liberación de Tesorería y todavía no ofrece el acta, que la base
- *      rechazaría. Gerencia la ve en «Entre áreas» esperando a Tesorería, y el
+ *      rechazaría. A Supervisión, que consulta y no tiene paso que dar, no le
+ *      sale el aviso ámbar: se lo dice la línea del estado, con quién registra
+ *      el acta. Gerencia la ve en «Entre áreas» esperando a Tesorería, y el
  *      expediente dice la salida del vehículo también a quien no ve su registro.
  *      Tesorería libera: el tablero la pasa a Administración, que recién ahí
  *      tiene «Registrar acta». El acta toma la fecha de la salida (en el
@@ -155,6 +161,9 @@ const estadoDe = async (id) =>
     )
   )[0]
 
+/** La garantía y el mantenimiento solo cambian de estado: no esperan liberación, acta ni factura. */
+const NO_PIDEN_ACTA = `('GARANTIA', 'MANTENIMIENTO')`
+
 /** Las OT que esperan su acta, y cuántas de ellas siguen sin la liberación, como las cuenta la aplicación. */
 const loQueEspera = async () =>
   (
@@ -163,8 +172,9 @@ const loQueEspera = async () =>
          select o.id, o.estado::text as estado,
                 exists (select 1 from public.liberaciones_tesoreria l where l.orden_id = o.id) as liberada
            from public.ordenes_trabajo o
-          where o.estado = 'TERMINADA'
-             or (o.estado = 'ENTREGADA' and not exists (select 1 from public.ot_entregas e where e.orden_id = o.id)))
+          where o.tipo_trabajo not in ${NO_PIDEN_ACTA}
+            and (o.estado = 'TERMINADA'
+                 or (o.estado = 'ENTREGADA' and not exists (select 1 from public.ot_entregas e where e.orden_id = o.id))))
        select count(*)::int as todas,
               count(*) filter (where not liberada)::int as sin_liberar,
               count(*) filter (where liberada)::int as liberadas
@@ -183,6 +193,41 @@ async function volverATerminada() {
   const e = await estadoDe(entregada.id)
   if (e.estado !== 'TERMINADA') throw new Error(`El escenario no dejó la OT ${NUMERO} terminada (${JSON.stringify(e)}).`)
 }
+
+/** Algo que solo el dueño de la base del banco hace por debajo, sin disparadores: en una transacción. */
+async function porDebajo(hacer) {
+  await base.query('begin')
+  try {
+    await base.query('set local session_replication_role = replica')
+    const dado = await hacer()
+    await base.query('commit')
+    return dado
+  } catch (e) {
+    await base.query('rollback').catch(() => {})
+    throw e
+  }
+}
+/**
+ * Saca la liberación de una OT y la devuelve tal cual. Desde la aplicación no
+ * se puede —una liberación no se borra—: es la única forma de ver con clic real
+ * el candado que se queda, que sin la liberación la base rechaza el acta.
+ */
+const sacarLaLiberacion = (orden) =>
+  porDebajo(async () => {
+    const { rows } = await base.query(
+      'delete from public.liberaciones_tesoreria l where l.orden_id = $1 returning to_jsonb(l.*) as fila',
+      [orden],
+    )
+    if (rows.length !== 1) throw new Error(`La OT tenía ${rows.length} liberaciones y se esperaba una.`)
+    return rows[0].fila
+  })
+const devolverLaLiberacion = (fila) =>
+  porDebajo(() =>
+    base.query(
+      'insert into public.liberaciones_tesoreria select * from jsonb_populate_record(null::public.liberaciones_tesoreria, $1::jsonb)',
+      [JSON.stringify(fila)],
+    ),
+  )
 
 // ------------------------------------------------------------ el navegador
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
@@ -267,7 +312,8 @@ const entregadasSinActa = async () =>
   (
     await consulta(
       `select count(*)::int as n from public.ordenes_trabajo o
-        where o.estado = 'ENTREGADA' and not exists (select 1 from public.ot_entregas e where e.orden_id = o.id)`,
+        where o.estado = 'ENTREGADA' and o.tipo_trabajo not in ${NO_PIDEN_ACTA}
+          and not exists (select 1 from public.ot_entregas e where e.orden_id = o.id)`,
     )
   )[0].n
 
@@ -490,7 +536,7 @@ async function elCaminoDeSiempre(ancho) {
   // «Te toca» y la lista con «Falta el acta».
   let espera = await loQueEspera()
   let filas = await teToca(adm)
-  let porLiberar = filas.find((f) => f.texto.includes('liberación de tesorería'))
+  let porLiberar = filas.find((f) => f.texto.includes('liberación de Tesorería'))
   comprobar(Boolean(porLiberar) && porLiberar.cantidad === espera.sin_liberar && porLiberar.href === '/ordenes?acta=falta',
     `«Te toca» de Administración: «${porLiberar?.texto}» (${porLiberar?.cantidad}, y en la base ${espera.sin_liberar}), a ${porLiberar?.href}`)
   await adm.locator('[data-te-toca] a[href="/ordenes?acta=falta"]').first().click()
@@ -516,27 +562,17 @@ async function elCaminoDeSiempre(ancho) {
   await tarjeta.waitFor({ timeout: 30000 })
   let linea = await lineaDelEstado(adm)
   comprobar(linea.estado === 'TERMINADA' && linea.segun === 'AVANCE_COMPLETO' && linea.texto.includes(`El avance del código ${entregada.codigo} llegó al 100 %`)
-    && linea.texto.includes('Se entrega con el acta de conformidad, o sola cuando se registra la salida del vehículo.'),
-    `la cabecera de la terminada dice por qué y qué la entrega: «${linea.texto}»`)
+    && linea.texto.includes('Se entrega con el acta de conformidad, que espera la liberación de Tesorería, o sola cuando se registra la salida del vehículo.'),
+    `la cabecera de la terminada dice por qué, qué la entrega y que el acta espera la liberación: «${linea.texto}»`)
   const alEmpezar = limpio(await tarjeta.innerText())
-  comprobar((await tarjeta.getAttribute('data-ya-salio')) === 'no' && alEmpezar.includes('0 de 4 pasos registrados') && alEmpezar.includes('El cliente tiene que estar al día antes de que la unidad salga.'),
-    'la tarjeta «Salida de la unidad» va en 0 de 4, no dice que salió y pide la liberación antes de que la unidad salga')
+  comprobar((await tarjeta.getAttribute('data-ya-salio')) === 'no' && alEmpezar.includes('0 de 4 pasos registrados') && alEmpezar.includes('Siguiente: Tesorería libera la salida.')
+    && alEmpezar.includes('Liberación de Tesorería') && alEmpezar.includes('El cliente tiene que estar al día antes de que la unidad salga.'),
+    'la tarjeta «Salida de la unidad» va en 0 de 4, dice que sigue la liberación de Tesorería y la pide antes de que la unidad salga')
+  // Mientras falte la liberación el acta no se ofrece: la base la rechazaría.
+  comprobar((await boton(adm, 'Registrar entrega').count()) === 0 && (await boton(adm, 'Liberar salida').count()) === 1,
+    'sin la liberación no se ofrece «Registrar entrega»; lo que hay es «Liberar salida»')
+  await sinDesborde(adm, `${ancho}, OT terminada sin liberar`)
   await capturar(adm, `ot-avanza-${ancho}-08-terminada.png`)
-
-  // El candado que se queda: sin la liberación, el acta no entra y lo escrito sigue ahí.
-  comprobar((await boton(adm, 'Registrar entrega').count()) === 1, 'Administración ve «Registrar entrega»')
-  await boton(adm, 'Registrar entrega').click()
-  let ventana = await llenarActa(adm, 'Persona de Prueba')
-  await ventana.getByRole('button', { name: 'Registrar entrega' }).click()
-  const rechazo = ventana.getByRole('alert')
-  await rechazo.first().waitFor({ timeout: 20000 }).catch(() => {})
-  const motivo = (await rechazo.count()) ? limpio(await rechazo.first().innerText()) : ''
-  comprobar(/tesorer/i.test(motivo), `sin la liberación la base no deja registrar el acta: «${motivo}»`)
-  comprobar((await ventana.locator('#recibe_nombre').inputValue()) === 'Persona de Prueba', 'y lo escrito se queda en la ventana')
-  const [{ n: actasAntes }] = await consulta('select count(*)::int as n from public.ot_entregas where orden_id = $1', [entregada.id])
-  comprobar(actasAntes === 0, `no quedó ningún acta (${actasAntes})`)
-  await ventana.getByRole('button', { name: 'Cancelar' }).click()
-  await ventana.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {})
 
   // Administración libera la salida.
   await adm.locator('#observacion-liberacion').fill('Cobrada al contado; el cliente está al día.')
@@ -550,14 +586,36 @@ async function elCaminoDeSiempre(ancho) {
   espera = await loQueEspera()
   filas = await teToca(adm)
   const porActa = filas.find((f) => f.texto.includes('espera el acta de entrega') || f.texto.includes('esperan el acta de entrega'))
-  comprobar(Boolean(porActa) && porActa.cantidad === espera.liberadas && !filas.some((f) => f.texto.includes('liberación de tesorería') && espera.sin_liberar === 0),
+  comprobar(Boolean(porActa) && porActa.cantidad === espera.liberadas && !filas.some((f) => f.texto.includes('liberación de Tesorería') && espera.sin_liberar === 0),
     `«Te toca» pasa a «${porActa?.texto}» (${porActa?.cantidad}, y en la base ${espera.liberadas})`)
 
-  // El acta: con ella queda entregada.
+  // El acta. Liberada, ya se ofrece.
   await ir(adm, `/ordenes/${entregada.id}?vista=entrega`)
+  linea = await lineaDelEstado(adm)
+  comprobar((await boton(adm, 'Registrar entrega').count()) === 1
+    && linea.texto.includes('Se entrega con el acta de conformidad, o sola cuando se registra la salida del vehículo.') && !linea.texto.includes('espera la liberación'),
+    `liberada, Administración ya tiene «Registrar entrega» y la cabecera deja de decir que el acta espera: «${linea.texto}»`)
   await boton(adm, 'Registrar entrega').click()
-  ventana = await llenarActa(adm, 'Persona de Prueba')
+  const ventana = await llenarActa(adm, 'Persona de Prueba')
   await capturar(adm, `ot-avanza-${ancho}-09-acta-de-conformidad.png`)
+
+  // El candado que se queda está en la base: si la liberación no está cuando
+  // llega el acta, la rechaza y lo escrito sigue ahí. Con la ventana abierta se
+  // saca la liberación por debajo, y después se devuelve igual.
+  const liberacionGuardada = await sacarLaLiberacion(entregada.id)
+  await ventana.getByRole('button', { name: 'Registrar entrega' }).click()
+  const rechazo = ventana.getByRole('alert')
+  await rechazo.first().waitFor({ timeout: 20000 }).catch(() => {})
+  const motivo = (await rechazo.count()) ? limpio(await rechazo.first().innerText()) : ''
+  comprobar(/tesorer/i.test(motivo), `sin la liberación la base no deja registrar el acta: «${motivo}»`)
+  comprobar((await ventana.locator('#recibe_nombre').inputValue()) === 'Persona de Prueba', 'y lo escrito se queda en la ventana')
+  const [{ n: actasAntes }] = await consulta('select count(*)::int as n from public.ot_entregas where orden_id = $1', [entregada.id])
+  comprobar(actasAntes === 0, `no quedó ningún acta (${actasAntes})`)
+  await devolverLaLiberacion(liberacionGuardada)
+  const [{ n: devueltas }] = await consulta('select count(*)::int as n from public.liberaciones_tesoreria where id = $1', [liberacionGuardada.id])
+  comprobar(devueltas === 1, `la liberación vuelve a estar, la misma (${devueltas})`)
+
+  // Con la liberación, la misma ventana registra el acta: con ella queda entregada.
   await ventana.getByRole('button', { name: 'Registrar entrega' }).click()
   await ventana.waitFor({ state: 'hidden', timeout: 30000 }).catch(() => {})
   await adm.getByText('2 de 4 pasos registrados').waitFor({ timeout: 30000 }).catch(() => {})
@@ -682,11 +740,12 @@ async function elCaminoNuevo(ancho) {
   const adm = await sesion('administracion', ancho)
   let espera = await loQueEspera()
   let filas = await teToca(adm)
-  const porLiberar = filas.find((f) => f.texto.includes('liberación de tesorería'))
+  const porLiberar = filas.find((f) => f.texto.includes('liberación de Tesorería'))
   comprobar(Boolean(porLiberar) && porLiberar.cantidad === espera.sin_liberar && /ya sali/.test(porLiberar.texto) && porLiberar.href === '/ordenes?acta=falta',
     `«Te toca» de Administración dice que ya salió: «${porLiberar?.texto}» (${porLiberar?.cantidad}, y en la base ${espera.sin_liberar})`)
   const [{ n: entregadasConActa }] = await consulta(
-    `select count(*)::int as n from public.ordenes_trabajo o where o.estado = 'ENTREGADA' and exists (select 1 from public.ot_entregas e where e.orden_id = o.id)`,
+    `select count(*)::int as n from public.ordenes_trabajo o
+      where o.estado = 'ENTREGADA' and o.tipo_trabajo not in ${NO_PIDEN_ACTA} and exists (select 1 from public.ot_entregas e where e.orden_id = o.id)`,
   )
   const porFacturar = filas.find((f) => f.texto.includes('sin facturar') && f.href?.startsWith('/ordenes'))
   comprobar((porFacturar?.cantidad ?? 0) === entregadasConActa, `y no la cuenta entre las entregadas sin facturar (${porFacturar?.cantidad ?? 0}, y con acta en la base ${entregadasConActa})`)
@@ -729,7 +788,7 @@ async function elCaminoNuevo(ancho) {
   await tarjeta.waitFor({ timeout: 30000 })
   let pasos = limpio(await tarjeta.innerText())
   comprobar(adm.url().includes('vista=entrega#salida-de-la-unidad') && (await tarjeta.getAttribute('data-ya-salio')) === 'si'
-    && pasos.includes('0 de 4 pasos registrados') && pasos.includes(`${frase} Siguiente: Administración o Gerencia confirma la liberación de tesorería.`),
+    && pasos.includes('0 de 4 pasos registrados') && pasos.includes(`${frase} Siguiente: Tesorería libera la salida.`),
     `«Ir a liberar la salida» baja a la tarjeta, que dice que ya salió y qué sigue: «${pasos.slice(0, 220)}»`)
   comprobar((await boton(adm, 'Liberar salida').count()) === 1, 'y ahí está «Liberar salida», que es lo que el aviso pide')
   comprobar(pasos.includes('Falta confirmar que el cliente está al día: sin eso el acta no se registra.') && !pasos.includes('antes de que la unidad salga'),
@@ -740,9 +799,22 @@ async function elCaminoNuevo(ancho) {
   // liberación el acta no se ofrece —la base la rechazaría, y lo prueba el check
   // 581—, y su paso dice qué va primero.
   const [{ n: actas }] = await consulta('select count(*)::int as n from public.ot_entregas where orden_id = $1', [entregada.id])
-  comprobar(pasos.includes('Primero se necesita la liberación de tesorería.') && (await boton(adm, 'Registrar acta').count()) === 0 && actas === 0,
+  comprobar(pasos.includes('Primero se necesita la liberación de Tesorería.') && (await boton(adm, 'Registrar acta').count()) === 0 && actas === 0,
     `el paso del acta dice que primero va la liberación, y no hay botón que lleve a un rechazo (actas: ${actas})`)
-  let ventana
+
+  // Quien consulta y no tiene paso que dar (Supervisión) no recibe el aviso
+  // ámbar: se lo dice la línea del estado, sin color, con quién registra el acta.
+  const sup = await sesion('sup.prd', ancho)
+  await ir(sup, `/ordenes/${entregada.id}`)
+  const deSup = await lineaDelEstado(sup)
+  comprobar(deSup.estado === 'ENTREGADA' && (await sup.locator('[data-estado-de-la-ot][data-le-falta-el-acta]').count()) === 1
+    && deSup.texto.includes(fraseEnLaCabecera) && deSup.texto.endsWith('Le falta su acta de conformidad: la registra Administración.'),
+    `a Supervisión, que consulta, se lo dice la línea del estado: «${deSup.texto}»`)
+  comprobar((await sup.locator('[data-entregada-sin-acta]').count()) === 0 && (await boton(sup, 'Registrar acta').count()) === 0 && (await boton(sup, 'Liberar salida').count()) === 0,
+    'sin el aviso ámbar ni botones: no tiene paso que dar')
+  comprobar((await adm.locator('[data-estado-de-la-ot][data-le-falta-el-acta]').count()) === 0, 'y a Administración, que ya lo lee en su aviso, la línea no se lo repite')
+  await sinDesborde(sup, `${ancho}, OT entregada sin acta vista por Supervisión`)
+  await capturar(sup, `ot-avanza-${ancho}-14b-entregada-sin-acta-quien-consulta.png`)
 
   // Gerencia consulta: el tablero, la cabecera sin botón del acta y el expediente.
   const ger = await sesion('gerencia', ancho)
@@ -826,7 +898,7 @@ async function elCaminoNuevo(ancho) {
   comprobar(pasoDelActa.includes('Salida liberada. Usa «Registrar acta» en la cabecera para guardar la conformidad del cliente.'), 'la tarjeta manda al mismo botón, «Registrar acta»')
   await capturar(adm, `ot-avanza-${ancho}-19-liberada-falta-el-acta.png`)
   await boton(adm, 'Registrar acta').click()
-  ventana = await llenarActa(adm, 'Persona de Prueba')
+  const ventana = await llenarActa(adm, 'Persona de Prueba')
   const dice = limpio(await ventana.innerText())
   comprobar(dice.includes(`${frase} El acta lleva la fecha de esa salida y la garantía corre desde ese día.`),
     `la ventana del acta dice de qué fecha queda: «${dice.slice(0, 230)}»`)
@@ -873,7 +945,8 @@ async function elCaminoNuevo(ancho) {
   await boton(adm, 'Avisar a portería').click()
   await adm.getByText('3 de 4 pasos registrados').waitFor({ timeout: 30000 }).catch(() => {})
   pasos = limpio(await adm.locator('#salida-de-la-unidad').innerText())
-  comprobar(pasos.includes('La salida del vehículo ya está registrada. Falta la constancia de quien entregó: quién retiró la unidad.'), 'el paso 4 pide solo la constancia de quién retiró la unidad')
+  comprobar(pasos.includes('La salida del vehículo ya está registrada. Falta la constancia de quien entregó.') && !pasos.includes('quien entregó: quién retiró'),
+    'el paso 4 pide solo la constancia de quien entregó, sin repetir lo que pregunta su campo')
   // El paso no vuelve a registrar una salida que ya consta: se llama «Constancia
   // de salida», su campo pregunta quién retiró la unidad y su botón la registra.
   const laConstancia = adm.locator('[data-registrar-constancia]').locator('visible=true')
