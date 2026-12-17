@@ -3056,6 +3056,7 @@ export type Database = {
           archivada_en: string | null
           archivada_por: string | null
           motivo_archivo: string | null
+          forma_pago: string | null
         }
         Insert: {
           id?: string
@@ -3085,6 +3086,7 @@ export type Database = {
           archivada_en?: string | null
           archivada_por?: string | null
           motivo_archivo?: string | null
+          forma_pago?: string | null
         }
         Update: {
           id?: string
@@ -3114,6 +3116,7 @@ export type Database = {
           archivada_en?: string | null
           archivada_por?: string | null
           motivo_archivo?: string | null
+          forma_pago?: string | null
         }
         Relationships: [
           {
@@ -3305,6 +3308,10 @@ export type Database = {
           creado_en: string
           actualizado_en: string
           estado_al_archivar: string
+          monto_venta: number | null
+          moneda: Database["public"]["Enums"]["moneda"] | null
+          incluye_igv: boolean | null
+          forma_pago: string | null
         }
         Insert: {
           id?: string
@@ -3321,6 +3328,10 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           estado_al_archivar?: string
+          monto_venta?: number | null
+          moneda?: Database["public"]["Enums"]["moneda"] | null
+          incluye_igv?: boolean | null
+          forma_pago?: string | null
         }
         Update: {
           id?: string
@@ -3337,6 +3348,10 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           estado_al_archivar?: string
+          monto_venta?: number | null
+          moneda?: Database["public"]["Enums"]["moneda"] | null
+          incluye_igv?: boolean | null
+          forma_pago?: string | null
         }
         Relationships: [
           {
@@ -16363,6 +16378,7 @@ export type Database = {
           archivada_en: string | null
           archivada_por_nombre: string | null
           motivo_archivo: string | null
+          forma_pago: string | null
         }
         Relationships: []
       }
@@ -19965,6 +19981,27 @@ export type Database = {
           monto: number | null
           tipo_cambio: number | null
           monto_pen: number | null
+        }[]
+      }
+      cotizacion_aprobada_de_la_ot: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: {
+          cotizacion_id: string | null
+          numero: string | null
+          version: number | null
+          aprobada_en: string | null
+          aprobada_por: string | null
+          estado_de_la_correccion: string | null
+          cantidad_unidades: number | null
+          numero_de_unidad: number | null
+          carroceria: string | null
+          ve_lo_comercial: boolean | null
+          monto_venta: number | null
+          moneda: string | null
+          incluye_igv: boolean | null
+          forma_pago: string | null
         }[]
       }
       cotizacion_fue_aprobada: {

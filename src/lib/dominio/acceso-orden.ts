@@ -12,7 +12,9 @@ import type { PerfilSesion } from '../sesion'
  * La Supervisión de Producción, Maestranza y Acabados salió de esta lista el
  * 2026-12-02 (pedido del puesto de Producción; migración 20261202100000): vuelve
  * a **consultar** la OT —resumen, expediente y planos—, sin tareas con foto ni
- * vistos buenos, que siguen siendo del reporte diario y de su código.
+ * vistos buenos, que siguen siendo del reporte diario y de su código. Desde la
+ * 20261222100000 también la «Cotización aprobada», sin lo comercial (lo tapa la
+ * base), cuando la OT salió de una cotización.
  */
 export const PUESTOS_POR_CODIGO = ['SUPERVISOR_GENERAL', 'ALMACENERO', 'REQUERIMIENTOS'] as const
 
@@ -59,12 +61,19 @@ export function pideMaterialPorOt(perfil: { rol: { codigo: string } }) {
  */
 export function seccionesDeOrden(
   perfil: Pick<PerfilSesion, 'permisos' | 'rol'>,
-  orden?: { avance_del_codigo?: string | null } | null,
+  orden?: { avance_del_codigo?: string | null; cotizacion_pdf_id?: string | null } | null,
 ): string[] {
   const tiene = (...permisos: string[]) =>
     perfil.rol.codigo === 'ADMIN' || permisos.some(p => perfil.permisos.includes(p))
   if (!tiene('ordenes.ver') || trabajaPorCodigo(perfil)) return []
-  if (perfil.rol.codigo === 'SUPERVISOR') return CONSULTA_DEL_SUPERVISOR
+  // La cotización aprobada va unida a su OT y la ve todo el que ve la OT, la
+  // planta también (plan de las OT en el sistema, entrega 2): qué se vendió y
+  // cuándo se aprobó. El precio y la forma de pago los tapa la base
+  // (`cotizacion_aprobada_de_la_ot`). La OT sin cotización no la lleva.
+  const conCotizacion = Boolean(orden?.cotizacion_pdf_id)
+  if (perfil.rol.codigo === 'SUPERVISOR') {
+    return conCotizacion ? [...CONSULTA_DEL_SUPERVISOR.slice(0, 1), 'cotizacion', ...CONSULTA_DEL_SUPERVISOR.slice(1)] : CONSULTA_DEL_SUPERVISOR
+  }
   if (soloVeLaOrdenEnPapel(perfil)) return ['resumen']
   const tecnico = tiene('diseno.planos', 'diseno.revisar', 'diseno.subir_pdf', 'produccion.registrar', 'produccion.cualquier_area', 'supervision.general')
     || ['COMPRADOR', 'CALIDAD'].includes(perfil.rol.codigo)
@@ -77,6 +86,7 @@ export function seccionesDeOrden(
   const porCodigo = perfil.rol.codigo === 'ADMINISTRACION' && Boolean(orden?.avance_del_codigo)
   return [
     'resumen',
+    ...(conCotizacion ? ['cotizacion'] : []),
     // El expediente lo ve quien ve la orden: cada bloque se lee con su propio
     // RLS, y el costo solo se pide con `costos.ver`.
     'expediente',

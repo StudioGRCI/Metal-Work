@@ -247,6 +247,7 @@ let cotTres
   if (!(await v.locator('#cot-carroceria').inputValue())) await v.locator('#cot-carroceria').selectOption({ index: 1 })
   if (!(await v.locator('#cot-moneda').inputValue())) await v.locator('#cot-moneda').selectOption('USD')
   if (!(await v.locator('#cot-igv').inputValue())) await v.locator('#cot-igv').selectOption('no')
+  await v.locator('#cot-forma-pago').fill('Contado contra entrega')
   if (!(await v.locator('#cot-monto').inputValue())) await v.locator('#cot-monto').fill('135000.00')
   const ayuda = limpio(await v.locator('#cot-unidades').locator('xpath=ancestor::div[1]/..').innerText())
   comprobar(ayuda.includes('Leídas del documento'), `el campo dice que la cantidad salió del documento («${ayuda}»)`)

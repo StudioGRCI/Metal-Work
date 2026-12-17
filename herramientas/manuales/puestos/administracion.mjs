@@ -38,6 +38,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
     '**Control de activos**: registras cada vehículo y equipo de la empresa con su placa, modelo y VIN, cargas su SOAT y su seguro con el vencimiento (te avisa a ti y a Gerencia a los 30, 15 y 7 días) y registras su venta o traspaso con los documentos notariales. Tesorería sube el pago; Contabilidad y Gerencia lo consultan. Bajas su reporte en Excel o PDF.',
     '**Gastos del mes**: los registra Tesorería al pagarlos, con su comprobante. Ves cuánto se va gastando en el año, el mes, la semana y el día, y bajas el reporte en Excel o PDF.',
     '**Órdenes de servicio** (en Consultas): cada OS con la cuenta del proveedor, que también sale en su PDF, y su control documental: la conformidad del supervisor, la factura, la guía, el informe y el voucher de la detracción. Sin cuenta, Gerencia no la puede aprobar.',

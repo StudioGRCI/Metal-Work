@@ -29,6 +29,7 @@ const puesto = {
     noTeToca: ['Cobrar y pagar: Tesorería.', 'Emitir la OC o la OS de producción: Logística.', 'Aprobar una compra: Gerencia General.'],
   },
   nuevo: [
+    'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
     '**Control de activos** (en Consultas): los vehículos y equipos de la empresa, sus pagos con su comprobante y, si se venden o traspasan, los documentos notariales. Te llega un aviso con cada venta o traspaso.',
     '**Mis órdenes de compra**: haces la OC de lo de tu oficina sin requerimiento. Gerencia la aprueba, Tesorería la paga y te avisa, y cuando llega la marcas «Recibido».',
     'En **Adquisiciones** ves qué área anexó cada factura: Logística o el área que hizo su propia OC.',

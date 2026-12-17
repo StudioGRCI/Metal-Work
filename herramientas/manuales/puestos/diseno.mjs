@@ -36,6 +36,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    'La OT tiene la pestaña **Cotización aprobada**: qué cotización se aprobó y cuándo, lo que se fabrica, sus accesorios y la entrega comprometida. Sin precio ni forma de pago: eso lo ven Gerencia, Administración, Contabilidad y Tesorería.',
     'Las **etapas** de cada código las reparte RR. HH., una por área y con su plazo; cada supervisor arma su cronograma. En Control de etapas consultas y marcas solo las de Diseño.',
     '**Insumos por autorizar** pasa a Consultas: lo que se pasa del metrado lo autoriza Requerimientos. Si tu metrado estaba incompleto, amplíalo en Gestión de materiales y lo que entra ya no pide visto.',
     'La **lista de materiales** la cargas tú (el jefe de Diseño). El colaborador ya no la tiene en su menú.',

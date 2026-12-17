@@ -2279,6 +2279,7 @@ if (corre('1g')) {
   await d.locator('#cot-monto').fill('1000')
   await d.locator('#cot-moneda').selectOption('USD')
   await d.locator('#cot-igv').selectOption('no')
+  await d.locator('#cot-forma-pago').fill('Contado contra entrega')
   if (!(await d.locator('#cot-razon').count())) await d.getByRole('button', { name: 'Es un cliente nuevo' }).click()
   await d.locator('#cot-tipo-doc').selectOption('RUC')
   await d.locator('#cot-num-doc').fill(ruc)
@@ -2376,6 +2377,7 @@ if (corre('1s-cotizacion')) {
   await d.locator('#cot-monto').fill('1000')
   await d.locator('#cot-moneda').selectOption('USD')
   await d.locator('#cot-igv').selectOption('no')
+  await d.locator('#cot-forma-pago').fill('Contado contra entrega')
   // Un cliente y una carrocería que ya están: crearlos sería otra acción, que en «nueva» recarga.
   if (await d.locator('#cot-cliente').count()) await d.locator('#cot-cliente').selectOption({ index: 1 })
   if (await d.locator('#cot-carroceria').count()) await d.locator('#cot-carroceria').selectOption({ index: 1 })
@@ -2508,6 +2510,7 @@ if (corre('1s-reenvio')) {
     await d.locator('#cot-monto').fill('1000')
     await d.locator('#cot-moneda').selectOption('USD')
     await d.locator('#cot-igv').selectOption('no')
+    await d.locator('#cot-forma-pago').fill('Contado contra entrega')
     if (await d.locator('#cot-cliente').count()) await d.locator('#cot-cliente').selectOption({ index: 1 })
     if (await d.locator('#cot-carroceria').count()) await d.locator('#cot-carroceria').selectOption({ index: 1 })
     return { d, subir }
@@ -2807,6 +2810,7 @@ if (corre('1t-correccion')) {
     await e.locator('#corregir-monto').fill('1200')
     await e.locator('#corregir-moneda').selectOption('USD')
     await e.locator('#corregir-igv').selectOption('no')
+    await e.locator('#corregir-forma-pago').fill('Contado contra entrega')
     corte.marca = motivo
     await guardar.click()
     await hasta(() => corte.retenidas, (n) => n > 0, 30000)
@@ -3534,6 +3538,7 @@ if (corre('1v-subida-se-va')) {
   await d.locator('#cot-monto').fill('1000')
   await d.locator('#cot-moneda').selectOption('USD')
   await d.locator('#cot-igv').selectOption('no')
+  await d.locator('#cot-forma-pago').fill('Contado contra entrega')
   if (await d.locator('#cot-cliente').count()) await d.locator('#cot-cliente').selectOption({ index: 1 })
   if (await d.locator('#cot-carroceria').count()) await d.locator('#cot-carroceria').selectOption({ index: 1 })
   await subir.click()
@@ -3843,6 +3848,7 @@ if (corre('1w-subida-entro')) {
   await d.locator('#cot-monto').fill('1000')
   await d.locator('#cot-moneda').selectOption('USD')
   await d.locator('#cot-igv').selectOption('no')
+  await d.locator('#cot-forma-pago').fill('Contado contra entrega')
   if (await d.locator('#cot-cliente').count()) await d.locator('#cot-cliente').selectOption({ index: 1 })
   if (await d.locator('#cot-carroceria').count()) await d.locator('#cot-carroceria').selectOption({ index: 1 })
   corte.marca = numero

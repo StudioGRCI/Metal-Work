@@ -1,4 +1,4 @@
-// Ventas (VENTAS). Sin cambios de pantalla propios desde el 28/11.
+// Ventas (VENTAS). Desde el 17/12/2026 la cotización lleva su forma de pago.
 const puesto = {
   archivo: 'Manual-de-Ventas',
   cuenta: 'ventas',
@@ -15,7 +15,7 @@ const puesto = {
   columnas: {
     ves: ['**Ventas**: Cotización, Clientes, Unidades, Carrocerías, Garantías y Trámites.', '**Reportar**: Reportar incidente y Reportar avería.'],
     registras: [
-      'La **cotización**: el PDF que le mandaste al cliente, con su número, sus unidades, el monto, la moneda y si incluye IGV.',
+      'La **cotización**: el PDF que le mandaste al cliente, con su número, sus unidades, el monto, la moneda, si incluye IGV y la forma de pago.',
       'Los **clientes** y sus unidades, y los tipos de **carrocería**.',
       'El **reclamo de garantía**, con la unidad, lo que reclama el cliente y sus fotos.',
     ],
@@ -27,6 +27,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    'Al subir o corregir una cotización escribes su **forma de pago**. Gerencia la ve al aprobar, y en la OT la ven Gerencia, Administración, Contabilidad y Tesorería, nunca la planta. Cambiarla es subir una corrección.',
     'En **Trámites** ves también la ficha técnica de la unidad, cuando Diseño ya la adjuntó.',
     'En **Cotización** archivas la que registraste y el cliente no compró, con su motivo: sale de lo pendiente y se conserva tal cual. Desarchivarla le toca a Gerencia o a Administración.',
     'Cada cotización dice cuántas unidades están **en producción** y cuántas se entregaron, y el reporte sale por año, mes, semana o día en Excel y PDF.',
@@ -37,7 +38,7 @@ const puesto = {
       cuando: 'Cada vez que le mandas una cotización al cliente.',
       pasos: [
         'Entra a **Cotización** y toca [[Subir cotización]].',
-        'Pon el PDF de la cotización y su número. Indica las unidades, el monto total de venta, la moneda y si incluye IGV.',
+        'Pon el PDF de la cotización y su número. Indica las unidades, el monto total de venta, la moneda, si incluye IGV y la forma de pago que dice la cotización.',
         'Elige el cliente y escribe qué se fabrica.',
         'Envíala. Le llega a Gerencia General para aprobarla; su recorrido te dice en qué paso va.',
       ],

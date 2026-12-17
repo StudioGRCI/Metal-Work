@@ -48,6 +48,8 @@ const esquemaSubir = z.object({
   monto_venta: z.string().trim().regex(/^\d{1,12}(?:\.\d{1,2})?$/, 'Escribe un monto válido, con hasta dos decimales.'),
   moneda: z.enum(['PEN', 'USD'], { message: 'Elige soles o dólares.' }),
   incluye_igv: z.enum(['si', 'no'], { message: 'Indica si el total incluye IGV.' }),
+  // Cómo paga el cliente (plan de las OT en el sistema, entrega 2): la base pide lo mismo.
+  forma_pago: z.string().trim().min(3, 'Escribe la forma de pago que dice la cotización.').max(300, 'La forma de pago no pasa de 300 letras.'),
   nombre_archivo: z.string().trim().min(1).max(200),
   ruta_storage: z.string().min(1),
   mime_type: mimeCotizacion.default('application/pdf'),
@@ -82,6 +84,7 @@ export async function registrarCotizacionPdf(_previo: unknown, datos: FormData):
       tipo_carroceria_id: v.tipo_carroceria_id,
       monto_venta: Number(v.monto_venta),
       moneda: v.moneda,
+      forma_pago: v.forma_pago,
       nombre_archivo: v.nombre_archivo,
       ruta_storage: v.ruta_storage,
       mime_type: v.mime_type,
@@ -173,6 +176,8 @@ const esquemaCorregir = z.object({
   monto_venta: z.string().trim().regex(/^\d{1,12}(?:\.\d{1,2})?$/, 'Escribe un monto válido, con hasta dos decimales.'),
   moneda: z.enum(['PEN', 'USD'], { message: 'Elige soles o dólares.' }),
   incluye_igv: z.enum(['si', 'no'], { message: 'Indica si el total incluye IGV.' }),
+  // Cómo paga el cliente (plan de las OT en el sistema, entrega 2): la base pide lo mismo.
+  forma_pago: z.string().trim().min(3, 'Escribe la forma de pago que dice la cotización.').max(300, 'La forma de pago no pasa de 300 letras.'),
   // Un archivo vacío no es una cotización: le llegaba a Gerencia sin nada que abrir.
   tamano_bytes: z.coerce.number({ error: 'Falta el tamaño del archivo: vuelve a elegirlo.' }).int().min(1, 'El archivo está vacío: elige otro.'),
 })
@@ -207,6 +212,7 @@ export async function corregirCotizacionPdf(_previo: unknown, datos: FormData): 
       tamano_bytes: v.tamano_bytes,
       monto_venta: Number(v.monto_venta),
       moneda: v.moneda,
+      forma_pago: v.forma_pago,
     })
     .eq('id', v.id)
     .eq('version', v.version)

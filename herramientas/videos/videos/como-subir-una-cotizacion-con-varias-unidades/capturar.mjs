@@ -97,6 +97,7 @@ await campo('unidades').blur()
 // 4. El total, la moneda y el IGV; el cliente y qué se fabrica.
 if (!(await campo('moneda').inputValue())) await campo('moneda').selectOption(MONEDA)
 if (!(await campo('igv').inputValue())) await campo('igv').selectOption('no')
+if (!(await campo('forma-pago').inputValue())) await campo('forma-pago').fill('50 % de adelanto y 50 % contra entrega')
 if (!(await campo('monto').inputValue())) await campo('monto').fill(TOTAL.toFixed(2))
 if (!(await campo('cliente').inputValue())) await campo('cliente').selectOption({ label: CLIENTE })
 if (!(await campo('carroceria').inputValue())) await campo('carroceria').selectOption({ label: 'Cama baja' })

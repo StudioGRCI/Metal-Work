@@ -420,7 +420,7 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
               {/* El monto de la venta, a quien ve lo comercial de la OT (pedido 5 de
                   Administración): la planta no llega aquí, `cotizacionPdf` le llega vacío. */}
               {cotizacionPdf.venta&&<p className="tabular text-sm font-semibold text-texto" data-monto-de-la-ot>{moneda(cotizacionPdf.venta.monto,cotizacionPdf.venta.moneda)}{cotizacionPdf.venta.unidades>1&&<span className="font-normal text-texto-suave"> · por {cotizacionPdf.venta.unidades} unidades</span>}</p>}
-              {cotizacionPdf.url?<a href={cotizacionPdf.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-acento hover:underline"><FileText aria-hidden className="size-4"/>{cotizacionPdf.revisionPendiente?'PDF aprobado anterior':'Abrir cotización'}</a>:<p className="text-xs text-aviso">PDF no disponible</p>}
+              {cotizacionPdf.url?<a href={cotizacionPdf.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-acento hover:underline"><FileText aria-hidden className="size-4"/>{cotizacionPdf.revisionPendiente?'Abrir la versión aprobada':'Abrir cotización'}</a>:<p className="text-xs text-aviso">PDF no disponible</p>}
             </div>}
           </div>
         </TarjetaCuerpo>

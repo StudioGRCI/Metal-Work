@@ -22,6 +22,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
     'La OT dice cuándo termina su código y si pasa la entrega al cliente.',
     'En Trámites ves también la ficha técnica de la unidad, cuando Diseño ya la adjuntó.',
   ],

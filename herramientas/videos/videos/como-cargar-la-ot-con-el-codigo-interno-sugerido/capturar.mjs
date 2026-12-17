@@ -50,6 +50,7 @@ if (enLaBaseDelBanco(`select count(*) from public.cotizaciones_pdf where numero 
   await ventana.locator('[role="status"]').filter({ hasText: /Leído del archivo|No se/ }).waitFor({ timeout: 30000 }).catch(() => {})
   if (!(await campo('moneda').inputValue())) await campo('moneda').selectOption('PEN')
   if (!(await campo('igv').inputValue())) await campo('igv').selectOption('si')
+  if (!(await campo('forma-pago').inputValue())) await campo('forma-pago').fill('50 % de adelanto y 50 % contra entrega')
   if (!(await campo('monto').inputValue())) await campo('monto').fill(TOTAL.toFixed(2))
   await campo('cliente').selectOption({ label: CLIENTE })
   await campo('carroceria').selectOption({ label: CARROCERIA })

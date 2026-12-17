@@ -33,6 +33,8 @@ const puesto = {
     ],
   },
   nuevo: [
+    'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
+    'Al aprobar una cotización ves su **forma de pago** en su tarjeta: la escribe Ventas al subirla, y cambiarla es una corrección que vuelve a ti.',
     '**Costo de la mano de obra subcontratada**: cada subcontrato de mano de obra que RR. HH. registra espera tu aprobación antes de que Tesorería pague sus recibos. Lo apruebas o lo observas con su motivo desde «Por decidir»; si sus recibos pasan lo que aprobaste, vuelve a pedírtela.',
     '**Control de activos** (en Administración): los vehículos y equipos de la empresa con su SOAT y su seguro. Te avisa a los 30, 15 y 7 días de cada vencimiento y cuando vence, y con cada venta o traspaso; ves si Tesorería ya pagó, con su comprobante, y bajas el reporte en Excel o PDF.',
     'El grupo **Finanzas** de tu menú se partió en **Contabilidad** y **Tesorería**, cada uno con sus pantallas. Ningún permiso cambió.',

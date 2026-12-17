@@ -21,7 +21,7 @@ const comoSeVe = (mime: string | null | undefined, nombre: string): DocumentoDel
 export function documentosParaElVisor(
   orden: { id: string; numero: string },
   adjuntos: Adjunto[],
-  cotizacion: { numero: string | null; nombre_archivo: string | null; mime_type: string | null; url: string | null; revisionPendiente: boolean } | null,
+  cotizacion: { numero: string | null; nombre_archivo: string | null; mime_type: string | null; url: string | null; revisionPendiente: boolean; correccion?: 'POR_REVISAR' | 'RECHAZADA' | null } | null,
   comercial: boolean,
 ): DocumentoDelVisor[] {
   const subido = (a: Adjunto) => `Subido el ${fecha(a.creado_en)}`
@@ -54,7 +54,11 @@ export function documentosParaElVisor(
             id: 'cotizacion',
             grupo: 'Cotización',
             titulo: `Cotización ${cotizacion.numero ?? ''}`.trim(),
-            detalle: cotizacion.revisionPendiente ? 'Versión aprobada anterior: hay una corrección por revisar' : 'Aprobada por Gerencia',
+            detalle: !cotizacion.revisionPendiente
+              ? 'Aprobada por Gerencia'
+              : cotizacion.correccion === 'RECHAZADA'
+                ? 'Versión aprobada: Gerencia rechazó la corrección'
+                : 'Versión aprobada: hay una corrección por revisar',
             url: cotizacion.url,
             como: comoSeVe(cotizacion.mime_type, cotizacion.nombre_archivo ?? ''),
             icono: 'cotizacion' as const,
