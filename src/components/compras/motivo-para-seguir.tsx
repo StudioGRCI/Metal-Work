@@ -23,6 +23,7 @@ export function MotivoParaSeguir({
   ejemplo = 'Ej.: el proveedor dejó la compra en el almacén',
   yaDicho,
   idCampo,
+  etiqueta,
 }: {
   /** Lo que falta, dicho como hecho: «Logística todavía no marcó la entrega a Almacén.» Sin `yaDicho`. */
   falta?: string
@@ -42,13 +43,15 @@ export function MotivoParaSeguir({
   yaDicho?: string
   /** El id del campo, si quien lo usa necesita llevarle el cursor. */
   idCampo?: string
+  /** La pregunta del campo, si el paso no es «seguir» (Gerencia aprueba: «Por qué la apruebas sin la cuenta»). */
+  etiqueta?: string
 }) {
   const idPropio = useId()
   const id = idCampo ?? idPropio
   const idFalta = `${id}-falta`
   const campo = (
     <Campo
-      etiqueta={`Por qué sigues sin esperar a ${espera}`}
+      etiqueta={etiqueta ?? `Por qué sigues sin esperar a ${espera}`}
       htmlFor={id}
       requerido
       error={error}

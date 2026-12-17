@@ -883,6 +883,9 @@ export type CompraConFacturaACuenta = CompraConFacturaFila & {
 export async function comprasConFacturaPorPagarACuenta(verCuentas: boolean): Promise<CompraConFacturaACuenta[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('compras_con_factura_sin_registrar')
+  // Sin la función todavía en la base (la pantalla salió antes que la migración
+  // de la entrega 3) no hay nada que pagar a cuenta; cualquier otro error sí se muestra.
+  if (error?.code === 'PGRST202' || error?.code === '42883') return []
   if (error) throw new Error(`No se pudieron leer las OC con factura por registrar: ${error.message}`)
   const filas = data ?? []
   const ids = filas.flatMap((f) => (f.id ? [f.id] : []))

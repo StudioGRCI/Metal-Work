@@ -236,7 +236,10 @@ async function recibir(ancho, oc) {
     const verde = limpio(await alm.locator(`[data-recibido-sin-entrega="${oc.numero}"]`).first().innerText().catch(() => ''))
     comprobar(/recibido 1 material/.test(verde), `y dice lo que entró: «${verde}»`)
     const celda = limpio(await alm.locator(`tr[data-compra="${oc.numero}"]`).first().innerText())
-    comprobar(!/Nada todavía/.test(celda) && /El material ya entró/.test(celda), '«Almacén recibió» no dice «Nada todavía» con el material ya dentro')
+    comprobar(
+      !/Nada todavía/.test(celda) && new RegExp(`Guía GR-PRUEBA-${ancho}`, 'i').test(celda) && /Falta la factura/.test(celda) && !/Falta anotar la factura y la guía/.test(celda),
+      `«Almacén recibió» anota la guía con que llegó y pide solo la factura: «${celda.slice(0, 200)}»`,
+    )
     await capturar(alm, `compras-sin-esperar-${ancho}-02b-almacen-en-partes.png`, resto)
     await resto.click()
     const otra = alm.locator(`form#recibir-${oc.id}`)
@@ -301,6 +304,7 @@ async function pagarACuenta(ancho, oc) {
   comprobar(/Contabilidad todavía no registra la factura/.test(texto) && /queda a cuenta/.test(texto), 'la ventana dice que el pago queda a cuenta y de quién se espera la factura')
   comprobar(!/¿Cancela la OC\?/.test(texto), 'no pregunta si cancela ni pide la boleta')
   const monto = Math.min(100, Number(oc.total)).toFixed(2)
+  comprobar((await dialogo.locator('input[name="monto"]').inputValue()) === '', 'a cuenta no propone el total: el importe empieza vacío')
   await dialogo.locator('input[name="monto"]').fill(monto)
   await dialogo.locator('input[name="operacion"]').fill(`OP-${ancho}`)
   const caja = dialogo.locator('select[name="caja_id"]')

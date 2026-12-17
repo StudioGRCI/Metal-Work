@@ -148,10 +148,28 @@ export async function recibirSinEntrega(_previo: unknown, formulario: FormData):
   // no se vuelve a pedir, y si entró todo se dice así, no «ya no espera».
   const { data: yaEntraron, error: lecturaPrevia } = await supabase
     .from('movimientos_materiales')
-    .select('id')
+    .select('id, cantidad, documento_referencia, orden_compra_detalle_id')
     .in('id', pedidas.map((p) => p.clave))
   if (lecturaPrevia) return { ok: false, error: mensajeDeError(lecturaPrevia) }
-  const entradas = new Set((yaEntraron ?? []).map((m) => m.id))
+  const entradas = new Map((yaEntraron ?? []).map((m) => [m.id, m]))
+  // Con la misma clave y otra cantidad o guía ya no es el mismo envío: lo
+  // primero quedó y lo cambiado no se guarda. Se dice cómo quedó, no «listo».
+  const cambiada = pedidas.find((p) => {
+    const m = entradas.get(p.clave)
+    return (
+      m !== undefined &&
+      (m.orden_compra_detalle_id !== p.linea ||
+        Number(m.cantidad) !== p.cantidad ||
+        (m.documento_referencia ?? '').trim() !== v.data.documento.trim())
+    )
+  })
+  if (cambiada) {
+    const m = entradas.get(cambiada.clave)!
+    return {
+      ok: false,
+      error: `Esta recepción ya quedó registrada la primera vez que la enviaste, con ${conDecimales(Number(m.cantidad))} y la guía ${m.documento_referencia ?? 'sin número'}: lo que cambiaste al reenviarla no se guardó. Recarga la pantalla para ver cómo quedó.`,
+    }
+  }
   const porRecibir = pedidas.filter((p) => !entradas.has(p.clave))
   if (porRecibir.length === 0) {
     revalidar()
@@ -213,14 +231,48 @@ export async function recibirSinEntrega(_previo: unknown, formulario: FormData):
     }
     recibidas++
   }
+  const sinGuia = await anotarLaGuiaSiFalta(supabase, v.data.orden_compra_id, v.data.documento.trim())
   revalidar()
   const cuantos = recibidas === 1 ? '1 material' : `${recibidas} materiales`
   return {
     ok: true,
-    mensaje: yaRecibida
-      ? `${v.data.nombre || 'Compra'}: recibido ${cuantos} más.`
-      : `${v.data.nombre || 'Compra'}: recibido ${cuantos}. Logística recibe el aviso para revisarla.`,
+    mensaje:
+      (yaRecibida
+        ? `${v.data.nombre || 'Compra'}: recibido ${cuantos} más.`
+        : `${v.data.nombre || 'Compra'}: recibido ${cuantos}. Logística recibe el aviso para revisarla.`) + sinGuia,
   }
+}
+
+/**
+ * La guía con que llegó la compra queda anotada en «Almacén recibió» si todavía
+ * no hay nada anotado de esa OC: sin eso la fila pedía otra vez la guía que se
+ * acababa de escribir. Si ya hay algo anotado no se toca (la base no pisa lo de
+ * otra pantalla). Devuelve lo que hay que decir si no quedó anotada.
+ */
+async function anotarLaGuiaSiFalta(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ordenCompra: string,
+  guia: string,
+): Promise<string> {
+  const NO_QUEDO = ' La guía no quedó anotada en «Almacén recibió»: anótala ahí con su serie y número.'
+  // La base pide la guía de 3 a 40 caracteres; fuera de eso se anota a mano.
+  if (guia.length < 3 || guia.length > 40) return NO_QUEDO
+  const { data: anotado, error } = await supabase
+    .from('recepcion_documentos_compra')
+    .select('id')
+    .eq('orden_compra_id', ordenCompra)
+    .maybeSingle()
+  if (error) return NO_QUEDO
+  if (anotado) return ''
+  const { error: alAnotar } = await supabase.rpc('anotar_documentos_recibidos', {
+    p_orden_compra: ordenCompra,
+    p_orden_servicio: null,
+    p_factura: null,
+    p_guia: guia,
+    p_observacion: null,
+    p_mostrado: null,
+  })
+  return alAnotar ? NO_QUEDO : ''
 }
 
 function revalidar() {

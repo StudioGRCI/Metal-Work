@@ -189,6 +189,12 @@ export default async function PaginaPorPagar() {
   // repite aquí: cada compra en un solo lugar, con una sola respuesta de qué se hace con ella.
   const enACuenta = new Set(comprasACuenta.map((c) => c.id))
   const pendientesCredito = (pendientes.data ?? []).filter((c) => !c.orden_compra_id || !enACuenta.has(c.orden_compra_id))
+  // La que es a crédito conserva aquí su vencimiento y lo que falta: sin eso se perdían al
+  // pasar de «Compras a crédito sin comprobante». La que vence primero va primero.
+  const creditoDe = new Map((pendientes.data ?? []).flatMap((c) => (c.orden_compra_id ? [[c.orden_compra_id, c] as const] : [])))
+  const comprasACuentaEnOrden = [...comprasACuenta].sort((a, b) =>
+    (creditoDe.get(a.id ?? '')?.fecha_vencimiento ?? '9999-12-31').localeCompare(creditoDe.get(b.id ?? '')?.fecha_vencimiento ?? '9999-12-31'),
+  )
   const planillasPorOt = planillas.data ?? []
   // La que espera no le pide nada a Tesorería: va en el tono de aviso y lleva a la primera.
   const primeraEnEspera = porPagar.find((c) => c.enEspera)
@@ -389,16 +395,39 @@ export default async function PaginaPorPagar() {
           titulo={`OC con factura que Contabilidad no registra (${comprasACuenta.length})`}
           abierta={conPagoACuenta.length > 0}
           className="mt-5 scroll-mt-20"
+          descripcion={
+            pagaACuenta
+              ? 'Si hay que pagarle antes de que la registre, págala a cuenta con el voucher: al registrarla, el pago ya figura descontado.'
+              : 'Lo pagado a cuenta antes de registrarse la factura: al registrarla, figura descontado.'
+          }
         >
           <div className="space-y-3">
-            <p className="text-sm text-texto-suave">
-              {pagaACuenta
-                ? 'Si hay que pagarle al proveedor antes de que Contabilidad registre la factura, págala a cuenta con el voucher: cuando la registre, el pago ya figura descontado.'
-                : 'Lo pagado a cuenta antes de que Contabilidad registre la factura. Al registrarla, el pago figura descontado.'}
-            </p>
-            {comprasACuenta.map((c) => (
-              <CompraACuentaFila key={c.id} compra={c} paga={pagaACuenta} anula={paga} verOc={verOc} verCuentas={verCuentas} hoy={hoy} cuentasCaja={cuentasCaja} cajas={cajasACuenta} />
-            ))}
+            {comprasACuentaEnOrden.map((c) => {
+              const credito = c.id ? creditoDe.get(c.id) : undefined
+              return (
+                <CompraACuentaFila
+                  key={c.id}
+                  compra={c}
+                  paga={pagaACuenta}
+                  anula={paga}
+                  verOc={verOc}
+                  verCuentas={verCuentas}
+                  hoy={hoy}
+                  cuentasCaja={cuentasCaja}
+                  cajas={cajasACuenta}
+                  vence={credito?.fecha_vencimiento ?? null}
+                  loQueFalta={
+                    credito ? (
+                      <LoQueFaltaDeLaFila
+                        className="mt-1"
+                        mias={mias}
+                        falta={faltaDeLaCompraACredito({ nombre: nombreDeOc(c), aprobacion: null, aprueba: quienAprueba, ...(c.id ? esperas.get(c.id) : undefined) })}
+                      />
+                    ) : null
+                  }
+                />
+              )
+            })}
           </div>
         </SeccionDesplegable>
       )}
@@ -1443,6 +1472,18 @@ function Factura({
                   {deLaBoleta && !p.anulado_en && p.referencia?.startsWith('Pago a cuenta de la ') && (
                     <span>Pagado a cuenta antes de registrar la factura</span>
                   )}
+                  {/* Mal registrado o devuelto por el proveedor: se anula aquí, y la factura vuelve a deberlo. */}
+                  {paga && deLaBoleta && !p.anulado_en && p.referencia?.startsWith('Pago a cuenta de la ') && p.pago_orden_compra_id && p.ordenCompraDeLaBoleta && (
+                    <AnularPagoCompra
+                      pagoId={p.pago_orden_compra_id}
+                      compraId={p.ordenCompraDeLaBoleta}
+                      etiqueta={`el pago a cuenta del ${fecha(p.fecha)} por ${moneda(p.monto, m)}`}
+                      queQueda="La factura vuelve a deber lo que tomaba de ese pago; su egreso de la caja también se anula."
+                      puedeDevolver={false}
+                      alCambio={null}
+                      tomadoAMano={null}
+                    />
+                  )}
                   {deLaBoleta && !p.anulado_en && p.ordenCompraDeLaBoleta && !p.referencia?.startsWith('Pago a cuenta de la ') && (
                     <a href={`#compra-${p.ordenCompraDeLaBoleta}`} className="inline-flex min-h-11 items-center text-acento hover:underline sm:min-h-0">
                       {p.referencia?.startsWith('Descontado de lo pagado de más')
@@ -1965,6 +2006,8 @@ function CompraACuentaFila({
   hoy,
   cuentasCaja,
   cajas,
+  vence,
+  loQueFalta,
 }: {
   compra: CompraConFacturaACuenta
   /** Quien lleva la caja y la regla avisa: paga a cuenta. */
@@ -1976,6 +2019,10 @@ function CompraACuentaFila({
   hoy: string
   cuentasCaja: CuentaParaPagar[]
   cajas: Map<string, CajaDelPago> | undefined
+  /** La de crédito: cuándo vence, como en «Compras a crédito sin comprobante». */
+  vence: string | null
+  /** Lo que falta y de quién, en la de crédito. */
+  loQueFalta: ReactNode
 }) {
   if (!c.id) return null
   const m = codigoMoneda(c.moneda)
@@ -1985,7 +2032,7 @@ function CompraACuentaFila({
   const saldo = redondear(Math.max(total - pagado, 0))
   const condicion = c.condicion_pago === 'CREDITO' ? `crédito a ${c.dias_credito ?? 0} días` : 'contado'
   const documentos: DocumentoParaPagar[] = verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(c.id), descarga: true }] : []
-  const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio && !c.factura_anexada
+  const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio
   return (
     <article id={`a-cuenta-${c.id}`} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento" data-compra-a-cuenta={nombre}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -2005,10 +2052,17 @@ function CompraACuentaFila({
             Factura · {condicion}
             {c.codigo_interno && ` · ${c.codigo_interno}`}
             {c.aprobado_en && ` · aprobada el ${fecha(c.aprobado_en)}`}
+            {vence && saldo > 0 && (
+              <>
+                {' · '}
+                <Vencimiento dia={vence} saldo={saldo} />
+              </>
+            )}
           </p>
+          {loQueFalta}
           {c.factura_anexada && (
-            <p className="text-xs text-aviso">
-              Logística anexó la factura {c.factura_anexada}: Contabilidad la registra y lo que falte se paga por ella en «Facturas por pagar».
+            <p className="text-xs text-texto-suave">
+              Logística anexó la factura {c.factura_anexada}: cuando Contabilidad la registre, toma lo pagado a cuenta, y lo que falte se paga por ella en «Facturas por pagar».
             </p>
           )}
           {c.sin_precio && <p className="text-xs text-aviso">Logística tiene que completar los precios antes del pago.</p>}

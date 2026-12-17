@@ -23098,6 +23098,12 @@ export type Database = {
           estado: string | null
         }[]
       }
+      pago_a_cuenta_con_su_factura: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: null
+      }
       pago_directo_de_la_compra: {
         Args: {
           p_compra: string | null

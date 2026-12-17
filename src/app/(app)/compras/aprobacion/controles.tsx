@@ -125,6 +125,7 @@ export function DecisionCompra({
           <fieldset disabled={sinLaCuenta.enviando} className="min-w-0 basis-full">
             <MotivoParaSeguir
               espera="Logística"
+              etiqueta="Por qué la apruebas sin la cuenta"
               yaDicho={sinCuenta}
               idCampo={`motivo-sin-cuenta-${id}`}
               error={delMotivo ? (sinLaCuenta.error ?? undefined) : undefined}

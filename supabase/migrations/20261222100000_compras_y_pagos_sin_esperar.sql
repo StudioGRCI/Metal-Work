@@ -23,7 +23,9 @@
 --     Contabilidad registra la factura, la factura lo toma sola: en «Facturas
 --     por pagar» ya figura descontado (`conciliar_pago_directo`, el mismo
 --     reparto que con la boleta). Sigue habiendo un solo pago. El pendiente le
---     queda a Contabilidad y se cierra al registrar la factura.
+--     queda a Contabilidad y se cierra al registrar la factura. La factura que
+--     cubre solo una parte de la OC toma lo que alcanza; el resto sigue a
+--     cuenta, y el pendiente, abierto, hasta la factura que la complete.
 --
 --   · GERENCIA ESPERA A LOGÍSTICA (regla 28). Gerencia no podía aprobar una OS
 --     cuyo proveedor no tenía cuenta bancaria en el padrón. Desde ahora la
@@ -54,12 +56,13 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "fn_recepcion_compra_entregada()": ["fe74c29bac40f0a61e33b8078f55e5f6", "4f3f556c6731fe54d2e1234e28b45f75"],
-    "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "2b76b706d2f2df8b3b9ea9b08dba2b04"],
+    "fn_recepcion_compra_entregada()": ["fe74c29bac40f0a61e33b8078f55e5f6", "2160445c9a62fc8b31be7130fded664e"],
+    "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "3d45ae08ae86ef702cbc8ee7f28ab2ba"],
     "compras_del_cierre(uuid[])": ["49719c6a665b653d2c1e0d3177e2f921", "6c6a870bef87bf6574502bebe9319fce"],
-    "conciliar_pago_directo(uuid[])": ["e472b8b5566e66f003e6edcd0025bc28", "7f5b3f77f7ee459840224f38546cc534"],
+    "conciliar_pago_directo(uuid[])": ["e472b8b5566e66f003e6edcd0025bc28", "effa3347b01dcf35b18b15548f5c96ee"],
     "fn_os_aprobada_con_cuenta()": ["dfd840ccff49beba07fc2395505a7ee4", "4b2f49314d8a0efe8202dde211fc7e89"],
-    "fn_compra_recojo()": ["d4c24fe75bb3f36bcaa4d073c92b6d04", "8e356aa7725140d32ca0f2b0643d33ba"]
+    "fn_compra_recojo()": ["d4c24fe75bb3f36bcaa4d073c92b6d04", "8e356aa7725140d32ca0f2b0643d33ba"],
+    "motivo_para_no_anular_compra(uuid)": ["8631a67638ff821205e84115b432aa05", "a1bf0708dc223e4c983a6ae82a2dd366"]
   }';
   firma text;
   huella text;
@@ -326,6 +329,8 @@ grant execute on function public.dar_por_revisada_la_recepcion(uuid) to authenti
 -- La OC que Almacén ya recibió en parte por aquí (su entrega se dio por hecha
 -- con la primera recepción) sigue con lo que le falta, y eso ya no pide motivo:
 -- `ya_recibida`. Sin eso, lo que no llegó la primera vez no tenía por dónde entrar.
+-- Lo devuelto al proveedor que espera reposición no se recibe por aquí: lo
+-- repone su propio camino, que sigue frenando.
 -- La forma de la tabla cambió en esta misma entrega: se suelta antes de crearla.
 drop function if exists public.lineas_por_recibir_sin_entrega();
 create or replace function public.lineas_por_recibir_sin_entrega()
@@ -345,7 +350,7 @@ begin
          coalesce(m.descripcion, l.descripcion, 'Material sin nombre')::text,
          u.codigo::text,
          x.cantidad::numeric,
-         greatest(x.cantidad::numeric - k.sin_reponer - k.neto, 0),
+         greatest(x.cantidad::numeric - k.sin_reponer - k.por_reponer - k.neto, 0),
          c.entregado_almacen_en is not null
     from public.ordenes_compra_materiales c
     join public.orden_compra_material_detalles x on x.orden_compra_id = c.id
@@ -365,7 +370,7 @@ begin
                              and e.documento_tipo = 'ORDEN_COMPRA' and e.documento_id = c.id
                              and e.estado in ('ABIERTO', 'CERRADO'))))
      and public.puede_ver_compra_por_su_area(c.id)
-     and x.cantidad::numeric - k.sin_reponer - k.neto > 0
+     and x.cantidad::numeric - k.sin_reponer - k.por_reponer - k.neto > 0
      and not exists (select 1 from public.ingresos_pendientes_almacen i
                       where i.orden_compra_detalle_id = x.id and i.estado = 'PENDIENTE')
    order by c.id, 3;
@@ -453,7 +458,12 @@ begin
     raise exception 'La % va con factura: se paga en Cuentas por pagar cuando Contabilidad la registra.', v_nombre using errcode = 'check_violation';
   end if;
   -- Ni si el proveedor entregó su comprobante y todavía no se registra: se paga por él.
-  select e.numero, e.origen, e.alcanza into v_fact, v_origen, v_alcanza from public.comprobante_en_camino(p_orden_compra) e;
+  -- La OC con factura sí se paga a cuenta con la factura anexada o en borrador:
+  -- es justo lo que Contabilidad todavía no registra, y al registrarla toma lo
+  -- pagado (regla 24).
+  if not v_oc.con_factura then
+    select e.numero, e.origen, e.alcanza into v_fact, v_origen, v_alcanza from public.comprobante_en_camino(p_orden_compra) e;
+  end if;
   if v_origen = 'BORRADOR' then
     raise exception 'Contabilidad tiene en borrador el comprobante % de la %: se paga por él en Cuentas por pagar cuando lo registre.', v_fact, v_nombre
       using errcode = 'check_violation';
@@ -722,9 +732,85 @@ begin
     values (v_d_fact[k], v_pago.fecha_pago, v_d_monto[k], v_ref, v_pago.registrado_por, v_pago.id);
   end loop;
   perform set_config('metalwork.aplica_pago_directo', '', true);
+  -- Regla 24: lo pagado a cuenta de una OC con factura lo toman sus facturas.
+  -- Se mira aquí, al final de cada reparto, y no solo al registrar la factura:
+  -- la corrección de la factura concilia una sola vez, al final, y por ahí
+  -- volvía a abrirse el doble pago (otra moneda, o menos de lo pagado).
+  if current_setting('metalwork.corrigiendo', true) is distinct from 'factura' then
+    perform public.pago_a_cuenta_con_su_factura(c.id)
+       from public.ordenes_compra_materiales c
+      where c.id = any(v_cierre) and c.con_factura and exists (select 1 from public.facturas_de_la_compra(c.id));
+  end if;
   perform public.avisar_pago_directo(v_cierre);
 end;
 $function$;
+
+
+-- 3.2b Lo pagado a cuenta frente a las facturas de la OC. La factura tiene que
+-- tomarlo: si no, esa plata no se vería en ninguna pantalla y la factura se
+-- pagaría entera otra vez. No se acepta la factura de la OC en otra moneda
+-- (no puede tomarlo), ni la que cubre la OC entera por menos de lo pagado. La
+-- que cubre solo una parte (`parcial`) toma lo que alcanza y el resto queda a
+-- cuenta, para la factura que complete la OC: el pendiente de Contabilidad
+-- sigue abierto hasta entonces. Cuando no queda nada a cuenta, o la OC ya
+-- tiene sus facturas enteras, se cierra. La llaman la conciliación y el
+-- registro de la factura; con una OC sin factura registrada no hace nada.
+create or replace function public.pago_a_cuenta_con_su_factura(p_compra uuid)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_c      public.ordenes_compra_materiales%rowtype;
+  v_pagado numeric;
+  v_tomado numeric;
+  v_entera boolean;
+  v_otra   text;
+  v_mon    text;
+begin
+  select * into v_c from public.ordenes_compra_materiales where id = p_compra;
+  if not found or not v_c.con_factura or not exists (select 1 from public.facturas_de_la_compra(p_compra)) then
+    return;
+  end if;
+  select coalesce(sum(p.monto), 0) into v_pagado
+    from public.pagos_orden_compra p where p.orden_compra_id = p_compra and p.anulado_en is null;
+  select coalesce(sum(x.monto), 0) into v_tomado
+    from public.pagos_adquisicion x
+    join public.pagos_orden_compra p on p.id = x.pago_orden_compra_id and p.anulado_en is null
+    join public.adquisiciones a on a.id = x.adquisicion_id and a.estado = 'REGISTRADA'
+   where p.orden_compra_id = p_compra and x.anulado_en is null;
+  v_entera := exists (select 1 from public.facturas_de_la_compra(p_compra) f where not f.parcial)
+              or coalesce((select f.facturado >= f.total - 0.005 from public.compras_facturadas(array[p_compra], null) f
+                            where f.orden_compra_id = p_compra), false);
+  if v_pagado > v_tomado + 0.005 then
+    v_mon := case when v_c.moneda = 'USD' then 'US$ ' else 'S/ ' end;
+    select a.numero_documento || ' va en ' || case when a.moneda = 'USD' then 'dólares' else 'soles' end into v_otra
+      from public.facturas_de_la_compra(p_compra) f
+      join public.adquisiciones a on a.id = f.adquisicion_id
+     where a.moneda <> v_c.moneda
+     order by a.fecha_emision, a.creado_en
+     limit 1;
+    if v_otra is not null then
+      raise exception 'Tesorería pagó a cuenta de la % %, y la factura %: la factura de una OC pagada a cuenta va en la moneda de la OC, para tomar lo pagado. Corrígela, o pide a Tesorería que anule el pago a cuenta antes.',
+        public.nombre_de_oc(v_c.numero, v_c.referencia), v_mon || to_char(v_pagado, 'FM999G999G990D00'), v_otra
+        using errcode = 'check_violation';
+    end if;
+    if v_entera then
+      raise exception 'Tesorería pagó a cuenta de la % %, y sus facturas toman solo %: la factura que cubre la OC entera no va por menos de lo pagado. Si cubre solo una parte de la OC, márcala como parcial; si no, corrígela o pide a Tesorería que anule el pago a cuenta antes.',
+        public.nombre_de_oc(v_c.numero, v_c.referencia), v_mon || to_char(v_pagado, 'FM999G999G990D00'),
+        v_mon || to_char(v_tomado, 'FM999G999G990D00')
+        using errcode = 'check_violation';
+    end if;
+    -- Factura parcial: lo que sobra sigue a cuenta y Contabilidad sigue debiendo la del resto.
+    return;
+  end if;
+  perform public.entre_areas_cerrar('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', p_compra);
+end;
+$$;
+comment on function public.pago_a_cuenta_con_su_factura(uuid) is
+  'Regla 24: comprueba que las facturas registradas de la OC tomen lo que Tesorería pagó a cuenta (en su moneda; la que la cubre entera, no por menos) y cierra el pendiente de Contabilidad cuando ya no queda nada a cuenta o la OC tiene sus facturas enteras. Interna.';
+revoke all on function public.pago_a_cuenta_con_su_factura(uuid) from public, anon, authenticated;
 
 
 -- 3.3 Lo que Contabilidad debe: registrar la factura. El pendiente se cierra por
@@ -743,8 +829,6 @@ declare
   v_adq     public.adquisiciones%rowtype;
   v_oc      uuid;
   v_c       public.ordenes_compra_materiales%rowtype;
-  v_pagado  numeric;
-  v_tomado  numeric;
 begin
   if tg_table_name = 'adquisiciones' then
     if new.estado is distinct from 'REGISTRADA' then return null; end if;
@@ -763,30 +847,12 @@ begin
                 join public.ordenes_compra_materiales c on c.id = o.id and c.con_factura
                order by c.id loop
     select * into v_c from public.ordenes_compra_materiales where id = v_oc for update;
-    if exists (select 1 from public.facturas_de_la_compra(v_oc)) then
-      -- Lo pagado a cuenta lo toma la factura (`conciliar_pago_directo`, que corre
-      -- antes, por el nombre de su disparador). Si no lo toma entero —la factura
-      -- en otra moneda o por menos—, esa plata no se vería en ninguna pantalla y
-      -- la factura se pagaría entera otra vez: no se registra así. Mientras se
-      -- corrige una factura, la conciliación corre una vez al final y se mira ahí.
-      if current_setting('metalwork.corrigiendo', true) is distinct from 'factura' then
-        select coalesce(sum(p.monto), 0) into v_pagado
-          from public.pagos_orden_compra p where p.orden_compra_id = v_oc and p.anulado_en is null;
-        select coalesce(sum(x.monto), 0) into v_tomado
-          from public.pagos_adquisicion x
-          join public.pagos_orden_compra p on p.id = x.pago_orden_compra_id and p.anulado_en is null
-          join public.adquisiciones a on a.id = x.adquisicion_id and a.estado = 'REGISTRADA'
-         where p.orden_compra_id = v_oc and x.anulado_en is null;
-        if v_pagado > v_tomado + 0.005 then
-          raise exception 'Tesorería pagó a cuenta de la % % %, y la factura no lo toma entero (toma % %): la factura va en la moneda de la OC y no por menos de lo pagado. Corrígela, o pide a Tesorería que anule el pago a cuenta antes de registrarla.',
-            public.nombre_de_oc(v_c.numero, v_c.referencia), case when v_c.moneda = 'USD' then 'US$' else 'S/' end,
-            to_char(v_pagado, 'FM999G999G990D00'), case when v_c.moneda = 'USD' then 'US$' else 'S/' end,
-            to_char(v_tomado, 'FM999G999G990D00')
-            using errcode = 'check_violation';
-        end if;
-      end if;
-      perform public.entre_areas_cerrar('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', v_oc);
-    end if;
+    -- Mientras se corrige una factura, la conciliación corre una vez al final y
+    -- mira ahí lo pagado a cuenta (`conciliar_pago_directo`). La OC sin pagos a
+    -- cuenta no tiene qué conciliar: su pendiente se cierra ya.
+    continue when current_setting('metalwork.corrigiendo', true) = 'factura'
+              and exists (select 1 from public.pagos_orden_compra p where p.orden_compra_id = v_oc);
+    perform public.pago_a_cuenta_con_su_factura(v_oc);
   end loop;
   return null;
 end;
@@ -833,6 +899,106 @@ create or replace trigger trg_entre_areas_compra_anulada
 create or replace trigger trg_entre_areas_compra_anulada
   after update on public.pagos_orden_compra
   for each row execute function public.fn_entre_areas_compra_anulada();
+
+-- 3.3c La OC con factura pagada a cuenta se anula después de anular su pago a
+-- cuenta: no lleva devoluciones (`registrar_devolucion_compra` es de las OC con
+-- boleta), así que el motivo ya no manda a registrar una devolución que la base
+-- rechaza. Lo demás, como está hoy en la base.
+CREATE OR REPLACE FUNCTION public.motivo_para_no_anular_compra(p_compra uuid)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_c      public.ordenes_compra_materiales%rowtype;
+  v_nombre text;
+  v_doc    text;
+  v_neto   numeric;
+begin
+  select * into v_c from public.ordenes_compra_materiales where id = p_compra;
+  if not found then
+    return 'La compra no existe.';
+  end if;
+  v_nombre := public.nombre_de_oc(v_c.numero, v_c.referencia);
+  if v_c.aprobacion = 'ANULADA' then
+    return format('La %s ya está anulada.', v_nombre);
+  end if;
+  if v_c.aprobacion = 'POR_APROBAR' then
+    return format('La %s espera aprobación: si no va, recházala con su motivo.', v_nombre);
+  end if;
+  if v_c.aprobacion = 'RECHAZADA' then
+    return format('La %s ya está rechazada.', v_nombre);
+  end if;
+  if v_c.recibida_en is not null then
+    return format('La %s ya la recibió %s: no se anula.', v_nombre,
+                  coalesce((select a.nombre from public.areas a where a.id = v_c.area_id), 'su área'));
+  end if;
+  -- Nada entró.
+  if v_c.entregado_almacen_en is not null
+     or exists (select 1 from public.ingresos_pendientes_almacen i where i.orden_compra_id = p_compra)
+     or exists (select 1 from public.movimientos_materiales m
+                  join public.orden_compra_material_detalles d on d.id = m.orden_compra_detalle_id
+                 where d.orden_compra_id = p_compra) then
+    return format('La %s ya entró a Almacén: no se anula. Si el material se devuelve al proveedor, eso se registra aparte.', v_nombre);
+  end if;
+  if v_c.recojo in ('RECOGIDO', 'DEJADO') then
+    return format('El conductor ya recogió la %s: no se anula con el material en camino.', v_nombre);
+  end if;
+  select g.numero into v_doc from public.guias_remision_compra g
+   where g.orden_compra_id = p_compra and g.anulada_en is null order by g.cargada_en limit 1;
+  if found then
+    return format('El proveedor ya despachó la %s con la guía %s: si no llega, que Logística anule la guía antes.', v_nombre, v_doc);
+  end if;
+  -- Nada pagado: ni factura ni lo neto de la boleta.
+  select a.numero_documento into v_doc
+    from public.adquisiciones a
+   where a.orden_compra_id = p_compra
+      or exists (select 1 from public.adquisiciones_ordenes_compra l
+                  where l.adquisicion_id = a.id and l.orden_compra_id = p_compra and l.quitada_en is null)
+   order by a.creado_en limit 1;
+  if found then
+    return format('Contabilidad registró la factura %s para la %s: que la corrija para quitarle esta OC antes de anularla.',
+                  coalesce(v_doc, 'sin número'), v_nombre);
+  end if;
+  select coalesce(d.numero_documento, d.nombre_archivo) into v_doc from public.documentos_compra_material d
+   where d.orden_compra_id = p_compra and d.tipo = 'FACTURA' and d.anulado_en is null order by d.creado_en limit 1;
+  if found then
+    if v_c.area_id is not null then
+      return format('%s le anexó a la %s la factura %s: si no corresponde, que Logística anule ese anexo antes.',
+                    coalesce((select a.nombre from public.areas a where a.id = v_c.area_id), 'Su área'), v_nombre, v_doc);
+    end if;
+    return format('Logística le anexó a la %s la factura %s: si no corresponde, que anule ese anexo antes.', v_nombre, v_doc);
+  end if;
+  -- La boleta de una parte (20261022200000): primero se anula ella, y antes sus pagos.
+  select d.numero_documento into v_doc from public.documentos_compra_material d
+   where d.orden_compra_id = p_compra and d.monto_de_la_parte is not null and d.anulado_en is null order by d.creado_en limit 1;
+  if found then
+    return format('La %s tiene anexada la boleta %s de una parte: que Logística la anule antes%s.', v_nombre, v_doc,
+                  case when exists (select 1 from public.pagos_parte_con_boleta x where x.orden_compra_id = p_compra and x.anulado_en is null)
+                       then ', y antes Tesorería anule lo que le pagó' else '' end);
+  end if;
+  -- La OC con boleta que Gerencia aprobó antes del 20/10 se dio por pagada fuera del
+  -- sistema (migración 20261020210000): nada en él dice que no se pagó.
+  if not v_c.con_factura and not v_c.pago_en_tesoreria then
+    return format('La %s va con boleta y se aprobó antes de que Tesorería pagara en el sistema: se dio por pagada fuera. Si no se pagó, que Tesorería la pase a su lista («No se pagó») y después se anula.', v_nombre);
+  end if;
+  v_neto := coalesce((select sum(p.monto) from public.pagos_orden_compra p where p.orden_compra_id = p_compra and p.anulado_en is null), 0)
+          - coalesce((select sum(x.monto) from public.devoluciones_orden_compra x where x.orden_compra_id = p_compra and x.anulado_en is null), 0);
+  -- La OC con factura pagada a cuenta (regla 24) no lleva devoluciones: lo que
+  -- el proveedor devuelve se registra anulando el pago a cuenta.
+  if v_neto > 0 and v_c.con_factura then
+    return format('Tesorería le pagó a cuenta %s %s a la %s: cuando el proveedor lo devuelva, Tesorería anula ese pago a cuenta en Cuentas por pagar y después se anula la OC.',
+                  case when v_c.moneda = 'USD' then 'US$' else 'S/' end, to_char(v_neto, 'FM999G999G990D00'), v_nombre);
+  end if;
+  if v_neto > 0 then
+    return format('Tesorería le pagó %s %s a la %s: el proveedor tiene que devolverlo antes, y Tesorería registra esa devolución.',
+                  case when v_c.moneda = 'USD' then 'US$' else 'S/' end, to_char(v_neto, 'FM999G999G990D00'), v_nombre);
+  end if;
+  return null;
+end;
+$function$;
+revoke all on function public.motivo_para_no_anular_compra(uuid) from public, anon, authenticated;
 
 -- 3.4 Lo que Tesorería ve para pagar a cuenta: cada OC con factura aprobada
 -- que Contabilidad todavía no registra, con lo ya pagado a cuenta y, si la OC

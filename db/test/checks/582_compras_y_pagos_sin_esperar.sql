@@ -48,7 +48,7 @@ begin
   returning id::text into v;
   perform set_config('prueba.prov_os', v, true);
   foreach v in array array['rq', 'oc18', 'oc18b', 'oc18c', 'oc18d', 'i4', 'oc24', 'oc24b', 'os28', 'os28b',
-                           'i1', 'i1b', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'p5', 'f24', 'f24x', 'f24y', 'ps1', 'ps2'] loop
+                           'i1', 'i1b', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'p5', 'f24', 'f24x', 'f24y', 'f24p', 'c24a', 'c24b', 'ps1', 'ps2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
@@ -77,17 +77,20 @@ create or replace function pg_temp.recibir(p_mov text, p_oc text, p_cantidad num
   select public.registrar_recepcion_material(pg_temp.id(p_mov), pg_temp.linea(p_oc), p_cantidad, 'GR T001-582');
 $$;
 -- Contabilidad registra una factura de la OC, como en «Registrar comprobante».
-create or replace function pg_temp.registrar_factura(p_fact text, p_oc text, p_numero text, p_moneda text, p_total numeric)
+create or replace function pg_temp.registrar_factura(p_fact text, p_oc text, p_numero text, p_moneda text, p_total numeric,
+                                                    p_parcial boolean default false, p_dias_antes integer default 0)
 returns uuid language plpgsql as $$
 begin
+  -- Lo pagado lo toma primero la factura más antigua: la fecha ordena el reparto.
   insert into public.adquisiciones (id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago)
-  select pg_temp.id(p_fact), 'FACTURA_COMPRA', p.razon_social, p.numero_documento, p_numero, current_setting('prueba.hoy')::date,
-         current_setting('prueba.hoy')::date, p_moneda, p_total, 'CONTADO'
+  select pg_temp.id(p_fact), 'FACTURA_COMPRA', p.razon_social, p.numero_documento, p_numero, current_setting('prueba.hoy')::date - p_dias_antes,
+         current_setting('prueba.hoy')::date - p_dias_antes, p_moneda, p_total, 'CONTADO'
     from public.proveedores p where p.id = pg_temp.id('proveedor');
   insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
   values ('comprobantes-financieros', 'adquisiciones/' || pg_temp.id(p_fact) || '/comprobante.pdf', pg_temp.id('contabilidad'),
           pg_temp.id('contabilidad')::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 2048));
-  insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id) values (pg_temp.id(p_fact), pg_temp.id(p_oc));
+  insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id, parcial)
+  values (pg_temp.id(p_fact), pg_temp.id(p_oc), p_parcial);
   update public.adquisiciones set estado = 'REGISTRADA', ruta_storage = 'adquisiciones/' || id || '/comprobante.pdf'
    where id = pg_temp.id(p_fact);
   return pg_temp.id(p_fact);
@@ -372,14 +375,27 @@ select test.afirmar(
 -- pagaría dos veces.
 select pg_temp.como('contabilidad');
 select test.debe_fallar($$ select pg_temp.registrar_factura('f24x', 'oc24', 'F001-583', 'USD', 1000) $$,
-  'la factura en otra moneda no toma el pago a cuenta: no se registra', 'Tesorería pagó a cuenta');
+  'la factura en otra moneda no toma el pago a cuenta: no se registra', 'F001-583 va en dólares');
 select test.debe_fallar($$ select pg_temp.registrar_factura('f24y', 'oc24', 'F001-584', 'PEN', 100) $$,
-  'ni la que vale menos de lo pagado', 'no por menos de lo pagado');
+  'ni la que cubre la OC entera por menos de lo pagado', 'no va por menos de lo pagado');
 select test.afirmar(not exists (select 1 from public.adquisiciones where id in (pg_temp.id('f24x'), pg_temp.id('f24y'))),
   'y no queda nada de ellas');
+-- La factura que cubre solo una parte toma lo que alcanza; el resto sigue a cuenta.
+select test.afirmar(pg_temp.registrar_factura('f24p', 'oc24', 'F001-585', 'PEN', 100, true, 1) = pg_temp.id('f24p'),
+  'la factura de una parte de la OC, por menos de lo pagado, sí se registra');
+reset role;
+select test.afirmar(
+  (select count(*) = 1 and sum(monto) = 100 and bool_and(pago_orden_compra_id = pg_temp.id('p1'))
+     from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24p') and anulado_en is null),
+  'toma los S/ 100 del primer pago a cuenta');
+select test.afirmar(
+  (select estado = 'ABIERTO' from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24'))
+  and pg_temp.avisos('contabilidad', 'oc24') = 1,
+  'y los S/ 50 que sobran siguen a cuenta: Contabilidad sigue debiendo la factura del resto');
+select pg_temp.como('contabilidad');
 insert into public.adquisiciones (id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago)
 select pg_temp.id('f24'), 'FACTURA_COMPRA', p.razon_social, p.numero_documento, 'F001-582', current_setting('prueba.hoy')::date,
-       current_setting('prueba.hoy')::date, 'PEN', current_setting('prueba.total24')::numeric, 'CONTADO'
+       current_setting('prueba.hoy')::date, 'PEN', current_setting('prueba.total24')::numeric - 100, 'CONTADO'
   from public.proveedores p where p.id = pg_temp.id('proveedor');
 insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
 values ('comprobantes-financieros', 'adquisiciones/' || pg_temp.id('f24') || '/comprobante.pdf', pg_temp.id('contabilidad'),
@@ -390,16 +406,36 @@ update public.adquisiciones set estado = 'REGISTRADA', ruta_storage = 'adquisici
  where id = pg_temp.id('f24');
 reset role;
 select test.afirmar(
-  (select count(*) = 2 and sum(monto) = 150 and bool_and(pago_orden_compra_id in (pg_temp.id('p1'), pg_temp.id('p2'))
-                                                         and referencia like 'Pago a cuenta de la %')
-     from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24') and anulado_en is null),
-  'la factura toma los dos pagos a cuenta, sin mover la caja otra vez');
+  (select count(*) = 1 and sum(monto) = 50 and bool_and(pago_orden_compra_id = pg_temp.id('p2') and referencia like 'Pago a cuenta de la %')
+     from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24') and anulado_en is null)
+  and (select sum(monto) = 100 from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24p') and anulado_en is null),
+  'la factura que completa la OC toma los S/ 50 que quedaban a cuenta, sin mover la caja otra vez');
 select test.afirmar(
   not exists (select 1 from public.movimientos_caja m join public.pagos_adquisicion a on a.id = m.origen_id
-               where a.adquisicion_id = pg_temp.id('f24')),
+               where a.adquisicion_id in (pg_temp.id('f24'), pg_temp.id('f24p'))),
   'el dinero salió una vez, con el pago a cuenta');
 select test.afirmar((select estado = 'CERRADO' from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24')),
-  'al registrarse la factura se cierra el pendiente de Contabilidad');
+  'con la OC facturada entera se cierra el pendiente de Contabilidad');
+-- Corregir la factura tampoco abre el doble pago: la conciliación del final lo mira.
+select pg_temp.como('contabilidad');
+set local role authenticated;
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+select 'justificantes-correccion', pg_temp.id('f24') || '/' || pg_temp.id(x) || '.pdf', pg_temp.id('contabilidad')::text,
+       '{"mimetype": "application/pdf", "size": 3072}'::jsonb
+  from unnest(array['c24a', 'c24b']) x;
+select test.debe_fallar(format($q$ select public.corregir_factura_compra(%L, %L, 'La factura es en dólares: se leyó mal la moneda',
+                                                                         %L, 'factura.pdf', '{"moneda": "USD"}'::jsonb) $q$,
+                               pg_temp.id('c24a'), pg_temp.id('f24'), pg_temp.id('f24') || '/' || pg_temp.id('c24a') || '.pdf'),
+  'la corrección a otra moneda no deja suelto lo pagado a cuenta', 'F001-582 va en dólares');
+select test.debe_fallar(format($q$ select public.corregir_factura_compra(%L, %L, 'El total de la factura se leyó mal',
+                                                                         %L, 'factura.pdf', '{"total": 20}'::jsonb) $q$,
+                               pg_temp.id('c24b'), pg_temp.id('f24'), pg_temp.id('f24') || '/' || pg_temp.id('c24b') || '.pdf'),
+  'ni la que baja la factura por debajo de lo pagado, con la OC ya facturada entera', 'no va por menos de lo pagado');
+reset role;
+select test.afirmar(
+  (select moneda = 'PEN' and total = current_setting('prueba.total24')::numeric - 100 from public.adquisiciones where id = pg_temp.id('f24'))
+  and (select sum(monto) = 50 from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24') and anulado_en is null),
+  'y la factura queda como estaba, con lo pagado a cuenta tomado');
 select pg_temp.como('tesoreria');
 set local role authenticated;
 select test.afirmar(not exists (select 1 from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24')),
@@ -409,7 +445,8 @@ select test.debe_fallar($$ select pg_temp.pagar('p3', 'oc24', 10) $$,
 select public.anular_pago_compra(pg_temp.id('p2'), 'El banco devolvió la transferencia');
 reset role;
 select test.afirmar(
-  (select count(*) = 1 and sum(monto) = 100 from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24') and anulado_en is null),
+  not exists (select 1 from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24') and anulado_en is null)
+  and (select sum(monto) = 100 from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24p') and anulado_en is null),
   'anular un pago a cuenta lo suelta de la factura: vuelve a deberse');
 
 -- 3.3 Vuelve a «Frena».
@@ -434,6 +471,11 @@ reset role;
 select test.afirmar((select estado = 'ABIERTO' from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24b'))
                     and pg_temp.avisos('contabilidad', 'oc24b') = 1,
   'con su pendiente para Contabilidad');
+select pg_temp.como('gerente');
+set local role authenticated;
+select test.debe_fallar($$ select public.anular_orden_compra(pg_temp.id('oc24b'), 'El servicio de corte se hará en la planta') $$,
+  'la OC pagada a cuenta no se anula: el motivo dice cómo se libera, sin devolución', 'Tesorería anula ese pago a cuenta');
+reset role;
 select pg_temp.como('tesoreria');
 set local role authenticated;
 select public.anular_pago_compra(pg_temp.id('p5'), 'La transferencia salió a otra cuenta');

@@ -714,9 +714,15 @@ export function PagarCompra({
             <Campo etiqueta="Día del pago" htmlFor={campo('fecha')} requerido>
               <Entrada id={campo('fecha')} name="fecha_pago" type="date" required value={dia} onChange={(e) => setDia(e.target.value)} max={hoy} />
             </Campo>
-            <Campo etiqueta={`Importe pagado (${codigoMoneda === 'USD' ? 'dólares' : 'soles'})`} htmlFor={campo('monto')} requerido>
+            <Campo
+              etiqueta={`Importe pagado (${codigoMoneda === 'USD' ? 'dólares' : 'soles'})`}
+              htmlFor={campo('monto')}
+              requerido
+              ayuda={aCuenta && saldo > 0 ? `Lo que se le paga ahora, hasta ${moneda(saldo, codigoMoneda)}.` : undefined}
+            >
+              {/* A cuenta no se propone el total: suele ser un adelanto, y el total propuesto se pagaba entero sin querer. */}
               <ImportePropuesto
-                saldo={saldo}
+                saldo={aCuenta ? 0 : saldo}
                 id={campo('monto')}
                 name="monto"
                 type="number"
