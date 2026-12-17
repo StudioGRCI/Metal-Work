@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describirRecorridoDeLaAveria, describirRecorridoDeLaCotizacion, describirRecorridoDeLaOrdenDeCompra, describirRecorridoDeLaOrdenDeServicio, describirRecorridoDelRequerimiento, comoTermino, enQueTermino, enumerar, haceDias, insumos, quienLoTiene, recorridoDeLaUnidad, tardo, tramosDelRecorrido } from './recorrido.ts'
+import { comoTermino, describirRecorridoDeLaAveria, describirRecorridoDeLaCotizacion, describirRecorridoDeLaOrdenDeCompra, describirRecorridoDeLaOrdenDeServicio, describirRecorridoDelReporte, describirRecorridoDelRequerimiento, enQueTermino, enumerar, haceDias, insumos, porCadaVistoDelReporte, quienLoTiene, recorridoDeLaUnidad, tardo, tramosDelRecorrido } from './recorrido.ts'
 
 const paso = (orden, paso, situacion, mas = {}) => ({
   orden, paso, situacion, puesto: null, en: null, dias: null, espera: null, detalle: null, ...mas,
@@ -342,4 +342,40 @@ test('la OT y la ficha del código ven lo de toda la cotización y lo de su unid
   assert.equal(recorridoDeLaUnidad(deTresUnidades(), null).length, 12)
   const deUna = [paso(1, 'SUBIDA', 'HECHO'), paso(2, 'FACTURA', 'AHORA')]
   assert.equal(recorridoDeLaUnidad(deUna, 1).length, 2)
+})
+
+test('el reporte que espera los dos vistos sale una vez por cada área, con lo suyo', () => {
+  const [validacion] = describirRecorridoDelReporte([
+    paso(20, 'VALIDACION', 'AHORA', { puesto: 'Gerencia y Recursos Humanos', en: '2026-12-10T15:00:00Z', dias: 6, espera: 'VALIDACION' }),
+  ])
+  // En su pantalla sigue siendo un solo paso, que tienen los dos.
+  assert.equal(validacion.plural, true)
+  assert.equal(validacion.nota, 'Le dan su visto bueno, en cualquier orden, o lo observan.')
+  const vistos = porCadaVistoDelReporte(validacion)
+  assert.deepEqual(
+    vistos.map((p) => [p.paso, p.puesto, p.espera, p.plural, p.titulo]),
+    [
+      ['VISTO_GERENCIA', 'Gerencia', 'VISTO_GERENCIA', false, 'Visto bueno de Gerencia'],
+      ['VISTO_RRHH', 'Recursos Humanos', 'VISTO_RRHH', false, 'Visto bueno de Recursos Humanos'],
+    ],
+  )
+  // Cada área lee lo que le toca a ella, y que al reporte le falta también la otra.
+  assert.equal(vistos[0].nota, 'Le da su visto bueno al trabajo y su avance, o lo observa. Al reporte le falta también el visto bueno de Recursos Humanos.')
+  assert.equal(vistos[1].nota, 'Le da su visto bueno a la gente y sus horas, o lo observa. Al reporte le falta también el visto bueno de Gerencia.')
+  // Las dos esperan desde lo mismo.
+  assert.ok(vistos.every((p) => p.situacion === 'AHORA' && p.en === '2026-12-10T15:00:00Z' && p.dias === 6))
+})
+
+test('el reporte que espera un solo visto, o su corrección, sale como está', () => {
+  const pasos = describirRecorridoDelReporte([
+    paso(10, 'ENVIO', 'HECHO', { puesto: 'Supervisor de producción', en: '2026-12-10T15:00:00Z' }),
+    paso(20, 'VISTO_RRHH', 'HECHO', { puesto: 'Recursos Humanos', en: '2026-12-11T15:00:00Z' }),
+    paso(30, 'VISTO_GERENCIA', 'AHORA', { puesto: 'Gerencia', en: '2026-12-10T15:00:00Z', dias: 6, espera: 'VISTO_GERENCIA' }),
+    paso(60, 'VALIDACION', 'PENDIENTE'),
+  ])
+  for (const p of pasos) assert.deepEqual(porCadaVistoDelReporte(p), [p])
+  const [correccion] = describirRecorridoDelReporte([
+    paso(50, 'CORRECCION', 'AHORA', { puesto: 'Supervisor de producción', en: '2026-12-12T15:00:00Z', dias: 4, espera: 'CORRECCION' }),
+  ])
+  assert.deepEqual(porCadaVistoDelReporte(correccion), [correccion])
 })

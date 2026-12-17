@@ -20,9 +20,9 @@ import { nombreDeUnidadOCodigo, nombreVaTenue } from '@/lib/dominio/unidades'
 import { fecha, fechaLarga, hoyLima, moneda, porcentajeYMonto, porcentaje } from '@/lib/format'
 import { costoDeOrdenes } from '@/lib/datos/costos-ot'
 import { dashboardDelPuesto, type Cifra, type CodigoEnCurso } from '@/lib/datos/dashboard'
-import { pendientesGlobales, type TareaPendiente } from '@/lib/datos/pendientes-globales'
+import { listaLoQueHizoSeguir, pendientesGlobales, type TareaPendiente } from '@/lib/datos/pendientes-globales'
 import { indicadoresTablero, ordenesAtrasadas, ordenesPorEntrega } from '@/lib/datos/ordenes'
-import { modulosDelInicio, rutasDeTrabajo, type ItemNavegacion } from '@/lib/navegacion'
+import { moduloDelCatalogo, modulosDelInicio, rutasDeTrabajo, type ItemNavegacion } from '@/lib/navegacion'
 import { exigirSesion, puede, type PerfilSesion } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
 
@@ -66,7 +66,7 @@ export default async function PaginaDashboard() {
       {/* 20 px entre bloques, como pide la escala de separaciones (skill `diseno`). */}
       <div className="space-y-5">
         {pendientes.cuentas > 0 && (
-          <TeToca tareas={pendientes.tareas} sinComprobar={pendientes.sinComprobar} modulos={modulos} />
+          <TeToca tareas={pendientes.tareas} sinComprobar={pendientes.sinComprobar} modulos={modulos} hizoSeguir={listaLoQueHizoSeguir(perfil)} />
         )}
         {area && area.cifras.length > 0 && <CifrasDelArea titulo={area.titulo} cifras={area.cifras} />}
         {area?.codigos && area.codigos.length > 0 && <CodigosEnCurso codigos={area.codigos} />}
@@ -93,34 +93,66 @@ const COLUMNAS_DEL_MONITOR: Record<number, string> = {
 
 /** Una fila de «Te toca»: una cuenta con algo, o una que no se pudo leer. */
 type FilaTeToca =
-  | (TareaPendiente & { tipo: 'cuenta'; orden: number; modulo: ItemNavegacion | null; i: number })
-  | { tipo: 'sin-leer'; clave: string; ruta: string; orden: number; modulo: ItemNavegacion; i: number }
+  | (TareaPendiente & { tipo: 'cuenta'; orden: number; modulo: ItemNavegacion | null; enMenu: boolean; i: number })
+  | { tipo: 'sin-leer'; clave: string; ruta: string; orden: number; modulo: ItemNavegacion | null; i: number }
 
 /**
  * «Te toca»: cada cuenta que tiene algo, en el orden del menú del puesto —que
  * es el de su trabajo—, con el módulo donde se atiende y lo que vale si es
  * dinero. Sin nada, lo dice en una línea; una cuenta que no se pudo leer lo
- * dice en su lugar del menú, nunca como si no hubiera nada.
+ * dice en su lugar del menú, nunca como si no hubiera nada. También la que se
+ * atiende en una pantalla que el menú no trae: callada, la tarjeta decía «Nada
+ * te espera por ahora» sin haber podido contar (auditoría del 2026-12-16).
+ *
+ * Lo que es de la persona y se atiende en una pantalla que su menú no trae (el
+ * paso que otra área espera de su puesto, en «Entre áreas») va al final, con
+ * el nombre y el ícono que esa pantalla tiene en el catálogo: sin ellos la
+ * fila salía con un punto y sin decir adónde lleva. Y la fila cuyo enlace afina
+ * adónde ir (el código que espera el V°B°) es de la pantalla de su cuenta, la
+ * que lleva su globo en el menú: no va «fuera del menú».
  */
-function TeToca({ tareas, sinComprobar, modulos }: { tareas: TareaPendiente[]; sinComprobar: string[]; modulos: ItemNavegacion[] }) {
+function TeToca({
+  tareas,
+  sinComprobar,
+  modulos,
+  hizoSeguir,
+}: {
+  tareas: TareaPendiente[]
+  sinComprobar: string[]
+  modulos: ItemNavegacion[]
+  /** Si a este puesto se le lista lo que hizo seguir sin esperar a otra área: la ayuda lo dice solo entonces. */
+  hizoSeguir: boolean
+}) {
   const base = (ruta: string) => ruta.split(/[?#]/)[0]
-  const lugar = (ruta: string) => {
-    const i = modulos.findIndex((m) => base(m.ruta) === base(ruta))
-    return { orden: i === -1 ? modulos.length : i, modulo: i === -1 ? null : modulos[i] }
+  const enModulos = (ruta: string) => modulos.findIndex((m) => base(m.ruta) === base(ruta))
+  /** El módulo de una fila: el de su enlace o, si el enlace va a una pantalla que no es módulo, el de su cuenta. */
+  const lugar = (ruta: string, pantalla = ruta) => {
+    const delEnlace = enModulos(ruta)
+    const i = delEnlace === -1 ? enModulos(pantalla) : delEnlace
+    return i === -1 ? { orden: modulos.length, modulo: moduloDelCatalogo(pantalla), enMenu: false } : { orden: i, modulo: modulos[i], enMenu: true }
   }
   const filas: FilaTeToca[] = [
-    ...tareas.map((t, i) => ({ ...t, ...lugar(t.ruta), tipo: 'cuenta' as const, i })),
-    ...sinComprobar.flatMap((ruta, i) => {
+    ...tareas.map((t, i) => ({ ...t, ...lugar(t.ruta, t.pantalla), tipo: 'cuenta' as const, i })),
+    // La que no se pudo contar se dice siempre: en su lugar del menú o, si su
+    // pantalla no está en él, al final y con el nombre que tiene en el catálogo.
+    ...sinComprobar.map((ruta, i) => {
       const { orden, modulo } = lugar(ruta)
-      return modulo ? [{ tipo: 'sin-leer' as const, clave: `sin-leer-${ruta}`, ruta: modulo.ruta, orden, modulo, i: tareas.length + i }] : []
+      return { tipo: 'sin-leer' as const, clave: `sin-leer-${ruta}`, ruta: modulo?.ruta ?? ruta, orden, modulo, i: tareas.length + i }
     }),
   ].sort((a, b) => a.orden - b.orden || a.i - b.i)
   const sinLeer = filas.filter((f) => f.tipo === 'sin-leer').length
-  const pantallas = new Set(filas.filter((f) => f.tipo === 'cuenta').map((f) => base(f.ruta))).size
+  const cuentas = filas.filter((f) => f.tipo === 'cuenta')
+  // Por la pantalla de cada cuenta, no por su enlace: el que afina adónde ir (el
+  // código que espera el V°B°) sigue siendo de la pantalla que lleva su globo.
+  const pantallas = new Set(cuentas.map((f) => base(f.pantalla))).size
+  const fueraDelMenu = new Set(cuentas.filter((f) => !f.enMenu).map((f) => f.pantalla)).size
   // Lo que cambia: en cuántas pantallas, y si falta contar alguna. La suma de
   // todo no va: un reporte que falta y 37 RQ por recoger no son 38 de lo mismo.
   const descripcion =
-    [pantallas > 1 ? `En ${pantallas} pantallas de tu menú` : null, sinLeer > 0 ? `${sinLeer} sin comprobar` : null]
+    [
+      pantallas > 1 ? (fueraDelMenu > 0 ? `En ${pantallas} pantallas, ${fueraDelMenu} fuera de tu menú` : `En ${pantallas} pantallas de tu menú`) : null,
+      sinLeer > 0 ? `${sinLeer} sin comprobar` : null,
+    ]
       .filter(Boolean)
       .join(' · ') || null
 
@@ -129,7 +161,11 @@ function TeToca({ tareas, sinComprobar, modulos }: { tareas: TareaPendiente[]; s
       <TarjetaCabecera
         titulo="Te toca"
         descripcion={descripcion}
-        ayuda="Lo que espera por tu puesto en cada pantalla de tu menú, con el enlace a donde se atiende. Cuando llega algo nuevo, aparece aquí. Los globos del menú cuentan lo mismo."
+        ayuda={
+          'Lo que espera por tu puesto, con el enlace a donde se atiende. Cuando llega algo nuevo, aparece aquí. Los globos del menú cuentan lo mismo; lo que se atiende en una pantalla que tu menú no trae sale solo aquí.' +
+          // A quien ve el tablero «Entre áreas» entero no se le lista: lo tiene ahí (`listaLoQueHizoSeguir`).
+          (hizoSeguir ? ' También lista lo que hiciste seguir sin esperar a otra área, mientras esa área no dé su paso: no espera por ti, pero sigue abierto.' : '')
+        }
       />
       <TarjetaCuerpo className="p-2">
         {filas.length === 0 ? (
@@ -151,7 +187,7 @@ function TeToca({ tareas, sinComprobar, modulos }: { tareas: TareaPendiente[]; s
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium text-texto">No se pudo contar lo que te espera</span>
-                        <span className="block text-xs text-texto-suave">{f.modulo.titulo}: ábrela para verlo</span>
+                        <span className="block text-xs text-texto-suave">{f.modulo ? `${f.modulo.titulo}: ábrela para verlo` : 'Abre su pantalla para verlo'}</span>
                       </span>
                       <ChevronRight aria-hidden className="size-4 shrink-0 text-texto-tenue group-hover:text-acento" />
                     </Link>
@@ -165,7 +201,7 @@ function TeToca({ tareas, sinComprobar, modulos }: { tareas: TareaPendiente[]; s
                   : null
               return (
                 <li key={f.clave} className="break-inside-avoid">
-                  <Link href={f.ruta} data-cantidad={f.cantidad} className={CLASE_FILA}>
+                  <Link href={f.ruta} data-cantidad={f.cantidad} data-pantalla={f.pantalla} className={CLASE_FILA}>
                     <span className={cn(CLASE_ICONO, TONOS[f.tono])}>
                       {Icono ? <Icono aria-hidden className="size-4" /> : <Punto tono={f.tono} />}
                     </span>

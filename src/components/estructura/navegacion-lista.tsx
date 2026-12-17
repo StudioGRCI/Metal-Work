@@ -149,11 +149,18 @@ export function NavegacionLista({
   const pendienteDe = (r: string) => (conGlobo.has(r) ? (pendientes[base(r)] ?? 0) : 0)
   const fallaDe = (r: string) => conGlobo.has(r) && sinComprobar.includes(base(r))
 
+  const abiertos = grupos.map((g) => estaAbierto(g, g.items.some((i) => i.ruta === activa)))
+
   return (
-    <nav ref={navRef} aria-label="Menú principal" className={cn('flex h-full flex-col overflow-y-auto px-3', compacto ? 'gap-1 py-2' : 'gap-4 py-5')}>
+    <nav ref={navRef} aria-label="Menú principal" className={cn('flex h-full flex-col overflow-y-auto px-3', compacto ? 'gap-1 py-1' : 'gap-4 py-5')}>
       {grupos.map((grupo, indice) => {
         const conActiva = grupo.items.some((i) => i.ruta === activa)
-        const abierto = estaAbierto(grupo, conActiva)
+        const abierto = abiertos[indice]
+        // Dos cabeceras plegadas seguidas van juntas, sin el aire de entre grupos:
+        // ese aire separa una lista de la cabecera que sigue, y entre dos cabeceras
+        // no separa nada. Con las diez de consulta de Gerencia eran 36 px, lo que
+        // pedía la entrada «Entre áreas» para que su menú entre a 760 px de alto.
+        const pegado = compacto && indice > 0 && !abierto && !abiertos[indice - 1]
         const id = `${prefijo}-grupo-${indice}`
         // Plegado, el grupo suma lo que esperan sus módulos: lo que le toca a
         // la persona no se esconde con el pliegue.
@@ -161,7 +168,7 @@ export function NavegacionLista({
         const fallaEnGrupo = grupo.items.some((i) => fallaDe(i.ruta))
         return (
           // `data-grupo`: el título que leen las pruebas del banco, sea texto fijo o botón.
-          <div key={grupo.titulo} data-grupo={grupo.titulo}>
+          <div key={grupo.titulo} data-grupo={grupo.titulo} className={pegado ? '-mt-1' : undefined}>
             {grupo.pliegue === 'fijo' ? (
               <p className={cn('px-3 text-xs font-semibold tracking-wide text-texto-suave', compacto ? 'pb-1' : 'pb-2')}>{grupo.titulo}</p>
             ) : (
