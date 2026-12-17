@@ -9,6 +9,7 @@ import {
   loQueSigueAlAprobar,
   mesesDeGarantiaQueProponeElActa,
   porQueElActaNoProponeGarantia,
+  soloCambiaDeEstadoHoy,
   type ReglasDeLaOt,
 } from '@/lib/dominio/estado-de-la-ot'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
@@ -181,6 +182,12 @@ export function AccionesEstado({
   // la cabecera ya dice que el acta espera la liberación.
   const puedeEntregar =
     (orden.estado === 'TERMINADA' || sinActa) && !orden.sinLiberar && (esAdmin || permisos.includes('ordenes.entregar'))
+  // En la garantía y el mantenimiento, con la regla 7 quitada, el acta no se
+  // pide: la entrega la salida del vehículo. Si Tesorería liberó por si acaso,
+  // el acta se ofrece igual, en segundo plano y con su nombre, «Registrar
+  // acta»: «Registrar entrega» en primario se leía como la forma de entregar
+  // la unidad, y la tarjeta de abajo dice que no necesita acta.
+  const actaOpcional = soloCambiaDeEstadoHoy(orden.tipoTrabajo, reglas)
 
   if (disponibles.length === 0 && !puedeEntregar) return null
 
@@ -199,15 +206,16 @@ export function AccionesEstado({
           t === 'entrega' ? (
             <Boton
               key="entrega"
-              variante="primario"
+              variante={actaOpcional ? 'secundario' : 'primario'}
               tamano="sm"
               data-registrar-acta={sinActa ? 'tardia' : 'entrega'}
+              data-acta-opcional={actaOpcional ? 'si' : undefined}
               onClick={() => {
                 setVez((v) => v + 1)
                 setEntregando(true)
               }}
             >
-              {sinActa ? 'Registrar acta' : 'Registrar entrega'}
+              {sinActa || actaOpcional ? 'Registrar acta' : 'Registrar entrega'}
             </Boton>
           ) : t.motivo || t.confirmar ? (
             <Boton

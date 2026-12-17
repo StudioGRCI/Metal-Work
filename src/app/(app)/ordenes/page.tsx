@@ -254,7 +254,10 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
           (hallados && hallados.length >= TOPE_BUSQUEDA_DE_DISENO
             ? `. La búsqueda trae solo las ${TOPE_BUSQUEDA_DE_DISENO} últimas que ingresaron: escribe algo más para encontrar una anterior.`
             : '') +
-          (sinLaMarcaDelActa ? '. No se pudo leer cuáles entregadas no tienen su acta: hoy la lista no las marca «Sin acta»; vuelve a cargarla.' : '')
+          // Los avisos de tope terminan en punto; sin ellos, la cuenta no.
+          (sinLaMarcaDelActa
+            ? `${(porSusIds && porSusIds.length > TOPE_COSTO_POR_CERRAR) || (hallados && hallados.length >= TOPE_BUSQUEDA_DE_DISENO) ? ' ' : '. '}No se pudo leer cuáles entregadas no tienen su acta: esta vez la lista no las marca «Sin acta»; vuelve a cargarla.`
+            : '')
         }
         acciones={
           (puedeCrear || puedeAbrirEnTaller) && (

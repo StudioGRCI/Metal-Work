@@ -210,7 +210,7 @@ export function SalidaDeUnidad({
             ? `${entrega.numero} del ${formatearFecha(entrega.fecha_entrega)}`
             : liberacion
               ? puedeRegistrarEntrega
-                ? `Salida liberada. Usa «${entregadaSinActa ? 'Registrar acta' : 'Registrar entrega'}» en la cabecera para guardar la conformidad del cliente.`
+                ? `Salida liberada. Usa «${entregadaSinActa || soloCambiaDeEstado ? 'Registrar acta' : 'Registrar entrega'}» en la cabecera para guardar la conformidad del cliente.`
                 // Tiene el permiso y la OT todavía no admite el acta: no le falta otra persona, le falta que termine.
                 : puedeRegistrarSalida
                   ? 'Salida liberada. El acta se registra cuando la OT esté terminada.'

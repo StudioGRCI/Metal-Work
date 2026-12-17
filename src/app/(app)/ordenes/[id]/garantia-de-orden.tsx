@@ -77,7 +77,11 @@ export async function GarantiaDeOrden({ orden, perfil }: { orden: OrdenDeGaranti
       <p role="status" className="mb-4 rounded-[var(--radius-base)] bg-exito-suave px-3 py-2 text-sm text-exito">
         <strong>{textos.terminada}</strong> el {fechaHora(marca.terminada_en)}
         {marca.quien ? ` por ${puesto(marca.quien)}` : ''}
-        {marca.nota ? `: ${marca.nota.replace(/[\s.]+$/, '')}.` : '.'} Si su vehículo está en la planta, sale con el visto de Tesorería en el registro de vehículos.
+        {marca.nota ? `: ${marca.nota.replace(/[\s.]+$/, '')}.` : '.'}
+        {/* Entregada, su vehículo ya salió: no se dice cómo sale. */}
+        {orden.estado === 'ENTREGADA' || orden.estado === 'FACTURADA'
+          ? null
+          : ' Si su vehículo está en la planta, sale con el visto de Tesorería en el registro de vehículos.'}
       </p>
     )
   }
