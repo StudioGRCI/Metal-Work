@@ -325,7 +325,10 @@ export async function pasarCompraATesoreria(_previo: unknown, formulario: FormDa
  * o salió de otra cuenta o por otro monto. El que el proveedor devolvió no se
  * anula (lo que salió, salió): se registra la devolución. La ventana lo pregunta
  * primero y la acción no acepta otra respuesta, porque la pantalla no es la
- * única puerta. Mismo permiso que `anular_pago_compra`.
+ * única puerta. El pago a cuenta de una OC con factura (regla 24) no tiene
+ * devolución registrable todavía: su ventana manda «no salió» sin preguntar
+ * (`a_cuenta`), y si el proveedor lo devolvió, el motivo lo dice. Mismo permiso
+ * que `anular_pago_compra`.
  */
 export async function anularPagoCompra(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -347,7 +350,7 @@ export async function anularPagoCompra(_previo: unknown, formulario: FormData): 
   // El pago a cuenta de una OC con factura: lo que falta se ve en su fila, que cuenta lo facturado y lo pagado por sus facturas.
   const queQueda =
     dato(formulario, 'a_cuenta') === 'si'
-      ? 'Pago a cuenta anulado: si una factura lo había tomado, vuelve a deberlo en «Facturas por pagar». Lo que falta a cuenta se ve en la fila de la OC.'
+      ? 'Pago a cuenta anulado: si una factura lo tomaba, lo vuelve a tomar de lo que quede pagado a cuenta, y lo que no alcance lo debe en «Facturas por pagar». Lo que falta pagar se ve en la fila de la OC.'
       : queQuedaTrasAnular(situacion)
   return { ok: true, mensaje: `${queQueda} ${caja}`.trim() }
 }

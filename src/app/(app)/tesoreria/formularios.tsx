@@ -631,7 +631,7 @@ export function PagarCompra({
    * se espera a Contabilidad. `parciales`: las facturas parciales que ya registró;
    * lo que cubren se paga por ellas, y `saldo` es lo que queda por facturar.
    */
-  aCuenta?: { motivo: boolean; parciales?: string | null }
+  aCuenta?: { motivo: boolean; parciales?: string | null; debe?: number }
 }) {
   const pago = useIdDelEnvio('pago_compra', undefined, ordenCompraId)
   const [abierta, setAbierta] = useState(false)
@@ -694,7 +694,11 @@ export function PagarCompra({
         descripcion={
           aCuenta
             ? aCuenta.parciales
-              ? `${conPunto(proveedor)} Contabilidad registró ${aCuenta.parciales.includes(',') ? 'las facturas parciales' : 'la factura parcial'} ${aCuenta.parciales} y la del resto todavía no. Lo que pagues lo toma primero la parcial a la que le falte algo; lo demás queda a cuenta para la factura del resto.`
+              ? `${conPunto(proveedor)} Contabilidad registró ${aCuenta.parciales.includes(',') ? 'las facturas parciales' : 'la factura parcial'} ${aCuenta.parciales} y la del resto todavía no. ${
+                  (aCuenta.debe ?? 0) > 0
+                    ? `Lo que pagues lo toma primero la parcial, que espera ${montoEntero(aCuenta.debe ?? 0, codigoMoneda)}; lo demás queda a cuenta para la factura del resto.`
+                    : 'La parcial ya está cubierta: lo que pagues queda a cuenta para la factura del resto.'
+                }`
               : `${conPunto(proveedor)} Va con factura y Contabilidad todavía no la registra: lo que pagues queda a cuenta.`
             : `${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV.`
         }
@@ -760,9 +764,13 @@ export function PagarCompra({
           </Campo>
           {aCuenta?.motivo && (
             <MotivoParaSeguir
-              falta="Contabilidad todavía no registra la factura de esta compra."
+              falta={
+                aCuenta.parciales
+                  ? 'Contabilidad todavía no registra la factura del resto de esta compra.'
+                  : 'Contabilidad todavía no registra la factura de esta compra.'
+              }
               espera="Contabilidad"
-              luego="pagas a cuenta con tu voucher y Contabilidad recibe el aviso; al registrar la factura, este pago ya figura descontado."
+              luego={`pagas a cuenta con tu voucher y Contabilidad recibe el aviso; al registrar la factura${aCuenta.parciales ? ' del resto' : ''}, este pago ya figura descontado.`}
               ejemplo="Ej.: el proveedor no despacha sin el adelanto"
               idCampo={campo('motivo')}
               error={delMotivo ? (error ?? undefined) : undefined}

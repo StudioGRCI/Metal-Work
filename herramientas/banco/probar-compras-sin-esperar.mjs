@@ -375,8 +375,8 @@ async function pagarACuenta(ancho, oc) {
   const ventana = tes.locator('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])').last()
   await ventana.waitFor({ timeout: 10000 })
   const enLaVentana = limpio(await ventana.innerText())
-  comprobar(enLaVentana.includes(`A cuenta, hasta ${tope}`) && enLaVentana.includes(parcial) && /lo toma primero la parcial/.test(enLaVentana),
-    `la ventana dice la factura parcial, que toma primero lo que le falte, y el tope junto al importe: «${enLaVentana.slice(0, 260)}»`)
+  comprobar(enLaVentana.includes(`A cuenta, hasta ${tope}`) && enLaVentana.includes(parcial) && /La parcial ya está cubierta/.test(enLaVentana),
+    `la ventana dice la factura parcial, ya cubierta, y el tope junto al importe: «${enLaVentana.slice(0, 260)}»`)
   comprobar((await ventana.locator('input[name="monto"]').getAttribute('max')) === Number(cuenta.tope).toFixed(2), 'y el importe no deja pasar del tope')
   await tes.keyboard.press('Escape')
   await ventana.waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
@@ -399,6 +399,14 @@ async function pagarACuenta(ancho, oc) {
   comprobar(anulado === true, 'el pago a cuenta queda anulado en la base')
   const aviso = limpio(await tes.locator('[role="status"]').allInnerTexts().then((x) => x.join(' ')))
   comprobar(/Pago a cuenta anulado/.test(aviso), `y la pantalla lo dice: «${aviso.slice(0, 200)}»`)
+  // Sin ese pago, la parcial vuelve a esperar sus S/ 40 de la OC, y la fila lo dice con la cifra.
+  await ir(tes, '/tesoreria/por-pagar')
+  const sinPago = tes.locator(`#compras-a-cuenta [data-compra-a-cuenta="${oc.numero}"]`)
+  const lineaSin = (await sinPago.locator('[data-factura-parcial]').count()) ? limpio(await sinPago.locator('[data-factura-parcial]').innerText()) : ''
+  comprobar(/Espera de esta OC S\/ 40\.00/.test(lineaSin), `la fila dice lo que la parcial espera de la OC: «${lineaSin}»`)
+  const [falta] = await consulta(`select round(public.total_orden_compra($1), 2)::numeric as t`, [oc.id])
+  const todo = `S/ ${Number(falta.t).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  comprobar(limpio(await sinPago.innerText()).includes(`Falta a cuenta ${todo}`), `y que le falta pagar su total (${todo}), con lo que espera la parcial`)
 }
 
 /** La factura parcial que registra Contabilidad, con su sesión y su PDF en Storage. */

@@ -1476,8 +1476,8 @@ function Factura({
                       etiqueta={`el pago a cuenta del ${fecha(p.fecha)} por ${moneda(p.montoDeLaBoletaEntero ?? p.monto, codigoMoneda(p.monedaDeLaBoleta ?? m))}`}
                       queQueda={
                         p.montoDeLaBoletaEntero !== null && Math.abs(p.montoDeLaBoletaEntero - Number(p.monto)) > 0.005
-                          ? `Se anula el pago entero, no solo lo que tomaba esta factura (${moneda(p.monto, m)}): cada factura de la OC vuelve a deber lo que tomaba de él.`
-                          : 'La factura vuelve a deber lo que tomaba de ese pago.'
+                          ? `Se anula el pago entero, no solo lo que tomaba esta factura (${moneda(p.monto, m)}). Cada factura de la OC que lo tomaba lo vuelve a tomar de lo que quede pagado a cuenta, y lo que no alcance lo debe aquí.`
+                          : 'La factura lo vuelve a tomar de lo que quede pagado a cuenta de la OC, y lo que no alcance lo debe aquí.'
                       }
                       aCuenta
                       puedeDevolver={false}
@@ -2031,6 +2031,8 @@ function CompraACuentaFila({
   // Lo que sus facturas parciales cubren se paga por ellas: a cuenta queda lo que falta facturar.
   const saldo = redondear(Math.max(c.por_pagar ?? total - pagado, 0))
   const varias = (c.facturas_parciales ?? '').includes(',')
+  // Lo que sus facturas parciales todavía esperan de esta OC: lo toma primero el próximo pago a cuenta.
+  const debe = Number(c.parciales_deben ?? 0)
   const condicion = c.condicion_pago === 'CREDITO' ? `crédito a ${c.dias_credito ?? 0} días` : 'contado'
   const documentos: DocumentoParaPagar[] = verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(c.id), descarga: true }] : []
   const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio && !c.factura_otra_moneda
@@ -2083,9 +2085,14 @@ function CompraACuentaFila({
                 </>
               )}
               .{' '}
-              {c.factura_otra_moneda
-                ? null
-                : `Si ${varias ? 'a alguna le falta' : 'le falta'} algo, se paga en «Facturas por pagar» o lo toma el próximo pago a cuenta; lo demás espera a la factura del resto.`}
+              {c.factura_otra_moneda ? null : debe > 0 ? (
+                <>
+                  {varias ? 'Esperan' : 'Espera'} de esta OC <span className="tabular whitespace-nowrap">{moneda(debe, m)}</span>: lo toma
+                  el próximo pago a cuenta, o se paga en «Facturas por pagar». Lo demás queda para la factura del resto.
+                </>
+              ) : (
+                `${varias ? 'Ya están cubiertas' : 'Ya está cubierta'}: lo que se pague a cuenta queda para la factura del resto.`
+              )}
             </p>
           )}
           {c.factura_otra_moneda && (
@@ -2146,7 +2153,7 @@ function CompraACuentaFila({
               cuentas={cuentasCaja}
               paraPagar={<ParaPagar documentos={documentos} cuentas={c.cuentasProveedor} monedaDocumento={m} sinCuentas={sinCuentas(verCuentas, true)} />}
               principal={false}
-              aCuenta={{ motivo: !c.siguio_motivo, parciales: c.facturas_parciales }}
+              aCuenta={{ motivo: !c.siguio_motivo, parciales: c.facturas_parciales, debe: Number(c.parciales_deben ?? 0) }}
             />
           </div>
         )}
@@ -2177,7 +2184,7 @@ function CompraACuentaFila({
                     etiqueta={`el pago a cuenta del ${fecha(p.fecha_pago)} por ${moneda(p.monto, m)}`}
                     queQueda={
                       c.facturas_parciales && Number(c.tomado ?? 0) > 0
-                        ? 'La OC queda sin ese pago a cuenta, y la factura parcial que tomaba de él vuelve a deberlo.'
+                        ? 'La OC queda sin ese pago a cuenta. Si una factura lo tomaba, lo vuelve a tomar de lo que quede pagado a cuenta, y lo que no alcance lo debe en «Facturas por pagar».'
                         : 'La OC queda sin ese pago a cuenta.'
                     }
                     aCuenta

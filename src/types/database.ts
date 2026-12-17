@@ -19630,6 +19630,7 @@ export type Database = {
           facturado: number | null
           por_pagar: number | null
           factura_otra_moneda: string | null
+          parciales_deben: number | null
         }[]
       }
       compras_de_la_factura: {
@@ -22291,6 +22292,7 @@ export type Database = {
           facturado: number | null
           tomado: number | null
           libre: number | null
+          debe: number | null
           por_pagar: number | null
           otra_moneda: string | null
         }[]
