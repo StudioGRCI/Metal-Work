@@ -84,7 +84,7 @@ alter table public.cotizaciones_pdf_versiones
   add column if not exists incluye_igv boolean,
   add column if not exists forma_pago text;
 comment on column public.cotizaciones_pdf_versiones.forma_pago is
-  'La forma de pago que tenía la cotización en esta versión. Vacía en las versiones archivadas antes de la migración 20261220100000 (también el monto, la moneda y el IGV).';
+  'La forma de pago que tenía la cotización en esta versión. Vacía en las versiones archivadas antes de la migración 20261222100000 (también el monto, la moneda y el IGV).';
 
 -- Copiada tal cual de la 20260929220000, con lo comercial de la versión que se
 -- archiva. El IGV se toma de `cotizaciones_pdf_igv` solo si es de esa versión.
@@ -345,7 +345,7 @@ end;
 $function$;
 
 comment on function public.cotizacion_aprobada_de_la_ot(uuid) is
-  'La cotización aprobada de una OT, para quien ve la OT: número, versión que vale, cuándo y quién la aprobó, unidades y si hay una corrección por revisar o rechazada. El precio, la moneda, el IGV y la forma de pago de la versión aprobada, solo a quien ve lo comercial (ve_lo_comercial_de_la_ot): a la planta le llegan vacíos. Una fila o ninguna (OT sin cotización, anulada, o que quien llama no ve). Migración 20261220100000.';
+  'La cotización aprobada de una OT, para quien ve la OT: número, versión que vale, cuándo y quién la aprobó, unidades y si hay una corrección por revisar o rechazada. El precio, la moneda, el IGV y la forma de pago de la versión aprobada, solo a quien ve lo comercial (ve_lo_comercial_de_la_ot): a la planta le llegan vacíos. Una fila o ninguna (OT sin cotización, anulada, o que quien llama no ve). Migración 20261222100000.';
 
 revoke all on function public.cotizacion_aprobada_de_la_ot(uuid) from public, anon;
 grant execute on function public.cotizacion_aprobada_de_la_ot(uuid) to authenticated;

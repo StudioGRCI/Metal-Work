@@ -230,7 +230,7 @@ export async function cotizacionPdfDeOrden(ordenId: string) {
 
   const aprobadaAnterior = data.estado !== 'APROBADA'
     // De la tabla, no de la vista: el precio con que se aprobó se archiva desde la
-    // migración 20261220100000, y la tabla se lee con el mismo permiso comercial.
+    // migración 20261222100000, y la tabla se lee con el mismo permiso comercial.
     ? await supabase.from('cotizaciones_pdf_versiones')
       .select('nombre_archivo, ruta_storage, mime_type, monto_venta, moneda')
       .eq('cotizacion_id', data.id)
@@ -258,7 +258,7 @@ export async function cotizacionPdfDeOrden(ordenId: string) {
     // El monto de la venta, solo de la versión aprobada: el de una corrección
     // todavía no es el que vale (observaciones de Administración, pedido 5). Con
     // una corrección, el que se archivó con la versión aprobada (vacío si se
-    // archivó antes de la migración 20261220100000).
+    // archivó antes de la migración 20261222100000).
     venta: (() => {
       const fuente = data.estado === 'APROBADA' ? data : aprobadaAnterior?.data
       return fuente?.monto_venta != null
@@ -290,7 +290,7 @@ export type CotizacionAprobadaDeLaOt = {
  * La cotización aprobada de una OT, para quien ve la OT (plan de las OT en el
  * sistema, entrega 2): qué se aprobó, cuándo y quién. El precio, el IGV y la
  * forma de pago los da la base solo a quien ve lo comercial
- * (`cotizacion_aprobada_de_la_ot`, migración 20261220100000): aquí no se tapa
+ * (`cotizacion_aprobada_de_la_ot`, migración 20261222100000): aquí no se tapa
  * nada, se pinta lo que llega. `null` si la OT no salió de una cotización, está
  * anulada o quien mira no la ve.
  */

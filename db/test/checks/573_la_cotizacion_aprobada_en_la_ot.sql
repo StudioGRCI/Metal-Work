@@ -1,5 +1,5 @@
 -- La cotización aprobada va unida a su OT y cada puesto ve lo suyo (migración
--- 20261220100000; plan de las OT en el sistema, entrega 2: «se visualice en
+-- 20261222100000; plan de las OT en el sistema, entrega 2: «se visualice en
 -- planta sin el precio final ni forma de pago, solo le aparezca al área de
 -- Gerencias, Admi y conta y tesorería»). Cada paso con la cuenta del puesto y
 -- `set local role authenticated`:

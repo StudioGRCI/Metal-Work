@@ -13,7 +13,7 @@ import type { PerfilSesion } from '../sesion'
  * 2026-12-02 (pedido del puesto de Producción; migración 20261202100000): vuelve
  * a **consultar** la OT —resumen, expediente y planos—, sin tareas con foto ni
  * vistos buenos, que siguen siendo del reporte diario y de su código. Desde la
- * 20261220100000 también la «Cotización aprobada», sin lo comercial (lo tapa la
+ * 20261222100000 también la «Cotización aprobada», sin lo comercial (lo tapa la
  * base), cuando la OT salió de una cotización.
  */
 export const PUESTOS_POR_CODIGO = ['SUPERVISOR_GENERAL', 'ALMACENERO', 'REQUERIMIENTOS'] as const
