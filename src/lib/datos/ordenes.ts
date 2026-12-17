@@ -587,7 +587,7 @@ export async function estadoDeSalida(ordenId: string) {
       .maybeSingle(),
     supabase
       .from('ot_entregas')
-      .select('id, fecha_entrega, salida_confirmada_en, confirmador:usuarios!ot_entregas_salida_confirmada_por_fkey(puesto)')
+      .select('id, numero, fecha_entrega, salida_confirmada_en, confirmador:usuarios!ot_entregas_salida_confirmada_por_fkey(puesto)')
       .eq('orden_id', ordenId)
       .maybeSingle(),
     supabase.from('ot_salidas')
@@ -623,6 +623,7 @@ export async function estadoDeSalida(ordenId: string) {
     } | null,
     entrega: entrega.data as unknown as {
       id: string
+      numero: string
       fecha_entrega: string
       salida_confirmada_en: string | null
       confirmador: { puesto: string | null } | null

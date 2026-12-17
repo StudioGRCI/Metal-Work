@@ -106,10 +106,17 @@ export function Bitacora({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Insignia tono={tipo.tono}>{tipo.etiqueta}</Insignia>
+                      {/* «hace 3 segundos» se cuenta contra el reloj: el servidor y
+                          el navegador lo calculan con un instante de diferencia
+                          y, recién registrado, no dicen lo mismo. Sin esto React
+                          lo daba por error de hidratación y volvía a pintar el
+                          historial entero (se vio al abrirlo apenas el sistema
+                          movió el estado). La hora exacta va en `title`. */}
                       <time
                         dateTime={evento.ocurrido_en}
                         title={fechaHora(evento.ocurrido_en)}
                         className="text-xs text-texto-tenue"
+                        suppressHydrationWarning
                       >
                         {tiempoRelativo(evento.ocurrido_en)}
                       </time>

@@ -129,6 +129,20 @@ export function loQueSigueAlAprobar(reglas: ReglasDeLaOt | null): string {
 }
 
 /**
+ * Lo que le pasa al estado de la OT cuando Administración da por terminado el
+ * trabajo de una garantía o de un mantenimiento, para decirlo en la ventana
+ * antes de confirmar. Con la regla quitada la base la pasa a «Terminada»; la
+ * que está en pausa no se mueve hasta que se reanude, y entonces pasa sola.
+ * Con la regla frenando no cambia. Sin las reglas a la vista no se promete
+ * nada (`null`).
+ */
+export function loQueHaceTerminarElTrabajo(estado: string, reglas: ReglasDeLaOt | null): string | null {
+  if (!reglas || reglas.estado === null) return null
+  if (!elEstadoSaleDeLoRegistrado(reglas)) return 'La OT no cambia de estado.'
+  return estado === 'PAUSADA' ? 'La OT está en pausa: pasa a «Terminada» cuando se reanude.' : 'La OT pasa a «Terminada».'
+}
+
+/**
  * Quién registra el acta, para decírselo a quien no la registra. Con la regla
  * 33 quitada la tiene Administración; si vuelve a frenar, solo quien lleva la
  * entrega en el taller.

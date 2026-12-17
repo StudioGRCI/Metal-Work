@@ -7,8 +7,11 @@
  *      La OT del banco no tiene unidad: pide la placa y el vehículo, y el
  *      ingreso queda con el código «OT 9455-AAAA». La salida queda apagada y
  *      dice que espera a Administración, sin hablar del avance.
- *   2. Administración da por terminado el mantenimiento desde la OT: la OT no
- *      cambia de estado y a Requerimientos le llega el aviso.
+ *   2. Administración da por terminado el mantenimiento desde la OT: la OT pasa
+ *      a «Terminada» sola, porque su estado sale de lo registrado (migración
+ *      20261221100000, plan de áreas independientes, entrega 2), y a
+ *      Requerimientos le llega el aviso. Si la regla del estado de la OT vuelve
+ *      a frenar, la OT no cambia de estado: la sonda lee la regla de hoy.
  *   3. Requerimientos ve el mantenimiento terminado, falta Tesorería.
  *   4. Requerimientos, en el monitor, abre un RQ: el buscador de código ofrece
  *      «OT 9455-AAAA» con «Mantenimiento», y en el insumo el grupo «NIPLERÍA»
@@ -19,8 +22,9 @@
  *
  * Arma, como dueño de la base del banco, la OT de mantenimiento 9455-AAAA sin
  * unidad, aprobada, del primer cliente. Si una vuelta anterior la dio por
- * terminada, quita esa marca y anula el ingreso que quedó en la planta (es la
- * base local del banco).
+ * terminada, quita esa marca (sin ella la base devuelve la OT sola a
+ * «Aprobada») y anula el ingreso que quedó en la planta (es la base local del
+ * banco).
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE, CAPTURAS.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -81,6 +85,16 @@ if (!orden) {
   )
 }
 await consulta(`delete from public.ot_garantia_terminada where orden_id = $1`, [orden.id])
+// Desde que el estado sale de lo registrado, la marca también termina la OT, y
+// quitarla la devuelve sola a «Aprobada»: se vuelve a leer cómo quedó.
+;[orden] = await consulta(`select id, estado from public.ordenes_trabajo where id = $1`, [orden.id])
+if (['TERMINADA', 'ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)) {
+  throw new Error(`La OT de mantenimiento ${NUMERO} quedó ${orden.estado} de una vuelta anterior y no volvió sola: rehaz la base con preparar.sh.`)
+}
+// Con la regla del estado de la OT quitada (n.º 7 de «Entre áreas»), dar por
+// terminado el mantenimiento pasa la OT a «Terminada»; si frena, no la mueve.
+const [reglaDelEstado] = await consulta(`select modo from public.reglas_entre_areas where codigo = 'PERMISO_PARA_EL_ESTADO_DE_LA_OT'`)
+const SOLA = reglaDelEstado?.modo === 'SE_QUITA'
 await consulta(
   `update public.registro_vehiculos set anulado_en = now(), anulado_por = ingreso_por, motivo_anulacion = 'Vuelta anterior del banco'
     where (orden_id = $1 or placa = $2) and salida_en is null and anulado_en is null`,
@@ -225,6 +239,10 @@ let registroId = null
   await boton.click()
   const v = pagina.locator('[role="dialog"]')
   comprobar(limpio(await v.innerText()).includes('Terminar el mantenimiento'), 'la ventana dice que termina el mantenimiento')
+  comprobar(
+    limpio(await v.innerText()).includes(SOLA ? 'La OT pasa a «Terminada».' : 'La OT no cambia de estado.'),
+    `y qué le pasa al estado: ${SOLA ? 'la OT pasa a «Terminada»' : 'la OT no cambia de estado'}`,
+  )
   await v.locator('#nota_garantia').fill('Frenos cambiados, avisó Producción')
   const confirmar = v.getByRole('button', { name: 'Dar por terminado', exact: true })
   await Promise.all([1, 2, 3].map(() => confirmar.click({ force: true, timeout: 2000 }).catch(() => {})))
@@ -236,8 +254,21 @@ let registroId = null
 
   const marcas = await consulta(`select terminada_por, nota from public.ot_garantia_terminada where orden_id = $1`, [orden.id])
   comprobar(marcas.length === 1 && marcas[0].terminada_por === adm.id, `en la base: una marca, de Administración (${marcas.length})`)
-  const [despues] = await consulta(`select estado from public.ordenes_trabajo where id = $1`, [orden.id])
-  comprobar(despues.estado === orden.estado, `la OT sigue ${despues.estado}`)
+  const [despues] = await consulta(`select estado, estado_segun, estado_segun_detalle from public.ordenes_trabajo where id = $1`, [orden.id])
+  if (SOLA) {
+    comprobar(
+      despues.estado === 'TERMINADA' && despues.estado_segun === 'TRABAJO_TERMINADO' &&
+        (despues.estado_segun_detalle ?? '').startsWith('Administración dio por terminado el mantenimiento el '),
+      `la OT pasó sola de ${orden.estado} a «Terminada», y la base dejó escrito por qué (${despues.estado} · ${despues.estado_segun} · «${despues.estado_segun_detalle}»)`,
+    )
+    comprobar(
+      (await pagina.locator('h1').getByText('Terminada', { exact: true }).count()) === 1 &&
+        (await pagina.locator('h1').getByText(/^Mantenimiento (terminado|por terminar)$/).count()) === 0,
+      'y el título dice «Terminada», sin repetirlo con la insignia del mantenimiento',
+    )
+  } else {
+    comprobar(despues.estado === orden.estado, `la OT sigue ${despues.estado}`)
+  }
   const avisos = await consulta(
     `select ruta from public.notificaciones where usuario_id = $1 and origen_id = $2 and titulo = $3`,
     [req.id, registroId, `El mantenimiento de la OT ${NUMERO} está terminado`],

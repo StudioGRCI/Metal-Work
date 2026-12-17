@@ -412,7 +412,9 @@ async function leerAverias(): Promise<Leido> {
  * De las entregadas se traen solo las que la base no dejó marcadas «con acta»
  * (`estado_segun`), y el acta se confirma en su tabla, como en
  * `ordenesQueEsperanElActa`: la lee quien tiene `ordenes.ver`, lo mismo que
- * pide esta fuente.
+ * pide esta fuente. El filtro va plano, como allá (los cuatro estados, y de
+ * ellos la que no está entregada o no tiene la marca del acta): un `and(…)`
+ * anidado dentro del `or` no lo sabe traducir el banco local.
  */
 async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
   const supabase = await createClient()
@@ -426,7 +428,8 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
           ' etapas:ot_etapas!ot_etapas_orden_id_fkey(fecha_inicio_programada, fecha_fin_programada, creado_en, actualizado_en),' +
           ' acta:ot_entregas!ot_entregas_orden_id_fkey(id)',
       )
-      .or('estado.in.(APROBADA,PROGRAMADA,TERMINADA),and(estado.eq.ENTREGADA,or(estado_segun.is.null,estado_segun.neq.ACTA))')
+      .in('estado', ['APROBADA', 'PROGRAMADA', 'TERMINADA', 'ENTREGADA'])
+      .or('estado.neq.ENTREGADA,estado_segun.is.null,estado_segun.neq.ACTA')
       .order('creado_en')
       .limit(TOPE),
   ])

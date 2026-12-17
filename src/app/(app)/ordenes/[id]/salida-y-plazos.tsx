@@ -23,6 +23,7 @@ type Liberacion = {
 
 type Entrega = {
   id: string
+  numero: string
   fecha_entrega: string
   salida_confirmada_en: string | null
   confirmador: { puesto: string | null } | null
@@ -158,6 +159,9 @@ export function SalidaDeUnidad({
                 {fechaHora(liberacion.liberado_en)}
                 {liberacion.observacion && <span className="block">{liberacion.observacion}</span>}
               </>
+            ) : yaSalio ? (
+              // La unidad ya salió: lo que la liberación destraba ahora es el acta.
+              'Falta confirmar que el cliente está al día: sin eso el acta no se registra.'
             ) : (
               'El cliente tiene que estar al día antes de que la unidad salga.'
             )
@@ -190,7 +194,9 @@ export function SalidaDeUnidad({
           cumplida={Boolean(entrega)}
           titulo="Acta de entrega"
           detalle={entrega
-            ? `Registrada el ${formatearFecha(entrega.fecha_entrega)}`
+            // El número y la fecha del acta, no «registrada el»: la que se
+            // registra con la unidad ya afuera lleva la fecha de esa salida.
+            ? `${entrega.numero} del ${formatearFecha(entrega.fecha_entrega)}`
             : liberacion
               ? puedeRegistrarEntrega
                 ? `Salida liberada. Usa «${entregadaSinActa ? 'Registrar acta' : 'Registrar entrega'}» en la cabecera para guardar la conformidad del cliente.`

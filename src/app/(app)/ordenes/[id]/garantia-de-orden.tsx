@@ -1,5 +1,7 @@
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { reglasDeLaOt } from '@/lib/datos/estado-de-la-ot'
 import { garantiaTerminada } from '@/lib/datos/ordenes'
+import { loQueHaceTerminarElTrabajo } from '@/lib/dominio/estado-de-la-ot'
 import { fechaHora, puesto } from '@/lib/format'
 import { puede, type PerfilSesion } from '@/lib/sesion'
 
@@ -74,13 +76,19 @@ export async function GarantiaDeOrden({ orden, perfil }: { orden: OrdenDeGaranti
   }
   if (orden.estado === 'ANULADA' || YA_TERMINADA.includes(orden.estado)) return null
 
+  // Lo que la ventana dice del estado antes de confirmar sigue a la regla de
+  // hoy: quitada, la OT pasa a «Terminada»; frenando, no cambia. Las reglas ya
+  // las pidió la cabecera en este mismo pedido (`cache`).
+  const termina = puede(perfil, 'ordenes.editar')
+  const loDelEstado = termina ? loQueHaceTerminarElTrabajo(orden.estado, await reglasDeLaOt()) : null
+
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso">
       <p>
         <strong>{textos.porTerminar}.</strong>{' '}
-        {puede(perfil, 'ordenes.editar') ? textos.paraQuienTermina : textos.paraLosDemas}
+        {termina ? textos.paraQuienTermina : textos.paraLosDemas}
       </p>
-      {puede(perfil, 'ordenes.editar') && <TerminarGarantia ordenId={orden.id} numero={orden.numero} tipo={orden.tipo_trabajo} />}
+      {termina && <TerminarGarantia ordenId={orden.id} numero={orden.numero} tipo={orden.tipo_trabajo} loDelEstado={loDelEstado} />}
     </div>
   )
 }

@@ -7,6 +7,7 @@ import {
   comoVaElEstado,
   conLasQueYaSalieron,
   elEstadoSaleDeLoRegistrado,
+  loQueHaceTerminarElTrabajo,
   loQueSigueAlAprobar,
   quienRegistraElActa,
   reglasDeLaOtDesde,
@@ -144,6 +145,19 @@ test('el acta la registra Administración con la regla quitada', () => {
   assert.equal(quienRegistraElActa(QUITADAS), 'Administración')
   assert.equal(quienRegistraElActa(FRENAN), 'el responsable de la entrega')
   assert.equal(quienRegistraElActa(null), 'el responsable de la entrega')
+})
+
+test('dar por terminada la garantía o el mantenimiento: la ventana dice qué le pasa al estado según la regla de hoy', () => {
+  // Con la regla quitada la base pasa la OT a «Terminada»; en pausa, cuando se reanude.
+  assert.equal(loQueHaceTerminarElTrabajo('APROBADA', QUITADAS), 'La OT pasa a «Terminada».')
+  assert.equal(loQueHaceTerminarElTrabajo('EN_PROCESO', QUITADAS), 'La OT pasa a «Terminada».')
+  assert.equal(loQueHaceTerminarElTrabajo('PAUSADA', QUITADAS), 'La OT está en pausa: pasa a «Terminada» cuando se reanude.')
+  // Con la regla frenando, o en cualquier otro modo, el estado no se mueve solo.
+  assert.equal(loQueHaceTerminarElTrabajo('APROBADA', FRENAN), 'La OT no cambia de estado.')
+  assert.equal(loQueHaceTerminarElTrabajo('PAUSADA', { ...QUITADAS, estado: 'AVISA' }), 'La OT no cambia de estado.')
+  // Sin las reglas a la vista, o sin la del estado, no se promete nada.
+  assert.equal(loQueHaceTerminarElTrabajo('APROBADA', null), null)
+  assert.equal(loQueHaceTerminarElTrabajo('APROBADA', { ...QUITADAS, estado: null }), null)
 })
 
 const HORA = '2026-12-12T22:30:00+00:00'
