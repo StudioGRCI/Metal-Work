@@ -1,6 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 
+import { cambiosPorLoRegistrado } from '@/lib/dominio/estado-de-la-ot'
 import { ESTADO_ETAPA, ESTADO_OT, TIPO_EVENTO_BITACORA, TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
 import { puesto } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
@@ -321,7 +322,7 @@ export async function obtenerOrden(id: string) {
   const { data, error } = await supabase
     .from('ordenes_trabajo')
     .select(
-      'id, numero, estado, plan_etapas_manual, abierta_en_taller, cotizacion_pdf_id, numero_de_unidad, cliente_id, unidad_id, responsable_id, prioridad, tipo_trabajo, descripcion, especificaciones_tecnicas, datos_tecnicos, fecha_registro, fecha_inicio_programada, fecha_fin_programada, fecha_entrega_comprometida, fecha_inicio_real, fecha_fin_real, avance_porcentaje, horas_estimadas, horas_reales, motivo_pausa, motivo_anulacion, observaciones, creado_en, actualizado_en, largo_m, ancho_m, alto_m, capacidad_carga, ruedas, tipo_llantas, cantidad_ejes, tipo_suspension, colores, caracteristicas_especiales, correo_contacto, encargado_produccion_id, cliente:clientes(id, razon_social, numero_documento, telefono, correo), unidad:unidades(id, placa, numero_fmi, marca, modelo, anio, tipo_vehiculo, numero_chasis, codigo_interno, actualizado_en), sede:sedes!inner(id, nombre), tipo_carroceria:tipos_carroceria(id, nombre), responsable:usuarios!ordenes_trabajo_responsable_id_fkey(id, puesto), supervisor:usuarios!ordenes_trabajo_supervisor_id_fkey(id, puesto)',
+      'id, numero, estado, estado_desde, estado_segun, estado_segun_detalle, plan_etapas_manual, abierta_en_taller, cotizacion_pdf_id, numero_de_unidad, cliente_id, unidad_id, responsable_id, prioridad, tipo_trabajo, descripcion, especificaciones_tecnicas, datos_tecnicos, fecha_registro, fecha_inicio_programada, fecha_fin_programada, fecha_entrega_comprometida, fecha_inicio_real, fecha_fin_real, avance_porcentaje, horas_estimadas, horas_reales, motivo_pausa, motivo_anulacion, observaciones, creado_en, actualizado_en, largo_m, ancho_m, alto_m, capacidad_carga, ruedas, tipo_llantas, cantidad_ejes, tipo_suspension, colores, caracteristicas_especiales, correo_contacto, encargado_produccion_id, cliente:clientes(id, razon_social, numero_documento, telefono, correo), unidad:unidades(id, placa, numero_fmi, marca, modelo, anio, tipo_vehiculo, numero_chasis, codigo_interno, actualizado_en), sede:sedes!inner(id, nombre), tipo_carroceria:tipos_carroceria(id, nombre), responsable:usuarios!ordenes_trabajo_responsable_id_fkey(id, puesto), supervisor:usuarios!ordenes_trabajo_supervisor_id_fkey(id, puesto)',
     )
     .eq('id', id)
     .maybeSingle()
@@ -554,7 +555,9 @@ export async function fechasClaveDeOrden(ordenId: string) {
 /**
  * Si Administración ya dio por terminada la garantía de esta OT (migración
  * 20261021120000): es lo que espera la salida del vehículo que entró por
- * garantía. Va aparte del estado de la OT, que en una garantía no se mueve.
+ * garantía. Desde la entrega 2 del plan de áreas independientes es también lo
+ * que termina la OT de garantía o de mantenimiento: con la regla del estado
+ * quitada, la base la pasa a «Terminada» al darla por terminada.
  */
 export const garantiaTerminada = cache(async (ordenId: string) => {
   const supabase = await createClient()
@@ -567,11 +570,35 @@ export const garantiaTerminada = cache(async (ordenId: string) => {
   return data as unknown as { terminada_en: string; nota: string | null; quien: { puesto: string | null } | null } | null
 })
 
-/** Las tres compuertas de salida: papeles, tesorería y portería. */
+/**
+ * Cuándo salió de la planta el vehículo de la OT, según su registro de ingreso
+ * y salida: el último registro vigente del vehículo de esta OT, si tiene salida
+ * y no fue al arenado. Es la misma lectura con la que la base mueve el estado
+ * (`ot_cuando_salio_su_vehiculo`), y la recibe todo el que ve la OT, vea o no
+ * el registro de vehículos (`ot_salida_del_vehiculo`): cuándo salió la unidad es
+ * un dato de la OT. Leída de la tabla, a quien no ve los vehículos la OT le
+ * volvía a decir «Pendiente» en cuanto se registraba el acta. `null` si no
+ * salió o si salió al arenado. La usan la pestaña «Entrega» y el expediente,
+ * para decir la misma salida.
+ */
+export const salidaDelVehiculoDeLaOt = cache(async (ordenId: string): Promise<string | null> => {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ot_salida_del_vehiculo', { p_orden: ordenId })
+  // Sin esta lectura la pantalla sale igual, con lo que la OT misma dice de su salida.
+  if (error) console.error(`OT: no se pudo leer la salida del vehículo: ${error.message}`)
+  return data?.[0]?.salida_en ?? null
+})
+
+/**
+ * Las tres compuertas de salida: papeles, tesorería y portería. Y, aparte, la
+ * salida del vehículo según su registro de ingreso y salida
+ * (`salidaDelVehiculo`): desde la entrega 2 del plan de áreas independientes
+ * esa salida entrega la OT aunque falte el acta, y la tarjeta lo tiene que decir.
+ */
 export async function estadoDeSalida(ordenId: string) {
   const supabase = await createClient()
 
-  const [liberacion, entrega, fisica] = await Promise.all([
+  const [liberacion, entrega, fisica, salidaDelVehiculo] = await Promise.all([
     supabase
       .from('liberaciones_tesoreria')
       .select('liberado_en, observacion, liberador:usuarios!liberaciones_tesoreria_liberado_por_fkey(puesto)')
@@ -579,12 +606,13 @@ export async function estadoDeSalida(ordenId: string) {
       .maybeSingle(),
     supabase
       .from('ot_entregas')
-      .select('id, fecha_entrega, salida_confirmada_en, confirmador:usuarios!ot_entregas_salida_confirmada_por_fkey(puesto)')
+      .select('id, numero, fecha_entrega, salida_confirmada_en, confirmador:usuarios!ot_entregas_salida_confirmada_por_fkey(puesto)')
       .eq('orden_id', ordenId)
       .maybeSingle(),
     supabase.from('ot_salidas')
       .select('id, creado_en, constancia, responsable:usuarios!ot_salidas_registrado_por_fkey(cargo), entrega:ot_entregas!inner(orden_id)')
       .eq('entrega.orden_id', ordenId).maybeSingle(),
+    salidaDelVehiculoDeLaOt(ordenId),
   ])
 
   if (liberacion.error) throw new Error(`No se pudo leer la liberación: ${liberacion.error.message}`)
@@ -592,6 +620,8 @@ export async function estadoDeSalida(ordenId: string) {
   if (fisica.error) throw new Error('No se pudo comprobar la salida física. Vuelve a intentar.')
 
   return {
+    /** Cuándo salió el vehículo de la planta, según su registro; `null` si no salió o salió al arenado. */
+    salidaDelVehiculo: salidaDelVehiculo ? { salida_en: salidaDelVehiculo } : null,
     fisica: fisica.data,
     liberacion: liberacion.data as unknown as {
       liberado_en: string
@@ -600,6 +630,7 @@ export async function estadoDeSalida(ordenId: string) {
     } | null,
     entrega: entrega.data as unknown as {
       id: string
+      numero: string
       fecha_entrega: string
       salida_confirmada_en: string | null
       confirmador: { puesto: string | null } | null
@@ -616,6 +647,12 @@ export type EventoTimeline = {
   usuario: string | null
   /** Resumen que escribe la auditoría sola («Etapa modificada · Campos: …»), no un hecho del trabajo. */
   automatico: boolean
+  /**
+   * El cambio de estado lo dio el sistema con lo que alguien registró (el
+   * primer reporte, el avance al 100 %, la salida del vehículo): no lleva
+   * persona, y la pantalla lo dice en su lugar.
+   */
+  porLoRegistrado?: boolean
 }
 
 /**
@@ -662,18 +699,39 @@ export async function timelineDeOrden(ordenId: string, limite = 200): Promise<Ev
     }
   }
 
-  return filas
-    .filter((f) => f.ocurrido_en)
-    .map((f, i) => {
+  const conFecha = filas.filter((f) => f.ocurrido_en)
+  // El estado que movió el sistema (entrega 2 del plan de áreas independientes)
+  // deja una fila por paso a nombre de quien registró lo que lo movió, y otra
+  // con el porqué. Se cuenta una vez, sin persona: leído suelto parecía que el
+  // supervisor que reportó el avance había cambiado el estado.
+  const { automaticos, pasos } = cambiosPorLoRegistrado(conFecha)
+
+  return conFecha
+    .flatMap((f, i): EventoTimeline[] => {
+      if (pasos.has(i)) return []
+      const clave = `${f.referencia_tabla ?? 'evento'}-${f.referencia_id ?? i}-${i}`
+      const delSistema = automaticos.get(i)
+      if (delSistema) {
+        return [{
+          clave,
+          ocurrido_en: f.ocurrido_en as string,
+          categoria: 'BITACORA',
+          titulo: definir(TIPO_EVENTO_BITACORA, 'CAMBIO_ESTADO').etiqueta,
+          detalle: [estadosLegibles(`Estado de la OT: ${delSistema.anterior} → ${delSistema.nuevo}.`), delSistema.frase].filter(Boolean).join(' '),
+          usuario: null,
+          automatico: false,
+          porLoRegistrado: true,
+        }]
+      }
       const esCambioDeTrabajo = f.categoria === 'BITACORA' && f.datos !== null
         && typeof f.datos === 'object' && !Array.isArray(f.datos)
         && 'tabla' in f.datos && typeof f.datos.tabla === 'string'
       const tituloCambio = f.detalle?.split('. Campos:')[0] ?? 'Cambio de la OT'
       const detalleCambio = f.detalle?.includes('. Campos:')
         ? `Campos: ${f.detalle.split('. Campos:')[1]}` : null
-      return {
+      return [{
       // La vista es una unión sin clave propia; el índice basta para React.
-      clave: `${f.referencia_tabla ?? 'evento'}-${f.referencia_id ?? i}-${i}`,
+      clave,
       ocurrido_en: f.ocurrido_en as string,
       categoria: f.categoria ?? 'EVENTO',
       // La vista trae el tipo de la bitácora crudo («CAMBIO ESTADO») y los
@@ -690,6 +748,6 @@ export async function timelineDeOrden(ordenId: string, limite = 200): Promise<Ev
         : null,
       usuario: f.usuario_id ? (nombres.get(f.usuario_id) ?? null) : null,
       automatico: esCambioDeTrabajo || f.categoria === 'AUDITORIA',
-      }
+      }]
     })
 }

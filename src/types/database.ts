@@ -7191,6 +7191,9 @@ export type Database = {
           diseno_lider_entrega_nombre: string | null
           plan_etapas_manual: boolean
           numero_de_unidad: number | null
+          estado_segun: string | null
+          estado_segun_detalle: string | null
+          estado_desde: string | null
         }
         Insert: {
           id?: string
@@ -7241,6 +7244,9 @@ export type Database = {
           diseno_lider_entrega_nombre?: string | null
           plan_etapas_manual?: boolean
           numero_de_unidad?: number | null
+          estado_segun?: string | null
+          estado_segun_detalle?: string | null
+          estado_desde?: string | null
         }
         Update: {
           id?: string
@@ -7291,6 +7297,9 @@ export type Database = {
           diseno_lider_entrega_nombre?: string | null
           plan_etapas_manual?: boolean
           numero_de_unidad?: number | null
+          estado_segun?: string | null
+          estado_segun_detalle?: string | null
+          estado_desde?: string | null
         }
         Relationships: [
           {
@@ -8230,6 +8239,53 @@ export type Database = {
           },
           {
             foreignKeyName: "ot_equipo_diseno_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: true
+            referencedRelation: "ordenes_trabajo"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      ot_estados_por_revisar: {
+        Row: {
+          id: number
+          anotado_en: string
+        }
+        Insert: {
+          id?: number
+          anotado_en?: string
+        }
+        Update: {
+          id?: number
+          anotado_en?: string
+        }
+        Relationships: []
+      }
+      ot_estados_sin_poner_al_dia: {
+        Row: {
+          orden_id: string
+          motivo: string
+          desde: string
+          ultimo_intento: string
+          intentos: number
+        }
+        Insert: {
+          orden_id: string
+          motivo: string
+          desde?: string
+          ultimo_intento?: string
+          intentos?: number
+        }
+        Update: {
+          orden_id?: string
+          motivo?: string
+          desde?: string
+          ultimo_intento?: string
+          intentos?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ot_estados_sin_poner_al_dia_orden_id_fkey"
             columns: ["orden_id"]
             isOneToOne: true
             referencedRelation: "ordenes_trabajo"
@@ -22741,9 +22797,36 @@ export type Database = {
         }
         Returns: number
       }
+      ot_anotar_para_poner_al_dia: {
+        Args: {
+          p_clave: string | null
+        }
+        Returns: null
+      }
+      ot_anotar_que_no_se_puso_al_dia: {
+        Args: {
+          p_orden: string | null
+          p_motivo: string | null
+        }
+        Returns: null
+      }
       ot_anulada_que_reabre_la_venta: {
         Args: {
           p_cotizacion: string | null
+        }
+        Returns: string
+      }
+      ot_avance_de_sus_etapas: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: number
+      }
+      ot_como_se_lleva: {
+        Args: {
+          p_tipo: string | null
+          p_cotizacion: string | null
+          p_codigo_de_la_unidad: string | null
         }
         Returns: string
       }
@@ -22752,6 +22835,12 @@ export type Database = {
           p_orden: string | null
         }
         Returns: boolean
+      }
+      ot_cuando_salio_su_vehiculo: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: string
       }
       ot_lista_para_facturar_desde: {
         Args: {
@@ -22767,6 +22856,59 @@ export type Database = {
           creado_por: string | null
           creado_en: string | null
         }[]
+      }
+      ot_lo_registrado: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: {
+          clase: string | null
+          codigo: string | null
+          avance: number | null
+          empezo: boolean | null
+          empezo_con: string | null
+          empezo_el: string | null
+          termino: boolean | null
+          termino_con: string | null
+          termino_el: string | null
+          salio: boolean | null
+          salio_con: string | null
+          salio_el: string | null
+          documento: string | null
+        }[]
+      }
+      ot_poner_al_dia_las_del_codigo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: number
+      }
+      ot_poner_al_dia_su_estado: {
+        Args: {
+          p_orden: string | null
+          p_regla?: string | null
+          p_sin_esperar?: boolean | null
+        }
+        Returns: string
+      }
+      ot_poner_al_dia_todas: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          revisadas: number | null
+          movidas: number | null
+          fallaron: number | null
+        }[]
+      }
+      ot_poner_al_dia_y_anotar: {
+        Args: {
+          p_orden: string | null
+          p_regla?: string | null
+          p_sin_esperar?: boolean | null
+        }
+        Returns: {
+          estado: string | null
+          fallo: boolean | null
+        }
       }
       ot_recalcular_avance: {
         Args: {
@@ -22795,6 +22937,14 @@ export type Database = {
           p_usuario_id?: string | null
         }
         Returns: string
+      }
+      ot_salida_del_vehiculo: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: {
+          salida_en: string | null
+        }[]
       }
       ot_sin_codigo_desde: {
         Args: {

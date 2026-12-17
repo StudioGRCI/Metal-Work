@@ -703,7 +703,7 @@ export async function comentarOrden(_previo: unknown, datos: FormData): Promise<
 export async function liberarTesoreria(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'tesoreria.liberar')) {
-    return { ok: false, error: 'Liberar la salida es de tesorería o de gerencia.' }
+    return { ok: false, error: 'Liberar la salida es de Tesorería o de Gerencia.' }
   }
 
   const analisis = z

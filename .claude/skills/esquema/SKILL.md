@@ -87,14 +87,22 @@ npx tsc --noEmit && npx eslint && npx next build
   en Storage), con un comentario que explica por qué. Desde la entrega 3 del
   plan de datos de demostración (2026-11-28) eso vale para todo el archivo: la
   OT nace de su cotización aprobada, Diseño pone las etapas y el taller avanza.
-- **Lo que solo da la jefatura de taller va con la sesión del administrador**, y
-  lo dice el comentario: cambiar el estado de la OT, el acta, confirmar la
-  salida, la salida física y el reporte de la hoja de la OT. La supervisión
-  consulta la OT desde el 2026-12-02 (`ordenes.ver`, migración `20261202100000`),
-  pero `confirmar_salida_porteria` la rechaza por su puesto
+- **El estado de la OT no se pone a mano: sale de lo registrado** (migración
+  `20261221100000`). La OT pasa sola a «En proceso» con el primer registro del
+  taller (la etapa del código que marca su área, el reporte diario, un visto
+  bueno de la ficha) y a «Terminada» cuando su código llega al 100 %; el acta,
+  la confirmación de la salida y la salida física las registra Administración
+  (`ordenes.entregar`). Con la sesión del administrador quedan solo
+  «Programada» (la OT que todavía no empieza) y el reporte de la hoja de la OT,
+  que así se cargó en la entrega 3, y lo dice el comentario. Un registro puesto
+  antes de tiempo mueve la OT antes de tiempo: el V°B° de un accesorio va
+  después de que el taller empezó, y la última etapa del código se cierra en la
+  sección donde la unidad sale (cerrada en la sección de venta, la plataforma
+  quedaba «Terminada» ahí, con su trámite abierto antes que el del ITSE). La
+  supervisión consulta la OT desde el 2026-12-02 (`ordenes.ver`, migración
+  `20261202100000`), pero `confirmar_salida_porteria` la rechaza por su puesto
   (`es_supervision_de_area()`, migración `20261202110000`) aunque tenga
-  `produccion.actividades`; el reporte de la hoja de la OT sigue con la sesión
-  del administrador porque así se cargó la entrega 3. El
+  `produccion.actividades`. El
   V°B° de los pasos de la ficha sí lo da la supervisión, desde el código, con
   `marcar_vobo_verificacion` (migración 20261129100000): si la demostración lo
   muestra hecho, va con `pg_temp.demo_como` del supervisor de cada área y esa
@@ -104,7 +112,15 @@ npx tsc --noEmit && npx eslint && npx next build
   diferido: sin `set constraints all immediate`, la OC se recibía y entregaba
   antes de que Gerencia la viera y quedaba «no requerida» (2026-11-27, la
   primera vuelta de los datos de compras). La sección que llama funciones con
-  disparadores diferidos abre con esa línea, como hacen los checks.
+  disparadores diferidos abre con esa línea, como hacen los checks. La que
+  toca algo de lo que sale el estado de la OT (etapas del código, reportes,
+  fichas, vehículos, actas) abre con `set constraints
+  public.trg_ot_estados_por_revisar_al_cerrar immediate;`, con el nombre del
+  disparador para no adelantar los demás diferidos: sin ella el sistema mueve
+  la OT al cerrar el bloque, después de que el bloque puso sus fechas, y el
+  historial queda con la hora de la carga y sin autor (2026-12-17). El paso que
+  hace el sistema deja dos filas en la bitácora (el paso y su porqué, con
+  `datos.automatico`): el bloque de fechas lleva las dos a la misma hora.
 - **La demostración gasta números reales, así que se carga solo a propósito.**
   El archivo se detiene sin `PGOPTIONS='-c demo.base_de_prueba=si'`, que pone
   `herramientas/banco/preparar.sh`. Un párrafo que dice «solo en una base de
@@ -171,6 +187,19 @@ política `borrar_*` eliminada y el `grant delete` revocado.
   se cierra así una tabla que alguna función recibe entera (`puesto(usuarios)`):
   la fila entera exige leer todas las columnas, y en `usuarios` eso tumbó la
   lista de OT para todos (se probó en el banco y se deshizo).
+
+- **El acta (`ot_entregas`) se registra columna por columna y no se corrige por
+  la API.** Es un documento numerado: desde la migración 20261221100000 la
+  sesión escribe al registrarla solo lo que llena el formulario (`orden_id`,
+  `recibe_nombre`, `recibe_documento`, `recibe_cargo`, `garantia_meses`,
+  `conforme`, `observaciones`); el número sale de su serie, y la fecha y el
+  autor, de sus valores por omisión. Un `insert` que nombre otra columna
+  (`numero`, `fecha_entrega`, `entregado_por`) cae con «permission denied for
+  table ot_entregas», también en la demostración y en un check que corran con
+  `set local role authenticated`. Una columna nueva que el formulario deba
+  llenar necesita su `grant insert (columna)`. Y `authenticated` no tiene
+  `update` sobre la tabla: lo que se le escribe después (el aviso a portería)
+  va por una función que corre como dueña y sella quién y cuándo.
 
 *(Sección viva: aquí se anota lo que salió mal al tocar el esquema. Ver `aprender`.)*
 
@@ -408,3 +437,23 @@ política `borrar_*` eliminada y el `grant delete` revocado.
   queda como envoltorio `language sql` que llama a la nueva; la acción manda
   los diez y, mientras producción no tenga la migración, reintenta con nueve
   si recibe PGRST202 (`20261023200000`, `tesoreria/caja-diaria/acciones.ts`).
+- **Un disparador diferido sobre una tabla de trabajo impide alterarla en la
+  misma transacción.** Con un evento diferido pendiente, `alter table` cae con
+  «cannot ALTER TABLE … because it has pending trigger events», y eso hace
+  `pruebas_limpiar` (apaga y prende disparadores alrededor de sus borrados) y
+  cualquier migración que escriba filas y después altere la tabla. La primera
+  versión de la `20261221100000` puso disparadores diferidos en catorce tablas y
+  en `ordenes_trabajo`, y cayó el check 501. Lo que tiene que correr «al cerrar
+  la transacción» va en una tabla propia que siempre queda vacía
+  (`ot_estados_por_revisar`): las tablas de trabajo llevan un disparador
+  corriente que anota la llave en una lista de la transacción y deja una fila
+  en esa tabla, y el único disparador diferido es el de ella, que atiende la
+  lista y borra su fila. El check 581 altera dos tablas con la señal pendiente.
+- **Un cambio que debe verse «del sistema» no se reconoce por una marca sola.**
+  La marca de la transacción (`set_config(…, true)`) la puede escribir quien
+  llegue a ejecutar SQL con su sesión. En la `20261221100000` la marca del
+  estado que sale de lo registrado vale solo si además `current_user` no es
+  `authenticated`, `anon` ni `service_role`, es decir, dentro de una función
+  del sistema; por eso el disparador que la lee es `security invoker` (como
+  dueño, `current_user` sería siempre el dueño). El check 581 lo prueba con la
+  marca puesta a mano por Administración y por el administrador.

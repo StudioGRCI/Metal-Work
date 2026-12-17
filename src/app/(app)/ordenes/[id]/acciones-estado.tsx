@@ -5,6 +5,13 @@ import { useState } from 'react'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
+import {
+  loQueSigueAlAprobar,
+  mesesDeGarantiaQueProponeElActa,
+  porQueElActaNoProponeGarantia,
+  soloCambiaDeEstadoHoy,
+  type ReglasDeLaOt,
+} from '@/lib/dominio/estado-de-la-ot'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { useEnvio } from '@/lib/envio'
 
@@ -26,6 +33,12 @@ type Transicion = {
  * ot_transicion_valida y de fn_ot_permiso_por_estado en la base: aquí solo
  * decide qué botones se ven, y la base sigue siendo la que garantiza que el
  * cambio es legítimo.
+ *
+ * Desde la entrega 2 del plan de áreas independientes el estado sale de lo
+ * registrado: el primer registro del taller la inicia y el avance al 100 % la
+ * termina, sin estos botones. Quedan para quien tiene el permiso, porque la
+ * base sigue aceptando el cambio a mano; lo que «Aprobar orden» confirma se
+ * arma con las reglas de hoy (`loQueSigueAlAprobar`).
  */
 const SIGUIENTES: Record<string, Transicion[]> = {
   BORRADOR: [
@@ -33,7 +46,8 @@ const SIGUIENTES: Record<string, Transicion[]> = {
       estado: 'APROBADA',
       etiqueta: 'Aprobar orden',
       permisos: ['ordenes.aprobar'],
-      confirmar: 'Tras aprobarla, Diseño define las etapas y Administración programa sus fechas antes de iniciar el trabajo.',
+      // Lo que se confirma depende de las reglas entre áreas: lo pone `AccionesEstado`.
+      confirmar: '',
     },
     { estado: 'ANULADA', etiqueta: 'Anular', permisos: ['ordenes.anular'], motivo: true },
   ],
@@ -80,9 +94,10 @@ const SIGUIENTES: Record<string, Transicion[]> = {
     { estado: 'ANULADA', etiqueta: 'Anular', permisos: ['ordenes.anular'], motivo: true },
   ],
   // ENTREGADA no figura como transición a propósito: no se alcanza cambiando el
-  // estado -la base rechaza ese UPDATE- sino registrando el acta de conformidad.
+  // estado -la base rechaza ese UPDATE- sino registrando el acta de conformidad
+  // o, desde la entrega 2, con la salida del vehículo que queda en su registro.
   // Facturada la marca la oficina (migración 110); el taller que ya cambiaba
-  // estados sigue pudiendo.
+  // estados sigue pudiendo. Sin acta no se ofrece: la base no la deja facturar.
   ENTREGADA: [
     {
       estado: 'FACTURADA',
@@ -106,11 +121,33 @@ export function AccionesEstado({
   orden,
   permisos,
   esAdmin,
+  reglas,
 }: {
-  /** `abiertaEnTaller`: la abrió el taller; por revisar, la aprueba o rechaza el jefe de producción. */
-  orden: { id: string; estado: string; abiertaEnTaller?: boolean | null }
+  orden: {
+    id: string
+    estado: string
+    /** La abrió el taller; por revisar, la aprueba o rechaza el jefe de producción. */
+    abiertaEnTaller?: boolean | null
+    /** Entregada y sin acta de conformidad: la entregó la salida del vehículo. Se ofrece el acta y todavía no la factura. */
+    sinActa?: boolean
+    /** Lo que dejó escrito la base de esa salida («El vehículo salió de la planta el …»). */
+    salidaDelVehiculo?: string | null
+    /**
+     * Tesorería todavía no libera su salida: la base no acepta el acta, así que
+     * no se ofrece —ni «Registrar entrega» en la terminada ni «Registrar acta»
+     * en la que ya salió— hasta que esté la liberación. La cabecera dice que
+     * el acta la espera. Sin el dato no se afirma, y el botón se ofrece.
+     */
+    sinLiberar?: boolean
+    /** Tesorería ya liberó su salida: la ventana del acta no vuelve a pedirlo. Sin el dato no se afirma. */
+    yaLiberada?: boolean
+    /** El tipo de trabajo, para los meses de garantía que propone el acta. */
+    tipoTrabajo?: string | null
+  }
   permisos: string[]
   esAdmin: boolean
+  /** Las reglas entre áreas de la OT, para lo que confirma «Aprobar orden». */
+  reglas: ReglasDeLaOt | null
 }) {
   // Lo que pide motivo o confirmación se hace en una ventana. Cada apertura la
   // monta de nuevo (`vez`): así no arrastra el error ni el texto de la anterior.
@@ -124,6 +161,8 @@ export function AccionesEstado({
   const porRevisar = Boolean(orden.abiertaEnTaller) && orden.estado === 'BORRADOR'
   const revisa = porRevisar && permisos.includes('ordenes.revisar_taller')
 
+  const sinActa = orden.estado === 'ENTREGADA' && Boolean(orden.sinActa)
+
   const disponibles = (SIGUIENTES[orden.estado] ?? [])
     .filter(
       (t) =>
@@ -131,11 +170,24 @@ export function AccionesEstado({
         t.permisos.some((p) => permisos.includes(p)) ||
         (revisa && (t.estado === 'APROBADA' || t.estado === 'ANULADA')),
     )
+    // Sin acta no se factura (la base lo rechaza): primero el acta, que se ofrece aquí mismo.
+    .filter((t) => !(sinActa && t.estado === 'FACTURADA'))
     .map((t) => (porRevisar && t.estado === 'ANULADA' ? { ...t, etiqueta: 'Rechazar' } : t))
+    .map((t) => (orden.estado === 'BORRADOR' && t.estado === 'APROBADA' ? { ...t, confirmar: loQueSigueAlAprobar(reglas) } : t))
 
-  // La entrega solo tiene sentido con la orden terminada, y es la única acción
-  // que no cambia el estado sino que registra un documento.
-  const puedeEntregar = orden.estado === 'TERMINADA' && (esAdmin || permisos.includes('ordenes.entregar'))
+  // El acta es la única acción que no cambia el estado sino que registra un
+  // documento. Va con la orden terminada, que con ella queda entregada, y con la
+  // que ya salió de la planta y todavía no la tiene. Mientras Tesorería no
+  // libere su salida no se ofrece en ninguna de las dos: la base la rechaza, y
+  // la cabecera ya dice que el acta espera la liberación.
+  const puedeEntregar =
+    (orden.estado === 'TERMINADA' || sinActa) && !orden.sinLiberar && (esAdmin || permisos.includes('ordenes.entregar'))
+  // En la garantía y el mantenimiento, con la regla 7 quitada, el acta no se
+  // pide: la entrega la salida del vehículo. Si Tesorería liberó por si acaso,
+  // el acta se ofrece igual, en segundo plano y con su nombre, «Registrar
+  // acta»: «Registrar entrega» en primario se leía como la forma de entregar
+  // la unidad, y la tarjeta de abajo dice que no necesita acta.
+  const actaOpcional = soloCambiaDeEstadoHoy(orden.tipoTrabajo, reglas)
 
   if (disponibles.length === 0 && !puedeEntregar) return null
 
@@ -154,14 +206,16 @@ export function AccionesEstado({
           t === 'entrega' ? (
             <Boton
               key="entrega"
-              variante="primario"
+              variante={actaOpcional ? 'secundario' : 'primario'}
               tamano="sm"
+              data-registrar-acta={sinActa ? 'tardia' : 'entrega'}
+              data-acta-opcional={actaOpcional ? 'si' : undefined}
               onClick={() => {
                 setVez((v) => v + 1)
                 setEntregando(true)
               }}
             >
-              Registrar entrega
+              {sinActa || actaOpcional ? 'Registrar acta' : 'Registrar entrega'}
             </Boton>
           ) : t.motivo || t.confirmar ? (
             <Boton
@@ -178,7 +232,15 @@ export function AccionesEstado({
         )}
       </div>
 
-      <VentanaEntrega key={`entrega-${vez}`} ordenId={orden.id} abierta={entregando} alCerrar={() => setEntregando(false)} />
+      <VentanaEntrega
+        key={`entrega-${vez}`}
+        ordenId={orden.id}
+        abierta={entregando}
+        alCerrar={() => setEntregando(false)}
+        yaSalio={sinActa ? { salida: orden.salidaDelVehiculo ?? null, liberada: orden.yaLiberada === true } : null}
+        tipoTrabajo={orden.tipoTrabajo ?? null}
+        opcional={actaOpcional}
+      />
 
       <VentanaCambio
         key={`cambio-${vez}`}
@@ -282,7 +344,34 @@ function VentanaCambio({
  * tesorería se perdían el nombre, el documento y las observaciones de quien
  * recibía, con el error lejos, en la cabecera.
  */
-function VentanaEntrega({ ordenId, abierta, alCerrar }: { ordenId: string; abierta: boolean; alCerrar: () => void }) {
+function VentanaEntrega({
+  ordenId,
+  abierta,
+  alCerrar,
+  yaSalio,
+  tipoTrabajo,
+  opcional,
+}: {
+  ordenId: string
+  abierta: boolean
+  alCerrar: () => void
+  /** El tipo de trabajo de la OT: una garantía o un mantenimiento proponen 0 meses. */
+  tipoTrabajo: string | null
+  /**
+   * La OT ya está entregada y le falta su acta. Si la entregó la salida del
+   * vehículo, `salida` es lo que dejó escrito la base y el acta toma la
+   * fecha de esa salida (`fn_acta_pone_al_dia_la_ot`); en una entregada de
+   * antes, sin esa salida, va `null` y el acta lleva la fecha de hoy.
+   * `liberada`: Tesorería ya liberó su salida, y la ventana no lo vuelve a
+   * pedir; mientras no se sepa, lo recuerda, porque sin eso la base no la acepta.
+   */
+  yaSalio: { salida: string | null; liberada: boolean } | null
+  /**
+   * Garantía o mantenimiento con la regla 7 quitada: no necesitan acta, y la
+   * ventana no la presenta como el paso que falta para entregar.
+   */
+  opcional: boolean
+}) {
   const { alEnviar, enviando, error } = useEnvio(registrarEntrega, alCerrar)
 
   return (
@@ -290,7 +379,15 @@ function VentanaEntrega({ ordenId, abierta, alCerrar }: { ordenId: string; abier
       abierta={abierta}
       alCerrar={alCerrar}
       titulo="Acta de conformidad"
-      descripcion="La orden debe estar terminada y liberada por tesorería. Al guardar el acta queda entregada; después falta avisar a portería desde el resumen."
+      descripcion={
+        yaSalio
+          ? yaSalio.salida
+            ? `${yaSalio.salida} El acta lleva la fecha de esa salida y la garantía corre desde ese día.${yaSalio.liberada ? '' : ' La orden debe estar liberada por Tesorería.'}`
+            : `La orden ya figura entregada y le falta su acta de conformidad.${yaSalio.liberada ? '' : ' Debe estar liberada por Tesorería.'}`
+          : opcional
+            ? 'Es opcional, para cuando el cliente la pide. Al guardarla la OT queda entregada; después se avisa a portería desde la pestaña «Entrega».'
+            : 'La orden debe estar terminada y liberada por Tesorería. Al guardar el acta queda entregada; después falta avisar a portería desde la pestaña «Entrega».'
+      }
       ancho="sm"
     >
       <form onSubmit={alEnviar} className="space-y-3">
@@ -319,8 +416,24 @@ function VentanaEntrega({ ordenId, abierta, alCerrar }: { ordenId: string; abier
           </Campo>
         </div>
 
-        <Campo etiqueta="Garantía (meses)" htmlFor="garantia_meses">
-          <Entrada id="garantia_meses" name="garantia_meses" type="number" inputMode="numeric" min={0} max={120} defaultValue={12} />
+        {/* Doce meses para la carrocería que se entrega; cero en una atención de
+            garantía o un mantenimiento, que no vuelven a empezar la garantía de
+            la unidad. El porqué del cero va a la vista: sin él parece un olvido. */}
+        <Campo
+          etiqueta="Garantía (meses)"
+          htmlFor="garantia_meses"
+          ayuda={porQueElActaNoProponeGarantia(tipoTrabajo) ?? undefined}
+          ayudaEnIcono={false}
+        >
+          <Entrada
+            id="garantia_meses"
+            name="garantia_meses"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={120}
+            defaultValue={mesesDeGarantiaQueProponeElActa(tipoTrabajo)}
+          />
         </Campo>
 
         <Campo etiqueta="Observaciones" htmlFor="obs_entrega">
@@ -334,7 +447,7 @@ function VentanaEntrega({ ordenId, abierta, alCerrar }: { ordenId: string; abier
             Cancelar
           </Boton>
           <Boton type="submit" tamano="sm" variante="primario" cargando={enviando}>
-            Registrar entrega
+            {yaSalio || opcional ? 'Registrar acta' : 'Registrar entrega'}
           </Boton>
         </div>
       </form>

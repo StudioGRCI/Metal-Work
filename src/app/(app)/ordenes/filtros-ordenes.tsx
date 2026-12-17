@@ -6,14 +6,18 @@ import { Loader2, Search, X } from 'lucide-react'
 
 import { Boton } from '@/components/ui/boton'
 import { Entrada, Seleccion } from '@/components/ui/campos'
+import { FILTRO_FALTA_EL_ACTA } from '@/lib/dominio/estado-de-la-ot'
 import { ESTADO_OT, ORDEN_ESTADO_OT, PRIORIDAD, opciones } from '@/lib/dominio/estados'
 import { FILTRO_COSTO_POR_CERRAR } from '@/lib/dominio/expediente'
 
 const ESTADOS = opciones(ESTADO_OT, ORDEN_ESTADO_OT)
 const PRIORIDADES = opciones(PRIORIDAD)
 
-/** `costoPorCerrar`: ofrece el filtro de las terminadas con el costo por cerrar, solo a quien lo cierra. */
-export function FiltrosOrdenes({ costoPorCerrar = false }: { costoPorCerrar?: boolean }) {
+/**
+ * `costoPorCerrar`: ofrece el filtro de las terminadas con el costo por cerrar, solo a quien lo cierra.
+ * `faltaElActa`: ofrece el de las que esperan su acta de conformidad, solo a quien las libera o la registra.
+ */
+export function FiltrosOrdenes({ costoPorCerrar = false, faltaElActa = false }: { costoPorCerrar?: boolean; faltaElActa?: boolean }) {
   const router = useRouter()
   const params = useSearchParams()
   const [pendiente, iniciarTransicion] = useTransition()
@@ -116,7 +120,7 @@ export function FiltrosOrdenes({ costoPorCerrar = false }: { costoPorCerrar?: bo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busqueda])
 
-  const hayFiltros = ['q', 'estado', 'prioridad', 'atrasadas', ...(costoPorCerrar ? ['costo'] : [])].some((k) => params.get(k))
+  const hayFiltros = ['q', 'estado', 'prioridad', 'atrasadas', ...(costoPorCerrar ? ['costo'] : []), ...(faltaElActa ? ['acta'] : [])].some((k) => params.get(k))
 
   // Lo escrito todavía no está en la URL, o la tabla se está rehaciendo: en
   // ambos casos lo que se ve abajo ya no responde a lo que se acaba de pedir.
@@ -205,6 +209,20 @@ export function FiltrosOrdenes({ costoPorCerrar = false }: { costoPorCerrar?: bo
             onChange={(e) => navegar({ costo: e.target.checked ? FILTRO_COSTO_POR_CERRAR : null })}
           />
           Costo por cerrar
+        </label>
+      )}
+
+      {/* Adonde llevan los pendientes de la liberación de tesorería y del acta:
+          las terminadas y las que ya salieron de la planta sin ella. */}
+      {faltaElActa && (
+        <label className="flex h-11 cursor-pointer items-center gap-2 rounded-[var(--radius-base)] border border-borde-fuerte bg-superficie px-3 text-sm text-texto-suave sm:h-9">
+          <input
+            type="checkbox"
+            className="size-5 accent-[var(--acento)] sm:size-3.5"
+            checked={params.get('acta') === FILTRO_FALTA_EL_ACTA}
+            onChange={(e) => navegar({ acta: e.target.checked ? FILTRO_FALTA_EL_ACTA : null })}
+          />
+          Falta el acta
         </label>
       )}
 

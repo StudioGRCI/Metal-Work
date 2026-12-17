@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils'
 export function TituloConAyuda({
   children,
   nombre,
+  rotulo,
   descripcion,
   ayuda,
   claseAyuda,
@@ -33,6 +34,11 @@ export function TituloConAyuda({
   children: ReactNode
   /** El título en texto, para que cada «i» de la pantalla se anuncie distinto. */
   nombre?: string
+  /**
+   * Cómo se anuncia la «i» cuando no explica para qué sirve la pantalla sino
+   * otra cosa de su título («Cómo cambia el estado de la OT»). Gana a `nombre`.
+   */
+  rotulo?: string
   /** Lo que se ve siempre debajo del título. */
   descripcion?: ReactNode
   ayuda: ReactNode
@@ -50,7 +56,7 @@ export function TituloConAyuda({
           type="button"
           aria-expanded={abierta}
           aria-controls={id}
-          aria-label={nombre ? `Para qué sirve: ${nombre}` : 'Para qué sirve'}
+          aria-label={rotulo ?? (nombre ? `Para qué sirve: ${nombre}` : 'Para qué sirve')}
           data-ayuda
           onClick={() => setAbierta((a) => !a)}
           className={cn(
