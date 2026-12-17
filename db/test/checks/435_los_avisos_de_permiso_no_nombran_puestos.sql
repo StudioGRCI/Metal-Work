@@ -559,6 +559,13 @@ set local role authenticated;
 select test.debe_fallar(format($q$update public.ordenes_trabajo set estado = 'FACTURADA' where id = %L$q$, pg_temp.id('ot_cerrada')),
   'Gerencia no marca la orden como facturada', 'No tienes permiso para marcar la orden como facturada.');
 reset role;
+-- Sin acta no se factura (migración 20261221100000), y eso se mira después del
+-- permiso: a Gerencia, arriba, se le dijo que no la marca aunque la OT todavía
+-- no tenía acta. Para que Administración la marque, la OT lleva la suya.
+set local session_replication_role = replica;
+insert into public.ot_entregas (numero, orden_id, recibe_nombre, garantia_meses)
+values ('ACT-QA-435', pg_temp.id('ot_cerrada'), 'Quien recibe (check 435)', 12);
+set local session_replication_role = origin;
 select pg_temp.como('administracion');
 set local role authenticated;
 update public.ordenes_trabajo set estado = 'FACTURADA' where id = pg_temp.id('ot_cerrada');

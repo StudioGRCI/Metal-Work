@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { diasEnEspera, diasHabilesEnEspera } from '@/lib/datos/dias-en-espera'
+import { reglasDeLaOt } from '@/lib/datos/estado-de-la-ot'
 import {
   recorridoDeAverias,
   recorridoDeCotizaciones,
@@ -12,6 +13,7 @@ import {
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { enlaceCodigo } from '@/lib/dominio/codigos-internos'
+import { soloCambiaDeEstadoHoy } from '@/lib/dominio/estado-de-la-ot'
 import {
   agruparPorArea,
   juntarPartes,
@@ -114,6 +116,7 @@ type Organigrama = {
 
 const PERMISO_INICIAR_OT = 'ordenes.cambiar_estado'
 const PERMISO_ENTREGAR_OT = 'ordenes.entregar'
+const PERMISO_LIBERAR_OT = 'tesoreria.liberar'
 
 /** Una incrustación llega como objeto o como lista de uno, según la llave. */
 const uno = <T,>(valor: T | T[] | null | undefined): T | null => (Array.isArray(valor) ? (valor[0] ?? null) : (valor ?? null))
@@ -138,13 +141,13 @@ async function leerOrganigrama(): Promise<Organigrama> {
     supabase.from('roles').select('id, codigo, nombre'),
     supabase.from('areas').select('id, nombre'),
     todasLasFilas(() => supabase.from('usuarios').select('id, puesto, rol_id, area_id, activo'), ['id']),
-    supabase.from('roles_permisos').select('rol_id, permiso_codigo').in('permiso_codigo', [PERMISO_INICIAR_OT, PERMISO_ENTREGAR_OT]),
+    supabase.from('roles_permisos').select('rol_id, permiso_codigo').in('permiso_codigo', [PERMISO_INICIAR_OT, PERMISO_ENTREGAR_OT, PERMISO_LIBERAR_OT]),
   ])
   const cuentas = { data: leidas.data as unknown as Cuenta[], error: leidas.error }
   if (roles.error) throw new Error(`No se pudieron leer los roles: ${roles.error.message}`)
   if (areas.error) throw new Error(`No se pudieron leer las áreas: ${areas.error.message}`)
   if (cuentas.error) throw new Error(`No se pudieron leer los puestos de las cuentas: ${cuentas.error.message}`)
-  if (permisos.error) throw new Error(`No se pudo leer quién pasa la OT a «En proceso» y quién la entrega: ${permisos.error.message}`)
+  if (permisos.error) throw new Error(`No se pudo leer quién pasa la OT a «En proceso», quién libera su salida y quién la entrega: ${permisos.error.message}`)
   const codigoDelRol = new Map((roles.data ?? []).map((r) => [r.id, r.codigo]))
   const nombreDelArea = new Map((areas.data ?? []).map((a) => [a.id, a.nombre]))
   return {
@@ -402,21 +405,43 @@ async function leerAverias(): Promise<Leido> {
 }
 
 /**
- * Las OT que no empezaron o que terminaron y no se entregaron. No tienen
- * recorrido: qué esperan sale de las reglas de la base (`loQueEsperaLaOt`), y
- * quién puede pasarlas a «En proceso» o entregarlas, de los permisos de cada rol.
+ * Las OT que no empezaron, las que terminaron y no se entregaron, y las que ya
+ * salieron de la planta y siguen sin su acta. No tienen recorrido: qué esperan
+ * sale de las reglas de la base en el modo en que estén hoy (`loQueEsperaLaOt`
+ * con `reglasDeLaOt`), y quién puede pasarlas a «En proceso» o registrar su
+ * acta, de los permisos de cada rol.
+ *
+ * Con cada una viene la liberación de Tesorería (`ver_liberaciones` la da a
+ * quien ve la orden): mientras falte, la OT que espera su acta la tiene
+ * Tesorería, porque sin la liberación el acta no entra.
+ *
+ * De las entregadas se traen solo las que la base no dejó marcadas «con acta»
+ * (`estado_segun`), y el acta se confirma en su tabla, como en
+ * `ordenesQueEsperanElActa`: la lee quien tiene `ordenes.ver`, lo mismo que
+ * pide esta fuente. El filtro va plano, como allá (los cuatro estados, y de
+ * ellos la que no está entregada o no tiene la marca del acta): un `and(…)`
+ * anidado dentro del `or` no lo sabe traducir el banco local.
+ *
+ * La garantía y el mantenimiento, terminados o entregados, no salen mientras la
+ * regla 7 esté quitada: su OT solo cambia de estado y no se le pide la
+ * liberación ni el acta (`loQueEsperaLaOt` con `soloCambiaDeEstadoHoy`). Sin
+ * empezar esperan su primer registro, como toda OT.
  */
 async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
   const supabase = await createClient()
-  const [org, { data, error }] = await Promise.all([
+  const [org, reglas, { data, error }] = await Promise.all([
     organigrama,
+    reglasDeLaOt(),
     supabase
       .from('ordenes_trabajo')
       .select(
-        'id, numero, estado, plan_etapas_manual, creado_en, fecha_fin_real, cliente:clientes(razon_social), unidad:unidades(codigo_interno), tipo_carroceria:tipos_carroceria(nombre),' +
-          ' etapas:ot_etapas!ot_etapas_orden_id_fkey(fecha_inicio_programada, fecha_fin_programada, creado_en, actualizado_en)',
+        'id, numero, estado, estado_segun, estado_desde, tipo_trabajo, plan_etapas_manual, creado_en, fecha_fin_real, cliente:clientes(razon_social), unidad:unidades(codigo_interno), tipo_carroceria:tipos_carroceria(nombre),' +
+          ' etapas:ot_etapas!ot_etapas_orden_id_fkey(fecha_inicio_programada, fecha_fin_programada, creado_en, actualizado_en),' +
+          ' acta:ot_entregas!ot_entregas_orden_id_fkey(id),' +
+          ' liberacion:liberaciones_tesoreria!liberaciones_tesoreria_orden_id_fkey(liberado_en)',
       )
-      .in('estado', ['APROBADA', 'PROGRAMADA', 'TERMINADA'])
+      .in('estado', ['APROBADA', 'PROGRAMADA', 'TERMINADA', 'ENTREGADA'])
+      .or('estado.neq.ENTREGADA,estado_segun.is.null,estado_segun.neq.ACTA')
       .order('creado_en')
       .limit(TOPE),
   ])
@@ -425,6 +450,9 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
     id: string
     numero: string
     estado: string
+    estado_segun: string | null
+    estado_desde: string | null
+    tipo_trabajo: string | null
     plan_etapas_manual: boolean
     creado_en: string | null
     fecha_fin_real: string | null
@@ -432,11 +460,14 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
     unidad: { codigo_interno: string | null } | { codigo_interno: string | null }[] | null
     tipo_carroceria: { nombre: string | null } | { nombre: string | null }[] | null
     etapas: { fecha_inicio_programada: string | null; fecha_fin_programada: string | null; creado_en: string | null; actualizado_en: string | null }[] | null
+    acta: { id: string } | { id: string }[] | null
+    liberacion: { liberado_en: string | null } | { liberado_en: string | null }[] | null
   }
   const ordenes = (data ?? []) as unknown as Fila[]
   const puedeDar = {
     iniciar: quienPuede(org.rolesCon(PERMISO_INICIAR_OT), org.roles, org.cuentas),
     entregar: quienPuede(org.rolesCon(PERMISO_ENTREGAR_OT), org.roles, org.cuentas),
+    liberar: quienPuede(org.rolesCon(PERMISO_LIBERAR_OT), org.roles, org.cuentas),
   }
   return {
     nota: siLlegoAlTope(ordenes.length, TOPE, `las ${TOPE} órdenes de trabajo más antiguas que esperan`),
@@ -453,8 +484,14 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
             creadaEn: e.creado_en,
             actualizadaEn: e.actualizado_en,
           })),
+          estadoDesde: o.estado_desde,
+          sinActa: o.estado === 'ENTREGADA' && !uno(o.acta),
+          liberada: Boolean(uno(o.liberacion)),
+          liberadaEn: uno(o.liberacion)?.liberado_en ?? null,
+          soloCambiaDeEstado: soloCambiaDeEstadoHoy(o.tipo_trabajo, reglas),
         },
         puedeDar,
+        reglas,
       )
       if (!espera) return []
       const codigo = uno(o.unidad)?.codigo_interno ?? null

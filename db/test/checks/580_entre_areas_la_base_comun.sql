@@ -142,19 +142,21 @@ select test.afirmar(
 -- la tabla lo detiene un disparador, también a quien tiene todos los permisos
 -- sobre ella (una migración). Y detrás del disparador sigue la regla de la
 -- tabla: con la marca de la función puesta, la que no gobierna tampoco cambia.
+-- Se prueba con la regla 1, que se queda en «Frena»: las que cada entrega pasa
+-- a su modo aprobado (la 7, la 8 y la 33 desde la 20261221100000) ya gobiernan.
 select test.debe_fallar(
-  $$update public.reglas_entre_areas set modo = 'SE_QUITA' where numero = 7$$,
+  $$update public.reglas_entre_areas set modo = 'SE_QUITA' where numero = 1$$,
   'y no puede estar de otro modo, ni escribiendo en la tabla: el modo se cambia con su función',
   'se cambia con cambiar_regla_entre_areas');
 select set_config('entre_areas.cambia_regla', 'si', true);
 select test.debe_fallar(
-  $$update public.reglas_entre_areas set modo = 'SE_QUITA' where numero = 7$$,
+  $$update public.reglas_entre_areas set modo = 'SE_QUITA' where numero = 1$$,
   'ni aunque el disparador lo dejara pasar: la que no gobierna su candado frena', 'ck_reglas_entre_areas_gobernada');
 select set_config('entre_areas.cambia_regla', '', true);
 -- El código es la llave de la regla: no se cambia en ningún modo, tampoco en
 -- la que frena y todavía no gobierna su candado.
 select test.debe_fallar(
-  $$update public.reglas_entre_areas set codigo = 'QA_580_OTRO_CODIGO' where numero = 7$$,
+  $$update public.reglas_entre_areas set codigo = 'QA_580_OTRO_CODIGO' where numero = 1$$,
   'y su código no se cambia: es su llave', 'es su llave');
 select test.debe_fallar(
   $$insert into public.reglas_entre_areas

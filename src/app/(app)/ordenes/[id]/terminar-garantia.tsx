@@ -14,8 +14,18 @@ import { darPorTerminadaLaGarantia } from '../acciones'
  * mantenimiento (migración 20261120500000), cuando el taller avisa. Pregunta antes: no se deshace con otro toque. La ventana se
  * cierra solo cuando la base aceptó; si rechaza, el error sale junto a la nota
  * y la nota se queda escrita.
+ *
+ * `loDelEstado` es lo que la ventana dice del estado de la OT antes de
+ * confirmar (`loQueHaceTerminarElTrabajo`): desde que el estado sale de lo
+ * registrado, dar por terminado el trabajo pasa la OT a «Terminada». `null` si
+ * no se pudo saber: entonces no se dice nada del estado.
  */
-export function TerminarGarantia({ ordenId, numero, tipo }: { ordenId: string; numero: string; tipo: 'GARANTIA' | 'MANTENIMIENTO' }) {
+export function TerminarGarantia({ ordenId, numero, tipo, loDelEstado }: {
+  ordenId: string
+  numero: string
+  tipo: 'GARANTIA' | 'MANTENIMIENTO'
+  loDelEstado: string | null
+}) {
   const [abierta, setAbierta] = useState(false)
   // Cada apertura monta la ventana de nuevo: no arrastra el error de la anterior.
   const [vez, setVez] = useState(0)
@@ -32,15 +42,24 @@ export function TerminarGarantia({ ordenId, numero, tipo }: { ordenId: string; n
       >
         {tipo === 'GARANTIA' ? 'Dar por terminada la garantía' : 'Dar por terminado el mantenimiento'}
       </Boton>
-      <VentanaGarantia key={vez} ordenId={ordenId} numero={numero} tipo={tipo} abierta={abierta} alCerrar={() => setAbierta(false)} />
+      <VentanaGarantia
+        key={vez}
+        ordenId={ordenId}
+        numero={numero}
+        tipo={tipo}
+        loDelEstado={loDelEstado}
+        abierta={abierta}
+        alCerrar={() => setAbierta(false)}
+      />
     </>
   )
 }
 
-function VentanaGarantia({ ordenId, numero, tipo, abierta, alCerrar }: {
+function VentanaGarantia({ ordenId, numero, tipo, loDelEstado, abierta, alCerrar }: {
   ordenId: string
   numero: string
   tipo: 'GARANTIA' | 'MANTENIMIENTO'
+  loDelEstado: string | null
   abierta: boolean
   alCerrar: () => void
 }) {
@@ -51,7 +70,7 @@ function VentanaGarantia({ ordenId, numero, tipo, abierta, alCerrar }: {
       abierta={abierta}
       alCerrar={alCerrar}
       titulo={tipo === 'GARANTIA' ? 'Terminar la garantía' : 'Terminar el mantenimiento'}
-      descripcion={`OT ${numero}. Hazlo cuando el taller avise que terminó. La OT no cambia de estado; si el vehículo está en la planta, a Requerimientos le llega el aviso, y sale con el visto de Tesorería. No se deshace.`}
+      descripcion={`OT ${numero}. Hazlo cuando el taller avise que terminó. ${loDelEstado ? `${loDelEstado} ` : ''}Si el vehículo está en la planta, a Requerimientos le llega el aviso, y sale con el visto de Tesorería. No se deshace.`}
       ancho="sm"
     >
       <form onSubmit={alEnviar} className="space-y-3">

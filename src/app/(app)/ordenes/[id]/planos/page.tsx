@@ -7,6 +7,7 @@ import { cumplimientoDeOrden } from '@/lib/datos/cumplimiento'
 import { areasDelTaller } from '@/lib/datos/actividades'
 import { areasParaEtapas, listarEtapas, obtenerOrden } from '@/lib/datos/ordenes'
 import { cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
+import { comoAvanzaLaOt } from '@/lib/datos/estado-de-la-ot'
 import { pendientesDeOrden } from '@/lib/datos/pendientes-ot'
 import { terminoDelCodigoDeLaOt } from '@/lib/datos/tiempos-entrega'
 import { exigirPermiso, puede, puedeHojaDeArea } from '@/lib/sesion'
@@ -29,7 +30,7 @@ export default async function PaginaPlanos({ params, searchParams }: {
   // El colaborador de Diseño solo abre la orden en papel: un enlace viejo lo lleva a ella.
   if (!secciones.includes('planos')) redirect(soloVeLaOrdenEnPapel(perfil) ? `/ordenes/${id}` : '/sin-permiso')
   const query = await searchParams
-  const [orden, versiones, catalogos, cumplimiento, areas, etapas, areasEtapas, pendientes, cotizacionPdf, terminoDelCodigo] = await Promise.all([
+  const [orden, versiones, catalogos, cumplimiento, areas, etapas, areasEtapas, pendientes, cotizacionPdf, terminoDelCodigo, comoAvanza] = await Promise.all([
     obtenerOrden(id), versionesDePlanos(id),
     puede(perfil, ['diseno.planos', 'diseno.subir_pdf'])
       ? catalogosDePlanos(id)
@@ -46,6 +47,8 @@ export default async function PaginaPlanos({ params, searchParams }: {
     pendientesDeOrden(id),
     veCotizacionEnOt(perfil) ? cotizacionPdfDeOrden(id) : Promise.resolve(null),
     terminoDelCodigoDeLaOt(id),
+    // Por qué está en su estado y qué la hace avanzar, como en las demás pestañas.
+    comoAvanzaLaOt(id),
   ])
   if (!orden) notFound()
   const abierta = !['BORRADOR', 'ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)
@@ -69,7 +72,7 @@ export default async function PaginaPlanos({ params, searchParams }: {
           : null
   const esSupervision = perfil.rol.codigo === 'SUPERVISOR'
   return <>
-    <CabeceraDeOrden orden={orden} perfil={perfil} vista="planos" secciones={seccionesDeOrden(perfil, orden)}
+    <CabeceraDeOrden orden={orden} perfil={perfil} vista="planos" secciones={seccionesDeOrden(perfil, orden)} comoAvanza={comoAvanza}
       contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo} />
     <div className="mt-5 space-y-5">
       <div className="min-w-0 space-y-4">

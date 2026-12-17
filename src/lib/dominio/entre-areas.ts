@@ -262,46 +262,111 @@ export type OtDelTablero = {
   creadaEn: string | null
   terminadaEn: string | null
   etapas: readonly { inicio: string | null; fin: string | null; creadaEn: string | null; actualizadaEn: string | null }[]
+  /** Desde cuándo está en su estado (`estado_desde`); vacío en los estados de antes de la entrega 2. */
+  estadoDesde?: string | null
+  /** Entregada y sin su acta de conformidad: la entregó la salida del vehículo, registrada antes que el acta. */
+  sinActa?: boolean
+  /** Tesorería ya liberó su salida: sin eso el acta no entra. Sin el dato (`null`) no se afirma que falta. */
+  liberada?: boolean | null
+  /** Cuándo la liberó: desde entonces la tiene quien registra el acta. */
+  liberadaEn?: string | null
+  /**
+   * Es una garantía o un mantenimiento (`soloCambiaDeEstado` de
+   * `estado-de-la-ot.ts`): su OT solo cambia de estado, y terminada o entregada
+   * no espera la liberación ni el acta.
+   */
+  soloCambiaDeEstado?: boolean
 }
+
+/**
+ * El modo de las dos reglas entre áreas que deciden qué espera una OT sin
+ * iniciar: la del estado (n.º 7) y la de las etapas y sus fechas (n.º 8). Como
+ * `ReglasDeLaOt` de `estado-de-la-ot.ts`; `null` en la que no se pudo leer.
+ */
+export type ReglasDelInicio = { estado: string | null; inicio: string | null }
 
 const masReciente = (horas: readonly (string | null)[]) =>
   horas.reduce<string | null>((mayor, h) => (h && (!mayor || Date.parse(h) > Date.parse(mayor)) ? h : mayor), null)
 
 /**
- * Qué espera una OT que todavía no empezó, o que terminó y no se entregó, con
- * las mismas reglas de la base (`fn_ot_exigir_plan_de_etapas`,
- * `fn_ot_permiso_por_estado`, `fn_entrega_antes_insert`): sin etapas, a Diseño;
- * con etapas sin fecha, a Administración; con el plan completo, a quien puede
- * pasarla a «En proceso»; terminada, a quien registra el acta. La que está en
- * proceso, pausada o cerrada no espera a otra área: `null`.
+ * Qué espera una OT que todavía no empezó, o que terminó y le falta su acta,
+ * con las mismas reglas de la base (`fn_ot_exigir_plan_de_etapas`,
+ * `fn_ot_permiso_por_estado`, `ot_poner_al_dia_su_estado`,
+ * `fn_entrega_antes_insert`) y en el modo en que estén hoy (`reglas`):
+ *
+ * - Mientras la regla de las etapas no esté quitada, la OT con plan de etapas
+ *   espera a Diseño (sin etapas) y a Administración (etapas sin fecha).
+ * - Con el plan completo, o sin esa regla: si el estado sale de lo registrado
+ *   (la regla del estado quitada, entrega 2 del plan de áreas independientes),
+ *   espera el primer registro del taller, que la inicia solo; si no, a quien
+ *   puede pasarla a «En proceso».
+ * - Terminada, a quien registra el acta; también la que ya está entregada sin
+ *   ella, porque la entregó la salida del vehículo, registrada antes que el acta.
+ *   En las dos, mientras falte la liberación de Tesorería (`liberada` en falso)
+ *   la tiene Tesorería: sin la liberación el acta no entra, y decir «registra
+ *   el acta» mandaba a un paso que la base rechaza.
+ * - La garantía y el mantenimiento, terminados o entregados, no esperan a
+ *   nadie aquí: su OT solo cambia de estado, con la salida de su vehículo, y
+ *   no se le pide la liberación ni el acta (`soloCambiaDeEstado`).
+ *
+ * Sin las reglas a la vista (`null`) se toma lo de siempre: las dos frenan. La
+ * que está en proceso, pausada o cerrada no espera a otra área: `null`.
  */
 export function loQueEsperaLaOt(
   ot: OtDelTablero,
-  puede: { iniciar: QuienPuede; entregar: QuienPuede },
+  puede: { iniciar: QuienPuede; entregar: QuienPuede; liberar?: QuienPuede },
+  reglas: ReglasDelInicio | null = null,
 ): { tiene: string; espera: string; desde: string | null; sinCuenta: boolean } | null {
-  if (ot.estado === 'TERMINADA') {
-    return { tiene: puede.entregar.nombre, espera: 'Registra el acta de entrega.', desde: ot.terminadaEn, sinCuenta: puede.entregar.sinCuenta }
+  if (ot.estado === 'TERMINADA' || ot.estado === 'ENTREGADA') {
+    if (ot.soloCambiaDeEstado) return null
+    const yaSalio = ot.estado === 'ENTREGADA'
+    if (yaSalio && !ot.sinActa) return null
+    // La terminada espera desde que terminó; la que ya salió, desde ese día, que es cuando pasó a «Entregada».
+    const desde = yaSalio ? (ot.estadoDesde ?? ot.terminadaEn) : ot.terminadaEn
+    if (ot.liberada === false) {
+      return {
+        // El paso se llama «liberación de Tesorería» en toda la aplicación: el área es esa.
+        tiene: 'Tesorería',
+        espera: yaSalio
+          ? 'Libera la salida: la unidad ya salió de la planta, y sin la liberación el acta de conformidad no se registra.'
+          : 'Libera la salida de la unidad: sin la liberación el acta de conformidad no se registra.',
+        desde,
+        sinCuenta: puede.liberar?.sinCuenta ?? false,
+      }
+    }
+    return {
+      tiene: puede.entregar.nombre,
+      espera: yaSalio ? 'Registra el acta de conformidad: la unidad ya salió de la planta.' : 'Registra el acta de conformidad.',
+      // Con la liberación a la vista, desde que Tesorería liberó: antes no la podía registrar.
+      desde: masReciente([desde, ot.liberadaEn ?? null]) ?? desde,
+      sinCuenta: puede.entregar.sinCuenta,
+    }
   }
   if (ot.estado !== 'APROBADA' && ot.estado !== 'PROGRAMADA') return null
-  if (ot.planManual && ot.etapas.length === 0) {
-    return { tiene: 'Diseño', espera: 'Define las etapas de la OT: sin ellas el taller no puede empezar.', desde: ot.creadaEn, sinCuenta: false }
+
+  const seIniciaSola = reglas?.estado === 'SE_QUITA'
+  // Con la regla de las etapas quitada, la OT se inicia sin esperarlas.
+  const elPlanFrena = ot.planManual && reglas?.inicio !== 'SE_QUITA'
+  const sinEso = seIniciaSola ? 'la OT no se inicia sola' : 'el taller no puede empezar'
+  if (elPlanFrena && ot.etapas.length === 0) {
+    return { tiene: 'Diseño', espera: `Define las etapas de la OT: sin ellas ${sinEso}.`, desde: ot.creadaEn, sinCuenta: false }
   }
-  if (ot.planManual && ot.etapas.some((e) => !e.inicio || !e.fin)) {
+  if (elPlanFrena && ot.etapas.some((e) => !e.inicio || !e.fin)) {
     return {
       tiene: 'Administración',
-      espera: 'Pone inicio y fin a todas las etapas de la OT: sin eso el taller no puede empezar.',
+      espera: `Pone inicio y fin a todas las etapas de la OT: sin eso ${sinEso}.`,
       // Desde que Diseño dejó la última etapa: antes no había qué fechar.
       desde: masReciente(ot.etapas.map((e) => e.creadaEn)) ?? ot.creadaEn,
       sinCuenta: false,
     }
   }
-  return {
-    tiene: puede.iniciar.nombre,
-    espera: 'La pasa a «En proceso» para que el taller empiece.',
-    // Desde la última fecha puesta a sus etapas: antes la base no dejaba empezar.
-    desde: (ot.planManual ? masReciente(ot.etapas.map((e) => e.actualizadaEn ?? e.creadaEn)) : null) ?? ot.creadaEn,
-    sinCuenta: puede.iniciar.sinCuenta,
+  // Desde la última fecha puesta a sus etapas: antes la base no dejaba empezar.
+  const desde = (elPlanFrena ? masReciente(ot.etapas.map((e) => e.actualizadaEn ?? e.creadaEn)) : null) ?? ot.creadaEn
+  if (seIniciaSola) {
+    // Ya no espera a quien cambia el estado: la inicia el taller con lo que registra.
+    return { tiene: 'Supervisión', espera: 'Registra su primer avance: con eso la OT se inicia sola.', desde, sinCuenta: false }
   }
+  return { tiene: puede.iniciar.nombre, espera: 'La pasa a «En proceso» para que el taller empiece.', desde, sinCuenta: puede.iniciar.sinCuenta }
 }
 
 /** «1 plano sin recibir: P-01», «3 planos sin recibir: P-01, P-02 y P-03», «5 planos sin recibir: P-01, P-02, P-03 y 2 más». */

@@ -10,8 +10,15 @@
  *      a ella con el código «OT 9443-AAAA»; la salida queda apagada y dice que
  *      espera a Administración, sin hablar del avance del código.
  *   2. Gerencia abre la OT de garantía: dice que está por terminar, sin botón.
- *   3. Administración la da por terminada desde la OT, con una nota: la OT no
- *      cambia de estado y a Requerimientos le llega el aviso.
+ *   3. Administración la da por terminada desde la OT, con una nota: la OT pasa
+ *      a «Terminada» sola, porque su estado sale de lo registrado (migración
+ *      20261221100000, plan de áreas independientes, entrega 2), y a
+ *      Requerimientos le llega el aviso. Si la regla del estado de la OT vuelve
+ *      a frenar, la OT no cambia de estado: la sonda lee la regla de hoy y
+ *      espera lo que corresponde. La garantía solo cambia de estado: terminada,
+ *      la cabecera dice que la entrega la salida de su vehículo, sin acta; no
+ *      se ofrece «Registrar entrega», y la tarjeta «Salida de la unidad» dice
+ *      que no necesita acta.
  *   4. Requerimientos ve la garantía terminada en la lista y en el detalle, y
  *      el detalle ya no dice que espera el avance.
  *
@@ -20,7 +27,8 @@
  * Arma, como dueño de la base del banco, el código de la unidad F3P-772 (el que
  * le dio su OT en la demostración; BANCO_GAR_26/43 si no tiene) y su OT de
  * garantía 9443-AAAA aprobada. Si una vuelta anterior la dio
- * por terminada, quita esa marca (es la base local del banco).
+ * por terminada, quita esa marca (es la base local del banco): sin la marca, la
+ * base devuelve la OT sola a «Aprobada».
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE, CAPTURAS.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -83,6 +91,16 @@ if (!orden) {
   )
 }
 await consulta(`delete from public.ot_garantia_terminada where orden_id = $1`, [orden.id])
+// Desde que el estado sale de lo registrado, la marca también termina la OT, y
+// quitarla la devuelve sola a «Aprobada»: se vuelve a leer cómo quedó.
+;[orden] = await consulta(`select id, estado from public.ordenes_trabajo where id = $1`, [orden.id])
+if (['TERMINADA', 'ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)) {
+  throw new Error(`La OT de garantía ${NUMERO} quedó ${orden.estado} de una vuelta anterior y no volvió sola: rehaz la base con preparar.sh.`)
+}
+// Con la regla del estado de la OT quitada (n.º 7 de «Entre áreas»), dar por
+// terminada la garantía pasa la OT a «Terminada»; si frena, no la mueve.
+const [reglaDelEstado] = await consulta(`select modo from public.reglas_entre_areas where codigo = 'PERMISO_PARA_EL_ESTADO_DE_LA_OT'`)
+const SOLA = reglaDelEstado?.modo === 'SE_QUITA'
 // Si una vuelta anterior lo dejó en la planta, se anula ese ingreso (no se borra).
 await consulta(
   `update public.registro_vehiculos set anulado_en = now(), anulado_por = ingreso_por, motivo_anulacion = 'Vuelta anterior del banco'
@@ -216,7 +234,10 @@ let registroId = null
   await pagina.screenshot({ path: join(CAPTURAS, 'garantia-2-ot-por-terminar.png'), fullPage: true })
   await boton.click()
   const v = pagina.locator('[role="dialog"]')
-  comprobar(limpio(await v.innerText()).includes('La OT no cambia de estado'), 'la ventana dice qué pasa antes de confirmar')
+  comprobar(
+    limpio(await v.innerText()).includes(SOLA ? 'La OT pasa a «Terminada».' : 'La OT no cambia de estado.'),
+    `la ventana dice qué pasa antes de confirmar: ${SOLA ? 'la OT pasa a «Terminada»' : 'la OT no cambia de estado'}`,
+  )
   await v.locator('#nota_garantia').fill('  Compuerta   cambiada, avisó Maestranza ')
   // Tres toques: entra una sola vez.
   const confirmar = v.getByRole('button', { name: 'Dar por terminada', exact: true })
@@ -225,19 +246,73 @@ let registroId = null
   const hecho = limpio(await pagina.locator('p[role="status"]', { hasText: 'Garantía terminada' }).innerText().catch(() => ''))
   comprobar(hecho.includes('Compuerta cambiada, avisó Maestranza') && hecho.includes('sale con el visto de Tesorería'), `la OT dice «${hecho}»`)
   comprobar((await pagina.getByRole('button', { name: 'Dar por terminada la garantía' }).count()) === 0, 'y el botón ya no está')
-  comprobar((await pagina.locator('h1').getByText('Garantía terminada', { exact: true }).count()) === 1, 'y el título dice «Garantía terminada»')
+  if (SOLA) {
+    // El estado ya lo dice: la insignia de la garantía deja de hacer falta junto a «Terminada».
+    comprobar(
+      (await pagina.locator('h1').getByText('Terminada', { exact: true }).count()) === 1 &&
+        (await pagina.locator('h1').getByText(/^Garantía (terminada|por terminar)$/).count()) === 0,
+      'y el título dice «Terminada», sin repetirlo con la insignia de la garantía',
+    )
+    const linea = limpio(await pagina.locator('[data-estado-de-la-ot="TERMINADA"]').first().innerText().catch(() => ''))
+    comprobar(
+      // La cabecera no repite el día: está terminada desde el mismo día de la marca.
+      linea.includes('Terminada desde el') && linea.includes('Administración dio por terminada la garantía ese día.'),
+      `y debajo, desde cuándo y por qué: «${linea}»`,
+    )
+    // La garantía solo cambia de estado: la entrega la salida de su vehículo y
+    // no se le pide el acta, así que tampoco se ofrece registrarla.
+    comprobar(
+      linea.includes('Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad, salvo que el cliente la pida.') &&
+        (await pagina.getByRole('button', { name: 'Registrar entrega', exact: true }).count()) === 0,
+      'la cabecera dice que la entrega la salida de su vehículo, sin acta, y no ofrece «Registrar entrega»',
+    )
+  } else {
+    comprobar((await pagina.locator('h1').getByText('Garantía terminada', { exact: true }).count()) === 1, 'y el título dice «Garantía terminada»')
+  }
   await pagina.screenshot({ path: join(CAPTURAS, 'garantia-3-ot-terminada.png'), fullPage: true })
 
   const marcas = await consulta(`select terminada_por, nota from public.ot_garantia_terminada where orden_id = $1`, [orden.id])
   comprobar(marcas.length === 1 && marcas[0].terminada_por === adm.id && marcas[0].nota === 'Compuerta cambiada, avisó Maestranza',
     `en la base: una marca, de Administración, con su nota (${marcas.length})`)
-  const [despues] = await consulta(`select estado from public.ordenes_trabajo where id = $1`, [orden.id])
-  comprobar(despues.estado === orden.estado, `la OT sigue ${despues.estado}`)
+  const [despues] = await consulta(`select estado, estado_segun, estado_segun_detalle from public.ordenes_trabajo where id = $1`, [orden.id])
+  if (SOLA) {
+    comprobar(
+      despues.estado === 'TERMINADA' && despues.estado_segun === 'TRABAJO_TERMINADO' &&
+        (despues.estado_segun_detalle ?? '').startsWith('Administración dio por terminada la garantía el '),
+      `la OT pasó sola de ${orden.estado} a «Terminada», y la base dejó escrito por qué (${despues.estado} · ${despues.estado_segun} · «${despues.estado_segun_detalle}»)`,
+    )
+  } else {
+    comprobar(despues.estado === orden.estado, `la OT sigue ${despues.estado}`)
+  }
   const avisos = await consulta(
     `select ruta from public.notificaciones where usuario_id = $1 and origen_id = $2 and titulo = $3`,
     [req.id, registroId, `La garantía de la OT ${NUMERO} está terminada`],
   )
   comprobar(avisos.length === 1 && avisos[0].ruta === `/vehiculos/${registroId}`, 'a Requerimientos le llega el aviso, con el enlace al vehículo')
+  if (SOLA) {
+    await pagina.goto(`${BASE}/ordenes/${orden.id}?vista=entrega`, { waitUntil: 'networkidle' })
+    const tarjeta = pagina.locator('#salida-de-la-unidad')
+    await tarjeta.waitFor({ timeout: 30000 }).catch(() => {})
+    const dice = limpio(await tarjeta.innerText().catch(() => ''))
+    comprobar(
+      (await tarjeta.locator('[data-siguiente-de-la-salida="sin-obligacion"]').count()) === 1 && dice.includes('Esta garantía no necesita acta') &&
+        !dice.includes('de 4 pasos registrados'),
+      `la tarjeta «Salida de la unidad» dice que la garantía no necesita acta, sin «0 de 4»: «${dice.slice(0, 200)}»`,
+    )
+    // Los cuatro pasos van plegados: no son obligatorios, y abiertos, con
+    // «Liberar salida» como botón principal, invitaban a liberar para que el
+    // vehículo saliera. Abierto el pliegue, el botón va en segundo plano.
+    const pliegue = tarjeta.locator('details[data-pasos-del-acta="plegados"]')
+    const plegado = (await pliegue.count()) === 1 && !(await pliegue.evaluate((el) => el.open))
+    if ((await pliegue.count()) === 1) await pliegue.locator('summary').click()
+    const adentro = (await pliegue.count()) === 1 ? limpio(await pliegue.innerText()) : ''
+    const liberar = pliegue.getByRole('button', { name: 'Liberar salida', exact: true })
+    const enSegundoPlano = (await liberar.count()) === 0 || (await liberar.getAttribute('class')).includes('bg-superficie-2')
+    comprobar(plegado && adentro.includes('Si el cliente pide el acta de conformidad') && adentro.includes('Solo hace falta para registrar el acta de conformidad.') && enSegundoPlano,
+      `los pasos del acta van plegados bajo «Si el cliente pide el acta de conformidad»${(await liberar.count()) ? ', con «Liberar salida» en segundo plano' : ''}: «${adentro.slice(0, 120)}»`)
+    if ((await pliegue.count()) === 1) await pliegue.locator('summary').click()
+    await pagina.screenshot({ path: join(CAPTURAS, 'garantia-3b-salida-de-la-unidad.png') })
+  }
   comprobar(errores.length === 0, `Administración sin errores de consola (${errores.join(' | ')})`)
   await contexto.close()
 }

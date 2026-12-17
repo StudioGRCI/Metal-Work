@@ -8,6 +8,7 @@ export function EncabezadoPagina({
   titulo,
   descripcion,
   ayuda,
+  rotuloDeAyuda,
   migas,
   acciones,
   estado,
@@ -20,6 +21,11 @@ export function EncabezadoPagina({
    * de `Campo`, que se ve siempre bajo el campo.
    */
   ayuda?: ReactNode
+  /**
+   * Cómo se anuncia la «i» cuando el título no es un texto (la OT lleva su
+   * número y sus insignias) o la ayuda explica otra cosa que la pantalla.
+   */
+  rotuloDeAyuda?: string
   migas?: { titulo: string; ruta?: string }[]
   acciones?: ReactNode
   /**
@@ -65,7 +71,7 @@ export function EncabezadoPagina({
             al comienzo del siguiente se perdía la línea. */}
         <div className="min-w-0 max-w-3xl">
           {ayuda ? (
-            <TituloConAyuda ayuda={ayuda} nombre={typeof titulo === 'string' ? titulo : undefined} descripcion={texto}>
+            <TituloConAyuda ayuda={ayuda} nombre={typeof titulo === 'string' ? titulo : undefined} rotulo={rotuloDeAyuda} descripcion={texto}>
               {h1}
             </TituloConAyuda>
           ) : (

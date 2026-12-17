@@ -245,6 +245,17 @@ begin
 end $$;
 
 -- 4. Con el taller ya trabajando, no --------------------------------------------
+-- Desde la migración 20261221100000 el primer registro del taller pasa la OT a
+-- «En proceso», y la ficha deja de corregirse por eso («la OT ya está en
+-- proceso»: check 581). Para mirar aquí cada motivo por separado, con la OT
+-- todavía aprobada, el administrador vuelve la regla 7 de «Entre áreas» a
+-- «Frena»: así queda la base cuando el estado no sale de lo registrado.
+do $$
+begin
+  perform test.como_usuario(current_setting('prueba.admin')::uuid);
+  perform public.cambiar_regla_entre_areas('PERMISO_PARA_EL_ESTADO_DE_LA_OT', 'FRENA', null,
+    'Check 571: cada motivo se mira con la OT todavía aprobada.');
+end $$;
 do $$
 declare v_ruta text; v_motivo text; v_n int;
 begin

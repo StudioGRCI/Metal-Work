@@ -29,6 +29,8 @@ import { actividadesDeOrden, areasDelTaller, despachosParaReporte } from '@/lib/
 import { adjuntosDeOrden, fichaCompletaEnOtraOrden, ordenTienePdf } from '@/lib/datos/adjuntos'
 import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
 import { cotizacionAprobadaDeLaOt, cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
+import { comoAvanzaLaOt } from '@/lib/datos/estado-de-la-ot'
+import { quienRegistraElActa, soloCambiaDeEstadoHoy } from '@/lib/dominio/estado-de-la-ot'
 import { recorridoDeCotizaciones } from '@/lib/datos/recorrido'
 import { tramitesDeLaOrden } from '@/lib/datos/tramites'
 import { describirRecorridoDeLaCotizacion, recorridoDeLaUnidad } from '@/lib/dominio/recorrido'
@@ -120,8 +122,11 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   if (query.vista === 'cumplimiento') redirect(`/ordenes/${id}/planos`)
 
   const puedeVerCotizacionEnOt = veCotizacionEnOt(perfil)
-  const [orden, cotizacionPdf, pendientes, terminoDelCodigo, ocsDelCliente] = await Promise.all([
+  const [orden, comoAvanza, cotizacionPdf, pendientes, terminoDelCodigo, ocsDelCliente] = await Promise.all([
     obtenerOrden(id),
+    // Las reglas entre áreas de la OT y si ya tiene su acta: la cabecera dice
+    // con ellas por qué está en su estado y qué la hace avanzar.
+    comoAvanzaLaOt(id),
     puedeVerCotizacionEnOt
       ? cotizacionPdfDeOrden(id)
       : Promise.resolve(null),
@@ -135,6 +140,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     puedeVerCotizacionEnOt ? adjuntosDeOrden(id, 'OC_CLIENTE') : Promise.resolve(null),
   ])
   if (!orden) notFound()
+  // Entregada porque se registró la salida del vehículo, y todavía sin su
+  // acta: se ofrece registrarla, y hasta tenerla no se factura.
+  const entregadaSinActa = orden.estado === 'ENTREGADA' && comoAvanza.tieneActa === false
   // Las pestañas dependen de la orden: la de una cotización lleva su ficha y
   // sus etapas por el código interno (`seccionesDeOrden`).
   const secciones = seccionesDeOrden(perfil, orden)
@@ -489,7 +497,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
 
   return (
     <>
-      <CabeceraDeOrden orden={orden} perfil={perfil} vista={vista} secciones={secciones}
+      <CabeceraDeOrden orden={orden} perfil={perfil} vista={vista} secciones={secciones} comoAvanza={comoAvanza}
         contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo}
         ocDelCliente={ocsDelCliente ? { ultima: ocsDelCliente[0] ? { url: ocsDelCliente[0].url, cuantas: ocsDelCliente.length } : null, falta: orden.estado !== 'ANULADA' && puede(perfil, 'ordenes.crear') } : null}
         creada={creada} corregidaA={corregidaA} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden}
@@ -912,12 +920,21 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
               que es un formulario largo, después. Antes el «0 de 4 pasos ·
               Siguiente…» quedaba al fondo, debajo de toda la ficha. La
               liberación no depende de la ficha: son dos caminos paralelos. */}
-          {salida && <SalidaDeUnidad ordenId={orden.id}
+          {salida && <SalidaDeUnidad ordenId={orden.id} tipoTrabajo={orden.tipo_trabajo}
+            soloCambiaDeEstado={soloCambiaDeEstadoHoy(orden.tipo_trabajo, comoAvanza.reglas)}
             liberacion={salida.liberacion} entrega={salida.entrega} fisica={salida.fisica}
             puedeRegistrarSalida={puede(perfil, 'ordenes.entregar')}
             puedeLiberar={puede(perfil, 'tesoreria.liberar')}
             puedeConfirmar={puede(perfil, ['ordenes.entregar', 'produccion.actividades'])}
-            puedeRegistrarEntrega={orden.estado === 'TERMINADA' && puede(perfil, 'ordenes.entregar')} />}
+            puedeRegistrarEntrega={(orden.estado === 'TERMINADA' || entregadaSinActa) && puede(perfil, 'ordenes.entregar')}
+            registraElActa={quienRegistraElActa(comoAvanza.reglas)}
+            entregadaSinActa={entregadaSinActa}
+            // La salida que consta en el registro del vehículo la lee todo el que
+            // ve la OT; si esa lectura falla, queda lo que la base dejó escrito en
+            // la OT, con las mismas palabras.
+            salidaDelVehiculo={salida.salidaDelVehiculo
+              ? `El vehículo salió de la planta el ${fecha(salida.salidaDelVehiculo.salida_en)}.`
+              : orden.estado_segun === 'SALIDA_DEL_VEHICULO' ? orden.estado_segun_detalle : null} />}
           {datosCostos && (
             <ControlDeSalida ordenId={orden.id} datos={datosCostos}
               puedeControlar={puede(perfil, 'costos.controlar_ot')}
