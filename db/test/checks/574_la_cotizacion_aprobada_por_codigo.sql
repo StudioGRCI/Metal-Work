@@ -7,7 +7,12 @@
 --     aprobó, la OT, la carrocería, la entrega, la ficha y los accesorios;
 --   * la función no tiene ninguna columna comercial (precio, moneda, IGV,
 --     forma de pago, cliente, archivo) y ninguno de ellos lee la tabla;
---   * el Tramitador la lee solo si la unidad del código tiene un trámite;
+--   * el Tramitador la lee solo si la unidad del código tiene un trámite, y no
+--     si ese trámite se anuló;
+--   * con una corrección por revisar o rechazada que cambia la carrocería y las
+--     unidades, por el código y en la OT siguen la carrocería y las unidades de
+--     la versión aprobada (archivada antes de la 20261223100000, la carrocería
+--     sale de la OT y las unidades quedan vacías);
 --   * el operario y Ventas no reciben nada;
 --   * la OT anulada ya no muestra su cotización por el código.
 -- El armazón lo ponen Ventas, Gerencia y Administración. Termina en rollback.
@@ -38,6 +43,8 @@ select set_config('prueba.gerente', :'gerente_id', true), set_config('prueba.ven
        set_config('prueba.operario', :'operario_id', true),
        set_config('prueba.cliente', (select id::text from public.clientes where numero_documento = '20990000574'), true),
        set_config('prueba.carroceria', (select id::text from public.tipos_carroceria where activo order by orden_secuencia, id limit 1), true),
+       set_config('prueba.otra_carroceria', (select id::text from public.tipos_carroceria where activo order by orden_secuencia, id offset 1 limit 1), true),
+       set_config('prueba.tramite', gen_random_uuid()::text, true),
        set_config('prueba.tipo_unidad', (select id::text from public.tramite_tipos where ambito = 'UNIDAD' and activo order by nombre limit 1), true),
        set_config('prueba.cot', gen_random_uuid()::text, true),
        set_config('prueba.ot', gen_random_uuid()::text, true),
@@ -146,14 +153,91 @@ begin
   set local role authenticated;
   select count(*) into v_n from public.cotizacion_aprobada_del_codigo(current_setting('prueba.codigo'));
   perform test.afirmar(v_n = 0, 'sin trámite de la unidad, el Tramitador no la recibe');
-  perform public.tramites_registrar(gen_random_uuid(), current_setting('prueba.tipo_unidad')::uuid, v_unidad,
+  perform public.tramites_registrar(current_setting('prueba.tramite')::uuid, current_setting('prueba.tipo_unidad')::uuid, v_unidad,
     current_setting('prueba.ot')::uuid, 'Tarjeta de la unidad 574', null, null, null, null, null);
   select count(*) into v_n from public.cotizacion_aprobada_del_codigo(current_setting('prueba.codigo'));
   perform test.afirmar(v_n = 1, 'con el trámite de la unidad, el Tramitador la recibe');
   select count(*) into v_n from public.cotizacion_aprobada_del_codigo('OTRO CODIGO 574');
   perform test.afirmar(v_n = 0, 'el de otro código, no');
+  -- Registrado por error: lo pide anular y Gerencia lo anula. Ya no le abre nada.
+  perform public.tramites_pedir_anulacion(current_setting('prueba.tramite')::uuid, 'Se registró en la unidad equivocada (574)');
   reset role;
-  raise notice '  ok · el Tramitador la lee solo del código de una unidad con trámite';
+  perform test.como_usuario(current_setting('prueba.gerente')::uuid);
+  set local role authenticated;
+  perform public.tramites_resolver_anulacion(current_setting('prueba.tramite')::uuid, true, null,
+    (select t.anulacion_pedida_en from public.tramites t where t.id = current_setting('prueba.tramite')::uuid));
+  reset role;
+  perform test.afirmar((select estado = 'ANULADO' from public.tramites where id = current_setting('prueba.tramite')::uuid),
+    'Gerencia anuló el trámite');
+  perform test.como_usuario(current_setting('prueba.tra')::uuid);
+  set local role authenticated;
+  select count(*) into v_n from public.cotizacion_aprobada_del_codigo(current_setting('prueba.codigo'));
+  perform test.afirmar(v_n = 0, 'con el trámite anulado, el Tramitador ya no la recibe');
+  reset role;
+  raise notice '  ok · el Tramitador la lee solo del código de una unidad con un trámite vigente';
+end $$;
+
+-- 4b. Una corrección que cambia la carrocería y las unidades no se ve hasta aprobarse
+do $$
+declare
+  v record;
+  v_n int;
+  v_aprobada constant text := (select nombre from public.tipos_carroceria where id = current_setting('prueba.carroceria')::uuid);
+begin
+  perform test.afirmar(current_setting('prueba.otra_carroceria', true) is not null
+                       and current_setting('prueba.otra_carroceria') <> current_setting('prueba.carroceria'),
+    'hay otra carrocería en el catálogo para la corrección');
+  perform test.como_usuario(current_setting('prueba.ventas')::uuid);
+  set local role authenticated;
+  update public.cotizaciones_pdf
+     set tipo_carroceria_id = current_setting('prueba.otra_carroceria')::uuid, cantidad_unidades = 3,
+         motivo_correccion = 'El cliente pidió otra carrocería y tres unidades',
+         ruta_storage = 'cot/' || current_setting('prueba.cot') || '/cot-v2.pdf', nombre_archivo = 'cot-v2.pdf', estado = 'POR_REVISAR'
+   where id = current_setting('prueba.cot')::uuid;
+  get diagnostics v_n = row_count;
+  perform test.afirmar(v_n = 1, 'la corrección de Ventas entra');
+  reset role;
+  perform test.afirmar((select tipo_carroceria_id = current_setting('prueba.carroceria')::uuid and cantidad_unidades = 1
+                          from public.cotizaciones_pdf_versiones
+                         where cotizacion_id = current_setting('prueba.cot')::uuid and version = 1),
+    'la versión 1 archivada guarda su carrocería y sus unidades');
+
+  perform test.como_usuario(current_setting('prueba.almacen')::uuid);
+  set local role authenticated;
+  select * into v from public.cotizacion_aprobada_del_codigo(current_setting('prueba.codigo'));
+  perform test.afirmar(v.version = 1 and v.estado_de_la_correccion = 'POR_REVISAR' and v.carroceria = v_aprobada and v.cantidad_unidades = 1,
+    format('por revisar, Almacén ve la carrocería y las unidades de la versión 1 (ve %s y %s)', v.carroceria, v.cantidad_unidades));
+  reset role;
+  perform test.como_usuario(current_setting('prueba.oficina')::uuid);
+  set local role authenticated;
+  select * into v from public.cotizacion_aprobada_de_la_ot(current_setting('prueba.ot')::uuid);
+  perform test.afirmar(v.version = 1 and v.carroceria = v_aprobada and v.cantidad_unidades = 1,
+    format('en la OT tampoco sale la carrocería de la corrección (sale %s y %s)', v.carroceria, v.cantidad_unidades));
+  reset role;
+
+  perform test.como_usuario(current_setting('prueba.gerente')::uuid);
+  set local role authenticated;
+  update public.cotizaciones_pdf set estado = 'RECHAZADA', observacion = 'La carrocería no es la pactada'
+   where id = current_setting('prueba.cot')::uuid;
+  reset role;
+  perform test.como_usuario(current_setting('prueba.rq')::uuid);
+  set local role authenticated;
+  select * into v from public.cotizacion_aprobada_del_codigo(current_setting('prueba.codigo'));
+  perform test.afirmar(v.version = 1 and v.estado_de_la_correccion = 'RECHAZADA' and v.carroceria = v_aprobada and v.cantidad_unidades = 1,
+    'rechazada, Requerimientos sigue viendo la versión 1');
+  reset role;
+
+  -- Una versión archivada antes de esta migración no tiene la carrocería ni las
+  -- unidades: la carrocería sale de la OT y las unidades quedan vacías.
+  update public.cotizaciones_pdf_versiones set tipo_carroceria_id = null, cantidad_unidades = null
+   where cotizacion_id = current_setting('prueba.cot')::uuid and version = 1;
+  perform test.como_usuario(current_setting('prueba.almacen')::uuid);
+  set local role authenticated;
+  select * into v from public.cotizacion_aprobada_del_codigo(current_setting('prueba.codigo'));
+  perform test.afirmar(v.carroceria = v_aprobada and v.cantidad_unidades is null,
+    format('archivada sin ellas, la carrocería sale de la OT y las unidades quedan vacías (sale %s y %s)', v.carroceria, v.cantidad_unidades));
+  reset role;
+  raise notice '  ok · la corrección por revisar o rechazada no cambia la carrocería ni las unidades que se ven';
 end $$;
 
 -- 5. La OT anulada ya no la muestra por el código --------------------------------

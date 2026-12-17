@@ -279,7 +279,12 @@ export type CotizacionAprobadaDeLaOt = {
    * lo comercial que llega es el de esa versión. `null` sin corrección.
    */
   correccion: 'POR_REVISAR' | 'RECHAZADA' | null
-  unidades: number
+  /**
+   * Las unidades de la versión que vale. `null` si hay una corrección y la
+   * versión aprobada se archivó antes de la migración 20261223100000, que no
+   * las guardaba.
+   */
+  unidades: number | null
   unidad: number | null
   carroceria: string | null
   /** `null` para quien no ve lo comercial de la OT: la base no se lo da. */
@@ -307,7 +312,7 @@ export async function cotizacionAprobadaDeLaOt(ordenId: string): Promise<Cotizac
     aprobadaPor: f.aprobada_por,
     correccion:
       f.estado_de_la_correccion === 'RECHAZADA' ? 'RECHAZADA' : f.estado_de_la_correccion ? 'POR_REVISAR' : null,
-    unidades: f.cantidad_unidades ?? 1,
+    unidades: f.cantidad_unidades,
     unidad: f.numero_de_unidad,
     carroceria: f.carroceria,
     comercial: f.ve_lo_comercial
@@ -329,7 +334,8 @@ export type CotizacionAprobadaDelCodigo = {
   aprobadaEn: string | null
   aprobadaPor: string | null
   correccion: 'POR_REVISAR' | 'RECHAZADA' | null
-  unidades: number
+  /** Como en la OT: `null` si la versión aprobada se archivó sin ellas. */
+  unidades: number | null
   unidad: number | null
   carroceria: string | null
   /** La entrega comprometida de la OT (YYYY-MM-DD). */
@@ -361,7 +367,7 @@ export async function cotizacionAprobadaDelCodigo(codigo: string): Promise<Cotiz
     aprobadaPor: f.aprobada_por,
     correccion:
       f.estado_de_la_correccion === 'RECHAZADA' ? 'RECHAZADA' : f.estado_de_la_correccion ? 'POR_REVISAR' : null,
-    unidades: f.cantidad_unidades ?? 1,
+    unidades: f.cantidad_unidades,
     unidad: f.numero_de_unidad,
     carroceria: f.carroceria,
     entrega: f.fecha_entrega,

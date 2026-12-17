@@ -60,10 +60,17 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
   // no le toca, y así tampoco le sale un «no se pudo leer» de algo que no es suyo.
   const esUnidad = esUnidadDeDiseno(codigo)
   // La lista de códigos es de quien sigue todos; el supervisor llega desde lo de su área.
-  const [areaDelVobo, veFicha, codigos] = await Promise.all([
+  // La cotización, solo en su sección (las demás no la piden) y a la par de lo demás.
+  const [areaDelVobo, veFicha, codigos, cotizacion] = await Promise.all([
     esUnidad && puede(perfil, 'codigos_internos.area') ? areaDelVoboDeVerificacion() : null,
     esUnidad && puede(perfil, [...PERMISOS_VER_FICHA]) ? puedeVerFichaTecnica() : false,
     sigue ? codigosDeDiseno() : null,
+    esUnidad && params.vista === 'cotizacion'
+      ? cotizacionAprobadaDelCodigo(codigo).catch((e: unknown) => {
+          console.error(e)
+          return 'no-se-pudo-leer' as const
+        })
+      : null,
   ])
   const daVobo = areaDelVobo !== null
   // `null`: no se pudo saber. La sección sale y lo dice, en vez de faltar como si no tocara.
@@ -78,14 +85,10 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
           : vistaSeguimientoValida(params.vista)
   const secciones = [
     ...VISTAS_SEGUIMIENTO.map((v) => ({ valor: v.valor as string, etiqueta: v.etiqueta as string })),
-    ...(esUnidad ? [{ valor: 'cotizacion', etiqueta: 'Cotización' }] : []),
+    ...(esUnidad ? [{ valor: 'cotizacion', etiqueta: 'Cotización aprobada' }] : []),
     ...(conFicha ? [{ valor: 'ficha', etiqueta: 'Ficha técnica' }] : []),
     ...(daVobo ? [{ valor: 'verificacion', etiqueta: 'Verificación' }] : []),
   ]
-
-  // Solo en su sección: las demás no la piden.
-  const cotizacion =
-    vista === 'cotizacion' ? await cotizacionAprobadaDelCodigo(codigo).catch(() => 'no-se-pudo-leer' as const) : null
 
   const resumen = codigos?.find((c) => c.codigo === codigo)
   const volver = sigue

@@ -36,7 +36,10 @@ export default async function PaginaGastoDeCodigo({ searchParams }: PageProps<'/
   const vista = conCotizacion && params.vista === 'cotizacion' ? 'cotizacion' : 'gasto'
 
   if (vista === 'cotizacion') {
-    const cotizacion = await cotizacionAprobadaDelCodigo(codigo).catch(() => 'no-se-pudo-leer' as const)
+    const cotizacion = await cotizacionAprobadaDelCodigo(codigo).catch((e: unknown) => {
+      console.error(e)
+      return 'no-se-pudo-leer' as const
+    })
     return (
       <>
         <EncabezadoDelCodigo codigo={codigo} />
@@ -166,7 +169,7 @@ function SeccionesDelCodigo({ codigo, activa, className }: { codigo: string; act
       className={className}
       secciones={[
         { clave: 'gasto', titulo: 'Gasto', href: enlaceGastoCodigo(codigo) },
-        { clave: 'cotizacion', titulo: 'Cotización', href: `${enlaceGastoCodigo(codigo)}&vista=cotizacion` },
+        { clave: 'cotizacion', titulo: 'Cotización aprobada', href: `${enlaceGastoCodigo(codigo)}&vista=cotizacion` },
       ]}
     />
   )

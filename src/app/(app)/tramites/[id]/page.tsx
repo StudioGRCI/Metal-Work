@@ -347,12 +347,6 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
           </Tarjeta>
         )}
 
-        {cotizacion !== undefined && t.codigo_interno && (
-          <section id="cotizacion" aria-label="Cotización aprobada de la unidad">
-            <CotizacionDelCodigo codigo={t.codigo_interno} cotizacion={cotizacion} />
-          </section>
-        )}
-
         <Tarjeta>
           <TarjetaCabecera titulo="De quién es" />
           <TarjetaCuerpo>
@@ -385,6 +379,16 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
             </div>
           </TarjetaCuerpo>
         </Tarjeta>
+
+        {/* Al final: es de consulta, y lo del trámite va primero. */}
+        {cotizacion !== undefined && t.codigo_interno && (
+          <section id="cotizacion" aria-labelledby="titulo-cotizacion" className="space-y-3">
+            <h2 id="titulo-cotizacion" className="text-base font-semibold text-texto">
+              Lo que se vendió para esta unidad
+            </h2>
+            <CotizacionDelCodigo codigo={t.codigo_interno} cotizacion={cotizacion} />
+          </section>
+        )}
 
       </div>
     </>

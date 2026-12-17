@@ -2,10 +2,11 @@
 // no abre la OT (migración 20261223100000; plan de las OT en el sistema,
 // entrega 2; StudioGRCI, 2026-12-17: «Sí, en su pantalla por código»), con clic
 // real a 1440 y a 390:
-//   * Almacén y la Gerencia de Producción, en «Seguimiento por código» › Cotización;
-//   * Requerimientos, en «Gasto por código» › Cotización, tocando la pestaña;
+//   * Almacén y la Gerencia de Producción, en «Seguimiento por código» › Cotización aprobada;
+//   * Requerimientos, en «Gasto por código» › Cotización aprobada, tocando la pestaña;
 //   * el Tramitador, en el trámite de la unidad;
-//   * nadie ve precio, moneda ni forma de pago; Ventas, en el trámite, no la ve;
+//   * nadie ve precio, moneda ni forma de pago; Gerencia, en el trámite, no la ve
+//     sumada (la ve en la OT);
 //   * nada se sale de costado y no hay errores de consola.
 // Uso: BANCO_CLAVE=… [CAPTURAS=…] node herramientas/banco/probar-cotizacion-por-codigo.mjs
 import { mkdirSync } from 'node:fs'
@@ -121,7 +122,7 @@ for (const [viewport, nombre] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
   const { pagina, contexto, errores } = await entrar('almacen.local@metalwork.test', viewport)
   await pagina.goto(`${BASE}/seguimiento/codigo?${new URLSearchParams({ codigo: conFicha.codigo })}`, { waitUntil: 'networkidle' })
   // Llega por la pestaña, tocándola.
-  await pagina.getByRole('link', { name: 'Cotización', exact: true }).click()
+  await pagina.getByRole('link', { name: 'Cotización aprobada', exact: true }).click()
   await pagina.waitForURL((u) => u.searchParams.get('vista') === 'cotizacion', { timeout: 15000 })
   await mirarLaCotizacion(pagina, `Almacén ${nombre}`, conFicha.cot, { conFichaEnLinea: true })
   if (conFicha.estado === 'RECHAZADA')
@@ -146,7 +147,7 @@ for (const [viewport, nombre] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
   const { pagina, contexto, errores } = await entrar('requerimientos.local@metalwork.test', viewport)
   await pagina.goto(`${BASE}/requerimientos/gasto-por-codigo/detalle?${new URLSearchParams({ codigo: conFicha.codigo })}`, { waitUntil: 'networkidle' })
   comprobar((await pagina.getByRole('link', { name: 'Gasto', exact: true }).count()) === 1, `[Requerimientos ${nombre}] la pantalla abre en «Gasto»`)
-  await pagina.getByRole('link', { name: 'Cotización', exact: true }).click()
+  await pagina.getByRole('link', { name: 'Cotización aprobada', exact: true }).click()
   await pagina.waitForURL((u) => u.searchParams.get('vista') === 'cotizacion', { timeout: 15000 })
   await mirarLaCotizacion(pagina, `Requerimientos ${nombre}`, conFicha.cot, { conFichaEnLinea: true })
   comprobar((await seSaleDeCostado(pagina)) <= 1, `[Requerimientos ${nombre}] nada se sale de costado`)
@@ -163,11 +164,11 @@ for (const [viewport, nombre] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
 for (const [viewport, nombre] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
   const { pagina, contexto, errores } = await entrar('tramitador.local@metalwork.test', viewport)
   await pagina.goto(`${BASE}/tramites/${tramite.id}`, { waitUntil: 'networkidle' })
-  const tarjeta = await mirarLaCotizacion(pagina, `Tramitador ${nombre}`, tramite.cot, { conFichaEnLinea: false })
+  await mirarLaCotizacion(pagina, `Tramitador ${nombre}`, tramite.cot, { conFichaEnLinea: false })
   comprobar((await seSaleDeCostado(pagina)) <= 1, `[Tramitador ${nombre}] nada se sale de costado`)
   // En el trámite la cotización va abajo, después de la ficha: la captura la trae a la vista.
   await pagina.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
-  await tarjeta.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 80))
+  await pagina.locator('#cotizacion').evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 80))
   await pagina.screenshot({ path: `${CAPTURAS}/por-codigo-tramitador-${nombre}.png` })
   comprobar(errores.length === 0, `[Tramitador ${nombre}] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
   await contexto.close()

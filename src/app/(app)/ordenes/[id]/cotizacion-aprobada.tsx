@@ -9,6 +9,7 @@ import type { CotizacionAprobadaDeLaOt } from '@/lib/datos/cotizaciones-pdf'
 import type { AccesorioOT } from '@/lib/datos/ficha-ot'
 import { FichaPorSecciones } from '@/components/documentos/ficha-por-secciones'
 import { ListaDeAccesorios } from '@/components/documentos/lista-de-accesorios'
+import { unidadDeLaCotizacion } from '@/lib/dominio/unidad-de-la-cotizacion'
 
 type Linea = { seccion: string; etiqueta: string | null; detalle: string }
 
@@ -66,7 +67,7 @@ export function CotizacionAprobada({
 
   const c = cotizacion
   const unidad =
-    c.unidades > 1 ? `Unidad ${c.unidad ?? '—'} de ${c.unidades}` : '1 unidad'
+    unidadDeLaCotizacion(c.unidades, c.unidad)
   const comercial = c.comercial
   // Con una corrección, lo comercial que llega es el de la versión aprobada,
   // archivado al corregir; si se archivó antes de guardarse, está en su PDF.
@@ -137,7 +138,7 @@ export function CotizacionAprobada({
                     <span className="font-normal text-texto-suave">
                       {' · '}
                       {comercial.incluyeIgv === null ? 'falta confirmar el IGV' : comercial.incluyeIgv ? 'con IGV' : 'sin IGV'}
-                      {c.unidades > 1 && ` · por ${c.unidades} unidades`}
+                      {c.unidades !== null && c.unidades > 1 && ` · por ${c.unidades} unidades`}
                     </span>
                   </span>
                 )}
@@ -202,4 +203,3 @@ export function CotizacionAprobada({
     </div>
   )
 }
-

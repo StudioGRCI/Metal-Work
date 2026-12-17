@@ -4,6 +4,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { FichaPorSecciones } from './ficha-por-secciones'
 import { ListaDeAccesorios } from './lista-de-accesorios'
 import type { CotizacionAprobadaDelCodigo } from '@/lib/datos/cotizaciones-pdf'
+import { unidadDeLaCotizacion } from '@/lib/dominio/unidad-de-la-cotizacion'
 import { fecha } from '@/lib/format'
 
 /**
@@ -36,8 +37,8 @@ export function CotizacionDelCodigo({
         <TarjetaCuerpo>
           <SinDatos
             enTabla={false}
-            titulo="Este código no tiene cotización aprobada a la vista"
-            descripcion="La unidad no salió de una cotización aprobada (una garantía, un trabajo directo) o su OT está anulada. Lo que se fabrica lo dice Diseño en las etapas y los planos."
+            titulo="Este código no tiene cotización aprobada"
+            descripcion="Puede ser una unidad que no salió de una cotización (una garantía, un trabajo directo), o su OT o su cotización se anularon. Si necesitas saber qué se vendió, pregúntale a Administración."
           />
         </TarjetaCuerpo>
       </Tarjeta>
@@ -45,11 +46,10 @@ export function CotizacionDelCodigo({
   }
 
   const c = cotizacion
-  const unidad = c.unidades > 1 ? `Unidad ${c.unidad ?? '—'} de ${c.unidades}` : '1 unidad'
+  const unidad = unidadDeLaCotizacion(c.unidades, c.unidad)
+  const accesorios = `${c.accesorios.length} ${c.accesorios.length === 1 ? 'accesorio' : 'accesorios'}`
   const descripcionDeLoQueSeFabrica =
-    c.ficha.length > 0
-      ? `${c.ficha.length} ${c.ficha.length === 1 ? 'línea' : 'líneas'} de ficha · ${c.accesorios.length} ${c.accesorios.length === 1 ? 'accesorio' : 'accesorios'}`
-      : undefined
+    c.ficha.length > 0 ? `${c.ficha.length} ${c.ficha.length === 1 ? 'línea' : 'líneas'} de la ficha de la OT · ${accesorios}` : accesorios
 
   return (
     <div className="space-y-5" data-cotizacion-del-codigo={c.numero}>
@@ -57,7 +57,7 @@ export function CotizacionDelCodigo({
         <TarjetaCabecera
           titulo={`Cotización ${c.numero}`}
           descripcion={`Versión ${c.version}, la aprobada · OT ${c.orden}`}
-          ayuda="La cotización que Gerencia aprobó para la unidad de este código: qué se vendió, cuándo se aprobó y para cuándo se entrega. El precio, la forma de pago y la OC del cliente no salen aquí: los ven solo Gerencia, Administración, Contabilidad y Tesorería."
+          ayuda="La cotización que Gerencia aprobó para la unidad de este código: qué se vendió, cuándo se aprobó y para cuándo se entrega. El precio, la forma de pago y la OC del cliente no salen aquí: los ve solo la oficina que vende y cobra: Gerencia, Gerencia Comercial, Ventas, Administración, Contabilidad y Tesorería."
         />
         <TarjetaCuerpo className="space-y-4">
           <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -96,7 +96,7 @@ export function CotizacionDelCodigo({
         <TarjetaCabecera
           titulo="Lo que se fabrica"
           descripcion={descripcionDeLoQueSeFabrica}
-          ayuda="La ficha técnica y los accesorios con los que se emitió la OT de esta unidad, en su versión de hoy. Si Administración corrige la ficha, aquí se ve la corrección."
+          ayuda="La ficha de lo vendido (la de la OT, con sus especificaciones) y los accesorios con los que se emitió la OT de esta unidad, en su versión de hoy. Si Administración corrige la ficha, aquí se ve la corrección. No es la ficha técnica de Diseño, la de las medidas generales y las vistas."
         />
         <TarjetaCuerpo className="space-y-4">
           {c.ficha.length > 0 ? (
@@ -106,8 +106,8 @@ export function CotizacionDelCodigo({
           ) : (
             <SinDatos
               compacto
-              titulo="La ficha de esta unidad está en el PDF de su OT"
-              descripcion={`La OT ${c.orden} se cargó con el PDF del papel, no en el sistema. Si necesitas la ficha, pídela a Diseño o a Administración.`}
+              titulo={`La ficha de lo vendido está en el PDF de la OT ${c.orden}`}
+              descripcion="Esa OT se cargó con el PDF del papel, no en el sistema. Si necesitas esa ficha, pídela a Administración."
             />
           )}
           <ListaDeAccesorios accesorios={c.accesorios} />
