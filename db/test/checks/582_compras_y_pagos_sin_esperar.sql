@@ -1,0 +1,430 @@
+-- Entrega 3 del plan «áreas conectadas pero independientes» (migración
+-- 20261222100000): tres reglas de compras y pagos dejan de frenar y pasan a
+-- «avisa». Almacén recibe la compra aunque Logística no haya marcado la entrega
+-- (regla 18); Tesorería paga a cuenta la OC con factura que Contabilidad
+-- todavía no registra, y la factura, al registrarse, ya la trae descontada
+-- (regla 24); Gerencia aprueba la OS sin la cuenta bancaria del proveedor, y la
+-- cuenta se pide recién al pagar (regla 28). Cada una con el motivo de quien
+-- sigue, el pendiente para el área que no dio su paso y el pendiente que se
+-- cierra solo cuando esa área lo da. En «Frena», todo como antes.
+-- Cada paso con el rol que lo da y `set local role authenticated`; ADMIN solo
+-- para cambiar el modo de una regla, que es lo único suyo (decisión 6).
+-- Termina en rollback.
+begin;
+
+-- En Supabase el bucket ya trae RLS y el permiso; el shim no.
+alter table storage.objects enable row level security;
+grant select, insert, delete on storage.objects to authenticated;
+
+do $$
+declare v text; v_id uuid;
+begin
+  foreach v in array array['REQUERIMIENTOS:REQ', 'COMPRADOR:LOG', 'ALMACENERO:ALM', 'GERENTE:GGE', 'CONTABILIDAD:CON',
+                           'TESORERIA:TES', 'CONDUCTOR:LOG', 'ADMIN:TIC'] loop
+    v_id := gen_random_uuid();
+    insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.582@prueba.local');
+    insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
+    select v_id, split_part(v, ':', 1), 'Check 582', lower(replace(v, ':', '.')) || '.582@prueba.local', r.id,
+           (select id from public.areas where codigo = split_part(v, ':', 2))
+      from public.roles r where r.codigo = split_part(v, ':', 1);
+    perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
+  end loop;
+  perform set_config('prueba.area_mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
+  perform set_config('prueba.und', (select id::text from public.unidades_medida where codigo = 'UND'), true);
+  perform set_config('prueba.cat', (select id::text from public.categorias_material
+                                     where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1), true);
+  insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
+  values ('CHK582-PLA', 'Plancha LAF 3 mm 4x8 (582)', current_setting('prueba.cat')::uuid, current_setting('prueba.und')::uuid)
+  returning id::text into v;
+  perform set_config('prueba.mat', v, true);
+  insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
+  select '2060000582' || d, 'PROVEEDOR DE PRUEBA 582', 'Av. Argentina 582, Lima', '999 582 582' from generate_series(0, 9) d
+   where public.ruc_es_valido('2060000582' || d) limit 1
+  returning id::text into v;
+  perform set_config('prueba.proveedor', v, true);
+  insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
+  select '2060000583' || d, 'SERVICIOS DE PRUEBA 582', 'Av. Colonial 582, Lima', '999 583 583' from generate_series(0, 9) d
+   where public.ruc_es_valido('2060000583' || d) limit 1
+  returning id::text into v;
+  perform set_config('prueba.prov_os', v, true);
+  foreach v in array array['rq', 'oc18', 'oc18b', 'oc18c', 'oc18d', 'i4', 'oc24', 'oc24b', 'os28', 'os28b',
+                           'i1', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'f24', 'ps1', 'ps2'] loop
+    perform set_config('prueba.' || v, gen_random_uuid()::text, true);
+  end loop;
+  perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
+end $$;
+
+create or replace function pg_temp.como(p_clave text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', current_setting('prueba.' || p_clave), true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('prueba.' || p_clave), 'role', 'authenticated')::text, true);
+end $$;
+create or replace function pg_temp.id(p_clave text) returns uuid language sql as $$
+  select current_setting('prueba.' || p_clave)::uuid;
+$$;
+-- Una OC por insumo del RQ: tres planchas a S/ 120.50.
+create or replace function pg_temp.generar(p_oc text, p_item smallint, p_con_factura boolean) returns uuid language sql as $$
+  select public.emitir_compra_del_requerimiento(pg_temp.id(p_oc), pg_temp.id('rq'),
+    array[p_item], pg_temp.id('proveedor'), null,
+    jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
+    null, 'CONTADO', 0, 'PEN', p_con_factura);
+$$;
+create or replace function pg_temp.linea(p_oc text) returns uuid language sql as $$
+  select d.id from public.orden_compra_material_detalles d where d.orden_compra_id = pg_temp.id(p_oc);
+$$;
+create or replace function pg_temp.recibir(p_mov text, p_oc text) returns uuid language sql as $$
+  select public.registrar_recepcion_material(pg_temp.id(p_mov), pg_temp.linea(p_oc), 3, 'GR T001-582');
+$$;
+-- El voucher, subido con la sesión de quien paga: pasa por la política del bucket.
+create or replace function pg_temp.subir(p_bucket text, p_carpeta text) returns text language plpgsql as $$
+declare v_ruta text := pg_temp.id(p_carpeta) || '/' || gen_random_uuid() || '.pdf';
+begin
+  insert into storage.objects (bucket_id, name, owner_id, metadata)
+  values (p_bucket, v_ruta, auth.uid()::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 2048));
+  return v_ruta;
+end $$;
+create or replace function pg_temp.pagar(p_pago text, p_oc text, p_monto numeric) returns uuid language sql as $$
+  select public.registrar_pago_compra(pg_temp.id(p_pago), pg_temp.id(p_oc), current_setting('prueba.hoy')::date,
+    p_monto, false, 'OP-582', null, pg_temp.subir('pagos-compras', p_oc), current_setting('prueba.caja')::uuid, null);
+$$;
+create or replace function pg_temp.pagar_servicio(p_pago text, p_os text) returns uuid language plpgsql as $$
+declare v_ruta text := pg_temp.id(p_os) || '/' || pg_temp.id(p_pago) || '.pdf';
+begin
+  insert into storage.objects (bucket_id, name, owner_id, metadata)
+  values ('pagos-servicio', v_ruta, auth.uid()::text, '{"mimetype": "application/pdf", "size": 900}')
+  on conflict do nothing;
+  return public.registrar_pago_servicio(pg_temp.id(p_pago), pg_temp.id(p_os), current_setting('prueba.hoy')::date, 100, false,
+    'OP-582S', 'E001-582', v_ruta, current_setting('prueba.caja')::uuid, null);
+end $$;
+create or replace function pg_temp.pendiente(p_regla text, p_doc text) returns public.pendientes_entre_areas language sql as $$
+  select e.* from public.pendientes_entre_areas e
+   where e.regla_codigo = p_regla and e.documento_id = pg_temp.id(p_doc)
+   order by e.creado_en desc limit 1;
+$$;
+create or replace function pg_temp.avisos(p_clave text, p_doc text) returns integer language sql as $$
+  select count(*)::integer from public.notificaciones n
+   where n.usuario_id = pg_temp.id(p_clave) and n.origen_tabla = 'pendientes_entre_areas'
+     and n.origen_id in (select e.id from public.pendientes_entre_areas e where e.documento_id = pg_temp.id(p_doc));
+$$;
+create or replace function pg_temp.regla(p_codigo text, p_modo text, p_motivo text) returns void language plpgsql as $$
+begin
+  perform pg_temp.como('admin');
+  set local role authenticated;
+  perform public.cambiar_regla_entre_areas(p_codigo, p_modo, null, p_motivo);
+  reset role;
+end $$;
+
+-- ============================================ 0. Lo que quedó al aplicar
+select test.afirmar(
+  (select count(*) = 3 and bool_and(modo = 'AVISA' and gobernada and pide_motivo) from public.reglas_entre_areas
+    where codigo in ('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'FACTURA_REGISTRADA_PARA_PAGAR', 'CUENTA_BANCARIA_PARA_APROBAR')),
+  'las reglas 18, 24 y 28 avisan, gobiernan su candado y piden un motivo');
+select test.afirmar(
+  (select count(*) = 3 and bool_and(c.cambiado_por is null and c.modo_antes = 'FRENA' and c.modo_despues = 'AVISA')
+     from public.reglas_entre_areas_cambios c
+    where c.regla_codigo in ('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'FACTURA_REGISTRADA_PARA_PAGAR', 'CUENTA_BANCARIA_PARA_APROBAR')),
+  'cada una con su fila en el historial, como entrega del sistema');
+select test.afirmar(
+  (select array_agg(r.codigo || ':' || r.permiso_que_espera || ':' || r.permiso_que_debe || ':' || r.documento_tipo || ':' || r.funcion_que_ve
+                    order by r.numero)
+     from public.reglas_entre_areas r where r.numero in (18, 24, 28))
+  = array['ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA:almacen.recibir:compras.crear:ORDEN_COMPRA:ve_la_orden_de_compra',
+          'FACTURA_REGISTRADA_PARA_PAGAR:tesoreria.registrar_pagos:adquisiciones.registrar:ORDEN_COMPRA:ve_la_orden_de_compra',
+          'CUENTA_BANCARIA_PARA_APROBAR:compras.configurar_aprobacion:compras.crear:ORDEN_SERVICIO:ve_la_orden_de_servicio'],
+  'quién sigue, a quién le queda, de qué documento y con qué se comprueba que lo ve');
+select test.afirmar(
+  not exists (select 1 from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
+               where r.codigo = 'GERENTE' and rp.permiso_codigo in ('compras.crear', 'adquisiciones.registrar', 'almacen.recibir',
+                                                                     'tesoreria.registrar_pagos')),
+  'a Gerencia no le queda ningún pendiente ni da los pasos de otra área: consulta y aprueba');
+do $$
+declare f text;
+begin
+  foreach f in array array['public.ve_la_orden_de_compra(uuid)', 'public.ve_la_orden_de_servicio(uuid)',
+                           'public.dar_por_revisada_la_recepcion(uuid)', 'public.compras_con_factura_sin_registrar()'] loop
+    perform test.afirmar(not has_function_privilege('anon', f, 'execute') and has_function_privilege('authenticated', f, 'execute'),
+                         'anon no llama ' || f || '; una sesión sí');
+  end loop;
+  foreach f in array array['public.fn_recepcion_compra_entregada()', 'public.fn_compra_recojo()',
+                           'public.fn_entre_areas_factura_registrada()', 'public.fn_os_aprobada_con_cuenta()',
+                           'public.fn_pago_servicio_con_cuenta()', 'public.fn_entre_areas_cuenta_del_proveedor()'] loop
+    perform test.afirmar(not has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute'),
+                         f || ' lo llama el sistema, no la gente');
+  end loop;
+end $$;
+
+-- ============================================ 1. Un RQ con seis OC aprobadas
+select pg_temp.como('requerimientos');
+set local role authenticated;
+select public.emitir_requerimiento(pg_temp.id('rq'), pg_temp.id('area_mtz'),
+  'PLA_SR_O4_1_26/22', 'Armado del chasis de la plataforma 22', null,
+  (select jsonb_agg(jsonb_build_object('descripcion', 'Insumo ' || n, 'cantidad', 3,
+          'unidad_medida_id', current_setting('prueba.und'), 'categoria_id', current_setting('prueba.cat')))
+     from generate_series(1, 6) n));
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select test.metrado_autorizado();
+select public.rq_marcar_sin_stock(pg_temp.id('rq'), 'No hay nada de esto');
+reset role;
+-- Las cuatro de la regla 18 van con boleta; las dos de la regla 24, con factura.
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.generar('oc18', 1::smallint, false), pg_temp.generar('oc18b', 2::smallint, false),
+       pg_temp.generar('oc18c', 3::smallint, false), pg_temp.generar('oc24', 4::smallint, true),
+       pg_temp.generar('oc24b', 5::smallint, true), pg_temp.generar('oc18d', 6::smallint, false);
+set constraints all immediate;
+reset role;
+select pg_temp.como('gerente');
+set local role authenticated;
+select public.aprobar_compra(pg_temp.id(x)) from unnest(array['oc18', 'oc18b', 'oc18c', 'oc18d', 'oc24', 'oc24b']) x;
+reset role;
+select set_config('prueba.caja', test.crear_caja('PEN')::text, true);
+
+-- ============================================ 2. Regla 18: Almacén recibe sin la entrega marcada
+select test.afirmar((select bool_and(recojo = 'POR_RECOGER' and entregado_almacen_en is null) from public.ordenes_compra_materiales
+                      where id in (pg_temp.id('oc18'), pg_temp.id('oc18b'), pg_temp.id('oc18c'), pg_temp.id('oc18d'))),
+  'aprobadas, las compras de Logística salen solas a recojo, sin entrega a Almacén: así esperan hoy');
+select pg_temp.como('almacenero');
+set local role authenticated;
+select test.debe_fallar($$ select pg_temp.recibir('i1', 'oc18') $$,
+  'sin decir por qué, Almacén sigue esperando la entrega de Logística', 'Logística debe marcar la entrega');
+select test.debe_fallar($$ select public.entre_areas_seguir('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'ORDEN_COMPRA', pg_temp.id('oc18'), 'ya') $$,
+  'el motivo dice algo', 'por qué sigues sin esperar');
+select public.entre_areas_seguir('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'ORDEN_COMPRA', pg_temp.id('oc18'),
+  'El proveedor trajo las planchas a la planta');
+select test.afirmar(pg_temp.recibir('i1', 'oc18') = pg_temp.id('i1'), 'con su motivo, Almacén recibe la compra');
+reset role;
+select test.afirmar(
+  (select entregado_almacen_en is not null and entregado_almacen_por = pg_temp.id('almacenero')
+     from public.ordenes_compra_materiales where id = pg_temp.id('oc18')),
+  'la recepción da la entrega por hecha, por quien recibió: la OC queda entregada a Almacén');
+select test.afirmar(
+  (select estado = 'ABIERTO' and avanzo_por = pg_temp.id('almacenero') and motivo = 'El proveedor trajo las planchas a la planta'
+     from pg_temp.pendiente('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'oc18')),
+  'a Logística le queda un pendiente abierto, con el motivo de Almacén');
+select test.afirmar(pg_temp.avisos('comprador', 'oc18') = 1 and pg_temp.avisos('gerente', 'oc18') = 0,
+  'y le llega el aviso a Logística, no a Gerencia');
+select pg_temp.como('almacenero');
+set local role authenticated;
+select test.debe_fallar($$ select public.dar_por_revisada_la_recepcion(pg_temp.id('oc18')) $$,
+  'Almacén no da por revisado lo que le toca a Logística', 'Solo Logística');
+reset role;
+select pg_temp.como('gerente');
+set local role authenticated;
+select test.debe_fallar($$ select public.dar_por_revisada_la_recepcion(pg_temp.id('oc18')) $$,
+  'ni Gerencia, que consulta', 'Solo Logística');
+select test.afirmar((select count(*) = 1 from public.pendientes_entre_areas where documento_id = pg_temp.id('oc18')),
+  'Gerencia sí ve el pendiente');
+reset role;
+select pg_temp.como('comprador');
+set local role authenticated;
+select test.afirmar(public.dar_por_revisada_la_recepcion(pg_temp.id('oc18')) = 1, 'Logística la da por revisada');
+select test.afirmar(public.dar_por_revisada_la_recepcion(pg_temp.id('oc18')) = 0, 'y otra vez no cierra nada más');
+reset role;
+select test.afirmar(
+  (select estado = 'CERRADO' from pg_temp.pendiente('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'oc18'))
+  and (select count(*) = 0 from public.notificaciones n where n.usuario_id = pg_temp.id('comprador') and n.leida_en is null
+         and n.origen_tabla = 'pendientes_entre_areas'
+         and n.origen_id = (select id from pg_temp.pendiente('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'oc18'))),
+  'el pendiente queda cerrado y su aviso, leído');
+
+-- 2.2 La compra sin área sale sola a recojo. Si el proveedor la trae antes de
+-- que el conductor salga, Almacén la recibe y sale de la lista del conductor;
+-- con el conductor en camino, la entrega la marca él al dejarla.
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.programar_recojo(pg_temp.id('oc18c'), 60, null);
+select public.programar_recojo(pg_temp.id('oc18b'), 40, null);
+reset role;
+select test.afirmar((select array_agg(orden_compra_id order by posicion) from public.programacion_recojo
+                      where orden_compra_id in (pg_temp.id('oc18b'), pg_temp.id('oc18c')))
+                    = array[pg_temp.id('oc18c'), pg_temp.id('oc18b')],
+  'las dos están en la lista del conductor');
+update public.notificaciones set leida_en = now() where usuario_id = pg_temp.id('conductor');
+select pg_temp.como('almacenero');
+set local role authenticated;
+select public.entre_areas_seguir('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'ORDEN_COMPRA', pg_temp.id('oc18c'),
+  'El proveedor la trajo antes del recojo');
+select test.afirmar(pg_temp.recibir('i2', 'oc18c') = pg_temp.id('i2'), 'Almacén recibe la que esperaba recojo');
+reset role;
+select test.afirmar(
+  (select recojo is null and recojo_pedido_en is not null and entregado_almacen_por = pg_temp.id('almacenero')
+     from public.ordenes_compra_materiales where id = pg_temp.id('oc18c'))
+  and not exists (select 1 from public.programacion_recojo where orden_compra_id = pg_temp.id('oc18c'))
+  and (select posicion = 1 from public.programacion_recojo where orden_compra_id = pg_temp.id('oc18b')),
+  'sale del recojo y de la lista del conductor, que se vuelve a numerar; el pedido de recojo queda como evidencia');
+select test.afirmar(
+  (select count(*) = 1 from public.notificaciones where usuario_id = pg_temp.id('conductor') and leida_en is null
+      and titulo like 'Recojo retirado de tu lista: %' and origen_id = pg_temp.id('oc18c')),
+  'y el conductor recibe el aviso de no salir a recogerla');
+select pg_temp.como('conductor');
+set local role authenticated;
+select public.marcar_compra_recogida(pg_temp.id('oc18b'));
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select public.entre_areas_seguir('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'ORDEN_COMPRA', pg_temp.id('oc18b'),
+  'Ya la vimos llegar en la camioneta');
+select test.debe_fallar($$ select pg_temp.recibir('i3', 'oc18b') $$,
+  'con el conductor en camino, la entrega la marca él', 'está con el conductor');
+reset role;
+
+-- 2.3 Vuelve a «Frena»: vuelve lo de antes.
+select pg_temp.regla('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'FRENA', 'Check 582: Almacén vuelve a esperar la entrega.');
+select pg_temp.como('almacenero');
+set local role authenticated;
+select test.debe_fallar($$ select public.entre_areas_seguir('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'ORDEN_COMPRA', pg_temp.id('oc18d'), 'Llegó sin aviso de Logística') $$,
+  'en «Frena» no se sigue con un motivo', 'todavía no se puede seguir');
+select test.debe_fallar($$ select pg_temp.recibir('i4', 'oc18d') $$,
+  'y Almacén espera la entrega, como antes', 'Logística debe marcar la entrega');
+reset role;
+select pg_temp.regla('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'AVISA', 'Check 582: vuelve a avisar.');
+
+-- ============================================ 3. Regla 24: Tesorería paga a cuenta antes de la factura
+select set_config('prueba.total24', public.total_orden_compra(pg_temp.id('oc24'))::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select test.debe_fallar($$ select * from public.compras_con_factura_sin_registrar() $$,
+  'Logística no lleva los pagos', 'No tienes permiso');
+reset role;
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(
+  (select array_agg(id order by numero) from public.compras_con_factura_sin_registrar()
+    where id in (select pg_temp.id(x) from unnest(array['oc18', 'oc24', 'oc24b']) x))
+  = (select array_agg(id order by numero) from public.ordenes_compra_materiales where id in (pg_temp.id('oc24'), pg_temp.id('oc24b'))),
+  'Tesorería ve las OC con factura aprobadas que esperan su registro, no las de boleta');
+select test.afirmar(
+  (select pagado = 0 and total = current_setting('prueba.total24')::numeric and not cancelada and siguio_motivo is null
+     from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24')),
+  'con su total con IGV y nada pagado');
+select test.debe_fallar($$ select pg_temp.pagar('p1', 'oc24', 100) $$,
+  'sin motivo, la OC con factura espera a Contabilidad', 'va con factura');
+select public.entre_areas_seguir('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', pg_temp.id('oc24'),
+  'El proveedor no despacha sin el adelanto');
+select test.afirmar(pg_temp.pagar('p1', 'oc24', 100) = pg_temp.id('p1'), 'con su motivo, Tesorería paga a cuenta');
+select test.afirmar(pg_temp.pagar('p2', 'oc24', 50) = pg_temp.id('p2'),
+  'y el segundo pago a cuenta no pide otro motivo: el pendiente sigue abierto');
+select test.afirmar(
+  (select pagado = 150 and not cancelada and siguio_motivo = 'El proveedor no despacha sin el adelanto' and siguio_puesto is not null
+     from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24')),
+  'la lista dice lo pagado a cuenta y por qué se siguió');
+reset role;
+select test.afirmar(
+  (select count(*) = 2 and bool_and(descripcion like 'Pago a cuenta de la %') from public.movimientos_caja
+    where origen = 'PAGO_ORDEN_COMPRA' and origen_id in (pg_temp.id('p1'), pg_temp.id('p2')) and anulado_en is null),
+  'cada pago sale de la caja una vez, como pago a cuenta');
+select test.afirmar(
+  (select estado = 'ABIERTO' and avanzo_por = pg_temp.id('tesoreria') from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24'))
+  and pg_temp.avisos('contabilidad', 'oc24') = 1 and pg_temp.avisos('comprador', 'oc24') = 0,
+  'a Contabilidad le queda registrar la factura, con su aviso');
+
+-- 3.2 Contabilidad registra la factura: ya trae descontado lo pagado.
+select pg_temp.como('contabilidad');
+insert into public.adquisiciones (id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago)
+select pg_temp.id('f24'), 'FACTURA_COMPRA', p.razon_social, p.numero_documento, 'F001-582', current_setting('prueba.hoy')::date,
+       current_setting('prueba.hoy')::date, 'PEN', current_setting('prueba.total24')::numeric, 'CONTADO'
+  from public.proveedores p where p.id = pg_temp.id('proveedor');
+insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+values ('comprobantes-financieros', 'adquisiciones/' || pg_temp.id('f24') || '/comprobante.pdf', pg_temp.id('contabilidad'),
+        pg_temp.id('contabilidad')::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 2048));
+set local role authenticated;
+insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id) values (pg_temp.id('f24'), pg_temp.id('oc24'));
+update public.adquisiciones set estado = 'REGISTRADA', ruta_storage = 'adquisiciones/' || id || '/comprobante.pdf'
+ where id = pg_temp.id('f24');
+reset role;
+select test.afirmar(
+  (select count(*) = 2 and sum(monto) = 150 and bool_and(pago_orden_compra_id in (pg_temp.id('p1'), pg_temp.id('p2'))
+                                                         and referencia like 'Pago a cuenta de la %')
+     from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24') and anulado_en is null),
+  'la factura toma los dos pagos a cuenta, sin mover la caja otra vez');
+select test.afirmar(
+  not exists (select 1 from public.movimientos_caja m join public.pagos_adquisicion a on a.id = m.origen_id
+               where a.adquisicion_id = pg_temp.id('f24')),
+  'el dinero salió una vez, con el pago a cuenta');
+select test.afirmar((select estado = 'CERRADO' from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24')),
+  'al registrarse la factura se cierra el pendiente de Contabilidad');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(not exists (select 1 from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24')),
+  'y la OC sale de la lista: lo que falte se paga por la factura');
+select test.debe_fallar($$ select pg_temp.pagar('p3', 'oc24', 10) $$,
+  'ya no se paga otra vez directo', 'ya registró el comprobante');
+select public.anular_pago_compra(pg_temp.id('p2'), 'El banco devolvió la transferencia');
+reset role;
+select test.afirmar(
+  (select count(*) = 1 and sum(monto) = 100 from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24') and anulado_en is null),
+  'anular un pago a cuenta lo suelta de la factura: vuelve a deberse');
+
+-- 3.3 Vuelve a «Frena».
+select pg_temp.regla('FACTURA_REGISTRADA_PARA_PAGAR', 'FRENA', 'Check 582: la OC con factura vuelve a esperar a Contabilidad.');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.debe_fallar($$ select public.entre_areas_seguir('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', pg_temp.id('oc24b'), 'El proveedor pide adelanto') $$,
+  'en «Frena» no se sigue con un motivo', 'todavía no se puede seguir');
+select test.debe_fallar($$ select pg_temp.pagar('p4', 'oc24b', 50) $$,
+  'y la OC con factura se paga por la factura, como antes', 'va con factura');
+reset role;
+select pg_temp.regla('FACTURA_REGISTRADA_PARA_PAGAR', 'AVISA', 'Check 582: vuelve a avisar.');
+
+-- ============================================ 4. Regla 28: Gerencia aprueba la OS sin la cuenta
+insert into public.ordenes_servicio (id, numero, proveedor_id, proveedor, codigo_interno, descripcion, moneda, monto,
+                                     aprobacion, estado, creado_por)
+select pg_temp.id(x), 'OS-QA-' || x, pg_temp.id('prov_os'), 'SERVICIOS DE PRUEBA 582', 'QA-582', 'Arenado de la tolva de prueba',
+       'PEN', 1000, 'POR_APROBAR', 'EMITIDA', pg_temp.id('comprador')
+  from unnest(array['os28', 'os28b']) x;
+select pg_temp.como('gerente');
+set local role authenticated;
+select test.debe_fallar($$ select public.aprobar_orden_servicio(pg_temp.id('os28')) $$,
+  'sin motivo, la OS sin cuenta espera a Logística', 'no tiene una cuenta bancaria');
+select public.entre_areas_seguir('CUENTA_BANCARIA_PARA_APROBAR', 'ORDEN_SERVICIO', pg_temp.id('os28'),
+  'El arenado no puede esperar; la cuenta llega esta semana');
+select test.afirmar(public.aprobar_orden_servicio(pg_temp.id('os28')) = pg_temp.id('os28'), 'con su motivo, Gerencia aprueba');
+reset role;
+select test.afirmar(
+  (select estado = 'ABIERTO' and avanzo_por = pg_temp.id('gerente') from pg_temp.pendiente('CUENTA_BANCARIA_PARA_APROBAR', 'os28'))
+  and pg_temp.avisos('comprador', 'os28') = 1,
+  'a Logística le queda registrar la cuenta, con su aviso');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.debe_fallar($$ select pg_temp.pagar_servicio('ps1', 'os28') $$,
+  'la cuenta se pide al pagar', 'no se puede pagar todavía');
+reset role;
+select pg_temp.como('comprador');
+set local role authenticated;
+insert into public.proveedor_cuentas (proveedor_id, banco, numero_cuenta, titular, moneda)
+values (pg_temp.id('prov_os'), 'Banco de la Nación', '00-000-582582', 'SERVICIOS DE PRUEBA 582', 'PEN');
+reset role;
+select test.afirmar((select estado = 'ABIERTO' from pg_temp.pendiente('CUENTA_BANCARIA_PARA_APROBAR', 'os28')),
+  'la cuenta de detracciones no es la del pago: el pendiente sigue');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.debe_fallar($$ select pg_temp.pagar_servicio('ps1', 'os28') $$,
+  'y el pago lo dice', 'solo para la detracción');
+reset role;
+select pg_temp.como('comprador');
+set local role authenticated;
+insert into public.proveedor_cuentas (proveedor_id, banco, numero_cuenta, titular, moneda)
+values (pg_temp.id('prov_os'), 'BCP', '191-0000582-0-58', 'SERVICIOS DE PRUEBA 582', 'PEN');
+reset role;
+select test.afirmar((select estado = 'CERRADO' from pg_temp.pendiente('CUENTA_BANCARIA_PARA_APROBAR', 'os28')),
+  'con la cuenta registrada se cierra el pendiente de Logística');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(pg_temp.pagar_servicio('ps1', 'os28') = pg_temp.id('ps1'), 'y Tesorería paga la OS');
+reset role;
+
+-- 4.2 Vuelve a «Frena»: la OS sin cuenta no se aprueba.
+update public.proveedor_cuentas set activo = false where proveedor_id = pg_temp.id('prov_os');
+select pg_temp.regla('CUENTA_BANCARIA_PARA_APROBAR', 'FRENA', 'Check 582: Gerencia vuelve a esperar la cuenta.');
+select pg_temp.como('gerente');
+set local role authenticated;
+select test.debe_fallar($$ select public.entre_areas_seguir('CUENTA_BANCARIA_PARA_APROBAR', 'ORDEN_SERVICIO', pg_temp.id('os28b'), 'Es urgente para la tolva') $$,
+  'en «Frena» no se sigue con un motivo', 'todavía no se puede seguir');
+select test.debe_fallar($$ select public.aprobar_orden_servicio(pg_temp.id('os28b')) $$,
+  'y la OS sin cuenta espera, como antes', 'no tiene una cuenta bancaria');
+reset role;
+
+rollback;
