@@ -724,7 +724,11 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
                     ? fechaHora(expediente.salida.creado_en)
                     : expediente.acta?.salida_confirmada_en
                       ? `Confirmada en portería ${fechaHora(expediente.acta.salida_confirmada_en)}`
-                      : 'Pendiente'
+                      // Entregada por la salida del vehículo, sin esperar el acta: con
+                      // las palabras que dejó la base, las mismas de la cabecera.
+                      : entregadaPorLaSalidaDelVehiculo(orden)
+                        ? (entregadaPorLaSalidaDelVehiculo(orden)?.detalle ?? 'El vehículo ya salió de la planta.')
+                        : 'Pendiente'
                 }
               />
             </dl>
@@ -780,7 +784,24 @@ type OrdenParaHitos = {
   creado_en: string | null
   fecha_inicio_real: string | null
   fecha_fin_real: string | null
+  estado: string | null
+  estado_segun: string | null
+  estado_segun_detalle: string | null
+  estado_desde: string | null
 }
+
+/**
+ * La salida del vehículo que dejó la OT entregada sin esperar el acta (entrega
+ * 2 del plan de áreas independientes): lo dice la OT misma, que la lee todo el
+ * que abre su expediente, sin pedir el registro de vehículos. `desde` es
+ * cuándo quedó entregada con esa salida, y `detalle`, lo que la base dejó
+ * escrito («El vehículo salió de la planta el …»). Con el acta ya registrada
+ * manda el circuito de siempre (el aviso a portería y la salida física).
+ */
+const entregadaPorLaSalidaDelVehiculo = (orden: Pick<OrdenParaHitos, 'estado' | 'estado_segun' | 'estado_segun_detalle' | 'estado_desde'>) =>
+  orden.estado === 'ENTREGADA' && orden.estado_segun === 'SALIDA_DEL_VEHICULO'
+    ? { desde: orden.estado_desde, detalle: orden.estado_segun_detalle }
+    : null
 
 /** Los pasos de toda carrocería, en orden, con la fecha en que se cumplieron. */
 function Hitos({ orden, expediente, inicioDelCodigo }: { orden: OrdenParaHitos; expediente: Expediente; inicioDelCodigo: string | null }) {
@@ -800,7 +821,7 @@ function Hitos({ orden, expediente, inicioDelCodigo }: { orden: OrdenParaHitos; 
     { titulo: 'Trabajo terminado', cuando: orden.fecha_fin_real },
     { titulo: 'Liberación de Tesorería', cuando: expediente.liberacion?.liberado_en ?? null },
     { titulo: 'Acta de entrega', cuando: expediente.acta?.fecha_entrega ?? null, detalle: expediente.acta?.numero ?? undefined },
-    { titulo: 'Salida de planta', cuando: expediente.salida?.creado_en ?? expediente.acta?.salida_confirmada_en ?? null },
+    { titulo: 'Salida de planta', cuando: expediente.salida?.creado_en ?? expediente.acta?.salida_confirmada_en ?? entregadaPorLaSalidaDelVehiculo(orden)?.desde ?? null },
   ]
   // En el monitor, una línea de tiempo: cada paso unido al anterior, en verde
   // el tramo que ya se recorrió. En el teléfono, una lista en dos columnas.
@@ -869,7 +890,8 @@ function Proceso({ expediente, eventos }: { expediente: Expediente; eventos: Eve
         cuando: e.ocurrido_en,
         titulo: e.titulo,
         detalle: e.detalle,
-        quien: e.usuario,
+        // El estado que movió el sistema no lleva persona: se dice de dónde salió.
+        quien: e.porLoRegistrado ? 'por lo registrado' : e.usuario,
         tono: (Object.values(TIPO_EVENTO_BITACORA).find((d) => d.etiqueta === e.titulo)?.tono ?? 'neutro') as Tono,
       })),
     ...expediente.reportes.map((r) => ({

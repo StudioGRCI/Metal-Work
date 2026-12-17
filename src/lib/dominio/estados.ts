@@ -14,13 +14,15 @@ type Def = { etiqueta: string; tono: Tono; descripcion?: string }
 
 export const ESTADO_OT: Record<string, Def> = {
   BORRADOR: { etiqueta: 'Borrador', tono: 'neutro', descripcion: 'En elaboración, aún no aprobada' },
-  APROBADA: { etiqueta: 'Aprobada', tono: 'info', descripcion: 'Aprobada, pendiente de programar' },
+  // Desde la entrega 2 del plan de áreas independientes no hace falta programarla
+  // para que empiece: el primer registro del taller la pasa a «En proceso».
+  APROBADA: { etiqueta: 'Aprobada', tono: 'info', descripcion: 'Aprobada, todavía sin iniciar' },
   PROGRAMADA: { etiqueta: 'Programada', tono: 'info', descripcion: 'Con fecha de inicio asignada' },
   EN_PROCESO: { etiqueta: 'En proceso', tono: 'acento', descripcion: 'En ejecución en el taller' },
   PAUSADA: { etiqueta: 'Pausada', tono: 'aviso', descripcion: 'Detenida por falta de material o decisión del cliente' },
   CONTROL_CALIDAD: { etiqueta: 'Control de calidad', tono: 'info', descripcion: 'En inspección final' },
   TERMINADA: { etiqueta: 'Terminada', tono: 'exito', descripcion: 'Trabajo concluido, pendiente de entrega' },
-  ENTREGADA: { etiqueta: 'Entregada', tono: 'exito', descripcion: 'Entregada al cliente con acta de conformidad' },
+  ENTREGADA: { etiqueta: 'Entregada', tono: 'exito', descripcion: 'Entregada al cliente: con su acta, o con la salida del vehículo registrada' },
   FACTURADA: { etiqueta: 'Facturada', tono: 'exito', descripcion: 'Cerrada y facturada' },
   ANULADA: { etiqueta: 'Anulada', tono: 'peligro', descripcion: 'Sin efecto' },
 }

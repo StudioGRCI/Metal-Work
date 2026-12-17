@@ -35,8 +35,11 @@ function seTerminaAMano(tipo: string): tipo is keyof typeof SE_TERMINAN_A_MANO {
 }
 
 /**
- * Junto al estado en el título: en una garantía o un mantenimiento la OT se
- * queda «Aprobada», y lo que de verdad dice dónde está es si ya se terminó.
+ * Junto al estado en el título: en una garantía o un mantenimiento no hay un
+ * avance que llegue al 100 %, y lo que de verdad dice dónde está es si ya se
+ * terminó. Desde la entrega 2 del plan de áreas independientes la marca
+ * también mueve el estado: la OT pasa a «Terminada» sola y esta insignia deja
+ * de hacer falta. Con ese candado puesto otra vez, la OT se queda «Aprobada».
  */
 export async function InsigniaDeGarantia({ orden }: { orden: OrdenDeGarantia }) {
   if (!seTerminaAMano(orden.tipo_trabajo) || orden.estado === 'BORRADOR' || orden.estado === 'ANULADA') return null
@@ -49,9 +52,10 @@ export async function InsigniaDeGarantia({ orden }: { orden: OrdenDeGarantia }) 
 /**
  * El trabajo terminado, en la cabecera de la OT de garantía o de
  * mantenimiento. Lo da por terminado Administración cuando el taller avisa,
- * sin mover el estado de la OT, y es lo que espera la salida del vehículo
- * junto con el visto de Tesorería. Antes de la aprobación de Gerencia, o
- * anulada, no hay nada que decir.
+ * y es lo que espera la salida del vehículo junto con el visto de Tesorería.
+ * Con el estado saliendo de lo registrado (migración 20261221100000), esa
+ * marca es además lo que termina la OT: la base la pasa a «Terminada». Antes
+ * de la aprobación de Gerencia, o anulada, no hay nada que decir.
  */
 export async function GarantiaDeOrden({ orden, perfil }: { orden: OrdenDeGarantia; perfil: PerfilSesion }) {
   if (!seTerminaAMano(orden.tipo_trabajo) || orden.estado === 'BORRADOR') return null

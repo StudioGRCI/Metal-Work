@@ -7191,6 +7191,9 @@ export type Database = {
           diseno_lider_entrega_nombre: string | null
           plan_etapas_manual: boolean
           numero_de_unidad: number | null
+          estado_segun: string | null
+          estado_segun_detalle: string | null
+          estado_desde: string | null
         }
         Insert: {
           id?: string
@@ -7241,6 +7244,9 @@ export type Database = {
           diseno_lider_entrega_nombre?: string | null
           plan_etapas_manual?: boolean
           numero_de_unidad?: number | null
+          estado_segun?: string | null
+          estado_segun_detalle?: string | null
+          estado_desde?: string | null
         }
         Update: {
           id?: string
@@ -7291,6 +7297,9 @@ export type Database = {
           diseno_lider_entrega_nombre?: string | null
           plan_etapas_manual?: boolean
           numero_de_unidad?: number | null
+          estado_segun?: string | null
+          estado_segun_detalle?: string | null
+          estado_desde?: string | null
         }
         Relationships: [
           {
@@ -8236,6 +8245,21 @@ export type Database = {
             referencedColumns: ["id"]
           }
         ]
+      }
+      ot_estados_por_revisar: {
+        Row: {
+          id: number
+          anotado_en: string
+        }
+        Insert: {
+          id?: number
+          anotado_en?: string
+        }
+        Update: {
+          id?: number
+          anotado_en?: string
+        }
+        Relationships: []
       }
       ot_etapa_reportes: {
         Row: {
@@ -22741,6 +22765,12 @@ export type Database = {
         }
         Returns: number
       }
+      ot_anotar_para_poner_al_dia: {
+        Args: {
+          p_clave: string | null
+        }
+        Returns: null
+      }
       ot_anulada_que_reabre_la_venta: {
         Args: {
           p_cotizacion: string | null
@@ -22766,6 +22796,48 @@ export type Database = {
         Returns: {
           creado_por: string | null
           creado_en: string | null
+        }[]
+      }
+      ot_lo_registrado: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: {
+          clase: string | null
+          codigo: string | null
+          avance: number | null
+          empezo: boolean | null
+          empezo_con: string | null
+          empezo_el: string | null
+          termino: boolean | null
+          termino_con: string | null
+          termino_el: string | null
+          salio: boolean | null
+          salio_con: string | null
+          salio_el: string | null
+          documento: string | null
+        }[]
+      }
+      ot_poner_al_dia_las_del_codigo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: number
+      }
+      ot_poner_al_dia_su_estado: {
+        Args: {
+          p_orden: string | null
+          p_regla?: string | null
+          p_sin_esperar?: boolean | null
+        }
+        Returns: string
+      }
+      ot_poner_al_dia_todas: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          revisadas: number | null
+          movidas: number | null
+          fallaron: number | null
         }[]
       }
       ot_recalcular_avance: {

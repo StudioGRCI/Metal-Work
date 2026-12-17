@@ -260,7 +260,8 @@ $$;
 -- OT de la cotización aprobada, con el PDF de su papel, y le pone fechas; Ventas
 -- completa la placa y los datos del vehículo; Diseño pone las etapas de cada
 -- código, sube los planos y la lista de materiales y manda los DXF al corte, y
--- cada área recibe sus planos y marca sus etapas. Una cotización de cada
+-- cada área recibe sus planos y marca sus etapas: con la primera que se marca,
+-- la OT pasa sola a «En proceso» (migración 20261221100000). Una cotización de cada
 -- estado: aprobadas con su OT, una de dos unidades con una OT por cargar, una
 -- rechazada, una corregida que espera otra vez a Gerencia, una anulada y dos
 -- recién subidas. Y una orden sin cotización (una reparación de una persona
@@ -303,11 +304,18 @@ declare
   v_ruta  text;
   v_env   uuid;
   v_unidad uuid;
+  v_acb4  uuid;
   v_avisos uuid[];
 begin
   if exists (select 1 from public.cotizaciones_pdf) then
     return;
   end if;
+  -- El estado de la OT sale de lo registrado (migración 20261221100000), y eso
+  -- se atiende al cerrar la transacción de cada paso. Aquí la sección entera es
+  -- una sola transacción: se atiende al momento, para que cada OT cambie con el
+  -- registro que la mueve y a nombre de quien lo registró, como en la pantalla.
+  -- Solo ese disparador: los demás diferidos de la sección siguen al cierre.
+  set constraints public.trg_ot_estados_por_revisar_al_cerrar immediate;
   select u.id into v_admin from public.usuarios u join public.roles r on r.id = u.rol_id
    where u.activo and r.codigo = 'ADMIN' order by u.creado_en limit 1;
   if num_nulls(v_admin, v_ven, v_ger, v_adm, v_dis, v_sup_prd, v_sup_mtz, v_sup_acb) > 0 then
@@ -540,22 +548,13 @@ begin
     end loop;
   end loop;
 
-  -- El paso de la OT por el taller (programada, en proceso) lo dan la jefatura
-  -- de taller y la de producción, que la demostración no tiene: va con la
-  -- sesión del administrador. La pausa es de Administración.
+  -- El taller ya no espera a nadie para empezar: cada OT pasa sola a «En
+  -- proceso» con el primer registro de su área (más abajo, cuando Maestranza
+  -- marca el inicio de su etapa). «Programada» sigue siendo un paso a mano, de
+  -- la jefatura de taller, que la demostración no tiene: los semirremolques,
+  -- que todavía no entran al taller, van con la sesión del administrador.
   perform pg_temp.demo_como(v_admin);
-  update public.ordenes_trabajo set estado = 'PROGRAMADA' where id in (v_ot[1], v_ot[2], v_ot[3], v_ot[4], v_ot[6]);
-  update public.ordenes_trabajo set estado = 'EN_PROCESO' where id in (v_ot[1], v_ot[2], v_ot[3], v_ot[4]);
-  perform pg_temp.demo_como(v_adm);
-  set local role authenticated;
-  update public.ordenes_trabajo
-     set estado = 'PAUSADA', motivo_pausa = 'Se agotó la plancha Hardox de 8 mm; el proveedor confirma entrega en 5 días'
-   where id = v_ot[2];
-  get diagnostics v_n = row_count;
-  reset role;
-  if v_n <> 1 then
-    raise exception 'Venta y OT: la política de órdenes ya no deja a Administración pausar la OT.';
-  end if;
+  update public.ordenes_trabajo set estado = 'PROGRAMADA' where id = v_ot[6];
 
   -- La ficha de taller de cada OT en el taller; la de la tolva, a medio llenar:
   -- medidas tomadas, media lista de verificación marcada y los accesorios ya
@@ -602,18 +601,13 @@ begin
      set observaciones = 'Falta el sello de la válvula; se pidió al proveedor.'
    where orden_id = v_ot[1] and numero = 9;
   get diagnostics v_n = row_count;
+  reset role;
   if v_n <> 1 then
     raise exception 'Venta y OT: la política de la ficha ya no deja a Administración anotar la observación de un paso.';
   end if;
-  update public.ot_accesorios
-     set verificado = true, verificado_en = pg_temp.demo_en(2, '11:00'), verificado_por = v_adm
-   where orden_id = v_ot[1]
-     and id in (select id from public.ot_accesorios where orden_id = v_ot[1] order by orden limit 3);
-  get diagnostics v_n = row_count;
-  reset role;
-  if v_n <> 3 then
-    raise exception 'Venta y OT: la política de la ficha ya no deja a Administración dar el V°B° de los accesorios (dio % de 3).', v_n;
-  end if;
+  -- El V°B° de los accesorios ya montados va más abajo, después de que el
+  -- taller empezó: un visto bueno también cuenta como registro del taller, y
+  -- el primero de la tolva fue el inicio del habilitado, no este.
 
   -- Los pasos quedan sin V°B°: el disparador solo se lo acepta a Supervisión,
   -- que hoy no ve la OT (no tiene `ordenes.ver`) y ya no tiene el botón desde
@@ -650,6 +644,13 @@ begin
         case when v_e.area_id = v_mtz then pg_temp.demo_habil(v_c.hab_fin) else pg_temp.demo_habil(v_c.ens_fin) end);
     end loop;
   end loop;
+  -- La etapa de pintura también la da Recursos Humanos, a Acabados: la de la
+  -- plataforma y la de la tolva. Va antes de que las áreas marquen las suyas:
+  -- con ella puesta, el código de la plataforma no llega al 100 % (y su OT no
+  -- se termina sola) al cerrar el ensamblaje.
+  perform pg_temp.demo_como(v_rrh);
+  v_acb4 := public.guardar_etapa_codigo(null, v_cod[4], 'Arenado y pintura', v_acb, pg_temp.demo_habil(10), pg_temp.demo_habil(5));
+  perform public.guardar_etapa_codigo(null, v_cod[1], 'Arenado y pintura', v_acb, pg_temp.demo_habil(0) + 4, v_hoy + 9);
   perform pg_temp.demo_como(v_dis);
 
   -- Los planos: el de habilitado para Maestranza y el de ensamblaje para
@@ -722,8 +723,10 @@ begin
 
   -- Cada área marca sus etapas: la tolva terminó el habilitado y está en
   -- ensamblaje; la repotenciación quedó a medio ensamblar cuando se pausó; el
-  -- furgón está en habilitado; la plataforma terminó las dos, y la etapa de
-  -- pintura que Recursos Humanos le dio a Acabados también terminó.
+  -- furgón está en habilitado; la plataforma terminó las dos y Acabados ya la
+  -- pinta. Con la primera marca de cada código (el inicio del habilitado, que
+  -- pone Maestranza) su OT pasa sola de «Aprobada» a «En proceso»: nadie le
+  -- cambia el estado a mano, y el historial dice con qué registro empezó.
   for v_c in
     select * from (values
       (1, 'MTZ', 44, 31, null::text),
@@ -744,25 +747,57 @@ begin
       perform public.marcar_etapa_codigo(v_id, 'FIN', pg_temp.demo_habil(v_c.fin), v_c.nota);
     end if;
   end loop;
-  -- La etapa de Acabados también la da Recursos Humanos; la marca su supervisor.
-  perform pg_temp.demo_como(v_rrh);
-  v_id := public.guardar_etapa_codigo(null, v_cod[4], 'Arenado y pintura', v_acb, pg_temp.demo_habil(10), pg_temp.demo_habil(5));
-  perform public.guardar_etapa_codigo(null, v_cod[1], 'Arenado y pintura', v_acb, pg_temp.demo_habil(0) + 4, v_hoy + 9);
+  -- Acabados empezó la pintura de la plataforma. Su etapa sigue abierta: la
+  -- cierra cuando Calidad levanta la observación de la pintura (sección «taller
+  -- y documentos»), y con eso el código llega al 100 % y la OT queda terminada.
   perform pg_temp.demo_como(v_sup_acb);
-  perform public.marcar_etapa_codigo(v_id, 'INICIO', pg_temp.demo_habil(10), null);
-  perform public.marcar_etapa_codigo(v_id, 'FIN', pg_temp.demo_habil(5), null);
+  perform public.marcar_etapa_codigo(v_acb4, 'INICIO', pg_temp.demo_habil(10), null);
+  select count(*) into v_n from public.ordenes_trabajo
+   where id in (v_ot[1], v_ot[2], v_ot[3], v_ot[4]) and estado = 'EN_PROCESO' and estado_segun = 'PRIMER_REGISTRO';
+  if v_n <> 4 then
+    raise exception 'Venta y OT: las OT ya no pasan solas a «En proceso» con el primer registro del taller (pasaron % de 4).', v_n;
+  end if;
+
+  -- La repotenciación se quedó sin plancha: Administración la pausa (la pausa
+  -- es suya, con `ordenes.pausar`), y eso no cambia de dónde salió su estado.
+  perform pg_temp.demo_como(v_adm);
+  set local role authenticated;
+  update public.ordenes_trabajo
+     set estado = 'PAUSADA', motivo_pausa = 'Se agotó la plancha Hardox de 8 mm; el proveedor confirma entrega en 5 días'
+   where id = v_ot[2];
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 1 then
+    raise exception 'Venta y OT: la política de órdenes ya no deja a Administración pausar la OT.';
+  end if;
+
+  -- Y anteayer dio el V°B° de los tres primeros accesorios de la tolva, ya
+  -- montados.
+  perform pg_temp.demo_como(v_adm);
+  set local role authenticated;
+  update public.ot_accesorios
+     set verificado = true, verificado_en = pg_temp.demo_en(2, '11:00'), verificado_por = v_adm
+   where orden_id = v_ot[1]
+     and id in (select id from public.ot_accesorios where orden_id = v_ot[1] order by orden limit 3);
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_n <> 3 then
+    raise exception 'Venta y OT: la política de la ficha ya no deja a Administración dar el V°B° de los accesorios (dio % de 3).', v_n;
+  end if;
 
   -- La hoja de cada área en la OT: el supervisor pone su tarea en la etapa de
   -- su área, y lo que se avanzó cada día lo reporta la jefatura de taller, con
   -- la foto (la supervisión no ve las OT: lleva su avance en el reporte diario
   -- de su código). La demostración no tiene esa jefatura: el reporte va con la
-  -- sesión del administrador. La plataforma completó así sus tres etapas, que
-  -- es lo que deja darla por terminada.
+  -- sesión del administrador. La hoja de la plataforma quedó completa; el
+  -- último avance de pintura es del día en que se corrigió lo que observó
+  -- Calidad. La OT no se termina por la hoja: se termina sola cuando su código
+  -- llega al 100 %.
   for v_c in
     select * from (values
       (4, 'MTZ', 'Habilitado de la plataforma y las barandas', array[30, 25], array[50, 50]),
       (4, 'PRD', 'Ensamble de la plataforma', array[22, 16, 11], array[40, 30, 30]),
-      (4, 'ACB', 'Arenado y pintura', array[6, 5], array[50, 50])
+      (4, 'ACB', 'Arenado y pintura', array[6, 5, 4], array[50, 40, 10])
     ) as c(ot, area, tarea, dias, avances)
   loop
     v_unidad := case v_c.area when 'MTZ' then v_sup_mtz when 'PRD' then v_sup_prd else v_sup_acb end;
@@ -819,11 +854,13 @@ begin
    where v.cotizacion_id = v_cot[7];
   update public.cotizaciones_pdf_igv i set creado_en = c.creado_en, confirmado_en = c.creado_en
     from public.cotizaciones_pdf c where c.id = i.cotizacion_id and i.cotizacion_id = any (v_cot);
+  -- El inicio real ya lo puso el sistema, con la fecha del registro que inició
+  -- cada OT (la primera etapa que marcó su área): se deja ese día, a las ocho.
   update public.ordenes_trabajo o
      set creado_en = pg_temp.demo_en(x.carga, '11:00'),
          fecha_registro = (pg_temp.demo_en(x.carga, '11:00') at time zone 'America/Lima')::date,
-         fecha_inicio_real = case when x.empieza is not null then pg_temp.demo_en(x.empieza, '08:00') end
-    from (values (1, 46, 44), (2, 42, 40), (3, 38, 36), (4, 34, 32), (5, 3, null), (6, 2, null)) as x(n, carga, empieza)
+         fecha_inicio_real = ((o.fecha_inicio_real at time zone 'America/Lima')::date + time '08:00') at time zone 'America/Lima'
+    from (values (1, 46), (2, 42), (3, 38), (4, 34), (5, 3), (6, 2)) as x(n, carga)
    where o.id = v_ot[x.n];
   -- La unidad que nace con la OT (y su alta con el código en la auditoría, que
   -- el recorrido de la cotización lee para saber desde cuándo espera) es de
@@ -853,12 +890,23 @@ begin
            when b.descripcion like 'Etapa agregad%' then o.creado_en + interval '1 day'
            when b.descripcion like 'Etapa modificad%' then o.creado_en + interval '1 day 1 hour'
            when b.descripcion like '%→ PROGRAMADA' then o.creado_en + interval '1 day 3 hours'
-           when b.descripcion like '%→ EN_PROCESO' then coalesce(o.fecha_inicio_real, o.creado_en + interval '2 days')
+           -- La OT que el taller inició: el paso y su porqué («El estado salió
+           -- de lo registrado…»), a la hora en que empezó.
+           when b.descripcion like '%→ EN_PROCESO'
+                or (b.datos->>'automatico' = 'true' and b.datos->>'estado_nuevo' = 'EN_PROCESO')
+             then coalesce(o.fecha_inicio_real, o.creado_en + interval '2 days')
            when b.tipo_evento = 'PAUSA' or b.descripcion like '%→ PAUSADA' then pg_temp.demo_en(9, '10:00')
            else o.creado_en + interval '1 day 3 hours' end
     from public.ordenes_trabajo o
    where o.id = b.orden_id and b.orden_id = any (v_ot) and b.creado_en >= now()
      and not pg_temp.demo_de_la_hoja(b.tipo_evento::text, b.etapa_id, b.descripcion, b.datos);
+  -- Desde cuándo está cada OT en su estado: desde su último cambio (la que
+  -- nunca cambió no lo lleva).
+  update public.ordenes_trabajo o
+     set estado_desde = (select max(b.creado_en) from public.ot_bitacora b
+                          where b.orden_id = o.id and b.tipo_evento in ('CAMBIO_ESTADO', 'PAUSA', 'REANUDACION')
+                            and b.datos ? 'estado_nuevo' and not (b.datos ? 'etapa') and b.etapa_id is null)
+   where o.id = any (v_ot) and o.estado_desde is not null;
   update public.ot_actividad_avances set creado_en = (fecha + time '17:30') at time zone 'America/Lima'
    where orden_id = any (v_ot) and creado_en >= now();
   update public.ot_actividades a
@@ -2529,7 +2577,8 @@ begin
 
   -- Los reportes diarios de la última semana de trabajo (se suben hasta siete
   -- días después): Producción en la tolva, Maestranza en el furgón y, los dos
-  -- primeros días, Acabados en la pintura de la plataforma, con las horas de
+  -- primeros días, Acabados en la pintura de la plataforma (el segundo la deja
+  -- en 90 %: falta el retoque que Calidad observó esa mañana), con las horas de
   -- cada persona. Jorge y Luis se quedan dos horas más dos días. Marco
   -- pidió dos horas de permiso el segundo día.
   for v_i in 1..6 loop
@@ -2537,13 +2586,14 @@ begin
     if v_i <= 2 then
       perform pg_temp.demo_como(v_sup_acb);
       perform public.registrar_reporte_diario(gen_random_uuid(), v_d, v_cod4, 'Pintura de la plataforma',
-        case v_i when 1 then 'Arenado del chasis y base epóxica.' else 'Acabado de poliuretano y retoques de las barandas.' end,
+        case v_i when 1 then 'Arenado del chasis y base epóxica.'
+                 else 'Acabado de poliuretano. Queda el retoque de la baranda izquierda que observó Calidad.' end,
         jsonb_build_array(coalesce(
           (select jsonb_build_object('actividad_id', a.id) from public.codigo_actividades a
             where a.codigo_interno = public.normalizar_codigo_interno(v_cod4)
               and a.descripcion = 'Arenado y pintura de la plataforma'),
           jsonb_build_object('descripcion', 'Arenado y pintura de la plataforma'))
-          || jsonb_build_object('avance', 50 * v_i, 'personal', (
+          || jsonb_build_object('avance', case v_i when 1 then 50 else 90 end, 'personal', (
              select jsonb_agg(jsonb_build_object('trabajador_id', t.id, 'horas', 8))
                from public.trabajadores t
               where t.activo and t.apellidos in ('CCAMA FLORES', 'MENDOZA SALAS')))),
@@ -2991,19 +3041,20 @@ end $$;
 -- ------------------------------------------------------ taller y documentos
 -- Lo que el taller hace hasta que la unidad sale, y lo que sigue después:
 -- Calidad inspecciona las etapas (una observación se corrige y se levanta, otra
--- sigue abierta); la plataforma termina, Tesorería la libera porque el cliente
--- pagó, sale con su acta de conformidad y Requerimientos registra la salida
--- del vehículo; Administración cierra el costo de la OT. Al terminar se
+-- sigue abierta); Acabados cierra la pintura de la plataforma y con eso su
+-- código llega al 100 % y la OT queda terminada sola; Tesorería la libera
+-- porque el cliente pagó, Administración registra su acta de conformidad y la
+-- salida, y Requerimientos registra la salida del vehículo. Al terminar se
 -- abre su trámite de la tarjeta de propiedad, que la tramitadora presenta; el
 -- certificado de Defensa Civil de la empresa está por vencer. Ventas registra el
 -- primer reclamo de garantía de la plataforma. Requerimientos anota los
 -- vehículos que entran y salen de la planta; tres reportes de avería, cada uno
 -- en un punto de su atención, y Diseño evalúa a su personal y recibe el informe
 -- semanal de su colaborador.
--- Cada paso con las funciones reales y la sesión del puesto que lo da. Lo que
--- solo da la jefatura de taller (terminar la OT, el acta, confirmar la salida y
--- la salida física) va con la sesión del administrador: la demostración no
--- tiene esa jefatura, y la supervisión no ve las OT para confirmarla.
+-- Cada paso con las funciones reales y la sesión del puesto que lo da. Desde
+-- la migración 20261221100000 ninguno necesita al administrador: «Terminada»
+-- sale del avance, y el acta, la confirmación de la salida y la salida física
+-- las registra Administración (`ordenes.entregar`).
 -- Al final, cada paso va a su día de la historia, como en la venta.
 -- Centinela: las inspecciones de calidad, que solo llena esta sección.
 
@@ -3017,7 +3068,6 @@ $f$;
 do $$
 declare
   v_hoy     date := (now() at time zone 'America/Lima')::date;
-  v_admin   uuid;
   v_ven     uuid := pg_temp.demo_puesto('VENDEDOR', 'GCO');
   v_ger     uuid := pg_temp.demo_puesto('GERENTE', 'GGE');
   v_adm     uuid := pg_temp.demo_puesto('ADMINISTRACION', 'ADM');
@@ -3059,9 +3109,9 @@ begin
   if exists (select 1 from public.calidad_inspecciones) then
     return;
   end if;
-  select u.id into v_admin from public.usuarios u join public.roles r on r.id = u.rol_id
-   where u.activo and r.codigo = 'ADMIN' order by u.creado_en limit 1;
-  if num_nulls(v_admin, v_ven, v_ger, v_adm, v_tes, v_cal, v_dis, v_col, v_req, v_tra, v_mnt, v_sup_prd, v_sup_mtz, v_sup_acb) > 0 then
+  -- El estado de la OT se pone al día al momento, como en la sección de venta.
+  set constraints public.trg_ot_estados_por_revisar_al_cerrar immediate;
+  if num_nulls(v_ven, v_ger, v_adm, v_tes, v_cal, v_dis, v_col, v_req, v_tra, v_mnt, v_sup_prd, v_sup_mtz, v_sup_acb) > 0 then
     raise exception 'Taller y documentos: faltan las fichas del personal de la demostración (Ventas, Gerencia, Administración, Tesorería, Calidad, Diseño y su colaborador, Requerimientos, Trámites, Mantenimiento y las tres supervisiones).';
   end if;
   if num_nulls(v_ot1, v_ot3, v_ot4) > 0 then
@@ -3136,22 +3186,37 @@ begin
     'El inspector pide los extintores recargados y la señalización de las salidas.');
 
   -- ------------------------------------------------- la plataforma sale
-  -- Termina, Tesorería la libera porque el cliente ya pagó su factura y sale
-  -- con su acta de conformidad (con quién la recibe y su garantía).
-  perform pg_temp.demo_como(v_admin);
-  update public.ordenes_trabajo set estado = 'TERMINADA' where id = v_ot4;
+  -- Levantada la observación, Acabados da por terminada su etapa: el código
+  -- llega al 100 % y la OT pasa sola a «Terminada» (nadie le cambia el estado).
+  -- Tesorería la libera porque el cliente ya pagó su factura, y Administración
+  -- registra su acta de conformidad (con quién la recibe y su garantía),
+  -- confirma la salida y anota la salida física.
+  perform pg_temp.demo_como(v_sup_acb);
+  perform public.marcar_etapa_codigo(
+    (select e.id from public.codigo_etapas e
+      where e.codigo_interno = v_cod4 and e.area_id = (select id from public.areas where codigo = 'ACB')
+        and e.quitada_en is null and e.fin_real is null),
+    'FIN', pg_temp.demo_habil(4), 'Se corrigió el escurrido de la baranda que observó Calidad.');
+  if not exists (select 1 from public.ordenes_trabajo
+                  where id = v_ot4 and estado = 'TERMINADA' and estado_segun = 'AVANCE_COMPLETO') then
+    raise exception 'Taller y documentos: la plataforma no quedó terminada sola al llegar su código al 100 %% (está %).',
+      (select estado || ' · ' || coalesce(estado_segun, 'sin origen') from public.ordenes_trabajo where id = v_ot4);
+  end if;
   perform pg_temp.demo_como(v_tes);
   set local role authenticated;
   insert into public.liberaciones_tesoreria (orden_id, liberado_por, observacion)
   values (v_ot4, v_tes, 'Cliente al día: canceló la factura E001-9417 al contado.');
   reset role;
-  perform pg_temp.demo_como(v_admin);
+  perform pg_temp.demo_como(v_adm);
   set local role authenticated;
   insert into public.ot_entregas (orden_id, fecha_entrega, recibe_nombre, recibe_documento, recibe_cargo, garantia_meses, conforme, observaciones)
   values (v_ot4, pg_temp.demo_habil(3), 'MANUEL TICONA CHOQUE', '99999967', 'Jefe de operaciones', 12, true,
           'Recibe conforme; se le entregan el manual de las barandas y el certificado de pintura.')
   returning id into v_entrega;
   reset role;
+  if not exists (select 1 from public.ordenes_trabajo where id = v_ot4 and estado = 'ENTREGADA' and estado_segun = 'ACTA') then
+    raise exception 'Taller y documentos: el acta de Administración no dejó entregada la plataforma.';
+  end if;
   perform public.confirmar_salida_porteria(v_entrega);
   perform public.registrar_salida_fisica(v_entrega, 'La plataforma salió manejada por el conductor del cliente a las 4 de la tarde.');
   -- Requerimientos llena la ficha de control vehicular (lo que trajo al entrar
@@ -3345,8 +3410,9 @@ begin
 
   -- Solo en la demostración: cada paso a su día de la historia (días hábiles
   -- hacia atrás). La plataforma: Calidad observó su pintura, se corrigió al día
-  -- siguiente y se terminó esa misma tarde, salió con su acta al otro día y Administración cerró
-  -- su costo después; dos días después de la entrega el cliente reclamó. Con
+  -- siguiente y esa misma tarde Acabados cerró su etapa (con eso quedó
+  -- terminada), salió con su acta al otro día y dos días después de la entrega
+  -- el cliente reclamó. Con
   -- `session_replication_role = replica` no corren los disparadores: solo se
   -- tocan fechas.
   v_avisos := array(select id from public.notificaciones where creado_en >= now());
@@ -3379,10 +3445,17 @@ begin
          actualizado_en = pg_temp.demo_en(4, case tipo when 'CORREGIDA' then time '16:00' else time '17:00' end)
    where inspeccion_id = v_ins;
   update public.calidad_inspecciones set actualizado_en = pg_temp.demo_en(4, '17:00') where id = v_ins;
-  -- La plataforma: terminada la tarde en que se levantó la observación,
-  -- liberada y entregada al día siguiente.
-  update public.ordenes_trabajo set fecha_fin_real = pg_temp.demo_en(4, '17:30'), actualizado_en = pg_temp.demo_en(3, '16:00')
+  -- La plataforma: terminada la tarde en que se levantó la observación (a la
+  -- hora en que Acabados cerró su etapa), liberada y entregada al día
+  -- siguiente; está «Entregada» desde su acta.
+  update public.ordenes_trabajo
+     set fecha_fin_real = pg_temp.demo_en(4, '17:30'), estado_desde = pg_temp.demo_en(3, '15:00'),
+         actualizado_en = pg_temp.demo_en(3, '16:00')
    where id = v_ot4;
+  update public.codigo_etapas e
+     set actualizado_en = pg_temp.demo_en(4, '17:30')
+   where e.codigo_interno = v_cod4 and e.area_id = (select id from public.areas where codigo = 'ACB')
+     and e.quitada_en is null and e.actualizado_en >= now();
   update public.liberaciones_tesoreria
      set liberado_en = pg_temp.demo_en(3, '09:00'), creado_en = pg_temp.demo_en(3, '09:00'), actualizado_en = pg_temp.demo_en(3, '09:00')
    where orden_id = v_ot4;
@@ -3392,10 +3465,14 @@ begin
    where id = v_entrega;
   update public.ot_salidas set creado_en = pg_temp.demo_en(3, '16:00'), actualizado_en = pg_temp.demo_en(3, '16:00')
    where entrega_id = v_entrega;
+  -- En su historial, cada paso y su porqué («El estado salió de lo
+  -- registrado…») a la misma hora.
   update public.ot_bitacora
      set creado_en = case
-           when descripcion like '%→ TERMINADA' then pg_temp.demo_en(4, '17:30')
-           when descripcion like '%→ ENTREGADA' or descripcion like 'Acta %' then pg_temp.demo_en(3, '15:00')
+           when descripcion like '%→ TERMINADA'
+                or (datos->>'automatico' = 'true' and datos->>'estado_nuevo' = 'TERMINADA') then pg_temp.demo_en(4, '17:30')
+           when descripcion like '%→ ENTREGADA' or descripcion like 'Acta %'
+                or (datos->>'automatico' = 'true' and datos->>'estado_nuevo' = 'ENTREGADA') then pg_temp.demo_en(3, '15:00')
            when descripcion like 'Salida física%' then pg_temp.demo_en(3, '16:00')
            else creado_en end
    where orden_id = v_ot4 and creado_en >= now();
@@ -3458,9 +3535,13 @@ begin
   -- Cada aviso con la hora del paso que anuncia.
   update public.notificaciones n
      set creado_en = case
-           when n.titulo like '%terminada: falta liberar%' then pg_temp.demo_en(4, '17:30')
+           when n.titulo like '%terminada%' then pg_temp.demo_en(4, '17:30')
            else pg_temp.demo_en(3, '15:00') end
    where n.id = any (v_avisos) and n.origen_tabla = 'ordenes_trabajo' and n.origen_id = v_ot4;
+  -- La etapa de pintura que Acabados cerró esa tarde.
+  update public.notificaciones n set creado_en = pg_temp.demo_en(4, '17:30')
+    from public.codigo_etapas e
+   where n.id = any (v_avisos) and n.origen_tabla = 'codigo_etapas' and n.origen_id = e.id and e.codigo_interno = v_cod4;
   update public.notificaciones n
      set creado_en = case when n.titulo like 'Revisar%' then r.creado_en else r.atendido_en end
     from public.registro_vehiculo_revisiones r
@@ -3537,7 +3618,8 @@ begin
   -- La auditoría de las OT (el Historial de cada una la mezcla con la bitácora)
   -- y la de los informes de Diseño (su recorrido lee de ahí quién y cuándo los
   -- aprobó) se llevan a la hora de lo que anotan: el alta, al registro; cada
-  -- cambio de estado, a su evento de la bitácora; el plan, una hora antes de
+  -- cambio de estado, a su evento de la bitácora (el que hizo el sistema lleva
+  -- dos, el paso y su porqué: se toma el paso); el plan, una hora antes de
   -- programarla; la ficha, el día que empezó; y cada avance, al evento de etapa
   -- que lo movió. Todas nacieron en esta carga: desde `demo.inicio`, que pone
   -- el primer bloque del archivo.
@@ -3553,6 +3635,7 @@ begin
          lateral (select b.creado_en from public.ot_bitacora b
                    where b.orden_id = (select registro_id from public.audit_log where id = x.id)
                      and b.tipo_evento in ('CAMBIO_ESTADO', 'PAUSA', 'REANUDACION') and not (b.datos ? 'etapa')
+                     and not (b.datos ? 'automatico')
                      and b.datos->>'estado_anterior' = (select datos_antes->>'estado' from public.audit_log where id = x.id)
                      and b.datos->>'estado_nuevo' = (select datos_despues->>'estado' from public.audit_log where id = x.id)
                    order by b.creado_en offset x.n - 1 limit 1) b
@@ -3563,6 +3646,14 @@ begin
      and 'fecha_inicio_programada' = any (l.campos_modificados)
      and b.orden_id = l.registro_id and b.tipo_evento = 'CAMBIO_ESTADO' and b.datos->>'estado_nuevo' = 'PROGRAMADA'
      and not (b.datos ? 'etapa');
+  -- La OT que nadie programó (el taller la inició con su primer registro) no
+  -- tiene ese evento: su plan es del día siguiente al registro, a la misma hora
+  -- que el de las otras.
+  update public.audit_log l set creado_en = o.creado_en + interval '1 day 2 hours'
+    from public.ordenes_trabajo o
+   where l.tabla = 'ordenes_trabajo' and l.registro_id = o.id and l.accion = 'UPDATE'
+     and l.creado_en >= current_setting('demo.inicio')::timestamptz
+     and 'fecha_inicio_programada' = any (l.campos_modificados);
   update public.audit_log l set creado_en = o.fecha_inicio_real + interval '2 hours'
     from public.ordenes_trabajo o
    where l.tabla = 'ordenes_trabajo' and l.registro_id = o.id and l.accion = 'UPDATE'

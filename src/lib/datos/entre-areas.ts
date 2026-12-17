@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { diasEnEspera, diasHabilesEnEspera } from '@/lib/datos/dias-en-espera'
+import { reglasDeLaOt } from '@/lib/datos/estado-de-la-ot'
 import {
   recorridoDeAverias,
   recorridoDeCotizaciones,
@@ -402,21 +403,30 @@ async function leerAverias(): Promise<Leido> {
 }
 
 /**
- * Las OT que no empezaron o que terminaron y no se entregaron. No tienen
- * recorrido: qué esperan sale de las reglas de la base (`loQueEsperaLaOt`), y
- * quién puede pasarlas a «En proceso» o entregarlas, de los permisos de cada rol.
+ * Las OT que no empezaron, las que terminaron y no se entregaron, y las que ya
+ * salieron de la planta y siguen sin su acta. No tienen recorrido: qué esperan
+ * sale de las reglas de la base en el modo en que estén hoy (`loQueEsperaLaOt`
+ * con `reglasDeLaOt`), y quién puede pasarlas a «En proceso» o registrar su
+ * acta, de los permisos de cada rol.
+ *
+ * De las entregadas se traen solo las que la base no dejó marcadas «con acta»
+ * (`estado_segun`), y el acta se confirma en su tabla, como en
+ * `ordenesQueEsperanElActa`: la lee quien tiene `ordenes.ver`, lo mismo que
+ * pide esta fuente.
  */
 async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
   const supabase = await createClient()
-  const [org, { data, error }] = await Promise.all([
+  const [org, reglas, { data, error }] = await Promise.all([
     organigrama,
+    reglasDeLaOt(),
     supabase
       .from('ordenes_trabajo')
       .select(
-        'id, numero, estado, plan_etapas_manual, creado_en, fecha_fin_real, cliente:clientes(razon_social), unidad:unidades(codigo_interno), tipo_carroceria:tipos_carroceria(nombre),' +
-          ' etapas:ot_etapas!ot_etapas_orden_id_fkey(fecha_inicio_programada, fecha_fin_programada, creado_en, actualizado_en)',
+        'id, numero, estado, estado_segun, estado_desde, plan_etapas_manual, creado_en, fecha_fin_real, cliente:clientes(razon_social), unidad:unidades(codigo_interno), tipo_carroceria:tipos_carroceria(nombre),' +
+          ' etapas:ot_etapas!ot_etapas_orden_id_fkey(fecha_inicio_programada, fecha_fin_programada, creado_en, actualizado_en),' +
+          ' acta:ot_entregas!ot_entregas_orden_id_fkey(id)',
       )
-      .in('estado', ['APROBADA', 'PROGRAMADA', 'TERMINADA'])
+      .or('estado.in.(APROBADA,PROGRAMADA,TERMINADA),and(estado.eq.ENTREGADA,or(estado_segun.is.null,estado_segun.neq.ACTA))')
       .order('creado_en')
       .limit(TOPE),
   ])
@@ -425,6 +435,8 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
     id: string
     numero: string
     estado: string
+    estado_segun: string | null
+    estado_desde: string | null
     plan_etapas_manual: boolean
     creado_en: string | null
     fecha_fin_real: string | null
@@ -432,6 +444,7 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
     unidad: { codigo_interno: string | null } | { codigo_interno: string | null }[] | null
     tipo_carroceria: { nombre: string | null } | { nombre: string | null }[] | null
     etapas: { fecha_inicio_programada: string | null; fecha_fin_programada: string | null; creado_en: string | null; actualizado_en: string | null }[] | null
+    acta: { id: string } | { id: string }[] | null
   }
   const ordenes = (data ?? []) as unknown as Fila[]
   const puedeDar = {
@@ -453,8 +466,11 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
             creadaEn: e.creado_en,
             actualizadaEn: e.actualizado_en,
           })),
+          estadoDesde: o.estado_desde,
+          sinActa: o.estado === 'ENTREGADA' && !uno(o.acta),
         },
         puedeDar,
+        reglas,
       )
       if (!espera) return []
       const codigo = uno(o.unidad)?.codigo_interno ?? null

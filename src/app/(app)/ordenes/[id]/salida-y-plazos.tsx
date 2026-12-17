@@ -75,6 +75,13 @@ function Compuerta({
 /**
  * Tesorería, acta y aviso a portería. Los sellos reales determinan qué falta;
  * el estado FACTURADA por sí solo no demuestra que se haya avisado la salida.
+ *
+ * Desde la entrega 2 del plan de áreas independientes la unidad puede haber
+ * salido antes de que el circuito termine: la salida del vehículo se registra
+ * sin esperar el acta, y con eso la OT queda entregada. Los cuatro pasos son
+ * los mismos; lo que cambia es lo que dicen cuando la unidad ya cruzó la
+ * puerta (`salidaDelVehiculo`): no piden avisar a portería que puede cruzar
+ * ni esperar a que salga.
  */
 export function SalidaDeUnidad({
   ordenId,
@@ -85,15 +92,26 @@ export function SalidaDeUnidad({
   puedeLiberar,
   puedeConfirmar,
   puedeRegistrarEntrega,
+  registraElActa,
+  entregadaSinActa,
+  salidaDelVehiculo,
 }: {
   ordenId: string
   liberacion: Liberacion
   entrega: Entrega
   fisica: Awaited<ReturnType<typeof estadoDeSalida>>['fisica']
+  /** Tiene el permiso del acta y de la constancia de salida (`ordenes.entregar`). */
   puedeRegistrarSalida: boolean
   puedeLiberar: boolean
   puedeConfirmar: boolean
+  /** Tiene el permiso del acta y la OT ya la admite: terminada, o entregada sin ella. */
   puedeRegistrarEntrega: boolean
+  /** Quién registra el acta hoy, para decírselo a quien no la registra («Administración»). */
+  registraElActa: string
+  /** La OT ya está entregada y le falta su acta: el botón de la cabecera se llama «Registrar acta». */
+  entregadaSinActa: boolean
+  /** Lo que se sabe de la salida del vehículo, según su registro («El vehículo salió de la planta el …»); `null` si no consta que salió. */
+  salidaDelVehiculo: string | null
 }) {
   // Con `useEnvio` la constancia se queda escrita si tesorería no puede liberar
   // todavía; antes el formulario se vaciaba con el rechazo.
@@ -101,9 +119,14 @@ export function SalidaDeUnidad({
   const confirmar = useEnvio(confirmarSalida)
   const salidaFisica = useEnvio(registrarSalidaFisica)
   const completados = Number(Boolean(liberacion)) + Number(Boolean(entrega)) + Number(Boolean(entrega?.salida_confirmada_en)) + Number(Boolean(fisica))
+  // La unidad ya cruzó la puerta: lo dice una vez, arriba, con su fecha; cada
+  // paso que falta dice solo lo suyo.
+  const yaSalio = Boolean(salidaDelVehiculo)
+  const completo = Boolean(liberacion && entrega?.salida_confirmada_en && fisica)
 
   return (
-    <Tarjeta>
+    // El aviso «Entregada sin acta» de la cabecera baja hasta aquí con su ancla.
+    <Tarjeta id="salida-de-la-unidad" data-ya-salio={yaSalio ? 'si' : 'no'}>
       <TarjetaCabecera
         titulo="Salida de la unidad"
         ayuda="Liberación, acta, aviso y constancia de salida física."
@@ -111,11 +134,14 @@ export function SalidaDeUnidad({
       <TarjetaCuerpo className="space-y-4">
         <div className="rounded-[var(--radius-base)] bg-acento-suave px-3 py-2 text-sm text-acento">
           <p className="font-semibold">{completados} de 4 pasos registrados</p>
-          <p className="mt-0.5 text-xs">
+          <p className="mt-0.5 text-xs" data-siguiente-de-la-salida>
+            {yaSalio && !completo ? `${salidaDelVehiculo} ` : null}
+            {/* Los pasos se nombran como en sus títulos de abajo («liberación de
+                tesorería», «aviso a portería»). */}
             {!liberacion ? 'Siguiente: Administración o Gerencia confirma la liberación de tesorería.'
-              : !entrega ? 'Siguiente: el responsable de entrega registra el acta de conformidad.'
-                : !entrega.salida_confirmada_en ? 'Siguiente: quien coordina la entrega avisa a portería.'
-                  : !fisica ? 'Siguiente: el responsable de entrega registra la salida física cuando el vehículo haya salido.'
+              : !entrega ? `Siguiente: ${registraElActa} registra el acta de conformidad.`
+                : !entrega.salida_confirmada_en ? (yaSalio ? 'Siguiente: quien coordina la entrega confirma el aviso a portería.' : 'Siguiente: quien coordina la entrega avisa a portería.')
+                  : !fisica ? (yaSalio ? 'Siguiente: el responsable de entrega deja la constancia de quién retiró la unidad.' : 'Siguiente: el responsable de entrega registra la salida física cuando el vehículo haya salido.')
                     : 'Salida física registrada. El circuito de entrega está completo.'}
           </p>
         </div>
@@ -167,8 +193,11 @@ export function SalidaDeUnidad({
             ? `Registrada el ${formatearFecha(entrega.fecha_entrega)}`
             : liberacion
               ? puedeRegistrarEntrega
-                ? 'Salida liberada. Usa «Registrar entrega» en la cabecera para guardar la conformidad del cliente.'
-                : 'Salida liberada. Falta que el responsable de la entrega registre el acta de conformidad del cliente.'
+                ? `Salida liberada. Usa «${entregadaSinActa ? 'Registrar acta' : 'Registrar entrega'}» en la cabecera para guardar la conformidad del cliente.`
+                // Tiene el permiso y la OT todavía no admite el acta: no le falta otra persona, le falta que termine.
+                : puedeRegistrarSalida
+                  ? 'Salida liberada. El acta se registra cuando la OT esté terminada.'
+                  : `Salida liberada. Falta que ${registraElActa} registre el acta de conformidad del cliente.`
               : 'Primero se necesita la liberación de tesorería.'}
         />
 
@@ -185,7 +214,9 @@ export function SalidaDeUnidad({
                 {fechaHora(entrega.salida_confirmada_en)}
               </>
             ) : entrega ? (
-              'El acta está registrada; falta avisar a portería que la unidad puede cruzar.'
+              yaSalio
+                ? 'La unidad ya cruzó la puerta: confirmar el aviso deja el circuito completo.'
+                : 'El acta está registrada; falta avisar a portería que la unidad puede cruzar.'
             ) : (
               'Se habilita al registrar el acta de entrega.'
             )
@@ -207,7 +238,9 @@ export function SalidaDeUnidad({
         )}
         <Compuerta cumplida={Boolean(fisica)} titulo="Salida física del vehículo"
           detalle={fisica ? <>{fechaHora(fisica.creado_en)} · {fisica.responsable?.cargo || 'Responsable de entrega'}<span className="block">{fisica.constancia}</span></>
-            : 'El aviso a portería no sustituye la constancia de que el vehículo salió.'} />
+            : yaSalio
+              ? 'La salida del vehículo ya está registrada. Falta la constancia de quien entregó: quién retiró la unidad.'
+              : 'El aviso a portería no sustituye la constancia de que el vehículo salió.'} />
         {entrega?.salida_confirmada_en && !fisica && puedeRegistrarSalida && <form onSubmit={salidaFisica.alEnviar} className="space-y-3 sm:ml-8">
           <input type="hidden" name="entrega_id" value={entrega.id} />
           <input type="hidden" name="orden_id" value={ordenId} />

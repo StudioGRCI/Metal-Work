@@ -39,7 +39,19 @@ begin
   delete from public.ot_salidas where entrega_id in (select id from public.ot_entregas where orden_id = v_orden);
   delete from public.ot_entregas where orden_id = v_orden;
   delete from public.liberaciones_tesoreria where orden_id = v_orden;
-  update public.ordenes_trabajo set estado = 'TERMINADA' where id = v_orden;
+  -- «Terminada», como la dejó el sistema cuando su código llegó al 100 %
+  -- (migración 20261221100000): con su porqué y desde cuándo. Sin eso la OT
+  -- seguiría diciendo que se entregó con su acta.
+  update public.ordenes_trabajo o
+     set estado = 'TERMINADA',
+         estado_segun = 'AVANCE_COMPLETO',
+         estado_segun_detalle = (select format('El avance del código %s llegó al 100 %% el %s.', h.codigo, to_char(h.termino_el, 'DD/MM/YYYY'))
+                                   from public.ot_lo_registrado(o.id) h where h.termino),
+         estado_desde = o.fecha_fin_real
+   where o.id = v_orden;
+  if exists (select 1 from public.ordenes_trabajo where id = v_orden and estado_segun_detalle is null) then
+    raise exception 'El código de la OT 0004-2026 ya no está al 100 %%: prepara el banco de nuevo.';
+  end if;
 
   delete from public.registro_vehiculo_revisiones where registro_id = v_reg;
   -- Las fotos de la salida de la demostración (la numeración es única por vehículo y momento).

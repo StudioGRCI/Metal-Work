@@ -5,6 +5,7 @@ import { cache } from 'react'
 import type { Tono } from '@/components/ui/etiqueta-estado'
 import { ordenesConCostoPorCerrar } from '@/lib/datos/costos-ot'
 import { codigosDeDiseno, planosDeCodigo } from '@/lib/datos/diseno-codigos'
+import { ordenesQueEsperanElActa } from '@/lib/datos/estado-de-la-ot'
 import { unidadesDeCotizaciones } from '@/lib/datos/facturacion'
 import { verificacionPorMarcar } from '@/lib/datos/ficha-ot'
 import { otsDeMantenimiento } from '@/lib/datos/mantenimiento'
@@ -14,6 +15,7 @@ import { planillaAjusteDesde } from '@/lib/datos/rrhh'
 import { codigosConTiempos } from '@/lib/datos/tiempos-entrega'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { loQueLeTocaAlArea } from '@/lib/dominio/compras-del-area'
+import { FILTRO_FALTA_EL_ACTA, conLasQueYaSalieron } from '@/lib/dominio/estado-de-la-ot'
 import { ESTADOS_ACTIVOS_OT } from '@/lib/dominio/estados'
 import { FILTRO_COSTO_POR_CERRAR } from '@/lib/dominio/expediente'
 import { DIAS_DE_AVISO_DEL_INFORME, JEFE_DE_AREA } from '@/lib/dominio/informes'
@@ -72,9 +74,10 @@ export type TareaPendiente = { clave: string; ruta: string; pantalla: string; to
 /**
  * Cuántos hay; con `ruta`, el enlace afina adónde llevar (el mes del más
  * antiguo, por ejemplo); con `monto`, cuánto vale (DKS, 27/10/2026: toda la
- * matemática en porcentaje y costo).
+ * matemática en porcentaje y costo); con `texto`, lo que la cuenta dice en vez
+ * de su texto de siempre, cuando sabe algo más que cuántos son.
  */
-type Cuenta = () => Promise<number | { cantidad: number; ruta?: string; monto?: MontoPendiente }>
+type Cuenta = () => Promise<number | { cantidad: number; ruta?: string; monto?: MontoPendiente; texto?: string }>
 
 const enMonedas = <T,>(filas: T[], moneda: (f: T) => string | null, monto: (f: T) => number): MontoPendiente =>
   filas.reduce((m, f) => (moneda(f) === 'USD' ? { ...m, USD: m.USD + monto(f) } : { ...m, PEN: m.PEN + monto(f) }), { PEN: 0, USD: 0 })
@@ -104,25 +107,6 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     const { count, error } = await consulta
     if (error) throw new Error('No se pudo consultar el pendiente.')
     return count ?? 0
-  }
-
-  // Las terminadas que esperan a tesorería o el acta se cruzan en memoria: son
-  // pocas y no hay vista que las junte.
-  const terminadas = async () => {
-    const { data, error } = await supabase.from('ordenes_trabajo').select('id').eq('estado', 'TERMINADA').limit(500)
-    if (error) throw new Error('No se pudieron leer las órdenes terminadas.')
-    const ids = (data ?? []).map((o) => o.id)
-    if (ids.length === 0) return { ids, liberadas: new Set<string>(), entregadas: new Set<string>() }
-    const [lib, ent] = await Promise.all([
-      supabase.from('liberaciones_tesoreria').select('orden_id').in('orden_id', ids),
-      supabase.from('ot_entregas').select('orden_id').in('orden_id', ids),
-    ])
-    if (lib.error || ent.error) throw new Error('No se pudieron leer las liberaciones y entregas.')
-    return {
-      ids,
-      liberadas: new Set((lib.data ?? []).map((l) => l.orden_id)),
-      entregadas: new Set((ent.data ?? []).map((e) => e.orden_id)),
-    }
   }
 
   const aprueba = puede(perfil, 'produccion.aprobar_reportes')
@@ -567,35 +551,46 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     })
   }
 
-  if (puede(perfil, 'tesoreria.liberar') || puede(perfil, 'ordenes.entregar')) {
-    // Perezosa: si ninguna de las dos tareas queda en el menú del puesto, no se
-    // lee nada (y un error no queda sin quien lo atienda).
-    let cierre: ReturnType<typeof terminadas> | undefined
-    const terminadasUnaVez = () => (cierre ??= terminadas())
-    if (puede(perfil, 'tesoreria.liberar')) {
-      tareas.push({
-        clave: 'liberar',
-        ruta: '/ordenes?estado=TERMINADA',
-        tono: 'aviso',
-        texto: (n) => plural(n, 'orden terminada espera la liberación de tesorería', 'órdenes terminadas esperan la liberación de tesorería'),
-        contar: async () => {
-          const c = await terminadasUnaVez()
-          return c.ids.filter((id) => !c.liberadas.has(id)).length
-        },
-      })
-    }
-    if (puede(perfil, 'ordenes.entregar')) {
-      tareas.push({
-        clave: 'acta',
-        ruta: '/ordenes?estado=TERMINADA',
-        tono: 'acento',
-        texto: (n) => plural(n, 'orden liberada espera el acta de entrega', 'órdenes liberadas esperan el acta de entrega'),
-        contar: async () => {
-          const c = await terminadasUnaVez()
-          return c.ids.filter((id) => c.liberadas.has(id) && !c.entregadas.has(id)).length
-        },
-      })
-    }
+  // Las que esperan a tesorería o el acta: las terminadas y, desde la entrega 2
+  // del plan de áreas independientes, las que ya salieron de la planta y siguen
+  // sin su acta (`ordenesQueEsperanElActa`, que se lee una vez por pedido y solo
+  // si alguna de estas tareas queda en el menú del puesto). El enlace lleva a
+  // las mismas, con el filtro «Falta el acta»: con el de «Terminada», la que ya
+  // salió quedaba contada y sin listar. Si alguna ya salió, la fila lo dice.
+  const faltaElActa = `/ordenes?acta=${FILTRO_FALTA_EL_ACTA}`
+  if (puede(perfil, 'tesoreria.liberar')) {
+    tareas.push({
+      clave: 'liberar',
+      ruta: faltaElActa,
+      tono: 'aviso',
+      texto: (n) => plural(n, 'orden terminada espera la liberación de tesorería', 'órdenes terminadas esperan la liberación de tesorería'),
+      contar: async () => {
+        const sinLiberar = (await ordenesQueEsperanElActa()).filter((o) => !o.liberada)
+        const yaSalieron = sinLiberar.filter((o) => o.estado === 'ENTREGADA').length
+        return {
+          cantidad: sinLiberar.length,
+          texto: yaSalieron > 0
+            ? conLasQueYaSalieron(plural(sinLiberar.length, 'orden espera la liberación de tesorería', 'órdenes esperan la liberación de tesorería'), sinLiberar.length, yaSalieron)
+            : undefined,
+        }
+      },
+    })
+  }
+  if (puede(perfil, 'ordenes.entregar')) {
+    tareas.push({
+      clave: 'acta',
+      ruta: faltaElActa,
+      tono: 'acento',
+      texto: (n) => plural(n, 'orden liberada espera el acta de entrega', 'órdenes liberadas esperan el acta de entrega'),
+      contar: async () => {
+        const liberadas = (await ordenesQueEsperanElActa()).filter((o) => o.liberada)
+        const yaSalieron = liberadas.filter((o) => o.estado === 'ENTREGADA').length
+        return {
+          cantidad: liberadas.length,
+          texto: yaSalieron > 0 ? conLasQueYaSalieron(plural(liberadas.length, 'orden liberada espera el acta de entrega', 'órdenes liberadas esperan el acta de entrega'), liberadas.length, yaSalieron) : undefined,
+        }
+      },
+    })
   }
 
   if (puede(perfil, 'ordenes.editar')) {
@@ -604,8 +599,15 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       ruta: '/ordenes?estado=ENTREGADA',
       tono: 'neutro',
       texto: (n) => plural(n, 'orden entregada sin facturar', 'órdenes entregadas sin facturar'),
-      contar: () =>
-        cabeza(supabase.from('ordenes_trabajo').select('id', { count: 'exact', head: true }).eq('estado', 'ENTREGADA')),
+      // La entregada sin acta todavía no se factura (la base lo rechaza): esa
+      // espera su acta, y se cuenta allí.
+      contar: async () => {
+        const [entregadas, esperan] = await Promise.all([
+          cabeza(supabase.from('ordenes_trabajo').select('id', { count: 'exact', head: true }).eq('estado', 'ENTREGADA')),
+          ordenesQueEsperanElActa(),
+        ])
+        return Math.max(0, entregadas - esperan.filter((o) => o.estado === 'ENTREGADA').length)
+      },
     })
   }
 
@@ -1573,7 +1575,8 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       pantalla: base,
       tono: t.tono,
       cantidad: n,
-      texto: t.texto(n),
+      // Lo que la cuenta sabe decir mejor que su texto de siempre (que algunas ya salieron de la planta).
+      texto: (typeof cuenta === 'number' ? undefined : cuenta.texto) ?? t.texto(n),
       monto: typeof cuenta === 'number' ? undefined : cuenta.monto,
     })
   })

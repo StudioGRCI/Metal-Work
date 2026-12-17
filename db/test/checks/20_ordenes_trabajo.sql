@@ -75,9 +75,15 @@ begin
   perform test.afirmar(
     not exists (select 1 from public.ot_etapas where orden_id = v_id),
     'al aprobar no se copian etapas del catálogo: las define Diseño');
+  -- Desde la migración 20261221100000 el inicio ya no pide etapas ni fechas
+  -- (regla 8 de «Entre áreas», quitada: lo prueba el check 581). El candado
+  -- sigue en la base detrás de su regla: aquí el administrador la vuelve a
+  -- «Frena» y se comprueba que frena como antes.
+  perform public.cambiar_regla_entre_areas('ETAPAS_Y_FECHAS_PARA_INICIAR_LA_OT', 'FRENA', null,
+    'Check 20: se prueba el candado de etapas y fechas como estaba antes.');
   perform test.debe_fallar(
     format('update public.ordenes_trabajo set estado = ''EN_PROCESO'' where id = %L', v_id),
-    'una OT aprobada no entra al taller sin las etapas de Diseño',
+    'con la regla en «Frena», una OT aprobada no entra al taller sin las etapas de Diseño',
     'Diseño debe definir las etapas');
 
   -- Diseño define tres etapas con su peso, con su propio rol.

@@ -28,6 +28,8 @@ import { reemplazoDeLaOrden, soloVeLaOrdenEnPapel, trabajaPorCodigo } from '@/li
 import { cierraElCostoDeLaOt, exigirSesion, puede } from '@/lib/sesion'
 
 import { ordenesConCostoPorCerrar } from '@/lib/datos/costos-ot'
+import { ordenesQueEsperanElActa } from '@/lib/datos/estado-de-la-ot'
+import { FILTRO_FALTA_EL_ACTA } from '@/lib/dominio/estado-de-la-ot'
 import { FILTRO_COSTO_POR_CERRAR } from '@/lib/dominio/expediente'
 import { pendientesDeLasOt } from '@/lib/datos/pendientes-de-las-ot'
 
@@ -38,7 +40,11 @@ import { paginaPedida } from '@/lib/dominio/paginas'
 
 export const metadata = { title: 'Órdenes de trabajo' }
 
-/** Cuántas de las órdenes con el costo por cerrar se listan a la vez: sus id van en la dirección de la consulta. */
+/**
+ * Cuántas de las órdenes de un filtro que se arma con sus id (el costo por
+ * cerrar, las que esperan su acta) se listan a la vez: los id van en la
+ * dirección de la consulta.
+ */
 const TOPE_COSTO_POR_CERRAR = 200
 
 function texto(valor: unknown) {
@@ -62,22 +68,33 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
   // cierre (`ot_cierres_costo` pide `costos.ver`), así que el filtro no se aplica.
   const cierraCosto = cierraElCostoDeLaOt(perfil)
   const costoPorCerrar = cierraCosto && params.costo === FILTRO_COSTO_POR_CERRAR
+  // Las que esperan su acta de conformidad, adonde llevan los pendientes de la
+  // liberación y del acta: las terminadas y las que ya salieron de la planta sin
+  // ella (entrega 2 del plan de áreas independientes). Solo para quien libera o
+  // registra el acta, que es quien las atiende.
+  const atiendeLaSalida = puede(perfil, ['tesoreria.liberar', 'ordenes.entregar'])
+  const faltaElActa = atiendeLaSalida && params.acta === FILTRO_FALTA_EL_ACTA
+  const [porCerrar, esperanElActa] = await Promise.all([
+    costoPorCerrar ? ordenesConCostoPorCerrar() : Promise.resolve(undefined),
+    faltaElActa ? ordenesQueEsperanElActa().then((ordenes) => ordenes.map((o) => o.id)) : Promise.resolve(undefined),
+  ])
   // Los id van en la dirección de la consulta: con cientos, la lista fallaría.
-  // Se listan las más recientes y el encabezado dice cuántas quedan fuera.
-  const porCerrar = costoPorCerrar ? await ordenesConCostoPorCerrar() : undefined
+  // Se listan las más recientes y el encabezado dice cuántas quedan fuera. Con
+  // los dos filtros, las que están en las dos listas.
+  const porSusIds = porCerrar && esperanElActa ? porCerrar.filter((id) => esperanElActa.includes(id)) : (porCerrar ?? esperanElActa)
   const filtros = {
     busqueda: texto(params.q),
     estado: comoEstado(params.estado),
     prioridad: comoPrioridad(params.prioridad),
     atrasadas: params.atrasadas === '1',
-    ids: porCerrar?.slice(0, TOPE_COSTO_POR_CERRAR),
+    ids: porSusIds?.slice(0, TOPE_COSTO_POR_CERRAR),
     pagina: paginaPedida(params.pagina),
   }
 
   // Una búsqueda de solo signos no filtra nada: no cuenta como filtro, o la
   // lista entera decía «3 órdenes con los filtros aplicados».
   const hayFiltros = Boolean(
-    palabrasDeBusqueda(filtros.busqueda).length > 0 || filtros.estado || filtros.prioridad || filtros.atrasadas || costoPorCerrar,
+    palabrasDeBusqueda(filtros.busqueda).length > 0 || filtros.estado || filtros.prioridad || filtros.atrasadas || costoPorCerrar || faltaElActa,
   )
   // Lo que falta completar (plan 8.1) lo ve quien carga las OT, arriba de la
   // lista y sin filtros: quien filtra está consultando, no atendiendo. Solo
@@ -143,15 +160,23 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
   // Cero con filtros puestos y cero de verdad no son lo mismo: al que busca le
   // importa saber si el vacío lo produjo su propio filtro.
   // Con solo el filtro del costo, el vacío es la buena noticia: no queda ninguno por cerrar.
-  const soloCosto = costoPorCerrar && !(palabrasDeBusqueda(filtros.busqueda).length > 0 || filtros.estado || filtros.prioridad || filtros.atrasadas)
+  const sinOtrosFiltros = !(palabrasDeBusqueda(filtros.busqueda).length > 0 || filtros.estado || filtros.prioridad || filtros.atrasadas)
+  const soloCosto = costoPorCerrar && !faltaElActa && sinOtrosFiltros
+  // Lo mismo con el del acta: vacío, ninguna espera la suya.
+  const soloActa = faltaElActa && !costoPorCerrar && sinOtrosFiltros
   const vacio = soloCosto
     ? 'Ninguna orden terminada con el costo por cerrar'
-    : hayFiltros
-      ? 'Ninguna orden coincide con los filtros aplicados'
-      : 'Ninguna orden registrada todavía'
+    : soloActa
+      ? 'Ninguna orden espera su acta de conformidad'
+      : hayFiltros
+        ? 'Ninguna orden coincide con los filtros aplicados'
+        : 'Ninguna orden registrada todavía'
   // Con el filtro del costo, cada orden lleva adonde se cierra: la tarjeta del
   // costo de su expediente. El Resumen no lo dice y el cierre queda en otra pestaña.
-  const enlaceDeOrden = (id: string | null) => (costoPorCerrar ? `/ordenes/${id}/expediente#costo` : `/ordenes/${id}`)
+  // Con el del acta, a su pestaña «Entrega»: ahí está la liberación, y el acta se
+  // registra desde su cabecera.
+  const enlaceDeOrden = (id: string | null) =>
+    costoPorCerrar ? `/ordenes/${id}/expediente#costo` : faltaElActa ? `/ordenes/${id}?vista=entrega` : `/ordenes/${id}`
 
   // Lo que cada orden muestra se calcula una vez: la misma fila sale como
   // tarjeta en el teléfono y como renglón de tabla en el monitor, y si cada una
@@ -203,8 +228,8 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
           (total === 0
             ? vacio
             : `${total.toLocaleString('es-PE')} ${total === 1 ? 'orden' : 'órdenes'}${hayFiltros ? ' con los filtros aplicados' : ''}`) +
-          (porCerrar && porCerrar.length > TOPE_COSTO_POR_CERRAR
-            ? `. Se buscan solo las ${TOPE_COSTO_POR_CERRAR} más recientes de las ${porCerrar.length.toLocaleString('es-PE')} con el costo por cerrar.`
+          (porSusIds && porSusIds.length > TOPE_COSTO_POR_CERRAR
+            ? `. Se buscan solo las ${TOPE_COSTO_POR_CERRAR} más recientes de las ${porSusIds.length.toLocaleString('es-PE')} ${costoPorCerrar && faltaElActa ? 'con el costo por cerrar que esperan su acta' : costoPorCerrar ? 'con el costo por cerrar' : 'que esperan su acta'}.`
             : '') +
           (hallados && hallados.length >= TOPE_BUSQUEDA_DE_DISENO
             ? `. La búsqueda trae solo las ${TOPE_BUSQUEDA_DE_DISENO} últimas que ingresaron: escribe algo más para encontrar una anterior.`
@@ -245,7 +270,7 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
         </div>
       )}
 
-      <FiltrosOrdenes costoPorCerrar={cierraCosto} />
+      <FiltrosOrdenes costoPorCerrar={cierraCosto} faltaElActa={atiendeLaSalida} />
 
       {/* El reporte de las OT por periodo, con el filtro de estado y la búsqueda
           de la lista (pedido 7 de Administración). El colaborador de Diseño, que
@@ -268,6 +293,7 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
               filtros.atrasadas ? 'solo las que van con atraso' : null,
               // Ese filtro es de la lista: el reporte no lo toma, y lo dice.
               costoPorCerrar ? 'sin el filtro «costo por cerrar», que es solo de la lista' : null,
+              faltaElActa ? 'sin el filtro «falta el acta», que es solo de la lista' : null,
               palabrasDeBusqueda(filtros.busqueda).length > 0 && filtros.busqueda ? `la búsqueda «${filtros.busqueda}»` : null,
             ].filter(Boolean).join(' y ')}
           />
@@ -350,13 +376,15 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
         {ordenes.length === 0 ? (
           <SinDatos
             enTabla={false}
-            titulo={soloCosto ? 'No queda ninguna por cerrar' : hayFiltros ? 'Ninguna orden con estos filtros' : 'Aún no hay órdenes de trabajo'}
+            titulo={soloCosto ? 'No queda ninguna por cerrar' : soloActa ? 'Ninguna espera su acta' : hayFiltros ? 'Ninguna orden con estos filtros' : 'Aún no hay órdenes de trabajo'}
             descripcion={
               soloCosto
                 ? 'Las terminadas que se costean por su código interno se cierran en Códigos internos, no aquí.'
-                : hayFiltros
-                  ? 'Con los filtros puestos no aparece ninguna. Prueba con otro estado, otra prioridad, o quita la búsqueda.'
-                  : 'La OT llega cuando Gerencia aprueba la cotización con su código interno.'
+                : soloActa
+                  ? 'No hay ninguna orden terminada, ni ya salida de la planta, sin su acta de conformidad.'
+                  : hayFiltros
+                    ? 'Con los filtros puestos no aparece ninguna. Prueba con otro estado, otra prioridad, o quita la búsqueda.'
+                    : 'La OT llega cuando Gerencia aprueba la cotización con su código interno.'
             }
             accion={
               hayFiltros && (

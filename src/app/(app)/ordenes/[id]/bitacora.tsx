@@ -48,7 +48,7 @@ export function Bitacora({
     <Tarjeta>
       <TarjetaCabecera
         titulo="Historial de la OT"
-        ayuda="Cambios de la OT, etapas, planos, materiales, solicitudes y reportes, con fecha y persona que actuó."
+        ayuda="Cambios de la OT, etapas, planos, materiales, solicitudes y reportes, con fecha y persona que actuó. Un cambio de estado «por lo registrado» lo dio el sistema con lo que alguien registró: el primer registro del taller, el avance al 100 % o la salida del vehículo."
       />
 
       {puedeComentar && (
@@ -115,6 +115,12 @@ export function Bitacora({
                       </time>
                       {evento.usuario && (
                         <span className="text-xs text-texto-tenue">· {evento.usuario}</span>
+                      )}
+                      {/* El estado que movió el sistema no lleva persona: en su
+                          lugar se dice de dónde salió. Quién registró lo que lo
+                          movió está en la fila de ese registro. */}
+                      {evento.porLoRegistrado && (
+                        <span className="text-xs text-texto-tenue" data-por-lo-registrado>· por lo registrado</span>
                       )}
                     </div>
                     <p className="mt-1 text-sm text-texto">{evento.titulo}</p>
