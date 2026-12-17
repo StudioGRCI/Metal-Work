@@ -229,8 +229,10 @@ export async function cotizacionPdfDeOrden(ordenId: string) {
   if (!data?.id) return null
 
   const aprobadaAnterior = data.estado !== 'APROBADA'
-    ? await supabase.from('v_cotizaciones_pdf_versiones')
-      .select('nombre_archivo, ruta_storage, mime_type')
+    // De la tabla, no de la vista: el precio con que se aprobó se archiva desde la
+    // migración 20261220100000, y la tabla se lee con el mismo permiso comercial.
+    ? await supabase.from('cotizaciones_pdf_versiones')
+      .select('nombre_archivo, ruta_storage, mime_type, monto_venta, moneda')
       .eq('cotizacion_id', data.id)
       .eq('estado_al_archivar', 'APROBADA')
       .order('version', { ascending: false })
@@ -246,13 +248,23 @@ export async function cotizacionPdfDeOrden(ordenId: string) {
     nombre_archivo: archivo.nombre_archivo,
     mime_type: archivo.mime_type,
     url: (archivo.ruta_storage && enlaces.get(archivo.ruta_storage)) ?? null,
+    /** Lo que se abre es la versión aprobada, porque hay una corrección después. */
     revisionPendiente: data.estado !== 'APROBADA',
-    // El monto de la venta, solo de la versión aprobada: el de una corrección por
-    // revisar todavía no es el que vale (observaciones de Administración, pedido 5).
-    venta:
-      data.estado === 'APROBADA' && data.monto_venta != null
-        ? { monto: Number(data.monto_venta), moneda: (data.moneda === 'USD' ? 'USD' : 'PEN') as 'PEN' | 'USD', unidades: data.cantidad_unidades ?? 1 }
-        : null,
+    /** La corrección: Gerencia todavía no la revisa, o ya la rechazó. */
+    correccion: (data.estado === 'APROBADA' ? null : data.estado === 'RECHAZADA' ? 'RECHAZADA' : 'POR_REVISAR') as
+      | 'POR_REVISAR'
+      | 'RECHAZADA'
+      | null,
+    // El monto de la venta, solo de la versión aprobada: el de una corrección
+    // todavía no es el que vale (observaciones de Administración, pedido 5). Con
+    // una corrección, el que se archivó con la versión aprobada (vacío si se
+    // archivó antes de la migración 20261220100000).
+    venta: (() => {
+      const fuente = data.estado === 'APROBADA' ? data : aprobadaAnterior?.data
+      return fuente?.monto_venta != null
+        ? { monto: Number(fuente.monto_venta), moneda: (fuente.moneda === 'USD' ? 'USD' : 'PEN') as 'PEN' | 'USD', unidades: data.cantidad_unidades ?? 1 }
+        : null
+    })(),
   }
 }
 

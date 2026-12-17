@@ -1331,7 +1331,8 @@ leer sale con «—» y lo dice; nunca como si fuera cero.
   solo a quien pasa `ve_lo_comercial_de_la_ot()`: Gerencia, Gerencia
   Comercial, Administración, Contabilidad y Tesorería. La planta (Diseño,
   Supervisión, Calidad, el operario) y Ventas, dentro de la OT, reciben la
-  misma fila con esos campos vacíos; la tabla de la cotización no la leen. Con
+  misma fila con esos campos vacíos; la planta no lee la tabla de la
+  cotización, y Ventas sí, en su pantalla de Cotización. Con
   una corrección por revisar o rechazada, la OT sigue en la versión aprobada y
   lo dice; la oficina lee el precio y la forma de pago de esa versión, que se
   archivan al corregir (`cotizaciones_pdf_versiones`, con el mismo permiso

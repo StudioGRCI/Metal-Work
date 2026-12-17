@@ -142,7 +142,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const vista: Vista = VISTAS.includes(query.vista as Vista)
     ? (query.vista as Vista)
     : secciones.includes('resumen') ? 'resumen' : ((secciones[0] ?? 'resumen') as Vista)
-  // La Supervisión de área solo consulta tres pestañas: un aviso viejo que la lleva a otra
+  // La Supervisión de área solo consulta sus pestañas (cuatro con la cotización aprobada): un aviso viejo que la lleva a otra
   // (la hoja de su área, `?vista=actividades`) abre el resumen en vez de «Sin permiso».
   // El colaborador de Diseño, igual: un aviso viejo a Planos o Materiales abre la orden en papel.
   const soloLaOrden = soloVeLaOrdenEnPapel(perfil)
