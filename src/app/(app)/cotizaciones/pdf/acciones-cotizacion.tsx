@@ -568,7 +568,7 @@ export function CorregirCotizacion({
           <Campo
             etiqueta="Forma de pago"
             htmlFor="corregir-forma-pago"
-            ayuda={formaPago ? 'Viene de la versión de hoy: cámbiala si la corrección dice otra.' : 'La que dice la cotización corregida. En la OT la ven Gerencia, Administración, Contabilidad y Tesorería, nunca la planta.'}
+            ayuda={formaPago ? 'Viene de la versión vigente: cámbiala si la corrección dice otra.' : 'La que dice la cotización corregida. En la OT la ven Gerencia, Administración, Contabilidad y Tesorería, nunca la planta.'}
             requerido
           >
             <Entrada

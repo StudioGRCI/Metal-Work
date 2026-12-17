@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react'
 import { FileText } from 'lucide-react'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { Insignia } from '@/components/ui/etiqueta-estado'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { SinDatos } from '@/components/ui/tabla'
 import { ConRotulo } from '@/components/ui/con-rotulo'
-import { fecha, moneda } from '@/lib/format'
+import { cantidad as formatearCantidad, fecha, moneda } from '@/lib/format'
 import type { CotizacionAprobadaDeLaOt } from '@/lib/datos/cotizaciones-pdf'
 import type { AccesorioOT } from '@/lib/datos/ficha-ot'
 import { FichaPorSecciones } from './ficha-por-secciones'
@@ -68,6 +67,9 @@ export function CotizacionAprobada({
   const unidad =
     c.unidades > 1 ? `Unidad ${c.unidad ?? '—'} de ${c.unidades}` : '1 unidad'
   const comercial = c.comercial
+  // Con una corrección, lo comercial que llega es el de la versión aprobada,
+  // archivado al corregir; si se archivó antes de guardarse, está en su PDF.
+  const enSuPdf = `El de la versión ${c.version} está en su PDF`
   const lineas = Array.isArray(ficha) ? ficha : []
 
   return (
@@ -96,15 +98,20 @@ export function CotizacionAprobada({
             <ConRotulo rotulo="Unidad">
               <span className="text-sm text-texto tabular">{unidad}</span>
             </ConRotulo>
-            <ConRotulo rotulo="Entrega al cliente">
+            <ConRotulo rotulo="Entrega comprometida">
               <span className="text-sm text-texto tabular" data-entrega>
                 {entrega ? fecha(entrega) : 'Sin fecha todavía'}
               </span>
             </ConRotulo>
           </dl>
-          {c.correccionPorRevisar && (
+          {c.correccion === 'POR_REVISAR' && (
             <p className="rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-sm text-texto text-pretty" data-correccion-por-revisar>
-              Ventas subió una corrección que Gerencia todavía no revisa. Aquí sigue la versión {c.version}, la que se aprobó.
+              Ventas subió una corrección que Gerencia todavía no revisa. Hasta que la apruebe, vale la versión {c.version}, la que se ve aquí.
+            </p>
+          )}
+          {c.correccion === 'RECHAZADA' && (
+            <p className="rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-sm text-texto text-pretty" data-correccion-rechazada>
+              Gerencia rechazó la corrección que subió Ventas. Sigue valiendo la versión {c.version}, la que se ve aquí.
             </p>
           )}
         </TarjetaCuerpo>
@@ -114,15 +121,14 @@ export function CotizacionAprobada({
         <Tarjeta data-lo-comercial>
           <TarjetaCabecera
             titulo="Lo comercial"
-            descripcion="Solo Gerencia, Administración, Contabilidad y Tesorería"
-            ayuda="El precio, la forma de pago, el PDF de la cotización y la OC del cliente. La planta no los ve: la base no se los da, ni en esta pantalla ni por otro camino."
+            ayuda="Solo para Gerencia, Administración, Contabilidad y Tesorería: el precio, la forma de pago, el PDF de la cotización y la OC del cliente. La planta no los ve: la base no se los da, ni en esta pantalla ni por otro camino."
           />
           <TarjetaCuerpo className="space-y-4">
             <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
               <ConRotulo rotulo="Precio de venta">
                 {comercial.monto === null ? (
                   <span className="text-sm text-texto-suave">
-                    {c.correccionPorRevisar ? 'El de la corrección se ve cuando Gerencia la apruebe' : 'Sin monto en la cotización'}
+                    {c.correccion ? enSuPdf : 'Sin monto en la cotización'}
                   </span>
                 ) : (
                   <span className="text-sm font-semibold text-texto tabular" data-precio-de-venta>
@@ -137,8 +143,7 @@ export function CotizacionAprobada({
               </ConRotulo>
               <ConRotulo rotulo="Forma de pago">
                 <span className={comercial.formaPago ? 'text-sm text-texto text-pretty' : 'text-sm text-texto-suave'} data-forma-de-pago>
-                  {comercial.formaPago ??
-                    (c.correccionPorRevisar ? 'La de la corrección se ve cuando Gerencia la apruebe' : 'No se escribió al subir la cotización')}
+                  {comercial.formaPago ?? (c.correccion ? `La de la versión ${c.version} está en su PDF` : 'No se escribió al subir la cotización')}
                 </span>
               </ConRotulo>
             </dl>
@@ -152,7 +157,7 @@ export function CotizacionAprobada({
                   data-pdf-de-la-cotizacion
                 >
                   <FileText aria-hidden className="size-4" />
-                  {pdf.revisionPendiente ? 'Abrir la versión aprobada' : 'Abrir la cotización'}
+                  {pdf.revisionPendiente ? 'Abrir la versión aprobada' : 'Abrir cotización'}
                 </a>
               ) : (
                 <p className="text-sm text-aviso">No se pudo abrir el archivo de la cotización. Vuelve a cargar la pantalla.</p>
@@ -195,16 +200,16 @@ export function CotizacionAprobada({
               <h3 className="text-xs font-semibold tracking-wide text-texto uppercase">Accesorios</h3>
               <ul className="divide-y divide-borde">
                 {accesorios.map((a) => (
-                  <li key={a.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-1.5">
-                    <span className="min-w-0 text-sm text-texto">
-                      <span className="tabular text-texto-suave">
-                        {a.cantidad} {a.unidad}
-                      </span>{' '}
-                      {a.descripcion}
+                  <li key={a.id} className="flex items-start gap-3 py-1.5">
+                    <span className="tabular w-16 shrink-0 text-right text-sm text-texto-suave">
+                      {formatearCantidad(a.cantidad)} {a.unidad}
                     </span>
-                    <Insignia tono={a.incluye_el_accesorio ? 'exito' : 'neutro'}>
-                      {a.incluye_el_accesorio ? 'Incluye' : 'No incluye'}
-                    </Insignia>
+                    <span className="min-w-0 flex-1 text-sm text-texto text-pretty">
+                      {a.descripcion}
+                      {!a.incluye_el_accesorio && (
+                        <span className="ml-2 text-xs text-aviso" data-no-incluye>(no incluye el accesorio)</span>
+                      )}
+                    </span>
                   </li>
                 ))}
               </ul>

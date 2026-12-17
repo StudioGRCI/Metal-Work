@@ -111,7 +111,10 @@ if (!ot) throw new Error('El banco no tiene una OT con ficha nacida de una cotiz
 console.log(`OT ${ot.numero}, cotización ${ot.cot_numero} v${ot.version}`)
 const sello = Date.now().toString().slice(-6)
 const FORMA = `QA-FP-${sello} 40 % de adelanto, 60 % contra entrega`
-const MONTO = '87654.32'
+// Otro precio en cada corrida: el de la corrida anterior es el de la versión
+// aprobada, y la pestaña lo muestra con la corrección pendiente.
+const MONTO = (80000 + Number(sello.slice(-4)) + 0.32).toFixed(2)
+const MONTO_VISTO = Number(MONTO).toLocaleString('en-US', { minimumFractionDigits: 2 })
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 const CELULAR = { width: 390, height: 844 }
@@ -155,10 +158,55 @@ async function mirarLaPestana(pagina) {
     forma: limpio(await pagina.locator('[data-lo-comercial] [data-forma-de-pago]').innerText().catch(() => '')),
     pdf: await pagina.locator('[data-pdf-de-la-cotizacion]').count(),
     correccion: await pagina.locator('[data-correccion-por-revisar]').count(),
+    rechazada: await pagina.locator('[data-correccion-rechazada]').count(),
     ficha: await pagina.locator('[data-ficha-de-lo-vendido]').count(),
     accesorios: await pagina.locator('[data-accesorios-de-lo-vendido] li').count(),
     aprobada: limpio(await pagina.locator('[data-aprobada-en]').innerText().catch(() => '')),
   }
+}
+
+/** Ventas sube la corrección de la cotización de la OT con esta forma de pago y este precio. */
+async function corregirComoVentas(forma, monto, probarSinForma) {
+  const antes = await uno('select monto_venta::text as monto from public.cotizaciones_pdf where id = $1', [ot.cot_id])
+  const { pagina, contexto, errores } = await entrar('ventas')
+  await pagina.goto(`${BASE}/cotizaciones/pdf?q=${encodeURIComponent(ot.cot_numero)}`, { waitUntil: 'networkidle' })
+  const tarjeta = pagina.locator(`li[id="${ot.cot_id}"]`)
+  await tarjeta.waitFor({ timeout: 15000 })
+  await tarjeta.getByRole('button', { name: /Editar cotización|Subir corrección/ }).click()
+  const v = pagina.getByRole('dialog').first()
+  await v.waitFor({ timeout: 20000 })
+  const formaAntes = await v.locator('#corregir-forma-pago').inputValue()
+  const version = (await uno('select version from public.cotizaciones_pdf where id = $1', [ot.cot_id])).version
+  await v.locator(`#corregir-motivo-${ot.cot_id}`).fill('Cambió la forma de pago con el cliente (prueba del banco)')
+  await v.locator(`#corregir-archivo-${ot.cot_id}`).setInputFiles({
+    name: `${ot.cot_numero}-fp-${sello}-${version + 1}.pdf`,
+    mimeType: 'application/pdf',
+    buffer: pdfConTexto([`COTIZACION ${ot.cot_numero}`, 'Forma de pago corregida']),
+  })
+  const boton = v.getByRole('button', { name: 'Guardar versión y enviar a Gerencia' })
+  await pagina.waitForTimeout(1500)
+  await esperar(async () => !/Leyendo/.test(await v.innerText()) && !(await boton.isDisabled()), 30000)
+  await v.locator('#corregir-monto').fill(monto)
+  await v.locator('#corregir-moneda').selectOption('USD')
+  await v.locator('#corregir-igv').selectOption('si')
+  if (probarSinForma) {
+    // Sin forma de pago no sale: el navegador lo frena en el campo.
+    await v.locator('#corregir-forma-pago').fill('')
+    await boton.click()
+    await pagina.waitForTimeout(600)
+    const sigue = (await pagina.getByRole('dialog').count()) === 1
+    const enFoco = await pagina.evaluate(() => document.activeElement?.id)
+    comprobar(sigue && enFoco === 'corregir-forma-pago', `sin forma de pago la corrección no sale y el cursor va al campo (${enFoco}; antes decía «${formaAntes}»)`)
+  }
+  await v.locator('#corregir-forma-pago').fill(forma)
+  await boton.click()
+  const cerro = await esperar(async () => (await pagina.getByRole('dialog').count()) === 0, 40000)
+  const fila = await uno('select version, estado::text, forma_pago from public.cotizaciones_pdf where id = $1', [ot.cot_id])
+  comprobar(cerro && fila.version === version + 1 && fila.estado === 'POR_REVISAR' && fila.forma_pago === forma,
+    `Ventas guarda la corrección: versión ${fila.version}, ${fila.estado}, forma «${fila.forma_pago}»`)
+  comprobar(errores.length === 0, `Ventas sin errores de consola (${errores.join(' | ')})`)
+  await contexto.close()
+  return { formaAntes, precioAntes: antes.monto }
 }
 
 try {
@@ -178,47 +226,16 @@ try {
 
   // 2. Ventas sube la corrección con otra forma de pago.
   {
-    const { pagina, contexto, errores } = await entrar('ventas')
-    await pagina.goto(`${BASE}/cotizaciones/pdf?q=${encodeURIComponent(ot.cot_numero)}`, { waitUntil: 'networkidle' })
-    const tarjeta = pagina.locator(`li[id="${ot.cot_id}"]`)
-    await tarjeta.waitFor({ timeout: 15000 })
-    await tarjeta.getByRole('button', { name: /Editar cotización|Subir corrección/ }).click()
-    const v = pagina.getByRole('dialog').first()
-    await v.waitFor({ timeout: 20000 })
-    const formaAntes = await v.locator('#corregir-forma-pago').inputValue()
-    await v.locator(`#corregir-motivo-${ot.cot_id}`).fill('Cambió la forma de pago con el cliente (prueba del banco)')
-    await v.locator(`#corregir-archivo-${ot.cot_id}`).setInputFiles({
-      name: `${ot.cot_numero}-fp-${sello}.pdf`,
-      mimeType: 'application/pdf',
-      buffer: pdfConTexto([`COTIZACION ${ot.cot_numero}`, 'Forma de pago corregida']),
-    })
-    const boton = v.getByRole('button', { name: 'Guardar versión y enviar a Gerencia' })
-    await pagina.waitForTimeout(1500)
-    await esperar(async () => !/Leyendo/.test(await v.innerText()) && !(await boton.isDisabled()), 30000)
-    await v.locator('#corregir-monto').fill(MONTO)
-    await v.locator('#corregir-moneda').selectOption('USD')
-    await v.locator('#corregir-igv').selectOption('si')
-    // Sin forma de pago no sale: el navegador lo frena en el campo.
-    await v.locator('#corregir-forma-pago').fill('')
-    await boton.click()
-    await pagina.waitForTimeout(600)
-    const sigue = (await pagina.getByRole('dialog').count()) === 1
-    const enFoco = await pagina.evaluate(() => document.activeElement?.id)
-    comprobar(sigue && enFoco === 'corregir-forma-pago', `sin forma de pago la corrección no sale y el cursor va al campo (${enFoco}; antes decía «${formaAntes}»)`)
-    await v.locator('#corregir-forma-pago').fill(FORMA)
-    await boton.click()
-    const cerro = await esperar(async () => (await pagina.getByRole('dialog').count()) === 0, 40000)
-    const fila = await uno('select version, estado::text, forma_pago from public.cotizaciones_pdf where id = $1', [ot.cot_id])
-    comprobar(cerro && fila.version === ot.version + 1 && fila.estado === 'POR_REVISAR' && fila.forma_pago === FORMA,
-      `Ventas guarda la corrección: versión ${fila.version}, ${fila.estado}, forma «${fila.forma_pago}»`)
-    comprobar(errores.length === 0, `Ventas sin errores de consola (${errores.join(' | ')})`)
-    await contexto.close()
+    const { formaAntes, precioAntes } = await corregirComoVentas(FORMA, MONTO, true)
 
-    // Mientras Gerencia no la revisa, la OT no muestra la corrección a nadie.
+    // Mientras Gerencia no la revisa, vale la versión aprobada: la oficina ve su
+    // precio y su forma de pago, no los de la corrección.
     const adm = await entrar('administracion')
     const m = await mirarLaPestana(adm.pagina)
-    comprobar(m.correccion === 1 && !m.pagTexto.includes(`QA-FP-${sello}`) && !m.pagTexto.includes('87,654.32'),
-      `[Administración] con la corrección pendiente la OT lo dice y no muestra su precio ni su forma de pago (aviso ${m.correccion}, forma «${m.forma}»)`)
+    comprobar(m.correccion === 1 && !m.pagTexto.includes(`QA-FP-${sello}`) && !m.pagTexto.includes(MONTO_VISTO),
+      `[Administración] con la corrección pendiente la OT lo dice y no muestra lo de la corrección (aviso ${m.correccion})`)
+    comprobar(formaAntes ? m.forma === formaAntes : /está en su PDF/.test(m.forma),
+      `[Administración] y sigue con la forma de pago aprobada («${m.forma}»; antes «${formaAntes}»), precio «${m.precio}» (antes ${precioAntes})`)
     await adm.contexto.close()
     const sup = await entrar('sup.prd')
     const s = await mirarLaPestana(sup.pagina)
@@ -250,8 +267,8 @@ try {
       comprobar(m.hay && m.pestana === 1, `[${puesto} ${tam.width}] abre la pestaña «Cotización aprobada»`)
       comprobar(m.texto.includes(ot.cot_numero) && m.aprobada.length > 1 && m.ficha === 1 && m.accesorios > 0,
         `[${puesto} ${tam.width}] ve el número, la aprobación («${m.aprobada}»), la ficha y ${m.accesorios} accesorios`)
-      comprobar(/entrega al cliente/i.test(m.texto), `[${puesto} ${tam.width}] y la entrega al cliente`)
-      comprobar(m.comercial === 0 && m.pdf === 0 && !m.pagTexto.includes(`QA-FP-${sello}`) && !m.pagTexto.includes('87,654.32') && !/precio de venta|forma de pago/i.test(m.texto),
+      comprobar(/entrega comprometida/i.test(m.texto), `[${puesto} ${tam.width}] y la entrega comprometida`)
+      comprobar(m.comercial === 0 && m.pdf === 0 && !m.pagTexto.includes(`QA-FP-${sello}`) && !m.pagTexto.includes(MONTO_VISTO) && !/precio de venta|forma de pago/i.test(m.texto),
         `[${puesto} ${tam.width}] sin precio, forma de pago, PDF ni OC del cliente`)
       comprobar((await seSaleDeCostado(pagina)) <= 0, `[${puesto} ${tam.width}] nada se sale de costado (${await seSaleDeCostado(pagina)} px)`)
       comprobar(errores.length === 0, `[${puesto} ${tam.width}] sin errores de consola (${errores.join(' | ')})`)
@@ -262,12 +279,39 @@ try {
       const { pagina, contexto, errores } = await entrar(puesto, tam)
       const m = await mirarLaPestana(pagina)
       comprobar(m.hay && m.comercial === 1, `[${puesto} ${tam.width}] ve «Lo comercial»`)
-      comprobar(m.precio.includes('87,654.32') && /con IGV/.test(m.precio) && m.forma === FORMA,
+      comprobar(m.precio.includes(MONTO_VISTO) && /con IGV/.test(m.precio) && m.forma === FORMA,
         `[${puesto} ${tam.width}] con el precio («${m.precio}») y la forma de pago nueva («${m.forma}»)`)
       comprobar(m.pdf === 1 && m.correccion === 0, `[${puesto} ${tam.width}] y el PDF de la cotización, ya sin aviso de corrección`)
       comprobar((await seSaleDeCostado(pagina)) <= 0, `[${puesto} ${tam.width}] nada se sale de costado (${await seSaleDeCostado(pagina)} px)`)
       comprobar(errores.length === 0, `[${puesto} ${tam.width}] sin errores de consola (${errores.join(' | ')})`)
       if (puesto === 'administracion') await pagina.screenshot({ path: join(CAPTURAS, `entrega2-administracion-${tam.width}.png`), fullPage: true })
+      await contexto.close()
+    }
+  }
+
+  // 6. Otra corrección, y Gerencia la rechaza: la OT lo dice y sigue la aprobada.
+  {
+    const FORMA_RECHAZADA = `QA-FP-${sello}-B contado`
+    await corregirComoVentas(FORMA_RECHAZADA, '1234.56', false)
+    const [{ id: gerente }] = await consulta(`select id from public.usuarios where correo = $1`, [correo('gerencia')])
+    await base.query('begin')
+    await consulta(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)`, [gerente, JSON.stringify({ sub: gerente, role: 'authenticated' })])
+    await base.query('set local role authenticated')
+    const r = await base.query(`update public.cotizaciones_pdf set estado = 'RECHAZADA', observacion = 'La forma de pago no es la pactada (prueba del banco)' where id = $1`, [ot.cot_id])
+    await base.query('commit')
+    comprobar(r.rowCount === 1, 'Gerencia rechaza la corrección (con su rol)')
+    for (const [puesto, tam] of [['administracion', MONITOR], ['sup.prd', CELULAR]]) {
+      const { pagina, contexto } = await entrar(puesto, tam)
+      const m = await mirarLaPestana(pagina)
+      comprobar(m.rechazada === 1 && m.correccion === 0 && /rechazó la corrección/.test(m.texto),
+        `[${puesto} ${tam.width}] la OT dice que Gerencia rechazó la corrección, no que «todavía no la revisa»`)
+      if (puesto === 'administracion') {
+        comprobar(m.forma === FORMA && m.precio.includes(MONTO_VISTO) && !m.pagTexto.includes(FORMA_RECHAZADA),
+          `[${puesto}] y sigue con el precio y la forma de pago aprobados («${m.precio}», «${m.forma}»)`)
+      } else {
+        comprobar(m.comercial === 0 && !m.pagTexto.includes(FORMA_RECHAZADA), `[${puesto}] sin lo comercial`)
+        await pagina.screenshot({ path: join(CAPTURAS, `entrega2-planta-rechazada-${tam.width}.png`) })
+      }
       await contexto.close()
     }
   }

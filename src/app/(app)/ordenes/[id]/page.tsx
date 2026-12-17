@@ -110,7 +110,8 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   // aviso o un enlace viejo los lleva a lo que la reemplaza para su puesto. Va
   // antes del permiso, que la base ya no les da (migración 20261016120000). La
   // Supervisión de área sí la consulta desde el 2026-12-02 (migración
-  // 20261202100000): `seccionesDeOrden` le da solo Resumen, Expediente y Planos.
+  // 20261202100000): `seccionesDeOrden` le da solo Resumen, Expediente y Planos,
+  // y la Cotización aprobada sin lo comercial desde la 20261220100000.
   if (trabajaPorCodigo(perfil)) redirect(reemplazoDeLaOrden(perfil))
   if (!puede(perfil, 'ordenes.ver')) redirect('/sin-permiso')
   const { id } = await params

@@ -3308,6 +3308,10 @@ export type Database = {
           creado_en: string
           actualizado_en: string
           estado_al_archivar: string
+          monto_venta: number | null
+          moneda: Database["public"]["Enums"]["moneda"] | null
+          incluye_igv: boolean | null
+          forma_pago: string | null
         }
         Insert: {
           id?: string
@@ -3324,6 +3328,10 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           estado_al_archivar?: string
+          monto_venta?: number | null
+          moneda?: Database["public"]["Enums"]["moneda"] | null
+          incluye_igv?: boolean | null
+          forma_pago?: string | null
         }
         Update: {
           id?: string
@@ -3340,6 +3348,10 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           estado_al_archivar?: string
+          monto_venta?: number | null
+          moneda?: Database["public"]["Enums"]["moneda"] | null
+          incluye_igv?: boolean | null
+          forma_pago?: string | null
         }
         Relationships: [
           {
@@ -19663,7 +19675,7 @@ export type Database = {
           version: number | null
           aprobada_en: string | null
           aprobada_por: string | null
-          correccion_por_revisar: boolean | null
+          estado_de_la_correccion: string | null
           cantidad_unidades: number | null
           numero_de_unidad: number | null
           carroceria: string | null

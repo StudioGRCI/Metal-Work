@@ -130,7 +130,7 @@ begin
     perform test.afirmar(v_n = 1, v_quien || ' recibe la cotización aprobada de su OT');
     select * into v from public.cotizacion_aprobada_de_la_ot(current_setting('prueba.ot')::uuid);
     perform test.afirmar(v.numero = 'QA-573' and v.version = 1 and v.aprobada_en is not null and v.aprobada_por is not null
-                         and not v.correccion_por_revisar and v.cantidad_unidades = 1 and v.carroceria is not null,
+                         and v.estado_de_la_correccion is null and v.cantidad_unidades = 1 and v.carroceria is not null,
       v_quien || ' lee el número, la versión, cuándo y quién la aprobó');
     perform test.afirmar(not v.ve_lo_comercial and v.monto_venta is null and v.moneda is null and v.incluye_igv is null and v.forma_pago is null,
       v_quien || ' NO recibe el precio, la moneda, el IGV ni la forma de pago');
@@ -210,11 +210,11 @@ begin
   end;
   reset role;
 
-  -- Con la corrección, sí: versión 2, y vuelve a Gerencia.
+  -- Con la corrección, sí: versión 2, con otro precio, y vuelve a Gerencia.
   perform test.como_usuario(current_setting('prueba.ventas')::uuid);
   set local role authenticated;
   update public.cotizaciones_pdf
-     set forma_pago = 'Al contado contra entrega', motivo_correccion = 'El cliente cambió la forma de pago',
+     set forma_pago = 'Al contado contra entrega', monto_venta = 91000.00, motivo_correccion = 'El cliente cambió la forma de pago',
          ruta_storage = 'cot/' || current_setting('prueba.cot') || '/cot-v2.pdf', nombre_archivo = 'cot-v2.pdf', estado = 'POR_REVISAR'
    where id = current_setting('prueba.cot')::uuid;
   get diagnostics v_n = row_count;
@@ -223,23 +223,54 @@ begin
                           from public.cotizaciones_pdf where id = current_setting('prueba.cot')::uuid),
     'la corrección deja la versión 2 por revisar con la forma de pago nueva');
   reset role;
+  -- La versión 1 se archivó con lo comercial con que se aprobó.
+  perform test.afirmar((select monto_venta = 98765.40 and moneda = 'USD' and incluye_igv is true
+                               and forma_pago = '50 % de adelanto y 50 % contra entrega' and estado_al_archivar = 'APROBADA'
+                          from public.cotizaciones_pdf_versiones
+                         where cotizacion_id = current_setting('prueba.cot')::uuid and version = 1),
+    'la versión 1 archivada guarda su precio, su moneda, su IGV y su forma de pago');
 
-  -- Mientras Gerencia no la revise: vale la versión 1 aprobada, y lo comercial de la 2 no se muestra.
+  -- Mientras Gerencia no la revise: vale la versión 1 aprobada, con su precio y su forma de pago.
   perform test.como_usuario(current_setting('prueba.oficina')::uuid);
   set local role authenticated;
   select * into v from public.cotizacion_aprobada_de_la_ot(current_setting('prueba.ot')::uuid);
-  perform test.afirmar(v.version = 1 and v.correccion_por_revisar and v.aprobada_en is not null and v.aprobada_por is not null,
-    'con una corrección por revisar, la OT muestra la versión 1 aprobada');
-  perform test.afirmar(v.ve_lo_comercial and v.monto_venta is null and v.forma_pago is null,
-    'lo comercial de la corrección no se muestra hasta que Gerencia la apruebe');
+  perform test.afirmar(v.version = 1 and v.estado_de_la_correccion = 'POR_REVISAR' and v.aprobada_en is not null and v.aprobada_por is not null,
+    'con una corrección por revisar, la OT muestra la versión 1 aprobada y dice que la corrección espera');
+  perform test.afirmar(v.ve_lo_comercial and v.monto_venta = 98765.40 and v.moneda = 'USD' and v.incluye_igv is true
+                       and v.forma_pago = '50 % de adelanto y 50 % contra entrega',
+    'Administración sigue leyendo el precio y la forma de pago aprobados, no los de la corrección');
   reset role;
   perform test.como_usuario(current_setting('prueba.diseno')::uuid);
   set local role authenticated;
   select * into v from public.cotizacion_aprobada_de_la_ot(current_setting('prueba.ot')::uuid);
-  perform test.afirmar(v.version = 1 and v.correccion_por_revisar and v.forma_pago is null, 'Diseño lo ve igual, sin lo comercial');
+  perform test.afirmar(v.version = 1 and v.estado_de_la_correccion = 'POR_REVISAR' and v.forma_pago is null and v.monto_venta is null,
+    'Diseño lo ve igual, sin lo comercial');
+  select count(*) into v_n from public.cotizaciones_pdf_versiones where cotizacion_id = current_setting('prueba.cot')::uuid;
+  perform test.afirmar(v_n = 0, 'y no lee la versión archivada con su precio');
   reset role;
 
-  -- Gerencia la aprueba: vale la versión 2.
+  -- Gerencia rechaza la corrección: sigue valiendo la versión 1, y la OT lo dice.
+  perform test.como_usuario(current_setting('prueba.gerente')::uuid);
+  set local role authenticated;
+  update public.cotizaciones_pdf set estado = 'RECHAZADA', observacion = 'El adelanto no es el pactado'
+   where id = current_setting('prueba.cot')::uuid;
+  reset role;
+  perform test.como_usuario(current_setting('prueba.teso')::uuid);
+  set local role authenticated;
+  select * into v from public.cotizacion_aprobada_de_la_ot(current_setting('prueba.ot')::uuid);
+  perform test.afirmar(v.version = 1 and v.estado_de_la_correccion = 'RECHAZADA' and v.monto_venta = 98765.40
+                       and v.forma_pago = '50 % de adelanto y 50 % contra entrega',
+    'rechazada la corrección, la OT dice RECHAZADA y Tesorería sigue con la versión 1');
+  reset role;
+
+  -- Ventas vuelve a corregir y Gerencia aprueba: vale la versión 3.
+  perform test.como_usuario(current_setting('prueba.ventas')::uuid);
+  set local role authenticated;
+  update public.cotizaciones_pdf
+     set forma_pago = 'Al contado contra entrega', monto_venta = 98765.40, motivo_correccion = 'Se dejó el precio de antes',
+         ruta_storage = 'cot/' || current_setting('prueba.cot') || '/cot-v3.pdf', nombre_archivo = 'cot-v3.pdf', estado = 'POR_REVISAR'
+   where id = current_setting('prueba.cot')::uuid;
+  reset role;
   perform test.como_usuario(current_setting('prueba.gerente')::uuid);
   set local role authenticated;
   update public.cotizaciones_pdf set estado = 'APROBADA' where id = current_setting('prueba.cot')::uuid;
@@ -247,8 +278,8 @@ begin
   perform test.como_usuario(current_setting('prueba.teso')::uuid);
   set local role authenticated;
   select * into v from public.cotizacion_aprobada_de_la_ot(current_setting('prueba.ot')::uuid);
-  perform test.afirmar(v.version = 2 and not v.correccion_por_revisar and v.forma_pago = 'Al contado contra entrega' and v.monto_venta = 98765.40,
-    'aprobada la corrección, Tesorería lee la versión 2 con su forma de pago');
+  perform test.afirmar(v.version = 3 and v.estado_de_la_correccion is null and v.forma_pago = 'Al contado contra entrega' and v.monto_venta = 98765.40,
+    'aprobada la corrección, Tesorería lee la versión 3 con su forma de pago');
   reset role;
   raise notice '  ok · la forma de pago se cambia con una corrección, y la OT muestra la versión que vale';
 end $$;

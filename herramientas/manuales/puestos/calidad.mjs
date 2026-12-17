@@ -32,6 +32,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    'La OT tiene la pestaña **Cotización aprobada**: qué cotización se aprobó y cuándo, lo que se fabrica, sus accesorios y la entrega comprometida. Sin precio ni forma de pago: eso lo ven Gerencia, Administración, Contabilidad y Tesorería.',
     'Las etapas de cada código las arma ahora **RR. HH.**, por área y con su plazo; cada área arma dentro su cronograma de actividades. Al inspeccionar eliges la etapa como siempre.',
     'En **Seguimiento por código** ves también el término del código y si pasa la entrega al cliente.',
   ],

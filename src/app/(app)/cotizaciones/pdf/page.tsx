@@ -534,11 +534,15 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                         </span>
                       )}
                     </p>
-                    {/* Gerencia la lee aquí al aprobar (plan de las OT en el sistema, entrega 2). */}
-                    <p className="text-sm text-texto text-pretty" data-forma-de-pago>
-                      <span className="text-texto-suave">Forma de pago: </span>
-                      {c.forma_pago ?? <span className="text-texto-suave">no se escribió al subirla</span>}
-                    </p>
+                    {/* Gerencia la lee aquí al aprobar (plan de las OT en el sistema, entrega 2).
+                        Vacía, solo se dice en la que espera su visto: en las de antes del
+                        17/12/2026 estaría en casi todas y dejaría de avisar. */}
+                    {(c.forma_pago || c.estado === 'POR_REVISAR') && (
+                      <p className="text-sm text-texto text-pretty" data-forma-de-pago>
+                        <span className="text-texto-suave">Forma de pago: </span>
+                        {c.forma_pago ?? <span className="text-texto-suave">no se escribió al subirla</span>}
+                      </p>
+                    )}
 
                     {c.url ? <EnlaceArchivo url={c.url} mime={c.mime_type} nombre={c.nombre_archivo} descarga={`/cotizaciones/pdf/archivo/${c.id}`} /> : (
                       <p role="alert" className="text-sm text-aviso">No se pudo abrir el archivo de esta cotización. Recarga la página; si continúa, avisa al administrador.</p>

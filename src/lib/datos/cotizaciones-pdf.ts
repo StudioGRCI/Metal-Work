@@ -261,8 +261,12 @@ export type CotizacionAprobadaDeLaOt = {
   version: number
   aprobadaEn: string | null
   aprobadaPor: string | null
-  /** Ventas subió una corrección que Gerencia todavía no revisa: vale la versión aprobada. */
-  correccionPorRevisar: boolean
+  /**
+   * Ventas subió una corrección: Gerencia todavía no la revisa (`POR_REVISAR`)
+   * o ya la rechazó (`RECHAZADA`). En los dos casos vale la versión aprobada, y
+   * lo comercial que llega es el de esa versión. `null` sin corrección.
+   */
+  correccion: 'POR_REVISAR' | 'RECHAZADA' | null
   unidades: number
   unidad: number | null
   carroceria: string | null
@@ -289,7 +293,8 @@ export async function cotizacionAprobadaDeLaOt(ordenId: string): Promise<Cotizac
     version: f.version ?? 1,
     aprobadaEn: f.aprobada_en,
     aprobadaPor: f.aprobada_por,
-    correccionPorRevisar: Boolean(f.correccion_por_revisar),
+    correccion:
+      f.estado_de_la_correccion === 'RECHAZADA' ? 'RECHAZADA' : f.estado_de_la_correccion ? 'POR_REVISAR' : null,
     unidades: f.cantidad_unidades ?? 1,
     unidad: f.numero_de_unidad,
     carroceria: f.carroceria,

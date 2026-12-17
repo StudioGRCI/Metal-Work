@@ -36,12 +36,13 @@ const puesto = {
     ],
   },
   nuevo: [
+    'La OT tiene la pestaña **Cotización aprobada**: qué cotización se aprobó y cuándo, lo que se fabrica, sus accesorios y la entrega comprometida. Sin precio ni forma de pago: eso lo ven Gerencia, Administración, Contabilidad y Tesorería.',
     'El **reporte diario** termina con lo que hará tu gente el siguiente día de taller: es obligatorio. El detalle tiene [[Descargar PDF]], en el formato de la empresa y sin costos.',
     'Junto a «Va en (%)» ves cuánto vale el plano en la unidad. **Acabados** no reporta por planos: reporta las actividades de su cronograma; el primer reporte pone el inicio real y el 100 % el fin.',
     'RR. HH. fija el **plazo de tu área** en cada código; dentro de él armas tu **cronograma de actividades** con los planos de Diseño. Si RR. HH. amplía el plazo de un área, las siguientes se corren solas.',
     'Tu **RQ** nace como pedido y pasa primero por **Requerimientos**, que lo valida. Lo que se pasa del metrado lo autoriza Requerimientos, no Diseño.',
     'Los **DXF** los descarga solo Maestranza. Supervisión de Producción y de Maestranza da el **V°B° de la ficha** desde Planos y etapas.',
-    'Consultas las **órdenes de trabajo** (Resumen, Expediente y Planos) y la **ficha técnica** de cada unidad. Los subcontratos de mano de obra los encarga RR. HH.',
+    'Consultas las **órdenes de trabajo** (Resumen, Cotización aprobada, Expediente y Planos) y la **ficha técnica** de cada unidad. Los subcontratos de mano de obra los encarga RR. HH.',
   ],
   tareas: [
     {

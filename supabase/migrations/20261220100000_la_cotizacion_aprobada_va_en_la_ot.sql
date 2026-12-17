@@ -14,7 +14,14 @@
 --      cotización: versión nueva, y vuelve a Gerencia. Vive en la misma fila que
 --      el precio, así que la tapa la misma política, y su copia en la auditoría
 --      ya pide `cotizaciones.ver_pdf_comercial` (migración 20261020150000).
---   2. `cotizacion_aprobada_de_la_ot(orden)` le dice a quien ve la OT qué
+--   2. Cada versión que se archiva al corregir guarda también su precio, su
+--      moneda, su IGV y su forma de pago (`cotizaciones_pdf_versiones`). Hasta
+--      hoy solo guardaba el archivo: al corregir, la fila se quedaba con lo de la
+--      corrección, y mientras Gerencia no la revisaba —o para siempre si la
+--      rechazaba— nadie veía en el sistema el precio ni la forma de pago que sí
+--      se aprobaron. La tabla de versiones ya se lee solo con permiso comercial,
+--      y su copia en la auditoría también.
+--   3. `cotizacion_aprobada_de_la_ot(orden)` le dice a quien ve la OT qué
 --      cotización se aprobó, en qué versión, cuándo y quién, y cuántas unidades
 --      lleva. El precio, la moneda, el IGV y la forma de pago salen vacíos para
 --      quien no ve lo comercial de la OT (`ve_lo_comercial_de_la_ot()`, la misma
@@ -22,9 +29,12 @@
 --      pantalla. El PDF de la cotización y la OC del cliente siguen con sus
 --      políticas, que ya los tapaban.
 --
--- No borra ni cambia filas: suma una columna vacía, una función y una columna a
--- la vista, y vuelve a escribir `fn_cotizacion_pdf_revision` con la forma de pago
--- entre lo que una corrección puede cambiar.
+-- No borra ni cambia filas: suma columnas vacías, una función y una columna a la
+-- vista, y vuelve a escribir `fn_cotizacion_pdf_revision` (la forma de pago entre
+-- lo que una corrección puede cambiar) y `fn_cotizacion_pdf_guarda_version` (lo
+-- comercial de la versión que se archiva). Las versiones archivadas antes no se
+-- completan: hoy (17/12/2026) las 24 cotizaciones de producción están aprobadas,
+-- y la próxima corrección de cada una archivará la suya con todo.
 --
 -- Índices: ninguno. La columna nueva no es llave ni se filtra por ella.
 -- =============================================================================
@@ -48,6 +58,13 @@ begin
   if huella is null or not (huella = any (array['387b24101ea37772775affc21c9e74c2', '534083337abc5530e697be1edb9f5c3d'])) then
     raise exception 'La función fn_cotizacion_pdf_revision() no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.';
   end if;
+  -- Lo mismo con la que archiva cada versión: la primera huella es la de
+  -- producción el 2026-12-17 (la que dejó la 20260929220000).
+  select md5(replace(p.prosrc, E'\r', '')) into huella
+    from pg_proc p where p.oid = to_regprocedure('public.fn_cotizacion_pdf_guarda_version()');
+  if huella is null or not (huella = any (array['ef74c212a97b84d5fe6ee9e93eef0c37', '81419e4429d2ba27d9484010e7a27aa3'])) then
+    raise exception 'La función fn_cotizacion_pdf_guarda_version() no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.';
+  end if;
 end $$;
 
 -- 1. La forma de pago de la cotización -------------------------------------------
@@ -59,6 +76,45 @@ comment on column public.cotizaciones_pdf.forma_pago is
 alter table public.cotizaciones_pdf drop constraint if exists ck_cotizacion_pdf_forma_pago;
 alter table public.cotizaciones_pdf add constraint ck_cotizacion_pdf_forma_pago
   check (forma_pago is null or char_length(btrim(forma_pago)) between 3 and 300);
+
+-- 1b. La versión archivada guarda lo comercial con que se aprobó o se rechazó -----
+alter table public.cotizaciones_pdf_versiones
+  add column if not exists monto_venta numeric,
+  add column if not exists moneda public.moneda,
+  add column if not exists incluye_igv boolean,
+  add column if not exists forma_pago text;
+comment on column public.cotizaciones_pdf_versiones.forma_pago is
+  'La forma de pago que tenía la cotización en esta versión. Vacía en las versiones archivadas antes de la migración 20261220100000 (también el monto, la moneda y el IGV).';
+
+-- Copiada tal cual de la 20260929220000, con lo comercial de la versión que se
+-- archiva. El IGV se toma de `cotizaciones_pdf_igv` solo si es de esa versión.
+create or replace function public.fn_cotizacion_pdf_guarda_version()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+begin
+  if new.version = old.version + 1 and new.ruta_storage is distinct from old.ruta_storage then
+    insert into public.cotizaciones_pdf_versiones (
+      cotizacion_id, version, nombre_archivo, ruta_storage, mime_type, tamano_bytes,
+      subido_en, observacion, rechazado_por, rechazado_en, estado_al_archivar,
+      monto_venta, moneda, incluye_igv, forma_pago)
+    values (
+      old.id, old.version, old.nombre_archivo, old.ruta_storage, old.mime_type, old.tamano_bytes,
+      old.archivo_subido_en,
+      case when old.estado = 'RECHAZADA' then coalesce(old.observacion, new.motivo_correccion, 'Corrección')
+        else 'Corrección: ' || new.motivo_correccion end,
+      old.revisado_por, old.revisado_en, old.estado::text,
+      old.monto_venta, old.moneda,
+      (select i.incluye_igv from public.cotizaciones_pdf_igv i
+        where i.cotizacion_id = old.id and i.version = old.version),
+      old.forma_pago);
+  end if;
+  return null;
+end;
+$function$;
+revoke all on function public.fn_cotizacion_pdf_guarda_version() from public, anon, authenticated;
 
 -- 2. Cambiar la forma de pago es corregir la cotización ---------------------------
 -- Copiada tal cual de la 20261210600000, con dos cambios: la forma de pago entra
@@ -215,9 +271,11 @@ select c.id,
 -- 4. Lo que la OT dice de su cotización aprobada -----------------------------------
 -- A quien ve la OT: qué cotización se aprobó, la versión que vale, cuándo y quién
 -- la aprobó y cuántas unidades lleva. A quien además ve lo comercial: el precio,
--- la moneda, si incluye IGV y la forma de pago. Si Ventas subió una corrección
--- que Gerencia todavía no revisa, vale la última versión aprobada, y lo comercial
--- de la corrección todavía no se muestra (como el monto en la cabecera de la OT).
+-- la moneda, si incluye IGV y la forma de pago de esa versión. Si Ventas subió una
+-- corrección, vale la última versión aprobada hasta que Gerencia apruebe la nueva,
+-- y `estado_de_la_correccion` dice si la corrección espera (POR_REVISAR) o Gerencia
+-- ya la rechazó (RECHAZADA); lo comercial que se da es el de la versión aprobada,
+-- archivado al corregir (vacío si se archivó antes de esta migración).
 -- La OT anulada ya no muestra su cotización, como hasta hoy.
 -- `security definer` porque la planta no lee `cotizaciones_pdf`: por eso devuelve
 -- solo estas columnas y mira adentro quién llama. En plpgsql y con `rows 1`: da
@@ -229,7 +287,7 @@ returns table (
   version integer,
   aprobada_en timestamptz,
   aprobada_por text,
-  correccion_por_revisar boolean,
+  estado_de_la_correccion text,
   cantidad_unidades integer,
   numero_de_unidad integer,
   carroceria text,
@@ -253,21 +311,27 @@ begin
          case when c.estado = 'APROBADA' then c.version else a.version end,
          case when c.estado = 'APROBADA' then c.revisado_en else a.rechazado_en end,
          public.puesto_de(case when c.estado = 'APROBADA' then c.revisado_por else a.rechazado_por end),
-         c.estado <> 'APROBADA',
+         case when c.estado = 'APROBADA' then null else c.estado::text end,
          c.cantidad_unidades::integer,
          o.numero_de_unidad::integer,
          tc.nombre,
          v_comercial,
-         case when v_comercial and c.estado = 'APROBADA' then c.monto_venta::numeric end,
-         case when v_comercial and c.estado = 'APROBADA' then c.moneda::text end,
-         case when v_comercial and c.estado = 'APROBADA' then i.incluye_igv end,
-         case when v_comercial and c.estado = 'APROBADA' then c.forma_pago end
+         case when v_comercial then
+           case when c.estado = 'APROBADA' then c.monto_venta else a.monto_venta end::numeric end,
+         case when v_comercial then
+           case when c.estado = 'APROBADA' then c.moneda::text else a.moneda::text end end,
+         case when v_comercial then
+           case when c.estado = 'APROBADA' then i.incluye_igv else a.incluye_igv end end,
+         case when v_comercial then
+           case when c.estado = 'APROBADA' then c.forma_pago else a.forma_pago end end
     from public.ordenes_trabajo o
     join public.cotizaciones_pdf c on c.id = o.cotizacion_pdf_id
     left join public.tipos_carroceria tc on tc.id = c.tipo_carroceria_id
-    left join public.cotizaciones_pdf_igv i on i.cotizacion_id = c.id
+    -- Una fila por cotización, con la versión en que se confirmó: vale solo si
+    -- es la de ahora.
+    left join public.cotizaciones_pdf_igv i on i.cotizacion_id = c.id and i.version = c.version
     left join lateral (
-      select v.version, v.rechazado_en, v.rechazado_por
+      select v.version, v.rechazado_en, v.rechazado_por, v.monto_venta, v.moneda, v.incluye_igv, v.forma_pago
         from public.cotizaciones_pdf_versiones v
        where v.cotizacion_id = c.id and v.estado_al_archivar = 'APROBADA'
        order by v.version desc
@@ -281,7 +345,7 @@ end;
 $function$;
 
 comment on function public.cotizacion_aprobada_de_la_ot(uuid) is
-  'La cotización aprobada de una OT, para quien ve la OT: número, versión que vale, cuándo y quién la aprobó y unidades. El precio, la moneda, el IGV y la forma de pago, solo a quien ve lo comercial (ve_lo_comercial_de_la_ot): a la planta le llegan vacíos. Una fila o ninguna (OT sin cotización, anulada, o que quien llama no ve). Migración 20261220100000.';
+  'La cotización aprobada de una OT, para quien ve la OT: número, versión que vale, cuándo y quién la aprobó, unidades y si hay una corrección por revisar o rechazada. El precio, la moneda, el IGV y la forma de pago de la versión aprobada, solo a quien ve lo comercial (ve_lo_comercial_de_la_ot): a la planta le llegan vacíos. Una fila o ninguna (OT sin cotización, anulada, o que quien llama no ve). Migración 20261220100000.';
 
 revoke all on function public.cotizacion_aprobada_de_la_ot(uuid) from public, anon;
 grant execute on function public.cotizacion_aprobada_de_la_ot(uuid) to authenticated;
