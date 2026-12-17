@@ -66,7 +66,7 @@ const tramite = await uno(
      join public.unidades u on u.id = t.unidad_id
      join public.ordenes_trabajo o on o.unidad_id = u.id and o.estado <> 'ANULADA'
      join public.cotizaciones_pdf c on c.id = o.cotizacion_pdf_id and c.estado = 'APROBADA'
-    where u.codigo_interno is not null
+    where u.codigo_interno is not null and t.estado <> 'ANULADO'
     order by o.creado_en desc limit 1`,
 )
 if (!conFicha || !tramite) throw new Error('El banco no tiene un código con cotización aprobada y ficha, o un trámite de una unidad así.')

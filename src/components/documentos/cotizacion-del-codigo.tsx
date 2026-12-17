@@ -10,8 +10,8 @@ import { fecha } from '@/lib/format'
 /**
  * La cotización aprobada de la unidad de un código interno, para quien trabaja
  * por código y no abre la OT (plan de las OT en el sistema, entrega 2;
- * StudioGRCI, 2026-12-17: «Sí, en su pantalla por código»): Almacén y la
- * Supervisión general en «Seguimiento por código», Requerimientos en «Gasto
+ * StudioGRCI, 2026-12-17: «Sí, en su pantalla por código»): Almacén, la
+ * Supervisión general y la Gerencia de Producción en «Seguimiento por código», Requerimientos en «Gasto
  * por código» y el Tramitador en el trámite de la unidad. Lo mismo que la
  * planta ve en la pestaña de la OT: qué se aprobó, cuándo, qué se fabrica y
  * para cuándo. Nunca lo comercial: la base no lo da

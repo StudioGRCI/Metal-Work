@@ -66,8 +66,7 @@ export function CotizacionAprobada({
   }
 
   const c = cotizacion
-  const unidad =
-    unidadDeLaCotizacion(c.unidades, c.unidad)
+  const unidad = unidadDeLaCotizacion(c.unidades, c.unidad)
   const comercial = c.comercial
   // Con una corrección, lo comercial que llega es el de la versión aprobada,
   // archivado al corregir; si se archivó antes de guardarse, está en su PDF.
@@ -82,8 +81,8 @@ export function CotizacionAprobada({
           descripcion={`Versión ${c.version}, la aprobada`}
           ayuda={
             comercial
-              ? 'La cotización que Gerencia aprobó y de la que salió esta OT. Lo comercial (precio, forma de pago, el PDF y la OC del cliente) lo ven solo Gerencia, Administración, Contabilidad y Tesorería; la planta ve esta misma pestaña sin eso.'
-              : 'La cotización que Gerencia aprobó y de la que salió esta OT: qué se vendió, cuándo se aprobó y para cuándo se entrega. El precio, la forma de pago y la OC del cliente los ven solo Gerencia, Administración, Contabilidad y Tesorería.'
+              ? 'La cotización que Gerencia aprobó y de la que salió esta OT. Lo comercial (precio, forma de pago, el PDF y la OC del cliente) lo ve solo la oficina que vende y cobra: Gerencia, Gerencia Comercial, Ventas, Administración, Contabilidad y Tesorería; la planta ve esta misma pestaña sin eso.'
+              : 'La cotización que Gerencia aprobó y de la que salió esta OT: qué se vendió, cuándo se aprobó y para cuándo se entrega. El precio, la forma de pago y la OC del cliente los ve solo la oficina que vende y cobra: Gerencia, Gerencia Comercial, Ventas, Administración, Contabilidad y Tesorería.'
           }
         />
         <TarjetaCuerpo className="space-y-4">

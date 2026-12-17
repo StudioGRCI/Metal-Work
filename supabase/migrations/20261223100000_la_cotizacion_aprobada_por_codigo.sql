@@ -7,7 +7,11 @@
 -- el Tramitador no abren la OT: siguen cada unidad por su código interno
 -- (decisión de Gerencia del 2026-10-15, migraciones 20261016110000 y
 -- 20261016120000). StudioGRCI eligió el 2026-12-17 «Sí, en su pantalla por
--- código»: cada uno la ve donde ya trabaja, sin abrirle la OT.
+-- código» para Almacén, Requerimientos y el Tramitador: cada uno la ve donde ya
+-- trabaja, sin abrirle la OT. La Supervisión general y la Gerencia de
+-- Producción, que siguen los códigos con el mismo permiso que Almacén, la ven
+-- por eso mismo («que se visualice en planta»); se le preguntó a StudioGRCI el
+-- mismo día, junto con unir este cambio.
 --
 -- Lo que se da es lo de la planta y nada más: qué cotización se aprobó, la
 -- versión que vale, cuándo y qué puesto la aprobó, si hay una corrección por
@@ -34,10 +38,13 @@
 -- pestaña de la OT mostraba, junto a «vale la versión 1, la que se ve aquí», la
 -- carrocería y las unidades de la corrección que Gerencia todavía no revisó (o
 -- que rechazó). Desde aquí la versión archivada las guarda, y mientras una
--- corrección espera o fue rechazada se leen de la versión aprobada. En las
--- versiones archivadas antes de hoy no están: la carrocería se toma de la OT,
--- que se hizo con la aprobada, y las unidades quedan vacías (la pantalla dice
--- solo cuál es esta unidad).
+-- corrección espera o fue rechazada se leen de la versión aprobada. Las
+-- versiones archivadas antes de hoy se completan una vez, aquí mismo, con lo
+-- que la auditoría guardó de la cotización al corregirla (`audit_log`, la fila
+-- que pasó de esa versión a la siguiente): en producción, las 9 que había el
+-- 2026-12-17 la tienen. La que no la tenga queda vacía, y entonces la
+-- carrocería se toma de la OT y las unidades no se dicen (la pantalla dice solo
+-- cuál es esta unidad).
 --
 -- `security definer` porque esos puestos no leen `cotizaciones_pdf`,
 -- `ordenes_trabajo`, `ot_ficha_tecnica` ni `ot_accesorios`; por eso devuelve
@@ -80,6 +87,29 @@ comment on column public.cotizaciones_pdf_versiones.tipo_carroceria_id is
   'La carrocería que tenía la cotización en esta versión. Vacía en las versiones archivadas antes de la migración 20261223100000.';
 comment on column public.cotizaciones_pdf_versiones.cantidad_unidades is
   'Cuántas unidades llevaba la cotización en esta versión. Vacía en las versiones archivadas antes de la migración 20261223100000.';
+
+-- Las archivadas antes: lo que la cotización tenía al pasar de esa versión a la
+-- siguiente, según la auditoría. Una sola vez (solo las que siguen vacías) y sin
+-- tocar `cotizaciones_pdf`. Dice cuántas completó y cuántas quedan sin poder.
+do $$
+declare
+  v_completadas int;
+  v_sin_poder int;
+begin
+  update public.cotizaciones_pdf_versiones v
+     set tipo_carroceria_id = (a.datos_antes->>'tipo_carroceria_id')::uuid,
+         cantidad_unidades = (a.datos_antes->>'cantidad_unidades')::integer
+    from public.audit_log a
+   where v.tipo_carroceria_id is null and v.cantidad_unidades is null
+     and a.tabla = 'cotizaciones_pdf' and a.accion = 'UPDATE' and a.registro_id = v.cotizacion_id
+     and (a.datos_antes->>'version')::int = v.version
+     and (a.datos_despues->>'version')::int = v.version + 1
+     and exists (select 1 from public.tipos_carroceria tc where tc.id = (a.datos_antes->>'tipo_carroceria_id')::uuid);
+  get diagnostics v_completadas = row_count;
+  select count(*) into v_sin_poder from public.cotizaciones_pdf_versiones
+   where tipo_carroceria_id is null or cantidad_unidades is null;
+  raise notice 'Versiones archivadas completadas con la auditoría: %; sin poder completarse: %', v_completadas, v_sin_poder;
+end $$;
 
 -- Copiada tal cual de la 20261222100000, con la carrocería y las unidades.
 create or replace function public.fn_cotizacion_pdf_guarda_version()

@@ -232,7 +232,7 @@ export async function cotizacionPdfDeOrden(ordenId: string) {
     // De la tabla, no de la vista: el precio con que se aprobó se archiva desde la
     // migración 20261222100000, y la tabla se lee con el mismo permiso comercial.
     ? await supabase.from('cotizaciones_pdf_versiones')
-      .select('nombre_archivo, ruta_storage, mime_type, monto_venta, moneda')
+      .select('nombre_archivo, ruta_storage, mime_type, monto_venta, moneda, cantidad_unidades')
       .eq('cotizacion_id', data.id)
       .eq('estado_al_archivar', 'APROBADA')
       .order('version', { ascending: false })
@@ -262,7 +262,13 @@ export async function cotizacionPdfDeOrden(ordenId: string) {
     venta: (() => {
       const fuente = data.estado === 'APROBADA' ? data : aprobadaAnterior?.data
       return fuente?.monto_venta != null
-        ? { monto: Number(fuente.monto_venta), moneda: (fuente.moneda === 'USD' ? 'USD' : 'PEN') as 'PEN' | 'USD', unidades: data.cantidad_unidades ?? 1 }
+        ? {
+            monto: Number(fuente.monto_venta),
+            moneda: (fuente.moneda === 'USD' ? 'USD' : 'PEN') as 'PEN' | 'USD',
+            // Las unidades de esa misma versión: con una corrección, las archivadas
+            // (desde la migración 20261223100000; `null` si no se pudieron rescatar).
+            unidades: data.estado === 'APROBADA' ? (data.cantidad_unidades ?? 1) : (aprobadaAnterior?.data?.cantidad_unidades ?? null),
+          }
         : null
     })(),
   }

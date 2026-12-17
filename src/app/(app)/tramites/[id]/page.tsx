@@ -55,10 +55,10 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
     })
   })
   // La cotización de la unidad, al Tramitador: quien más ve los trámites la
-  // tiene en la OT. `undefined` si no le toca o el trámite no es de una unidad
-  // con código.
+  // tiene en la OT. `undefined` si no le toca, el trámite no es de una unidad
+  // con código o está anulado (la base ya no se la da por un trámite anulado).
   const laCotizacion = elTramite.then((tramite) =>
-    tramite && tramite.ambito === 'UNIDAD' && tramite.codigo_interno && puede(perfil, 'tramites.gestionar')
+    tramite && tramite.ambito === 'UNIDAD' && tramite.estado !== 'ANULADO' && tramite.codigo_interno && puede(perfil, 'tramites.gestionar')
       ? cotizacionAprobadaDelCodigo(tramite.codigo_interno).catch((e: unknown) => {
           console.error('Trámite: no se pudo leer la cotización aprobada de la unidad.', e)
           return 'no-se-pudo-leer' as const
