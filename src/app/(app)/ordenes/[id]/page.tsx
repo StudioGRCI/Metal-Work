@@ -60,7 +60,7 @@ import {
 import { CabeceraDeOrden, ESTADOS_CERRADOS, veCotizacionEnOt } from './cabecera-orden'
 import { ArchivosDeOrden, type AdjuntoEnPantalla } from './archivos-de-orden'
 import { OcDelCliente } from './oc-del-cliente'
-import { FichaPorSecciones } from './ficha-por-secciones'
+import { FichaPorSecciones } from '@/components/documentos/ficha-por-secciones'
 import { CotizacionAprobada } from './cotizacion-aprobada'
 import { VisorDeDocumentos } from '@/components/ui/visor-de-documentos'
 import { documentosParaElVisor } from './documentos-del-visor'
@@ -167,7 +167,12 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   // La cotización aprobada de la OT (entrega 2): todo el que ve la OT, sin lo
   // comercial si no le toca; eso lo decide la base.
   const cotizacionAprobadaPedida =
-    vista === 'cotizacion' ? cotizacionAprobadaDeLaOt(id).catch(() => 'no-se-pudo-leer' as const) : Promise.resolve(null)
+    vista === 'cotizacion'
+      ? cotizacionAprobadaDeLaOt(id).catch((e: unknown) => {
+          console.error('OT: no se pudo leer la cotización aprobada.', e)
+          return 'no-se-pudo-leer' as const
+        })
+      : Promise.resolve(null)
 
   // Por qué la hoja de Diseño no acepta planos: en borrador falta quien la
   // apruebe; cerrada, ya no hay qué repartir.

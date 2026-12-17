@@ -1,27 +1,53 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
+import { CotizacionDelCodigo } from '@/components/documentos/cotizacion-del-codigo'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { SeccionesDelDocumento } from '@/components/estructura/secciones-del-documento'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { comprasDelCodigo } from '@/lib/datos/codigos-internos'
+import { cotizacionAprobadaDelCodigo } from '@/lib/datos/cotizaciones-pdf'
 import { listarGastoPorCodigo, materialesDelCodigo } from '@/lib/datos/gasto-por-codigo'
 import { partesDeNombreDeOc } from '@/lib/dominio/adquisiciones'
-import { enlaceGastoCodigo, faltaElPrecio, normalizarCodigo, parecidos } from '@/lib/dominio/codigos-internos'
+import { enlaceGastoCodigo, esUnidadDeDiseno, faltaElPrecio, normalizarCodigo, parecidos } from '@/lib/dominio/codigos-internos'
 import { situacionCompra, validacionDeCompra } from '@/lib/dominio/logistica'
 import { cantidad, fecha, moneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 export const metadata = { title: 'Gasto de un código interno' }
 
-/** Lo que se gastó en un código: cada salida del almacén con su importe y cada orden de compra, aparte. */
+/**
+ * Lo que se gastó en un código: cada salida del almacén con su importe y cada
+ * orden de compra, aparte. En un código de unidad, la sección «Cotización»
+ * trae la cotización aprobada de esa unidad sin lo comercial (plan de las OT
+ * en el sistema, entrega 2; StudioGRCI, 2026-12-17: «Sí, en su pantalla por
+ * código»): Requerimientos no abre la OT y así sabe qué se fabrica y con qué
+ * accesorios. La base no le da el precio ni la forma de pago.
+ */
 export default async function PaginaGastoDeCodigo({ searchParams }: PageProps<'/requerimientos/gasto-por-codigo/detalle'>) {
   const perfil = await exigirPermiso('codigos_internos.gasto')
   const params = await searchParams
   const codigo = typeof params.codigo === 'string' ? normalizarCodigo(params.codigo) : ''
   if (!codigo) notFound()
+  const conCotizacion = esUnidadDeDiseno(codigo)
+  const vista = conCotizacion && params.vista === 'cotizacion' ? 'cotizacion' : 'gasto'
+
+  if (vista === 'cotizacion') {
+    const cotizacion = await cotizacionAprobadaDelCodigo(codigo).catch((e: unknown) => {
+      console.error(e)
+      return 'no-se-pudo-leer' as const
+    })
+    return (
+      <>
+        <EncabezadoDelCodigo codigo={codigo} />
+        <SeccionesDelCodigo codigo={codigo} activa={vista} className="mb-4" />
+        <CotizacionDelCodigo codigo={codigo} cotizacion={cotizacion} />
+      </>
+    )
+  }
 
   const todos = await listarGastoPorCodigo()
   const resumen = todos.find((c) => c.codigo === codigo)
@@ -30,15 +56,8 @@ export default async function PaginaGastoDeCodigo({ searchParams }: PageProps<'/
 
   return (
     <>
-      <EncabezadoPagina
-        titulo={<span className="font-mono break-all">{codigo}</span>}
-        ayuda="Lo que salió del almacén para este código y lo que se compró con él. Sin la mano de obra."
-        migas={[
-          { titulo: 'Requerimientos', ruta: '/requerimientos' },
-          { titulo: 'Gasto por código', ruta: '/requerimientos/gasto-por-codigo' },
-          { titulo: codigo },
-        ]}
-      />
+      <EncabezadoDelCodigo codigo={codigo} />
+      {conCotizacion && <SeccionesDelCodigo codigo={codigo} activa={vista} className="mb-4" />}
 
       {!resumen ? (
         <Tarjeta>
@@ -123,6 +142,36 @@ export default async function PaginaGastoDeCodigo({ searchParams }: PageProps<'/
         </div>
       )}
     </>
+  )
+}
+
+function EncabezadoDelCodigo({ codigo }: { codigo: string }) {
+  return (
+    <EncabezadoPagina
+      titulo={<span className="font-mono break-all">{codigo}</span>}
+      ayuda="Lo que salió del almacén para este código y lo que se compró con él, sin la mano de obra. En un código de unidad, también su cotización aprobada, sin el precio ni la forma de pago."
+      migas={[
+        { titulo: 'Requerimientos', ruta: '/requerimientos' },
+        { titulo: 'Gasto por código', ruta: '/requerimientos/gasto-por-codigo' },
+        { titulo: codigo },
+      ]}
+    />
+  )
+}
+
+/** «Gasto» y «Cotización», la misma fila de secciones que el código interno y la OT. */
+function SeccionesDelCodigo({ codigo, activa, className }: { codigo: string; activa: string; className?: string }) {
+  return (
+    <SeccionesDelDocumento
+      etiqueta={`Secciones del código ${codigo}`}
+      activa={activa}
+      pegada
+      className={className}
+      secciones={[
+        { clave: 'gasto', titulo: 'Gasto', href: enlaceGastoCodigo(codigo) },
+        { clave: 'cotizacion', titulo: 'Cotización aprobada', href: `${enlaceGastoCodigo(codigo)}&vista=cotizacion` },
+      ]}
+    />
   )
 }
 

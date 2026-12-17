@@ -149,7 +149,7 @@ export async function GET(request: NextRequest) {
         o.avance_porcentaje === null ? null : Number(o.avance_porcentaje),
         (o.dias_atraso ?? 0) > 0 ? o.dias_atraso : null,
         ...(comercial
-          ? [o.venta?.numero ?? null, o.venta && o.venta.monto !== null ? o.venta.moneda : null, o.venta?.monto ?? null, o.venta ? o.venta.unidades : null]
+          ? [o.venta?.numero ?? null, o.venta && o.venta.monto !== null ? o.venta.moneda : null, o.venta?.monto ?? null, o.venta && o.venta.monto !== null ? o.venta.unidades : null]
           : []),
         o.descripcion,
       ]),

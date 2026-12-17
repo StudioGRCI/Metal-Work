@@ -3312,6 +3312,8 @@ export type Database = {
           moneda: Database["public"]["Enums"]["moneda"] | null
           incluye_igv: boolean | null
           forma_pago: string | null
+          tipo_carroceria_id: string | null
+          cantidad_unidades: number | null
         }
         Insert: {
           id?: string
@@ -3332,6 +3334,8 @@ export type Database = {
           moneda?: Database["public"]["Enums"]["moneda"] | null
           incluye_igv?: boolean | null
           forma_pago?: string | null
+          tipo_carroceria_id?: string | null
+          cantidad_unidades?: number | null
         }
         Update: {
           id?: string
@@ -3352,6 +3356,8 @@ export type Database = {
           moneda?: Database["public"]["Enums"]["moneda"] | null
           incluye_igv?: boolean | null
           forma_pago?: string | null
+          tipo_carroceria_id?: string | null
+          cantidad_unidades?: number | null
         }
         Relationships: [
           {
@@ -3366,6 +3372,13 @@ export type Database = {
             columns: ["rechazado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cotizaciones_pdf_versiones_tipo_carroceria_id_fkey"
+            columns: ["tipo_carroceria_id"]
+            isOneToOne: false
+            referencedRelation: "tipos_carroceria"
             referencedColumns: ["id"]
           }
         ]
@@ -20002,6 +20015,25 @@ export type Database = {
           moneda: string | null
           incluye_igv: boolean | null
           forma_pago: string | null
+        }[]
+      }
+      cotizacion_aprobada_del_codigo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          orden_numero: string | null
+          cotizacion_numero: string | null
+          version: number | null
+          aprobada_en: string | null
+          aprobada_por: string | null
+          estado_de_la_correccion: string | null
+          cantidad_unidades: number | null
+          numero_de_unidad: number | null
+          carroceria: string | null
+          fecha_entrega: string | null
+          ficha: Json | null
+          accesorios: Json | null
         }[]
       }
       cotizacion_fue_aprobada: {

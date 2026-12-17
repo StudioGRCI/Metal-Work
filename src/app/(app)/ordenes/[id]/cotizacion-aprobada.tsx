@@ -4,10 +4,12 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { SinDatos } from '@/components/ui/tabla'
 import { ConRotulo } from '@/components/ui/con-rotulo'
-import { cantidad as formatearCantidad, fecha, moneda } from '@/lib/format'
+import { fecha, moneda } from '@/lib/format'
 import type { CotizacionAprobadaDeLaOt } from '@/lib/datos/cotizaciones-pdf'
 import type { AccesorioOT } from '@/lib/datos/ficha-ot'
-import { FichaPorSecciones } from './ficha-por-secciones'
+import { FichaPorSecciones } from '@/components/documentos/ficha-por-secciones'
+import { ListaDeAccesorios } from '@/components/documentos/lista-de-accesorios'
+import { unidadDeLaCotizacion } from '@/lib/dominio/unidad-de-la-cotizacion'
 
 type Linea = { seccion: string; etiqueta: string | null; detalle: string }
 
@@ -64,8 +66,7 @@ export function CotizacionAprobada({
   }
 
   const c = cotizacion
-  const unidad =
-    c.unidades > 1 ? `Unidad ${c.unidad ?? '—'} de ${c.unidades}` : '1 unidad'
+  const unidad = unidadDeLaCotizacion(c.unidades, c.unidad)
   const comercial = c.comercial
   // Con una corrección, lo comercial que llega es el de la versión aprobada,
   // archivado al corregir; si se archivó antes de guardarse, está en su PDF.
@@ -80,8 +81,8 @@ export function CotizacionAprobada({
           descripcion={`Versión ${c.version}, la aprobada`}
           ayuda={
             comercial
-              ? 'La cotización que Gerencia aprobó y de la que salió esta OT. Lo comercial (precio, forma de pago, el PDF y la OC del cliente) lo ven solo Gerencia, Administración, Contabilidad y Tesorería; la planta ve esta misma pestaña sin eso.'
-              : 'La cotización que Gerencia aprobó y de la que salió esta OT: qué se vendió, cuándo se aprobó y para cuándo se entrega. El precio, la forma de pago y la OC del cliente los ven solo Gerencia, Administración, Contabilidad y Tesorería.'
+              ? 'La cotización que Gerencia aprobó y de la que salió esta OT. Lo comercial (precio, forma de pago, el PDF y la OC del cliente) lo ve solo la oficina que vende y cobra: Gerencia, Gerencia Comercial, Ventas, Administración, Contabilidad y Tesorería; la planta ve esta misma pestaña sin eso.'
+              : 'La cotización que Gerencia aprobó y de la que salió esta OT: qué se vendió, cuándo se aprobó y para cuándo se entrega. El precio, la forma de pago y la OC del cliente los ve solo la oficina que vende y cobra: Gerencia, Gerencia Comercial, Ventas, Administración, Contabilidad y Tesorería.'
           }
         />
         <TarjetaCuerpo className="space-y-4">
@@ -136,7 +137,7 @@ export function CotizacionAprobada({
                     <span className="font-normal text-texto-suave">
                       {' · '}
                       {comercial.incluyeIgv === null ? 'falta confirmar el IGV' : comercial.incluyeIgv ? 'con IGV' : 'sin IGV'}
-                      {c.unidades > 1 && ` · por ${c.unidades} unidades`}
+                      {c.unidades !== null && c.unidades > 1 && ` · por ${c.unidades} unidades`}
                     </span>
                   </span>
                 )}
@@ -195,26 +196,7 @@ export function CotizacionAprobada({
               }
             />
           )}
-          {accesorios.length > 0 && (
-            <section className="space-y-1" data-accesorios-de-lo-vendido>
-              <h3 className="text-xs font-semibold tracking-wide text-texto uppercase">Accesorios</h3>
-              <ul className="divide-y divide-borde">
-                {accesorios.map((a) => (
-                  <li key={a.id} className="flex items-start gap-3 py-1.5">
-                    <span className="tabular w-16 shrink-0 text-right text-sm text-texto-suave">
-                      {formatearCantidad(a.cantidad)} {a.unidad}
-                    </span>
-                    <span className="min-w-0 flex-1 text-sm text-texto text-pretty">
-                      {a.descripcion}
-                      {!a.incluye_el_accesorio && (
-                        <span className="ml-2 text-xs text-aviso" data-no-incluye>(no incluye el accesorio)</span>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <ListaDeAccesorios accesorios={accesorios} />
         </TarjetaCuerpo>
       </Tarjeta>
     </div>

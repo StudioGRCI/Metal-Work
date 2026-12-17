@@ -148,7 +148,7 @@ export async function documentoDeLaOt(ordenId: string, perfil: PerfilSesion): Pr
               [
                 'Monto de la venta',
                 cotizacion?.venta
-                  ? `${moneda(cotizacion.venta.monto, cotizacion.venta.moneda)}${cotizacion.venta.unidades > 1 ? ` por ${cotizacion.venta.unidades} unidades` : ''}`
+                  ? `${moneda(cotizacion.venta.monto, cotizacion.venta.moneda)}${(cotizacion.venta.unidades ?? 1) > 1 ? ` por ${cotizacion.venta.unidades} unidades` : ''}`
                   : '—',
               ],
               ['OC del cliente', ocs && ocs.length > 0 ? ocs.map((a) => a.nombre_archivo).join(', ') : 'Todavía no se subió'],
