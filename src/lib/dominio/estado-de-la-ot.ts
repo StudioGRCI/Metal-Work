@@ -132,7 +132,7 @@ export function comoVaElEstado(ot: OtParaSuEstado, reglas: ReglasDeLaOt | null):
   } else if (ot.estado === 'TERMINADA') {
     if (sola && soloCambiaDeEstado(ot.tipo_trabajo)) {
       // La garantía y el mantenimiento solo cambian de estado: no se les pide el acta.
-      sigue = 'Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad.'
+      sigue = 'Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad, salvo que el cliente la pida.'
     } else {
       // Sin la liberación de Tesorería la base no acepta el acta: se dice aquí,
       // porque «Registrar entrega» no se ofrece hasta que esté.

@@ -15,6 +15,8 @@ type OrdenDeGarantia = {
   numero: string
   estado: string
   tipo_trabajo: string
+  /** De qué registro sale su estado: `SALIDA_DEL_VEHICULO` dice que su vehículo ya salió. */
+  estado_segun?: string | null
   /** La OT lleva su plan de etapas: con la regla de las etapas y fechas puesta, sin fechas no pasa a «Terminada». */
   plan_etapas_manual?: boolean | null
 }
@@ -78,8 +80,9 @@ export async function GarantiaDeOrden({ orden, perfil }: { orden: OrdenDeGaranti
         <strong>{textos.terminada}</strong> el {fechaHora(marca.terminada_en)}
         {marca.quien ? ` por ${puesto(marca.quien)}` : ''}
         {marca.nota ? `: ${marca.nota.replace(/[\s.]+$/, '')}.` : '.'}
-        {/* Entregada, su vehículo ya salió: no se dice cómo sale. */}
-        {orden.estado === 'ENTREGADA' || orden.estado === 'FACTURADA'
+        {/* Su vehículo ya salió (o ya se facturó): no se dice cómo sale. La
+            entregada por el acta opcional puede seguir en la planta, y ahí sí. */}
+        {orden.estado === 'FACTURADA' || (orden.estado === 'ENTREGADA' && orden.estado_segun === 'SALIDA_DEL_VEHICULO')
           ? null
           : ' Si su vehículo está en la planta, sale con el visto de Tesorería en el registro de vehículos.'}
       </p>

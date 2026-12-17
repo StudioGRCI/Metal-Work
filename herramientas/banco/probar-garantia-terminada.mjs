@@ -262,7 +262,7 @@ let registroId = null
     // La garantía solo cambia de estado: la entrega la salida de su vehículo y
     // no se le pide el acta, así que tampoco se ofrece registrarla.
     comprobar(
-      linea.includes('Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad.') &&
+      linea.includes('Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad, salvo que el cliente la pida.') &&
         (await pagina.getByRole('button', { name: 'Registrar entrega', exact: true }).count()) === 0,
       'la cabecera dice que la entrega la salida de su vehículo, sin acta, y no ofrece «Registrar entrega»',
     )

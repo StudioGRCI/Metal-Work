@@ -151,12 +151,12 @@ test('la garantía y el mantenimiento solo cambian de estado: terminados, los en
   })
   assert.deepEqual(comoVaElEstado(terminado, QUITADAS), {
     motivo: 'Administración dio por terminado el mantenimiento el 16/12/2026.',
-    sigue: 'Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad.',
+    sigue: 'Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad, salvo que el cliente la pida.',
   })
   // No se le pide la liberación: que falte no cambia lo que se dice.
   assert.equal(
     comoVaElEstado({ ...terminado, tipo_trabajo: 'GARANTIA', liberada: false }, QUITADAS).sigue,
-    'Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad.',
+    'Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad, salvo que el cliente la pida.',
   )
   // Con el candado del estado puesto no pasa sola: la entrega el acta, como a todas.
   assert.equal(comoVaElEstado(terminado, FRENAN).sigue, 'Se entrega con el acta de conformidad.')

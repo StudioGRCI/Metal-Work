@@ -351,7 +351,7 @@ let registroId = null
     // vehículo y no se le pide el acta, así que tampoco se ofrece registrarla.
     const linea = limpio(await pagina.locator('[data-estado-de-la-ot="TERMINADA"]').first().innerText().catch(() => ''))
     comprobar(
-      linea.includes('Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad.'),
+      linea.includes('Pasa a «Entregada» sola cuando se registra la salida de su vehículo; no necesita acta de conformidad, salvo que el cliente la pida.'),
       `la cabecera dice qué la entrega, sin pedir acta: «${linea}»`,
     )
     comprobar((await pagina.getByRole('button', { name: 'Registrar entrega', exact: true }).count()) === 0, 'y no ofrece «Registrar entrega»')

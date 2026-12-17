@@ -239,6 +239,7 @@ export function AccionesEstado({
         alCerrar={() => setEntregando(false)}
         yaSalio={sinActa ? { salida: orden.salidaDelVehiculo ?? null, liberada: orden.yaLiberada === true } : null}
         tipoTrabajo={orden.tipoTrabajo ?? null}
+        opcional={actaOpcional}
       />
 
       <VentanaCambio
@@ -349,6 +350,7 @@ function VentanaEntrega({
   alCerrar,
   yaSalio,
   tipoTrabajo,
+  opcional,
 }: {
   ordenId: string
   abierta: boolean
@@ -364,6 +366,11 @@ function VentanaEntrega({
    * pedir; mientras no se sepa, lo recuerda, porque sin eso la base no la acepta.
    */
   yaSalio: { salida: string | null; liberada: boolean } | null
+  /**
+   * Garantía o mantenimiento con la regla 7 quitada: no necesitan acta, y la
+   * ventana no la presenta como el paso que falta para entregar.
+   */
+  opcional: boolean
 }) {
   const { alEnviar, enviando, error } = useEnvio(registrarEntrega, alCerrar)
 
@@ -377,7 +384,9 @@ function VentanaEntrega({
           ? yaSalio.salida
             ? `${yaSalio.salida} El acta lleva la fecha de esa salida y la garantía corre desde ese día.${yaSalio.liberada ? '' : ' La orden debe estar liberada por Tesorería.'}`
             : `La orden ya figura entregada y le falta su acta de conformidad.${yaSalio.liberada ? '' : ' Debe estar liberada por Tesorería.'}`
-          : 'La orden debe estar terminada y liberada por Tesorería. Al guardar el acta queda entregada; después falta avisar a portería desde la pestaña «Entrega».'
+          : opcional
+            ? 'Es opcional, para cuando el cliente la pide. Al guardarla la OT queda entregada; después se avisa a portería desde la pestaña «Entrega».'
+            : 'La orden debe estar terminada y liberada por Tesorería. Al guardar el acta queda entregada; después falta avisar a portería desde la pestaña «Entrega».'
       }
       ancho="sm"
     >
@@ -438,7 +447,7 @@ function VentanaEntrega({
             Cancelar
           </Boton>
           <Boton type="submit" tamano="sm" variante="primario" cargando={enviando}>
-            {yaSalio ? 'Registrar acta' : 'Registrar entrega'}
+            {yaSalio || opcional ? 'Registrar acta' : 'Registrar entrega'}
           </Boton>
         </div>
       </form>
