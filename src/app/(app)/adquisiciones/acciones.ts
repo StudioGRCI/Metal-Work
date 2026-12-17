@@ -236,6 +236,23 @@ export async function registrarAdquisicion(_previo: unknown, formulario: FormDat
   }
   principal ??= ordenes[0] ?? null
 
+  // Lo que Tesorería pagó a cuenta de sus OC (regla 24): si esta factura no lo
+  // puede tomar, se dice antes de crear nada. Después quedaba en un borrador que
+  // no se podía completar ni marcar como parcial.
+  if (ordenes.length > 0) {
+    const { data: noToma, error: errorACuenta } = await supabase.rpc('factura_que_no_toma_lo_pagado_a_cuenta', {
+      p_ordenes: ordenes,
+      p_parciales: enParte.data,
+      p_moneda: v.moneda,
+      p_total: v.total,
+    })
+    // Sin la función todavía en la base, lo ataja igual la base al registrarla.
+    if (errorACuenta && errorACuenta.code !== 'PGRST202' && errorACuenta.code !== '42883') {
+      return { ok: false, error: mensajeDeError(errorACuenta) }
+    }
+    if (noToma) return { ok: false, error: noToma }
+  }
+
   const { data: borrador, error: errorAlta } = await supabase.from('adquisiciones').insert({
     id, tipo: v.tipo, proveedor: v.proveedor, ruc_proveedor: v.ruc_proveedor || null, numero_documento: v.numero_documento,
     fecha_emision: v.fecha_emision, fecha_vencimiento: v.fecha_vencimiento,

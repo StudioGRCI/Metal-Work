@@ -35,7 +35,7 @@ import { esAprobadorDeCompras } from '@/lib/datos/aprobacion-compras'
 import { esperaDeGerencia, ocsQueTrabanLasFacturas, reglaDeAprobacion } from '@/lib/datos/lo-que-falta'
 import { CONTROL_FACTURA_COMPRA, detalleDelControl, resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { devueltaEntera, queQuedaSinElPago, queQuedaTrasLaDevolucion, topeDeLaDevolucion, type BoletaParaDevolver } from '@/lib/dominio/pago-de-boleta'
-import { fecha, hoyLima, moneda, parteDe, periodo, porcentaje, type CodigoMoneda } from '@/lib/format'
+import { fecha, hoyLima, moneda, parteDe, periodo, porcentaje, sumarDias, type CodigoMoneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { dejaSeguir, reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
@@ -195,6 +195,12 @@ export default async function PaginaPorPagar() {
   const comprasACuentaEnOrden = [...comprasACuenta].sort((a, b) =>
     (creditoDe.get(a.id ?? '')?.fecha_vencimiento ?? '9999-12-31').localeCompare(creditoDe.get(b.id ?? '')?.fecha_vencimiento ?? '9999-12-31'),
   )
+  // Plegada, una OC a crédito vencida o por vencer en la semana no se veía: con una así, sale abierta.
+  const enUnaSemana = sumarDias(hoy, 7)
+  const aCuentaPorVencer = comprasACuenta.some((c) => {
+    const vence = c.id ? creditoDe.get(c.id)?.fecha_vencimiento : null
+    return Boolean(vence && vence <= enUnaSemana && !c.cancelada && Number(c.total ?? 0) - Number(c.pagado ?? 0) > 0.005)
+  })
   const planillasPorOt = planillas.data ?? []
   // La que espera no le pide nada a Tesorería: va en el tono de aviso y lleva a la primera.
   const primeraEnEspera = porPagar.find((c) => c.enEspera)
@@ -393,7 +399,7 @@ export default async function PaginaPorPagar() {
         <SeccionDesplegable
           id="compras-a-cuenta"
           titulo={`OC con factura que Contabilidad no registra (${comprasACuenta.length})`}
-          abierta={conPagoACuenta.length > 0}
+          abierta={conPagoACuenta.length > 0 || aCuentaPorVencer}
           className="mt-5 scroll-mt-20"
           descripcion={
             pagaACuenta
@@ -416,8 +422,10 @@ export default async function PaginaPorPagar() {
                   cuentasCaja={cuentasCaja}
                   cajas={cajasACuenta}
                   vence={credito?.fecha_vencimiento ?? null}
+                  // Lo que falta, solo si alguien siguió sin esperar o espera algo: «Falta registrar la factura»
+                  // ya lo dice el título de la sección, y repetido en cada fila deja de avisar.
                   loQueFalta={
-                    credito ? (
+                    credito && c.id && esperas.get(c.id) ? (
                       <LoQueFaltaDeLaFila
                         className="mt-1"
                         mias={mias}
@@ -1467,18 +1475,20 @@ function Factura({
                     </a>
                   )}
                   {!p.archivo_ruta && !deLaBoleta && !p.anulado_en && <span>sin voucher (anotado antes)</span>}
-                  {/* Lo anota el sistema o Tesorería desde la OC: el pago es de la boleta, y ahí se ve. */}
-                  {/* El pago a cuenta de una OC con factura (regla 24) no tiene fila de boleta adonde ir. */}
-                  {deLaBoleta && !p.anulado_en && p.referencia?.startsWith('Pago a cuenta de la ') && (
-                    <span>Pagado a cuenta antes de registrar la factura</span>
-                  )}
-                  {/* Mal registrado o devuelto por el proveedor: se anula aquí, y la factura vuelve a deberlo. */}
+                  {/* Mal registrado o devuelto por el proveedor: se anula aquí, y la factura vuelve a deberlo.
+                      El pago a cuenta de una OC con factura (regla 24) no tiene fila de boleta adonde ir. */}
                   {paga && deLaBoleta && !p.anulado_en && p.referencia?.startsWith('Pago a cuenta de la ') && p.pago_orden_compra_id && p.ordenCompraDeLaBoleta && (
                     <AnularPagoCompra
                       pagoId={p.pago_orden_compra_id}
                       compraId={p.ordenCompraDeLaBoleta}
-                      etiqueta={`el pago a cuenta del ${fecha(p.fecha)} por ${moneda(p.monto, m)}`}
-                      queQueda="La factura vuelve a deber lo que tomaba de ese pago; su egreso de la caja también se anula."
+                      // Se anula el pago entero, no solo lo que tomó esta factura: el rótulo dice cuánto.
+                      etiqueta={`el pago a cuenta del ${fecha(p.fecha)} por ${moneda(p.montoDeLaBoletaEntero ?? p.monto, codigoMoneda(p.monedaDeLaBoleta ?? m))}`}
+                      queQueda={
+                        p.montoDeLaBoletaEntero !== null && Math.abs(p.montoDeLaBoletaEntero - Number(p.monto)) > 0.005
+                          ? `Se anula el pago entero, no solo lo que tomaba esta factura (${moneda(p.monto, m)}): cada factura de la OC vuelve a deber lo que tomaba de él, y su egreso de la caja también se anula.`
+                          : 'La factura vuelve a deber lo que tomaba de ese pago; su egreso de la caja también se anula.'
+                      }
+                      aCuenta
                       puedeDevolver={false}
                       alCambio={null}
                       tomadoAMano={null}
@@ -2065,6 +2075,17 @@ function CompraACuentaFila({
               Logística anexó la factura {c.factura_anexada}: cuando Contabilidad la registre, toma lo pagado a cuenta, y lo que falte se paga por ella en «Facturas por pagar».
             </p>
           )}
+          {c.facturas_parciales && (
+            <p className="text-xs text-texto-suave" data-factura-parcial>
+              Contabilidad registró la factura parcial {c.facturas_parciales}
+              {Number(c.tomado ?? 0) > 0 && (
+                <>
+                  : tomó <span className="tabular whitespace-nowrap">{moneda(Number(c.tomado), m)}</span> de lo pagado a cuenta
+                </>
+              )}
+              . Lo demás espera la factura del resto.
+            </p>
+          )}
           {c.sin_precio && <p className="text-xs text-aviso">Logística tiene que completar los precios antes del pago.</p>}
           {c.siguio_motivo && (
             <p className="text-xs text-texto-suave" data-siguio>
@@ -2131,7 +2152,8 @@ function CompraACuentaFila({
                     pagoId={p.id}
                     compraId={c.id!}
                     etiqueta={`el pago a cuenta del ${fecha(p.fecha_pago)} por ${moneda(p.monto, m)}`}
-                    queQueda="La OC queda sin ese pago a cuenta; su egreso de la caja también se anula."
+                    queQueda="La OC queda sin ese pago a cuenta, y la factura parcial que tomaba de él vuelve a deberlo; su egreso de la caja también se anula."
+                    aCuenta
                     puedeDevolver={false}
                     alCambio={null}
                     tomadoAMano={null}

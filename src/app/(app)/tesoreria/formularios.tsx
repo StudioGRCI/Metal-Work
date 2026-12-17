@@ -718,7 +718,6 @@ export function PagarCompra({
               etiqueta={`Importe pagado (${codigoMoneda === 'USD' ? 'dólares' : 'soles'})`}
               htmlFor={campo('monto')}
               requerido
-              ayuda={aCuenta && saldo > 0 ? `Lo que se le paga ahora, hasta ${moneda(saldo, codigoMoneda)}.` : undefined}
             >
               {/* A cuenta no se propone el total: suele ser un adelanto, y el total propuesto se pagaba entero sin querer. */}
               <ImportePropuesto
@@ -798,11 +797,17 @@ export function AnularPagoCompra({
   puedeDevolver,
   alCambio,
   tomadoAMano,
+  aCuenta = false,
 }: {
   pagoId: string
   compraId: string
   etiqueta: string
   queQueda: string
+  /**
+   * El pago a cuenta de una OC con factura (regla 24): no lleva devoluciones,
+   * así que lo devuelto por el proveedor también se anula, con su motivo.
+   */
+  aCuenta?: boolean
   /** Quien mira lleva la caja y a la OC le queda algo que el proveedor pueda devolver. */
   puedeDevolver: boolean
   /** Lo pagado por la boleta espera a su factura en otra moneda. */
@@ -817,11 +822,18 @@ export function AnularPagoCompra({
     setAbierta(false)
     avisar(r.mensaje ?? null)
   })
-  const opciones = [
-    { valor: 'no_salio' as const, texto: 'No salió, o salió de otra cuenta o por otro monto: lo anulo y, si hace falta, lo registro bien.' },
-    { valor: 'devolvio' as const, texto: 'El proveedor me lo devolvió, todo o en parte.' },
-    ...(alCambio ? [{ valor: 'al_cambio' as const, texto: `El proveedor lo tomó a cuenta de su factura en ${alCambio.moneda}.` }] : []),
-  ]
+  const opciones = aCuenta
+    ? [
+        {
+          valor: 'no_salio' as const,
+          texto: 'No salió, salió de otra cuenta o por otro monto, o el proveedor lo devolvió: lo anulo con su motivo y, si hace falta, lo registro bien.',
+        },
+      ]
+    : [
+        { valor: 'no_salio' as const, texto: 'No salió, o salió de otra cuenta o por otro monto: lo anulo y, si hace falta, lo registro bien.' },
+        { valor: 'devolvio' as const, texto: 'El proveedor me lo devolvió, todo o en parte.' },
+        ...(alCambio ? [{ valor: 'al_cambio' as const, texto: `El proveedor lo tomó a cuenta de su factura en ${alCambio.moneda}.` }] : []),
+      ]
   // Cierra esta y abre la ventana de la OC que corresponde: la devolución o el cambio no se anotan anulando.
   const irA = (ventana: 'devolucion' | 'al-cambio') => {
     setAbierta(false)

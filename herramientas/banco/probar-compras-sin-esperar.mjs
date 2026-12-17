@@ -349,6 +349,59 @@ async function pagarACuenta(ancho, oc) {
   const dice = (await despues.count()) ? limpio(await despues.innerText()) : ''
   comprobar(/pagado a cuenta/.test(dice) && /sin esperar a Contabilidad/.test(dice), `la fila dice lo pagado a cuenta y quién siguió sin esperar: «${dice.slice(0, 200)}»`)
   if (await despues.count()) await capturar(tes, `compras-sin-esperar-${ancho}-06-tesoreria-pagada.png`, despues)
+
+  // Contabilidad registra una factura parcial por menos de lo pagado: la toma, la OC sigue
+  // en la lista con el resto por facturar, y la fila lo dice.
+  const parcial = await registrarFacturaParcial(oc, ancho, 40)
+  await ir(tes, '/tesoreria/por-pagar')
+  const conParcial = tes.locator(`#compras-a-cuenta [data-compra-a-cuenta="${oc.numero}"]`)
+  const linea = (await conParcial.locator('[data-factura-parcial]').count()) ? limpio(await conParcial.locator('[data-factura-parcial]').innerText()) : ''
+  comprobar(
+    linea.includes(parcial) && /tomó S\/ 40\.00 de lo pagado a cuenta/.test(linea) && /espera la factura del resto/.test(linea),
+    `tras la factura parcial, la OC sigue con lo que tomó y lo que falta: «${linea}»`,
+  )
+  const sigue = await pendiente('FACTURA_REGISTRADA_PARA_PAGAR', oc.id)
+  comprobar(sigue?.estado === 'ABIERTO', `el pendiente sigue abierto hasta la factura del resto (${sigue?.estado})`)
+  if (await conParcial.count()) await capturar(tes, `compras-sin-esperar-${ancho}-06b-tesoreria-factura-parcial.png`, conParcial)
+}
+
+/** La factura parcial que registra Contabilidad, con su sesión y su PDF en Storage. */
+async function registrarFacturaParcial(oc, ancho, total) {
+  const id = await usuario('contabilidad')
+  const numero = `F001-${ancho === 390 ? '7390' : '7440'}`
+  const [fila] = await consulta(
+    `select p.razon_social, p.numero_documento, o.moneda, o.condicion_pago, coalesce(o.dias_credito, 0) as dias from public.ordenes_compra_materiales o
+       join public.proveedores p on p.id = o.proveedor_id where o.id = $1`,
+    [oc.id],
+  )
+  const factura = (await consulta('select gen_random_uuid()::text as id'))[0].id
+  const ruta = `adquisiciones/${factura}/comprobante.pdf`
+  await consulta(
+    `insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+     values ('comprobantes-financieros', $1, $2::uuid, $2, '{"mimetype": "application/pdf", "size": 2048}')`,
+    [ruta, id],
+  )
+  await base.query('begin')
+  try {
+    await base.query(`select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true)`, [
+      JSON.stringify({ sub: id, role: 'authenticated' }),
+      id,
+    ])
+    await base.query('set local role authenticated')
+    await base.query(
+      `insert into public.adquisiciones (id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago)
+       values ($1, 'FACTURA_COMPRA', $2, $3, $4, current_date, current_date + $7::int, $5, $6, $8)`,
+      // La factura va en la condición de la OC: al crédito, con su vencimiento.
+      [factura, fila.razon_social, fila.numero_documento, numero, fila.moneda, total, fila.condicion_pago === 'CREDITO' ? fila.dias : 0, fila.condicion_pago],
+    )
+    await base.query(`insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id, parcial) values ($1, $2, true)`, [factura, oc.id])
+    await base.query(`update public.adquisiciones set estado = 'REGISTRADA', ruta_storage = $2 where id = $1`, [factura, ruta])
+    await base.query('commit')
+  } catch (e) {
+    await base.query('rollback')
+    throw e
+  }
+  return numero
 }
 
 // ------------------------------------------------------------ 4. Gerencia aprueba la OS sin cuenta

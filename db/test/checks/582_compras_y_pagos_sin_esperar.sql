@@ -48,7 +48,7 @@ begin
   returning id::text into v;
   perform set_config('prueba.prov_os', v, true);
   foreach v in array array['rq', 'oc18', 'oc18b', 'oc18c', 'oc18d', 'i4', 'oc24', 'oc24b', 'os28', 'os28b',
-                           'i1', 'i1b', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'p5', 'f24', 'f24x', 'f24y', 'f24p', 'c24a', 'c24b', 'ps1', 'ps2'] loop
+                           'i1', 'i1b', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'f24', 'f24x', 'f24y', 'f24p', 'c24a', 'c24b', 'ps1', 'ps2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
@@ -374,6 +374,20 @@ select test.afirmar(
 -- La que no puede tomar lo pagado a cuenta no se registra: con ella, la OC se
 -- pagaría dos veces.
 select pg_temp.como('contabilidad');
+set local role authenticated;
+select test.afirmar(
+  public.factura_que_no_toma_lo_pagado_a_cuenta(array[pg_temp.id('oc24')], null, 'PEN', 100) like '%márcala como parcial%'
+  and public.factura_que_no_toma_lo_pagado_a_cuenta(array[pg_temp.id('oc24')], null, 'USD', 1000) like '%moneda de la OC%'
+  and public.factura_que_no_toma_lo_pagado_a_cuenta(array[pg_temp.id('oc24')], array[pg_temp.id('oc24')], 'PEN', 100) is null
+  and public.factura_que_no_toma_lo_pagado_a_cuenta(array[pg_temp.id('oc24')], null, 'PEN', 150) is null,
+  'antes de crear la factura, Contabilidad sabe si podrá tomar lo pagado a cuenta: sin borrador trabado');
+reset role;
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.debe_fallar($$ select public.factura_que_no_toma_lo_pagado_a_cuenta(array[pg_temp.id('oc24')], null, 'PEN', 100) $$,
+  'y es de Contabilidad', 'permiso');
+reset role;
+select pg_temp.como('contabilidad');
 select test.debe_fallar($$ select pg_temp.registrar_factura('f24x', 'oc24', 'F001-583', 'USD', 1000) $$,
   'la factura en otra moneda no toma el pago a cuenta: no se registra', 'F001-583 va en dólares');
 select test.debe_fallar($$ select pg_temp.registrar_factura('f24y', 'oc24', 'F001-584', 'PEN', 100) $$,
@@ -392,6 +406,23 @@ select test.afirmar(
   (select estado = 'ABIERTO' from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24'))
   and pg_temp.avisos('contabilidad', 'oc24') = 1,
   'y los S/ 50 que sobran siguen a cuenta: Contabilidad sigue debiendo la factura del resto');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(
+  (select facturas_parciales = 'F001-585' and tomado = 100 and pagado = 150
+     from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24')),
+  'Tesorería sigue viendo la OC, con su factura parcial y lo que tomó');
+select test.afirmar(pg_temp.pagar('p6', 'oc24', 20) = pg_temp.id('p6'),
+  'y puede seguir pagando a cuenta lo que espera la factura del resto');
+reset role;
+select test.afirmar(
+  (select sum(monto) = 100 from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24p') and anulado_en is null)
+  and (select estado = 'ABIERTO' from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24')),
+  'la factura parcial, ya tomada entera, no toma más; el pendiente sigue abierto');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select public.anular_pago_compra(pg_temp.id('p6'), 'Se registró para probar el pago del resto');
+reset role;
 select pg_temp.como('contabilidad');
 insert into public.adquisiciones (id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago)
 select pg_temp.id('f24'), 'FACTURA_COMPRA', p.razon_social, p.numero_documento, 'F001-582', current_setting('prueba.hoy')::date,

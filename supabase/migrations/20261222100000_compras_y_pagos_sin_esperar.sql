@@ -45,8 +45,9 @@
 -- usa, deja el pendiente abierto a nombre del área que debe y le avisa. El
 -- candado y cada camino que da el paso que se debe leen la fila del documento
 -- con `for update`, para que ningún pendiente quede abierto sin que lo cierre
--- nadie. Idempotente. No borra datos: solo suelta, para volver a crearla, la
--- función `lineas_por_recibir_sin_entrega`, que nace en esta misma migración.
+-- nadie. Idempotente. No borra datos: solo suelta, para volver a crearlas, las
+-- funciones `lineas_por_recibir_sin_entrega` y `compras_con_factura_sin_registrar`,
+-- que nacen en esta misma migración.
 -- =============================================================================
 
 -- 0. La guarda: las funciones que se redefinen son las que el repositorio conoce -------------------
@@ -57,7 +58,7 @@ do $$
 declare
   conocidas constant jsonb := '{
     "fn_recepcion_compra_entregada()": ["fe74c29bac40f0a61e33b8078f55e5f6", "2160445c9a62fc8b31be7130fded664e"],
-    "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "3d45ae08ae86ef702cbc8ee7f28ab2ba"],
+    "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "680930081d6a4d1fc5700d891ececc7b"],
     "compras_del_cierre(uuid[])": ["49719c6a665b653d2c1e0d3177e2f921", "6c6a870bef87bf6574502bebe9319fce"],
     "conciliar_pago_directo(uuid[])": ["e472b8b5566e66f003e6edcd0025bc28", "effa3347b01dcf35b18b15548f5c96ee"],
     "fn_os_aprobada_con_cuenta()": ["dfd840ccff49beba07fc2395505a7ee4", "4b2f49314d8a0efe8202dde211fc7e89"],
@@ -384,6 +385,25 @@ grant execute on function public.lineas_por_recibir_sin_entrega() to authenticat
 
 
 -- 3. Regla 24: Tesorería paga a cuenta la OC con factura que Contabilidad todavía no registra ------
+-- 3.0 Cuándo la OC ya tiene su factura entera: una factura la cubre entera (no
+-- `parcial`), o lo facturado entre sus facturas parciales llega a su total.
+-- Hasta entonces Contabilidad sigue debiendo la factura del resto, y Tesorería
+-- puede seguir pagando a cuenta.
+create or replace function public.compra_facturada_entera(p_compra uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select exists (select 1 from public.facturas_de_la_compra(p_compra) f where not f.parcial)
+      or coalesce((select f.facturado >= f.total - 0.005 from public.compras_facturadas(array[p_compra], null) f
+                    where f.orden_compra_id = p_compra), false);
+$$;
+comment on function public.compra_facturada_entera(uuid) is
+  'Regla 24: la OC con una factura que la cubre entera, o con lo facturado entre sus facturas parciales llegando a su total. Interna.';
+revoke all on function public.compra_facturada_entera(uuid) from public, anon, authenticated;
+
 -- 3.1 El pago. Es el mismo de la OC con boleta: su voucher, su caja, su tope
 -- (lo neto pagado no pasa del total) y sus guardas. Lo nuevo es que la OC con
 -- factura pasa si la regla deja seguir, y que lo dice su glosa en la caja.
@@ -437,10 +457,13 @@ begin
     raise exception 'La % tiene líneas sin precio: Logística tiene que completarlas antes del pago.', v_nombre using errcode = 'check_violation';
   end if;
   -- Si Contabilidad ya le registró su factura (ligada, o la del anexo que alcanza
-  -- para ella), se paga por ahí: dos caminos son dos pagos.
+  -- para ella), se paga por ahí: dos caminos son dos pagos. La OC con factura
+  -- que solo tiene facturas parciales sigue esperando la del resto: eso se
+  -- puede pagar a cuenta (regla 24).
   select a.numero_documento into v_fact
     from public.facturas_de_la_compra(p_orden_compra) f
     join public.adquisiciones a on a.id = f.adquisicion_id
+   where not v_oc.con_factura or public.compra_facturada_entera(p_orden_compra)
    order by a.fecha_emision, a.creado_en
    limit 1;
   if v_fact is not null then
@@ -520,6 +543,11 @@ begin
   values (p_id, p_orden_compra, p_fecha_pago, v_oc.moneda, p_monto, v_cancela,
           coalesce(p_cancela, false) and v_pagado + p_monto < v_total,
           v_op, v_comp, p_ruta, v_obj.metadata->>'mimetype', (v_obj.metadata->>'size')::integer, v_yo);
+
+  -- Con una factura parcial ya registrada, el pago nuevo lo toma lo que le quede libre.
+  if v_oc.con_factura and exists (select 1 from public.facturas_de_la_compra(p_orden_compra)) then
+    perform public.conciliar_pago_directo(array[p_orden_compra]);
+  end if;
 
   perform public.caja_mover_por_pago('PAGO_ORDEN_COMPRA', p_id, 'EGRESO', p_caja, p_fecha_pago, p_monto, v_oc.moneda, p_monto_cuenta,
     case when v_oc.con_factura then 'Pago a cuenta de la ' else 'Pago de la ' end || v_nombre || ' · ' || v_oc.proveedor, v_oc.codigo_interno, v_op);
@@ -780,9 +808,7 @@ begin
     join public.pagos_orden_compra p on p.id = x.pago_orden_compra_id and p.anulado_en is null
     join public.adquisiciones a on a.id = x.adquisicion_id and a.estado = 'REGISTRADA'
    where p.orden_compra_id = p_compra and x.anulado_en is null;
-  v_entera := exists (select 1 from public.facturas_de_la_compra(p_compra) f where not f.parcial)
-              or coalesce((select f.facturado >= f.total - 0.005 from public.compras_facturadas(array[p_compra], null) f
-                            where f.orden_compra_id = p_compra), false);
+  v_entera := public.compra_facturada_entera(p_compra);
   if v_pagado > v_tomado + 0.005 then
     v_mon := case when v_c.moneda = 'USD' then 'US$ ' else 'S/ ' end;
     select a.numero_documento || ' va en ' || case when a.moneda = 'USD' then 'dólares' else 'soles' end into v_otra
@@ -1004,13 +1030,17 @@ revoke all on function public.motivo_para_no_anular_compra(uuid) from public, an
 -- que Contabilidad todavía no registra, con lo ya pagado a cuenta y, si la OC
 -- ya siguió sin esperar, quién siguió y por qué. Lo lee Tesorería (quien paga
 -- y quien consulta sus documentos): el pendiente lo ve aquí aunque lo haya
--- abierto otra cuenta de su puesto.
+-- abierto otra cuenta de su puesto. La OC con solo facturas parciales sigue
+-- aquí, con lo que esas facturas tomaron: el resto se sigue pagando a cuenta.
+-- La forma de la tabla cambió en esta misma entrega: se suelta antes de crearla.
+drop function if exists public.compras_con_factura_sin_registrar();
 create or replace function public.compras_con_factura_sin_registrar()
 returns table (
   id uuid, numero text, referencia text, proveedor_id uuid, proveedor text, proveedor_documento text,
   codigo_interno text, moneda text, total numeric, sin_precio boolean, condicion_pago text, dias_credito integer,
   creado_en timestamptz, aprobado_en timestamptz, pagado numeric, cancelada boolean, ultimo_pago date,
-  factura_anexada text, siguio_puesto text, siguio_motivo text, siguio_en timestamptz)
+  factura_anexada text, siguio_puesto text, siguio_motivo text, siguio_en timestamptz,
+  facturas_parciales text, tomado numeric)
 language plpgsql
 stable
 security definer
@@ -1032,7 +1062,12 @@ begin
          (select coalesce(d.numero_documento, d.nombre_archivo) from public.documentos_compra_material d
            where d.orden_compra_id = c.id and d.tipo = 'FACTURA' and d.anulado_en is null
            order by d.creado_en desc limit 1),
-         pe.avanzo_puesto, pe.motivo, pe.abierto_en
+         pe.avanzo_puesto, pe.motivo, pe.abierto_en,
+         (select string_agg(a.numero_documento, ', ' order by a.fecha_emision, a.creado_en)
+            from public.facturas_de_la_compra(c.id) f join public.adquisiciones a on a.id = f.adquisicion_id),
+         coalesce((select sum(x.monto) from public.pagos_adquisicion x
+                     join public.pagos_orden_compra pp on pp.id = x.pago_orden_compra_id and pp.anulado_en is null
+                    where pp.orden_compra_id = c.id and x.anulado_en is null), 0)::numeric(14, 2)
     from public.ordenes_compra_materiales c
     left join public.proveedores p on p.id = c.proveedor_id
     cross join lateral (select public.total_orden_compra(c.id) as total) t
@@ -1053,14 +1088,70 @@ begin
        limit 1
     ) pe on true
    where c.con_factura and c.aprobacion in ('APROBADA', 'NO_REQUERIDA')
-     and not exists (select 1 from public.facturas_de_la_compra(c.id))
+     and not public.compra_facturada_entera(c.id)
    order by coalesce(c.aprobado_en, c.creado_en), c.id;
 end;
 $$;
 comment on function public.compras_con_factura_sin_registrar() is
-  'Las OC con factura aprobadas que Contabilidad todavía no registra: lo que Tesorería puede pagar a cuenta mientras la regla 24 avisa, con lo ya pagado y, si siguió sin esperar, quién y por qué. Para Tesorería.';
+  'Las OC con factura aprobadas que Contabilidad todavía no registra entera: lo que Tesorería puede pagar a cuenta mientras la regla 24 avisa, con lo ya pagado, las facturas parciales y lo que tomaron y, si siguió sin esperar, quién y por qué. Para Tesorería.';
 revoke all on function public.compras_con_factura_sin_registrar() from public, anon;
 grant execute on function public.compras_con_factura_sin_registrar() to authenticated;
+
+-- 3.5 Antes de dar de alta la factura: si no puede tomar lo que Tesorería pagó
+-- a cuenta de sus OC, se dice antes de crear el borrador. Sin esto la factura
+-- quedaba en un borrador que no se podía completar ni marcar como parcial.
+-- Devuelve el porqué, o null si la factura lo puede tomar. La base lo vuelve a
+-- mirar al registrarla (`pago_a_cuenta_con_su_factura`).
+create or replace function public.factura_que_no_toma_lo_pagado_a_cuenta(p_ordenes uuid[], p_parciales uuid[], p_moneda text, p_total numeric)
+returns text
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+as $$
+declare
+  v       record;
+  v_resto numeric := 0;
+  v_nom   text[] := '{}';
+  v_mon   text;
+begin
+  perform public.exigir_permiso('adquisiciones.registrar');
+  for v in
+    select c.id, c.moneda, public.nombre_de_oc(c.numero, c.referencia) as nombre,
+           c.id = any(coalesce(p_parciales, '{}')) as parcial,
+           coalesce((select sum(p.monto) from public.pagos_orden_compra p where p.orden_compra_id = c.id and p.anulado_en is null), 0)
+           - coalesce((select sum(x.monto) from public.pagos_adquisicion x
+                         join public.pagos_orden_compra p on p.id = x.pago_orden_compra_id and p.anulado_en is null
+                         join public.adquisiciones a on a.id = x.adquisicion_id and a.estado = 'REGISTRADA'
+                        where p.orden_compra_id = c.id and x.anulado_en is null), 0) as libre
+      from public.ordenes_compra_materiales c
+     where c.id = any(coalesce(p_ordenes, '{}')) and c.con_factura
+     order by c.id
+  loop
+    continue when v.libre <= 0.005;
+    v_mon := case when v.moneda = 'USD' then 'US$ ' else 'S/ ' end;
+    if v.moneda is distinct from p_moneda then
+      return format('Tesorería pagó a cuenta %s de la %s: la factura va en la moneda de la OC para tomarlo. Revisa la moneda.',
+                    v_mon || to_char(v.libre, 'FM999G999G990D00'), v.nombre);
+    end if;
+    if not v.parcial then
+      v_resto := v_resto + v.libre;
+      v_nom := v_nom || v.nombre;
+    end if;
+  end loop;
+  if p_total is not null and p_total + 0.005 < v_resto then
+    v_mon := case when p_moneda = 'USD' then 'US$ ' else 'S/ ' end;
+    return format('Tesorería pagó a cuenta %s de la %s, y la factura es por %s: si cubre solo una parte de la OC, márcala como parcial; si no, revisa el total.',
+                  v_mon || to_char(v_resto, 'FM999G999G990D00'), array_to_string(v_nom, ' y la '),
+                  v_mon || to_char(p_total, 'FM999G999G990D00'));
+  end if;
+  return null;
+end;
+$$;
+comment on function public.factura_que_no_toma_lo_pagado_a_cuenta(uuid[], uuid[], text, numeric) is
+  'Regla 24: antes de crear la factura, por qué no podría tomar lo que Tesorería pagó a cuenta de sus OC (otra moneda, o por menos sin marcarla parcial), o null. Para Contabilidad (adquisiciones.registrar).';
+revoke all on function public.factura_que_no_toma_lo_pagado_a_cuenta(uuid[], uuid[], text, numeric) from public, anon;
+grant execute on function public.factura_que_no_toma_lo_pagado_a_cuenta(uuid[], uuid[], text, numeric) to authenticated;
 
 
 -- 4. Regla 28: Gerencia aprueba la OS aunque el proveedor no tenga cuenta -------------------------

@@ -19519,6 +19519,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      compra_facturada_entera: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: boolean
+      }
       compra_pagada_fuera_de_la_factura: {
         Args: {
           p_factura: string | null
@@ -19619,6 +19625,8 @@ export type Database = {
           siguio_puesto: string | null
           siguio_motivo: string | null
           siguio_en: string | null
+          facturas_parciales: string | null
+          tomado: number | null
         }[]
       }
       compras_de_la_factura: {
@@ -21250,6 +21258,15 @@ export type Database = {
           moneda: string | null
           alcanza: boolean | null
         }[]
+      }
+      factura_que_no_toma_lo_pagado_a_cuenta: {
+        Args: {
+          p_ordenes: string[] | null
+          p_parciales: string[] | null
+          p_moneda: string | null
+          p_total: number | null
+        }
+        Returns: string
       }
       facturacion_en_espera: {
         Args: {
