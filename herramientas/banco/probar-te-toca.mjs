@@ -4,9 +4,13 @@
  * filas llenas; «Tus módulos» al final en el teléfono.
  *
  *   1. Con la cuenta de cada puesto, a 1440 × 900: «Te toca» es lo primero
- *      bajo el encabezado; cada fila lleva a una pantalla de su menú; lo que
- *      suman sus filas es lo que dice arriba y lo que cuentan los globos del
- *      menú; las cifras van en filas llenas; nada se sale por el costado.
+ *      bajo el encabezado; cada fila es de una pantalla de su menú (la de su
+ *      cuenta, aunque el enlace afine adónde ir); lo que suman sus filas es lo
+ *      que dice arriba y lo que cuentan los globos del menú; las cifras van en
+ *      filas llenas; nada se sale por el costado. Salvo «Entre áreas», que es
+ *      de todos y solo está en el menú de Gerencia: su fila va sin globo y la
+ *      cabecera dice que va fuera del menú (con un pendiente entre áreas lo
+ *      prueba `probar-entre-areas.mjs`).
  *   2. Con la misma cuenta, a 390: «Te toca» empieza en la primera pantalla,
  *      cada fila mide 44 px para el dedo, «Tus módulos» va al final y nada se
  *      sale por el costado.
@@ -95,6 +99,8 @@ const leerTeToca = (pagina) =>
       return {
         texto,
         href: a.getAttribute('href'),
+        // La pantalla de su cuenta, que lleva su globo en el menú: el enlace puede afinar adónde ir.
+        pantalla: a.dataset.pantalla ?? a.getAttribute('href').split(/[?#]/)[0],
         cantidad: Number(a.dataset.cantidad ?? NaN),
         monto: a.querySelector('[data-monto]')?.textContent.replace(/\s+/g, ' ').trim() ?? null,
         alto: caja.height,
@@ -154,14 +160,24 @@ for (const puesto of PUESTOS) {
     comprobar(menu.globos === 0, `${puesto}: sin cuentas que llevar, no hay «Te toca» ni globos en el menú`)
   } else {
     comprobar(te.primero, `${puesto}: «Te toca» es lo primero bajo el encabezado`)
-    const fuera = te.filas.filter((f) => !menu.rutas.includes(f.href.split(/[?#]/)[0]))
-    comprobar(fuera.length === 0, `${puesto}: cada fila lleva a una pantalla de su menú${fuera.length ? ` (no: ${fuera.map((f) => f.href).join(', ')})` : ''}`)
-    const suma = te.filas.reduce((n, f) => n + (Number.isNaN(f.cantidad) ? 0 : f.cantidad), 0)
+    // Cada fila es de una pantalla del menú del puesto: la de su cuenta, que
+    // lleva su globo, aunque el enlace afine adónde ir (el código que espera el
+    // V°B° de Supervisión). «Entre áreas» es de todos y solo está en el menú de
+    // Gerencia: lo que otra área espera del puesto, o lo que el puesto hizo
+    // seguir, va en su fila sin globo. Cualquier otra fuera del menú es un descuido.
+    const delMenu = te.filas.filter((f) => menu.rutas.includes(f.pantalla))
+    const entreAreas = te.filas.filter((f) => !menu.rutas.includes(f.pantalla) && f.pantalla === '/entre-areas')
+    const fuera = te.filas.filter((f) => !menu.rutas.includes(f.pantalla) && f.pantalla !== '/entre-areas')
+    comprobar(fuera.length === 0, `${puesto}: cada fila es de una pantalla de su menú${entreAreas.length ? ' o de «Entre áreas»' : ''}${fuera.length ? ` (no: ${fuera.map((f) => f.href).join(', ')})` : ''}`)
+    const suma = delMenu.reduce((n, f) => n + (Number.isNaN(f.cantidad) ? 0 : f.cantidad), 0)
     comprobar(te.vacio ? te.filas.length === 0 && menu.globos === 0 : suma === menu.globos,
-      `${puesto}: ${te.vacio ? 'dice «Nada te espera» y el menú no tiene globos' : `${te.filas.length} filas suman ${suma}, lo que cuentan los globos del menú (${menu.globos})`}`)
-    const pantallas = new Set(te.filas.filter((f) => !Number.isNaN(f.cantidad)).map((f) => f.href.split(/[?#]/)[0])).size
+      `${puesto}: ${te.vacio ? 'dice «Nada te espera» y el menú no tiene globos' : `${delMenu.length} filas de su menú suman ${suma}, lo que cuentan sus globos (${menu.globos})`}`)
+    // Por la pantalla de cada cuenta, no por su enlace: dos filas de la misma pantalla cuentan una vez.
+    const pantallas = new Set(te.filas.filter((f) => !Number.isNaN(f.cantidad)).map((f) => f.pantalla)).size
     comprobar(pantallas > 1 ? te.cabecera.includes(`En ${pantallas} pantallas`) : !/pantallas/.test(te.cabecera),
       `${puesto}: la cabecera dice en cuántas pantallas espera algo (${te.cabecera})`)
+    comprobar(entreAreas.length > 0 && pantallas > 1 ? te.cabecera.includes('1 fuera de tu menú') : !/fuera de tu menú/.test(te.cabecera),
+      `${puesto}: y dice «fuera de tu menú» solo si una fila lleva a «Entre áreas»`)
   }
   const disparejas = cifras.filter((r) => !r.llenas || r.cuantas.some((n) => n !== r.cuantas[0]))
   comprobar(disparejas.length === 0, `${puesto}: las cifras van en filas llenas (${cifras.map((r) => r.cuantas.join('+') + (r.llenas ? '' : ' con hueco')).join(' · ') || 'sin cifras'})`)

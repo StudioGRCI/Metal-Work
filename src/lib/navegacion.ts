@@ -78,6 +78,7 @@ import {
   Users,
   Wallet,
   Warehouse,
+  Waypoints,
   TriangleAlert,
   Wrench,
   ChartColumn,
@@ -97,6 +98,14 @@ const JEFE_DE_AREA = 'jefe_de_area'
  * pantalla piden lo mismo; los grupos de adentro, cada uno el suyo.
  */
 export const PERMISOS_POR_DECIDIR = ['cotizaciones.revisar', 'codigos_internos.cerrar', 'subcontratos.aprobar_costo']
+
+/**
+ * Quién ve el tablero de «Entre áreas» (plan de áreas conectadas pero
+ * independientes, entrega 1; migración 20261220100000): la Gerencia General.
+ * El menú y la pantalla piden lo mismo. Sin él la pantalla abre igual, con la
+ * parte de quien mira: lo que su puesto debe y lo que hizo seguir.
+ */
+export const PERMISO_ENTRE_AREAS = 'entre_areas.ver'
 
 export type ItemNavegacion = {
   titulo: string
@@ -194,6 +203,17 @@ export const NAVEGACION = [
         icono: Inbox,
         permiso: PERMISOS_POR_DECIDIR,
         descripcion: 'Lo que espera tu decisión en cada pantalla, lo más antiguo primero',
+        disponible: true,
+      },
+      // Lo que hoy espera a cada área, reunido de sus pantallas (plan de áreas
+      // conectadas pero independientes, entrega 1). No se resuelve ahí: cada
+      // fila salta a la suya.
+      {
+        titulo: 'Entre áreas',
+        ruta: '/entre-areas',
+        icono: Waypoints,
+        permiso: PERMISO_ENTRE_AREAS,
+        descripcion: 'Qué documento espera a qué área y hace cuántos días',
         disponible: true,
       },
       {
@@ -1172,7 +1192,12 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   GERENTE: {
     // Los resultados, junto a los códigos internos: cada carrocería con su ganancia
     // y el total de la empresa (DKS, 2026-11-27).
-    principal: ['/codigos-internos', '/resultados'],
+    // «Entre áreas» (2026-12-16), con ellos: qué espera a cada área y hace cuánto.
+    // Con esta entrada el menú sumaba 34 px (676 de 635 a 760 px de alto). Para que
+    // entre, dos cabeceras plegadas seguidas van sin el aire de entre grupos y el
+    // menú del monitor lleva 4 px de borde arriba y abajo (eran 8): queda en 632,
+    // y por primera vez entra entero (en main medía 642).
+    principal: ['/codigos-internos', '/resultados', '/entre-areas'],
     grupos: [
       {
         titulo: 'Por aprobar',
@@ -1728,6 +1753,32 @@ export function modulosDelInicio(permisos: readonly string[], esAdmin: boolean, 
  */
 export function rutasDeTrabajo(permisos: readonly string[], esAdmin: boolean, rolCodigo: string): Set<string> {
   return new Set(modulosDelInicio(permisos, esAdmin, rolCodigo).flatMap((g) => g.items.map((i) => i.ruta.split(/[?#]/)[0])))
+}
+
+/** Las rutas (sin lo de después de «?» o «#») de todo el menú de la persona: su trabajo y lo que consulta. */
+export function rutasDelMenu(permisos: readonly string[], esAdmin: boolean, rolCodigo: string): string[] {
+  return [...new Set(menuDe(permisos, esAdmin, rolCodigo).flatMap((g) => g.items.map((i) => i.ruta.split(/[?#]/)[0])))]
+}
+
+/**
+ * Si una dirección cae en una pantalla de ese menú o cuelga de una
+ * (`/ordenes/…` de `/ordenes`). Un enlace a un documento se ofrece solo así:
+ * el mismo documento se abre en otra pantalla según el puesto, y el que lleva a
+ * una que no es suya termina en «Sin permiso».
+ */
+export function estaEnElMenu(destino: string, rutas: readonly string[]): boolean {
+  return rutaActiva(destino.split(/[?#]/)[0], [...rutas]) !== undefined
+}
+
+/**
+ * El módulo del catálogo que atiende una dirección, esté o no su pantalla en
+ * el menú de quien mira. Es para nombrar, con su título y su ícono, lo que es
+ * de la persona y se atiende fuera de su menú (una fila de «Te toca»). No da
+ * acceso a nada: solo dice cómo se llama la pantalla.
+ */
+export function moduloDelCatalogo(ruta: string): ItemNavegacion | null {
+  const base = ruta.split(/[?#]/)[0]
+  return CATALOGO.find((i) => i.ruta.split(/[?#]/)[0] === base) ?? null
 }
 
 /** «1 pendiente», «3 pendientes»: la etiqueta de los globos del menú, para el lector de pantalla. */

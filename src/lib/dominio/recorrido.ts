@@ -644,3 +644,24 @@ export const describirRecorridoDeLaAveria = (pasos: readonly PasoDelRecorrido[])
  */
 export const describirRecorridoDelReporte = (pasos: readonly PasoDelRecorrido[]) =>
   describir(pasos, PASOS_DEL_REPORTE, ESPERAS_DEL_REPORTE).map((p) => (p.espera === 'VALIDACION' ? { ...p, plural: true } : p))
+
+/**
+ * El reporte que espera los dos vistos a la vez, dicho área por área. En su
+ * pantalla es un solo paso («lo tienen Gerencia y Recursos Humanos»); quien lo
+ * lista por responsable («Entre áreas») lo necesita en las dos, cada una con lo
+ * que le toca a ella y con que al reporte le falta también el visto de la otra.
+ * Cualquier otro paso sale como está.
+ */
+export function porCadaVistoDelReporte(paso: PasoDescrito): PasoDescrito[] {
+  if (paso.situacion !== 'AHORA' || paso.espera !== 'VALIDACION') return [paso]
+  const visto = (clave: 'VISTO_GERENCIA' | 'VISTO_RRHH', puesto: string, laOtra: string): PasoDescrito => ({
+    ...paso,
+    paso: clave,
+    espera: clave,
+    puesto,
+    plural: false,
+    titulo: PASOS_DEL_REPORTE[clave].falta,
+    nota: `${ESPERAS_DEL_REPORTE[clave](null)} Al reporte le falta también el visto bueno de ${laOtra}.`,
+  })
+  return [visto('VISTO_GERENCIA', 'Gerencia', 'Recursos Humanos'), visto('VISTO_RRHH', 'Recursos Humanos', 'Gerencia')]
+}
