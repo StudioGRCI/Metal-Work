@@ -104,7 +104,7 @@ export async function leerRecepcionDeAhora(tipo: 'OC' | 'OS', ordenId: string): 
 
 const RECIBIR_SIN_ENTREGA = z.object({
   orden_compra_id: z.guid({ message: 'Elige la orden de compra.' }),
-  nombre: z.string().max(60),
+  nombre: z.string().max(60, 'Vuelve a abrir la ventana: el nombre de la orden no se leyó bien.'),
   documento: z
     .string()
     .min(2, 'Escribe la guía o el documento con que llegó.')
@@ -144,6 +144,20 @@ export async function recibirSinEntrega(_previo: unknown, formulario: FormData):
   if (pedidas.length === 0) return { ok: false, error: 'Escribe cuánto llegó de al menos un material.' }
 
   const supabase = await createClient()
+  // El mismo envío otra vez (no llegó la respuesta): lo que ya entró con su id
+  // no se vuelve a pedir, y si entró todo se dice así, no «ya no espera».
+  const { data: yaEntraron, error: lecturaPrevia } = await supabase
+    .from('movimientos_materiales')
+    .select('id')
+    .in('id', pedidas.map((p) => p.clave))
+  if (lecturaPrevia) return { ok: false, error: mensajeDeError(lecturaPrevia) }
+  const entradas = new Set((yaEntraron ?? []).map((m) => m.id))
+  const porRecibir = pedidas.filter((p) => !entradas.has(p.clave))
+  if (porRecibir.length === 0) {
+    revalidar()
+    return { ok: true, mensaje: 'Esta recepción ya había quedado registrada la primera vez que la enviaste.' }
+  }
+
   // Lo que se puede recibir ahora: si Logística la marcó o el conductor salió
   // entretanto, ya no espera la entrega y se dice en vez de chocar con la base.
   const { data: lineas, error: lectura } = await supabase.rpc('lineas_por_recibir_sin_entrega')
@@ -155,7 +169,10 @@ export async function recibirSinEntrega(_previo: unknown, formulario: FormData):
       error: `La ${v.data.nombre || 'compra'} ya no espera la entrega de Logística: recarga la pantalla para ver cómo está.`,
     }
   }
-  for (const p of pedidas) {
+  // La que ya se recibió en parte por aquí no pide otro motivo: su entrega se
+  // dio por hecha con la primera recepción.
+  const yaRecibida = [...deLaCompra.values()].some((l) => l.ya_recibida)
+  for (const p of porRecibir) {
     const l = deLaCompra.get(p.linea)
     if (!l) return { ok: false, error: 'Uno de los materiales ya no está por recibir: recarga la pantalla.' }
     if (p.cantidad > Number(l.pendiente ?? 0)) {
@@ -163,18 +180,20 @@ export async function recibirSinEntrega(_previo: unknown, formulario: FormData):
     }
   }
 
-  const sinSeguir = await seguirSinEsperar(
-    supabase,
-    formulario,
-    REGLAS_DE_COMPRAS.recibirSinEntrega,
-    'ORDEN_COMPRA',
-    v.data.orden_compra_id,
-    'Logística',
-  )
-  if (sinSeguir) return { ok: false, error: sinSeguir }
+  if (!yaRecibida) {
+    const sinSeguir = await seguirSinEsperar(
+      supabase,
+      formulario,
+      REGLAS_DE_COMPRAS.recibirSinEntrega,
+      'ORDEN_COMPRA',
+      v.data.orden_compra_id,
+      'Logística',
+    )
+    if (sinSeguir) return { ok: false, error: sinSeguir }
+  }
 
   let recibidas = 0
-  for (const p of pedidas) {
+  for (const p of porRecibir) {
     const { data, error } = await supabase.rpc('registrar_recepcion_material', {
       p_id: p.clave,
       p_orden_compra_detalle_id: p.linea,
@@ -188,16 +207,19 @@ export async function recibirSinEntrega(_previo: unknown, formulario: FormData):
         ok: false,
         error:
           recibidas > 0
-            ? `Se recibieron ${recibidas} de ${pedidas.length} materiales; el siguiente no: ${motivo}`
+            ? `Se recibieron ${recibidas} de ${porRecibir.length} materiales; el siguiente no: ${motivo}`
             : motivo,
       }
     }
     recibidas++
   }
   revalidar()
+  const cuantos = recibidas === 1 ? '1 material' : `${recibidas} materiales`
   return {
     ok: true,
-    mensaje: `Recibido: ${recibidas === 1 ? '1 material' : `${recibidas} materiales`}. Logística recibe el aviso para revisarla.`,
+    mensaje: yaRecibida
+      ? `${v.data.nombre || 'Compra'}: recibido ${cuantos} más.`
+      : `${v.data.nombre || 'Compra'}: recibido ${cuantos}. Logística recibe el aviso para revisarla.`,
   }
 }
 

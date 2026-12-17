@@ -18,7 +18,8 @@ import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
 import type { DestinoPagoServicio, SaldoDeServicio } from '@/lib/dominio/detraccion'
 import { BUCKET_COBROS_VENTA, BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS, BUCKET_PAGOS_SERVICIO, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { CAMPO_MOTIVO_PARA_SEGUIR, limpiarMotivo, problemaDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
+import { useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { moneda, type CodigoMoneda } from '@/lib/format'
 
 import {
@@ -643,6 +644,12 @@ export function PagarCompra({
     datos.delete('archivo')
     if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: 'Adjunta el voucher del pago.' }
     if (!pago.id) return { ok: false, error: 'Vuelve a abrir el formulario del pago.' }
+    // El motivo se mira antes de subir el voucher: rechazado después, el voucher
+    // ya subido se quitaba y el aviso no decía cuál campo faltaba.
+    if (aCuenta?.motivo) {
+      const problema = problemaDelMotivo(limpiarMotivo(datos.get(CAMPO_MOTIVO_PARA_SEGUIR)), 'Contabilidad')
+      if (problema) return { ok: false, error: problema }
+    }
     pago.salio()
     return subirArchivoFinanzas(BUCKET_PAGOS_COMPRAS, ordenCompraId, archivo, TIPOS_COMPROBANTE_PAGO, (ruta) => {
       datos.set('ruta', ruta)
@@ -659,6 +666,8 @@ export function PagarCompra({
     { alYaEntrar: pago.otro },
   )
   const campo = (nombre: string) => `${nombre}-compra-${ordenCompraId}`
+  const delMotivo = Boolean(aCuenta?.motivo) && error !== null && /por qué sigues sin esperar|El motivo va en una línea/.test(error)
+  useCursorAlRechazo(enviando, delMotivo ? error : null, () => document.getElementById(campo('motivo')))
 
   return (
     <>
@@ -746,10 +755,12 @@ export function PagarCompra({
               espera="Contabilidad"
               luego="pagas a cuenta con tu voucher y Contabilidad recibe el aviso; al registrar la factura, este pago ya figura descontado."
               ejemplo="Ej.: el proveedor no despacha sin el adelanto"
+              idCampo={campo('motivo')}
+              error={delMotivo ? (error ?? undefined) : undefined}
             />
           )}
           <PieDeVentana
-            error={error}
+            error={delMotivo ? null : error}
             enviando={enviando}
             alCancelar={() => setAbierta(false)}
             texto={aCuenta ? 'Registrar el pago a cuenta' : 'Registrar el pago'}

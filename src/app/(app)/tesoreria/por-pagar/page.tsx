@@ -94,10 +94,11 @@ export default async function PaginaPorPagar() {
     comprasConFacturaPorPagarACuenta(verCuentas),
     reglasDeCompras(),
   ])
-  const pagaACuenta = paga && dejaSeguir(reglas?.[REGLAS_DE_COMPRAS.pagarACuenta])
-  // Sin la regla en «Avisa» no se ofrece; lo ya pagado a cuenta se sigue viendo.
+  const reglaACuentaAvisa = dejaSeguir(reglas?.[REGLAS_DE_COMPRAS.pagarACuenta])
+  const pagaACuenta = paga && reglaACuentaAvisa
+  // Sin la regla en «Avisa» no se ofrece, ni a quien consulta; lo ya pagado a cuenta se sigue viendo.
   const conPagoACuenta = aCuenta.filter((c) => Number(c.pagado ?? 0) > 0 || c.pagos.length > 0)
-  const comprasACuenta = pagaACuenta || !paga ? aCuenta : conPagoACuenta
+  const comprasACuenta = reglaACuentaAvisa ? aCuenta : conPagoACuenta
   for (const r of [pendientes, planillas]) if (r.error) throw new Error(`No se pudieron cargar las cuentas por pagar: ${r.error.message}`)
   const hoy = hoyLima()
   // Las correcciones de cada factura, con su justificante: Tesorería paga lo que quedó.
@@ -184,7 +185,10 @@ export default async function PaginaPorPagar() {
     ],
     ['documento', 'documentos'],
   )
-  const pendientesCredito = pendientes.data ?? []
+  // La OC con factura que ya sale en «OC con factura que Contabilidad no registra» no se
+  // repite aquí: cada compra en un solo lugar, con una sola respuesta de qué se hace con ella.
+  const enACuenta = new Set(comprasACuenta.map((c) => c.id))
+  const pendientesCredito = (pendientes.data ?? []).filter((c) => !c.orden_compra_id || !enACuenta.has(c.orden_compra_id))
   const planillasPorOt = planillas.data ?? []
   // La que espera no le pide nada a Tesorería: va en el tono de aviso y lleva a la primera.
   const primeraEnEspera = porPagar.find((c) => c.enEspera)
@@ -1424,12 +1428,22 @@ function Factura({
                     <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
                       <FileText aria-hidden className="size-3.5" />
                       {/* El descuento lleva su nota de crédito (DKS, 2026-10-21); lo que tomó sola, el voucher de la boleta. */}
-                      {deLaBoleta ? (p.esNota ? 'Nota de crédito o documento' : 'Voucher de la boleta') : 'Voucher'}
+                      {deLaBoleta
+                        ? p.esNota
+                          ? 'Nota de crédito o documento'
+                          : p.referencia?.startsWith('Pago a cuenta de la ')
+                            ? 'Voucher del pago a cuenta'
+                            : 'Voucher de la boleta'
+                        : 'Voucher'}
                     </a>
                   )}
                   {!p.archivo_ruta && !deLaBoleta && !p.anulado_en && <span>sin voucher (anotado antes)</span>}
                   {/* Lo anota el sistema o Tesorería desde la OC: el pago es de la boleta, y ahí se ve. */}
-                  {deLaBoleta && !p.anulado_en && p.ordenCompraDeLaBoleta && (
+                  {/* El pago a cuenta de una OC con factura (regla 24) no tiene fila de boleta adonde ir. */}
+                  {deLaBoleta && !p.anulado_en && p.referencia?.startsWith('Pago a cuenta de la ') && (
+                    <span>Pagado a cuenta antes de registrar la factura</span>
+                  )}
+                  {deLaBoleta && !p.anulado_en && p.ordenCompraDeLaBoleta && !p.referencia?.startsWith('Pago a cuenta de la ') && (
                     <a href={`#compra-${p.ordenCompraDeLaBoleta}`} className="inline-flex min-h-11 items-center text-acento hover:underline sm:min-h-0">
                       {p.referencia?.startsWith('Descontado de lo pagado de más')
                         ? `Lo pagado de más de la ${nombresOc.get(p.ordenCompraDeLaBoleta) ?? 'OC con boleta'}`

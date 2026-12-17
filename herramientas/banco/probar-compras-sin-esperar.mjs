@@ -220,7 +220,31 @@ async function recibir(ancho, oc) {
   await ventana.locator(`#doc-${oc.id}`).fill(`GR-PRUEBA-${ancho}`)
   await capturar(alm, `compras-sin-esperar-${ancho}-02-almacen-ventana.png`, ventana.locator('[data-seguir-sin-esperar]'))
   await ventana.locator('input[name="motivo_para_seguir"]').fill('El proveedor dejó la compra en el almacén')
+  // Llega una parte: de la primera línea, una unidad; de las demás, nada.
+  const cantidades = ventana.locator('input[name^="cantidad_"]')
+  const tope = Number((await cantidades.first().getAttribute('max')) ?? 0)
+  const enPartes = tope > 1
+  if (enPartes) {
+    await cantidades.first().fill('1')
+    for (let i = 1; i < (await cantidades.count()); i++) await cantidades.nth(i).fill('0')
+  }
   await ventana.locator('button[type="submit"]').click()
+  if (enPartes) {
+    const resto = alm.locator(`[data-recibir-sin-entrega="${oc.numero}"][data-ya-recibida]`).first()
+    await resto.waitFor({ timeout: 15000 }).catch(() => {})
+    comprobar((await resto.count()) === 1, 'recibida una parte, la fila ofrece «Recibir el resto»')
+    const verde = limpio(await alm.locator(`[data-recibido-sin-entrega="${oc.numero}"]`).first().innerText().catch(() => ''))
+    comprobar(/recibido 1 material/.test(verde), `y dice lo que entró: «${verde}»`)
+    const celda = limpio(await alm.locator(`tr[data-compra="${oc.numero}"]`).first().innerText())
+    comprobar(!/Nada todavía/.test(celda) && /El material ya entró/.test(celda), '«Almacén recibió» no dice «Nada todavía» con el material ya dentro')
+    await capturar(alm, `compras-sin-esperar-${ancho}-02b-almacen-en-partes.png`, resto)
+    await resto.click()
+    const otra = alm.locator(`form#recibir-${oc.id}`)
+    await otra.waitFor({ timeout: 10000 })
+    comprobar((await otra.locator('input[name="motivo_para_seguir"]').count()) === 0, 'lo que falta entra sin otro motivo')
+    await otra.locator(`#doc-${oc.id}`).fill(`GR-RESTO-${ancho}`)
+    await otra.locator('button[type="submit"]').click()
+  }
   const movidos = await hasta(
     async () => Number((await consulta(`select count(*)::int as n from public.movimientos_materiales m
                 join public.orden_compra_material_detalles d on d.id = m.orden_compra_detalle_id
@@ -234,6 +258,13 @@ async function recibir(ancho, oc) {
   comprobar(p?.estado === 'ABIERTO' && /dejó la compra/.test(p.motivo ?? ''), `Logística tiene el pendiente abierto con el motivo (${p?.estado})`)
   await alm.locator(`[data-recibir-sin-entrega="${oc.numero}"]`).first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
   comprobar((await alm.locator(`[data-recibir-sin-entrega="${oc.numero}"]`).count()) === 0, '«Recibir» ya no se ofrece en esa OC')
+  const alFinal = limpio(await alm.locator(`[data-recibido-sin-entrega="${oc.numero}"]`).first().innerText().catch(() => ''))
+  comprobar(/recibido/.test(alFinal), `recibida entera, el verde se queda en la fila: «${alFinal}»`)
+  if (enPartes) {
+    const [{ n }] = await consulta(`select count(*)::int as n from public.pendientes_entre_areas
+                                    where regla_codigo = 'ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA' and documento_id = $1`, [oc.id])
+    comprobar(n === 1, `en dos recepciones, un solo pendiente para Logística (${n})`)
+  }
 
   console.log(`— ${ancho} px · Logística revisa la recepción`)
   const log = await sesion('logistica', ancho)
@@ -279,7 +310,17 @@ async function pagarACuenta(ancho, oc) {
     if (opcion) await caja.selectOption(opcion)
   }
   await dialogo.locator('input[type="file"][name="archivo"]').setInputFiles(VOUCHER)
-  await dialogo.locator('input[name="motivo_para_seguir"]').fill('El proveedor no despacha sin el adelanto')
+  // Un motivo de puros espacios pasa el navegador: se rechaza antes de subir el voucher, en su campo.
+  const subidosAntes = Number((await consulta(`select count(*)::int as n from storage.objects where bucket_id = 'pagos-compras' and name like $1`, [`${oc.id}/%`]))[0].n)
+  await dialogo.locator('input[name="motivo_para_seguir"]').fill('        ')
+  await dialogo.locator('button[type="submit"]').last().click()
+  const campoMotivo = dialogo.locator('input[name="motivo_para_seguir"]')
+  await hasta(async () => campoMotivo.getAttribute('aria-invalid'), (v) => v === 'true', 10000)
+  comprobar((await campoMotivo.getAttribute('aria-invalid')) === 'true', 'el motivo vacío se dice en su campo')
+  comprobar(await campoMotivo.evaluate((e) => e === document.activeElement), 'y el cursor va a él')
+  const subidosDespues = Number((await consulta(`select count(*)::int as n from storage.objects where bucket_id = 'pagos-compras' and name like $1`, [`${oc.id}/%`]))[0].n)
+  comprobar(subidosDespues === subidosAntes, 'sin subir el voucher')
+  await campoMotivo.fill('El proveedor no despacha sin el adelanto')
   await capturar(tes, `compras-sin-esperar-${ancho}-05-tesoreria-ventana.png`, dialogo.locator('[data-seguir-sin-esperar]'))
   const desde = (await consulta('select clock_timestamp()::text as t'))[0].t
   await dialogo.locator('button[type="submit"]').last().click()
@@ -316,16 +357,19 @@ async function aprobarSinCuenta(ancho, os) {
   if ((await tarjeta.count()) === 0) return
   const nota = limpio(await tarjeta.locator('[data-sin-cuenta-proveedor]').innerText())
   comprobar(/puedes aprobarla igual con un motivo/.test(nota), `la tarjeta dice que se puede aprobar con un motivo: «${nota.slice(0, 160)}»`)
-  const aprobar = tarjeta.locator(`[data-aprobar="${os.numero}"]`)
-  comprobar(await aprobar.isEnabled(), '«Aprobar» está activo')
-  await capturar(ger, `compras-sin-esperar-${ancho}-07-gerencia-tarjeta.png`, tarjeta.locator('[data-sin-cuenta-proveedor]'))
+  // El motivo va en la misma tarjeta, junto a «Aprobar sin la cuenta», sin ventana.
+  const form = tarjeta.locator(`form[data-aprobar-sin-cuenta-form="${os.numero}"]`)
+  comprobar((await form.count()) === 1, 'la tarjeta pide el motivo junto al botón, sin ventana')
+  if ((await form.count()) === 0) return
+  const aprobar = form.locator(`[data-aprobar-sin-cuenta="${os.numero}"]`)
+  comprobar(await aprobar.isEnabled(), '«Aprobar sin la cuenta» está activo')
+  const campo = form.locator('input[name="motivo_para_seguir"]')
+  const describe = (await campo.getAttribute('aria-describedby')) ?? ''
+  comprobar(describe.split(' ').includes(`sin-cuenta-${os.id}`), 'el campo lo describe el aviso de la tarjeta')
   await sinDesborde(ger, 'Aprobación de compras')
+  await campo.fill('El servicio es urgente; el proveedor envía su cuenta hoy')
+  await capturar(ger, `compras-sin-esperar-${ancho}-07-gerencia-tarjeta.png`, form)
   await aprobar.click()
-  const form = ger.locator(`form#aprobar-sin-cuenta-${os.id}`)
-  await form.waitFor({ timeout: 10000 })
-  await form.locator('input[name="motivo_para_seguir"]').fill('El servicio es urgente; el proveedor envía su cuenta hoy')
-  await capturar(ger, `compras-sin-esperar-${ancho}-08-gerencia-ventana.png`, form)
-  await form.locator(`[data-aprobar-sin-cuenta="${os.numero}"]`).click()
   const aprobada = await hasta(
     async () => (await consulta(`select aprobacion from public.ordenes_servicio where id = $1`, [os.id]))[0].aprobacion,
     (a) => a === 'APROBADA',

@@ -22218,6 +22218,7 @@ export type Database = {
           unidad: string | null
           comprada: number | null
           pendiente: number | null
+          ya_recibida: boolean | null
         }[]
       }
       llegado_de_la_linea_de_compra: {

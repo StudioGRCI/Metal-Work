@@ -43,7 +43,8 @@
 -- usa, deja el pendiente abierto a nombre del área que debe y le avisa. El
 -- candado y cada camino que da el paso que se debe leen la fila del documento
 -- con `for update`, para que ningún pendiente quede abierto sin que lo cierre
--- nadie. Idempotente. Sin borrados.
+-- nadie. Idempotente. No borra datos: solo suelta, para volver a crearla, la
+-- función `lineas_por_recibir_sin_entrega`, que nace en esta misma migración.
 -- =============================================================================
 
 -- 0. La guarda: las funciones que se redefinen son las que el repositorio conoce -------------------
@@ -232,6 +233,10 @@ begin
     select d.orden_compra_id into v_compra
       from public.orden_compra_material_detalles d where d.id = new.orden_compra_detalle_id;
     if v_compra is not null then
+      -- El mismo orden que `programar_recojo` y `quitar_recojo_de_la_lista`:
+      -- primero la cola del conductor, después la OC. Al revés, dos que se
+      -- cruzan sobre la misma OC se esperan uno al otro.
+      perform pg_advisory_xact_lock(hashtext('programacion_recojo'));
       select * into v_oc from public.ordenes_compra_materiales where id = v_compra for update;
     end if;
     if v_oc.id is null then
@@ -248,11 +253,11 @@ begin
         raise exception 'Logística debe marcar la entrega de la compra a Almacén antes de recibirla.';
       end if;
       if v_oc.recojo = 'POR_RECOGER' then
-        -- Como `quitar_recojo_de_la_lista`: la cola del conductor se vuelve a numerar.
-        perform pg_advisory_xact_lock(hashtext('programacion_recojo'));
+        -- Como `quitar_recojo_de_la_lista`: sale de la lista sin borrar su
+        -- programación, y la cola del conductor se vuelve a numerar.
         v_en_lista := exists (select 1 from public.programacion_recojo p
                                where p.orden_compra_id = v_oc.id and p.posicion is not null);
-        delete from public.programacion_recojo where orden_compra_id = v_oc.id;
+        update public.programacion_recojo set posicion = null where orden_compra_id = v_oc.id and posicion is not null;
         perform set_config('metalwork.recibida_sin_recojo', v_oc.id::text, true);
         update public.ordenes_compra_materiales
            set recojo = null, entregado_almacen_en = now(), entregado_almacen_por = public.usuario_actual()
@@ -269,7 +274,7 @@ begin
           end loop;
           perform public.avisar_a_quien_tiene('compras.recojo',
             'Recojo retirado de tu lista: ' || public.nombre_de_oc(v_oc.numero, v_oc.referencia),
-            v_oc.proveedor || '. Almacén ya la recibió: no salgas a recogerla.',
+            v_oc.proveedor || '. Almacén ya recibió lo que llegó de ella: no salgas a recogerla.',
             '/recojos', v_oc.id);
         end if;
       else
@@ -318,8 +323,14 @@ grant execute on function public.dar_por_revisada_la_recepcion(uuid) to authenti
 -- por llegar de las OC aprobadas que nadie marcó entregadas y que el conductor
 -- no tiene en camino. La pantalla («Control de compras») ofrece recibirlas con
 -- su motivo; la línea que el conductor ya dejó se valida en el kardex.
+-- La OC que Almacén ya recibió en parte por aquí (su entrega se dio por hecha
+-- con la primera recepción) sigue con lo que le falta, y eso ya no pide motivo:
+-- `ya_recibida`. Sin eso, lo que no llegó la primera vez no tenía por dónde entrar.
+-- La forma de la tabla cambió en esta misma entrega: se suelta antes de crearla.
+drop function if exists public.lineas_por_recibir_sin_entrega();
 create or replace function public.lineas_por_recibir_sin_entrega()
-returns table (orden_compra_id uuid, linea uuid, descripcion text, unidad text, comprada numeric, pendiente numeric)
+returns table (orden_compra_id uuid, linea uuid, descripcion text, unidad text, comprada numeric, pendiente numeric,
+               ya_recibida boolean)
 language plpgsql
 stable
 security definer
@@ -334,7 +345,8 @@ begin
          coalesce(m.descripcion, l.descripcion, 'Material sin nombre')::text,
          u.codigo::text,
          x.cantidad::numeric,
-         greatest(x.cantidad::numeric - k.sin_reponer - k.neto, 0)
+         greatest(x.cantidad::numeric - k.sin_reponer - k.neto, 0),
+         c.entregado_almacen_en is not null
     from public.ordenes_compra_materiales c
     join public.orden_compra_material_detalles x on x.orden_compra_id = c.id
     cross join lateral public.cuenta_de_la_linea_de_compra(x.id) k
@@ -345,8 +357,13 @@ begin
        order by rl.descripcion limit 1
     ) l on true
     left join public.unidades_medida u on u.id = coalesce(m.unidad_medida_id, l.unidad_medida_id)
-   where c.aprobacion = 'APROBADA' and c.anulada_en is null and c.entregado_almacen_en is null
-     and (c.recojo is null or c.recojo = 'POR_RECOGER')
+   where c.aprobacion = 'APROBADA' and c.anulada_en is null
+     and ((c.entregado_almacen_en is null and (c.recojo is null or c.recojo = 'POR_RECOGER'))
+          or (c.recojo is null
+              and exists (select 1 from public.pendientes_entre_areas e
+                           where e.regla_codigo = 'ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA'
+                             and e.documento_tipo = 'ORDEN_COMPRA' and e.documento_id = c.id
+                             and e.estado in ('ABIERTO', 'CERRADO'))))
      and public.puede_ver_compra_por_su_area(c.id)
      and x.cantidad::numeric - k.sin_reponer - k.neto > 0
      and not exists (select 1 from public.ingresos_pendientes_almacen i
@@ -355,7 +372,7 @@ begin
 end;
 $$;
 comment on function public.lineas_por_recibir_sin_entrega() is
-  'Regla 18: las líneas con algo por llegar de las OC aprobadas sin entrega marcada ni recojo en camino, que Almacén puede recibir con un motivo. Solo Almacén (almacen.recibir) y el administrador.';
+  'Regla 18: las líneas con algo por llegar de las OC aprobadas sin entrega marcada ni recojo en camino, que Almacén puede recibir con un motivo, y lo que falta de las que ya recibió en parte por aquí (ya_recibida, sin motivo). Solo Almacén (almacen.recibir) y el administrador.';
 revoke all on function public.lineas_por_recibir_sin_entrega() from public, anon;
 grant execute on function public.lineas_por_recibir_sin_entrega() to authenticated;
 
@@ -725,6 +742,9 @@ declare
   v_compras uuid[];
   v_adq     public.adquisiciones%rowtype;
   v_oc      uuid;
+  v_c       public.ordenes_compra_materiales%rowtype;
+  v_pagado  numeric;
+  v_tomado  numeric;
 begin
   if tg_table_name = 'adquisiciones' then
     if new.estado is distinct from 'REGISTRADA' then return null; end if;
@@ -742,8 +762,29 @@ begin
                 from unnest(v_compras) o(id)
                 join public.ordenes_compra_materiales c on c.id = o.id and c.con_factura
                order by c.id loop
-    perform 1 from public.ordenes_compra_materiales where id = v_oc for update;
+    select * into v_c from public.ordenes_compra_materiales where id = v_oc for update;
     if exists (select 1 from public.facturas_de_la_compra(v_oc)) then
+      -- Lo pagado a cuenta lo toma la factura (`conciliar_pago_directo`, que corre
+      -- antes, por el nombre de su disparador). Si no lo toma entero —la factura
+      -- en otra moneda o por menos—, esa plata no se vería en ninguna pantalla y
+      -- la factura se pagaría entera otra vez: no se registra así. Mientras se
+      -- corrige una factura, la conciliación corre una vez al final y se mira ahí.
+      if current_setting('metalwork.corrigiendo', true) is distinct from 'factura' then
+        select coalesce(sum(p.monto), 0) into v_pagado
+          from public.pagos_orden_compra p where p.orden_compra_id = v_oc and p.anulado_en is null;
+        select coalesce(sum(x.monto), 0) into v_tomado
+          from public.pagos_adquisicion x
+          join public.pagos_orden_compra p on p.id = x.pago_orden_compra_id and p.anulado_en is null
+          join public.adquisiciones a on a.id = x.adquisicion_id and a.estado = 'REGISTRADA'
+         where p.orden_compra_id = v_oc and x.anulado_en is null;
+        if v_pagado > v_tomado + 0.005 then
+          raise exception 'Tesorería pagó a cuenta de la % % %, y la factura no lo toma entero (toma % %): la factura va en la moneda de la OC y no por menos de lo pagado. Corrígela, o pide a Tesorería que anule el pago a cuenta antes de registrarla.',
+            public.nombre_de_oc(v_c.numero, v_c.referencia), case when v_c.moneda = 'USD' then 'US$' else 'S/' end,
+            to_char(v_pagado, 'FM999G999G990D00'), case when v_c.moneda = 'USD' then 'US$' else 'S/' end,
+            to_char(v_tomado, 'FM999G999G990D00')
+            using errcode = 'check_violation';
+        end if;
+      end if;
       perform public.entre_areas_cerrar('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', v_oc);
     end if;
   end loop;
@@ -760,6 +801,38 @@ create or replace trigger trg_entre_areas_factura_registrada
 create or replace trigger trg_entre_areas_factura_registrada
   after insert or update on public.documentos_compra_material
   for each row execute function public.fn_entre_areas_factura_registrada();
+
+-- 3.3b El documento anulado ya no debe nada. La OC anulada no espera su
+-- entrega ni su factura, y el pago a cuenta anulado (sin otro vigente) no
+-- espera factura que lo tome: sus pendientes se cierran, no se borran. Lo
+-- mismo la OS anulada (regla 28), en la sección 4.
+create or replace function public.fn_entre_areas_compra_anulada()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+begin
+  if tg_table_name = 'ordenes_compra_materiales' then
+    if new.anulada_en is not null and old.anulada_en is null then
+      perform public.entre_areas_cerrar('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'ORDEN_COMPRA', new.id);
+      perform public.entre_areas_cerrar('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', new.id);
+    end if;
+  elsif new.anulado_en is not null and old.anulado_en is null
+        and not exists (select 1 from public.pagos_orden_compra p
+                         where p.orden_compra_id = new.orden_compra_id and p.anulado_en is null) then
+    perform public.entre_areas_cerrar('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', new.orden_compra_id);
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.fn_entre_areas_compra_anulada() from public, anon, authenticated;
+create or replace trigger trg_entre_areas_compra_anulada
+  after update on public.ordenes_compra_materiales
+  for each row execute function public.fn_entre_areas_compra_anulada();
+create or replace trigger trg_entre_areas_compra_anulada
+  after update on public.pagos_orden_compra
+  for each row execute function public.fn_entre_areas_compra_anulada();
 
 -- 3.4 Lo que Tesorería ve para pagar a cuenta: cada OC con factura aprobada
 -- que Contabilidad todavía no registra, con lo ya pagado a cuenta y, si la OC
@@ -927,6 +1000,25 @@ revoke all on function public.fn_entre_areas_cuenta_del_proveedor() from public,
 create or replace trigger trg_entre_areas_cuenta_del_proveedor
   after insert or update on public.proveedor_cuentas
   for each row execute function public.fn_entre_areas_cuenta_del_proveedor();
+
+-- 4.4 La OS anulada ya no espera la cuenta de su proveedor: se cierra su pendiente.
+create or replace function public.fn_entre_areas_servicio_anulado()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+begin
+  if new.estado = 'ANULADA' and old.estado is distinct from 'ANULADA' then
+    perform public.entre_areas_cerrar('CUENTA_BANCARIA_PARA_APROBAR', 'ORDEN_SERVICIO', new.id);
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.fn_entre_areas_servicio_anulado() from public, anon, authenticated;
+create or replace trigger trg_entre_areas_servicio_anulado
+  after update on public.ordenes_servicio
+  for each row execute function public.fn_entre_areas_servicio_anulado();
 
 -- 5. Las tres reglas gobiernan su candado y pasan a «Avisa» -------------------------------------------
 -- Primero lo que las conecta (mientras frenan, se puede escribir): a quién le

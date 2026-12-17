@@ -115,6 +115,8 @@ export type LineaPorRecibir = {
   unidad: string | null
   comprada: number
   pendiente: number
+  /** Almacén ya recibió una parte de esta OC por aquí: lo que falta entra sin otro motivo. */
+  yaRecibida: boolean
 }
 
 /**
@@ -140,6 +142,7 @@ export async function lineasPorRecibirSinEntrega(): Promise<Map<string, LineaPor
       unidad: f.unidad,
       comprada: Number(f.comprada ?? 0),
       pendiente: Number(f.pendiente ?? 0),
+      yaRecibida: f.ya_recibida === true,
     })
     porCompra.set(f.orden_compra_id, lista)
   }

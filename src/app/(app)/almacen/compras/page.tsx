@@ -211,7 +211,7 @@ export default async function PaginaControlDeCompras({ searchParams }: PageProps
                       f={f}
                       anota={anota}
                       conFecha={vista !== 'dia'}
-                      porRecibir={f.tipo === 'OC' ? porRecibir?.get(f.id) : undefined}
+                      porRecibir={f.tipo === 'OC' && porRecibir ? (porRecibir.get(f.id) ?? []) : undefined}
                       claves={claves}
                     />
                   ))
@@ -292,6 +292,10 @@ function Fila({
               {f.factura_numero ? <span className="font-mono">{f.factura_numero}</span> : <span className="text-aviso">Falta la factura</span>}
               {f.guia_numero && <span className="block text-xs text-texto-suave">Guía {f.guia_numero}</span>}
             </p>
+          ) : ['LLEGO', 'PARCIAL', 'POR_VALIDAR', 'OBSERVADO'].includes(f.material) ? (
+            <p className="text-sm text-texto-suave">
+              El material ya entró. <span className="text-texto-tenue">Falta anotar la factura y la guía.</span>
+            </p>
           ) : (
             <p className="text-sm text-texto-tenue">Nada todavía</p>
           )}
@@ -306,12 +310,14 @@ function Fila({
           )}
           {porRecibir && porRecibir.length > 0 && (
             <p className="text-xs text-texto-suave" data-espera-entrega>
-              Logística no marcó la entrega: puedes recibirla igual.
+              {porRecibir.some((l) => l.yaRecibida)
+                ? 'Recibiste una parte sin la entrega de Logística: lo que falta entra sin otro motivo.'
+                : 'Logística no marcó la entrega: puedes recibirla igual.'}
             </p>
           )}
           {anota && (
             <div className="flex flex-wrap items-start gap-2">
-              {porRecibir && porRecibir.length > 0 && (
+              {porRecibir && (
                 <RecibirSinEntrega ordenId={f.id} nombre={nombre} proveedor={f.proveedor} lineas={porRecibir} claves={claves} />
               )}
               <AnotarRecibido

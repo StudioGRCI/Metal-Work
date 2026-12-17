@@ -343,7 +343,7 @@ async function loQueTomoDeLaBoleta(supabase: Awaited<ReturnType<typeof createCli
     return '. No se pudo leer si tomó lo que Tesorería pagó por la boleta: mírala en Cuentas por pagar.'
   }
   const filas = data ?? []
-  if (filas.length === 0) return null
+  if (filas.length === 0) return loQueTomoACuenta(supabase, id, codigo)
   // El texto que guardó la base es el de cuando se tomó: el de antes de la
   // migración 20261022220000 dice «OC <referencia>», que pasa por un número de
   // OC. Se nombra con `nombreDeOc`. Si no se pueden leer, sin su número.
@@ -374,6 +374,29 @@ async function loQueTomoDeLaBoleta(supabase: Awaited<ReturnType<typeof createCli
     return `. Tesorería ya la había pagado y también pagó ${filas.length === 1 ? `${oc} por su boleta` : oc}: se pagaron ${deMas} de más, y Tesorería pide la devolución.`
   }
   return null
+}
+
+/**
+ * Lo que la factura tomó de lo que Tesorería pagó a cuenta de su OC antes de
+ * que se registrara (regla 24, entrega 3 del plan de áreas conectadas pero
+ * independientes). `pago_directo_de_la_factura` mira solo las OC con boleta;
+ * esta toma la base la anota con «Pago a cuenta de la …» en su referencia.
+ */
+async function loQueTomoACuenta(supabase: Awaited<ReturnType<typeof createClient>>, id: string, codigo: 'PEN' | 'USD') {
+  const { data, error } = await supabase
+    .from('pagos_adquisicion')
+    .select('monto')
+    .eq('adquisicion_id', id)
+    .is('anulado_en', null)
+    .not('pago_orden_compra_id', 'is', null)
+    .like('referencia', 'Pago a cuenta de la %')
+  if (error) {
+    console.error('No se pudo leer si la factura tomó lo pagado a cuenta', error)
+    return '. No se pudo leer si tomó lo que Tesorería pagó a cuenta de su OC: mírala en Cuentas por pagar.'
+  }
+  const tomado = (data ?? []).reduce((suma, p) => suma + Number(p.monto ?? 0), 0)
+  if (tomado <= 0) return null
+  return `: tomó lo que Tesorería pagó a cuenta de su OC, ${moneda(tomado, codigo)}. Lo que falte se paga en Cuentas por pagar.`
 }
 
 export async function completarAdquisicion(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {

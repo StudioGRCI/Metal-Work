@@ -28,6 +28,10 @@ function campoDelRechazo(error: string | null): 'motivo' | 'documento' | null {
  * aprobada aunque Logística no haya marcado la entrega. La ventana dice qué
  * falta y de quién, y pide el motivo junto al botón; cada material va con su
  * id de esta pantalla, así que reenviar lo mismo no lo recibe dos veces.
+ *
+ * Va montado en cada OC mientras la regla avisa, aunque no tenga nada por
+ * recibir: recibida entera, la fila pierde el botón y su verde se iría con él.
+ * La OC recibida en parte por aquí ofrece «Recibir el resto», sin motivo.
  */
 export function RecibirSinEntrega({
   ordenId,
@@ -55,29 +59,36 @@ export function RecibirSinEntrega({
     { documento: `recibir-sin-entrega:${ordenId}`, siSeVa: { que: 'la recepción de la compra', enlace: 'Volver al control de compras' } },
   )
   const delCampo = campoDelRechazo(error)
+  const yaRecibida = lineas.some((l) => l.yaRecibida)
   useCursorAlRechazo(enviando, delCampo, () =>
     delCampo === 'documento'
       ? document.getElementById(`doc-${ordenId}`)
       : document.getElementById(`recibir-${ordenId}`)?.querySelector<HTMLElement>('input[name="motivo_para_seguir"]') ?? null,
   )
+  const estado = (
+    <p role="status" className={listo ? 'order-last basis-full text-xs text-exito' : 'sr-only'} data-recibido-sin-entrega={nombre}>
+      {listo && <span key={listo.n}>{listo.texto}</span>}
+    </p>
+  )
+  if (lineas.length === 0) return estado
   return (
-    <div className="space-y-1">
+    <>
       <Boton
         type="button"
         tamano="sm"
+        variante="contorno"
         onClick={() => {
           setListo(null)
           setAbierta(true)
         }}
-        aria-label={`Recibir lo que llegó de ${nombre}`}
+        aria-label={yaRecibida ? `Recibir lo que falta de ${nombre}` : `Recibir lo que llegó de ${nombre}`}
         data-recibir-sin-entrega={nombre}
+        data-ya-recibida={yaRecibida || undefined}
       >
         <PackageCheck aria-hidden className="size-4" />
-        Recibir
+        {yaRecibida ? 'Recibir el resto' : 'Recibir'}
       </Boton>
-      <p role="status" className={listo ? 'text-xs text-exito' : 'sr-only'}>
-        {listo && <span key={listo.n}>{listo.texto}</span>}
-      </p>
+      {estado}
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
@@ -139,12 +150,19 @@ export function RecibirSinEntrega({
                 aria-invalid={delCampo === 'documento' || undefined}
               />
             </Campo>
-            <MotivoParaSeguir
-              falta="Logística todavía no marcó la entrega de esta compra a Almacén."
-              espera="Logística"
-              luego="al recibirla, la entrega queda hecha con tu recepción y Logística recibe el aviso para revisarla."
-              error={delCampo === 'motivo' ? (error ?? undefined) : undefined}
-            />
+            {yaRecibida ? (
+              <p className="text-sm text-texto-suave">
+                Ya recibiste una parte de esta compra sin la entrega de Logística, y Logística tiene su aviso: lo que falta
+                entra sin otro motivo.
+              </p>
+            ) : (
+              <MotivoParaSeguir
+                falta="Logística todavía no marcó la entrega de esta compra a Almacén."
+                espera="Logística"
+                luego="al recibirla, la entrega queda hecha con tu recepción y Logística recibe el aviso para revisarla."
+                error={delCampo === 'motivo' ? (error ?? undefined) : undefined}
+              />
+            )}
           </fieldset>
           {error && !delCampo && <AvisoEnfocado rol="alert">{error}</AvisoEnfocado>}
           <div className="flex justify-end gap-2">
@@ -158,6 +176,6 @@ export function RecibirSinEntrega({
           </div>
         </form>
       </Ventana>
-    </div>
+    </>
   )
 }

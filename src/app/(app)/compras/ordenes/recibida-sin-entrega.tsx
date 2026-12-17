@@ -38,7 +38,9 @@ export function RecibidaSinEntrega({
       <p className="flex items-start gap-2">
         <PackageCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-aviso" />
         <span>
-          <span className="font-medium">{paso.puesto} la recibió sin tu entrega marcada</span>
+          <span className="font-medium">
+            {paso.puesto} la recibió sin {revisa ? 'tu entrega marcada' : 'la entrega de Logística'}
+          </span>
           {paso.cuando && <span className="whitespace-nowrap"> el {fechaHora(paso.cuando)}</span>}: «{paso.motivo}». La
           entrega quedó hecha con su recepción.
         </span>
