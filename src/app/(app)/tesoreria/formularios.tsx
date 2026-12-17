@@ -694,8 +694,8 @@ export function PagarCompra({
         descripcion={
           aCuenta
             ? aCuenta.parciales
-              ? `${conPunto(proveedor)} Contabilidad registró la factura parcial ${aCuenta.parciales}, que se paga por ella en «Facturas por pagar»; la del resto todavía no: lo que pagues queda a cuenta. A cuenta se puede pagar hasta ${montoEntero(saldo, codigoMoneda)}.`
-              : `${conPunto(proveedor)} Va con factura y Contabilidad todavía no la registra: lo que pagues queda a cuenta. Hasta su total faltan ${montoEntero(saldo, codigoMoneda)}.`
+              ? `${conPunto(proveedor)} Contabilidad registró ${aCuenta.parciales.includes(',') ? 'las facturas parciales' : 'la factura parcial'} ${aCuenta.parciales} y la del resto todavía no. Lo que pagues lo toma primero la parcial a la que le falte algo; lo demás queda a cuenta para la factura del resto.`
+              : `${conPunto(proveedor)} Va con factura y Contabilidad todavía no la registra: lo que pagues queda a cuenta.`
             : `${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV.`
         }
         ancho="md"
@@ -721,6 +721,7 @@ export function PagarCompra({
               etiqueta={`Importe pagado (${codigoMoneda === 'USD' ? 'dólares' : 'soles'})`}
               htmlFor={campo('monto')}
               requerido
+              ayuda={aCuenta ? `A cuenta, hasta ${montoEntero(saldo, codigoMoneda)}.` : undefined}
             >
               {/* A cuenta no se propone el total: suele ser un adelanto, y el total propuesto se pagaba entero sin querer. */}
               <ImportePropuesto
@@ -858,10 +859,15 @@ export function AnularPagoCompra({
         <form onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={pagoId} />
           {aCuenta ? (
-            <p className="text-sm text-texto">
-              No salió, salió de otra cuenta o por otro monto, o el proveedor lo devolvió: se anula con su motivo y, si hace falta, se
-              registra bien. Si lo devolvió, escribe en el motivo el día y la operación de la devolución.
-            </p>
+            <>
+              {/* Un solo camino: la acción pide igual qué pasó, y a cuenta solo cabe «no salió» (o salió mal). */}
+              <input type="hidden" name="que_paso" value="no_salio" />
+              <input type="hidden" name="a_cuenta" value="si" />
+              <p className="text-sm text-texto">
+                No salió, salió de otra cuenta o por otro monto, o el proveedor lo devolvió: se anula con su motivo y, si hace falta,
+                se registra bien. Si lo devolvió, escribe en el motivo el día y la operación de la devolución.
+              </p>
+            </>
           ) : (
             <fieldset className="space-y-2">
               <legend className="mb-2 text-sm font-medium text-texto">¿Qué pasó con este pago?</legend>

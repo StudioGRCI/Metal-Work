@@ -48,7 +48,7 @@ begin
   returning id::text into v;
   perform set_config('prueba.prov_os', v, true);
   foreach v in array array['rq', 'oc18', 'oc18b', 'oc18c', 'oc18d', 'i4', 'oc24', 'oc24b', 'os28', 'os28b',
-                           'i1', 'i1b', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'f24', 'f24x', 'f24y', 'f24p', 'c24a', 'c24b', 'ps1', 'ps2'] loop
+                           'i1', 'i1b', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'f24', 'f24x', 'f24y', 'f24p', 'f24c', 'c24a', 'c24b', 'ps1', 'ps2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
@@ -466,6 +466,53 @@ select test.afirmar(
   (select anulado_en is null from public.pagos_orden_compra where id = pg_temp.id('p1'))
   and not exists (select 1 from public.pagos_orden_compra where id = pg_temp.id('p7')),
   'el ensayo no deja nada: el primer pago sigue y el de más no existe');
+-- La factura parcial de dos OC puede tomar de los pagos a cuenta de esta más de
+-- lo que le toca de ella: lo facturado se queda corto, y el tope que ve Tesorería
+-- no pasa de lo que le falta pagar a la OC. Lo que la pantalla ofrece, la base lo
+-- acepta. Se ensaya y se deshace.
+do $$
+declare
+  v_cc  record;
+  v_t   numeric := current_setting('prueba.total24')::numeric;
+  v_pag numeric;
+begin
+  begin
+    perform pg_temp.como('contabilidad');
+    insert into public.adquisiciones (id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago)
+    select pg_temp.id('f24c'), 'FACTURA_COMPRA', p.razon_social, p.numero_documento, 'F001-586', current_setting('prueba.hoy')::date,
+           current_setting('prueba.hoy')::date, 'PEN', 100, 'CONTADO'
+      from public.proveedores p where p.id = pg_temp.id('proveedor');
+    insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+    values ('comprobantes-financieros', 'adquisiciones/' || pg_temp.id('f24c') || '/comprobante.pdf', pg_temp.id('contabilidad'),
+            pg_temp.id('contabilidad')::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 2048));
+    insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id, parcial)
+    values (pg_temp.id('f24c'), pg_temp.id('oc24'), true), (pg_temp.id('f24c'), pg_temp.id('oc24b'), true);
+    update public.adquisiciones set estado = 'REGISTRADA', ruta_storage = 'adquisiciones/' || id || '/comprobante.pdf'
+     where id = pg_temp.id('f24c');
+    select coalesce(sum(monto), 0) into v_pag from public.pagos_orden_compra
+     where orden_compra_id = pg_temp.id('oc24') and anulado_en is null;
+    perform pg_temp.como('tesoreria');
+    execute 'set local role authenticated';
+    select facturado, tomado, por_pagar into v_cc from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24');
+    if not (v_cc.tomado > v_cc.facturado) then
+      raise exception 'FALLA: el ensayo no armó el caso (la factura de dos OC no tomó más de lo facturado a esta): %', row_to_json(v_cc);
+    end if;
+    if v_cc.por_pagar <> v_t - v_pag then
+      raise exception 'FALLA: con la factura de dos OC, a cuenta se ofrece % y a la OC le faltan %', v_cc.por_pagar, v_t - v_pag;
+    end if;
+    begin
+      perform public.entre_areas_seguir('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', pg_temp.id('oc24'), 'El proveedor pide el resto');
+    exception when others then null;  -- si el pendiente sigue abierto, ya deja seguir
+    end;
+    perform pg_temp.pagar('p8', 'oc24', v_cc.por_pagar);
+    raise notice '  ok · con la factura parcial de dos OC, el tope a cuenta es lo que le falta a la OC, y la base lo acepta';
+    raise exception 'deshacer' using errcode = 'ZZ582';
+  exception when sqlstate 'ZZ582' then null;
+  end;
+end $$;
+select test.afirmar(not exists (select 1 from public.adquisiciones where id = pg_temp.id('f24c'))
+                    and not exists (select 1 from public.pagos_orden_compra where id = pg_temp.id('p8')),
+  'el ensayo de la factura de dos OC no deja nada');
 select pg_temp.como('tesoreria');
 set local role authenticated;
 select public.anular_pago_compra(pg_temp.id('p6'), 'Se registró para probar el pago del resto');

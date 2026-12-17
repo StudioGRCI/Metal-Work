@@ -691,7 +691,7 @@ function ParteConBoletaFila({
               <span className="text-texto-suave">
                 <span className={p.anulado_en ? 'line-through' : undefined}>
                   Pago del {fecha(p.fecha_pago)} · <span className="tabular text-texto">{moneda(p.monto, m)}</span>
-                  {p.operacion && ` · op. ${p.operacion}`}
+                  {p.operacion && <> · <span className="whitespace-nowrap">op. {p.operacion}</span></>}
                 </span>
                 <CajaDeLaLinea cajas={cajas} id={p.id} tipo="pago" monedaDocumento={m} />
               </span>
@@ -1820,7 +1820,7 @@ function CompraConBoletaFila({
               <span className="text-texto-suave">
                 <span className={p.anulado_en ? 'line-through' : undefined}>
                   Pago del {fecha(p.fecha_pago)} · <span className="tabular text-texto">{moneda(p.monto, m)}</span>
-                  {p.operacion && ` · op. ${p.operacion}`}
+                  {p.operacion && <> · <span className="whitespace-nowrap">op. {p.operacion}</span></>}
                   {p.comprobante_proveedor && ` · boleta ${p.comprobante_proveedor}`}
                   {/* Lo anotó Contabilidad al llegar la factura: se pagó fuera del sistema (migración 20261022175000). */}
                   {p.pagado_fuera && ` · pagado fuera del sistema, según Contabilidad: «${p.pagado_fuera}»`}
@@ -1861,7 +1861,7 @@ function CompraConBoletaFila({
               <span className="text-texto-suave">
                 <span className={d.anulado_en ? 'line-through' : undefined}>
                   Devolución del {fecha(d.fecha)} · <span className="tabular text-texto">{moneda(d.monto, m)}</span>
-                  {d.operacion && ` · op. ${d.operacion}`}
+                  {d.operacion && <> · <span className="whitespace-nowrap">op. {d.operacion}</span></>}
                   {/* Lo que Tesorería dijo al registrarla: con lo que quedaba, la OC quedó pagada. */}
                   {d.deja_pagada && ' · con lo que quedaba, la OC quedó pagada'}
                 </span>
@@ -2034,6 +2034,8 @@ function CompraACuentaFila({
   const condicion = c.condicion_pago === 'CREDITO' ? `crédito a ${c.dias_credito ?? 0} días` : 'contado'
   const documentos: DocumentoParaPagar[] = verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(c.id), descarga: true }] : []
   const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio && !c.factura_otra_moneda
+  // Con una factura en otra moneda no se paga a cuenta: la cabecera dice el total, no lo que falta a cuenta.
+  const conFalta = saldo > 0 && (pagado > 0 || facturado > 0) && !c.factura_otra_moneda
   return (
     <article id={`a-cuenta-${c.id}`} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento" data-compra-a-cuenta={nombre}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -2080,8 +2082,10 @@ function CompraACuentaFila({
                   pagado a cuenta
                 </>
               )}
-              . Lo que les falte se paga por {varias ? 'ellas' : 'ella'} en «Facturas por pagar»; a cuenta, solo lo que espera la factura
-              del resto.
+              .{' '}
+              {c.factura_otra_moneda
+                ? null
+                : `Si ${varias ? 'a alguna le falta' : 'le falta'} algo, se paga en «Facturas por pagar» o lo toma el próximo pago a cuenta; lo demás espera a la factura del resto.`}
             </p>
           )}
           {c.factura_otra_moneda && (
@@ -2102,25 +2106,25 @@ function CompraACuentaFila({
         <div className="sm:text-right">
           {/* Lo que falta a cuenta, con lo pagado y lo facturado debajo; pagada, el total una sola vez. */}
           <p className="tabular text-sm font-semibold text-texto">
-            {saldo > 0 && (pagado > 0 || facturado > 0) ? 'Falta a cuenta ' : 'Total '}
-            <span className="whitespace-nowrap">{moneda(saldo > 0 && (pagado > 0 || facturado > 0) ? saldo : total, m)}</span>
+            {conFalta ? 'Falta a cuenta ' : 'Total '}
+            <span className="whitespace-nowrap">{moneda(conFalta ? saldo : total, m)}</span>
           </p>
           {(pagado > 0 || facturado > 0) && (
             <p className="tabular text-xs text-texto-suave">
-              {saldo > 0 && (
+              {conFalta && (
                 <>
                   Total <span className="whitespace-nowrap">{moneda(total, m)}</span>
                 </>
               )}
               {facturado > 0 && (
                 <>
-                  {saldo > 0 ? ' · facturado ' : 'Facturado '}
+                  {conFalta ? ' · facturado ' : 'Facturado '}
                   <span className="whitespace-nowrap">{moneda(facturado, m)}</span>
                 </>
               )}
               {pagado > 0 && (
                 <>
-                  {saldo > 0 || facturado > 0 ? ' · pagado a cuenta ' : 'Pagado a cuenta '}
+                  {conFalta || facturado > 0 ? ' · pagado a cuenta ' : 'Pagado a cuenta '}
                   <span className="whitespace-nowrap">{moneda(pagado, m)}</span>
                 </>
               )}
@@ -2154,7 +2158,7 @@ function CompraACuentaFila({
               <span className="text-texto-suave">
                 <span className={p.anulado_en ? 'line-through' : undefined}>
                   Pago a cuenta del {fecha(p.fecha_pago)} · <span className="tabular text-texto">{moneda(p.monto, m)}</span>
-                  {p.operacion && ` · op. ${p.operacion}`}
+                  {p.operacion && <> · <span className="whitespace-nowrap">op. {p.operacion}</span></>}
                 </span>
                 <CajaDeLaLinea cajas={cajas} id={p.id} tipo="pago" monedaDocumento={m} />
               </span>

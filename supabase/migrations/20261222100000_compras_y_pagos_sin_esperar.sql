@@ -58,7 +58,7 @@ do $$
 declare
   conocidas constant jsonb := '{
     "fn_recepcion_compra_entregada()": ["fe74c29bac40f0a61e33b8078f55e5f6", "2160445c9a62fc8b31be7130fded664e"],
-    "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "88a2e00fbd056a0e77340f3afd9d2f5c"],
+    "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "7f82a904ceab891c8110b19b04f8e914"],
     "compras_del_cierre(uuid[])": ["49719c6a665b653d2c1e0d3177e2f921", "6c6a870bef87bf6574502bebe9319fce"],
     "conciliar_pago_directo(uuid[])": ["e472b8b5566e66f003e6edcd0025bc28", "effa3347b01dcf35b18b15548f5c96ee"],
     "fn_os_aprobada_con_cuenta()": ["dfd840ccff49beba07fc2395505a7ee4", "4b2f49314d8a0efe8202dde211fc7e89"],
@@ -408,7 +408,9 @@ revoke all on function public.compra_facturada_entera(uuid) from public, anon, a
 -- cubren se paga por ellas en «Facturas por pagar» (o lo toman de lo pagado a
 -- cuenta): pagarlo además a cuenta era pagarlo dos veces. Queda por pagar a
 -- cuenta su total, menos lo facturado, menos lo pagado a cuenta que ninguna
--- factura tomó (lo neto de lo que el proveedor devolvió). La factura parcial en
+-- factura tomó (lo neto de lo que el proveedor devolvió), y nunca más de lo que
+-- le falta pagar: la factura parcial de dos OC puede tomar de esta más de lo que
+-- le toca, y entonces lo facturado se queda corto. La factura parcial en
 -- otra moneda no puede tomar un pago a cuenta: se dice cuál, y no se paga a cuenta.
 create or replace function public.lo_que_falta_a_cuenta(p_compra uuid)
 returns table (facturado numeric, tomado numeric, libre numeric, por_pagar numeric, otra_moneda text)
@@ -437,7 +439,7 @@ begin
     join public.adquisiciones a on a.id = x.adquisicion_id and a.estado = 'REGISTRADA'
    where p.orden_compra_id = p_compra and x.anulado_en is null;
   libre := greatest(v_pagado - tomado, 0);
-  por_pagar := greatest(round(v_total - facturado - libre, 2), 0);
+  por_pagar := greatest(round(least(v_total - facturado - libre, v_total - v_pagado), 2), 0);
   select a.numero_documento || ' en ' || case when a.moneda = 'USD' then 'dólares' else 'soles' end into otra_moneda
     from public.facturas_de_la_compra(p_compra) f
     join public.adquisiciones a on a.id = f.adquisicion_id
@@ -586,11 +588,11 @@ begin
         v_cc.otra_moneda, v_nombre using errcode = 'check_violation';
     end if;
     if v_cc.por_pagar <= 0.005 then
-      raise exception 'A la % no le queda nada que pagar a cuenta: lo que falta se paga por sus facturas (%) en «Facturas por pagar».', v_nombre, v_parc
+      raise exception 'A la % no le queda nada que pagar a cuenta: entre lo que Contabilidad ya facturó (%) y lo pagado a cuenta, está cubierta. Si a sus facturas les falta algo, se paga en «Facturas por pagar».', v_nombre, v_parc
         using errcode = 'check_violation';
     end if;
     if p_monto > v_cc.por_pagar + 0.005 then
-      raise exception 'Contabilidad ya registró facturas de la % por %, que se pagan por ellas en «Facturas por pagar» (%): a cuenta se puede pagar hasta %.',
+      raise exception 'Contabilidad ya registró facturas de la % por % (%): a cuenta se puede pagar hasta %, lo que todavía no está facturado ni pagado.',
         v_nombre, v_mon || to_char(v_cc.facturado, 'FM999G999G990D00'), v_parc, v_mon || to_char(v_cc.por_pagar, 'FM999G999G990D00')
         using errcode = 'check_violation';
     end if;
@@ -1144,9 +1146,7 @@ begin
          pe.avanzo_puesto, pe.motivo, pe.abierto_en,
          (select string_agg(a.numero_documento, ', ' order by a.fecha_emision, a.creado_en)
             from public.facturas_de_la_compra(c.id) f join public.adquisiciones a on a.id = f.adquisicion_id),
-         coalesce((select sum(x.monto) from public.pagos_adquisicion x
-                     join public.pagos_orden_compra pp on pp.id = x.pago_orden_compra_id and pp.anulado_en is null
-                    where pp.orden_compra_id = c.id and x.anulado_en is null), 0)::numeric(14, 2),
+         lf.tomado::numeric(14, 2),
          lf.facturado::numeric(14, 2), lf.por_pagar::numeric(14, 2), lf.otra_moneda
     from public.ordenes_compra_materiales c
     left join public.proveedores p on p.id = c.proveedor_id

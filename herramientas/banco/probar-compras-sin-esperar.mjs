@@ -357,7 +357,7 @@ async function pagarACuenta(ancho, oc) {
   const conParcial = tes.locator(`#compras-a-cuenta [data-compra-a-cuenta="${oc.numero}"]`)
   const linea = (await conParcial.locator('[data-factura-parcial]').count()) ? limpio(await conParcial.locator('[data-factura-parcial]').innerText()) : ''
   comprobar(
-    linea.includes(parcial) && /tomó S\/ 40\.00 de lo pagado a cuenta/.test(linea) && /espera la factura del resto/.test(linea),
+    linea.includes(parcial) && /tomó S\/ 40\.00 de lo pagado a cuenta/.test(linea) && /factura del resto/.test(linea),
     `tras la factura parcial, la OC sigue con lo que tomó y lo que falta: «${linea}»`,
   )
   const sigue = await pendiente('FACTURA_REGISTRADA_PARA_PAGAR', oc.id)
@@ -375,9 +375,30 @@ async function pagarACuenta(ancho, oc) {
   const ventana = tes.locator('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])').last()
   await ventana.waitFor({ timeout: 10000 })
   const enLaVentana = limpio(await ventana.innerText())
-  comprobar(enLaVentana.includes(`A cuenta se puede pagar hasta ${tope}`) && enLaVentana.includes(parcial), `la ventana dice la factura parcial y el tope a cuenta: «${enLaVentana.slice(0, 220)}»`)
+  comprobar(enLaVentana.includes(`A cuenta, hasta ${tope}`) && enLaVentana.includes(parcial) && /lo toma primero la parcial/.test(enLaVentana),
+    `la ventana dice la factura parcial, que toma primero lo que le falte, y el tope junto al importe: «${enLaVentana.slice(0, 260)}»`)
   comprobar((await ventana.locator('input[name="monto"]').getAttribute('max')) === Number(cuenta.tope).toFixed(2), 'y el importe no deja pasar del tope')
   await tes.keyboard.press('Escape')
+  await ventana.waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
+
+  // Anular el pago a cuenta, con clic: la ventana va por un solo camino y la base lo anula.
+  const [suPago] = await consulta(
+    `select id::text from public.pagos_orden_compra where orden_compra_id = $1 and anulado_en is null and creado_en >= $2 order by creado_en limit 1`,
+    [oc.id, desde],
+  )
+  await conParcial.locator(`[data-anular-pago-compra="${suPago.id}"]`).click()
+  const anular = tes.locator('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])').last()
+  await anular.waitFor({ timeout: 10000 })
+  comprobar((await anular.locator('input[type="radio"]').count()) === 0, 'anular un pago a cuenta no pide elegir qué pasó')
+  await anular.locator('[name="motivo"]').fill('Salió de otra cuenta: se registra bien')
+  await anular.locator('button[type="submit"]').last().click()
+  const anulado = await hasta(
+    async () => (await consulta(`select anulado_en is not null as si from public.pagos_orden_compra where id = $1`, [suPago.id]))[0].si,
+    (si) => si === true,
+  )
+  comprobar(anulado === true, 'el pago a cuenta queda anulado en la base')
+  const aviso = limpio(await tes.locator('[role="status"]').allInnerTexts().then((x) => x.join(' ')))
+  comprobar(/Pago a cuenta anulado/.test(aviso), `y la pantalla lo dice: «${aviso.slice(0, 200)}»`)
 }
 
 /** La factura parcial que registra Contabilidad, con su sesión y su PDF en Storage. */

@@ -293,7 +293,7 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
     guardado.error || !guardado.data
       ? 'Pago registrado.'
       : dato(formulario, 'con_factura') === 'si'
-        ? 'Pago a cuenta registrado: la factura de la OC lo toma al registrarse (la parcial ya registrada, en el acto).'
+        ? 'Pago a cuenta registrado: lo toma la factura de la OC.'
         : guardado.data.cancela
           ? 'Pago registrado: la OC queda pagada.'
           : 'Pago a cuenta registrado.'
@@ -344,7 +344,12 @@ export async function anularPagoCompra(_previo: unknown, formulario: FormData): 
     situacionDeLaCompraDelPago(supabase, analisis.data.id),
   ])
   repintarPagosDeCompra()
-  return { ok: true, mensaje: `${queQuedaTrasAnular(situacion)} ${caja}`.trim() }
+  // El pago a cuenta de una OC con factura: lo que falta se ve en su fila, que cuenta lo facturado y lo pagado por sus facturas.
+  const queQueda =
+    dato(formulario, 'a_cuenta') === 'si'
+      ? 'Pago a cuenta anulado: si una factura lo había tomado, vuelve a deberlo en «Facturas por pagar». Lo que falta a cuenta se ve en la fila de la OC.'
+      : queQuedaTrasAnular(situacion)
+  return { ok: true, mensaje: `${queQueda} ${caja}`.trim() }
 }
 
 type SituacionDePago = Database['public']['Functions']['situacion_de_pago_de_compra']['Returns'][number]
