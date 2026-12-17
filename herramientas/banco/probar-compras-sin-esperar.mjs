@@ -116,7 +116,8 @@ const aCuenta = (
   await comoPuesto(
     'tesoreria',
     `select id::text, numero, total from public.compras_con_factura_sin_registrar()
-      where not sin_precio and factura_anexada is null and coalesce(pagado, 0) = 0 order by numero`,
+      where not sin_precio and factura_anexada is null and factura_comun is null and factura_otra_moneda is null
+        and facturas_parciales is null and coalesce(pagado, 0) = 0 order by numero`,
   )
 ).filter((c) => Number(c.total) > 0)
 

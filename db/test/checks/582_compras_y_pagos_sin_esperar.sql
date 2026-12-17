@@ -48,7 +48,7 @@ begin
   returning id::text into v;
   perform set_config('prueba.prov_os', v, true);
   foreach v in array array['rq', 'oc18', 'oc18b', 'oc18c', 'oc18d', 'i4', 'oc24', 'oc24b', 'os28', 'os28b',
-                           'i1', 'i1b', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'pf', 'f24', 'f24x', 'f24y', 'f24p', 'f24c', 'c24a', 'c24b', 'ps1', 'ps2'] loop
+                           'i1', 'i1b', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'pf', 'f24', 'f24x', 'f24y', 'f24p', 'f24c', 'd24a', 'c24a', 'c24b', 'ps1', 'ps2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
@@ -478,7 +478,8 @@ select test.afirmar(
 -- reparte en proporción al total de cada OC, no por lo que de verdad trae de
 -- cada una, y repartido así el pago salía dos veces o la factura del resto no se
 -- podía registrar. Se cierra desde los dos lados. Se ensaya y se deshace.
-create or replace function pg_temp.registrar_comun() returns void language plpgsql as $f$
+-- `p_ocs`: las OC a las que Contabilidad la enlaza como parcial.
+create or replace function pg_temp.registrar_comun(p_ocs text[] default array['oc24', 'oc24b']) returns void language plpgsql as $f$
 begin
   perform pg_temp.como('contabilidad');
   insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
@@ -491,16 +492,31 @@ begin
          current_setting('prueba.hoy')::date, 'PEN', 100, 'CONTADO'
     from public.proveedores p where p.id = pg_temp.id('proveedor');
   insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id, parcial)
-  values (pg_temp.id('f24c'), pg_temp.id('oc24'), true), (pg_temp.id('f24c'), pg_temp.id('oc24b'), true);
+  select pg_temp.id('f24c'), pg_temp.id(x), true from unnest(p_ocs) x;
   update public.adquisiciones set estado = 'REGISTRADA', ruta_storage = 'adquisiciones/' || id || '/comprobante.pdf'
    where id = pg_temp.id('f24c');
+  execute 'reset role';
+end $f$;
+-- Logística anexa a la OC `p_oc` la factura F001-586 (su PDF y su número).
+create or replace function pg_temp.anexar_comun(p_oc text default 'oc24') returns void language plpgsql as $f$
+declare v_ruta text := 'compra/' || pg_temp.id(p_oc) || '/' || pg_temp.id('d24a') || '.pdf';
+begin
+  perform pg_temp.como('comprador');
+  insert into storage.objects (bucket_id, name, owner_id, metadata)
+  values ('documentos-compras', v_ruta, pg_temp.id('comprador')::text, '{"mimetype": "application/pdf", "size": 2048}')
+  on conflict do nothing;
+  execute 'set local role authenticated';
+  insert into public.documentos_compra_material (id, orden_compra_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes,
+                                                 numero_documento, fecha_emision)
+  values (pg_temp.id('d24a'), pg_temp.id(p_oc), 'FACTURA', 'factura.pdf', v_ruta, 'application/pdf', 2048,
+          'F001-586', current_setting('prueba.hoy')::date);
   execute 'reset role';
 end $f$;
 select pg_temp.como('contabilidad');
 set local role authenticated;
 select test.afirmar(
   public.factura_que_no_toma_lo_pagado_a_cuenta(array[pg_temp.id('oc24'), pg_temp.id('oc24b')], array[pg_temp.id('oc24')], 'PEN', 100)
-    like '%parcial de varias OC no puede tomar lo pagado a cuenta%',
+    like '%parcial de varias OC no le puede descontar ese pago%anule el pago a cuenta%',
   'antes de crearla, Contabilidad sabe que la parcial de varias OC no toma lo pagado a cuenta');
 reset role;
 do $$
@@ -515,11 +531,61 @@ begin
       raise exception 'FALLA: la factura parcial de varias OC se registró con una OC pagada a cuenta';
     exception when check_violation then
       get stacked diagnostics v_err = message_text;
-      if v_err not like '%no se puede repartir entre ellas%' then
+      if v_err not like '%F001-586 (también de la OC-%) va como parcial%anule el pago a cuenta%' then
         raise exception 'FALLA: la factura parcial de varias OC cayó por otra cosa: %', v_err;
       end if;
     end;
     raise notice '  ok · la factura parcial de varias OC no se registra si alguna se pagó a cuenta';
+    raise exception 'deshacer' using errcode = 'ZZ582';
+  exception when sqlstate 'ZZ582' then null;
+  end;
+  -- Lo mismo si la OC pagada a cuenta la ve por el anexo de Logística y no por
+  -- un vínculo: con el anexo hecho antes, la factura no se registra...
+  begin
+    perform pg_temp.anexar_comun();
+    begin
+      perform pg_temp.registrar_comun(array['oc24b']);
+      raise exception 'FALLA: la factura parcial se registró con la OC pagada a cuenta que la ve por el anexo';
+    exception when check_violation then
+      get stacked diagnostics v_err = message_text;
+      if v_err not like '%F001-586 (también de la OC-%) va como parcial%' then
+        raise exception 'FALLA: con el anexo antes, la factura cayó por otra cosa: %', v_err;
+      end if;
+    end;
+    raise notice '  ok · ni si la OC pagada a cuenta la ve por el anexo de Logística';
+    raise exception 'deshacer' using errcode = 'ZZ582';
+  exception when sqlstate 'ZZ582' then null;
+  end;
+  -- ... y registrada antes, Logística no la anexa a la OC pagada a cuenta.
+  begin
+    perform pg_temp.registrar_comun(array['oc24b']);
+    begin
+      perform pg_temp.anexar_comun();
+      raise exception 'FALLA: Logística anexó la factura parcial de otra OC a la OC pagada a cuenta';
+    exception when check_violation then
+      get stacked diagnostics v_err = message_text;
+      if v_err not like '%F001-586 (también de la OC-%) va como parcial%' then
+        raise exception 'FALLA: el anexo cayó por otra cosa: %', v_err;
+      end if;
+    end;
+    raise notice '  ok · ni se le anexa después a la OC pagada a cuenta';
+    raise exception 'deshacer' using errcode = 'ZZ582';
+  exception when sqlstate 'ZZ582' then null;
+  end;
+  -- Ni la parcial de la OC pagada a cuenta, que ya tomó ese pago, se anexa a otra
+  -- OC: con el anexo la base la repartiría entre las dos.
+  begin
+    perform pg_temp.registrar_comun(array['oc24']);
+    begin
+      perform pg_temp.anexar_comun('oc24b');
+      raise exception 'FALLA: Logística anexó a otra OC la parcial que ya tomó lo pagado a cuenta';
+    exception when check_violation then
+      get stacked diagnostics v_err = message_text;
+      if v_err not like '%F001-586 (también de la OC-%) va como parcial%' then
+        raise exception 'FALLA: el anexo a la otra OC cayó por otra cosa: %', v_err;
+      end if;
+    end;
+    raise notice '  ok · ni la parcial que ya tomó lo pagado a cuenta se anexa a otra OC';
     raise exception 'deshacer' using errcode = 'ZZ582';
   exception when sqlstate 'ZZ582' then null;
   end;
@@ -534,8 +600,8 @@ begin
     perform pg_temp.registrar_comun();
     perform pg_temp.como('tesoreria');
     execute 'set local role authenticated';
-    select factura_comun, por_pagar into v_x from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24b');
-    if v_x.factura_comun is distinct from 'F001-586' then
+    select factura_comun, factura_comun_id, por_pagar into v_x from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24b');
+    if v_x.factura_comun not like 'F001-586 (también de la %' or v_x.factura_comun_id is distinct from pg_temp.id('f24c') then
       raise exception 'FALLA: la fila de Tesorería no dice la factura parcial de varias OC: %', row_to_json(v_x);
     end if;
     perform public.entre_areas_seguir('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', pg_temp.id('oc24b'), 'El proveedor pide adelanto');
@@ -554,7 +620,8 @@ begin
   end;
 end $$;
 select test.afirmar(not exists (select 1 from public.adquisiciones where id = pg_temp.id('f24c'))
-                    and not exists (select 1 from public.pagos_orden_compra where id in (pg_temp.id('p7'), pg_temp.id('p8'))),
+                    and not exists (select 1 from public.pagos_orden_compra where id in (pg_temp.id('p7'), pg_temp.id('p8')))
+                    and not exists (select 1 from public.documentos_compra_material where id = pg_temp.id('d24a')),
   'el ensayo de la factura de dos OC no deja nada');
 select pg_temp.como('tesoreria');
 set local role authenticated;

@@ -2067,13 +2067,17 @@ function CompraACuentaFila({
           </p>
           {c.factura_anexada && (
             <p className="text-xs text-texto-suave">
-              Logística anexó la factura {c.factura_anexada}: cuando Contabilidad la registre, toma lo pagado a cuenta, y lo que falte se paga por ella en «Facturas por pagar».
+              Logística anexó la factura {c.factura_anexada}
+              {pagado > 0
+                ? ': cuando Contabilidad la registre, toma lo pagado a cuenta, y lo que falte se paga por ella en «Facturas por pagar».'
+                : '. Contabilidad todavía no la registra.'}
             </p>
           )}
           {c.facturas_parciales && (
             <p className="text-xs text-texto-suave" data-factura-parcial>
               Contabilidad registró {varias ? 'las facturas parciales' : 'la factura parcial'} {c.facturas_parciales}
-              {facturado > 0 && (
+              {/* De la factura de varias OC, la base cuenta a cada una una parte en proporción: no se dice como si fuera lo facturado. */}
+              {facturado > 0 && !c.factura_comun && (
                 <>
                   {' '}
                   por <span className="tabular whitespace-nowrap">{moneda(facturado, m)}</span>
@@ -2104,12 +2108,15 @@ function CompraACuentaFila({
           )}
           {c.factura_comun && !c.factura_otra_moneda && (
             <p className="text-xs text-aviso" data-factura-comun>
-              Contabilidad registró la factura {c.factura_comun} como parcial de esta OC y de otras: un pago a cuenta no se puede repartir
-              entre ellas. Lo que falta se paga por sus facturas en{' '}
-              <a href="#facturas-por-pagar" className="font-medium underline-offset-2 hover:underline">
+              Contabilidad registró la factura {c.factura_comun} como parcial de esta OC: un pago a cuenta no se puede repartir entre
+              ellas. Lo facturado se paga por ella en{' '}
+              <a
+                href={c.factura_comun_id ? `#factura-${c.factura_comun_id}` : '#facturas-por-pagar'}
+                className="font-medium underline underline-offset-2"
+              >
                 «Facturas por pagar»
               </a>
-              .
+              ; lo que falte, por la factura del resto, que Contabilidad todavía no registra.
             </p>
           )}
           {c.factura_otra_moneda && (

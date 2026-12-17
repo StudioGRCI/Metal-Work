@@ -19632,6 +19632,7 @@ export type Database = {
           factura_otra_moneda: string | null
           parciales_deben: number | null
           factura_comun: string | null
+          factura_comun_id: string | null
         }[]
       }
       compras_de_la_factura: {
@@ -19809,6 +19810,14 @@ export type Database = {
           ordenes: string[] | null
           codigos: string[] | null
           impide: string | null
+        }[]
+      }
+      compras_que_ven_la_factura: {
+        Args: {
+          p_factura: string | null
+        }
+        Returns: {
+          orden_compra_id: string | null
         }[]
       }
       compras_sin_factura: {
@@ -21269,6 +21278,16 @@ export type Database = {
           p_compra: string | null
         }
         Returns: string
+      }
+      factura_parcial_comun_de: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: {
+          adquisicion_id: string | null
+          numero: string | null
+          otras: string | null
+        }[]
       }
       factura_que_no_toma_lo_pagado_a_cuenta: {
         Args: {
