@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { enlacesDeFotos } from '@/lib/datos/avances'
+import { salidaDelVehiculoDeLaOt } from '@/lib/datos/ordenes'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -135,7 +136,7 @@ export async function expedienteDeOrden(ordenId: string, opciones: { verCosteo: 
   const supabase = await createClient()
   const verMargen = opciones.verCosteo && Boolean(opciones.verMargen)
 
-  const [etapas, areas, diario, evidencias, acta, liberacion, salida, planos, materiales, resumen, detalle, enSoles, cierre, margen, venta, presupuesto] =
+  const [etapas, areas, diario, evidencias, acta, liberacion, salida, planos, materiales, resumen, detalle, enSoles, cierre, margen, venta, presupuesto, salidaDelVehiculo] =
     await Promise.all([
       supabase
         .from('ot_etapas')
@@ -208,6 +209,9 @@ export async function expedienteDeOrden(ordenId: string, opciones: { verCosteo: 
         : Promise.resolve({ data: null, error: null }),
       // El presupuesto delata el precio (precio sin IGV ÷ 1.15): las llaves del margen.
       verMargen ? supabase.rpc('presupuesto_ot', { p_orden: ordenId }).maybeSingle() : Promise.resolve({ data: null, error: null }),
+      // La salida que consta en el registro del vehículo, la misma de la pestaña
+      // «Entrega»: la lee todo el que ve la OT.
+      salidaDelVehiculoDeLaOt(ordenId),
     ])
 
   if (etapas.error) throw new Error(`No se pudieron leer las etapas: ${etapas.error.message}`)
@@ -261,6 +265,8 @@ export async function expedienteDeOrden(ordenId: string, opciones: { verCosteo: 
     acta: (acta.data ?? null) as ActaExpediente | null,
     liberacion: liberacion.data ?? null,
     salida: salida.data ? { creado_en: salida.data.creado_en, constancia: salida.data.constancia } : null,
+    /** Cuándo salió el vehículo de la planta según su registro; `null` si no salió o salió al arenado. */
+    salidaDelVehiculo,
     planos: planos.data ?? [],
     materiales: materiales.data ?? [],
     costo: opciones.verCosteo

@@ -183,7 +183,7 @@ test('la OT con el plan completo espera a quien puede iniciarla, y dice si nadie
 test('la OT terminada espera el acta; la que está en el taller no espera a otra área', () => {
   assert.deepEqual(loQueEsperaLaOt(ot({ estado: 'TERMINADA', terminadaEn: '2026-12-10T12:00:00-05:00' }), PUEDE), {
     tiene: 'Administración',
-    espera: 'Registra el acta de entrega.',
+    espera: 'Registra el acta de conformidad.',
     desde: '2026-12-10T12:00:00-05:00',
     sinCuenta: false,
   })
@@ -251,7 +251,7 @@ test('la OT que ya salió de la planta sin su acta la espera quien la registra; 
   for (const reglas of [SOLA, null]) {
     assert.deepEqual(loQueEsperaLaOt(salio, PUEDE, reglas), {
       tiene: 'Administración',
-      espera: 'Registra el acta de entrega: la unidad ya salió de la planta.',
+      espera: 'Registra el acta de conformidad: la unidad ya salió de la planta.',
       desde: '2026-12-12T09:30:00-05:00',
       sinCuenta: false,
     })
@@ -260,10 +260,54 @@ test('la OT que ya salió de la planta sin su acta la espera quien la registra; 
   assert.equal(loQueEsperaLaOt({ ...salio, estadoDesde: null }, PUEDE, SOLA)?.desde, '2026-12-10T12:00:00-05:00')
   assert.equal(loQueEsperaLaOt({ ...salio, sinActa: false }, PUEDE, SOLA), null)
   // La terminada espera el acta igual, con las reglas en cualquier modo.
-  assert.equal(loQueEsperaLaOt(ot({ estado: 'TERMINADA', terminadaEn: '2026-12-10T12:00:00-05:00' }), PUEDE, SOLA)?.espera, 'Registra el acta de entrega.')
+  assert.equal(loQueEsperaLaOt(ot({ estado: 'TERMINADA', terminadaEn: '2026-12-10T12:00:00-05:00' }), PUEDE, SOLA)?.espera, 'Registra el acta de conformidad.')
   for (const estado of ['BORRADOR', 'EN_PROCESO', 'PAUSADA', 'FACTURADA', 'ANULADA']) {
     assert.equal(loQueEsperaLaOt(ot({ estado }), PUEDE, SOLA), null, estado)
   }
+})
+
+test('mientras falte la liberación de Tesorería, la OT que espera su acta la tiene Tesorería', () => {
+  const CON_QUIEN_LIBERA = { ...PUEDE, liberar: { nombre: 'Administración, Gerencia y Tesorería', sinCuenta: false } }
+  // Terminada y sin liberar: el acta no entra todavía, así que no se le pide a quien la registra.
+  const terminada = ot({ estado: 'TERMINADA', terminadaEn: '2026-12-10T12:00:00-05:00', liberada: false })
+  assert.deepEqual(loQueEsperaLaOt(terminada, CON_QUIEN_LIBERA, SOLA), {
+    tiene: 'Tesorería',
+    espera: 'Libera la salida de la unidad: sin la liberación el acta de conformidad no se registra.',
+    desde: '2026-12-10T12:00:00-05:00',
+    sinCuenta: false,
+  })
+  // La que ya salió de la planta sin acta y sin liberación: lo mismo, y se dice que ya salió.
+  const salio = ot({ estado: 'ENTREGADA', terminadaEn: '2026-12-10T12:00:00-05:00', estadoDesde: '2026-12-12T09:30:00-05:00', sinActa: true, liberada: false })
+  for (const reglas of [SOLA, null]) {
+    assert.deepEqual(loQueEsperaLaOt(salio, CON_QUIEN_LIBERA, reglas), {
+      tiene: 'Tesorería',
+      espera: 'Libera la salida: la unidad ya salió de la planta, y sin la liberación el acta de conformidad no se registra.',
+      desde: '2026-12-12T09:30:00-05:00',
+      sinCuenta: false,
+    })
+  }
+  // Si nadie con cuenta puede liberar, se dice; sin saber quién libera, no se afirma.
+  assert.equal(loQueEsperaLaOt(salio, { ...PUEDE, liberar: { nombre: 'Tesorería', sinCuenta: true } }, SOLA)?.sinCuenta, true)
+  assert.equal(loQueEsperaLaOt(salio, PUEDE, SOLA)?.sinCuenta, false)
+  // Liberada: la tiene quien registra el acta, desde la liberación, que es desde cuando puede.
+  const liberada = { ...salio, liberada: true, liberadaEn: '2026-12-14T08:00:00-05:00' }
+  assert.deepEqual(loQueEsperaLaOt(liberada, CON_QUIEN_LIBERA, SOLA), {
+    tiene: 'Administración',
+    espera: 'Registra el acta de conformidad: la unidad ya salió de la planta.',
+    desde: '2026-12-14T08:00:00-05:00',
+    sinCuenta: false,
+  })
+  // Liberada antes de salir (lo de siempre): espera desde que salió, no desde la liberación.
+  assert.equal(loQueEsperaLaOt({ ...liberada, liberadaEn: '2026-12-11T08:00:00-05:00' }, CON_QUIEN_LIBERA, SOLA)?.desde, '2026-12-12T09:30:00-05:00')
+  assert.equal(
+    loQueEsperaLaOt({ ...terminada, liberada: true, liberadaEn: '2026-12-11T08:00:00-05:00' }, CON_QUIEN_LIBERA, SOLA)?.desde,
+    '2026-12-11T08:00:00-05:00',
+  )
+  // Sin el dato de la liberación (no se pudo leer, o no se pidió) no se afirma que falta.
+  assert.equal(loQueEsperaLaOt({ ...salio, liberada: null }, CON_QUIEN_LIBERA, SOLA)?.tiene, 'Administración')
+  assert.equal(loQueEsperaLaOt({ ...salio, liberada: undefined }, CON_QUIEN_LIBERA, SOLA)?.tiene, 'Administración')
+  // Con su acta, la entregada no espera a nadie, liberada o no.
+  assert.equal(loQueEsperaLaOt({ ...salio, sinActa: false }, CON_QUIEN_LIBERA, SOLA), null)
 })
 
 test('los planos sin recibir se juntan por área y código', () => {

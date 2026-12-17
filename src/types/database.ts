@@ -8261,6 +8261,38 @@ export type Database = {
         }
         Relationships: []
       }
+      ot_estados_sin_poner_al_dia: {
+        Row: {
+          orden_id: string
+          motivo: string
+          desde: string
+          ultimo_intento: string
+          intentos: number
+        }
+        Insert: {
+          orden_id: string
+          motivo: string
+          desde?: string
+          ultimo_intento?: string
+          intentos?: number
+        }
+        Update: {
+          orden_id?: string
+          motivo?: string
+          desde?: string
+          ultimo_intento?: string
+          intentos?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ot_estados_sin_poner_al_dia_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: true
+            referencedRelation: "ordenes_trabajo"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       ot_etapa_reportes: {
         Row: {
           id: string
@@ -22771,17 +22803,36 @@ export type Database = {
         }
         Returns: null
       }
+      ot_anotar_que_no_se_puso_al_dia: {
+        Args: {
+          p_orden: string | null
+          p_motivo: string | null
+        }
+        Returns: null
+      }
       ot_anulada_que_reabre_la_venta: {
         Args: {
           p_cotizacion: string | null
         }
         Returns: string
       }
+      ot_avance_de_sus_etapas: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: number
+      }
       ot_con_su_vehiculo_en_el_arenado: {
         Args: {
           p_orden: string | null
         }
         Returns: boolean
+      }
+      ot_cuando_salio_su_vehiculo: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: string
       }
       ot_lista_para_facturar_desde: {
         Args: {
@@ -22840,6 +22891,17 @@ export type Database = {
           fallaron: number | null
         }[]
       }
+      ot_poner_al_dia_y_anotar: {
+        Args: {
+          p_orden: string | null
+          p_regla?: string | null
+          p_sin_esperar?: boolean | null
+        }
+        Returns: {
+          estado: string | null
+          fallo: boolean | null
+        }
+      }
       ot_recalcular_avance: {
         Args: {
           p_orden_id: string | null
@@ -22867,6 +22929,14 @@ export type Database = {
           p_usuario_id?: string | null
         }
         Returns: string
+      }
+      ot_salida_del_vehiculo: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: {
+          salida_en: string | null
+        }[]
       }
       ot_sin_codigo_desde: {
         Args: {

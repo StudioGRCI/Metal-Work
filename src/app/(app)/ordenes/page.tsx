@@ -74,10 +74,16 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
   // registra el acta, que es quien las atiende.
   const atiendeLaSalida = puede(perfil, ['tesoreria.liberar', 'ordenes.entregar'])
   const faltaElActa = atiendeLaSalida && params.acta === FILTRO_FALTA_EL_ACTA
-  const [porCerrar, esperanElActa] = await Promise.all([
+  // A quien atiende la salida, la lista le marca además cuál de las entregadas
+  // sigue sin acta: es la misma lectura que cuenta su menú, una por pedido. Con
+  // el filtro puesto, si no se puede leer la lista falla, como siempre; sin él
+  // es solo la marca, y la lista sale igual sin ella.
+  const [porCerrar, lasQueEsperanElActa] = await Promise.all([
     costoPorCerrar ? ordenesConCostoPorCerrar() : Promise.resolve(undefined),
-    faltaElActa ? ordenesQueEsperanElActa().then((ordenes) => ordenes.map((o) => o.id)) : Promise.resolve(undefined),
+    !atiendeLaSalida ? Promise.resolve(undefined) : faltaElActa ? ordenesQueEsperanElActa() : ordenesQueEsperanElActa().catch(() => undefined),
   ])
+  const esperanElActa = faltaElActa ? lasQueEsperanElActa?.map((o) => o.id) : undefined
+  const entregadasSinActa = new Set((lasQueEsperanElActa ?? []).filter((o) => o.estado === 'ENTREGADA').map((o) => o.id))
   // Los id van en la dirección de la consulta: con cientos, la lista fallaría.
   // Se listan las más recientes y el encabezado dice cuántas quedan fuera. Con
   // los dos filtros, las que están en las dos listas.
@@ -204,6 +210,9 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
     return {
       orden,
       estado: estadoDeOrden(orden.estado, orden.abierta_en_taller),
+      // Entregada porque la unidad ya salió, y sin su acta de conformidad: la
+      // excepción entre las entregadas, que si no se ve igual a las demás.
+      sinActa: orden.estado === 'ENTREGADA' && entregadasSinActa.has(orden.id ?? ''),
       prioridad: definir(PRIORIDAD, orden.prioridad),
       atraso,
       habiles,
@@ -316,7 +325,7 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
           y 767 la tabla tampoco cabía y se deslizaba de costado. */}
       {filas.length > 0 && (
         <ul className="mt-4 space-y-3 md:hidden">
-          {filas.map(({ orden, estado, prioridad, unidad, plazo }) => (
+          {filas.map(({ orden, estado, sinActa, prioridad, unidad, plazo }) => (
             <li key={orden.id}>
               <Link
                 href={enlaceDeOrden(orden.id)}
@@ -330,6 +339,7 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
                       {prioridad.etiqueta}
                     </span>
                     <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
+                    {sinActa && <Insignia tono="aviso" data-sin-acta>Sin acta</Insignia>}
                   </span>
                 </div>
                 <p className="mt-2 text-sm font-medium text-texto">
@@ -412,7 +422,7 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
             </tr>
           </TablaCabecera>
           <tbody>
-            {filas.map(({ orden, estado, prioridad, unidad, plazo }) => {
+            {filas.map(({ orden, estado, sinActa, prioridad, unidad, plazo }) => {
                 return (
                   <TR key={orden.id}>
                     <TD className="whitespace-nowrap">
@@ -481,8 +491,13 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
                       </p>
                     </TD>
 
+                    {/* «Sin acta» va debajo del estado, no al lado: al lado ensanchaba
+                        la columna y la tabla se salía de costado en el monitor. */}
                     <TD>
-                      <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
+                      <span className="flex flex-col items-start gap-1">
+                        <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
+                        {sinActa && <Insignia tono="aviso" data-sin-acta>Sin acta</Insignia>}
+                      </span>
                     </TD>
 
                     <TD>

@@ -1273,9 +1273,33 @@ Lo que tiene que saber quien cruce permisos:
   (`ver_ot_entregas`), que tienen todos los puestos con esos permisos.
 - **En «Entre áreas»**, la OT aprobada o programada ya no espera a quien tiene
   `ordenes.cambiar_estado`: espera el primer registro del taller (Supervisión).
-  La terminada, y la que ya salió sin acta, esperan a quien tiene
-  `ordenes.entregar` con cuenta activa. Con la regla 7 otra vez en FRENA, el
-  tablero vuelve a nombrar a quien la pasa a «En proceso».
+  La terminada, y la que ya salió sin acta, esperan primero a Tesorería
+  mientras falte la liberación (`tesoreria.liberar`), porque sin ella la base
+  no acepta el acta; ya liberadas, a quien tiene `ordenes.entregar` con cuenta
+  activa. Con la regla 7 otra vez en FRENA, el tablero vuelve a nombrar a quien
+  la pasa a «En proceso».
+- **El acta queda sellada, mande lo que mande la regla 33.** `authenticated` ya
+  no tiene `update` sobre `ot_entregas` (se quitó también su política), y al
+  registrarla escribe solo las columnas del formulario (`orden_id`,
+  `recibe_nombre`, `recibe_documento`, `recibe_cargo`, `garantia_meses`,
+  `conforme`, `observaciones`): el número, la fecha y quién la registró los
+  pone la base. El aviso a portería se escribe solo por
+  `confirmar_salida_porteria`.
+- **Cuándo salió la unidad lo lee quien ve la OT.** El registro de ingreso y
+  salida de vehículos lo siguen leyendo solo `vehiculos.ver` y
+  `vehiculos.registrar`. Pero la tarjeta «Salida de la unidad» y el expediente
+  necesitan saber si la unidad de esa OT ya salió, y eso lo da
+  `ot_salida_del_vehiculo(orden)`: una fila con el momento de la salida, y solo
+  a quien pasa `puede_ver_orden` (Tesorería, por ejemplo, que no ve los
+  vehículos). No entrega la placa, el conductor ni nada más del registro, y a
+  quien no ve la OT no le entrega nada.
+- **La marca «Sin acta» de la lista de órdenes** se le muestra a quien atiende
+  la salida (`tesoreria.liberar` u `ordenes.entregar`), igual que el filtro
+  «Falta el acta».
+- **Si el sistema no logra mover una OT**, el registro del taller entra igual y
+  el fallo queda anotado en `ot_estados_sin_poner_al_dia`, que no se lee por la
+  API (sin política): al administrador del sistema le llega el aviso, y la
+  revisión de cada hora lo vuelve a intentar.
 - Comprobado con el rol de cada puesto en el check 581.
 
 ## El menú de cada puesto

@@ -919,9 +919,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
             puedeRegistrarEntrega={(orden.estado === 'TERMINADA' || entregadaSinActa) && puede(perfil, 'ordenes.entregar')}
             registraElActa={quienRegistraElActa(comoAvanza.reglas)}
             entregadaSinActa={entregadaSinActa}
-            // El registro del vehículo lo lee quien ve los vehículos; a los demás
-            // les dice su salida lo que la base dejó escrito en la OT, con las
-            // mismas palabras.
+            // La salida que consta en el registro del vehículo la lee todo el que
+            // ve la OT; si esa lectura falla, queda lo que la base dejó escrito en
+            // la OT, con las mismas palabras.
             salidaDelVehiculo={salida.salidaDelVehiculo
               ? `El vehículo salió de la planta el ${fecha(salida.salidaDelVehiculo.salida_en)}.`
               : orden.estado_segun === 'SALIDA_DEL_VEHICULO' ? orden.estado_segun_detalle : null} />}

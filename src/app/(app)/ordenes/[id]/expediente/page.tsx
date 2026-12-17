@@ -29,6 +29,7 @@ import {
   definir,
   estadoDeOrden,
 } from '@/lib/dominio/estados'
+import { cuandoSalioDePlanta } from '@/lib/dominio/estado-de-la-ot'
 import {
   FUENTES_COSTO,
   composicionDelCosto,
@@ -169,6 +170,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
   const delCodigo = porCodigo ? costoDelCodigo : null
 
   const terminadas = expediente.etapas.filter((e) => e.estado === 'TERMINADA').length
+  const salidaDePlanta = salidaDePlantaSegun(orden, expediente)
   const entregaReal = expediente.acta?.fecha_entrega ?? null
   const entrega = situacionDeEntrega(orden.fecha_entrega_comprometida, entregaReal, hoy)
   const taller = tiempoEnTaller(orden.fecha_inicio_real ?? tallerDelCodigo?.inicio ?? null, orden.fecha_fin_real ?? entregaReal, hoy)
@@ -717,18 +719,20 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
                     : null
                 }
               />
+              {/* La misma salida que la línea de tiempo de arriba (`salidaDePlanta`):
+                  la del registro del vehículo, que lee todo el que ve la OT; si no
+                  consta, la constancia, el aviso a portería o lo que la OT dejó
+                  escrito, con las palabras de la base, las mismas de la cabecera. */}
               <Dato
                 etiqueta="Salida de planta"
                 valor={
-                  expediente.salida
-                    ? fechaHora(expediente.salida.creado_en)
-                    : expediente.acta?.salida_confirmada_en
-                      ? `Confirmada en portería ${fechaHora(expediente.acta.salida_confirmada_en)}`
-                      // Entregada por la salida del vehículo, sin esperar el acta: con
-                      // las palabras que dejó la base, las mismas de la cabecera.
-                      : entregadaPorLaSalidaDelVehiculo(orden)
-                        ? (entregadaPorLaSalidaDelVehiculo(orden)?.detalle ?? 'El vehículo ya salió de la planta.')
-                        : 'Pendiente'
+                  !salidaDePlanta
+                    ? 'Pendiente'
+                    : salidaDePlanta.segun === 'AVISO' && salidaDePlanta.cuando
+                      ? `Confirmada en portería ${fechaHora(salidaDePlanta.cuando)}`
+                      : salidaDePlanta.segun === 'LA_OT' || !salidaDePlanta.cuando
+                        ? (salidaDePlanta.detalle ?? 'El vehículo ya salió de la planta.')
+                        : fechaHora(salidaDePlanta.cuando)
                 }
               />
             </dl>
@@ -803,6 +807,22 @@ const entregadaPorLaSalidaDelVehiculo = (orden: Pick<OrdenParaHitos, 'estado' | 
     ? { desde: orden.estado_desde, detalle: orden.estado_segun_detalle }
     : null
 
+/**
+ * Cuándo salió la unidad de la planta, una sola vez para toda la pantalla: la
+ * línea de tiempo y la tarjeta «Entrega y salida» decían fechas distintas
+ * cuando la unidad salía antes de su acta (la constancia se deja días después).
+ */
+const salidaDePlantaSegun = (
+  orden: Pick<OrdenParaHitos, 'estado' | 'estado_segun' | 'estado_segun_detalle' | 'estado_desde'>,
+  expediente: Pick<Expediente, 'salidaDelVehiculo' | 'salida' | 'acta'>,
+) =>
+  cuandoSalioDePlanta({
+    vehiculo: expediente.salidaDelVehiculo,
+    constancia: expediente.salida?.creado_en ?? null,
+    aviso: expediente.acta?.salida_confirmada_en ?? null,
+    segunLaOt: entregadaPorLaSalidaDelVehiculo(orden),
+  })
+
 /** Los pasos de toda carrocería, en orden, con la fecha en que se cumplieron. */
 function Hitos({ orden, expediente, inicioDelCodigo }: { orden: OrdenParaHitos; expediente: Expediente; inicioDelCodigo: string | null }) {
   const planosEntregados = expediente.planos.filter((p) => p.fecha_entrega)
@@ -821,7 +841,7 @@ function Hitos({ orden, expediente, inicioDelCodigo }: { orden: OrdenParaHitos; 
     { titulo: 'Trabajo terminado', cuando: orden.fecha_fin_real },
     { titulo: 'Liberación de Tesorería', cuando: expediente.liberacion?.liberado_en ?? null },
     { titulo: 'Acta de entrega', cuando: expediente.acta?.fecha_entrega ?? null, detalle: expediente.acta?.numero ?? undefined },
-    { titulo: 'Salida de planta', cuando: expediente.salida?.creado_en ?? expediente.acta?.salida_confirmada_en ?? entregadaPorLaSalidaDelVehiculo(orden)?.desde ?? null },
+    { titulo: 'Salida de planta', cuando: salidaDePlantaSegun(orden, expediente)?.cuando ?? null },
   ]
   // En el monitor, una línea de tiempo: cada paso unido al anterior, en verde
   // el tramo que ya se recorrió. En el teléfono, una lista en dos columnas.

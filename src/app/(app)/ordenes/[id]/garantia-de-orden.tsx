@@ -10,7 +10,14 @@ import { TerminarGarantia } from './terminar-garantia'
 /** Estados en los que la OT ya cuenta como terminada sin la marca. */
 const YA_TERMINADA = ['TERMINADA', 'ENTREGADA', 'FACTURADA']
 
-type OrdenDeGarantia = { id: string; numero: string; estado: string; tipo_trabajo: string }
+type OrdenDeGarantia = {
+  id: string
+  numero: string
+  estado: string
+  tipo_trabajo: string
+  /** La OT lleva su plan de etapas: con la regla de las etapas y fechas puesta, sin fechas no pasa a «Terminada». */
+  plan_etapas_manual?: boolean | null
+}
 
 /**
  * Las OT cuyo trabajo lo da por terminado Administración, porque no tienen un
@@ -77,10 +84,13 @@ export async function GarantiaDeOrden({ orden, perfil }: { orden: OrdenDeGaranti
   if (orden.estado === 'ANULADA' || YA_TERMINADA.includes(orden.estado)) return null
 
   // Lo que la ventana dice del estado antes de confirmar sigue a la regla de
-  // hoy: quitada, la OT pasa a «Terminada»; frenando, no cambia. Las reglas ya
-  // las pidió la cabecera en este mismo pedido (`cache`).
+  // hoy: quitada, la OT pasa a «Terminada»; frenando, no cambia; y con la de las
+  // etapas y fechas puesta, la que lleva su plan pasa cuando las tenga. Las
+  // reglas ya las pidió la cabecera en este mismo pedido (`cache`).
   const termina = puede(perfil, 'ordenes.editar')
-  const loDelEstado = termina ? loQueHaceTerminarElTrabajo(orden.estado, await reglasDeLaOt()) : null
+  const loDelEstado = termina
+    ? loQueHaceTerminarElTrabajo(orden.estado, await reglasDeLaOt(), Boolean(orden.plan_etapas_manual))
+    : null
 
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso">

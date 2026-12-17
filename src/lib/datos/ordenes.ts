@@ -571,6 +571,25 @@ export const garantiaTerminada = cache(async (ordenId: string) => {
 })
 
 /**
+ * Cuándo salió de la planta el vehículo de la OT, según su registro de ingreso
+ * y salida: el último registro vigente del vehículo de esta OT, si tiene salida
+ * y no fue al arenado. Es la misma lectura con la que la base mueve el estado
+ * (`ot_cuando_salio_su_vehiculo`), y la recibe todo el que ve la OT, vea o no
+ * el registro de vehículos (`ot_salida_del_vehiculo`): cuándo salió la unidad es
+ * un dato de la OT. Leída de la tabla, a quien no ve los vehículos la OT le
+ * volvía a decir «Pendiente» en cuanto se registraba el acta. `null` si no
+ * salió o si salió al arenado. La usan la pestaña «Entrega» y el expediente,
+ * para decir la misma salida.
+ */
+export const salidaDelVehiculoDeLaOt = cache(async (ordenId: string): Promise<string | null> => {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ot_salida_del_vehiculo', { p_orden: ordenId })
+  // Sin esta lectura la pantalla sale igual, con lo que la OT misma dice de su salida.
+  if (error) console.error(`OT: no se pudo leer la salida del vehículo: ${error.message}`)
+  return data?.[0]?.salida_en ?? null
+})
+
+/**
  * Las tres compuertas de salida: papeles, tesorería y portería. Y, aparte, la
  * salida del vehículo según su registro de ingreso y salida
  * (`salidaDelVehiculo`): desde la entrega 2 del plan de áreas independientes
@@ -579,7 +598,7 @@ export const garantiaTerminada = cache(async (ordenId: string) => {
 export async function estadoDeSalida(ordenId: string) {
   const supabase = await createClient()
 
-  const [liberacion, entrega, fisica, vehiculo] = await Promise.all([
+  const [liberacion, entrega, fisica, salidaDelVehiculo] = await Promise.all([
     supabase
       .from('liberaciones_tesoreria')
       .select('liberado_en, observacion, liberador:usuarios!liberaciones_tesoreria_liberado_por_fkey(puesto)')
@@ -593,28 +612,16 @@ export async function estadoDeSalida(ordenId: string) {
     supabase.from('ot_salidas')
       .select('id, creado_en, constancia, responsable:usuarios!ot_salidas_registrado_por_fkey(cargo), entrega:ot_entregas!inner(orden_id)')
       .eq('entrega.orden_id', ordenId).maybeSingle(),
-    // La misma lectura que hace la base para mover el estado (`ot_lo_registrado`):
-    // el último registro vigente del vehículo de esta OT. Lo lee quien ve los
-    // vehículos; a los demás la política no les da filas, y eso no es un error.
-    supabase
-      .from('registro_vehiculos')
-      .select('salida_en, sale_al_arenado')
-      .eq('orden_id', ordenId)
-      .is('anulado_en', null)
-      .order('ingreso_en', { ascending: false })
-      .limit(1),
+    salidaDelVehiculoDeLaOt(ordenId),
   ])
 
   if (liberacion.error) throw new Error(`No se pudo leer la liberación: ${liberacion.error.message}`)
   if (entrega.error) throw new Error(`No se pudo leer la entrega: ${entrega.error.message}`)
   if (fisica.error) throw new Error('No se pudo comprobar la salida física. Vuelve a intentar.')
-  // Sin esta lectura la tarjeta sale igual, con lo que la OT misma dice de su salida.
-  if (vehiculo.error) console.error(`OT: no se pudo leer la salida del vehículo: ${vehiculo.error.message}`)
-  const ultimo = vehiculo.data?.[0]
 
   return {
-    /** Cuándo salió el vehículo de la planta, según su registro; `null` si no salió, salió al arenado o no se puede ver. */
-    salidaDelVehiculo: ultimo?.salida_en && !ultimo.sale_al_arenado ? { salida_en: ultimo.salida_en } : null,
+    /** Cuándo salió el vehículo de la planta, según su registro; `null` si no salió o salió al arenado. */
+    salidaDelVehiculo: salidaDelVehiculo ? { salida_en: salidaDelVehiculo } : null,
     fisica: fisica.data,
     liberacion: liberacion.data as unknown as {
       liberado_en: string

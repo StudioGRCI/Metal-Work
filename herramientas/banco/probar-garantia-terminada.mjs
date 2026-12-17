@@ -252,7 +252,8 @@ let registroId = null
     )
     const linea = limpio(await pagina.locator('[data-estado-de-la-ot="TERMINADA"]').first().innerText().catch(() => ''))
     comprobar(
-      linea.includes('Terminada desde el') && linea.includes('Administración dio por terminada la garantía el'),
+      // La cabecera no repite el día: está terminada desde el mismo día de la marca.
+      linea.includes('Terminada desde el') && linea.includes('Administración dio por terminada la garantía ese día.'),
       `y debajo, desde cuándo y por qué: «${linea}»`,
     )
   } else {

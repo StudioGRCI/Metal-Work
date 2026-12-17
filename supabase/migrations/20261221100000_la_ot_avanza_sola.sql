@@ -54,11 +54,26 @@
 -- reglas a «Frena» en «Entre áreas», ese candado queda como estaba antes.
 --
 -- Para engancharse a los cambios de la OT se usan disparadores propios. De los
--- existentes se redefinen cuatro funciones, con una guarda que detiene la
+-- existentes se redefinen cinco funciones, con una guarda que detiene la
 -- migración si producción las cambió a mano: las dos que deciden si un cambio
 -- de estado pasa (para que reconozcan el que hace el sistema), la que pide
--- etapas y fechas (para que le pregunte a su regla) y la tabla de pasos
--- válidos (dos pasos de vuelta, solo para el sistema).
+-- etapas y fechas (para que le pregunte a su regla), la tabla de pasos
+-- válidos (dos pasos de vuelta, solo para el sistema) y la de los avisos de
+-- cada paso (la OT que entrega la salida del vehículo pide su acta en vez de
+-- mandar a facturar).
+--
+-- Lo que la auditoría pidió cerrar antes de entregar:
+--   · EL ACTA QUEDA SELLADA. Es un documento numerado: por la API ya no se
+--     actualiza, y al registrarla la sesión escribe solo lo del formulario; el
+--     número, la fecha y quién la registró los pone el sistema (sección 8.1).
+--   · EL AVANCE NO SE LEE DE LA COLUMNA DE LA OT, que se puede escribir por la
+--     API: en la OT que se lleva por sus etapas se calcula de ellas (sección 5).
+--   · SI EL SISTEMA NO LOGRA MOVER UNA OT, SE SABE. La falla queda anotada con
+--     su motivo, se avisa al administrador del sistema y la revisión de cada
+--     hora vuelve a intentar (sección 6).
+--   · CUÁNDO SALIÓ LA UNIDAD LO LEE QUIEN VE LA OT, con una sola lectura para
+--     la base y para la pantalla (sección 5): a quien no ve el registro de
+--     vehículos la OT ya no le dice «Pendiente» con la unidad afuera.
 -- =============================================================================
 
 -- 0. La guarda: las funciones que se redefinen son las que el repositorio conoce -------------------
@@ -71,7 +86,8 @@ declare
     "fn_ot_antes_update()": ["743f463697b57d917914c3c56726dcc7", "de7cf8786177021d7bb8e3fb034ca385"],
     "fn_ot_permiso_por_estado()": ["ebe3cbb87feeb0a4c4bf137e582c62a3", "fa5a6f5c576c333ba22c5aca7ddc81dd"],
     "fn_ot_exigir_plan_de_etapas()": ["43af1998c0b4490e4be5a3e4f7c439b9", "f5a77ac5b1820e430ee7245b7de964e3"],
-    "ot_transicion_valida(public.estado_ot,public.estado_ot)": ["312cc2775fffc562ae83c8cdb7a39f3e", "7e61e0075877437998607778dcf14c42"]
+    "ot_transicion_valida(public.estado_ot,public.estado_ot)": ["312cc2775fffc562ae83c8cdb7a39f3e", "7e61e0075877437998607778dcf14c42"],
+    "fn_ot_avisa_de_estado()": ["1566e66e6c854b1901332781ea5b4380", "9507d9a16b49ed010af913bb139db140"]
   }';
   firma text;
   huella text;
@@ -353,9 +369,10 @@ declare
   v_acta record;
 begin
   if tg_op = 'INSERT' then
+    -- La OT que nace está en su estado desde ahora, y nadie lo puso todavía.
     new.estado_segun := null;
     new.estado_segun_detalle := null;
-    new.estado_desde := null;
+    new.estado_desde := now();
     return new;
   end if;
   if coalesce(current_setting('metalwork.estado_por_lo_registrado', true), '') = new.id::text
@@ -423,7 +440,115 @@ create or replace trigger trg_ot_anota_de_donde_sale_su_estado
 -- código que ya venía al 100 % de un trabajo anterior no termina la OT nueva.
 -- SALIÓ: hay acta, o el último registro vigente del vehículo para esta OT
 -- tiene salida y no es al arenado (la misma lectura que la ficha del cliente).
--- Interna: no pide permiso y no la llama la gente.
+-- Interna: no pide permiso y no la llama la gente (la función va después de
+-- la que calcula el avance por etapas, que usa).
+
+-- El avance de la OT que se lleva por sus propias etapas, calculado de ellas
+-- con la cuenta de `ot_recalcular_avance`: cada etapa pesa su `peso_pct` si el
+-- plan es a mano, o sus horas estimadas; las omitidas no cuentan, y lo que el
+-- plan a mano no contempla cuenta como pendiente. Sin etapas, nada.
+-- No se lee de `ordenes_trabajo.avance_porcentaje`: esa columna la escribe por
+-- la API quien puede editar la OT, y un 100 puesto a mano terminaba una orden
+-- sin un solo registro del taller. De esa columna no sale ningún estado.
+create or replace function public.ot_avance_de_sus_etapas(p_orden uuid)
+returns numeric
+language plpgsql
+stable
+set search_path to 'public'
+as $$
+declare
+  v_manual         boolean;
+  v_sin_contemplar numeric := 0;
+  v_avance         numeric;
+begin
+  select t.plan_etapas_manual into v_manual from public.ordenes_trabajo t where t.id = p_orden;
+  if not found or not exists (select 1 from public.ot_etapas e where e.orden_id = p_orden) then
+    return null;
+  end if;
+  if v_manual then
+    select greatest(0, 100 - coalesce(sum(e.peso_pct), 0)) into v_sin_contemplar
+      from public.ot_etapas e where e.orden_id = p_orden;
+  end if;
+  select coalesce(round(
+           sum(e.avance_porcentaje * (case when v_manual then coalesce(e.peso_pct, 0)
+                                           else coalesce(nullif(e.horas_estimadas, 0), 1) end))
+             filter (where e.estado <> 'OMITIDA')
+           / nullif(sum(case when v_manual then coalesce(e.peso_pct, 0)
+                             else coalesce(nullif(e.horas_estimadas, 0), 1) end)
+                      filter (where e.estado <> 'OMITIDA') + v_sin_contemplar, 0), 2), 0)
+    into v_avance
+    from public.ot_etapas e where e.orden_id = p_orden;
+  return v_avance;
+end;
+$$;
+comment on function public.ot_avance_de_sus_etapas(uuid) is
+  'El avance de una OT calculado de sus etapas, con la cuenta de ot_recalcular_avance. De aquí sale si la OT por etapas terminó, y no de la columna avance_porcentaje, que se puede escribir por la API. Interna.';
+revoke all on function public.ot_avance_de_sus_etapas(uuid) from public, anon, authenticated;
+
+-- Cuándo salió de la planta el vehículo de la OT, según su registro de ingreso y
+-- salida: el último registro vigente de esa OT, si tiene salida y no fue al
+-- arenado. Una sola definición, para que la base y la pantalla no digan dos
+-- cosas: de aquí sale si la OT queda entregada (`ot_lo_registrado`) y lo que lee
+-- la pantalla de la OT (`ot_salida_del_vehiculo`). En plpgsql, porque la revisión
+-- de cada hora la llama OT por OT (skill datos › Rendimiento).
+create or replace function public.ot_cuando_salio_su_vehiculo(p_orden uuid)
+returns timestamptz
+language plpgsql
+stable
+set search_path to 'public'
+as $$
+declare
+  v_salida timestamptz;
+begin
+  select case when r.salida_en is not null and not r.sale_al_arenado then r.salida_en end
+    into v_salida
+    from public.registro_vehiculos r
+   where r.anulado_en is null and r.orden_id = p_orden
+   order by r.ingreso_en desc
+   limit 1;
+  return v_salida;
+end;
+$$;
+comment on function public.ot_cuando_salio_su_vehiculo(uuid) is
+  'Cuándo salió de la planta el vehículo de una OT según su registro de ingreso y salida (el último vigente; la salida al arenado no cuenta), o null. Interna: la usan ot_lo_registrado y ot_salida_del_vehiculo.';
+revoke all on function public.ot_cuando_salio_su_vehiculo(uuid) from public, anon, authenticated;
+
+-- Lo mismo, para la pantalla de la OT. El registro de vehículos lo leen
+-- Requerimientos, Administración y Gerencia; pero cuándo salió la unidad de una
+-- OT es un dato de esa OT, y la base ya se lo cuenta a todo el que la ve cuando
+-- la entrega por esa salida («El vehículo salió de la planta el …», en la OT y
+-- en su historial). Sin esta lectura, a quien no ve los vehículos la tarjeta
+-- «Salida de la unidad» y el expediente le volvían a decir «Pendiente» y «falta
+-- avisar que la unidad puede cruzar» en cuanto se registraba el acta, con la
+-- unidad ya afuera. Devuelve solo el momento de la salida, y solo a quien ve esa
+-- OT: del registro del vehículo no sale nada más. Con columna con nombre, para
+-- que Supabase y el banco local la entreguen igual (skill esquema › Trampas).
+create or replace function public.ot_salida_del_vehiculo(p_orden uuid)
+returns table (salida_en timestamptz)
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+rows 1
+as $$
+#variable_conflict use_column
+declare
+  v_salida timestamptz;
+begin
+  if p_orden is null or not public.puede_ver_orden(p_orden) then
+    return;
+  end if;
+  v_salida := public.ot_cuando_salio_su_vehiculo(p_orden);
+  if v_salida is not null then
+    return query select v_salida;
+  end if;
+end;
+$$;
+comment on function public.ot_salida_del_vehiculo(uuid) is
+  'Cuándo salió de la planta el vehículo de una OT, para quien ve esa OT (puede_ver_orden): una fila con salida_en, o ninguna si no salió, salió al arenado o no ve la OT. No entrega nada más del registro del vehículo.';
+revoke all on function public.ot_salida_del_vehiculo(uuid) from public, anon;
+grant execute on function public.ot_salida_del_vehiculo(uuid) to authenticated;
+
 create or replace function public.ot_lo_registrado(p_orden uuid)
 returns table (
   clase       text,
@@ -465,9 +590,10 @@ declare
   v_salio       boolean := false;
   v_salio_con   text;
   v_salio_el    date;
+  v_salida      timestamptz;
   v_documento   text;
 begin
-  select t.id, t.numero, t.tipo_trabajo::text as tipo, t.cotizacion_pdf_id, t.avance_porcentaje, t.creado_en,
+  select t.id, t.numero, t.tipo_trabajo::text as tipo, t.cotizacion_pdf_id, t.creado_en,
          public.normalizar_codigo_interno(u.codigo_interno) as codigo_unidad,
          (select e.emitida_en from public.ot_emitidas_en_sistema e where e.orden_id = t.id order by e.emitida_en limit 1) as emitida_en
     into o
@@ -582,8 +708,12 @@ begin
         v_hoy));
     end if;
   else
-    v_avance := coalesce(o.avance_porcentaje, 0);
+    -- De sus etapas, no de la columna de la OT: pide al menos una etapa que
+    -- cuente, todas terminadas y la cuenta en 100.
+    v_avance := coalesce(public.ot_avance_de_sus_etapas(p_orden), 0);
     if v_avance >= 100
+       and exists (select 1 from public.ot_etapas e
+                    where e.orden_id = p_orden and e.estado <> 'OMITIDA')
        and not exists (select 1 from public.ot_etapas e
                         where e.orden_id = p_orden and e.estado not in ('TERMINADA', 'OMITIDA')) then
       v_termino := true;
@@ -602,16 +732,12 @@ begin
     v_salio_con := 'ACTA';
     v_salio_el := v_fecha;
   else
-    select r.salida_en is not null and not r.sale_al_arenado, (r.salida_en at time zone 'America/Lima')::date
-      into v_hay, v_fecha
-      from public.registro_vehiculos r
-     where r.anulado_en is null and r.orden_id = p_orden
-     order by r.ingreso_en desc
-     limit 1;
-    if found and v_hay then
+    -- La salida del vehículo, con la misma lectura que ve la pantalla de la OT.
+    v_salida := public.ot_cuando_salio_su_vehiculo(p_orden);
+    if v_salida is not null then
       v_salio := true;
       v_salio_con := 'SALIDA_DEL_VEHICULO';
-      v_salio_el := v_fecha;
+      v_salio_el := (v_salida at time zone 'America/Lima')::date;
     end if;
   end if;
 
@@ -679,10 +805,13 @@ begin
   end if;
   -- En fila con quien esté cambiando la misma OT. La revisión de cada hora no
   -- espera: la OT que alguien tiene tomada la mira en la vuelta siguiente.
+  -- El candado es el de un cambio que no toca la llave (`for no key update`):
+  -- no detiene a quien registra una fila que apunta a esta OT (un reporte, un
+  -- avance, un vehículo), que solo necesita que la OT siga existiendo.
   if p_sin_esperar then
-    select * into o from public.ordenes_trabajo t where t.id = p_orden for update skip locked;
+    select * into o from public.ordenes_trabajo t where t.id = p_orden for no key update skip locked;
   else
-    select * into o from public.ordenes_trabajo t where t.id = p_orden for update;
+    select * into o from public.ordenes_trabajo t where t.id = p_orden for no key update;
   end if;
   if not found or o.estado not in ('APROBADA', 'PROGRAMADA', 'EN_PROCESO', 'TERMINADA', 'ENTREGADA') then
     return null;
@@ -744,6 +873,13 @@ begin
            estado_segun_detalle = left(t_salio, 300)
      where t.id = o.id;
     perform set_config('metalwork.estado_por_lo_registrado', '', true);
+    -- Con el acta ya se puede facturar: el aviso que la OT entregada por la
+    -- salida del vehículo no dio en su momento (ahí pidió el acta).
+    perform public.notificar_a_permiso(
+      'ordenes.editar',
+      'Orden ' || o.numero || ' entregada: falta facturar',
+      'La unidad ya salió y su acta de conformidad ya está registrada. Cuando esté la factura, márcala como facturada.',
+      '/ordenes/' || o.id, 'ordenes_trabajo', o.id, public.usuario_actual());
     return null;
   end if;
 
@@ -843,6 +979,120 @@ comment on function public.ot_poner_al_dia_su_estado(uuid, text, boolean) is
   'Pone el estado de una OT al día con lo registrado (ot_lo_registrado): el primer registro del taller la inicia, el avance al 100 % la termina, el acta o la salida del vehículo la entregan; y de vuelta si el registro se anula, solo cuando el estado lo había puesto el sistema. Actúa si la regla entre áreas lo deja (la 7; al registrar el acta, la 33). Interna: la llaman los disparadores de los registros y la revisión de cada hora.';
 revoke all on function public.ot_poner_al_dia_su_estado(uuid, text, boolean) from public, anon, authenticated;
 
+-- Cuando el sistema no logra poner una OT al día, se sabe ---------------------------------------------
+-- El estado es un derivado: si moverlo falla, el registro de la persona entra
+-- igual. Pero esa falla no puede quedar solo en el registro de la base, que
+-- nadie lee: la OT se quedaría en un estado que no dice lo registrado y ningún
+-- puesto se enteraría. Cada falla se anota aquí, una fila por OT con el motivo
+-- y cuántas veces se intentó, y se avisa al administrador del sistema la
+-- primera vez y cada vez que el motivo cambia. La revisión de cada hora vuelve
+-- a intentar, y la fila se va sola cuando la OT se puede poner al día.
+-- La tocan solo las funciones del sistema: sin políticas y cerrada a la gente,
+-- como la tabla de la señal.
+create table if not exists public.ot_estados_sin_poner_al_dia (
+  orden_id       uuid primary key references public.ordenes_trabajo (id) on delete cascade,
+  motivo         text not null check (char_length(motivo) between 1 and 500),
+  desde          timestamptz not null default now(),
+  ultimo_intento timestamptz not null default now(),
+  intentos       integer not null default 1 check (intentos >= 1)
+);
+alter table public.ot_estados_sin_poner_al_dia enable row level security;
+revoke all on public.ot_estados_sin_poner_al_dia from public, anon, authenticated;
+comment on table public.ot_estados_sin_poner_al_dia is
+  'Las OT cuyo estado el sistema no pudo poner al día con lo registrado: el motivo, desde cuándo y cuántos intentos van. La fila se va cuando la OT se pone al día. Sin políticas: la escriben solo las funciones del sistema, que además avisan al administrador (migración 20261221100000).';
+
+create or replace function public.ot_anotar_que_no_se_puso_al_dia(p_orden uuid, p_motivo text)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_numero   text;
+  v_motivo   constant text := left(coalesce(nullif(btrim(p_motivo), ''), 'Sin detalle.'), 500);
+  v_anterior text;
+  v_avisar   boolean;
+begin
+  select t.numero into v_numero from public.ordenes_trabajo t where t.id = p_orden;
+  if not found then
+    return;
+  end if;
+  select f.motivo into v_anterior
+    from public.ot_estados_sin_poner_al_dia f where f.orden_id = p_orden for update;
+  if found then
+    update public.ot_estados_sin_poner_al_dia f
+       set motivo = v_motivo, ultimo_intento = now(), intentos = f.intentos + 1
+     where f.orden_id = p_orden;
+    v_avisar := v_anterior is distinct from v_motivo;
+  else
+    insert into public.ot_estados_sin_poner_al_dia (orden_id, motivo)
+    values (p_orden, v_motivo)
+    on conflict (orden_id) do nothing;
+    v_avisar := true;
+  end if;
+  if v_avisar then
+    perform public.notificar_a_usuario(
+              u.id,
+              'La OT ' || v_numero || ' no se pudo poner al día sola',
+              left('El sistema no pudo mover su estado con lo registrado. Motivo: ' || v_motivo
+                   || ' Lo que cada área registró quedó guardado, y se vuelve a intentar cada hora.', 700),
+              '/ordenes/' || p_orden, 'ordenes_trabajo', p_orden, null)
+       from public.usuarios u
+       join public.roles r on r.id = u.rol_id
+      where u.activo and r.codigo = 'ADMIN';
+  end if;
+exception when others then
+  -- Anotar la falla no puede tumbar el registro de la persona.
+  raise warning 'No se pudo anotar que el estado de la OT % no se puso al día (%): %',
+    coalesce(v_numero, p_orden::text), v_motivo, sqlerrm;
+end;
+$$;
+comment on function public.ot_anotar_que_no_se_puso_al_dia(uuid, text) is
+  'Anota que el estado de una OT no se pudo poner al día (ot_estados_sin_poner_al_dia) y avisa al administrador del sistema la primera vez y cuando el motivo cambia. Nunca levanta error. Interna.';
+revoke all on function public.ot_anotar_que_no_se_puso_al_dia(uuid, text) from public, anon, authenticated;
+
+-- El paso, sin caerse: lo que llaman los disparadores y la revisión de cada
+-- hora. Si poner la OT al día falla, deshace solo ese intento, lo anota y
+-- devuelve `fallo`; si sale bien, retira lo que hubiera anotado de esa OT.
+-- Con `p_sin_esperar`, la OT que alguien tiene tomada no se mira en esta
+-- vuelta, y lo anotado de ella queda como está.
+create or replace function public.ot_poner_al_dia_y_anotar(
+  p_orden       uuid,
+  p_regla       text default 'PERMISO_PARA_EL_ESTADO_DE_LA_OT',
+  p_sin_esperar boolean default false,
+  out estado    text,
+  out fallo     boolean
+)
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+begin
+  fallo := false;
+  if p_orden is null then
+    return;
+  end if;
+  if p_sin_esperar then
+    perform 1 from public.ordenes_trabajo t where t.id = p_orden for no key update skip locked;
+    if not found then
+      return;
+    end if;
+  end if;
+  begin
+    estado := public.ot_poner_al_dia_su_estado(p_orden, p_regla, p_sin_esperar);
+  exception when others then
+    estado := null;
+    fallo := true;
+    perform public.ot_anotar_que_no_se_puso_al_dia(p_orden, sqlerrm);
+    return;
+  end;
+  delete from public.ot_estados_sin_poner_al_dia f where f.orden_id = p_orden;
+end;
+$$;
+comment on function public.ot_poner_al_dia_y_anotar(uuid, text, boolean) is
+  'Pone al día el estado de una OT (ot_poner_al_dia_su_estado) sin levantar error: si falla, deshace ese intento, lo anota en ot_estados_sin_poner_al_dia y avisa al administrador; si sale bien, retira lo anotado. Devuelve el estado nuevo (o nada) y si falló. Interna.';
+revoke all on function public.ot_poner_al_dia_y_anotar(uuid, text, boolean) from public, anon, authenticated;
+
 -- Las OT que se llevan por un código interno (el de su unidad, o «OT 2921-2026»
 -- en garantías y mantenimientos).
 create or replace function public.ot_poner_al_dia_las_del_codigo(p_codigo text)
@@ -866,7 +1116,8 @@ begin
        and public.codigo_de_costeo_de_la_ot(t.tipo_trabajo::text, t.numero, u.codigo_interno) = v_codigo
      order by t.id
   loop
-    if public.ot_poner_al_dia_su_estado(r.id) is not null then
+    -- Cada OT por su cuenta: la que falla queda anotada y las demás siguen.
+    if (select x.estado from public.ot_poner_al_dia_y_anotar(r.id) x) is not null then
       v_n := v_n + 1;
     end if;
   end loop;
@@ -879,7 +1130,9 @@ revoke all on function public.ot_poner_al_dia_las_del_codigo(text) from public, 
 
 -- La revisión de todas: al quitar la regla, y cada hora como red por si un
 -- registro cambió por un camino que no tiene disparador. La falla de una OT no
--- detiene a las demás: se avisa y se cuenta.
+-- detiene a las demás: queda anotada, se avisa al administrador y se cuenta.
+-- Mira las OT que todavía se pueden mover (la entregada con su acta ya no se
+-- mueve y no se toca) y vuelve a intentar las que tienen una falla anotada.
 create or replace function public.ot_poner_al_dia_todas()
 returns table (revisadas integer, movidas integer, fallaron integer)
 language plpgsql
@@ -888,6 +1141,8 @@ rows 1
 as $$
 declare
   r           record;
+  v_estado    text;
+  v_fallo     boolean;
   v_revisadas integer := 0;
   v_movidas   integer := 0;
   v_fallaron  integer := 0;
@@ -898,25 +1153,26 @@ begin
   -- queda sin dueño: se retira aquí, que es donde se recoge lo que dejó.
   delete from public.ot_estados_por_revisar where anotado_en < now() - interval '1 day';
   for r in
-    select t.id, t.numero from public.ordenes_trabajo t
-     where t.estado in ('APROBADA', 'PROGRAMADA', 'EN_PROCESO', 'TERMINADA', 'ENTREGADA')
+    select t.id from public.ordenes_trabajo t
+     where t.estado in ('APROBADA', 'PROGRAMADA', 'EN_PROCESO', 'TERMINADA')
+        or (t.estado = 'ENTREGADA' and t.estado_segun = 'SALIDA_DEL_VEHICULO')
+        or exists (select 1 from public.ot_estados_sin_poner_al_dia f where f.orden_id = t.id)
      order by t.id
   loop
     v_revisadas := v_revisadas + 1;
-    begin
-      if public.ot_poner_al_dia_su_estado(r.id, 'PERMISO_PARA_EL_ESTADO_DE_LA_OT', true) is not null then
-        v_movidas := v_movidas + 1;
-      end if;
-    exception when others then
+    select x.estado, x.fallo into v_estado, v_fallo
+      from public.ot_poner_al_dia_y_anotar(r.id, 'PERMISO_PARA_EL_ESTADO_DE_LA_OT', true) x;
+    if v_fallo then
       v_fallaron := v_fallaron + 1;
-      raise warning 'El estado de la OT % no se pudo poner al día: %', r.numero, sqlerrm;
-    end;
+    elsif v_estado is not null then
+      v_movidas := v_movidas + 1;
+    end if;
   end loop;
   return query select v_revisadas, v_movidas, v_fallaron;
 end;
 $$;
 comment on function public.ot_poner_al_dia_todas() is
-  'Revisa todas las OT vigentes y pone su estado al día con lo registrado. Corre al quitar la regla 7 u 8 de «Entre áreas» y cada hora por pg_cron; cerrada a la gente.';
+  'Revisa las OT que todavía se pueden mover y pone su estado al día con lo registrado; vuelve a intentar las que tienen una falla anotada (ot_estados_sin_poner_al_dia). Corre al quitar la regla 7 u 8 de «Entre áreas» y cada hora por pg_cron; cerrada a la gente.';
 revoke all on function public.ot_poner_al_dia_todas() from public, anon, authenticated;
 
 -- 7. Los registros avisan que hay que mirar la OT ---------------------------------------------------
@@ -939,8 +1195,8 @@ revoke all on function public.ot_poner_al_dia_todas() from public, anon, authent
 -- disparadores comunes.
 --
 -- El estado es un derivado: si ponerlo al día falla, el registro de la persona
--- entra igual, se deja un aviso en el registro de la base y lo recoge la
--- revisión de cada hora (el mismo criterio del aviso al celular).
+-- entra igual, la falla queda anotada con su motivo, se avisa al administrador
+-- del sistema y la revisión de cada hora vuelve a intentar.
 create table if not exists public.ot_estados_por_revisar (
   id         bigint generated always as identity primary key,
   anotado_en timestamptz not null default now()
@@ -1040,8 +1296,11 @@ end;
 $$;
 revoke all on function public.fn_ot_cambio_pide_ponerla_al_dia() from public, anon, authenticated;
 
--- Al cerrar la transacción: la señal se borra y se atiende la lista. Cada llave
--- en su propio bloque, para que la falla de una OT no deje sin mirar a las demás.
+-- Al cerrar la transacción: la señal se borra y se atiende la lista. La falla
+-- de una OT la anota `ot_poner_al_dia_y_anotar` y las demás siguen. Los bloques
+-- de aquí son la última red, para lo que no es de una OT (una llave mal
+-- formada, la búsqueda de las OT de un código): eso no tiene a quién anotarse
+-- y deja su aviso en el registro de la base.
 create or replace function public.fn_ot_pone_al_dia_lo_anotado()
 returns trigger
 language plpgsql
@@ -1060,12 +1319,12 @@ begin
       foreach v_clave in array string_to_array(v_lista, E'\n') loop
         begin
           if left(v_clave, 2) = 'O:' then
-            perform public.ot_poner_al_dia_su_estado(substr(v_clave, 3)::uuid);
+            perform public.ot_poner_al_dia_y_anotar(substr(v_clave, 3)::uuid);
           elsif left(v_clave, 2) = 'C:' then
             perform public.ot_poner_al_dia_las_del_codigo(substr(v_clave, 3));
           end if;
         exception when others then
-          raise warning 'El estado de la OT no se pudo poner al día (%): %', v_clave, sqlerrm;
+          raise warning 'No se pudo atender lo anotado para poner al día (%): %', v_clave, sqlerrm;
         end;
       end loop;
     end if;
@@ -1146,11 +1405,9 @@ as $$
 declare
   v_salio_el date;
 begin
-  begin
-    perform public.ot_poner_al_dia_su_estado(new.orden_id, 'PERMISO_PARA_EL_ACTA_DE_CONFORMIDAD');
-  exception when others then
-    raise warning 'El estado de la OT del acta no se pudo poner al día: %', sqlerrm;
-  end;
+  -- Si poner la OT al día falla, queda anotado y el acta sigue: la regla de
+  -- siempre decide con el estado que la OT tenga.
+  perform public.ot_poner_al_dia_y_anotar(new.orden_id, 'PERMISO_PARA_EL_ACTA_DE_CONFORMIDAD');
   begin
     select h.salio_el into v_salio_el
       from public.ordenes_trabajo t
@@ -1162,7 +1419,9 @@ begin
       new.fecha_entrega := v_salio_el;
     end if;
   exception when others then
-    raise warning 'No se pudo leer cuándo salió la unidad del acta: %', sqlerrm;
+    -- El acta entra con la fecha de hoy, y el administrador se entera.
+    perform public.ot_anotar_que_no_se_puso_al_dia(
+      new.orden_id, 'No se pudo leer cuándo salió la unidad para fechar su acta: ' || sqlerrm);
   end;
   return new;
 end;
@@ -1201,6 +1460,131 @@ create or replace trigger trg_ot_sin_acta_no_se_factura
   for each row
   when (new.estado = 'FACTURADA' and old.estado is distinct from new.estado)
   execute function public.fn_ot_sin_acta_no_se_factura();
+
+-- 8.1 El acta, sellada ------------------------------------------------------------------------------
+-- El acta de conformidad es un documento numerado: una vez registrada no se
+-- reescribe ni se pasa a otra orden, y su número, su fecha y quién la registró
+-- los pone el sistema. Hasta hoy eso lo cuidaba solo que el permiso
+-- `ordenes.entregar` no lo tenía ninguna cuenta: la tabla aceptaba por la API
+-- cambiar cualquier columna de un acta ya registrada (el número, la fecha, la
+-- orden, la garantía, quién recibió) e insertar una con el número, la fecha y
+-- el autor escritos a mano. Con el permiso en Administración (regla 33) esa
+-- puerta quedaba abierta para una cuenta real. Se cierra para todos, mande lo
+-- que mande la regla:
+--   · Nadie actualiza un acta por la API: se quitan el permiso de la tabla y su
+--     política. Lo único que se le escribe después, el aviso a portería, va por
+--     `confirmar_salida_porteria`, que corre como dueña y sella quién y cuándo.
+--   · Al registrarla, la sesión escribe solo lo que llena el formulario: la
+--     orden, quién recibe, su documento y su cargo, los meses de garantía, si
+--     recibe conforme y las observaciones. El número sale de su serie
+--     (`fn_entrega_antes_insert`), la fecha y el autor de sus valores por
+--     omisión, y el aviso a portería nace vacío.
+revoke update on public.ot_entregas from authenticated;
+drop policy if exists editar_ot_entregas on public.ot_entregas;
+revoke insert on public.ot_entregas from authenticated;
+grant insert (orden_id, recibe_nombre, recibe_documento, recibe_cargo, garantia_meses, conforme, observaciones)
+  on public.ot_entregas to authenticated;
+
+-- 8.2 Las entregadas de antes ya tienen su acta -----------------------------------------------------
+-- A la OT que el acta entregó antes de esta migración se le anota de dónde
+-- salió su estado, para que nadie la lea como «entregada sin acta» y la
+-- revisión de cada hora no la vuelva a mirar. Está entregada desde que se
+-- registró su acta. Corre una vez (después ya lleva su origen) y no toca las
+-- anuladas, que no aceptan cambios.
+do $$
+declare
+  r record;
+begin
+  for r in
+    select t.id, e.numero, e.fecha_entrega, e.creado_en
+      from public.ordenes_trabajo t
+      join lateral (select x.numero, x.fecha_entrega, x.creado_en
+                      from public.ot_entregas x
+                     where x.orden_id = t.id
+                     order by x.creado_en
+                     limit 1) e on true
+     where t.estado = 'ENTREGADA' and t.estado_segun is null
+  loop
+    perform set_config('metalwork.estado_por_lo_registrado', r.id::text, true);
+    update public.ordenes_trabajo t
+       set estado_segun = 'ACTA',
+           estado_segun_detalle = left(format('Acta de conformidad %s del %s.', r.numero, to_char(r.fecha_entrega, 'DD/MM/YYYY')), 300),
+           estado_desde = r.creado_en
+     where t.id = r.id;
+    perform set_config('metalwork.estado_por_lo_registrado', '', true);
+  end loop;
+end $$;
+
+-- 8.3 Los avisos de la OT entregada -----------------------------------------------------------------
+-- Hasta hoy «Entregada» quería decir «con acta», y el aviso de ese paso mandaba
+-- a facturar. Cuando la entrega la marca la salida del vehículo todavía no hay
+-- acta, y sin acta no se factura: el aviso pide el acta a quien la registra
+-- (`ordenes.entregar`) y dice si antes falta la liberación de Tesorería. El
+-- aviso de facturar sale después, cuando llega el acta
+-- (`ot_poner_al_dia_su_estado`).
+-- Y la OT que vuelve de «Entregada» a «Terminada» porque se anuló la salida del
+-- vehículo no avisa otra vez que «el taller la dio por terminada»: no pasó.
+-- Se redefine la función de los avisos (`trg_ot_avisa_de_estado` no cambia),
+-- con la guarda de arriba; lo demás queda como estaba.
+create or replace function public.fn_ot_avisa_de_estado()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_yo   constant uuid := public.usuario_actual();
+  v_ruta constant text := '/ordenes/' || new.id;
+begin
+  if new.estado is not distinct from old.estado then
+    return null;
+  end if;
+
+  if new.estado = 'APROBADA' and old.estado = 'BORRADOR' then
+    perform public.notificar_a_permiso(
+      'diseno.planos',
+      'Orden ' || new.numero || ' aprobada: falta el desglose',
+      left(coalesce(new.descripcion, ''), 160) || '. Ya se pueden repartir los planos y armar las actividades.',
+      v_ruta || '?vista=cumplimiento', 'ordenes_trabajo', new.id, v_yo);
+    perform public.notificar_a_permiso(
+      'produccion.actividades',
+      'Orden ' || new.numero || ' aprobada',
+      left(coalesce(new.descripcion, ''), 160) || '. Revisen la hoja de su área.',
+      v_ruta || '?vista=actividades', 'ordenes_trabajo', new.id, v_yo);
+
+  elsif new.estado = 'TERMINADA' and old.estado is distinct from 'ENTREGADA' then
+    perform public.notificar_a_permiso(
+      'tesoreria.liberar',
+      'Orden ' || new.numero || ' terminada: falta liberar la salida',
+      'El taller la dio por terminada. Confirma que el cliente está al día para que la unidad pueda salir.',
+      v_ruta, 'ordenes_trabajo', new.id, v_yo);
+    perform public.notificar_a_permiso(
+      'ordenes.entregar',
+      'Orden ' || new.numero || ' terminada',
+      'Lista para entregar cuando tesorería libere la salida.',
+      v_ruta, 'ordenes_trabajo', new.id, v_yo);
+
+  elsif new.estado = 'ENTREGADA' and new.estado_segun = 'SALIDA_DEL_VEHICULO' then
+    perform public.notificar_a_permiso(
+      'ordenes.entregar',
+      'Orden ' || new.numero || ' entregada: falta el acta',
+      case when exists (select 1 from public.liberaciones_tesoreria l where l.orden_id = new.id)
+           then 'La unidad ya salió de la planta. Registra su acta de conformidad: sin acta no se puede facturar.'
+           else 'La unidad ya salió de la planta y Tesorería todavía no libera la salida. Cuando la libere, registra su acta de conformidad: sin acta no se puede facturar.'
+      end,
+      v_ruta, 'ordenes_trabajo', new.id, v_yo);
+
+  elsif new.estado = 'ENTREGADA' then
+    perform public.notificar_a_permiso(
+      'ordenes.editar',
+      'Orden ' || new.numero || ' entregada: falta facturar',
+      'La unidad ya salió. Cuando esté la factura, márcala como facturada.',
+      v_ruta, 'ordenes_trabajo', new.id, v_yo);
+  end if;
+
+  return null;
+end;
+$$;
 
 -- 9. Las reglas mandan ------------------------------------------------------------------------------
 -- · Regla 33: el permiso `ordenes.entregar` de Administración sigue a la regla.

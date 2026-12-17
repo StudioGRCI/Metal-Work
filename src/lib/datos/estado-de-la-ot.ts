@@ -40,20 +40,39 @@ export const laOtTieneActa = cache(async (ordenId: string): Promise<boolean | nu
   return (data ?? []).length > 0
 })
 
+/**
+ * Si Tesorería ya liberó la salida de la OT: sin eso el acta de conformidad no
+ * entra. La ve todo el que ve la orden (`ver_liberaciones` pide
+ * `puede_ver_orden`). `null` si no se pudo leer: entonces no se dice que falta.
+ */
+export const laOtEstaLiberada = cache(async (ordenId: string): Promise<boolean | null> => {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('liberaciones_tesoreria').select('id').eq('orden_id', ordenId).limit(1)
+  if (error) {
+    console.error(`No se pudo leer si Tesorería liberó la salida de la OT: ${error.message}`)
+    return null
+  }
+  return (data ?? []).length > 0
+})
+
 /** Lo que la cabecera de la OT necesita, además de la orden, para decir cómo avanza. */
 export type ComoAvanzaLaOt = {
   reglas: ReglasDeLaOt | null
   /** `false`: no tiene acta. `null`: no se pudo leer. */
   tieneActa: boolean | null
+  /** `false`: Tesorería todavía no libera su salida, y sin eso el acta no entra. `null`: no se pudo leer. */
+  liberada: boolean | null
 }
 
 /**
- * Las reglas y el acta, juntas y a la vez, para pedirlas con la orden: la
- * cabecera es la misma en todas las pestañas y en Planos.
+ * Las reglas, el acta y la liberación de Tesorería, juntas y a la vez, para
+ * pedirlas con la orden: la cabecera es la misma en todas las pestañas y en
+ * Planos. La liberación hace falta para decir, en la OT entregada sin acta, qué
+ * paso va primero.
  */
 export async function comoAvanzaLaOt(ordenId: string): Promise<ComoAvanzaLaOt> {
-  const [reglas, tieneActa] = await Promise.all([reglasDeLaOt(), laOtTieneActa(ordenId)])
-  return { reglas, tieneActa }
+  const [reglas, tieneActa, liberada] = await Promise.all([reglasDeLaOt(), laOtTieneActa(ordenId), laOtEstaLiberada(ordenId)])
+  return { reglas, tieneActa, liberada }
 }
 
 /** Una OT que espera su acta de conformidad. */

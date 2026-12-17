@@ -19,7 +19,13 @@
 --   * con cada regla de vuelta en «Frena», su candado queda como antes;
 --   * la revisión de cada hora corre sin sesión y recoge lo que cambió por un
 --     camino sin disparador; las funciones internas y la tabla de la señal
---     están cerradas a la gente.
+--     están cerradas a la gente;
+--   * el acta registrada no se reescribe por la API ni se registra con el
+--     número, la fecha o el autor escritos a mano (ni Administración ni el
+--     administrador); el avance escrito a mano en la OT no la termina; cuando
+--     la unidad sale sin acta el aviso pide el acta, y el de facturar sale al
+--     llegar el acta; y si mover una OT falla, queda anotado y se avisa al
+--     administrador del sistema.
 -- El cierre de cada transacción (donde se atiende lo anotado) se hace con
 -- `pg_temp.cierre()`: adelanta lo diferido como lo hace el commit.
 -- El armazón lo pone el administrador. Termina en rollback.
@@ -177,9 +183,9 @@ select test.afirmar(
     where rp.permiso_codigo = 'ordenes.entregar') = array['ADMINISTRACION', 'JEFE_TALLER'],
   'el acta la registran Administración y la jefatura de taller');
 select test.afirmar(
-  (select estado = 'APROBADA' and estado_segun is null and estado_segun_detalle is null and estado_desde is null
+  (select estado = 'APROBADA' and estado_segun is null and estado_segun_detalle is null and estado_desde is not null
           and plan_etapas_manual and cotizacion_pdf_id is not null from pg_temp.ot('ot_a')),
-  'la OT recién emitida está aprobada, sin etapas, y todavía no dice de dónde salió su estado');
+  'la OT recién emitida está aprobada desde que nació, sin etapas, y todavía nadie puso su estado');
 
 -- ============================================================ 1. El taller reporta y la OT avanza
 select pg_temp.como('sup');
@@ -325,6 +331,69 @@ select test.afirmar(
 select test.afirmar(pg_temp.eventos('ot_a', 'Estado de la OT: TERMINADA → ENTREGADA') = 1
   and pg_temp.eventos('ot_a', 'El estado salió de lo registrado.') = 5,
   'ese paso lo deja el acta en el historial, como siempre');
+
+-- 3.1 El acta es un documento numerado: registrada, la sesión no la reescribe
+-- ni la pasa a otra orden, y al registrarla escribe solo lo del formulario. Con
+-- Administración, que es quien hoy tiene el permiso, y con el administrador.
+select test.afirmar(
+  (select e.numero <> '' and e.creado_por = pg_temp.id('oficina')
+          and e.salida_confirmada_por is null and e.salida_confirmada_en is null
+     from public.ot_entregas e where e.orden_id = pg_temp.id('ot_a')),
+  'el acta de Administración sale con el número de su serie y a su nombre');
+select test.afirmar(
+  not has_any_column_privilege('authenticated', 'public.ot_entregas', 'update')
+  and not has_table_privilege('authenticated', 'public.ot_entregas', 'insert')
+  and not has_table_privilege('authenticated', 'public.ot_entregas', 'delete')
+  and (select array_agg(a.attname::text order by a.attname::text collate "C")
+         from pg_attribute a
+        where a.attrelid = 'public.ot_entregas'::regclass and a.attnum > 0 and not a.attisdropped
+          and has_column_privilege('authenticated', 'public.ot_entregas', a.attname, 'insert'))
+      = array['conforme', 'garantia_meses', 'observaciones', 'orden_id', 'recibe_cargo', 'recibe_documento', 'recibe_nombre']
+  and not exists (select 1 from pg_policies p
+                   where p.schemaname = 'public' and p.tablename = 'ot_entregas' and p.cmd = 'UPDATE'),
+  'la sesión no actualiza ni borra actas, y al registrar una escribe solo las siete columnas del formulario');
+create function pg_temp.acta_cambia(p_set text) returns text language sql as $$
+  select format('update public.ot_entregas set %s where orden_id = %L', p_set, current_setting('prueba.ot_a'));
+$$;
+create function pg_temp.acta_con(p_columnas text, p_valores text) returns text language sql as $$
+  select format('insert into public.ot_entregas (orden_id, recibe_nombre, %s) values (%L, %L, %s)',
+                p_columnas, current_setting('prueba.ot_a'), 'Nadie', p_valores);
+$$;
+select pg_temp.como('oficina');
+set local role authenticated;
+select test.debe_fallar(pg_temp.acta_cambia($q$numero = 'ACTA-A-MANO'$q$),
+  'Administración no le cambia el número a un acta registrada', 'permission denied');
+select test.debe_fallar(pg_temp.acta_cambia($q$fecha_entrega = date '2020-01-01', garantia_meses = 120$q$),
+  'ni la fecha ni la garantía', 'permission denied');
+select test.debe_fallar(pg_temp.acta_cambia($q$recibe_nombre = 'Otra persona', conforme = false$q$),
+  'ni quién recibió ni si recibió conforme', 'permission denied');
+select test.debe_fallar(pg_temp.acta_cambia('orden_id = gen_random_uuid()'),
+  'ni la pasa a otra orden', 'permission denied');
+select test.debe_fallar(pg_temp.acta_cambia('salida_confirmada_por = null, salida_confirmada_en = null'),
+  'ni le toca el aviso a portería', 'permission denied');
+select test.debe_fallar(pg_temp.acta_con('numero', $q$'ACTA-INVENTADA'$q$),
+  'no registra un acta con el número escrito a mano', 'permission denied');
+select test.debe_fallar(pg_temp.acta_con('fecha_entrega', $q$date '2020-01-01'$q$),
+  'ni con la fecha escrita a mano', 'permission denied');
+select test.debe_fallar(pg_temp.acta_con('creado_por', quote_literal(pg_temp.txt('ventas'))),
+  'ni a nombre de otra persona', 'permission denied');
+select test.debe_fallar(pg_temp.acta_con('salida_confirmada_por, salida_confirmada_en', quote_literal(pg_temp.txt('ventas')) || ', now()'),
+  'ni con el aviso a portería ya dado', 'permission denied');
+reset role;
+select pg_temp.como('admin');
+set local role authenticated;
+select test.debe_fallar(pg_temp.acta_cambia($q$numero = 'ACTA-A-MANO'$q$),
+  'tampoco el administrador del sistema reescribe un acta', 'permission denied');
+reset role;
+-- Lo único que se le escribe después, el aviso a portería, sale por su función.
+select pg_temp.como('oficina');
+set local role authenticated;
+select public.confirmar_salida_porteria((select e.id from public.ot_entregas e where e.orden_id = pg_temp.id('ot_a')));
+reset role;
+select test.afirmar(
+  (select e.salida_confirmada_por = pg_temp.id('oficina') and e.salida_confirmada_en is not null
+     from public.ot_entregas e where e.orden_id = pg_temp.id('ot_a')),
+  'el aviso a portería sigue saliendo por su función, sellado con quién y cuándo');
 
 select pg_temp.como('sup');
 set local role authenticated;
@@ -492,11 +561,47 @@ select test.afirmar(
      from pg_temp.ot('ot_c'))
   and not exists (select 1 from public.ot_entregas where orden_id = pg_temp.id('ot_c')),
   'la salida del vehículo, al registrarse, deja la OT entregada, sin esperar el acta');
+-- Cuándo salió la unidad es un dato de la OT: lo lee quien la ve, aunque no vea
+-- el registro de vehículos, y la pantalla no le dice «Pendiente» con la unidad
+-- afuera. Tesorería ve la OT y no los vehículos; Requerimientos, al revés.
+select pg_temp.como('tes');
+set local role authenticated;
+select test.afirmar(
+  not exists (select 1 from public.registro_vehiculos where id = pg_temp.id('v_c'))
+  and (select count(*) = 1 and bool_and((s.salida_en at time zone 'America/Lima')::date = pg_temp.dia(0))
+         from public.ot_salida_del_vehiculo(pg_temp.id('ot_c')) s),
+  'Tesorería no lee el registro de vehículos, y sí lee en la OT cuándo salió su unidad');
+select test.afirmar(
+  (select count(*) = 0 from public.ot_salida_del_vehiculo(pg_temp.id('ot_a')) s)
+  and (select count(*) = 0 from public.ot_salida_del_vehiculo(null) s),
+  'de la OT cuya unidad no salió, y sin OT, no devuelve nada');
+select test.debe_fallar($q$select public.ot_cuando_salio_su_vehiculo(pg_temp.id('ot_c'))$q$,
+  'la lectura interna de la salida no se llama por la API', 'permission denied');
+reset role;
+select pg_temp.como('req');
+set local role authenticated;
+select test.afirmar(
+  exists (select 1 from public.registro_vehiculos where id = pg_temp.id('v_c') and salida_en is not null)
+  and (select count(*) = 0 from public.ot_salida_del_vehiculo(pg_temp.id('ot_c')) s),
+  'a quien no ve la OT no se la cuenta, aunque vea el registro del vehículo');
+reset role;
 select test.afirmar(
   (select count(*) = 1 and bool_and(b.usuario_id = pg_temp.id('req') and b.datos ->> 'segun' = 'SALIDA_DEL_VEHICULO')
      from public.ot_bitacora b
     where b.orden_id = pg_temp.id('ot_c') and b.descripcion like 'El estado salió de lo registrado. El vehículo salió de la planta el %'),
   'y el historial dice que salió de la salida del vehículo');
+-- El aviso de ese paso pide el acta a quien la registra: no manda a facturar
+-- lo que todavía no se puede facturar.
+select test.afirmar(
+  exists (select 1 from public.notificaciones n
+           where n.usuario_id = pg_temp.id('oficina') and n.origen_id = pg_temp.id('ot_c')
+             and n.titulo = 'Orden ' || (select numero from pg_temp.ot('ot_c')) || ' entregada: falta el acta'
+             and n.cuerpo = 'La unidad ya salió de la planta. Registra su acta de conformidad: sin acta no se puede facturar.')
+  and not exists (select 1 from public.notificaciones n
+                   where n.origen_id = pg_temp.id('ot_c') and n.titulo like '%entregada: falta facturar'),
+  'cuando la unidad sale sin acta, Administración recibe el aviso de registrar el acta, y nadie el de facturar');
+select set_config('prueba.avisos_c',
+  (select count(*)::text from public.notificaciones n where n.origen_tabla = 'ordenes_trabajo' and n.origen_id = pg_temp.id('ot_c')), true);
 
 select pg_temp.como('req');
 set local role authenticated;
@@ -508,6 +613,15 @@ select test.afirmar(
           and estado_segun_detalle = 'La salida del vehículo ya no figura: se anuló su registro, o el vehículo volvió a entrar.'
      from pg_temp.ot('ot_c')),
   'anulada esa salida, la OT vuelve a «Terminada»');
+select pg_temp.como('tes');
+set local role authenticated;
+select test.afirmar((select count(*) = 0 from public.ot_salida_del_vehiculo(pg_temp.id('ot_c')) s),
+  'y la OT deja de decir que su unidad salió');
+reset role;
+select test.afirmar(
+  (select count(*)::text from public.notificaciones n where n.origen_tabla = 'ordenes_trabajo' and n.origen_id = pg_temp.id('ot_c'))
+    = pg_temp.txt('avisos_c'),
+  'y esa vuelta no avisa otra vez que el taller la dio por terminada');
 select pg_temp.como('oficina');
 set local role authenticated;
 select pg_temp.acta('ot_c');
@@ -527,6 +641,12 @@ select pg_temp.entra_el_vehiculo('v_f', 'QA581F SR/5');
 select pg_temp.sale_el_vehiculo('v_f');
 select test.afirmar((select estado = 'ENTREGADA' and estado_segun = 'SALIDA_DEL_VEHICULO' from pg_temp.ot('ot_f')),
   'otra unidad sale de la planta y su OT queda entregada');
+select test.afirmar(
+  exists (select 1 from public.notificaciones n
+           where n.usuario_id = pg_temp.id('oficina') and n.origen_id = pg_temp.id('ot_f')
+             and n.titulo like '%entregada: falta el acta'
+             and n.cuerpo like '%Tesorería todavía no libera la salida%'),
+  'si salió sin la liberación de Tesorería, el aviso del acta lo dice');
 -- Sin acta no se factura: lo que el acta frenaba pasó de la entrega a la factura.
 select pg_temp.como('oficina');
 set local role authenticated;
@@ -558,6 +678,21 @@ select test.afirmar(
   (select e.fecha_entrega = pg_temp.dia(3) and e.garantia_vence = (pg_temp.dia(3) + make_interval(months => 12))::date
      from public.ot_entregas e where e.orden_id = pg_temp.id('ot_f')),
   'y esa acta lleva la fecha en que la unidad salió de la planta: la garantía corre desde ese día');
+select pg_temp.como('tes');
+set local role authenticated;
+select test.afirmar(
+  (select count(*) = 1 and bool_and((s.salida_en at time zone 'America/Lima')::date = pg_temp.dia(3))
+     from public.ot_salida_del_vehiculo(pg_temp.id('ot_f')) s),
+  'con el acta ya registrada, quien ve la OT sigue leyendo cuándo salió su unidad');
+reset role;
+select test.afirmar(
+  exists (select 1 from public.notificaciones n
+           where n.usuario_id = pg_temp.id('admin') and n.origen_id = pg_temp.id('ot_f')
+             and n.titulo like '%entregada: falta facturar' and n.cuerpo like '%su acta de conformidad ya está registrada%')
+  and not exists (select 1 from public.notificaciones n
+                   where n.usuario_id = pg_temp.id('oficina') and n.origen_id = pg_temp.id('ot_f')
+                     and n.titulo like '%entregada: falta facturar'),
+  'con el acta registrada sale el aviso de facturar, y no a quien acaba de registrarla');
 select pg_temp.como('req');
 set local role authenticated;
 select public.anular_registro_vehiculo(pg_temp.id('v_f'), 'Check 581: se anula la salida con el acta ya registrada');
@@ -929,6 +1064,24 @@ insert into storage.objects (bucket_id, name, owner_id, metadata)
 select 'fotos-avance', 'ot/' || :'ot_p' || '/taller/qa-581-' || n || '.jpg', :'sup_id', '{"mimetype":"image/jpeg","size":100}'::jsonb
   from unnest(array['a', 'b']) n;
 select set_config('prueba.ot_p', :'ot_p', true), set_config('prueba.etapa_p', :'etapa_p', true);
+select test.afirmar((select estado_desde is not null and estado_segun is null from pg_temp.ot('ot_p')),
+  'la OT que nace dice desde cuándo está en su estado, y nadie lo puso todavía');
+
+-- El avance escrito a mano en la OT no la mueve. Quien edita la OT puede
+-- escribir esa columna por la API (aquí lo intenta Administración); para que
+-- la prueba no dependa de eso, el armazón la deja en 100 de todos modos.
+select pg_temp.como('oficina');
+set local role authenticated;
+select pg_temp.intenta(format('update public.ordenes_trabajo set avance_porcentaje = 100 where id = %L', pg_temp.txt('ot_p')));
+select pg_temp.cierre();
+reset role;
+select test.como_usuario(:'admin_id');
+update public.ordenes_trabajo set avance_porcentaje = 100 where id = pg_temp.id('ot_p');
+select pg_temp.cierre();
+select test.afirmar(
+  (select estado = 'APROBADA' and estado_segun is null and avance_porcentaje = 100 from pg_temp.ot('ot_p'))
+  and (select clase = 'POR_ETAPAS' and not termino and avance = 0 from public.ot_lo_registrado(pg_temp.id('ot_p'))),
+  'un 100 escrito a mano en el avance de la OT no la termina: sin etapas no hay avance');
 
 select pg_temp.como('diseno');
 set local role authenticated;
@@ -940,6 +1093,15 @@ select test.afirmar(
   (select estado = 'APROBADA' and estado_segun is null from pg_temp.ot('ot_p'))
   and (select clase = 'POR_ETAPAS' and not empezo from public.ot_lo_registrado(pg_temp.id('ot_p'))),
   'la OT sin código se mide por su hoja, y con la etapa recién puesta sigue aprobada');
+select test.como_usuario(:'admin_id');
+update public.ordenes_trabajo set avance_porcentaje = 100 where id = pg_temp.id('ot_p');
+select pg_temp.cierre();
+select test.afirmar(
+  (select estado = 'APROBADA' and estado_segun is null from pg_temp.ot('ot_p'))
+  and (select not termino and avance = 0 from public.ot_lo_registrado(pg_temp.id('ot_p'))),
+  'ni con la etapa ya puesta y sin empezar: el avance se calcula de las etapas, no se lee de la OT');
+update public.ordenes_trabajo set avance_porcentaje = 0 where id = pg_temp.id('ot_p');
+select pg_temp.cierre();
 
 select pg_temp.como('sup');
 set local role authenticated;
@@ -987,6 +1149,67 @@ select test.afirmar(
          from pg_temp.ot('ot_p')),
   'y si Supervisión borra el reporte que la completó, vuelve a «En proceso»');
 
+-- ============================================================ 11.1 Si el sistema no logra mover una OT, se sabe
+-- Una tranca de prueba hace fallar el cambio de estado de esa OT. El reporte de
+-- Supervisión entra igual; la falla queda anotada con su motivo y se avisa al
+-- administrador del sistema, una vez; la revisión de cada hora vuelve a
+-- intentar, y quitada la tranca, la OT se pone al día y lo anotado se va.
+create function pg_temp.tranca() returns trigger language plpgsql as $$
+begin
+  if coalesce(current_setting('prueba.tranca', true), '') = new.id::text and new.estado is distinct from old.estado then
+    raise exception 'Tranca de prueba del check 581';
+  end if;
+  return new;
+end $$;
+create trigger trg_zz_tranca_del_check_581 before update on public.ordenes_trabajo
+  for each row execute function pg_temp.tranca();
+select test.como_usuario(:'admin_id');
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+values ('fotos-avance', 'ot/' || :'ot_p' || '/taller/qa-581-c.jpg', :'sup_id', '{"mimetype":"image/jpeg","size":100}'::jsonb);
+select set_config('prueba.tranca', pg_temp.txt('ot_p'), true);
+
+select pg_temp.como('sup');
+set local role authenticated;
+insert into public.ot_actividad_avances (actividad_id, orden_id, fecha, avance_pct, nota, foto_ruta)
+select a.id, a.orden_id, pg_temp.dia(1), 40, 'Bastidor armado', 'ot/' || a.orden_id || '/taller/qa-581-c.jpg'
+  from public.ot_actividades a where a.orden_id = pg_temp.id('ot_p');
+select pg_temp.cierre();
+reset role;
+select test.afirmar(
+  (select count(*) = 2 from public.ot_actividad_avances where orden_id = pg_temp.id('ot_p'))
+  and (select estado = 'EN_PROCESO' and avance_porcentaje = 100 from pg_temp.ot('ot_p')),
+  'si mover la OT falla, el reporte de Supervisión entra igual y la OT se queda donde estaba');
+select test.afirmar(
+  (select count(*) = 1 and bool_and(f.motivo like 'Tranca de prueba del check 581%' and f.intentos = 1)
+     from public.ot_estados_sin_poner_al_dia f where f.orden_id = pg_temp.id('ot_p')),
+  'la falla queda anotada con su motivo');
+select test.afirmar(
+  (select count(*) = 1 from public.notificaciones n
+    where n.usuario_id = pg_temp.id('admin') and n.origen_id = pg_temp.id('ot_p')
+      and n.titulo = 'La OT 7581-2026 no se pudo poner al día sola'
+      and n.cuerpo like '%Tranca de prueba del check 581%' and n.ruta = '/ordenes/' || pg_temp.txt('ot_p'))
+  and not exists (select 1 from public.notificaciones n
+                   where n.usuario_id in (pg_temp.id('sup'), pg_temp.id('oficina'), pg_temp.id('gerente'))
+                     and n.titulo like '%no se pudo poner al día sola'),
+  'y el administrador del sistema recibe el aviso, con el motivo; Supervisión, Administración y Gerencia, no');
+
+-- La revisión de cada hora, sin sesión, vuelve a intentar.
+select set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claim.role', '', true);
+select fallaron as tranca_fallaron from public.ot_poner_al_dia_todas() \gset
+select test.afirmar(:tranca_fallaron = 1, 'la revisión de cada hora vuelve a intentar y cuenta la que falla');
+select test.afirmar(
+  (select f.intentos = 2 from public.ot_estados_sin_poner_al_dia f where f.orden_id = pg_temp.id('ot_p'))
+  and (select count(*) = 1 from public.notificaciones n
+        where n.usuario_id = pg_temp.id('admin') and n.titulo = 'La OT 7581-2026 no se pudo poner al día sola'),
+  'suma el intento y no repite el aviso mientras el motivo sea el mismo');
+select set_config('prueba.tranca', '', true);
+select movidas as tranca_movidas, fallaron as tranca_fallaron from public.ot_poner_al_dia_todas() \gset
+select test.afirmar(:tranca_fallaron = 0 and :tranca_movidas >= 1
+  and (select estado = 'TERMINADA' and estado_segun = 'AVANCE_COMPLETO' from pg_temp.ot('ot_p'))
+  and not exists (select 1 from public.ot_estados_sin_poner_al_dia),
+  'quitada la tranca, la revisión pone la OT al día y lo anotado se va');
+drop trigger trg_zz_tranca_del_check_581 on public.ordenes_trabajo;
+
 -- ============================================================ 12. Las puertas
 select pg_temp.como('oficina');
 set local role authenticated;
@@ -1000,9 +1223,18 @@ select test.debe_fallar($q$select public.ot_anotar_para_poner_al_dia('O:' || gen
   'ni anota una OT para revisar', 'permission denied');
 select test.debe_fallar($q$select count(*) from public.ot_estados_por_revisar$q$, 'ni lee la tabla de la señal', 'permission denied');
 select test.debe_fallar($q$insert into public.ot_estados_por_revisar default values$q$, 'ni escribe en ella', 'permission denied');
+select test.debe_fallar(format($q$select * from public.ot_poner_al_dia_y_anotar(%L)$q$, pg_temp.txt('ot_j')),
+  'ni a la que la mueve sin caerse', 'permission denied');
+select test.debe_fallar(format($q$select public.ot_anotar_que_no_se_puso_al_dia(%L, 'x')$q$, pg_temp.txt('ot_j')),
+  'ni anota una falla', 'permission denied');
+select test.debe_fallar(format($q$select public.ot_avance_de_sus_etapas(%L)$q$, pg_temp.txt('ot_j')),
+  'ni al cálculo del avance por etapas', 'permission denied');
+select test.debe_fallar($q$select count(*) from public.ot_estados_sin_poner_al_dia$q$, 'ni lee la tabla de las fallas', 'permission denied');
+select test.debe_fallar(format($q$insert into public.ot_estados_sin_poner_al_dia (orden_id, motivo) values (%L, 'x')$q$, pg_temp.txt('ot_j')),
+  'ni escribe en ella', 'permission denied');
 reset role;
 select test.afirmar(
-  (select count(*) = 12
+  (select count(*) = 15
           and not bool_or(has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')
                           or has_function_privilege('public', p.oid, 'execute'))
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -1010,14 +1242,21 @@ select test.afirmar(
       and p.proname in ('ot_poner_al_dia_su_estado', 'ot_poner_al_dia_todas', 'ot_poner_al_dia_las_del_codigo', 'ot_lo_registrado',
                         'ot_anotar_para_poner_al_dia', 'fn_ot_por_poner_al_dia', 'fn_ot_cambio_pide_ponerla_al_dia',
                         'fn_ot_pone_al_dia_lo_anotado', 'fn_acta_pone_al_dia_la_ot', 'fn_ot_anota_de_donde_sale_su_estado',
-                        'fn_reglas_de_la_ot_cambian_de_modo', 'fn_ot_exigir_plan_de_etapas')),
-  'ninguna de las doce funciones internas queda abierta a la gente ni a quien no tiene sesión');
+                        'fn_reglas_de_la_ot_cambian_de_modo', 'fn_ot_exigir_plan_de_etapas',
+                        'ot_avance_de_sus_etapas', 'ot_anotar_que_no_se_puso_al_dia', 'ot_poner_al_dia_y_anotar')),
+  'ninguna de las quince funciones internas queda abierta a la gente ni a quien no tiene sesión');
 select test.afirmar(
   (select count(*) = 0 from public.ot_estados_por_revisar)
   and (select relrowsecurity from pg_class where oid = 'public.ot_estados_por_revisar'::regclass)
   and not has_table_privilege('authenticated', 'public.ot_estados_por_revisar', 'select')
   and not has_table_privilege('anon', 'public.ot_estados_por_revisar', 'select'),
   'la tabla de la señal termina vacía, con RLS y cerrada');
+select test.afirmar(
+  (select count(*) = 0 from public.ot_estados_sin_poner_al_dia)
+  and (select relrowsecurity from pg_class where oid = 'public.ot_estados_sin_poner_al_dia'::regclass)
+  and not has_table_privilege('authenticated', 'public.ot_estados_sin_poner_al_dia', 'select')
+  and not has_table_privilege('anon', 'public.ot_estados_sin_poner_al_dia', 'select'),
+  'la tabla de las fallas termina vacía, con RLS y cerrada');
 
 -- La señal se atiende al cerrar desde su propia tabla: las tablas de trabajo no
 -- llevan disparadores diferidos de esta entrega, y se pueden alterar en la

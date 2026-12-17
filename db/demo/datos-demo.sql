@@ -3209,8 +3209,10 @@ begin
   reset role;
   perform pg_temp.demo_como(v_adm);
   set local role authenticated;
-  insert into public.ot_entregas (orden_id, fecha_entrega, recibe_nombre, recibe_documento, recibe_cargo, garantia_meses, conforme, observaciones)
-  values (v_ot4, pg_temp.demo_habil(3), 'MANUEL TICONA CHOQUE', '99999967', 'Jefe de operaciones', 12, true,
+  -- Solo lo del formulario: el número, la fecha y quién la registra los pone
+  -- el sistema (la sesión ya no los escribe). La fecha se corre abajo, con las demás.
+  insert into public.ot_entregas (orden_id, recibe_nombre, recibe_documento, recibe_cargo, garantia_meses, conforme, observaciones)
+  values (v_ot4, 'MANUEL TICONA CHOQUE', '99999967', 'Jefe de operaciones', 12, true,
           'Recibe conforme; se le entregan el manual de las barandas y el certificado de pintura.')
   returning id into v_entrega;
   reset role;
@@ -3459,10 +3461,23 @@ begin
   update public.liberaciones_tesoreria
      set liberado_en = pg_temp.demo_en(3, '09:00'), creado_en = pg_temp.demo_en(3, '09:00'), actualizado_en = pg_temp.demo_en(3, '09:00')
    where orden_id = v_ot4;
+  -- El acta nació con la fecha del día de la carga: se lleva al día en que se
+  -- entregó la plataforma, y con ella lo que la nombra (de dónde salió el
+  -- estado de la OT y la fila del historial, que dice hasta cuándo va la garantía).
   update public.ot_entregas
-     set creado_en = pg_temp.demo_en(3, '15:00'), actualizado_en = pg_temp.demo_en(3, '15:50'),
+     set fecha_entrega = pg_temp.demo_habil(3),
+         creado_en = pg_temp.demo_en(3, '15:00'), actualizado_en = pg_temp.demo_en(3, '15:50'),
          salida_confirmada_en = pg_temp.demo_en(3, '15:50')
    where id = v_entrega;
+  update public.ordenes_trabajo t
+     set estado_segun_detalle = format('Acta de conformidad %s del %s.', e.numero, to_char(e.fecha_entrega, 'DD/MM/YYYY'))
+    from public.ot_entregas e
+   where e.id = v_entrega and t.id = v_ot4;
+  update public.ot_bitacora b
+     set descripcion = regexp_replace(b.descripcion, 'hasta [0-9-]+', 'hasta ' || e.garantia_vence::text),
+         datos = b.datos || jsonb_build_object('fecha_entrega', e.fecha_entrega, 'garantia_vence', e.garantia_vence)
+    from public.ot_entregas e
+   where e.id = v_entrega and b.orden_id = v_ot4 and b.descripcion like 'Acta %';
   update public.ot_salidas set creado_en = pg_temp.demo_en(3, '16:00'), actualizado_en = pg_temp.demo_en(3, '16:00')
    where entrega_id = v_entrega;
   -- En su historial, cada paso y su porqué («El estado salió de lo

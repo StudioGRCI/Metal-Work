@@ -10,7 +10,13 @@ import type { cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
 import type { ComoAvanzaLaOt } from '@/lib/datos/estado-de-la-ot'
 import type { obtenerOrden } from '@/lib/datos/ordenes'
 import type { TerminoDelCodigo } from '@/lib/datos/tiempos-entrega'
-import { AYUDA_DEL_ESTADO_DE_LA_OT, comoVaElEstado, elEstadoSaleDeLoRegistrado, quienRegistraElActa } from '@/lib/dominio/estado-de-la-ot'
+import {
+  AYUDA_DEL_ESTADO_DE_LA_OT,
+  comoVaElEstado,
+  elEstadoSaleDeLoRegistrado,
+  loQueFaltaParaElActa,
+  sinRepetirElDia,
+} from '@/lib/dominio/estado-de-la-ot'
 import { situacionDeEntrega } from '@/lib/dominio/expediente'
 import { veLoComercialDeLaOt } from '@/lib/dominio/lo-comercial-de-la-ot'
 import { PRIORIDAD, TIPO_TRABAJO, definir, estadoDeOrden } from '@/lib/dominio/estados'
@@ -55,10 +61,11 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
   orden: Orden
   perfil: PerfilSesion
   /**
-   * Las reglas entre áreas de la OT y si ya tiene su acta (`comoAvanzaLaOt`),
-   * pedidas junto con la orden: con ellas la cabecera dice desde cuándo está en
-   * su estado, por qué y qué la hace avanzar (plan de áreas independientes,
-   * entrega 2).
+   * Las reglas entre áreas de la OT, si ya tiene su acta y si Tesorería liberó
+   * su salida (`comoAvanzaLaOt`), pedidas junto con la orden: con ellas la
+   * cabecera dice desde cuándo está en su estado, por qué y qué la hace
+   * avanzar, y en la entregada sin acta, qué paso falta primero (plan de áreas
+   * independientes, entrega 2).
    */
   comoAvanza: ComoAvanzaLaOt
   vista: string
@@ -116,12 +123,24 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
     },
     comoAvanza.reglas,
   )
-  const porQueYQueSigue = [como.motivo, como.sigue].filter(Boolean).join(' ')
+  // La base escribe el día del registro al final de su frase; cuando es el
+  // mismo desde el que la OT está en su estado, la línea no lo dice dos veces.
+  const motivo = sinRepetirElDia(como.motivo, orden.estado_desde ? fecha(orden.estado_desde) : null)
+  const porQueYQueSigue = [motivo, como.sigue].filter(Boolean).join(' ')
   // Entregada porque se registró la salida del vehículo, y sin su acta de
   // conformidad: la OT no se factura hasta tenerla (la base lo rechaza). Si no
   // se pudo leer el acta (`null`) no se dice que falta.
   const sinActa = orden.estado === 'ENTREGADA' && comoAvanza.tieneActa === false
   const registraElActa = puede(perfil, 'ordenes.entregar')
+  // El acta pide antes la liberación de Tesorería: si falta, eso es lo primero
+  // que se dice y el botón del acta espera (la base la rechazaría).
+  const faltaParaElActa = sinActa
+    ? loQueFaltaParaElActa(
+        { liberada: comoAvanza.liberada },
+        { registraElActa, libera: puede(perfil, 'tesoreria.liberar') },
+        comoAvanza.reglas,
+      )
+    : null
 
   // Comparación de texto contra la fecha de hoy en el taller: son fechas planas
   // YYYY-MM-DD y `hoyLima()` da la del taller, no la de UTC, que de noche ya va
@@ -201,6 +220,9 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
               abiertaEnTaller: orden.abierta_en_taller,
               sinActa,
               salidaDelVehiculo: orden.estado_segun === 'SALIDA_DEL_VEHICULO' ? orden.estado_segun_detalle : null,
+              sinLiberar: faltaParaElActa?.falta === 'liberacion',
+              yaLiberada: comoAvanza.liberada === true,
+              tipoTrabajo: orden.tipo_trabajo,
             }}
             permisos={perfil.permisos}
             esAdmin={perfil.rol.codigo === 'ADMIN'}
@@ -294,19 +316,22 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
         </p>
       )}
       {/* La unidad salió de la planta y la OT quedó entregada sola: lo que falta
-          es su acta, y se dice a quién le toca. El porqué de «Entregada» ya va
-          en la línea del estado; aquí solo lo que hay que hacer. */}
-      {sinActa && (
-        <p className="mb-4 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso" data-entregada-sin-acta={registraElActa ? 'la-registra' : 'la-espera'}>
-          <strong>Entregada sin acta de conformidad.</strong>{' '}
-          {registraElActa
-            ? 'Regístrala con «Registrar acta»: sin ella la OT no se marca facturada.'
-            : `La registra ${quienRegistraElActa(comoAvanza.reglas)}: sin ella la OT no se marca facturada.`}
+          es su acta, y se dice a quién le toca. Si Tesorería todavía no libera
+          la salida, eso va primero: sin la liberación el acta no entra. El
+          porqué de «Entregada» ya va en la línea del estado; aquí solo lo que
+          hay que hacer. */}
+      {faltaParaElActa && (
+        <p
+          className="mb-4 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso"
+          data-entregada-sin-acta={registraElActa ? 'la-registra' : 'la-espera'}
+          data-falta-primero={faltaParaElActa.falta}
+        >
+          <strong>Entregada sin acta de conformidad.</strong> {faltaParaElActa.texto}
           {secciones.includes('entrega') && !soloLaOrden && (
             <>
               {' '}
               <Link href={`/ordenes/${orden.id}?vista=entrega#salida-de-la-unidad`} className="font-medium text-acento underline" data-ir-a-la-salida>
-                Ver la salida de la unidad
+                {faltaParaElActa.enlace}
               </Link>
             </>
           )}

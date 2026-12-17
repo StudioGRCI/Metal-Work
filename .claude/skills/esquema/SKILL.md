@@ -188,6 +188,19 @@ política `borrar_*` eliminada y el `grant delete` revocado.
   la fila entera exige leer todas las columnas, y en `usuarios` eso tumbó la
   lista de OT para todos (se probó en el banco y se deshizo).
 
+- **El acta (`ot_entregas`) se registra columna por columna y no se corrige por
+  la API.** Es un documento numerado: desde la migración 20261221100000 la
+  sesión escribe al registrarla solo lo que llena el formulario (`orden_id`,
+  `recibe_nombre`, `recibe_documento`, `recibe_cargo`, `garantia_meses`,
+  `conforme`, `observaciones`); el número sale de su serie, y la fecha y el
+  autor, de sus valores por omisión. Un `insert` que nombre otra columna
+  (`numero`, `fecha_entrega`, `entregado_por`) cae con «permission denied for
+  table ot_entregas», también en la demostración y en un check que corran con
+  `set local role authenticated`. Una columna nueva que el formulario deba
+  llenar necesita su `grant insert (columna)`. Y `authenticated` no tiene
+  `update` sobre la tabla: lo que se le escribe después (el aviso a portería)
+  va por una función que corre como dueña y sella quién y cuándo.
+
 *(Sección viva: aquí se anota lo que salió mal al tocar el esquema. Ver `aprender`.)*
 
 - **Una OT anulada no acepta ningún UPDATE que cambie algo** (migración

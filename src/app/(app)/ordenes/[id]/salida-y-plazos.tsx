@@ -82,7 +82,9 @@ function Compuerta({
  * sin esperar el acta, y con eso la OT queda entregada. Los cuatro pasos son
  * los mismos; lo que cambia es lo que dicen cuando la unidad ya cruzó la
  * puerta (`salidaDelVehiculo`): no piden avisar a portería que puede cruzar
- * ni esperar a que salga.
+ * ni esperar a que salga, y el cuarto paso se llama «Constancia de salida»,
+ * porque la salida ya consta en el registro del vehículo y lo que falta es
+ * quién retiró la unidad.
  */
 export function SalidaDeUnidad({
   ordenId,
@@ -143,7 +145,8 @@ export function SalidaDeUnidad({
               : !entrega ? `Siguiente: ${registraElActa} registra el acta de conformidad.`
                 : !entrega.salida_confirmada_en ? (yaSalio ? 'Siguiente: quien coordina la entrega confirma el aviso a portería.' : 'Siguiente: quien coordina la entrega avisa a portería.')
                   : !fisica ? (yaSalio ? 'Siguiente: el responsable de entrega deja la constancia de quién retiró la unidad.' : 'Siguiente: el responsable de entrega registra la salida física cuando el vehículo haya salido.')
-                    : 'Salida física registrada. El circuito de entrega está completo.'}
+                    : yaSalio ? 'Constancia de salida registrada. El circuito de entrega está completo.'
+                      : 'Salida física registrada. El circuito de entrega está completo.'}
           </p>
         </div>
         <Compuerta
@@ -242,7 +245,9 @@ export function SalidaDeUnidad({
             </div>
           </form>
         )}
-        <Compuerta cumplida={Boolean(fisica)} titulo="Salida física del vehículo"
+        {/* Con la unidad ya afuera el paso no registra la salida, que consta en
+            el registro del vehículo: deja la constancia de quién la retiró. */}
+        <Compuerta cumplida={Boolean(fisica)} titulo={yaSalio ? 'Constancia de salida' : 'Salida física del vehículo'}
           detalle={fisica ? <>{fechaHora(fisica.creado_en)} · {fisica.responsable?.cargo || 'Responsable de entrega'}<span className="block">{fisica.constancia}</span></>
             : yaSalio
               ? 'La salida del vehículo ya está registrada. Falta la constancia de quien entregó: quién retiró la unidad.'
@@ -250,11 +255,18 @@ export function SalidaDeUnidad({
         {entrega?.salida_confirmada_en && !fisica && puedeRegistrarSalida && <form onSubmit={salidaFisica.alEnviar} className="space-y-3 sm:ml-8">
           <input type="hidden" name="entrega_id" value={entrega.id} />
           <input type="hidden" name="orden_id" value={ordenId} />
-          <Campo etiqueta="Constancia de salida" htmlFor="constancia-salida" requerido ayuda="Quién retiró la unidad y cómo se verificó la salida; 10 a 500 caracteres.">
+          {/* Con la unidad ya afuera el paso ya se llama «Constancia de salida»: el
+              campo dice qué se escribe, para no repetir el título. */}
+          <Campo
+            etiqueta={yaSalio ? 'Quién retiró la unidad' : 'Constancia de salida'}
+            htmlFor="constancia-salida"
+            requerido
+            ayuda={yaSalio ? 'Quién la retiró y cómo se comprobó; 10 a 500 caracteres.' : 'Quién retiró la unidad y cómo se verificó la salida; 10 a 500 caracteres.'}
+          >
             <Entrada id="constancia-salida" name="constancia" required minLength={10} maxLength={500} />
           </Campo>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirmada" required className="mt-1 accent-acento" />Confirmo que observé la salida del vehículo de esta orden.</label>
-          <Boton type="submit" tamano="sm" cargando={salidaFisica.enviando}>Registrar salida física</Boton>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirmada" required className="mt-1 accent-acento" />{yaSalio ? 'Confirmo que la unidad de esta orden ya salió de la planta.' : 'Confirmo que observé la salida del vehículo de esta orden.'}</label>
+          <Boton type="submit" tamano="sm" cargando={salidaFisica.enviando} data-registrar-constancia={yaSalio ? 'ya-salio' : 'salida'}>{yaSalio ? 'Registrar constancia' : 'Registrar salida física'}</Boton>
           <Aviso resultado={salidaFisica.resultado} />
         </form>}
       </TarjetaCuerpo>

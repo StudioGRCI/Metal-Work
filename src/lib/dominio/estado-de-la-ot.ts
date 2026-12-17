@@ -133,13 +133,22 @@ export function loQueSigueAlAprobar(reglas: ReglasDeLaOt | null): string {
  * trabajo de una garantía o de un mantenimiento, para decirlo en la ventana
  * antes de confirmar. Con la regla quitada la base la pasa a «Terminada»; la
  * que está en pausa no se mueve hasta que se reanude, y entonces pasa sola.
- * Con la regla frenando no cambia. Sin las reglas a la vista no se promete
- * nada (`null`).
+ * Con la regla frenando no cambia. Y la que todavía no empezó, tiene plan de
+ * etapas (`planDeEtapas`) y la regla de las etapas sigue frenando, espera sus
+ * fechas. Sin las reglas a la vista no se promete nada (`null`).
  */
-export function loQueHaceTerminarElTrabajo(estado: string, reglas: ReglasDeLaOt | null): string | null {
+export function loQueHaceTerminarElTrabajo(estado: string, reglas: ReglasDeLaOt | null, planDeEtapas = false): string | null {
   if (!reglas || reglas.estado === null) return null
-  if (!elEstadoSaleDeLoRegistrado(reglas)) return 'La OT no cambia de estado.'
-  return estado === 'PAUSADA' ? 'La OT está en pausa: pasa a «Terminada» cuando se reanude.' : 'La OT pasa a «Terminada».'
+  // En control de calidad, un estado de antes al que ya no se llega, la base no la mueve.
+  if (!elEstadoSaleDeLoRegistrado(reglas) || estado === 'CONTROL_CALIDAD') return 'La OT no cambia de estado.'
+  if (estado === 'PAUSADA') return 'La OT está en pausa: pasa a «Terminada» cuando se reanude.'
+  // Sin iniciar, con plan de etapas y la regla de las etapas todavía frenando:
+  // la base no la inicia, y por eso tampoco la termina, mientras le falten las
+  // etapas o sus fechas (`ot_poner_al_dia_su_estado`).
+  if ((estado === 'APROBADA' || estado === 'PROGRAMADA') && planDeEtapas && reglas.inicio !== 'SE_QUITA') {
+    return 'La OT pasa a «Terminada» en cuanto sus etapas tengan fechas; si ya las tienen, ahora mismo.'
+  }
+  return 'La OT pasa a «Terminada».'
 }
 
 /**
@@ -149,6 +158,131 @@ export function loQueHaceTerminarElTrabajo(estado: string, reglas: ReglasDeLaOt 
  */
 export function quienRegistraElActa(reglas: ReglasDeLaOt | null): string {
   return reglas?.acta === 'SE_QUITA' ? 'Administración' : 'el responsable de la entrega'
+}
+
+/**
+ * Lo que le falta a la OT que ya figura entregada y no tiene su acta de
+ * conformidad, en el orden en que la base lo acepta: primero la liberación de
+ * Tesorería —sin ella el acta no entra (`registrarEntrega`)— y después el acta.
+ * Con esto la cabecera le dice a cada quien su paso y no ofrece un acta que la
+ * base va a rechazar.
+ *
+ * `liberada` en `null` es que no se pudo leer: no se afirma que falta, y se
+ * dice lo del acta, como cuando ya está liberada.
+ */
+export function loQueFaltaParaElActa(
+  ot: { liberada: boolean | null },
+  quienMira: { registraElActa: boolean; libera: boolean },
+  reglas: ReglasDeLaOt | null,
+): {
+  /** El paso que falta primero. */
+  falta: 'liberacion' | 'acta'
+  /** Lo que se le dice a quien mira, después de «Entregada sin acta de conformidad.». */
+  texto: string
+  /** Si a quien mira se le ofrece «Registrar acta»: tiene el permiso y la base ya la acepta. */
+  ofreceElActa: boolean
+  /** Cómo se llama el enlace a la tarjeta «Salida de la unidad». */
+  enlace: string
+} {
+  const quien = quienRegistraElActa(reglas)
+  const sinActa = 'Sin acta la OT no se marca facturada.'
+  if (ot.liberada === false) {
+    const texto = quienMira.libera
+      ? quienMira.registraElActa
+        ? `Primero falta la liberación de Tesorería: libera la salida y después registra el acta con «Registrar acta». ${sinActa}`
+        : `Primero falta la liberación de Tesorería: libera la salida para que ${quien} registre el acta. ${sinActa}`
+      : quienMira.registraElActa
+        ? `Primero falta la liberación de Tesorería: cuando esté, registra el acta con «Registrar acta». ${sinActa}`
+        : `Primero falta la liberación de Tesorería; después la registra ${quien}. ${sinActa}`
+    return { falta: 'liberacion', texto, ofreceElActa: false, enlace: quienMira.libera ? 'Ir a liberar la salida' : 'Ver la salida de la unidad' }
+  }
+  return {
+    falta: 'acta',
+    texto: quienMira.registraElActa
+      ? 'Regístrala con «Registrar acta»: sin ella la OT no se marca facturada.'
+      : `La registra ${quien}: sin ella la OT no se marca facturada.`,
+    ofreceElActa: quienMira.registraElActa,
+    enlace: 'Ver la salida de la unidad',
+  }
+}
+
+/**
+ * Los meses de garantía que propone el acta de conformidad. Una carrocería
+ * sale con doce. El acta de un trabajo de garantía o de un mantenimiento
+ * propone cero: esa entrega no vuelve a empezar la garantía de la unidad, y la
+ * ficha de la unidad toma la del acta que vence más tarde, así que con doce
+ * quedaba un año más en garantía por una reparación. Quien registra el acta lo
+ * cambia si se acordó otra cosa.
+ */
+export function mesesDeGarantiaQueProponeElActa(tipoTrabajo: string | null | undefined): number {
+  return SE_TERMINAN_A_MANO.includes(tipoTrabajo ?? '') ? 0 : 12
+}
+
+/**
+ * Por qué el acta propone cero meses, para decirlo bajo el campo: sin eso, un
+ * cero ya escrito parece un olvido y se corrige a doce. `null` cuando propone
+ * los doce de siempre, que no necesitan explicación.
+ */
+export function porQueElActaNoProponeGarantia(tipoTrabajo: string | null | undefined): string | null {
+  if (tipoTrabajo === 'GARANTIA') return 'Es una atención de garantía: con 0 la unidad sigue con la garantía que ya tenía.'
+  if (tipoTrabajo === 'MANTENIMIENTO') return 'Es un mantenimiento: con 0 la unidad sigue con la garantía que ya tenía.'
+  return null
+}
+
+/**
+ * La frase de por qué la OT está en su estado, sin repetir el día que la
+ * cabecera acaba de decir: «Entregada desde el 15/12/2026 · El vehículo salió
+ * de la planta ese día.». La base escribe el día del registro al final de la
+ * frase («… el 15/12/2026.»); cuando es el mismo día desde el que la OT está en
+ * su estado, que es lo de casi siempre, se dice «ese día». `desdeElDia` llega
+ * ya con el formato de la pantalla (DD/MM/AAAA). Si no calza, la frase queda
+ * como vino: el acta («… del 15/12/2026.») no se toca, es la fecha del documento.
+ */
+export function sinRepetirElDia(motivo: string | null, desdeElDia: string | null): string | null {
+  if (!motivo || !desdeElDia) return motivo
+  const cola = ` el ${desdeElDia}.`
+  return motivo.endsWith(cola) ? `${motivo.slice(0, -cola.length)} ese día.` : motivo
+}
+
+/**
+ * El día que la base dejó escrito al final de su frase («… el 15/12/2026.»),
+ * como AAAA-MM-DD; `null` si la frase no termina así. Es el día del registro
+ * (la salida del vehículo, el primer reporte), que no siempre es el día en que
+ * la OT cambió de estado: una salida se puede registrar con fecha de ayer.
+ */
+export function elDiaQueDiceLaFrase(frase: string | null | undefined): string | null {
+  const partes = / el (\d{2})\/(\d{2})\/(\d{4})\.$/.exec(frase ?? '')
+  return partes ? `${partes[3]}-${partes[2]}-${partes[1]}` : null
+}
+
+/**
+ * Cuándo salió la unidad de la planta, para decirlo con una sola fecha en todo
+ * el expediente (la tarjeta «Entrega y salida» y la línea de tiempo). En orden:
+ *
+ * 1. La salida que consta en el registro del vehículo: es el hecho, y la lee
+ *    todo el que ve la OT (`ot_salida_del_vehiculo`).
+ * 2. La constancia de salida física, que deja quien entregó.
+ * 3. El aviso confirmado en portería.
+ * 4. Lo que la OT misma dice cuando la entregó la salida del vehículo, por si
+ *    la primera lectura falló: su frase, con el día que esa frase dice, que es
+ *    el mismo del registro del vehículo. Si la frase no trae el día, desde
+ *    cuándo quedó entregada.
+ *
+ * Sin nada de eso, `null`: todavía no salió, o no consta.
+ */
+export function cuandoSalioDePlanta(fuentes: {
+  vehiculo: string | null
+  constancia: string | null
+  aviso: string | null
+  segunLaOt: { desde: string | null; detalle: string | null } | null
+}): { segun: 'VEHICULO' | 'CONSTANCIA' | 'AVISO' | 'LA_OT'; cuando: string | null; detalle: string | null } | null {
+  if (fuentes.vehiculo) return { segun: 'VEHICULO', cuando: fuentes.vehiculo, detalle: null }
+  if (fuentes.constancia) return { segun: 'CONSTANCIA', cuando: fuentes.constancia, detalle: null }
+  if (fuentes.aviso) return { segun: 'AVISO', cuando: fuentes.aviso, detalle: null }
+  if (fuentes.segunLaOt) {
+    return { segun: 'LA_OT', cuando: elDiaQueDiceLaFrase(fuentes.segunLaOt.detalle) ?? fuentes.segunLaOt.desde, detalle: fuentes.segunLaOt.detalle }
+  }
+  return null
 }
 
 /**

@@ -266,6 +266,10 @@ export type OtDelTablero = {
   estadoDesde?: string | null
   /** Entregada y sin su acta de conformidad: la entregó la salida del vehículo, registrada antes que el acta. */
   sinActa?: boolean
+  /** Tesorería ya liberó su salida: sin eso el acta no entra. Sin el dato (`null`) no se afirma que falta. */
+  liberada?: boolean | null
+  /** Cuándo la liberó: desde entonces la tiene quien registra el acta. */
+  liberadaEn?: string | null
 }
 
 /**
@@ -292,25 +296,39 @@ const masReciente = (horas: readonly (string | null)[]) =>
  *   puede pasarla a «En proceso».
  * - Terminada, a quien registra el acta; también la que ya está entregada sin
  *   ella, porque la entregó la salida del vehículo, registrada antes que el acta.
+ *   En las dos, mientras falte la liberación de Tesorería (`liberada` en falso)
+ *   la tiene Tesorería: sin la liberación el acta no entra, y decir «registra
+ *   el acta» mandaba a un paso que la base rechaza.
  *
  * Sin las reglas a la vista (`null`) se toma lo de siempre: las dos frenan. La
  * que está en proceso, pausada o cerrada no espera a otra área: `null`.
  */
 export function loQueEsperaLaOt(
   ot: OtDelTablero,
-  puede: { iniciar: QuienPuede; entregar: QuienPuede },
+  puede: { iniciar: QuienPuede; entregar: QuienPuede; liberar?: QuienPuede },
   reglas: ReglasDelInicio | null = null,
 ): { tiene: string; espera: string; desde: string | null; sinCuenta: boolean } | null {
-  if (ot.estado === 'TERMINADA') {
-    return { tiene: puede.entregar.nombre, espera: 'Registra el acta de entrega.', desde: ot.terminadaEn, sinCuenta: puede.entregar.sinCuenta }
-  }
-  if (ot.estado === 'ENTREGADA') {
-    if (!ot.sinActa) return null
+  if (ot.estado === 'TERMINADA' || ot.estado === 'ENTREGADA') {
+    const yaSalio = ot.estado === 'ENTREGADA'
+    if (yaSalio && !ot.sinActa) return null
+    // La terminada espera desde que terminó; la que ya salió, desde ese día, que es cuando pasó a «Entregada».
+    const desde = yaSalio ? (ot.estadoDesde ?? ot.terminadaEn) : ot.terminadaEn
+    if (ot.liberada === false) {
+      return {
+        // El paso se llama «liberación de Tesorería» en toda la aplicación: el área es esa.
+        tiene: 'Tesorería',
+        espera: yaSalio
+          ? 'Libera la salida: la unidad ya salió de la planta, y sin la liberación el acta de conformidad no se registra.'
+          : 'Libera la salida de la unidad: sin la liberación el acta de conformidad no se registra.',
+        desde,
+        sinCuenta: puede.liberar?.sinCuenta ?? false,
+      }
+    }
     return {
       tiene: puede.entregar.nombre,
-      espera: 'Registra el acta de entrega: la unidad ya salió de la planta.',
-      // Desde que salió: ese día pasó a «Entregada».
-      desde: ot.estadoDesde ?? ot.terminadaEn,
+      espera: yaSalio ? 'Registra el acta de conformidad: la unidad ya salió de la planta.' : 'Registra el acta de conformidad.',
+      // Con la liberación a la vista, desde que Tesorería liberó: antes no la podía registrar.
+      desde: masReciente([desde, ot.liberadaEn ?? null]) ?? desde,
       sinCuenta: puede.entregar.sinCuenta,
     }
   }

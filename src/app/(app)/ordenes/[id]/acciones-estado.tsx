@@ -5,7 +5,12 @@ import { useState } from 'react'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
-import { loQueSigueAlAprobar, type ReglasDeLaOt } from '@/lib/dominio/estado-de-la-ot'
+import {
+  loQueSigueAlAprobar,
+  mesesDeGarantiaQueProponeElActa,
+  porQueElActaNoProponeGarantia,
+  type ReglasDeLaOt,
+} from '@/lib/dominio/estado-de-la-ot'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { useEnvio } from '@/lib/envio'
 
@@ -126,6 +131,16 @@ export function AccionesEstado({
     sinActa?: boolean
     /** Lo que dejó escrito la base de esa salida («El vehículo salió de la planta el …»). */
     salidaDelVehiculo?: string | null
+    /**
+     * Entregada sin acta y Tesorería todavía no libera su salida: la base no
+     * acepta el acta, así que no se ofrece hasta que esté la liberación (la
+     * cabecera dice qué falta primero).
+     */
+    sinLiberar?: boolean
+    /** Tesorería ya liberó su salida: la ventana del acta no vuelve a pedirlo. Sin el dato no se afirma. */
+    yaLiberada?: boolean
+    /** El tipo de trabajo, para los meses de garantía que propone el acta. */
+    tipoTrabajo?: string | null
   }
   permisos: string[]
   esAdmin: boolean
@@ -160,8 +175,11 @@ export function AccionesEstado({
 
   // El acta es la única acción que no cambia el estado sino que registra un
   // documento. Va con la orden terminada, que con ella queda entregada, y con la
-  // que ya salió de la planta y todavía no la tiene.
-  const puedeEntregar = (orden.estado === 'TERMINADA' || sinActa) && (esAdmin || permisos.includes('ordenes.entregar'))
+  // que ya salió de la planta y todavía no la tiene. A esa, mientras Tesorería
+  // no libere su salida, no se le ofrece: la base la rechaza, y la cabecera ya
+  // dice que primero va la liberación.
+  const puedeEntregar =
+    (orden.estado === 'TERMINADA' || (sinActa && !orden.sinLiberar)) && (esAdmin || permisos.includes('ordenes.entregar'))
 
   if (disponibles.length === 0 && !puedeEntregar) return null
 
@@ -210,7 +228,8 @@ export function AccionesEstado({
         ordenId={orden.id}
         abierta={entregando}
         alCerrar={() => setEntregando(false)}
-        yaSalio={sinActa ? { salida: orden.salidaDelVehiculo ?? null } : null}
+        yaSalio={sinActa ? { salida: orden.salidaDelVehiculo ?? null, liberada: orden.yaLiberada === true } : null}
+        tipoTrabajo={orden.tipoTrabajo ?? null}
       />
 
       <VentanaCambio
@@ -320,17 +339,22 @@ function VentanaEntrega({
   abierta,
   alCerrar,
   yaSalio,
+  tipoTrabajo,
 }: {
   ordenId: string
   abierta: boolean
   alCerrar: () => void
+  /** El tipo de trabajo de la OT: una garantía o un mantenimiento proponen 0 meses. */
+  tipoTrabajo: string | null
   /**
    * La OT ya está entregada y le falta su acta. Si la entregó la salida del
    * vehículo, `salida` es lo que dejó escrito la base y el acta toma la
    * fecha de esa salida (`fn_acta_pone_al_dia_la_ot`); en una entregada de
    * antes, sin esa salida, va `null` y el acta lleva la fecha de hoy.
+   * `liberada`: Tesorería ya liberó su salida, y la ventana no lo vuelve a
+   * pedir; mientras no se sepa, lo recuerda, porque sin eso la base no la acepta.
    */
-  yaSalio: { salida: string | null } | null
+  yaSalio: { salida: string | null; liberada: boolean } | null
 }) {
   const { alEnviar, enviando, error } = useEnvio(registrarEntrega, alCerrar)
 
@@ -342,8 +366,8 @@ function VentanaEntrega({
       descripcion={
         yaSalio
           ? yaSalio.salida
-            ? `${yaSalio.salida} El acta lleva la fecha de esa salida y la garantía corre desde ese día. La orden debe estar liberada por Tesorería.`
-            : 'La orden ya figura entregada y le falta su acta de conformidad. Debe estar liberada por Tesorería.'
+            ? `${yaSalio.salida} El acta lleva la fecha de esa salida y la garantía corre desde ese día.${yaSalio.liberada ? '' : ' La orden debe estar liberada por Tesorería.'}`
+            : `La orden ya figura entregada y le falta su acta de conformidad.${yaSalio.liberada ? '' : ' Debe estar liberada por Tesorería.'}`
           : 'La orden debe estar terminada y liberada por Tesorería. Al guardar el acta queda entregada; después falta avisar a portería desde la pestaña «Entrega».'
       }
       ancho="sm"
@@ -374,8 +398,24 @@ function VentanaEntrega({
           </Campo>
         </div>
 
-        <Campo etiqueta="Garantía (meses)" htmlFor="garantia_meses">
-          <Entrada id="garantia_meses" name="garantia_meses" type="number" inputMode="numeric" min={0} max={120} defaultValue={12} />
+        {/* Doce meses para la carrocería que se entrega; cero en una atención de
+            garantía o un mantenimiento, que no vuelven a empezar la garantía de
+            la unidad. El porqué del cero va a la vista: sin él parece un olvido. */}
+        <Campo
+          etiqueta="Garantía (meses)"
+          htmlFor="garantia_meses"
+          ayuda={porQueElActaNoProponeGarantia(tipoTrabajo) ?? undefined}
+          ayudaEnIcono={false}
+        >
+          <Entrada
+            id="garantia_meses"
+            name="garantia_meses"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={120}
+            defaultValue={mesesDeGarantiaQueProponeElActa(tipoTrabajo)}
+          />
         </Campo>
 
         <Campo etiqueta="Observaciones" htmlFor="obs_entrega">

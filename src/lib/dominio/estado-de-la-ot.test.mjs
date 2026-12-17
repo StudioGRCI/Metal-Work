@@ -6,11 +6,17 @@ import {
   cambiosPorLoRegistrado,
   comoVaElEstado,
   conLasQueYaSalieron,
+  cuandoSalioDePlanta,
+  elDiaQueDiceLaFrase,
   elEstadoSaleDeLoRegistrado,
+  loQueFaltaParaElActa,
   loQueHaceTerminarElTrabajo,
   loQueSigueAlAprobar,
+  mesesDeGarantiaQueProponeElActa,
+  porQueElActaNoProponeGarantia,
   quienRegistraElActa,
   reglasDeLaOtDesde,
+  sinRepetirElDia,
 } from './estado-de-la-ot.ts'
 
 const QUITADAS = { estado: 'SE_QUITA', inicio: 'SE_QUITA', acta: 'SE_QUITA' }
@@ -158,6 +164,153 @@ test('dar por terminada la garantía o el mantenimiento: la ventana dice qué le
   // Sin las reglas a la vista, o sin la del estado, no se promete nada.
   assert.equal(loQueHaceTerminarElTrabajo('APROBADA', null), null)
   assert.equal(loQueHaceTerminarElTrabajo('APROBADA', { ...QUITADAS, estado: null }), null)
+})
+
+test('con la regla de las etapas y fechas puesta, la OT con plan de etapas no promete «Terminada» en el acto', () => {
+  const frenaElPlan = { ...QUITADAS, inicio: 'FRENA' }
+  const cuandoTengaFechas = 'La OT pasa a «Terminada» en cuanto sus etapas tengan fechas; si ya las tienen, ahora mismo.'
+  // Sin iniciar y con su plan: la base no la mueve hasta que las etapas tengan fechas.
+  assert.equal(loQueHaceTerminarElTrabajo('APROBADA', frenaElPlan, true), cuandoTengaFechas)
+  assert.equal(loQueHaceTerminarElTrabajo('PROGRAMADA', frenaElPlan, true), cuandoTengaFechas)
+  assert.equal(loQueHaceTerminarElTrabajo('APROBADA', { ...QUITADAS, inicio: 'ESPERA' }, true), cuandoTengaFechas)
+  // Ya iniciada, o sin plan de etapas, o con esa regla quitada: pasa como siempre.
+  assert.equal(loQueHaceTerminarElTrabajo('EN_PROCESO', frenaElPlan, true), 'La OT pasa a «Terminada».')
+  assert.equal(loQueHaceTerminarElTrabajo('APROBADA', frenaElPlan, false), 'La OT pasa a «Terminada».')
+  assert.equal(loQueHaceTerminarElTrabajo('APROBADA', frenaElPlan), 'La OT pasa a «Terminada».')
+  assert.equal(loQueHaceTerminarElTrabajo('APROBADA', QUITADAS, true), 'La OT pasa a «Terminada».')
+  // En pausa y con la regla del estado frenando manda lo de antes.
+  assert.equal(loQueHaceTerminarElTrabajo('PAUSADA', frenaElPlan, true), 'La OT está en pausa: pasa a «Terminada» cuando se reanude.')
+  assert.equal(loQueHaceTerminarElTrabajo('APROBADA', FRENAN, true), 'La OT no cambia de estado.')
+  // La de control de calidad no la mueve el sistema.
+  assert.equal(loQueHaceTerminarElTrabajo('CONTROL_CALIDAD', QUITADAS), 'La OT no cambia de estado.')
+})
+
+test('entregada sin acta: primero la liberación de Tesorería, y el acta se ofrece recién cuando la base la acepta', () => {
+  const administracion = { registraElActa: true, libera: true }
+  const tesoreria = { registraElActa: false, libera: true }
+  const jefeDeTaller = { registraElActa: true, libera: false }
+  const supervisor = { registraElActa: false, libera: false }
+  const sinLiberar = { liberada: false }
+
+  assert.deepEqual(loQueFaltaParaElActa(sinLiberar, administracion, QUITADAS), {
+    falta: 'liberacion',
+    texto: 'Primero falta la liberación de Tesorería: libera la salida y después registra el acta con «Registrar acta». Sin acta la OT no se marca facturada.',
+    ofreceElActa: false,
+    enlace: 'Ir a liberar la salida',
+  })
+  assert.deepEqual(loQueFaltaParaElActa(sinLiberar, tesoreria, QUITADAS), {
+    falta: 'liberacion',
+    texto: 'Primero falta la liberación de Tesorería: libera la salida para que Administración registre el acta. Sin acta la OT no se marca facturada.',
+    ofreceElActa: false,
+    enlace: 'Ir a liberar la salida',
+  })
+  assert.deepEqual(loQueFaltaParaElActa(sinLiberar, jefeDeTaller, FRENAN), {
+    falta: 'liberacion',
+    texto: 'Primero falta la liberación de Tesorería: cuando esté, registra el acta con «Registrar acta». Sin acta la OT no se marca facturada.',
+    ofreceElActa: false,
+    enlace: 'Ver la salida de la unidad',
+  })
+  assert.deepEqual(loQueFaltaParaElActa(sinLiberar, supervisor, QUITADAS), {
+    falta: 'liberacion',
+    texto: 'Primero falta la liberación de Tesorería; después la registra Administración. Sin acta la OT no se marca facturada.',
+    ofreceElActa: false,
+    enlace: 'Ver la salida de la unidad',
+  })
+  // Con la regla del acta puesta otra vez, quien la registra es el responsable de la entrega.
+  assert.equal(
+    loQueFaltaParaElActa(sinLiberar, tesoreria, FRENAN).texto,
+    'Primero falta la liberación de Tesorería: libera la salida para que el responsable de la entrega registre el acta. Sin acta la OT no se marca facturada.',
+  )
+
+  // Liberada: falta solo el acta, y se le ofrece a quien la registra.
+  assert.deepEqual(loQueFaltaParaElActa({ liberada: true }, administracion, QUITADAS), {
+    falta: 'acta',
+    texto: 'Regístrala con «Registrar acta»: sin ella la OT no se marca facturada.',
+    ofreceElActa: true,
+    enlace: 'Ver la salida de la unidad',
+  })
+  assert.deepEqual(loQueFaltaParaElActa({ liberada: true }, tesoreria, QUITADAS), {
+    falta: 'acta',
+    texto: 'La registra Administración: sin ella la OT no se marca facturada.',
+    ofreceElActa: false,
+    enlace: 'Ver la salida de la unidad',
+  })
+  // Si no se pudo leer la liberación no se afirma que falta: se dice lo del acta.
+  assert.equal(loQueFaltaParaElActa({ liberada: null }, administracion, QUITADAS).falta, 'acta')
+  assert.equal(loQueFaltaParaElActa({ liberada: null }, administracion, QUITADAS).ofreceElActa, true)
+})
+
+test('el acta propone doce meses de garantía, y cero en una atención de garantía o un mantenimiento', () => {
+  assert.equal(mesesDeGarantiaQueProponeElActa('FABRICACION'), 12)
+  assert.equal(mesesDeGarantiaQueProponeElActa('REPARACION'), 12)
+  assert.equal(mesesDeGarantiaQueProponeElActa(null), 12)
+  assert.equal(mesesDeGarantiaQueProponeElActa(undefined), 12)
+  assert.equal(mesesDeGarantiaQueProponeElActa('GARANTIA'), 0)
+  assert.equal(mesesDeGarantiaQueProponeElActa('MANTENIMIENTO'), 0)
+  // El cero se explica bajo el campo; los doce de siempre, no.
+  assert.equal(porQueElActaNoProponeGarantia('GARANTIA'), 'Es una atención de garantía: con 0 la unidad sigue con la garantía que ya tenía.')
+  assert.equal(porQueElActaNoProponeGarantia('MANTENIMIENTO'), 'Es un mantenimiento: con 0 la unidad sigue con la garantía que ya tenía.')
+  assert.equal(porQueElActaNoProponeGarantia('FABRICACION'), null)
+  assert.equal(porQueElActaNoProponeGarantia(null), null)
+  // Donde propone cero hay un porqué, y solo ahí.
+  for (const tipo of ['FABRICACION', 'REPARACION', 'GARANTIA', 'MANTENIMIENTO', null]) {
+    assert.equal(porQueElActaNoProponeGarantia(tipo) !== null, mesesDeGarantiaQueProponeElActa(tipo) === 0, String(tipo))
+  }
+})
+
+test('la línea del estado no dice dos veces el mismo día', () => {
+  assert.equal(sinRepetirElDia('El vehículo salió de la planta el 15/12/2026.', '15/12/2026'), 'El vehículo salió de la planta ese día.')
+  assert.equal(
+    sinRepetirElDia('El taller registró su primer reporte diario del código VPP_CM_N3_10_26/41 el 27/10/2026.', '27/10/2026'),
+    'El taller registró su primer reporte diario del código VPP_CM_N3_10_26/41 ese día.',
+  )
+  // Otro día: la frase queda como la escribió la base.
+  assert.equal(sinRepetirElDia('El vehículo salió de la planta el 14/12/2026.', '15/12/2026'), 'El vehículo salió de la planta el 14/12/2026.')
+  // El acta lleva la fecha del documento («del …»), y la frase con paréntesis tampoco se toca.
+  assert.equal(sinRepetirElDia('Acta de conformidad AC-0001-2026 del 15/12/2026.', '15/12/2026'), 'Acta de conformidad AC-0001-2026 del 15/12/2026.')
+  assert.equal(
+    sinRepetirElDia('El avance de la OT llegó al 100 % y todas sus etapas están terminadas (15/12/2026).', '15/12/2026'),
+    'El avance de la OT llegó al 100 % y todas sus etapas están terminadas (15/12/2026).',
+  )
+  // Sin frase o sin día no hay qué quitar.
+  assert.equal(sinRepetirElDia(null, '15/12/2026'), null)
+  assert.equal(sinRepetirElDia('El vehículo salió de la planta el 15/12/2026.', null), 'El vehículo salió de la planta el 15/12/2026.')
+})
+
+test('la salida de planta se dice con una sola fecha: la del registro del vehículo si se ve, y si no lo que haya', () => {
+  const segunLaOt = { desde: '2026-12-12T14:30:00+00:00', detalle: 'El vehículo salió de la planta el 12/12/2026.' }
+  const todo = { vehiculo: '2026-12-12T14:29:00+00:00', constancia: '2026-12-15T16:00:00+00:00', aviso: '2026-12-14T10:00:00+00:00', segunLaOt }
+  // El hecho es la salida que consta en el registro del vehículo, aunque la constancia se deje días después.
+  assert.deepEqual(cuandoSalioDePlanta(todo), { segun: 'VEHICULO', cuando: '2026-12-12T14:29:00+00:00', detalle: null })
+  // Quien no ve los vehículos: la constancia, después el aviso a portería, después lo que dice la OT.
+  assert.deepEqual(cuandoSalioDePlanta({ ...todo, vehiculo: null }), { segun: 'CONSTANCIA', cuando: '2026-12-15T16:00:00+00:00', detalle: null })
+  assert.deepEqual(cuandoSalioDePlanta({ ...todo, vehiculo: null, constancia: null }), { segun: 'AVISO', cuando: '2026-12-14T10:00:00+00:00', detalle: null })
+  // Lo que dice la OT lleva el día de su frase, el mismo del registro del vehículo.
+  assert.deepEqual(cuandoSalioDePlanta({ vehiculo: null, constancia: null, aviso: null, segunLaOt }), {
+    segun: 'LA_OT',
+    cuando: '2026-12-12',
+    detalle: 'El vehículo salió de la planta el 12/12/2026.',
+  })
+  // La salida registrada con fecha de ayer: la OT quedó entregada hoy, y el día de la salida es el de ayer.
+  assert.equal(
+    cuandoSalioDePlanta({ vehiculo: null, constancia: null, aviso: null, segunLaOt: { desde: '2026-12-13T15:00:00+00:00', detalle: 'El vehículo salió de la planta el 12/12/2026.' } })?.cuando,
+    '2026-12-12',
+  )
+  // Sin el día en la frase, desde cuándo quedó entregada.
+  assert.equal(cuandoSalioDePlanta({ vehiculo: null, constancia: null, aviso: null, segunLaOt: { desde: '2026-12-12T14:30:00+00:00', detalle: null } })?.cuando, '2026-12-12T14:30:00+00:00')
+  // Sin nada de eso, todavía no salió o no consta.
+  assert.equal(cuandoSalioDePlanta({ vehiculo: null, constancia: null, aviso: null, segunLaOt: null }), null)
+})
+
+test('el día de la frase de la base se lee solo si la frase termina con él', () => {
+  assert.equal(elDiaQueDiceLaFrase('El vehículo salió de la planta el 05/01/2027.'), '2027-01-05')
+  assert.equal(elDiaQueDiceLaFrase('El taller registró su primer reporte diario del código VPP_CM_N3_10_26/41 el 27/10/2026.'), '2026-10-27')
+  // El acta dice «del», y otras frases llevan el día entre paréntesis: no se adivina.
+  assert.equal(elDiaQueDiceLaFrase('Acta de conformidad AC-0001-2026 del 15/12/2026.'), null)
+  assert.equal(elDiaQueDiceLaFrase('El avance de la OT llegó al 100 % y todas sus etapas están terminadas (15/12/2026).'), null)
+  assert.equal(elDiaQueDiceLaFrase('El vehículo ya salió de la planta.'), null)
+  assert.equal(elDiaQueDiceLaFrase(null), null)
+  assert.equal(elDiaQueDiceLaFrase(undefined), null)
 })
 
 const HORA = '2026-12-12T22:30:00+00:00'
