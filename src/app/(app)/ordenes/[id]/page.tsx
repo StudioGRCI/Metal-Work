@@ -31,7 +31,7 @@ import { adjuntosDeOrden, fichaCompletaEnOtraOrden, ordenTienePdf } from '@/lib/
 import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
 import { cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
 import { comoAvanzaLaOt } from '@/lib/datos/estado-de-la-ot'
-import { quienRegistraElActa } from '@/lib/dominio/estado-de-la-ot'
+import { quienRegistraElActa, soloCambiaDeEstadoHoy } from '@/lib/dominio/estado-de-la-ot'
 import { recorridoDeCotizaciones } from '@/lib/datos/recorrido'
 import { tramitesDeLaOrden } from '@/lib/datos/tramites'
 import { describirRecorridoDeLaCotizacion, recorridoDeLaUnidad } from '@/lib/dominio/recorrido'
@@ -912,6 +912,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
               Siguiente…» quedaba al fondo, debajo de toda la ficha. La
               liberación no depende de la ficha: son dos caminos paralelos. */}
           {salida && <SalidaDeUnidad ordenId={orden.id} tipoTrabajo={orden.tipo_trabajo}
+            soloCambiaDeEstado={soloCambiaDeEstadoHoy(orden.tipo_trabajo, comoAvanza.reglas)}
             liberacion={salida.liberacion} entrega={salida.entrega} fisica={salida.fisica}
             puedeRegistrarSalida={puede(perfil, 'ordenes.entregar')}
             puedeLiberar={puede(perfil, 'tesoreria.liberar')}

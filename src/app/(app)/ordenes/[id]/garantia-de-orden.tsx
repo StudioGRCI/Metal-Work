@@ -28,13 +28,13 @@ const SE_TERMINAN_A_MANO = {
   GARANTIA: {
     terminada: 'Garantía terminada',
     porTerminar: 'Garantía por terminar',
-    paraQuienTermina: 'Cuando el taller avise que terminó, dala por terminada: después, el vehículo sale con el visto de Tesorería.',
+    paraQuienTermina: 'Cuando el taller avise que terminó, dala por terminada: después, el vehículo sale con el visto de Tesorería en el registro de vehículos.',
     paraLosDemas: 'Administración la da por terminada cuando el taller avise; hasta entonces el vehículo no sale.',
   },
   MANTENIMIENTO: {
     terminada: 'Mantenimiento terminado',
     porTerminar: 'Mantenimiento por terminar',
-    paraQuienTermina: 'Cuando el taller avise que terminó, dalo por terminado: después, el vehículo sale con el visto de Tesorería.',
+    paraQuienTermina: 'Cuando el taller avise que terminó, dalo por terminado: después, el vehículo sale con el visto de Tesorería en el registro de vehículos.',
     paraLosDemas: 'Administración lo da por terminado cuando el taller avise; hasta entonces el vehículo no sale.',
   },
 } as const
@@ -77,7 +77,7 @@ export async function GarantiaDeOrden({ orden, perfil }: { orden: OrdenDeGaranti
       <p role="status" className="mb-4 rounded-[var(--radius-base)] bg-exito-suave px-3 py-2 text-sm text-exito">
         <strong>{textos.terminada}</strong> el {fechaHora(marca.terminada_en)}
         {marca.quien ? ` por ${puesto(marca.quien)}` : ''}
-        {marca.nota ? `: ${marca.nota.replace(/[\s.]+$/, '')}.` : '.'} Si su vehículo está en la planta, sale con el visto de Tesorería.
+        {marca.nota ? `: ${marca.nota.replace(/[\s.]+$/, '')}.` : '.'} Si su vehículo está en la planta, sale con el visto de Tesorería en el registro de vehículos.
       </p>
     )
   }

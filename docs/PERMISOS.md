@@ -1288,7 +1288,17 @@ Lo que tiene que saber quien cruce permisos:
   «Entre áreas» (sin empezar espera su primer registro, como toda OT). El acta
   se puede registrar igual, con el mismo permiso (`ordenes.entregar`) y con la
   liberación de Tesorería por delante. Para marcarla «Facturada» la base pide
-  el acta, como a toda OT.
+  el acta, como a toda OT. Todo esto vale mientras la regla 7 esté quitada: si
+  el administrador del sistema la vuelve a «Frena», el estado de la garantía y
+  del mantenimiento lo cambia otra vez una persona, y su OT vuelve a pedir la
+  liberación, el acta y la factura como todas.
+- **El aviso ámbar de la OT entregada sin acta, solo a quien tiene un paso.**
+  Lo recibe quien registra el acta (`ordenes.entregar`), quien marca la OT
+  facturada (`ordenes.editar`, `ordenes.cambiar_estado`) y quien libera la
+  salida (`tesoreria.liberar`) mientras la liberación falte. Ya liberada, a
+  Tesorería y a Gerencia (que también tiene `tesoreria.liberar`) se lo dice la
+  línea del estado, sin color, como a los que solo consultan; y esa línea dice
+  primero la liberación si todavía falta.
 - **La OT reabierta la vuelve a cerrar una persona.** El sistema no toca la
   que alguien devolvió de «Terminada» o de «Control de calidad» a «En
   proceso» (`estado_segun` REABIERTA): la termina otra vez quien tiene

@@ -5,6 +5,7 @@ import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import {
   REGLAS_DE_LA_OT,
   TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO,
+  elEstadoSaleDeLoRegistrado,
   reglasDeLaOtDesde,
   type ReglasDeLaOt,
 } from '@/lib/dominio/estado-de-la-ot'
@@ -97,9 +98,10 @@ export type OtQueEsperaElActa = {
  * la liberación de Tesorería» y «espera el acta de entrega», y las del filtro
  * «Falta el acta» de la lista de órdenes.
  *
- * La garantía y el mantenimiento no entran: su OT solo cambia de estado y no se
- * le pide la liberación, ni el acta, ni la factura
- * (`TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO`; la base tampoco manda esos avisos).
+ * La garantía y el mantenimiento no entran mientras la regla 7 esté quitada: su
+ * OT solo cambia de estado y no se le pide la liberación, ni el acta, ni la
+ * factura (`TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO`; la base tampoco manda esos
+ * avisos). Con la regla otra vez en «Frena» entran, como antes.
  *
  * De las entregadas se miran solo las que la base no dejó marcadas «con acta»
  * (`estado_segun`), que son pocas, y el acta se confirma en su tabla: la marca
@@ -111,15 +113,17 @@ export type OtQueEsperaElActa = {
  */
 export const ordenesQueEsperanElActa = cache(async (): Promise<OtQueEsperaElActa[]> => {
   const supabase = await createClient()
+  const fueraDelCircuito = elEstadoSaleDeLoRegistrado(await reglasDeLaOt())
   const { data: ordenes, error } = await todasLasFilas(
-    () =>
-      supabase
+    () => {
+      const consulta = supabase
         .from('ordenes_trabajo')
         .select('id, estado')
         .in('estado', ['TERMINADA', 'ENTREGADA'])
-        // `tipo_trabajo` nunca es nulo: el «no está en» no deja fuera a ninguna otra.
-        .not('tipo_trabajo', 'in', `(${TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO.join(',')})`)
-        .or('estado.eq.TERMINADA,estado_segun.is.null,estado_segun.neq.ACTA'),
+        .or('estado.eq.TERMINADA,estado_segun.is.null,estado_segun.neq.ACTA')
+      // `tipo_trabajo` nunca es nulo: el «no está en» no deja fuera a ninguna otra.
+      return fueraDelCircuito ? consulta.not('tipo_trabajo', 'in', `(${TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO.join(',')})`) : consulta
+    },
     // En el orden de la lista de órdenes: la más reciente primero.
     ['fecha_registro.desc', 'numero.desc', 'id'],
   )

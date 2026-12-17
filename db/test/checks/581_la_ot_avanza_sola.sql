@@ -841,6 +841,29 @@ select test.afirmar(
   and not exists (select 1 from public.notificaciones n
                    where n.origen_tabla = 'ordenes_trabajo' and n.origen_id = pg_temp.id('ot_w')),
   'la garantía que Administración da por terminada queda «Terminada», y tampoco pide la liberación ni avisa que está lista para entregar');
+
+-- 6.2 Con la regla 7 otra vez en «Frena», vuelve lo de antes (decisión 6 del
+-- plan): el estado de la garantía lo cambia una persona, y su OT terminada a
+-- mano le pide a Tesorería la liberación, como todas.
+select pg_temp.regla('PERMISO_PARA_EL_ESTADO_DE_LA_OT', 'FRENA', 'Check 581: la garantía vuelve al circuito de todas.');
+select pg_temp.como('admin');
+insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
+select '9583-2026', t.cliente_id, t.unidad_id, t.sede_id, 'GARANTIA', 'NORMAL', 'Garantía de prueba 581, con la regla en «Frena»', 'APROBADA'
+  from public.ordenes_trabajo t where t.id = pg_temp.id('ot_a')
+returning id as gar_frena_id \gset
+select set_config('prueba.ot_wf', :'gar_frena_id', true);
+set local role authenticated;
+update public.ordenes_trabajo set estado = 'EN_PROCESO' where id = pg_temp.id('ot_wf');
+update public.ordenes_trabajo set estado = 'TERMINADA' where id = pg_temp.id('ot_wf');
+select pg_temp.cierre();
+reset role;
+select test.afirmar(
+  (select estado = 'TERMINADA' and estado_segun = 'A_MANO' from pg_temp.ot('ot_wf'))
+  and exists (select 1 from public.notificaciones n
+               where n.origen_tabla = 'ordenes_trabajo' and n.origen_id = pg_temp.id('ot_wf')
+                 and n.titulo = 'Orden 9583-2026 terminada: falta liberar la salida'),
+  'con la regla 7 en «Frena», la garantía terminada a mano le pide a Tesorería la liberación, como antes');
+select pg_temp.regla('PERMISO_PARA_EL_ESTADO_DE_LA_OT', 'SE_QUITA', 'Check 581: vuelve a quitarse.');
 rollback to savepoint sale_el_mantenimiento;
 select test.afirmar(
   (select estado = 'TERMINADA' and estado_segun = 'TRABAJO_TERMINADO' from pg_temp.ot('ot_t'))

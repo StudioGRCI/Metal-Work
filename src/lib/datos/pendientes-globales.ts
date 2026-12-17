@@ -5,7 +5,7 @@ import { cache } from 'react'
 import type { Tono } from '@/components/ui/etiqueta-estado'
 import { ordenesConCostoPorCerrar } from '@/lib/datos/costos-ot'
 import { codigosDeDiseno, planosDeCodigo } from '@/lib/datos/diseno-codigos'
-import { ordenesQueEsperanElActa } from '@/lib/datos/estado-de-la-ot'
+import { ordenesQueEsperanElActa, reglasDeLaOt } from '@/lib/datos/estado-de-la-ot'
 import { unidadesDeCotizaciones } from '@/lib/datos/facturacion'
 import { verificacionPorMarcar } from '@/lib/datos/ficha-ot'
 import { otsDeMantenimiento } from '@/lib/datos/mantenimiento'
@@ -15,7 +15,7 @@ import { planillaAjusteDesde } from '@/lib/datos/rrhh'
 import { codigosConTiempos } from '@/lib/datos/tiempos-entrega'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { loQueLeTocaAlArea } from '@/lib/dominio/compras-del-area'
-import { FILTRO_FALTA_EL_ACTA, TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO, conLasQueYaSalieron } from '@/lib/dominio/estado-de-la-ot'
+import { FILTRO_FALTA_EL_ACTA, TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO, conLasQueYaSalieron, elEstadoSaleDeLoRegistrado } from '@/lib/dominio/estado-de-la-ot'
 import { ESTADOS_ACTIVOS_OT } from '@/lib/dominio/estados'
 import { FILTRO_COSTO_POR_CERRAR } from '@/lib/dominio/expediente'
 import { DIAS_DE_AVISO_DEL_INFORME, JEFE_DE_AREA } from '@/lib/dominio/informes'
@@ -603,16 +603,13 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       texto: (n) => plural(n, 'orden entregada sin facturar', 'órdenes entregadas sin facturar'),
       // La entregada sin acta todavía no se factura (la base lo rechaza): esa
       // espera su acta, y se cuenta allí. Y a la garantía y al mantenimiento no
-      // se les pide la factura: entregados, no les falta nada.
+      // se les pide la factura mientras la regla 7 esté quitada: entregados, no
+      // les falta nada.
       contar: async () => {
+        const fueraDelCircuito = elEstadoSaleDeLoRegistrado(await reglasDeLaOt())
+        const entregadasDe = supabase.from('ordenes_trabajo').select('id', { count: 'exact', head: true }).eq('estado', 'ENTREGADA')
         const [entregadas, esperan] = await Promise.all([
-          cabeza(
-            supabase
-              .from('ordenes_trabajo')
-              .select('id', { count: 'exact', head: true })
-              .eq('estado', 'ENTREGADA')
-              .not('tipo_trabajo', 'in', `(${TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO.join(',')})`),
-          ),
+          cabeza(fueraDelCircuito ? entregadasDe.not('tipo_trabajo', 'in', `(${TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO.join(',')})`) : entregadasDe),
           ordenesQueEsperanElActa(),
         ])
         return Math.max(0, entregadas - esperan.filter((o) => o.estado === 'ENTREGADA').length)

@@ -12,6 +12,7 @@ import {
   elDiaQueDiceLaFrase,
   elEstadoSaleDeLoRegistrado,
   lineaDeQueFaltaElActa,
+  soloCambiaDeEstadoHoy,
   loQueFaltaParaElActa,
   loQueHaceTerminarElTrabajo,
   loQueSigueAlAprobar,
@@ -164,21 +165,44 @@ test('la garantía y el mantenimiento solo cambian de estado: terminados, los en
 
 test('entregada sin acta: en ámbar a quien tiene un paso, en la línea a los demás, y a nadie en garantía o mantenimiento', () => {
   const nadie = { registraElActa: false, libera: false, marcaFacturada: false }
+  const sinLiberar = { reglas: QUITADAS, liberada: false }
+  const liberada = { reglas: QUITADAS, liberada: true }
   // Quien libera, quien registra el acta y quien marca la OT facturada: cada uno tiene su paso.
-  assert.equal(comoSeDiceQueFaltaElActa('FABRICACION', { ...nadie, libera: true }), 'aviso')
-  assert.equal(comoSeDiceQueFaltaElActa('FABRICACION', { ...nadie, registraElActa: true }), 'aviso')
-  assert.equal(comoSeDiceQueFaltaElActa('REPARACION', { ...nadie, marcaFacturada: true }), 'aviso')
+  assert.equal(comoSeDiceQueFaltaElActa('FABRICACION', { ...nadie, libera: true }, sinLiberar), 'aviso')
+  assert.equal(comoSeDiceQueFaltaElActa('FABRICACION', { ...nadie, registraElActa: true }, liberada), 'aviso')
+  assert.equal(comoSeDiceQueFaltaElActa('REPARACION', { ...nadie, marcaFacturada: true }, liberada), 'aviso')
+  // Quien solo libera, con la salida ya liberada, ya no tiene paso: lo lee en la línea.
+  assert.equal(comoSeDiceQueFaltaElActa('FABRICACION', { ...nadie, libera: true }, liberada), 'linea')
+  // Sin saber si está liberada, se le dice igual.
+  assert.equal(comoSeDiceQueFaltaElActa('FABRICACION', { ...nadie, libera: true }, { reglas: QUITADAS, liberada: null }), 'aviso')
   // El que solo consulta lo lee en la línea del estado, sin color.
-  assert.equal(comoSeDiceQueFaltaElActa('FABRICACION', nadie), 'linea')
-  assert.equal(comoSeDiceQueFaltaElActa(null, nadie), 'linea')
+  assert.equal(comoSeDiceQueFaltaElActa('FABRICACION', nadie, sinLiberar), 'linea')
+  assert.equal(comoSeDiceQueFaltaElActa(null, nadie, liberada), 'linea')
   assert.equal(lineaDeQueFaltaElActa(QUITADAS), 'Le falta su acta de conformidad: la registra Administración.')
+  assert.equal(lineaDeQueFaltaElActa(QUITADAS, true), 'Le falta su acta de conformidad: la registra Administración.')
+  assert.equal(
+    lineaDeQueFaltaElActa(QUITADAS, false),
+    'Le falta su acta de conformidad: primero espera la liberación de Tesorería, y después la registra Administración.',
+  )
   assert.equal(lineaDeQueFaltaElActa(FRENAN), 'Le falta su acta de conformidad: la registra el responsable de la entrega.')
   assert.equal(lineaDeQueFaltaElActa(null), 'Le falta su acta de conformidad: la registra el responsable de la entrega.')
   // A la garantía y al mantenimiento no se les pide: ni a quien tiene todos los permisos.
   const todos = { registraElActa: true, libera: true, marcaFacturada: true }
-  assert.equal(comoSeDiceQueFaltaElActa('GARANTIA', todos), null)
-  assert.equal(comoSeDiceQueFaltaElActa('MANTENIMIENTO', todos), null)
-  assert.equal(comoSeDiceQueFaltaElActa('MANTENIMIENTO', nadie), null)
+  assert.equal(comoSeDiceQueFaltaElActa('GARANTIA', todos, sinLiberar), null)
+  assert.equal(comoSeDiceQueFaltaElActa('MANTENIMIENTO', todos, sinLiberar), null)
+  assert.equal(comoSeDiceQueFaltaElActa('MANTENIMIENTO', nadie, liberada), null)
+  // Con la regla 7 otra vez en «Frena», vuelve lo de antes: se les pide como a todas.
+  assert.equal(comoSeDiceQueFaltaElActa('GARANTIA', todos, { reglas: FRENAN, liberada: false }), 'aviso')
+  assert.equal(comoSeDiceQueFaltaElActa('MANTENIMIENTO', nadie, { reglas: FRENAN, liberada: false }), 'linea')
+  assert.equal(comoSeDiceQueFaltaElActa('GARANTIA', todos, { reglas: null, liberada: false }), 'aviso')
+})
+
+test('garantía y mantenimiento: fuera del circuito solo con la regla 7 quitada', () => {
+  assert.equal(soloCambiaDeEstadoHoy('GARANTIA', QUITADAS), true)
+  assert.equal(soloCambiaDeEstadoHoy('MANTENIMIENTO', QUITADAS), true)
+  assert.equal(soloCambiaDeEstadoHoy('FABRICACION', QUITADAS), false)
+  assert.equal(soloCambiaDeEstadoHoy('GARANTIA', FRENAN), false)
+  assert.equal(soloCambiaDeEstadoHoy('MANTENIMIENTO', null), false)
 })
 
 test('pausada: no se dice el motivo del «En proceso», que la base guarda para cuando se reanude', () => {

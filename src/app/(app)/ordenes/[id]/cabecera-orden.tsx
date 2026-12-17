@@ -140,17 +140,23 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
   const faltaParaElActa = sinActa
     ? loQueFaltaParaElActa({ liberada: comoAvanza.liberada }, { registraElActa, libera }, comoAvanza.reglas)
     : null
-  // A quién se le dice: en ámbar, con su paso, a quien libera, registra el acta
-  // o marca la OT facturada; a los demás, en la línea del estado, sin color. Y
-  // a nadie en la garantía y el mantenimiento, que no piden acta.
+  // A quién se le dice: en ámbar, con su paso, a quien libera (mientras falte
+  // la liberación), registra el acta o marca la OT facturada; a los demás, en
+  // la línea del estado, sin color. Y a nadie en la garantía y el
+  // mantenimiento, que con la regla 7 quitada no piden acta.
   const seDiceQueFaltaElActa = faltaParaElActa
-    ? comoSeDiceQueFaltaElActa(orden.tipo_trabajo, {
-        registraElActa,
-        libera,
-        marcaFacturada: puede(perfil, ['ordenes.editar', 'ordenes.cambiar_estado']),
-      })
+    ? comoSeDiceQueFaltaElActa(
+        orden.tipo_trabajo,
+        {
+          registraElActa,
+          libera,
+          marcaFacturada: puede(perfil, ['ordenes.editar', 'ordenes.cambiar_estado']),
+        },
+        { reglas: comoAvanza.reglas, liberada: comoAvanza.liberada },
+      )
     : null
-  const faltaElActaEnLaLinea = seDiceQueFaltaElActa === 'linea' ? lineaDeQueFaltaElActa(comoAvanza.reglas) : null
+  const faltaElActaEnLaLinea =
+    seDiceQueFaltaElActa === 'linea' ? lineaDeQueFaltaElActa(comoAvanza.reglas, comoAvanza.liberada) : null
   const porQueYQueSigue = [motivo, como.sigue, faltaElActaEnLaLinea].filter(Boolean).join(' ')
 
   // Comparación de texto contra la fecha de hoy en el taller: son fechas planas

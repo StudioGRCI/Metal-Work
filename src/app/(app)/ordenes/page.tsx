@@ -91,6 +91,9 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
           }),
   ])
   const esperanElActa = faltaElActa ? lasQueEsperanElActa?.map((o) => o.id) : undefined
+  // Si la lectura falló, la lista lo dice arriba: sin eso, la entregada sin
+  // acta salía igual que las demás y nada decía que faltaba la marca.
+  const sinLaMarcaDelActa = atiendeLaSalida && !faltaElActa && lasQueEsperanElActa === undefined
   const entregadasSinActa = new Set((lasQueEsperanElActa ?? []).filter((o) => o.estado === 'ENTREGADA').map((o) => o.id))
   // Los id van en la dirección de la consulta: con cientos, la lista fallaría.
   // Se listan las más recientes y el encabezado dice cuántas quedan fuera. Con
@@ -250,7 +253,8 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
             : '') +
           (hallados && hallados.length >= TOPE_BUSQUEDA_DE_DISENO
             ? `. La búsqueda trae solo las ${TOPE_BUSQUEDA_DE_DISENO} últimas que ingresaron: escribe algo más para encontrar una anterior.`
-            : '')
+            : '') +
+          (sinLaMarcaDelActa ? '. No se pudo leer cuáles entregadas no tienen su acta: hoy la lista no las marca «Sin acta»; vuelve a cargarla.' : '')
         }
         acciones={
           (puedeCrear || puedeAbrirEnTaller) && (

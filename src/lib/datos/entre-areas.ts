@@ -13,7 +13,7 @@ import {
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { enlaceCodigo } from '@/lib/dominio/codigos-internos'
-import { soloCambiaDeEstado } from '@/lib/dominio/estado-de-la-ot'
+import { soloCambiaDeEstadoHoy } from '@/lib/dominio/estado-de-la-ot'
 import {
   agruparPorArea,
   juntarPartes,
@@ -422,9 +422,10 @@ async function leerAverias(): Promise<Leido> {
  * ellos la que no está entregada o no tiene la marca del acta): un `and(…)`
  * anidado dentro del `or` no lo sabe traducir el banco local.
  *
- * La garantía y el mantenimiento, terminados o entregados, no salen: su OT solo
- * cambia de estado y no se le pide la liberación ni el acta (`loQueEsperaLaOt`
- * con `soloCambiaDeEstado`). Sin empezar esperan su primer registro, como toda OT.
+ * La garantía y el mantenimiento, terminados o entregados, no salen mientras la
+ * regla 7 esté quitada: su OT solo cambia de estado y no se le pide la
+ * liberación ni el acta (`loQueEsperaLaOt` con `soloCambiaDeEstadoHoy`). Sin
+ * empezar esperan su primer registro, como toda OT.
  */
 async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
   const supabase = await createClient()
@@ -487,7 +488,7 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
           sinActa: o.estado === 'ENTREGADA' && !uno(o.acta),
           liberada: Boolean(uno(o.liberacion)),
           liberadaEn: uno(o.liberacion)?.liberado_en ?? null,
-          soloCambiaDeEstado: soloCambiaDeEstado(o.tipo_trabajo),
+          soloCambiaDeEstado: soloCambiaDeEstadoHoy(o.tipo_trabajo, reglas),
         },
         puedeDar,
         reglas,

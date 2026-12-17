@@ -83,6 +83,17 @@ export function soloCambiaDeEstado(tipoTrabajo: string | null | undefined): bool
 }
 
 /**
+ * Si hoy la garantía o el mantenimiento quedan fuera del circuito liberación,
+ * acta y factura: solo con la regla 7 quitada, que es la que hace que su estado
+ * salga de lo registrado. Si el administrador la vuelve a «Frena», vuelve lo de
+ * antes y su OT se atiende como todas (decisión 6 del plan; la base hace lo
+ * mismo en `fn_ot_avisa_de_estado`). Sin las reglas a la vista, como todas.
+ */
+export function soloCambiaDeEstadoHoy(tipoTrabajo: string | null | undefined, reglas: ReglasDeLaOt | null): boolean {
+  return soloCambiaDeEstado(tipoTrabajo) && elEstadoSaleDeLoRegistrado(reglas)
+}
+
+/**
  * Por qué la OT está en su estado y qué la hace avanzar.
  *
  * `motivo` es lo que dejó escrito la base, tal cual («Empezó una etapa del
@@ -243,19 +254,33 @@ export function loQueFaltaParaElActa(
  *   demás: es un dato de la OT, no algo que les toque. Un aviso en ámbar para
  *   todo el que abre la OT deja de avisar.
  * - `null`, a nadie, en la garantía y el mantenimiento: su OT solo cambia de
- *   estado y el acta no se le pide (`soloCambiaDeEstado`).
+ *   estado y el acta no se le pide (`soloCambiaDeEstadoHoy`, con la regla 7
+ *   quitada).
+ *
+ * Quien libera tiene un paso solo mientras la liberación falte
+ * (`liberada === false`; si no se pudo leer, se le dice igual): ya liberada,
+ * a Tesorería y a Gerencia, que también tiene el permiso, ya no les toca nada.
  */
 export function comoSeDiceQueFaltaElActa(
   tipoTrabajo: string | null | undefined,
   quienMira: { registraElActa: boolean; libera: boolean; marcaFacturada: boolean },
+  laOt: { reglas: ReglasDeLaOt | null; liberada: boolean | null },
 ): 'aviso' | 'linea' | null {
-  if (soloCambiaDeEstado(tipoTrabajo)) return null
-  return quienMira.registraElActa || quienMira.libera || quienMira.marcaFacturada ? 'aviso' : 'linea'
+  if (soloCambiaDeEstadoHoy(tipoTrabajo, laOt.reglas)) return null
+  const leTocaLiberar = quienMira.libera && laOt.liberada !== true
+  return quienMira.registraElActa || leTocaLiberar || quienMira.marcaFacturada ? 'aviso' : 'linea'
 }
 
-/** Lo que la línea del estado le dice, de la OT entregada sin acta, a quien no tiene un paso que dar. */
-export function lineaDeQueFaltaElActa(reglas: ReglasDeLaOt | null): string {
-  return `Le falta su acta de conformidad: la registra ${quienRegistraElActa(reglas)}.`
+/**
+ * Lo que la línea del estado le dice, de la OT entregada sin acta, a quien no
+ * tiene un paso que dar. Si todavía falta la liberación, lo dice primero: es lo
+ * mismo que dicen «Entre áreas» y la tarjeta de la salida.
+ */
+export function lineaDeQueFaltaElActa(reglas: ReglasDeLaOt | null, liberada: boolean | null = null): string {
+  const quien = quienRegistraElActa(reglas)
+  return liberada === false
+    ? `Le falta su acta de conformidad: primero espera la liberación de Tesorería, y después la registra ${quien}.`
+    : `Le falta su acta de conformidad: la registra ${quien}.`
 }
 
 /**

@@ -296,9 +296,21 @@ let registroId = null
     const dice = limpio(await tarjeta.innerText().catch(() => ''))
     comprobar(
       (await tarjeta.locator('[data-siguiente-de-la-salida="sin-obligacion"]').count()) === 1 && dice.includes('Esta garantía no necesita acta') &&
-        !dice.includes('de 4 pasos registrados') && dice.includes('Solo hace falta para registrar el acta de conformidad.'),
+        !dice.includes('de 4 pasos registrados'),
       `la tarjeta «Salida de la unidad» dice que la garantía no necesita acta, sin «0 de 4»: «${dice.slice(0, 200)}»`,
     )
+    // Los cuatro pasos van plegados: no son obligatorios, y abiertos, con
+    // «Liberar salida» como botón principal, invitaban a liberar para que el
+    // vehículo saliera. Abierto el pliegue, el botón va en segundo plano.
+    const pliegue = tarjeta.locator('details[data-pasos-del-acta="plegados"]')
+    const plegado = (await pliegue.count()) === 1 && !(await pliegue.evaluate((el) => el.open))
+    if ((await pliegue.count()) === 1) await pliegue.locator('summary').click()
+    const adentro = (await pliegue.count()) === 1 ? limpio(await pliegue.innerText()) : ''
+    const liberar = pliegue.getByRole('button', { name: 'Liberar salida', exact: true })
+    const enSegundoPlano = (await liberar.count()) === 0 || (await liberar.getAttribute('class')).includes('bg-superficie-2')
+    comprobar(plegado && adentro.includes('Si el cliente pide el acta de conformidad') && adentro.includes('Solo hace falta para registrar el acta de conformidad.') && enSegundoPlano,
+      `los pasos del acta van plegados bajo «Si el cliente pide el acta de conformidad»${(await liberar.count()) ? ', con «Liberar salida» en segundo plano' : ''}: «${adentro.slice(0, 120)}»`)
+    if ((await pliegue.count()) === 1) await pliegue.locator('summary').click()
     await pagina.screenshot({ path: join(CAPTURAS, 'garantia-3b-salida-de-la-unidad.png') })
   }
   comprobar(errores.length === 0, `Administración sin errores de consola (${errores.join(' | ')})`)

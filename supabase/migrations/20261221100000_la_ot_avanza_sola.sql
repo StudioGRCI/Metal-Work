@@ -58,7 +58,9 @@
 --     esos registros («Terminada», «Entregada»), y no le pide a nadie la
 --     liberación de la OT, ni el acta, ni la factura: no manda esos avisos y la
 --     aplicación no la cuenta entre lo que espera a Tesorería ni a quien
---     registra el acta. El acta se puede registrar igual, si hace falta.
+--     registra el acta. El acta se puede registrar igual, si hace falta. Vale
+--     mientras la regla 7 esté quitada: si vuelve a «Frena», su estado lo
+--     cambia otra vez una persona y su OT vuelve al circuito de todas.
 --
 -- Lo que NO cambia: la liberación de Tesorería para el acta (regla 34, es
 -- plata), la aprobación de Gerencia para la OT (firma), y los botones de
@@ -99,7 +101,7 @@ declare
     "fn_ot_permiso_por_estado()": ["ebe3cbb87feeb0a4c4bf137e582c62a3", "fa5a6f5c576c333ba22c5aca7ddc81dd"],
     "fn_ot_exigir_plan_de_etapas()": ["43af1998c0b4490e4be5a3e4f7c439b9", "f5a77ac5b1820e430ee7245b7de964e3"],
     "ot_transicion_valida(public.estado_ot,public.estado_ot)": ["312cc2775fffc562ae83c8cdb7a39f3e", "7e61e0075877437998607778dcf14c42"],
-    "fn_ot_avisa_de_estado()": ["1566e66e6c854b1901332781ea5b4380", "0c43c9cc2e3624de521610ae8be04e35"]
+    "fn_ot_avisa_de_estado()": ["1566e66e6c854b1901332781ea5b4380", "e88ba9d7aab9912a6beabf3a6382a161"]
   }';
   firma text;
   huella text;
@@ -488,10 +490,12 @@ create or replace trigger trg_ot_anota_de_donde_sale_su_estado
 --   POR_CODIGO  la OT de una cotización con el código interno de su unidad: el
 --               mismo avance que muestran sus pantallas (`avance_de_ordenes`).
 --   POR_ETAPAS  las demás: el avance y las etapas de la propia OT.
--- EMPEZÓ: hay un registro del taller. Los mismos que ya frenan la corrección de
--- la ficha (`la_ot_avanzo`): avance en la hoja de la OT, reporte diario del
--- código, etapa del código con fecha real, visto bueno de un accesorio o paso
--- de la verificación. Los planos de Diseño no cuentan como inicio del taller.
+-- EMPEZÓ: hay un registro del taller: avance en la hoja de la OT, reporte
+-- diario del código, etapa del código con fecha real, visto bueno de un
+-- accesorio o paso de la verificación. Son los mismos que frenan la corrección
+-- de la ficha (`la_ot_avanzo`), con una diferencia: la reparación o la garantía
+-- hecha en el sistema (migración 20261219100000) no se lleva por el código de
+-- su unidad, que es de la fabricación, y `la_ot_avanzo` sí lo mira. Los planos de Diseño no cuentan como inicio del taller.
 -- Si el código ya tuvo otra OT antes, cuenta lo de después de esta (el código
 -- trae trabajos anteriores); si no, cuenta todo, también lo que el taller
 -- registró antes de que Administración cargara la OT.
@@ -931,8 +935,11 @@ begin
     perform set_config('metalwork.estado_por_lo_registrado', '', true);
     -- Con el acta ya se puede facturar: el aviso que la OT entregada por la
     -- salida del vehículo no dio en su momento (ahí pidió el acta). La garantía
-    -- y el mantenimiento no piden factura (`fn_ot_avisa_de_estado`).
-    if o.tipo_trabajo::text not in ('GARANTIA', 'MANTENIMIENTO') then
+    -- y el mantenimiento no piden factura mientras la regla 7 esté quitada
+    -- (`fn_ot_avisa_de_estado`).
+    if o.tipo_trabajo::text not in ('GARANTIA', 'MANTENIMIENTO')
+       or not exists (select 1 from public.reglas_entre_areas g
+                       where g.codigo = 'PERMISO_PARA_EL_ESTADO_DE_LA_OT' and g.modo = 'SE_QUITA') then
       perform public.notificar_a_permiso(
         'ordenes.editar',
         'Orden ' || o.numero || ' entregada: falta facturar',
@@ -1192,6 +1199,10 @@ revoke all on function public.ot_poner_al_dia_las_del_codigo(text) from public, 
 -- detiene a las demás: queda anotada, se avisa al administrador y se cuenta.
 -- Mira las OT que todavía se pueden mover (la entregada con su acta ya no se
 -- mueve y no se toca) y vuelve a intentar las que tienen una falla anotada.
+-- La garantía y el mantenimiento entregados por la salida del vehículo
+-- tampoco: no se les pide acta, así que se quedarían en la revisión para
+-- siempre. Si se anula esa salida, el disparador del registro del vehículo
+-- los devuelve a «Terminada», y el del acta los pone al día si llega una.
 create or replace function public.ot_poner_al_dia_todas()
 returns table (revisadas integer, movidas integer, fallaron integer)
 language plpgsql
@@ -1214,7 +1225,8 @@ begin
   for r in
     select t.id from public.ordenes_trabajo t
      where t.estado in ('APROBADA', 'PROGRAMADA', 'EN_PROCESO', 'TERMINADA')
-        or (t.estado = 'ENTREGADA' and t.estado_segun = 'SALIDA_DEL_VEHICULO')
+        or (t.estado = 'ENTREGADA' and t.estado_segun = 'SALIDA_DEL_VEHICULO'
+            and t.tipo_trabajo::text not in ('GARANTIA', 'MANTENIMIENTO'))
         or exists (select 1 from public.ot_estados_sin_poner_al_dia f where f.orden_id = t.id)
      order by t.id
   loop
@@ -1592,7 +1604,9 @@ end $$;
 -- OT, el acta ni la factura. Ahora que su estado sale de lo registrado, esos
 -- avisos le habrían pedido a Tesorería, a quien registra el acta y a
 -- Administración un segundo circuito que nadie decidió: la OT de garantía o de
--- mantenimiento solo cambia de estado.
+-- mantenimiento solo cambia de estado. Mientras la regla 7 esté quitada: si el
+-- administrador la vuelve a «Frena», su estado lo cambia otra vez una persona
+-- y los avisos vuelven a ser los de antes (decisión 6 del plan).
 -- Se redefine la función de los avisos (`trg_ot_avisa_de_estado` no cambia),
 -- con la guarda de arriba; lo demás queda como estaba.
 create or replace function public.fn_ot_avisa_de_estado()
@@ -1604,9 +1618,12 @@ as $$
 declare
   v_yo   constant uuid := public.usuario_actual();
   v_ruta constant text := '/ordenes/' || new.id;
-  -- La garantía y el mantenimiento solo cambian de estado: su OT no pide la
-  -- liberación, el acta ni la factura.
-  v_solo_cambia_de_estado constant boolean := new.tipo_trabajo::text in ('GARANTIA', 'MANTENIMIENTO');
+  -- La garantía y el mantenimiento solo cambian de estado, con la regla 7
+  -- quitada: su OT no pide la liberación, el acta ni la factura.
+  v_solo_cambia_de_estado constant boolean :=
+    new.tipo_trabajo::text in ('GARANTIA', 'MANTENIMIENTO')
+    and exists (select 1 from public.reglas_entre_areas g
+                 where g.codigo = 'PERMISO_PARA_EL_ESTADO_DE_LA_OT' and g.modo = 'SE_QUITA');
 begin
   if new.estado is not distinct from old.estado then
     return null;

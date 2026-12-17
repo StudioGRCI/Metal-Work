@@ -5,6 +5,7 @@ import Link from 'next/link'
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada } from '@/components/ui/campos'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { useEnvio } from '@/lib/envio'
 import { fecha as formatearFecha, fechaHora, hoyLima, puesto } from '@/lib/format'
@@ -13,7 +14,6 @@ import { cn } from '@/lib/utils'
 import { confirmarSalida, liberarTesoreria, registrarSalidaFisica } from '../acciones'
 import type { estadoDeSalida } from '@/lib/datos/ordenes'
 import type { TramiteDeLaOrden } from '@/lib/datos/tramites'
-import { soloCambiaDeEstado } from '@/lib/dominio/estado-de-la-ot'
 import { SITUACION_TRAMITE } from '@/lib/dominio/tramites'
 
 type Liberacion = {
@@ -87,11 +87,15 @@ function Compuerta({
  * porque la salida ya consta en el registro del vehículo y lo que falta es
  * quién retiró la unidad.
  *
- * En la garantía y el mantenimiento (`tipoTrabajo`) la OT solo cambia de
- * estado: la entrega la salida de su vehículo y el acta no se le pide. Mientras
- * no se registre ningún paso, la tarjeta lo dice en vez de «0 de 4» y de un
- * «Siguiente» que nadie tiene que dar; los pasos quedan por si el cliente pide
- * el acta, y desde el primero que se registre se cuentan como siempre.
+ * En la garantía y el mantenimiento, con la regla 7 quitada
+ * (`soloCambiaDeEstado`), la OT solo cambia de estado: la entrega la salida de
+ * su vehículo y el acta no se le pide. Mientras no tenga acta, la tarjeta lo
+ * dice en vez de «0 de 4» y de un «Siguiente» que nadie tiene que dar, y los
+ * cuatro pasos van plegados bajo «Si el cliente pide el acta de conformidad»,
+ * con «Liberar salida» en segundo plano: abiertos y con el botón principal,
+ * invitaban a liberar para que el vehículo saliera, que es otro visto de
+ * Tesorería, el del registro de vehículos. Una liberación hecha por si acaso no
+ * convierte el acta en obligatoria: los pasos se cuentan desde que hay acta.
  */
 export function SalidaDeUnidad({
   ordenId,
@@ -106,10 +110,13 @@ export function SalidaDeUnidad({
   entregadaSinActa,
   salidaDelVehiculo,
   tipoTrabajo,
+  soloCambiaDeEstado,
 }: {
   ordenId: string
-  /** El tipo de trabajo de la OT: en una garantía o un mantenimiento estos pasos no son obligatorios. */
+  /** El tipo de trabajo de la OT, para nombrarla («Esta garantía», «Este mantenimiento»). */
   tipoTrabajo: string | null
+  /** Garantía o mantenimiento con la regla 7 quitada (`soloCambiaDeEstadoHoy`): estos pasos no son obligatorios. */
+  soloCambiaDeEstado: boolean
   liberacion: Liberacion
   entrega: Entrega
   fisica: Awaited<ReturnType<typeof estadoDeSalida>>['fisica']
@@ -136,44 +143,14 @@ export function SalidaDeUnidad({
   // paso que falta dice solo lo suyo.
   const yaSalio = Boolean(salidaDelVehiculo)
   const completo = Boolean(liberacion && entrega?.salida_confirmada_en && fisica)
-  // Garantía o mantenimiento sin ningún paso registrado: no hay nada pendiente.
-  const sinObligacion = soloCambiaDeEstado(tipoTrabajo) && completados === 0
+  // Garantía o mantenimiento sin acta: no hay nada pendiente, aunque Tesorería
+  // haya liberado por si acaso.
+  const sinObligacion = soloCambiaDeEstado && !entrega
 
-  return (
-    // El aviso «Entregada sin acta» de la cabecera baja hasta aquí con su ancla.
-    <Tarjeta id="salida-de-la-unidad" data-ya-salio={yaSalio ? 'si' : 'no'}>
-      <TarjetaCabecera
-        titulo="Salida de la unidad"
-        ayuda="Liberación, acta, aviso y constancia de salida física."
-      />
-      <TarjetaCuerpo className="space-y-4">
-        <div className="rounded-[var(--radius-base)] bg-acento-suave px-3 py-2 text-sm text-acento">
-          {sinObligacion ? (
-            <>
-              <p className="font-semibold">{tipoTrabajo === 'GARANTIA' ? 'Esta garantía no necesita acta' : 'Este mantenimiento no necesita acta'}</p>
-              <p className="mt-0.5 text-xs" data-siguiente-de-la-salida="sin-obligacion">
-                {yaSalio ? `${salidaDelVehiculo} ` : 'La OT pasa a «Entregada» sola cuando se registra la salida de su vehículo. '}
-                Estos pasos quedan por si el cliente pide el acta de conformidad: empiezan con la liberación de Tesorería.
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="font-semibold">{completados} de 4 pasos registrados</p>
-              <p className="mt-0.5 text-xs" data-siguiente-de-la-salida>
-                {yaSalio && !completo ? `${salidaDelVehiculo} ` : null}
-                {/* Los pasos se nombran como en sus títulos de abajo («Aviso a
-                    portería», «Constancia de salida»), y cada uno con el área
-                    que lo da, la misma que dicen la cabecera y «Entre áreas». */}
-                {!liberacion ? 'Siguiente: Tesorería libera la salida.'
-                  : !entrega ? `Siguiente: ${registraElActa} registra el acta de conformidad.`
-                    : !entrega.salida_confirmada_en ? (yaSalio ? 'Siguiente: quien coordina la entrega confirma el aviso a portería.' : 'Siguiente: quien coordina la entrega avisa a portería.')
-                      : !fisica ? (yaSalio ? 'Siguiente: el responsable de entrega deja la constancia de salida.' : 'Siguiente: el responsable de entrega registra la salida física cuando el vehículo haya salido.')
-                        : yaSalio ? 'Constancia de salida registrada. El circuito de entrega está completo.'
-                          : 'Salida física registrada. El circuito de entrega está completo.'}
-              </p>
-            </>
-          )}
-        </div>
+  // Los cuatro pasos: a la vista, o plegados en la garantía y el mantenimiento
+  // que no tienen acta (`sinObligacion`).
+  const pasos = (
+    <>
         <Compuerta
           cumplida={Boolean(liberacion)}
           titulo="Liberación de Tesorería"
@@ -187,7 +164,7 @@ export function SalidaDeUnidad({
                 {fechaHora(liberacion.liberado_en)}
                 {liberacion.observacion && <span className="block">{liberacion.observacion}</span>}
               </>
-            ) : soloCambiaDeEstado(tipoTrabajo) ? (
+            ) : soloCambiaDeEstado ? (
               // Garantía o mantenimiento: su vehículo no la espera para salir.
               'Solo hace falta para registrar el acta de conformidad.'
             ) : yaSalio ? (
@@ -211,7 +188,10 @@ export function SalidaDeUnidad({
                 placeholder="Canceló el saldo con la factura F001-…"
               />
             </Campo>
-            <Boton type="submit" tamano="sm" cargando={liberar.enviando}>
+            {/* En la garantía y el mantenimiento no es el paso que se espera: va
+                en segundo plano, para no confundirlo con el visto de la salida
+                del vehículo. */}
+            <Boton type="submit" tamano="sm" variante={soloCambiaDeEstado ? 'secundario' : 'primario'} cargando={liberar.enviando}>
               <Landmark aria-hidden className="size-3.5" />
               Liberar salida
             </Boton>
@@ -298,6 +278,53 @@ export function SalidaDeUnidad({
           <Boton type="submit" tamano="sm" cargando={salidaFisica.enviando} data-registrar-constancia={yaSalio ? 'ya-salio' : 'salida'}>{yaSalio ? 'Registrar constancia' : 'Registrar salida física'}</Boton>
           <Aviso resultado={salidaFisica.resultado} />
         </form>}
+    </>
+  )
+
+  return (
+    // El aviso «Entregada sin acta» de la cabecera baja hasta aquí con su ancla.
+    <Tarjeta id="salida-de-la-unidad" data-ya-salio={yaSalio ? 'si' : 'no'}>
+      <TarjetaCabecera
+        titulo="Salida de la unidad"
+        ayuda="Liberación, acta, aviso y constancia de salida física."
+      />
+      <TarjetaCuerpo className="space-y-4">
+        <div className="rounded-[var(--radius-base)] bg-acento-suave px-3 py-2 text-sm text-acento">
+          {sinObligacion ? (
+            <>
+              <p className="font-semibold">{tipoTrabajo === 'GARANTIA' ? 'Esta garantía no necesita acta' : 'Este mantenimiento no necesita acta'}</p>
+              <p className="mt-0.5 text-xs" data-siguiente-de-la-salida="sin-obligacion">
+                {yaSalio ? `${salidaDelVehiculo} ` : 'La OT pasa a «Entregada» sola cuando se registra la salida de su vehículo. '}
+                {liberacion
+                  ? `Tesorería ya liberó la salida: si el cliente pide el acta de conformidad, la registra ${registraElActa}.`
+                  : 'Si el cliente pide el acta de conformidad, sus pasos empiezan con la liberación de Tesorería.'}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-semibold">{completados} de 4 pasos registrados</p>
+              <p className="mt-0.5 text-xs" data-siguiente-de-la-salida>
+                {yaSalio && !completo ? `${salidaDelVehiculo} ` : null}
+                {/* Los pasos se nombran como en sus títulos de abajo («Aviso a
+                    portería», «Constancia de salida»), y cada uno con el área
+                    que lo da, la misma que dicen la cabecera y «Entre áreas». */}
+                {!liberacion ? 'Siguiente: Tesorería libera la salida.'
+                  : !entrega ? `Siguiente: ${registraElActa} registra el acta de conformidad.`
+                    : !entrega.salida_confirmada_en ? (yaSalio ? 'Siguiente: quien coordina la entrega confirma el aviso a portería.' : 'Siguiente: quien coordina la entrega avisa a portería.')
+                      : !fisica ? (yaSalio ? 'Siguiente: el responsable de entrega deja la constancia de salida.' : 'Siguiente: el responsable de entrega registra la salida física cuando el vehículo haya salido.')
+                        : yaSalio ? 'Constancia de salida registrada. El circuito de entrega está completo.'
+                          : 'Salida física registrada. El circuito de entrega está completo.'}
+              </p>
+            </>
+          )}
+        </div>
+        {sinObligacion ? (
+          <Pliegue titulo="Si el cliente pide el acta de conformidad" enCaja data-pasos-del-acta="plegados">
+            <div className="space-y-4">{pasos}</div>
+          </Pliegue>
+        ) : (
+          pasos
+        )}
       </TarjetaCuerpo>
     </Tarjeta>
   )

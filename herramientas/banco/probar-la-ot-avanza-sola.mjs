@@ -803,12 +803,14 @@ async function elCaminoNuevo(ancho) {
     `el paso del acta dice que primero va la liberación, y no hay botón que lleve a un rechazo (actas: ${actas})`)
 
   // Quien consulta y no tiene paso que dar (Supervisión) no recibe el aviso
-  // ámbar: se lo dice la línea del estado, sin color, con quién registra el acta.
+  // ámbar: se lo dice la línea del estado, sin color, con lo que va primero
+  // (la liberación) y quién registra el acta, como «Entre áreas».
   const sup = await sesion('sup.prd', ancho)
   await ir(sup, `/ordenes/${entregada.id}`)
   const deSup = await lineaDelEstado(sup)
   comprobar(deSup.estado === 'ENTREGADA' && (await sup.locator('[data-estado-de-la-ot][data-le-falta-el-acta]').count()) === 1
-    && deSup.texto.includes(fraseEnLaCabecera) && deSup.texto.endsWith('Le falta su acta de conformidad: la registra Administración.'),
+    && deSup.texto.includes(fraseEnLaCabecera)
+    && deSup.texto.endsWith('Le falta su acta de conformidad: primero espera la liberación de Tesorería, y después la registra Administración.'),
     `a Supervisión, que consulta, se lo dice la línea del estado: «${deSup.texto}»`)
   comprobar((await sup.locator('[data-entregada-sin-acta]').count()) === 0 && (await boton(sup, 'Registrar acta').count()) === 0 && (await boton(sup, 'Liberar salida').count()) === 0,
     'sin el aviso ámbar ni botones: no tiene paso que dar')
@@ -867,11 +869,13 @@ async function elCaminoNuevo(ancho) {
   )
   comprobar(liberacion.n === 1 && liberacion.quien === 'tesoreria.local@metalwork.test', `Tesorería libera la salida y la base la guarda a su nombre (${liberacion.n})`)
   await sinDesborde(tes, `${ancho}, OT liberada vista por Tesorería`)
-  const yaLibero = tes.locator('[data-entregada-sin-acta][data-falta-primero="acta"]')
-  await yaLibero.waitFor({ timeout: 30000 }).catch(() => {})
-  const avisoYaLibero = (await yaLibero.count()) ? limpio(await yaLibero.first().innerText()) : ''
-  comprobar((await yaLibero.getAttribute('data-entregada-sin-acta').catch(() => null)) === 'la-espera' && avisoYaLibero.includes('La registra Administración: sin ella la OT no se marca facturada.'),
-    `liberada, a Tesorería el aviso le dice quién registra el acta: «${avisoYaLibero}»`)
+  // Ya liberada, a Tesorería no le queda paso: el aviso ámbar se va y lo dice
+  // la línea del estado, sin color, con quién registra el acta.
+  await tes.locator('[data-estado-de-la-ot][data-le-falta-el-acta]').waitFor({ timeout: 30000 }).catch(() => {})
+  const deTesLiberada = await lineaDelEstado(tes)
+  comprobar((await tes.locator('[data-entregada-sin-acta]').count()) === 0
+    && deTesLiberada.texto.endsWith('Le falta su acta de conformidad: la registra Administración.'),
+    `liberada, Tesorería ya no tiene paso: sin aviso ámbar, y la línea dice quién registra el acta: «${deTesLiberada.texto.slice(-120)}»`)
   await ir(ger, '/entre-areas')
   const enAdministracion = ger.locator(`[data-area-entre-areas="Administración"] tr[data-entre-areas="orden:${entregada.id}"]`)
   const loQueDiceAhora = (await enAdministracion.count()) ? limpio(await enAdministracion.first().innerText()) : ''

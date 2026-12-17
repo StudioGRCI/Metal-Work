@@ -391,10 +391,22 @@ if (SOLA) {
     const dice = limpio(await tarjeta.innerText())
     comprobar(
       (await tarjeta.locator('[data-siguiente-de-la-salida="sin-obligacion"]').count()) === 1 && dice.includes('Este mantenimiento no necesita acta') &&
-        dice.includes('La OT pasa a «Entregada» sola cuando se registra la salida de su vehículo. Estos pasos quedan por si el cliente pide el acta de conformidad: empiezan con la liberación de Tesorería.') &&
-        !dice.includes('de 4 pasos registrados') && dice.includes('Solo hace falta para registrar el acta de conformidad.'),
+        dice.includes('La OT pasa a «Entregada» sola cuando se registra la salida de su vehículo. Si el cliente pide el acta de conformidad, sus pasos empiezan con la liberación de Tesorería.') &&
+        !dice.includes('de 4 pasos registrados'),
       `${ancho} · la tarjeta «Salida de la unidad» dice que el mantenimiento no necesita acta, sin «0 de 4»: «${dice.slice(0, 230)}»`,
     )
+    // Los cuatro pasos van plegados: no son obligatorios, y abiertos, con
+    // «Liberar salida» como botón principal, invitaban a liberar para que el
+    // vehículo saliera. Abierto el pliegue, el botón va en segundo plano.
+    const pliegue = tarjeta.locator('details[data-pasos-del-acta="plegados"]')
+    const plegado = (await pliegue.count()) === 1 && !(await pliegue.evaluate((el) => el.open))
+    if ((await pliegue.count()) === 1) await pliegue.locator('summary').click()
+    const adentro = (await pliegue.count()) === 1 ? limpio(await pliegue.innerText()) : ''
+    const liberar = pliegue.getByRole('button', { name: 'Liberar salida', exact: true })
+    const enSegundoPlano = (await liberar.count()) === 0 || (await liberar.getAttribute('class')).includes('bg-superficie-2')
+    comprobar(plegado && adentro.includes('Si el cliente pide el acta de conformidad') && adentro.includes('Solo hace falta para registrar el acta de conformidad.') && enSegundoPlano,
+      `${ancho} · los pasos del acta van plegados bajo «Si el cliente pide el acta de conformidad»${(await liberar.count()) ? ', con «Liberar salida» en segundo plano' : ''}: «${adentro.slice(0, 120)}»`)
+    if ((await pliegue.count()) === 1) await pliegue.locator('summary').click()
     comprobar((await sobra(pagina)) <= 0, `${ancho} · nada se sale de la pantalla`)
     await tarjeta.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await pagina.screenshot({ path: join(CAPTURAS, `mantenimiento-6-${ancho}-terminado-no-necesita-acta.png`) })
@@ -554,7 +566,7 @@ if (SOLA && registroId) {
       const nota = limpio(await tarjeta.locator('[data-siguiente-de-la-salida="sin-obligacion"]').innerText().catch(() => ''))
       comprobar(
         (await tarjeta.getAttribute('data-ya-salio')) === 'si' && limpio(await tarjeta.innerText()).includes('Este mantenimiento no necesita acta') &&
-          nota === `El vehículo salió de la planta el ${HOY}. Estos pasos quedan por si el cliente pide el acta de conformidad: empiezan con la liberación de Tesorería.`,
+          nota === `El vehículo salió de la planta el ${HOY}. Si el cliente pide el acta de conformidad, sus pasos empiezan con la liberación de Tesorería.`,
         `${ancho} · la tarjeta «Salida de la unidad» dice que ya salió y que no necesita acta: «${nota}»`,
       )
       comprobar((await sobra(pagina)) <= 0, `${ancho} · nada se sale de la pantalla`)
