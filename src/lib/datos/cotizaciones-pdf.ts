@@ -321,6 +321,58 @@ export async function cotizacionAprobadaDeLaOt(ordenId: string): Promise<Cotizac
   }
 }
 
+/** La cotización aprobada de la unidad de un código interno, sin lo comercial. */
+export type CotizacionAprobadaDelCodigo = {
+  orden: string
+  numero: string
+  version: number
+  aprobadaEn: string | null
+  aprobadaPor: string | null
+  correccion: 'POR_REVISAR' | 'RECHAZADA' | null
+  unidades: number
+  unidad: number | null
+  carroceria: string | null
+  /** La entrega comprometida de la OT (YYYY-MM-DD). */
+  entrega: string | null
+  ficha: { seccion: string; etiqueta: string | null; detalle: string }[]
+  accesorios: { cantidad: number; unidad: string; descripcion: string; incluye_el_accesorio: boolean }[]
+}
+
+/**
+ * La cotización aprobada de la unidad de un código, para quien trabaja por
+ * código y no abre la OT: Almacén, Requerimientos, la Supervisión general, la
+ * Gerencia de Producción y el Tramitador (plan de las OT en el sistema,
+ * entrega 2; StudioGRCI, 2026-12-17: «Sí, en su pantalla por código»). La base
+ * no da nada comercial (`cotizacion_aprobada_del_codigo`, migración
+ * 20261223100000), y a quien no le toca no le da nada: `null`.
+ */
+export async function cotizacionAprobadaDelCodigo(codigo: string): Promise<CotizacionAprobadaDelCodigo | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('cotizacion_aprobada_del_codigo', { p_codigo: codigo })
+  if (error) throw new Error(`No se pudo leer la cotización aprobada del código: ${error.message}`)
+  const f = (data ?? [])[0]
+  if (!f?.cotizacion_numero) return null
+  const lista = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
+  return {
+    orden: f.orden_numero ?? '—',
+    numero: f.cotizacion_numero,
+    version: f.version ?? 1,
+    aprobadaEn: f.aprobada_en,
+    aprobadaPor: f.aprobada_por,
+    correccion:
+      f.estado_de_la_correccion === 'RECHAZADA' ? 'RECHAZADA' : f.estado_de_la_correccion ? 'POR_REVISAR' : null,
+    unidades: f.cantidad_unidades ?? 1,
+    unidad: f.numero_de_unidad,
+    carroceria: f.carroceria,
+    entrega: f.fecha_entrega,
+    ficha: lista<CotizacionAprobadaDelCodigo['ficha'][number]>(f.ficha),
+    accesorios: lista<CotizacionAprobadaDelCodigo['accesorios'][number]>(f.accesorios).map((a) => ({
+      ...a,
+      cantidad: Number(a.cantidad),
+    })),
+  }
+}
+
 /**
  * Lo que hay que elegir al subir una: de quién es y qué se fabrica. El
  * documento del cliente va porque es con él que se reconoce al de la

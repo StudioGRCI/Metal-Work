@@ -4,10 +4,11 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { SinDatos } from '@/components/ui/tabla'
 import { ConRotulo } from '@/components/ui/con-rotulo'
-import { cantidad as formatearCantidad, fecha, moneda } from '@/lib/format'
+import { fecha, moneda } from '@/lib/format'
 import type { CotizacionAprobadaDeLaOt } from '@/lib/datos/cotizaciones-pdf'
 import type { AccesorioOT } from '@/lib/datos/ficha-ot'
-import { FichaPorSecciones } from './ficha-por-secciones'
+import { FichaPorSecciones } from '@/components/documentos/ficha-por-secciones'
+import { ListaDeAccesorios } from '@/components/documentos/lista-de-accesorios'
 
 type Linea = { seccion: string; etiqueta: string | null; detalle: string }
 
@@ -195,28 +196,10 @@ export function CotizacionAprobada({
               }
             />
           )}
-          {accesorios.length > 0 && (
-            <section className="space-y-1" data-accesorios-de-lo-vendido>
-              <h3 className="text-xs font-semibold tracking-wide text-texto uppercase">Accesorios</h3>
-              <ul className="divide-y divide-borde">
-                {accesorios.map((a) => (
-                  <li key={a.id} className="flex items-start gap-3 py-1.5">
-                    <span className="tabular w-16 shrink-0 text-right text-sm text-texto-suave">
-                      {formatearCantidad(a.cantidad)} {a.unidad}
-                    </span>
-                    <span className="min-w-0 flex-1 text-sm text-texto text-pretty">
-                      {a.descripcion}
-                      {!a.incluye_el_accesorio && (
-                        <span className="ml-2 text-xs text-aviso" data-no-incluye>(no incluye el accesorio)</span>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <ListaDeAccesorios accesorios={accesorios} />
         </TarjetaCuerpo>
       </Tarjeta>
     </div>
   )
 }
+

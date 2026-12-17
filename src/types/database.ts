@@ -20004,6 +20004,25 @@ export type Database = {
           forma_pago: string | null
         }[]
       }
+      cotizacion_aprobada_del_codigo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          orden_numero: string | null
+          cotizacion_numero: string | null
+          version: number | null
+          aprobada_en: string | null
+          aprobada_por: string | null
+          estado_de_la_correccion: string | null
+          cantidad_unidades: number | null
+          numero_de_unidad: number | null
+          carroceria: string | null
+          fecha_entrega: string | null
+          ficha: Json | null
+          accesorios: Json | null
+        }[]
+      }
       cotizacion_fue_aprobada: {
         Args: {
           p_cotizacion: string | null

@@ -60,7 +60,7 @@ import {
 import { CabeceraDeOrden, ESTADOS_CERRADOS, veCotizacionEnOt } from './cabecera-orden'
 import { ArchivosDeOrden, type AdjuntoEnPantalla } from './archivos-de-orden'
 import { OcDelCliente } from './oc-del-cliente'
-import { FichaPorSecciones } from './ficha-por-secciones'
+import { FichaPorSecciones } from '@/components/documentos/ficha-por-secciones'
 import { CotizacionAprobada } from './cotizacion-aprobada'
 import { VisorDeDocumentos } from '@/components/ui/visor-de-documentos'
 import { documentosParaElVisor } from './documentos-del-visor'

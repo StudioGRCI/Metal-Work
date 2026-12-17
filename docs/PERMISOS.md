@@ -1542,6 +1542,22 @@ leer sale con «—» y lo dice; nunca como si fuera cero.
   comercial), y lo de la corrección no sale hasta que Gerencia la apruebe. Comprobado
   con el check `573` y con clic por puesto en el banco
   (`probar-cotizacion-aprobada-en-la-ot.mjs`).
+- Desde la migración `20261223100000` (StudioGRCI, 2026-12-17: «Sí, en su
+  pantalla por código») quien trabaja por código y no abre la OT ve la misma
+  cotización aprobada, sin nada comercial, donde ya trabaja:
+  `cotizacion_aprobada_del_codigo(codigo)` da el número, la versión y la fecha
+  de aprobación, la OT, la carrocería, la unidad, la entrega, la ficha y los
+  accesorios de la OT vigente de esa unidad; no tiene columnas de precio, IGV,
+  forma de pago, cliente, PDF ni OC, y no abre la OT ni la tabla de la
+  cotización. La piden `codigos_internos.seguimiento` (Almacén, Supervisión
+  general y Gerencia de Producción, en la sección «Cotización» de
+  `/seguimiento/codigo`), `codigos_internos.gasto` (Requerimientos, en la
+  sección «Cotización» de `/requerimientos/gasto-por-codigo/detalle`),
+  `codigos_internos.area` (la supervisión de cada área, que ya la ve en la OT) y
+  `tramites.gestionar` solo para la unidad que tiene un trámite (el
+  Tramitador, al pie del trámite). Ventas y el operario no la reciben. La OT o
+  la cotización anuladas no salen. Comprobado con el check `574` y con clic por
+  puesto en el banco (`probar-cotizacion-por-codigo.mjs`).
 - `ordenes_trabajo` no guarda un monto de cotización. Lo que Tesorería cobra
   sale de la factura de venta (`facturas_venta`), no de la cotización.
 - La cotización de venta no se arma ni se costea dentro de la aplicación. Se

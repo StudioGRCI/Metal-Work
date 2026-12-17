@@ -2,12 +2,14 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
 import { FichaTecnicaDeLaUnidad } from '@/components/codigo-interno/ficha-tecnica'
+import { CotizacionDelCodigo } from '@/components/documentos/cotizacion-del-codigo'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { AccionesDeFila, SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
+import { cotizacionAprobadaDelCodigo } from '@/lib/datos/cotizaciones-pdf'
 import { fichaTecnicaDeUnidad, puedeVerFichaTecnica } from '@/lib/datos/ficha-tecnica'
 import { archivosDelTramite, cargarTramite, gestionesDelTramite, type ArchivoDelTramite, type GestionDelTramite, type Tramite } from '@/lib/datos/tramites'
 import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
@@ -26,7 +28,11 @@ const FORMA_DE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  * Un trámite: en qué va, su plazo, su expediente (los archivos y las gestiones,
  * entrega 2), de quién es y lo que se sabe de él. Si es de una unidad, su ficha
  * técnica (las medidas generales y las vistas que adjunta Diseño, migración
- * 20261203300000), para consultarla sin abrir la OT. Arriba, lo que le toca a
+ * 20261203300000), para consultarla sin abrir la OT. Al Tramitador, además, la
+ * cotización aprobada de esa unidad sin lo comercial (plan de las OT en el
+ * sistema, entrega 2; StudioGRCI, 2026-12-17: «Sí, en su pantalla por
+ * código»): qué se vendió y con qué accesorios, sin el precio ni la forma de
+ * pago, que la base no le da (`cotizacion_aprobada_del_codigo`). Arriba, lo que le toca a
  * quien mira, como lo dice la base (`puede_*`), con el mismo permiso que la
  * función que escribe.
  */
@@ -48,7 +54,24 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
       return null
     })
   })
-  const [t, archivos, gestiones, ficha] = await Promise.all([elTramite, archivosDelTramite(id), gestionesDelTramite(id), laFicha])
+  // La cotización de la unidad, al Tramitador: quien más ve los trámites la
+  // tiene en la OT. `undefined` si no le toca o el trámite no es de una unidad
+  // con código.
+  const laCotizacion = elTramite.then((tramite) =>
+    tramite && tramite.ambito === 'UNIDAD' && tramite.codigo_interno && puede(perfil, 'tramites.gestionar')
+      ? cotizacionAprobadaDelCodigo(tramite.codigo_interno).catch((e: unknown) => {
+          console.error('Trámite: no se pudo leer la cotización aprobada de la unidad.', e)
+          return 'no-se-pudo-leer' as const
+        })
+      : undefined,
+  )
+  const [t, archivos, gestiones, ficha, cotizacion] = await Promise.all([
+    elTramite,
+    archivosDelTramite(id),
+    gestionesDelTramite(id),
+    laFicha,
+    laCotizacion,
+  ])
   if (!t) notFound()
   const faltaDeLaFicha = ficha ? loQueFaltaDeLaFicha(ficha.archivos.map((a) => a.parte)) : null
   // El trámite nace de una OT: si su ficha es de otra OT de la unidad, se dice.
@@ -322,6 +345,12 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
               )}
             </TarjetaCuerpo>
           </Tarjeta>
+        )}
+
+        {cotizacion !== undefined && t.codigo_interno && (
+          <section id="cotizacion" aria-label="Cotización aprobada de la unidad">
+            <CotizacionDelCodigo codigo={t.codigo_interno} cotizacion={cotizacion} />
+          </section>
         )}
 
         <Tarjeta>

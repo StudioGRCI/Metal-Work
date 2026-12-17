@@ -2,7 +2,9 @@ import { notFound } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { SeccionesDelDocumento } from '@/components/estructura/secciones-del-documento'
+import { CotizacionDelCodigo } from '@/components/documentos/cotizacion-del-codigo'
 import { Indicador } from '@/components/ui/indicador'
+import { cotizacionAprobadaDelCodigo } from '@/lib/datos/cotizaciones-pdf'
 import { codigosDeDiseno } from '@/lib/datos/diseno-codigos'
 import { areaDelVoboDeVerificacion } from '@/lib/datos/ficha-ot'
 import { puedeVerFichaTecnica } from '@/lib/datos/ficha-tecnica'
@@ -37,6 +39,14 @@ export const metadata = { title: 'Código interno · Seguimiento' }
  * propia sección y no debajo de los planos: ahí quedaba a 867 px en el
  * teléfono y nadie sabía que estaba. A Almacén y a la Supervisión general, que
  * siguen los códigos con otro permiso, la sección no les sale.
+ *
+ * «Cotización» es la cotización aprobada de la unidad, sin lo comercial (plan
+ * de las OT en el sistema, entrega 2; StudioGRCI, 2026-12-17: «Sí, en su
+ * pantalla por código»): lo que la planta ve en la pestaña de la OT, para
+ * Almacén, la Supervisión general y la Gerencia de Producción, que no la
+ * abren. Va en todo código de unidad; si la unidad no salió de una cotización,
+ * la sección lo dice. La base no da el precio ni la forma de pago
+ * (`cotizacion_aprobada_del_codigo`).
  */
 export default async function PaginaSeguimientoDeCodigo({ searchParams }: PageProps<'/seguimiento/codigo'>) {
   const perfil = await exigirPermiso(['codigos_internos.seguimiento', 'codigos_internos.area'])
@@ -63,16 +73,23 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
       ? 'verificacion'
       : conFicha && params.vista === 'ficha'
         ? 'ficha'
-        : vistaSeguimientoValida(params.vista)
+        : esUnidad && params.vista === 'cotizacion'
+          ? 'cotizacion'
+          : vistaSeguimientoValida(params.vista)
   const secciones = [
     ...VISTAS_SEGUIMIENTO.map((v) => ({ valor: v.valor as string, etiqueta: v.etiqueta as string })),
+    ...(esUnidad ? [{ valor: 'cotizacion', etiqueta: 'Cotización' }] : []),
     ...(conFicha ? [{ valor: 'ficha', etiqueta: 'Ficha técnica' }] : []),
     ...(daVobo ? [{ valor: 'verificacion', etiqueta: 'Verificación' }] : []),
   ]
 
+  // Solo en su sección: las demás no la piden.
+  const cotizacion =
+    vista === 'cotizacion' ? await cotizacionAprobadaDelCodigo(codigo).catch(() => 'no-se-pudo-leer' as const) : null
+
   const resumen = codigos?.find((c) => c.codigo === codigo)
   const volver = sigue
-    ? { titulo: 'Seguimiento por código', ruta: vista === 'etapas' || vista === 'ficha' ? '/seguimiento' : `/seguimiento?vista=${vista}` }
+    ? { titulo: 'Seguimiento por código', ruta: vista === 'etapas' || vista === 'ficha' || vista === 'cotizacion' ? '/seguimiento' : `/seguimiento?vista=${vista}` }
     : { titulo: 'Planos y etapas', ruta: '/planos' }
 
   return (
@@ -124,7 +141,12 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
         )}
 
         <div id="seccion-elegida" className="space-y-5">
-          {vista === 'verificacion' ? (
+          {vista === 'cotizacion' ? (
+            <CotizacionDelCodigo
+              codigo={codigo}
+              cotizacion={cotizacion}
+            />
+          ) : vista === 'verificacion' ? (
             <VistaVerificacion codigo={codigo} />
           ) : vista === 'materiales' ? (
             <VistaMateriales codigo={codigo} />
