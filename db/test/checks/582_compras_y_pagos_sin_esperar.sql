@@ -48,7 +48,7 @@ begin
   returning id::text into v;
   perform set_config('prueba.prov_os', v, true);
   foreach v in array array['rq', 'oc18', 'oc18b', 'oc18c', 'oc18d', 'i4', 'oc24', 'oc24b', 'os28', 'os28b',
-                           'i1', 'i1b', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'f24', 'f24x', 'f24y', 'f24p', 'c24a', 'c24b', 'ps1', 'ps2'] loop
+                           'i1', 'i1b', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'f24', 'f24x', 'f24y', 'f24p', 'c24a', 'c24b', 'ps1', 'ps2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
@@ -419,6 +419,53 @@ select test.afirmar(
   (select sum(monto) = 100 from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24p') and anulado_en is null)
   and (select estado = 'ABIERTO' from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24')),
   'la factura parcial, ya tomada entera, no toma más; el pendiente sigue abierto');
+-- Lo que la factura parcial cubre ya no se paga a cuenta: se paga por ella. Sin
+-- este tope, la OC se volvía a pagar entera a cuenta y la plata salía dos veces.
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(
+  (select facturado = 100 and por_pagar = current_setting('prueba.total24')::numeric - 100 - 70 and factura_otra_moneda is null
+     from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24')),
+  'a cuenta queda su total menos lo facturado y menos lo pagado que ninguna factura tomó');
+reset role;
+-- El caso del pago doble: la factura parcial queda debiendo una parte (se paga
+-- en «Facturas por pagar»), y el pago a cuenta del total ya no entra aunque no
+-- pase del total de la OC. Se ensaya y se deshace.
+do $$
+declare
+  v_err text;
+  v_cc  record;
+  v_t   numeric := current_setting('prueba.total24')::numeric;
+begin
+  begin
+    perform pg_temp.como('tesoreria');
+    execute 'set local role authenticated';
+    -- Sin el primer pago, la parcial toma lo que queda libre (70) y le faltan 30, que se pagan por ella.
+    perform public.anular_pago_compra(pg_temp.id('p1'), 'Ensayo del tope con la factura parcial');
+    select facturado, por_pagar into v_cc from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24');
+    if not (v_cc.facturado = 100 and v_cc.por_pagar = v_t - 100) then
+      raise exception 'FALLA: sin el primer pago, a cuenta quedan su total menos lo facturado (%)', row_to_json(v_cc);
+    end if;
+    -- Sin nada libre a cuenta, el pendiente se cerró: el pago nuevo pide su motivo otra vez.
+    perform public.entre_areas_seguir('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', pg_temp.id('oc24'), 'El proveedor pide otro adelanto');
+    begin
+      perform pg_temp.pagar('p7', 'oc24', v_t - 90);
+      raise exception 'FALLA: el pago a cuenta de lo que cubre la factura parcial entró';
+    exception when check_violation then
+      get stacked diagnostics v_err = message_text;
+      if v_err not like '%a cuenta se puede pagar hasta%' then
+        raise exception 'FALLA: el pago a cuenta de más cayó por otra cosa: %', v_err;
+      end if;
+    end;
+    raise notice '  ok · pagar a cuenta lo que ya cubre la factura parcial no entra, aunque no pase del total de la OC';
+    raise exception 'deshacer' using errcode = 'ZZ582';
+  exception when sqlstate 'ZZ582' then null;
+  end;
+end $$;
+select test.afirmar(
+  (select anulado_en is null from public.pagos_orden_compra where id = pg_temp.id('p1'))
+  and not exists (select 1 from public.pagos_orden_compra where id = pg_temp.id('p7')),
+  'el ensayo no deja nada: el primer pago sigue y el de más no existe');
 select pg_temp.como('tesoreria');
 set local role authenticated;
 select public.anular_pago_compra(pg_temp.id('p6'), 'Se registró para probar el pago del resto');

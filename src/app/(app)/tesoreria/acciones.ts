@@ -293,7 +293,7 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
     guardado.error || !guardado.data
       ? 'Pago registrado.'
       : dato(formulario, 'con_factura') === 'si'
-        ? 'Pago a cuenta registrado: cuando Contabilidad registre la factura, ya figura descontado.'
+        ? 'Pago a cuenta registrado: la factura de la OC lo toma al registrarse (la parcial ya registrada, en el acto).'
         : guardado.data.cancela
           ? 'Pago registrado: la OC queda pagada.'
           : 'Pago a cuenta registrado.'

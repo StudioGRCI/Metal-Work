@@ -19627,6 +19627,9 @@ export type Database = {
           siguio_en: string | null
           facturas_parciales: string | null
           tomado: number | null
+          facturado: number | null
+          por_pagar: number | null
+          factura_otra_moneda: string | null
         }[]
       }
       compras_de_la_factura: {
@@ -22278,6 +22281,18 @@ export type Database = {
           por_vencer: boolean | null
           ficha_medidas_en: string | null
           ficha_vistas_en: string | null
+        }[]
+      }
+      lo_que_falta_a_cuenta: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: {
+          facturado: number | null
+          tomado: number | null
+          libre: number | null
+          por_pagar: number | null
+          otra_moneda: string | null
         }[]
       }
       logistica_alta_material: {

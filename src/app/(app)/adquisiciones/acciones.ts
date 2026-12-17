@@ -413,7 +413,7 @@ async function loQueTomoACuenta(supabase: Awaited<ReturnType<typeof createClient
   }
   const tomado = (data ?? []).reduce((suma, p) => suma + Number(p.monto ?? 0), 0)
   if (tomado <= 0) return null
-  return `: tomó lo que Tesorería pagó a cuenta de su OC, ${moneda(tomado, codigo)}. Lo que falte se paga en Cuentas por pagar.`
+  return `: tomó lo que Tesorería pagó a cuenta de su OC, ${moneda(tomado, codigo)}. Si le falta algo, se paga en Cuentas por pagar.`
 }
 
 export async function completarAdquisicion(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {

@@ -421,18 +421,9 @@ export default async function PaginaPorPagar() {
                   hoy={hoy}
                   cuentasCaja={cuentasCaja}
                   cajas={cajasACuenta}
+                  // «Falta registrar la factura · Lo tiene Contabilidad» no va en la fila: lo dice el
+                  // título de la sección, y repetido en cada fila dejaba de avisar. Todas están aprobadas.
                   vence={credito?.fecha_vencimiento ?? null}
-                  // Lo que falta, solo si alguien siguió sin esperar o espera algo: «Falta registrar la factura»
-                  // ya lo dice el título de la sección, y repetido en cada fila deja de avisar.
-                  loQueFalta={
-                    credito && c.id && esperas.get(c.id) ? (
-                      <LoQueFaltaDeLaFila
-                        className="mt-1"
-                        mias={mias}
-                        falta={faltaDeLaCompraACredito({ nombre: nombreDeOc(c), aprobacion: null, aprueba: quienAprueba, ...(c.id ? esperas.get(c.id) : undefined) })}
-                      />
-                    ) : null
-                  }
                 />
               )
             })}
@@ -1485,8 +1476,8 @@ function Factura({
                       etiqueta={`el pago a cuenta del ${fecha(p.fecha)} por ${moneda(p.montoDeLaBoletaEntero ?? p.monto, codigoMoneda(p.monedaDeLaBoleta ?? m))}`}
                       queQueda={
                         p.montoDeLaBoletaEntero !== null && Math.abs(p.montoDeLaBoletaEntero - Number(p.monto)) > 0.005
-                          ? `Se anula el pago entero, no solo lo que tomaba esta factura (${moneda(p.monto, m)}): cada factura de la OC vuelve a deber lo que tomaba de él, y su egreso de la caja también se anula.`
-                          : 'La factura vuelve a deber lo que tomaba de ese pago; su egreso de la caja también se anula.'
+                          ? `Se anula el pago entero, no solo lo que tomaba esta factura (${moneda(p.monto, m)}): cada factura de la OC vuelve a deber lo que tomaba de él.`
+                          : 'La factura vuelve a deber lo que tomaba de ese pago.'
                       }
                       aCuenta
                       puedeDevolver={false}
@@ -2017,7 +2008,6 @@ function CompraACuentaFila({
   cuentasCaja,
   cajas,
   vence,
-  loQueFalta,
 }: {
   compra: CompraConFacturaACuenta
   /** Quien lleva la caja y la regla avisa: paga a cuenta. */
@@ -2031,18 +2021,19 @@ function CompraACuentaFila({
   cajas: Map<string, CajaDelPago> | undefined
   /** La de crédito: cuándo vence, como en «Compras a crédito sin comprobante». */
   vence: string | null
-  /** Lo que falta y de quién, en la de crédito. */
-  loQueFalta: ReactNode
 }) {
   if (!c.id) return null
   const m = codigoMoneda(c.moneda)
   const nombre = nombreDeOc(c)
   const total = Number(c.total ?? 0)
   const pagado = Number(c.pagado ?? 0)
-  const saldo = redondear(Math.max(total - pagado, 0))
+  const facturado = Number(c.facturado ?? 0)
+  // Lo que sus facturas parciales cubren se paga por ellas: a cuenta queda lo que falta facturar.
+  const saldo = redondear(Math.max(c.por_pagar ?? total - pagado, 0))
+  const varias = (c.facturas_parciales ?? '').includes(',')
   const condicion = c.condicion_pago === 'CREDITO' ? `crédito a ${c.dias_credito ?? 0} días` : 'contado'
   const documentos: DocumentoParaPagar[] = verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(c.id), descarga: true }] : []
-  const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio
+  const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio && !c.factura_otra_moneda
   return (
     <article id={`a-cuenta-${c.id}`} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento" data-compra-a-cuenta={nombre}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -2069,7 +2060,6 @@ function CompraACuentaFila({
               </>
             )}
           </p>
-          {loQueFalta}
           {c.factura_anexada && (
             <p className="text-xs text-texto-suave">
               Logística anexó la factura {c.factura_anexada}: cuando Contabilidad la registre, toma lo pagado a cuenta, y lo que falte se paga por ella en «Facturas por pagar».
@@ -2077,13 +2067,27 @@ function CompraACuentaFila({
           )}
           {c.facturas_parciales && (
             <p className="text-xs text-texto-suave" data-factura-parcial>
-              Contabilidad registró la factura parcial {c.facturas_parciales}
-              {Number(c.tomado ?? 0) > 0 && (
+              Contabilidad registró {varias ? 'las facturas parciales' : 'la factura parcial'} {c.facturas_parciales}
+              {facturado > 0 && (
                 <>
-                  : tomó <span className="tabular whitespace-nowrap">{moneda(Number(c.tomado), m)}</span> de lo pagado a cuenta
+                  {' '}
+                  por <span className="tabular whitespace-nowrap">{moneda(facturado, m)}</span>
                 </>
               )}
-              . Lo demás espera la factura del resto.
+              {Number(c.tomado ?? 0) > 0 && (
+                <>
+                  : {varias ? 'tomaron' : 'tomó'} <span className="tabular whitespace-nowrap">{moneda(Number(c.tomado), m)}</span> de lo
+                  pagado a cuenta
+                </>
+              )}
+              . Lo que les falte se paga por {varias ? 'ellas' : 'ella'} en «Facturas por pagar»; a cuenta, solo lo que espera la factura
+              del resto.
+            </p>
+          )}
+          {c.factura_otra_moneda && (
+            <p className="text-xs text-aviso" data-factura-otra-moneda>
+              Contabilidad registró la factura {c.factura_otra_moneda}, y la OC va en {nombreMoneda(m)}: un pago a cuenta no se descontaría de
+              ella. Lo que falta se paga por sus facturas en «Facturas por pagar».
             </p>
           )}
           {c.sin_precio && <p className="text-xs text-aviso">Logística tiene que completar los precios antes del pago.</p>}
@@ -2096,15 +2100,30 @@ function CompraACuentaFila({
           )}
         </div>
         <div className="sm:text-right">
+          {/* Lo que falta a cuenta, con lo pagado y lo facturado debajo; pagada, el total una sola vez. */}
           <p className="tabular text-sm font-semibold text-texto">
-            {saldo > 0 && pagado > 0 ? 'Falta ' : 'Total '}
-            <span className="whitespace-nowrap">{moneda(saldo > 0 && pagado > 0 ? saldo : total, m)}</span>
+            {saldo > 0 && (pagado > 0 || facturado > 0) ? 'Falta a cuenta ' : 'Total '}
+            <span className="whitespace-nowrap">{moneda(saldo > 0 && (pagado > 0 || facturado > 0) ? saldo : total, m)}</span>
           </p>
-          {pagado > 0 && (
+          {(pagado > 0 || facturado > 0) && (
             <p className="tabular text-xs text-texto-suave">
-              Total <span className="whitespace-nowrap">{moneda(total, m)}</span>
-              {' · pagado a cuenta '}
-              <span className="whitespace-nowrap">{moneda(pagado, m)}</span>
+              {saldo > 0 && (
+                <>
+                  Total <span className="whitespace-nowrap">{moneda(total, m)}</span>
+                </>
+              )}
+              {facturado > 0 && (
+                <>
+                  {saldo > 0 ? ' · facturado ' : 'Facturado '}
+                  <span className="whitespace-nowrap">{moneda(facturado, m)}</span>
+                </>
+              )}
+              {pagado > 0 && (
+                <>
+                  {saldo > 0 || facturado > 0 ? ' · pagado a cuenta ' : 'Pagado a cuenta '}
+                  <span className="whitespace-nowrap">{moneda(pagado, m)}</span>
+                </>
+              )}
             </p>
           )}
         </div>
@@ -2123,7 +2142,7 @@ function CompraACuentaFila({
               cuentas={cuentasCaja}
               paraPagar={<ParaPagar documentos={documentos} cuentas={c.cuentasProveedor} monedaDocumento={m} sinCuentas={sinCuentas(verCuentas, true)} />}
               principal={false}
-              aCuenta={{ motivo: !c.siguio_motivo }}
+              aCuenta={{ motivo: !c.siguio_motivo, parciales: c.facturas_parciales }}
             />
           </div>
         )}
@@ -2152,7 +2171,11 @@ function CompraACuentaFila({
                     pagoId={p.id}
                     compraId={c.id!}
                     etiqueta={`el pago a cuenta del ${fecha(p.fecha_pago)} por ${moneda(p.monto, m)}`}
-                    queQueda="La OC queda sin ese pago a cuenta, y la factura parcial que tomaba de él vuelve a deberlo; su egreso de la caja también se anula."
+                    queQueda={
+                      c.facturas_parciales && Number(c.tomado ?? 0) > 0
+                        ? 'La OC queda sin ese pago a cuenta, y la factura parcial que tomaba de él vuelve a deberlo.'
+                        : 'La OC queda sin ese pago a cuenta.'
+                    }
                     aCuenta
                     puedeDevolver={false}
                     alCambio={null}

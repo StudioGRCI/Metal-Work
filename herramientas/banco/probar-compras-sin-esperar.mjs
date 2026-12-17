@@ -363,6 +363,21 @@ async function pagarACuenta(ancho, oc) {
   const sigue = await pendiente('FACTURA_REGISTRADA_PARA_PAGAR', oc.id)
   comprobar(sigue?.estado === 'ABIERTO', `el pendiente sigue abierto hasta la factura del resto (${sigue?.estado})`)
   if (await conParcial.count()) await capturar(tes, `compras-sin-esperar-${ancho}-06b-tesoreria-factura-parcial.png`, conParcial)
+  // Lo que la factura parcial cubre se paga por ella: a cuenta, solo lo que falta facturar (el pago doble que vieron los auditores).
+  const [cuenta] = await consulta(
+    `select round(public.total_orden_compra($1) - 40 - (100 - 40), 2)::numeric as tope`,
+    [oc.id],
+  )
+  const tope = `S/ ${Number(cuenta.tope).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const cabecera = (await conParcial.count()) ? limpio(await conParcial.innerText()) : ''
+  comprobar(cabecera.includes(`Falta a cuenta ${tope}`), `la fila dice lo que falta a cuenta sin lo facturado (${tope})`)
+  await conParcial.locator(`[data-pagar-compra="${oc.numero}"]`).click()
+  const ventana = tes.locator('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])').last()
+  await ventana.waitFor({ timeout: 10000 })
+  const enLaVentana = limpio(await ventana.innerText())
+  comprobar(enLaVentana.includes(`A cuenta se puede pagar hasta ${tope}`) && enLaVentana.includes(parcial), `la ventana dice la factura parcial y el tope a cuenta: «${enLaVentana.slice(0, 220)}»`)
+  comprobar((await ventana.locator('input[name="monto"]').getAttribute('max')) === Number(cuenta.tope).toFixed(2), 'y el importe no deja pasar del tope')
+  await tes.keyboard.press('Escape')
 }
 
 /** La factura parcial que registra Contabilidad, con su sesión y su PDF en Storage. */
