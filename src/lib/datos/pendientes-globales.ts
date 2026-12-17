@@ -25,7 +25,7 @@ import { devueltaEntera } from '@/lib/dominio/pago-de-boleta'
 import { estadoDePlanilla } from '@/lib/dominio/planilla-diaria'
 import { ESTADOS_RQ_ABIERTOS, leTocaAtender, loTieneQuienAtiende, quienAtiende, tieneParaRecoger, tipoDeRequerimiento } from '@/lib/dominio/requerimientos'
 import { hoyLima, sumarDias } from '@/lib/format'
-import { rutasDeTrabajo } from '@/lib/navegacion'
+import { PERMISO_ENTRE_AREAS, rutasDeTrabajo } from '@/lib/navegacion'
 import { apruebaSinOrden, cierraElCostoDeLaOt, editaComoRrhh, puede, type PerfilSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -61,7 +61,13 @@ export type PendientesGlobales = {
  */
 export type MontoPendiente = { PEN: number; USD: number; rotulo?: string }
 
-export type TareaPendiente = { clave: string; ruta: string; tono: Tono; cantidad: number; texto: string; monto?: MontoPendiente }
+/**
+ * Una fila de «Te toca». `ruta` es adónde lleva; `pantalla`, la del menú que
+ * lleva su globo: la de la cuenta, aunque el enlace afine adónde ir (un código,
+ * un mes). El Dashboard nombra la fila con esa pantalla cuando el enlace va a
+ * una que no es un módulo.
+ */
+export type TareaPendiente = { clave: string; ruta: string; pantalla: string; tono: Tono; cantidad: number; texto: string; monto?: MontoPendiente }
 
 /**
  * Cuántos hay; con `ruta`, el enlace afina adónde llevar (el mes del más
@@ -76,7 +82,15 @@ const enMonedas = <T,>(filas: T[], moneda: (f: T) => string | null, monto: (f: T
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 /** Pendientes que son de la persona y no de su puesto: se cuentan aunque su pantalla no esté en su menú de trabajo. */
-const DE_CUALQUIER_PUESTO = new Set(['ssoma_acciones_vencidas', 'ssoma_acciones_abiertas', 'averias_por_confirmar', 'informes_mensuales_vencidos', 'informes_mensuales_por_vencer', 'evaluaciones_devueltas'])
+const DE_CUALQUIER_PUESTO = new Set(['ssoma_acciones_vencidas', 'ssoma_acciones_abiertas', 'averias_por_confirmar', 'informes_mensuales_vencidos', 'informes_mensuales_por_vencer', 'evaluaciones_devueltas', 'entre_areas_te_toca', 'entre_areas_hiciste_seguir'])
+
+/**
+ * A quién se le lista en «Te toca» lo que hizo seguir sin esperar a otra área:
+ * a todo puesto menos al administrador, que no debe pasos, y a quien ve el
+ * tablero «Entre áreas» entero, que lo tiene ahí. La usa también la ayuda de
+ * «Te toca», para no prometerle esa fila a quien no la recibe.
+ */
+export const listaLoQueHizoSeguir = (perfil: PerfilSesion) => perfil.rol.codigo !== 'ADMIN' && !puede(perfil, PERMISO_ENTRE_AREAS)
 
 /**
  * Con `cache`: el layout lo lee para los globos y el Dashboard para su cifra
@@ -1323,6 +1337,37 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     },
   })
 
+  // Entre áreas (plan de áreas conectadas pero independientes, entrega 1): el
+  // paso que un documento no esperó y que debe este puesto, y lo que esta
+  // cuenta hizo seguir y otra área todavía debe. A quién le toca lo dice la
+  // base (`pendientes_entre_areas_de_mi_puesto`, con el permiso del paso que
+  // falta), no el menú: por eso van en DE_CUALQUIER_PUESTO. Las dos cuentas
+  // salen de una sola consulta. Al administrador no se le cuentan: no es un
+  // puesto que deba pasos.
+  if (perfil.rol.codigo !== 'ADMIN') {
+    let entreAreas: Promise<{ me_tocan: number; hice_seguir: number }> | null = null
+    const contarEntreAreas = () =>
+      (entreAreas ??= (async () => {
+        const { data, error } = await supabase.rpc('pendientes_entre_areas_de_mi_puesto').single()
+        if (error) throw new Error('No se pudo consultar el pendiente.')
+        return { me_tocan: data?.me_tocan ?? 0, hice_seguir: data?.hice_seguir ?? 0 }
+      })())
+    tareas.push({
+      clave: 'entre_areas_te_toca', ruta: '/entre-areas', tono: 'aviso',
+      texto: n => plural(n, 'documento siguió sin tu paso y todavía lo espera', 'documentos siguieron sin tu paso y todavía lo esperan'),
+      contar: async () => (await contarEntreAreas()).me_tocan,
+    })
+    // Lo que hizo seguir no espera por su puesto: va en tono neutro, para que
+    // sepa que sigue abierto y tenga cómo volver a su lista, que no está en su
+    // menú. A quien ve el tablero entero no se le suma: ahí lo tiene, y su
+    // globo cuenta solo lo que espera su paso.
+    if (listaLoQueHizoSeguir(perfil)) tareas.push({
+      clave: 'entre_areas_hiciste_seguir', ruta: '/entre-areas#hiciste-seguir', tono: 'neutro',
+      texto: n => plural(n, 'documento que hiciste seguir espera el paso de otra área', 'documentos que hiciste seguir esperan el paso de otra área'),
+      contar: async () => (await contarEntreAreas()).hice_seguir,
+    })
+  }
+
   // Calidad (A.1): al área, lo que Calidad le observó y espera su corrección; a
   // Calidad, lo que el área dice que corrigió y espera su revisión. Cuál le toca
   // a quien mira lo dice la base (`puede_corregir`), con la misma regla que la
@@ -1525,6 +1570,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     conAlgo.push({
       clave: t.clave,
       ruta: typeof cuenta === 'number' ? t.ruta : (cuenta.ruta ?? t.ruta),
+      pantalla: base,
       tono: t.tono,
       cantidad: n,
       texto: t.texto(n),

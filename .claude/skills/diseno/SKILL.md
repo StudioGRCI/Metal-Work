@@ -201,7 +201,16 @@ cifras, en filas llenas (`COLUMNAS_DEL_MONITOR`), y al final, en el teléfono,
 «Tus módulos». Hasta el 2026-11-25 lo pendiente era una cifra más entre ocho
 o diez y no llevaba a su lista (decisión 4 del plan de orden y diseño). Una
 cuenta nueva en `pendientesGlobales` sale sola en «Te toca»: su `texto` es lo
-que se lee, así que dice qué espera, no qué hacer.
+que se lee, así que dice qué espera, no qué hacer. La fila es de la pantalla
+de su cuenta (`pantalla`, la que lleva su globo en el menú), aunque el enlace
+afine adónde ir: con ella se nombra y se ordena la que lleva a un código o a
+un mes (la del V°B° de Supervisión salía con un punto, sin módulo y al final).
+Lo que es de la persona y se atiende en una pantalla que su menú no trae
+(`DE_CUALQUIER_PUESTO`: el paso que otra área espera de su puesto, en «Entre
+áreas») va al final con el nombre y el ícono del catálogo
+(`moduloDelCatalogo`), y la cabecera de la tarjeta, que solo cuenta
+pantallas cuando lo pendiente va en más de una, dice entonces cuántas van
+«fuera de tu menú» (2026-12-16).
 
 ## Jerarquía de las pestañas de la OT
 

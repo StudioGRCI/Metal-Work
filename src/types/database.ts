@@ -9888,6 +9888,103 @@ export type Database = {
           }
         ]
       }
+      pendientes_entre_areas: {
+        Row: {
+          id: string
+          regla_codigo: string
+          documento_tipo: string
+          documento_id: string
+          documento_nombre: string | null
+          codigo_interno: string | null
+          motivo: string
+          estado: string
+          avanzo_por: string
+          avanzo_puesto: string
+          autorizado_en: string
+          debe: string
+          paso: string
+          permiso_que_debe: string
+          esperaba_desde: string | null
+          abierto_en: string | null
+          cerrado_en: string | null
+          cerrado_por: string | null
+          cerrado_puesto: string | null
+          dias_habiles_que_tardo: number | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          regla_codigo: string
+          documento_tipo: string
+          documento_id: string
+          documento_nombre?: string | null
+          codigo_interno?: string | null
+          motivo: string
+          estado?: string
+          avanzo_por: string
+          avanzo_puesto: string
+          autorizado_en?: string
+          debe: string
+          paso: string
+          permiso_que_debe: string
+          esperaba_desde?: string | null
+          abierto_en?: string | null
+          cerrado_en?: string | null
+          cerrado_por?: string | null
+          cerrado_puesto?: string | null
+          dias_habiles_que_tardo?: number | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          regla_codigo?: string
+          documento_tipo?: string
+          documento_id?: string
+          documento_nombre?: string | null
+          codigo_interno?: string | null
+          motivo?: string
+          estado?: string
+          avanzo_por?: string
+          avanzo_puesto?: string
+          autorizado_en?: string
+          debe?: string
+          paso?: string
+          permiso_que_debe?: string
+          esperaba_desde?: string | null
+          abierto_en?: string | null
+          cerrado_en?: string | null
+          cerrado_por?: string | null
+          cerrado_puesto?: string | null
+          dias_habiles_que_tardo?: number | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pendientes_entre_areas_avanzo_por_fkey"
+            columns: ["avanzo_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pendientes_entre_areas_cerrado_por_fkey"
+            columns: ["cerrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pendientes_entre_areas_regla_codigo_fkey"
+            columns: ["regla_codigo"]
+            isOneToOne: false
+            referencedRelation: "reglas_entre_areas"
+            referencedColumns: ["codigo"]
+          }
+        ]
+      }
       permisos: {
         Row: {
           codigo: string
@@ -11802,6 +11899,162 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "roles"
             referencedColumns: ["id"]
+          }
+        ]
+      }
+      reglas_entre_areas: {
+        Row: {
+          id: string
+          codigo: string
+          numero: number
+          grupo: string
+          nombre: string
+          espera: string
+          debe: string
+          que_dice: string
+          modo: string
+          dias_de_espera: number | null
+          modo_aprobado: string
+          dias_aprobados: number | null
+          que_pasara: string
+          entrega: number | null
+          gobernada: boolean
+          pide_motivo: boolean
+          permiso_que_debe: string | null
+          paso: string | null
+          documento_tipo: string | null
+          documento_tabla: string | null
+          permiso_que_espera: string | null
+          funcion_que_ve: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          codigo: string
+          numero: number
+          grupo: string
+          nombre: string
+          espera: string
+          debe: string
+          que_dice: string
+          modo?: string
+          dias_de_espera?: number | null
+          modo_aprobado: string
+          dias_aprobados?: number | null
+          que_pasara: string
+          entrega?: number | null
+          gobernada?: boolean
+          pide_motivo?: boolean
+          permiso_que_debe?: string | null
+          paso?: string | null
+          documento_tipo?: string | null
+          documento_tabla?: string | null
+          permiso_que_espera?: string | null
+          funcion_que_ve?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          codigo?: string
+          numero?: number
+          grupo?: string
+          nombre?: string
+          espera?: string
+          debe?: string
+          que_dice?: string
+          modo?: string
+          dias_de_espera?: number | null
+          modo_aprobado?: string
+          dias_aprobados?: number | null
+          que_pasara?: string
+          entrega?: number | null
+          gobernada?: boolean
+          pide_motivo?: boolean
+          permiso_que_debe?: string | null
+          paso?: string | null
+          documento_tipo?: string | null
+          documento_tabla?: string | null
+          permiso_que_espera?: string | null
+          funcion_que_ve?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reglas_entre_areas_permiso_que_debe_fkey"
+            columns: ["permiso_que_debe"]
+            isOneToOne: false
+            referencedRelation: "permisos"
+            referencedColumns: ["codigo"]
+          },
+          {
+            foreignKeyName: "reglas_entre_areas_permiso_que_espera_fkey"
+            columns: ["permiso_que_espera"]
+            isOneToOne: false
+            referencedRelation: "permisos"
+            referencedColumns: ["codigo"]
+          }
+        ]
+      }
+      reglas_entre_areas_cambios: {
+        Row: {
+          id: string
+          regla_codigo: string
+          modo_antes: string
+          dias_antes: number | null
+          modo_despues: string
+          dias_despues: number | null
+          motivo: string
+          cambiado_por: string | null
+          cambiado_puesto: string | null
+          cambiado_en: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          regla_codigo: string
+          modo_antes: string
+          dias_antes?: number | null
+          modo_despues: string
+          dias_despues?: number | null
+          motivo: string
+          cambiado_por?: string | null
+          cambiado_puesto?: string | null
+          cambiado_en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          regla_codigo?: string
+          modo_antes?: string
+          dias_antes?: number | null
+          modo_despues?: string
+          dias_despues?: number | null
+          motivo?: string
+          cambiado_por?: string | null
+          cambiado_puesto?: string | null
+          cambiado_en?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reglas_entre_areas_cambios_cambiado_por_fkey"
+            columns: ["cambiado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reglas_entre_areas_cambios_regla_codigo_fkey"
+            columns: ["regla_codigo"]
+            isOneToOne: false
+            referencedRelation: "reglas_entre_areas"
+            referencedColumns: ["codigo"]
           }
         ]
       }
@@ -18025,6 +18278,15 @@ export type Database = {
         }
         Returns: string
       }
+      cambiar_regla_entre_areas: {
+        Args: {
+          p_codigo: string | null
+          p_modo: string | null
+          p_dias: number | null
+          p_motivo: string | null
+        }
+        Returns: null
+      }
       cambio_de_la_factura_de_servicio: {
         Args: {
           p_orden_servicio: string | null
@@ -20072,6 +20334,15 @@ export type Database = {
           dias: number | null
         }[]
       }
+      dias_habiles_en_espera_de: {
+        Args: {
+          p_desde: string[] | null
+        }
+        Returns: {
+          posicion: number | null
+          dias: number | null
+        }[]
+      }
       dias_habiles_entre: {
         Args: {
           p_desde: string | null
@@ -20481,6 +20752,44 @@ export type Database = {
           p_requerimiento: string | null
         }
         Returns: string
+      }
+      entre_areas_cerrar: {
+        Args: {
+          p_regla: string | null
+          p_tipo: string | null
+          p_documento: string | null
+        }
+        Returns: number
+      }
+      entre_areas_deja_seguir: {
+        Args: {
+          p_regla: string | null
+          p_tipo: string | null
+          p_documento: string | null
+          p_nombre: string | null
+          p_codigo_interno?: string | null
+          p_desde?: string | null
+          p_motivo?: string | null
+        }
+        Returns: boolean
+      }
+      entre_areas_me_toca: {
+        Args: {
+          p_permiso: string | null
+        }
+        Returns: boolean
+      }
+      entre_areas_seguir: {
+        Args: {
+          p_regla: string | null
+          p_tipo: string | null
+          p_documento: string | null
+          p_motivo: string | null
+        }
+        Returns: {
+          pendiente: string | null
+          ya_seguia: boolean | null
+        }[]
       }
       entregado_de_requerimientos: {
         Args: {
@@ -22638,6 +22947,19 @@ export type Database = {
           desde: string | null
           dias: number | null
           total: number | null
+        }[]
+      }
+      pendientes_entre_areas_de_mi_puesto: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          me_tocan: number | null
+          hice_seguir: number | null
+        }[]
+      }
+      pendientes_entre_areas_que_me_tocan: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          pendiente: string | null
         }[]
       }
       permisos_por_dia: {

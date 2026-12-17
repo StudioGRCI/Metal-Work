@@ -71,6 +71,7 @@ const RUTAS = [
   ['cotizacion-pdf', '/cotizaciones/pdf'],
   ['por-decidir', '/por-decidir'],
   ['decisiones-tomadas', '/por-decidir/decisiones'],
+  ['entre-areas', '/entre-areas'],
   ['avance-taller', '/avance'],
   ['avance-abrir-orden', '/avance/abrir-orden'],
   ordenId && ['avance-unidad', `/avance/${ordenId}`],

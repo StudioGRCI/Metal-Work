@@ -51,16 +51,18 @@ export interface IndicadorProps {
  * va entero en un renglón cuando cabe: con el espacio normal de `moneda()` y `porcentaje()`,
  * en el teléfono quedaban «S/» y «78,893.04» en líneas distintas (auditoría 27/10/2026).
  */
-export function tramos(texto: string) {
+export function tramos(texto: string, sigue = false) {
   const partes = texto.split(' · ')
   // `inline-block`, no `nowrap`: un tramo corto («S/ 78,893.04») no se parte, y uno largo
   // («lo hecho vale S/ 34,782.61 de los S/ 86,956.52 del presupuesto») se envuelve dentro
   // de la tarjeta en vez de salirse por la derecha. El «·» viaja con el tramo que abre.
+  // Con `sigue`, también el primero lo lleva: va detrás de algo que no es texto (el enlace
+  // del código interno), y suelto se quedaba colgado al final del renglón en el teléfono.
   return partes.map((p, i) => (
     <React.Fragment key={i}>
-      {i > 0 && ' '}
+      {(i > 0 || sigue) && ' '}
       <span className="inline-block">
-        {i > 0 && '· '}
+        {(i > 0 || sigue) && '· '}
         {p}
       </span>
     </React.Fragment>

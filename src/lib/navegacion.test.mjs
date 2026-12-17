@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { menuDe, modulosDelInicio, pestanasDe, rutaActiva, rutasDeTrabajo } from './navegacion.ts'
+import { estaEnElMenu, menuDe, moduloDelCatalogo, modulosDelInicio, pestanasDe, rutaActiva, rutasDelMenu, rutasDeTrabajo } from './navegacion.ts'
 
 // Los 32 permisos de Gerencia en producción el 2026-11-25 (leídos de `roles_permisos`), más
 // `rrhh.tiempos_entrega`, que le da la migración 20261125100000 (Semáforo de entregas, #186), y
@@ -362,4 +362,86 @@ test('el control de activos: Administración lo lleva, Tesorería paga, Contabil
   assert.ok(!de(['almacen.ver'], 'ALMACEN').includes('/activos'))
   // Sin el permiso, el menú no la nombra aunque el puesto la tenga en su lista.
   assert.ok(!de([], 'TESORERIA').includes('/activos'))
+})
+
+test('«Entre áreas»: Gerencia la lleva en lo principal y es su trabajo; sin el permiso no sale, y el permiso solo no la cuelga en otro puesto', () => {
+  // Sin `entre_areas.ver` (migración 20261220100000), el menú de Gerencia sigue como estaba.
+  assert.ok(!rutas(menuDe(GERENCIA, false, 'GERENTE')).includes('/entre-areas'))
+
+  const CON = [...GERENCIA, 'entre_areas.ver']
+  const grupos = menuDe(CON, false, 'GERENTE')
+  const principal = rutas(grupos.filter((g) => g.titulo === 'Principal'))
+  assert.equal(principal.at(-1), '/entre-areas', 'va al final de «Principal», con los códigos y los resultados')
+  assert.equal(rutas(grupos).filter((r) => r === '/entre-areas').length, 1, 'una sola vez')
+  // Es su trabajo: el pendiente que deba su puesto le cuenta en el globo y en «Te toca».
+  assert.ok(rutasDeTrabajo(CON, false, 'GERENTE').has('/entre-areas'))
+  // No le quita una pestaña del teléfono a lo que aprueba todos los días.
+  assert.deepEqual(pestanasDe(CON, false, 'GERENTE').map((p) => p.ruta), pestanasDe(GERENCIA, false, 'GERENTE').map((p) => p.ruta))
+  // Los grupos y su pliegue no cambian: la entrada no abre un grupo nuevo.
+  assert.deepEqual(grupos.map((g) => [g.titulo, g.pliegue]), menuDe(GERENCIA, false, 'GERENTE').map((g) => [g.titulo, g.pliegue]))
+
+  // Los demás puestos llegan por «Te toca» o por el aviso: su menú no la nombra, tengan o no el permiso.
+  for (const puesto of ['ADMINISTRACION', 'ALMACENERO', 'COMPRADOR', 'CONTABILIDAD', 'TESORERIA']) {
+    assert.ok(!rutas(menuDe(['entre_areas.ver', 'compras.ver', 'almacen.ver'], false, puesto)).includes('/entre-areas'), puesto)
+  }
+  // Quien administra el sistema la tiene en su catálogo, como toda pantalla; el puesto sin menú propio, solo con el permiso.
+  assert.ok(rutas(menuDe([], true, 'ADMIN')).includes('/entre-areas'))
+  assert.ok(rutas(menuDe(['entre_areas.ver'], false, 'PUESTO_SIN_MENU')).includes('/entre-areas'))
+  assert.ok(!rutas(menuDe(['compras.ver'], false, 'PUESTO_SIN_MENU')).includes('/entre-areas'))
+})
+
+test('un enlace a un documento se ofrece solo si cae en una pantalla del menú de quien mira', () => {
+  // Los permisos de Logística y de Almacén en el banco el 2026-12-16 (`roles_permisos`).
+  const LOGISTICA = ['adquisiciones.ver', 'almacen.stock', 'almacen.valorizar', 'compras.crear', 'compras.programar_recojo', 'compras.ver',
+    'costos.registrar_gasto', 'evaluaciones.evaluar', 'ordenes.listar', 'ordenes.ver', 'proveedores.editar', 'proveedores.ver',
+    'proveedores.ver_cuentas', 'requerimientos.ver']
+  const ALMACEN = ['almacen.ajustar', 'almacen.despachar', 'almacen.prestar', 'almacen.recibir', 'almacen.ver', 'codigos_internos.seguimiento',
+    'compras.ver', 'costos.registrar_gasto', 'equipos.asignar', 'equipos.ver', 'proveedores.ver', 'requerimientos.ver']
+  const logistica = rutasDelMenu(LOGISTICA, false, 'COMPRADOR')
+  const almacen = rutasDelMenu(ALMACEN, false, 'ALMACENERO')
+  assert.ok(logistica.every((r) => !/[?#]/.test(r)), 'las rutas van sin búsqueda ni ancla')
+  assert.equal(new Set(logistica).size, logistica.length, 'y sin repetir')
+
+  // La OC se abre en «Órdenes de compra», que es de Logística: Almacén la ve en su propio control.
+  const oc = '/compras/ordenes#oc-0b0e7a52-1c1f-4c3e-9a55-3f0a51b1a111'
+  assert.ok(estaEnElMenu(oc, logistica))
+  assert.ok(!estaEnElMenu(oc, almacen))
+  // La ficha cuelga de su lista: quien tiene la lista llega a la ficha.
+  assert.ok(estaEnElMenu('/averias/0b0e7a52-1c1f-4c3e-9a55-3f0a51b1a111', logistica))
+  assert.ok(estaEnElMenu('/compras/servicios#os-0b0e7a52-1c1f-4c3e-9a55-3f0a51b1a111', logistica))
+  // Tener el permiso no basta: Logística lee las OT y los RQ, pero los atiende en otras pantallas
+  // («Atención de requerimiento»), y la lista de RQ y la de OT no están en su menú.
+  assert.ok(!estaEnElMenu('/ordenes/0b0e7a52-1c1f-4c3e-9a55-3f0a51b1a111', logistica))
+  assert.ok(!estaEnElMenu('/requerimientos?rq=0b0e7a52-1c1f-4c3e-9a55-3f0a51b1a111', logistica))
+  assert.ok(estaEnElMenu('/requerimientos/atencion', logistica))
+  // Una ruta que solo empieza igual no es la misma pantalla, y el Dashboard no abarca a las demás.
+  assert.ok(!estaEnElMenu('/compras/ordenes-viejas', logistica))
+  assert.ok(estaEnElMenu('/', almacen))
+  assert.ok(!estaEnElMenu('/no-existe', almacen))
+  // Gerencia consulta todas las áreas: llega a cada documento del tablero.
+  const gerencia = rutasDelMenu([...GERENCIA, 'entre_areas.ver'], false, 'GERENTE')
+  for (const destino of ['/compras/ordenes#oc-1', '/compras/servicios#os-1', '/requerimientos?rq=1', '/ordenes/1', '/reportes-diarios/1',
+    '/averias/1', '/cotizaciones/pdf?q=9574-2026#1', '/codigos-internos/detalle?codigo=MW-0001']) {
+    assert.ok(estaEnElMenu(destino, gerencia), destino)
+  }
+})
+
+test('una fila de «Te toca» fuera del menú del puesto se nombra con el módulo del catálogo', () => {
+  // Almacén no tiene «Entre áreas» en su menú, pero lo que hizo seguir se atiende ahí: la fila
+  // del Dashboard la nombra con el título y el ícono del catálogo, con o sin ancla o búsqueda.
+  const ALMACEN = ['almacen.ajustar', 'almacen.despachar', 'almacen.prestar', 'almacen.recibir', 'almacen.ver', 'codigos_internos.seguimiento',
+    'compras.ver', 'costos.registrar_gasto', 'equipos.asignar', 'equipos.ver', 'proveedores.ver', 'requerimientos.ver']
+  assert.ok(!rutasDelMenu(ALMACEN, false, 'ALMACENERO').includes('/entre-areas'))
+  for (const ruta of ['/entre-areas', '/entre-areas#hiciste-seguir', '/entre-areas?ver=detenidos']) {
+    const modulo = moduloDelCatalogo(ruta)
+    assert.equal(modulo?.titulo, 'Entre áreas', ruta)
+    assert.equal(modulo?.ruta, '/entre-areas', ruta)
+    assert.ok(modulo?.icono, `${ruta}: con su ícono`)
+  }
+  // Solo nombra: no suma la pantalla al menú de nadie.
+  assert.ok(!rutasDeTrabajo(ALMACEN, false, 'ALMACENERO').has('/entre-areas'))
+  // Una dirección que el catálogo no conoce no se inventa, ni la que solo empieza igual.
+  assert.equal(moduloDelCatalogo('/no-existe'), null)
+  assert.equal(moduloDelCatalogo('/entre-areas-viejas'), null)
+  assert.equal(moduloDelCatalogo('/entre-areas/otra'), null)
 })
