@@ -385,6 +385,21 @@ Lo que enseñaron:
 - En la tabla de proveedores la fila entera no cabe a 1440 y el botón del final queda cortado: se
   busca al proveedor antes, para que quede una sola fila.
 
+### Los de Contabilidad del 18 de diciembre de 2026
+
+Contabilidad pidió el procedimiento del registro de compras y de los recibos por honorarios. Son
+dos, con la cuenta de Contabilidad, y ninguno depende de otro:
+`como-registrar-la-factura-y-la-guia-de-una-compra` (se rehízo: la serie de la OC pasó a la
+OC-7015-MW en el PR 397, y la OC de la demostración con la factura F002-4602 de Logística es ahora
+la OC-7030-MW; deja rastro, así que va sobre un banco recién preparado) y
+`como-revisar-los-recibos-por-honorarios-y-su-retencion` (solo mira, en cualquier momento: el
+E001-31 por pagar sin retención y el E001-27 pagado, con su bruto, su retención del 8 % y su neto).
+Contabilidad no carga recibos por honorarios: los suben Administración y RR. HH., los paga
+Tesorería y ella los consulta para la retención. Dos cosas que enseñaron: Whisper oye «ocho por
+ciento» como «8 %» y la revisión lo cuenta como dos palabras que faltan; y un recuadro solo sobre
+el enlace del subcontrato pisa el número del recibo de arriba, que el OCR lee como el importe
+«001.27»: se resalta el recibo entero.
+
 ### El reloj del banco
 
 La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la

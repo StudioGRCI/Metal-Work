@@ -103,7 +103,7 @@
       "puntos": ["Ninguna factura se paga sin su OC", "Cada compra guarda sus documentos"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque ninguna factura se paga sin su orden de compra.",
+        "Esto importa porque ninguna factura se paga sin su orden de compra.",
         "Y cada compra guarda sus documentos, para cualquier revisión.",
         "El sistema te guía; tú confirmas que la factura sea correcta."
       ]
