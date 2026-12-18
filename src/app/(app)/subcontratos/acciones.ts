@@ -58,6 +58,17 @@ async function puedeGestionar() {
   return puede(perfil, ['subcontratos.gestionar', 'subcontratos.mano_obra'])
 }
 
+/**
+ * Subir o anular un recibo: quien lleva subcontratos, o Contabilidad
+ * (`contabilidad.cargar_rxh`) el de mano de obra que RR. HH. no subió. Qué
+ * subcontrato y qué recibo lo decide la base (`exigir_carga_de_recibo_honorarios`,
+ * `exigir_anulacion_de_recibo_honorarios`, migración 20261227100000).
+ */
+async function puedeCargarRecibo() {
+  const perfil = await exigirSesion()
+  return puede(perfil, ['subcontratos.gestionar', 'subcontratos.mano_obra', 'contabilidad.cargar_rxh'])
+}
+
 /** Quien lleva este tipo (alta del subcontratista y del subcontrato): el permiso del tipo, como en la base. */
 async function puedeGestionarTipo(tipo: TipoSubcontrato) {
   const perfil = await exigirSesion()
@@ -273,7 +284,7 @@ export async function anularSubcontrato(_previo: unknown, formulario: FormData):
  * registra otro.
  */
 export async function registrarRecibo(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
-  if (!(await puedeGestionar())) return { ok: false, error: NO_GESTIONA }
+  if (!(await puedeCargarRecibo())) return { ok: false, error: NO_GESTIONA }
   const analisis = z
     .object({
       id: z.guid(),
@@ -328,7 +339,7 @@ export async function registrarRecibo(_previo: unknown, formulario: FormData): P
 
 /** Anular un recibo mal registrado, mientras Tesorería no lo haya pagado. Mismo permiso que `anular_recibo_honorarios`. */
 export async function anularRecibo(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
-  if (!(await puedeGestionar())) return { ok: false, error: NO_GESTIONA }
+  if (!(await puedeCargarRecibo())) return { ok: false, error: NO_GESTIONA }
   const analisis = z
     .object({ id: z.guid(), subcontrato_id: z.guid(), motivo: MOTIVO })
     .safeParse({ id: dato(formulario, 'id'), subcontrato_id: dato(formulario, 'subcontrato_id'), motivo: dato(formulario, 'motivo') })

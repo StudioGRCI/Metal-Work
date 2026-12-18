@@ -875,7 +875,7 @@ export const NAVEGACION = [
       { titulo: 'Pagos de la oficina', ruta: '/rrhh/pagos-oficina', icono: Wallet, permiso: 'rrhh.personal', descripcion: 'Lo que se le paga a cada persona de la oficina, semana, quincena o mes', disponible: true },
       // Quien cobra con recibo por honorarios y monto fijo (pedido 14 de Administración,
       // migración 20261214200000): RR. HH. lo carga, Gerencia lo aprueba, Tesorería paga.
-      { titulo: 'Recibos del personal', ruta: '/rrhh/recibos-por-honorarios', icono: FileUser, permiso: ['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh'], descripcion: 'El recibo por honorarios de quien lo emite, con su monto fijo: cargarlo, aprobarlo y ver si se pagó', disponible: true },
+      { titulo: 'Recibos del personal', ruta: '/rrhh/recibos-por-honorarios', icono: FileUser, permiso: ['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh', 'contabilidad.cargar_rxh'], descripcion: 'El recibo por honorarios de quien lo emite, con su monto fijo: cargarlo, aprobarlo y ver si se pagó', disponible: true },
       // Los soldadores y demás oficios que el taller contrata por fuera para producción
       // (StudioGRCI, 2026-12-01, migración 20261201500000): RR. HH. los registra por
       // código interno y área y sube sus recibos; Producción reporta su avance.
@@ -1363,7 +1363,16 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         titulo: 'Contabilidad',
         // Lo de su oficina, al final: se compra de vez en cuando (migración 20261204420000).
         // Tras la facturación, la documentación de las unidades: sube su factura de Metal Work (entrega 9).
-        rutas: ['/adquisiciones', '/contabilidad/facturacion', '/tramites/documentacion', '/compras/servicios', '/compras/mi-area'],
+        // El recibo por honorarios que RR. HH. no cargó, del personal y de mano de obra, lo carga ella (migración 20261227100000).
+        rutas: [
+          '/adquisiciones',
+          '/contabilidad/facturacion',
+          '/tramites/documentacion',
+          '/compras/servicios',
+          '/rrhh/recibos-por-honorarios',
+          '/subcontratos',
+          '/compras/mi-area',
+        ],
       },
       // Los recibos por honorarios, por la retención de cuarta categoría que declara cada mes.
       {

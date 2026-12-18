@@ -405,7 +405,7 @@ export function DecidirRxh({
         descripcion={
           aprobar
             ? `${persona}: ${cuanto}. Con tu aprobación, Tesorería recibe el aviso para pagarlo.`
-            : `${persona}: ${cuanto}. RR. HH. recibe tu motivo y te contesta; mientras, no se paga.`
+            : `${persona}: ${cuanto}. Quien lo cargó recibe tu motivo y te contesta; mientras, no se paga.`
         }
         ancho="md"
       >
@@ -413,7 +413,7 @@ export function DecidirRxh({
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="decision" value={aprobar ? 'aprobar' : 'observar'} />
           {!aprobar && (
-            <Campo etiqueta="Qué tiene que revisar RR. HH." htmlFor={`rxh-observacion-${id}`} requerido>
+            <Campo etiqueta="Qué tiene que revisar quien lo cargó" htmlFor={`rxh-observacion-${id}`} requerido>
               <AreaTexto id={`rxh-observacion-${id}`} name="observacion" rows={3} required minLength={10} maxLength={500} />
             </Campo>
           )}

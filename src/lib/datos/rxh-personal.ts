@@ -37,25 +37,31 @@ export type PersonaConRxh = FichaRxh & {
   ultimo_hasta: string | null
 }
 
-/** Quienes están marcados en su ficha, para elegir a quién se le carga el recibo. */
+/**
+ * Quienes están marcados en su ficha, para elegir a quién se le carga el
+ * recibo. El nombre y el cargo llegan por `rxh_personal_quienes_emiten`, con el
+ * mismo permiso que la ficha: Contabilidad, que carga el recibo que falta, no
+ * lee la ficha del personal (migración 20261227100000).
+ */
 export async function personasConRxh(): Promise<PersonaConRxh[]> {
   const supabase = await createClient()
-  const [fichas, ultimos] = await Promise.all([
-    supabase
-      .from('trabajador_rxh')
-      .select(`${COLUMNAS_FICHA}, trabajador:trabajadores!trabajador_rxh_trabajador_id_fkey(nombres, apellidos, cargo)`)
-      .limit(1000),
+  const [fichas, nombres, ultimos] = await Promise.all([
+    supabase.from('trabajador_rxh').select(COLUMNAS_FICHA).limit(1000),
+    supabase.rpc('rxh_personal_quienes_emiten'),
     supabase.from('rxh_personal').select('trabajador_id, periodo_hasta').is('anulado_en', null).order('periodo_hasta', { ascending: false }).limit(1000),
   ])
   if (fichas.error) throw new Error(`No se pudo leer quiénes emiten recibo por honorarios: ${fichas.error.message}`)
+  if (nombres.error) throw new Error(`No se pudieron leer los nombres de quienes emiten recibo por honorarios: ${nombres.error.message}`)
   if (ultimos.error) throw new Error(`No se pudieron leer los recibos por honorarios: ${ultimos.error.message}`)
   const ultimo = new Map<string, string>()
   for (const r of ultimos.data ?? []) if (!ultimo.has(r.trabajador_id)) ultimo.set(r.trabajador_id, r.periodo_hasta)
+  const quien = new Map((nombres.data ?? []).map((n) => [n.trabajador_id, n]))
   return (fichas.data ?? [])
-    .map(({ trabajador, ...f }) => {
-      const t = Array.isArray(trabajador) ? trabajador[0] : trabajador
+    .map((f) => {
+      const t = quien.get(f.trabajador_id)
       return {
         ...f,
+        monto_fijo: Number(f.monto_fijo),
         nombres: t?.nombres ?? '',
         apellidos: t?.apellidos ?? '',
         cargo: t?.cargo ?? null,
@@ -103,6 +109,10 @@ export type ReciboRxh = {
   respuesta: string | null
   decidido_en: string | null
   creado_en: string
+  /** Quién lo cargó: RR. HH., o Contabilidad cuando RR. HH. no lo hizo. Contabilidad lleva solo los suyos. */
+  registrado_por: string
+  /** «Contabilidad» o «RR. HH.», para decir quién contestó o anuló; `null` si no se pudo leer. */
+  cargado_por: string | null
   anulado_en: string | null
   motivo_anulacion: string | null
   enlace: string | null
@@ -114,12 +124,14 @@ export type ReciboRxh = {
 const COLUMNAS_RECIBO =
   'id, trabajador_id, nombre, ruc, numero, fecha_emision, periodo_desde, periodo_hasta, concepto, monto_fijo, monto_bruto,' +
   ' retencion_porcentaje, retencion_monto, monto_neto, estado, observacion, respuesta, decidido_en, creado_en,' +
-  ' anulado_en, motivo_anulacion, archivo_ruta,' +
+  ' registrado_por, anulado_en, motivo_anulacion, archivo_ruta,' +
+  ' cargo:usuarios!rxh_personal_registrado_por_fkey(rol:roles(codigo)),' +
   ' persona:trabajadores!rxh_personal_trabajador_id_fkey(nombres, apellidos, cargo, planilla),' +
   ' pagos:rxh_personal_pagos!rxh_personal_pagos_rxh_id_fkey(id, fecha_pago, monto, operacion, anulado_en, motivo_anulacion, voucher_ruta)'
 
-type FilaRecibo = Omit<ReciboRxh, 'enlace' | 'pagos' | 'pago' | 'persona'> & {
+type FilaRecibo = Omit<ReciboRxh, 'enlace' | 'pagos' | 'pago' | 'persona' | 'cargado_por'> & {
   archivo_ruta: string
+  cargo: { rol: { codigo: string } | { codigo: string }[] | null } | { rol: { codigo: string } | { codigo: string }[] | null }[] | null
   persona: ReciboRxh['persona'] | ReciboRxh['persona'][] | null
   pagos: (Omit<PagoRxh, 'enlace'> & { voucher_ruta: string })[] | null
 }
@@ -150,7 +162,9 @@ export async function recibosRxh(
   const rutas = filas.flatMap((f) => [f.archivo_ruta, ...(f.pagos ?? []).map((p) => p.voucher_ruta)])
   // El reporte no abre archivos: no se firman.
   const enlaces = filtro.sinEnlaces ? ({} as Record<string, string>) : await enlacesDeArchivos(rutas)
-  return filas.map(({ archivo_ruta, persona, pagos, ...r }) => {
+  return filas.map(({ archivo_ruta, persona, pagos, cargo, ...r }) => {
+    const u = Array.isArray(cargo) ? cargo[0] : cargo
+    const rol = Array.isArray(u?.rol) ? u.rol[0] : u?.rol
     const lista = (pagos ?? [])
       .map(({ voucher_ruta, ...p }) => ({
         ...p,
@@ -168,6 +182,7 @@ export async function recibosRxh(
       retencion_monto: Number(r.retencion_monto),
       monto_neto: Number(r.monto_neto),
       persona: p ?? { nombres: '', apellidos: '', cargo: null, planilla: null },
+      cargado_por: rol ? (rol.codigo === 'CONTABILIDAD' ? 'Contabilidad' : 'RR. HH.') : null,
       enlace: enlaces[archivo_ruta] ?? null,
       pagos: lista,
       pago: lista.find((x) => !x.anulado_en) ?? null,

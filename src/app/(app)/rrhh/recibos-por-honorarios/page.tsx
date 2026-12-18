@@ -18,7 +18,7 @@ import {
   type VistaRxh,
 } from '@/lib/dominio/rxh-personal'
 import { fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
-import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
+import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
 import { EnlaceArchivo } from '../../subcontratos/enlace-archivo'
 import { AnularRxh, CargarRxh, DecidirRxh, ResponderRxh } from './formularios'
@@ -38,12 +38,17 @@ const TITULO_DE_LA_VISTA: Record<VistaRxh, string> = {
  * (observaciones de Administración, pedido 14; migración 20261214200000). RR.
  * HH. carga el recibo de cada periodo, Gerencia lo aprueba u observa, y
  * Tesorería lo paga desde «Recibos por honorarios». Lo ven RR. HH. y Gerencia,
- * con los mismos permisos que la política de la tabla.
+ * con los mismos permisos que la política de la tabla. Contabilidad
+ * (`contabilidad.cargar_rxh`, migración 20261227100000) carga el que RR. HH.
+ * dejó sin cargar y lleva solo los suyos; no abre la ficha del personal.
  */
 export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rrhh/recibos-por-honorarios'>) {
   // Administración la consulta (`rrhh.ver_rxh`); el administrador ve, pero no carga ni aprueba (`exigir_permiso_del_puesto`).
-  const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh'])
-  const carga = editaComoRrhh(perfil, 'rrhh.personal')
+  const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh', 'contabilidad.cargar_rxh'])
+  const esRrhh = editaComoRrhh(perfil, 'rrhh.personal')
+  const carga = esRrhh || editaComoRrhh(perfil, 'contabilidad.cargar_rxh')
+  // La hoja de personal la abre quien la puede ver (la misma lista que su página); Contabilidad no.
+  const abreFicha = puede(perfil, ['rrhh.personal', 'asistencia.ver'])
   const aprueba = editaComoRrhh(perfil, 'rrhh.aprobar_rxh')
   const params = await searchParams
   const pedida = typeof params.ver === 'string' && (VISTAS_RXH as readonly string[]).includes(params.ver) ? (params.ver as VistaRxh) : null
@@ -70,7 +75,9 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
             : `${activas.length} ${activas.length === 1 ? 'persona emite' : 'personas emiten'} recibo por honorarios.`
         }
         ayuda={
-          carga
+          carga && !esRrhh
+            ? 'La gente de la casa que cobra con recibo por honorarios. Lo carga RR. HH. cada periodo; si falta alguno, cárgalo tú con su PDF: la base no deja cargar dos veces el mismo recibo ni el mismo periodo. Gerencia lo aprueba como siempre y RR. HH. recibe el aviso de que lo cargaste. Contestas o anulas solo los que cargaste tú.'
+            : carga
             ? 'La gente de la casa —de la oficina o del taller— que cobra con recibo por honorarios. Se marca en su ficha de personal, con su RUC y su monto fijo; cada periodo cargas su recibo con el PDF, Gerencia lo aprueba y Tesorería paga el neto. Lo que dice un recibo no se corrige: se anula con su motivo y se carga de nuevo.'
             : aprueba
               ? 'Los recibos por honorarios del personal que carga RR. HH. Cada uno espera tu aprobación antes de que Tesorería lo pague: ves si se aparta del monto fijo de la persona, su periodo y el PDF. Si algo no cuadra, obsérvalo con tu motivo y RR. HH. te contesta.'
@@ -117,8 +124,12 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
                 ver === 'por-aprobar'
                   ? carga
                     ? activas.length === 0
-                      ? 'Primero marca en la ficha de la persona que emite recibo por honorarios, con su monto fijo.'
-                      : 'Carga el recibo del periodo con el botón de arriba: Gerencia recibe el aviso.'
+                      ? esRrhh
+                        ? 'Primero marca en la ficha de la persona que emite recibo por honorarios, con su monto fijo.'
+                        : 'Nadie emite recibo por honorarios todavía: RR. HH. lo marca en la ficha de la persona.'
+                      : esRrhh
+                        ? 'Carga el recibo del periodo con el botón de arriba: Gerencia recibe el aviso.'
+                        : 'Si a alguien le falta el recibo de un periodo, cárgalo con el botón de arriba: Gerencia y RR. HH. reciben el aviso.'
                     : aprueba
                       ? 'Cuando RR. HH. cargue un recibo, te llega el aviso y aparece aquí.'
                       : 'Cuando RR. HH. cargue un recibo, aparece aquí hasta que Gerencia lo decida.'
@@ -128,7 +139,7 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
           ) : (
             <ul className="divide-y divide-borde">
               {lista.map((r) => (
-                <FilaRxh key={r.id} r={r} carga={carga} aprueba={aprueba} />
+                <FilaRxh key={r.id} r={r} lleva={esRrhh || (carga && r.registrado_por === perfil.id)} aprueba={aprueba} abreFicha={abreFicha} />
               ))}
             </ul>
           )}
@@ -138,7 +149,7 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
           <TarjetaCabecera
             titulo="Quiénes emiten recibo por honorarios"
             ayuda={
-              carga
+              esRrhh
                 ? 'Se marca, se corrige el monto fijo o se marca que ya no emite desde su hoja de personal: toca el nombre.'
                 : 'Las personas que RR. HH. marcó en su ficha, con su monto fijo.'
             }
@@ -160,9 +171,13 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
                 {personas.map((p) => (
                   <TR key={p.trabajador_id} data-persona-rxh={p.trabajador_id}>
                     <TD>
-                      <Link href={`/rrhh/personal/${p.trabajador_id}#recibo-por-honorarios`} className="font-medium text-acento hover:underline">
-                        {nombreDeLaPersona(p)}
-                      </Link>
+                      {abreFicha ? (
+                        <Link href={`/rrhh/personal/${p.trabajador_id}#recibo-por-honorarios`} className="font-medium text-acento hover:underline">
+                          {nombreDeLaPersona(p)}
+                        </Link>
+                      ) : (
+                        <span className="font-medium text-texto">{nombreDeLaPersona(p)}</span>
+                      )}
                       {!p.activo && (
                         <>
                           {' '}
@@ -199,7 +214,8 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
   )
 }
 
-function FilaRxh({ r, carga, aprueba }: { r: ReciboRxh; carga: boolean; aprueba: boolean }) {
+/** `lleva`: contesta y anula este recibo (RR. HH. todos; Contabilidad, los que cargó ella). */
+function FilaRxh({ r, lleva, aprueba, abreFicha }: { r: ReciboRxh; lleva: boolean; aprueba: boolean; abreFicha: boolean }) {
   const enQueVa = enQueVaElRxh({ ...r, pagado: r.pago !== null })
   const estado = EN_QUE_VA_EL_RXH[enQueVa]
   const aparta = diferenciaConElFijo(r)
@@ -208,23 +224,28 @@ function FilaRxh({ r, carga, aprueba }: { r: ReciboRxh; carga: boolean; aprueba:
     aprueba && enQueVa === 'POR_APROBAR' && (
       <DecidirRxh key="decidir" id={r.id} numero={r.numero} persona={nombre} bruto={r.monto_bruto} neto={r.monto_neto} fijo={r.monto_fijo} />
     ),
-    carga && enQueVa === 'OBSERVADO' && <ResponderRxh key="responder" id={r.id} numero={r.numero} observacion={r.observacion} />,
-    carga && enQueVa !== 'ANULADO' && enQueVa !== 'PAGADO' && <AnularRxh key="anular" id={r.id} numero={r.numero} trabajadorId={r.trabajador_id} />,
+    lleva && enQueVa === 'OBSERVADO' && <ResponderRxh key="responder" id={r.id} numero={r.numero} observacion={r.observacion} />,
+    lleva && enQueVa !== 'ANULADO' && enQueVa !== 'PAGADO' && <AnularRxh key="anular" id={r.id} numero={r.numero} trabajadorId={r.trabajador_id} />,
   ].filter(Boolean)
   return (
     <li id={`rxh-${r.id}`} className="scroll-mt-20 space-y-2 px-4 py-3 target:bg-acento-suave" data-rxh={r.numero} data-en-que-va={enQueVa}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <p className="font-medium text-texto">
-            <Link href={`/rrhh/personal/${r.trabajador_id}#recibo-por-honorarios`} className="text-acento hover:underline">
-              {nombre}
-            </Link>
+            {abreFicha ? (
+              <Link href={`/rrhh/personal/${r.trabajador_id}#recibo-por-honorarios`} className="text-acento hover:underline">
+                {nombre}
+              </Link>
+            ) : (
+              nombre
+            )}
             {r.persona.cargo && <span className="text-sm font-normal text-texto-suave"> · {r.persona.cargo}</span>}
           </p>
           <p className="text-xs text-texto-suave">
             Recibo <span className="tabular text-texto">{r.numero}</span> del {fecha(r.fecha_emision)} · periodo del {fecha(r.periodo_desde)} al{' '}
             {fecha(r.periodo_hasta)}
             {r.concepto && ` · ${r.concepto}`}
+            {r.cargado_por === 'Contabilidad' && <span data-cargado-por-contabilidad> · lo cargó Contabilidad</span>}
           </p>
         </div>
         <div className="sm:text-right">
@@ -257,12 +278,12 @@ function FilaRxh({ r, carga, aprueba }: { r: ReciboRxh; carga: boolean; aprueba:
       )}
       {r.respuesta && enQueVa !== 'ANULADO' && (
         <p className="text-xs text-texto">
-          <span className="text-texto-suave">RR. HH. contestó:</span> {r.respuesta}
+          <span className="text-texto-suave">{r.cargado_por ?? 'Quien lo cargó'} contestó:</span> {r.respuesta}
         </p>
       )}
       {r.anulado_en && (
         <p className="text-xs text-texto-suave">
-          Anulado por RR. HH. el {fechaHora(r.anulado_en)}: {r.motivo_anulacion}
+          Anulado el {fechaHora(r.anulado_en)}: {r.motivo_anulacion}
         </p>
       )}
       {r.pagos

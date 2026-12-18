@@ -243,6 +243,8 @@ export type ReciboHonorarios = {
   monto_neto: number
   archivo_ruta: string
   creado_en: string
+  /** Quién lo subió: Contabilidad anula solo los suyos (migración 20261227100000). */
+  registrado_por: string
   anulado_en: string | null
   motivo_anulacion: string | null
   enlace: string | null
@@ -280,7 +282,7 @@ export type SubcontratoDetalle = Omit<SubcontratoListado, 'subcontratista' | 're
 
 const COLUMNAS_RECIBO =
   'id, numero, fecha_emision, concepto, moneda, monto_bruto, retencion_porcentaje, retencion_monto, monto_neto, archivo_ruta,' +
-  ' creado_en, anulado_en, motivo_anulacion,' +
+  ' creado_en, registrado_por, anulado_en, motivo_anulacion,' +
   ' pagos:pagos_recibo_honorarios!pagos_recibo_honorarios_recibo_id_fkey(id, fecha_pago, monto, operacion, voucher_ruta, creado_en,' +
   ' anulado_en, motivo_anulacion)'
 
