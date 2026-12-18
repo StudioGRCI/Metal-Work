@@ -29,8 +29,8 @@
 --     Con la unidad ya facturada, tampoco: Contabilidad anula primero esa
 --     factura (DKS, 18/12/2026). El trámite ya abierto se queda a nombre de
 --     quien era, como hasta hoy.
---     Los pagos no se trasladan solos: se quedan con la venta de antes, que
---     sigue viva y espera su nueva OT.
+--     Los pagos no se trasladan solos: lo cobrado de la unidad se anula con
+--     su factura, y la venta de antes sigue viva y espera su nueva OT.
 --   * La venta nueva tiene que tener una unidad sin OT: eso ya lo cuida el
 --     disparador de la OT (20261127210000).
 --   * «Cambiar de cliente» pide solo la venta nueva, la fecha de entrega y el
@@ -320,6 +320,8 @@ declare
   o public.ordenes_trabajo%rowtype;
   v_otras text;
   v_facturas text;
+  v_cuantas integer;
+  v_de_toda boolean;
 begin
   -- Los mismos dos permisos que el cambio: la liberación y la entrega no las lee
   -- quien solo edita la OT.
@@ -337,14 +339,24 @@ begin
   -- factura va primero (DKS, 18/12/2026: «No, Contabilidad anula primero»). Una
   -- factura repartida por unidades traba solo si nombra la unidad de esta OT.
   if o.cotizacion_pdf_id is not null then
-    select string_agg(f.numero, ', ' order by f.numero) into v_facturas
+    select string_agg(f.numero, ', ' order by f.numero), count(*),
+           bool_or(exists (select 1 from public.facturas_venta_unidades p
+                            where p.factura_id = f.id and p.numero_de_unidad <> coalesce(o.numero_de_unidad, 1)))
+      into v_facturas, v_cuantas, v_de_toda
       from public.facturas_venta f
      where f.cotizacion_pdf_id = o.cotizacion_pdf_id and f.anulada_en is null
        and (not exists (select 1 from public.facturas_venta_unidades p where p.factura_id = f.id)
             or exists (select 1 from public.facturas_venta_unidades p
                         where p.factura_id = f.id and p.numero_de_unidad = coalesce(o.numero_de_unidad, 1)));
     if v_facturas is not null then
-      return format('La unidad ya está facturada a su cliente de ahora (%s). Contabilidad anula primero esa factura; después se cambia de cliente.', v_facturas);
+      -- El adelanto suele estar cobrado, y Contabilidad no anula una factura
+      -- con cobros: se dice quién va primero para que la oficina no dé vueltas.
+      return format('La unidad ya está facturada a su cliente de ahora (%s). Contabilidad anula primero %s (si Tesorería ya registró su cobro, Tesorería lo anula antes); después se cambia de cliente.%s',
+                    v_facturas,
+                    case when v_cuantas = 1 then 'esa factura' else 'esas facturas' end,
+                    case when not v_de_toda then ''
+                         when v_cuantas = 1 then ' Es de varias unidades de la venta: anularla deja sin factura también a las otras.'
+                         else ' Alguna es de varias unidades de la venta: anularla deja sin factura también a las otras.' end);
     end if;
   end if;
   if o.unidad_id is not null then
@@ -434,6 +446,12 @@ begin
     if c.cliente_id is not distinct from o.cliente_id then raise exception 'La nueva venta debe corresponder a otro cliente.'; end if;
     if c.tipo_carroceria_id is distinct from o.tipo_carroceria_id then raise exception 'La nueva cotización debe ser de la misma carrocería.'; end if;
     if not exists(select 1 from public.clientes where id=c.cliente_id and activo) then raise exception 'El nuevo cliente no está activo.'; end if;
+    -- La venta de antes, quieta mientras se cambia: una factura que Contabilidad
+    -- registra a la vez no se cuela después de la traba (registrar la factura
+    -- toma la venta «for share»).
+    if o.cotizacion_pdf_id is not null then
+      perform 1 from public.cotizaciones_pdf where id = o.cotizacion_pdf_id for update;
+    end if;
     v_traba := public.traba_del_cambio_de_cliente(o.id);
     if v_traba is not null then raise exception '%', v_traba; end if;
     -- La traba dice también la factura de la unidad: Contabilidad la anula primero.

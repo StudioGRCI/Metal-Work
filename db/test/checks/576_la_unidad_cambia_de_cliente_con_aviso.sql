@@ -156,6 +156,40 @@ begin
   perform test.afirmar(public.traba_del_cambio_de_cliente(current_setting('prueba.ot')::uuid) is null,
     'Con la factura anulada por Contabilidad, ya no traba');
   reset role;
+  -- Una venta de dos unidades: la factura solo de la otra unidad no traba esta;
+  -- la de toda la venta sí, y avisa que anularla deja sin factura a la otra.
+  perform set_config('session_replication_role', 'replica', true);
+  update public.cotizaciones_pdf set cantidad_unidades = 2 where id = current_setting('prueba.cot_a')::uuid;
+  insert into public.facturas_venta (id, codigo_interno, cotizacion_pdf_id, cotizacion_numero, cliente, numero, fecha_emision,
+                                     fecha_vencimiento, moneda, total, ruta_storage, nombre_archivo, tamano_bytes)
+  values ('00000000-0000-4000-8000-0000000a0576', 'QA-576 A', current_setting('prueba.cot_a')::uuid, 'QA-576-A',
+          'QA PRIMER COMPRADOR 576', 'F001-577', current_date, current_date + 30, 'PEN', 100, 'f/a2.pdf', 'f.pdf', 100);
+  insert into public.facturas_venta_unidades (factura_id, numero_de_unidad, de_unidades, codigo_interno, monto)
+  values ('00000000-0000-4000-8000-0000000a0576', 2, 2, 'QA-576 A', 100);
+  perform set_config('session_replication_role', 'origin', true);
+  perform pg_temp.como('prueba.oficina');
+  perform test.afirmar(public.traba_del_cambio_de_cliente(current_setting('prueba.ot')::uuid) is null,
+    'La factura solo de la otra unidad de la venta no traba esta');
+  reset role;
+  perform set_config('session_replication_role', 'replica', true);
+  insert into public.facturas_venta (id, codigo_interno, cotizacion_pdf_id, cotizacion_numero, cliente, numero, fecha_emision,
+                                     fecha_vencimiento, moneda, total, ruta_storage, nombre_archivo, tamano_bytes)
+  values ('00000000-0000-4000-8000-0000000b0576', 'QA-576 A', current_setting('prueba.cot_a')::uuid, 'QA-576-A',
+          'QA PRIMER COMPRADOR 576', 'F001-578', current_date, current_date + 30, 'PEN', 200, 'f/at.pdf', 'f.pdf', 100);
+  insert into public.facturas_venta_unidades (factura_id, numero_de_unidad, de_unidades, codigo_interno, monto)
+  values ('00000000-0000-4000-8000-0000000b0576', 1, 2, 'QA-576 A', 100), ('00000000-0000-4000-8000-0000000b0576', 2, 2, 'QA-576 A', 100);
+  perform set_config('session_replication_role', 'origin', true);
+  perform pg_temp.como('prueba.oficina');
+  perform test.afirmar(public.traba_del_cambio_de_cliente(current_setting('prueba.ot')::uuid)
+                         like '%(F001-578). Contabilidad anula primero esa factura (si Tesorería ya registró su cobro, Tesorería lo anula antes)%deja sin factura también a las otras.',
+    'La factura de toda la venta traba, y dice que anularla deja sin factura a la otra unidad');
+  reset role;
+  -- Se deja como estaba: una sola unidad y sin esas dos facturas.
+  perform set_config('session_replication_role', 'replica', true);
+  delete from public.facturas_venta_unidades where factura_id in ('00000000-0000-4000-8000-0000000a0576', '00000000-0000-4000-8000-0000000b0576');
+  delete from public.facturas_venta where id in ('00000000-0000-4000-8000-0000000a0576', '00000000-0000-4000-8000-0000000b0576');
+  update public.cotizaciones_pdf set cantidad_unidades = 1 where id = current_setting('prueba.cot_a')::uuid;
+  perform set_config('session_replication_role', 'origin', true);
 
   -- El trámite de la unidad a nombre del primer cliente no traba: se queda con
   -- él (su cliente está congelado, 20261126997100). Se mira en el paso 3.
@@ -251,7 +285,7 @@ begin
   perform test.afirmar((select count(*) from public.ot_cambios_de_cliente
                          where orden_id = current_setting('prueba.ot')::uuid) = 1,
     'Queda un solo cambio');
-  raise notice '  ok · la OT pasó al cliente con prisa con su número y su código; la factura se quedó con la venta de antes';
+  raise notice '  ok · la OT pasó al cliente con prisa con su número y su código; la factura anulada se quedó con la venta de antes';
 end $$;
 
 -- 4. La venta de antes sigue viva y Administración le carga su nueva OT -----------

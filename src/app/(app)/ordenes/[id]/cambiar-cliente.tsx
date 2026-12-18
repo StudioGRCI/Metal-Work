@@ -24,7 +24,7 @@ export type VentaParaCambio = { id: string; numero: string; cliente: string }
 export function CambiarCliente({ orden, ventas, traba = null, conVenta = true }: {
   orden: { id: string; numero: string; actualizado_en: string; cliente: string | null; fecha_entrega: string | null }
   ventas: VentaParaCambio[]
-  /** Lo que la base rechazaría al enviar (liberación, entrega, otra OT viva), con sus palabras. */
+  /** Lo que la base rechazaría al enviar (liberación, entrega, factura, otra OT viva), con sus palabras. */
   traba?: string | null
   /** La OT vino de una cotización: su venta sigue viva y espera otra OT. */
   conVenta?: boolean
@@ -97,7 +97,7 @@ export function CambiarCliente({ orden, ventas, traba = null, conVenta = true }:
                 <span className="text-pretty">
                   Confirmo pasar la unidad de <strong>{antes}</strong> a <strong>{venta.cliente}</strong>{venta.cliente.endsWith('.') ? '' : '.'}{' '}
                   {conVenta
-                    ? `La venta de ${antes} sigue vigente y espera su nueva OT; sus pagos y sus trámites se quedan con ella.`
+                    ? `La venta de ${antes} sigue vigente y espera su nueva OT, y los trámites de la unidad a su nombre se quedan a su nombre.`
                     : `Los trámites de la unidad a nombre de ${antes} se quedan a su nombre.`} Diseño, el taller, Almacén, Requerimientos, Calidad,
                   Trámites, quien vendió cada una, Contabilidad, Tesorería y Gerencia reciben el aviso.
                 </span>

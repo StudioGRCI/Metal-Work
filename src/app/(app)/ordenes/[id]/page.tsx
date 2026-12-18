@@ -263,7 +263,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const carroceriaDeLaOt = orden.tipo_carroceria?.id ?? null
   const cambiaCliente = puedeEditarDatos && puede(perfil, 'cotizaciones.ver_pdf_comercial')
     && orden.cliente_id !== null && carroceriaDeLaOt !== null
-  // Lo que la base rechazaría al enviar (liberación, entrega, otra OT viva) se dice al abrir.
+  // Lo que la base rechazaría al enviar (liberación, entrega, factura, otra OT viva) se dice al abrir.
   const [ventasParaCambio, trabaDelCambio]: [Awaited<ReturnType<typeof cotizacionesParaCambio>>, Awaited<ReturnType<typeof trabaDelCambioDeCliente>>] = cambiaCliente
     ? await Promise.all([cotizacionesParaCambio(orden.cliente_id, carroceriaDeLaOt), trabaDelCambioDeCliente(orden.id)])
     : [[], null]

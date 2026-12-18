@@ -51,7 +51,7 @@ export const TRABA_SIN_LEER = 'no-se-pudo-leer' as const
 
 /**
  * Lo que traba el cambio de cliente de esta OT (la liberación de Tesorería, la
- * entrega o la unidad en otra OT viva), con las palabras de la base, o null si
+ * entrega, la factura de la unidad o la unidad en otra OT viva), con las palabras de la base, o null si
  * nada lo traba. La ventana lo dice al abrirse: antes se llenaba la venta, la
  * fecha y el motivo para leer el rechazo al enviar.
  */
