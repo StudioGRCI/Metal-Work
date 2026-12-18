@@ -148,6 +148,7 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
                   r={r}
                   cargo={r.persona.cargo ?? cargoDe.get(r.trabajador_id) ?? null}
                   lleva={esRrhh || (carga && r.registrado_por === perfil.id)}
+                  soloLosSuyos={carga && !esRrhh}
                   aprueba={aprueba}
                   abreFicha={abreFicha}
                 />
@@ -226,7 +227,22 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
 }
 
 /** `lleva`: contesta y anula este recibo (RR. HH. todos; Contabilidad, los que cargó ella). */
-function FilaRxh({ r, cargo, lleva, aprueba, abreFicha }: { r: ReciboRxh; cargo: string | null; lleva: boolean; aprueba: boolean; abreFicha: boolean }) {
+function FilaRxh({
+  r,
+  cargo,
+  lleva,
+  soloLosSuyos,
+  aprueba,
+  abreFicha,
+}: {
+  r: ReciboRxh
+  cargo: string | null
+  lleva: boolean
+  /** Contabilidad: lleva solo los que cargó, y la fila dice por qué otro no tiene botones. */
+  soloLosSuyos: boolean
+  aprueba: boolean
+  abreFicha: boolean
+}) {
   const enQueVa = enQueVaElRxh({ ...r, pagado: r.pago !== null })
   const estado = EN_QUE_VA_EL_RXH[enQueVa]
   const aparta = diferenciaConElFijo(r)
@@ -257,6 +273,10 @@ function FilaRxh({ r, cargo, lleva, aprueba, abreFicha }: { r: ReciboRxh; cargo:
             {fecha(r.periodo_hasta)}
             {r.concepto && ` · ${r.concepto}`}
             {r.cargado_por === 'Contabilidad' && <span data-cargado-por-contabilidad> · lo cargó Contabilidad</span>}
+            {/* A Contabilidad, por qué este no lleva botones: contesta y anula solo los suyos. */}
+            {soloLosSuyos && !lleva && r.cargado_por === 'RR. HH.' && (enQueVa === 'OBSERVADO' || enQueVa === 'POR_APROBAR') && (
+              <span data-de-rrhh> · lo cargó RR. HH.: lo lleva RR. HH.</span>
+            )}
           </p>
         </div>
         <div className="sm:text-right">

@@ -481,7 +481,7 @@ function Recibo({
             {r.subido_por_contabilidad && (
               <span className="text-sm font-normal text-texto-suave" data-subido-por-contabilidad>
                 {' '}
-                · lo subió Contabilidad
+                · lo cargó Contabilidad
               </span>
             )}
           </p>

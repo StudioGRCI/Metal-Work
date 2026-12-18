@@ -100,7 +100,7 @@ begin
   end if;
   if public.tiene_permiso('contabilidad.cargar_rxh') then
     if exists (select 1 from public.rxh_personal r where r.id = p_id and r.registrado_por is distinct from public.usuario_actual()) then
-      raise exception 'Este recibo lo cargó RR. HH.: lo contesta o lo anula RR. HH. Tú llevas solo los que cargaste.'
+      raise exception 'Este recibo no lo cargaste tú: lo contesta o lo anula RR. HH. Tú llevas solo los que cargaste.'
         using errcode = 'insufficient_privilege';
     end if;
     return;
@@ -282,7 +282,7 @@ begin
     select nombre into v_sub from public.subcontratistas where id = new.subcontratista_id;
     perform public.notificar_a_permiso('subcontratos.mano_obra', 'Contabilidad cargó el recibo ' || new.numero,
       coalesce(v_sub, '') || ' · ' || v_sc.numero || ' · ' || v_sc.codigo_interno || '. Ya no hace falta cargarlo.',
-      '/subcontratos/' || v_sc.id, 'recibos_honorarios', new.id, new.registrado_por);
+      '/rrhh/subcontratos/' || v_sc.id, 'recibos_honorarios', new.id, new.registrado_por);
   end if;
   return null;
 end;
@@ -294,7 +294,8 @@ create or replace trigger trg_recibo_mano_obra_aviso_de_contabilidad
 
 -- A RR. HH., el recibo que Contabilidad anuló: el periodo (o el recibo del
 -- subcontrato) vuelve a faltar, y el aviso «ya no hace falta cargarlo» dejó de
--- ser cierto. Lo anulado por RR. HH. no se le avisa a RR. HH.
+-- ser cierto. Lo anulado por RR. HH. no se le avisa a RR. HH.; en el personal,
+-- se le avisa a Contabilidad si era uno que cargó ella.
 create or replace function public.fn_rxh_personal_anulado_por_contabilidad()
 returns trigger language plpgsql security definer set search_path to 'public' as $$
 begin
@@ -302,6 +303,13 @@ begin
     perform public.notificar_a_permiso('rrhh.personal', 'Contabilidad anuló el recibo ' || new.numero,
       new.nombre || ' · el periodo del ' || to_char(new.periodo_desde, 'DD/MM/YYYY') || ' al '
         || to_char(new.periodo_hasta, 'DD/MM/YYYY') || ' vuelve a faltar. Motivo: ' || coalesce(new.motivo_anulacion, ''),
+      '/rrhh/recibos-por-honorarios?ver=anulados#rxh-' || new.id, 'rxh_personal', new.id, new.anulado_por);
+  elsif old.anulado_en is null and new.anulado_en is not null and new.anulado_por is distinct from new.registrado_por
+     and not exists (select 1 from public.usuarios u join public.roles_permisos rp on rp.rol_id = u.rol_id
+                      where u.id = new.registrado_por and rp.permiso_codigo = 'rrhh.personal') then
+    -- Y a quien lo cargó desde Contabilidad, el suyo que anuló RR. HH.
+    perform public.notificar_a_usuario(new.registrado_por, 'RR. HH. anuló el recibo ' || new.numero,
+      new.nombre || ' · ' || coalesce(new.motivo_anulacion, ''),
       '/rrhh/recibos-por-honorarios?ver=anulados#rxh-' || new.id, 'rxh_personal', new.id, new.anulado_por);
   end if;
   return null;
@@ -323,7 +331,7 @@ begin
     if v_sc.tipo = 'MANO_OBRA' then
       perform public.notificar_a_permiso('subcontratos.mano_obra', 'Contabilidad anuló el recibo ' || new.numero,
         v_sc.numero || ' · ' || v_sc.codigo_interno || ': vuelve a faltar. Motivo: ' || coalesce(new.motivo_anulacion, ''),
-        '/subcontratos/' || v_sc.id, 'recibos_honorarios', new.id, new.anulado_por);
+        '/rrhh/subcontratos/' || v_sc.id, 'recibos_honorarios', new.id, new.anulado_por);
     end if;
   end if;
   return null;

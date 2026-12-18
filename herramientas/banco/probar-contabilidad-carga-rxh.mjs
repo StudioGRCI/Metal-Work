@@ -17,6 +17,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import ExcelJS from 'exceljs'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
@@ -93,11 +94,11 @@ const VENTANA = '[role="dialog"]:not([data-nextjs-dialog])'
 const [conta] = await consulta(`select id from usuarios where correo = $1`, [CUENTAS.contabilidad])
 const [rrhh] = await consulta(`select id from usuarios where correo = $1`, [CUENTAS.rrhh])
 if (!conta || !rrhh) throw new Error('Faltan las cuentas de Contabilidad o de RR. HH. en el banco.')
-// Un recibo por aprobar que cargó RR. HH., para ver que Contabilidad no lo anula
-// (`probar-rxh-personal.mjs` con SOLO_CARGAR=1 deja uno, con su ficha).
+// Un recibo por aprobar u observado que cargó RR. HH., para ver que Contabilidad no lo anula ni lo
+// contesta (`probar-rxh-personal.mjs` con SOLO_CARGAR=1 deja uno, con su ficha). Sin él, la prueba falla.
 const [deRrhh] = await consulta(
-  `select r.numero from rxh_personal r
-    where r.registrado_por = $1 and r.anulado_en is null and r.estado = 'POR_APROBAR'
+  `select r.numero, case when r.estado = 'OBSERVADO' then 'observados' else 'por-aprobar' end as vista from rxh_personal r
+    where r.registrado_por = $1 and r.anulado_en is null and r.estado in ('POR_APROBAR', 'OBSERVADO')
     order by r.creado_en desc limit 1`,
   [rrhh.id],
 )
@@ -156,14 +157,25 @@ let persona = null
   const suyo = pagina.locator(`[data-rxh="${NUMERO}"]`)
   await suyo.waitFor({ timeout: 15000 }).catch(() => {})
   comprobar((await suyo.getByRole('button', { name: /Anular/ }).count()) === 1, 'en el suyo tiene «Anular»')
+  comprobar(Boolean(deRrhh), 'el banco tiene un recibo de RR. HH. por aprobar u observado (corre antes probar-rxh-personal.mjs con SOLO_CARGAR=1)')
   if (deRrhh) {
+    await pagina.goto(`${BASE}/rrhh/recibos-por-honorarios?ver=${deRrhh.vista}`, { waitUntil: 'networkidle' })
     const ajeno = pagina.locator(`[data-rxh="${deRrhh.numero}"]`)
     comprobar((await ajeno.count()) === 1, `ve el ${deRrhh.numero} que cargó RR. HH.`)
     comprobar((await ajeno.getByRole('button', { name: /Anular|Contestar/ }).count()) === 0, `en el ${deRrhh.numero} de RR. HH. no tiene «Anular» ni «Contestar»`)
+    comprobar((await ajeno.locator('[data-de-rrhh]').count()) === 1, 'y la fila dice que lo lleva RR. HH.')
   }
   // El reporte de los recibos, que Contabilidad necesita para la retención.
   const reporte = await pagina.request.get(`${BASE}/rrhh/recibos-por-honorarios/reporte?formato=excel&periodo=mes&fecha=${new Date().toISOString().slice(0, 10)}`, { maxRedirects: 0 })
   comprobar(reporte.status() === 200, `baja el reporte en Excel (${reporte.status()})`)
+  if (reporte.status() === 200) {
+    const libro = new ExcelJS.Workbook()
+    await libro.xlsx.load(await reporte.body())
+    const celdas = []
+    libro.worksheets[0].eachRow((fila) => fila.eachCell((c) => celdas.push(String(c.value ?? ''))))
+    comprobar(celdas.includes('Respuesta a Gerencia') && !celdas.some((c) => c.includes('Respuesta de RR. HH.')), 'el Excel titula «Respuesta a Gerencia»')
+    comprobar(celdas.some((c) => c === 'Cargo'), 'y trae la columna del cargo')
+  }
   comprobar(errores.length === 0, `sin errores de consola (${errores.join(' | ')})`)
   await contexto.close()
 }
@@ -219,7 +231,7 @@ let persona = null
     const fila = pagina.locator(`[data-recibo="${NUMERO_MO}"]`)
     await fila.waitFor({ timeout: 15000 }).catch(() => {})
     comprobar((await fila.getByRole('button', { name: /Anular/ }).count()) === 1, 'y lo puede anular, porque lo subió ella')
-    comprobar((await fila.locator('[data-subido-por-contabilidad]').count()) === 1, 'la fila dice «lo subió Contabilidad»')
+    comprobar((await fila.locator('[data-subido-por-contabilidad]').count()) === 1, 'la fila dice «lo cargó Contabilidad»')
     await pagina.screenshot({ path: join(CAPTURAS, 'contabilidad-mano-de-obra-1440.png'), fullPage: true })
   }
   if (otro) {

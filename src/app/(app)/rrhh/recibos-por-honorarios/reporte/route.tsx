@@ -1,7 +1,7 @@
 import { renderToBuffer } from '@react-pdf/renderer'
 import { NextRequest, NextResponse } from 'next/server'
 
-import { recibosRxh } from '@/lib/datos/rxh-personal'
+import { personasConRxh, recibosRxh } from '@/lib/datos/rxh-personal'
 import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte } from '@/lib/documentos/reporte-tabla'
@@ -34,6 +34,9 @@ export async function GET(request: NextRequest) {
   }
   const rango = rangoDelPeriodo(p.get('periodo'), p.get('fecha'), hoyLima())
   const logo = leerLogoDocumento()
+  // El cargo: Contabilidad no lee la ficha del personal, y le llega por la lista de quienes emiten.
+  const cargos = new Map((await personasConRxh()).map((x) => [x.trabajador_id, x.cargo]))
+  const cargoDe = (r: { trabajador_id: string; persona: { cargo: string | null } }) => r.persona.cargo ?? cargos.get(r.trabajador_id) ?? ''
   const recibos = (await recibosRxh({ desde: rango.primerDia, hasta: rango.ultimoDia, sinEnlaces: true }))
     .filter((r) => !r.anulado_en)
     .sort((a, b) => a.fecha_emision.localeCompare(b.fecha_emision) || a.numero.localeCompare(b.numero))
@@ -92,14 +95,14 @@ export async function GET(request: NextRequest) {
         { titulo: 'Pagado', ancho: 13, tipo: 'dinero' },
         { titulo: 'Operación', ancho: 14 },
         { titulo: 'Observación de Gerencia', ancho: 40 },
-        { titulo: 'Respuesta de RR. HH.', ancho: 40 },
+        { titulo: 'Respuesta a Gerencia', ancho: 40 },
       ],
       filas: filas.map(({ r, nombre, estado }) => [
         r.fecha_emision,
         r.numero,
         nombre,
         r.ruc,
-        r.persona.cargo ?? '',
+        cargoDe(r),
         r.periodo_desde,
         r.periodo_hasta,
         r.concepto ?? '',
@@ -151,7 +154,7 @@ export async function GET(request: NextRequest) {
           celdas: [
             fecha(r.fecha_emision),
             r.numero,
-            `${nombre}\nRUC ${r.ruc}${r.persona.cargo ? ` · ${r.persona.cargo}` : ''}`,
+            `${nombre}\nRUC ${r.ruc}${cargoDe(r) ? ` · ${cargoDe(r)}` : ''}`,
             `${fecha(r.periodo_desde)} al\n${fecha(r.periodo_hasta)}`,
             sinCorte(moneda(r.monto_fijo)),
             sinCorte(moneda(r.monto_bruto)),

@@ -67,7 +67,7 @@ export function RecibosDelPersonal({
             descripcion={
               ver === 'pagados'
                 ? 'Cuando registres un pago con su voucher, aparece aquí.'
-                : 'Cuando Gerencia apruebe un recibo que cargó RR. HH., llega el aviso y aparece aquí.'
+                : 'Cuando Gerencia apruebe un recibo que cargó RR. HH. (o Contabilidad), llega el aviso y aparece aquí.'
             }
           />
         ) : (
