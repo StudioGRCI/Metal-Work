@@ -2069,11 +2069,12 @@ function CompraACuentaFila({
             <p className="text-xs text-texto-suave">
               Logística anexó la factura {c.factura_anexada}
               {pagado > 0
-                ? ': cuando Contabilidad la registre, toma lo pagado a cuenta, y lo que falte se paga por ella en «Facturas por pagar».'
-                : '. Contabilidad todavía no la registra.'}
+                ? ': cuando Contabilidad la registre para esta OC, toma lo pagado a cuenta, y lo que falte se paga por ella en «Facturas por pagar».'
+                : '; falta que Contabilidad la registre para esta OC.'}
             </p>
           )}
-          {c.facturas_parciales && (
+          {/* La factura de varias OC sola ya la dice la línea ámbar de abajo. */}
+          {c.facturas_parciales && !(c.factura_comun && !varias) && (
             <p className="text-xs text-texto-suave" data-factura-parcial>
               Contabilidad registró {varias ? 'las facturas parciales' : 'la factura parcial'} {c.facturas_parciales}
               {/* De la factura de varias OC, la base cuenta a cada una una parte en proporción: no se dice como si fuera lo facturado. */}
@@ -2109,14 +2110,19 @@ function CompraACuentaFila({
           {c.factura_comun && !c.factura_otra_moneda && (
             <p className="text-xs text-aviso" data-factura-comun>
               Contabilidad registró la factura {c.factura_comun} como parcial de esta OC: un pago a cuenta no se puede repartir entre
-              ellas. Lo facturado se paga por ella en{' '}
-              <a
-                href={c.factura_comun_id ? `#factura-${c.factura_comun_id}` : '#facturas-por-pagar'}
-                className="font-medium underline underline-offset-2"
-              >
-                «Facturas por pagar»
-              </a>
-              ; lo que falte, por la factura del resto, que Contabilidad todavía no registra.
+              las OC.{' '}
+              {c.factura_comun_id ? (
+                <>
+                  Lo facturado se paga por ella en{' '}
+                  <a href={`#factura-${c.factura_comun_id}`} className="font-medium underline underline-offset-2">
+                    «Facturas por pagar»
+                  </a>
+                  ;
+                </>
+              ) : (
+                'Lo facturado ya está pagado por ella;'
+              )}{' '}
+              lo que falte, por la factura del resto, que Contabilidad todavía no registra.
             </p>
           )}
           {c.factura_otra_moneda && (
@@ -2140,14 +2146,14 @@ function CompraACuentaFila({
             {conFalta ? 'Falta pagar ' : 'Total '}
             <span className="whitespace-nowrap">{moneda(conFalta ? saldo : total, m)}</span>
           </p>
-          {(pagado > 0 || facturado > 0) && (
+          {(pagado > 0 || (facturado > 0 && !c.factura_comun)) && (
             <p className="tabular text-xs text-texto-suave">
               {conFalta && (
                 <>
                   Total <span className="whitespace-nowrap">{moneda(total, m)}</span>
                 </>
               )}
-              {facturado > 0 && (
+              {facturado > 0 && !c.factura_comun && (
                 <>
                   {conFalta ? ' · facturado ' : 'Facturado '}
                   <span className="whitespace-nowrap">{moneda(facturado, m)}</span>
@@ -2155,7 +2161,7 @@ function CompraACuentaFila({
               )}
               {pagado > 0 && (
                 <>
-                  {conFalta || facturado > 0 ? ' · pagado a cuenta ' : 'Pagado a cuenta '}
+                  {conFalta || (facturado > 0 && !c.factura_comun) ? ' · pagado a cuenta ' : 'Pagado a cuenta '}
                   <span className="whitespace-nowrap">{moneda(pagado, m)}</span>
                 </>
               )}

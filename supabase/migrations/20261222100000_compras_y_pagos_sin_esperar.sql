@@ -34,6 +34,11 @@
 --     su cuenta del Banco de la Nación y no la pide). El pendiente le queda a
 --     Logística y se cierra al registrar la cuenta.
 --
+--   · LA FACTURA DE LA OC CON FACTURA ES LA QUE REGISTRA CONTABILIDAD. Con el
+--     pago a cuenta, la OC con factura toma solo las facturas que Contabilidad
+--     le registró; la que Logística le anexa queda como evidencia y no frena a
+--     nadie (`facturas_de_la_compra`, como ya hacía el reparto).
+--
 -- Lo que sigue frenando no se toca: la aprobación de Gerencia (reglas 22 y
 -- 23), las líneas sin precio (26), lo que espera reposición, el pago ya
 -- cancelado. Si el administrador vuelve una de estas reglas a «Frena», su
@@ -58,12 +63,13 @@ do $$
 declare
   conocidas constant jsonb := '{
     "fn_recepcion_compra_entregada()": ["fe74c29bac40f0a61e33b8078f55e5f6", "2160445c9a62fc8b31be7130fded664e"],
-    "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "8ce02e71df5b57285058cd26c56efb86"],
+    "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "fbc2d4d196d8dbae6618122892a1c24e"],
     "compras_del_cierre(uuid[])": ["49719c6a665b653d2c1e0d3177e2f921", "6c6a870bef87bf6574502bebe9319fce"],
     "conciliar_pago_directo(uuid[])": ["e472b8b5566e66f003e6edcd0025bc28", "effa3347b01dcf35b18b15548f5c96ee"],
     "fn_os_aprobada_con_cuenta()": ["dfd840ccff49beba07fc2395505a7ee4", "4b2f49314d8a0efe8202dde211fc7e89"],
     "fn_compra_recojo()": ["d4c24fe75bb3f36bcaa4d073c92b6d04", "8e356aa7725140d32ca0f2b0643d33ba"],
-    "motivo_para_no_anular_compra(uuid)": ["8631a67638ff821205e84115b432aa05", "a1bf0708dc223e4c983a6ae82a2dd366"]
+    "motivo_para_no_anular_compra(uuid)": ["8631a67638ff821205e84115b432aa05", "a1bf0708dc223e4c983a6ae82a2dd366"],
+    "facturas_de_la_compra(uuid)": ["dfb37c2ffcbeb5fd7c57164c6a2c3163", "df7698783ef81eaf4cf2d9975368c73b"]
   }';
   firma text;
   huella text;
@@ -410,9 +416,48 @@ revoke all on function public.compra_facturada_entera(uuid) from public, anon, a
 -- así, a una OC le quedaba plata a cuenta que su factura del resto no podía
 -- tomar, o la factura del resto se pedía pagar otra vez. La salida que sí
 -- existe: Tesorería anula el pago a cuenta y la OC se paga por sus facturas.
--- Primero, las OC que ven una factura: las que la enlazan y las que Logística
--- le anexó (el anexo que la base le cuenta a esa OC, `factura_del_anexo` con
--- `alcanza`); por el anexo también la ve una OC que no la enlaza.
+--
+-- La factura de una OC con factura es la que Contabilidad le registró (su
+-- vínculo), no la que Logística le anexó: el anexo es la evidencia, y el
+-- reparto de la factura (`anexos_de_la_factura`) ya dejaba fuera a esas OC.
+-- Con el anexo contado aquí, una OC pagada a cuenta veía una factura que no
+-- podía tomar su pago: Contabilidad no registraba la factura entera de otra
+-- OC, la corrección dejaba el pago sin tomar y Logística no podía anexar la
+-- evidencia hasta que Tesorería anulara un pago. En producción ninguna OC con
+-- factura tiene una factura solo por el anexo (consultado el 2026-12-18): no
+-- cambia nada de lo que ya está. La OC con boleta sigue igual.
+create or replace function public.facturas_de_la_compra(p_compra uuid)
+returns table (adquisicion_id uuid, parcial boolean)
+language sql
+stable
+security definer
+rows 2
+set search_path to 'public'
+as $$
+  select x.id, coalesce(bool_and(l.parcial), false)
+    from (select a.id from public.adquisiciones a where a.orden_compra_id = p_compra
+          union
+          select l.adquisicion_id from public.adquisiciones_ordenes_compra l
+           where l.orden_compra_id = p_compra and l.quitada_en is null
+          union
+          select f.adquisicion_id
+            from public.documentos_compra_material d
+            join public.ordenes_compra_materiales c on c.id = d.orden_compra_id and not c.con_factura
+            cross join lateral public.factura_del_anexo(d.id) f
+           where d.orden_compra_id = p_compra and d.tipo = 'FACTURA' and d.anulado_en is null
+             and f.estado = 'REGISTRADA' and f.alcanza) x
+    join public.adquisiciones a on a.id = x.id and a.estado = 'REGISTRADA'
+    left join public.adquisiciones_ordenes_compra l
+      on l.adquisicion_id = a.id and l.orden_compra_id = p_compra and l.quitada_en is null
+   group by x.id;
+$$;
+comment on function public.facturas_de_la_compra(uuid) is
+  'Las facturas registradas de la OC: las que Contabilidad le enlazó y, si va con boleta, la que Logística le anexó y le alcanza; con si va como parcial. La OC con factura toma solo las que Contabilidad le registró. Interna.';
+revoke all on function public.facturas_de_la_compra(uuid) from public, anon, authenticated;
+
+-- Primero, las OC que ven una factura: las que la enlazan y, con boleta, las
+-- que Logística le anexó (`factura_del_anexo` con `alcanza`), como en
+-- `facturas_de_la_compra`.
 create or replace function public.compras_que_ven_la_factura(p_factura uuid)
 returns table (orden_compra_id uuid)
 language sql
@@ -430,11 +475,12 @@ as $$
       on d.tipo = 'FACTURA' and d.anulado_en is null
      and (d.id = a.documento_compra_id
           or public.clave_numero_comprobante(d.numero_documento) = public.clave_numero_comprobante(a.numero_documento))
+    join public.ordenes_compra_materiales c on c.id = d.orden_compra_id and not c.con_factura
     cross join lateral public.factura_del_anexo(d.id) f
    where a.id = p_factura and f.adquisicion_id = a.id and f.alcanza
 $$;
 comment on function public.compras_que_ven_la_factura(uuid) is
-  'Regla 24: las OC de una factura, por su vínculo o por el anexo de Logística que la base les cuenta. Interna.';
+  'Regla 24: las OC de una factura, por su vínculo o, las que van con boleta, por el anexo de Logística que les alcanza. Interna.';
 revoke all on function public.compras_que_ven_la_factura(uuid) from public, anon, authenticated;
 
 -- La factura de la OC que es parcial de varias: su id, su número y las otras OC.
@@ -460,7 +506,7 @@ as $$
    limit 1
 $$;
 comment on function public.factura_parcial_comun_de(uuid) is
-  'Regla 24: la factura registrada de la OC (por su vínculo o por el anexo de Logística) que es también de otras OC y va como parcial para alguna, con las otras OC. Interna.';
+  'Regla 24: la factura registrada de la OC que es también de otras OC y va como parcial para alguna, con las otras OC. Interna.';
 revoke all on function public.factura_parcial_comun_de(uuid) from public, anon, authenticated;
 
 -- La misma, dicha para un mensaje: «F001-586 (también de la OC-0002-MW)», o null.
@@ -687,7 +733,7 @@ begin
         v_cc.otra_moneda, v_nombre using errcode = 'check_violation';
     end if;
     if v_cc.comun is not null then
-      raise exception 'Contabilidad registró la factura % como parcial de la %: un pago a cuenta no se puede repartir entre ellas. Lo facturado se paga por ella en «Facturas por pagar»; lo que falte, por la factura del resto.',
+      raise exception 'Contabilidad registró la factura % como parcial de la %: un pago a cuenta no se puede repartir entre las OC. Lo facturado se paga por ella en «Facturas por pagar»; lo que falte, por la factura del resto.',
         v_cc.comun, v_nombre using errcode = 'check_violation';
     end if;
     if v_cc.por_pagar <= 0.005 then
@@ -987,7 +1033,7 @@ begin
    where p.orden_compra_id = p_compra and x.anulado_en is null;
   v_entera := public.compra_facturada_entera(p_compra);
   if v_pagado > 0.005 and public.factura_parcial_comun(p_compra) is not null then
-    raise exception 'Tesorería pagó a cuenta de la % %, y la factura % va como parcial: la base la reparte entre sus OC en proporción al total de cada una y no le puede descontar ese pago. Pide a Tesorería que anule el pago a cuenta y vuelve a intentarlo: ese mismo pago, con su voucher, se registra después por la factura en «Facturas por pagar».',
+    raise exception 'Tesorería pagó a cuenta de la % %, y la factura % va como parcial: el sistema la reparte entre sus OC en proporción al total de cada una y no le puede descontar ese pago. Pide a Tesorería que anule el pago a cuenta y vuelve a intentarlo: ese mismo pago, con su voucher, se registra después por la factura en «Facturas por pagar».',
       public.nombre_de_oc(v_c.numero, v_c.referencia), case when v_c.moneda = 'USD' then 'US$ ' else 'S/ ' end || to_char(v_pagado, 'FM999G999G990D00'),
       public.factura_parcial_comun(p_compra)
       using errcode = 'check_violation';
@@ -1048,23 +1094,16 @@ declare
 begin
   if tg_table_name = 'adquisiciones' then
     if new.estado is distinct from 'REGISTRADA' then return null; end if;
-    -- También las OC con factura a las que Logística la anexó: la base les cuenta la factura.
-    v_compras := public.compras_de_la_factura(new)
-                 || array(select x.orden_compra_id from public.compras_que_ven_la_factura(new.id) x);
+    v_compras := public.compras_de_la_factura(new);
   elsif tg_table_name = 'adquisiciones_ordenes_compra' then
     if new.quitada_en is not null then return null; end if;
     select * into v_adq from public.adquisiciones a where a.id = new.adquisicion_id;
     if v_adq.estado is distinct from 'REGISTRADA' then return null; end if;
     -- Las demás OC de la factura también: con esta OC puede quedar parcial de varias.
-    v_compras := array[new.orden_compra_id]
-                 || array(select x.orden_compra_id from public.compras_que_ven_la_factura(new.adquisicion_id) x);
+    v_compras := array[new.orden_compra_id] || public.compras_de_la_factura(v_adq);
   else
     if new.tipo <> 'FACTURA' or new.anulado_en is not null then return null; end if;
-    v_compras := array[new.orden_compra_id]
-                 || array(select x.orden_compra_id
-                            from public.factura_del_anexo(new.id) f
-                            cross join lateral public.compras_que_ven_la_factura(f.adquisicion_id) x
-                           where f.estado = 'REGISTRADA');
+    v_compras := array[new.orden_compra_id];
   end if;
   for v_oc in select distinct c.id
                 from unnest(v_compras) o(id)
@@ -1266,7 +1305,12 @@ begin
             from public.facturas_de_la_compra(c.id) f join public.adquisiciones a on a.id = f.adquisicion_id),
          lf.tomado::numeric(14, 2),
          lf.facturado::numeric(14, 2), lf.por_pagar::numeric(14, 2), lf.otra_moneda, lf.debe::numeric(14, 2), lf.comun,
-         (select fc.adquisicion_id from public.factura_parcial_comun_de(c.id) fc where lf.comun is not null)
+         -- Solo mientras se debe algo de ella: pagada entera, ya no está en «Facturas por pagar».
+         (select fc.adquisicion_id from public.factura_parcial_comun_de(c.id) fc
+            join public.adquisiciones a on a.id = fc.adquisicion_id
+           where lf.comun is not null
+             and a.total - coalesce((select sum(x.monto) from public.pagos_adquisicion x
+                                      where x.adquisicion_id = a.id and x.anulado_en is null), 0) > 0.005)
     from public.ordenes_compra_materiales c
     left join public.proveedores p on p.id = c.proveedor_id
     cross join lateral (select public.total_orden_compra(c.id) as total) t
@@ -1293,7 +1337,7 @@ begin
 end;
 $$;
 comment on function public.compras_con_factura_sin_registrar() is
-  'Las OC con factura aprobadas que Contabilidad todavía no registra entera: lo que Tesorería puede pagar a cuenta mientras la regla 24 avisa, con lo ya pagado, las facturas parciales, lo facturado y lo que tomaron, lo que todavía se puede pagar a cuenta (`por_pagar`), lo que sus facturas parciales todavía esperan de ella (`parciales_deben`) y la factura en otra moneda o la parcial de varias OC (`factura_comun`, con su id en `factura_comun_id`) que no lo dejan y, si siguió sin esperar, quién y por qué. Para Tesorería.';
+  'Las OC con factura aprobadas que Contabilidad todavía no registra entera: lo que Tesorería puede pagar a cuenta mientras la regla 24 avisa, con lo ya pagado, las facturas parciales, lo facturado y lo que tomaron, lo que todavía se puede pagar a cuenta (`por_pagar`), lo que sus facturas parciales todavía esperan de ella (`parciales_deben`) y la factura en otra moneda o la parcial de varias OC (`factura_comun`, con su id en `factura_comun_id` mientras se debe algo de ella) que no lo dejan y, si siguió sin esperar, quién y por qué. Para Tesorería.';
 revoke all on function public.compras_con_factura_sin_registrar() from public, anon;
 grant execute on function public.compras_con_factura_sin_registrar() to authenticated;
 
@@ -1325,7 +1369,7 @@ begin
        and exists (select 1 from public.pagos_orden_compra p where p.orden_compra_id = c.id and p.anulado_en is null)
      order by c.numero limit 1;
     if v_mon is not null then
-      return format('Tesorería pagó a cuenta de la %s, y una factura parcial de varias OC no le puede descontar ese pago (la base la reparte en proporción al total de cada OC). Pide a Tesorería que anule el pago a cuenta y regístrala después: ese mismo pago, con su voucher, se registra por la factura en «Facturas por pagar».', v_mon);
+      return format('Tesorería pagó a cuenta de la %s, y una factura parcial de varias OC no le puede descontar ese pago (el sistema la reparte en proporción al total de cada OC). Pide a Tesorería que anule el pago a cuenta y regístrala después: ese mismo pago, con su voucher, se registra por la factura en «Facturas por pagar».', v_mon);
     end if;
   end if;
   for v in

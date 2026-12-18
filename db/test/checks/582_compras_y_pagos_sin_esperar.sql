@@ -523,6 +523,7 @@ do $$
 declare
   v_err text;
   v_x   record;
+  v_n   numeric;
 begin
   -- Con la OC pagada a cuenta, la factura parcial de varias OC no se registra.
   begin
@@ -539,53 +540,53 @@ begin
     raise exception 'deshacer' using errcode = 'ZZ582';
   exception when sqlstate 'ZZ582' then null;
   end;
-  -- Lo mismo si la OC pagada a cuenta la ve por el anexo de Logística y no por
-  -- un vínculo: con el anexo hecho antes, la factura no se registra...
+  -- La factura de la OC con factura es la que le registra Contabilidad: la que
+  -- Logística le anexa es evidencia. Con el anexo hecho antes, la parcial de la
+  -- otra OC se registra, la OC pagada a cuenta no la toma y sigue esperando la
+  -- suya, y Logística anexa sin esperar a nadie, antes o después.
   begin
     perform pg_temp.anexar_comun();
-    begin
-      perform pg_temp.registrar_comun(array['oc24b']);
-      raise exception 'FALLA: la factura parcial se registró con la OC pagada a cuenta que la ve por el anexo';
-    exception when check_violation then
-      get stacked diagnostics v_err = message_text;
-      if v_err not like '%F001-586 (también de la OC-%) va como parcial%' then
-        raise exception 'FALLA: con el anexo antes, la factura cayó por otra cosa: %', v_err;
-      end if;
-    end;
-    raise notice '  ok · ni si la OC pagada a cuenta la ve por el anexo de Logística';
+    perform pg_temp.registrar_comun(array['oc24b']);
+    if public.factura_parcial_comun(pg_temp.id('oc24')) is not null
+       or exists (select 1 from public.facturas_de_la_compra(pg_temp.id('oc24')) f where f.adquisicion_id = pg_temp.id('f24c'))
+       or exists (select 1 from public.pagos_adquisicion x where x.adquisicion_id = pg_temp.id('f24c') and x.anulado_en is null)
+       or (select estado from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24')) is distinct from 'ABIERTO' then
+      raise exception 'FALLA: con el anexo antes, la OC pagada a cuenta tomó la factura de otra OC';
+    end if;
+    raise notice '  ok · el anexo de Logística no le da a la OC pagada a cuenta la factura de otra OC';
     raise exception 'deshacer' using errcode = 'ZZ582';
   exception when sqlstate 'ZZ582' then null;
   end;
-  -- ... y registrada antes, Logística no la anexa a la OC pagada a cuenta.
   begin
     perform pg_temp.registrar_comun(array['oc24b']);
-    begin
-      perform pg_temp.anexar_comun();
-      raise exception 'FALLA: Logística anexó la factura parcial de otra OC a la OC pagada a cuenta';
-    exception when check_violation then
-      get stacked diagnostics v_err = message_text;
-      if v_err not like '%F001-586 (también de la OC-%) va como parcial%' then
-        raise exception 'FALLA: el anexo cayó por otra cosa: %', v_err;
-      end if;
-    end;
-    raise notice '  ok · ni se le anexa después a la OC pagada a cuenta';
+    perform pg_temp.anexar_comun();
+    if exists (select 1 from public.facturas_de_la_compra(pg_temp.id('oc24')) f where f.adquisicion_id = pg_temp.id('f24c'))
+       or (select estado from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24')) is distinct from 'ABIERTO' then
+      raise exception 'FALLA: con el anexo después, la OC pagada a cuenta tomó la factura de otra OC';
+    end if;
+    perform pg_temp.como('tesoreria');
+    execute 'set local role authenticated';
+    if not exists (select 1 from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24') and factura_comun is null) then
+      raise exception 'FALLA: con el anexo, la OC pagada a cuenta salió de la lista de Tesorería';
+    end if;
+    execute 'reset role';
+    raise notice '  ok · Logística anexa la factura de otra OC sin esperar a Tesorería, y la OC sigue en su lista';
     raise exception 'deshacer' using errcode = 'ZZ582';
   exception when sqlstate 'ZZ582' then null;
   end;
-  -- Ni la parcial de la OC pagada a cuenta, que ya tomó ese pago, se anexa a otra
-  -- OC: con el anexo la base la repartiría entre las dos.
+  -- La parcial que ya tomó lo pagado a cuenta se anexa a otra OC sin que nada se mueva.
   begin
     perform pg_temp.registrar_comun(array['oc24']);
-    begin
-      perform pg_temp.anexar_comun('oc24b');
-      raise exception 'FALLA: Logística anexó a otra OC la parcial que ya tomó lo pagado a cuenta';
-    exception when check_violation then
-      get stacked diagnostics v_err = message_text;
-      if v_err not like '%F001-586 (también de la OC-%) va como parcial%' then
-        raise exception 'FALLA: el anexo a la otra OC cayó por otra cosa: %', v_err;
-      end if;
-    end;
-    raise notice '  ok · ni la parcial que ya tomó lo pagado a cuenta se anexa a otra OC';
+    select coalesce(sum(monto), 0) into v_n from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24c') and anulado_en is null;
+    perform set_config('prueba.tomo', v_n::text, true);
+    perform pg_temp.anexar_comun('oc24b');
+    if public.factura_parcial_comun(pg_temp.id('oc24')) is not null
+       or (select coalesce(sum(monto), 0) from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24c') and anulado_en is null)
+          <> current_setting('prueba.tomo')::numeric
+       or current_setting('prueba.tomo')::numeric <= 0 then
+      raise exception 'FALLA: el anexo a otra OC cambió lo que la parcial tomó de lo pagado a cuenta';
+    end if;
+    raise notice '  ok · y la parcial que ya tomó lo pagado a cuenta se anexa a otra OC sin moverlo';
     raise exception 'deshacer' using errcode = 'ZZ582';
   exception when sqlstate 'ZZ582' then null;
   end;
@@ -610,7 +611,7 @@ begin
       raise exception 'FALLA: se pagó a cuenta una OC con factura parcial de varias OC';
     exception when check_violation then
       get stacked diagnostics v_err = message_text;
-      if v_err not like '%no se puede repartir entre ellas%' then
+      if v_err not like '%no se puede repartir entre las OC%' then
         raise exception 'FALLA: el pago a cuenta cayó por otra cosa: %', v_err;
       end if;
     end;
