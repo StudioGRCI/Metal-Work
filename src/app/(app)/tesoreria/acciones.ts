@@ -263,7 +263,8 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
 
   const supabase = await createClient()
   // La OC con factura que Contabilidad todavía no registra se paga a cuenta con
-  // un motivo (regla 24 en «Avisa», entrega 3): se anota antes del pago, que lo
+  // un motivo cuando la regla 24 esté en «Avisa» (en la entrega 3 sigue en
+  // «Frena» y esto no deja seguir): se anota antes del pago, que lo
   // usa para abrir el pendiente de Contabilidad. Si falla, el voucher se quita.
   const sinSeguir = await seguirSinEsperar(supabase, formulario, REGLAS_DE_COMPRAS.pagarACuenta, 'ORDEN_COMPRA', d.orden_compra_id, 'Contabilidad')
   if (sinSeguir) return { ok: false, error: sinSeguir }

@@ -1,10 +1,11 @@
 -- Entrega 3 del plan «áreas conectadas pero independientes» (migración
--- 20261225100000): tres reglas de compras y pagos dejan de frenar y pasan a
--- «avisa». Almacén recibe la compra aunque Logística no haya marcado la entrega
--- (regla 18); Tesorería paga a cuenta la OC con factura que Contabilidad
--- todavía no registra, y la factura, al registrarse, ya la trae descontada
--- (regla 24); Gerencia aprueba la OS sin la cuenta bancaria del proveedor, y la
--- cuenta se pide recién al pagar (regla 28). Cada una con el motivo de quien
+-- 20261225100000): dos reglas de compras dejan de frenar y pasan a «avisa».
+-- Almacén recibe la compra aunque Logística no haya marcado la entrega (regla
+-- 18); Gerencia aprueba la OS sin la cuenta bancaria del proveedor, y la
+-- cuenta se pide recién al pagar (regla 28). La regla 24 (Tesorería paga a
+-- cuenta la OC con factura) sigue en «Frena»: la sección 0 lo comprueba, y la
+-- sección 3 ensaya lo que la base ya tiene para ella gobernándola aquí dentro,
+-- sin que eso la dé por terminada. Cada una con el motivo de quien
 -- sigue, el pendiente para el área que no dio su paso y el pendiente que se
 -- cierra solo cuando esa área lo da. En «Frena», todo como antes.
 -- Cada paso con el rol que lo da y `set local role authenticated`; ADMIN solo

@@ -32,7 +32,11 @@
 --     regla no se gobierna aquí (`gobernada` sigue en falso, y una regla no
 --     gobernada solo puede frenar), así que nadie la pasa a «Avisa»: Tesorería
 --     paga la OC con factura por su factura, como antes. Lo de abajo queda
---     escrito y probado en el check 582, que la gobierna dentro de su prueba.
+--     escrito, apagado (`pago_a_cuenta_en_marcha`) y ensayado en el check 582,
+--     que la gobierna dentro de su prueba. NO ESTÁ TERMINADO: no se gobierna
+--     sin antes cerrar los pagos dobles que quedaron abiertos (la factura
+--     registrada sin OC no toma lo pagado a cuenta; la de una OC registrada con
+--     el total de dos tampoco), cada uno con su prueba en rojo.
 --
 --   · GERENCIA ESPERA A LOGÍSTICA (regla 28). Gerencia no podía aprobar una OS
 --     cuyo proveedor no tenía cuenta bancaria en el padrón. Desde ahora la
@@ -66,7 +70,7 @@ declare
   conocidas constant jsonb := '{
     "fn_recepcion_compra_entregada()": ["fe74c29bac40f0a61e33b8078f55e5f6", "c7c2cc932ee5c54b48c7664d2999b09b"],
     "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "a5895ba76198035d6e130053ec8c392e"],
-    "compras_del_cierre(uuid[])": ["49719c6a665b653d2c1e0d3177e2f921", "fdb3b89999ae36047f2c53b1ac889c6d"],
+    "compras_del_cierre(uuid[])": ["49719c6a665b653d2c1e0d3177e2f921", "11b78cfc0ce1db0e5f216f61cae887dc"],
     "conciliar_pago_directo(uuid[])": ["e472b8b5566e66f003e6edcd0025bc28", "a520abfdbdf802851f47d88fb49764f4"],
     "fn_os_aprobada_con_cuenta()": ["dfd840ccff49beba07fc2395505a7ee4", "4b2f49314d8a0efe8202dde211fc7e89"],
     "fn_compra_recojo()": ["d4c24fe75bb3f36bcaa4d073c92b6d04", "8e356aa7725140d32ca0f2b0643d33ba"],
@@ -401,7 +405,8 @@ grant execute on function public.lineas_por_recibir_sin_entrega() to authenticat
 
 -- 3. Regla 24: Tesorería paga a cuenta la OC con factura que Contabilidad todavía no registra ------
 -- 3.00 Mientras la regla 24 no gobierne su candado (en esta entrega no lo
--- gobierna), lo de abajo no corre: el disparador de la factura, la conciliación
+-- gobierna, y no se gobierna sin cerrar antes los pagos dobles que dice la
+-- cabecera), lo de abajo no corre: el disparador de la factura, la conciliación
 -- y el cierre hacen lo de antes, sin leer ni bloquear nada de más. El check 582
 -- la gobierna dentro de su transacción para probarlo.
 create or replace function public.pago_a_cuenta_en_marcha()
@@ -414,7 +419,7 @@ as $$
   select coalesce((select r.gobernada from public.reglas_entre_areas r where r.codigo = 'FACTURA_REGISTRADA_PARA_PAGAR'), false);
 $$;
 comment on function public.pago_a_cuenta_en_marcha() is
-  'Regla 24: verdadero cuando su candado está gobernado (su entrega propia); hasta entonces lo del pago a cuenta no corre. Interna.';
+  'Regla 24: verdadero cuando su candado está gobernado (su entrega propia); hasta entonces lo del pago a cuenta no corre. No se gobierna sin cerrar antes los pagos dobles de la cabecera de la migración 20261225100000. Interna.';
 revoke all on function public.pago_a_cuenta_en_marcha() from public, anon, authenticated;
 
 -- 3.0 Cuándo la OC ya tiene su factura entera: una factura la cubre entera (no
@@ -822,7 +827,7 @@ begin
        where not (c.id = any(v_cierre)));
     v_cierre := v_cierre || v_nuevas;
     if cardinality(v_cierre) > 200 then
-      raise exception 'Estas OC pagadas directo comparten facturas con más de 200 OC: avisa al administrador del sistema.'
+      raise exception 'Estas OC con boleta comparten facturas con más de 200 OC: avisa al administrador del sistema.'
         using errcode = 'check_violation';
     end if;
   end loop;
