@@ -9,8 +9,9 @@
 --     el que no trabaja la unidad (Logística, Portería) no.
 --   * Cada puesto marca «Enterado» una vez; Administración ve quién falta y se
 --     entera cuando se alinearon todos.
---   * Ventas no lo puede hacer; con liberación o con la unidad facturada no se
---     cambia; las tablas no se escriben por la API.
+--   * Ventas no lo puede hacer; con liberación no se cambia; la factura de la
+--     venta de antes no lo traba y se queda con esa venta; las tablas no se
+--     escriben por la API.
 -- Cada paso con la cuenta del puesto y `set local role authenticated`. Termina
 -- en rollback.
 \set ON_ERROR_STOP on
@@ -106,27 +107,19 @@ begin
   raise notice '  ok · la OT 57601 de QA PRIMER COMPRADOR 576 está en el taller';
 end $$;
 
--- 2. Ventas no cambia el cliente; con liberación o factura, tampoco Administración
+-- 2. Ventas no cambia el cliente; con liberación, tampoco Administración
 do $$
 begin
   perform pg_temp.como('prueba.ventas');
   perform test.debe_fallar('select pg_temp.cambiar()', 'Ventas no cambia el cliente de la OT', 'ordenes.editar');
   reset role;
 
-  -- La unidad facturada al primer cliente: Contabilidad anula primero.
+  -- La venta de antes ya facturó: eso no traba el cambio (se mira en el paso 3).
   perform set_config('session_replication_role', 'replica', true);
   insert into public.facturas_venta (id, codigo_interno, cotizacion_pdf_id, cotizacion_numero, cliente, numero, fecha_emision,
                                      fecha_vencimiento, moneda, total, ruta_storage, nombre_archivo, tamano_bytes)
   values ('00000000-0000-4000-8000-000000000576', 'QA-576 A', current_setting('prueba.cot_a')::uuid, 'QA-576-A',
           'QA PRIMER COMPRADOR 576', 'F001-576', current_date, current_date + 30, 'PEN', 9000, 'f/576.pdf', 'f.pdf', 100);
-  perform set_config('session_replication_role', 'origin', true);
-  perform pg_temp.como('prueba.oficina');
-  perform test.debe_fallar('select pg_temp.cambiar()', 'Con la unidad facturada no se cambia',
-    'ya está facturada al cliente de antes');
-  reset role;
-  perform set_config('session_replication_role', 'replica', true);
-  update public.facturas_venta set anulada_en = now(), anulada_por = current_setting('prueba.oficina')::uuid,
-         motivo_anulacion = 'Factura de prueba anulada (576)' where id = '00000000-0000-4000-8000-000000000576';
   perform set_config('session_replication_role', 'origin', true);
 
   -- Con la liberación de Tesorería, tampoco.
@@ -144,7 +137,7 @@ begin
   perform pg_temp.como('prueba.oficina');
   perform test.debe_fallar($q$select pg_temp.cambiar('ok')$q$, 'Sin motivo no se cambia', 'motivo');
   reset role;
-  raise notice '  ok · Ventas no puede; con factura, liberación o sin motivo no se cambia';
+  raise notice '  ok · Ventas no puede; con liberación o sin motivo no se cambia';
 end $$;
 
 -- 3. Administración la pasa al cliente con prisa ----------------------------------
@@ -173,7 +166,10 @@ begin
   perform test.afirmar((select la_venta_sigue from public.ot_ventas_anteriores
                          where orden_id = current_setting('prueba.ot')::uuid) is true,
     'La venta de antes queda anotada como viva');
-  raise notice '  ok · la OT pasó al cliente con prisa con su número y su código';
+  perform test.afirmar((select cotizacion_pdf_id = current_setting('prueba.cot_a')::uuid and anulada_en is null
+                          from public.facturas_venta where id = '00000000-0000-4000-8000-000000000576'),
+    'La factura de la venta de antes no trabó el cambio y se queda con esa venta');
+  raise notice '  ok · la OT pasó al cliente con prisa con su número y su código; la factura se quedó con la venta de antes';
 end $$;
 
 -- 4. La venta de antes sigue viva y Administración le carga su nueva OT -----------

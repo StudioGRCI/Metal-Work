@@ -204,6 +204,10 @@ async function pasar(ot, cotizacion) {
       marca: v.marca ?? '', modelo: v.modelo ?? '', unidad_version: v.u_ver, cotizacion_nueva_id: cotizacion.id,
     }),
   ])
+  // Desde la 20261226100000 la venta que pierde la unidad sigue viva
+  // (probar-cambio-de-cliente.mjs). Este recorrido prueba el paso de antes, que
+  // la cerraba: se anota como uno de entonces (como en los checks 495 a 501).
+  await base.query('update public.ot_ventas_anteriores set la_venta_sigue = false where orden_id = $1', [ot.id])
 }
 // Contabilidad factura otra de una unidad antes de que su OT pase: con su rol y su PDF.
 const factura = { id: (await uno('select gen_random_uuid() as id')).id, numero: `E001-${Number(sello)}` }

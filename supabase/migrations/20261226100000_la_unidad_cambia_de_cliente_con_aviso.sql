@@ -25,9 +25,9 @@
 --     Almacén, Requerimientos, Calidad, Trámites, Ventas, Contabilidad,
 --     Tesorería y Gerencia General. Cada uno marca «Enterado» una vez por puesto
 --     (la supervisión, por su área), y Administración ve quién falta.
---   * Sigue la regla de hoy: con liberación de Tesorería o entrega no se cambia;
---     ahora tampoco con la unidad ya facturada al cliente de antes. Los pagos no
---     se trasladan solos: se quedan con la venta de antes, que sigue viva.
+--   * Sigue la regla de hoy: con liberación de Tesorería o entrega no se cambia.
+--     Lo facturado y los pagos no se trasladan solos: se quedan con la venta de
+--     antes, que sigue viva y espera su nueva OT.
 --   * La venta nueva tiene que tener una unidad sin OT: eso ya lo cuida el
 --     disparador de la OT (20261127210000).
 --   * «Cambiar de cliente» pide solo la venta nueva, la fecha de entrega y el
@@ -348,15 +348,8 @@ begin
        or exists(select 1 from public.ot_entregas where orden_id=o.id) then
       raise exception 'Esta OT ya tiene liberación o entrega registrada. Resuelve esos documentos antes de cambiar de cliente.';
     end if;
-    -- La unidad ya facturada al cliente de antes: la factura va primero.
-    if o.cotizacion_pdf_id is not null and exists (
-         select 1 from public.facturas_venta f
-          where f.cotizacion_pdf_id = o.cotizacion_pdf_id and f.anulada_en is null
-            and (not exists (select 1 from public.facturas_venta_unidades p where p.factura_id = f.id)
-                 or exists (select 1 from public.facturas_venta_unidades p
-                             where p.factura_id = f.id and p.numero_de_unidad = coalesce(o.numero_de_unidad, 1)))) then
-      raise exception 'La unidad de la OT % ya está facturada al cliente de antes. Contabilidad anula primero esa factura; después se cambia de cliente.', o.numero;
-    end if;
+    -- La factura que ya tenía la venta de antes no traba el cambio (regla de
+    -- hoy): se queda con esa venta, que sigue viva y espera su nueva OT.
     nuevo_cliente := c.cliente_id;
   end if;
 

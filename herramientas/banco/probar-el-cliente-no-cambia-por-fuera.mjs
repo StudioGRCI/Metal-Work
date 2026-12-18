@@ -206,10 +206,15 @@ await como('administracion', `select public.editar_ot_con_historial(o.id, o.actu
     'unidad_version', u.actualizado_en, 'cotizacion_nueva_id', $2::text),
     'El cliente cedió la unidad a otro comprador (banco)')
   from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = $1`, [ots.a3.id, cot.una.id])
+// Desde la 20261226100000 la venta que pierde la unidad sigue viva (su unidad
+// espera una OT nueva, probar-cambio-de-cliente.mjs). Este recorrido prueba el
+// paso de antes, que la cerraba: se anota como uno de entonces, y lo de antes
+// sigue cubierto (como en los checks 495 a 501).
+await base.query('update public.ot_ventas_anteriores set la_venta_sigue = false where orden_id = $1', [ots.a3.id])
 await como('gerencia', `update public.ordenes_trabajo set estado = 'ANULADA', motivo_anulacion = 'El cliente desistió de una unidad (banco)' where id = $1`, [ots.a2.id])
 const enUna = await uno('select cotizacion_pdf_id as c, cliente_id from public.ordenes_trabajo where id = $1', [ots.a3.id])
 comprobar(enUna.c === cot.una.id && enUna.cliente_id === clientes.b.id,
-  `«Editar OT» sigue pasando la OT ${ots.a3.numero} a ${cot.una.numero}, con su cliente`)
+  `«Cambiar de cliente» sigue pasando la OT ${ots.a3.numero} a ${cot.una.numero}, con su cliente`)
 
 // ------------------------------------------------------------------- navegador
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'], env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' } })
