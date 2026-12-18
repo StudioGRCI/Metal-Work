@@ -41,7 +41,8 @@ export default async function PaginaPersonalRRHH({ searchParams }: PageProps<'/r
     listarTrabajadores(filtro, { conDni: ve }),
     areasParaPersonal(),
     ve ? periodosAnteriores() : Promise.resolve(new Map<string, { ingreso: string | null; baja: string }[]>()),
-    ve
+    // RR. HH. la gestiona; quien consulta la asistencia (Gerencia) la ve sin botones.
+    ve || puede(perfil, 'asistencia.ver')
       ? porConfirmarDeRrhh().catch((e: unknown) => {
           console.error('[personal] No se pudo leer lo que está por confirmar:', e)
           return null

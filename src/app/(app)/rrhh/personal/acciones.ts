@@ -254,7 +254,7 @@ export async function confirmarPersonaPorConfirmar(
   return {
     ok: true,
     mensaje:
-      `Confirmada: ${partes.length > 0 ? partes.join(' y ') : 'no tenía marcas ni horas por pasar'}.` +
+      `Confirmada: ${partes.length > 0 ? partes.join(' y ') : aparte.length > 0 ? 'no pasó ninguna marca ni línea' : 'no tenía marcas ni horas por pasar'}.` +
       (aparte.length > 0 ? ` ${aparte.join('; ').replace(/^./, (l) => l.toUpperCase())}.` : ''),
     datos: { marcas, lineas },
   }

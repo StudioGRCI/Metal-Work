@@ -67,7 +67,7 @@ create table if not exists public.personas_por_confirmar (
   origen          text not null check (origen in ('PORTERIA', 'REPORTE_DIARIO')),
   area_id         uuid references public.areas (id),
   registrada_por  uuid not null default public.usuario_actual() references public.usuarios (id),
-  trabajador_id   uuid references public.trabajadores (id),
+  trabajador_id   uuid references public.trabajadores (id) on delete set null,
   confirmada_por  uuid references public.usuarios (id),
   confirmada_en   timestamptz,
   descartada_por  uuid references public.usuarios (id),
@@ -78,7 +78,9 @@ create table if not exists public.personas_por_confirmar (
   constraint ck_persona_por_confirmar_estado check (
     (trabajador_id is null and confirmada_en is null and confirmada_por is null
        and ((descartada_en is null) = (motivo_descarte is null)))
-    or (trabajador_id is not null and confirmada_en is not null and descartada_en is null and motivo_descarte is null))
+    -- Confirmada, con su ficha; sin ella solo si la ficha se borró, y eso lo hace
+    -- únicamente `pruebas_limpiar` (ver las llaves de abajo).
+    or (confirmada_en is not null and descartada_en is null and motivo_descarte is null))
 );
 comment on table public.personas_por_confirmar is
   'La persona que Portería (regla 30) o un supervisor (regla 11) registró sin ficha en Personal. RR. HH. la confirma con su ficha o la descarta; mientras, lo que tiene marcado no entra a planilla ni a costos.';
@@ -95,7 +97,7 @@ create table if not exists public.asistencias_por_confirmar (
   observacion      text check (char_length(observacion) <= 300),
   registrado_por   uuid not null default public.usuario_actual() references public.usuarios (id),
   -- La marca del personal en que quedó al confirmarla.
-  asistencia_id    uuid references public.asistencias (id),
+  asistencia_id    uuid references public.asistencias (id) on delete set null,
   anulado_por      uuid references public.usuarios (id),
   anulado_en       timestamptz,
   motivo_anulacion text,
@@ -126,7 +128,7 @@ create table if not exists public.reporte_diario_por_confirmar (
   horas          numeric(4, 2) not null check (horas >= 0.25 and horas <= 16),
   labor          text,
   -- La línea del reporte en que quedó al confirmarla, o por qué no pasó.
-  linea_id       uuid references public.reporte_diario_personal (id),
+  linea_id       uuid references public.reporte_diario_personal (id) on delete set null,
   sin_pasar      text,
   creado_en      timestamptz not null default now(),
   actualizado_en timestamptz not null default now(),
@@ -138,6 +140,11 @@ create unique index if not exists uq_reporte_diario_por_confirmar
   on public.reporte_diario_por_confirmar (reporte_id, coalesce(trabajo_id, '00000000-0000-0000-0000-000000000000'::uuid), persona_id);
 -- La confirmación y la bandeja de RR. HH. buscan por la persona (b).
 create index if not exists ix_reporte_diario_por_confirmar_persona on public.reporte_diario_por_confirmar (persona_id);
+
+-- La ficha, la marca y la línea a las que pasó lo confirmado nacen después que
+-- lo por confirmar, y nadie las borra (sus guardas lo impiden). Solo
+-- `pruebas_limpiar` borra, de lo más nuevo a lo más viejo: por eso esas tres
+-- llaves sueltan el enlace en vez de frenar la limpieza de un lote de prueba.
 
 -- 1.4 Lo que queda por confirmar es evidencia: no se borra, y lo que dice no
 -- cambia. Solo se anota cómo terminó (confirmada, descartada, pasada, anulada).
@@ -154,7 +161,11 @@ begin
     if row(new.nombres, new.apellidos, new.origen, new.area_id, new.registrada_por, new.creado_en)
        is distinct from row(old.nombres, old.apellidos, old.origen, old.area_id, old.registrada_por, old.creado_en)
        or (old.trabajador_id is not null and new.trabajador_id is distinct from old.trabajador_id)
-       or (old.descartada_en is not null and row(new.descartada_en, new.trabajador_id) is distinct from row(old.descartada_en, old.trabajador_id)) then
+       or (old.descartada_en is not null
+           and row(new.descartada_en, new.descartada_por, new.motivo_descarte, new.trabajador_id)
+               is distinct from row(old.descartada_en, old.descartada_por, old.motivo_descarte, old.trabajador_id))
+       or (old.trabajador_id is not null
+           and row(new.confirmada_en, new.confirmada_por) is distinct from row(old.confirmada_en, old.confirmada_por)) then
       raise exception 'La persona por confirmar ya registrada no se corrige: RR. HH. la confirma con su ficha o la descarta.' using errcode = 'check_violation';
     end if;
   elsif tg_table_name = 'asistencias_por_confirmar' then
@@ -193,15 +204,16 @@ begin
 end $$;
 
 -- Quién lee: el nombre lo ven quienes lo registran (Portería, Supervisión) y
--- RR. HH.; las marcas, los mismos que ven las de `asistencias`; las horas, quien
--- ve su reporte.
+-- RR. HH.; la supervisión, solo a quien sigue por confirmar (para elegirla en su
+-- reporte), no lo que RR. HH. resolvió. Las marcas, los mismos que ven las de
+-- `asistencias`; las horas, quien ve su reporte.
 do $$
 begin
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'personas_por_confirmar' and policyname = 'ver_personas_por_confirmar') then
     create policy ver_personas_por_confirmar on public.personas_por_confirmar for select to authenticated
       using ((select public.puede_ver_trabajadores())
-             or (select public.tiene_permiso('reporte_diario.registrar'))
-             or (select public.tiene_permiso('reporte_diario.ver')));
+             or (((select public.tiene_permiso('reporte_diario.registrar')) or (select public.tiene_permiso('reporte_diario.ver')))
+                 and trabajador_id is null and confirmada_en is null and descartada_en is null));
   end if;
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'asistencias_por_confirmar' and policyname = 'ver_asistencias_por_confirmar') then
     create policy ver_asistencias_por_confirmar on public.asistencias_por_confirmar for select to authenticated
@@ -281,7 +293,7 @@ begin
   -- Dos pestañas con el mismo nombre nuevo no registran dos personas.
   perform pg_advisory_xact_lock(hashtextextended('persona_por_confirmar:' || v_clave, 0));
   select * into v_p from public.personas_por_confirmar
-   where trabajador_id is null and descartada_en is null
+   where trabajador_id is null and confirmada_en is null and descartada_en is null
      and public.clave_nombre_planilla(nombres || ' ' || apellidos) = v_clave
    order by creado_en
    limit 1
@@ -658,6 +670,7 @@ declare
   v_lineas  integer := 0;
   v_sin     integer := 0;
   v_no      integer := 0;
+  v_restriccion text;
 begin
   perform public.exigir_permiso_del_puesto('rrhh.personal');
   if p_persona is null or p_trabajador is null then
@@ -732,12 +745,13 @@ begin
      order by fecha, creado_en
   loop
     select * into v_r from public.reportes_diarios where id = l.reporte_id;
-    if v_r.anulado_en is not null then
-      update public.reporte_diario_por_confirmar set sin_pasar = 'El reporte se anuló antes de confirmarla.' where id = l.id;
-      continue;
-    end if;
+    -- Corregido primero: la corrección anula el observado, y lo que pasa es lo de la corrección.
     if exists (select 1 from public.reportes_diarios c where c.reemplaza_a = l.reporte_id and c.anulado_en is null) then
       update public.reporte_diario_por_confirmar set sin_pasar = 'El reporte se corrigió: pasan las horas de la corrección.' where id = l.id;
+      continue;
+    end if;
+    if v_r.anulado_en is not null then
+      update public.reporte_diario_por_confirmar set sin_pasar = 'El reporte se anuló antes de confirmarla.' where id = l.id;
       continue;
     end if;
     if exists (select 1 from public.reporte_diario_personal
@@ -751,7 +765,13 @@ begin
         jsonb_build_object('trabajador_id', p_trabajador, 'horas', l.horas));
     exception when check_violation then
       -- El tope del día u otra regla del reporte: esa línea no pasa, las demás sí.
-      update public.reporte_diario_por_confirmar set sin_pasar = left(sqlerrm, 300) where id = l.id;
+      -- Los mensajes de las funciones se leen tal cual; el de una restricción de
+      -- tabla es del motor, y no va a la pantalla.
+      get stacked diagnostics v_restriccion = constraint_name;
+      update public.reporte_diario_por_confirmar
+         set sin_pasar = case when coalesce(v_restriccion, '') = '' then left(sqlerrm, 300)
+                              else 'Una regla del reporte diario no la dejó pasar: revísala con quien registra el personal.' end
+       where id = l.id;
       v_no := v_no + 1;
       continue;
     end;
@@ -815,7 +835,9 @@ revoke all on function public.descartar_persona_por_confirmar(uuid, text) from p
 grant execute on function public.descartar_persona_por_confirmar(uuid, text) to authenticated;
 
 -- 6. Lo que la pantalla de RR. HH. necesita: cada persona por confirmar, con lo
--- que espera (las marcas y las horas sin pasar) y quién la registró.
+-- que espera (las marcas y las horas sin pasar) y quién la registró. RR. HH. la
+-- gestiona; quien consulta la asistencia (Gerencia, Administración) la ve, sin
+-- botones: Gerencia consulta, y su «Abrir» de Entre áreas lleva aquí.
 create or replace function public.personas_por_confirmar_de_rrhh()
 returns table (
   id uuid, nombres text, apellidos text, origen text, area text, registrada_por text, registrada_puesto text,
@@ -827,7 +849,11 @@ security definer
 set search_path to 'public'
 as $$
 begin
-  perform public.exigir_permiso('rrhh.personal');
+  if public.usuario_actual() is not null
+     and not (public.es_admin() or public.tiene_permiso('rrhh.personal') or public.tiene_permiso('asistencia.ver')) then
+    raise exception 'No tiene el permiso rrhh.personal ni asistencia.ver para ver lo que está por confirmar.'
+      using errcode = 'insufficient_privilege';
+  end if;
   return query
     select p.id, p.nombres, p.apellidos, p.origen, a.nombre,
            nullif(btrim(coalesce(u.nombres, '') || ' ' || coalesce(u.apellidos, '')), ''),
@@ -847,7 +873,7 @@ begin
           from public.reporte_diario_por_confirmar x
           join public.reportes_diarios r on r.id = x.reporte_id
          where x.persona_id = p.id and x.linea_id is null and x.sin_pasar is null and r.anulado_en is null) h on true
-     where p.trabajador_id is null and p.descartada_en is null
+     where p.trabajador_id is null and p.confirmada_en is null and p.descartada_en is null
      order by p.creado_en;
 end;
 $$;

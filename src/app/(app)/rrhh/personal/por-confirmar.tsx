@@ -162,6 +162,8 @@ function Confirmar({ persona: p, fichas, alTerminar }: { persona: PorConfirmarDe
   useCursorAlRechazo(envio.enviando, envio.error, () => aviso.current)
   const opciones: OpcionBuscable[] = fichas.map((f) => ({ valor: f.id, etiqueta: `${f.apellidos}, ${f.nombres}`, detalle: f.detalle }))
   const elegida = fichas.find((f) => f.id === ficha)
+  // Con horas en reportes, la base exige ficha de taller: el botón no ofrece lo que va a fallar.
+  const fueraDelTaller = p.lineas > 0 && Boolean(elegida) && !elegida?.taller
   return (
     <>
       <Boton
@@ -211,7 +213,7 @@ function Confirmar({ persona: p, fichas, alTerminar }: { persona: PorConfirmarDe
               regístrala con «Registrar persona» y vuelve a confirmarla aquí.
             </p>
           )}
-          {p.lineas > 0 && elegida && !elegida.taller && (
+          {fueraDelTaller && (
             <p role="status" className="rounded-lg border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto">
               Tiene horas en reportes diarios y esa ficha no es de planilla de taller en Maestranza, Producción, Acabados o Mantenimiento: corrige primero su
               ficha, o sus horas no pueden pasar al tareo.
@@ -226,7 +228,7 @@ function Confirmar({ persona: p, fichas, alTerminar }: { persona: PorConfirmarDe
             <Boton type="button" variante="contorno" disabled={envio.enviando} onClick={() => setAbierta(false)}>
               Cancelar
             </Boton>
-            <Boton type="submit" cargando={envio.enviando} disabled={!ficha}>
+            <Boton type="submit" cargando={envio.enviando} disabled={!ficha || fueraDelTaller}>
               Confirmar con esta ficha
             </Boton>
           </div>

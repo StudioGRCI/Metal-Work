@@ -11,7 +11,7 @@
  *   3. RR. HH. ve las dos en «Por confirmar» de Personal, con su aviso. Le hace
  *      la ficha a la escrita y la confirma: su línea pasa al reporte con su
  *      ficha y su pendiente se cierra. A la de Portería la descarta con motivo.
- *   4. Gerencia abre Personal y no ve la bandeja ni sus botones.
+ *   4. Gerencia abre Personal y consulta la bandeja, sin sus botones.
  *   5. Con la regla en «Frena», Portería ya no ofrece marcar por confirmar.
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
@@ -335,7 +335,7 @@ for (const [viewport, nombre] of [
 
 // ---------------------------------------------------------- 4. Gerencia consulta
 {
-  // Una persona por confirmar más, para que haya bandeja que esconder.
+  // Una persona por confirmar más, para que haya bandeja que mirar.
   await consulta(
     `insert into personas_por_confirmar (nombres, apellidos, origen, registrada_por) values ($1, 'Prueba Gerencia', 'PORTERIA', (select id from usuarios where correo = $2))`,
     [`Hugo ${apellido}`, CUENTAS.porteria],
@@ -343,10 +343,21 @@ for (const [viewport, nombre] of [
   const { pagina, contexto, errores } = await entrar(CUENTAS.gerencia, MONITOR)
   const r = await pagina.goto(`${BASE}/rrhh/personal`, { waitUntil: 'networkidle' })
   const entra = r?.ok() && !pagina.url().includes('sin-permiso')
-  comprobar(!entra || (await pagina.locator('[data-por-confirmar]').count()) === 0, `Gerencia no ve la bandeja (${pagina.url().replace(BASE, '')})`)
-  comprobar((await pagina.getByRole('button', { name: /^Confirmar a / }).count()) === 0, 'ni sus botones')
+  const bandeja = pagina.locator('[data-por-confirmar]')
+  comprobar(
+    entra && (await bandeja.count()) === 1 && limpio(await bandeja.textContent()).includes(`Hugo ${apellido}`),
+    `Gerencia consulta la bandeja (${pagina.url().replace(BASE, '')})`,
+  )
+  comprobar((await pagina.getByRole('button', { name: /^(Confirmar|Descartar) a / }).count()) === 0, 'sin sus botones')
   comprobar(errores.length === 0, `sin errores de consola en Gerencia (${errores.join(' | ')})`)
+  await pagina.screenshot({ path: join(CAPTURAS, 'pc-personal-1440-gerencia.png'), fullPage: false })
   await contexto.close()
+  // No queda suelta en la bandeja del banco: se descarta como lo haría RR. HH.
+  await consulta(
+    `update personas_por_confirmar set descartada_en = now(), descartada_por = (select id from usuarios where correo = $2),
+            motivo_descarte = 'Prueba del banco: solo para mirar la bandeja de Gerencia.' where nombres = $1`,
+    [`Hugo ${apellido}`, CUENTAS.rrhh],
+  )
 }
 
 // -------------------------------------------------- 5. Con «Frena», lo de antes

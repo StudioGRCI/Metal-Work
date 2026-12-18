@@ -81,6 +81,7 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
   const pendientes = r.por_confirmar.filter((p) => !p.sin_pasar)
   const generalPorConfirmar = r.por_confirmar.filter((p) => p.trabajo_id === null)
   const horasPorConfirmar = pendientes.reduce((n, p) => n + p.horas, 0)
+  const personasPorConfirmar = new Set(pendientes.map((p) => p.persona_id)).size
   const horas = r.personal.reduce((n, p) => n + p.horas, 0) + horasPorConfirmar
   const personas = new Set([...r.personal.map((p) => p.trabajador_id), ...pendientes.map((p) => p.persona_id)]).size
   const sinHoras = r.personal.length === 0 && pendientes.length === 0
@@ -130,8 +131,8 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
             : sinHoras
               ? `Reporte subido, sin horas de tu gente: el avance queda en ${r.codigo_interno}, y Gerencia y Recursos Humanos lo validan.`
               : r.personal.length === 0
-                ? `Reporte subido. ${pendientes.length === 1 ? 'Quien puso no estaba en la lista y entró' : `Las ${pendientes.length} personas que puso no estaban en la lista y entraron`} por confirmar: sus horas no van al costeo de ${r.codigo_interno} hasta que Recursos Humanos confirme su ficha, y ya tiene el aviso. Gerencia y Recursos Humanos lo validan.`
-                : `Reporte subido. Sus horas van al costeo de Recursos Humanos con el código ${r.codigo_interno}, y Gerencia y Recursos Humanos lo validan para la planilla diaria.${pendientes.length > 0 ? ` ${pendientes.length === 1 ? 'Quien no estaba en la lista entró' : `Las ${pendientes.length} personas que no estaban en la lista entraron`} por confirmar: Recursos Humanos ya tiene el aviso.` : ''}`}
+                ? `Reporte subido. ${pendientes.length === 1 ? 'Quien pusiste entró' : `Las ${pendientes.length} personas que pusiste entraron`} por confirmar: sus horas no van al costeo de ${r.codigo_interno} hasta que Recursos Humanos confirme su ficha, y la ve en Personal. Gerencia y Recursos Humanos lo validan.`
+                : `Reporte subido. Sus horas van al costeo de Recursos Humanos con el código ${r.codigo_interno}, y Gerencia y Recursos Humanos lo validan para la planilla diaria.${pendientes.length > 0 ? ` ${pendientes.length === 1 ? 'Una persona entró' : `${pendientes.length} personas entraron`} por confirmar: sus horas no van al costeo hasta que Recursos Humanos confirme su ficha, y la ve en Personal.` : ''}`}
         </p>
       )}
       {r.del_mismo_envio.length > 0 && (
@@ -213,6 +214,16 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
                 )
               })}
             </ul>
+            {/* Lo que falta y de quién, junto al visto bueno: RR. HH. confirma a esa gente en Personal. */}
+            {pendientes.length > 0 && editaComoRrhh(perfil, 'rrhh.personal') && (
+              <p className="border-t border-borde px-4 py-3 text-sm text-texto" data-falta-confirmar>
+                {personasPorConfirmar === 1 ? 'Una persona está' : `${personasPorConfirmar} personas están`} por confirmar: sus horas no van a
+                costos hasta que la{personasPorConfirmar === 1 ? '' : 's'} confirmes.{' '}
+                <Link href="/rrhh/personal#por-confirmar" className="font-medium text-acento underline-offset-2 hover:underline">
+                  Confirmar en Personal
+                </Link>
+              </p>
+            )}
             {/* Por dónde pasó: quién lo tiene ahora y hace cuántos días, y cada paso con el puesto que lo dio. */}
             <Recorrido pasos={pasos} className="border-t border-borde" />
           </Tarjeta>
@@ -226,7 +237,7 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
         <Tarjeta>
           <TarjetaCabecera
             titulo="Lo que cuenta el reporte"
-            descripcion={`${personas} ${personas === 1 ? 'persona' : 'personas'} · ${horasCortas(horas)}${horasPorConfirmar > 0 ? ` (${horasCortas(horasPorConfirmar)} por confirmar)` : ''} · subido ${fechaHora(r.creado_en)}`}
+            descripcion={`${personas} ${personas === 1 ? 'persona' : 'personas'} · ${horasCortas(horas)}${horasPorConfirmar === 0 ? '' : horasPorConfirmar === horas ? ', todas por confirmar' : ` (${horasCortas(horasPorConfirmar)} por confirmar)`} · subido ${fechaHora(r.creado_en)}`}
           />
           <TarjetaCuerpo>
             <p className="text-sm whitespace-pre-line text-texto">{r.descripcion}</p>

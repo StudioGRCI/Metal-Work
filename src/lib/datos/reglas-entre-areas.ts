@@ -48,11 +48,13 @@ export const reglasDeMateriales = cache(
 /**
  * Si hoy se registra a una persona «por confirmar» con esa regla de personal
  * (entrega 5A): Portería en la puerta (30) y el supervisor en su reporte (11).
- * Sin poder leerla, `false`: la pantalla sigue como antes, con la lista de RR. HH.
+ * Sin poder leerla, lanza: la pantalla sigue con la lista de RR. HH. y dice que no pudo leer lo por confirmar.
  */
 export async function personaPorConfirmar(regla: ReglaDePersonal): Promise<boolean> {
   const reglas = await reglasDePersonal()
-  if (reglas === null || !reglas[regla].gobernada) return false
+  // Sin poder leerla no se sabe: la pantalla lo dice (no lo calla quitando la opción).
+  if (reglas === null) throw new Error(`No se pudo leer la regla ${regla}`)
+  if (!reglas[regla].gobernada) return false
   // «Espera» pide una fecha desde la que se cuenta, y una persona no la tiene:
   // ahí la base frena igual, y la pantalla no ofrece lo que no va a entrar.
   return reglas[regla].modo === 'AVISA' || reglas[regla].modo === 'SE_QUITA'

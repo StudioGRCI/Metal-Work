@@ -336,12 +336,15 @@ function FilaReporte({
         </ul>
         <p className="mt-2 text-xs text-texto-suave">
           {personas} {personas === 1 ? 'persona' : 'personas'} · <span className="tabular">{horasCortas(horas)}</span>
-          {horasPorConfirmar > 0 && (
-            <>
-              {' '}
-              (<span className="tabular">{horasCortas(horasPorConfirmar)}</span> por confirmar)
-            </>
-          )}
+          {horasPorConfirmar > 0 &&
+            (horasPorConfirmar === horas ? (
+              ', todas por confirmar'
+            ) : (
+              <>
+                {' '}
+                (<span className="tabular">{horasCortas(horasPorConfirmar)}</span> por confirmar)
+              </>
+            ))}
           {r.personal_general && ' · personal general'}
           {r.fotos > 0 && (
             <>

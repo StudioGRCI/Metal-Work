@@ -230,13 +230,15 @@ select test.afirmar((select marcas = 0 and lineas = 2 and horas = 14 and reporte
 reset role;
 select test.como_usuario(:'ger_id');
 set local role authenticated;
-select test.debe_fallar('select * from public.personas_por_confirmar_de_rrhh()', 'Gerencia no abre la bandeja de RR. HH.', 'permiso');
+select test.afirmar((select count(*) from public.personas_por_confirmar_de_rrhh() where id in (pg_temp.id('pedro'), pg_temp.id('luis'))) = 2,
+  'Gerencia consulta la bandeja de RR. HH.');
 reset role;
 select test.como_usuario(:'log_id');
 set local role authenticated;
 select test.afirmar((select count(*) from public.personas_por_confirmar where id in (pg_temp.id('pedro'), pg_temp.id('luis'))) = 0
                     and (select count(*) from public.asistencias_por_confirmar where persona_id = pg_temp.id('pedro')) = 0,
   'Logística no ve a las personas por confirmar ni sus marcas');
+select test.debe_fallar('select * from public.personas_por_confirmar_de_rrhh()', 'ni abre la bandeja de RR. HH.', 'permiso');
 select test.debe_fallar(format('select * from public.marcar_asistencia_por_confirmar(%L, null, ''Otra'', ''Persona'', ''INGRESO'', null)', pg_temp.txt('m3')),
   'ni marca en la puerta', 'permiso');
 reset role;
@@ -331,6 +333,15 @@ reset role;
 select test.afirmar((pg_temp.pendiente('PERSONA_REGISTRADA_PARA_LA_ASISTENCIA', pg_temp.id('visita'))).estado = 'CERRADO'
                     and (select count(*) from public.asistencias_por_confirmar where persona_id = pg_temp.id('visita') and asistencia_id is null and anulado_en is null) = 1,
   'su pendiente se cierra y su marca queda como evidencia, sin pasar');
+select test.debe_fallar(format('update public.personas_por_confirmar set motivo_descarte = ''Otro motivo distinto del primero.'' where id = %L', pg_temp.txt('visita')),
+  'el motivo del descarte no se cambia después, ni saltando los permisos', 'no se corrige');
+select test.debe_fallar(format('update public.personas_por_confirmar set confirmada_por = null where id = %L', pg_temp.txt('pedro')),
+  'ni quién confirmó', 'no se corrige');
+select test.como_usuario(:'sup_id');
+set local role authenticated;
+select test.afirmar((select count(*) from public.personas_por_confirmar where id in (pg_temp.id('visita'), pg_temp.id('pedro'))) = 0,
+  'la supervisión ya no ve a quien RR. HH. descartó o confirmó: solo a quien sigue por confirmar');
+reset role;
 select test.como_usuario(:'por_id');
 set local role authenticated;
 select test.debe_fallar(format('select * from public.marcar_asistencia_por_confirmar(%L, %L, null, null, ''SALIDA'', null)', pg_temp.txt('m4'), pg_temp.txt('visita')),
@@ -411,6 +422,38 @@ select test.afirmar((select sin_pasar like '%pasaría de 16 horas%' from public.
                     and (select trabajador_id from public.personas_por_confirmar where id = pg_temp.id('sara')) = pg_temp.id('sara_t')
                     and (select coalesce(sum(horas), 0) from public.reporte_diario_personal where trabajador_id = pg_temp.id('sara_t')) = 10,
   'su línea dice por qué no pasó, Sara queda confirmada y en el día suma solo sus 10 h');
+-- Un lote de prueba donde se confirma a alguien se limpia entero: lo confirmado
+-- (la ficha, la marca pasada) nace después que lo por confirmar.
+-- Con cuentas de prueba propias: después de limpiar, una cuenta de prueba sin lote ya no crea nada.
+select test.crear_usuario('Pía', 'Portera Lote', 'porlote584@demo.pe', 'PORTERO', :'sede_id') as por_lote \gset
+select test.crear_usuario('Raúl', 'Humanos Lote', 'rrhhlote584@demo.pe', 'RECURSOS_HUMANOS', :'sede_id') as rrhh_lote \gset
+insert into public.pruebas_cuentas (usuario_id, motivo) values (:'por_lote', 'check 584'), (:'rrhh_lote', 'check 584');
+select public.pruebas_abrir('check 584: confirmar dentro de un lote', array[:'por_lote'::uuid, :'rrhh_lote'::uuid]) as lote \gset
+select set_config('prueba.lote', :'lote', true);
+select set_config('prueba.lote_t', gen_random_uuid()::text, true);
+select set_config('prueba.lote_m', gen_random_uuid()::text, true);
+select test.como_usuario(:'por_lote');
+set local role authenticated;
+select persona from public.marcar_asistencia_por_confirmar(pg_temp.id('lote_m'), null, 'Lalo', 'De Lote', 'INGRESO', null);
+reset role;
+select set_config('prueba.lalo', pg_temp.persona('Lalo De Lote')::text, true);
+select test.como_usuario(:'rrhh_lote');
+set local role authenticated;
+select public.rrhh_guardar_trabajador(pg_temp.id('lote_t'), 'Lalo', 'De Lote', '70005584', 'Ayudante',
+  (select id from public.areas where codigo = 'MTZ'), '08:00', '18:00', 'Banco de Pruebas', 'AHORROS', '191-0000000-5-84', null);
+select marcas_pasadas from public.confirmar_persona_por_confirmar(pg_temp.id('lalo'), pg_temp.id('lote_t'));
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+begin
+  perform public.pruebas_limpiar(current_setting('prueba.lote')::uuid);
+  perform test.afirmar(
+    not exists (select 1 from public.personas_por_confirmar where id = pg_temp.id('lalo'))
+    and not exists (select 1 from public.asistencias_por_confirmar where id = pg_temp.id('lote_m'))
+    and not exists (select 1 from public.trabajadores where id = pg_temp.id('lote_t')),
+    'el lote de prueba con una confirmación se limpia entero: persona, marca y ficha');
+end $$;
+
 -- RR. HH. observa el reporte de Olga: el supervisor lo corrige más abajo, con la regla en Frena.
 select test.como_usuario(:'rrhh_id');
 set local role authenticated;

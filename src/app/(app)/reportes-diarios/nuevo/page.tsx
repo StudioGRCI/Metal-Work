@@ -156,6 +156,10 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
     opciones.push({ valor, etiqueta: `${p.nombre} · por confirmar`, detalle: 'Sin ficha de taller: sus horas esperan a Recursos Humanos' })
   }
 
+  // Quien iba en el observado y ya no pasa (RR. HH. la descartó, o su línea no
+  // pasó al confirmarla) no vuelve a la corrección, y se dice por qué.
+  const yaNoVan = observado && sePuede ? observado.por_confirmar.filter((p) => p.sin_pasar) : []
+
   return (
     <>
       <EncabezadoPagina
@@ -171,6 +175,18 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
         <p className="mb-4 max-w-3xl rounded-lg border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-observacion>
           <span className="font-medium">Lo que observó {AREA_QUE_VALIDA[observado.observacion_area ?? 'RRHH']}:</span> {observado.observacion}
         </p>
+      )}
+      {yaNoVan.length > 0 && (
+        <div className="mb-4 max-w-3xl rounded-lg border border-borde bg-superficie-2 px-3 py-2 text-sm text-texto" data-ya-no-van>
+          <p className="font-medium">{yaNoVan.length === 1 ? 'No va en la corrección:' : 'No van en la corrección:'}</p>
+          <ul className="mt-1 space-y-1">
+            {yaNoVan.map((p) => (
+              <li key={p.id}>
+                {p.nombre}: {p.sin_pasar}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {porConfirmar.fallo && (
         <p role="status" className="mb-4 max-w-3xl rounded-xl bg-aviso-suave p-3 text-sm text-texto" data-por-confirmar-sin-leer>

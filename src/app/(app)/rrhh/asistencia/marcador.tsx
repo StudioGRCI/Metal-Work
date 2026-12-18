@@ -233,8 +233,8 @@ export function Marcador({
             ? vista
               ? 'Nadie de esta lista coincide. Mira en «Todos».'
               : buscaPorDni
-                ? 'Nadie del personal coincide. Prueba solo con el apellido o con el DNI.'
-                : 'Nadie del personal coincide. Prueba solo con el apellido.'
+                ? `Nadie del personal coincide. Prueba solo con el apellido o con el DNI${marca && esHoy && porConfirmar?.ofrece ? '; si no está, márcala abajo por confirmar' : ''}.`
+                : `Nadie del personal coincide. Prueba solo con el apellido${marca && esHoy && porConfirmar?.ofrece ? '; si no está, márcala abajo por confirmar' : ''}.`
             : digitos.length < 8
               ? `Escribe los 8 dígitos del DNI (van ${digitos.length}).`
               : digitos.length > 8
@@ -1079,11 +1079,20 @@ function PorConfirmar({
               marca={marca}
               anula={anula}
               alMarcar={(texto) => setAviso({ clave: crypto.randomUUID(), texto })}
+              alEmpezar={() => setAviso(null)}
             />
           ))}
         </ul>
       )}
-      {nueva && <MarcarNuevaPorConfirmar key={busqueda.trim()} busqueda={busqueda} alMarcar={(texto) => setAviso({ clave: crypto.randomUUID(), texto })} />}
+      {nueva && (
+        <MarcarNuevaPorConfirmar
+          key={busqueda.trim()}
+          busqueda={busqueda}
+          alMarcar={(texto) => setAviso({ clave: crypto.randomUUID(), texto })}
+          // El «listo» de la marca anterior no queda en verde encima del rechazo de esta.
+          alEmpezar={() => setAviso(null)}
+        />
+      )}
     </section>
   )
 }
@@ -1113,12 +1122,14 @@ function TarjetaPorConfirmar({
   marca,
   anula,
   alMarcar,
+  alEmpezar,
 }: {
   persona: PersonaPorConfirmar
   marcas: MarcaPorConfirmar[]
   marca: boolean
   anula: boolean
   alMarcar: (texto: string) => void
+  alEmpezar: () => void
 }) {
   const [ids, renovar] = useIdsDeMarca()
   const enviado = useRef<{ id: string; tipo: Tipo } | null>(null)
@@ -1173,6 +1184,7 @@ function TarjetaPorConfirmar({
               key={tipo}
               onSubmit={(e) => {
                 enviado.current = { id: ids[tipo], tipo }
+                alEmpezar()
                 envio.alEnviar(e)
               }}
               className="flex-1"
@@ -1222,7 +1234,15 @@ function LineaPorConfirmar({ marca: m, anula, de }: { marca: MarcaPorConfirmar; 
  * nombres y apellidos para corregirlo) y su ingreso por confirmar. Dice al lado
  * del botón qué falta y de quién, sin ventana.
  */
-function MarcarNuevaPorConfirmar({ busqueda, alMarcar }: { busqueda: string; alMarcar: (texto: string) => void }) {
+function MarcarNuevaPorConfirmar({
+  busqueda,
+  alMarcar,
+  alEmpezar,
+}: {
+  busqueda: string
+  alMarcar: (texto: string) => void
+  alEmpezar: () => void
+}) {
   // Con cuatro palabras, dos nombres y dos apellidos; con dos o tres, el primero es el nombre.
   const partes = busqueda.trim().split(/\s+/).filter(Boolean)
   const cuantos = partes.length >= 4 ? 2 : partes.length > 1 ? 1 : 0
@@ -1246,6 +1266,7 @@ function MarcarNuevaPorConfirmar({ busqueda, alMarcar }: { busqueda: string; alM
     <form
       onSubmit={(e) => {
         enviado.current = ids.INGRESO
+        alEmpezar()
         envio.alEnviar(e)
       }}
       className="space-y-3 rounded-[var(--radius-base)] border border-dashed border-borde bg-superficie p-3"

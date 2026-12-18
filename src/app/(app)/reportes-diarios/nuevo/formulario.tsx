@@ -1214,6 +1214,25 @@ function ListaPersonal({
     alCambiar(filas.map((p) => (p.clave === clave ? { ...p, ...cambio } : p)))
   }
   const hayNuevas = filas.some((p) => p.nueva || p.trabajadorId.startsWith(POR_CONFIRMAR))
+  function horasDe(p: FilaPersona, i: number, conRotulo: boolean) {
+    const escrito = Boolean(p.nombres.trim() || p.apellidos.trim())
+    return (
+      <Entrada
+        type="number"
+        inputMode="decimal"
+        min={0.25}
+        max={16}
+        step={0.25}
+        placeholder={conRotulo ? undefined : 'Horas'}
+        aria-label={`${titulo}: horas de la persona ${i + 1}`}
+        value={p.horas}
+        onChange={(e) => cambiar(p.clave, { horas: e.target.value })}
+        required={p.nueva ? escrito : Boolean(p.trabajadorId)}
+        disabled={deshabilitado}
+        className="tabular w-24 flex-none"
+      />
+    )
+  }
 
   return (
     <div className="space-y-2" role="group" aria-label={titulo}>
@@ -1223,7 +1242,6 @@ function ListaPersonal({
       {filas.map((p, i) => {
         // Quien ya está en otra fila de esta lista no se ofrece de nuevo.
         const elegidas = new Set(filas.filter((x) => x.clave !== p.clave).map((x) => x.trabajadorId))
-        const escrito = Boolean(p.nombres.trim() || p.apellidos.trim())
         return (
           // En el teléfono el nombre va a lo ancho y las horas debajo: al lado, el nombre se cortaba en «Prue…».
           <div
@@ -1279,20 +1297,15 @@ function ListaPersonal({
                 deshabilitado={deshabilitado}
               />
             )}
-            <Entrada
-              type="number"
-              inputMode="decimal"
-              min={0.25}
-              max={16}
-              step={0.25}
-              placeholder="Horas"
-              aria-label={`${titulo}: horas de la persona ${i + 1}`}
-              value={p.horas}
-              onChange={(e) => cambiar(p.clave, { horas: e.target.value })}
-              required={p.nueva ? escrito : Boolean(p.trabajadorId)}
-              disabled={deshabilitado}
-              className="tabular w-24 flex-none"
-            />
+            {p.nueva ? (
+              // Con rótulo, como sus nombres: la fila nueva no se lee por el texto de muestra.
+              <label className="block flex-none space-y-1">
+                <span className="text-xs text-texto-suave">Horas</span>
+                {horasDe(p, i, true)}
+              </label>
+            ) : (
+              horasDe(p, i, false)
+            )}
             <span aria-hidden className="-ml-1 text-sm text-texto-suave">
               h
             </span>
