@@ -2,9 +2,11 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { opcionesDeTrabajo, personalParaReporte, reportaPorCronograma, reporteDiario } from '@/lib/datos/reportes-diarios'
-import { codigosInternos } from '@/lib/datos/rrhh'
+import { personaPorConfirmar } from '@/lib/datos/reglas-entre-areas'
+import { codigosInternos, personasPorConfirmar, type PersonaPorConfirmar } from '@/lib/datos/rrhh'
 import { CODIGO_SIN_AVANCE, normalizarCodigo } from '@/lib/dominio/codigos-internos'
-import { AREA_QUE_VALIDA, DIAS_PARA_EL_REPORTE, MAXIMO_CODIGOS_REPORTE, estadoDeReporte } from '@/lib/dominio/reporte-diario'
+import { AREA_QUE_VALIDA, DIAS_PARA_EL_REPORTE, MAXIMO_CODIGOS_REPORTE, POR_CONFIRMAR, estadoDeReporte } from '@/lib/dominio/reporte-diario'
+import { REGLAS_DE_PERSONAL } from '@/lib/dominio/seguir-sin-esperar'
 import { hoyLima, sumarDias } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
 
@@ -39,6 +41,15 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
       : Promise.resolve({ opciones: [], error: null }),
     reportaPorCronograma(perfil.area_id),
   ])
+  // Quien no tiene ficha de taller (regla 11): si no se pudo leer o la regla
+  // frena, el formulario sigue como antes, solo con la lista de RR. HH.
+  const porConfirmar = await Promise.all([personaPorConfirmar(REGLAS_DE_PERSONAL.reportePorConfirmar), personasPorConfirmar()]).then(
+    ([ofrece, personas]) => ({ ofrece, personas }),
+    (e: unknown) => {
+      console.error(e)
+      return { ofrece: false, personas: [] as PersonaPorConfirmar[] }
+    },
+  )
 
   // Se corrige solo un reporte propio que Gerencia o RR. HH. observaron y que
   // nadie anuló todavía: lo mismo que exige `registrar_reporte_corregido`.
@@ -87,11 +98,19 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
                   : 'NUEVA',
           descripcion: t.descripcion,
           avance: t.avance,
-          personal: observado.personal.filter((p) => p.trabajo_id === t.id).map((p) => ({ trabajador_id: p.trabajador_id, horas: p.horas })),
+          personal: [
+            ...observado.personal.filter((p) => p.trabajo_id === t.id).map((p) => ({ trabajador_id: p.trabajador_id, horas: p.horas })),
+            ...observado.por_confirmar
+              .filter((p) => p.trabajo_id === t.id && !p.sin_pasar)
+              .map((p) => ({ trabajador_id: `${POR_CONFIRMAR}${p.persona_id}`, horas: p.horas })),
+          ],
         })),
-        personal_general: observado.personal
-          .filter((p) => p.trabajo_id === null)
-          .map((p) => ({ trabajador_id: p.trabajador_id, horas: p.horas })),
+        personal_general: [
+          ...observado.personal.filter((p) => p.trabajo_id === null).map((p) => ({ trabajador_id: p.trabajador_id, horas: p.horas })),
+          ...observado.por_confirmar
+            .filter((p) => p.trabajo_id === null && !p.sin_pasar)
+            .map((p) => ({ trabajador_id: `${POR_CONFIRMAR}${p.persona_id}`, horas: p.horas })),
+        ],
         fotos: observado.fotos.map((f) => ({ ruta: f.ruta, enlace: f.enlace })),
       }
     : null
@@ -118,6 +137,23 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
       enLista.add(p.trabajador_id)
       opciones.push({ valor: p.trabajador_id, etiqueta: p.nombre, detalle: 'Ya no está en la planilla de taller' })
     }
+  }
+  // Quien está por confirmar va después, marcado: el supervisor lo elige como
+  // a cualquiera, y sus horas esperan a RR. HH. Al corregir, también el que iba
+  // en el observado aunque la regla ya no lo ofrezca.
+  const enLaLista = new Set(opciones.map((o) => o.valor))
+  const delObservado = new Set((observado && sePuede ? observado.por_confirmar : []).map((p) => p.persona_id))
+  for (const p of porConfirmar.personas) {
+    const valor = `${POR_CONFIRMAR}${p.id}`
+    if (enLaLista.has(valor) || (!porConfirmar.ofrece && !delObservado.has(p.id))) continue
+    enLaLista.add(valor)
+    opciones.push({ valor, etiqueta: `${p.apellidos}, ${p.nombres} · por confirmar`, detalle: 'Sin ficha de taller: sus horas esperan a Recursos Humanos' })
+  }
+  for (const p of observado && sePuede ? observado.por_confirmar : []) {
+    const valor = `${POR_CONFIRMAR}${p.persona_id}`
+    if (enLaLista.has(valor) || p.sin_pasar) continue
+    enLaLista.add(valor)
+    opciones.push({ valor, etiqueta: `${p.nombre} · por confirmar`, detalle: 'Sin ficha de taller: sus horas esperan a Recursos Humanos' })
   }
 
   return (
@@ -146,6 +182,7 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
             hoy={hoy}
             minimo={corrige && corrige.fecha < minimo ? corrige.fecha : minimo}
             personal={opciones}
+            nuevaPorConfirmar={porConfirmar.ofrece}
             codigos={codigos}
             porCronograma={porCronograma}
             corrige={corrige}

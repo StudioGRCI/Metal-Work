@@ -402,9 +402,9 @@ export function planosPorRecibir(
  * Adónde se abre el documento de un pendiente. Sin pantalla conocida, a su código interno; sin código, a ningún lado.
  *
  * Es la pantalla del documento, no la del paso que se debe: el pendiente no
- * sabe dónde se da su paso. Para los tipos que hoy no están aquí (la persona,
- * el equipo o el material «por confirmar» de las entregas 4 y 5), la entrega
- * que conecte su candado suma su caso, o su fila sale sin «Abrir».
+ * sabe dónde se da su paso. Para los tipos que hoy no están aquí (el equipo
+ * por confirmar de la entrega 5), la entrega que conecte su candado suma su
+ * caso, o su fila sale sin «Abrir».
  */
 export function rutaDelDocumento(tipo: string, id: string, numero: string | null, codigo: string | null): string | null {
   switch (tipo) {
@@ -425,6 +425,9 @@ export function rutaDelDocumento(tipo: string, id: string, numero: string | null
       return numero ? `/materiales?${new URLSearchParams({ ver: 'unidad', buscar: numero })}` : '/materiales?ver=unidad'
     case 'COTIZACION':
       return numero ? `/cotizaciones/pdf?${new URLSearchParams({ q: numero })}#${id}` : `/cotizaciones/pdf#${id}`
+    case 'PERSONA':
+      // Quien Portería o la supervisión registró sin ficha (reglas 30 y 11): RR. HH. la confirma en Personal.
+      return '/rrhh/personal#por-confirmar'
     default:
       return codigo ? `/codigos-internos/detalle?${new URLSearchParams({ codigo })}` : null
   }

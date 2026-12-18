@@ -42,6 +42,16 @@ export const REGLAS_DE_MATERIALES = {
 
 export type ReglaDeMateriales = (typeof REGLAS_DE_MATERIALES)[keyof typeof REGLAS_DE_MATERIALES]
 
+/** Las de personal (entrega 5A): la persona «por confirmar», sin motivo escrito. */
+export const REGLAS_DE_PERSONAL = {
+  /** N.º 30: Portería marca a quien no tiene ficha en Personal. */
+  asistenciaPorConfirmar: 'PERSONA_REGISTRADA_PARA_LA_ASISTENCIA',
+  /** N.º 11: el supervisor pone en su reporte a quien no está en la lista del taller. */
+  reportePorConfirmar: 'FICHA_DE_TALLER_PARA_EL_REPORTE_DIARIO',
+} as const
+
+export type ReglaDePersonal = (typeof REGLAS_DE_PERSONAL)[keyof typeof REGLAS_DE_PERSONAL]
+
 /** Toda regla que una pantalla deja seguir con un motivo. */
 export type ReglaQueDejaSeguir = ReglaDeCompras | ReglaDeMateriales
 

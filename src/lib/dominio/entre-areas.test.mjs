@@ -364,6 +364,9 @@ test('cada documento de un pendiente abre su pantalla', () => {
   assert.equal(rutaDelPendiente('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', 'abc', 'RQ-0001-2026', null), '/requerimientos/atencion#rq-abc')
   assert.equal(rutaDelPendiente('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'MATERIAL', 'abc', 'Pintura', null), '/almacen/compras?vista=pendientes')
   assert.equal(rutaDelPendiente('PEDIDO_VALIDADO_PARA_ALMACEN', 'REQUERIMIENTO', 'abc', 'RQ-0001-2026', null), '/requerimientos?rq=abc')
+  // Quien está por confirmar (entrega 5): RR. HH. la confirma en su bandeja de Personal.
+  assert.equal(rutaDelPendiente('PERSONA_REGISTRADA_PARA_LA_ASISTENCIA', 'PERSONA', 'abc', 'Pérez Luis', null), '/rrhh/personal#por-confirmar')
+  assert.equal(rutaDelPendiente('FICHA_DE_TALLER_PARA_EL_REPORTE_DIARIO', 'PERSONA', 'abc', null, 'MW-001'), '/rrhh/personal#por-confirmar')
 })
 
 test('detenido es dos días hábiles o más, y sin días no se afirma', () => {

@@ -37,13 +37,33 @@ function json(formulario: FormData, nombre: string): unknown {
   }
 }
 
-const PERSONA = z.object({
-  trabajador_id: z.guid('Elige a cada persona de la lista.'),
-  horas: z.coerce
-    .number('Escribe las horas de cada persona.')
-    .min(0.25, 'Las horas de cada persona van de 0,25 a 16.')
-    .max(16, 'Las horas de cada persona van de 0,25 a 16.'),
-})
+const HORAS = z.coerce
+  .number('Escribe las horas de cada persona.')
+  .min(0.25, 'Las horas de cada persona van de 0,25 a 16.')
+  .max(16, 'Las horas de cada persona van de 0,25 a 16.')
+const NOMBRE_POR_CONFIRMAR = z
+  .string()
+  .trim()
+  .min(2, 'Escribe los nombres y apellidos de quien no está en la lista.')
+  .max(80, 'Los nombres y apellidos van hasta con 80 letras cada uno.')
+// De la lista de RR. HH. (su ficha), o por confirmar (regla 11): una que ya
+// está por confirmar, o una que se escribe porque no está en ninguna lista.
+// La base decide si la regla deja ponerla. Un objeto con todo opcional y no
+// una unión: la unión de zod responde «Invalid input» y se perdía el motivo.
+const PERSONA = z
+  .object({
+    trabajador_id: z.guid('Elige a cada persona de la lista.').optional(),
+    persona_id: z.guid('Elige a cada persona de la lista.').optional(),
+    nombres: NOMBRE_POR_CONFIRMAR.optional(),
+    apellidos: NOMBRE_POR_CONFIRMAR.optional(),
+    horas: HORAS,
+  })
+  .refine(
+    (p) =>
+      [p.trabajador_id !== undefined, p.persona_id !== undefined, p.nombres !== undefined || p.apellidos !== undefined].filter(Boolean)
+        .length === 1 && (p.nombres === undefined) === (p.apellidos === undefined),
+    'Elige a cada persona de la lista, o escribe sus nombres y apellidos si no está.',
+  )
 
 const AVANCE = z.coerce
   .number('Pon el porcentaje de avance de cada trabajo.')

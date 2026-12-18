@@ -2,7 +2,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
-import { listarTrabajadores, marcasDelDia } from '@/lib/datos/rrhh'
+import { personaPorConfirmar } from '@/lib/datos/reglas-entre-areas'
+import { listarTrabajadores, marcasDelDia, marcasPorConfirmarDelDia, personasPorConfirmar } from '@/lib/datos/rrhh'
+import { REGLAS_DE_PERSONAL } from '@/lib/dominio/seguir-sin-esperar'
 import { diaVecino, fechaValida } from '@/lib/dominio/rrhh'
 import { fechaLarga, hoyLima } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -22,7 +24,17 @@ export default async function PaginaAsistencia({ searchParams }: PageProps<'/rrh
   const fecha = consulta && fechaValida(params.fecha) ? params.fecha : hoy
   const esHoy = fecha === hoy
 
-  const [personal, marcas] = await Promise.all([listarTrabajadores('activos'), marcasDelDia(fecha)])
+  // Quien no tiene ficha en Personal (regla 30): si no se pudo leer, la lista sigue como antes.
+  const [personal, marcas, porConfirmar] = await Promise.all([
+    listarTrabajadores('activos'),
+    marcasDelDia(fecha),
+    Promise.all([personasPorConfirmar(), marcasPorConfirmarDelDia(fecha), personaPorConfirmar(REGLAS_DE_PERSONAL.asistenciaPorConfirmar)])
+      .then(([personas, marcasPc, ofrece]) => ({ personas, marcas: marcasPc, ofrece }))
+      .catch((e: unknown) => {
+        console.error(e)
+        return null
+      }),
+  ])
   const vigentes = marcas.filter((m) => m.anulado_en === null)
   const ingresos = vigentes.filter((m) => m.tipo === 'INGRESO')
   const tarde = ingresos.filter((m) => m.es_tardanza)
@@ -92,6 +104,7 @@ export default async function PaginaAsistencia({ searchParams }: PageProps<'/rrh
         anula={editaComoRrhh(perfil, 'rrhh.personal') || (editaComoRrhh(perfil, 'asistencia.marcar') && esHoy)}
         esHoy={esHoy}
         buscaPorDni={marca || puede(perfil, 'rrhh.personal')}
+        porConfirmar={porConfirmar}
       />
     </>
   )

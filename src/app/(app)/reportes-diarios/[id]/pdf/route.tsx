@@ -24,12 +24,23 @@ function codigoParaElPdf(r: ReporteDetalle, fotos: { fotos: Buffer[]; fuera: num
     validacion: validacion(r),
     anulacion: r.anulado_en ? { en: r.anulado_en, motivo: r.motivo_anulacion } : null,
     trabajos: r.trabajos.map((t) => ({ orden: t.orden, descripcion: t.descripcion, avance: t.avance })),
-    personal: r.personal.map((p) => ({
-      nombre: p.nombre,
-      cargo: p.cargo,
-      horas: p.horas,
-      trabajo: p.trabajo_id === null ? null : (numeroDe.get(p.trabajo_id) ?? null),
-    })),
+    personal: [
+      ...r.personal.map((p) => ({
+        nombre: p.nombre,
+        cargo: p.cargo,
+        horas: p.horas,
+        trabajo: p.trabajo_id === null ? null : (numeroDe.get(p.trabajo_id) ?? null),
+      })),
+      // Quien entró sin ficha de taller (regla 11): va en el papel, dicho como está.
+      ...r.por_confirmar
+        .filter((p) => !p.sin_pasar)
+        .map((p) => ({
+          nombre: p.nombre,
+          cargo: 'Por confirmar por RR. HH.',
+          horas: p.horas,
+          trabajo: p.trabajo_id === null ? null : (numeroDe.get(p.trabajo_id) ?? null),
+        })),
+    ],
     fotos: fotos.fotos,
     fotosFuera: fotos.fuera,
   }

@@ -2,7 +2,15 @@ import 'server-only'
 import { cache } from 'react'
 
 import type { ModoDeRegla } from '@/lib/dominio/estado-de-la-ot'
-import { REGLAS_DE_COMPRAS, REGLAS_DE_MATERIALES, type ReglaDeCompras, type ReglaDeMateriales, type ReglaQueDejaSeguir } from '@/lib/dominio/seguir-sin-esperar'
+import {
+  REGLAS_DE_COMPRAS,
+  REGLAS_DE_MATERIALES,
+  REGLAS_DE_PERSONAL,
+  type ReglaDeCompras,
+  type ReglaDeMateriales,
+  type ReglaDePersonal,
+  type ReglaQueDejaSeguir,
+} from '@/lib/dominio/seguir-sin-esperar'
 import { createClient } from '@/lib/supabase/server'
 
 export type ReglaDeComprasHoy = {
@@ -35,6 +43,20 @@ export const reglasDeCompras = cache(
  */
 export const reglasDeMateriales = cache(
   async (): Promise<Record<ReglaDeMateriales, ReglaDeComprasHoy> | null> => leerReglas(Object.values(REGLAS_DE_MATERIALES), 'materiales'),
+)
+
+/**
+ * Si hoy se registra a una persona «por confirmar» con esa regla de personal
+ * (entrega 5A): Portería en la puerta (30) y el supervisor en su reporte (11).
+ * Sin poder leerla, `false`: la pantalla sigue como antes, con la lista de RR. HH.
+ */
+export async function personaPorConfirmar(regla: ReglaDePersonal): Promise<boolean> {
+  const reglas = await reglasDePersonal()
+  return reglas !== null && reglas[regla].gobernada && reglas[regla].modo !== 'FRENA'
+}
+
+const reglasDePersonal = cache(
+  async (): Promise<Record<ReglaDePersonal, ReglaDeComprasHoy> | null> => leerReglas(Object.values(REGLAS_DE_PERSONAL), 'personal'),
 )
 
 async function leerReglas<C extends string>(codigos: C[], de: string): Promise<Record<C, ReglaDeComprasHoy> | null> {

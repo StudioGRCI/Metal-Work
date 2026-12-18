@@ -7,7 +7,7 @@ import { Vistas } from '@/components/estructura/vistas'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
-import { areasParaPersonal, listarTrabajadores, periodosAnteriores, type Trabajador } from '@/lib/datos/rrhh'
+import { areasParaPersonal, listarTrabajadores, periodosAnteriores, porConfirmarDeRrhh, type PorConfirmarDeRrhh, type Trabajador } from '@/lib/datos/rrhh'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { filtroDeFecha } from '@/lib/dominio/periodo'
 import { HORAS_DEL_MES, TIPO_CUENTA, cobraEnEfectivo, horaCorta } from '@/lib/dominio/rrhh'
@@ -15,6 +15,7 @@ import { fecha, hoyLima, moneda, parteDe, porcentaje } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
 import { ControlesTrabajador, NuevoTrabajador } from './formulario'
+import { PorConfirmar, type FichaParaConfirmar } from './por-confirmar'
 
 export const metadata = { title: 'Personal de Recursos Humanos' }
 
@@ -34,11 +35,30 @@ export default async function PaginaPersonalRRHH({ searchParams }: PageProps<'/r
   const busqueda = typeof params.q === 'string' ? params.q : ''
   const ingreso = filtroDeFecha(params.ingreso)
   // Los periodos de quien volvió a entrar y el DNI solo los lee RR. HH.
-  const [todos, areas, periodos] = await Promise.all([
+  // Quien Portería o la supervisión registró sin ficha (reglas 30 y 11): lo
+  // lee RR. HH. Si no se pudo leer, la lista de siempre sigue.
+  const [todos, areas, periodos, porConfirmar] = await Promise.all([
     listarTrabajadores(filtro, { conDni: ve }),
     areasParaPersonal(),
     ve ? periodosAnteriores() : Promise.resolve(new Map<string, { ingreso: string | null; baja: string }[]>()),
+    ve
+      ? porConfirmarDeRrhh().catch((e: unknown) => {
+          console.error(e)
+          return [] as PorConfirmarDeRrhh[]
+        })
+      : Promise.resolve([] as PorConfirmarDeRrhh[]),
   ])
+  // Para confirmar, el personal activo aunque la lista muestre «Todos».
+  const AREAS_DE_TALLER = new Set(['MTZ', 'PRD', 'ACB', 'MNT'])
+  const fichas: FichaParaConfirmar[] = todos
+    .filter((t) => t.activo)
+    .map((t) => ({
+      id: t.id,
+      nombres: t.nombres,
+      apellidos: t.apellidos,
+      detalle: [t.cargo, t.area?.nombre, t.planilla === 'TALLER' ? 'Planilla de taller' : 'Planilla administrativa'].filter(Boolean).join(' · '),
+      taller: t.planilla === 'TALLER' && AREAS_DE_TALLER.has(t.area?.codigo ?? ''),
+    }))
   // El buscador (pedido 32 de Administración): por nombre, DNI (solo quien lo ve), cargo o área, y por el
   // año, mes o día en que ingresó, o en que entró antes si volvió. El personal cabe entero en una lectura.
   const palabras = palabrasDeBusqueda(busqueda)
@@ -60,6 +80,12 @@ export default async function PaginaPersonalRRHH({ searchParams }: PageProps<'/r
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Personal' }]}
         acciones={gestiona && <NuevoTrabajador areas={areas} />}
       />
+
+      {porConfirmar.length > 0 && (
+        <div className="mb-5">
+          <PorConfirmar personas={porConfirmar} fichas={fichas} gestiona={gestiona} />
+        </div>
+      )}
 
       <div className="mb-4 space-y-3">
         <Vistas
