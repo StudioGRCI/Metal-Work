@@ -16,6 +16,7 @@ import { nombreDeUnidad } from '@/lib/dominio/unidades'
 import { programaDeEtapa } from '@/lib/dominio/programa-etapa'
 import {
   actividadParaConvertirEtapas,
+  avanceDeOrdenes,
   clientesParaElegir,
   areasParaEtapas,
   estadoDeSalida,
@@ -68,7 +69,7 @@ import { PonerCliente } from './poner-cliente'
 import { CambiarCliente } from './cambiar-cliente'
 import { EditarOrden } from './editar-orden'
 import { EditarResumenAdministracion } from './editar-resumen-administracion'
-import { cotizacionesParaCambio, trabaDelCambioDeCliente } from '@/lib/datos/edicion-ot'
+import { cotizacionesParaCambio, otsParaIntercambio, trabaDelCambioDeCliente } from '@/lib/datos/edicion-ot'
 import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { AvanceDeOrden } from '@/components/avance/avance-de-orden'
 
@@ -264,9 +265,24 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const cambiaCliente = puedeEditarDatos && puede(perfil, 'cotizaciones.ver_pdf_comercial')
     && orden.cliente_id !== null && carroceriaDeLaOt !== null
   // Lo que la base rechazaría al enviar (liberación, entrega, factura, otra OT viva) se dice al abrir.
-  const [ventasParaCambio, trabaDelCambio]: [Awaited<ReturnType<typeof cotizacionesParaCambio>>, Awaited<ReturnType<typeof trabaDelCambioDeCliente>>] = cambiaCliente
-    ? await Promise.all([cotizacionesParaCambio(orden.cliente_id, carroceriaDeLaOt), trabaDelCambioDeCliente(orden.id)])
-    : [[], null]
+  const [ventasParaCambio, trabaDelCambio, otsParaElIntercambio, avanceParaElIntercambio]: [
+    Awaited<ReturnType<typeof cotizacionesParaCambio>>,
+    Awaited<ReturnType<typeof trabaDelCambioDeCliente>>,
+    Awaited<ReturnType<typeof otsParaIntercambio>>,
+    number | null,
+  ] = cambiaCliente
+    ? await Promise.all([
+        cotizacionesParaCambio(orden.cliente_id, carroceriaDeLaOt),
+        trabaDelCambioDeCliente(orden.id),
+        // El intercambio da la venta de esta OT a la otra: sin venta, no hay intercambio.
+        orden.cotizacion_pdf_id ? otsParaIntercambio(orden.id) : Promise.resolve([]),
+        // El avance de esta OT, para compararlo con el de la que se elige. Si no se
+        // lee, la ventana no lo dice: no traba el cambio.
+        orden.cotizacion_pdf_id
+          ? avanceDeOrdenes([orden.id]).then((m) => m.get(orden.id)?.avance ?? null, () => null)
+          : Promise.resolve(null),
+      ])
+    : [[], null, [], null]
   const responsablesDisponibles = vista === 'resumen' && perfil.rol.codigo === 'ADMINISTRACION'
     && puedeEditarDatos ? await responsablesDeOrden() : []
 
@@ -669,6 +685,8 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                     <CambiarCliente
                       orden={{ id: orden.id, numero: orden.numero, actualizado_en: orden.actualizado_en, cliente: cliente?.razon_social ?? null, fecha_entrega: orden.fecha_entrega_comprometida ?? null }}
                       ventas={ventasParaCambio}
+                      ots={otsParaElIntercambio}
+                      avance={avanceParaElIntercambio}
                       traba={trabaDelCambio}
                       conVenta={Boolean(orden.cotizacion_pdf_id)}
                     />

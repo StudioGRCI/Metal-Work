@@ -65,3 +65,29 @@ export async function trabaDelCambioDeCliente(ordenId: string): Promise<string |
   }
   return data ?? null
 }
+
+export type OtParaIntercambio = {
+  id: string; numero: string; cliente: string; cotizacion: string; codigo: string | null
+  fechaEntrega: string | null; version: string; avance: number | null; traba: string | null
+}
+
+/**
+ * Las OT con que «Cambiar de cliente» puede intercambiar la unidad (entrega 3,
+ * parte 2; `ots_para_intercambio`, migración 20261227100000): de la misma
+ * carrocería, de otro cliente activo, con su venta aprobada y sin cerrar, la
+ * menos avanzada primero, cada una con lo que la traba. Si no se pudo leer, la
+ * ventana lo dice en vez de decir que no hay ninguna.
+ */
+export async function otsParaIntercambio(ordenId: string): Promise<OtParaIntercambio[] | typeof TRABA_SIN_LEER> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ots_para_intercambio', { p_orden: ordenId })
+  if (error) {
+    console.error('No se pudieron leer las OT para intercambiar:', error.message)
+    return TRABA_SIN_LEER
+  }
+  // La función devuelve columnas que Postgres declara anulables: las de la OT nunca lo son.
+  return (data ?? []).flatMap((o) => o.orden_id && o.numero && o.version ? [{
+    id: o.orden_id, numero: o.numero, cliente: o.cliente ?? 'Cliente', cotizacion: o.cotizacion ?? '', codigo: o.codigo_interno,
+    fechaEntrega: o.fecha_entrega, version: o.version, avance: o.avance === null ? null : Number(o.avance), traba: o.traba,
+  }] : [])
+}
