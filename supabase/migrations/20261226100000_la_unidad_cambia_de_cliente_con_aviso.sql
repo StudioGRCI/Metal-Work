@@ -25,7 +25,8 @@
 --     Almacén, Requerimientos, Calidad, Trámites, Ventas, Contabilidad,
 --     Tesorería y Gerencia General. Cada uno marca «Enterado» una vez por puesto
 --     (la supervisión, por su área), y Administración ve quién falta.
---   * Sigue la regla de hoy: con liberación de Tesorería o entrega no se cambia.
+--   * Sigue la regla de hoy: con liberación de Tesorería o entrega no se cambia;
+--     tampoco con un trámite de la unidad a nombre del cliente de antes.
 --     Lo facturado y los pagos no se trasladan solos: se quedan con la venta de
 --     antes, que sigue viva y espera su nueva OT.
 --   * La venta nueva tiene que tener una unidad sin OT: eso ya lo cuida el
@@ -174,7 +175,7 @@ alter table public.ot_cambios_de_cliente
 
 revoke all on public.ot_cambios_de_cliente, public.ot_cambio_de_cliente_frentes from public, anon, authenticated;
 -- Se escriben solo por sus funciones (`security definer`); la gente los lee. Sin
--- `grant` de escritura no hacen falta políticas de insertar, corregir ni borrar:
+-- `grant` de escritura y con las políticas de escribir cerradas (más abajo):
 -- nadie escribe por fuera, y el check 576 lo prueba con el rol real.
 grant select on public.ot_cambios_de_cliente, public.ot_cambio_de_cliente_frentes to authenticated;
 
@@ -226,7 +227,7 @@ as $$
                when r.codigo = 'REQUERIMIENTOS' then 'Requerimientos'
                when r.codigo = 'CALIDAD' then 'Calidad'
                when r.codigo = 'TRAMITADOR' then 'Trámites'
-               when r.codigo = 'VENDEDOR' then 'Ventas (' || btrim(u.nombres || ' ' || u.apellidos) || ')'
+               when r.codigo = 'VENDEDOR' then 'Ventas, ' || btrim(u.nombres || ' ' || u.apellidos)
                when r.codigo = 'GERENTE_COMERCIAL' then 'Gerencia Comercial'
                when r.codigo = 'CONTABILIDAD' then 'Contabilidad'
                when r.codigo = 'TESORERIA' then 'Tesorería'
@@ -276,7 +277,72 @@ begin
   end if;
 end $$;
 
+-- Y las de escribir, explícitas y cerradas (skill seguridad: las cuatro en la
+-- misma migración): solo escriben sus funciones, que pasan por encima del RLS.
+do $$
+declare
+  t text;
+  accion text;
+begin
+  foreach t in array array['ot_cambios_de_cliente', 'ot_cambio_de_cliente_frentes'] loop
+    foreach accion in array array['insert', 'update', 'delete'] loop
+      if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = t
+                      and policyname = 'nadie_' || accion || '_por_fuera') then
+        execute format('create policy %I on public.%I for %s to authenticated %s',
+          'nadie_' || accion || '_por_fuera', t, accion,
+          case accion when 'insert' then 'with check (false)'
+                      when 'update' then 'using (false) with check (false)'
+                      else 'using (false)' end);
+      end if;
+    end loop;
+  end loop;
+end $$;
+
 -- 3. El paso a otro comprador -----------------------------------------------------
+
+-- Lo que traba el cambio, dicho antes de escribir nada (la ventana lo muestra
+-- en vez de pedir fecha y motivo) y otra vez al cambiar. Sigue la regla de hoy:
+-- con liberación de Tesorería o entrega no se cambia. Y el trámite de la unidad
+-- a nombre del cliente de antes tampoco se mueve solo: su expediente es de ese
+-- cliente, y el Tramitador no puede cambiarle el cliente. Primero se resuelve.
+create or replace function public.traba_del_cambio_de_cliente(p_orden uuid)
+returns text
+language plpgsql
+stable security definer
+set search_path to 'public'
+as $$
+declare
+  o public.ordenes_trabajo%rowtype;
+  v_tramites text;
+  v_cliente text;
+begin
+  perform public.exigir_permiso('ordenes.editar');
+  -- La OT que no ve, no la cuenta: ni sus trámites ni su liberación.
+  if not public.puede_ver_orden(p_orden) then return null; end if;
+  select * into o from public.ordenes_trabajo where id = p_orden;
+  if not found then return null; end if;
+  if exists (select 1 from public.liberaciones_tesoreria where orden_id = o.id)
+     or exists (select 1 from public.ot_entregas where orden_id = o.id) then
+    return 'Esta OT ya tiene liberación o entrega registrada. Resuelve esos documentos antes de cambiar de cliente.';
+  end if;
+  select string_agg(t.numero::text, ', ' order by t.numero) into v_tramites
+    from public.tramites t
+   where t.estado <> 'ANULADO'
+     and t.cliente_id is not distinct from o.cliente_id
+     and (t.orden_id = o.id or (o.unidad_id is not null and t.unidad_id = o.unidad_id));
+  if v_tramites is not null then
+    -- Se lee antes del cambio, en la ventana: el cliente por su nombre, no «el de antes».
+    select razon_social into v_cliente from public.clientes where id = o.cliente_id;
+    return format('La unidad tiene trámite a nombre de %s (%s). Trámites pide su anulación y Gerencia la aprueba; después se cambia de cliente.',
+                  coalesce(v_cliente, 'su cliente'), v_tramites);
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function public.traba_del_cambio_de_cliente(uuid) from public, anon;
+grant execute on function public.traba_del_cambio_de_cliente(uuid) to authenticated;
+
 
 create or replace function public.editar_ot_con_historial_base(p_orden uuid, p_version timestamp with time zone, p_datos jsonb, p_motivo text)
  returns uuid
@@ -299,6 +365,7 @@ declare
   v_aviso text;
   v_titulo text;
   v_fecha date;
+  v_traba text;
 begin
   if public.usuario_actual() is null then raise exception 'Inicia sesión.'; end if;
   perform public.exigir_permiso('ordenes.editar');
@@ -348,10 +415,8 @@ begin
     if c.cliente_id is not distinct from o.cliente_id then raise exception 'La nueva venta debe corresponder a otro cliente.'; end if;
     if c.tipo_carroceria_id is distinct from o.tipo_carroceria_id then raise exception 'La nueva cotización debe ser de la misma carrocería.'; end if;
     if not exists(select 1 from public.clientes where id=c.cliente_id and activo) then raise exception 'El nuevo cliente no está activo.'; end if;
-    if exists(select 1 from public.liberaciones_tesoreria where orden_id=o.id)
-       or exists(select 1 from public.ot_entregas where orden_id=o.id) then
-      raise exception 'Esta OT ya tiene liberación o entrega registrada. Resuelve esos documentos antes de cambiar de cliente.';
-    end if;
+    v_traba := public.traba_del_cambio_de_cliente(o.id);
+    if v_traba is not null then raise exception '%', v_traba; end if;
     -- La factura que ya tenía la venta de antes no traba el cambio (regla de
     -- hoy): se queda con esa venta, que sigue viva y espera su nueva OT.
     nuevo_cliente := c.cliente_id;
@@ -440,10 +505,7 @@ begin
                || case when v_fecha is distinct from o.fecha_entrega_comprometida
                        then format(' Nueva fecha de entrega: %s.', to_char(v_fecha, 'DD/MM/YYYY')) else '' end
                || case when o.cotizacion_pdf_id is not null
-                       then format(' La venta de %s sigue vigente y espera su nueva OT', v_cliente_antes)
-                            || case when exists (select 1 from public.facturas_venta fv
-                                                  where fv.cotizacion_pdf_id = o.cotizacion_pdf_id and fv.anulada_en is null)
-                                    then '; lo que ya se le facturó se queda con esa venta.' else '.' end
+                       then format(' La venta de %s sigue vigente y espera su nueva OT.', v_cliente_antes)
                        else '' end;
 
     insert into public.ot_cambios_de_cliente(
@@ -830,77 +892,3 @@ begin
   end if;
 end $$;
 
--- 8. Lo facturado a la venta de antes no se lee en el código que pasó ---------------
--- La factura de una unidad (o su parte de un adelanto) se lee en el código de la
--- OT que esa unidad tiene hoy, y si no tiene, en el código que tenía al facturar.
--- Con la venta viva, ese código ya es de la OT del cliente nuevo: el código de B
--- decía «Facturado S/ 30,000.00» y «por cobrar» con la factura de A. Hasta que la
--- venta de antes reciba su nueva OT, su factura no va a ningún código: queda en
--- su cotización, en Facturación, esperando su OT.
-create or replace function public.codigo_paso_a_otra_venta(p_codigo text, p_cotizacion uuid)
-returns boolean
-language sql
-stable security definer
-set search_path to 'public'
-as $$
-  select nullif(btrim(coalesce(p_codigo, '')), '') is not null and exists (
-    select 1
-      from public.ot_ventas_anteriores va
-      join public.ordenes_trabajo o on o.id = va.orden_id
-      join public.unidades un on un.id = o.unidad_id
-     where va.cotizacion_pdf_id = p_cotizacion
-       and va.la_venta_sigue
-       and o.cotizacion_pdf_id is distinct from p_cotizacion
-       and upper(regexp_replace(btrim(coalesce(un.codigo_interno, '')), '[^A-Za-z0-9]', '', 'g'))
-           = upper(regexp_replace(btrim(p_codigo), '[^A-Za-z0-9]', '', 'g')));
-$$;
-
-revoke all on function public.codigo_paso_a_otra_venta(text, uuid) from public, anon;
--- La vista corre con quien lee (Contabilidad, Tesorería, Gerencia): solo dice sí o no.
-grant execute on function public.codigo_paso_a_otra_venta(text, uuid) to authenticated;
-
-do $$
-declare
-  v_def text := pg_get_viewdef('public.v_facturas_venta_por_unidad'::regclass, true);
-begin
-  -- La vista que se conoce (20261126998000), o esta misma ya aplicada.
-  if position('COALESCE(codigo_de_la_unidad_de_cotizacion(f.cotizacion_pdf_id, p.numero_de_unidad::integer), p.codigo_interno) AS codigo_interno' in v_def) = 0
-     and position('codigo_paso_a_otra_venta' in v_def) = 0 then
-    raise exception 'v_facturas_venta_por_unidad no es la que conoce el repositorio: revísala antes de seguir.';
-  end if;
-end $$;
-
-create or replace view public.v_facturas_venta_por_unidad with (security_invoker = true) as
- SELECT p.id,
-    p.factura_id,
-    p.numero_de_unidad::integer AS numero_de_unidad,
-    p.de_unidades::integer AS de_unidades,
-    COALESCE(codigo_de_la_unidad_de_cotizacion(f.cotizacion_pdf_id, p.numero_de_unidad::integer),
-             CASE WHEN codigo_paso_a_otra_venta(p.codigo_interno, f.cotizacion_pdf_id) THEN NULL::text
-                  ELSE p.codigo_interno END) AS codigo_interno,
-    p.monto,
-    f.cotizacion_pdf_id,
-    f.cotizacion_numero,
-    f.cliente,
-    f.numero,
-    f.fecha_emision,
-    f.fecha_vencimiento,
-    f.moneda,
-    f.total,
-    f.concepto,
-    f.creado_en,
-    f.anulada_en,
-    f.cancelada,
-    (round(f.cobrado * p.acumulado / f.total, 2) - round(f.cobrado * (p.acumulado - p.monto) / f.total, 2))::numeric(14,2) AS cobrado,
-    (round(f.saldo * p.acumulado / f.total, 2) - round(f.saldo * (p.acumulado - p.monto) / f.total, 2))::numeric(14,2) AS saldo,
-    f.unidades_cubiertas,
-    p.codigo_interno AS codigo_al_facturar
-   FROM ( SELECT u.id,
-            u.factura_id,
-            u.numero_de_unidad,
-            u.de_unidades,
-            u.codigo_interno,
-            u.monto,
-            sum(u.monto) OVER (PARTITION BY u.factura_id ORDER BY u.numero_de_unidad) AS acumulado
-           FROM facturas_venta_unidades u) p
-     JOIN v_facturas_venta f ON f.id = p.factura_id;

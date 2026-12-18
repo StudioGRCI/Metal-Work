@@ -25,6 +25,8 @@ const TIPO: Record<string, string> = { SEMIRREMOLQUE: 'Semirremolque', CARROCERI
  * cambio de cliente ya entró, y la franja de la OT ofrece rehacerlo.
  */
 export const EN_PAPEL = 'en-papel' as const
+/** Sin respuesta de la base: el PDF pudo quedar. No es «sigue con el cliente de antes». */
+export const PDF_EN_DUDA = 'No se sabe si el PDF con el cliente nuevo quedó: vuelve a cargar la OT y mira su versión.'
 
 export async function rehacerPdfDelCambio(
   perfil: PerfilSesion, ordenId: string, cambioId: string, motivo: string,
@@ -94,10 +96,12 @@ export async function rehacerPdfDelCambio(
   if (!error) return null
   // Sin respuesta de la base pudo entrar: el PDF se deja (si entró, lo nombra).
   const enDuda = !error.code || error.code.startsWith('08') || error.code === 'PGRST001'
-  if (enDuda) return 'No se sabe si el PDF con el cliente nuevo quedó: vuelve a cargar la OT y mira su versión.'
+  if (enDuda) return PDF_EN_DUDA
   const quitado = await cubeta.remove([ruta]).catch((e: unknown) => ({ error: e }))
   if (quitado.error) console.error('PDF del cambio de cliente: no se quitó el archivo que no quedó', ruta)
-  if (error.code === '23505') return null // ya estaba: lo rehízo el envío anterior
+  // Ya estaba: lo rehízo el envío anterior. Solo el aviso de la función: otra
+  // llave repetida (una corrección de la ficha a la vez) no es que quedó.
+  if (error.code === '23505' && /con el cliente nuevo/.test(error.message)) return null
   const propio = ['23514', '40001', 'P0002', '42501'].includes(error.code) && !/violates|duplicate key|constraint|permission denied|row-level|could not serialize/i.test(error.message)
   return propio ? error.message : mensajeDeError(error)
 }

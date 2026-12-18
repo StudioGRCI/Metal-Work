@@ -19445,13 +19445,6 @@ export type Database = {
           siguiente: number | null
         }[]
       }
-      codigo_paso_a_otra_venta: {
-        Args: {
-          p_codigo: string | null
-          p_cotizacion: string | null
-        }
-        Returns: boolean
-      }
       codigo_plano_historial: {
         Args: {
           p_plano: string | null
@@ -27599,6 +27592,12 @@ export type Database = {
           p_compra: string | null
         }
         Returns: number
+      }
+      traba_del_cambio_de_cliente: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: string
       }
       trabajador_de_planilla: {
         Args: {

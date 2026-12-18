@@ -68,7 +68,7 @@ import { PonerCliente } from './poner-cliente'
 import { CambiarCliente } from './cambiar-cliente'
 import { EditarOrden } from './editar-orden'
 import { EditarResumenAdministracion } from './editar-resumen-administracion'
-import { cotizacionesParaCambio } from '@/lib/datos/edicion-ot'
+import { cotizacionesParaCambio, trabaDelCambioDeCliente } from '@/lib/datos/edicion-ot'
 import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { AvanceDeOrden } from '@/components/avance/avance-de-orden'
 
@@ -259,9 +259,14 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const puedeEditarDatos = vista === 'resumen' && puede(perfil, 'ordenes.editar')
     && !['ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)
   // «Cambiar de cliente»: Administración, con los dos permisos que exige la base.
-  const cambiaCliente = puedeEditarDatos && puede(perfil, 'cotizaciones.ver_pdf_comercial') && orden.cliente_id !== null
-  const ventasParaCambio = cambiaCliente
-    ? await cotizacionesParaCambio(orden.cliente_id, orden.tipo_carroceria?.id ?? null) : []
+  // Solo la OT de una carrocería: la de reparación no tiene unidad que pasar a otra venta.
+  const carroceriaDeLaOt = orden.tipo_carroceria?.id ?? null
+  const cambiaCliente = puedeEditarDatos && puede(perfil, 'cotizaciones.ver_pdf_comercial')
+    && orden.cliente_id !== null && carroceriaDeLaOt !== null
+  // Lo que la base rechazaría al enviar (liberación, entrega, trámite) se dice al abrir.
+  const [ventasParaCambio, trabaDelCambio]: [Awaited<ReturnType<typeof cotizacionesParaCambio>>, string | null] = cambiaCliente
+    ? await Promise.all([cotizacionesParaCambio(orden.cliente_id, carroceriaDeLaOt), trabaDelCambioDeCliente(orden.id)])
+    : [[], null]
   const responsablesDisponibles = vista === 'resumen' && perfil.rol.codigo === 'ADMINISTRACION'
     && puedeEditarDatos ? await responsablesDeOrden() : []
 
@@ -664,6 +669,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                     <CambiarCliente
                       orden={{ id: orden.id, numero: orden.numero, actualizado_en: orden.actualizado_en, cliente: cliente?.razon_social ?? null, fecha_entrega: orden.fecha_entrega_comprometida ?? null }}
                       ventas={ventasParaCambio}
+                      traba={trabaDelCambio}
                     />
                   )}
                   <EditarOrden orden={orden} />

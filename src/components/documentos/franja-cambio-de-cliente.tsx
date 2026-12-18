@@ -35,7 +35,9 @@ export function FranjaCambioDeCliente({ cambio, puedeRehacerPdf = false }: { cam
   const total = cambio.frentes.length
   const alineadas = cambio.frentes.filter((f) => f.enterado_en).length
   const detalle = `/avisos/cambio-de-cliente/${cambio.id}`
-  const pendiente = alineadas < total
+  // Un cambio que ya no vale (la OT se anuló, o la unidad volvió a cambiar) no
+  // pide «Enterado»: «0 de 14 áreas se alinearon» se leía como algo por hacer.
+  const pendiente = cambio.vigente && alineadas < total
   const enAmbar = cambio.me_toca
 
   return (
@@ -44,7 +46,7 @@ export function FranjaCambioDeCliente({ cambio, puedeRehacerPdf = false }: { cam
       className={enAmbar
         ? 'mb-4 space-y-2 rounded-[var(--radius-base)] border border-aviso/40 bg-aviso-suave px-3 py-3 text-sm text-texto'
         : 'mb-4 space-y-1 rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-sm text-texto'}
-      data-franja-cambio-de-cliente={pendiente ? 'pendiente' : 'alineado'}
+      data-franja-cambio-de-cliente={!cambio.vigente ? 'ya-no-vale' : pendiente ? 'pendiente' : 'alineado'}
       data-me-toca={enAmbar ? '' : undefined}
     >
       <p className={enAmbar ? 'flex items-center gap-2 font-semibold text-aviso' : 'flex items-start gap-2'}>
@@ -72,9 +74,13 @@ export function FranjaCambioDeCliente({ cambio, puedeRehacerPdf = false }: { cam
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {cambio.mi_frente && cambio.vigente && <MarcarEnterado cambioId={cambio.id} puesto={cambio.mi_frente} yaEnterado={!cambio.me_toca} />}
         <span className="text-texto-suave" data-quien-falta>
-          {pendiente
-            ? `${alineadas} de ${total} ${total === 1 ? 'área se alineó' : 'áreas se alinearon'}.`
-            : total > 0 ? 'Todas las áreas se alinearon.' : ''}
+          {!cambio.vigente
+            ? (cambio.ot_anulada
+              ? 'La OT se anuló: este cambio ya no pide «Enterado».'
+              : 'La unidad volvió a cambiar de cliente: este cambio ya no pide «Enterado».')
+            : pendiente
+              ? `${alineadas} de ${total} ${total === 1 ? 'área se alineó' : 'áreas se alinearon'}.`
+              : total > 0 ? 'Todas las áreas se alinearon.' : ''}
         </span>
         <Link href={detalle} className={ENLACE}>
           {pendiente ? 'Ver quién se alineó' : 'Ver el cambio'}

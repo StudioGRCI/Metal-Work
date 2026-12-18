@@ -21,9 +21,11 @@ export type VentaParaCambio = { id: string; numero: string; cliente: string }
  * y su código no cambian, la venta de antes sigue viva y cada área que trabaja
  * la unidad recibe el aviso para marcar «Enterado».
  */
-export function CambiarCliente({ orden, ventas }: {
+export function CambiarCliente({ orden, ventas, traba = null }: {
   orden: { id: string; numero: string; actualizado_en: string; cliente: string | null; fecha_entrega: string | null }
   ventas: VentaParaCambio[]
+  /** Lo que la base rechazaría al enviar (liberación, entrega, trámite), con sus palabras. */
+  traba?: string | null
 }) {
   const [abierta, abrir] = useState(false)
   const [elegida, elegir] = useState('')
@@ -55,7 +57,11 @@ export function CambiarCliente({ orden, ventas }: {
             <p className="text-sm text-texto-suave text-pretty">
               La unidad pasa a la cotización aprobada de otro cliente. La OT conserva su número y su código interno.
             </p>
-            {ventas.length === 0 ? (
+            {traba ? (
+              <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto text-pretty" data-traba-del-cambio>
+                {traba}
+              </p>
+            ) : ventas.length === 0 ? (
               <p className="rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-sm text-texto" data-sin-ventas>
                 No hay una cotización aprobada de otro cliente, de esta carrocería, que espere su OT. Ventas la sube y Gerencia la aprueba primero.
               </p>
@@ -69,7 +75,7 @@ export function CambiarCliente({ orden, ventas }: {
               </Campo>
             )}
             {/* Sin cotización que elegir no se pide lo demás: se escribía para nada. */}
-            {ventas.length > 0 && (
+            {!traba && ventas.length > 0 && (
               <>
                 <Campo etiqueta="Fecha de entrega al nuevo cliente" htmlFor="cambio-fecha" requerido>
                   <Entrada id="cambio-fecha" name="fecha_entrega" type="date" required defaultValue={orden.fecha_entrega ?? ''} />
@@ -81,7 +87,7 @@ export function CambiarCliente({ orden, ventas }: {
                 </Campo>
               </>
             )}
-            {venta && (
+            {!traba && venta && (
               <label className="flex items-start gap-2 rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto">
                 <input name="confirmar" type="checkbox" required className="mt-1" />
                 <span className="text-pretty">
@@ -93,7 +99,7 @@ export function CambiarCliente({ orden, ventas }: {
             )}
           </fieldset>
           <PieDeVentana error={error} enviando={enviando} alCancelar={() => abrir(false)}
-            texto="Cambiar de cliente y avisar" disabled={ventas.length === 0} />
+            texto="Cambiar de cliente y avisar" disabled={Boolean(traba) || ventas.length === 0} />
         </form>
       </Ventana>
     </>

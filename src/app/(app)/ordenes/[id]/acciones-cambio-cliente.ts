@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
-import { EN_PAPEL, rehacerPdfDelCambio } from '@/lib/documentos/pdf-del-cambio'
+import { EN_PAPEL, PDF_EN_DUDA, rehacerPdfDelCambio } from '@/lib/documentos/pdf-del-cambio'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -54,9 +54,11 @@ export async function cambiarClienteDeLaOt(_previo: unknown, datos: FormData): P
   revalidar(v.orden_id)
   return {
     ok: true,
-    mensaje: pdf
-      ? `Cliente cambiado y áreas avisadas, pero el PDF de la OT sigue con el cliente de antes: ${pdf} Rehazlo desde la franja del cambio.`
-      : 'Cliente cambiado. Todas las áreas recibieron el aviso.',
+    mensaje: pdf === PDF_EN_DUDA
+      ? `Cliente cambiado y áreas avisadas. ${PDF_EN_DUDA} Si sigue con el cliente de antes, rehazlo desde la franja del cambio.`
+      : pdf
+        ? `Cliente cambiado y áreas avisadas, pero el PDF de la OT sigue con el cliente de antes: ${pdf} Rehazlo desde la franja del cambio.`
+        : 'Cliente cambiado. Todas las áreas recibieron el aviso.',
     datos: { cambio: data, pdfPendiente: pdf },
   }
 }

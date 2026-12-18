@@ -138,6 +138,25 @@ begin
                          where unidad_id = (select unidad_id from public.ordenes_trabajo where id = current_setting('prueba.ot')::uuid)) = 2,
     'La unidad tiene la OT anulada de antes y la que avanza');
 
+  -- El trámite de la unidad a nombre del primer cliente: primero se resuelve.
+  perform set_config('session_replication_role', 'replica', true);
+  insert into public.tramites (id, numero, tipo_id, tipo_nombre, ambito, entidad, asunto, unidad_id, cliente_id, orden_id,
+                               origen, registrado_por)
+  select '00000000-0000-4000-8000-000000000576', 'QA-576-T', (select id from public.tramite_tipos order by id limit 1),
+         'Placas de prueba', 'UNIDAD', 'SUNARP', 'Trámite de prueba 576', o.unidad_id, o.cliente_id, o.id,
+         'MANUAL', current_setting('prueba.tra')::uuid
+    from public.ordenes_trabajo o where o.id = current_setting('prueba.ot')::uuid;
+  perform set_config('session_replication_role', 'origin', true);
+  perform pg_temp.como('prueba.oficina');
+  perform test.afirmar(public.traba_del_cambio_de_cliente(current_setting('prueba.ot')::uuid) like '%trámite a nombre de % (QA-576-T)%',
+    'La ventana sabe antes de escribir que el trámite traba el cambio');
+  perform test.debe_fallar('select pg_temp.cambiar()', 'Con el trámite a nombre del primer cliente no se cambia',
+    '(QA-576-T). Trámites pide su anulación');
+  reset role;
+  perform set_config('session_replication_role', 'replica', true);
+  delete from public.tramites where id = '00000000-0000-4000-8000-000000000576';
+  perform set_config('session_replication_role', 'origin', true);
+
   -- Con la liberación de Tesorería, tampoco.
   perform set_config('session_replication_role', 'replica', true);
   insert into public.liberaciones_tesoreria (id, orden_id)
@@ -153,7 +172,7 @@ begin
   perform pg_temp.como('prueba.oficina');
   perform test.debe_fallar($q$select pg_temp.cambiar('ok')$q$, 'Sin motivo no se cambia', 'motivo');
   reset role;
-  raise notice '  ok · Ventas no puede; con liberación o sin motivo no se cambia';
+  raise notice '  ok · Ventas no puede; con liberación, con trámite del primer cliente o sin motivo no se cambia';
 end $$;
 
 -- 3. Administración la pasa al cliente con prisa ----------------------------------
@@ -185,9 +204,6 @@ begin
   perform test.afirmar((select cotizacion_pdf_id = current_setting('prueba.cot_a')::uuid and anulada_en is null
                           from public.facturas_venta where id = '00000000-0000-4000-8000-000000000576'),
     'La factura de la venta de antes no trabó el cambio y se queda con esa venta');
-  perform test.afirmar((select codigo_interno is null from public.v_facturas_venta_por_unidad
-                         where factura_id = '00000000-0000-4000-8000-000000000576'),
-    'Esa factura ya no se lee en el código que pasó al cliente nuevo');
   -- La respuesta se perdió y Administración envía lo mismo otra vez, desde la
   -- pantalla de antes del cambio: ya quedó la primera vez.
   perform pg_temp.como('prueba.oficina');
@@ -218,9 +234,7 @@ begin
     (select cotizacion_pdf_id from public.ordenes_trabajo where id = current_setting('prueba.ot_nueva')::uuid)
       = current_setting('prueba.cot_a')::uuid,
     'La venta de antes recibe su nueva OT');
-  perform test.afirmar((select codigo_interno = 'QA-576 N' from public.v_facturas_venta_por_unidad
-                         where factura_id = '00000000-0000-4000-8000-000000000576'),
-    'Con su nueva OT, la factura de la venta de antes se lee en su código nuevo');
+
   raise notice '  ok · la venta de QA PRIMER COMPRADOR 576 siguió viva y recibió su nueva OT';
 end $$;
 
@@ -240,8 +254,8 @@ begin
   end loop;
   perform test.afirmar(
     (select cuerpo from public.notificaciones where usuario_id = current_setting('prueba.almacen')::uuid and origen_id = v_cambio)
-      like '%Nueva fecha de entrega:%La venta de QA PRIMER COMPRADOR 576 sigue vigente y espera su nueva OT; lo que ya se le facturó se queda con esa venta.',
-    'El aviso dice la nueva fecha, que la venta de antes sigue y que su factura se queda con ella');
+      like '%Nueva fecha de entrega:%La venta de QA PRIMER COMPRADOR 576 sigue vigente y espera su nueva OT.',
+    'El aviso dice la nueva fecha y que la venta de antes sigue, sin hablar de lo facturado (lo lee la planta)');
   perform test.afirmar(not exists (select 1 from public.notificaciones
                                     where origen_id = v_cambio
                                       and usuario_id in (current_setting('prueba.log')::uuid, current_setting('prueba.por')::uuid,
@@ -254,7 +268,7 @@ begin
     'Cada puesto que trabaja la unidad tiene su «Enterado» pendiente');
   perform test.afirmar(
     (select array_agg(nombre) from public.ot_cambio_de_cliente_frentes where cambio_id = v_cambio and frente like 'VENTAS:%')
-      = array['Ventas (Vico Ventas)'],
+      = array['Ventas, Vico Ventas'],
     'De Ventas se alinea el vendedor de las ventas, por su nombre');
   perform test.afirmar(not exists (select 1 from public.notificaciones
                                     where origen_id = v_cambio and usuario_id = current_setting('prueba.otra_venta')::uuid),

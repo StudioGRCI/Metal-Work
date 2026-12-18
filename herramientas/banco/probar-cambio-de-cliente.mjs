@@ -301,7 +301,7 @@ for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
 // 6. De Ventas se alinea quien vendió las dos ventas ----------------------------
 {
   const frentes = (await base.query(`select frente, nombre from public.ot_cambio_de_cliente_frentes where cambio_id = $1 and frente like 'VENTAS:%'`, [cambio.id])).rows
-  comprobar(frentes.length === 1 && frentes[0].frente === `VENTAS:${ventas}` && frentes[0].nombre.startsWith('Ventas ('),
+  comprobar(frentes.length === 1 && frentes[0].frente === `VENTAS:${ventas}` && frentes[0].nombre.startsWith('Ventas, '),
     `[base] de Ventas se alinea quien vendió (${frentes.map((f) => f.nombre).join(', ')})`)
 }
 
@@ -361,6 +361,54 @@ for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
   await capturar(pagina, 'cambio-cliente-segundo-almacen-390', '[data-franja-cambio-de-cliente]')
   comprobar(errores.length === 0, `[Almacén 390] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
   await contexto.close()
+}
+
+// 8. Lo que traba el cambio se dice al abrir la ventana, y la OT sin carrocería no lo ofrece
+{
+  const tramitador = await idDe('tramitador.local@metalwork.test')
+  const tramite = (await uno('select gen_random_uuid() as id')).id
+  // Como lo deja el Tramitador (la regla del trámite la prueba el check 576).
+  await base.query('begin')
+  await base.query(`set local session_replication_role = replica`)
+  await base.query(`insert into public.tramites (id, numero, tipo_id, tipo_nombre, ambito, entidad, asunto, unidad_id, cliente_id, orden_id, origen, registrado_por)
+                    select $1::uuid, 'BANCO-T-' || $3, (select id from public.tramite_tipos order by id limit 1), 'Placas de prueba', 'UNIDAD',
+                           'SUNARP', 'Trámite de prueba (banco)', o.unidad_id, o.cliente_id, o.id, 'MANUAL', $2::uuid
+                      from public.ordenes_trabajo o where o.id = $4::uuid`, [tramite, tramitador, n, ot])
+  await base.query('commit')
+  for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
+    const { pagina, contexto, errores } = await entrar('administracion.local@metalwork.test', viewport)
+    await pagina.goto(`${BASE}/ordenes/${ot}`, { waitUntil: 'networkidle' })
+    await pagina.locator('[data-cambiar-cliente]').click()
+    const ventana = pagina.getByRole('dialog')
+    await ventana.waitFor({ timeout: 15000 })
+    const traba = limpio(await ventana.locator('[data-traba-del-cambio]').innerText().catch(() => ''))
+    comprobar(traba.includes(`trámite a nombre de ${clienteA.razon_social} (BANCO-T-${n})`)
+      && (await ventana.locator('#cambio-venta, #cambio-motivo').count()) === 0
+      && await ventana.getByRole('button', { name: 'Cambiar de cliente y avisar' }).isDisabled(),
+    `[Administración ${tam}] la ventana dice el trámite al abrirse, sin campos y sin enviar («${traba.slice(0, 120)}»)`)
+    await pagina.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
+    await pagina.screenshot({ path: `${CAPTURAS}/cambio-cliente-traba-${tam}.png` })
+    comprobar((await seSaleDeCostado(pagina)) <= 1, `[Administración ${tam}] nada se sale de costado`)
+    comprobar(errores.length === 0, `[Administración ${tam}] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
+    await contexto.close()
+  }
+  await base.query('begin')
+  await base.query(`set local session_replication_role = replica`)
+  await base.query(`delete from public.tramites where id = $1`, [tramite])
+  await base.query('commit')
+
+  const sinCarroceria = await uno(`select id, numero from public.ordenes_trabajo
+                                    where tipo_carroceria_id is null and cliente_id is not null
+                                      and estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA') order by numero limit 1`)
+  if (sinCarroceria) {
+    const { pagina, contexto } = await entrar('administracion.local@metalwork.test', MONITOR)
+    await pagina.goto(`${BASE}/ordenes/${sinCarroceria.id}`, { waitUntil: 'networkidle' })
+    await pagina.getByRole('button', { name: 'Editar OT', exact: true }).waitFor({ timeout: 20000 }).catch(() => {})
+    comprobar((await pagina.getByRole('button', { name: 'Editar OT', exact: true }).count()) === 1
+      && (await pagina.locator('[data-cambiar-cliente]').count()) === 0,
+    `[Administración] la OT ${sinCarroceria.numero}, sin carrocería, no ofrece «Cambiar de cliente»`)
+    await contexto.close()
+  }
 }
 
 await navegador.close()

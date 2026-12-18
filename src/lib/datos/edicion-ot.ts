@@ -14,6 +14,8 @@ const POR_TANDA = 150
  * nueva es justo la que más falta hace ver.
  */
 export async function cotizacionesParaCambio(clienteId: string | null, carroceriaId: string | null) {
+  // Sin carrocería no hay unidad que pasar: la base pide la misma carrocería.
+  if (!carroceriaId) return []
   const supabase = await createClient()
   const { data: ventas, error } = await todasLasFilas(() => {
     let consulta = supabase.from('cotizaciones_pdf')
@@ -22,8 +24,7 @@ export async function cotizacionesParaCambio(clienteId: string | null, carroceri
       // A la archivada no se le pasa ninguna OT (migración 20261210600000).
       .is('archivada_en', null)
     if (clienteId) consulta = consulta.neq('cliente_id', clienteId)
-    if (carroceriaId) consulta = consulta.eq('tipo_carroceria_id', carroceriaId)
-    return consulta
+    return consulta.eq('tipo_carroceria_id', carroceriaId)
   }, ['creado_en.desc', 'id'])
   if (error) throw new Error('No se pudieron cargar las cotizaciones para el cambio de cliente.')
   if (ventas.length === 0) return []
@@ -42,4 +43,21 @@ export async function cotizacionesParaCambio(clienteId: string | null, carroceri
   return ventas
     .filter((v) => (conOt.get(v.id) ?? 0) < (v.cantidad_unidades ?? 1))
     .map((v) => ({ id: v.id, numero: v.numero, cliente: v.cliente?.razon_social ?? 'Cliente' }))
+}
+
+/**
+ * Lo que traba el cambio de cliente de esta OT (la liberación de Tesorería, la
+ * entrega o un trámite a nombre del cliente de ahora), con las palabras de la
+ * base, o null si nada lo traba. La ventana lo dice al abrirse: antes se
+ * llenaba la venta, la fecha y el motivo para leer el rechazo al enviar.
+ */
+export async function trabaDelCambioDeCliente(ordenId: string): Promise<string | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('traba_del_cambio_de_cliente', { p_orden: ordenId })
+  // Si no se pudo preguntar, la base lo dice igual al enviar.
+  if (error) {
+    console.error('No se pudo preguntar qué traba el cambio de cliente:', error.message)
+    return null
+  }
+  return data ?? null
 }
