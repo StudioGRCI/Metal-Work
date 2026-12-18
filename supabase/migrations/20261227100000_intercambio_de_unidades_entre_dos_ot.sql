@@ -27,6 +27,8 @@
 --     celular: «Administración intercambió las unidades de las OT …». Las dos OT
 --     muestran su franja; un «Enterado» alinea al puesto con las dos, y la
 --     cuenta de lo pendiente las cuenta una vez.
+--   * La franja y la página del aviso nombran la otra OT y llevan a ella
+--     (`parejas_de_cambios_de_cliente`).
 --   * Sigue la regla de hoy, para las dos: con liberación de Tesorería, entrega
 --     o factura no se cambia (Contabilidad anula primero la factura), y la
 --     unidad que también está en otra OT viva tampoco. Los pagos no se
@@ -632,6 +634,23 @@ begin
   if a.cliente_id is not distinct from b.cliente_id then
     raise exception 'Las OT % y % son del mismo cliente: no hay nada que intercambiar.', a.numero, b.numero;
   end if;
+  -- Lo mismo que mira cada paso, dicho antes con el número de cada OT: si la otra
+  -- se cerró o su cliente se desactivó desde que se abrió la ventana, «La OT ya
+  -- está cerrada.» no decía cuál.
+  if a.estado in ('ENTREGADA','FACTURADA','ANULADA') then
+    raise exception 'La OT % ya está cerrada: no se intercambia.', a.numero;
+  end if;
+  if b.estado in ('ENTREGADA','FACTURADA','ANULADA') then
+    raise exception 'La OT % ya está cerrada: elige otra OT.', b.numero;
+  end if;
+  if exists (select 1 from public.cotizaciones_pdf q join public.clientes k on k.id = q.cliente_id
+              where q.id = b.cotizacion_pdf_id and not k.activo) then
+    raise exception 'El cliente de la OT % no está activo: la unidad de la OT % no puede pasar a él.', b.numero, a.numero;
+  end if;
+  if exists (select 1 from public.cotizaciones_pdf q join public.clientes k on k.id = q.cliente_id
+              where q.id = a.cotizacion_pdf_id and not k.activo) then
+    raise exception 'El cliente de la OT % no está activo: la unidad de la OT % no puede pasar a él.', a.numero, b.numero;
+  end if;
   if exists (select 1 from public.cotizaciones_pdf q where q.id in (a.cotizacion_pdf_id, b.cotizacion_pdf_id)
               and (q.estado <> 'APROBADA' or q.archivada_en is not null)) then
     raise exception 'Las dos ventas tienen que estar aprobadas y sin archivar para intercambiar sus unidades.';
@@ -749,12 +768,24 @@ declare
   v_fila public.ot_cambio_de_cliente_frentes%rowtype;
   c public.ot_cambios_de_cliente%rowtype;
   v_pareja uuid;
+  v_marcadas integer := 0;
+  v_n integer;
+  v_numero text;
+  v_numero_pareja text;
 begin
   if v_yo is null then raise exception 'Inicia sesión.'; end if;
   select f.frente, f.nombre into v_frente, v_nombre from public.frente_para_alinearse(v_yo) f;
   -- El cambio se toma: si los dos últimos marcan a la vez, el segundo espera y
-  -- ve la marca del primero, y quien hizo el cambio recibe su aviso.
-  select * into c from public.ot_cambios_de_cliente where id = p_cambio for update;
+  -- ve la marca del primero, y quien hizo el cambio recibe su aviso. En el
+  -- intercambio se toman los dos cambios, siempre en el mismo orden: si uno marca
+  -- desde la OT A y otro desde la B, ni se pierde el aviso ni se traban entre sí
+  -- (20261227100000).
+  perform 1 from public.ot_cambios_de_cliente
+   where id = p_cambio
+      or id = (select x.pareja_id from public.ot_cambios_de_cliente x where x.id = p_cambio)
+   order by id
+     for update;
+  select * into c from public.ot_cambios_de_cliente where id = p_cambio;
   if not found then raise exception 'No se encontró el cambio de cliente.'; end if;
   if exists (select 1 from public.ordenes_trabajo where id = c.orden_id and estado = 'ANULADA') then
     raise exception 'La OT de este cambio se anuló: ya no hace falta marcar «Enterado».';
@@ -768,7 +799,6 @@ begin
     raise exception 'Tu puesto no está entre las áreas que se alinean con este cambio.';
   end if;
 
-  -- Lo que es de esta persona se da por leído, lo haya marcado ella u otro de su puesto.
   -- La otra OT del intercambio, si su cambio sigue vigente: un solo «Enterado»
   -- alinea al puesto con las dos (20261227100000).
   select d.id into v_pareja from public.ot_cambios_de_cliente d
@@ -780,31 +810,45 @@ begin
     update public.ot_cambio_de_cliente_frentes
        set enterado_por = v_yo, enterado_en = now()
      where cambio_id = v_pareja and frente = v_frente and enterado_en is null;
+    get diagnostics v_marcadas = row_count;
   end if;
 
+  -- Lo que es de esta persona se da por leído, lo haya marcado ella u otro de su
+  -- puesto; el aviso del intercambio también si la otra OT volvió a cambiar.
   update public.notificaciones set leida_en = now()
-   where usuario_id = v_yo and origen_tabla = 'ot_cambios_de_cliente' and origen_id in (p_cambio, v_pareja)
+   where usuario_id = v_yo and origen_tabla = 'ot_cambios_de_cliente'
+     and origen_id in (p_cambio, c.pareja_id)
      and leida_en is null;
 
-  if v_fila.enterado_en is not null then
+  if v_fila.enterado_en is null then
+    update public.ot_cambio_de_cliente_frentes
+       set enterado_por = v_yo, enterado_en = now()
+     where id = v_fila.id;
+    get diagnostics v_n = row_count;
+    v_marcadas := v_marcadas + v_n;
+  end if;
+  if v_marcadas = 0 then
     return v_nombre;  -- ya lo marcó alguien de su puesto: queda como estaba
   end if;
-  update public.ot_cambio_de_cliente_frentes
-     set enterado_por = v_yo, enterado_en = now()
-   where id = v_fila.id;
 
-  -- Cuando se alineó el último, quien hizo el cambio se entera.
+  -- Cuando se alineó el último (en el intercambio, el último de las dos OT),
+  -- quien hizo el cambio se entera una vez.
   if not exists (select 1 from public.ot_cambio_de_cliente_frentes
-                  where cambio_id = p_cambio and enterado_en is null) then
+                  where cambio_id in (p_cambio, v_pareja) and enterado_en is null) then
+    select numero into v_numero from public.ordenes_trabajo where id = c.orden_id;
+    select o.numero into v_numero_pareja
+      from public.ot_cambios_de_cliente d join public.ordenes_trabajo o on o.id = d.orden_id
+     where d.id = v_pareja;
     perform public.notificar_a_usuario(
       c.creado_por,
-      case when c.tipo = 'INTERCAMBIO'
-           then format('Todas las áreas se alinearon con el intercambio de la OT %s',
-                       (select numero from public.ordenes_trabajo where id = c.orden_id))
-           else format('Todas las áreas se alinearon con el cambio de la OT %s',
-                       (select numero from public.ordenes_trabajo where id = c.orden_id)) end,
-      case when c.tipo = 'INTERCAMBIO'
-           then format('Las áreas marcaron «Enterado»: la unidad de la OT ya es de %s para todos, y la otra OT del intercambio también quedó alineada.', c.cliente_despues)
+      case when v_numero_pareja is not null
+           then format('Todas las áreas se alinearon con el intercambio de las OT %s y %s', v_numero, v_numero_pareja)
+           when c.tipo = 'INTERCAMBIO'
+           then format('Todas las áreas se alinearon con el intercambio de la OT %s', v_numero)
+           else format('Todas las áreas se alinearon con el cambio de la OT %s', v_numero) end,
+      case when v_numero_pareja is not null
+           then format('Las áreas marcaron «Enterado» en las dos OT: la unidad de la OT %s ya es de %s, y la de la OT %s, de %s, para todos.',
+                       v_numero, c.cliente_despues, v_numero_pareja, c.cliente_antes)
            else format('Las áreas marcaron «Enterado»: la unidad ya es de %s para todos.', c.cliente_despues) end,
       '/avisos/cambio-de-cliente/' || p_cambio, 'ot_cambios_de_cliente', p_cambio, v_yo);
   end if;
@@ -831,3 +875,32 @@ AS $function$
      and not exists (select 1 from public.ot_cambios_de_cliente d
                       where d.orden_id = c.orden_id and d.creado_en > c.creado_en);
 $function$;
+
+-- 7. La otra OT del intercambio, para nombrarla -----------------------------------
+
+-- La franja de la OT y la página del aviso decían «con otra OT» sin decir cuál, y
+-- el taller trabaja las dos unidades. Se lee aparte de `cambios_de_cliente` para
+-- no cambiar lo que esa devuelve. Lo ve quien ve los dos cambios: el aviso ya le
+-- nombró las dos OT.
+create or replace function public.parejas_de_cambios_de_cliente(p_cambios uuid[])
+returns table (cambio_id uuid, pareja_id uuid, orden_id uuid, orden_numero text, vigente boolean, ve_la_ot boolean)
+language sql
+stable security definer
+set search_path to 'public'
+as $$
+  select c.id, d.id, d.orden_id, o.numero::text,
+         o.estado <> 'ANULADA'
+           and not exists (select 1 from public.ot_cambios_de_cliente e
+                            where e.orden_id = d.orden_id and e.creado_en > d.creado_en),
+         public.puede_ver_orden(d.orden_id)
+    from public.ot_cambios_de_cliente c
+    join public.ot_cambios_de_cliente d on d.id = c.pareja_id
+    join public.ordenes_trabajo o on o.id = d.orden_id
+   where c.id = any(p_cambios)
+     and public.usuario_actual() is not null
+     and public.puede_ver_cambio_de_cliente(c.id)
+     and public.puede_ver_cambio_de_cliente(d.id);
+$$;
+
+revoke all on function public.parejas_de_cambios_de_cliente(uuid[]) from public, anon;
+grant execute on function public.parejas_de_cambios_de_cliente(uuid[]) to authenticated;

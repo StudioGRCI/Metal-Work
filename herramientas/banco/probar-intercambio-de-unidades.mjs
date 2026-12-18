@@ -158,8 +158,12 @@ const seSaleDeCostado = (pagina) => pagina.evaluate(() => document.documentEleme
   await ventana.locator('#cambio-otra').selectOption(otB)
   comprobar(await ventana.locator('#cambio-fecha').inputValue() === otb.fecha && await ventana.locator('#cambio-fecha-otra').inputValue() === ota.fecha,
     '[Administración 390] cada fecha arranca con la que tenía la otra OT')
+  // En el teléfono la lista corta el código y el avance: van en la ficha de la OT elegida.
+  const ficha = limpio(await ventana.locator('[data-ot-elegida]').innerText().catch(() => ''))
+  comprobar(ficha.includes(clienteB.razon_social) && ficha.includes(codigoB) && /AVANCE/i.test(ficha) && /Esta OT/.test(ficha),
+    `[Administración 390] la ficha de la OT elegida dice cliente, código y el avance de las dos: «${ficha.slice(0, 160)}»`)
   await ventana.locator('#cambio-motivo').fill('Agroindustrias la necesita antes; Transportes Andinos acepta la que va más atrás.')
-  comprobar((await ventana.getByText(/se mueven juntas o ninguna/).count()) === 1, '[Administración 390] la confirmación dice que se mueven juntas o ninguna')
+  comprobar((await ventana.getByText(/[Ss]e mueven juntas o ninguna/).count()) === 1, '[Administración 390] la confirmación dice que se mueven juntas o ninguna')
   await pagina.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
   await pagina.screenshot({ path: `${CAPTURAS}/intercambio-ventana-390.png` })
   comprobar((await seSaleDeCostado(pagina)) <= 1, '[Administración 390] nada se sale de costado')
@@ -206,7 +210,7 @@ let cambioB
 
   await pagina.goto(`${BASE}/ordenes/${otA}`, { waitUntil: 'networkidle' })
   const franja = limpio(await pagina.locator('[data-franja-cambio-de-cliente]').first().innerText().catch(() => ''))
-  comprobar(/intercambio con otra OT/i.test(franja) && franja.includes(clienteB.razon_social) && franja.includes(clienteA.razon_social), `[Administración] la franja de la OT ${ota.numero} dice el intercambio: «${franja.slice(0, 160)}»`)
+  comprobar(franja.includes(`intercambio con la OT ${otb.numero}`) && franja.includes(clienteB.razon_social) && franja.includes(clienteA.razon_social), `[Administración] la franja de la OT ${ota.numero} dice el intercambio: «${franja.slice(0, 160)}»`)
   await capturar(pagina, 'intercambio-ot-1440', '[data-franja-cambio-de-cliente]')
   comprobar((await seSaleDeCostado(pagina)) <= 1, '[Administración] nada se sale de costado')
   comprobar(errores.length === 0, `[Administración] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
@@ -218,9 +222,11 @@ let cambioB
   const { pagina, contexto, errores } = await entrar('almacen.local@metalwork.test', TELEFONO)
   await pagina.goto(`${BASE}/avisos/cambio-de-cliente/${cambioA.id}`, { waitUntil: 'networkidle' })
   const titulo = limpio(await pagina.locator('h1').first().innerText())
-  comprobar(titulo === `La OT ${ota.numero} intercambió su unidad con otra OT`, `[Almacén 390] el aviso dice que es un intercambio: «${titulo}»`)
+  comprobar(titulo === `Las OT ${ota.numero} y ${otb.numero} intercambiaron sus unidades`, `[Almacén 390] el aviso dice que es un intercambio: «${titulo}»`)
   const aviso = limpio(await pagina.locator('[data-aviso-del-cambio]').first().innerText())
   comprobar(aviso.includes(`intercambió las unidades de las OT ${ota.numero}`) && aviso.includes(otb.numero), '[Almacén 390] el aviso nombra las dos OT')
+  comprobar((await pagina.getByRole('link', { name: `Ver el de la OT ${otb.numero}` }).count()) === 1,
+    '[Almacén 390] desde el cambio de una OT se llega al de la otra')
   await capturar(pagina, 'intercambio-aviso-390')
   await pagina.locator('[data-marcar-enterado]').first().click()
   await pagina.locator('[data-enterado]').first().waitFor({ timeout: 30000 }).catch(() => {})

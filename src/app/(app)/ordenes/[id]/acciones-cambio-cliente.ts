@@ -102,25 +102,30 @@ async function intercambiar(perfil: Awaited<ReturnType<typeof exigirSesion>>, da
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (!data) return { ok: false, error: NO_TOCO_NADA }
-  // El cambio de la otra OT, para rehacer su PDF con su propio cambio.
-  const [{ data: pareja, error: errorPareja }, { data: laOtra }] = await Promise.all([
+  // El PDF de esta OT sale mientras se lee el cambio de la otra, para rehacer el
+  // suyo con su propio cambio.
+  const [esta, { data: pareja, error: errorPareja }, { data: numeros, error: errorNumeros }] = await Promise.all([
+    rehacerPdfDelCambio(perfil, v.orden_id, data, v.motivo),
     supabase.from('ot_cambios_de_cliente').select('pareja_id').eq('id', data).maybeSingle(),
-    supabase.from('ordenes_trabajo').select('numero').eq('id', v.otra_id).maybeSingle(),
+    supabase.from('ordenes_trabajo').select('id, numero').in('id', [v.orden_id, v.otra_id]),
   ])
   if (errorPareja) console.error('Intercambio: no se pudo leer el cambio de la otra OT:', errorPareja.message)
-  const esta = await rehacerPdfDelCambio(perfil, v.orden_id, data, v.motivo)
+  if (errorNumeros) console.error('Intercambio: no se pudo leer el número de las OT:', errorNumeros.message)
   const otra = pareja?.pareja_id ? await rehacerPdfDelCambio(perfil, v.otra_id, pareja.pareja_id, v.motivo) : null
+  const numeroDe = (id: string) => numeros?.find((o) => o.id === id)?.numero ?? null
+  const numeroOtra = numeroDe(v.otra_id)
   const avisos = [
-    sobreElPdf(null, esta === EN_PAPEL ? null : esta),
+    sobreElPdf(numeroDe(v.orden_id), esta === EN_PAPEL ? null : esta),
     pareja?.pareja_id
-      ? sobreElPdf(laOtra?.numero ?? null, otra === EN_PAPEL ? null : otra)
-      : `No se pudo rehacer el PDF de la OT ${laOtra?.numero ?? 'del intercambio'}: ábrela y rehazlo desde la franja del cambio.`,
+      ? sobreElPdf(numeroOtra, otra === EN_PAPEL ? null : otra)
+      // Sin su cambio no se sabe si su PDF salió: puede ser de papel y no pedir nada.
+      : `No se pudo revisar el PDF de la OT ${numeroOtra ?? 'del intercambio'}: ábrela y, si su franja lo pide, rehazlo desde ahí.`,
   ].filter(Boolean)
   revalidar(v.orden_id, v.otra_id)
   return {
     ok: true,
     mensaje: avisos.length
-      ? `Unidades intercambiadas y áreas avisadas. ${avisos.join(' ')} Se rehace desde la franja del cambio de esa OT.`
+      ? `Unidades intercambiadas y áreas avisadas. ${avisos.join(' ')} ${avisos.length > 1 ? 'Cada uno se rehace desde la franja del cambio de su OT.' : 'Se rehace desde la franja del cambio de esa OT.'}`
       : 'Unidades intercambiadas. Todas las áreas recibieron el aviso.',
     datos: { cambio: data, pdfPendiente: avisos.length ? avisos.join(' ') : null },
   }

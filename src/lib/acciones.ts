@@ -88,6 +88,11 @@ export function mensajeDeError(error: { message: string; code?: string }): strin
   if (error.code === '23505') {
     return /duplicate key|unique constraint/i.test(m) ? 'Ya existe un registro con esos datos.' : m
   }
+  // Una restricción de exclusión es un duplicado más (la unidad de una venta con
+  // dos OT vivas, `ex_ot_unidad_de_cotizacion`).
+  if (error.code === '23P01') {
+    return /conflicting key|exclusion constraint/i.test(m) ? 'Ya existe un registro con esos datos.' : m
+  }
   if (error.code === '23503')
     return 'El registro está referenciado por otro documento y no se puede modificar.'
   // 42501 es también el código con que las funciones del esquema explican por

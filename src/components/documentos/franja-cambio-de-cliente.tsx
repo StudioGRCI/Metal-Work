@@ -39,6 +39,8 @@ export function FranjaCambioDeCliente({ cambio, puedeRehacerPdf = false }: { cam
   // pide «Enterado»: «0 de 14 áreas se alinearon» se leía como algo por hacer.
   const pendiente = cambio.vigente && alineadas < total
   const enAmbar = cambio.me_toca
+  // El taller trabaja las dos unidades del intercambio: se dice con cuál.
+  const conLaOtra = cambio.pareja ? `con la OT ${cambio.pareja.orden_numero}` : 'con otra OT'
 
   return (
     <section
@@ -52,10 +54,10 @@ export function FranjaCambioDeCliente({ cambio, puedeRehacerPdf = false }: { cam
       <p className={enAmbar ? 'flex items-center gap-2 font-semibold text-aviso' : 'flex items-start gap-2'}>
         <ArrowLeftRight aria-hidden className={enAmbar ? 'size-4 shrink-0' : 'mt-0.5 size-4 shrink-0 text-texto-suave'} />
         {enAmbar ? (
-          <span>{cambio.tipo === 'INTERCAMBIO' ? 'Intercambio con otra OT' : 'Cambio de cliente'} · {fechaHora(cambio.creado_en)}</span>
+          <span>{cambio.tipo === 'INTERCAMBIO' ? `Intercambio ${conLaOtra}` : 'Cambio de cliente'} · {fechaHora(cambio.creado_en)}</span>
         ) : (
           <span className="text-pretty">
-            Desde el {fechaHora(cambio.creado_en)}{cambio.tipo === 'INTERCAMBIO' ? ', por un intercambio con otra OT,' : ''} la unidad es de <strong>{cambio.cliente_despues}</strong> (antes, {cambio.cliente_antes}).
+            Desde el {fechaHora(cambio.creado_en)}{cambio.tipo === 'INTERCAMBIO' ? `, por un intercambio ${conLaOtra},` : ''} la unidad es de <strong>{cambio.cliente_despues}</strong> (antes, {cambio.cliente_antes}).
           </span>
         )}
       </p>

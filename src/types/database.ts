@@ -23514,6 +23514,19 @@ export type Database = {
         }
         Returns: number
       }
+      parejas_de_cambios_de_cliente: {
+        Args: {
+          p_cambios: string[] | null
+        }
+        Returns: {
+          cambio_id: string | null
+          pareja_id: string | null
+          orden_id: string | null
+          orden_numero: string | null
+          vigente: boolean | null
+          ve_la_ot: boolean | null
+        }[]
+      }
       parte_de_unidad: {
         Args: {
           p_total: number | null

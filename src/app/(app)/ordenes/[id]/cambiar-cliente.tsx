@@ -4,11 +4,13 @@ import { ArrowLeftRight } from 'lucide-react'
 import { useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
+import { ConRotulo } from '@/components/ui/con-rotulo'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { Ventana } from '@/components/ui/ventana'
 import { useEnvio } from '@/lib/envio'
+import { fecha } from '@/lib/format'
 
 import { cambiarClienteDeLaOt } from './acciones-cambio-cliente'
 
@@ -59,7 +61,7 @@ function ListaDeTrabadas({ ots }: { ots: OtParaIntercambio[] }) {
  * El número de cada OT y su código no cambian, y cada área que trabaja la
  * unidad recibe el aviso para marcar «Enterado».
  */
-export function CambiarCliente({ orden, ventas, ots = [], traba = null, conVenta = true }: {
+export function CambiarCliente({ orden, ventas, ots = [], traba = null, conVenta = true, avance = null }: {
   orden: { id: string; numero: string; actualizado_en: string; cliente: string | null; fecha_entrega: string | null }
   ventas: VentaParaCambio[]
   /** Las OT para intercambiar, o «no se pudo leer». */
@@ -68,6 +70,8 @@ export function CambiarCliente({ orden, ventas, ots = [], traba = null, conVenta
   traba?: string | null
   /** La OT vino de una cotización: su venta sigue viva y espera otra OT, o pasa a la otra OT en el intercambio. */
   conVenta?: boolean
+  /** El avance de esta OT, para compararlo con el de la OT que se elige; null si no se leyó. */
+  avance?: number | null
 }) {
   const [abierta, abrir] = useState(false)
   const otsLibres = ots === SIN_LEER ? [] : ots.filter((o) => !o.traba)
@@ -89,6 +93,11 @@ export function CambiarCliente({ orden, ventas, ots = [], traba = null, conVenta
   const otra = otsLibres.find((o) => o.id === otraElegida)
   const antes = orden.cliente ?? 'el cliente de ahora'
   const conPunto = (s: string) => (s.endsWith('.') ? s : `${s}.`)
+  // Lo que traba a la OT elegida llega después de elegirla (se liberó, se facturó
+  // mientras tanto): lo inmediato es elegir otra.
+  const errorDelCambio = otra && error?.startsWith(`OT ${otra.numero}:`)
+    ? `Elige otra OT, o resuelve esto primero. ${error}`
+    : error
 
   const puedeEnviar = !traba && (camino === 'venta' ? ventas.length > 0 : conVenta && otsLibres.length > 0)
 
@@ -179,13 +188,31 @@ export function CambiarCliente({ orden, ventas, ots = [], traba = null, conVenta
                   </>
                 ) : (
                   <>
-                    <Campo etiqueta="OT con que se intercambia" htmlFor="cambio-otra" requerido
+                    <Campo etiqueta="OT con la que se intercambia" htmlFor="cambio-otra" requerido
                       ayuda="Las OT de esta carrocería de otros clientes, con su venta aprobada, la menos avanzada primero.">
                       <Seleccion id="cambio-otra" name="otra_id" required value={otraElegida} onChange={(e) => elegirOtra(e.target.value)}>
                         <option value="">Elige la OT</option>
                         {otsLibres.map((o) => <option key={o.id} value={o.id}>{nombreDeOt(o)}</option>)}
                       </Seleccion>
                     </Campo>
+                    {/* En el teléfono la lista corta el código y el avance, que es lo que decide. */}
+                    {otra && (
+                      <dl className="grid gap-x-4 gap-y-3 rounded-[var(--radius-base)] border border-borde p-3 text-sm text-texto sm:grid-cols-2"
+                        data-ot-elegida>
+                        <ConRotulo rotulo="Cliente">{otra.cliente}</ConRotulo>
+                        <ConRotulo rotulo="Código interno">{otra.codigo ?? 'Sin código'}</ConRotulo>
+                        <ConRotulo rotulo="Avance">
+                          <span className="tabular">{otra.avance === null ? 'Sin avance' : `${Math.round(otra.avance)} %`}</span>
+                          {avance !== null && (
+                            <span className="block text-texto-suave">
+                              Esta OT: <span className="tabular">{Math.round(avance)} %</span>
+                            </span>
+                          )}
+                        </ConRotulo>
+                        <ConRotulo rotulo="Entrega comprometida">{otra.fechaEntrega ? fecha(otra.fechaEntrega) : 'Sin fecha'}</ConRotulo>
+                        <ConRotulo rotulo="Cotización">{otra.cotizacion}</ConRotulo>
+                      </dl>
+                    )}
                     {otsTrabadas.length > 0 && (
                       <Pliegue titulo={otsTrabadas.length === 1 ? 'Por qué 1 OT no se ofrece' : `Por qué ${otsTrabadas.length} OT no se ofrecen`}
                         enCaja data-ots-trabadas="">
@@ -216,7 +243,9 @@ export function CambiarCliente({ orden, ventas, ots = [], traba = null, conVenta
                 )}
                 {puedeEnviar && (
                   <Campo etiqueta="Motivo del cambio" htmlFor="cambio-motivo" requerido
-                    ayuda="Lo leen todas las áreas en el aviso.">
+                    ayuda={camino === 'intercambio'
+                      ? 'Lo leen en el aviso Diseño, el taller, Almacén, Requerimientos, Calidad, Trámites, quien vendió cada una, Contabilidad, Tesorería y Gerencia. Los trámites de cada unidad se quedan a nombre de su cliente de antes.'
+                      : 'Lo leen todas las áreas en el aviso.'}>
                     <AreaTexto id="cambio-motivo" name="motivo" required minLength={5} maxLength={1000}
                       placeholder={camino === 'venta'
                         ? 'Por ejemplo: el cliente nuevo la necesita antes y el primero acepta esperar la siguiente'
@@ -239,18 +268,16 @@ export function CambiarCliente({ orden, ventas, ots = [], traba = null, conVenta
                   <label className="flex items-start gap-2 rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto">
                     <input name="confirmar" type="checkbox" required className="mt-1" />
                     <span className="text-pretty">
-                      Confirmo el intercambio: la unidad de la OT {orden.numero} pasa de <strong>{antes}</strong> a <strong>{otra.cliente}</strong>,
-                      y la de la OT {otra.numero} pasa de <strong>{otra.cliente}</strong> a <strong>{conPunto(antes)}</strong>{' '}
-                      Las dos OT conservan su número y su código, y se mueven juntas o ninguna. Los trámites de cada unidad se quedan a nombre
-                      de su cliente de antes. Diseño, el taller, Almacén, Requerimientos, Calidad, Trámites, quien vendió cada una,
-                      Contabilidad, Tesorería y Gerencia reciben un solo aviso.
+                      Confirmo el intercambio: la unidad de la OT {orden.numero} pasa a <strong>{otra.cliente}</strong>, y la de la
+                      OT {otra.numero}, a <strong>{conPunto(antes)}</strong> Se mueven juntas o ninguna, y todas las áreas que trabajan
+                      las dos unidades reciben un solo aviso.
                     </span>
                   </label>
                 )}
               </>
             )}
           </fieldset>
-          <PieDeVentana error={error} enviando={enviando} alCancelar={() => abrir(false)}
+          <PieDeVentana error={errorDelCambio} enviando={enviando} alCancelar={() => abrir(false)}
             texto={camino === 'intercambio' ? 'Intercambiar y avisar' : 'Cambiar de cliente y avisar'}
             disabled={!puedeEnviar} />
         </form>

@@ -47,6 +47,18 @@ export type CambioDeCliente = {
   vigente_id: string | null
   /** La OT del cambio se anuló. */
   ot_anulada: boolean
+  /** En el intercambio, el cambio de la otra OT, para nombrarla y llevar a ella. */
+  pareja: ParejaDelCambio | null
+}
+
+export type ParejaDelCambio = {
+  id: string
+  orden_id: string
+  orden_numero: string
+  /** Su cambio sigue siendo el último de esa OT: ahí se marca «Enterado». */
+  vigente: boolean
+  /** Quien mira puede abrir esa OT. */
+  ve_la_ot: boolean
 }
 
 /** La franja: el último cambio, ninguno, o que no se pudo leer (y se dice). */
@@ -66,6 +78,8 @@ export async function cambiosDeCliente(filtro: { orden?: string; codigo?: string
     p_cambio: filtro.cambio ?? undefined,
   })
   if (error) throw new Error(`No se pudieron leer los cambios de cliente: ${error.message}`)
+  const parejas = await parejasDeLosCambios(
+    (data ?? []).filter((c) => c.tipo === 'INTERCAMBIO' && c.id).map((c) => c.id as string))
   return (data ?? []).map((c) => ({
     id: c.id ?? '',
     tipo: c.tipo ?? 'OTRO_COMPRADOR',
@@ -91,7 +105,28 @@ export async function cambiosDeCliente(filtro: { orden?: string; codigo?: string
     vigente: Boolean(c.vigente),
     vigente_id: c.vigente_id,
     ot_anulada: Boolean(c.ot_anulada),
+    pareja: (c.id && parejas.get(c.id)) || null,
   }))
+}
+
+/**
+ * La otra OT de cada intercambio. Si no se lee, el cambio se muestra igual,
+ * sin nombrarla: el aviso ya dice las dos OT.
+ */
+async function parejasDeLosCambios(ids: string[]): Promise<Map<string, ParejaDelCambio>> {
+  const parejas = new Map<string, ParejaDelCambio>()
+  if (ids.length === 0) return parejas
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('parejas_de_cambios_de_cliente', { p_cambios: ids })
+  if (error) {
+    console.error(`No se pudo leer la otra OT del intercambio: ${error.message}`)
+    return parejas
+  }
+  for (const p of data ?? []) {
+    if (!p.cambio_id || !p.pareja_id || !p.orden_id) continue
+    parejas.set(p.cambio_id, { id: p.pareja_id, orden_id: p.orden_id, orden_numero: p.orden_numero ?? '', vigente: Boolean(p.vigente), ve_la_ot: Boolean(p.ve_la_ot) })
+  }
+  return parejas
 }
 
 /**

@@ -12,6 +12,7 @@ import { exigirSesion } from '@/lib/sesion'
 
 export const metadata = { title: 'Cambio de cliente' }
 
+const ENLACE = 'font-medium text-acento underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
@@ -28,15 +29,18 @@ export default async function PaginaCambioDeCliente({ params }: PageProps<'/avis
   if (!cambio) notFound()
 
   const faltan = cambio.frentes.filter((f) => !f.enterado_en)
+  const pareja = cambio.pareja
   const alineados = cambio.frentes.length - faltan.length
 
   return (
     <>
       <EncabezadoPagina
         migas={[{ titulo: 'Avisos', ruta: '/avisos' }, { titulo: 'Cambio de cliente' }]}
-        titulo={cambio.tipo === 'INTERCAMBIO'
-          ? `La OT ${cambio.orden_numero} intercambió su unidad con otra OT`
-          : `La OT ${cambio.orden_numero} cambió de cliente`}
+        titulo={pareja
+          ? `Las OT ${cambio.orden_numero} y ${pareja.orden_numero} intercambiaron sus unidades`
+          : cambio.tipo === 'INTERCAMBIO'
+            ? `La OT ${cambio.orden_numero} intercambió su unidad con otra OT`
+            : `La OT ${cambio.orden_numero} cambió de cliente`}
         descripcion={`${fechaHora(cambio.creado_en)} · ${cambio.hecho_por_puesto ?? 'Administración'}${cambio.hecho_por ? ` (${cambio.hecho_por})` : ''}`}
         ayuda="Cuando la unidad de una OT pasa a otro cliente, cada área que la trabaja recibe este aviso y marca «Enterado», para que todas se alineen con el cliente nuevo. En un intercambio entre dos OT, un solo «Enterado» vale para las dos."
       />
@@ -57,8 +61,14 @@ export default async function PaginaCambioDeCliente({ params }: PageProps<'/avis
                     : 'La unidad volvió a cambiar de cliente después de este aviso: lo que vale es el cambio más reciente.'}
                 </p>
                 {!cambio.ot_anulada && cambio.vigente_id && (
-                  <Link href={`/avisos/cambio-de-cliente/${cambio.vigente_id}`} className="font-medium text-acento underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+                  <Link href={`/avisos/cambio-de-cliente/${cambio.vigente_id}`} className={ENLACE}>
                     Ver el cambio vigente
+                  </Link>
+                )}
+                {/* La otra OT del intercambio puede seguir con este cambio: ahí se marca. */}
+                {pareja?.vigente && (
+                  <Link href={`/avisos/cambio-de-cliente/${pareja.id}`} className={`${ENLACE} block`} data-ir-a-la-pareja>
+                    La OT {pareja.orden_numero} sigue con este intercambio: marca «Enterado» ahí
                   </Link>
                 )}
               </div>
@@ -66,8 +76,13 @@ export default async function PaginaCambioDeCliente({ params }: PageProps<'/avis
             <div className="flex flex-wrap items-center gap-2">
               {cambio.mi_frente && cambio.vigente && <MarcarEnterado cambioId={cambio.id} puesto={cambio.mi_frente} yaEnterado={!cambio.me_toca} />}
               {cambio.ve_la_ot && (
-                <Link href={`/ordenes/${cambio.orden_id}`} className="font-medium text-acento underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+                <Link href={`/ordenes/${cambio.orden_id}`} className={ENLACE}>
                   Ver la OT {cambio.orden_numero}
+                </Link>
+              )}
+              {pareja?.ve_la_ot && (
+                <Link href={`/ordenes/${pareja.orden_id}`} className={ENLACE}>
+                  Ver la OT {pareja.orden_numero}
                 </Link>
               )}
             </div>
@@ -96,7 +111,12 @@ export default async function PaginaCambioDeCliente({ params }: PageProps<'/avis
         </Tarjeta>
 
         <Tarjeta>
-          <TarjetaCabecera titulo="El cambio" />
+          <TarjetaCabecera titulo={pareja ? `El cambio de la OT ${cambio.orden_numero}` : 'El cambio'}
+            acciones={pareja ? (
+              <Link href={`/avisos/cambio-de-cliente/${pareja.id}`} className={ENLACE} data-cambio-de-la-pareja>
+                Ver el de la OT {pareja.orden_numero}
+              </Link>
+            ) : undefined} />
           <TarjetaCuerpo>
             <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
               {/* «Pasó a» y no «ahora»: si la unidad volvió a cambiar, este ya no es el cliente de hoy. */}
