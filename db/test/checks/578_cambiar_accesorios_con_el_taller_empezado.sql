@@ -143,6 +143,9 @@ begin
     jsonb_build_object('id', pg_temp.id_de('TOLDO'), 'descripcion', 'TOLDO', 'cantidad', '1', 'unidad', 'unid', 'incluye', true),
     jsonb_build_object('id', pg_temp.id_de('ESCALERA POSTERIOR'), 'descripcion', 'ESCALERA POSTERIOR', 'cantidad', '1', 'unidad', 'unid', 'incluye', true));
   perform set_config('prueba.lista_porta', v_lista::text, true);
+  -- Como en producción: el estado se recalcula al cerrar la transacción
+  -- (disparador diferido). Con «immediate» la guarda saltaría por otro lado.
+  set constraints all deferred;
   perform test.debe_fallar($q$select pg_temp.cambiar(current_setting('prueba.lista_porta')::jsonb, 2, 'Cambia el porta llantas (prueba 578)')$q$,
     'cambiar el único visto bueno dejaría la OT en «Aprobada»', 'El visto bueno de «PORTA LLANTAS» es lo único que el taller registró');
   perform test.debe_fallar($q$select pg_temp.cambiar(current_setting('prueba.lista_porta')::jsonb - 0, 2, 'Quita el porta llantas (prueba 578)')$q$,
@@ -151,6 +154,9 @@ begin
   perform test.afirmar((select verificado from public.ot_accesorios where id = pg_temp.id_de('PORTA LLANTAS')::uuid)
                        and not exists (select 1 from public.ot_cambios_de_accesorios where orden_id = current_setting('prueba.ot')::uuid),
     'nada cambió: el porta llantas sigue con su visto bueno y no quedó ningún cambio (OT ' || v_estado || ')');
+  set constraints all immediate;
+  perform test.afirmar((select estado = 'EN_PROCESO' from public.ordenes_trabajo where id = current_setting('prueba.ot')::uuid),
+    'y la OT sigue en proceso');
   update public.ot_accesorios set verificado = false, verificado_en = null, verificado_por = null
    where orden_id = current_setting('prueba.ot')::uuid and descripcion = 'PORTA LLANTAS';
   reset role;
@@ -292,7 +298,7 @@ declare v_lista jsonb; v_c uuid;
 begin
   perform pg_temp.como('oficina');
   v_lista := jsonb_build_array(
-    jsonb_build_object('id', pg_temp.id_de('PORTA LLANTAS'), 'descripcion', ' porta llantas ', 'cantidad', '1', 'unidad', 'unid', 'incluye', true),
+    jsonb_build_object('id', pg_temp.id_de('PORTA LLANTAS'), 'descripcion', E' porta\n llantas ', 'cantidad', '1', 'unidad', 'unid', 'incluye', true),
     jsonb_build_object('id', pg_temp.id_de('TOLDO'), 'descripcion', 'TOLDO', 'cantidad', '2', 'unidad', 'unid', 'incluye', false),
     jsonb_build_object('id', pg_temp.id_de('ESCALERA POSTERIOR'), 'descripcion', 'ESCALERA POSTERIOR', 'cantidad', '1', 'unidad', 'unid', 'incluye', true));
   v_c := pg_temp.cambiar(v_lista, 3, 'El cliente trae su propio toldo (prueba 578)');
@@ -301,7 +307,7 @@ begin
   reset role;
   perform test.afirmar((select aviso not like '%PORTA LLANTAS%' from public.ot_cambios_de_accesorios where id = v_c)
                        and (select verificado and descripcion = 'PORTA LLANTAS' from public.ot_accesorios where id = current_setting('prueba.porta')::uuid),
-    'escribirlo en minúsculas no es un cambio: el porta llantas conserva su visto bueno y su nombre');
+    'escribirlo en minúsculas o en dos renglones no es un cambio: el porta llantas conserva su visto bueno y su nombre');
   perform set_config('prueba.cambio3', v_c::text, true);
 end $$;
 
@@ -333,7 +339,7 @@ begin
                                      and descripcion = 'ESCALERA POSTERIOR'), 'la escalera con visto bueno se quita');
   select * into c from public.ot_cambios_de_accesorios where id = v_c;
   perform test.afirmar(c.aviso like '%cambia PORTA LLANTAS (1 unid → 2 unid, perdió el visto bueno: hay que volver a dárselo en la ficha de taller)%'
-                       and c.aviso like '%se quita ESCALERA POSTERIOR (tenía el visto bueno del taller)%',
+                       and c.aviso like '%se quita ESCALERA POSTERIOR (tenía el visto bueno del taller: si ya está montado, se retira)%',
     'el aviso dice cuáles tenían visto bueno: ' || c.aviso);
   perform test.afirmar((c.cambios->'quitados'->0->>'observacion') = 'Soldada' and (c.cambios->'quitados'->0->>'tenia_visto_bueno')::boolean
                        and (c.cambios->'cambiados'->0->>'tenia_visto_bueno')::boolean,

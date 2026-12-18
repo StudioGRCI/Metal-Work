@@ -357,6 +357,69 @@ try {
     comprobar((await pagina.locator('[data-cambiar-accesorios-form]').count()) === 0, `Ventas no entra a «Cambiar accesorios» (${new URL(pagina.url()).pathname})`)
     await contexto.close()
   }
+
+  // 7. Si el visto bueno es lo único que el taller registró, no se cambia por
+  // aquí (la OT volvería a «Aprobada»); y el visto bueno entra también al
+  // accesorio que se escribió en dos renglones. En otra OT, aprobada y sin
+  // nada del taller.
+  const [unica] = await consulta(
+    `select o.id, o.numero, un.codigo_interno from public.ot_emitidas_en_sistema e
+       join public.ordenes_trabajo o on o.id = e.orden_id join public.unidades un on un.id = o.unidad_id
+      where o.estado = 'APROBADA' and o.id <> $1
+        and (select count(*) from public.ot_accesorios a where a.orden_id = o.id) >= 2
+        and not exists (select 1 from public.ot_accesorios a where a.orden_id = o.id and a.verificado)
+        and not exists (select 1 from public.reportes_diarios r where r.codigo_interno = un.codigo_interno)
+        and not exists (select 1 from public.ot_cambios_de_accesorios c where c.orden_id = o.id)
+      order by o.numero limit 1`,
+    [ot.id],
+  )
+  if (!unica) {
+    console.log('  (no hay otra OT aprobada sin nada del taller: el paso 7 no se probó)')
+  } else {
+    console.log(`  paso 7 con la OT ${unica.numero}`)
+    const { pagina, contexto, errores } = await entrar(ADMINISTRACION, MONITOR)
+    const urlFicha = unica.codigo_interno ? `${BASE}/codigos-internos/detalle?codigo=${encodeURIComponent(unica.codigo_interno)}&vista=ficha` : `${BASE}/ordenes/${unica.id}?vista=ficha`
+    const [primero, segundo] = await consulta('select id, descripcion from public.ot_accesorios where orden_id = $1 order by orden limit 2', [unica.id])
+    // El segundo, escrito en dos renglones (como puede venir de la emisión).
+    await consulta(`set session_replication_role = replica`)
+    await consulta(`update public.ot_accesorios set descripcion = $2 where id = $1`, [segundo.id, `${segundo.descripcion}\nreforzado`])
+    await consulta(`set session_replication_role = origin`)
+    await pagina.goto(urlFicha, { waitUntil: 'networkidle' })
+    await pagina.getByRole('button', { name: `Visto bueno de ${primero.descripcion}`, exact: true }).first().click()
+    const esperar = async (sql, valores, cond, ms = 15000) => {
+      const hasta = Date.now() + ms
+      let filas = await consulta(sql, valores)
+      while (!cond(filas) && Date.now() < hasta) {
+        await pagina.waitForTimeout(300)
+        filas = await consulta(sql, valores)
+      }
+      return filas
+    }
+    const [conVb] = await esperar('select verificado from public.ot_accesorios where id = $1', [primero.id], (f) => f[0]?.verificado)
+    const [estado1] = await consulta('select estado from public.ordenes_trabajo where id = $1', [unica.id])
+    comprobar(conVb?.verificado && estado1?.estado === 'EN_PROCESO', `el visto bueno en la ficha pone la OT en proceso (${estado1?.estado})`)
+    // Con dos renglones: el navegador manda «\r\n», y el visto bueno entra igual.
+    await pagina.getByRole('button', { name: /^Visto bueno de .*reforzado$/ }).first().click()
+    const [vb2] = await esperar('select verificado from public.ot_accesorios where id = $1', [segundo.id], (f) => f[0]?.verificado)
+    comprobar(vb2?.verificado === true, 'el visto bueno entra también al accesorio escrito en dos renglones')
+    await pagina.getByRole('button', { name: /^Visto bueno de .*reforzado$/ }).first().click()
+    await esperar('select verificado from public.ot_accesorios where id = $1', [segundo.id], (f) => f[0]?.verificado === false)
+    // Ahora cambiar el único visto bueno: no entra, y la OT sigue en proceso.
+    await pagina.goto(`${BASE}/ordenes/${unica.id}/cambiar-accesorios`, { waitUntil: 'networkidle' })
+    await pagina.locator('[data-cambiar-accesorios-form]').waitFor({ timeout: 30000 })
+    await pagina.locator('#cambio-motivo').fill('Prueba del banco: cambia el único visto bueno')
+    await pagina.locator('[data-accesorio-del-cambio="vobo"]').first().locator('input[inputmode="decimal"]').fill('3')
+    await pagina.locator('[data-guardar-cambio]').click()
+    const rechazo = pagina.locator('[data-cambiar-accesorios-form] [role="alert"]').filter({ hasText: 'es lo único que el taller registró' })
+    await rechazo.waitFor({ timeout: 30000 }).catch(() => {})
+    comprobar((await rechazo.count()) === 1, 'cambiar el único visto bueno no entra y lo dice')
+    const [estado2] = await consulta('select estado from public.ordenes_trabajo where id = $1', [unica.id])
+    const [sinCambio] = await consulta('select count(*)::int as n from public.ot_cambios_de_accesorios where orden_id = $1', [unica.id])
+    const [sigueVb] = await consulta('select verificado from public.ot_accesorios where id = $1', [primero.id])
+    comprobar(estado2?.estado === 'EN_PROCESO' && sinCambio.n === 0 && sigueVb?.verificado, `y en la base nada cambió: la OT en proceso, sin cambio, con su visto bueno (${estado2?.estado}, ${sinCambio.n})`)
+    comprobar(errores.length === 0, `[paso 7] sin errores de consola (${errores.join(' | ')})`)
+    await contexto.close()
+  }
 } finally {
   await navegador.close()
   await base.end()

@@ -662,6 +662,7 @@ function Accesorios({
   const quitar = useAccion(quitarAccesorioOT, () => setPorQuitar(null))
 
   const puestos = accesorios.filter((a) => a.verificado).length
+  const porRevisar = accesorios.filter((a) => !a.verificado && a.vuelve_a_revisarse_desde).length
 
   // El accesorio se borra de verdad y no hay dónde recuperarlo: quien lo pierde
   // vuelve a escribirlo. Con el icono agrandado para acertarlo con guante, se
@@ -679,10 +680,14 @@ function Accesorios({
     <Tarjeta>
       <TarjetaCabecera
         titulo="Accesorios"
-        descripcion={accesorios.length ? `${puestos} de ${accesorios.length} con visto bueno.` : undefined}
+        descripcion={
+          accesorios.length
+            ? `${puestos} de ${accesorios.length} con visto bueno${porRevisar ? ` · ${porRevisar} por revisar: perdió el visto bueno al cambiar` : ''}.`
+            : undefined
+        }
         ayuda={
           deLaFicha
-            ? 'Salen de la ficha de la OT, que se emitió en el sistema: Administración los agrega o quita en la OT, con «Corregir la ficha» mientras el taller no empiece o con «Cambiar accesorios» cuando ya empezó, con aviso a cada área. Aquí se da el visto bueno; si Administración cambia uno que ya lo tiene, lo pierde y hay que volver a revisarlo.'
+            ? 'Salen de la ficha de la OT, que se emitió en el sistema: Administración los agrega o quita en la OT, con «Corregir la ficha» mientras el taller no empiece o con «Cambiar accesorios» cuando ya empezó, con aviso a cada área. Aquí se da el visto bueno; si Administración cambia uno que ya lo tiene, lo pierde y queda «Por revisar» hasta que se lo vuelvan a dar.'
             : 'Salen de lo que se cotizó: lo prometido es lo que hay que montar.'
         }
         acciones={

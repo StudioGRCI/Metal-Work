@@ -115,7 +115,8 @@ begin
   -- Solo el cambio de accesorios lo pone (con la marca de su OT); nadie lo
   -- escribe a mano por la API.
   if new.vuelve_a_revisarse_desde is distinct from old.vuelve_a_revisarse_desde
-     and coalesce(current_setting('mw.ficha_de_la_ot', true), '') is distinct from new.orden_id::text then
+     and (current_user in ('authenticated', 'anon', 'service_role')
+          or coalesce(current_setting('mw.ficha_de_la_ot', true), '') is distinct from new.orden_id::text) then
     new.vuelve_a_revisarse_desde := old.vuelve_a_revisarse_desde;
   end if;
   if new.verificado and not coalesce(old.verificado, false) then
@@ -412,7 +413,9 @@ begin
   -- Los que se quedan (con su visto bueno) y los nuevos, en el orden de la lista.
   for v_e in select value from jsonb_array_elements(coalesce(p_accesorios, '[]'::jsonb)) loop
     v_i := v_i + 1;
-    v_desc := btrim(v_e->>'descripcion');
+    -- En un renglón: el PDF, el aviso y la ficha lo dicen así, y el visto bueno
+    -- compara lo que la ficha mostraba (el navegador manda «\r\n» por «\n»).
+    v_desc := regexp_replace(btrim(v_e->>'descripcion'), '\s+', ' ', 'g');
     v_cant := coalesce(nullif(v_e->>'cantidad', '')::numeric, 1);
     v_uni := coalesce(nullif(btrim(coalesce(v_e->>'unidad', '')), ''), 'unid');
     v_inc := coalesce((v_e->>'incluye')::boolean, true);
@@ -425,7 +428,7 @@ begin
     select * into v_a from public.ot_accesorios where id = (v_e->>'id')::uuid;
     -- La OT y su PDF lo dicen en mayúsculas: escribirlo igual en mayúsculas no
     -- es un cambio (le quitaría el visto bueno y avisaría por nada).
-    if upper(btrim(v_a.descripcion)) = upper(v_desc) then
+    if upper(regexp_replace(btrim(v_a.descripcion), '\s+', ' ', 'g')) = upper(v_desc) then
       v_desc := v_a.descripcion;
     end if;
     if v_a.descripcion is distinct from v_desc or v_a.cantidad is distinct from v_cant
@@ -450,14 +453,19 @@ begin
 
   -- Si ese visto bueno era lo único que decía que el taller empezó, la OT
   -- volvería a «Aprobada» (migración 20261221100000) con el cambio a medias:
-  -- ese caso sigue el camino de antes del taller.
-  if public.la_ot_avanzo(p_orden) is null then
-    select string_agg('«' || upper(x) || '»', ', ') into v_resumen
-      from (select q->>'descripcion' as x from jsonb_array_elements(v_quitados) q where (q->>'tenia_visto_bueno')::boolean
-            union all
-            select c->'antes'->>'descripcion' from jsonb_array_elements(v_cambiados) c where (c->>'tenia_visto_bueno')::boolean) t;
+  -- ese caso sigue el camino de antes del taller. Se mira lo que mirará el
+  -- recálculo del estado, que es diferido y corre al cerrar la transacción:
+  -- aquí dentro la OT todavía dice «en proceso» (`la_ot_avanzo` no sirve).
+  select string_agg('«' || upper(x) || '»', ', ') into v_resumen
+    from (select q->>'descripcion' as x from jsonb_array_elements(v_quitados) q where (q->>'tenia_visto_bueno')::boolean
+          union all
+          select c->'antes'->>'descripcion' from jsonb_array_elements(v_cambiados) c where (c->>'tenia_visto_bueno')::boolean) t;
+  if v_resumen is not null
+     and exists (select 1 from public.ordenes_trabajo o
+                  where o.id = p_orden and o.estado_segun is not null and o.estado_segun not in ('A_MANO', 'ACTA', 'REABIERTA'))
+     and not coalesce((select r.empezo from public.ot_lo_registrado(p_orden) r limit 1), false) then
     raise exception 'El visto bueno de % es lo único que el taller registró en la OT %: si lo cambias o lo quitas, la OT vuelve a «Aprobada». Primero quítale el visto bueno en la ficha de taller y después cambia los accesorios con «Corregir la ficha».',
-      coalesce(v_resumen, 'ese accesorio'), v_ot.numero using errcode = 'check_violation';
+      v_resumen, v_ot.numero using errcode = 'check_violation';
   end if;
 
   if p_ruta_pdf is null or p_ruta_pdf not like 'ot/' || p_orden || '/%'
@@ -483,7 +491,7 @@ begin
                                                      case when (x->>'incluye')::boolean then '' else ', no incluye' end), ', ')
               from jsonb_array_elements(v_agregados) x having count(*) > 0),
            (select 'se quita ' || string_agg(upper(x->>'descripcion')
-                                             || case when (x->>'tenia_visto_bueno')::boolean then ' (tenía el visto bueno del taller)' else '' end, ', ')
+                                             || case when (x->>'tenia_visto_bueno')::boolean then ' (tenía el visto bueno del taller: si ya está montado, se retira)' else '' end, ', ')
               from jsonb_array_elements(v_quitados) x having count(*) > 0),
            (select 'cambia ' || string_agg(format('%s (%s)', upper(x->'despues'->>'descripcion'), concat_ws(', ',
                       case when x->'antes'->>'descripcion' is distinct from x->'despues'->>'descripcion'

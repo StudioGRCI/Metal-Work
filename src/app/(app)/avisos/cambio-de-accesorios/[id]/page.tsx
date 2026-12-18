@@ -88,7 +88,7 @@ export default async function PaginaCambioDeAccesorios({ params }: PageProps<'/a
                   <Insignia tono="peligro">Se quita</Insignia>
                   <span className="font-medium uppercase line-through decoration-texto-suave">{a.descripcion}</span>
                   <span className="text-texto-suave tabular">{comoVa(a)}</span>
-                  {a.teniaVistoBueno && <span className="text-texto-suave">· tenía el visto bueno del taller</span>}
+                  {a.teniaVistoBueno && <span className="text-texto-suave">· tenía el visto bueno del taller: si ya está montado, se retira</span>}
                 </li>
               ))}
               {cambio.cambiados.map((c, i) => (

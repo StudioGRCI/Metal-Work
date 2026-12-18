@@ -195,7 +195,7 @@ export async function marcarAccesorio(_previo: unknown, datos: FormData): Promis
       verificado: z.enum(['si', 'no']),
       // Lo que la pantalla mostraba: Administración puede cambiar el accesorio
       // con el taller empezado, y el visto bueno es de lo que se vio.
-      descripcion: z.string().max(300).optional(),
+      descripcion: z.string().max(600).optional(),
       cantidad: z.coerce.number().positive().optional(),
       unidad: z.string().max(40).optional(),
       incluye: z.enum(['si', 'no']).optional(),
@@ -206,6 +206,8 @@ export async function marcarAccesorio(_previo: unknown, datos: FormData): Promis
 
   const v = analisis.data
   const pone = v.verificado === 'si'
+  // El navegador manda los saltos de renglón como «\r\n»: se comparan como la base los guarda.
+  if (v.descripcion !== undefined) v.descripcion = v.descripcion.replace(/\r\n?/g, '\n')
   const supabase = await createClient()
 
   let cambio = supabase
@@ -230,7 +232,8 @@ export async function marcarAccesorio(_previo: unknown, datos: FormData): Promis
   if (!data) {
     if (pone && v.descripcion !== undefined) {
       // ¿Sigue ahí con otro contenido? Entonces cambió mientras se miraba.
-      const { data: sigue } = await supabase.from('ot_accesorios').select('id').eq('id', v.id).maybeSingle()
+      const { data: sigue, error: errorAlMirar } = await supabase.from('ot_accesorios').select('id').eq('id', v.id).maybeSingle()
+      if (errorAlMirar) return { ok: false, error: mensajeDeError(errorAlMirar) }
       if (sigue) return { ok: false, error: 'Ese accesorio cambió mientras lo mirabas: vuelve a cargar la pantalla y revisa cómo quedó antes de darle el visto bueno.' }
     }
     return { ok: false, error: NO_TOCO_NADA }

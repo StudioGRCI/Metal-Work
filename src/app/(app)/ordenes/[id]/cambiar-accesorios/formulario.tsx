@@ -11,7 +11,7 @@ import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { AccesorioParaCambiar } from '@/lib/datos/cambios-de-accesorios'
-import { comoVa, mayusculas, PIERDE_EL_VISTO_BUENO, queCambia } from '@/lib/dominio/cambio-de-accesorios'
+import { comoVa, enUnRenglon, mayusculas, PIERDE_EL_VISTO_BUENO, queCambia } from '@/lib/dominio/cambio-de-accesorios'
 import { navegarSiEsDeLaPestana, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
 
@@ -38,7 +38,7 @@ const cantidadValida = (c: string) => c.trim() === '' || (/^\d{1,6}(\.\d{1,2})?$
 // Como la base los compara: sin espacios a los lados ni diferencia entre mayúsculas y
 // minúsculas (la OT los dice en mayúsculas), la cantidad vacía es 1 y la unidad vacía, «unid».
 const normal = (a: { descripcion: string; cantidad: string; unidad: string; incluye: boolean }) =>
-  `${mayusculas(a.descripcion.trim())}|${a.cantidad.trim() === '' ? 1 : Number(a.cantidad)}|${a.unidad.trim() || 'unid'}|${a.incluye}`
+  `${mayusculas(enUnRenglon(a.descripcion))}|${a.cantidad.trim() === '' ? 1 : Number(a.cantidad)}|${a.unidad.trim() || 'unid'}|${a.incluye}`
 const cambia = (f: Fila) => Boolean(f.original) && !f.quitado && normal(f) !== normal(f.original!)
 const mayuscula = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`
 
@@ -75,18 +75,20 @@ export function FormularioCambiarAccesorios({
   const [intentado, setIntentado] = useState(false)
   const [sinCambios, setSinCambios] = useState(false)
   const version = ot.versionQueSigue
+  // Los que pierden su visto bueno con este cambio: el aviso de guardado los nombra.
+  const pierden = filas.filter((f) => f.verificado && cambia(f)).map((f) => mayusculas(enUnRenglon(f.descripcion)))
 
   const { alEnviar, enviando, resultado, error } = useEnvio(
     cambiarAccesoriosDeLaOt,
     (r, desde) => {
       if (r.datos && !r.datos.yaEstaba) {
-        const { url, ...dicho } = idaALaOt(r.datos, r.mensaje)
+        const { url, ...dicho } = idaALaOt(r.datos, r.mensaje, pierden)
         navegarSiEsDeLaPestana(router, url, desde, { ...dicho, juntoAlBoton: true })
       }
     },
     { refrescar: false, siSeVa: { que: 'el cambio de accesorios', enlace: 'Volver a cambiar los accesorios' } },
   )
-  const guardado = resultado?.ok && resultado.datos ? idaALaOt(resultado.datos, resultado.mensaje) : null
+  const guardado = resultado?.ok && resultado.datos ? idaALaOt(resultado.datos, resultado.mensaje, pierden) : null
   const trabado = enviando || Boolean(guardado)
 
   const campoMotivo = useRef<HTMLTextAreaElement>(null)
@@ -140,12 +142,13 @@ export function FormularioCambiarAccesorios({
       <fieldset disabled={trabado} className="min-w-0 space-y-5">
         <Tarjeta>
           <TarjetaCabecera
-            titulo={`Versión ${version} de la ficha`}
+            titulo="Motivo del cambio"
+            descripcion={`La ficha pasa a la versión ${version}`}
             ayuda="El PDF de la versión nueva reemplaza al anterior como el que vale; los anteriores quedan en los archivos de la OT. El número de la OT no cambia."
           />
           <TarjetaCuerpo className="space-y-4">
             <p className="text-sm text-texto-suave text-pretty" data-taller-empezado>
-              El taller ya empezó: {ot.avanzo}. La ficha técnica queda como está; aquí cambian solo los accesorios, con aviso a cada área.
+              El taller empezó ({ot.avanzo}). La ficha técnica queda como está; aquí cambian solo los accesorios, con aviso a cada área.
             </p>
             <Campo
               etiqueta="Motivo del cambio"
@@ -227,7 +230,7 @@ export function FormularioCambiarAccesorios({
                   {quitados.length > 0 && (
                     <p className="text-pretty">
                       <span className="font-medium text-peligro">Se quita:</span>{' '}
-                      {quitados.map((f) => `${mayusculas(f.descripcion)}${f.verificado ? ' (tenía el visto bueno del taller)' : ''}`).join(', ')}
+                      {quitados.map((f) => `${mayusculas(f.descripcion)}${f.verificado ? ' (tenía el visto bueno del taller: si ya está montado, se retira)' : ''}`).join(', ')}
                     </p>
                   )}
                   {cambiados.length > 0 && (
@@ -335,9 +338,18 @@ function FilaDelCambio({
           aria-invalid={sinDescripcion || undefined}
           aria-describedby={sinDescripcion ? `${id}-falta` : undefined}
           onChange={(e) => alPoner({ descripcion: e.target.value })}
-          className={cn('min-h-11 resize-none uppercase [field-sizing:content] sm:min-h-9', !fila.incluye && 'text-texto-suave line-through')}
+          // Un accesorio va en un renglón (así lo guarda la base): Enter no lo parte.
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.preventDefault()
+          }}
+          className={cn('min-h-11 resize-none uppercase [field-sizing:content] sm:min-h-9', !fila.incluye && 'text-texto-suave')}
         />
         {estado === 'agrega' && <Insignia tono="exito">Se agrega</Insignia>}
+        {!fila.incluye && estado !== 'cambia' && (
+          <span className="block text-xs text-aviso" data-no-incluye>
+            No incluye el accesorio: sale en la OT como «No incluye»
+          </span>
+        )}
         {estado === 'vobo' && (
           <Insignia tono="exito" title={fila.verificadoPor ? `Visto bueno de ${fila.verificadoPor}` : undefined}>
             Visto bueno del taller
@@ -372,6 +384,7 @@ function FilaDelCambio({
         <Entrada
           id={`cambio-cantidad-${fila.clave}`}
           aria-label={`Cantidad del accesorio ${numero}`}
+          placeholder="Cant."
           inputMode="decimal"
           value={fila.cantidad}
           maxLength={10}
@@ -380,7 +393,7 @@ function FilaDelCambio({
           onChange={(e) => alPoner({ cantidad: e.target.value })}
           className="tabular"
         />
-        <Entrada aria-label={`Unidad del accesorio ${numero}`} value={fila.unidad} maxLength={20} onChange={(e) => alPoner({ unidad: e.target.value })} />
+        <Entrada aria-label={`Unidad del accesorio ${numero}`} placeholder="Unidad" value={fila.unidad} maxLength={20} onChange={(e) => alPoner({ unidad: e.target.value })} />
         <label htmlFor={`${id}-incluye`} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-texto sm:min-h-9">
           <input
             id={`${id}-incluye`}
@@ -401,13 +414,17 @@ function FilaDelCambio({
   )
 }
 
-function idaALaOt(o: { id: string; numero: string; version: number; yaEstaba?: boolean }, mensaje?: string) {
+function idaALaOt(o: { id: string; numero: string; version: number; yaEstaba?: boolean }, mensaje?: string, pierden: string[] = []) {
   return {
     url: `/ordenes/${o.id}`,
     // El servidor sabe si lo reenviado era lo mismo o traía otra cosa.
     dice: o.yaEstaba
       ? (mensaje ?? `El cambio de accesorios de la OT ${o.numero} ya había quedado guardado la primera vez que lo enviaste.`)
-      : `Los accesorios de la OT ${o.numero} cambiaron: la ficha quedó en la versión ${o.version} y se avisó a las áreas.`,
+      : `Los accesorios de la OT ${o.numero} cambiaron: la ficha quedó en la versión ${o.version} y se avisó a las áreas.${
+          pierden.length
+            ? ` ${pierden.join(', ')} ${pierden.length === 1 ? 'perdió' : 'perdieron'} el visto bueno: dáselo de nuevo en la ficha de taller.`
+            : ''
+        }`,
     enlace: 'Ver la OT',
     yaEstaba: Boolean(o.yaEstaba),
   }

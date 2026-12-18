@@ -33,8 +33,12 @@ export type LoQueCambia = {
 // Como en la OT y en su PDF: los accesorios en mayúsculas.
 export const mayusculas = (texto: string) => texto.toLocaleUpperCase('es-PE')
 
-/** El nombre escrito igual en mayúsculas o minúsculas no es un cambio (la base piensa lo mismo). */
-export const mismoNombre = (a: string, b: string) => mayusculas(a.trim()) === mayusculas(b.trim())
+/**
+ * El nombre escrito igual en mayúsculas o minúsculas, o partido en renglones,
+ * no es un cambio (la base piensa lo mismo y lo guarda en un renglón).
+ */
+export const enUnRenglon = (texto: string) => texto.trim().replace(/\s+/g, ' ')
+export const mismoNombre = (a: string, b: string) => mayusculas(enUnRenglon(a)) === mayusculas(enUnRenglon(b))
 
 /**
  * Lo que pasa con el visto bueno del accesorio que cambia: solo se vuelve a
@@ -75,7 +79,7 @@ export function resumenDelCambio(cambio: LoQueCambia, { vistoBueno = true }: { v
   if (cambio.quitados.length) {
     partes.push(
       `se quita ${cambio.quitados
-        .map((a) => `${mayusculas(a.descripcion)}${vistoBueno && a.teniaVistoBueno ? ' (tenía el visto bueno del taller)' : ''}`)
+        .map((a) => `${mayusculas(a.descripcion)}${vistoBueno && a.teniaVistoBueno ? ' (tenía el visto bueno del taller: si ya está montado, se retira)' : ''}`)
         .join(', ')}`,
     )
   }
