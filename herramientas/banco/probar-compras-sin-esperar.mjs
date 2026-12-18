@@ -10,9 +10,10 @@
  *      pendiente abierto.
  *   2. Logística: en Órdenes de compra la OC dice quién la recibió sin su
  *      entrega y con qué motivo; «Dar por revisada» cierra el pendiente.
- *   3. Tesorería (regla 24): en Por pagar, la OC con factura que Contabilidad
- *      no registra se paga a cuenta con su voucher y el motivo; el pago queda
- *      vigente, a cuenta, y Contabilidad tiene el pendiente abierto.
+ *   3. Tesorería (regla 24): la regla sigue en «Frena» en esta entrega, y Por
+ *      pagar no ofrece pagar a cuenta la OC con factura: se paga por su
+ *      factura, como antes. Lo de pagar a cuenta queda escrito para la entrega
+ *      propia de la regla 24 (PARTES=pagar, con la regla en «Avisa»).
  *   4. Gerencia (regla 28): la OS cuyo proveedor no tiene cuenta bancaria se
  *      aprueba con un motivo; Logística tiene el pendiente abierto.
  *
@@ -37,7 +38,7 @@ const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const ANCHOS = (process.env.ANCHOS ?? '1440,390').split(',').map(Number)
 // Para repetir una sola parte sin preparar el banco: PARTES=pagar.
-const PARTES = new Set((process.env.PARTES ?? 'recibir,pagar,aprobar').split(','))
+const PARTES = new Set((process.env.PARTES ?? 'recibir,frena,aprobar').split(','))
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
   process.exit(1)
@@ -78,8 +79,10 @@ const reglas = await consulta(
   `select codigo, modo from public.reglas_entre_areas
     where codigo in ('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'FACTURA_REGISTRADA_PARA_PAGAR', 'CUENTA_BANCARIA_PARA_APROBAR')`,
 )
-if (reglas.length !== 3 || reglas.some((r) => r.modo !== 'AVISA')) {
-  throw new Error(`Las reglas 18, 24 y 28 no están en «Avisa» (${JSON.stringify(reglas)}): prepara el banco de nuevo.`)
+// La 24 sigue frenando en esta entrega; el pago a cuenta (PARTES=pagar) se prueba con ella en «Avisa».
+const modoEsperado = (codigo) => (codigo === 'FACTURA_REGISTRADA_PARA_PAGAR' && !PARTES.has('pagar') ? 'FRENA' : 'AVISA')
+if (reglas.length !== 3 || reglas.some((r) => r.modo !== modoEsperado(r.codigo))) {
+  throw new Error(`Las reglas 18 y 28 no están en «Avisa», o la 24 no está en «${modoEsperado('FACTURA_REGISTRADA_PARA_PAGAR')}» (${JSON.stringify(reglas)}): prepara el banco de nuevo.`)
 }
 
 const usuario = async (puesto) => (await consulta(`select id::text from public.usuarios where correo = $1`, [`${puesto}.local@metalwork.test`]))[0]?.id
@@ -125,7 +128,7 @@ const osPorAprobar = await consulta(
   `select id::text, numero, proveedor_id::text from public.ordenes_servicio where aprobacion = 'POR_APROBAR' order by numero`,
 )
 const faltan = (parte, lista) => PARTES.has(parte) && lista.length < ANCHOS.length
-if (faltan('recibir', porRecibir) || faltan('pagar', aCuenta) || faltan('aprobar', osPorAprobar)) {
+if (faltan('recibir', porRecibir) || faltan('pagar', aCuenta) || faltan('frena', aCuenta) || faltan('aprobar', osPorAprobar)) {
   throw new Error(
     `El banco no tiene con qué probar: ${porRecibir.length} OC por recibir, ${aCuenta.length} por pagar a cuenta, ${osPorAprobar.length} OS por aprobar. Prepara el banco de nuevo.`,
   )
@@ -285,7 +288,21 @@ async function recibir(ancho, oc) {
   comprobar(cerrado?.estado === 'CERRADO', '«Dar por revisada» cierra el pendiente')
 }
 
-// ------------------------------------------------------------ 3. Tesorería paga a cuenta
+// ------------------------------------------------------------ 3. La regla 24 sigue frenando
+async function pagoACuentaFrena(ancho, oc) {
+  console.log(`\n— ${ancho} px · Tesorería no paga a cuenta la ${oc.numero}: la regla 24 frena`)
+  const tes = await sesion('tesoreria', ancho)
+  await ir(tes, '/tesoreria/por-pagar')
+  comprobar((await tes.locator('#compras-a-cuenta').count()) === 0, 'Por pagar no tiene la sección de las OC con factura que Contabilidad no registra')
+  comprobar((await tes.locator(`[data-pagar-compra="${oc.numero}"]`).count()) === 0, `ni ofrece pagar la ${oc.numero}, que va con factura`)
+  comprobar((await tes.locator('[data-seguir-sin-esperar]').count()) === 0, 'ni ofrece seguir sin esperar a Contabilidad')
+  await sinDesborde(tes, 'Por pagar')
+  await capturar(tes, `compras-sin-esperar-${ancho}-04-tesoreria-por-pagar.png`)
+  const p = await pendiente('FACTURA_REGISTRADA_PARA_PAGAR', oc.id)
+  comprobar(!p, 'y la OC no tiene pendiente de Contabilidad')
+}
+
+// ------------------------------------------------------------ 3b. Tesorería paga a cuenta (con la 24 en «Avisa»)
 async function pagarACuenta(ancho, oc) {
   console.log(`\n— ${ancho} px · Tesorería paga a cuenta la ${oc.numero}`)
   const tes = await sesion('tesoreria', ancho)
@@ -486,6 +503,7 @@ async function aprobarSinCuenta(ancho, os) {
 try {
   for (const [i, ancho] of ANCHOS.entries()) {
     if (PARTES.has('recibir')) await recibir(ancho, porRecibir[i])
+    if (PARTES.has('frena')) await pagoACuentaFrena(ancho, aCuenta[i])
     if (PARTES.has('pagar')) await pagarACuenta(ancho, aCuenta[i])
     if (PARTES.has('aprobar')) await aprobarSinCuenta(ancho, osPorAprobar[i])
     await cerrarSesiones()

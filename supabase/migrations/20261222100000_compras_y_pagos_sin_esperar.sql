@@ -26,6 +26,13 @@
 --     queda a Contabilidad y se cierra al registrar la factura. La factura que
 --     cubre solo una parte de la OC toma lo que alcanza; el resto sigue a
 --     cuenta, y el pendiente, abierto, hasta la factura que la complete.
+--     LA REGLA 24 QUEDA EN «FRENA» EN ESTA ENTREGA: en sus revisiones apareció
+--     cada vez otra forma de que la misma plata saliera dos veces (la factura
+--     sin OC, la de varias OC, la corregida), y va en su propia entrega. Su
+--     regla no se gobierna aquí (`gobernada` sigue en falso, y una regla no
+--     gobernada solo puede frenar), así que nadie la pasa a «Avisa»: Tesorería
+--     paga la OC con factura por su factura, como antes. Lo de abajo queda
+--     escrito y probado en el check 582, que la gobierna dentro de su prueba.
 --
 --   · GERENCIA ESPERA A LOGÍSTICA (regla 28). Gerencia no podía aprobar una OS
 --     cuyo proveedor no tenía cuenta bancaria en el padrón. Desde ahora la
@@ -33,11 +40,6 @@
 --     registra el pago al proveedor sin ella (el depósito de la detracción va a
 --     su cuenta del Banco de la Nación y no la pide). El pendiente le queda a
 --     Logística y se cierra al registrar la cuenta.
---
---   · LA FACTURA DE LA OC CON FACTURA ES LA QUE REGISTRA CONTABILIDAD. Con el
---     pago a cuenta, la OC con factura toma solo las facturas que Contabilidad
---     le registró; la que Logística le anexa queda como evidencia y no frena a
---     nadie (`facturas_de_la_compra`, como ya hacía el reparto).
 --
 -- Lo que sigue frenando no se toca: la aprobación de Gerencia (reglas 22 y
 -- 23), las líneas sin precio (26), lo que espera reposición, el pago ya
@@ -68,8 +70,7 @@ declare
     "conciliar_pago_directo(uuid[])": ["e472b8b5566e66f003e6edcd0025bc28", "effa3347b01dcf35b18b15548f5c96ee"],
     "fn_os_aprobada_con_cuenta()": ["dfd840ccff49beba07fc2395505a7ee4", "4b2f49314d8a0efe8202dde211fc7e89"],
     "fn_compra_recojo()": ["d4c24fe75bb3f36bcaa4d073c92b6d04", "8e356aa7725140d32ca0f2b0643d33ba"],
-    "motivo_para_no_anular_compra(uuid)": ["8631a67638ff821205e84115b432aa05", "a1bf0708dc223e4c983a6ae82a2dd366"],
-    "facturas_de_la_compra(uuid)": ["dfb37c2ffcbeb5fd7c57164c6a2c3163", "df7698783ef81eaf4cf2d9975368c73b"]
+    "motivo_para_no_anular_compra(uuid)": ["8631a67638ff821205e84115b432aa05", "a1bf0708dc223e4c983a6ae82a2dd366"]
   }';
   firma text;
   huella text;
@@ -416,48 +417,9 @@ revoke all on function public.compra_facturada_entera(uuid) from public, anon, a
 -- así, a una OC le quedaba plata a cuenta que su factura del resto no podía
 -- tomar, o la factura del resto se pedía pagar otra vez. La salida que sí
 -- existe: Tesorería anula el pago a cuenta y la OC se paga por sus facturas.
---
--- La factura de una OC con factura es la que Contabilidad le registró (su
--- vínculo), no la que Logística le anexó: el anexo es la evidencia, y el
--- reparto de la factura (`anexos_de_la_factura`) ya dejaba fuera a esas OC.
--- Con el anexo contado aquí, una OC pagada a cuenta veía una factura que no
--- podía tomar su pago: Contabilidad no registraba la factura entera de otra
--- OC, la corrección dejaba el pago sin tomar y Logística no podía anexar la
--- evidencia hasta que Tesorería anulara un pago. En producción ninguna OC con
--- factura tiene una factura solo por el anexo (consultado el 2026-12-18): no
--- cambia nada de lo que ya está. La OC con boleta sigue igual.
-create or replace function public.facturas_de_la_compra(p_compra uuid)
-returns table (adquisicion_id uuid, parcial boolean)
-language sql
-stable
-security definer
-rows 2
-set search_path to 'public'
-as $$
-  select x.id, coalesce(bool_and(l.parcial), false)
-    from (select a.id from public.adquisiciones a where a.orden_compra_id = p_compra
-          union
-          select l.adquisicion_id from public.adquisiciones_ordenes_compra l
-           where l.orden_compra_id = p_compra and l.quitada_en is null
-          union
-          select f.adquisicion_id
-            from public.documentos_compra_material d
-            join public.ordenes_compra_materiales c on c.id = d.orden_compra_id and not c.con_factura
-            cross join lateral public.factura_del_anexo(d.id) f
-           where d.orden_compra_id = p_compra and d.tipo = 'FACTURA' and d.anulado_en is null
-             and f.estado = 'REGISTRADA' and f.alcanza) x
-    join public.adquisiciones a on a.id = x.id and a.estado = 'REGISTRADA'
-    left join public.adquisiciones_ordenes_compra l
-      on l.adquisicion_id = a.id and l.orden_compra_id = p_compra and l.quitada_en is null
-   group by x.id;
-$$;
-comment on function public.facturas_de_la_compra(uuid) is
-  'Las facturas registradas de la OC: las que Contabilidad le enlazó y, si va con boleta, la que Logística le anexó y le alcanza; con si va como parcial. La OC con factura toma solo las que Contabilidad le registró. Interna.';
-revoke all on function public.facturas_de_la_compra(uuid) from public, anon, authenticated;
-
 -- Primero, las OC que ven una factura: las que la enlazan y, con boleta, las
--- que Logística le anexó (`factura_del_anexo` con `alcanza`), como en
--- `facturas_de_la_compra`.
+-- que Logística le anexó (`factura_del_anexo` con `alcanza`), como en el
+-- reparto (`anexos_de_la_factura`).
 create or replace function public.compras_que_ven_la_factura(p_factura uuid)
 returns table (orden_compra_id uuid)
 language sql
@@ -1544,7 +1506,7 @@ create or replace trigger trg_entre_areas_servicio_anulado
   after update on public.ordenes_servicio
   for each row execute function public.fn_entre_areas_servicio_anulado();
 
--- 5. Las tres reglas gobiernan su candado y pasan a «Avisa» -------------------------------------------
+-- 5. Las reglas 18 y 28 gobiernan su candado y pasan a «Avisa»; la 24 sigue frenando ------------------
 -- Primero lo que las conecta (mientras frenan, se puede escribir): a quién le
 -- queda el pendiente, cuál es su paso, de qué documento, quién puede seguir y
 -- con qué función se sabe si ve el documento. Después, el modo aprobado, por
@@ -1558,9 +1520,6 @@ update public.reglas_entre_areas r
     ('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'compras.crear',
      'Revisa la compra que Almacén recibió sin tu entrega marcada.', 'ORDEN_COMPRA', 'ordenes_compra_materiales',
      'almacen.recibir', 've_la_orden_de_compra'),
-    ('FACTURA_REGISTRADA_PARA_PAGAR', 'adquisiciones.registrar',
-     'Registra la factura de la compra.', 'ORDEN_COMPRA', 'ordenes_compra_materiales',
-     'tesoreria.registrar_pagos', 've_la_orden_de_compra'),
     ('CUENTA_BANCARIA_PARA_APROBAR', 'compras.crear',
      'Registra la cuenta bancaria del proveedor para el pago.', 'ORDEN_SERVICIO', 'ordenes_servicio',
      'compras.configurar_aprobacion', 've_la_orden_de_servicio')
@@ -1577,8 +1536,6 @@ begin
     select * from (values
       (1, 'ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA',
           'Entrega 3 del plan de áreas independientes: Almacén recibe la compra que llegó con un motivo, y la entrega se da por hecha con su recepción.'),
-      (2, 'FACTURA_REGISTRADA_PARA_PAGAR',
-          'Entrega 3 del plan de áreas independientes: Tesorería paga a cuenta la OC aprobada con su voucher, y la factura lo toma al registrarse.'),
       (3, 'CUENTA_BANCARIA_PARA_APROBAR',
           'Entrega 3 del plan de áreas independientes: Gerencia aprueba la OS con un motivo, y la cuenta del proveedor se pide al pagar.')
     ) as v(orden, codigo, motivo)

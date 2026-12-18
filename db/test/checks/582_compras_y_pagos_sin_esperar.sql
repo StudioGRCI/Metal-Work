@@ -48,7 +48,7 @@ begin
   returning id::text into v;
   perform set_config('prueba.prov_os', v, true);
   foreach v in array array['rq', 'oc18', 'oc18b', 'oc18c', 'oc18d', 'i4', 'oc24', 'oc24b', 'os28', 'os28b',
-                           'i1', 'i1b', 'i2', 'i3', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'pf', 'f24', 'f24x', 'f24y', 'f24p', 'f24c', 'd24a', 'c24a', 'c24b', 'ps1', 'ps2'] loop
+                           'i1', 'i1b', 'i2', 'i3', 'p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'pf', 'f24', 'f24x', 'f24y', 'f24p', 'f24c', 'd24a', 'c24a', 'c24b', 'ps1', 'ps2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
@@ -136,20 +136,27 @@ end $$;
 
 -- ============================================ 0. Lo que quedó al aplicar
 select test.afirmar(
-  (select count(*) = 3 and bool_and(modo = 'AVISA' and gobernada and pide_motivo) from public.reglas_entre_areas
-    where codigo in ('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'FACTURA_REGISTRADA_PARA_PAGAR', 'CUENTA_BANCARIA_PARA_APROBAR')),
-  'las reglas 18, 24 y 28 avisan, gobiernan su candado y piden un motivo');
+  (select count(*) = 2 and bool_and(modo = 'AVISA' and gobernada and pide_motivo) from public.reglas_entre_areas
+    where codigo in ('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'CUENTA_BANCARIA_PARA_APROBAR')),
+  'las reglas 18 y 28 avisan, gobiernan su candado y piden un motivo');
 select test.afirmar(
-  (select count(*) = 3 and bool_and(c.cambiado_por is null and c.modo_antes = 'FRENA' and c.modo_despues = 'AVISA')
+  (select count(*) = 2 and bool_and(c.cambiado_por is null and c.modo_antes = 'FRENA' and c.modo_despues = 'AVISA')
      from public.reglas_entre_areas_cambios c
-    where c.regla_codigo in ('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'FACTURA_REGISTRADA_PARA_PAGAR', 'CUENTA_BANCARIA_PARA_APROBAR')),
+    where c.regla_codigo in ('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'CUENTA_BANCARIA_PARA_APROBAR')),
   'cada una con su fila en el historial, como entrega del sistema');
+-- La 24 (pago a cuenta) sigue frenando en esta entrega y nadie la pasa a «Avisa»:
+-- una regla que no gobierna su candado solo puede frenar.
+select test.afirmar(
+  (select modo = 'FRENA' and not gobernada from public.reglas_entre_areas where codigo = 'FACTURA_REGISTRADA_PARA_PAGAR')
+  and not exists (select 1 from public.reglas_entre_areas_cambios c where c.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR'),
+  'la regla 24 sigue en «Frena», sin gobernar su candado');
+select test.debe_fallar($$ select pg_temp.regla('FACTURA_REGISTRADA_PARA_PAGAR', 'AVISA', 'Check 582: ensayo') $$,
+  'ni el administrador la pasa a «Avisa» en esta entrega', 'todavía no gobierna su candado');
 select test.afirmar(
   (select array_agg(r.codigo || ':' || r.permiso_que_espera || ':' || r.permiso_que_debe || ':' || r.documento_tipo || ':' || r.funcion_que_ve
                     order by r.numero)
-     from public.reglas_entre_areas r where r.numero in (18, 24, 28))
+     from public.reglas_entre_areas r where r.numero in (18, 28))
   = array['ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA:almacen.recibir:compras.crear:ORDEN_COMPRA:ve_la_orden_de_compra',
-          'FACTURA_REGISTRADA_PARA_PAGAR:tesoreria.registrar_pagos:adquisiciones.registrar:ORDEN_COMPRA:ve_la_orden_de_compra',
           'CUENTA_BANCARIA_PARA_APROBAR:compras.configurar_aprobacion:compras.crear:ORDEN_SERVICIO:ve_la_orden_de_servicio'],
   'quién sigue, a quién le queda, de qué documento y con qué se comprueba que lo ve');
 select test.afirmar(
@@ -332,6 +339,23 @@ select test.afirmar((select estado = 'SIN_USAR' from pg_temp.pendiente('ENTREGA_
   'la OC anulada suelta el motivo de Almacén: no queda nada abierto a su nombre');
 
 -- ============================================ 3. Regla 24: Tesorería paga a cuenta antes de la factura
+-- Queda en «Frena» en esta entrega (sección 0). Lo que la base ya tiene para
+-- cuando se entregue se prueba aquí gobernándola dentro de esta transacción,
+-- como la gobernaba la migración. Antes, lo que vale en esta entrega: Tesorería
+-- no paga a cuenta la OC con factura ni con un motivo.
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.debe_fallar($$ select public.entre_areas_seguir('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', pg_temp.id('oc24'),
+  'El proveedor no despacha sin el adelanto') $$, 'con la regla 24 en «Frena», ningún motivo deja seguir', 'todavía no se puede seguir');
+select test.debe_fallar($$ select pg_temp.pagar('p0', 'oc24', 100) $$,
+  'y la OC con factura se paga por su factura, como antes', 'va con factura');
+reset role;
+update public.reglas_entre_areas
+   set gobernada = true, pide_motivo = true, permiso_que_debe = 'adquisiciones.registrar',
+       paso = 'Registra la factura de la compra.', documento_tipo = 'ORDEN_COMPRA', documento_tabla = 'ordenes_compra_materiales',
+       permiso_que_espera = 'tesoreria.registrar_pagos', funcion_que_ve = 've_la_orden_de_compra'
+ where codigo = 'FACTURA_REGISTRADA_PARA_PAGAR';
+select pg_temp.regla('FACTURA_REGISTRADA_PARA_PAGAR', 'AVISA', 'Check 582: se ensaya el pago a cuenta.');
 select set_config('prueba.total24', public.total_orden_compra(pg_temp.id('oc24'))::text, true);
 select pg_temp.como('comprador');
 set local role authenticated;
@@ -540,40 +564,9 @@ begin
     raise exception 'deshacer' using errcode = 'ZZ582';
   exception when sqlstate 'ZZ582' then null;
   end;
-  -- La factura de la OC con factura es la que le registra Contabilidad: la que
-  -- Logística le anexa es evidencia. Con el anexo hecho antes, la parcial de la
-  -- otra OC se registra, la OC pagada a cuenta no la toma y sigue esperando la
-  -- suya, y Logística anexa sin esperar a nadie, antes o después.
-  begin
-    perform pg_temp.anexar_comun();
-    perform pg_temp.registrar_comun(array['oc24b']);
-    if public.factura_parcial_comun(pg_temp.id('oc24')) is not null
-       or exists (select 1 from public.facturas_de_la_compra(pg_temp.id('oc24')) f where f.adquisicion_id = pg_temp.id('f24c'))
-       or exists (select 1 from public.pagos_adquisicion x where x.adquisicion_id = pg_temp.id('f24c') and x.anulado_en is null)
-       or (select estado from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24')) is distinct from 'ABIERTO' then
-      raise exception 'FALLA: con el anexo antes, la OC pagada a cuenta tomó la factura de otra OC';
-    end if;
-    raise notice '  ok · el anexo de Logística no le da a la OC pagada a cuenta la factura de otra OC';
-    raise exception 'deshacer' using errcode = 'ZZ582';
-  exception when sqlstate 'ZZ582' then null;
-  end;
-  begin
-    perform pg_temp.registrar_comun(array['oc24b']);
-    perform pg_temp.anexar_comun();
-    if exists (select 1 from public.facturas_de_la_compra(pg_temp.id('oc24')) f where f.adquisicion_id = pg_temp.id('f24c'))
-       or (select estado from pg_temp.pendiente('FACTURA_REGISTRADA_PARA_PAGAR', 'oc24')) is distinct from 'ABIERTO' then
-      raise exception 'FALLA: con el anexo después, la OC pagada a cuenta tomó la factura de otra OC';
-    end if;
-    perform pg_temp.como('tesoreria');
-    execute 'set local role authenticated';
-    if not exists (select 1 from public.compras_con_factura_sin_registrar() where id = pg_temp.id('oc24') and factura_comun is null) then
-      raise exception 'FALLA: con el anexo, la OC pagada a cuenta salió de la lista de Tesorería';
-    end if;
-    execute 'reset role';
-    raise notice '  ok · Logística anexa la factura de otra OC sin esperar a Tesorería, y la OC sigue en su lista';
-    raise exception 'deshacer' using errcode = 'ZZ582';
-  exception when sqlstate 'ZZ582' then null;
-  end;
+  -- Lo que pasa cuando Logística anexa a la OC pagada a cuenta la factura de
+  -- otra OC (y la factura registrada sin OC, o con el total de dos OC para una)
+  -- queda para la entrega propia de la regla 24: en esta, la regla frena.
   -- La parcial que ya tomó lo pagado a cuenta se anexa a otra OC sin que nada se mueva.
   begin
     perform pg_temp.registrar_comun(array['oc24']);
