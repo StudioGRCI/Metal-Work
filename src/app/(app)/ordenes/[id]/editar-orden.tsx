@@ -6,12 +6,10 @@ import { Campo, Entrada, Seleccion, AreaTexto } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
 import { useEnvio } from '@/lib/envio'
 import type { obtenerOrden } from '@/lib/datos/ordenes'
-import type { cotizacionesParaCambio } from '@/lib/datos/edicion-ot'
 import { editarOrdenConHistorial } from './acciones-edicion'
 
-export function EditarOrden({ orden, cotizaciones }: {
+export function EditarOrden({ orden }: {
   orden: NonNullable<Awaited<ReturnType<typeof obtenerOrden>>>
-  cotizaciones: Awaited<ReturnType<typeof cotizacionesParaCambio>>
 }) {
   const [abierta, abrir] = useState(false)
   // Con `?editar=codigo` (la OT que se quedó sin código, desde Cotización) el
@@ -43,15 +41,13 @@ export function EditarOrden({ orden, cotizaciones }: {
     const campo = document.getElementById('editar-codigo')
     if (campo instanceof HTMLInputElement && !campo.readOnly) campo.focus()
   }, [abierta])
-  const [nueva, elegir] = useState('')
   const [mensaje, avisar] = useState('')
   // Corrige lo que la OT muestra: se cierra con la OT ya al día (`corrige`).
   const { alEnviar, enviando, error } = useEnvio(editarOrdenConHistorial, r => {
-    abrir(false); elegir(''); avisar(r.mensaje ?? 'Cambio guardado.')
+    abrir(false); avisar(r.mensaje ?? 'Cambio guardado.')
   }, { corrige: true })
-  const seleccionada = cotizaciones.find(c => c.id === nueva)
   return <>
-    <Boton variante="secundario" tamano="sm" onClick={() => { avisar(''); abrir(true) }}>Editar OT / cambiar cliente</Boton>
+    <Boton variante="secundario" tamano="sm" onClick={() => { avisar(''); abrir(true) }}>Editar OT</Boton>
     {mensaje && <p role="status" className="py-2 text-sm text-exito">{mensaje}</p>}
     <Ventana abierta={abierta} alCerrar={() => { if (!enviando) abrir(false) }} titulo={`Editar OT ${orden.numero}`}>
       <form onSubmit={alEnviar} className="space-y-4">
@@ -76,18 +72,8 @@ export function EditarOrden({ orden, cotizaciones }: {
         </Campo>
         <input type="hidden" name="marca" value={orden.unidad?.marca ?? ''} />
         <input type="hidden" name="modelo" value={orden.unidad?.modelo ?? ''} />
-        <Campo etiqueta="Cambio de cliente por nueva venta" htmlFor="editar-cotizacion" ayuda="Sube y aprueba primero la cotización del nuevo comprador para esta carrocería.">
-          <Seleccion id="editar-cotizacion" name="cotizacion_nueva_id" value={nueva} onChange={e => elegir(e.target.value)}>
-            <option value="">Conservar el cliente actual</option>
-            {cotizaciones.map(c => <option key={c.id} value={c.id}>{c.numero} — {c.cliente?.razon_social ?? 'Cliente'}</option>)}
-          </Seleccion>
-        </Campo>
-        {seleccionada && <label className="flex items-start gap-2 rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm">
-          <input name="confirmar_cambio" type="checkbox" required />
-          <span>Confirmo cambiar de {orden.cliente?.razon_social ?? 'cliente actual'} a {seleccionada.cliente?.razon_social}. La cotización anterior quedará en el historial. El sistema no traslada pagos; si hay pagos, liberación de Tesorería o entrega, primero deben resolverse.</span>
-        </label>}
         <Campo etiqueta="Motivo del cambio" htmlFor="editar-motivo" requerido>
-          <AreaTexto id="editar-motivo" name="motivo" required minLength={5} maxLength={1000} placeholder="Describe la corrección o el incumplimiento que motiva la nueva venta" />
+          <AreaTexto id="editar-motivo" name="motivo" required minLength={5} maxLength={1000} placeholder="Describe qué se corrige y por qué" />
         </Campo>
         {error && <p role="alert" className="text-sm text-peligro">{error}</p>}
         <div className="flex justify-end gap-2">

@@ -16,9 +16,9 @@ const esquema = z.object({
   codigo_interno: z.string().trim().max(40),
   marca: z.string().trim().max(80),
   modelo: z.string().trim().max(80),
-  cotizacion_nueva_id: z.union([z.guid(), z.literal('')]),
   motivo: z.string().trim().min(5, 'Explica el motivo del cambio').max(1000),
-  confirmar_cambio: z.string().optional(),
+  // Solo para reconocer la pantalla de antes, que todavía lo mandaba.
+  cotizacion_nueva_id: z.string().optional(),
 })
 
 export async function editarOrdenConHistorial(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
@@ -26,9 +26,13 @@ export async function editarOrdenConHistorial(_previo: unknown, datos: FormData)
   if (!puede(perfil, 'ordenes.editar')) return { ok: false, error: 'La oficina edita los datos de la OT.' }
   const entrada = esquema.safeParse(Object.fromEntries(datos))
   if (!entrada.success) return { ok: false, error: entrada.error.issues[0]?.message ?? 'Revisa los datos.' }
-  const { orden_id, version, motivo, confirmar_cambio, ...cambios } = entrada.data
-  if (cambios.cotizacion_nueva_id && confirmar_cambio !== 'on') {
-    return { ok: false, error: 'Confirma que la nueva cotización aprobada corresponde al nuevo cliente.' }
+  // El cliente ya no cambia desde aquí: va por «Cambiar de cliente», que avisa a
+  // todas las áreas (migración 20261226200000).
+  // Una pestaña de antes del despliegue todavía lo manda: guardar solo lo demás y
+  // decir «OT actualizada» mentía, porque el cliente no cambiaba.
+  const { orden_id, version, motivo, cotizacion_nueva_id, ...cambios } = entrada.data
+  if (cotizacion_nueva_id) {
+    return { ok: false, error: 'El cliente ya no se cambia desde «Editar OT»: vuelve a cargar la pantalla y usa «Cambiar de cliente», que avisa a todas las áreas. No se guardó nada.' }
   }
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('editar_ot_con_historial', {

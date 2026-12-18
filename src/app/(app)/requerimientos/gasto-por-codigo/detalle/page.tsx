@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
+import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { notFound } from 'next/navigation'
 
 import { CotizacionDelCodigo } from '@/components/documentos/cotizacion-del-codigo'
@@ -34,15 +36,21 @@ export default async function PaginaGastoDeCodigo({ searchParams }: PageProps<'/
   if (!codigo) notFound()
   const conCotizacion = esUnidadDeDiseno(codigo)
   const vista = conCotizacion && params.vista === 'cotizacion' ? 'cotizacion' : 'gasto'
+  // El último cambio de cliente de la unidad, para su franja (entrega 3).
+  const elCambio = conCotizacion ? ultimoCambioDeCliente({ codigo }) : Promise.resolve(null)
 
   if (vista === 'cotizacion') {
-    const cotizacion = await cotizacionAprobadaDelCodigo(codigo).catch((e: unknown) => {
-      console.error(e)
-      return 'no-se-pudo-leer' as const
-    })
+    const [cotizacion, cambioDeCliente] = await Promise.all([
+      cotizacionAprobadaDelCodigo(codigo).catch((e: unknown) => {
+        console.error(e)
+        return 'no-se-pudo-leer' as const
+      }),
+      elCambio,
+    ])
     return (
       <>
         <EncabezadoDelCodigo codigo={codigo} />
+        {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
         <SeccionesDelCodigo codigo={codigo} activa={vista} className="mb-4" />
         <CotizacionDelCodigo codigo={codigo} cotizacion={cotizacion} />
       </>
@@ -53,10 +61,12 @@ export default async function PaginaGastoDeCodigo({ searchParams }: PageProps<'/
   const resumen = todos.find((c) => c.codigo === codigo)
   const otros = parecidos(todos.map((c) => c.codigo)).get(codigo) ?? []
   const sugeridos = resumen ? [] : (parecidos([...todos.map((c) => c.codigo), codigo]).get(codigo) ?? [])
+  const cambioDeCliente = await elCambio
 
   return (
     <>
       <EncabezadoDelCodigo codigo={codigo} />
+      {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
       {conCotizacion && <SeccionesDelCodigo codigo={codigo} activa={vista} className="mb-4" />}
 
       {!resumen ? (

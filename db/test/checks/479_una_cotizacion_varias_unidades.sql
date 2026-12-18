@@ -365,7 +365,7 @@ begin
   -- cambia solo con «Editar OT». Sin sesión (una migración) sigue mirando el código.
   perform test.debe_fallar(format('update public.ordenes_trabajo set cotizacion_pdf_id = %L, numero_de_unidad = 2 where id = %L',
     current_setting('prueba.cot3'), current_setting('prueba.ot6')),
-    'Con sesión, una OT no se cuelga de la cotización por la API', 'solo con «Editar OT / cambiar cliente»');
+    'Con sesión, una OT no se cuelga de la cotización por la API', 'solo con «Cambiar de cliente»');
   perform set_config('request.jwt.claim.sub', '', true);
   perform test.debe_fallar(format('update public.ordenes_trabajo set cotizacion_pdf_id = %L, numero_de_unidad = 2 where id = %L',
     current_setting('prueba.cot3'), current_setting('prueba.ot6')),
