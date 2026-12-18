@@ -7873,6 +7873,164 @@ export type Database = {
           }
         ]
       }
+      ot_cambio_de_cliente_frentes: {
+        Row: {
+          id: string
+          cambio_id: string
+          frente: string
+          nombre: string
+          enterado_por: string | null
+          enterado_en: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          cambio_id: string
+          frente: string
+          nombre: string
+          enterado_por?: string | null
+          enterado_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          cambio_id?: string
+          frente?: string
+          nombre?: string
+          enterado_por?: string | null
+          enterado_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ot_cambio_de_cliente_frentes_cambio_id_fkey"
+            columns: ["cambio_id"]
+            isOneToOne: false
+            referencedRelation: "ot_cambios_de_cliente"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambio_de_cliente_frentes_enterado_por_fkey"
+            columns: ["enterado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      ot_cambios_de_cliente: {
+        Row: {
+          id: string
+          orden_id: string
+          tipo: string
+          cliente_antes_id: string | null
+          cliente_antes: string
+          cliente_despues_id: string
+          cliente_despues: string
+          cotizacion_antes_id: string | null
+          cotizacion_despues_id: string
+          fecha_entrega_antes: string | null
+          fecha_entrega_despues: string | null
+          motivo: string
+          aviso: string
+          creado_por: string
+          creado_en: string
+          actualizado_en: string
+          pdf_adjunto_id: string | null
+        }
+        Insert: {
+          id?: string
+          orden_id: string
+          tipo?: string
+          cliente_antes_id?: string | null
+          cliente_antes: string
+          cliente_despues_id: string
+          cliente_despues: string
+          cotizacion_antes_id?: string | null
+          cotizacion_despues_id: string
+          fecha_entrega_antes?: string | null
+          fecha_entrega_despues?: string | null
+          motivo: string
+          aviso: string
+          creado_por: string
+          creado_en?: string
+          actualizado_en?: string
+          pdf_adjunto_id?: string | null
+        }
+        Update: {
+          id?: string
+          orden_id?: string
+          tipo?: string
+          cliente_antes_id?: string | null
+          cliente_antes?: string
+          cliente_despues_id?: string
+          cliente_despues?: string
+          cotizacion_antes_id?: string | null
+          cotizacion_despues_id?: string
+          fecha_entrega_antes?: string | null
+          fecha_entrega_despues?: string | null
+          motivo?: string
+          aviso?: string
+          creado_por?: string
+          creado_en?: string
+          actualizado_en?: string
+          pdf_adjunto_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ot_cambios_de_cliente_cliente_antes_id_fkey"
+            columns: ["cliente_antes_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambios_de_cliente_cliente_despues_id_fkey"
+            columns: ["cliente_despues_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambios_de_cliente_cotizacion_antes_id_fkey"
+            columns: ["cotizacion_antes_id"]
+            isOneToOne: false
+            referencedRelation: "cotizaciones_pdf"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambios_de_cliente_cotizacion_despues_id_fkey"
+            columns: ["cotizacion_despues_id"]
+            isOneToOne: false
+            referencedRelation: "cotizaciones_pdf"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambios_de_cliente_creado_por_fkey"
+            columns: ["creado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambios_de_cliente_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_trabajo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambios_de_cliente_pdf_adjunto_id_fkey"
+            columns: ["pdf_adjunto_id"]
+            isOneToOne: false
+            referencedRelation: "ot_adjuntos"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       ot_checklists: {
         Row: {
           id: string
@@ -9410,6 +9568,7 @@ export type Database = {
           creado_en: string
           actualizado_en: string
           numero_de_unidad: number | null
+          la_venta_sigue: boolean
         }
         Insert: {
           id?: string
@@ -9421,6 +9580,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           numero_de_unidad?: number | null
+          la_venta_sigue?: boolean
         }
         Update: {
           id?: string
@@ -9432,6 +9592,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           numero_de_unidad?: number | null
+          la_venta_sigue?: boolean
         }
         Relationships: [
           {
@@ -18363,6 +18524,16 @@ export type Database = {
         }
         Returns: null
       }
+      cambiar_cliente_de_la_ot: {
+        Args: {
+          p_orden: string | null
+          p_version: string | null
+          p_cotizacion: string | null
+          p_fecha_entrega: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
       cambiar_estado_personal: {
         Args: {
           p_usuario: string | null
@@ -18411,6 +18582,46 @@ export type Database = {
           p_operacion?: string | null
         }
         Returns: number
+      }
+      cambios_de_cliente: {
+        Args: {
+          p_orden?: string | null
+          p_codigo?: string | null
+          p_cambio?: string | null
+        }
+        Returns: {
+          id: string | null
+          tipo: string | null
+          orden_id: string | null
+          orden_numero: string | null
+          codigo_interno: string | null
+          cliente_antes: string | null
+          cliente_despues: string | null
+          cotizacion_antes: string | null
+          cotizacion_despues: string | null
+          fecha_entrega_antes: string | null
+          fecha_entrega_despues: string | null
+          motivo: string | null
+          aviso: string | null
+          hecho_por: string | null
+          hecho_por_puesto: string | null
+          creado_en: string | null
+          frentes: Json | null
+          mi_frente: string | null
+          me_toca: boolean | null
+          ve_la_ot: boolean | null
+          pdf_pendiente: boolean | null
+          vigente: boolean | null
+          vigente_id: string | null
+          ot_anulada: boolean | null
+        }[]
+      }
+      cambios_de_cliente_por_enterarme: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          cantidad: number | null
+          primero: string | null
+        }[]
       }
       camino_de_las_salidas: {
         Args: {
@@ -21566,6 +21777,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      frente_para_alinearse: {
+        Args: {
+          p_usuario: string | null
+        }
+        Returns: {
+          frente: string | null
+          nombre: string | null
+        }[]
+      }
       garantias_a_quien_se_aviso: {
         Args: {
           p_reclamo: string | null
@@ -22447,6 +22667,12 @@ export type Database = {
         }
         Returns: string
       }
+      marcar_enterado_del_cambio: {
+        Args: {
+          p_cambio: string | null
+        }
+        Returns: string
+      }
       marcar_etapa_codigo: {
         Args: {
           p_id: string | null
@@ -23316,6 +23542,16 @@ export type Database = {
         }
         Returns: string
       }
+      pdf_del_cambio_de_cliente: {
+        Args: {
+          p_cambio: string | null
+          p_version: number | null
+          p_ruta_pdf: string | null
+          p_nombre_pdf: string | null
+          p_tamano_pdf: number | null
+        }
+        Returns: number
+      }
       pendientes_de_las_ot: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -23765,6 +24001,12 @@ export type Database = {
       puede_ver_area_material: {
         Args: {
           p_area: string | null
+        }
+        Returns: boolean
+      }
+      puede_ver_cambio_de_cliente: {
+        Args: {
+          p_cambio: string | null
         }
         Returns: boolean
       }
@@ -27350,6 +27592,12 @@ export type Database = {
           p_compra: string | null
         }
         Returns: number
+      }
+      traba_del_cambio_de_cliente: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: string
       }
       trabajador_de_planilla: {
         Args: {

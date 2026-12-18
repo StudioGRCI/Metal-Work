@@ -7,6 +7,7 @@ import { TablaComparada, TablaListaDiseno, TablaLoPedido } from '@/components/co
 import { ListaDxf } from '@/components/codigo-interno/dxf'
 import { TarjetaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
 import { ListaPlanos } from '@/components/codigo-interno/planos'
+import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
 import { DelDocumento } from '@/components/estructura/del-documento'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
@@ -33,6 +34,7 @@ import {
 } from '@/lib/datos/diseno-codigos'
 import { quienSubioYQuienLeyo, type LecturasDelCodigo } from '@/lib/datos/quien-subio-y-quien-leyo'
 import { QUE_DICE_EL_AVISO } from '@/components/codigo-interno/quien-subio-y-quien-leyo'
+import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
@@ -81,7 +83,7 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
   const vista = completo ? vistaDisenoValida(params.vista) : 'materiales'
   const titulo = VISTAS_DISENO.find((v) => v.valor === vista)?.titulo ?? 'Planos'
 
-  const [codigos, ordenes, debe] = await Promise.all([
+  const [codigos, ordenes, debe, cambioDeCliente] = await Promise.all([
     codigosDeDiseno(),
     // La OT y lo que Diseño entrega son de quien tiene `diseno.codigos`: el colaborador no lee
     // la unidad ni el cliente, y la pantalla le diría «sin OT» de una unidad que sí la tiene.
@@ -94,6 +96,8 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
           console.error('[diseno/codigo] lo que debe Diseño:', e)
           return null
         }),
+    // Si la unidad cambió de cliente, Diseño lo lee y marca su «Enterado» aquí también.
+    esUnidadDeDiseno(codigo) ? ultimoCambioDeCliente({ codigo }) : Promise.resolve(null),
   ])
   const resumen = codigos.find((c) => c.codigo === codigo)
 
@@ -104,6 +108,7 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
         descripcion={resumen?.unidad ?? (resumen ? undefined : 'Código nuevo: todavía no aparece en ningún documento. Aparece en las listas apenas cargues algo.')}
         migas={[{ titulo, ruta: `/diseno/${vista}` }, { titulo: codigo }]}
       />
+      <FranjaCambioDeCliente cambio={cambioDeCliente} />
 
       {codigo === 'PLANTA' ? (
         <Tarjeta>

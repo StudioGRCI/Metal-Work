@@ -65,9 +65,11 @@ import { CotizacionAprobada } from './cotizacion-aprobada'
 import { VisorDeDocumentos } from '@/components/ui/visor-de-documentos'
 import { documentosParaElVisor } from './documentos-del-visor'
 import { PonerCliente } from './poner-cliente'
+import { CambiarCliente } from './cambiar-cliente'
 import { EditarOrden } from './editar-orden'
 import { EditarResumenAdministracion } from './editar-resumen-administracion'
-import { cotizacionesParaCambio } from '@/lib/datos/edicion-ot'
+import { cotizacionesParaCambio, trabaDelCambioDeCliente } from '@/lib/datos/edicion-ot'
+import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { AvanceDeOrden } from '@/components/avance/avance-de-orden'
 
 import { Bitacora } from './bitacora'
@@ -219,7 +221,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     puede(perfil, ['cotizaciones.ver_pdf_comercial', 'cotizaciones.ver_aprobadas', 'tesoreria.ver_documentos'])
       ? { id: orden.cotizacion_pdf_id, numero: cotizacionPdf?.numero ?? null }
       : null
-  const [salida, fechasClave, tramitesDeLaOt, recorridoDeLaCotizacion] = await Promise.all([
+  const [salida, fechasClave, tramitesDeLaOt, recorridoDeLaCotizacion, cambioDeCliente] = await Promise.all([
     verSalida ? estadoDeSalida(id) : Promise.resolve(null),
     vista === 'resumen' && !soloLaOrden && !orden.plan_etapas_manual ? fechasClaveDeOrden(id) : Promise.resolve(null),
     // Los trámites que abrió al terminar (entrega 4 del Tramitador), en todas
@@ -239,6 +241,8 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
             return null
           })
       : Promise.resolve(undefined),
+    // El último cambio de cliente, para su franja en la cabecera (entrega 3).
+    ultimoCambioDeCliente({ orden: id }),
   ])
 
   // La orden del taller sin cliente (100): la oficina, que ve los clientes y
@@ -254,8 +258,15 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
 
   const puedeEditarDatos = vista === 'resumen' && puede(perfil, 'ordenes.editar')
     && !['ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)
-  const nuevasCotizaciones = puedeEditarDatos
-    ? await cotizacionesParaCambio(orden.cliente_id, orden.tipo_carroceria?.id ?? null) : []
+  // «Cambiar de cliente»: Administración, con los dos permisos que exige la base.
+  // Solo la OT de una carrocería: la de reparación no tiene unidad que pasar a otra venta.
+  const carroceriaDeLaOt = orden.tipo_carroceria?.id ?? null
+  const cambiaCliente = puedeEditarDatos && puede(perfil, 'cotizaciones.ver_pdf_comercial')
+    && orden.cliente_id !== null && carroceriaDeLaOt !== null
+  // Lo que la base rechazaría al enviar (liberación, entrega, factura, otra OT viva) se dice al abrir.
+  const [ventasParaCambio, trabaDelCambio]: [Awaited<ReturnType<typeof cotizacionesParaCambio>>, Awaited<ReturnType<typeof trabaDelCambioDeCliente>>] = cambiaCliente
+    ? await Promise.all([cotizacionesParaCambio(orden.cliente_id, carroceriaDeLaOt), trabaDelCambioDeCliente(orden.id)])
+    : [[], null]
   const responsablesDisponibles = vista === 'resumen' && perfil.rol.codigo === 'ADMINISTRACION'
     && puedeEditarDatos ? await responsablesDeOrden() : []
 
@@ -506,6 +517,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
         contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo}
         ocDelCliente={ocsDelCliente ? { ultima: ocsDelCliente[0] ? { url: ocsDelCliente[0].url, cuantas: ocsDelCliente.length } : null, falta: orden.estado !== 'ANULADA' && puede(perfil, 'ordenes.crear') } : null}
         creada={creada} corregidaA={corregidaA} abierta={query.abierta === '1'} soloLaOrden={soloLaOrden}
+        cambioDeCliente={cambioDeCliente}
         emitidaEnSistema={typeof fichaTecnica === 'object' && Boolean(fichaTecnica?.emitida)}
         numeroMostrado={typeof query.mostrado === 'string' && /^\d{4,9}-\d{4}$/.test(query.mostrado) ? query.mostrado : null} />
 
@@ -652,8 +664,16 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
           <div className="grid gap-4 lg:grid-cols-2 *:min-w-0">
             <SeccionDesplegable titulo="Cliente y unidad" descripcion={cliente?.razon_social ?? 'Datos de identificación de esta OT'} abierta={puedeEditarDatos}>
               {puedeEditarDatos && (
-                <div id="editar-ot" className="mb-2 flex scroll-mt-24 justify-end">
-                  <EditarOrden orden={orden} cotizaciones={nuevasCotizaciones} />
+                <div id="editar-ot" className="mb-2 flex scroll-mt-24 flex-wrap justify-end gap-2">
+                  {cambiaCliente && (
+                    <CambiarCliente
+                      orden={{ id: orden.id, numero: orden.numero, actualizado_en: orden.actualizado_en, cliente: cliente?.razon_social ?? null, fecha_entrega: orden.fecha_entrega_comprometida ?? null }}
+                      ventas={ventasParaCambio}
+                      traba={trabaDelCambio}
+                      conVenta={Boolean(orden.cotizacion_pdf_id)}
+                    />
+                  )}
+                  <EditarOrden orden={orden} />
                 </div>
               )}
               <div>

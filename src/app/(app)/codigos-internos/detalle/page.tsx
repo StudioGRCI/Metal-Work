@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
+import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { notFound } from 'next/navigation'
 
 import { Download, FileText } from 'lucide-react'
@@ -111,6 +113,8 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
   const miraMes = cierra && !aTodos && puede(perfil, ['costos.gastos_generales', 'costos.ver'])
   const pedida = vistaValida(params.vista)
   const vista = vistas.some((v) => v.valor === pedida) ? pedida : 'avance'
+  // El último cambio de cliente de la unidad, para su franja (entrega 3), a la par de lo demás.
+  const elCambio = aTodos ? Promise.resolve(null) : ultimoCambioDeCliente({ codigo })
 
   const [{ codigos: conDocumentos, diseno: deDiseno, avances }, facturado, reparto, horasDelMes, faltaOficina, faltaPlanilla, lineas, delRecorrido, debe] = await Promise.all([
     leerListaDeCodigos(),
@@ -148,6 +152,7 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
   const otros = parecidos(todos.map((c) => c.codigo)).get(codigo) ?? []
   // Un código que no está en el sistema puede ser uno mal escrito: se ofrecen los parecidos.
   const sugeridos = resumen ? [] : (parecidos([...todos.map((c) => c.codigo), codigo]).get(codigo) ?? [])
+  const cambioDeCliente = await elCambio
 
   return (
     <>
@@ -156,6 +161,8 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
         descripcion={resumen ? `${diseno?.unidad ? `${diseno.unidad} · ` : ''}Aparece en ${dondeAparece(resumen, diseno)}.` : undefined}
         migas={[{ titulo: 'Códigos internos', ruta: '/codigos-internos' }, { titulo: codigo }]}
       />
+
+      {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
 
       {!resumen ? (
         <Tarjeta>

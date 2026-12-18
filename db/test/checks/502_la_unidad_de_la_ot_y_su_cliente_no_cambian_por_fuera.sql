@@ -8,7 +8,7 @@
 --   2. Ventas (`clientes.editar`) y Diseño (`diseno.unidades`) no cambian el
 --      cliente de una unidad con OT vigente; los datos del vehículo, sí. La
 --      unidad sin OT, o cuya OT se anuló, cambia de cliente como siempre.
---   3. «Editar OT / cambiar cliente» sigue pasando la unidad con su OT al otro
+--   3. «Cambiar de cliente» sigue pasando la unidad con su OT al otro
 --      comprador, con su venta anterior y su historial; después, por fuera,
 --      tampoco vuelve.
 --   4. La unidad de la OT que abrió el taller sin cliente recibe el cliente solo
@@ -227,7 +227,7 @@ begin
   update public.unidades set cliente_id = current_setting('prueba.cliente_a')::uuid where id = current_setting('prueba.u1')::uuid;
 end $$;
 
--- 3. «Editar OT / cambiar cliente» pasa la unidad con su OT -----------------------
+-- 3. «Cambiar de cliente» pasa la unidad con su OT -----------------------
 do $$
 begin
   perform test.como_usuario(current_setting('prueba.oficina')::uuid);
@@ -236,7 +236,7 @@ begin
   reset role;
   perform test.afirmar(pg_temp.cliente_de_unidad(current_setting('prueba.u1')::uuid) = current_setting('prueba.cliente_b')::uuid
                        and (select cliente_id from public.ordenes_trabajo where id = current_setting('prueba.ot1')::uuid) = current_setting('prueba.cliente_b')::uuid,
-    '«Editar OT / cambiar cliente» pasa la OT y su unidad al segundo comprador');
+    '«Cambiar de cliente» pasa la OT y su unidad al segundo comprador');
   perform test.afirmar(exists (select 1 from public.ot_ventas_anteriores va
                                 where va.orden_id = current_setting('prueba.ot1')::uuid
                                   and va.cliente_id = current_setting('prueba.cliente_a')::uuid),

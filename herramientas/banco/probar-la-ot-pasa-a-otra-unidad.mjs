@@ -8,15 +8,16 @@
  *   1. Ventas sube tres cotizaciones (una de 3 unidades del primer cliente, una
  *      de 1 y otra de 3 de dos compradores más) y Gerencia las aprueba.
  *   2. Administración carga las tres OT de la primera y una de la tercera.
- *   3. En el monitor, con «Editar OT / cambiar cliente», pasa la OT de la
+ *   3. En el monitor, con «Cambiar de cliente», pasa la OT de la
  *      unidad 2 a la de 1 unidad: allí es la unidad 1 y la venta anterior
- *      guarda la 2. Intenta pasar la de la unidad 1 a esa misma, ya con su OT:
- *      la ventana dice por qué no.
+ *      guarda la 2. La de la unidad 1 ya no puede pasar a esa misma, que ya
+ *      tiene su OT: la ventana no la ofrece.
  *   4. En el teléfono pasa la OT de la unidad 3 a la otra de 3 unidades, que ya
  *      tenía una OT: allí es la unidad 2.
- *   5. Administración y Ventas ven en Cotización la de origen con la unidad 2 y
- *      la 3 que pasaron, cada una con su OT, y la de destino con su OT en la
- *      unidad 1 y la que llegó en la 2; Administración puede cargar la 3.
+ *   5. Administración y Ventas ven en Cotización la de origen con su unidad 1
+ *      y la 2 y la 3 esperando su OT nueva (la venta sigue viva desde la
+ *      20261226200000), y la de destino con su OT en la unidad 1 y la que
+ *      llegó en la 2; Administración puede cargar la 3.
  *   6. Contabilidad, en Facturación, ve la unidad 2 de la de destino con el
  *      código y la OT que llegaron.
  *   7. La OT que se carga después en la de destino es la unidad 3.
@@ -219,22 +220,25 @@ async function entrar(clave, viewport = { width: 1440, height: 900 }) {
 }
 
 /**
- * «Editar OT / cambiar cliente» con clic real: elige la cotización del otro
- * comprador, confirma, escribe el motivo y guarda. Devuelve el aviso de error
- * de la ventana, o '' si se cerró con «OT actualizada».
+ * «Cambiar de cliente» con clic real (desde la 20261226200000; antes iba
+ * dentro de «Editar OT»): elige la cotización del otro comprador, la fecha, el
+ * motivo, confirma y guarda. Devuelve el aviso de error de la ventana, o '' si
+ * se cerró con «Cliente cambiado».
  */
 async function pasarConClic(pagina, ot, destino, captura) {
   await pagina.goto(`${BASE}/ordenes/${ot.id}`, { waitUntil: 'networkidle' })
-  await pagina.getByRole('button', { name: 'Editar OT / cambiar cliente' }).click()
+  await pagina.locator('[data-cambiar-cliente]').click()
   const ventana = pagina.locator('[role="dialog"]')
   await ventana.waitFor({ timeout: 10000 })
-  await ventana.locator('#editar-cotizacion').selectOption(destino.id)
-  await ventana.locator('input[name="confirmar_cambio"]').check()
-  await ventana.locator('#editar-motivo').fill('El cliente cedió la unidad a otro comprador (banco)')
-  await ventana.getByRole('button', { name: 'Guardar con historial' }).click()
-  const listo = pagina.getByText('OT actualizada. El cambio quedó en su historial.')
+  await ventana.locator('#cambio-venta').selectOption(destino.id)
+  const dia = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10)
+  await ventana.locator('#cambio-fecha').fill(dia)
+  await ventana.locator('#cambio-motivo').fill('El cliente cedió la unidad a otro comprador (banco)')
+  await ventana.locator('input[name="confirmar"]').check()
+  await ventana.getByRole('button', { name: 'Cambiar de cliente y avisar' }).click()
+  const listo = pagina.getByText(/^Cliente cambiado/)
   const error = ventana.locator('[role="alert"]')
-  await Promise.race([listo.waitFor({ timeout: 20000 }), error.waitFor({ timeout: 20000 })]).catch(() => {})
+  await Promise.race([listo.waitFor({ timeout: 30000 }), error.waitFor({ timeout: 30000 })]).catch(() => {})
   const texto = limpio(await error.textContent({ timeout: 500 }).catch(() => ''))
   if (captura) await pagina.screenshot({ path: join(CAPTURAS, captura) })
   return texto
@@ -260,11 +264,15 @@ const filasDeUnidad = (t) => t.locator('ul[aria-label^="OT de las"] > li').evalu
   comprobar(e1 === '' && d1.cot === cot.una.id && d1.unidad === 1 && dejo?.numero_de_unidad === 2,
     `1440: Administración pasa la OT ${ots.a2.numero} (unidad 2 de 3) a ${cot.una.numero}, de 1 unidad; allí es la unidad 1 y la venta anterior guarda la 2${e1 ? ` (dijo: ${e1})` : ''}`)
 
-  // Una cotización que ya tiene su OT no recibe otra, y la ventana dice por qué.
-  const e2 = await pasarConClic(pagina, ots.a1, cot.una, 'unidad-libre-1440-2-la-cotizacion-llena.png')
+  // Una cotización que ya tiene todas sus OT no se ofrece (la base la rechaza
+  // igual: checks 499 y 576).
+  await pagina.goto(`${BASE}/ordenes/${ots.a1.id}`, { waitUntil: 'networkidle' })
+  await pagina.locator('[data-cambiar-cliente]').click()
+  const ofrecidas = limpio(await pagina.locator('[role="dialog"] #cambio-venta').innerText({ timeout: 10000 }).catch(() => ''))
   const d2 = await dondeEsta(ots.a1)
-  comprobar(e2.includes(`ya tiene su OT ${ots.a2.numero}`) && d2.cot === cot.tres.id && d2.unidad === 1,
-    `1440: a la de 1 unidad que ya tiene su OT no entra otra, y la ventana lo dice («${e2}»)`)
+  comprobar(!ofrecidas.includes(cot.una.numero) && ofrecidas.includes(cot.otra.numero) && d2.cot === cot.tres.id && d2.unidad === 1,
+    `1440: la de 1 unidad que ya tiene su OT no se ofrece; la de 3 con unidades libres sí («${ofrecidas}»)`)
+  await pagina.screenshot({ path: join(CAPTURAS, 'unidad-libre-1440-2-la-cotizacion-llena.png') })
   await contexto.close()
 }
 
@@ -285,12 +293,14 @@ for (const [quien, ancho, alto] of [['administracion', 1440, 900], ['administrac
   const { pagina, contexto } = await entrar(quien, { width: ancho, height: alto })
   const tres = await laTarjeta(pagina, cot.tres)
   const fTres = await filasDeUnidad(tres)
-  comprobar(fTres.length === 3 && fTres[0].startsWith('Unidad 1') && fTres[0].includes(ots.a1.codigo)
-    && fTres[1].startsWith('Unidad 2') && fTres[1].includes(`OT ${ots.a2.numero}`) && fTres[1].includes('Pasó a otro comprador')
-    && fTres[2].startsWith('Unidad 3') && fTres[2].includes(`OT ${ots.a3.numero}`) && fTres[2].includes('Pasó a otro comprador'),
-  `${quien} ${ancho}: ${cot.tres.numero} dice que pasaron la unidad 2 y la 3, cada una con su OT (${fTres.join(' | ')})`)
-  comprobar((await tres.getByRole('button', { name: /Subir el PDF de la OT/ }).count()) === 0,
-    `${quien} ${ancho}: y no ofrece cargar otra OT`)
+  // Desde la 20261226200000 la venta que pierde la unidad sigue viva: sus
+  // unidades 2 y 3 esperan su OT nueva, y Administración puede cargarla.
+  comprobar(fTres.length === 1 && fTres[0].startsWith('Unidad 1') && fTres[0].includes(ots.a1.codigo),
+  `${quien} ${ancho}: ${cot.tres.numero} conserva su unidad 1 con su OT; la 2 y la 3 esperan su OT nueva (${fTres.join(' | ')})`)
+  if (quien === 'administracion') {
+    comprobar((await tres.getByRole('button', { name: /Subir el PDF de la OT/ }).count()) >= 1,
+      `${quien} ${ancho}: y ofrece cargar la OT nueva`)
+  }
   await tres.evaluate((e) => e.scrollIntoView({ block: 'start' }))
   await pagina.evaluate(() => window.scrollBy(0, -80))
   await pagina.screenshot({ path: join(CAPTURAS, `unidad-libre-${quien}-${ancho}-2-la-de-origen.png`) })

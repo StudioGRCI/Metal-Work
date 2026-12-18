@@ -2,7 +2,7 @@
 -- comprador, no cambian por fuera (migración 20261127160000; fallas antiguas que
 -- encontraron los auditores del PR 289, StudioGRCI aprobó cerrarlas aparte):
 --   1. Con sesión, el cliente de una OT cambia solo con «Poner cliente» (la OT
---      sin cliente) o con «Editar OT / cambiar cliente» (la pasa a la cotización
+--      sin cliente) o con «Cambiar de cliente» (la pasa a la cotización
 --      del otro comprador). Un UPDATE directo, con cualquiera de los permisos que
 --      dejan editar la OT (Gerencia por `ordenes.anular`, Administración por
 --      `ordenes.editar`), se rechaza. Sin sesión (una migración) sigue entrando.
@@ -66,6 +66,14 @@ begin
     (now() at time zone 'America/Lima')::date + 30, 'ot/' || p_ot || '/orden.pdf', 'orden.pdf', 100);
 end $$;
 
+-- Desde la 20261226200000 la venta que pierde la unidad sigue viva (check 576).
+-- Este check prueba los pasos de antes, que la cerraban: el paso se anota como
+-- uno de entonces (`la_venta_sigue` falso), y lo de antes sigue cubierto.
+create function pg_temp.como_antes(p_ot uuid) returns void
+language sql security definer as $$
+  update public.ot_ventas_anteriores set la_venta_sigue = false where orden_id = p_ot and la_venta_sigue;
+$$;
+
 -- «Editar OT» la pasa a la cotización de otro cliente, como lo hace Administración.
 create function pg_temp.pasar(p_ot text, p_cot text) returns void
 language plpgsql as $$
@@ -82,6 +90,7 @@ begin
     'marca', coalesce(v.marca, ''), 'modelo', coalesce(v.modelo, ''), 'unidad_version', v.u_ver,
     'cotizacion_nueva_id', p_cot),
     'El cliente cedió la unidad a otro comprador (prueba 501)');
+  perform pg_temp.como_antes(v.id);
 end $$;
 
 -- La corrección de Ventas, como la manda la pantalla: archivo nuevo, motivo, cliente y cantidad.
@@ -146,7 +155,7 @@ begin
 
   perform test.afirmar(pg_temp.cliente_de_ot(current_setting('prueba.ot3')) = current_setting('prueba.cliente_b')::uuid
                        and pg_temp.cliente_de_ot(current_setting('prueba.otc')) = current_setting('prueba.cliente_a')::uuid,
-    '«Editar OT / cambiar cliente» sigue pasando la OT a otro comprador, con su cliente');
+    '«Cambiar de cliente» sigue pasando la OT a otro comprador, con su cliente');
 end $$;
 
 -- 1. El cliente de una OT no cambia con un UPDATE directo ---------------------------
@@ -159,19 +168,19 @@ begin
   set local role authenticated;
   perform test.debe_fallar(
     format('update public.ordenes_trabajo set cliente_id = %L where id = %L', current_setting('prueba.cliente_c'), current_setting('prueba.ot1')),
-    'Gerencia no cambia el cliente de la OT por la API', 'cambia solo con «Editar OT / cambiar cliente»');
+    'Gerencia no cambia el cliente de la OT por la API', 'cambia solo con «Cambiar de cliente»');
   reset role;
 
   perform test.como_usuario(current_setting('prueba.oficina')::uuid);
   set local role authenticated;
   perform test.debe_fallar(
     format('update public.ordenes_trabajo set cliente_id = %L where id = %L', current_setting('prueba.cliente_c'), current_setting('prueba.ot1')),
-    'Administración tampoco', 'cambia solo con «Editar OT / cambiar cliente»');
+    'Administración tampoco', 'cambia solo con «Cambiar de cliente»');
   -- Ni junto con otro cambio que sí puede hacer.
   perform test.debe_fallar(
     format('update public.ordenes_trabajo set cliente_id = %L, prioridad = %L where id = %L',
            current_setting('prueba.cliente_c'), 'ALTA', current_setting('prueba.ot1')),
-    'Ni metido en el mismo UPDATE que cambia la prioridad', 'cambia solo con «Editar OT / cambiar cliente»');
+    'Ni metido en el mismo UPDATE que cambia la prioridad', 'cambia solo con «Cambiar de cliente»');
   -- Lo demás de la OT lo sigue editando como antes.
   update public.ordenes_trabajo set prioridad = 'ALTA' where id = current_setting('prueba.ot1')::uuid;
   get diagnostics v = row_count;
@@ -228,7 +237,7 @@ begin
   set local role authenticated;
   perform test.debe_fallar(
     format('update public.ordenes_trabajo set cliente_id = %L where id = %L', current_setting('prueba.cliente_a'), current_setting('prueba.taller')),
-    'Con cliente puesto, tampoco se cambia por la API', 'cambia solo con «Editar OT / cambiar cliente»');
+    'Con cliente puesto, tampoco se cambia por la API', 'cambia solo con «Cambiar de cliente»');
   reset role;
 
   -- Sin sesión (una migración) sigue entrando, como hasta aquí.
