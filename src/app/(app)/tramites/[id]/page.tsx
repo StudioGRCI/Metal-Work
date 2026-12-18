@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
+import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { notFound, redirect } from 'next/navigation'
 
 import { FichaTecnicaDeLaUnidad } from '@/components/codigo-interno/ficha-tecnica'
@@ -65,12 +67,17 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
         })
       : undefined,
   )
-  const [t, archivos, gestiones, ficha, cotizacion] = await Promise.all([
+  // El último cambio de cliente de la unidad, para su franja (entrega 3).
+  const elCambio = elTramite.then((tramite) =>
+    tramite && tramite.ambito === 'UNIDAD' && tramite.codigo_interno ? ultimoCambioDeCliente({ codigo: tramite.codigo_interno }) : null,
+  )
+  const [t, archivos, gestiones, ficha, cotizacion, cambioDeCliente] = await Promise.all([
     elTramite,
     archivosDelTramite(id),
     gestionesDelTramite(id),
     laFicha,
     laCotizacion,
+    elCambio,
   ])
   if (!t) notFound()
   const faltaDeLaFicha = ficha ? loQueFaltaDeLaFicha(ficha.archivos.map((a) => a.parte)) : null
@@ -109,6 +116,8 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
         acciones={acciones}
         estado={<AvisoDelTramite />}
       />
+
+      {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
 
       <div className="space-y-5">
         <Tarjeta>

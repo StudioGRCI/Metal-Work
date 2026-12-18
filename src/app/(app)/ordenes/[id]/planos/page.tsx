@@ -1,4 +1,5 @@
 import { notFound, redirect } from 'next/navigation'
+import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { seccionesDeOrden, soloVeLaOrdenEnPapel } from '@/lib/dominio/acceso-orden'
 import { enlaceCodigo } from '@/lib/dominio/codigos-internos'
 import { enlaceDisenoCodigo, enlaceSeguimientoCodigo } from '@/lib/dominio/diseno-codigos'
@@ -71,9 +72,11 @@ export default async function PaginaPlanos({ params, searchParams }: {
           ? enlaceSeguimientoCodigo(codigo, 'planos')
           : null
   const esSupervision = perfil.rol.codigo === 'SUPERVISOR'
+  const cambioDeCliente = await ultimoCambioDeCliente({ orden: id })
   return <>
     <CabeceraDeOrden orden={orden} perfil={perfil} vista="planos" secciones={seccionesDeOrden(perfil, orden)} comoAvanza={comoAvanza}
-      contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo} />
+      contadores={toca.contadores} cotizacionPdf={cotizacionPdf} terminoDelCodigo={terminoDelCodigo}
+      cambioDeCliente={cambioDeCliente} />
     <div className="mt-5 space-y-5">
       <div className="min-w-0 space-y-4">
         <Cumplimiento ordenId={id} resumen={cumplimiento?.resumen ?? null} planos={cumplimiento?.planos ?? []}

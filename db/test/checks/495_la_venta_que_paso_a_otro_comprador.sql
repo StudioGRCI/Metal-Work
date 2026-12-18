@@ -71,6 +71,14 @@ begin
     (now() at time zone 'America/Lima')::date + 30, 'ot/' || p_ot || '/orden.pdf', 'orden.pdf', 100);
 end $$;
 
+-- Desde la 20261226100000 la venta que pierde la unidad sigue viva (check 576).
+-- Este check prueba los pasos de antes, que la cerraban: el paso se anota como
+-- uno de entonces (`la_venta_sigue` falso), y lo de antes sigue cubierto.
+create function pg_temp.como_antes(p_ot uuid) returns void
+language sql security definer as $$
+  update public.ot_ventas_anteriores set la_venta_sigue = false where orden_id = p_ot and la_venta_sigue;
+$$;
+
 -- «Editar OT» la pasa a la cotización de otro cliente, como lo hace Administración.
 create function pg_temp.pasar(p_ot text, p_cot text) returns void
 language plpgsql as $$
@@ -87,6 +95,7 @@ begin
     'marca', coalesce(v.marca, ''), 'modelo', coalesce(v.modelo, ''), 'unidad_version', v.u_ver,
     'cotizacion_nueva_id', p_cot),
     'El cliente cedió la unidad a otro comprador (prueba 495)');
+  perform pg_temp.como_antes(v.id);
 end $$;
 
 -- El recorrido de la cotización como lo lee Ventas. En la de varias unidades

@@ -1,0 +1,259 @@
+// «Cambiar de cliente» con aviso a todas las áreas (migración 20261226100000;
+// plan de las OT en el sistema, entrega 3, parte 1), con clic real a 1440 y a 390:
+//   * Ventas sube dos ventas de la misma carrocería, Gerencia las aprueba y
+//     Administración carga la OT de la primera (por SQL, con la cuenta de cada puesto);
+//   * Administración abre «Cambiar de cliente» en la OT, elige la venta del otro
+//     cliente, pone la fecha y el motivo, y confirma: la OT conserva su número y
+//     su código, pasa al cliente nuevo y la franja sale en la cabecera;
+//   * «Editar OT» ya no cambia el cliente;
+//   * Almacén (Seguimiento por código), Requerimientos (Gasto por código) y el
+//     Tramitador (la página del aviso) ven la franja y marcan «Enterado»;
+//   * Administración ve quién se alineó y quién falta; Portería no abre el aviso;
+//   * nada se sale de costado y no hay errores de consola.
+// Uso: BANCO_CLAVE=… [CAPTURAS=…] node herramientas/banco/probar-cambio-de-cliente.mjs
+import { mkdirSync } from 'node:fs'
+
+import pg from 'pg'
+import { chromium } from 'playwright-core'
+
+import { esperarReactAlNavegar } from './con-react.mjs'
+
+const BASE = process.env.BASE ?? 'http://localhost:3111'
+const CLAVE = process.env.BANCO_CLAVE
+const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium'
+const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
+if (!CLAVE) {
+  console.error('Falta BANCO_CLAVE.')
+  process.exit(1)
+}
+mkdirSync(CAPTURAS, { recursive: true })
+
+const base = new pg.Client({
+  host: process.env.PGHOST ?? '/tmp',
+  port: Number(process.env.PGPORT ?? 5433),
+  user: process.env.PGUSER ?? 'postgres',
+  database: process.env.BANCO_BASE ?? 'mw_demo',
+})
+await base.connect()
+const uno = async (sql, valores = []) => (await base.query(sql, valores)).rows[0]
+
+const fallas = []
+function comprobar(cond, texto) {
+  console.log(`${cond ? '  ok' : 'FALLA'} · ${texto}`)
+  if (!cond) fallas.push(texto)
+}
+const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
+const MONITOR = { width: 1440, height: 900 }
+const TELEFONO = { width: 390, height: 844 }
+
+// 0. Las dos ventas y la OT de la primera, cada paso con la cuenta de su puesto --
+const idDe = async (correo) => (await uno('select id from public.usuarios where correo = $1', [correo])).id
+const ventas = await idDe('ventas.local@metalwork.test')
+const gerencia = await idDe('gerencia.local@metalwork.test')
+const oficina = await idDe('administracion.local@metalwork.test')
+const clienteA = await uno(`select id, razon_social from public.clientes where razon_social = 'TRANSPORTES ANDINOS S.A.C.'`)
+const clienteB = await uno(`select id, razon_social from public.clientes where razon_social = 'AGROINDUSTRIAS LA JOYA S.A.'`)
+const carroceria = (await uno(`select id from public.tipos_carroceria where activo order by orden_secuencia, id limit 1`)).id
+if (!clienteA || !clienteB) throw new Error('El banco no tiene los clientes de la demostración.')
+
+const n = String(Date.now()).slice(-3)
+const cotA = (await uno('select gen_random_uuid() as id')).id
+const cotB = (await uno('select gen_random_uuid() as id')).id
+const ot = (await uno('select gen_random_uuid() as id')).id
+const numeroA = `6${n}-2026`
+const numeroB = `7${n}-2026`
+const numeroOt = `5${n}`
+const codigo = `TA-26/${n}`
+
+async function como(usuario, sql, valores = []) {
+  await base.query(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claim.role', 'authenticated', true),
+                           set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`, [usuario])
+  await base.query('set local role authenticated')
+  const r = await base.query(sql, valores)
+  await base.query('reset role')
+  return r.rows
+}
+
+await base.query('begin')
+await como(ventas,
+  `insert into public.cotizaciones_pdf (id, numero, cliente_id, tipo_carroceria_id, nombre_archivo, ruta_storage, mime_type,
+                                        tamano_bytes, registrado_por, monto_venta, moneda, cantidad_unidades)
+   values ($1::uuid, $2, $3::uuid, $4::uuid, 'cotizacion.pdf', 'cot/' || $1::text || '/cotizacion.pdf', 'application/pdf', 120, $5::uuid, 98000, 'PEN', 1),
+          ($6::uuid, $7, $8::uuid, $4::uuid, 'cotizacion.pdf', 'cot/' || $6::text || '/cotizacion.pdf', 'application/pdf', 120, $5::uuid, 99500, 'PEN', 1)`,
+  [cotA, numeroA, clienteA.id, carroceria, ventas, cotB, numeroB, clienteB.id])
+await como(gerencia, `update public.cotizaciones_pdf set estado = 'APROBADA' where id in ($1, $2)`, [cotA, cotB])
+await base.query(`insert into storage.objects (bucket_id, name, owner_id, metadata)
+                  values ('adjuntos-ot', 'ot/' || $1::text || '/orden.pdf', $2, '{"mimetype": "application/pdf", "size": 100}')
+                  on conflict do nothing`, [ot, oficina])
+await como(oficina,
+  `select public.cargar_codigo_y_ot_de_cotizacion($1::uuid, $2::uuid, $3, $4, 'SEMIRREMOLQUE',
+          (now() at time zone 'America/Lima')::date + 30, 'ot/' || $2::text || '/orden.pdf', 'orden.pdf', 100)`,
+  [cotA, ot, codigo, numeroOt])
+await base.query('commit')
+const laOt = await uno(`select numero from public.ordenes_trabajo where id = $1`, [ot])
+console.log(`OT ${laOt.numero} (${codigo}) de ${clienteA.razon_social}, venta ${numeroA}; pasa a ${clienteB.razon_social}, venta ${numeroB}.`)
+
+const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+
+async function entrar(correo, viewport) {
+  const movil = viewport.width < 500
+  const contexto = await navegador.newContext({ viewport, isMobile: movil, hasTouch: movil, deviceScaleFactor: 2, timezoneId: 'America/Lima' })
+  const pagina = esperarReactAlNavegar(await contexto.newPage())
+  const errores = []
+  pagina.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
+  })
+  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await pagina.fill('input[type="email"]', correo)
+  await pagina.fill('input[type="password"]', CLAVE)
+  await Promise.all([
+    pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}),
+    pagina.click('button[type="submit"]'),
+  ])
+  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
+  await pagina.addStyleTag({ content: 'nextjs-portal { display: none !important; }' }).catch(() => {})
+  return { pagina, contexto, errores }
+}
+
+async function capturar(pagina, nombre, selector = null) {
+  await pagina.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
+  if (selector) {
+    await pagina.locator(selector).first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 90))
+  } else {
+    await pagina.evaluate(() => window.scrollTo(0, 0))
+  }
+  await pagina.waitForTimeout(250)
+  await pagina.screenshot({ path: `${CAPTURAS}/${nombre}.png` })
+}
+
+const seSaleDeCostado = (pagina) => pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+
+// 1. Administración, en el teléfono: la ventana llena, sin enviarla ------------
+{
+  const { pagina, contexto, errores } = await entrar('administracion.local@metalwork.test', TELEFONO)
+  await pagina.goto(`${BASE}/ordenes/${ot}`, { waitUntil: 'networkidle' })
+  await pagina.locator('[data-cambiar-cliente]').click()
+  const ventana = pagina.getByRole('dialog')
+  await ventana.waitFor({ timeout: 15000 })
+  const opciones = limpio(await ventana.locator('#cambio-venta').innerText())
+  comprobar(opciones.includes(`${numeroB} · ${clienteB.razon_social}`), '[Administración 390] la venta del otro cliente está para elegir')
+  comprobar(!opciones.includes(numeroA), '[Administración 390] su propia venta no se ofrece')
+  await ventana.locator('#cambio-venta').selectOption(cotB)
+  await ventana.locator('#cambio-motivo').fill('Agroindustrias la necesita antes; Transportes Andinos acepta esperar la siguiente.')
+  comprobar((await ventana.getByText(/sigue vigente y espera su nueva OT/).count()) === 1, '[Administración 390] la confirmación dice que la venta de antes sigue viva')
+  await pagina.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
+  await pagina.screenshot({ path: `${CAPTURAS}/cambio-cliente-ventana-390.png` })
+  comprobar((await seSaleDeCostado(pagina)) <= 1, '[Administración 390] nada se sale de costado')
+  comprobar(errores.length === 0, `[Administración 390] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
+  await contexto.close()
+}
+
+// 2. Administración, en el monitor: cambia de cliente ---------------------------
+let cambio
+{
+  const { pagina, contexto, errores } = await entrar('administracion.local@metalwork.test', MONITOR)
+  await pagina.goto(`${BASE}/ordenes/${ot}`, { waitUntil: 'networkidle' })
+  // «Editar OT» ya no cambia el cliente.
+  await pagina.getByRole('button', { name: 'Editar OT', exact: true }).click()
+  await pagina.getByRole('dialog').waitFor({ timeout: 15000 })
+  comprobar((await pagina.locator('#editar-cotizacion').count()) === 0, '[Administración] «Editar OT» ya no cambia el cliente')
+  await pagina.keyboard.press('Escape')
+  await pagina.getByRole('dialog').waitFor({ state: 'detached', timeout: 10000 })
+
+  await pagina.locator('[data-cambiar-cliente]').click()
+  const ventana = pagina.getByRole('dialog')
+  await ventana.waitFor({ timeout: 15000 })
+  await ventana.locator('#cambio-venta').selectOption(cotB)
+  const fecha = (await uno(`select to_char((now() at time zone 'America/Lima')::date + 12, 'YYYY-MM-DD') as f`)).f
+  await ventana.locator('#cambio-fecha').fill(fecha)
+  await ventana.locator('#cambio-motivo').fill('Agroindustrias la necesita antes; Transportes Andinos acepta esperar la siguiente.')
+  await ventana.locator('input[name="confirmar"]').check()
+  await pagina.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
+  await pagina.screenshot({ path: `${CAPTURAS}/cambio-cliente-ventana-1440.png` })
+  await ventana.getByRole('button', { name: 'Cambiar de cliente y avisar' }).click()
+  await pagina.locator('[data-franja-cambio-de-cliente="pendiente"]').waitFor({ timeout: 30000 })
+  await ventana.waitFor({ state: 'detached', timeout: 15000 })
+
+  const o = await uno(`select o.numero, o.cliente_id, o.cotizacion_pdf_id, o.fecha_entrega_comprometida::text as fecha, u.codigo_interno
+                         from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = $1`, [ot])
+  comprobar(o.numero === laOt.numero && o.codigo_interno === codigo, '[base] la OT conserva su número y su código')
+  comprobar(o.cliente_id === clienteB.id && o.cotizacion_pdf_id === cotB && o.fecha === fecha, '[base] la OT pasó al cliente nuevo, con su venta y su fecha')
+  cambio = await uno(`select id, aviso from public.ot_cambios_de_cliente where orden_id = $1 order by creado_en desc limit 1`, [ot])
+  comprobar(Boolean(cambio), '[base] el cambio quedó anotado')
+  const avisos = await uno(`select count(*)::int as n from public.notificaciones where origen_id = $1`, [cambio.id])
+  comprobar(avisos.n >= 8, `[base] el aviso llegó a ${avisos.n} personas`)
+  const franja = limpio(await pagina.locator('[data-franja-cambio-de-cliente]').innerText())
+  comprobar(franja.includes(`de ${clienteA.razon_social} a ${clienteB.razon_social}`) && franja.includes('Falta:'),
+    '[Administración] la franja dice el cambio y quién falta')
+  comprobar((await pagina.locator('[data-marcar-enterado]').count()) === 0, '[Administración] no marca «Enterado»: es quien avisó')
+  await capturar(pagina, 'cambio-cliente-ot-1440')
+  comprobar((await seSaleDeCostado(pagina)) <= 1, '[Administración 1440] nada se sale de costado')
+  comprobar(errores.length === 0, `[Administración 1440] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
+  await contexto.close()
+}
+{
+  const { pagina, contexto, errores } = await entrar('administracion.local@metalwork.test', TELEFONO)
+  await pagina.goto(`${BASE}/ordenes/${ot}`, { waitUntil: 'networkidle' })
+  await capturar(pagina, 'cambio-cliente-ot-390', '[data-franja-cambio-de-cliente]')
+  comprobar((await seSaleDeCostado(pagina)) <= 1, '[Administración 390] la OT con su franja no se sale de costado')
+  comprobar(errores.length === 0, `[Administración 390] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
+  await contexto.close()
+}
+
+// 3. Cada área marca «Enterado» desde su pantalla -------------------------------
+const frenteDe = async (f) => uno(`select enterado_en from public.ot_cambio_de_cliente_frentes where cambio_id = $1 and frente = $2`, [cambio.id, f])
+const pantallas = [
+  { quien: 'Almacén', correo: 'almacen.local@metalwork.test', frente: 'ALMACEN', ruta: `/seguimiento/codigo?${new URLSearchParams({ codigo })}`, nombre: 'almacen' },
+  { quien: 'Requerimientos', correo: 'requerimientos.local@metalwork.test', frente: 'REQUERIMIENTOS', ruta: `/requerimientos/gasto-por-codigo/detalle?${new URLSearchParams({ codigo })}`, nombre: 'requerimientos' },
+  { quien: 'Trámites', correo: 'tramitador.local@metalwork.test', frente: 'TRAMITES', ruta: `/avisos/cambio-de-cliente/${cambio.id}`, nombre: 'tramitador' },
+]
+for (const p of pantallas) {
+  for (const [viewport, tam] of [[TELEFONO, '390'], [MONITOR, '1440']]) {
+    const { pagina, contexto, errores } = await entrar(p.correo, viewport)
+    await pagina.goto(`${BASE}${p.ruta}`, { waitUntil: 'networkidle' })
+    const boton = pagina.locator('[data-marcar-enterado]')
+    await boton.waitFor({ timeout: 20000 })
+    const texto = limpio(await pagina.locator('main').innerText())
+    comprobar(texto.includes(`de ${clienteA.razon_social} a ${clienteB.razon_social}`), `[${p.quien} ${tam}] ve el aviso del cambio`)
+    comprobar(!/S\/\s?\d|US\$/.test(texto), `[${p.quien} ${tam}] no ve montos`)
+    await capturar(pagina, `cambio-cliente-${p.nombre}-${tam}`, p.ruta.startsWith('/avisos') ? null : '[data-franja-cambio-de-cliente]')
+    comprobar((await seSaleDeCostado(pagina)) <= 1, `[${p.quien} ${tam}] nada se sale de costado`)
+    if (tam === '1440') {
+      await boton.click()
+      await boton.waitFor({ state: 'detached', timeout: 20000 })
+      comprobar(Boolean((await frenteDe(p.frente))?.enterado_en), `[${p.quien}] su «Enterado» quedó en la base`)
+    }
+    comprobar(errores.length === 0, `[${p.quien} ${tam}] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
+    await contexto.close()
+  }
+}
+
+// 4. Administración ve quién se alineó y quién falta ------------------------------
+for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
+  const { pagina, contexto, errores } = await entrar('administracion.local@metalwork.test', viewport)
+  await pagina.goto(`${BASE}/avisos/cambio-de-cliente/${cambio.id}`, { waitUntil: 'networkidle' })
+  await pagina.locator('[data-frentes]').waitFor({ timeout: 20000 })
+  for (const f of ['ALMACEN', 'REQUERIMIENTOS', 'TRAMITES'])
+    comprobar(limpio(await pagina.locator(`[data-frente="${f}"]`).innerText()).includes('Enterado'), `[Administración ${tam}] ve a ${f} enterado`)
+  comprobar(limpio(await pagina.locator('[data-frente="CALIDAD"]').innerText()).includes('Falta'), `[Administración ${tam}] ve que Calidad falta`)
+  await capturar(pagina, `cambio-cliente-quien-falta-${tam}`)
+  comprobar((await seSaleDeCostado(pagina)) <= 1, `[Administración ${tam}] nada se sale de costado`)
+  comprobar(errores.length === 0, `[Administración ${tam}] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
+  await contexto.close()
+}
+
+// 5. Portería no abre el aviso ---------------------------------------------------
+{
+  const { pagina, contexto } = await entrar('porteria.local@metalwork.test', MONITOR)
+  await pagina.goto(`${BASE}/avisos/cambio-de-cliente/${cambio.id}`, { waitUntil: 'networkidle' })
+  comprobar((await pagina.locator('[data-aviso-del-cambio]').count()) === 0, '[Portería] no abre el aviso del cambio')
+  await contexto.close()
+}
+
+await navegador.close()
+await base.end()
+if (fallas.length) {
+  console.log(`\n${fallas.length} fallan.`)
+  process.exit(1)
+}
+console.log('\nTodo pasa.')

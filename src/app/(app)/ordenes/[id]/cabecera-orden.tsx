@@ -1,11 +1,13 @@
 import { CalendarDays, FileText, ReceiptText, Truck, Upload } from 'lucide-react'
 import Link from 'next/link'
 
+import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Insignia, Punto } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
+import type { CambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import type { cotizacionPdfDeOrden } from '@/lib/datos/cotizaciones-pdf'
 import type { ComoAvanzaLaOt } from '@/lib/datos/estado-de-la-ot'
 import type { obtenerOrden } from '@/lib/datos/ordenes'
@@ -59,7 +61,7 @@ type Orden = NonNullable<Awaited<ReturnType<typeof obtenerOrden>>>
  * otra cabecera —sin estado, sin cliente, sin avance— y al pasar de una pestaña
  * a otra cambiaba todo lo de arriba, no solo el contenido.
  */
-export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, comoAvanza, terminoDelCodigo = null, creada = false, corregidaA = null, abierta = false, soloLaOrden = false, ocDelCliente = null, emitidaEnSistema = false, numeroMostrado = null }: {
+export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, cotizacionPdf, comoAvanza, terminoDelCodigo = null, creada = false, corregidaA = null, abierta = false, soloLaOrden = false, ocDelCliente = null, emitidaEnSistema = false, numeroMostrado = null, cambioDeCliente = null }: {
   orden: Orden
   perfil: PerfilSesion
   /**
@@ -84,6 +86,8 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
   emitidaEnSistema?: boolean
   /** El número que mostraba la pantalla de crear, si la OT salió con otro (`?mostrado=`). */
   numeroMostrado?: string | null
+  /** El último cambio de cliente de la OT, para su franja (entrega 3, migración 20261226100000). */
+  cambioDeCliente?: CambioDeCliente | null
   /** Se llega recién abierta por el taller (`?abierta=1`). */
   abierta?: boolean
   /**
@@ -326,6 +330,8 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
           avisó. Administración revisará sus datos; después Diseño definirá las etapas y Administración programará las fechas.
         </p>
       )}
+
+      {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
 
       {orden.estado === 'PAUSADA' && orden.motivo_pausa && (
         <p className="mb-4 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso">
