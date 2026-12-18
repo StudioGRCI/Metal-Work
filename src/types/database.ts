@@ -7940,6 +7940,7 @@ export type Database = {
           creado_en: string
           actualizado_en: string
           pdf_adjunto_id: string | null
+          pareja_id: string | null
         }
         Insert: {
           id?: string
@@ -7959,6 +7960,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           pdf_adjunto_id?: string | null
+          pareja_id?: string | null
         }
         Update: {
           id?: string
@@ -7978,6 +7980,7 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           pdf_adjunto_id?: string | null
+          pareja_id?: string | null
         }
         Relationships: [
           {
@@ -8020,6 +8023,13 @@ export type Database = {
             columns: ["orden_id"]
             isOneToOne: false
             referencedRelation: "ordenes_trabajo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambios_de_cliente_pareja_id_fkey"
+            columns: ["pareja_id"]
+            isOneToOne: false
+            referencedRelation: "ot_cambios_de_cliente"
             referencedColumns: ["id"]
           },
           {
@@ -22431,6 +22441,18 @@ export type Database = {
         }
         Returns: string
       }
+      intercambiar_unidades_de_dos_ot: {
+        Args: {
+          p_orden: string | null
+          p_version: string | null
+          p_otra: string | null
+          p_version_otra: string | null
+          p_fecha_entrega: string | null
+          p_fecha_entrega_otra: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
       jornadas_validadas: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -23400,6 +23422,22 @@ export type Database = {
           placa: string | null
           descripcion: string | null
           version: string | null
+        }[]
+      }
+      ots_para_intercambio: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: {
+          orden_id: string | null
+          numero: string | null
+          cliente: string | null
+          cotizacion: string | null
+          codigo_interno: string | null
+          fecha_entrega: string | null
+          version: string | null
+          avance: number | null
+          traba: string | null
         }[]
       }
       ots_para_logistica: {

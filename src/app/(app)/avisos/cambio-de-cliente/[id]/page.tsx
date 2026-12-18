@@ -34,9 +34,11 @@ export default async function PaginaCambioDeCliente({ params }: PageProps<'/avis
     <>
       <EncabezadoPagina
         migas={[{ titulo: 'Avisos', ruta: '/avisos' }, { titulo: 'Cambio de cliente' }]}
-        titulo={`La OT ${cambio.orden_numero} cambió de cliente`}
+        titulo={cambio.tipo === 'INTERCAMBIO'
+          ? `La OT ${cambio.orden_numero} intercambió su unidad con otra OT`
+          : `La OT ${cambio.orden_numero} cambió de cliente`}
         descripcion={`${fechaHora(cambio.creado_en)} · ${cambio.hecho_por_puesto ?? 'Administración'}${cambio.hecho_por ? ` (${cambio.hecho_por})` : ''}`}
-        ayuda="Cuando la unidad de una OT pasa a otro cliente, cada área que la trabaja recibe este aviso y marca «Enterado», para que todas se alineen con el cliente nuevo."
+        ayuda="Cuando la unidad de una OT pasa a otro cliente, cada área que la trabaja recibe este aviso y marca «Enterado», para que todas se alineen con el cliente nuevo. En un intercambio entre dos OT, un solo «Enterado» vale para las dos."
       />
       <div className="space-y-5">
         <Tarjeta>

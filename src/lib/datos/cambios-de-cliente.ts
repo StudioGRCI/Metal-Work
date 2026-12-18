@@ -16,6 +16,8 @@ export type FrenteDelCambio = {
  */
 export type CambioDeCliente = {
   id: string
+  /** OTRO_COMPRADOR (pasó a otra venta) o INTERCAMBIO (con otra OT, migración 20261227100000). */
+  tipo: string
   orden_id: string
   orden_numero: string
   codigo_interno: string | null
@@ -66,6 +68,7 @@ export async function cambiosDeCliente(filtro: { orden?: string; codigo?: string
   if (error) throw new Error(`No se pudieron leer los cambios de cliente: ${error.message}`)
   return (data ?? []).map((c) => ({
     id: c.id ?? '',
+    tipo: c.tipo ?? 'OTRO_COMPRADOR',
     orden_id: c.orden_id ?? '',
     orden_numero: c.orden_numero ?? '',
     codigo_interno: c.codigo_interno,
