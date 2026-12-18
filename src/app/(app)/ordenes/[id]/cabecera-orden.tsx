@@ -1,6 +1,7 @@
 import { CalendarDays, FileText, ReceiptText, Truck, Upload } from 'lucide-react'
 import Link from 'next/link'
 
+import { FranjaCambioDeAccesorios } from '@/components/documentos/franja-cambio-de-accesorios'
 import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
@@ -333,6 +334,7 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
 
       <FranjaCambioDeCliente cambio={cambioDeCliente}
         puedeRehacerPdf={puede(perfil, 'ordenes.editar') && puede(perfil, 'cotizaciones.ver_pdf_comercial')} />
+      <FranjaCambioDeAccesorios orden={orden.id} />
 
       {orden.estado === 'PAUSADA' && orden.motivo_pausa && (
         <p className="mb-4 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso">

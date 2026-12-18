@@ -7953,6 +7953,54 @@ export type Database = {
           }
         ]
       }
+      ot_cambio_de_accesorios_frentes: {
+        Row: {
+          id: string
+          cambio_id: string
+          frente: string
+          nombre: string
+          enterado_por: string | null
+          enterado_en: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          cambio_id: string
+          frente: string
+          nombre: string
+          enterado_por?: string | null
+          enterado_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          cambio_id?: string
+          frente?: string
+          nombre?: string
+          enterado_por?: string | null
+          enterado_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ot_cambio_de_accesorios_frentes_cambio_id_fkey"
+            columns: ["cambio_id"]
+            isOneToOne: false
+            referencedRelation: "ot_cambios_de_accesorios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambio_de_accesorios_frentes_enterado_por_fkey"
+            columns: ["enterado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       ot_cambio_de_cliente_frentes: {
         Row: {
           id: string
@@ -7997,6 +8045,70 @@ export type Database = {
             columns: ["enterado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      ot_cambios_de_accesorios: {
+        Row: {
+          id: string
+          orden_id: string
+          version: number
+          correccion_id: string | null
+          motivo: string
+          cambios: Json
+          aviso: string
+          huella: string
+          creado_por: string
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          orden_id: string
+          version: number
+          correccion_id?: string | null
+          motivo: string
+          cambios: Json
+          aviso: string
+          huella: string
+          creado_por: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          orden_id?: string
+          version?: number
+          correccion_id?: string | null
+          motivo?: string
+          cambios?: Json
+          aviso?: string
+          huella?: string
+          creado_por?: string
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ot_cambios_de_accesorios_correccion_id_fkey"
+            columns: ["correccion_id"]
+            isOneToOne: false
+            referencedRelation: "ot_ficha_correcciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambios_de_accesorios_creado_por_fkey"
+            columns: ["creado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambios_de_accesorios_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_trabajo"
             referencedColumns: ["id"]
           }
         ]
@@ -18775,6 +18887,18 @@ export type Database = {
           avisado: string | null
         }[]
       }
+      cambiar_accesorios_de_la_ot: {
+        Args: {
+          p_orden: string | null
+          p_version: number | null
+          p_motivo: string | null
+          p_accesorios: Json | null
+          p_ruta_pdf: string | null
+          p_nombre_pdf: string | null
+          p_tamano_pdf: number | null
+        }
+        Returns: string
+      }
       cambiar_clave_personal: {
         Args: {
           p_usuario: string | null
@@ -18815,6 +18939,18 @@ export type Database = {
         }
         Returns: null
       }
+      cambio_de_accesorios_guardado: {
+        Args: {
+          p_orden: string | null
+          p_version: number | null
+          p_motivo: string | null
+          p_accesorios: Json | null
+        }
+        Returns: {
+          estado: string | null
+          cambio: string | null
+        }[]
+      }
       cambio_de_la_factura_de_servicio: {
         Args: {
           p_orden_servicio: string | null
@@ -18840,6 +18976,38 @@ export type Database = {
           p_operacion?: string | null
         }
         Returns: number
+      }
+      cambios_de_accesorios: {
+        Args: {
+          p_orden?: string | null
+          p_codigo?: string | null
+          p_cambio?: string | null
+        }
+        Returns: {
+          id: string | null
+          orden_id: string | null
+          orden_numero: string | null
+          codigo_interno: string | null
+          version: number | null
+          motivo: string | null
+          cambios: Json | null
+          aviso: string | null
+          hecho_por: string | null
+          hecho_por_puesto: string | null
+          creado_en: string | null
+          frentes: Json | null
+          mi_frente: string | null
+          me_toca: boolean | null
+          ve_la_ot: boolean | null
+          ot_anulada: boolean | null
+        }[]
+      }
+      cambios_de_accesorios_por_enterarme: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          cantidad: number | null
+          primero: string | null
+        }[]
       }
       cambios_de_cliente: {
         Args: {
@@ -22994,6 +23162,12 @@ export type Database = {
         }
         Returns: string
       }
+      marcar_enterado_de_los_accesorios: {
+        Args: {
+          p_cambio: string | null
+        }
+        Returns: string
+      }
       marcar_enterado_del_cambio: {
         Args: {
           p_cambio: string | null
@@ -24392,6 +24566,12 @@ export type Database = {
       puede_ver_area_material: {
         Args: {
           p_area: string | null
+        }
+        Returns: boolean
+      }
+      puede_ver_cambio_de_accesorios: {
+        Args: {
+          p_cambio: string | null
         }
         Returns: boolean
       }

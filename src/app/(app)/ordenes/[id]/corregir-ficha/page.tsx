@@ -12,6 +12,8 @@ import { FormularioCorregirFicha } from './formulario'
 
 export const metadata = { title: 'Corregir la ficha de la OT' }
 
+const CERRADAS = ['ENTREGADA', 'FACTURADA', 'ANULADA']
+
 /**
  * Administración corrige la ficha técnica y los accesorios de una OT emitida en
  * el sistema mientras el taller no empiece (plan de las OT en el sistema,
@@ -47,7 +49,14 @@ export default async function PaginaCorregirFicha({ params }: PageProps<'/ordene
             }
           : {
               titulo: `La ficha de la OT ${ot.numero} ya no se corrige`,
-              descripcion: `${mayuscula(avanzo ?? '')}.${ot.estado === 'ANULADA' ? '' : ' Lo que haya que cambiar se anota como observación en la OT.'}`,
+              descripcion: `${mayuscula(avanzo ?? '')}.${
+                ot.estado === 'ANULADA'
+                  ? ''
+                  : CERRADAS.includes(ot.estado)
+                    ? ' Lo que haya que cambiar se anota como observación en la OT.'
+                    : ' Los accesorios se cambian con «Cambiar accesorios», con aviso a cada área; lo demás se anota como observación en la OT.'
+              }`,
+              accesorios: !CERRADAS.includes(ot.estado),
             }
     return (
       <>
@@ -58,9 +67,16 @@ export default async function PaginaCorregirFicha({ params }: PageProps<'/ordene
             titulo={motivo.titulo}
             descripcion={motivo.descripcion}
             accion={
-              <EnlaceBoton href={`/ordenes/${id}`} variante="contorno">
-                Volver a la OT
-              </EnlaceBoton>
+              <div className="flex flex-wrap justify-center gap-2">
+                {'accesorios' in motivo && motivo.accesorios && (
+                  <EnlaceBoton href={`/ordenes/${id}/cambiar-accesorios`} variante="primario">
+                    Cambiar accesorios
+                  </EnlaceBoton>
+                )}
+                <EnlaceBoton href={`/ordenes/${id}`} variante="contorno">
+                  Volver a la OT
+                </EnlaceBoton>
+              </div>
             }
           />
         </Tarjeta>

@@ -379,6 +379,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const fichaEmitida = typeof fichaTecnica === 'object' && fichaTecnica !== null && Boolean(fichaTecnica.emitida)
   const noSeSupoSiSeCorrige = fichaEmitida && avanzo === 'no-se-supo'
   const yaNoSeCorrige = fichaEmitida && avanzo !== 'no-se-supo' ? avanzo : undefined
+  // Con el taller empezado, Administración cambia los accesorios con aviso a las
+  // áreas (entrega 3, parte 3), mientras la OT no esté entregada, facturada ni anulada.
+  const accesoriosCambian = Boolean(yaNoSeCorrige) && !['ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)
   // El aviso de «quedó en la versión N» solo si esa es la versión de la ficha:
   // la dirección sola no basta para decirlo.
   const versionDeLaFicha = typeof fichaTecnica === 'object' && fichaTecnica !== null ? (fichaTecnica.version?.numero ?? null) : null
@@ -799,9 +802,12 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                       {yaNoSeCorrige && (
                         <p className="text-pretty" data-ficha-ya-no-se-corrige>
                           Ya no se corrige: {yaNoSeCorrige}.
+                          {/* Con el taller empezado, los accesorios cambian con aviso a
+                              las áreas (decisión del 16/12); lo demás, como observación. */}
+                          {accesoriosCambian && ' Los accesorios se cambian con «Cambiar accesorios», con aviso a cada área.'}
                           {!anulada && (
                             <>
-                              {' Lo que haya que cambiar se anota como '}
+                              {accesoriosCambian ? ' Lo demás se anota como ' : ' Lo que haya que cambiar se anota como '}
                               <a href="#observaciones" className="font-medium text-acento underline">
                                 observación
                               </a>
@@ -819,6 +825,11 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                     {yaNoSeCorrige === null && (
                       <EnlaceBoton href={`/ordenes/${orden.id}/corregir-ficha`} variante="contorno" tamano="sm" className="shrink-0" data-corregir-ficha>
                         Corregir la ficha
+                      </EnlaceBoton>
+                    )}
+                    {accesoriosCambian && (
+                      <EnlaceBoton href={`/ordenes/${orden.id}/cambiar-accesorios`} variante="contorno" tamano="sm" className="shrink-0" data-cambiar-accesorios>
+                        Cambiar accesorios
                       </EnlaceBoton>
                     )}
                   </div>

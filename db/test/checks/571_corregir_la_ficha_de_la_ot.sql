@@ -192,7 +192,7 @@ begin
     values (current_setting('prueba.ot')::uuid, 9, 1, 'unid', 'Agregado por la ficha de taller');
     raise exception 'FALLA: se agregó un accesorio fuera de la ficha';
   exception when check_violation then
-    perform test.afirmar(sqlerrm like '%se cambian con «Corregir la ficha»%', 'agregar por fuera lo dice: ' || sqlerrm);
+    perform test.afirmar(sqlerrm like '%se cambian en la OT, con «Corregir la ficha»%', 'agregar por fuera lo dice: ' || sqlerrm);
   end;
   reset role;
 

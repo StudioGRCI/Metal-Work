@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 
+import { FranjaCambioDeAccesorios } from '@/components/documentos/franja-cambio-de-accesorios'
 import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
 import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -108,6 +109,7 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
       />
 
       {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
+      {esUnidad && <FranjaCambioDeAccesorios codigo={codigo} />}
 
       <div className="space-y-5">
         {/* La misma fila que el código interno y la OT (entrega 2 del plan de

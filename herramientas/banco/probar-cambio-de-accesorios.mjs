@@ -1,0 +1,312 @@
+/**
+ * Administración cambia los accesorios de una OT con el taller ya empezado
+ * (entrega 3, parte 3: «en la entrega 3 Administración lo cambia con aviso y
+ * «Enterado», como el cambio de cliente»), con clic real y la cuenta de cada
+ * puesto (nunca ADMIN):
+ *
+ *   1. En el teléfono (390), el Resumen de la OT ya no ofrece «Corregir la
+ *      ficha» y sí «Cambiar accesorios»; la pantalla cabe y el accesorio con
+ *      visto bueno del taller va fijo, sin «Quitar».
+ *   2. En el monitor (1440): sin motivo el cursor va al motivo; sin cambios no
+ *      sale y lo dice. Se cambia uno, se quita otro (y se vuelve a poner y a
+ *      quitar), se agrega uno nuevo; «Lo que va a cambiar» lo dice. Tres toques
+ *      guardan un solo cambio: la lista queda en su orden, el visto bueno se
+ *      conserva, la ficha pasa de versión con su PDF y no queda PDF suelto.
+ *   3. Almacén lo tiene en «Te toca», abre el aviso y marca «Enterado».
+ *   4. Diseño ve la franja en ámbar en la OT y marca ahí mismo.
+ *   5. Supervisión de Producción la ve en el seguimiento del código y marca.
+ *   6. Ventas no entra a «Cambiar accesorios».
+ *
+ * Deja el cambio guardado (la historia de una OT no se borra): para repetirla,
+ * rehacer el banco con preparar.sh, o pasar OT=<número> de otra en proceso.
+ * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
+ */
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+import pg from 'pg'
+import { chromium } from 'playwright-core'
+
+import { esperarReactAlNavegar } from './con-react.mjs'
+
+const BASE = process.env.BASE ?? 'http://localhost:3111'
+const CLAVE = process.env.BANCO_CLAVE
+const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium'
+const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
+if (!CLAVE) {
+  console.error('Falta BANCO_CLAVE.')
+  process.exit(1)
+}
+mkdirSync(CAPTURAS, { recursive: true })
+
+const base = new pg.Client({
+  host: process.env.PGHOST ?? '/tmp',
+  port: Number(process.env.PGPORT ?? 5433),
+  user: process.env.PGUSER ?? 'postgres',
+  database: process.env.BANCO_BASE ?? 'mw_demo',
+})
+await base.connect()
+const consulta = async (sql, valores = []) => (await base.query(sql, valores)).rows
+
+const fallas = []
+function comprobar(cond, texto) {
+  console.log(`${cond ? '  ok' : 'FALLA'} · ${texto}`)
+  if (!cond) fallas.push(texto)
+}
+
+/** Corre `sql` con la sesión de la cuenta y el RLS puesto, y deshace. */
+async function comoCuenta(correo, sql, valores = []) {
+  await base.query('begin')
+  try {
+    const [{ id }] = await consulta('select id from public.usuarios where correo = $1', [correo])
+    await consulta(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)`, [
+      id,
+      JSON.stringify({ sub: id, role: 'authenticated' }),
+    ])
+    await base.query('set local role authenticated')
+    return await consulta(sql, valores)
+  } finally {
+    await base.query('rollback')
+  }
+}
+
+const ADMINISTRACION = 'administracion.local@metalwork.test'
+const ALMACEN = 'almacen.local@metalwork.test'
+const DISENO = 'diseno.local@metalwork.test'
+const SUP_PRD = 'sup.prd.local@metalwork.test'
+const VENTAS = 'ventas.local@metalwork.test'
+
+// Una OT emitida en el sistema, con el taller ya empezado (lo dice la base con
+// la cuenta del puesto), con accesorios y sin cambio de accesorios todavía.
+const candidatas = await consulta(
+  `select o.id, o.numero, un.codigo_interno from public.ot_emitidas_en_sistema e
+     join public.ordenes_trabajo o on o.id = e.orden_id
+     left join public.unidades un on un.id = o.unidad_id
+    where ($1::text = '' or o.numero = $1)
+      and o.estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA')
+      and (select count(*) from public.ot_accesorios a where a.orden_id = o.id) >= 3
+      and not exists (select 1 from public.ot_cambios_de_accesorios c where c.orden_id = o.id)
+    order by (select count(*) from public.ot_accesorios a where a.orden_id = o.id and a.verificado) desc, o.numero`,
+  [process.env.OT ?? ''],
+)
+let ot = null
+for (const c of candidatas) {
+  const [{ motivo }] = await comoCuenta(ADMINISTRACION, 'select public.la_ot_avanzo($1) as motivo', [c.id])
+  if (motivo) {
+    ot = c
+    break
+  }
+}
+if (!ot) throw new Error('El banco no tiene una OT emitida en el sistema, en proceso y con accesorios sin cambio: rehacer el banco con preparar.sh.')
+console.log(`OT ${ot.numero} (${ot.codigo_interno})`)
+
+// Que haya uno con visto bueno del taller: si no lo hay, se le da al primero
+// como lo da el taller (es la preparación de la prueba, no lo que se prueba).
+const [{ n: conVobo }] = await consulta('select count(*)::int as n from public.ot_accesorios where orden_id = $1 and verificado', [ot.id])
+if (conVobo === 0) {
+  await consulta(`update public.ot_accesorios set verificado = true, verificado_en = now() where id = (select id from public.ot_accesorios where orden_id = $1 order by orden limit 1)`, [ot.id])
+}
+const accesoriosAntes = await consulta('select id, descripcion, cantidad, unidad, verificado, verificado_en, observacion from public.ot_accesorios where orden_id = $1 order by orden', [ot.id])
+const [{ v: versionAntes }] = await consulta('select coalesce(max(version), 1)::int as v from public.ot_ficha_correcciones where orden_id = $1', [ot.id])
+const pdfsAntes = await consulta(`select ruta_storage from public.ot_adjuntos where orden_id = $1 and tipo = 'ORDEN'`, [ot.id])
+
+const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+const CELULAR = { width: 390, height: 844 }
+const MONITOR = { width: 1440, height: 900 }
+
+async function entrar(correo, viewport = MONITOR) {
+  const movil = viewport.width < 500
+  const contexto = await navegador.newContext({ viewport, isMobile: movil, hasTouch: movil, deviceScaleFactor: 2, timezoneId: 'America/Lima' })
+  const pagina = esperarReactAlNavegar(await contexto.newPage())
+  const errores = []
+  pagina.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket') && !m.text().includes('Pendientes: no se pudo contar') && !m.text().includes('etapas_sin_programar')) errores.push(m.text().slice(0, 300))
+  })
+  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await pagina.fill('input[type="email"]', correo)
+  await pagina.fill('input[type="password"]', CLAVE)
+  await Promise.all([
+    pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}),
+    pagina.click('button[type="submit"]'),
+  ])
+  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
+  return { pagina, contexto, errores }
+}
+
+const seSaleDeCostado = (pagina) => pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+const cambios = async () => consulta('select id, version, motivo, cambios, aviso from public.ot_cambios_de_accesorios where orden_id = $1', [ot.id])
+const frentes = async (cambio) => consulta('select frente, nombre, enterado_en from public.ot_cambio_de_accesorios_frentes where cambio_id = $1 order by frente', [cambio])
+
+let cambio = null
+try {
+  // 1. En el teléfono: la OT ofrece cambiar los accesorios y la pantalla cabe.
+  {
+    const { pagina, contexto, errores } = await entrar(ADMINISTRACION, CELULAR)
+    await pagina.goto(`${BASE}/ordenes/${ot.id}?vista=resumen`, { waitUntil: 'networkidle' })
+    const tarjeta = pagina.locator('#ficha-tecnica')
+    await tarjeta.locator('> summary').click()
+    comprobar((await tarjeta.locator('a[data-corregir-ficha]').count()) === 0, '[390] la OT ya no ofrece «Corregir la ficha»')
+    const texto = (await tarjeta.locator('[data-ficha-ya-no-se-corrige]').innerText().catch(() => '')) ?? ''
+    comprobar(texto.includes('«Cambiar accesorios»'), `[390] y dice que los accesorios se cambian con «Cambiar accesorios» («${texto.slice(0, 120)}»)`)
+    const boton = tarjeta.locator('a[data-cambiar-accesorios]')
+    comprobar((await boton.count()) === 1, '[390] y ofrece «Cambiar accesorios»')
+    await tarjeta.screenshot({ path: join(CAPTURAS, 'ficha-con-cambiar-accesorios-390.png') })
+    await boton.click()
+    await pagina.waitForURL(/\/cambiar-accesorios$/, { timeout: 30000 })
+    await pagina.locator('[data-cambiar-accesorios-form]').waitFor({ timeout: 30000 })
+    const filas = await pagina.locator('[data-accesorio-del-cambio]').count()
+    comprobar(filas === accesoriosAntes.length, `[390] salen los ${accesoriosAntes.length} accesorios de la OT (${filas})`)
+    const fijo = pagina.locator('[data-accesorio-del-cambio="vobo"]').first()
+    comprobar((await fijo.count()) === 1 && (await fijo.innerText()).includes('Visto bueno del taller'), '[390] el que tiene visto bueno va fijo y lo dice')
+    comprobar((await fijo.locator('button').count()) === 0, '[390] y no se puede quitar')
+    comprobar((await seSaleDeCostado(pagina)) <= 0, `[390] nada se sale de costado (${await seSaleDeCostado(pagina)} px)`)
+    await pagina.screenshot({ path: join(CAPTURAS, 'cambiar-accesorios-390.png'), fullPage: true })
+    comprobar(errores.length === 0, `[390] sin errores de consola (${errores.join(' | ')})`)
+    await contexto.close()
+  }
+
+  // 2. En el monitor: cambia, quita, agrega y guarda.
+  {
+    const { pagina, contexto, errores } = await entrar(ADMINISTRACION, MONITOR)
+    await pagina.goto(`${BASE}/ordenes/${ot.id}/cambiar-accesorios`, { waitUntil: 'networkidle' })
+    await pagina.locator('[data-cambiar-accesorios-form]').waitFor({ timeout: 30000 })
+
+    await pagina.locator('[data-guardar-cambio]').click()
+    comprobar(await pagina.evaluate(() => document.activeElement?.id === 'cambio-motivo'), 'sin motivo, el cursor va al motivo')
+    await pagina.locator('#cambio-motivo').fill('Prueba del banco: el cliente pidió dos toldos y otra barra')
+    await pagina.locator('[data-guardar-cambio]').click()
+    await pagina.getByRole('alert').filter({ hasText: 'No cambiaste ningún accesorio' }).waitFor({ timeout: 5000 }).catch(() => {})
+    comprobar((await pagina.getByRole('alert').filter({ hasText: 'No cambiaste ningún accesorio' }).count()) === 1, 'sin cambios no sale y lo dice')
+    comprobar((await cambios()).length === 0, 'y no entró ningún cambio')
+
+    const editables = pagina.locator('[data-accesorio-del-cambio="igual"]')
+    const nEditables = await editables.count()
+    comprobar(nEditables >= 2, `hay al menos dos sin visto bueno para cambiar y quitar (${nEditables})`)
+    // Cambia la cantidad del primero sin visto bueno.
+    const aCambiar = editables.nth(0)
+    const descCambia = (await aCambiar.locator('textarea').inputValue()).trim()
+    await aCambiar.locator('input[inputmode="decimal"]').fill('2')
+    // Quita el segundo, lo vuelve a poner y lo quita de nuevo.
+    const aQuitar = pagina.locator('[data-accesorio-del-cambio="igual"]').nth(0)
+    const descQuita = (await aQuitar.locator('textarea').inputValue()).trim()
+    await aQuitar.getByRole('button', { name: /Quitar el accesorio/ }).click()
+    const quitado = pagina.locator('[data-accesorio-del-cambio="quita"]')
+    comprobar((await quitado.count()) === 1, 'el quitado queda tachado con «Se quita»')
+    await quitado.getByRole('button', { name: /Volver a poner/ }).click()
+    comprobar((await pagina.locator('[data-accesorio-del-cambio="quita"]').count()) === 0, '«Volver a ponerlo» lo devuelve')
+    await pagina.locator('[data-accesorio-del-cambio="igual"]').filter({ has: pagina.locator(`textarea`) }).nth(0).getByRole('button', { name: /Quitar el accesorio/ }).click()
+    // Agrega uno nuevo.
+    await pagina.getByRole('button', { name: 'Agregar un accesorio' }).click()
+    await pagina.locator('[data-accesorio-del-cambio="agrega"] textarea').fill('Barra antiempotramiento')
+    const resumen = await pagina.locator('[data-lo-que-va-a-cambiar]').innerText()
+    comprobar(/Se agrega:.*Barra antiempotramiento/.test(resumen), `«Lo que va a cambiar» dice lo que se agrega`)
+    comprobar(resumen.includes(`Se quita: ${descQuita}`), `y lo que se quita (${descQuita})`)
+    comprobar(resumen.includes(`Cambia: ${descCambia}`), `y lo que cambia (${descCambia})`)
+    await pagina.screenshot({ path: join(CAPTURAS, 'cambiar-accesorios-1440.png'), fullPage: true })
+
+    // Tres toques seguidos: un solo cambio.
+    const guardar = pagina.locator('[data-guardar-cambio]')
+    await guardar.click()
+    await guardar.click({ timeout: 1000 }).catch(() => {})
+    await guardar.click({ timeout: 1000 }).catch(() => {})
+    await pagina.waitForURL((u) => u.pathname === `/ordenes/${ot.id}`, { timeout: 60000 })
+    await pagina.locator('[data-franja-cambio-de-accesorios]').waitFor({ timeout: 30000 })
+
+    const hechos = await cambios()
+    comprobar(hechos.length === 1, `entró un solo cambio (${hechos.length})`)
+    cambio = hechos[0]
+    comprobar(cambio?.version === versionAntes + 1, `la ficha pasó a la versión ${versionAntes + 1} (${cambio?.version})`)
+    const despues = await consulta('select id, descripcion, cantidad, verificado, verificado_en, observacion from public.ot_accesorios where orden_id = $1 order by orden', [ot.id])
+    comprobar(despues.length === accesoriosAntes.length, `quedan ${accesoriosAntes.length} accesorios: uno menos y uno más (${despues.length})`)
+    comprobar(despues.at(-1)?.descripcion === 'Barra antiempotramiento', 'el nuevo va al final')
+    comprobar(!despues.some((a) => a.descripcion === descQuita) || accesoriosAntes.filter((a) => a.descripcion === descQuita).length > 1, 'el quitado ya no está')
+    const cambiado = despues.find((a) => a.descripcion === descCambia)
+    comprobar(Number(cambiado?.cantidad) === 2, `el cambiado quedó en 2 (${cambiado?.cantidad})`)
+    const conVoboAntes = accesoriosAntes.filter((a) => a.verificado)
+    comprobar(conVoboAntes.every((a) => despues.some((d) => d.id === a.id && d.verificado && String(d.verificado_en) === String(a.verificado_en))), 'lo que tenía visto bueno lo conserva, con su fecha')
+    comprobar(cambio?.cambios?.agregados?.length === 1 && cambio?.cambios?.quitados?.length === 1 && cambio?.cambios?.cambiados?.length === 1, 'el cambio anota uno agregado, uno quitado y uno cambiado')
+    const pdfs = await consulta(`select ruta_storage from public.ot_adjuntos where orden_id = $1 and tipo = 'ORDEN'`, [ot.id])
+    comprobar(pdfs.length === pdfsAntes.length + 1, `hay un PDF más en los archivos de la OT (${pdfsAntes.length} → ${pdfs.length})`)
+    const sueltos = await consulta(
+      `select s.name from storage.objects s where s.bucket_id = 'adjuntos-ot' and s.name like $1
+          and not exists (select 1 from public.ot_adjuntos a where a.ruta_storage = s.name)`,
+      [`ot/${ot.id}/%`],
+    )
+    comprobar(sueltos.length === 0, `no queda ningún PDF suelto (${sueltos.length})`)
+    const franja = pagina.locator('[data-franja-cambio-de-accesorios]')
+    comprobar((await franja.getAttribute('data-franja-cambio-de-accesorios')) === 'pendiente' && (await franja.getAttribute('data-me-toca')) === null, 'en la OT, a quien cambió le sale la línea suave, sin «Enterado»')
+    await franja.screenshot({ path: join(CAPTURAS, 'franja-de-quien-cambio-1440.png') })
+    comprobar(errores.length === 0, `[1440] sin errores de consola (${errores.join(' | ')})`)
+    await contexto.close()
+  }
+
+  const losFrentes = await frentes(cambio.id)
+  console.log(`  frentes: ${losFrentes.map((f) => f.frente).join(', ')}`)
+  comprobar(['ALMACEN', 'DISENO'].every((f) => losFrentes.some((x) => x.frente === f)), 'se alinean al menos Almacén y Diseño')
+
+  // 3. Almacén: «Te toca», el aviso y su «Enterado».
+  {
+    const { pagina, contexto, errores } = await entrar(ALMACEN, CELULAR)
+    await pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+    const fila = pagina.locator('a', { hasText: 'cambio de accesorios de una OT espera' })
+    comprobar((await fila.count()) >= 1, 'Almacén lo tiene en «Te toca»')
+    await pagina.goto(`${BASE}/avisos/cambio-de-accesorios/${cambio.id}`, { waitUntil: 'networkidle' })
+    comprobar((await pagina.locator('[data-agregado]').count()) === 1 && (await pagina.locator('[data-quitado]').count()) === 1 && (await pagina.locator('[data-cambiado]').count()) === 1, 'el aviso dice lo agregado, lo quitado y lo cambiado')
+    comprobar((await seSaleDeCostado(pagina)) <= 0, `[390] el aviso cabe (${await seSaleDeCostado(pagina)} px)`)
+    await pagina.screenshot({ path: join(CAPTURAS, 'aviso-cambio-de-accesorios-390.png'), fullPage: true })
+    await pagina.locator('[data-marcar-enterado]').click()
+    await pagina.locator('[data-enterado]').first().waitFor({ timeout: 20000 })
+    const almacen = (await frentes(cambio.id)).find((f) => f.frente === 'ALMACEN')
+    comprobar(Boolean(almacen?.enterado_en), 'Almacén quedó enterado en la base')
+    comprobar(errores.length === 0, `[Almacén] sin errores de consola (${errores.join(' | ')})`)
+    await contexto.close()
+  }
+
+  // 4. Diseño: la franja en ámbar en la OT, y marca ahí.
+  {
+    const { pagina, contexto, errores } = await entrar(DISENO, MONITOR)
+    await pagina.goto(`${BASE}/ordenes/${ot.id}`, { waitUntil: 'networkidle' })
+    const franja = pagina.locator('[data-franja-cambio-de-accesorios]')
+    comprobar((await franja.getAttribute('data-me-toca')) === '', 'a Diseño la franja le sale en ámbar')
+    comprobar((await franja.innerText()).includes('Barra antiempotramiento'), 'y dice lo que se agregó')
+    await franja.screenshot({ path: join(CAPTURAS, 'franja-de-diseno-1440.png') })
+    await franja.locator('[data-marcar-enterado]').click()
+    await franja.locator('[data-enterado]').waitFor({ timeout: 20000 })
+    comprobar(Boolean((await frentes(cambio.id)).find((f) => f.frente === 'DISENO')?.enterado_en), 'Diseño quedó enterado en la base')
+    comprobar(errores.length === 0, `[Diseño] sin errores de consola (${errores.join(' | ')})`)
+    await contexto.close()
+  }
+
+  // 5. Supervisión de Producción, en el seguimiento del código.
+  if (ot.codigo_interno && losFrentes.some((f) => f.frente.startsWith('SUPERVISION'))) {
+    const { pagina, contexto, errores } = await entrar(SUP_PRD, CELULAR)
+    await pagina.goto(`${BASE}/seguimiento/codigo?codigo=${encodeURIComponent(ot.codigo_interno)}`, { waitUntil: 'networkidle' })
+    const franja = pagina.locator('[data-franja-cambio-de-accesorios]')
+    comprobar((await franja.count()) === 1, 'Supervisión ve la franja en el seguimiento del código')
+    await pagina.screenshot({ path: join(CAPTURAS, 'franja-seguimiento-390.png'), fullPage: false })
+    if ((await franja.getAttribute('data-me-toca')) === '') {
+      await franja.locator('[data-marcar-enterado]').click()
+      await franja.locator('[data-enterado]').waitFor({ timeout: 20000 })
+    }
+    comprobar(Boolean((await frentes(cambio.id)).find((f) => f.frente.startsWith('SUPERVISION') && f.enterado_en)), 'Supervisión quedó enterada en la base')
+    comprobar(errores.length === 0, `[Supervisión] sin errores de consola (${errores.join(' | ')})`)
+    await contexto.close()
+  }
+
+  // 6. Ventas no entra a «Cambiar accesorios».
+  {
+    const { pagina, contexto } = await entrar(VENTAS, MONITOR)
+    await pagina.goto(`${BASE}/ordenes/${ot.id}/cambiar-accesorios`, { waitUntil: 'networkidle' })
+    comprobar((await pagina.locator('[data-cambiar-accesorios-form]').count()) === 0, `Ventas no entra a «Cambiar accesorios» (${new URL(pagina.url()).pathname})`)
+    await contexto.close()
+  }
+} finally {
+  await navegador.close()
+  await base.end()
+}
+
+if (fallas.length) {
+  console.error(`\n${fallas.length} fallas.`)
+  process.exit(1)
+}
+console.log('\nTodo pasa.')

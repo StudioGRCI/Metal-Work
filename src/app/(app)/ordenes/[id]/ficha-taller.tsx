@@ -104,8 +104,9 @@ export function FichaTaller({
   puedeCrearVerificacion: boolean
   /**
    * La OT se emitió en el sistema: sus accesorios salen de su ficha y se
-   * cambian solo con «Corregir la ficha» (la base no acepta otra puerta,
-   * migración 20261218100000). El visto bueno sigue aquí.
+   * cambian solo en la OT, con «Corregir la ficha» mientras el taller no
+   * empiece o con «Cambiar accesorios» cuando ya empezó (la base no acepta otra
+   * puerta, migraciones 20261218100000 y 20261229100000). El visto bueno sigue aquí.
    */
   accesoriosDeLaFicha?: boolean
 }) {
@@ -673,7 +674,7 @@ function Accesorios({
         descripcion={accesorios.length ? `${puestos} de ${accesorios.length} con visto bueno.` : undefined}
         ayuda={
           deLaFicha
-            ? 'Salen de la ficha de la OT, que se emitió en el sistema: Administración los agrega o quita con «Corregir la ficha» en la OT, mientras el taller no empiece. Aquí se da el visto bueno.'
+            ? 'Salen de la ficha de la OT, que se emitió en el sistema: Administración los agrega o quita en la OT, con «Corregir la ficha» mientras el taller no empiece o con «Cambiar accesorios» cuando ya empezó, con aviso a cada área. Aquí se da el visto bueno; lo que ya lo tiene no se quita ni se cambia.'
             : 'Salen de lo que se cotizó: lo prometido es lo que hay que montar.'
         }
         acciones={
@@ -735,7 +736,7 @@ function Accesorios({
               puedeArmar
                 ? 'Se traen solos de la cotización al armar la ficha. Si esta unidad lleva algo que no se cotizó, agrégalo con el botón de arriba.'
                 : deLaFicha
-                  ? 'Salen de la ficha de la OT: Administración los agrega con «Corregir la ficha», mientras el taller no empiece.'
+                  ? 'Salen de la ficha de la OT: Administración los agrega en la OT, con «Corregir la ficha» o, con el taller ya empezado, con «Cambiar accesorios».'
                   : 'Se traen de la cotización al armar la ficha de taller.'
             }
           />
