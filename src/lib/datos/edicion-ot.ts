@@ -19,7 +19,7 @@ export async function cotizacionesParaCambio(clienteId: string | null, carroceri
   const supabase = await createClient()
   const { data: ventas, error } = await todasLasFilas(() => {
     let consulta = supabase.from('cotizaciones_pdf')
-      .select('id, numero, cliente_id, cantidad_unidades, creado_en, cliente:clientes(razon_social)')
+      .select('id, numero, cliente_id, cantidad_unidades, creado_en, cliente:clientes(razon_social, activo)')
       .eq('estado', 'APROBADA')
       // A la archivada no se le pasa ninguna OT (migración 20261210600000).
       .is('archivada_en', null)
@@ -41,23 +41,27 @@ export async function cotizacionesParaCambio(clienteId: string | null, carroceri
     for (const o of ots) if (o.cotizacion_pdf_id) conOt.set(o.cotizacion_pdf_id, (conOt.get(o.cotizacion_pdf_id) ?? 0) + 1)
   }
   return ventas
-    .filter((v) => (conOt.get(v.id) ?? 0) < (v.cantidad_unidades ?? 1))
+    // Solo de clientes activos: al inactivo la base no le pasa la unidad.
+    .filter((v) => v.cliente?.activo !== false && (conOt.get(v.id) ?? 0) < (v.cantidad_unidades ?? 1))
     .map((v) => ({ id: v.id, numero: v.numero, cliente: v.cliente?.razon_social ?? 'Cliente' }))
 }
 
+/** No se pudo preguntar qué traba el cambio: la ventana lo dice, no lo da por libre. */
+export const TRABA_SIN_LEER = 'no-se-pudo-leer' as const
+
 /**
  * Lo que traba el cambio de cliente de esta OT (la liberación de Tesorería, la
- * entrega o un trámite a nombre del cliente de ahora), con las palabras de la
- * base, o null si nada lo traba. La ventana lo dice al abrirse: antes se
- * llenaba la venta, la fecha y el motivo para leer el rechazo al enviar.
+ * entrega o la unidad en otra OT viva), con las palabras de la base, o null si
+ * nada lo traba. La ventana lo dice al abrirse: antes se llenaba la venta, la
+ * fecha y el motivo para leer el rechazo al enviar.
  */
-export async function trabaDelCambioDeCliente(ordenId: string): Promise<string | null> {
+export async function trabaDelCambioDeCliente(ordenId: string): Promise<string | typeof TRABA_SIN_LEER | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('traba_del_cambio_de_cliente', { p_orden: ordenId })
   // Si no se pudo preguntar, la base lo dice igual al enviar.
   if (error) {
     console.error('No se pudo preguntar qué traba el cambio de cliente:', error.message)
-    return null
+    return TRABA_SIN_LEER
   }
   return data ?? null
 }

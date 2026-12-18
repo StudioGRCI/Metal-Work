@@ -12,6 +12,8 @@
 //   * de Ventas se alinea quien vendió (su nombre en la lista);
 //   * si la unidad vuelve a cambiar, el aviso viejo ya no pide «Enterado» y
 //     lleva al cambio vigente, y la franja pide el del nuevo;
+//   * lo que traba el cambio (la unidad en otra OT viva) se dice al abrir la
+//     ventana, y la OT sin carrocería no ofrece el botón;
 //   * nada se sale de costado y no hay errores de consola.
 // Uso: BANCO_CLAVE=… [CAPTURAS=…] node herramientas/banco/probar-cambio-de-cliente.mjs
 import { execFileSync } from 'node:child_process'
@@ -365,37 +367,37 @@ for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
 
 // 8. Lo que traba el cambio se dice al abrir la ventana, y la OT sin carrocería no lo ofrece
 {
-  const tramitador = await idDe('tramitador.local@metalwork.test')
-  const tramite = (await uno('select gen_random_uuid() as id')).id
-  // Como lo deja el Tramitador (la regla del trámite la prueba el check 576).
-  await base.query('begin')
-  await base.query(`set local session_replication_role = replica`)
-  await base.query(`insert into public.tramites (id, numero, tipo_id, tipo_nombre, ambito, entidad, asunto, unidad_id, cliente_id, orden_id, origen, registrado_por)
-                    select $1::uuid, 'BANCO-T-' || $3, (select id from public.tramite_tipos order by id limit 1), 'Placas de prueba', 'UNIDAD',
-                           'SUNARP', 'Trámite de prueba (banco)', o.unidad_id, o.cliente_id, o.id, 'MANUAL', $2::uuid
-                      from public.ordenes_trabajo o where o.id = $4::uuid`, [tramite, tramitador, n, ot])
-  await base.query('commit')
-  for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
+  // Una OT cuya unidad está también en otra OT viva (una garantía, una
+  // reparación): el cliente es de la unidad y cambiaría para las dos.
+  const conOtra = await uno(`select o.id, o.numero,
+                                    (select string_agg(t.numero, ', ' order by t.numero) from public.ordenes_trabajo t
+                                      where t.unidad_id = o.unidad_id and t.id <> o.id and t.estado <> 'ANULADA') as otras
+                               from public.ordenes_trabajo o
+                              where o.tipo_carroceria_id is not null and o.cliente_id is not null
+                                and o.estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA')
+                                and exists (select 1 from public.ordenes_trabajo t
+                                             where t.unidad_id = o.unidad_id and t.id <> o.id and t.estado <> 'ANULADA')
+                                and not exists (select 1 from public.liberaciones_tesoreria l where l.orden_id = o.id)
+                                and not exists (select 1 from public.ot_entregas e where e.orden_id = o.id)
+                              order by o.numero limit 1`)
+  comprobar(Boolean(conOtra), '[banco] hay una OT cuya unidad está en otra OT viva')
+  for (const [viewport, tam] of conOtra ? [[MONITOR, '1440'], [TELEFONO, '390']] : []) {
     const { pagina, contexto, errores } = await entrar('administracion.local@metalwork.test', viewport)
-    await pagina.goto(`${BASE}/ordenes/${ot}`, { waitUntil: 'networkidle' })
+    await pagina.goto(`${BASE}/ordenes/${conOtra.id}`, { waitUntil: 'networkidle' })
     await pagina.locator('[data-cambiar-cliente]').click()
     const ventana = pagina.getByRole('dialog')
     await ventana.waitFor({ timeout: 15000 })
     const traba = limpio(await ventana.locator('[data-traba-del-cambio]').innerText().catch(() => ''))
-    comprobar(traba.includes(`trámite a nombre de ${clienteA.razon_social} (BANCO-T-${n})`)
+    comprobar(traba.includes(`también está en la OT ${conOtra.otras}`)
       && (await ventana.locator('#cambio-venta, #cambio-motivo').count()) === 0
       && await ventana.getByRole('button', { name: 'Cambiar de cliente y avisar' }).isDisabled(),
-    `[Administración ${tam}] la ventana dice el trámite al abrirse, sin campos y sin enviar («${traba.slice(0, 120)}»)`)
+    `[Administración ${tam}] la ventana de la OT ${conOtra.numero} dice al abrirse que la unidad está en otra OT, sin campos y sin enviar («${traba.slice(0, 120)}»)`)
     await pagina.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
     await pagina.screenshot({ path: `${CAPTURAS}/cambio-cliente-traba-${tam}.png` })
     comprobar((await seSaleDeCostado(pagina)) <= 1, `[Administración ${tam}] nada se sale de costado`)
     comprobar(errores.length === 0, `[Administración ${tam}] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
     await contexto.close()
   }
-  await base.query('begin')
-  await base.query(`set local session_replication_role = replica`)
-  await base.query(`delete from public.tramites where id = $1`, [tramite])
-  await base.query('commit')
 
   const sinCarroceria = await uno(`select id, numero from public.ordenes_trabajo
                                     where tipo_carroceria_id is null and cliente_id is not null

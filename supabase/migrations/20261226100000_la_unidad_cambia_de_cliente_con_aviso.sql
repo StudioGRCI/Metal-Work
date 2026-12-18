@@ -25,8 +25,8 @@
 --     Almacén, Requerimientos, Calidad, Trámites, Ventas, Contabilidad,
 --     Tesorería y Gerencia General. Cada uno marca «Enterado» una vez por puesto
 --     (la supervisión, por su área), y Administración ve quién falta.
---   * Sigue la regla de hoy: con liberación de Tesorería o entrega no se cambia;
---     tampoco con un trámite de la unidad a nombre del cliente de antes.
+--   * Sigue la regla de hoy: con liberación de Tesorería o entrega no se cambia.
+--     El trámite ya abierto se queda a nombre de quien era, como hasta hoy.
 --     Lo facturado y los pagos no se trasladan solos: se quedan con la venta de
 --     antes, que sigue viva y espera su nueva OT.
 --   * La venta nueva tiene que tener una unidad sin OT: eso ya lo cuida el
@@ -302,9 +302,11 @@ end $$;
 
 -- Lo que traba el cambio, dicho antes de escribir nada (la ventana lo muestra
 -- en vez de pedir fecha y motivo) y otra vez al cambiar. Sigue la regla de hoy:
--- con liberación de Tesorería o entrega no se cambia. Y el trámite de la unidad
--- a nombre del cliente de antes tampoco se mueve solo: su expediente es de ese
--- cliente, y el Tramitador no puede cambiarle el cliente. Primero se resuelve.
+-- con liberación de Tesorería o entrega no se cambia. Y si la unidad está en
+-- otra OT viva (una garantía, una reparación), el cliente es de la unidad y
+-- cambiaría también para esa: se resuelve antes. El trámite no traba: queda a
+-- nombre de quien era (`tramites.cliente_id` está congelado a propósito,
+-- 20261126997100), y el aviso le llega a Trámites como a las demás áreas.
 create or replace function public.traba_del_cambio_de_cliente(p_orden uuid)
 returns text
 language plpgsql
@@ -313,11 +315,13 @@ set search_path to 'public'
 as $$
 declare
   o public.ordenes_trabajo%rowtype;
-  v_tramites text;
-  v_cliente text;
+  v_otras text;
 begin
+  -- Los mismos dos permisos que el cambio: la liberación y la entrega no las lee
+  -- quien solo edita la OT.
   perform public.exigir_permiso('ordenes.editar');
-  -- La OT que no ve, no la cuenta: ni sus trámites ni su liberación.
+  perform public.exigir_permiso('cotizaciones.ver_pdf_comercial');
+  -- La OT que no ve, no la cuenta.
   if not public.puede_ver_orden(p_orden) then return null; end if;
   select * into o from public.ordenes_trabajo where id = p_orden;
   if not found then return null; end if;
@@ -325,16 +329,13 @@ begin
      or exists (select 1 from public.ot_entregas where orden_id = o.id) then
     return 'Esta OT ya tiene liberación o entrega registrada. Resuelve esos documentos antes de cambiar de cliente.';
   end if;
-  select string_agg(t.numero::text, ', ' order by t.numero) into v_tramites
-    from public.tramites t
-   where t.estado <> 'ANULADO'
-     and t.cliente_id is not distinct from o.cliente_id
-     and (t.orden_id = o.id or (o.unidad_id is not null and t.unidad_id = o.unidad_id));
-  if v_tramites is not null then
-    -- Se lee antes del cambio, en la ventana: el cliente por su nombre, no «el de antes».
-    select razon_social into v_cliente from public.clientes where id = o.cliente_id;
-    return format('La unidad tiene trámite a nombre de %s (%s). Trámites pide su anulación y Gerencia la aprueba; después se cambia de cliente.',
-                  coalesce(v_cliente, 'su cliente'), v_tramites);
+  if o.unidad_id is not null then
+    select string_agg(t.numero::text, ', ' order by t.numero) into v_otras
+      from public.ordenes_trabajo t
+     where t.unidad_id = o.unidad_id and t.id <> o.id and t.estado <> 'ANULADA';
+    if v_otras is not null then
+      return format('La unidad también está en la OT %s, y el cliente es de la unidad: cambiaría para las dos. Resuelve esa OT antes de cambiar de cliente.', v_otras);
+    end if;
   end if;
   return null;
 end;

@@ -138,7 +138,8 @@ begin
                          where unidad_id = (select unidad_id from public.ordenes_trabajo where id = current_setting('prueba.ot')::uuid)) = 2,
     'La unidad tiene la OT anulada de antes y la que avanza');
 
-  -- El trámite de la unidad a nombre del primer cliente: primero se resuelve.
+  -- El trámite de la unidad a nombre del primer cliente no traba: se queda con
+  -- él (su cliente está congelado, 20261126997100). Se mira en el paso 3.
   perform set_config('session_replication_role', 'replica', true);
   insert into public.tramites (id, numero, tipo_id, tipo_nombre, ambito, entidad, asunto, unidad_id, cliente_id, orden_id,
                                origen, registrado_por)
@@ -148,13 +149,22 @@ begin
     from public.ordenes_trabajo o where o.id = current_setting('prueba.ot')::uuid;
   perform set_config('session_replication_role', 'origin', true);
   perform pg_temp.como('prueba.oficina');
-  perform test.afirmar(public.traba_del_cambio_de_cliente(current_setting('prueba.ot')::uuid) like '%trámite a nombre de % (QA-576-T)%',
-    'La ventana sabe antes de escribir que el trámite traba el cambio');
-  perform test.debe_fallar('select pg_temp.cambiar()', 'Con el trámite a nombre del primer cliente no se cambia',
-    '(QA-576-T). Trámites pide su anulación');
+  perform test.afirmar(public.traba_del_cambio_de_cliente(current_setting('prueba.ot')::uuid) is null,
+    'El trámite a nombre del primer cliente no traba el cambio');
+  reset role;
+
+  -- La unidad en otra OT viva (una garantía en borrador): el cliente cambiaría
+  -- para las dos. La ventana lo dice al abrirse y la base no deja.
+  perform set_config('session_replication_role', 'replica', true);
+  update public.ordenes_trabajo set estado = 'BORRADOR' where numero = '57600-' || extract(year from now())::int;
+  perform set_config('session_replication_role', 'origin', true);
+  perform pg_temp.como('prueba.oficina');
+  perform test.afirmar(public.traba_del_cambio_de_cliente(current_setting('prueba.ot')::uuid) like '%también está en la OT 57600-%',
+    'La ventana sabe antes de escribir que la unidad está en otra OT viva');
+  perform test.debe_fallar('select pg_temp.cambiar()', 'Con la unidad en otra OT viva no se cambia', 'también está en la OT');
   reset role;
   perform set_config('session_replication_role', 'replica', true);
-  delete from public.tramites where id = '00000000-0000-4000-8000-000000000576';
+  update public.ordenes_trabajo set estado = 'ANULADA' where numero = '57600-' || extract(year from now())::int;
   perform set_config('session_replication_role', 'origin', true);
 
   -- Con la liberación de Tesorería, tampoco.
@@ -172,7 +182,7 @@ begin
   perform pg_temp.como('prueba.oficina');
   perform test.debe_fallar($q$select pg_temp.cambiar('ok')$q$, 'Sin motivo no se cambia', 'motivo');
   reset role;
-  raise notice '  ok · Ventas no puede; con liberación, con trámite del primer cliente o sin motivo no se cambia';
+  raise notice '  ok · Ventas no puede; con liberación, con la unidad en otra OT viva o sin motivo no se cambia';
 end $$;
 
 -- 3. Administración la pasa al cliente con prisa ----------------------------------
@@ -204,6 +214,9 @@ begin
   perform test.afirmar((select cotizacion_pdf_id = current_setting('prueba.cot_a')::uuid and anulada_en is null
                           from public.facturas_venta where id = '00000000-0000-4000-8000-000000000576'),
     'La factura de la venta de antes no trabó el cambio y se queda con esa venta');
+  perform test.afirmar((select cliente_id from public.tramites where id = '00000000-0000-4000-8000-000000000576')
+                         = current_setting('prueba.cliente_a')::uuid,
+    'El trámite que ya estaba se queda a nombre del primer cliente');
   -- La respuesta se perdió y Administración envía lo mismo otra vez, desde la
   -- pantalla de antes del cambio: ya quedó la primera vez.
   perform pg_temp.como('prueba.oficina');

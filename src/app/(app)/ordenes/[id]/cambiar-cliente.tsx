@@ -24,7 +24,7 @@ export type VentaParaCambio = { id: string; numero: string; cliente: string }
 export function CambiarCliente({ orden, ventas, traba = null }: {
   orden: { id: string; numero: string; actualizado_en: string; cliente: string | null; fecha_entrega: string | null }
   ventas: VentaParaCambio[]
-  /** Lo que la base rechazaría al enviar (liberación, entrega, trámite), con sus palabras. */
+  /** Lo que la base rechazaría al enviar (liberación, entrega, otra OT viva), con sus palabras. */
   traba?: string | null
 }) {
   const [abierta, abrir] = useState(false)
@@ -59,7 +59,9 @@ export function CambiarCliente({ orden, ventas, traba = null }: {
             </p>
             {traba ? (
               <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto text-pretty" data-traba-del-cambio>
-                {traba}
+                {traba === 'no-se-pudo-leer'
+                  ? 'No se pudo revisar si algo traba el cambio de esta OT. Vuelve a cargar la pantalla en un momento.'
+                  : traba}
               </p>
             ) : ventas.length === 0 ? (
               <p className="rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-sm text-texto" data-sin-ventas>
@@ -92,7 +94,7 @@ export function CambiarCliente({ orden, ventas, traba = null }: {
                 <input name="confirmar" type="checkbox" required className="mt-1" />
                 <span className="text-pretty">
                   Confirmo pasar la unidad de <strong>{antes}</strong> a <strong>{venta.cliente}</strong>{venta.cliente.endsWith('.') ? '' : '.'} La venta de {antes} sigue
-                  vigente y espera su nueva OT; lo que ya se le facturó y sus pagos se quedan con ella. Diseño, el taller, Almacén, Requerimientos, Calidad,
+                  vigente y espera su nueva OT; lo que ya se le facturó, sus pagos y sus trámites se quedan con ella. Diseño, el taller, Almacén, Requerimientos, Calidad,
                   Trámites, quien vendió cada una, Contabilidad, Tesorería y Gerencia reciben el aviso.
                 </span>
               </label>
