@@ -196,3 +196,92 @@ export async function darDeBajaTrabajador(_previo: unknown, formulario: FormData
   revalidatePath('/costos/gastos-generales')
   return { ok: true, mensaje: 'Queda de baja: el portero ya no le marca.' }
 }
+
+/**
+ * Quien Portería o la supervisión registró sin ficha (reglas 30 y 11, entrega 5
+ * del plan de áreas conectadas): RR. HH. la une a su ficha y sus marcas y horas
+ * pasan al personal, con su tardanza y su costo. Mismo permiso que
+ * `confirmar_persona_por_confirmar`.
+ */
+export async function confirmarPersonaPorConfirmar(
+  _previo: unknown,
+  formulario: FormData,
+): Promise<ResultadoAccion<{ marcas: number; lineas: number }>> {
+  const perfil = await exigirSesion()
+  if (!editaComoRrhh(perfil, 'rrhh.personal')) return { ok: false, error: SIN_PERMISO }
+
+  const analisis = z
+    .object({ persona: z.guid('Vuelve a cargar la pantalla.'), trabajador: z.guid('Elige su ficha en el personal.') })
+    .safeParse({ persona: dato(formulario, 'persona'), trabajador: dato(formulario, 'trabajador') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Elige su ficha en el personal.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('confirmar_persona_por_confirmar', {
+    p_persona: analisis.data.persona,
+    p_trabajador: analisis.data.trabajador,
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  const fila = Array.isArray(data) ? data[0] : data
+  if (!fila) return { ok: false, error: 'No se confirmó. Recarga la pantalla y mira si sigue por confirmar.' }
+
+  revalidatePath('/rrhh/personal')
+  revalidatePath('/rrhh/asistencia')
+  revalidatePath('/reportes-diarios')
+  revalidatePath('/entre-areas')
+  const marcas = Number(fila.marcas_pasadas ?? 0)
+  const lineas = Number(fila.lineas_pasadas ?? 0)
+  if (fila.repetida) {
+    return {
+      ok: true,
+      mensaje: 'Ya estaba confirmada con esa ficha: lo suyo pasó la primera vez.',
+      datos: { marcas, lineas },
+    }
+  }
+  const yaEstaban = Number(fila.ya_estaban ?? 0)
+  const noPasaron = Number(fila.no_pasaron ?? 0)
+  const partes = [
+    marcas > 0 ? `${marcas} ${marcas === 1 ? 'marca pasó' : 'marcas pasaron'} a su asistencia` : null,
+    lineas > 0 ? `${lineas} ${lineas === 1 ? 'línea de reporte pasó' : 'líneas de reporte pasaron'} con su ficha` : null,
+  ].filter(Boolean)
+  const aparte = [
+    yaEstaban > 0
+      ? `${yaEstaban} ${yaEstaban === 1 ? 'ya estaba' : 'ya estaban'} en el personal con su ficha y no se ${yaEstaban === 1 ? 'pasó' : 'pasaron'} otra vez`
+      : null,
+    noPasaron > 0
+      ? `${noPasaron} ${noPasaron === 1 ? 'línea no pasó' : 'líneas no pasaron'} (pasaría de 16 horas en el día u otra regla del reporte): su porqué queda en el reporte`
+      : null,
+  ].filter(Boolean)
+  return {
+    ok: true,
+    mensaje:
+      `Confirmada: ${partes.length > 0 ? partes.join(' y ') : aparte.length > 0 ? 'no pasó ninguna marca ni línea' : 'no tenía marcas ni horas por pasar'}.` +
+      (aparte.length > 0 ? ` ${aparte.join('; ').replace(/^./, (l) => l.toUpperCase())}.` : ''),
+    datos: { marcas, lineas },
+  }
+}
+
+/** Quien se registró por error o no es del personal: se descarta con su motivo y no se borra. */
+export async function descartarPersonaPorConfirmar(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!editaComoRrhh(perfil, 'rrhh.personal')) return { ok: false, error: SIN_PERMISO }
+
+  const analisis = z
+    .object({
+      persona: z.guid('Vuelve a cargar la pantalla.'),
+      motivo: z.string().min(10, 'Cuenta por qué se descarta, en 10 a 300 letras.').max(300, 'El motivo va hasta con 300 letras.'),
+    })
+    .safeParse({ persona: dato(formulario, 'persona'), motivo: dato(formulario, 'motivo') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Cuenta por qué se descarta.' }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('descartar_persona_por_confirmar', {
+    p_persona: analisis.data.persona,
+    p_motivo: analisis.data.motivo,
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+
+  revalidatePath('/rrhh/personal')
+  revalidatePath('/rrhh/asistencia')
+  revalidatePath('/entre-areas')
+  return { ok: true, mensaje: 'Descartada: sus marcas y horas quedan aparte, sin pasar al personal.' }
+}

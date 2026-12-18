@@ -286,8 +286,9 @@ function FilaReporte({
   /** Los días que lleva esperando el visto de RR. HH.; `undefined` si no lo espera. */
   diasRrhh?: number | null
 }) {
-  const personas = horasPorPersona(r.personal).size
-  const horas = r.personal.reduce((n, p) => n + p.horas, 0)
+  const horasPorConfirmar = r.por_confirmar.reduce((n, p) => n + p.horas, 0)
+  const personas = horasPorPersona(r.personal).size + new Set(r.por_confirmar.map((p) => p.persona_id)).size
+  const horas = r.personal.reduce((n, p) => n + p.horas, 0) + horasPorConfirmar
   const anulado = r.anulado_en !== null
   const estado = estadoDeReporte(r)
   const falta = faltaParaValidar(r)
@@ -335,6 +336,15 @@ function FilaReporte({
         </ul>
         <p className="mt-2 text-xs text-texto-suave">
           {personas} {personas === 1 ? 'persona' : 'personas'} · <span className="tabular">{horasCortas(horas)}</span>
+          {horasPorConfirmar > 0 &&
+            (horasPorConfirmar === horas ? (
+              ', todas por confirmar'
+            ) : (
+              <>
+                {' '}
+                (<span className="tabular">{horasCortas(horasPorConfirmar)}</span> por confirmar)
+              </>
+            ))}
           {r.personal_general && ' · personal general'}
           {r.fotos > 0 && (
             <>

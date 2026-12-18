@@ -61,11 +61,13 @@ export type ReporteListado = {
   plan_siguiente: string | null
   trabajos: TrabajoReporte[]
   personal: { trabajador_id: string; horas: number }[]
+  /** Quien entró sin ficha de taller y espera a RR. HH. (regla 11): sus horas, aparte. */
+  por_confirmar: { persona_id: string; horas: number }[]
   fotos: number
 }
 
 /** El reporte completo, con su personal y sus fotos firmadas. */
-export type ReporteDetalle = Omit<ReporteListado, 'personal' | 'fotos'> & {
+export type ReporteDetalle = Omit<ReporteListado, 'personal' | 'por_confirmar' | 'fotos'> & {
   personal: PersonaReporte[]
   fotos: { id: string; orden: number; ruta: string; enlace: string | null }[]
   /** El reporte que corrigió a este, si lo observaron y el supervisor ya lo subió de nuevo. */
@@ -76,6 +78,22 @@ export type ReporteDetalle = Omit<ReporteListado, 'personal' | 'fotos'> & {
    * instante.
    */
   del_mismo_envio: { id: string; codigo_interno: string; anulado_en: string | null }[]
+  /**
+   * Quien entró sin ficha de taller (regla 11, entrega 5 del plan de áreas
+   * conectadas): sus horas no van a planilla ni a costos hasta que RR. HH. la
+   * confirme. Solo las que todavía no pasaron al personal: las que pasaron ya
+   * están en `personal`. `sin_pasar` dice por qué una no pasó al confirmarla.
+   */
+  por_confirmar: PersonaPorConfirmarDelReporte[]
+}
+
+export type PersonaPorConfirmarDelReporte = {
+  id: string
+  trabajo_id: string | null
+  persona_id: string
+  nombre: string
+  horas: number
+  sin_pasar: string | null
 }
 
 type Uno<T> = T | T[] | null
@@ -92,7 +110,7 @@ const COLUMNAS_REPORTE =
   ' trabajos:reporte_diario_trabajos!reporte_diario_trabajos_reporte_id_fkey(id, orden, descripcion, avance, actividad_id,' +
   ' actividad:codigo_actividades!reporte_diario_trabajos_actividad_id_fkey(plano_id, subcontrato_id, etapa_id))'
 
-type FilaReporte = Omit<ReporteListado, 'area' | 'plan_siguiente' | 'trabajos' | 'personal' | 'fotos'> & {
+type FilaReporte = Omit<ReporteListado, 'area' | 'plan_siguiente' | 'trabajos' | 'personal' | 'por_confirmar' | 'fotos'> & {
   area: Uno<{ nombre: string }>
   plan: Uno<{ plan: string }>
   trabajos: FilaTrabajo[] | null
@@ -134,6 +152,7 @@ export async function listarReportesDiarios(mes: string): Promise<ReporteListado
     .select(
       `${COLUMNAS_REPORTE},` +
         ' personal:reporte_diario_personal!reporte_diario_personal_reporte_id_fkey(trabajador_id, horas),' +
+        ' por_confirmar:reporte_diario_por_confirmar!reporte_diario_por_confirmar_reporte_id_fkey(persona_id, horas, linea_id, sin_pasar),' +
         ' fotos:reporte_diario_fotos!reporte_diario_fotos_reporte_id_fkey(id)',
     )
     .gte('fecha', desde)
@@ -142,10 +161,18 @@ export async function listarReportesDiarios(mes: string): Promise<ReporteListado
     .order('creado_en', { ascending: false })
     .limit(500)
   if (error) throw new Error(`No se pudieron leer los reportes diarios: ${error.message}`)
-  type Fila = FilaReporte & { personal: { trabajador_id: string; horas: number | string }[] | null; fotos: { id: string }[] | null }
+  type Fila = FilaReporte & {
+    personal: { trabajador_id: string; horas: number | string }[] | null
+    por_confirmar: { persona_id: string; horas: number | string; linea_id: string | null; sin_pasar: string | null }[] | null
+    fotos: { id: string }[] | null
+  }
   return ((data ?? []) as unknown as Fila[]).map((f) => ({
     ...cabecera(f),
     personal: (f.personal ?? []).map((p) => ({ trabajador_id: p.trabajador_id, horas: Number(p.horas) })),
+    // La que ya pasó con su ficha está en `personal`; la que no pasó, no cuenta.
+    por_confirmar: (f.por_confirmar ?? [])
+      .filter((p) => p.linea_id === null && p.sin_pasar === null)
+      .map((p) => ({ persona_id: p.persona_id, horas: Number(p.horas) })),
     fotos: (f.fotos ?? []).length,
   }))
 }
@@ -201,6 +228,7 @@ export async function reporteDiario(id: string, veCosteo: boolean): Promise<Repo
       `${COLUMNAS_REPORTE},` +
         ' personal:reporte_diario_personal!reporte_diario_personal_reporte_id_fkey(id, trabajo_id, trabajador_id, nombre, cargo, horas,' +
         ' tareo:tareos!tareos_reporte_linea_id_fkey(id, anulado_en)),' +
+        ' por_confirmar:reporte_diario_por_confirmar!reporte_diario_por_confirmar_reporte_id_fkey(id, trabajo_id, persona_id, nombre, horas, linea_id, sin_pasar),' +
         ' fotos:reporte_diario_fotos!reporte_diario_fotos_reporte_id_fkey(id, orden, ruta)',
     )
     .eq('id', id)
@@ -211,6 +239,7 @@ export async function reporteDiario(id: string, veCosteo: boolean): Promise<Repo
   type Linea = Omit<PersonaReporte, 'costeo' | 'horas'> & { horas: number | string; tareo: Uno<{ id: string; anulado_en: string | null }> }
   const fila = data as unknown as FilaReporte & {
     personal: Linea[] | null
+    por_confirmar: (Omit<PersonaPorConfirmarDelReporte, 'horas'> & { horas: number | string; linea_id: string | null })[] | null
     fotos: { id: string; orden: number; ruta: string }[] | null
   }
   const fotos = [...(fila.fotos ?? [])].sort((a, b) => a.orden - b.orden)
@@ -251,6 +280,10 @@ export async function reporteDiario(id: string, veCosteo: boolean): Promise<Repo
       }
     }),
     fotos: fotos.map((f) => ({ ...f, enlace: enlaces[f.ruta] ?? null })),
+    por_confirmar: (fila.por_confirmar ?? [])
+      .filter((l) => l.linea_id === null)
+      .map((l) => ({ id: l.id, trabajo_id: l.trabajo_id, persona_id: l.persona_id, nombre: l.nombre, horas: Number(l.horas), sin_pasar: l.sin_pasar }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
     corregido_por: corregido.data?.id ?? null,
     del_mismo_envio: (hermanos.data ?? [])
       .filter((h) => Date.parse(h.creado_en) === Date.parse(fila.creado_en))

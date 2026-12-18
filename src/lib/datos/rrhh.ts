@@ -137,6 +137,96 @@ export async function marcasDelDia(fecha: string): Promise<Marca[]> {
   return data ?? []
 }
 
+/**
+ * La persona que Portería o un supervisor registró sin ficha en Personal y que
+ * RR. HH. todavía no confirma ni descarta (entrega 5A). Solo su nombre.
+ */
+export type PersonaPorConfirmar = { id: string; nombres: string; apellidos: string; origen: 'PORTERIA' | 'REPORTE_DIARIO' }
+
+export async function personasPorConfirmar(): Promise<PersonaPorConfirmar[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('personas_por_confirmar')
+    .select('id, nombres, apellidos, origen')
+    .is('trabajador_id', null)
+    .is('descartada_en', null)
+    .order('apellidos')
+  if (error) throw new Error(`No se pudieron leer las personas por confirmar: ${error.message}`)
+  return (data ?? []).map((p) => ({ ...p, origen: p.origen === 'REPORTE_DIARIO' ? 'REPORTE_DIARIO' : 'PORTERIA' }))
+}
+
+/** Una marca de la puerta de quien está por confirmar: sin tardanza, que sale de su ficha al confirmarla. */
+export type MarcaPorConfirmar = {
+  id: string
+  persona_id: string
+  tipo: string
+  hora: string
+  anulado_en: string | null
+  motivo_anulacion: string | null
+  asistencia_id: string | null
+}
+
+export async function marcasPorConfirmarDelDia(fecha: string): Promise<MarcaPorConfirmar[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('asistencias_por_confirmar')
+    .select('id, persona_id, tipo, hora, anulado_en, motivo_anulacion, asistencia_id')
+    .eq('fecha', fecha)
+    .order('hora')
+  if (error) throw new Error(`No se pudieron leer las marcas por confirmar del día: ${error.message}`)
+  return data ?? []
+}
+
+/** Lo que espera a RR. HH. de cada persona por confirmar: sus marcas y sus horas sin pasar, y quién la registró. */
+export type PorConfirmarDeRrhh = {
+  id: string
+  nombres: string
+  apellidos: string
+  origen: string
+  area: string | null
+  registradaPor: string | null
+  registradaPuesto: string | null
+  creadoEn: string
+  marcas: number
+  primeraMarca: string | null
+  ultimaMarca: string | null
+  lineas: number
+  horas: number
+  reportes: number
+  primerReporte: string | null
+  ultimoReporte: string | null
+}
+
+export async function porConfirmarDeRrhh(): Promise<PorConfirmarDeRrhh[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('personas_por_confirmar_de_rrhh')
+  if (error) throw new Error(`No se pudieron leer las personas por confirmar: ${error.message}`)
+  return (data ?? []).flatMap((p) =>
+    p.id && p.nombres && p.apellidos
+      ? [
+          {
+            id: p.id,
+            nombres: p.nombres,
+            apellidos: p.apellidos,
+            origen: p.origen ?? 'PORTERIA',
+            area: p.area,
+            registradaPor: p.registrada_por,
+            registradaPuesto: p.registrada_puesto,
+            creadoEn: p.creado_en ?? '',
+            marcas: Number(p.marcas ?? 0),
+            primeraMarca: p.primera_marca,
+            ultimaMarca: p.ultima_marca,
+            lineas: Number(p.lineas ?? 0),
+            horas: Number(p.horas ?? 0),
+            reportes: Number(p.reportes ?? 0),
+            primerReporte: p.primer_reporte,
+            ultimoReporte: p.ultimo_reporte,
+          },
+        ]
+      : [],
+  )
+}
+
 /** La regla vigente: la tolerancia y cada cuántas tardanzas del mes se descuenta qué porcentaje. */
 export type ReglaTardanza = {
   tolerancia_minutos: number

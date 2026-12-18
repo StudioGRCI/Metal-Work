@@ -1,6 +1,6 @@
 'use client'
 
-import { Plus, Trash2, Users, X } from 'lucide-react'
+import { Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
@@ -19,6 +19,7 @@ import { YaQuedo } from '@/components/estructura/ida-que-no-salio'
 import { Boton } from '@/components/ui/boton'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
+import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import { SeleccionBuscable, type OpcionBuscable } from '@/components/ui/seleccion-buscable'
 import {
@@ -27,6 +28,7 @@ import {
   MAXIMO_FOTOS_REPORTE,
   MAXIMO_MB_FOTO_REPORTE,
   MAXIMO_TRABAJOS_REPORTE,
+  POR_CONFIRMAR,
 } from '@/lib/dominio/reporte-diario'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez, type ResultadoAccion } from '@/lib/acciones'
 import { CODIGO_SIN_AVANCE, normalizarCodigo } from '@/lib/dominio/codigos-internos'
@@ -53,7 +55,12 @@ import { BuscadorCodigo } from './buscador-codigo'
 
 export type OpcionPersona = OpcionBuscable
 
-type FilaPersona = { clave: string; trabajadorId: string; horas: string }
+/**
+ * Una persona del trabajo. `trabajadorId` es el de su ficha o, si está por
+ * confirmar, `pc:` y el id de esa persona. `nueva` es quien no está en
+ * ninguna lista: se escribe su nombre y entra por confirmar (regla 11).
+ */
+type FilaPersona = { clave: string; trabajadorId: string; horas: string; nueva: boolean; nombres: string; apellidos: string }
 /**
  * `sobre`: sobre qué es el trabajo, como `TIPO:id` (un plano, un subcontrato o
  * una actividad que sigue) o `NUEVA` (una actividad nueva, con su descripción).
@@ -91,7 +98,14 @@ const claveDe = (o: Pick<OpcionDeTrabajo, 'tipo' | 'id'>) => `${o.tipo}:${o.id}`
 
 // Las filas que se agregan tocando llevan una clave al azar; las primeras, una
 // fija, porque el servidor y el navegador tienen que pintar los mismos `id`.
-const nuevaPersona = (clave: string = crypto.randomUUID()): FilaPersona => ({ clave, trabajadorId: '', horas: '' })
+const nuevaPersona = (clave: string = crypto.randomUUID(), nueva = false): FilaPersona => ({
+  clave,
+  trabajadorId: '',
+  horas: '',
+  nueva,
+  nombres: '',
+  apellidos: '',
+})
 const nuevoTrabajo = (clave: string = crypto.randomUUID()): FilaTrabajo => ({
   clave,
   sobre: '',
@@ -124,7 +138,7 @@ export type ReporteACorregir = {
 function filasDe(personal: { trabajador_id: string; horas: number }[], prefijo: string): FilaPersona[] {
   return personal.length === 0
     ? [nuevaPersona(`${prefijo}-1`)]
-    : personal.map((p, i) => ({ clave: `${prefijo}-${i + 1}`, trabajadorId: p.trabajador_id, horas: String(p.horas) }))
+    : personal.map((p, i) => ({ ...nuevaPersona(`${prefijo}-${i + 1}`), trabajadorId: p.trabajador_id, horas: String(p.horas) }))
 }
 
 /** «4,5» o «4.5» → 4.5; vacío → NaN. */
@@ -135,8 +149,20 @@ function horasDe(texto: string) {
 /** Lo que se manda de una lista de personas: las filas vacías se ignoran, las a medias van y la base las rechaza con su motivo. */
 function paraEnviar(filas: FilaPersona[]) {
   return filas
-    .filter((p) => p.trabajadorId || p.horas.trim())
-    .map((p) => ({ trabajador_id: p.trabajadorId, horas: horasDe(p.horas) }))
+    .filter((p) => (p.nueva ? p.nombres.trim() || p.apellidos.trim() : p.trabajadorId) || p.horas.trim())
+    .map((p) =>
+      p.nueva
+        ? { nombres: p.nombres.trim(), apellidos: p.apellidos.trim(), horas: horasDe(p.horas) }
+        : p.trabajadorId.startsWith(POR_CONFIRMAR)
+          ? { persona_id: p.trabajadorId.slice(POR_CONFIRMAR.length), horas: horasDe(p.horas) }
+          : { trabajador_id: p.trabajadorId, horas: horasDe(p.horas) },
+    )
+}
+
+/** El nombre escrito de quien no está en la lista, para sumar sus horas del día: sin tildes ni mayúsculas. */
+function claveDeNueva(p: FilaPersona) {
+  const nombre = `${p.nombres} ${p.apellidos}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s+/).filter(Boolean)
+  return nombre.length === 0 ? '' : `nueva:${nombre.sort().join(' ')}`
 }
 
 /** Por qué lo elegido ya no está en la lista de ese día. */
@@ -254,6 +280,7 @@ export function FormularioReporteDiario({
   hoy,
   minimo,
   personal,
+  nuevaPorConfirmar = false,
   codigos,
   porCronograma = false,
   corrige = null,
@@ -268,6 +295,8 @@ export function FormularioReporteDiario({
   hoy: string
   minimo: string
   personal: OpcionPersona[]
+  /** Si se puede poner a quien no está en la lista, por confirmar (regla 11 en «Avisa»). */
+  nuevaPorConfirmar?: boolean
   codigos: string[]
   /** El área del supervisor reporta por las actividades de su cronograma (Acabados), no por planos. */
   porCronograma?: boolean
@@ -454,11 +483,15 @@ export function FormularioReporteDiario({
   for (const s of secciones) {
     for (const l of s.general ? s.personalGeneral : s.trabajos.flatMap((t) => t.personal)) {
       const h = horasDe(l.horas)
-      if (l.trabajadorId && Number.isFinite(h)) porPersona.set(l.trabajadorId, (porPersona.get(l.trabajadorId) ?? 0) + h)
+      const quien = l.nueva ? claveDeNueva(l) : l.trabajadorId
+      if (l.nueva && quien) nombres.set(quien, `${l.apellidos.trim()}, ${l.nombres.trim()} · por confirmar`)
+      if (quien && Number.isFinite(h)) porPersona.set(quien, (porPersona.get(quien) ?? 0) + h)
     }
   }
   const totalHoras = [...porPersona.values()].reduce((n, h) => n + h, 0)
-  const sinPersonal = personal.length === 0
+  // Sin nadie de planilla de taller, y sin poder poner a nadie por confirmar, no hay a quién cargarle horas.
+  const sinFichas = !personal.some((p) => !p.valor.startsWith(POR_CONFIRMAR))
+  const sinPersonal = personal.length === 0 && !nuevaPorConfirmar
   const todasLasFotos = secciones.flatMap((s) => s.fotos)
   const subiendo = haySubiendo(todasLasFotos)
   const fallidas = hayFallidas(todasLasFotos)
@@ -649,6 +682,7 @@ export function FormularioReporteDiario({
               porCronograma={porCronograma}
               personal={personal}
               sinPersonal={sinPersonal}
+              nuevaPorConfirmar={nuevaPorConfirmar}
               alCambiar={(cambio) => cambiar(s.clave, cambio)}
               alEscribirCodigo={(texto) => {
                 cambiar(s.clave, { codigo: texto })
@@ -677,6 +711,11 @@ export function FormularioReporteDiario({
             <p role="alert" className="rounded-lg border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto">
               No hay nadie de planilla de taller en Maestranza, Producción, Acabados o Mantenimiento. Sin esa lista no se pueden cargar las horas: pídele
               a Recursos Humanos que registre a tu gente en Personal, con su área y en la planilla de taller.
+            </p>
+          ) : sinFichas && porPersona.size === 0 ? (
+            <p className="rounded-lg border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-sin-fichas>
+              Recursos Humanos todavía no registró a nadie de planilla de taller. Pon a tu gente con «No está en la lista»: entra por confirmar y sus
+              horas esperan a que Recursos Humanos registre su ficha.
             </p>
           ) : porPersona.size === 0 ? (
             <p className="text-xs text-texto-suave">Aquí se suman las horas de cada persona en todos los códigos del reporte.</p>
@@ -796,6 +835,7 @@ function SeccionDelCodigo({
   porCronograma,
   personal,
   sinPersonal,
+  nuevaPorConfirmar,
   alCambiar,
   alEscribirCodigo,
   alQuitar,
@@ -812,6 +852,7 @@ function SeccionDelCodigo({
   porCronograma: boolean
   personal: OpcionPersona[]
   sinPersonal: boolean
+  nuevaPorConfirmar: boolean
   alCambiar: (cambio: Partial<Seccion> | ((s: Seccion) => Partial<Seccion>)) => void
   alEscribirCodigo: (texto: string) => void
   alQuitar: (() => void) | null
@@ -1046,6 +1087,7 @@ function SeccionDelCodigo({
                   alCambiar={(filas) => cambiarTrabajo(t.clave, { personal: filas })}
                   opciones={personal}
                   deshabilitado={sinPersonal}
+                  nuevaPorConfirmar={nuevaPorConfirmar}
                 />
               )}
             </fieldset>
@@ -1097,6 +1139,7 @@ function SeccionDelCodigo({
           alCambiar={(filas) => alCambiar({ personalGeneral: filas })}
           opciones={personal}
           deshabilitado={sinPersonal}
+          nuevaPorConfirmar={nuevaPorConfirmar}
         />
       )}
 
@@ -1155,6 +1198,7 @@ function ListaPersonal({
   alCambiar,
   opciones,
   deshabilitado,
+  nuevaPorConfirmar = false,
 }: {
   titulo: string
   /** Lo que se lee en la pantalla, si es más corto que `titulo`. */
@@ -1163,9 +1207,31 @@ function ListaPersonal({
   alCambiar: (filas: FilaPersona[]) => void
   opciones: OpcionPersona[]
   deshabilitado: boolean
+  /** Si se puede escribir a quien no está en la lista: entra por confirmar (regla 11). */
+  nuevaPorConfirmar?: boolean
 }) {
   function cambiar(clave: string, cambio: Partial<FilaPersona>) {
     alCambiar(filas.map((p) => (p.clave === clave ? { ...p, ...cambio } : p)))
+  }
+  const hayNuevas = filas.some((p) => p.nueva || p.trabajadorId.startsWith(POR_CONFIRMAR))
+  function horasDe(p: FilaPersona, i: number, conRotulo: boolean) {
+    const escrito = Boolean(p.nombres.trim() || p.apellidos.trim())
+    return (
+      <Entrada
+        type="number"
+        inputMode="decimal"
+        min={0.25}
+        max={16}
+        step={0.25}
+        placeholder={conRotulo ? undefined : 'Horas'}
+        aria-label={`${titulo}: horas de la persona ${i + 1}`}
+        value={p.horas}
+        onChange={(e) => cambiar(p.clave, { horas: e.target.value })}
+        required={p.nueva ? escrito : Boolean(p.trabajadorId)}
+        disabled={deshabilitado}
+        className="tabular w-24 flex-none"
+      />
+    )
   }
 
   return (
@@ -1178,31 +1244,68 @@ function ListaPersonal({
         const elegidas = new Set(filas.filter((x) => x.clave !== p.clave).map((x) => x.trabajadorId))
         return (
           // En el teléfono el nombre va a lo ancho y las horas debajo: al lado, el nombre se cortaba en «Prue…».
-          <div key={p.clave} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-            <SeleccionBuscable
-              className="basis-full sm:basis-0 sm:flex-1"
-              opciones={opciones.filter((o) => !elegidas.has(o.valor))}
-              valor={p.trabajadorId}
-              onChange={(valor) => cambiar(p.clave, { trabajadorId: valor })}
-              marcador="Elige a la persona"
-              marcadorBusqueda="Nombre o cargo…"
-              etiquetaAccesible={`${titulo}: persona ${i + 1}`}
-              deshabilitado={deshabilitado}
-            />
-            <Entrada
-              type="number"
-              inputMode="decimal"
-              min={0.25}
-              max={16}
-              step={0.25}
-              placeholder="Horas"
-              aria-label={`${titulo}: horas de la persona ${i + 1}`}
-              value={p.horas}
-              onChange={(e) => cambiar(p.clave, { horas: e.target.value })}
-              required={Boolean(p.trabajadorId)}
-              disabled={deshabilitado}
-              className="tabular w-24 flex-none"
-            />
+          <div
+            key={p.clave}
+            className={cn(
+              'flex flex-wrap items-center gap-2',
+              p.nueva ? 'items-end rounded-lg border border-dashed border-borde p-2' : 'sm:flex-nowrap',
+            )}
+            data-persona-nueva={p.nueva ? '' : undefined}
+          >
+            {p.nueva && (
+              <p className="flex basis-full items-center gap-2 text-xs text-texto-suave">
+                No está en la lista <Insignia tono="aviso">Por confirmar</Insignia>
+              </p>
+            )}
+            {p.nueva ? (
+              // Quien no está en la lista: su nombre como lo dice el papel. Entra por confirmar.
+              <div className="grid basis-full gap-2 sm:flex-1 sm:basis-0 sm:grid-cols-2">
+                <label className="block space-y-1">
+                  <span className="text-xs text-texto-suave">Nombres</span>
+                  <Entrada
+                    aria-label={`${titulo}: nombres de la persona ${i + 1}, que no está en la lista`}
+                    autoComplete="off"
+                    maxLength={80}
+                    value={p.nombres}
+                    onChange={(e) => cambiar(p.clave, { nombres: e.target.value })}
+                    required
+                    disabled={deshabilitado}
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs text-texto-suave">Apellidos</span>
+                  <Entrada
+                    aria-label={`${titulo}: apellidos de la persona ${i + 1}, que no está en la lista`}
+                    autoComplete="off"
+                    maxLength={80}
+                    value={p.apellidos}
+                    onChange={(e) => cambiar(p.clave, { apellidos: e.target.value })}
+                    required
+                    disabled={deshabilitado}
+                  />
+                </label>
+              </div>
+            ) : (
+              <SeleccionBuscable
+                className="basis-full sm:basis-0 sm:flex-1"
+                opciones={opciones.filter((o) => !elegidas.has(o.valor))}
+                valor={p.trabajadorId}
+                onChange={(valor) => cambiar(p.clave, { trabajadorId: valor })}
+                marcador="Elige a la persona"
+                marcadorBusqueda="Nombre o cargo…"
+                etiquetaAccesible={`${titulo}: persona ${i + 1}`}
+                deshabilitado={deshabilitado}
+              />
+            )}
+            {p.nueva ? (
+              // Con rótulo, como sus nombres: la fila nueva no se lee por el texto de muestra.
+              <label className="block flex-none space-y-1">
+                <span className="text-xs text-texto-suave">Horas</span>
+                {horasDe(p, i, true)}
+              </label>
+            ) : (
+              horasDe(p, i, false)
+            )}
             <span aria-hidden className="-ml-1 text-sm text-texto-suave">
               h
             </span>
@@ -1219,16 +1322,40 @@ function ListaPersonal({
           </div>
         )
       })}
-      <Boton
-        type="button"
-        variante="contorno"
-        tamano="sm"
-        disabled={deshabilitado || filas.length >= 60}
-        onClick={() => alCambiar([...filas, nuevaPersona()])}
-      >
-        <Plus aria-hidden className="size-4" />
-        Agregar persona
-      </Boton>
+      <div className="flex flex-wrap items-center gap-2">
+        <Boton
+          type="button"
+          variante="contorno"
+          tamano="sm"
+          disabled={deshabilitado || filas.length >= 60}
+          onClick={() => alCambiar([...filas, nuevaPersona()])}
+        >
+          <Plus aria-hidden className="size-4" />
+          Agregar persona
+        </Boton>
+        {nuevaPorConfirmar && (
+          <Boton
+            type="button"
+            variante="fantasma"
+            tamano="sm"
+            disabled={deshabilitado || filas.length >= 60}
+            onClick={() => {
+              // Si la única fila está vacía, se cambia por la nueva: no queda un «Elige a la persona» de más.
+              const vacias = filas.length === 1 && !filas[0].nueva && !filas[0].trabajadorId && !filas[0].horas.trim()
+              alCambiar([...(vacias ? [] : filas), nuevaPersona(undefined, true)])
+            }}
+          >
+            <UserPlus aria-hidden className="size-4" />
+            No está en la lista
+          </Boton>
+        )}
+      </div>
+      {nuevaPorConfirmar && hayNuevas && (
+        <p className="text-xs text-texto-suave" data-explica-por-confirmar>
+          Quien no está en la lista de Recursos Humanos entra por confirmar: sus horas quedan en el reporte, pero no van a planilla ni a costos hasta
+          que Recursos Humanos registre su ficha de taller y la confirme.
+        </p>
+      )}
     </div>
   )
 }

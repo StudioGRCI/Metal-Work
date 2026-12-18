@@ -25,6 +25,12 @@ export const BUCKET_FOTOS_REPORTE = 'fotos-reporte-diario'
 /** Lo que pesa como máximo una foto ya comprimida (el tope del bucket). */
 export const MAXIMO_MB_FOTO_REPORTE = 5
 
+/**
+ * En la lista de personas del reporte, quien está por confirmar (sin ficha de
+ * taller, regla 11) va con este prefijo delante de su id: no es un trabajador.
+ */
+export const POR_CONFIRMAR = 'pc:'
+
 /** Una persona con sus horas, como la manda el formulario. */
 export type PersonaConHoras = { trabajador_id: string; horas: number }
 

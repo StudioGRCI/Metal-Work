@@ -11,7 +11,7 @@ import { Recorrido } from '@/components/ui/recorrido'
 import { TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { recorridoDeReportesDiarios } from '@/lib/datos/recorrido'
-import { reporteDiario, type PersonaReporte } from '@/lib/datos/reportes-diarios'
+import { reporteDiario, type PersonaPorConfirmarDelReporte, type PersonaReporte } from '@/lib/datos/reportes-diarios'
 import { diaDeLima } from '@/lib/dominio/expediente'
 import { describirRecorridoDelReporte } from '@/lib/dominio/recorrido'
 import {
@@ -77,9 +77,14 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
   if (editaComoRrhh(perfil, 'reporte_diario.validar_rrhh')) valida.push('RRHH')
   const corrige = propio && estado === 'OBSERVADO'
   const general = r.personal.filter((p) => p.trabajo_id === null)
-  const horas = r.personal.reduce((n, p) => n + p.horas, 0)
-  const personas = new Set(r.personal.map((p) => p.trabajador_id)).size
-  const sinHoras = r.personal.length === 0
+  // Quien entró por confirmar (regla 11) está en el reporte, pero sus horas no van a costos hasta que RR. HH. lo confirme.
+  const pendientes = r.por_confirmar.filter((p) => !p.sin_pasar)
+  const generalPorConfirmar = r.por_confirmar.filter((p) => p.trabajo_id === null)
+  const horasPorConfirmar = pendientes.reduce((n, p) => n + p.horas, 0)
+  const personasPorConfirmar = new Set(pendientes.map((p) => p.persona_id)).size
+  const horas = r.personal.reduce((n, p) => n + p.horas, 0) + horasPorConfirmar
+  const personas = new Set([...r.personal.map((p) => p.trabajador_id), ...pendientes.map((p) => p.persona_id)]).size
+  const sinHoras = r.personal.length === 0 && pendientes.length === 0
 
   return (
     <>
@@ -125,7 +130,9 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
             ? `Reporte subido con ${r.del_mismo_envio.length + 1} códigos: cada uno queda como su propio reporte, sus horas van al costeo de su código, y Gerencia y Recursos Humanos validan cada uno.`
             : sinHoras
               ? `Reporte subido, sin horas de tu gente: el avance queda en ${r.codigo_interno}, y Gerencia y Recursos Humanos lo validan.`
-              : `Reporte subido. Sus horas van al costeo de Recursos Humanos con el código ${r.codigo_interno}, y Gerencia y Recursos Humanos lo validan para la planilla diaria.`}
+              : r.personal.length === 0
+                ? `Reporte subido. ${pendientes.length === 1 ? 'Quien pusiste entró' : `Las ${pendientes.length} personas que pusiste entraron`} por confirmar: sus horas no van al costeo de ${r.codigo_interno} hasta que Recursos Humanos confirme su ficha, y la ve en Personal. Gerencia y Recursos Humanos lo validan.`
+                : `Reporte subido. Sus horas van al costeo de Recursos Humanos con el código ${r.codigo_interno}, y Gerencia y Recursos Humanos lo validan para la planilla diaria.${pendientes.length > 0 ? ` ${pendientes.length === 1 ? 'Una persona entró' : `${pendientes.length} personas entraron`} por confirmar: sus horas no van al costeo hasta que Recursos Humanos confirme su ficha, y la ve en Personal.` : ''}`}
         </p>
       )}
       {r.del_mismo_envio.length > 0 && (
@@ -207,6 +214,16 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
                 )
               })}
             </ul>
+            {/* Lo que falta y de quién, junto al visto bueno: RR. HH. confirma a esa gente en Personal. */}
+            {pendientes.length > 0 && editaComoRrhh(perfil, 'rrhh.personal') && (
+              <p className="border-t border-borde px-4 py-3 text-sm text-texto" data-falta-confirmar>
+                {personasPorConfirmar === 1 ? 'Una persona está' : `${personasPorConfirmar} personas están`} por confirmar: sus horas no van a
+                costos hasta que la{personasPorConfirmar === 1 ? '' : 's'} confirmes.{' '}
+                <Link href="/rrhh/personal#por-confirmar" className="font-medium text-acento underline-offset-2 hover:underline">
+                  Confirmar en Personal
+                </Link>
+              </p>
+            )}
             {/* Por dónde pasó: quién lo tiene ahora y hace cuántos días, y cada paso con el puesto que lo dio. */}
             <Recorrido pasos={pasos} className="border-t border-borde" />
           </Tarjeta>
@@ -220,7 +237,7 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
         <Tarjeta>
           <TarjetaCabecera
             titulo="Lo que cuenta el reporte"
-            descripcion={`${personas} ${personas === 1 ? 'persona' : 'personas'} · ${horasCortas(horas)} · subido ${fechaHora(r.creado_en)}`}
+            descripcion={`${personas} ${personas === 1 ? 'persona' : 'personas'} · ${horasCortas(horas)}${horasPorConfirmar === 0 ? '' : horasPorConfirmar === horas ? ', todas por confirmar' : ` (${horasCortas(horasPorConfirmar)} por confirmar)`} · subido ${fechaHora(r.creado_en)}`}
           />
           <TarjetaCuerpo>
             <p className="text-sm whitespace-pre-line text-texto">{r.descripcion}</p>
@@ -232,6 +249,7 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
           <ul className="divide-y divide-borde">
             {r.trabajos.map((t) => {
               const suyos = r.personal.filter((p) => p.trabajo_id === t.id)
+              const suyosPorConfirmar = r.por_confirmar.filter((p) => p.trabajo_id === t.id)
               return (
                 <li key={t.id} className="space-y-2 px-4 py-3">
                   <div className="grid gap-2 sm:grid-cols-[1fr_9rem] sm:items-center">
@@ -241,18 +259,20 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
                     </p>
                     <Progreso valor={t.avance} mostrarValor etiqueta={`Avance de ${t.descripcion}`} />
                   </div>
-                  {suyos.length > 0 && <Personal personas={suyos} veCosteo={veCosteo} />}
+                  {suyos.length + suyosPorConfirmar.length > 0 && (
+                    <Personal personas={suyos} porConfirmar={suyosPorConfirmar} veCosteo={veCosteo} />
+                  )}
                 </li>
               )
             })}
           </ul>
         </Tarjeta>
 
-        {general.length > 0 && (
+        {general.length + generalPorConfirmar.length > 0 && (
           <Tarjeta className="overflow-hidden">
             <TarjetaCabecera titulo="Personal general" ayuda="La misma gente para todos los trabajos del reporte." />
             <div className="px-4 pb-3">
-              <Personal personas={general} veCosteo={veCosteo} />
+              <Personal personas={general} porConfirmar={generalPorConfirmar} veCosteo={veCosteo} />
             </div>
           </Tarjeta>
         )}
@@ -304,7 +324,15 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
   )
 }
 
-function Personal({ personas, veCosteo }: { personas: PersonaReporte[]; veCosteo: boolean }) {
+function Personal({
+  personas,
+  porConfirmar,
+  veCosteo,
+}: {
+  personas: PersonaReporte[]
+  porConfirmar: PersonaPorConfirmarDelReporte[]
+  veCosteo: boolean
+}) {
   return (
     <Tabla>
       <TablaCabecera>
@@ -333,7 +361,32 @@ function Personal({ personas, veCosteo }: { personas: PersonaReporte[]; veCosteo
             </TR>
           )
         })}
+        {porConfirmar.map((p) => (
+          <TR key={p.id} data-por-confirmar>
+            <TD>
+              <p className="font-medium text-texto">{p.nombre}</p>
+              {p.sin_pasar ? (
+                <p className="text-xs text-texto-suave">No pasó al personal: {p.sin_pasar}</p>
+              ) : (
+                <span className={veCosteo ? 'sm:hidden' : undefined}>
+                  <Insignia tono="aviso">Por confirmar por RR. HH.</Insignia>
+                </span>
+              )}
+            </TD>
+            <TD className={cn('tabular text-right', p.sin_pasar && 'text-texto-suave line-through')}>{horasCortas(p.horas)}</TD>
+            {veCosteo && <TD className="hidden sm:table-cell">{!p.sin_pasar && <Insignia tono="aviso">Por confirmar por RR. HH.</Insignia>}</TD>}
+          </TR>
+        ))}
       </tbody>
+      {porConfirmar.some((p) => !p.sin_pasar) && (
+        <tfoot>
+          <tr>
+            <td colSpan={veCosteo ? 3 : 2} className="px-4 pt-2 pb-1 text-xs text-texto-suave">
+              Por confirmar: no tiene ficha de taller, y sus horas no van a planilla ni a costos hasta que RR. HH. confirme su ficha.
+            </td>
+          </tr>
+        </tfoot>
+      )}
     </Tabla>
   )
 }

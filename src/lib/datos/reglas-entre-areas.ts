@@ -2,7 +2,15 @@ import 'server-only'
 import { cache } from 'react'
 
 import type { ModoDeRegla } from '@/lib/dominio/estado-de-la-ot'
-import { REGLAS_DE_COMPRAS, REGLAS_DE_MATERIALES, type ReglaDeCompras, type ReglaDeMateriales, type ReglaQueDejaSeguir } from '@/lib/dominio/seguir-sin-esperar'
+import {
+  REGLAS_DE_COMPRAS,
+  REGLAS_DE_MATERIALES,
+  REGLAS_DE_PERSONAL,
+  type ReglaDeCompras,
+  type ReglaDeMateriales,
+  type ReglaDePersonal,
+  type ReglaQueDejaSeguir,
+} from '@/lib/dominio/seguir-sin-esperar'
 import { createClient } from '@/lib/supabase/server'
 
 export type ReglaDeComprasHoy = {
@@ -35,6 +43,25 @@ export const reglasDeCompras = cache(
  */
 export const reglasDeMateriales = cache(
   async (): Promise<Record<ReglaDeMateriales, ReglaDeComprasHoy> | null> => leerReglas(Object.values(REGLAS_DE_MATERIALES), 'materiales'),
+)
+
+/**
+ * Si hoy se registra a una persona «por confirmar» con esa regla de personal
+ * (entrega 5A): Portería en la puerta (30) y el supervisor en su reporte (11).
+ * Sin poder leerla, lanza: la pantalla sigue con la lista de RR. HH. y dice que no pudo leer lo por confirmar.
+ */
+export async function personaPorConfirmar(regla: ReglaDePersonal): Promise<boolean> {
+  const reglas = await reglasDePersonal()
+  // Sin poder leerla no se sabe: la pantalla lo dice (no lo calla quitando la opción).
+  if (reglas === null) throw new Error(`No se pudo leer la regla ${regla}`)
+  if (!reglas[regla].gobernada) return false
+  // «Espera» pide una fecha desde la que se cuenta, y una persona no la tiene:
+  // ahí la base frena igual, y la pantalla no ofrece lo que no va a entrar.
+  return reglas[regla].modo === 'AVISA' || reglas[regla].modo === 'SE_QUITA'
+}
+
+const reglasDePersonal = cache(
+  async (): Promise<Record<ReglaDePersonal, ReglaDeComprasHoy> | null> => leerReglas(Object.values(REGLAS_DE_PERSONAL), 'personal'),
 )
 
 async function leerReglas<C extends string>(codigos: C[], de: string): Promise<Record<C, ReglaDeComprasHoy> | null> {

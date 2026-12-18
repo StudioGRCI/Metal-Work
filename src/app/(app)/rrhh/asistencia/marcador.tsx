@@ -1,6 +1,6 @@
 'use client'
 
-import { Ban, CircleCheck, LogIn, LogOut, RotateCw, Search, WifiOff } from 'lucide-react'
+import { Ban, CircleCheck, LogIn, LogOut, RotateCw, Search, UserPlus, WifiOff } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
@@ -11,7 +11,7 @@ import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
-import type { Marca, Trabajador } from '@/lib/datos/rrhh'
+import type { Marca, MarcaPorConfirmar, PersonaPorConfirmar, Trabajador } from '@/lib/datos/rrhh'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { horaCorta, minutosLargos } from '@/lib/dominio/rrhh'
 import {
@@ -30,7 +30,15 @@ import {
 import { hora as horaDe } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-import { anularAsistencia, buscarPorDni, marcarAsistencia, type MarcaGuardada } from './acciones'
+import {
+  anularAsistencia,
+  anularPorConfirmar,
+  buscarPorDni,
+  marcarAsistencia,
+  marcarPorConfirmar,
+  type MarcaGuardada,
+  type MarcaPorConfirmarGuardada,
+} from './acciones'
 
 type Persona = Pick<Trabajador, 'id' | 'nombres' | 'apellidos' | 'cargo' | 'hora_entrada' | 'hora_salida'>
 type Tipo = 'INGRESO' | 'SALIDA'
@@ -130,6 +138,7 @@ export function Marcador({
   anula,
   esHoy,
   buscaPorDni,
+  porConfirmar,
 }: {
   personal: Persona[]
   marcas: Marca[]
@@ -138,6 +147,12 @@ export function Marcador({
   esHoy: boolean
   /** La portería y RR. HH.: los demás buscan por nombre. */
   buscaPorDni: boolean
+  /**
+   * Quien no tiene ficha en Personal (regla 30): las personas por confirmar,
+   * sus marcas del día y si hoy se marca a alguien nuevo así. `null` si no se
+   * pudieron leer: la lista sigue como antes.
+   */
+  porConfirmar: { personas: PersonaPorConfirmar[]; marcas: MarcaPorConfirmar[]; ofrece: boolean } | null
 }) {
   const [busqueda, setBusqueda] = useState('')
   const [respuesta, setRespuesta] = useState<RespuestaDni | null>(null)
@@ -218,8 +233,8 @@ export function Marcador({
             ? vista
               ? 'Nadie de esta lista coincide. Mira en «Todos».'
               : buscaPorDni
-                ? 'Nadie coincide. Prueba solo con el apellido o con el DNI.'
-                : 'Nadie coincide. Prueba solo con el apellido.'
+                ? `Nadie del personal coincide. Prueba solo con el apellido o con el DNI${marca && esHoy && porConfirmar?.ofrece ? '; si no está, márcala abajo por confirmar' : ''}.`
+                : `Nadie del personal coincide. Prueba solo con el apellido${marca && esHoy && porConfirmar?.ofrece ? '; si no está, márcala abajo por confirmar' : ''}.`
             : digitos.length < 8
               ? `Escribe los 8 dígitos del DNI (van ${digitos.length}).`
               : digitos.length > 8
@@ -229,7 +244,9 @@ export function Marcador({
                   : (contestado.error ??
                     (contestado.id && vista
                       ? 'Esa persona no está en esta lista. Mira en «Todos».'
-                      : 'Ese DNI no es de nadie del personal activo. Revísalo o busca por el apellido.'))
+                      : marca && esHoy && porConfirmar?.ofrece
+                        ? 'Ese DNI no es de nadie del personal activo. Revísalo, o busca por su nombre: si no está, márcala por confirmar.'
+                        : 'Ese DNI no es de nadie del personal activo. Revísalo o busca por el apellido.'))
 
   /**
    * Una marca entró. Devuelve si el cursor fue a la confirmación: quien marca
@@ -422,6 +439,17 @@ export function Marcador({
               />
             ))}
           </ul>
+        )}
+        {porConfirmar && !vista && !esNumero && (
+          <PorConfirmar
+            personas={porConfirmar.personas}
+            marcas={porConfirmar.marcas}
+            busqueda={busqueda}
+            // Se ofrece registrar a alguien nuevo solo cuando la lista de RR. HH. no lo trae.
+            ofreceNueva={marca && esHoy && porConfirmar.ofrece && visibles.length === 0 && personal.length > 0}
+            marca={marca && esHoy && porConfirmar.ofrece}
+            anula={anula}
+          />
         )}
       </div>
     </div>
@@ -918,7 +946,18 @@ function LineaMarca({ marca: m, anula, de }: { marca: Marca; anula: boolean; de:
  * busca con el dedo cuando se marcó a quien no era. Dice de quién es: con
  * veinte ingresos de las 07:58, «Anular el ingreso de las 07:58» no distinguía.
  */
-function AnularMarca({ marca: m, de, conTexto = false }: { marca: Pick<Marca, 'id' | 'tipo' | 'hora'>; de: string; conTexto?: boolean }) {
+function AnularMarca({
+  marca: m,
+  de,
+  conTexto = false,
+  accion = anularAsistencia,
+}: {
+  marca: Pick<Marca, 'id' | 'tipo' | 'hora'>
+  de: string
+  conTexto?: boolean
+  /** La marca por confirmar se anula por la suya (`anularPorConfirmar`). */
+  accion?: typeof anularAsistencia
+}) {
   const [abierta, setAbierta] = useState(false)
   const router = useRouter()
   // Lo que salió sin respuesta: al cerrar la ventana, la pantalla se pone al
@@ -926,7 +965,7 @@ function AnularMarca({ marca: m, de, conTexto = false }: { marca: Pick<Marca, 'i
   // respuesta ya trae la pantalla (ver `PendienteDeMarca`).
   const dudo = useRef(false)
   const envio = useEnvio(
-    anularAsistencia,
+    accion,
     () => {
       dudo.current = false
       setAbierta(false)
@@ -990,5 +1029,275 @@ function AnularMarca({ marca: m, de, conTexto = false }: { marca: Pick<Marca, 'i
         </form>
       </Ventana>
     </>
+  )
+}
+
+/**
+ * Quien no tiene ficha en Personal (regla 30, entrega 5A). Sin buscar, las que
+ * tienen marca hoy; buscando, las que coinciden. Si la lista de RR. HH. no trae
+ * a quien se busca, se la marca «por confirmar» con su nombre: su marca queda
+ * aparte y no cuenta para su pago hasta que RR. HH. la confirme.
+ */
+function PorConfirmar({
+  personas,
+  marcas,
+  busqueda,
+  ofreceNueva,
+  marca,
+  anula,
+}: {
+  personas: PersonaPorConfirmar[]
+  marcas: MarcaPorConfirmar[]
+  busqueda: string
+  ofreceNueva: boolean
+  marca: boolean
+  anula: boolean
+}) {
+  // El «listo» vive aquí: al marcar a alguien nuevo, su formulario se va y llega su tarjeta.
+  const [aviso, setAviso] = useState<{ clave: string; texto: string } | null>(null)
+  const palabras = palabrasDeBusqueda(busqueda)
+  const conMarca = new Set(marcas.map((m) => m.persona_id))
+  const visibles =
+    palabras.length > 0 ? personas.filter((p) => coincide(palabras, [p.nombres, p.apellidos])) : personas.filter((p) => conMarca.has(p.id))
+  const nueva = ofreceNueva && visibles.length === 0 && palabras.join('').length >= 3
+  if (visibles.length === 0 && !nueva && !aviso) return null
+  return (
+    <section aria-labelledby="por-confirmar-titulo" className="space-y-2" data-por-confirmar="">
+      <h2 id="por-confirmar-titulo" className="text-sm font-semibold text-texto">
+        Por confirmar <span className="font-normal text-texto-suave">· sin ficha en Personal</span>
+      </h2>
+      <p role="status" className={aviso ? 'text-sm font-medium text-exito' : 'sr-only'}>
+        {aviso?.texto}
+      </p>
+      {visibles.length > 0 && (
+        <ul className="space-y-2">
+          {visibles.map((p) => (
+            <TarjetaPorConfirmar
+              key={p.id}
+              persona={p}
+              marcas={marcas.filter((m) => m.persona_id === p.id)}
+              marca={marca}
+              anula={anula}
+              alMarcar={(texto) => setAviso({ clave: crypto.randomUUID(), texto })}
+              alEmpezar={() => setAviso(null)}
+            />
+          ))}
+        </ul>
+      )}
+      {nueva && (
+        <MarcarNuevaPorConfirmar
+          key={busqueda.trim()}
+          busqueda={busqueda}
+          alMarcar={(texto) => setAviso({ clave: crypto.randomUUID(), texto })}
+          // El «listo» de la marca anterior no queda en verde encima del rechazo de esta.
+          alEmpezar={() => setAviso(null)}
+        />
+      )}
+    </section>
+  )
+}
+
+const QUEDA_APARTE = 'Su marca queda aparte y no cuenta para su asistencia ni su pago hasta que Recursos Humanos confirme su ficha.'
+
+/** Lo que se dice al marcar a quien está por confirmar: de quién, qué y la hora de la base. */
+function dichoDeLaMarca(r: ResultadoAccion<MarcaPorConfirmarGuardada>, nombre: string, tipo: Tipo): string {
+  const hora = r.ok && r.datos?.hora ? `, ${horaCorta(r.datos.hora)}` : ''
+  return `${tipo === 'INGRESO' ? 'Ingreso' : 'Salida'} de ${nombre} marcado por confirmar${hora}.`
+}
+
+/**
+ * El id de cada envío de esta tarjeta: el mismo hasta saber cómo terminó (la
+ * base reconoce el mismo envío y no marca dos veces), otro al entrar o al
+ * rechazarse sin duda.
+ */
+function useIdsDeMarca() {
+  const [ids, setIds] = useState<Record<Tipo, string>>(() => ({ INGRESO: crypto.randomUUID(), SALIDA: crypto.randomUUID() }))
+  const renovar = (tipo: Tipo, id: string) => setIds((antes) => (antes[tipo] === id ? { ...antes, [tipo]: crypto.randomUUID() } : antes))
+  return [ids, renovar] as const
+}
+
+function TarjetaPorConfirmar({
+  persona: p,
+  marcas,
+  marca,
+  anula,
+  alMarcar,
+  alEmpezar,
+}: {
+  persona: PersonaPorConfirmar
+  marcas: MarcaPorConfirmar[]
+  marca: boolean
+  anula: boolean
+  alMarcar: (texto: string) => void
+  alEmpezar: () => void
+}) {
+  const [ids, renovar] = useIdsDeMarca()
+  const enviado = useRef<{ id: string; tipo: Tipo } | null>(null)
+  const nombre = `${p.nombres} ${p.apellidos}`
+  const enviar = async (previo: unknown, datos: FormData) => {
+    const r = await marcarPorConfirmar(previo, datos)
+    const fue = enviado.current
+    if (!r.ok && !quedoEnDuda(r.error) && fue) renovar(fue.tipo, fue.id)
+    return r
+  }
+  const envio = useEnvio(enviar, (r) => {
+    const fue = enviado.current
+    if (!fue) return
+    renovar(fue.tipo, fue.id)
+    alMarcar(dichoDeLaMarca(r, nombre, fue.tipo))
+  })
+  const vigentes = marcas.filter((m) => m.anulado_en === null)
+  const ingreso = vigentes.find((m) => m.tipo === 'INGRESO')
+  const salida = vigentes.find((m) => m.tipo === 'SALIDA')
+  const anuladas = marcas.filter((m) => m.anulado_en !== null)
+  const duda = envio.error && quedoEnDuda(envio.error)
+  return (
+    <li className="rounded-[var(--radius-base)] border border-dashed border-borde bg-superficie p-3" data-persona-por-confirmar={p.id}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 space-y-1">
+          <p className="font-semibold text-texto">
+            {p.apellidos}, {p.nombres}
+          </p>
+          <Insignia tono="aviso">Por confirmar</Insignia>
+        </div>
+        <div className="flex flex-col items-end gap-1 text-right">
+          {ingreso ? <LineaPorConfirmar marca={ingreso} anula={anula} de={nombre} /> : <Insignia tono="neutro">Sin ingreso</Insignia>}
+          {salida && <LineaPorConfirmar marca={salida} anula={anula} de={nombre} />}
+        </div>
+      </div>
+      {anuladas.length > 0 && (
+        <ul className="mt-2 space-y-1 text-xs text-texto-suave">
+          {anuladas.map((m) => (
+            <li key={m.id}>
+              <s className="tabular">
+                {m.tipo === 'INGRESO' ? 'Ingreso' : 'Salida'} {horaCorta(m.hora)}
+              </s>{' '}
+              · anulada: {m.motivo_anulacion}
+            </li>
+          ))}
+        </ul>
+      )}
+      {marca && (
+        <div className="mt-3 flex gap-2">
+          {(['INGRESO', 'SALIDA'] as const).map((tipo) => (
+            <form
+              key={tipo}
+              onSubmit={(e) => {
+                enviado.current = { id: ids[tipo], tipo }
+                alEmpezar()
+                envio.alEnviar(e)
+              }}
+              className="flex-1"
+            >
+              <input type="hidden" name="marca_id" value={ids[tipo]} />
+              <input type="hidden" name="persona_id" value={p.id} />
+              <input type="hidden" name="tipo" value={tipo} />
+              <Boton
+                type="submit"
+                variante={tipo === 'INGRESO' ? 'primario' : 'secundario'}
+                tamano="lg"
+                className="min-h-12 w-full"
+                disabled={tipo === 'INGRESO' ? Boolean(ingreso) : !ingreso || Boolean(salida)}
+                cargando={envio.enviando}
+                aria-label={`Marcar ${queEs(tipo)} de ${nombre}, por confirmar`}
+              >
+                {tipo === 'INGRESO' ? <LogIn aria-hidden className="size-5" /> : <LogOut aria-hidden className="size-5" />}
+                {tipo === 'INGRESO' ? 'Ingreso' : 'Salida'}
+              </Boton>
+            </form>
+          ))}
+        </div>
+      )}
+      <p className="mt-2 text-xs text-texto-suave">{QUEDA_APARTE}</p>
+      {envio.error && (
+        <p role="alert" className={cn('mt-2 text-sm', duda ? 'text-texto' : 'text-peligro')}>
+          {duda ? `${envio.error} Toca otra vez: si ya había entrado, no se marca dos veces.` : envio.error}
+        </p>
+      )}
+    </li>
+  )
+}
+
+function LineaPorConfirmar({ marca: m, anula, de }: { marca: MarcaPorConfirmar; anula: boolean; de: string }) {
+  return (
+    <div className="flex items-center justify-end gap-1.5">
+      <span className="text-xs text-texto">
+        {m.tipo === 'INGRESO' ? 'Ingreso' : 'Salida'} <span className="tabular font-semibold">{horaCorta(m.hora)}</span>
+      </span>
+      {anula && <AnularMarca key={m.id} marca={m} de={de} accion={anularPorConfirmar} />}
+    </div>
+  )
+}
+
+/**
+ * La persona que llega a la puerta sin ficha: su nombre (lo buscado, partido en
+ * nombres y apellidos para corregirlo) y su ingreso por confirmar. Dice al lado
+ * del botón qué falta y de quién, sin ventana.
+ */
+function MarcarNuevaPorConfirmar({
+  busqueda,
+  alMarcar,
+  alEmpezar,
+}: {
+  busqueda: string
+  alMarcar: (texto: string) => void
+  alEmpezar: () => void
+}) {
+  // Con cuatro palabras, dos nombres y dos apellidos; con dos o tres, el primero es el nombre.
+  const partes = busqueda.trim().split(/\s+/).filter(Boolean)
+  const cuantos = partes.length >= 4 ? 2 : partes.length > 1 ? 1 : 0
+  const [nombres, setNombres] = useState(partes.slice(0, cuantos).join(' '))
+  const [apellidos, setApellidos] = useState(partes.slice(cuantos).join(' '))
+  const [ids, renovar] = useIdsDeMarca()
+  const enviado = useRef<string | null>(null)
+  const aviso = useRef<HTMLParagraphElement>(null)
+  const enviar = async (previo: unknown, datos: FormData) => {
+    const r = await marcarPorConfirmar(previo, datos)
+    if (!r.ok && !quedoEnDuda(r.error) && enviado.current) renovar('INGRESO', enviado.current)
+    return r
+  }
+  const envio = useEnvio(enviar, (r) => {
+    if (enviado.current) renovar('INGRESO', enviado.current)
+    alMarcar(`${dichoDeLaMarca(r, `${nombres.trim()} ${apellidos.trim()}`, 'INGRESO')} Recursos Humanos completa su ficha.`)
+  })
+  useCursorAlRechazo(envio.enviando, envio.error, () => aviso.current)
+  const duda = envio.error && quedoEnDuda(envio.error)
+  return (
+    <form
+      onSubmit={(e) => {
+        enviado.current = ids.INGRESO
+        alEmpezar()
+        envio.alEnviar(e)
+      }}
+      className="space-y-3 rounded-[var(--radius-base)] border border-dashed border-borde bg-superficie p-3"
+      data-marcar-por-confirmar=""
+    >
+      <p className="text-sm text-texto">
+        <span className="font-medium">No está en el personal de Recursos Humanos.</span> Si llegó a trabajar, escribe su nombre y marca su ingreso por
+        confirmar.
+      </p>
+      <input type="hidden" name="marca_id" value={ids.INGRESO} />
+      <input type="hidden" name="tipo" value="INGRESO" />
+      <fieldset disabled={envio.enviando} className="grid gap-3 sm:grid-cols-2">
+        <Campo etiqueta="Nombres" htmlFor="pc-nombres" requerido>
+          <Entrada id="pc-nombres" name="nombres" value={nombres} onChange={(e) => setNombres(e.target.value)} required minLength={2} maxLength={80} autoComplete="off" />
+        </Campo>
+        <Campo etiqueta="Apellidos" htmlFor="pc-apellidos" requerido>
+          <Entrada id="pc-apellidos" name="apellidos" value={apellidos} onChange={(e) => setApellidos(e.target.value)} required minLength={2} maxLength={80} autoComplete="off" />
+        </Campo>
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Boton type="submit" tamano="lg" className="min-h-12" cargando={envio.enviando}>
+          <UserPlus aria-hidden className="size-5" />
+          Marcar su ingreso por confirmar
+        </Boton>
+        <p className="min-w-0 flex-1 basis-60 text-xs text-texto-suave">{QUEDA_APARTE}</p>
+      </div>
+      {envio.error && (
+        <p ref={aviso} tabIndex={-1} role="alert" className={cn('text-sm outline-none', duda ? 'text-texto' : 'text-peligro')}>
+          {duda ? `${envio.error} Toca otra vez: si ya había entrado, no se marca dos veces.` : envio.error}
+        </p>
+      )}
+    </form>
   )
 }

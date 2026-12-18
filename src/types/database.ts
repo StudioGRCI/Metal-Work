@@ -1017,6 +1017,86 @@ export type Database = {
           }
         ]
       }
+      asistencias_por_confirmar: {
+        Row: {
+          id: string
+          persona_id: string
+          fecha: string
+          tipo: string
+          marcado_en: string
+          hora: string
+          observacion: string | null
+          registrado_por: string
+          asistencia_id: string | null
+          anulado_por: string | null
+          anulado_en: string | null
+          motivo_anulacion: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          persona_id: string
+          fecha: string
+          tipo: string
+          marcado_en?: string
+          hora: string
+          observacion?: string | null
+          registrado_por?: string
+          asistencia_id?: string | null
+          anulado_por?: string | null
+          anulado_en?: string | null
+          motivo_anulacion?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          persona_id?: string
+          fecha?: string
+          tipo?: string
+          marcado_en?: string
+          hora?: string
+          observacion?: string | null
+          registrado_por?: string
+          asistencia_id?: string | null
+          anulado_por?: string | null
+          anulado_en?: string | null
+          motivo_anulacion?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asistencias_por_confirmar_anulado_por_fkey"
+            columns: ["anulado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "asistencias_por_confirmar_asistencia_id_fkey"
+            columns: ["asistencia_id"]
+            isOneToOne: false
+            referencedRelation: "asistencias"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "asistencias_por_confirmar_persona_id_fkey"
+            columns: ["persona_id"]
+            isOneToOne: false
+            referencedRelation: "personas_por_confirmar"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "asistencias_por_confirmar_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       audit_log: {
         Row: {
           id: number
@@ -10393,6 +10473,93 @@ export type Database = {
           }
         ]
       }
+      personas_por_confirmar: {
+        Row: {
+          id: string
+          nombres: string
+          apellidos: string
+          origen: string
+          area_id: string | null
+          registrada_por: string
+          trabajador_id: string | null
+          confirmada_por: string | null
+          confirmada_en: string | null
+          descartada_por: string | null
+          descartada_en: string | null
+          motivo_descarte: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          nombres: string
+          apellidos: string
+          origen: string
+          area_id?: string | null
+          registrada_por?: string
+          trabajador_id?: string | null
+          confirmada_por?: string | null
+          confirmada_en?: string | null
+          descartada_por?: string | null
+          descartada_en?: string | null
+          motivo_descarte?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          nombres?: string
+          apellidos?: string
+          origen?: string
+          area_id?: string | null
+          registrada_por?: string
+          trabajador_id?: string | null
+          confirmada_por?: string | null
+          confirmada_en?: string | null
+          descartada_por?: string | null
+          descartada_en?: string | null
+          motivo_descarte?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "personas_por_confirmar_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personas_por_confirmar_confirmada_por_fkey"
+            columns: ["confirmada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personas_por_confirmar_descartada_por_fkey"
+            columns: ["descartada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personas_por_confirmar_registrada_por_fkey"
+            columns: ["registrada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personas_por_confirmar_trabajador_id_fkey"
+            columns: ["trabajador_id"]
+            isOneToOne: false
+            referencedRelation: "trabajadores"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       planilla_diaria_detalle: {
         Row: {
           id: string
@@ -12443,6 +12610,80 @@ export type Database = {
             columns: ["reporte_id"]
             isOneToOne: true
             referencedRelation: "reportes_diarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      reporte_diario_por_confirmar: {
+        Row: {
+          id: string
+          reporte_id: string
+          trabajo_id: string | null
+          persona_id: string
+          nombre: string
+          fecha: string
+          horas: number
+          labor: string | null
+          linea_id: string | null
+          sin_pasar: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          reporte_id: string
+          trabajo_id?: string | null
+          persona_id: string
+          nombre: string
+          fecha: string
+          horas: number
+          labor?: string | null
+          linea_id?: string | null
+          sin_pasar?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          reporte_id?: string
+          trabajo_id?: string | null
+          persona_id?: string
+          nombre?: string
+          fecha?: string
+          horas?: number
+          labor?: string | null
+          linea_id?: string | null
+          sin_pasar?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reporte_diario_por_confirmar_linea_id_fkey"
+            columns: ["linea_id"]
+            isOneToOne: false
+            referencedRelation: "reporte_diario_personal"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reporte_diario_por_confirmar_persona_id_fkey"
+            columns: ["persona_id"]
+            isOneToOne: false
+            referencedRelation: "personas_por_confirmar"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reporte_diario_por_confirmar_reporte_id_fkey"
+            columns: ["reporte_id"]
+            isOneToOne: false
+            referencedRelation: "reportes_diarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reporte_diario_por_confirmar_trabajo_id_fkey"
+            columns: ["trabajo_id"]
+            isOneToOne: false
+            referencedRelation: "reporte_diario_trabajos"
             referencedColumns: ["id"]
           }
         ]
@@ -17538,6 +17779,13 @@ export type Database = {
         }
         Returns: string
       }
+      anular_asistencia_por_confirmar: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
       anular_cobro_factura: {
         Args: {
           p_id: string | null
@@ -20138,6 +20386,19 @@ export type Database = {
         }
         Returns: string
       }
+      confirmar_persona_por_confirmar: {
+        Args: {
+          p_persona: string | null
+          p_trabajador: string | null
+        }
+        Returns: {
+          marcas_pasadas: number | null
+          lineas_pasadas: number | null
+          ya_estaban: number | null
+          no_pasaron: number | null
+          repetida: boolean | null
+        }[]
+      }
       confirmar_salida_porteria: {
         Args: {
           p_entrega: string | null
@@ -20621,6 +20882,13 @@ export type Database = {
       desarchivar_cotizacion: {
         Args: {
           p_cotizacion: string | null
+        }
+        Returns: string
+      }
+      descartar_persona_por_confirmar: {
+        Args: {
+          p_persona: string | null
+          p_motivo: string | null
         }
         Returns: string
       }
@@ -22658,6 +22926,21 @@ export type Database = {
         }
         Returns: string
       }
+      marcar_asistencia_por_confirmar: {
+        Args: {
+          p_id: string | null
+          p_persona: string | null
+          p_nombres: string | null
+          p_apellidos: string | null
+          p_tipo: string | null
+          p_observacion?: string | null
+        }
+        Returns: {
+          marca: string | null
+          persona: string | null
+          hora: string | null
+        }[]
+      }
       marcar_compra_dejada_almacen: {
         Args: {
           p_compra: string | null
@@ -23651,6 +23934,20 @@ export type Database = {
           a_descontar: number | null
         }[]
       }
+      persona_por_confirmar_para: {
+        Args: {
+          p_regla: string | null
+          p_persona: string | null
+          p_nombres: string | null
+          p_apellidos: string | null
+          p_origen: string | null
+          p_area: string | null
+          p_motivo: string | null
+          p_codigo_interno: string | null
+          p_si_frena: string | null
+        }
+        Returns: string
+      }
       personal_para_evaluar: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -23659,6 +23956,27 @@ export type Database = {
           cargo: string | null
           area: string | null
           fecha_ingreso: string | null
+        }[]
+      }
+      personas_por_confirmar_de_rrhh: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string | null
+          nombres: string | null
+          apellidos: string | null
+          origen: string | null
+          area: string | null
+          registrada_por: string | null
+          registrada_puesto: string | null
+          creado_en: string | null
+          marcas: number | null
+          primera_marca: string | null
+          ultima_marca: string | null
+          lineas: number | null
+          horas: number | null
+          reportes: number | null
+          primer_reporte: string | null
+          ultimo_reporte: string | null
         }[]
       }
       planilla_ajuste_desde: {
@@ -25156,6 +25474,15 @@ export type Database = {
         Returns: number
       }
       reporte_diario_agregar_persona: {
+        Args: {
+          p_reporte: string | null
+          p_trabajo_id: string | null
+          p_labor: string | null
+          p_persona: Json | null
+        }
+        Returns: null
+      }
+      reporte_diario_agregar_por_confirmar: {
         Args: {
           p_reporte: string | null
           p_trabajo_id: string | null
