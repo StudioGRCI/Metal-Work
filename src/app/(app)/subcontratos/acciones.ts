@@ -327,14 +327,14 @@ export async function registrarRecibo(_previo: unknown, formulario: FormData): P
   // El de mano de obra cuyo costo espera a Gerencia (o que este recibo pasó de lo aprobado) no se paga todavía.
   // Si la relectura falla, no se promete el aviso a Tesorería: se dice solo que quedó.
   const { data: sc, error: sinLeer } = await supabase.from('subcontratos').select('estado, costo_estado').eq('id', d.subcontrato_id).maybeSingle()
-  return {
-    ok: true,
-    mensaje: sinLeer
-      ? `Recibo ${d.numero} registrado.`
-      : esperaDeGerencia(sc)
-        ? `Recibo ${d.numero} registrado: Tesorería lo paga cuando Gerencia apruebe el costo del subcontrato.`
-        : `Recibo ${d.numero} registrado: Tesorería recibe el aviso para pagarlo.`,
-  }
+  // Contabilidad sube el que RR. HH. no subió: a RR. HH. le llega el aviso (migración 20261227100000).
+  const deContabilidad = !puede(await exigirSesion(), ['subcontratos.gestionar', 'subcontratos.mano_obra'])
+  const mensaje = sinLeer
+    ? `Recibo ${d.numero} registrado.`
+    : esperaDeGerencia(sc)
+      ? `Recibo ${d.numero} registrado: Tesorería lo paga cuando Gerencia apruebe el costo del subcontrato.`
+      : `Recibo ${d.numero} registrado: Tesorería recibe el aviso para pagarlo.`
+  return { ok: true, mensaje: deContabilidad ? `${mensaje} RR. HH. recibe el aviso de que lo subiste.` : mensaje }
 }
 
 /** Anular un recibo mal registrado, mientras Tesorería no lo haya pagado. Mismo permiso que `anular_recibo_honorarios`. */

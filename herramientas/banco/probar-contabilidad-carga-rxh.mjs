@@ -112,6 +112,15 @@ let persona = null
   const menu = pagina.locator('nav a[href="/rrhh/recibos-por-honorarios"]')
   comprobar((await menu.count()) > 0, 'su menú trae «Recibos del personal»')
   comprobar((await pagina.locator('nav a[href="/subcontratos"]').count()) > 0, 'y «Subcontratos»')
+  // El menú del monitor entra a 760 px de alto (skill diseno).
+  await pagina.setViewportSize({ width: 1440, height: 760 })
+  await pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+  const menuAlto = await pagina.evaluate(() => {
+    const nav = [...document.querySelectorAll('aside nav, nav')].find((n) => n.querySelector('a[href="/rrhh/recibos-por-honorarios"]'))
+    return nav ? { alto: nav.scrollHeight, cabe: nav.clientHeight } : null
+  })
+  comprobar(menuAlto !== null && menuAlto.alto <= menuAlto.cabe, `su menú entra a 760 px de alto (${JSON.stringify(menuAlto)})`)
+  await pagina.setViewportSize({ width: 1440, height: 900 })
   await pagina.goto(`${BASE}/rrhh/recibos-por-honorarios`, { waitUntil: 'networkidle' })
   const texto = limpio(await pagina.locator('main').innerText())
   comprobar(texto.includes('Recibos por honorarios del personal'), 'entra a la pantalla')
@@ -152,6 +161,9 @@ let persona = null
     comprobar((await ajeno.count()) === 1, `ve el ${deRrhh.numero} que cargó RR. HH.`)
     comprobar((await ajeno.getByRole('button', { name: /Anular|Contestar/ }).count()) === 0, `en el ${deRrhh.numero} de RR. HH. no tiene «Anular» ni «Contestar»`)
   }
+  // El reporte de los recibos, que Contabilidad necesita para la retención.
+  const reporte = await pagina.request.get(`${BASE}/rrhh/recibos-por-honorarios/reporte?formato=excel&periodo=mes&fecha=${new Date().toISOString().slice(0, 10)}`, { maxRedirects: 0 })
+  comprobar(reporte.status() === 200, `baja el reporte en Excel (${reporte.status()})`)
   comprobar(errores.length === 0, `sin errores de consola (${errores.join(' | ')})`)
   await contexto.close()
 }
@@ -207,6 +219,7 @@ let persona = null
     const fila = pagina.locator(`[data-recibo="${NUMERO_MO}"]`)
     await fila.waitFor({ timeout: 15000 }).catch(() => {})
     comprobar((await fila.getByRole('button', { name: /Anular/ }).count()) === 1, 'y lo puede anular, porque lo subió ella')
+    comprobar((await fila.locator('[data-subido-por-contabilidad]').count()) === 1, 'la fila dice «lo subió Contabilidad»')
     await pagina.screenshot({ path: join(CAPTURAS, 'contabilidad-mano-de-obra-1440.png'), fullPage: true })
   }
   if (otro) {

@@ -1,6 +1,6 @@
 -- Contabilidad carga el recibo por honorarios que RR. HH. no cargó (migración
--- 20261227100000; StudioGRCI, 2026-12-18: «si RR. HH. lo deja vacío lo puede
--- agregar Contabilidad», del personal y de mano de obra). Carga lo que falta y
+-- 20261227100000; StudioGRCI, 2026-12-18: «si rrhh lo deja vacio lo puede
+-- agregar conta», del personal y de mano de obra). Carga lo que falta y
 -- nada más: el mismo número o el mismo periodo no entran dos veces; contesta y
 -- anula solo lo que cargó ella; los de Administración no son suyos; RR. HH.
 -- recibe el aviso y Contabilidad, lo que Gerencia decide del suyo. Cada paso con
@@ -14,7 +14,7 @@ grant select, insert, delete on storage.objects to authenticated;
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['RECURSOS_HUMANOS:RRH', 'CONTABILIDAD:CON', 'GERENTE:GGE', 'ADMINISTRACION:ADM', 'TESORERIA:TES'] loop
+  foreach v in array array['RECURSOS_HUMANOS:RRH', 'CONTABILIDAD:CON', 'GERENTE:GGE', 'ADMINISTRACION:ADM', 'TESORERIA:TES', 'ADMIN:ADM'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.584@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -120,6 +120,13 @@ begin
   perform test.debe_fallar(format('select public.rrhh_anular_rxh_personal(%L, ''Lo cargó mal, se vuelve a cargar'')', pg_temp.id('rec_rrhh')),
     'Contabilidad no anula el que cargó RR. HH.', 'lo cargó RR. HH.');
   reset role;
+
+  -- El administrador sigue sin cargar: carga el puesto, no el atajo de es_admin().
+  perform pg_temp.como('admin');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.rrhh_registrar_rxh_personal(%L, %L, ''E001-14'', current_date, current_date - 120, current_date - 100, 1500, false, null, %L)',
+      gen_random_uuid(), pg_temp.id('persona'), pg_temp.id('persona') || '/x.pdf'), 'el administrador no carga recibos del personal');
+  reset role;
 end $$;
 
 -- ============================================ 4. Gerencia lo observa: le llega a Contabilidad, que contesta
@@ -128,7 +135,15 @@ begin
   perform pg_temp.como('gerente');
   set local role authenticated;
   perform public.gerencia_decidir_rxh_personal(pg_temp.id('rec_conta'), false, 'El periodo no calza con el del recibo físico');
+  perform public.gerencia_decidir_rxh_personal(pg_temp.id('rec_rrhh'), false, 'Falta la firma en el recibo físico');
   reset role;
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.rrhh_responder_rxh_personal(%L, ''Ya está firmado, revisado con el recibo'')', pg_temp.id('rec_rrhh')),
+    'Contabilidad no contesta lo observado del recibo de RR. HH.', 'lo cargó RR. HH.');
+  reset role;
+  perform test.afirmar(pg_temp.avisos('contabilidad', 'Gerencia observó el recibo E001-10') = 0,
+    'lo que Gerencia decide del recibo de RR. HH. no le llega a Contabilidad');
   perform test.afirmar(pg_temp.avisos('contabilidad', 'Gerencia observó el recibo E001-11') = 1,
     'a Contabilidad le llega la observación del recibo que cargó');
 
@@ -169,6 +184,8 @@ begin
                        and (select cuerpo like '%Contabilidad lo anuló:%' from public.notificaciones
                              where usuario_id = pg_temp.id('gerente') and titulo = 'Recibo anulado: E001-12'),
     'y Gerencia deja de esperarlo, sabiendo quién lo anuló');
+  perform test.afirmar(pg_temp.avisos('recursos_humanos', 'Contabilidad anuló el recibo E001-12') = 1,
+    'a RR. HH. le llega que Contabilidad lo anuló: el periodo vuelve a faltar');
 
   -- Tesorería y Administración siguen sin cargar.
   perform pg_temp.como('administracion');
@@ -245,6 +262,8 @@ begin
   reset role;
   perform test.afirmar((select anulado_por = pg_temp.id('contabilidad') from public.recibos_honorarios where id = pg_temp.id('rh_conta')),
     'el suyo lo anula, con su motivo');
+  perform test.afirmar(pg_temp.avisos('recursos_humanos', 'Contabilidad anuló el recibo E001-30') = 1,
+    'y a RR. HH. le llega que vuelve a faltar');
 end $$;
 
 -- ============================================ 7. RR. HH. sigue como siempre
@@ -256,6 +275,8 @@ begin
   perform test.afirmar((select anulado_por = pg_temp.id('recursos_humanos') from public.rxh_personal where id = pg_temp.id('rec_rrhh')),
     'RR. HH. anula cualquiera de los recibos del personal, como antes');
   reset role;
+  perform test.afirmar(pg_temp.avisos('recursos_humanos', 'Contabilidad anuló el recibo E001-10') = 0,
+    'lo que anula RR. HH. no se le avisa como de Contabilidad');
 end $$;
 
 rollback;

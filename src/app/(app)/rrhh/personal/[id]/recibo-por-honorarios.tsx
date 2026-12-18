@@ -133,7 +133,7 @@ export function ReciboPorHonorariosDeLaPersona({
                     </span>
                     {r.anulado_en && (
                       <span className="basis-full text-xs text-texto-suave">
-                        Anulado por RR. HH. el {fechaHora(r.anulado_en)}: {r.motivo_anulacion}
+                        Anulado el {fechaHora(r.anulado_en)}: {r.motivo_anulacion}
                       </span>
                     )}
                   </li>

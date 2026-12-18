@@ -57,11 +57,14 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
   const [recibos, personas] = await Promise.all([recibosRxh(), personasConRxh()])
   const porVista = new Map<VistaRxh, ReciboRxh[]>(VISTAS_RXH.map((v) => [v, []]))
   for (const r of recibos) porVista.get(VISTA_DEL_ESTADO[enQueVaElRxh({ ...r, pagado: r.pago !== null })])?.push(r)
-  // Lo que espera a quien entra va primero: Gerencia aprueba; RR. HH. contesta lo observado.
-  const deOmision: VistaRxh = carga && (porVista.get('observados')?.length ?? 0) > 0 ? 'observados' : 'por-aprobar'
+  // Lo que espera a quien entra va primero: Gerencia aprueba; quien lo cargó contesta lo observado (Contabilidad, solo los suyos).
+  const observadosSuyos = (porVista.get('observados') ?? []).filter((r) => esRrhh || r.registrado_por === perfil.id).length
+  const deOmision: VistaRxh = carga && observadosSuyos > 0 ? 'observados' : 'por-aprobar'
   const ver = pedida ?? deOmision
   const lista = porVista.get(ver) ?? []
   const activas = personas.filter((p) => p.activo)
+  // El cargo de cada persona: Contabilidad no lee la ficha del personal, y le llega por la lista de quienes emiten.
+  const cargoDe = new Map(personas.map((p) => [p.trabajador_id, p.cargo]))
   const porAprobar = porVista.get('por-aprobar') ?? []
   const totalPorAprobar = porAprobar.reduce((n, r) => n + r.monto_bruto, 0)
 
@@ -80,14 +83,15 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
             : carga
             ? 'La gente de la casa —de la oficina o del taller— que cobra con recibo por honorarios. Se marca en su ficha de personal, con su RUC y su monto fijo; cada periodo cargas su recibo con el PDF, Gerencia lo aprueba y Tesorería paga el neto. Lo que dice un recibo no se corrige: se anula con su motivo y se carga de nuevo.'
             : aprueba
-              ? 'Los recibos por honorarios del personal que carga RR. HH. Cada uno espera tu aprobación antes de que Tesorería lo pague: ves si se aparta del monto fijo de la persona, su periodo y el PDF. Si algo no cuadra, obsérvalo con tu motivo y RR. HH. te contesta.'
-              : 'Los recibos por honorarios del personal de la casa: los carga RR. HH., los aprueba Gerencia y los paga Tesorería. Aquí ves en qué va cada uno y bajas el reporte por año, mes, semana o día.'
+              ? 'Los recibos por honorarios del personal que carga RR. HH. (o Contabilidad, el que RR. HH. no cargó). Cada uno espera tu aprobación antes de que Tesorería lo pague: ves si se aparta del monto fijo de la persona, su periodo y el PDF. Si algo no cuadra, obsérvalo con tu motivo y quien lo cargó te contesta.'
+              : 'Los recibos por honorarios del personal de la casa: los carga RR. HH. (o Contabilidad, el que falta), los aprueba Gerencia y los paga Tesorería. Aquí ves en qué va cada uno y bajas el reporte por año, mes, semana o día.'
         }
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Recibos por honorarios del personal' }]}
         acciones={
           carga ? (
             <CargarRxh
               hoy={hoy}
+              avisaARrhh={!esRrhh}
               personas={activas.map((p) => ({
                 trabajador_id: p.trabajador_id,
                 nombre: nombreDeLaPersona(p),
@@ -131,15 +135,22 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
                         ? 'Carga el recibo del periodo con el botón de arriba: Gerencia recibe el aviso.'
                         : 'Si a alguien le falta el recibo de un periodo, cárgalo con el botón de arriba: Gerencia y RR. HH. reciben el aviso.'
                     : aprueba
-                      ? 'Cuando RR. HH. cargue un recibo, te llega el aviso y aparece aquí.'
-                      : 'Cuando RR. HH. cargue un recibo, aparece aquí hasta que Gerencia lo decida.'
+                      ? 'Cuando RR. HH. o Contabilidad carguen un recibo, te llega el aviso y aparece aquí.'
+                      : 'Cuando RR. HH. o Contabilidad carguen un recibo, aparece aquí hasta que Gerencia lo decida.'
                   : 'Cuando haya alguno, aparece aquí.'
               }
             />
           ) : (
             <ul className="divide-y divide-borde">
               {lista.map((r) => (
-                <FilaRxh key={r.id} r={r} lleva={esRrhh || (carga && r.registrado_por === perfil.id)} aprueba={aprueba} abreFicha={abreFicha} />
+                <FilaRxh
+                  key={r.id}
+                  r={r}
+                  cargo={r.persona.cargo ?? cargoDe.get(r.trabajador_id) ?? null}
+                  lleva={esRrhh || (carga && r.registrado_por === perfil.id)}
+                  aprueba={aprueba}
+                  abreFicha={abreFicha}
+                />
               ))}
             </ul>
           )}
@@ -215,7 +226,7 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
 }
 
 /** `lleva`: contesta y anula este recibo (RR. HH. todos; Contabilidad, los que cargó ella). */
-function FilaRxh({ r, lleva, aprueba, abreFicha }: { r: ReciboRxh; lleva: boolean; aprueba: boolean; abreFicha: boolean }) {
+function FilaRxh({ r, cargo, lleva, aprueba, abreFicha }: { r: ReciboRxh; cargo: string | null; lleva: boolean; aprueba: boolean; abreFicha: boolean }) {
   const enQueVa = enQueVaElRxh({ ...r, pagado: r.pago !== null })
   const estado = EN_QUE_VA_EL_RXH[enQueVa]
   const aparta = diferenciaConElFijo(r)
@@ -239,7 +250,7 @@ function FilaRxh({ r, lleva, aprueba, abreFicha }: { r: ReciboRxh; lleva: boolea
             ) : (
               nombre
             )}
-            {r.persona.cargo && <span className="text-sm font-normal text-texto-suave"> · {r.persona.cargo}</span>}
+            {cargo && <span className="text-sm font-normal text-texto-suave"> · {cargo}</span>}
           </p>
           <p className="text-xs text-texto-suave">
             Recibo <span className="tabular text-texto">{r.numero}</span> del {fecha(r.fecha_emision)} · periodo del {fecha(r.periodo_desde)} al{' '}
@@ -278,7 +289,7 @@ function FilaRxh({ r, lleva, aprueba, abreFicha }: { r: ReciboRxh; lleva: boolea
       )}
       {r.respuesta && enQueVa !== 'ANULADO' && (
         <p className="text-xs text-texto">
-          <span className="text-texto-suave">{r.cargado_por ?? 'Quien lo cargó'} contestó:</span> {r.respuesta}
+          <span className="text-texto-suave">Respuesta a Gerencia:</span> {r.respuesta}
         </p>
       )}
       {r.anulado_en && (

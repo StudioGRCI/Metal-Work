@@ -478,6 +478,12 @@ function Recibo({
           <p className="font-medium text-texto">
             <span className={`tabular ${r.anulado_en ? 'line-through' : ''}`}>{r.numero}</span>
             <span className="font-normal text-texto-suave"> · {fecha(r.fecha_emision)}</span>
+            {r.subido_por_contabilidad && (
+              <span className="text-sm font-normal text-texto-suave" data-subido-por-contabilidad>
+                {' '}
+                · lo subió Contabilidad
+              </span>
+            )}
           </p>
           {r.concepto && <p className="text-xs text-texto-suave">{r.concepto}</p>}
           <p className="mt-1 text-xs text-texto">

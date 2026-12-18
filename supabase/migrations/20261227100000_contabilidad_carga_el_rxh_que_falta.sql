@@ -1,9 +1,9 @@
 -- =============================================================================
 -- CONTABILIDAD CARGA EL RECIBO POR HONORARIOS QUE FALTA
 -- -----------------------------------------------------------------------------
--- StudioGRCI, 2026-12-18: «Hay una excepción: habrá veces que Contabilidad
--- agregue el RxH; entonces, si RR. HH. lo deja vacío, lo puede agregar
--- Contabilidad». En la tarjeta de decisión eligió «Personal y mano de obra».
+-- StudioGRCI, 2026-12-18, textual: «Hay un extension habra veces que
+-- contabilidad agregue el rxh entonces si rrhh lo deja vacio lo puede agregar
+-- conta». En la tarjeta de decisión eligió «Personal y mano de obra».
 --
 -- Los recibos por honorarios de la casa los carga RR. HH.: los del personal que
 -- cobra así, con su monto fijo (migración 20261214200000), y los de los
@@ -19,7 +19,7 @@
 --     mano de obra va a Tesorería (o espera a Gerencia si el costo del
 --     subcontrato no está aprobado, como hoy).
 --   * A RR. HH. le llega el aviso de que Contabilidad cargó uno, para que no lo
---     cargue otra vez. Y a quien lo cargó desde Contabilidad le llega lo que
+--     cargue otra vez, y el de que lo anuló, porque entonces vuelve a faltar. Y a quien lo cargó desde Contabilidad le llega lo que
 --     Gerencia decide del suyo (en el personal el aviso iba solo a RR. HH.).
 --   * Contabilidad contesta lo observado y anula **solo los recibos que cargó
 --     ella**. Los de RR. HH. siguen siendo de RR. HH.
@@ -204,7 +204,15 @@ select pg_temp.parchar('public.rrhh_anular_rxh_personal(uuid,text)'::regprocedur
 -- Gerencia decide igual; el texto ya no supone que lo anuló RR. HH.
 select pg_temp.parchar('public.gerencia_decidir_rxh_personal(uuid,boolean,text)'::regprocedure, array[
   E'''RR. HH. anuló el recibo %: ya no se decide.''',
-  E'''El recibo % está anulado: ya no se decide.'''
+  E'''El recibo % está anulado: ya no se decide.''',
+  E'RR. HH. lo lee para contestarte.',
+  E'quien lo cargó lo lee para contestarte.'
+], array[1, 1]);
+
+-- Tesorería tampoco supone quién lo anuló.
+select pg_temp.parchar('public.tesoreria_pagar_rxh_personal(uuid,uuid,date,text,text,uuid,numeric)'::regprocedure, array[
+  E'''RR. HH. anuló el recibo %: no se paga.''',
+  E'''El recibo % está anulado: no se paga.'''
 ], array[1]);
 
 -- Quiénes emiten, con su nombre: Contabilidad no lee la ficha del personal
@@ -283,6 +291,48 @@ revoke all on function public.fn_recibo_mano_obra_aviso_de_contabilidad() from p
 create or replace trigger trg_recibo_mano_obra_aviso_de_contabilidad
   after insert on public.recibos_honorarios
   for each row execute function public.fn_recibo_mano_obra_aviso_de_contabilidad();
+
+-- A RR. HH., el recibo que Contabilidad anuló: el periodo (o el recibo del
+-- subcontrato) vuelve a faltar, y el aviso «ya no hace falta cargarlo» dejó de
+-- ser cierto. Lo anulado por RR. HH. no se le avisa a RR. HH.
+create or replace function public.fn_rxh_personal_anulado_por_contabilidad()
+returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  if old.anulado_en is null and new.anulado_en is not null and public.rxh_quien_lo_lleva() = 'Contabilidad' then
+    perform public.notificar_a_permiso('rrhh.personal', 'Contabilidad anuló el recibo ' || new.numero,
+      new.nombre || ' · el periodo del ' || to_char(new.periodo_desde, 'DD/MM/YYYY') || ' al '
+        || to_char(new.periodo_hasta, 'DD/MM/YYYY') || ' vuelve a faltar. Motivo: ' || coalesce(new.motivo_anulacion, ''),
+      '/rrhh/recibos-por-honorarios?ver=anulados#rxh-' || new.id, 'rxh_personal', new.id, new.anulado_por);
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.fn_rxh_personal_anulado_por_contabilidad() from public, anon, authenticated;
+create or replace trigger trg_rxh_personal_anulado_por_contabilidad
+  after update of anulado_en on public.rxh_personal
+  for each row execute function public.fn_rxh_personal_anulado_por_contabilidad();
+
+create or replace function public.fn_recibo_mano_obra_anulado_por_contabilidad()
+returns trigger language plpgsql security definer set search_path to 'public' as $$
+declare
+  v_sc public.subcontratos%rowtype;
+begin
+  if old.anulado_en is null and new.anulado_en is not null
+     and public.tiene_permiso('contabilidad.cargar_rxh') and not public.tiene_permiso('subcontratos.mano_obra') then
+    select * into v_sc from public.subcontratos where id = new.subcontrato_id;
+    if v_sc.tipo = 'MANO_OBRA' then
+      perform public.notificar_a_permiso('subcontratos.mano_obra', 'Contabilidad anuló el recibo ' || new.numero,
+        v_sc.numero || ' · ' || v_sc.codigo_interno || ': vuelve a faltar. Motivo: ' || coalesce(new.motivo_anulacion, ''),
+        '/subcontratos/' || v_sc.id, 'recibos_honorarios', new.id, new.anulado_por);
+    end if;
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.fn_recibo_mano_obra_anulado_por_contabilidad() from public, anon, authenticated;
+create or replace trigger trg_recibo_mano_obra_anulado_por_contabilidad
+  after update of anulado_en on public.recibos_honorarios
+  for each row execute function public.fn_recibo_mano_obra_anulado_por_contabilidad();
 
 -- 5. La mano de obra: cargar y anular ------------------------------------------------------------
 select pg_temp.parchar('public.registrar_recibo_honorarios(uuid,uuid,text,date,text,numeric,boolean,text)'::regprocedure, array[

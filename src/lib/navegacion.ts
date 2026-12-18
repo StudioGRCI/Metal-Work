@@ -1372,15 +1372,16 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           '/rrhh/recibos-por-honorarios',
           '/subcontratos',
           '/compras/mi-area',
+          // El tipo de cambio lo registra cada día: con su trabajo, a la vista. Vivía en Consultas, que
+          // se dejaba abierto por él; con las dos entradas de los recibos el menú ya no entraba a 760 px.
+          '/tesoreria/tipo-de-cambio',
         ],
       },
       // Los recibos por honorarios, por la retención de cuarta categoría que declara cada mes.
       {
         titulo: 'Consultas',
-        // Abierto: el tipo de cambio lo registra cada día, aunque viva aquí.
-        pliegue: 'abierto',
         // Los activos de la empresa, con sus pagos y los documentos notariales de su venta (pedido 18).
-        rutas: ['/resultados', '/almacen/kardex', '/almacen/compras', '/tesoreria/recibos-por-honorarios', '/proveedores', '/activos', '/tesoreria/tipo-de-cambio'],
+        rutas: ['/resultados', '/almacen/kardex', '/almacen/compras', '/tesoreria/recibos-por-honorarios', '/proveedores', '/activos'],
       },
     ],
     telefono: ['/adquisiciones', '/contabilidad/facturacion', '/compras/servicios', '/almacen/kardex'],

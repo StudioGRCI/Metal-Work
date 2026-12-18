@@ -20,12 +20,13 @@ const redondear = (n: number) => Math.round(n * 100) / 100
  * Administración, pedido 14). Cada recibo con la persona, su RUC, el periodo
  * que paga, su monto fijo, el bruto, la retención, el neto, en qué va y su
  * pago; al final, lo de cada persona. Cuenta por la fecha de emisión. Sin los
- * anulados. Lo baja quien ve la lista (RR. HH. y Gerencia), y sale lo que la
+ * anulados. Lo baja quien ve la lista (RR. HH., Gerencia y Contabilidad), y sale lo que la
  * base le deja ver.
  */
 export async function GET(request: NextRequest) {
   // También Administración, que lo pidió (`rrhh.ver_rxh`), como las políticas de la base.
-  const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh'])
+  // Y Contabilidad, que carga el que falta y declara la retención (migración 20261227100000).
+  const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh', 'contabilidad.cargar_rxh'])
   const p = request.nextUrl.searchParams
   const formato = p.get('formato')
   if (formato !== 'excel' && formato !== 'pdf') {
@@ -157,13 +158,13 @@ export async function GET(request: NextRequest) {
             sinCorte(moneda(r.monto_neto)),
             estado,
           ],
-          // Con lo que contestó RR. HH.: sola, la observación parecía pendiente en un recibo ya pagado.
+          // Con lo que se le contestó: sola, la observación parecía pendiente en un recibo ya pagado.
           detalle: r.observacion
-            ? [`Gerencia observó: ${r.observacion}`, ...(r.respuesta ? [`RR. HH. contestó: ${r.respuesta}`] : [])]
+            ? [`Gerencia observó: ${r.observacion}`, ...(r.respuesta ? [`Respuesta a Gerencia: ${r.respuesta}`] : [])]
             : undefined,
         })),
         totales: totales.map(sinCorte),
-        nota: `Los recibos los carga Recursos Humanos (${Object.values(FRECUENCIA_RXH).join(', ').toLowerCase()}, con el monto fijo de cada persona), los aprueba Gerencia y los paga Tesorería.`,
+        nota: `Los recibos los carga Recursos Humanos, o Contabilidad el que falta (${Object.values(FRECUENCIA_RXH).join(', ').toLowerCase()}, con el monto fijo de cada persona), los aprueba Gerencia y los paga Tesorería.`,
         generado: fechaHora(new Date()),
         generadoPor,
       }}

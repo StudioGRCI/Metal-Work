@@ -150,7 +150,18 @@ export type PersonaParaCargar = {
  * (`useIdDelEnvio`): tras «No llegó la respuesta», volver a abrir lleva el
  * mismo, y si aquel entró, la ventana lo dice.
  */
-export function CargarRxh({ personas, hoy, elegida }: { personas: PersonaParaCargar[]; hoy: string; elegida?: string }) {
+export function CargarRxh({
+  personas,
+  hoy,
+  elegida,
+  avisaARrhh = false,
+}: {
+  personas: PersonaParaCargar[]
+  hoy: string
+  elegida?: string
+  /** Contabilidad, que carga el que RR. HH. no cargó: RR. HH. también recibe el aviso. */
+  avisaARrhh?: boolean
+}) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   const recibo = useIdDelEnvio('rxh_personal', undefined, elegida ?? 'lista')
@@ -173,7 +184,11 @@ export function CargarRxh({ personas, hoy, elegida }: { personas: PersonaParaCar
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Cargar un recibo por honorarios"
-        descripcion="Copia los datos del recibo y adjúntalo. Gerencia recibe el aviso para aprobarlo; después lo paga Tesorería."
+        descripcion={
+          avisaARrhh
+            ? 'Copia los datos del recibo y adjúntalo. Gerencia recibe el aviso para aprobarlo y RR. HH., el de que lo cargaste; después lo paga Tesorería.'
+            : 'Copia los datos del recibo y adjúntalo. Gerencia recibe el aviso para aprobarlo; después lo paga Tesorería.'
+        }
         ancho="md"
       >
         <EnvioAnterior texto={recibo.anterior} />
