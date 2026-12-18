@@ -1355,6 +1355,26 @@ Lo que tiene que saber quien cruce permisos:
   aviso de «Frena» en la OS sin cuenta.
 - Comprobado con el rol de cada puesto en el check 582.
 
+## Personal por confirmar: Portería y el reporte diario sin esperar
+
+Desde la migración `20261227100000` (plan «áreas conectadas pero
+independientes», entrega 5A; StudioGRCI, 2026-12-16, decisión 5). Dos reglas de
+«Entre áreas» pasan a gobernar su candado y quedan en AVISA: la 30
+(`PERSONA_REGISTRADA_PARA_LA_ASISTENCIA`) y la 11
+(`FICHA_DE_TALLER_PARA_EL_REPORTE_DIARIO`). Lo provisional no entra a planilla
+ni a costos hasta que RR. HH. lo confirme.
+
+| Qué | Quién | Cómo |
+| --- | --- | --- |
+| Marcar a alguien que no tiene ficha (regla 30), en `/rrhh/asistencia` | `asistencia.marcar` (Portería) | La marca queda «por confirmar», con nombre, DNI si lo da y área; no va a la asistencia ni a la tardanza. |
+| Poner en el reporte diario a alguien sin ficha de taller (regla 11), en `/reportes-diarios/nuevo` | `reporte_diario.registrar` (Supervisión) | Sus horas quedan «por confirmar»; no van al tareo ni al costo del código. La supervisión ve solo a quien sigue pendiente. |
+| Confirmar con una ficha o descartar con motivo, en `/rrhh/personal#por-confirmar` | `rrhh.personal` (RR. HH.) | Al confirmar, las marcas pasan a su asistencia y las horas a su tareo con su costo; lo que no pasa queda anotado con su motivo. Descartar no borra nada. |
+| Consultar esa bandeja | `asistencia.ver` (Gerencia, Administración) | La ve sin botones. Ve las horas y fechas por confirmar aunque no tenga `reporte_diario.ver` (Administración): es lo que espera a la planilla, sin el detalle del reporte. |
+
+Con su regla en FRENA, Portería y la supervisión vuelven a lo de antes: sin
+ficha no se marca ni se reporta. Lo comprueban el check 584 y
+`herramientas/banco/probar-personal-por-confirmar.mjs`.
+
 ## El menú de cada puesto
 
 Desde el 2026-10-14 cada puesto tiene su propio menú (`MENU_POR_PUESTO` en

@@ -47,7 +47,11 @@ export function PorConfirmar({ personas, fichas, gestiona }: { personas: PorConf
       <TarjetaCabecera
         titulo={`Por confirmar (${personas.length})`}
         descripcion={loQueEspera(personas)}
-        ayuda="Son las personas marcadas en Portería o puestas en un reporte diario sin ficha en Personal. Portería y la supervisión no esperan a Recursos Humanos para registrar a alguien nuevo: lo registran por confirmar, y sus marcas y horas no van a planilla ni a costos hasta que las unas a su ficha. Si ya tiene ficha, elígela en «Confirmar». Si todavía no, regístrala con «Registrar persona» y vuelve aquí. Al confirmar, sus marcas pasan a su asistencia con su tardanza y sus horas al tareo con su costo. Si no es del personal, descártala con su motivo: no se borra."
+        ayuda={
+          gestiona
+            ? 'Son las personas marcadas en Portería o puestas en un reporte diario sin ficha en Personal. Portería y la supervisión no esperan a Recursos Humanos para registrar a alguien nuevo: lo registran por confirmar, y sus marcas y horas no van a planilla ni a costos hasta que las unas a su ficha. Si ya tiene ficha, elígela en «Confirmar». Si todavía no, regístrala con «Registrar persona» y vuelve aquí. Al confirmar, sus marcas pasan a su asistencia con su tardanza y sus horas al tareo con su costo. Si no es del personal, descártala con su motivo: no se borra.'
+            : 'Son las personas marcadas en Portería o puestas en un reporte diario sin ficha en Personal. Portería y la supervisión no esperan a Recursos Humanos para registrar a alguien nuevo: lo registran por confirmar, y sus marcas y horas no van a planilla ni a costos hasta que Recursos Humanos las une a su ficha o las descarta con su motivo. Aquí se consulta lo que espera; confirmarlo es de Recursos Humanos.'
+        }
       />
       <p role="status" className={aviso ? 'border-b border-borde bg-exito-suave px-4 py-2 text-sm text-texto' : 'sr-only'}>
         {aviso && <span key={aviso.clave}>{aviso.texto}</span>}

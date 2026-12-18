@@ -145,6 +145,10 @@ create index if not exists ix_reporte_diario_por_confirmar_persona on public.rep
 -- lo por confirmar, y nadie las borra (sus guardas lo impiden). Solo
 -- `pruebas_limpiar` borra, de lo más nuevo a lo más viejo: por eso esas tres
 -- llaves sueltan el enlace en vez de frenar la limpieza de un lote de prueba.
+-- El `set null` es un UPDATE que la guarda (1.4) rechazaría: pasa porque
+-- `pruebas_limpiar` apaga los disparadores BEFORE DELETE de las tablas del lote,
+-- y la guarda es uno solo, `before update or delete`. Si se parte en dos, la
+-- limpieza de un lote con una confirmación vuelve a fallar (check 584, 6b).
 
 -- 1.4 Lo que queda por confirmar es evidencia: no se borra, y lo que dice no
 -- cambia. Solo se anota cómo terminó (confirmada, descartada, pasada, anulada).
@@ -480,7 +484,8 @@ begin
   if v_pid is not null and p_reporte.reemplaza_a is not null and exists (
       select 1 from public.reporte_diario_por_confirmar
        where reporte_id = p_reporte.reemplaza_a and persona_id = v_pid) then
-    select * into v_p from public.personas_por_confirmar where id = v_pid;
+    -- Con candado: un descarte o una confirmación a la vez espera a este reporte.
+    select * into v_p from public.personas_por_confirmar where id = v_pid for update;
     if v_p.descartada_en is not null then
       raise exception '% no es del personal: Recursos Humanos la descartó («%»). Quítala del reporte.',
         v_p.nombres || ' ' || v_p.apellidos, v_p.motivo_descarte using errcode = 'check_violation';
@@ -744,7 +749,9 @@ begin
      where persona_id = v_p.id and linea_id is null and sin_pasar is null
      order by fecha, creado_en
   loop
-    select * into v_r from public.reportes_diarios where id = l.reporte_id;
+    -- Con candado compartido: si el supervisor anula o corrige el reporte a la vez,
+    -- uno espera al otro y esta vuelta lee cómo quedó.
+    select * into v_r from public.reportes_diarios where id = l.reporte_id for share;
     -- Corregido primero: la corrección anula el observado, y lo que pasa es lo de la corrección.
     if exists (select 1 from public.reportes_diarios c where c.reemplaza_a = l.reporte_id and c.anulado_en is null) then
       update public.reporte_diario_por_confirmar set sin_pasar = 'El reporte se corrigió: pasan las horas de la corrección.' where id = l.id;
