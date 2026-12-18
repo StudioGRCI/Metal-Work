@@ -104,7 +104,13 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   const termino = resumen?.termino ?? null
   const pasa = resumen?.dias_pasa_entrega ?? null
   // Lo que el área armó por confirmar no cuenta en el término hasta confirmarlo (decisión 5): se dice al pie.
-  const hayPorConfirmar = arriba.some((e) => entreAreas?.get(e.id)?.por_confirmar)
+  // La que ya terminó sí cuenta, como en la base.
+  const porConfirmar = arriba.filter((e) => !e.fin_real && entreAreas?.get(e.id)?.por_confirmar)
+  const hayPorConfirmar = porConfirmar.length > 0
+  // Si confirmarla mueve el término más allá de la entrega, se dice antes del toque.
+  const finPorConfirmar = porConfirmar.reduce<string | null>((max, e) => (e.fin_plan && (!max || e.fin_plan > max) ? e.fin_plan : max), null)
+  const pasariaAlConfirmar =
+    finPorConfirmar && resumen?.fecha_entrega && finPorConfirmar > resumen.fecha_entrega && (!termino || finPorConfirmar > termino) ? finPorConfirmar : null
 
   return (
     <>
@@ -135,10 +141,14 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
           <Indicador
             titulo="Término del código"
             valor={termino ? fecha(termino) : 'Sin fecha'}
-            tono={pasa !== null ? 'aviso' : 'neutro'}
+            tono={pasa !== null || pasariaAlConfirmar ? 'aviso' : 'neutro'}
             pie={
-              !termino
-                ? 'Sale de las fechas comprometidas de sus etapas'
+              pasariaAlConfirmar
+                ? `Al confirmar lo por confirmar, termina el ${fecha(pasariaAlConfirmar)} y pasa la entrega`
+                : !termino
+                ? hayPorConfirmar
+                  ? 'Sus etapas siguen por confirmar: cuentan al confirmarlas'
+                  : 'Sale de las fechas comprometidas de sus etapas'
                 : (resumen?.etapas_sin_fecha ?? 0) > 0
                   ? `${pasa !== null ? `${pasaLaEntregaEnPalabras(pasa).replace(/^./, (l) => l.toUpperCase())}, o más` : 'Puede ser después'}: ${resumen?.etapas_sin_fecha === 1 ? '1 etapa sigue' : `${resumen?.etapas_sin_fecha} etapas siguen`} sin fecha`
                 : pasa !== null
@@ -195,7 +205,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
                 opciones={asigna ? opciones : null}
                 primeras={primeras}
                 cambios={cambios}
-                arma={asigna ? { codigo, areas, entrega: resumen?.fecha_entrega ?? null } : null}
+                arma={asigna ? { codigo, areas, entrega: resumen?.fecha_entrega ?? null, termino } : null}
                 cronograma={cronograma}
                 entreAreas={entreAreas ?? new Map()}
               />
@@ -231,7 +241,7 @@ type PropsDeLista = {
   /** Cada fecha que se movió, con su motivo, por etapa. */
   cambios: Map<string, CambioDeFechaDeEtapa[]>
   /** Con qué arma las etapas Recursos Humanos; `null` para quien consulta. */
-  arma: { codigo: string; areas: AreaParaEtapa[]; entrega: string | null } | null
+  arma: { codigo: string; areas: AreaParaEtapa[]; entrega: string | null; termino: string | null } | null
   /** El cronograma de cada área: los días de taller y los planos de cada actividad; `null` si no se pudo leer. */
   cronograma?: { dias: string[]; planosDe: Map<string, PlanoDeActividad[]> } | null
   /** Lo de las reglas 9 y 10 de cada etapa de arriba: por confirmar, o esperando la decisión de su plazo. */
@@ -343,6 +353,11 @@ function FilaDeEtapa({
             {arma
               ? `Confírmala tal como está o cámbiala (eso también la confirma)${lugar?.conSubetapas ? '' : ', o quítala'}. Ampliar su plazo no la confirma.`
               : 'La confirma Recursos Humanos.'}
+          </p>
+        )}
+        {arma && ea?.por_confirmar && !e.fin_real && e.fin_plan && arma.entrega && e.fin_plan > arma.entrega && (!arma.termino || e.fin_plan > arma.termino) && (
+          <p className="text-xs text-aviso" data-confirmar-pasa-la-entrega={arma.entrega}>
+            Si la confirmas, el código termina el {fecha(e.fin_plan)} y pasa la entrega al cliente del {fecha(arma.entrega)}: a Administración y a Gerencia les llega el aviso.
           </p>
         )}
         {ea && !ea.por_confirmar && ea.confirmada_en && (

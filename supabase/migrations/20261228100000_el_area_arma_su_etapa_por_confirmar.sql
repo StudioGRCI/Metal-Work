@@ -840,6 +840,17 @@ update public.reglas_entre_areas r
    and (r.gobernada, r.pide_motivo, r.permiso_que_debe, r.paso, r.documento_tipo, r.documento_tabla,
         r.permiso_que_espera, r.funcion_que_ve)
        is distinct from (true, false, 'rrhh.tiempos_entrega_asignar', v.paso, 'ETAPA', 'codigo_etapas', null::text, null::text);
+-- Una base que ya tenía la primera versión de esta migración (la regla ya en
+-- «Avisa») recibe el paso de ahora: el de antes decía «o quítala» aunque la
+-- etapa ya no se pudiera quitar. Solo cambia ese texto; los pendientes abiertos
+-- guardan el suyo.
+do $$
+begin
+  update public.reglas_entre_areas r
+     set paso = 'Confirma o ajusta en Tiempos de entrega la etapa que el supervisor armó para su área.'
+   where r.codigo = 'ETAPA_DEL_AREA_ARMADA_POR_RRHH'
+     and r.paso = 'Confirma o ajusta en Tiempos de entrega la etapa que el supervisor armó para su área, o quítala.';
+end $$;
 
 do $$
 declare

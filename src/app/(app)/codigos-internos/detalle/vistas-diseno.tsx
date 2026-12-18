@@ -1,4 +1,4 @@
-import { AvisoSinCronograma } from '@/components/codigo-interno/cronograma'
+import { AvisoSinCronograma, AvisoSinEntreAreas } from '@/components/codigo-interno/cronograma'
 import { ListaEtapas, resumenEtapas } from '@/components/codigo-interno/etapas'
 import { TablaComparada, TablaListaDiseno, TablaLoPedido } from '@/components/codigo-interno/materiales'
 import { ListaPlanos } from '@/components/codigo-interno/planos'
@@ -55,6 +55,7 @@ export async function VistaEtapas({ codigo }: { codigo: string }) {
         ) : (
           <>
             {cronograma === null && <AvisoSinCronograma />}
+            {entreAreas === null && <AvisoSinEntreAreas />}
             <ListaEtapas
               etapas={etapas}
               hoy={hoy}

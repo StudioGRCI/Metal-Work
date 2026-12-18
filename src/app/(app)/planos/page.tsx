@@ -340,7 +340,8 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
           No se pudo leer el cronograma de las actividades. Recarga la página para verlo.
         </p>
       )}
-      {recienArmada && (
+      {/* Donde está su tarjeta: en otra pestaña («Terminados») no señalaría a nada. */}
+      {recienArmada && enPagina.some(([codigo]) => codigo === codigoArmado) && (
         <AvisoEnfocado className="mb-5">
           Etapa armada en {codigoArmado}, por confirmar por Recursos Humanos. Ya puedes armar el cronograma de tu área en ella.
         </AvisoEnfocado>

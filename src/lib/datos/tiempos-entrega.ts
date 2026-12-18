@@ -384,7 +384,12 @@ export type EtapaEntreAreas = {
  */
 export async function etapasEntreAreas(codigo: string | null): Promise<Map<string, EtapaEntreAreas>> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('etapas_entre_areas', codigo ? { p_codigo: normalizarCodigo(codigo) } : {})
+  // Sin código (la lista de /planos) crece con cada etapa confirmada: por tandas,
+  // o pasadas las mil filas de la API se cortaría sin avisar.
+  const { data, error } = await todasLasFilas(
+    () => supabase.rpc('etapas_entre_areas', codigo ? { p_codigo: normalizarCodigo(codigo) } : {}),
+    ['etapa_id'],
+  )
   if (error) throw new Error(`No se pudo leer qué espera cada etapa entre áreas: ${error.message}`)
   return new Map(
     (data ?? []).flatMap((e): [string, EtapaEntreAreas][] =>

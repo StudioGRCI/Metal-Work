@@ -46,6 +46,15 @@ begin
   perform set_config('prueba.codigo', 'CHK585_SR_O4_1_26/30', true);
   -- Las dos unidades de la prueba: el supervisor arma la etapa solo en el código de una unidad registrada.
   insert into public.unidades (codigo_interno, tipo_vehiculo) values ('CHK585_SR_O4_1_26/30', 'VOLQUETE'), ('CHK585_OTRO_1_26/31', 'VOLQUETE');
+  -- El otro código con su OT: su entrega al cliente se pone en 7c, para ver el aviso al confirmar.
+  insert into public.clientes (tipo_documento, numero_documento, razon_social)
+  values ('RUC', '20999585011', 'CLIENTE DE PRUEBA 585 S.A.C.') returning id into v_id;
+  update public.unidades set cliente_id = v_id where codigo_interno = 'CHK585_OTRO_1_26/31';
+  insert into public.ordenes_trabajo (cliente_id, unidad_id, abierta_en_taller, sede_id, descripcion, fecha_entrega_comprometida)
+  select v_id, u.id, true, (select id from public.sedes order by creado_en limit 1), 'Check 585 · otro', current_date + 400
+    from public.unidades u where u.codigo_interno = 'CHK585_OTRO_1_26/31'
+  returning id::text into v;
+  perform set_config('prueba.ot_otro', v, true);
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
 end $$;
 
@@ -358,9 +367,22 @@ select test.afirmar(
   (select termino from public.codigo_termino_calculado(current_setting('prueba.otro')))
     = (select fin_plan from public.codigo_etapas where id = pg_temp.id('e4')),
   'después de ampliar, el término sigue sin contar la etapa por confirmar de Acabados');
--- El disparador nuevo: confirmada la de Acabados, cuenta en el término (y la entrega se mira al confirmar).
+-- El disparador nuevo: confirmada la de Acabados, cuenta en el término y, como
+-- pasa la entrega al cliente, a Gerencia le llega el aviso; por confirmar, no.
 select set_config('prueba.e5_ini', inicio_plan::text, true), set_config('prueba.e5_fin', fin_plan::text, true)
   from public.codigo_etapas where id = pg_temp.id('e5');
+update public.ordenes_trabajo set fecha_entrega_comprometida = (select fin_plan from public.codigo_etapas where id = pg_temp.id('e4'))
+ where id = pg_temp.id('ot_otro');
+set constraints all immediate;
+set constraints all deferred;
+create or replace function pg_temp.avisos_entrega() returns integer language sql as $$
+  select count(*)::integer from public.notificaciones n
+   where n.usuario_id = current_setting('prueba.gerente_ger')::uuid
+     and n.titulo like 'El código ' || current_setting('prueba.otro') || ' %entrega prometida%';
+$$;
+select test.afirmar(pg_temp.avisos_entrega() = 0 and current_setting('prueba.e5_fin')::date
+    > (select fecha_entrega_comprometida from public.ordenes_trabajo where id = pg_temp.id('ot_otro')),
+  'la etapa por confirmar de Acabados termina después de la entrega y nadie recibe el aviso todavía');
 select pg_temp.como('recursos_humanos_rrh');
 set local role authenticated;
 select public.guardar_etapa_codigo(pg_temp.id('e5'), null, 'Pintura', pg_temp.id('acb'),
@@ -371,6 +393,8 @@ select test.afirmar(
   (select termino from public.codigo_termino_calculado(current_setting('prueba.otro'))) = current_setting('prueba.e5_fin')::date
   and pg_temp.pendientes('PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD', pg_temp.id('e5'), 'ABIERTO') = 1,
   'confirmada la de Acabados, cuenta en el término; confirmarla no decide el plazo de su actividad');
+select test.afirmar(pg_temp.avisos_entrega() = 1,
+  'al confirmarla, el código pasa la entrega y a Gerencia le llega el aviso (el disparador de la confirmación)');
 set constraints all deferred;
 
 -- ============================================ 8. Con «Frena», como antes

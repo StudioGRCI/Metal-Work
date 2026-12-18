@@ -1033,6 +1033,14 @@ export function ArmarEtapaDeMiArea({
     setMensaje(r.mensaje ?? 'Etapa armada, por confirmar.')
     // El botón se va con la etapa ya armada: el cursor va a lo que dice qué pasó.
     requestAnimationFrame(() => linea.current?.focus())
+    // Al ponerse al día la página, la etapa nueva aparece encima y el aviso baja:
+    // si sigue con el cursor, se trae otra vez a la vista (en el teléfono quedaba
+    // bajo el borde).
+    for (const ms of [400, 1200, 2500]) {
+      setTimeout(() => {
+        if (document.activeElement === linea.current) linea.current?.scrollIntoView({ block: 'nearest' })
+      }, ms)
+    }
   })
   const unaSola = areas.length === 1 ? areas[0] : null
   const llave = codigo ?? 'otro'
@@ -1062,7 +1070,7 @@ export function ArmarEtapaDeMiArea({
       )}
       {/* Siempre puesta, para que se anuncie; con texto, se ve en verde. La que lleva al código no la necesita. */}
       {!va && (
-        <p ref={linea} role="status" tabIndex={-1} className={mensaje ? 'text-sm text-exito focus:outline-none' : 'sr-only'} data-etapa-armada>
+        <p ref={linea} role="status" tabIndex={-1} className={mensaje ? 'scroll-mb-24 text-sm text-exito focus:outline-none' : 'sr-only'} data-etapa-armada>
           {mensaje}
         </p>
       )}

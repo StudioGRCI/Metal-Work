@@ -280,6 +280,15 @@ export function CronogramaDeEtapa({
 }
 
 /** Una vez, arriba de las etapas: el cronograma no se pudo leer y lo demás sí. */
+/** Lo de «Entre áreas» (la etapa por confirmar, el plazo) no se pudo leer: las etapas salen sin eso. */
+export function AvisoSinEntreAreas() {
+  return (
+    <p role="status" className="mb-3 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-entre-areas-sin-leer>
+      No se pudo leer qué etapas esperan a Recursos Humanos (por confirmar o fuera del plazo). Recarga la página para verlo.
+    </p>
+  )
+}
+
 export function AvisoSinCronograma() {
   return (
     <p role="status" className="mb-3 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-cronograma-sin-leer>
