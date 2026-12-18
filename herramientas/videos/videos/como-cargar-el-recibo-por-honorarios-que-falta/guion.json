@@ -1,0 +1,236 @@
+{
+  "id": "como-cargar-el-recibo-por-honorarios-que-falta",
+  "tarea": "Cómo cargar el recibo por honorarios que falta",
+  "puesto": "Contabilidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Contabilidad, Recibos del personal, recibo por honorarios, Cargar recibo, RR. HH., Gerencia, Tesorería, Subcontratos, Subir recibo por honorarios, contratista de mano de obra, PDF.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "El recibo que falta, **lo cargas tú**",
+      "frases": [
+        "Si falta un recibo por honorarios, ahora lo cargas tú, sin esperar."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El recibo esperaba a RR. HH.",
+        "Gerencia no lo tenía para aprobar"
+      ],
+      "ahora": {
+        "captura": "07-cargado",
+        "resalte": "recibo",
+        "puntos": [
+          "Lo cargas tú, con su PDF",
+          "RR. HH. recibe el aviso"
+        ]
+      },
+      "frases": [
+        "Antes, si Recursos Humanos no cargaba un recibo, se quedaba esperando y Gerencia no lo tenía para aprobar.",
+        "Ahora lo cargas tú con su PDF, y Recursos Humanos recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Recibos del personal»",
+      "tomas": [
+        {
+          "captura": "01-quienes",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-quienes",
+          "resalte": "persona",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Recibos del personal.",
+        "Abajo ves quiénes emiten recibo y hasta qué periodo lo tienen."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Cargar recibo»",
+      "tomas": [
+        {
+          "captura": "02-boton",
+          "resalte": "cargar"
+        }
+      ],
+      "frases": [
+        "Si a alguien le falta el suyo, toca Cargar recibo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige a la persona y copia el número",
+      "tomas": [
+        {
+          "captura": "03-persona",
+          "resalte": "persona"
+        },
+        {
+          "captura": "03-persona",
+          "resalte": "numero",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige a la persona: la lista trae solo a quienes Recursos Humanos marcó.",
+        "Copia el número del recibo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Periodo, monto y retención ya vienen puestos",
+      "tomas": [
+        {
+          "captura": "04-periodo",
+          "resalte": "periodo"
+        },
+        {
+          "captura": "04-periodo",
+          "resalte": "monto",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-periodo",
+          "resalte": "retencion",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "El periodo ya viene puesto: es el que le falta.",
+        "Y el monto sale del fijo. Si el recibo dice otro, el sistema te avisa.",
+        "El sistema calcula la retención y lo que paga Tesorería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube el PDF y toca «Cargar recibo»",
+      "tomas": [
+        {
+          "captura": "05-archivo",
+          "resalte": "archivo"
+        },
+        {
+          "captura": "05-archivo",
+          "resalte": "cargar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Sube el PDF del recibo.",
+        "Toca Cargar recibo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda para Gerencia, a tu nombre",
+      "tomas": [
+        {
+          "captura": "07-cargado",
+          "resalte": "recibo"
+        },
+        {
+          "captura": "07-cargado",
+          "resalte": "deRrhh",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Tu recibo queda esperando a Gerencia, con la marca lo cargó Contabilidad.",
+        "El que cargó Recursos Humanos lo sigue llevando Recursos Humanos"
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El de un contratista, en su subcontrato",
+      "tomas": [
+        {
+          "captura": "08-subcontrato",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "08-subcontrato",
+          "resalte": "subir",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si es de un contratista de mano de obra, entra a Subcontratos y abre el suyo.",
+        "Toca Subir recibo por honorarios."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Número, monto y PDF",
+      "tomas": [
+        {
+          "captura": "09-recibo",
+          "resalte": "numero"
+        },
+        {
+          "captura": "09-recibo",
+          "resalte": "bruto",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Copia el número del recibo,",
+        "su monto en bruto, y sube su PDF."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en el subcontrato",
+      "tomas": [
+        {
+          "captura": "10-subido",
+          "resalte": "recibo"
+        }
+      ],
+      "frases": [
+        "Queda en el subcontrato con la marca lo cargó Contabilidad, y Recursos Humanos recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "No se carga dos veces",
+        "Gerencia aprueba igual que siempre"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque la base no deja cargar dos veces el mismo recibo ni el mismo periodo,",
+        "y Gerencia lo aprueba igual que siempre.",
+        "Tú contestas o anulas solo los recibos que cargaste."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Carga el recibo que falta",
+        "El del contratista, en su subcontrato",
+        "Gerencia lo aprueba"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: si a alguien le falta su recibo, cárgalo desde Recibos del personal.",
+        "Dos: el de un contratista, desde su subcontrato.",
+        "Tres: Gerencia lo aprueba y Recursos Humanos recibe el aviso."
+      ]
+    }
+  ]
+}
