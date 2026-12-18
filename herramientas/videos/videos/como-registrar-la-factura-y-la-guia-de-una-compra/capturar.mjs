@@ -4,7 +4,7 @@
  *
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-registrar-la-factura-y-la-guia-de-una-compra/capturar.mjs horizontal
  *
- * Sobre un banco recién preparado: la demostración ya trae la OC-5597-MW en el almacén, con la
+ * Sobre un banco recién preparado: la demostración ya trae la OC-7030-MW en el almacén, con la
  * factura que anexó Logística todavía sin registrar y sin su guía de remisión. Contabilidad
  * registra la factura (al elegir la que anexó Logística se llenan el proveedor, el número, la fecha
  * y la OC) y después carga la guía, con un PDF inventado aquí. El total de la OC es de la
@@ -15,10 +15,10 @@
 import { abrir, cenido, cerrar, formatoPedido, pdfConTexto, tapando } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-const OC = 'OC-5597-MW' // de los datos de demostración del banco
+const OC = 'OC-7030-MW' // de los datos de demostración del banco
 const FACTURA = 'F002-4602' // la que anexó Logística a esa OC
 const TOTAL = 1121
-const VENCE = '2026-12-15' // crédito a 15 días desde su emisión
+const VENCE = '2026-12-31' // crédito a 15 días desde su emisión
 const GUIA = 'T001-457' // inventado y corto: uno de ocho cifras se leería como un documento
 
 const { pagina, ir, tomar: tomarEntera } = await abrir({

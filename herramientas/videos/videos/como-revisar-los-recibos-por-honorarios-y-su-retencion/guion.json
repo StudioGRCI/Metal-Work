@@ -1,0 +1,111 @@
+{
+  "id": "como-revisar-los-recibos-por-honorarios-y-su-retencion",
+  "tarea": "Cómo revisar los recibos por honorarios y su retención",
+  "puesto": "Contabilidad",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Contabilidad, Recibos por honorarios, consultas, Administración, Recursos Humanos, Tesorería, bruto, retención, neto, cuarta categoría, voucher, PDF, subcontrato, Por pagar, Pagados.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Cada recibo por honorarios **con su retención ya calculada**",
+      "frases": ["Ten cada recibo por honorarios a la mano, con su retención ya calculada."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Los recibos llegaban sueltos", "La retención se sacaba a mano"],
+      "ahora": { "captura": "04-retencion", "resalte": "importes", "puntos": ["Cada recibo, con su bruto y su neto", "La retención, calculada por el sistema"] },
+      "frases": [
+        "Antes, los recibos llegaban sueltos, y la retención se sacaba a mano.",
+        "Ahora cada recibo trae su bruto, su retención y su neto, calculados por el sistema."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Recibos por honorarios»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "pestanas", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Recibos por honorarios, en tus consultas.",
+        "Los recibos van en dos listas: los que esperan su pago, y los pagados."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa cada recibo por pagar",
+      "tomas": [
+        { "captura": "02-por-pagar", "resalte": "numero" },
+        { "captura": "02-por-pagar", "resalte": "subcontrato", "desdeFrase": 1 },
+        { "captura": "02-por-pagar", "resalte": "sinRetencion", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Cada recibo dice quién lo emitió, su número y su fecha.",
+        "Debajo, el subcontrato del que sale el pago.",
+        "Si no lleva retención, lo dice a la derecha."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira la retención en los pagados",
+      "tomas": [
+        { "captura": "03-pagados", "resalte": "pestana" },
+        { "captura": "04-retencion", "resalte": "importes", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Pagados.",
+        "En este recibo ves el bruto, lo que se retuvo, y el neto que se pagó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el recibo y el voucher",
+      "tomas": [
+        { "captura": "05-papeles", "resalte": "verRecibo" },
+        { "captura": "05-papeles", "resalte": "verVoucher", "desdeFrase": 1 },
+        { "captura": "05-papeles", "resalte": "estado", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Con Recibo abres el PDF que emitió el proveedor.",
+        "Con Voucher, la constancia del pago.",
+        "Y al lado ves el día en que Tesorería pagó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre su subcontrato",
+      "tomas": [
+        { "captura": "06-subcontrato", "resalte": "recibo" },
+        { "captura": "07-como-va", "resalte": ["recibido", "retenido", "pagado"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca el número del subcontrato.",
+        "Ahí ves todo lo recibido, lo retenido, y lo pagado por Tesorería."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["La retención ya viene calculada", "Cada recibo, con su sustento"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque la retención de cada recibo ya viene calculada, con su PDF y su voucher.",
+        "Así la declaras cada mes sin pedir papeles a nadie.",
+        "El sistema te guía; tú revisas y decides cómo lo declaras."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Revisa los recibos por pagar", "Mira la retención en los pagados", "Abre el PDF y el voucher"],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa los recibos por pagar.",
+        "Dos: mira la retención en los pagados.",
+        "Tres: abre el PDF y el voucher."
+      ]
+    }
+  ]
+}
