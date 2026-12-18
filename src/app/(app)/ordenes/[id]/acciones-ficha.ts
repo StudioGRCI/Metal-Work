@@ -193,6 +193,12 @@ export async function marcarAccesorio(_previo: unknown, datos: FormData): Promis
       id: z.guid(),
       orden_id: z.guid(),
       verificado: z.enum(['si', 'no']),
+      // Lo que la pantalla mostraba: Administración puede cambiar el accesorio
+      // con el taller empezado, y el visto bueno es de lo que se vio.
+      descripcion: z.string().max(300).optional(),
+      cantidad: z.coerce.number().positive().optional(),
+      unidad: z.string().max(40).optional(),
+      incluye: z.enum(['si', 'no']).optional(),
     })
     .safeParse(Object.fromEntries(datos))
 
@@ -202,7 +208,7 @@ export async function marcarAccesorio(_previo: unknown, datos: FormData): Promis
   const pone = v.verificado === 'si'
   const supabase = await createClient()
 
-  const { data, error } = await supabase
+  let cambio = supabase
     .from('ot_accesorios')
     .update({
       verificado: pone,
@@ -211,11 +217,24 @@ export async function marcarAccesorio(_previo: unknown, datos: FormData): Promis
     })
     .eq('id', v.id)
     .eq('orden_id', v.orden_id)
-    .select('id')
-    .maybeSingle()
+  if (pone && v.descripcion !== undefined && v.cantidad !== undefined && v.unidad !== undefined && v.incluye !== undefined) {
+    cambio = cambio
+      .eq('descripcion', v.descripcion)
+      .eq('cantidad', v.cantidad)
+      .eq('unidad', v.unidad)
+      .eq('incluye_el_accesorio', v.incluye === 'si')
+  }
+  const { data, error } = await cambio.select('id').maybeSingle()
 
   if (error) return { ok: false, error: mensajeDeError(error) }
-  if (!data) return { ok: false, error: NO_TOCO_NADA }
+  if (!data) {
+    if (pone && v.descripcion !== undefined) {
+      // ¿Sigue ahí con otro contenido? Entonces cambió mientras se miraba.
+      const { data: sigue } = await supabase.from('ot_accesorios').select('id').eq('id', v.id).maybeSingle()
+      if (sigue) return { ok: false, error: 'Ese accesorio cambió mientras lo mirabas: vuelve a cargar la pantalla y revisa cómo quedó antes de darle el visto bueno.' }
+    }
+    return { ok: false, error: NO_TOCO_NADA }
+  }
 
   revalidatePath(`/ordenes/${v.orden_id}`)
   revalidatePath('/codigos-internos/detalle')

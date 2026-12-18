@@ -171,6 +171,11 @@ try {
   // 2. En el monitor: cambia, quita, agrega y guarda.
   {
     const { pagina, contexto, errores } = await entrar(ADMINISTRACION, MONITOR)
+    // La ficha de taller abierta antes del cambio, en otra pestaña: su visto bueno
+    // no puede caer sobre un accesorio que cambió mientras tanto.
+    const urlDeLaFicha = ot.codigo_interno ? `${BASE}/codigos-internos/detalle?codigo=${encodeURIComponent(ot.codigo_interno)}&vista=ficha` : `${BASE}/ordenes/${ot.id}?vista=ficha`
+    const vieja = await contexto.newPage()
+    await vieja.goto(urlDeLaFicha, { waitUntil: 'networkidle' })
     await pagina.goto(`${BASE}/ordenes/${ot.id}/cambiar-accesorios`, { waitUntil: 'networkidle' })
     await pagina.locator('[data-cambiar-accesorios-form]').waitFor({ timeout: 30000 })
 
@@ -201,11 +206,13 @@ try {
     // Agrega uno nuevo.
     await pagina.getByRole('button', { name: 'Agregar un accesorio' }).click()
     await pagina.locator('[data-accesorio-del-cambio="agrega"] textarea').fill('Barra antiempotramiento')
-    // Al de visto bueno se le quita «Incluye»: lo pierde, y lo dice.
     const conVb = pagina.locator('[data-accesorio-del-cambio="vobo"]').first()
     const descVb = (await conVb.locator('textarea').inputValue()).trim()
     const idVb = accesoriosAntes.find((a) => a.verificado && a.descripcion.trim() === descVb)?.id
-    await conVb.getByRole('checkbox', { name: 'Incluye' }).uncheck()
+    // Se le cambia «Incluye» (al revés de como esté): lo pierde, y lo dice.
+    const incluyeVb = conVb.getByRole('checkbox', { name: 'Incluye' })
+    const yaNoIncluye = await incluyeVb.isChecked()
+    await incluyeVb.click()
     const filaVb = pagina.locator('[data-accesorio-del-cambio="cambia"]').filter({ hasText: 'Pierde el visto bueno' })
     comprobar((await filaVb.count()) === 1, 'la fila del de visto bueno dice que lo pierde')
     const resumen = await pagina.locator('[data-lo-que-va-a-cambiar]').innerText()
@@ -213,7 +220,7 @@ try {
     comprobar(/Se agrega:.*BARRA ANTIEMPOTRAMIENTO \(1 unid\)/.test(resumen), `«Lo que va a cambiar» dice lo que se agrega, en mayúsculas y con su cantidad`)
     comprobar(resumen.includes(`Se quita: ${M(descQuita)}`), `y lo que se quita (${descQuita})`)
     comprobar(new RegExp(`Cambia: .*${M(descCambia).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\([\\d.,]+ \\S+ → 2 `).test(resumen), `y lo que cambia, con lo de antes y lo de ahora («${resumen.split('\n').find((l) => l.startsWith('Cambia')) ?? ''}»)`)
-    comprobar(resumen.includes(`${M(descVb)} (ya no incluye, pierde el visto bueno: el taller lo vuelve a revisar)`), `y que el de visto bueno lo pierde (${descVb})`)
+    comprobar(resumen.includes(`${M(descVb)} (${yaNoIncluye ? 'ya no incluye' : 'ahora incluye'}, pierde el visto bueno: hay que volver a dárselo en la ficha de taller)`), `y que el de visto bueno lo pierde (${descVb})`)
     comprobar((await pagina.locator('[data-lo-que-va-a-cambiar]').getAttribute('role')) === null, 'el resumen no es una región que se relea con cada letra')
     await pagina.screenshot({ path: join(CAPTURAS, 'cambiar-accesorios-1440.png'), fullPage: true })
 
@@ -240,7 +247,7 @@ try {
     const vbDespues = despues.find((d) => d.id === idVb)
     comprobar(Boolean(vbDespues) && !vbDespues.verificado && vbDespues.verificado_en === null, 'el de visto bueno que cambió conserva su fila y lo pierde')
     comprobar(cambio?.cambios?.agregados?.length === 1 && cambio?.cambios?.quitados?.length === 1 && cambio?.cambios?.cambiados?.length === 2, 'el cambio anota uno agregado, uno quitado y dos cambiados')
-    comprobar(cambio?.aviso?.includes('tenía el visto bueno del taller: vuelve a revisarse'), `el aviso le pide al taller que lo vuelva a revisar («${cambio?.aviso}»)`)
+    comprobar(cambio?.aviso?.includes('perdió el visto bueno: hay que volver a dárselo en la ficha de taller'), `el aviso le pide al taller que lo vuelva a revisar («${cambio?.aviso}»)`)
     const pdfs = await consulta(`select ruta_storage from public.ot_adjuntos where orden_id = $1 and tipo = 'ORDEN'`, [ot.id])
     comprobar(pdfs.length === pdfsAntes.length + 1, `hay un PDF más en los archivos de la OT (${pdfsAntes.length} → ${pdfs.length})`)
     const sueltos = await consulta(
@@ -254,9 +261,26 @@ try {
     await franja.screenshot({ path: join(CAPTURAS, 'franja-de-quien-cambio-1440.png') })
     // En la ficha de taller, «Cambiar accesorios» va en la tarjeta de los accesorios.
     // La de Administración, en la OT de una cotización, está en el código interno.
-    await pagina.goto(ot.codigo_interno ? `${BASE}/codigos-internos/detalle?codigo=${encodeURIComponent(ot.codigo_interno)}&vista=ficha` : `${BASE}/ordenes/${ot.id}?vista=ficha`, { waitUntil: 'networkidle' })
+    await pagina.goto(urlDeLaFicha, { waitUntil: 'networkidle' })
     const enLaFicha = pagina.locator('a[data-cambiar-accesorios-desde-la-ficha]')
     comprobar((await enLaFicha.count()) === 1 && (await enLaFicha.getAttribute('href')) === `/ordenes/${ot.id}/cambiar-accesorios`, 'la tarjeta de los accesorios de la ficha de taller ofrece «Cambiar accesorios»')
+    const porRevisar = pagina.locator('[data-por-revisar]')
+    comprobar((await porRevisar.count()) === 1 && (await porRevisar.innerText()).includes('falta volver a dárselo'), `la ficha marca «Por revisar» el que perdió su visto bueno (${await porRevisar.count()})`)
+    if ((await porRevisar.count()) > 0) await porRevisar.first().locator('xpath=ancestor::ul[1]').screenshot({ path: join(CAPTURAS, 'ficha-por-revisar-1440.png') })
+    // En la pestaña de antes, el visto bueno al que cambió no entra y lo dice.
+    await vieja.getByRole('button', { name: `Visto bueno de ${descCambia}`, exact: true }).first().click()
+    const avisoViejo = vieja.getByRole('alert').filter({ hasText: 'cambió mientras lo mirabas' })
+    await avisoViejo.waitFor({ timeout: 15000 }).catch(() => {})
+    comprobar((await avisoViejo.count()) === 1, 'desde la pestaña de antes, el visto bueno al accesorio que cambió no entra y lo dice')
+    const sigue = await consulta('select verificado from public.ot_accesorios where id = $1', [cambiado?.id])
+    comprobar(sigue[0]?.verificado === false, 'y en la base sigue sin visto bueno')
+    // Con la pantalla al día sí entra, y deja de decir «Por revisar».
+    await pagina.reload({ waitUntil: 'networkidle' })
+    await pagina.getByRole('button', { name: `Visto bueno de ${despues.find((d) => d.id === idVb)?.descripcion}`, exact: true }).first().click()
+    await pagina.locator('[data-por-revisar]').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+    const vbOtraVez = await consulta('select verificado, vuelve_a_revisarse_desde from public.ot_accesorios where id = $1', [idVb])
+    comprobar(vbOtraVez[0]?.verificado === true && vbOtraVez[0]?.vuelve_a_revisarse_desde === null && (await pagina.locator('[data-por-revisar]').count()) === 0,
+      'con la pantalla al día, el visto bueno vuelve a entrar y la ficha deja de decir «Por revisar»')
     comprobar(errores.length === 0, `[1440] sin errores de consola (${errores.join(' | ')})`)
     await contexto.close()
   }
@@ -273,7 +297,7 @@ try {
     comprobar((await fila.count()) >= 1, 'Almacén lo tiene en «Te toca»')
     await pagina.goto(`${BASE}/avisos/cambio-de-accesorios/${cambio.id}`, { waitUntil: 'networkidle' })
     comprobar((await pagina.locator('[data-agregado]').count()) === 1 && (await pagina.locator('[data-quitado]').count()) === 1 && (await pagina.locator('[data-cambiado]').count()) === 2, 'el aviso dice lo agregado, lo quitado y lo cambiado')
-    comprobar((await pagina.locator('[data-cambiado]').filter({ hasText: 'el taller lo vuelve a revisar' }).count()) === 1, 'y cuál tenía visto bueno y hay que volver a revisar')
+    comprobar((await pagina.locator('[data-cambiado]').filter({ hasText: 'hay que volver a dárselo en la ficha de taller' }).count()) === 1, 'y cuál tenía visto bueno y hay que volver a revisar')
     // Almacén no ve la OT: no se le ofrece un enlace que lo mande a «Sin permiso».
     const aLaFicha = pagina.locator('a[data-ver-la-ficha]')
     if (await aLaFicha.count()) {
@@ -300,7 +324,7 @@ try {
     comprobar((await franja.getAttribute('data-me-toca')) === '', 'a Diseño la franja le sale en ámbar')
     const enLaFranja = await franja.innerText()
     comprobar(enLaFranja.includes('BARRA ANTIEMPOTRAMIENTO (1 unid)'), 'y dice lo que se agregó, en mayúsculas')
-    comprobar(enLaFranja.includes('el taller lo vuelve a revisar') && /→ 2 /.test(enLaFranja), `y lo que cambió, con lo de antes y lo de ahora («${enLaFranja.slice(0, 300)}»)`)
+    comprobar(enLaFranja.includes('perdió el visto bueno: hay que volver a dárselo en la ficha de taller') && /→ 2 /.test(enLaFranja), `y lo que cambió, con lo de antes y lo de ahora («${enLaFranja.slice(0, 300)}»)`)
     comprobar((await franja.getByRole('link', { name: 'Ver el detalle y quién se alineó' }).count()) === 1, 'su enlace lleva al detalle y a quién se alineó')
     await franja.screenshot({ path: join(CAPTURAS, 'franja-de-diseno-1440.png') })
     await franja.locator('[data-marcar-enterado]').click()

@@ -42,7 +42,7 @@ type Cambiados = { id: string; numero: string; version: number; cambio: string |
  * el taller ya empezó (decisión del 16/12; migración 20261229100000): arma el
  * PDF de la versión nueva con la ficha como está y los accesorios nuevos, lo
  * sube, y la base cambia la lista (lo que no cambia conserva su visto bueno;
- * lo cambiado lo pierde, para que el taller lo vuelva a revisar), guarda la
+ * lo cambiado lo pierde y queda «Por revisar» en la ficha de taller), guarda la
  * versión y avisa a cada área para que marque «Enterado».
  */
 export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData): Promise<ResultadoAccion<Cambiados>> {
@@ -56,8 +56,8 @@ export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData)
 
   // ¿Esa versión ya está? 'misma': la guardó quien cambia con lo mismo (la
   // respuesta se perdió y volvió a pulsar); 'mia': la guardó quien cambia,
-  // pero cambió algo antes de volver a pulsar; 'otra': la guardó otra persona
-  // (u otra pestaña con otro cambio); null: no está.
+  // con otra cosa (cambió algo antes de volver a pulsar, o la guardó desde
+  // otra pestaña); 'otra': la guardó otra persona; null: no está.
   type Estado = 'misma' | 'mia' | 'otra'
   const yaEsta = async (): Promise<{ estado: Estado; cambio: string | null } | null> => {
     const { data, error } = await supabase.rpc('cambio_de_accesorios_guardado', {
@@ -75,14 +75,14 @@ export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData)
     ok: false,
     error: `Mientras cambiabas los accesorios, otra persona guardó la versión ${v.version} de la ficha de la OT ${numero}: vuelve a abrir el cambio para ver lo último.`,
   })
-  // Lo primero que envió entró. Con lo mismo, es ese envío; con otra cosa, lo
-  // de después no se guardó.
+  // Lo primero que envió entró. Con lo mismo, es ese envío; con otra cosa
+  // (desde aquí o desde otra pestaña), lo de esta pantalla no se guardó.
   const yaQuedo = (numero: string, cambio: string | null, estado: 'misma' | 'mia'): ResultadoAccion<Cambiados> => ({
     ok: true,
     mensaje:
       estado === 'misma'
         ? `El cambio de accesorios de la OT ${numero} ya había quedado guardado la primera vez que lo enviaste.`
-        : `El cambio de accesorios de la OT ${numero} ya quedó guardado la primera vez que lo enviaste (versión ${v.version}): lo que cambiaste después no se guardó. Vuelve a abrir el cambio para ver cómo quedó.`,
+        : `El cambio de accesorios de la OT ${numero} ya quedó guardado la primera vez que lo enviaste (versión ${v.version}), desde esta u otra pestaña: lo de esta pantalla no se guardó. Abre la OT para ver cómo quedó.`,
     datos: { id: v.orden_id, numero, version: v.version, cambio, yaEstaba: true },
   })
   const cambiados = (numero: string, cambio: string | null): ResultadoAccion<Cambiados> => {

@@ -3,6 +3,8 @@ import 'server-only'
 import type { AccesorioCambiado, AccesorioDelCambio } from '@/lib/dominio/cambio-de-accesorios'
 import { createClient } from '@/lib/supabase/server'
 
+import { avanceDeOrdenes } from './ordenes'
+
 import type { FrenteDelCambio } from './cambios-de-cliente'
 
 export type { AccesorioDelCambio } from '@/lib/dominio/cambio-de-accesorios'
@@ -121,7 +123,7 @@ export type AccesorioParaCambiar = {
   cantidad: string
   unidad: string
   incluye: boolean
-  /** Con el visto bueno del taller: si cambia, lo pierde y el taller lo vuelve a revisar. */
+  /** Con el visto bueno del taller: si cambia, lo pierde y queda «Por revisar» en la ficha de taller. */
   verificado: boolean
   verificadoPor: string | null
 }
@@ -143,4 +145,19 @@ export async function accesoriosParaCambiar(ordenId: string): Promise<AccesorioP
     verificado: a.verificado,
     verificadoPor: (a.verificador as unknown as { puesto: string | null } | null)?.puesto ?? null,
   }))
+}
+
+/**
+ * Lo que decide adónde lleva «Ver la ficha de taller» desde el aviso
+ * (`seccionesDeOrden`): si la OT es de una cotización y de qué código sale su
+ * avance (Administración lleva esa ficha en el código interno).
+ */
+export async function dondeSeVeLaFicha(ordenId: string): Promise<{ cotizacion_pdf_id: string | null; avance_del_codigo: string | null }> {
+  const supabase = await createClient()
+  const [{ data, error }, avances] = await Promise.all([
+    supabase.from('ordenes_trabajo').select('cotizacion_pdf_id').eq('id', ordenId).maybeSingle(),
+    avanceDeOrdenes([ordenId]),
+  ])
+  if (error) throw new Error(`No se pudo leer la OT: ${error.message}`)
+  return { cotizacion_pdf_id: data?.cotizacion_pdf_id ?? null, avance_del_codigo: avances.get(ordenId)?.codigo ?? null }
 }

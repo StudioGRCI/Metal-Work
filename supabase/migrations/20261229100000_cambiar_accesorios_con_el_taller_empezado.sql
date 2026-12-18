@@ -21,8 +21,10 @@
 --     empiece el taller sigue «Corregir la ficha».
 --   · El accesorio que ya tiene el visto bueno del taller también se cambia o
 --     se quita: el cambiado pierde su visto bueno (lo que el taller dio por
---     montado ya no es lo que va) y el aviso dice cuáles tenían visto bueno,
---     para que el taller los vuelva a revisar. Los que no cambian conservan su
+--     montado ya no es lo que va), queda marcado para volver a revisarse en la
+--     ficha de taller y el aviso lo dice. Si ese visto bueno era lo único que
+--     decía que el taller empezó, no va por aquí: la OT volvería a «Aprobada».
+--     Escribir lo mismo en mayúsculas no es un cambio. Los que no cambian conservan su
 --     fila, con su visto bueno y su observación: el cambio va accesorio por
 --     accesorio, no borra y vuelve a crear la lista como la corrección.
 --   · Cada cambio es una versión nueva de la ficha (`ot_ficha_correcciones`)
@@ -81,6 +83,51 @@ create table if not exists public.ot_cambios_de_accesorios (
 
 comment on table public.ot_cambios_de_accesorios is
   'Cada cambio de accesorios de una OT emitida en el sistema con el taller ya empezado, con el aviso que recibieron las áreas (migración 20261229100000).';
+
+-- El motivo va hasta 450: con «Cambio de accesorios con el taller empezado: »
+-- delante cabe en los 500 de la historia de la ficha. Una base que ya tenía la
+-- tabla con el tope de 500 lo recibe aquí.
+do $$
+begin
+  if exists (select 1 from pg_constraint c
+              where c.conrelid = 'public.ot_cambios_de_accesorios'::regclass
+                and c.conname = 'ot_cambios_de_accesorios_motivo_check'
+                and (pg_get_constraintdef(c.oid) not like '%450%' or not c.convalidated)) then
+    alter table public.ot_cambios_de_accesorios drop constraint ot_cambios_de_accesorios_motivo_check;
+    alter table public.ot_cambios_de_accesorios
+      add constraint ot_cambios_de_accesorios_motivo_check check (char_length(btrim(motivo)) between 5 and 450);
+  end if;
+end $$;
+
+-- El accesorio que perdió su visto bueno por un cambio lo dice hasta que se lo
+-- vuelvan a dar en la ficha de taller: sin esto no se distinguía del que nunca
+-- lo tuvo, y nadie sabía que quedaba por revisar.
+alter table public.ot_accesorios add column if not exists vuelve_a_revisarse_desde timestamptz;
+comment on column public.ot_accesorios.vuelve_a_revisarse_desde is
+  'Cuándo un cambio de accesorios con el taller empezado le quitó el visto bueno; se vacía al dárselo otra vez (migración 20261229100000).';
+
+create or replace function public.fn_el_accesorio_se_volvio_a_revisar()
+returns trigger
+language plpgsql
+set search_path to 'public'
+as $$
+begin
+  -- Solo el cambio de accesorios lo pone (con la marca de su OT); nadie lo
+  -- escribe a mano por la API.
+  if new.vuelve_a_revisarse_desde is distinct from old.vuelve_a_revisarse_desde
+     and coalesce(current_setting('mw.ficha_de_la_ot', true), '') is distinct from new.orden_id::text then
+    new.vuelve_a_revisarse_desde := old.vuelve_a_revisarse_desde;
+  end if;
+  if new.verificado and not coalesce(old.verificado, false) then
+    new.vuelve_a_revisarse_desde := null;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.fn_el_accesorio_se_volvio_a_revisar() from public, anon, authenticated;
+create or replace trigger trg_el_accesorio_se_volvio_a_revisar
+  before update on public.ot_accesorios
+  for each row execute function public.fn_el_accesorio_se_volvio_a_revisar();
 
 create table if not exists public.ot_cambio_de_accesorios_frentes (
   id             uuid primary key default gen_random_uuid(),
@@ -292,9 +339,10 @@ begin
       raise exception 'El cambio de accesorios de la OT % ya quedó guardado la primera vez que lo enviaste.', v_ot.numero
         using errcode = 'unique_violation';
     end if;
-    -- La misma persona con otro contenido: lo primero entró y lo de después no.
+    -- La misma persona con otro contenido (lo cambió antes de volver a pulsar,
+    -- o lo guardó desde otra pestaña): lo primero entró y lo de aquí no.
     if v_hecho.creado_por = v_yo then
-      raise exception 'El cambio de accesorios de la OT % ya quedó guardado la primera vez que lo enviaste (versión %): lo que cambiaste después no se guardó. Vuelve a abrir el cambio para ver cómo quedó.',
+      raise exception 'El cambio de accesorios de la OT % ya quedó guardado la primera vez que lo enviaste (versión %), desde esta u otra pestaña: lo de esta pantalla no se guardó. Abre la OT para ver cómo quedó.',
         v_ot.numero, p_version using errcode = 'unique_violation';
     end if;
     raise exception 'Mientras cambiabas los accesorios, la ficha de la OT % pasó a la versión %: vuelve a abrir el cambio para ver lo último.',
@@ -375,6 +423,11 @@ begin
       continue;
     end if;
     select * into v_a from public.ot_accesorios where id = (v_e->>'id')::uuid;
+    -- La OT y su PDF lo dicen en mayúsculas: escribirlo igual en mayúsculas no
+    -- es un cambio (le quitaría el visto bueno y avisaría por nada).
+    if upper(btrim(v_a.descripcion)) = upper(v_desc) then
+      v_desc := v_a.descripcion;
+    end if;
     if v_a.descripcion is distinct from v_desc or v_a.cantidad is distinct from v_cant
        or v_a.unidad is distinct from v_uni or v_a.incluye_el_accesorio is distinct from v_inc then
       v_cambiados := v_cambiados || jsonb_build_object(
@@ -384,7 +437,8 @@ begin
       -- Lo que el taller dio por montado ya no es lo que va: vuelve a revisarlo.
       update public.ot_accesorios
          set descripcion = v_desc, cantidad = v_cant, unidad = v_uni, incluye_el_accesorio = v_inc,
-             verificado = false, verificado_en = null, verificado_por = null
+             verificado = false, verificado_en = null, verificado_por = null,
+             vuelve_a_revisarse_desde = case when v_a.verificado then now() else v_a.vuelve_a_revisarse_desde end
        where id = v_a.id;
     end if;
     update public.ot_accesorios set orden = v_i where id = v_a.id and orden is distinct from v_i;
@@ -392,6 +446,18 @@ begin
 
   if jsonb_array_length(v_agregados) + jsonb_array_length(v_quitados) + jsonb_array_length(v_cambiados) = 0 then
     raise exception 'No cambiaste ningún accesorio: agrega, quita o cambia lo que haga falta antes de guardar.' using errcode = 'check_violation';
+  end if;
+
+  -- Si ese visto bueno era lo único que decía que el taller empezó, la OT
+  -- volvería a «Aprobada» (migración 20261221100000) con el cambio a medias:
+  -- ese caso sigue el camino de antes del taller.
+  if public.la_ot_avanzo(p_orden) is null then
+    select string_agg('«' || upper(x) || '»', ', ') into v_resumen
+      from (select q->>'descripcion' as x from jsonb_array_elements(v_quitados) q where (q->>'tenia_visto_bueno')::boolean
+            union all
+            select c->'antes'->>'descripcion' from jsonb_array_elements(v_cambiados) c where (c->>'tenia_visto_bueno')::boolean) t;
+    raise exception 'El visto bueno de % es lo único que el taller registró en la OT %: si lo cambias o lo quitas, la OT vuelve a «Aprobada». Primero quítale el visto bueno en la ficha de taller y después cambia los accesorios con «Corregir la ficha».',
+      coalesce(v_resumen, 'ese accesorio'), v_ot.numero using errcode = 'check_violation';
   end if;
 
   if p_ruta_pdf is null or p_ruta_pdf not like 'ot/' || p_orden || '/%'
@@ -428,7 +494,7 @@ begin
                                        trim_scale((x->'despues'->>'cantidad')::numeric), x->'despues'->>'unidad') end,
                       case when (x->'antes'->>'incluye')::boolean is distinct from (x->'despues'->>'incluye')::boolean
                            then case when (x->'despues'->>'incluye')::boolean then 'ahora incluye' else 'ya no incluye' end end,
-                      case when (x->>'tenia_visto_bueno')::boolean then 'tenía el visto bueno del taller: vuelve a revisarse' end)), ', ')
+                      case when (x->>'tenia_visto_bueno')::boolean then 'perdió el visto bueno: hay que volver a dárselo en la ficha de taller' end)), ', ')
               from jsonb_array_elements(v_cambiados) x having count(*) > 0))
     into v_resumen;
 

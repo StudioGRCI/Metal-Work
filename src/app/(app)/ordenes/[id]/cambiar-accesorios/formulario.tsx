@@ -11,7 +11,7 @@ import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { AccesorioParaCambiar } from '@/lib/datos/cambios-de-accesorios'
-import { comoVa, mayusculas, queCambia } from '@/lib/dominio/cambio-de-accesorios'
+import { comoVa, mayusculas, PIERDE_EL_VISTO_BUENO, queCambia } from '@/lib/dominio/cambio-de-accesorios'
 import { navegarSiEsDeLaPestana, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
 
@@ -35,9 +35,10 @@ type Fila = {
 }
 
 const cantidadValida = (c: string) => c.trim() === '' || (/^\d{1,6}(\.\d{1,2})?$/.test(c.trim()) && Number(c) > 0)
-// Como la base los compara: sin espacios a los lados, la cantidad vacía es 1 y la unidad vacía, «unid».
+// Como la base los compara: sin espacios a los lados ni diferencia entre mayúsculas y
+// minúsculas (la OT los dice en mayúsculas), la cantidad vacía es 1 y la unidad vacía, «unid».
 const normal = (a: { descripcion: string; cantidad: string; unidad: string; incluye: boolean }) =>
-  `${a.descripcion.trim()}|${a.cantidad.trim() === '' ? 1 : Number(a.cantidad)}|${a.unidad.trim() || 'unid'}|${a.incluye}`
+  `${mayusculas(a.descripcion.trim())}|${a.cantidad.trim() === '' ? 1 : Number(a.cantidad)}|${a.unidad.trim() || 'unid'}|${a.incluye}`
 const cambia = (f: Fila) => Boolean(f.original) && !f.quitado && normal(f) !== normal(f.original!)
 const mayuscula = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`
 
@@ -45,8 +46,8 @@ const mayuscula = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto.sl
  * El cambio de accesorios con el taller ya empezado: el motivo, que va en el
  * aviso, en la OT y en el PDF, y la lista como está. Cada accesorio se
  * cambia, se quita (y se puede volver a poner) o se agrega; el que tiene el
- * visto bueno del taller también, y si cambia lo pierde: el taller lo vuelve a
- * revisar. Abajo, lo que va a cambiar en las palabras del aviso.
+ * visto bueno del taller también, y si cambia lo pierde: hay que volver a
+ * dárselo en la ficha de taller. Abajo, lo que va a cambiar en las palabras del aviso.
  */
 export function FormularioCambiarAccesorios({
   ot,
@@ -171,7 +172,7 @@ export function FormularioCambiarAccesorios({
           <TarjetaCabecera
             titulo="Accesorios"
             descripcion={`${quedan.length} ${quedan.length === 1 ? 'queda' : 'quedan'}${conVoBo ? ` · ${conVoBo} con visto bueno del taller` : ''}`}
-            ayuda="El accesorio con visto bueno del taller también se cambia o se quita: si cambia, pierde el visto bueno y el aviso le pide al taller que lo vuelva a revisar. Desmarca «Incluye» si el cliente ya no lo pide: sale en la OT como «No incluye»."
+            ayuda="El accesorio con visto bueno del taller también se cambia o se quita: si cambia, pierde el visto bueno y hay que volver a dárselo en la ficha de taller, donde queda marcado «Por revisar». Si ese visto bueno es lo único que el taller registró en la OT, no se cambia por aquí: la OT volvería a «Aprobada». Desmarca «Incluye» si el cliente ya no lo pide: sale en la OT como «No incluye»."
           />
           <TarjetaCuerpo className="space-y-3">
             {filas.length > 0 && (
@@ -234,7 +235,7 @@ export function FormularioCambiarAccesorios({
                       <span className="font-medium text-aviso">Cambia:</span>{' '}
                       {cambiados
                         .map((f) => {
-                          const que = [queCambia({ antes: f.original!, despues: f }), f.verificado ? 'pierde el visto bueno: el taller lo vuelve a revisar' : '']
+                          const que = [queCambia({ antes: f.original!, despues: f }), f.verificado ? PIERDE_EL_VISTO_BUENO : '']
                             .filter(Boolean)
                             .join(', ')
                           return `${mayusculas(f.descripcion.trim())} (${que})`
@@ -347,7 +348,7 @@ function FilaDelCambio({
             <Insignia tono="aviso">Cambia</Insignia>
             <span className="text-pretty">
               {mayuscula(queCambia({ antes: fila.original, despues: fila }))}
-              {fila.verificado && '. Pierde el visto bueno del taller: lo vuelve a revisar'}
+              {fila.verificado && `. ${mayuscula(PIERDE_EL_VISTO_BUENO)}`}
             </span>
           </p>
         )}

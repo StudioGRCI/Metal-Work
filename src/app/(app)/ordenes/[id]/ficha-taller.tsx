@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
+import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
@@ -767,6 +768,12 @@ function Accesorios({
                       datos.set('id', a.id)
                       datos.set('orden_id', ordenId)
                       datos.set('verificado', marcar ? 'si' : 'no')
+                      // Lo que se ve: si Administración lo cambió mientras tanto, el
+                      // visto bueno no cae en otro accesorio.
+                      datos.set('descripcion', a.descripcion)
+                      datos.set('cantidad', String(a.cantidad))
+                      datos.set('unidad', a.unidad)
+                      datos.set('incluye', a.incluye_el_accesorio ? 'si' : 'no')
                       return datos
                     }}
                   />
@@ -777,7 +784,7 @@ function Accesorios({
                 </span>
 
                 <span className="flex-1 text-sm text-texto">
-                  {a.descripcion}
+                  <span className="uppercase">{a.descripcion}</span>
                   {!a.incluye_el_accesorio && (
                     <span className="ml-2 text-xs text-aviso">(no incluye el accesorio)</span>
                   )}
@@ -785,6 +792,12 @@ function Accesorios({
                     <span className="ml-2 text-xs text-texto-tenue">
                       V°B° {puesto(a.verificador)}
                       {a.verificado_en ? ` · ${fecha(a.verificado_en)}` : ''}
+                    </span>
+                  )}
+                  {!a.verificado && a.vuelve_a_revisarse_desde && (
+                    <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-texto-suave" data-por-revisar>
+                      <Insignia tono="aviso">Por revisar</Insignia>
+                      <span>Cambió el {fecha(a.vuelve_a_revisarse_desde)} y perdió el visto bueno: falta volver a dárselo.</span>
                     </span>
                   )}
                 </span>

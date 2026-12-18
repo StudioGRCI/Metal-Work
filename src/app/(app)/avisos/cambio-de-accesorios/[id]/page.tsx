@@ -6,7 +6,8 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { cambiosDeAccesorios } from '@/lib/datos/cambios-de-accesorios'
+import { cambiosDeAccesorios, dondeSeVeLaFicha } from '@/lib/datos/cambios-de-accesorios'
+import { seccionesDeOrden } from '@/lib/dominio/acceso-orden'
 import { comoVa, queCambia } from '@/lib/dominio/cambio-de-accesorios'
 import { fechaHora } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -34,15 +35,20 @@ export default async function PaginaCambioDeAccesorios({ params }: PageProps<'/a
   const faltan = cambio.frentes.filter((f) => !f.enterado_en)
   const alineados = cambio.frentes.length - faltan.length
   const vale = !cambio.ot_anulada
-  // Adónde se mira la lista nueva: la ficha de taller está en la OT o, para
-  // Administración, en el código interno (`seccionesDeOrden`); quien no la
-  // tiene abre la OT.
-  const fichaDeTaller =
-    perfil.rol.codigo === 'ADMINISTRACION' && cambio.codigo_interno
-      ? { href: `/codigos-internos/detalle?codigo=${encodeURIComponent(cambio.codigo_interno)}&vista=ficha`, texto: `Ver la ficha de taller de la OT ${cambio.orden_numero}` }
-      : perfil.rol.codigo !== 'SUPERVISOR' && puede(perfil, ['ordenes.editar', 'produccion.ver', 'diseno.planos'])
-        ? { href: `/ordenes/${cambio.orden_id}?vista=ficha`, texto: `Ver la ficha de taller de la OT ${cambio.orden_numero}` }
-        : { href: `/ordenes/${cambio.orden_id}`, texto: `Ver la OT ${cambio.orden_numero}` }
+  // Adónde se mira la lista nueva, con las mismas pestañas que abre la OT
+  // (`seccionesDeOrden`): su ficha de taller; para Administración, en la OT de
+  // una cotización, la del código interno; si no, la OT.
+  const fichaDeTaller = cambio.ve_la_ot ? await adondeLleva() : null
+  async function adondeLleva() {
+    const ot = await dondeSeVeLaFicha(cambio.orden_id)
+    const texto = `Ver la ficha de taller de la OT ${cambio.orden_numero}`
+    const secciones = seccionesDeOrden(perfil, ot)
+    if (secciones.includes('ficha')) return { href: `/ordenes/${cambio.orden_id}?vista=ficha`, texto }
+    if (perfil.rol.codigo === 'ADMINISTRACION' && ot.avance_del_codigo && puede(perfil, 'ordenes.editar')) {
+      return { href: `/codigos-internos/detalle?codigo=${encodeURIComponent(ot.avance_del_codigo)}&vista=ficha`, texto }
+    }
+    return { href: `/ordenes/${cambio.orden_id}`, texto: `Ver la OT ${cambio.orden_numero}` }
+  }
 
   return (
     <>
@@ -77,25 +83,26 @@ export default async function PaginaCambioDeAccesorios({ params }: PageProps<'/a
                   <span className="text-texto-suave tabular">{comoVa(a)}</span>
                 </li>
               ))}
-              {cambio.cambiados.map((c, i) => (
-                <li key={`c${i}`} className="space-y-1 px-3 py-2" data-cambiado>
-                  <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <Insignia tono="aviso">Cambia</Insignia>
-                    <span className="font-medium uppercase">{c.despues.descripcion}</span>
-                    <span className="text-texto-suave tabular">{comoVa(c.despues)}</span>
-                  </p>
-                  <p className="text-texto-suave text-pretty">
-                    {mayuscula(queCambia(c))}.
-                    {c.teniaVistoBueno && ' Tenía el visto bueno del taller: lo perdió y el taller lo vuelve a revisar.'}
-                  </p>
-                </li>
-              ))}
               {cambio.quitados.map((a, i) => (
                 <li key={`q${i}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-3 py-2" data-quitado>
                   <Insignia tono="peligro">Se quita</Insignia>
                   <span className="font-medium uppercase line-through decoration-texto-suave">{a.descripcion}</span>
                   <span className="text-texto-suave tabular">{comoVa(a)}</span>
                   {a.teniaVistoBueno && <span className="text-texto-suave">· tenía el visto bueno del taller</span>}
+                </li>
+              ))}
+              {cambio.cambiados.map((c, i) => (
+                <li key={`c${i}`} className="space-y-1 px-3 py-2" data-cambiado>
+                  <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <Insignia tono="aviso">Cambia</Insignia>
+                    <span className="font-medium uppercase">{c.despues.descripcion}</span>
+                    <span className="text-texto-suave tabular">{mayuscula(queCambia(c))}</span>
+                  </p>
+                  {c.teniaVistoBueno && (
+                    <p className="text-texto-suave text-pretty" data-perdio-el-visto-bueno>
+                      Tenía el visto bueno del taller: lo perdió, y hay que volver a dárselo en la ficha de taller.
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
@@ -112,7 +119,7 @@ export default async function PaginaCambioDeAccesorios({ params }: PageProps<'/a
               {cambio.mi_frente && vale && (
                 <MarcarEnterado cambioId={cambio.id} puesto={cambio.mi_frente} yaEnterado={!cambio.me_toca} accion={marcarEnteradoDeLosAccesorios} />
               )}
-              {cambio.ve_la_ot && (
+              {fichaDeTaller && (
                 <Link href={fichaDeTaller.href} className={ENLACE} data-ver-la-ficha>
                   {fichaDeTaller.texto}
                 </Link>

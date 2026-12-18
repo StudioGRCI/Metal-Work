@@ -7497,6 +7497,7 @@ export type Database = {
           observacion: string | null
           creado_en: string
           actualizado_en: string
+          vuelve_a_revisarse_desde: string | null
         }
         Insert: {
           id?: string
@@ -7512,6 +7513,7 @@ export type Database = {
           observacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          vuelve_a_revisarse_desde?: string | null
         }
         Update: {
           id?: string
@@ -7527,6 +7529,7 @@ export type Database = {
           observacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          vuelve_a_revisarse_desde?: string | null
         }
         Relationships: [
           {

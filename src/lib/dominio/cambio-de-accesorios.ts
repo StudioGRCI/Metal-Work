@@ -20,7 +20,7 @@ export type AccesorioDelCambio = {
 export type AccesorioCambiado = {
   antes: AccesorioDelCambio
   despues: AccesorioDelCambio
-  /** Tenía el visto bueno del taller: lo perdió y el taller lo vuelve a revisar. */
+  /** Tenía el visto bueno del taller: lo perdió, y se le vuelve a dar en la ficha de taller. */
   teniaVistoBueno?: boolean
 }
 
@@ -33,6 +33,16 @@ export type LoQueCambia = {
 // Como en la OT y en su PDF: los accesorios en mayúsculas.
 export const mayusculas = (texto: string) => texto.toLocaleUpperCase('es-PE')
 
+/** El nombre escrito igual en mayúsculas o minúsculas no es un cambio (la base piensa lo mismo). */
+export const mismoNombre = (a: string, b: string) => mayusculas(a.trim()) === mayusculas(b.trim())
+
+/**
+ * Lo que pasa con el visto bueno del accesorio que cambia: solo se vuelve a
+ * dar en la ficha de taller. Las mismas palabras que el aviso de la base.
+ */
+export const PIERDE_EL_VISTO_BUENO = 'pierde el visto bueno: hay que volver a dárselo en la ficha de taller'
+export const PERDIO_EL_VISTO_BUENO = 'perdió el visto bueno: hay que volver a dárselo en la ficha de taller'
+
 const numero = (c: number | string) => (String(c).trim() === '' ? 1 : Number(c))
 const unidad = (u: string) => u.trim() || 'unid'
 
@@ -44,7 +54,7 @@ export function comoVa(a: AccesorioDelCambio): string {
 /** Solo lo que cambió de un accesorio: «antes «TOLDO», 1 unid → 2 unid, ya no incluye». */
 export function queCambia({ antes, despues }: Pick<AccesorioCambiado, 'antes' | 'despues'>): string {
   const partes: string[] = []
-  if (antes.descripcion.trim() !== despues.descripcion.trim()) partes.push(`antes «${mayusculas(antes.descripcion.trim())}»`)
+  if (!mismoNombre(antes.descripcion, despues.descripcion)) partes.push(`antes «${mayusculas(antes.descripcion.trim())}»`)
   if (numero(antes.cantidad) !== numero(despues.cantidad) || unidad(antes.unidad) !== unidad(despues.unidad)) {
     partes.push(`${cantidad(numero(antes.cantidad))} ${unidad(antes.unidad)} → ${cantidad(numero(despues.cantidad))} ${unidad(despues.unidad)}`)
   }
@@ -73,7 +83,7 @@ export function resumenDelCambio(cambio: LoQueCambia, { vistoBueno = true }: { v
     partes.push(
       `cambia ${cambio.cambiados
         .map((c) => {
-          const que = [queCambia(c), vistoBueno && c.teniaVistoBueno ? 'el taller lo vuelve a revisar' : ''].filter(Boolean).join(', ')
+          const que = [queCambia(c), vistoBueno && c.teniaVistoBueno ? PERDIO_EL_VISTO_BUENO : ''].filter(Boolean).join(', ')
           return `${mayusculas(c.despues.descripcion.trim())}${que ? ` (${que})` : ''}`
         })
         .join(', ')}`,

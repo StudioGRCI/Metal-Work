@@ -18,9 +18,10 @@ const CERRADA: Record<string, string> = { ENTREGADA: 'entregada', FACTURADA: 'fa
 /**
  * Administración cambia los accesorios de una OT emitida en el sistema cuando
  * el taller ya empezó (decisión del 16/12: «Administración lo cambia con aviso
- * y «Enterado», como el cambio de cliente»). Lo que tiene el visto bueno del
- * taller queda fijo; lo demás se agrega, quita o cambia, y cada área que trabaja
- * la unidad recibe el aviso. Mientras el taller no empiece, esto va con
+ * y «Enterado», como el cambio de cliente»). Cada accesorio se agrega, quita o
+ * cambia, también el que tiene el visto bueno del taller: si cambia, lo pierde y
+ * queda «Por revisar» en la ficha de taller. Cada área que trabaja la unidad
+ * recibe el aviso. Mientras el taller no empiece, esto va con
  * «Corregir la ficha».
  */
 export default async function PaginaCambiarAccesorios({ params }: PageProps<'/ordenes/[id]/cambiar-accesorios'>) {
@@ -103,7 +104,7 @@ export default async function PaginaCambiarAccesorios({ params }: PageProps<'/or
             ) : null}
           </>
         }
-        ayuda="Con el taller ya empezado, la ficha técnica queda como está y aquí cambian solo los accesorios. Lo que ya tiene el visto bueno del taller también se cambia o se quita: si cambia, pierde el visto bueno y el aviso le pide al taller que lo vuelva a revisar. Al guardar, el sistema arma el PDF de la versión nueva y avisa a cada área que trabaja la unidad, que marca «Enterado»."
+        ayuda="Con el taller ya empezado, la ficha técnica queda como está y aquí cambian solo los accesorios. Lo que ya tiene el visto bueno del taller también se cambia o se quita: si cambia, pierde el visto bueno y queda «Por revisar» en la ficha de taller hasta que se lo vuelvan a dar. Si ese visto bueno es lo único que el taller registró, no se cambia por aquí: la OT volvería a «Aprobada». Al guardar, el sistema arma el PDF de la versión nueva y avisa a cada área que trabaja la unidad, que marca «Enterado»."
       />
       <FormularioCambiarAccesorios ot={{ id: ot.id, numero: ot.numero, versionQueSigue: ot.versionQueSigue, avanzo: avanzo ?? '' }} accesorios={accesorios} />
     </>

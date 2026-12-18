@@ -126,6 +126,36 @@ begin
   reset role;
 end $$;
 
+-- Si el único rastro del taller es el visto bueno de un accesorio, ese no se
+-- cambia ni se quita por aquí: la OT volvería a «Aprobada» con el cambio a medias.
+do $$
+declare v int; v_estado text; v_lista jsonb;
+begin
+  perform pg_temp.como('oficina');
+  -- Como en la ficha de taller: Administración le da el visto bueno.
+  update public.ot_accesorios set verificado = true, verificado_en = now(), verificado_por = public.usuario_actual()
+   where orden_id = current_setting('prueba.ot')::uuid and descripcion = 'PORTA LLANTAS';
+  get diagnostics v = row_count;
+  perform test.afirmar(v = 1, 'Administración da el visto bueno en la ficha');
+  perform test.afirmar(public.la_ot_avanzo(current_setting('prueba.ot')::uuid) is not null, 'ese visto bueno dice que el taller empezó');
+  v_lista := jsonb_build_array(
+    jsonb_build_object('id', pg_temp.id_de('PORTA LLANTAS'), 'descripcion', 'PORTA LLANTAS', 'cantidad', '3', 'unidad', 'unid', 'incluye', true),
+    jsonb_build_object('id', pg_temp.id_de('TOLDO'), 'descripcion', 'TOLDO', 'cantidad', '1', 'unidad', 'unid', 'incluye', true),
+    jsonb_build_object('id', pg_temp.id_de('ESCALERA POSTERIOR'), 'descripcion', 'ESCALERA POSTERIOR', 'cantidad', '1', 'unidad', 'unid', 'incluye', true));
+  perform set_config('prueba.lista_porta', v_lista::text, true);
+  perform test.debe_fallar($q$select pg_temp.cambiar(current_setting('prueba.lista_porta')::jsonb, 2, 'Cambia el porta llantas (prueba 578)')$q$,
+    'cambiar el único visto bueno dejaría la OT en «Aprobada»', 'El visto bueno de «PORTA LLANTAS» es lo único que el taller registró');
+  perform test.debe_fallar($q$select pg_temp.cambiar(current_setting('prueba.lista_porta')::jsonb - 0, 2, 'Quita el porta llantas (prueba 578)')$q$,
+    'quitarlo tampoco', 'quítale el visto bueno en la ficha de taller');
+  select o.estado into v_estado from public.ordenes_trabajo o where o.id = current_setting('prueba.ot')::uuid;
+  perform test.afirmar((select verificado from public.ot_accesorios where id = pg_temp.id_de('PORTA LLANTAS')::uuid)
+                       and not exists (select 1 from public.ot_cambios_de_accesorios where orden_id = current_setting('prueba.ot')::uuid),
+    'nada cambió: el porta llantas sigue con su visto bueno y no quedó ningún cambio (OT ' || v_estado || ')');
+  update public.ot_accesorios set verificado = false, verificado_en = null, verificado_por = null
+   where orden_id = current_setting('prueba.ot')::uuid and descripcion = 'PORTA LLANTAS';
+  reset role;
+end $$;
+
 -- El taller empieza: un reporte diario del código y el visto bueno del porta llantas.
 do $$
 declare v_codigo text;
@@ -243,7 +273,7 @@ begin
     'Otro motivo para la misma versión (prueba 578)', pg_temp.lista_buena());
   perform test.afirmar(v_estado = 'mia', 'con otro motivo, la pantalla sabe que lo primero que mandó quedó y lo de después no');
   perform test.debe_fallar($q$select pg_temp.cambiar(pg_temp.lista_buena(), 2, 'Otro motivo para la misma versión (prueba 578)')$q$,
-    'la misma persona con otra cosa para la versión 2 ya guardada', 'la primera vez que lo enviaste (versión 2): lo que cambiaste después no se guardó');
+    'la misma persona con otra cosa para la versión 2 ya guardada', 'la primera vez que lo enviaste (versión 2), desde esta u otra pestaña: lo de esta pantalla no se guardó');
   reset role;
   -- Otra persona, con la versión 2 ya guardada: es de otro.
   perform pg_temp.como('gerente');
@@ -262,13 +292,16 @@ declare v_lista jsonb; v_c uuid;
 begin
   perform pg_temp.como('oficina');
   v_lista := jsonb_build_array(
-    jsonb_build_object('id', pg_temp.id_de('PORTA LLANTAS'), 'descripcion', 'PORTA LLANTAS', 'cantidad', '1', 'unidad', 'unid', 'incluye', true),
+    jsonb_build_object('id', pg_temp.id_de('PORTA LLANTAS'), 'descripcion', ' porta llantas ', 'cantidad', '1', 'unidad', 'unid', 'incluye', true),
     jsonb_build_object('id', pg_temp.id_de('TOLDO'), 'descripcion', 'TOLDO', 'cantidad', '2', 'unidad', 'unid', 'incluye', false),
     jsonb_build_object('id', pg_temp.id_de('ESCALERA POSTERIOR'), 'descripcion', 'ESCALERA POSTERIOR', 'cantidad', '1', 'unidad', 'unid', 'incluye', true));
   v_c := pg_temp.cambiar(v_lista, 3, 'El cliente trae su propio toldo (prueba 578)');
   perform test.afirmar((select aviso like '%cambia TOLDO (ya no incluye)%' from public.ot_cambios_de_accesorios where id = v_c),
     'el aviso dice que el toldo ya no se incluye');
   reset role;
+  perform test.afirmar((select aviso not like '%PORTA LLANTAS%' from public.ot_cambios_de_accesorios where id = v_c)
+                       and (select verificado and descripcion = 'PORTA LLANTAS' from public.ot_accesorios where id = current_setting('prueba.porta')::uuid),
+    'escribirlo en minúsculas no es un cambio: el porta llantas conserva su visto bueno y su nombre');
   perform set_config('prueba.cambio3', v_c::text, true);
 end $$;
 
@@ -291,18 +324,37 @@ begin
   perform test.afirmar((select not verificado and verificado_en is null and verificado_por is null and cantidad = 2
                           from public.ot_accesorios where id = current_setting('prueba.porta')::uuid),
     'el porta llantas cambiado conserva su fila pero pierde su visto bueno');
+  perform test.afirmar((select vuelve_a_revisarse_desde is not null from public.ot_accesorios where id = current_setting('prueba.porta')::uuid)
+                       and (select vuelve_a_revisarse_desde is null from public.ot_accesorios where id = pg_temp.id_de('TOLDO')::uuid),
+    'queda marcado para volver a revisarse; el toldo, que no lo tenía, no');
   perform test.afirmar((select observacion = 'Montado el lunes' from public.ot_accesorios where id = current_setting('prueba.porta')::uuid),
     'su observación queda');
   perform test.afirmar(not exists (select 1 from public.ot_accesorios where orden_id = current_setting('prueba.ot')::uuid
                                      and descripcion = 'ESCALERA POSTERIOR'), 'la escalera con visto bueno se quita');
   select * into c from public.ot_cambios_de_accesorios where id = v_c;
-  perform test.afirmar(c.aviso like '%cambia PORTA LLANTAS (1 unid → 2 unid, tenía el visto bueno del taller: vuelve a revisarse)%'
+  perform test.afirmar(c.aviso like '%cambia PORTA LLANTAS (1 unid → 2 unid, perdió el visto bueno: hay que volver a dárselo en la ficha de taller)%'
                        and c.aviso like '%se quita ESCALERA POSTERIOR (tenía el visto bueno del taller)%',
     'el aviso dice cuáles tenían visto bueno: ' || c.aviso);
   perform test.afirmar((c.cambios->'quitados'->0->>'observacion') = 'Soldada' and (c.cambios->'quitados'->0->>'tenia_visto_bueno')::boolean
                        and (c.cambios->'cambiados'->0->>'tenia_visto_bueno')::boolean,
     'el cambio guarda el visto bueno y la observación de lo que se quitó');
   perform set_config('prueba.cambio4', v_c::text, true);
+  -- Administración le vuelve a dar el visto bueno en la ficha: ya no queda por revisar.
+  perform pg_temp.como('oficina');
+  update public.ot_accesorios set verificado = true, verificado_en = now(), verificado_por = public.usuario_actual()
+   where id = current_setting('prueba.porta')::uuid;
+  reset role;
+  perform test.afirmar((select verificado and vuelve_a_revisarse_desde is null from public.ot_accesorios where id = current_setting('prueba.porta')::uuid),
+    'con el visto bueno otra vez, deja de decir que falta revisarlo');
+  -- Lo pone solo el cambio: a mano por la API no se escribe.
+  perform pg_temp.como('oficina');
+  update public.ot_accesorios set vuelve_a_revisarse_desde = now() where id = pg_temp.id_de('TOLDO')::uuid;
+  reset role;
+  perform test.afirmar((select vuelve_a_revisarse_desde is null from public.ot_accesorios where id = pg_temp.id_de('TOLDO')::uuid),
+    'nadie marca a mano un accesorio como por revisar');
+  set local session_replication_role = replica;
+  update public.ot_accesorios set verificado = false, verificado_en = null, verificado_por = null where id = current_setting('prueba.porta')::uuid;
+  set local session_replication_role = origin;
 end $$;
 
 -- 6. Nadie escribe las tablas por la API -------------------------------------------------
