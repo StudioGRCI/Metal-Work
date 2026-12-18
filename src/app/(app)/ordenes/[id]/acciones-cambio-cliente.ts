@@ -27,7 +27,7 @@ const revalidar = (ordenId: string) => {
 export type CambioHecho = { cambio: string; pdfPendiente: string | null }
 
 /**
- * «Cambiar de cliente» (entrega 3, migración 20261226100000): la unidad de la
+ * «Cambiar de cliente» (entrega 3, migración 20261226200000): la unidad de la
  * OT pasa a la cotización aprobada de otro cliente. La OT conserva su número y
  * su código; la venta de antes sigue viva y todas las áreas reciben el aviso.
  * Los mismos dos permisos que exige la función. Después, la OT emitida en el

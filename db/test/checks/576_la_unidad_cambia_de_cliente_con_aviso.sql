@@ -1,5 +1,5 @@
 -- La unidad cambia de cliente con aviso a todas las áreas (migración
--- 20261226100000; entrega 3 del plan «Crear las OT dentro del sistema»).
+-- 20261226200000; entrega 3 del plan «Crear las OT dentro del sistema»).
 --
 --   * Administración usa «Cambiar de cliente»: la OT conserva su número y su
 --     código; cambian el cliente, la cotización y la fecha de entrega, con motivo.

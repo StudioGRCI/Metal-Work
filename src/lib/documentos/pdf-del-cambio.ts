@@ -15,7 +15,7 @@ const TIPO: Record<string, string> = { SEMIRREMOLQUE: 'Semirremolque', CARROCERI
 
 /**
  * El PDF de la OT emitida en el sistema, rehecho con el cliente nuevo de un
- * cambio de cliente (migración 20261226100000, `pdf_del_cambio_de_cliente`).
+ * cambio de cliente (migración 20261226200000, `pdf_del_cambio_de_cliente`).
  * Diseño y la supervisión leen ese PDF en su visor, y decía el cliente y la
  * fecha de antes. Se arma con la OT ya cambiada, con su misma ficha y sus mismos
  * accesorios, y queda como una versión nueva de la ficha.

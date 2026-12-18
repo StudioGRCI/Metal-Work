@@ -210,7 +210,7 @@ async function pasar(ot, cotizacion) {
       marca: v.marca ?? '', modelo: v.modelo ?? '', unidad_version: v.u_ver, cotizacion_nueva_id: cotizacion.id,
     }),
   ])
-  // Desde la 20261226100000 la venta que pierde la unidad sigue viva
+  // Desde la 20261226200000 la venta que pierde la unidad sigue viva
   // (probar-cambio-de-cliente.mjs). Este recorrido prueba el paso de antes, que
   // la cerraba: se anota como uno de entonces (como en los checks 495 a 501).
   await base.query('update public.ot_ventas_anteriores set la_venta_sigue = false where orden_id = $1', [ot.id])
@@ -651,7 +651,7 @@ await cargarOt('ot8', 'adelanto', libres[7], `QA_P8G_${sello}_H`)
   comprobar(dijo === '', `Contabilidad registra un adelanto por toda la cotización de dos unidades${dijo ? ` (dijo: ${dijo})` : ''}`)
   await t.locator(`article[data-factura="${serie}-10"]`).waitFor({ timeout: 30000 }).catch(() => {})
 
-  // Desde la 20261226100000 (DKS, 18/12/2026: «No, Contabilidad anula
+  // Desde la 20261226200000 (DKS, 18/12/2026: «No, Contabilidad anula
   // primero»), la unidad ya facturada no pasa a otro comprador: la base lo
   // rechaza y lo facturado se queda como estaba. Lo que la Facturación dice de
   // una unidad que pasó con un adelanto queda para las de antes de esa regla.

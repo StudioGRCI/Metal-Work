@@ -27,7 +27,7 @@ export async function editarOrdenConHistorial(_previo: unknown, datos: FormData)
   const entrada = esquema.safeParse(Object.fromEntries(datos))
   if (!entrada.success) return { ok: false, error: entrada.error.issues[0]?.message ?? 'Revisa los datos.' }
   // El cliente ya no cambia desde aquí: va por «Cambiar de cliente», que avisa a
-  // todas las áreas (migración 20261226100000).
+  // todas las áreas (migración 20261226200000).
   // Una pestaña de antes del despliegue todavía lo manda: guardar solo lo demás y
   // decir «OT actualizada» mentía, porque el cliente no cambiaba.
   const { orden_id, version, motivo, cotizacion_nueva_id, ...cambios } = entrada.data

@@ -1,4 +1,4 @@
-// «Cambiar de cliente» con aviso a todas las áreas (migración 20261226100000;
+// «Cambiar de cliente» con aviso a todas las áreas (migración 20261226200000;
 // plan de las OT en el sistema, entrega 3, parte 1), con clic real a 1440 y a 390:
 //   * Ventas sube dos ventas de la misma carrocería, Gerencia las aprueba y
 //     Administración carga la OT de la primera (por SQL, con la cuenta de cada puesto);

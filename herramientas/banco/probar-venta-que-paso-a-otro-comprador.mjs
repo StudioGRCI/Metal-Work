@@ -206,7 +206,7 @@ async function pasar(ot, cotizacion) {
       marca: v.marca ?? '', modelo: v.modelo ?? '', unidad_version: v.u_ver, cotizacion_nueva_id: cotizacion.id,
     }),
   ])
-  // Desde la 20261226100000 la venta que pierde la unidad sigue viva
+  // Desde la 20261226200000 la venta que pierde la unidad sigue viva
   // (probar-cambio-de-cliente.mjs). Este recorrido prueba el paso de antes, que
   // la cerraba: se anota como uno de entonces (como en los checks 495 a 501).
   await base.query('update public.ot_ventas_anteriores set la_venta_sigue = false where orden_id = $1', [ot.id])
@@ -229,7 +229,7 @@ const factura = { id: (await uno('select gen_random_uuid() as id')).id, numero: 
 }
 await pasar(ots.ot1, cot.nueva1)
 await pasar(ots.ot2, cot.nueva3)
-// Desde la 20261226100000 (DKS, 18/12/2026: «No, Contabilidad anula primero»)
+// Desde la 20261226200000 (DKS, 18/12/2026: «No, Contabilidad anula primero»)
 // la unidad ya facturada no pasa a otro comprador. Este recorrido prueba cómo
 // se ve un paso de antes de esa regla, que puede estar en la base: la factura
 // se aparta un momento, por debajo, para que el paso entre como entraba antes.

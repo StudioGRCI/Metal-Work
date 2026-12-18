@@ -16,7 +16,7 @@
  *      tenía una OT: allí es la unidad 2.
  *   5. Administración y Ventas ven en Cotización la de origen con su unidad 1
  *      y la 2 y la 3 esperando su OT nueva (la venta sigue viva desde la
- *      20261226100000), y la de destino con su OT en la unidad 1 y la que
+ *      20261226200000), y la de destino con su OT en la unidad 1 y la que
  *      llegó en la 2; Administración puede cargar la 3.
  *   6. Contabilidad, en Facturación, ve la unidad 2 de la de destino con el
  *      código y la OT que llegaron.
@@ -220,7 +220,7 @@ async function entrar(clave, viewport = { width: 1440, height: 900 }) {
 }
 
 /**
- * «Cambiar de cliente» con clic real (desde la 20261226100000; antes iba
+ * «Cambiar de cliente» con clic real (desde la 20261226200000; antes iba
  * dentro de «Editar OT»): elige la cotización del otro comprador, la fecha, el
  * motivo, confirma y guarda. Devuelve el aviso de error de la ventana, o '' si
  * se cerró con «Cliente cambiado».
@@ -293,7 +293,7 @@ for (const [quien, ancho, alto] of [['administracion', 1440, 900], ['administrac
   const { pagina, contexto } = await entrar(quien, { width: ancho, height: alto })
   const tres = await laTarjeta(pagina, cot.tres)
   const fTres = await filasDeUnidad(tres)
-  // Desde la 20261226100000 la venta que pierde la unidad sigue viva: sus
+  // Desde la 20261226200000 la venta que pierde la unidad sigue viva: sus
   // unidades 2 y 3 esperan su OT nueva, y Administración puede cargarla.
   comprobar(fTres.length === 1 && fTres[0].startsWith('Unidad 1') && fTres[0].includes(ots.a1.codigo),
   `${quien} ${ancho}: ${cot.tres.numero} conserva su unidad 1 con su OT; la 2 y la 3 esperan su OT nueva (${fTres.join(' | ')})`)

@@ -8,7 +8,7 @@ import { exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
 /**
- * «Enterado» del puesto de quien marca (migración 20261226100000). La base
+ * «Enterado» del puesto de quien marca (migración 20261226200000). La base
  * decide si su puesto está entre los que se alinean; marcarlo otra vez no falla.
  */
 export async function marcarEnteradoDelCambio(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {

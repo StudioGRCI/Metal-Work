@@ -86,7 +86,7 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
   emitidaEnSistema?: boolean
   /** El número que mostraba la pantalla de crear, si la OT salió con otro (`?mostrado=`). */
   numeroMostrado?: string | null
-  /** El último cambio de cliente de la OT, para su franja (entrega 3, migración 20261226100000). */
+  /** El último cambio de cliente de la OT, para su franja (entrega 3, migración 20261226200000). */
   cambioDeCliente?: UltimoCambio
   /** Se llega recién abierta por el taller (`?abierta=1`). */
   abierta?: boolean

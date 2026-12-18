@@ -206,7 +206,7 @@ await como('administracion', `select public.editar_ot_con_historial(o.id, o.actu
     'unidad_version', u.actualizado_en, 'cotizacion_nueva_id', $2::text),
     'El cliente cedió la unidad a otro comprador (banco)')
   from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = $1`, [ots.a3.id, cot.una.id])
-// Desde la 20261226100000 la venta que pierde la unidad sigue viva (su unidad
+// Desde la 20261226200000 la venta que pierde la unidad sigue viva (su unidad
 // espera una OT nueva, probar-cambio-de-cliente.mjs). Este recorrido prueba el
 // paso de antes, que la cerraba: se anota como uno de entonces, y lo de antes
 // sigue cubierto (como en los checks 495 a 501).

@@ -11,7 +11,7 @@ export type FrenteDelCambio = {
 }
 
 /**
- * Un cambio de cliente de la OT (migración 20261226100000): el aviso tal como
+ * Un cambio de cliente de la OT (migración 20261226200000): el aviso tal como
  * llegó a las áreas y quién ya marcó «Enterado». Sin precio ni forma de pago.
  */
 export type CambioDeCliente = {

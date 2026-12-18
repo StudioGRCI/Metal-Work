@@ -45,7 +45,7 @@ alter table public.ot_ventas_anteriores
 
 comment on column public.ot_ventas_anteriores.la_venta_sigue is
   'La venta de antes sigue viva y espera su nueva OT (entrega 3, 2026-12-18). '
-  'Falso solo en los pasos anteriores a la migración 20261226100000, que la cerraban.';
+  'Falso solo en los pasos anteriores a la migración 20261226200000, que la cerraban.';
 
 do $$
 declare
@@ -145,7 +145,7 @@ create table if not exists public.ot_cambios_de_cliente (
 );
 
 comment on table public.ot_cambios_de_cliente is
-  'Cada vez que la unidad de una OT pasó a otro cliente, con el aviso que recibieron las áreas (migración 20261226100000).';
+  'Cada vez que la unidad de una OT pasó a otro cliente, con el aviso que recibieron las áreas (migración 20261226200000).';
 
 -- (b) La OT y el código interno buscan sus cambios por la OT, el más nuevo primero.
 create index if not exists ix_ot_cambios_de_cliente_orden
@@ -491,7 +491,7 @@ begin
   end if;
 
   if c.id is not null then
-    -- La venta de antes sigue viva y espera su nueva OT (20261226100000).
+    -- La venta de antes sigue viva y espera su nueva OT (20261226200000).
     insert into public.ot_ventas_anteriores(orden_id,cliente_id,cotizacion_pdf_id,datos,creado_por,la_venta_sigue)
     values(o.id,o.cliente_id,o.cotizacion_pdf_id,antes,public.usuario_actual(),true);
     -- El disparador de la OT reconoce el traspaso por esta marca (20261127003000).
@@ -896,7 +896,7 @@ revoke all on function public.pdf_del_cambio_de_cliente(uuid, smallint, text, te
 grant execute on function public.pdf_del_cambio_de_cliente(uuid, smallint, text, text, bigint) to authenticated;
 
 comment on function public.pdf_del_cambio_de_cliente(uuid, smallint, text, text, bigint) is
-  'Deja como vigente el PDF de la OT emitida en el sistema rehecho con el cliente nuevo de un cambio de cliente: versión nueva de su ficha, sin cambiar la ficha (migración 20261226100000).';
+  'Deja como vigente el PDF de la OT emitida en el sistema rehecho con el cliente nuevo de un cambio de cliente: versión nueva de su ficha, sin cambiar la ficha (migración 20261226200000).';
 
 -- 7. Los avisos que mandaban al botón de antes --------------------------------------
 -- «Editar OT / cambiar cliente» ahora es «Editar OT», que ya no cambia el cliente,

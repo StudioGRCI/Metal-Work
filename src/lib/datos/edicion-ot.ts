@@ -9,7 +9,7 @@ const POR_TANDA = 150
  * Las ventas a las que «Cambiar de cliente» puede pasar la unidad: aprobadas,
  * de otro cliente, de la misma carrocería, sin archivar y con alguna unidad que
  * todavía espera su OT. La base lo vuelve a mirar al cambiar (migración
- * 20261226100000 y el disparador de la OT, 20261127210000). Se leen todas, no
+ * 20261226200000 y el disparador de la OT, 20261127210000). Se leen todas, no
  * las 200 más nuevas: la venta antigua que perdió su unidad y espera su OT
  * nueva es justo la que más falta hace ver.
  */

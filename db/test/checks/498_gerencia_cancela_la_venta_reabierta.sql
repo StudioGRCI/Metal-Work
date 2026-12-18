@@ -80,7 +80,7 @@ begin
     (now() at time zone 'America/Lima')::date + 30, 'ot/' || p_ot || '/orden.pdf', 'orden.pdf', 100);
 end $$;
 
--- Desde la 20261226100000 la venta que pierde la unidad sigue viva (check 576).
+-- Desde la 20261226200000 la venta que pierde la unidad sigue viva (check 576).
 -- Este check prueba los pasos de antes, que la cerraban: el paso se anota como
 -- uno de entonces (`la_venta_sigue` falso), y lo de antes sigue cubierto.
 create function pg_temp.como_antes(p_ot uuid) returns void

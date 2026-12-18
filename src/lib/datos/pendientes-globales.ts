@@ -172,7 +172,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   })
 
   // El cambio de cliente de una OT que el puesto de quien mira todavía no marcó
-  // «Enterado» (migración 20261226100000). Lo cuenta la base por el puesto: a
+  // «Enterado» (migración 20261226200000). Lo cuenta la base por el puesto: a
   // quien no trabaja esas unidades le da cero. Va en cualquier menú: el aviso
   // se abre desde la campana, y abrirlo ya lo da por leído.
   tareas.push({

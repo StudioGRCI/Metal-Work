@@ -16,7 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * Un cambio de cliente de la OT, adonde lleva su aviso (migración
- * 20261226100000). Lo abre cada puesto que trabaja la unidad, también los que
+ * 20261226200000). Lo abre cada puesto que trabaja la unidad, también los que
  * no ven la OT (Almacén, Requerimientos, Trámites): el aviso entero, su
  * «Enterado» y, para Administración, quién se alineó y quién falta.
  */
