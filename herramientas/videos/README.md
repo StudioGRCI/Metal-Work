@@ -354,6 +354,7 @@ y la sesión de ese puesto (`set local role authenticated`), nunca como ADMIN.
 | 7 | `como-evaluar-a-una-persona-de-tu-area` (supervisor de área), `como-recibir-la-evaluacion-y-bajar-el-perfil-del-trabajador` (RR. HH.), `como-ver-los-indicadores-del-personal` (Administración) |
 | 8 | `como-buscar-un-vehiculo-y-sacar-su-reporte` (Administración), `como-ver-el-historico-y-la-clasificacion-de-un-cliente` (Ventas) |
 | 9 | `como-llenar-la-hoja-de-documentacion-de-una-unidad` y `como-sacar-el-reporte-produce` (Tramitador), `como-subir-la-factura-de-metal-work-de-una-unidad` (Contabilidad) |
+| Contabilidad carga el RxH que falta (PR 402) | `como-cargar-el-recibo-por-honorarios-que-falta` (Contabilidad): el del personal desde «Recibos del personal» y el del contratista desde su subcontrato. Con solo cuatro montos inventados, el contratista cobra lo mismo que la persona |
 | Préstamo entre códigos (PR 379) | `como-prestar-material-de-otro-codigo` (Almacén), `como-registrar-el-rq-de-reposicion-de-un-prestamo` (Requerimientos); comparten `scripts/prestamo-de-prueba.mjs` |
 
 Comparten piezas en `scripts/`:

@@ -150,7 +150,18 @@ export type PersonaParaCargar = {
  * (`useIdDelEnvio`): tras «No llegó la respuesta», volver a abrir lleva el
  * mismo, y si aquel entró, la ventana lo dice.
  */
-export function CargarRxh({ personas, hoy, elegida }: { personas: PersonaParaCargar[]; hoy: string; elegida?: string }) {
+export function CargarRxh({
+  personas,
+  hoy,
+  elegida,
+  avisaARrhh = false,
+}: {
+  personas: PersonaParaCargar[]
+  hoy: string
+  elegida?: string
+  /** Contabilidad, que carga el que RR. HH. no cargó: RR. HH. también recibe el aviso. */
+  avisaARrhh?: boolean
+}) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   const recibo = useIdDelEnvio('rxh_personal', undefined, elegida ?? 'lista')
@@ -173,7 +184,11 @@ export function CargarRxh({ personas, hoy, elegida }: { personas: PersonaParaCar
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Cargar un recibo por honorarios"
-        descripcion="Copia los datos del recibo y adjúntalo. Gerencia recibe el aviso para aprobarlo; después lo paga Tesorería."
+        descripcion={
+          avisaARrhh
+            ? 'Copia los datos del recibo y adjúntalo. Gerencia recibe el aviso para aprobarlo y RR. HH., el de que lo cargaste; después lo paga Tesorería.'
+            : 'Copia los datos del recibo y adjúntalo. Gerencia recibe el aviso para aprobarlo; después lo paga Tesorería.'
+        }
         ancho="md"
       >
         <EnvioAnterior texto={recibo.anterior} />
@@ -405,7 +420,7 @@ export function DecidirRxh({
         descripcion={
           aprobar
             ? `${persona}: ${cuanto}. Con tu aprobación, Tesorería recibe el aviso para pagarlo.`
-            : `${persona}: ${cuanto}. RR. HH. recibe tu motivo y te contesta; mientras, no se paga.`
+            : `${persona}: ${cuanto}. Quien lo cargó recibe tu motivo y te contesta; mientras, no se paga.`
         }
         ancho="md"
       >
@@ -413,7 +428,7 @@ export function DecidirRxh({
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="decision" value={aprobar ? 'aprobar' : 'observar'} />
           {!aprobar && (
-            <Campo etiqueta="Qué tiene que revisar RR. HH." htmlFor={`rxh-observacion-${id}`} requerido>
+            <Campo etiqueta="Qué tiene que revisar quien lo cargó" htmlFor={`rxh-observacion-${id}`} requerido>
               <AreaTexto id={`rxh-observacion-${id}`} name="observacion" rows={3} required minLength={10} maxLength={500} />
             </Campo>
           )}

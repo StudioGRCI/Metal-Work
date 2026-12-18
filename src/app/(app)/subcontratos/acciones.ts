@@ -58,6 +58,17 @@ async function puedeGestionar() {
   return puede(perfil, ['subcontratos.gestionar', 'subcontratos.mano_obra'])
 }
 
+/**
+ * Subir o anular un recibo: quien lleva subcontratos, o Contabilidad
+ * (`contabilidad.cargar_rxh`) el de mano de obra que RR. HH. no subió. Qué
+ * subcontrato y qué recibo lo decide la base (`exigir_carga_de_recibo_honorarios`,
+ * `exigir_anulacion_de_recibo_honorarios`, migración 20261227700000).
+ */
+async function puedeCargarRecibo() {
+  const perfil = await exigirSesion()
+  return puede(perfil, ['subcontratos.gestionar', 'subcontratos.mano_obra', 'contabilidad.cargar_rxh'])
+}
+
 /** Quien lleva este tipo (alta del subcontratista y del subcontrato): el permiso del tipo, como en la base. */
 async function puedeGestionarTipo(tipo: TipoSubcontrato) {
   const perfil = await exigirSesion()
@@ -273,7 +284,7 @@ export async function anularSubcontrato(_previo: unknown, formulario: FormData):
  * registra otro.
  */
 export async function registrarRecibo(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
-  if (!(await puedeGestionar())) return { ok: false, error: NO_GESTIONA }
+  if (!(await puedeCargarRecibo())) return { ok: false, error: NO_GESTIONA }
   const analisis = z
     .object({
       id: z.guid(),
@@ -316,19 +327,19 @@ export async function registrarRecibo(_previo: unknown, formulario: FormData): P
   // El de mano de obra cuyo costo espera a Gerencia (o que este recibo pasó de lo aprobado) no se paga todavía.
   // Si la relectura falla, no se promete el aviso a Tesorería: se dice solo que quedó.
   const { data: sc, error: sinLeer } = await supabase.from('subcontratos').select('estado, costo_estado').eq('id', d.subcontrato_id).maybeSingle()
-  return {
-    ok: true,
-    mensaje: sinLeer
-      ? `Recibo ${d.numero} registrado.`
-      : esperaDeGerencia(sc)
-        ? `Recibo ${d.numero} registrado: Tesorería lo paga cuando Gerencia apruebe el costo del subcontrato.`
-        : `Recibo ${d.numero} registrado: Tesorería recibe el aviso para pagarlo.`,
-  }
+  // Contabilidad sube el que RR. HH. no subió: a RR. HH. le llega el aviso (migración 20261227700000).
+  const deContabilidad = !puede(await exigirSesion(), ['subcontratos.gestionar', 'subcontratos.mano_obra'])
+  const mensaje = sinLeer
+    ? `Recibo ${d.numero} registrado.`
+    : esperaDeGerencia(sc)
+      ? `Recibo ${d.numero} registrado: Tesorería lo paga cuando Gerencia apruebe el costo del subcontrato.`
+      : `Recibo ${d.numero} registrado: Tesorería recibe el aviso para pagarlo.`
+  return { ok: true, mensaje: deContabilidad ? `${mensaje} RR. HH. recibe el aviso de que lo subiste.` : mensaje }
 }
 
 /** Anular un recibo mal registrado, mientras Tesorería no lo haya pagado. Mismo permiso que `anular_recibo_honorarios`. */
 export async function anularRecibo(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
-  if (!(await puedeGestionar())) return { ok: false, error: NO_GESTIONA }
+  if (!(await puedeCargarRecibo())) return { ok: false, error: NO_GESTIONA }
   const analisis = z
     .object({ id: z.guid(), subcontrato_id: z.guid(), motivo: MOTIVO })
     .safeParse({ id: dato(formulario, 'id'), subcontrato_id: dato(formulario, 'subcontrato_id'), motivo: dato(formulario, 'motivo') })

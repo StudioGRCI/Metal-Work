@@ -21762,6 +21762,22 @@ export type Database = {
         }
         Returns: string
       }
+      exigir_anulacion_de_recibo_honorarios: {
+        Args: {
+          p_recibo: string | null
+        }
+        Returns: null
+      }
+      exigir_carga_de_recibo_honorarios: {
+        Args: {
+          p_subcontrato: string | null
+        }
+        Returns: null
+      }
+      exigir_carga_de_rxh_personal: {
+        Args: Record<PropertyKey, never>
+        Returns: null
+      }
       exigir_codigo_de_unidad: {
         Args: {
           p_codigo: string | null
@@ -21781,6 +21797,12 @@ export type Database = {
       exigir_gestion_del_subcontrato: {
         Args: {
           p_subcontrato: string | null
+        }
+        Returns: null
+      }
+      exigir_mano_sobre_rxh_personal: {
+        Args: {
+          p_id: string | null
         }
         Returns: null
       }
@@ -26486,6 +26508,19 @@ export type Database = {
           p_nombre: string | null
         }
         Returns: boolean
+      }
+      rxh_personal_quienes_emiten: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          trabajador_id: string | null
+          nombres: string | null
+          apellidos: string | null
+          cargo: string | null
+        }[]
+      }
+      rxh_quien_lo_lleva: {
+        Args: Record<PropertyKey, never>
+        Returns: string
       }
       saldo_de_la_nota_credito: {
         Args: {

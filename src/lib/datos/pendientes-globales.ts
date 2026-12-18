@@ -1221,6 +1221,21 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       return count ?? 0
     },
   })
+  // Contabilidad contesta lo observado de los recibos que cargó ella (migración 20261227700000).
+  if (perfil.rol.codigo !== 'ADMIN' && !puede(perfil, 'rrhh.personal') && puede(perfil, 'contabilidad.cargar_rxh')) tareas.push({
+    clave: 'rxh_personal_observados_suyos', ruta: '/rrhh/recibos-por-honorarios?ver=observados', tono: 'peligro',
+    texto: n => plural(n, 'recibo por honorarios que cargaste, observado por Gerencia', 'recibos por honorarios que cargaste, observados por Gerencia'),
+    contar: async () => {
+      const { count, error } = await supabase
+        .from('rxh_personal')
+        .select('id', { count: 'exact', head: true })
+        .eq('estado', 'OBSERVADO')
+        .eq('registrado_por', perfil.id)
+        .is('anulado_en', null)
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      return count ?? 0
+    },
+  })
   // Gerencia aprueba el costo del subcontrato de mano de obra antes de que se pague (D4).
   if (perfil.rol.codigo !== 'ADMIN' && puede(perfil, 'subcontratos.aprobar_costo')) tareas.push({
     clave: 'costos_de_subcontratos', ruta: '/subcontratos?tipo=MANO_OBRA&estado=costo', tono: 'aviso',

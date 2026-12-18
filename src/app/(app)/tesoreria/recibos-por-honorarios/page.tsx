@@ -95,7 +95,7 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
         descripcion={descripcion && <span data-total-por-pagar>{descripcion}</span>}
         ayuda={
           paga
-            ? 'Los recibos de los subcontratos que suben Administración y, los de mano de obra, Recursos Humanos; y en «Personal de la casa», los de quienes cobran con recibo por honorarios, que carga RR. HH. y aprueba Gerencia. Paga el neto —el bruto menos la retención, si la lleva— a la cuenta y adjunta el voucher: quien subió el recibo lo ve.'
+            ? 'Los recibos de los subcontratos que suben Administración y, los de mano de obra, Recursos Humanos (o Contabilidad, el que falta); y en «Personal de la casa», los de quienes cobran con recibo por honorarios, que carga RR. HH. (o Contabilidad) y aprueba Gerencia. Paga el neto —el bruto menos la retención, si la lleva— a la cuenta y adjunta el voucher: quien subió el recibo lo ve.'
             : 'Los recibos de los subcontratos, con su retención y lo que Tesorería pagó.'
         }
         migas={[{ titulo: 'Tesorería' }, { titulo: 'Recibos por honorarios' }]}
