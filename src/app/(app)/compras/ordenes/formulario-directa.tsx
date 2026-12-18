@@ -11,6 +11,7 @@ import { PrecioConOSinIgv } from '@/components/compras/precio-con-o-sin-igv'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo } from '@/components/ui/elegir-archivo'
+import { Insignia } from '@/components/ui/etiqueta-estado'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { SeleccionBuscable } from '@/components/ui/seleccion-buscable'
@@ -61,6 +62,11 @@ export type InsumoParaCompra = {
    * a Gerencia marcada «sin revisión de stock» y Almacén recibe el aviso.
    */
   sinRevision?: boolean
+  /**
+   * Va sin la revisión de stock de Almacén: el de arriba, o el que ya se compró
+   * sin ella y vuelve a comprarse (una OC rechazada, lo que faltó de una parcial).
+   */
+  sinRevisionDeStock?: boolean
 }
 
 function lineaVacia(conIgv = false): Linea {
@@ -561,8 +567,13 @@ function FormularioCompraDirecta({
               <ul className="mt-1 space-y-0.5 text-texto">
                 {requerimientos.map((r) => (
                   <li key={r.requerimiento_id}>
-                    <span className="tabular font-medium">{r.requerimiento}</span> · {r.area} · código interno{' '}
+                    <span className="tabular font-medium whitespace-nowrap">{r.requerimiento}</span> · {r.area} · código interno{' '}
                     <span className="tabular font-medium">{r.codigo_interno}</span>
+                    {(r.sinRevision || r.sinRevisionDeStock) && (
+                      <Insignia tono="aviso" className="ml-2 align-middle" data-sin-revision>
+                        Sin revisión de stock
+                      </Insignia>
+                    )}
                   </li>
                 ))}
               </ul>

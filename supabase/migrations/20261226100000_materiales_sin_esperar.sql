@@ -56,13 +56,13 @@ declare
   conocidas constant jsonb := '{
     "fn_rq_pedido_pasa_por_requerimientos()": ["18dceecf0d2117c30e3c3531e70c10f5", "5a3dbe83706fdeab0620b8d481056918"],
     "validar_requerimiento(uuid,text)": ["ea1cd85f85f09dedef922f3986b08de8", "7086d38533a805a42692f39723eeac14"],
-    "rq_revisar_stock(uuid,jsonb,text)": ["cf33d63b126ec5fd11502aa8ead391f9", "a888b006dc9e6378b62d34249fd2df62"],
+    "rq_revisar_stock(uuid,jsonb,text)": ["cf33d63b126ec5fd11502aa8ead391f9", "a053b622d62d805a914bcf5d44eb037c"],
     "rq_marcar_sin_stock(uuid,text)": ["3f73b55b3a0aadb8922640d724972c74", "735cea5777ee7362173029ed1e209e75"],
-    "rq_marcar_en_atencion(uuid,text)": ["9c02cbd19de6b287e148d0c3f72d094c", "ab9c5a891fb5287eb2d16b6678e80205"],
-    "emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)": ["2567464fedc4435d7ada1937f77fb5ed", "8188e4c25e7f5f7ad7de8fcb4196f51d"],
-    "emitir_compra_del_requerimiento(uuid,uuid,smallint[],uuid,text,jsonb,date,text,integer,text,boolean)": ["0fe9563971644df61a2b7c60ed30d964", "248686f31c4ed8c646e2401838e9fa5e"],
-    "logistica_alta_material(uuid,text,uuid,uuid,text)": ["e28aa7716d451de99bcf95838df3856f", "ad9b11feaf58a4acc881813770556926"],
-    "fn_oc_linea_origen()": ["5ffb537a4a8fa41999e3b251774540d0", "7ae499da163f9b193ded6dfc6d558c34"]
+    "rq_marcar_en_atencion(uuid,text)": ["9c02cbd19de6b287e148d0c3f72d094c", "a1c0073ac87b3717d933a4c101222670"],
+    "emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)": ["2567464fedc4435d7ada1937f77fb5ed", "b70b403d03ae3855b2fbe99aa1a356b3"],
+    "emitir_compra_del_requerimiento(uuid,uuid,smallint[],uuid,text,jsonb,date,text,integer,text,boolean)": ["0fe9563971644df61a2b7c60ed30d964", "8613a588f97435c96954490b4cb18d48"],
+    "logistica_alta_material(uuid,text,uuid,uuid,text)": ["e28aa7716d451de99bcf95838df3856f", "5bfb43d7604b7dc5980a5ab631ec4a2d"],
+    "fn_oc_linea_origen()": ["5ffb537a4a8fa41999e3b251774540d0", "4dfbc14e2db90022b760e1d80ccd7225"]
   }';
   firma text;
   huella text;
@@ -315,7 +315,8 @@ begin
   -- Almacén sin validar, con el motivo que Almacén acaba de dar
   -- (`entre_areas_seguir`). La validación queda pendiente.
   if v_rq.estado = 'PEDIDO' then
-    if exists (select 1 from public.areas a where a.id = v_rq.area_id and a.requerimiento is distinct from v_rq.tipo) then
+    if v_rq.area_id is null
+       or exists (select 1 from public.areas a where a.id = v_rq.area_id and a.requerimiento is distinct from v_rq.tipo) then
       raise exception 'El pedido % llegó sin el área que lo necesita: Requerimientos la elige al validarlo.', v_rq.numero
         using errcode = 'check_violation';
     end if;
@@ -329,7 +330,22 @@ begin
     select * into v_rq from public.requerimientos where id = p_id;
   end if;
 
-  v_tarde := v_rq.estado = 'EN_ATENCION' and v_rq.revision_stock_en is null;
+  -- Solo el que se compró sin la revisión con esta regla (su pendiente sigue
+  -- abierto): un RQ de antes, comprado sin revisión, no se revisa ahora.
+  v_tarde := v_rq.estado = 'EN_ATENCION' and v_rq.revision_stock_en is null
+             and exists (select 1 from public.pendientes_entre_areas p
+                          where p.regla_codigo = 'STOCK_REVISADO_PARA_COMPRAR' and p.documento_tipo = 'REQUERIMIENTO'
+                            and p.documento_id = p_id and p.estado = 'ABIERTO');
+
+  -- Lo que se pasa del metrado sigue frenando (regla 16) también en la revisión
+  -- tardía: el disparador del metrado solo mira el paso de «Por atender».
+  if v_tarde then
+    v_detalle := public.insumos_fuera_de_metrado(p_id);
+    if v_detalle is not null then
+      raise exception 'En el requerimiento %, % del metrado y espera el visto de Requerimientos: lo revisas cuando Requerimientos lo autorice o Diseño amplíe el metrado.',
+        v_rq.numero, v_detalle using errcode = 'check_violation';
+    end if;
+  end if;
 
   if v_rq.estado <> 'POR_ATENDER' and not v_tarde then
     -- Un reintento con lo mismo que ya se anotó devuelve el mismo RQ.
@@ -514,6 +530,11 @@ begin
   if not found then raise exception 'El requerimiento no existe.'; end if;
   perform public.rq_exigir(v_rq.tipo, 'COMPRAR');
   if v_rq.estado = 'EN_ATENCION' then return p_id; end if;
+  -- Lo que se pasa del metrado frena antes (regla 16): Almacén tampoco podía revisarlo.
+  if v_rq.estado = 'POR_ATENDER' and public.insumos_fuera_de_metrado(p_id) is not null then
+    raise exception 'En el requerimiento %, % del metrado y espera el visto de Requerimientos: se compra cuando Almacén lo revise.',
+      v_rq.numero, public.insumos_fuera_de_metrado(p_id) using errcode = 'check_violation';
+  end if;
   if v_rq.estado = 'POR_ATENDER'
      and not public.entre_areas_deja_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', p_id, v_rq.numero,
                                             v_rq.codigo_interno, coalesce(v_rq.validado_en, v_rq.creado_en)) then
@@ -532,7 +553,9 @@ begin
    where id = p_id;
   perform public.fn_rq_avisar(v_rq, 'En compra: ' || v_rq.numero,
     case when v_rq.estado = 'POR_ATENDER'
-         then 'Logística lo compró sin tu revisión de stock. Cuando el conductor lo deje, recepciónalo y márcalo listo en almacén; si tenías parte, revisa el stock para que Logística lo sepa.'
+         then case when v_rq.tipo = 'ADMINISTRACION' then 'La administradora' else 'Logística' end
+              || ' lo compró sin tu revisión de stock. Cuando llegue, recepciónalo y márcalo listo en almacén; si tenías parte, revisa el stock para que '
+              || case when v_rq.tipo = 'ADMINISTRACION' then 'ella' else 'Logística' end || ' lo sepa.'
          else 'Cuando el conductor lo deje, recepciónalo y márcalo listo en almacén.' end, 'ALMACEN');
   return p_id;
 end;
@@ -610,6 +633,11 @@ begin
      where l.id = any (v_insumos) and r.estado = 'POR_ATENDER'
      order by r.numero
   loop
+    -- Lo que se pasa del metrado frena antes (regla 16): Almacén tampoco podía revisarlo.
+    if public.insumos_fuera_de_metrado(v_rq.id) is not null then
+      raise exception 'En el requerimiento %, % del metrado y espera el visto de Requerimientos: se compra cuando Almacén lo revise.',
+        v_rq.numero, public.insumos_fuera_de_metrado(v_rq.id) using errcode = 'check_violation';
+    end if;
     if not public.entre_areas_deja_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', v_rq.id, v_rq.numero,
                                           v_rq.codigo_interno, v_rq.desde) then
       v_malo := concat_ws(', ', v_malo, v_rq.numero);
@@ -727,6 +755,11 @@ begin
   select * into v_rq from public.requerimientos where id = p_requerimiento_id for update;
   if not found then raise exception 'El requerimiento no existe.'; end if;
   perform public.rq_exigir(v_rq.tipo, 'COMPRAR');
+  -- Lo que se pasa del metrado frena antes (regla 16): Almacén tampoco podía revisarlo.
+  if v_rq.estado = 'POR_ATENDER' and public.insumos_fuera_de_metrado(v_rq.id) is not null then
+    raise exception 'En el requerimiento %, % del metrado y espera el visto de Requerimientos: se compra cuando Almacén lo revise.',
+      v_rq.numero, public.insumos_fuera_de_metrado(v_rq.id) using errcode = 'check_violation';
+  end if;
   if v_rq.estado = 'POR_ATENDER'
      and not public.entre_areas_deja_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', v_rq.id, v_rq.numero,
                                             v_rq.codigo_interno, coalesce(v_rq.validado_en, v_rq.creado_en)) then
@@ -802,9 +835,12 @@ end;
 $function$;
 
 -- 3.1 La OC que llega a Gerencia «sin revisión de stock»: la que compra algún
--- RQ que Almacén todavía no revisó. Solo de las OC que ve quien pregunta.
+-- RQ que se compró sin la revisión de Almacén (tiene el pendiente de la regla
+-- 17). Si Almacén lo revisó después, qué tenía: Gerencia aprueba sabiéndolo.
+-- Un RQ de antes de esta entrega sin revisión no tiene pendiente: no se marca.
+-- Solo de las OC que ve quien pregunta.
 create or replace function public.compras_sin_revision_de_stock(p_compras uuid[])
-returns table (compra uuid, requerimientos text)
+returns table (compra uuid, requerimiento text, revisado_tarde boolean, tenia text)
 language plpgsql
 stable
 security definer
@@ -819,17 +855,28 @@ begin
     raise exception 'Se pregunta por hasta 500 órdenes a la vez.' using errcode = 'check_violation';
   end if;
   return query
-  select l.orden_compra_id, string_agg(distinct r.numero, ', ')
-    from public.requerimiento_lineas l
-    join public.requerimientos r on r.id = l.requerimiento_id
-   where l.orden_compra_id = any (p_compras)
-     and r.revision_stock_en is null and r.estado <> 'ANULADO'
-     and public.ve_la_orden_de_compra(l.orden_compra_id)
-   group by l.orden_compra_id;
+  select c.compra, r.numero, r.revision_stock_en is not null,
+         case when r.revision_stock_en is not null then
+           (select string_agg(rtrim(to_char(x.cantidad_en_stock, 'FM999999990.999'), '.') || ' ' || coalesce(um.codigo, '') || ' ' || x.descripcion,
+                              '; ' order by x.item)
+              from public.requerimiento_lineas x
+              left join public.unidades_medida um on um.id = x.unidad_medida_id
+             where x.requerimiento_id = r.id and x.cantidad_en_stock > 0)
+         end
+    from (select distinct l.orden_compra_id as compra, l.requerimiento_id
+            from public.requerimiento_lineas l
+           where l.orden_compra_id = any (p_compras)) c
+    join public.requerimientos r on r.id = c.requerimiento_id
+   where r.estado <> 'ANULADO'
+     and exists (select 1 from public.pendientes_entre_areas p
+                  where p.regla_codigo = 'STOCK_REVISADO_PARA_COMPRAR' and p.documento_tipo = 'REQUERIMIENTO'
+                    and p.documento_id = r.id and p.estado in ('ABIERTO', 'CERRADO'))
+     and public.ve_la_orden_de_compra(c.compra)
+   order by c.compra, r.numero;
 end;
 $$;
 comment on function public.compras_sin_revision_de_stock(uuid[]) is
-  'De las OC pedidas que ve quien llama, las que compran algún RQ que Almacén todavía no revisó (regla 17), con los números de esos RQ. Gerencia la ve así al aprobar.';
+  'De las OC pedidas que ve quien llama, cada RQ que compran sin la revisión de stock de Almacén (regla 17): si Almacén ya lo revisó después y qué tenía. Gerencia la ve así al aprobar.';
 revoke all on function public.compras_sin_revision_de_stock(uuid[]) from public, anon;
 grant execute on function public.compras_sin_revision_de_stock(uuid[]) to authenticated;
 
@@ -937,15 +984,11 @@ begin
      and not exists (select 1 from public.categorias_material c where c.id = m.categoria_id and c.codigo like 'ADM\_%')
    order by m.unidad_pendiente, m.creado_en limit 1;
   if found then
-    -- Regla 20: con su unidad por confirmar se usa igual, y el pendiente le
-    -- queda a Almacén. La fila se lee con `for update`, como la que la confirma.
-    if v_material.unidad_pendiente then
-      select * into v_material from public.materiales m where m.id = v_material.id for update;
-    end if;
+    -- Regla 20: con su unidad por confirmar se usa igual si la regla no frena.
+    -- El pendiente no se abre aquí, que todavía no hay compra: lo abre la línea
+    -- de la OC al guardarse (`fn_oc_linea_origen`).
     if v_material.unidad_pendiente
-       and not public.entre_areas_deja_seguir('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'MATERIAL', v_material.id,
-                                              v_material.descripcion, null, null,
-                                              'Logística lo eligió para una compra con la unidad por confirmar.') then
+       and coalesce((select g.modo from public.reglas_entre_areas g where g.codigo = 'UNIDAD_CONFIRMADA_DEL_MATERIAL'), 'FRENA') = 'FRENA' then
       raise exception '«%» ya está en el catálogo, pero Almacén todavía no confirma su unidad: pídele que la confirme y vuelve a elegirlo.',
         v_material.descripcion using errcode = 'check_violation';
     end if;
@@ -979,9 +1022,10 @@ AS $function$
 declare
   v_origen   text;
   v_codigo   text;
+  v_area     uuid;
   v_material public.materiales%rowtype;
 begin
-  select origen, codigo_interno into v_origen, v_codigo from public.ordenes_compra_materiales where id = new.orden_compra_id;
+  select origen, codigo_interno, area_id into v_origen, v_codigo, v_area from public.ordenes_compra_materiales where id = new.orden_compra_id;
   if new.requerimiento_detalle_id is null then
     if v_origen is distinct from 'DIRECTA' then
       raise exception 'Una línea sin requerimiento solo va en una orden de compra directa.' using errcode = 'check_violation';
@@ -992,8 +1036,12 @@ begin
     end if;
     -- Regla 20: la unidad por confirmar no frena la compra si la regla lo deja;
     -- el pendiente le queda a Almacén. Se lee con `for update`, como la que la confirma.
+    -- La OC de un área administrativa no pasa por Almacén: ahí la unidad sigue frenando.
     if v_material.unidad_pendiente then
       select * into v_material from public.materiales where id = new.material_id for update;
+      if v_material.unidad_pendiente and v_area is not null then
+        raise exception 'Elige un material activo del catálogo de Almacén, con su unidad definida.' using errcode = 'check_violation';
+      end if;
       if v_material.unidad_pendiente
          and not public.entre_areas_deja_seguir('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'MATERIAL', v_material.id,
                                                 v_material.descripcion, v_codigo, null,
@@ -1091,13 +1139,18 @@ begin
   end if;
   return query
   with rq as (
-    select r.id, r.estado, r.validado_en, r.creado_en, r.revision_stock_en
+    select r.id, r.estado, r.validado_en, r.creado_en, r.revision_stock_en,
+           -- Lo que igual frena: el pedido sin el área que lo necesita (Requerimientos
+           -- la elige al validarlo) o lo que se pasa del metrado (regla 16).
+           (r.estado = 'PEDIDO' and (r.area_id is null or exists (
+              select 1 from public.areas a where a.id = r.area_id and a.requerimiento is distinct from r.tipo)))
+           or (r.estado in ('PEDIDO', 'POR_ATENDER') and public.insumos_fuera_de_metrado(r.id) is not null) as frenado
       from public.requerimientos r
      where r.id = any (p_ids) and r.estado <> 'ANULADO' and public.ve_el_requerimiento(r.id)
   ),
   esperas as (
     -- El pedido que espera su validación, o el que ya siguió sin ella.
-    select rq.id, 'PEDIDO_VALIDADO_PARA_ALMACEN'::text as regla, rq.creado_en as desde
+    select rq.id, 'PEDIDO_VALIDADO_PARA_ALMACEN'::text as regla, rq.creado_en as desde, rq.frenado
       from rq
      where rq.estado = 'PEDIDO'
         or (rq.validado_en is null and exists (
@@ -1106,7 +1159,7 @@ begin
                  and p.documento_id = rq.id and p.estado = 'ABIERTO'))
     union all
     -- El RQ que espera la revisión de stock, o el que Logística compró sin ella.
-    select rq.id, 'STOCK_REVISADO_PARA_COMPRAR', coalesce(rq.validado_en, rq.creado_en)
+    select rq.id, 'STOCK_REVISADO_PARA_COMPRAR', coalesce(rq.validado_en, rq.creado_en), rq.frenado
       from rq
      where rq.estado = 'POR_ATENDER'
         or (rq.revision_stock_en is null and exists (
@@ -1116,11 +1169,12 @@ begin
   )
   select e.id, e.regla, g.modo, g.dias_de_espera::integer, e.desde,
          greatest(public.dias_habiles_entre((e.desde at time zone 'America/Lima')::date, v_hoy), 0),
-         case when g.modo = 'ESPERA'
+         case when g.modo = 'ESPERA' and not e.frenado
               then public.sumar_dias_habiles((e.desde at time zone 'America/Lima')::date, g.dias_de_espera) end,
-         case g.modo when 'AVISA' then true when 'SE_QUITA' then true
+         case when e.frenado then false
+              else case g.modo when 'AVISA' then true when 'SE_QUITA' then true
               when 'ESPERA' then public.dias_habiles_entre((e.desde at time zone 'America/Lima')::date, v_hoy) >= g.dias_de_espera
-              else false end,
+              else false end end,
          exists (select 1 from public.pendientes_entre_areas p
                   where p.regla_codigo = e.regla and p.documento_tipo = 'REQUERIMIENTO'
                     and p.documento_id = e.id and p.estado = 'ABIERTO')
@@ -1192,10 +1246,10 @@ update public.reglas_entre_areas r
      'Valida el pedido que Almacén revisó sin tu validación.', 'REQUERIMIENTO', 'requerimientos',
      'almacen.recibir', 've_el_requerimiento'),
     ('STOCK_REVISADO_PARA_COMPRAR', true, 'almacen.recibir',
-     'Revisa el stock del requerimiento que Logística compró sin tu revisión.', 'REQUERIMIENTO', 'requerimientos',
+     'Revisa el stock del requerimiento que se compró sin tu revisión.', 'REQUERIMIENTO', 'requerimientos',
      'compras.crear', 've_el_requerimiento'),
     ('UNIDAD_CONFIRMADA_DEL_MATERIAL', false, 'almacen.recibir',
-     'Confirma la unidad del material que Logística compró por confirmar.', 'MATERIAL', 'materiales',
+     'La unidad del material que se compró por confirmar se confirma al recibir esa compra.', 'MATERIAL', 'materiales',
      null, null)
   ) as v(codigo, motivo, debe, paso, tipo, tabla, espera, ve)
  where r.codigo = v.codigo and r.modo = 'FRENA'

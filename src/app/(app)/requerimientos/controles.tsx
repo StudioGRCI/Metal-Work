@@ -209,14 +209,15 @@ export function ValidarRequerimiento({
               </Campo>
             </>
           )}
+          {/* Ya revisado por Almacén, la nota es para quien lo pidió. */}
           <Campo
-            etiqueta="Nota para Almacén y quien lo pidió"
+            etiqueta={despues ? 'Nota para quien lo pidió' : 'Nota para Almacén y quien lo pidió'}
             htmlFor={`rq-nota-validacion-${id}`}
-            ayuda="Opcional. Por ejemplo, qué revisar primero o de dónde sacarlo."
+            ayuda={despues ? 'Opcional. Por ejemplo, algo que corregir en el próximo pedido.' : 'Opcional. Por ejemplo, qué revisar primero o de dónde sacarlo.'}
           >
             <AreaTexto id={`rq-nota-validacion-${id}`} name="nota" maxLength={500} rows={3} />
           </Campo>
-          <PieDeVentana error={deLaJustificacion ? null : error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Validar y pasar a Almacén" />
+          <PieDeVentana error={deLaJustificacion ? null : error} enviando={enviando} alCancelar={() => setAbierta(false)} texto={despues ? 'Validar' : 'Validar y pasar a Almacén'} />
         </form>
       </Ventana>
     </>

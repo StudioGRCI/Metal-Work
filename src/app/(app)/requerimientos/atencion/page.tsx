@@ -427,6 +427,13 @@ function insumosPorComprar(
   // compra entero, con el motivo de quien compra en la orden.
   const sinRevision = (r: RequerimientoListado) =>
     r.estado === 'POR_ATENDER' && Boolean(esperas.get(r.id)?.find((e) => e.regla === REGLAS_DE_MATERIALES.comprarSinRevision)?.puedeSeguir)
+  // El que ya se compró sin esa revisión y Almacén todavía no la hace: lo que
+  // quedó sin OC viva (una compra parcial, una OC rechazada) se vuelve a comprar
+  // sin motivo, que ya se dio, y sigue marcado.
+  const compradoSinRevision = (r: RequerimientoListado) =>
+    r.estado === 'EN_ATENCION' && !r.revision_stock_en &&
+    Boolean(esperas.get(r.id)?.find((e) => e.regla === REGLAS_DE_MATERIALES.comprarSinRevision)?.siguio)
+  const sinAnotar = (r: RequerimientoListado) => sinRevision(r) || compradoSinRevision(r)
   // El que más espera, arriba (plan 0): desde que lo tiene quien compra.
   const desde = (r: RequerimientoListado) => {
     const en = espera.get(r.id)?.en
@@ -443,7 +450,7 @@ function insumosPorComprar(
         .flatMap((r) =>
           r.lineas
             // Lo que se pasa del metrado sin el visto de Requerimientos no va en una OC (la base lo rechaza).
-            .filter((l) => (sinRevision(r) ? l.en_stock === null : l.en_stock !== null && l.en_stock < l.cantidad) && (!l.orden_compra || l.compra_rechazada) && !frenaElRq(metrado.get(l.id)?.estado))
+            .filter((l) => (sinAnotar(r) ? l.en_stock === null : l.en_stock !== null && l.en_stock < l.cantidad) && (!l.orden_compra || l.compra_rechazada) && !frenaElRq(metrado.get(l.id)?.estado))
             .map((l) => ({
               id: l.id,
               requerimiento_id: r.id,
@@ -460,6 +467,7 @@ function insumosPorComprar(
               dias: espera.get(r.id)?.dias ?? null,
               desde: espera.get(r.id)?.en ?? null,
               sinRevision: sinRevision(r),
+              sinRevisionDeStock: sinAnotar(r),
             })),
         ),
     }))
@@ -525,8 +533,15 @@ function Fila({
   // queda algún insumo que Almacén no tenía completo y sin su OC viva.
   // También el RQ que Almacén no revisó y ya esperó sus días hábiles (regla 17).
   const compraSinRevision = rq.estado === 'POR_ATENDER' && Boolean(sinRevision?.puedeSeguir)
+  // Ya se compró sin esa revisión: lo que quedó sin OC viva se vuelve a comprar igual.
+  const compradoSinRevision = rq.estado === 'EN_ATENCION' && !rq.revision_stock_en && Boolean(sinRevision?.siguio)
   const generaOc = compra && paraComprar && (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION' || compraSinRevision)
-    && rq.lineas.some((l) => faltaComprar(l) && (!l.orden_compra || l.compra_rechazada) && !frenados.includes(l))
+    && rq.lineas.some(
+      (l) =>
+        (l.en_stock === null ? compraSinRevision || compradoSinRevision : faltaComprar(l)) &&
+        (!l.orden_compra || l.compra_rechazada) &&
+        !frenados.includes(l),
+    )
   const pasos = [
     [`Registrado ${fechaHora(rq.creado_en)}`, rq.fecha_requerida ? `se necesita el ${fecha(rq.fecha_requerida)}` : null].filter(Boolean).join(' · '),
     rq.revision_stock_en && rq.estado !== 'LISTO_EN_ALMACEN' && rq.estado !== 'ENTREGADO' ? `Almacén revisó ${fechaHora(rq.revision_stock_en)}` : null,
@@ -669,14 +684,31 @@ function Fila({
           {recibe && rq.estado === 'PEDIDO' && !seRevisa && (
             <p className="max-w-xs basis-full text-xs text-texto-suave md:text-right" data-espera-validacion>
               <span className="font-medium text-texto">Espera la validación de Requerimientos.</span>{' '}
-              {!rq.area_id
-                ? 'El pedido no dice qué área lo necesita: Requerimientos la elige al validarlo.'
-                : sinValidar?.sigueEl && sinValidar.modo !== 'FRENA'
-                  ? `Si no la da, desde el ${fecha(sinValidar.sigueEl)} puedes revisarlo sin esperar.`
-                  : 'Cuando la dé, queda aquí para revisar.'}
+              {frenados.length > 0
+                ? `${frenados.length === 1 ? 'Un insumo se pasa' : 'Algunos insumos se pasan'} del metrado de Diseño: Requerimientos lo revisa al validarlo, y no se adelanta sin ella.`
+                : !rq.area_id || (sinValidar && sinValidar.modo !== 'FRENA' && !sinValidar.sigueEl)
+                  ? 'El pedido llegó con el área de quien lo pidió y no con la que lo necesita: Requerimientos la elige al validarlo.'
+                  : sinValidar?.sigueEl && sinValidar.modo !== 'FRENA'
+                    ? `Si no la da, desde el ${fecha(sinValidar.sigueEl)} puedes revisarlo sin esperar.`
+                    : 'Cuando la dé, queda aquí para revisar.'}
             </p>
           )}
-          {seRevisa && !freno && (
+          {seRevisa && rq.estado === 'PEDIDO' && (
+            <p className="order-last max-w-xs basis-full text-xs text-texto-suave md:text-right" data-revisar-sin-validacion>
+              <span className="font-medium text-aviso">
+                Requerimientos no lo validó en {sinValidar?.diasDeEspera === 1 ? 'un día hábil' : `${sinValidar?.diasDeEspera ?? 2} días hábiles`}.
+              </span>{' '}
+              Puedes revisarlo con un motivo corto; Requerimientos recibe el aviso para validarlo después.
+            </p>
+          )}
+          {rq.estado === 'EN_ATENCION' && seRevisa && frenados.length > 0 && (
+            <p className="max-w-xs basis-full text-xs text-texto-suave md:text-right" data-espera-metrado>
+              <span className="font-medium text-aviso">Espera el visto de Requerimientos.</span> Se compró sin tu revisión y{' '}
+              {frenados.length === 1 ? 'un insumo se pasa' : 'algunos insumos se pasan'} del metrado de Diseño: lo revisas cuando
+              Requerimientos lo autorice.
+            </p>
+          )}
+          {seRevisa && !freno && !(rq.estado === 'EN_ATENCION' && frenados.length > 0) && (
             <RevisarStock
               sinValidar={rq.estado === 'PEDIDO'}
               tarde={rq.estado === 'EN_ATENCION'}
@@ -708,7 +740,10 @@ function Fila({
             <p className="order-last max-w-xs basis-full text-xs text-texto-suave md:text-right" data-espera-revision>
               {compraSinRevision ? (
                 <>
-                  <span className="font-medium text-aviso">Almacén no revisó el stock en dos días hábiles.</span> Puedes comprarlo sin
+                  <span className="font-medium text-aviso">
+                    Almacén no revisó el stock en {sinRevision.diasDeEspera === 1 ? 'un día hábil' : `${sinRevision.diasDeEspera ?? 2} días hábiles`}.
+                  </span>{' '}
+                  Puedes comprarlo sin
                   esperar: la orden pide un motivo corto y llega a Gerencia marcada «sin revisión de stock».
                 </>
               ) : (

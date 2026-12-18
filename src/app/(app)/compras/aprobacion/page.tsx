@@ -18,7 +18,7 @@ import { resumenDetraccion } from '@/lib/dominio/detraccion'
 import { ORIGEN_COMPRA, destinoDeCompra, situacionCompra } from '@/lib/dominio/logistica'
 import { APROBACION_COMPRA, condicionDePago } from '@/lib/dominio/proveedores'
 import { cantidad, fecha, fechaHora, moneda, precioUnitario } from '@/lib/format'
-import { comprasSinRevisionDeStock, dejaSeguir, reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
+import { comprasSinRevisionDeStock, dejaSeguir, reglasDeCompras, type CompraSinRevision } from '@/lib/datos/reglas-entre-areas'
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { exigirSesion, puede } from '@/lib/sesion'
 
@@ -101,6 +101,12 @@ export default async function PaginaAprobacionCompras() {
             <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-fecha-sin-leer>
               No se pudo leer si Logística corrigió la fecha de entrega: la que ves es la que vale, pero no se sabe si el documento
               decía otra. Recarga la pantalla en un momento.
+            </p>
+          )}
+          {sinRevision === null && pendientes.some((c) => c.tipo === 'OC') && (
+            <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-sin-revision-sin-leer>
+              No se pudo leer qué compras van sin la revisión de stock de Almacén: ninguna lo dice, aunque alguna pueda ir así. Recarga
+              la pantalla en un momento antes de aprobar.
             </p>
           )}
           {pendientes.length === 0 ? (
@@ -293,8 +299,8 @@ function CompraPorAprobar({
   sinRevision,
 }: {
   compra: CompraParaAprobar
-  /** Los RQ que compra sin que Almacén revisara su stock (regla 17): «RQ-0001-2026, RQ-0002-2026». */
-  sinRevision?: string
+  /** Los RQ que compra sin la revisión de stock de Almacén (regla 17). */
+  sinRevision?: CompraSinRevision
   aprueba: boolean
   /** La regla 28 avisa y quien mira puede aprobar la OS sin la cuenta, con un motivo. */
   sinEsperarCuenta: boolean
@@ -321,8 +327,8 @@ function CompraPorAprobar({
             <Insignia tono="neutro">{c.tipo === 'OS' ? 'Servicio' : 'Compra'}</Insignia>
             {c.tipo === 'OC' && origen && c.origen === 'DIRECTA' && <Insignia tono={origen.tono}>{origen.etiqueta}</Insignia>}
             <Insignia tono="aviso">Por aprobar</Insignia>
-            {sinRevision && (
-              <Insignia tono="aviso" title="Almacén todavía no revisa el stock de lo que compra" data-sin-revision>
+            {sinRevision && sinRevision.porRevisar.length > 0 && (
+              <Insignia tono="aviso" data-sin-revision>
                 Sin revisión de stock
               </Insignia>
             )}
@@ -331,12 +337,7 @@ function CompraPorAprobar({
         }
       />
       <TarjetaCuerpo className="space-y-4">
-        {sinRevision && (
-          <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-sin-revision-detalle>
-            <span className="font-medium">Sin revisión de stock.</span> Logística compra {sinRevision.includes(',') ? 'los requerimientos' : 'el requerimiento'}{' '}
-            <span className="tabular">{sinRevision}</span> sin esperar a Almacén: puede que Almacén tenga parte. Almacén ya tiene el aviso para revisarlo.
-          </p>
-        )}
+        <RevisionDeStock sinRevision={sinRevision} />
         {c.motivo && (
           <p className="text-sm text-texto">
             <span className="text-xs text-texto-suave">{c.tipo === 'OS' ? 'Qué se hace: ' : deRq ? 'Para qué: ' : c.area_que_compra ? 'Para qué se compra: ' : 'Por qué sin requerimiento: '}</span>
@@ -504,5 +505,53 @@ function LineaDetraccion({ detraccion }: { detraccion: NonNullable<CompraParaApr
       <Insignia tono={r.tono}>{r.texto}</Insignia>
       {r.detalle && <span className="text-xs text-texto-suave">{r.detalle}</span>}
     </p>
+  )
+}
+
+/** Los números de RQ no se parten al final del renglón. */
+function NumerosDeRq({ numeros }: { numeros: string[] }) {
+  return (
+    <>
+      {numeros.map((n, i) => (
+        <span key={n}>
+          {i > 0 && (i === numeros.length - 1 ? ' y ' : ', ')}
+          <span className="tabular whitespace-nowrap">{n}</span>
+        </span>
+      ))}
+    </>
+  )
+}
+
+/**
+ * Lo que Gerencia tiene que saber de la revisión de stock antes de aprobar
+ * (regla 17): qué RQ se compran sin ella, y si Almacén revisó después, qué tenía.
+ */
+function RevisionDeStock({ sinRevision }: { sinRevision?: CompraSinRevision }) {
+  if (!sinRevision) return null
+  const { porRevisar, revisadosTarde } = sinRevision
+  const conParte = revisadosTarde.filter((r) => r.tenia)
+  const sinParte = revisadosTarde.filter((r) => !r.tenia).map((r) => r.requerimiento)
+  if (porRevisar.length === 0 && revisadosTarde.length === 0) return null
+  return (
+    <div className="space-y-1 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-sin-revision-detalle>
+      {porRevisar.length > 0 && (
+        <p>
+          Se compra {porRevisar.length > 1 ? 'los requerimientos' : 'el requerimiento'} <NumerosDeRq numeros={porRevisar} /> sin
+          esperar la revisión de stock: puede que Almacén tenga parte. Almacén ya tiene el aviso para revisarlo.
+        </p>
+      )}
+      {conParte.map((r) => (
+        <p key={r.requerimiento} data-revisado-tarde>
+          <span className="font-medium">Almacén revisó tarde el <span className="tabular whitespace-nowrap">{r.requerimiento}</span>:</span>{' '}
+          tenía {r.tenia}, ya separado para ese requerimiento. Mira si esta orden compra de más antes de aprobarla.
+        </p>
+      ))}
+      {sinParte.length > 0 && (
+        <p data-revisado-tarde>
+          Almacén revisó después {sinParte.length > 1 ? 'los requerimientos' : 'el requerimiento'} <NumerosDeRq numeros={sinParte} />: no
+          tenía nada, la orden compra lo que hace falta.
+        </p>
+      )}
+    </div>
   )
 }

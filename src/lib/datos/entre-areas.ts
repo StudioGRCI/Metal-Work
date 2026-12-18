@@ -24,6 +24,7 @@ import {
   quienPuede,
   resumirTablero,
   rutaDelDocumento,
+  rutaDelPendiente,
   SIN_PUESTO,
   unificadorDeAreas,
   type AreaEntreAreas,
@@ -567,7 +568,7 @@ async function leerPendientes(): Promise<Pendiente[]> {
       supabase
         .from('pendientes_entre_areas')
         .select(
-          'id, documento_tipo, documento_id, documento_nombre, codigo_interno, motivo, avanzo_por, avanzo_puesto, debe, paso, esperaba_desde, abierto_en,' +
+          'id, regla_codigo, documento_tipo, documento_id, documento_nombre, codigo_interno, motivo, avanzo_por, avanzo_puesto, debe, paso, esperaba_desde, abierto_en,' +
             ' regla:reglas_entre_areas!pendientes_entre_areas_regla_codigo_fkey(nombre)',
         )
         .eq('estado', 'ABIERTO'),
@@ -576,6 +577,7 @@ async function leerPendientes(): Promise<Pendiente[]> {
   if (error) throw new Error(`No se pudieron leer los pendientes entre áreas: ${error.message}`)
   type Fila = {
     id: string
+    regla_codigo: string
     documento_tipo: string
     documento_id: string
     documento_nombre: string | null
@@ -602,7 +604,7 @@ async function leerPendientes(): Promise<Pendiente[]> {
     // Como lo cuenta la base al cerrarlo: desde que esperaba, o desde que siguió.
     desde: p.esperaba_desde ?? p.abierto_en,
     dias: null,
-    ruta: rutaDelDocumento(p.documento_tipo, p.documento_id, p.documento_nombre, p.codigo_interno),
+    ruta: rutaDelPendiente(p.regla_codigo, p.documento_tipo, p.documento_id, p.documento_nombre, p.codigo_interno),
     siguio: { puesto: p.avanzo_puesto, motivo: p.motivo },
     avanzoPor: p.avanzo_por,
   }))

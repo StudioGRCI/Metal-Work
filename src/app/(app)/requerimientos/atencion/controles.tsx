@@ -278,9 +278,11 @@ export function RevisarStock({
   const [vez, setVez] = useState(0)
   return (
     <>
+      {/* En la revisión tardía el primario es «Listo en almacén», que es lo que cierra el RQ. */}
       <Boton
         type="button"
         tamano="sm"
+        variante={tarde ? 'contorno' : undefined}
         onClick={() => {
           setVez((v) => v + 1)
           setAbierta(true)
@@ -295,7 +297,7 @@ export function RevisarStock({
         titulo={`Revisar stock · ${numero}`}
         descripcion={
           tarde
-            ? `${compra[0].toUpperCase()}${compra.slice(1)} ya lo compra sin esta revisión. Anota cuánto tienes de cada insumo: lo que tenías queda separado para este RQ y ${compra} recibe el aviso.`
+            ? `${compra[0].toUpperCase()}${compra.slice(1)} ya lo compra sin esta revisión. Anota cuánto tienes de cada insumo: lo que tenías queda separado para este RQ y ${compra} recibe el aviso para ver si la orden compra de más.`
             : `Anota cuánto tienes de cada insumo. Lo que tienes completo no se compra; lo que falta le llega a ${compra}.`
         }
         ancho="lg"
@@ -421,7 +423,11 @@ function FormularioStock({
                 <p className="tabular text-xs text-texto-suave">
                   Pide {formatoCantidad(l.cantidad)} {l.unidad}
                   {falta !== null &&
-                    (falta === 0 ? ' · lo tienes completo' : ` · se compran ${formatoCantidad(falta)} ${l.unidad}`)}
+                    (falta === 0
+                      ? ' · lo tienes completo'
+                      : tarde
+                        ? ` · te faltan ${formatoCantidad(falta)} ${l.unidad}, que ya se compran`
+                        : ` · se compran ${formatoCantidad(falta)} ${l.unidad}`)}
                 </p>
                 <EnElSistema sistema={sistema} codigo={codigo} />
                 {l.unidad_pendiente && (

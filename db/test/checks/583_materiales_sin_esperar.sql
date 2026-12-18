@@ -17,6 +17,10 @@
 --      y lo cierra.
 --   4. Lo abierto del mismo material, para unirse a él.
 --   5. Vuelta a «Frena»: todo frena como antes, con el mensaje de siempre.
+--   6. Lo que igual frena (auditoría): el RQ que se pasa del metrado no se
+--      compra sin revisión (regla 16 manda), el pedido sin su área no sigue sin
+--      validar, el RQ de antes sin pendiente no se revisa tarde y la OC de un
+--      área administrativa no lleva la unidad por confirmar.
 --
 -- Cada paso con el puesto que lo da y `set local role authenticated`; ADMIN
 -- solo para cambiar el modo de una regla, que es lo único suyo (decisión 6).
@@ -37,7 +41,7 @@ begin
      and u.area_id in (select id from public.areas where codigo in ('PRD'));
   set local session_replication_role = origin;
   foreach v in array array['SUPERVISOR:PRD:sup', 'REQUERIMIENTOS:REQ:req', 'ALMACENERO:ALM:alm', 'COMPRADOR:LOG:log',
-                           'GERENTE:GGE:ger', 'ADMIN:TIC:admin'] loop
+                           'GERENTE:GGE:ger', 'ADMIN:TIC:admin', 'ADMINISTRACION:ADM:adm'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, split_part(v, ':', 3) || '.583@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -67,13 +71,20 @@ begin
     ('CHK583-PER', 'Masilla plástica del check 583', current_setting('prueba.cat')::uuid, current_setting('prueba.und')::uuid, true)
   returning id::text into v;
   perform set_config('prueba.mat_r', v, true);
+  -- Un accesorio que el metrado del código no tiene: se pasa entero (regla 16).
+  insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id) values
+    ('CHK583-FAR', 'Faro LED del check 583',
+     (select id from public.categorias_material where activo and almacen = 'ACCESORIOS' order by codigo limit 1),
+     current_setting('prueba.und')::uuid)
+  returning id::text into v;
+  perform set_config('prueba.mat_far', v, true);
   insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
   select '2060000584' || d, 'PROVEEDOR DE PRUEBA 583', 'Av. Argentina 583, Lima', '999 583 583' from generate_series(0, 9) d
    where public.ruc_es_valido('2060000584' || d) limit 1
   returning id::text into v;
   perform set_config('prueba.proveedor', v, true);
   foreach v in array array['rq_a', 'rq_b', 'rq_c', 'rq_d', 'rq_e', 'rq_f', 'rq_g', 'rq_h', 'oc_d', 'oc_g', 'oc20', 'oc20b', 'oc20c',
-                           'alta', 'alta_q', 'mov20'] loop
+                           'alta', 'alta_q', 'mov20', 'oc20d', 'rq_m', 'rq_i', 'oc_m', 'oc_area'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
@@ -341,8 +352,9 @@ select test.afirmar(
 select pg_temp.como('ger');
 set local role authenticated;
 select test.afirmar(
-  (select requerimientos from public.compras_sin_revision_de_stock(array[pg_temp.id('oc_d')]) where compra = pg_temp.id('oc_d'))
-  = (select numero from public.requerimientos where id = pg_temp.id('rq_d')),
+  (select count(*) = 1 and bool_and(requerimiento = (select numero from public.requerimientos where id = pg_temp.id('rq_d'))
+                                    and not revisado_tarde and tenia is null)
+     from public.compras_sin_revision_de_stock(array[pg_temp.id('oc_d')]) where compra = pg_temp.id('oc_d')),
   '2. la OC le llega a Gerencia «sin revisión de stock», con el RQ que la explica');
 select test.debe_fallar($$ select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', pg_temp.id('rq_d'),
   'Gerencia quiere que se compre ya') $$,
@@ -372,8 +384,10 @@ select test.afirmar(pg_temp.avisos_rq('log', 'rq_d', 'Almacén tenía parte: %')
   '2. Logística sabe que Almacén tenía parte, para revisar si la orden compra de más');
 select pg_temp.como('ger');
 set local role authenticated;
-select test.afirmar(not exists (select 1 from public.compras_sin_revision_de_stock(array[pg_temp.id('oc_d')])),
-  '2. revisado, la OC deja de salir «sin revisión de stock»');
+select test.afirmar(
+  (select count(*) = 1 and bool_and(revisado_tarde and tenia like '1 UND Disco de corte del check 583%')
+     from public.compras_sin_revision_de_stock(array[pg_temp.id('oc_d')])),
+  '2. revisado después, Gerencia ve que Almacén revisó tarde y qué tenía, para aprobar sabiéndolo');
 reset role;
 
 -- Por «En compra» (rq_marcar_en_atencion) y cerrado con «Listo en almacén».
@@ -424,9 +438,15 @@ select test.afirmar(
      from public.pendientes_entre_areas e
     where e.regla_codigo = 'UNIDAD_CONFIRMADA_DEL_MATERIAL' and e.documento_id = pg_temp.id('mat_p')),
   '3. un solo pendiente por material, para Almacén, aunque se compre dos veces');
-select test.afirmar((select estado = 'ABIERTO' from pg_temp.pendiente('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'mat_q'))
+select test.afirmar(pg_temp.pendiente('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'mat_q') is null
                     and pg_temp.avisos('alm', 'mat_p', false) = 1,
-  '3. el material del alta también queda pendiente, y Almacén recibe el aviso');
+  '3. el alta sola no le deja nada a Almacén (todavía no hay qué recibir); la compra del otro sí, con su aviso');
+select pg_temp.como('log');
+set local role authenticated;
+select test.afirmar(pg_temp.directa('oc20d', 'mat_q') = pg_temp.id('oc20d'), '3. comprado, el material del alta');
+reset role;
+select test.afirmar((select estado = 'ABIERTO' from pg_temp.pendiente('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'mat_q')),
+  '3. queda pendiente al comprarlo');
 
 -- Aprobada, Almacén ve la compra abierta del material para unirse a ella.
 set constraints all immediate;
@@ -523,5 +543,97 @@ select test.afirmar(not exists (select 1 from public.pendientes_entre_areas e
                                  where e.documento_id in (pg_temp.id('rq_g'), pg_temp.id('rq_h'), pg_temp.id('mat_r'))
                                    and e.estado = 'ABIERTO'),
   '5. en «Frena» no queda ningún pendiente nuevo');
+
+-- ============================================ 6. Lo que igual frena
+-- 6.1 El RQ que se pasa del metrado no se compra sin la revisión (regla 16 manda).
+select pg_temp.regla('STOCK_REVISADO_PARA_COMPRAR', 'ESPERA', 2, 'Check 583: vuelve a esperar dos días');
+select pg_temp.regla('PEDIDO_VALIDADO_PARA_ALMACEN', 'ESPERA', 2, 'Check 583: vuelve a esperar dos días');
+select pg_temp.regla('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'AVISA', null, 'Check 583: vuelve a avisar');
+-- El metrado de Diseño del código pide un faro; el RQ pide dos.
+select pg_temp.como('admin');
+set local role authenticated;
+select public.guardar_material_codigo(null, 'CHK583-U2', pg_temp.id('mat_far'), 1, null, 'Faro del techo');
+reset role;
+select pg_temp.como('req');
+set local role authenticated;
+select public.emitir_requerimiento(pg_temp.id('rq_m'), 'OPERACION', pg_temp.id('area_prd'), 'CHK583-U2',
+  'Faros que el metrado no tiene, en la prueba 583', null,
+  jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat_far'), 'cantidad', 2)));
+reset role;
+select pg_temp.hace_dias('rq_m');
+-- El metrado ya estaba cuando se pidió.
+set local session_replication_role = replica;
+update public.codigo_materiales set creado_en = now() - interval '11 days' where codigo_interno = 'CHK583-U2';
+set local session_replication_role = origin;
+select test.afirmar(public.insumos_fuera_de_metrado(pg_temp.id('rq_m')) is not null,
+  '6. el RQ de los faros se pasa del metrado y espera el visto');
+select pg_temp.como('log');
+set local role authenticated;
+select test.afirmar(
+  (select not puede_seguir and sigue_el is null from public.requerimientos_entre_areas(array[pg_temp.id('rq_m')])
+    where regla = 'STOCK_REVISADO_PARA_COMPRAR'),
+  '6. pasados sus días, la pantalla no ofrece comprarlo sin revisión: espera el visto');
+select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', pg_temp.id('rq_m'),
+  'Logística intenta comprar los faros sin revisión');
+select test.debe_fallar($$ select public.emitir_compra_de_requerimientos(pg_temp.id('oc_m'),
+    jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat_far'), 'cantidad', 2, 'precio', 40,
+      'insumos', (select jsonb_agg(l.id) from public.requerimiento_lineas l where l.requerimiento_id = pg_temp.id('rq_m')))),
+    pg_temp.id('proveedor'), null, null, 'CONTADO', 0, 'PEN', false) $$,
+  '6. ni con un motivo se compra lo que se pasa del metrado', 'del metrado');
+select test.debe_fallar($$ select public.emitir_compra_del_requerimiento(pg_temp.id('oc_m'), pg_temp.id('rq_m'), array[1]::smallint[],
+    pg_temp.id('proveedor'), null,
+    jsonb_build_array(jsonb_build_object('item', 1, 'material_id', current_setting('prueba.mat_far'), 'cantidad', 2, 'precio', 40)),
+    null, 'CONTADO', 0, 'PEN', false) $$,
+  '6. tampoco desde el RQ', 'del metrado');
+select test.debe_fallar($$ select public.rq_marcar_en_atencion(pg_temp.id('rq_m'), null) $$,
+  '6. ni se pone «En compra»', 'del metrado');
+reset role;
+select test.afirmar((select estado = 'POR_ATENDER' from public.requerimientos where id = pg_temp.id('rq_m')),
+  '6. el RQ sigue esperando el visto, por atender');
+
+-- 6.2 El pedido que llegó con el área de quien lo pidió y no con la que lo
+-- necesita (un colaborador de Diseño pide para el taller) no sigue sin validar:
+-- Requerimientos elige el área al validarlo.
+select pg_temp.como('sup');
+set local role authenticated;
+select public.emitir_requerimiento(pg_temp.id('rq_i'), 'OPERACION', pg_temp.id('area_prd'), 'CHK583-U1',
+  'Discos de un pedido sin su área de taller, en la prueba 583', null, pg_temp.lineas(1));
+reset role;
+set local session_replication_role = replica;
+update public.requerimientos set area_id = (select id from public.areas where codigo = 'DIS') where id = pg_temp.id('rq_i');
+set local session_replication_role = origin;
+select pg_temp.hace_dias('rq_i');
+select pg_temp.como('alm');
+set local role authenticated;
+select test.afirmar(
+  (select not puede_seguir and sigue_el is null from public.requerimientos_entre_areas(array[pg_temp.id('rq_i')])
+    where regla = 'PEDIDO_VALIDADO_PARA_ALMACEN'),
+  '6. el pedido sin su área de taller no ofrece «Revisar sin la validación»');
+select public.entre_areas_seguir('PEDIDO_VALIDADO_PARA_ALMACEN', 'REQUERIMIENTO', pg_temp.id('rq_i'),
+  'Almacén intenta revisar el pedido sin su área');
+select test.debe_fallar($$ select pg_temp.revisar('rq_i', array[0]) $$,
+  '6. y Almacén no lo revisa: Requerimientos elige el área al validarlo', 'Requerimientos la elige al validarlo');
+
+reset role;
+
+-- 6.3 Un RQ de antes, comprado sin revisión y sin pendiente, no se revisa ahora.
+set local session_replication_role = replica;
+update public.requerimientos set estado = 'EN_ATENCION', revision_stock_en = null, revision_stock_por = null
+ where id = pg_temp.id('rq_f');
+set local session_replication_role = origin;
+select pg_temp.como('alm');
+set local role authenticated;
+select test.debe_fallar($$ select pg_temp.revisar('rq_f', array[2]) $$,
+  '6. el RQ de antes sin pendiente no tiene revisión tardía', 'ya pasó la revisión de stock');
+reset role;
+
+-- 6.4 La OC de un área administrativa no la recibe Almacén: ahí la unidad sigue frenando.
+select pg_temp.como('adm');
+set local role authenticated;
+select test.debe_fallar($$ select public.emitir_compra_del_area(pg_temp.id('oc_area'), pg_temp.id('proveedor'), null,
+    'Útiles del check 583', jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat_r'), 'cantidad', 2, 'precio', 5)),
+    null, 'CONTADO', 0, 'PEN', false, 'OFICINA') $$,
+  '6. el área administrativa no compra el material con la unidad por confirmar', 'con su unidad definida');
+reset role;
 
 rollback;

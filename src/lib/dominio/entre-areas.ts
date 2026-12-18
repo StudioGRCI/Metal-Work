@@ -430,6 +430,23 @@ export function rutaDelDocumento(tipo: string, id: string, numero: string | null
   }
 }
 
+/**
+ * Adónde se abre un pendiente: donde se da el paso que se debe, si la regla lo
+ * sabe; si no, la pantalla de su documento. La revisión de stock que se debe
+ * (regla 17) se hace en Atención, y la unidad por confirmar (regla 20) se
+ * confirma al recibir la compra: Almacén no entra al catálogo de materiales.
+ */
+export function rutaDelPendiente(regla: string, tipo: string, id: string, numero: string | null, codigo: string | null): string | null {
+  switch (regla) {
+    case 'STOCK_REVISADO_PARA_COMPRAR':
+      return `/requerimientos/atencion#rq-${id}`
+    case 'UNIDAD_CONFIRMADA_DEL_MATERIAL':
+      return '/almacen/compras?vista=pendientes'
+    default:
+      return rutaDelDocumento(tipo, id, numero, codigo)
+  }
+}
+
 /** Detenido: lleva dos días hábiles o más con la misma área. Sin días contados no se afirma. */
 export function estaDetenida(f: Pick<FilaEntreAreas, 'habiles'>): boolean {
   return f.habiles !== null && f.habiles >= DIAS_HABILES_DETENIDO

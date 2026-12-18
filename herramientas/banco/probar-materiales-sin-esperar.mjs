@@ -13,10 +13,13 @@
  *      compra desde «Generar OC» con un motivo; Almacén tiene el pendiente.
  *   4. Gerencia: la OC llega marcada «Sin revisión de stock».
  *   5. Almacén revisa tarde ese RQ: lo que tenía queda separado y el pendiente
- *      se cierra.
+ *      se cierra; Gerencia ve en la OC que Almacén revisó tarde y qué tenía.
+ *   5b. El RQ que Logística compró a medias sin la revisión: lo que quedó vuelve
+ *      a «Por comprar», marcado «Sin revisión de stock».
  *   6. Logística (regla 20 y la unión): en la OC directa, el material con la
  *      unidad por confirmar se compra y lo dice; el que ya pide un RQ abierto
- *      lo avisa para unirse.
+ *      lo avisa para unirse; el RQ que espera la revisión no ofrece comprarlo, y
+ *      los enlaces abren otra pestaña.
  *   7. Almacén: «Llegó material» y el ingreso general avisan del RQ abierto.
  *
  * Pide discos de corte para la planta (PLANTA), que no se miden contra el
@@ -126,20 +129,25 @@ const [material] = await consulta(
 const [porConfirmar] = await consulta(
   `select id::text, codigo, descripcion from public.materiales where unidad_pendiente and activo order by codigo limit 1`,
 )
+const [otro] = await consulta(
+  `select m.id::text, m.codigo from public.materiales m join public.categorias_material c on c.id = m.categoria_id
+    where m.activo and not m.unidad_pendiente and c.almacen = 'CONSUMIBLES' and m.codigo <> 'DIS-CORTE' order by m.codigo limit 1`,
+)
+const [proveedor] = await consulta(`select id::text from public.proveedores where activo order by razon_social limit 1`)
 const [area] = await consulta(`select id::text from public.areas where nombre = 'Producción'`)
 // Con el código de planta: no es de una unidad y no se mide contra el metrado de Diseño.
 const codigo = { codigo_interno: 'PLANTA' }
-if (!material || !porConfirmar || !area || !codigo) {
+if (!material || !porConfirmar || !area || !codigo || !otro || !proveedor) {
   throw new Error('El banco no tiene el disco de corte, un material con la unidad por confirmar o el área de Producción: prepara el banco de nuevo.')
 }
 
 /** Un RQ del supervisor de Producción: nace como pedido para Requerimientos. */
-async function pedido(justificacion) {
+async function pedido(justificacion, lineas = [{ material_id: material.id, cantidad: 6 }]) {
   const id = randomUUID()
   await comoPuesto(
     'sup.prd',
     `select public.emitir_requerimiento($1::uuid, 'OPERACION', $2::uuid, $3, $4, null, $5::jsonb)`,
-    [id, area.id, codigo.codigo_interno, justificacion, JSON.stringify([{ material_id: material.id, cantidad: 6 }])],
+    [id, area.id, codigo.codigo_interno, justificacion, JSON.stringify(lineas)],
   )
   const [rq] = await consulta(`select id::text, numero, estado from public.requerimientos where id = $1`, [id])
   return rq
@@ -163,7 +171,26 @@ for (const ancho of ANCHOS) {
   const atender = await pedido(`Discos que Almacén no revisa (banco ${ancho})`)
   await comoPuesto('requerimientos', `select public.validar_requerimiento($1::uuid, null)`, [atender.id])
   await haceDiezDias(atender.id)
-  porAncho.set(ancho, { tarde, atender })
+  const parcial = await pedido(`Discos y otro insumo que se compran a medias (banco ${ancho})`, [
+    { material_id: material.id, cantidad: 6 },
+    { material_id: otro.id, cantidad: 3 },
+  ])
+  await comoPuesto('requerimientos', `select public.validar_requerimiento($1::uuid, null)`, [parcial.id])
+  await haceDiezDias(parcial.id)
+  await comoPuesto(
+    'logistica',
+    `select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', $1::uuid, 'Se compra ya lo que el proveedor tiene hoy')`,
+    [parcial.id],
+  )
+  await comoPuesto(
+    'logistica',
+    `select public.emitir_compra_de_requerimientos($1::uuid,
+       jsonb_build_array(jsonb_build_object('material_id', $2::text, 'cantidad', 6, 'precio', 10,
+         'insumos', (select jsonb_agg(l.id) from public.requerimiento_lineas l where l.requerimiento_id = $3::uuid and l.item = 1))),
+       $4::uuid, null, null, 'CONTADO', 0, 'PEN', false)`,
+    [randomUUID(), material.id, parcial.id, proveedor.id],
+  )
+  porAncho.set(ancho, { tarde, atender, parcial })
 }
 const estados = await consulta(`select numero, estado from public.requerimientos where id = any($1::uuid[]) order by numero`, [
   [deHoy.id, ...[...porAncho.values()].flatMap((x) => [x.tarde.id, x.atender.id])],
@@ -284,7 +311,8 @@ async function validarDespues(ancho, rq) {
   await v.waitFor({ timeout: 10000 })
   const texto = limpio(await v.innerText())
   comprobar(/lo revisó sin esperar tu validación/.test(texto) && /Requerimientos no entra/.test(texto), `la ventana cita el motivo de Almacén: «${texto.slice(0, 220)}»`)
-  await v.getByRole('button', { name: 'Validar y pasar a Almacén' }).click()
+  comprobar((await v.getByLabel('Nota para quien lo pidió').count()) === 1, 'la nota ya es para quien lo pidió: Almacén lo revisó')
+  await v.getByRole('button', { name: 'Validar', exact: true }).click()
   const cerrado = await hasta(() => pendiente('PEDIDO_VALIDADO_PARA_ALMACEN', rq.id), (x) => x?.estado === 'CERRADO')
   comprobar(cerrado?.estado === 'CERRADO', 'validarlo cierra el pendiente')
   const [r] = await consulta(`select validado_en is not null as validado, estado from public.requerimientos where id = $1`, [rq.id])
@@ -301,7 +329,7 @@ async function comprarSinRevision(ancho, rq) {
   await ir(log, '/requerimientos/atencion')
   const fila = filaDe(log, rq.numero)
   const nota = limpio(await fila.locator('[data-espera-revision]').innerText().catch(() => ''))
-  comprobar(/Almacén no revisó el stock en dos días hábiles/.test(nota), `la fila dice que puede comprarlo sin esperar: «${nota}»`)
+  comprobar(/Almacén no revisó el stock en 2 días hábiles/.test(nota), `la fila dice que puede comprarlo sin esperar: «${nota}»`)
   await capturar(log, `materiales-sin-esperar-${ancho}-04-logistica-fila.png`, fila)
   await sinDesborde(log, 'Atención de requerimientos (Logística)')
   const enlace = fila.getByRole('link', { name: 'Generar OC' })
@@ -317,6 +345,7 @@ async function comprarSinRevision(ancho, rq) {
   await v.waitFor({ timeout: 10000 })
   const texto = limpio(await v.innerText())
   comprobar(new RegExp(`Almacén todavía no revisa el stock del ${rq.numero}`).test(texto), 'la ventana dice qué falta, de quién, y pide el motivo')
+  comprobar((await v.locator('[data-sin-revision]').count()) === 1, 'y el RQ que atiende va marcado «Sin revisión de stock»')
   await v.locator('#ocd-proveedor').click()
   await log.locator('[role="option"]').first().click()
   await v.locator('[id^="ocd-precio-"]').first().fill('150')
@@ -345,7 +374,8 @@ async function comprarSinRevision(ancho, rq) {
   console.log(`— ${ancho} px · Gerencia ve la ${oc.numero} sin revisión de stock`)
   const ger = await sesion('gerencia', ancho)
   await ir(ger, '/compras/aprobacion')
-  const detalle = ger.getByText(oc.numero).first().locator('xpath=ancestor::*[.//*[@data-sin-revision-detalle]][1]')
+  // La tarjeta de esa OC (su ancla es «OC-<id>»): «Por decidir», arriba, también la nombra.
+  const detalle = ger.locator(`[id="OC-${oc.id}"]`)
   const dice = limpio(await detalle.locator('[data-sin-revision-detalle]').first().innerText().catch(() => ''))
   comprobar(new RegExp(rq.numero).test(dice), `la OC por aprobar dice qué RQ va sin revisión de stock: «${dice.slice(0, 200)}»`)
   comprobar(/Sin revisión de stock/.test(limpio(await detalle.innerText().catch(() => ''))), 'con la insignia «Sin revisión de stock»')
@@ -355,7 +385,7 @@ async function comprarSinRevision(ancho, rq) {
 }
 
 // ------------------------------------------------------------ 5. Almacén revisa tarde
-async function revisarTarde(ancho, rq) {
+async function revisarTarde(ancho, rq, oc) {
   console.log(`— ${ancho} px · Almacén revisa tarde el ${rq.numero}`)
   const alm = await sesion('almacen', ancho)
   await ir(alm, '/requerimientos/atencion')
@@ -363,6 +393,7 @@ async function revisarTarde(ancho, rq) {
   comprobar((await fila.locator('[data-sin-revision]').count()) === 1, 'la fila dice «Sin revisión de stock»')
   const boton = fila.getByRole('button', { name: 'Revisar stock' })
   comprobar((await boton.count()) === 1, 'y sigue ofreciendo «Revisar stock»')
+  comprobar((await fila.getByRole('button', { name: 'Listo en almacén' }).count()) === 1, 'con «Listo en almacén» al lado')
   if ((await boton.count()) === 0) return
   await boton.click()
   const v = ventanaDe(alm)
@@ -378,6 +409,37 @@ async function revisarTarde(ancho, rq) {
   const [r] = await consulta(`select estado, revision_stock_en is not null as revisado from public.requerimientos where id = $1`, [rq.id])
   comprobar(r.revisado && r.estado === 'EN_ATENCION', `revisado, y sigue en compra (${r.estado})`)
   await v.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+  if (!oc) return
+
+  const ger = await sesion('gerencia', ancho)
+  await ir(ger, '/compras/aprobacion')
+  const tarjeta = ger.locator(`[id="OC-${oc.id}"]`)
+  const dice = limpio(await tarjeta.locator('[data-revisado-tarde]').first().innerText().catch(() => ''))
+  comprobar(
+    new RegExp(`Almacén revisó tarde el ${rq.numero}`).test(dice) && /tenía 2 /.test(dice),
+    `Gerencia ve que Almacén revisó tarde y qué tenía: «${dice.slice(0, 200)}»`,
+  )
+  comprobar((await tarjeta.locator('[data-sin-revision]').count()) === 0, 'y la insignia «Sin revisión de stock» ya no va')
+  if (await tarjeta.count()) await capturar(ger, `materiales-sin-esperar-${ancho}-12-gerencia-revisado-tarde.png`, tarjeta.locator('[data-sin-revision-detalle]').first())
+}
+
+// ------------------------------------------------------------ 5b. Lo que quedó de una compra a medias
+async function compraAMedias(ancho, rq) {
+  console.log(`— ${ancho} px · Logística vuelve a comprar lo que quedó del ${rq.numero}`)
+  const log = await sesion('logistica', ancho)
+  await ir(log, '/requerimientos/atencion')
+  const fila = filaDe(log, rq.numero)
+  const enlace = fila.getByRole('link', { name: 'Generar OC' })
+  comprobar((await enlace.count()) === 1, 'la fila en compra ofrece «Generar OC» para lo que quedó')
+  if ((await enlace.count()) === 0) return
+  await enlace.click()
+  await log.waitForURL(/vista=comprar/, { timeout: 20000 })
+  await conReact(log)
+  const marca = log.getByRole('checkbox', { name: new RegExp(`del ${rq.numero}$`) })
+  comprobar((await marca.count()) === 1 && (await marca.isChecked()), `«Por comprar» trae el insumo que quedó (${await marca.count()})`)
+  const filaInsumo = log.locator('tr', { has: marca }).first()
+  comprobar((await filaInsumo.locator('[data-sin-revision]').count()) >= 1, 'marcado «Sin revisión de stock»')
+  await capturar(log, `materiales-sin-esperar-${ancho}-13-por-comprar-a-medias.png`, filaInsumo)
 }
 
 // ------------------------------------------------------------ 6. La OC directa
@@ -411,6 +473,13 @@ async function compraDirecta(ancho, numeros) {
   await aviso.waitFor({ timeout: 15000 }).catch(() => {})
   const abiertos = await avisaLoAbierto(aviso, numeros)
   comprobar(abiertos.ok, `el disco avisa de lo abierto para unirse: «${abiertos.dice}»`)
+  const porRevisar = aviso.locator('li', { hasText: 'espera la revisión de stock de Almacén' })
+  comprobar((await porRevisar.getByRole('link', { name: /Comprarlo/ }).count()) === 0, `el RQ que espera la revisión no ofrece comprarlo (${await porRevisar.count()} así)`)
+  const enlaces = aviso.getByRole('link')
+  comprobar(
+    (await enlaces.count()) > 0 && (await enlaces.evaluateAll((a) => a.every((x) => x.getAttribute('target') === '_blank'))),
+    'sus enlaces abren otra pestaña: la orden escrita no se pierde',
+  )
   comprobar((await v.locator('[data-unidad-por-confirmar]').count()) === 0, 'y la nota de la unidad se va con el otro material')
   await capturar(log, `materiales-sin-esperar-${ancho}-09-directa-abiertos.png`, aviso)
   await log.keyboard.press('Escape')
@@ -442,7 +511,7 @@ async function llegoMaterial(ancho, numeros) {
     const aviso = v.locator('[data-abiertos-del-material]')
     await aviso.waitFor({ timeout: 15000 }).catch(() => {})
     const abiertos = await avisaLoAbierto(aviso, numeros)
-    comprobar(abiertos.ok && /revísalo en Atención para separarlo/.test(abiertos.dice), `«Llegó material» avisa del RQ abierto: «${abiertos.dice}»`)
+    comprobar(abiertos.ok && /en Atención/.test(abiertos.dice), `«Llegó material» avisa del RQ abierto: «${abiertos.dice}»`)
     await capturar(alm, `materiales-sin-esperar-${ancho}-10-llego-material.png`, aviso)
     await alm.keyboard.press('Escape')
     await v.waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
@@ -468,8 +537,9 @@ try {
     const { tarde, atender } = porAncho.get(ancho)
     await almacenSinValidacion(ancho, tarde)
     await validarDespues(ancho, tarde)
-    await comprarSinRevision(ancho, atender)
-    await revisarTarde(ancho, atender)
+    const oc = await comprarSinRevision(ancho, atender)
+    await revisarTarde(ancho, atender, oc)
+    await compraAMedias(ancho, porAncho.get(ancho).parcial)
     const abiertos = [deHoy.numero, ...[...porAncho.values()].flatMap((x) => [x.tarde.numero, x.atender.numero])]
     await compraDirecta(ancho, abiertos)
     await llegoMaterial(ancho, abiertos)

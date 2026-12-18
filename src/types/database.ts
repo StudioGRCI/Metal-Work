@@ -19857,7 +19857,9 @@ export type Database = {
         }
         Returns: {
           compra: string | null
-          requerimientos: string | null
+          requerimiento: string | null
+          revisado_tarde: boolean | null
+          tenia: string | null
         }[]
       }
       comprobante_de_gasto_anotado: {

@@ -151,12 +151,20 @@ export async function compraConUnidadPorConfirmar(): Promise<boolean> {
   return reglas !== null && reglas[REGLAS_DE_MATERIALES.unidadPorConfirmar].modo !== 'FRENA'
 }
 
+/** Lo que una OC compra sin la revisión de stock de Almacén (regla 17). */
+export interface CompraSinRevision {
+  /** Los RQ que Almacén todavía no revisa: «RQ-0001-2026». */
+  porRevisar: string[]
+  /** Los que Almacén revisó después de la compra, con lo que tenía (vacío si no tenía nada). */
+  revisadosTarde: { requerimiento: string; tenia: string | null }[]
+}
+
 /**
- * Las OC que compran un RQ cuyo stock Almacén todavía no revisó (regla 17), con
- * los números de esos RQ: Gerencia las ve marcadas «sin revisión de stock». `null`
- * si no se pudo leer: la tarjeta sigue sin la marca.
+ * Las OC que compran un RQ sin la revisión de stock de Almacén (regla 17):
+ * Gerencia las ve marcadas, y si Almacén lo revisó después, qué tenía, para
+ * aprobar sabiéndolo. `null` si no se pudo leer: la pantalla lo dice.
  */
-export async function comprasSinRevisionDeStock(ids: string[]): Promise<Map<string, string> | null> {
+export async function comprasSinRevisionDeStock(ids: string[]): Promise<Map<string, CompraSinRevision> | null> {
   if (ids.length === 0) return new Map()
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('compras_sin_revision_de_stock', { p_compras: ids.slice(0, 500) })
@@ -164,5 +172,13 @@ export async function comprasSinRevisionDeStock(ids: string[]): Promise<Map<stri
     console.error(`No se pudo leer qué compras van sin la revisión de stock: ${error.message}`)
     return null
   }
-  return new Map((data ?? []).flatMap((f) => (f.compra && f.requerimientos ? [[f.compra, f.requerimientos] as const] : [])))
+  const porCompra = new Map<string, CompraSinRevision>()
+  for (const f of data ?? []) {
+    if (!f.compra || !f.requerimiento) continue
+    const una = porCompra.get(f.compra) ?? { porRevisar: [], revisadosTarde: [] }
+    if (f.revisado_tarde) una.revisadosTarde.push({ requerimiento: f.requerimiento, tenia: f.tenia })
+    else una.porRevisar.push(f.requerimiento)
+    porCompra.set(f.compra, una)
+  }
+  return porCompra
 }

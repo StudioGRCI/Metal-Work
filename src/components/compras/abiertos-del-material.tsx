@@ -1,8 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { Link2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowUpRight, Link2 } from 'lucide-react'
+import { type ReactNode, useEffect, useState } from 'react'
 
 import { abiertosDelMaterial, type AbiertoDelMaterial } from '@/app/(app)/acciones-abiertos'
 import { esDeLaVersionAnterior } from '@/lib/envio'
@@ -71,10 +71,16 @@ export function AbiertosDelMaterial({
           <p className="flex items-start gap-2 font-medium text-texto">
             <Link2 aria-hidden className="mt-0.5 size-4 shrink-0 text-acento" />
             {para === 'compra'
-              ? 'Ya hay un pedido o una compra abiertos para esto: únelo a ellos en vez de comprarlo suelto.'
+              ? filas.length > 1
+                ? 'Ya hay pedidos o compras abiertos para esto: únelo a ellos en vez de comprarlo suelto.'
+                : 'Ya hay un pedido o una compra abiertos para esto: únelo en vez de comprarlo suelto.'
               : sinCompras
-                ? 'Un requerimiento abierto espera este material: después de guardarlo, revísalo en Atención para separarlo.'
-                : 'Ya hay una compra o un pedido abiertos para esto: únelo a ellos en vez de registrarlo suelto.'}
+                ? filas.length > 1
+                  ? 'Hay requerimientos abiertos que esperan este material: después de guardarlo, atiéndelos en Atención.'
+                  : 'Un requerimiento abierto espera este material: después de guardarlo, atiéndelo en Atención.'
+                : filas.length > 1
+                  ? 'Ya hay compras o pedidos abiertos para esto: únelo a ellos en vez de registrarlo suelto.'
+                  : 'Ya hay una compra o un pedido abiertos para esto: únelo en vez de registrarlo suelto.'}
           </p>
           <ul className="mt-2 space-y-2">
             {vistas.map((f) => (
@@ -111,19 +117,27 @@ function Abierto({ fila: f, para, material, unidad }: { fila: AbiertoDelMaterial
     </span>
   )
   const de = material ? <span className="text-texto-suave">{material}: </span> : null
-  // En el teléfono el enlace va en su renglón: con 44 px dentro de la frase, abría un hueco entre sus dos líneas.
-  const enlace = 'flex min-h-11 w-fit items-center font-medium text-acento hover:underline sm:inline-flex sm:min-h-0'
   if (f.tipo === 'REQUERIMIENTO') {
+    // Por atender todavía espera la revisión de stock: no se compra ni se marca listo desde aquí.
+    const porRevisar = f.estado === 'POR_ATENDER'
     return (
       <li className="text-texto">
         {de}
-        {documento} {para === 'compra' ? <>lo pide y espera su compra: le faltan {cuanto}.</> : <>lo espera: le faltan {cuanto}.</>}{' '}
-        <Link
-          href={para === 'compra' ? `/requerimientos/atencion?vista=comprar&rq=${f.documento}` : `/requerimientos/atencion#rq-${f.documento}`}
-          className={enlace}
-        >
-          {para === 'compra' ? 'Comprarlo desde su RQ' : 'Ver el RQ en Atención'}
-        </Link>
+        {documento}{' '}
+        {porRevisar ? (
+          para === 'compra' ? (
+            <>lo pide ({cuanto}) y espera la revisión de stock de Almacén: se compra lo que falte después.</>
+          ) : (
+            <>lo pide ({cuanto}) y espera tu revisión de stock: al revisarlo, cuenta lo que entra ahora.</>
+          )
+        ) : para === 'compra' ? (
+          <>lo pide y espera su compra: le faltan {cuanto}.</>
+        ) : (
+          <>lo espera: le faltan {cuanto}. Con lo que entra, márcalo «Listo en almacén».</>
+        )}{' '}
+        <EnOtraPestana href={para === 'compra' && !porRevisar ? `/requerimientos/atencion?vista=comprar&rq=${f.documento}` : `/requerimientos/atencion#rq-${f.documento}`}>
+          {para === 'compra' && !porRevisar ? 'Comprarlo desde su RQ' : 'Ver el RQ en Atención'}
+        </EnOtraPestana>
       </li>
     )
   }
@@ -131,9 +145,29 @@ function Abierto({ fila: f, para, material, unidad }: { fila: AbiertoDelMaterial
     <li className="text-texto">
       {de}
       {documento} {para === 'compra' ? <>ya lo compra: faltan llegar {cuanto}.</> : <>todavía no termina de llegar: faltan {cuanto}.</>}{' '}
-      <Link href={para === 'compra' ? `/compras/ordenes#oc-${f.documento}` : '/almacen/compras?vista=pendientes'} className={enlace}>
+      <EnOtraPestana href={para === 'compra' ? `/compras/ordenes#oc-${f.documento}` : '/almacen/compras?vista=pendientes'}>
         {para === 'compra' ? 'Ver la OC' : 'Recibirla desde Compras'}
-      </Link>
+      </EnOtraPestana>
     </li>
+  )
+}
+
+/**
+ * El enlace abre otra pestaña: lo que se está escribiendo (la OC, el ingreso)
+ * queda donde estaba. En el teléfono va en su renglón: con 44 px dentro de la
+ * frase, abría un hueco entre sus dos líneas.
+ */
+function EnOtraPestana({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      target="_blank"
+      rel="noopener"
+      className="flex min-h-11 w-fit items-center gap-0.5 font-medium text-acento hover:underline sm:inline-flex sm:min-h-0"
+    >
+      {children}
+      <ArrowUpRight aria-hidden className="size-3.5" />
+      <span className="sr-only"> (se abre en otra pestaña)</span>
+    </Link>
   )
 }
