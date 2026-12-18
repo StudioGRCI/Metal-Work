@@ -1344,7 +1344,9 @@ grant execute on function public.abiertos_del_material(uuid[]) to authenticated;
 -- en Atención, Logística leía «Almacén · hace 10 días» junto a «desde el 21/12
 -- puedes comprarlo sin esperar». Se cambia solo esa expresión (y su comentario)
 -- dentro de `recorrido_de_requerimientos`, que es larga: con la guarda de su
--- texto, como las de la sección 0, y sin tocar nada más. Idempotente.
+-- texto, como las de la sección 0, y sin tocar nada más. Idempotente. Su texto
+-- entero ya no está en un archivo: quien la redefina parte de
+-- `pg_get_functiondef` de una base con esta migración, no de la 20261203400000.
 do $$
 declare
   antes constant text := 'bcec9cd30cf6b255f99c1e0e5c660643';

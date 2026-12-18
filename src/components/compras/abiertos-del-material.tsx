@@ -71,7 +71,7 @@ export function AbiertosDelMaterial({
     <div role="status" className={filas.length > 0 || fallo ? 'rounded-[var(--radius-base)] border border-borde bg-superficie-2 p-3 text-sm' : 'sr-only'} data-abiertos-del-material={filas.length || undefined}>
       {fallo && (
         <p className="text-texto-suave" data-abiertos-sin-leer>
-          No se pudo leer si ya hay un pedido o una compra abiertos de este material. Puedes seguir: si dudas, míralo en Atención.
+          {`No se pudo leer si ya hay ${sinCompras ? 'un requerimiento abierto' : 'un pedido o una compra abiertos'} de ${clave.includes(',') ? 'estos materiales' : 'este material'}. Puedes seguir: si dudas, míralo en Atención.`}
         </p>
       )}
       {filas.length > 0 && (
