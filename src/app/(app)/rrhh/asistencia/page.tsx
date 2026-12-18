@@ -24,14 +24,15 @@ export default async function PaginaAsistencia({ searchParams }: PageProps<'/rrh
   const fecha = consulta && fechaValida(params.fecha) ? params.fecha : hoy
   const esHoy = fecha === hoy
 
-  // Quien no tiene ficha en Personal (regla 30): si no se pudo leer, la lista sigue como antes.
+  // Quien no tiene ficha en Personal (regla 30): si no se pudo leer, la lista
+  // sigue como antes y se dice arriba de ella.
   const [personal, marcas, porConfirmar] = await Promise.all([
     listarTrabajadores('activos'),
     marcasDelDia(fecha),
     Promise.all([personasPorConfirmar(), marcasPorConfirmarDelDia(fecha), personaPorConfirmar(REGLAS_DE_PERSONAL.asistenciaPorConfirmar)])
       .then(([personas, marcasPc, ofrece]) => ({ personas, marcas: marcasPc, ofrece }))
       .catch((e: unknown) => {
-        console.error(e)
+        console.error('[asistencia] No se pudo leer lo que está por confirmar:', e)
         return null
       }),
   ])
@@ -83,6 +84,13 @@ export default async function PaginaAsistencia({ searchParams }: PageProps<'/rrh
           )}
         </p>
       </div>
+
+      {porConfirmar === null && (
+        <p role="status" className="mb-3 rounded-xl bg-aviso-suave p-3 text-sm text-texto" data-por-confirmar-sin-leer>
+          No se pudo leer a la gente por confirmar (la que marcó Portería sin ficha en Personal). La lista del personal sigue
+          aquí; vuelve a cargar la pantalla en un momento.
+        </p>
+      )}
 
       <Marcador
         // Otro día es otra lista: sin esto, Next deja montado el marcador al

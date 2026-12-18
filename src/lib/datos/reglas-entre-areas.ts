@@ -52,7 +52,10 @@ export const reglasDeMateriales = cache(
  */
 export async function personaPorConfirmar(regla: ReglaDePersonal): Promise<boolean> {
   const reglas = await reglasDePersonal()
-  return reglas !== null && reglas[regla].gobernada && reglas[regla].modo !== 'FRENA'
+  if (reglas === null || !reglas[regla].gobernada) return false
+  // «Espera» pide una fecha desde la que se cuenta, y una persona no la tiene:
+  // ahí la base frena igual, y la pantalla no ofrece lo que no va a entrar.
+  return reglas[regla].modo === 'AVISA' || reglas[regla].modo === 'SE_QUITA'
 }
 
 const reglasDePersonal = cache(

@@ -230,13 +230,32 @@ export async function confirmarPersonaPorConfirmar(
   revalidatePath('/entre-areas')
   const marcas = Number(fila.marcas_pasadas ?? 0)
   const lineas = Number(fila.lineas_pasadas ?? 0)
+  if (fila.repetida) {
+    return {
+      ok: true,
+      mensaje: 'Ya estaba confirmada con esa ficha: lo suyo pasó la primera vez.',
+      datos: { marcas, lineas },
+    }
+  }
+  const yaEstaban = Number(fila.ya_estaban ?? 0)
+  const noPasaron = Number(fila.no_pasaron ?? 0)
   const partes = [
     marcas > 0 ? `${marcas} ${marcas === 1 ? 'marca pasó' : 'marcas pasaron'} a su asistencia` : null,
-    lineas > 0 ? `${lineas} ${lineas === 1 ? 'línea de reporte pasó' : 'líneas de reporte pasaron'} a su tareo` : null,
+    lineas > 0 ? `${lineas} ${lineas === 1 ? 'línea de reporte pasó' : 'líneas de reporte pasaron'} con su ficha` : null,
+  ].filter(Boolean)
+  const aparte = [
+    yaEstaban > 0
+      ? `${yaEstaban} ${yaEstaban === 1 ? 'ya estaba' : 'ya estaban'} en el personal con su ficha y no se ${yaEstaban === 1 ? 'pasó' : 'pasaron'} otra vez`
+      : null,
+    noPasaron > 0
+      ? `${noPasaron} ${noPasaron === 1 ? 'línea no pasó' : 'líneas no pasaron'} (pasaría de 16 horas en el día u otra regla del reporte): su porqué queda en el reporte`
+      : null,
   ].filter(Boolean)
   return {
     ok: true,
-    mensaje: `Confirmada: ${partes.length > 0 ? partes.join(' y ') : 'no tenía marcas ni horas por pasar'}.`,
+    mensaje:
+      `Confirmada: ${partes.length > 0 ? partes.join(' y ') : 'no tenía marcas ni horas por pasar'}.` +
+      (aparte.length > 0 ? ` ${aparte.join('; ').replace(/^./, (l) => l.toUpperCase())}.` : ''),
     datos: { marcas, lineas },
   }
 }

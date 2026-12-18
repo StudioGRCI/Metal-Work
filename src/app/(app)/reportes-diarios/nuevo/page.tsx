@@ -29,7 +29,9 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
   const subcontratoInicial = typeof subcontratoPedido === 'string' && GUID.test(subcontratoPedido) ? subcontratoPedido : null
   // Lo que se puede elegir en ese código se lee junto con lo demás. Si falla, el
   // formulario lo dice: una lista vacía diría que el código no tiene nada.
-  const [personal, codigos, observado, leidas, porCronograma] = await Promise.all([
+  // Quien no tiene ficha de taller (regla 11) también: si no se pudo leer, el
+  // formulario sigue solo con la lista de RR. HH. y lo dice.
+  const [personal, codigos, observado, leidas, porCronograma, porConfirmar] = await Promise.all([
     personalParaReporte(),
     codigosInternos(),
     typeof idCorrige === 'string' && GUID.test(idCorrige) ? reporteDiario(idCorrige, false) : Promise.resolve(null),
@@ -40,16 +42,14 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
         )
       : Promise.resolve({ opciones: [], error: null }),
     reportaPorCronograma(perfil.area_id),
+    Promise.all([personaPorConfirmar(REGLAS_DE_PERSONAL.reportePorConfirmar), personasPorConfirmar()]).then(
+      ([ofrece, personas]) => ({ ofrece, personas, fallo: false }),
+      (e: unknown) => {
+        console.error('[reporte diario] No se pudo leer lo que está por confirmar:', e)
+        return { ofrece: false, personas: [] as PersonaPorConfirmar[], fallo: true }
+      },
+    ),
   ])
-  // Quien no tiene ficha de taller (regla 11): si no se pudo leer o la regla
-  // frena, el formulario sigue como antes, solo con la lista de RR. HH.
-  const porConfirmar = await Promise.all([personaPorConfirmar(REGLAS_DE_PERSONAL.reportePorConfirmar), personasPorConfirmar()]).then(
-    ([ofrece, personas]) => ({ ofrece, personas }),
-    (e: unknown) => {
-      console.error(e)
-      return { ofrece: false, personas: [] as PersonaPorConfirmar[] }
-    },
-  )
 
   // Se corrige solo un reporte propio que Gerencia o RR. HH. observaron y que
   // nadie anuló todavía: lo mismo que exige `registrar_reporte_corregido`.
@@ -170,6 +170,12 @@ export default async function PaginaNuevoReporte({ searchParams }: PageProps<'/r
       {corrige && observado?.observacion && (
         <p className="mb-4 max-w-3xl rounded-lg border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-observacion>
           <span className="font-medium">Lo que observó {AREA_QUE_VALIDA[observado.observacion_area ?? 'RRHH']}:</span> {observado.observacion}
+        </p>
+      )}
+      {porConfirmar.fallo && (
+        <p role="status" className="mb-4 max-w-3xl rounded-xl bg-aviso-suave p-3 text-sm text-texto" data-por-confirmar-sin-leer>
+          No se pudo leer a la gente por confirmar: por ahora solo puedes elegir al personal de la lista de Recursos Humanos. Vuelve
+          a cargar la pantalla en un momento.
         </p>
       )}
       <Tarjeta className="max-w-3xl">

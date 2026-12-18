@@ -19,7 +19,13 @@
 --   5. RR. HH. descarta con su motivo: lo marcado queda sin pasar, y Portería
 --      ya no la marca. El administrador mira, pero no confirma.
 --   6. Portería anula su marca por confirmar de hoy, la salida antes que el ingreso.
---   7. Vuelta a «Frena»: todo frena como antes, con el mensaje de siempre.
+--   6b. Lo que encontraron los auditores: quien tiene ficha fuera del taller
+--      entra al reporte por confirmar (la puerta, no); el descarte dice por qué
+--      no pasan sus horas; la línea que pasaría de 16 horas no frena la
+--      confirmación; y repetirla dice que ya estaba.
+--   7. Vuelta a «Frena»: todo frena como antes, con el mensaje de siempre (con
+--      el nombre de la persona), y la corrección de un reporte observado
+--      conserva a quien ya iba en él.
 --
 -- Cada paso con el puesto que lo da y `set local role authenticated`; ADMIN
 -- solo para el armazón y para cambiar el modo de una regla. Termina en rollback.
@@ -47,7 +53,8 @@ select set_config('prueba.sup', :'sup_id', true);
 do $$
 declare v text;
 begin
-  foreach v in array array['juan', 'luis_t', 'pedro_t', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'ra', 'rb', 'rc', 'rd', 're'] loop
+  foreach v in array array['juan', 'luis_t', 'pedro_t', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'ra', 'rb', 'rc', 'rd', 're',
+                         'rf', 'rg', 'rh', 'ri', 'rj', 'carla_t', 'sara_t'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
@@ -256,8 +263,8 @@ select public.rrhh_guardar_planilla_trabajador(pg_temp.id('luis_t'), 'TALLER');
 select public.rrhh_guardar_costo_trabajador(pg_temp.id('luis_t'), 3000);
 select test.afirmar((select lineas_pasadas = 2 and marcas_pasadas = 0 and ya_estaban = 0 from public.confirmar_persona_por_confirmar(pg_temp.id('luis'), pg_temp.id('luis_t'))),
   'con la ficha de taller, RR. HH. confirma a Luis: sus dos líneas pasan');
-select test.afirmar((select count(*) from public.confirmar_persona_por_confirmar(pg_temp.id('luis'), pg_temp.id('luis_t')) where lineas_pasadas = 0) = 1,
-  'confirmarlo otra vez con la misma ficha no pasa nada dos veces');
+select test.afirmar((select count(*) from public.confirmar_persona_por_confirmar(pg_temp.id('luis'), pg_temp.id('luis_t')) where lineas_pasadas = 0 and repetida) = 1,
+  'confirmarlo otra vez con la misma ficha no pasa nada dos veces, y dice que ya estaba');
 select test.debe_fallar(format('select * from public.confirmar_persona_por_confirmar(%L, %L)', pg_temp.txt('luis'), pg_temp.txt('juan')),
   'ni se confirma con otra ficha', 'Ya se confirmó con otra ficha');
 reset role;
@@ -342,6 +349,74 @@ select test.debe_fallar(format('select public.anular_asistencia_por_confirmar(%L
   'la que ya pasó al personal se anula allá', 'ya pasó al personal');
 reset role;
 
+-- ============================================ 6b. Lo que encontraron los auditores
+-- Carla tiene ficha, pero en la planilla administrativa: no está en la lista del supervisor.
+select test.como_usuario(:'rrhh_id');
+set local role authenticated;
+select public.rrhh_guardar_trabajador(pg_temp.id('carla_t'), 'Carla', 'Oficina', '70003584', 'Asistente',
+  (select id from public.areas where codigo = 'MTZ'), '08:00', '18:00', 'Banco de Pruebas', 'AHORROS', '191-0000000-3-84', null);
+select public.rrhh_guardar_planilla_trabajador(pg_temp.id('carla_t'), 'ADMINISTRATIVA');
+reset role;
+select test.como_usuario(:'sup_id');
+set local role authenticated;
+select test.afirmar(public.registrar_reportes_diarios(pg_temp.txt('hoy')::date, 'Avance del día', 'Lo que se avanzó',
+    jsonb_build_array(pg_temp.codigo('rf', 'CHK584_SR_F_1_26/45',
+      jsonb_build_array(jsonb_build_object('nombres', 'Carla', 'apellidos', 'Oficina', 'horas', 3),
+                        jsonb_build_object('nombres', 'Olga', 'apellidos', 'Observada', 'horas', 9),
+                        jsonb_build_object('nombres', 'Elmer', 'apellidos', 'Descartado', 'horas', 2))))
+    , 'Seguir con el armado.') = array[pg_temp.id('rf')],
+  'Carla, con ficha fuera del taller, entra al reporte por confirmar: en la lista del supervisor no está');
+reset role;
+select test.como_usuario(:'por_id');
+set local role authenticated;
+select test.debe_fallar(format('select * from public.marcar_asistencia_por_confirmar(%L, null, ''Carla'', ''Oficina'', ''INGRESO'', null)', pg_temp.txt('m6')),
+  'en la puerta, en cambio, se la busca en todo el personal', 'ya está en el personal de Recursos Humanos');
+reset role;
+select set_config('prueba.olga', pg_temp.persona('Olga Observada')::text, true);
+select set_config('prueba.elmer', pg_temp.persona('Elmer Descartado')::text, true);
+select test.como_usuario(:'rrhh_id');
+set local role authenticated;
+select public.descartar_persona_por_confirmar(pg_temp.id('elmer'), 'Vino un día a ver el taller, no es del personal.');
+reset role;
+select test.afirmar((select sin_pasar from public.reporte_diario_por_confirmar where persona_id = pg_temp.id('elmer'))
+                      = 'Recursos Humanos la descartó: Vino un día a ver el taller, no es del personal.',
+  'descartado Elmer, su línea del reporte dice por qué no pasó');
+-- Sara: 8 h por confirmar; después RR. HH. le hace su ficha y el supervisor le pone 10 h con ella.
+select test.como_usuario(:'sup_id');
+set local role authenticated;
+select public.registrar_reportes_diarios(pg_temp.txt('hoy')::date, 'Avance del día', 'Lo que se avanzó',
+    jsonb_build_array(pg_temp.codigo('rh', 'CHK584_SR_H_1_26/46',
+      jsonb_build_array(jsonb_build_object('nombres', 'Sara', 'apellidos', 'Tope', 'horas', 8)))), 'Seguir con el armado.');
+reset role;
+select set_config('prueba.sara', pg_temp.persona('Sara Tope')::text, true);
+select test.como_usuario(:'rrhh_id');
+set local role authenticated;
+select public.rrhh_guardar_trabajador(pg_temp.id('sara_t'), 'Sara', 'Tope', '70004584', 'Ayudante',
+  (select id from public.areas where codigo = 'MTZ'), '08:00', '18:00', 'Banco de Pruebas', 'AHORROS', '191-0000000-4-84', null);
+select public.rrhh_guardar_planilla_trabajador(pg_temp.id('sara_t'), 'TALLER');
+reset role;
+select test.como_usuario(:'sup_id');
+set local role authenticated;
+select public.registrar_reportes_diarios(pg_temp.txt('hoy')::date, 'Avance del día', 'Lo que se avanzó',
+    jsonb_build_array(pg_temp.codigo('ri', 'CHK584_SR_I_1_26/47',
+      jsonb_build_array(jsonb_build_object('trabajador_id', pg_temp.txt('sara_t'), 'horas', 10)))), 'Seguir con el armado.');
+reset role;
+select test.como_usuario(:'rrhh_id');
+set local role authenticated;
+select test.afirmar((select lineas_pasadas = 0 and no_pasaron = 1 and not repetida
+                       from public.confirmar_persona_por_confirmar(pg_temp.id('sara'), pg_temp.id('sara_t'))),
+  'confirmar a Sara no se frena por la línea que pasaría de 16 horas: esa no pasa, y se cuenta');
+reset role;
+select test.afirmar((select sin_pasar like '%pasaría de 16 horas%' from public.reporte_diario_por_confirmar where persona_id = pg_temp.id('sara'))
+                    and (select trabajador_id from public.personas_por_confirmar where id = pg_temp.id('sara')) = pg_temp.id('sara_t')
+                    and (select coalesce(sum(horas), 0) from public.reporte_diario_personal where trabajador_id = pg_temp.id('sara_t')) = 10,
+  'su línea dice por qué no pasó, Sara queda confirmada y en el día suma solo sus 10 h');
+-- RR. HH. observa el reporte de Olga: el supervisor lo corrige más abajo, con la regla en Frena.
+select test.como_usuario(:'rrhh_id');
+set local role authenticated;
+select public.observar_reporte_diario(pg_temp.id('rf'), 'RRHH', 'Revisa las horas de Carla: no cuadran con la puerta.');
+reset role;
+
 -- ============================================ 7. Vuelta a «Frena»
 select pg_temp.regla('PERSONA_REGISTRADA_PARA_LA_ASISTENCIA', 'FRENA');
 select pg_temp.regla('FICHA_DE_TALLER_PARA_EL_REPORTE_DIARIO', 'FRENA');
@@ -359,7 +434,14 @@ select test.como_usuario(:'sup_id');
 set local role authenticated;
 select test.debe_fallar(pg_temp.reportar_sql('re', 'CHK584_SR_E_1_26/44',
     jsonb_build_array(jsonb_build_object('nombres', 'Nadia', 'apellidos', 'Frenada', 'horas', 2))),
-  'con la regla 11 en Frena, el reporte no lleva a la persona por confirmar', 'Elige al personal de la lista de Recursos Humanos.');
+  'con la regla 11 en Frena, el reporte no lleva a la persona por confirmar, y dice a quién',
+  'Nadia Frenada no tiene ficha de taller, y hoy el reporte diario lleva solo al personal de la lista de Recursos Humanos');
+select test.afirmar(public.registrar_reporte_corregido(pg_temp.id('rf'), pg_temp.id('rg'), pg_temp.txt('hoy')::date, 'CHK584_SR_F_1_26/45',
+    'Avance del día', 'Lo que se avanzó, corregido',
+    jsonb_build_array(jsonb_build_object('descripcion', 'Armado del cajón', 'avance', 30,
+      'personal', jsonb_build_array(jsonb_build_object('persona_id', pg_temp.txt('olga'), 'horas', 9)))),
+    '[]'::jsonb, '[]'::jsonb, 'Seguir con el armado.') = pg_temp.id('rg'),
+  'la corrección del reporte observado conserva a Olga, que ya iba en él, aunque la regla frene (y sus 9 h no se cuentan dos veces)');
 select test.afirmar(public.registrar_reportes_diarios(pg_temp.txt('hoy')::date, 'Avance del día', 'Lo que se avanzó',
     jsonb_build_array(pg_temp.codigo('re', 'CHK584_SR_E_1_26/44',
       jsonb_build_array(jsonb_build_object('trabajador_id', pg_temp.txt('juan'), 'horas', 2))))

@@ -46,8 +46,8 @@ export function PorConfirmar({ personas, fichas, gestiona }: { personas: PorConf
     <Tarjeta className="overflow-hidden" id="por-confirmar" data-por-confirmar>
       <TarjetaCabecera
         titulo={`Por confirmar (${personas.length})`}
-        descripcion="Marcadas en Portería o puestas en un reporte diario sin ficha: sus marcas y horas esperan a que las unas a su ficha."
-        ayuda="Portería y la supervisión no esperan a Recursos Humanos para registrar a alguien nuevo: lo registran por confirmar. Si ya tiene ficha, elígela en «Confirmar». Si todavía no, regístrala con «Registrar persona» y vuelve aquí. Al confirmar, sus marcas pasan a su asistencia con su tardanza y sus horas al tareo con su costo. Si no es del personal, descártala con su motivo: no se borra."
+        descripcion={loQueEspera(personas)}
+        ayuda="Son las personas marcadas en Portería o puestas en un reporte diario sin ficha en Personal. Portería y la supervisión no esperan a Recursos Humanos para registrar a alguien nuevo: lo registran por confirmar, y sus marcas y horas no van a planilla ni a costos hasta que las unas a su ficha. Si ya tiene ficha, elígela en «Confirmar». Si todavía no, regístrala con «Registrar persona» y vuelve aquí. Al confirmar, sus marcas pasan a su asistencia con su tardanza y sus horas al tareo con su costo. Si no es del personal, descártala con su motivo: no se borra."
       />
       <p role="status" className={aviso ? 'border-b border-borde bg-exito-suave px-4 py-2 text-sm text-texto' : 'sr-only'}>
         {aviso && <span key={aviso.clave}>{aviso.texto}</span>}
@@ -72,6 +72,17 @@ export function PorConfirmar({ personas, fichas, gestiona }: { personas: PorConf
       </Tabla>
     </Tarjeta>
   )
+}
+
+/** Lo que espera en toda la bandeja: cambia con los datos, por eso va a la vista. */
+function loQueEspera(personas: PorConfirmarDeRrhh[]) {
+  const marcas = personas.reduce((n, p) => n + p.marcas, 0)
+  const horas = personas.reduce((n, p) => n + (p.lineas > 0 ? p.horas : 0), 0)
+  const partes = [
+    marcas > 0 ? `${marcas} ${marcas === 1 ? 'marca de Portería' : 'marcas de Portería'}` : null,
+    horas > 0 ? `${horasCortas(horas)} de reportes diarios` : null,
+  ].filter(Boolean)
+  return partes.length > 0 ? `${partes.join(' y ')} esperan su ficha.` : 'Todavía sin marcas ni horas: esperan su ficha.'
 }
 
 function LoQueTiene({ p }: { p: PorConfirmarDeRrhh }) {
@@ -194,6 +205,12 @@ function Confirmar({ persona: p, fichas, alTerminar }: { persona: PorConfirmarDe
             />
           </Campo>
           {igual && ficha === igual.id && <p className="text-xs text-texto-suave">Va elegida la ficha con su mismo nombre: revisa que sea la persona.</p>}
+          {!igual && !ficha && (
+            <p role="status" className="rounded-lg border border-borde bg-superficie-2 px-3 py-2 text-sm text-texto" data-sin-ficha-igual>
+              Nadie del personal activo se llama {nombre}. Si tiene ficha con otro nombre, búscala arriba; si es nueva, cierra esta ventana,
+              regístrala con «Registrar persona» y vuelve a confirmarla aquí.
+            </p>
+          )}
           {p.lineas > 0 && elegida && !elegida.taller && (
             <p role="status" className="rounded-lg border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto">
               Tiene horas en reportes diarios y esa ficha no es de planilla de taller en Maestranza, Producción, Acabados o Mantenimiento: corrige primero su

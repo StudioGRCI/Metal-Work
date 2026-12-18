@@ -233,8 +233,8 @@ export function Marcador({
             ? vista
               ? 'Nadie de esta lista coincide. Mira en «Todos».'
               : buscaPorDni
-                ? 'Nadie coincide. Prueba solo con el apellido o con el DNI.'
-                : 'Nadie coincide. Prueba solo con el apellido.'
+                ? 'Nadie del personal coincide. Prueba solo con el apellido o con el DNI.'
+                : 'Nadie del personal coincide. Prueba solo con el apellido.'
             : digitos.length < 8
               ? `Escribe los 8 dígitos del DNI (van ${digitos.length}).`
               : digitos.length > 8
@@ -244,7 +244,9 @@ export function Marcador({
                   : (contestado.error ??
                     (contestado.id && vista
                       ? 'Esa persona no está en esta lista. Mira en «Todos».'
-                      : 'Ese DNI no es de nadie del personal activo. Revísalo o busca por el apellido.'))
+                      : marca && esHoy && porConfirmar?.ofrece
+                        ? 'Ese DNI no es de nadie del personal activo. Revísalo, o busca por su nombre: si no está, márcala por confirmar.'
+                        : 'Ese DNI no es de nadie del personal activo. Revísalo o busca por el apellido.'))
 
   /**
    * Una marca entró. Devuelve si el cursor fue a la confirmación: quien marca
@@ -1221,9 +1223,11 @@ function LineaPorConfirmar({ marca: m, anula, de }: { marca: MarcaPorConfirmar; 
  * del botón qué falta y de quién, sin ventana.
  */
 function MarcarNuevaPorConfirmar({ busqueda, alMarcar }: { busqueda: string; alMarcar: (texto: string) => void }) {
-  const partes = busqueda.trim().split(/\s+/)
-  const [nombres, setNombres] = useState(partes.length > 1 ? partes[0] : '')
-  const [apellidos, setApellidos] = useState(partes.length > 1 ? partes.slice(1).join(' ') : partes[0] ?? '')
+  // Con cuatro palabras, dos nombres y dos apellidos; con dos o tres, el primero es el nombre.
+  const partes = busqueda.trim().split(/\s+/).filter(Boolean)
+  const cuantos = partes.length >= 4 ? 2 : partes.length > 1 ? 1 : 0
+  const [nombres, setNombres] = useState(partes.slice(0, cuantos).join(' '))
+  const [apellidos, setApellidos] = useState(partes.slice(cuantos).join(' '))
   const [ids, renovar] = useIdsDeMarca()
   const enviado = useRef<string | null>(null)
   const aviso = useRef<HTMLParagraphElement>(null)

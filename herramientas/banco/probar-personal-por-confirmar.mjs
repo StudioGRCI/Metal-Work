@@ -271,6 +271,14 @@ for (const [viewport, nombre] of [
     comprobar((await deElmer.count()) === 0, 'al descartar, sale de la bandeja')
     const [d] = await consulta(`select descartada_en is not null as descartada, motivo_descarte from personas_por_confirmar where nombres = $1`, [elmer.nombres])
     comprobar(d?.descartada && d.motivo_descarte.includes('visitante'), 'queda descartada con su motivo, sin borrarse')
+    const lineas = await consulta(
+      `select l.sin_pasar from reporte_diario_por_confirmar l join personas_por_confirmar p on p.id = l.persona_id where p.nombres = $1`,
+      [elmer.nombres],
+    )
+    comprobar(
+      lineas.length === 1 && (lineas[0].sin_pasar ?? '').startsWith('Recursos Humanos la descartó: Era un visitante'),
+      `su línea del reporte dice por qué no pasó (${lineas.map((l) => l.sin_pasar).join(' | ')})`,
+    )
     await pagina.screenshot({ path: join(CAPTURAS, 'pc-personal-1440-despues.png'), fullPage: true })
   }
   comprobar(errores.length === 0, `sin errores de consola en Personal ${nombre} (${errores.join(' | ')})`)
@@ -285,6 +293,11 @@ for (const [viewport, nombre] of [
     // Fabio ya pasó al personal con su ficha; queda por confirmar Elmer, que se descartó sin pasar.
     const filas = limpio(await pagina.locator('main').textContent())
     comprobar(filas.includes(fabio.nombres) && filas.includes('En el costeo'), 'RR. HH. ve a la confirmada en el costeo del reporte')
+    const deElmer = limpio(await pagina.locator('tr[data-por-confirmar]').filter({ hasText: elmer.nombres }).textContent())
+    comprobar(
+      deElmer.includes('No pasó al personal: Recursos Humanos la descartó') && !deElmer.includes('Por confirmar por RR. HH.'),
+      `la descartada ya no dice «por confirmar»: dice por qué no pasó (${deElmer.slice(0, 140)})`,
+    )
     await pagina.screenshot({ path: join(CAPTURAS, 'pc-reporte-1440-detalle.png'), fullPage: true })
   }
   // RR. HH. consulta la asistencia, no marca: no se le ofrece marcar por confirmar.

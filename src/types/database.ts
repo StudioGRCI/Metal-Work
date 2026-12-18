@@ -20174,6 +20174,8 @@ export type Database = {
           marcas_pasadas: number | null
           lineas_pasadas: number | null
           ya_estaban: number | null
+          no_pasaron: number | null
+          repetida: boolean | null
         }[]
       }
       confirmar_salida_porteria: {

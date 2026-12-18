@@ -1230,7 +1230,7 @@ function ListaPersonal({
             key={p.clave}
             className={cn(
               'flex flex-wrap items-center gap-2',
-              p.nueva ? 'rounded-lg border border-dashed border-borde p-2' : 'sm:flex-nowrap',
+              p.nueva ? 'items-end rounded-lg border border-dashed border-borde p-2' : 'sm:flex-nowrap',
             )}
             data-persona-nueva={p.nueva ? '' : undefined}
           >
@@ -1242,26 +1242,30 @@ function ListaPersonal({
             {p.nueva ? (
               // Quien no está en la lista: su nombre como lo dice el papel. Entra por confirmar.
               <div className="grid basis-full gap-2 sm:flex-1 sm:basis-0 sm:grid-cols-2">
-                <Entrada
-                  aria-label={`${titulo}: nombres de la persona ${i + 1}, que no está en la lista`}
-                  placeholder="Nombres"
-                  autoComplete="off"
-                  maxLength={80}
-                  value={p.nombres}
-                  onChange={(e) => cambiar(p.clave, { nombres: e.target.value })}
-                  required
-                  disabled={deshabilitado}
-                />
-                <Entrada
-                  aria-label={`${titulo}: apellidos de la persona ${i + 1}, que no está en la lista`}
-                  placeholder="Apellidos"
-                  autoComplete="off"
-                  maxLength={80}
-                  value={p.apellidos}
-                  onChange={(e) => cambiar(p.clave, { apellidos: e.target.value })}
-                  required
-                  disabled={deshabilitado}
-                />
+                <label className="block space-y-1">
+                  <span className="text-xs text-texto-suave">Nombres</span>
+                  <Entrada
+                    aria-label={`${titulo}: nombres de la persona ${i + 1}, que no está en la lista`}
+                    autoComplete="off"
+                    maxLength={80}
+                    value={p.nombres}
+                    onChange={(e) => cambiar(p.clave, { nombres: e.target.value })}
+                    required
+                    disabled={deshabilitado}
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs text-texto-suave">Apellidos</span>
+                  <Entrada
+                    aria-label={`${titulo}: apellidos de la persona ${i + 1}, que no está en la lista`}
+                    autoComplete="off"
+                    maxLength={80}
+                    value={p.apellidos}
+                    onChange={(e) => cambiar(p.clave, { apellidos: e.target.value })}
+                    required
+                    disabled={deshabilitado}
+                  />
+                </label>
               </div>
             ) : (
               <SeleccionBuscable
@@ -1321,7 +1325,7 @@ function ListaPersonal({
             type="button"
             variante="fantasma"
             tamano="sm"
-            disabled={filas.length >= 60}
+            disabled={deshabilitado || filas.length >= 60}
             onClick={() => {
               // Si la única fila está vacía, se cambia por la nueva: no queda un «Elige a la persona» de más.
               const vacias = filas.length === 1 && !filas[0].nueva && !filas[0].trabajadorId && !filas[0].horas.trim()

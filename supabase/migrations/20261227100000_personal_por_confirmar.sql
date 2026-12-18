@@ -110,6 +110,10 @@ create unique index if not exists uq_asistencias_por_confirmar_del_dia
   on public.asistencias_por_confirmar (persona_id, fecha, tipo) where anulado_en is null;
 -- La pantalla de la puerta lee las del día (b).
 create index if not exists ix_asistencias_por_confirmar_fecha on public.asistencias_por_confirmar (fecha);
+-- La llave de la persona: el índice de arriba es parcial (solo las no anuladas)
+-- y la integridad no puede usarlo; la confirmación y el descarte buscan todas
+-- las marcas de la persona (b).
+create index if not exists ix_asistencias_por_confirmar_persona on public.asistencias_por_confirmar (persona_id);
 
 -- 1.3 Las horas del reporte diario de quien está por confirmar.
 create table if not exists public.reporte_diario_por_confirmar (
@@ -212,10 +216,15 @@ end $$;
 -- 2. La persona por confirmar de una regla --------------------------------------------------------
 -- La que se eligió de la lista, la que ya estaba con el mismo nombre o una
 -- nueva. El candado de la regla decide si se sigue (abre su pendiente para
--- RR. HH.); si la regla frena, se dice lo de siempre (`p_si_frena`). Quien ya
--- está en el personal activo con ese nombre no se registra de nuevo: se elige
--- de la lista. El nombre se compara sin tildes, mayúsculas ni orden de las
--- palabras (`clave_nombre_planilla`), como la carga de la planilla.
+-- RR. HH.); si la regla frena, se dice lo de siempre (`p_si_frena`, donde
+-- `{nombre}` es el de la persona). Quien ya está en la lista de quien la
+-- registra con ese nombre no se registra de nuevo: se elige de la lista. Para
+-- Portería la lista es todo el personal activo; para el reporte diario, la que
+-- le da `reporte_diario_personal_disponible` (planilla de taller de Maestranza,
+-- Producción, Acabados o Mantenimiento): quien tiene ficha en otra área entra
+-- por confirmar, y RR. HH. corrige su ficha antes de confirmarla. El nombre se
+-- compara sin tildes, mayúsculas ni orden de las palabras
+-- (`clave_nombre_planilla`), como la carga de la planilla.
 create or replace function public.persona_por_confirmar_para(
   p_regla text, p_persona uuid, p_nombres text, p_apellidos text, p_origen text, p_area uuid,
   p_motivo text, p_codigo_interno text, p_si_frena text)
@@ -247,7 +256,7 @@ begin
     end if;
     if not public.entre_areas_deja_seguir(p_regla, 'PERSONA', v_p.id, v_p.nombres || ' ' || v_p.apellidos,
                                           p_codigo_interno, null, p_motivo) then
-      raise exception '%', p_si_frena using errcode = 'check_violation';
+      raise exception '%', replace(p_si_frena, '{nombre}', v_p.nombres || ' ' || v_p.apellidos) using errcode = 'check_violation';
     end if;
     return v_p;
   end if;
@@ -261,7 +270,9 @@ begin
   end if;
   select t.nombres || ' ' || t.apellidos into v_ya
     from public.trabajadores t
+    left join public.areas a on a.id = t.area_id
    where t.activo and public.clave_nombre_planilla(t.nombres || ' ' || t.apellidos) = v_clave
+     and (p_origen <> 'REPORTE_DIARIO' or (t.planilla = 'TALLER' and a.codigo in ('MTZ', 'PRD', 'ACB', 'MNT')))
    limit 1;
   if v_ya is not null then
     raise exception '% ya está en el personal de Recursos Humanos: búscala en la lista y elígela ahí.', v_ya using errcode = 'check_violation';
@@ -278,7 +289,7 @@ begin
   if found then
     if not public.entre_areas_deja_seguir(p_regla, 'PERSONA', v_p.id, v_p.nombres || ' ' || v_p.apellidos,
                                           p_codigo_interno, null, p_motivo) then
-      raise exception '%', p_si_frena using errcode = 'check_violation';
+      raise exception '%', replace(p_si_frena, '{nombre}', v_p.nombres || ' ' || v_p.apellidos) using errcode = 'check_violation';
     end if;
     return v_p;
   end if;
@@ -286,7 +297,7 @@ begin
   v_id := gen_random_uuid();
   if not public.entre_areas_deja_seguir(p_regla, 'PERSONA', v_id, v_nombres || ' ' || v_apellidos,
                                         p_codigo_interno, null, p_motivo) then
-    raise exception '%', p_si_frena using errcode = 'check_violation';
+    raise exception '%', replace(p_si_frena, '{nombre}', v_nombres || ' ' || v_apellidos) using errcode = 'check_violation';
   end if;
   insert into public.personas_por_confirmar (id, nombres, apellidos, origen, area_id)
   values (v_id, v_nombres, v_apellidos, p_origen, p_area)
@@ -431,7 +442,10 @@ grant execute on function public.anular_asistencia_por_confirmar(uuid, text) to 
 -- 4. Regla 11: el supervisor pone en su reporte a la persona por confirmar -------------------------
 -- 4.1 La línea por confirmar: las mismas horas (0,25 a 16, y hasta 16 en el día
 -- sumando sus otros reportes vigentes) y una vez por trabajo. Si RR. HH. ya la
--- confirmó, entra con su ficha, como todos.
+-- confirmó, entra con su ficha, como todos. Al corregir un reporte observado,
+-- quien ya iba en él se queda aunque la regla frene, como la gente que no es
+-- de taller (`fn_reporte_diario_solo_gente_del_taller`); sus horas del
+-- observado no se cuentan dos veces.
 create or replace function public.reporte_diario_agregar_por_confirmar(
   p_reporte public.reportes_diarios, p_trabajo_id uuid, p_labor text, p_persona jsonb)
 returns void
@@ -451,10 +465,20 @@ begin
   exception when others then
     raise exception 'Revisa el personal: cada persona va con sus horas.' using errcode = 'check_violation';
   end;
-  v_p := public.persona_por_confirmar_para(
-    'FICHA_DE_TALLER_PARA_EL_REPORTE_DIARIO', v_pid, p_persona->>'nombres', p_persona->>'apellidos', 'REPORTE_DIARIO',
-    p_reporte.area_id, 'Supervisión la puso en su reporte diario sin ficha de taller.', p_reporte.codigo_interno,
-    'Elige al personal de la lista de Recursos Humanos.');
+  if v_pid is not null and p_reporte.reemplaza_a is not null and exists (
+      select 1 from public.reporte_diario_por_confirmar
+       where reporte_id = p_reporte.reemplaza_a and persona_id = v_pid) then
+    select * into v_p from public.personas_por_confirmar where id = v_pid;
+    if v_p.descartada_en is not null then
+      raise exception '% no es del personal: Recursos Humanos la descartó («%»). Quítala del reporte.',
+        v_p.nombres || ' ' || v_p.apellidos, v_p.motivo_descarte using errcode = 'check_violation';
+    end if;
+  else
+    v_p := public.persona_por_confirmar_para(
+      'FICHA_DE_TALLER_PARA_EL_REPORTE_DIARIO', v_pid, p_persona->>'nombres', p_persona->>'apellidos', 'REPORTE_DIARIO',
+      p_reporte.area_id, 'Supervisión la puso en su reporte diario sin ficha de taller.', p_reporte.codigo_interno,
+      '{nombre} no tiene ficha de taller, y hoy el reporte diario lleva solo al personal de la lista de Recursos Humanos: quítala o pídele a RR. HH. su ficha.');
+  end if;
   if v_p.trabajador_id is not null then
     perform public.reporte_diario_agregar_persona(p_reporte, p_trabajo_id, p_labor,
       jsonb_build_object('trabajador_id', v_p.trabajador_id, 'horas', v_horas));
@@ -474,7 +498,9 @@ begin
   select coalesce(sum(l.horas), 0) into v_ya
     from public.reporte_diario_por_confirmar l
     join public.reportes_diarios r on r.id = l.reporte_id
-   where l.persona_id = v_p.id and l.fecha = p_reporte.fecha and r.anulado_en is null;
+   where l.persona_id = v_p.id and l.fecha = p_reporte.fecha and r.anulado_en is null
+     and r.id is distinct from p_reporte.reemplaza_a
+     and not exists (select 1 from public.reportes_diarios c where c.reemplaza_a = r.id and c.anulado_en is null);
   if v_ya + v_horas > 16 then
     raise exception '% ya tiene % h el %: con estas pasaría de 16 horas en el día.',
       v_nombre, rtrim(rtrim(to_char(v_ya, 'FM990.00'), '0'), '.'), to_char(p_reporte.fecha, 'DD/MM/YYYY')
@@ -603,10 +629,12 @@ end $$;
 -- tardanza que da su horario; la del día en que ya tenía su marca queda anulada
 -- («vale esa»). Sus horas entran a cada reporte vigente con su ficha, por
 -- `reporte_diario_agregar_persona` (el tope de 16 horas, la planilla de taller y
--- el tareo, si tiene costo); la del reporte anulado o donde ya estaba no pasa, y
--- dice por qué. Se cierran los pendientes de las reglas 30 y 11.
+-- el tareo, si tiene costo); la del reporte anulado o ya corregido, donde ya
+-- estaba o que pasaría de 16 horas en el día no pasa, y dice por qué, sin
+-- frenar las demás. Se cierran los pendientes de las reglas 30 y 11. Repetir la
+-- misma confirmación no pasa nada otra vez y lo dice (`repetida`).
 create or replace function public.confirmar_persona_por_confirmar(p_persona uuid, p_trabajador uuid)
-returns table (marcas_pasadas integer, lineas_pasadas integer, ya_estaban integer)
+returns table (marcas_pasadas integer, lineas_pasadas integer, ya_estaban integer, no_pasaron integer, repetida boolean)
 language plpgsql
 security definer
 set search_path to 'public'
@@ -629,6 +657,7 @@ declare
   v_marcas  integer := 0;
   v_lineas  integer := 0;
   v_sin     integer := 0;
+  v_no      integer := 0;
 begin
   perform public.exigir_permiso_del_puesto('rrhh.personal');
   if p_persona is null or p_trabajador is null then
@@ -640,7 +669,7 @@ begin
   end if;
   if v_p.trabajador_id = p_trabajador then
     -- La misma confirmación otra vez: ya quedó.
-    return query select 0, 0, 0;
+    return query select 0, 0, 0, 0, true;
     return;
   end if;
   if v_p.trabajador_id is not null then
@@ -707,14 +736,25 @@ begin
       update public.reporte_diario_por_confirmar set sin_pasar = 'El reporte se anuló antes de confirmarla.' where id = l.id;
       continue;
     end if;
+    if exists (select 1 from public.reportes_diarios c where c.reemplaza_a = l.reporte_id and c.anulado_en is null) then
+      update public.reporte_diario_por_confirmar set sin_pasar = 'El reporte se corrigió: pasan las horas de la corrección.' where id = l.id;
+      continue;
+    end if;
     if exists (select 1 from public.reporte_diario_personal
                 where reporte_id = l.reporte_id and trabajador_id = p_trabajador and trabajo_id is not distinct from l.trabajo_id) then
       update public.reporte_diario_por_confirmar set sin_pasar = 'Ya estaba en ese trabajo con su ficha.' where id = l.id;
       v_sin := v_sin + 1;
       continue;
     end if;
-    perform public.reporte_diario_agregar_persona(v_r, l.trabajo_id, l.labor,
-      jsonb_build_object('trabajador_id', p_trabajador, 'horas', l.horas));
+    begin
+      perform public.reporte_diario_agregar_persona(v_r, l.trabajo_id, l.labor,
+        jsonb_build_object('trabajador_id', p_trabajador, 'horas', l.horas));
+    exception when check_violation then
+      -- El tope del día u otra regla del reporte: esa línea no pasa, las demás sí.
+      update public.reporte_diario_por_confirmar set sin_pasar = left(sqlerrm, 300) where id = l.id;
+      v_no := v_no + 1;
+      continue;
+    end;
     select x.id into v_linea from public.reporte_diario_personal x
      where x.reporte_id = l.reporte_id and x.trabajador_id = p_trabajador and x.trabajo_id is not distinct from l.trabajo_id;
     update public.reporte_diario_por_confirmar set linea_id = v_linea where id = l.id;
@@ -726,14 +766,15 @@ begin
    where id = v_p.id;
   perform public.entre_areas_cerrar('PERSONA_REGISTRADA_PARA_LA_ASISTENCIA', 'PERSONA', v_p.id);
   perform public.entre_areas_cerrar('FICHA_DE_TALLER_PARA_EL_REPORTE_DIARIO', 'PERSONA', v_p.id);
-  return query select v_marcas, v_lineas, v_sin;
+  return query select v_marcas, v_lineas, v_sin, v_no, false;
 end;
 $$;
 revoke all on function public.confirmar_persona_por_confirmar(uuid, uuid) from public, anon;
 grant execute on function public.confirmar_persona_por_confirmar(uuid, uuid) to authenticated;
 
 -- 5.2 Descartar: no es del personal (un visitante, alguien que no se quedó). Lo
--- marcado queda como evidencia, sin pasar a planilla ni a costos.
+-- marcado queda como evidencia, sin pasar a planilla ni a costos, y sus horas
+-- del reporte dicen por qué no pasaron.
 create or replace function public.descartar_persona_por_confirmar(p_persona uuid, p_motivo text)
 returns uuid
 language plpgsql
@@ -761,6 +802,10 @@ begin
   update public.personas_por_confirmar
      set descartada_por = public.usuario_actual(), descartada_en = now(), motivo_descarte = v_motivo
    where id = p_persona;
+  -- Sus horas de los reportes quedan dichas como que no pasaron, con el porqué.
+  update public.reporte_diario_por_confirmar
+     set sin_pasar = left('Recursos Humanos la descartó: ' || v_motivo, 300)
+   where persona_id = p_persona and linea_id is null and sin_pasar is null;
   perform public.entre_areas_cerrar('PERSONA_REGISTRADA_PARA_LA_ASISTENCIA', 'PERSONA', p_persona);
   perform public.entre_areas_cerrar('FICHA_DE_TALLER_PARA_EL_REPORTE_DIARIO', 'PERSONA', p_persona);
   return p_persona;

@@ -36,15 +36,15 @@ export default async function PaginaPersonalRRHH({ searchParams }: PageProps<'/r
   const ingreso = filtroDeFecha(params.ingreso)
   // Los periodos de quien volvió a entrar y el DNI solo los lee RR. HH.
   // Quien Portería o la supervisión registró sin ficha (reglas 30 y 11): lo
-  // lee RR. HH. Si no se pudo leer, la lista de siempre sigue.
+  // lee RR. HH. Si no se pudo leer, la lista de siempre sigue y arriba se dice.
   const [todos, areas, periodos, porConfirmar] = await Promise.all([
     listarTrabajadores(filtro, { conDni: ve }),
     areasParaPersonal(),
     ve ? periodosAnteriores() : Promise.resolve(new Map<string, { ingreso: string | null; baja: string }[]>()),
     ve
       ? porConfirmarDeRrhh().catch((e: unknown) => {
-          console.error(e)
-          return [] as PorConfirmarDeRrhh[]
+          console.error('[personal] No se pudo leer lo que está por confirmar:', e)
+          return null
         })
       : Promise.resolve([] as PorConfirmarDeRrhh[]),
   ])
@@ -81,10 +81,17 @@ export default async function PaginaPersonalRRHH({ searchParams }: PageProps<'/r
         acciones={gestiona && <NuevoTrabajador areas={areas} />}
       />
 
-      {porConfirmar.length > 0 && (
-        <div className="mb-5">
-          <PorConfirmar personas={porConfirmar} fichas={fichas} gestiona={gestiona} />
-        </div>
+      {porConfirmar === null ? (
+        <p role="status" className="mb-5 rounded-xl bg-aviso-suave p-3 text-sm text-texto" data-por-confirmar-sin-leer>
+          No se pudo leer quién está por confirmar (lo que Portería o la supervisión registraron sin ficha). Vuelve a cargar la
+          pantalla en un momento.
+        </p>
+      ) : (
+        porConfirmar.length > 0 && (
+          <div className="mb-5">
+            <PorConfirmar personas={porConfirmar} fichas={fichas} gestiona={gestiona} />
+          </div>
+        )
       )}
 
       <div className="mb-4 space-y-3">

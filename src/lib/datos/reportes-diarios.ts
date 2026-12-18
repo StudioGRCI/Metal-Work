@@ -61,11 +61,13 @@ export type ReporteListado = {
   plan_siguiente: string | null
   trabajos: TrabajoReporte[]
   personal: { trabajador_id: string; horas: number }[]
+  /** Quien entró sin ficha de taller y espera a RR. HH. (regla 11): sus horas, aparte. */
+  por_confirmar: { persona_id: string; horas: number }[]
   fotos: number
 }
 
 /** El reporte completo, con su personal y sus fotos firmadas. */
-export type ReporteDetalle = Omit<ReporteListado, 'personal' | 'fotos'> & {
+export type ReporteDetalle = Omit<ReporteListado, 'personal' | 'por_confirmar' | 'fotos'> & {
   personal: PersonaReporte[]
   fotos: { id: string; orden: number; ruta: string; enlace: string | null }[]
   /** El reporte que corrigió a este, si lo observaron y el supervisor ya lo subió de nuevo. */
@@ -108,7 +110,7 @@ const COLUMNAS_REPORTE =
   ' trabajos:reporte_diario_trabajos!reporte_diario_trabajos_reporte_id_fkey(id, orden, descripcion, avance, actividad_id,' +
   ' actividad:codigo_actividades!reporte_diario_trabajos_actividad_id_fkey(plano_id, subcontrato_id, etapa_id))'
 
-type FilaReporte = Omit<ReporteListado, 'area' | 'plan_siguiente' | 'trabajos' | 'personal' | 'fotos'> & {
+type FilaReporte = Omit<ReporteListado, 'area' | 'plan_siguiente' | 'trabajos' | 'personal' | 'por_confirmar' | 'fotos'> & {
   area: Uno<{ nombre: string }>
   plan: Uno<{ plan: string }>
   trabajos: FilaTrabajo[] | null
@@ -150,6 +152,7 @@ export async function listarReportesDiarios(mes: string): Promise<ReporteListado
     .select(
       `${COLUMNAS_REPORTE},` +
         ' personal:reporte_diario_personal!reporte_diario_personal_reporte_id_fkey(trabajador_id, horas),' +
+        ' por_confirmar:reporte_diario_por_confirmar!reporte_diario_por_confirmar_reporte_id_fkey(persona_id, horas, linea_id, sin_pasar),' +
         ' fotos:reporte_diario_fotos!reporte_diario_fotos_reporte_id_fkey(id)',
     )
     .gte('fecha', desde)
@@ -158,10 +161,18 @@ export async function listarReportesDiarios(mes: string): Promise<ReporteListado
     .order('creado_en', { ascending: false })
     .limit(500)
   if (error) throw new Error(`No se pudieron leer los reportes diarios: ${error.message}`)
-  type Fila = FilaReporte & { personal: { trabajador_id: string; horas: number | string }[] | null; fotos: { id: string }[] | null }
+  type Fila = FilaReporte & {
+    personal: { trabajador_id: string; horas: number | string }[] | null
+    por_confirmar: { persona_id: string; horas: number | string; linea_id: string | null; sin_pasar: string | null }[] | null
+    fotos: { id: string }[] | null
+  }
   return ((data ?? []) as unknown as Fila[]).map((f) => ({
     ...cabecera(f),
     personal: (f.personal ?? []).map((p) => ({ trabajador_id: p.trabajador_id, horas: Number(p.horas) })),
+    // La que ya pasó con su ficha está en `personal`; la que no pasó, no cuenta.
+    por_confirmar: (f.por_confirmar ?? [])
+      .filter((p) => p.linea_id === null && p.sin_pasar === null)
+      .map((p) => ({ persona_id: p.persona_id, horas: Number(p.horas) })),
     fotos: (f.fotos ?? []).length,
   }))
 }
