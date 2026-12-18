@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
-import { rehacerPdfDelCambio } from '@/lib/documentos/pdf-del-cambio'
+import { EN_PAPEL, rehacerPdfDelCambio } from '@/lib/documentos/pdf-del-cambio'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -49,7 +49,8 @@ export async function cambiarClienteDeLaOt(_previo: unknown, datos: FormData): P
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (!data) return { ok: false, error: NO_TOCO_NADA }
-  const pdf = await rehacerPdfDelCambio(perfil, v.orden_id, data, v.motivo)
+  const hecho = await rehacerPdfDelCambio(perfil, v.orden_id, data, v.motivo)
+  const pdf = hecho === EN_PAPEL ? null : hecho
   revalidar(v.orden_id)
   return {
     ok: true,
@@ -81,6 +82,7 @@ export async function rehacerPdfDelCambioDeCliente(_previo: unknown, datos: Form
   if (!cambio) return { ok: false, error: 'No se encontró el cambio de cliente.' }
   const pdf = await rehacerPdfDelCambio(perfil, entrada.data.orden_id, entrada.data.cambio_id, cambio.motivo)
   revalidar(entrada.data.orden_id)
+  if (pdf === EN_PAPEL) return { ok: false, error: 'Esta OT vino en papel: su PDF es el documento con que se registró y no se rehace.' }
   if (pdf) return { ok: false, error: pdf }
   return { ok: true, mensaje: 'El PDF de la OT ya dice el cliente nuevo.' }
 }

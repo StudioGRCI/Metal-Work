@@ -40,11 +40,29 @@ export default async function PaginaCambioDeCliente({ params }: PageProps<'/avis
       />
       <div className="space-y-5">
         <Tarjeta>
-          <TarjetaCabecera titulo="El aviso" descripcion={faltan.length === 0 ? 'Todas las áreas se alinearon' : `${alineados} de ${cambio.frentes.length} áreas se alinearon`} />
+          <TarjetaCabecera titulo="El aviso"
+            descripcion={!cambio.vigente ? 'Ya no vale' : faltan.length === 0 ? 'Todas las áreas se alinearon' : `${alineados} de ${cambio.frentes.length} áreas se alinearon`} />
           <TarjetaCuerpo className="space-y-4">
             <p className="text-pretty" data-aviso-del-cambio>{cambio.aviso}</p>
+            {/* El aviso viejo ya no pide «Enterado»: se alinea con el que vale.
+                Sin esto, «Te toca» llevaba aquí y el área se daba por enterada
+                de un cliente que ya no era el de la unidad. */}
+            {!cambio.vigente && (
+              <div className="space-y-1 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-cambio-ya-no-vale>
+                <p className="text-pretty">
+                  {cambio.ot_anulada
+                    ? `La OT ${cambio.orden_numero} se anuló: este cambio ya no pide «Enterado».`
+                    : 'La unidad volvió a cambiar de cliente después de este aviso: lo que vale es el cambio más reciente.'}
+                </p>
+                {!cambio.ot_anulada && cambio.vigente_id && (
+                  <Link href={`/avisos/cambio-de-cliente/${cambio.vigente_id}`} className="font-medium text-acento underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+                    Ver el cambio vigente
+                  </Link>
+                )}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
-              {cambio.mi_frente && <MarcarEnterado cambioId={cambio.id} puesto={cambio.mi_frente} yaEnterado={!cambio.me_toca} />}
+              {cambio.mi_frente && cambio.vigente && <MarcarEnterado cambioId={cambio.id} puesto={cambio.mi_frente} yaEnterado={!cambio.me_toca} />}
               {cambio.ve_la_ot && (
                 <Link href={`/ordenes/${cambio.orden_id}`} className="font-medium text-acento underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
                   Ver la OT {cambio.orden_numero}
@@ -55,7 +73,8 @@ export default async function PaginaCambioDeCliente({ params }: PageProps<'/avis
         </Tarjeta>
 
         <Tarjeta>
-          <TarjetaCabecera titulo="Quién se alineó" descripcion={faltan.length > 0 ? `Falta: ${faltan.length}` : undefined} />
+          <TarjetaCabecera titulo="Quién se alineó"
+            descripcion={!cambio.vigente ? 'Este cambio ya no pide «Enterado»' : faltan.length > 0 ? `Falta: ${faltan.length}` : undefined} />
           <TarjetaCuerpo>
             <ul className="divide-y divide-borde" data-frentes>
               {cambio.frentes.map((f) => (
@@ -66,7 +85,7 @@ export default async function PaginaCambioDeCliente({ params }: PageProps<'/avis
                       <Insignia tono="exito">Enterado</Insignia> {f.enterado_por ?? ''} · {fechaHora(f.enterado_en)}
                     </span>
                   ) : (
-                    <Insignia tono="aviso">Falta</Insignia>
+                    cambio.vigente ? <Insignia tono="aviso">Falta</Insignia> : <Insignia tono="neutro">No marcó</Insignia>
                   )}
                 </li>
               ))}
@@ -75,15 +94,16 @@ export default async function PaginaCambioDeCliente({ params }: PageProps<'/avis
         </Tarjeta>
 
         <Tarjeta>
-          <TarjetaCabecera titulo="Antes y ahora" />
+          <TarjetaCabecera titulo="El cambio" />
           <TarjetaCuerpo>
             <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+              {/* «Pasó a» y no «ahora»: si la unidad volvió a cambiar, este ya no es el cliente de hoy. */}
               <ConRotulo rotulo="Cliente antes">{cambio.cliente_antes}</ConRotulo>
-              <ConRotulo rotulo="Cliente ahora">{cambio.cliente_despues}</ConRotulo>
+              <ConRotulo rotulo="Pasó a">{cambio.cliente_despues}</ConRotulo>
               <ConRotulo rotulo="Cotización antes">{cambio.cotizacion_antes ?? 'Sin cotización'}</ConRotulo>
-              <ConRotulo rotulo="Cotización ahora">{cambio.cotizacion_despues ?? '—'}</ConRotulo>
+              <ConRotulo rotulo="Pasó a la cotización">{cambio.cotizacion_despues ?? '—'}</ConRotulo>
               <ConRotulo rotulo="Entrega antes">{cambio.fecha_entrega_antes ? fecha(cambio.fecha_entrega_antes) : 'Sin fecha'}</ConRotulo>
-              <ConRotulo rotulo="Entrega ahora">{cambio.fecha_entrega_despues ? fecha(cambio.fecha_entrega_despues) : 'Sin fecha'}</ConRotulo>
+              <ConRotulo rotulo="Entrega con el cambio">{cambio.fecha_entrega_despues ? fecha(cambio.fecha_entrega_despues) : 'Sin fecha'}</ConRotulo>
               <ConRotulo rotulo="Código interno">{cambio.codigo_interno ?? 'Sin código'}</ConRotulo>
               <ConRotulo rotulo="Motivo">{cambio.motivo}</ConRotulo>
             </dl>

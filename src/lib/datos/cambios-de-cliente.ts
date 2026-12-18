@@ -39,6 +39,12 @@ export type CambioDeCliente = {
   ve_la_ot: boolean
   /** La OT se emitió en el sistema y su PDF todavía dice el cliente de antes. */
   pdf_pendiente: boolean
+  /** Es el último cambio de una OT que no se anuló: solo este pide «Enterado». */
+  vigente: boolean
+  /** El cambio vigente de esa OT (el mismo, si este es el vigente). */
+  vigente_id: string | null
+  /** La OT del cambio se anuló. */
+  ot_anulada: boolean
 }
 
 /** La franja: el último cambio, ninguno, o que no se pudo leer (y se dice). */
@@ -79,6 +85,9 @@ export async function cambiosDeCliente(filtro: { orden?: string; codigo?: string
     me_toca: Boolean(c.me_toca),
     ve_la_ot: Boolean(c.ve_la_ot),
     pdf_pendiente: Boolean(c.pdf_pendiente),
+    vigente: Boolean(c.vigente),
+    vigente_id: c.vigente_id,
+    ot_anulada: Boolean(c.ot_anulada),
   }))
 }
 

@@ -10,8 +10,12 @@
 --   * Cada puesto marca «Enterado» una vez; Administración ve quién falta y se
 --     entera cuando se alinearon todos.
 --   * Ventas no lo puede hacer; con liberación no se cambia; la factura de la
---     venta de antes no lo traba y se queda con esa venta; las tablas no se
---     escriben por la API.
+--     venta de antes no lo traba, se queda con esa venta y no se lee en el código
+--     que pasó; las tablas no se escriben por la API.
+--   * Una OT anulada antes en la misma unidad no traba el cambio.
+--   * El mismo envío repetido (la respuesta se perdió) no cambia dos veces.
+--   * De Ventas se alinean los vendedores de las dos ventas, no todos.
+--   * Si la unidad vuelve a cambiar, el aviso viejo ya no pide «Enterado».
 -- Cada paso con la cuenta del puesto y `set local role authenticated`. Termina
 -- en rollback.
 \set ON_ERROR_STOP on
@@ -30,6 +34,7 @@ select test.crear_usuario('Tita', 'Trámites', 'tra576@demo.pe', 'TRAMITADOR', :
 select test.crear_usuario('Pepe', 'Producción', 'sup576@demo.pe', 'SUPERVISOR', :'sede_id') as sup_id \gset
 select test.crear_usuario('Lalo', 'Logística', 'log576@demo.pe', 'COMPRADOR', :'sede_id') as log_id \gset
 select test.crear_usuario('Pora', 'Portería', 'por576@demo.pe', 'PORTERO', :'sede_id') as por_id \gset
+select test.crear_usuario('Vera', 'Otra venta', 'otraventa576@demo.pe', 'VENDEDOR', :'sede_id') as otra_venta_id \gset
 -- El supervisor es de Producción (lo pone quien gestiona cuentas; aquí, por debajo).
 set local session_replication_role = replica;
 update public.usuarios set area_id = (select id from public.areas where codigo = 'PRD') where id = :'sup_id';
@@ -42,7 +47,7 @@ select set_config('prueba.gerente', :'gerente_id', true), set_config('prueba.ven
        set_config('prueba.oficina', :'oficina_id', true), set_config('prueba.almacen', :'almacen_id', true),
        set_config('prueba.rq', :'rq_id', true), set_config('prueba.tra', :'tra_id', true),
        set_config('prueba.sup', :'sup_id', true), set_config('prueba.log', :'log_id', true),
-       set_config('prueba.por', :'por_id', true),
+       set_config('prueba.por', :'por_id', true), set_config('prueba.otra_venta', :'otra_venta_id', true),
        set_config('prueba.cliente_a', (select id::text from public.clientes where numero_documento = '20990000576'), true),
        set_config('prueba.cliente_b', (select id::text from public.clientes where numero_documento = '20990001576'), true),
        set_config('prueba.carroceria', (select id::text from public.tipos_carroceria where activo order by orden_secuencia, id limit 1), true),
@@ -120,7 +125,18 @@ begin
                                      fecha_vencimiento, moneda, total, ruta_storage, nombre_archivo, tamano_bytes)
   values ('00000000-0000-4000-8000-000000000576', 'QA-576 A', current_setting('prueba.cot_a')::uuid, 'QA-576-A',
           'QA PRIMER COMPRADOR 576', 'F001-576', current_date, current_date + 30, 'PEN', 9000, 'f/576.pdf', 'f.pdf', 100);
+  insert into public.facturas_venta_unidades (factura_id, numero_de_unidad, de_unidades, codigo_interno, monto)
+  values ('00000000-0000-4000-8000-000000000576', 1, 1, 'QA-576 A', 9000);
+  -- Y la unidad tuvo antes otra OT, que se anuló: la que avanza es esta.
+  insert into public.ordenes_trabajo
+  select (jsonb_populate_record(null::public.ordenes_trabajo, to_jsonb(o) || jsonb_build_object(
+           'id', gen_random_uuid(), 'numero', '57600-' || extract(year from now())::int, 'estado', 'ANULADA',
+           'motivo_anulacion', 'OT de prueba anulada (576)', 'cotizacion_pdf_id', null))).*
+    from public.ordenes_trabajo o where o.id = current_setting('prueba.ot')::uuid;
   perform set_config('session_replication_role', 'origin', true);
+  perform test.afirmar((select count(*) from public.ordenes_trabajo
+                         where unidad_id = (select unidad_id from public.ordenes_trabajo where id = current_setting('prueba.ot')::uuid)) = 2,
+    'La unidad tiene la OT anulada de antes y la que avanza');
 
   -- Con la liberación de Tesorería, tampoco.
   perform set_config('session_replication_role', 'replica', true);
@@ -169,6 +185,24 @@ begin
   perform test.afirmar((select cotizacion_pdf_id = current_setting('prueba.cot_a')::uuid and anulada_en is null
                           from public.facturas_venta where id = '00000000-0000-4000-8000-000000000576'),
     'La factura de la venta de antes no trabó el cambio y se queda con esa venta');
+  perform test.afirmar((select codigo_interno is null from public.v_facturas_venta_por_unidad
+                         where factura_id = '00000000-0000-4000-8000-000000000576'),
+    'Esa factura ya no se lee en el código que pasó al cliente nuevo');
+  -- La respuesta se perdió y Administración envía lo mismo otra vez, desde la
+  -- pantalla de antes del cambio: ya quedó la primera vez.
+  perform pg_temp.como('prueba.oficina');
+  perform test.afirmar(public.cambiar_cliente_de_la_ot(current_setting('prueba.ot')::uuid, now() - interval '1 minute',
+      current_setting('prueba.cot_b')::uuid, (now() at time zone 'America/Lima')::date + 10,
+      'El otro cliente la necesita antes (prueba 576)') = v_cambio,
+    'El mismo envío repetido devuelve el mismo cambio');
+  perform test.debe_fallar(format($q$select public.cambiar_cliente_de_la_ot(%L, now() - interval '1 minute', %L,
+      (now() at time zone 'America/Lima')::date + 10, 'Otro motivo, desde la pantalla de antes')$q$,
+      current_setting('prueba.ot'), current_setting('prueba.cot_b')),
+    'Otro envío desde la pantalla de antes del cambio no pasa', 'ya cambió de cliente');
+  reset role;
+  perform test.afirmar((select count(*) from public.ot_cambios_de_cliente
+                         where orden_id = current_setting('prueba.ot')::uuid) = 1,
+    'Queda un solo cambio');
   raise notice '  ok · la OT pasó al cliente con prisa con su número y su código; la factura se quedó con la venta de antes';
 end $$;
 
@@ -184,6 +218,9 @@ begin
     (select cotizacion_pdf_id from public.ordenes_trabajo where id = current_setting('prueba.ot_nueva')::uuid)
       = current_setting('prueba.cot_a')::uuid,
     'La venta de antes recibe su nueva OT');
+  perform test.afirmar((select codigo_interno = 'QA-576 N' from public.v_facturas_venta_por_unidad
+                         where factura_id = '00000000-0000-4000-8000-000000000576'),
+    'Con su nueva OT, la factura de la venta de antes se lee en su código nuevo');
   raise notice '  ok · la venta de QA PRIMER COMPRADOR 576 siguió viva y recibió su nueva OT';
 end $$;
 
@@ -203,8 +240,8 @@ begin
   end loop;
   perform test.afirmar(
     (select cuerpo from public.notificaciones where usuario_id = current_setting('prueba.almacen')::uuid and origen_id = v_cambio)
-      like '%Nueva fecha de entrega:%La venta de QA PRIMER COMPRADOR 576 sigue vigente y espera su nueva OT.',
-    'El aviso dice la nueva fecha y que la venta de antes sigue');
+      like '%Nueva fecha de entrega:%La venta de QA PRIMER COMPRADOR 576 sigue vigente y espera su nueva OT; lo que ya se le facturó se queda con esa venta.',
+    'El aviso dice la nueva fecha, que la venta de antes sigue y que su factura se queda con ella');
   perform test.afirmar(not exists (select 1 from public.notificaciones
                                     where origen_id = v_cambio
                                       and usuario_id in (current_setting('prueba.log')::uuid, current_setting('prueba.por')::uuid,
@@ -212,9 +249,16 @@ begin
     'Logística, Portería y quien hizo el cambio no reciben el aviso');
   perform test.afirmar(
     (select array_agg(frente order by frente) from public.ot_cambio_de_cliente_frentes
-      where cambio_id = v_cambio and frente in ('ALMACEN', 'REQUERIMIENTOS', 'TRAMITES', 'SUPERVISION_PRD', 'VENTAS', 'GERENCIA_GENERAL'))
-      = array['ALMACEN', 'GERENCIA_GENERAL', 'REQUERIMIENTOS', 'SUPERVISION_PRD', 'TRAMITES', 'VENTAS'],
+      where cambio_id = v_cambio and frente in ('ALMACEN', 'REQUERIMIENTOS', 'TRAMITES', 'SUPERVISION_PRD', 'GERENCIA_GENERAL'))
+      = array['ALMACEN', 'GERENCIA_GENERAL', 'REQUERIMIENTOS', 'SUPERVISION_PRD', 'TRAMITES'],
     'Cada puesto que trabaja la unidad tiene su «Enterado» pendiente');
+  perform test.afirmar(
+    (select array_agg(nombre) from public.ot_cambio_de_cliente_frentes where cambio_id = v_cambio and frente like 'VENTAS:%')
+      = array['Ventas (Vico Ventas)'],
+    'De Ventas se alinea el vendedor de las ventas, por su nombre');
+  perform test.afirmar(not exists (select 1 from public.notificaciones
+                                    where origen_id = v_cambio and usuario_id = current_setting('prueba.otra_venta')::uuid),
+    'Otra vendedora, que no vendió ninguna de las dos, no recibe el aviso');
   perform test.afirmar(
     (select nombre from public.ot_cambio_de_cliente_frentes where cambio_id = v_cambio and frente = 'SUPERVISION_PRD')
       = 'Supervisión de Producción',
@@ -334,6 +378,50 @@ begin
         and titulo like 'Todas las áreas se alinearon con el cambio de la OT 57601%') = 1,
     'Con el último «Enterado», Administración se entera');
   raise notice '  ok · cada puesto marca «Enterado» y Administración ve quién falta';
+end $$;
+
+-- 8. La unidad vuelve a cambiar: el aviso viejo ya no pide «Enterado» -------------
+do $$
+declare
+  v_cambio2 uuid;
+  v_cambio3 uuid;
+  r record;
+begin
+  perform set_config('prueba.cot_c', gen_random_uuid()::text, true);
+  perform pg_temp.como('prueba.ventas');
+  insert into public.cotizaciones_pdf (id, numero, cliente_id, tipo_carroceria_id, nombre_archivo, ruta_storage,
+                                       mime_type, tamano_bytes, registrado_por, monto_venta, moneda, cantidad_unidades)
+  values (current_setting('prueba.cot_c')::uuid, 'QA-576-C', current_setting('prueba.cliente_a')::uuid,
+          current_setting('prueba.carroceria')::uuid, 'cot.pdf', 'cot/' || current_setting('prueba.cot_c') || '/cot.pdf',
+          'application/pdf', 120, current_setting('prueba.ventas')::uuid, 9200, 'PEN', 1);
+  perform pg_temp.como('prueba.gerente');
+  update public.cotizaciones_pdf set estado = 'APROBADA' where id = current_setting('prueba.cot_c')::uuid;
+  reset role;
+  -- Todo nace con la misma hora dentro de la transacción: el primero va antes.
+  update public.ot_cambios_de_cliente set creado_en = now() - interval '2 hours' where id = current_setting('prueba.cambio')::uuid;
+
+  perform pg_temp.como('prueba.oficina');
+  v_cambio2 := public.cambiar_cliente_de_la_ot(current_setting('prueba.ot')::uuid, now(), current_setting('prueba.cot_c')::uuid,
+    (now() at time zone 'America/Lima')::date + 12, 'Vuelve al primer comprador (prueba 576)');
+  reset role;
+  update public.ot_cambios_de_cliente set creado_en = now() - interval '1 hour' where id = v_cambio2;
+  perform pg_temp.como('prueba.oficina');
+  v_cambio3 := public.cambiar_cliente_de_la_ot(current_setting('prueba.ot')::uuid, now(), current_setting('prueba.cot_b')::uuid,
+    (now() at time zone 'America/Lima')::date + 14, 'Al final se la lleva el de la prisa (prueba 576)');
+
+  perform pg_temp.como('prueba.almacen');
+  perform test.afirmar((select cantidad = 1 and primero = v_cambio3 from public.cambios_de_cliente_por_enterarme()),
+    'A Almacén le toca solo el cambio vigente, y el enlace lleva a ese');
+  select * into r from public.cambios_de_cliente(null, null, v_cambio2);
+  perform test.afirmar(not r.me_toca and not r.vigente and r.vigente_id = v_cambio3 and not r.ot_anulada,
+    'El aviso viejo ya no le toca y apunta al cambio vigente');
+  perform test.debe_fallar(format('select public.marcar_enterado_del_cambio(%L)', v_cambio2),
+    'El aviso viejo no se marca', 'volvió a cambiar de cliente');
+  select * into r from public.cambios_de_cliente(null, null, v_cambio3);
+  perform test.afirmar(r.me_toca and r.vigente and r.vigente_id = v_cambio3, 'El cambio vigente sí le toca');
+  perform test.afirmar(public.marcar_enterado_del_cambio(v_cambio3) = 'Almacén', 'Y lo marca');
+  reset role;
+  raise notice '  ok · tras otro cambio, el aviso viejo ya no pide «Enterado» y «Te toca» lleva al vigente';
 end $$;
 
 rollback;

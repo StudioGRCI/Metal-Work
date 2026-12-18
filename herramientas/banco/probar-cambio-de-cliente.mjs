@@ -9,6 +9,9 @@
 //   * Almacén (Seguimiento por código), Requerimientos (Gasto por código) y el
 //     Tramitador (la página del aviso) ven la franja y marcan «Enterado»;
 //   * Administración ve quién se alineó y quién falta; Portería no abre el aviso;
+//   * de Ventas se alinea quien vendió (su nombre en la lista);
+//   * si la unidad vuelve a cambiar, el aviso viejo ya no pide «Enterado» y
+//     lleva al cambio vigente, y la franja pide el del nuevo;
 //   * nada se sale de costado y no hay errores de consola.
 // Uso: BANCO_CLAVE=… [CAPTURAS=…] node herramientas/banco/probar-cambio-de-cliente.mjs
 import { execFileSync } from 'node:child_process'
@@ -247,7 +250,7 @@ for (const p of pantallas) {
     const boton = pagina.locator('[data-marcar-enterado]')
     await boton.waitFor({ timeout: 20000 })
     const texto = limpio(await pagina.locator('main').innerText())
-    comprobar(texto.includes(`de ${clienteA.razon_social} a ${clienteB.razon_social}`), `[${p.quien} ${tam}] ve el aviso del cambio`)
+    comprobar(texto.toLowerCase().includes(`de ${clienteA.razon_social} a ${clienteB.razon_social}`.toLowerCase()), `[${p.quien} ${tam}] ve el aviso del cambio`)
     comprobar(!/S\/\s?\d|US\$/.test(texto), `[${p.quien} ${tam}] no ve montos`)
     await capturar(pagina, `cambio-cliente-${p.nombre}-${tam}`, p.ruta.startsWith('/avisos') ? null : '[data-franja-cambio-de-cliente]')
     comprobar((await seSaleDeCostado(pagina)) <= 1, `[${p.quien} ${tam}] nada se sale de costado`)
@@ -259,8 +262,10 @@ for (const p of pantallas) {
       const dice = pagina.locator('[data-enterado]')
       await dice.waitFor({ timeout: 10000 }).catch(() => {})
       const conCursor = await pagina.evaluate(() => Boolean(document.activeElement?.closest('[role="status"]')?.querySelector('[data-enterado]')))
-      comprobar(limpio(await dice.innerText().catch(() => '')).includes('ya está enterado') && conCursor,
-        `[${p.quien}] dice que su puesto ya está enterado, con el cursor ahí`)
+      const dijo = limpio(await dice.innerText().catch(() => ''))
+      const enUnRenglon = await dice.evaluate((e) => e.getClientRects().length === 1 && e.getBoundingClientRect().height < 30).catch(() => false)
+      comprobar(dijo === `Enterado: ${p.quien}.` && conCursor && enUnRenglon,
+        `[${p.quien}] dice «${dijo}», en un renglón y con el cursor ahí`)
       if (!p.ruta.startsWith('/avisos')) {
         comprobar((await pagina.locator('[data-franja-cambio-de-cliente] [data-aviso-del-cambio]').count()) === 0,
           `[${p.quien}] ya enterado, la franja queda corta`)
@@ -290,6 +295,71 @@ for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
   const { pagina, contexto } = await entrar('porteria.local@metalwork.test', MONITOR)
   await pagina.goto(`${BASE}/avisos/cambio-de-cliente/${cambio.id}`, { waitUntil: 'networkidle' })
   comprobar((await pagina.locator('[data-aviso-del-cambio]').count()) === 0, '[Portería] no abre el aviso del cambio')
+  await contexto.close()
+}
+
+// 6. De Ventas se alinea quien vendió las dos ventas ----------------------------
+{
+  const frentes = (await base.query(`select frente, nombre from public.ot_cambio_de_cliente_frentes where cambio_id = $1 and frente like 'VENTAS:%'`, [cambio.id])).rows
+  comprobar(frentes.length === 1 && frentes[0].frente === `VENTAS:${ventas}` && frentes[0].nombre.startsWith('Ventas ('),
+    `[base] de Ventas se alinea quien vendió (${frentes.map((f) => f.nombre).join(', ')})`)
+}
+
+// 7. La unidad vuelve a cambiar: el aviso viejo ya no pide «Enterado» ------------
+const cotC = (await uno('select gen_random_uuid() as id')).id
+const numeroC = `8${n}-2026`
+await base.query('begin')
+await como(ventas,
+  `insert into public.cotizaciones_pdf (id, numero, cliente_id, tipo_carroceria_id, nombre_archivo, ruta_storage, mime_type,
+                                        tamano_bytes, registrado_por, monto_venta, moneda, cantidad_unidades)
+   values ($1::uuid, $2, $3::uuid, $4::uuid, 'cotizacion.pdf', 'cot/' || $1::text || '/cotizacion.pdf', 'application/pdf', 120, $5::uuid, 97000, 'PEN', 1)`,
+  [cotC, numeroC, clienteA.id, carroceria, ventas])
+await como(gerencia, `update public.cotizaciones_pdf set estado = 'APROBADA' where id = $1`, [cotC])
+const [segundo] = await como(oficina, `select public.cambiar_cliente_de_la_ot($1, now(), $2, (now() at time zone 'America/Lima')::date + 50,
+                                         'Vuelve al primer comprador (banco)') as id`, [ot, cotC])
+await base.query('commit')
+comprobar(Boolean(segundo?.id), '[base] Administración vuelve a cambiar la unidad de cliente')
+for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
+  const { pagina, contexto, errores } = await entrar('calidad.local@metalwork.test', viewport)
+  await pagina.goto(`${BASE}/avisos/cambio-de-cliente/${cambio.id}`, { waitUntil: 'networkidle' })
+  const yaNo = pagina.locator('[data-cambio-ya-no-vale]')
+  await yaNo.waitFor({ timeout: 20000 }).catch(() => {})
+  comprobar((await yaNo.count()) === 1 && (await pagina.locator('[data-marcar-enterado]').count()) === 0
+    && (await yaNo.locator(`a[href="/avisos/cambio-de-cliente/${segundo.id}"]`).count()) === 1,
+  `[Calidad ${tam}] el aviso viejo dice que ya no vale, sin «Enterado», y lleva al vigente`)
+  comprobar((await pagina.locator('[data-parte="Pasó a"]').count()) === 1 && (await pagina.locator('[data-parte="Cliente ahora"]').count()) === 0, `[Calidad ${tam}] el aviso viejo dice «Pasó a», no «Cliente ahora»`)
+  await capturar(pagina, `cambio-cliente-aviso-viejo-${tam}`)
+  comprobar((await seSaleDeCostado(pagina)) <= 1, `[Calidad ${tam}] nada se sale de costado`)
+  if (tam === '1440') {
+    await pagina.locator(`[data-cambio-ya-no-vale] a`).click()
+    await pagina.waitForURL((u) => u.pathname.endsWith(segundo.id), { timeout: 20000 }).catch(() => {})
+    const boton = pagina.locator('[data-marcar-enterado]')
+    await boton.waitFor({ timeout: 20000 }).catch(() => {})
+    comprobar((await boton.count()) === 1 && (await pagina.locator('[data-cambio-ya-no-vale]').count()) === 0,
+      '[Calidad] el cambio vigente sí pide su «Enterado»')
+    await boton.click()
+    await boton.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+    const marcado = await uno(`select enterado_en from public.ot_cambio_de_cliente_frentes where cambio_id = $1 and frente = 'CALIDAD'`, [segundo.id])
+    const viejo = await uno(`select enterado_en from public.ot_cambio_de_cliente_frentes where cambio_id = $1 and frente = 'CALIDAD'`, [cambio.id])
+    comprobar(Boolean(marcado?.enterado_en) && !viejo?.enterado_en, '[base] Calidad quedó enterada del vigente; el viejo queda como estaba')
+  }
+  comprobar(errores.length === 0, `[Calidad ${tam}] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
+  await contexto.close()
+}
+{
+  // Almacén, en su pantalla por código: la franja pide el «Enterado» del cambio nuevo.
+  const { pagina, contexto, errores } = await entrar('almacen.local@metalwork.test', TELEFONO)
+  await pagina.goto(`${BASE}/seguimiento/codigo?${new URLSearchParams({ codigo })}`, { waitUntil: 'networkidle' })
+  const franja = pagina.locator('[data-franja-cambio-de-cliente][data-me-toca]')
+  await franja.waitFor({ timeout: 20000 }).catch(() => {})
+  const texto = limpio(await franja.innerText().catch(() => ''))
+  comprobar(texto.includes(`De ${clienteB.razon_social} a ${clienteA.razon_social}`) && !texto.includes('..') && texto.includes('Motivo: Vuelve al primer comprador (banco).')
+    && (await franja.locator('[data-marcar-enterado]').count()) === 1,
+  `[Almacén 390] la franja pide el «Enterado» del cambio nuevo («${texto.slice(0, 160)}»)`)
+  const alto = await franja.evaluate((e) => e.getBoundingClientRect().height).catch(() => 999)
+  comprobar(alto <= 250, `[Almacén 390] la franja ámbar mide ${Math.round(alto)} px (antes, 318)`)
+  await capturar(pagina, 'cambio-cliente-segundo-almacen-390', '[data-franja-cambio-de-cliente]')
+  comprobar(errores.length === 0, `[Almacén 390] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
   await contexto.close()
 }
 

@@ -68,21 +68,26 @@ export function CambiarCliente({ orden, ventas }: {
                 </Seleccion>
               </Campo>
             )}
-            <Campo etiqueta="Fecha de entrega al nuevo cliente" htmlFor="cambio-fecha" requerido>
-              <Entrada id="cambio-fecha" name="fecha_entrega" type="date" required defaultValue={orden.fecha_entrega ?? ''} />
-            </Campo>
-            <Campo etiqueta="Motivo del cambio" htmlFor="cambio-motivo" requerido
-              ayuda="Lo leen todas las áreas en el aviso.">
-              <AreaTexto id="cambio-motivo" name="motivo" required minLength={5} maxLength={1000}
-                placeholder="Por ejemplo: el cliente nuevo la necesita antes y el primero acepta esperar la siguiente" />
-            </Campo>
+            {/* Sin cotización que elegir no se pide lo demás: se escribía para nada. */}
+            {ventas.length > 0 && (
+              <>
+                <Campo etiqueta="Fecha de entrega al nuevo cliente" htmlFor="cambio-fecha" requerido>
+                  <Entrada id="cambio-fecha" name="fecha_entrega" type="date" required defaultValue={orden.fecha_entrega ?? ''} />
+                </Campo>
+                <Campo etiqueta="Motivo del cambio" htmlFor="cambio-motivo" requerido
+                  ayuda="Lo leen todas las áreas en el aviso.">
+                  <AreaTexto id="cambio-motivo" name="motivo" required minLength={5} maxLength={1000}
+                    placeholder="Por ejemplo: el cliente nuevo la necesita antes y el primero acepta esperar la siguiente" />
+                </Campo>
+              </>
+            )}
             {venta && (
               <label className="flex items-start gap-2 rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto">
                 <input name="confirmar" type="checkbox" required className="mt-1" />
                 <span className="text-pretty">
                   Confirmo pasar la unidad de <strong>{antes}</strong> a <strong>{venta.cliente}</strong>{venta.cliente.endsWith('.') ? '' : '.'} La venta de {antes} sigue
-                  vigente y espera su nueva OT; sus pagos no se trasladan. Diseño, el taller, Almacén, Requerimientos, Calidad,
-                  Trámites, Ventas, Contabilidad, Tesorería y Gerencia reciben el aviso.
+                  vigente y espera su nueva OT; lo que ya se le facturó y sus pagos se quedan con ella. Diseño, el taller, Almacén, Requerimientos, Calidad,
+                  Trámites, quien vendió cada una, Contabilidad, Tesorería y Gerencia reciben el aviso.
                 </span>
               </label>
             )}

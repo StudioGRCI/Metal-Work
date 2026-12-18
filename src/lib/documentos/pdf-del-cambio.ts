@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { mensajeDeError } from '@/lib/acciones'
 import { otParaCorregir } from '@/lib/datos/crear-ot'
 import { pdfDeOtEmitida } from '@/lib/documentos/generar-ot-emitida'
+import { noGuardoNada, quitarEnElActo, subirARutaNueva } from '@/lib/ruta-nueva'
 import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
 import { fecha } from '@/lib/format'
 import type { PerfilSesion } from '@/lib/sesion'
@@ -19,19 +20,24 @@ const TIPO: Record<string, string> = { SEMIRREMOLQUE: 'Semirremolque', CARROCERI
  * fecha de antes. Se arma con la OT ya cambiada, con su misma ficha y sus mismos
  * accesorios, y queda como una versión nueva de la ficha.
  *
- * Devuelve `null` si quedó o si no hace falta (la OT vino en papel), o el motivo
- * si no quedó: el cambio de cliente ya entró, y la franja de la OT ofrece
- * rehacerlo.
+ * Devuelve `null` si quedó, `EN_PAPEL` si no hace falta (la OT vino en papel y
+ * su PDF es el documento con que se registró), o el motivo si no quedó: el
+ * cambio de cliente ya entró, y la franja de la OT ofrece rehacerlo.
  */
-export async function rehacerPdfDelCambio(perfil: PerfilSesion, ordenId: string, cambioId: string, motivo: string): Promise<string | null> {
+export const EN_PAPEL = 'en-papel' as const
+
+export async function rehacerPdfDelCambio(
+  perfil: PerfilSesion, ordenId: string, cambioId: string, motivo: string,
+): Promise<string | typeof EN_PAPEL | null> {
   const supabase = await createClient()
   let ot: Awaited<ReturnType<typeof otParaCorregir>>
   try {
     ot = await otParaCorregir(ordenId)
-  } catch {
+  } catch (e) {
+    console.error('PDF del cambio de cliente, al leer la OT:', e instanceof Error ? e.message : e)
     return 'No se pudo leer la OT para rehacer su PDF.'
   }
-  if (!ot) return null
+  if (!ot) return EN_PAPEL
 
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
   const version = ot.versionQueSigue
@@ -64,15 +70,19 @@ export async function rehacerPdfDelCambio(perfil: PerfilSesion, ordenId: string,
         motivo: `Cambio de cliente. ${motivo}`.slice(0, 500),
       },
     })
-  } catch {
+  } catch (e) {
+    console.error('PDF del cambio de cliente, al armarlo:', e instanceof Error ? e.message : e)
     return 'No se pudo armar el PDF con el cliente nuevo.'
   }
 
   const ruta = `ot/${ordenId}/${randomUUID()}.pdf`
-  const subida = await supabase.storage.from('adjuntos-ot').upload(ruta, pdf, { contentType: 'application/pdf', upsert: false })
+  const cubeta = supabase.storage.from('adjuntos-ot')
+  const subida = await subirARutaNueva(cubeta, ruta, pdf, 'application/pdf', quitarEnElActo)
   if (subida.error) {
-    await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
-    return 'No se pudo guardar el PDF con el cliente nuevo.'
+    console.error('PDF del cambio de cliente, al subirlo:', subida.error.message)
+    return noGuardoNada(subida.error)
+      ? 'No se pudo guardar el PDF con el cliente nuevo.'
+      : 'No se pudo guardar el PDF con el cliente nuevo: el almacenamiento no contestó.'
   }
   const { error } = await supabase.rpc('pdf_del_cambio_de_cliente', {
     p_cambio: cambioId,
@@ -85,7 +95,8 @@ export async function rehacerPdfDelCambio(perfil: PerfilSesion, ordenId: string,
   // Sin respuesta de la base pudo entrar: el PDF se deja (si entró, lo nombra).
   const enDuda = !error.code || error.code.startsWith('08') || error.code === 'PGRST001'
   if (enDuda) return 'No se sabe si el PDF con el cliente nuevo quedó: vuelve a cargar la OT y mira su versión.'
-  await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
+  const quitado = await cubeta.remove([ruta]).catch((e: unknown) => ({ error: e }))
+  if (quitado.error) console.error('PDF del cambio de cliente: no se quitó el archivo que no quedó', ruta)
   if (error.code === '23505') return null // ya estaba: lo rehízo el envío anterior
   const propio = ['23514', '40001', 'P0002', '42501'].includes(error.code) && !/violates|duplicate key|constraint|permission denied|row-level|could not serialize/i.test(error.message)
   return propio ? error.message : mensajeDeError(error)

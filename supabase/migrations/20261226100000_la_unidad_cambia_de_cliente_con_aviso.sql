@@ -186,7 +186,8 @@ select public.activar_registro_de_prueba('ot_cambios_de_cliente');
 select public.activar_registro_de_prueba('ot_cambio_de_cliente_frentes');
 
 -- El puesto con que cada persona se alinea. La supervisión, por su área: cada
--- área del taller marca su «Enterado».
+-- área del taller marca su «Enterado». Ventas, por vendedor: el plan pide a
+-- «Ventas de los dos clientes», y un frente común lo cerraba cualquier vendedor.
 create or replace function public.frente_para_alinearse(p_usuario uuid)
 returns table (frente text, nombre text)
 language sql
@@ -208,7 +209,9 @@ as $$
                when r.codigo = 'REQUERIMIENTOS' then 'REQUERIMIENTOS'
                when r.codigo = 'CALIDAD' then 'CALIDAD'
                when r.codigo = 'TRAMITADOR' then 'TRAMITES'
-               when r.codigo in ('VENDEDOR', 'GERENTE_COMERCIAL') then 'VENTAS'
+               -- Cada vendedor por su cuenta: se alinean los de las dos ventas.
+               when r.codigo = 'VENDEDOR' then 'VENTAS:' || u.id
+               when r.codigo = 'GERENTE_COMERCIAL' then 'GERENCIA_COMERCIAL'
                when r.codigo = 'CONTABILIDAD' then 'CONTABILIDAD'
                when r.codigo = 'TESORERIA' then 'TESORERIA'
                when r.codigo = 'GERENTE' then 'GERENCIA_GENERAL'
@@ -223,7 +226,8 @@ as $$
                when r.codigo = 'REQUERIMIENTOS' then 'Requerimientos'
                when r.codigo = 'CALIDAD' then 'Calidad'
                when r.codigo = 'TRAMITADOR' then 'Trámites'
-               when r.codigo in ('VENDEDOR', 'GERENTE_COMERCIAL') then 'Ventas'
+               when r.codigo = 'VENDEDOR' then 'Ventas (' || btrim(u.nombres || ' ' || u.apellidos) || ')'
+               when r.codigo = 'GERENTE_COMERCIAL' then 'Gerencia Comercial'
                when r.codigo = 'CONTABILIDAD' then 'Contabilidad'
                when r.codigo = 'TESORERIA' then 'Tesorería'
                when r.codigo = 'GERENTE' then 'Gerencia General'
@@ -359,7 +363,14 @@ begin
     or coalesce(u.marca,'') is distinct from btrim(coalesce(p_datos->>'marca',''))
     or coalesce(u.modelo,'') is distinct from btrim(coalesce(p_datos->>'modelo',''))
   ) then
-    if exists(select 1 from public.ordenes_trabajo where unidad_id=u.id and id<>o.id) then
+    -- Una OT anulada de la misma unidad no traba el paso a otro comprador: está
+    -- congelada con su cliente, y la unidad que se volvió a emitir es la que
+    -- avanza en el taller. Sí traba cambiar el código, la marca o el modelo.
+    if exists(select 1 from public.ordenes_trabajo t where t.unidad_id=u.id and t.id<>o.id
+               and (t.estado <> 'ANULADA'
+                    or coalesce(u.codigo_interno,'') is distinct from btrim(coalesce(p_datos->>'codigo_interno',''))
+                    or coalesce(u.marca,'') is distinct from btrim(coalesce(p_datos->>'marca',''))
+                    or coalesce(u.modelo,'') is distinct from btrim(coalesce(p_datos->>'modelo','')))) then
       raise exception 'La unidad tiene otras OT. No se pueden cambiar sus datos compartidos desde esta orden.';
     end if;
     if exists(select 1 from public.unidades where id<>u.id
@@ -429,7 +440,11 @@ begin
                || case when v_fecha is distinct from o.fecha_entrega_comprometida
                        then format(' Nueva fecha de entrega: %s.', to_char(v_fecha, 'DD/MM/YYYY')) else '' end
                || case when o.cotizacion_pdf_id is not null
-                       then format(' La venta de %s sigue vigente y espera su nueva OT.', v_cliente_antes) else '' end;
+                       then format(' La venta de %s sigue vigente y espera su nueva OT', v_cliente_antes)
+                            || case when exists (select 1 from public.facturas_venta fv
+                                                  where fv.cotizacion_pdf_id = o.cotizacion_pdf_id and fv.anulada_en is null)
+                                    then '; lo que ya se le facturó se queda con esa venta.' else '.' end
+                       else '' end;
 
     insert into public.ot_cambios_de_cliente(
       orden_id, tipo, cliente_antes_id, cliente_antes, cliente_despues_id, cliente_despues,
@@ -445,13 +460,17 @@ begin
       from public.usuarios us
       cross join lateral public.frente_para_alinearse(us.id) f
      where us.activo and us.id <> public.usuario_actual()
+       and (f.frente not like 'VENTAS:%'
+            or us.id in (select q.registrado_por from public.cotizaciones_pdf q where q.id in (o.cotizacion_pdf_id, c.id)))
      order by f.frente;
 
     insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
     select us.id, v_titulo, v_aviso, '/avisos/cambio-de-cliente/' || v_cambio, 'ot_cambios_de_cliente', v_cambio
       from public.usuarios us
      where us.activo and us.id <> public.usuario_actual()
-       and exists (select 1 from public.frente_para_alinearse(us.id));
+       and exists (select 1 from public.frente_para_alinearse(us.id) f
+                    where f.frente not like 'VENTAS:%'
+                       or us.id in (select q.registrado_por from public.cotizaciones_pdf q where q.id in (o.cotizacion_pdf_id, c.id)));
 
     perform set_config('metalwork.ultimo_cambio_de_cliente', v_cambio::text, true);
   end if;
@@ -471,18 +490,35 @@ as $$
 declare
   o public.ordenes_trabajo%rowtype;
   u public.unidades%rowtype;
+  d public.ot_cambios_de_cliente%rowtype;
 begin
   if public.usuario_actual() is null then raise exception 'Inicia sesión.'; end if;
   perform public.exigir_permiso('ordenes.editar');
   perform public.exigir_permiso('cotizaciones.ver_pdf_comercial');
-  if p_cotizacion is null then raise exception 'Elige la venta aprobada del nuevo cliente.'; end if;
+  if p_cotizacion is null then raise exception 'Elige la cotización aprobada del nuevo cliente.'; end if;
   if p_fecha_entrega is null then raise exception 'Pon la fecha de entrega al nuevo cliente.'; end if;
-  select * into o from public.ordenes_trabajo where id = p_orden;
-  if not found or not public.puede_ver_orden(p_orden) then raise exception 'No se encontró la orden.'; end if;
+  if not public.puede_ver_orden(p_orden) then raise exception 'No se encontró la orden.'; end if;
+  select * into o from public.ordenes_trabajo where id = p_orden for update;
+  if not found then raise exception 'No se encontró la orden.'; end if;
+
+  -- La unidad al 90 % recibe avances mientras la ventana está abierta, y cada
+  -- uno mueve la versión de la OT: eso no traba el cambio, porque lo demás se lee
+  -- aquí. Lo que sí importa es otro cambio de cliente después de abrirla.
+  select * into d from public.ot_cambios_de_cliente
+   where orden_id = p_orden and creado_en > p_version
+   order by creado_en desc limit 1;
+  if found then
+    if d.creado_por = public.usuario_actual() and d.cotizacion_despues_id = p_cotizacion
+       and d.fecha_entrega_despues is not distinct from p_fecha_entrega and d.motivo = btrim(coalesce(p_motivo, '')) then
+      return d.id;  -- el mismo envío, con la respuesta perdida: ya quedó la primera vez
+    end if;
+    raise exception 'La OT % ya cambió de cliente (a %) después de que abriste la pantalla. Recarga y revisa antes de cambiarla otra vez.',
+      o.numero, d.cliente_despues;
+  end if;
   select * into u from public.unidades where id = o.unidad_id;
 
   perform set_config('metalwork.ultimo_cambio_de_cliente', '', true);
-  perform public.editar_ot_con_historial_base(p_orden, p_version, jsonb_build_object(
+  perform public.editar_ot_con_historial_base(p_orden, o.actualizado_en, jsonb_build_object(
     'descripcion', o.descripcion,
     'prioridad', o.prioridad::text,
     'fecha_entrega_comprometida', p_fecha_entrega::text,
@@ -519,6 +555,12 @@ begin
   -- ve la marca del primero, y quien hizo el cambio recibe su aviso.
   select * into c from public.ot_cambios_de_cliente where id = p_cambio for update;
   if not found then raise exception 'No se encontró el cambio de cliente.'; end if;
+  if exists (select 1 from public.ordenes_trabajo where id = c.orden_id and estado = 'ANULADA') then
+    raise exception 'La OT de este cambio se anuló: ya no hace falta marcar «Enterado».';
+  end if;
+  if exists (select 1 from public.ot_cambios_de_cliente d where d.orden_id = c.orden_id and d.creado_en > c.creado_en) then
+    raise exception 'La unidad volvió a cambiar de cliente después de este aviso: marca «Enterado» en el cambio vigente.';
+  end if;
   select * into v_fila from public.ot_cambio_de_cliente_frentes
    where cambio_id = p_cambio and frente = v_frente for update;
   if v_frente is null or not found then
@@ -564,7 +606,8 @@ returns table (
   cliente_antes text, cliente_despues text, cotizacion_antes text, cotizacion_despues text,
   fecha_entrega_antes date, fecha_entrega_despues date, motivo text, aviso text,
   hecho_por text, hecho_por_puesto text, creado_en timestamptz,
-  frentes jsonb, mi_frente text, me_toca boolean, ve_la_ot boolean, pdf_pendiente boolean)
+  frentes jsonb, mi_frente text, me_toca boolean, ve_la_ot boolean, pdf_pendiente boolean,
+  vigente boolean, vigente_id uuid, ot_anulada boolean)
 language plpgsql
 stable security definer rows 3
 set search_path to 'public'
@@ -590,15 +633,25 @@ begin
                      left join public.usuarios ue on ue.id = f.enterado_por
                     where f.cambio_id = c.id), '[]'::jsonb),
          (select f.nombre from public.ot_cambio_de_cliente_frentes f where f.cambio_id = c.id and f.frente = v_mi),
+         -- Le toca solo el cambio vigente: el último de una OT que no se anuló.
          exists (select 1 from public.ot_cambio_de_cliente_frentes f
-                  where f.cambio_id = c.id and f.frente = v_mi and f.enterado_en is null),
+                  where f.cambio_id = c.id and f.frente = v_mi and f.enterado_en is null)
+           and o.estado <> 'ANULADA'
+           and not exists (select 1 from public.ot_cambios_de_cliente d
+                            where d.orden_id = c.orden_id and d.creado_en > c.creado_en),
          public.puede_ver_orden(c.orden_id),
          -- El PDF de la OT emitida en el sistema todavía dice el cliente de antes.
          c.pdf_adjunto_id is null
            and exists (select 1 from public.ot_emitidas_en_sistema e where e.orden_id = c.orden_id)
            and o.estado <> 'ANULADA'
            and not exists (select 1 from public.ot_cambios_de_cliente d
-                            where d.orden_id = c.orden_id and d.creado_en > c.creado_en)
+                            where d.orden_id = c.orden_id and d.creado_en > c.creado_en),
+         o.estado <> 'ANULADA'
+           and not exists (select 1 from public.ot_cambios_de_cliente d
+                            where d.orden_id = c.orden_id and d.creado_en > c.creado_en),
+         (select d.id from public.ot_cambios_de_cliente d
+           where d.orden_id = c.orden_id order by d.creado_en desc limit 1),
+         o.estado = 'ANULADA'
     from public.ot_cambios_de_cliente c
     join public.ordenes_trabajo o on o.id = c.orden_id
     left join public.unidades un on un.id = o.unidad_id
@@ -633,8 +686,13 @@ as $$
          (array_agg(f.cambio_id order by c.creado_en))[1]
     from public.ot_cambio_de_cliente_frentes f
     join public.ot_cambios_de_cliente c on c.id = f.cambio_id
+    join public.ordenes_trabajo o on o.id = c.orden_id
     join public.frente_para_alinearse(public.usuario_actual()) m on m.frente = f.frente
-   where f.enterado_en is null;
+   where f.enterado_en is null
+     -- Solo el cambio vigente: el último de una OT que no se anuló.
+     and o.estado <> 'ANULADA'
+     and not exists (select 1 from public.ot_cambios_de_cliente d
+                      where d.orden_id = c.orden_id and d.creado_en > c.creado_en);
 $$;
 
 revoke all on function public.cambios_de_cliente_por_enterarme() from public, anon;
@@ -746,7 +804,12 @@ comment on function public.pdf_del_cambio_de_cliente(uuid, smallint, text, text,
 -- «Editar OT / cambiar cliente» ahora es «Editar OT», que ya no cambia el cliente,
 -- y «Cambiar de cliente». Las funciones que lo nombraban en su mensaje se rehacen
 -- con su propio texto de hoy, cambiando solo ese nombre: así no se pisa nada que
--- producción haya cambiado en ellas.
+-- producción haya cambiado en ellas. Son cinco (en la base del banco):
+-- enganchar_ot_a_su_cotizacion, fn_cotizacion_con_ot_conserva_su_cliente,
+-- fn_ot_a_otra_venta_toma_la_unidad_libre, fn_ot_cliente_cambia_solo_por_su_camino
+-- y fn_unidad_con_ot_conserva_su_cliente. Su texto final no está en el
+-- repositorio: una guarda md5 que las redefina después tiene que aceptar el texto
+-- de antes y el de después de este reemplazo.
 do $$
 declare
   f record;
@@ -766,3 +829,78 @@ begin
     raise exception 'Quedó una función que nombra «Editar OT / cambiar cliente».';
   end if;
 end $$;
+
+-- 8. Lo facturado a la venta de antes no se lee en el código que pasó ---------------
+-- La factura de una unidad (o su parte de un adelanto) se lee en el código de la
+-- OT que esa unidad tiene hoy, y si no tiene, en el código que tenía al facturar.
+-- Con la venta viva, ese código ya es de la OT del cliente nuevo: el código de B
+-- decía «Facturado S/ 30,000.00» y «por cobrar» con la factura de A. Hasta que la
+-- venta de antes reciba su nueva OT, su factura no va a ningún código: queda en
+-- su cotización, en Facturación, esperando su OT.
+create or replace function public.codigo_paso_a_otra_venta(p_codigo text, p_cotizacion uuid)
+returns boolean
+language sql
+stable security definer
+set search_path to 'public'
+as $$
+  select nullif(btrim(coalesce(p_codigo, '')), '') is not null and exists (
+    select 1
+      from public.ot_ventas_anteriores va
+      join public.ordenes_trabajo o on o.id = va.orden_id
+      join public.unidades un on un.id = o.unidad_id
+     where va.cotizacion_pdf_id = p_cotizacion
+       and va.la_venta_sigue
+       and o.cotizacion_pdf_id is distinct from p_cotizacion
+       and upper(regexp_replace(btrim(coalesce(un.codigo_interno, '')), '[^A-Za-z0-9]', '', 'g'))
+           = upper(regexp_replace(btrim(p_codigo), '[^A-Za-z0-9]', '', 'g')));
+$$;
+
+revoke all on function public.codigo_paso_a_otra_venta(text, uuid) from public, anon;
+-- La vista corre con quien lee (Contabilidad, Tesorería, Gerencia): solo dice sí o no.
+grant execute on function public.codigo_paso_a_otra_venta(text, uuid) to authenticated;
+
+do $$
+declare
+  v_def text := pg_get_viewdef('public.v_facturas_venta_por_unidad'::regclass, true);
+begin
+  -- La vista que se conoce (20261126998000), o esta misma ya aplicada.
+  if position('COALESCE(codigo_de_la_unidad_de_cotizacion(f.cotizacion_pdf_id, p.numero_de_unidad::integer), p.codigo_interno) AS codigo_interno' in v_def) = 0
+     and position('codigo_paso_a_otra_venta' in v_def) = 0 then
+    raise exception 'v_facturas_venta_por_unidad no es la que conoce el repositorio: revísala antes de seguir.';
+  end if;
+end $$;
+
+create or replace view public.v_facturas_venta_por_unidad with (security_invoker = true) as
+ SELECT p.id,
+    p.factura_id,
+    p.numero_de_unidad::integer AS numero_de_unidad,
+    p.de_unidades::integer AS de_unidades,
+    COALESCE(codigo_de_la_unidad_de_cotizacion(f.cotizacion_pdf_id, p.numero_de_unidad::integer),
+             CASE WHEN codigo_paso_a_otra_venta(p.codigo_interno, f.cotizacion_pdf_id) THEN NULL::text
+                  ELSE p.codigo_interno END) AS codigo_interno,
+    p.monto,
+    f.cotizacion_pdf_id,
+    f.cotizacion_numero,
+    f.cliente,
+    f.numero,
+    f.fecha_emision,
+    f.fecha_vencimiento,
+    f.moneda,
+    f.total,
+    f.concepto,
+    f.creado_en,
+    f.anulada_en,
+    f.cancelada,
+    (round(f.cobrado * p.acumulado / f.total, 2) - round(f.cobrado * (p.acumulado - p.monto) / f.total, 2))::numeric(14,2) AS cobrado,
+    (round(f.saldo * p.acumulado / f.total, 2) - round(f.saldo * (p.acumulado - p.monto) / f.total, 2))::numeric(14,2) AS saldo,
+    f.unidades_cubiertas,
+    p.codigo_interno AS codigo_al_facturar
+   FROM ( SELECT u.id,
+            u.factura_id,
+            u.numero_de_unidad,
+            u.de_unidades,
+            u.codigo_interno,
+            u.monto,
+            sum(u.monto) OVER (PARTITION BY u.factura_id ORDER BY u.numero_de_unidad) AS acumulado
+           FROM facturas_venta_unidades u) p
+     JOIN v_facturas_venta f ON f.id = p.factura_id;

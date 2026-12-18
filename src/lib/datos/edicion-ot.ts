@@ -28,11 +28,14 @@ export async function cotizacionesParaCambio(clienteId: string | null, carroceri
   if (error) throw new Error('No se pudieron cargar las cotizaciones para el cambio de cliente.')
   if (ventas.length === 0) return []
   const conOt = new Map<string, number>()
-  for (let i = 0; i < ventas.length; i += POR_TANDA) {
-    const { data: ots, error: errorOts } = await todasLasFilas(() => supabase.from('ordenes_trabajo')
+  // Las tandas a la vez: una tras otra sumaban su espera.
+  const tandas = await Promise.all(
+    Array.from({ length: Math.ceil(ventas.length / POR_TANDA) }, (_, t) => todasLasFilas(() => supabase.from('ordenes_trabajo')
       .select('id, cotizacion_pdf_id')
-      .in('cotizacion_pdf_id', ventas.slice(i, i + POR_TANDA).map((v) => v.id))
-      .neq('estado', 'ANULADA'), ['id'])
+      .in('cotizacion_pdf_id', ventas.slice(t * POR_TANDA, (t + 1) * POR_TANDA).map((v) => v.id))
+      .neq('estado', 'ANULADA'), ['id'])),
+  )
+  for (const { data: ots, error: errorOts } of tandas) {
     if (errorOts) throw new Error('No se pudieron contar las OT de las cotizaciones para el cambio de cliente.')
     for (const o of ots) if (o.cotizacion_pdf_id) conOt.set(o.cotizacion_pdf_id, (conOt.get(o.cotizacion_pdf_id) ?? 0) + 1)
   }

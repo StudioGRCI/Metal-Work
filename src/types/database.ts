@@ -18611,6 +18611,9 @@ export type Database = {
           me_toca: boolean | null
           ve_la_ot: boolean | null
           pdf_pendiente: boolean | null
+          vigente: boolean | null
+          vigente_id: string | null
+          ot_anulada: boolean | null
         }[]
       }
       cambios_de_cliente_por_enterarme: {
@@ -19441,6 +19444,13 @@ export type Database = {
           le_quedan_unidades: boolean | null
           siguiente: number | null
         }[]
+      }
+      codigo_paso_a_otra_venta: {
+        Args: {
+          p_codigo: string | null
+          p_cotizacion: string | null
+        }
+        Returns: boolean
       }
       codigo_plano_historial: {
         Args: {

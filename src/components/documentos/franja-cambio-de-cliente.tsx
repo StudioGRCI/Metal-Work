@@ -2,7 +2,7 @@ import { ArrowLeftRight } from 'lucide-react'
 import Link from 'next/link'
 
 import type { UltimoCambio } from '@/lib/datos/cambios-de-cliente'
-import { fechaHora } from '@/lib/format'
+import { fecha, fechaHora } from '@/lib/format'
 
 import { MarcarEnterado } from './marcar-enterado'
 import { RehacerPdfDelCambio } from './rehacer-pdf-del-cambio'
@@ -57,9 +57,20 @@ export function FranjaCambioDeCliente({ cambio, puedeRehacerPdf = false }: { cam
           </span>
         )}
       </p>
-      {enAmbar && <p className="text-pretty" data-aviso-del-cambio>{cambio.aviso}</p>}
+      {/* Lo que cambió, sin repetir la OT ni su código, que ya están a la vista:
+          el aviso entero medía 318 px en el teléfono y bajaba las pestañas de la
+          OT. El aviso tal como llegó, en su página. */}
+      {enAmbar && (
+        <p className="text-pretty" data-aviso-del-cambio>
+          De <strong>{cambio.cliente_antes}</strong> a <strong>{cambio.cliente_despues}</strong>
+          {/* La razón social suele terminar en punto («S.A.»): no se le pone otro. */}
+          {cambio.cliente_despues.trim().endsWith('.') ? '' : '.'} Motivo: {conPunto(cambio.motivo)}
+          {cambio.fecha_entrega_despues && cambio.fecha_entrega_despues !== cambio.fecha_entrega_antes
+            && ` Nueva fecha de entrega: ${fecha(cambio.fecha_entrega_despues)}.`}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {cambio.mi_frente && <MarcarEnterado cambioId={cambio.id} puesto={cambio.mi_frente} yaEnterado={!cambio.me_toca} />}
+        {cambio.mi_frente && cambio.vigente && <MarcarEnterado cambioId={cambio.id} puesto={cambio.mi_frente} yaEnterado={!cambio.me_toca} />}
         <span className="text-texto-suave" data-quien-falta>
           {pendiente
             ? `${alineadas} de ${total} ${total === 1 ? 'área se alineó' : 'áreas se alinearon'}.`
@@ -69,7 +80,14 @@ export function FranjaCambioDeCliente({ cambio, puedeRehacerPdf = false }: { cam
           {pendiente ? 'Ver quién se alineó' : 'Ver el cambio'}
         </Link>
       </div>
-      {cambio.pdf_pendiente && puedeRehacerPdf && <RehacerPdfDelCambio cambioId={cambio.id} ordenId={cambio.orden_id} />}
+      {puedeRehacerPdf && cambio.vigente && (
+        <RehacerPdfDelCambio cambioId={cambio.id} ordenId={cambio.orden_id} pendiente={cambio.pdf_pendiente} />
+      )}
     </section>
   )
+}
+
+function conPunto(texto: string) {
+  const t = texto.trim()
+  return /[.!?…]$/.test(t) ? t : `${t}.`
 }

@@ -20,15 +20,15 @@ export function MarcarEnterado({ cambioId, puesto, yaEnterado = false }: { cambi
   const marcar = useAccion(marcarEnteradoDelCambio, () => setRecien(true), { corrige: true })
 
   if (yaEnterado) {
+    // «Enterado: Calidad.» y no «Calidad ya está enterado»: el puesto puede ser
+    // «Supervisión de…», y la frase no concordaba.
     const texto = (
-      <>
+      <span className="inline-flex items-center gap-1 font-medium text-texto" data-enterado>
         <Check aria-hidden className="size-4 shrink-0 text-exito" />
-        {puesto} ya está enterado.
-      </>
+        Enterado: {puesto}.
+      </span>
     )
-    return recien
-      ? <AvisoEnfocado className="inline-flex items-center gap-1 font-medium text-texto"><span data-enterado>{texto}</span></AvisoEnfocado>
-      : <span className="inline-flex items-center gap-1 font-medium text-texto" data-enterado>{texto}</span>
+    return recien ? <AvisoEnfocado>{texto}</AvisoEnfocado> : texto
   }
   return (
     <>
