@@ -146,10 +146,19 @@ export async function recibirSinEntrega(_previo: unknown, formulario: FormData):
   const supabase = await createClient()
   // El mismo envío otra vez (no llegó la respuesta): lo que ya entró con su id
   // no se vuelve a pedir, y si entró todo se dice así, no «ya no espera».
-  const { data: yaEntraron, error: lecturaPrevia } = await supabase
-    .from('movimientos_materiales')
-    .select('id, cantidad, documento_referencia, orden_compra_detalle_id')
-    .in('id', pedidas.map((p) => p.clave))
+  // Lo que se puede recibir ahora se lee a la vez: si Logística la marcó o el
+  // conductor salió entretanto, ya no espera la entrega y se dice en vez de
+  // chocar con la base.
+  const [
+    { data: yaEntraron, error: lecturaPrevia },
+    { data: lineas, error: lectura },
+  ] = await Promise.all([
+    supabase
+      .from('movimientos_materiales')
+      .select('id, cantidad, documento_referencia, orden_compra_detalle_id')
+      .in('id', pedidas.map((p) => p.clave)),
+    supabase.rpc('lineas_por_recibir_sin_entrega'),
+  ])
   if (lecturaPrevia) return { ok: false, error: mensajeDeError(lecturaPrevia) }
   const entradas = new Map((yaEntraron ?? []).map((m) => [m.id, m]))
   // Con la misma clave y otra cantidad o guía ya no es el mismo envío: lo
@@ -176,9 +185,6 @@ export async function recibirSinEntrega(_previo: unknown, formulario: FormData):
     return { ok: true, mensaje: 'Esta recepción ya había quedado registrada la primera vez que la enviaste.' }
   }
 
-  // Lo que se puede recibir ahora: si Logística la marcó o el conductor salió
-  // entretanto, ya no espera la entrega y se dice en vez de chocar con la base.
-  const { data: lineas, error: lectura } = await supabase.rpc('lineas_por_recibir_sin_entrega')
   if (lectura) return { ok: false, error: mensajeDeError(lectura) }
   const deLaCompra = new Map((lineas ?? []).filter((l) => l.orden_compra_id === v.data.orden_compra_id).map((l) => [l.linea, l]))
   if (deLaCompra.size === 0) {

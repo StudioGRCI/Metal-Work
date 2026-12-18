@@ -981,7 +981,7 @@ function Pago({ factura: f, acceso }: { factura: FacturaEnTabla; acceso: Acceso 
                   {/* Lo que bajó una nota de crédito no es un pago: se nombra por su nota (migración 20261022190000). */}
                   {p.notaCredito
                     ? `Nota de crédito ${p.notaCredito.numero}`
-                    : `${p.pago_orden_compra_id ? (p.esNota ? 'Nota de crédito o documento' : 'Voucher del pago a su OC') : 'Voucher'}${f.pagos.length > 1 ? ` ${i + 1}` : ''}`}
+                    : `${p.pago_orden_compra_id ? (p.esNota ? 'Nota de crédito o documento' : 'Voucher de la boleta') : 'Voucher'}${f.pagos.length > 1 ? ` ${i + 1}` : ''}`}
                 </a>
               ) : (
                 'Sin voucher'

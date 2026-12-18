@@ -90,8 +90,11 @@ export default async function PaginaPorPagar() {
     paga ? cuentasParaPagar() : Promise.resolve([]),
     // Lo que queda a favor de las notas de crédito del proveedor (migración 20261022190000).
     notasAFavor(pasa),
-    // Las OC con factura que Contabilidad no registra: se pagan a cuenta (regla 24, entrega 3).
-    comprasConFacturaPorPagarACuenta(verCuentas),
+    // Las OC con factura que Contabilidad no registra: se pagan a cuenta (regla 24). Mientras
+    // su candado no esté conectado, la regla solo frena y no se leen.
+    reglasDeCompras().then((r) =>
+      r?.[REGLAS_DE_COMPRAS.pagarACuenta]?.gobernada ? comprasConFacturaPorPagarACuenta(verCuentas) : [],
+    ),
     reglasDeCompras(),
   ])
   const reglaACuentaAvisa = dejaSeguir(reglas?.[REGLAS_DE_COMPRAS.pagarACuenta])

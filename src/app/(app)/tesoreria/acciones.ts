@@ -211,11 +211,11 @@ async function comoQuedaLaFactura(supabase: Awaited<ReturnType<typeof createClie
   const m = cuenta.data.moneda === 'USD' ? 'USD' : 'PEN'
   const falta = saldo > 0 ? `le faltan ${moneda(saldo, m)}` : 'queda pagada'
   return (deLaBoleta.count ?? 0) > 0
-    ? `Pago anulado: la factura toma lo que Tesorería pagó a su OC y ${falta}.`
+    ? `Pago anulado: la factura toma lo que se pagó por la boleta de su OC y ${falta}.`
     : `Pago anulado: a la factura ${saldo > 0 ? `le faltan ${moneda(saldo, m)}` : 'no le falta nada'}.`
 }
 
-const NO_PAGA_COMPRAS = 'Los pagos de las OC los registra Tesorería.'
+const NO_PAGA_COMPRAS = 'Los pagos de las OC con boleta los registra Tesorería.'
 
 function repintarPagosDeCompra() {
   revalidatePath('/tesoreria/por-pagar')

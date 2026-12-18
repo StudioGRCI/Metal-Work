@@ -9,6 +9,11 @@ export type ReglaDeComprasHoy = {
   modo: ModoDeRegla
   /** El área que todavía no dio su paso: «Logística», «Contabilidad». */
   debe: string
+  /**
+   * Si su candado ya está conectado a la regla. Sin eso la regla solo frena y
+   * lo suyo no corre (la 24, en la entrega 3): la pantalla no lo lee.
+   */
+  gobernada: boolean
 }
 
 /**
@@ -23,7 +28,7 @@ export const reglasDeCompras = cache(async (): Promise<Record<ReglaDeCompras, Re
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('reglas_entre_areas')
-    .select('codigo, modo, debe')
+    .select('codigo, modo, debe, gobernada')
     .in('codigo', Object.values(REGLAS_DE_COMPRAS))
   if (error) {
     console.error(`No se pudieron leer las reglas entre áreas de compras: ${error.message}`)
@@ -33,7 +38,11 @@ export const reglasDeCompras = cache(async (): Promise<Record<ReglaDeCompras, Re
   for (const codigo of Object.values(REGLAS_DE_COMPRAS)) {
     const fila = (data ?? []).find((r) => r.codigo === codigo)
     // Sin la fila (una base sin la migración), como antes: frena.
-    reglas[codigo] = { modo: (fila?.modo as ModoDeRegla | undefined) ?? 'FRENA', debe: fila?.debe ?? '' }
+    reglas[codigo] = {
+      modo: (fila?.modo as ModoDeRegla | undefined) ?? 'FRENA',
+      debe: fila?.debe ?? '',
+      gobernada: fila?.gobernada ?? false,
+    }
   }
   return reglas
 })

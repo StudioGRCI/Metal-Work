@@ -91,7 +91,7 @@ const usuario = async (puesto) => (await consulta(`select id::text from public.u
 const porRecibir = await consulta(
   `select o.id::text, o.numero
      from public.ordenes_compra_materiales o
-    where o.aprobacion = 'APROBADA' and o.anulada_en is null and o.entregado_almacen_en is null
+    where o.aprobacion in ('APROBADA', 'NO_REQUERIDA') and o.anulada_en is null and o.entregado_almacen_en is null
       and coalesce(o.recojo, 'POR_RECOGER') = 'POR_RECOGER' and not o.con_factura
       and not exists (select 1 from public.ingresos_pendientes_almacen i where i.orden_compra_id = o.id and i.estado = 'PENDIENTE')
       and not exists (select 1 from public.movimientos_materiales m

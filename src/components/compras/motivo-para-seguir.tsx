@@ -20,7 +20,7 @@ export function MotivoParaSeguir({
   espera,
   luego,
   error,
-  ejemplo = 'Ej.: el proveedor dejó la compra en el almacén',
+  ejemplo = 'Ej.: lo dejó el proveedor',
   yaDicho,
   idCampo,
   etiqueta,

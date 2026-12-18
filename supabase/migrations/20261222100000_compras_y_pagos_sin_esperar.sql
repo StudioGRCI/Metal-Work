@@ -64,10 +64,10 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "fn_recepcion_compra_entregada()": ["fe74c29bac40f0a61e33b8078f55e5f6", "2160445c9a62fc8b31be7130fded664e"],
+    "fn_recepcion_compra_entregada()": ["fe74c29bac40f0a61e33b8078f55e5f6", "c7c2cc932ee5c54b48c7664d2999b09b"],
     "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "fbc2d4d196d8dbae6618122892a1c24e"],
-    "compras_del_cierre(uuid[])": ["49719c6a665b653d2c1e0d3177e2f921", "6c6a870bef87bf6574502bebe9319fce"],
-    "conciliar_pago_directo(uuid[])": ["e472b8b5566e66f003e6edcd0025bc28", "effa3347b01dcf35b18b15548f5c96ee"],
+    "compras_del_cierre(uuid[])": ["49719c6a665b653d2c1e0d3177e2f921", "fdb3b89999ae36047f2c53b1ac889c6d"],
+    "conciliar_pago_directo(uuid[])": ["e472b8b5566e66f003e6edcd0025bc28", "a520abfdbdf802851f47d88fb49764f4"],
     "fn_os_aprobada_con_cuenta()": ["dfd840ccff49beba07fc2395505a7ee4", "4b2f49314d8a0efe8202dde211fc7e89"],
     "fn_compra_recojo()": ["d4c24fe75bb3f36bcaa4d073c92b6d04", "8e356aa7725140d32ca0f2b0643d33ba"],
     "motivo_para_no_anular_compra(uuid)": ["8631a67638ff821205e84115b432aa05", "a1bf0708dc223e4c983a6ae82a2dd366"]
@@ -243,6 +243,14 @@ begin
   if new.tipo = 'INGRESO' and new.origen = 'COMPRA' then
     select d.orden_compra_id into v_compra
       from public.orden_compra_material_detalles d where d.id = new.orden_compra_detalle_id;
+    -- Con la entrega ya marcada por Logística no hay nada que hacer: se lee sin
+    -- bloquear, como antes de esta entrega, y la recepción de siempre no toma
+    -- ningún candado de más.
+    if v_compra is not null
+       and exists (select 1 from public.ordenes_compra_materiales c
+                    where c.id = v_compra and c.entregado_almacen_en is not null) then
+      return new;
+    end if;
     if v_compra is not null then
       -- El mismo orden que `programar_recojo` y `quitar_recojo_de_la_lista`:
       -- primero la cola del conductor, después la OC. Al revés, dos que se
@@ -370,7 +378,7 @@ begin
        order by rl.descripcion limit 1
     ) l on true
     left join public.unidades_medida u on u.id = coalesce(m.unidad_medida_id, l.unidad_medida_id)
-   where c.aprobacion = 'APROBADA' and c.anulada_en is null
+   where c.aprobacion in ('APROBADA', 'NO_REQUERIDA') and c.anulada_en is null
      and ((c.entregado_almacen_en is null and (c.recojo is null or c.recojo = 'POR_RECOGER'))
           or (c.recojo is null
               and exists (select 1 from public.pendientes_entre_areas e
@@ -385,13 +393,30 @@ begin
 end;
 $$;
 comment on function public.lineas_por_recibir_sin_entrega() is
-  'Regla 18: las líneas con algo por llegar de las OC aprobadas sin entrega marcada ni recojo en camino, que Almacén puede recibir con un motivo, y lo que falta de las que ya recibió en parte por aquí (ya_recibida, sin motivo). Solo Almacén (almacen.recibir) y el administrador.';
+  'Regla 18: las líneas con algo por llegar de las OC aprobadas (o que no pedían aprobación) sin entrega marcada ni recojo en camino, que Almacén puede recibir con un motivo, y lo que falta de las que ya recibió en parte por aquí (ya_recibida, sin motivo). Solo Almacén (almacen.recibir) y el administrador.';
 revoke all on function public.lineas_por_recibir_sin_entrega() from public, anon;
 grant execute on function public.lineas_por_recibir_sin_entrega() to authenticated;
 
 
 
 -- 3. Regla 24: Tesorería paga a cuenta la OC con factura que Contabilidad todavía no registra ------
+-- 3.00 Mientras la regla 24 no gobierne su candado (en esta entrega no lo
+-- gobierna), lo de abajo no corre: el disparador de la factura, la conciliación
+-- y el cierre hacen lo de antes, sin leer ni bloquear nada de más. El check 582
+-- la gobierna dentro de su transacción para probarlo.
+create or replace function public.pago_a_cuenta_en_marcha()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select coalesce((select r.gobernada from public.reglas_entre_areas r where r.codigo = 'FACTURA_REGISTRADA_PARA_PAGAR'), false);
+$$;
+comment on function public.pago_a_cuenta_en_marcha() is
+  'Regla 24: verdadero cuando su candado está gobernado (su entrega propia); hasta entonces lo del pago a cuenta no corre. Interna.';
+revoke all on function public.pago_a_cuenta_en_marcha() from public, anon, authenticated;
+
 -- 3.0 Cuándo la OC ya tiene su factura entera: una factura la cubre entera (no
 -- `parcial`), o lo facturado entre sus facturas parciales llega a su total.
 -- Hasta entonces Contabilidad sigue debiendo la factura del resto, y Tesorería
@@ -761,6 +786,8 @@ revoke all on function public.registrar_pago_compra(uuid, uuid, date, numeric, b
 -- también tiene que soltar lo que la factura le había tomado). Sin pagos
 -- directos, la OC con factura sigue fuera, como hasta hoy: en producción no hay
 -- ninguna con un pago así, así que el reparto de lo que ya existe no cambia.
+-- Y solo con la regla 24 en marcha (`pago_a_cuenta_en_marcha`): en esta
+-- entrega la OC con factura sigue fuera siempre, como en main.
 
 CREATE OR REPLACE FUNCTION public.compras_del_cierre(p_compras uuid[])
  RETURNS uuid[]
@@ -773,7 +800,7 @@ declare
   v_nuevas uuid[];
 begin
   v_cierre := array(select distinct c.id from public.ordenes_compra_materiales c
-                     where c.id = any(p_compras) and (not c.con_factura or exists (select 1 from public.pagos_orden_compra pc where pc.orden_compra_id = c.id)));
+                     where c.id = any(p_compras) and (not c.con_factura or (public.pago_a_cuenta_en_marcha() and exists (select 1 from public.pagos_orden_compra pc where pc.orden_compra_id = c.id))));
   v_nuevas := v_cierre;
   while cardinality(v_nuevas) > 0 loop
     v_nuevas := array(
@@ -786,7 +813,7 @@ begin
                              where p.orden_compra_id = n.id and x.anulado_en is null) fx
         join public.adquisiciones a on a.id = fx.id
         cross join lateral unnest(public.compras_de_la_factura(a)) o(id)
-        join public.ordenes_compra_materiales c on c.id = o.id and (not c.con_factura or exists (select 1 from public.pagos_orden_compra pc where pc.orden_compra_id = c.id))
+        join public.ordenes_compra_materiales c on c.id = o.id and (not c.con_factura or (public.pago_a_cuenta_en_marcha() and exists (select 1 from public.pagos_orden_compra pc where pc.orden_compra_id = c.id)))
        where not (c.id = any(v_cierre)));
     v_cierre := v_cierre || v_nuevas;
     if cardinality(v_cierre) > 200 then
@@ -947,7 +974,7 @@ begin
   -- Se mira aquí, al final de cada reparto, y no solo al registrar la factura:
   -- la corrección de la factura concilia una sola vez, al final, y por ahí
   -- volvía a abrirse el doble pago (otra moneda, o menos de lo pagado).
-  if current_setting('metalwork.corrigiendo', true) is distinct from 'factura' then
+  if current_setting('metalwork.corrigiendo', true) is distinct from 'factura' and public.pago_a_cuenta_en_marcha() then
     perform public.pago_a_cuenta_con_su_factura(c.id)
        from public.ordenes_compra_materiales c
       where c.id = any(v_cierre) and c.con_factura and exists (select 1 from public.facturas_de_la_compra(c.id));
@@ -1054,6 +1081,7 @@ declare
   v_oc      uuid;
   v_c       public.ordenes_compra_materiales%rowtype;
 begin
+  if not public.pago_a_cuenta_en_marcha() then return null; end if;
   if tg_table_name = 'adquisiciones' then
     if new.estado is distinct from 'REGISTRADA' then return null; end if;
     v_compras := public.compras_de_la_factura(new);

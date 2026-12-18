@@ -217,6 +217,23 @@ set local role authenticated;
 select test.debe_fallar($$ select count(*) from public.lineas_por_recibir_sin_entrega() $$,
   'lo que Almacén puede recibir sin la entrega es suyo', 'Solo Almacén recibe');
 reset role;
+-- La OC que no pidió aprobación (bajo el monto, o con la regla de aprobación
+-- apagada) también espera la entrega: Almacén la ve igual (lo vio el auditor).
+do $$
+begin
+  set local session_replication_role = replica;
+  update public.ordenes_compra_materiales set aprobacion = 'NO_REQUERIDA' where id = pg_temp.id('oc18c');
+  set local session_replication_role = origin;
+  perform pg_temp.como('almacenero');
+  execute 'set local role authenticated';
+  if not exists (select 1 from public.lineas_por_recibir_sin_entrega() where orden_compra_id = pg_temp.id('oc18c')) then
+    raise exception 'FALLA: Almacén no ve para recibir la OC que no pidió aprobación';
+  end if;
+  execute 'reset role';
+  raise notice '  ok · la OC que no pidió aprobación también se recibe sin la entrega';
+  raise exception 'deshacer' using errcode = 'ZZ582';
+exception when sqlstate 'ZZ582' then null;
+end $$;
 select pg_temp.como('almacenero');
 set local role authenticated;
 select test.afirmar((select count(*) = 1 and bool_and(linea = pg_temp.linea('oc18') and pendiente > 0 and descripcion <> 'Material sin nombre')

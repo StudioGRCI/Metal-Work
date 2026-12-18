@@ -121,19 +121,13 @@ export async function registrarDocumentoCompra(
     // Administración también anexa, pero no entra a Adquisiciones: el anexo lo anula Logística.
     const anulaQuien = puede(perfil, 'adquisiciones.ver') ? 'anula el anexo en Adquisiciones › OC y OS, en la fila de la OC' : 'pide a Logística que anule el anexo en Adquisiciones'
     const falta = Number(s?.factura_saldo ?? 0)
-    // La OC con factura que Tesorería pagó a cuenta (regla 24): la factura que
-    // la toma es la que Contabilidad le registra, no el anexo. Lo de la boleta no va.
-    const { data: orden } = await supabase.from('ordenes_compra_materiales').select('con_factura').eq('id', datos.data.orden_compra_id).maybeSingle()
-    const aCuenta = Boolean(orden?.con_factura && pagado)
     return {
       ok: true,
-      datos: { revisar, avisaTesoreria: avisaTesoreria && !aCuenta },
+      datos: { revisar, avisaTesoreria },
       mensaje: errorSituacion || !s
         ? `Factura ${numeroFactura} adjuntada a la compra.`
         : revisar
           ? `Factura ${numeroFactura} adjuntada a la compra, pero Contabilidad la registró para otras OC y no alcanza también para esta: revisa el número. Si no es de esta OC, ${anulaQuien}${pagado ? '; el pago por su boleta no se toca' : ', y la OC se paga por su boleta'}.`
-        : aCuenta
-          ? `Factura ${numeroFactura} adjuntada a la compra. Tesorería pagó a cuenta esta OC: cuando Contabilidad registre la factura para esta OC, toma lo pagado y lo que falte se paga por ella.`
         : pagado && s.factura && s.otra_moneda
           ? `Factura ${numeroFactura} adjuntada a la compra. Ojo: Tesorería ya pagó esta OC por su boleta y la factura va en otra moneda: no toma ese pago sola. Tesorería recibió el aviso para pasarlo al cambio o registrar la devolución.`
         : pagado && s.factura && deMas > 0

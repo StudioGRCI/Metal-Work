@@ -822,13 +822,13 @@ function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>
             })()}
             {tomado > 0 && (
               <p className="tabular text-texto-suave">
-                Tomó <span className="whitespace-nowrap">{moneda(tomado, m)}</span> de lo que Tesorería pagó a su OC
+                Tomó <span className="whitespace-nowrap">{moneda(tomado, m)}</span> del pago por la boleta
               </p>
             )}
             {enSuMoneda > 0 && (
               <p className="tabular text-texto-suave">
                 Tomó al cambio <span className="whitespace-nowrap">{moneda(enSuMoneda, m)}</span> (
-                <span className="whitespace-nowrap">{moneda(deLaBoleta, mOc)}</span>) de lo que Tesorería pagó a su OC
+                <span className="whitespace-nowrap">{moneda(deLaBoleta, mOc)}</span>) del pago por la boleta
               </p>
             )}
             {deOtra > 0 && (
