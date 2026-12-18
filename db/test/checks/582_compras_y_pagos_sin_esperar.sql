@@ -1,5 +1,5 @@
 -- Entrega 3 del plan «áreas conectadas pero independientes» (migración
--- 20261222100000): tres reglas de compras y pagos dejan de frenar y pasan a
+-- 20261225100000): tres reglas de compras y pagos dejan de frenar y pasan a
 -- «avisa». Almacén recibe la compra aunque Logística no haya marcado la entrega
 -- (regla 18); Tesorería paga a cuenta la OC con factura que Contabilidad
 -- todavía no registra, y la factura, al registrarse, ya la trae descontada

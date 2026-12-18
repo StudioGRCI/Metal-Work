@@ -65,7 +65,7 @@ do $$
 declare
   conocidas constant jsonb := '{
     "fn_recepcion_compra_entregada()": ["fe74c29bac40f0a61e33b8078f55e5f6", "c7c2cc932ee5c54b48c7664d2999b09b"],
-    "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "fbc2d4d196d8dbae6618122892a1c24e"],
+    "registrar_pago_compra(uuid,uuid,date,numeric,boolean,text,text,text,uuid,numeric)": ["e5f0fe3c47e18c5a76d8df13c93bd5b3", "a5895ba76198035d6e130053ec8c392e"],
     "compras_del_cierre(uuid[])": ["49719c6a665b653d2c1e0d3177e2f921", "fdb3b89999ae36047f2c53b1ac889c6d"],
     "conciliar_pago_directo(uuid[])": ["e472b8b5566e66f003e6edcd0025bc28", "a520abfdbdf802851f47d88fb49764f4"],
     "fn_os_aprobada_con_cuenta()": ["dfd840ccff49beba07fc2395505a7ee4", "4b2f49314d8a0efe8202dde211fc7e89"],
@@ -628,6 +628,11 @@ begin
   select * into v_oc from public.ordenes_compra_materiales where id = p_orden_compra for update;
   if not found then raise exception 'Esa orden de compra no existe.' using errcode = 'check_violation'; end if;
   v_nombre := public.nombre_de_oc(v_oc.numero, v_oc.referencia);
+  -- Mientras la regla 24 no gobierne su candado, la OC con factura se rechaza
+  -- primero y con el mensaje de siempre, como antes de esta entrega.
+  if v_oc.con_factura and not public.pago_a_cuenta_en_marcha() then
+    raise exception 'La % va con factura: se paga en Cuentas por pagar cuando Contabilidad la registra.', v_nombre using errcode = 'check_violation';
+  end if;
   -- La OC con factura no mira de cuándo es su pago en Tesorería: eso es de las con boleta.
   if not v_oc.con_factura and not v_oc.pago_en_tesoreria then
     raise exception 'La % es de antes de que Tesorería registrara el pago de las OC con boleta: se pagó fuera del sistema.', v_nombre

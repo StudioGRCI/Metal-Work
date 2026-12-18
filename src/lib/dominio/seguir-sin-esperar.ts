@@ -1,6 +1,6 @@
 /**
  * Seguir sin esperar a otra área (plan de áreas conectadas pero independientes,
- * entrega 3; migración `20261222100000_compras_y_pagos_sin_esperar`). Cuando una
+ * entrega 3; migración `20261225100000_compras_y_pagos_sin_esperar`). Cuando una
  * regla entre áreas «avisa», el paso que antes frenaba deja seguir con un motivo
  * corto de quien sigue: la base lo anota (`entre_areas_seguir`), el área que
  * no dio su paso recibe el aviso y el pendiente se cierra solo cuando lo da.

@@ -5,7 +5,9 @@ import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion, mensajeDeArchivo } from '@/lib/acciones'
 import { cambiosDelFormulario, datosDeCorreccion } from '@/lib/correccion-accion'
+import { reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { rucEsValido } from '@/lib/dominio/proveedores'
 import { moneda } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
@@ -238,8 +240,9 @@ export async function registrarAdquisicion(_previo: unknown, formulario: FormDat
 
   // Lo que Tesorería pagó a cuenta de sus OC (regla 24): si esta factura no lo
   // puede tomar, se dice antes de crear nada. Después quedaba en un borrador que
-  // no se podía completar ni marcar como parcial.
-  if (ordenes.length > 0) {
+  // no se podía completar ni marcar como parcial. Mientras la regla no gobierne
+  // su candado no hay pagos a cuenta, y no se pregunta.
+  if (ordenes.length > 0 && (await reglasDeCompras())?.[REGLAS_DE_COMPRAS.pagarACuenta]?.gobernada) {
     const { data: noToma, error: errorACuenta } = await supabase.rpc('factura_que_no_toma_lo_pagado_a_cuenta', {
       p_ordenes: ordenes,
       p_parciales: enParte.data,
@@ -360,7 +363,10 @@ async function loQueTomoDeLaBoleta(supabase: Awaited<ReturnType<typeof createCli
     return '. No se pudo leer si tomó lo que Tesorería pagó por la boleta: mírala en Cuentas por pagar.'
   }
   const filas = data ?? []
-  if (filas.length === 0) return loQueTomoACuenta(supabase, id, codigo)
+  if (filas.length === 0) {
+    // Sin la regla 24 en marcha no hay pagos a cuenta que tomar.
+    return (await reglasDeCompras())?.[REGLAS_DE_COMPRAS.pagarACuenta]?.gobernada ? loQueTomoACuenta(supabase, id, codigo) : null
+  }
   // El texto que guardó la base es el de cuando se tomó: el de antes de la
   // migración 20261022220000 dice «OC <referencia>», que pasa por un número de
   // OC. Se nombra con `nombreDeOc`. Si no se pueden leer, sin su número.

@@ -694,7 +694,7 @@ function ParteConBoletaFila({
               <span className="text-texto-suave">
                 <span className={p.anulado_en ? 'line-through' : undefined}>
                   Pago del {fecha(p.fecha_pago)} · <span className="tabular text-texto">{moneda(p.monto, m)}</span>
-                  {p.operacion && <> · <span className="whitespace-nowrap">op. {p.operacion}</span></>}
+                  {p.operacion && ` · op. ${p.operacion}`}
                 </span>
                 <CajaDeLaLinea cajas={cajas} id={p.id} tipo="pago" monedaDocumento={m} />
               </span>
@@ -1823,7 +1823,7 @@ function CompraConBoletaFila({
               <span className="text-texto-suave">
                 <span className={p.anulado_en ? 'line-through' : undefined}>
                   Pago del {fecha(p.fecha_pago)} · <span className="tabular text-texto">{moneda(p.monto, m)}</span>
-                  {p.operacion && <> · <span className="whitespace-nowrap">op. {p.operacion}</span></>}
+                  {p.operacion && ` · op. ${p.operacion}`}
                   {p.comprobante_proveedor && ` · boleta ${p.comprobante_proveedor}`}
                   {/* Lo anotó Contabilidad al llegar la factura: se pagó fuera del sistema (migración 20261022175000). */}
                   {p.pagado_fuera && ` · pagado fuera del sistema, según Contabilidad: «${p.pagado_fuera}»`}
@@ -1864,7 +1864,7 @@ function CompraConBoletaFila({
               <span className="text-texto-suave">
                 <span className={d.anulado_en ? 'line-through' : undefined}>
                   Devolución del {fecha(d.fecha)} · <span className="tabular text-texto">{moneda(d.monto, m)}</span>
-                  {d.operacion && <> · <span className="whitespace-nowrap">op. {d.operacion}</span></>}
+                  {d.operacion && ` · op. ${d.operacion}`}
                   {/* Lo que Tesorería dijo al registrarla: con lo que quedaba, la OC quedó pagada. */}
                   {d.deja_pagada && ' · con lo que quedaba, la OC quedó pagada'}
                 </span>

@@ -1,6 +1,6 @@
 /**
  * Recorre con clic real la entrega 3 del plan de áreas conectadas pero
- * independientes (migración 20261222100000): compras y pagos que ya no esperan
+ * independientes (migración 20261225100000): compras y pagos que ya no esperan
  * a otra área. Con la cuenta de cada puesto, nunca ADMIN, a 1440 y a 390 px:
  *
  *   1. Almacén (regla 18): en el Control de compras, una OC aprobada que

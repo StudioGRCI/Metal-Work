@@ -86,17 +86,18 @@ export async function aprobarCompra(_previo: unknown, datos: FormData): Promise<
 
   // Si entretanto el proveedor ya tenía su cuenta, no se abrió pendiente: el
   // mensaje dice lo que la base hizo, no lo que se pidió.
-  const sinCuenta =
-    tipo === 'OS' && datos.has('motivo_para_seguir')
-      ? (
-          await supabase
-            .from('pendientes_entre_areas')
-            .select('id', { count: 'exact', head: true })
-            .eq('regla_codigo', REGLAS_DE_COMPRAS.aprobarSinCuenta)
-            .eq('documento_id', id.data)
-            .eq('estado', 'ABIERTO')
-        ).count !== 0
-      : false
+  // Si no se puede leer, el mensaje neutro: no promete un aviso que no se sabe si salió.
+  let sinCuenta = false
+  if (tipo === 'OS' && datos.has('motivo_para_seguir')) {
+    const abierto = await supabase
+      .from('pendientes_entre_areas')
+      .select('id', { count: 'exact', head: true })
+      .eq('regla_codigo', REGLAS_DE_COMPRAS.aprobarSinCuenta)
+      .eq('documento_id', id.data)
+      .eq('estado', 'ABIERTO')
+    if (abierto.error) console.error(`No se pudo leer si la OS quedó con su pendiente: ${abierto.error.message}`)
+    sinCuenta = !abierto.error && (abierto.count ?? 0) > 0
+  }
   refrescar()
   return {
     ok: true,
