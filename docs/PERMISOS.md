@@ -1357,7 +1357,7 @@ Lo que tiene que saber quien cruce permisos:
 
 ## Personal por confirmar: Portería y el reporte diario sin esperar
 
-Desde la migración `20261227100000` (plan «áreas conectadas pero
+Desde la migración `20261227500000` (plan «áreas conectadas pero
 independientes», entrega 5A; StudioGRCI, 2026-12-16, decisión 5). Dos reglas de
 «Entre áreas» pasan a gobernar su candado y quedan en AVISA: la 30
 (`PERSONA_REGISTRADA_PARA_LA_ASISTENCIA`) y la 11

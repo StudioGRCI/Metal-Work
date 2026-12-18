@@ -1,5 +1,5 @@
 -- Entrega 5A del plan «áreas conectadas pero independientes» (migración
--- 20261227100000): Portería y Supervisión no esperan a que Recursos Humanos
+-- 20261227500000): Portería y Supervisión no esperan a que Recursos Humanos
 -- registre a una persona.
 --
 --   0. Las reglas 30 y 11 avisan, sin motivo escrito, gobiernan su candado y
