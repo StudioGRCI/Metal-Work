@@ -298,7 +298,7 @@ declare v_lista jsonb; v_c uuid;
 begin
   perform pg_temp.como('oficina');
   v_lista := jsonb_build_array(
-    jsonb_build_object('id', pg_temp.id_de('PORTA LLANTAS'), 'descripcion', E' porta\n llantas ', 'cantidad', '1', 'unidad', 'unid', 'incluye', true),
+    jsonb_build_object('id', pg_temp.id_de('PORTA LLANTAS'), 'descripcion', E' porta\u00a0\n llantas ', 'cantidad', '1', 'unidad', 'unid', 'incluye', true),
     jsonb_build_object('id', pg_temp.id_de('TOLDO'), 'descripcion', 'TOLDO', 'cantidad', '2', 'unidad', 'unid', 'incluye', false),
     jsonb_build_object('id', pg_temp.id_de('ESCALERA POSTERIOR'), 'descripcion', 'ESCALERA POSTERIOR', 'cantidad', '1', 'unidad', 'unid', 'incluye', true));
   v_c := pg_temp.cambiar(v_lista, 3, 'El cliente trae su propio toldo (prueba 578)');

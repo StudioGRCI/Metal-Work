@@ -112,8 +112,12 @@ language plpgsql
 set search_path to 'public'
 as $$
 begin
-  -- Solo el cambio de accesorios lo pone (con la marca de su OT); nadie lo
-  -- escribe a mano por la API.
+  -- Solo el cambio de accesorios lo pone (con la marca de su OT, desde su
+  -- función); nadie lo escribe a mano por la API, ni al agregar uno.
+  if tg_op = 'INSERT' then
+    new.vuelve_a_revisarse_desde := null;
+    return new;
+  end if;
   if new.vuelve_a_revisarse_desde is distinct from old.vuelve_a_revisarse_desde
      and (current_user in ('authenticated', 'anon', 'service_role')
           or coalesce(current_setting('mw.ficha_de_la_ot', true), '') is distinct from new.orden_id::text) then
@@ -127,7 +131,7 @@ end;
 $$;
 revoke all on function public.fn_el_accesorio_se_volvio_a_revisar() from public, anon, authenticated;
 create or replace trigger trg_el_accesorio_se_volvio_a_revisar
-  before update on public.ot_accesorios
+  before insert or update on public.ot_accesorios
   for each row execute function public.fn_el_accesorio_se_volvio_a_revisar();
 
 create table if not exists public.ot_cambio_de_accesorios_frentes (
@@ -415,7 +419,9 @@ begin
     v_i := v_i + 1;
     -- En un renglón: el PDF, el aviso y la ficha lo dicen así, y el visto bueno
     -- compara lo que la ficha mostraba (el navegador manda «\r\n» por «\n»).
-    v_desc := regexp_replace(btrim(v_e->>'descripcion'), '\s+', ' ', 'g');
+    -- Los espacios que trae lo pegado de WhatsApp o Word (duro, angosto,
+    -- ideográfico) cuentan como espacio, igual que en la pantalla.
+    v_desc := btrim(regexp_replace(translate(v_e->>'descripcion', chr(160) || chr(8239) || chr(12288), '   '), '\s+', ' ', 'g'));
     v_cant := coalesce(nullif(v_e->>'cantidad', '')::numeric, 1);
     v_uni := coalesce(nullif(btrim(coalesce(v_e->>'unidad', '')), ''), 'unid');
     v_inc := coalesce((v_e->>'incluye')::boolean, true);
@@ -428,7 +434,7 @@ begin
     select * into v_a from public.ot_accesorios where id = (v_e->>'id')::uuid;
     -- La OT y su PDF lo dicen en mayúsculas: escribirlo igual en mayúsculas no
     -- es un cambio (le quitaría el visto bueno y avisaría por nada).
-    if upper(regexp_replace(btrim(v_a.descripcion), '\s+', ' ', 'g')) = upper(v_desc) then
+    if upper(btrim(regexp_replace(translate(v_a.descripcion, chr(160) || chr(8239) || chr(12288), '   '), '\s+', ' ', 'g'))) = upper(v_desc) then
       v_desc := v_a.descripcion;
     end if;
     if v_a.descripcion is distinct from v_desc or v_a.cantidad is distinct from v_cant
@@ -463,7 +469,7 @@ begin
   if v_resumen is not null
      and exists (select 1 from public.ordenes_trabajo o
                   where o.id = p_orden and o.estado_segun is not null and o.estado_segun not in ('A_MANO', 'ACTA', 'REABIERTA'))
-     and not coalesce((select r.empezo from public.ot_lo_registrado(p_orden) r limit 1), false) then
+     and not coalesce((select r.empezo or r.termino or r.salio from public.ot_lo_registrado(p_orden) r limit 1), false) then
     raise exception 'El visto bueno de % es lo único que el taller registró en la OT %: si lo cambias o lo quitas, la OT vuelve a «Aprobada». Primero quítale el visto bueno en la ficha de taller y después cambia los accesorios con «Corregir la ficha».',
       v_resumen, v_ot.numero using errcode = 'check_violation';
   end if;

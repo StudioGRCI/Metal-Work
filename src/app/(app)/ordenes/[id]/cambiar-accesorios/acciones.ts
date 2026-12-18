@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { otParaCorregir } from '@/lib/datos/crear-ot'
 import { pdfDeOtEmitida } from '@/lib/documentos/generar-ot-emitida'
+import { enUnRenglon } from '@/lib/dominio/cambio-de-accesorios'
 import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
 import { fecha } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -110,7 +111,11 @@ export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData)
     if (estaba && leida) return estaba.estado === 'otra' ? otraVersion(leida.numero) : yaQuedo(leida.numero, estaba.cambio, estaba.estado)
     ot = leida
     avanzo = laOtAvanzo
-  } catch {
+  } catch (e) {
+    // Lo que contesta la base (con su código) se dice tal cual; lo demás es la conexión.
+    if (e && typeof e === 'object' && 'code' in e && 'message' in e && typeof e.message === 'string') {
+      return { ok: false, error: mensajeDeError({ message: e.message, code: typeof e.code === 'string' ? e.code : undefined }) }
+    }
     return { ok: false, error: 'No se pudo leer la OT para cambiar sus accesorios: revisa la conexión y vuelve a intentar.' }
   }
   if (!ot) return { ok: false, error: 'Esa OT no se emitió en el sistema o ya no la ves: aquí se cambian solo los accesorios de las OT emitidas en el sistema.' }
@@ -149,7 +154,8 @@ export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData)
       accesorios: v.accesorios.map((a) => ({
         cantidad: a.cantidad || '1',
         unidad: a.unidad || 'unid',
-        descripcion: a.descripcion.toLocaleUpperCase('es-PE'),
+        // En un renglón, como lo guarda la base.
+        descripcion: enUnRenglon(a.descripcion).toLocaleUpperCase('es-PE'),
         incluye: a.incluye,
       })),
       version: {

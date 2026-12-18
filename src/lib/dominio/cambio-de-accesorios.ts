@@ -37,7 +37,10 @@ export const mayusculas = (texto: string) => texto.toLocaleUpperCase('es-PE')
  * El nombre escrito igual en mayúsculas o minúsculas, o partido en renglones,
  * no es un cambio (la base piensa lo mismo y lo guarda en un renglón).
  */
-export const enUnRenglon = (texto: string) => texto.trim().replace(/\s+/g, ' ')
+// Los mismos espacios que la base (`\s` de Postgres más el duro, el angosto y el
+// ideográfico de lo pegado): `\s` de JavaScript tiene otros, y una descripción
+// pegada se vería igual aquí y distinta allá.
+export const enUnRenglon = (texto: string) => texto.replace(/[ \t\n\r\f\v\u00a0\u202f\u3000]+/g, ' ').trim()
 export const mismoNombre = (a: string, b: string) => mayusculas(enUnRenglon(a)) === mayusculas(enUnRenglon(b))
 
 /**

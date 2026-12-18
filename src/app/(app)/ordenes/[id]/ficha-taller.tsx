@@ -725,12 +725,13 @@ function Accesorios({
                 />
               </Campo>
               <Campo etiqueta="Unidad" htmlFor="unidad">
-                <Entrada id="unidad" name="unidad" defaultValue="unid" />
+                <Entrada id="unidad" name="unidad" defaultValue="unid" maxLength={20} />
               </Campo>
               <Campo etiqueta="Descripción" htmlFor="descripcion" requerido className="sm:col-span-3">
                 <Entrada
                   id="descripcion"
                   name="descripcion"
+                  maxLength={300}
                   required
                   placeholder="Guardafango posterior"
                 />
