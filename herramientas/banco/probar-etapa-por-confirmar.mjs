@@ -331,6 +331,11 @@ try {
       /Si la confirmas, el código termina el .* y pasa la entrega al cliente/.test(limpio(await fila.locator('[data-confirmar-pasa-la-entrega]').textContent().catch(() => ''))),
       'junto a «Confirmar» dice que confirmarla pasa la entrega y a quién le llega el aviso',
     )
+    comprobar(
+      ((await fila.getByRole('button', { name: /Confirmar «/ }).getAttribute('aria-describedby')) ?? '') ===
+        ((await fila.locator('[data-confirmar-pasa-la-entrega]').getAttribute('id')) ?? 'sin id'),
+      'y el botón «Confirmar» lo anuncia (aria-describedby)',
+    )
     comprobar(errores.length === 0, `sin errores en la consola al ampliar (${errores.join(' | ')})`)
     await contexto.close()
   }

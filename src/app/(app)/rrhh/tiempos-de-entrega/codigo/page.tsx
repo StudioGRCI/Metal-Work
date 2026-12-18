@@ -143,9 +143,11 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
             valor={termino ? fecha(termino) : 'Sin fecha'}
             tono={pasa !== null || pasariaAlConfirmar ? 'aviso' : 'neutro'}
             pie={
-              pasariaAlConfirmar
-                ? `Al confirmar lo por confirmar, termina el ${fecha(pasariaAlConfirmar)} y pasa la entrega`
-                : !termino
+              // Primero cómo está; después lo que haría confirmar lo por confirmar.
+              pasariaAlConfirmar && pasa === null
+                ? `Con la etapa por confirmar, termina el ${fecha(pasariaAlConfirmar)} y pasa la entrega`
+                : `${
+              !termino
                 ? hayPorConfirmar
                   ? 'Sus etapas siguen por confirmar: cuentan al confirmarlas'
                   : 'Sale de las fechas comprometidas de sus etapas'
@@ -160,6 +162,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
                     : hayPorConfirmar
                       ? 'La fecha más tardía de sus etapas confirmadas'
                       : 'La fecha más tardía de sus etapas'
+                }${pasariaAlConfirmar ? `; con la etapa por confirmar, termina el ${fecha(pasariaAlConfirmar)}` : ''}`
             }
           />
           <Indicador
@@ -308,6 +311,10 @@ function FilaDeEtapa({
   const planosDeLaActividad = sub ? (cronograma?.planosDe.get(e.id) ?? []) : []
   const responsable = responsables.get(e.id) ?? null
   const ea = sub ? undefined : entreAreas.get(e.id)
+  // Confirmarla mueve el término más allá de la entrega al cliente: se dice antes del toque.
+  const pasaAlConfirmarla = Boolean(
+    arma && ea?.por_confirmar && !e.fin_real && e.fin_plan && arma.entrega && e.fin_plan > arma.entrega && (!arma.termino || e.fin_plan > arma.termino),
+  )
   const primera = primeras.get(e.id) ?? null
   const seMovio = primera !== null && e.fin_plan !== primera
   // Una sola insignia por etapa: cómo terminó, o cómo va contra su fecha.
@@ -355,9 +362,11 @@ function FilaDeEtapa({
               : 'La confirma Recursos Humanos.'}
           </p>
         )}
-        {arma && ea?.por_confirmar && !e.fin_real && e.fin_plan && arma.entrega && e.fin_plan > arma.entrega && (!arma.termino || e.fin_plan > arma.termino) && (
-          <p className="text-xs text-aviso" data-confirmar-pasa-la-entrega={arma.entrega}>
-            Si la confirmas, el código termina el {fecha(e.fin_plan)} y pasa la entrega al cliente del {fecha(arma.entrega)}: a Administración y a Gerencia les llega el aviso.
+        {pasaAlConfirmarla && arma?.entrega && e.fin_plan && (
+          <p id={`confirmar-pasa-la-entrega-${e.id}`} className="text-xs text-aviso" data-confirmar-pasa-la-entrega={arma.entrega}>
+            Si la confirmas, el código termina el {fecha(e.fin_plan)}
+            {arma.termino && arma.termino > arma.entrega ? `, en vez del ${fecha(arma.termino)}, y pasa todavía más` : ' y pasa'} la entrega al cliente del{' '}
+            {fecha(arma.entrega)}: a Administración y a Gerencia les llega el aviso.
           </p>
         )}
         {ea && !ea.por_confirmar && ea.confirmada_en && (
@@ -424,7 +433,11 @@ function FilaDeEtapa({
         // columna de la etapa en una palabra por renglón (auditoría de diseño).
         <AccionesDeFila className="md:justify-start xl:justify-end">
           {arma && !sub && ea?.por_confirmar && (
-            <ConfirmarEtapaDelArea codigo={arma.codigo} etapa={{ id: e.id, nombre: e.nombre, inicio_plan: e.inicio_plan, fin_plan: e.fin_plan }} />
+            <ConfirmarEtapaDelArea
+              codigo={arma.codigo}
+              etapa={{ id: e.id, nombre: e.nombre, inicio_plan: e.inicio_plan, fin_plan: e.fin_plan }}
+              pasaLaEntrega={pasaAlConfirmarla ? `confirmar-pasa-la-entrega-${e.id}` : undefined}
+            />
           )}
           {arma && !sub && !e.fin_real && (
             <CorregirEtapaDelCodigo
@@ -432,6 +445,7 @@ function FilaDeEtapa({
               areas={arma.areas}
               etapa={{ id: e.id, nombre: e.nombre, area_id: e.area_id, area: e.area, inicio_plan: e.inicio_plan, fin_plan: e.fin_plan }}
               porConfirmar={Boolean(ea?.por_confirmar)}
+              pasaLaEntrega={pasaAlConfirmarla && arma.entrega ? fecha(arma.entrega) : undefined}
             />
           )}
           {arma && !sub && !e.fin_real && e.fin_plan && <AmpliarPlazoDeEtapa etapa={{ id: e.id, nombre: e.nombre, fin_plan: e.fin_plan, entrega: arma.entrega, porConfirmar: Boolean(ea?.por_confirmar) }} />}

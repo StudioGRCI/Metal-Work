@@ -208,12 +208,15 @@ export function CorregirEtapaDelCodigo({
   areas,
   etapa,
   porConfirmar = false,
+  pasaLaEntrega,
 }: {
   codigo: string
   areas: AreaParaEtapa[]
   etapa: EtapaQueSeCorrige
   /** La armó el área por confirmar (regla 9): guardarla la confirma. */
   porConfirmar?: boolean
+  /** Por confirmar, con su fecha de hoy confirmarla pasa la entrega al cliente: esa entrega, ya escrita. */
+  pasaLaEntrega?: string
 }) {
   const [abierta, setAbierta] = useState(false)
   return (
@@ -226,7 +229,7 @@ export function CorregirEtapaDelCodigo({
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Cambiar «${etapa.nombre}»`}
-        descripcion={`${porConfirmar ? 'La armó el área por confirmar: al guardar queda confirmada, con lo que cambies. ' : ''}Si mueves una fecha, escribe por qué: al área le llega el aviso con el motivo, y el cambio queda en el historial de la etapa. Para dar más días y que las áreas siguientes se corran, usa «Ampliar plazo».`}
+        descripcion={`${porConfirmar ? `La armó el área por confirmar: al guardar queda confirmada, con lo que cambies.${pasaLaEntrega ? ` Con su fecha de ahora, el código pasa la entrega al cliente del ${pasaLaEntrega} y a Administración y a Gerencia les llega el aviso.` : ''} ` : ''}Si mueves una fecha, escribe por qué: al área le llega el aviso con el motivo, y el cambio queda en el historial de la etapa. Para dar más días y que las áreas siguientes se corran, usa «Ampliar plazo».`}
         ancho="xl"
       >
         <FormularioEtapaDelCodigo codigo={codigo} areas={areas} etapa={etapa} alTerminar={() => setAbierta(false)} />
