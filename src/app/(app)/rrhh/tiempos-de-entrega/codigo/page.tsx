@@ -107,6 +107,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   // La que ya terminó sí cuenta, como en la base.
   const porConfirmar = arriba.filter((e) => !e.fin_real && entreAreas?.get(e.id)?.por_confirmar)
   const hayPorConfirmar = porConfirmar.length > 0
+  const laPorConfirmar = porConfirmar.length > 1 ? 'las etapas por confirmar' : 'la etapa por confirmar'
   // Si confirmarla mueve el término más allá de la entrega, se dice antes del toque.
   const finPorConfirmar = porConfirmar.reduce<string | null>((max, e) => (e.fin_plan && (!max || e.fin_plan > max) ? e.fin_plan : max), null)
   const pasariaAlConfirmar =
@@ -141,12 +142,13 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
           <Indicador
             titulo="Término del código"
             valor={termino ? fecha(termino) : 'Sin fecha'}
-            tono={pasa !== null || pasariaAlConfirmar ? 'aviso' : 'neutro'}
+            // La cifra en ámbar solo si ya pasa la entrega; lo que haría confirmar va en ámbar en el pie.
+            tono={pasa !== null ? 'aviso' : 'neutro'}
             pie={
               // Primero cómo está; después lo que haría confirmar lo por confirmar.
-              pasariaAlConfirmar && pasa === null
-                ? `Con la etapa por confirmar, termina el ${fecha(pasariaAlConfirmar)} y pasa la entrega`
-                : `${
+              pasariaAlConfirmar && pasa === null ? (
+                <span className="text-aviso">{`Con ${laPorConfirmar}, termina el ${fecha(pasariaAlConfirmar)} y pasa la entrega`}</span>
+              ) : `${
               !termino
                 ? hayPorConfirmar
                   ? 'Sus etapas siguen por confirmar: cuentan al confirmarlas'
@@ -162,7 +164,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
                     : hayPorConfirmar
                       ? 'La fecha más tardía de sus etapas confirmadas'
                       : 'La fecha más tardía de sus etapas'
-                }${pasariaAlConfirmar ? `; con la etapa por confirmar, termina el ${fecha(pasariaAlConfirmar)}` : ''}`
+                }${pasariaAlConfirmar ? `; con ${laPorConfirmar}, termina el ${fecha(pasariaAlConfirmar)}` : ''}`
             }
           />
           <Indicador

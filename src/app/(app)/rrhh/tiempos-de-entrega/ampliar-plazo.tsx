@@ -240,7 +240,12 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
               {(() => {
                 const fin = previa.find((f) => f.como === 'AMPLIADA')?.fin_despues
                 return fin && etapa.entrega && fin > etapa.entrega && (!delCodigo?.fin_despues || fin > delCodigo.fin_despues) ? (
-                  <span className="text-aviso"> Si la confirmas, el código pasa la entrega al cliente del {fecha(etapa.entrega)}.</span>
+                  <span className="text-aviso">
+                    {' '}
+                    Si la confirmas, el código termina el {fecha(fin)}
+                    {delCodigo?.fin_despues && delCodigo.fin_despues > etapa.entrega ? `, en vez del ${fecha(delCodigo.fin_despues)}, y pasa todavía más` : ' y pasa'} la
+                    entrega al cliente del {fecha(etapa.entrega)}.
+                  </span>
                 ) : null
               })()}
             </p>

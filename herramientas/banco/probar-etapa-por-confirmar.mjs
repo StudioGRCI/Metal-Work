@@ -313,7 +313,7 @@ try {
     // Va lejos (días +300), después de la entrega de la OT: la vista previa lo dice antes de confirmar.
     const porConfirmarEnLaPrevia = limpio(await ventana.locator('[data-amplia-por-confirmar]').textContent().catch(() => ''))
     comprobar(
-      /sigue por confirmar: su fecha no cuenta en el término/.test(porConfirmarEnLaPrevia) && /Si la confirmas, el código pasa la entrega/.test(porConfirmarEnLaPrevia),
+      /sigue por confirmar: su fecha no cuenta en el término/.test(porConfirmarEnLaPrevia) && /Si la confirmas, el código termina el .* pasa .*la entrega/.test(porConfirmarEnLaPrevia),
       `la vista previa dice que sigue por confirmar y que, al confirmarla, pasa la entrega («${porConfirmarEnLaPrevia}»)`,
     )
     await ampliar.click()
