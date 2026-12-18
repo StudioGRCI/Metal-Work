@@ -4,12 +4,15 @@
 --
 --   * Antes de que empiece el taller no va por aquí: es «Corregir la ficha».
 --   * Ventas y Diseño no cambian los accesorios.
---   * Sin cambios, o quitando o cambiando el que tiene visto bueno, no entra.
---   * Administración agrega, quita y cambia: el que tiene visto bueno conserva
---     su fila; la ficha pasa a la versión 2 con su PDF; el aviso dice qué
+--   * Sin cambios, sin motivo o con un motivo de más de 450 letras, no entra.
+--   * Administración agrega, quita y cambia: el que tiene visto bueno y no
+--     cambia conserva su fila; la ficha pasa a la versión 2 con su PDF; el aviso dice qué
 --     cambió y llega a cada puesto que trabaja la unidad (de Ventas, solo el
 --     vendedor de la cotización), no a Logística ni a Portería.
---   * El mismo envío otra vez dice que ya quedó; una versión vieja, a cuál pasó.
+--   * El mismo envío otra vez dice que ya quedó; el mismo con otro contenido,
+--     que lo primero quedó y lo de después no; una versión vieja, a cuál pasó.
+--   * El que tiene visto bueno también se cambia o se quita: el cambiado
+--     pierde su visto bueno y el aviso dice que el taller lo vuelve a revisar.
 --   * Almacén lee el cambio por el código sin abrir la OT; Portería no.
 --   * Cada puesto marca «Enterado» una vez; con el último, Administración se
 --     entera una sola vez.
@@ -154,7 +157,7 @@ begin
   reset role;
 end $$;
 
--- 3. Sin cambios, o tocando el que tiene visto bueno, no entra --------------------
+-- 3. Sin cambios o sin motivo no entra -------------------------------------------
 do $$
 begin
   perform pg_temp.como('oficina');
@@ -163,14 +166,9 @@ begin
       jsonb_build_object('id', pg_temp.id_de('TOLDO'), 'descripcion', 'TOLDO', 'cantidad', '1', 'unidad', 'unid', 'incluye', true),
       jsonb_build_object('id', pg_temp.id_de('LUCES LATERALES'), 'descripcion', 'LUCES LATERALES', 'cantidad', '6', 'unidad', 'unid', 'incluye', true)))$q$,
     'sin cambios no entra', 'No cambiaste ningún accesorio');
-  perform test.debe_fallar($q$select pg_temp.cambiar(jsonb_build_array(
-      jsonb_build_object('id', pg_temp.id_de('TOLDO'), 'descripcion', 'TOLDO', 'cantidad', '1', 'unidad', 'unid', 'incluye', true)))$q$,
-    'el accesorio con visto bueno no se quita', 'ya tiene el visto bueno del taller: no se quita');
-  perform test.debe_fallar($q$select pg_temp.cambiar(jsonb_build_array(
-      jsonb_build_object('id', pg_temp.id_de('PORTA LLANTAS'), 'descripcion', 'PORTA LLANTAS', 'cantidad', '1', 'unidad', 'unid', 'incluye', false),
-      jsonb_build_object('id', pg_temp.id_de('TOLDO'), 'descripcion', 'TOLDO', 'cantidad', '1', 'unidad', 'unid', 'incluye', true)))$q$,
-    'el accesorio con visto bueno no se cambia', 'ya tiene el visto bueno del taller: no se cambia');
   perform test.debe_fallar($q$select pg_temp.cambiar(pg_temp.lista_buena(), 2, 'no')$q$, 'sin motivo no entra', 'Escribe por qué');
+  perform test.debe_fallar($q$select pg_temp.cambiar(pg_temp.lista_buena(), 2, repeat('a', 451))$q$,
+    'un motivo de más de 450 letras no entra (con «Cambio de accesorios…» delante cabe en la ficha)', 'pasa de 450');
   perform test.debe_fallar($q$select pg_temp.cambiar(pg_temp.lista_buena() || jsonb_build_array(
       jsonb_build_object('id', gen_random_uuid(), 'descripcion', 'AJENO', 'cantidad', '1', 'unidad', 'unid', 'incluye', true)))$q$,
     'un accesorio que no es de la OT no entra', 'ya no está en la OT');
@@ -243,9 +241,17 @@ begin
   perform test.afirmar(v_estado = 'misma', 'la pantalla sabe que su envío ya quedó');
   select estado into v_estado from public.cambio_de_accesorios_guardado(current_setting('prueba.ot')::uuid, 2::smallint,
     'Otro motivo para la misma versión (prueba 578)', pg_temp.lista_buena());
-  perform test.afirmar(v_estado = 'otra', 'con otro motivo no es el mismo envío');
+  perform test.afirmar(v_estado = 'mia', 'con otro motivo, la pantalla sabe que lo primero que mandó quedó y lo de después no');
   perform test.debe_fallar($q$select pg_temp.cambiar(pg_temp.lista_buena(), 2, 'Otro motivo para la misma versión (prueba 578)')$q$,
-    'otra cosa con la versión 2 ya guardada dice que pasó a otra versión', 'pasó a la versión 2');
+    'la misma persona con otra cosa para la versión 2 ya guardada', 'la primera vez que lo enviaste (versión 2): lo que cambiaste después no se guardó');
+  reset role;
+  -- Otra persona, con la versión 2 ya guardada: es de otro.
+  perform pg_temp.como('gerente');
+  select estado into v_estado from public.cambio_de_accesorios_guardado(current_setting('prueba.ot')::uuid, 2::smallint,
+    'El cliente pidió la escalera y dos toldos (prueba 578)', pg_temp.lista_buena());
+  perform test.afirmar(v_estado = 'otra', 'para otra persona la versión 2 es de otro');
+  reset role;
+  perform pg_temp.como('oficina');
   perform test.debe_fallar($q$select pg_temp.cambiar(pg_temp.lista_buena(), 5)$q$, 'una versión que no sigue tampoco entra', 'pasó a la versión 2');
   reset role;
 end $$;
@@ -264,6 +270,39 @@ begin
     'el aviso dice que el toldo ya no se incluye');
   reset role;
   perform set_config('prueba.cambio3', v_c::text, true);
+end $$;
+
+-- El que tiene visto bueno también cambia (versión 4): el porta llantas pasa a 2
+-- y pierde su visto bueno; la escalera, que el taller ya dio por montada, se quita.
+do $$
+declare v_c uuid; c record;
+begin
+  set local session_replication_role = replica;
+  update public.ot_accesorios set verificado = true, verificado_en = now(), verificado_por = current_setting('prueba.sup')::uuid,
+         observacion = 'Soldada'
+   where orden_id = current_setting('prueba.ot')::uuid and descripcion = 'ESCALERA POSTERIOR';
+  set local session_replication_role = origin;
+  perform pg_temp.como('oficina');
+  v_c := pg_temp.cambiar(jsonb_build_array(
+    jsonb_build_object('id', pg_temp.id_de('PORTA LLANTAS'), 'descripcion', 'PORTA LLANTAS', 'cantidad', '2', 'unidad', 'unid', 'incluye', true),
+    jsonb_build_object('id', pg_temp.id_de('TOLDO'), 'descripcion', 'TOLDO', 'cantidad', '2', 'unidad', 'unid', 'incluye', false)),
+    4, 'El cliente lleva dos porta llantas y sin escalera (prueba 578)');
+  reset role;
+  perform test.afirmar((select not verificado and verificado_en is null and verificado_por is null and cantidad = 2
+                          from public.ot_accesorios where id = current_setting('prueba.porta')::uuid),
+    'el porta llantas cambiado conserva su fila pero pierde su visto bueno');
+  perform test.afirmar((select observacion = 'Montado el lunes' from public.ot_accesorios where id = current_setting('prueba.porta')::uuid),
+    'su observación queda');
+  perform test.afirmar(not exists (select 1 from public.ot_accesorios where orden_id = current_setting('prueba.ot')::uuid
+                                     and descripcion = 'ESCALERA POSTERIOR'), 'la escalera con visto bueno se quita');
+  select * into c from public.ot_cambios_de_accesorios where id = v_c;
+  perform test.afirmar(c.aviso like '%cambia PORTA LLANTAS (1 unid → 2 unid, tenía el visto bueno del taller: vuelve a revisarse)%'
+                       and c.aviso like '%se quita ESCALERA POSTERIOR (tenía el visto bueno del taller)%',
+    'el aviso dice cuáles tenían visto bueno: ' || c.aviso);
+  perform test.afirmar((c.cambios->'quitados'->0->>'observacion') = 'Soldada' and (c.cambios->'quitados'->0->>'tenia_visto_bueno')::boolean
+                       and (c.cambios->'cambiados'->0->>'tenia_visto_bueno')::boolean,
+    'el cambio guarda el visto bueno y la observación de lo que se quitó');
+  perform set_config('prueba.cambio4', v_c::text, true);
 end $$;
 
 -- 6. Nadie escribe las tablas por la API -------------------------------------------------
@@ -288,10 +327,10 @@ declare v_n integer;
 begin
   perform pg_temp.como('almacen');
   select count(*) into v_n from public.cambios_de_accesorios(null, current_setting('prueba.codigo'), null);
-  perform test.afirmar(v_n = 2, 'Almacén lee los dos cambios por el código (' || v_n || ')');
+  perform test.afirmar(v_n = 3, 'Almacén lee los tres cambios por el código (' || v_n || ')');
   perform test.afirmar((select me_toca and not ve_la_ot from public.cambios_de_accesorios(null, null, current_setting('prueba.cambio')::uuid)),
     'a Almacén le toca marcar, sin abrir la OT');
-  perform test.afirmar((select cantidad from public.cambios_de_accesorios_por_enterarme()) = 2, 'en «Te toca» de Almacén hay dos');
+  perform test.afirmar((select cantidad from public.cambios_de_accesorios_por_enterarme()) = 3, 'en «Te toca» de Almacén hay tres');
   -- Logística ve la OT (`ordenes.ver`): lee el cambio, pero no le toca alinearse.
   perform pg_temp.como('log');
   perform test.afirmar((select not me_toca and mi_frente is null from public.cambios_de_accesorios(null, null, current_setting('prueba.cambio')::uuid)),
@@ -317,7 +356,7 @@ begin
   perform test.afirmar(v_nombre = 'Almacén', 'Almacén marca «Enterado»: ' || coalesce(v_nombre, 'null'));
   v_nombre := public.marcar_enterado_de_los_accesorios(current_setting('prueba.cambio')::uuid);
   perform test.afirmar(v_nombre = 'Almacén', 'marcarlo otra vez no falla');
-  perform test.afirmar((select cantidad from public.cambios_de_accesorios_por_enterarme()) = 1, 'a Almacén le queda uno');
+  perform test.afirmar((select cantidad from public.cambios_de_accesorios_por_enterarme()) = 2, 'a Almacén le quedan dos');
   perform test.afirmar(not exists (select 1 from public.notificaciones where usuario_id = current_setting('prueba.almacen')::uuid
                                     and origen_id = current_setting('prueba.cambio')::uuid and leida_en is null),
     'su aviso queda leído');
@@ -350,7 +389,7 @@ begin
   update public.ordenes_trabajo set estado = 'ANULADA', motivo_anulacion = 'Prueba 578' where id = current_setting('prueba.ot')::uuid;
   set local session_replication_role = origin;
   perform pg_temp.como('oficina');
-  perform test.debe_fallar('select pg_temp.cambiar(pg_temp.lista_buena(), 4)', 'con la OT anulada no se cambian', 'la OT está anulada');
+  perform test.debe_fallar('select pg_temp.cambiar(pg_temp.lista_buena(), 5)', 'con la OT anulada no se cambian', 'la OT está anulada');
   perform pg_temp.como('almacen');
   perform test.debe_fallar(format('select public.marcar_enterado_de_los_accesorios(%L)', current_setting('prueba.cambio3')),
     'con la OT anulada ya no se marca', 'se anuló');

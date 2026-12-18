@@ -1,14 +1,15 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
-import { comoVa } from '@/components/documentos/franja-cambio-de-accesorios'
 import { MarcarEnterado } from '@/components/documentos/marcar-enterado'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cambiosDeAccesorios } from '@/lib/datos/cambios-de-accesorios'
+import { comoVa, queCambia } from '@/lib/dominio/cambio-de-accesorios'
 import { fechaHora } from '@/lib/format'
-import { exigirSesion } from '@/lib/sesion'
+import { exigirSesion, puede } from '@/lib/sesion'
 
 import { marcarEnteradoDeLosAccesorios } from '../acciones'
 
@@ -24,7 +25,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  * agregó, quitó o cambió, su «Enterado» y quién se alineó.
  */
 export default async function PaginaCambioDeAccesorios({ params }: PageProps<'/avisos/cambio-de-accesorios/[id]'>) {
-  await exigirSesion()
+  const perfil = await exigirSesion()
   const { id } = await params
   if (!UUID.test(id)) notFound()
   const [cambio] = await cambiosDeAccesorios({ cambio: id })
@@ -33,20 +34,39 @@ export default async function PaginaCambioDeAccesorios({ params }: PageProps<'/a
   const faltan = cambio.frentes.filter((f) => !f.enterado_en)
   const alineados = cambio.frentes.length - faltan.length
   const vale = !cambio.ot_anulada
+  // Adónde se mira la lista nueva: la ficha de taller está en la OT o, para
+  // Administración, en el código interno (`seccionesDeOrden`); quien no la
+  // tiene abre la OT.
+  const fichaDeTaller =
+    perfil.rol.codigo === 'ADMINISTRACION' && cambio.codigo_interno
+      ? { href: `/codigos-internos/detalle?codigo=${encodeURIComponent(cambio.codigo_interno)}&vista=ficha`, texto: `Ver la ficha de taller de la OT ${cambio.orden_numero}` }
+      : perfil.rol.codigo !== 'SUPERVISOR' && puede(perfil, ['ordenes.editar', 'produccion.ver', 'diseno.planos'])
+        ? { href: `/ordenes/${cambio.orden_id}?vista=ficha`, texto: `Ver la ficha de taller de la OT ${cambio.orden_numero}` }
+        : { href: `/ordenes/${cambio.orden_id}`, texto: `Ver la OT ${cambio.orden_numero}` }
 
   return (
     <>
       <EncabezadoPagina
         migas={[{ titulo: 'Avisos', ruta: '/avisos' }, { titulo: 'Cambio de accesorios' }]}
         titulo={`Cambiaron los accesorios de la OT ${cambio.orden_numero}`}
-        descripcion={`${fechaHora(cambio.creado_en)} · ${cambio.hecho_por_puesto ?? 'Administración'}${cambio.hecho_por ? ` (${cambio.hecho_por})` : ''} · versión ${cambio.version} de la ficha`}
+        descripcion={
+          <>
+            {cambio.codigo_interno && (
+              <>
+                Código <span className="font-mono text-texto">{cambio.codigo_interno}</span> ·{' '}
+              </>
+            )}
+            {fechaHora(cambio.creado_en)} · {cambio.hecho_por_puesto ?? 'Administración'}
+            {cambio.hecho_por ? ` (${cambio.hecho_por})` : ''} · versión {cambio.version} de la ficha
+          </>
+        }
         ayuda="Cuando Administración cambia los accesorios de una OT con el taller ya empezado, cada área que trabaja la unidad recibe este aviso y marca «Enterado», para que todas trabajen con la lista nueva. La ficha pasa a otra versión, con su PDF nuevo en los archivos de la OT."
       />
       <div className="space-y-5">
         <Tarjeta>
           <TarjetaCabecera
             titulo="Lo que cambió"
-            descripcion={!vale ? 'Ya no vale' : faltan.length === 0 ? 'Todas las áreas se alinearon' : `${alineados} de ${cambio.frentes.length} áreas se alinearon`}
+            descripcion={!vale ? 'Ya no vale' : faltan.length === 0 ? 'Todas las áreas se alinearon' : `${alineados} de ${cambio.frentes.length} ${cambio.frentes.length === 1 ? 'área se alineó' : 'áreas se alinearon'}`}
           />
           <TarjetaCuerpo className="space-y-4">
             <ul className="divide-y divide-borde rounded-[var(--radius-base)] border border-borde text-sm" data-lo-que-cambio>
@@ -65,7 +85,8 @@ export default async function PaginaCambioDeAccesorios({ params }: PageProps<'/a
                     <span className="text-texto-suave tabular">{comoVa(c.despues)}</span>
                   </p>
                   <p className="text-texto-suave text-pretty">
-                    Antes: <span className="uppercase">{c.antes.descripcion}</span>, {comoVa(c.antes)}.
+                    {mayuscula(queCambia(c))}.
+                    {c.teniaVistoBueno && ' Tenía el visto bueno del taller: lo perdió y el taller lo vuelve a revisar.'}
                   </p>
                 </li>
               ))}
@@ -74,6 +95,7 @@ export default async function PaginaCambioDeAccesorios({ params }: PageProps<'/a
                   <Insignia tono="peligro">Se quita</Insignia>
                   <span className="font-medium uppercase line-through decoration-texto-suave">{a.descripcion}</span>
                   <span className="text-texto-suave tabular">{comoVa(a)}</span>
+                  {a.teniaVistoBueno && <span className="text-texto-suave">· tenía el visto bueno del taller</span>}
                 </li>
               ))}
             </ul>
@@ -91,8 +113,8 @@ export default async function PaginaCambioDeAccesorios({ params }: PageProps<'/a
                 <MarcarEnterado cambioId={cambio.id} puesto={cambio.mi_frente} yaEnterado={!cambio.me_toca} accion={marcarEnteradoDeLosAccesorios} />
               )}
               {cambio.ve_la_ot && (
-                <Link href={`/ordenes/${cambio.orden_id}?vista=ficha`} className={ENLACE}>
-                  Ver la ficha de taller de la OT {cambio.orden_numero}
+                <Link href={fichaDeTaller.href} className={ENLACE} data-ver-la-ficha>
+                  {fichaDeTaller.texto}
                 </Link>
               )}
             </div>
@@ -102,7 +124,7 @@ export default async function PaginaCambioDeAccesorios({ params }: PageProps<'/a
         <Tarjeta>
           <TarjetaCabecera
             titulo="Quién se alineó"
-            descripcion={!vale ? 'Este cambio ya no pide «Enterado»' : faltan.length > 0 ? `Falta: ${faltan.length}` : undefined}
+            descripcion={!vale ? 'Este cambio ya no pide «Enterado»' : faltan.length > 0 ? `${faltan.length === 1 ? 'Falta 1 área' : `Faltan ${faltan.length} áreas`}` : undefined}
           />
           <TarjetaCuerpo>
             <ul className="divide-y divide-borde" data-frentes>
@@ -124,13 +146,15 @@ export default async function PaginaCambioDeAccesorios({ params }: PageProps<'/a
           </TarjetaCuerpo>
         </Tarjeta>
 
-        <Tarjeta>
-          <TarjetaCabecera titulo="El aviso" ayuda="Tal como llegó a la campana de cada área." />
-          <TarjetaCuerpo>
-            <p className="text-sm text-pretty" data-aviso-del-cambio>{cambio.aviso}</p>
-          </TarjetaCuerpo>
-        </Tarjeta>
+        {/* Dice lo mismo que «Lo que cambió»: plegado, para quien quiera ver el texto exacto. */}
+        <Pliegue titulo="Ver el aviso tal como llegó a cada área" enCaja data-el-aviso="">
+          <p className="text-sm text-pretty" data-aviso-del-cambio>{cambio.aviso}</p>
+        </Pliegue>
       </div>
     </>
   )
+}
+
+function mayuscula(texto: string) {
+  return `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`
 }

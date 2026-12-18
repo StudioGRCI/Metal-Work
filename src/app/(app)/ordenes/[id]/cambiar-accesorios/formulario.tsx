@@ -11,6 +11,7 @@ import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { AccesorioParaCambiar } from '@/lib/datos/cambios-de-accesorios'
+import { comoVa, mayusculas, queCambia } from '@/lib/dominio/cambio-de-accesorios'
 import { navegarSiEsDeLaPestana, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
 
@@ -38,13 +39,14 @@ const cantidadValida = (c: string) => c.trim() === '' || (/^\d{1,6}(\.\d{1,2})?$
 const normal = (a: { descripcion: string; cantidad: string; unidad: string; incluye: boolean }) =>
   `${a.descripcion.trim()}|${a.cantidad.trim() === '' ? 1 : Number(a.cantidad)}|${a.unidad.trim() || 'unid'}|${a.incluye}`
 const cambia = (f: Fila) => Boolean(f.original) && !f.quitado && normal(f) !== normal(f.original!)
-const recortar = (texto: string, hasta: number) => (texto.length > hasta ? `${texto.slice(0, hasta).trimEnd()}…` : texto)
+const mayuscula = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`
 
 /**
  * El cambio de accesorios con el taller ya empezado: el motivo, que va en el
- * aviso, en la OT y en el PDF, y la lista como está. Lo que tiene el visto
- * bueno del taller va fijo; lo demás se cambia, se quita (y se puede volver a
- * poner) o se agrega. Abajo, lo que va a cambiar en las palabras del aviso.
+ * aviso, en la OT y en el PDF, y la lista como está. Cada accesorio se
+ * cambia, se quita (y se puede volver a poner) o se agrega; el que tiene el
+ * visto bueno del taller también, y si cambia lo pierde: el taller lo vuelve a
+ * revisar. Abajo, lo que va a cambiar en las palabras del aviso.
  */
 export function FormularioCambiarAccesorios({
   ot,
@@ -77,13 +79,13 @@ export function FormularioCambiarAccesorios({
     cambiarAccesoriosDeLaOt,
     (r, desde) => {
       if (r.datos && !r.datos.yaEstaba) {
-        const { url, ...dicho } = idaALaOt(r.datos)
+        const { url, ...dicho } = idaALaOt(r.datos, r.mensaje)
         navegarSiEsDeLaPestana(router, url, desde, { ...dicho, juntoAlBoton: true })
       }
     },
     { refrescar: false, siSeVa: { que: 'el cambio de accesorios', enlace: 'Volver a cambiar los accesorios' } },
   )
-  const guardado = resultado?.ok && resultado.datos ? idaALaOt(resultado.datos) : null
+  const guardado = resultado?.ok && resultado.datos ? idaALaOt(resultado.datos, resultado.mensaje) : null
   const trabado = enviando || Boolean(guardado)
 
   const campoMotivo = useRef<HTMLTextAreaElement>(null)
@@ -100,7 +102,7 @@ export function FormularioCambiarAccesorios({
   const quedan = filas.filter((f) => !f.quitado)
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
-    const mala = quedan.find((f) => !f.verificado && (!f.descripcion.trim() || !cantidadValida(f.cantidad)))
+    const mala = quedan.find((f) => !f.descripcion.trim() || !cantidadValida(f.cantidad))
     if (mala) {
       evento.preventDefault()
       setIntentado(true)
@@ -130,7 +132,7 @@ export function FormularioCambiarAccesorios({
 
   // «No cambiaste nada» se va en cuanto algo cambia: seguía en rojo junto a lo cambiado.
   const aviso = errorMotivo ? null : (error ?? (sinCambios && !hayCambios ? SIN_CAMBIOS : null))
-  const conVoBo = filas.filter((f) => f.verificado).length
+  const conVoBo = filas.filter((f) => f.verificado && !f.quitado && !cambia(f)).length
 
   return (
     <form onSubmit={enviar} className="max-w-4xl space-y-5" data-cambiar-accesorios-form>
@@ -157,7 +159,7 @@ export function FormularioCambiarAccesorios({
                 name="motivo"
                 required
                 minLength={5}
-                maxLength={500}
+                maxLength={450}
                 rows={3}
                 placeholder="El cliente pidió dos toldos en vez de uno"
               />
@@ -169,7 +171,7 @@ export function FormularioCambiarAccesorios({
           <TarjetaCabecera
             titulo="Accesorios"
             descripcion={`${quedan.length} ${quedan.length === 1 ? 'queda' : 'quedan'}${conVoBo ? ` · ${conVoBo} con visto bueno del taller` : ''}`}
-            ayuda="Lo que tiene el visto bueno del taller va fijo: si hay que cambiarlo o quitarlo, primero el taller le quita el visto bueno en la ficha de taller. Desmarca «Incluye» si el cliente ya no lo pide: sale en la OT como «No incluye»."
+            ayuda="El accesorio con visto bueno del taller también se cambia o se quita: si cambia, pierde el visto bueno y el aviso le pide al taller que lo vuelva a revisar. Desmarca «Incluye» si el cliente ya no lo pide: sale en la OT como «No incluye»."
           />
           <TarjetaCuerpo className="space-y-3">
             {filas.length > 0 && (
@@ -208,25 +210,36 @@ export function FormularioCambiarAccesorios({
         <Tarjeta>
           <TarjetaCabecera titulo="Lo que va a cambiar" descripcion={hayCambios ? undefined : 'Todavía nada'} />
           <TarjetaCuerpo>
-            {/* Se dice a medida que se cambia: es lo que va a leer cada área en su aviso. */}
-            <div role="status" className="space-y-1 text-sm" data-lo-que-va-a-cambiar>
+            {/* Se ve a medida que se cambia: es lo que va a leer cada área en su aviso.
+                Sin región que se anuncie: se releía con cada letra. */}
+            <div className="space-y-1 text-sm" data-lo-que-va-a-cambiar>
               {!hayCambios ? (
                 <p className="text-texto-suave">Agrega, quita o cambia un accesorio y aquí se ve lo que les llegará a las áreas.</p>
               ) : (
                 <>
                   {agregados.length > 0 && (
                     <p className="text-pretty">
-                      <span className="font-medium text-exito">Se agrega:</span> {agregados.map((f) => f.descripcion.trim() || 'un accesorio sin descripción').join(', ')}
+                      <span className="font-medium text-exito">Se agrega:</span>{' '}
+                      {agregados.map((f) => `${mayusculas(f.descripcion.trim() || 'un accesorio sin descripción')} (${comoVa(f)})`).join(', ')}
                     </p>
                   )}
                   {quitados.length > 0 && (
                     <p className="text-pretty">
-                      <span className="font-medium text-peligro">Se quita:</span> {quitados.map((f) => f.descripcion).join(', ')}
+                      <span className="font-medium text-peligro">Se quita:</span>{' '}
+                      {quitados.map((f) => `${mayusculas(f.descripcion)}${f.verificado ? ' (tenía el visto bueno del taller)' : ''}`).join(', ')}
                     </p>
                   )}
                   {cambiados.length > 0 && (
                     <p className="text-pretty">
-                      <span className="font-medium text-aviso">Cambia:</span> {cambiados.map((f) => f.descripcion.trim()).join(', ')}
+                      <span className="font-medium text-aviso">Cambia:</span>{' '}
+                      {cambiados
+                        .map((f) => {
+                          const que = [queCambia({ antes: f.original!, despues: f }), f.verificado ? 'pierde el visto bueno: el taller lo vuelve a revisar' : '']
+                            .filter(Boolean)
+                            .join(', ')
+                          return `${mayusculas(f.descripcion.trim())} (${que})`
+                        })
+                        .join(', ')}
                     </p>
                   )}
                 </>
@@ -277,7 +290,7 @@ function FilaDelCambio({
   const id = `cambio-${fila.clave}`
   const estado = !fila.id ? 'agrega' : fila.quitado ? 'quita' : cambia(fila) ? 'cambia' : fila.verificado ? 'vobo' : 'igual'
 
-  if (fila.verificado || fila.quitado) {
+  if (fila.quitado) {
     return (
       <li
         className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 p-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-3"
@@ -294,19 +307,12 @@ function FilaDelCambio({
             {fila.cantidad || '1'} {fila.unidad || 'unid'}
             {fila.incluye ? '' : ' · no incluye'}
           </span>
-          {fila.quitado ? (
-            <>
-              <Insignia tono="peligro">Se quita</Insignia>
-              <Boton type="button" variante="fantasma" tamano="sm" onClick={() => alPoner({ quitado: false })} aria-label={`Volver a poner el accesorio ${numero}`}>
-                <Undo2 aria-hidden className="size-3.5" />
-                Volver a ponerlo
-              </Boton>
-            </>
-          ) : (
-            <Insignia tono="exito" title={fila.verificadoPor ? `Visto bueno de ${fila.verificadoPor}` : undefined}>
-              Visto bueno del taller
-            </Insignia>
-          )}
+          <Insignia tono="peligro">Se quita</Insignia>
+          {fila.verificado && <span className="text-xs text-texto-suave">Tenía el visto bueno del taller</span>}
+          <Boton type="button" variante="fantasma" tamano="sm" onClick={() => alPoner({ quitado: false })} aria-label={`Volver a poner el accesorio ${numero}`}>
+            <Undo2 aria-hidden className="size-3.5" />
+            Volver a ponerlo
+          </Boton>
         </div>
       </li>
     )
@@ -328,15 +334,20 @@ function FilaDelCambio({
           aria-invalid={sinDescripcion || undefined}
           aria-describedby={sinDescripcion ? `${id}-falta` : undefined}
           onChange={(e) => alPoner({ descripcion: e.target.value })}
-          className={cn('min-h-11 resize-none [field-sizing:content] sm:min-h-9', !fila.incluye && 'text-texto-suave line-through')}
+          className={cn('min-h-11 resize-none uppercase [field-sizing:content] sm:min-h-9', !fila.incluye && 'text-texto-suave line-through')}
         />
         {estado === 'agrega' && <Insignia tono="exito">Se agrega</Insignia>}
+        {estado === 'vobo' && (
+          <Insignia tono="exito" title={fila.verificadoPor ? `Visto bueno de ${fila.verificadoPor}` : undefined}>
+            Visto bueno del taller
+          </Insignia>
+        )}
         {estado === 'cambia' && fila.original && (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-texto-suave">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-texto-suave" data-que-cambia>
             <Insignia tono="aviso">Cambia</Insignia>
             <span className="text-pretty">
-              Antes: {recortar(fila.original.descripcion, 60)}, {fila.original.cantidad} {fila.original.unidad}
-              {fila.original.incluye ? '' : ', no incluye'}
+              {mayuscula(queCambia({ antes: fila.original, despues: fila }))}
+              {fila.verificado && '. Pierde el visto bueno del taller: lo vuelve a revisar'}
             </span>
           </p>
         )}
@@ -389,11 +400,12 @@ function FilaDelCambio({
   )
 }
 
-function idaALaOt(o: { id: string; numero: string; version: number; yaEstaba?: boolean }) {
+function idaALaOt(o: { id: string; numero: string; version: number; yaEstaba?: boolean }, mensaje?: string) {
   return {
     url: `/ordenes/${o.id}`,
+    // El servidor sabe si lo reenviado era lo mismo o traía otra cosa.
     dice: o.yaEstaba
-      ? `El cambio de accesorios de la OT ${o.numero} ya había quedado guardado la primera vez que lo enviaste: lo que cambiaste después no se guardó.`
+      ? (mensaje ?? `El cambio de accesorios de la OT ${o.numero} ya había quedado guardado la primera vez que lo enviaste.`)
       : `Los accesorios de la OT ${o.numero} cambiaron: la ficha quedó en la versión ${o.version} y se avisó a las áreas.`,
     enlace: 'Ver la OT',
     yaEstaba: Boolean(o.yaEstaba),

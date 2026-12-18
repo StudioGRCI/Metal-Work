@@ -46,7 +46,7 @@ export default async function PaginaCambiarAccesorios({ params }: PageProps<'/or
       : !ot
         ? {
             titulo: 'Esta OT no se emitió en el sistema',
-            descripcion: 'Sus accesorios son los del PDF con que se registró: aquí se cambian solo los de las OT emitidas en el sistema.',
+            descripcion: 'Se registró con su PDF: sus accesorios se cambian en la ficha de taller, sin aviso. Aquí se cambian solo los de las OT emitidas en el sistema.',
             corregir: false,
           }
         : CERRADA[ot.estado]
@@ -103,7 +103,7 @@ export default async function PaginaCambiarAccesorios({ params }: PageProps<'/or
             ) : null}
           </>
         }
-        ayuda="Con el taller ya empezado, la ficha técnica queda como está y aquí cambian solo los accesorios. Lo que ya tiene el visto bueno del taller no se quita ni se cambia: si hace falta, primero el taller le quita el visto bueno en la ficha de taller. Al guardar, el sistema arma el PDF de la versión nueva y avisa a cada área que trabaja la unidad, que marca «Enterado»."
+        ayuda="Con el taller ya empezado, la ficha técnica queda como está y aquí cambian solo los accesorios. Lo que ya tiene el visto bueno del taller también se cambia o se quita: si cambia, pierde el visto bueno y el aviso le pide al taller que lo vuelva a revisar. Al guardar, el sistema arma el PDF de la versión nueva y avisa a cada área que trabaja la unidad, que marca «Enterado»."
       />
       <FormularioCambiarAccesorios ot={{ id: ot.id, numero: ot.numero, versionQueSigue: ot.versionQueSigue, avanzo: avanzo ?? '' }} accesorios={accesorios} />
     </>

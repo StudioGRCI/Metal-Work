@@ -31,7 +31,7 @@ const esquemaCambio = z.object({
     .string()
     .trim()
     .min(5, 'Escribe por qué cambian los accesorios: queda en el aviso a las áreas, en la OT y en el PDF.')
-    .max(500, 'El motivo pasa de 500 caracteres: acórtalo.'),
+    .max(450, 'El motivo pasa de 450 caracteres: acórtalo.'),
   accesorios: enJson(z.array(accesorioConId).max(200, 'Los accesorios pasan de 200: revisa la lista.'), 'Los accesorios no llegaron bien: vuelve a intentar.'),
 })
 
@@ -41,8 +41,9 @@ type Cambiados = { id: string; numero: string; version: number; cambio: string |
  * Administración cambia los accesorios de una OT emitida en el sistema cuando
  * el taller ya empezó (decisión del 16/12; migración 20261229100000): arma el
  * PDF de la versión nueva con la ficha como está y los accesorios nuevos, lo
- * sube, y la base cambia la lista sin perder el visto bueno de lo que se queda,
- * guarda la versión y avisa a cada área para que marque «Enterado».
+ * sube, y la base cambia la lista (lo que no cambia conserva su visto bueno;
+ * lo cambiado lo pierde, para que el taller lo vuelva a revisar), guarda la
+ * versión y avisa a cada área para que marque «Enterado».
  */
 export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData): Promise<ResultadoAccion<Cambiados>> {
   const perfil = await exigirSesion()
@@ -54,9 +55,11 @@ export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData)
   const supabase = await createClient()
 
   // ¿Esa versión ya está? 'misma': la guardó quien cambia con lo mismo (la
-  // respuesta se perdió y volvió a pulsar); 'otra': con otro contenido o la
-  // guardó otra persona; null: no está.
-  const yaEsta = async (): Promise<{ estado: 'misma' | 'otra'; cambio: string | null } | null> => {
+  // respuesta se perdió y volvió a pulsar); 'mia': la guardó quien cambia,
+  // pero cambió algo antes de volver a pulsar; 'otra': la guardó otra persona
+  // (u otra pestaña con otro cambio); null: no está.
+  type Estado = 'misma' | 'mia' | 'otra'
+  const yaEsta = async (): Promise<{ estado: Estado; cambio: string | null } | null> => {
     const { data, error } = await supabase.rpc('cambio_de_accesorios_guardado', {
       p_orden: v.orden_id,
       p_version: v.version,
@@ -65,15 +68,21 @@ export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData)
     })
     if (error) throw error
     const fila = (data ?? [])[0]
-    return fila?.estado === 'misma' || fila?.estado === 'otra' ? { estado: fila.estado, cambio: fila.cambio ?? null } : null
+    const estado = fila?.estado
+    return estado === 'misma' || estado === 'mia' || estado === 'otra' ? { estado, cambio: fila.cambio ?? null } : null
   }
   const otraVersion = (numero: string): ResultadoAccion<Cambiados> => ({
     ok: false,
-    error: `La versión ${v.version} de la ficha de la OT ${numero} ya está guardada con otro contenido (otra pestaña u otra persona): vuelve a abrir el cambio para ver lo último.`,
+    error: `Mientras cambiabas los accesorios, otra persona guardó la versión ${v.version} de la ficha de la OT ${numero}: vuelve a abrir el cambio para ver lo último.`,
   })
-  const yaQuedo = (numero: string, cambio: string | null): ResultadoAccion<Cambiados> => ({
+  // Lo primero que envió entró. Con lo mismo, es ese envío; con otra cosa, lo
+  // de después no se guardó.
+  const yaQuedo = (numero: string, cambio: string | null, estado: 'misma' | 'mia'): ResultadoAccion<Cambiados> => ({
     ok: true,
-    mensaje: `El cambio de accesorios de la OT ${numero} ya había quedado guardado la primera vez que lo enviaste: si cambiaste algo después, no se guardó.`,
+    mensaje:
+      estado === 'misma'
+        ? `El cambio de accesorios de la OT ${numero} ya había quedado guardado la primera vez que lo enviaste.`
+        : `El cambio de accesorios de la OT ${numero} ya quedó guardado la primera vez que lo enviaste (versión ${v.version}): lo que cambiaste después no se guardó. Vuelve a abrir el cambio para ver cómo quedó.`,
     datos: { id: v.orden_id, numero, version: v.version, cambio, yaEstaba: true },
   })
   const cambiados = (numero: string, cambio: string | null): ResultadoAccion<Cambiados> => {
@@ -88,10 +97,19 @@ export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData)
   }
 
   let ot: Awaited<ReturnType<typeof otParaCorregir>>
+  let avanzo: string | null
   try {
-    const [estaba, leida] = await Promise.all([yaEsta(), otParaCorregir(v.orden_id)])
-    if (estaba && leida) return estaba.estado === 'misma' ? yaQuedo(leida.numero, estaba.cambio) : otraVersion(leida.numero)
+    const [estaba, leida, laOtAvanzo] = await Promise.all([
+      yaEsta(),
+      otParaCorregir(v.orden_id),
+      supabase.rpc('la_ot_avanzo', { p_orden: v.orden_id }).then(({ data, error }) => {
+        if (error) throw error
+        return data
+      }),
+    ])
+    if (estaba && leida) return estaba.estado === 'otra' ? otraVersion(leida.numero) : yaQuedo(leida.numero, estaba.cambio, estaba.estado)
     ot = leida
+    avanzo = laOtAvanzo
   } catch {
     return { ok: false, error: 'No se pudo leer la OT para cambiar sus accesorios: revisa la conexión y vuelve a intentar.' }
   }
@@ -106,8 +124,6 @@ export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData)
     }
   }
   // Antes de armar y subir el PDF: si el taller no empezó, esto no va aquí.
-  const { data: avanzo, error: errorAvanzo } = await supabase.rpc('la_ot_avanzo', { p_orden: v.orden_id })
-  if (errorAvanzo) return { ok: false, error: mensajeDeError(errorAvanzo) }
   if (!avanzo) {
     return { ok: false, error: `El taller todavía no empezó la OT ${ot.numero}: sus accesorios se cambian con «Corregir la ficha».` }
   }
@@ -172,6 +188,11 @@ export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData)
   if (enDuda) {
     const quedo = await yaEsta().catch(() => null)
     if (quedo?.estado === 'misma') return cambiados(ot.numero, quedo.cambio)
+    // La versión es de otro envío: este PDF no lo nombra nadie.
+    if (quedo?.estado === 'mia' || quedo?.estado === 'otra') {
+      await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
+      return quedo.estado === 'otra' ? otraVersion(ot.numero) : yaQuedo(ot.numero, quedo.cambio, 'mia')
+    }
     return {
       ok: false,
       error: 'No se sabe si el cambio de accesorios se guardó: no llegó la respuesta de la base. Vuelve a abrir la OT y mira la versión de su ficha antes de cambiarlos otra vez.',
@@ -182,10 +203,10 @@ export async function cambiarAccesoriosDeLaOt(_previo: unknown, datos: FormData)
   await supabase.storage.from('adjuntos-ot').remove([ruta]).catch(() => undefined)
   if (error.code === '23505') {
     const quedo = await yaEsta().catch(() => null)
-    if (quedo?.estado === 'misma') return yaQuedo(ot.numero, quedo.cambio)
+    if (quedo?.estado === 'misma' || quedo?.estado === 'mia') return yaQuedo(ot.numero, quedo.cambio, quedo.estado)
   }
-  // Los textos de la función ya hablan con la persona («…ya tiene el visto
-  // bueno del taller: no se quita…»); los del motor pasan por `mensajeDeError`.
+  // Los textos de la función ya hablan con la persona («…pasó a la versión…»);
+  // los del motor pasan por `mensajeDeError`.
   const propio = ['23514', '40001', 'P0002', '42501', '23505'].includes(error.code) && !/violates|duplicate key|constraint|permission denied|row-level|could not serialize/i.test(error.message)
   return { ok: false, error: propio ? error.message : mensajeDeError(error) }
 }

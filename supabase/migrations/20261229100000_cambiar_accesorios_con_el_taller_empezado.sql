@@ -19,12 +19,12 @@
 --     taller ya empezó (`la_ot_avanzo` dice por qué) y que no está entregada,
 --     facturada ni anulada. La ficha técnica no cambia por aquí. Antes de que
 --     empiece el taller sigue «Corregir la ficha».
---   · El accesorio que ya tiene el visto bueno del taller no se quita ni se
---     cambia: primero el taller le quita el visto bueno en la ficha de taller.
---     Si no, el cambio borraba lo que el taller dio por montado. Los demás
---     accesorios conservan su fila (y con ella su visto bueno y su
---     observación): el cambio va accesorio por accesorio, no borra y vuelve a
---     crear la lista como la corrección.
+--   · El accesorio que ya tiene el visto bueno del taller también se cambia o
+--     se quita: el cambiado pierde su visto bueno (lo que el taller dio por
+--     montado ya no es lo que va) y el aviso dice cuáles tenían visto bueno,
+--     para que el taller los vuelva a revisar. Los que no cambian conservan su
+--     fila, con su visto bueno y su observación: el cambio va accesorio por
+--     accesorio, no borra y vuelve a crear la lista como la corrección.
 --   · Cada cambio es una versión nueva de la ficha (`ot_ficha_correcciones`)
 --     con su PDF, que pasa a ser el que vale; el de antes queda en los
 --     archivos de la OT y no se quita.
@@ -53,9 +53,8 @@ begin
   -- emitida: si producción la cambió a mano, se detiene (skill esquema).
   select md5(replace(p.prosrc, E'\r', '')) into v
     from pg_proc p where p.oid = 'public.fn_los_accesorios_salen_de_la_ficha()'::regprocedure;
-  if v <> 'b639f6d64b0344825a355a1b745e4922' and not exists (
-       select 1 from pg_proc p where p.oid = 'public.fn_los_accesorios_salen_de_la_ficha()'::regprocedure
-          and p.prosrc like '%«Cambiar accesorios»%') then
+  -- La de la 20261218100000, o la de aquí si ya se aplicó.
+  if v not in ('b639f6d64b0344825a355a1b745e4922', '8575ff1fdce6c69ce57984827c78ecfa') then
     raise exception 'fn_los_accesorios_salen_de_la_ficha cambió en esta base (md5 %): revisa antes de reemplazarla.', v;
   end if;
 end $$;
@@ -68,7 +67,7 @@ create table if not exists public.ot_cambios_de_accesorios (
   -- La versión de la ficha que nació con el cambio, con su PDF.
   version        smallint not null check (version >= 2),
   correccion_id  uuid references public.ot_ficha_correcciones(id),
-  motivo         text not null check (char_length(btrim(motivo)) between 5 and 500),
+  motivo         text not null check (char_length(btrim(motivo)) between 5 and 450),
   -- Lo que cambió, tal como lo leyó el aviso: {agregados, quitados, cambiados}.
   cambios        jsonb not null,
   aviso          text not null,
@@ -293,6 +292,11 @@ begin
       raise exception 'El cambio de accesorios de la OT % ya quedó guardado la primera vez que lo enviaste.', v_ot.numero
         using errcode = 'unique_violation';
     end if;
+    -- La misma persona con otro contenido: lo primero entró y lo de después no.
+    if v_hecho.creado_por = v_yo then
+      raise exception 'El cambio de accesorios de la OT % ya quedó guardado la primera vez que lo enviaste (versión %): lo que cambiaste después no se guardó. Vuelve a abrir el cambio para ver cómo quedó.',
+        v_ot.numero, p_version using errcode = 'unique_violation';
+    end if;
     raise exception 'Mientras cambiabas los accesorios, la ficha de la OT % pasó a la versión %: vuelve a abrir el cambio para ver lo último.',
       v_ot.numero, p_version using errcode = 'serialization_failure';
   end if;
@@ -312,8 +316,8 @@ begin
   if char_length(btrim(coalesce(p_motivo, ''))) < 5 then
     raise exception 'Escribe por qué cambian los accesorios: llega a todas las áreas y queda en el PDF.' using errcode = 'check_violation';
   end if;
-  if char_length(btrim(p_motivo)) > 500 then
-    raise exception 'El motivo pasa de 500 caracteres: acórtalo.' using errcode = 'check_violation';
+  if char_length(btrim(p_motivo)) > 450 then
+    raise exception 'El motivo pasa de 450 caracteres: acórtalo.' using errcode = 'check_violation';
   end if;
   -- Las mismas reglas de cada accesorio que la emisión y la corrección (la
   -- ficha no viene: va una línea cualquiera para que la revise igual).
@@ -351,11 +355,9 @@ begin
   -- Los que se quitan.
   for v_a in select * from public.ot_accesorios a
               where a.orden_id = p_orden and not (a.id = any (v_ids)) order by a.orden loop
-    if v_a.verificado then
-      raise exception 'El accesorio «%» ya tiene el visto bueno del taller: no se quita. Si ya no va, primero el taller le quita el visto bueno en la ficha de taller.',
-        left(v_a.descripcion, 60) using errcode = 'check_violation';
-    end if;
-    v_quitados := v_quitados || jsonb_build_object('descripcion', v_a.descripcion, 'cantidad', v_a.cantidad, 'unidad', v_a.unidad, 'incluye', v_a.incluye_el_accesorio);
+    v_quitados := v_quitados || jsonb_build_object('descripcion', v_a.descripcion, 'cantidad', v_a.cantidad, 'unidad', v_a.unidad,
+                                                   'incluye', v_a.incluye_el_accesorio, 'tenia_visto_bueno', v_a.verificado,
+                                                   'observacion', v_a.observacion);
     delete from public.ot_accesorios where id = v_a.id;
   end loop;
 
@@ -375,18 +377,17 @@ begin
     select * into v_a from public.ot_accesorios where id = (v_e->>'id')::uuid;
     if v_a.descripcion is distinct from v_desc or v_a.cantidad is distinct from v_cant
        or v_a.unidad is distinct from v_uni or v_a.incluye_el_accesorio is distinct from v_inc then
-      if v_a.verificado then
-        raise exception 'El accesorio «%» ya tiene el visto bueno del taller: no se cambia. Si hay que cambiarlo, primero el taller le quita el visto bueno en la ficha de taller.',
-          left(v_a.descripcion, 60) using errcode = 'check_violation';
-      end if;
       v_cambiados := v_cambiados || jsonb_build_object(
         'antes', jsonb_build_object('descripcion', v_a.descripcion, 'cantidad', v_a.cantidad, 'unidad', v_a.unidad, 'incluye', v_a.incluye_el_accesorio),
-        'despues', jsonb_build_object('descripcion', v_desc, 'cantidad', v_cant, 'unidad', v_uni, 'incluye', v_inc));
+        'despues', jsonb_build_object('descripcion', v_desc, 'cantidad', v_cant, 'unidad', v_uni, 'incluye', v_inc),
+        'tenia_visto_bueno', v_a.verificado);
+      -- Lo que el taller dio por montado ya no es lo que va: vuelve a revisarlo.
+      update public.ot_accesorios
+         set descripcion = v_desc, cantidad = v_cant, unidad = v_uni, incluye_el_accesorio = v_inc,
+             verificado = false, verificado_en = null, verificado_por = null
+       where id = v_a.id;
     end if;
-    update public.ot_accesorios
-       set orden = v_i, descripcion = v_desc, cantidad = v_cant, unidad = v_uni, incluye_el_accesorio = v_inc
-     where id = v_a.id
-       and (orden, descripcion, cantidad, unidad, incluye_el_accesorio) is distinct from (v_i, v_desc, v_cant, v_uni, v_inc);
+    update public.ot_accesorios set orden = v_i where id = v_a.id and orden is distinct from v_i;
   end loop;
 
   if jsonb_array_length(v_agregados) + jsonb_array_length(v_quitados) + jsonb_array_length(v_cambiados) = 0 then
@@ -412,19 +413,22 @@ begin
 
   -- Lo que cambió, como lo lee la planta.
   select concat_ws('; ',
-           (select 'se agrega ' || string_agg(format('%s (%s %s%s)', x->>'descripcion', trim_scale((x->>'cantidad')::numeric), x->>'unidad',
+           (select 'se agrega ' || string_agg(format('%s (%s %s%s)', upper(x->>'descripcion'), trim_scale((x->>'cantidad')::numeric), x->>'unidad',
                                                      case when (x->>'incluye')::boolean then '' else ', no incluye' end), ', ')
               from jsonb_array_elements(v_agregados) x having count(*) > 0),
-           (select 'se quita ' || string_agg(x->>'descripcion', ', ') from jsonb_array_elements(v_quitados) x having count(*) > 0),
-           (select 'cambia ' || string_agg(format('%s (%s)', x->'despues'->>'descripcion', concat_ws(', ',
+           (select 'se quita ' || string_agg(upper(x->>'descripcion')
+                                             || case when (x->>'tenia_visto_bueno')::boolean then ' (tenía el visto bueno del taller)' else '' end, ', ')
+              from jsonb_array_elements(v_quitados) x having count(*) > 0),
+           (select 'cambia ' || string_agg(format('%s (%s)', upper(x->'despues'->>'descripcion'), concat_ws(', ',
                       case when x->'antes'->>'descripcion' is distinct from x->'despues'->>'descripcion'
-                           then 'antes «' || (x->'antes'->>'descripcion') || '»' end,
+                           then 'antes «' || upper(x->'antes'->>'descripcion') || '»' end,
                       case when (x->'antes'->>'cantidad')::numeric is distinct from (x->'despues'->>'cantidad')::numeric
                              or x->'antes'->>'unidad' is distinct from x->'despues'->>'unidad'
                            then format('%s %s → %s %s', trim_scale((x->'antes'->>'cantidad')::numeric), x->'antes'->>'unidad',
                                        trim_scale((x->'despues'->>'cantidad')::numeric), x->'despues'->>'unidad') end,
                       case when (x->'antes'->>'incluye')::boolean is distinct from (x->'despues'->>'incluye')::boolean
-                           then case when (x->'despues'->>'incluye')::boolean then 'ahora incluye' else 'ya no incluye' end end)), ', ')
+                           then case when (x->'despues'->>'incluye')::boolean then 'ahora incluye' else 'ya no incluye' end end,
+                      case when (x->>'tenia_visto_bueno')::boolean then 'tenía el visto bueno del taller: vuelve a revisarse' end)), ', ')
               from jsonb_array_elements(v_cambiados) x having count(*) > 0))
     into v_resumen;
 
@@ -477,8 +481,9 @@ comment on function public.cambiar_accesorios_de_la_ot(uuid, smallint, text, jso
   'Administración cambia los accesorios de una OT emitida en el sistema con el taller ya empezado: versión nueva de la ficha con su PDF, aviso a todas las áreas y «Enterado» por puesto (migración 20261229100000).';
 
 -- ¿Este cambio ya entró? Para la pantalla cuando la respuesta se perdió: 'misma'
--- si quien pregunta ya guardó esa versión con lo mismo, 'otra' si no, nada si
--- esa versión no es de un cambio de accesorios.
+-- si quien pregunta ya guardó esa versión con lo mismo, 'mia' si la guardó con
+-- otro contenido (lo cambió antes de volver a pulsar), 'otra' si la guardó otra
+-- persona, nada si esa versión no es de un cambio de accesorios.
 create or replace function public.cambio_de_accesorios_guardado(
   p_orden uuid, p_version smallint, p_motivo text, p_accesorios jsonb)
 returns table (estado text, cambio uuid)
@@ -487,9 +492,9 @@ stable
 security invoker
 set search_path to 'public'
 as $$
-  select case when c.creado_por = public.usuario_actual()
-                   and c.huella = md5('accesorios|' || btrim(coalesce(p_motivo, '')) || '|' || coalesce(p_accesorios, '[]'::jsonb)::text)
-              then 'misma' else 'otra' end,
+  select case when c.creado_por is distinct from public.usuario_actual() then 'otra'
+              when c.huella = md5('accesorios|' || btrim(coalesce(p_motivo, '')) || '|' || coalesce(p_accesorios, '[]'::jsonb)::text)
+              then 'misma' else 'mia' end,
          c.id
     from public.ot_cambios_de_accesorios c
    where c.orden_id = p_orden and c.version = p_version

@@ -9,7 +9,7 @@ import {
   repuestosDeOrden,
   verificacionesDeOrden,
 } from '@/lib/datos/ficha-ot'
-import { otEmitidaEnSistema } from '@/lib/datos/crear-ot'
+import { otEmitidaEnSistema, porQueYaNoSeCorrige } from '@/lib/datos/crear-ot'
 import { obtenerOrden } from '@/lib/datos/ordenes'
 import { puede, type PerfilSesion } from '@/lib/sesion'
 
@@ -61,6 +61,12 @@ export async function VistaFicha({ codigo, perfil }: { codigo: string; perfil: P
   }
 
   const escribe = puede(perfil, 'ordenes.editar') && !ESTADOS_CERRADOS.includes(orden.estado)
+  // Con el taller ya empezado, Administración cambia los accesorios en la OT
+  // (migración 20261229100000): el botón va junto a ellos, donde se buscan.
+  const avanzo =
+    emitida === true && puede(perfil, 'ordenes.crear') && !['ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)
+      ? await porQueYaNoSeCorrige(orden.id).catch(() => null)
+      : null
 
   return (
     <div className="space-y-3">
@@ -101,6 +107,7 @@ export async function VistaFicha({ codigo, perfil }: { codigo: string; perfil: P
         rolVerificacion={null}
         puedeCrearVerificacion={escribe}
         accesoriosDeLaFicha={emitida}
+        cambiarAccesorios={avanzo ? `/ordenes/${orden.id}/cambiar-accesorios` : undefined}
       />
     </div>
   )

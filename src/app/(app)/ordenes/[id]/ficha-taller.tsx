@@ -4,6 +4,7 @@ import { Check, Minus, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
+import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Progreso } from '@/components/ui/progreso'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
@@ -87,6 +88,7 @@ export function FichaTaller({
   rolVerificacion,
   puedeCrearVerificacion,
   accesoriosDeLaFicha = false,
+  cambiarAccesorios,
 }: {
   ordenId: string
   ficha: FichaFisica
@@ -109,6 +111,8 @@ export function FichaTaller({
    * puerta, migraciones 20261218100000 y 20261229100000). El visto bueno sigue aquí.
    */
   accesoriosDeLaFicha?: boolean
+  /** Adónde va «Cambiar accesorios»: para Administración, con el taller ya empezado y la OT abierta. */
+  cambiarAccesorios?: string
 }) {
   const sinArmar = accesorios.length === 0 && verificaciones.length === 0
 
@@ -134,6 +138,7 @@ export function FichaTaller({
         puedeEditar={puedeEditar}
         puedeArmar={puedeArmar && !accesoriosDeLaFicha}
         deLaFicha={accesoriosDeLaFicha}
+        cambiarAccesorios={cambiarAccesorios}
       />
 
       <Repuestos ordenId={ordenId} repuestos={repuestos} puedeEditar={puedeArmar} />
@@ -634,6 +639,7 @@ function Accesorios({
   puedeEditar,
   puedeArmar,
   deLaFicha = false,
+  cambiarAccesorios,
 }: {
   ordenId: string
   accesorios: AccesorioOT[]
@@ -643,6 +649,7 @@ function Accesorios({
   puedeArmar: boolean
   /** Salen de la ficha de la OT emitida en el sistema: no se arman aquí. */
   deLaFicha?: boolean
+  cambiarAccesorios?: string
 }) {
   const [abierto, setAbierto] = useState(false)
   const { alEnviar, enviando, resultado } = useEnvio(agregarAccesorioOT)
@@ -674,11 +681,15 @@ function Accesorios({
         descripcion={accesorios.length ? `${puestos} de ${accesorios.length} con visto bueno.` : undefined}
         ayuda={
           deLaFicha
-            ? 'Salen de la ficha de la OT, que se emitió en el sistema: Administración los agrega o quita en la OT, con «Corregir la ficha» mientras el taller no empiece o con «Cambiar accesorios» cuando ya empezó, con aviso a cada área. Aquí se da el visto bueno; lo que ya lo tiene no se quita ni se cambia.'
+            ? 'Salen de la ficha de la OT, que se emitió en el sistema: Administración los agrega o quita en la OT, con «Corregir la ficha» mientras el taller no empiece o con «Cambiar accesorios» cuando ya empezó, con aviso a cada área. Aquí se da el visto bueno; si Administración cambia uno que ya lo tiene, lo pierde y hay que volver a revisarlo.'
             : 'Salen de lo que se cotizó: lo prometido es lo que hay que montar.'
         }
         acciones={
-          puedeArmar && (
+          cambiarAccesorios ? (
+            <EnlaceBoton href={cambiarAccesorios} variante="contorno" tamano="sm" data-cambiar-accesorios-desde-la-ficha>
+              Cambiar accesorios
+            </EnlaceBoton>
+          ) : puedeArmar && (
             <Boton variante="secundario" tamano="sm" onClick={() => setAbierto((a) => !a)}>
               {abierto ? (
                 <Minus aria-hidden className="size-3.5" />

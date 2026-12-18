@@ -1,11 +1,11 @@
 import 'server-only'
 
+import type { AccesorioCambiado, AccesorioDelCambio } from '@/lib/dominio/cambio-de-accesorios'
 import { createClient } from '@/lib/supabase/server'
 
 import type { FrenteDelCambio } from './cambios-de-cliente'
 
-/** Un accesorio como quedó anotado en el cambio. */
-export type AccesorioDelCambio = { descripcion: string; cantidad: number; unidad: string; incluye: boolean }
+export type { AccesorioDelCambio } from '@/lib/dominio/cambio-de-accesorios'
 
 /**
  * Un cambio de accesorios de la OT con el taller ya empezado (migración
@@ -22,7 +22,7 @@ export type CambioDeAccesorios = {
   motivo: string
   agregados: AccesorioDelCambio[]
   quitados: AccesorioDelCambio[]
-  cambiados: { antes: AccesorioDelCambio; despues: AccesorioDelCambio }[]
+  cambiados: AccesorioCambiado[]
   aviso: string
   hecho_por: string | null
   hecho_por_puesto: string | null
@@ -48,6 +48,7 @@ function accesorio(x: unknown): AccesorioDelCambio {
     cantidad: Number(a.cantidad ?? 1),
     unidad: String(a.unidad ?? 'unid'),
     incluye: a.incluye !== false,
+    teniaVistoBueno: a.tenia_visto_bueno === true,
   }
 }
 
@@ -80,7 +81,7 @@ export async function cambiosDeAccesorios(filtro: { orden?: string; codigo?: str
       quitados: lista(cambios.quitados).map(accesorio),
       cambiados: lista(cambios.cambiados).map((x) => {
         const par = (x ?? {}) as Record<string, unknown>
-        return { antes: accesorio(par.antes), despues: accesorio(par.despues) }
+        return { antes: accesorio(par.antes), despues: accesorio(par.despues), teniaVistoBueno: par.tenia_visto_bueno === true }
       }),
       aviso: c.aviso ?? '',
       hecho_por: c.hecho_por,
@@ -120,7 +121,7 @@ export type AccesorioParaCambiar = {
   cantidad: string
   unidad: string
   incluye: boolean
-  /** Con el visto bueno del taller no se quita ni se cambia (lo dice la base). */
+  /** Con el visto bueno del taller: si cambia, lo pierde y el taller lo vuelve a revisar. */
   verificado: boolean
   verificadoPor: string | null
 }
