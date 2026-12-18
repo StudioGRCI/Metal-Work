@@ -328,7 +328,7 @@ const r2 = await rechazo('ventas', `update public.cotizaciones_pdf set cantidad_
 comprobar(r2.includes('La unidad 3 de la cotización') && r2.includes('pasó a otro comprador'), `API: ni la baja a 2 unidades («${r2}»)`)
 for (const quien of ['administracion', 'gerencia']) {
   const r = await rechazo(quien, 'update public.ordenes_trabajo set cliente_id = $2 where id = $1', [ots.a1.id, clientes.c.id])
-  comprobar(r.includes('cambia solo con «Editar OT / cambiar cliente»'), `API: ${quien} no le cambia el cliente a la OT ${ots.a1.numero} («${r}»)`)
+  comprobar(r.includes('cambia solo con «Cambiar de cliente»'), `API: ${quien} no le cambia el cliente a la OT ${ots.a1.numero} («${r}»)`)
 }
 const sigue = await uno('select cliente_id from public.ordenes_trabajo where id = $1', [ots.a1.id])
 comprobar(sigue.cliente_id === clientes.a.id, `La OT ${ots.a1.numero} sigue siendo del primer comprador`)

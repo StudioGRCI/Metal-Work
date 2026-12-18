@@ -299,30 +299,30 @@ begin
     format('update public.ordenes_trabajo set cotizacion_pdf_id = %L where id = %L',
            current_setting('prueba.cot_b'), current_setting('prueba.ot2')),
     'Administración no cuelga la OT de otra cotización por fuera de «Editar OT»',
-    'solo con «Editar OT / cambiar cliente»');
+    'solo con «Cambiar de cliente»');
   reset role;
   perform test.como_usuario(current_setting('prueba.gerente')::uuid);
   set local role authenticated;
   perform test.debe_fallar(
     format('update public.ordenes_trabajo set cotizacion_pdf_id = %L where id = %L',
            current_setting('prueba.cot_b'), current_setting('prueba.ot1')),
-    'Gerencia tampoco', 'solo con «Editar OT / cambiar cliente»');
+    'Gerencia tampoco', 'solo con «Cambiar de cliente»');
   -- En dos pasos: primero sin cotización, después otra. El primer paso dejaba
   -- la venta esperando otra OT con su vehículo todavía en el taller.
   perform test.debe_fallar(
     format('update public.ordenes_trabajo set cotizacion_pdf_id = null where id = %L', current_setting('prueba.ot1')),
-    'Gerencia no le quita la cotización a la OT', 'solo con «Editar OT / cambiar cliente»');
+    'Gerencia no le quita la cotización a la OT', 'solo con «Cambiar de cliente»');
   -- Anularla y cambiarla en el mismo UPDATE la colgaba, anulada, de otra venta.
   perform test.debe_fallar(
     format('update public.ordenes_trabajo set estado = ''ANULADA'', motivo_anulacion = ''Prueba 499, anular y mover'', cotizacion_pdf_id = %L where id = %L',
            current_setting('prueba.cot_b'), current_setting('prueba.ot1')),
-    'Gerencia no la anula y la cambia de cotización a la vez', 'solo con «Editar OT / cambiar cliente»');
+    'Gerencia no la anula y la cambia de cotización a la vez', 'solo con «Cambiar de cliente»');
   reset role;
   perform test.como_usuario(current_setting('prueba.oficina')::uuid);
   set local role authenticated;
   perform test.debe_fallar(
     format('update public.ordenes_trabajo set cotizacion_pdf_id = null where id = %L', current_setting('prueba.ot2')),
-    'Administración tampoco le quita la cotización', 'solo con «Editar OT / cambiar cliente»');
+    'Administración tampoco le quita la cotización', 'solo con «Cambiar de cliente»');
   reset role;
   perform test.afirmar(
     (select cotizacion_pdf_id from public.ordenes_trabajo where id = current_setting('prueba.ot1')::uuid) = current_setting('prueba.cot_a')::uuid
@@ -343,7 +343,7 @@ begin
   perform test.debe_fallar(
     format('update public.ordenes_trabajo set cotizacion_pdf_id = %L where id = %L',
            current_setting('prueba.cot_a'), current_setting('prueba.ot1')),
-    'Administración no cuelga por la API una OT que no tenía cotización', 'solo con «Editar OT / cambiar cliente»');
+    'Administración no cuelga por la API una OT que no tenía cotización', 'solo con «Cambiar de cliente»');
   reset role;
   perform set_config('request.jwt.claim.sub', '', true);
   update public.ordenes_trabajo set cotizacion_pdf_id = current_setting('prueba.cot_a')::uuid where id = current_setting('prueba.ot1')::uuid;

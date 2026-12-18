@@ -44,10 +44,7 @@ export default async function PaginaCambioDeCliente({ params }: PageProps<'/avis
           <TarjetaCuerpo className="space-y-4">
             <p className="text-pretty" data-aviso-del-cambio>{cambio.aviso}</p>
             <div className="flex flex-wrap items-center gap-2">
-              {cambio.me_toca && cambio.mi_frente && <MarcarEnterado cambioId={cambio.id} puesto={cambio.mi_frente} />}
-              {!cambio.me_toca && cambio.mi_frente && (
-                <Insignia tono="exito" data-ya-enterado>{cambio.mi_frente} ya está enterado</Insignia>
-              )}
+              {cambio.mi_frente && <MarcarEnterado cambioId={cambio.id} puesto={cambio.mi_frente} yaEnterado={!cambio.me_toca} />}
               {cambio.ve_la_ot && (
                 <Link href={`/ordenes/${cambio.orden_id}`} className="font-medium text-acento underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
                   Ver la OT {cambio.orden_numero}
@@ -83,8 +80,8 @@ export default async function PaginaCambioDeCliente({ params }: PageProps<'/avis
             <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
               <ConRotulo rotulo="Cliente antes">{cambio.cliente_antes}</ConRotulo>
               <ConRotulo rotulo="Cliente ahora">{cambio.cliente_despues}</ConRotulo>
-              <ConRotulo rotulo="Venta antes">{cambio.cotizacion_antes ?? 'Sin cotización'}</ConRotulo>
-              <ConRotulo rotulo="Venta ahora">{cambio.cotizacion_despues ?? '—'}</ConRotulo>
+              <ConRotulo rotulo="Cotización antes">{cambio.cotizacion_antes ?? 'Sin cotización'}</ConRotulo>
+              <ConRotulo rotulo="Cotización ahora">{cambio.cotizacion_despues ?? '—'}</ConRotulo>
               <ConRotulo rotulo="Entrega antes">{cambio.fecha_entrega_antes ? fecha(cambio.fecha_entrega_antes) : 'Sin fecha'}</ConRotulo>
               <ConRotulo rotulo="Entrega ahora">{cambio.fecha_entrega_despues ? fecha(cambio.fecha_entrega_despues) : 'Sin fecha'}</ConRotulo>
               <ConRotulo rotulo="Código interno">{cambio.codigo_interno ?? 'Sin código'}</ConRotulo>

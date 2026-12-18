@@ -7939,6 +7939,7 @@ export type Database = {
           creado_por: string
           creado_en: string
           actualizado_en: string
+          pdf_adjunto_id: string | null
         }
         Insert: {
           id?: string
@@ -7957,6 +7958,7 @@ export type Database = {
           creado_por: string
           creado_en?: string
           actualizado_en?: string
+          pdf_adjunto_id?: string | null
         }
         Update: {
           id?: string
@@ -7975,6 +7977,7 @@ export type Database = {
           creado_por?: string
           creado_en?: string
           actualizado_en?: string
+          pdf_adjunto_id?: string | null
         }
         Relationships: [
           {
@@ -8017,6 +8020,13 @@ export type Database = {
             columns: ["orden_id"]
             isOneToOne: false
             referencedRelation: "ordenes_trabajo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_cambios_de_cliente_pdf_adjunto_id_fkey"
+            columns: ["pdf_adjunto_id"]
+            isOneToOne: false
+            referencedRelation: "ot_adjuntos"
             referencedColumns: ["id"]
           }
         ]
@@ -18600,11 +18610,15 @@ export type Database = {
           mi_frente: string | null
           me_toca: boolean | null
           ve_la_ot: boolean | null
+          pdf_pendiente: boolean | null
         }[]
       }
       cambios_de_cliente_por_enterarme: {
         Args: Record<PropertyKey, never>
-        Returns: number
+        Returns: {
+          cantidad: number | null
+          primero: string | null
+        }[]
       }
       camino_de_las_salidas: {
         Args: {
@@ -23524,6 +23538,16 @@ export type Database = {
           p_anio: number | null
         }
         Returns: string
+      }
+      pdf_del_cambio_de_cliente: {
+        Args: {
+          p_cambio: string | null
+          p_version: number | null
+          p_ruta_pdf: string | null
+          p_nombre_pdf: string | null
+          p_tamano_pdf: number | null
+        }
+        Returns: number
       }
       pendientes_de_las_ot: {
         Args: Record<PropertyKey, never>

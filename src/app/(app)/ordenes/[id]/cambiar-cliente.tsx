@@ -27,40 +27,43 @@ export function CambiarCliente({ orden, ventas }: {
 }) {
   const [abierta, abrir] = useState(false)
   const [elegida, elegir] = useState('')
-  const [mensaje, avisar] = useState('')
+  const [mensaje, avisar] = useState<{ texto: string; aMedias: boolean } | null>(null)
   // Corrige lo que la OT muestra: se cierra con la OT ya al día.
   const { alEnviar, enviando, error } = useEnvio(cambiarClienteDeLaOt, (r) => {
     abrir(false)
     elegir('')
-    avisar(r.mensaje ?? 'Cliente cambiado.')
+    avisar({ texto: r.mensaje ?? 'Cliente cambiado.', aMedias: Boolean(r.datos?.pdfPendiente) })
   }, { corrige: true })
   const venta = ventas.find((v) => v.id === elegida)
   const antes = orden.cliente ?? 'el cliente de ahora'
 
   return (
     <>
-      <Boton variante="secundario" tamano="sm" onClick={() => { avisar(''); abrir(true) }} data-cambiar-cliente>
+      <Boton variante="secundario" tamano="sm" onClick={() => { avisar(null); abrir(true) }} data-cambiar-cliente>
         <ArrowLeftRight aria-hidden className="size-4" />
         Cambiar de cliente
       </Boton>
-      <p role="status" className={mensaje ? 'basis-full py-2 text-sm text-exito' : 'sr-only'}>{mensaje}</p>
+      {/* Al final del renglón, no entre los botones: con «basis-full» partía la fila. */}
+      <p role="status" className={mensaje ? `order-last basis-full py-2 text-sm ${mensaje.aMedias ? 'text-aviso' : 'text-exito'}` : 'sr-only'}>
+        {mensaje?.texto}
+      </p>
       <Ventana abierta={abierta} alCerrar={() => { if (!enviando) abrir(false) }} titulo={`Cambiar de cliente la OT ${orden.numero}`}>
         <form onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="orden_id" value={orden.id} />
           <input type="hidden" name="version" value={orden.actualizado_en} />
           <fieldset disabled={enviando} className="space-y-3">
             <p className="text-sm text-texto-suave text-pretty">
-              La unidad pasa a la venta de otro cliente. La OT conserva su número y su código interno.
+              La unidad pasa a la cotización aprobada de otro cliente. La OT conserva su número y su código interno.
             </p>
             {ventas.length === 0 ? (
               <p className="rounded-[var(--radius-base)] bg-info-suave px-3 py-2 text-sm text-texto" data-sin-ventas>
-                No hay una venta aprobada de otro cliente, de esta carrocería, que espere su OT. Ventas la sube y Gerencia la aprueba primero.
+                No hay una cotización aprobada de otro cliente, de esta carrocería, que espere su OT. Ventas la sube y Gerencia la aprueba primero.
               </p>
             ) : (
-              <Campo etiqueta="Venta del nuevo cliente" htmlFor="cambio-venta" requerido
+              <Campo etiqueta="Cotización aprobada del nuevo cliente" htmlFor="cambio-venta" requerido
                 ayuda="Las cotizaciones aprobadas de esta carrocería que todavía esperan su OT.">
                 <Seleccion id="cambio-venta" name="cotizacion_id" required value={elegida} onChange={(e) => elegir(e.target.value)}>
-                  <option value="">Elige la venta</option>
+                  <option value="">Elige la cotización</option>
                   {ventas.map((v) => <option key={v.id} value={v.id}>{v.numero} · {v.cliente}</option>)}
                 </Seleccion>
               </Campo>

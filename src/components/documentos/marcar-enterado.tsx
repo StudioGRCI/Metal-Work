@@ -1,14 +1,35 @@
 'use client'
 
 import { Check } from 'lucide-react'
+import { useState } from 'react'
 
 import { marcarEnteradoDelCambio } from '@/app/(app)/avisos/cambio-de-cliente/acciones'
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { useAccion } from '@/lib/envio'
 
-/** «Enterado» del puesto de quien mira, en la franja del cambio de cliente. */
-export function MarcarEnterado({ cambioId, puesto }: { cambioId: string; puesto: string }) {
-  const marcar = useAccion(marcarEnteradoDelCambio)
+/**
+ * «Enterado» del puesto de quien mira, en la franja del cambio de cliente. Ya
+ * marcado, dice que su puesto está enterado. Tras tocarlo aquí, lo dice con el
+ * cursor encima: el botón se va con la pantalla puesta al día y el cursor
+ * caía a la página sin que nada dijera que quedó.
+ */
+export function MarcarEnterado({ cambioId, puesto, yaEnterado = false }: { cambioId: string; puesto: string; yaEnterado?: boolean }) {
+  const [recien, setRecien] = useState(false)
+  // Corrige lo que la franja muestra: «quedó» se pinta junto con la franja al día.
+  const marcar = useAccion(marcarEnteradoDelCambio, () => setRecien(true), { corrige: true })
+
+  if (yaEnterado) {
+    const texto = (
+      <>
+        <Check aria-hidden className="size-4 shrink-0 text-exito" />
+        {puesto} ya está enterado.
+      </>
+    )
+    return recien
+      ? <AvisoEnfocado className="inline-flex items-center gap-1 font-medium text-texto"><span data-enterado>{texto}</span></AvisoEnfocado>
+      : <span className="inline-flex items-center gap-1 font-medium text-texto" data-enterado>{texto}</span>
+  }
   return (
     <>
       <Boton

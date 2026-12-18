@@ -283,7 +283,7 @@ let otId = null
   await pagina.goBack({ waitUntil: 'networkidle' })
   await pagina.waitForTimeout(800)
   comprobar((await pagina.locator('[role="dialog"]').count()) === 0, 'cancelada y de vuelta con «Atrás», «Editar OT» no se abre sola')
-  await pagina.getByRole('button', { name: 'Editar OT / cambiar cliente' }).click()
+  await pagina.getByRole('button', { name: 'Editar OT', exact: true }).click()
   await ve.waitFor({ timeout: 10000 }).catch(() => {})
   const dia = (await uno(`select to_char((now() at time zone 'America/Lima')::date + 20, 'YYYY-MM-DD') as d`)).d
   await ve.locator('input[name="fecha_entrega_comprometida"]').fill(dia)

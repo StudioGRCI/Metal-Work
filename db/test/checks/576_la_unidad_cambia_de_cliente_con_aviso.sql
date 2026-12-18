@@ -249,11 +249,23 @@ begin
   perform test.afirmar(n = 0, 'Portería no lee la tabla del cambio');
   select count(*) into n from public.ot_cambio_de_cliente_frentes;
   perform test.afirmar(n = 0, 'Portería no lee quién se alineó');
-  -- Logística ve la OT (ordenes.ver) pero no tiene «Enterado».
+  -- Logística abre la OT (ordenes.ver) sin su cliente (no tiene clientes.ver):
+  -- tampoco lee los clientes en el cambio, ni por la función ni por la tabla.
   perform pg_temp.como('prueba.log');
+  perform test.afirmar(public.puede_ver_orden(current_setting('prueba.ot')::uuid) and not public.tiene_permiso('clientes.ver'),
+    'Logística abre la OT sin ver clientes');
+  select count(*) into n from public.cambios_de_cliente(current_setting('prueba.ot')::uuid, null, null);
+  perform test.afirmar(n = 0, 'Logística no lee el cambio por la función');
+  select count(*) into n from public.ot_cambios_de_cliente;
+  perform test.afirmar(n = 0, 'Logística no lee la tabla del cambio');
+  -- El PDF con el cliente nuevo: solo Administración, y solo en la OT emitida en el sistema.
+  perform test.debe_fallar(format('select public.pdf_del_cambio_de_cliente(%L, 2::smallint, null, null, null)', v_cambio),
+    'Logística no rehace el PDF', 'ordenes.editar');
+  perform pg_temp.como('prueba.oficina');
+  perform test.debe_fallar(format('select public.pdf_del_cambio_de_cliente(%L, 2::smallint, null, null, null)', v_cambio),
+    'La OT que vino en papel conserva su PDF', 'vino en papel');
   select * into r from public.cambios_de_cliente(current_setting('prueba.ot')::uuid, null, null);
-  perform test.afirmar(r.id = v_cambio and not r.me_toca and r.mi_frente is null and r.ve_la_ot,
-    'Logística lo ve en la OT, sin «Enterado»');
+  perform test.afirmar(not r.pdf_pendiente, 'La OT en papel no queda con el PDF pendiente');
   -- Nadie lo escribe por la API, ni Administración.
   perform pg_temp.como('prueba.oficina');
   perform test.debe_fallar(format($q$update public.ot_cambios_de_cliente set motivo = 'otro motivo' where id = %L$q$, v_cambio),
@@ -263,7 +275,7 @@ begin
   perform test.debe_fallar(format($q$delete from public.ot_cambios_de_cliente where id = %L$q$, v_cambio),
     'Nadie borra el cambio', 'permission denied');
   reset role;
-  raise notice '  ok · lo ve quien trabaja la unidad o ve la OT, y no se escribe por fuera';
+  raise notice '  ok · lo ve quien trabaja la unidad o ve la OT con su cliente, y no se escribe por fuera';
 end $$;
 
 -- 7. «Enterado» ----------------------------------------------------------------------
@@ -276,7 +288,7 @@ begin
   perform pg_temp.como('prueba.almacen');
   perform test.afirmar(public.marcar_enterado_del_cambio(v_cambio) = 'Almacén', 'Almacén marca «Enterado»');
   perform test.afirmar(public.marcar_enterado_del_cambio(v_cambio) = 'Almacén', 'Marcarlo otra vez no falla');
-  perform test.afirmar(public.cambios_de_cliente_por_enterarme() = 0, 'A Almacén ya no le toca');
+  perform test.afirmar((select cantidad from public.cambios_de_cliente_por_enterarme()) = 0, 'A Almacén ya no le toca');
   reset role;
   perform test.afirmar((select enterado_por from public.ot_cambio_de_cliente_frentes
                          where cambio_id = v_cambio and frente = 'ALMACEN') = current_setting('prueba.almacen')::uuid,
@@ -289,7 +301,7 @@ begin
   perform test.debe_fallar(format('select public.marcar_enterado_del_cambio(%L)', v_cambio),
     'Portería no marca «Enterado»', 'no está entre las áreas');
   perform pg_temp.como('prueba.rq');
-  perform test.afirmar(public.cambios_de_cliente_por_enterarme() = 1, 'A Requerimientos le toca uno');
+  perform test.afirmar((select cantidad = 1 and primero = v_cambio from public.cambios_de_cliente_por_enterarme()), 'A Requerimientos le toca uno, y lleva a ese cambio');
   reset role;
 
   -- Administración ve quién falta.

@@ -37,15 +37,18 @@ export type CambioDeCliente = {
   me_toca: boolean
   /** Quien mira puede abrir la OT. */
   ve_la_ot: boolean
+  /** La OT se emitió en el sistema y su PDF todavía dice el cliente de antes. */
+  pdf_pendiente: boolean
 }
+
+/** La franja: el último cambio, ninguno, o que no se pudo leer (y se dice). */
+export type UltimoCambio = CambioDeCliente | 'no-se-pudo-leer' | null
 
 /**
  * Los cambios de cliente de una OT, de un código interno o uno solo, el más
  * nuevo primero. La base decide quién los ve (`puede_ver_cambio_de_cliente`):
- * la oficina, quien ve la OT y cada puesto que trabaja la unidad.
- *
- * Una franja que no se pudo leer no tumba la pantalla que la lleva: se anota y
- * la pantalla sigue sin ella.
+ * la oficina, quien ve la OT con su cliente y cada puesto que trabaja la unidad.
+ * Si la base no contesta, lanza: un error no es «no hay cambio».
  */
 export async function cambiosDeCliente(filtro: { orden?: string; codigo?: string; cambio?: string }): Promise<CambioDeCliente[]> {
   const supabase = await createClient()
@@ -54,10 +57,7 @@ export async function cambiosDeCliente(filtro: { orden?: string; codigo?: string
     p_codigo: filtro.codigo ?? undefined,
     p_cambio: filtro.cambio ?? undefined,
   })
-  if (error) {
-    console.error('No se pudieron leer los cambios de cliente', error.message)
-    return []
-  }
+  if (error) throw new Error(`No se pudieron leer los cambios de cliente: ${error.message}`)
   return (data ?? []).map((c) => ({
     id: c.id ?? '',
     orden_id: c.orden_id ?? '',
@@ -78,12 +78,22 @@ export async function cambiosDeCliente(filtro: { orden?: string; codigo?: string
     mi_frente: c.mi_frente,
     me_toca: Boolean(c.me_toca),
     ve_la_ot: Boolean(c.ve_la_ot),
+    pdf_pendiente: Boolean(c.pdf_pendiente),
   }))
 }
 
-/** El último cambio de cliente de la OT o del código, para su franja. */
-export async function ultimoCambioDeCliente(filtro: { orden?: string; codigo?: string }): Promise<CambioDeCliente | null> {
+/**
+ * El último cambio de cliente de la OT o del código, para su franja. Si no se
+ * pudo leer no tumba la pantalla que la lleva, pero la franja lo dice: callada,
+ * quien tenía que marcar «Enterado» creía que no había cambio.
+ */
+export async function ultimoCambioDeCliente(filtro: { orden?: string; codigo?: string }): Promise<UltimoCambio> {
   if (!filtro.orden && !filtro.codigo?.trim()) return null
-  const cambios = await cambiosDeCliente(filtro)
-  return cambios[0] ?? null
+  try {
+    const cambios = await cambiosDeCliente(filtro)
+    return cambios[0] ?? null
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e)
+    return 'no-se-pudo-leer'
+  }
 }

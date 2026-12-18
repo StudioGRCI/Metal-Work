@@ -167,8 +167,15 @@ comment on table public.ot_cambio_de_cliente_frentes is
 alter table public.ot_cambios_de_cliente enable row level security;
 alter table public.ot_cambio_de_cliente_frentes enable row level security;
 
+-- El PDF de la OT emitida en el sistema que se rehízo con el cliente nuevo (la
+-- versión de su ficha que nació con el cambio). Vacío en la OT que vino en papel.
+alter table public.ot_cambios_de_cliente
+  add column if not exists pdf_adjunto_id uuid references public.ot_adjuntos(id) on delete set null;
+
 revoke all on public.ot_cambios_de_cliente, public.ot_cambio_de_cliente_frentes from public, anon, authenticated;
--- Se escriben solo por sus funciones; la gente los lee.
+-- Se escriben solo por sus funciones (`security definer`); la gente los lee. Sin
+-- `grant` de escritura no hacen falta políticas de insertar, corregir ni borrar:
+-- nadie escribe por fuera, y el check 576 lo prueba con el rol real.
 grant select on public.ot_cambios_de_cliente, public.ot_cambio_de_cliente_frentes to authenticated;
 
 select public.activar_timestamps('ot_cambios_de_cliente');
@@ -240,7 +247,9 @@ as $$
       or public.tiene_permiso('ordenes.editar')
       or exists (select 1 from public.ot_cambios_de_cliente c
                   where c.id = p_cambio
-                    and (c.creado_por = public.usuario_actual() or public.puede_ver_orden(c.orden_id)))
+                    and (c.creado_por = public.usuario_actual()
+                         -- Quien abre la OT sin `clientes.ver` no ve su cliente: tampoco en el cambio.
+                         or (public.puede_ver_orden(c.orden_id) and public.tiene_permiso('clientes.ver'))))
       or exists (select 1 from public.ot_cambio_de_cliente_frentes f
                    join public.frente_para_alinearse(public.usuario_actual()) m on m.frente = f.frente
                   where f.cambio_id = p_cambio);
@@ -513,7 +522,9 @@ declare
 begin
   if v_yo is null then raise exception 'Inicia sesión.'; end if;
   select f.frente, f.nombre into v_frente, v_nombre from public.frente_para_alinearse(v_yo) f;
-  select * into c from public.ot_cambios_de_cliente where id = p_cambio;
+  -- El cambio se toma: si los dos últimos marcan a la vez, el segundo espera y
+  -- ve la marca del primero, y quien hizo el cambio recibe su aviso.
+  select * into c from public.ot_cambios_de_cliente where id = p_cambio for update;
   if not found then raise exception 'No se encontró el cambio de cliente.'; end if;
   select * into v_fila from public.ot_cambio_de_cliente_frentes
    where cambio_id = p_cambio and frente = v_frente for update;
@@ -560,7 +571,7 @@ returns table (
   cliente_antes text, cliente_despues text, cotizacion_antes text, cotizacion_despues text,
   fecha_entrega_antes date, fecha_entrega_despues date, motivo text, aviso text,
   hecho_por text, hecho_por_puesto text, creado_en timestamptz,
-  frentes jsonb, mi_frente text, me_toca boolean, ve_la_ot boolean)
+  frentes jsonb, mi_frente text, me_toca boolean, ve_la_ot boolean, pdf_pendiente boolean)
 language plpgsql
 stable security definer rows 3
 set search_path to 'public'
@@ -588,7 +599,13 @@ begin
          (select f.nombre from public.ot_cambio_de_cliente_frentes f where f.cambio_id = c.id and f.frente = v_mi),
          exists (select 1 from public.ot_cambio_de_cliente_frentes f
                   where f.cambio_id = c.id and f.frente = v_mi and f.enterado_en is null),
-         public.puede_ver_orden(c.orden_id)
+         public.puede_ver_orden(c.orden_id),
+         -- El PDF de la OT emitida en el sistema todavía dice el cliente de antes.
+         c.pdf_adjunto_id is null
+           and exists (select 1 from public.ot_emitidas_en_sistema e where e.orden_id = c.orden_id)
+           and o.estado <> 'ANULADA'
+           and not exists (select 1 from public.ot_cambios_de_cliente d
+                            where d.orden_id = c.orden_id and d.creado_en > c.creado_en)
     from public.ot_cambios_de_cliente c
     join public.ordenes_trabajo o on o.id = c.orden_id
     left join public.unidades un on un.id = o.unidad_id
@@ -610,18 +627,149 @@ $$;
 revoke all on function public.cambios_de_cliente(uuid, text, uuid) from public, anon;
 grant execute on function public.cambios_de_cliente(uuid, text, uuid) to authenticated;
 
--- Lo que le falta marcar a mi puesto, para «Te toca».
+-- Lo que le falta marcar a mi puesto, para «Te toca»: cuántos cambios y el más
+-- antiguo, adonde lleva el enlace. Abrir el aviso lo da por leído, y sin esto a
+-- quien no marcó «Enterado» no le quedaba nada pendiente.
 create or replace function public.cambios_de_cliente_por_enterarme()
-returns integer
+returns table (cantidad integer, primero uuid)
 language sql
-stable security definer
+stable security definer rows 1
 set search_path to 'public'
 as $$
-  select count(*)::integer
+  select count(*)::integer,
+         (array_agg(f.cambio_id order by c.creado_en))[1]
     from public.ot_cambio_de_cliente_frentes f
+    join public.ot_cambios_de_cliente c on c.id = f.cambio_id
     join public.frente_para_alinearse(public.usuario_actual()) m on m.frente = f.frente
    where f.enterado_en is null;
 $$;
 
 revoke all on function public.cambios_de_cliente_por_enterarme() from public, anon;
 grant execute on function public.cambios_de_cliente_por_enterarme() to authenticated;
+
+-- 6. El PDF de la OT con el cliente nuevo -------------------------------------------
+-- Diseño y la supervisión leen el PDF de la OT en su visor. En la OT emitida en el
+-- sistema ese PDF lo arma el sistema con su ficha, y decía el cliente y la fecha de
+-- entrega de antes: el cambio saca una versión nueva, con la misma ficha y los
+-- mismos accesorios, como «Corregir la ficha» pero también con el taller empezado
+-- (es justo el caso de la unidad al 90 %). La aplicación arma el PDF con la OT ya
+-- cambiada y esta función lo deja como el que vale. La OT que vino en papel
+-- conserva su PDF: es el documento con que se registró.
+create or replace function public.pdf_del_cambio_de_cliente(
+  p_cambio uuid, p_version smallint, p_ruta_pdf text, p_nombre_pdf text, p_tamano_pdf bigint)
+returns smallint
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  c          public.ot_cambios_de_cliente%rowtype;
+  v_ot       record;
+  v_actual   smallint;
+  v_adjunto  uuid;
+  v_ficha    jsonb;
+  v_acc      jsonb;
+  v_motivo   text;
+  v_huella   text := md5('cambio-de-cliente|' || coalesce(p_cambio::text, ''));
+begin
+  if public.usuario_actual() is null then raise exception 'Inicia sesión.'; end if;
+  perform public.exigir_permiso('ordenes.editar');
+  perform public.exigir_permiso('cotizaciones.ver_pdf_comercial');
+  select * into c from public.ot_cambios_de_cliente where id = p_cambio;
+  if not found then raise exception 'No se encontró el cambio de cliente.'; end if;
+
+  -- La OT se toma, como en «Corregir la ficha»: dos versiones a la vez no se pisan.
+  select o.id, o.numero, o.estado::text as estado into v_ot
+    from public.ordenes_trabajo o where o.id = c.orden_id for update;
+  if not exists (select 1 from public.ot_emitidas_en_sistema where orden_id = c.orden_id) then
+    raise exception 'La OT % vino en papel: su PDF es el documento con que se registró y no se rehace.', v_ot.numero
+      using errcode = 'check_violation';
+  end if;
+  if v_ot.estado = 'ANULADA' then
+    raise exception 'La OT % está anulada: su PDF ya no cambia.', v_ot.numero using errcode = 'check_violation';
+  end if;
+  perform 1 from public.ot_cambios_de_cliente where id = p_cambio for update;
+  select * into c from public.ot_cambios_de_cliente where id = p_cambio;
+
+  -- El mismo envío otra vez (la respuesta se perdió): la versión ya es la de este cambio.
+  if c.pdf_adjunto_id is not null then
+    if exists (select 1 from public.ot_ficha_correcciones f
+                where f.orden_id = c.orden_id and f.version = p_version and f.huella = v_huella) then
+      raise exception 'El PDF de la OT % con el cliente nuevo ya quedó guardado la primera vez que lo enviaste.', v_ot.numero
+        using errcode = 'unique_violation';
+    end if;
+    raise exception 'El PDF de la OT % ya se rehízo con el cliente nuevo.', v_ot.numero using errcode = 'unique_violation';
+  end if;
+  if exists (select 1 from public.ot_cambios_de_cliente d where d.orden_id = c.orden_id and d.creado_en > c.creado_en) then
+    raise exception 'La OT % cambió de cliente otra vez después: su PDF sale con el último cambio.', v_ot.numero
+      using errcode = 'serialization_failure';
+  end if;
+  select coalesce(max(f.version), 1) into v_actual from public.ot_ficha_correcciones f where f.orden_id = c.orden_id;
+  if p_version is distinct from (v_actual + 1)::smallint then
+    raise exception 'Mientras se armaba el PDF, la ficha de la OT % pasó a la versión %: vuelve a intentar.', v_ot.numero, v_actual
+      using errcode = 'serialization_failure';
+  end if;
+  if p_ruta_pdf is null or p_ruta_pdf not like 'ot/' || c.orden_id || '/%'
+     or not exists (select 1 from storage.objects s
+                     where s.bucket_id = 'adjuntos-ot' and s.name = p_ruta_pdf and s.owner_id = (auth.uid())::text) then
+    raise exception 'El PDF con el cliente nuevo no llegó en su sitio: vuelve a intentar.' using errcode = 'check_violation';
+  end if;
+
+  -- La ficha y los accesorios no cambian: la versión guarda los mismos como «antes».
+  select coalesce(jsonb_agg(jsonb_build_object('seccion', f.seccion, 'etiqueta', f.etiqueta, 'detalle', f.detalle)
+                            order by f.orden_seccion, f.orden_linea), '[]'::jsonb)
+    into v_ficha from public.ot_ficha_tecnica f where f.orden_id = c.orden_id;
+  select coalesce(jsonb_agg(jsonb_build_object('descripcion', a.descripcion, 'cantidad', a.cantidad, 'unidad', a.unidad,
+                                               'incluye', a.incluye_el_accesorio) order by a.orden), '[]'::jsonb)
+    into v_acc from public.ot_accesorios a where a.orden_id = c.orden_id;
+
+  perform set_config('mw.ficha_de_la_ot', c.orden_id::text, true);
+  insert into public.ot_adjuntos (orden_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por)
+  values (c.orden_id, 'ORDEN', coalesce(nullif(btrim(p_nombre_pdf), ''), 'orden.pdf'), p_ruta_pdf, 'application/pdf',
+          p_tamano_pdf, public.usuario_actual())
+  returning id into v_adjunto;
+  perform set_config('mw.ficha_de_la_ot', '', true);
+
+  v_motivo := left(format('Cambio de cliente: de %s a %s. %s', c.cliente_antes, c.cliente_despues,
+                          public.con_punto_final(btrim(c.motivo))), 500);
+  insert into public.ot_ficha_correcciones (orden_id, version, motivo, ficha_anterior, accesorios_anteriores, adjunto_id, corregida_por, huella)
+  values (c.orden_id, p_version, v_motivo, v_ficha, v_acc, v_adjunto, public.usuario_actual(), v_huella);
+  update public.ot_cambios_de_cliente set pdf_adjunto_id = v_adjunto where id = p_cambio;
+
+  perform public.ot_registrar_evento_interna(c.orden_id, 'DOCUMENTO',
+    format('PDF de la OT rehecho con el cliente nuevo (versión %s): %s.', p_version, c.cliente_despues),
+    jsonb_build_object('version', p_version, 'adjunto_id', v_adjunto, 'cambio_id', p_cambio), null, public.usuario_actual());
+  return p_version;
+end;
+$$;
+
+revoke all on function public.pdf_del_cambio_de_cliente(uuid, smallint, text, text, bigint) from public, anon;
+grant execute on function public.pdf_del_cambio_de_cliente(uuid, smallint, text, text, bigint) to authenticated;
+
+comment on function public.pdf_del_cambio_de_cliente(uuid, smallint, text, text, bigint) is
+  'Deja como vigente el PDF de la OT emitida en el sistema rehecho con el cliente nuevo de un cambio de cliente: versión nueva de su ficha, sin cambiar la ficha (migración 20261226100000).';
+
+-- 7. Los avisos que mandaban al botón de antes --------------------------------------
+-- «Editar OT / cambiar cliente» ahora es «Editar OT», que ya no cambia el cliente,
+-- y «Cambiar de cliente». Las funciones que lo nombraban en su mensaje se rehacen
+-- con su propio texto de hoy, cambiando solo ese nombre: así no se pisa nada que
+-- producción haya cambiado en ellas.
+do $$
+declare
+  f record;
+  v_def text;
+begin
+  for f in
+    select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prosrc like '%«Editar OT / cambiar cliente»%'
+  loop
+    v_def := pg_get_functiondef(f.oid);
+    v_def := replace(v_def, 'con «Editar OT / cambiar cliente», pasándola a', 'con «Cambiar de cliente» en la OT, que la pasa a');
+    v_def := replace(v_def, '«Editar OT / cambiar cliente»', '«Cambiar de cliente» en la OT');
+    execute v_def;
+  end loop;
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.prosrc like '%Editar OT / cambiar cliente%') then
+    raise exception 'Quedó una función que nombra «Editar OT / cambiar cliente».';
+  end if;
+end $$;

@@ -11,7 +11,9 @@
 //   * Administración ve quién se alineó y quién falta; Portería no abre el aviso;
 //   * nada se sale de costado y no hay errores de consola.
 // Uso: BANCO_CLAVE=… [CAPTURAS=…] node herramientas/banco/probar-cambio-de-cliente.mjs
+import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
@@ -22,6 +24,7 @@ const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
+const ARCHIVOS = process.env.BANCO_ARCHIVOS ?? '/tmp/banco-archivos'
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
   process.exit(1)
@@ -89,6 +92,12 @@ await como(oficina,
   `select public.cargar_codigo_y_ot_de_cotizacion($1::uuid, $2::uuid, $3, $4, 'SEMIRREMOLQUE',
           (now() at time zone 'America/Lima')::date + 30, 'ot/' || $2::text || '/orden.pdf', 'orden.pdf', 100)`,
   [cotA, ot, codigo, numeroOt])
+// Como la deja «Crear OT» en el sistema (su ficha y su marca de emitida): su
+// PDF lo arma el sistema, y el cambio de cliente tiene que rehacerlo. La
+// emisión de verdad la prueban sus propios recorridos.
+await base.query(`insert into public.ot_ficha_tecnica (orden_id, seccion, orden_seccion, orden_linea, etiqueta, detalle)
+                  values ($1::uuid, 'ESTRUCTURA', 0, 0, 'CHASIS', 'Bastidor de acero estructural')`, [ot])
+await base.query(`insert into public.ot_emitidas_en_sistema (orden_id, emitida_por) values ($1::uuid, $2::uuid)`, [ot, oficina])
 await base.query('commit')
 const laOt = await uno(`select numero from public.ordenes_trabajo where id = $1`, [ot])
 console.log(`OT ${laOt.numero} (${codigo}) de ${clienteA.razon_social}, venta ${numeroA}; pasa a ${clienteB.razon_social}, venta ${numeroB}.`)
@@ -183,8 +192,22 @@ let cambio
   const avisos = await uno(`select count(*)::int as n from public.notificaciones where origen_id = $1`, [cambio.id])
   comprobar(avisos.n >= 8, `[base] el aviso llegó a ${avisos.n} personas`)
   const franja = limpio(await pagina.locator('[data-franja-cambio-de-cliente]').innerText())
-  comprobar(franja.includes(`de ${clienteA.razon_social} a ${clienteB.razon_social}`) && franja.includes('Falta:'),
-    '[Administración] la franja dice el cambio y quién falta')
+  comprobar(franja.includes(`la unidad es de ${clienteB.razon_social} (antes, ${clienteA.razon_social})`) && /0 de \d+ áreas se alinearon/.test(franja)
+    && (await pagina.locator('[data-franja-cambio-de-cliente] [data-aviso-del-cambio]').count()) === 0,
+    `[Administración] a quien avisó, la franja corta: el cambio y cuántas se alinearon («${franja}»)`)
+  // El PDF de la OT emitida en el sistema sale con el cliente y la fecha nuevos.
+  const pdf = await uno(`select a.ruta_storage, c.pdf_adjunto_id, f.version
+                           from public.ot_cambios_de_cliente c
+                           left join public.ot_adjuntos a on a.id = c.pdf_adjunto_id
+                           left join public.ot_ficha_correcciones f on f.adjunto_id = c.pdf_adjunto_id
+                          where c.orden_id = $1 order by c.creado_en desc limit 1`, [ot])
+  comprobar(Boolean(pdf?.pdf_adjunto_id) && pdf.version === 2, `[base] el PDF de la OT quedó como su versión 2 (${pdf?.version})`)
+  let textoPdf = ''
+  try { textoPdf = execFileSync('pdftotext', ['-layout', join(ARCHIVOS, 'adjuntos-ot', pdf.ruta_storage), '-']).toString() } catch { textoPdf = '' }
+  const [aa, mm, dd] = fecha.split('-')
+  comprobar(textoPdf.includes(clienteB.razon_social) && !textoPdf.includes(clienteA.razon_social) && textoPdf.includes(`${dd}/${mm}/${aa}`),
+    '[PDF] dice el cliente nuevo y su fecha de entrega, no el de antes')
+  comprobar((await pagina.locator('[data-pdf-del-cambio-pendiente]').count()) === 0, '[Administración] la franja no pide rehacer el PDF')
   comprobar((await pagina.locator('[data-marcar-enterado]').count()) === 0, '[Administración] no marca «Enterado»: es quien avisó')
   await capturar(pagina, 'cambio-cliente-ot-1440')
   comprobar((await seSaleDeCostado(pagina)) <= 1, '[Administración 1440] nada se sale de costado')
@@ -207,6 +230,16 @@ const pantallas = [
   { quien: 'Requerimientos', correo: 'requerimientos.local@metalwork.test', frente: 'REQUERIMIENTOS', ruta: `/requerimientos/gasto-por-codigo/detalle?${new URLSearchParams({ codigo })}`, nombre: 'requerimientos' },
   { quien: 'Trámites', correo: 'tramitador.local@metalwork.test', frente: 'TRAMITES', ruta: `/avisos/cambio-de-cliente/${cambio.id}`, nombre: 'tramitador' },
 ]
+{
+  // «Te toca»: el «Enterado» que falta sale en la portada, con su enlace al cambio.
+  const { pagina, contexto } = await entrar('almacen.local@metalwork.test', MONITOR)
+  await pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+  // El enlace lleva al más antiguo que le falta (en el banco puede haber otros de corridas anteriores).
+  const fila = pagina.locator('a[href^="/avisos/cambio-de-cliente/"]', { hasText: '«Enterado» de tu área' })
+  comprobar((await fila.count()) === 1, '[Almacén] «Te toca» le recuerda el «Enterado», con su enlace al cambio')
+  await capturar(pagina, 'cambio-cliente-te-toca-almacen-1440')
+  await contexto.close()
+}
 for (const p of pantallas) {
   for (const [viewport, tam] of [[TELEFONO, '390'], [MONITOR, '1440']]) {
     const { pagina, contexto, errores } = await entrar(p.correo, viewport)
@@ -222,6 +255,16 @@ for (const p of pantallas) {
       await boton.click()
       await boton.waitFor({ state: 'detached', timeout: 20000 })
       comprobar(Boolean((await frenteDe(p.frente))?.enterado_en), `[${p.quien}] su «Enterado» quedó en la base`)
+      // Lo dice ahí mismo, con el cursor encima: el botón ya no está.
+      const dice = pagina.locator('[data-enterado]')
+      await dice.waitFor({ timeout: 10000 }).catch(() => {})
+      const conCursor = await pagina.evaluate(() => Boolean(document.activeElement?.closest('[role="status"]')?.querySelector('[data-enterado]')))
+      comprobar(limpio(await dice.innerText().catch(() => '')).includes('ya está enterado') && conCursor,
+        `[${p.quien}] dice que su puesto ya está enterado, con el cursor ahí`)
+      if (!p.ruta.startsWith('/avisos')) {
+        comprobar((await pagina.locator('[data-franja-cambio-de-cliente] [data-aviso-del-cambio]').count()) === 0,
+          `[${p.quien}] ya enterado, la franja queda corta`)
+      }
     }
     comprobar(errores.length === 0, `[${p.quien} ${tam}] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
     await contexto.close()

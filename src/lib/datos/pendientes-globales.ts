@@ -85,7 +85,7 @@ const enMonedas = <T,>(filas: T[], moneda: (f: T) => string | null, monto: (f: T
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 /** Pendientes que son de la persona y no de su puesto: se cuentan aunque su pantalla no esté en su menú de trabajo. */
-const DE_CUALQUIER_PUESTO = new Set(['ssoma_acciones_vencidas', 'ssoma_acciones_abiertas', 'averias_por_confirmar', 'informes_mensuales_vencidos', 'informes_mensuales_por_vencer', 'evaluaciones_devueltas', 'entre_areas_te_toca', 'entre_areas_hiciste_seguir'])
+const DE_CUALQUIER_PUESTO = new Set(['ssoma_acciones_vencidas', 'ssoma_acciones_abiertas', 'averias_por_confirmar', 'informes_mensuales_vencidos', 'informes_mensuales_por_vencer', 'evaluaciones_devueltas', 'entre_areas_te_toca', 'entre_areas_hiciste_seguir', 'cambios_de_cliente_por_enterarme'])
 
 /**
  * A quién se le lista en «Te toca» lo que hizo seguir sin esperar a otra área:
@@ -169,6 +169,22 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     clave: 'compras_por_recoger', ruta: '/recojos', tono: 'aviso',
     texto: n => plural(n, 'compra por recoger o dejar en almacén', 'compras por recoger o dejar en almacén'),
     contar: async () => (await enGestion()).filter((c) => c.recojo === 'EN_RECOJO' || c.recojo === 'RECOGIDO' || (c.recojo === 'POR_RECOGER' && c.en_lista)).length,
+  })
+
+  // El cambio de cliente de una OT que el puesto de quien mira todavía no marcó
+  // «Enterado» (migración 20261226100000). Lo cuenta la base por el puesto: a
+  // quien no trabaja esas unidades le da cero. Va en cualquier menú: el aviso
+  // se abre desde la campana, y abrirlo ya lo da por leído.
+  tareas.push({
+    clave: 'cambios_de_cliente_por_enterarme', ruta: '/avisos', tono: 'aviso',
+    texto: n => plural(n, 'cambio de cliente de una OT espera el «Enterado» de tu área', 'cambios de cliente de OT esperan el «Enterado» de tu área'),
+    contar: async () => {
+      const { data, error } = await supabase.rpc('cambios_de_cliente_por_enterarme')
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      const fila = (data ?? [])[0]
+      const cantidad = fila?.cantidad ?? 0
+      return { cantidad, ruta: cantidad > 0 && fila?.primero ? `/avisos/cambio-de-cliente/${fila.primero}` : '/avisos' }
+    },
   })
 
   // Requerimientos: lo que Almacén prestó de un código a otro y espera su RQ

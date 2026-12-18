@@ -210,9 +210,9 @@ for (const ancho of [1440, 390]) {
   if (ancho === 1440) {
     await enlace.click()
     await pagina.waitForTimeout(600)
-    const visible = await pagina.getByRole('button', { name: 'Editar OT / cambiar cliente' }).isVisible()
+    const visible = await pagina.getByRole('button', { name: 'Editar OT', exact: true }).isVisible()
     const enVista = await pagina.locator('#editar-ot').evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight })
-    comprobar(visible && enVista, '1440: el enlace lleva a «Editar OT / cambiar cliente», a la vista')
+    comprobar(visible && enVista, '1440: el enlace lleva a «Editar OT», a la vista')
     await pagina.goto(`${BASE}/ordenes/${ot.id}`, { waitUntil: 'networkidle' })
   }
   await pagina.locator('[data-termino-del-codigo]').scrollIntoViewIfNeeded().catch(() => {})
