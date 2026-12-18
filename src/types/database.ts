@@ -19519,6 +19519,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      compra_facturada_entera: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: boolean
+      }
       compra_pagada_fuera_de_la_factura: {
         Args: {
           p_factura: string | null
@@ -19593,6 +19599,40 @@ export type Database = {
           sin_completar: boolean | null
           facturado: number | null
           sin_completar_al_anular: Json | null
+        }[]
+      }
+      compras_con_factura_sin_registrar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string | null
+          numero: string | null
+          referencia: string | null
+          proveedor_id: string | null
+          proveedor: string | null
+          proveedor_documento: string | null
+          codigo_interno: string | null
+          moneda: string | null
+          total: number | null
+          sin_precio: boolean | null
+          condicion_pago: string | null
+          dias_credito: number | null
+          creado_en: string | null
+          aprobado_en: string | null
+          pagado: number | null
+          cancelada: boolean | null
+          ultimo_pago: string | null
+          factura_anexada: string | null
+          siguio_puesto: string | null
+          siguio_motivo: string | null
+          siguio_en: string | null
+          facturas_parciales: string | null
+          tomado: number | null
+          facturado: number | null
+          por_pagar: number | null
+          factura_otra_moneda: string | null
+          parciales_deben: number | null
+          factura_comun: string | null
+          factura_comun_id: string | null
         }[]
       }
       compras_de_la_factura: {
@@ -19770,6 +19810,14 @@ export type Database = {
           ordenes: string[] | null
           codigos: string[] | null
           impide: string | null
+        }[]
+      }
+      compras_que_ven_la_factura: {
+        Args: {
+          p_factura: string | null
+        }
+        Returns: {
+          orden_compra_id: string | null
         }[]
       }
       compras_sin_factura: {
@@ -20230,6 +20278,12 @@ export type Database = {
           sin_fecha: number | null
           nuestras: number | null
         }[]
+      }
+      dar_por_revisada_la_recepcion: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: number
       }
       dar_por_terminada_la_garantia: {
         Args: {
@@ -21219,6 +21273,31 @@ export type Database = {
           alcanza: boolean | null
         }[]
       }
+      factura_parcial_comun: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: string
+      }
+      factura_parcial_comun_de: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: {
+          adquisicion_id: string | null
+          numero: string | null
+          otras: string | null
+        }[]
+      }
+      factura_que_no_toma_lo_pagado_a_cuenta: {
+        Args: {
+          p_ordenes: string[] | null
+          p_parciales: string[] | null
+          p_moneda: string | null
+          p_total: number | null
+        }
+        Returns: string
+      }
       facturacion_en_espera: {
         Args: {
           p_ids: string[] | null
@@ -22177,6 +22256,18 @@ export type Database = {
           detalle_id: string | null
         }[]
       }
+      lineas_por_recibir_sin_entrega: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          orden_compra_id: string | null
+          linea: string | null
+          descripcion: string | null
+          unidad: string | null
+          comprada: number | null
+          pendiente: number | null
+          ya_recibida: boolean | null
+        }[]
+      }
       llegado_de_la_linea_de_compra: {
         Args: {
           p_detalle: string | null
@@ -22217,6 +22308,20 @@ export type Database = {
           por_vencer: boolean | null
           ficha_medidas_en: string | null
           ficha_vistas_en: string | null
+        }[]
+      }
+      lo_que_falta_a_cuenta: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: {
+          facturado: number | null
+          tomado: number | null
+          libre: number | null
+          debe: number | null
+          por_pagar: number | null
+          otra_moneda: string | null
+          comun: string | null
         }[]
       }
       logistica_alta_material: {
@@ -23053,6 +23158,16 @@ export type Database = {
           unidad: string | null
           estado: string | null
         }[]
+      }
+      pago_a_cuenta_con_su_factura: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: null
+      }
+      pago_a_cuenta_en_marcha: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       pago_directo_de_la_compra: {
         Args: {
@@ -27677,6 +27792,18 @@ export type Database = {
       }
       ve_documentacion_de_unidades: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      ve_la_orden_de_compra: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: boolean
+      }
+      ve_la_orden_de_servicio: {
+        Args: {
+          p_os: string | null
+        }
         Returns: boolean
       }
       ve_las_compras_de_las_areas: {

@@ -18,6 +18,8 @@ import { resumenDetraccion } from '@/lib/dominio/detraccion'
 import { ORIGEN_COMPRA, destinoDeCompra, situacionCompra } from '@/lib/dominio/logistica'
 import { APROBACION_COMPRA, condicionDePago } from '@/lib/dominio/proveedores'
 import { cantidad, fecha, fechaHora, moneda, precioUnitario } from '@/lib/format'
+import { dejaSeguir, reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { exigirSesion, puede } from '@/lib/sesion'
 
 import { AnularCompra, DecisionCompra, FormularioRegla } from './controles'
@@ -39,7 +41,7 @@ export default async function PaginaAprobacionCompras() {
 
   // La que más espera, arriba (plan 0): por la hora en que se pidió su aprobación.
   const desde = (c: CompraParaAprobar) => (c.pedida_en ? Date.parse(c.pedida_en) : Number.POSITIVE_INFINITY)
-  const [{ regla, compras, puestos, stockSinLeer, fechaSinLeer, pendientes, diasLeidos }, anulables] = await Promise.all([
+  const [{ regla, compras, puestos, stockSinLeer, fechaSinLeer, pendientes, diasLeidos }, anulables, reglasEntreAreas] = await Promise.all([
     cargarAprobacionCompras({ puestos: configura }).then(async (leido) => {
       const pendientes = leido.compras.filter((c) => c.aprobacion === 'POR_APROBAR').sort((a, b) => desde(a) - desde(b))
       // Los días los cuenta la base con la fecha de Lima. Sin ellos la lista sigue, sin la insignia y diciéndolo.
@@ -50,7 +52,10 @@ export default async function PaginaAprobacionCompras() {
       return { ...leido, pendientes, diasLeidos }
     }),
     aprueba ? cargarComprasAnulables() : Promise.resolve([]),
+    // La regla 28 (entrega 3): con «Avisa», quien aprueba y espera la cuenta sigue con un motivo.
+    aprueba && configura ? reglasDeCompras() : Promise.resolve(null),
   ])
+  const sinEsperarCuenta = aprueba && configura && dejaSeguir(reglasEntreAreas?.[REGLAS_DE_COMPRAS.aprobarSinCuenta])
   const dias = diasLeidos ?? pendientes.map(() => null)
   const decididas = compras.filter((c) => c.aprobacion !== 'POR_APROBAR')
 
@@ -103,7 +108,7 @@ export default async function PaginaAprobacionCompras() {
               />
             </Tarjeta>
           ) : (
-            pendientes.map((c, i) => <CompraPorAprobar key={`${c.tipo}-${c.id}`} compra={c} aprueba={aprueba} dias={dias[i]} />)
+            pendientes.map((c, i) => <CompraPorAprobar key={`${c.tipo}-${c.id}`} compra={c} aprueba={aprueba} sinEsperarCuenta={sinEsperarCuenta} dias={dias[i]} />)
           )}
         </section>
 
@@ -276,7 +281,18 @@ function NombreDeLaOrden({ numero, referencia, proveedor }: { numero: string | n
   )
 }
 
-function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaAprobar; aprueba: boolean; dias: number | null }) {
+function CompraPorAprobar({
+  compra: c,
+  aprueba,
+  sinEsperarCuenta,
+  dias,
+}: {
+  compra: CompraParaAprobar
+  aprueba: boolean
+  /** La regla 28 avisa y quien mira puede aprobar la OS sin la cuenta, con un motivo. */
+  sinEsperarCuenta: boolean
+  dias: number | null
+}) {
   const enDolares = c.moneda === 'USD'
   const deRq = c.requerimientos.length > 0
   const origen = ORIGEN_COMPRA[c.origen === 'DIRECTA' && deRq ? 'RQ' : c.origen]
@@ -344,7 +360,10 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
         {c.tipo === 'OS' && c.cuenta && (
           c.cuenta === 'SIN_CUENTA' ? (
             <p id={`sin-cuenta-${c.id}`} className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-sin-cuenta-proveedor>
-              {c.proveedor} no tiene una cuenta bancaria registrada para el pago (la del Banco de la Nación es solo para la detracción): esta orden no se puede aprobar hasta que Logística la agregue en el padrón de proveedores.
+              {c.proveedor} no tiene una cuenta bancaria registrada para el pago (la del Banco de la Nación es solo para la detracción):{' '}
+              {sinEsperarCuenta
+                ? 'puedes aprobarla igual con un motivo. Logística recibe el aviso para agregarla en el padrón, y la cuenta se pide recién al pagar.'
+                : 'esta orden no se puede aprobar hasta que Logística la agregue en el padrón de proveedores.'}
             </p>
           ) : (
             <p className="text-sm text-texto" data-cuenta-proveedor>
@@ -449,6 +468,7 @@ function CompraPorAprobar({ compra: c, aprueba, dias }: { compra: CompraParaApro
             tipo={c.tipo}
             area={c.area_que_compra}
             sinCuenta={c.tipo === 'OS' && c.cuenta === 'SIN_CUENTA' ? `sin-cuenta-${c.id}` : null}
+            sinEsperarCuenta={sinEsperarCuenta && c.proveedor ? { proveedor: c.proveedor } : null}
           />
         ) : (
           <p className="text-xs text-texto-suave">La decide quien aprueba las compras; te avisa el sistema cuando lo haga.</p>

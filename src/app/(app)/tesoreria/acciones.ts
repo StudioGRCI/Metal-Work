@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
+import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
 import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
 import { nombreMoneda } from '@/lib/dominio/caja'
@@ -260,6 +262,12 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
   const d = analisis.data
 
   const supabase = await createClient()
+  // La OC con factura que Contabilidad todavía no registra se paga a cuenta con
+  // un motivo cuando la regla 24 esté en «Avisa» (en la entrega 3 sigue en
+  // «Frena» y esto no deja seguir): se anota antes del pago, que lo
+  // usa para abrir el pendiente de Contabilidad. Si falla, el voucher se quita.
+  const sinSeguir = await seguirSinEsperar(supabase, formulario, REGLAS_DE_COMPRAS.pagarACuenta, 'ORDEN_COMPRA', d.orden_compra_id, 'Contabilidad')
+  if (sinSeguir) return { ok: false, error: sinSeguir }
   const { data, error } = await supabase.rpc('registrar_pago_compra', {
     p_id: d.id,
     p_orden_compra: d.orden_compra_id,
@@ -285,9 +293,11 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
   const pagado =
     guardado.error || !guardado.data
       ? 'Pago registrado.'
-      : guardado.data.cancela
-        ? 'Pago registrado: la OC queda pagada.'
-        : 'Pago a cuenta registrado.'
+      : dato(formulario, 'con_factura') === 'si'
+        ? 'Pago a cuenta registrado: lo toma la factura de la OC.'
+        : guardado.data.cancela
+          ? 'Pago registrado: la OC queda pagada.'
+          : 'Pago a cuenta registrado.'
   return { ok: true, mensaje: `${pagado} ${caja}`.trim() }
 }
 
@@ -316,7 +326,10 @@ export async function pasarCompraATesoreria(_previo: unknown, formulario: FormDa
  * o salió de otra cuenta o por otro monto. El que el proveedor devolvió no se
  * anula (lo que salió, salió): se registra la devolución. La ventana lo pregunta
  * primero y la acción no acepta otra respuesta, porque la pantalla no es la
- * única puerta. Mismo permiso que `anular_pago_compra`.
+ * única puerta. El pago a cuenta de una OC con factura (regla 24) no tiene
+ * devolución registrable todavía: su ventana manda «no salió» sin preguntar
+ * (`a_cuenta`), y si el proveedor lo devolvió, el motivo lo dice. Mismo permiso
+ * que `anular_pago_compra`.
  */
 export async function anularPagoCompra(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -335,7 +348,12 @@ export async function anularPagoCompra(_previo: unknown, formulario: FormData): 
     situacionDeLaCompraDelPago(supabase, analisis.data.id),
   ])
   repintarPagosDeCompra()
-  return { ok: true, mensaje: `${queQuedaTrasAnular(situacion)} ${caja}`.trim() }
+  // El pago a cuenta de una OC con factura: lo que falta se ve en su fila, que cuenta lo facturado y lo pagado por sus facturas.
+  const queQueda =
+    dato(formulario, 'a_cuenta') === 'si'
+      ? 'Pago a cuenta anulado: si una factura lo tomaba, lo vuelve a tomar de lo que quede pagado a cuenta, y lo que no alcance lo debe en «Facturas por pagar». Lo que falta pagar se ve en la fila de la OC o, si ya tiene sus facturas, en ellas.'
+      : queQuedaTrasAnular(situacion)
+  return { ok: true, mensaje: `${queQueda} ${caja}`.trim() }
 }
 
 type SituacionDePago = Database['public']['Functions']['situacion_de_pago_de_compra']['Returns'][number]

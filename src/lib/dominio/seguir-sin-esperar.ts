@@ -1,0 +1,51 @@
+/**
+ * Seguir sin esperar a otra área (plan de áreas conectadas pero independientes,
+ * entrega 3; migración `20261225100000_compras_y_pagos_sin_esperar`). Cuando una
+ * regla entre áreas «avisa», el paso que antes frenaba deja seguir con un motivo
+ * corto de quien sigue: la base lo anota (`entre_areas_seguir`), el área que
+ * no dio su paso recibe el aviso y el pendiente se cierra solo cuando lo da.
+ *
+ * Aquí vive lo que no es consulta: los códigos de las reglas que usan las
+ * pantallas de compras y pagos, el nombre del campo del motivo y su largo. Las
+ * reglas se leen en `src/lib/datos/reglas-entre-areas.ts`, y el motivo se
+ * anota en `src/lib/entre-areas/seguir.ts`.
+ */
+
+// Sin imports de valores: `seguir-sin-esperar.test.mjs` lo carga con `node --test`.
+
+/** Las tres reglas de la entrega 3, por lo que dejan hacer. */
+export const REGLAS_DE_COMPRAS = {
+  /** N.º 18: Almacén recibe la compra aunque Logística no haya marcado la entrega. */
+  recibirSinEntrega: 'ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA',
+  /** N.º 24: Tesorería paga a cuenta la OC con factura que Contabilidad todavía no registra. */
+  pagarACuenta: 'FACTURA_REGISTRADA_PARA_PAGAR',
+  /** N.º 28: Gerencia aprueba la OS aunque el proveedor no tenga cuenta bancaria. */
+  aprobarSinCuenta: 'CUENTA_BANCARIA_PARA_APROBAR',
+} as const
+
+export type ReglaDeCompras = (typeof REGLAS_DE_COMPRAS)[keyof typeof REGLAS_DE_COMPRAS]
+
+/** El nombre del campo del motivo en todo formulario que deja seguir sin esperar. */
+export const CAMPO_MOTIVO_PARA_SEGUIR = 'motivo_para_seguir'
+
+/** Lo que acepta la base (`entre_areas_seguir`): de 5 a 300 letras, en una línea. */
+export const LARGO_DEL_MOTIVO = { minimo: 5, maximo: 300 } as const
+
+/**
+ * El motivo tal como lo guarda la base: sin espacios de más a los lados ni
+ * saltos de línea. `null` si no se escribió nada.
+ */
+export function limpiarMotivo(valor: unknown): string | null {
+  if (typeof valor !== 'string') return null
+  const limpio = valor.replace(/\s+/g, ' ').trim()
+  return limpio === '' ? null : limpio
+}
+
+/** Por qué el motivo no sirve, con las palabras de la base; `null` si sirve. */
+export function problemaDelMotivo(motivo: string | null, espera: string): string | null {
+  if (motivo === null || motivo.length < LARGO_DEL_MOTIVO.minimo) {
+    return `Escribe en pocas palabras por qué sigues sin esperar a ${espera}.`
+  }
+  if (motivo.length > LARGO_DEL_MOTIVO.maximo) return 'El motivo va en una línea: hasta 300 letras.'
+  return null
+}

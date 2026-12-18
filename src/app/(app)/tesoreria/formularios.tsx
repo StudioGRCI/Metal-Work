@@ -3,6 +3,7 @@
 import { ArrowLeftRight, Ban, HandCoins, Undo2, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
 import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { ImportePropuesto } from '@/components/finanzas/importe-propuesto'
@@ -17,7 +18,8 @@ import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
 import type { DestinoPagoServicio, SaldoDeServicio } from '@/lib/dominio/detraccion'
 import { BUCKET_COBROS_VENTA, BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS, BUCKET_PAGOS_SERVICIO, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { CAMPO_MOTIVO_PARA_SEGUIR, limpiarMotivo, problemaDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
+import { useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { moneda, type CodigoMoneda } from '@/lib/format'
 
 import {
@@ -610,6 +612,7 @@ export function PagarCompra({
   cuentas,
   paraPagar,
   principal = true,
+  aCuenta,
 }: {
   ordenCompraId: string
   numero: string
@@ -622,6 +625,13 @@ export function PagarCompra({
   paraPagar?: ReactNode
   /** La que el proveedor devolvió entera no se debe: pagarla es la excepción y el botón va de contorno. */
   principal?: boolean
+  /**
+   * La OC con factura que Contabilidad todavía no registra (regla 24, entrega 3):
+   * se paga a cuenta, sin boleta. `motivo`: es el primer pago y pide por qué no
+   * se espera a Contabilidad. `parciales`: las facturas parciales que ya registró;
+   * lo que cubren se paga por ellas, y `saldo` es lo que queda por facturar.
+   */
+  aCuenta?: { motivo: boolean; parciales?: string | null; debe?: number }
 }) {
   const pago = useIdDelEnvio('pago_compra', undefined, ordenCompraId)
   const [abierta, setAbierta] = useState(false)
@@ -635,6 +645,12 @@ export function PagarCompra({
     datos.delete('archivo')
     if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: 'Adjunta el voucher del pago.' }
     if (!pago.id) return { ok: false, error: 'Vuelve a abrir el formulario del pago.' }
+    // El motivo se mira antes de subir el voucher: rechazado después, el voucher
+    // ya subido se quitaba y el aviso no decía cuál campo faltaba.
+    if (aCuenta?.motivo) {
+      const problema = problemaDelMotivo(limpiarMotivo(datos.get(CAMPO_MOTIVO_PARA_SEGUIR)), 'Contabilidad')
+      if (problema) return { ok: false, error: problema }
+    }
     pago.salio()
     return subirArchivoFinanzas(BUCKET_PAGOS_COMPRAS, ordenCompraId, archivo, TIPOS_COMPROBANTE_PAGO, (ruta) => {
       datos.set('ruta', ruta)
@@ -651,6 +667,8 @@ export function PagarCompra({
     { alYaEntrar: pago.otro },
   )
   const campo = (nombre: string) => `${nombre}-compra-${ordenCompraId}`
+  const delMotivo = Boolean(aCuenta?.motivo) && error !== null && /por qué sigues sin esperar|El motivo va en una línea/.test(error)
+  useCursorAlRechazo(enviando, delMotivo ? error : null, () => document.getElementById(campo('motivo')))
 
   return (
     <>
@@ -667,13 +685,23 @@ export function PagarCompra({
         data-pagar-compra={numero}
       >
         <Wallet aria-hidden className="size-4" />
-        Registrar pago
+        {aCuenta ? 'Pagar a cuenta' : 'Registrar pago'}
       </Boton>
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Pago de la ${numero}`}
-        descripcion={`${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV.`}
+        descripcion={
+          aCuenta
+            ? aCuenta.parciales
+              ? `${conPunto(proveedor)} Contabilidad registró ${aCuenta.parciales.includes(',') ? 'las facturas parciales' : 'la factura parcial'} ${aCuenta.parciales} y la del resto todavía no. ${
+                  (aCuenta.debe ?? 0) > 0
+                    ? `Lo que pagues lo ${aCuenta.parciales.includes(',') ? 'toman primero las parciales, que esperan' : 'toma primero la parcial, que espera'} ${montoEntero(aCuenta.debe ?? 0, codigoMoneda)}; lo demás queda a cuenta para la factura del resto.`
+                    : `${aCuenta.parciales.includes(',') ? 'Las parciales ya están cubiertas' : 'La parcial ya está cubierta'}: lo que pagues queda a cuenta para la factura del resto.`
+                }`
+              : `${conPunto(proveedor)} Va con factura y Contabilidad todavía no la registra: lo que pagues queda a cuenta.`
+            : `${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV.`
+        }
         ancho="md"
       >
         <EnvioAnterior texto={pago.anterior} />
@@ -682,13 +710,26 @@ export function PagarCompra({
           {paraPagar}
           <input type="hidden" name="id" value={pago.id ?? ''} />
           <input type="hidden" name="orden_compra_id" value={ordenCompraId} />
+          {aCuenta && (
+            <>
+              <input type="hidden" name="con_factura" value="si" />
+              <input type="hidden" name="cancela" value="no" />
+              <input type="hidden" name="comprobante" value="" />
+            </>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo etiqueta="Día del pago" htmlFor={campo('fecha')} requerido>
               <Entrada id={campo('fecha')} name="fecha_pago" type="date" required value={dia} onChange={(e) => setDia(e.target.value)} max={hoy} />
             </Campo>
-            <Campo etiqueta={`Importe pagado (${codigoMoneda === 'USD' ? 'dólares' : 'soles'})`} htmlFor={campo('monto')} requerido>
+            <Campo
+              etiqueta={`Importe pagado (${codigoMoneda === 'USD' ? 'dólares' : 'soles'})`}
+              htmlFor={campo('monto')}
+              requerido
+              ayuda={aCuenta ? `A cuenta, hasta ${montoEntero(saldo, codigoMoneda)}.` : undefined}
+            >
+              {/* A cuenta no se propone el total: suele ser un adelanto, y el total propuesto se pagaba entero sin querer. */}
               <ImportePropuesto
-                saldo={saldo}
+                saldo={aCuenta ? 0 : saldo}
                 id={campo('monto')}
                 name="monto"
                 type="number"
@@ -700,24 +741,48 @@ export function PagarCompra({
                 className="tabular"
               />
             </Campo>
-            <Campo etiqueta="¿Cancela la OC?" htmlFor={campo('cancela')} requerido ayuda="«A cuenta» si todavía falta pagarle al proveedor; si llega al total, se cancela sola.">
-              <Seleccion id={campo('cancela')} name="cancela" defaultValue="si">
-                <option value="si">Sí, queda pagada</option>
-                <option value="no">No, es a cuenta</option>
-              </Seleccion>
-            </Campo>
+            {!aCuenta && (
+              <Campo etiqueta="¿Cancela la OC?" htmlFor={campo('cancela')} requerido ayuda="«A cuenta» si todavía falta pagarle al proveedor; si llega al total, se cancela sola.">
+                <Seleccion id={campo('cancela')} name="cancela" defaultValue="si">
+                  <option value="si">Sí, queda pagada</option>
+                  <option value="no">No, es a cuenta</option>
+                </Seleccion>
+              </Campo>
+            )}
             <Campo etiqueta="N.º de operación" htmlFor={campo('operacion')} ayuda="El que da el banco, si lo hay.">
               <Entrada id={campo('operacion')} name="operacion" maxLength={60} autoComplete="off" className="tabular" />
             </Campo>
-            <Campo etiqueta="Boleta, nota de venta o recibo" htmlFor={campo('comprobante')} ayuda="Su número, si ya la entregaron: B001-45.">
-              <Entrada id={campo('comprobante')} name="comprobante" minLength={3} maxLength={30} autoComplete="off" className="tabular uppercase" />
-            </Campo>
+            {!aCuenta && (
+              <Campo etiqueta="Boleta, nota de venta o recibo" htmlFor={campo('comprobante')} ayuda="Su número, si ya la entregaron: B001-45.">
+                <Entrada id={campo('comprobante')} name="comprobante" minLength={3} maxLength={30} autoComplete="off" className="tabular uppercase" />
+              </Campo>
+            )}
             <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} prefijo={`compra-${ordenCompraId}`} />
           </div>
           <Campo etiqueta="Voucher o constancia del pago" htmlFor={campo('archivo')} requerido>
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />
           </Campo>
-          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Registrar el pago" disabled={cuentas.length === 0} />
+          {aCuenta?.motivo && (
+            <MotivoParaSeguir
+              falta={
+                aCuenta.parciales
+                  ? 'Contabilidad todavía no registra la factura del resto de esta compra.'
+                  : 'Contabilidad todavía no registra la factura de esta compra.'
+              }
+              espera="Contabilidad"
+              luego={`pagas a cuenta con tu voucher y Contabilidad recibe el aviso; al registrar la factura${aCuenta.parciales ? ' del resto' : ''}, este pago ya figura descontado.`}
+              ejemplo="Ej.: el proveedor no despacha sin el adelanto"
+              idCampo={campo('motivo')}
+              error={delMotivo ? (error ?? undefined) : undefined}
+            />
+          )}
+          <PieDeVentana
+            error={delMotivo ? null : error}
+            enviando={enviando}
+            alCancelar={() => setAbierta(false)}
+            texto={aCuenta ? 'Registrar el pago a cuenta' : 'Registrar el pago'}
+            disabled={cuentas.length === 0}
+          />
         </form>
       </Ventana>
     </>
@@ -744,11 +809,18 @@ export function AnularPagoCompra({
   puedeDevolver,
   alCambio,
   tomadoAMano,
+  aCuenta = false,
 }: {
   pagoId: string
   compraId: string
   etiqueta: string
   queQueda: string
+  /**
+   * El pago a cuenta de una OC con factura (regla 24): no lleva devoluciones,
+   * así que lo devuelto por el proveedor también se anula, con su motivo. Hay
+   * una sola salida: la ventana no pregunta qué pasó, pide el motivo.
+   */
+  aCuenta?: boolean
   /** Quien mira lleva la caja y a la OC le queda algo que el proveedor pueda devolver. */
   puedeDevolver: boolean
   /** Lo pagado por la boleta espera a su factura en otra moneda. */
@@ -763,11 +835,13 @@ export function AnularPagoCompra({
     setAbierta(false)
     avisar(r.mensaje ?? null)
   })
-  const opciones = [
-    { valor: 'no_salio' as const, texto: 'No salió, o salió de otra cuenta o por otro monto: lo anulo y, si hace falta, lo registro bien.' },
-    { valor: 'devolvio' as const, texto: 'El proveedor me lo devolvió, todo o en parte.' },
-    ...(alCambio ? [{ valor: 'al_cambio' as const, texto: `El proveedor lo tomó a cuenta de su factura en ${alCambio.moneda}.` }] : []),
-  ]
+  const opciones = aCuenta
+    ? []
+    : [
+        { valor: 'no_salio' as const, texto: 'No salió, o salió de otra cuenta o por otro monto: lo anulo y, si hace falta, lo registro bien.' },
+        { valor: 'devolvio' as const, texto: 'El proveedor me lo devolvió, todo o en parte.' },
+        ...(alCambio ? [{ valor: 'al_cambio' as const, texto: `El proveedor lo tomó a cuenta de su factura en ${alCambio.moneda}.` }] : []),
+      ]
   // Cierra esta y abre la ventana de la OC que corresponde: la devolución o el cambio no se anotan anulando.
   const irA = (ventana: 'devolucion' | 'al-cambio') => {
     setAbierta(false)
@@ -780,7 +854,7 @@ export function AnularPagoCompra({
         variante="fantasma"
         tamano="sm"
         onClick={() => {
-          setQuePaso(null)
+          setQuePaso(aCuenta ? 'no_salio' : null)
           setAbierta(true)
         }}
         data-anular-pago-compra={pagoId}
@@ -792,9 +866,20 @@ export function AnularPagoCompra({
       <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo="Anular el pago" ancho="md">
         <form onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={pagoId} />
-          <fieldset className="space-y-2">
-            <legend className="mb-2 text-sm font-medium text-texto">¿Qué pasó con este pago?</legend>
-            {opciones.map((o) => (
+          {aCuenta ? (
+            <>
+              {/* Un solo camino: la acción pide igual qué pasó, y a cuenta solo cabe «no salió» (o salió mal). */}
+              <input type="hidden" name="que_paso" value="no_salio" />
+              <input type="hidden" name="a_cuenta" value="si" />
+              <p className="text-sm text-texto">
+                No salió, salió de otra cuenta o por otro monto, o el proveedor lo devolvió: se anula con su motivo y, si hace falta,
+                se registra bien. Si lo devolvió, escribe en el motivo el día y la operación de la devolución.
+              </p>
+            </>
+          ) : (
+            <fieldset className="space-y-2">
+              <legend className="mb-2 text-sm font-medium text-texto">¿Qué pasó con este pago?</legend>
+              {opciones.map((o) => (
               <label
                 key={o.valor}
                 className="flex min-h-11 cursor-pointer items-start gap-3 rounded-[var(--radius-base)] border border-borde px-3 py-2 text-sm text-texto has-[:checked]:border-acento has-[:checked]:bg-acento-suave"
@@ -810,8 +895,9 @@ export function AnularPagoCompra({
                 />
                 <span>{o.texto}</span>
               </label>
-            ))}
-          </fieldset>
+              ))}
+            </fieldset>
+          )}
           {quePaso === 'no_salio' && (
             <>
               <p className="text-sm text-texto-suave">Queda en el historial con su motivo y su voucher, y la caja diaria anula su egreso. {queQueda}</p>

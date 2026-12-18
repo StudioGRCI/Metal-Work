@@ -341,7 +341,7 @@ async function enTandas<T>(ids: string[], leer: (tanda: string[]) => Promise<T[]
  * la moneda de la OC.
  */
 const COLUMNAS_PAGO_FACTURA =
-  'id, adquisicion_id, fecha, monto, monto_de_la_boleta, referencia, archivo_ruta, anulado_en, motivo_anulacion, pago_orden_compra_id, creado_en, nota_credito_id, boleta:pagos_orden_compra!pagos_adquisicion_pago_orden_compra_id_fkey(orden_compra_id, archivo_ruta, moneda), nota:notas_credito_compra!pagos_adquisicion_nota_credito_id_fkey(numero, archivo_ruta, adquisicion_id)'
+  'id, adquisicion_id, fecha, monto, monto_de_la_boleta, referencia, archivo_ruta, anulado_en, motivo_anulacion, pago_orden_compra_id, creado_en, nota_credito_id, boleta:pagos_orden_compra!pagos_adquisicion_pago_orden_compra_id_fkey(orden_compra_id, archivo_ruta, moneda, monto), nota:notas_credito_compra!pagos_adquisicion_nota_credito_id_fkey(numero, archivo_ruta, adquisicion_id)'
 
 /**
  * El voucher de cada pago: el suyo o, si lo tomó de la boleta, el de ese pago.
@@ -354,7 +354,7 @@ async function conVouchers(
   // Sin voucher, el pago de la boleta que Contabilidad anotó como hecho fuera del sistema (migración 20261022175000).
   // Lo que bajó una nota de crédito lleva su nota (migración 20261022190000).
   pagos: (PagoFacturaFila & {
-    boleta: { orden_compra_id: string; archivo_ruta: string | null; moneda: string } | null
+    boleta: { orden_compra_id: string; archivo_ruta: string | null; moneda: string; monto: number } | null
     nota: { numero: string; archivo_ruta: string; adquisicion_id: string } | null
   })[],
 ): Promise<PagoDeFactura[]> {
@@ -383,6 +383,7 @@ async function conVouchers(
       notaCredito: notaCredito ? { numero: notaCredito.numero, deOtraFactura: notaCredito.adquisicion_id !== p.adquisicion_id } : null,
       ordenCompraDeLaBoleta: boleta?.orden_compra_id ?? null,
       monedaDeLaBoleta: boleta?.moneda ?? null,
+      montoDeLaBoletaEntero: boleta ? Number(boleta.monto) : null,
     }
   })
 }
@@ -509,6 +510,8 @@ export type PagoDeFactura = PagoFacturaFila & {
   esNota: boolean
   ordenCompraDeLaBoleta: string | null
   monedaDeLaBoleta: string | null
+  /** El pago entero del que tomó (el de la boleta o el pago a cuenta), en la moneda de ese pago: anularlo anula todo. */
+  montoDeLaBoletaEntero: number | null
   /**
    * Lo bajó una nota de crédito del proveedor: no es dinero que salió ni se anula
    * como un pago. La de su propia factura se quita anulando la nota en
@@ -865,6 +868,49 @@ export async function comprasConBoletaPorPagar(verCuentas: boolean): Promise<Com
       anexa: (f.id && areaDe.get(f.id)) || 'Logística',
     }
   })
+}
+
+type CompraConFacturaFila = Funciones<'compras_con_factura_sin_registrar'>['Returns'][number]
+export type CompraConFacturaACuenta = CompraConFacturaFila & {
+  /** Lo pagado a cuenta, vigente o anulado, con su voucher. */
+  pagos: (PagoCompraFila & { url: string | null })[]
+  cuentasProveedor: CuentaDelProveedor[]
+}
+
+/**
+ * Las OC con factura aprobadas que Contabilidad todavía no registra (regla 24,
+ * entrega 3 del plan de áreas conectadas pero independientes): Tesorería las
+ * paga a cuenta con su voucher, y al registrarse la factura lo pagado ya
+ * figura descontado. Con lo pagado y cada voucher, y las cuentas del proveedor.
+ */
+export async function comprasConFacturaPorPagarACuenta(verCuentas: boolean): Promise<CompraConFacturaACuenta[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('compras_con_factura_sin_registrar')
+  // Sin la función todavía en la base (la pantalla salió antes que la migración
+  // de la entrega 3) no hay nada que pagar a cuenta; cualquier otro error sí se muestra.
+  if (error?.code === 'PGRST202' || error?.code === '42883') return []
+  if (error) throw new Error(`No se pudieron leer las OC con factura por registrar: ${error.message}`)
+  const filas = data ?? []
+  const ids = filas.flatMap((f) => (f.id ? [f.id] : []))
+  const [pagos, cuentas] = await Promise.all([
+    enTandas(ids, async (tanda) => {
+      const r = await supabase
+        .from('pagos_orden_compra')
+        .select('id, orden_compra_id, fecha_pago, moneda, monto, cancela, cancela_sin_completar, operacion, comprobante_proveedor, archivo_ruta, anulado_en, motivo_anulacion, pagado_fuera')
+        .in('orden_compra_id', tanda)
+        .order('fecha_pago')
+        .order('creado_en')
+      if (r.error) throw new Error(`No se pudieron leer los pagos a cuenta de las OC: ${r.error.message}`)
+      return r.data ?? []
+    }),
+    cuentasDeProveedores(filas.flatMap((f) => (f.proveedor_id ? [f.proveedor_id] : [])), verCuentas),
+  ])
+  const vouchers = await enlaces(BUCKET_PAGOS_COMPRAS, pagos.map((p) => p.archivo_ruta))
+  return filas.map((f) => ({
+    ...f,
+    pagos: pagos.filter((p) => p.orden_compra_id === f.id).map((p) => ({ ...p, url: (p.archivo_ruta && vouchers.get(p.archivo_ruta)) || null })),
+    cuentasProveedor: (f.proveedor_id && cuentas.get(f.proveedor_id)) || [],
+  }))
 }
 
 type ParteConBoletaFila = Funciones<'partes_con_boleta_por_pagar'>['Returns'][number]

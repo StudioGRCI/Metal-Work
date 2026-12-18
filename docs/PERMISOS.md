@@ -1152,7 +1152,8 @@ un área cuando otra sigue sin esperarla. Esta entrega no cambia ningún candado
 las 38 reglas (`reglas_entre_areas`) nacen en FRENA, que es lo que la base hace
 hoy, y ninguna gobierna todavía el suyo. Las primeras que lo gobiernan son las
 tres de la OT, desde la `20261221100000` (ver «La OT avanza sola: el estado, el
-inicio y el acta»).
+inicio y el acta»), y la 18 y la 28 de compras, desde la `20261225100000` (ver
+«Compras y pagos sin esperar: recibir y aprobar»).
 
 | Permiso | Quién lo tiene | Qué ve |
 | --- | --- | --- |
@@ -1330,6 +1331,29 @@ Lo que tiene que saber quien cruce permisos:
   API (sin política): al administrador del sistema le llega el aviso, y la
   revisión de cada hora lo vuelve a intentar.
 - Comprobado con el rol de cada puesto en el check 581.
+
+## Compras y pagos sin esperar: recibir y aprobar
+
+Desde la migración `20261225100000` (plan «áreas conectadas pero
+independientes», entrega 3; StudioGRCI, 2026-12-16, decisiones 1 y 3). Dos
+reglas de «Entre áreas» pasan a gobernar su candado y quedan en AVISA: la 18
+(`ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA`) y la 28
+(`CUENTA_BANCARIA_PARA_APROBAR`). La 24 (`FACTURA_REGISTRADA_PARA_PAGAR`,
+Tesorería paga a cuenta la OC con factura) sigue en FRENA y sin gobernar: la
+OC con factura se paga por su factura, como antes, y lo que la base ya tiene
+para ella no corre (`pago_a_cuenta_en_marcha`).
+
+| Qué | Antes | Con su regla en «Avisa» |
+| --- | --- | --- |
+| Recibir una compra que Logística no marcó como entregada (regla 18), en el Control de compras de Almacén | No se podía: «Logística debe marcar la entrega…» | `almacen.recibir` (Almacén), con un motivo corto: la OC aprobada, o la que no pedía aprobación, y sin el conductor en camino. La entrega queda hecha por quien recibe; si esperaba recojo, sale de la lista del conductor y él recibe el aviso. Lo que llega después de la misma OC entra sin otro motivo. |
+| Dar por revisada esa recepción (regla 18), en Órdenes de compra | — | `compras.crear` de Logística (`entre_areas_me_toca`): cierra su pendiente. Almacén, Administración, Tesorería y Gerencia no. Gerencia ve la nota. |
+| Aprobar una OS cuyo proveedor no tiene cuenta bancaria activa (regla 28), en Aprobación de compras | No se podía | Quien aprueba compras y además tiene `compras.configurar_aprobacion` (Gerencia), con un motivo. El pendiente le queda a Logística (`compras.crear`) y se cierra solo al registrar una cuenta activa del proveedor. Tesorería sigue sin pagar al proveedor sin ella. |
+
+Lo que tiene que saber quien cruce permisos:
+- La regla 28 la sigue `compras.configurar_aprobacion`, no cualquier puesto
+  que Gerencia nombre como aprobador (`es_aprobador_compras`): ese puesto ve el
+  aviso de «Frena» en la OS sin cuenta.
+- Comprobado con el rol de cada puesto en el check 582.
 
 ## El menú de cada puesto
 

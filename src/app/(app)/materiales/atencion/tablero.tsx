@@ -100,6 +100,7 @@ export function TableroMateriales({
   puedeRegistrarProveedor = false,
   puedeVerAdquisiciones = false,
   codigos = null,
+  recibeSinEntrega = false,
 }: {
   /** La OT del tablero: lo pendiente de su orden de compra nueva no lo toma el tablero de otra. */
   ordenId: string
@@ -126,6 +127,8 @@ export function TableroMateriales({
   puedeVerAdquisiciones?: boolean
   /** Los códigos internos para buscar en la orden de compra; null si no se pudieron leer. */
   codigos?: CodigoParaElegir[] | null
+  /** La regla 18 avisa: Almacén recibe en el Control de compras sin esperar la entrega de Logística. */
+  recibeSinEntrega?: boolean
 }) {
   const [compraAbierta,setCompraAbierta]=useState(false)
   const [avisoCompra,setAvisoCompra]=useState<string|null>(null)
@@ -255,6 +258,14 @@ export function TableroMateriales({
                       <p className="mb-2 text-xs font-semibold text-texto">Llegadas pendientes</p>
                       {compra.recojo === 'DEJADO' ? (
                         <p className="mb-2 text-xs text-texto-suave">El conductor la dejó en el almacén. Valida el ingreso en el <Link href="/almacen/kardex" className="font-medium text-acento underline">kardex</Link>, sin volver a registrarlo.</p>
+                      ) : recibeSinEntrega && (!compra.recojo || compra.recojo === 'POR_RECOGER') && pendientesCompra.every((compra) => !compra.entregado_almacen_en) ? (
+                        <p className="mb-2 text-xs text-texto-suave" data-recibe-sin-entrega>
+                          Logística todavía no marcó la entrega. Si ya llegó, recíbela en el{' '}
+                          <Link href={`/almacen/compras?vista=pendientes&q=${encodeURIComponent(compra.nombre)}`} className="font-medium text-acento underline">
+                            Control de compras
+                          </Link>
+                          {compra.recojo === 'POR_RECOGER' ? ': sale sola de la lista del conductor.' : '.'}
+                        </p>
                       ) : compra.recojo ? (
                         <p className="mb-2 text-xs text-texto-suave">Va con el conductor. Cuando la deje en el almacén, el ingreso te llega al kardex para validarlo.</p>
                       ) : pendientesCompra.every((compra) => !compra.entregado_almacen_en) && (

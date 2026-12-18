@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
+import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -70,18 +72,40 @@ export async function aprobarCompra(_previo: unknown, datos: FormData): Promise<
   const tipo = TIPO.parse(datos.get('tipo'))
 
   const supabase = await createClient()
+  // La OS cuyo proveedor no tiene cuenta (regla 28 en «Avisa», entrega 3): con el
+  // motivo, Gerencia la aprueba y Logística recibe el aviso para registrar la cuenta.
+  if (tipo === 'OS') {
+    const noSigue = await seguirSinEsperar(supabase, datos, REGLAS_DE_COMPRAS.aprobarSinCuenta, 'ORDEN_SERVICIO', id.data, 'Logística')
+    if (noSigue) return { ok: false, error: noSigue }
+  }
   const { error } =
     tipo === 'OS'
       ? await supabase.rpc('aprobar_orden_servicio', { p_id: id.data })
       : await supabase.rpc('aprobar_compra', { p_compra: id.data })
   if (error) return { ok: false, error: mensajeDeError(error) }
 
+  // Si entretanto el proveedor ya tenía su cuenta, no se abrió pendiente: el
+  // mensaje dice lo que la base hizo, no lo que se pidió.
+  // Si no se puede leer, el mensaje neutro: no promete un aviso que no se sabe si salió.
+  let sinCuenta = false
+  if (tipo === 'OS' && datos.has('motivo_para_seguir')) {
+    const abierto = await supabase
+      .from('pendientes_entre_areas')
+      .select('id', { count: 'exact', head: true })
+      .eq('regla_codigo', REGLAS_DE_COMPRAS.aprobarSinCuenta)
+      .eq('documento_id', id.data)
+      .eq('estado', 'ABIERTO')
+    if (abierto.error) console.error(`No se pudo leer si la OS quedó con su pendiente: ${abierto.error.message}`)
+    sinCuenta = !abierto.error && (abierto.count ?? 0) > 0
+  }
   refrescar()
   return {
     ok: true,
     mensaje:
       tipo === 'OS'
-        ? 'Orden de servicio aprobada. Logística ya puede encargar el trabajo.'
+        ? sinCuenta
+          ? 'Orden de servicio aprobada sin la cuenta del proveedor. Logística recibe el aviso para registrarla antes del pago.'
+          : 'Orden de servicio aprobada. Logística ya puede encargar el trabajo.'
         : 'Compra aprobada. Logística ya puede enviarla al proveedor y programar su recojo con el conductor en Gestión de compras.',
   }
 }

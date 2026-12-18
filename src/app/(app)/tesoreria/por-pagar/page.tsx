@@ -15,10 +15,12 @@ import { AvisosDelDetector, avisosDeFacturaRegistrada, InsigniaDelDetector } fro
 import {
   codigosDeOcs,
   comprasConBoletaPorPagar,
+  comprasConFacturaPorPagarACuenta,
   cuentasPorPagar,
   PAGADAS_A_LA_VISTA,
   partesConBoletaPorPagar,
   type CompraConBoleta,
+  type CompraConFacturaACuenta,
   type CuentaPorPagar,
   type ParteConBoleta,
 } from '@/lib/datos/adquisiciones'
@@ -33,8 +35,10 @@ import { esAprobadorDeCompras } from '@/lib/datos/aprobacion-compras'
 import { esperaDeGerencia, ocsQueTrabanLasFacturas, reglaDeAprobacion } from '@/lib/datos/lo-que-falta'
 import { CONTROL_FACTURA_COMPRA, detalleDelControl, resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { devueltaEntera, queQuedaSinElPago, queQuedaTrasLaDevolucion, topeDeLaDevolucion, type BoletaParaDevolver } from '@/lib/dominio/pago-de-boleta'
-import { fecha, hoyLima, moneda, parteDe, periodo, porcentaje, type CodigoMoneda } from '@/lib/format'
+import { fecha, hoyLima, moneda, parteDe, periodo, porcentaje, sumarDias, type CodigoMoneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
+import { dejaSeguir, reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { createClient } from '@/lib/supabase/server'
 
 import { AnularPagoCompra, AnularPagoFactura, PagarCompra, PagarFactura } from '../formularios'
@@ -75,7 +79,7 @@ export default async function PaginaPorPagar() {
   const verCuentas = puede(perfil, 'proveedores.ver_cuentas')
   const verOc = puede(perfil, 'compras.ver')
   const db = await createClient()
-  const [cuentas, boletas, partes, pendientes, planillas, cuentasCaja, notas] = await Promise.all([
+  const [cuentas, boletas, partes, pendientes, planillas, cuentasCaja, notas, aCuenta, reglas] = await Promise.all([
     cuentasPorPagar(verCuentas),
     comprasConBoletaPorPagar(verCuentas),
     // Las boletas de una parte de la OC que llega en partes (migración 20261022200000).
@@ -86,13 +90,24 @@ export default async function PaginaPorPagar() {
     paga ? cuentasParaPagar() : Promise.resolve([]),
     // Lo que queda a favor de las notas de crédito del proveedor (migración 20261022190000).
     notasAFavor(pasa),
+    // Las OC con factura que Contabilidad no registra: se pagan a cuenta (regla 24). Mientras
+    // su candado no esté conectado, la regla solo frena y no se leen.
+    reglasDeCompras().then((r) =>
+      r?.[REGLAS_DE_COMPRAS.pagarACuenta]?.gobernada ? comprasConFacturaPorPagarACuenta(verCuentas) : [],
+    ),
+    reglasDeCompras(),
   ])
+  const reglaACuentaAvisa = dejaSeguir(reglas?.[REGLAS_DE_COMPRAS.pagarACuenta])
+  const pagaACuenta = paga && reglaACuentaAvisa
+  // Sin la regla en «Avisa» no se ofrece, ni a quien consulta; lo ya pagado a cuenta se sigue viendo.
+  const conPagoACuenta = aCuenta.filter((c) => Number(c.pagado ?? 0) > 0 || c.pagos.length > 0)
+  const comprasACuenta = reglaACuentaAvisa ? aCuenta : conPagoACuenta
   for (const r of [pendientes, planillas]) if (r.error) throw new Error(`No se pudieron cargar las cuentas por pagar: ${r.error.message}`)
   const hoy = hoyLima()
   // Las correcciones de cada factura, con su justificante: Tesorería paga lo que quedó.
   // Y, para quien lleva la caja, de qué cuenta salió cada pago.
   const verCaja = puede(perfil, 'tesoreria.caja')
-  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito] = await Promise.all([
+  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito, cajasACuenta] = await Promise.all([
     correccionesDe('FACTURA_COMPRA', cuentas.flatMap((c) => (c.id ? [c.id] : []))),
     verCaja ? cajaDeLosPagos('PAGO_ADQUISICION', cuentas.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
     verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', boletas.flatMap((b) => b.pagos.map((p) => p.id))) : undefined,
@@ -101,6 +116,7 @@ export default async function PaginaPorPagar() {
     pasa ? paraLasVentanasDeLaBoleta(db, boletas) : { descontables: new Map<string, FacturaParaDescontar[]>(), cambios: new Map<string, number | null>() },
     // El código interno de cada compra a crédito sin comprobante, como en Adquisiciones.
     codigosDeOcs((pendientes.data ?? []).flatMap((c) => (c.orden_compra_id ? [c.orden_compra_id] : []))),
+    verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', aCuenta.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
   ])
   // La factura en otra moneda que espera lo pagado por la boleta no se paga encima: primero se le pasa al cambio.
   // Lo que espera a Gerencia, con los días desde que se pidió su aprobación (plan 11.2), y la regla que la pide.
@@ -172,7 +188,22 @@ export default async function PaginaPorPagar() {
     ],
     ['documento', 'documentos'],
   )
-  const pendientesCredito = pendientes.data ?? []
+  // La OC con factura que ya sale en «OC con factura que Contabilidad no registra» no se
+  // repite aquí: cada compra en un solo lugar, con una sola respuesta de qué se hace con ella.
+  const enACuenta = new Set(comprasACuenta.map((c) => c.id))
+  const pendientesCredito = (pendientes.data ?? []).filter((c) => !c.orden_compra_id || !enACuenta.has(c.orden_compra_id))
+  // La que es a crédito conserva aquí su vencimiento y lo que falta: sin eso se perdían al
+  // pasar de «Compras a crédito sin comprobante». La que vence primero va primero.
+  const creditoDe = new Map((pendientes.data ?? []).flatMap((c) => (c.orden_compra_id ? [[c.orden_compra_id, c] as const] : [])))
+  const comprasACuentaEnOrden = [...comprasACuenta].sort((a, b) =>
+    (creditoDe.get(a.id ?? '')?.fecha_vencimiento ?? '9999-12-31').localeCompare(creditoDe.get(b.id ?? '')?.fecha_vencimiento ?? '9999-12-31'),
+  )
+  // Plegada, una OC a crédito vencida o por vencer en la semana no se veía: con una así, sale abierta.
+  const enUnaSemana = sumarDias(hoy, 7)
+  const aCuentaPorVencer = comprasACuenta.some((c) => {
+    const vence = c.id ? creditoDe.get(c.id)?.fecha_vencimiento : null
+    return Boolean(vence && vence <= enUnaSemana && !c.cancelada && Number(c.total ?? 0) - Number(c.pagado ?? 0) > 0.005)
+  })
   const planillasPorOt = planillas.data ?? []
   // La que espera no le pide nada a Tesorería: va en el tono de aviso y lleva a la primera.
   const primeraEnEspera = porPagar.find((c) => c.enEspera)
@@ -281,7 +312,7 @@ export default async function PaginaPorPagar() {
         ayuda="Las facturas de compra que registró Contabilidad, al contado o a crédito, y las OC con boleta, que se pagan directo, como las boletas de una parte de la OC que llega en partes. Van de la que vence antes a la que vence después; cada pago va con su voucher. Al pagar se ven la OC, su factura o boleta y las cuentas del proveedor."
       />
 
-      <Tarjeta>
+      <Tarjeta id="facturas-por-pagar" className="scroll-mt-20">
         <TarjetaCabecera
           titulo="Facturas por pagar"
           descripcion={
@@ -364,6 +395,44 @@ export default async function PaginaPorPagar() {
           )}
         </TarjetaCuerpo>
       </Tarjeta>
+
+      {/* La OC con factura que Contabilidad todavía no registra (regla 24): se paga a cuenta. Plegada,
+          salvo que ya tenga un pago a cuenta; sin ninguna, no ocupa la pantalla. El id es el ancla del aviso. */}
+      {comprasACuenta.length > 0 && (
+        <SeccionDesplegable
+          id="compras-a-cuenta"
+          titulo={`OC con factura que Contabilidad no registra (${comprasACuenta.length})`}
+          abierta={conPagoACuenta.length > 0 || aCuentaPorVencer}
+          className="mt-5 scroll-mt-20"
+          descripcion={
+            pagaACuenta
+              ? 'Si hay que pagarle antes de que la registre, págala a cuenta con el voucher: al registrarla, el pago ya figura descontado.'
+              : 'Lo pagado a cuenta antes de registrarse la factura: al registrarla, figura descontado.'
+          }
+        >
+          <div className="space-y-3">
+            {comprasACuentaEnOrden.map((c) => {
+              const credito = c.id ? creditoDe.get(c.id) : undefined
+              return (
+                <CompraACuentaFila
+                  key={c.id}
+                  compra={c}
+                  paga={pagaACuenta}
+                  anula={paga}
+                  verOc={verOc}
+                  verCuentas={verCuentas}
+                  hoy={hoy}
+                  cuentasCaja={cuentasCaja}
+                  cajas={cajasACuenta}
+                  // «Falta registrar la factura · Lo tiene Contabilidad» no va en la fila: lo dice el
+                  // título de la sección, y repetido en cada fila dejaba de avisar. Todas están aprobadas.
+                  vence={credito?.fecha_vencimiento ?? null}
+                />
+              )
+            })}
+          </div>
+        </SeccionDesplegable>
+      )}
 
       {/* La OC que llega en partes: sin ninguna, la tarjeta no ocupa la pantalla. El id es el ancla del aviso a Tesorería. */}
       {partes.length > 0 && (
@@ -1390,12 +1459,36 @@ function Factura({
                     <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
                       <FileText aria-hidden className="size-3.5" />
                       {/* El descuento lleva su nota de crédito (DKS, 2026-10-21); lo que tomó sola, el voucher de la boleta. */}
-                      {deLaBoleta ? (p.esNota ? 'Nota de crédito o documento' : 'Voucher de la boleta') : 'Voucher'}
+                      {deLaBoleta
+                        ? p.esNota
+                          ? 'Nota de crédito o documento'
+                          : p.referencia?.startsWith('Pago a cuenta de la ')
+                            ? 'Voucher del pago a cuenta'
+                            : 'Voucher de la boleta'
+                        : 'Voucher'}
                     </a>
                   )}
                   {!p.archivo_ruta && !deLaBoleta && !p.anulado_en && <span>sin voucher (anotado antes)</span>}
-                  {/* Lo anota el sistema o Tesorería desde la OC: el pago es de la boleta, y ahí se ve. */}
-                  {deLaBoleta && !p.anulado_en && p.ordenCompraDeLaBoleta && (
+                  {/* Mal registrado o devuelto por el proveedor: se anula aquí, y la factura vuelve a deberlo.
+                      El pago a cuenta de una OC con factura (regla 24) no tiene fila de boleta adonde ir. */}
+                  {paga && deLaBoleta && !p.anulado_en && p.referencia?.startsWith('Pago a cuenta de la ') && p.pago_orden_compra_id && p.ordenCompraDeLaBoleta && (
+                    <AnularPagoCompra
+                      pagoId={p.pago_orden_compra_id}
+                      compraId={p.ordenCompraDeLaBoleta}
+                      // Se anula el pago entero, no solo lo que tomó esta factura: el rótulo dice cuánto.
+                      etiqueta={`el pago a cuenta del ${fecha(p.fecha)} por ${moneda(p.montoDeLaBoletaEntero ?? p.monto, codigoMoneda(p.monedaDeLaBoleta ?? m))}`}
+                      queQueda={
+                        p.montoDeLaBoletaEntero !== null && Math.abs(p.montoDeLaBoletaEntero - Number(p.monto)) > 0.005
+                          ? `Se anula el pago entero, no solo lo que tomaba esta factura (${moneda(p.monto, m)}). Cada factura de la OC que lo tomaba lo vuelve a tomar de lo que quede pagado a cuenta, y lo que no alcance lo debe aquí.`
+                          : 'La factura lo vuelve a tomar de lo que quede pagado a cuenta de la OC, y lo que no alcance lo debe aquí.'
+                      }
+                      aCuenta
+                      puedeDevolver={false}
+                      alCambio={null}
+                      tomadoAMano={null}
+                    />
+                  )}
+                  {deLaBoleta && !p.anulado_en && p.ordenCompraDeLaBoleta && !p.referencia?.startsWith('Pago a cuenta de la ') && (
                     <a href={`#compra-${p.ordenCompraDeLaBoleta}`} className="inline-flex min-h-11 items-center text-acento hover:underline sm:min-h-0">
                       {p.referencia?.startsWith('Descontado de lo pagado de más')
                         ? `Lo pagado de más de la ${nombresOc.get(p.ordenCompraDeLaBoleta) ?? 'OC con boleta'}`
@@ -1899,5 +1992,245 @@ function NotasAFavor({
         })}
       </TarjetaCuerpo>
     </Tarjeta>
+  )
+}
+
+/**
+ * Una OC con factura que Contabilidad todavía no registra (regla 24, entrega 3
+ * del plan de áreas conectadas pero independientes): Tesorería la paga a cuenta
+ * con su voucher. El primer pago pide por qué no se espera a Contabilidad; al
+ * registrarse la factura, lo pagado ya figura descontado y la OC sale de aquí.
+ */
+function CompraACuentaFila({
+  compra: c,
+  paga,
+  anula,
+  verOc,
+  verCuentas,
+  hoy,
+  cuentasCaja,
+  cajas,
+  vence,
+}: {
+  compra: CompraConFacturaACuenta
+  /** Quien lleva la caja y la regla avisa: paga a cuenta. */
+  paga: boolean
+  /** Quien lleva la caja: anula el pago a cuenta mal registrado. */
+  anula: boolean
+  verOc: boolean
+  verCuentas: boolean
+  hoy: string
+  cuentasCaja: CuentaParaPagar[]
+  cajas: Map<string, CajaDelPago> | undefined
+  /** La de crédito: cuándo vence, como en «Compras a crédito sin comprobante». */
+  vence: string | null
+}) {
+  if (!c.id) return null
+  const m = codigoMoneda(c.moneda)
+  const nombre = nombreDeOc(c)
+  const total = Number(c.total ?? 0)
+  const pagado = Number(c.pagado ?? 0)
+  const facturado = Number(c.facturado ?? 0)
+  // Lo que sus facturas parciales cubren se paga por ellas: a cuenta queda lo que falta facturar.
+  const saldo = redondear(Math.max(c.por_pagar ?? total - pagado, 0))
+  const varias = (c.facturas_parciales ?? '').includes(',')
+  // Lo que sus facturas parciales todavía esperan de esta OC: lo toma primero el próximo pago a cuenta.
+  const debe = Number(c.parciales_deben ?? 0)
+  const condicion = c.condicion_pago === 'CREDITO' ? `crédito a ${c.dias_credito ?? 0} días` : 'contado'
+  const documentos: DocumentoParaPagar[] = verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(c.id), descarga: true }] : []
+  const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio && !c.factura_otra_moneda && !c.factura_comun
+  // Con una factura en otra moneda o de varias OC no se paga a cuenta: la cabecera dice el total. Si lo que falta
+  // es el total, el total una sola vez.
+  const conFalta = saldo > 0 && Math.abs(saldo - total) > 0.005 && !c.factura_otra_moneda && !c.factura_comun
+  return (
+    <article id={`a-cuenta-${c.id}`} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento" data-compra-a-cuenta={nombre}>
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+        <div className="min-w-0 sm:flex-1">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-texto">
+              {c.proveedor} · <span className={`tabular ${c.numero ? 'whitespace-nowrap' : ''}`}>{nombre}</span>
+            </span>
+            {c.cancelada ? (
+              <Insignia tono="exito">Pagada a cuenta</Insignia>
+            ) : pagado > 0 ? (
+              <Insignia tono="aviso">Pagada en parte</Insignia>
+            ) : null}
+            {c.sin_precio && <Insignia tono="aviso">Líneas sin precio</Insignia>}
+          </p>
+          <p className="text-xs text-texto-suave">
+            Factura · {condicion}
+            {c.codigo_interno && ` · ${c.codigo_interno}`}
+            {c.aprobado_en && ` · aprobada el ${fecha(c.aprobado_en)}`}
+            {vence && saldo > 0 && (
+              <>
+                {' · '}
+                <Vencimiento dia={vence} saldo={saldo} />
+              </>
+            )}
+          </p>
+          {c.factura_anexada && (
+            <p className="text-xs text-texto-suave">
+              Logística anexó la factura {c.factura_anexada}
+              {pagado > 0
+                ? ': cuando Contabilidad la registre para esta OC, toma lo pagado a cuenta, y lo que falte se paga por ella en «Facturas por pagar».'
+                : '; falta que Contabilidad la registre para esta OC.'}
+            </p>
+          )}
+          {/* La factura de varias OC sola ya la dice la línea ámbar de abajo. */}
+          {c.facturas_parciales && !(c.factura_comun && !varias) && (
+            <p className="text-xs text-texto-suave" data-factura-parcial>
+              Contabilidad registró {varias ? 'las facturas parciales' : 'la factura parcial'} {c.facturas_parciales}
+              {/* De la factura de varias OC, la base cuenta a cada una una parte en proporción: no se dice como si fuera lo facturado. */}
+              {facturado > 0 && !c.factura_comun && (
+                <>
+                  {' '}
+                  por <span className="tabular whitespace-nowrap">{moneda(facturado, m)}</span>
+                </>
+              )}
+              {Number(c.tomado ?? 0) > 0 && (
+                <>
+                  : {varias ? 'tomaron' : 'tomó'} <span className="tabular whitespace-nowrap">{moneda(Number(c.tomado), m)}</span> de lo
+                  pagado a cuenta
+                </>
+              )}
+              .{' '}
+              {c.factura_otra_moneda || c.factura_comun ? null : debe > 0 ? (
+                <>
+                  {varias ? 'Esperan' : 'Espera'} de esta OC <span className="tabular whitespace-nowrap">{moneda(debe, m)}</span>: lo toma
+                  el próximo pago a cuenta, o se paga en{' '}
+                  <a href="#facturas-por-pagar" className="font-medium text-acento underline-offset-2 hover:underline">
+                    «Facturas por pagar»
+                  </a>
+                  . Lo demás queda para la factura del resto.
+                </>
+              ) : c.cancelada ? (
+                `${varias ? 'Ya están cubiertas' : 'Ya está cubierta'}.`
+              ) : (
+                `${varias ? 'Ya están cubiertas' : 'Ya está cubierta'}: lo que se pague a cuenta queda para la factura del resto.`
+              )}
+            </p>
+          )}
+          {c.factura_comun && !c.factura_otra_moneda && (
+            <p className="text-xs text-aviso" data-factura-comun>
+              Contabilidad registró la factura {c.factura_comun} como parcial de esta OC: un pago a cuenta no se puede repartir entre
+              las OC.{' '}
+              {c.factura_comun_id ? (
+                <>
+                  Lo facturado se paga por ella en{' '}
+                  <a href={`#factura-${c.factura_comun_id}`} className="font-medium underline underline-offset-2">
+                    «Facturas por pagar»
+                  </a>
+                  ;
+                </>
+              ) : (
+                'Lo facturado ya está pagado por ella;'
+              )}{' '}
+              lo que falte, por la factura del resto, que Contabilidad todavía no registra.
+            </p>
+          )}
+          {c.factura_otra_moneda && (
+            <p className="text-xs text-aviso" data-factura-otra-moneda>
+              Contabilidad registró la factura {c.factura_otra_moneda}, y la OC va en {nombreMoneda(m)}: un pago a cuenta no se descontaría de
+              ella. Lo que falta se paga por sus facturas en «Facturas por pagar».
+            </p>
+          )}
+          {c.sin_precio && <p className="text-xs text-aviso">Logística tiene que completar los precios antes del pago.</p>}
+          {c.siguio_motivo && (
+            <p className="text-xs text-texto-suave" data-siguio>
+              {c.siguio_puesto ?? 'Tesorería'} pagó sin esperar a Contabilidad
+              {c.siguio_en && <span className="whitespace-nowrap"> el {fecha(c.siguio_en)}</span>}: «{c.siguio_motivo}». Contabilidad
+              tiene el aviso para registrar la factura.
+            </p>
+          )}
+        </div>
+        <div className="sm:text-right">
+          {/* Lo que falta a cuenta, con lo pagado y lo facturado debajo; pagada, el total una sola vez. */}
+          <p className="tabular text-sm font-semibold text-texto">
+            {conFalta ? 'Falta pagar ' : 'Total '}
+            <span className="whitespace-nowrap">{moneda(conFalta ? saldo : total, m)}</span>
+          </p>
+          {(pagado > 0 || (facturado > 0 && !c.factura_comun)) && (
+            <p className="tabular text-xs text-texto-suave">
+              {conFalta && (
+                <>
+                  Total <span className="whitespace-nowrap">{moneda(total, m)}</span>
+                </>
+              )}
+              {facturado > 0 && !c.factura_comun && (
+                <>
+                  {conFalta ? ' · facturado ' : 'Facturado '}
+                  <span className="whitespace-nowrap">{moneda(facturado, m)}</span>
+                </>
+              )}
+              {pagado > 0 && (
+                <>
+                  {conFalta || (facturado > 0 && !c.factura_comun) ? ' · pagado a cuenta ' : 'Pagado a cuenta '}
+                  <span className="whitespace-nowrap">{moneda(pagado, m)}</span>
+                </>
+              )}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="mt-2 space-y-2">
+        <ParaPagar documentos={documentos} cuentas={cobra ? c.cuentasProveedor : []} monedaDocumento={m} sinCuentas={cobra ? sinCuentas(verCuentas, true) : null} />
+        {cobra && (
+          <div className="flex flex-wrap items-center gap-2">
+            <PagarCompra
+              ordenCompraId={c.id}
+              numero={nombre}
+              proveedor={c.proveedor ?? ''}
+              hoy={hoy}
+              saldo={saldo}
+              codigoMoneda={m}
+              cuentas={cuentasCaja}
+              paraPagar={<ParaPagar documentos={documentos} cuentas={c.cuentasProveedor} monedaDocumento={m} sinCuentas={sinCuentas(verCuentas, true)} />}
+              principal={false}
+              aCuenta={{ motivo: !c.siguio_motivo, parciales: c.facturas_parciales, debe: Number(c.parciales_deben ?? 0) }}
+            />
+          </div>
+        )}
+      </div>
+      {c.pagos.length > 0 && (
+        <ol className="mt-2 space-y-1.5 border-t border-borde pt-2">
+          {c.pagos.map((p) => (
+            <li key={p.id} className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:justify-between">
+              <span className="text-texto-suave">
+                <span className={p.anulado_en ? 'line-through' : undefined}>
+                  Pago a cuenta del {fecha(p.fecha_pago)} · <span className="tabular text-texto">{moneda(p.monto, m)}</span>
+                  {p.operacion && <> · <span className="whitespace-nowrap">op. {p.operacion}</span></>}
+                </span>
+                <CajaDeLaLinea cajas={cajas} id={p.id} tipo="pago" monedaDocumento={m} />
+              </span>
+              <span className="flex flex-wrap items-center gap-2">
+                {p.anulado_en && <span className="text-peligro">Anulado: {p.motivo_anulacion}</span>}
+                {p.url && (
+                  <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
+                    <FileText aria-hidden className="size-3.5" />
+                    Voucher
+                  </a>
+                )}
+                {anula && !p.anulado_en && (
+                  <AnularPagoCompra
+                    pagoId={p.id}
+                    compraId={c.id!}
+                    etiqueta={`el pago a cuenta del ${fecha(p.fecha_pago)} por ${moneda(p.monto, m)}`}
+                    queQueda={
+                      c.facturas_parciales && Number(c.tomado ?? 0) > 0
+                        ? 'La OC queda sin ese pago a cuenta. Si una factura lo tomaba, lo vuelve a tomar de lo que quede pagado a cuenta, y lo que no alcance lo debe en «Facturas por pagar».'
+                        : 'La OC queda sin ese pago a cuenta.'
+                    }
+                    aCuenta
+                    puedeDevolver={false}
+                    alCambio={null}
+                    tomadoAMano={null}
+                  />
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </article>
   )
 }

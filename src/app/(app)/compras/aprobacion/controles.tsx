@@ -3,11 +3,13 @@
 import { Ban, Check, X } from 'lucide-react'
 import { useState } from 'react'
 
+import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
 import type { PuestoAprobador, ReglaAprobacion } from '@/lib/datos/aprobacion-compras'
-import { useAccion, useEnvio } from '@/lib/envio'
+import { useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 
 import { anularCompra, aprobarCompra, fijarReglaAprobacion, rechazarCompra } from './acciones'
 
@@ -70,6 +72,10 @@ export function FormularioRegla({ regla, puestos }: { regla: ReglaAprobacion | n
  * `area`: la OC de un área administrativa; el motivo le llega a ella, no a Logística.
  * `sinCuenta`: el id del aviso de la OS cuyo proveedor no tiene cuenta. «Aprobar» va
  * apagado y lo nombra: la base la rechazaría igual (20261212140000). Rechazar sigue.
+ * `sinEsperarCuenta`: la regla 28 está en «Avisa» (entrega 3 del plan de áreas
+ * conectadas pero independientes) y quien aprueba puede seguir: el motivo se
+ * pide en la misma tarjeta, junto a «Aprobar sin la cuenta», sin ventana (lo
+ * decidió DKS en el plan), y Logística recibe el aviso para registrar la cuenta.
  */
 export function DecisionCompra({
   id,
@@ -77,15 +83,24 @@ export function DecisionCompra({
   tipo,
   area = null,
   sinCuenta = null,
+  sinEsperarCuenta = null,
 }: {
   id: string
   numero: string
   tipo: 'OC' | 'OS'
   area?: string | null
   sinCuenta?: string | null
+  sinEsperarCuenta?: { proveedor: string } | null
 }) {
   const [rechazando, setRechazando] = useState(false)
+  const conMotivo = sinCuenta !== null && sinEsperarCuenta !== null
   const aprobacion = useAccion(aprobarCompra, undefined, { documento: id })
+  const sinLaCuenta = useEnvio(aprobarCompra, undefined, { documento: `aprobar-sin-cuenta:${id}` })
+  const delMotivo = sinLaCuenta.error !== null && /por qué sigues sin esperar|El motivo va en una línea/.test(sinLaCuenta.error)
+  // El rechazo que no es del motivo lo dice `AvisoEnfocado`, que se lleva el cursor solo.
+  useCursorAlRechazo(sinLaCuenta.enviando, delMotivo ? sinLaCuenta.error : null, () =>
+    document.getElementById(`motivo-sin-cuenta-${id}`),
+  )
   const rechazo = useEnvio(rechazarCompra, () => setRechazando(false))
 
   function aprobar() {
@@ -95,23 +110,55 @@ export function DecisionCompra({
     aprobacion.ejecutar(datos)
   }
 
+  const botonRechazar = (
+    <Boton type="button" variante="contornoPeligro" onClick={() => setRechazando(true)} disabled={sinLaCuenta.enviando}>
+      <X aria-hidden className="size-4" />
+      Rechazar
+    </Boton>
+  )
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Boton
-        type="button"
-        cargando={aprobacion.enviando}
-        onClick={aprobar}
-        disabled={sinCuenta !== null}
-        aria-describedby={sinCuenta ?? undefined}
-        data-aprobar={numero}
-      >
-        <Check aria-hidden className="size-4" />
-        Aprobar
-      </Boton>
-      <Boton type="button" variante="contornoPeligro" onClick={() => setRechazando(true)}>
-        <X aria-hidden className="size-4" />
-        Rechazar
-      </Boton>
+      {conMotivo && sinCuenta ? (
+        <form onSubmit={sinLaCuenta.alEnviar} className="flex basis-full flex-wrap items-end gap-2" data-aprobar-sin-cuenta-form={numero}>
+          <input type="hidden" name="id" value={id} />
+          <input type="hidden" name="tipo" value="OS" />
+          <fieldset disabled={sinLaCuenta.enviando} className="min-w-0 basis-full">
+            <MotivoParaSeguir
+              espera="Logística"
+              etiqueta="Por qué la apruebas sin la cuenta"
+              yaDicho={sinCuenta}
+              idCampo={`motivo-sin-cuenta-${id}`}
+              error={delMotivo ? (sinLaCuenta.error ?? undefined) : undefined}
+              ejemplo="Ej.: el servicio es urgente; el proveedor envía su cuenta hoy"
+            />
+          </fieldset>
+          <Boton type="submit" cargando={sinLaCuenta.enviando} data-aprobar-sin-cuenta={numero} data-aprobar={numero}>
+            <Check aria-hidden className="size-4" />
+            Aprobar sin la cuenta
+          </Boton>
+          {botonRechazar}
+          {sinLaCuenta.error && !delMotivo && (
+            <AvisoEnfocado rol="alert" className="basis-full">
+              {sinLaCuenta.error}
+            </AvisoEnfocado>
+          )}
+        </form>
+      ) : (
+        <>
+          <Boton
+            type="button"
+            cargando={aprobacion.enviando}
+            onClick={aprobar}
+            disabled={sinCuenta !== null}
+            aria-describedby={sinCuenta ?? undefined}
+            data-aprobar={numero}
+          >
+            <Check aria-hidden className="size-4" />
+            Aprobar
+          </Boton>
+          {botonRechazar}
+        </>
+      )}
       {aprobacion.error && (
         <p role="alert" className="w-full text-sm text-peligro">
           {aprobacion.error}

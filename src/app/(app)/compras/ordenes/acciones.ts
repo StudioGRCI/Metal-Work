@@ -421,3 +421,22 @@ export async function corregirCompra(_previo: unknown, formulario: FormData): Pr
   revalidatePath('/adquisiciones')
   return { ok: true, mensaje: 'Compra corregida.' }
 }
+
+/**
+ * Logística da por revisada la compra que Almacén recibió sin su entrega marcada
+ * (regla 18, entrega 3 del plan de áreas conectadas pero independientes): cierra
+ * su pendiente. La base exige lo mismo (`dar_por_revisada_la_recepcion` →
+ * `entre_areas_me_toca('compras.crear')`).
+ */
+export async function darPorRevisadaLaRecepcion(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!compraComoLogistica(perfil)) return { ok: false, error: 'La compra que Almacén recibió sin la entrega la revisa Logística.' }
+  const id = z.guid().safeParse(dato(formulario, 'orden_compra_id'))
+  if (!id.success) return { ok: false, error: 'Elige la orden de compra.' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('dar_por_revisada_la_recepcion', { p_compra: id.data })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  revalidatePath('/compras/ordenes')
+  revalidatePath('/entre-areas')
+  return { ok: true, mensaje: data && data > 0 ? 'Revisada: ya no te espera.' : 'Ya estaba revisada.' }
+}

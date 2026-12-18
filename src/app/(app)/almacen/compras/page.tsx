@@ -11,14 +11,24 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
 import { DetalleEnTelefono, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
-import { controlDeCompras, faltaAlgo, type FilaControlDeCompras, type MaterialDeLaCompra } from '@/lib/datos/control-de-compras'
+import {
+  controlDeCompras,
+  faltaAlgo,
+  lineasPorRecibirSinEntrega,
+  type FilaControlDeCompras,
+  type LineaPorRecibir,
+  type MaterialDeLaCompra,
+} from '@/lib/datos/control-de-compras'
+import { dejaSeguir, reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
+import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { cantidad, fecha, fechaHora, fechaLarga, hoyLima, moneda, sumarDias } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
 
 import { AnotarRecibido } from './anotar-recibido'
+import { RecibirSinEntrega } from './recibir-sin-entrega'
 
 export const metadata = { title: 'Control de compras' }
 
@@ -59,10 +69,18 @@ export default async function PaginaControlDeCompras({ searchParams }: PageProps
   const palabras = palabrasDeBusqueda(q)
 
   // Lo pendiente se lee siempre (cuenta la pestaña) y una sola vez; el día, a la par.
-  const [pendientesTodas, delDiaLeidas] = await Promise.all([
+  // Lo que Almacén recibe sin la entrega de Logística: solo si la regla 18 avisa hoy.
+  const [pendientesTodas, delDiaLeidas, porRecibir] = await Promise.all([
     controlDeCompras(null, null).then((t) => t.filter(faltaAlgo)),
     vista === 'dia' ? controlDeCompras(dia, dia) : Promise.resolve(null),
+    anota
+      ? reglasDeCompras().then((r) => (dejaSeguir(r?.[REGLAS_DE_COMPRAS.recibirSinEntrega]) ? lineasPorRecibirSinEntrega() : null))
+      : Promise.resolve(null),
   ])
+  // El id de cada recepción, de esta pintada: reenviar lo mismo no la recibe dos veces.
+  const claves = Object.fromEntries(
+    [...(porRecibir?.values() ?? [])].flat().map((l) => [l.linea, crypto.randomUUID()]),
+  )
   const filas = (delDiaLeidas ?? pendientesTodas).filter(
     (f) =>
       palabras.length === 0 ||
@@ -187,7 +205,16 @@ export default async function PaginaControlDeCompras({ searchParams }: PageProps
                 {filas.length === 0 ? (
                   <SinDatos titulo={vacio.titulo} descripcion={vacio.descripcion} />
                 ) : (
-                  filas.map((f) => <Fila key={`${f.tipo}:${f.id}`} f={f} anota={anota} conFecha={vista !== 'dia'} />)
+                  filas.map((f) => (
+                    <Fila
+                      key={`${f.tipo}:${f.id}`}
+                      f={f}
+                      anota={anota}
+                      conFecha={vista !== 'dia'}
+                      porRecibir={f.tipo === 'OC' && porRecibir ? (porRecibir.get(f.id) ?? []) : undefined}
+                      claves={claves}
+                    />
+                  ))
                 )}
               </tbody>
             </Tabla>
@@ -217,7 +244,20 @@ function Material({ f }: { f: FilaControlDeCompras }) {
   )
 }
 
-function Fila({ f, anota, conFecha }: { f: FilaControlDeCompras; anota: boolean; conFecha: boolean }) {
+function Fila({
+  f,
+  anota,
+  conFecha,
+  porRecibir,
+  claves,
+}: {
+  f: FilaControlDeCompras
+  anota: boolean
+  conFecha: boolean
+  /** Lo que Almacén puede recibir de esta OC sin la entrega de Logística (regla 18). */
+  porRecibir?: LineaPorRecibir[]
+  claves: Record<string, string>
+}) {
   const nombre = nombreDe(f)
   const monto = f.total === null ? '—' : moneda(f.total, f.moneda)
   return (
@@ -252,6 +292,10 @@ function Fila({ f, anota, conFecha }: { f: FilaControlDeCompras; anota: boolean;
               {f.factura_numero ? <span className="font-mono">{f.factura_numero}</span> : <span className="text-aviso">Falta la factura</span>}
               {f.guia_numero && <span className="block text-xs text-texto-suave">Guía {f.guia_numero}</span>}
             </p>
+          ) : ['LLEGO', 'PARCIAL', 'POR_VALIDAR', 'OBSERVADO'].includes(f.material) ? (
+            <p className="text-sm text-texto-suave">
+              El material ya entró. <span className="text-texto-tenue">Falta anotar la factura y la guía.</span>
+            </p>
           ) : (
             <p className="text-sm text-texto-tenue">Nada todavía</p>
           )}
@@ -264,19 +308,31 @@ function Fila({ f, anota, conFecha }: { f: FilaControlDeCompras; anota: boolean;
           {f.comprobante_registrado && (
             <p className="text-xs text-texto-suave md:hidden">Comprobante en el sistema: {f.comprobante_registrado}</p>
           )}
+          {porRecibir && porRecibir.length > 0 && (
+            <p className="text-xs text-texto-suave" data-espera-entrega>
+              {porRecibir.some((l) => l.yaRecibida)
+                ? 'Recibiste una parte sin la entrega de Logística: lo que falta entra sin otro motivo.'
+                : 'Logística no marcó la entrega: puedes recibirla igual.'}
+            </p>
+          )}
           {anota && (
-            <AnotarRecibido
-              tipo={f.tipo}
-              ordenId={f.id}
-              nombre={nombre}
-              compra={f.descripcion}
-              proveedor={f.proveedor}
-              monto={f.total === null ? null : monto}
-              factura={f.factura_numero}
-              guia={f.guia_numero}
-              observacion={f.observacion}
-              mostrado={f.recepcion_actualizada_en}
-            />
+            <div className="flex flex-wrap items-start gap-2">
+              {porRecibir && (
+                <RecibirSinEntrega ordenId={f.id} nombre={nombre} proveedor={f.proveedor} lineas={porRecibir} claves={claves} />
+              )}
+              <AnotarRecibido
+                tipo={f.tipo}
+                ordenId={f.id}
+                nombre={nombre}
+                compra={f.descripcion}
+                proveedor={f.proveedor}
+                monto={f.total === null ? null : monto}
+                factura={f.factura_numero}
+                guia={f.guia_numero}
+                observacion={f.observacion}
+                mostrado={f.recepcion_actualizada_en}
+              />
+            </div>
           )}
         </div>
       </TD>

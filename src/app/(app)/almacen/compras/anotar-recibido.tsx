@@ -66,6 +66,9 @@ export function AnotarRecibido({
   const delCampo = campoDelRechazo(error)
   useCursorAlRechazo(enviando, delCampo, () => document.getElementById(`${delCampo}-${ordenId}`))
   const anotado = factura !== null || guia !== null || observacion !== null
+  // Con la guía ya anotada al recibir sin esperar a Logística, lo que falta es la factura: el botón lo dice.
+  const faltaLaFactura = factura === null && guia !== null
+  const rotulo = faltaLaFactura ? 'Anotar la factura' : anotado ? 'Corregir' : 'Anotar'
   const descripcion = [compra, proveedor, monto].filter(Boolean).join(' · ')
   // La base dijo que otra pantalla anotó después: se lee lo de ahora de esa
   // fila sin refrescar la lista (en «Pendientes» la fila podía salir y llevarse
@@ -102,10 +105,10 @@ export function AnotarRecibido({
           setErrorAlLeer(null)
           setAbierta(true)
         }}
-        aria-label={`${anotado ? 'Corregir lo recibido' : 'Anotar lo recibido'} de ${nombre}`}
+        aria-label={`${faltaLaFactura ? 'Anotar la factura recibida' : anotado ? 'Corregir lo recibido' : 'Anotar lo recibido'} de ${nombre}`}
       >
         <FileCheck2 aria-hidden className="size-4" />
-        {anotado ? 'Corregir' : 'Anotar'}
+        {rotulo}
       </Boton>
       <p role="status" className={listo ? 'text-xs text-exito' : 'sr-only'}>
         {listo && <span key={listo.n}>{listo.texto}</span>}
