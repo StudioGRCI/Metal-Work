@@ -19858,6 +19858,7 @@ export type Database = {
         Returns: {
           compra: string | null
           requerimiento: string | null
+          estado: string | null
           revisado_tarde: boolean | null
           tenia: string | null
         }[]
@@ -25236,6 +25237,12 @@ export type Database = {
           p_creado_por: string | null
         }
         Returns: null
+      }
+      rq_llego_a_almacen: {
+        Args: {
+          p_rq: string | null
+        }
+        Returns: string
       }
       rq_marcar_en_atencion: {
         Args: {

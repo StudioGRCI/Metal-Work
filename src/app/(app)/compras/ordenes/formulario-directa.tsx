@@ -1,7 +1,7 @@
 'use client'
 
 import { Plus, ShoppingCart, Trash2 } from 'lucide-react'
-import { type ReactNode, useMemo, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useMemo, useRef, useState } from 'react'
 
 import { registrarDocumentoCompra } from '@/app/(app)/materiales/atencion/acciones-documentos'
 import { CodigoInternoConLista } from '@/components/codigo-interno/elegir-codigo'
@@ -23,6 +23,7 @@ import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
 import { importeDeLinea, montosCompra, precioSinIgv, precioValido } from '@/lib/dominio/compra-materiales'
 import { comprobantePedido } from '@/lib/dominio/proveedores'
+import { esRechazoDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
 import { pasoTrasLoQueQuedo, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { cantidad as formatoCantidad, moneda as formatoMoneda, precioUnitario } from '@/lib/format'
 import { NO_QUEDO_SIN_RESPUESTA, NO_SE_CONFIRMO, esOtroArchivoEnLaRuta, subirArchivoPrivado } from '@/lib/subida-privada'
@@ -541,6 +542,7 @@ function FormularioCompraDirecta({
   const listas = lineas.every((l) => l.material_id && Number(l.cantidad) > 0 && precioValido(l.precio))
   // Al volver de un rechazo por el archivo, el cursor va a él; si no, al aviso (`PieDeVentana`).
   const campoFactura = useRef<HTMLInputElement>(null)
+  const delMotivo = esRechazoDelMotivo(error)
   useCursorAlRechazo(enviando, error, () => (/ está vací|debe ser un PDF/.test(error ?? '') ? campoFactura.current : null))
 
   return (
@@ -841,14 +843,26 @@ function FormularioCompraDirecta({
               <input key={r.requerimiento_id} type="hidden" name="rq_sin_revision" value={r.requerimiento_id} />
             ))}
             <MotivoParaSeguir
-              falta={`Almacén todavía no revisa el stock ${sinRevision.length === 1 ? `del ${sinRevision[0].requerimiento}` : `de ${sinRevision.map((r) => r.requerimiento).join(', ')}`}, y ya pasaron los dos días hábiles de espera.`}
+              falta={
+                <>
+                  Almacén todavía no revisa el stock {sinRevision.length === 1 ? 'del' : 'de'}{' '}
+                  {sinRevision.map((r, i) => (
+                    <Fragment key={r.requerimiento_id}>
+                      {i > 0 && (i === sinRevision.length - 1 ? ' y ' : ', ')}
+                      <span className="tabular whitespace-nowrap">{r.requerimiento}</span>
+                    </Fragment>
+                  ))}
+                  , y ya pasó el plazo que tenía para hacerlo.
+                </>
+              }
               espera="Almacén"
               luego="la orden llega a Gerencia marcada «sin revisión de stock» y Almacén recibe el aviso para revisar lo que tenía."
-              ejemplo="Ej.: el área lo necesita y Almacén no tiene cómo contarlo hoy"
+              ejemplo="Ej.: el área lo necesita hoy"
+              error={delMotivo ? (error ?? undefined) : undefined}
             />
           </>
         )}
-        <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de compra" disabled={!proveedorId || !listas} />
+        <PieDeVentana error={delMotivo ? null : error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de compra" disabled={!proveedorId || !listas} />
       </form>
       {altaDeMaterial && (
         <VentanaMaterialNuevo

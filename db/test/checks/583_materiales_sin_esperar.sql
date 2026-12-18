@@ -11,14 +11,17 @@
 --      días y con un motivo; la OC le llega a Gerencia «sin revisión de
 --      stock». La revisión tardía anota lo que había sin mover el RQ, avisa a
 --      Logística si tenía parte y cierra el pendiente; «Listo en almacén»
---      también lo cierra.
+--      también lo cierra. Si Almacén lo da por «Listo» sin anotar qué tenía,
+--      Gerencia no lee «no tenía nada»: lee que el RQ ya está listo.
 --   3. Regla 20: Logística compra el material con la unidad por confirmar sin
 --      motivo, el pendiente le queda a Almacén, y recibirlo confirma la unidad
---      y lo cierra.
+--      y lo cierra. Si esa compra se rechaza y ninguna otra lo trae, el
+--      pendiente se cierra; con otra compra viva, sigue.
 --   4. Lo abierto del mismo material, para unirse a él.
 --   5. Vuelta a «Frena»: todo frena como antes, con el mensaje de siempre.
 --   6. Lo que igual frena (auditoría): el RQ que se pasa del metrado no se
---      compra sin revisión (regla 16 manda), el pedido sin su área no sigue sin
+--      compra sin revisión (regla 16 manda), y recién autorizado espera sus
+--      2 días desde el visto, no desde la validación; el pedido sin su área no sigue sin
 --      validar, el RQ de antes sin pendiente no se revisa tarde y la OC de un
 --      área administrativa no lleva la unidad por confirmar.
 --
@@ -84,7 +87,7 @@ begin
   returning id::text into v;
   perform set_config('prueba.proveedor', v, true);
   foreach v in array array['rq_a', 'rq_b', 'rq_c', 'rq_d', 'rq_e', 'rq_f', 'rq_g', 'rq_h', 'oc_d', 'oc_g', 'oc20', 'oc20b', 'oc20c',
-                           'alta', 'alta_q', 'mov20', 'oc20d', 'rq_m', 'rq_i', 'oc_m', 'oc_area'] loop
+                           'alta', 'alta_q', 'mov20', 'oc20d', 'rq_m', 'rq_i', 'oc_m', 'oc_area', 'rq_l', 'oc_l', 'oc20e'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
@@ -415,6 +418,32 @@ reset role;
 select test.afirmar((select estado = 'CERRADO' from pg_temp.pendiente('STOCK_REVISADO_PARA_COMPRAR', 'rq_e')),
   '2. listo en almacén, ya no hay stock que revisar: el pendiente se cierra');
 
+-- Comprado sin revisión con su OC por aprobar, y Almacén lo da por «Listo» sin
+-- anotar qué tenía: Gerencia no lee «no tenía nada», lee que el RQ ya está listo.
+select pg_temp.como('req');
+set local role authenticated;
+select public.emitir_requerimiento(pg_temp.id('rq_l'), 'OPERACION', pg_temp.id('area_prd'), 'CHK583-U1',
+  'Discos que Almacén da por listos en la prueba 583', null, pg_temp.lineas(2));
+reset role;
+select pg_temp.hace_dias('rq_l');
+select pg_temp.como('log');
+set local role authenticated;
+select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', pg_temp.id('rq_l'),
+  'Se compra ya: el proveedor cierra hoy');
+select test.afirmar(pg_temp.comprar('oc_l', 'rq_l', 'mat') = pg_temp.id('oc_l'), '2. comprado sin revisión, la OC espera a Gerencia');
+reset role;
+select pg_temp.como('alm');
+set local role authenticated;
+select public.rq_marcar_listo_en_almacen(pg_temp.id('rq_l'), 'Estaban los dos');
+reset role;
+select pg_temp.como('ger');
+set local role authenticated;
+select test.afirmar(
+  (select count(*) = 1 and bool_and(estado = 'LISTO_EN_ALMACEN' and not revisado_tarde and tenia is null)
+     from public.compras_sin_revision_de_stock(array[pg_temp.id('oc_l')])),
+  '2. dado por listo sin revisar, Gerencia lee que el RQ ya está listo (la orden puede sobrar), no que no tenía nada');
+reset role;
+
 -- ============================================ 3. Regla 20: la unidad por confirmar
 select pg_temp.como('log');
 set local role authenticated;
@@ -453,7 +482,11 @@ set constraints all immediate;
 select pg_temp.como('ger');
 set local role authenticated;
 select public.aprobar_compra(pg_temp.id('oc20'));
+-- Rechazada una de las dos compras de la pintura, la otra sigue viva: el pendiente sigue.
+select public.rechazar_compra(pg_temp.id('oc20b'), 'Se compra en la otra orden del check 583');
 reset role;
+select test.afirmar((select estado = 'ABIERTO' from pg_temp.pendiente('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'mat_p')),
+  '3. rechazada una compra, con otra viva del mismo material el pendiente sigue');
 select pg_temp.como('alm');
 set local role authenticated;
 select test.afirmar(
@@ -471,9 +504,29 @@ select test.afirmar((select not unidad_pendiente from public.materiales where id
                            from pg_temp.pendiente('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'mat_p'))
                     and pg_temp.avisos('alm', 'mat_p', false) = 0,
   '3. al recibir la compra, Almacén lo contó en esa unidad: queda confirmada y el pendiente se cierra');
--- Confirmar la unidad por otro camino (el catálogo) también lo cierra.
+-- Rechazada la única compra del thinner, ya no llega nada que contar: se cierra.
+select pg_temp.como('ger');
+set local role authenticated;
+select public.rechazar_compra(pg_temp.id('oc20d'), 'No se compra este thinner en el check 583');
+reset role;
+select test.afirmar(
+  (select estado = 'CERRADO' from pg_temp.pendiente('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'mat_q'))
+  and (select unidad_pendiente from public.materiales where id = pg_temp.id('mat_q'))
+  and pg_temp.avisos('alm', 'mat_q', false) = 0,
+  '3. rechazada la única compra, el pendiente se cierra y la unidad sigue por confirmar');
+-- Comprado otra vez, vuelve a quedar pendiente; confirmar la unidad en el catálogo lo cierra.
+select pg_temp.como('log');
+set local role authenticated;
+select pg_temp.directa('oc20e', 'mat_q');
+reset role;
+select test.afirmar(
+  (select count(*) = 1 from public.pendientes_entre_areas e
+    where e.regla_codigo = 'UNIDAD_CONFIRMADA_DEL_MATERIAL' and e.documento_id = pg_temp.id('mat_q') and e.estado = 'ABIERTO'),
+  '3. comprado otra vez, vuelve a quedar pendiente');
 update public.materiales set unidad_pendiente = false where id = pg_temp.id('mat_q');
-select test.afirmar((select estado = 'CERRADO' from pg_temp.pendiente('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'mat_q')),
+select test.afirmar(
+  not exists (select 1 from public.pendientes_entre_areas e
+               where e.regla_codigo = 'UNIDAD_CONFIRMADA_DEL_MATERIAL' and e.documento_id = pg_temp.id('mat_q') and e.estado = 'ABIERTO'),
   '3. la unidad confirmada en el catálogo también cierra el pendiente');
 
 -- ============================================ 4. Lo abierto del mismo material
@@ -590,6 +643,25 @@ select test.debe_fallar($$ select public.rq_marcar_en_atencion(pg_temp.id('rq_m'
 reset role;
 select test.afirmar((select estado = 'POR_ATENDER' from public.requerimientos where id = pg_temp.id('rq_m')),
   '6. el RQ sigue esperando el visto, por atender');
+-- Quien lo pidió lo sustenta y Requerimientos lo autoriza hoy: recién hoy le
+-- llega a Almacén, y Logística espera sus 2 días hábiles desde el visto.
+select pg_temp.como('req');
+set local role authenticated;
+select public.sustentar_insumos(pg_temp.id('rq_m'), '[{"item": 1, "sustento": "El techo lleva dos faros, no uno"}]');
+select public.autorizar_insumos(pg_temp.id('rq_m'), array[1]::smallint[], true, 'Van dos faros en el techo');
+reset role;
+select test.afirmar(public.insumos_fuera_de_metrado(pg_temp.id('rq_m')) is null, '6. con el visto ya no se pasa del metrado');
+select pg_temp.como('log');
+set local role authenticated;
+select test.afirmar(
+  (select not puede_seguir and sigue_el = public.sumar_dias_habiles((now() at time zone 'America/Lima')::date, 2)
+     from public.requerimientos_entre_areas(array[pg_temp.id('rq_m')]) where regla = 'STOCK_REVISADO_PARA_COMPRAR'),
+  '6. recién autorizado, la pantalla cuenta los 2 días desde el visto, no desde la validación');
+select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', pg_temp.id('rq_m'),
+  'Logística intenta comprar los faros recién autorizados');
+select test.debe_fallar($$ select public.rq_marcar_en_atencion(pg_temp.id('rq_m'), null) $$,
+  '6. y no se compra sin revisión el mismo día del visto', 'Almacén todavía no revisó el stock');
+reset role;
 
 -- 6.2 El pedido que llegó con el área de quien lo pidió y no con la que lo
 -- necesita (un colaborador de Diseño pide para el taller) no sigue sin validar:

@@ -404,7 +404,13 @@ export function TarjetaRequerimiento({
         {(corrige || anulable || porValidar || validaTarde) && (
           <div className="flex flex-wrap items-center gap-2">
             {validaTarde && validaDespues && (
-              <ValidarRequerimiento id={rq.id} numero={rq.numero} area={rq.area} despues={validaDespues} />
+              <>
+                <ValidarRequerimiento id={rq.id} numero={rq.numero} area={rq.area} despues={validaDespues} />
+                {/* El porqué de «Sin validar», a la vista: el título de la insignia no se ve en el teléfono. */}
+                <p className="order-last basis-full text-xs text-texto-suave" data-por-que-sin-validar>
+                  {validaDespues.puesto} lo revisó sin esperar tu validación: «{validaDespues.motivo}». Valídalo para cerrar el pendiente.
+                </p>
+              </>
             )}
             {porValidar && (
               <ValidarRequerimiento

@@ -149,13 +149,15 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
     valida ? pasosSinEsperar(REGLAS_DE_MATERIALES.pedidoSinValidar) : Promise.resolve(null),
   ])
   const validaDespues = sinValidacion ?? new Map<string, { motivo: string; puesto: string; cuando: string }>()
-  const pedidosTarde =
+  const pedidosTardeLeidos =
     valida && !soloUno && validaDespues.size > 0
       ? await cargarRequerimientos({ ids: [...validaDespues.keys()].slice(0, 300), conEntregado: true }).catch((e: unknown) => {
           console.error('Requerimientos: no se pudieron leer los que Almacén revisó sin la validación.', e)
-          return []
+          return null
         })
       : []
+  const pedidosTardeSinLeer = pedidosTardeLeidos === null
+  const pedidosTarde = pedidosTardeLeidos ?? []
   // Primero lo que ya revisó Almacén sin esperar: es lo que más tiempo lleva.
   const pedidos = [...pedidosTarde.filter((r) => r.estado !== 'ANULADO'), ...pedidosSinPasar]
   // `?ver=recoger` deja solo los que tienen algo para recoger en Almacén: es la
@@ -280,6 +282,11 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
           Las tarjetas de la lista siguen a 12: son filas de una misma lista. */}
       <div className="space-y-5">
       {valida && <AvisoDelPedido />}
+      {valida && !soloUno && (sinValidacion === null || pedidosTardeSinLeer) && (
+        <p role="status" className="text-sm text-aviso" data-sin-validacion-sin-leer>
+          No se pudo leer qué pedidos revisó Almacén sin tu validación: igual te esperan en la pantalla Entre áreas. Vuelve a cargar la pantalla en un rato.
+        </p>
+      )}
       <Vistas
         etiqueta="Requerimiento"
         vistas={(supervisaArea

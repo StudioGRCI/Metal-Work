@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { ArrowUpFromLine, ShoppingCart } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Vistas } from '@/components/estructura/vistas'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
@@ -147,12 +148,12 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
   // Lo que cada RQ espera de otra área (reglas 15 y 17, entrega 4): desde qué
   // día se sigue sin esperar y si ya se siguió. Si no se pudo leer, la bandeja
   // sigue como antes, sin ofrecerlo; la base frena igual.
-  const esperas =
-    (await esperasDeRequerimientos(
-      requerimientos
-        .filter((r) => r.estado === 'PEDIDO' || r.estado === 'POR_ATENDER' || (r.estado === 'EN_ATENCION' && !r.revision_stock_en) || (!r.validado_en && r.estado !== 'ANULADO' && r.estado !== 'ENTREGADO'))
-        .map((r) => r.id),
-    )) ?? new Map<string, EsperaDelRequerimiento[]>()
+  const esperasLeidas = await esperasDeRequerimientos(
+    requerimientos
+      .filter((r) => r.estado === 'PEDIDO' || r.estado === 'POR_ATENDER' || (r.estado === 'EN_ATENCION' && !r.revision_stock_en) || (!r.validado_en && r.estado !== 'ANULADO' && r.estado !== 'ENTREGADO'))
+      .map((r) => r.id),
+  )
+  const esperas = esperasLeidas ?? new Map<string, EsperaDelRequerimiento[]>()
   const esperaDe = (r: RequerimientoListado, regla: string) => esperas.get(r.id)?.find((e) => e.regla === regla)
   // Lo que Almacén revisa hoy: lo por atender, el pedido que ya esperó la
   // validación y el RQ que quien compra ya compra sin su revisión.
@@ -240,6 +241,8 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
         ayuda="Cada requerimiento pasa primero por Almacén, insumo por insumo: lo que tiene lo separa y solo lo que falta se compra. Lo de operación lo compra Logística; lo de Administración, la administradora. Cuando llega, Almacén lo recepciona y lo entrega."
         migas={[{ titulo: 'Requerimientos', ruta: '/requerimientos' }, { titulo: 'Atención' }]}
       />
+      {/* El aviso o el pendiente llega con `#rq-<id>`: trae esa fila a la vista y le da el cursor. */}
+      <IrALaTarjetaDelAviso />
 
       {/* 20 px entre bloques, como dice la escala de la skill diseno (iban a 12). */}
       <div className="space-y-5">
@@ -259,6 +262,11 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
           </p>
         )}
       </Vistas>
+      {esperasLeidas === null && (
+        <p role="status" className="text-sm text-aviso" data-esperas-sin-leer>
+          No se pudo leer qué requerimientos esperan a otra área: hoy no se ofrece seguir sin esperar ni se marca «Sin revisión de stock». Vuelve a cargar la pantalla en un rato.
+        </p>
+      )}
 
       {metradoLeido === null && requerimientos.length > 0 && (
         <p role="status" className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-metrado-sin-leer>
@@ -535,6 +543,8 @@ function Fila({
   const compraSinRevision = rq.estado === 'POR_ATENDER' && Boolean(sinRevision?.puedeSeguir)
   // Ya se compró sin esa revisión: lo que quedó sin OC viva se vuelve a comprar igual.
   const compradoSinRevision = rq.estado === 'EN_ATENCION' && !rq.revision_stock_en && Boolean(sinRevision?.siguio)
+  // Almacén ve aquí su revisión tardía (la de ese RQ comprado sin ella).
+  const revisionTardia = seRevisa && !freno && rq.estado === 'EN_ATENCION' && frenados.length === 0
   const generaOc = compra && paraComprar && (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION' || compraSinRevision)
     && rq.lineas.some(
       (l) =>
@@ -559,7 +569,7 @@ function Fila({
 
   return (
     // El ancla de la fila: la salida del kardex vuelve aquí para marcarlo entregado.
-    <TR id={`rq-${rq.id}`} className="scroll-mt-20" data-grupo={grupo}>
+    <TR id={`rq-${rq.id}`} className="scroll-mt-20 outline-none data-del-aviso:bg-acento-suave" data-grupo={grupo}>
       <TD className="align-top">
         <p className="tabular font-semibold text-texto">
           {rq.numero}
@@ -758,8 +768,14 @@ function Fila({
           {compra && rq.estado === 'SIN_STOCK' && (
             <PasoRequerimiento id={rq.id} numero={rq.numero} paso="en_atencion" variante={generaOc ? 'contorno' : undefined} />
           )}
+          {/* Con la revisión tardía al lado, lo que Almacén debe es revisar: «Listo» va con borde. */}
           {recibe && (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION') && (
-            <PasoRequerimiento id={rq.id} numero={rq.numero} paso="listo" />
+            <PasoRequerimiento
+              id={rq.id}
+              numero={rq.numero}
+              paso="listo"
+              variante={revisionTardia ? 'contorno' : undefined}
+            />
           )}
           {despacha && rq.estado === 'LISTO_EN_ALMACEN' && (porSacar?.length === 0 ? (
             <PasoRequerimiento id={rq.id} numero={rq.numero} paso="entregado" />

@@ -45,6 +45,11 @@ export type ReglaDeMateriales = (typeof REGLAS_DE_MATERIALES)[keyof typeof REGLA
 /** Toda regla que una pantalla deja seguir con un motivo. */
 export type ReglaQueDejaSeguir = ReglaDeCompras | ReglaDeMateriales
 
+/** Si el rechazo es del motivo para seguir: entonces va junto a su campo, no al pie. */
+export function esRechazoDelMotivo(error: string | null | undefined): boolean {
+  return Boolean(error) && /por qué sigues sin esperar|El motivo va en una línea/.test(error ?? '')
+}
+
 /** El nombre del campo del motivo en todo formulario que deja seguir sin esperar. */
 export const CAMPO_MOTIVO_PARA_SEGUIR = 'motivo_para_seguir'
 

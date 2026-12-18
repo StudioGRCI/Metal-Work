@@ -332,6 +332,11 @@ function CompraPorAprobar({
                 Sin revisión de stock
               </Insignia>
             )}
+            {sinRevision && sinRevision.yaListos.length > 0 && (
+              <Insignia tono="aviso" data-puede-sobrar>
+                Puede sobrar
+              </Insignia>
+            )}
             <DiasEnEspera dias={dias} desde={c.pedida_en} />
           </div>
         }
@@ -524,19 +529,20 @@ function NumerosDeRq({ numeros }: { numeros: string[] }) {
 
 /**
  * Lo que Gerencia tiene que saber de la revisión de stock antes de aprobar
- * (regla 17): qué RQ se compran sin ella, y si Almacén revisó después, qué tenía.
+ * (regla 17): qué RQ se compran sin ella, si Almacén revisó después, qué tenía
+ * de lo que compra esta orden, y si ya dio el RQ por listo sin revisarlo.
  */
 function RevisionDeStock({ sinRevision }: { sinRevision?: CompraSinRevision }) {
   if (!sinRevision) return null
-  const { porRevisar, revisadosTarde } = sinRevision
+  const { porRevisar, revisadosTarde, yaListos } = sinRevision
   const conParte = revisadosTarde.filter((r) => r.tenia)
   const sinParte = revisadosTarde.filter((r) => !r.tenia).map((r) => r.requerimiento)
-  if (porRevisar.length === 0 && revisadosTarde.length === 0) return null
+  if (porRevisar.length === 0 && revisadosTarde.length === 0 && yaListos.length === 0) return null
   return (
     <div className="space-y-1 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-sin-revision-detalle>
       {porRevisar.length > 0 && (
         <p>
-          Se compra {porRevisar.length > 1 ? 'los requerimientos' : 'el requerimiento'} <NumerosDeRq numeros={porRevisar} /> sin
+          {porRevisar.length > 1 ? 'Se compran los requerimientos' : 'Se compra el requerimiento'} <NumerosDeRq numeros={porRevisar} /> sin
           esperar la revisión de stock: puede que Almacén tenga parte. Almacén ya tiene el aviso para revisarlo.
         </p>
       )}
@@ -550,6 +556,15 @@ function RevisionDeStock({ sinRevision }: { sinRevision?: CompraSinRevision }) {
         <p data-revisado-tarde>
           Almacén revisó después {sinParte.length > 1 ? 'los requerimientos' : 'el requerimiento'} <NumerosDeRq numeros={sinParte} />: no
           tenía nada, la orden compra lo que hace falta.
+        </p>
+      )}
+      {yaListos.length > 0 && (
+        <p data-ya-listo>
+          <span className="font-medium">
+            Almacén ya dio por {yaListos.length > 1 ? 'listos los requerimientos' : 'listo el requerimiento'}{' '}
+            <NumerosDeRq numeros={yaListos} />
+          </span>{' '}
+          sin anotar qué tenía: esta orden puede sobrar. Pregúntale a Almacén antes de aprobarla.
         </p>
       )}
     </div>

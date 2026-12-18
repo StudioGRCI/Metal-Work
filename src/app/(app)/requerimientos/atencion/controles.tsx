@@ -13,6 +13,7 @@ import type { InsumoPorSacar } from '@/lib/datos/kardex'
 import type { MaterialParaRequerimiento } from '@/lib/datos/requerimientos'
 import { redondearCantidad, topeDeCantidad } from '@/lib/dominio/almacen'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
+import { esRechazoDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
 import { useEnvio } from '@/lib/envio'
 import { cantidad as formatoCantidad } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -278,18 +279,18 @@ export function RevisarStock({
   const [vez, setVez] = useState(0)
   return (
     <>
-      {/* En la revisión tardía el primario es «Listo en almacén», que es lo que cierra el RQ. */}
+      {/* También en la revisión tardía es el primario: es lo que Almacén debe, y
+          «Listo en almacén» va con borde al lado mientras no llega lo comprado. */}
       <Boton
         type="button"
         tamano="sm"
-        variante={tarde ? 'contorno' : undefined}
         onClick={() => {
           setVez((v) => v + 1)
           setAbierta(true)
         }}
       >
         <ClipboardCheck aria-hidden className="size-4" />
-        {sinValidar ? 'Revisar sin la validación' : 'Revisar stock'}
+        {sinValidar ? 'Revisar sin validar' : 'Revisar stock'}
       </Boton>
       <Ventana
         abierta={abierta}
@@ -361,6 +362,7 @@ function FormularioStock({
   )
   const nuevos = insumos.filter((l) => l.nuevo).length
   const { alEnviar, enviando, error } = useEnvio(revisarStockRequerimiento, alTerminar)
+  const delMotivo = esRechazoDelMotivo(error)
   const anotados = insumos.filter((l) => (valores[l.item] ?? '') !== '')
   const faltan = anotados.filter((l) => Number(valores[l.item]) < l.cantidad).length
   const todos = anotados.length === insumos.length
@@ -506,8 +508,9 @@ function FormularioStock({
       </Campo>
       {sinValidar && (
         <MotivoParaSeguir
-          falta="Requerimientos todavía no valida este pedido, y ya pasaron los dos días hábiles de espera."
+          falta="Requerimientos todavía no valida este pedido, y ya pasó el plazo que tenía para hacerlo."
           espera="Requerimientos"
+          error={delMotivo ? (error ?? undefined) : undefined}
           luego="tu revisión queda hecha y Requerimientos recibe el aviso para validarlo después."
           ejemplo="Ej.: el área lo necesita para mañana"
         />
@@ -523,7 +526,7 @@ function FormularioStock({
               ? 'Tienes todo: queda listo en almacén y al área le llega el aviso para recogerlo.'
               : `${faltan === 1 ? 'Se compra' : 'Se compran'} ${faltan} de ${insumos.length} ${insumos.length === 1 ? 'insumo' : 'insumos'}: a ${compra} le llega solo lo que falta.`}
       </p>
-      {error && (
+      {error && !delMotivo && (
         <p role="alert" className="text-sm text-peligro">
           {error}
         </p>

@@ -58,9 +58,9 @@ declare
     "validar_requerimiento(uuid,text)": ["ea1cd85f85f09dedef922f3986b08de8", "7086d38533a805a42692f39723eeac14"],
     "rq_revisar_stock(uuid,jsonb,text)": ["cf33d63b126ec5fd11502aa8ead391f9", "a053b622d62d805a914bcf5d44eb037c"],
     "rq_marcar_sin_stock(uuid,text)": ["3f73b55b3a0aadb8922640d724972c74", "735cea5777ee7362173029ed1e209e75"],
-    "rq_marcar_en_atencion(uuid,text)": ["9c02cbd19de6b287e148d0c3f72d094c", "a1c0073ac87b3717d933a4c101222670"],
-    "emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)": ["2567464fedc4435d7ada1937f77fb5ed", "b70b403d03ae3855b2fbe99aa1a356b3"],
-    "emitir_compra_del_requerimiento(uuid,uuid,smallint[],uuid,text,jsonb,date,text,integer,text,boolean)": ["0fe9563971644df61a2b7c60ed30d964", "8613a588f97435c96954490b4cb18d48"],
+    "rq_marcar_en_atencion(uuid,text)": ["9c02cbd19de6b287e148d0c3f72d094c", "d0126dda7e1af0b103e9e14c670d7754"],
+    "emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)": ["2567464fedc4435d7ada1937f77fb5ed", "3776a5f0cd229925c6e102d12e42150d"],
+    "emitir_compra_del_requerimiento(uuid,uuid,smallint[],uuid,text,jsonb,date,text,integer,text,boolean)": ["0fe9563971644df61a2b7c60ed30d964", "47fa164708e930dfe44abd3c77bae7ad"],
     "logistica_alta_material(uuid,text,uuid,uuid,text)": ["e28aa7716d451de99bcf95838df3856f", "5bfb43d7604b7dc5980a5ab631ec4a2d"],
     "fn_oc_linea_origen()": ["5ffb537a4a8fa41999e3b251774540d0", "4dfbc14e2db90022b760e1d80ccd7225"]
   }';
@@ -101,6 +101,42 @@ comment on function public.ve_el_requerimiento(uuid) is
   'Si quien llama ve ese RQ, con la misma condición que la política ver_requerimientos. La usan las reglas entre áreas del RQ (funcion_que_ve).';
 revoke all on function public.ve_el_requerimiento(uuid) from public, anon;
 grant execute on function public.ve_el_requerimiento(uuid) to authenticated;
+
+-- 1.1 Desde cuándo espera el RQ la revisión de stock (regla 17): desde que le
+-- llegó de verdad a Almacén. Es la validación, o el último visto de
+-- Requerimientos a lo que se pasaba del metrado, o el último cambio de Diseño al
+-- metrado de esos materiales: mientras se pasaba del metrado, Almacén no podía
+-- revisarlo, y esos días no cuentan. Si cuenta un día de más, solo espera más.
+create or replace function public.rq_llego_a_almacen(p_rq uuid)
+returns timestamptz
+language plpgsql
+stable
+security definer
+set search_path to 'public', 'pg_temp'
+as $$
+declare
+  v_llego timestamptz;
+begin
+  select greatest(
+           coalesce(r.validado_en, r.creado_en),
+           (select max(s.decidido_en)
+              from public.requerimiento_sustentos s
+              join public.requerimiento_lineas l on l.id = s.requerimiento_linea_id
+             where l.requerimiento_id = r.id and s.decision = 'AUTORIZADO'),
+           (select max(greatest(c.creado_en, c.actualizado_en, c.quitado_en))
+              from public.codigo_materiales c
+              join public.requerimiento_lineas l on l.material_id = c.material_id
+             where l.requerimiento_id = r.id
+               and c.codigo_interno = public.normalizar_codigo_interno(r.codigo_interno)))
+    into v_llego
+    from public.requerimientos r
+   where r.id = p_rq;
+  return v_llego;
+end;
+$$;
+comment on function public.rq_llego_a_almacen(uuid) is
+  'Desde cuándo espera el RQ la revisión de stock de Almacén (regla 17): la validación, o el último visto de Requerimientos o cambio de Diseño al metrado que lo destrabó. La usan los candados de la regla 17 y requerimientos_entre_areas.';
+revoke all on function public.rq_llego_a_almacen(uuid) from public, anon, authenticated;
 
 -- 2. Regla 15: Almacén revisa el pedido que Requerimientos no validó en 2 días hábiles --------------
 -- 2.1 El pedido pasa a Almacén sin validar solo dentro de `rq_revisar_stock`,
@@ -537,7 +573,7 @@ begin
   end if;
   if v_rq.estado = 'POR_ATENDER'
      and not public.entre_areas_deja_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', p_id, v_rq.numero,
-                                            v_rq.codigo_interno, coalesce(v_rq.validado_en, v_rq.creado_en)) then
+                                            v_rq.codigo_interno, public.rq_llego_a_almacen(v_rq.id)) then
     raise exception 'Almacén todavía no revisó el stock del requerimiento %.', v_rq.numero using errcode = 'check_violation';
   end if;
   if v_rq.estado not in ('SIN_STOCK', 'POR_ATENDER') then
@@ -628,7 +664,7 @@ begin
   -- Logística acaba de dar (regla 17), y todavía abierto.
   v_malo := null;
   for v_rq in
-    select distinct r.id, r.numero, r.codigo_interno, coalesce(r.validado_en, r.creado_en) as desde
+    select distinct r.id, r.numero, r.codigo_interno, public.rq_llego_a_almacen(r.id) as desde
       from public.requerimientos r join public.requerimiento_lineas l on l.requerimiento_id = r.id
      where l.id = any (v_insumos) and r.estado = 'POR_ATENDER'
      order by r.numero
@@ -762,7 +798,7 @@ begin
   end if;
   if v_rq.estado = 'POR_ATENDER'
      and not public.entre_areas_deja_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', v_rq.id, v_rq.numero,
-                                            v_rq.codigo_interno, coalesce(v_rq.validado_en, v_rq.creado_en)) then
+                                            v_rq.codigo_interno, public.rq_llego_a_almacen(v_rq.id)) then
     raise exception 'Almacén todavía no revisó el stock del requerimiento %: la orden se genera con lo que falte.', v_rq.numero
       using errcode = 'check_violation';
   end if;
@@ -836,11 +872,13 @@ $function$;
 
 -- 3.1 La OC que llega a Gerencia «sin revisión de stock»: la que compra algún
 -- RQ que se compró sin la revisión de Almacén (tiene el pendiente de la regla
--- 17). Si Almacén lo revisó después, qué tenía: Gerencia aprueba sabiéndolo.
--- Un RQ de antes de esta entrega sin revisión no tiene pendiente: no se marca.
--- Solo de las OC que ve quien pregunta.
+-- 17). Por cada RQ, cómo está: si Almacén lo revisó después (anotó línea por
+-- línea lo que tenía) y qué tenía de lo que compra esa orden, o si lo dio por
+-- «Listo en almacén» o entregado sin revisarlo, que dice que la orden puede
+-- sobrar. Un RQ de antes de esta entrega sin revisión no tiene pendiente: no se
+-- marca. Solo de las OC que ve quien pregunta.
 create or replace function public.compras_sin_revision_de_stock(p_compras uuid[])
-returns table (compra uuid, requerimiento text, revisado_tarde boolean, tenia text)
+returns table (compra uuid, requerimiento text, estado text, revisado_tarde boolean, tenia text)
 language plpgsql
 stable
 security definer
@@ -855,14 +893,15 @@ begin
     raise exception 'Se pregunta por hasta 500 órdenes a la vez.' using errcode = 'check_violation';
   end if;
   return query
-  select c.compra, r.numero, r.revision_stock_en is not null,
-         case when r.revision_stock_en is not null then
-           (select string_agg(rtrim(to_char(x.cantidad_en_stock, 'FM999999990.999'), '.') || ' ' || coalesce(um.codigo, '') || ' ' || x.descripcion,
-                              '; ' order by x.item)
-              from public.requerimiento_lineas x
-              left join public.unidades_medida um on um.id = x.unidad_medida_id
-             where x.requerimiento_id = r.id and x.cantidad_en_stock > 0)
-         end
+  select c.compra, r.numero, r.estado,
+         exists (select 1 from public.requerimiento_lineas x
+                  where x.requerimiento_id = r.id and x.stock_revisado_en is not null),
+         (select string_agg(rtrim(to_char(x.cantidad_en_stock, 'FM999999990.999'), '.') || ' ' || coalesce(um.codigo, '') || ' ' || x.descripcion,
+                            '; ' order by x.item)
+            from public.requerimiento_lineas x
+            left join public.unidades_medida um on um.id = x.unidad_medida_id
+           where x.requerimiento_id = r.id and x.orden_compra_id = c.compra
+             and x.stock_revisado_en is not null and x.cantidad_en_stock > 0)
     from (select distinct l.orden_compra_id as compra, l.requerimiento_id
             from public.requerimiento_lineas l
            where l.orden_compra_id = any (p_compras)) c
@@ -876,7 +915,7 @@ begin
 end;
 $$;
 comment on function public.compras_sin_revision_de_stock(uuid[]) is
-  'De las OC pedidas que ve quien llama, cada RQ que compran sin la revisión de stock de Almacén (regla 17): si Almacén ya lo revisó después y qué tenía. Gerencia la ve así al aprobar.';
+  'De las OC pedidas que ve quien llama, cada RQ que compran sin la revisión de stock de Almacén (regla 17): cómo está el RQ, si Almacén lo revisó después y qué tenía de lo que compra esa orden. Gerencia la ve así al aprobar.';
 revoke all on function public.compras_sin_revision_de_stock(uuid[]) from public, anon;
 grant execute on function public.compras_sin_revision_de_stock(uuid[]) to authenticated;
 
@@ -1115,6 +1154,55 @@ create or replace trigger trg_entre_areas_material_cierra
   when (old.unidad_pendiente and (not new.unidad_pendiente or not new.activo))
   execute function public.fn_entre_areas_material_cierra();
 
+-- 4.5 Si la compra del material por confirmar se rechaza o se anula, y ninguna
+-- otra compra viva lo trae, ya no llega nada que Almacén cuente: el pendiente
+-- se cierra (no se borra) y la unidad sigue por confirmar, como antes de la
+-- compra. Con otra compra viva del mismo material, sigue abierto.
+create or replace function public.fn_entre_areas_unidad_sin_compra()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_material uuid;
+begin
+  -- Al rechazarla o anularla, sus líneas pasan a `lineas_rechazadas` o
+  -- `lineas_anuladas` (rechazar_compra y anular_orden_compra las quitan del detalle).
+  for v_material in
+    select distinct m.id
+      from (select d.material_id from public.orden_compra_material_detalles d where d.orden_compra_id = new.id
+            union
+            select (x ->> 'material_id')::uuid
+              from jsonb_array_elements(coalesce(new.lineas_rechazadas, '[]'::jsonb) || coalesce(new.lineas_anuladas, '[]'::jsonb)) x) c
+      join public.materiales m on m.id = c.material_id
+     where m.unidad_pendiente
+       and exists (select 1 from public.pendientes_entre_areas p
+                    where p.regla_codigo = 'UNIDAD_CONFIRMADA_DEL_MATERIAL' and p.documento_tipo = 'MATERIAL'
+                      and p.documento_id = m.id and p.estado = 'ABIERTO')
+       and not exists (select 1
+                         from public.orden_compra_material_detalles o
+                         join public.ordenes_compra_materiales oc on oc.id = o.orden_compra_id
+                        where o.material_id = m.id and oc.id <> new.id
+                          and oc.anulada_en is null and oc.aprobacion is distinct from 'RECHAZADA'
+                          and oc.recibida_en is null)
+  loop
+    perform public.entre_areas_cerrar('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'MATERIAL', v_material);
+  end loop;
+  return null;
+end;
+$$;
+comment on function public.fn_entre_areas_unidad_sin_compra() is
+  'Cierra el pendiente de la regla 20 cuando se rechaza o se anula la compra del material por confirmar y no queda otra compra viva que lo traiga.';
+revoke all on function public.fn_entre_areas_unidad_sin_compra() from public, anon, authenticated;
+
+create or replace trigger trg_entre_areas_unidad_sin_compra
+  after update on public.ordenes_compra_materiales
+  for each row
+  when ((new.aprobacion is distinct from old.aprobacion and new.aprobacion in ('RECHAZADA', 'ANULADA'))
+        or (old.anulada_en is null and new.anulada_en is not null))
+  execute function public.fn_entre_areas_unidad_sin_compra();
+
 -- 5. Lo que las pantallas necesitan -----------------------------------------------------------------
 -- 5.1 Cómo va la espera de cada RQ con las reglas 15 y 17: desde cuándo espera,
 -- cuántos días hábiles lleva, qué día puede seguir y si ya siguió sin el paso
@@ -1159,7 +1247,7 @@ begin
                  and p.documento_id = rq.id and p.estado = 'ABIERTO'))
     union all
     -- El RQ que espera la revisión de stock, o el que Logística compró sin ella.
-    select rq.id, 'STOCK_REVISADO_PARA_COMPRAR', coalesce(rq.validado_en, rq.creado_en), rq.frenado
+    select rq.id, 'STOCK_REVISADO_PARA_COMPRAR', public.rq_llego_a_almacen(rq.id), rq.frenado
       from rq
      where rq.estado = 'POR_ATENDER'
         or (rq.revision_stock_en is null and exists (

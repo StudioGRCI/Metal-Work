@@ -74,7 +74,8 @@ export function AbiertosDelMaterial({
               ? filas.length > 1
                 ? 'Ya hay pedidos o compras abiertos para esto: únelo a ellos en vez de comprarlo suelto.'
                 : 'Ya hay un pedido o una compra abiertos para esto: únelo en vez de comprarlo suelto.'
-              : sinCompras
+              : // Sin ninguna compra en la lista no hay a qué unir el ingreso: los RQ se atienden después.
+                sinCompras || filas.every((f) => f.tipo === 'REQUERIMIENTO')
                 ? filas.length > 1
                   ? 'Hay requerimientos abiertos que esperan este material: después de guardarlo, atiéndelos en Atención.'
                   : 'Un requerimiento abierto espera este material: después de guardarlo, atiéndelo en Atención.'

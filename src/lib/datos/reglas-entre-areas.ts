@@ -155,8 +155,10 @@ export async function compraConUnidadPorConfirmar(): Promise<boolean> {
 export interface CompraSinRevision {
   /** Los RQ que Almacén todavía no revisa: «RQ-0001-2026». */
   porRevisar: string[]
-  /** Los que Almacén revisó después de la compra, con lo que tenía (vacío si no tenía nada). */
+  /** Los que Almacén revisó después de la compra, con lo que tenía de esta orden (vacío si no tenía nada). */
   revisadosTarde: { requerimiento: string; tenia: string | null }[]
+  /** Los que Almacén dio por listos o se entregaron sin revisar el stock: la orden puede sobrar. */
+  yaListos: string[]
 }
 
 /**
@@ -175,8 +177,9 @@ export async function comprasSinRevisionDeStock(ids: string[]): Promise<Map<stri
   const porCompra = new Map<string, CompraSinRevision>()
   for (const f of data ?? []) {
     if (!f.compra || !f.requerimiento) continue
-    const una = porCompra.get(f.compra) ?? { porRevisar: [], revisadosTarde: [] }
+    const una = porCompra.get(f.compra) ?? { porRevisar: [], revisadosTarde: [], yaListos: [] }
     if (f.revisado_tarde) una.revisadosTarde.push({ requerimiento: f.requerimiento, tenia: f.tenia })
+    else if (f.estado === 'LISTO_EN_ALMACEN' || f.estado === 'ENTREGADO') una.yaListos.push(f.requerimiento)
     else una.porRevisar.push(f.requerimiento)
     porCompra.set(f.compra, una)
   }
