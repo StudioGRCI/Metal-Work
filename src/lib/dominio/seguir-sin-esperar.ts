@@ -25,6 +25,31 @@ export const REGLAS_DE_COMPRAS = {
 
 export type ReglaDeCompras = (typeof REGLAS_DE_COMPRAS)[keyof typeof REGLAS_DE_COMPRAS]
 
+/**
+ * Las tres reglas de la entrega 4 (materiales; migración
+ * `20261226100000_materiales_sin_esperar`). Las dos primeras esperan dos días
+ * hábiles y después dejan seguir con un motivo; la de la unidad avisa sin
+ * pedirlo: Almacén la confirma al recibir.
+ */
+export const REGLAS_DE_MATERIALES = {
+  /** N.º 15: Almacén revisa el pedido que Requerimientos todavía no valida. */
+  pedidoSinValidar: 'PEDIDO_VALIDADO_PARA_ALMACEN',
+  /** N.º 17: Logística compra el RQ cuyo stock Almacén todavía no revisa. */
+  comprarSinRevision: 'STOCK_REVISADO_PARA_COMPRAR',
+  /** N.º 20: Logística usa un material con la unidad por confirmar. */
+  unidadPorConfirmar: 'UNIDAD_CONFIRMADA_DEL_MATERIAL',
+} as const
+
+export type ReglaDeMateriales = (typeof REGLAS_DE_MATERIALES)[keyof typeof REGLAS_DE_MATERIALES]
+
+/** Toda regla que una pantalla deja seguir con un motivo. */
+export type ReglaQueDejaSeguir = ReglaDeCompras | ReglaDeMateriales
+
+/** Si el rechazo es del motivo para seguir: entonces va junto a su campo, no al pie. */
+export function esRechazoDelMotivo(error: string | null | undefined): boolean {
+  return Boolean(error) && /por qué sigues sin esperar|El motivo va en una línea/.test(error ?? '')
+}
+
 /** El nombre del campo del motivo en todo formulario que deja seguir sin esperar. */
 export const CAMPO_MOTIVO_PARA_SEGUIR = 'motivo_para_seguir'
 

@@ -1,14 +1,17 @@
 'use client'
 
 import { Plus, ShoppingCart, Trash2 } from 'lucide-react'
-import { type ReactNode, useMemo, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useMemo, useRef, useState } from 'react'
 
 import { registrarDocumentoCompra } from '@/app/(app)/materiales/atencion/acciones-documentos'
 import { CodigoInternoConLista } from '@/components/codigo-interno/elegir-codigo'
+import { AbiertosDelMaterial } from '@/components/compras/abiertos-del-material'
+import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
 import { PrecioConOSinIgv } from '@/components/compras/precio-con-o-sin-igv'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo } from '@/components/ui/elegir-archivo'
+import { Insignia } from '@/components/ui/etiqueta-estado'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { SeleccionBuscable } from '@/components/ui/seleccion-buscable'
@@ -20,6 +23,7 @@ import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
 import { importeDeLinea, montosCompra, precioSinIgv, precioValido } from '@/lib/dominio/compra-materiales'
 import { comprobantePedido } from '@/lib/dominio/proveedores'
+import { esRechazoDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
 import { pasoTrasLoQueQuedo, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { cantidad as formatoCantidad, moneda as formatoMoneda, precioUnitario } from '@/lib/format'
 import { NO_QUEDO_SIN_RESPUESTA, NO_SE_CONFIRMO, esOtroArchivoEnLaRuta, subirArchivoPrivado } from '@/lib/subida-privada'
@@ -53,6 +57,17 @@ export type InsumoParaCompra = {
   unidad: string
   /** El material del catálogo de Almacén con que se pidió: la línea de la orden lo trae puesto. */
   material_id: string | null
+  /**
+   * Su RQ espera todavía la revisión de stock de Almacén, y ya esperó sus días
+   * hábiles (regla 17, entrega 4): se compra con un motivo corto, la orden llega
+   * a Gerencia marcada «sin revisión de stock» y Almacén recibe el aviso.
+   */
+  sinRevision?: boolean
+  /**
+   * Va sin la revisión de stock de Almacén: el de arriba, o el que ya se compró
+   * sin ella y vuelve a comprarse (una OC rechazada, lo que faltó de una parcial).
+   */
+  sinRevisionDeStock?: boolean
 }
 
 function lineaVacia(conIgv = false): Linea {
@@ -366,6 +381,7 @@ function FormularioCompraDirecta({
     for (const i of insumos ?? []) if (!vistos.has(i.requerimiento_id)) vistos.set(i.requerimiento_id, i)
     return [...vistos.values()]
   }, [insumos])
+  const sinRevision = requerimientos.filter((r) => r.sinRevision)
 
   // Los materiales que se dieron de alta con la ventana abierta: la lista de la
   // pantalla no los trae hasta que se ponga al día, y la línea tiene que poder elegirlos.
@@ -381,10 +397,17 @@ function FormularioCompraDirecta({
     return [...materiales, ...nuevos.filter((n) => !vistos.has(n.id))]
   }, [materiales, nuevos])
   const opcionesMaterial = useMemo(
-    () => catalogo.map((m) => ({ valor: m.id, etiqueta: m.descripcion, detalle: [m.codigo, m.unidad].filter(Boolean).join(' · ') })),
+    () =>
+      catalogo.map((m) => ({
+        valor: m.id,
+        etiqueta: m.descripcion,
+        detalle: [m.codigo, m.unidad_pendiente ? `${m.unidad ?? 'unidad'} por confirmar` : m.unidad].filter(Boolean).join(' · '),
+      })),
     [catalogo],
   )
   const unidadDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.unidad])), [catalogo])
+  // Los de unidad por confirmar (regla 20): se compran, y Almacén la confirma al recibirlos.
+  const porConfirmar = useMemo(() => new Set(catalogo.filter((m) => m.unidad_pendiente).map((m) => m.id)), [catalogo])
   function pedirAlta(clave: string, texto: string) {
     setAvisoAlta(null)
     setSugeridoAlta(texto)
@@ -519,7 +542,10 @@ function FormularioCompraDirecta({
   const listas = lineas.every((l) => l.material_id && Number(l.cantidad) > 0 && precioValido(l.precio))
   // Al volver de un rechazo por el archivo, el cursor va a él; si no, al aviso (`PieDeVentana`).
   const campoFactura = useRef<HTMLInputElement>(null)
-  useCursorAlRechazo(enviando, error, () => (/ está vací|debe ser un PDF/.test(error ?? '') ? campoFactura.current : null))
+  const delMotivo = esRechazoDelMotivo(error)
+  useCursorAlRechazo(enviando, error, () =>
+    delMotivo ? document.getElementById('ocd-motivo-para-seguir') : / está vací|debe ser un PDF/.test(error ?? '') ? campoFactura.current : null,
+  )
 
   return (
     <>
@@ -545,8 +571,13 @@ function FormularioCompraDirecta({
               <ul className="mt-1 space-y-0.5 text-texto">
                 {requerimientos.map((r) => (
                   <li key={r.requerimiento_id}>
-                    <span className="tabular font-medium">{r.requerimiento}</span> · {r.area} · código interno{' '}
+                    <span className="tabular font-medium whitespace-nowrap">{r.requerimiento}</span> · {r.area} · código interno{' '}
                     <span className="tabular font-medium">{r.codigo_interno}</span>
+                    {(r.sinRevision || r.sinRevisionDeStock) && (
+                      <Insignia tono="aviso" className="ml-2 align-middle" data-sin-revision>
+                        Sin revisión de stock
+                      </Insignia>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -675,6 +706,11 @@ function FormularioCompraDirecta({
                 <Trash2 aria-hidden className="size-4" />
               </Boton>
               <ImporteDeLaLinea linea={l} conFactura={conFactura} divisa={divisa} />
+              {porConfirmar.has(l.material_id) && (
+                <p className="text-xs text-texto-suave sm:col-span-4" data-unidad-por-confirmar>
+                  Su unidad está por confirmar: se compra en {unidadDe.get(l.material_id) ?? 'la que tiene'} y Almacén la confirma al recibirlo.
+                </p>
+              )}
               {altaDeMaterial && !l.material_id && (
                 <div className="sm:col-span-4">
                   <button
@@ -749,6 +785,15 @@ function FormularioCompraDirecta({
             </p>
           )}
         </fieldset>
+        {/* La directa que compra lo que ya pide un RQ o ya compra otra OC: lo dice, para unirla (entrega 4). */}
+        {!deInsumos && !deArea && (
+          <AbiertosDelMaterial
+            para="compra"
+            materiales={lineas.map((l) => l.material_id)}
+            nombres={Object.fromEntries(catalogo.map((m) => [m.id, m.descripcion]))}
+            unidades={Object.fromEntries(catalogo.map((m) => [m.id, m.unidad]))}
+          />
+        )}
 
         <Campo
           etiqueta={conFactura ? 'Factura (opcional)' : 'Comprobante (opcional)'}
@@ -794,7 +839,33 @@ function FormularioCompraDirecta({
           />
         )}
 
-        <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de compra" disabled={!proveedorId || !listas} />
+        {sinRevision.length > 0 && (
+          <>
+            {sinRevision.map((r) => (
+              <input key={r.requerimiento_id} type="hidden" name="rq_sin_revision" value={r.requerimiento_id} />
+            ))}
+            <MotivoParaSeguir
+              falta={
+                <>
+                  Almacén todavía no revisa el stock {sinRevision.length === 1 ? 'del' : 'de'}{' '}
+                  {sinRevision.map((r, i) => (
+                    <Fragment key={r.requerimiento_id}>
+                      {i > 0 && (i === sinRevision.length - 1 ? ' y ' : ', ')}
+                      <span className="tabular whitespace-nowrap">{r.requerimiento}</span>
+                    </Fragment>
+                  ))}
+                  , y ya pasó el plazo que tenía para hacerlo.
+                </>
+              }
+              espera="Almacén"
+              luego="la orden llega a Gerencia marcada «sin revisión de stock» y Almacén recibe el aviso para revisar lo que tenía."
+              ejemplo="Ej.: el área lo necesita hoy"
+              error={delMotivo ? (error ?? undefined) : undefined}
+              idCampo="ocd-motivo-para-seguir"
+            />
+          </>
+        )}
+        <PieDeVentana error={delMotivo ? null : error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de compra" disabled={!proveedorId || !listas} />
       </form>
       {altaDeMaterial && (
         <VentanaMaterialNuevo

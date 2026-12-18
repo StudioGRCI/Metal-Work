@@ -271,6 +271,7 @@ export function TarjetaRequerimiento({
   conformidad,
   pasosPorInsumo = false,
   valida = false,
+  validaDespues,
   autoriza = false,
   areas = [],
 }: {
@@ -288,6 +289,11 @@ export function TarjetaRequerimiento({
   sustenta?: boolean
   /** Requerimientos: valida o rechaza el pedido de un área (migración 20261201100000). */
   valida?: boolean
+  /**
+   * Almacén lo revisó sin esperar la validación (regla 15, entrega 4): quién y
+   * por qué. Requerimientos lo valida igual, después; el pendiente se cierra solo.
+   */
+  validaDespues?: { motivo: string; puesto: string }
   /** Quien mira da el visto a lo que se pasa del metrado (`requerimientos.autorizar_metrado`). */
   autoriza?: boolean
   /**
@@ -318,6 +324,7 @@ export function TarjetaRequerimiento({
     : null
   // El pedido que le toca validar a quien mira se dice como lo que espera de él.
   const porValidar = valida && rq.estado === 'PEDIDO'
+  const validaTarde = valida && Boolean(validaDespues) && rq.estado !== 'PEDIDO' && rq.estado !== 'ANULADO'
   // Su área no es de su tipo (Diseño en uno de operación): Requerimientos pone la que lo necesita al validarlo.
   const areaDelRq = areas.find((a) => a.id === rq.area_id)
   // Como `validar_requerimiento`: le falta si su área no pide por su tipo (sin las áreas no se sabe).
@@ -361,6 +368,11 @@ export function TarjetaRequerimiento({
                 Nota de entrega abierta
               </Insignia>
             )}
+            {validaTarde && (
+              <Insignia tono="aviso" title="Almacén lo revisó sin esperar tu validación" data-sin-validar>
+                Sin validar
+              </Insignia>
+            )}
             {textoPlazo && (
               <Insignia tono={textoPlazo.tono} data-plazo={plazo}>
                 {textoPlazo.etiqueta}
@@ -389,8 +401,17 @@ export function TarjetaRequerimiento({
               .join(' · ')}
           </p>
         </div>
-        {(corrige || anulable || porValidar) && (
+        {(corrige || anulable || porValidar || validaTarde) && (
           <div className="flex flex-wrap items-center gap-2">
+            {validaTarde && validaDespues && (
+              <>
+                <ValidarRequerimiento id={rq.id} numero={rq.numero} area={rq.area} despues={validaDespues} />
+                {/* El porqué de «Sin validar», a la vista: el título de la insignia no se ve en el teléfono. */}
+                <p className="order-last basis-full text-xs text-texto-suave" data-por-que-sin-validar>
+                  {validaDespues.puesto} lo revisó sin esperar tu validación: «{validaDespues.motivo}». Valídalo para cerrar el pendiente.
+                </p>
+              </>
+            )}
             {porValidar && (
               <ValidarRequerimiento
                 id={rq.id}

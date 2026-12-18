@@ -2,7 +2,7 @@ import 'server-only'
 import { cache } from 'react'
 
 import type { ModoDeRegla } from '@/lib/dominio/estado-de-la-ot'
-import { REGLAS_DE_COMPRAS, type ReglaDeCompras } from '@/lib/dominio/seguir-sin-esperar'
+import { REGLAS_DE_COMPRAS, REGLAS_DE_MATERIALES, type ReglaDeCompras, type ReglaDeMateriales, type ReglaQueDejaSeguir } from '@/lib/dominio/seguir-sin-esperar'
 import { createClient } from '@/lib/supabase/server'
 
 export type ReglaDeComprasHoy = {
@@ -24,18 +24,31 @@ export type ReglaDeComprasHoy = {
  * pantalla sigue como antes, sin ofrecer seguir sin esperar. Si la ofreciera y
  * la regla frenara, la base lo rechazaría igual con su mensaje.
  */
-export const reglasDeCompras = cache(async (): Promise<Record<ReglaDeCompras, ReglaDeComprasHoy> | null> => {
+export const reglasDeCompras = cache(
+  async (): Promise<Record<ReglaDeCompras, ReglaDeComprasHoy> | null> => leerReglas(Object.values(REGLAS_DE_COMPRAS), 'compras'),
+)
+
+/**
+ * Lo mismo para las tres de materiales (entrega 4): el pedido sin validar, el RQ
+ * sin revisión de stock y la unidad por confirmar. `null` si no se pudieron
+ * leer: la pantalla sigue como antes, frenando.
+ */
+export const reglasDeMateriales = cache(
+  async (): Promise<Record<ReglaDeMateriales, ReglaDeComprasHoy> | null> => leerReglas(Object.values(REGLAS_DE_MATERIALES), 'materiales'),
+)
+
+async function leerReglas<C extends string>(codigos: C[], de: string): Promise<Record<C, ReglaDeComprasHoy> | null> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('reglas_entre_areas')
     .select('codigo, modo, debe, gobernada')
-    .in('codigo', Object.values(REGLAS_DE_COMPRAS))
+    .in('codigo', codigos)
   if (error) {
-    console.error(`No se pudieron leer las reglas entre áreas de compras: ${error.message}`)
+    console.error(`No se pudieron leer las reglas entre áreas de ${de}: ${error.message}`)
     return null
   }
-  const reglas = {} as Record<ReglaDeCompras, ReglaDeComprasHoy>
-  for (const codigo of Object.values(REGLAS_DE_COMPRAS)) {
+  const reglas = {} as Record<C, ReglaDeComprasHoy>
+  for (const codigo of codigos) {
     const fila = (data ?? []).find((r) => r.codigo === codigo)
     // Sin la fila (una base sin la migración), como antes: frena.
     reglas[codigo] = {
@@ -45,9 +58,9 @@ export const reglasDeCompras = cache(async (): Promise<Record<ReglaDeCompras, Re
     }
   }
   return reglas
-})
+}
 
-/** Si la regla deja seguir hoy con un motivo (AVISA). ESPERA no se usa en estas tres. */
+/** Si la regla deja seguir hoy con un motivo (AVISA). En las que esperan días, lo dice cada documento (`esperasDeRequerimientos`). */
 export function dejaSeguir(regla: ReglaDeComprasHoy | undefined | null): boolean {
   return regla?.modo === 'AVISA'
 }
@@ -66,7 +79,7 @@ export type PasoSinEsperar = {
  * siguió y quien consulta «Entre áreas». Son pocos: se leen todos los de la
  * regla. `null` si no se pudieron leer: la pantalla sigue sin la nota.
  */
-export async function pasosSinEsperar(regla: ReglaDeCompras): Promise<Map<string, PasoSinEsperar> | null> {
+export async function pasosSinEsperar(regla: ReglaQueDejaSeguir): Promise<Map<string, PasoSinEsperar> | null> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('pendientes_entre_areas')
@@ -81,4 +94,104 @@ export async function pasosSinEsperar(regla: ReglaDeCompras): Promise<Map<string
   return new Map(
     (data ?? []).map((p) => [p.documento_id, { motivo: p.motivo, puesto: p.avanzo_puesto, cuando: p.abierto_en ?? '' }]),
   )
+}
+
+/**
+ * Lo que espera un RQ de otra área (reglas 15 y 17): desde cuándo, cuántos días
+ * hábiles lleva, desde qué día se puede seguir sin esperar y si ya se siguió.
+ * Lo cuenta la base (`requerimientos_entre_areas`), con los feriados.
+ */
+export type EsperaDelRequerimiento = {
+  regla: ReglaDeMateriales
+  modo: ModoDeRegla
+  diasDeEspera: number | null
+  /** El primer día en que se puede seguir sin esperar (YYYY-MM-DD); nada si la regla frena. */
+  sigueEl: string | null
+  /** Si hoy deja seguir con un motivo. */
+  puedeSeguir: boolean
+  /** Si alguien ya siguió sin esperar y el área todavía no da su paso. */
+  siguio: boolean
+}
+
+/**
+ * Las esperas de esos RQ, por RQ. `null` si no se pudieron leer: la pantalla
+ * sigue como antes, sin ofrecer seguir, y la base frena igual.
+ */
+export async function esperasDeRequerimientos(ids: string[]): Promise<Map<string, EsperaDelRequerimiento[]> | null> {
+  if (ids.length === 0) return new Map()
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('requerimientos_entre_areas', { p_ids: ids.slice(0, 1000) })
+  if (error) {
+    console.error(`No se pudo leer qué espera cada requerimiento de otra área: ${error.message}`)
+    return null
+  }
+  const esperas = new Map<string, EsperaDelRequerimiento[]>()
+  for (const f of data ?? []) {
+    if (!f.requerimiento || !f.regla) continue
+    const lista = esperas.get(f.requerimiento) ?? []
+    lista.push({
+      regla: f.regla as ReglaDeMateriales,
+      modo: (f.modo as ModoDeRegla | null) ?? 'FRENA',
+      diasDeEspera: f.dias_de_espera,
+      sigueEl: f.sigue_el,
+      puedeSeguir: Boolean(f.puede_seguir),
+      siguio: Boolean(f.siguio),
+    })
+    esperas.set(f.requerimiento, lista)
+  }
+  return esperas
+}
+
+/**
+ * Si quien compra puede usar hoy un material con la unidad por confirmar
+ * (regla 20): con la regla avisando, el catálogo para comprar los trae.
+ */
+export async function compraConUnidadPorConfirmar(): Promise<boolean> {
+  const reglas = await reglasDeMateriales()
+  return reglas !== null && reglas[REGLAS_DE_MATERIALES.unidadPorConfirmar].modo !== 'FRENA'
+}
+
+/** Lo que una OC compra sin la revisión de stock de Almacén (regla 17). */
+export interface CompraSinRevision {
+  /** Los RQ que Almacén todavía no revisa: «RQ-0001-2026». */
+  porRevisar: string[]
+  /** Los que Almacén revisó después de la compra, con lo que tenía de esta orden (vacío si no tenía nada). */
+  revisadosTarde: { requerimiento: string; tenia: string | null }[]
+  /**
+   * Los que ya están listos en almacén o entregados con la orden todavía por
+   * aprobar: la orden puede sobrar. Si Almacén revisó tarde, con lo que tenía.
+   */
+  yaListos: { requerimiento: string; entregado: boolean; revisado: boolean; tenia: string | null }[]
+}
+
+/**
+ * Las OC que compran un RQ sin la revisión de stock de Almacén (regla 17):
+ * Gerencia las ve marcadas, y si Almacén lo revisó después, qué tenía, para
+ * aprobar sabiéndolo. `null` si no se pudo leer: la pantalla lo dice.
+ */
+export async function comprasSinRevisionDeStock(ids: string[]): Promise<Map<string, CompraSinRevision> | null> {
+  if (ids.length === 0) return new Map()
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('compras_sin_revision_de_stock', { p_compras: ids.slice(0, 500) })
+  if (error) {
+    console.error(`No se pudo leer qué compras van sin la revisión de stock: ${error.message}`)
+    return null
+  }
+  const porCompra = new Map<string, CompraSinRevision>()
+  for (const f of data ?? []) {
+    if (!f.compra || !f.requerimiento) continue
+    const una = porCompra.get(f.compra) ?? { porRevisar: [], revisadosTarde: [], yaListos: [] }
+    // Primero si ya está listo: revisado o no, la orden puede sobrar.
+    if (f.estado === 'LISTO_EN_ALMACEN' || f.estado === 'ENTREGADO')
+      una.yaListos.push({
+        requerimiento: f.requerimiento,
+        entregado: f.estado === 'ENTREGADO',
+        revisado: Boolean(f.revisado_tarde),
+        tenia: f.tenia,
+      })
+    else if (f.revisado_tarde) una.revisadosTarde.push({ requerimiento: f.requerimiento, tenia: f.tenia })
+    else una.porRevisar.push(f.requerimiento)
+    porCompra.set(f.compra, una)
+  }
+  return porCompra
 }

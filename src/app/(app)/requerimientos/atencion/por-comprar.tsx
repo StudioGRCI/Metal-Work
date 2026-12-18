@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import type { CatalogosDeAlta } from '@/app/(app)/compras/ordenes/nuevo-material'
 import { type Emitida, GenerarCompraDeInsumos, type InsumoParaCompra } from '@/app/(app)/compras/ordenes/formulario-directa'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
+import { Insignia } from '@/components/ui/etiqueta-estado'
 import { DetalleEnTelefono, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
 import type { MaterialParaConteo } from '@/lib/datos/atencion-materiales'
@@ -250,8 +251,9 @@ function MaterialPorComprar({
             {i.descripcion}
             <DetalleEnTelefono className="text-xs text-texto-suave" data-rq-en-telefono>
               <span className="flex flex-wrap items-center gap-1">
-                <span className="tabular font-medium text-texto">{i.requerimiento}</span>
+                <span className="tabular font-medium whitespace-nowrap text-texto">{i.requerimiento}</span>
                 <DiasEnEspera dias={i.dias} desde={i.desde} />
+                <SinRevision insumo={i} />
               </span>
               <span className="block">
                 {i.area}
@@ -262,8 +264,9 @@ function MaterialPorComprar({
           </TD>
           <TD className="hidden text-sm sm:table-cell">
             <span className="flex flex-wrap items-center gap-1">
-              <span className="tabular font-medium text-texto">{i.requerimiento}</span>
+              <span className="tabular font-medium whitespace-nowrap text-texto">{i.requerimiento}</span>
               <DiasEnEspera dias={i.dias} desde={i.desde} />
+              <SinRevision insumo={i} />
             </span>
             <span className="block text-xs text-texto-suave">
               {i.area}
@@ -277,5 +280,15 @@ function MaterialPorComprar({
         </TR>
       ))}
     </>
+  )
+}
+
+/** El insumo cuyo RQ va sin la revisión de stock de Almacén (regla 17): la excepción, en ámbar. */
+function SinRevision({ insumo }: { insumo: InsumoParaCompra }) {
+  if (!insumo.sinRevision && !insumo.sinRevisionDeStock) return null
+  return (
+    <Insignia tono="aviso" data-sin-revision>
+      Sin revisión de stock
+    </Insignia>
   )
 }

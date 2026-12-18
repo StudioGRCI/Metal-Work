@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
+import { AbiertosDelMaterial } from '@/components/compras/abiertos-del-material'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
@@ -548,6 +549,16 @@ export function ListaAjustable({
                 })}
               </div>
             </fieldset>
+            {/* Lo que llegó por fuera de una compra y lo espera un RQ abierto (entrega 4); lo que está por llegar de una OC ya lo dicen los avisos de arriba. */}
+            {claseElegida === 'LLEGO' && (
+              <AbiertosDelMaterial
+                para="ingreso"
+                sinCompras
+                materiales={cambios.map((c) => c.material.id)}
+                nombres={Object.fromEntries(cambios.map((c) => [c.material.id, c.material.descripcion]))}
+                unidades={Object.fromEntries(cambios.map((c) => [c.material.id, c.material.unidad]))}
+              />
+            )}
 
             <Campo
               etiqueta="Nota"

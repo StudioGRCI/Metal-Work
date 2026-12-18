@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Info } from 'lucide-react'
 
 import { Campo, Entrada } from '@/components/ui/campos'
@@ -26,7 +26,7 @@ export function MotivoParaSeguir({
   etiqueta,
 }: {
   /** Lo que falta, dicho como hecho: «Logística todavía no marcó la entrega a Almacén.» Sin `yaDicho`. */
-  falta?: string
+  falta?: ReactNode
   /** El área que no dio su paso: «Logística». */
   espera: string
   /** Lo que pasa al seguir: «Logística recibe el aviso para revisarla.» Sin `yaDicho`. */

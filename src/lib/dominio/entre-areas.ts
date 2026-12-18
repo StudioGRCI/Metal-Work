@@ -420,10 +420,30 @@ export function rutaDelDocumento(tipo: string, id: string, numero: string | null
       return `/reportes-diarios/${id}`
     case 'AVERIA':
       return `/averias/${id}`
+    case 'MATERIAL':
+      // La lista de materiales con la unidad por confirmar, buscando este (regla 20).
+      return numero ? `/materiales?${new URLSearchParams({ ver: 'unidad', buscar: numero })}` : '/materiales?ver=unidad'
     case 'COTIZACION':
       return numero ? `/cotizaciones/pdf?${new URLSearchParams({ q: numero })}#${id}` : `/cotizaciones/pdf#${id}`
     default:
       return codigo ? `/codigos-internos/detalle?${new URLSearchParams({ codigo })}` : null
+  }
+}
+
+/**
+ * Adónde se abre un pendiente: donde se da el paso que se debe, si la regla lo
+ * sabe; si no, la pantalla de su documento. La revisión de stock que se debe
+ * (regla 17) se hace en Atención, y la unidad por confirmar (regla 20) se
+ * confirma al recibir la compra: Almacén no entra al catálogo de materiales.
+ */
+export function rutaDelPendiente(regla: string, tipo: string, id: string, numero: string | null, codigo: string | null): string | null {
+  switch (regla) {
+    case 'STOCK_REVISADO_PARA_COMPRAR':
+      return `/requerimientos/atencion#rq-${id}`
+    case 'UNIDAD_CONFIRMADA_DEL_MATERIAL':
+      return '/almacen/compras?vista=pendientes'
+    default:
+      return rutaDelDocumento(tipo, id, numero, codigo)
   }
 }
 

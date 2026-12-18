@@ -11,6 +11,8 @@ import { correccionesDe } from '@/lib/datos/correcciones'
 import { conformidadDeRequerimientos } from '@/lib/datos/conformidad'
 import { metradoDeRequerimientos } from '@/lib/datos/metrado-rq'
 import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
+import { pasosSinEsperar } from '@/lib/datos/reglas-entre-areas'
+import { REGLAS_DE_MATERIALES } from '@/lib/dominio/seguir-sin-esperar'
 import { PERMISO_OTS_DE_MANTENIMIENTO } from '@/lib/dominio/mantenimiento'
 import { esperaSuSustento, pedidoPorUnArea } from '@/lib/dominio/metrado-rq'
 import { esFiltroDePlazo, fechasDelFiltro, FILTROS_DE_PLAZO, type FiltroDePlazo } from '@/lib/dominio/plazo-rq'
@@ -117,7 +119,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   // del pendiente y de la cifra del inicio. Se piden aparte, sin el tope de la lista.
   const soloValidar = valida && !soloUno && !plazo && params.ver === 'validar'
   const filtrosDeLista = { tipo: supervisaArea || vista === 'todos' ? undefined : vista, area: deSuArea ?? delArea, codigo, buscar, paraElArea: gasto ? gasto === 'area' : undefined } as const
-  const [requerimientos, catalogos, enPlazo, cuentasDePlazo, pedidos, areasDelBuscador] = await Promise.all([
+  const [requerimientos, catalogos, enPlazo, cuentasDePlazo, pedidosSinPasar, areasDelBuscador, sinValidacion] = await Promise.all([
     cargarRequerimientos(soloUno ? { id: soloUno, conEntregado: true } : { ...filtrosDeLista, conEntregado: true }),
     // Quien valida necesita las áreas para completar el pedido del colaborador de Diseño.
     emite || valida ? catalogosDelRequerimiento() : Promise.resolve(null),
@@ -141,7 +143,23 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
         ).then((cuentas) => new Map(cuentas)),
     valida && !soloUno ? cargarRequerimientos({ soloPedidos: true, conEntregado: true }) : Promise.resolve([]),
     !supervisaArea && !soloUno ? areasQuePiden() : Promise.resolve([]),
+    // Los que Almacén revisó sin esperar tu validación (regla 15, entrega 4):
+    // siguen por validar, aunque ya no sean pedidos. Sin poder leerlos, la lista
+    // sigue con los pedidos; el aviso igual llega a «Entre áreas».
+    valida ? pasosSinEsperar(REGLAS_DE_MATERIALES.pedidoSinValidar) : Promise.resolve(null),
   ])
+  const validaDespues = sinValidacion ?? new Map<string, { motivo: string; puesto: string; cuando: string }>()
+  const pedidosTardeLeidos =
+    valida && !soloUno && validaDespues.size > 0
+      ? await cargarRequerimientos({ ids: [...validaDespues.keys()].slice(0, 300), conEntregado: true }).catch((e: unknown) => {
+          console.error('Requerimientos: no se pudieron leer los que Almacén revisó sin la validación.', e)
+          return null
+        })
+      : []
+  const pedidosTardeSinLeer = pedidosTardeLeidos === null
+  const pedidosTarde = pedidosTardeLeidos ?? []
+  // Primero lo que ya revisó Almacén sin esperar: es lo que más tiempo lleva.
+  const pedidos = [...pedidosTarde.filter((r) => r.estado !== 'ANULADO'), ...pedidosSinPasar]
   // `?ver=recoger` deja solo los que tienen algo para recoger en Almacén: es la
   // cifra verde de arriba. Las cifras siguen contando todos.
   const soloRecoger = !soloUno && !plazo && params.ver === 'recoger'
@@ -264,6 +282,11 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
           Las tarjetas de la lista siguen a 12: son filas de una misma lista. */}
       <div className="space-y-5">
       {valida && <AvisoDelPedido />}
+      {valida && !soloUno && (sinValidacion === null || pedidosTardeSinLeer) && (
+        <p role="status" className="text-sm text-aviso" data-sin-validacion-sin-leer>
+          No se pudo leer qué pedidos revisó Almacén sin tu validación: igual te esperan en la pantalla Entre áreas. Vuelve a cargar la pantalla en un rato.
+        </p>
+      )}
       <Vistas
         etiqueta="Requerimiento"
         vistas={(supervisaArea
@@ -376,8 +399,10 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
       {!soloUno && !soloValidar && pedidos.length > 0 && (
         <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-pedidos-por-validar>
           {pedidos.length === 1
-            ? `El pedido ${pedidos[0].numero} de ${pedidos[0].area} espera que lo valides para pasar a Almacén.`
-            : `${pedidos.length} pedidos de las áreas esperan que los valides para pasar a Almacén.`}{' '}
+            ? pedidosTarde.length === 1
+              ? `El pedido ${pedidos[0].numero} de ${pedidos[0].area} espera que lo valides: Almacén ya lo revisó sin esperar.`
+              : `El pedido ${pedidos[0].numero} de ${pedidos[0].area} espera que lo valides para pasar a Almacén.`
+            : `${pedidos.length} pedidos de las áreas esperan que los valides${pedidosTarde.length > 0 ? `; ${pedidosTarde.length === 1 ? 'uno ya pasó' : `${pedidosTarde.length} ya pasaron`} a Almacén sin esperar` : ' para pasar a Almacén'}.`}{' '}
           <Link href={conValidar} className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0">
             {pedidos.length === 1 ? 'Ver solo ese' : 'Ver solo esos'}
           </Link>
@@ -472,6 +497,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
               anula={esSuyo(r)}
               sustenta={loSustenta(r)}
               valida={valida}
+              validaDespues={valida ? validaDespues.get(r.id) : undefined}
               autoriza={autoriza}
               materiales={catalogos?.materiales ?? []}
               codigos={catalogos?.codigos ?? null}

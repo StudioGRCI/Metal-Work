@@ -18,6 +18,7 @@ import {
   quienPuede,
   resumirTablero,
   rutaDelDocumento,
+  rutaDelPendiente,
   unificadorDeAreas,
 } from './entre-areas.ts'
 
@@ -354,10 +355,15 @@ test('cada documento de un pendiente abre su pantalla', () => {
   assert.equal(rutaDelDocumento('ORDEN_SERVICIO', 'abc', null, null), '/compras/servicios#os-abc')
   assert.equal(rutaDelDocumento('REQUERIMIENTO', 'abc', null, null), '/requerimientos?rq=abc')
   assert.equal(rutaDelDocumento('ORDEN_TRABAJO', 'abc', null, null), '/ordenes/abc')
+  assert.equal(rutaDelDocumento('MATERIAL', 'abc', 'Pintura epóxica', null), '/materiales?ver=unidad&buscar=Pintura+ep%C3%B3xica')
   assert.equal(rutaDelDocumento('COTIZACION', 'abc', '9583-2026', null), '/cotizaciones/pdf?q=9583-2026#abc')
   // Un documento que el tablero todavía no conoce: a su código; sin código, a ningún lado.
   assert.equal(rutaDelDocumento('GUIA', 'abc', null, 'FUL_CM/43'), '/codigos-internos/detalle?codigo=FUL_CM%2F43')
   assert.equal(rutaDelDocumento('GUIA', 'abc', null, null), null)
+  // El pendiente abre donde se da su paso (entrega 4): Atención y Compras de Almacén.
+  assert.equal(rutaDelPendiente('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', 'abc', 'RQ-0001-2026', null), '/requerimientos/atencion#rq-abc')
+  assert.equal(rutaDelPendiente('UNIDAD_CONFIRMADA_DEL_MATERIAL', 'MATERIAL', 'abc', 'Pintura', null), '/almacen/compras?vista=pendientes')
+  assert.equal(rutaDelPendiente('PEDIDO_VALIDADO_PARA_ALMACEN', 'REQUERIMIENTO', 'abc', 'RQ-0001-2026', null), '/requerimientos?rq=abc')
 })
 
 test('detenido es dos días hábiles o más, y sin días no se afirma', () => {

@@ -18,7 +18,7 @@ import { resumenDetraccion } from '@/lib/dominio/detraccion'
 import { ORIGEN_COMPRA, destinoDeCompra, situacionCompra } from '@/lib/dominio/logistica'
 import { APROBACION_COMPRA, condicionDePago } from '@/lib/dominio/proveedores'
 import { cantidad, fecha, fechaHora, moneda, precioUnitario } from '@/lib/format'
-import { dejaSeguir, reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
+import { comprasSinRevisionDeStock, dejaSeguir, reglasDeCompras, type CompraSinRevision } from '@/lib/datos/reglas-entre-areas'
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { exigirSesion, puede } from '@/lib/sesion'
 
@@ -41,15 +41,19 @@ export default async function PaginaAprobacionCompras() {
 
   // La que más espera, arriba (plan 0): por la hora en que se pidió su aprobación.
   const desde = (c: CompraParaAprobar) => (c.pedida_en ? Date.parse(c.pedida_en) : Number.POSITIVE_INFINITY)
-  const [{ regla, compras, puestos, stockSinLeer, fechaSinLeer, pendientes, diasLeidos }, anulables, reglasEntreAreas] = await Promise.all([
+  const [{ regla, compras, puestos, stockSinLeer, fechaSinLeer, pendientes, diasLeidos, sinRevision }, anulables, reglasEntreAreas] = await Promise.all([
     cargarAprobacionCompras({ puestos: configura }).then(async (leido) => {
       const pendientes = leido.compras.filter((c) => c.aprobacion === 'POR_APROBAR').sort((a, b) => desde(a) - desde(b))
       // Los días los cuenta la base con la fecha de Lima. Sin ellos la lista sigue, sin la insignia y diciéndolo.
-      const diasLeidos = await diasEnEspera(pendientes.map((c) => c.pedida_en)).catch((e: unknown) => {
-        console.error('Aprobación de compras: no se pudieron contar los días en espera.', e)
-        return null
-      })
-      return { ...leido, pendientes, diasLeidos }
+      const [diasLeidos, sinRevision] = await Promise.all([
+        diasEnEspera(pendientes.map((c) => c.pedida_en)).catch((e: unknown) => {
+          console.error('Aprobación de compras: no se pudieron contar los días en espera.', e)
+          return null
+        }),
+        // La OC que compra un RQ sin la revisión de stock de Almacén (regla 17, entrega 4).
+        comprasSinRevisionDeStock(pendientes.filter((c) => c.tipo === 'OC').map((c) => c.id)),
+      ])
+      return { ...leido, pendientes, diasLeidos, sinRevision }
     }),
     aprueba ? cargarComprasAnulables() : Promise.resolve([]),
     // La regla 28 (entrega 3): con «Avisa», quien aprueba y espera la cuenta sigue con un motivo.
@@ -99,6 +103,12 @@ export default async function PaginaAprobacionCompras() {
               decía otra. Recarga la pantalla en un momento.
             </p>
           )}
+          {sinRevision === null && pendientes.some((c) => c.tipo === 'OC') && (
+            <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-sin-revision-sin-leer>
+              No se pudo leer qué compras van sin la revisión de stock de Almacén: ninguna lo dice, aunque alguna pueda ir así. Recarga
+              la pantalla en un momento antes de aprobar.
+            </p>
+          )}
           {pendientes.length === 0 ? (
             <Tarjeta>
               <SinDatos
@@ -108,7 +118,7 @@ export default async function PaginaAprobacionCompras() {
               />
             </Tarjeta>
           ) : (
-            pendientes.map((c, i) => <CompraPorAprobar key={`${c.tipo}-${c.id}`} compra={c} aprueba={aprueba} sinEsperarCuenta={sinEsperarCuenta} dias={dias[i]} />)
+            pendientes.map((c, i) => <CompraPorAprobar key={`${c.tipo}-${c.id}`} compra={c} aprueba={aprueba} sinEsperarCuenta={sinEsperarCuenta} dias={dias[i]} sinRevision={c.tipo === 'OC' ? sinRevision?.get(c.id) : undefined} />)
           )}
         </section>
 
@@ -286,8 +296,11 @@ function CompraPorAprobar({
   aprueba,
   sinEsperarCuenta,
   dias,
+  sinRevision,
 }: {
   compra: CompraParaAprobar
+  /** Los RQ que compra sin la revisión de stock de Almacén (regla 17). */
+  sinRevision?: CompraSinRevision
   aprueba: boolean
   /** La regla 28 avisa y quien mira puede aprobar la OS sin la cuenta, con un motivo. */
   sinEsperarCuenta: boolean
@@ -314,11 +327,22 @@ function CompraPorAprobar({
             <Insignia tono="neutro">{c.tipo === 'OS' ? 'Servicio' : 'Compra'}</Insignia>
             {c.tipo === 'OC' && origen && c.origen === 'DIRECTA' && <Insignia tono={origen.tono}>{origen.etiqueta}</Insignia>}
             <Insignia tono="aviso">Por aprobar</Insignia>
+            {sinRevision && sinRevision.porRevisar.length > 0 && (
+              <Insignia tono="aviso" data-sin-revision>
+                Sin revisión de stock
+              </Insignia>
+            )}
+            {sinRevision && sinRevision.yaListos.length > 0 && (
+              <Insignia tono="aviso" data-puede-sobrar>
+                Puede sobrar
+              </Insignia>
+            )}
             <DiasEnEspera dias={dias} desde={c.pedida_en} />
           </div>
         }
       />
       <TarjetaCuerpo className="space-y-4">
+        <RevisionDeStock sinRevision={sinRevision} />
         {c.motivo && (
           <p className="text-sm text-texto">
             <span className="text-xs text-texto-suave">{c.tipo === 'OS' ? 'Qué se hace: ' : deRq ? 'Para qué: ' : c.area_que_compra ? 'Para qué se compra: ' : 'Por qué sin requerimiento: '}</span>
@@ -486,5 +510,68 @@ function LineaDetraccion({ detraccion }: { detraccion: NonNullable<CompraParaApr
       <Insignia tono={r.tono}>{r.texto}</Insignia>
       {r.detalle && <span className="text-xs text-texto-suave">{r.detalle}</span>}
     </p>
+  )
+}
+
+/** Los números de RQ no se parten al final del renglón. */
+function NumerosDeRq({ numeros }: { numeros: string[] }) {
+  return (
+    <>
+      {numeros.map((n, i) => (
+        <span key={n}>
+          {i > 0 && (i === numeros.length - 1 ? ' y ' : ', ')}
+          <span className="tabular whitespace-nowrap">{n}</span>
+        </span>
+      ))}
+    </>
+  )
+}
+
+/**
+ * Lo que Gerencia tiene que saber de la revisión de stock antes de aprobar
+ * (regla 17): qué RQ se compran sin ella, si Almacén revisó después, qué tenía
+ * de lo que compra esta orden, y si ya dio el RQ por listo sin revisarlo.
+ */
+function RevisionDeStock({ sinRevision }: { sinRevision?: CompraSinRevision }) {
+  if (!sinRevision) return null
+  const { porRevisar, revisadosTarde, yaListos } = sinRevision
+  const conParte = revisadosTarde.filter((r) => r.tenia)
+  const sinParte = revisadosTarde.filter((r) => !r.tenia).map((r) => r.requerimiento)
+  if (porRevisar.length === 0 && revisadosTarde.length === 0 && yaListos.length === 0) return null
+  return (
+    <div className="space-y-1 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-sin-revision-detalle>
+      {porRevisar.length > 0 && (
+        <p>
+          {porRevisar.length > 1 ? 'Se compran los requerimientos' : 'Se compra el requerimiento'} <NumerosDeRq numeros={porRevisar} /> sin
+          esperar la revisión de stock: puede que Almacén tenga parte. Almacén ya tiene el aviso para revisarlo.
+        </p>
+      )}
+      {conParte.map((r) => (
+        <p key={r.requerimiento} data-revisado-tarde>
+          <span className="font-medium">Almacén revisó tarde el <span className="tabular whitespace-nowrap">{r.requerimiento}</span>:</span>{' '}
+          tenía {r.tenia}, ya separado para ese requerimiento. Mira si esta orden compra de más antes de aprobarla.
+        </p>
+      ))}
+      {sinParte.length > 0 && (
+        <p data-revisado-tarde>
+          Almacén revisó después {sinParte.length > 1 ? 'los requerimientos' : 'el requerimiento'} <NumerosDeRq numeros={sinParte} />: no
+          tenía nada, la orden compra lo que hace falta.
+        </p>
+      )}
+      {yaListos.map((r) => (
+        <p key={r.requerimiento} data-ya-listo>
+          <span className="font-medium">
+            El <span className="tabular whitespace-nowrap">{r.requerimiento}</span>{' '}
+            {r.entregado ? 'ya se entregó al área:' : 'ya está listo en almacén:'}
+          </span>{' '}
+          {r.revisado
+            ? r.tenia
+              ? `Almacén revisó tarde y tenía ${r.tenia}. `
+              : `Almacén revisó tarde y no tenía nada, pero ya lo ${r.entregado ? 'entregó' : 'dio por listo'}. `
+            : `Almacén lo ${r.entregado ? 'entregó' : 'dio por listo'} sin anotar qué tenía. `}
+          Esta orden puede sobrar: pregúntale a Almacén antes de aprobarla.
+        </p>
+      ))}
+    </div>
   )
 }

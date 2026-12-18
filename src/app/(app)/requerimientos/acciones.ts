@@ -515,6 +515,11 @@ export async function validarRequerimiento(_previo: unknown, formulario: FormDat
   revalidatePath('/requerimientos')
   revalidatePath('/requerimientos/unidades')
   revalidatePath('/requerimientos/atencion')
+  // El que Almacén ya revisó sin esperar (regla 15): no pasa a Almacén, ya está ahí.
+  if (formulario.get('despues') === '1') {
+    revalidatePath('/entre-areas')
+    return { ok: true, mensaje: 'Validado. Almacén ya lo había revisado: el pendiente se cerró y a quien lo pidió le llega el aviso.' }
+  }
   const [{ data: rq }, { data: metrado, error: sinMetrado }] = await Promise.all([
     supabase.from('requerimientos').select('numero').eq('id', analisis.data.id).maybeSingle(),
     supabase.rpc('metrado_de_requerimientos', { p_requerimientos: [analisis.data.id] }),
