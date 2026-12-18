@@ -11,7 +11,7 @@ import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { AccesorioParaCambiar } from '@/lib/datos/cambios-de-accesorios'
-import { comoVa, enUnRenglon, mayusculas, PIERDE_EL_VISTO_BUENO, queCambia } from '@/lib/dominio/cambio-de-accesorios'
+import { comoVa, enUnRenglon, mayusculas, paraComparar, PIERDE_EL_VISTO_BUENO, queCambia } from '@/lib/dominio/cambio-de-accesorios'
 import { navegarSiEsDeLaPestana, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
 
@@ -38,7 +38,7 @@ const cantidadValida = (c: string) => c.trim() === '' || (/^\d{1,6}(\.\d{1,2})?$
 // Como la base los compara: sin espacios a los lados ni diferencia entre mayúsculas y
 // minúsculas (la OT los dice en mayúsculas), la cantidad vacía es 1 y la unidad vacía, «unid».
 const normal = (a: { descripcion: string; cantidad: string; unidad: string; incluye: boolean }) =>
-  `${mayusculas(enUnRenglon(a.descripcion))}|${a.cantidad.trim() === '' ? 1 : Number(a.cantidad)}|${a.unidad.trim() || 'unid'}|${a.incluye}`
+  `${paraComparar(a.descripcion)}|${a.cantidad.trim() === '' ? 1 : Number(a.cantidad)}|${a.unidad.trim() || 'unid'}|${a.incluye}`
 const cambia = (f: Fila) => Boolean(f.original) && !f.quitado && normal(f) !== normal(f.original!)
 const mayuscula = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`
 

@@ -419,9 +419,11 @@ begin
     v_i := v_i + 1;
     -- En un renglón: el PDF, el aviso y la ficha lo dicen así, y el visto bueno
     -- compara lo que la ficha mostraba (el navegador manda «\r\n» por «\n»).
-    -- Los espacios que trae lo pegado de WhatsApp o Word (duro, angosto,
-    -- ideográfico) cuentan como espacio, igual que en la pantalla.
-    v_desc := btrim(regexp_replace(translate(v_e->>'descripcion', chr(160) || chr(8239) || chr(12288), '   '), '\s+', ' ', 'g'));
+    -- Los espacios que trae lo pegado de WhatsApp, Word o un PDF (duro, fino,
+    -- angosto, ideográfico…) cuentan como espacio: la clase va escrita, la misma
+    -- que el `\s` de JavaScript en la pantalla, y no depende de la configuración
+    -- regional del servidor como el `\s` de Postgres.
+    v_desc := btrim(regexp_replace(v_e->>'descripcion', '[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+', ' ', 'g'));
     v_cant := coalesce(nullif(v_e->>'cantidad', '')::numeric, 1);
     v_uni := coalesce(nullif(btrim(coalesce(v_e->>'unidad', '')), ''), 'unid');
     v_inc := coalesce((v_e->>'incluye')::boolean, true);
@@ -433,8 +435,10 @@ begin
     end if;
     select * into v_a from public.ot_accesorios where id = (v_e->>'id')::uuid;
     -- La OT y su PDF lo dicen en mayúsculas: escribirlo igual en mayúsculas no
-    -- es un cambio (le quitaría el visto bueno y avisaría por nada).
-    if upper(btrim(regexp_replace(translate(v_a.descripcion, chr(160) || chr(8239) || chr(12288), '   '), '\s+', ' ', 'g'))) = upper(v_desc) then
+    -- es un cambio (le quitaría el visto bueno y avisaría por nada). NFKC, como
+    -- la pantalla: la ligadura «ﬁ» de un PDF pegado es «fi».
+    if upper(btrim(regexp_replace(normalize(v_a.descripcion, NFKC), '[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+', ' ', 'g')))
+       = upper(btrim(regexp_replace(normalize(v_desc, NFKC), '[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+', ' ', 'g'))) then
       v_desc := v_a.descripcion;
     end if;
     if v_a.descripcion is distinct from v_desc or v_a.cantidad is distinct from v_cant

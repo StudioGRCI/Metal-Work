@@ -298,7 +298,7 @@ declare v_lista jsonb; v_c uuid;
 begin
   perform pg_temp.como('oficina');
   v_lista := jsonb_build_array(
-    jsonb_build_object('id', pg_temp.id_de('PORTA LLANTAS'), 'descripcion', E' porta\u00a0\n llantas ', 'cantidad', '1', 'unidad', 'unid', 'incluye', true),
+    jsonb_build_object('id', pg_temp.id_de('PORTA LLANTAS'), 'descripcion', E'\ufeff porta\u2009\n llantas\u00a0', 'cantidad', '1', 'unidad', 'unid', 'incluye', true),
     jsonb_build_object('id', pg_temp.id_de('TOLDO'), 'descripcion', 'TOLDO', 'cantidad', '2', 'unidad', 'unid', 'incluye', false),
     jsonb_build_object('id', pg_temp.id_de('ESCALERA POSTERIOR'), 'descripcion', 'ESCALERA POSTERIOR', 'cantidad', '1', 'unidad', 'unid', 'incluye', true));
   v_c := pg_temp.cambiar(v_lista, 3, 'El cliente trae su propio toldo (prueba 578)');
@@ -307,7 +307,7 @@ begin
   reset role;
   perform test.afirmar((select aviso not like '%PORTA LLANTAS%' from public.ot_cambios_de_accesorios where id = v_c)
                        and (select verificado and descripcion = 'PORTA LLANTAS' from public.ot_accesorios where id = current_setting('prueba.porta')::uuid),
-    'escribirlo en minúsculas o en dos renglones no es un cambio: el porta llantas conserva su visto bueno y su nombre');
+    'escribirlo en minúsculas, en dos renglones o con espacios finos pegados no es un cambio: el porta llantas conserva su visto bueno y su nombre');
   perform set_config('prueba.cambio3', v_c::text, true);
 end $$;
 
