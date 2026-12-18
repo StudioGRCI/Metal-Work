@@ -109,6 +109,12 @@ grant execute on function public.ve_el_requerimiento(uuid) to authenticated;
 -- anterior anulado: migración 20261203700000). Es la misma marca con que la
 -- base sabe si Almacén ya lo recibió (`rq_almacen_todavia_no_lo_recibe`).
 -- Mientras se pasaba del metrado, Almacén no podía revisarlo: esos días no cuentan.
+-- Límite conocido: el RQ que Almacén ya había recibido y que después se pasa del
+-- metrado (Diseño lo baja) y vuelve a quedar libre no recibe otro aviso
+-- (`rq_avisar_los_que_quedan_libres` no repite lo ya recibido), así que su espera
+-- sigue contando desde que llegó la primera vez, con los días frenados dentro.
+-- Es raro, Almacén tuvo esos días antes del freno para revisarlo, y el check 583
+-- lo deja escrito.
 create or replace function public.rq_llego_a_almacen(p_rq uuid)
 returns timestamptz
 language plpgsql
@@ -123,7 +129,8 @@ begin
            coalesce(r.validado_en, r.creado_en),
            (select max(n.creado_en)
               from public.notificaciones n
-             where n.origen_id = r.id and n.titulo = 'Ya puedes revisar: ' || r.numero))
+             where n.origen_tabla = 'requerimientos' and n.origen_id = r.id
+               and n.titulo = 'Ya puedes revisar: ' || r.numero))
     into v_llego
     from public.requerimientos r
    where r.id = p_rq;
@@ -133,6 +140,16 @@ $$;
 comment on function public.rq_llego_a_almacen(uuid) is
   'Desde cuándo espera el RQ la revisión de stock de Almacén (regla 17): la validación, o el último aviso «Ya puedes revisar» si se pasaba del metrado. La usan los candados de la regla 17 y requerimientos_entre_areas.';
 revoke all on function public.rq_llego_a_almacen(uuid) from public, anon, authenticated;
+
+-- 1.2 Los avisos de un documento se buscan por el documento. `rq_llego_a_almacen`
+-- se llama por cada RQ de la lista de Atención (`requerimientos_entre_areas`, el
+-- recorrido) y `notificaciones` no se purga: sin un índice que empiece por
+-- `origen_id` (el único que hay es el parcial de los planos), cada llamada la
+-- recorría entera. Cumple la (b) de la regla de los índices: la base filtra de
+-- verdad por esa columna, aquí y en `rq_almacen_todavia_no_lo_recibe` y
+-- `rq_avisar_los_que_quedan_libres`, que buscan la misma marca.
+create index if not exists ix_notificaciones_origen
+  on public.notificaciones (origen_id);
 
 -- 2. Regla 15: Almacén revisa el pedido que Requerimientos no validó en 2 días hábiles --------------
 -- 2.1 El pedido pasa a Almacén sin validar solo dentro de `rq_revisar_stock`,
@@ -545,8 +562,9 @@ end;
 $function$;
 
 -- 3. Regla 17: Logística compra el RQ que Almacén no revisó en 2 días hábiles -----------------------
--- La espera cuenta desde que el RQ le llegó a Almacén: su validación o, si lo
--- registró Requerimientos, su registro.
+-- La espera cuenta desde que el RQ le llegó a Almacén (`rq_llego_a_almacen`,
+-- 1.1): su validación (o su registro, si lo registró Requerimientos) o, si se
+-- pasaba del metrado, el aviso «Ya puedes revisar».
 CREATE OR REPLACE FUNCTION public.rq_marcar_en_atencion(p_id uuid, p_nota text)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -1319,6 +1337,51 @@ comment on function public.abiertos_del_material(uuid[]) is
   'El RQ abierto que todavía pide ese material sin compra viva, y la OC aprobada que todavía no termina de llegar. Con el RLS de quien llama. La usan la compra directa, «Llegó material» y el ingreso general para unirse a ellos.';
 revoke all on function public.abiertos_del_material(uuid[]) from public, anon;
 grant execute on function public.abiertos_del_material(uuid[]) to authenticated;
+
+-- 5.3 El recorrido del RQ dice desde cuándo lo tiene Almacén con la misma hora
+-- que la regla 17. Contaba desde el registro, la validación o el último visto, y
+-- no veía la cantidad corregida, el metrado ampliado ni el RQ anterior anulado:
+-- en Atención, Logística leía «Almacén · hace 10 días» junto a «desde el 21/12
+-- puedes comprarlo sin esperar». Se cambia solo esa expresión (y su comentario)
+-- dentro de `recorrido_de_requerimientos`, que es larga: con la guarda de su
+-- texto, como las de la sección 0, y sin tocar nada más. Idempotente.
+do $$
+declare
+  antes constant text := 'bcec9cd30cf6b255f99c1e0e5c660643';
+  despues constant text := '7a26570ea5e77d70acde8a4a6298edcf';
+  viejo constant text := E'             -- Almacén lo tiene desde el registro o desde el último visto del metrado. Si\n'
+    || E'             -- lo soltó otra cosa (una cantidad corregida, el metrado ampliado), cuenta\n'
+    || E'             -- desde antes: el metrado no guarda la hora de su cambio.\n'
+    || E'             when q.estado = \'POR_ATENDER\' then\n'
+    || E'               greatest(q.creado_en, q.validado_en, (select max(s.decidido_en) from sustentos s where s.rq = q.id))\n';
+  nuevo constant text := E'             -- Almacén lo tiene desde que le llegó: la validación o el último\n'
+    || E'             -- «Ya puedes revisar», la misma hora con que cuenta la regla 17.\n'
+    || E'             when q.estado = \'POR_ATENDER\' then\n'
+    || E'               public.rq_llego_a_almacen(q.id)\n';
+  v_oid oid := to_regprocedure('public.recorrido_de_requerimientos(uuid[])');
+  huella text;
+  definicion text;
+begin
+  if v_oid is null then
+    raise exception 'Falta la función recorrido_de_requerimientos: esta base no tiene las migraciones anteriores.';
+  end if;
+  select md5(replace(prosrc, E'\r', '')) into huella from pg_proc where oid = v_oid;
+  if huella = despues then
+    return;
+  end if;
+  if huella <> antes then
+    raise exception 'La función recorrido_de_requerimientos no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.';
+  end if;
+  definicion := replace(pg_get_functiondef(v_oid), E'\r', '');
+  if position(viejo in definicion) = 0 then
+    raise exception 'recorrido_de_requerimientos no trae la expresión que se cambia: no se toca.';
+  end if;
+  execute replace(definicion, viejo, nuevo);
+  select md5(replace(prosrc, E'\r', '')) into huella from pg_proc where oid = v_oid;
+  if huella <> despues then
+    raise exception 'recorrido_de_requerimientos no quedó como se esperaba (huella %).', huella;
+  end if;
+end $$;
 
 -- 6. Las reglas 15, 17 y 20 gobiernan su candado y pasan a su modo aprobado ------------------------
 update public.reglas_entre_areas r

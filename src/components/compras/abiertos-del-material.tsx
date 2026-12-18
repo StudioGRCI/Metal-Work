@@ -40,18 +40,19 @@ export function AbiertosDelMaterial({
   sinCompras?: boolean
 }) {
   const clave = [...new Set(materiales.filter(Boolean))].sort().join(',')
-  const [leido, setLeido] = useState<{ clave: string; filas: AbiertoDelMaterial[] }>({ clave: '', filas: [] })
+  const [leido, setLeido] = useState<{ clave: string; filas: AbiertoDelMaterial[]; fallo?: boolean }>({ clave: '', filas: [] })
   useEffect(() => {
     if (!clave) return
     let vigente = true
     abiertosDelMaterial(clave.split(',')).then(
       (r) => {
-        if (vigente) setLeido({ clave, filas: r.ok ? (r.datos ?? []) : [] })
+        if (vigente) setLeido({ clave, filas: r.ok ? (r.datos ?? []) : [], fallo: !r.ok })
       },
       (e: unknown) => {
         // De una pestaña de antes del último despliegue: lo anota para toda la pantalla.
-        esDeLaVersionAnterior(e)
-        if (vigente) setLeido({ clave, filas: [] })
+        // Esa la dice el aviso de arriba; otra falla, esta misma caja.
+        const vieja = esDeLaVersionAnterior(e)
+        if (vigente) setLeido({ clave, filas: [], fallo: !vieja })
       },
     )
     return () => {
@@ -63,9 +64,16 @@ export function AbiertosDelMaterial({
   const filas = clave && leido.clave === clave ? leido.filas.filter((f) => !sinCompras || f.tipo === 'REQUERIMIENTO') : []
   const varios = new Set(filas.map((f) => f.material)).size > 1
   const vistas = filas.slice(0, A_LA_VISTA)
+  // Sin poder leerlo no se calla: la caja vacía diría que no hay nada abierto.
+  const fallo = Boolean(clave && leido.clave === clave && leido.fallo)
   return (
     // Siempre montada: la que nace con su texto no se anuncia.
-    <div role="status" className={filas.length > 0 ? 'rounded-[var(--radius-base)] border border-borde bg-superficie-2 p-3 text-sm' : 'sr-only'} data-abiertos-del-material={filas.length || undefined}>
+    <div role="status" className={filas.length > 0 || fallo ? 'rounded-[var(--radius-base)] border border-borde bg-superficie-2 p-3 text-sm' : 'sr-only'} data-abiertos-del-material={filas.length || undefined}>
+      {fallo && (
+        <p className="text-texto-suave" data-abiertos-sin-leer>
+          No se pudo leer si ya hay un pedido o una compra abiertos de este material. Puedes seguir: si dudas, míralo en Atención.
+        </p>
+      )}
       {filas.length > 0 && (
         <>
           <p className="flex items-start gap-2 font-medium text-texto">

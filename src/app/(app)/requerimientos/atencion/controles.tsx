@@ -14,7 +14,7 @@ import type { MaterialParaRequerimiento } from '@/lib/datos/requerimientos'
 import { redondearCantidad, topeDeCantidad } from '@/lib/dominio/almacen'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { esRechazoDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
-import { useEnvio } from '@/lib/envio'
+import { useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cantidad as formatoCantidad } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -363,6 +363,8 @@ function FormularioStock({
   const nuevos = insumos.filter((l) => l.nuevo).length
   const { alEnviar, enviando, error } = useEnvio(revisarStockRequerimiento, alTerminar)
   const delMotivo = esRechazoDelMotivo(error)
+  // El rechazo del motivo lleva el cursor a su campo, que lo dice debajo.
+  useCursorAlRechazo(enviando, error, () => (delMotivo ? document.getElementById(`rq-stock-motivo-${id}`) : null))
   const anotados = insumos.filter((l) => (valores[l.item] ?? '') !== '')
   const faltan = anotados.filter((l) => Number(valores[l.item]) < l.cantidad).length
   const todos = anotados.length === insumos.length
@@ -511,6 +513,7 @@ function FormularioStock({
           falta="Requerimientos todavía no valida este pedido, y ya pasó el plazo que tenía para hacerlo."
           espera="Requerimientos"
           error={delMotivo ? (error ?? undefined) : undefined}
+          idCampo={`rq-stock-motivo-${id}`}
           luego="tu revisión queda hecha y Requerimientos recibe el aviso para validarlo después."
           ejemplo="Ej.: el área lo necesita para mañana"
         />

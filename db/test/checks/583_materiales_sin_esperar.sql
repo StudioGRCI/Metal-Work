@@ -23,7 +23,12 @@
 --      compra sin revisión (regla 16 manda), y recién autorizado espera sus
 --      2 días desde el visto, no desde la validación; el pedido sin su área no sigue sin
 --      validar, el RQ de antes sin pendiente no se revisa tarde y la OC de un
---      área administrativa no lleva la unidad por confirmar.
+--      área administrativa no lleva la unidad por confirmar. Los 2 días cuentan
+--      desde que el RQ le llega a Almacén por cada camino que lo suelta del
+--      metrado (la cantidad corregida, el RQ anterior anulado, el metrado
+--      ampliado); un cambio de Diseño que no suelta nada no reinicia la espera,
+--      y el recorrido dice la misma hora. Y el límite que se conoce: el RQ que
+--      Almacén ya tenía, frenado y soltado otra vez, no vuelve a esperar.
 --
 -- Cada paso con el puesto que lo da y `set local role authenticated`; ADMIN
 -- solo para cambiar el modo de una regla, que es lo único suyo (decisión 6).
@@ -87,7 +92,8 @@ begin
   returning id::text into v;
   perform set_config('prueba.proveedor', v, true);
   foreach v in array array['rq_a', 'rq_b', 'rq_c', 'rq_d', 'rq_e', 'rq_f', 'rq_g', 'rq_h', 'oc_d', 'oc_g', 'oc20', 'oc20b', 'oc20c',
-                           'alta', 'alta_q', 'mov20', 'oc20d', 'rq_m', 'rq_i', 'oc_m', 'oc_area', 'rq_l', 'oc_l', 'oc20e'] loop
+                           'alta', 'alta_q', 'mov20', 'oc20d', 'rq_m', 'rq_i', 'oc_m', 'oc_area', 'rq_l', 'oc_l', 'oc20e',
+                           'rq_n', 'corr_n', 'rq_o1', 'rq_o2', 'rq_p', 'rq_q', 'rq_r'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
@@ -719,5 +725,165 @@ select test.debe_fallar($$ select public.emitir_compra_del_area(pg_temp.id('oc_a
     null, 'CONTADO', 0, 'PEN', false, 'OFICINA') $$,
   '6. el área administrativa no compra el material con la unidad por confirmar', 'con su unidad definida');
 reset role;
+
+-- 6.5 Desde cuándo espera, por cada camino que suelta al RQ del metrado. Cada
+-- RQ se pidió y validó hace diez días; Diseño dejó su metrado antes.
+create or replace function pg_temp.rq_con_metrado(p_rq text, p_codigo text, p_metrado numeric, p_cantidad numeric,
+                                                  p_por text default 'sup', p_dias integer default 10)
+returns void language plpgsql as $$
+begin
+  if not exists (select 1 from public.codigo_materiales where codigo_interno = p_codigo and quitado_en is null) then
+    perform pg_temp.como('admin');
+    set local role authenticated;
+    perform public.guardar_material_codigo(null, p_codigo, pg_temp.id('mat_far'), p_metrado, null, 'Faro del techo');
+    reset role;
+    set local session_replication_role = replica;
+    update public.codigo_materiales set creado_en = now() - interval '12 days', actualizado_en = now() - interval '12 days'
+     where codigo_interno = p_codigo;
+    set local session_replication_role = origin;
+  end if;
+  perform pg_temp.como(p_por);
+  set local role authenticated;
+  perform public.emitir_requerimiento(pg_temp.id(p_rq), 'OPERACION', pg_temp.id('area_prd'), p_codigo,
+    'Faros del techo, en la prueba 583', null,
+    jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat_far'), 'cantidad', p_cantidad)));
+  reset role;
+  if p_por = 'sup' then
+    perform pg_temp.como('req');
+    set local role authenticated;
+    perform public.validar_requerimiento(pg_temp.id(p_rq), null);
+    reset role;
+  end if;
+  set local session_replication_role = replica;
+  update public.requerimientos
+     set creado_en = now() - make_interval(days => p_dias),
+         validado_en = case when validado_en is not null then now() - make_interval(days => p_dias) end
+   where id = pg_temp.id(p_rq);
+  update public.notificaciones set creado_en = now() - make_interval(days => p_dias) where origen_id = pg_temp.id(p_rq);
+  set local session_replication_role = origin;
+end $$;
+-- Diseño cambia el metrado del faro en ese código.
+create or replace function pg_temp.metrado(p_codigo text, p_cantidad numeric) returns void language plpgsql as $$
+begin
+  perform pg_temp.como('admin');
+  set local role authenticated;
+  perform public.guardar_material_codigo(
+    (select id from public.codigo_materiales where codigo_interno = p_codigo and quitado_en is null),
+    null, pg_temp.id('mat_far'), p_cantidad, null, 'Faro del techo, cambiado en la prueba 583');
+  reset role;
+end $$;
+-- Cómo lo ve Logística: si ya puede seguir y desde qué día.
+create or replace function pg_temp.espera17(p_rq text) returns table (puede_seguir boolean, sigue_el date)
+language plpgsql as $$
+begin
+  perform pg_temp.como('log');
+  set local role authenticated;
+  return query select e.puede_seguir, e.sigue_el from public.requerimientos_entre_areas(array[pg_temp.id(p_rq)]) e
+   where e.regla = 'STOCK_REVISADO_PARA_COMPRAR';
+  reset role;
+end $$;
+create or replace function pg_temp.hoy_mas_dos() returns date language sql as $$
+  select public.sumar_dias_habiles((now() at time zone 'America/Lima')::date, 2);
+$$;
+
+-- La cantidad corregida: pidió dos faros con uno en el metrado, Requerimientos
+-- no lo autoriza y quien pidió baja a uno hoy. Recién hoy le llega a Almacén.
+select pg_temp.rq_con_metrado('rq_n', 'CHK583-U3', 1, 2);
+select test.afirmar(public.insumos_fuera_de_metrado(pg_temp.id('rq_n')) is not null, '6. el RQ de la cantidad se pasa del metrado');
+select pg_temp.como('sup');
+set local role authenticated;
+select public.sustentar_insumos(pg_temp.id('rq_n'), '[{"item": 1, "sustento": "El techo lleva dos faros"}]');
+reset role;
+select pg_temp.como('req');
+set local role authenticated;
+select public.autorizar_insumos(pg_temp.id('rq_n'), array[1]::smallint[], false, 'El plano lleva un solo faro, baja la cantidad');
+reset role;
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+values ('justificantes-correccion', current_setting('prueba.rq_n') || '/' || current_setting('prueba.corr_n') || '.pdf',
+        current_setting('prueba.sup'), '{"mimetype": "application/pdf", "size": 900}');
+select pg_temp.como('sup');
+set local role authenticated;
+select public.corregir_requerimiento(pg_temp.id('corr_n'), pg_temp.id('rq_n'), 'Bajo a un faro, como dice el plano',
+  current_setting('prueba.rq_n') || '/' || current_setting('prueba.corr_n') || '.pdf', 'plano.pdf',
+  '{"lineas": [{"item": 1, "cantidad": 1}]}');
+reset role;
+select test.afirmar(public.insumos_fuera_de_metrado(pg_temp.id('rq_n')) is null, '6. con la cantidad corregida ya no se pasa');
+select test.afirmar((select not puede_seguir and sigue_el = pg_temp.hoy_mas_dos() from pg_temp.espera17('rq_n')),
+  '6. con la cantidad corregida hoy, los 2 días cuentan desde hoy');
+select pg_temp.como('log');
+set local role authenticated;
+select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', pg_temp.id('rq_n'),
+  'Logística intenta comprar el faro recién corregido');
+select test.debe_fallar($$ select public.emitir_compra_del_requerimiento(gen_random_uuid(), pg_temp.id('rq_n'), array[1]::smallint[],
+    pg_temp.id('proveedor'), null,
+    jsonb_build_array(jsonb_build_object('item', 1, 'material_id', current_setting('prueba.mat_far'), 'cantidad', 1, 'precio', 40)),
+    null, 'CONTADO', 0, 'PEN', false) $$,
+  '6. y no se compra sin revisión el mismo día', 'Almacén todavía no revisó el stock');
+reset role;
+
+-- El RQ anterior anulado: dos RQ del mismo código y un faro en el metrado; el
+-- segundo se pasa por el primero. Requerimientos anula el primero hoy.
+select pg_temp.rq_con_metrado('rq_o1', 'CHK583-U4', 1, 1, 'req', 11);
+select pg_temp.rq_con_metrado('rq_o2', 'CHK583-U4', 1, 1, 'req', 10);
+select test.afirmar(public.insumos_fuera_de_metrado(pg_temp.id('rq_o2')) is not null, '6. el segundo RQ se pasa por el primero');
+select pg_temp.como('req');
+set local role authenticated;
+select public.anular_requerimiento(pg_temp.id('rq_o1'), 'Se pidió dos veces, en la prueba 583');
+reset role;
+select test.afirmar(public.insumos_fuera_de_metrado(pg_temp.id('rq_o2')) is null, '6. anulado el primero, el segundo ya no se pasa');
+select test.afirmar((select not puede_seguir and sigue_el = pg_temp.hoy_mas_dos() from pg_temp.espera17('rq_o2')),
+  '6. con el RQ anterior anulado hoy, los 2 días cuentan desde hoy');
+select pg_temp.como('log');
+set local role authenticated;
+select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', pg_temp.id('rq_o2'),
+  'Logística intenta comprar el faro del RQ que quedó solo');
+select test.debe_fallar($$ select public.rq_marcar_en_atencion(pg_temp.id('rq_o2'), null) $$,
+  '6. y no se pone «En compra» sin revisión el mismo día', 'Almacén todavía no revisó el stock');
+reset role;
+
+-- El metrado ampliado: Diseño pasa de uno a dos faros hoy.
+select pg_temp.rq_con_metrado('rq_p', 'CHK583-U5', 1, 2);
+select test.afirmar(public.insumos_fuera_de_metrado(pg_temp.id('rq_p')) is not null, '6. el RQ del metrado corto se pasa');
+select pg_temp.metrado('CHK583-U5', 2);
+select test.afirmar(public.insumos_fuera_de_metrado(pg_temp.id('rq_p')) is null, '6. con el metrado ampliado ya no se pasa');
+select test.afirmar((select not puede_seguir and sigue_el = pg_temp.hoy_mas_dos() from pg_temp.espera17('rq_p')),
+  '6. con el metrado ampliado hoy, los 2 días cuentan desde hoy');
+select pg_temp.como('log');
+set local role authenticated;
+select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', pg_temp.id('rq_p'),
+  'Logística intenta comprar el faro del metrado ampliado');
+select test.debe_fallar($$ select public.emitir_compra_de_requerimientos(gen_random_uuid(),
+    jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat_far'), 'cantidad', 2, 'precio', 40,
+      'insumos', (select jsonb_agg(l.id) from public.requerimiento_lineas l where l.requerimiento_id = pg_temp.id('rq_p')))),
+    pg_temp.id('proveedor'), null, null, 'CONTADO', 0, 'PEN', false) $$,
+  '6. y no se compra sin revisión el mismo día', 'Almacén todavía no revisó el stock');
+-- El recorrido del RQ dice la misma hora: Almacén lo tiene desde hoy.
+select test.afirmar(
+  (select r.en > now() - interval '1 hour' and r.puesto = 'Almacén'
+     from public.recorrido_de_requerimientos(array[pg_temp.id('rq_p')]) r where r.situacion = 'AHORA'),
+  '6. el recorrido dice que Almacén lo tiene desde hoy, no desde la validación');
+reset role;
+
+-- Un cambio de Diseño que no suelta nada no reinicia la espera: el RQ estaba
+-- dentro del metrado y Diseño lo amplía hoy.
+select pg_temp.rq_con_metrado('rq_q', 'CHK583-U6', 10, 2);
+select pg_temp.metrado('CHK583-U6', 12);
+select test.afirmar((select puede_seguir from pg_temp.espera17('rq_q')),
+  '6. ampliar el metrado de un RQ que ya cabía no reinicia sus 2 días');
+
+-- El límite que se conoce: Almacén ya tenía el RQ (dentro del metrado, hace diez
+-- días), Diseño baja el metrado y lo devuelve hoy. Mientras estuvo frenado,
+-- Almacén no podía revisarlo, pero no recibe otro aviso y la espera sigue
+-- contando desde la primera vez (comentario de `rq_llego_a_almacen`).
+select pg_temp.rq_con_metrado('rq_r', 'CHK583-U7', 2, 2);
+select pg_temp.metrado('CHK583-U7', 1);
+select pg_temp.como('alm');
+set local role authenticated;
+select test.debe_fallar($$ select pg_temp.revisar('rq_r', array[0]) $$,
+  '6. frenado otra vez, Almacén no lo revisa', 'Diseño amplíe el metrado');
+reset role;
+select pg_temp.metrado('CHK583-U7', 2);
+select test.afirmar((select puede_seguir from pg_temp.espera17('rq_r')),
+  '6. límite conocido: soltado otra vez, la espera sigue contando desde la primera vez');
 
 rollback;
