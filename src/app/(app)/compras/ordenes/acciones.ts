@@ -10,6 +10,8 @@ import { compraComoLogistica, exigirSesion, puede } from '@/lib/sesion'
 import { precioEnTexto } from '@/lib/dominio/compra-materiales'
 import { PRECIO_DE_COMPRA } from '@/lib/precio-de-compra'
 import { createClient } from '@/lib/supabase/server'
+import { REGLAS_DE_MATERIALES } from '@/lib/dominio/seguir-sin-esperar'
+import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
 
 function dato(formulario: FormData, nombre: string) {
   const valor = formulario.get(nombre)
@@ -264,6 +266,14 @@ export async function emitirCompraDeInsumos(_previo: unknown, formulario: FormDa
   if (new Set(todos).size !== todos.length) return { ok: false, error: 'Un insumo va en una sola línea de la orden.' }
 
   const supabase = await createClient()
+  // Los RQ que Almacén todavía no revisó y ya esperaron sus días (regla 17): el
+  // motivo de quien compra se anota en cada uno antes de emitir, y la base lo usa.
+  const sinRevision = z.array(z.guid()).max(50).safeParse([...new Set(formulario.getAll('rq_sin_revision'))])
+  if (!sinRevision.success) return { ok: false, error: 'Vuelve a cargar la pantalla.' }
+  for (const rq of sinRevision.data) {
+    const sinSeguir = await seguirSinEsperar(supabase, formulario, REGLAS_DE_MATERIALES.comprarSinRevision, 'REQUERIMIENTO', rq, 'Almacén')
+    if (sinSeguir) return { ok: false, error: sinSeguir }
+  }
   const { data, error } = await supabase.rpc('emitir_compra_de_requerimientos', {
     p_id: d.operacion_id,
     p_lineas: d.lineas.map((l, i) => ({ ...l, insumos: insumos.data[i].insumos })),

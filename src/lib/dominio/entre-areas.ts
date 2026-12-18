@@ -420,6 +420,9 @@ export function rutaDelDocumento(tipo: string, id: string, numero: string | null
       return `/reportes-diarios/${id}`
     case 'AVERIA':
       return `/averias/${id}`
+    case 'MATERIAL':
+      // La lista de materiales con la unidad por confirmar, buscando este (regla 20).
+      return numero ? `/materiales?${new URLSearchParams({ ver: 'unidad', buscar: numero })}` : '/materiales?ver=unidad'
     case 'COTIZACION':
       return numero ? `/cotizaciones/pdf?${new URLSearchParams({ q: numero })}#${id}` : `/cotizaciones/pdf#${id}`
     default:

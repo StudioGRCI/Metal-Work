@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { REGLAS_DE_MATERIALES } from '@/lib/dominio/seguir-sin-esperar'
+import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
 import { fechaHora } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -200,6 +202,10 @@ export async function revisarStockRequerimiento(_previo: unknown, formulario: Fo
   if (!puede(perfil, 'almacen.recibir')) return { ok: false, error: 'No tienes permiso para revisar el stock.' }
 
   const supabase = await createClient()
+  // El pedido que Requerimientos no validó y ya esperó sus días (regla 15): el
+  // motivo se anota primero, y la base lo usa al revisarlo.
+  const sinSeguir = await seguirSinEsperar(supabase, formulario, REGLAS_DE_MATERIALES.pedidoSinValidar, 'REQUERIMIENTO', analisis.data.id, 'Requerimientos')
+  if (sinSeguir) return { ok: false, error: sinSeguir }
   const { data, error } = await supabase.rpc('rq_revisar_stock', {
     p_id: analisis.data.id,
     p_lineas: analisis.data.lineas,
@@ -219,6 +225,7 @@ export async function revisarStockRequerimiento(_previo: unknown, formulario: Fo
   if (alLeer) return { ok: true, mensaje: 'Revisado. Recarga la pantalla para ver en qué quedó.' }
   if (rq?.estado === 'LISTO_EN_ALMACEN') return { ok: true, mensaje: 'Tienes todo: queda listo en almacén y le avisamos al área para que lo recoja.' }
   const quien = rq?.tipo === 'ADMINISTRACION' ? 'a la administradora' : 'a Logística'
+  if (rq?.estado === 'EN_ATENCION') return { ok: true, mensaje: `Revisado. Lo que tenías queda separado para este RQ; ${quien} le llega el aviso si había parte.` }
   return { ok: true, mensaje: `Revisado. Le llegó ${quien} solo lo que falta comprar.` }
 }
 

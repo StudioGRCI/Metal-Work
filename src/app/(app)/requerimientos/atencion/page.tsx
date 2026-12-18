@@ -18,6 +18,7 @@ import { catalogosDeMateriales } from '@/lib/datos/materiales'
 import { metradoDeRequerimientos, type MetradoDelInsumo } from '@/lib/datos/metrado-rq'
 import { proveedoresParaCompra, type ProveedorParaCompra } from '@/lib/datos/proveedores'
 import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
+import { compraConUnidadPorConfirmar, esperasDeRequerimientos, reglasDeMateriales, type EsperaDelRequerimiento } from '@/lib/datos/reglas-entre-areas'
 import { cargarRequerimientos, catalogoParaRequerimiento, type MaterialParaRequerimiento, type RequerimientoListado } from '@/lib/datos/requerimientos'
 import { stockEnAlmacen, type MaterialEnStock } from '@/lib/datos/stock-almacen'
 import { ESTADO_METRADO, FRENO_DEL_RQ, frenaElRq, frenoDelRq, listaDeItems, queFaltaDelFreno } from '@/lib/dominio/metrado-rq'
@@ -31,6 +32,7 @@ import {
   tipoDeRequerimiento,
   type CompraDe,
 } from '@/lib/dominio/requerimientos'
+import { REGLAS_DE_MATERIALES } from '@/lib/dominio/seguir-sin-esperar'
 import { describirRecorridoDelRequerimiento, type PasoDelRecorrido, type PasoDescrito } from '@/lib/dominio/recorrido'
 import { cantidad, fecha, fechaHora } from '@/lib/format'
 import { pideMaterialPorOt } from '@/lib/dominio/acceso-orden'
@@ -87,16 +89,20 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
   const params = await searchParams
   const vista = params.vista === 'todos' ? 'todos' : params.vista === 'comprar' && compra ? 'comprar' : 'abiertos'
   const preseleccion = typeof params.rq === 'string' ? params.rq : null
+  // Con la regla 15 en espera, Almacén ve también el pedido que Requerimientos
+  // no valida: lo revisa sin esperar cuando pasan sus días hábiles (entrega 4).
+  const reglasMat = recibe ? await reglasDeMateriales() : null
+  const conPedidos = recibe && reglasMat !== null && reglasMat[REGLAS_DE_MATERIALES.pedidoSinValidar].modo !== 'FRENA'
   // Logística genera la OC desde aquí: necesita el padrón y el catálogo de Almacén.
   const [{ requerimientos, sinEntregado }, proveedores, materiales, catalogoDeAlta, notas] = await Promise.all([
     // Con lo entregado de cada insumo: Almacén ve qué falta entregar de cada RQ
     // (plan 2, entrega 2.1). Si eso no se pudo leer, la bandeja sigue sin las
     // cifras y lo dice, como el metrado y el recorrido.
-    cargarRequerimientos({ soloAbiertos: vista !== 'todos', sinPedidos: true, conEntregado: true }).then(
+    cargarRequerimientos({ soloAbiertos: vista !== 'todos', sinPedidos: !conPedidos, conEntregado: true }).then(
       (requerimientos) => ({ requerimientos, sinEntregado: false }),
       async (e: unknown) => {
         console.error('Atención: no se pudo leer lo entregado de cada insumo.', e)
-        return { requerimientos: await cargarRequerimientos({ soloAbiertos: vista !== 'todos', sinPedidos: true }), sinEntregado: true }
+        return { requerimientos: await cargarRequerimientos({ soloAbiertos: vista !== 'todos', sinPedidos: !conPedidos }), sinEntregado: true }
       },
     ),
     // Cada uno elige de su padrón (decisión D6): Logística, de los suyos; la
@@ -108,11 +114,14 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
     // planta; la administradora, de los insumos de oficina.
     !compra
       ? Promise.resolve([])
-      : perfil.rol.codigo === 'ADMIN'
-        ? catalogoDeAlmacen()
-        : compraComoLogistica(perfil)
-          ? catalogoDePlanta()
-          : insumosDeOficina(),
+      : // Con la regla 20 avisando, también lo que tiene la unidad por confirmar (entrega 4).
+        compraConUnidadPorConfirmar().then((conUnidadPorConfirmar) =>
+          perfil.rol.codigo === 'ADMIN'
+            ? catalogoDeAlmacen({ conUnidadPorConfirmar })
+            : compraComoLogistica(perfil)
+              ? catalogoDePlanta({ conUnidadPorConfirmar })
+              : insumosDeOficina({ conUnidadPorConfirmar }),
+        ),
     // Quien compra como Logística da de alta ahí mismo el material que no está en el
     // catálogo; la administradora no (el de su RQ lo resuelve Almacén).
     compra && compraComoLogistica(perfil)
@@ -135,15 +144,32 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
   const paraComprar = compra
     ? { proveedores, materiales, puedeRegistrarProveedor: puede(perfil, compraComoLogistica(perfil) ? 'proveedores.editar' : ['proveedores.editar', 'proveedores.oficina']), altaDeMaterial }
     : null
+  // Lo que cada RQ espera de otra área (reglas 15 y 17, entrega 4): desde qué
+  // día se sigue sin esperar y si ya se siguió. Si no se pudo leer, la bandeja
+  // sigue como antes, sin ofrecerlo; la base frena igual.
+  const esperas =
+    (await esperasDeRequerimientos(
+      requerimientos
+        .filter((r) => r.estado === 'PEDIDO' || r.estado === 'POR_ATENDER' || (r.estado === 'EN_ATENCION' && !r.revision_stock_en) || (!r.validado_en && r.estado !== 'ANULADO' && r.estado !== 'ENTREGADO'))
+        .map((r) => r.id),
+    )) ?? new Map<string, EsperaDelRequerimiento[]>()
+  const esperaDe = (r: RequerimientoListado, regla: string) => esperas.get(r.id)?.find((e) => e.regla === regla)
+  // Lo que Almacén revisa hoy: lo por atender, el pedido que ya esperó la
+  // validación y el RQ que quien compra ya compra sin su revisión.
+  const seRevisa = (r: RequerimientoListado) =>
+    recibe &&
+    (r.estado === 'POR_ATENDER' ||
+      (r.estado === 'PEDIDO' && Boolean(r.area_id) && Boolean(esperaDe(r, REGLAS_DE_MATERIALES.pedidoSinValidar)?.puedeSeguir)) ||
+      (r.estado === 'EN_ATENCION' && !r.revision_stock_en && Boolean(esperaDe(r, REGLAS_DE_MATERIALES.comprarSinRevision)?.siguio)))
   // Almacén asocia o da de alta el material nuevo al revisar el stock: el catálogo
   // solo se carga si hay alguno por revisar.
-  const hayNuevos = recibe && requerimientos.some((r) => r.estado === 'POR_ATENDER' && r.lineas.some((l) => l.material_nuevo && !l.material_id))
+  const hayNuevos = requerimientos.some((r) => seRevisa(r) && r.lineas.some((l) => l.material_nuevo && !l.material_id))
   // Al revisar el stock, Almacén ve al lado de cada insumo lo que dice el
   // sistema: cuánto está libre y cuánto ya es de otros códigos internos (DKS,
   // 2026-10-20). Solo de los materiales de los RQ que esperan esa revisión; si
   // hay un material nuevo por asociar, de todos, para ver el del que elija.
   const porRevisar = recibe
-    ? [...new Set(requerimientos.flatMap((r) => (r.estado === 'POR_ATENDER' ? r.lineas.flatMap((l) => (l.material_id ? [l.material_id] : [])) : [])))]
+    ? [...new Set(requerimientos.flatMap((r) => (seRevisa(r) ? r.lineas.flatMap((l) => (l.material_id ? [l.material_id] : [])) : [])))]
     : []
   // «Entregado» pide antes la salida del kardex de cada insumo: a quien despacha
   // se le dice cuántos faltan en cada RQ listo.
@@ -203,7 +229,7 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
     requerimientos.sort((a, b) => orden(a) - orden(b) || desde(a) - desde(b))
     for (const r of requerimientos) grupoDe.set(r.id, String(orden(r)))
   }
-  const grupos = compra ? insumosPorComprar(requerimientos, compraDe, metrado, espera) : []
+  const grupos = compra ? insumosPorComprar(requerimientos, compraDe, metrado, espera, esperas) : []
   const porComprar = grupos.reduce((suma, g) => suma + g.insumos.length, 0)
   const cuenta = { abiertos: requerimientos.length, comprar: porComprar, todos: requerimientos.length }
 
@@ -321,6 +347,8 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
                       espera={espera.get(r.id)}
                       recorrido={recorridos ? describirRecorridoDelRequerimiento(recorridos.get(r.id) ?? []) : undefined}
                       grupo={grupoDe.get(r.id)}
+                      esperas={esperas.get(r.id)}
+                      seRevisa={seRevisa(r)}
                     />
                   ))
                 )}
@@ -393,7 +421,12 @@ function insumosPorComprar(
   compraDe: CompraDe,
   metrado: Map<string, MetradoDelInsumo>,
   espera: Map<string, PasoDelRecorrido>,
+  esperas: Map<string, EsperaDelRequerimiento[]>,
 ): GrupoPorComprar[] {
+  // El RQ que Almacén no revisó y ya esperó sus días hábiles (regla 17): se
+  // compra entero, con el motivo de quien compra en la orden.
+  const sinRevision = (r: RequerimientoListado) =>
+    r.estado === 'POR_ATENDER' && Boolean(esperas.get(r.id)?.find((e) => e.regla === REGLAS_DE_MATERIALES.comprarSinRevision)?.puedeSeguir)
   // El que más espera, arriba (plan 0): desde que lo tiene quien compra.
   const desde = (r: RequerimientoListado) => {
     const en = espera.get(r.id)?.en
@@ -405,12 +438,12 @@ function insumosPorComprar(
       tipo,
       ...TITULO_POR_COMPRAR[tipo],
       insumos: requerimientos
-        .filter((r) => tipoDeRequerimiento(r) === tipo && (r.estado === 'SIN_STOCK' || r.estado === 'EN_ATENCION'))
+        .filter((r) => tipoDeRequerimiento(r) === tipo && (r.estado === 'SIN_STOCK' || r.estado === 'EN_ATENCION' || sinRevision(r)))
         .sort((a, b) => desde(a) - desde(b))
         .flatMap((r) =>
           r.lineas
             // Lo que se pasa del metrado sin el visto de Requerimientos no va en una OC (la base lo rechaza).
-            .filter((l) => l.en_stock !== null && l.en_stock < l.cantidad && (!l.orden_compra || l.compra_rechazada) && !frenaElRq(metrado.get(l.id)?.estado))
+            .filter((l) => (sinRevision(r) ? l.en_stock === null : l.en_stock !== null && l.en_stock < l.cantidad) && (!l.orden_compra || l.compra_rechazada) && !frenaElRq(metrado.get(l.id)?.estado))
             .map((l) => ({
               id: l.id,
               requerimiento_id: r.id,
@@ -426,6 +459,7 @@ function insumosPorComprar(
               fecha_requerida: r.fecha_requerida,
               dias: espera.get(r.id)?.dias ?? null,
               desde: espera.get(r.id)?.en ?? null,
+              sinRevision: sinRevision(r),
             })),
         ),
     }))
@@ -448,6 +482,8 @@ function Fila({
   espera,
   recorrido,
   grupo,
+  esperas,
+  seRevisa,
 }: {
   rq: RequerimientoListado
   recibe: boolean
@@ -470,7 +506,13 @@ function Fila({
   recorrido: PasoDescrito[] | undefined
   /** En «Por atender», su grupo en el orden: le toca / no / frenado, y si lo tiene el puesto de quien mira. */
   grupo?: string
+  /** Lo que espera de otra área (reglas 15 y 17): desde qué día se sigue sin esperar y si ya se siguió. */
+  esperas: EsperaDelRequerimiento[] | undefined
+  /** Si quien mira revisa hoy su stock (`seRevisa` de la página). */
+  seRevisa: boolean
 }) {
+  const sinValidar = esperas?.find((e) => e.regla === REGLAS_DE_MATERIALES.pedidoSinValidar)
+  const sinRevision = esperas?.find((e) => e.regla === REGLAS_DE_MATERIALES.comprarSinRevision)
   const estado = estadoDelRequerimiento(rq)
   // Los insumos que se pasan del metrado sin el visto de Requerimientos.
   const frenados = rq.lineas.filter((l) => frenaElRq(metrado.get(l.id)?.estado))
@@ -481,7 +523,9 @@ function Fila({
   const quienCompra = administracion ? 'la administradora' : 'Logística'
   // Quien compra genera la OC mientras el RQ está por comprar o en compra y
   // queda algún insumo que Almacén no tenía completo y sin su OC viva.
-  const generaOc = compra && paraComprar && (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION')
+  // También el RQ que Almacén no revisó y ya esperó sus días hábiles (regla 17).
+  const compraSinRevision = rq.estado === 'POR_ATENDER' && Boolean(sinRevision?.puedeSeguir)
+  const generaOc = compra && paraComprar && (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION' || compraSinRevision)
     && rq.lineas.some((l) => faltaComprar(l) && (!l.orden_compra || l.compra_rechazada) && !frenados.includes(l))
   const pasos = [
     [`Registrado ${fechaHora(rq.creado_en)}`, rq.fecha_requerida ? `se necesita el ${fecha(rq.fecha_requerida)}` : null].filter(Boolean).join(' · '),
@@ -569,6 +613,17 @@ function Fila({
           {/* Entre 768 y 1279 px el nombre largo del puesto parte en dos renglones: «Supervisor de
               maestranza · desde hoy» en uno solo pedía 267 px de columna y la tabla se salía
               73 px de su tarjeta a 1024. */}
+          {/* Siguió sin esperar y el área todavía no da su paso (entrega 4): la excepción, en ámbar. */}
+          {sinValidar?.siguio && rq.estado !== 'PEDIDO' && (
+            <Insignia tono="aviso" title="Almacén lo revisó sin esperar la validación de Requerimientos" data-sin-validar>
+              Sin validar
+            </Insignia>
+          )}
+          {sinRevision?.siguio && (
+            <Insignia tono="aviso" title="Se compró sin esperar la revisión de stock de Almacén" data-sin-revision>
+              Sin revisión de stock
+            </Insignia>
+          )}
           <DiasEnEspera
             dias={espera?.dias}
             desde={espera?.en}
@@ -611,8 +666,20 @@ function Fila({
               ; si deja de pasarse, queda para revisar aquí.
             </p>
           )}
-          {recibe && rq.estado === 'POR_ATENDER' && !freno && (
+          {recibe && rq.estado === 'PEDIDO' && !seRevisa && (
+            <p className="max-w-xs basis-full text-xs text-texto-suave md:text-right" data-espera-validacion>
+              <span className="font-medium text-texto">Espera la validación de Requerimientos.</span>{' '}
+              {!rq.area_id
+                ? 'El pedido no dice qué área lo necesita: Requerimientos la elige al validarlo.'
+                : sinValidar?.sigueEl && sinValidar.modo !== 'FRENA'
+                  ? `Si no la da, desde el ${fecha(sinValidar.sigueEl)} puedes revisarlo sin esperar.`
+                  : 'Cuando la dé, queda aquí para revisar.'}
+            </p>
+          )}
+          {seRevisa && !freno && (
             <RevisarStock
+              sinValidar={rq.estado === 'PEDIDO'}
+              tarde={rq.estado === 'EN_ATENCION'}
               id={rq.id}
               numero={rq.numero}
               codigo={rq.codigo_interno}
@@ -636,6 +703,21 @@ function Fila({
               <ShoppingCart aria-hidden className="size-4" />
               Generar OC
             </EnlaceBoton>
+          )}
+          {compra && rq.estado === 'POR_ATENDER' && !freno && sinRevision && sinRevision.modo !== 'FRENA' && (
+            <p className="order-last max-w-xs basis-full text-xs text-texto-suave md:text-right" data-espera-revision>
+              {compraSinRevision ? (
+                <>
+                  <span className="font-medium text-aviso">Almacén no revisó el stock en dos días hábiles.</span> Puedes comprarlo sin
+                  esperar: la orden pide un motivo corto y llega a Gerencia marcada «sin revisión de stock».
+                </>
+              ) : (
+                <>
+                  <span className="font-medium text-texto">Espera la revisión de stock de Almacén.</span>
+                  {sinRevision.sigueEl && ` Si no la hace, desde el ${fecha(sinRevision.sigueEl)} puedes comprarlo sin esperar.`}
+                </>
+              )}
+            </p>
           )}
           {/* Un solo primario: con «Generar OC» al lado, «Lo estoy comprando» va con borde. */}
           {compra && rq.estado === 'SIN_STOCK' && (

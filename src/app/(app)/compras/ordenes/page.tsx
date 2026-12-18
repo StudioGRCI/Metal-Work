@@ -20,6 +20,7 @@ import { devolucionesPorReponer } from '@/lib/datos/kardex'
 import { cargarOrdenesCompra, preciosAnterioresDeCompras, type OrdenCompraListada, type PrecioAnterior } from '@/lib/datos/logistica'
 import { plazosDeCompras } from '@/lib/datos/plazos-compras'
 import { recorridoDeOrdenesCompra } from '@/lib/datos/recorrido'
+import { compraConUnidadPorConfirmar } from '@/lib/datos/reglas-entre-areas'
 import { proveedoresParaCompra } from '@/lib/datos/proveedores'
 import { ocParaDetector } from '@/lib/dominio/adquisiciones'
 import { ORIGEN_COMPRA, puedeIrARecojo, situacionCompra } from '@/lib/dominio/logistica'
@@ -64,7 +65,8 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
     cargarOrdenesCompra(),
     // Logística elige de su padrón (decisión D6); ADMIN, de todos.
     emite ? proveedoresParaCompra(perfil.rol.codigo === 'ADMIN' ? undefined : 'logistica') : Promise.resolve([]),
-    emite ? catalogoDePlanta() : Promise.resolve([]),
+    // Con la regla 20 avisando, también lo que tiene la unidad por confirmar (entrega 4).
+    emite ? compraConUnidadPorConfirmar().then((conUnidadPorConfirmar) => catalogoDePlanta({ conUnidadPorConfirmar })) : Promise.resolve([]),
     emite ? codigosParaElegir() : Promise.resolve(null),
     // Las categorías y unidades para dar de alta el material que no está en el catálogo.
     emite

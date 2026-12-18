@@ -16955,6 +16955,20 @@ export type Database = {
       }
     }
     Functions: {
+      abiertos_del_material: {
+        Args: {
+          p_materiales: string[] | null
+        }
+        Returns: {
+          material: string | null
+          tipo: string | null
+          documento: string | null
+          numero: string | null
+          codigo_interno: string | null
+          cantidad: number | null
+          estado: string | null
+        }[]
+      }
       abrir_informes_mensuales: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -19835,6 +19849,15 @@ export type Database = {
           creado_en: string | null
           en_borrador: boolean | null
           orden_id: string | null
+        }[]
+      }
+      compras_sin_revision_de_stock: {
+        Args: {
+          p_compras: string[] | null
+        }
+        Returns: {
+          compra: string | null
+          requerimientos: string | null
         }[]
       }
       comprobante_de_gasto_anotado: {
@@ -24928,6 +24951,22 @@ export type Database = {
           comprar: number | null
         }[]
       }
+      requerimientos_entre_areas: {
+        Args: {
+          p_ids: string[] | null
+        }
+        Returns: {
+          requerimiento: string | null
+          regla: string | null
+          modo: string | null
+          dias_de_espera: number | null
+          desde: string | null
+          dias_habiles: number | null
+          sigue_el: string | null
+          puede_seguir: boolean | null
+          siguio: boolean | null
+        }[]
+      }
       requerimientos_por_autorizar: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -27792,6 +27831,12 @@ export type Database = {
       }
       ve_documentacion_de_unidades: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      ve_el_requerimiento: {
+        Args: {
+          p_rq: string | null
+        }
         Returns: boolean
       }
       ve_la_orden_de_compra: {

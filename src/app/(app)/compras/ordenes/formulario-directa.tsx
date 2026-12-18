@@ -5,6 +5,8 @@ import { type ReactNode, useMemo, useRef, useState } from 'react'
 
 import { registrarDocumentoCompra } from '@/app/(app)/materiales/atencion/acciones-documentos'
 import { CodigoInternoConLista } from '@/components/codigo-interno/elegir-codigo'
+import { AbiertosDelMaterial } from '@/components/compras/abiertos-del-material'
+import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
 import { PrecioConOSinIgv } from '@/components/compras/precio-con-o-sin-igv'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
@@ -53,6 +55,12 @@ export type InsumoParaCompra = {
   unidad: string
   /** El material del catálogo de Almacén con que se pidió: la línea de la orden lo trae puesto. */
   material_id: string | null
+  /**
+   * Su RQ espera todavía la revisión de stock de Almacén, y ya esperó sus días
+   * hábiles (regla 17, entrega 4): se compra con un motivo corto, la orden llega
+   * a Gerencia marcada «sin revisión de stock» y Almacén recibe el aviso.
+   */
+  sinRevision?: boolean
 }
 
 function lineaVacia(conIgv = false): Linea {
@@ -366,6 +374,7 @@ function FormularioCompraDirecta({
     for (const i of insumos ?? []) if (!vistos.has(i.requerimiento_id)) vistos.set(i.requerimiento_id, i)
     return [...vistos.values()]
   }, [insumos])
+  const sinRevision = requerimientos.filter((r) => r.sinRevision)
 
   // Los materiales que se dieron de alta con la ventana abierta: la lista de la
   // pantalla no los trae hasta que se ponga al día, y la línea tiene que poder elegirlos.
@@ -381,10 +390,17 @@ function FormularioCompraDirecta({
     return [...materiales, ...nuevos.filter((n) => !vistos.has(n.id))]
   }, [materiales, nuevos])
   const opcionesMaterial = useMemo(
-    () => catalogo.map((m) => ({ valor: m.id, etiqueta: m.descripcion, detalle: [m.codigo, m.unidad].filter(Boolean).join(' · ') })),
+    () =>
+      catalogo.map((m) => ({
+        valor: m.id,
+        etiqueta: m.descripcion,
+        detalle: [m.codigo, m.unidad_pendiente ? `${m.unidad ?? 'unidad'} por confirmar` : m.unidad].filter(Boolean).join(' · '),
+      })),
     [catalogo],
   )
   const unidadDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.unidad])), [catalogo])
+  // Los de unidad por confirmar (regla 20): se compran, y Almacén la confirma al recibirlos.
+  const porConfirmar = useMemo(() => new Set(catalogo.filter((m) => m.unidad_pendiente).map((m) => m.id)), [catalogo])
   function pedirAlta(clave: string, texto: string) {
     setAvisoAlta(null)
     setSugeridoAlta(texto)
@@ -675,6 +691,11 @@ function FormularioCompraDirecta({
                 <Trash2 aria-hidden className="size-4" />
               </Boton>
               <ImporteDeLaLinea linea={l} conFactura={conFactura} divisa={divisa} />
+              {porConfirmar.has(l.material_id) && (
+                <p className="text-xs text-texto-suave sm:col-span-4" data-unidad-por-confirmar>
+                  Su unidad está por confirmar: se compra en {unidadDe.get(l.material_id) ?? 'la que tiene'} y Almacén la confirma al recibirlo.
+                </p>
+              )}
               {altaDeMaterial && !l.material_id && (
                 <div className="sm:col-span-4">
                   <button
@@ -749,6 +770,15 @@ function FormularioCompraDirecta({
             </p>
           )}
         </fieldset>
+        {/* La directa que compra lo que ya pide un RQ o ya compra otra OC: lo dice, para unirla (entrega 4). */}
+        {!deInsumos && !deArea && (
+          <AbiertosDelMaterial
+            para="compra"
+            materiales={lineas.map((l) => l.material_id)}
+            nombres={Object.fromEntries(catalogo.map((m) => [m.id, m.descripcion]))}
+            unidades={Object.fromEntries(catalogo.map((m) => [m.id, m.unidad]))}
+          />
+        )}
 
         <Campo
           etiqueta={conFactura ? 'Factura (opcional)' : 'Comprobante (opcional)'}
@@ -794,6 +824,19 @@ function FormularioCompraDirecta({
           />
         )}
 
+        {sinRevision.length > 0 && (
+          <>
+            {sinRevision.map((r) => (
+              <input key={r.requerimiento_id} type="hidden" name="rq_sin_revision" value={r.requerimiento_id} />
+            ))}
+            <MotivoParaSeguir
+              falta={`Almacén todavía no revisa el stock ${sinRevision.length === 1 ? `del ${sinRevision[0].requerimiento}` : `de ${sinRevision.map((r) => r.requerimiento).join(', ')}`}, y ya pasaron los dos días hábiles de espera.`}
+              espera="Almacén"
+              luego="la orden llega a Gerencia marcada «sin revisión de stock» y Almacén recibe el aviso para revisar lo que tenía."
+              ejemplo="Ej.: el área lo necesita y Almacén no tiene cómo contarlo hoy"
+            />
+          </>
+        )}
         <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de compra" disabled={!proveedorId || !listas} />
       </form>
       {altaDeMaterial && (

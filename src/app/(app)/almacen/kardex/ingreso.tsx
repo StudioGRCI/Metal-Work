@@ -3,6 +3,7 @@ import {useState} from 'react'
 import {Boton} from '@/components/ui/boton'
 import {Campo,Entrada,Seleccion} from '@/components/ui/campos'
 import {Ventana} from '@/components/ui/ventana'
+import {AbiertosDelMaterial} from '@/components/compras/abiertos-del-material'
 import {cn} from '@/lib/utils'
 import {useEnvio} from '@/lib/envio'
 import type {MaterialParaConteo} from '@/lib/datos/atencion-materiales'
@@ -59,6 +60,8 @@ export function NuevoIngreso({materiales,unidades,despachos}:{materiales:Materia
  <Campo etiqueta="Moneda" htmlFor="ing-moneda"><Seleccion id="ing-moneda" name="moneda"><option value="PEN">Soles</option><option value="USD">Dólares</option></Seleccion></Campo>
  <Campo etiqueta="Precio unitario" htmlFor="ing-precio" ayuda="Sin IGV. Si no se conoce, quedará pendiente de valorización."><Entrada id="ing-precio" name="precio" type="number" min={0} step="0.01" inputMode="decimal"/></Campo>
  </div>
+ {/* Lo que entra por fuera de una compra y ya tiene una OC o un RQ abiertos: lo dice, para unirlo (entrega 4). */}
+ {origen==='INGRESO_GENERAL'&&<AbiertosDelMaterial para="ingreso" materiales={elegido?[elegido.id]:[]} unidades={elegido?{[elegido.id]:elegido.unidad}:undefined}/>}
  {origen==='DEVOLUCION'&&!libre&&<Campo etiqueta="Entrega o salida que se devuelve" htmlFor="ing-devolucion" requerido><Seleccion id="ing-devolucion" name="devolucion" required defaultValue=""><option value="">Elige la entrega original</option>{despachos.map(d=><option key={d.id} value={d.id}>{d.etiqueta}</option>)}</Seleccion></Campo>}
  {envio.error&&<p role="alert" className="text-sm text-peligro">{envio.error}</p>}
  <Boton type="submit" cargando={envio.enviando} disabled={ambiguo}>Confirmar ingreso</Boton>

@@ -4,6 +4,7 @@ import { Check, ClipboardCheck, PackageCheck, PackageX, ShoppingCart } from 'luc
 import { Fragment, useMemo, useState } from 'react'
 
 import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
+import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
 import { SeleccionBuscable } from '@/components/ui/seleccion-buscable'
@@ -247,6 +248,8 @@ export function RevisarStock({
   insumos,
   materiales,
   stockDelCatalogo,
+  sinValidar,
+  tarde,
 }: {
   id: string
   numero: string
@@ -259,6 +262,16 @@ export function RevisarStock({
   materiales: MaterialParaRequerimiento[]
   /** El stock de cada material del catálogo con kardex, para el material nuevo que se asocie; vacío si no se pudo leer. */
   stockDelCatalogo: Record<string, StockDelSistema> | null
+  /**
+   * El pedido que Requerimientos no valida y ya esperó sus días hábiles (regla
+   * 15, entrega 4): se revisa con un motivo corto y Requerimientos recibe el aviso.
+   */
+  sinValidar?: boolean
+  /**
+   * El RQ que quien compra ya compra sin esta revisión (regla 17): se revisa
+   * igual, para separar lo que había, y quien compra recibe el aviso.
+   */
+  tarde?: boolean
 }) {
   const avisar = useAvisar()
   const [abierta, setAbierta] = useState(false)
@@ -274,13 +287,17 @@ export function RevisarStock({
         }}
       >
         <ClipboardCheck aria-hidden className="size-4" />
-        Revisar stock
+        {sinValidar ? 'Revisar sin la validación' : 'Revisar stock'}
       </Boton>
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Revisar stock · ${numero}`}
-        descripcion={`Anota cuánto tienes de cada insumo. Lo que tienes completo no se compra; lo que falta le llega a ${compra}.`}
+        descripcion={
+          tarde
+            ? `${compra[0].toUpperCase()}${compra.slice(1)} ya lo compra sin esta revisión. Anota cuánto tienes de cada insumo: lo que tenías queda separado para este RQ y ${compra} recibe el aviso.`
+            : `Anota cuánto tienes de cada insumo. Lo que tienes completo no se compra; lo que falta le llega a ${compra}.`
+        }
         ancho="lg"
       >
         <FormularioStock
@@ -288,6 +305,8 @@ export function RevisarStock({
           id={id}
           codigo={codigo}
           compra={compra}
+          sinValidar={sinValidar}
+          tarde={tarde}
           insumos={insumos}
           materiales={materiales}
           stockDelCatalogo={stockDelCatalogo}
@@ -309,6 +328,8 @@ function FormularioStock({
   insumos,
   materiales,
   stockDelCatalogo,
+  sinValidar,
+  tarde,
   alTerminar,
 }: {
   id: string
@@ -317,6 +338,8 @@ function FormularioStock({
   insumos: InsumoPorRevisar[]
   materiales: MaterialParaRequerimiento[]
   stockDelCatalogo: Record<string, StockDelSistema> | null
+  sinValidar?: boolean
+  tarde?: boolean
   /** Con lo que contestó la base al revisar; sin nada, al cancelar. */
   alTerminar: (r?: { mensaje?: string; datos?: { salio?: boolean } }) => void
 }) {
@@ -475,12 +498,24 @@ function FormularioStock({
           placeholder="Por ejemplo: de 2 mm quedan 3 planchas en el estante B; de 3 mm no hay."
         />
       </Campo>
+      {sinValidar && (
+        <MotivoParaSeguir
+          falta="Requerimientos todavía no valida este pedido, y ya pasaron los dos días hábiles de espera."
+          espera="Requerimientos"
+          luego="tu revisión queda hecha y Requerimientos recibe el aviso para validarlo después."
+          ejemplo="Ej.: el área lo necesita para mañana"
+        />
+      )}
       <p role="status" className="text-sm text-texto-suave">
         {!todos
           ? `Anota cuánto tienes de cada insumo (${anotados.length} de ${insumos.length}).`
-          : faltan === 0
-            ? 'Tienes todo: queda listo en almacén y al área le llega el aviso para recogerlo.'
-            : `${faltan === 1 ? 'Se compra' : 'Se compran'} ${faltan} de ${insumos.length} ${insumos.length === 1 ? 'insumo' : 'insumos'}: a ${compra} le llega solo lo que falta.`}
+          : tarde
+            ? anotados.every((l) => Number(valores[l.item]) === 0)
+              ? `No tenías nada: ${compra} sigue con la compra.`
+              : `Lo que tienes queda separado para este RQ, y ${compra} recibe el aviso de que había parte.`
+            : faltan === 0
+              ? 'Tienes todo: queda listo en almacén y al área le llega el aviso para recogerlo.'
+              : `${faltan === 1 ? 'Se compra' : 'Se compran'} ${faltan} de ${insumos.length} ${insumos.length === 1 ? 'insumo' : 'insumos'}: a ${compra} le llega solo lo que falta.`}
       </p>
       {error && (
         <p role="alert" className="text-sm text-peligro">

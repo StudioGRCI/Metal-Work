@@ -36,21 +36,32 @@ export type CompraMaterialPendiente = Vistas<'v_orden_compra_material_pendiente'
   validacion: ValidacionIngreso
 }
 export type ExistenciaMaterial = Vistas<'v_existencias_materiales'>
-export type MaterialParaConteo = { id: string; descripcion: string; codigo: string; unidad: string | null }
+export type MaterialParaConteo = {
+  id: string
+  descripcion: string
+  codigo: string
+  unidad: string | null
+  /** Su unidad está por confirmar: solo viene en el catálogo para comprar con la regla 20 avisando (entrega 4). */
+  unidad_pendiente?: boolean
+}
+
+/** Para comprar: con la regla 20 avisando, también los materiales con la unidad por confirmar. */
+export type OpcionesDelCatalogo = { conUnidadPorConfirmar?: boolean }
 export type ResponsableMaterial = Pick<Tablas<'usuarios'>, 'id' | 'nombres' | 'apellidos' | 'area_id'>
 export type AreaMaterial = Pick<Tablas<'areas'>, 'id' | 'codigo' | 'nombre'>
 
-async function catalogoCompleto(db: Awaited<ReturnType<typeof createClient>>, soloDeOficina = false, sinOficina = false) {
+async function catalogoCompleto(db: Awaited<ReturnType<typeof createClient>>, soloDeOficina = false, sinOficina = false, opciones: OpcionesDelCatalogo = {}) {
   const materiales: MaterialParaConteo[]=[]
   let ultimo: string|undefined
   for (;;) {
-    let consulta=db.from('materiales').select('id,descripcion,codigo,unidad:unidades_medida(codigo),categoria:categorias_material(codigo)')
-      .eq('activo',true).eq('unidad_pendiente',false).order('id').limit(1000)
+    let consulta=db.from('materiales').select('id,descripcion,codigo,unidad_pendiente,unidad:unidades_medida(codigo),categoria:categorias_material(codigo)')
+      .eq('activo',true).order('id').limit(1000)
+    if(!opciones.conUnidadPorConfirmar)consulta=consulta.eq('unidad_pendiente',false)
     if(soloDeOficina)consulta=consulta.eq('de_oficina',true)
     if(ultimo)consulta=consulta.gt('id',ultimo)
     const {data,error}=await consulta
     if(error)throw new Error(`No se pudo cargar el catálogo de Almacén: ${error.message}`)
-    materiales.push(...(data??[]).filter(m=>!sinOficina||!esCategoriaDeOficina(m.categoria?.codigo)).map(m=>({id:m.id,descripcion:m.descripcion,codigo:m.codigo,unidad:m.unidad?.codigo??null})))
+    materiales.push(...(data??[]).filter(m=>!sinOficina||!esCategoriaDeOficina(m.categoria?.codigo)).map(m=>({id:m.id,descripcion:m.descripcion,codigo:m.codigo,unidad:m.unidad?.codigo??null,...(m.unidad_pendiente?{unidad_pendiente:true}:{})})))
     if(!data?.length||data.length<1000)break
     ultimo=data[data.length-1].id
   }
@@ -58,8 +69,8 @@ async function catalogoCompleto(db: Awaited<ReturnType<typeof createClient>>, so
 }
 
 /** Todo el catálogo activo de Almacén, en orden alfabético. */
-export async function catalogoDeAlmacen(): Promise<MaterialParaConteo[]> {
-  return (await catalogoCompleto(await createClient())).data
+export async function catalogoDeAlmacen(opciones: OpcionesDelCatalogo = {}): Promise<MaterialParaConteo[]> {
+  return (await catalogoCompleto(await createClient(), false, false, opciones)).data
 }
 
 /**
@@ -67,8 +78,8 @@ export async function catalogoDeAlmacen(): Promise<MaterialParaConteo[]> {
  * ADM_…), para que Logística no compre útiles de oficina entre las planchas
  * (pedido 24). Lo que Administración sumó del catálogo de Almacén sigue aquí.
  */
-export async function catalogoDePlanta(): Promise<MaterialParaConteo[]> {
-  return (await catalogoCompleto(await createClient(), false, true)).data
+export async function catalogoDePlanta(opciones: OpcionesDelCatalogo = {}): Promise<MaterialParaConteo[]> {
+  return (await catalogoCompleto(await createClient(), false, true, opciones)).data
 }
 
 /**
@@ -76,8 +87,8 @@ export async function catalogoDePlanta(): Promise<MaterialParaConteo[]> {
  * lo que una OC de área compra, sin las planchas ni los perfiles de planta
  * (observaciones de Administración, pedido 24).
  */
-export async function insumosDeOficina(): Promise<MaterialParaConteo[]> {
-  return (await catalogoCompleto(await createClient(), true)).data
+export async function insumosDeOficina(opciones: OpcionesDelCatalogo = {}): Promise<MaterialParaConteo[]> {
+  return (await catalogoCompleto(await createClient(), true, false, opciones)).data
 }
 
 async function existenciasCompletas(db: Awaited<ReturnType<typeof createClient>>) {

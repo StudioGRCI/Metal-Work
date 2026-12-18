@@ -123,7 +123,20 @@ type PorCompletar = {
  * lo necesita y completa para qué es (`completa`).
  * Corrige lo que la tarjeta muestra: se cierra con la lista ya al día.
  */
-export function ValidarRequerimiento({ id, numero, area, completa }: { id: string; numero: string; area: string; completa?: PorCompletar }) {
+export function ValidarRequerimiento({
+  id,
+  numero,
+  area,
+  completa,
+  despues,
+}: {
+  id: string
+  numero: string
+  area: string
+  completa?: PorCompletar
+  /** Almacén ya lo revisó sin esperar (regla 15): quién y por qué. */
+  despues?: { motivo: string; puesto: string }
+}) {
   const [abierta, setAbierta] = useState(false)
   const [, setAviso] = useEstadoCompartido<string | null>(CLAVE_DEL_AVISO, null)
   const { alEnviar, enviando, error } = useEnvio(
@@ -148,7 +161,9 @@ export function ValidarRequerimiento({ id, numero, area, completa }: { id: strin
         alCerrar={() => setAbierta(false)}
         titulo={`Validar el pedido ${numero}`}
         descripcion={
-          completa
+          despues
+            ? `${despues.puesto} lo revisó sin esperar tu validación: «${despues.motivo}». Valídalo para cerrar el pendiente; a ${area} le llega que lo validaste. Si algo está mal, ciérrala y corrígelo antes.`
+            : completa
             ? `${area} pidió solo los insumos: pon el área que los necesita y para qué son. Después pasa a Almacén y a quien lo pidió le llega que lo validaste.`
             : `Pasa a Almacén para revisar el stock, y a ${area} le llega que lo validaste. Si se pasa del metrado de Diseño, Almacén lo revisa cuando tenga su sustento y el visto. Si algo está mal, ciérrala y corrígelo antes.`
         }
@@ -156,6 +171,7 @@ export function ValidarRequerimiento({ id, numero, area, completa }: { id: strin
       >
         <form onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={id} />
+          {despues && <input type="hidden" name="despues" value="1" />}
           {completa && (
             <>
               <Campo etiqueta="Área que lo necesita" htmlFor={`rq-area-validacion-${id}`} requerido>

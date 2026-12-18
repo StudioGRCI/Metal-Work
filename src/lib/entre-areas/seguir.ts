@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { mensajeDeError } from '@/lib/acciones'
-import { CAMPO_MOTIVO_PARA_SEGUIR, limpiarMotivo, problemaDelMotivo, type ReglaDeCompras } from '@/lib/dominio/seguir-sin-esperar'
+import { CAMPO_MOTIVO_PARA_SEGUIR, limpiarMotivo, problemaDelMotivo, type ReglaQueDejaSeguir } from '@/lib/dominio/seguir-sin-esperar'
 import type { createClient } from '@/lib/supabase/server'
 
 type Cliente = Awaited<ReturnType<typeof createClient>>
@@ -18,8 +18,8 @@ type Cliente = Awaited<ReturnType<typeof createClient>>
 export async function seguirSinEsperar(
   supabase: Cliente,
   datos: FormData,
-  regla: ReglaDeCompras,
-  tipo: 'ORDEN_COMPRA' | 'ORDEN_SERVICIO',
+  regla: ReglaQueDejaSeguir,
+  tipo: 'ORDEN_COMPRA' | 'ORDEN_SERVICIO' | 'REQUERIMIENTO',
   documento: string,
   espera: string,
 ): Promise<string | null> {
