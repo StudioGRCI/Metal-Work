@@ -7,7 +7,9 @@
  *      unidad y una de tres, y tres del otro comprador) y Gerencia las aprueba.
  *   2. Administración carga sus OT; Contabilidad factura una de las de una
  *      unidad; Administración pasa tres OT a otro comprador con la función de
- *      «Editar OT» (`editar_ot_con_historial`), con su rol.
+ *      «Editar OT» (`editar_ot_con_historial`), con su rol. La facturada pasa
+ *      como pasaba antes del 18/12/2026 (hoy Contabilidad anula primero; lo
+ *      prueba probar-gerencia-cancela-la-venta.mjs).
  *   3. Administración, en Cotización: la de una unidad dice de qué OT fue la
  *      venta y ya no ofrece «Subir el PDF de la OT»; su recorrido dice
  *      «Pasó a otro comprador» y no espera a nadie. La de tres dice qué OT pasó
@@ -227,7 +229,20 @@ const factura = { id: (await uno('select gen_random_uuid() as id')).id, numero: 
 }
 await pasar(ots.ot1, cot.nueva1)
 await pasar(ots.ot2, cot.nueva3)
+// Desde la 20261226100000 (DKS, 18/12/2026: «No, Contabilidad anula primero»)
+// la unidad ya facturada no pasa a otro comprador. Este recorrido prueba cómo
+// se ve un paso de antes de esa regla, que puede estar en la base: la factura
+// se aparta un momento, por debajo, para que el paso entre como entraba antes.
+await base.query('begin')
+await base.query('set local session_replication_role = replica')
+await base.query(`update public.facturas_venta set anulada_en = now(), anulada_por = $2, motivo_anulacion = 'Apartada un momento (banco)'
+                   where id = $1`, [factura.id, ids.contabilidad])
+await base.query('commit')
 await pasar(ots.ot4, cot.nuevaf)
+await base.query('begin')
+await base.query('set local session_replication_role = replica')
+await base.query('update public.facturas_venta set anulada_en = null, anulada_por = null, motivo_anulacion = null where id = $1', [factura.id])
+await base.query('commit')
 // La que se reabre: su OT pasa a otro comprador y Gerencia la anula allí.
 await pasar(ots.ot5, cot.nuevar)
 {

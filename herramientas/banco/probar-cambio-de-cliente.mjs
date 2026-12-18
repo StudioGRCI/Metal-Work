@@ -12,7 +12,8 @@
 //   * de Ventas se alinea quien vendió (su nombre en la lista);
 //   * si la unidad vuelve a cambiar, el aviso viejo ya no pide «Enterado» y
 //     lleva al cambio vigente, y la franja pide el del nuevo;
-//   * lo que traba el cambio (la unidad en otra OT viva) se dice al abrir la
+//   * lo que traba el cambio (la unidad en otra OT viva, o ya facturada hasta que
+//     Contabilidad anula la factura) se dice al abrir la
 //     ventana, y la OT sin carrocería no ofrece el botón;
 //   * nada se sale de costado y no hay errores de consola.
 // Uso: BANCO_CLAVE=… [CAPTURAS=…] node herramientas/banco/probar-cambio-de-cliente.mjs
@@ -367,21 +368,19 @@ for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
 
 // 8. Lo que traba el cambio se dice al abrir la ventana, y la OT sin carrocería no lo ofrece
 {
-  // Una OT cuya unidad está también en otra OT viva (una garantía, una
-  // reparación): el cliente es de la unidad y cambiaría para las dos.
-  const conOtra = await uno(`select o.id, o.numero,
-                                    (select string_agg(t.numero, ', ' order by t.numero) from public.ordenes_trabajo t
-                                      where t.unidad_id = o.unidad_id and t.id <> o.id and t.estado <> 'ANULADA') as otras
-                               from public.ordenes_trabajo o
-                              where o.tipo_carroceria_id is not null and o.cliente_id is not null
-                                and o.estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA')
-                                and exists (select 1 from public.ordenes_trabajo t
-                                             where t.unidad_id = o.unidad_id and t.id <> o.id and t.estado <> 'ANULADA')
-                                and not exists (select 1 from public.liberaciones_tesoreria l where l.orden_id = o.id)
-                                and not exists (select 1 from public.ot_entregas e where e.orden_id = o.id)
-                              order by o.numero limit 1`)
-  comprobar(Boolean(conOtra), '[banco] hay una OT cuya unidad está en otra OT viva')
-  for (const [viewport, tam] of conOtra ? [[MONITOR, '1440'], [TELEFONO, '390']] : []) {
+  // La unidad de esta OT también en otra OT viva (una garantía en borrador): el
+  // cliente es de la unidad y cambiaría para las dos. Se arma aquí, como la
+  // deja el taller, para no depender de lo que dejaron otras corridas.
+  const otra = { id: (await uno('select gen_random_uuid() as id')).id, numero: `59${n}-${new Date().getFullYear()}` }
+  await base.query('begin')
+  await base.query('set local session_replication_role = replica')
+  await base.query(`insert into public.ordenes_trabajo
+                    select (jsonb_populate_record(null::public.ordenes_trabajo, to_jsonb(o) || jsonb_build_object(
+                             'id', $2::uuid, 'numero', $3::text, 'estado', 'BORRADOR', 'cotizacion_pdf_id', null))).*
+                      from public.ordenes_trabajo o where o.id = $1`, [ot, otra.id, otra.numero])
+  await base.query('commit')
+  const conOtra = { id: ot, numero: laOt.numero, otras: otra.numero }
+  for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
     const { pagina, contexto, errores } = await entrar('administracion.local@metalwork.test', viewport)
     await pagina.goto(`${BASE}/ordenes/${conOtra.id}`, { waitUntil: 'networkidle' })
     await pagina.locator('[data-cambiar-cliente]').click()
@@ -396,6 +395,55 @@ for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
     await pagina.screenshot({ path: `${CAPTURAS}/cambio-cliente-traba-${tam}.png` })
     comprobar((await seSaleDeCostado(pagina)) <= 1, `[Administración ${tam}] nada se sale de costado`)
     comprobar(errores.length === 0, `[Administración ${tam}] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
+    await contexto.close()
+  }
+  // La garantía de prueba se anula, no se borra: es un documento numerado.
+  await base.query('begin')
+  await base.query('set local session_replication_role = replica')
+  await base.query(`update public.ordenes_trabajo set estado = 'ANULADA', motivo_anulacion = 'OT de prueba del banco (cambio de cliente)'
+                     where id = $1`, [otra.id])
+  await base.query('commit')
+
+  // Con la unidad ya facturada (DKS, 18/12/2026: «No, Contabilidad anula
+  // primero»): Contabilidad registra un adelanto con su cuenta, la ventana lo
+  // dice al abrirse; Contabilidad lo anula y la ventana vuelve a pedir los datos.
+  const contabilidad = await idDe('contabilidad.local@metalwork.test')
+  const factura = { id: (await uno('select gen_random_uuid() as id')).id, numero: `E576-${n}` }
+  const rutaFactura = `${factura.id}/${factura.id}.pdf`
+  await base.query('begin')
+  await base.query(`insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+                    values ('facturas-venta', $1, $2::uuid, $2::text, '{"mimetype": "application/pdf", "size": 100}')`, [rutaFactura, contabilidad])
+  await como(contabilidad, `select public.registrar_factura_venta($1, $2, $3, (now() at time zone 'America/Lima')::date,
+                              (now() at time zone 'America/Lima')::date + 30, 'PEN', 9000, 'Adelanto 10 %', $4, 'factura.pdf')`,
+  [factura.id, cotC, factura.numero, rutaFactura])
+  await base.query('commit')
+  const ventanaDeLaOt = async (viewport) => {
+    const s = await entrar('administracion.local@metalwork.test', viewport)
+    await s.pagina.goto(`${BASE}/ordenes/${ot}`, { waitUntil: 'networkidle' })
+    await s.pagina.locator('[data-cambiar-cliente]').click()
+    const ventana = s.pagina.getByRole('dialog')
+    await ventana.waitFor({ timeout: 15000 })
+    return { ...s, ventana }
+  }
+  for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
+    const { pagina, contexto, errores, ventana } = await ventanaDeLaOt(viewport)
+    const traba = limpio(await ventana.locator('[data-traba-del-cambio]').innerText().catch(() => ''))
+    comprobar(traba.includes(`facturada a su cliente de ahora (${factura.numero}). Contabilidad anula primero esa factura`)
+      && (await ventana.locator('#cambio-venta, #cambio-motivo').count()) === 0
+      && await ventana.getByRole('button', { name: 'Cambiar de cliente y avisar' }).isDisabled(),
+    `[Administración ${tam}] con la unidad facturada, la ventana lo dice al abrirse y no deja enviar («${traba.slice(0, 130)}»)`)
+    await pagina.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
+    await pagina.screenshot({ path: `${CAPTURAS}/cambio-cliente-factura-${tam}.png` })
+    comprobar(errores.length === 0, `[Administración ${tam}] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
+    await contexto.close()
+  }
+  await base.query('begin')
+  await como(contabilidad, `select public.anular_factura_venta($1, 'Se anula para pasar la unidad a otro cliente (banco)')`, [factura.id])
+  await base.query('commit')
+  {
+    const { contexto, ventana } = await ventanaDeLaOt(MONITOR)
+    comprobar((await ventana.locator('[data-traba-del-cambio]').count()) === 0 && (await ventana.locator('#cambio-motivo, [data-sin-ventas]').count()) >= 1,
+      '[Administración] con la factura anulada por Contabilidad, la ventana vuelve a pedir los datos del cambio')
     await contexto.close()
   }
 

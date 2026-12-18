@@ -670,6 +670,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                       orden={{ id: orden.id, numero: orden.numero, actualizado_en: orden.actualizado_en, cliente: cliente?.razon_social ?? null, fecha_entrega: orden.fecha_entrega_comprometida ?? null }}
                       ventas={ventasParaCambio}
                       traba={trabaDelCambio}
+                      conVenta={Boolean(orden.cotizacion_pdf_id)}
                     />
                   )}
                   <EditarOrden orden={orden} />

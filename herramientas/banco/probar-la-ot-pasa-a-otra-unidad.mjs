@@ -10,8 +10,8 @@
  *   2. Administración carga las tres OT de la primera y una de la tercera.
  *   3. En el monitor, con «Cambiar de cliente», pasa la OT de la
  *      unidad 2 a la de 1 unidad: allí es la unidad 1 y la venta anterior
- *      guarda la 2. Intenta pasar la de la unidad 1 a esa misma, ya con su OT:
- *      la ventana dice por qué no.
+ *      guarda la 2. La de la unidad 1 ya no puede pasar a esa misma, que ya
+ *      tiene su OT: la ventana no la ofrece.
  *   4. En el teléfono pasa la OT de la unidad 3 a la otra de 3 unidades, que ya
  *      tenía una OT: allí es la unidad 2.
  *   5. Administración y Ventas ven en Cotización la de origen con su unidad 1

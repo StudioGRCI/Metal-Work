@@ -26,9 +26,11 @@
 --     Tesorería y Gerencia General. Cada uno marca «Enterado» una vez por puesto
 --     (la supervisión, por su área), y Administración ve quién falta.
 --   * Sigue la regla de hoy: con liberación de Tesorería o entrega no se cambia.
---     El trámite ya abierto se queda a nombre de quien era, como hasta hoy.
---     Lo facturado y los pagos no se trasladan solos: se quedan con la venta de
---     antes, que sigue viva y espera su nueva OT.
+--     Con la unidad ya facturada, tampoco: Contabilidad anula primero esa
+--     factura (DKS, 18/12/2026). El trámite ya abierto se queda a nombre de
+--     quien era, como hasta hoy.
+--     Los pagos no se trasladan solos: se quedan con la venta de antes, que
+--     sigue viva y espera su nueva OT.
 --   * La venta nueva tiene que tener una unidad sin OT: eso ya lo cuida el
 --     disparador de la OT (20261127210000).
 --   * «Cambiar de cliente» pide solo la venta nueva, la fecha de entrega y el
@@ -302,7 +304,8 @@ end $$;
 
 -- Lo que traba el cambio, dicho antes de escribir nada (la ventana lo muestra
 -- en vez de pedir fecha y motivo) y otra vez al cambiar. Sigue la regla de hoy:
--- con liberación de Tesorería o entrega no se cambia. Y si la unidad está en
+-- con liberación de Tesorería o entrega no se cambia, y con la unidad ya
+-- facturada tampoco: Contabilidad anula primero. Y si la unidad está en
 -- otra OT viva (una garantía, una reparación), el cliente es de la unidad y
 -- cambiaría también para esa: se resuelve antes. El trámite no traba: queda a
 -- nombre de quien era (`tramites.cliente_id` está congelado a propósito,
@@ -316,6 +319,7 @@ as $$
 declare
   o public.ordenes_trabajo%rowtype;
   v_otras text;
+  v_facturas text;
 begin
   -- Los mismos dos permisos que el cambio: la liberación y la entrega no las lee
   -- quien solo edita la OT.
@@ -328,6 +332,20 @@ begin
   if exists (select 1 from public.liberaciones_tesoreria where orden_id = o.id)
      or exists (select 1 from public.ot_entregas where orden_id = o.id) then
     return 'Esta OT ya tiene liberación o entrega registrada. Resuelve esos documentos antes de cambiar de cliente.';
+  end if;
+  -- La unidad ya facturada al cliente de ahora (un adelanto, por ejemplo): la
+  -- factura va primero (DKS, 18/12/2026: «No, Contabilidad anula primero»). Una
+  -- factura repartida por unidades traba solo si nombra la unidad de esta OT.
+  if o.cotizacion_pdf_id is not null then
+    select string_agg(f.numero, ', ' order by f.numero) into v_facturas
+      from public.facturas_venta f
+     where f.cotizacion_pdf_id = o.cotizacion_pdf_id and f.anulada_en is null
+       and (not exists (select 1 from public.facturas_venta_unidades p where p.factura_id = f.id)
+            or exists (select 1 from public.facturas_venta_unidades p
+                        where p.factura_id = f.id and p.numero_de_unidad = coalesce(o.numero_de_unidad, 1)));
+    if v_facturas is not null then
+      return format('La unidad ya está facturada a su cliente de ahora (%s). Contabilidad anula primero esa factura; después se cambia de cliente.', v_facturas);
+    end if;
   end if;
   if o.unidad_id is not null then
     select string_agg(t.numero::text, ', ' order by t.numero) into v_otras
@@ -418,8 +436,7 @@ begin
     if not exists(select 1 from public.clientes where id=c.cliente_id and activo) then raise exception 'El nuevo cliente no está activo.'; end if;
     v_traba := public.traba_del_cambio_de_cliente(o.id);
     if v_traba is not null then raise exception '%', v_traba; end if;
-    -- La factura que ya tenía la venta de antes no traba el cambio (regla de
-    -- hoy): se queda con esa venta, que sigue viva y espera su nueva OT.
+    -- La traba dice también la factura de la unidad: Contabilidad la anula primero.
     nuevo_cliente := c.cliente_id;
   end if;
 

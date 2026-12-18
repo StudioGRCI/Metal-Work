@@ -58,7 +58,7 @@ export const TRABA_SIN_LEER = 'no-se-pudo-leer' as const
 export async function trabaDelCambioDeCliente(ordenId: string): Promise<string | typeof TRABA_SIN_LEER | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('traba_del_cambio_de_cliente', { p_orden: ordenId })
-  // Si no se pudo preguntar, la base lo dice igual al enviar.
+  // Si no se pudo preguntar, la ventana lo dice y no deja enviar.
   if (error) {
     console.error('No se pudo preguntar qué traba el cambio de cliente:', error.message)
     return TRABA_SIN_LEER

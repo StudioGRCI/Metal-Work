@@ -17,6 +17,8 @@ const esquema = z.object({
   marca: z.string().trim().max(80),
   modelo: z.string().trim().max(80),
   motivo: z.string().trim().min(5, 'Explica el motivo del cambio').max(1000),
+  // Solo para reconocer la pantalla de antes, que todavía lo mandaba.
+  cotizacion_nueva_id: z.string().optional(),
 })
 
 export async function editarOrdenConHistorial(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
@@ -26,7 +28,12 @@ export async function editarOrdenConHistorial(_previo: unknown, datos: FormData)
   if (!entrada.success) return { ok: false, error: entrada.error.issues[0]?.message ?? 'Revisa los datos.' }
   // El cliente ya no cambia desde aquí: va por «Cambiar de cliente», que avisa a
   // todas las áreas (migración 20261226100000).
-  const { orden_id, version, motivo, ...cambios } = entrada.data
+  // Una pestaña de antes del despliegue todavía lo manda: guardar solo lo demás y
+  // decir «OT actualizada» mentía, porque el cliente no cambiaba.
+  const { orden_id, version, motivo, cotizacion_nueva_id, ...cambios } = entrada.data
+  if (cotizacion_nueva_id) {
+    return { ok: false, error: 'El cliente ya no se cambia desde «Editar OT»: vuelve a cargar la pantalla y usa «Cambiar de cliente», que avisa a todas las áreas. No se guardó nada.' }
+  }
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('editar_ot_con_historial', {
     p_orden: orden_id, p_version: version, p_motivo: motivo, p_datos: cambios,

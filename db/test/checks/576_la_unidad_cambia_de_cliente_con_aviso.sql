@@ -9,9 +9,10 @@
 --     el que no trabaja la unidad (Logística, Portería) no.
 --   * Cada puesto marca «Enterado» una vez; Administración ve quién falta y se
 --     entera cuando se alinearon todos.
---   * Ventas no lo puede hacer; con liberación no se cambia; la factura de la
---     venta de antes no lo traba, se queda con esa venta y no se lee en el código
---     que pasó; las tablas no se escriben por la API.
+--   * Ventas no lo puede hacer; con liberación no se cambia; con la unidad ya
+--     facturada tampoco, hasta que Contabilidad anula esa factura (DKS,
+--     18/12/2026); con la unidad en otra OT viva tampoco; el trámite que ya
+--     estaba se queda con el primer cliente; las tablas no se escriben por la API.
 --   * Una OT anulada antes en la misma unidad no traba el cambio.
 --   * El mismo envío repetido (la respuesta se perdió) no cambia dos veces.
 --   * De Ventas se alinean los vendedores de las dos ventas, no todos.
@@ -35,6 +36,7 @@ select test.crear_usuario('Pepe', 'Producción', 'sup576@demo.pe', 'SUPERVISOR',
 select test.crear_usuario('Lalo', 'Logística', 'log576@demo.pe', 'COMPRADOR', :'sede_id') as log_id \gset
 select test.crear_usuario('Pora', 'Portería', 'por576@demo.pe', 'PORTERO', :'sede_id') as por_id \gset
 select test.crear_usuario('Vera', 'Otra venta', 'otraventa576@demo.pe', 'VENDEDOR', :'sede_id') as otra_venta_id \gset
+select test.crear_usuario('Coni', 'Contabilidad', 'conta576@demo.pe', 'CONTABILIDAD', :'sede_id') as conta_id \gset
 -- El supervisor es de Producción (lo pone quien gestiona cuentas; aquí, por debajo).
 set local session_replication_role = replica;
 update public.usuarios set area_id = (select id from public.areas where codigo = 'PRD') where id = :'sup_id';
@@ -48,6 +50,7 @@ select set_config('prueba.gerente', :'gerente_id', true), set_config('prueba.ven
        set_config('prueba.rq', :'rq_id', true), set_config('prueba.tra', :'tra_id', true),
        set_config('prueba.sup', :'sup_id', true), set_config('prueba.log', :'log_id', true),
        set_config('prueba.por', :'por_id', true), set_config('prueba.otra_venta', :'otra_venta_id', true),
+       set_config('prueba.conta', :'conta_id', true),
        set_config('prueba.cliente_a', (select id::text from public.clientes where numero_documento = '20990000576'), true),
        set_config('prueba.cliente_b', (select id::text from public.clientes where numero_documento = '20990001576'), true),
        set_config('prueba.carroceria', (select id::text from public.tipos_carroceria where activo order by orden_secuencia, id limit 1), true),
@@ -119,7 +122,8 @@ begin
   perform test.debe_fallar('select pg_temp.cambiar()', 'Ventas no cambia el cliente de la OT', 'ordenes.editar');
   reset role;
 
-  -- La venta de antes ya facturó: eso no traba el cambio (se mira en el paso 3).
+  -- La venta de antes ya facturó la unidad (un adelanto): traba hasta que
+  -- Contabilidad la anule (DKS, 18/12/2026). Se mira más abajo.
   perform set_config('session_replication_role', 'replica', true);
   insert into public.facturas_venta (id, codigo_interno, cotizacion_pdf_id, cotizacion_numero, cliente, numero, fecha_emision,
                                      fecha_vencimiento, moneda, total, ruta_storage, nombre_archivo, tamano_bytes)
@@ -137,6 +141,21 @@ begin
   perform test.afirmar((select count(*) from public.ordenes_trabajo
                          where unidad_id = (select unidad_id from public.ordenes_trabajo where id = current_setting('prueba.ot')::uuid)) = 2,
     'La unidad tiene la OT anulada de antes y la que avanza');
+
+  -- La factura de la unidad traba: la ventana lo dice y la base no deja.
+  perform pg_temp.como('prueba.oficina');
+  perform test.afirmar(public.traba_del_cambio_de_cliente(current_setting('prueba.ot')::uuid) like '%facturada a su cliente de ahora (F001-576). Contabilidad anula primero%',
+    'La ventana sabe antes de escribir que la factura de la unidad traba el cambio');
+  perform test.debe_fallar('select pg_temp.cambiar()', 'Con la unidad facturada no se cambia', 'Contabilidad anula primero');
+  reset role;
+  -- Contabilidad la anula con su cuenta, y la traba se va.
+  perform pg_temp.como('prueba.conta');
+  perform public.anular_factura_venta('00000000-0000-4000-8000-000000000576', 'Se anula para pasar la unidad a otro cliente (prueba 576)');
+  reset role;
+  perform pg_temp.como('prueba.oficina');
+  perform test.afirmar(public.traba_del_cambio_de_cliente(current_setting('prueba.ot')::uuid) is null,
+    'Con la factura anulada por Contabilidad, ya no traba');
+  reset role;
 
   -- El trámite de la unidad a nombre del primer cliente no traba: se queda con
   -- él (su cliente está congelado, 20261126997100). Se mira en el paso 3.
@@ -182,7 +201,7 @@ begin
   perform pg_temp.como('prueba.oficina');
   perform test.debe_fallar($q$select pg_temp.cambiar('ok')$q$, 'Sin motivo no se cambia', 'motivo');
   reset role;
-  raise notice '  ok · Ventas no puede; con liberación, con la unidad en otra OT viva o sin motivo no se cambia';
+  raise notice '  ok · Ventas no puede; con factura, con liberación, con la unidad en otra OT viva o sin motivo no se cambia';
 end $$;
 
 -- 3. Administración la pasa al cliente con prisa ----------------------------------
@@ -211,9 +230,9 @@ begin
   perform test.afirmar((select la_venta_sigue from public.ot_ventas_anteriores
                          where orden_id = current_setting('prueba.ot')::uuid) is true,
     'La venta de antes queda anotada como viva');
-  perform test.afirmar((select cotizacion_pdf_id = current_setting('prueba.cot_a')::uuid and anulada_en is null
+  perform test.afirmar((select cotizacion_pdf_id = current_setting('prueba.cot_a')::uuid and anulada_en is not null
                           from public.facturas_venta where id = '00000000-0000-4000-8000-000000000576'),
-    'La factura de la venta de antes no trabó el cambio y se queda con esa venta');
+    'La factura anulada se queda con la venta de antes, como evidencia');
   perform test.afirmar((select cliente_id from public.tramites where id = '00000000-0000-4000-8000-000000000576')
                          = current_setting('prueba.cliente_a')::uuid,
     'El trámite que ya estaba se queda a nombre del primer cliente');

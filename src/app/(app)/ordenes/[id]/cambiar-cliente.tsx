@@ -21,11 +21,13 @@ export type VentaParaCambio = { id: string; numero: string; cliente: string }
  * y su código no cambian, la venta de antes sigue viva y cada área que trabaja
  * la unidad recibe el aviso para marcar «Enterado».
  */
-export function CambiarCliente({ orden, ventas, traba = null }: {
+export function CambiarCliente({ orden, ventas, traba = null, conVenta = true }: {
   orden: { id: string; numero: string; actualizado_en: string; cliente: string | null; fecha_entrega: string | null }
   ventas: VentaParaCambio[]
   /** Lo que la base rechazaría al enviar (liberación, entrega, otra OT viva), con sus palabras. */
   traba?: string | null
+  /** La OT vino de una cotización: su venta sigue viva y espera otra OT. */
+  conVenta?: boolean
 }) {
   const [abierta, abrir] = useState(false)
   const [elegida, elegir] = useState('')
@@ -93,8 +95,10 @@ export function CambiarCliente({ orden, ventas, traba = null }: {
               <label className="flex items-start gap-2 rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto">
                 <input name="confirmar" type="checkbox" required className="mt-1" />
                 <span className="text-pretty">
-                  Confirmo pasar la unidad de <strong>{antes}</strong> a <strong>{venta.cliente}</strong>{venta.cliente.endsWith('.') ? '' : '.'} La venta de {antes} sigue
-                  vigente y espera su nueva OT; lo que ya se le facturó, sus pagos y sus trámites se quedan con ella. Diseño, el taller, Almacén, Requerimientos, Calidad,
+                  Confirmo pasar la unidad de <strong>{antes}</strong> a <strong>{venta.cliente}</strong>{venta.cliente.endsWith('.') ? '' : '.'}{' '}
+                  {conVenta
+                    ? `La venta de ${antes} sigue vigente y espera su nueva OT; sus pagos y sus trámites se quedan con ella.`
+                    : `Los trámites de la unidad a nombre de ${antes} se quedan a su nombre.`} Diseño, el taller, Almacén, Requerimientos, Calidad,
                   Trámites, quien vendió cada una, Contabilidad, Tesorería y Gerencia reciben el aviso.
                 </span>
               </label>

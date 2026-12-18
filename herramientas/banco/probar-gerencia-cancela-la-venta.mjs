@@ -20,8 +20,9 @@
  *      y no «Falta su OT», no se puede elegir en la ventana de la factura ni
  *      queda «Toda la cotización». Administración carga la OT que faltaba,
  *      Contabilidad factura con clic real las dos unidades que quedan y la
- *      tarjeta de Facturación queda «Facturada», fuera de «Por facturar». Y si
- *      la que pasó ya tenía un adelanto facturado, la fila y el aviso lo dicen.
+ *      tarjeta de Facturación queda «Facturada», fuera de «Por facturar». Y la
+ *      unidad que ya tiene un adelanto facturado no pasa a otro comprador hasta
+ *      que Contabilidad anule esa factura (DKS, 18/12/2026).
  *      El «Recorrido» de la tarjeta (recorrido por unidad, #288) dice lo mismo.
  *
  * Capturas en teléfono (390) y monitor (1440). Arma sus datos ficticios
@@ -650,34 +651,18 @@ await cargarOt('ot8', 'adelanto', libres[7], `QA_P8G_${sello}_H`)
   comprobar(dijo === '', `Contabilidad registra un adelanto por toda la cotización de dos unidades${dijo ? ` (dijo: ${dijo})` : ''}`)
   await t.locator(`article[data-factura="${serie}-10"]`).waitFor({ timeout: 30000 }).catch(() => {})
 
-  await pasar(ots.ot7, cot.otro4)
-  for (const [ancho, alto] of [[1440, 900], [390, 844]]) {
-    const s = ancho === 1440 ? { pagina, contexto: null } : await entrar('contabilidad', { width: ancho, height: alto })
-    await s.pagina.goto(`${BASE}/contabilidad/facturacion`, { waitUntil: 'networkidle' })
-    const c = s.pagina.locator(`li[data-cotizacion="${cot.adelanto.numero}"]`)
-    await c.waitFor({ timeout: 15000 }).catch(() => {})
-    const fila = limpio(await c.locator('li[data-unidad="1"]').textContent().catch(() => ''))
-    comprobar(fila.includes('Pasó a otro comprador') && fila.includes('Facturado antes de pasar: US$ 4,500.00') && !fila.includes('falta') && !fila.includes('Le toca'),
-      `Contabilidad ${ancho}: la unidad que pasó con un adelanto dice lo que tenía facturado, sin «falta» ni lo que le tocaba («${fila}»)`)
-    const aviso = c.locator('[data-unidades-a-otro-comprador]')
-    const dice = limpio(await aviso.textContent().catch(() => ''))
-    comprobar(dice.includes('1 de 2 unidades pasó a otro comprador. Se factura la que queda, por su parte')
-      && dice.includes('La unidad 1 ya tenía algo facturado en esta cotización cuando pasó: revisa qué corresponde hacer con esa factura.')
-      && ((await aviso.getAttribute('class')) ?? '').includes('bg-aviso-suave'),
-    `Contabilidad ${ancho}: y el aviso dice que esa factura queda por revisar («${dice}»)`)
-    const cabecera = limpio(await c.textContent())
-    // De los 22 500 de la unidad 2, 4 500 ya van: el 20 %, y faltan 18 000. Los 18 000 de la 1 ya no se cuentan.
-    comprobar(cabecera.includes('Facturado: US$ 9,000.00 · 33 % de lo que se factura aquí') && /falta\s+US\$ 18,000\.00/.test(cabecera),
-      `Contabilidad ${ancho}: arriba, lo que falta es solo lo de la unidad que queda (US$ 18,000.00)`)
-    if (ancho === 390) {
-      const desliza = await s.pagina.evaluate(() => document.documentElement.scrollWidth)
-      comprobar(desliza <= 390, `390: esa tarjeta no se desliza de costado (${desliza} px)`)
-    }
-    await c.evaluate((e) => e.scrollIntoView({ block: 'start' })).catch(() => {})
-    await s.pagina.evaluate(() => window.scrollBy(0, -80))
-    await s.pagina.screenshot({ path: join(CAPTURAS, `unidad-que-paso-${ancho}-con-adelanto.png`) })
-    if (s.contexto) await s.contexto.close()
-  }
+  // Desde la 20261226100000 (DKS, 18/12/2026: «No, Contabilidad anula
+  // primero»), la unidad ya facturada no pasa a otro comprador: la base lo
+  // rechaza y lo facturado se queda como estaba. Lo que la Facturación dice de
+  // una unidad que pasó con un adelanto queda para las de antes de esa regla.
+  const antes = await uno('select cliente_id, cotizacion_pdf_id from public.ordenes_trabajo where id = $1', [ots.ot7.id])
+  let rechazo = ''
+  await pasar(ots.ot7, cot.otro4).catch((e) => { rechazo = e.message })
+  const despues = await uno('select cliente_id, cotizacion_pdf_id from public.ordenes_trabajo where id = $1', [ots.ot7.id])
+  const factura = await uno(`select count(*)::int as n from public.facturas_venta where numero = $1 and anulada_en is null`, [`${serie}-10`])
+  comprobar(rechazo.includes('Contabilidad anula primero esa factura') && despues.cliente_id === antes.cliente_id
+    && despues.cotizacion_pdf_id === antes.cotizacion_pdf_id && factura.n === 1,
+  `La unidad con un adelanto facturado no pasa a otro comprador hasta que Contabilidad anule la factura («${rechazo.slice(0, 140)}»)`)
   await contexto.close()
 }
 
