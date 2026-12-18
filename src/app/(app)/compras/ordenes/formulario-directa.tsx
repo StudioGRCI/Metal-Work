@@ -543,7 +543,9 @@ function FormularioCompraDirecta({
   // Al volver de un rechazo por el archivo, el cursor va a él; si no, al aviso (`PieDeVentana`).
   const campoFactura = useRef<HTMLInputElement>(null)
   const delMotivo = esRechazoDelMotivo(error)
-  useCursorAlRechazo(enviando, error, () => (/ está vací|debe ser un PDF/.test(error ?? '') ? campoFactura.current : null))
+  useCursorAlRechazo(enviando, error, () =>
+    delMotivo ? document.getElementById('ocd-motivo-para-seguir') : / está vací|debe ser un PDF/.test(error ?? '') ? campoFactura.current : null,
+  )
 
   return (
     <>
@@ -859,6 +861,7 @@ function FormularioCompraDirecta({
               luego="la orden llega a Gerencia marcada «sin revisión de stock» y Almacén recibe el aviso para revisar lo que tenía."
               ejemplo="Ej.: el área lo necesita hoy"
               error={delMotivo ? (error ?? undefined) : undefined}
+              idCampo="ocd-motivo-para-seguir"
             />
           </>
         )}

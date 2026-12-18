@@ -392,6 +392,18 @@ select test.afirmar(
      from public.compras_sin_revision_de_stock(array[pg_temp.id('oc_d')])),
   '2. revisado después, Gerencia ve que Almacén revisó tarde y qué tenía, para aprobar sabiéndolo');
 reset role;
+-- Revisado tarde y después dado por listo: Gerencia lo sabe listo (la orden puede sobrar) y con lo que tenía.
+select pg_temp.como('alm');
+set local role authenticated;
+select public.rq_marcar_listo_en_almacen(pg_temp.id('rq_d'), 'Con lo que había alcanzó');
+reset role;
+select pg_temp.como('ger');
+set local role authenticated;
+select test.afirmar(
+  (select count(*) = 1 and bool_and(estado = 'LISTO_EN_ALMACEN' and revisado_tarde and tenia like '1 UND Disco de corte del check 583%')
+     from public.compras_sin_revision_de_stock(array[pg_temp.id('oc_d')])),
+  '2. revisado tarde y dado por listo, Gerencia lo ve listo (la orden puede sobrar) y con lo que tenía');
+reset role;
 
 -- Por «En compra» (rq_marcar_en_atencion) y cerrado con «Listo en almacén».
 select pg_temp.como('req');

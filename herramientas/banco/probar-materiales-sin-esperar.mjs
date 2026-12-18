@@ -450,7 +450,19 @@ async function revisarTarde(ancho, rq, oc) {
 // ------------------------------------------------------------ 5b. Lo que quedó de una compra a medias
 // ------------------------------------------------------------ 5c. Almacén lo da por listo sin revisar
 async function listoSinRevisar(ancho, rq, ocId) {
-  console.log(`— ${ancho} px · Almacén da por listo el ${rq.numero}, comprado sin su revisión`)
+  // En el teléfono, Almacén revisa tarde («no tengo nada») antes de darlo por listo:
+  // Gerencia tiene que leer que la orden puede sobrar, no «no tenía nada».
+  const revisaAntes = ancho < 768
+  console.log(`— ${ancho} px · Almacén da por listo el ${rq.numero}, comprado sin su revisión${revisaAntes ? ' y revisado tarde' : ''}`)
+  if (revisaAntes) {
+    await comoPuesto(
+      'almacen',
+      `select public.rq_revisar_stock($1::uuid,
+         (select jsonb_agg(jsonb_build_object('item', l.item, 'en_stock', 0)) from public.requerimiento_lineas l where l.requerimiento_id = $1::uuid),
+         'Revisado tarde en el banco: no había')`,
+      [rq.id],
+    )
+  }
   const alm = await sesion('almacen', ancho)
   await ir(alm, '/requerimientos/atencion')
   const fila = filaDe(alm, rq.numero)
@@ -479,7 +491,9 @@ async function listoSinRevisar(ancho, rq, ocId) {
   const tarjeta = ger.locator(`[id="OC-${ocId}"]`)
   const dice = limpio(await tarjeta.locator('[data-ya-listo]').first().innerText().catch(() => ''))
   comprobar(
-    new RegExp(`Almacén ya dio por listo el requerimiento ${rq.numero}`).test(dice) && /puede sobrar/.test(dice) && !/no tenía nada/.test(limpio(await tarjeta.innerText().catch(() => ''))),
+    new RegExp(`El ${rq.numero} ya está listo en almacén`).test(dice) && /puede sobrar/.test(dice)
+      && (revisaAntes ? /revisó tarde y no tenía nada/.test(dice) : /sin anotar qué tenía/.test(dice))
+      && !/la orden compra lo que hace falta/.test(limpio(await tarjeta.innerText().catch(() => ''))),
     `Gerencia lee que el RQ ya está listo y la orden puede sobrar, no «no tenía nada»: «${dice.slice(0, 200)}»`,
   )
   comprobar((await tarjeta.locator('[data-puede-sobrar]').count()) === 1, 'con la insignia «Puede sobrar»')

@@ -103,10 +103,12 @@ revoke all on function public.ve_el_requerimiento(uuid) from public, anon;
 grant execute on function public.ve_el_requerimiento(uuid) to authenticated;
 
 -- 1.1 Desde cuándo espera el RQ la revisión de stock (regla 17): desde que le
--- llegó de verdad a Almacén. Es la validación, o el último visto de
--- Requerimientos a lo que se pasaba del metrado, o el último cambio de Diseño al
--- metrado de esos materiales: mientras se pasaba del metrado, Almacén no podía
--- revisarlo, y esos días no cuentan. Si cuenta un día de más, solo espera más.
+-- llegó de verdad a Almacén. Es la validación, o, si se pasaba del metrado, el
+-- aviso «Ya puedes revisar» que Almacén recibe cuando deja de pasarse (por el
+-- visto de Requerimientos, la cantidad corregida, el metrado ampliado o el RQ
+-- anterior anulado: migración 20261203700000). Es la misma marca con que la
+-- base sabe si Almacén ya lo recibió (`rq_almacen_todavia_no_lo_recibe`).
+-- Mientras se pasaba del metrado, Almacén no podía revisarlo: esos días no cuentan.
 create or replace function public.rq_llego_a_almacen(p_rq uuid)
 returns timestamptz
 language plpgsql
@@ -119,15 +121,9 @@ declare
 begin
   select greatest(
            coalesce(r.validado_en, r.creado_en),
-           (select max(s.decidido_en)
-              from public.requerimiento_sustentos s
-              join public.requerimiento_lineas l on l.id = s.requerimiento_linea_id
-             where l.requerimiento_id = r.id and s.decision = 'AUTORIZADO'),
-           (select max(greatest(c.creado_en, c.actualizado_en, c.quitado_en))
-              from public.codigo_materiales c
-              join public.requerimiento_lineas l on l.material_id = c.material_id
-             where l.requerimiento_id = r.id
-               and c.codigo_interno = public.normalizar_codigo_interno(r.codigo_interno)))
+           (select max(n.creado_en)
+              from public.notificaciones n
+             where n.origen_id = r.id and n.titulo = 'Ya puedes revisar: ' || r.numero))
     into v_llego
     from public.requerimientos r
    where r.id = p_rq;
@@ -135,7 +131,7 @@ begin
 end;
 $$;
 comment on function public.rq_llego_a_almacen(uuid) is
-  'Desde cuándo espera el RQ la revisión de stock de Almacén (regla 17): la validación, o el último visto de Requerimientos o cambio de Diseño al metrado que lo destrabó. La usan los candados de la regla 17 y requerimientos_entre_areas.';
+  'Desde cuándo espera el RQ la revisión de stock de Almacén (regla 17): la validación, o el último aviso «Ya puedes revisar» si se pasaba del metrado. La usan los candados de la regla 17 y requerimientos_entre_areas.';
 revoke all on function public.rq_llego_a_almacen(uuid) from public, anon, authenticated;
 
 -- 2. Regla 15: Almacén revisa el pedido que Requerimientos no validó en 2 días hábiles --------------

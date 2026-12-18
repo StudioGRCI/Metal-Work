@@ -157,8 +157,11 @@ export interface CompraSinRevision {
   porRevisar: string[]
   /** Los que Almacén revisó después de la compra, con lo que tenía de esta orden (vacío si no tenía nada). */
   revisadosTarde: { requerimiento: string; tenia: string | null }[]
-  /** Los que Almacén dio por listos o se entregaron sin revisar el stock: la orden puede sobrar. */
-  yaListos: string[]
+  /**
+   * Los que ya están listos en almacén o entregados con la orden todavía por
+   * aprobar: la orden puede sobrar. Si Almacén revisó tarde, con lo que tenía.
+   */
+  yaListos: { requerimiento: string; revisado: boolean; tenia: string | null }[]
 }
 
 /**
@@ -178,8 +181,10 @@ export async function comprasSinRevisionDeStock(ids: string[]): Promise<Map<stri
   for (const f of data ?? []) {
     if (!f.compra || !f.requerimiento) continue
     const una = porCompra.get(f.compra) ?? { porRevisar: [], revisadosTarde: [], yaListos: [] }
-    if (f.revisado_tarde) una.revisadosTarde.push({ requerimiento: f.requerimiento, tenia: f.tenia })
-    else if (f.estado === 'LISTO_EN_ALMACEN' || f.estado === 'ENTREGADO') una.yaListos.push(f.requerimiento)
+    // Primero si ya está listo: revisado o no, la orden puede sobrar.
+    if (f.estado === 'LISTO_EN_ALMACEN' || f.estado === 'ENTREGADO')
+      una.yaListos.push({ requerimiento: f.requerimiento, revisado: Boolean(f.revisado_tarde), tenia: f.tenia })
+    else if (f.revisado_tarde) una.revisadosTarde.push({ requerimiento: f.requerimiento, tenia: f.tenia })
     else una.porRevisar.push(f.requerimiento)
     porCompra.set(f.compra, una)
   }

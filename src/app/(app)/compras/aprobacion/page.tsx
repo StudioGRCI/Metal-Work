@@ -558,15 +558,19 @@ function RevisionDeStock({ sinRevision }: { sinRevision?: CompraSinRevision }) {
           tenía nada, la orden compra lo que hace falta.
         </p>
       )}
-      {yaListos.length > 0 && (
-        <p data-ya-listo>
+      {yaListos.map((r) => (
+        <p key={r.requerimiento} data-ya-listo>
           <span className="font-medium">
-            Almacén ya dio por {yaListos.length > 1 ? 'listos los requerimientos' : 'listo el requerimiento'}{' '}
-            <NumerosDeRq numeros={yaListos} />
+            El <span className="tabular whitespace-nowrap">{r.requerimiento}</span> ya está listo en almacén:
           </span>{' '}
-          sin anotar qué tenía: esta orden puede sobrar. Pregúntale a Almacén antes de aprobarla.
+          {r.revisado
+            ? r.tenia
+              ? `Almacén revisó tarde y tenía ${r.tenia}. `
+              : 'Almacén revisó tarde y no tenía nada, pero ya lo dio por listo. '
+            : 'Almacén lo dio por listo sin anotar qué tenía. '}
+          Esta orden puede sobrar: pregúntale a Almacén antes de aprobarla.
         </p>
-      )}
+      ))}
     </div>
   )
 }
