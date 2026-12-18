@@ -224,8 +224,11 @@ try {
     await otra.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
     const deOtro = await etapasDe(OTRO)
     comprobar(deOtro.length === 1 && deOtro[0].por_confirmar, 'el bueno entra, por confirmar')
-    await pagina.waitForURL((u) => u.search.includes('armada=1'), { timeout: 20000 }).catch(() => {})
+    await pagina.waitForURL((u) => u.searchParams.get('armada') === OTRO, { timeout: 20000 }).catch(() => {})
     comprobar((await pagina.getByRole('status').filter({ hasText: 'Etapa armada en' }).count()) === 1, 'lleva al código y dice que quedó armada')
+    // El aviso es de ese código: con otra búsqueda no se repite.
+    await pagina.goto(`${BASE}/planos?${new URLSearchParams({ q: CODIGO, armada: OTRO })}`, { waitUntil: 'networkidle' })
+    comprobar((await pagina.getByRole('status').filter({ hasText: 'Etapa armada en' }).count()) === 0, 'con otro código buscado, no dice «Etapa armada»')
     await pagina.goto(`${BASE}/planos?${new URLSearchParams({ q: OTRO })}`, { waitUntil: 'networkidle' })
     comprobar((await pagina.locator(`li[data-codigo="${OTRO}"] [data-por-confirmar]`).count()) === 1, 'y ese código ya sale en su lista, con su etapa por confirmar')
     comprobar(errores.length === 0, `sin errores en la consola del supervisor (${errores.join(' | ')})`)

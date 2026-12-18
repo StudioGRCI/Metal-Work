@@ -97,8 +97,10 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   const params = await searchParams
   const vista = params.ver === 'por-recibir' || params.ver === 'terminados' ? params.ver : null
   const q = typeof params.q === 'string' ? params.q.trim() : ''
-  // La ida tras «Armar la etapa de mi área» (entrega 5B): la pantalla del código dice qué pasó.
-  const recienArmada = params.armada === '1' && q !== ''
+  // La ida tras «Armar la etapa de mi área» (entrega 5B) lleva el código armado:
+  // la pantalla dice qué pasó solo en ese código, y abajo se mira que la etapa
+  // siga por confirmar (otra búsqueda o una recarga días después no lo repiten).
+  const codigoArmado = typeof params.armada === 'string' && q !== '' ? normalizarCodigo(params.armada) : ''
   // Como en Códigos internos: sin tildes ni orden de palabras, y «0» por «O».
   const palabras = palabrasDeBusqueda(q)
   const llave = llaveParecido(q)
@@ -176,6 +178,8 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   ])
   const misAreas = todasLasAreas.filter((a) => puedeHojaDeArea(perfil, a.id))
   const [[armaSinEsperar, plazoFlexible], entreAreas] = await Promise.all([leerReglas, leerEntreAreas])
+  // El código de la ventana del encabezado sale escrito solo si lo buscado es un código con OT.
+  const codigoBuscado = q && ots.has(normalizarCodigo(q)) ? normalizarCodigo(q) : undefined
 
   // Lo de cada código, juntado de una pasada: buscarlo en las listas enteras por
   // cada código se nota con cientos de códigos.
@@ -196,6 +200,10 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   // llevaba aquí y el código estaba en «Terminados» (auditoría, 2026-11-29).
   const porMarcarEn = (codigo: string) => porVerificar.get(codigo)?.porMarcar ?? 0
   for (const [codigo, v] of porVerificar) if (v.porMarcar > 0) de(codigo)
+  const recienArmada =
+    codigoArmado !== '' &&
+    normalizarCodigo(q) === codigoArmado &&
+    (delCodigo.get(codigoArmado)?.etapas ?? []).some((e) => !e.padre_id && entreAreas?.get(e.id)?.por_confirmar)
 
   // Un código con solo planos anulados no le deja nada al área.
   const codigos = [...delCodigo.entries()]
@@ -300,7 +308,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
         migas={[{ titulo: 'Supervisión' }, { titulo: 'Planos y etapas' }]}
         acciones={
           armaSinEsperar && misAreas.length > 0 ? (
-            <ArmarEtapaDeMiArea areas={misAreas} codigoSugerido={q || undefined} codigos={[...ots.keys()].sort()} />
+            <ArmarEtapaDeMiArea areas={misAreas} codigoSugerido={codigoBuscado} codigos={[...ots.keys()].sort()} />
           ) : undefined
         }
       />
@@ -334,7 +342,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
       )}
       {recienArmada && (
         <AvisoEnfocado className="mb-5">
-          Etapa armada en {q.toUpperCase()}, por confirmar por Recursos Humanos. Ya puedes armar el cronograma de tu área en ella.
+          Etapa armada en {codigoArmado}, por confirmar por Recursos Humanos. Ya puedes armar el cronograma de tu área en ella.
         </AvisoEnfocado>
       )}
       {entreAreas === null && enPagina.length > 0 && (

@@ -103,6 +103,8 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   // término si ya terminó (migración 20261204900000).
   const termino = resumen?.termino ?? null
   const pasa = resumen?.dias_pasa_entrega ?? null
+  // Lo que el área armó por confirmar no cuenta en el término hasta confirmarlo (decisión 5): se dice al pie.
+  const hayPorConfirmar = arriba.some((e) => entreAreas?.get(e.id)?.por_confirmar)
 
   return (
     <>
@@ -142,8 +144,12 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
                 : pasa !== null
                   ? `${pasaLaEntregaEnPalabras(pasa).replace(/^./, (l) => l.toUpperCase())}: la mueve Administración en la OT`
                   : resumen?.fecha_entrega
-                    ? 'Antes de la entrega al cliente'
-                    : 'La fecha más tardía de sus etapas'
+                    ? hayPorConfirmar
+                      ? 'Antes de la entrega, sin contar lo por confirmar'
+                      : 'Antes de la entrega al cliente'
+                    : hayPorConfirmar
+                      ? 'La fecha más tardía de sus etapas confirmadas'
+                      : 'La fecha más tardía de sus etapas'
             }
           />
           <Indicador
@@ -413,7 +419,7 @@ function FilaDeEtapa({
               porConfirmar={Boolean(ea?.por_confirmar)}
             />
           )}
-          {arma && !sub && !e.fin_real && e.fin_plan && <AmpliarPlazoDeEtapa etapa={{ id: e.id, nombre: e.nombre, fin_plan: e.fin_plan, entrega: arma.entrega }} />}
+          {arma && !sub && !e.fin_real && e.fin_plan && <AmpliarPlazoDeEtapa etapa={{ id: e.id, nombre: e.nombre, fin_plan: e.fin_plan, entrega: arma.entrega, porConfirmar: Boolean(ea?.por_confirmar) }} />}
           {arma && !sub && ea?.plazo_pendiente && <NoAmpliarElPlazo etapa={{ id: e.id, nombre: e.nombre }} />}
           {opciones && !e.fin_real && (
             <AsignarResponsable

@@ -473,9 +473,13 @@ async function VistaEtapas({ codigo }: { codigo: string }) {
     planosDeCodigo(codigo),
     limitePorVencer(),
     responsablesDeEtapas(codigo),
-    // Lo que espera a Recursos Humanos (la etapa por confirmar, el plazo): sin
-    // permiso para leerlo, la lista sale sin eso.
-    etapasEntreAreas(codigo).catch(() => null),
+    // Lo que espera a Recursos Humanos (la etapa por confirmar, el plazo). Pide
+    // la misma puerta que las etapas: si falla igual, se anota y la lista sale
+    // sin eso, y el cronograma dice «fuera del plazo de su etapa».
+    etapasEntreAreas(codigo).catch((e: unknown) => {
+      console.error('Diseño: no se pudo leer qué etapas esperan a Recursos Humanos.', e)
+      return null
+    }),
   ])
   // Desde la migración 20261201300000 las etapas las arma Recursos Humanos y
   // las marca el supervisor de cada área: Diseño solo las consulta, también el

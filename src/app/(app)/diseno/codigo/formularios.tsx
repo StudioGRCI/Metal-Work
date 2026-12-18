@@ -1023,8 +1023,8 @@ export function ArmarEtapaDeMiArea({
   const { alEnviar, enviando, error } = useEnvio(guardarEtapaDeArea, (r, desde) => {
     setAbierta(false)
     if (va) {
-      // `armada=1`: la pantalla del código dice qué pasó, con el cursor en el aviso.
-      navegarSiEsDeLaPestana(router, `/planos?${new URLSearchParams({ q: codigo ?? escrito.current, armada: '1' })}`, desde, {
+      // `armada=<código>`: la pantalla de ese código dice qué pasó, con el cursor en el aviso.
+      navegarSiEsDeLaPestana(router, `/planos?${new URLSearchParams({ q: codigo ?? escrito.current, armada: codigo ?? escrito.current })}`, desde, {
         dice: r.mensaje ?? 'Etapa armada, por confirmar.',
         enlace: 'Ver el código',
       })
@@ -1036,6 +1036,10 @@ export function ArmarEtapaDeMiArea({
   })
   const unaSola = areas.length === 1 ? areas[0] : null
   const llave = codigo ?? 'otro'
+  // El código mal escrito lo dice junto a su campo, con el cursor en él; lo demás, al pie.
+  const campoCodigo = useRef<HTMLInputElement>(null)
+  const delCodigo = !codigo && error !== null && error.startsWith('Ninguna unidad tiene el código')
+  useCursorAlRechazo(enviando, delCodigo ? error : null, () => campoCodigo.current)
   return (
     <div className={enLaTarjeta && areas.length > 0 ? 'space-y-2' : undefined} data-armar-etapa={codigo ?? ''}>
       {enLaTarjeta && areas.length > 0 && (
@@ -1085,8 +1089,9 @@ export function ArmarEtapaDeMiArea({
             {codigo ? (
               <input type="hidden" name="codigo" value={codigo} />
             ) : (
-              <Campo etiqueta="Código interno" htmlFor={`armar-etapa-codigo-${llave}`} requerido>
+              <Campo etiqueta="Código interno" htmlFor={`armar-etapa-codigo-${llave}`} requerido error={delCodigo ? (error ?? undefined) : undefined}>
                 <Entrada
+                  ref={campoCodigo}
                   id={`armar-etapa-codigo-${llave}`}
                   name="codigo"
                   maxLength={60}
@@ -1136,7 +1141,7 @@ export function ArmarEtapaDeMiArea({
             </div>
           </fieldset>
           <PieDeVentana
-            error={error}
+            error={delCodigo ? null : error}
             enviando={enviando}
             alCancelar={cerrar}
             texto="Armar la etapa"

@@ -205,6 +205,12 @@ begin
   end if;
 
   -- Regla 10: la etapa ya no tiene actividades fuera de su plazo (o se quitó).
+  -- Mientras Recursos Humanos amplía, la etapa se corre antes que sus
+  -- actividades y a medio camino una de fuera podía caber: eso lo mira la
+  -- ampliación al terminar (ampliar_plazo_de_etapa), no aquí.
+  if coalesce(current_setting('etapas.correr_sin_confirmar', true), '') = 'si' then
+    return null;
+  end if;
   foreach v_etapa in array array_remove(array[
       case when new.padre_id is null then new.id else new.padre_id end,
       case when tg_op = 'UPDATE' and old.padre_id is distinct from new.padre_id then old.padre_id end], null) loop
@@ -250,6 +256,13 @@ begin
      and new.inicio_plan is not distinct from old.inicio_plan
      and new.fin_plan is not distinct from old.fin_plan
      and new.padre_id is not distinct from old.padre_id then
+    return new;
+  end if;
+  -- Ampliar el plazo corre la actividad con su etapa (ampliar_plazo_de_etapa,
+  -- sección 9): la que cabía sigue dentro y la que el área guardó fuera sigue
+  -- fuera, con su pendiente abierto. No se juzga otra vez, tampoco si la regla
+  -- volvió a «Frena»: no es el área moviendo sus fechas.
+  if tg_op = 'UPDATE' and coalesce(current_setting('etapas.correr_sin_confirmar', true), '') = 'si' then
     return new;
   end if;
   select * into v_padre from public.codigo_etapas where id = new.padre_id for update;
@@ -649,10 +662,11 @@ begin
   end;
 
   -- Dónde terminaba el código antes: su término, como lo cuenta el tablero (la
-  -- etapa terminada, con el día en que terminó; migración 20261204900000).
-  select max(coalesce(e.fin_real, e.fin_plan)) into v_max_antes from public.codigo_etapas e
-   where e.codigo_interno = v_e.codigo_interno and e.padre_id is null and e.quitada_en is null;
-  v_max_despues := v_fin;
+  -- etapa terminada, con el día en que terminó; migración 20261204900000). La
+  -- etapa por confirmar no cuenta, ni antes ni después: así la vista previa dice
+  -- lo mismo que el tablero y el aviso de la entrega (decisión 5).
+  select t.termino into v_max_antes from public.codigo_termino_calculado(v_e.codigo_interno) t;
+  v_max_despues := case when v_e.por_confirmar then null else v_fin end;
 
   select a.nombre into v_area from public.areas a where a.id = v_e.area_id;
   v_cadena := 'Se amplió «' || v_e.nombre || '»' || coalesce(' (' || v_area || ')', '') || ' al '
@@ -708,7 +722,9 @@ begin
       select count(*)::int into actividades from public.codigo_etapas s
        where s.padre_id = r.id and s.quitada_en is null and s.inicio_plan is not null and s.fin_plan is not null;
     end if;
-    v_max_despues := greatest(v_max_despues, fin_despues);
+    if not r.por_confirmar then
+      v_max_despues := greatest(v_max_despues, fin_despues);
+    end if;
     if p_confirmar and como in ('SE_CORRE', 'SOLO_FIN') then
       perform public.guardar_etapa_codigo(r.id, null, r.nombre, r.area_id, inicio_despues, fin_despues, v_cadena);
       -- `guardar_etapa_codigo` la da por de RR. HH.; la que armó su área sigue
@@ -716,18 +732,26 @@ begin
       if r.de_area then
         update public.codigo_etapas e set de_area = true where e.id = r.id;
       end if;
-      -- Sus actividades, los mismos días: siguen dentro del plazo (el
-      -- disparador de la 20261204200000 lo revisa igual).
+      -- Sus actividades, los mismos días. La que cabía en el plazo sigue
+      -- dentro del plazo nuevo, y nunca al revés (una actividad de domingo o de
+      -- feriado). La que el área guardó fuera del plazo (regla 10) se corre
+      -- entera, sin recortarla: sigue fuera, con su pendiente abierto, y
+      -- Recursos Humanos decide si amplía. Recortarla le quitaba días de taller
+      -- y cerraba el pendiente sin que nadie decidiera.
       if como = 'SE_CORRE' then
-        -- Dentro del plazo nuevo de su etapa, y nunca al revés (una actividad
-        -- de domingo o de feriado).
         update public.codigo_etapas s
            set inicio_plan = x.ini,
-               fin_plan = least(greatest(public.sumar_dias_habiles(s.fin_plan, v_n), x.ini), coalesce(fin_despues, 'infinity'::date)),
+               fin_plan = case when x.fuera then greatest(public.sumar_dias_habiles(s.fin_plan, v_n), x.ini)
+                               else least(greatest(public.sumar_dias_habiles(s.fin_plan, v_n), x.ini), coalesce(fin_despues, 'infinity'::date)) end,
                actualizado_por = public.usuario_actual()
-          from (select c.id, least(public.sumar_dias_habiles(public.sumar_dias_habiles(c.inicio_plan, 0), v_n),
-                                   coalesce(fin_despues, 'infinity'::date)) as ini
+          from (select c.id, f.fuera,
+                       case when f.fuera then public.sumar_dias_habiles(public.sumar_dias_habiles(c.inicio_plan, 0), v_n)
+                            else least(public.sumar_dias_habiles(public.sumar_dias_habiles(c.inicio_plan, 0), v_n),
+                                       coalesce(fin_despues, 'infinity'::date)) end as ini
                   from public.codigo_etapas c
+                  cross join lateral (
+                    select (r.inicio_plan is not null and (c.inicio_plan < r.inicio_plan or c.fin_plan < r.inicio_plan))
+                        or (r.fin_plan is not null and (c.fin_plan > r.fin_plan or c.inicio_plan > r.fin_plan)) as fuera) f
                  where c.padre_id = r.id and c.quitada_en is null
                    and c.inicio_plan is not null and c.fin_plan is not null) x
          where s.id = x.id;
@@ -736,6 +760,16 @@ begin
     return next;
   end loop;
 
+  -- Regla 10: lo que la ampliación dejó dentro del plazo cierra su pendiente;
+  -- la actividad que sigue fuera lo deja abierto.
+  if p_confirmar then
+    perform public.entre_areas_cerrar('PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD', 'ETAPA', x.id)
+       from unnest(array_prepend(v_e.id, v_ids)) as x(id)
+      where exists (select 1 from public.pendientes_entre_areas p
+                     where p.regla_codigo = 'PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD' and p.documento_tipo = 'ETAPA'
+                       and p.documento_id = x.id and p.estado = 'ABIERTO')
+        and not public.etapa_tiene_actividades_fuera_del_plazo(x.id);
+  end if;
   perform set_config('etapas.correr_sin_confirmar', '', true);
 
   -- Al final, dónde termina el código: lo más lejano, con las que no se movieron
@@ -743,14 +777,15 @@ begin
   -- OT no se toca.
   select greatest(v_max_despues, max(coalesce(e.fin_real, e.fin_plan))) into v_max_despues from public.codigo_etapas e
    where e.codigo_interno = v_e.codigo_interno and e.padre_id is null and e.quitada_en is null
-     and e.id <> v_e.id and not (e.id = any(v_ids));
+     and e.id <> v_e.id and not (e.id = any(v_ids))
+     and (not e.por_confirmar or e.fin_real is not null);
   etapa_id := null; nombre := v_e.codigo_interno; area := null; como := 'CODIGO';
   inicio_antes := null; inicio_despues := null; fin_antes := v_max_antes; fin_despues := v_max_despues; actividades := 0;
   return next;
 end;
 $$;
 comment on function public.ampliar_plazo_de_etapa(uuid, date, integer, text, date, boolean) is
-  'Recursos Humanos amplía la fecha comprometida de una etapa (fecha nueva o N días hábiles) y corre los mismos días hábiles las etapas que empiezan cuando ella terminaba o después, con sus actividades; la que ya empezó (ella o una actividad) corre solo su fin y la terminada no se toca. La última fila (CODIGO) dice dónde termina el código antes y después. Sin p_confirmar solo dice qué se correría. La etapa por confirmar que se amplía o se corre sigue por confirmar y del área (migración 20261228100000). Exige rrhh.tiempos_entrega_asignar.';
+  'Recursos Humanos amplía la fecha comprometida de una etapa (fecha nueva o N días hábiles) y corre los mismos días hábiles las etapas que empiezan cuando ella terminaba o después, con sus actividades; la que ya empezó (ella o una actividad) corre solo su fin y la terminada no se toca. La última fila (CODIGO) dice dónde termina el código antes y después. Sin p_confirmar solo dice qué se correría. La etapa por confirmar que se amplía o se corre sigue por confirmar y del área, no cuenta en la fila CODIGO, y la actividad que estaba fuera del plazo se corre entera (migración 20261228100000). Exige rrhh.tiempos_entrega_asignar.';
 revoke all on function public.ampliar_plazo_de_etapa(uuid, date, integer, text, date, boolean) from public, anon;
 grant execute on function public.ampliar_plazo_de_etapa(uuid, date, integer, text, date, boolean) to authenticated;
 
@@ -797,7 +832,7 @@ update public.reglas_entre_areas r
        permiso_que_espera = null, funcion_que_ve = null
   from (values
     ('ETAPA_DEL_AREA_ARMADA_POR_RRHH',
-     'Confirma o ajusta en Tiempos de entrega la etapa que el supervisor armó para su área, o quítala.'),
+     'Confirma o ajusta en Tiempos de entrega la etapa que el supervisor armó para su área.'),
     ('PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD',
      'Decide en Tiempos de entrega si amplías el plazo del área: amplíalo, o di por qué no.')
   ) as v(codigo, paso)

@@ -19,6 +19,9 @@
 --   7b. Ampliar el plazo de una etapa por confirmar (y correr la siguiente) no
 --      la confirma; lo por confirmar no cuenta en el término del código hasta
 --      que Recursos Humanos lo confirme, y la confirmada no vuelve al área.
+--   7c. Ampliar la etapa de antes corre entera la actividad que el área guardó
+--      fuera del plazo (sigue fuera y su pendiente abierto); la vista previa del
+--      término no cuenta lo por confirmar.
 --   8. Con las reglas en «Frena», todo vuelve a lo de antes.
 -- Cada paso con el rol que lo da —nunca ADMIN— y `set local role authenticated`.
 -- Termina en rollback.
@@ -301,6 +304,74 @@ select test.afirmar(
   and not public.puede_tocar_etapa((select jsonb_populate_record(null::public.codigo_etapas,
      to_jsonb(e) || '{"por_confirmar": false}'::jsonb) from public.codigo_etapas e where e.id = pg_temp.id('e5'))),
   'Recursos Humanos toca la etapa del área por confirmar, no la que el área agregó antes y es suya');
+
+-- ============================================ 7c. Ampliar la etapa de antes corre entera la actividad fuera del plazo
+-- Acabados guarda en su etapa por confirmar una actividad que se pasa del plazo
+-- (regla 10) y otra que cabe. Recursos Humanos amplía la de Maestranza, que va
+-- antes: la vista previa no cuenta lo provisional, la actividad de fuera se
+-- corre entera (sigue fuera y su pendiente sigue abierto) y la de dentro sigue dentro.
+select set_config('prueba.e5_ini', inicio_plan::text, true), set_config('prueba.e5_fin', fin_plan::text, true)
+  from public.codigo_etapas where id = pg_temp.id('e5');
+select pg_temp.como('supervisor_acb');
+set local role authenticated;
+select set_config('prueba.a_fuera', public.guardar_actividad_cronograma(null, pg_temp.id('e5'), 'Fondeo largo',
+  current_setting('prueba.e5_ini')::date, current_setting('prueba.e5_fin')::date + 6, null)::text, true);
+select set_config('prueba.a_dentro', public.guardar_actividad_cronograma(null, pg_temp.id('e5'), 'Lijado',
+  current_setting('prueba.e5_ini')::date, current_setting('prueba.e5_ini')::date, null)::text, true);
+reset role;
+select test.afirmar(pg_temp.pendientes('PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD', pg_temp.id('e5'), 'ABIERTO') = 1,
+  'la actividad que se pasa del plazo de Acabados entra y le deja el pendiente a Recursos Humanos');
+select set_config('prueba.af_ini', inicio_plan::text, true), set_config('prueba.af_fin', fin_plan::text, true)
+  from public.codigo_etapas where id = pg_temp.id('a_fuera');
+select set_config('prueba.e4_fin', fin_plan::text, true) from public.codigo_etapas where id = pg_temp.id('e4');
+-- La vista previa: el código termina donde termina lo confirmado, no donde termina lo provisional.
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+select set_config('prueba.previa_fin', fin_despues::text, true), set_config('prueba.previa_antes', fin_antes::text, true)
+  from public.ampliar_plazo_de_etapa(pg_temp.id('e4'), null, 2, null, current_setting('prueba.e4_fin')::date, false)
+ where como = 'CODIGO';
+reset role;
+select test.afirmar(
+  current_setting('prueba.previa_antes')::date = current_setting('prueba.e4_fin')::date
+  and current_setting('prueba.previa_fin')::date = public.sumar_dias_habiles(current_setting('prueba.e4_fin')::date, 2),
+  'la vista previa de ampliar cuenta el término sin lo por confirmar, como el tablero y el aviso de la entrega');
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+select count(*) from public.ampliar_plazo_de_etapa(pg_temp.id('e4'), null, 2, 'Falta una plancha', current_setting('prueba.e4_fin')::date, true);
+reset role;
+select set_config('prueba.n', public.dias_habiles_entre(current_setting('prueba.e4_fin')::date, fin_plan)::text, true)
+  from public.codigo_etapas where id = pg_temp.id('e4');
+select test.afirmar(
+  (select a.fin_plan = greatest(public.sumar_dias_habiles(current_setting('prueba.af_fin')::date, current_setting('prueba.n')::int), a.inicio_plan)
+          and a.inicio_plan = public.sumar_dias_habiles(public.sumar_dias_habiles(current_setting('prueba.af_ini')::date, 0), current_setting('prueba.n')::int)
+          and a.fin_plan > p.fin_plan
+     from public.codigo_etapas a join public.codigo_etapas p on p.id = a.padre_id
+    where a.id = pg_temp.id('a_fuera')),
+  'la actividad que estaba fuera del plazo se corre entera, sin recortarla: sigue fuera');
+select test.afirmar(
+  pg_temp.pendientes('PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD', pg_temp.id('e5'), 'ABIERTO') = 1
+  and public.etapa_tiene_actividades_fuera_del_plazo(pg_temp.id('e5'))
+  and (select a.fin_plan <= p.fin_plan and a.inicio_plan >= p.inicio_plan
+         from public.codigo_etapas a join public.codigo_etapas p on p.id = a.padre_id where a.id = pg_temp.id('a_dentro')),
+  'su pendiente sigue abierto para que Recursos Humanos decida, y la que cabía sigue dentro');
+select test.afirmar(
+  (select termino from public.codigo_termino_calculado(current_setting('prueba.otro')))
+    = (select fin_plan from public.codigo_etapas where id = pg_temp.id('e4')),
+  'después de ampliar, el término sigue sin contar la etapa por confirmar de Acabados');
+-- El disparador nuevo: confirmada la de Acabados, cuenta en el término (y la entrega se mira al confirmar).
+select set_config('prueba.e5_ini', inicio_plan::text, true), set_config('prueba.e5_fin', fin_plan::text, true)
+  from public.codigo_etapas where id = pg_temp.id('e5');
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+select public.guardar_etapa_codigo(pg_temp.id('e5'), null, 'Pintura', pg_temp.id('acb'),
+  current_setting('prueba.e5_ini')::date, current_setting('prueba.e5_fin')::date, null);
+reset role;
+set constraints all immediate;
+select test.afirmar(
+  (select termino from public.codigo_termino_calculado(current_setting('prueba.otro'))) = current_setting('prueba.e5_fin')::date
+  and pg_temp.pendientes('PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD', pg_temp.id('e5'), 'ABIERTO') = 1,
+  'confirmada la de Acabados, cuenta en el término; confirmarla no decide el plazo de su actividad');
+set constraints all deferred;
 
 -- ============================================ 8. Con «Frena», como antes
 -- Sin sesión, como la migración: la regla la cambia quien administra el sistema.

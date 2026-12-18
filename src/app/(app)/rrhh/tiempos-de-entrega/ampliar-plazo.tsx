@@ -33,6 +33,8 @@ export type EtapaQueSeAmplia = {
   fin_plan: string
   /** La entrega al cliente de la OT del código, si tiene: para decir si el código ya se pasa. */
   entrega: string | null
+  /** La armó el área y sigue por confirmar: su fecha no cuenta en el término del código (decisión 5). */
+  porConfirmar?: boolean
 }
 
 const OPCION =
@@ -243,6 +245,11 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
                   El código sigue terminando el <span className="font-medium">{fecha(delCodigo.fin_despues)}</span>.
                 </>
               )}
+            </p>
+          )}
+          {etapa.porConfirmar && (
+            <p className="text-xs text-texto-suave" data-amplia-por-confirmar>
+              «{etapa.nombre}» sigue por confirmar: su fecha no cuenta en el término del código hasta que la confirmes, y ampliarla no la confirma.
             </p>
           )}
           {/* La entrega al cliente no se mueve aquí (decisión 1): si el código la pasa, se dice. */}
