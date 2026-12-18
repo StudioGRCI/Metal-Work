@@ -417,6 +417,8 @@ for (const [viewport, tam] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
                               (now() at time zone 'America/Lima')::date + 30, 'PEN', 9000, 'Adelanto 10 %', $4, 'factura.pdf')`,
   [factura.id, cotC, factura.numero, rutaFactura])
   await base.query('commit')
+  // El número como lo guardó la base (normaliza el correlativo: «E576-072» queda «E576-72»).
+  factura.numero = (await uno('select numero from public.facturas_venta where id = $1', [factura.id])).numero
   const ventanaDeLaOt = async (viewport) => {
     const s = await entrar('administracion.local@metalwork.test', viewport)
     await s.pagina.goto(`${BASE}/ordenes/${ot}`, { waitUntil: 'networkidle' })
