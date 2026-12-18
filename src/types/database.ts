@@ -23165,6 +23165,10 @@ export type Database = {
         }
         Returns: null
       }
+      pago_a_cuenta_en_marcha: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       pago_directo_de_la_compra: {
         Args: {
           p_compra: string | null
