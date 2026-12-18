@@ -11,11 +11,20 @@ import { createClient } from '@/lib/supabase/server'
  * El personal que emite recibo por honorarios (migración 20261214200000). Cada
  * acción exige el mismo permiso que su función de la base: RR. HH.
  * (`rrhh.personal`) marca la ficha, carga, contesta y anula; Gerencia
- * (`rrhh.aprobar_rxh`) aprueba u observa. Las tablas no tienen grant de
- * escritura: solo se escriben por esas funciones.
+ * (`rrhh.aprobar_rxh`) aprueba u observa. Contabilidad (`contabilidad.cargar_rxh`,
+ * migración 20261227700000) carga el recibo que RR. HH. dejó sin cargar, y
+ * contesta o anula solo los que cargó ella: eso lo decide la base, que sabe
+ * quién cargó cada uno. Las tablas no tienen grant de escritura: solo se
+ * escriben por esas funciones.
  */
 
 const SOLO_RRHH = 'Los recibos por honorarios del personal los carga Recursos Humanos.'
+const SOLO_QUIEN_CARGA = 'Los recibos por honorarios del personal los cargan Recursos Humanos o, si falta alguno, Contabilidad.'
+
+/** Carga, contesta y anula: RR. HH., o Contabilidad con lo que cargó (lo demás lo rechaza la base). Mismo permiso que `exigir_carga_de_rxh_personal`. */
+function cargaRecibos(perfil: Parameters<typeof editaComoRrhh>[0]) {
+  return editaComoRrhh(perfil, 'rrhh.personal') || editaComoRrhh(perfil, 'contabilidad.cargar_rxh')
+}
 const SOLO_GERENCIA = 'Los recibos por honorarios del personal los aprueba Gerencia.'
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
 
@@ -89,7 +98,7 @@ export async function guardarFichaRxh(_previo: unknown, formulario: FormData): P
  */
 export async function registrarRxh(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!editaComoRrhh(perfil, 'rrhh.personal')) return { ok: false, error: SOLO_RRHH }
+  if (!cargaRecibos(perfil)) return { ok: false, error: SOLO_QUIEN_CARGA }
   const analisis = z
     .object({
       id: z.guid(),
@@ -136,7 +145,12 @@ export async function registrarRxh(_previo: unknown, formulario: FormData): Prom
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.id) return { ok: false, error: 'El recibo no quedó registrado. Recarga la pantalla.' }
   refrescar(d.trabajador_id)
-  return { ok: true, mensaje: `Recibo ${d.numero} cargado: espera la aprobación de Gerencia, que ya recibió el aviso.` }
+  return {
+    ok: true,
+    mensaje: editaComoRrhh(perfil, 'rrhh.personal')
+      ? `Recibo ${d.numero} cargado: espera la aprobación de Gerencia, que ya recibió el aviso.`
+      : `Recibo ${d.numero} cargado: espera la aprobación de Gerencia. Gerencia y RR. HH. ya recibieron el aviso.`,
+  }
 }
 
 /** Gerencia aprueba u observa un recibo. Mismo permiso que `gerencia_decidir_rxh_personal`. */
@@ -149,7 +163,7 @@ export async function decidirRxh(_previo: unknown, formulario: FormData): Promis
       id: z.guid(),
       observacion: aprobar
         ? z.string().max(500)
-        : z.string().min(10, 'Cuenta qué observas, en al menos 10 caracteres: RR. HH. lo lee para contestarte.').max(500, 'Pasa de 500 caracteres.'),
+        : z.string().min(10, 'Cuenta qué observas, en al menos 10 caracteres: quien lo cargó lo lee para contestarte.').max(500, 'Pasa de 500 caracteres.'),
     })
     .safeParse({ id: dato(formulario, 'id'), observacion: dato(formulario, 'observacion') })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
@@ -164,14 +178,14 @@ export async function decidirRxh(_previo: unknown, formulario: FormData): Promis
   refrescar()
   return {
     ok: true,
-    mensaje: aprobar ? 'Recibo aprobado: Tesorería recibe el aviso para pagarlo.' : 'Recibo observado: RR. HH. recibe tu motivo y te contesta.',
+    mensaje: aprobar ? 'Recibo aprobado: Tesorería recibe el aviso para pagarlo.' : 'Recibo observado: quien lo cargó recibe tu motivo y te contesta.',
   }
 }
 
-/** RR. HH. contesta lo que Gerencia observó: el recibo vuelve a Gerencia. Mismo permiso que `rrhh_responder_rxh_personal`. */
+/** Quien lo cargó contesta lo que Gerencia observó: el recibo vuelve a Gerencia. Mismo permiso que `rrhh_responder_rxh_personal`. */
 export async function responderRxh(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!editaComoRrhh(perfil, 'rrhh.personal')) return { ok: false, error: SOLO_RRHH }
+  if (!cargaRecibos(perfil)) return { ok: false, error: SOLO_QUIEN_CARGA }
   const analisis = z
     .object({
       id: z.guid(),
@@ -187,10 +201,10 @@ export async function responderRxh(_previo: unknown, formulario: FormData): Prom
   return { ok: true, mensaje: 'Respuesta enviada: el recibo vuelve a Gerencia.' }
 }
 
-/** RR. HH. anula un recibo mal cargado, con su motivo. Mismo permiso que `rrhh_anular_rxh_personal`. */
+/** RR. HH., o Contabilidad el que cargó ella, anula un recibo mal cargado, con su motivo. Mismo permiso que `rrhh_anular_rxh_personal`. */
 export async function anularRxh(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
-  if (!editaComoRrhh(perfil, 'rrhh.personal')) return { ok: false, error: SOLO_RRHH }
+  if (!cargaRecibos(perfil)) return { ok: false, error: SOLO_QUIEN_CARGA }
   const analisis = z
     .object({
       id: z.guid(),

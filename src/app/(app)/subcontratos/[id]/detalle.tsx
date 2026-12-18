@@ -66,6 +66,8 @@ export async function DetalleDeSubcontrato({
   if (rutaPropia !== rutaActual) redirect(`${rutaPropia}/${id}${contratoPendiente ? '?contrato=pendiente' : ''}`)
   const enRrhh = rutaActual === '/rrhh/subcontratos'
   const gestiona = puede(perfil, permisoDelTipoSubcontrato(s.tipo))
+  // Contabilidad sube el recibo de mano de obra que RR. HH. no subió, y anula solo los suyos (migración 20261227700000).
+  const cargaRecibo = gestiona || (s.tipo === 'MANO_OBRA' && puede(perfil, 'contabilidad.cargar_rxh'))
   const [codigos, avances] = await Promise.all([
     gestiona ? codigosParaElegir() : Promise.resolve(null),
     s.tipo === 'MANO_OBRA' && llevaManoObra && s.estado !== 'ANULADO' ? avanceDeSubcontratosManoObra() : Promise.resolve(null),
@@ -120,7 +122,7 @@ export async function DetalleDeSubcontrato({
             <Insignia tono={ESTADO_SUBCONTRATO[estado].tono}>{ESTADO_SUBCONTRATO[estado].etiqueta}</Insignia>
             {s.tipo === 'MANO_OBRA' && <Insignia tono="neutro">{nombreDeTipoSubcontrato(s.tipo)}</Insignia>}
             {costo && <Insignia tono={ESTADO_COSTO[costo].tono}>{ESTADO_COSTO[costo].etiqueta}</Insignia>}
-            {gestiona && vigente && <SubirRecibo subcontratoId={s.id} hoy={hoyLima()} moneda={s.moneda} quienPaga={quienPaga} />}
+            {cargaRecibo && vigente && <SubirRecibo subcontratoId={s.id} hoy={hoyLima()} moneda={s.moneda} quienPaga={quienPaga} />}
             {gestiona && vigente && (
               <CorregirSubcontrato
                 subcontrato={s}
@@ -316,19 +318,21 @@ export async function DetalleDeSubcontrato({
             ayuda={
               gestiona
                 ? 'Sube cada recibo cuando llegue. Tesorería lo paga a la cuenta del subcontratista y adjunta el voucher, que aparece aquí.'
-                : 'Cada recibo con su archivo y, cuando Tesorería lo paga, su voucher.'
+                : cargaRecibo
+                  ? 'Cada recibo con su archivo y, cuando Tesorería lo paga, su voucher. Si RR. HH. no subió alguno, súbelo tú: el mismo recibo no entra dos veces, y RR. HH. recibe el aviso. Anulas solo los que subiste tú.'
+                  : 'Cada recibo con su archivo y, cuando Tesorería lo paga, su voucher.'
             }
           />
           {s.recibos.length === 0 ? (
             <TarjetaCuerpo>
               <p className="text-sm text-texto-suave">
-                {gestiona && vigente ? 'Todavía no hay recibos. Sube el primero con «Subir recibo por honorarios».' : 'No tiene recibos.'}
+                {cargaRecibo && vigente ? 'Todavía no hay recibos. Sube el primero con «Subir recibo por honorarios».' : 'No tiene recibos.'}
               </p>
             </TarjetaCuerpo>
           ) : (
             <ul className="divide-y divide-borde">
               {s.recibos.map((r) => (
-                <Recibo key={r.id} r={r} subcontratoId={s.id} gestiona={gestiona} espera={espera} />
+                <Recibo key={r.id} r={r} subcontratoId={s.id} anula={gestiona || (cargaRecibo && r.registrado_por === perfil.id)} espera={espera} />
               ))}
             </ul>
           )}
@@ -454,12 +458,13 @@ function Cifra({ etiqueta, valor, pie, tono }: { etiqueta: string; valor: string
 function Recibo({
   r,
   subcontratoId,
-  gestiona,
+  anula,
   espera: esperaDelSubcontrato,
 }: {
   r: ReciboHonorarios
   subcontratoId: string
-  gestiona: boolean
+  /** Quien lleva el subcontrato, o Contabilidad el recibo que subió ella. */
+  anula: boolean
   espera: ReturnType<typeof esperaDeGerencia>
 }) {
   const estado = estadoDeRecibo(r)
@@ -473,6 +478,12 @@ function Recibo({
           <p className="font-medium text-texto">
             <span className={`tabular ${r.anulado_en ? 'line-through' : ''}`}>{r.numero}</span>
             <span className="font-normal text-texto-suave"> · {fecha(r.fecha_emision)}</span>
+            {r.subido_por_contabilidad && (
+              <span className="text-sm font-normal text-texto-suave" data-subido-por-contabilidad>
+                {' '}
+                · lo cargó Contabilidad
+              </span>
+            )}
           </p>
           {r.concepto && <p className="text-xs text-texto-suave">{r.concepto}</p>}
           <p className="mt-1 text-xs text-texto">
@@ -507,7 +518,7 @@ function Recibo({
             {pago.operacion && <span className="tabular text-texto-suave">Op. {pago.operacion}</span>}
           </>
         )}
-        {gestiona && !r.anulado_en && !pago && (
+        {anula && !r.anulado_en && !pago && (
           <AnularConMotivo
             tipo="recibo"
             id={r.id}

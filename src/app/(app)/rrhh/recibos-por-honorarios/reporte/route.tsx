@@ -1,7 +1,7 @@
 import { renderToBuffer } from '@react-pdf/renderer'
 import { NextRequest, NextResponse } from 'next/server'
 
-import { recibosRxh } from '@/lib/datos/rxh-personal'
+import { personasConRxh, recibosRxh } from '@/lib/datos/rxh-personal'
 import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte } from '@/lib/documentos/reporte-tabla'
@@ -20,12 +20,13 @@ const redondear = (n: number) => Math.round(n * 100) / 100
  * Administración, pedido 14). Cada recibo con la persona, su RUC, el periodo
  * que paga, su monto fijo, el bruto, la retención, el neto, en qué va y su
  * pago; al final, lo de cada persona. Cuenta por la fecha de emisión. Sin los
- * anulados. Lo baja quien ve la lista (RR. HH. y Gerencia), y sale lo que la
+ * anulados. Lo baja quien ve la lista (RR. HH., Gerencia y Contabilidad), y sale lo que la
  * base le deja ver.
  */
 export async function GET(request: NextRequest) {
   // También Administración, que lo pidió (`rrhh.ver_rxh`), como las políticas de la base.
-  const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh'])
+  // Y Contabilidad, que carga el que falta y declara la retención (migración 20261227700000).
+  const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh', 'contabilidad.cargar_rxh'])
   const p = request.nextUrl.searchParams
   const formato = p.get('formato')
   if (formato !== 'excel' && formato !== 'pdf') {
@@ -33,6 +34,9 @@ export async function GET(request: NextRequest) {
   }
   const rango = rangoDelPeriodo(p.get('periodo'), p.get('fecha'), hoyLima())
   const logo = leerLogoDocumento()
+  // El cargo: Contabilidad no lee la ficha del personal, y le llega por la lista de quienes emiten.
+  const cargos = new Map((await personasConRxh()).map((x) => [x.trabajador_id, x.cargo]))
+  const cargoDe = (r: { trabajador_id: string; persona: { cargo: string | null } }) => r.persona.cargo ?? cargos.get(r.trabajador_id) ?? ''
   const recibos = (await recibosRxh({ desde: rango.primerDia, hasta: rango.ultimoDia, sinEnlaces: true }))
     .filter((r) => !r.anulado_en)
     .sort((a, b) => a.fecha_emision.localeCompare(b.fecha_emision) || a.numero.localeCompare(b.numero))
@@ -91,14 +95,14 @@ export async function GET(request: NextRequest) {
         { titulo: 'Pagado', ancho: 13, tipo: 'dinero' },
         { titulo: 'Operación', ancho: 14 },
         { titulo: 'Observación de Gerencia', ancho: 40 },
-        { titulo: 'Respuesta de RR. HH.', ancho: 40 },
+        { titulo: 'Respuesta a Gerencia', ancho: 40 },
       ],
       filas: filas.map(({ r, nombre, estado }) => [
         r.fecha_emision,
         r.numero,
         nombre,
         r.ruc,
-        r.persona.cargo ?? '',
+        cargoDe(r),
         r.periodo_desde,
         r.periodo_hasta,
         r.concepto ?? '',
@@ -150,20 +154,20 @@ export async function GET(request: NextRequest) {
           celdas: [
             fecha(r.fecha_emision),
             r.numero,
-            `${nombre}\nRUC ${r.ruc}${r.persona.cargo ? ` · ${r.persona.cargo}` : ''}`,
+            `${nombre}\nRUC ${r.ruc}${cargoDe(r) ? ` · ${cargoDe(r)}` : ''}`,
             `${fecha(r.periodo_desde)} al\n${fecha(r.periodo_hasta)}`,
             sinCorte(moneda(r.monto_fijo)),
             sinCorte(moneda(r.monto_bruto)),
             sinCorte(moneda(r.monto_neto)),
             estado,
           ],
-          // Con lo que contestó RR. HH.: sola, la observación parecía pendiente en un recibo ya pagado.
+          // Con lo que se le contestó: sola, la observación parecía pendiente en un recibo ya pagado.
           detalle: r.observacion
-            ? [`Gerencia observó: ${r.observacion}`, ...(r.respuesta ? [`RR. HH. contestó: ${r.respuesta}`] : [])]
+            ? [`Gerencia observó: ${r.observacion}`, ...(r.respuesta ? [`Respuesta a Gerencia: ${r.respuesta}`] : [])]
             : undefined,
         })),
         totales: totales.map(sinCorte),
-        nota: `Los recibos los carga Recursos Humanos (${Object.values(FRECUENCIA_RXH).join(', ').toLowerCase()}, con el monto fijo de cada persona), los aprueba Gerencia y los paga Tesorería.`,
+        nota: `Los recibos los carga Recursos Humanos, o Contabilidad el que falta (${Object.values(FRECUENCIA_RXH).join(', ').toLowerCase()}, con el monto fijo de cada persona), los aprueba Gerencia y los paga Tesorería.`,
         generado: fechaHora(new Date()),
         generadoPor,
       }}

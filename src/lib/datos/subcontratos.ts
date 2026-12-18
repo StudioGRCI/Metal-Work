@@ -243,6 +243,10 @@ export type ReciboHonorarios = {
   monto_neto: number
   archivo_ruta: string
   creado_en: string
+  /** Quién lo subió: Contabilidad anula solo los suyos (migración 20261227700000). */
+  registrado_por: string
+  /** Lo subió Contabilidad porque RR. HH. no lo había subido: la fila lo dice. */
+  subido_por_contabilidad: boolean
   anulado_en: string | null
   motivo_anulacion: string | null
   enlace: string | null
@@ -280,12 +284,18 @@ export type SubcontratoDetalle = Omit<SubcontratoListado, 'subcontratista' | 're
 
 const COLUMNAS_RECIBO =
   'id, numero, fecha_emision, concepto, moneda, monto_bruto, retencion_porcentaje, retencion_monto, monto_neto, archivo_ruta,' +
-  ' creado_en, anulado_en, motivo_anulacion,' +
+  ' creado_en, registrado_por, anulado_en, motivo_anulacion,' +
+  ' subio:usuarios!recibos_honorarios_registrado_por_fkey(rol:roles(codigo)),' +
   ' pagos:pagos_recibo_honorarios!pagos_recibo_honorarios_recibo_id_fkey(id, fecha_pago, monto, operacion, voucher_ruta, creado_en,' +
   ' anulado_en, motivo_anulacion)'
 
 type FilaPago = Omit<PagoRecibo, 'monto' | 'enlace'> & { monto: Num }
-type FilaRecibo = Omit<ReciboHonorarios, 'moneda' | 'monto_bruto' | 'retencion_porcentaje' | 'retencion_monto' | 'monto_neto' | 'enlace' | 'pagos'> & {
+type RolDe = { rol: { codigo: string } | { codigo: string }[] | null }
+type FilaRecibo = Omit<
+  ReciboHonorarios,
+  'moneda' | 'monto_bruto' | 'retencion_porcentaje' | 'retencion_monto' | 'monto_neto' | 'enlace' | 'pagos' | 'subido_por_contabilidad'
+> & {
+  subio: RolDe | RolDe[] | null
   moneda: string
   monto_bruto: Num
   retencion_porcentaje: Num
@@ -295,9 +305,12 @@ type FilaRecibo = Omit<ReciboHonorarios, 'moneda' | 'monto_bruto' | 'retencion_p
 }
 
 /** Un recibo con sus números y los enlaces de su archivo y de los vouchers. */
-function armarRecibo(r: FilaRecibo, enlaces: Record<string, string>): ReciboHonorarios {
+function armarRecibo({ subio, ...r }: FilaRecibo, enlaces: Record<string, string>): ReciboHonorarios {
+  const u = Array.isArray(subio) ? subio[0] : subio
+  const rol = Array.isArray(u?.rol) ? u.rol[0] : u?.rol
   return {
     ...r,
+    subido_por_contabilidad: rol?.codigo === 'CONTABILIDAD',
     moneda: r.moneda === 'USD' ? 'USD' : 'PEN',
     monto_bruto: num(r.monto_bruto),
     retencion_porcentaje: num(r.retencion_porcentaje),

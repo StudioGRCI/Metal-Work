@@ -1152,8 +1152,9 @@ en un check con `set local role authenticated`.
   navegador. Cada grupo de `MENU_POR_PUESTO` puede llevar su `pliegue`: `fijo`
   (no se pliega: «Principal»; «Por aprobar» de Gerencia, pendiente),
   `abierto` (lo que vale si falta) o `plegado`. «Consultas» nace plegado si el
-  puesto no dice otra cosa (Contabilidad lo deja `abierto`: el tipo de cambio
-  es de todos los días), y un puesto con un solo grupo además de «Principal» lo lleva fijo
+  puesto no dice otra cosa (lo de todos los días no va en «Consultas»: el
+  tipo de cambio de Contabilidad pasó a su grupo de trabajo el 2026-12-18,
+  cuando sus «Consultas» abiertas dejaron el menú más alto que 760 px), y un puesto con un solo grupo además de «Principal» lo lleva fijo
   (plegarlo escondería todo su trabajo). Va en una cookie por puesto
   (`cookieDelMenu`) que el layout lee, para que el servidor pinte el menú ya
   plegado: con `localStorage` se pintaba abierto y saltaba al hidratar. El
