@@ -370,9 +370,11 @@ const ETAPA_DE_AREA = z.object({
  * Lo que agrega el supervisor de cada área (migraciones 20261106100000,
  * 20261201300000 y 20261204200000): una actividad del cronograma debajo de la
  * etapa que Recursos Humanos le dio a su área (con `padre`), con los planos de
- * Diseño que elija, o corrige una de las suyas (con `id`). Las etapas de arriba
- * ya no las crea: la base lo rechaza. Una etapa de antes que agregó el área se
- * corrige sin planos, por la función de siempre.
+ * Diseño que elija, o corrige una de las suyas (con `id`). Sin `padre`, con el
+ * código y su área, arma la etapa de su área por confirmar si la regla 9 de
+ * «Entre áreas» lo deja (entrega 5B, migración 20261228100000); con la regla en
+ * «Frena», la base lo rechaza como antes. Una etapa de antes que agregó el área
+ * se corrige sin planos, por la función de siempre.
  */
 export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -445,7 +447,7 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
       ? 'Corregida.'
       : datos.data.padre
         ? 'Actividad agregada al cronograma.'
-        : `Etapa «${datos.data.nombre}» armada, por confirmar. A Recursos Humanos le llegó el aviso; ya puedes armar tu cronograma debajo.`,
+        : `Etapa «${datos.data.nombre}» armada, por confirmar por Recursos Humanos. Ya puedes armar tu cronograma debajo.`,
   }
 }
 

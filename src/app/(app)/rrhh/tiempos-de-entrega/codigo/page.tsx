@@ -264,7 +264,7 @@ function ListaDeEtapas({ etapas, ...props }: { etapas: EtapaConTiempos[] } & Pro
                 actividades={subetapas}
                 diasDeTaller={props.cronograma.dias}
                 hoy={props.hoy}
-                entreAreas={props.entreAreas.get(etapa.id)}
+                entreAreas={props.entreAreas.get(etapa.id) ?? null}
               />
             )}
           </li>
@@ -334,7 +334,9 @@ function FilaDeEtapa({
         {ea?.por_confirmar && (
           <p className="text-xs text-texto" data-armada-por>
             La armó {ea.armada_por_puesto ?? 'el supervisor del área'} porque el área no tenía etapa en este código.{' '}
-            {arma ? 'Confírmala tal como está, cámbiala (eso también la confirma) o quítala.' : 'La confirma Recursos Humanos.'}
+            {arma
+              ? `Confírmala tal como está o cámbiala (eso también la confirma)${lugar?.conSubetapas ? '' : ', o quítala'}. Ampliar su plazo no la confirma.`
+              : 'La confirma Recursos Humanos.'}
           </p>
         )}
         {ea && !ea.por_confirmar && ea.confirmada_en && (
@@ -420,7 +422,8 @@ function FilaDeEtapa({
               personas={opciones}
             />
           )}
-          {arma && !sub && lugar && <MoverEtapaDelCodigo id={e.id} nombre={e.nombre} primera={lugar.primera} ultima={lugar.ultima} />}
+          {/* La por confirmar se ordena con las de Recursos Humanos recién al confirmarla: la base mueve cada una entre las de su dueño. */}
+          {arma && !sub && lugar && !ea?.por_confirmar && <MoverEtapaDelCodigo id={e.id} nombre={e.nombre} primera={lugar.primera} ultima={lugar.ultima} />}
           {arma && !sub && lugar && !lugar.conSubetapas && <QuitarEtapaDelCodigo id={e.id} nombre={e.nombre} />}
           {arma && !sub && lugar?.conSubetapas && !e.fin_real && (
             <p className="order-last w-0 min-w-full basis-full text-pretty text-xs text-texto-suave xl:text-right" data-sin-quitar>

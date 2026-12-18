@@ -37,7 +37,7 @@ import { QUE_DICE_EL_AVISO } from '@/components/codigo-interno/quien-subio-y-qui
 import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
-import { responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
+import { etapasEntreAreas, responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
 import { esUnidadDeDiseno, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { VISTAS_DISENO, vistaDisenoValida, type VistaDiseno } from '@/lib/dominio/diseno-codigos'
 import { loQueFaltaDeLaFicha, ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
@@ -467,12 +467,15 @@ async function VistaMateriales({ codigo, completo }: { codigo: string; completo:
 async function VistaEtapas({ codigo }: { codigo: string }) {
   // El cronograma, encadenado a las etapas: no espera a las demás consultas.
   const leerEtapas = etapasDeCodigo(codigo)
-  const [etapas, cronograma, planos, limite, responsables] = await Promise.all([
+  const [etapas, cronograma, planos, limite, responsables, entreAreas] = await Promise.all([
     leerEtapas,
     leerEtapas.then(datosDelCronograma, () => null),
     planosDeCodigo(codigo),
     limitePorVencer(),
     responsablesDeEtapas(codigo),
+    // Lo que espera a Recursos Humanos (la etapa por confirmar, el plazo): sin
+    // permiso para leerlo, la lista sale sin eso.
+    etapasEntreAreas(codigo).catch(() => null),
   ])
   // Desde la migración 20261201300000 las etapas las arma Recursos Humanos y
   // las marca el supervisor de cada área: Diseño solo las consulta, también el
@@ -503,6 +506,7 @@ async function VistaEtapas({ codigo }: { codigo: string }) {
               conPlanosConPeso={planos.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)}
               cronograma={cronograma ? { dias: cronograma.dias } : undefined}
               planosDe={cronograma?.planosDe}
+              entreAreas={entreAreas ?? undefined}
             />
           </>
         )}

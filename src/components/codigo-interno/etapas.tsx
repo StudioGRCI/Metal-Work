@@ -133,7 +133,7 @@ export function ListaEtapas({
               diasDeTaller={cronograma.dias}
               hoy={hoy}
               editable={editable}
-              entreAreas={entreAreas?.get(etapa.id)}
+              entreAreas={entreAreas ? (entreAreas.get(etapa.id) ?? null) : undefined}
             />
           )}
         </li>

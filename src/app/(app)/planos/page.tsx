@@ -5,6 +5,7 @@ import { LineaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-di
 import { ListaPlanos } from '@/components/codigo-interno/planos'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Paginacion } from '@/components/estructura/paginacion'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { SinDatos } from '@/components/ui/tabla'
@@ -96,6 +97,8 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   const params = await searchParams
   const vista = params.ver === 'por-recibir' || params.ver === 'terminados' ? params.ver : null
   const q = typeof params.q === 'string' ? params.q.trim() : ''
+  // La ida tras «Armar la etapa de mi área» (entrega 5B): la pantalla del código dice qué pasó.
+  const recienArmada = params.armada === '1' && q !== ''
   // Como en Códigos internos: sin tildes ni orden de palabras, y «0» por «O».
   const palabras = palabrasDeBusqueda(q)
   const llave = llaveParecido(q)
@@ -295,7 +298,11 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
         titulo="Planos y etapas"
         ayuda={`Los planos que Diseño cargó para ${cualquierArea ? 'cada área' : 'tu área'} en cada código interno: ábrelos y marca «Recibido». Y las etapas que Recursos Humanos le dio a ${cualquierArea ? 'cada área' : 'tu área'}, con su fecha comprometida: arma en ellas el cronograma de tu área, con las actividades de cada día dentro del plazo y, si te ayuda, los planos de Diseño que toca cada una, y marca cuándo empezó y cuándo terminó cada una. ${areasDelPlano === undefined || areasDelPlano.includes('MTZ') ? 'Maestranza descarga aquí los DXF. ' : ''}${veFicha ? 'Con cada código va la ficha técnica de su unidad, cuando Diseño ya la adjuntó: las medidas generales y las vistas, para consultarlas. ' : ''}${armaSinEsperar ? 'Si Recursos Humanos todavía no le dio una etapa a tu área en un código, la armas tú con su plazo y queda por confirmar: Recursos Humanos la confirma, la ajusta o la quita. ' : ''}${plazoFlexible ? 'Una actividad que no cabe en el plazo se guarda igual, marcada «Fuera del plazo del área», y Recursos Humanos decide si lo amplía. ' : ''}Cuando un código tiene todos sus planos recibidos y sus etapas terminadas, pasa a «Terminados».${conBandeja ? ' Arriba, en día de taller, los códigos con una etapa en marcha que todavía no tienen el reporte diario de hoy de tu área.' : ''}`}
         migas={[{ titulo: 'Supervisión' }, { titulo: 'Planos y etapas' }]}
-        acciones={armaSinEsperar && misAreas.length > 0 ? <ArmarEtapaDeMiArea areas={misAreas} /> : undefined}
+        acciones={
+          armaSinEsperar && misAreas.length > 0 ? (
+            <ArmarEtapaDeMiArea areas={misAreas} codigoSugerido={q || undefined} codigos={[...ots.keys()].sort()} />
+          ) : undefined
+        }
       />
 
       {conBandeja && hayTaller && (
@@ -323,6 +330,16 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
       {(planosDe === null || diasDelTramo === null) && enPagina.length > 0 && (
         <p role="status" className="mb-5 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-cronograma-sin-leer>
           No se pudo leer el cronograma de las actividades. Recarga la página para verlo.
+        </p>
+      )}
+      {recienArmada && (
+        <AvisoEnfocado className="mb-5">
+          Etapa armada en {q.toUpperCase()}, por confirmar por Recursos Humanos. Ya puedes armar el cronograma de tu área en ella.
+        </AvisoEnfocado>
+      )}
+      {entreAreas === null && enPagina.length > 0 && (
+        <p role="status" className="mb-5 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-entre-areas-sin-leer>
+          No se pudo leer qué etapas esperan a Recursos Humanos (por confirmar o fuera del plazo). Recarga la página para verlo.
         </p>
       )}
       {fichas === null && enPagina.length > 0 && (

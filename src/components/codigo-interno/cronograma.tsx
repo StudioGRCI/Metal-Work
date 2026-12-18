@@ -64,8 +64,11 @@ export function CronogramaDeEtapa({
   hoy: string
   /** Lo mira el supervisor que lo arma: los avisos le dicen qué tocar. */
   editable?: boolean
-  /** Si la etapa espera a Recursos Humanos (reglas 9 y 10): el aviso de fuera del plazo dice en qué va. */
-  entreAreas?: EtapaEntreAreas
+  /**
+   * Si la etapa espera a Recursos Humanos (reglas 9 y 10): el aviso de fuera del plazo dice en qué va.
+   * `null`: se leyó y no espera nada (el plazo lo dio Recursos Humanos); sin dato, no se sabe de quién es.
+   */
+  entreAreas?: EtapaEntreAreas | null
 }) {
   if (!etapa.inicio_plan || !etapa.fin_plan) return null
   const titulo = `Cronograma de ${etapa.nombre}`
@@ -121,7 +124,7 @@ export function CronogramaDeEtapa({
       {fuera.length > 0 && (
         <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-xs text-texto" data-fuera-del-plazo>
           {fuera.length === 1 ? `«${fuera[0].nombre}» queda` : `${fuera.length} actividades quedan`} fuera del plazo{' '}
-          {entreAreas?.por_confirmar ? 'que armó el área' : 'que dio Recursos Humanos'}.
+          {entreAreas === undefined ? 'de su etapa' : entreAreas?.por_confirmar ? 'que armó el área' : 'que dio Recursos Humanos'}.
           {editable
             ? entreAreas?.plazo_pendiente
               ? ' Recursos Humanos ya tiene el aviso y decide si lo amplía; mientras, puedes corregir sus fechas.'

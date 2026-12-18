@@ -1378,7 +1378,7 @@ ficha no se marca ni se reporta. Lo comprueban el check 584 y
 ## El cronograma sin esperar: el área arma su etapa
 
 Desde la migración `20261228100000` (plan «áreas conectadas pero
-independientes», entrega 5B; StudioGRCI, 2026-12-16, decisiones 2 y 5). Dos
+independientes», entrega 5B; StudioGRCI, 2026-12-16, decisiones 1 y 5). Dos
 reglas de «Entre áreas» pasan a gobernar su candado y quedan en AVISA: la 9
 (`ETAPA_DEL_AREA_ARMADA_POR_RRHH`) y la 10 (`PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD`).
 El paso que falta en las dos es de `rrhh.tiempos_entrega_asignar`.
@@ -1388,8 +1388,12 @@ El paso que falta en las dos es de `rrhh.tiempos_entrega_asignar`.
 | Armar la etapa de su área en un código que RR. HH. todavía no repartió (regla 9), en `/planos` | `codigos_internos.area` (Supervisión), solo para su área | Queda «por confirmar por RR. HH.», con su plazo. El código tiene que existir en Unidades. Ya puede armar su cronograma debajo. |
 | Guardar una actividad que sale del plazo del área (regla 10), en `/planos` | `codigos_internos.area` (Supervisión) | Entra marcada «Fuera del plazo del área»; a RR. HH. le llega el aviso. |
 | Confirmar la etapa armada por el área, o corregirla y quedar confirmada, en `/rrhh/tiempos-de-entrega/codigo` | `rrhh.tiempos_entrega_asignar` (RR. HH.) | Si el supervisor la cambió mientras la mirabas, no confirma y lo dice. Al área le llega el aviso. |
-| Ampliar el plazo, o no ampliarlo con motivo | `rrhh.tiempos_entrega_asignar` (RR. HH.) | Ampliar cierra el pendiente solo; «No ampliar» lo cierra con su motivo y avisa al área, que corrige sus fechas. |
+| Ampliar el plazo, o no ampliarlo con motivo | `rrhh.tiempos_entrega_asignar` (RR. HH.) | Ampliar cierra el pendiente solo; «No ampliar» lo cierra con su motivo y avisa al área, que corrige sus fechas. Ampliar (o correr) una etapa por confirmar no la confirma. |
 | Consultar lo por confirmar y lo fuera del plazo | quien ve las etapas (`puede_ver_codigos_de_diseno` o `rrhh.tiempos_entrega`: Gerencia, Diseño) | Lo ve sin botones. |
+
+La etapa por confirmar no cuenta en el término del código hasta que RR. HH. la
+confirme: con una fecha que nadie revisó no sale el aviso de que el código pasa
+la entrega. Confirmada, ya no vuelve a manos del área.
 
 Con su regla en FRENA, vuelve lo de antes: sin etapa de RR. HH. el área no arma
 nada, y la actividad fuera del plazo no entra. Lo comprueban el check 585,

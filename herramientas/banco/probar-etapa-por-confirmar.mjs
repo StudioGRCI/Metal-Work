@@ -87,21 +87,27 @@ const desborda = (pagina) => pagina.evaluate(() => document.documentElement.scro
 const MTZ = (await consulta(`select id from areas where codigo = 'MTZ'`))[0].id
 const yo = async (correo) => (await consulta(`select id from usuarios where correo = $1`, [correo]))[0].id
 
-// ------------------------------------------------ Lo de la vuelta anterior, y el código sin etapa de Maestranza
-// Las etapas por confirmar que dejó otra vuelta se quitan (no se borran): el
-// disparador cierra sus pendientes. La de la demostración se aparta sin
-// disparadores y vuelve al final.
+// ------------------------------------------------ Lo de la vuelta anterior, y los dos códigos sin etapa de Maestranza
+// Solo lo que arma esta prueba, por su nombre: las etapas que dejó otra vuelta
+// se quitan (no se borran) con sus actividades, y el disparador cierra sus
+// pendientes. Lo que dejó otra prueba en los mismos códigos no se toca: la etapa
+// de Maestranza que haya (la de la demostración, o la que dejó
+// probar-rrhh-reparte-etapas) se aparta sin disparadores y vuelve al final.
+const NOMBRES = ['Habilitado por confirmar', 'Habilitado del otro código']
 await consulta(
   `update codigo_etapas set quitada_en = now(), quitada_por = $3
-    where codigo_interno = any($1) and area_id = $2 and quitada_en is null and (de_area or padre_id is not null) and creado_por = $3`,
-  [[CODIGO, OTRO], MTZ, await yo(CUENTAS.mtz)],
+    where codigo_interno = any($1) and area_id = $2 and quitada_en is null and creado_por = $3
+      and (nombre = any($4) or padre_id in (select id from codigo_etapas where nombre = any($4) and codigo_interno = any($1)))`,
+  [[CODIGO, OTRO], MTZ, await yo(CUENTAS.mtz), NOMBRES],
 )
 const apartadas = (
   await consulta(
-    `select id from codigo_etapas where codigo_interno = $1 and area_id = $2 and padre_id is null and quitada_en is null`,
-    [CODIGO, MTZ],
+    `select id from codigo_etapas where codigo_interno = any($1) and area_id = $2 and padre_id is null and quitada_en is null`,
+    [[CODIGO, OTRO], MTZ],
   )
 ).map((f) => f.id)
+// Lo que había antes de esta vuelta en los dos códigos: al final se quita solo lo nuevo.
+const antes = (await consulta(`select id from codigo_etapas where codigo_interno = any($1)`, [[CODIGO, OTRO]])).map((f) => f.id)
 async function sinDisparadores(sql, valores) {
   await consulta('begin')
   await consulta(`set local session_replication_role = replica`)
@@ -116,6 +122,8 @@ const reglas = await consulta(
 comprobar(reglas.length === 2 && reglas.every((r) => r.modo === 'AVISA'), `las reglas 9 y 10 están en «Avisa» (${reglas.map((r) => `${r.codigo} ${r.modo}`).join(', ')})`)
 const dia = async (n) => (await consulta(`select ((now() at time zone 'America/Lima')::date + $1::int)::text as d`, [n]))[0].d
 const [inicio, fin, finFuera] = [await dia(2), await dia(12), await dia(16)]
+// La del otro código va lejos: al ampliarla no se corre ninguna etapa de otra área (no se tocan datos ajenos).
+const [lejosInicio, lejosFin] = [await dia(300), await dia(310)]
 const etapasDe = (codigo) =>
   consulta(
     `select e.id, e.nombre, e.por_confirmar, e.confirmada_por, e.plazo_no_ampliado_motivo, e.de_area
@@ -160,6 +168,13 @@ try {
     // Ya no está «Terminado»: la pantalla lleva al código en «Por hacer», con su etapa.
     await pagina.waitForURL((u) => !u.search.includes('terminados'), { timeout: 20000 }).catch(() => {})
     comprobar(!pagina.url().includes('terminados'), `lleva al código en «Por hacer» (${pagina.url().replace(BASE, '')})`)
+    const armada = pagina.getByRole('status').filter({ hasText: 'Etapa armada en' })
+    await armada.first().waitFor({ timeout: 15000 }).catch(() => {})
+    comprobar((await armada.count()) === 1, 'y dice arriba que la etapa quedó armada, por confirmar')
+    comprobar(
+      await pagina.evaluate(() => document.activeElement?.textContent?.includes('Etapa armada en') ?? false),
+      'con el cursor en ese aviso',
+    )
     const filas = await etapasDe(CODIGO)
     comprobar(filas.length === 1 && filas[0].por_confirmar && filas[0].de_area, `tres toques dan una etapa, por confirmar (${filas.length})`)
     etapa = filas[0]
@@ -196,10 +211,11 @@ try {
     await pagina.getByRole('button', { name: 'Armar la etapa de mi área' }).first().click()
     const otra = pagina.getByRole('dialog', { name: 'Armar la etapa de mi área' })
     await otra.waitFor({ timeout: 10000 })
+    comprobar((await otra.locator('datalist option').count()) > 0, 'el campo del código ofrece los códigos con OT')
     await otra.getByLabel('Código interno').fill('NO_EXISTE_1_26/99')
-    await otra.getByLabel('Etapa').fill('Habilitado')
-    await otra.getByLabel('Empieza').fill(inicio)
-    await otra.getByLabel('Tu área termina').fill(fin)
+    await otra.getByLabel('Etapa').fill('Habilitado del otro código')
+    await otra.getByLabel('Empieza').fill(lejosInicio)
+    await otra.getByLabel('Tu área termina').fill(lejosFin)
     await otra.getByRole('button', { name: 'Armar la etapa' }).click()
     await otra.getByText('Ninguna unidad tiene el código', { exact: false }).waitFor({ timeout: 20000 }).catch(() => {})
     comprobar((await otra.getByText('Ninguna unidad tiene el código', { exact: false }).count()) === 1, 'un código mal escrito lo dice la base, en la ventana')
@@ -208,6 +224,8 @@ try {
     await otra.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
     const deOtro = await etapasDe(OTRO)
     comprobar(deOtro.length === 1 && deOtro[0].por_confirmar, 'el bueno entra, por confirmar')
+    await pagina.waitForURL((u) => u.search.includes('armada=1'), { timeout: 20000 }).catch(() => {})
+    comprobar((await pagina.getByRole('status').filter({ hasText: 'Etapa armada en' }).count()) === 1, 'lleva al código y dice que quedó armada')
     await pagina.goto(`${BASE}/planos?${new URLSearchParams({ q: OTRO })}`, { waitUntil: 'networkidle' })
     comprobar((await pagina.locator(`li[data-codigo="${OTRO}"] [data-por-confirmar]`).count()) === 1, 'y ese código ya sale en su lista, con su etapa por confirmar')
     comprobar(errores.length === 0, `sin errores en la consola del supervisor (${errores.join(' | ')})`)
@@ -271,6 +289,39 @@ try {
     await contexto.close()
   }
   {
+    // Ampliar el plazo de una etapa por confirmar no la confirma (auditoría de la 5B).
+    const { pagina, contexto, errores } = await entrar(CUENTAS.rrhh, MONITOR)
+    const [otraEtapa] = await etapasDe(OTRO)
+    const despuesDeElla = await consulta(
+      `select count(*)::int as n from codigo_etapas where codigo_interno = $1 and padre_id is null and quitada_en is null and id <> $2 and coalesce(inicio_plan, fin_plan) >= $3`,
+      [OTRO, otraEtapa.id, lejosFin],
+    )
+    comprobar(despuesDeElla[0].n === 0, 'ninguna otra etapa del código va después: ampliar no corre nada ajeno')
+    await pagina.goto(`${BASE}/rrhh/tiempos-de-entrega/codigo?${new URLSearchParams({ codigo: OTRO })}`, { waitUntil: 'networkidle' })
+    const fila = pagina.locator(`#etapa-${otraEtapa.id}`)
+    await fila.getByRole('button', { name: 'Ampliar plazo de «Habilitado del otro código»' }).click()
+    const ventana = pagina.getByRole('dialog', { name: /Ampliar el plazo de/ })
+    await ventana.waitFor({ timeout: 10000 })
+    await ventana.locator('input[name="dias"]').fill('2')
+    await ventana.locator('input[name="motivo"]').fill('Llegó tarde la plancha')
+    await ventana.getByRole('button', { name: 'Ver qué se corre' }).click()
+    const ampliar = ventana.getByRole('button', { name: /^Ampliar/ })
+    await ampliar.waitFor({ timeout: 15000 })
+    await ampliar.click()
+    await ventana.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+    const [ampliada] = await etapasDe(OTRO)
+    comprobar(
+      ampliada && ampliada.por_confirmar && ampliada.de_area && ampliada.confirmada_por === null,
+      `ampliar su plazo no la confirma: sigue del área y por confirmar (${JSON.stringify(ampliada && { por_confirmar: ampliada.por_confirmar, de_area: ampliada.de_area })})`,
+    )
+    comprobar((await pendientes('ETAPA_DEL_AREA_ARMADA_POR_RRHH', otraEtapa.id, 'ABIERTO')) === 1, 'su pendiente sigue abierto')
+    await pagina.goto(`${BASE}/rrhh/tiempos-de-entrega/codigo?${new URLSearchParams({ codigo: OTRO })}`, { waitUntil: 'networkidle' })
+    comprobar((await fila.getByRole('button', { name: /Confirmar «/ }).count()) === 1, 'y sigue ofreciendo «Confirmar»')
+    comprobar((await fila.getByRole('button', { name: /Subir|Bajar/ }).count()) === 0, 'sin flechas: se ordena al confirmarla')
+    comprobar(errores.length === 0, `sin errores en la consola al ampliar (${errores.join(' | ')})`)
+    await contexto.close()
+  }
+  {
     const { pagina, contexto, errores } = await entrar(CUENTAS.rrhh, CELULAR)
     await pagina.goto(`${BASE}/rrhh/tiempos-de-entrega/codigo?${new URLSearchParams({ codigo: OTRO })}`, { waitUntil: 'networkidle' })
     comprobar((await desborda(pagina)) <= 0, 'Tiempos de entrega a 390: nada se sale de costado')
@@ -290,6 +341,15 @@ try {
     await contexto.close()
   }
 
+  // ------------------------------------------------ 6b. Diseño la ve por confirmar en su pantalla de consulta
+  {
+    const { pagina, contexto, errores } = await entrar(process.env.DISENO ?? 'diseno.local@metalwork.test', MONITOR)
+    await pagina.goto(`${BASE}/diseno/codigo?${new URLSearchParams({ codigo: OTRO, vista: 'etapas' })}`, { waitUntil: 'networkidle' })
+    comprobar((await pagina.locator('[data-por-confirmar]').count()) === 1, 'Diseño ve que la etapa del otro código está por confirmar')
+    comprobar(errores.length === 0, `sin errores en la consola de Diseño (${errores.join(' | ')})`)
+    await contexto.close()
+  }
+
   // ------------------------------------------------ 7. El supervisor la ve confirmada
   {
     const { pagina, contexto, errores } = await entrar(CUENTAS.mtz, MONITOR)
@@ -302,11 +362,11 @@ try {
     await contexto.close()
   }
 } finally {
-  // Lo de esta vuelta se quita, y vuelve la etapa de la demostración.
+  // Lo de esta vuelta se quita (solo lo nuevo), y vuelven las etapas apartadas.
   await consulta(
     `update codigo_etapas set quitada_en = now(), quitada_por = $3
-      where codigo_interno = any($1) and area_id = $2 and quitada_en is null and creado_por = $3`,
-    [[CODIGO, OTRO], MTZ, await yo(CUENTAS.mtz)],
+      where codigo_interno = any($1) and area_id = $2 and quitada_en is null and creado_por = $3 and not (id = any($4))`,
+    [[CODIGO, OTRO], MTZ, await yo(CUENTAS.mtz), antes],
   )
   if (apartadas.length > 0) await sinDisparadores(`update codigo_etapas set quitada_en = null, quitada_por = null where id = any($1)`, [apartadas])
   await navegador.close()

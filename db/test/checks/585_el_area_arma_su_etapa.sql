@@ -16,6 +16,9 @@
 --      por etapa a Recursos Humanos; ajustarla o ampliar el plazo lo cierra solo.
 --   7. «No amplío» con su motivo: lo anota, cierra el pendiente y avisa al área.
 --      Gerencia no lo hace.
+--   7b. Ampliar el plazo de una etapa por confirmar (y correr la siguiente) no
+--      la confirma; lo por confirmar no cuenta en el término del código hasta
+--      que Recursos Humanos lo confirme, y la confirmada no vuelve al área.
 --   8. Con las reglas en «Frena», todo vuelve a lo de antes.
 -- Cada paso con el rol que lo da —nunca ADMIN— y `set local role authenticated`.
 -- Termina en rollback.
@@ -239,6 +242,65 @@ select test.afirmar(pg_temp.pendientes('PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD', pg_te
     and pg_temp.pendientes('PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD', pg_temp.id('e1'), 'CERRADO') = 2
     and not public.etapa_tiene_actividades_fuera_del_plazo(pg_temp.id('e1')),
   'Recursos Humanos amplía el plazo: ya nada queda fuera y el pendiente se cierra solo');
+
+-- ============================================ 7b. Ampliar no confirma; lo provisional no mueve la entrega
+select set_config('prueba.otro', 'CHK585_OTRO_1_26/31', true);
+select pg_temp.como('supervisor_mtz');
+set local role authenticated;
+select set_config('prueba.e4', public.guardar_etapa_de_area(null, current_setting('prueba.otro'), null, pg_temp.id('mtz'),
+  'Habilitado', pg_temp.dia(2), pg_temp.dia(5))::text, true);
+reset role;
+select pg_temp.como('supervisor_acb');
+set local role authenticated;
+select set_config('prueba.e5', public.guardar_etapa_de_area(null, current_setting('prueba.otro'), null, pg_temp.id('acb'),
+  'Pintura', pg_temp.dia(6), pg_temp.dia(9))::text, true);
+reset role;
+select test.afirmar(not exists (select 1 from public.codigo_termino_calculado(current_setting('prueba.otro'))),
+  'lo que el área armó por confirmar no cuenta en el término del código: no mueve la entrega');
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+select count(*) from public.ampliar_plazo_de_etapa(pg_temp.id('e4'), null, 2, 'Llegó tarde la plancha', pg_temp.dia(5), true);
+reset role;
+select test.afirmar(
+  (select bool_and(por_confirmar and de_area and confirmada_en is null) from public.codigo_etapas
+    where id in (pg_temp.id('e4'), pg_temp.id('e5')))
+  and (select fin_plan > pg_temp.dia(5) from public.codigo_etapas where id = pg_temp.id('e4'))
+  and (select inicio_plan > pg_temp.dia(6) from public.codigo_etapas where id = pg_temp.id('e5')),
+  'ampliar la de Maestranza la alarga y corre la de Acabados, y las dos siguen del área y por confirmar');
+select test.afirmar(pg_temp.pendientes('ETAPA_DEL_AREA_ARMADA_POR_RRHH', pg_temp.id('e4'), 'ABIERTO') = 1
+    and pg_temp.pendientes('ETAPA_DEL_AREA_ARMADA_POR_RRHH', pg_temp.id('e5'), 'ABIERTO') = 1
+    and pg_temp.avisos('supervisor_acb', 'Etapa confirmada:%') = 0,
+  'sus pendientes siguen abiertos y nadie recibe «Etapa confirmada»');
+select test.afirmar(not exists (select 1 from public.codigo_termino_calculado(current_setting('prueba.otro'))),
+  'ampliada y corrida, siguen sin contar en el término');
+-- Recursos Humanos confirma la de Maestranza: desde ahí cuenta, y el supervisor ya no la corrige.
+-- Lo que Recursos Humanos ve en la pantalla, leído antes (la tabla no la lee directo).
+select set_config('prueba.e4_ini', inicio_plan::text, true), set_config('prueba.e4_fin', fin_plan::text, true)
+  from public.codigo_etapas where id = pg_temp.id('e4');
+select pg_temp.como('recursos_humanos_rrh');
+set local role authenticated;
+select public.guardar_etapa_codigo(pg_temp.id('e4'), null, 'Habilitado', pg_temp.id('mtz'),
+  current_setting('prueba.e4_ini')::date, current_setting('prueba.e4_fin')::date, null);
+reset role;
+select test.afirmar(
+  (select termino from public.codigo_termino_calculado(current_setting('prueba.otro')))
+    = (select fin_plan from public.codigo_etapas where id = pg_temp.id('e4')),
+  'confirmada, cuenta en el término del código; la que sigue por confirmar, no');
+select pg_temp.como('supervisor_mtz');
+set local role authenticated;
+select test.debe_fallar($q$select public.guardar_etapa_de_area(pg_temp.id('e4'), null, null, null, 'Habilitado', pg_temp.dia(2), pg_temp.dia(20))$q$,
+  'confirmada por Recursos Humanos, el supervisor ya no mueve su fecha', 'la corrige Recursos Humanos');
+reset role;
+select test.debe_fallar($q$update public.codigo_etapas set de_area = true where id = current_setting('prueba.e4')::uuid$q$,
+  'la etapa confirmada no vuelve a manos del área', 'no vuelve a quedar en manos del área');
+-- Recursos Humanos no toca la etapa que el área agregó antes de esto (del área, sin estar por confirmar).
+select pg_temp.como('recursos_humanos_rrh');
+select test.afirmar(
+  public.puede_tocar_etapa((select jsonb_populate_record(null::public.codigo_etapas,
+     to_jsonb(e) || '{"por_confirmar": true}'::jsonb) from public.codigo_etapas e where e.id = pg_temp.id('e5')))
+  and not public.puede_tocar_etapa((select jsonb_populate_record(null::public.codigo_etapas,
+     to_jsonb(e) || '{"por_confirmar": false}'::jsonb) from public.codigo_etapas e where e.id = pg_temp.id('e5'))),
+  'Recursos Humanos toca la etapa del área por confirmar, no la que el área agregó antes y es suya');
 
 -- ============================================ 8. Con «Frena», como antes
 -- Sin sesión, como la migración: la regla la cambia quien administra el sistema.

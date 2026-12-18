@@ -782,6 +782,9 @@ export function FormularioEtapaDeArea({
   // quedó fuera porque Recursos Humanos lo acortó se deja renombrar sin moverla.
   const limita = actividad && !plazoFlexible && !(etapa && plazo && fueraDelPlazo(etapa, { inicio_plan: plazo.inicio, fin_plan: plazo.fin }))
   const fechasObligatorias = actividad || porConfirmar
+  const saleDelPlazo = Boolean(
+    actividad && plazoFlexible && plazo && fueraDelPlazo({ inicio_plan: fechas.inicio, fin_plan: fechas.fin }, { inicio_plan: plazo.inicio, fin_plan: plazo.fin }),
+  )
   const empiezaSugerido =
     plazo?.inicio && hoy && hoy > plazo.inicio && (!plazo.fin || hoy <= plazo.fin) ? hoy : (plazo?.inicio ?? '')
   return (
@@ -890,9 +893,16 @@ export function FormularioEtapaDeArea({
           {etapa ? 'Guardar' : 'Agregar actividad'}
         </Boton>
         {/* Regla 10 en «Avisa»: se dice junto al botón qué pasa al guardarla fuera del plazo, y de quién es el paso. */}
-        {actividad && plazoFlexible && plazo && fueraDelPlazo({ inicio_plan: fechas.inicio, fin_plan: fechas.fin }, { inicio_plan: plazo.inicio, fin_plan: plazo.fin }) && (
-          <p className="min-w-0 flex-1 basis-60 text-pretty text-xs text-aviso" data-sale-del-plazo>
-            Sale del plazo de tu área. Se guarda marcada «Fuera del plazo del área», y a Recursos Humanos le llega el aviso para que decida si lo amplía.
+        {/* Siempre puesta mientras la regla lo deja, para que el lector de pantalla la anuncie al aparecer. */}
+        {actividad && plazoFlexible && plazo && (
+          <p
+            role="status"
+            className={saleDelPlazo ? 'min-w-0 flex-1 basis-60 text-pretty text-xs text-aviso' : 'sr-only'}
+            data-sale-del-plazo={saleDelPlazo ? '' : undefined}
+          >
+            {saleDelPlazo
+              ? 'Sale del plazo de tu área. Se guarda marcada «Fuera del plazo del área», y a Recursos Humanos le llega el aviso para que decida si lo amplía.'
+              : ''}
           </p>
         )}
         {porConfirmar && !actividad && (
@@ -951,7 +961,7 @@ export function VentanaEtapaDeArea({
           codigo ? `Unidad ${codigo}.` : null,
           etapa
             ? null
-            : `Lo que tu área va a hacer y en qué días, dentro del plazo ${porConfirmar ? 'que armó tu área' : 'que dio Recursos Humanos'}. Conéctala a los planos de Diseño si te ayuda a ordenarte.`,
+            : 'Lo que tu área va a hacer y en qué días. Conéctala a los planos de Diseño si te ayuda a ordenarte.',
         ].filter(Boolean).join(' ') || undefined}
         ancho="xl"
       >
@@ -985,9 +995,15 @@ export function ArmarEtapaDeMiArea({
   areas,
   enLaTarjeta = false,
   irAlCodigo = false,
+  codigoSugerido,
+  codigos = [],
 }: {
   /** Sin él, la ventana pide el código interno. */
   codigo?: string
+  /** El que pide la ventana sale ya escrito con lo buscado. */
+  codigoSugerido?: string
+  /** Los códigos que se ofrecen al escribirlo (los que tienen OT). */
+  codigos?: readonly string[]
   /** Las áreas del supervisor que todavía no tienen etapa en el código; vacío, solo queda el aviso. */
   areas: readonly { id: string; nombre: string }[]
   enLaTarjeta?: boolean
@@ -1007,7 +1023,8 @@ export function ArmarEtapaDeMiArea({
   const { alEnviar, enviando, error } = useEnvio(guardarEtapaDeArea, (r, desde) => {
     setAbierta(false)
     if (va) {
-      navegarSiEsDeLaPestana(router, `/planos?${new URLSearchParams({ q: codigo ?? escrito.current })}`, desde, {
+      // `armada=1`: la pantalla del código dice qué pasó, con el cursor en el aviso.
+      navegarSiEsDeLaPestana(router, `/planos?${new URLSearchParams({ q: codigo ?? escrito.current, armada: '1' })}`, desde, {
         dice: r.mensaje ?? 'Etapa armada, por confirmar.',
         enlace: 'Ver el código',
       })
@@ -1069,7 +1086,25 @@ export function ArmarEtapaDeMiArea({
               <input type="hidden" name="codigo" value={codigo} />
             ) : (
               <Campo etiqueta="Código interno" htmlFor={`armar-etapa-codigo-${llave}`} requerido>
-                <Entrada id={`armar-etapa-codigo-${llave}`} name="codigo" maxLength={60} autoComplete="off" placeholder="MW-0000" required className="font-mono" />
+                <Entrada
+                  id={`armar-etapa-codigo-${llave}`}
+                  name="codigo"
+                  maxLength={60}
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  list={codigos.length > 0 ? `armar-etapa-codigos-${llave}` : undefined}
+                  defaultValue={codigoSugerido}
+                  placeholder="PLA_SR_O4_1_26/28"
+                  required
+                  className="font-mono"
+                />
+                {codigos.length > 0 && (
+                  <datalist id={`armar-etapa-codigos-${llave}`}>
+                    {codigos.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                )}
               </Campo>
             )}
             {unaSola ? (

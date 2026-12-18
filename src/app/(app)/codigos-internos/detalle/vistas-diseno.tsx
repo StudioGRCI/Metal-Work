@@ -14,7 +14,7 @@ import {
   planosDeCodigo,
 } from '@/lib/datos/diseno-codigos'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
-import { responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
+import { etapasEntreAreas, responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
 import { hoyLima } from '@/lib/format'
 
 /**
@@ -27,12 +27,15 @@ import { hoyLima } from '@/lib/format'
 export async function VistaEtapas({ codigo }: { codigo: string }) {
   // El cronograma, encadenado a las etapas: no espera a las demás consultas.
   const leerEtapas = etapasDeCodigo(codigo)
-  const [etapas, cronograma, planos, limite, responsables] = await Promise.all([
+  const [etapas, cronograma, planos, limite, responsables, entreAreas] = await Promise.all([
     leerEtapas,
     leerEtapas.then(datosDelCronograma, () => null),
     planosDeCodigo(codigo),
     limitePorVencer(),
     responsablesDeEtapas(codigo),
+    // Lo que espera a Recursos Humanos (la etapa por confirmar, el plazo): sin
+    // permiso para leerlo, la lista sale sin eso.
+    etapasEntreAreas(codigo).catch(() => null),
   ])
   const hoy = hoyLima()
   return (
@@ -56,6 +59,7 @@ export async function VistaEtapas({ codigo }: { codigo: string }) {
               conPlanosConPeso={planos.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)}
               cronograma={cronograma ? { dias: cronograma.dias } : undefined}
               planosDe={cronograma?.planosDe}
+              entreAreas={entreAreas ?? undefined}
             />
           </>
         )}
