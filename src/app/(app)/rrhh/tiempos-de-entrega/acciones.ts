@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { etapasConTiempos, etapasEntreAreas } from '@/lib/datos/tiempos-entrega'
 import { RUTA_TIEMPOS } from '@/lib/dominio/tiempos-entrega'
 import { editaComoRrhh, exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -157,6 +158,74 @@ export async function quitarEtapa(_previo: unknown, formulario: FormData): Promi
   if (error) return { ok: false, error: mensajeDeError(error) }
   repintar()
   return { ok: true, mensaje: 'Etapa quitada.' }
+}
+
+/**
+ * «Confirmar» la etapa que armó el supervisor de un área por confirmar (regla 9
+ * de «Entre áreas», migración 20261228100000). Se guarda tal como está, con
+ * `guardar_etapa_codigo`, y eso la confirma: la base la pasa a etapa de Recursos
+ * Humanos, guarda su primera fecha, cierra el pendiente y le avisa al área.
+ * Antes se mira que siga como la vio quien confirma: si el supervisor la cambió
+ * entretanto, se dice, en vez de confirmar otras fechas.
+ */
+export async function confirmarEtapaDelArea(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!editaComoRrhh(perfil, 'rrhh.tiempos_entrega_asignar')) return { ok: false, error: 'Solo Recursos Humanos confirma la etapa de un área.' }
+  const datos = z
+    .object({ id: z.guid(), codigo: z.string().trim().min(2).max(60), inicio_visto: FECHA, fin_visto: FECHA, nombre_visto: z.string().trim().min(1).max(120) })
+    .safeParse({
+      id: formulario.get('id'),
+      codigo: formulario.get('codigo'),
+      inicio_visto: formulario.get('inicio_visto'),
+      fin_visto: formulario.get('fin_visto'),
+      nombre_visto: formulario.get('nombre_visto'),
+    })
+  if (!datos.success) return { ok: false, error: NO_SE_RECONOCE }
+  const { id, codigo, inicio_visto, fin_visto, nombre_visto } = datos.data
+  const [etapas, entre] = await Promise.all([etapasConTiempos(codigo), etapasEntreAreas(codigo)])
+  const etapa = etapas.find((e) => e.id === id && !e.padre_id)
+  if (!etapa || !etapa.area_id) return { ok: false, error: 'Esa etapa ya no está. Vuelve a cargar la pantalla.' }
+  const estado = entre.get(id)
+  // Ya confirmada (por esta persona, con la respuesta perdida, o por otra): no es un error.
+  if (!estado?.por_confirmar) {
+    repintar()
+    return { ok: true, mensaje: `«${etapa.nombre}» ya estaba confirmada.` }
+  }
+  if (etapa.nombre !== nombre_visto || etapa.inicio_plan !== inicio_visto || etapa.fin_plan !== fin_visto) {
+    return { ok: false, error: `El supervisor cambió «${etapa.nombre}» mientras la mirabas. Vuelve a cargar la pantalla y revísala antes de confirmarla.` }
+  }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('guardar_etapa_codigo', {
+    p_id: id,
+    p_codigo: codigo,
+    p_nombre: etapa.nombre,
+    p_area: etapa.area_id,
+    p_inicio_plan: etapa.inicio_plan,
+    p_fin_plan: etapa.fin_plan,
+    p_motivo: null,
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  repintar()
+  return { ok: true, mensaje: `«${etapa.nombre}» confirmada. Al área le llegó el aviso.` }
+}
+
+/**
+ * «No ampliar» el plazo de la etapa que tiene actividades fuera de él (regla
+ * 10): queda anotado con su motivo, se cierra lo pendiente y al área le llega
+ * el aviso para que ajuste sus actividades (`rrhh_no_amplia_el_plazo`).
+ */
+export async function noAmpliarElPlazo(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!editaComoRrhh(perfil, 'rrhh.tiempos_entrega_asignar')) return { ok: false, error: 'Solo Recursos Humanos decide el plazo de un área.' }
+  const id = z.guid().safeParse(formulario.get('id'))
+  if (!id.success) return { ok: false, error: NO_SE_RECONOCE }
+  const motivo = z.string().trim().min(5).max(500).safeParse(formulario.get('motivo'))
+  if (!motivo.success) return { ok: false, error: 'Escribe por qué no amplías el plazo (de 5 a 500 caracteres): se lo dice al área.' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('rrhh_no_amplia_el_plazo', { p_etapa: id.data, p_motivo: motivo.data })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  repintar()
+  return { ok: true, mensaje: 'Plazo sin ampliar. Al área le llegó el aviso con tu motivo para que ajuste sus actividades.' }
 }
 
 /** Una etapa en la vista previa de «Ampliar plazo», como la devuelve `ampliar_plazo_de_etapa`. */

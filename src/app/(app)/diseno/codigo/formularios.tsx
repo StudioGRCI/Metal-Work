@@ -29,7 +29,7 @@ import {
   rutaPlanoCodigo,
   type VistaDiseno,
 } from '@/lib/dominio/diseno-codigos'
-import { pasoTrasLoQueQuedo, refrescarSiEsDeLaPestana, useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
+import { navegarSiEsDeLaPestana, pasoTrasLoQueQuedo, refrescarSiEsDeLaPestana, useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cantidad, fecha } from '@/lib/format'
 import { subirArchivoPrivado } from '@/lib/subida-privada'
 
@@ -730,6 +730,8 @@ export function FormularioEtapaDeArea({
   elegidos = [],
   anulados = [],
   alTerminar,
+  plazoFlexible = false,
+  porConfirmar = false,
 }: {
   padre?: { id: string; nombre: string }
   etapa?: EtapaEditable
@@ -748,9 +750,19 @@ export function FormularioEtapaDeArea({
   /** Los que lleva y Diseño anuló después: al guardar se sueltan, y se dice. */
   anulados?: readonly { plano_id: string; numero: string | null; nombre: string | null }[]
   alTerminar?: () => void
+  /**
+   * La regla 10 de «Entre áreas» deja guardar la actividad fuera del plazo del
+   * área (entrega 5B): las fechas no se limitan, y junto al botón se dice que
+   * queda marcada y que Recursos Humanos decide si amplía.
+   */
+  plazoFlexible?: boolean
+  /** La etapa la armó el área y espera que Recursos Humanos la confirme (regla 9): sus dos fechas van siempre. */
+  porConfirmar?: boolean
 }) {
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [vuelta, setVuelta] = useState(0)
+  // Las fechas que se van escribiendo: para decir junto al botón si la actividad sale del plazo.
+  const [fechas, setFechas] = useState({ inicio: etapa?.inicio_plan ?? null, fin: etapa?.fin_plan ?? null })
   const { alEnviar, enviando, error } = useEnvio(
     guardarEtapaDeArea,
     (r) => {
@@ -768,7 +780,8 @@ export function FormularioEtapaDeArea({
   const conPlazo = actividad && plazo && (plazo.inicio || plazo.fin)
   // Los límites del navegador, solo si la actividad cabe hoy en el plazo: la que
   // quedó fuera porque Recursos Humanos lo acortó se deja renombrar sin moverla.
-  const limita = actividad && !(etapa && plazo && fueraDelPlazo(etapa, { inicio_plan: plazo.inicio, fin_plan: plazo.fin }))
+  const limita = actividad && !plazoFlexible && !(etapa && plazo && fueraDelPlazo(etapa, { inicio_plan: plazo.inicio, fin_plan: plazo.fin }))
+  const fechasObligatorias = actividad || porConfirmar
   const empiezaSugerido =
     plazo?.inicio && hoy && hoy > plazo.inicio && (!plazo.fin || hoy <= plazo.fin) ? hoy : (plazo?.inicio ?? '')
   return (
@@ -786,8 +799,8 @@ export function FormularioEtapaDeArea({
       {actividad && planos && <input type="hidden" name="con_planos" value="1" />}
       {conPlazo && (
         <p className="text-xs text-texto-suave" data-plazo-del-area>
-          Plazo de tu área: {plazo.inicio ? `del ${fecha(plazo.inicio)}` : 'sin inicio'} {plazo.fin ? `al ${fecha(plazo.fin)}` : 'sin fecha comprometida'}. La
-          actividad va dentro de esas fechas.
+          Plazo de tu área: {plazo.inicio ? `del ${fecha(plazo.inicio)}` : 'sin inicio'} {plazo.fin ? `al ${fecha(plazo.fin)}` : 'sin fecha comprometida'}.{' '}
+          {plazoFlexible ? 'Si la actividad necesita más días, guárdala igual: queda marcada fuera del plazo.' : 'La actividad va dentro de esas fechas.'}
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_10rem_10rem]">
@@ -803,7 +816,7 @@ export function FormularioEtapaDeArea({
             disabled={enviando}
           />
         </Campo>
-        <Campo etiqueta="Empieza" htmlFor={`etapa-de-area-inicio-${id}`} requerido={actividad}>
+        <Campo etiqueta="Empieza" htmlFor={`etapa-de-area-inicio-${id}`} requerido={fechasObligatorias}>
           <Entrada
             id={`etapa-de-area-inicio-${id}`}
             name="inicio_plan"
@@ -811,11 +824,12 @@ export function FormularioEtapaDeArea({
             defaultValue={etapa?.inicio_plan ?? (actividad ? empiezaSugerido : '')}
             min={limita ? (plazo?.inicio ?? undefined) : undefined}
             max={limita ? (plazo?.fin ?? undefined) : undefined}
-            required={actividad}
+            required={fechasObligatorias}
             disabled={enviando}
+            onChange={(ev) => setFechas((f) => ({ ...f, inicio: ev.target.value || null }))}
           />
         </Campo>
-        <Campo etiqueta={actividad ? 'Termina' : 'Comprometida'} htmlFor={`etapa-de-area-fin-${id}`} requerido={actividad}>
+        <Campo etiqueta={actividad ? 'Termina' : porConfirmar ? 'Tu área termina' : 'Comprometida'} htmlFor={`etapa-de-area-fin-${id}`} requerido={fechasObligatorias}>
           <Entrada
             id={`etapa-de-area-fin-${id}`}
             name="fin_plan"
@@ -823,8 +837,9 @@ export function FormularioEtapaDeArea({
             defaultValue={etapa?.fin_plan ?? ''}
             min={limita ? (plazo?.inicio ?? undefined) : undefined}
             max={limita ? (plazo?.fin ?? undefined) : undefined}
-            required={actividad}
+            required={fechasObligatorias}
             disabled={enviando}
+            onChange={(ev) => setFechas((f) => ({ ...f, fin: ev.target.value || null }))}
           />
         </Campo>
       </div>
@@ -874,6 +889,15 @@ export function FormularioEtapaDeArea({
           {etapa ? <Pencil aria-hidden className="size-4" /> : <ListPlus aria-hidden className="size-4" />}
           {etapa ? 'Guardar' : 'Agregar actividad'}
         </Boton>
+        {/* Regla 10 en «Avisa»: se dice junto al botón qué pasa al guardarla fuera del plazo, y de quién es el paso. */}
+        {actividad && plazoFlexible && plazo && fueraDelPlazo({ inicio_plan: fechas.inicio, fin_plan: fechas.fin }, { inicio_plan: plazo.inicio, fin_plan: plazo.fin }) && (
+          <p className="min-w-0 flex-1 basis-60 text-pretty text-xs text-aviso" data-sale-del-plazo>
+            Sale del plazo de tu área. Se guarda marcada «Fuera del plazo del área», y a Recursos Humanos le llega el aviso para que decida si lo amplía.
+          </p>
+        )}
+        {porConfirmar && !actividad && (
+          <p className="min-w-0 flex-1 basis-60 text-pretty text-xs text-texto-suave">Sigue por confirmar: Recursos Humanos la confirma o la ajusta.</p>
+        )}
       </div>
       <Alerta error={error} mensaje={mensaje} aviso={aviso} />
     </form>
@@ -890,6 +914,8 @@ export function VentanaEtapaDeArea({
   planos,
   elegidos,
   anulados,
+  plazoFlexible,
+  porConfirmar,
 }: {
   padre?: { id: string; nombre: string }
   etapa?: EtapaEditable
@@ -899,6 +925,10 @@ export function VentanaEtapaDeArea({
   planos?: readonly PlanoParaActividad[]
   elegidos?: readonly string[]
   anulados?: readonly { plano_id: string; numero: string | null; nombre: string | null }[]
+  /** La regla 10 deja guardar la actividad fuera del plazo (ver `FormularioEtapaDeArea`). */
+  plazoFlexible?: boolean
+  /** La etapa que se corrige la armó el área y espera que Recursos Humanos la confirme. */
+  porConfirmar?: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   return (
@@ -919,7 +949,9 @@ export function VentanaEtapaDeArea({
         titulo={etapa ? `Corregir «${etapa.nombre}»` : `Actividad de «${padre?.nombre}»`}
         descripcion={[
           codigo ? `Unidad ${codigo}.` : null,
-          etapa ? null : 'Lo que tu área va a hacer y en qué días, dentro del plazo que dio Recursos Humanos. Conéctala a los planos de Diseño si te ayuda a ordenarte.',
+          etapa
+            ? null
+            : `Lo que tu área va a hacer y en qué días, dentro del plazo ${porConfirmar ? 'que armó tu área' : 'que dio Recursos Humanos'}. Conéctala a los planos de Diseño si te ayuda a ordenarte.`,
         ].filter(Boolean).join(' ') || undefined}
         ancho="xl"
       >
@@ -932,9 +964,152 @@ export function VentanaEtapaDeArea({
           elegidos={elegidos}
           anulados={anulados}
           alTerminar={() => setAbierta(false)}
+          plazoFlexible={plazoFlexible}
+          porConfirmar={porConfirmar}
         />
       </Ventana>
     </>
+  )
+}
+
+/**
+ * La etapa del área que Recursos Humanos todavía no dio (regla 9 de «Entre
+ * áreas», entrega 5B): el supervisor la arma con su plazo y queda por
+ * confirmar; debajo ya arma su cronograma. En la tarjeta del código va con el
+ * código puesto y lo que falta dicho junto al botón; en el encabezado, para un
+ * código que todavía no sale en la lista, pide el código. El aviso de lo que
+ * pasó queda en su lugar, aunque el botón se vaya con la etapa ya armada.
+ */
+export function ArmarEtapaDeMiArea({
+  codigo,
+  areas,
+  enLaTarjeta = false,
+  irAlCodigo = false,
+}: {
+  /** Sin él, la ventana pide el código interno. */
+  codigo?: string
+  /** Las áreas del supervisor que todavía no tienen etapa en el código; vacío, solo queda el aviso. */
+  areas: readonly { id: string; nombre: string }[]
+  enLaTarjeta?: boolean
+  /**
+   * Al armarla, lleva al código en «Por hacer»: desde el encabezado, o desde
+   * «Terminados», donde la tarjeta se iría con la etapa recién armada.
+   */
+  irAlCodigo?: boolean
+}) {
+  const router = useRouter()
+  const [abierta, setAbierta] = useState(false)
+  const [mensaje, setMensaje] = useState('')
+  const linea = useRef<HTMLParagraphElement>(null)
+  const escrito = useRef('')
+  const cerrar = () => setAbierta(false)
+  const va = irAlCodigo || !codigo
+  const { alEnviar, enviando, error } = useEnvio(guardarEtapaDeArea, (r, desde) => {
+    setAbierta(false)
+    if (va) {
+      navegarSiEsDeLaPestana(router, `/planos?${new URLSearchParams({ q: codigo ?? escrito.current })}`, desde, {
+        dice: r.mensaje ?? 'Etapa armada, por confirmar.',
+        enlace: 'Ver el código',
+      })
+      return
+    }
+    setMensaje(r.mensaje ?? 'Etapa armada, por confirmar.')
+    // El botón se va con la etapa ya armada: el cursor va a lo que dice qué pasó.
+    requestAnimationFrame(() => linea.current?.focus())
+  })
+  const unaSola = areas.length === 1 ? areas[0] : null
+  const llave = codigo ?? 'otro'
+  return (
+    <div className={enLaTarjeta && areas.length > 0 ? 'space-y-2' : undefined} data-armar-etapa={codigo ?? ''}>
+      {enLaTarjeta && areas.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-[var(--radius-base)] border border-dashed border-borde p-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-pretty text-sm text-texto-suave">
+            Recursos Humanos todavía no le dio a {unaSola ? unaSola.nombre : 'tus áreas'} una etapa en este código. Puedes armarla tú con su plazo: queda
+            por confirmar, y ya armas tu cronograma debajo.
+          </p>
+          <Boton type="button" variante="contorno" tamano="sm" className="shrink-0" onClick={() => setAbierta(true)}>
+            <ListPlus aria-hidden className="size-4" />
+            Armar la etapa de mi área
+          </Boton>
+        </div>
+      )}
+      {!enLaTarjeta && areas.length > 0 && (
+        <Boton type="button" variante="secundario" tamano="sm" onClick={() => setAbierta(true)}>
+          <ListPlus aria-hidden className="size-4" />
+          Armar la etapa de mi área
+        </Boton>
+      )}
+      {/* Siempre puesta, para que se anuncie; con texto, se ve en verde. La que lleva al código no la necesita. */}
+      {!va && (
+        <p ref={linea} role="status" tabIndex={-1} className={mensaje ? 'text-sm text-exito focus:outline-none' : 'sr-only'} data-etapa-armada>
+          {mensaje}
+        </p>
+      )}
+      <Ventana
+        abierta={abierta}
+        alCerrar={cerrar}
+        titulo="Armar la etapa de mi área"
+        descripcion={
+          codigo
+            ? `Unidad ${codigo}. El plazo en que tu área hace su parte: Recursos Humanos la confirma, la ajusta o la quita.`
+            : 'Para el código en que Recursos Humanos todavía no le dio una etapa a tu área. Recursos Humanos la confirma, la ajusta o la quita.'
+        }
+        ancho="lg"
+      >
+        <form
+          onSubmit={(e) => {
+            setMensaje('')
+            escrito.current = String(new FormData(e.currentTarget).get('codigo') ?? '').trim()
+            alEnviar(e)
+          }}
+          className="space-y-3"
+        >
+          <fieldset disabled={enviando} className="min-w-0 space-y-3">
+            {codigo ? (
+              <input type="hidden" name="codigo" value={codigo} />
+            ) : (
+              <Campo etiqueta="Código interno" htmlFor={`armar-etapa-codigo-${llave}`} requerido>
+                <Entrada id={`armar-etapa-codigo-${llave}`} name="codigo" maxLength={60} autoComplete="off" placeholder="MW-0000" required className="font-mono" />
+              </Campo>
+            )}
+            {unaSola ? (
+              <input type="hidden" name="area" value={unaSola.id} />
+            ) : (
+              <Campo etiqueta="Área" htmlFor={`armar-etapa-area-${llave}`} requerido>
+                <Seleccion id={`armar-etapa-area-${llave}`} name="area" required defaultValue="">
+                  <option value="" disabled>
+                    Elige el área
+                  </option>
+                  {areas.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nombre}
+                    </option>
+                  ))}
+                </Seleccion>
+              </Campo>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_10rem_10rem]">
+              <Campo etiqueta="Etapa" htmlFor={`armar-etapa-nombre-${llave}`} requerido>
+                <Entrada id={`armar-etapa-nombre-${llave}`} name="nombre" maxLength={120} autoComplete="off" placeholder="Habilitado" required />
+              </Campo>
+              <Campo etiqueta="Empieza" htmlFor={`armar-etapa-inicio-${llave}`} requerido>
+                <Entrada id={`armar-etapa-inicio-${llave}`} name="inicio_plan" type="date" required />
+              </Campo>
+              <Campo etiqueta="Tu área termina" htmlFor={`armar-etapa-fin-${llave}`} requerido>
+                <Entrada id={`armar-etapa-fin-${llave}`} name="fin_plan" type="date" required />
+              </Campo>
+            </div>
+          </fieldset>
+          <PieDeVentana
+            error={error}
+            enviando={enviando}
+            alCancelar={cerrar}
+            texto="Armar la etapa"
+            nota="Queda por confirmar: a Recursos Humanos le llega el aviso y la confirma, la ajusta o la quita."
+          />
+        </form>
+      </Ventana>
+    </div>
   )
 }
 

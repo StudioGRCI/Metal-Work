@@ -367,6 +367,12 @@ test('cada documento de un pendiente abre su pantalla', () => {
   // Quien está por confirmar (entrega 5): RR. HH. la confirma en su bandeja de Personal.
   assert.equal(rutaDelPendiente('PERSONA_REGISTRADA_PARA_LA_ASISTENCIA', 'PERSONA', 'abc', 'Pérez Luis', null), '/rrhh/personal#por-confirmar')
   assert.equal(rutaDelPendiente('FICHA_DE_TALLER_PARA_EL_REPORTE_DIARIO', 'PERSONA', 'abc', null, 'MW-001'), '/rrhh/personal#por-confirmar')
+  // La etapa del área (reglas 9 y 10): al código en Tiempos de entrega, en su etapa.
+  assert.equal(
+    rutaDelPendiente('ETAPA_DEL_AREA_ARMADA_POR_RRHH', 'ETAPA', 'e1', '«Habilitado» de MW/1', 'MW/1'),
+    '/rrhh/tiempos-de-entrega/codigo?codigo=MW%2F1#etapa-e1',
+  )
+  assert.equal(rutaDelPendiente('PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD', 'ETAPA', 'e1', null, null), '/rrhh/tiempos-de-entrega')
 })
 
 test('detenido es dos días hábiles o más, y sin días no se afirma', () => {

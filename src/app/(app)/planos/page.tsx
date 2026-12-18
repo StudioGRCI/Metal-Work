@@ -15,7 +15,8 @@ import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { verificacionPorMarcar } from '@/lib/datos/ficha-ot'
 import { fichasTecnicasDeCodigos, puedeVerFichaTecnica } from '@/lib/datos/ficha-tecnica'
 import { esDiaDeTaller } from '@/lib/datos/reportes-diarios'
-import { codigosPausadosDeMiArea, etapasAbiertasDeMiArea, responsablesDeEtapas, type EtapaAbiertaDelArea } from '@/lib/datos/tiempos-entrega'
+import { cronogramaSigueSinEsperar } from '@/lib/datos/reglas-entre-areas'
+import { codigosPausadosDeMiArea, etapasAbiertasDeMiArea, etapasEntreAreas, responsablesDeEtapas, type EtapaAbiertaDelArea } from '@/lib/datos/tiempos-entrega'
 import {
   areasParaEtapas,
   diasDeTallerDeLosTramos,
@@ -34,13 +35,14 @@ import { tramosDeLasEtapas } from '@/lib/dominio/cronograma'
 import { llaveParecido, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { enlaceSeguimientoCodigo } from '@/lib/dominio/diseno-codigos'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
+import { REGLAS_DEL_CRONOGRAMA } from '@/lib/dominio/seguir-sin-esperar'
 import { pideReporteHoy } from '@/lib/dominio/tiempos-entrega'
 import { nombreDeUnidadOCodigo } from '@/lib/dominio/unidades'
 import { cantidad, hoyLima } from '@/lib/format'
 import { exigirPermiso, puede, puedeHojaDeArea } from '@/lib/sesion'
 
 import { SinReporteDeHoy, type CodigoSinReporte } from './sin-reporte'
-import { MarcarEtapa, MoverEtapa, QuitarEtapa, RecibirPlano, VentanaEtapaDeArea } from '../diseno/codigo/formularios'
+import { ArmarEtapaDeMiArea, MarcarEtapa, MoverEtapa, QuitarEtapa, RecibirPlano, VentanaEtapaDeArea } from '../diseno/codigo/formularios'
 
 export const metadata = { title: 'Planos y etapas' }
 
@@ -112,6 +114,18 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   // o en otra pestaña estorbaría. Solo en día de taller.
   const reportaSuArea = puede(perfil, 'reporte_diario.registrar') && !cualquierArea
   const conBandeja = reportaSuArea && !q && !vista
+  // Las reglas 9 y 10 de «Entre áreas» (entrega 5B): sin la etapa de Recursos
+  // Humanos, el supervisor arma la de su área por confirmar; y la actividad
+  // que no cabe en el plazo se guarda marcada. Sin poder leerlas, como antes.
+  const leerReglas = Promise.all([
+    cronogramaSigueSinEsperar(REGLAS_DEL_CRONOGRAMA.etapaPorConfirmar),
+    cronogramaSigueSinEsperar(REGLAS_DEL_CRONOGRAMA.actividadFueraDelPlazo),
+  ])
+  // Qué espera cada etapa de Recursos Humanos; `null` si no se pudo leer, y las etapas salen sin eso.
+  const leerEntreAreas = etapasEntreAreas(null).catch((e: unknown) => {
+    console.error('Planos y etapas: no se pudo leer qué espera cada etapa entre áreas.', e)
+    return null
+  })
   const [limite, responsables, planos, todasLasEtapas, dxf, ots, todasLasAreas, hayTaller, abiertasDelArea, pausados, porVerificar, veFicha] = await Promise.all([
     limitePorVencer(),
     responsablesDeEtapas(null),
@@ -158,6 +172,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
     puedeVerFichaTecnica(),
   ])
   const misAreas = todasLasAreas.filter((a) => puedeHojaDeArea(perfil, a.id))
+  const [[armaSinEsperar, plazoFlexible], entreAreas] = await Promise.all([leerReglas, leerEntreAreas])
 
   // Lo de cada código, juntado de una pasada: buscarlo en las listas enteras por
   // cada código se nota con cientos de códigos.
@@ -269,14 +284,18 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
         ? { titulo: 'Ningún código terminado todavía', texto: 'Aquí pasa el código con todos sus planos recibidos y sus etapas terminadas.' }
         : terminados.length > 0
           ? { titulo: 'Nada por hacer', texto: 'Recibiste todos los planos y terminaste todas las etapas. Los códigos están en «Terminados».' }
-          : { titulo: 'Todavía no hay planos ni etapas para tu área', texto: 'Cuando Diseño cargue un plano o Recursos Humanos le dé una etapa a tu área te llega el aviso, y aparece aquí.' }
+          : {
+              titulo: 'Todavía no hay planos ni etapas para tu área',
+              texto: `Cuando Diseño cargue un plano o Recursos Humanos le dé una etapa a tu área te llega el aviso, y aparece aquí.${armaSinEsperar ? ' Si un código ya está en taller y tu área todavía no tiene etapa, ármala con «Armar la etapa de mi área».' : ''}`,
+            }
 
   return (
     <>
       <EncabezadoPagina
         titulo="Planos y etapas"
-        ayuda={`Los planos que Diseño cargó para ${cualquierArea ? 'cada área' : 'tu área'} en cada código interno: ábrelos y marca «Recibido». Y las etapas que Recursos Humanos le dio a ${cualquierArea ? 'cada área' : 'tu área'}, con su fecha comprometida: arma en ellas el cronograma de tu área, con las actividades de cada día dentro del plazo y, si te ayuda, los planos de Diseño que toca cada una, y marca cuándo empezó y cuándo terminó cada una. ${areasDelPlano === undefined || areasDelPlano.includes('MTZ') ? 'Maestranza descarga aquí los DXF. ' : ''}${veFicha ? 'Con cada código va la ficha técnica de su unidad, cuando Diseño ya la adjuntó: las medidas generales y las vistas, para consultarlas. ' : ''}Cuando un código tiene todos sus planos recibidos y sus etapas terminadas, pasa a «Terminados».${conBandeja ? ' Arriba, en día de taller, los códigos con una etapa en marcha que todavía no tienen el reporte diario de hoy de tu área.' : ''}`}
+        ayuda={`Los planos que Diseño cargó para ${cualquierArea ? 'cada área' : 'tu área'} en cada código interno: ábrelos y marca «Recibido». Y las etapas que Recursos Humanos le dio a ${cualquierArea ? 'cada área' : 'tu área'}, con su fecha comprometida: arma en ellas el cronograma de tu área, con las actividades de cada día dentro del plazo y, si te ayuda, los planos de Diseño que toca cada una, y marca cuándo empezó y cuándo terminó cada una. ${areasDelPlano === undefined || areasDelPlano.includes('MTZ') ? 'Maestranza descarga aquí los DXF. ' : ''}${veFicha ? 'Con cada código va la ficha técnica de su unidad, cuando Diseño ya la adjuntó: las medidas generales y las vistas, para consultarlas. ' : ''}${armaSinEsperar ? 'Si Recursos Humanos todavía no le dio una etapa a tu área en un código, la armas tú con su plazo y queda por confirmar: Recursos Humanos la confirma, la ajusta o la quita. ' : ''}${plazoFlexible ? 'Una actividad que no cabe en el plazo se guarda igual, marcada «Fuera del plazo del área», y Recursos Humanos decide si lo amplía. ' : ''}Cuando un código tiene todos sus planos recibidos y sus etapas terminadas, pasa a «Terminados».${conBandeja ? ' Arriba, en día de taller, los códigos con una etapa en marcha que todavía no tienen el reporte diario de hoy de tu área.' : ''}`}
         migas={[{ titulo: 'Supervisión' }, { titulo: 'Planos y etapas' }]}
+        acciones={armaSinEsperar && misAreas.length > 0 ? <ArmarEtapaDeMiArea areas={misAreas} /> : undefined}
       />
 
       {conBandeja && hayTaller && (
@@ -365,6 +384,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                         cronograma={diasDelTramo ? { dias: diasDelTramo } : undefined}
                         planosDe={planosDe ?? undefined}
                         editable
+                        entreAreas={entreAreas ?? undefined}
                         acciones={(e, lugar) => {
                           // La etapa de arriba de una actividad: su plazo, para el formulario.
                           const arriba = e.padre_id ? susEtapas.find((x) => x.id === e.padre_id) : e
@@ -380,6 +400,8 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                                 plazo={plazo}
                                 hoy={hoy}
                                 planos={planosParaActividad(codigo, e.area_id)}
+                                plazoFlexible={plazoFlexible}
+                                porConfirmar={entreAreas?.get(e.id)?.por_confirmar}
                               />
                             )}
                             {/* Lo que agregó el área lo corrige, lo mueve y lo quita su supervisor; lo de Diseño, Diseño. */}
@@ -395,6 +417,8 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                                   planos={e.padre_id && planosDe ? planosParaActividad(codigo, e.area_id) : undefined}
                                   elegidos={planosDe?.get(e.id)?.map((p) => p.plano_id)}
                                   anulados={planosDe?.get(e.id)?.filter((p) => p.anulado)}
+                                  plazoFlexible={plazoFlexible && Boolean(e.padre_id)}
+                                  porConfirmar={!e.padre_id && entreAreas?.get(e.id)?.por_confirmar}
                                 />
                                 {lugar.subetapas.length === 0 && <QuitarEtapa id={e.id} nombre={e.nombre} />}
                               </>
@@ -405,6 +429,16 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                         conPlanosConPeso={deCodigo.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)}
                       />
                     </section>
+                  )}
+                  {/* Regla 9: el área sin etapa de Recursos Humanos en el código la arma por confirmar.
+                      Queda montado con la etapa ya armada, para decir lo que pasó. */}
+                  {armaSinEsperar && !cualquierArea && (
+                    <ArmarEtapaDeMiArea
+                      codigo={codigo}
+                      areas={misAreas.filter((a) => !susEtapas.some((e) => !e.padre_id && e.area_id === a.id))}
+                      enLaTarjeta
+                      irAlCodigo={vista === 'terminados'}
+                    />
                   )}
                   {susDxf.length > 0 && (
                     <section aria-label="DXF para cortar">

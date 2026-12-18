@@ -19,7 +19,7 @@ import { createClient } from '@/lib/supabase/server'
 
 /** Diseño, el supervisor y Gerencia leen lo mismo: se repintan juntos. */
 function repintar() {
-  for (const ruta of ['/diseno/codigo', '/diseno/planos', '/diseno/materiales', '/diseno/etapas', '/diseno/dxf', '/planos', '/codigos-internos', '/codigos-internos/detalle']) {
+  for (const ruta of ['/diseno/codigo', '/diseno/planos', '/diseno/materiales', '/diseno/etapas', '/diseno/dxf', '/planos', '/codigos-internos', '/codigos-internos/detalle', '/rrhh/tiempos-de-entrega', '/rrhh/tiempos-de-entrega/codigo']) {
     revalidatePath(ruta)
   }
 }
@@ -404,7 +404,12 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
                 : NO_SE_RECONOCE,
     }
   }
-  if (!datos.data.id && !datos.data.padre) return { ok: false, error: 'Las etapas de cada área las arma Recursos Humanos. Agrega tus actividades debajo de la etapa de tu área.' }
+  // Sin etapa de arriba, el supervisor arma la de su área por confirmar (regla 9
+  // de «Entre áreas», migración 20261228100000): la base decide si hoy se puede
+  // y, si la regla está en «Frena», dice lo de antes.
+  if (!datos.data.id && !datos.data.padre && (!datos.data.codigo || !datos.data.area)) {
+    return { ok: false, error: 'Las etapas de cada área las arma Recursos Humanos. Agrega tus actividades debajo de la etapa de tu área.' }
+  }
   const supabase = await createClient()
   // Lo que nace debajo de una etapa es siempre una actividad del cronograma: no
   // depende solo de la marca del formulario (la base exige igual sus fechas).
@@ -434,7 +439,14 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   repintar()
-  return { ok: true, mensaje: datos.data.id ? 'Corregida.' : datos.data.padre ? 'Actividad agregada al cronograma.' : 'Etapa agregada.' }
+  return {
+    ok: true,
+    mensaje: datos.data.id
+      ? 'Corregida.'
+      : datos.data.padre
+        ? 'Actividad agregada al cronograma.'
+        : `Etapa «${datos.data.nombre}» armada, por confirmar. A Recursos Humanos le llegó el aviso; ya puedes armar tu cronograma debajo.`,
+  }
 }
 
 const DXF = z.object({

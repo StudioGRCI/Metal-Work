@@ -4,6 +4,7 @@ import { CronogramaDeEtapa } from '@/components/codigo-interno/cronograma'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import type { EtapaDeCodigo, PlanoDeActividad } from '@/lib/datos/diseno-codigos'
+import type { EtapaEntreAreas } from '@/lib/datos/tiempos-entrega'
 import { fueraDelPlazo } from '@/lib/dominio/cronograma'
 import { AREAS_DE_PLANOS, estadoEtapa, plazoEtapa } from '@/lib/dominio/diseno-codigos'
 import { plazoEnPalabras, SEMAFORO_DE_CODIGO, type Semaforo } from '@/lib/dominio/tiempos-entrega'
@@ -54,6 +55,7 @@ export function ListaEtapas({
   cronograma,
   planosDe,
   editable = false,
+  entreAreas,
 }: {
   etapas: EtapaDeCodigo[]
   hoy: string
@@ -80,6 +82,12 @@ export function ListaEtapas({
   planosDe?: ReadonlyMap<string, PlanoDeActividad[]>
   /** La mira el supervisor que arma el cronograma: el vacío le dice qué hacer. */
   editable?: boolean
+  /**
+   * Lo de las reglas 9 y 10 de «Entre áreas» de cada etapa de arriba
+   * (`etapasEntreAreas`): si espera que Recursos Humanos la confirme o decida
+   * su plazo. Sin él, la etapa sale como antes.
+   */
+  entreAreas?: ReadonlyMap<string, EtapaEntreAreas>
 }) {
   const grupos = etapasConSubetapas(etapas)
   return (
@@ -94,6 +102,7 @@ export function ListaEtapas({
             responsable={responsables?.get(etapa.id)?.nombre ?? null}
             conPlanosConPeso={conPlanosConPeso}
             delTablero={semaforos?.get(etapa.id)}
+            entreAreas={entreAreas?.get(etapa.id)}
             acciones={acciones?.(etapa, { primera: i === 0, ultima: i === grupos.length - 1, subetapas })}
           />
           {subetapas.length > 0 && (
@@ -118,7 +127,14 @@ export function ListaEtapas({
             </ol>
           )}
           {cronograma && etapa.inicio_plan && etapa.fin_plan && (subetapas.length > 0 || editable) && (
-            <CronogramaDeEtapa etapa={etapa} actividades={subetapas} diasDeTaller={cronograma.dias} hoy={hoy} editable={editable} />
+            <CronogramaDeEtapa
+              etapa={etapa}
+              actividades={subetapas}
+              diasDeTaller={cronograma.dias}
+              hoy={hoy}
+              editable={editable}
+              entreAreas={entreAreas?.get(etapa.id)}
+            />
           )}
         </li>
       ))}
@@ -138,6 +154,7 @@ function FilaEtapa({
   delTablero,
   planos,
   fuera = false,
+  entreAreas,
 }: {
   e: EtapaDeCodigo
   numero: string
@@ -152,6 +169,7 @@ function FilaEtapa({
   planos?: readonly PlanoDeActividad[]
   /** La actividad se sale del plazo de su etapa. */
   fuera?: boolean
+  entreAreas?: EtapaEntreAreas
 }) {
   const estado = estadoEtapa(e)
   // La etapa abierta con su semáforo del tablero lo dice igual que el tablero
@@ -171,7 +189,19 @@ function FilaEtapa({
           <span className="tabular text-xs text-texto-suave">{numero}</span>
           <p className={sub ? 'text-sm text-texto' : 'font-medium text-texto'}>{e.nombre}</p>
           {!sub && <span className="text-xs text-texto-suave">{e.area ?? 'Sin área del taller'}</span>}
-          {!sub && e.de_area && <span className="text-xs text-texto-tenue">la agregó el área</span>}
+          {!sub && e.de_area && !entreAreas?.por_confirmar && <span className="text-xs text-texto-tenue">la agregó el área</span>}
+          {/* Regla 9: la armó el área y Recursos Humanos todavía no la confirma. */}
+          {!sub && entreAreas?.por_confirmar && (
+            <Insignia tono="aviso" data-por-confirmar>
+              Por confirmar por RR. HH.
+            </Insignia>
+          )}
+          {/* Regla 10: tiene actividades fuera de su plazo y Recursos Humanos decide si lo amplía. */}
+          {!sub && entreAreas?.plazo_pendiente && (
+            <Insignia tono="aviso" data-plazo-pendiente>
+              RR. HH. decide si amplía el plazo
+            </Insignia>
+          )}
           <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
           <Insignia tono={plazo.tono}>{plazo.etiqueta}</Insignia>
           {fuera && <Insignia tono="aviso">Fuera del plazo del área</Insignia>}
@@ -232,6 +262,17 @@ function FilaEtapa({
               // Quien no ve los planos (Recursos Humanos) sabe que los hay, no cuáles.
               <span className="text-texto">{planos.length} de Diseño</span>
             )}
+          </p>
+        )}
+        {!sub && entreAreas?.confirmada_en && !entreAreas.por_confirmar && (
+          <p className="text-xs text-texto-suave" data-confirmada={entreAreas.confirmada_en}>
+            La armó {entreAreas.armada_por_puesto ?? 'el área'} y Recursos Humanos la confirmó el {fecha(entreAreas.confirmada_en)}.
+          </p>
+        )}
+        {!sub && entreAreas?.plazo_no_ampliado_en && !entreAreas.plazo_pendiente && (
+          <p className="text-xs text-texto" data-plazo-no-ampliado>
+            <span className="text-texto-suave">Recursos Humanos no amplió el plazo el {fecha(entreAreas.plazo_no_ampliado_en)}: </span>
+            {entreAreas.plazo_no_ampliado_motivo}
           </p>
         )}
         {e.nota && <p className="text-xs text-texto">Nota: {e.nota}</p>}

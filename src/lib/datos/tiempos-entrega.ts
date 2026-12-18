@@ -362,6 +362,51 @@ export async function primerasFechasDeEtapas(codigo: string): Promise<Map<string
   return new Map((data ?? []).flatMap((f): [string, string][] => (f.etapa_id && f.fin_plan_inicial ? [[f.etapa_id, f.fin_plan_inicial]] : [])))
 }
 
+/** Lo de las reglas 9 y 10 de «Entre áreas» de una etapa de arriba (entrega 5B). */
+export type EtapaEntreAreas = {
+  /** La armó el supervisor de su área y Recursos Humanos todavía no la confirma. */
+  por_confirmar: boolean
+  /** El puesto de quien la armó, si la armó el área (por confirmar o ya confirmada). */
+  armada_por_puesto: string | null
+  confirmada_en: string | null
+  /** Tiene actividades fuera de su plazo y Recursos Humanos no decidió si lo amplía. */
+  plazo_pendiente: boolean
+  /** La última vez que Recursos Humanos decidió no ampliarlo, con su motivo. */
+  plazo_no_ampliado_en: string | null
+  plazo_no_ampliado_motivo: string | null
+}
+
+/**
+ * Por etapa de arriba, lo de las reglas 9 y 10 (`etapas_entre_areas`, migración
+ * 20261228100000): la leen quien ve las etapas por Diseño o Supervisión y
+ * Tiempos de entrega. Solo trae las etapas que tienen algo; las demás no están
+ * en el mapa.
+ */
+export async function etapasEntreAreas(codigo: string | null): Promise<Map<string, EtapaEntreAreas>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('etapas_entre_areas', codigo ? { p_codigo: normalizarCodigo(codigo) } : {})
+  if (error) throw new Error(`No se pudo leer qué espera cada etapa entre áreas: ${error.message}`)
+  return new Map(
+    (data ?? []).flatMap((e): [string, EtapaEntreAreas][] =>
+      e.etapa_id
+        ? [
+            [
+              e.etapa_id,
+              {
+                por_confirmar: Boolean(e.por_confirmar),
+                armada_por_puesto: e.armada_por_puesto,
+                confirmada_en: e.confirmada_en,
+                plazo_pendiente: Boolean(e.plazo_pendiente),
+                plazo_no_ampliado_en: e.plazo_no_ampliado_en,
+                plazo_no_ampliado_motivo: e.plazo_no_ampliado_motivo,
+              },
+            ],
+          ]
+        : [],
+    ),
+  )
+}
+
 /**
  * Las áreas a las que Recursos Humanos les puede dar una etapa: las que tienen
  * quien marque su avance (un supervisor activo, o Diseño la suya). La base lo
