@@ -1221,7 +1221,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       return count ?? 0
     },
   })
-  // Contabilidad contesta lo observado de los recibos que cargó ella (migración 20261227100000).
+  // Contabilidad contesta lo observado de los recibos que cargó ella (migración 20261227700000).
   if (perfil.rol.codigo !== 'ADMIN' && !puede(perfil, 'rrhh.personal') && puede(perfil, 'contabilidad.cargar_rxh')) tareas.push({
     clave: 'rxh_personal_observados_suyos', ruta: '/rrhh/recibos-por-honorarios?ver=observados', tono: 'peligro',
     texto: n => plural(n, 'recibo por honorarios que cargaste, observado por Gerencia', 'recibos por honorarios que cargaste, observados por Gerencia'),

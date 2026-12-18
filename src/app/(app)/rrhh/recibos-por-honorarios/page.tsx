@@ -39,7 +39,7 @@ const TITULO_DE_LA_VISTA: Record<VistaRxh, string> = {
  * HH. carga el recibo de cada periodo, Gerencia lo aprueba u observa, y
  * Tesorería lo paga desde «Recibos por honorarios». Lo ven RR. HH. y Gerencia,
  * con los mismos permisos que la política de la tabla. Contabilidad
- * (`contabilidad.cargar_rxh`, migración 20261227100000) carga el que RR. HH.
+ * (`contabilidad.cargar_rxh`, migración 20261227700000) carga el que RR. HH.
  * dejó sin cargar y lleva solo los suyos; no abre la ficha del personal.
  */
 export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rrhh/recibos-por-honorarios'>) {

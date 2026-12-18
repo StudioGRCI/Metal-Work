@@ -1,6 +1,6 @@
 /**
  * Contabilidad carga el recibo por honorarios que RR. HH. no cargó (migración
- * 20261227100000; StudioGRCI, 2026-12-18), con clic real y la cuenta del
+ * 20261227700000; StudioGRCI, 2026-12-18), con clic real y la cuenta del
  * puesto (nunca ADMIN):
  *
  *   1. Contabilidad entra a «Recibos por honorarios del personal» desde su

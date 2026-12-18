@@ -1,5 +1,5 @@
 -- Contabilidad carga el recibo por honorarios que RR. HH. no cargó (migración
--- 20261227100000; StudioGRCI, 2026-12-18: «si rrhh lo deja vacio lo puede
+-- 20261227700000; StudioGRCI, 2026-12-18: «si rrhh lo deja vacio lo puede
 -- agregar conta», del personal y de mano de obra). Carga lo que falta y
 -- nada más: el mismo número o el mismo periodo no entran dos veces; contesta y
 -- anula solo lo que cargó ella; los de Administración no son suyos; RR. HH.

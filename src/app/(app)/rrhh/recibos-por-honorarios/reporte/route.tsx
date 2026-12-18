@@ -25,7 +25,7 @@ const redondear = (n: number) => Math.round(n * 100) / 100
  */
 export async function GET(request: NextRequest) {
   // También Administración, que lo pidió (`rrhh.ver_rxh`), como las políticas de la base.
-  // Y Contabilidad, que carga el que falta y declara la retención (migración 20261227100000).
+  // Y Contabilidad, que carga el que falta y declara la retención (migración 20261227700000).
   const perfil = await exigirPermiso(['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh', 'contabilidad.cargar_rxh'])
   const p = request.nextUrl.searchParams
   const formato = p.get('formato')

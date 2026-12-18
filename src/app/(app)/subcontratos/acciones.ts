@@ -62,7 +62,7 @@ async function puedeGestionar() {
  * Subir o anular un recibo: quien lleva subcontratos, o Contabilidad
  * (`contabilidad.cargar_rxh`) el de mano de obra que RR. HH. no subió. Qué
  * subcontrato y qué recibo lo decide la base (`exigir_carga_de_recibo_honorarios`,
- * `exigir_anulacion_de_recibo_honorarios`, migración 20261227100000).
+ * `exigir_anulacion_de_recibo_honorarios`, migración 20261227700000).
  */
 async function puedeCargarRecibo() {
   const perfil = await exigirSesion()
@@ -327,7 +327,7 @@ export async function registrarRecibo(_previo: unknown, formulario: FormData): P
   // El de mano de obra cuyo costo espera a Gerencia (o que este recibo pasó de lo aprobado) no se paga todavía.
   // Si la relectura falla, no se promete el aviso a Tesorería: se dice solo que quedó.
   const { data: sc, error: sinLeer } = await supabase.from('subcontratos').select('estado, costo_estado').eq('id', d.subcontrato_id).maybeSingle()
-  // Contabilidad sube el que RR. HH. no subió: a RR. HH. le llega el aviso (migración 20261227100000).
+  // Contabilidad sube el que RR. HH. no subió: a RR. HH. le llega el aviso (migración 20261227700000).
   const deContabilidad = !puede(await exigirSesion(), ['subcontratos.gestionar', 'subcontratos.mano_obra'])
   const mensaje = sinLeer
     ? `Recibo ${d.numero} registrado.`

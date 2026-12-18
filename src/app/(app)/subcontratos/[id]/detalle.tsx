@@ -66,7 +66,7 @@ export async function DetalleDeSubcontrato({
   if (rutaPropia !== rutaActual) redirect(`${rutaPropia}/${id}${contratoPendiente ? '?contrato=pendiente' : ''}`)
   const enRrhh = rutaActual === '/rrhh/subcontratos'
   const gestiona = puede(perfil, permisoDelTipoSubcontrato(s.tipo))
-  // Contabilidad sube el recibo de mano de obra que RR. HH. no subió, y anula solo los suyos (migración 20261227100000).
+  // Contabilidad sube el recibo de mano de obra que RR. HH. no subió, y anula solo los suyos (migración 20261227700000).
   const cargaRecibo = gestiona || (s.tipo === 'MANO_OBRA' && puede(perfil, 'contabilidad.cargar_rxh'))
   const [codigos, avances] = await Promise.all([
     gestiona ? codigosParaElegir() : Promise.resolve(null),

@@ -12,7 +12,7 @@ import { createClient } from '@/lib/supabase/server'
  * acción exige el mismo permiso que su función de la base: RR. HH.
  * (`rrhh.personal`) marca la ficha, carga, contesta y anula; Gerencia
  * (`rrhh.aprobar_rxh`) aprueba u observa. Contabilidad (`contabilidad.cargar_rxh`,
- * migración 20261227100000) carga el recibo que RR. HH. dejó sin cargar, y
+ * migración 20261227700000) carga el recibo que RR. HH. dejó sin cargar, y
  * contesta o anula solo los que cargó ella: eso lo decide la base, que sabe
  * quién cargó cada uno. Las tablas no tienen grant de escritura: solo se
  * escriben por esas funciones.

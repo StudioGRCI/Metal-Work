@@ -1363,7 +1363,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         titulo: 'Contabilidad',
         // Lo de su oficina, al final: se compra de vez en cuando (migración 20261204420000).
         // Tras la facturación, la documentación de las unidades: sube su factura de Metal Work (entrega 9).
-        // El recibo por honorarios que RR. HH. no cargó, del personal y de mano de obra, lo carga ella (migración 20261227100000).
+        // El recibo por honorarios que RR. HH. no cargó, del personal y de mano de obra, lo carga ella (migración 20261227700000).
         rutas: [
           '/adquisiciones',
           '/contabilidad/facturacion',

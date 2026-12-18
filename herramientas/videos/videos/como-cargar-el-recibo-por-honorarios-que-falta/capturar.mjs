@@ -4,7 +4,7 @@
  *
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-cargar-el-recibo-por-honorarios-que-falta/capturar.mjs horizontal
  *
- * Contabilidad carga el recibo que RR. HH. dejó vacío (migración 20261227100000, PR 402). Fuera de
+ * Contabilidad carga el recibo que RR. HH. dejó vacío (migración 20261227700000, PR 402). Fuera de
  * cámara, RR. HH. marca a dos personas de la demostración que emiten recibo, con RUC de prueba
  * (borrosos) y un monto fijo INVENTADO de S/ 2,000.00, y carga el de diciembre de la primera; a la
  * segunda le falta. También da de alta a un contratista de prueba y le registra un subcontrato de

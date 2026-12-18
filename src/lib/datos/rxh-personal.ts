@@ -41,7 +41,7 @@ export type PersonaConRxh = FichaRxh & {
  * Quienes están marcados en su ficha, para elegir a quién se le carga el
  * recibo. El nombre y el cargo llegan por `rxh_personal_quienes_emiten`, con el
  * mismo permiso que la ficha: Contabilidad, que carga el recibo que falta, no
- * lee la ficha del personal (migración 20261227100000).
+ * lee la ficha del personal (migración 20261227700000).
  */
 export async function personasConRxh(): Promise<PersonaConRxh[]> {
   const supabase = await createClient()

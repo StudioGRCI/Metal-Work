@@ -243,7 +243,7 @@ export type ReciboHonorarios = {
   monto_neto: number
   archivo_ruta: string
   creado_en: string
-  /** Quién lo subió: Contabilidad anula solo los suyos (migración 20261227100000). */
+  /** Quién lo subió: Contabilidad anula solo los suyos (migración 20261227700000). */
   registrado_por: string
   /** Lo subió Contabilidad porque RR. HH. no lo había subido: la fila lo dice. */
   subido_por_contabilidad: boolean
