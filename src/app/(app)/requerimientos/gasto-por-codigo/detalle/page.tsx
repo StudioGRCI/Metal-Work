@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { FranjaCambioDeAccesorios } from '@/components/documentos/franja-cambio-de-accesorios'
 import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
 import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { notFound } from 'next/navigation'
@@ -51,6 +52,7 @@ export default async function PaginaGastoDeCodigo({ searchParams }: PageProps<'/
       <>
         <EncabezadoDelCodigo codigo={codigo} />
         {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
+        <FranjaCambioDeAccesorios codigo={codigo} />
         <SeccionesDelCodigo codigo={codigo} activa={vista} className="mb-4" />
         <CotizacionDelCodigo codigo={codigo} cotizacion={cotizacion} />
       </>
@@ -67,6 +69,7 @@ export default async function PaginaGastoDeCodigo({ searchParams }: PageProps<'/
     <>
       <EncabezadoDelCodigo codigo={codigo} />
       {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
+      {conCotizacion && <FranjaCambioDeAccesorios codigo={codigo} />}
       {conCotizacion && <SeccionesDelCodigo codigo={codigo} activa={vista} className="mb-4" />}
 
       {!resumen ? (

@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { marcarEnteradoDelCambio } from '@/app/(app)/avisos/cambio-de-cliente/acciones'
 import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
+import type { ResultadoAccion } from '@/lib/acciones'
 import { useAccion } from '@/lib/envio'
 
 /**
@@ -14,10 +15,21 @@ import { useAccion } from '@/lib/envio'
  * cursor encima: el botón se va con la pantalla puesta al día y el cursor
  * caía a la página sin que nada dijera que quedó.
  */
-export function MarcarEnterado({ cambioId, puesto, yaEnterado = false }: { cambioId: string; puesto: string; yaEnterado?: boolean }) {
+export function MarcarEnterado({
+  cambioId,
+  puesto,
+  yaEnterado = false,
+  accion = marcarEnteradoDelCambio,
+}: {
+  cambioId: string
+  puesto: string
+  yaEnterado?: boolean
+  /** Por omisión, el del cambio de cliente; el cambio de accesorios pasa el suyo. */
+  accion?: (previo: unknown, datos: FormData) => Promise<ResultadoAccion>
+}) {
   const [recien, setRecien] = useState(false)
   // Corrige lo que la franja muestra: «quedó» se pinta junto con la franja al día.
-  const marcar = useAccion(marcarEnteradoDelCambio, () => setRecien(true), { corrige: true })
+  const marcar = useAccion(accion, () => setRecien(true), { corrige: true })
 
   if (yaEnterado) {
     // «Enterado: Calidad.» y no «Calidad ya está enterado»: el puesto puede ser

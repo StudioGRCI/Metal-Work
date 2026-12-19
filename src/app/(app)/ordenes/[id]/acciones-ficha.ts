@@ -151,8 +151,8 @@ export async function agregarAccesorioOT(
     .object({
       orden_id: z.guid(),
       cantidad: z.coerce.number().positive('La cantidad tiene que ser mayor que cero'),
-      unidad: z.string().trim().default('unid'),
-      descripcion: z.string().trim().min(3, 'Falta la descripción'),
+      unidad: z.string().trim().max(20, 'La unidad va en hasta 20 letras, como «unid» o «juego».').default('unid'),
+      descripcion: z.string().trim().min(3, 'Falta la descripción').max(300, 'La descripción va en hasta 300 letras.'),
     })
     .safeParse(Object.fromEntries(datos))
 
@@ -193,16 +193,25 @@ export async function marcarAccesorio(_previo: unknown, datos: FormData): Promis
       id: z.guid(),
       orden_id: z.guid(),
       verificado: z.enum(['si', 'no']),
+      // Lo que la pantalla mostraba: Administración puede cambiar el accesorio
+      // con el taller empezado, y el visto bueno es de lo que se vio.
+      // Sin tope: solo sirven para comparar con lo guardado.
+      descripcion: z.string().optional(),
+      cantidad: z.coerce.number().positive().optional(),
+      unidad: z.string().optional(),
+      incluye: z.enum(['si', 'no']).optional(),
     })
     .safeParse(Object.fromEntries(datos))
 
-  if (!analisis.success) return { ok: false, error: 'Datos incompletos.' }
+  if (!analisis.success) return { ok: false, error: 'No llegaron bien los datos del visto bueno: vuelve a cargar la pantalla y tócalo otra vez.' }
 
   const v = analisis.data
   const pone = v.verificado === 'si'
+  // El navegador manda los saltos de renglón como «\r\n»: se comparan como la base los guarda.
+  if (v.descripcion !== undefined) v.descripcion = v.descripcion.replace(/\r\n?/g, '\n')
   const supabase = await createClient()
 
-  const { data, error } = await supabase
+  let cambio = supabase
     .from('ot_accesorios')
     .update({
       verificado: pone,
@@ -211,11 +220,41 @@ export async function marcarAccesorio(_previo: unknown, datos: FormData): Promis
     })
     .eq('id', v.id)
     .eq('orden_id', v.orden_id)
-    .select('id')
-    .maybeSingle()
+  if (pone && v.descripcion !== undefined && v.cantidad !== undefined && v.unidad !== undefined && v.incluye !== undefined) {
+    cambio = cambio
+      .eq('descripcion', v.descripcion)
+      .eq('cantidad', v.cantidad)
+      .eq('unidad', v.unidad)
+      .eq('incluye_el_accesorio', v.incluye === 'si')
+  }
+  const { data, error } = await cambio.select('id').maybeSingle()
 
   if (error) return { ok: false, error: mensajeDeError(error) }
-  if (!data) return { ok: false, error: NO_TOCO_NADA }
+  if (!data) {
+    if (pone && v.descripcion !== undefined) {
+      // ¿Sigue ahí con otro contenido? Entonces cambió mientras se miraba.
+      const { data: sigue, error: errorAlMirar } = await supabase
+        .from('ot_accesorios')
+        .select('descripcion, cantidad, unidad, incluye_el_accesorio')
+        .eq('id', v.id)
+        .maybeSingle()
+      if (errorAlMirar) return { ok: false, error: mensajeDeError(errorAlMirar) }
+      if (sigue) {
+        const igual =
+          sigue.descripcion === v.descripcion &&
+          Number(sigue.cantidad) === v.cantidad &&
+          sigue.unidad === v.unidad &&
+          sigue.incluye_el_accesorio === (v.incluye === 'si')
+        return {
+          ok: false,
+          error: igual
+            ? 'No se pudo dar el visto bueno: la OT ya no se edita (se cerró mientras mirabas la ficha). Vuelve a cargar la pantalla.'
+            : 'Ese accesorio cambió mientras lo mirabas: vuelve a cargar la pantalla y revisa cómo quedó antes de darle el visto bueno.',
+        }
+      }
+    }
+    return { ok: false, error: NO_TOCO_NADA }
+  }
 
   revalidatePath(`/ordenes/${v.orden_id}`)
   revalidatePath('/codigos-internos/detalle')

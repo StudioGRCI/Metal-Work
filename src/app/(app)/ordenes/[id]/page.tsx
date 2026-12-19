@@ -363,7 +363,8 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const [versionesLeidas, fichaTecnica, avanzo, emitidaLeida, cotizacionAprobada] = await Promise.all([
     adjuntos ? versionesDeLosPdf(id).catch(() => null) : new Map<string, number>(),
     fichaPedida,
-    vista === 'resumen' && !soloLaOrden && puede(perfil, 'ordenes.crear')
+    // En la ficha de taller, para ofrecer «Cambiar accesorios» junto a ellos.
+    ((vista === 'resumen' && !soloLaOrden) || vista === 'ficha') && puede(perfil, 'ordenes.crear')
       ? porQueYaNoSeCorrige(id).catch(() => 'no-se-supo' as const)
       : undefined,
     // Si la OT se emitió en el sistema: para sus PDF y para la ficha de taller.
@@ -379,6 +380,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const fichaEmitida = typeof fichaTecnica === 'object' && fichaTecnica !== null && Boolean(fichaTecnica.emitida)
   const noSeSupoSiSeCorrige = fichaEmitida && avanzo === 'no-se-supo'
   const yaNoSeCorrige = fichaEmitida && avanzo !== 'no-se-supo' ? avanzo : undefined
+  // Con el taller empezado, Administración cambia los accesorios con aviso a las
+  // áreas (entrega 3, parte 3), mientras la OT no esté entregada, facturada ni anulada.
+  const accesoriosCambian = Boolean(yaNoSeCorrige) && !['ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)
   // El aviso de «quedó en la versión N» solo si esa es la versión de la ficha:
   // la dirección sola no basta para decirlo.
   const versionDeLaFicha = typeof fichaTecnica === 'object' && fichaTecnica !== null ? (fichaTecnica.version?.numero ?? null) : null
@@ -492,6 +496,12 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   // En la OT emitida en el sistema los accesorios salen de su ficha: la ficha de
   // taller no los arma. Si no se pudo saber, tampoco: la base lo rechazaría igual.
   const accesoriosDeLaFicha = vista === 'ficha' ? (emitidaLeida ?? true) : false
+  // «Cambiar accesorios» también en la tarjeta de los accesorios, donde se buscan.
+  const cambiarAccesoriosDesdeLaFicha =
+    vista === 'ficha' && emitidaLeida === true && typeof avanzo === 'string' && avanzo !== 'no-se-supo' &&
+    !['ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)
+      ? `/ordenes/${orden.id}/cambiar-accesorios`
+      : undefined
   const areaSupervisor = vista === 'ficha' && perfil.rol.codigo === 'SUPERVISOR' && perfil.area_id
     ? (await areasDelTaller()).find((a) => a.id === perfil.area_id)?.codigo
     : null
@@ -776,7 +786,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
               /* En borrador es lo que Gerencia mira antes de aprobar (no abre
                  el PDF): plegada y al fondo, aprobaba sin ver qué. */
               abierta={creada || corregidaA !== null || llegaPorElAviso || (orden.estado === 'BORRADOR' && Boolean(fichaTecnica.emitida))}
-              descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.version ? `versión ${fichaTecnica.version.numero} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}${yaNoSeCorrige === null ? ' · se corrige mientras el taller no empiece' : ''}`}
+              descripcion={`${fichaTecnica.emitida ? `Emitida en el sistema el ${fecha(fichaTecnica.emitida.en)} · ` : ''}${fichaTecnica.version ? `versión ${fichaTecnica.version.numero} · ` : ''}${fichaTecnica.lineas.length} ${fichaTecnica.lineas.length === 1 ? 'línea' : 'líneas'}${yaNoSeCorrige === null ? ' · se corrige mientras el taller no empiece' : accesoriosCambian ? ' · los accesorios se cambian con aviso' : ''}`}
             >
               <div className="space-y-4" data-ficha-tecnica-de-la-ot>
                 {(fichaTecnica.version || yaNoSeCorrige !== undefined || noSeSupoSiSeCorrige) && (
@@ -799,9 +809,12 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                       {yaNoSeCorrige && (
                         <p className="text-pretty" data-ficha-ya-no-se-corrige>
                           Ya no se corrige: {yaNoSeCorrige}.
+                          {/* Con el taller empezado, los accesorios cambian con aviso a
+                              las áreas (decisión del 16/12); lo demás, como observación. */}
+                          {accesoriosCambian && ' Los accesorios se cambian con «Cambiar accesorios», con aviso a cada área.'}
                           {!anulada && (
                             <>
-                              {' Lo que haya que cambiar se anota como '}
+                              {accesoriosCambian ? ' Lo demás se anota como ' : ' Lo que haya que cambiar se anota como '}
                               <a href="#observaciones" className="font-medium text-acento underline">
                                 observación
                               </a>
@@ -819,6 +832,11 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                     {yaNoSeCorrige === null && (
                       <EnlaceBoton href={`/ordenes/${orden.id}/corregir-ficha`} variante="contorno" tamano="sm" className="shrink-0" data-corregir-ficha>
                         Corregir la ficha
+                      </EnlaceBoton>
+                    )}
+                    {accesoriosCambian && (
+                      <EnlaceBoton href={`/ordenes/${orden.id}/cambiar-accesorios`} variante="contorno" tamano="sm" className="shrink-0" data-cambiar-accesorios>
+                        Cambiar accesorios
                       </EnlaceBoton>
                     )}
                   </div>
@@ -880,6 +898,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
           puedeEscribirOrden={puede(perfil, 'ordenes.editar') && !ESTADOS_CERRADOS.includes(orden.estado)}
           puedeArmar={puede(perfil, 'ordenes.editar') && !ESTADOS_CERRADOS.includes(orden.estado)}
           accesoriosDeLaFicha={accesoriosDeLaFicha}
+          cambiarAccesorios={cambiarAccesoriosDesdeLaFicha}
           rolVerificacion={
             ESTADOS_CERRADOS.includes(orden.estado) ? null :
             areaSupervisor === 'PRD' || areaSupervisor === 'MTZ' ? areaSupervisor : null

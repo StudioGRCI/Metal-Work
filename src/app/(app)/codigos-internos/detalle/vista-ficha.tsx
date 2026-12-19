@@ -9,7 +9,7 @@ import {
   repuestosDeOrden,
   verificacionesDeOrden,
 } from '@/lib/datos/ficha-ot'
-import { otEmitidaEnSistema } from '@/lib/datos/crear-ot'
+import { otEmitidaEnSistema, porQueYaNoSeCorrige } from '@/lib/datos/crear-ot'
 import { obtenerOrden } from '@/lib/datos/ordenes'
 import { puede, type PerfilSesion } from '@/lib/sesion'
 
@@ -39,7 +39,7 @@ export async function VistaFicha({ codigo, perfil }: { codigo: string; perfil: P
     )
   }
 
-  const [orden, accesorios, repuestos, verificaciones, personal, emitida] = await Promise.all([
+  const [orden, accesorios, repuestos, verificaciones, personal, emitida, avanzo] = await Promise.all([
     obtenerOrden(deLaOrden.id),
     accesoriosDeOrden(deLaOrden.id),
     repuestosDeOrden(deLaOrden.id),
@@ -47,6 +47,10 @@ export async function VistaFicha({ codigo, perfil }: { codigo: string; perfil: P
     personalDelTaller(),
     // Si no se pudo saber, se trata como emitida: la base rechazaría el cambio igual.
     otEmitidaEnSistema(deLaOrden.id).catch(() => true),
+    // Con el taller ya empezado, Administración cambia los accesorios en la OT
+    // (migración 20261229100000): el botón va junto a ellos, donde se buscan.
+    // Si no se pudo saber, no se ofrece (como en la pestaña de la OT).
+    puede(perfil, 'ordenes.crear') ? porQueYaNoSeCorrige(deLaOrden.id).catch(() => null) : null,
   ])
   if (!orden) {
     return (
@@ -61,6 +65,7 @@ export async function VistaFicha({ codigo, perfil }: { codigo: string; perfil: P
   }
 
   const escribe = puede(perfil, 'ordenes.editar') && !ESTADOS_CERRADOS.includes(orden.estado)
+  const cambiaAccesorios = emitida === true && Boolean(avanzo) && !['ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)
 
   return (
     <div className="space-y-3">
@@ -101,6 +106,7 @@ export async function VistaFicha({ codigo, perfil }: { codigo: string; perfil: P
         rolVerificacion={null}
         puedeCrearVerificacion={escribe}
         accesoriosDeLaFicha={emitida}
+        cambiarAccesorios={cambiaAccesorios ? `/ordenes/${orden.id}/cambiar-accesorios` : undefined}
       />
     </div>
   )

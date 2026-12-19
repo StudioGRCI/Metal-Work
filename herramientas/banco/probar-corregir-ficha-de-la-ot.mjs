@@ -252,7 +252,7 @@ try {
     `insert into public.ot_accesorios (orden_id, orden, cantidad, unidad, descripcion) values ($1, 99, 1, 'unid', 'Por fuera de la ficha') returning id`,
     [ot.id],
   ).then(() => null, (e) => e.message)
-  comprobar(/se cambian con «Corregir la ficha»/.test(rechazo ?? ''), `la base tampoco lo acepta con la cuenta de Administración (${rechazo ?? 'entró'})`)
+  comprobar(/se cambian en la OT, con «Corregir la ficha»/.test(rechazo ?? ''), `la base tampoco lo acepta con la cuenta de Administración (${rechazo ?? 'entró'})`)
   comprobar(errores.length === 0, `[1440] sin errores de consola (${errores.join(' | ')})`)
   await contexto.close()
 
