@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 // lleva «?creada=1», y la línea la seguía (H2 de diseño, H1 de funcionalidad y A
 // de realización de la trigesimonovena pasada). «estado» sí cuenta: Activos no
 // es Bajas.
-const DE_UNA_VEZ = new Set(['creada', 'subido', 'abierta', 'contrato', 'vista', 'q'])
+const DE_UNA_VEZ = new Set(['creada', 'subido', 'abierta', 'contrato', 'vista', 'q', 'armada'])
 
 /**
  * La persona está en la pantalla a la que lleva la ida, haya llegado como haya

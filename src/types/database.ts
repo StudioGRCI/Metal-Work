@@ -2370,6 +2370,12 @@ export type Database = {
           fin_plan_inicial: string | null
           inicio_real_del_reporte: boolean
           fin_real_del_reporte: boolean
+          por_confirmar: boolean
+          confirmada_en: string | null
+          confirmada_por: string | null
+          plazo_no_ampliado_en: string | null
+          plazo_no_ampliado_por: string | null
+          plazo_no_ampliado_motivo: string | null
         }
         Insert: {
           id?: string
@@ -2393,6 +2399,12 @@ export type Database = {
           fin_plan_inicial?: string | null
           inicio_real_del_reporte?: boolean
           fin_real_del_reporte?: boolean
+          por_confirmar?: boolean
+          confirmada_en?: string | null
+          confirmada_por?: string | null
+          plazo_no_ampliado_en?: string | null
+          plazo_no_ampliado_por?: string | null
+          plazo_no_ampliado_motivo?: string | null
         }
         Update: {
           id?: string
@@ -2416,6 +2428,12 @@ export type Database = {
           fin_plan_inicial?: string | null
           inicio_real_del_reporte?: boolean
           fin_real_del_reporte?: boolean
+          por_confirmar?: boolean
+          confirmada_en?: string | null
+          confirmada_por?: string | null
+          plazo_no_ampliado_en?: string | null
+          plazo_no_ampliado_por?: string | null
+          plazo_no_ampliado_motivo?: string | null
         }
         Relationships: [
           {
@@ -2433,6 +2451,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "codigo_etapas_confirmada_por_fkey"
+            columns: ["confirmada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "codigo_etapas_creado_por_fkey"
             columns: ["creado_por"]
             isOneToOne: false
@@ -2444,6 +2469,13 @@ export type Database = {
             columns: ["padre_id"]
             isOneToOne: false
             referencedRelation: "codigo_etapas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "codigo_etapas_plazo_no_ampliado_por_fkey"
+            columns: ["plazo_no_ampliado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           },
           {
@@ -21854,6 +21886,12 @@ export type Database = {
         }
         Returns: Database["public"]["Enums"]["estado_plazo"]
       }
+      etapa_tiene_actividades_fuera_del_plazo: {
+        Args: {
+          p_etapa: string | null
+        }
+        Returns: boolean
+      }
       etapas_abiertas_de_mi_area: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -21874,6 +21912,20 @@ export type Database = {
           p_codigo: string | null
         }
         Returns: number
+      }
+      etapas_entre_areas: {
+        Args: {
+          p_codigo?: string | null
+        }
+        Returns: {
+          etapa_id: string | null
+          por_confirmar: boolean | null
+          armada_por_puesto: string | null
+          confirmada_en: string | null
+          plazo_pendiente: boolean | null
+          plazo_no_ampliado_en: string | null
+          plazo_no_ampliado_motivo: string | null
+        }[]
       }
       evaluar_aprobacion_compra: {
         Args: {
@@ -26362,6 +26414,13 @@ export type Database = {
           p_id: string | null
           p_permiso_id: string | null
           p_horas?: number | null
+        }
+        Returns: string
+      }
+      rrhh_no_amplia_el_plazo: {
+        Args: {
+          p_etapa: string | null
+          p_motivo: string | null
         }
         Returns: string
       }

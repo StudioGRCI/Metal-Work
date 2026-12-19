@@ -52,6 +52,19 @@ export const REGLAS_DE_PERSONAL = {
 
 export type ReglaDePersonal = (typeof REGLAS_DE_PERSONAL)[keyof typeof REGLAS_DE_PERSONAL]
 
+/**
+ * Las dos reglas del cronograma de cada área (entrega 5B), que gobiernan su
+ * candado desde la migración 20261228100000.
+ */
+export const REGLAS_DEL_CRONOGRAMA = {
+  /** N.º 9: sin la etapa de Recursos Humanos, el supervisor arma la de su área por confirmar. */
+  etapaPorConfirmar: 'ETAPA_DEL_AREA_ARMADA_POR_RRHH',
+  /** N.º 10: la actividad fuera del plazo del área se guarda marcada, y RR. HH. decide si amplía. */
+  actividadFueraDelPlazo: 'PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD',
+} as const
+
+export type ReglaDelCronograma = (typeof REGLAS_DEL_CRONOGRAMA)[keyof typeof REGLAS_DEL_CRONOGRAMA]
+
 /** Toda regla que una pantalla deja seguir con un motivo. */
 export type ReglaQueDejaSeguir = ReglaDeCompras | ReglaDeMateriales
 

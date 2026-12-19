@@ -19,7 +19,7 @@ import { createClient } from '@/lib/supabase/server'
 
 /** Diseño, el supervisor y Gerencia leen lo mismo: se repintan juntos. */
 function repintar() {
-  for (const ruta of ['/diseno/codigo', '/diseno/planos', '/diseno/materiales', '/diseno/etapas', '/diseno/dxf', '/planos', '/codigos-internos', '/codigos-internos/detalle']) {
+  for (const ruta of ['/diseno/codigo', '/diseno/planos', '/diseno/materiales', '/diseno/etapas', '/diseno/dxf', '/planos', '/codigos-internos', '/codigos-internos/detalle', '/rrhh/tiempos-de-entrega', '/rrhh/tiempos-de-entrega/codigo']) {
     revalidatePath(ruta)
   }
 }
@@ -370,9 +370,11 @@ const ETAPA_DE_AREA = z.object({
  * Lo que agrega el supervisor de cada área (migraciones 20261106100000,
  * 20261201300000 y 20261204200000): una actividad del cronograma debajo de la
  * etapa que Recursos Humanos le dio a su área (con `padre`), con los planos de
- * Diseño que elija, o corrige una de las suyas (con `id`). Las etapas de arriba
- * ya no las crea: la base lo rechaza. Una etapa de antes que agregó el área se
- * corrige sin planos, por la función de siempre.
+ * Diseño que elija, o corrige una de las suyas (con `id`). Sin `padre`, con el
+ * código y su área, arma la etapa de su área por confirmar si la regla 9 de
+ * «Entre áreas» lo deja (entrega 5B, migración 20261228100000); con la regla en
+ * «Frena», la base lo rechaza como antes. Una etapa de antes que agregó el área
+ * se corrige sin planos, por la función de siempre.
  */
 export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -404,7 +406,12 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
                 : NO_SE_RECONOCE,
     }
   }
-  if (!datos.data.id && !datos.data.padre) return { ok: false, error: 'Las etapas de cada área las arma Recursos Humanos. Agrega tus actividades debajo de la etapa de tu área.' }
+  // Sin etapa de arriba, el supervisor arma la de su área por confirmar (regla 9
+  // de «Entre áreas», migración 20261228100000): la base decide si hoy se puede
+  // y, si la regla está en «Frena», dice lo de antes.
+  if (!datos.data.id && !datos.data.padre && (!datos.data.codigo || !datos.data.area)) {
+    return { ok: false, error: 'Las etapas de cada área las arma Recursos Humanos. Agrega tus actividades debajo de la etapa de tu área.' }
+  }
   const supabase = await createClient()
   // Lo que nace debajo de una etapa es siempre una actividad del cronograma: no
   // depende solo de la marca del formulario (la base exige igual sus fechas).
@@ -434,7 +441,14 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   repintar()
-  return { ok: true, mensaje: datos.data.id ? 'Corregida.' : datos.data.padre ? 'Actividad agregada al cronograma.' : 'Etapa agregada.' }
+  return {
+    ok: true,
+    mensaje: datos.data.id
+      ? 'Corregida.'
+      : datos.data.padre
+        ? 'Actividad agregada al cronograma.'
+        : `Etapa «${datos.data.nombre}» armada, por confirmar por Recursos Humanos. Ya puedes armar tu cronograma debajo.`,
+  }
 }
 
 const DXF = z.object({

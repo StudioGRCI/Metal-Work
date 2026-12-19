@@ -131,11 +131,18 @@ const actividades = () =>
   lista = actividades()
   comprobar(lista.length === 2 && lista[1].planos === 0, 'la segunda entra sin plano: es opcional')
 
-  // 2. Fuera del plazo: el calendario no lo deja elegir; si llega igual, la base lo rechaza y lo dice.
+  // 2. Fuera del plazo. Con la regla 10 en «Frena» (como antes de la entrega 5B), el calendario
+  //    no deja elegir el día y, si llega igual, la base la rechaza y lo dice.
+  const REGLA_PLAZO = 'PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD'
+  const modoAntes = sql(`select modo from public.reglas_entre_areas where codigo = '${REGLA_PLAZO}'`)
+  const ponerModo = (modo) =>
+    sql(`select public.cambiar_regla_entre_areas('${REGLA_PLAZO}', '${modo}', null, 'Prueba del banco: probar-cronograma-del-area')`)
+  if (modoAntes !== 'FRENA') ponerModo('FRENA')
+  await pagina.goto(PLANOS, { waitUntil: 'networkidle' })
   await etapa.getByRole('button', { name: 'Actividad' }).click()
   comprobar(
     (await ventana.getByLabel('Termina').getAttribute('max')) === ensamblaje.fin,
-    'el campo de fecha no deja elegir un día después de la fecha comprometida',
+    'con la regla en «Frena», el campo de fecha no deja elegir un día después de la fecha comprometida',
   )
   await ventana.getByLabel('Actividad').fill('Se pasa del plazo')
   await ventana.getByLabel('Empieza').fill(dia(0))
@@ -148,6 +155,37 @@ const actividades = () =>
   comprobar(actividades().length === 2, 'y no entra')
   await pagina.screenshot({ path: `${CAPTURAS}/cronograma-fuera-del-plazo-1440.png` })
   await ventana.getByRole('button', { name: /Cancelar|Cerrar/ }).first().click()
+
+  //    Con la regla en «Avisa» (la 5B), entra marcada y Recursos Humanos decide si amplía.
+  ponerModo('AVISA')
+  try {
+    await pagina.goto(PLANOS, { waitUntil: 'networkidle' })
+    await etapa.getByRole('button', { name: 'Actividad' }).click()
+    comprobar((await ventana.getByLabel('Termina').getAttribute('max')) === null, 'con la regla en «Avisa», el calendario deja elegir pasado el plazo')
+    await ventana.getByLabel('Actividad').fill('Se pasa del plazo')
+    await ventana.getByLabel('Empieza').fill(dia(0))
+    await ventana.getByLabel('Termina').fill(sql(`select ('${ensamblaje.fin}'::date + 3)::text`))
+    const sale = await ventana.locator('[data-sale-del-plazo]').innerText().catch(() => '')
+    comprobar(/Sale del plazo de tu área/.test(sale) && /Recursos Humanos/.test(sale), `junto al botón dice que sale del plazo y quién decide («${sale}»)`)
+    await ventana.getByRole('button', { name: 'Agregar actividad' }).click()
+    await ventana.waitFor({ state: 'hidden', timeout: 30000 }).catch(() => {})
+    await pagina.locator('[data-subetapa][data-etapa="Se pasa del plazo"]').first().waitFor({ timeout: 30000 }).catch(() => {})
+    comprobar(actividades().length === 3, 'y entra')
+    const pendiente = sql(`select count(*) from public.pendientes_entre_areas
+       where regla_codigo = '${REGLA_PLAZO}' and documento_id = '${ensamblaje.id}' and estado = 'ABIERTO'`)
+    comprobar(pendiente === '1', `queda un pendiente abierto para Recursos Humanos (${pendiente})`)
+    const fuera = await pagina.locator('[data-cronograma="Ensamblaje"]').locator('xpath=..').locator('[data-fuera-del-plazo]').innerText().catch(() => '')
+    comprobar(/Recursos Humanos ya tiene el aviso y decide si lo amplía/.test(fuera), `el cronograma dice que RR. HH. ya tiene el aviso («${fuera}»)`)
+    await pagina.locator(`[data-codigo="${CODIGO}"]`).screenshot({ path: `${CAPTURAS}/cronograma-fuera-del-plazo-avisa-1440.png` })
+  } finally {
+    // Se quita para que lo que sigue cuente dos actividades, y se cierra su pendiente.
+    sql(`set session_replication_role = replica;
+         update public.codigo_etapas set quitada_en = now(), quitada_por = creado_por
+          where padre_id = '${ensamblaje.id}' and nombre = 'Se pasa del plazo' and quitada_en is null;
+         set session_replication_role = origin;
+         select public.entre_areas_cerrar('${REGLA_PLAZO}', 'ETAPA', '${ensamblaje.id}')`)
+    if (modoAntes !== 'AVISA') ponerModo(modoAntes)
+  }
 
   // 3. El cronograma.
   await pagina.goto(PLANOS, { waitUntil: 'networkidle' })

@@ -33,6 +33,8 @@ export type EtapaQueSeAmplia = {
   fin_plan: string
   /** La entrega al cliente de la OT del código, si tiene: para decir si el código ya se pasa. */
   entrega: string | null
+  /** La armó el área y sigue por confirmar: su fecha no cuenta en el término del código (decisión 5). */
+  porConfirmar?: boolean
 }
 
 const OPCION =
@@ -232,6 +234,22 @@ function FormularioAmpliar({ etapa, alTerminar }: { etapa: EtapaQueSeAmplia; alT
                 <FilaDeLaPrevia key={f.etapa_id} f={f} />
               ))}
           </ul>
+          {etapa.porConfirmar && (
+            <p className="text-xs text-texto-suave" data-amplia-por-confirmar>
+              «{etapa.nombre}» sigue por confirmar: su fecha no cuenta en el término del código hasta que la confirmes, y ampliarla no la confirma.
+              {(() => {
+                const fin = previa.find((f) => f.como === 'AMPLIADA')?.fin_despues
+                return fin && etapa.entrega && fin > etapa.entrega && (!delCodigo?.fin_despues || fin > delCodigo.fin_despues) ? (
+                  <span className="text-aviso">
+                    {' '}
+                    Si la confirmas, el código termina el {fecha(fin)}
+                    {delCodigo?.fin_despues && delCodigo.fin_despues > etapa.entrega ? `, en vez del ${fecha(delCodigo.fin_despues)}, y pasa todavía más` : ' y pasa'} la
+                    entrega al cliente del {fecha(etapa.entrega)}.
+                  </span>
+                ) : null
+              })()}
+            </p>
+          )}
           {delCodigo?.fin_despues && (
             <p className="text-sm text-texto tabular" data-fin-del-codigo={delCodigo.fin_despues}>
               {delCodigo.fin_antes && delCodigo.fin_antes !== delCodigo.fin_despues ? (

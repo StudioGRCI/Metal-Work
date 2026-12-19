@@ -403,7 +403,7 @@ export function planosPorRecibir(
  *
  * Es la pantalla del documento, no la del paso que se debe: el pendiente no
  * sabe dónde se da su paso. Para los tipos que hoy no están aquí (el equipo
- * por confirmar de la entrega 5), la entrega que conecte su candado suma su
+ * por confirmar de la entrega 5C), la entrega que conecte su candado suma su
  * caso, o su fila sale sin «Abrir».
  */
 export function rutaDelDocumento(tipo: string, id: string, numero: string | null, codigo: string | null): string | null {
@@ -428,6 +428,10 @@ export function rutaDelDocumento(tipo: string, id: string, numero: string | null
     case 'PERSONA':
       // Quien Portería o la supervisión registró sin ficha (reglas 30 y 11): RR. HH. la confirma en Personal.
       return '/rrhh/personal#por-confirmar'
+    case 'ETAPA':
+      // La etapa que armó el área o la que tiene actividades fuera del plazo
+      // (reglas 9 y 10): RR. HH. la confirma o decide el plazo en su código.
+      return codigo ? `/rrhh/tiempos-de-entrega/codigo?${new URLSearchParams({ codigo })}#etapa-${id}` : '/rrhh/tiempos-de-entrega'
     default:
       return codigo ? `/codigos-internos/detalle?${new URLSearchParams({ codigo })}` : null
   }

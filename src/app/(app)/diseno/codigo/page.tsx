@@ -1,7 +1,7 @@
 import { FileText, Truck } from 'lucide-react'
 import { notFound } from 'next/navigation'
 
-import { AvisoSinCronograma } from '@/components/codigo-interno/cronograma'
+import { AvisoSinCronograma, AvisoSinEntreAreas } from '@/components/codigo-interno/cronograma'
 import { ListaEtapas, resumenEtapas } from '@/components/codigo-interno/etapas'
 import { TablaComparada, TablaListaDiseno, TablaLoPedido } from '@/components/codigo-interno/materiales'
 import { ListaDxf } from '@/components/codigo-interno/dxf'
@@ -38,7 +38,7 @@ import { QUE_DICE_EL_AVISO } from '@/components/codigo-interno/quien-subio-y-qui
 import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
-import { responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
+import { etapasEntreAreas, responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
 import { esUnidadDeDiseno, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { VISTAS_DISENO, vistaDisenoValida, type VistaDiseno } from '@/lib/dominio/diseno-codigos'
 import { loQueFaltaDeLaFicha, ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
@@ -469,12 +469,19 @@ async function VistaMateriales({ codigo, completo }: { codigo: string; completo:
 async function VistaEtapas({ codigo }: { codigo: string }) {
   // El cronograma, encadenado a las etapas: no espera a las demás consultas.
   const leerEtapas = etapasDeCodigo(codigo)
-  const [etapas, cronograma, planos, limite, responsables] = await Promise.all([
+  const [etapas, cronograma, planos, limite, responsables, entreAreas] = await Promise.all([
     leerEtapas,
     leerEtapas.then(datosDelCronograma, () => null),
     planosDeCodigo(codigo),
     limitePorVencer(),
     responsablesDeEtapas(codigo),
+    // Lo que espera a Recursos Humanos (la etapa por confirmar, el plazo). Pide
+    // la misma puerta que las etapas: si falla igual, se anota y la lista sale
+    // sin eso, y el cronograma dice «fuera del plazo de su etapa».
+    etapasEntreAreas(codigo).catch((e: unknown) => {
+      console.error('Diseño: no se pudo leer qué etapas esperan a Recursos Humanos.', e)
+      return null
+    }),
   ])
   // Desde la migración 20261201300000 las etapas las arma Recursos Humanos y
   // las marca el supervisor de cada área: Diseño solo las consulta, también el
@@ -497,6 +504,7 @@ async function VistaEtapas({ codigo }: { codigo: string }) {
         ) : (
           <>
             {cronograma === null && <AvisoSinCronograma />}
+            {entreAreas === null && <AvisoSinEntreAreas />}
             <ListaEtapas
               etapas={etapas}
               hoy={hoy}
@@ -505,6 +513,7 @@ async function VistaEtapas({ codigo }: { codigo: string }) {
               conPlanosConPeso={planos.some((p) => !p.anulado_en && (p.peso ?? 0) > 0)}
               cronograma={cronograma ? { dias: cronograma.dias } : undefined}
               planosDe={cronograma?.planosDe}
+              entreAreas={entreAreas ?? undefined}
             />
           </>
         )}

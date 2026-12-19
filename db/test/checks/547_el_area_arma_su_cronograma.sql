@@ -12,6 +12,10 @@
 \set ON_ERROR_STOP on
 begin;
 
+-- Esta prueba mira el candado de antes (regla 10 de «Entre áreas» en «Frena»).
+-- Con la regla en «Avisa», desde la 20261228100000, la prueba es el check 585.
+select public.cambiar_regla_entre_areas('PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD', 'FRENA', null, 'Prueba de un check: mira el candado de antes.');
+
 do $$
 declare v text; v_id uuid;
 begin

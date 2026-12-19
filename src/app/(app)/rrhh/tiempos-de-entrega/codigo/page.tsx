@@ -15,11 +15,13 @@ import {
   cambiosDeFechaDeEtapas,
   codigoConTiempos,
   etapasConTiempos,
+  etapasEntreAreas,
   personasParaAsignar,
   primerasFechasDeEtapas,
   responsablesDeEtapas,
   type ActividadConAvance,
   type CambioDeFechaDeEtapa,
+  type EtapaEntreAreas,
   type EtapaConTiempos,
   type ResponsableDeEtapa,
 } from '@/lib/datos/tiempos-entrega'
@@ -32,6 +34,7 @@ import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
 import { AmpliarPlazoDeEtapa } from '../ampliar-plazo'
 import { AsignarResponsable } from '../asignar-responsable'
+import { ConfirmarEtapaDelArea, NoAmpliarElPlazo } from '../entre-areas'
 import {
   CorregirEtapaDelCodigo,
   LineaDeLoQuePaso,
@@ -67,7 +70,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   // encadenado a sus etapas: Recursos Humanos lo consulta y ve cuántos planos
   // lleva cada actividad, no cuáles.
   const leerEtapas = etapasConTiempos(codigo)
-  const [resumen, etapas, cronograma, actividades, responsables, personas, primeras, areas, cambios] = await Promise.all([
+  const [resumen, etapas, cronograma, actividades, responsables, personas, primeras, areas, cambios, entreAreas] = await Promise.all([
     codigoConTiempos(codigo),
     leerEtapas,
     leerEtapas.then(datosDelCronograma, () => null),
@@ -77,6 +80,12 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
     primerasFechasDeEtapas(codigo),
     asigna ? areasParaRepartir() : Promise.resolve([]),
     cambiosDeFechaDeEtapas(codigo),
+    // Qué espera de Recursos Humanos cada etapa que un área armó o desbordó (reglas 9 y 10).
+    // Sin poder leerlo, las etapas salen como antes y se dice arriba de la lista.
+    etapasEntreAreas(codigo).catch((e: unknown) => {
+      console.error('Tiempos de entrega: no se pudo leer qué espera cada etapa entre áreas.', e)
+      return null
+    }),
   ])
   const opciones = personas.map((p) => ({ valor: p.id, etiqueta: p.nombre, detalle: p.detalle }))
   // Ni está por entregar ni tiene etapas ni reportes: ese código no es de aquí.
@@ -94,6 +103,15 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   // término si ya terminó (migración 20261204900000).
   const termino = resumen?.termino ?? null
   const pasa = resumen?.dias_pasa_entrega ?? null
+  // Lo que el área armó por confirmar no cuenta en el término hasta confirmarlo (decisión 5): se dice al pie.
+  // La que ya terminó sí cuenta, como en la base.
+  const porConfirmar = arriba.filter((e) => !e.fin_real && entreAreas?.get(e.id)?.por_confirmar)
+  const hayPorConfirmar = porConfirmar.length > 0
+  const laPorConfirmar = porConfirmar.length > 1 ? 'las etapas por confirmar' : 'la etapa por confirmar'
+  // Si confirmarla mueve el término más allá de la entrega, se dice antes del toque.
+  const finPorConfirmar = porConfirmar.reduce<string | null>((max, e) => (e.fin_plan && (!max || e.fin_plan > max) ? e.fin_plan : max), null)
+  const pasariaAlConfirmar =
+    finPorConfirmar && resumen?.fecha_entrega && finPorConfirmar > resumen.fecha_entrega && (!termino || finPorConfirmar > termino) ? finPorConfirmar : null
 
   return (
     <>
@@ -124,17 +142,29 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
           <Indicador
             titulo="Término del código"
             valor={termino ? fecha(termino) : 'Sin fecha'}
+            // La cifra en ámbar solo si ya pasa la entrega; lo que haría confirmar va en ámbar en el pie.
             tono={pasa !== null ? 'aviso' : 'neutro'}
             pie={
+              // Primero cómo está; después lo que haría confirmar lo por confirmar.
+              pasariaAlConfirmar && pasa === null ? (
+                <span className="text-aviso">{`Con ${laPorConfirmar}, termina el ${fecha(pasariaAlConfirmar)} y pasa la entrega`}</span>
+              ) : `${
               !termino
-                ? 'Sale de las fechas comprometidas de sus etapas'
+                ? hayPorConfirmar
+                  ? 'Sus etapas siguen por confirmar: cuentan al confirmarlas'
+                  : 'Sale de las fechas comprometidas de sus etapas'
                 : (resumen?.etapas_sin_fecha ?? 0) > 0
                   ? `${pasa !== null ? `${pasaLaEntregaEnPalabras(pasa).replace(/^./, (l) => l.toUpperCase())}, o más` : 'Puede ser después'}: ${resumen?.etapas_sin_fecha === 1 ? '1 etapa sigue' : `${resumen?.etapas_sin_fecha} etapas siguen`} sin fecha`
                 : pasa !== null
                   ? `${pasaLaEntregaEnPalabras(pasa).replace(/^./, (l) => l.toUpperCase())}: la mueve Administración en la OT`
                   : resumen?.fecha_entrega
-                    ? 'Antes de la entrega al cliente'
-                    : 'La fecha más tardía de sus etapas'
+                    ? hayPorConfirmar
+                      ? 'Antes de la entrega, sin contar lo por confirmar'
+                      : 'Antes de la entrega al cliente'
+                    : hayPorConfirmar
+                      ? 'La fecha más tardía de sus etapas confirmadas'
+                      : 'La fecha más tardía de sus etapas'
+                }${pasariaAlConfirmar ? `; con ${laPorConfirmar}, termina el ${fecha(pasariaAlConfirmar)}` : ''}`
             }
           />
           <Indicador
@@ -157,6 +187,11 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
           <TarjetaCuerpo className="space-y-3">
             <LineaDeLoQuePaso />
             {cronograma === null && etapas.length > 0 && <AvisoSinCronograma />}
+            {entreAreas === null && etapas.length > 0 && (
+              <p role="status" className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-entre-areas-sin-leer>
+                No se pudo leer qué etapas armó un área por confirmar o tienen actividades fuera del plazo. Recarga la página para verlo.
+              </p>
+            )}
             {etapas.length === 0 ? (
               <SinDatos
                 enTabla={false}
@@ -175,8 +210,9 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
                 opciones={asigna ? opciones : null}
                 primeras={primeras}
                 cambios={cambios}
-                arma={asigna ? { codigo, areas, entrega: resumen?.fecha_entrega ?? null } : null}
+                arma={asigna ? { codigo, areas, entrega: resumen?.fecha_entrega ?? null, termino } : null}
                 cronograma={cronograma}
+                entreAreas={entreAreas ?? new Map()}
               />
             )}
           </TarjetaCuerpo>
@@ -210,9 +246,11 @@ type PropsDeLista = {
   /** Cada fecha que se movió, con su motivo, por etapa. */
   cambios: Map<string, CambioDeFechaDeEtapa[]>
   /** Con qué arma las etapas Recursos Humanos; `null` para quien consulta. */
-  arma: { codigo: string; areas: AreaParaEtapa[]; entrega: string | null } | null
+  arma: { codigo: string; areas: AreaParaEtapa[]; entrega: string | null; termino: string | null } | null
   /** El cronograma de cada área: los días de taller y los planos de cada actividad; `null` si no se pudo leer. */
   cronograma?: { dias: string[]; planosDe: Map<string, PlanoDeActividad[]> } | null
+  /** Lo de las reglas 9 y 10 de cada etapa de arriba: por confirmar, o esperando la decisión de su plazo. */
+  entreAreas: Map<string, EtapaEntreAreas>
 }
 
 type LugarDeLaEtapa = { primera: boolean; ultima: boolean; conSubetapas: boolean }
@@ -242,7 +280,13 @@ function ListaDeEtapas({ etapas, ...props }: { etapas: EtapaConTiempos[] } & Pro
               </ol>
             )}
             {props.cronograma && subetapas.length > 0 && (
-              <CronogramaDeEtapa etapa={etapa} actividades={subetapas} diasDeTaller={props.cronograma.dias} hoy={props.hoy} />
+              <CronogramaDeEtapa
+                etapa={etapa}
+                actividades={subetapas}
+                diasDeTaller={props.cronograma.dias}
+                hoy={props.hoy}
+                entreAreas={props.entreAreas.get(etapa.id) ?? null}
+              />
             )}
           </li>
         )
@@ -264,9 +308,15 @@ function FilaDeEtapa({
   sub = false,
   fuera = false,
   cronograma,
+  entreAreas,
 }: { e: EtapaConTiempos; numero: string; sub?: boolean; fuera?: boolean; lugar?: LugarDeLaEtapa } & PropsDeLista) {
   const planosDeLaActividad = sub ? (cronograma?.planosDe.get(e.id) ?? []) : []
   const responsable = responsables.get(e.id) ?? null
+  const ea = sub ? undefined : entreAreas.get(e.id)
+  // Confirmarla mueve el término más allá de la entrega al cliente: se dice antes del toque.
+  const pasaAlConfirmarla = Boolean(
+    arma && ea?.por_confirmar && !e.fin_real && e.fin_plan && arma.entrega && e.fin_plan > arma.entrega && (!arma.termino || e.fin_plan > arma.termino),
+  )
   const primera = primeras.get(e.id) ?? null
   const seMovio = primera !== null && e.fin_plan !== primera
   // Una sola insignia por etapa: cómo terminó, o cómo va contra su fecha.
@@ -274,7 +324,13 @@ function FilaDeEtapa({
     ? comoTermino(e.fin_plan, e.fin_real)
     : { etiqueta: plazoEnPalabras(e.semaforo, e.dias_habiles, { fechaPlan: e.fin_plan, hoy }), tono: SEMAFORO_DE_CODIGO[e.semaforo].tono }
   return (
-    <div className="flex flex-col gap-3 p-3 xl:flex-row xl:items-start xl:justify-between" data-etapa={e.nombre} data-semaforo={e.semaforo}>
+    // El aviso de la etapa por confirmar o fuera de plazo lleva aquí, con su ancla (`rutaDelDocumento`).
+    <div
+      id={sub ? undefined : `etapa-${e.id}`}
+      className="flex scroll-mt-20 flex-col gap-3 p-3 xl:flex-row xl:items-start xl:justify-between"
+      data-etapa={e.nombre}
+      data-semaforo={e.semaforo}
+    >
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular text-xs text-texto-suave">{numero}</span>
@@ -287,7 +343,51 @@ function FilaDeEtapa({
             </Insignia>
           )}
           {!e.fin_real && <span className="text-xs text-texto-suave">{e.inicio_real ? 'En proceso' : 'Por empezar'}</span>}
+          {/* Regla 9: la armó el área sin esperar; Recursos Humanos la confirma, la ajusta o la quita. */}
+          {ea?.por_confirmar && (
+            <Insignia tono="aviso" data-por-confirmar>
+              Por confirmar
+            </Insignia>
+          )}
+          {/* Regla 10: actividades fuera del plazo; Recursos Humanos decide si lo amplía. */}
+          {ea?.plazo_pendiente && (
+            <Insignia tono="aviso" data-plazo-pendiente>
+              Decide si amplías el plazo
+            </Insignia>
+          )}
         </div>
+        {ea?.por_confirmar && (
+          <p className="text-xs text-texto" data-armada-por>
+            La armó {ea.armada_por_puesto ?? 'el supervisor del área'} porque el área no tenía etapa en este código.{' '}
+            {arma
+              ? `Confírmala tal como está o cámbiala (eso también la confirma)${lugar?.conSubetapas ? '' : ', o quítala'}. Ampliar su plazo no la confirma.`
+              : 'La confirma Recursos Humanos.'}
+          </p>
+        )}
+        {pasaAlConfirmarla && arma?.entrega && e.fin_plan && (
+          <p id={`confirmar-pasa-la-entrega-${e.id}`} className="text-xs text-aviso" data-confirmar-pasa-la-entrega={arma.entrega}>
+            Si la confirmas, el código termina el {fecha(e.fin_plan)}
+            {arma.termino && arma.termino > arma.entrega ? `, en vez del ${fecha(arma.termino)}, y pasa todavía más` : ' y pasa'} la entrega al cliente del{' '}
+            {fecha(arma.entrega)}: a Administración y a Gerencia les llega el aviso.
+          </p>
+        )}
+        {ea && !ea.por_confirmar && ea.confirmada_en && (
+          <p className="text-xs text-texto-suave" data-confirmada={ea.confirmada_en}>
+            La armó {ea.armada_por_puesto ?? 'el área'}; confirmada el {fecha(ea.confirmada_en)}.
+          </p>
+        )}
+        {ea?.plazo_pendiente && (
+          <p className="text-xs text-texto" data-plazo-pendiente-texto>
+            El área guardó actividades fuera de este plazo.{' '}
+            {arma ? '«Ampliar plazo» le da los días; si no, «No ampliar» le dice por qué.' : 'Recursos Humanos decide si lo amplía.'}
+          </p>
+        )}
+        {ea?.plazo_no_ampliado_en && !ea.plazo_pendiente && (
+          <p className="text-xs text-texto" data-plazo-no-ampliado>
+            <span className="text-texto-suave">No se amplió el plazo el {fecha(ea.plazo_no_ampliado_en)}: </span>
+            {ea.plazo_no_ampliado_motivo}
+          </p>
+        )}
         <p className="text-xs text-texto-suave">
           Plan: {e.inicio_plan ? fecha(e.inicio_plan) : 'sin inicio'} → {e.fin_plan ? fecha(e.fin_plan) : 'sin fecha comprometida'}
           {(e.inicio_real || e.fin_real) && (
@@ -334,14 +434,24 @@ function FilaDeEtapa({
         // Hasta 1279 px los botones van debajo de los datos: al lado dejaban la
         // columna de la etapa en una palabra por renglón (auditoría de diseño).
         <AccionesDeFila className="md:justify-start xl:justify-end">
+          {arma && !sub && ea?.por_confirmar && (
+            <ConfirmarEtapaDelArea
+              codigo={arma.codigo}
+              etapa={{ id: e.id, nombre: e.nombre, inicio_plan: e.inicio_plan, fin_plan: e.fin_plan }}
+              pasaLaEntrega={pasaAlConfirmarla ? `confirmar-pasa-la-entrega-${e.id}` : undefined}
+            />
+          )}
           {arma && !sub && !e.fin_real && (
             <CorregirEtapaDelCodigo
               codigo={arma.codigo}
               areas={arma.areas}
               etapa={{ id: e.id, nombre: e.nombre, area_id: e.area_id, area: e.area, inicio_plan: e.inicio_plan, fin_plan: e.fin_plan }}
+              porConfirmar={Boolean(ea?.por_confirmar)}
+              pasaLaEntrega={pasaAlConfirmarla && arma.entrega ? fecha(arma.entrega) : undefined}
             />
           )}
-          {arma && !sub && !e.fin_real && e.fin_plan && <AmpliarPlazoDeEtapa etapa={{ id: e.id, nombre: e.nombre, fin_plan: e.fin_plan, entrega: arma.entrega }} />}
+          {arma && !sub && !e.fin_real && e.fin_plan && <AmpliarPlazoDeEtapa etapa={{ id: e.id, nombre: e.nombre, fin_plan: e.fin_plan, entrega: arma.entrega, porConfirmar: Boolean(ea?.por_confirmar) }} />}
+          {arma && !sub && ea?.plazo_pendiente && <NoAmpliarElPlazo etapa={{ id: e.id, nombre: e.nombre }} />}
           {opciones && !e.fin_real && (
             <AsignarResponsable
               etapa={{ id: e.id, nombre: e.nombre }}
@@ -349,7 +459,8 @@ function FilaDeEtapa({
               personas={opciones}
             />
           )}
-          {arma && !sub && lugar && <MoverEtapaDelCodigo id={e.id} nombre={e.nombre} primera={lugar.primera} ultima={lugar.ultima} />}
+          {/* La por confirmar se ordena con las de Recursos Humanos recién al confirmarla: la base mueve cada una entre las de su dueño. */}
+          {arma && !sub && lugar && !ea?.por_confirmar && <MoverEtapaDelCodigo id={e.id} nombre={e.nombre} primera={lugar.primera} ultima={lugar.ultima} />}
           {arma && !sub && lugar && !lugar.conSubetapas && <QuitarEtapaDelCodigo id={e.id} nombre={e.nombre} />}
           {arma && !sub && lugar?.conSubetapas && !e.fin_real && (
             <p className="order-last w-0 min-w-full basis-full text-pretty text-xs text-texto-suave xl:text-right" data-sin-quitar>

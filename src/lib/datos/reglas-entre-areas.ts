@@ -6,9 +6,11 @@ import {
   REGLAS_DE_COMPRAS,
   REGLAS_DE_MATERIALES,
   REGLAS_DE_PERSONAL,
+  REGLAS_DEL_CRONOGRAMA,
   type ReglaDeCompras,
   type ReglaDeMateriales,
   type ReglaDePersonal,
+  type ReglaDelCronograma,
   type ReglaQueDejaSeguir,
 } from '@/lib/dominio/seguir-sin-esperar'
 import { createClient } from '@/lib/supabase/server'
@@ -59,6 +61,23 @@ export async function personaPorConfirmar(regla: ReglaDePersonal): Promise<boole
   // ahí la base frena igual, y la pantalla no ofrece lo que no va a entrar.
   return reglas[regla].modo === 'AVISA' || reglas[regla].modo === 'SE_QUITA'
 }
+
+/**
+ * Si hoy la regla del cronograma deja seguir sin esperar a Recursos Humanos
+ * (entrega 5B): el supervisor arma la etapa de su área por confirmar (9), o
+ * guarda la actividad fuera del plazo (10). Sin poder leerla, `false`, y se
+ * anota en el registro del servidor: la pantalla no ofrece lo que la base
+ * podría rechazar, y si lo intenta igual, la base dice lo de antes.
+ */
+export async function cronogramaSigueSinEsperar(regla: ReglaDelCronograma): Promise<boolean> {
+  const reglas = await reglasDelCronograma()
+  if (reglas === null || !reglas[regla].gobernada) return false
+  return reglas[regla].modo === 'AVISA' || reglas[regla].modo === 'SE_QUITA'
+}
+
+const reglasDelCronograma = cache(
+  async (): Promise<Record<ReglaDelCronograma, ReglaDeComprasHoy> | null> => leerReglas(Object.values(REGLAS_DEL_CRONOGRAMA), 'cronograma'),
+)
 
 const reglasDePersonal = cache(
   async (): Promise<Record<ReglaDePersonal, ReglaDeComprasHoy> | null> => leerReglas(Object.values(REGLAS_DE_PERSONAL), 'personal'),
