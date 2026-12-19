@@ -28,6 +28,11 @@ export type RegistroVehiculo = {
   unidad_id: string | null
   /** La OT de mantenimiento o de garantía con que entró (migración 20261120500000); null si entró por código o placa. */
   orden_id: string | null
+  /**
+   * Entró a fabricación sin código interno ni OT, con su placa o su chasis
+   * (regla 14, migración 20261229500000): Administración la enlaza al cargarla.
+   */
+  ot_por_enlazar: boolean
   /** Cuántas fotos se tomaron al entrar y al salir (las de antes del 2026-10-15 entraron sin fotos). */
   fotos_ingreso: number
   fotos_salida: number
@@ -41,7 +46,7 @@ export type RegistroVehiculo = {
 
 // Quién registró cada momento: dos llaves hacia `usuarios`, así que cada embebido nombra la suya.
 const COLUMNAS =
-  'id, placa, chasis, codigo_interno, unidad, empresa, motivo, ingreso_en, observacion_ingreso, salida_en, observacion_salida, sale_al_arenado, anulado_en, motivo_anulacion, unidad_id, orden_id, ' +
+  'id, placa, chasis, codigo_interno, unidad, empresa, motivo, ingreso_en, observacion_ingreso, salida_en, observacion_salida, sale_al_arenado, anulado_en, motivo_anulacion, unidad_id, orden_id, ot_por_enlazar, ' +
   'registro_ingreso:usuarios!registro_vehiculos_ingreso_por_fkey(puesto), registro_salida:usuarios!registro_vehiculos_salida_por_fkey(puesto)'
 
 type Cuenta = { puesto: string | null } | null
@@ -166,6 +171,33 @@ export async function codigosParaIngreso(): Promise<CodigoParaIngreso[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('vehiculos_codigos_para_ingreso')
   if (error) throw new Error(`No se pudo leer los códigos internos con OT: ${error.message}`)
+  return (data ?? []).flatMap((f) =>
+    f.codigo_interno && f.orden_numero
+      ? [
+          {
+            codigo_interno: f.codigo_interno,
+            orden_numero: f.orden_numero,
+            cliente: f.cliente ?? '',
+            unidad: f.unidad ?? '',
+            placa: f.placa,
+            chasis: f.chasis,
+            en_planta: Boolean(f.en_planta),
+          },
+        ]
+      : [],
+  )
+}
+
+/**
+ * Los códigos con su OT de fabricación que Administración puede elegir para el
+ * ingreso «OT por enlazar» (`vehiculos_codigos_para_enlazar`, regla 14). Los
+ * mismos datos que los del ingreso; `en_planta` dice si ese código ya tiene un
+ * vehículo adentro, y la base lo rechaza.
+ */
+export async function codigosParaEnlazar(): Promise<CodigoParaIngreso[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('vehiculos_codigos_para_enlazar')
+  if (error) throw new Error(`No se pudo leer los códigos con OT para enlazar: ${error.message}`)
   return (data ?? []).flatMap((f) =>
     f.codigo_interno && f.orden_numero
       ? [

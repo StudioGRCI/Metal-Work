@@ -7,10 +7,12 @@ import {
   REGLAS_DE_MATERIALES,
   REGLAS_DE_PERSONAL,
   REGLAS_DEL_CRONOGRAMA,
+  REGLAS_DEL_VEHICULO_Y_LA_AVERIA,
   type ReglaDeCompras,
   type ReglaDeMateriales,
   type ReglaDePersonal,
   type ReglaDelCronograma,
+  type ReglaDelVehiculoYLaAveria,
   type ReglaQueDejaSeguir,
 } from '@/lib/dominio/seguir-sin-esperar'
 import { createClient } from '@/lib/supabase/server'
@@ -74,6 +76,24 @@ export async function cronogramaSigueSinEsperar(regla: ReglaDelCronograma): Prom
   if (reglas === null || !reglas[regla].gobernada) return false
   return reglas[regla].modo === 'AVISA' || reglas[regla].modo === 'SE_QUITA'
 }
+
+/**
+ * Si hoy el vehículo entra a fabricación sin código ni OT (14) o la avería se
+ * reporta con el equipo escrito (35), sin esperar al área dueña (entrega 5C).
+ * Sin poder leerla, `false`, y se anota en el registro del servidor: la
+ * pantalla no ofrece lo que la base podría rechazar, y si lo intenta igual, la
+ * base dice lo de antes.
+ */
+export async function vehiculoYAveriaSinEsperar(regla: ReglaDelVehiculoYLaAveria): Promise<boolean> {
+  const reglas = await reglasDelVehiculoYLaAveria()
+  if (reglas === null || !reglas[regla].gobernada) return false
+  return reglas[regla].modo === 'AVISA' || reglas[regla].modo === 'SE_QUITA'
+}
+
+const reglasDelVehiculoYLaAveria = cache(
+  async (): Promise<Record<ReglaDelVehiculoYLaAveria, ReglaDeComprasHoy> | null> =>
+    leerReglas(Object.values(REGLAS_DEL_VEHICULO_Y_LA_AVERIA), 'vehículos y averías'),
+)
 
 const reglasDelCronograma = cache(
   async (): Promise<Record<ReglaDelCronograma, ReglaDeComprasHoy> | null> => leerReglas(Object.values(REGLAS_DEL_CRONOGRAMA), 'cronograma'),

@@ -52,6 +52,8 @@ export async function registrarIngresoVehiculo(_previo: unknown, formulario: For
       ingreso_en: z.string(),
       observacion: z.string().max(500, 'La observación pasa de 500 caracteres.'),
       fotos: fotos('entrar'),
+      // Regla 14: a fabricación sin código interno ni OT, con su placa o su chasis.
+      sin_codigo: z.boolean(),
     })
     .safeParse({
       operacion_id: dato(formulario, 'operacion_id'),
@@ -65,11 +67,18 @@ export async function registrarIngresoVehiculo(_previo: unknown, formulario: For
       ingreso_en: dato(formulario, 'ingreso_en'),
       observacion: dato(formulario, 'observacion'),
       fotos: json(formulario, 'fotos') ?? [],
+      sin_codigo: dato(formulario, 'sin_codigo') === 'si',
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el ingreso.' }
   const d = analisis.data
   const porOt = motivoPorOt(d.motivo)
-  if (porOt) {
+  // Sin código ni OT entra solo a fabricación; si la regla 14 frena, lo dice la base.
+  const porEnlazar = d.sin_codigo && d.motivo === 'FABRICACION'
+  if (porEnlazar) {
+    if (!d.placa && !d.chasis) return { ok: false, error: 'Anota la placa o el número de chasis: con eso Administración lo enlaza con su OT.' }
+    if (d.unidad.length < 2) return { ok: false, error: 'Describe el vehículo: tipo, marca o carrocería.' }
+    if (d.empresa.length < 2) return { ok: false, error: 'Anota la empresa o el dueño del vehículo.' }
+  } else if (porOt) {
     if (!d.orden_id) {
       return { ok: false, error: `Elige la OT de ${d.motivo === 'GARANTIA' ? 'garantía' : 'mantenimiento'}: el vehículo entra por el número de su OT.` }
     }
@@ -91,7 +100,7 @@ export async function registrarIngresoVehiculo(_previo: unknown, formulario: For
     p_placa: d.placa || null,
     p_chasis: d.chasis || null,
     // Con OT, el código es el de la OT y lo pone la base.
-    p_codigo_interno: porOt ? null : d.codigo_interno || null,
+    p_codigo_interno: porOt || porEnlazar ? null : d.codigo_interno || null,
     p_unidad: d.unidad,
     p_empresa: d.empresa,
     p_motivo: d.motivo,
@@ -111,7 +120,13 @@ export async function registrarIngresoVehiculo(_previo: unknown, formulario: For
   if (data !== d.operacion_id) return { ok: false, error: 'El ingreso no quedó registrado. Recarga la pantalla.' }
 
   revalidatePath('/vehiculos', 'layout')
-  return { ok: true, mensaje: `Ingreso registrado con ${d.fotos.length} ${d.fotos.length === 1 ? 'foto' : 'fotos'}: el vehículo figura en planta.` }
+  const conFotos = `${d.fotos.length} ${d.fotos.length === 1 ? 'foto' : 'fotos'}`
+  return {
+    ok: true,
+    mensaje: porEnlazar
+      ? `Ingreso registrado con ${conFotos}: el vehículo figura en planta con la OT por enlazar. Administración la enlaza al cargar su OT.`
+      : `Ingreso registrado con ${conFotos}: el vehículo figura en planta.`,
+  }
 }
 
 /**
@@ -186,4 +201,33 @@ export async function anularRegistroVehiculo(_previo: unknown, formulario: FormD
 
   revalidatePath('/vehiculos', 'layout')
   return { ok: true, mensaje: 'Registro anulado. Queda con su motivo.' }
+}
+
+/**
+ * Administración enlaza el ingreso «OT por enlazar» con el código interno que
+ * elige y su OT (regla 14, migración 20261229500000). Mismo permiso que
+ * `enlazar_vehiculo_con_su_ot`: el de cargar las OT. Un reintento con el mismo
+ * código devuelve lo mismo.
+ */
+export async function enlazarVehiculoConSuOt(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'ordenes.crear')) {
+    return { ok: false, error: 'El vehículo con la OT por enlazar lo enlaza Administración, que carga las OT.' }
+  }
+  const analisis = z
+    .object({
+      id: z.guid(),
+      codigo: z.string().min(2, 'Elige el código interno del vehículo.').max(60, 'El código interno pasa de 60 caracteres.'),
+    })
+    .safeParse({ id: formulario.get('id'), codigo: dato(formulario, 'codigo_interno') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('enlazar_vehiculo_con_su_ot', { p_registro: analisis.data.id, p_codigo: analisis.data.codigo })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  const fila = data?.[0]
+  if (!fila || fila.registro !== analisis.data.id) return { ok: false, error: 'El ingreso no quedó enlazado. Recarga la pantalla.' }
+
+  revalidatePath('/vehiculos', 'layout')
+  return { ok: true, mensaje: `Enlazado con el código ${fila.codigo_interno} y la OT ${fila.orden_numero}: sale como los demás, con su avance y Tesorería.` }
 }

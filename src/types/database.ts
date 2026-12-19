@@ -1297,7 +1297,7 @@ export type Database = {
         Row: {
           id: string
           numero: string
-          equipo_id: string
+          equipo_id: string | null
           tipo: string
           detiene_trabajo: boolean
           riesgo_personas: boolean
@@ -1328,11 +1328,14 @@ export type Database = {
           diagnostico_por: string | null
           diagnostico_en: string | null
           paro_al_reportar: boolean
+          equipo_por_confirmar: string | null
+          equipo_confirmado_en: string | null
+          equipo_confirmado_por: string | null
         }
         Insert: {
           id?: string
           numero: string
-          equipo_id: string
+          equipo_id?: string | null
           tipo: string
           detiene_trabajo?: boolean
           riesgo_personas: boolean
@@ -1363,11 +1366,14 @@ export type Database = {
           diagnostico_por?: string | null
           diagnostico_en?: string | null
           paro_al_reportar?: boolean
+          equipo_por_confirmar?: string | null
+          equipo_confirmado_en?: string | null
+          equipo_confirmado_por?: string | null
         }
         Update: {
           id?: string
           numero?: string
-          equipo_id?: string
+          equipo_id?: string | null
           tipo?: string
           detiene_trabajo?: boolean
           riesgo_personas?: boolean
@@ -1398,6 +1404,9 @@ export type Database = {
           diagnostico_por?: string | null
           diagnostico_en?: string | null
           paro_al_reportar?: boolean
+          equipo_por_confirmar?: string | null
+          equipo_confirmado_en?: string | null
+          equipo_confirmado_por?: string | null
         }
         Relationships: [
           {
@@ -1431,6 +1440,13 @@ export type Database = {
           {
             foreignKeyName: "averias_diagnostico_por_fkey"
             columns: ["diagnostico_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "averias_equipo_confirmado_por_fkey"
+            columns: ["equipo_confirmado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -12338,6 +12354,9 @@ export type Database = {
           unidad_id: string | null
           orden_id: string | null
           sale_al_arenado: boolean
+          ot_por_enlazar: boolean
+          enlazado_en: string | null
+          enlazado_por: string | null
         }
         Insert: {
           id?: string
@@ -12361,6 +12380,9 @@ export type Database = {
           unidad_id?: string | null
           orden_id?: string | null
           sale_al_arenado?: boolean
+          ot_por_enlazar?: boolean
+          enlazado_en?: string | null
+          enlazado_por?: string | null
         }
         Update: {
           id?: string
@@ -12384,11 +12406,21 @@ export type Database = {
           unidad_id?: string | null
           orden_id?: string | null
           sale_al_arenado?: boolean
+          ot_por_enlazar?: boolean
+          enlazado_en?: string | null
+          enlazado_por?: string | null
         }
         Relationships: [
           {
             foreignKeyName: "registro_vehiculos_anulado_por_fkey"
             columns: ["anulado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "registro_vehiculos_enlazado_por_fkey"
+            columns: ["enlazado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -18391,6 +18423,17 @@ export type Database = {
           avisado_a: string | null
         }[]
       }
+      averias_confirmar_equipo: {
+        Args: {
+          p_id: string | null
+          p_equipo: string | null
+        }
+        Returns: {
+          averia: string | null
+          codigo_equipo: string | null
+          equipo_parado: boolean | null
+        }[]
+      }
       averias_enlazar_rq: {
         Args: {
           p_enlace: string | null
@@ -18456,6 +18499,8 @@ export type Database = {
           p_riesgo: boolean | null
           p_descripcion: string | null
           p_fotos: Json | null
+          p_equipo_escrito: string | null
+          p_area: string | null
         }
         Returns: {
           averia: string | null
@@ -21675,6 +21720,17 @@ export type Database = {
           p_requerimiento: string | null
         }
         Returns: string
+      }
+      enlazar_vehiculo_con_su_ot: {
+        Args: {
+          p_registro: string | null
+          p_codigo: string | null
+        }
+        Returns: {
+          registro: string | null
+          codigo_interno: string | null
+          orden_numero: string | null
+        }[]
       }
       entre_areas_cerrar: {
         Args: {
@@ -28795,6 +28851,19 @@ export type Database = {
         }
         Returns: string
       }
+      vehiculo_enlazar_si_calza: {
+        Args: {
+          p_unidad: string | null
+        }
+        Returns: null
+      }
+      vehiculo_enlazar_su_ot: {
+        Args: {
+          p_registro: string | null
+          p_orden: string | null
+        }
+        Returns: string
+      }
       vehiculo_lo_que_falta_para_salir: {
         Args: {
           p_registro: string | null
@@ -28813,6 +28882,18 @@ export type Database = {
           p_unidad: string | null
         }
         Returns: string
+      }
+      vehiculos_codigos_para_enlazar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          codigo_interno: string | null
+          orden_numero: string | null
+          cliente: string | null
+          unidad: string | null
+          placa: string | null
+          chasis: string | null
+          en_planta: boolean | null
+        }[]
       }
       vehiculos_codigos_para_ingreso: {
         Args: Record<PropertyKey, never>

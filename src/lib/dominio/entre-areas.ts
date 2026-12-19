@@ -402,9 +402,9 @@ export function planosPorRecibir(
  * Adónde se abre el documento de un pendiente. Sin pantalla conocida, a su código interno; sin código, a ningún lado.
  *
  * Es la pantalla del documento, no la del paso que se debe: el pendiente no
- * sabe dónde se da su paso. Para los tipos que hoy no están aquí (el equipo
- * por confirmar de la entrega 5C), la entrega que conecte su candado suma su
- * caso, o su fila sale sin «Abrir».
+ * sabe dónde se da su paso. Un tipo que no está aquí sale con su código
+ * interno, o sin «Abrir»: la entrega que conecte su candado suma su caso. El
+ * equipo por confirmar de una avería (regla 35) se confirma en su reporte.
  */
 export function rutaDelDocumento(tipo: string, id: string, numero: string | null, codigo: string | null): string | null {
   switch (tipo) {
@@ -428,6 +428,10 @@ export function rutaDelDocumento(tipo: string, id: string, numero: string | null
     case 'PERSONA':
       // Quien Portería o la supervisión registró sin ficha (reglas 30 y 11): RR. HH. la confirma en Personal.
       return '/rrhh/personal#por-confirmar'
+    case 'VEHICULO':
+      // El vehículo que entró a fabricación con la OT por enlazar (regla 14):
+      // Administración lo enlaza desde su fila en Vehículos.
+      return `/vehiculos#vehiculo-${id}`
     case 'ETAPA':
       // La etapa que armó el área o la que tiene actividades fuera del plazo
       // (reglas 9 y 10): RR. HH. la confirma o decide el plazo en su código.

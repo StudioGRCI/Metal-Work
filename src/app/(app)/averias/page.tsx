@@ -7,8 +7,10 @@ import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { equiposParaReportar, listarAverias, MAXIMO_AVERIAS, type Averia } from '@/lib/datos/averias'
-import { ESTADO_AVERIA, ordenarBandeja, quienConfirma, TIPO_AVERIA } from '@/lib/dominio/averias'
+import { areasParaReportar, equiposParaReportar, listarAverias, MAXIMO_AVERIAS, type Averia } from '@/lib/datos/averias'
+import { vehiculoYAveriaSinEsperar } from '@/lib/datos/reglas-entre-areas'
+import { REGLAS_DEL_VEHICULO_Y_LA_AVERIA } from '@/lib/dominio/seguir-sin-esperar'
+import { equipoDeLaAveria, ESTADO_AVERIA, ordenarBandeja, quienConfirma, TIPO_AVERIA } from '@/lib/dominio/averias'
 import { fechaHora } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 
@@ -58,12 +60,28 @@ export default async function PaginaAverias({ searchParams }: PageProps<'/averia
   const vista: Vista = VISTAS.find((v) => v.valor === params.vista)?.valor ?? 'por-atender'
   const equipoInicial = typeof params.equipo === 'string' && FORMA_DE_ID.test(params.equipo) ? params.equipo : ''
 
-  const [{ averias, alTope }, equipos] = await Promise.all([listarAverias(), equiposParaReportar()])
+  const [{ averias, alTope }, equipos, areasPorConfirmar] = await Promise.all([
+    listarAverias(),
+    equiposParaReportar(),
+    // Regla 35 en «Avisa»: el equipo que no está en el padrón se reporta escrito,
+    // con su área. Sin poder leer las áreas, como antes: solo de la lista.
+    vehiculoYAveriaSinEsperar(REGLAS_DEL_VEHICULO_Y_LA_AVERIA.equipoPorConfirmar).then((sigue) =>
+      sigue
+        ? areasParaReportar().catch((e: unknown) => {
+            console.error('Averías: no se pudieron leer las áreas para el equipo por confirmar.', e)
+            return null
+          })
+        : null,
+    ),
+  ])
 
-  // Sin equipos en el padrón no hay qué elegir: en vez de una ventana que no deja
-  // enviar, se dice por qué y qué hacer.
-  const boton = equipos.length > 0 ? <ReportarAveria cuentaId={perfil.id} equipos={equipos} equipoInicial={equipoInicial} /> : null
-  const sinPadron = equipos.length === 0 && <PadronVacio carga={puede(perfil, 'equipos.gestionar')} />
+  // Sin equipos en el padrón (y sin poder escribirlo) no hay qué elegir: en vez
+  // de una ventana que no deja enviar, se dice por qué y qué hacer.
+  const puedeReportar = equipos.length > 0 || (areasPorConfirmar !== null && areasPorConfirmar.length > 0)
+  const boton = puedeReportar ? (
+    <ReportarAveria cuentaId={perfil.id} equipos={equipos} equipoInicial={equipoInicial} areasPorConfirmar={areasPorConfirmar} />
+  ) : null
+  const sinPadron = !puedeReportar && <PadronVacio carga={puede(perfil, 'equipos.gestionar')} />
 
   if (veTodo) {
     const de = (v: (typeof VISTAS)[number]) => averias.filter((a) => (v.estados as readonly string[]).includes(a.estado))
@@ -240,7 +258,9 @@ function Urgencia({ averia: a }: { averia: Averia }) {
 function FilaAveria({ averia: a, conAutor }: { averia: Averia; conAutor: boolean }) {
   const tipo = TIPO_AVERIA[a.tipo]
   const anulada = a.estado === 'ANULADA'
-  const equipo = `${a.equipo_codigo} · ${a.equipo_descripcion}`
+  const equipo = equipoDeLaAveria(a)
+  // Regla 35: lo confirma Mantenimiento al atenderlo; mientras, la fila lo dice.
+  const porConfirmar = a.equipo_por_confirmar && !anulada
   const donde = [a.area, a.equipo_ubicacion].filter(Boolean).join(' · ')
   return (
     <TR data-averia={a.numero} data-anulada={anulada || undefined}>
@@ -256,6 +276,13 @@ function FilaAveria({ averia: a, conAutor }: { averia: Averia; conAutor: boolean
           {a.repite_a && a.estado !== 'ANULADA' && <Repite numero={a.repite_a} />}
         </div>
         <p className="mt-1 text-sm font-medium text-texto md:hidden">{equipo}</p>
+        {porConfirmar && (
+          <p className="mt-1 md:hidden">
+            <Insignia tono="aviso" data-equipo-por-confirmar>
+              Equipo por confirmar
+            </Insignia>
+          </p>
+        )}
         <p className="mt-1 line-clamp-2 max-w-xl text-sm text-texto">{a.descripcion}</p>
         {(a.fotos > 0 || a.rq_enlazados > 0) && (
           <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-texto-suave">
@@ -287,6 +314,11 @@ function FilaAveria({ averia: a, conAutor }: { averia: Averia; conAutor: boolean
       </TD>
       <TD className="hidden align-top md:table-cell">
         <p className="text-sm text-texto">{equipo}</p>
+        {porConfirmar && (
+          <Insignia tono="aviso" className="mt-1" data-equipo-por-confirmar>
+            Equipo por confirmar
+          </Insignia>
+        )}
         {donde && <p className="max-w-[16rem] text-xs text-texto-suave">{donde}</p>}
       </TD>
       {conAutor && (

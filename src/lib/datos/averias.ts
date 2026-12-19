@@ -22,9 +22,16 @@ export type Averia = {
   /** Los días que lleva en Mantenimiento, contados en la base con la fecha de Lima; `null` si ya no espera. */
   dias_en_espera: number | null
   alcance: AlcanceAveria
-  equipo_id: string
-  equipo_codigo: string
+  /**
+   * El equipo del padrón; `null` mientras esté «por confirmar» (regla 35,
+   * migración 20261229500000): entonces `equipo_descripcion` es lo que escribió
+   * quien reportó y Mantenimiento confirma cuál es al atenderlo.
+   */
+  equipo_id: string | null
+  equipo_codigo: string | null
   equipo_descripcion: string
+  /** Sin equipo del padrón todavía: se reportó escrito. */
+  equipo_por_confirmar: boolean
   equipo_ubicacion: string | null
   equipo_estado: string
   /** El área del equipo cuando se reportó. */
@@ -83,10 +90,12 @@ export type Averia = {
   repite_a: string | null
 }
 
-type Fila = { [K in keyof Averia]: Averia[K] | null } & { area_id: string | null }
+type Fila = { [K in Exclude<keyof Averia, 'equipo_por_confirmar'>]: Averia[K] | null } & { area_id: string | null }
 
 function aAveria(f: Fila): Averia | null {
-  if (!f.id || !f.numero || !f.tipo || !f.estado || !f.creado_en || !f.equipo_id || !f.equipo_codigo) return null
+  // Sin equipo del padrón también entra: es el «por confirmar» (regla 35). Sin
+  // esto, el reporte con el equipo escrito no salía en ninguna lista.
+  if (!f.id || !f.numero || !f.tipo || !f.estado || !f.creado_en || (f.equipo_id && !f.equipo_codigo)) return null
   return {
     id: f.id,
     numero: f.numero,
@@ -99,8 +108,9 @@ function aAveria(f: Fila): Averia | null {
     dias_en_espera: f.dias_en_espera,
     alcance: f.alcance === 'TODAS' || f.alcance === 'PROPIA' || f.alcance === 'RIESGO' ? f.alcance : 'AREA',
     equipo_id: f.equipo_id,
-    equipo_codigo: f.equipo_codigo,
+    equipo_codigo: f.equipo_id ? f.equipo_codigo : null,
     equipo_descripcion: f.equipo_descripcion ?? '',
+    equipo_por_confirmar: !f.equipo_id,
     equipo_ubicacion: f.equipo_ubicacion,
     equipo_estado: f.equipo_estado ?? '',
     area: f.area,
@@ -339,4 +349,19 @@ export async function rqParaEnlazar(): Promise<RqParaEnlazar[]> {
         ]
       : [],
   )
+}
+
+/** Un área donde puede estar el equipo que todavía no está en el padrón (regla 35). */
+export type AreaParaReportar = { id: string; nombre: string }
+
+/**
+ * Las áreas activas, para el reporte con el equipo escrito: a su responsable le
+ * llega el aviso hasta que Mantenimiento confirme el equipo. Las lee cualquier
+ * cuenta activa (`ver_areas`).
+ */
+export async function areasParaReportar(): Promise<AreaParaReportar[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('areas').select('id, nombre').eq('activo', true).order('orden_secuencia').order('nombre')
+  if (error) throw new Error(`No se pudo leer las áreas: ${error.message}`)
+  return (data ?? []).map((a) => ({ id: a.id, nombre: a.nombre }))
 }
