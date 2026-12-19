@@ -82,7 +82,10 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
     console.error('Vehículos: no se pudo leer el cliente de cada ingreso.', e)
     return null
   })
-  const registros = leidos.filter((r) => ingresoEnFiltros(r, quien?.get(r.id), filtros))
+  const filtrados = leidos.filter((r) => ingresoEnFiltros(r, quien?.get(r.id), filtros))
+  // A quien enlaza, los que esperan su OT primero: suelen ser los de hoy y quedaban al fondo.
+  const esperaSuOt = (r: (typeof filtrados)[number]) => r.ot_por_enlazar && !r.salida_en && !r.anulado_en
+  const registros = enlaza ? [...filtrados.filter(esperaSuOt), ...filtrados.filter((r) => !esperaSuOt(r))] : filtrados
   const cortado = leidos.length >= tope
   // Lo que le falta a cada vehículo de trabajo para salir.
   const enPlanta = registros.filter((r) => !r.salida_en && !r.anulado_en).map((r) => r.id)
@@ -140,21 +143,15 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
       {enlaza && porEnlazar.length > 0 && (
         <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-vehiculos-por-enlazar={porEnlazar.length}>
           {porEnlazar.length === 1 ? 'Un vehículo entró' : `${porEnlazar.length} vehículos entraron`} a fabricación con la OT por enlazar: con su OT
-          cargada, usa «Enlazar con su OT» en su fila
+          cargada, usa «Enlazar con su OT» en su fila. {porEnlazar.length === 1 ? 'Va' : 'Van'} primero en la lista.
           {porEnlazar.length === 1 && (
-            <>
-              {' '}
-              (
-              <a
-                href={`#vehiculo-${porEnlazar[0].id}`}
-                className="font-medium text-acento underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-              >
-                ir a la fila
-              </a>
-              )
-            </>
+            <a
+              href={`#vehiculo-${porEnlazar[0].id}`}
+              className="block font-medium text-acento underline underline-offset-2 pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+            >
+              Ir a su fila
+            </a>
           )}
-          .
           {paraEnlazar === null && ' No se pudieron leer los códigos con OT: vuelve a cargar la pantalla en un momento.'}
         </p>
       )}

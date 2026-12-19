@@ -402,8 +402,8 @@ begin
     -- Fabricación y retorno del arenado: por el código interno de la unidad.
     if v_codigo is null then
       -- Regla 14 de «Entre áreas»: a fabricación entra sin código interno ni OT,
-      -- con su placa o su chasis, «OT por enlazar». Administración la enlaza al
-      -- cargar la OT. Con la regla en «Frena», como antes.
+      -- con su placa o su chasis, «OT por enlazar». Administración la enlaza con
+      -- su OT. Con la regla en «Frena», como antes.
       if p_motivo = 'FABRICACION' and coalesce(v_placa, v_chasis) is not null then
         v_por_enlazar := public.entre_areas_deja_seguir('OT_VIGENTE_PARA_EL_INGRESO_DEL_VEHICULO', 'VEHICULO', p_id,
           'Vehículo de ' || case when v_placa is not null then 'placa ' || v_placa else 'chasis ' || v_chasis end,
@@ -1647,7 +1647,7 @@ update public.reglas_entre_areas r
        permiso_que_espera = null, funcion_que_ve = null
   from (values
     ('OT_VIGENTE_PARA_EL_INGRESO_DEL_VEHICULO', 'ordenes.crear',
-     'Carga la OT del vehículo, o enlázalo en Vehículos con su código interno.', 'VEHICULO', 'registro_vehiculos'),
+     'Con su OT cargada, enlázalo en Vehículos con su código interno.', 'VEHICULO', 'registro_vehiculos'),
     ('EQUIPO_EN_EL_PADRON_PARA_LA_AVERIA', 'averias.atender',
      'Confirma en el reporte de avería qué equipo del padrón es.', 'AVERIA', 'averias')
   ) as v(codigo, permiso, paso, tipo, tabla)
@@ -1663,7 +1663,7 @@ begin
   for r in
     select * from (values
       (1, 'OT_VIGENTE_PARA_EL_INGRESO_DEL_VEHICULO', 'AVISA', null::integer,
-          'Entrega 5C del plan de áreas independientes: el vehículo entra a fabricación con su placa, «OT por enlazar», y Administración la enlaza al cargar la OT.'),
+          'Entrega 5C del plan de áreas independientes: el vehículo entra a fabricación con su placa, «OT por enlazar», y Administración la enlaza con su OT.'),
       (2, 'EQUIPO_EN_EL_PADRON_PARA_LA_AVERIA', 'AVISA', null::integer,
           'Entrega 5C del plan de áreas independientes: la avería de un equipo que no está en el padrón se reporta «por confirmar», y Mantenimiento confirma cuál es al atenderla.')
     ) as v(orden, codigo, modo, dias, motivo)

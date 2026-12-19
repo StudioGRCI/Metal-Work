@@ -147,9 +147,12 @@ export default async function PaginaAveria({ params }: PageProps<'/averias/[id]'
                     <span className="flex flex-wrap items-center gap-1.5">
                       «{a.equipo_descripcion}»<Insignia tono="aviso">Por confirmar</Insignia>
                     </span>
-                    <span className="block text-xs text-texto-suave">
-                      {anulada ? 'No llegó a confirmarse en el padrón.' : 'Mantenimiento confirma cuál es del padrón al atenderla.'}
-                    </span>
+                    {/* A Mantenimiento ya se lo dice «Primero confirma el equipo»: no se repite. */}
+                    {(anulada || !confirmaElEquipo) && (
+                      <span className="block text-xs text-texto-suave">
+                        {anulada ? 'No llegó a confirmarse en el padrón.' : 'Mantenimiento confirma cuál es del padrón al atenderla.'}
+                      </span>
+                    )}
                   </span>
                 ) : veEquipos ? (
                   <Link href={`/equipos/${a.equipo_id}`} className="text-acento hover:underline" data-historia-del-equipo>

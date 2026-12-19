@@ -30,7 +30,7 @@ export type RegistroVehiculo = {
   orden_id: string | null
   /**
    * Entró a fabricación sin código interno ni OT, con su placa o su chasis
-   * (regla 14, migración 20261229500000): Administración la enlaza al cargarla.
+   * (regla 14, migración 20261229500000): Administración la enlaza con su OT.
    */
   ot_por_enlazar: boolean
   /** Cuántas fotos se tomaron al entrar y al salir (las de antes del 2026-10-15 entraron sin fotos). */

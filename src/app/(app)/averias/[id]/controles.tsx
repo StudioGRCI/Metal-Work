@@ -142,23 +142,22 @@ export function ConfirmarEquipo({
                 }))}
               />
             </Campo>
-            <p className="text-xs text-texto-suave">
-              ¿No está?{' '}
-              {daDeAlta ? (
-                <>
-                  {/* En otra pestaña: esta ventana y lo elegido siguen aquí para confirmarlo después. */}
-                  <Link href="/equipos" target="_blank"
-                    rel="noreferrer"
-                    className="font-medium text-acento underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-                  >
-                    Dalo de alta en Equipos (se abre en otra pestaña)
-                  </Link>
-                  ; después vuelve a cargar esta pantalla para elegirlo.
-                </>
-              ) : (
-                'Pídele a quien lleva el padrón que lo dé de alta, y vuelve a confirmarlo aquí.'
-              )}
-            </p>
+            {daDeAlta ? (
+              <div className="space-y-1 text-xs text-texto-suave">
+                <p>¿No está? Dalo de alta y vuelve a cargar esta pantalla para elegirlo.</p>
+                {/* En otra pestaña: esta ventana y lo elegido siguen aquí. En su renglón, con su alto para el dedo. */}
+                <Link
+                  href="/equipos"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center font-medium text-acento underline underline-offset-2 pointer-coarse:min-h-11"
+                >
+                  Dar de alta en Equipos (se abre en otra pestaña)
+                </Link>
+              </div>
+            ) : (
+              <p className="text-xs text-texto-suave">¿No está? Pídele a quien lleva el padrón que lo dé de alta, y vuelve a confirmarlo aquí.</p>
+            )}
           </fieldset>
           <PieDeVentana error={v.error} enviando={v.enviando} alCancelar={v.cerrar} texto="Confirmar" disabled={!equipo} />
         </form>

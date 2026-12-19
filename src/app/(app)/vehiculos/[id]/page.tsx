@@ -151,7 +151,8 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
                 <span data-avance-salida={estado.avance ?? 0}>{porcentaje(estado.avance ?? 0)}</span>
               </Dato>
             )}
-            {estado?.exige && estado.falta_para_salir && (
+            {/* A quien enlaza le basta su línea, abajo: la de la base habla de Administración en tercera persona. */}
+            {estado?.exige && estado.falta_para_salir && !(enlaza && !registra) && (
               <p id={`veh-bloqueo-${r.id}`} className="basis-full text-sm text-texto-suave" data-bloqueo-salida>
                 {estado.falta_para_salir}
               </p>
@@ -160,7 +161,7 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
             {enlaza && (
               <p className="basis-full text-sm text-texto" data-espera-su-ot>
                 {paraEnlazar
-                  ? 'Con su OT cargada, usa «Enlazar con su OT», arriba.'
+                  ? 'Entró a fabricación sin código interno ni OT. Con su OT cargada, enlázalo con «Enlazar con su OT»: sale como los demás, con su avance y Tesorería.'
                   : 'No se pudieron leer los códigos para enlazarlo. Vuelve a cargar la pantalla en un rato.'}
               </p>
             )}

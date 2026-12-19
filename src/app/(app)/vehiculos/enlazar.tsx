@@ -84,13 +84,15 @@ export function EnlazarConSuOt({
     },
     { corrige: true, documento: id },
   )
+  // La placa como `normalizar_placa`; el chasis como lo compara la base, solo en mayúsculas y sin espacios a los lados.
   const normal = (v: string | null) => (v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const delChasis = (v: string | null) => (v ?? '').trim().toUpperCase()
   const calza = (c: CodigoParaIngreso) =>
-    (normal(placa) !== '' && normal(c.placa) === normal(placa)) || (normal(chasis) !== '' && normal(c.chasis) === normal(chasis))
+    (normal(placa) !== '' && normal(c.placa) === normal(placa)) || (delChasis(chasis) !== '' && delChasis(c.chasis) === delChasis(chasis))
   // Otra placa u otro chasis es otro vehículo: la base lo rechaza, así que no se ofrece.
   const choca = (c: CodigoParaIngreso) =>
     (normal(placa) !== '' && normal(c.placa) !== '' && normal(c.placa) !== normal(placa)) ||
-    (normal(chasis) !== '' && normal(c.chasis) !== '' && normal(c.chasis) !== normal(chasis))
+    (delChasis(chasis) !== '' && delChasis(c.chasis) !== '' && delChasis(c.chasis) !== delChasis(chasis))
   // Los que calzan, primero; los que ya tienen un vehículo adentro no se ofrecen: la base los rechaza.
   const libres = codigos.filter((c) => !c.en_planta && !choca(c))
   const ordenados = [...libres.filter(calza), ...libres.filter((c) => !calza(c))]
