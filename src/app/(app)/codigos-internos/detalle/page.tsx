@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { FranjaCambioDeAccesorios } from '@/components/documentos/franja-cambio-de-accesorios'
 import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
 import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { notFound } from 'next/navigation'
@@ -163,6 +164,7 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
       />
 
       {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
+      {!aTodos && <FranjaCambioDeAccesorios codigo={codigo} />}
 
       {!resumen ? (
         <Tarjeta>

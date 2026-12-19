@@ -7,6 +7,7 @@ import { TablaComparada, TablaListaDiseno, TablaLoPedido } from '@/components/co
 import { ListaDxf } from '@/components/codigo-interno/dxf'
 import { TarjetaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
 import { ListaPlanos } from '@/components/codigo-interno/planos'
+import { FranjaCambioDeAccesorios } from '@/components/documentos/franja-cambio-de-accesorios'
 import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
 import { DelDocumento } from '@/components/estructura/del-documento'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -109,6 +110,7 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
         migas={[{ titulo, ruta: `/diseno/${vista}` }, { titulo: codigo }]}
       />
       <FranjaCambioDeCliente cambio={cambioDeCliente} />
+      {esUnidadDeDiseno(codigo) && <FranjaCambioDeAccesorios codigo={codigo} />}
 
       {codigo === 'PLANTA' ? (
         <Tarjeta>

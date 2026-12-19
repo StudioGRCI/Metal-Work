@@ -85,7 +85,7 @@ const enMonedas = <T,>(filas: T[], moneda: (f: T) => string | null, monto: (f: T
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 /** Pendientes que son de la persona y no de su puesto: se cuentan aunque su pantalla no esté en su menú de trabajo. */
-const DE_CUALQUIER_PUESTO = new Set(['ssoma_acciones_vencidas', 'ssoma_acciones_abiertas', 'averias_por_confirmar', 'informes_mensuales_vencidos', 'informes_mensuales_por_vencer', 'evaluaciones_devueltas', 'entre_areas_te_toca', 'entre_areas_hiciste_seguir', 'cambios_de_cliente_por_enterarme'])
+const DE_CUALQUIER_PUESTO = new Set(['ssoma_acciones_vencidas', 'ssoma_acciones_abiertas', 'averias_por_confirmar', 'informes_mensuales_vencidos', 'informes_mensuales_por_vencer', 'evaluaciones_devueltas', 'entre_areas_te_toca', 'entre_areas_hiciste_seguir', 'cambios_de_cliente_por_enterarme', 'cambios_de_accesorios_por_enterarme'])
 
 /**
  * A quién se le lista en «Te toca» lo que hizo seguir sin esperar a otra área:
@@ -184,6 +184,20 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       const fila = (data ?? [])[0]
       const cantidad = fila?.cantidad ?? 0
       return { cantidad, ruta: cantidad > 0 && fila?.primero ? `/avisos/cambio-de-cliente/${fila.primero}` : '/avisos' }
+    },
+  })
+
+  // Lo mismo con los accesorios que Administración cambió con el taller ya
+  // empezado (migración 20261229100000): cada cambio pide su «Enterado».
+  tareas.push({
+    clave: 'cambios_de_accesorios_por_enterarme', ruta: '/avisos', tono: 'aviso',
+    texto: n => plural(n, 'cambio de accesorios de una OT espera el «Enterado» de tu área', 'cambios de accesorios de OT esperan el «Enterado» de tu área'),
+    contar: async () => {
+      const { data, error } = await supabase.rpc('cambios_de_accesorios_por_enterarme')
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      const fila = (data ?? [])[0]
+      const cantidad = fila?.cantidad ?? 0
+      return { cantidad, ruta: cantidad > 0 && fila?.primero ? `/avisos/cambio-de-accesorios/${fila.primero}` : '/avisos' }
     },
   })
 

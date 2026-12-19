@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { FranjaCambioDeAccesorios } from '@/components/documentos/franja-cambio-de-accesorios'
 import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
 import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { notFound, redirect } from 'next/navigation'
@@ -118,6 +119,7 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
       />
 
       {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
+      {t.ambito === 'UNIDAD' && t.codigo_interno && <FranjaCambioDeAccesorios codigo={t.codigo_interno} />}
 
       <div className="space-y-5">
         <Tarjeta>

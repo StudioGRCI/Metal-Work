@@ -4,6 +4,8 @@ import { Check, Minus, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
+import { EnlaceBoton } from '@/components/ui/enlace-boton'
+import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
@@ -87,6 +89,7 @@ export function FichaTaller({
   rolVerificacion,
   puedeCrearVerificacion,
   accesoriosDeLaFicha = false,
+  cambiarAccesorios,
 }: {
   ordenId: string
   ficha: FichaFisica
@@ -104,10 +107,13 @@ export function FichaTaller({
   puedeCrearVerificacion: boolean
   /**
    * La OT se emitió en el sistema: sus accesorios salen de su ficha y se
-   * cambian solo con «Corregir la ficha» (la base no acepta otra puerta,
-   * migración 20261218100000). El visto bueno sigue aquí.
+   * cambian solo en la OT, con «Corregir la ficha» mientras el taller no
+   * empiece o con «Cambiar accesorios» cuando ya empezó (la base no acepta otra
+   * puerta, migraciones 20261218100000 y 20261229100000). El visto bueno sigue aquí.
    */
   accesoriosDeLaFicha?: boolean
+  /** Adónde va «Cambiar accesorios»: para Administración, con el taller ya empezado y la OT abierta. */
+  cambiarAccesorios?: string
 }) {
   const sinArmar = accesorios.length === 0 && verificaciones.length === 0
 
@@ -133,6 +139,7 @@ export function FichaTaller({
         puedeEditar={puedeEditar}
         puedeArmar={puedeArmar && !accesoriosDeLaFicha}
         deLaFicha={accesoriosDeLaFicha}
+        cambiarAccesorios={cambiarAccesorios}
       />
 
       <Repuestos ordenId={ordenId} repuestos={repuestos} puedeEditar={puedeArmar} />
@@ -633,6 +640,7 @@ function Accesorios({
   puedeEditar,
   puedeArmar,
   deLaFicha = false,
+  cambiarAccesorios,
 }: {
   ordenId: string
   accesorios: AccesorioOT[]
@@ -642,6 +650,7 @@ function Accesorios({
   puedeArmar: boolean
   /** Salen de la ficha de la OT emitida en el sistema: no se arman aquí. */
   deLaFicha?: boolean
+  cambiarAccesorios?: string
 }) {
   const [abierto, setAbierto] = useState(false)
   const { alEnviar, enviando, resultado } = useEnvio(agregarAccesorioOT)
@@ -653,6 +662,7 @@ function Accesorios({
   const quitar = useAccion(quitarAccesorioOT, () => setPorQuitar(null))
 
   const puestos = accesorios.filter((a) => a.verificado).length
+  const porRevisar = accesorios.filter((a) => !a.verificado && a.vuelve_a_revisarse_desde).length
 
   // El accesorio se borra de verdad y no hay dónde recuperarlo: quien lo pierde
   // vuelve a escribirlo. Con el icono agrandado para acertarlo con guante, se
@@ -670,14 +680,22 @@ function Accesorios({
     <Tarjeta>
       <TarjetaCabecera
         titulo="Accesorios"
-        descripcion={accesorios.length ? `${puestos} de ${accesorios.length} con visto bueno.` : undefined}
+        descripcion={
+          accesorios.length
+            ? `${puestos} de ${accesorios.length} con visto bueno${porRevisar ? ` · ${porRevisar} por revisar: perdió el visto bueno al cambiar` : ''}.`
+            : undefined
+        }
         ayuda={
           deLaFicha
-            ? 'Salen de la ficha de la OT, que se emitió en el sistema: Administración los agrega o quita con «Corregir la ficha» en la OT, mientras el taller no empiece. Aquí se da el visto bueno.'
+            ? 'Salen de la ficha de la OT, que se emitió en el sistema: Administración los agrega o quita en la OT, con «Corregir la ficha» mientras el taller no empiece o con «Cambiar accesorios» cuando ya empezó, con aviso a cada área. Aquí se da el visto bueno; si Administración cambia uno que ya lo tiene, lo pierde y queda «Por revisar» hasta que se lo vuelvan a dar.'
             : 'Salen de lo que se cotizó: lo prometido es lo que hay que montar.'
         }
         acciones={
-          puedeArmar && (
+          cambiarAccesorios ? (
+            <EnlaceBoton href={cambiarAccesorios} variante="contorno" tamano="sm" data-cambiar-accesorios-desde-la-ficha>
+              Cambiar accesorios
+            </EnlaceBoton>
+          ) : puedeArmar && (
             <Boton variante="secundario" tamano="sm" onClick={() => setAbierto((a) => !a)}>
               {abierto ? (
                 <Minus aria-hidden className="size-3.5" />
@@ -707,12 +725,13 @@ function Accesorios({
                 />
               </Campo>
               <Campo etiqueta="Unidad" htmlFor="unidad">
-                <Entrada id="unidad" name="unidad" defaultValue="unid" />
+                <Entrada id="unidad" name="unidad" defaultValue="unid" maxLength={20} />
               </Campo>
               <Campo etiqueta="Descripción" htmlFor="descripcion" requerido className="sm:col-span-3">
                 <Entrada
                   id="descripcion"
                   name="descripcion"
+                  maxLength={300}
                   required
                   placeholder="Guardafango posterior"
                 />
@@ -735,7 +754,7 @@ function Accesorios({
               puedeArmar
                 ? 'Se traen solos de la cotización al armar la ficha. Si esta unidad lleva algo que no se cotizó, agrégalo con el botón de arriba.'
                 : deLaFicha
-                  ? 'Salen de la ficha de la OT: Administración los agrega con «Corregir la ficha», mientras el taller no empiece.'
+                  ? 'Salen de la ficha de la OT: Administración los agrega en la OT, con «Corregir la ficha» o, con el taller ya empezado, con «Cambiar accesorios».'
                   : 'Se traen de la cotización al armar la ficha de taller.'
             }
           />
@@ -755,6 +774,12 @@ function Accesorios({
                       datos.set('id', a.id)
                       datos.set('orden_id', ordenId)
                       datos.set('verificado', marcar ? 'si' : 'no')
+                      // Lo que se ve: si Administración lo cambió mientras tanto, el
+                      // visto bueno no cae en otro accesorio.
+                      datos.set('descripcion', a.descripcion)
+                      datos.set('cantidad', String(a.cantidad))
+                      datos.set('unidad', a.unidad)
+                      datos.set('incluye', a.incluye_el_accesorio ? 'si' : 'no')
                       return datos
                     }}
                   />
@@ -765,7 +790,7 @@ function Accesorios({
                 </span>
 
                 <span className="flex-1 text-sm text-texto">
-                  {a.descripcion}
+                  <span className="uppercase">{a.descripcion}</span>
                   {!a.incluye_el_accesorio && (
                     <span className="ml-2 text-xs text-aviso">(no incluye el accesorio)</span>
                   )}
@@ -773,6 +798,12 @@ function Accesorios({
                     <span className="ml-2 text-xs text-texto-tenue">
                       V°B° {puesto(a.verificador)}
                       {a.verificado_en ? ` · ${fecha(a.verificado_en)}` : ''}
+                    </span>
+                  )}
+                  {!a.verificado && a.vuelve_a_revisarse_desde && (
+                    <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-texto-suave" data-por-revisar>
+                      <Insignia tono="aviso">Por revisar</Insignia>
+                      <span>Cambió el {fecha(a.vuelve_a_revisarse_desde)} y perdió el visto bueno: falta volver a dárselo.</span>
                     </span>
                   )}
                 </span>

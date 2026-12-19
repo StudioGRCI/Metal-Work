@@ -12,6 +12,8 @@ export type AccesorioOT = {
   verificado: boolean
   verificado_en: string | null
   observacion: string | null
+  /** Un cambio de accesorios con el taller empezado le quitó el visto bueno (migración 20261229100000). */
+  vuelve_a_revisarse_desde: string | null
   verificador: { puesto: string | null } | null
 }
 
@@ -49,7 +51,7 @@ export async function accesoriosDeOrden(ordenId: string): Promise<AccesorioOT[]>
   const { data, error } = await supabase
     .from('ot_accesorios')
     .select(
-      'id, orden, cantidad, unidad, descripcion, incluye_el_accesorio, verificado, verificado_en, observacion, verificador:usuarios!ot_accesorios_verificado_por_fkey(puesto)',
+      'id, orden, cantidad, unidad, descripcion, incluye_el_accesorio, verificado, verificado_en, observacion, vuelve_a_revisarse_desde, verificador:usuarios!ot_accesorios_verificado_por_fkey(puesto)',
     )
     .eq('orden_id', ordenId)
     .order('orden')
