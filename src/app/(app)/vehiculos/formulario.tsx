@@ -1,7 +1,7 @@
 'use client'
 
 import { LogIn } from 'lucide-react'
-import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
+import { useCallback, useState, type ChangeEvent, type Dispatch, type FormEvent, type SetStateAction } from 'react'
 
 import {
   EstadoDelEnvio,
@@ -26,7 +26,7 @@ import {
   motivoExigeCodigo,
   motivoPorOt,
 } from '@/lib/dominio/requerimientos'
-import { useEnvio, usePestanaDeLaVersionAnterior } from '@/lib/envio'
+import { useCursorAlRechazo, useEnvio, usePestanaDeLaVersionAnterior } from '@/lib/envio'
 
 import { registrarIngresoVehiculo } from './acciones'
 
@@ -151,6 +151,10 @@ function FormularioIngreso({
   const [ordenId, setOrdenId] = useState('')
   // Regla 14: a fabricación sin código interno ni OT, «OT por enlazar».
   const [sinCodigo, setSinCodigo] = useState(false)
+  // Lo escrito para el ingreso por enlazar no se pierde al tocar la otra opción y volver.
+  const [porEnlazarEscrito, setPorEnlazarEscrito] = useState({ placa: '', chasis: '', unidad: '', empresa: '' })
+  const escribir = (campo: keyof typeof porEnlazarEscrito) => (e: ChangeEvent<HTMLInputElement>) =>
+    setPorEnlazarEscrito((d) => ({ ...d, [campo]: e.target.value }))
   const subiendo = haySubiendo(fotos)
   const fallidas = hayFallidas(fotos)
   const listas = fotosParaEnviar(fotos).length
@@ -174,6 +178,14 @@ function FormularioIngreso({
   // Sin código ni OT que elegir, no se piden fotos que no van a servir.
   const sinCodigos = (conCodigo && libres.length === 0) || (porOt && otsLibres.length === 0)
   const pideDatos = Boolean(motivo) && !sinCodigos
+  // Sin placa ni chasis, o con la de un vehículo que entra por su código: el
+  // aviso va en la placa, con el cursor ahí, no al pie de la ventana.
+  const errorPlaca = entraPorEnlazar && error && DE_LA_PLACA.test(error) ? error : null
+  useCursorAlRechazo(
+    enviando,
+    error,
+    useCallback(() => (errorPlaca ? document.getElementById('veh-placa') : null), [errorPlaca]),
+  )
   return (
     <form
       onSubmit={(e) => alEnviar(e, (datos) => datos.set('fotos', JSON.stringify(fotosParaEnviar(fotos).map((f) => f.ruta_storage))))}
@@ -328,19 +340,59 @@ function FormularioIngreso({
         ) : entraPorEnlazar ? (
           <>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Campo etiqueta="Placa" htmlFor="veh-placa" ayuda="La placa o el chasis: al menos uno, para enlazarlo con su OT.">
-                <Entrada id="veh-placa" name="placa" maxLength={15} autoComplete="off" placeholder="ABC-123" className="uppercase" />
+              <Campo
+                etiqueta="Placa"
+                htmlFor="veh-placa"
+                ayuda="Basta la placa o el chasis: con eso Administración lo enlaza con su OT."
+                ayudaEnIcono={false}
+                error={errorPlaca ?? undefined}
+              >
+                <Entrada
+                  id="veh-placa"
+                  name="placa"
+                  maxLength={15}
+                  autoComplete="off"
+                  placeholder="ABC-123"
+                  className="uppercase"
+                  value={porEnlazarEscrito.placa}
+                  onChange={escribir('placa')}
+                />
               </Campo>
               <Campo etiqueta="N.º de chasis" htmlFor="veh-chasis" ayuda="Para un chasis nuevo que todavía no tiene placa.">
-                <Entrada id="veh-chasis" name="chasis" maxLength={40} autoComplete="off" className="uppercase" />
+                <Entrada
+                  id="veh-chasis"
+                  name="chasis"
+                  maxLength={40}
+                  autoComplete="off"
+                  className="uppercase"
+                  value={porEnlazarEscrito.chasis}
+                  onChange={escribir('chasis')}
+                />
               </Campo>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Campo etiqueta="Vehículo" htmlFor="veh-unidad" requerido>
-                <Entrada id="veh-unidad" name="unidad" required minLength={2} maxLength={120} placeholder="Volquete Volvo FMX" />
+                <Entrada
+                  id="veh-unidad"
+                  name="unidad"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  placeholder="Volquete Volvo FMX"
+                  value={porEnlazarEscrito.unidad}
+                  onChange={escribir('unidad')}
+                />
               </Campo>
               <Campo etiqueta="Empresa" htmlFor="veh-empresa" requerido ayuda="El cliente o dueño del vehículo.">
-                <Entrada id="veh-empresa" name="empresa" required minLength={2} maxLength={160} />
+                <Entrada
+                  id="veh-empresa"
+                  name="empresa"
+                  required
+                  minLength={2}
+                  maxLength={160}
+                  value={porEnlazarEscrito.empresa}
+                  onChange={escribir('empresa')}
+                />
               </Campo>
             </div>
           </>
@@ -452,7 +504,7 @@ function FormularioIngreso({
           nombra nadie, las quita la respuesta misma (`useFotosDelEnvio`): «Cerrar»
           solo cierra. */}
       <PieDeVentana
-        error={error}
+        error={errorPlaca ? null : error}
         enviando={enviando}
         alCancelar={alCancelar}
         texto={subiendo ? 'Esperando las fotos…' : 'Registrar ingreso'}
@@ -470,6 +522,9 @@ function FormularioIngreso({
     </form>
   )
 }
+
+/** Los rechazos que son de la placa del ingreso por enlazar (la acción y `registrar_ingreso_vehiculo`). */
+const DE_LA_PLACA = /placa o el número de chasis|Esa placa o ese chasis/
 
 const OPCION =
   'flex min-h-11 cursor-pointer items-start gap-3 rounded-[var(--radius-base)] border border-borde px-3 py-2 text-sm text-texto has-[:checked]:border-acento has-[:checked]:bg-acento-suave'

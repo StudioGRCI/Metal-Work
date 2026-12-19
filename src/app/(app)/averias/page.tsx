@@ -60,6 +60,7 @@ export default async function PaginaAverias({ searchParams }: PageProps<'/averia
   const vista: Vista = VISTAS.find((v) => v.valor === params.vista)?.valor ?? 'por-atender'
   const equipoInicial = typeof params.equipo === 'string' && FORMA_DE_ID.test(params.equipo) ? params.equipo : ''
 
+  let areasSinLeer = false
   const [{ averias, alTope }, equipos, areasPorConfirmar] = await Promise.all([
     listarAverias(),
     equiposParaReportar(),
@@ -69,6 +70,7 @@ export default async function PaginaAverias({ searchParams }: PageProps<'/averia
       sigue
         ? areasParaReportar().catch((e: unknown) => {
             console.error('Averías: no se pudieron leer las áreas para el equipo por confirmar.', e)
+            areasSinLeer = true
             return null
           })
         : null,
@@ -79,7 +81,7 @@ export default async function PaginaAverias({ searchParams }: PageProps<'/averia
   // de una ventana que no deja enviar, se dice por qué y qué hacer.
   const puedeReportar = equipos.length > 0 || (areasPorConfirmar !== null && areasPorConfirmar.length > 0)
   const boton = puedeReportar ? (
-    <ReportarAveria cuentaId={perfil.id} equipos={equipos} equipoInicial={equipoInicial} areasPorConfirmar={areasPorConfirmar} />
+    <ReportarAveria cuentaId={perfil.id} equipos={equipos} equipoInicial={equipoInicial} areasPorConfirmar={areasPorConfirmar} areasSinLeer={areasSinLeer} />
   ) : null
   const sinPadron = !puedeReportar && <PadronVacio carga={puede(perfil, 'equipos.gestionar')} />
 

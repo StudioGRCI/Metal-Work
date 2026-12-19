@@ -7,6 +7,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import {
   cargarFichaDeVehiculo,
   cargarVehiculo,
+  codigosParaEnlazar,
   estadosDeSalida,
   puntosDeFicha,
   revisionesDeSalida,
@@ -23,6 +24,7 @@ import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { AccionesDeFila } from '@/components/ui/tabla'
 import { ControlesVehiculo } from '../controles'
+import { AvisoDelEnlace, EnlazarConSuOt } from '../enlazar'
 import { AdjuntarEscaneo, DescargarFicha, FichaDelVehiculo, PedirRevision } from './ficha'
 
 export const metadata = { title: 'Vehículo en la planta' }
@@ -49,11 +51,21 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
   const alEntrar = r.fotos.filter((f) => f.momento === 'INGRESO')
   const alSalir = r.fotos.filter((f) => f.momento === 'SALIDA')
   const enPlanta = !r.salida_en && !anulado
-  const [{ ficha, escaneo }, puntos, revisiones, estados] = await Promise.all([
+  // Entró a fabricación sin su OT (regla 14): la enlaza Administración, que carga las OT.
+  const esperaSuOt = r.ot_por_enlazar && enPlanta
+  const enlaza = esperaSuOt && puede(perfil, 'ordenes.crear')
+  const [{ ficha, escaneo }, puntos, revisiones, estados, paraEnlazar] = await Promise.all([
     cargarFichaDeVehiculo(r.id),
     puntosDeFicha(),
     revisionesDeSalida(r.id),
     estadosDeSalida(enPlanta ? [r.id] : []),
+    // Sin los códigos la ficha sigue: lo dice junto al dato de la OT.
+    enlaza
+      ? codigosParaEnlazar().catch((e: unknown) => {
+          console.error('Vehículo: no se pudieron leer los códigos para enlazar.', e)
+          return null
+        })
+      : Promise.resolve(null),
   ])
   const estado = estados.get(r.id)
   const verOt = puede(perfil, 'ordenes.ver')
@@ -65,9 +77,12 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
         descripcion={`${r.unidad} · ${r.empresa}`}
         migas={[{ titulo: 'Vehículos', ruta: '/vehiculos' }, { titulo: nombre }]}
         acciones={
-          registra &&
-          enPlanta && (
+          ((registra && enPlanta) || (enlaza && paraEnlazar)) && (
             <AccionesDeFila>
+              {enlaza && paraEnlazar && (
+                <EnlazarConSuOt id={r.id} nombre={nombre} placa={r.placa} chasis={r.chasis} codigos={paraEnlazar} />
+              )}
+              {registra && enPlanta && (
               <ControlesVehiculo
                 id={r.id}
                 nombre={nombre}
@@ -77,12 +92,14 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
                 alArenado={Boolean(estado?.exige) && r.unidad_id !== null}
                 vuelveDelArenado={conQueVuelveDelArenado(r.motivo, r.codigo_interno)}
               />
+              )}
             </AccionesDeFila>
           )
         }
       />
 
       <div className="space-y-5">
+        {enlaza && <AvisoDelEnlace />}
         <Tarjeta>
           <TarjetaCuerpo className="flex flex-wrap items-start gap-x-8 gap-y-3 text-sm">
             <Dato titulo="Motivo">{motivo ? <Insignia tono={motivo.tono}>{motivo.etiqueta}</Insignia> : r.motivo}</Dato>
@@ -92,7 +109,14 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
               ) : r.salida_en ? (
                 <Insignia tono="neutro">{r.sale_al_arenado ? 'Salió al arenado' : 'Salió'}</Insignia>
               ) : (
-                <Insignia tono="aviso">En planta</Insignia>
+                <span className="flex flex-wrap gap-2">
+                  <Insignia tono="aviso">En planta</Insignia>
+                  {esperaSuOt && (
+                    <Insignia tono="aviso" data-ot-por-enlazar>
+                      OT por enlazar
+                    </Insignia>
+                  )}
+                </span>
               )}
             </Dato>
             {r.placa && r.chasis && <Dato titulo="Chasis">{r.chasis}</Dato>}
@@ -121,7 +145,7 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
                 </Dato>
               )
             )}
-            {estado?.exige && !estado.garantia_ot && (
+            {estado?.exige && !estado.garantia_ot && !r.ot_por_enlazar && (
               <Dato titulo="Avance del código">
                 <span data-avance-salida={estado.avance ?? 0}>{porcentaje(estado.avance ?? 0)}</span>
               </Dato>
@@ -129,6 +153,14 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
             {estado?.exige && estado.falta_para_salir && (
               <p id={`veh-bloqueo-${r.id}`} className="basis-full text-sm text-texto-suave" data-bloqueo-salida>
                 {estado.falta_para_salir}
+              </p>
+            )}
+            {/* Lo que le toca a Administración; lo de todos lo dice la base, arriba. */}
+            {enlaza && (
+              <p className="basis-full text-sm text-texto" data-espera-su-ot>
+                {paraEnlazar
+                  ? 'Si al cargar su OT no se enlazó solo, usa «Enlazar con su OT», arriba.'
+                  : 'No se pudieron leer los códigos para enlazarlo. Vuelve a cargar la pantalla en un rato.'}
               </p>
             )}
             {r.motivo_anulacion && (

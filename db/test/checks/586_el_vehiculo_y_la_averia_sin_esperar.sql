@@ -41,6 +41,25 @@ begin
     perform set_config('prueba.' || split_part(v, ':', 3), v_id::text, true);
   end loop;
   perform set_config('prueba.mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
+  perform set_config('prueba.prd', (select id::text from public.areas where codigo = 'PRD'), true);
+  -- Los responsables de Maestranza y Producción, para el aviso del área: la
+  -- cuenta de Supervisión del área si ya hay una (una por área), o una nueva.
+  foreach v in array array['MTZ:jmtz', 'PRD:jprd'] loop
+    select u.id into v_id from public.usuarios u join public.roles r on r.id = u.rol_id
+     where r.codigo = 'SUPERVISOR' and u.activo and u.area_id = (select id from public.areas where codigo = split_part(v, ':', 1))
+     limit 1;
+    if v_id is null then
+      v_id := gen_random_uuid();
+      insert into auth.users (id, email) values (v_id, split_part(v, ':', 2) || '.586@prueba.local');
+      insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
+      select v_id, 'SUPERVISOR', 'Check 586', split_part(v, ':', 2) || '.586@prueba.local', r.id,
+             (select id from public.areas where codigo = split_part(v, ':', 1))
+        from public.roles r where r.codigo = 'SUPERVISOR';
+    end if;
+    update public.areas set jefe_id = v_id where codigo = split_part(v, ':', 1);
+    perform set_config('prueba.' || split_part(v, ':', 2), v_id::text, true);
+    v_id := null;
+  end loop;
   -- Un vehículo con su código y su OT en el taller: su placa no entra «por enlazar».
   insert into public.clientes (tipo_documento, numero_documento, razon_social)
   values ('RUC', '20999586011', 'CLIENTE DE PRUEBA 586 S.A.C.') returning id into v_id;
@@ -97,6 +116,13 @@ begin
     'TRANSPORTES PRUEBA 586 S.A.C.', 'FABRICACION', null, 'Llega antes de que carguen su OT', pg_temp.foto(p_reg), null);
 end $$;
 grant execute on all functions in schema pg_temp to authenticated;
+
+-- El pendiente le queda al área que da el paso, no a quien solo consulta.
+select test.afirmar(
+  not exists (select 1 from public.roles_permisos rp join public.roles r on r.id = rp.rol_id
+               where (rp.permiso_codigo = 'ordenes.crear' and r.codigo not in ('ADMINISTRACION', 'ADMIN'))
+                  or (rp.permiso_codigo = 'averias.atender' and r.codigo not in ('MANTENIMIENTO', 'ADMIN'))),
+  'el enlace le queda a Administración y el equipo a Mantenimiento: Gerencia consulta y no los ve en su «Te toca»');
 
 -- ============================================ 1. El vehículo entra «OT por enlazar»
 select pg_temp.como('req');
@@ -196,7 +222,7 @@ select test.afirmar(
   and not exists (select 1 from public.vehiculos_codigos_para_enlazar() c where c.codigo_interno = 'CHK586_SIN_OT_1_26/42'),
   'Administración ve los códigos con su OT, y no el que no la tiene');
 select test.debe_fallar($q$select * from public.enlazar_vehiculo_con_su_ot(pg_temp.id('v2'), 'CHK586_SIN_OT_1_26/42')$q$,
-  'el código sin OT no se enlaza', 'todavía no tiene su OT');
+  'el código sin OT no se enlaza', 'no tiene una OT de fabricación en el taller');
 select test.debe_fallar($q$select * from public.enlazar_vehiculo_con_su_ot(pg_temp.id('v2'), 'CHK586_AUTO_1_26/40')$q$,
   'ni el de un vehículo que ya está en la planta', 'ya está en la planta');
 do $$
@@ -215,6 +241,66 @@ select test.afirmar(
   (select count(*) = 1 from public.notificaciones where usuario_id = pg_temp.id('req') and origen_id = pg_temp.id('v2')
                                                       and titulo = 'OT enlazada: vehículo de chasis CHS586XYZ'),
   'con su aviso a Requerimientos');
+
+-- ============================================ 3b. Solo con la OT que sigue en el taller
+-- (lo vieron los auditores de la 5C): el vehículo que vuelve con la placa de una
+-- OT ya entregada no se enlaza con ella, ni sola ni a mano; la unidad con una OT
+-- de mantenimiento abierta va por esa; y la unidad con OT pero sin código entra
+-- por enlazar y se enlaza cuando Administración le da su código.
+select pg_temp.como('adm');
+insert into public.unidades (codigo_interno, tipo_vehiculo, placa, cliente_id)
+values ('CHK586_VIEJA_1_26/43', 'VOLQUETE', 'CHK589', pg_temp.id('cliente')),
+       ('CHK586_MANT_1_26/44', 'VOLQUETE', null, pg_temp.id('cliente')),
+       (null, 'VOLQUETE', 'CHK590', pg_temp.id('cliente'));
+insert into public.ordenes_trabajo (cliente_id, unidad_id, sede_id, descripcion, fecha_entrega_comprometida)
+select pg_temp.id('cliente'), u.id, (select id from public.sedes order by creado_en limit 1), 'Check 586 · ' || coalesce(u.codigo_interno, u.placa), current_date + 400
+  from public.unidades u where u.codigo_interno in ('CHK586_VIEJA_1_26/43', 'CHK586_MANT_1_26/44') or u.placa = 'CHK590';
+insert into public.ordenes_trabajo (cliente_id, unidad_id, sede_id, descripcion, fecha_entrega_comprometida, tipo_trabajo)
+select pg_temp.id('cliente'), u.id, (select id from public.sedes order by creado_en limit 1), 'Check 586 · mantenimiento', current_date + 400, 'MANTENIMIENTO'
+  from public.unidades u where u.codigo_interno = 'CHK586_MANT_1_26/44';
+-- La OT vieja ya se entregó (solo la fecha y el estado, sin pasar por sus disparadores).
+set local session_replication_role = replica;
+update public.ordenes_trabajo set estado = 'ENTREGADA' where descripcion = 'Check 586 · CHK586_VIEJA_1_26/43';
+set local session_replication_role = origin;
+
+select pg_temp.como('req');
+set local role authenticated;
+select pg_temp.entra_por_enlazar('v5', 'CHK589', null);
+select pg_temp.entra_por_enlazar('v6', null, 'chs586mant');
+select pg_temp.entra_por_enlazar('v7', 'CHK590', null);
+select test.afirmar(
+  (select count(*) = 3 from public.registro_vehiculos where id in (pg_temp.id('v5'), pg_temp.id('v6'), pg_temp.id('v7')) and ot_por_enlazar),
+  'la placa de una OT entregada y la de una unidad con OT pero sin código entran por enlazar');
+select test.debe_fallar($q$select pg_temp.entra_por_enlazar('v8', 'CHK587', null)$q$,
+  'la de una unidad con código y OT en el taller sigue pidiendo su código', 'CHK586_CON_OT_1_26/39');
+reset role;
+
+select pg_temp.como('adm');
+update public.unidades set numero_chasis = 'CHS589VIEJA' where codigo_interno = 'CHK586_VIEJA_1_26/43';
+select test.afirmar((select ot_por_enlazar from public.registro_vehiculos where id = pg_temp.id('v5')),
+  'con la OT entregada no se enlaza solo, aunque la unidad cambie');
+update public.unidades set numero_chasis = 'CHS586MANT' where codigo_interno = 'CHK586_MANT_1_26/44';
+select test.afirmar((select ot_por_enlazar from public.registro_vehiculos where id = pg_temp.id('v6')),
+  'con una OT de mantenimiento abierta tampoco');
+set local role authenticated;
+select test.afirmar(
+  not exists (select 1 from public.vehiculos_codigos_para_enlazar() c
+               where c.codigo_interno in ('CHK586_VIEJA_1_26/43', 'CHK586_MANT_1_26/44')),
+  'la lista para enlazar no ofrece la OT entregada ni la unidad que va por su mantenimiento');
+select test.debe_fallar($q$select * from public.enlazar_vehiculo_con_su_ot(pg_temp.id('v5'), 'CHK586_VIEJA_1_26/43')$q$,
+  'ni se enlaza a mano con la OT entregada', 'no tiene una OT de fabricación en el taller');
+select test.debe_fallar($q$select * from public.enlazar_vehiculo_con_su_ot(pg_temp.id('v6'), 'CHK586_MANT_1_26/44')$q$,
+  'ni con la unidad que va por su OT de mantenimiento', 'motivo Mantenimiento');
+reset role;
+update public.unidades set codigo_interno = 'CHK586_SINCOD_1_26/45' where placa = 'CHK590';
+select test.afirmar(
+  (select not r.ot_por_enlazar and r.codigo_interno = 'CHK586_SINCOD_1_26/45' and r.enlazado_por = pg_temp.id('adm')
+     from public.registro_vehiculos r where r.id = pg_temp.id('v7')),
+  'la unidad sin código: al darle Administración su código, el ingreso se enlaza solo');
+select test.afirmar(
+  (select tgtype & 16 = 16 and array_length(tgattr::int2[], 1) = 1
+     from pg_trigger where tgname = 'trg_ot_enlaza_el_vehiculo_que_espera'),
+  'el disparador de la OT corre al actualizar solo su unidad, no su estado');
 
 -- ============================================ 4. El ingreso anulado cierra su pendiente
 select pg_temp.como('req');
@@ -319,6 +405,32 @@ select test.afirmar(
   'y quien reportó recibe el aviso');
 select test.debe_fallar($q$update public.averias set equipo_por_confirmar = 'Otra cosa' where id = pg_temp.id('av1')$q$,
   'lo que escribió quien reportó no cambia');
+
+-- ============================================ 6b. El equipo es de otra área que la elegida
+-- El reporte pasa al área del equipo: su responsable recibe el aviso, y el del
+-- área elegida, que ya no lo ve, lo da por leído.
+select pg_temp.como('ope');
+set local role authenticated;
+do $$
+begin
+  perform set_config('prueba.av3', gen_random_uuid()::text, true);
+  perform public.averias_reportar(pg_temp.id('av3'), null, 'AVERIA', false, false,
+    'Chispea al prenderla y huele a quemado.', '[]'::jsonb, 'Amoladora grande', pg_temp.id('prd'));
+end $$;
+reset role;
+select test.afirmar(
+  (select count(*) = 1 from public.notificaciones where usuario_id = pg_temp.id('jprd') and origen_id = pg_temp.id('av3') and leida_en is null),
+  'el responsable del área elegida recibe el aviso del reporte');
+select pg_temp.como('mnt');
+set local role authenticated;
+select * from public.averias_confirmar_equipo(pg_temp.id('av3'), pg_temp.id('am_04_82'));
+reset role;
+select test.afirmar(
+  (select area_id = pg_temp.id('mtz') from public.averias where id = pg_temp.id('av3'))
+  and (select count(*) = 1 from public.notificaciones where usuario_id = pg_temp.id('jmtz') and origen_id = pg_temp.id('av3')
+                                                      and titulo like '%(en tu área)')
+  and (select count(*) = 0 from public.notificaciones where usuario_id = pg_temp.id('jprd') and origen_id = pg_temp.id('av3') and leida_en is null),
+  'al confirmar, el reporte pasa a Maestranza, su responsable recibe el aviso y el de Producción lo da por leído');
 
 -- ============================================ 7. Anulado cierra; el reporte de siete datos sigue
 select pg_temp.como('ope');

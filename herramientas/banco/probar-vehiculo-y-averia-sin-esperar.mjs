@@ -81,14 +81,38 @@ const enOrden = reglas.map((r) => `${r.codigo}:${r.modo}`).join(',')
 if (enOrden !== 'OT_VIGENTE_PARA_EL_INGRESO_DEL_VEHICULO:AVISA,EQUIPO_EN_EL_PADRON_PARA_LA_AVERIA:AVISA') {
   throw new Error(`Las reglas 14 y 35 no están como las deja la entrega 5C (${enOrden}): prepara el banco de nuevo.`)
 }
-// Un código con su OT y sin vehículo en la planta para cada ancho.
-const CODIGOS = { 1440: 'REP_CM_N3_10_26/42', 390: 'PLA_CM_N3_10_26/44' }
-await consulta(
-  `update public.registro_vehiculos set anulado_en = now(), anulado_por = ingreso_por,
-          motivo_anulacion = 'Lo deja libre la prueba del banco: vuelve a entrar'
-    where (codigo_interno = any($1) or placa like 'BNC%') and salida_en is null and anulado_en is null`,
-  [Object.values(CODIGOS)],
+// Lo que dejó una corrida anterior se anula como lo haría Requerimientos, con su
+// función y su sesión: así su pendiente se cierra igual que en la planta.
+const [requerimientos] = await consulta(`select id::text from public.usuarios where correo = $1 and activo`, [`requerimientos.${DOMINIO}`])
+const [administracion] = await consulta(`select id::text from public.usuarios where correo = $1 and activo`, [`administracion.${DOMINIO}`])
+if (!requerimientos || !administracion) throw new Error('El banco no tiene las cuentas de Requerimientos y Administración: prepara el banco de nuevo.')
+async function comoPuesto(usuario, sql, valores = []) {
+  await base.query('begin')
+  try {
+    await base.query(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claim.role', 'authenticated', true),
+                             set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`, [usuario])
+    await base.query('set local role authenticated')
+    const filas = (await base.query(sql, valores)).rows
+    await base.query('commit')
+    return filas
+  } catch (e) {
+    await base.query('rollback')
+    throw e
+  }
+}
+const sobrantes = await consulta(
+  `select id::text from public.registro_vehiculos where placa like 'BNC%' and salida_en is null and anulado_en is null`,
 )
+for (const { id } of sobrantes) {
+  await comoPuesto(requerimientos.id, `select public.anular_registro_vehiculo($1, 'Lo deja libre la prueba del banco: vuelve a entrar')`, [id])
+}
+// Un código con su OT de fabricación en el taller y sin vehículo adentro para cada
+// ancho, como se los ofrece la base a Administración.
+const libres = (
+  await comoPuesto(administracion.id, `select codigo_interno, en_planta from public.vehiculos_codigos_para_enlazar() order by codigo_interno`)
+).filter((c) => !c.en_planta)
+if (libres.length < ANCHOS.length) throw new Error('El banco no tiene códigos con su OT en el taller para enlazar: prepara el banco de nuevo.')
+const CODIGOS = Object.fromEntries(ANCHOS.map((ancho, i) => [ancho, libres[i].codigo_interno]))
 const [equipo] = await consulta(
   `select e.id::text, e.codigo, e.descripcion, a.nombre as area from public.equipos e left join public.areas a on a.id = e.area_id
     where e.activo and e.estado <> 'BAJA' order by e.codigo limit 1`,
@@ -213,8 +237,17 @@ async function entraPorEnlazar(ancho) {
     await v.locator('[data-foto-subida], [data-foto-lista]').first().waitFor({ timeout: 15000 }).catch(() => {})
     await req.waitForTimeout(1500)
     await v.getByRole('button', { name: 'Registrar ingreso' }).click()
-    const rechazo = await hasta(() => v.locator('[role="alert"]').allInnerTexts().then((t) => limpio(t.join(' '))), (t) => /código interno y OT/.test(t), 15000)
-    comprobar(/código interno y OT/.test(rechazo), `[Requerimientos ${ancho}] la placa de una unidad con OT pide su código: «${rechazo.slice(0, 120)}»`)
+    const QUE_ELIJA = /es del vehículo con el código .+ y la OT .+: elígelo en «Código interno»/
+    const rechazo = await hasta(() => v.locator('[role="alert"]').allInnerTexts().then((t) => limpio(t.join(' '))), (t) => QUE_ELIJA.test(t), 15000)
+    comprobar(QUE_ELIJA.test(rechazo), `[Requerimientos ${ancho}] la placa de una unidad con OT pide su código: «${rechazo.slice(0, 120)}»`)
+    // El porqué va junto a la placa, con el cursor ahí, y no se repite abajo del todo.
+    const enLaPlaca = await v.locator('#veh-placa').evaluate((el) => ({
+      invalido: el.getAttribute('aria-invalid') === 'true',
+      cursor: document.activeElement === el,
+    }))
+    comprobar(enLaPlaca.invalido && enLaPlaca.cursor, `[Requerimientos ${ancho}] el rechazo marca la placa y deja el cursor en ella (${JSON.stringify(enLaPlaca)})`)
+    const veces = (await v.locator('[role="alert"]').allInnerTexts()).filter((t) => QUE_ELIJA.test(t)).length
+    comprobar(veces === 1, `[Requerimientos ${ancho}] el rechazo se dice una vez (${veces})`)
     await capturar(req, `vehiculo-y-averia-${ancho}-01b-placa-con-ot.png`)
   }
 
@@ -252,12 +285,31 @@ async function gerenciaVeElVehiculo(ancho, fila) {
   comprobar((await marca.count()) >= 1, `[Gerencia ${ancho}] ve la fila «OT por enlazar»`)
   comprobar((await ger.locator('[data-enlazar-vehiculo]').count()) === 0, `[Gerencia ${ancho}] sin botón para enlazar`)
   comprobar((await ger.getByRole('button', { name: 'Registrar ingreso' }).count()) === 0, `[Gerencia ${ancho}] sin «Registrar ingreso»`)
+  // La ficha también lo sabe: su insignia, sin el avance de un código que no tiene y sin botones.
+  await ir(ger, `/vehiculos/${fila.id}`)
+  comprobar((await ger.locator('[data-ot-por-enlazar]').filter({ visible: true }).count()) === 1, `[Gerencia ${ancho}] la ficha dice «OT por enlazar»`)
+  comprobar((await ger.locator('[data-avance-salida]').count()) === 0, `[Gerencia ${ancho}] la ficha no muestra el avance de un código que no tiene`)
+  comprobar((await ger.locator('[data-enlazar-vehiculo]').count()) === 0, `[Gerencia ${ancho}] la ficha sin botón para enlazar`)
+  const falta = limpio(await ger.locator('[data-bloqueo-salida]').innerText().catch(() => ''))
+  comprobar(/Administración/.test(falta), `[Gerencia ${ancho}] la ficha dice quién da el paso: «${falta.slice(0, 90)}»`)
+  await capturar(ger, `vehiculo-y-averia-${ancho}-02b-ficha-gerencia.png`)
+  await sinDesborde(ger, `[Gerencia ${ancho}] ficha del vehículo`)
 }
 
 // ------------------------------------------------------------ 3. Administración lo enlaza
 async function administracionEnlaza(ancho, fila) {
   const codigo = CODIGOS[ancho]
   const adm = await sesion('administracion', ancho)
+  // En la ficha, Administración tiene el botón arriba y la línea que se lo dice.
+  await ir(adm, `/vehiculos/${fila.id}`)
+  comprobar(
+    (await adm.locator(`[data-enlazar-vehiculo="${fila.id}"]`).filter({ visible: true }).count()) === 1,
+    `[Administración ${ancho}] la ficha tiene «Enlazar con su OT»`,
+  )
+  const suyo = limpio(await adm.locator('[data-espera-su-ot]').innerText().catch(() => ''))
+  comprobar(/Enlazar con su OT/.test(suyo), `[Administración ${ancho}] la ficha le dice qué hacer: «${suyo}»`)
+  await capturar(adm, `vehiculo-y-averia-${ancho}-03a-ficha-administracion.png`)
+  await sinDesborde(adm, `[Administración ${ancho}] ficha del vehículo`)
   await ir(adm, '/vehiculos')
   const linea = limpio(await adm.locator('[data-vehiculos-por-enlazar]').innerText().catch(() => ''))
   comprobar(/enlazar/i.test(linea), `[Administración ${ancho}] arriba de la lista dice cuántos esperan su OT: «${linea}»`)
@@ -300,8 +352,16 @@ async function reportaEscrito(ancho) {
   const v = ventanaDe(pag)
   await v.waitFor({ timeout: 10000 })
   await v.locator('[data-no-esta-en-la-lista]').click()
+  const cursorEn = () => v.evaluate(() => document.activeElement?.id ?? '')
+  comprobar((await hasta(cursorEn, (id) => id === 'averia-escrito', 3000)) === 'averia-escrito', `[${quien} ${ancho}] al tocar «No está en la lista» el cursor va a «Qué equipo es»`)
   await v.locator('#averia-escrito').fill(escrito)
   await v.locator('#averia-area').selectOption(area.id)
+  // Ir a la lista y volver no se lleva lo escrito ni el área.
+  await v.locator('[data-volver-a-la-lista]').click()
+  comprobar((await hasta(cursorEn, (id) => id === 'averia-equipo', 3000)) === 'averia-equipo', `[${quien} ${ancho}] al volver a la lista el cursor va al equipo`)
+  await v.locator('[data-no-esta-en-la-lista]').click()
+  const sigue = { escrito: await v.locator('#averia-escrito').inputValue(), area: await v.locator('#averia-area').inputValue() }
+  comprobar(sigue.escrito === escrito && sigue.area === area.id, `[${quien} ${ancho}] lo escrito y el área siguen al ir y volver (${JSON.stringify(sigue)})`)
   await v.locator('input[name="tipo"][value="AVERIA"]').check()
   await v.getByRole('group', { name: /¿Detiene el trabajo\?/ }).getByLabel('Sí').check()
   await v.getByRole('group', { name: /¿Es un riesgo para las personas\?/ }).getByLabel('No').check()

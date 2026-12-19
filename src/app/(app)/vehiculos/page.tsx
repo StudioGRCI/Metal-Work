@@ -182,7 +182,18 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
       {enlaza && porEnlazar.length > 0 && (
         <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-vehiculos-por-enlazar={porEnlazar.length}>
           {porEnlazar.length === 1 ? 'Un vehículo entró' : `${porEnlazar.length} vehículos entraron`} a fabricación con la OT por enlazar: si al
-          cargar su OT no se {porEnlazar.length === 1 ? 'enlazó' : 'enlazaron'} solo{porEnlazar.length === 1 ? '' : 's'}, usa «Enlazar con su OT» en su fila.
+          cargar su OT no se {porEnlazar.length === 1 ? 'enlazó' : 'enlazaron'} solo{porEnlazar.length === 1 ? '' : 's'}, usa «Enlazar con su OT» en su fila
+          {porEnlazar.length === 1 && (
+            <>
+              {' '}
+              (
+              <a href={`#vehiculo-${porEnlazar[0].id}`} className="font-medium text-acento underline underline-offset-2">
+                ir a la fila
+              </a>
+              )
+            </>
+          )}
+          .
           {paraEnlazar === null && ' No se pudieron leer los códigos con OT: vuelve a cargar la pantalla en un momento.'}
         </p>
       )}

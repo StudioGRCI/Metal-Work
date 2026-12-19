@@ -307,6 +307,7 @@ declare
   v_orden   uuid;
   -- Regla 14: entra a fabricación sin código ni OT, con su placa o su chasis.
   v_por_enlazar boolean := false;
+  v_calza   record;
   v_trabajo text := case p_motivo when 'MANTENIMIENTO' then 'mantenimiento' when 'GARANTIA' then 'garantía' end;
   -- Sin OT, la huella es la de 20261022194000: un reintento de la pantalla de
   -- antes se sigue reconociendo.
@@ -414,15 +415,29 @@ begin
           case p_motivo when 'FABRICACION' then 'fabricación' else 'el retorno del arenado' end
           using errcode = 'check_violation';
       end if;
-      -- La placa o el chasis de una unidad con OT en el taller entra por su código:
-      -- por enlazar, quedaría fuera del avance y de su OT.
-      if exists (
-            select 1 from public.unidades u join public.ordenes_trabajo o on o.unidad_id = u.id
-             where o.estado not in ('ANULADA', 'TERMINADA', 'ENTREGADA', 'FACTURADA')
-               and not (o.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO') and public.orden_garantia_terminada(o.id))
-               and ((v_placa is not null and public.normalizar_placa(u.placa) = v_placa)
-                 or (v_chasis is not null and upper(btrim(coalesce(u.numero_chasis, ''))) = v_chasis))) then
-        raise exception 'Esa placa o ese chasis es de un vehículo con código interno y OT: elígelo en «Código interno».'
+      -- La placa o el chasis de una unidad con OT en el taller entra por su OT:
+      -- por enlazar, quedaría fuera del avance. Si es de mantenimiento o de
+      -- garantía, por ese motivo; si tiene su código, eligiéndolo. La unidad
+      -- que todavía no tiene código sí entra por enlazar: se enlaza sola cuando
+      -- Administración le da su código (`trg_unidad_enlaza_el_vehiculo_que_espera`).
+      select u.codigo_interno as codigo, o.numero, o.tipo_trabajo into v_calza
+        from public.unidades u join public.ordenes_trabajo o on o.unidad_id = u.id
+       where o.estado not in ('ANULADA', 'TERMINADA', 'ENTREGADA', 'FACTURADA')
+         and not (o.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO') and public.orden_garantia_terminada(o.id))
+         and ((v_placa is not null and public.normalizar_placa(u.placa) = v_placa)
+           or (v_chasis is not null and upper(btrim(coalesce(u.numero_chasis, ''))) = v_chasis))
+       order by (o.tipo_trabajo in ('MANTENIMIENTO', 'GARANTIA')) desc,
+                (public.normalizar_codigo_interno(u.codigo_interno) is not null) desc, o.creado_en desc
+       limit 1;
+      if found and v_calza.tipo_trabajo in ('MANTENIMIENTO', 'GARANTIA') then
+        raise exception 'Esa placa o ese chasis es del vehículo de la OT % de %: entra con el motivo % y esa OT.',
+          v_calza.numero,
+          case v_calza.tipo_trabajo when 'MANTENIMIENTO' then 'mantenimiento' else 'garantía' end,
+          case v_calza.tipo_trabajo when 'MANTENIMIENTO' then 'Mantenimiento' else 'Garantía' end
+          using errcode = 'check_violation';
+      elsif found and public.normalizar_codigo_interno(v_calza.codigo) is not null then
+        raise exception 'Esa placa o ese chasis es del vehículo con el código % y la OT %: elígelo en «Código interno».',
+          public.normalizar_codigo_interno(v_calza.codigo), v_calza.numero
           using errcode = 'check_violation';
       end if;
     end if;
@@ -1226,6 +1241,7 @@ declare
   v_reg    public.registro_vehiculos%rowtype;
   v_ot     public.ordenes_trabajo%rowtype;
   v_unidad public.unidades%rowtype;
+  v_otra   public.ordenes_trabajo%rowtype;
   v_codigo text;
   v_quien  text;
 begin
@@ -1234,8 +1250,12 @@ begin
     raise exception 'Ese ingreso ya no espera su OT: recarga la pantalla.' using errcode = 'check_violation';
   end if;
   select * into v_ot from public.ordenes_trabajo where id = p_orden;
-  if not found or v_ot.estado = 'ANULADA' or v_ot.tipo_trabajo in ('MANTENIMIENTO', 'GARANTIA') or v_ot.unidad_id is null then
-    raise exception 'Esa OT no sirve para este ingreso: el vehículo de fabricación se enlaza con la OT vigente de su unidad.'
+  -- Solo una OT de fabricación que sigue en el taller: la terminada, entregada
+  -- o facturada es de una vuelta anterior del mismo vehículo, y enlazarla lo
+  -- dejaría salir con el avance viejo (lo vieron los auditores de la 5C).
+  if not found or v_ot.estado in ('ANULADA', 'TERMINADA', 'ENTREGADA', 'FACTURADA')
+     or v_ot.tipo_trabajo in ('MANTENIMIENTO', 'GARANTIA') or v_ot.unidad_id is null then
+    raise exception 'Esa OT no sirve para este ingreso: el vehículo de fabricación se enlaza con la OT de su unidad que sigue en el taller.'
       using errcode = 'check_violation';
   end if;
   select * into v_unidad from public.unidades where id = v_ot.unidad_id;
@@ -1243,8 +1263,27 @@ begin
   if v_codigo is null then
     raise exception 'La unidad de la OT % todavía no tiene código interno.', v_ot.numero using errcode = 'check_violation';
   end if;
-  if v_reg.unidad_id is not null and v_reg.unidad_id <> v_unidad.id then
-    raise exception 'Ese ingreso ya es de otra unidad: si está mal, anúlalo y regístralo de nuevo.' using errcode = 'check_violation';
+  -- Las mismas guardas que el ingreso por código (`registrar_ingreso_vehiculo`):
+  -- mientras la unidad tenga abierta una OT de mantenimiento o de garantía, o
+  -- haya salido al arenado con ella, manda esa OT.
+  select o.* into v_otra from public.ordenes_trabajo o
+   where o.unidad_id = v_unidad.id and o.tipo_trabajo in ('MANTENIMIENTO', 'GARANTIA') and o.estado <> 'ANULADA'
+     and not public.orden_garantia_terminada(o.id)
+   order by o.creado_en desc limit 1;
+  if not found then
+    select o.* into v_otra
+      from (select r.orden_id, r.sale_al_arenado from public.registro_vehiculos r
+             where r.unidad_id = v_unidad.id and r.anulado_en is null
+             order by (r.salida_en is null) desc, r.ingreso_en desc, r.salida_en desc limit 1) ult
+      join public.ordenes_trabajo o on o.id = ult.orden_id
+     where ult.sale_al_arenado and o.tipo_trabajo in ('MANTENIMIENTO', 'GARANTIA') and o.estado <> 'ANULADA';
+  end if;
+  if found then
+    raise exception 'El vehículo del código % va por la OT % de %: anula este ingreso y regístralo con el motivo % y esa OT.',
+      v_codigo, v_otra.numero,
+      case v_otra.tipo_trabajo when 'MANTENIMIENTO' then 'mantenimiento' else 'garantía' end,
+      case v_otra.tipo_trabajo when 'MANTENIMIENTO' then 'Mantenimiento' else 'Garantía' end
+      using errcode = 'check_violation';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('ingreso-de-la-unidad:' || v_unidad.id::text, 0));
   if exists (select 1 from public.registro_vehiculos r
@@ -1255,6 +1294,8 @@ begin
 
   update public.registro_vehiculos
      set ot_por_enlazar = false, orden_id = v_ot.id, unidad_id = v_unidad.id, codigo_interno = v_codigo,
+         -- Quien dio el paso: Administración desde Vehículos, o quien cargó la OT
+         -- o le dio su código a la unidad.
          enlazado_en = now(), enlazado_por = coalesce(public.usuario_actual(), v_ot.creado_por, v_reg.ingreso_por)
    where id = p_registro;
   perform public.entre_areas_cerrar('OT_VIGENTE_PARA_EL_INGRESO_DEL_VEHICULO', 'VEHICULO', p_registro);
@@ -1297,7 +1338,8 @@ begin
     return;
   end if;
   select o.id into v_orden from public.ordenes_trabajo o
-   where o.unidad_id = p_unidad and o.estado <> 'ANULADA' and o.tipo_trabajo not in ('MANTENIMIENTO', 'GARANTIA')
+   where o.unidad_id = p_unidad and o.estado not in ('ANULADA', 'TERMINADA', 'ENTREGADA', 'FACTURADA')
+     and o.tipo_trabajo not in ('MANTENIMIENTO', 'GARANTIA')
    order by o.creado_en desc limit 1;
   if v_orden is null then
     return;
@@ -1337,7 +1379,9 @@ begin
   if new.unidad_id is null or new.estado = 'ANULADA' or new.tipo_trabajo in ('MANTENIMIENTO', 'GARANTIA') then
     return null;
   end if;
-  if tg_op = 'UPDATE' and new.unidad_id is not distinct from old.unidad_id and new.estado is not distinct from old.estado then
+  -- Solo al cargarla o al darle su unidad: un cambio de estado de una OT vieja
+  -- (entregada a facturada) no es el paso de Administración.
+  if tg_op = 'UPDATE' and new.unidad_id is not distinct from old.unidad_id then
     return null;
   end if;
   -- El enlace solo no detiene nunca la carga de la OT: si algo no calza, el
@@ -1352,7 +1396,7 @@ end;
 $$;
 revoke all on function public.fn_ot_enlaza_el_vehiculo_que_espera() from public, anon, authenticated;
 create or replace trigger trg_ot_enlaza_el_vehiculo_que_espera
-  after insert or update of unidad_id, estado on public.ordenes_trabajo
+  after insert or update of unidad_id on public.ordenes_trabajo
   for each row execute function public.fn_ot_enlaza_el_vehiculo_que_espera();
 
 -- Y la unidad que recibe su placa, su chasis o su código después de la OT.
@@ -1398,7 +1442,8 @@ begin
   if public.usuario_actual() is null or not (public.es_admin() or public.tiene_permiso('ordenes.crear')) then
     raise exception 'El vehículo con la OT por enlazar lo enlaza Administración, que carga las OT.' using errcode = 'insufficient_privilege';
   end if;
-  select * into v_reg from public.registro_vehiculos r where r.id = p_registro;
+  -- Con candado: el reintento que se cruza con el primero espera y ve lo que quedó.
+  select * into v_reg from public.registro_vehiculos r where r.id = p_registro for update;
   if not found then
     raise exception 'Ese ingreso no existe: recarga la pantalla.' using errcode = 'check_violation';
   end if;
@@ -1418,10 +1463,11 @@ begin
     raise exception 'El código % no es de ninguna unidad.', btrim(p_codigo) using errcode = 'check_violation';
   end if;
   select o.* into v_ot from public.ordenes_trabajo o
-   where o.unidad_id = v_unidad.id and o.estado <> 'ANULADA' and o.tipo_trabajo not in ('MANTENIMIENTO', 'GARANTIA')
+   where o.unidad_id = v_unidad.id and o.estado not in ('ANULADA', 'TERMINADA', 'ENTREGADA', 'FACTURADA')
+     and o.tipo_trabajo not in ('MANTENIMIENTO', 'GARANTIA')
    order by o.creado_en desc limit 1;
   if not found then
-    raise exception 'El código % todavía no tiene su OT: cárgala primero y el ingreso se enlaza solo si calza la placa o el chasis.', btrim(p_codigo)
+    raise exception 'El código % no tiene una OT de fabricación en el taller: cárgala primero y el ingreso se enlaza solo si calza la placa o el chasis.', btrim(p_codigo)
       using errcode = 'check_violation';
   end if;
   v_codigo := public.vehiculo_enlazar_su_ot(p_registro, v_ot.id);
@@ -1457,16 +1503,20 @@ begin
                   where v.unidad_id = u.id and v.salida_en is null and v.anulado_en is null)
     from public.unidades u
     join lateral (select x.id, x.numero from public.ordenes_trabajo x
-                   where x.unidad_id = u.id and x.estado <> 'ANULADA'
+                   where x.unidad_id = u.id and x.estado not in ('ANULADA', 'TERMINADA', 'ENTREGADA', 'FACTURADA')
                      and x.tipo_trabajo not in ('MANTENIMIENTO', 'GARANTIA')
                    order by x.creado_en desc limit 1) o on true
     left join public.clientes cl on cl.id = u.cliente_id
    where u.activo and public.normalizar_codigo_interno(u.codigo_interno) is not null
+     -- La unidad con una OT de mantenimiento o de garantía abierta va por esa OT.
+     and not exists (select 1 from public.ordenes_trabajo m
+                      where m.unidad_id = u.id and m.tipo_trabajo in ('MANTENIMIENTO', 'GARANTIA') and m.estado <> 'ANULADA'
+                        and not public.orden_garantia_terminada(m.id))
    order by 1;
 end;
 $$;
 comment on function public.vehiculos_codigos_para_enlazar() is
-  'Los códigos internos con su OT vigente de fabricación, para que Administración enlace un ingreso «OT por enlazar»; dice si el vehículo de ese código ya está en la planta. Exige ordenes.crear. Migración 20261229500000.';
+  'Los códigos internos con su OT de fabricación que sigue en el taller (ni terminada, ni entregada, ni facturada) y sin una OT de mantenimiento o garantía abierta, para que Administración enlace un ingreso «OT por enlazar»; dice si el vehículo de ese código ya está en la planta. Exige ordenes.crear. Migración 20261229500000.';
 revoke all on function public.vehiculos_codigos_para_enlazar() from public, anon;
 grant execute on function public.vehiculos_codigos_para_enlazar() to authenticated;
 
@@ -1485,6 +1535,9 @@ declare
   v_equipo public.equipos%rowtype;
   v_paro   boolean := false;
   v_desde  timestamptz;
+  v_area   uuid;
+  v_jefe   uuid;
+  v_antes  uuid;
 begin
   perform public.averias_exigir_mantenimiento();
   select * into v_av from public.averias v where v.id = p_id for update;
@@ -1528,6 +1581,28 @@ begin
    where id = p_id;
   perform set_config('averias.cambia_el_paro', '', true);
   perform public.entre_areas_cerrar('EQUIPO_EN_EL_PADRON_PARA_LA_AVERIA', 'AVERIA', p_id);
+
+  -- Si el equipo es de otra área que la que eligió quien reportó, el reporte
+  -- pasa a esa: su responsable recibe el aviso, y el del área de antes, que ya
+  -- no lo ve, lo da por leído (su aviso llevaba a «No encontramos…»).
+  v_area := coalesce(v_equipo.area_id, v_av.area_id);
+  if v_area is distinct from v_av.area_id then
+    select public.responsable_del_area(a.codigo) into v_antes from public.areas a where a.id = v_av.area_id;
+    if v_antes is not null and v_antes is distinct from v_av.registrado_por then
+      update public.notificaciones n set leida_en = now()
+       where n.origen_tabla = 'averias' and n.origen_id = p_id and n.usuario_id = v_antes and n.leida_en is null;
+    end if;
+    select public.responsable_del_area(a.codigo) into v_jefe from public.areas a where a.id = v_area;
+    if v_jefe is not null and v_jefe is distinct from v_av.registrado_por and v_jefe is distinct from v_yo
+       and not exists (select 1 from public.notificaciones n where n.origen_tabla = 'averias' and n.origen_id = p_id and n.usuario_id = v_jefe) then
+      insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
+      values (v_jefe,
+              left('Avería ' || v_av.numero || ' de ' || v_equipo.codigo || ' (en tu área)', 200),
+              left('Mantenimiento confirmó que el reporte es del ' || v_equipo.codigo || ' ' || v_equipo.descripcion
+                   || ', de tu área.' || case when v_paro then ' Queda parado mientras se atiende.' else '' end, 500),
+              '/averias/' || p_id::text, 'averias', p_id);
+    end if;
+  end if;
 
   if v_av.registrado_por is distinct from v_yo then
     insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)

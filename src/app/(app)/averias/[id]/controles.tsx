@@ -113,7 +113,7 @@ export function ConfirmarEquipo({
         abierta={v.abierta}
         alCerrar={v.cerrar}
         titulo={`Confirmar el equipo de ${numero}`}
-        descripcion={`Quien reportó escribió «${escrito}», que no está en el padrón. Elige cuál es: el reporte pasa a ese equipo y ya se puede atender.`}
+        descripcion={`Quien reportó escribió «${escrito}» porque no lo encontró en la lista. Elige cuál es: el reporte pasa a ese equipo y ya se puede atender.`}
         ancho="md"
       >
         <form onSubmit={v.alEnviar} className="space-y-4">
@@ -146,10 +146,11 @@ export function ConfirmarEquipo({
               ¿No está?{' '}
               {daDeAlta ? (
                 <>
-                  <Link href="/equipos" className="font-medium text-acento underline underline-offset-2">
-                    Dalo de alta en Equipos
-                  </Link>{' '}
-                  y vuelve a confirmarlo aquí.
+                  {/* En otra pestaña: esta ventana y lo elegido siguen aquí para confirmarlo después. */}
+                  <Link href="/equipos" target="_blank" rel="noreferrer" className="font-medium text-acento underline underline-offset-2">
+                    Dalo de alta en Equipos (se abre en otra pestaña)
+                  </Link>
+                  ; después vuelve a cargar esta pantalla para elegirlo.
                 </>
               ) : (
                 'Pídele a quien lleva el padrón que lo dé de alta, y vuelve a confirmarlo aquí.'

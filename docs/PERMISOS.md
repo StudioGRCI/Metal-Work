@@ -1400,6 +1400,32 @@ nada, y la actividad fuera del plazo no entra. Lo comprueban el check 585,
 `herramientas/banco/probar-etapa-por-confirmar.mjs` y
 `probar-cronograma-del-area.mjs`.
 
+## El vehículo y la avería sin esperar
+
+Desde la migración `20261229500000` (plan «áreas conectadas pero
+independientes», entrega 5C; StudioGRCI, 2026-12-16, decisiones 1 y 5). Dos
+reglas de «Entre áreas» pasan a gobernar su candado y quedan en AVISA: la 14
+(`OT_VIGENTE_PARA_EL_INGRESO_DEL_VEHICULO`) y la 35
+(`EQUIPO_EN_EL_PADRON_PARA_LA_AVERIA`). El paso que falta es de
+`ordenes.crear` (Administración) en la 14 y de `averias.atender`
+(Mantenimiento) en la 35.
+
+| Qué | Quién | Cómo |
+| --- | --- | --- |
+| Registrar el ingreso a fabricación de un vehículo sin código interno ni OT (regla 14), en `/vehiculos` | `vehiculos.registrar` (Requerimientos) | Basta la placa o el chasis. Entra «OT por enlazar» y a Administración le llega el aviso. Si esa placa o ese chasis ya es de una unidad con su código, o de una OT de mantenimiento o garantía, la base lo rechaza y dice con qué entrar. |
+| Enlazar el ingreso con su OT, en `/vehiculos` y en su ficha | `ordenes.crear` (Administración) | Solo códigos con una OT de fabricación en el taller (ni anulada, ni terminada, ni entregada, ni facturada). Si al cargar la OT su unidad calza con la placa o el chasis, se enlaza sola. El pendiente se cierra y a Requerimientos le llega el aviso. |
+| Reportar una avería de un equipo que no está en el padrón (regla 35), en `/averias` | ninguno: cualquier cuenta activa (`averias_reportar`) | Lo escribe con su área: entra «Equipo por confirmar» y a Mantenimiento y al responsable del área les llega el aviso. |
+| Confirmar el equipo de la avería, en `/averias/[id]` | `averias.atender` (Mantenimiento) | Elige el equipo del padrón; recién entonces puede atenderla. Si el equipo es de otra área, la avería pasa a esa área y su responsable recibe el aviso. |
+| Consultar lo por enlazar y lo por confirmar | quien ve los vehículos o las averías (Gerencia) | Lo ve sin botones. |
+
+El vehículo por enlazar no sale de la planta hasta tener su OT: sin ella no se
+sabe qué trabajo debe terminar. El equipo por confirmar no entra al padrón ni
+para el equipo hasta que Mantenimiento lo confirme.
+
+Con su regla en FRENA, vuelve lo de antes: el ingreso a fabricación pide su
+código con OT y la avería, un equipo del padrón. Lo comprueban el check 586 y
+`herramientas/banco/probar-vehiculo-y-averia-sin-esperar.mjs`.
+
 ## El menú de cada puesto
 
 Desde el 2026-10-14 cada puesto tiene su propio menú (`MENU_POR_PUESTO` en

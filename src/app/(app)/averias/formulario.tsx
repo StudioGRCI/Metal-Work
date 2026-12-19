@@ -78,6 +78,7 @@ export function ReportarAveria({
   equipos,
   equipoInicial = '',
   areasPorConfirmar = null,
+  areasSinLeer = false,
 }: {
   cuentaId: string
   equipos: EquipoParaReportar[]
@@ -88,6 +89,8 @@ export function ReportarAveria({
    * se reporta escrito y «por confirmar». `null` si hoy frena.
    */
   areasPorConfirmar?: AreaParaReportar[] | null
+  /** La regla deja escribirlo, pero las áreas no se pudieron leer: se dice junto al equipo. */
+  areasSinLeer?: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
@@ -152,6 +155,7 @@ export function ReportarAveria({
             equipos={equipos}
             equipoInicial={equipoInicial}
             areasPorConfirmar={areasPorConfirmar}
+            areasSinLeer={areasSinLeer}
             fotos={envio.fotos}
             setFotos={envio.setFotos}
             alCancelar={cerrar}
@@ -204,6 +208,7 @@ function FormularioAveria({
   equipos,
   equipoInicial,
   areasPorConfirmar,
+  areasSinLeer,
   fotos,
   setFotos,
   alCancelar,
@@ -216,6 +221,7 @@ function FormularioAveria({
   equipos: EquipoParaReportar[]
   equipoInicial: string
   areasPorConfirmar: AreaParaReportar[] | null
+  areasSinLeer: boolean
   fotos: FotoLista[]
   setFotos: Dispatch<SetStateAction<FotoLista[]>>
   alCancelar: () => void
@@ -229,6 +235,14 @@ function FormularioAveria({
   const [riesgo, setRiesgo] = useState('')
   // Regla 35: el equipo no está en el padrón y se escribe, «por confirmar».
   const [escrito, setEscrito] = useState(() => equipos.length === 0 && areasPorConfirmar !== null)
+  // Lo escrito y lo elegido de cada lado sigue ahí al ir y volver entre la lista y «No está en la lista».
+  const [queEquipo, setQueEquipo] = useState('')
+  const [area, setArea] = useState('')
+  // Al cambiar de lado, el cursor va al campo que aparece: el botón tocado se va con su lado.
+  const cambiarA = (aEscrito: boolean) => {
+    setEscrito(aEscrito)
+    requestAnimationFrame(() => document.getElementById(aEscrito ? 'averia-escrito' : 'averia-equipo')?.focus())
+  }
   const subiendo = haySubiendo(fotos)
   const fallidas = hayFallidas(fotos)
   // Con la pestaña vieja ni quitarlas ni subirlas otra vez sirve: no va a entrar.
@@ -268,7 +282,16 @@ function FormularioAveria({
                 ayudaEnIcono={false}
                 error={errorEscrito ?? undefined}
               >
-                <Entrada id="averia-escrito" name="equipo_escrito" required minLength={3} maxLength={200} autoComplete="off" />
+                <Entrada
+                  id="averia-escrito"
+                  name="equipo_escrito"
+                  required
+                  minLength={3}
+                  maxLength={200}
+                  autoComplete="off"
+                  value={queEquipo}
+                  onChange={(e) => setQueEquipo(e.target.value)}
+                />
               </Campo>
               <Campo
                 etiqueta="Área donde está"
@@ -278,7 +301,7 @@ function FormularioAveria({
                 ayudaEnIcono={false}
                 error={errorArea ?? undefined}
               >
-                <Seleccion id="averia-area" name="area_id" required defaultValue="">
+                <Seleccion id="averia-area" name="area_id" required value={area} onChange={(e) => setArea(e.target.value)}>
                   <option value="" disabled>
                     Elige el área
                   </option>
@@ -291,7 +314,7 @@ function FormularioAveria({
               </Campo>
             </div>
             {equipos.length > 0 && (
-              <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setEscrito(false)} data-volver-a-la-lista>
+              <Boton type="button" variante="contorno" tamano="sm" onClick={() => cambiarA(false)} data-volver-a-la-lista>
                 Elegirlo de la lista
               </Boton>
             )}
@@ -304,8 +327,10 @@ function FormularioAveria({
               requerido
               ayuda={
                 areasPorConfirmar
-                  ? 'Busca por el código que lleva grabado o por lo que es: «AM-04», «soldadora», «laptop».'
-                  : 'Busca por el código que lleva grabado o por lo que es: «AM-04», «soldadora», «laptop». ¿No está en la lista? Avísale a Mantenimiento para que lo dé de alta en el padrón.'
+                  ? 'Busca por el código que lleva grabado o por lo que es: «AM-04», «soldadora», «laptop». ¿No lo encuentras? Toca «No está en la lista» y escríbelo: Mantenimiento lo confirma al atenderla.'
+                  : areasSinLeer
+                    ? 'Busca por el código que lleva grabado o por lo que es: «AM-04», «soldadora», «laptop». ¿No está en la lista? Ahora no se pudo abrir la opción de escribirlo: vuelve a cargar en un rato o avísale a Mantenimiento.'
+                    : 'Busca por el código que lleva grabado o por lo que es: «AM-04», «soldadora», «laptop». ¿No está en la lista? Avísale a Mantenimiento para que lo dé de alta en el padrón.'
               }
               ayudaEnIcono={false}
               error={errorEquipo ?? undefined}
@@ -327,17 +352,7 @@ function FormularioAveria({
               />
             </Campo>
             {areasPorConfirmar && (
-              <Boton
-                type="button"
-                variante="fantasma"
-                tamano="sm"
-                className="-mt-2"
-                onClick={() => {
-                  setEquipo('')
-                  setEscrito(true)
-                }}
-                data-no-esta-en-la-lista
-              >
+              <Boton type="button" variante="contorno" tamano="sm" onClick={() => cambiarA(true)} data-no-esta-en-la-lista>
                 No está en la lista
               </Boton>
             )}
