@@ -135,6 +135,29 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
 
       {/* 20 px entre las vistas y la lista, como entre bloques (la escala de la skill diseno). */}
       <div className="space-y-5">
+      {/* Lo que espera a Administración va antes que las vistas y los filtros (la skill diseno, «El orden de una pantalla»). */}
+      {enlaza && <AvisoDelEnlace />}
+      {enlaza && porEnlazar.length > 0 && (
+        <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-vehiculos-por-enlazar={porEnlazar.length}>
+          {porEnlazar.length === 1 ? 'Un vehículo entró' : `${porEnlazar.length} vehículos entraron`} a fabricación con la OT por enlazar: con su OT
+          cargada, usa «Enlazar con su OT» en su fila
+          {porEnlazar.length === 1 && (
+            <>
+              {' '}
+              (
+              <a
+                href={`#vehiculo-${porEnlazar[0].id}`}
+                className="font-medium text-acento underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+              >
+                ir a la fila
+              </a>
+              )
+            </>
+          )}
+          .
+          {paraEnlazar === null && ' No se pudieron leer los códigos con OT: vuelve a cargar la pantalla en un momento.'}
+        </p>
+      )}
       <Vistas
         etiqueta="Vista"
         vistas={VISTAS.map((v) => ({
@@ -177,26 +200,6 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
         </FiltrosPlegables>
       </div>
 
-      {/* Lo que espera a Administración va antes que la lista (la skill diseno, «El orden de una pantalla»). */}
-      {enlaza && <AvisoDelEnlace />}
-      {enlaza && porEnlazar.length > 0 && (
-        <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-vehiculos-por-enlazar={porEnlazar.length}>
-          {porEnlazar.length === 1 ? 'Un vehículo entró' : `${porEnlazar.length} vehículos entraron`} a fabricación con la OT por enlazar: si al
-          cargar su OT no se {porEnlazar.length === 1 ? 'enlazó' : 'enlazaron'} solo{porEnlazar.length === 1 ? '' : 's'}, usa «Enlazar con su OT» en su fila
-          {porEnlazar.length === 1 && (
-            <>
-              {' '}
-              (
-              <a href={`#vehiculo-${porEnlazar[0].id}`} className="font-medium text-acento underline underline-offset-2">
-                ir a la fila
-              </a>
-              )
-            </>
-          )}
-          .
-          {paraEnlazar === null && ' No se pudieron leer los códigos con OT: vuelve a cargar la pantalla en un momento.'}
-        </p>
-      )}
       {quien === null && leidos.length > 0 && (
         <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-clientes-sin-leer>
           No se pudo leer el cliente registrado de cada vehículo: cada uno muestra la empresa que se escribió al entrar, y la búsqueda
@@ -233,8 +236,8 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
                   bajan a la celda del vehículo. */}
               <TH className="hidden xl:table-cell">Ingreso</TH>
               <TH className="hidden xl:table-cell">Salida</TH>
-              {/* El ancho, solo para quien registra: a quien consulta le dejaba una columna vacía. */}
-              <TH className={`text-right ${registra || (enlaza && porEnlazar.length > 0) ? 'md:w-96' : ''}`}>
+              {/* El ancho, solo para quien tiene botones: a quien consulta le dejaba una columna vacía, y a quien solo enlaza le basta el de su botón. */}
+              <TH className={`text-right ${registra ? 'md:w-96' : enlaza && porEnlazar.length > 0 ? 'md:w-48' : ''}`}>
                 <span className="sr-only">Acciones</span>
               </TH>
             </tr>

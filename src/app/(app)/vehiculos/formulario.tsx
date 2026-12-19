@@ -252,7 +252,7 @@ function FormularioIngreso({
                 <input type="radio" name="con_codigo" checked={sinCodigo} onChange={() => setSinCodigo(true)} className={RADIO} />
                 <span>
                   <span className="font-medium">Todavía no tiene código ni OT</span>
-                  <span className="block text-xs text-texto-suave">Entra con su placa o su chasis. Administración lo enlaza al cargar su OT.</span>
+                  <span className="block text-xs text-texto-suave">Entra con su placa o su chasis. Administración lo enlaza con su OT.</span>
                 </span>
               </label>
             </div>
@@ -512,7 +512,7 @@ function FormularioIngreso({
         nota={
           entraPorEnlazar ? (
             <span data-aviso-por-enlazar>
-              Entra con la <strong className="font-medium text-texto">OT por enlazar</strong>: Administración la enlaza al cargarla. Hasta entonces no
+              Entra con la <strong className="font-medium text-texto">OT por enlazar</strong>: Administración la enlaza con su OT, y le llega el aviso. Hasta entonces no
               sale ni va al arenado.
             </span>
           ) : undefined

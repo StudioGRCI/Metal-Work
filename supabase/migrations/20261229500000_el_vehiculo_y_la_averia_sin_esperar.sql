@@ -8,10 +8,11 @@
 -- * Regla 14, `OT_VIGENTE_PARA_EL_INGRESO_DEL_VEHICULO`. Requerimientos no podía
 --   registrar el ingreso a fabricación de un vehículo que llegaba antes de que
 --   Administración cargara su OT: sin código interno ni OT, «el vehículo no entra
---   a trabajo». Ahora entra con su placa o su chasis, «OT por enlazar». Cuando
---   Administración carga la OT de una unidad con esa placa o ese chasis, el
---   ingreso se enlaza solo; si no calza, Administración lo enlaza desde
---   Vehículos eligiendo el código. Hasta entonces el vehículo no sale: su salida
+--   a trabajo». Ahora entra con su placa o su chasis, «OT por enlazar», y a
+--   Administración le llega el pendiente: con la OT cargada, lo enlaza desde
+--   Vehículos eligiendo el código. Si la unidad de la OT ya tiene esa placa o
+--   ese chasis (en Clientes), se enlaza solo al cargarla o al dársela; la que
+--   nace de una cotización no la tiene, así que lo común es el enlace a mano. Hasta entonces el vehículo no sale: su salida
 --   pide la OT, el 100 % del avance y el visto de Tesorería, como siempre.
 --
 -- * Regla 35, `EQUIPO_EN_EL_PADRON_PARA_LA_AVERIA`. Quien reportaba la avería de
@@ -74,9 +75,9 @@ alter table public.registro_vehiculos add column if not exists enlazado_en times
 -- (c) las cuentas no se borran (skill `datos`, «Lo que ya se midió»).
 alter table public.registro_vehiculos add column if not exists enlazado_por uuid references public.usuarios(id);
 comment on column public.registro_vehiculos.ot_por_enlazar is
-  'Regla 14 de «Entre áreas»: entró a fabricación con su placa o su chasis, sin código interno ni OT. Administración la enlaza al cargar la OT; hasta entonces no sale. Migración 20261229500000.';
+  'Regla 14 de «Entre áreas»: entró a fabricación con su placa o su chasis, sin código interno ni OT. Administración la enlaza con su OT; hasta entonces no sale. Migración 20261229500000.';
 comment on column public.registro_vehiculos.enlazado_en is
-  'Cuándo el ingreso «OT por enlazar» quedó con su código y su OT, sola al cargarla o desde Vehículos.';
+  'Cuándo el ingreso «OT por enlazar» quedó con su código y su OT: desde Vehículos, o solo si su unidad ya tenía esa placa o ese chasis.';
 
 alter table public.averias alter column equipo_id drop not null;
 alter table public.averias add column if not exists equipo_por_confirmar text;
@@ -137,7 +138,7 @@ begin
   end if;
   if not v_enlace
      and row(new.ot_por_enlazar, new.enlazado_en, new.enlazado_por) is distinct from row(old.ot_por_enlazar, old.enlazado_en, old.enlazado_por) then
-    raise exception 'El ingreso del vehículo se enlaza con su OT una sola vez, al cargarla: si está mal, anúlalo y regístralo de nuevo.'
+    raise exception 'El ingreso del vehículo se enlaza con su OT una sola vez: si está mal, anúlalo y regístralo de nuevo.'
       using errcode = 'check_violation';
   end if;
   if old.salida_en is not null
@@ -624,7 +625,7 @@ begin
   -- Regla 14: sin su OT no se sabe qué trabajo debe terminar. Sale cuando
   -- Administración la enlace, como los demás.
   if found and v_reg.ot_por_enlazar then
-    return 'El vehículo entró con la OT por enlazar: Administración la enlaza al cargar su OT, y después sale con el 100 % del avance y el visto de Tesorería.';
+    return 'El vehículo entró con la OT por enlazar: Administración la enlaza con su OT, y después sale con el 100 % del avance y el visto de Tesorería.';
   end if;
   if not found or not public.vehiculo_motivo_exige_codigo(v_reg.motivo) or v_reg.codigo_interno is null then
     return null;
@@ -1263,6 +1264,16 @@ begin
   if v_codigo is null then
     raise exception 'La unidad de la OT % todavía no tiene código interno.', v_ot.numero using errcode = 'check_violation';
   end if;
+  -- Otra placa u otro chasis es otro vehículo: saldría con el avance de una
+  -- unidad que no es la suya, y la de verdad ya no podría entrar (lo vio el
+  -- auditor de la 5C). Lo que una de las dos partes no sabe no cuenta.
+  if (v_reg.placa is not null and public.normalizar_placa(v_unidad.placa) is not null
+        and public.normalizar_placa(v_unidad.placa) <> v_reg.placa)
+     or (v_reg.chasis is not null and nullif(upper(btrim(coalesce(v_unidad.numero_chasis, ''))), '') is not null
+        and upper(btrim(v_unidad.numero_chasis)) <> v_reg.chasis) then
+    raise exception 'La unidad del código % tiene otra placa o otro chasis que este vehículo: no es la suya. Elige el código de este vehículo.', v_codigo
+      using errcode = 'check_violation';
+  end if;
   -- Las mismas guardas que el ingreso por código (`registrar_ingreso_vehiculo`):
   -- mientras la unidad tenga abierta una OT de mantenimiento o de garantía, o
   -- haya salido al arenado con ella, manda esa OT.
@@ -1288,15 +1299,16 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('ingreso-de-la-unidad:' || v_unidad.id::text, 0));
   if exists (select 1 from public.registro_vehiculos r
               where r.unidad_id = v_unidad.id and r.id <> p_registro and r.salida_en is null and r.anulado_en is null) then
-    raise exception 'El vehículo del código % ya está en la planta con otro ingreso: anula el que sobra.', v_codigo
+    raise exception 'El vehículo del código % ya está en la planta con otro ingreso: elige otro código o, si es el mismo vehículo, pide a Requerimientos que anule el ingreso que sobra.', v_codigo
       using errcode = 'unique_violation';
   end if;
 
   update public.registro_vehiculos
      set ot_por_enlazar = false, orden_id = v_ot.id, unidad_id = v_unidad.id, codigo_interno = v_codigo,
          -- Quien dio el paso: Administración desde Vehículos, o quien cargó la OT
-         -- o le dio su código a la unidad.
-         enlazado_en = now(), enlazado_por = coalesce(public.usuario_actual(), v_ot.creado_por, v_reg.ingreso_por)
+         -- o le dio su código a la unidad. Sin sesión, quien cargó la OT; nunca
+         -- quien registró el ingreso, que no lo enlazó.
+         enlazado_en = now(), enlazado_por = coalesce(public.usuario_actual(), v_ot.creado_por)
    where id = p_registro;
   perform public.entre_areas_cerrar('OT_VIGENTE_PARA_EL_INGRESO_DEL_VEHICULO', 'VEHICULO', p_registro);
 
@@ -1467,7 +1479,7 @@ begin
      and o.tipo_trabajo not in ('MANTENIMIENTO', 'GARANTIA')
    order by o.creado_en desc limit 1;
   if not found then
-    raise exception 'El código % no tiene una OT de fabricación en el taller: cárgala primero y el ingreso se enlaza solo si calza la placa o el chasis.', btrim(p_codigo)
+    raise exception 'El código % no tiene una OT de fabricación en el taller: cárgala primero y vuelve a enlazarlo.', btrim(p_codigo)
       using errcode = 'check_violation';
   end if;
   v_codigo := public.vehiculo_enlazar_su_ot(p_registro, v_ot.id);

@@ -201,9 +201,12 @@ reset role;
 select pg_temp.como('adm');
 insert into public.unidades (codigo_interno, tipo_vehiculo, cliente_id)
 values ('CHK586_MANUAL_1_26/41', 'VOLQUETE', pg_temp.id('cliente')), ('CHK586_SIN_OT_1_26/42', 'VOLQUETE', pg_temp.id('cliente'));
+-- Otra unidad con su OT, pero con otro chasis: es otro vehículo.
+insert into public.unidades (codigo_interno, tipo_vehiculo, numero_chasis, cliente_id)
+values ('CHK586_OTRO_1_26/46', 'VOLQUETE', 'CHS586OTRO', pg_temp.id('cliente'));
 insert into public.ordenes_trabajo (cliente_id, unidad_id, sede_id, descripcion, fecha_entrega_comprometida)
-select pg_temp.id('cliente'), u.id, (select id from public.sedes order by creado_en limit 1), 'Check 586 · manual', current_date + 400
-  from public.unidades u where u.codigo_interno = 'CHK586_MANUAL_1_26/41';
+select pg_temp.id('cliente'), u.id, (select id from public.sedes order by creado_en limit 1), 'Check 586 · ' || u.codigo_interno, current_date + 400
+  from public.unidades u where u.codigo_interno in ('CHK586_MANUAL_1_26/41', 'CHK586_OTRO_1_26/46');
 select test.afirmar((select ot_por_enlazar from public.registro_vehiculos where id = pg_temp.id('v2')),
   'sin placa ni chasis en la unidad, no se adivina: sigue por enlazar');
 
@@ -225,6 +228,8 @@ select test.debe_fallar($q$select * from public.enlazar_vehiculo_con_su_ot(pg_te
   'el código sin OT no se enlaza', 'no tiene una OT de fabricación en el taller');
 select test.debe_fallar($q$select * from public.enlazar_vehiculo_con_su_ot(pg_temp.id('v2'), 'CHK586_AUTO_1_26/40')$q$,
   'ni el de un vehículo que ya está en la planta', 'ya está en la planta');
+select test.debe_fallar($q$select * from public.enlazar_vehiculo_con_su_ot(pg_temp.id('v2'), 'CHK586_OTRO_1_26/46')$q$,
+  'ni el de una unidad con otro chasis: es otro vehículo', 'no es la suya');
 do $$
 declare r record; r2 record;
 begin

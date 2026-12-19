@@ -87,8 +87,12 @@ export function EnlazarConSuOt({
   const normal = (v: string | null) => (v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
   const calza = (c: CodigoParaIngreso) =>
     (normal(placa) !== '' && normal(c.placa) === normal(placa)) || (normal(chasis) !== '' && normal(c.chasis) === normal(chasis))
+  // Otra placa u otro chasis es otro vehículo: la base lo rechaza, así que no se ofrece.
+  const choca = (c: CodigoParaIngreso) =>
+    (normal(placa) !== '' && normal(c.placa) !== '' && normal(c.placa) !== normal(placa)) ||
+    (normal(chasis) !== '' && normal(c.chasis) !== '' && normal(c.chasis) !== normal(chasis))
   // Los que calzan, primero; los que ya tienen un vehículo adentro no se ofrecen: la base los rechaza.
-  const libres = codigos.filter((c) => !c.en_planta)
+  const libres = codigos.filter((c) => !c.en_planta && !choca(c))
   const ordenados = [...libres.filter(calza), ...libres.filter((c) => !calza(c))]
   const sugeridos = ordenados.filter(calza).length
   return (
@@ -128,14 +132,14 @@ export function EnlazarConSuOt({
                 libres.length === 0
                   ? undefined
                   : sugeridos > 0
-                    ? `${sugeridos === 1 ? 'Uno calza' : `${sugeridos} calzan`} con su ${normal(placa) ? 'placa' : 'chasis'} y va${sugeridos === 1 ? '' : 'n'} primero. Solo los códigos con su OT y sin un vehículo en la planta.`
-                    : 'Solo los códigos con su OT y sin un vehículo en la planta.'
+                    ? `${sugeridos === 1 ? 'Uno calza' : `${sugeridos} calzan`} con su ${normal(placa) ? 'placa' : 'chasis'} y va${sugeridos === 1 ? '' : 'n'} primero. Solo los códigos con su OT, sin un vehículo en la planta y sin otra placa u otro chasis.`
+                    : 'Solo los códigos con su OT, sin un vehículo en la planta y sin otra placa u otro chasis.'
               }
             >
               {libres.length === 0 ? (
                 <p id={`enlazar-${id}`} className="text-sm text-texto">
-                  Todavía no hay un código con su OT para enlazarlo. Carga primero su OT: si su unidad tiene esta placa o este chasis, el ingreso se
-                  enlaza solo.
+                  Todavía no hay un código con su OT para enlazarlo. Carga primero su OT y vuelve aquí; si su unidad ya tiene esta placa o este
+                  chasis en Clientes, el ingreso se enlaza solo.
                 </p>
               ) : (
                 <SeleccionBuscable

@@ -99,7 +99,8 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
       />
 
       <div className="space-y-5">
-        {enlaza && <AvisoDelEnlace />}
+        {/* Con el permiso y no con «espera su OT»: al enlazar, la ficha se pone al día y el aviso se iba con el texto. */}
+        {puede(perfil, 'ordenes.crear') && <AvisoDelEnlace />}
         <Tarjeta>
           <TarjetaCuerpo className="flex flex-wrap items-start gap-x-8 gap-y-3 text-sm">
             <Dato titulo="Motivo">{motivo ? <Insignia tono={motivo.tono}>{motivo.etiqueta}</Insignia> : r.motivo}</Dato>
@@ -159,7 +160,7 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
             {enlaza && (
               <p className="basis-full text-sm text-texto" data-espera-su-ot>
                 {paraEnlazar
-                  ? 'Si al cargar su OT no se enlazó solo, usa «Enlazar con su OT», arriba.'
+                  ? 'Con su OT cargada, usa «Enlazar con su OT», arriba.'
                   : 'No se pudieron leer los códigos para enlazarlo. Vuelve a cargar la pantalla en un rato.'}
               </p>
             )}
@@ -212,6 +213,7 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
           alArenado={r.sale_al_arenado}
           estado={estado}
           motivo={r.motivo}
+          porEnlazar={esperaSuOt}
         />
 
         <Momento
@@ -324,6 +326,7 @@ function RevisionDeTesoreria({
   alArenado,
   estado,
   motivo,
+  porEnlazar,
 }: {
   registro: string
   ficha: FichaDeVehiculo | null
@@ -333,6 +336,8 @@ function RevisionDeTesoreria({
   alArenado: boolean
   estado: EstadoDeSalida | undefined
   motivo: string
+  /** Entró sin su OT (regla 14): todavía no tiene código del que medir el avance. */
+  porEnlazar: boolean
 }) {
   const ultima = revisiones[0]
   const esperando = ultima?.estado === 'PENDIENTE'
@@ -359,7 +364,9 @@ function RevisionDeTesoreria({
               ? motivo === 'MANTENIMIENTO'
                 ? 'Se pide cuando Administración dé por terminado el mantenimiento.'
                 : 'Se pide cuando Administración dé por terminada la garantía.'
-              : 'Se pide cuando el código llegue al 100 % del avance.'}
+              : porEnlazar
+                ? 'Se pide cuando tenga su OT y su código llegue al 100 % del avance.'
+                : 'Se pide cuando el código llegue al 100 % del avance.'}
           </p>
         ) : lista ? (
           <PedirRevision registro={registro} solicitud={crypto.randomUUID()} />

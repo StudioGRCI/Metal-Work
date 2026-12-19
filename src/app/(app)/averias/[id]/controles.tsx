@@ -147,7 +147,10 @@ export function ConfirmarEquipo({
               {daDeAlta ? (
                 <>
                   {/* En otra pestaña: esta ventana y lo elegido siguen aquí para confirmarlo después. */}
-                  <Link href="/equipos" target="_blank" rel="noreferrer" className="font-medium text-acento underline underline-offset-2">
+                  <Link href="/equipos" target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-acento underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                  >
                     Dalo de alta en Equipos (se abre en otra pestaña)
                   </Link>
                   ; después vuelve a cargar esta pantalla para elegirlo.

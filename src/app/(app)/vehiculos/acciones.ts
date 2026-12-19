@@ -124,7 +124,7 @@ export async function registrarIngresoVehiculo(_previo: unknown, formulario: For
   return {
     ok: true,
     mensaje: porEnlazar
-      ? `Ingreso registrado con ${conFotos}: el vehículo figura en planta con la OT por enlazar. Administración la enlaza al cargar su OT.`
+      ? `Ingreso registrado con ${conFotos}: el vehículo figura en planta con la OT por enlazar. A Administración le llega el aviso para enlazarla con su OT.`
       : `Ingreso registrado con ${conFotos}: el vehículo figura en planta.`,
   }
 }

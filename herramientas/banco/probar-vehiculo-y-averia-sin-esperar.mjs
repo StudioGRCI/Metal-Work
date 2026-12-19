@@ -106,13 +106,18 @@ const sobrantes = await consulta(
 for (const { id } of sobrantes) {
   await comoPuesto(requerimientos.id, `select public.anular_registro_vehiculo($1, 'Lo deja libre la prueba del banco: vuelve a entrar')`, [id])
 }
-// Un código con su OT de fabricación en el taller y sin vehículo adentro para cada
-// ancho, como se los ofrece la base a Administración.
+// Un código con su OT de fabricación en el taller, sin vehículo adentro y cuya
+// unidad todavía no tiene placa ni chasis (otra placa es otro vehículo, y la base
+// no lo enlaza), como se los ofrece la base a Administración. Cada ancho lo
+// enlaza y, al terminar, Requerimientos anula ese ingreso para dejarlo libre.
 const libres = (
-  await comoPuesto(administracion.id, `select codigo_interno, en_planta from public.vehiculos_codigos_para_enlazar() order by codigo_interno`)
-).filter((c) => !c.en_planta)
-if (libres.length < ANCHOS.length) throw new Error('El banco no tiene códigos con su OT en el taller para enlazar: prepara el banco de nuevo.')
-const CODIGOS = Object.fromEntries(ANCHOS.map((ancho, i) => [ancho, libres[i].codigo_interno]))
+  await comoPuesto(
+    administracion.id,
+    `select codigo_interno, en_planta, placa, chasis from public.vehiculos_codigos_para_enlazar() order by codigo_interno`,
+  )
+).filter((c) => !c.en_planta && !c.placa && !c.chasis && !c.codigo_interno.startsWith('AUD'))
+if (libres.length === 0) throw new Error('El banco no tiene un código con su OT en el taller y sin placa para enlazar: prepara el banco de nuevo.')
+const CODIGOS = Object.fromEntries(ANCHOS.map((ancho) => [ancho, libres[0].codigo_interno]))
 const [equipo] = await consulta(
   `select e.id::text, e.codigo, e.descripcion, a.nombre as area from public.equipos e left join public.areas a on a.id = e.area_id
     where e.activo and e.estado <> 'BAJA' order by e.codigo limit 1`,
@@ -300,6 +305,8 @@ async function gerenciaVeElVehiculo(ancho, fila) {
 async function administracionEnlaza(ancho, fila) {
   const codigo = CODIGOS[ancho]
   const adm = await sesion('administracion', ancho)
+  // En el teléfono enlaza desde la ficha; en el monitor, desde la lista.
+  const desdeLaFicha = ancho <= 480
   // En la ficha, Administración tiene el botón arriba y la línea que se lo dice.
   await ir(adm, `/vehiculos/${fila.id}`)
   comprobar(
@@ -310,12 +317,15 @@ async function administracionEnlaza(ancho, fila) {
   comprobar(/Enlazar con su OT/.test(suyo), `[Administración ${ancho}] la ficha le dice qué hacer: «${suyo}»`)
   await capturar(adm, `vehiculo-y-averia-${ancho}-03a-ficha-administracion.png`)
   await sinDesborde(adm, `[Administración ${ancho}] ficha del vehículo`)
-  await ir(adm, '/vehiculos')
-  const linea = limpio(await adm.locator('[data-vehiculos-por-enlazar]').innerText().catch(() => ''))
-  comprobar(/enlazar/i.test(linea), `[Administración ${ancho}] arriba de la lista dice cuántos esperan su OT: «${linea}»`)
+  if (!desdeLaFicha) {
+    await ir(adm, '/vehiculos')
+    const linea = limpio(await adm.locator('[data-vehiculos-por-enlazar]').innerText().catch(() => ''))
+    comprobar(/enlazar/i.test(linea), `[Administración ${ancho}] arriba de la lista dice cuántos esperan su OT: «${linea}»`)
+  }
+  const enSuFila = (sel) => (desdeLaFicha ? adm.locator(sel) : adm.locator(`#vehiculo-${fila.id} ${sel}`))
   const boton = adm.locator(`[data-enlazar-vehiculo="${fila.id}"]`).filter({ visible: true }).first()
   await boton.waitFor({ timeout: 15000 })
-  await capturar(adm, `vehiculo-y-averia-${ancho}-03-administracion-lo-ve.png`, adm.locator(`#vehiculo-${fila.id}`))
+  await capturar(adm, `vehiculo-y-averia-${ancho}-03-administracion-lo-ve.png`, desdeLaFicha ? undefined : adm.locator(`#vehiculo-${fila.id}`))
   await boton.click()
   const v = ventanaDe(adm)
   await v.waitFor({ timeout: 10000 })
@@ -327,7 +337,14 @@ async function administracionEnlaza(ancho, fila) {
   await v.getByRole('button', { name: 'Enlazar' }).click()
   await v.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
   const dicho = await hasta(() => adm.locator('[data-aviso-enlace]').innerText().catch(() => ''), (t) => /Enlazado/.test(t))
-  comprobar(/Enlazado/.test(dicho) && dicho.includes(codigo), `[Administración ${ancho}] lo dice en verde: «${limpio(dicho)}»`)
+  comprobar(/Enlazado/.test(dicho) && dicho.includes(codigo), `[Administración ${ancho}] lo dice en verde${desdeLaFicha ? ' en la ficha' : ''}: «${limpio(dicho)}»`)
+  // Sigue dicho después de que la pantalla se pone al día, con el cursor en él.
+  await adm.waitForTimeout(2500)
+  const despues = await adm.evaluate(() => {
+    const el = document.querySelector('[data-aviso-enlace]')
+    return { texto: el?.textContent ?? '', cursor: document.activeElement === el }
+  })
+  comprobar(/Enlazado/.test(despues.texto) && despues.cursor, `[Administración ${ancho}] el aviso sigue tras ponerse al día y tiene el cursor (${despues.cursor})`)
   const [ahora] = await consulta(
     `select r.ot_por_enlazar, r.codigo_interno, o.numero, r.enlazado_por = (select id from public.usuarios where correo = $2) as por_adm
        from public.registro_vehiculos r left join public.ordenes_trabajo o on o.id = r.orden_id where r.id = $1`,
@@ -336,10 +353,12 @@ async function administracionEnlaza(ancho, fila) {
   comprobar(ahora && !ahora.ot_por_enlazar && ahora.codigo_interno === codigo && ahora.numero && ahora.por_adm, `[Administración ${ancho}] el ingreso quedó con ${codigo} y su OT ${ahora?.numero}, enlazado por Administración`)
   const p = await pendiente('OT_VIGENTE_PARA_EL_INGRESO_DEL_VEHICULO', fila.id)
   comprobar(p?.estado === 'CERRADO', `[Administración ${ancho}] el pendiente se cerró solo (${p?.estado})`)
-  await adm.locator(`#vehiculo-${fila.id} [data-ot-por-enlazar]`).first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
-  comprobar((await adm.locator(`#vehiculo-${fila.id} [data-ot-por-enlazar]`).count()) === 0, `[Administración ${ancho}] la fila ya no dice «OT por enlazar»`)
-  await capturar(adm, `vehiculo-y-averia-${ancho}-05-enlazado.png`, adm.locator(`#vehiculo-${fila.id}`))
-  await sinDesborde(adm, `[Administración ${ancho}] Vehículos`)
+  await enSuFila('[data-ot-por-enlazar]').first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  comprobar((await enSuFila('[data-ot-por-enlazar]').count()) === 0, `[Administración ${ancho}] ${desdeLaFicha ? 'la ficha' : 'la fila'} ya no dice «OT por enlazar»`)
+  await capturar(adm, `vehiculo-y-averia-${ancho}-05-enlazado.png`, desdeLaFicha ? undefined : adm.locator(`#vehiculo-${fila.id}`))
+  await sinDesborde(adm, `[Administración ${ancho}] ${desdeLaFicha ? 'ficha del vehículo' : 'Vehículos'}`)
+  // Deja el código libre para el ancho siguiente, como lo haría Requerimientos.
+  await comoPuesto(requerimientos.id, `select public.anular_registro_vehiculo($1, 'Lo deja libre la prueba del banco: vuelve a entrar')`, [fila.id])
 }
 
 // ------------------------------------------------------------ 4. Una avería de un equipo que no está en la lista
