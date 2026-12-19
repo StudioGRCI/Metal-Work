@@ -188,8 +188,13 @@ try {
       const ventana = pagina.getByRole('dialog')
       await ventana.waitFor({ timeout: 10000 })
       comprobar(limpio(await ventana.textContent()).includes(`Factura de la cotización ${numero}`), `${ancho}: la ventana se titula por la cotización, sin código`)
-      const aviso = ventana.locator('[data-sin-ot-ahora]')
-      comprobar((await aviso.count()) === 1 && (await aviso.isVisible()), `${ancho}: la ventana dice a la vista que no tiene OT y que la factura entra igual`)
+      // Lo dice su descripción, que el lector oye al abrirla (aria-describedby de la ventana).
+      const descripcion = limpio(await pagina.locator(`#${await ventana.getAttribute('aria-describedby').then((x) => (x ?? '').split(' ')[0])}`).textContent())
+      comprobar(descripcion.includes('todavía no tiene su OT: la carga Administración') && descripcion.includes('La factura entra igual'),
+        `${ancho}: la descripción de la ventana dice que no tiene OT y que la factura entra igual`)
+      comprobar(!descripcion.includes('Entre áreas'), `${ancho}: y no promete un pendiente que la regla podría no dejar`)
+      const boton0 = tarjeta.locator(`[data-registrar-factura="${cot}"]`)
+      comprobar(Boolean(await boton0.getAttribute('aria-describedby')), `${ancho}: el botón lleva la línea de al lado en su descripción`)
       await ventana.locator('input[name="numero"]').fill(numeroFactura)
       await ventana.locator('input[name="total"]').fill('2950')
       await ventana.locator('input[name="archivo"]').setInputFiles(pdfFactura)
@@ -236,7 +241,7 @@ try {
           comprobar((await elegida.inputValue()) === '2', `${ancho}: la ventana se abre con la unidad 2 elegida`)
           comprobar(limpio(await elegida.locator('option[value="2"]').textContent()).endsWith('todavía sin OT'), `${ancho}: la unidad 2 dice «todavía sin OT»`)
           comprobar(!(await elegida.locator('option[value="0"]').isDisabled()), `${ancho}: «toda la cotización» se puede elegir`)
-          comprobar((await v.locator('[data-sin-ot-ahora]').count()) === 1, `${ancho}: la ventana dice que esa unidad no tiene OT`)
+          comprobar(limpio(await v.textContent()).includes('Esta unidad todavía no tiene su OT: la carga Administración'), `${ancho}: la ventana dice que esa unidad no tiene OT`)
           await v.screenshot({ path: join(CAPTURAS, `6a-${ancho}-contabilidad-unidad-sin-ot.png`) })
           await v.getByRole('button', { name: 'Cancelar' }).click()
           await v.waitFor({ state: 'detached', timeout: 10000 })
@@ -269,6 +274,8 @@ try {
       const tarjeta = pagina.locator(`li[data-cotizacion="${numero}"]`)
       await tarjeta.waitFor({ timeout: 30000 })
       comprobar(limpio(await tarjeta.textContent()).includes('Facturada antes de su OT'), `${ancho}: Gerencia ve «Facturada antes de su OT»`)
+      // La regla vale para Gerencia también: no se le dice lo de «Frena».
+      comprobar(!limpio(await tarjeta.textContent()).includes('la factura se registra en ese código'), `${ancho}: Gerencia lee lo de «Avisa», no lo de «Frena»`)
       comprobar((await pagina.locator('[data-registrar-factura], [data-facturar-unidad]').count()) === 0, `${ancho}: Gerencia consulta, sin «Registrar factura» ni «Facturar»`)
       comprobar(errores.length === 0, `${ancho}: Gerencia sin errores de consola${errores.length ? ` (${errores[0]})` : ''}`)
       await contexto.close()
@@ -293,6 +300,22 @@ try {
         const laCotizacion = pagina.getByText(numero, { exact: false }).first()
         await laCotizacion.waitFor({ timeout: 30000 }).catch(() => {})
         comprobar((await laCotizacion.count()) > 0, `${ancho}: la cotización está a la vista para cargar su OT`)
+        // La ventana de la OT dice que la factura ya está y toma el código que ponga.
+        const subir = pagina.getByRole('button', { name: 'Subir el PDF de la OT' }).first()
+        await subir.waitFor({ timeout: 15000 }).catch(() => {})
+        if ((await subir.count()) > 0) {
+          await subir.click()
+          const v = pagina.getByRole('dialog')
+          await v.waitFor({ timeout: 10000 })
+          const nota = v.locator('[data-unidad-ya-facturada]')
+          comprobar((await nota.count()) === 1 && limpio(await nota.textContent()).includes('toma el código interno que pongas aquí'),
+            `${ancho}: la ventana de la OT dice que la factura toma el código que se ponga`)
+          const codigo = v.locator('input[name="codigo_interno"]')
+          comprobar(((await codigo.getAttribute('aria-describedby')) ?? '').includes('eo-facturada-'), `${ancho}: y el campo del código la lee`)
+          await v.screenshot({ path: join(CAPTURAS, `6a-${ancho}-administracion-ventana-ot.png`) })
+          await v.getByRole('button', { name: 'Cancelar' }).click()
+          await v.waitFor({ state: 'detached', timeout: 10000 })
+        } else comprobar(false, `${ancho}: Administración tiene «Subir el PDF de la OT»`)
       }
       comprobar(errores.length === 0, `${ancho}: Administración sin errores de consola${errores.length ? ` (${errores[0]})` : ''}`)
       await contexto.close()

@@ -931,6 +931,9 @@ export function CargarCodigoYOt({
   const [elegida, setElegida] = useState(varias?.cual ?? 1)
   const cual = libres.includes(elegida) ? elegida : (libres[0] ?? varias?.cual ?? 1)
   const estaYaFacturada = varias?.facturadas?.find((f) => f.unidad === cual) ?? null
+  // La cotización de una sola unidad que Contabilidad facturó antes de su OT (regla 2): no hay
+  // unidad que elegir, pero quien carga la OT sabe que esa factura toma el código que ponga.
+  const facturadaAntesSola = !varias && Boolean(unidad?.facturadas?.some((f) => f.unidad === 1 && !f.codigo))
   // Las demás libres que ya tienen factura: se nombran todas, no solo la primera.
   const otrasYaFacturadas = varias?.facturadas?.filter((f) => f.unidad !== cual && libres.includes(f.unidad)) ?? []
   const hayYaFacturadas = estaYaFacturada !== null || otrasYaFacturadas.length > 0
@@ -1255,7 +1258,11 @@ export function CargarCodigoYOt({
                   ) : (
                     <>La unidad {cual} ya tiene factura: Contabilidad la registró antes de su OT, y toma el código que pongas aquí.</>
                   )}{' '}
-                  Elígela solo si esta OT es de ese mismo vehículo: la OT que entre en la unidad {cual} se queda con esa factura.
+                  {eligeLaUnidad
+                    ? `Elígela solo si esta OT es de ese mismo vehículo: la OT que entre en la unidad ${cual} se queda con esa factura.`
+                    : estaYaFacturada.codigo
+                      ? 'La OT que cargues se queda con esa factura.'
+                      : ''}
                   {otrasYaFacturadas.length > 0 && <> También ya {otrasYaFacturadas.length === 1 ? 'tiene' : 'tienen'} factura {lasOtras}.</>}
                 </>
               ) : (
@@ -1265,6 +1272,16 @@ export function CargarCodigoYOt({
                   queda con la factura de la unidad en la que entra.
                 </>
               )}
+            </p>
+          )}
+          {facturadaAntesSola && (
+            <p
+              id={`eo-facturada-${cotizacionId}`}
+              role="note"
+              data-unidad-ya-facturada
+              className="rounded-[var(--radius-base)] bg-neutro-suave px-3 py-2 text-sm text-texto"
+            >
+              La cotización ya tiene factura: Contabilidad la registró antes de su OT, y toma el código interno que pongas aquí.
             </p>
           )}
           {varias && eligeLaUnidad && (
@@ -1335,7 +1352,7 @@ export function CargarCodigoYOt({
                 // Y el aviso de la unidad ya facturada: el cursor cae aquí, y sin esto el lector de pantalla lo salta.
                 aria-describedby={
                   [
-                    varias && hayYaFacturadas ? `eo-facturada-${cotizacionId}` : null,
+                    (varias && hayYaFacturadas) || facturadaAntesSola ? `eo-facturada-${cotizacionId}` : null,
                     sugerido || sinSugerencia ? `eo-sugerido-${cotizacionId}` : null,
                     avisoForma ? `eo-forma-${cotizacionId}` : null,
                     varias?.otras?.length ? `eo-otras-${cotizacionId}` : null,

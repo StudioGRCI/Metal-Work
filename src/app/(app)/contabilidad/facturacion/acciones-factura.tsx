@@ -132,13 +132,21 @@ export function RegistrarFactura({
   // La OT que se quedó sin código la sigue frenando la base.
   const sePuedeElegir = (u: UnidadPorFacturar) => Boolean(u.codigo) || (antesDeLaOt && !u.paso && !u.ot)
   const elegibles = (unidades ?? []).filter(sePuedeElegir)
-  const todaVa = todasConOt || (antesDeLaOt && unidades !== undefined && !algunaPaso)
+  // La OT que ya está y se quedó sin código no es una OT por cargar: su parte no se factura
+  // hasta que Administración le devuelva el código, y la de toda la cotización tampoco.
+  const otSinCodigo = (unidades ?? []).find((u) => u.ot && !u.codigo)
+  const todaVa = todasConOt || (antesDeLaOt && unidades !== undefined && !algunaPaso && !otSinCodigo)
   // Con una sola unidad que se puede elegir no hay qué elegir: va esa.
   const unidadInicial = elegibles.length === 1 && !todaVa ? String(elegibles[0]?.numero ?? '') : ''
   const [unidad, setUnidad] = useState(unidadInicial)
   const elegida = unidades?.find((u) => String(u.numero) === unidad) ?? null
-  // Lo que se factura ahora todavía no tiene su OT: se dice a la vista, en la ventana.
+  // Lo que se factura ahora todavía no tiene su OT: lo dice la descripción de la ventana, que
+  // el lector oye al abrirla y cambia con la unidad elegida.
   const sinOtAhora = antesDeLaOt && (unidades ? (unidad === TODA ? !todasConOt : Boolean(elegida && !elegida.codigo)) : !codigoInterno)
+  const notaSinOt = !sinOtAhora
+    ? ''
+    : ` ${!unidades ? 'La cotización todavía no tiene su OT' : unidad === TODA ? 'Falta la OT de alguna unidad' : 'Esta unidad todavía no tiene su OT'}: la carga Administración. La factura entra igual, Tesorería la tiene por cobrar desde ya, y toma su código interno cuando la carguen.`
+  const idNota = `nota-factura-${cotizacionId}`
   // Contra qué se compara el total: lo que le toca a la unidad elegida, o la cotización entera.
   const tope = elegida ? elegida.parte : totalCotizacion
   const yaFacturado = elegida ? elegida.facturado : facturado
@@ -196,12 +204,18 @@ export function RegistrarFactura({
     <>
       {/* En «Avisa» se dice junto al botón qué falta y de quién, y que se sigue igual (decisión del plan). */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Boton type="button" tamano="sm" onClick={() => abrir()} data-registrar-factura={cotizacionId}>
+        <Boton
+          type="button"
+          tamano="sm"
+          onClick={() => abrir()}
+          data-registrar-factura={cotizacionId}
+          aria-describedby={antesDeLaOt ? idNota : undefined}
+        >
           <FilePlus2 aria-hidden className="size-4" />
           Registrar factura
         </Boton>
         {antesDeLaOt && (
-          <p className="text-xs text-texto-suave" data-factura-antes-de-la-ot>
+          <p id={idNota} className="text-xs text-texto-suave" data-factura-antes-de-la-ot>
             {unidades
               ? 'Se factura igual, sin esperar las OT que faltan: cada unidad toma su código cuando Administración la cargue.'
               : 'Se factura igual, sin esperar la OT: toma su código cuando Administración la cargue.'}
@@ -216,8 +230,8 @@ export function RegistrarFactura({
           unidades
             ? `La cotización es de ${unidades.length} unidades: di de cuál es la factura${
                 algunaPaso ? '' : ', o si es por toda la cotización'
-              }. Los datos como salen en la factura que emitiste en SUNAT, con su PDF.`
-            : `Por la cotización ${numeroCotizacion}. Los datos como salen en la factura que emitiste en SUNAT, con su PDF; entra sola a las cuentas por cobrar de Tesorería. Una cotización puede llevar varias: la inicial y el saldo.`
+              }. Los datos como salen en la factura que emitiste en SUNAT, con su PDF.${notaSinOt}`
+            : `Por la cotización ${numeroCotizacion}. Los datos como salen en la factura que emitiste en SUNAT, con su PDF; entra sola a las cuentas por cobrar de Tesorería. Una cotización puede llevar varias: la inicial y el saldo.${notaSinOt}`
         }
         ancho="md"
       >
@@ -235,8 +249,10 @@ export function RegistrarFactura({
                   ? 'La factura por toda la cotización (un adelanto, por ejemplo) se reparte en partes iguales entre sus unidades.'
                   : antesDeLaOt
                     ? algunaPaso
-                      ? 'La unidad que todavía no tiene su OT también se factura: toma su código cuando la carguen. Ya no hay factura por toda la cotización: cada unidad que queda lleva la suya.'
-                      : 'La unidad que todavía no tiene su OT también se factura, y la factura por toda la cotización se reparte en partes iguales: cada unidad toma su código cuando la carguen.'
+                      ? 'También se elige la unidad que todavía no tiene su OT. Ya no hay factura por toda la cotización: cada unidad que queda lleva la suya.'
+                      : otSinCodigo
+                        ? `También se elige la unidad que todavía no tiene su OT. La de toda la cotización va cuando la OT ${otSinCodigo.ot} tenga otra vez su código.`
+                        : 'También se elige la unidad que todavía no tiene su OT, y la factura por toda la cotización se reparte en partes iguales entre sus unidades.'
                   : algunaPaso
                     ? 'Se elige la unidad que ya tiene su OT. Ya no hay factura por toda la cotización: cada unidad que queda lleva la suya.'
                     : 'Se elige la unidad que ya tiene su OT con código. La factura por toda la cotización se registra cuando todas lo tengan.'
@@ -265,22 +281,12 @@ export function RegistrarFactura({
                     ? `Toda la cotización · ${unidades.length} unidades, en partes iguales`
                     : algunaPaso
                       ? `Toda la cotización · no va: ${cuantasPasaron === 1 ? 'una unidad pasó' : `${cuantasPasaron} unidades pasaron`} a otro comprador`
-                      : 'Toda la cotización · cuando estén todas las OT'}
+                      : antesDeLaOt && otSinCodigo
+                        ? `Toda la cotización · no va: la OT ${otSinCodigo.ot} se quedó sin código`
+                        : 'Toda la cotización · cuando estén todas las OT'}
                 </option>
               </Seleccion>
             </Campo>
-          )}
-          {/* Lo que falta y de quién, a la vista: la factura entra igual y no hay otra ventana que lo diga. */}
-          {sinOtAhora && (
-            <p role="status" className="rounded-[var(--radius-base)] bg-neutro-suave px-3 py-2 text-sm text-texto" data-sin-ot-ahora>
-              {!unidades
-                ? 'La cotización todavía no tiene su OT: la carga Administración.'
-                : unidad === TODA
-                  ? 'Falta que Administración cargue la OT de alguna unidad.'
-                  : 'Esta unidad todavía no tiene su OT: la carga Administración.'}{' '}
-              La factura entra igual y Tesorería la tiene por cobrar desde ya; toma su código interno cuando la carguen, y Administración lo ve en
-              «Entre áreas».
-            </p>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo etiqueta="Número de factura" htmlFor={campo('numero')} requerido ayuda="La serie, un guion y el número: E001-626.">

@@ -90,6 +90,8 @@ begin
   -- (`facturas_venta_toman_su_codigo`). Nada más cambia con él.
   if old.codigo_interno is null and new.codigo_interno is not null
      and coalesce(current_setting('metalwork.factura_toma_su_codigo', true), '') = old.id::text
+     -- La marca vale solo dentro de una función dueña: la sesión de la gente no la usa aunque la ponga.
+     and current_user not in ('authenticated', 'anon', 'service_role')
      and (to_jsonb(new) - v_cambian - 'codigo_interno') is not distinct from (to_jsonb(old) - v_cambian - 'codigo_interno') then
     return new;
   end if;
@@ -113,6 +115,7 @@ begin
   -- Regla 2: la unidad facturada antes de su OT toma su código una sola vez.
   if old.codigo_interno is null and new.codigo_interno is not null
      and coalesce(current_setting('metalwork.factura_toma_su_codigo', true), '') = old.factura_id::text
+     and current_user not in ('authenticated', 'anon', 'service_role')
      and (to_jsonb(new) - 'actualizado_en' - 'codigo_interno') is not distinct from (to_jsonb(old) - 'actualizado_en' - 'codigo_interno') then
     return new;
   end if;
@@ -218,7 +221,7 @@ begin
     if v_codigo is null then
       v_sin_ot := public.entre_areas_deja_seguir('CODIGO_INTERNO_PARA_FACTURAR', 'FACTURA_VENTA', p_id,
         'Factura ' || coalesce(v_numero, 'sin número') || ' · cotización ' || v_cot.numero, null, null,
-        'Contabilidad la registró antes de la OT' || case when v_unidades > 1 then ' de la unidad ' || v_unidad else '' end || '.');
+        'Se registró antes de la OT' || case when v_unidades > 1 then ' de la unidad ' || v_unidad else '' end || '.');
     end if;
     if v_codigo is null and v_unidades = 1 and not v_sin_ot then
       raise exception 'La cotización % todavía no tiene código interno: lo pone Administración al cargar la OT.', v_cot.numero
@@ -237,7 +240,20 @@ begin
     if v_con_ot < v_unidades then
       v_sin_ot := public.entre_areas_deja_seguir('CODIGO_INTERNO_PARA_FACTURAR', 'FACTURA_VENTA', p_id,
         'Factura ' || coalesce(v_numero, 'sin número') || ' · cotización ' || v_cot.numero, null, null,
-        'Contabilidad la registró por toda la cotización con ' || (v_unidades - v_con_ot) || ' de sus ' || v_unidades || ' OT por cargar.');
+        'Se registró por toda la cotización con ' || (v_unidades - v_con_ot) || ' de sus ' || v_unidades || ' OT por cargar.');
+    end if;
+    -- Como con una unidad sola: la OT que ya está y se quedó sin código no es una OT por
+    -- cargar, y su parte no se factura hasta que Administración le devuelva el código.
+    -- Solo cuando la regla deja seguir: en «Frena» el mensaje es el de antes.
+    if v_sin_ot then
+      select o.numero into v_ot_sin from public.ordenes_trabajo o
+       where o.cotizacion_pdf_id = p_cotizacion and o.estado <> 'ANULADA'
+         and v_codigos[coalesce(o.numero_de_unidad, 1)] is null
+       order by o.creado_en desc limit 1;
+      if v_ot_sin is not null then
+        raise exception 'La OT % de la cotización % se quedó sin código interno: Administración se lo vuelve a dar con «Editar OT», y entonces se factura.', v_ot_sin, v_cot.numero
+          using errcode = 'check_violation';
+      end if;
     end if;
     if v_con_ot < v_unidades and not v_sin_ot then
       raise exception 'La cotización % tiene % de sus % OT con código interno: la factura de toda la cotización se registra cuando estén todas. Mientras tanto se factura cada unidad que ya lo tiene.',
@@ -303,6 +319,7 @@ begin
   perform public.notificar_a_permiso('tesoreria.registrar_cobros', 'Factura por cobrar: ' || v_numero,
     coalesce(v_cli, 'Cliente sin registrar') || ' · '
       || case when v_unidad = 0 then 'toda la cotización ' || v_cot.numero || ', ' || v_unidades || ' unidades'
+                || case when v_con_ot < v_unidades then ', ' || (v_unidades - v_con_ot) || ' todavía sin OT' else '' end
               when v_codigo is null then 'cotización ' || v_cot.numero
                 || case when v_unidades > 1 then ', unidad ' || v_unidad || ' de ' || v_unidades else '' end
                 || ', todavía sin OT ni código interno'
@@ -568,7 +585,7 @@ begin
     select c.id as cot, k.unidad
       from public.cotizaciones_pdf c
       cross join lateral generate_series(1, c.cantidad_unidades::integer) as k(unidad)
-     where c.id = any(p_ids) and c.cantidad_unidades > 1
+     where c.id = any(p_ids)
        and not exists (select 1 from public.ordenes_trabajo o
                         where o.cotizacion_pdf_id = c.id and o.estado <> 'ANULADA'
                           and coalesce(o.numero_de_unidad, 1) = k.unidad)
@@ -584,13 +601,15 @@ begin
        where f.cotizacion_pdf_id = l.cot and f.anulada_en is null
          and p.numero_de_unidad = l.unidad
          and (select count(*) from public.facturas_venta_unidades x where x.factura_id = f.id) = 1) fx on fx.facturas > 0
-   where (select count(*) from libres m where m.cot = l.cot) > 1
+   -- Con una sola libre (o una sola unidad) no hay duda de vehículo: sale solo la
+   -- factura registrada antes de su OT, para que quien la carga sepa que toma su código.
+   where (select count(*) from libres m where m.cot = l.cot) > 1 or fx.codigos is null
    order by l.cot, l.unidad;
 end;
 $function$;
 
 comment on function public.unidades_libres_ya_facturadas(uuid[]) is
-  'De las cotizaciones de varias unidades a las que les falta más de una OT: las unidades libres que ya tienen una factura propia, con el código con que se facturaron. Vacío si se facturaron antes de su OT (regla 2 de «Entre áreas»). Solo responde a quien carga órdenes. Migraciones 20261126998000 y 20261229600000.';
+  'Las unidades libres (sin OT) que ya tienen una factura propia, con el código con que se facturaron. Con más de una libre, todas: la OT que se cargue puede quedarse con la factura de otro vehículo. Con una sola libre, o en la cotización de una unidad, solo la que Contabilidad facturó antes de su OT (regla 2 de «Entre áreas»), con el código vacío: la OT que se cargue le da su código. Solo responde a quien carga órdenes. Migraciones 20261126998000 y 20261229600000.';
 
 -- 6. La regla 2 gobierna su candado y pasa a su modo aprobado ---------------------------------------
 -- Sin motivo escrito (decisión 5): la factura sin código ya dice qué falta.

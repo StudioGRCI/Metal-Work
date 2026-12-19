@@ -10,8 +10,9 @@
 --   4. En una cotización de tres unidades: la factura de la unidad 2 y la de
 --      toda la cotización entran sin OT. La ventana de la OT ve la unidad 2
 --      «ya facturada» aunque no tenga código. Cada unidad toma su código al
---      cargarse la suya, y el pendiente de toda la cotización se cierra con la
---      última.
+--      cargarse la suya. La OT de la unidad 3 se queda sin código: otra factura
+--      de toda la cotización no entra, y cuando Administración le devuelve el
+--      código con «Editar OT», la factura lo toma y su pendiente se cierra.
 --   5. La factura anulada cierra su pendiente y ya no toma el código.
 --   6. Lo que sigue frenando: la cotización sin aprobar no se factura, y el
 --      almacenero no factura.
@@ -32,15 +33,15 @@ insert into public.sedes (codigo, nombre) values ('QA587', 'Taller prueba de la 
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['VENDEDOR', 'GERENTE', 'ADMINISTRACION', 'CONTABILIDAD', 'TESORERIA', 'ALMACENERO'] loop
+  foreach v in array array['VENDEDOR', 'GERENTE', 'ADMINISTRACION', 'CONTABILIDAD', 'TESORERIA', 'ALMACENERO', 'DISENO'] loop
     v_id := test.crear_usuario(initcap(v), 'Check 587', lower(v) || '.587@prueba.local', v, (select id from public.sedes where codigo = 'QA587'));
     perform set_config('prueba.' || lower(v), v_id::text, true);
   end loop;
   foreach v in array array['cot1', 'cot3', 'cotn', 'cotx', 'ot1', 'ot31', 'ot32', 'ot33', 'otx',
-                           'f1', 'f32', 'f30', 'fn', 'fx', 'fr', 'c1'] loop
+                           'f1', 'f32', 'f30', 'f3b', 'fn', 'fx', 'fr', 'c1'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
-  foreach v in array array['f1:f1', 'f32:f32', 'f30:f30', 'fn:fn', 'fx:fx', 'fr:fr', 'c1:f1'] loop
+  foreach v in array array['f1:f1', 'f32:f32', 'f30:f30', 'f3b:f3b', 'fn:fn', 'fx:fx', 'fr:fr', 'c1:f1'] loop
     perform set_config('prueba.' || split_part(v, ':', 1) || '_ruta',
                        current_setting('prueba.' || split_part(v, ':', 2), true) || '/' || gen_random_uuid() || '.pdf', true);
   end loop;
@@ -101,7 +102,7 @@ select 'cotizaciones-pdf', 'cot/' || current_setting('prueba.' || c) || '/v1.pdf
   from unnest(array['cot1', 'cot3', 'cotn', 'cotx']) c;
 insert into storage.objects (bucket_id, name, owner_id, metadata)
 select 'facturas-venta', current_setting('prueba.' || f || '_ruta'), current_setting('prueba.contabilidad'), '{"mimetype": "application/pdf", "size": 900}'::jsonb
-  from unnest(array['f1', 'f32', 'f30', 'fn', 'fx', 'fr']) f;
+  from unnest(array['f1', 'f32', 'f30', 'f3b', 'fn', 'fx', 'fr']) f;
 insert into storage.objects (bucket_id, name, owner_id, metadata)
 values ('cobros-venta', current_setting('prueba.c1_ruta'), current_setting('prueba.tesoreria'), '{"mimetype": "application/pdf", "size": 900}'::jsonb);
 
@@ -164,6 +165,11 @@ select test.afirmar(
 -- ============================================ 3. Administración carga la OT y la factura toma su código
 select pg_temp.como('administracion');
 set local role authenticated;
+-- La ventana de la OT de una cotización de una sola unidad sabe que la factura ya está y toma su código.
+select test.afirmar(
+  (select count(*) = 1 and bool_and(numero_de_unidad = 1 and codigo_facturado is null)
+     from public.unidades_libres_ya_facturadas(array[pg_temp.id('cot1')])),
+  'la cotización de una unidad facturada antes de su OT sale para la ventana de la OT, sin código');
 select pg_temp.cargar_en('cot1', 'ot1', 'qa-587 uno', '95871', null);
 reset role;
 select test.afirmar(
@@ -218,16 +224,49 @@ select test.afirmar(
   and pg_temp.pendientes('f32', 'CERRADO') = 1 and pg_temp.pendientes('f30', 'ABIERTO') = 1,
   'con la OT de la unidad 2, su factura toma el código y cierra; la de toda la cotización espera la 3');
 
--- La unidad 3 recibe su código después de cargada la OT: la OT entra sin código y Administración se lo da.
+-- La unidad 3 se queda sin código con su OT ya cargada (la OT entra sin que la
+-- factura lo vea, y su unidad queda sin código): no es una OT por cargar.
+set constraints all immediate;
+alter table public.ordenes_trabajo disable trigger trg_ot_da_su_codigo_a_la_factura;
 select pg_temp.como('administracion');
 set local role authenticated;
 select pg_temp.cargar_en('cot3', 'ot33', 'qa-587 tres-3', '95874', 3);
 reset role;
+set constraints all immediate;
+alter table public.ordenes_trabajo enable trigger trg_ot_da_su_codigo_a_la_factura;
+set local session_replication_role = replica;
+update public.unidades set codigo_interno = null
+ where id = (select unidad_id from public.ordenes_trabajo where id = pg_temp.id('ot33'));
+set local session_replication_role = origin;
+select test.afirmar(pg_temp.pendientes('f30', 'ABIERTO') = 1, 'sin el código de la unidad 3, la de toda la cotización sigue esperando');
+
+-- Otra de toda la cotización no entra: la OT de la unidad 3 ya está, le falta el código.
+select pg_temp.como('contabilidad');
+set local role authenticated;
+select test.debe_fallar($q$select pg_temp.facturar('f3b', 'cot3', 'E001-58733', 3000, 0)$q$,
+  'la de toda la cotización con una OT sin código no entra', 'se quedó sin código interno');
+select test.debe_fallar($q$select pg_temp.facturar('f3b', 'cot3', 'E001-58733', 3000, 3)$q$,
+  'ni la de la unidad 3', 'se quedó sin código interno');
+reset role;
+select test.afirmar(pg_temp.pendientes('f3b', 'ABIERTO') = 0, 'y no deja pendiente');
+
+-- Diseño le pone el código a la unidad desde su ficha (sin tocar la OT): la
+-- factura lo toma por su unidad. «Editar OT» de Administración también llega,
+-- porque además cambia la OT.
+select pg_temp.como('diseno');
+set local role authenticated;
+update public.unidades set codigo_interno = 'qa-587 tres-3'
+ where id = (select unidad_id from public.ordenes_trabajo where id = pg_temp.id('ot33'));
+reset role;
+select test.afirmar(
+  (select public.normalizar_codigo_interno(u.codigo_interno) = 'QA-587 TRES-3' from public.unidades u
+     join public.ordenes_trabajo o on o.unidad_id = u.id where o.id = pg_temp.id('ot33')),
+  'Diseño le devolvió el código a la unidad 3');
 select test.afirmar(
   (select string_agg(codigo_interno, ',' order by numero_de_unidad) = 'QA-587 TRES-1,QA-587 TRES-2,QA-587 TRES-3'
      from public.facturas_venta_unidades where factura_id = pg_temp.id('f30'))
   and pg_temp.pendientes('f30', 'CERRADO') = 1,
-  'con la última OT, la de toda la cotización tiene sus tres códigos y su pendiente se cierra');
+  'con el código de la unidad 3, la de toda la cotización tiene sus tres códigos y su pendiente se cierra');
 select test.afirmar(
   (select count(*) = 3 from public.v_facturas_venta_por_unidad where factura_id = pg_temp.id('f30') and codigo_interno like 'QA-587 TRES-%'),
   'y lo de cada unidad cae en su código, como cuando se factura con la OT cargada');

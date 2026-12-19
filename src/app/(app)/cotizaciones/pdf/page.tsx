@@ -238,12 +238,11 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
       return null
     }),
     // A quien carga la OT: las unidades libres que ya tienen factura, para avisarle antes de que
-    // otro vehículo se quede con ella. Solo puede pasar si falta más de una OT. Es un aviso de
+    // otro vehículo se quede con ella (si falta más de una OT), o para decirle que la factura
+    // registrada antes de su OT toma el código que ponga (regla 2, entrega 6A). Es un aviso de
     // más: si no se lee, la ventana sigue como siempre.
     cargaOt
-      ? unidadesLibresYaFacturadas(
-          visibles.flatMap((c) => (c.id && sinCodigo(c) && (c.cantidad_unidades ?? 1) > 1 && (c.ordenes_faltantes ?? 0) > 1 ? [c.id] : [])),
-        ).catch((e: unknown) => {
+      ? unidadesLibresYaFacturadas(visibles.flatMap((c) => (c.id && sinCodigo(c) ? [c.id] : []))).catch((e: unknown) => {
           console.error('Cotización: no se pudo leer qué unidades sin OT ya tienen factura.', e)
           return null
         })

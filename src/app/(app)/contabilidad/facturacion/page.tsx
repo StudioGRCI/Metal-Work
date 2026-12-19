@@ -75,8 +75,10 @@ function estadoDe(c: CotizacionParaFacturar): Estado {
   const como = c.unidades.filter((u) => !pasaron.has(u.numero)).map(comoVaLaUnidad)
   const sinOt = como.filter((x) => x === 'SIN_OT').length
   if (sinOt === como.length) {
-    const facturadaAntes = c.facturas.some((f) => !f.anulada_en)
-    return { etiqueta: facturadaAntes ? 'Facturada antes de sus OT' : 'Sin código interno', tono: 'neutro' }
+    // Facturadas antes de su OT (regla 2): todas, o solo algunas de las que quedan.
+    const conFactura = c.unidades.filter((u) => !pasaron.has(u.numero) && u.facturas > 0).length
+    if (conFactura === 0) return { etiqueta: 'Sin código interno', tono: 'neutro' }
+    return { etiqueta: conFactura === como.length ? 'Facturada antes de sus OT' : 'Facturada en parte, antes de sus OT', tono: 'neutro' }
   }
   if (c.unidades.some(esperaFactura)) {
     // Lo facturado de la unidad que pasó no hace «en parte» a las que quedan (auditoría, tercera vuelta).
@@ -178,11 +180,9 @@ export default async function PaginaFacturacion() {
   const puedeBajar = puede(perfil, PERMISOS_BAJAR_COTIZACION)
   const factura = puede(perfil, 'contabilidad.facturar')
   // Regla 2 de «Entre áreas» (entrega 6A): en «Avisa», Contabilidad factura contra la cotización
-  // aprobada sin esperar la OT, y la factura toma su código cuando Administración la carga.
-  const [bandeja, antesDeLaOt] = await Promise.all([
-    bandejaDeFacturacion(),
-    factura ? ventaSinEsperar(REGLAS_DE_LA_VENTA.facturaAntesDeLaOt) : Promise.resolve(false),
-  ])
+  // aprobada sin esperar la OT, y la factura toma su código cuando Administración la carga. Se lee
+  // para todos: Gerencia consulta y tiene que leer lo mismo que vale; los botones siguen con `factura`.
+  const [bandeja, antesDeLaOt] = await Promise.all([bandejaDeFacturacion(), ventaSinEsperar(REGLAS_DE_LA_VENTA.facturaAntesDeLaOt)])
   const hoy = hoyLima()
   const ids = bandeja.flatMap((c) => (c.cotizacion_id ? [c.cotizacion_id] : []))
   // El recorrido va aparte: si no se puede leer, la pantalla sigue con lo demás y lo dice en su lugar.
@@ -193,10 +193,26 @@ export default async function PaginaFacturacion() {
   })
   const diasDe = (c: CotizacionParaFacturar) => laQueMasEspera(c)?.dias ?? null
   // Lo que espera factura va primero, de lo más antiguo a lo más nuevo, y la que está en
-  // corrección después, porque no se puede facturar todavía; luego lo facturado y al final
-  // lo que espera su OT.
+  // corrección después, porque no se puede facturar todavía. En «Avisa» (regla 2), después la
+  // que se puede facturar sin esperar su OT y todavía no tiene factura; luego lo facturado y al
+  // final lo que espera su OT.
+  const facturableSinOt = (c: CotizacionParaFacturar) => {
+    if (!antesDeLaOt || c.paso_a_otro_comprador || c.en_correccion) return false
+    const pasaron = lasQuePasaron(c)
+    return c.unidades.some((u) => !pasaron.has(u.numero) && !u.codigo && !u.ot && u.facturas === 0)
+  }
   const turno = (c: CotizacionParaFacturar) =>
-    c.paso_a_otro_comprador ? 2 : !c.unidades.some((u) => u.codigo) ? 3 : porFacturar(c) ? (c.en_correccion ? 1 : 0) : 2
+    c.paso_a_otro_comprador
+      ? 3
+      : porFacturar(c)
+        ? c.en_correccion
+          ? 1
+          : 0
+        : facturableSinOt(c)
+          ? 2
+          : !c.unidades.some((u) => u.codigo)
+            ? 4
+            : 3
   const cotizaciones = [...bandeja].sort((a, b) => turno(a) - turno(b) || (turno(a) === 0 ? (diasDe(b) ?? -1) - (diasDe(a) ?? -1) : 0))
   // Una fila por unidad que espera factura: cada una lleva la suya. Primero las que Contabilidad
   // puede facturar ya, de la que más espera a la que menos; las que están en corrección, al final.
