@@ -78,6 +78,14 @@ export const REGLAS_DEL_VEHICULO_Y_LA_AVERIA = {
 
 export type ReglaDelVehiculoYLaAveria = (typeof REGLAS_DEL_VEHICULO_Y_LA_AVERIA)[keyof typeof REGLAS_DEL_VEHICULO_Y_LA_AVERIA]
 
+/** Las de venta y garantías del plan (entrega 6). */
+export const REGLAS_DE_LA_VENTA = {
+  /** N.º 2: Contabilidad factura contra la cotización aprobada antes de la OT, y la factura toma su código cuando Administración la carga. */
+  facturaAntesDeLaOt: 'CODIGO_INTERNO_PARA_FACTURAR',
+} as const
+
+export type ReglaDeLaVenta = (typeof REGLAS_DE_LA_VENTA)[keyof typeof REGLAS_DE_LA_VENTA]
+
 /** Toda regla que una pantalla deja seguir con un motivo. */
 export type ReglaQueDejaSeguir = ReglaDeCompras | ReglaDeMateriales
 

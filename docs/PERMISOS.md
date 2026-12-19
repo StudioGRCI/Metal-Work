@@ -1426,6 +1426,29 @@ Con su regla en FRENA, vuelve lo de antes: el ingreso a fabricación pide su
 código con OT y la avería, un equipo del padrón. Lo comprueban el check 586 y
 `herramientas/banco/probar-vehiculo-y-averia-sin-esperar.mjs`.
 
+## La factura antes de la OT
+
+Desde la migración `20261229600000` (plan «áreas conectadas pero
+independientes», entrega 6A; StudioGRCI, 2026-12-16, decisiones 1 y 4). La
+regla 2 de «Entre áreas» (`CODIGO_INTERNO_PARA_FACTURAR`) pasa a gobernar su
+candado y queda en AVISA. El paso que falta es de `ordenes.crear`
+(Administración).
+
+| Qué | Quién | Cómo |
+| --- | --- | --- |
+| Registrar la factura de una cotización aprobada sin OT, en `/contabilidad/facturacion` | `contabilidad.facturar` (Contabilidad) | La de una unidad, la de una unidad sin OT de una cotización de varias o la de toda la cotización. Entra sin código interno, Tesorería la tiene por cobrar desde ya (con un aviso que dice que no tiene OT) y a Administración le queda el pendiente. Sin motivo escrito: lo dice junto al botón. La OT que se quedó sin código y la unidad que pasó a otro comprador siguen sin facturarse. |
+| Cargar la OT de esa cotización, en `/cotizaciones/pdf` | `ordenes.crear` (Administración) | Como siempre. La factura toma el código de su unidad sola, una vez; el pendiente se cierra cuando todas sus unidades lo tienen y a Contabilidad le llega el aviso. La ventana de la OT avisa qué unidad libre ya tiene factura. |
+| Cobrar la factura sin código, en `/tesoreria/por-cobrar` | quien ya cobra (Tesorería) | Igual que las demás; el aviso del cobro dice la cotización. |
+| Consultar la factura antes de su OT | quien ve las cotizaciones aprobadas (Gerencia) | La tarjeta dice «Facturada antes de su OT», sin botones. |
+
+Una factura anulada cierra su pendiente y ya no toma código. Lo que dice una
+factura no se corrige: el código se escribe solo, una vez, y solo desde la
+carga de la OT.
+
+Con la regla en FRENA, vuelve lo de antes: la factura pide la OT con su
+código. Lo comprueban el check 587 y
+`herramientas/banco/probar-factura-antes-de-la-ot.mjs`.
+
 ## El menú de cada puesto
 
 Desde el 2026-10-14 cada puesto tiene su propio menú (`MENU_POR_PUESTO` en

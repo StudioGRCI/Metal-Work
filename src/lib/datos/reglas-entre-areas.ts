@@ -5,10 +5,12 @@ import type { ModoDeRegla } from '@/lib/dominio/estado-de-la-ot'
 import {
   REGLAS_DE_COMPRAS,
   REGLAS_DE_MATERIALES,
+  REGLAS_DE_LA_VENTA,
   REGLAS_DE_PERSONAL,
   REGLAS_DEL_CRONOGRAMA,
   REGLAS_DEL_VEHICULO_Y_LA_AVERIA,
   type ReglaDeCompras,
+  type ReglaDeLaVenta,
   type ReglaDeMateriales,
   type ReglaDePersonal,
   type ReglaDelCronograma,
@@ -89,6 +91,21 @@ export async function vehiculoYAveriaSinEsperar(regla: ReglaDelVehiculoYLaAveria
   if (reglas === null || !reglas[regla].gobernada) return false
   return reglas[regla].modo === 'AVISA' || reglas[regla].modo === 'SE_QUITA'
 }
+
+/**
+ * Si hoy Contabilidad factura contra la cotización aprobada sin esperar su OT
+ * (regla 2, entrega 6A). Sin poder leerla, `false`, y se anota en el registro
+ * del servidor: la pantalla sigue como antes, con la unidad «sin OT».
+ */
+export async function ventaSinEsperar(regla: ReglaDeLaVenta): Promise<boolean> {
+  const reglas = await reglasDeLaVenta()
+  if (reglas === null || !reglas[regla].gobernada) return false
+  return reglas[regla].modo === 'AVISA' || reglas[regla].modo === 'SE_QUITA'
+}
+
+const reglasDeLaVenta = cache(
+  async (): Promise<Record<ReglaDeLaVenta, ReglaDeComprasHoy> | null> => leerReglas(Object.values(REGLAS_DE_LA_VENTA), 'venta'),
+)
 
 const reglasDelVehiculoYLaAveria = cache(
   async (): Promise<Record<ReglaDelVehiculoYLaAveria, ReglaDeComprasHoy> | null> =>

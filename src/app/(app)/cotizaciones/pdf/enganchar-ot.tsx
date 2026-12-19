@@ -149,7 +149,7 @@ export function EngancharOtRegistrada({
   unidades: number
   libres: number[]
   /** Las unidades libres que ya tienen una factura propia (su OT se anuló después de facturarla). */
-  facturadas?: { unidad: number; codigo: string }[]
+  facturadas?: { unidad: number; codigo: string | null }[]
 }) {
   const [abierta, setAbierta] = useState(false)
   // Lo que la ventana ofrecía al abrirse. La pantalla se pone al día con la
@@ -322,8 +322,16 @@ export function EngancharOtRegistrada({
             >
               {yaFacturada && (
                 <>
-                  La unidad {yaFacturada.unidad} ya tiene una factura con el código{' '}
-                  <span className="font-mono whitespace-nowrap">{yaFacturada.codigo}</span>, de una OT que se anuló: esta OT se quedaría con ella.
+                  {yaFacturada.codigo ? (
+                    <>
+                      La unidad {yaFacturada.unidad} ya tiene una factura con el código{' '}
+                      <span className="font-mono whitespace-nowrap">{yaFacturada.codigo}</span>, de una OT que se anuló: esta OT se quedaría con ella.
+                    </>
+                  ) : (
+                    <>
+                      La unidad {yaFacturada.unidad} ya tiene una factura, registrada antes de su OT: esta OT se quedaría con ella y le daría su código.
+                    </>
+                  )}
                 </>
               )}
             </p>

@@ -904,7 +904,8 @@ export function CargarCodigoYOt({
    * `facturadas`, las unidades sin OT que ya tienen una factura propia (su OT se
    * anuló después de facturarla) cuando falta cargar más de una: la factura
    * sigue al número de la unidad, y la OT que lo ocupe se queda con ella
-   * (migración 20261126998000). `libres`, las unidades que todavía esperan su
+   * (migración 20261126998000), o que Contabilidad facturó antes de su OT
+   * (`codigo` nulo, migración 20261229600000). `libres`, las unidades que todavía esperan su
    * OT: con más de una, Administración elige cuál carga (entrega 3, migración
    * 20261127010000) y `cual` es la que viene elegida, la primera libre.
    */
@@ -913,7 +914,7 @@ export function CargarCodigoYOt({
     de: number
     libres?: number[]
     otras?: { unidad: number; codigo: string }[]
-    facturadas?: { unidad: number; codigo: string }[]
+    facturadas?: { unidad: number; codigo: string | null }[]
   }
 }) {
   const varias = unidad && unidad.de > 1 ? unidad : null
@@ -936,7 +937,14 @@ export function CargarCodigoYOt({
   const lasOtras = otrasYaFacturadas.map((f, i) => (
     <span key={f.unidad}>
       {i > 0 && (i === otrasYaFacturadas.length - 1 ? ' y ' : ', ')}
-      la unidad {f.unidad} (código <span className="font-mono whitespace-nowrap">{f.codigo}</span>)
+      la unidad {f.unidad}{' '}
+      {f.codigo ? (
+        <>
+          (código <span className="font-mono whitespace-nowrap">{f.codigo}</span>, de una OT que se anuló)
+        </>
+      ) : (
+        '(registrada antes de su OT)'
+      )}
     </span>
   ))
   const router = useRouter()
@@ -1239,14 +1247,20 @@ export function CargarCodigoYOt({
             >
               {estaYaFacturada ? (
                 <>
-                  La unidad {cual} ya tiene factura: se facturó con el código{' '}
-                  <span className="font-mono whitespace-nowrap">{estaYaFacturada.codigo}</span>, de una OT que se anuló. Elígela solo si
-                  esta OT es de ese mismo vehículo: la OT que entre en la unidad {cual} se queda con esa factura.
+                  {estaYaFacturada.codigo ? (
+                    <>
+                      La unidad {cual} ya tiene factura: se facturó con el código{' '}
+                      <span className="font-mono whitespace-nowrap">{estaYaFacturada.codigo}</span>, de una OT que se anuló.
+                    </>
+                  ) : (
+                    <>La unidad {cual} ya tiene factura: Contabilidad la registró antes de su OT, y toma el código que pongas aquí.</>
+                  )}{' '}
+                  Elígela solo si esta OT es de ese mismo vehículo: la OT que entre en la unidad {cual} se queda con esa factura.
                   {otrasYaFacturadas.length > 0 && <> También ya {otrasYaFacturadas.length === 1 ? 'tiene' : 'tienen'} factura {lasOtras}.</>}
                 </>
               ) : (
                 <>
-                  Ya {otrasYaFacturadas.length === 1 ? 'tiene' : 'tienen'} factura, de una OT que se anuló, {lasOtras}. Si esta OT es de
+                  Ya {otrasYaFacturadas.length === 1 ? 'tiene' : 'tienen'} factura {lasOtras}. Si esta OT es de
                   {otrasYaFacturadas.length === 1 ? ' ese vehículo, elige esa unidad' : ' uno de esos vehículos, elige su unidad'}: la OT se
                   queda con la factura de la unidad en la que entra.
                 </>
@@ -1278,7 +1292,7 @@ export function CargarCodigoYOt({
                   const facturada = varias.facturadas?.find((f) => f.unidad === k)
                   return (
                     <option key={k} value={k}>
-                      {`Unidad ${k} de ${varias.de}${facturada ? ` · ya facturada (${facturada.codigo})` : ''}`}
+                      {`Unidad ${k} de ${varias.de}${facturada ? (facturada.codigo ? ` · ya facturada (${facturada.codigo})` : ' · ya facturada, antes de su OT') : ''}`}
                     </option>
                   )
                 })}

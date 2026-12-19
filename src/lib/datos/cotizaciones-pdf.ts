@@ -409,20 +409,21 @@ export async function catalogosDeCotizacion() {
 /**
  * De las cotizaciones de varias unidades a las que les falta más de una OT: las
  * unidades libres que ya tienen una factura propia (se facturaron y después se
- * anuló su OT), con el código con que se facturaron. La factura sigue al número
+ * anuló su OT), con el código con que se facturaron; o nulo si Contabilidad la
+ * registró antes de su OT (regla 2 en «Avisa», migración 20261229600000). La factura sigue al número
  * de la unidad, así que la OT que ocupe ese número se queda con ella: la
  * ventana de la OT lo avisa (migración 20261126998000). Solo responde a quien
  * carga órdenes; sin montos.
  */
-export async function unidadesLibresYaFacturadas(ids: string[]): Promise<Map<string, { unidad: number; codigo: string }[]>> {
-  const mapa = new Map<string, { unidad: number; codigo: string }[]>()
+export async function unidadesLibresYaFacturadas(ids: string[]): Promise<Map<string, { unidad: number; codigo: string | null }[]>> {
+  const mapa = new Map<string, { unidad: number; codigo: string | null }[]>()
   const unicos = [...new Set(ids)]
   if (unicos.length === 0) return mapa
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('unidades_libres_ya_facturadas', { p_ids: unicos })
   if (error) throw new Error(`No se pudo leer qué unidades sin OT ya tienen factura: ${error.message}`)
   for (const f of data ?? []) {
-    if (!f.cotizacion || f.numero_de_unidad == null || !f.codigo_facturado) continue
+    if (!f.cotizacion || f.numero_de_unidad == null) continue
     mapa.set(f.cotizacion, [...(mapa.get(f.cotizacion) ?? []), { unidad: Number(f.numero_de_unidad), codigo: f.codigo_facturado }])
   }
   return mapa

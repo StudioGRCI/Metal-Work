@@ -10,10 +10,12 @@ import { DetalleEnTelefono, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { bandejaDeFacturacion, type CotizacionParaFacturar } from '@/lib/datos/facturacion'
 import { recorridoDeCotizaciones, type Recorridos } from '@/lib/datos/recorrido'
+import { ventaSinEsperar } from '@/lib/datos/reglas-entre-areas'
 import { PERMISOS_BAJAR_COTIZACION, rutaParaBajarCotizacion } from '@/lib/descarga'
 import { nombreMoneda } from '@/lib/dominio/caja'
 import { comoVaLaUnidad, esperaFactura, rotuloDeCodigos, totalConIgv, type UnidadDeCotizacion } from '@/lib/dominio/finanzas'
 import { describirRecorridoDeLaCotizacion, haceDias } from '@/lib/dominio/recorrido'
+import { REGLAS_DE_LA_VENTA } from '@/lib/dominio/seguir-sin-esperar'
 import { fecha, hoyLima, moneda, parteDe, porcentaje, type CodigoMoneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
@@ -47,6 +49,8 @@ function estadoDeUnidad(u: UnidadDeCotizacion, sola: boolean, paso = false): Est
   const como = comoVaLaUnidad(u)
   // Con su OT y sin código: no falta cargarla, falta que Administración le devuelva el código (entrega 3).
   if (como === 'SIN_OT' && u.ot) return { etiqueta: sola ? 'Sin código interno' : 'Su OT sin código', tono: 'aviso' }
+  // Facturada contra la cotización antes de su OT (regla 2, entrega 6A): espera a Administración, no a Contabilidad.
+  if (como === 'SIN_OT' && u.facturas > 0) return { etiqueta: 'Facturada antes de su OT', tono: 'neutro' }
   if (como === 'SIN_OT') return { etiqueta: sola ? 'Sin código interno' : 'Falta su OT', tono: 'neutro' }
   if (como === 'POR_FACTURAR') return { etiqueta: 'Por facturar', tono: 'aviso' }
   // Facturada en dólares una cotización en soles (o al revés): no se compara, pero tampoco se la da por entera o por parte.
@@ -70,7 +74,10 @@ function estadoDe(c: CotizacionParaFacturar): Estado {
   const pasaron = lasQuePasaron(c)
   const como = c.unidades.filter((u) => !pasaron.has(u.numero)).map(comoVaLaUnidad)
   const sinOt = como.filter((x) => x === 'SIN_OT').length
-  if (sinOt === como.length) return { etiqueta: 'Sin código interno', tono: 'neutro' }
+  if (sinOt === como.length) {
+    const facturadaAntes = c.facturas.some((f) => !f.anulada_en)
+    return { etiqueta: facturadaAntes ? 'Facturada antes de sus OT' : 'Sin código interno', tono: 'neutro' }
+  }
   if (c.unidades.some(esperaFactura)) {
     // Lo facturado de la unidad que pasó no hace «en parte» a las que quedan (auditoría, tercera vuelta).
     const algoFacturado = c.unidades.some((u) => !pasaron.has(u.numero) && u.facturas > 0)
@@ -170,7 +177,12 @@ export default async function PaginaFacturacion() {
   const perfil = await exigirPermiso(['contabilidad.facturar', 'cotizaciones.ver_aprobadas'])
   const puedeBajar = puede(perfil, PERMISOS_BAJAR_COTIZACION)
   const factura = puede(perfil, 'contabilidad.facturar')
-  const bandeja = await bandejaDeFacturacion()
+  // Regla 2 de «Entre áreas» (entrega 6A): en «Avisa», Contabilidad factura contra la cotización
+  // aprobada sin esperar la OT, y la factura toma su código cuando Administración la carga.
+  const [bandeja, antesDeLaOt] = await Promise.all([
+    bandejaDeFacturacion(),
+    factura ? ventaSinEsperar(REGLAS_DE_LA_VENTA.facturaAntesDeLaOt) : Promise.resolve(false),
+  ])
   const hoy = hoyLima()
   const ids = bandeja.flatMap((c) => (c.cotizacion_id ? [c.cotizacion_id] : []))
   // El recorrido va aparte: si no se puede leer, la pantalla sigue con lo demás y lo dice en su lugar.
@@ -394,19 +406,28 @@ export default async function PaginaFacturacion() {
                       <p className="flex items-start gap-1.5 rounded-[var(--radius-base)] bg-neutro-suave px-2.5 py-1.5 text-xs text-texto-suave">
                         <Hourglass aria-hidden className="mt-0.5 size-3.5 shrink-0" />
                         <span>
-                          {!varias
-                            ? 'Falta que Administración cargue la OT con el código interno de la unidad: la factura se registra en ese código.'
-                            : `Falta que Administración cargue la OT de ${
-                                sinOt === c.unidades.length ? `las ${sinOt} unidades` : sinOt === 1 ? 'una unidad' : `${sinOt} unidades`
-                              }: cada unidad se factura cuando tiene la suya${
-                                pasaron.size > 0 ? '.' : ', y la factura por toda la cotización, cuando estén todas.'
-                              }`}
+                          {/* En «Avisa» (regla 2), qué falta y de quién; que se factura igual lo dice la línea junto al botón. */}
+                          {antesDeLaOt
+                            ? !varias
+                              ? 'Falta que Administración cargue la OT con el código interno de la unidad.'
+                              : `Falta que Administración cargue la OT de ${
+                                  sinOt === c.unidades.length ? `las ${sinOt} unidades` : sinOt === 1 ? 'una unidad' : `${sinOt} unidades`
+                                }.`
+                            : !varias
+                              ? 'Falta que Administración cargue la OT con el código interno de la unidad: la factura se registra en ese código.'
+                              : `Falta que Administración cargue la OT de ${
+                                  sinOt === c.unidades.length ? `las ${sinOt} unidades` : sinOt === 1 ? 'una unidad' : `${sinOt} unidades`
+                                }: cada unidad se factura cuando tiene la suya${
+                                  pasaron.size > 0 ? '.' : ', y la factura por toda la cotización, cuando estén todas.'
+                                }`}
                         </span>
                       </p>
                     )}
 
                     {/* La venta cerrada ya no lleva OT: sus unidades no esperan ninguna. */}
-                    {varias && !c.paso_a_otro_comprador && <Unidades cotizacion={c} moneda={m} recorridos={recorridos} factura={factura} />}
+                    {varias && !c.paso_a_otro_comprador && (
+                      <Unidades cotizacion={c} moneda={m} recorridos={recorridos} factura={factura} antesDeLaOt={antesDeLaOt} />
+                    )}
 
                     {c.facturas.length > 0 && (
                       <div className="space-y-2 border-t border-borde pt-3">
@@ -425,11 +446,14 @@ export default async function PaginaFacturacion() {
                     )}
 
                     {/* La base no deja facturar mientras la corrección espera a Gerencia (migración 20261026140000). */}
-                    {factura && c.cotizacion_id && conOt.length > 0 && !c.en_correccion && (
+                    {/* Sin OT, solo con la regla 2 en «Avisa» y si queda alguna unidad sin OT que se pueda facturar:
+                        la OT que se quedó sin código y la unidad que pasó a otro comprador siguen sin facturarse. */}
+                    {factura && c.cotizacion_id && !c.en_correccion && (conOt.length > 0 || (antesDeLaOt && !c.paso_a_otro_comprador && sinOt > 0)) && (
                       <RegistrarFactura
                         cotizacionId={c.cotizacion_id}
                         numeroCotizacion={c.numero ?? ''}
-                        codigoInterno={conOt[0]?.codigo ?? ''}
+                        codigoInterno={conOt[0]?.codigo ?? null}
+                        antesDeLaOt={antesDeLaOt && sinOt > 0}
                         hoy={hoy}
                         monedaCotizacion={m}
                         totalCotizacion={total}
@@ -471,12 +495,15 @@ function Unidades({
   moneda: m,
   recorridos,
   factura,
+  antesDeLaOt,
 }: {
   cotizacion: CotizacionParaFacturar
   moneda: CodigoMoneda
   recorridos: Recorridos | null
   /** Quien mira registra facturas: cada unidad que espera lleva su «Facturar». */
   factura: boolean
+  /** La regla 2 está en «Avisa»: la unidad sin OT y sin factura también lleva su «Facturar». */
+  antesDeLaOt: boolean
 }) {
   const otra: CodigoMoneda = m === 'USD' ? 'PEN' : 'USD'
   const pasaron = lasQuePasaron(c)
@@ -503,6 +530,9 @@ function Unidades({
                 {espera && <DiasEnEspera dias={espera.dias} desde={espera.desde} quien={espera.quien} />}
                 {factura && c.cotizacion_id && u.codigo && esperaFactura(u) && !c.en_correccion && (
                   <FacturarUnidad cotizacionId={c.cotizacion_id} unidad={u.numero} codigo={u.codigo} />
+                )}
+                {factura && c.cotizacion_id && antesDeLaOt && !u.codigo && !u.ot && !paso && u.facturas === 0 && !c.en_correccion && (
+                  <FacturarUnidad cotizacionId={c.cotizacion_id} unidad={u.numero} codigo={null} />
                 )}
               </p>
               <p className="tabular text-xs text-texto-suave">

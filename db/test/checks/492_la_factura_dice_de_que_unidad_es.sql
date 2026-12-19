@@ -19,6 +19,10 @@
 \set ON_ERROR_STOP on
 begin;
 
+-- Esta prueba mira el candado de antes (regla 2 de «Entre áreas» en «Frena»).
+-- Con la regla en «Avisa», desde la 20261229600000, la prueba es el check 587.
+select public.cambiar_regla_entre_areas('CODIGO_INTERNO_PARA_FACTURAR', 'FRENA', null, 'Prueba de un check: mira el candado de antes.');
+
 alter table storage.objects enable row level security;
 grant select, insert, delete on storage.objects to authenticated;
 
