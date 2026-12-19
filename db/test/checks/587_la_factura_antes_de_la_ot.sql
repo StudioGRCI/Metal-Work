@@ -295,7 +295,7 @@ reset role;
 select pg_temp.como('almacenero');
 set local role authenticated;
 select test.debe_fallar($q$select pg_temp.facturar('fn', 'cot1', 'E001-58703', 1000, 1)$q$,
-  'el almacenero no factura', '');
+  'el almacenero no factura', 'No tiene el permiso contabilidad.facturar');
 reset role;
 
 -- ============================================ 7. Quién ve el pendiente

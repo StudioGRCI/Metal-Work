@@ -409,8 +409,9 @@ begin
         insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
         values (r.registrado_por,
                 left('Factura ' || r.numero || ' con su código: ' || r.codigos, 200),
-                left('Administración cargó la OT de la cotización ' || r.cotizacion_numero
-                     || ': la factura ' || r.numero || ' que registraste antes ya está en el código ' || r.codigos || '.', 500),
+                left('La factura ' || r.numero || ' de la cotización ' || r.cotizacion_numero
+                     || ', que registraste antes de su OT, ya tiene '
+                     || case when r.codigos like '%,%' then 'sus códigos: ' else 'su código: ' end || r.codigos || '.', 500),
                 '/contabilidad/facturacion#' || p_cotizacion::text, 'facturas_venta', r.id);
       end if;
     end if;
@@ -493,6 +494,9 @@ create or replace trigger trg_factura_anulada_cierra_su_pendiente
   for each row execute function public.fn_factura_anulada_cierra_su_pendiente();
 
 -- 5. El cobro y la carga de la OT nombran la factura que todavía no tiene código ---------------------
+-- El movimiento de caja de un cobro de antes de la OT se queda sin código interno
+-- aunque la factura lo tome después: la caja no se corrige (fn_caja_registro_guardia),
+-- y el código lo dice la factura. A propósito.
 CREATE OR REPLACE FUNCTION public.registrar_cobro_factura(p_id uuid, p_factura uuid, p_fecha date, p_monto numeric, p_cancela boolean, p_operacion text, p_ruta text, p_caja uuid, p_monto_cuenta numeric)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -612,7 +616,7 @@ comment on function public.unidades_libres_ya_facturadas(uuid[]) is
   'Las unidades libres (sin OT) que ya tienen una factura propia, con el código con que se facturaron. Con más de una libre, todas: la OT que se cargue puede quedarse con la factura de otro vehículo. Con una sola libre, o en la cotización de una unidad, solo la que Contabilidad facturó antes de su OT (regla 2 de «Entre áreas»), con el código vacío: la OT que se cargue le da su código. Solo responde a quien carga órdenes. Migraciones 20261126998000 y 20261229600000.';
 
 -- 6. La regla 2 gobierna su candado y pasa a su modo aprobado ---------------------------------------
--- Sin motivo escrito (decisión 5): la factura sin código ya dice qué falta.
+-- Sin motivo escrito, como las reglas de las entregas 2 a 5 que no lo piden: la factura sin código ya dice qué falta.
 update public.reglas_entre_areas r
    set gobernada = true, pide_motivo = false, permiso_que_debe = 'ordenes.crear',
        paso = 'Carga la OT de la cotización con su código interno: la factura lo toma sola.',

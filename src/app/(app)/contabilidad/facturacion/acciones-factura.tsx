@@ -140,12 +140,20 @@ export function RegistrarFactura({
   const unidadInicial = elegibles.length === 1 && !todaVa ? String(elegibles[0]?.numero ?? '') : ''
   const [unidad, setUnidad] = useState(unidadInicial)
   const elegida = unidades?.find((u) => String(u.numero) === unidad) ?? null
-  // Lo que se factura ahora todavía no tiene su OT: lo dice la descripción de la ventana, que
-  // el lector oye al abrirla y cambia con la unidad elegida.
+  // Lo que se factura ahora todavía no tiene su OT. La descripción de la ventana, que el lector oye
+  // al abrirla, dice la regla y no cambia (cambiando, corría el formulario bajo el dedo); lo de la
+  // unidad elegida va en la ayuda de su campo, debajo de la lista.
   const sinOtAhora = antesDeLaOt && (unidades ? (unidad === TODA ? !todasConOt : Boolean(elegida && !elegida.codigo)) : !codigoInterno)
-  const notaSinOt = !sinOtAhora
+  const notaSinOt = !antesDeLaOt
     ? ''
-    : ` ${!unidades ? 'La cotización todavía no tiene su OT' : unidad === TODA ? 'Falta la OT de alguna unidad' : 'Esta unidad todavía no tiene su OT'}: la carga Administración. La factura entra igual, Tesorería la tiene por cobrar desde ya, y toma su código interno cuando la carguen.`
+    : unidades
+      ? ' Se factura sin esperar la OT: la carga Administración, y la factura toma su código interno.'
+      : ' Todavía no tiene su OT: la factura entra igual y toma su código interno cuando Administración la cargue.'
+  const notaDeLaUnidad = !sinOtAhora
+    ? ''
+    : unidad === TODA
+      ? 'Las que todavía no tienen su OT toman su código cuando Administración la cargue. '
+      : 'Esta unidad todavía no tiene su OT: la factura entra igual y toma su código cuando Administración la cargue. '
   const idNota = `nota-factura-${cotizacionId}`
   // Contra qué se compara el total: lo que le toca a la unidad elegida, o la cotización entera.
   const tope = elegida ? elegida.parte : totalCotizacion
@@ -231,7 +239,7 @@ export function RegistrarFactura({
             ? `La cotización es de ${unidades.length} unidades: di de cuál es la factura${
                 algunaPaso ? '' : ', o si es por toda la cotización'
               }. Los datos como salen en la factura que emitiste en SUNAT, con su PDF.${notaSinOt}`
-            : `Por la cotización ${numeroCotizacion}. Los datos como salen en la factura que emitiste en SUNAT, con su PDF; entra sola a las cuentas por cobrar de Tesorería. Una cotización puede llevar varias: la inicial y el saldo.${notaSinOt}`
+            : `Por la cotización ${numeroCotizacion}. Los datos como salen en la factura que emitiste en SUNAT, con su PDF; entra sola a las cuentas por cobrar de Tesorería.${notaSinOt}`
         }
         ancho="md"
       >
@@ -245,7 +253,8 @@ export function RegistrarFactura({
               htmlFor={campo('unidad')}
               requerido
               ayuda={
-                todasConOt
+                notaDeLaUnidad +
+                (todasConOt
                   ? 'La factura por toda la cotización (un adelanto, por ejemplo) se reparte en partes iguales entre sus unidades.'
                   : antesDeLaOt
                     ? algunaPaso
@@ -255,7 +264,7 @@ export function RegistrarFactura({
                         : 'También se elige la unidad que todavía no tiene su OT, y la factura por toda la cotización se reparte en partes iguales entre sus unidades.'
                   : algunaPaso
                     ? 'Se elige la unidad que ya tiene su OT. Ya no hay factura por toda la cotización: cada unidad que queda lleva la suya.'
-                    : 'Se elige la unidad que ya tiene su OT con código. La factura por toda la cotización se registra cuando todas lo tengan.'
+                    : 'Se elige la unidad que ya tiene su OT con código. La factura por toda la cotización se registra cuando todas lo tengan.')
               }
               ayudaEnIcono={false}
             >
@@ -295,7 +304,7 @@ export function RegistrarFactura({
             <Campo
               etiqueta="Concepto"
               htmlFor={campo('concepto')}
-              ayuda={unidades ? 'Opcional: «Inicial 50 %», «Saldo». Cada unidad puede llevar varias facturas.' : 'Opcional: «Inicial 50 %», «Saldo», «Unidad 2 de 3».'}
+              ayuda={unidades ? 'Opcional: «Inicial 50 %», «Saldo». Cada unidad puede llevar varias facturas.' : 'Opcional: «Inicial 50 %», «Saldo». Una cotización puede llevar varias: la inicial y el saldo.'}
             >
               <Entrada id={campo('concepto')} name="concepto" maxLength={200} autoComplete="off" />
             </Campo>

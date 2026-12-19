@@ -1429,7 +1429,7 @@ código con OT y la avería, un equipo del padrón. Lo comprueban el check 586 y
 ## La factura antes de la OT
 
 Desde la migración `20261229600000` (plan «áreas conectadas pero
-independientes», entrega 6A; StudioGRCI, 2026-12-16, decisiones 1 y 4). La
+independientes», entrega 6A; StudioGRCI, 2026-12-16, decisión 1). La
 regla 2 de «Entre áreas» (`CODIGO_INTERNO_PARA_FACTURAR`) pasa a gobernar su
 candado y queda en AVISA. El paso que falta es de `ordenes.crear`
 (Administración).
@@ -1438,7 +1438,7 @@ candado y queda en AVISA. El paso que falta es de `ordenes.crear`
 | --- | --- | --- |
 | Registrar la factura de una cotización aprobada sin OT, en `/contabilidad/facturacion` | `contabilidad.facturar` (Contabilidad) | La de una unidad, la de una unidad sin OT de una cotización de varias o la de toda la cotización. Entra sin código interno, Tesorería la tiene por cobrar desde ya (con un aviso que dice que no tiene OT) y a Administración le queda el pendiente. Sin motivo escrito: lo dice junto al botón. La OT que se quedó sin código y la unidad que pasó a otro comprador siguen sin facturarse. |
 | Cargar la OT de esa cotización, en `/cotizaciones/pdf` | `ordenes.crear` (Administración) | Como siempre. La factura toma el código de su unidad sola, una vez; el pendiente se cierra cuando todas sus unidades lo tienen y a Contabilidad le llega el aviso. La ventana de la OT avisa qué unidad libre ya tiene factura. |
-| Cobrar la factura sin código, en `/tesoreria/por-cobrar` | quien ya cobra (Tesorería) | Igual que las demás; el aviso del cobro dice la cotización. |
+| Cobrar la factura sin código, en `/tesoreria/por-cobrar` | quien ya cobra (Tesorería) | Igual que las demás; el aviso del cobro dice la cotización. El movimiento de caja de ese cobro se queda sin código interno aunque después la factura lo tome: la caja no se corrige (`fn_caja_registro_guardia`), y el código lo dice la factura. |
 | Consultar la factura antes de su OT | quien ve las cotizaciones aprobadas (Gerencia) | La tarjeta dice «Facturada antes de su OT», sin botones. |
 
 Una factura anulada cierra su pendiente y ya no toma código. Lo que dice una

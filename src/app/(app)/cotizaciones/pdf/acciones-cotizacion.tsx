@@ -1246,7 +1246,13 @@ export function CargarCodigoYOt({
               id={`eo-facturada-${cotizacionId}`}
               role="note"
               data-unidad-ya-facturada
-              className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso"
+              // Ámbar cuando hay que elegir bien la unidad o la factura vino de una OT anulada; si solo
+              // dice que la factura de antes de su OT toma este código, gris, como en la de una unidad.
+              className={
+                eligeLaUnidad || estaYaFacturada?.codigo || otrasYaFacturadas.some((f) => f.codigo)
+                  ? 'rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso'
+                  : 'rounded-[var(--radius-base)] bg-neutro-suave px-3 py-2 text-sm text-texto'
+              }
             >
               {estaYaFacturada ? (
                 <>

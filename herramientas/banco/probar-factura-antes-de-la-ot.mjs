@@ -190,7 +190,7 @@ try {
       comprobar(limpio(await ventana.textContent()).includes(`Factura de la cotización ${numero}`), `${ancho}: la ventana se titula por la cotización, sin código`)
       // Lo dice su descripción, que el lector oye al abrirla (aria-describedby de la ventana).
       const descripcion = limpio(await pagina.locator(`#${await ventana.getAttribute('aria-describedby').then((x) => (x ?? '').split(' ')[0])}`).textContent())
-      comprobar(descripcion.includes('todavía no tiene su OT: la carga Administración') && descripcion.includes('La factura entra igual'),
+      comprobar(descripcion.includes('Todavía no tiene su OT: la factura entra igual') && descripcion.includes('cuando Administración la cargue'),
         `${ancho}: la descripción de la ventana dice que no tiene OT y que la factura entra igual`)
       comprobar(!descripcion.includes('Entre áreas'), `${ancho}: y no promete un pendiente que la regla podría no dejar`)
       const boton0 = tarjeta.locator(`[data-registrar-factura="${cot}"]`)
@@ -241,7 +241,7 @@ try {
           comprobar((await elegida.inputValue()) === '2', `${ancho}: la ventana se abre con la unidad 2 elegida`)
           comprobar(limpio(await elegida.locator('option[value="2"]').textContent()).endsWith('todavía sin OT'), `${ancho}: la unidad 2 dice «todavía sin OT»`)
           comprobar(!(await elegida.locator('option[value="0"]').isDisabled()), `${ancho}: «toda la cotización» se puede elegir`)
-          comprobar(limpio(await v.textContent()).includes('Esta unidad todavía no tiene su OT: la carga Administración'), `${ancho}: la ventana dice que esa unidad no tiene OT`)
+          comprobar(limpio(await v.textContent()).includes('Esta unidad todavía no tiene su OT: la factura entra igual'), `${ancho}: la ventana dice que esa unidad no tiene OT`)
           await v.screenshot({ path: join(CAPTURAS, `6a-${ancho}-contabilidad-unidad-sin-ot.png`) })
           await v.getByRole('button', { name: 'Cancelar' }).click()
           await v.waitFor({ state: 'detached', timeout: 10000 })
