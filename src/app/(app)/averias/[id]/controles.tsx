@@ -1,6 +1,7 @@
 'use client'
 
-import { Ban, Check, Link2, Stethoscope, Wrench, X } from 'lucide-react'
+import { Ban, Check, Link2, ScanSearch, Stethoscope, Wrench, X } from 'lucide-react'
+import Link from 'next/link'
 import { useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
@@ -9,13 +10,21 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { SeleccionBuscable } from '@/components/ui/seleccion-buscable'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
-import type { RqParaEnlazar } from '@/lib/datos/averias'
+import type { EquipoParaReportar, RqParaEnlazar } from '@/lib/datos/averias'
 import type { QuienConfirma } from '@/lib/dominio/averias'
 import { ESTADO_REQUERIMIENTO_DEL_CODIGO } from '@/lib/dominio/requerimientos'
 import { useEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 
-import { anularAveria, atenderAveria, cerrarAveria, confirmarAveria, enlazarRequerimiento, quitarRequerimiento } from '../acciones'
+import {
+  anularAveria,
+  atenderAveria,
+  cerrarAveria,
+  confirmarAveria,
+  confirmarEquipoDeLaAveria,
+  enlazarRequerimiento,
+  quitarRequerimiento,
+} from '../acciones'
 
 /**
  * Lo que dijo la última acción de la ficha: va en el renglón de estado del
@@ -66,6 +75,95 @@ function useVentanaDeLaFicha<T = never>(
     },
     cerrar: () => setAbierta(false),
   }
+}
+
+/**
+ * Mantenimiento confirma qué equipo del padrón es el que quien reportó escribió
+ * (regla 35). Si no está, lo da de alta en Equipos y vuelve. Hasta entonces la
+ * avería no se atiende.
+ */
+export function ConfirmarEquipo({
+  id,
+  numero,
+  escrito,
+  area,
+  equipos,
+  daDeAlta,
+}: {
+  id: string
+  numero: string
+  /** Lo que escribió quien reportó. */
+  escrito: string
+  /** El área que eligió quien reportó: sus equipos van primero. */
+  area: string | null
+  equipos: EquipoParaReportar[]
+  /** Si quien mira da de alta equipos en el padrón (`equipos.gestionar`). */
+  daDeAlta: boolean
+}) {
+  const [equipo, setEquipo] = useState('')
+  const v = useVentanaDeLaFicha(id, confirmarEquipoDeLaAveria)
+  const ordenados = [...equipos.filter((e) => area && e.area === area), ...equipos.filter((e) => !(area && e.area === area))]
+  return (
+    <>
+      <Boton type="button" data-confirmar-equipo onClick={v.abrir}>
+        <ScanSearch aria-hidden className="size-4" />
+        Confirmar el equipo
+      </Boton>
+      <Ventana
+        abierta={v.abierta}
+        alCerrar={v.cerrar}
+        titulo={`Confirmar el equipo de ${numero}`}
+        descripcion={`Quien reportó escribió «${escrito}» porque no lo encontró en la lista. Elige cuál es: el reporte pasa a ese equipo y ya se puede atender.`}
+        ancho="md"
+      >
+        <form onSubmit={v.alEnviar} className="space-y-4">
+          <input type="hidden" name="id" value={id} />
+          <fieldset disabled={v.enviando} className="min-w-0 space-y-3">
+            <Campo
+              etiqueta="Equipo del padrón"
+              htmlFor={`confirmar-equipo-${id}`}
+              requerido
+              ayuda={area ? `Los de ${area}, el área que eligió quien reportó, van primero.` : undefined}
+              ayudaEnIcono={false}
+            >
+              <SeleccionBuscable
+                id={`confirmar-equipo-${id}`}
+                name="equipo_id"
+                requerido
+                permiteVaciar={false}
+                marcador="Elige el equipo"
+                marcadorBusqueda="Código, nombre o área…"
+                valor={equipo}
+                onChange={setEquipo}
+                opciones={ordenados.map((e) => ({
+                  valor: e.id,
+                  etiqueta: `${e.codigo} · ${e.descripcion}`,
+                  detalle: [e.marca, e.area, e.ubicacion].filter(Boolean).join(' · '),
+                }))}
+              />
+            </Campo>
+            {daDeAlta ? (
+              <div className="space-y-1 text-xs text-texto-suave">
+                <p>¿No está? Dalo de alta y vuelve a cargar esta pantalla para elegirlo.</p>
+                {/* En otra pestaña: esta ventana y lo elegido siguen aquí. En su renglón, con su alto para el dedo. */}
+                <Link
+                  href="/equipos"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center font-medium text-acento underline underline-offset-2 pointer-coarse:min-h-11"
+                >
+                  Dar de alta en Equipos (se abre en otra pestaña)
+                </Link>
+              </div>
+            ) : (
+              <p className="text-xs text-texto-suave">¿No está? Pídele a quien lleva el padrón que lo dé de alta, y vuelve a confirmarlo aquí.</p>
+            )}
+          </fieldset>
+          <PieDeVentana error={v.error} enviando={v.enviando} alCancelar={v.cerrar} texto="Confirmar" disabled={!equipo} />
+        </form>
+      </Ventana>
+    </>
+  )
 }
 
 /**

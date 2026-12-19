@@ -11,12 +11,15 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { diasEnEspera } from '@/lib/datos/dias-en-espera'
+import { vehiculoYAveriaSinEsperar } from '@/lib/datos/reglas-entre-areas'
 import {
   cargarVehiculos,
+  codigosParaEnlazar,
   codigosParaIngreso,
   deQuienSonLosVehiculos,
   estadosDeSalida,
   otsParaIngreso,
+  type CodigoParaIngreso,
   type DeQuienEsElVehiculo,
   type EstadoDeSalida,
   type RegistroVehiculo,
@@ -25,11 +28,13 @@ import { diasEntre, textoEnPlanta, textoEstuvo } from '@/lib/dominio/dias-en-pla
 import { SALIDAS_VEHICULO, clienteDelIngreso, filtrosDeVehiculos, ingresoEnFiltros } from '@/lib/dominio/filtro-vehiculos'
 import { periodoDeLaUrl } from '@/lib/dominio/periodo'
 import { conQueVuelveDelArenado, MOTIVO_VEHICULO } from '@/lib/dominio/requerimientos'
+import { REGLAS_DEL_VEHICULO_Y_LA_AVERIA } from '@/lib/dominio/seguir-sin-esperar'
 import { tipoDeVehiculo } from '@/lib/dominio/unidades'
 import { diaLima, fechaHora, hoyLima } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { ControlesVehiculo } from './controles'
+import { AvisoDelEnlace, EnlazarConSuOt } from './enlazar'
 import { FiltrosPlegables } from './filtros-plegables'
 import { NuevoIngresoVehiculo } from './formulario'
 
@@ -48,6 +53,8 @@ const TOPE_CON_FILTRO = 2000
 export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehiculos'>) {
   const perfil = await exigirPermiso(['vehiculos.registrar', 'vehiculos.ver'])
   const registra = puede(perfil, 'vehiculos.registrar')
+  // Administración, que carga las OT, enlaza el ingreso «OT por enlazar» (regla 14).
+  const enlaza = puede(perfil, 'ordenes.crear')
   const params = await searchParams
   const vista = params.vista === 'historial' ? 'historial' : 'en_planta'
   const texto = (clave: string) => {
@@ -66,6 +73,8 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
   // de la lista: se piden a la vez.
   const pidiendoCodigos = registra ? codigosParaIngreso() : Promise.resolve([])
   const pidiendoOts = registra ? otsParaIngreso() : Promise.resolve([])
+  // Si hoy la fabricación entra también sin código ni OT (regla 14 en «Avisa»).
+  const pidiendoPorEnlazar = registra ? vehiculoYAveriaSinEsperar(REGLAS_DEL_VEHICULO_Y_LA_AVERIA.vehiculoPorEnlazar) : Promise.resolve(false)
   const leidos = await cargarVehiculos(vista, { desde: rango?.desde, hasta: rango?.hasta, motivo: filtros.motivo, tope })
   // El cliente y su RUC o DNI de cada uno, para mostrarlo y para buscarlo. Sin
   // él la lista sigue, con el cliente que se escribió al entrar.
@@ -73,14 +82,27 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
     console.error('Vehículos: no se pudo leer el cliente de cada ingreso.', e)
     return null
   })
-  const registros = leidos.filter((r) => ingresoEnFiltros(r, quien?.get(r.id), filtros))
+  const filtrados = leidos.filter((r) => ingresoEnFiltros(r, quien?.get(r.id), filtros))
+  // A quien enlaza, los que esperan su OT primero: suelen ser los de hoy y quedaban al fondo.
+  const esperaSuOt = (r: (typeof filtrados)[number]) => r.ot_por_enlazar && !r.salida_en && !r.anulado_en
+  const registros = enlaza ? [...filtrados.filter(esperaSuOt), ...filtrados.filter((r) => !esperaSuOt(r))] : filtrados
   const cortado = leidos.length >= tope
   // Lo que le falta a cada vehículo de trabajo para salir.
   const enPlanta = registros.filter((r) => !r.salida_en && !r.anulado_en).map((r) => r.id)
-  const [estados, codigos, ots, dias] = await Promise.all([
+  const porEnlazar = registros.filter((r) => r.ot_por_enlazar && !r.salida_en && !r.anulado_en)
+  const [estados, codigos, ots, entraPorEnlazar, paraEnlazar, dias] = await Promise.all([
     estadosDeSalida(enPlanta),
     pidiendoCodigos,
     pidiendoOts,
+    pidiendoPorEnlazar,
+    // Los códigos con su OT, solo si a Administración le toca enlazar alguno. Sin
+    // ellos la lista sigue: su fila dice que no se pudieron leer.
+    enlaza && porEnlazar.length > 0
+      ? codigosParaEnlazar().catch((e: unknown) => {
+          console.error('Vehículos: no se pudieron leer los códigos para enlazar.', e)
+          return null
+        })
+      : Promise.resolve([]),
     // Los días en planta de cada uno, contados por la base con la fecha de Lima (plan 3,
     // entrega 3.2). Sin ellos la lista sigue con todo lo demás: solo no dice los días.
     diasEnEspera(registros.map((r) => (!r.salida_en && !r.anulado_en ? r.ingreso_en : null))).catch((e: unknown) => {
@@ -111,11 +133,28 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
         titulo="Ingreso y salida de vehículos"
         ayuda="Cada vez que un vehículo entra a la planta —para fabricación, mantenimiento, garantía o de vuelta del arenado— y cuándo sale, con fotos de cómo entró y cómo salió: sin al menos una foto al entrar, el ingreso no se registra. La fabricación entra con su código interno; el mantenimiento y la garantía, con el N.º de su OT. En planta va primero el que lleva más días, y cada uno dice cuántos lleva, qué puesto registró su ingreso y su salida, y qué le falta para salir según las reglas de la base. Se busca por cliente, RUC o DNI, placa, chasis, código, tipo de unidad, motivo y fecha de ingreso (año, mes, semana o día), y al pie sale el reporte en Excel o PDF. Reemplaza el seguimiento de portería en Excel."
         migas={[{ titulo: 'Vehículos' }]}
-        acciones={registra && <NuevoIngresoVehiculo cuentaId={perfil.id} codigos={codigos} ots={ots} />}
+        acciones={registra && <NuevoIngresoVehiculo cuentaId={perfil.id} codigos={codigos} ots={ots} porEnlazar={entraPorEnlazar} />}
       />
 
       {/* 20 px entre las vistas y la lista, como entre bloques (la escala de la skill diseno). */}
       <div className="space-y-5">
+      {/* Lo que espera a Administración va antes que las vistas y los filtros (la skill diseno, «El orden de una pantalla»). */}
+      {enlaza && <AvisoDelEnlace />}
+      {enlaza && porEnlazar.length > 0 && (
+        <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" role="status" data-vehiculos-por-enlazar={porEnlazar.length}>
+          {porEnlazar.length === 1 ? 'Un vehículo entró' : `${porEnlazar.length} vehículos entraron`} a fabricación con la OT por enlazar: con su OT
+          cargada, usa «Enlazar con su OT» en su fila. {porEnlazar.length === 1 ? 'Va' : 'Van'} primero en la lista.
+          {porEnlazar.length === 1 && (
+            <a
+              href={`#vehiculo-${porEnlazar[0].id}`}
+              className="block font-medium text-acento underline underline-offset-2 pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+            >
+              Ir a su fila
+            </a>
+          )}
+          {paraEnlazar === null && ' No se pudieron leer los códigos con OT: vuelve a cargar la pantalla en un momento.'}
+        </p>
+      )}
       <Vistas
         etiqueta="Vista"
         vistas={VISTAS.map((v) => ({
@@ -194,8 +233,8 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
                   bajan a la celda del vehículo. */}
               <TH className="hidden xl:table-cell">Ingreso</TH>
               <TH className="hidden xl:table-cell">Salida</TH>
-              {/* El ancho, solo para quien registra: a quien consulta le dejaba una columna vacía. */}
-              <TH className={`text-right ${registra ? 'md:w-96' : ''}`}>
+              {/* El ancho, solo para quien tiene botones: a quien consulta le dejaba una columna vacía, y a quien solo enlaza le basta el de su botón. */}
+              <TH className={`text-right ${registra ? 'md:w-96' : enlaza && porEnlazar.length > 0 ? 'md:w-48' : ''}`}>
                 <span className="sr-only">Acciones</span>
               </TH>
             </tr>
@@ -224,6 +263,7 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
                   registro={r}
                   quien={quien?.get(r.id)}
                   registra={registra}
+                  codigosParaEnlazar={enlaza && paraEnlazar ? paraEnlazar : null}
                   cuentaId={perfil.id}
                   estado={estados.get(r.id)}
                   dias={dias?.[i] ?? null}
@@ -262,6 +302,7 @@ function FilaVehiculo({
   registro: r,
   quien,
   registra,
+  codigosParaEnlazar,
   cuentaId,
   estado,
   dias,
@@ -270,6 +311,8 @@ function FilaVehiculo({
   /** El cliente registrado de su unidad u OT; sin él, la empresa que se escribió al entrar. */
   quien: DeQuienEsElVehiculo | undefined
   registra: boolean
+  /** Para Administración, los códigos con su OT con que enlaza el ingreso «OT por enlazar»; `null` si no enlaza. */
+  codigosParaEnlazar: CodigoParaIngreso[] | null
   cuentaId: string
   estado: EstadoDeSalida | undefined
   /** Los días que lleva en planta, si sigue adentro; `null` si salió o no se pudieron contar. */
@@ -278,8 +321,10 @@ function FilaVehiculo({
   const motivo = MOTIVO_VEHICULO[r.motivo]
   const nombre = r.placa ?? r.chasis ?? r.codigo_interno ?? 'vehículo'
   const anulado = r.anulado_en !== null
+  const esperaSuOt = r.ot_por_enlazar && !r.salida_en && !anulado
   return (
-    <TR className={anulado ? 'opacity-60' : undefined}>
+    // El id lo abre el pendiente de Administración (`rutaDelDocumento`, VEHICULO).
+    <TR id={`vehiculo-${r.id}`} className={`scroll-mt-24 target:bg-aviso-suave ${anulado ? 'opacity-60' : ''}`}>
       <TD className="align-top">
         <Link href={`/vehiculos/${r.id}`} className="tabular font-semibold text-acento hover:underline">
           {r.placa ?? (r.chasis ? `Chasis ${r.chasis}` : r.codigo_interno)}
@@ -354,8 +399,12 @@ function FilaVehiculo({
         )}
       </TD>
       <TD className="align-top">
-        {registra && !r.salida_en && !anulado && (
+        {((registra && !r.salida_en && !anulado) || (esperaSuOt && codigosParaEnlazar)) && (
           <AccionesDeFila>
+            {esperaSuOt && codigosParaEnlazar && (
+              <EnlazarConSuOt id={r.id} nombre={nombre} placa={r.placa} chasis={r.chasis} codigos={codigosParaEnlazar} />
+            )}
+            {registra && !r.salida_en && !anulado && (
             <ControlesVehiculo
               id={r.id}
               nombre={nombre}
@@ -365,6 +414,7 @@ function FilaVehiculo({
               alArenado={Boolean(estado?.exige) && r.unidad_id !== null}
               vuelveDelArenado={conQueVuelveDelArenado(r.motivo, r.codigo_interno)}
             />
+            )}
           </AccionesDeFila>
         )}
       </TD>
@@ -406,10 +456,17 @@ function Situacion({ registro: r, estado, dias }: { registro: RegistroVehiculo; 
           Puede salir
         </Insignia>
       )}
-      {estado?.falta_para_salir && (
-        <Insignia tono="aviso" data-falta-para-salir>
-          Falta para salir
+      {/* Por enlazar, eso es lo que falta: su OT, y la da Administración (regla 14). */}
+      {r.ot_por_enlazar ? (
+        <Insignia tono="aviso" data-ot-por-enlazar>
+          OT por enlazar
         </Insignia>
+      ) : (
+        estado?.falta_para_salir && (
+          <Insignia tono="aviso" data-falta-para-salir>
+            Falta para salir
+          </Insignia>
+        )
       )}
       {/* Garantía y mantenimiento esperan que Administración dé por terminado el trabajo de su OT. */}
       {estado?.exige && estado.garantia_ot && (
@@ -422,7 +479,7 @@ function Situacion({ registro: r, estado, dias }: { registro: RegistroVehiculo; 
               : 'por terminar'}
         </span>
       )}
-      {estado?.exige && !estado.garantia_ot && (
+      {estado?.exige && !estado.garantia_ot && !r.ot_por_enlazar && (
         <span className="tabular text-xs text-texto-suave" data-avance-salida={estado.avance ?? 0}>
           Avance {estado.avance ?? 0} %{estado.avance === 100 && estado.falta_para_salir ? ' · falta Tesorería' : ''}
         </span>

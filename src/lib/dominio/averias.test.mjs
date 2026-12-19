@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { horas, horasParadoSugeridas, losQueMasFallan, ordenarBandeja, quienConfirma, tiempoParado } from './averias.ts'
+import { equipoDeLaAveria, horas, horasParadoSugeridas, losQueMasFallan, ordenarBandeja, quienConfirma, tiempoParado } from './averias.ts'
 
 test('la bandeja va por gravedad y, en la misma gravedad, por días en espera', () => {
   const bandeja = ordenarBandeja([
@@ -60,4 +60,9 @@ test('quién confirma, en palabras', () => {
   assert.equal(quienConfirma('QUIEN_REPORTO'), 'quien la reportó')
   assert.equal(quienConfirma('RESPONSABLE'), 'el responsable del área o Mantenimiento')
   assert.equal(quienConfirma('MANTENIMIENTO'), 'Mantenimiento')
+})
+
+test('el equipo del reporte se nombra con su código, o entre comillas mientras está por confirmar', () => {
+  assert.equal(equipoDeLaAveria({ equipo_codigo: 'AM-04-12', equipo_descripcion: 'Amoladora' }), 'AM-04-12 · Amoladora')
+  assert.equal(equipoDeLaAveria({ equipo_codigo: null, equipo_descripcion: 'Compresora del patio' }), '«Compresora del patio»')
 })

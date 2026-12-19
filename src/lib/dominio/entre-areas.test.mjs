@@ -355,6 +355,8 @@ test('cada documento de un pendiente abre su pantalla', () => {
   assert.equal(rutaDelDocumento('ORDEN_SERVICIO', 'abc', null, null), '/compras/servicios#os-abc')
   assert.equal(rutaDelDocumento('REQUERIMIENTO', 'abc', null, null), '/requerimientos?rq=abc')
   assert.equal(rutaDelDocumento('ORDEN_TRABAJO', 'abc', null, null), '/ordenes/abc')
+  assert.equal(rutaDelDocumento('VEHICULO', 'abc', 'Vehículo de placa ABC123', null), '/vehiculos#vehiculo-abc')
+  assert.equal(rutaDelDocumento('AVERIA', 'abc', 'Equipo «Compresora»', null), '/averias/abc')
   assert.equal(rutaDelDocumento('MATERIAL', 'abc', 'Pintura epóxica', null), '/materiales?ver=unidad&buscar=Pintura+ep%C3%B3xica')
   assert.equal(rutaDelDocumento('COTIZACION', 'abc', '9583-2026', null), '/cotizaciones/pdf?q=9583-2026#abc')
   // Un documento que el tablero todavía no conoce: a su código; sin código, a ningún lado.

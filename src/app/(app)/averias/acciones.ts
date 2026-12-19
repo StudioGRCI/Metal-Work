@@ -43,7 +43,10 @@ export async function reportarAveria(
   const analisis = z
     .object({
       operacion_id: z.guid(),
-      equipo_id: z.guid('Elige el equipo que falla.'),
+      equipo_id: z.union([z.literal(''), z.guid('Elige el equipo que falla.')]),
+      // Regla 35: el equipo que no está en el padrón, como lo nombra quien reporta, y su área.
+      equipo_escrito: z.string().max(200, 'El nombre del equipo pasa de 200 letras.'),
+      area_id: z.union([z.literal(''), z.guid('Elige el área donde está el equipo.')]),
       tipo: z.enum(TIPOS_AVERIA, { message: 'Elige si es una avería o una posible avería.' }),
       detiene: z.enum(['', 'SI', 'NO']),
       riesgo: z.enum(['SI', 'NO'], { message: 'Marca si es un riesgo para las personas.' }),
@@ -58,6 +61,8 @@ export async function reportarAveria(
     .safeParse({
       operacion_id: dato(formulario, 'operacion_id'),
       equipo_id: dato(formulario, 'equipo_id'),
+      equipo_escrito: dato(formulario, 'equipo_escrito').replace(/\s+/g, ' '),
+      area_id: dato(formulario, 'area_id'),
       tipo: dato(formulario, 'tipo'),
       detiene: dato(formulario, 'detiene'),
       riesgo: dato(formulario, 'riesgo'),
@@ -67,26 +72,41 @@ export async function reportarAveria(
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el reporte.' }
   const d = analisis.data
   if (d.tipo === 'AVERIA' && !d.detiene) return { ok: false, error: 'Marca si la avería detiene el trabajo.' }
+  // Sin equipo del padrón va el escrito, con su área; si la regla 35 frena, lo dice la base.
+  const escrito = d.equipo_id ? '' : d.equipo_escrito
+  if (!d.equipo_id && !escrito) return { ok: false, error: 'Elige el equipo que falla.' }
+  if (escrito && escrito.length < 3) {
+    return { ok: false, error: 'Escribe qué equipo es, en 3 a 200 letras: «Compresora del patio», «Soldadora 2 de Maestranza».' }
+  }
+  if (escrito && !d.area_id) return { ok: false, error: 'Elige el área donde está el equipo: a su responsable le llega el aviso.' }
 
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .rpc('averias_reportar', {
-      p_id: d.operacion_id,
-      p_equipo: d.equipo_id,
-      p_tipo: d.tipo,
-      // La posible avería no detiene el trabajo: si ya lo detiene, es una avería.
-      p_detiene: d.tipo === 'AVERIA' ? d.detiene === 'SI' : false,
-      p_riesgo: d.riesgo === 'SI',
-      p_descripcion: d.descripcion,
-      p_fotos: d.fotos,
-    })
-    .maybeSingle()
+  const comun = {
+    p_id: d.operacion_id,
+    p_tipo: d.tipo,
+    // La posible avería no detiene el trabajo: si ya lo detiene, es una avería.
+    p_detiene: d.tipo === 'AVERIA' ? d.detiene === 'SI' : false,
+    p_riesgo: d.riesgo === 'SI',
+    p_descripcion: d.descripcion,
+    p_fotos: d.fotos,
+  }
+  // Con el equipo del padrón, los siete datos de siempre: la versión que existe
+  // con o sin la migración 20261229500000. Con el escrito, los nueve.
+  const { data, error } = escrito
+    ? await supabase.rpc('averias_reportar', { ...comun, p_equipo: null, p_equipo_escrito: escrito, p_area: d.area_id }).maybeSingle()
+    : await supabase
+        .rpc('averias_reportar', { ...comun, p_equipo: d.equipo_id } as typeof comun & { p_equipo: string; p_equipo_escrito: null; p_area: null })
+        .maybeSingle()
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (!data?.averia || !data.numero_averia || data.averia !== d.operacion_id) {
     return { ok: false, error: 'El reporte no quedó registrado. Recarga la pantalla.' }
   }
 
   const codigo = data.codigo_equipo ?? 'elegido'
+  // El equipo por confirmar: lo dice el aviso, con quién lo confirma.
+  const porConfirmar = escrito
+    ? ` El equipo «${escrito}» queda por confirmar: Mantenimiento confirma cuál es del padrón al atenderlo.`
+    : ''
 
   revalidatePath('/averias', 'layout')
   // La que detiene el trabajo cambió el estado del equipo en el padrón.
@@ -102,8 +122,8 @@ export async function reportarAveria(
         gerencia: data.aviso_gerencia === true,
       },
       { atiende: puede(perfil, 'averias.atender'), riesgo: d.riesgo === 'SI', parado: data.equipo_parado === true, codigo },
-    ),
-    datos: { id: data.averia, numero: data.numero_averia, equipo: codigo },
+    ) + porConfirmar,
+    datos: { id: data.averia, numero: data.numero_averia, equipo: escrito || codigo },
   }
 }
 
@@ -174,6 +194,35 @@ export async function atenderAveria(_previo: unknown, formulario: FormData): Pro
   return {
     ok: true,
     mensaje: analisis.data.primera === 'SI' ? 'Diagnóstico anotado: la avería queda en atención.' : 'Diagnóstico corregido.',
+  }
+}
+
+/**
+ * Mantenimiento confirma qué equipo del padrón es el que quien reportó escribió
+ * «por confirmar» (regla 35, migración 20261229500000). Mismo permiso que
+ * `averias_confirmar_equipo`. Si la avería detiene el trabajo, el equipo queda
+ * parado desde ahora.
+ */
+export async function confirmarEquipoDeLaAveria(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'averias.atender')) return { ok: false, error: SOLO_MANTENIMIENTO }
+  const analisis = z
+    .object({ id: z.guid(), equipo_id: z.guid('Elige el equipo del padrón.') })
+    .safeParse({ id: formulario.get('id'), equipo_id: dato(formulario, 'equipo_id') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .rpc('averias_confirmar_equipo', { p_id: analisis.data.id, p_equipo: analisis.data.equipo_id })
+    .maybeSingle()
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data?.averia !== analisis.data.id) return { ok: false, error: 'El equipo no quedó confirmado. Recarga la pantalla.' }
+
+  revalidatePath('/averias', 'layout')
+  if (data.equipo_parado) revalidatePath('/equipos', 'layout')
+  return {
+    ok: true,
+    mensaje: `Equipo confirmado: es el ${data.codigo_equipo}.${data.equipo_parado ? ' Queda parado en el padrón mientras se atiende.' : ''} Ya puedes atenderla.`,
   }
 }
 
