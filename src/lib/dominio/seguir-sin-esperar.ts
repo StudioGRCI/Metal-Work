@@ -65,6 +65,19 @@ export const REGLAS_DEL_CRONOGRAMA = {
 
 export type ReglaDelCronograma = (typeof REGLAS_DEL_CRONOGRAMA)[keyof typeof REGLAS_DEL_CRONOGRAMA]
 
+/**
+ * El vehículo y la avería (entrega 5C), que gobiernan su candado desde la
+ * migración 20261229500000.
+ */
+export const REGLAS_DEL_VEHICULO_Y_LA_AVERIA = {
+  /** N.º 14: a fabricación entra con su placa o su chasis, «OT por enlazar», y Administración la enlaza. */
+  vehiculoPorEnlazar: 'OT_VIGENTE_PARA_EL_INGRESO_DEL_VEHICULO',
+  /** N.º 35: el equipo que no está en el padrón se reporta «por confirmar», y Mantenimiento lo confirma. */
+  equipoPorConfirmar: 'EQUIPO_EN_EL_PADRON_PARA_LA_AVERIA',
+} as const
+
+export type ReglaDelVehiculoYLaAveria = (typeof REGLAS_DEL_VEHICULO_Y_LA_AVERIA)[keyof typeof REGLAS_DEL_VEHICULO_Y_LA_AVERIA]
+
 /** Toda regla que una pantalla deja seguir con un motivo. */
 export type ReglaQueDejaSeguir = ReglaDeCompras | ReglaDeMateriales
 

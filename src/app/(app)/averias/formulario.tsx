@@ -16,12 +16,12 @@ import {
   type FotoLista,
 } from '@/components/avance/selector-fotos'
 import { Boton } from '@/components/ui/boton'
-import { AreaTexto, Campo } from '@/components/ui/campos'
+import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { SeleccionBuscable } from '@/components/ui/seleccion-buscable'
 import { Ventana } from '@/components/ui/ventana'
-import type { EquipoParaReportar } from '@/lib/datos/averias'
+import type { AreaParaReportar, EquipoParaReportar } from '@/lib/datos/averias'
 import { BUCKET_FOTOS_AVERIAS, MAXIMO_FOTOS_AVERIA, MAXIMO_MB_FOTO_AVERIA, TIPO_AVERIA, TIPOS_AVERIA } from '@/lib/dominio/averias'
 import { ESTADO_EQUIPO, type EstadoEquipo } from '@/lib/dominio/equipos'
 import { refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio, usePestanaDeLaVersionAnterior } from '@/lib/envio'
@@ -77,11 +77,20 @@ export function ReportarAveria({
   cuentaId,
   equipos,
   equipoInicial = '',
+  areasPorConfirmar = null,
+  areasSinLeer = false,
 }: {
   cuentaId: string
   equipos: EquipoParaReportar[]
   /** El equipo ya elegido, si se llegó desde su fila (`?equipo=`). */
   equipoInicial?: string
+  /**
+   * Regla 35 en «Avisa»: las áreas para el equipo que no está en el padrón, que
+   * se reporta escrito y «por confirmar». `null` si hoy frena.
+   */
+  areasPorConfirmar?: AreaParaReportar[] | null
+  /** La regla deja escribirlo, pero las áreas no se pudieron leer: se dice junto al equipo. */
+  areasSinLeer?: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
@@ -145,6 +154,8 @@ export function ReportarAveria({
             cuentaId={cuentaId}
             equipos={equipos}
             equipoInicial={equipoInicial}
+            areasPorConfirmar={areasPorConfirmar}
+            areasSinLeer={areasSinLeer}
             fotos={envio.fotos}
             setFotos={envio.setFotos}
             alCancelar={cerrar}
@@ -164,6 +175,9 @@ const RADIO = 'mt-0.5 size-4 shrink-0 accent-[var(--acento)]'
 
 /** Los rechazos de la base que son del equipo: se dicen junto a él y el cursor va ahí. */
 const DEL_EQUIPO = /Elige el equipo|dado de baja/
+/** Los del equipo escrito y su área (regla 35). */
+const DEL_ESCRITO = /Escribe qué equipo es|nombre del equipo/
+const DEL_AREA = /Elige el área/
 
 function SiNo({ nombre, etiqueta, ayuda, valor, alCambiar }: { nombre: string; etiqueta: string; ayuda: string; valor: string; alCambiar: (v: string) => void }) {
   return (
@@ -193,6 +207,8 @@ function FormularioAveria({
   cuentaId,
   equipos,
   equipoInicial,
+  areasPorConfirmar,
+  areasSinLeer,
   fotos,
   setFotos,
   alCancelar,
@@ -204,6 +220,8 @@ function FormularioAveria({
   cuentaId: string
   equipos: EquipoParaReportar[]
   equipoInicial: string
+  areasPorConfirmar: AreaParaReportar[] | null
+  areasSinLeer: boolean
   fotos: FotoLista[]
   setFotos: Dispatch<SetStateAction<FotoLista[]>>
   alCancelar: () => void
@@ -215,17 +233,35 @@ function FormularioAveria({
   const [tipo, setTipo] = useState('')
   const [detiene, setDetiene] = useState('')
   const [riesgo, setRiesgo] = useState('')
+  // Regla 35: el equipo no está en el padrón y se escribe, «por confirmar».
+  const [escrito, setEscrito] = useState(() => equipos.length === 0 && areasPorConfirmar !== null)
+  // Lo escrito y lo elegido de cada lado sigue ahí al ir y volver entre la lista y «No está en la lista».
+  const [queEquipo, setQueEquipo] = useState('')
+  const [area, setArea] = useState('')
+  // Al cambiar de lado, el cursor va al campo que aparece: el botón tocado se va con su lado.
+  const cambiarA = (aEscrito: boolean) => {
+    setEscrito(aEscrito)
+    requestAnimationFrame(() => document.getElementById(aEscrito ? 'averia-escrito' : 'averia-equipo')?.focus())
+  }
   const subiendo = haySubiendo(fotos)
   const fallidas = hayFallidas(fotos)
   // Con la pestaña vieja ni quitarlas ni subirlas otra vez sirve: no va a entrar.
   const vieja = usePestanaDeLaVersionAnterior()
   const elegido = equipos.find((e) => e.id === equipo) ?? null
-  const errorEquipo = error && DEL_EQUIPO.test(error) ? error : null
-  const errorDelPie = errorEquipo ? null : error
+  const errorEquipo = !escrito && error && DEL_EQUIPO.test(error) ? error : null
+  const errorEscrito = escrito && error && DEL_ESCRITO.test(error) ? error : null
+  const errorArea = escrito && error && DEL_AREA.test(error) ? error : null
+  const errorDelPie = errorEquipo || errorEscrito || errorArea ? null : error
   useCursorAlRechazo(
     enviando,
     error,
-    useCallback(() => document.getElementById(errorEquipo ? 'averia-equipo' : 'averia-error'), [errorEquipo]),
+    useCallback(
+      () =>
+        document.getElementById(
+          errorEquipo ? 'averia-equipo' : errorEscrito ? 'averia-escrito' : errorArea ? 'averia-area' : 'averia-error',
+        ),
+      [errorEquipo, errorEscrito, errorArea],
+    ),
   )
   return (
     <form
@@ -235,31 +271,94 @@ function FormularioAveria({
       <input type="hidden" name="operacion_id" value={id} />
       {/* Trabado mientras se envía: una foto elegida o quitada entonces no iría con el reporte. */}
       <fieldset disabled={enviando} className="min-w-0 space-y-4">
-        <Campo
-          etiqueta="Equipo"
-          htmlFor="averia-equipo"
-          requerido
-          ayuda="Busca por el código que lleva grabado o por lo que es: «AM-04», «soldadora», «laptop». ¿No está en la lista? Avísale a Mantenimiento para que lo dé de alta en el padrón."
-          ayudaEnIcono={false}
-          error={errorEquipo ?? undefined}
-        >
-          <SeleccionBuscable
-            id="averia-equipo"
-            name="equipo_id"
-            requerido
-            marcador="Elige el equipo"
-            marcadorBusqueda="Código, nombre o área…"
-            valor={equipo}
-            onChange={setEquipo}
-            permiteVaciar={false}
-            opciones={equipos.map((e) => ({
-              valor: e.id,
-              etiqueta: `${e.codigo} · ${e.descripcion}`,
-              detalle: [e.marca, e.area, e.ubicacion].filter(Boolean).join(' · '),
-            }))}
-          />
-        </Campo>
-        {elegido && elegido.estado !== 'OPERATIVO' && (
+        {escrito && areasPorConfirmar ? (
+          <div className="space-y-3" data-equipo-por-confirmar>
+            <div className="grid gap-3 sm:grid-cols-[1fr_14rem]">
+              <Campo
+                etiqueta="Qué equipo es"
+                htmlFor="averia-escrito"
+                requerido
+                ayuda="Como lo conocen en el taller, con lo que lo distingue: «Compresora del patio», «Soldadora 2 de Maestranza»."
+                ayudaEnIcono={false}
+                error={errorEscrito ?? undefined}
+              >
+                <Entrada
+                  id="averia-escrito"
+                  name="equipo_escrito"
+                  required
+                  minLength={3}
+                  maxLength={200}
+                  autoComplete="off"
+                  value={queEquipo}
+                  onChange={(e) => setQueEquipo(e.target.value)}
+                />
+              </Campo>
+              <Campo
+                etiqueta="Área donde está"
+                htmlFor="averia-area"
+                requerido
+                ayuda="A su responsable le llega el aviso."
+                ayudaEnIcono={false}
+                error={errorArea ?? undefined}
+              >
+                <Seleccion id="averia-area" name="area_id" required value={area} onChange={(e) => setArea(e.target.value)}>
+                  <option value="" disabled>
+                    Elige el área
+                  </option>
+                  {areasPorConfirmar.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nombre}
+                    </option>
+                  ))}
+                </Seleccion>
+              </Campo>
+            </div>
+            {equipos.length > 0 && (
+              <Boton type="button" variante="contorno" tamano="sm" onClick={() => cambiarA(false)} data-volver-a-la-lista>
+                Elegirlo de la lista
+              </Boton>
+            )}
+          </div>
+        ) : (
+          <>
+            <Campo
+              etiqueta="Equipo"
+              htmlFor="averia-equipo"
+              requerido
+              ayuda={
+                areasPorConfirmar
+                  ? 'Busca por el código que lleva grabado o por lo que es: «AM-04», «soldadora», «laptop». ¿No lo encuentras? Toca «No está en la lista» y escríbelo: Mantenimiento lo confirma al atenderla.'
+                  : areasSinLeer
+                    ? 'Busca por el código que lleva grabado o por lo que es: «AM-04», «soldadora», «laptop». ¿No está en la lista? Ahora no se pudo abrir la opción de escribirlo: vuelve a cargar en un rato o avísale a Mantenimiento.'
+                    : 'Busca por el código que lleva grabado o por lo que es: «AM-04», «soldadora», «laptop». ¿No está en la lista? Avísale a Mantenimiento para que lo dé de alta en el padrón.'
+              }
+              ayudaEnIcono={false}
+              error={errorEquipo ?? undefined}
+            >
+              <SeleccionBuscable
+                id="averia-equipo"
+                name="equipo_id"
+                requerido
+                marcador="Elige el equipo"
+                marcadorBusqueda="Código, nombre o área…"
+                valor={equipo}
+                onChange={setEquipo}
+                permiteVaciar={false}
+                opciones={equipos.map((e) => ({
+                  valor: e.id,
+                  etiqueta: `${e.codigo} · ${e.descripcion}`,
+                  detalle: [e.marca, e.area, e.ubicacion].filter(Boolean).join(' · '),
+                }))}
+              />
+            </Campo>
+            {areasPorConfirmar && (
+              <Boton type="button" variante="contorno" tamano="sm" onClick={() => cambiarA(true)} data-no-esta-en-la-lista>
+                No está en la lista
+              </Boton>
+            )}
+          </>
+        )}
+        {!escrito && elegido && elegido.estado !== 'OPERATIVO' && (
           <p className="-mt-2 text-xs text-texto-suave" data-equipo-ya-figura>
             En el padrón ya figura {ESTADO_EQUIPO[elegido.estado as EstadoEquipo]?.etiqueta.toLowerCase() ?? elegido.estado}. Si es otra falla, o
             empeoró, repórtala igual.
@@ -285,7 +384,11 @@ function FormularioAveria({
           <SiNo
             nombre="detiene"
             etiqueta="¿Detiene el trabajo?"
-            ayuda="Si no se puede trabajar sin él, queda parado en el padrón hasta que Mantenimiento lo arregle."
+            ayuda={
+              escrito
+                ? 'Si no se puede trabajar sin él, queda parado en el padrón en cuanto Mantenimiento confirme qué equipo es.'
+                : 'Si no se puede trabajar sin él, queda parado en el padrón hasta que Mantenimiento lo arregle.'
+            }
             valor={detiene}
             alCambiar={setDetiene}
           />
@@ -346,6 +449,15 @@ function FormularioAveria({
         alCancelar={alCancelar}
         texto={subiendo ? 'Esperando las fotos…' : 'Enviar el reporte'}
         disabled={subiendo || fallidas}
+        // «Avisa», escrito junto al botón: qué falta y quién lo da (regla 35).
+        nota={
+          escrito ? (
+            <span data-aviso-por-confirmar>
+              Va con el equipo <strong className="font-medium text-texto">por confirmar</strong>: Mantenimiento confirma cuál es del padrón al
+              atenderlo.
+            </span>
+          ) : undefined
+        }
       />
     </form>
   )

@@ -161,3 +161,11 @@ export type QuienConfirma = 'QUIEN_REPORTO' | 'RESPONSABLE' | 'MANTENIMIENTO'
 export function quienConfirma(c: QuienConfirma): string {
   return c === 'QUIEN_REPORTO' ? 'quien la reportó' : c === 'RESPONSABLE' ? 'el responsable del área o Mantenimiento' : 'Mantenimiento'
 }
+
+/**
+ * Cómo se nombra el equipo de un reporte: «AM-04-12 · Amoladora», o, mientras
+ * esté por confirmar (regla 35), lo que escribió quien reportó, entre comillas.
+ */
+export function equipoDeLaAveria(a: { equipo_codigo: string | null; equipo_descripcion: string }): string {
+  return a.equipo_codigo ? `${a.equipo_codigo} · ${a.equipo_descripcion}` : `«${a.equipo_descripcion}»`
+}

@@ -7,6 +7,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import {
   cargarFichaDeVehiculo,
   cargarVehiculo,
+  codigosParaEnlazar,
   estadosDeSalida,
   puntosDeFicha,
   revisionesDeSalida,
@@ -23,6 +24,7 @@ import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { AccionesDeFila } from '@/components/ui/tabla'
 import { ControlesVehiculo } from '../controles'
+import { AvisoDelEnlace, EnlazarConSuOt } from '../enlazar'
 import { AdjuntarEscaneo, DescargarFicha, FichaDelVehiculo, PedirRevision } from './ficha'
 
 export const metadata = { title: 'Vehículo en la planta' }
@@ -49,11 +51,21 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
   const alEntrar = r.fotos.filter((f) => f.momento === 'INGRESO')
   const alSalir = r.fotos.filter((f) => f.momento === 'SALIDA')
   const enPlanta = !r.salida_en && !anulado
-  const [{ ficha, escaneo }, puntos, revisiones, estados] = await Promise.all([
+  // Entró a fabricación sin su OT (regla 14): la enlaza Administración, que carga las OT.
+  const esperaSuOt = r.ot_por_enlazar && enPlanta
+  const enlaza = esperaSuOt && puede(perfil, 'ordenes.crear')
+  const [{ ficha, escaneo }, puntos, revisiones, estados, paraEnlazar] = await Promise.all([
     cargarFichaDeVehiculo(r.id),
     puntosDeFicha(),
     revisionesDeSalida(r.id),
     estadosDeSalida(enPlanta ? [r.id] : []),
+    // Sin los códigos la ficha sigue: lo dice junto al dato de la OT.
+    enlaza
+      ? codigosParaEnlazar().catch((e: unknown) => {
+          console.error('Vehículo: no se pudieron leer los códigos para enlazar.', e)
+          return null
+        })
+      : Promise.resolve(null),
   ])
   const estado = estados.get(r.id)
   const verOt = puede(perfil, 'ordenes.ver')
@@ -65,9 +77,12 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
         descripcion={`${r.unidad} · ${r.empresa}`}
         migas={[{ titulo: 'Vehículos', ruta: '/vehiculos' }, { titulo: nombre }]}
         acciones={
-          registra &&
-          enPlanta && (
+          ((registra && enPlanta) || (enlaza && paraEnlazar)) && (
             <AccionesDeFila>
+              {enlaza && paraEnlazar && (
+                <EnlazarConSuOt id={r.id} nombre={nombre} placa={r.placa} chasis={r.chasis} codigos={paraEnlazar} />
+              )}
+              {registra && enPlanta && (
               <ControlesVehiculo
                 id={r.id}
                 nombre={nombre}
@@ -77,12 +92,15 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
                 alArenado={Boolean(estado?.exige) && r.unidad_id !== null}
                 vuelveDelArenado={conQueVuelveDelArenado(r.motivo, r.codigo_interno)}
               />
+              )}
             </AccionesDeFila>
           )
         }
       />
 
       <div className="space-y-5">
+        {/* Con el permiso y no con «espera su OT»: al enlazar, la ficha se pone al día y el aviso se iba con el texto. */}
+        {puede(perfil, 'ordenes.crear') && <AvisoDelEnlace />}
         <Tarjeta>
           <TarjetaCuerpo className="flex flex-wrap items-start gap-x-8 gap-y-3 text-sm">
             <Dato titulo="Motivo">{motivo ? <Insignia tono={motivo.tono}>{motivo.etiqueta}</Insignia> : r.motivo}</Dato>
@@ -92,7 +110,14 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
               ) : r.salida_en ? (
                 <Insignia tono="neutro">{r.sale_al_arenado ? 'Salió al arenado' : 'Salió'}</Insignia>
               ) : (
-                <Insignia tono="aviso">En planta</Insignia>
+                <span className="flex flex-wrap gap-2">
+                  <Insignia tono="aviso">En planta</Insignia>
+                  {esperaSuOt && (
+                    <Insignia tono="aviso" data-ot-por-enlazar>
+                      OT por enlazar
+                    </Insignia>
+                  )}
+                </span>
               )}
             </Dato>
             {r.placa && r.chasis && <Dato titulo="Chasis">{r.chasis}</Dato>}
@@ -121,14 +146,23 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
                 </Dato>
               )
             )}
-            {estado?.exige && !estado.garantia_ot && (
+            {estado?.exige && !estado.garantia_ot && !r.ot_por_enlazar && (
               <Dato titulo="Avance del código">
                 <span data-avance-salida={estado.avance ?? 0}>{porcentaje(estado.avance ?? 0)}</span>
               </Dato>
             )}
-            {estado?.exige && estado.falta_para_salir && (
+            {/* A quien enlaza le basta su línea, abajo: la de la base habla de Administración en tercera persona. */}
+            {estado?.exige && estado.falta_para_salir && !(enlaza && !registra) && (
               <p id={`veh-bloqueo-${r.id}`} className="basis-full text-sm text-texto-suave" data-bloqueo-salida>
                 {estado.falta_para_salir}
+              </p>
+            )}
+            {/* Lo que le toca a Administración; lo de todos lo dice la base, arriba. */}
+            {enlaza && (
+              <p className="basis-full text-sm text-texto" data-espera-su-ot>
+                {paraEnlazar
+                  ? 'Entró a fabricación sin código interno ni OT. Con su OT cargada, enlázalo con «Enlazar con su OT»: sale como los demás, con su avance y Tesorería.'
+                  : 'No se pudieron leer los códigos para enlazarlo. Vuelve a cargar la pantalla en un rato.'}
               </p>
             )}
             {r.motivo_anulacion && (
@@ -180,6 +214,7 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
           alArenado={r.sale_al_arenado}
           estado={estado}
           motivo={r.motivo}
+          porEnlazar={esperaSuOt}
         />
 
         <Momento
@@ -292,6 +327,7 @@ function RevisionDeTesoreria({
   alArenado,
   estado,
   motivo,
+  porEnlazar,
 }: {
   registro: string
   ficha: FichaDeVehiculo | null
@@ -301,6 +337,8 @@ function RevisionDeTesoreria({
   alArenado: boolean
   estado: EstadoDeSalida | undefined
   motivo: string
+  /** Entró sin su OT (regla 14): todavía no tiene código del que medir el avance. */
+  porEnlazar: boolean
 }) {
   const ultima = revisiones[0]
   const esperando = ultima?.estado === 'PENDIENTE'
@@ -327,7 +365,9 @@ function RevisionDeTesoreria({
               ? motivo === 'MANTENIMIENTO'
                 ? 'Se pide cuando Administración dé por terminado el mantenimiento.'
                 : 'Se pide cuando Administración dé por terminada la garantía.'
-              : 'Se pide cuando el código llegue al 100 % del avance.'}
+              : porEnlazar
+                ? 'Se pide cuando tenga su OT y su código llegue al 100 % del avance.'
+                : 'Se pide cuando el código llegue al 100 % del avance.'}
           </p>
         ) : lista ? (
           <PedirRevision registro={registro} solicitud={crypto.randomUUID()} />

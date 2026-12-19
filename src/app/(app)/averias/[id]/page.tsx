@@ -7,9 +7,9 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Recorrido } from '@/components/ui/recorrido'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { cargarAveria, rqParaEnlazar, type DetalleAveria } from '@/lib/datos/averias'
+import { cargarAveria, equiposParaReportar, rqParaEnlazar, type DetalleAveria } from '@/lib/datos/averias'
 import { recorridoDeAverias } from '@/lib/datos/recorrido'
-import { ESTADO_AVERIA, horas, horasParadoSugeridas, quienConfirma, TIPO_AVERIA } from '@/lib/dominio/averias'
+import { equipoDeLaAveria, ESTADO_AVERIA, horas, horasParadoSugeridas, quienConfirma, TIPO_AVERIA } from '@/lib/dominio/averias'
 import { ESTADO_EQUIPO, type EstadoEquipo } from '@/lib/dominio/equipos'
 import { describirRecorridoDeLaAveria } from '@/lib/dominio/recorrido'
 import { ESTADO_REQUERIMIENTO_DEL_CODIGO } from '@/lib/dominio/requerimientos'
@@ -22,6 +22,7 @@ import {
   AvisoDeLaFicha,
   CerrarAveria,
   ConfirmarAveria,
+  ConfirmarEquipo,
   EnlazarRequerimiento,
   QuitarRequerimiento,
 } from './controles'
@@ -58,6 +59,11 @@ export default async function PaginaAveria({ params }: PageProps<'/averias/[id]'
   // Mantenimiento. Lo dice la base (`puede_confirmar`), con la regla de la función que confirma.
   const confirma = a.puede_confirmar && a.estado === 'CERRADA'
   const opcionesRq = atiende && enAtencion ? await rqParaEnlazar() : []
+  // Reportada con el equipo escrito (regla 35): Mantenimiento confirma cuál es
+  // del padrón antes de atenderla; la base no la deja atender sin eso.
+  const porConfirmar = a.equipo_por_confirmar && !a.equipo_id
+  const confirmaElEquipo = atiende && vigenteParaMantenimiento && porConfirmar
+  const padron = confirmaElEquipo ? await equiposParaReportar() : []
 
   const tipo = TIPO_AVERIA[a.tipo]
   const estado = ESTADO_AVERIA[a.estado]
@@ -81,7 +87,17 @@ export default async function PaginaAveria({ params }: PageProps<'/averias/[id]'
           confirmaQuien={a.es_mia ? 'YO' : a.confirma}
         />
       )}
-      {atiende && vigenteParaMantenimiento && <AtenderAveria id={a.id} numero={a.numero} diagnostico={a.diagnostico} />}
+      {confirmaElEquipo && (
+        <ConfirmarEquipo
+          id={a.id}
+          numero={a.numero}
+          escrito={a.equipo_descripcion}
+          area={a.area}
+          equipos={padron}
+          daDeAlta={puede(perfil, 'equipos.gestionar')}
+        />
+      )}
+      {atiende && vigenteParaMantenimiento && !porConfirmar && <AtenderAveria id={a.id} numero={a.numero} diagnostico={a.diagnostico} />}
       {atiende && vigenteParaMantenimiento && <AnularAveria id={a.id} numero={a.numero} paroElEquipo={a.paro_el_equipo} />}
     </>
   )
@@ -90,7 +106,7 @@ export default async function PaginaAveria({ params }: PageProps<'/averias/[id]'
     <>
       <EncabezadoPagina
         titulo={<span className="tabular">{a.numero}</span>}
-        descripcion={`${tipo?.etiqueta ?? a.tipo} · ${a.equipo_codigo} · ${a.equipo_descripcion}`}
+        descripcion={`${tipo?.etiqueta ?? a.tipo} · ${equipoDeLaAveria(a)}`}
         migas={[{ titulo: veTodo ? 'Averías de equipos' : 'Reportar avería', ruta: '/averias' }, { titulo: a.numero }]}
         acciones={acciones}
         estado={<AvisoDeLaFicha averia={a.id} />}
@@ -126,7 +142,19 @@ export default async function PaginaAveria({ params }: PageProps<'/averias/[id]'
               </Dato>
               <Dato titulo="Cómo va">{estado ? <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia> : a.estado}</Dato>
               <Dato titulo="Equipo">
-                {veEquipos ? (
+                {porConfirmar ? (
+                  <span data-equipo-por-confirmar>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      «{a.equipo_descripcion}»<Insignia tono="aviso">Por confirmar</Insignia>
+                    </span>
+                    {/* A Mantenimiento ya se lo dice «Primero confirma el equipo»: no se repite. */}
+                    {(anulada || !confirmaElEquipo) && (
+                      <span className="block text-xs text-texto-suave">
+                        {anulada ? 'No llegó a confirmarse en el padrón.' : 'Mantenimiento confirma cuál es del padrón al atenderla.'}
+                      </span>
+                    )}
+                  </span>
+                ) : veEquipos ? (
                   <Link href={`/equipos/${a.equipo_id}`} className="text-acento hover:underline" data-historia-del-equipo>
                     {a.equipo_codigo} · {a.equipo_descripcion}
                   </Link>
@@ -138,7 +166,7 @@ export default async function PaginaAveria({ params }: PageProps<'/averias/[id]'
                 {a.repite_a && <span className="block text-xs text-aviso">Repite la {a.repite_a}, cerrada menos de 30 días antes</span>}
               </Dato>
               {(a.area || a.equipo_ubicacion) && <Dato titulo="Dónde">{[a.area, a.equipo_ubicacion].filter(Boolean).join(' · ')}</Dato>}
-              <Dato titulo="El equipo hoy">{estadoEquipo ? <Insignia tono={estadoEquipo.tono}>{estadoEquipo.etiqueta}</Insignia> : a.equipo_estado}</Dato>
+              {!porConfirmar && <Dato titulo="El equipo hoy">{estadoEquipo ? <Insignia tono={estadoEquipo.tono}>{estadoEquipo.etiqueta}</Insignia> : a.equipo_estado}</Dato>}
               <Dato titulo="Reportó">
                 {[a.reporto, a.reporto_puesto].filter(Boolean).join(' · ')}
                 <span className="block text-xs text-texto-suave">{fechaHora(a.creado_en)}</span>
@@ -208,7 +236,13 @@ export default async function PaginaAveria({ params }: PageProps<'/averias/[id]'
 function QuienLaTiene({ averia: a, atiende }: { averia: DetalleAveria; atiende: boolean }) {
   let texto: string | null = null
   if (a.estado === 'REPORTADA') {
-    texto = atiende ? 'Espera tu diagnóstico: revisa el equipo y toca «Atender».' : 'Mantenimiento todavía no la revisa.'
+    texto = a.equipo_por_confirmar
+      ? atiende
+        ? 'Primero confirma el equipo: elige cuál es del padrón con «Confirmar el equipo» y después atiéndela.'
+        : 'Mantenimiento todavía no la revisa: confirma cuál es el equipo al atenderla.'
+      : atiende
+        ? 'Espera tu diagnóstico: revisa el equipo y toca «Atender».'
+        : 'Mantenimiento todavía no la revisa.'
   } else if (a.estado === 'EN_ATENCION') {
     texto = atiende
       ? 'La estás atendiendo. Enlaza el RQ si pediste repuestos, y ciérrala con el trabajo hecho cuando quede.'

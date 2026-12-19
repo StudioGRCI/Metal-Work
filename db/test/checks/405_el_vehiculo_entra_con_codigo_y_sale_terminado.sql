@@ -7,6 +7,10 @@
 \set ON_ERROR_STOP on
 begin;
 
+-- Esta prueba mira el candado de antes (regla 14 de «Entre áreas» en «Frena»).
+-- Con la regla en «Avisa», desde la 20261229500000, la prueba es el check 586.
+select public.cambiar_regla_entre_areas('OT_VIGENTE_PARA_EL_INGRESO_DEL_VEHICULO', 'FRENA', null, 'Prueba de un check: mira el candado de antes.');
+
 alter table storage.objects enable row level security;
 grant select, insert, delete on storage.objects to authenticated;
 

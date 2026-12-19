@@ -1,7 +1,7 @@
 'use client'
 
 import { LogIn } from 'lucide-react'
-import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
+import { useCallback, useState, type ChangeEvent, type Dispatch, type FormEvent, type SetStateAction } from 'react'
 
 import {
   EstadoDelEnvio,
@@ -26,7 +26,7 @@ import {
   motivoExigeCodigo,
   motivoPorOt,
 } from '@/lib/dominio/requerimientos'
-import { useEnvio, usePestanaDeLaVersionAnterior } from '@/lib/envio'
+import { useCursorAlRechazo, useEnvio, usePestanaDeLaVersionAnterior } from '@/lib/envio'
 
 import { registrarIngresoVehiculo } from './acciones'
 
@@ -44,10 +44,13 @@ export function NuevoIngresoVehiculo({
   cuentaId,
   codigos,
   ots,
+  porEnlazar,
 }: {
   cuentaId: string
   codigos: CodigoParaIngreso[]
   ots: OtParaIngreso[]
+  /** Regla 14 en «Avisa»: a fabricación entra también sin código ni OT, «OT por enlazar». */
+  porEnlazar: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
@@ -102,6 +105,7 @@ export function NuevoIngresoVehiculo({
           cuentaId={cuentaId}
           codigos={codigos}
           ots={ots}
+          porEnlazar={porEnlazar}
           fotos={envio.fotos}
           setFotos={envio.setFotos}
           alCancelar={cerrar}
@@ -118,6 +122,7 @@ function FormularioIngreso({
   cuentaId,
   codigos,
   ots,
+  porEnlazar,
   fotos,
   setFotos,
   alCancelar,
@@ -128,6 +133,7 @@ function FormularioIngreso({
   cuentaId: string
   codigos: CodigoParaIngreso[]
   ots: OtParaIngreso[]
+  porEnlazar: boolean
   fotos: FotoLista[]
   setFotos: Dispatch<SetStateAction<FotoLista[]>>
   alCancelar: () => void
@@ -143,6 +149,12 @@ function FormularioIngreso({
   const [motivo, setMotivo] = useState('')
   const [codigo, setCodigo] = useState('')
   const [ordenId, setOrdenId] = useState('')
+  // Regla 14: a fabricación sin código interno ni OT, «OT por enlazar».
+  const [sinCodigo, setSinCodigo] = useState(false)
+  // Lo escrito para el ingreso por enlazar no se pierde al tocar la otra opción y volver.
+  const [porEnlazarEscrito, setPorEnlazarEscrito] = useState({ placa: '', chasis: '', unidad: '', empresa: '' })
+  const escribir = (campo: keyof typeof porEnlazarEscrito) => (e: ChangeEvent<HTMLInputElement>) =>
+    setPorEnlazarEscrito((d) => ({ ...d, [campo]: e.target.value }))
   const subiendo = haySubiendo(fotos)
   const fallidas = hayFallidas(fotos)
   const listas = fotosParaEnviar(fotos).length
@@ -156,7 +168,9 @@ function FormularioIngreso({
   const otElegida = otsLibres.find((o) => o.orden_id === ordenId)
   // La fabricación y el retorno del arenado entran con el código de una unidad
   // con OT, y de ahí salen el cliente y el vehículo (migración 20261020166000).
-  const conCodigo = motivoExigeCodigo(motivo) && !porOt
+  const ofreceSinCodigo = porEnlazar && motivo === 'FABRICACION'
+  const entraPorEnlazar = ofreceSinCodigo && sinCodigo
+  const conCodigo = motivoExigeCodigo(motivo) && !porOt && !entraPorEnlazar
   const elegido = conCodigo ? codigos.find((c) => c.codigo_interno === codigo) : undefined
   const libres = codigos.filter((c) => !c.en_planta)
   const enPlanta = codigos.length - libres.length
@@ -164,12 +178,21 @@ function FormularioIngreso({
   // Sin código ni OT que elegir, no se piden fotos que no van a servir.
   const sinCodigos = (conCodigo && libres.length === 0) || (porOt && otsLibres.length === 0)
   const pideDatos = Boolean(motivo) && !sinCodigos
+  // Sin placa ni chasis, o con la de un vehículo que entra por su código: el
+  // aviso va en la placa, con el cursor ahí, no al pie de la ventana.
+  const errorPlaca = entraPorEnlazar && error && DE_LA_PLACA.test(error) ? error : null
+  useCursorAlRechazo(
+    enviando,
+    error,
+    useCallback(() => (errorPlaca ? document.getElementById('veh-placa') : null), [errorPlaca]),
+  )
   return (
     <form
       onSubmit={(e) => alEnviar(e, (datos) => datos.set('fotos', JSON.stringify(fotosParaEnviar(fotos).map((f) => f.ruta_storage))))}
       className="space-y-4"
     >
       <input type="hidden" name="operacion_id" value={id} />
+      {entraPorEnlazar && <input type="hidden" name="sin_codigo" value="si" />}
       {/* Trabado mientras se envía: una foto elegida o quitada entonces no iba
           con el ingreso (vigesimoséptima pasada). */}
       <fieldset disabled={enviando} className="min-w-0 space-y-4">
@@ -194,6 +217,7 @@ function FormularioIngreso({
                 // Lo elegido para otro motivo no vale para este.
                 setCodigo('')
                 setOrdenId('')
+                setSinCodigo(false)
               }}
             >
               <option value="" disabled>
@@ -210,6 +234,30 @@ function FormularioIngreso({
             <Entrada id="veh-ingreso" name="ingreso_en" type="datetime-local" />
           </Campo>
         </div>
+
+        {ofreceSinCodigo && (
+          <fieldset className="space-y-2" data-con-o-sin-codigo>
+            <legend className="mb-2 text-sm font-medium text-texto">
+              ¿Ya tiene su código interno?<span className="ml-0.5 text-peligro">*</span>
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className={OPCION}>
+                <input type="radio" name="con_codigo" checked={!sinCodigo} onChange={() => setSinCodigo(false)} className={RADIO} />
+                <span>
+                  <span className="font-medium">Sí, con su código y su OT</span>
+                  <span className="block text-xs text-texto-suave">Se elige de la lista y entra al avance de su OT.</span>
+                </span>
+              </label>
+              <label className={OPCION} data-opcion-por-enlazar>
+                <input type="radio" name="con_codigo" checked={sinCodigo} onChange={() => setSinCodigo(true)} className={RADIO} />
+                <span>
+                  <span className="font-medium">Todavía no tiene código ni OT</span>
+                  <span className="block text-xs text-texto-suave">Entra con su placa o su chasis. Administración lo enlaza con su OT.</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        )}
 
         {porOt ? (
           <>
@@ -289,6 +337,65 @@ function FormularioIngreso({
               </div>
             )}
           </>
+        ) : entraPorEnlazar ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo
+                etiqueta="Placa"
+                htmlFor="veh-placa"
+                ayuda="Basta la placa o el chasis: con eso Administración lo enlaza con su OT."
+                ayudaEnIcono={false}
+                error={errorPlaca ?? undefined}
+              >
+                <Entrada
+                  id="veh-placa"
+                  name="placa"
+                  maxLength={15}
+                  autoComplete="off"
+                  placeholder="ABC-123"
+                  className="uppercase"
+                  value={porEnlazarEscrito.placa}
+                  onChange={escribir('placa')}
+                />
+              </Campo>
+              <Campo etiqueta="N.º de chasis" htmlFor="veh-chasis" ayuda="Para un chasis nuevo que todavía no tiene placa.">
+                <Entrada
+                  id="veh-chasis"
+                  name="chasis"
+                  maxLength={40}
+                  autoComplete="off"
+                  className="uppercase"
+                  value={porEnlazarEscrito.chasis}
+                  onChange={escribir('chasis')}
+                />
+              </Campo>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo etiqueta="Vehículo" htmlFor="veh-unidad" requerido>
+                <Entrada
+                  id="veh-unidad"
+                  name="unidad"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  placeholder="Volquete Volvo FMX"
+                  value={porEnlazarEscrito.unidad}
+                  onChange={escribir('unidad')}
+                />
+              </Campo>
+              <Campo etiqueta="Empresa" htmlFor="veh-empresa" requerido ayuda="El cliente o dueño del vehículo.">
+                <Entrada
+                  id="veh-empresa"
+                  name="empresa"
+                  required
+                  minLength={2}
+                  maxLength={160}
+                  value={porEnlazarEscrito.empresa}
+                  onChange={escribir('empresa')}
+                />
+              </Campo>
+            </div>
+          </>
         ) : conCodigo ? (
           <>
             <Campo
@@ -329,7 +436,8 @@ function FormularioIngreso({
             {libres.length === 0 && enPlanta === 0 && (
               <p className="text-sm text-texto-suave">
                 Un vehículo entra a fabricación solo con su código interno y su OT, y el código nace cuando se aprueba la cotización y
-                Administración carga su OT. Si solo se guarda, elige «Cochera».
+                Administración carga su OT.{' '}
+                {ofreceSinCodigo ? 'Si todavía no la tiene, elige «Todavía no tiene código ni OT».' : 'Si solo se guarda, elige «Cochera».'}
               </p>
             )}
             {elegido && (
@@ -396,15 +504,31 @@ function FormularioIngreso({
           nombra nadie, las quita la respuesta misma (`useFotosDelEnvio`): «Cerrar»
           solo cierra. */}
       <PieDeVentana
-        error={error}
+        error={errorPlaca ? null : error}
         enviando={enviando}
         alCancelar={alCancelar}
         texto={subiendo ? 'Esperando las fotos…' : 'Registrar ingreso'}
+        // «Avisa», escrito junto al botón: qué falta y quién lo da (regla 14).
+        nota={
+          entraPorEnlazar ? (
+            <span data-aviso-por-enlazar>
+              Entra con la <strong className="font-medium text-texto">OT por enlazar</strong>: Administración la enlaza con su OT, y le llega el aviso. Hasta entonces no
+              sale ni va al arenado.
+            </span>
+          ) : undefined
+        }
         disabled={!pideDatos || faltaCodigo || subiendo || fallidas || listas === 0}
       />
     </form>
   )
 }
+
+/** Los rechazos que son de la placa del ingreso por enlazar (la acción y `registrar_ingreso_vehiculo`). */
+const DE_LA_PLACA = /placa o el número de chasis|Esa placa o ese chasis/
+
+const OPCION =
+  'flex min-h-11 cursor-pointer items-start gap-3 rounded-[var(--radius-base)] border border-borde px-3 py-2 text-sm text-texto has-[:checked]:border-acento has-[:checked]:bg-acento-suave'
+const RADIO = 'mt-0.5 size-4 shrink-0 accent-[var(--acento)]'
 
 /** Las fotos de la entrada o de la salida: se toman con la cámara o salen de la galería, y se achican en el teléfono. */
 export function FotosDelMomento({
