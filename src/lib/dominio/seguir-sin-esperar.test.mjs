@@ -24,3 +24,12 @@ test('el motivo dice algo y cabe en una línea', () => {
   assert.equal(problemaDelMotivo('x'.repeat(LARGO_DEL_MOTIVO.maximo), 'Logística'), null)
   assert.equal(problemaDelMotivo('x'.repeat(LARGO_DEL_MOTIVO.maximo + 1), 'Logística'), 'El motivo va en una línea: hasta 300 letras.')
 })
+
+test('las reglas de la venta y la garantía son las de la base (entregas 6A y 6B)', async () => {
+  const { REGLAS_DE_LA_VENTA } = await import('./seguir-sin-esperar.ts')
+  assert.deepEqual(Object.values(REGLAS_DE_LA_VENTA), [
+    'CODIGO_INTERNO_PARA_FACTURAR',
+    'UNIDAD_REGISTRADA_PARA_LA_GARANTIA',
+    'GARANTIA_TERMINADA_PARA_ANOTAR_LA_CAUSA',
+  ])
+})

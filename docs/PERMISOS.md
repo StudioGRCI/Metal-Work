@@ -1449,6 +1449,31 @@ Con la regla en FRENA, vuelve lo de antes: la factura pide la OT con su
 código. Lo comprueban el check 587 y
 `herramientas/banco/probar-factura-antes-de-la-ot.mjs`.
 
+## La garantía sin esperar
+
+Desde la migración `20261229700000` (plan «áreas conectadas pero
+independientes», entrega 6B; StudioGRCI, 2026-12-16, decisiones 1 y 5). Las
+reglas 4 (`UNIDAD_REGISTRADA_PARA_LA_GARANTIA`) y 5
+(`GARANTIA_TERMINADA_PARA_ANOTAR_LA_CAUSA`) de «Entre áreas» pasan a gobernar
+su candado y quedan en AVISA. El paso que falta de la 4 es de `diseno.unidades`
+(Diseño); el de la 5, de `garantias.atender` (Administración).
+
+| Qué | Quién | Cómo |
+| --- | --- | --- |
+| Registrar el reclamo con la unidad «por confirmar», en `/garantias` | `garantias.registrar` (Ventas) | Si la unidad no está en la lista, elige el cliente y la describe (3 a 200 letras). Entra con su número RG sin unidad; a Diseño le queda el pendiente. Sin motivo escrito: lo dice junto al botón. |
+| Confirmar la unidad, en `/unidades` («Unidades por confirmar») | `diseno.unidades` (Diseño) | Elige cuál de las unidades activas del cliente es, una vez. El pendiente se cierra y a Administración (y a quien lo registró) le llega el aviso. Si la unidad no está registrada, Ventas la agrega en la ficha del cliente: Diseño no da de alta unidades. |
+| Enlazar o abrir la OT de garantía | `garantias.atender` (Administración) | Solo con la unidad ya confirmada: la unidad provisional no va a costos (decisión 5). Mientras tanto puede cerrarlo como «No procede» o anularlo. |
+| Anotar la causa antes de que la garantía esté terminada, en `/garantias/[id]` | `garantias.causa` (Calidad) | Con su OT enlazada y viva. La causa queda anotada, con quién y cuándo, y no se cambia; el reclamo sigue abierto («Causa anotada») y a Administración le queda el pendiente. No es su «Te toca»: el de siempre sigue siendo la garantía terminada. |
+| Dar por terminada la garantía en su OT | `ordenes.editar` (Administración, Jefe de taller) | Como siempre. Si el reclamo ya tiene su causa, se cierra solo (también si la OT pasa a Terminada por su estado) y se cierra el pendiente. |
+| Consultar | quien ve los reclamos (Gerencia) | La lista, la ficha y la bandeja de Unidades, sin botones. |
+
+Con la causa ya anotada, el reclamo no se cierra como «No procede»: se le
+enlaza otra OT de garantía. Anular el reclamo cierra sus dos pendientes.
+
+Con las reglas en FRENA, vuelve lo de antes: la unidad se elige de la lista y
+la causa espera a la garantía terminada. Lo comprueban el check 588 y
+`herramientas/banco/probar-garantia-sin-esperar.mjs`.
+
 ## El menú de cada puesto
 
 Desde el 2026-10-14 cada puesto tiene su propio menú (`MENU_POR_PUESTO` en

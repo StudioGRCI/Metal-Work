@@ -10,7 +10,7 @@ import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cargarReclamo, otsParaEnlazar, puedeVerLosReclamos } from '@/lib/datos/garantias'
 import { definir, ESTADO_OT } from '@/lib/dominio/estados'
-import { CAUSA_GARANTIA, PERMISOS_GARANTIAS, SITUACION_RECLAMO } from '@/lib/dominio/garantias'
+import { CAUSA_GARANTIA, nombreDeLaUnidadDelReclamo, PERMISOS_GARANTIAS, SITUACION_RECLAMO } from '@/lib/dominio/garantias'
 import { fechaHora } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 
@@ -41,7 +41,8 @@ export default async function PaginaReclamo({ params }: PageProps<'/garantias/[i
   const veOt = puede(perfil, ['ordenes.ver', 'ordenes.listar'])
   const s = SITUACION_RECLAMO[r.situacion]
   const causa = r.causa ? CAUSA_GARANTIA[r.causa] : null
-  const unidad = [r.placa ?? 'Sin placa', r.codigo_interno, r.carroceria].filter(Boolean).join(' · ')
+  const unidad = nombreDeLaUnidadDelReclamo(r)
+  const atiende = puede(perfil, 'garantias.atender')
 
   const acciones = (
     <>
@@ -52,7 +53,7 @@ export default async function PaginaReclamo({ params }: PageProps<'/garantias/[i
         </EnlaceBoton>
       )}
       {r.puede_enlazar && ots.length > 0 && <EnlazarOt id={r.id} numero={r.numero} ots={ots} />}
-      {r.puede_causa && <AnotarCausa id={r.id} numero={r.numero} />}
+      {(r.puede_causa || r.puede_causa_antes) && <AnotarCausa id={r.id} numero={r.numero} antes={!r.puede_causa} />}
       {r.puede_no_procede && <NoProcede id={r.id} numero={r.numero} />}
       {r.puede_anular && <AnularReclamo id={r.id} numero={r.numero} />}
     </>
@@ -75,9 +76,19 @@ export default async function PaginaReclamo({ params }: PageProps<'/garantias/[i
               {s ? <Insignia tono={s.tono}>{s.etiqueta}</Insignia> : r.situacion}
               <DiasEnEspera dias={r.dias_en_espera} desde={r.creado_en} quien={s?.quien} verQuien />
             </div>
-            <QueSigue reclamo={r} abreOt={abreOt} hayOts={ots.length > 0} />
+            <QueSigue reclamo={r} abreOt={abreOt} hayOts={ots.length > 0} atiende={atiende} veOt={veOt} />
             <div className="flex flex-wrap items-start gap-x-8 gap-y-3 text-sm">
-              <Dato titulo="Unidad">{unidad}</Dato>
+              <Dato titulo="Unidad">
+                {unidad}
+                {/* La que Ventas describió porque no estaba en la lista, y quién la confirmó (regla 4). */}
+                {r.unidad_id && r.unidad_por_confirmar && (
+                  <span className="block max-w-xs text-xs text-texto-suave" data-unidad-confirmada>
+                    Ventas la describió «{r.unidad_por_confirmar}»
+                    {r.unidad_confirmo ? `; la confirmó ${[r.unidad_confirmo, r.unidad_confirmo_puesto].filter(Boolean).join(' · ')}` : ''}
+                    {r.unidad_confirmada_en ? `, ${fechaHora(r.unidad_confirmada_en)}` : '.'}
+                  </span>
+                )}
+              </Dato>
               <Dato titulo="Cliente">{r.cliente}</Dato>
               {r.trae && <Dato titulo="Quién lo trae">{r.trae}</Dato>}
               {r.contacto && <Dato titulo="Contacto">{r.contacto}</Dato>}
@@ -93,7 +104,7 @@ export default async function PaginaReclamo({ params }: PageProps<'/garantias/[i
           </TarjetaCuerpo>
         </Tarjeta>
 
-        {(r.orden_numero || r.cerrado_en || r.anulado_en) && (
+        {(r.orden_numero || r.cerrado_en || r.anulado_en || r.causa) && (
           <Tarjeta>
             <TarjetaCabecera titulo="Cómo se atendió" />
             <TarjetaCuerpo className="space-y-3 text-sm">
@@ -124,16 +135,28 @@ export default async function PaginaReclamo({ params }: PageProps<'/garantias/[i
                   )}
                 </div>
               )}
-              {r.estado === 'CERRADO' && (
+              {r.causa && (
                 <div className="rounded-[var(--radius-base)] border border-borde bg-superficie-2 px-3 py-2" data-causa>
                   <p className="flex flex-wrap items-center gap-2 font-medium text-texto">
                     Causa: {causa ? <Insignia tono={causa.tono}>{causa.etiqueta}</Insignia> : r.causa}
                   </p>
                   {r.causa_detalle && <p className="mt-1 whitespace-pre-wrap text-texto">{r.causa_detalle}</p>}
                   <p className="mt-1 text-xs text-texto-suave">
-                    La anotó {[r.cerro, r.cerro_puesto].filter(Boolean).join(' · ')}
-                    {r.cerrado_en ? `, ${fechaHora(r.cerrado_en)}` : ''}
+                    La anotó {[r.causa_anoto, r.causa_anoto_puesto].filter(Boolean).join(' · ')}
+                    {r.causa_anotada_en ? `, ${fechaHora(r.causa_anotada_en)}` : ''}
                   </p>
+                  {/* Anotada antes de terminar (regla 5): el cierre llega después, con la garantía terminada. */}
+                  {r.estado === 'CERRADO' && r.cerrado_en && r.causa_anotada_en && r.cerrado_en !== r.causa_anotada_en && (
+                    <p className="text-xs text-texto-suave" data-cerrado-al-terminar>
+                      El reclamo se cerró al darse por terminada la garantía
+                      {r.cerro ? `, ${[r.cerro, r.cerro_puesto].filter(Boolean).join(' · ')}` : ''}, {fechaHora(r.cerrado_en)}
+                    </p>
+                  )}
+                  {r.estado === 'CON_OT' && (
+                    <p className="text-xs text-texto" data-se-cierra-al-terminar>
+                      El reclamo se cierra solo cuando Administración dé por terminada la garantía en su OT.
+                    </p>
+                  )}
                 </div>
               )}
               {r.estado === 'NO_PROCEDE' && (
@@ -193,13 +216,37 @@ function QueSigue({
   reclamo: r,
   abreOt,
   hayOts,
+  atiende,
+  veOt,
 }: {
   reclamo: NonNullable<Awaited<ReturnType<typeof cargarReclamo>>>
   abreOt: boolean
   hayOts: boolean
+  atiende: boolean
+  veOt: boolean
 }) {
   let texto: string | null = null
-  if (r.puede_enlazar) {
+  // A Administración, con la causa ya anotada, le toca dar por terminada la garantía en su OT.
+  if (atiende && r.situacion === 'CAUSA_ANOTADA') {
+    return (
+      <p className="max-w-3xl text-sm text-texto" data-que-sigue>
+        Calidad ya anotó la causa. Te toca dar por terminada la garantía en su OT{r.orden_numero ? ` ${r.orden_numero}` : ''}: el reclamo se cierra solo.
+        {veOt && r.orden_id && (
+          <>
+            {' '}
+            <Link href={`/ordenes/${r.orden_id}`} className="font-medium text-acento underline underline-offset-2">
+              Ir a la OT
+            </Link>
+          </>
+        )}
+      </p>
+    )
+  }
+  if (r.situacion === 'UNIDAD_POR_CONFIRMAR') {
+    texto = atiende
+      ? 'La unidad no estaba en la lista: Diseño la confirma en Unidades, y entonces abres su OT de garantía. Si no es una garantía, ya puedes cerrarlo como «No procede».'
+      : 'La unidad no estaba en la lista: Diseño la confirma en Unidades, y entonces Administración abre su OT de garantía.'
+  } else if (r.puede_enlazar) {
     const antes = r.situacion === 'OT_ANULADA' ? `Su OT ${r.orden_numero ?? ''} se anuló. ` : ''
     texto = abreOt
       ? `${antes}Te toca: abre su OT de garantía${hayOts ? ' o enlaza la que ya abriste' : ''}. Si no es una garantía, ciérralo como «No procede».`
@@ -207,7 +254,9 @@ function QueSigue({
   } else if (r.puede_causa) {
     texto = 'Te toca: la garantía está terminada. Anota por qué falló y el reclamo se cierra.'
   } else if (r.situacion === 'EN_TALLER') {
-    texto = 'El taller trabaja su OT de garantía. Cuando Administración la dé por terminada, Calidad anota la causa.'
+    texto = r.puede_causa_antes
+      ? 'El taller trabaja su OT de garantía. Si ya sabes por qué falló, puedes anotar la causa ahora: el reclamo se cierra cuando Administración dé por terminada la garantía.'
+      : 'El taller trabaja su OT de garantía. Cuando Administración la dé por terminada, Calidad anota la causa.'
   } else if (r.situacion !== 'CERRADO' && r.situacion !== 'NO_PROCEDE' && r.situacion !== 'ANULADO') {
     texto = SITUACION_RECLAMO[r.situacion]?.descripcion ?? null
   }

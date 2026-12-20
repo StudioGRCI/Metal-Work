@@ -22,7 +22,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { SeleccionBuscable } from '@/components/ui/seleccion-buscable'
 import { Ventana } from '@/components/ui/ventana'
 import type { UnidadParaReclamar } from '@/lib/datos/garantias'
-import { BUCKET_FOTOS_GARANTIAS, MAXIMO_FOTOS_GARANTIA, MAXIMO_MB_FOTO_GARANTIA } from '@/lib/dominio/garantias'
+import { BUCKET_FOTOS_GARANTIAS, LARGO_UNIDAD_ESCRITA, MAXIMO_FOTOS_GARANTIA, MAXIMO_MB_FOTO_GARANTIA } from '@/lib/dominio/garantias'
 import { refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio, usePestanaDeLaVersionAnterior } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 
@@ -71,7 +71,18 @@ export function EstadoDelReclamo() {
  * respuesta», cerrar y volver a abrir manda el mismo, y la base no le da otro
  * número RG al mismo reclamo.
  */
-export function RegistrarReclamo({ cuentaId, unidades }: { cuentaId: string; unidades: UnidadParaReclamar[] }) {
+export function RegistrarReclamo({
+  cuentaId,
+  unidades,
+  porConfirmar,
+  clientes,
+}: {
+  cuentaId: string
+  unidades: UnidadParaReclamar[]
+  /** Si hoy la regla 4 deja registrar con la unidad «por confirmar», y los clientes para elegir de quién es. */
+  porConfirmar: boolean
+  clientes: ClienteParaReclamar[]
+}) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   const [, setEntro] = useEstadoCompartido<Entro | null>(`${CLAVE}:aviso`, null)
@@ -132,6 +143,8 @@ export function RegistrarReclamo({ cuentaId, unidades }: { cuentaId: string; uni
             id={id.id}
             cuentaId={cuentaId}
             unidades={unidades}
+            porConfirmar={porConfirmar}
+            clientes={clientes}
             fotos={envio.fotos}
             setFotos={envio.setFotos}
             alCancelar={cerrar}
@@ -147,6 +160,12 @@ export function RegistrarReclamo({ cuentaId, unidades }: { cuentaId: string; uni
 
 /** Los rechazos de la base que son de la unidad: se dicen junto a ella y el cursor va ahí. */
 const DE_LA_UNIDAD = /Elige la unidad|unidad no tiene cliente/
+/** Los de la unidad escrita «por confirmar» y su cliente (regla 4). */
+const DE_LA_UNIDAD_ESCRITA = /Describe la unidad/
+const DEL_CLIENTE = /Elige el cliente/
+
+/** Un cliente activo, para decir de quién es la unidad que no está en la lista. */
+export type ClienteParaReclamar = { id: string; razon_social: string }
 
 /** «ABC-123 · M-0045 · Furgón · TRANSPORTES SAC». */
 const nombreDeLaUnidad = (u: UnidadParaReclamar) => [u.placa ?? 'Sin placa', u.codigo_interno, u.carroceria].filter(Boolean).join(' · ')
@@ -155,6 +174,8 @@ function FormularioReclamo({
   id,
   cuentaId,
   unidades,
+  porConfirmar,
+  clientes,
   fotos,
   setFotos,
   alCancelar,
@@ -165,6 +186,8 @@ function FormularioReclamo({
   id: string
   cuentaId: string
   unidades: UnidadParaReclamar[]
+  porConfirmar: boolean
+  clientes: ClienteParaReclamar[]
   fotos: FotoLista[]
   setFotos: Dispatch<SetStateAction<FotoLista[]>>
   alCancelar: () => void
@@ -173,17 +196,24 @@ function FormularioReclamo({
   error: string | null
 }) {
   const [unidad, setUnidad] = useState('')
+  // Regla 4: la unidad que no está en la lista va escrita, «por confirmar».
+  const [escrita, setEscrita] = useState(false)
+  const [cliente, setCliente] = useState('')
   const subiendo = haySubiendo(fotos)
   const fallidas = hayFallidas(fotos)
   // Con la pestaña vieja ni quitarlas ni subirlas otra vez sirve: no va a entrar.
   const vieja = usePestanaDeLaVersionAnterior()
   const elegida = unidades.find((u) => u.id === unidad) ?? null
-  const errorUnidad = error && DE_LA_UNIDAD.test(error) ? error : null
-  const errorDelPie = errorUnidad ? null : error
+  const porEscrito = porConfirmar && escrita
+  const errorUnidad = !porEscrito && error && DE_LA_UNIDAD.test(error) ? error : null
+  const errorEscrita = porEscrito && error && DE_LA_UNIDAD_ESCRITA.test(error) ? error : null
+  const errorCliente = porEscrito && error && DEL_CLIENTE.test(error) ? error : null
+  const errorDelPie = errorUnidad || errorEscrita || errorCliente ? null : error
+  const campoDelError = errorUnidad ? 'reclamo-unidad' : errorEscrita ? 'reclamo-unidad-escrita' : errorCliente ? 'reclamo-cliente' : 'reclamo-error'
   useCursorAlRechazo(
     enviando,
     error,
-    useCallback(() => document.getElementById(errorUnidad ? 'reclamo-unidad' : 'reclamo-error'), [errorUnidad]),
+    useCallback(() => document.getElementById(campoDelError), [campoDelError]),
   )
   return (
     <form
@@ -193,39 +223,116 @@ function FormularioReclamo({
       <input type="hidden" name="operacion_id" value={id} />
       {/* Trabado mientras se envía: una foto elegida o quitada entonces no iría con el reclamo. */}
       <fieldset disabled={enviando} className="min-w-0 space-y-4">
-        <Campo
-          etiqueta="Unidad"
-          htmlFor="reclamo-unidad"
-          requerido
-          ayuda="Busca por la placa, el código interno o el cliente. El reclamo queda con el cliente de la unidad. ¿No está? Regístrala primero en Unidades."
-          ayudaEnIcono={false}
-          error={errorUnidad ?? undefined}
-        >
-          <SeleccionBuscable
-            id="reclamo-unidad"
-            name="unidad_id"
-            requerido
-            marcador="Elige la unidad"
-            marcadorBusqueda="Placa, código interno o cliente…"
-            valor={unidad}
-            onChange={setUnidad}
-            permiteVaciar={false}
-            opciones={unidades.map((u) => ({
-              valor: u.id,
-              etiqueta: nombreDeLaUnidad(u),
-              detalle: [u.cliente, u.marca].filter(Boolean).join(' · '),
-            }))}
-          />
-        </Campo>
-        {elegida && (
-          <p className="-mt-2 text-xs text-texto-suave" data-cliente-de-la-unidad>
-            Cliente: <span className="font-medium text-texto">{elegida.cliente}</span>.
-            {elegida.reclamo_abierto && (
-              <span className="block" data-ya-tiene-reclamo>
-                Esta unidad ya tiene abierto el reclamo {elegida.reclamo_abierto}. Si es otra falla, regístrala igual; si es la misma, no la repitas.
-              </span>
+        {porConfirmar && (
+          <fieldset className="space-y-2" data-unidad-en-la-lista>
+            <legend className="mb-2 text-sm font-medium text-texto">
+              ¿La unidad está en la lista?<span className="ml-0.5 text-peligro">*</span>
+            </legend>
+            <input type="hidden" name="unidad_modo" value={escrita ? 'escrita' : 'lista'} />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className={OPCION}>
+                <input type="radio" name="en_la_lista" checked={!escrita} onChange={() => setEscrita(false)} className={RADIO} />
+                <span>
+                  <span className="font-medium">Sí, la elijo de la lista</span>
+                  <span className="block text-xs text-texto-suave">Por su placa, su código interno o el cliente.</span>
+                </span>
+              </label>
+              <label className={OPCION} data-opcion-por-confirmar>
+                <input type="radio" name="en_la_lista" checked={escrita} onChange={() => setEscrita(true)} className={RADIO} />
+                <span>
+                  <span className="font-medium">No está: la describo</span>
+                  <span className="block text-xs text-texto-suave">Va «por confirmar» y Diseño la confirma en Unidades.</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        )}
+
+        {porEscrito ? (
+          <div className="space-y-3" data-unidad-por-confirmar>
+            <Campo
+              etiqueta="Cliente"
+              htmlFor="reclamo-cliente"
+              requerido
+              ayuda="El dueño de la unidad: el reclamo queda con él."
+              ayudaEnIcono={false}
+              error={errorCliente ?? undefined}
+            >
+              <SeleccionBuscable
+                id="reclamo-cliente"
+                name="cliente_id"
+                requerido
+                marcador="Elige el cliente"
+                marcadorBusqueda="Razón social…"
+                valor={cliente}
+                onChange={setCliente}
+                permiteVaciar={false}
+                opciones={clientes.map((c) => ({ valor: c.id, etiqueta: c.razon_social.toUpperCase() }))}
+              />
+            </Campo>
+            <Campo
+              etiqueta="Cómo es la unidad"
+              htmlFor="reclamo-unidad-escrita"
+              requerido
+              ayuda="La placa, el chasis, la marca o el color: lo que tengas a la mano para que Diseño la encuentre."
+              ayudaEnIcono={false}
+              error={errorEscrita ?? undefined}
+            >
+              <Entrada
+                id="reclamo-unidad-escrita"
+                name="unidad_escrita"
+                required
+                minLength={LARGO_UNIDAD_ESCRITA.minimo}
+                maxLength={LARGO_UNIDAD_ESCRITA.maximo}
+                autoComplete="off"
+                placeholder="Volquete Volvo blanco, placa ABC-123"
+              />
+            </Campo>
+            <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-nota-por-confirmar>
+              Va «por confirmar»: Diseño la confirma en Unidades, y entonces Administración abre su OT de garantía. No esperas a nadie para registrar.
+            </p>
+          </div>
+        ) : (
+          <>
+            <Campo
+              etiqueta="Unidad"
+              htmlFor="reclamo-unidad"
+              requerido
+              ayuda={
+                porConfirmar
+                  ? 'Busca por la placa, el código interno o el cliente. El reclamo queda con el cliente de la unidad.'
+                  : 'Busca por la placa, el código interno o el cliente. El reclamo queda con el cliente de la unidad. ¿No está? Regístrala primero en Unidades.'
+              }
+              ayudaEnIcono={false}
+              error={errorUnidad ?? undefined}
+            >
+              <SeleccionBuscable
+                id="reclamo-unidad"
+                name="unidad_id"
+                requerido
+                marcador="Elige la unidad"
+                marcadorBusqueda="Placa, código interno o cliente…"
+                valor={unidad}
+                onChange={setUnidad}
+                permiteVaciar={false}
+                opciones={unidades.map((u) => ({
+                  valor: u.id,
+                  etiqueta: nombreDeLaUnidad(u),
+                  detalle: [u.cliente, u.marca].filter(Boolean).join(' · '),
+                }))}
+              />
+            </Campo>
+            {elegida && (
+              <p className="-mt-2 text-xs text-texto-suave" data-cliente-de-la-unidad>
+                Cliente: <span className="font-medium text-texto">{elegida.cliente}</span>.
+                {elegida.reclamo_abierto && (
+                  <span className="block" data-ya-tiene-reclamo>
+                    Esta unidad ya tiene abierto el reclamo {elegida.reclamo_abierto}. Si es otra falla, regístrala igual; si es la misma, no la repitas.
+                  </span>
+                )}
+              </p>
             )}
-          </p>
+          </>
         )}
 
         <Campo
@@ -286,3 +393,7 @@ function FormularioReclamo({
     </form>
   )
 }
+
+const OPCION =
+  'flex min-h-11 cursor-pointer items-start gap-3 rounded-[var(--radius-base)] border border-borde px-3 py-2 text-sm text-texto has-[:checked]:border-acento has-[:checked]:bg-acento-suave'
+const RADIO = 'mt-0.5 size-4 shrink-0 accent-[var(--acento)]'

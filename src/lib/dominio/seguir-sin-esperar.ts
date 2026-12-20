@@ -78,10 +78,14 @@ export const REGLAS_DEL_VEHICULO_Y_LA_AVERIA = {
 
 export type ReglaDelVehiculoYLaAveria = (typeof REGLAS_DEL_VEHICULO_Y_LA_AVERIA)[keyof typeof REGLAS_DEL_VEHICULO_Y_LA_AVERIA]
 
-/** Las de venta y garantías del plan (entrega 6). */
+/** Las de venta y garantías del plan (entregas 6A y 6B). */
 export const REGLAS_DE_LA_VENTA = {
   /** N.º 2: Contabilidad factura contra la cotización aprobada antes de la OT, y la factura toma su código cuando Administración la carga. */
   facturaAntesDeLaOt: 'CODIGO_INTERNO_PARA_FACTURAR',
+  /** N.º 4: Ventas registra el reclamo con la unidad «por confirmar» (escrita), y Diseño la confirma en Unidades. */
+  unidadPorConfirmar: 'UNIDAD_REGISTRADA_PARA_LA_GARANTIA',
+  /** N.º 5: Calidad anota la causa antes de que la garantía esté terminada; el reclamo se cierra cuando Administración la da por terminada. */
+  causaAntesDeTerminar: 'GARANTIA_TERMINADA_PARA_ANOTAR_LA_CAUSA',
 } as const
 
 export type ReglaDeLaVenta = (typeof REGLAS_DE_LA_VENTA)[keyof typeof REGLAS_DE_LA_VENTA]

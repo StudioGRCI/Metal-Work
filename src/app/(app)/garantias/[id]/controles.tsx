@@ -156,15 +156,20 @@ export function NoProcede({ id, numero }: { id: string; numero: string }) {
   )
 }
 
-/** Calidad anota por qué falló, con la garantía terminada, y el reclamo se cierra. */
-export function AnotarCausa({ id, numero }: { id: string; numero: string }) {
+/**
+ * Calidad anota por qué falló, con la garantía terminada, y el reclamo se cierra.
+ * Con `antes` (regla 5 en «Avisa»), la anota mientras el taller trabaja, y el
+ * reclamo se cierra cuando Administración da la garantía por terminada.
+ */
+export function AnotarCausa({ id, numero, antes = false }: { id: string; numero: string; antes?: boolean }) {
   const [causa, setCausa] = useState('')
   return (
     <AccionDelReclamo
       id={id}
       accion={anotarCausa}
-      variante="primario"
-      marca="anotar-causa"
+      // Antes de terminada (regla 5) no es lo que espera el reclamo: va en contorno, no en primario.
+      variante={antes ? 'secundario' : 'primario'}
+      marca={antes ? 'anotar-causa-antes' : 'anotar-causa'}
       boton={
         <>
           <ClipboardCheck aria-hidden className="size-4" />
@@ -172,9 +177,19 @@ export function AnotarCausa({ id, numero }: { id: string; numero: string }) {
         </>
       }
       titulo={`La causa del reclamo ${numero}`}
-      descripcion="La garantía ya está terminada: anota por qué falló. El reclamo se cierra con tu causa y queda como evidencia; no se cambia después."
-      enviar="Anotar y cerrar"
+      descripcion={
+        antes
+          ? 'Anota por qué falló en cuanto lo sepas. Queda como evidencia y no se cambia después.'
+          : 'La garantía ya está terminada: anota por qué falló. El reclamo se cierra con tu causa y queda como evidencia; no se cambia después.'
+      }
+      enviar={antes ? 'Anotar la causa' : 'Anotar y cerrar'}
     >
+      {antes && (
+        <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-causa-antes-de-terminar>
+          La garantía todavía no está terminada: Administración la da por terminada en su OT. Puedes anotar la causa ya; el reclamo se cierra solo cuando
+          la den por terminada, y le avisamos a Administración.
+        </p>
+      )}
       <fieldset className="space-y-2">
         <legend className="mb-2 text-xs font-medium text-texto-suave">
           Causa<span className="ml-0.5 text-peligro">*</span>

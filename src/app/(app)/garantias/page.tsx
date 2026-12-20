@@ -10,7 +10,10 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { listarReclamos, MAXIMO_ABIERTOS, MAXIMO_RECLAMOS, puedeVerLosReclamos, unidadesParaReclamar, type ReclamoGarantia } from '@/lib/datos/garantias'
-import { CAUSA_GARANTIA, PERMISOS_GARANTIAS, SITUACION_RECLAMO, SITUACIONES_ABIERTAS } from '@/lib/dominio/garantias'
+import { clientesParaElegir } from '@/lib/datos/ordenes'
+import { ventaSinEsperar } from '@/lib/datos/reglas-entre-areas'
+import { CAUSA_GARANTIA, nombreDeLaUnidadDelReclamo, PERMISOS_GARANTIAS, SITUACION_RECLAMO, SITUACIONES_ABIERTAS } from '@/lib/dominio/garantias'
+import { REGLAS_DE_LA_VENTA } from '@/lib/dominio/seguir-sin-esperar'
 import { fechaHora } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 
@@ -27,8 +30,12 @@ type Vista = (typeof VISTAS)[number]['valor']
 
 const abierto = (r: ReclamoGarantia) => (SITUACIONES_ABIERTAS as readonly string[]).includes(r.situacion)
 
-/** Lo que le toca a quien mira, para ponerlo arriba de la lista: lo dice la base en cada reclamo. */
-const leToca = (r: ReclamoGarantia) => r.puede_causa || r.puede_enlazar
+/**
+ * Lo que le toca a quien mira, para ponerlo arriba de la lista: lo dice la base
+ * en cada reclamo. Con la causa ya anotada (regla 5), a Administración le toca
+ * dar la garantía por terminada en su OT.
+ */
+const leToca = (r: ReclamoGarantia, atiende: boolean) => r.puede_causa || r.puede_enlazar || (atiende && r.situacion === 'CAUSA_ANOTADA')
 
 /**
  * Los reclamos de garantía (plan «Las demás áreas», A.2). Ventas los registra,
@@ -43,20 +50,27 @@ export default async function PaginaGarantias({ searchParams }: PageProps<'/gara
   if (!puede(perfil, [...PERMISOS_GARANTIAS]) && !(await puedeVerLosReclamos())) redirect('/sin-permiso')
   // El mismo permiso que pide `garantias_registrar`.
   const registra = puede(perfil, 'garantias.registrar')
+  const atiende = puede(perfil, 'garantias.atender')
   const soloConsulta = !puede(perfil, ['garantias.registrar', 'garantias.atender', 'garantias.causa'])
   const params = await searchParams
   const pedida = typeof params.vista === 'string' ? params.vista : ''
   const vista: Vista = VISTAS.some((v) => v.valor === pedida) ? (pedida as Vista) : 'abiertos'
   const busqueda = typeof params.buscar === 'string' ? params.buscar.trim() : ''
 
-  const [reclamos, unidades] = await Promise.all([listarReclamos(busqueda), registra ? unidadesParaReclamar() : Promise.resolve(null)])
+  const [reclamos, unidades, porConfirmar] = await Promise.all([
+    listarReclamos(busqueda),
+    registra ? unidadesParaReclamar() : Promise.resolve(null),
+    // Regla 4: si hoy Ventas registra con la unidad «por confirmar» cuando no está en la lista.
+    registra ? ventaSinEsperar(REGLAS_DE_LA_VENTA.unidadPorConfirmar) : Promise.resolve(false),
+  ])
+  const clientes = porConfirmar ? await clientesParaElegir() : []
   const grupos: Record<Vista, ReclamoGarantia[]> = {
     // Lo que le toca a quien mira, primero; después lo demás, del más reciente al más viejo.
-    abiertos: reclamos.filter(abierto).sort((x, y) => Number(leToca(y)) - Number(leToca(x))),
+    abiertos: reclamos.filter(abierto).sort((x, y) => Number(leToca(y, atiende)) - Number(leToca(x, atiende))),
     cerrados: reclamos.filter((r) => r.situacion === 'CERRADO' || r.situacion === 'NO_PROCEDE'),
     anulados: reclamos.filter((r) => r.situacion === 'ANULADO'),
   }
-  const toca = grupos.abiertos.filter(leToca).length
+  const toca = grupos.abiertos.filter((r) => leToca(r, atiende)).length
   const alTope = reclamos.filter(abierto).length >= MAXIMO_ABIERTOS || reclamos.filter((r) => !abierto(r)).length >= MAXIMO_RECLAMOS
 
   return (
@@ -70,12 +84,17 @@ export default async function PaginaGarantias({ searchParams }: PageProps<'/gara
               ? `${toca} ${toca === 1 ? 'reclamo espera' : 'reclamos esperan'} lo que te toca.`
               : undefined
         }
-        ayuda="El cliente vuelve con su unidad por algo que hizo el taller. Ventas registra el reclamo con su número RG, Administración abre su OT de garantía (o lo cierra como «No procede», con su motivo) y, cuando la garantía está terminada, Calidad anota por qué falló y el reclamo se cierra. Un reclamo no se borra: sin OT, o con su OT anulada, se anula con su motivo."
+        ayuda="El cliente vuelve con su unidad por algo que hizo el taller. Ventas registra el reclamo con su número RG (si la unidad no está en la lista, la describe y Diseño la confirma), Administración abre su OT de garantía (o lo cierra como «No procede», con su motivo) y Calidad anota por qué falló: el reclamo se cierra cuando la garantía está terminada y tiene su causa. Un reclamo no se borra: sin OT, o con su OT anulada, se anula con su motivo."
         migas={[{ titulo: 'Garantías' }]}
-        acciones={unidades && unidades.length > 0 && <RegistrarReclamo cuentaId={perfil.id} unidades={unidades} />}
+        acciones={
+          unidades &&
+          (unidades.length > 0 || porConfirmar) && (
+            <RegistrarReclamo cuentaId={perfil.id} unidades={unidades} porConfirmar={porConfirmar} clientes={clientes} />
+          )
+        }
         estado={registra ? <EstadoDelReclamo /> : undefined}
       />
-      {unidades && unidades.length === 0 && <SinUnidades />}
+      {unidades && unidades.length === 0 && !porConfirmar && <SinUnidades />}
       <div className="mb-5 space-y-3">
         <BuscadorSimple ruta="/garantias" clave="buscar" etiqueta="Buscar reclamos" marcador="RG, placa, código, cliente u OT" />
         <Vistas
@@ -92,6 +111,7 @@ export default async function PaginaGarantias({ searchParams }: PageProps<'/gara
       <Tarjeta className="overflow-hidden">
         <TablaDeReclamos
           reclamos={grupos[vista]}
+          atiende={atiende}
           vacio={
             busqueda
               ? { titulo: 'Ninguno con esa búsqueda', descripcion: 'Prueba con otro número, placa, código interno o cliente, o en otra vista.' }
@@ -137,10 +157,18 @@ function SinUnidades() {
   )
 }
 
-/** «ABC-123 · M-0045 · Furgón». */
-const unidadDe = (r: ReclamoGarantia) => [r.placa ?? 'Sin placa', r.codigo_interno, r.carroceria].filter(Boolean).join(' · ')
+/** «ABC-123 · M-0045 · Furgón», o la que Ventas describió «por confirmar». */
+const unidadDe = nombreDeLaUnidadDelReclamo
 
-function TablaDeReclamos({ reclamos, vacio }: { reclamos: ReclamoGarantia[]; vacio: { titulo: string; descripcion: string } }) {
+function TablaDeReclamos({
+  reclamos,
+  atiende,
+  vacio,
+}: {
+  reclamos: ReclamoGarantia[]
+  atiende: boolean
+  vacio: { titulo: string; descripcion: string }
+}) {
   return (
     <Tabla>
       <TablaCabecera>
@@ -156,24 +184,24 @@ function TablaDeReclamos({ reclamos, vacio }: { reclamos: ReclamoGarantia[]; vac
         {reclamos.length === 0 ? (
           <SinDatos titulo={vacio.titulo} descripcion={vacio.descripcion} />
         ) : (
-          reclamos.map((r) => <FilaReclamo key={r.id} reclamo={r} />)
+          reclamos.map((r) => <FilaReclamo key={r.id} reclamo={r} toca={leToca(r, atiende)} />)
         )}
       </tbody>
     </Tabla>
   )
 }
 
-function FilaReclamo({ reclamo: r }: { reclamo: ReclamoGarantia }) {
+function FilaReclamo({ reclamo: r, toca }: { reclamo: ReclamoGarantia; toca: boolean }) {
   const causa = r.causa ? CAUSA_GARANTIA[r.causa] : null
   return (
-    <TR data-reclamo={r.numero} data-situacion={r.situacion} data-le-toca={leToca(r) || undefined}>
+    <TR data-reclamo={r.numero} data-situacion={r.situacion} data-le-toca={toca || undefined}>
       <TD className="align-top">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {/* En el teléfono, un blanco de 44 px de alto: el número es el único camino a la ficha. */}
           <Link href={`/garantias/${r.id}`} className="tabular inline-flex min-h-11 items-center font-semibold text-acento hover:underline sm:min-h-0">
             {r.numero}
           </Link>
-          {leToca(r) && <Insignia tono="acento">Te toca</Insignia>}
+          {toca && <Insignia tono="acento">Te toca</Insignia>}
           {causa && <Insignia tono={causa.tono}>{causa.etiqueta}</Insignia>}
         </div>
         <p className="mt-1 text-sm font-medium text-texto md:hidden">{unidadDe(r)}</p>

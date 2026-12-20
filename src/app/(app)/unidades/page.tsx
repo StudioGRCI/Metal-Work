@@ -7,13 +7,17 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
-import { Tarjeta } from '@/components/ui/tarjeta'
-import { numero } from '@/lib/format'
+import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
+import { fechaHora, numero } from '@/lib/format'
 import { palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { nombreDeUnidad, tipoDeVehiculo, todaviaSinPlaca } from '@/lib/dominio/unidades'
 import { listarUnidades } from '@/lib/datos/comercial'
-import { exigirPermiso, puede } from '@/lib/sesion'
+import { unidadesDeLosClientes, unidadesPorConfirmar, type UnidadDelCliente, type UnidadPorConfirmar } from '@/lib/datos/garantias'
+import { PERMISOS_GARANTIAS } from '@/lib/dominio/garantias'
+import { exigirPermiso, puede, type PerfilSesion } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
+
+import { AvisoDeLasUnidadesPorConfirmar, ConfirmarUnidad } from './por-confirmar'
 
 export const metadata = { title: 'Unidades' }
 
@@ -30,7 +34,7 @@ export default async function PaginaUnidades({ searchParams }: PageProps<'/unida
     ...(typeof params.q === 'string' && params.q ? { q: params.q } : {}),
     ...(incluirInactivas ? {} : { estado: 'inactivas' }),
   }).toString()
-  const unidades = await listarUnidades({ busqueda, incluirInactivas })
+  const [unidades, porConfirmar] = await Promise.all([listarUnidades({ busqueda, incluirInactivas }), leerPorConfirmar(perfil)])
 
   return (
     <>
@@ -49,6 +53,8 @@ export default async function PaginaUnidades({ searchParams }: PageProps<'/unida
 
       {/* 20 px entre el buscador y la lista (la escala de la skill diseno). */}
       <div className="space-y-5">
+      {/* Lo que espera a quien entra va antes de la consulta (la skill diseno). */}
+      {porConfirmar && <BandejaPorConfirmar perfil={perfil} {...porConfirmar} />}
       <div className="space-y-3">
         <BuscadorSimple
           ruta="/unidades"
@@ -229,5 +235,122 @@ export default async function PaginaUnidades({ searchParams }: PageProps<'/unida
       </Tarjeta>
       </div>
     </>
+  )
+}
+
+type PorConfirmar =
+  | { lista: UnidadPorConfirmar[]; unidades: Map<string, UnidadDelCliente[]>; fallo: false }
+  | { lista: []; unidades: Map<string, UnidadDelCliente[]>; fallo: true }
+
+/**
+ * Los reclamos de garantía con la unidad por confirmar (regla 4, entrega 6B):
+ * los confirma Diseño (`diseno.unidades`) y los consulta quien ve los
+ * reclamos. `null` si quien mira no es de esos. Si no se pudieron leer, se
+ * dice en la bandeja: callarlo dejaría a Diseño creyendo que no hay nada.
+ */
+async function leerPorConfirmar(perfil: PerfilSesion): Promise<PorConfirmar | null> {
+  if (!puede(perfil, ['diseno.unidades', ...PERMISOS_GARANTIAS])) return null
+  try {
+    const lista = await unidadesPorConfirmar()
+    const deQuienConfirma = lista.filter((r) => r.puede_confirmar).map((r) => r.cliente_id)
+    const unidades = await unidadesDeLosClientes([...new Set(deQuienConfirma)])
+    return { lista, unidades, fallo: false }
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e)
+    return { lista: [], unidades: new Map(), fallo: true }
+  }
+}
+
+/**
+ * La bandeja de Diseño: cada reclamo con la unidad como la describió Ventas y
+ * «Confirmar la unidad». Sin pendientes no ocupa la pantalla; a quien la
+ * confirma se le dice que no hay nada, para que sepa que la miró.
+ */
+function BandejaPorConfirmar({ perfil, lista, unidades, fallo }: PorConfirmar & { perfil: PerfilSesion }) {
+  const confirma = puede(perfil, 'diseno.unidades')
+  const veReclamos = puede(perfil, [...PERMISOS_GARANTIAS])
+  const veCliente = puede(perfil, 'clientes.ver')
+  if (!fallo && lista.length === 0 && !confirma) return null
+  return (
+    <Tarjeta id="por-confirmar" className="overflow-hidden" data-bandeja-por-confirmar={lista.length}>
+      <TarjetaCabecera
+        titulo="Unidades por confirmar de reclamos de garantía"
+        descripcion={
+          fallo
+            ? undefined
+            : lista.length === 0
+              ? 'Ninguna espera.'
+              : `${lista.length} ${lista.length === 1 ? 'reclamo espera' : 'reclamos esperan'} que ${confirma ? 'confirmes' : 'Diseño confirme'} su unidad.`
+        }
+        ayuda="Cuando la unidad que vuelve por garantía no está en la lista, Ventas registra el reclamo describiéndola, «por confirmar». Diseño elige cuál de las unidades del cliente es; entonces Administración abre su OT de garantía. Si la unidad no está registrada, Ventas la agrega en la ficha del cliente."
+      />
+      <AvisoDeLasUnidadesPorConfirmar />
+      {fallo ? (
+        <p role="alert" className="px-4 pb-4 text-sm text-peligro">
+          No se pudieron leer las unidades por confirmar. Vuelve a cargar la pantalla.
+        </p>
+      ) : lista.length === 0 ? (
+        <div className="px-4 pb-4">
+          <SinDatos compacto titulo="No hay unidades por confirmar" descripcion="Cuando Ventas registre un reclamo con la unidad por confirmar, aparece aquí y en tu campana." />
+        </div>
+      ) : (
+        <Tabla apilada>
+          <TablaCabecera>
+            <tr>
+              <TH>Reclamo</TH>
+              <TH className="hidden md:table-cell">Cliente</TH>
+              <TH className="hidden md:table-cell">Cómo la describió Ventas</TH>
+              {confirma && <TH className="text-right md:w-56">Acciones</TH>}
+            </tr>
+          </TablaCabecera>
+          <tbody>
+            {lista.map((r) => (
+              <TR key={r.reclamo} id={`reclamo-${r.reclamo}`} data-por-confirmar={r.numero}>
+                <TD className="align-top">
+                  {veReclamos ? (
+                    <Link href={`/garantias/${r.reclamo}`} className="tabular inline-flex min-h-11 items-center font-semibold text-acento hover:underline sm:min-h-0">
+                      {r.numero}
+                    </Link>
+                  ) : (
+                    <span className="tabular font-semibold text-texto">{r.numero}</span>
+                  )}
+                  <span className="block text-xs text-texto-suave">
+                    {fechaHora(r.creado_en)} · {[r.registro, r.registro_puesto].filter(Boolean).join(' · ')}
+                  </span>
+                  {/* En el teléfono, lo de las columnas va aquí. */}
+                  <span className="mt-1 block text-sm font-medium text-texto uppercase md:hidden">{r.cliente}</span>
+                  <span className="block text-sm text-texto md:hidden">«{r.unidad_escrita}»</span>
+                  {r.trae && <span className="block text-xs text-texto-suave md:hidden">La trajo {r.trae}</span>}
+                </TD>
+                <TD className="hidden align-top md:table-cell">
+                  <span className="line-clamp-2 max-w-56 text-sm text-texto uppercase">{r.cliente}</span>
+                </TD>
+                <TD className="hidden align-top md:table-cell">
+                  <span className="block max-w-md text-sm text-texto">«{r.unidad_escrita}»</span>
+                  {r.trae && <span className="block text-xs text-texto-suave">La trajo {r.trae}</span>}
+                </TD>
+                {confirma && (
+                  <TD className="align-top">
+                    <AccionesDeFila>
+                      {r.puede_confirmar && (
+                        <ConfirmarUnidad
+                          reclamo={r.reclamo}
+                          numero={r.numero}
+                          cliente={r.cliente}
+                          clienteId={r.cliente_id}
+                          unidadEscrita={r.unidad_escrita}
+                          unidades={unidades.get(r.cliente_id) ?? []}
+                          veCliente={veCliente}
+                        />
+                      )}
+                    </AccionesDeFila>
+                  </TD>
+                )}
+              </TR>
+            ))}
+          </tbody>
+        </Tabla>
+      )}
+    </Tarjeta>
   )
 }

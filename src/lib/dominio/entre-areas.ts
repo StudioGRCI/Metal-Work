@@ -432,6 +432,10 @@ export function rutaDelDocumento(tipo: string, id: string, numero: string | null
       // El vehículo que entró a fabricación con la OT por enlazar (regla 14):
       // Administración lo enlaza desde su fila en Vehículos.
       return `/vehiculos#vehiculo-${id}`
+    case 'RECLAMO_GARANTIA':
+      // El reclamo con la unidad por confirmar o con su causa anotada antes de
+      // terminar (reglas 4 y 5): su ficha, desde donde Administración va a su OT.
+      return `/garantias/${id}`
     case 'ETAPA':
       // La etapa que armó el área o la que tiene actividades fuera del plazo
       // (reglas 9 y 10): RR. HH. la confirma o decide el plazo en su código.
@@ -453,6 +457,9 @@ export function rutaDelPendiente(regla: string, tipo: string, id: string, numero
       return `/requerimientos/atencion#rq-${id}`
     case 'UNIDAD_CONFIRMADA_DEL_MATERIAL':
       return '/almacen/compras?vista=pendientes'
+    case 'UNIDAD_REGISTRADA_PARA_LA_GARANTIA':
+      // Diseño confirma la unidad en su bandeja de Unidades (regla 4): no abre los reclamos de garantía.
+      return `/unidades#reclamo-${id}`
     case 'CODIGO_INTERNO_PARA_FACTURAR': {
       // La factura que Contabilidad registró antes de la OT (regla 2): Administración da el paso
       // cargando la OT de su cotización, que se nombra al final («Factura E001-58 · cotización 9583-2026»).
