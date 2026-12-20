@@ -904,7 +904,8 @@ export function CargarCodigoYOt({
    * `facturadas`, las unidades sin OT que ya tienen una factura propia (su OT se
    * anuló después de facturarla) cuando falta cargar más de una: la factura
    * sigue al número de la unidad, y la OT que lo ocupe se queda con ella
-   * (migración 20261126998000). `libres`, las unidades que todavía esperan su
+   * (migración 20261126998000), o que Contabilidad facturó antes de su OT
+   * (`codigo` nulo, migración 20261229600000). `libres`, las unidades que todavía esperan su
    * OT: con más de una, Administración elige cuál carga (entrega 3, migración
    * 20261127010000) y `cual` es la que viene elegida, la primera libre.
    */
@@ -913,7 +914,7 @@ export function CargarCodigoYOt({
     de: number
     libres?: number[]
     otras?: { unidad: number; codigo: string }[]
-    facturadas?: { unidad: number; codigo: string }[]
+    facturadas?: { unidad: number; codigo: string | null }[]
   }
 }) {
   const varias = unidad && unidad.de > 1 ? unidad : null
@@ -930,13 +931,23 @@ export function CargarCodigoYOt({
   const [elegida, setElegida] = useState(varias?.cual ?? 1)
   const cual = libres.includes(elegida) ? elegida : (libres[0] ?? varias?.cual ?? 1)
   const estaYaFacturada = varias?.facturadas?.find((f) => f.unidad === cual) ?? null
+  // La cotización de una sola unidad que Contabilidad facturó antes de su OT (regla 2): no hay
+  // unidad que elegir, pero quien carga la OT sabe que esa factura toma el código que ponga.
+  const facturadaAntesSola = !varias && Boolean(unidad?.facturadas?.some((f) => f.unidad === 1 && !f.codigo))
   // Las demás libres que ya tienen factura: se nombran todas, no solo la primera.
   const otrasYaFacturadas = varias?.facturadas?.filter((f) => f.unidad !== cual && libres.includes(f.unidad)) ?? []
   const hayYaFacturadas = estaYaFacturada !== null || otrasYaFacturadas.length > 0
   const lasOtras = otrasYaFacturadas.map((f, i) => (
     <span key={f.unidad}>
       {i > 0 && (i === otrasYaFacturadas.length - 1 ? ' y ' : ', ')}
-      la unidad {f.unidad} (código <span className="font-mono whitespace-nowrap">{f.codigo}</span>)
+      la unidad {f.unidad}{' '}
+      {f.codigo ? (
+        <>
+          (código <span className="font-mono whitespace-nowrap">{f.codigo}</span>, de una OT que se anuló)
+        </>
+      ) : (
+        '(registrada antes de su OT)'
+      )}
     </span>
   ))
   const router = useRouter()
@@ -1235,22 +1246,48 @@ export function CargarCodigoYOt({
               id={`eo-facturada-${cotizacionId}`}
               role="note"
               data-unidad-ya-facturada
-              className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso"
+              // Ámbar cuando hay que elegir bien la unidad o la factura vino de una OT anulada; si solo
+              // dice que la factura de antes de su OT toma este código, gris, como en la de una unidad.
+              className={
+                eligeLaUnidad || estaYaFacturada?.codigo || otrasYaFacturadas.some((f) => f.codigo)
+                  ? 'rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso'
+                  : 'rounded-[var(--radius-base)] bg-neutro-suave px-3 py-2 text-sm text-texto'
+              }
             >
               {estaYaFacturada ? (
                 <>
-                  La unidad {cual} ya tiene factura: se facturó con el código{' '}
-                  <span className="font-mono whitespace-nowrap">{estaYaFacturada.codigo}</span>, de una OT que se anuló. Elígela solo si
-                  esta OT es de ese mismo vehículo: la OT que entre en la unidad {cual} se queda con esa factura.
+                  {estaYaFacturada.codigo ? (
+                    <>
+                      La unidad {cual} ya tiene factura: se facturó con el código{' '}
+                      <span className="font-mono whitespace-nowrap">{estaYaFacturada.codigo}</span>, de una OT que se anuló.
+                    </>
+                  ) : (
+                    <>La unidad {cual} ya tiene factura: Contabilidad la registró antes de su OT, y toma el código que pongas aquí.</>
+                  )}{' '}
+                  {eligeLaUnidad
+                    ? `Elígela solo si esta OT es de ese mismo vehículo: la OT que entre en la unidad ${cual} se queda con esa factura.`
+                    : estaYaFacturada.codigo
+                      ? 'La OT que cargues se queda con esa factura.'
+                      : ''}
                   {otrasYaFacturadas.length > 0 && <> También ya {otrasYaFacturadas.length === 1 ? 'tiene' : 'tienen'} factura {lasOtras}.</>}
                 </>
               ) : (
                 <>
-                  Ya {otrasYaFacturadas.length === 1 ? 'tiene' : 'tienen'} factura, de una OT que se anuló, {lasOtras}. Si esta OT es de
+                  Ya {otrasYaFacturadas.length === 1 ? 'tiene' : 'tienen'} factura {lasOtras}. Si esta OT es de
                   {otrasYaFacturadas.length === 1 ? ' ese vehículo, elige esa unidad' : ' uno de esos vehículos, elige su unidad'}: la OT se
                   queda con la factura de la unidad en la que entra.
                 </>
               )}
+            </p>
+          )}
+          {facturadaAntesSola && (
+            <p
+              id={`eo-facturada-${cotizacionId}`}
+              role="note"
+              data-unidad-ya-facturada
+              className="rounded-[var(--radius-base)] bg-neutro-suave px-3 py-2 text-sm text-texto"
+            >
+              La cotización ya tiene factura: Contabilidad la registró antes de su OT, y toma el código interno que pongas aquí.
             </p>
           )}
           {varias && eligeLaUnidad && (
@@ -1278,7 +1315,7 @@ export function CargarCodigoYOt({
                   const facturada = varias.facturadas?.find((f) => f.unidad === k)
                   return (
                     <option key={k} value={k}>
-                      {`Unidad ${k} de ${varias.de}${facturada ? ` · ya facturada (${facturada.codigo})` : ''}`}
+                      {`Unidad ${k} de ${varias.de}${facturada ? (facturada.codigo ? ` · ya facturada (${facturada.codigo})` : ' · ya facturada, antes de su OT') : ''}`}
                     </option>
                   )
                 })}
@@ -1321,7 +1358,7 @@ export function CargarCodigoYOt({
                 // Y el aviso de la unidad ya facturada: el cursor cae aquí, y sin esto el lector de pantalla lo salta.
                 aria-describedby={
                   [
-                    varias && hayYaFacturadas ? `eo-facturada-${cotizacionId}` : null,
+                    (varias && hayYaFacturadas) || facturadaAntesSola ? `eo-facturada-${cotizacionId}` : null,
                     sugerido || sinSugerencia ? `eo-sugerido-${cotizacionId}` : null,
                     avisoForma ? `eo-forma-${cotizacionId}` : null,
                     varias?.otras?.length ? `eo-otras-${cotizacionId}` : null,

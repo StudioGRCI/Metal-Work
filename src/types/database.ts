@@ -4690,7 +4690,7 @@ export type Database = {
       facturas_venta: {
         Row: {
           id: string
-          codigo_interno: string
+          codigo_interno: string | null
           cotizacion_pdf_id: string
           cotizacion_numero: string
           cliente_id: string | null
@@ -4713,7 +4713,7 @@ export type Database = {
         }
         Insert: {
           id?: string
-          codigo_interno: string
+          codigo_interno?: string | null
           cotizacion_pdf_id: string
           cotizacion_numero: string
           cliente_id?: string | null
@@ -4736,7 +4736,7 @@ export type Database = {
         }
         Update: {
           id?: string
-          codigo_interno?: string
+          codigo_interno?: string | null
           cotizacion_pdf_id?: string
           cotizacion_numero?: string
           cliente_id?: string | null
@@ -4794,7 +4794,7 @@ export type Database = {
           factura_id: string
           numero_de_unidad: number
           de_unidades: number
-          codigo_interno: string
+          codigo_interno: string | null
           monto: number
           creado_en: string
           actualizado_en: string
@@ -4804,7 +4804,7 @@ export type Database = {
           factura_id: string
           numero_de_unidad: number
           de_unidades: number
-          codigo_interno: string
+          codigo_interno?: string | null
           monto: number
           creado_en?: string
           actualizado_en?: string
@@ -4814,7 +4814,7 @@ export type Database = {
           factura_id?: string
           numero_de_unidad?: number
           de_unidades?: number
-          codigo_interno?: string
+          codigo_interno?: string | null
           monto?: number
           creado_en?: string
           actualizado_en?: string
@@ -22209,6 +22209,12 @@ export type Database = {
           total: number | null
           saldo: number | null
         }[]
+      }
+      facturas_venta_toman_su_codigo: {
+        Args: {
+          p_cotizacion: string | null
+        }
+        Returns: number
       }
       fecha_de_lima: {
         Args: {

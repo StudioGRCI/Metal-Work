@@ -375,6 +375,12 @@ test('cada documento de un pendiente abre su pantalla', () => {
     '/rrhh/tiempos-de-entrega/codigo?codigo=MW%2F1#etapa-e1',
   )
   assert.equal(rutaDelPendiente('PLAZO_DEL_AREA_PARA_LA_ACTIVIDAD', 'ETAPA', 'e1', null, null), '/rrhh/tiempos-de-entrega')
+  // La factura antes de la OT (entrega 6A): Administración carga la OT de su cotización.
+  assert.equal(
+    rutaDelPendiente('CODIGO_INTERNO_PARA_FACTURAR', 'FACTURA_VENTA', 'f1', 'Factura E001-58 · cotización 9583-2026', null),
+    '/cotizaciones/pdf?q=9583-2026',
+  )
+  assert.equal(rutaDelPendiente('CODIGO_INTERNO_PARA_FACTURAR', 'FACTURA_VENTA', 'f1', null, null), '/cotizaciones/pdf')
 })
 
 test('detenido es dos días hábiles o más, y sin días no se afirma', () => {

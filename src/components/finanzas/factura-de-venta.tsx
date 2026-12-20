@@ -98,7 +98,14 @@ export function FacturaDeVenta({
             {!porToda && (
               <>
                 {' '}
-                · código <span className="whitespace-nowrap font-medium text-texto">{codigoDeHoy}</span>
+                {codigoDeHoy ? (
+                  <>
+                    · código <span className="whitespace-nowrap font-medium text-texto">{codigoDeHoy}</span>
+                  </>
+                ) : (
+                  // Registrada antes de su OT (regla 2, entrega 6A): toma su código cuando Administración la carga.
+                  <span data-sin-codigo-todavia>· todavía sin OT ni código interno</span>
+                )}
               </>
             )}{' '}
             · cotización {f.cotizacion_numero}
@@ -148,7 +155,7 @@ export function FacturaDeVenta({
             const este = delCodigo !== undefined && p.codigo_interno === delCodigo
             return (
               <li key={p.numero_de_unidad} className={este ? 'font-medium text-texto' : undefined} data-parte={p.numero_de_unidad}>
-                Unidad {p.numero_de_unidad} · <span className="whitespace-nowrap">{este ? 'este código' : `código ${p.codigo_interno}`}</span> ·{' '}
+                Unidad {p.numero_de_unidad} · <span className="whitespace-nowrap">{este ? 'este código' : p.codigo_interno ? `código ${p.codigo_interno}` : 'todavía sin OT'}</span> ·{' '}
                 <span className="tabular whitespace-nowrap">{moneda(p.monto, m)}</span>
               </li>
             )

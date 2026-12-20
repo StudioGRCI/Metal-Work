@@ -453,6 +453,12 @@ export function rutaDelPendiente(regla: string, tipo: string, id: string, numero
       return `/requerimientos/atencion#rq-${id}`
     case 'UNIDAD_CONFIRMADA_DEL_MATERIAL':
       return '/almacen/compras?vista=pendientes'
+    case 'CODIGO_INTERNO_PARA_FACTURAR': {
+      // La factura que Contabilidad registró antes de la OT (regla 2): Administración da el paso
+      // cargando la OT de su cotización, que se nombra al final («Factura E001-58 · cotización 9583-2026»).
+      const cotizacion = numero?.match(/· cotización (\S+)$/)?.[1]
+      return cotizacion ? `/cotizaciones/pdf?${new URLSearchParams({ q: cotizacion })}` : '/cotizaciones/pdf'
+    }
     default:
       return rutaDelDocumento(tipo, id, numero, codigo)
   }

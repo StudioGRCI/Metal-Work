@@ -8,6 +8,10 @@
 \set ON_ERROR_STOP on
 begin;
 
+-- Esta prueba mira el candado de antes (regla 2 de «Entre áreas» en «Frena»).
+-- Con la regla en «Avisa», desde la 20261229600000, la prueba es el check 587.
+select public.cambiar_regla_entre_areas('CODIGO_INTERNO_PARA_FACTURAR', 'FRENA', null, 'Prueba de un check: mira el candado de antes.');
+
 insert into public.empresa (ruc, razon_social)
 select '20100000057', 'PRUEBAS FACTURACION S.A.C.' where not exists (select 1 from public.empresa);
 insert into public.sedes (codigo, nombre) values ('QA57', 'Taller prueba de facturación') on conflict (codigo) do nothing;

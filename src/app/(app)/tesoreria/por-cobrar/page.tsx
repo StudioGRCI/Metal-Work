@@ -11,9 +11,11 @@ import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { solicitudesPendientesTesoreria } from '@/lib/datos/costos-ot'
 import { COBRADAS_A_LA_VISTA, cotizacionesAprobadas, facturasDeVenta, saldoDeFacturasPorCodigo } from '@/lib/datos/facturacion'
 import { PERMISOS_BAJAR_COTIZACION, rutaParaBajarCotizacion } from '@/lib/descarga'
+import { ventaSinEsperar } from '@/lib/datos/reglas-entre-areas'
 import { revisionesDeSalidaPendientes } from '@/lib/datos/vehiculos'
 import { nombreMoneda } from '@/lib/dominio/caja'
 import { resumenPorMoneda, rotuloDeCodigos, totalConIgv } from '@/lib/dominio/finanzas'
+import { REGLAS_DE_LA_VENTA } from '@/lib/dominio/seguir-sin-esperar'
 import { hoyLima, moneda, parteDe, porcentaje, type CodigoMoneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
@@ -44,13 +46,16 @@ export default async function PaginaPorCobrar() {
   // `tesoreria.ver_documentos` y responde salidas con `tesoreria.liberar`, pero sin esto la función le
   // respondía «sin permiso» y se caía la pantalla entera.
   const veCotizaciones = puede(perfil, ['cotizaciones.ver_aprobadas', 'contabilidad.facturar'])
-  const [facturas, cotizaciones, solicitudes, salidas, cuentasCaja] = await Promise.all([
+  // Regla 2 de «Entre áreas» (entrega 6A): en «Avisa», la cotización sin OT no espera la OT para
+  // facturarse, y lo que le falta es la factura de Contabilidad.
+  const [facturas, cotizaciones, solicitudes, salidas, cuentasCaja, sinEsperarLaOt] = await Promise.all([
     facturasDeVenta(),
     veCotizaciones ? cotizacionesAprobadas() : Promise.resolve([]),
     responde ? solicitudesPendientesTesoreria() : Promise.resolve([]),
     responde ? revisionesDeSalidaPendientes() : Promise.resolve([]),
     // La cuenta a la que entra cada cobro: la caja diaria se mueve sola (20261019100000).
     cobra ? cuentasParaPagar() : Promise.resolve([]),
+    veCotizaciones ? ventaSinEsperar(REGLAS_DE_LA_VENTA.facturaAntesDeLaOt) : Promise.resolve(false),
   ])
   // Para quien lleva la caja, a qué cuenta entró cada cobro.
   const cajas = puede(perfil, 'tesoreria.caja')
@@ -237,7 +242,7 @@ export default async function PaginaPorCobrar() {
                     </span>
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-texto-suave">
                       {Number(c.facturas) === 0 ? (
-                        <Insignia tono="neutro">{c.unidades.some((u) => u.codigo) ? 'Contabilidad aún no la factura' : c.unidades.some((u) => u.ot) ? 'Falta el código de su OT' : 'Falta cargar la OT'}</Insignia>
+                        <Insignia tono="neutro">{c.unidades.some((u) => u.codigo) ? 'Contabilidad aún no la factura' : c.unidades.some((u) => u.ot) ? 'Falta el código de su OT' : (sinEsperarLaOt ? 'Contabilidad aún no la factura' : 'Falta cargar la OT')}</Insignia>
                       ) : (
                         // Facturada solo en la otra moneda, no se pinta «Facturado US$ 0.00 (0 %)»: diría que no se facturó nada.
                         (Number(c.facturado) > 0 || !otra) && (
