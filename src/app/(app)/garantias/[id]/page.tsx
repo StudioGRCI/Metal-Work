@@ -221,13 +221,13 @@ function QueSigue({
   veOt: boolean
 }) {
   let texto: string | null = null
-  // A Administración, con la causa ya anotada: la garantía se da por terminada
-  // cuando el taller termina, no antes (no es un «te toca» todavía).
+  // A Administración, con la causa ya anotada, le queda el pendiente: dar por
+  // terminada la garantía en su OT, pero cuando el taller termine, no antes.
   if (atiende && r.situacion === 'CAUSA_ANOTADA') {
     return (
       <p className="max-w-3xl text-sm text-texto" data-que-sigue>
-        Calidad ya anotó la causa. Cuando el taller termine, da por terminada la garantía en su OT{r.orden_numero ? ` ${r.orden_numero}` : ''}: el
-        reclamo se cierra solo.
+        Calidad ya anotó la causa. Te toca, cuando el taller termine: da por terminada la garantía en su OT{r.orden_numero ? ` ${r.orden_numero}` : ''},
+        y el reclamo se cierra solo.
         {veOt && r.orden_id && (
           <>
             {' '}

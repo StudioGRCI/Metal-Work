@@ -173,7 +173,11 @@ export async function noProcede(_previo: unknown, formulario: FormData): Promise
   return { ok: true, mensaje: `Cerrado como «No procede», con su motivo.${aviso}` }
 }
 
-/** Calidad anota por qué falló, cuando la garantía está terminada, y el reclamo se cierra. Mismo permiso que `garantias_anotar_causa`. */
+/**
+ * Calidad anota por qué falló. Con la garantía terminada el reclamo se cierra; antes
+ * (regla 5 en «Avisa»), queda anotada y el reclamo se cierra al terminarla. Mismo
+ * permiso que `garantias_anotar_causa`.
+ */
 export async function anotarCausa(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'garantias.causa')) return { ok: false, error: 'La causa del reclamo la anota Calidad.' }

@@ -557,6 +557,7 @@ declare
   v_r  public.garantia_reclamos%rowtype;
   v_detalle text := btrim(coalesce(p_detalle, ''));
   v_ot text;
+  v_ot_tomada uuid;
 begin
   if v_yo is null or not public.es_usuario_activo() or not (public.es_admin() or public.tiene_permiso('garantias.causa')) then
     raise exception 'La causa del reclamo la anota Calidad.' using errcode = 'insufficient_privilege';
@@ -573,13 +574,15 @@ begin
   -- una espera a la otra y el reclamo se cierra igual, sin trabarse entre las
   -- dos. Sin esto, cada una veía a la otra sin terminar y el reclamo quedaba
   -- abierto con su causa y su garantía terminada.
-  perform 1 from public.ordenes_trabajo o
-   where o.id = (select g.orden_id from public.garantia_reclamos g where g.id = p_reclamo)
-     for share;
+  select g.orden_id into v_ot_tomada from public.garantia_reclamos g where g.id = p_reclamo;
+  perform 1 from public.ordenes_trabajo o where o.id = v_ot_tomada for share;
   select * into v_r from public.garantia_reclamos where id = p_reclamo for update;
   if not found then raise exception 'Ese reclamo no existe.' using errcode = 'check_violation'; end if;
-  if v_r.orden_id is not null then
-    perform 1 from public.ordenes_trabajo o where o.id = v_r.orden_id for share;
+  -- Si en ese instante le enlazaron otra OT (la suya se anuló), no se toma la
+  -- nueva en el orden contrario: se pide volver a cargar.
+  if v_r.orden_id is distinct from v_ot_tomada then
+    raise exception 'El reclamo % cambió de OT mientras anotabas: vuelve a cargar la pantalla.', v_r.numero
+      using errcode = 'check_violation';
   end if;
   -- El mismo pedido repetido (se perdió la respuesta): lo que quedó. Si en ese
   -- rato la garantía se dio por terminada, el reclamo se cierra ahora.
@@ -907,6 +910,10 @@ grant execute on function public.garantias_reclamos_visibles(uuid) to authentica
 
 -- 9. Las reglas 4 y 5 gobiernan su candado y pasan a su modo aprobado -------------------------------
 -- Sin motivo escrito (decisión 5): «unidad por confirmar» y «causa anotada» ya dicen qué falta.
+-- A diferencia de las entregas anteriores, sin `modo = 'FRENA'`: el paso y el
+-- permiso se escriben aunque la regla ya haya cambiado de modo (el modo no se
+-- toca aquí, sino abajo con su historial), para que corregir el texto al volver
+-- a correr la migración llegue también a una base donde la regla ya avisa.
 update public.reglas_entre_areas r
    set gobernada = true, pide_motivo = false, permiso_que_debe = v.permiso, paso = v.paso,
        documento_tipo = 'RECLAMO_GARANTIA', documento_tabla = 'garantia_reclamos',

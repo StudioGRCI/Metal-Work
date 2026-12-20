@@ -334,15 +334,16 @@ async function administracionTermina(ancho, r, orden) {
   const adm = await sesion('administracion', ancho)
   await ir(adm, `/garantias/${r.id}`)
   const sigue = limpio(await adm.locator('[data-que-sigue]').innerText().catch(() => ''))
-  // La causa anotada no apura a Administración: la garantía se da por terminada
-  // cuando el taller termina (auditoría de 6B).
-  comprobar(/Cuando el taller termine, da por terminada la garantía/.test(sigue) && !/Te toca/.test(sigue),
-    `[Administración ${ancho}] la ficha dice qué sigue sin apurarla: «${sigue.slice(0, 120)}»`)
+  // Le toca, pero cuando el taller termine: lo mismo en la ficha, la lista y su inicio (auditoría de 6B).
+  comprobar(/Te toca, cuando el taller termine: da por terminada la garantía/.test(sigue),
+    `[Administración ${ancho}] la ficha dice que le toca cuando el taller termine: «${sigue.slice(0, 120)}»`)
   comprobar((await adm.locator('[data-se-cierra-al-terminar]').count()) === 0, `[Administración ${ancho}] la ficha no repite que se cierra solo`)
   await capturar(adm, `garantia-sin-esperar-${ancho}-10-administracion-que-sigue.png`)
   await ir(adm, '/garantias')
   const fila = adm.locator(`[data-reclamo="${r.numero}"]`)
-  comprobar((await fila.getAttribute('data-le-toca')) === null, `[Administración ${ancho}] en la lista, sin «Te toca» antes de que termine el taller`)
+  comprobar((await fila.getAttribute('data-le-toca')) !== null, `[Administración ${ancho}] en la lista, «Te toca», como en su inicio`)
+  await ir(adm, '/')
+  comprobar((await adm.locator('a[href^="/entre-areas"]').filter({ visible: true }).count()) >= 1, `[Administración ${ancho}] su inicio lo cuenta en «Te toca» (Entre áreas)`)
   await ir(adm, `/ordenes/${orden.id}`)
   await adm.getByRole('button', { name: 'Dar por terminada la garantía' }).click()
   const v = ventanaDe(adm)

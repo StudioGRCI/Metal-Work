@@ -289,7 +289,7 @@ function BandejaPorConfirmar({ perfil, lista, unidades, fallo }: PorConfirmar & 
         </p>
       ) : lista.length === 0 ? (
         <div className="px-4 pb-4">
-          <SinDatos compacto titulo="No hay unidades por confirmar" descripcion="Cuando Ventas registre un reclamo con la unidad por confirmar, aparece aquí y en tu campana." />
+          <SinDatos compacto titulo="No hay unidades por confirmar" descripcion="Cuando Ventas registre un reclamo con la unidad por confirmar, aparece aquí y en tu «Te toca»." />
         </div>
       ) : (
         <Tabla apilada>

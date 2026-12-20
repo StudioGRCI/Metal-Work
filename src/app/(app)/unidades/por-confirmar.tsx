@@ -153,7 +153,7 @@ export function ConfirmarUnidad({
             {unidades.length > 0 && veCliente && (
               <p className="text-sm text-texto-suave">
                 ¿No está entre estas?{' '}
-                <Link href={`/clientes/${clienteId}`} className="font-medium text-acento underline underline-offset-2" data-ficha-del-cliente>
+                <Link href={`/clientes/${clienteId}`} className="inline-flex min-h-11 items-center font-medium text-acento underline underline-offset-2 sm:min-h-0" data-ficha-del-cliente>
                   Ver la ficha del cliente
                 </Link>
                 , donde Ventas la agrega.
