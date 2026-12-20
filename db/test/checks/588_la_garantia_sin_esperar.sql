@@ -391,5 +391,36 @@ do $$ begin
 end $$;
 reset role;
 
+-- Auditoría de 6B. La carrera entre «Anotar la causa» y «Dar por terminada»:
+-- las dos toman la OT antes que el reclamo, para que una espere a la otra y el
+-- reclamo no quede abierto con su causa y la garantía terminada. Se probó con
+-- dos sesiones en una base desechable (un check en una sola transacción no
+-- puede); aquí se vigila que el orden siga en el texto de la función.
+do $$
+declare
+  v text := (select p.prosrc from pg_proc p where p.oid = 'public.garantias_anotar_causa(uuid, text, text)'::regprocedure);
+begin
+  perform test.afirmar(strpos(v, 'for share') > 0
+      and strpos(v, 'for share') < strpos(v, 'from public.garantia_reclamos where id = p_reclamo for update'),
+    'garantias_anotar_causa toma la OT antes que el reclamo');
+  perform test.afirmar((select p.prosrc like '%for update;%' from pg_proc p where p.proname = 'fn_garantia_terminada_avisa_a_calidad'),
+    'el aviso de la garantía terminada toma el reclamo con for update');
+  perform test.afirmar((select p.prosrc like '%for update loop%' from pg_proc p where p.proname = 'fn_ot_garantia_cierra_el_reclamo'),
+    'el cierre por el estado de la OT toma el reclamo con for update');
+end $$;
+
+-- El pendiente de la regla 5 se le debe a garantias.atender, y su paso
+-- («Dar por terminada la garantía») pide ordenes.editar: todo puesto activo con
+-- el primero tiene que tener el segundo, o el pendiente quedaría con quien no
+-- puede cerrarlo.
+do $$ begin
+  perform test.afirmar(not exists (
+      select 1 from public.roles_permisos rp
+       where rp.permiso_codigo = 'garantias.atender'
+         and not exists (select 1 from public.roles_permisos rp2
+                          where rp2.rol_id = rp.rol_id and rp2.permiso_codigo = 'ordenes.editar')),
+    'quien recibe el pendiente de la regla 5 puede dar por terminada la garantía');
+end $$;
+
 select test.afirmar(true, 'fin del check 588');
 rollback;

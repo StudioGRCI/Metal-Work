@@ -32,10 +32,11 @@ const abierto = (r: ReclamoGarantia) => (SITUACIONES_ABIERTAS as readonly string
 
 /**
  * Lo que le toca a quien mira, para ponerlo arriba de la lista: lo dice la base
- * en cada reclamo. Con la causa ya anotada (regla 5), a Administración le toca
- * dar la garantía por terminada en su OT.
+ * en cada reclamo. Con la causa ya anotada (regla 5) no le toca nada a nadie
+ * todavía: Administración da la garantía por terminada cuando el taller termina,
+ * y eso se ve en su OT, no aquí.
  */
-const leToca = (r: ReclamoGarantia, atiende: boolean) => r.puede_causa || r.puede_enlazar || (atiende && r.situacion === 'CAUSA_ANOTADA')
+const leToca = (r: ReclamoGarantia) => r.puede_causa || r.puede_enlazar
 
 /**
  * Los reclamos de garantía (plan «Las demás áreas», A.2). Ventas los registra,
@@ -50,27 +51,27 @@ export default async function PaginaGarantias({ searchParams }: PageProps<'/gara
   if (!puede(perfil, [...PERMISOS_GARANTIAS]) && !(await puedeVerLosReclamos())) redirect('/sin-permiso')
   // El mismo permiso que pide `garantias_registrar`.
   const registra = puede(perfil, 'garantias.registrar')
-  const atiende = puede(perfil, 'garantias.atender')
   const soloConsulta = !puede(perfil, ['garantias.registrar', 'garantias.atender', 'garantias.causa'])
   const params = await searchParams
   const pedida = typeof params.vista === 'string' ? params.vista : ''
   const vista: Vista = VISTAS.some((v) => v.valor === pedida) ? (pedida as Vista) : 'abiertos'
   const busqueda = typeof params.buscar === 'string' ? params.buscar.trim() : ''
 
-  const [reclamos, unidades, porConfirmar] = await Promise.all([
+  const [reclamos, unidades, porConfirmar, clientesDeVentas] = await Promise.all([
     listarReclamos(busqueda),
     registra ? unidadesParaReclamar() : Promise.resolve(null),
     // Regla 4: si hoy Ventas registra con la unidad «por confirmar» cuando no está en la lista.
     registra ? ventaSinEsperar(REGLAS_DE_LA_VENTA.unidadPorConfirmar) : Promise.resolve(false),
+    registra ? clientesParaElegir() : Promise.resolve([]),
   ])
-  const clientes = porConfirmar ? await clientesParaElegir() : []
+  const clientes = porConfirmar ? clientesDeVentas : []
   const grupos: Record<Vista, ReclamoGarantia[]> = {
     // Lo que le toca a quien mira, primero; después lo demás, del más reciente al más viejo.
-    abiertos: reclamos.filter(abierto).sort((x, y) => Number(leToca(y, atiende)) - Number(leToca(x, atiende))),
+    abiertos: reclamos.filter(abierto).sort((x, y) => Number(leToca(y)) - Number(leToca(x))),
     cerrados: reclamos.filter((r) => r.situacion === 'CERRADO' || r.situacion === 'NO_PROCEDE'),
     anulados: reclamos.filter((r) => r.situacion === 'ANULADO'),
   }
-  const toca = grupos.abiertos.filter((r) => leToca(r, atiende)).length
+  const toca = grupos.abiertos.filter((r) => leToca(r)).length
   const alTope = reclamos.filter(abierto).length >= MAXIMO_ABIERTOS || reclamos.filter((r) => !abierto(r)).length >= MAXIMO_RECLAMOS
 
   return (
@@ -111,7 +112,6 @@ export default async function PaginaGarantias({ searchParams }: PageProps<'/gara
       <Tarjeta className="overflow-hidden">
         <TablaDeReclamos
           reclamos={grupos[vista]}
-          atiende={atiende}
           vacio={
             busqueda
               ? { titulo: 'Ninguno con esa búsqueda', descripcion: 'Prueba con otro número, placa, código interno o cliente, o en otra vista.' }
@@ -162,11 +162,9 @@ const unidadDe = nombreDeLaUnidadDelReclamo
 
 function TablaDeReclamos({
   reclamos,
-  atiende,
   vacio,
 }: {
   reclamos: ReclamoGarantia[]
-  atiende: boolean
   vacio: { titulo: string; descripcion: string }
 }) {
   return (
@@ -184,7 +182,7 @@ function TablaDeReclamos({
         {reclamos.length === 0 ? (
           <SinDatos titulo={vacio.titulo} descripcion={vacio.descripcion} />
         ) : (
-          reclamos.map((r) => <FilaReclamo key={r.id} reclamo={r} toca={leToca(r, atiende)} />)
+          reclamos.map((r) => <FilaReclamo key={r.id} reclamo={r} toca={leToca(r)} />)
         )}
       </tbody>
     </Tabla>

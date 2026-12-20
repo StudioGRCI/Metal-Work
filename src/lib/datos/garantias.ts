@@ -136,11 +136,11 @@ const SELECT = 'id, numero, estado, situacion, creado_en, dias_en_espera, descri
  * Los reclamos que ve quien pregunta, del más reciente al más viejo: todos los
  * abiertos y los últimos cerrados o anulados. Con `busqueda`, los que la
  * llevan en su número, la placa, el código interno, el cliente, la OT o lo que
- * reclama: el filtro va en la base, así que encuentra también los que pasan del tope.
+ * reclama (o la unidad que Ventas describió «por confirmar»): el filtro va en la base, así que encuentra también los que pasan del tope.
  */
 export async function listarReclamos(busqueda?: string | null): Promise<ReclamoGarantia[]> {
   const supabase = await createClient()
-  const filtros = filtrosDeBusqueda(['numero', 'placa', 'codigo_interno', 'cliente', 'orden_numero', 'descripcion'], busqueda)
+  const filtros = filtrosDeBusqueda(['numero', 'placa', 'codigo_interno', 'unidad_por_confirmar', 'cliente', 'orden_numero', 'descripcion'], busqueda)
   const consulta = () => {
     let c = supabase.rpc('garantias_reclamos_visibles', { p_id: null }).select(SELECT)
     for (const filtro of filtros) c = c.or(filtro)

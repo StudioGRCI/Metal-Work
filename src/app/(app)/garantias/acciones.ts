@@ -109,7 +109,7 @@ export async function registrarReclamo(
   return {
     ok: true,
     mensaje: data.unidad_por_confirmar
-      ? `Reclamo ${data.numero_reclamo} registrado con la unidad por confirmar: ya le avisamos a Diseño, que la confirma en Unidades. Después Administración abre su OT de garantía.`
+      ? `Reclamo ${data.numero_reclamo} registrado con la unidad por confirmar: Diseño la confirma en Unidades, y después Administración abre su OT de garantía.`
       : aQuienSeAvisoDelReclamo(data.numero_reclamo, {
           administracion: data.aviso_administracion === true,
           garantias: data.aviso_garantias === true,
@@ -197,10 +197,14 @@ export async function anotarCausa(_previo: unknown, formulario: FormData): Promi
 
   // Antes de terminada (regla 5) la causa queda anotada y el reclamo sigue
   // abierto: se dice lo que pasó de verdad, leído de la base.
-  const { data: ahora } = await supabase.rpc('garantias_reclamos_visibles', { p_id: analisis.data.id }).select('estado').maybeSingle()
+  // Si esa lectura falla no se adivina: «quedó cerrado» sería mentira con el
+  // reclamo todavía abierto.
+  const { data: ahora, error: errorAlLeer } = await supabase
+    .rpc('garantias_reclamos_visibles', { p_id: analisis.data.id }).select('estado').maybeSingle()
   revalidatePath('/garantias', 'layout')
-  if (ahora?.estado === 'CON_OT') {
-    return { ok: true, mensaje: 'Causa anotada. El reclamo se cierra solo cuando Administración dé por terminada la garantía en su OT: ya le avisamos.' }
+  if (errorAlLeer || !ahora) return { ok: true, mensaje: 'Causa anotada.' }
+  if (ahora.estado === 'CON_OT') {
+    return { ok: true, mensaje: 'Causa anotada. El reclamo se cierra solo cuando Administración dé por terminada la garantía en su OT.' }
   }
   return { ok: true, mensaje: `Causa anotada: el reclamo quedó cerrado.${aviso}` }
 }
@@ -253,7 +257,7 @@ export async function confirmarUnidadDelReclamo(_previo: unknown, formulario: Fo
   revalidatePath('/garantias', 'layout')
   return {
     ok: true,
-    mensaje: `La unidad ${data.unidad ?? ''} quedó en el reclamo ${data.numero_reclamo}: ya le avisamos a Administración, que abre su OT de garantía.`.replace('unidad  quedó', 'unidad quedó'),
+    mensaje: `${data.unidad ? `La unidad ${data.unidad}` : 'La unidad'} quedó en el reclamo ${data.numero_reclamo}: Administración ya puede abrir su OT de garantía.`,
     datos: { numero: data.numero_reclamo },
   }
 }

@@ -10,7 +10,8 @@
 --   unidad de la lista: si no está, regístrala primero en Unidades». Ahora lo
 --   registra con el cliente y la unidad como la describe (placa, chasis, marca),
 --   «unidad por confirmar», y a Diseño le llega el pendiente: en Unidades
---   confirma cuál es (si no está, primero la registra con su cliente). Lo
+--   confirma cuál es entre las del cliente (si no está, Ventas la agrega en la
+--   ficha del cliente: Diseño no da de alta unidades). Lo
 --   provisional no va a la OT (decisión 5): la OT de garantía se abre con la
 --   unidad confirmada, que es la que va a los costos.
 --
@@ -26,8 +27,8 @@
 -- terminada, con los mismos mensajes.
 --
 -- Quién ve qué no cambia: Ventas registra, Diseño (`diseno.unidades`) confirma
--- la unidad desde Unidades, sin ver el reclamo entero (solo el cliente y lo que
--- Ventas escribió de la unidad), Administración abre la OT y la da por
+-- la unidad desde Unidades, sin ver el reclamo entero (solo el cliente, lo que
+-- Ventas escribió de la unidad y quién la trae), Administración abre la OT y la da por
 -- terminada, Calidad anota la causa y Gerencia consulta.
 -- =============================================================================
 
@@ -502,7 +503,8 @@ declare
   v_id    uuid;
   v_causa text;
 begin
-  select r.id, r.causa into v_id, v_causa from public.garantia_reclamos r where r.orden_id = new.orden_id and r.estado = 'CON_OT';
+  select r.id, r.causa into v_id, v_causa from public.garantia_reclamos r where r.orden_id = new.orden_id and r.estado = 'CON_OT'
+     for update;
   if found then
     if v_causa is not null then
       perform public.garantias_cerrar_con_su_causa(v_id);
@@ -528,7 +530,7 @@ declare
   v_id uuid;
 begin
   for v_id in select r.id from public.garantia_reclamos r
-               where r.orden_id = new.id and r.estado = 'CON_OT' and r.causa is not null loop
+               where r.orden_id = new.id and r.estado = 'CON_OT' and r.causa is not null for update loop
     perform public.garantias_cerrar_con_su_causa(v_id);
   end loop;
   return null;
@@ -565,8 +567,20 @@ begin
   if char_length(v_detalle) not between 10 and 1000 then
     raise exception 'Cuenta la causa, en 10 a 1000 caracteres.' using errcode = 'check_violation';
   end if;
+  -- Primero la OT y después el reclamo, en el mismo orden que «Dar por
+  -- terminada» y el cambio de estado de la OT (que la toman y después leen el
+  -- reclamo): así, si Administración la da por terminada en el mismo instante,
+  -- una espera a la otra y el reclamo se cierra igual, sin trabarse entre las
+  -- dos. Sin esto, cada una veía a la otra sin terminar y el reclamo quedaba
+  -- abierto con su causa y su garantía terminada.
+  perform 1 from public.ordenes_trabajo o
+   where o.id = (select g.orden_id from public.garantia_reclamos g where g.id = p_reclamo)
+     for share;
   select * into v_r from public.garantia_reclamos where id = p_reclamo for update;
   if not found then raise exception 'Ese reclamo no existe.' using errcode = 'check_violation'; end if;
+  if v_r.orden_id is not null then
+    perform 1 from public.ordenes_trabajo o where o.id = v_r.orden_id for share;
+  end if;
   -- El mismo pedido repetido (se perdió la respuesta): lo que quedó. Si en ese
   -- rato la garantía se dio por terminada, el reclamo se cierra ahora.
   if v_r.causa = p_causa and v_r.causa_detalle = v_detalle and coalesce(v_r.causa_anotada_por, v_r.cerrado_por) = v_yo
@@ -901,9 +915,9 @@ update public.reglas_entre_areas r
     ('UNIDAD_REGISTRADA_PARA_LA_GARANTIA', 'diseno.unidades',
      'Confirma en Unidades cuál es la unidad del reclamo de garantía; si no está registrada, Ventas la agrega en la ficha del cliente.'),
     ('GARANTIA_TERMINADA_PARA_ANOTAR_LA_CAUSA', 'garantias.atender',
-     'Da por terminada la garantía en su OT: el reclamo se cierra con la causa que ya anotó Calidad.')
+     'Cuando el taller termine, da por terminada la garantía en su OT: el reclamo se cierra con la causa que ya anotó Calidad.')
   ) as v(codigo, permiso, paso)
- where r.codigo = v.codigo and r.modo = 'FRENA'
+ where r.codigo = v.codigo
    and (r.gobernada, r.pide_motivo, r.permiso_que_debe, r.paso, r.documento_tipo, r.documento_tabla,
         r.permiso_que_espera, r.funcion_que_ve)
        is distinct from (true, false, v.permiso, v.paso, 'RECLAMO_GARANTIA', 'garantia_reclamos', null::text, null::text);

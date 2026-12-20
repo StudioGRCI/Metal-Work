@@ -199,6 +199,8 @@ function FormularioReclamo({
   // Regla 4: la unidad que no está en la lista va escrita, «por confirmar».
   const [escrita, setEscrita] = useState(false)
   const [cliente, setCliente] = useState('')
+  // Controlado: cambiar a «la elijo de la lista» y volver no borra lo escrito.
+  const [textoUnidad, setTextoUnidad] = useState('')
   const subiendo = haySubiendo(fotos)
   const fallidas = hayFallidas(fotos)
   // Con la pestaña vieja ni quitarlas ni subirlas otra vez sirve: no va a entrar.
@@ -241,7 +243,7 @@ function FormularioReclamo({
                 <input type="radio" name="en_la_lista" checked={escrita} onChange={() => setEscrita(true)} className={RADIO} />
                 <span>
                   <span className="font-medium">No está: la describo</span>
-                  <span className="block text-xs text-texto-suave">Va «por confirmar» y Diseño la confirma en Unidades.</span>
+                  <span className="block text-xs text-texto-suave">Si no la encuentras por placa, código ni cliente.</span>
                 </span>
               </label>
             </div>
@@ -286,6 +288,8 @@ function FormularioReclamo({
                 maxLength={LARGO_UNIDAD_ESCRITA.maximo}
                 autoComplete="off"
                 placeholder="Volquete Volvo blanco, placa ABC-123"
+                value={textoUnidad}
+                onChange={(e) => setTextoUnidad(e.target.value)}
               />
             </Campo>
             <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-nota-por-confirmar>

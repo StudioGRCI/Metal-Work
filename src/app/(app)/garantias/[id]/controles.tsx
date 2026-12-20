@@ -167,7 +167,7 @@ export function AnotarCausa({ id, numero, antes = false }: { id: string; numero:
     <AccionDelReclamo
       id={id}
       accion={anotarCausa}
-      // Antes de terminada (regla 5) no es lo que espera el reclamo: va en contorno, no en primario.
+      // Antes de terminada (regla 5) no es lo que espera el reclamo: va en secundario, no en primario.
       variante={antes ? 'secundario' : 'primario'}
       marca={antes ? 'anotar-causa-antes' : 'anotar-causa'}
       boton={
@@ -186,8 +186,8 @@ export function AnotarCausa({ id, numero, antes = false }: { id: string; numero:
     >
       {antes && (
         <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-causa-antes-de-terminar>
-          La garantía todavía no está terminada: Administración la da por terminada en su OT. Puedes anotar la causa ya; el reclamo se cierra solo cuando
-          la den por terminada, y le avisamos a Administración.
+          La garantía todavía no está terminada: Administración la da por terminada en su OT cuando el taller termine. Puedes anotar la causa ya;
+          el reclamo se cierra solo cuando la den por terminada.
         </p>
       )}
       <fieldset className="space-y-2">

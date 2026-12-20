@@ -1464,20 +1464,6 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       },
     })
   }
-  // La unidad del reclamo que Ventas registró «por confirmar» (regla 4 de
-  // «Entre áreas», entrega 6B): a Diseño, que la confirma en Unidades. A quién
-  // le toca lo dice la base (`puede_confirmar`, con `diseno.unidades`).
-  if (puede(perfil, 'diseno.unidades')) {
-    tareas.push({
-      clave: 'garantias_unidades_por_confirmar', ruta: '/unidades#por-confirmar', tono: 'aviso',
-      texto: n => plural(n, 'reclamo de garantía espera que confirmes su unidad', 'reclamos de garantía esperan que confirmes su unidad'),
-      contar: async () => {
-        const { data, error } = await supabase.rpc('garantias_unidades_por_confirmar').select('reclamo').eq('puede_confirmar', true)
-        if (error) throw new Error('No se pudo consultar el pendiente.')
-        return (data ?? []).length
-      },
-    })
-  }
   // Trámites (plan «El puesto de Tramitador», entrega 1): a Gerencia, las
   // anulaciones que esperan su visto; a quien los lleva, los que pasaron su
   // fecha límite y los que la entidad observó. Cuál le toca a quien mira lo

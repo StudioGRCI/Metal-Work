@@ -152,11 +152,6 @@ export default async function PaginaReclamo({ params }: PageProps<'/garantias/[i
                       {r.cerro ? `, ${[r.cerro, r.cerro_puesto].filter(Boolean).join(' · ')}` : ''}, {fechaHora(r.cerrado_en)}
                     </p>
                   )}
-                  {r.estado === 'CON_OT' && (
-                    <p className="text-xs text-texto" data-se-cierra-al-terminar>
-                      El reclamo se cierra solo cuando Administración dé por terminada la garantía en su OT.
-                    </p>
-                  )}
                 </div>
               )}
               {r.estado === 'NO_PROCEDE' && (
@@ -226,11 +221,13 @@ function QueSigue({
   veOt: boolean
 }) {
   let texto: string | null = null
-  // A Administración, con la causa ya anotada, le toca dar por terminada la garantía en su OT.
+  // A Administración, con la causa ya anotada: la garantía se da por terminada
+  // cuando el taller termina, no antes (no es un «te toca» todavía).
   if (atiende && r.situacion === 'CAUSA_ANOTADA') {
     return (
       <p className="max-w-3xl text-sm text-texto" data-que-sigue>
-        Calidad ya anotó la causa. Te toca dar por terminada la garantía en su OT{r.orden_numero ? ` ${r.orden_numero}` : ''}: el reclamo se cierra solo.
+        Calidad ya anotó la causa. Cuando el taller termine, da por terminada la garantía en su OT{r.orden_numero ? ` ${r.orden_numero}` : ''}: el
+        reclamo se cierra solo.
         {veOt && r.orden_id && (
           <>
             {' '}

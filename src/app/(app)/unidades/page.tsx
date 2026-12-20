@@ -274,13 +274,11 @@ function BandejaPorConfirmar({ perfil, lista, unidades, fallo }: PorConfirmar & 
   return (
     <Tarjeta id="por-confirmar" className="overflow-hidden" data-bandeja-por-confirmar={lista.length}>
       <TarjetaCabecera
-        titulo="Unidades por confirmar de reclamos de garantía"
+        titulo="Reclamos de garantía con la unidad por confirmar"
         descripcion={
-          fallo
+          fallo || lista.length === 0
             ? undefined
-            : lista.length === 0
-              ? 'Ninguna espera.'
-              : `${lista.length} ${lista.length === 1 ? 'reclamo espera' : 'reclamos esperan'} que ${confirma ? 'confirmes' : 'Diseño confirme'} su unidad.`
+            : `${lista.length} ${lista.length === 1 ? 'reclamo espera' : 'reclamos esperan'} que ${confirma ? 'confirmes' : 'Diseño confirme'} su unidad.`
         }
         ayuda="Cuando la unidad que vuelve por garantía no está en la lista, Ventas registra el reclamo describiéndola, «por confirmar». Diseño elige cuál de las unidades del cliente es; entonces Administración abre su OT de garantía. Si la unidad no está registrada, Ventas la agrega en la ficha del cliente."
       />

@@ -128,7 +128,7 @@ export function ConfirmarUnidad({
                 etiqueta="Unidad"
                 htmlFor={idCampo}
                 requerido
-                ayuda="Solo las unidades activas de este cliente. Si no está, Ventas la agrega en la ficha del cliente."
+                ayuda="Solo las unidades activas de este cliente."
                 ayudaEnIcono={false}
                 error={errorUnidad ?? undefined}
               >
@@ -148,6 +148,16 @@ export function ConfirmarUnidad({
                   }))}
                 />
               </Campo>
+            )}
+            {/* Si la de Ventas no está entre estas, la ficha del cliente dice cuáles tiene y quién la agrega (auditoría de 6B). */}
+            {unidades.length > 0 && veCliente && (
+              <p className="text-sm text-texto-suave">
+                ¿No está entre estas?{' '}
+                <Link href={`/clientes/${clienteId}`} className="font-medium text-acento underline underline-offset-2" data-ficha-del-cliente>
+                  Ver la ficha del cliente
+                </Link>
+                , donde Ventas la agrega.
+              </p>
             )}
           </fieldset>
           <PieDeVentana
