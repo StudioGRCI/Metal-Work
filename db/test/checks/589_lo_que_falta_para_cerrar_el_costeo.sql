@@ -3,8 +3,8 @@
 -- «Entre áreas» sigue en «Frena»: el cierre se niega igual y con el mismo
 -- mensaje, pero lo que falta sale de una sola función, y «Entre áreas» lo
 -- muestra antes, en cada unidad con su OT terminada y a nombre del área que lo
--- debe. Lo lee Gerencia (codigos_internos.cerrar, entre_areas.ver); los demás
--- puestos, no. El armazón (OT terminadas, salidas sin precio, un cierre) se
+-- debe. Lo lee quien cierra el costeo (codigos_internos.cerrar, Gerencia); los
+-- demás puestos, no; tampoco quien tuviera solo entre_areas.ver. El armazón (OT terminadas, salidas sin precio, un cierre) se
 -- siembra con `session_replication_role = replica`: lo que se prueba aquí no
 -- es el circuito del taller, que tiene sus checks, sino qué se ve y quién lo
 -- ve. Cada lectura con su cuenta y `set local role authenticated`. Termina en
@@ -18,7 +18,7 @@ select test.crear_usuario('Ada', 'Admin', 'admin589@demo.pe', 'ADMIN', :'sede_id
 select test.crear_usuario('Gera', 'Gerencia', 'ger589@demo.pe', 'GERENTE', :'sede_id') as ger_id \gset
 select test.crear_usuario('Alma', 'Almacén', 'alm589@demo.pe', 'ALMACENERO', :'sede_id') as alm_id \gset
 select test.crear_usuario('Conta', 'Contabilidad', 'con589@demo.pe', 'CONTABILIDAD', :'sede_id') as con_id \gset
-select test.crear_usuario('Lola', 'Logística', 'log589@demo.pe', 'LOGISTICA', :'sede_id') as log_id \gset
+select test.crear_usuario('Lola', 'Logística', 'log589@demo.pe', 'COMPRADOR', :'sede_id') as log_id \gset
 select set_config('prueba.ger', :'ger_id', true) \gset
 select set_config('prueba.alm', :'alm_id', true) \gset
 select set_config('prueba.con', :'con_id', true) \gset
@@ -34,7 +34,8 @@ insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
 values (:'cliente_id', 'CHK589_C_26/03', 'QC3-589', 'CAMION') returning id as unidad_c \gset
 insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
 values (:'cliente_id', 'CHK589_P_26/04', 'QP4-589', 'CAMION') returning id as unidad_p \gset
-select id as material_id from public.materiales order by codigo limit 1 \gset
+select id as material_id from public.materiales where activo order by codigo limit 1 \gset
+select set_config('prueba.material', :'material_id', true) \gset
 
 -- El armazón, sin disparadores: A fabricada y terminada, G una garantía
 -- terminada (se costea por su OT), C terminada con su costeo ya cerrado, P
@@ -60,6 +61,9 @@ declare
   v_lista text;
   v_msj text;
 begin
+  perform test.afirmar((select count(*) from public.usuarios where id in (current_setting('prueba.ger')::uuid, current_setting('prueba.alm')::uuid,
+                                                                          current_setting('prueba.con')::uuid, current_setting('prueba.log')::uuid)) = 4,
+    'las cuatro cuentas del check existen: un «no lee» sin cuenta no probaría el permiso');
   -- ============================================ 1. La regla sigue frenando
   perform test.afirmar((select modo from public.reglas_entre_areas where codigo = 'COSTEO_COMPLETO_PARA_CERRAR') = 'FRENA',
     'la regla 38 sigue en «Frena»: cerrar el costeo es plata');
@@ -91,7 +95,7 @@ begin
 
   -- ============================================ 3. Lo que ve Gerencia
   select string_agg(f.que, '; ' order by f.orden) into v_lista
-    from public.costeo_lo_que_falta_calculado('CHK589_A_26/01') f where f.area is not null;
+    from public.costeo_lo_que_falta_calculado('CHK589_A_26/01') f;
   perform test.como_usuario(current_setting('prueba.ger')::uuid);
   set local role authenticated;
   perform test.afirmar(exists (select 1 from public.costeos_por_cerrar() c
@@ -100,9 +104,15 @@ begin
     'Gerencia ve en «Entre áreas» que A espera a Logística, con su OT terminada');
   perform test.afirmar((select string_agg(c.que, '; ' order by c.orden) from public.costeos_por_cerrar() c where c.codigo = 'CHK589_A_26/01')
                        = v_lista,
-    'lo que ve es lo que el cierre diría, menos «que termine el mes», que no es de ningún área');
-  perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.area is null),
-    'ninguna fila sin área: lo que no debe nadie no va al tablero');
+    'lo que lee es lo que el cierre diría, paso por paso');
+  perform test.afirmar(exists (select 1 from public.costeos_por_cerrar() c
+                                where c.codigo = 'CHK589_A_26/01' and c.area = 'Logística'
+                                  and c.paso = 'Valoriza 1 salida del almacén sin precio.'),
+    'y cada paso dicho como lo que hace el área');
+  perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where (c.area is null) <> (c.paso is null)),
+    'lo que no es de ningún área no lleva paso: no se pone a nombre de nadie');
+  perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.desde < now() - interval '1 year' or c.desde > now()),
+    'y cada paso espera desde una fecha que ya pasó');
   perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_G_26/02'),
     'la garantía se costea por su OT, no por el código de la unidad: no sale');
   perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_C_26/03'),
@@ -119,32 +129,43 @@ begin
     'reabierto, el código entregado vuelve a salir con lo que le falta');
   reset role;
 
-  -- Con la salida valorizada, a A ya no le falta Logística.
-  update public.movimientos_materiales set precio_unitario = 10, moneda = 'PEN'
-   where codigo_interno = 'CHK589_A_26/01' and tipo = 'SALIDA';
+  -- Logística valoriza el material, como en Compras › Valorización: a A ya no le falta Logística.
+  perform test.como_usuario(current_setting('prueba.log')::uuid);
+  set local role authenticated;
+  perform public.valorizar_material(gen_random_uuid(), current_setting('prueba.material')::uuid, 10, 'PEN', 'Prueba 589', false);
+  reset role;
   perform test.como_usuario(current_setting('prueba.ger')::uuid);
   set local role authenticated;
   perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_A_26/01' and c.area = 'Logística'),
-    'valorizada la salida, Logística ya no debe nada en A: se va solo');
+    'valorizado el material, Logística ya no debe nada en A: se va solo');
   reset role;
 
   -- ============================================ 4. Quién no lo ve
   perform test.como_usuario(current_setting('prueba.alm')::uuid);
   set local role authenticated;
   perform test.debe_fallar('select count(*) from public.costeos_por_cerrar()',
-    'Almacén no lee lo que falta para cerrar un costeo', 'lo ven Gerencia');
+    'Almacén no lee lo que falta para cerrar un costeo', 'quien cierra el costeo');
   reset role;
   perform test.como_usuario(current_setting('prueba.con')::uuid);
   set local role authenticated;
   perform test.debe_fallar('select count(*) from public.costeos_por_cerrar()',
-    'Contabilidad tampoco', 'lo ven Gerencia');
+    'Contabilidad tampoco', 'quien cierra el costeo');
   reset role;
   perform test.como_usuario(current_setting('prueba.log')::uuid);
   set local role authenticated;
   perform test.debe_fallar('select count(*) from public.costeos_por_cerrar()',
-    'ni Logística, aunque le toque valorizar: lo suyo lo tiene en Compras › Valorización', 'lo ven Gerencia');
+    'ni Logística, aunque le toque valorizar: lo suyo lo tiene en Compras › Valorización', 'quien cierra el costeo');
   perform test.debe_fallar(format('select public.cerrar_costeo_codigo(%L, %L)', 'CHK589_A_26/01', 'Unidad entregada al cliente'),
     'ni cierra el costeo', 'permiso');
+  reset role;
+
+  -- Con entre_areas.ver solo no basta: lo de adentro pide ver los costos.
+  insert into public.roles_permisos (rol_id, permiso_codigo)
+  select id, 'entre_areas.ver' from public.roles where codigo = 'CONTABILIDAD' on conflict do nothing;
+  perform test.como_usuario(current_setting('prueba.con')::uuid);
+  set local role authenticated;
+  perform test.debe_fallar('select count(*) from public.costeos_por_cerrar()',
+    'quien tuviera solo entre_areas.ver no lo lee: se le dice claro, en vez de caer adentro', 'quien cierra el costeo');
   reset role;
 
   -- ============================================ 5. Puertas

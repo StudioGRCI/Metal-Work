@@ -1230,14 +1230,21 @@ Lo que tiene que saber quien cruce permisos:
   «Frena», pero el tablero muestra antes, en cada unidad con su OT terminada,
   entregada o facturada y el costeo sin cerrar, una fila «Cierre del costeo»
   en la tarjeta del área que debe algo (Logística, Recursos Humanos,
-  Contabilidad o Administración), con las mismas palabras con que el cierre se
-  niega. La lista sale de una sola función, `costeo_lo_que_falta_calculado`,
-  que llaman el cierre (`cerrar_costeo_codigo`) y el tablero
-  (`costeos_por_cerrar`); la primera no la llama nadie desde fuera, la segunda
-  la leen solo `codigos_internos.cerrar` y `entre_areas.ver` (hoy, Gerencia).
-  «Que termine el mes» frena el cierre, pero no es de ningún área y no va al
-  tablero. La garantía y el mantenimiento se costean por su OT y no salen.
-  Check 589.
+  Contabilidad o Administración), dicho como lo que esa área hace. La lista
+  sale de `costeo_lo_que_falta_calculado`, que llaman el cierre
+  (`cerrar_costeo_codigo`, que se niega con el mismo mensaje de siempre) y el
+  tablero (`costeos_por_cerrar`); la primera no la llama nadie desde fuera, la
+  segunda la lee solo `codigos_internos.cerrar` (Gerencia): lo que calcula
+  adentro pide ver los costos, así que `entre_areas.ver` solo no alcanza y se
+  le dice. Lo que todavía no es de ningún área («que termine el mes», y los
+  pagos de la oficina del mes en curso, que se pagan al terminar) frena el
+  cierre pero no va a nombre de nadie: cada fila del código dice «Aparte, el
+  cierre espera que termine el mes». Los pagos de la oficina y la planilla de
+  taller esperan desde que terminó su mes, no desde la OT. La garantía y el
+  mantenimiento se costean por su OT y no salen. El detalle del código y «Por
+  decidir» todavía calculan lo mismo en la aplicación (`faltaParaCerrar`).
+  Las áreas que deben el paso no lo ven aquí: lo suyo lo tienen en su propia
+  pantalla (Logística, en Compras › Valorización). Check 589.
 
 ## La OT avanza sola: el estado, el inicio y el acta
 

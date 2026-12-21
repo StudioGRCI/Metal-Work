@@ -568,25 +568,32 @@ async function leerPlanos(): Promise<Leido> {
  * Lo que todavía falta para cerrar el costeo de cada unidad con su OT
  * terminada, entregada o facturada (regla 38, que sigue en «Frena»: es plata).
  * Lo dice la base (`costeos_por_cerrar`), con la misma lista que da el cierre
- * cuando se niega: aquí se ve antes, a nombre del área que lo debe. Una fila
- * por código y por área; lo que no debe nadie («que termine el mes») no viene.
+ * cuando se niega: aquí se ve antes, a nombre del área que lo debe y dicho
+ * como lo que ella hace. Una fila por código y por área. Lo que todavía no es
+ * de nadie («que termine el mes») no va a nombre de nadie: lo dice cada fila
+ * del código, porque sin eso la última que se va parece dejar el cierre libre.
  */
 async function leerCosteos(): Promise<Leido> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('costeos_por_cerrar')
   if (error) throw new Error(`No se pudo leer lo que falta para cerrar los costeos: ${error.message}`)
-  const grupos = new Map<string, { codigo: string; area: string; ot: string; estado: string; desde: string | null; ques: string[] }>()
-  for (const f of data ?? []) {
-    if (!f.codigo || !f.area || !f.que) continue
+  const filas = data ?? []
+  const esperanElMes = new Set(filas.filter((f) => f.codigo && !f.area).map((f) => f.codigo))
+  type Grupo = { codigo: string; area: string; ot: string; estado: string; desde: string | null; pasos: string[] }
+  const grupos = new Map<string, Grupo>()
+  for (const f of filas) {
+    if (!f.codigo || !f.area || !f.paso) continue
     const clave = `${f.codigo}|${f.area}`
     const g = grupos.get(clave)
-    if (g) g.ques.push(f.que)
-    else grupos.set(clave, { codigo: f.codigo, area: f.area, ot: f.ot_numero ?? '', estado: f.ot_estado ?? '', desde: f.desde, ques: [f.que] })
+    if (g) {
+      g.pasos.push(f.paso)
+      // Espera desde que se le pudo pedir lo primero que debe.
+      if (f.desde && (!g.desde || f.desde < g.desde)) g.desde = f.desde
+    } else grupos.set(clave, { codigo: f.codigo, area: f.area, ot: f.ot_numero ?? '', estado: f.ot_estado ?? '', desde: f.desde, pasos: [f.paso] })
   }
   return {
-    filas: [...grupos.values()].map((g): Lectura => {
-      const loQueFalta = g.ques.join('; ')
-      return {
+    filas: [...grupos.values()].map(
+      (g): Lectura => ({
         id: `costeo:${g.codigo}:${g.area}`,
         tipo: 'COSTEO',
         que: 'Cierre del costeo',
@@ -594,12 +601,14 @@ async function leerCosteos(): Promise<Leido> {
         codigo: g.codigo,
         etiqueta: g.area,
         yaEsArea: true,
-        espera: `Falta ${loQueFalta}.`,
+        espera: [...g.pasos, esperanElMes.has(g.codigo) && 'Aparte, el cierre espera que termine el mes.'].filter(Boolean).join(' '),
         desde: g.desde,
         dias: null,
-        ruta: enlaceCodigo(g.codigo, 'costeo'),
-      }
-    }),
+        // A la línea del cierre, que en la pestaña Costeo queda más abajo.
+        ruta: `${enlaceCodigo(g.codigo, 'costeo')}#cierre-del-costeo`,
+      }),
+    ),
+    nota: siLlegoAlTope(filas.length, 1000, 'los primeros 1000 pasos de los costeos por cerrar'),
   }
 }
 
@@ -697,8 +706,8 @@ const FUENTES: DefFuente[] = [
   { clave: 'averias', nombre: 'los reportes de avería', permiso: ['averias.ver', 'averias.atender'], leer: leerAverias },
   { clave: 'ordenes', nombre: 'las órdenes de trabajo', permiso: ['ordenes.ver'], leer: leerOrdenes },
   { clave: 'planos', nombre: 'los planos sin recibir', permiso: ['codigos_internos.ver', 'codigos_internos.seguimiento', 'diseno.codigos', 'diseno.materiales'], leer: leerPlanos },
-  // Lo lee quien cierra el costeo y quien ve el tablero entero: la base dice lo mismo (`costeos_por_cerrar`).
-  { clave: 'costeos', nombre: 'los costeos por cerrar', permiso: ['codigos_internos.cerrar', 'entre_areas.ver'], leer: leerCosteos },
+  // Lo lee quien cierra el costeo: la base pide lo mismo (`costeos_por_cerrar`).
+  { clave: 'costeos', nombre: 'los costeos por cerrar', permiso: ['codigos_internos.cerrar'], leer: leerCosteos },
   { clave: 'pendientes', nombre: 'los pendientes entre áreas', permiso: null, leer: async () => ({ filas: await leerPendientes() }) },
 ]
 

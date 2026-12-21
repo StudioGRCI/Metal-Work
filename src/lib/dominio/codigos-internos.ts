@@ -324,6 +324,9 @@ export function enlaceGastoCodigo(codigo: string) {
  * pantalla. Vacío: se puede cerrar hoy. Lo usan el detalle del código (la línea
  * del cierre) y «Por decidir», para que la regla se lea en un solo lugar: el
  * código que espera a Logística, RR. HH. o Contabilidad no se le pide a Gerencia.
+ * Su gemela en la base es `costeo_lo_que_falta_calculado` (migración
+ * 20261230100000), la que usan el cierre y «Entre áreas»: si cambia una
+ * condición aquí, cambia allá también.
  */
 export function faltaParaCerrar(
   // Estructural, como el resumen del código: el dominio no importa de `datos`, que es solo del servidor.

@@ -15,12 +15,15 @@
 --
 -- Una sola función dice qué falta (`costeo_lo_que_falta_calculado`): la usa el
 -- cierre para frenar, con el mismo mensaje de siempre, y la lee el tablero.
--- Así no pueden decir cosas distintas. «Que termine el mes» no es de ningún
--- área: frena el cierre, pero no va al tablero.
+-- Así el cierre y el tablero no pueden decir cosas distintas. (El detalle del
+-- código y «Por decidir» todavía lo calculan en la aplicación, con
+-- `faltaParaCerrar`; unificarlos queda para otra entrega.) Lo que todavía no
+-- es de ningún área —«que termine el mes», o los pagos de la oficina del mes
+-- en curso, que se pagan al terminar— frena el cierre, pero no se pone a
+-- nombre de nadie: el tablero dice aparte que el cierre también lo espera.
 --
 -- Quién ve qué: el tablero lo lee quien cierra el costeo
--- (`codigos_internos.cerrar`, Gerencia) o ve «Entre áreas» entero
--- (`entre_areas.ver`). Nadie gana un permiso nuevo.
+-- (`codigos_internos.cerrar`, Gerencia). Nadie gana un permiso nuevo.
 -- =============================================================================
 
 -- 0. La guarda: el cierre que se reescribe es el que conoce el repositorio ----------------------------
@@ -42,17 +45,24 @@ end $$;
 -- 1. Lo que falta, en una sola función ---------------------------------------------------------------
 -- Cálculo interno, sin permiso: lo llaman el cierre y el tablero, que exigen el suyo.
 create or replace function public.costeo_lo_que_falta_calculado(p_codigo text)
-returns table (orden integer, area text, que text)
+returns table (orden integer, area text, que text, paso text, desde timestamptz)
 language plpgsql
 stable
 security definer
 set search_path to 'public'
+rows 8
 as $$
 -- costeo-a-la-vista-2026-12-21
+-- `que` es lo que dice el cierre al negarse, tal cual; `paso`, lo mismo dicho
+-- como lo que hace el área, para el tablero; `desde`, desde cuándo se le puede
+-- pedir (un mes, cuando terminó), o null si desde que la OT terminó.
 declare
   v_codigo text := public.normalizar_codigo_interno(p_codigo);
   k record;
   v_meses text;
+  v_vencidos text;
+  v_primero date;
+  v_mes_en_curso date := date_trunc('month', now() at time zone 'America/Lima')::date;
 begin
   select * into k from public.codigos_internos_costo_calculado(v_codigo) c where c.codigo = v_codigo;
   if not found then
@@ -61,16 +71,24 @@ begin
   if k.materiales_sin_precio > 0 then
     return query select 1, 'Logística'::text,
       k.materiales_sin_precio || case when k.materiales_sin_precio = 1 then ' salida del almacén sin precio (la valoriza Logística)'
-                                      else ' salidas del almacén sin precio (las valoriza Logística)' end;
+                                      else ' salidas del almacén sin precio (las valoriza Logística)' end,
+      'Valoriza ' || k.materiales_sin_precio
+        || case when k.materiales_sin_precio = 1 then ' salida del almacén sin precio.' else ' salidas del almacén sin precio.' end,
+      null::timestamptz;
   end if;
   if k.horas_sin_costo > 0 then
     return query select 2, 'Recursos Humanos'::text,
-      trim(to_char(k.horas_sin_costo, 'FM999990.##')) || ' h de personal sin costo mensual (lo pone RR. HH.)';
+      trim(to_char(k.horas_sin_costo, 'FM999990.##')) || ' h de personal sin costo mensual (lo pone RR. HH.)',
+      'Pone el costo mensual del personal que suma ' || trim(to_char(k.horas_sin_costo, 'FM999990.##')) || ' h sin costo.',
+      null::timestamptz;
   end if;
   if k.lineas_sin_cambio > 0 then
     return query select 3, 'Contabilidad'::text,
       k.lineas_sin_cambio || case when k.lineas_sin_cambio = 1 then ' línea en dólares sin tipo de cambio' else ' líneas en dólares sin tipo de cambio' end
-      || ' (lo registran Contabilidad o Administración)';
+      || ' (lo registran Contabilidad o Administración)',
+      'Registra el tipo de cambio de ' || k.lineas_sin_cambio
+        || case when k.lineas_sin_cambio = 1 then ' línea en dólares.' else ' líneas en dólares.' end,
+      null::timestamptz;
   end if;
   -- Con cotización aprobada, el cierre congela también el margen: sin el IGV
   -- confirmado o sin el cambio del día de la venta en dólares quedaría congelado
@@ -79,11 +97,16 @@ begin
     return query select 4, 'Administración'::text,
       case when k.venta_sin_igv_confirmado = 1 then 'confirmar si la cotización incluye IGV'
            else 'confirmar si ' || k.venta_sin_igv_confirmado || ' cotizaciones incluyen IGV' end
-      || ' (Gerencia o Administración en el expediente de la OT, o Ventas al corregir la cotización)';
+      || ' (Gerencia o Administración en el expediente de la OT, o Ventas al corregir la cotización)',
+      case when k.venta_sin_igv_confirmado = 1 then 'Confirma si la cotización incluye IGV, en el expediente de la OT.'
+           else 'Confirma si ' || k.venta_sin_igv_confirmado || ' cotizaciones incluyen IGV, en el expediente de la OT.' end,
+      null::timestamptz;
   end if;
   if k.cotizaciones > 0 and k.venta_sin_cambio > 0 then
     return query select 5, 'Contabilidad'::text,
-      'el tipo de cambio del día en que se aprobó la cotización en dólares (lo registran Contabilidad o Administración)'::text;
+      'el tipo de cambio del día en que se aprobó la cotización en dólares (lo registran Contabilidad o Administración)'::text,
+      'Registra el tipo de cambio del día en que se aprobó la cotización en dólares.'::text,
+      null::timestamptz;
   end if;
   -- Los gastos del mes y el sueldo de la oficina se reparten por las horas de
   -- todo el mes (migración 20261020110000): cerrado a mitad de mes, la unidad se
@@ -91,27 +114,41 @@ begin
   if exists (select 1 from public.horas_por_codigo_del_mes((now() at time zone 'America/Lima')::date) h where h.codigo = v_codigo) then
     return query select 6, null::text,
       'que termine el mes ' || to_char(now() at time zone 'America/Lima', 'MM/YYYY')
-      || ': los gastos del mes y el sueldo de la oficina se reparten por las horas de todo el mes';
+      || ': los gastos del mes y el sueldo de la oficina se reparten por las horas de todo el mes',
+      null::text, null::timestamptz;
   end if;
-  -- El sueldo de la oficina sale de los pagos que registra RR. HH. (migración 20261020120000).
-  select string_agg(to_char(m.periodo, 'MM/YYYY'), ', ' order by m.periodo) into v_meses
+  -- El sueldo de la oficina sale de los pagos que registra RR. HH. (migración
+  -- 20261020120000). El mes en curso todavía no se le debe: se paga al
+  -- terminar, y el cierre ya lo espera por «que termine el mes». Solo con un
+  -- mes ya terminado sin pagos la fila es de RR. HH.
+  select string_agg(to_char(m.periodo, 'MM/YYYY'), ', ' order by m.periodo),
+         string_agg(to_char(m.periodo, 'MM/YYYY'), ', ' order by m.periodo) filter (where m.periodo < v_mes_en_curso),
+         min(m.periodo) filter (where m.periodo < v_mes_en_curso)
+    into v_meses, v_vencidos, v_primero
     from public.meses_sin_pagos_oficina(v_codigo) m;
   if v_meses is not null then
-    return query select 7, 'Recursos Humanos'::text,
-      'registrar los pagos de la oficina de ' || v_meses || ' (RR. HH.: los pagos, o la fecha de ingreso de quien entró después)';
+    return query select 7, case when v_vencidos is not null then 'Recursos Humanos' end::text,
+      'registrar los pagos de la oficina de ' || v_meses || ' (RR. HH.: los pagos, o la fecha de ingreso de quien entró después)',
+      case when v_vencidos is not null then
+        'Registra los pagos de la oficina de ' || v_vencidos || ', o la fecha de ingreso de quien entró después.' end,
+      ((v_primero + interval '1 month')::timestamp at time zone 'America/Lima');
   end if;
-  -- El ajuste de la planilla de taller del mes entra al cerrarla (20261026210000).
+  -- El ajuste de la planilla de taller del mes entra al cerrarla (20261026210000):
+  -- `meses_sin_planilla_taller` ya da solo meses terminados.
   v_meses := null;
-  select string_agg(to_char(m.periodo, 'MM/YYYY'), ', ' order by m.periodo) into v_meses
+  v_primero := null;
+  select string_agg(to_char(m.periodo, 'MM/YYYY'), ', ' order by m.periodo), min(m.periodo) into v_meses, v_primero
     from public.meses_sin_planilla_taller(v_codigo) m;
   if v_meses is not null then
     return query select 8, 'Recursos Humanos'::text,
-      'cerrar la planilla de taller de ' || v_meses || ' (RR. HH., en Planillas: al cerrarla entra el ajuste de la mano de obra)';
+      'cerrar la planilla de taller de ' || v_meses || ' (RR. HH., en Planillas: al cerrarla entra el ajuste de la mano de obra)',
+      'Cierra la planilla de taller de ' || v_meses || ', en Planillas.',
+      ((v_primero + interval '1 month')::timestamp at time zone 'America/Lima');
   end if;
 end;
 $$;
 comment on function public.costeo_lo_que_falta_calculado(text) is
-  'Regla 38 de «Entre áreas»: lo que falta para cerrar el costeo del código, con el área que lo debe (null: que termine el mes). La usan cerrar_costeo_codigo, para frenar con el mismo mensaje, y costeos_por_cerrar, para el tablero. Sin permiso propio: no se llama desde la aplicación. Migración 20261230100000.';
+  'Regla 38 de «Entre áreas»: lo que falta para cerrar el costeo del código (que, como lo dice el cierre al negarse), el área que lo debe (null: no lo debe ningún área todavía, como que termine el mes), el paso dicho como lo que hace esa área y desde cuándo se le puede pedir. La usan cerrar_costeo_codigo, para frenar con el mismo mensaje, y costeos_por_cerrar, para el tablero. Sin permiso propio: no se llama desde la aplicación. Migración 20261230100000.';
 revoke all on function public.costeo_lo_que_falta_calculado(text) from public, anon, authenticated;
 
 -- 2. El cierre frena igual, con la misma lista ------------------------------------------------------
@@ -180,23 +217,33 @@ end;
 $function$;
 
 -- 3. Lo que ve «Entre áreas»: las unidades con su OT terminada y el costeo sin cerrar ------------------
+-- Lo lee quien cierra el costeo, la misma puerta que «Por decidir»: lo que se
+-- calcula adentro (los meses sin pagos de la oficina o sin planilla) pide
+-- `codigos_internos.cerrar`, `codigos_internos.ver` o `costos.ver` a quien
+-- mira, así que abrirle la puerta a `entre_areas.ver` solo lo haría caer.
+-- Las filas sin área («que termine el mes», el mes de la oficina que todavía
+-- no termina) también vienen: el tablero no las pone a nombre de nadie, pero
+-- dice que el cierre también las espera.
 create or replace function public.costeos_por_cerrar()
-returns table (codigo text, ot_numero text, ot_estado text, desde timestamptz, orden integer, area text, que text)
+returns table (codigo text, ot_numero text, ot_estado text, desde timestamptz, orden integer, area text, que text, paso text)
 language plpgsql
 stable
 security definer
 set search_path to 'public'
+rows 50
 as $$
 -- costeo-a-la-vista-2026-12-21
 begin
   if public.usuario_actual() is null or not public.es_usuario_activo()
-     or not (public.es_admin() or public.tiene_permiso('codigos_internos.cerrar') or public.tiene_permiso('entre_areas.ver')) then
-    raise exception 'Lo que falta para cerrar un costeo lo ven Gerencia y quien ve «Entre áreas».' using errcode = 'insufficient_privilege';
+     or not (public.es_admin() or public.tiene_permiso('codigos_internos.cerrar')) then
+    raise exception 'Lo que falta para cerrar un costeo lo ve quien cierra el costeo (Gerencia).' using errcode = 'insufficient_privilege';
   end if;
   return query
   with unidades_listas as (
-    -- La OT más reciente de cada código ya terminada en el taller (o entregada o facturada).
-    select distinct on (u.codigo_interno) u.codigo_interno as cod, o.numero::text as num, o.estado::text as est,
+    -- La OT más reciente de cada código ya terminada en el taller (o entregada o
+    -- facturada), sin cierre vigente: el código cerrado no se calcula.
+    select distinct on (public.normalizar_codigo_interno(u.codigo_interno))
+           public.normalizar_codigo_interno(u.codigo_interno) as cod, o.numero::text as num, o.estado::text as est,
            coalesce(o.fecha_fin_real::timestamptz, o.actualizado_en) as des
       from public.ordenes_trabajo o
       join public.unidades u on u.id = o.unidad_id
@@ -204,19 +251,20 @@ begin
        -- El mantenimiento y la garantía se costean por el número de su OT, no
        -- por el código de la unidad (migración 20261120500000): no la cuentan.
        and o.tipo_trabajo::text not in ('MANTENIMIENTO', 'GARANTIA')
-       and u.codigo_interno is not null and u.codigo_interno <> 'PLANTA'
-     order by u.codigo_interno, coalesce(o.fecha_fin_real::timestamptz, o.actualizado_en) desc
+       and public.normalizar_codigo_interno(u.codigo_interno) is not null
+       and public.normalizar_codigo_interno(u.codigo_interno) <> 'PLANTA'
+       and not exists (select 1 from public.codigo_interno_cierres c
+                        where c.codigo = public.normalizar_codigo_interno(u.codigo_interno) and c.reabierto_en is null)
+     order by public.normalizar_codigo_interno(u.codigo_interno), coalesce(o.fecha_fin_real::timestamptz, o.actualizado_en) desc
   )
-  select l.cod, l.num, l.est, l.des, f.orden, f.area, f.que
+  select l.cod, l.num, l.est, greatest(l.des, f.desde), f.orden, f.area, f.que, f.paso
     from unidades_listas l
     cross join lateral public.costeo_lo_que_falta_calculado(l.cod) f
-   where not exists (select 1 from public.codigo_interno_cierres c where c.codigo = l.cod and c.reabierto_en is null)
-     and f.area is not null
    order by l.des, l.cod, f.orden;
 end;
 $$;
 comment on function public.costeos_por_cerrar() is
-  'Regla 38 de «Entre áreas» (sigue en Frena): por cada unidad con su OT terminada, entregada o facturada y el costeo sin cerrar, lo que todavía falta y qué área lo debe, para verlo antes de intentar el cierre. Lo leen quien cierra el costeo (codigos_internos.cerrar) y quien ve «Entre áreas» entero (entre_areas.ver). Migración 20261230100000.';
+  'Regla 38 de «Entre áreas» (sigue en Frena): por cada unidad con su OT terminada, entregada o facturada y el costeo sin cerrar, lo que todavía falta, qué área lo debe (null: ninguna todavía) y desde cuándo, para verlo antes de intentar el cierre. La lee quien cierra el costeo (codigos_internos.cerrar). Migración 20261230100000.';
 revoke all on function public.costeos_por_cerrar() from public, anon;
 grant execute on function public.costeos_por_cerrar() to authenticated;
 

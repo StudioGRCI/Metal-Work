@@ -173,7 +173,7 @@ export default async function PaginaEntreAreas({ searchParams }: PageProps<'/ent
       <EncabezadoPagina
         titulo="Entre áreas"
         descripcion={descripcion}
-        ayuda={`Cada documento que hoy espera el paso de un área, con lo que se espera de ella y hace cuántos días: cotizaciones, requerimientos, órdenes de compra y de servicio, órdenes de trabajo, reportes diarios, averías y los planos que un área todavía no marcó recibidos. El que espera a dos áreas sale en las dos. Va agrupado por responsable (el área, el puesto o el proveedor que debe el paso), del que más lleva esperando al que menos. «${DETENIDO}» cuenta los días de trabajo de la empresa, sin feriados, que el documento lleva esperando el mismo paso. Aquí no se resuelve nada: cada fila abre su pantalla, donde se atiende con su regla de siempre.`}
+        ayuda={`Cada documento que hoy espera el paso de un área, con lo que se espera de ella y hace cuántos días: cotizaciones, requerimientos, órdenes de compra y de servicio, órdenes de trabajo, reportes diarios, averías, los planos que un área todavía no marcó recibidos y lo que cada área todavía debe para cerrar el costeo de una unidad terminada. El que espera a dos áreas sale en las dos. Va agrupado por responsable (el área, el puesto o el proveedor que debe el paso), del que más lleva esperando al que menos. «${DETENIDO}» cuenta los días de trabajo de la empresa, sin feriados, que el documento lleva esperando el mismo paso. Aquí no se resuelve nada: cada fila abre su pantalla, donde se atiende con su regla de siempre.`}
         acciones={
           decide ? (
             <EnlaceBoton href="/por-decidir" variante="contorno" tamano="sm">

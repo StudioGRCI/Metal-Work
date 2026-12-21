@@ -10,7 +10,8 @@
  *      palabras del cierre; cuadran con lo que da la base
  *      (`costeos_por_cerrar`, leída con su sesión). «Abrir» lleva a la
  *      pestaña Costeo de ese código.
- *   2. Cuando el área hace lo suyo (la salida se valoriza), su fila se va sola.
+ *   2. Cuando el área hace lo suyo (Logística valoriza el material con
+ *      `valorizar_material` y su sesión), su fila se va sola.
  *   3. Contabilidad, que no cierra costeos ni ve el tablero entero, no la ve.
  *   4. En el teléfono (390) y en el monitor (1440) nada se sale de la
  *      pantalla. Capturas en los dos.
@@ -18,7 +19,7 @@
  * Solo en el banco. Para que haya algo que una área deba, la sonda deja una
  * salida del almacén sin precio en la unidad entregada de la demo (sin
  * disparadores, como el armazón de un check) y la quita al terminar, también
- * si falla.
+ * si falla, con la valorización que hizo Logística.
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo),
  * BANCO_CHROMIUM, CAPTURAS, ANCHOS (1440,390).
@@ -42,6 +43,7 @@ if (!CLAVE) {
 mkdirSync(CAPTURAS, { recursive: true })
 const DOMINIO = 'local@metalwork.test'
 const MARCA = 'SONDA COSTEO A LA VISTA'
+const VALORIZACION = crypto.randomUUID()
 
 const base = new pg.Client({
   host: process.env.PGHOST ?? '/tmp',
@@ -59,8 +61,8 @@ function comprobar(cond, texto) {
 }
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 
-/** Lo que da la base con la sesión de la cuenta, como la pantalla: una fila por código y área. */
-async function loQueDaLaBase(correo) {
+/** Con la sesión de la cuenta y el rol `authenticated`: lo que haría su pantalla. */
+async function comoCuenta(correo, sql, valores = [], quedarse = false) {
   await base.query('begin')
   try {
     const [{ id }] = await consulta('select id::text from public.usuarios where correo = $1', [correo])
@@ -69,15 +71,23 @@ async function loQueDaLaBase(correo) {
       JSON.stringify({ sub: id, role: 'authenticated' }),
     ])
     await base.query('set local role authenticated')
-    const filas = await consulta(
-      `select codigo, area, ot_numero, string_agg(que, '; ' order by orden) as que
-         from public.costeos_por_cerrar() group by codigo, area, ot_numero order by codigo, area`,
-    )
+    const filas = await consulta(sql, valores)
+    await base.query(quedarse ? 'commit' : 'rollback')
     return filas
-  } finally {
+  } catch (e) {
     await base.query('rollback')
+    throw e
   }
 }
+
+/** Lo que da la base a Gerencia, como la pantalla: una fila por código y área, con sus pasos. */
+const loQueDaLaBase = (correo) =>
+  comoCuenta(
+    correo,
+    `select codigo, area, ot_numero, string_agg(paso, ' ' order by orden) as paso, string_agg(que, '; ' order by orden) as que,
+            bool_or(exists (select 1 from public.costeos_por_cerrar() x where x.codigo = c.codigo and x.area is null)) as espera_el_mes
+       from public.costeos_por_cerrar() c where area is not null group by codigo, area, ot_numero order by codigo, area`,
+  )
 
 // ------------------------------------------------------------ lo que se usa del banco
 const [regla] = await consulta(`select modo from public.reglas_entre_areas where codigo = 'COSTEO_COMPLETO_PARA_CERRAR'`)
@@ -100,6 +110,7 @@ async function quitarLaSalida() {
   await base.query('begin')
   await base.query('set local session_replication_role = replica')
   await base.query(`delete from public.movimientos_materiales where documento_referencia = $1`, [MARCA])
+  await base.query(`delete from public.valorizaciones_material where id = $1`, [VALORIZACION])
   await base.query('commit')
 }
 
@@ -194,9 +205,10 @@ try {
         f.texto.includes('Cierre del costeo') && f.texto.includes(e.codigo) && f.texto.includes(`OT ${e.ot_numero}`),
         `(${ancho}) dice qué es, el código y su OT`,
       )
-      comprobar(f.texto.includes(`Falta ${e.que}.`), `(${ancho}) y lo que falta con las palabras del cierre: «${e.que}»`)
+      const paso = e.espera_el_mes ? `${e.paso} Aparte, el cierre espera que termine el mes.` : e.paso
+      comprobar(f.texto.includes(paso), `(${ancho}) y lo que hace el área: «${paso}»`)
       comprobar(
-        f.abrir === `/codigos-internos/detalle?${new URLSearchParams({ codigo: e.codigo, vista: 'costeo' })}`,
+        f.abrir === `/codigos-internos/detalle?${new URLSearchParams({ codigo: e.codigo, vista: 'costeo' })}#cierre-del-costeo`,
         `(${ancho}) «Abrir» lleva a la pestaña Costeo del código (${f.abrir})`,
       )
     }
@@ -218,7 +230,13 @@ try {
   }
 
   // ------------------------------------------------------------ 2. El área hace lo suyo y la fila se va sola
-  await consulta(`update public.movimientos_materiales set precio_unitario = 10, moneda = 'PEN' where documento_referencia = $1`, [MARCA])
+  const [{ valorizada }] = await comoCuenta(
+    `logistica.${DOMINIO}`,
+    `select public.valorizar_material($1, $2, 10, 'PEN', 'Sonda del costeo a la vista', false)::text as valorizada`,
+    [VALORIZACION, material.id],
+    true,
+  )
+  comprobar(valorizada === VALORIZACION, 'Logística valoriza el material con su sesión')
   {
     const pagina = await sesion('gerencia', ANCHOS[0])
     await ir(pagina, BUSCAR)

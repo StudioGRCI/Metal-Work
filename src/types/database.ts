@@ -20823,6 +20823,8 @@ export type Database = {
           orden: number | null
           area: string | null
           que: string | null
+          paso: string | null
+          desde: string | null
         }[]
       }
       costeo_ot_en_soles: {
@@ -20849,6 +20851,7 @@ export type Database = {
           orden: number | null
           area: string | null
           que: string | null
+          paso: string | null
         }[]
       }
       cotizacion_aprobada_de_la_ot: {
