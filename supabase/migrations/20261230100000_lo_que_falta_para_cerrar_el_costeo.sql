@@ -48,7 +48,6 @@ create or replace function public.costeo_lo_que_falta_calculado(p_codigo text)
 returns table (orden integer, area text, que text, paso text, desde timestamptz)
 language plpgsql
 stable
-security definer
 set search_path to 'public'
 rows 8
 as $$
@@ -78,8 +77,8 @@ begin
   end if;
   if k.horas_sin_costo > 0 then
     return query select 2, 'Recursos Humanos'::text,
-      trim(to_char(k.horas_sin_costo, 'FM999990.##')) || ' h de personal sin costo mensual (lo pone RR. HH.)',
-      'Pone el costo mensual del personal que suma ' || trim(to_char(k.horas_sin_costo, 'FM999990.##')) || ' h sin costo.',
+      rtrim(to_char(k.horas_sin_costo, 'FM999990.99'), '.') || ' h de personal sin costo mensual (lo pone RR. HH.)',
+      'Pone el costo mensual del personal que suma ' || rtrim(to_char(k.horas_sin_costo, 'FM999990.99'), '.') || ' h sin costo.',
       null::timestamptz;
   end if;
   if k.lineas_sin_cambio > 0 then
@@ -119,16 +118,18 @@ begin
   end if;
   -- El sueldo de la oficina sale de los pagos que registra RR. HH. (migración
   -- 20261020120000). El mes en curso todavía no se le debe: se paga al
-  -- terminar, y el cierre ya lo espera por «que termine el mes». Solo con un
-  -- mes ya terminado sin pagos la fila es de RR. HH.
-  select string_agg(to_char(m.periodo, 'MM/YYYY'), ', ' order by m.periodo),
+  -- terminar: el cierre lo sigue esperando, pero sin ponerlo a nombre de nadie.
+  -- Solo con un mes ya terminado sin pagos la fila es de RR. HH.
+  select string_agg(to_char(m.periodo, 'MM/YYYY'), ', ' order by m.periodo) filter (where m.periodo >= v_mes_en_curso),
          string_agg(to_char(m.periodo, 'MM/YYYY'), ', ' order by m.periodo) filter (where m.periodo < v_mes_en_curso),
          min(m.periodo) filter (where m.periodo < v_mes_en_curso)
     into v_meses, v_vencidos, v_primero
     from public.meses_sin_pagos_oficina(v_codigo) m;
-  if v_meses is not null then
+  if v_meses is not null or v_vencidos is not null then
     return query select 7, case when v_vencidos is not null then 'Recursos Humanos' end::text,
-      'registrar los pagos de la oficina de ' || v_meses || ' (RR. HH.: los pagos, o la fecha de ingreso de quien entró después)',
+      concat_ws(', y ',
+        'registrar los pagos de la oficina de ' || v_vencidos || ' (RR. HH.: los pagos, o la fecha de ingreso de quien entró después)',
+        case when v_vencidos is null then 'registrar los pagos de la oficina de ' else 'los de ' end || v_meses || ' cuando termine el mes'),
       case when v_vencidos is not null then
         'Registra los pagos de la oficina de ' || v_vencidos || ', o la fecha de ingreso de quien entró después.' end,
       ((v_primero + interval '1 month')::timestamp at time zone 'America/Lima');
@@ -255,6 +256,14 @@ begin
        and public.normalizar_codigo_interno(u.codigo_interno) <> 'PLANTA'
        and not exists (select 1 from public.codigo_interno_cierres c
                         where c.codigo = public.normalizar_codigo_interno(u.codigo_interno) and c.reabierto_en is null)
+       -- Una reparación o repotenciación de la misma unidad que sigue en el
+       -- taller se costea por el mismo código: el costeo todavía crece, y no se
+       -- les pide a las áreas que lo completen.
+       and not exists (select 1 from public.ordenes_trabajo o2
+                         join public.unidades u2 on u2.id = o2.unidad_id
+                        where public.normalizar_codigo_interno(u2.codigo_interno) = public.normalizar_codigo_interno(u.codigo_interno)
+                          and o2.estado in ('APROBADA', 'PROGRAMADA', 'EN_PROCESO', 'PAUSADA', 'CONTROL_CALIDAD')
+                          and o2.tipo_trabajo::text not in ('MANTENIMIENTO', 'GARANTIA'))
      order by public.normalizar_codigo_interno(u.codigo_interno), coalesce(o.fecha_fin_real::timestamptz, o.actualizado_en) desc
   )
   select l.cod, l.num, l.est, greatest(l.des, f.desde), f.orden, f.area, f.que, f.paso
@@ -270,6 +279,6 @@ grant execute on function public.costeos_por_cerrar() to authenticated;
 
 -- 4. La regla dice dónde se ve lo que falta ---------------------------------------------------------
 update public.reglas_entre_areas
-   set que_pasara = 'Es plata: sigue frenando. Lo que falta, y de qué área, se ve antes en «Entre áreas», en cada unidad con su OT terminada.'
+   set que_pasara = 'Es plata: sigue frenando. Lo que falta, y de qué área, se ve antes en «Entre áreas».'
  where codigo = 'COSTEO_COMPLETO_PARA_CERRAR'
-   and que_pasara is distinct from 'Es plata: sigue frenando. Lo que falta, y de qué área, se ve antes en «Entre áreas», en cada unidad con su OT terminada.';
+   and que_pasara is distinct from 'Es plata: sigue frenando. Lo que falta, y de qué área, se ve antes en «Entre áreas».';

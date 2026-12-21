@@ -1241,8 +1241,10 @@ Lo que tiene que saber quien cruce permisos:
   cierre pero no va a nombre de nadie: cada fila del código dice «Aparte, el
   cierre espera que termine el mes». Los pagos de la oficina y la planilla de
   taller esperan desde que terminó su mes, no desde la OT. La garantía y el
-  mantenimiento se costean por su OT y no salen. El detalle del código y «Por
-  decidir» todavía calculan lo mismo en la aplicación (`faltaParaCerrar`).
+  mantenimiento se costean por su OT y no salen; tampoco la unidad con una
+  reparación o repotenciación que sigue en el taller, porque su costeo todavía
+  crece. El detalle del código y «Por decidir» todavía calculan lo mismo en la
+  aplicación (`faltaParaCerrar`), con el mismo trato del mes en curso.
   Las áreas que deben el paso no lo ven aquí: lo suyo lo tienen en su propia
   pantalla (Logística, en Compras › Valorización). Check 589.
 

@@ -1,5 +1,5 @@
 import type { Tono } from '@/components/ui/etiqueta-estado'
-import { moneda, periodo } from '@/lib/format'
+import { hoyLima, moneda, periodo } from '@/lib/format'
 import { horasCortas } from './rrhh'
 
 /**
@@ -339,6 +339,17 @@ export function faltaParaCerrar(
   espera: { esperaElMes: boolean; faltaOficina: string[]; faltaPlanilla: string[] },
 ): string[] {
   const { esperaElMes, faltaOficina, faltaPlanilla } = espera
+  // El pago de la oficina del mes en curso todavía no se le debe a RR. HH.: se
+  // paga al terminar el mes. Solo los meses ya terminados van a su nombre.
+  const mesEnCurso = `${hoyLima().slice(0, 7)}-01`
+  const oficinaVencida = faltaOficina.filter((m) => m.slice(0, 10) < mesEnCurso)
+  const oficinaEnCurso = faltaOficina.filter((m) => m.slice(0, 10) >= mesEnCurso)
+  const oficina = [
+    oficinaVencida.length > 0 &&
+      `registrar los pagos de la oficina de ${oficinaVencida.map((m) => periodo(m)).join(', ')} (RR. HH.: los pagos, o la fecha de ingreso de quien entró después)`,
+    oficinaEnCurso.length > 0 &&
+      `${oficinaVencida.length > 0 ? 'los de' : 'registrar los pagos de la oficina de'} ${oficinaEnCurso.map((m) => periodo(m)).join(', ')} cuando termine el mes`,
+  ].filter((x): x is string => Boolean(x))
   return [
     c.materiales_sin_precio > 0 && `${c.materiales_sin_precio} ${c.materiales_sin_precio === 1 ? 'salida' : 'salidas'} del almacén sin precio`,
     c.horas_sin_costo > 0 && `${horasCortas(c.horas_sin_costo)} de personal sin costo`,
@@ -348,8 +359,7 @@ export function faltaParaCerrar(
       `${c.venta.sin_igv === 1 ? 'confirmar si la cotización incluye IGV' : `confirmar si ${c.venta.sin_igv} cotizaciones incluyen IGV`} (Gerencia o Administración en el expediente de la OT, o Ventas al corregir la cotización)`,
     c.venta && c.venta.sin_cambio > 0 && 'el tipo de cambio del día en que se aprobó la cotización en dólares (lo registran Contabilidad o Administración)',
     esperaElMes && 'que termine el mes: los gastos del mes y el sueldo de la oficina se reparten por las horas del mes entero',
-    faltaOficina.length > 0 &&
-      `registrar los pagos de la oficina de ${faltaOficina.map((m) => periodo(m)).join(', ')} (RR. HH.: los pagos, o la fecha de ingreso de quien entró después)`,
+    oficina.length > 0 && oficina.join(', y '),
     faltaPlanilla.length > 0 &&
       `cerrar la planilla de taller de ${faltaPlanilla.map((m) => periodo(m)).join(', ')} (RR. HH., en Planillas: al cerrarla entra el ajuste de la mano de obra)`,
   ].filter((x): x is string => Boolean(x))

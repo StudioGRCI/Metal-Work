@@ -2,8 +2,8 @@
 -- entrega 6C del plan «áreas conectadas pero independientes»). La regla 38 de
 -- «Entre áreas» sigue en «Frena»: el cierre se niega igual y con el mismo
 -- mensaje, pero lo que falta sale de una sola función, y «Entre áreas» lo
--- muestra antes, en cada unidad con su OT terminada y a nombre del área que lo
--- debe. Lo lee quien cierra el costeo (codigos_internos.cerrar, Gerencia); los
+-- muestra antes, a nombre del área que lo debe, en las unidades con su OT
+-- terminada y nada más en el taller. Lo lee quien cierra el costeo (codigos_internos.cerrar, Gerencia); los
 -- demás puestos, no; tampoco quien tuviera solo entre_areas.ver. El armazón (OT terminadas, salidas sin precio, un cierre) se
 -- siembra con `session_replication_role = replica`: lo que se prueba aquí no
 -- es el circuito del taller, que tiene sus checks, sino qué se ve y quién lo
@@ -34,6 +34,13 @@ insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
 values (:'cliente_id', 'CHK589_C_26/03', 'QC3-589', 'CAMION') returning id as unidad_c \gset
 insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
 values (:'cliente_id', 'CHK589_P_26/04', 'QP4-589', 'CAMION') returning id as unidad_p \gset
+-- N, escrita como la escribiría alguien a mano (minúsculas y espacios): el
+-- tablero la busca por su código normalizado. R, entregada, pero con una
+-- reparación de la misma unidad que sigue en el taller.
+insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
+values (:'cliente_id', '  chk589_n_26/05 ', 'QN5-589', 'CAMION') returning id as unidad_n \gset
+insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
+values (:'cliente_id', 'CHK589_R_26/06', 'QR6-589', 'CAMION') returning id as unidad_r \gset
 select id as material_id from public.materiales where activo order by codigo limit 1 \gset
 select set_config('prueba.material', :'material_id', true) \gset
 
@@ -45,12 +52,15 @@ insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo
 values ('5891-2099', :'cliente_id', :'unidad_a', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 A', 'TERMINADA', current_date - 3),
        ('5892-2099', :'cliente_id', :'unidad_g', :'sede_id', 'GARANTIA', 'NORMAL', 'QA 589 G', 'TERMINADA', current_date - 2),
        ('5893-2099', :'cliente_id', :'unidad_c', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 C', 'ENTREGADA', current_date - 5),
-       ('5894-2099', :'cliente_id', :'unidad_p', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 P', 'EN_PROCESO', null);
+       ('5894-2099', :'cliente_id', :'unidad_p', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 P', 'EN_PROCESO', null),
+       ('5895-2099', :'cliente_id', :'unidad_n', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 N', 'TERMINADA', current_date - 4),
+       ('5896-2099', :'cliente_id', :'unidad_r', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 R', 'ENTREGADA', current_date - 6),
+       ('5897-2099', :'cliente_id', :'unidad_r', :'sede_id', 'REPARACION', 'NORMAL', 'QA 589 R reparación', 'EN_PROCESO', null);
 insert into public.movimientos_materiales (id, tipo, origen, cantidad, material_id, codigo_interno, codigo_unidad,
                                            documento_referencia, recibido_por_nombre, registrado_por, registrado_en)
 select gen_random_uuid(), 'SALIDA', 'SALIDA_GENERAL', 2, :'material_id', c, c, 'VALE QA 589', 'QA RECIBE', :'admin_id',
        now() - interval '40 days'
-  from unnest(array['CHK589_A_26/01', 'CHK589_G_26/02', 'CHK589_C_26/03', 'CHK589_P_26/04']) c;
+  from unnest(array['CHK589_A_26/01', 'CHK589_G_26/02', 'CHK589_C_26/03', 'CHK589_P_26/04', 'CHK589_N_26/05', 'CHK589_R_26/06']) c;
 insert into public.codigo_interno_cierres (codigo, costo_pen, por_fuente, observacion, cerrado_por)
 values ('CHK589_C_26/03', 100, '{}'::jsonb, 'Cerrado en la prueba 589', :'ger_id');
 set local session_replication_role = origin;
@@ -119,6 +129,10 @@ begin
     'el código con el costeo ya cerrado no sale');
   perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_P_26/04'),
     'la unidad que sigue en el taller todavía no sale');
+  perform test.afirmar(exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_N_26/05' and c.ot_numero = '5895-2099'),
+    'el código escrito con minúsculas y espacios sale con su código normalizado');
+  perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_R_26/06'),
+    'la unidad entregada con una reparación que sigue en el taller no sale: su costeo todavía crece');
   reset role;
 
   -- Reabierto por Gerencia, vuelve a salir.
@@ -139,6 +153,70 @@ begin
   perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_A_26/01' and c.area = 'Logística'),
     'valorizado el material, Logística ya no debe nada en A: se va solo');
   reset role;
+
+  -- ============================================ 3b. Los meses: el en curso no es de nadie
+  -- Sin sembrar meses de horas y pagos, los meses que esperan se ponen a mano:
+  -- las dos funciones que los dan se reemplazan dentro de esta transacción.
+  create or replace function public.meses_sin_pagos_oficina(p_codigo text)
+  returns table (periodo date) language sql stable set search_path to 'public' as $f$
+    select m::date from unnest(string_to_array(nullif(current_setting('prueba.ofi', true), ''), ',')) m
+     where public.normalizar_codigo_interno(p_codigo) = 'CHK589_N_26/05'
+  $f$;
+  create or replace function public.meses_sin_planilla_taller(p_codigo text)
+  returns table (periodo date) language sql stable set search_path to 'public' as $f$
+    select m::date from unnest(string_to_array(nullif(current_setting('prueba.pla', true), ''), ',')) m
+     where public.normalizar_codigo_interno(p_codigo) = 'CHK589_N_26/05'
+  $f$;
+  perform set_config('prueba.curso', date_trunc('month', now() at time zone 'America/Lima')::date::text, true);
+  perform set_config('prueba.vencido', (current_setting('prueba.curso')::date - interval '2 months')::date::text, true);
+
+  -- Solo el mes en curso sin pagos de la oficina: el cierre lo espera, sin culpar a nadie.
+  perform set_config('prueba.ofi', current_setting('prueba.curso'), true);
+  perform set_config('prueba.pla', '', true);
+  perform test.afirmar(exists (select 1 from public.costeo_lo_que_falta_calculado('CHK589_N_26/05') f
+                                where f.orden = 7 and f.area is null and f.paso is null
+                                  and f.que = 'registrar los pagos de la oficina de ' || to_char(current_setting('prueba.curso')::date, 'MM/YYYY')
+                                              || ' cuando termine el mes'),
+    'el pago de la oficina del mes en curso no va a nombre de RR. HH., y el cierre lo sigue esperando');
+
+  -- Un mes ya terminado y el en curso: el terminado es de RR. HH., desde el 1 del mes siguiente.
+  perform set_config('prueba.ofi', current_setting('prueba.vencido') || ',' || current_setting('prueba.curso'), true);
+  perform test.afirmar(exists (select 1 from public.costeo_lo_que_falta_calculado('CHK589_N_26/05') f
+                                where f.orden = 7 and f.area = 'Recursos Humanos'
+                                  and f.paso = 'Registra los pagos de la oficina de ' || to_char(current_setting('prueba.vencido')::date, 'MM/YYYY')
+                                               || ', o la fecha de ingreso de quien entró después.'
+                                  and f.que like 'registrar los pagos de la oficina de ' || to_char(current_setting('prueba.vencido')::date, 'MM/YYYY')
+                                                 || ' (RR. HH.:%), y los de ' || to_char(current_setting('prueba.curso')::date, 'MM/YYYY') || ' cuando termine el mes'
+                                  and f.desde = ((current_setting('prueba.vencido')::date + interval '1 month')::timestamp at time zone 'America/Lima')),
+    'el mes ya terminado va a RR. HH., con su paso y desde que terminó; el en curso, sin nombre');
+
+  -- La planilla de taller de un mes terminado: RR. HH., desde el 1 del mes siguiente.
+  perform set_config('prueba.pla', current_setting('prueba.vencido'), true);
+  perform test.afirmar(exists (select 1 from public.costeo_lo_que_falta_calculado('CHK589_N_26/05') f
+                                where f.orden = 8 and f.area = 'Recursos Humanos'
+                                  and f.paso = 'Cierra la planilla de taller de ' || to_char(current_setting('prueba.vencido')::date, 'MM/YYYY') || ', en Planillas.'
+                                  and f.desde = ((current_setting('prueba.vencido')::date + interval '1 month')::timestamp at time zone 'America/Lima')),
+    'la planilla de un mes terminado va a RR. HH. desde que terminó el mes');
+
+  -- Y Gerencia lo ve así en el tablero, con el «desde» del mes y no el de la OT.
+  perform test.como_usuario(current_setting('prueba.ger')::uuid);
+  set local role authenticated;
+  perform test.afirmar((select count(*) from public.costeos_por_cerrar() c
+                         where c.codigo = 'CHK589_N_26/05' and c.area = 'Recursos Humanos' and c.orden in (7, 8)
+                           and c.desde = greatest((current_date - 4)::timestamptz,
+                                                  (current_setting('prueba.vencido')::date + interval '1 month')::timestamp at time zone 'America/Lima')) = 2,
+    'Gerencia ve los dos pasos de RR. HH. en N, cada uno desde su fecha');
+  reset role;
+  perform set_config('prueba.ofi', '', true);
+  perform set_config('prueba.pla', '', true);
+
+  -- Las horas sin costo se dicen con sus decimales, como en el detalle del código.
+  perform test.afirmar(rtrim(to_char(12.5::numeric, 'FM999990.99'), '.') = '12.5'
+                       and rtrim(to_char(0.4::numeric, 'FM999990.99'), '.') = '0.4'
+                       and rtrim(to_char(7::numeric, 'FM999990.99'), '.') = '7'
+                       and position('FM999990.99' in (select prosrc from pg_proc where oid = 'public.costeo_lo_que_falta_calculado(text)'::regprocedure)) > 0
+                       and position('FM999990.##' in (select prosrc from pg_proc where oid = 'public.costeo_lo_que_falta_calculado(text)'::regprocedure)) = 0,
+    'las horas no se redondean al entero («0.4 h», no «0 h»)');
 
   -- ============================================ 4. Quién no lo ve
   perform test.como_usuario(current_setting('prueba.alm')::uuid);
@@ -178,6 +256,9 @@ begin
   perform test.afirmar((select prosecdef and 'search_path=public' = any(proconfig) from pg_proc
                          where oid = 'public.costeos_por_cerrar()'::regprocedure),
     'y con su search_path fijo');
+  perform test.afirmar((select not prosecdef and 'search_path=public' = any(proconfig) from pg_proc
+                         where oid = 'public.costeo_lo_que_falta_calculado(text)'::regprocedure),
+    'la lista interna no escribe nada: sin security definer, con su search_path fijo');
   perform test.afirmar(position('costeo_lo_que_falta_calculado' in
                          (select prosrc from pg_proc where oid = 'public.cerrar_costeo_codigo(text,text)'::regprocedure)) > 0,
     'el cierre lee lo que falta de la misma función que el tablero');
