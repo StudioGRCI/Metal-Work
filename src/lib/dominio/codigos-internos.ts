@@ -343,7 +343,9 @@ export function faltaParaCerrar(
   // paga al terminar el mes. Solo los meses ya terminados van a su nombre.
   const mesEnCurso = `${hoyLima().slice(0, 7)}-01`
   const oficinaVencida = faltaOficina.filter((m) => m.slice(0, 10) < mesEnCurso)
-  const oficinaEnCurso = faltaOficina.filter((m) => m.slice(0, 10) >= mesEnCurso)
+  // Si el cierre ya espera que termine el mes, esa línea nombra el sueldo de la
+  // oficina: el mes en curso no se repite.
+  const oficinaEnCurso = esperaElMes ? [] : faltaOficina.filter((m) => m.slice(0, 10) >= mesEnCurso)
   const oficina = [
     oficinaVencida.length > 0 &&
       `registrar los pagos de la oficina de ${oficinaVencida.map((m) => periodo(m)).join(', ')} (RR. HH.: los pagos, o la fecha de ingreso de quien entró después)`,

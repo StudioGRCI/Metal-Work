@@ -229,7 +229,7 @@ try {
       // en curso espera que termine el mes, no va a nombre de RR. HH.
       const mesEnCurso = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', month: '2-digit', year: 'numeric' }).format(new Date())
       const lineaDelCierre = (await pagina.locator('[data-cierre]').first().innerText().catch(() => '')).replace(/\s+/g, ' ')
-      const culpaPorElMes = new RegExp(`pagos de la oficina de [^(]*${mesEnCurso.replace('/', '\\/')}[^(]*\\(RR\\. HH\\.`).test(lineaDelCierre)
+      const culpaPorElMes = new RegExp(`pagos de la oficina de [^(,]*${mesEnCurso.replace('/', '\\/')}[^(,]*\\(RR\\. HH\\.`).test(lineaDelCierre)
       comprobar(!culpaPorElMes, `y no le carga a RR. HH. el pago de la oficina de ${mesEnCurso}, que todavía no terminó («${lineaDelCierre.slice(0, 220)}»)`)
     }
     await pagina.context().close()

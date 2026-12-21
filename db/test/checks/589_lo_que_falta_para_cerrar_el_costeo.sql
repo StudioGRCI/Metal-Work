@@ -53,7 +53,7 @@ values ('5891-2099', :'cliente_id', :'unidad_a', :'sede_id', 'FABRICACION', 'NOR
        ('5892-2099', :'cliente_id', :'unidad_g', :'sede_id', 'GARANTIA', 'NORMAL', 'QA 589 G', 'TERMINADA', current_date - 2),
        ('5893-2099', :'cliente_id', :'unidad_c', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 C', 'ENTREGADA', current_date - 5),
        ('5894-2099', :'cliente_id', :'unidad_p', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 P', 'EN_PROCESO', null),
-       ('5895-2099', :'cliente_id', :'unidad_n', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 N', 'TERMINADA', current_date - 4),
+       ('5895-2099', :'cliente_id', :'unidad_n', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 N', 'TERMINADA', current_date - 70),
        ('5896-2099', :'cliente_id', :'unidad_r', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 R', 'ENTREGADA', current_date - 6),
        ('5897-2099', :'cliente_id', :'unidad_r', :'sede_id', 'REPARACION', 'NORMAL', 'QA 589 R reparación', 'EN_PROCESO', null);
 insert into public.movimientos_materiales (id, tipo, origen, cantidad, material_id, codigo_interno, codigo_unidad,
@@ -203,8 +203,8 @@ begin
   set local role authenticated;
   perform test.afirmar((select count(*) from public.costeos_por_cerrar() c
                          where c.codigo = 'CHK589_N_26/05' and c.area = 'Recursos Humanos' and c.orden in (7, 8)
-                           and c.desde = greatest((current_date - 4)::timestamptz,
-                                                  (current_setting('prueba.vencido')::date + interval '1 month')::timestamp at time zone 'America/Lima')) = 2,
+                           and c.desde = ((current_setting('prueba.vencido')::date + interval '1 month')::timestamp at time zone 'America/Lima')
+                           and c.desde > (current_date - 70)::timestamptz) = 2,
     'Gerencia ve los dos pasos de RR. HH. en N, cada uno desde su fecha');
   reset role;
   perform set_config('prueba.ofi', '', true);

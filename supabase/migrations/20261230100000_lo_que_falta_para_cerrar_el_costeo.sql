@@ -62,6 +62,7 @@ declare
   v_vencidos text;
   v_primero date;
   v_mes_en_curso date := date_trunc('month', now() at time zone 'America/Lima')::date;
+  v_espera_el_mes boolean := false;
 begin
   select * into k from public.codigos_internos_costo_calculado(v_codigo) c where c.codigo = v_codigo;
   if not found then
@@ -115,6 +116,7 @@ begin
       'que termine el mes ' || to_char(now() at time zone 'America/Lima', 'MM/YYYY')
       || ': los gastos del mes y el sueldo de la oficina se reparten por las horas de todo el mes',
       null::text, null::timestamptz;
+    v_espera_el_mes := true;
   end if;
   -- El sueldo de la oficina sale de los pagos que registra RR. HH. (migración
   -- 20261020120000). El mes en curso todavía no se le debe: se paga al
@@ -125,6 +127,11 @@ begin
          min(m.periodo) filter (where m.periodo < v_mes_en_curso)
     into v_meses, v_vencidos, v_primero
     from public.meses_sin_pagos_oficina(v_codigo) m;
+  -- Si ya espera que termine el mes, esa fila nombra el sueldo de la oficina:
+  -- el mes en curso no se repite.
+  if v_espera_el_mes then
+    v_meses := null;
+  end if;
   if v_meses is not null or v_vencidos is not null then
     return query select 7, case when v_vencidos is not null then 'Recursos Humanos' end::text,
       concat_ws(', y ',
