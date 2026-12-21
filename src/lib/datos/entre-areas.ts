@@ -43,6 +43,7 @@ import {
   porCadaVistoDelReporte,
   type PasoDescrito,
 } from '@/lib/dominio/recorrido'
+import { definir, ESTADO_OT } from '@/lib/dominio/estados'
 import { ESTADOS_RQ_ABIERTOS } from '@/lib/dominio/requerimientos'
 import { fecha } from '@/lib/format'
 import { puede, type PerfilSesion } from '@/lib/sesion'
@@ -59,7 +60,17 @@ import { createClient } from '@/lib/supabase/server'
  * entera: una parte presentada como el todo es peor que decir que falta. La que
  * no se pudo leer lo dice; nunca sale como «no hay nada».
  */
-export type ClaveFuente = 'cotizaciones' | 'requerimientos' | 'compras' | 'servicios' | 'reportes' | 'averias' | 'ordenes' | 'planos' | 'pendientes'
+export type ClaveFuente =
+  | 'cotizaciones'
+  | 'requerimientos'
+  | 'compras'
+  | 'servicios'
+  | 'reportes'
+  | 'averias'
+  | 'ordenes'
+  | 'planos'
+  | 'costeos'
+  | 'pendientes'
 
 export type FuenteEntreAreas = {
   clave: ClaveFuente
@@ -553,6 +564,45 @@ async function leerPlanos(): Promise<Leido> {
   }
 }
 
+/**
+ * Lo que todavía falta para cerrar el costeo de cada unidad con su OT
+ * terminada, entregada o facturada (regla 38, que sigue en «Frena»: es plata).
+ * Lo dice la base (`costeos_por_cerrar`), con la misma lista que da el cierre
+ * cuando se niega: aquí se ve antes, a nombre del área que lo debe. Una fila
+ * por código y por área; lo que no debe nadie («que termine el mes») no viene.
+ */
+async function leerCosteos(): Promise<Leido> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('costeos_por_cerrar')
+  if (error) throw new Error(`No se pudo leer lo que falta para cerrar los costeos: ${error.message}`)
+  const grupos = new Map<string, { codigo: string; area: string; ot: string; estado: string; desde: string | null; ques: string[] }>()
+  for (const f of data ?? []) {
+    if (!f.codigo || !f.area || !f.que) continue
+    const clave = `${f.codigo}|${f.area}`
+    const g = grupos.get(clave)
+    if (g) g.ques.push(f.que)
+    else grupos.set(clave, { codigo: f.codigo, area: f.area, ot: f.ot_numero ?? '', estado: f.ot_estado ?? '', desde: f.desde, ques: [f.que] })
+  }
+  return {
+    filas: [...grupos.values()].map((g): Lectura => {
+      const loQueFalta = g.ques.join('; ')
+      return {
+        id: `costeo:${g.codigo}:${g.area}`,
+        tipo: 'COSTEO',
+        que: 'Cierre del costeo',
+        detalle: [g.ot && `OT ${g.ot}`, g.estado && definir(ESTADO_OT, g.estado).etiqueta.toLowerCase()].filter(Boolean).join(' '),
+        codigo: g.codigo,
+        etiqueta: g.area,
+        yaEsArea: true,
+        espera: `Falta ${loQueFalta}.`,
+        desde: g.desde,
+        dias: null,
+        ruta: enlaceCodigo(g.codigo, 'costeo'),
+      }
+    }),
+  }
+}
+
 type Pendiente = Lectura & { avanzoPor: string }
 
 /**
@@ -647,6 +697,8 @@ const FUENTES: DefFuente[] = [
   { clave: 'averias', nombre: 'los reportes de avería', permiso: ['averias.ver', 'averias.atender'], leer: leerAverias },
   { clave: 'ordenes', nombre: 'las órdenes de trabajo', permiso: ['ordenes.ver'], leer: leerOrdenes },
   { clave: 'planos', nombre: 'los planos sin recibir', permiso: ['codigos_internos.ver', 'codigos_internos.seguimiento', 'diseno.codigos', 'diseno.materiales'], leer: leerPlanos },
+  // Lo lee quien cierra el costeo y quien ve el tablero entero: la base dice lo mismo (`costeos_por_cerrar`).
+  { clave: 'costeos', nombre: 'los costeos por cerrar', permiso: ['codigos_internos.cerrar', 'entre_areas.ver'], leer: leerCosteos },
   { clave: 'pendientes', nombre: 'los pendientes entre áreas', permiso: null, leer: async () => ({ filas: await leerPendientes() }) },
 ]
 

@@ -1225,6 +1225,19 @@ Lo que tiene que saber quien cruce permisos:
 - En el menú: Gerencia en «Principal», después de Resultados. Los demás puestos
   no la llevan en su menú: llegan por la fila de «Te toca» de su Dashboard y
   por el aviso de la campana. En el catálogo, en «Principal».
+- **Lo que falta para cerrar un costeo** (entrega 6C, migración
+  `20261230100000`): la regla 38 (`COSTEO_COMPLETO_PARA_CERRAR`) sigue en
+  «Frena», pero el tablero muestra antes, en cada unidad con su OT terminada,
+  entregada o facturada y el costeo sin cerrar, una fila «Cierre del costeo»
+  en la tarjeta del área que debe algo (Logística, Recursos Humanos,
+  Contabilidad o Administración), con las mismas palabras con que el cierre se
+  niega. La lista sale de una sola función, `costeo_lo_que_falta_calculado`,
+  que llaman el cierre (`cerrar_costeo_codigo`) y el tablero
+  (`costeos_por_cerrar`); la primera no la llama nadie desde fuera, la segunda
+  la leen solo `codigos_internos.cerrar` y `entre_areas.ver` (hoy, Gerencia).
+  «Que termine el mes» frena el cierre, pero no es de ningún área y no va al
+  tablero. La garantía y el mantenimiento se costean por su OT y no salen.
+  Check 589.
 
 ## La OT avanza sola: el estado, el inicio y el acta
 

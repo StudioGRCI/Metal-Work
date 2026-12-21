@@ -1,0 +1,165 @@
+-- Lo que falta para cerrar el costeo, a la vista antes (migración 20261230100000,
+-- entrega 6C del plan «áreas conectadas pero independientes»). La regla 38 de
+-- «Entre áreas» sigue en «Frena»: el cierre se niega igual y con el mismo
+-- mensaje, pero lo que falta sale de una sola función, y «Entre áreas» lo
+-- muestra antes, en cada unidad con su OT terminada y a nombre del área que lo
+-- debe. Lo lee Gerencia (codigos_internos.cerrar, entre_areas.ver); los demás
+-- puestos, no. El armazón (OT terminadas, salidas sin precio, un cierre) se
+-- siembra con `session_replication_role = replica`: lo que se prueba aquí no
+-- es el circuito del taller, que tiene sus checks, sino qué se ve y quién lo
+-- ve. Cada lectura con su cuenta y `set local role authenticated`. Termina en
+-- rollback.
+\set ON_ERROR_STOP on
+begin;
+
+insert into public.sedes (codigo, nombre) values ('QA589', 'Taller prueba 589') on conflict (codigo) do nothing;
+select id as sede_id from public.sedes where codigo = 'QA589' \gset
+select test.crear_usuario('Ada', 'Admin', 'admin589@demo.pe', 'ADMIN', :'sede_id') as admin_id \gset
+select test.crear_usuario('Gera', 'Gerencia', 'ger589@demo.pe', 'GERENTE', :'sede_id') as ger_id \gset
+select test.crear_usuario('Alma', 'Almacén', 'alm589@demo.pe', 'ALMACENERO', :'sede_id') as alm_id \gset
+select test.crear_usuario('Conta', 'Contabilidad', 'con589@demo.pe', 'CONTABILIDAD', :'sede_id') as con_id \gset
+select test.crear_usuario('Lola', 'Logística', 'log589@demo.pe', 'LOGISTICA', :'sede_id') as log_id \gset
+select set_config('prueba.ger', :'ger_id', true) \gset
+select set_config('prueba.alm', :'alm_id', true) \gset
+select set_config('prueba.con', :'con_id', true) \gset
+select set_config('prueba.log', :'log_id', true) \gset
+
+insert into public.clientes (tipo_documento, numero_documento, razon_social)
+values ('RUC', '20990000589', 'QA CLIENTE 589') returning id as cliente_id \gset
+insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
+values (:'cliente_id', 'CHK589_A_26/01', 'QA1-589', 'CAMION') returning id as unidad_a \gset
+insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
+values (:'cliente_id', 'CHK589_G_26/02', 'QG2-589', 'CAMION') returning id as unidad_g \gset
+insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
+values (:'cliente_id', 'CHK589_C_26/03', 'QC3-589', 'CAMION') returning id as unidad_c \gset
+insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
+values (:'cliente_id', 'CHK589_P_26/04', 'QP4-589', 'CAMION') returning id as unidad_p \gset
+select id as material_id from public.materiales order by codigo limit 1 \gset
+
+-- El armazón, sin disparadores: A fabricada y terminada, G una garantía
+-- terminada (se costea por su OT), C terminada con su costeo ya cerrado, P
+-- todavía en proceso. Las cuatro con una salida del almacén sin precio.
+set local session_replication_role = replica;
+insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo_trabajo, prioridad, descripcion, estado, fecha_fin_real)
+values ('5891-2099', :'cliente_id', :'unidad_a', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 A', 'TERMINADA', current_date - 3),
+       ('5892-2099', :'cliente_id', :'unidad_g', :'sede_id', 'GARANTIA', 'NORMAL', 'QA 589 G', 'TERMINADA', current_date - 2),
+       ('5893-2099', :'cliente_id', :'unidad_c', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 C', 'ENTREGADA', current_date - 5),
+       ('5894-2099', :'cliente_id', :'unidad_p', :'sede_id', 'FABRICACION', 'NORMAL', 'QA 589 P', 'EN_PROCESO', null);
+insert into public.movimientos_materiales (id, tipo, origen, cantidad, material_id, codigo_interno, codigo_unidad,
+                                           documento_referencia, recibido_por_nombre, registrado_por, registrado_en)
+select gen_random_uuid(), 'SALIDA', 'SALIDA_GENERAL', 2, :'material_id', c, c, 'VALE QA 589', 'QA RECIBE', :'admin_id',
+       now() - interval '40 days'
+  from unnest(array['CHK589_A_26/01', 'CHK589_G_26/02', 'CHK589_C_26/03', 'CHK589_P_26/04']) c;
+insert into public.codigo_interno_cierres (codigo, costo_pen, por_fuente, observacion, cerrado_por)
+values ('CHK589_C_26/03', 100, '{}'::jsonb, 'Cerrado en la prueba 589', :'ger_id');
+set local session_replication_role = origin;
+
+do $$
+declare
+  n integer;
+  v_lista text;
+  v_msj text;
+begin
+  -- ============================================ 1. La regla sigue frenando
+  perform test.afirmar((select modo from public.reglas_entre_areas where codigo = 'COSTEO_COMPLETO_PARA_CERRAR') = 'FRENA',
+    'la regla 38 sigue en «Frena»: cerrar el costeo es plata');
+  perform test.afirmar((select que_pasara from public.reglas_entre_areas where codigo = 'COSTEO_COMPLETO_PARA_CERRAR') like '%se ve antes en «Entre áreas»%',
+    'y dice dónde se ve antes lo que falta');
+
+  -- ============================================ 2. Una sola lista, la del cierre
+  select string_agg(f.que, '; ' order by f.orden) into v_lista
+    from public.costeo_lo_que_falta_calculado('CHK589_A_26/01') f;
+  perform test.afirmar(v_lista like '%1 salida del almacén sin precio (la valoriza Logística)%',
+    'a A le falta valorizar su salida sin precio, salió «' || coalesce(v_lista, '(nada)') || '»');
+  perform test.afirmar(not exists (select 1 from public.costeo_lo_que_falta_calculado('CHK589_A_26/01') f
+                                    where f.orden = 1 and f.area is distinct from 'Logística'),
+    'la salida sin precio la debe Logística');
+
+  perform test.como_usuario(current_setting('prueba.ger')::uuid);
+  set local role authenticated;
+  begin
+    perform public.cerrar_costeo_codigo('CHK589_A_26/01', 'Unidad entregada al cliente');
+    v_msj := null;
+  exception when check_violation then
+    v_msj := sqlerrm;
+  end;
+  reset role;
+  perform test.afirmar(v_msj = 'El costeo de CHK589_A_26/01 todavía no está completo: falta ' || v_lista || '.',
+    'el cierre se niega con la misma lista, en el mismo orden, salió «' || coalesce(v_msj, '(cerró)') || '»');
+  perform test.afirmar(not exists (select 1 from public.codigo_interno_cierres where codigo = 'CHK589_A_26/01'),
+    'y no cerró nada');
+
+  -- ============================================ 3. Lo que ve Gerencia
+  select string_agg(f.que, '; ' order by f.orden) into v_lista
+    from public.costeo_lo_que_falta_calculado('CHK589_A_26/01') f where f.area is not null;
+  perform test.como_usuario(current_setting('prueba.ger')::uuid);
+  set local role authenticated;
+  perform test.afirmar(exists (select 1 from public.costeos_por_cerrar() c
+                                where c.codigo = 'CHK589_A_26/01' and c.area = 'Logística' and c.ot_numero = '5891-2099'
+                                  and c.ot_estado = 'TERMINADA' and c.que like '1 salida del almacén sin precio%'),
+    'Gerencia ve en «Entre áreas» que A espera a Logística, con su OT terminada');
+  perform test.afirmar((select string_agg(c.que, '; ' order by c.orden) from public.costeos_por_cerrar() c where c.codigo = 'CHK589_A_26/01')
+                       = v_lista,
+    'lo que ve es lo que el cierre diría, menos «que termine el mes», que no es de ningún área');
+  perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.area is null),
+    'ninguna fila sin área: lo que no debe nadie no va al tablero');
+  perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_G_26/02'),
+    'la garantía se costea por su OT, no por el código de la unidad: no sale');
+  perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_C_26/03'),
+    'el código con el costeo ya cerrado no sale');
+  perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_P_26/04'),
+    'la unidad que sigue en el taller todavía no sale');
+  reset role;
+
+  -- Reabierto por Gerencia, vuelve a salir.
+  perform test.como_usuario(current_setting('prueba.ger')::uuid);
+  set local role authenticated;
+  perform public.reabrir_costeo_codigo('CHK589_C_26/03', 'Llegó una salida del almacén sin precio');
+  perform test.afirmar(exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_C_26/03' and c.ot_estado = 'ENTREGADA'),
+    'reabierto, el código entregado vuelve a salir con lo que le falta');
+  reset role;
+
+  -- Con la salida valorizada, a A ya no le falta Logística.
+  update public.movimientos_materiales set precio_unitario = 10, moneda = 'PEN'
+   where codigo_interno = 'CHK589_A_26/01' and tipo = 'SALIDA';
+  perform test.como_usuario(current_setting('prueba.ger')::uuid);
+  set local role authenticated;
+  perform test.afirmar(not exists (select 1 from public.costeos_por_cerrar() c where c.codigo = 'CHK589_A_26/01' and c.area = 'Logística'),
+    'valorizada la salida, Logística ya no debe nada en A: se va solo');
+  reset role;
+
+  -- ============================================ 4. Quién no lo ve
+  perform test.como_usuario(current_setting('prueba.alm')::uuid);
+  set local role authenticated;
+  perform test.debe_fallar('select count(*) from public.costeos_por_cerrar()',
+    'Almacén no lee lo que falta para cerrar un costeo', 'lo ven Gerencia');
+  reset role;
+  perform test.como_usuario(current_setting('prueba.con')::uuid);
+  set local role authenticated;
+  perform test.debe_fallar('select count(*) from public.costeos_por_cerrar()',
+    'Contabilidad tampoco', 'lo ven Gerencia');
+  reset role;
+  perform test.como_usuario(current_setting('prueba.log')::uuid);
+  set local role authenticated;
+  perform test.debe_fallar('select count(*) from public.costeos_por_cerrar()',
+    'ni Logística, aunque le toque valorizar: lo suyo lo tiene en Compras › Valorización', 'lo ven Gerencia');
+  perform test.debe_fallar(format('select public.cerrar_costeo_codigo(%L, %L)', 'CHK589_A_26/01', 'Unidad entregada al cliente'),
+    'ni cierra el costeo', 'permiso');
+  reset role;
+
+  -- ============================================ 5. Puertas
+  perform test.afirmar(not has_function_privilege('authenticated', 'public.costeo_lo_que_falta_calculado(text)', 'execute')
+                       and not has_function_privilege('anon', 'public.costeo_lo_que_falta_calculado(text)', 'execute'),
+    'la lista interna no la llama nadie desde fuera');
+  perform test.afirmar(has_function_privilege('authenticated', 'public.costeos_por_cerrar()', 'execute')
+                       and not has_function_privilege('anon', 'public.costeos_por_cerrar()', 'execute'),
+    'lo del tablero, solo con sesión');
+  perform test.afirmar((select prosecdef and 'search_path=public' = any(proconfig) from pg_proc
+                         where oid = 'public.costeos_por_cerrar()'::regprocedure),
+    'y con su search_path fijo');
+  perform test.afirmar(position('costeo_lo_que_falta_calculado' in
+                         (select prosrc from pg_proc where oid = 'public.cerrar_costeo_codigo(text,text)'::regprocedure)) > 0,
+    'el cierre lee lo que falta de la misma función que el tablero');
+end $$;
+
+rollback;
