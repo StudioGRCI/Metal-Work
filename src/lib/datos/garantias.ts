@@ -25,7 +25,8 @@ export type ReclamoGarantia = {
   descripcion: string
   trae: string | null
   contacto: string | null
-  unidad_id: string
+  /** `null` mientras la unidad está «por confirmar»: Ventas la escribió y Diseño todavía no la confirma. */
+  unidad_id: string | null
   placa: string | null
   codigo_interno: string | null
   carroceria: string | null
@@ -54,12 +55,23 @@ export type ReclamoGarantia = {
   /** Cuándo y quién dio la garantía por terminada en su OT (la OT sigue «Aprobada»). */
   garantia_terminada_en: string | null
   garantia_termino: string | null
+  /** Cómo la describió Ventas cuando no estaba en la lista (regla 4); queda aunque Diseño ya la haya confirmado. */
+  unidad_por_confirmar: string | null
+  unidad_confirmada_en: string | null
+  unidad_confirmo: string | null
+  unidad_confirmo_puesto: string | null
+  /** Cuándo y quién anotó la causa: puede ser antes de que la garantía esté terminada (regla 5). */
+  causa_anotada_en: string | null
+  causa_anoto: string | null
+  causa_anoto_puesto: string | null
+  /** Si Calidad puede anotar la causa ya, antes de que la den por terminada: la regla 5 lo deja hoy. */
+  puede_causa_antes: boolean
 }
 
 type Fila = { [K in keyof ReclamoGarantia]: ReclamoGarantia[K] | null }
 
 function aReclamo(f: Fila): ReclamoGarantia | null {
-  if (!f.id || !f.numero || !f.estado || !f.situacion || !f.creado_en || !f.unidad_id) return null
+  if (!f.id || !f.numero || !f.estado || !f.situacion || !f.creado_en) return null
   return {
     id: f.id,
     numero: f.numero,
@@ -98,6 +110,14 @@ function aReclamo(f: Fila): ReclamoGarantia | null {
     puede_anular: f.puede_anular === true,
     garantia_terminada_en: f.garantia_terminada_en,
     garantia_termino: f.garantia_termino,
+    unidad_por_confirmar: f.unidad_por_confirmar,
+    unidad_confirmada_en: f.unidad_confirmada_en,
+    unidad_confirmo: f.unidad_confirmo,
+    unidad_confirmo_puesto: f.unidad_confirmo_puesto,
+    causa_anotada_en: f.causa_anotada_en,
+    causa_anoto: f.causa_anoto,
+    causa_anoto_puesto: f.causa_anoto_puesto,
+    puede_causa_antes: f.puede_causa_antes === true,
   }
 }
 
@@ -110,17 +130,17 @@ export const MAXIMO_RECLAMOS = 200
 /** Los estados del reclamo que todavía esperan a alguien. */
 const ESTADOS_ABIERTOS_RECLAMO = ['REGISTRADO', 'CON_OT'] as const
 
-const SELECT = 'id, numero, estado, situacion, creado_en, dias_en_espera, descripcion, trae, contacto, unidad_id, placa, codigo_interno, carroceria, cliente, orden_id, orden_numero, orden_estado, ot_enlazada_en, enlazo, no_procede_motivo, causa, causa_detalle, cerrado_en, cerro, cerro_puesto, registro, registro_puesto, fotos, anulado_en, anulo, motivo_anulacion, puede_enlazar, puede_no_procede, puede_causa, puede_anular, garantia_terminada_en, garantia_termino'
+const SELECT = 'id, numero, estado, situacion, creado_en, dias_en_espera, descripcion, trae, contacto, unidad_id, placa, codigo_interno, carroceria, cliente, orden_id, orden_numero, orden_estado, ot_enlazada_en, enlazo, no_procede_motivo, causa, causa_detalle, cerrado_en, cerro, cerro_puesto, registro, registro_puesto, fotos, anulado_en, anulo, motivo_anulacion, puede_enlazar, puede_no_procede, puede_causa, puede_anular, garantia_terminada_en, garantia_termino, unidad_por_confirmar, unidad_confirmada_en, unidad_confirmo, unidad_confirmo_puesto, causa_anotada_en, causa_anoto, causa_anoto_puesto, puede_causa_antes'
 
 /**
  * Los reclamos que ve quien pregunta, del más reciente al más viejo: todos los
  * abiertos y los últimos cerrados o anulados. Con `busqueda`, los que la
  * llevan en su número, la placa, el código interno, el cliente, la OT o lo que
- * reclama: el filtro va en la base, así que encuentra también los que pasan del tope.
+ * reclama (o la unidad que Ventas describió «por confirmar»): el filtro va en la base, así que encuentra también los que pasan del tope.
  */
 export async function listarReclamos(busqueda?: string | null): Promise<ReclamoGarantia[]> {
   const supabase = await createClient()
-  const filtros = filtrosDeBusqueda(['numero', 'placa', 'codigo_interno', 'cliente', 'orden_numero', 'descripcion'], busqueda)
+  const filtros = filtrosDeBusqueda(['numero', 'placa', 'codigo_interno', 'unidad_por_confirmar', 'cliente', 'orden_numero', 'descripcion'], busqueda)
   const consulta = () => {
     let c = supabase.rpc('garantias_reclamos_visibles', { p_id: null }).select(SELECT)
     for (const filtro of filtros) c = c.or(filtro)
@@ -244,7 +264,8 @@ export async function puedeVerLosReclamos(): Promise<boolean> {
  */
 export async function reclamoParaAbrirSuOt(id: string) {
   const reclamo = await cargarReclamo(id)
-  if (!reclamo || !reclamo.puede_enlazar) return null
+  // Con la unidad por confirmar la base no le enlaza OT (y no la ofrece): espera a Diseño.
+  if (!reclamo || !reclamo.puede_enlazar || !reclamo.unidad_id) return null
   const supabase = await createClient()
   const { data, error } = await supabase.from('garantia_reclamos').select('cliente_id').eq('id', id).maybeSingle()
   if (error) throw new Error(`No se pudo leer el cliente del reclamo: ${error.message}`)
@@ -258,4 +279,88 @@ export async function reclamoParaAbrirSuOt(id: string) {
     unidad: [reclamo.placa ?? 'Sin placa', reclamo.codigo_interno, reclamo.carroceria].filter(Boolean).join(' · '),
     descripcion: reclamo.descripcion,
   }
+}
+
+/**
+ * Un reclamo cuya unidad Ventas escribió porque no estaba en la lista (regla 4,
+ * entrega 6B): lo que Diseño necesita para confirmarla, y nada más del reclamo.
+ */
+export type UnidadPorConfirmar = {
+  reclamo: string
+  numero: string
+  cliente_id: string
+  cliente: string
+  /** Cómo la describió Ventas: la placa, el chasis, la marca o el color. */
+  unidad_escrita: string
+  trae: string | null
+  registro: string
+  registro_puesto: string | null
+  creado_en: string
+  /** Si quien mira la confirma (Diseño); Gerencia y quien ve los reclamos, solo la consultan. */
+  puede_confirmar: boolean
+}
+
+/**
+ * Los reclamos con la unidad por confirmar, del más viejo al más nuevo
+ * (`garantias_unidades_por_confirmar`). Los ve Diseño, que los confirma, y
+ * quien ve los reclamos de garantía.
+ */
+export async function unidadesPorConfirmar(): Promise<UnidadPorConfirmar[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('garantias_unidades_por_confirmar')
+  if (error) throw new Error(`No se pudieron leer las unidades por confirmar de los reclamos: ${error.message}`)
+  return (data ?? [])
+    .flatMap((f) =>
+      f.reclamo && f.numero && f.cliente_id && f.creado_en
+        ? [
+            {
+              reclamo: f.reclamo,
+              numero: f.numero,
+              cliente_id: f.cliente_id,
+              cliente: f.cliente ?? '',
+              unidad_escrita: f.unidad_escrita ?? '',
+              trae: f.trae,
+              registro: f.registro ?? '',
+              registro_puesto: f.registro_puesto,
+              creado_en: f.creado_en,
+              puede_confirmar: f.puede_confirmar === true,
+            },
+          ]
+        : [],
+    )
+    .sort((x, y) => x.creado_en.localeCompare(y.creado_en))
+}
+
+export type UnidadDelCliente = { id: string; placa: string | null; codigo_interno: string | null; marca: string | null; modelo: string | null; carroceria: string | null }
+
+/**
+ * Las unidades activas de esos clientes, para que Diseño elija cuál es la del
+ * reclamo. Las lee con su permiso de unidades (`ver_unidades`).
+ */
+export async function unidadesDeLosClientes(clientes: string[]): Promise<Map<string, UnidadDelCliente[]>> {
+  const porCliente = new Map<string, UnidadDelCliente[]>()
+  if (clientes.length === 0) return porCliente
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('unidades')
+    .select('id, cliente_id, placa, codigo_interno, marca, modelo, tipo_carroceria:tipos_carroceria(nombre)')
+    .in('cliente_id', clientes)
+    .eq('activo', true)
+    .order('placa')
+    .limit(1000)
+  if (error) throw new Error(`No se pudieron leer las unidades de los clientes: ${error.message}`)
+  for (const u of data ?? []) {
+    if (!u.cliente_id) continue
+    const lista = porCliente.get(u.cliente_id) ?? []
+    lista.push({
+      id: u.id,
+      placa: u.placa,
+      codigo_interno: u.codigo_interno,
+      marca: u.marca,
+      modelo: u.modelo,
+      carroceria: u.tipo_carroceria?.nombre ?? null,
+    })
+    porCliente.set(u.cliente_id, lista)
+  }
+  return porCliente
 }

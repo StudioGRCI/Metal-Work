@@ -6,6 +6,11 @@ import type { Tono } from '@/components/ui/etiqueta-estado'
  * número RG, Administración abre su OT de garantía (o dice que no procede) y
  * Calidad anota la causa cuando la garantía está terminada. Lo que la pantalla
  * y las acciones comparten con la base.
+ *
+ * Desde la entrega 6B (migración 20261229700000), con las reglas 4 y 5 en
+ * «Avisa», nadie espera: Ventas registra con la unidad «por confirmar» y Diseño
+ * la confirma, y Calidad anota la causa cuando la conoce; el reclamo se cierra
+ * cuando Administración da la garantía por terminada.
  */
 
 type Def = { etiqueta: string; tono: Tono; descripcion?: string }
@@ -16,6 +21,12 @@ type Def = { etiqueta: string; tono: Tono; descripcion?: string }
  * del reclamo y el de su OT, y la pantalla no la vuelve a deducir.
  */
 export const SITUACION_RECLAMO: Record<string, Def & { quien?: string }> = {
+  UNIDAD_POR_CONFIRMAR: {
+    etiqueta: 'Unidad por confirmar',
+    tono: 'aviso',
+    quien: 'Diseño',
+    descripcion: 'La unidad no estaba en la lista: Diseño la confirma en Unidades, y entonces Administración abre su OT de garantía.',
+  },
   POR_ABRIR_OT: {
     etiqueta: 'Espera su OT',
     tono: 'aviso',
@@ -34,6 +45,12 @@ export const SITUACION_RECLAMO: Record<string, Def & { quien?: string }> = {
     quien: 'el taller',
     descripcion: 'Con su OT de garantía: el taller la trabaja hasta que Administración la da por terminada.',
   },
+  CAUSA_ANOTADA: {
+    etiqueta: 'Causa anotada',
+    tono: 'info',
+    quien: 'Administración',
+    descripcion: 'Calidad ya anotó la causa: el reclamo se cierra solo cuando Administración da por terminada la garantía en su OT.',
+  },
   POR_CAUSA: {
     etiqueta: 'Espera la causa',
     tono: 'aviso',
@@ -46,7 +63,25 @@ export const SITUACION_RECLAMO: Record<string, Def & { quien?: string }> = {
 }
 
 /** Las situaciones que todavía esperan a alguien. */
-export const SITUACIONES_ABIERTAS = ['POR_ABRIR_OT', 'OT_ANULADA', 'EN_TALLER', 'POR_CAUSA'] as const
+export const SITUACIONES_ABIERTAS = ['UNIDAD_POR_CONFIRMAR', 'POR_ABRIR_OT', 'OT_ANULADA', 'EN_TALLER', 'CAUSA_ANOTADA', 'POR_CAUSA'] as const
+
+/** Lo que mide como mucho la unidad escrita «por confirmar», como `garantias_registrar`. */
+export const LARGO_UNIDAD_ESCRITA = { minimo: 3, maximo: 200 } as const
+
+/**
+ * Cómo se nombra la unidad del reclamo: «ABC-123 · M-0045 · Furgón», o, si
+ * Ventas la escribió porque no estaba en la lista, «Por confirmar: …».
+ */
+export function nombreDeLaUnidadDelReclamo(r: {
+  unidad_id: string | null
+  placa: string | null
+  codigo_interno: string | null
+  carroceria: string | null
+  unidad_por_confirmar: string | null
+}): string {
+  if (!r.unidad_id) return `Por confirmar: «${r.unidad_por_confirmar ?? 'sin describir'}»`
+  return [r.placa ?? 'Sin placa', r.codigo_interno, r.carroceria].filter(Boolean).join(' · ')
+}
 
 /** Por qué falló lo que se hizo, como la lista de `garantias_anotar_causa`. */
 export const CAUSAS_GARANTIA = ['FABRICACION', 'MATERIAL', 'MONTAJE', 'USO_DEL_CLIENTE', 'DESGASTE', 'OTRA'] as const

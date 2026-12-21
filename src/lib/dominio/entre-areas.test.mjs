@@ -359,6 +359,7 @@ test('cada documento de un pendiente abre su pantalla', () => {
   assert.equal(rutaDelDocumento('AVERIA', 'abc', 'Equipo «Compresora»', null), '/averias/abc')
   assert.equal(rutaDelDocumento('MATERIAL', 'abc', 'Pintura epóxica', null), '/materiales?ver=unidad&buscar=Pintura+ep%C3%B3xica')
   assert.equal(rutaDelDocumento('COTIZACION', 'abc', '9583-2026', null), '/cotizaciones/pdf?q=9583-2026#abc')
+  assert.equal(rutaDelDocumento('RECLAMO_GARANTIA', 'abc', 'Reclamo RG-0001-2026 · CLIENTE', null), '/garantias/abc')
   // Un documento que el tablero todavía no conoce: a su código; sin código, a ningún lado.
   assert.equal(rutaDelDocumento('GUIA', 'abc', null, 'FUL_CM/43'), '/codigos-internos/detalle?codigo=FUL_CM%2F43')
   assert.equal(rutaDelDocumento('GUIA', 'abc', null, null), null)
@@ -381,6 +382,9 @@ test('cada documento de un pendiente abre su pantalla', () => {
     '/cotizaciones/pdf?q=9583-2026',
   )
   assert.equal(rutaDelPendiente('CODIGO_INTERNO_PARA_FACTURAR', 'FACTURA_VENTA', 'f1', null, null), '/cotizaciones/pdf')
+  // Reglas 4 y 5 (entrega 6B): Diseño confirma en Unidades; la causa anotada antes, a la ficha del reclamo.
+  assert.equal(rutaDelPendiente('UNIDAD_REGISTRADA_PARA_LA_GARANTIA', 'RECLAMO_GARANTIA', 'r1', 'Reclamo RG-0001-2026 · CLIENTE', null), '/unidades#reclamo-r1')
+  assert.equal(rutaDelPendiente('GARANTIA_TERMINADA_PARA_ANOTAR_LA_CAUSA', 'RECLAMO_GARANTIA', 'r1', 'Reclamo RG-0001-2026 · OT 9588-2026', null), '/garantias/r1')
 })
 
 test('detenido es dos días hábiles o más, y sin días no se afirma', () => {

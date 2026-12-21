@@ -5114,7 +5114,7 @@ export type Database = {
         Row: {
           id: string
           numero: string
-          unidad_id: string
+          unidad_id: string | null
           cliente_id: string
           descripcion: string
           trae: string | null
@@ -5134,11 +5134,16 @@ export type Database = {
           motivo_anulacion: string | null
           creado_en: string
           actualizado_en: string
+          unidad_por_confirmar: string | null
+          unidad_confirmada_en: string | null
+          unidad_confirmada_por: string | null
+          causa_anotada_en: string | null
+          causa_anotada_por: string | null
         }
         Insert: {
           id?: string
           numero: string
-          unidad_id: string
+          unidad_id?: string | null
           cliente_id: string
           descripcion: string
           trae?: string | null
@@ -5158,11 +5163,16 @@ export type Database = {
           motivo_anulacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          unidad_por_confirmar?: string | null
+          unidad_confirmada_en?: string | null
+          unidad_confirmada_por?: string | null
+          causa_anotada_en?: string | null
+          causa_anotada_por?: string | null
         }
         Update: {
           id?: string
           numero?: string
-          unidad_id?: string
+          unidad_id?: string | null
           cliente_id?: string
           descripcion?: string
           trae?: string | null
@@ -5182,11 +5192,23 @@ export type Database = {
           motivo_anulacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          unidad_por_confirmar?: string | null
+          unidad_confirmada_en?: string | null
+          unidad_confirmada_por?: string | null
+          causa_anotada_en?: string | null
+          causa_anotada_por?: string | null
         }
         Relationships: [
           {
             foreignKeyName: "garantia_reclamos_anulado_por_fkey"
             columns: ["anulado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "garantia_reclamos_causa_anotada_por_fkey"
+            columns: ["causa_anotada_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -5222,6 +5244,13 @@ export type Database = {
           {
             foreignKeyName: "garantia_reclamos_registrado_por_fkey"
             columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "garantia_reclamos_unidad_confirmada_por_fkey"
+            columns: ["unidad_confirmada_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -22409,6 +22438,23 @@ export type Database = {
         }
         Returns: null
       }
+      garantias_cerrar_con_su_causa: {
+        Args: {
+          p_reclamo: string | null
+        }
+        Returns: boolean
+      }
+      garantias_confirmar_unidad: {
+        Args: {
+          p_reclamo: string | null
+          p_unidad: string | null
+        }
+        Returns: {
+          reclamo: string | null
+          numero_reclamo: string | null
+          unidad: string | null
+        }[]
+      }
       garantias_enlazar_ot: {
         Args: {
           p_reclamo: string | null
@@ -22485,6 +22531,14 @@ export type Database = {
           puede_anular: boolean | null
           garantia_terminada_en: string | null
           garantia_termino: string | null
+          unidad_por_confirmar: string | null
+          unidad_confirmada_en: string | null
+          unidad_confirmo: string | null
+          unidad_confirmo_puesto: string | null
+          causa_anotada_en: string | null
+          causa_anoto: string | null
+          causa_anoto_puesto: string | null
+          puede_causa_antes: boolean | null
         }[]
       }
       garantias_registrar: {
@@ -22495,6 +22549,8 @@ export type Database = {
           p_trae: string | null
           p_contacto: string | null
           p_fotos: Json | null
+          p_cliente: string | null
+          p_unidad_escrita: string | null
         }
         Returns: {
           reclamo: string | null
@@ -22502,6 +22558,7 @@ export type Database = {
           aviso_administracion: boolean | null
           aviso_garantias: boolean | null
           aviso_gerencia: boolean | null
+          unidad_por_confirmar: boolean | null
         }[]
       }
       garantias_unidades_para_elegir: {
@@ -22515,6 +22572,21 @@ export type Database = {
           cliente_id: string | null
           cliente: string | null
           reclamo_abierto: string | null
+        }[]
+      }
+      garantias_unidades_por_confirmar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          reclamo: string | null
+          numero: string | null
+          cliente_id: string | null
+          cliente: string | null
+          unidad_escrita: string | null
+          trae: string | null
+          registro: string | null
+          registro_puesto: string | null
+          creado_en: string | null
+          puede_confirmar: boolean | null
         }[]
       }
       gasto_operativo: {

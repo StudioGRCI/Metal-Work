@@ -9,6 +9,11 @@
 \set ON_ERROR_STOP on
 begin;
 
+-- Esta prueba mira los candados de antes (reglas 4 y 5 de «Entre áreas» en
+-- «Frena»). Con las reglas en «Avisa», desde la 20261229700000, la prueba es el check 588.
+select public.cambiar_regla_entre_areas('UNIDAD_REGISTRADA_PARA_LA_GARANTIA', 'FRENA', null, 'Prueba de un check: mira el candado de antes.');
+select public.cambiar_regla_entre_areas('GARANTIA_TERMINADA_PARA_ANOTAR_LA_CAUSA', 'FRENA', null, 'Prueba de un check: mira el candado de antes.');
+
 alter table storage.objects enable row level security;
 grant select, insert, delete on storage.objects to authenticated;
 
@@ -200,8 +205,8 @@ reset role;
 select test.como_usuario(:'grt_id');
 set local role authenticated;
 do $$ begin
-  perform test.afirmar((select count(*) from public.garantias_reclamos_visibles(null)) = 1
-                       and (select count(*) from storage.objects where bucket_id = 'fotos-garantias') = 1,
+  perform test.afirmar((select count(*) from public.garantias_reclamos_visibles(null) v where v.id = pg_temp.id('rg1')) = 1
+                       and (select count(*) from storage.objects where bucket_id = 'fotos-garantias' and name = current_setting('prueba.foto1')) = 1,
     'quien trabaja en Garantías lo ve, con su foto');
   perform test.afirmar((select not (puede_enlazar or puede_no_procede or puede_causa or puede_anular)
                           from public.garantias_reclamos_visibles(pg_temp.id('rg1'))),

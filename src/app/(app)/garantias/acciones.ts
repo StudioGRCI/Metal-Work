@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
-import { aQuienSeAvisoDelReclamo, CAUSAS_GARANTIA, MAXIMO_FOTOS_GARANTIA } from '@/lib/dominio/garantias'
+import { aQuienSeAvisoDelReclamo, CAUSAS_GARANTIA, LARGO_UNIDAD_ESCRITA, MAXIMO_FOTOS_GARANTIA } from '@/lib/dominio/garantias'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -49,10 +49,20 @@ export async function registrarReclamo(
   const perfil = await exigirSesion()
   if (!puede(perfil, 'garantias.registrar')) return { ok: false, error: 'El reclamo de garantía lo registra Ventas.' }
 
+  // Con la unidad «por confirmar» (regla 4, entrega 6B) no se elige de la
+  // lista: se dice de qué cliente es y cómo es, y Diseño la confirma.
+  const porConfirmar = dato(formulario, 'unidad_modo') === 'escrita'
   const analisis = z
     .object({
       operacion_id: z.guid(),
-      unidad_id: z.guid('Elige la unidad que vuelve.'),
+      unidad_id: porConfirmar ? z.literal('') : z.guid('Elige la unidad que vuelve.'),
+      cliente_id: porConfirmar ? z.guid('Elige el cliente de la lista: el reclamo queda con él.') : z.literal(''),
+      unidad_escrita: porConfirmar
+        ? z
+            .string()
+            .min(LARGO_UNIDAD_ESCRITA.minimo, 'Describe la unidad en 3 a 200 letras: la placa, el chasis, la marca o el color.')
+            .max(LARGO_UNIDAD_ESCRITA.maximo, 'Describe la unidad en 3 a 200 letras: la placa, el chasis, la marca o el color.')
+        : z.literal(''),
       descripcion: z
         .string()
         .min(10, 'Cuenta qué reclama el cliente, en al menos 10 caracteres.')
@@ -65,7 +75,10 @@ export async function registrarReclamo(
     })
     .safeParse({
       operacion_id: dato(formulario, 'operacion_id'),
-      unidad_id: dato(formulario, 'unidad_id'),
+      unidad_id: porConfirmar ? '' : dato(formulario, 'unidad_id'),
+      cliente_id: porConfirmar ? dato(formulario, 'cliente_id') : '',
+      // En una línea, como la guarda la base.
+      unidad_escrita: porConfirmar ? dato(formulario, 'unidad_escrita').replace(/\s+/g, ' ') : '',
       descripcion: dato(formulario, 'descripcion'),
       trae: dato(formulario, 'trae'),
       contacto: dato(formulario, 'contacto'),
@@ -78,11 +91,13 @@ export async function registrarReclamo(
   const { data, error } = await supabase
     .rpc('garantias_registrar', {
       p_id: d.operacion_id,
-      p_unidad: d.unidad_id,
+      p_unidad: porConfirmar ? null : d.unidad_id,
       p_descripcion: d.descripcion,
       p_trae: d.trae || null,
       p_contacto: d.contacto || null,
       p_fotos: d.fotos,
+      p_cliente: porConfirmar ? d.cliente_id : null,
+      p_unidad_escrita: porConfirmar ? d.unidad_escrita : null,
     })
     .maybeSingle()
   if (error) return { ok: false, error: mensajeDeError(error) }
@@ -93,11 +108,13 @@ export async function registrarReclamo(
   revalidatePath('/garantias', 'layout')
   return {
     ok: true,
-    mensaje: aQuienSeAvisoDelReclamo(data.numero_reclamo, {
-      administracion: data.aviso_administracion === true,
-      garantias: data.aviso_garantias === true,
-      gerencia: data.aviso_gerencia === true,
-    }),
+    mensaje: data.unidad_por_confirmar
+      ? `Reclamo ${data.numero_reclamo} registrado con la unidad por confirmar: Diseño la confirma en Unidades, y después Administración abre su OT de garantía.`
+      : aQuienSeAvisoDelReclamo(data.numero_reclamo, {
+          administracion: data.aviso_administracion === true,
+          garantias: data.aviso_garantias === true,
+          gerencia: data.aviso_gerencia === true,
+        }),
     datos: { id: data.reclamo, numero: data.numero_reclamo },
   }
 }
@@ -156,7 +173,11 @@ export async function noProcede(_previo: unknown, formulario: FormData): Promise
   return { ok: true, mensaje: `Cerrado como «No procede», con su motivo.${aviso}` }
 }
 
-/** Calidad anota por qué falló, cuando la garantía está terminada, y el reclamo se cierra. Mismo permiso que `garantias_anotar_causa`. */
+/**
+ * Calidad anota por qué falló. Con la garantía terminada el reclamo se cierra; antes
+ * (regla 5 en «Avisa»), queda anotada y el reclamo se cierra al terminarla. Mismo
+ * permiso que `garantias_anotar_causa`.
+ */
 export async function anotarCausa(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'garantias.causa')) return { ok: false, error: 'La causa del reclamo la anota Calidad.' }
@@ -178,7 +199,17 @@ export async function anotarCausa(_previo: unknown, formulario: FormData): Promi
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== analisis.data.id) return { ok: false, error: 'La causa no quedó anotada. Recarga la pantalla.' }
 
+  // Antes de terminada (regla 5) la causa queda anotada y el reclamo sigue
+  // abierto: se dice lo que pasó de verdad, leído de la base.
+  // Si esa lectura falla no se adivina: «quedó cerrado» sería mentira con el
+  // reclamo todavía abierto.
+  const { data: ahora, error: errorAlLeer } = await supabase
+    .rpc('garantias_reclamos_visibles', { p_id: analisis.data.id }).select('estado').maybeSingle()
   revalidatePath('/garantias', 'layout')
+  if (errorAlLeer || !ahora) return { ok: true, mensaje: 'Causa anotada.' }
+  if (ahora.estado === 'CON_OT') {
+    return { ok: true, mensaje: 'Causa anotada. El reclamo se cierra solo cuando Administración dé por terminada la garantía en su OT.' }
+  }
   return { ok: true, mensaje: `Causa anotada: el reclamo quedó cerrado.${aviso}` }
 }
 
@@ -201,4 +232,36 @@ export async function anularReclamo(_previo: unknown, formulario: FormData): Pro
 
   revalidatePath('/garantias', 'layout')
   return { ok: true, mensaje: 'Reclamo anulado. Queda con su motivo.' }
+}
+
+/**
+ * Diseño confirma cuál es la unidad del reclamo que Ventas registró «por
+ * confirmar» (regla 4, entrega 6B). Mismo permiso que `garantias_confirmar_unidad`
+ * (`diseno.unidades`); la base cierra el pendiente y le avisa a Administración.
+ */
+export async function confirmarUnidadDelReclamo(_previo: unknown, formulario: FormData): Promise<ResultadoAccion<{ numero: string }>> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'diseno.unidades')) return { ok: false, error: 'La unidad del reclamo de garantía la confirma Diseño.' }
+
+  const analisis = z
+    .object({ reclamo: z.guid(), unidad_id: z.guid('Elige la unidad del cliente. Si no está registrada, Ventas la agrega en la ficha del cliente y entonces la confirmas.') })
+    .safeParse({ reclamo: dato(formulario, 'reclamo'), unidad_id: dato(formulario, 'unidad_id') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .rpc('garantias_confirmar_unidad', { p_reclamo: analisis.data.reclamo, p_unidad: analisis.data.unidad_id })
+    .maybeSingle()
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data?.reclamo !== analisis.data.reclamo || !data.numero_reclamo) {
+    return { ok: false, error: 'La unidad no quedó confirmada. Recarga la pantalla.' }
+  }
+
+  revalidatePath('/unidades')
+  revalidatePath('/garantias', 'layout')
+  return {
+    ok: true,
+    mensaje: `${data.unidad ? `La unidad ${data.unidad}` : 'La unidad'} quedó en el reclamo ${data.numero_reclamo}: Administración ya puede abrir su OT de garantía.`,
+    datos: { numero: data.numero_reclamo },
+  }
 }
