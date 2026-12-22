@@ -1,7 +1,8 @@
 -- Los materiales no se repiten, y dicen quién los vende (migración 20261230500000,
 -- pedido de StudioGRCI del 2026-12-22).
 --
---   1. Lo que dejó la migración: las máquinas iguales quedaron en una, ninguna
+--   1. Lo que dejó la migración: las máquinas que ya están en Equipos quedaron en
+--      una, las que no están ahí esperan a Almacén con su nota, ninguna
 --      cantidad cambió, y los que hay que mirar esperan a Almacén.
 --   2. Unir: Almacén dice cuánto hay en total; el repetido queda inactivo, en 0 y
 --      con su historial; lo que venía en camino, el mínimo y el precio pasan al
@@ -58,8 +59,12 @@ end $$;
 -- ============================================ 1. Lo que dejó la migración
 select test.afirmar(not exists (
     select 1 from public.materiales m where m.activo and m.codigo like 'EM-%'
+       and not exists (select 1 from public.materiales_repetidos r where m.id in (r.repetido_id, r.queda_id) and r.estado = 'POR_VER' and r.nota like '%Equipos%')
      group by upper(btrim(m.descripcion)), m.unidad_medida_id having count(*) > 1),
-  '1. ninguna máquina queda dos veces en el catálogo');
+  '1. ninguna máquina que ya está en Equipos queda dos veces en el catálogo');
+select test.afirmar((select count(*) = 15 and bool_and(m.activo) from public.materiales_repetidos r join public.materiales m on m.id = r.repetido_id
+                      where r.estado = 'POR_VER' and r.nota like '%Equipos%'),
+  '1. las que no están en Equipos no se unieron solas: esperan a Almacén con su nota');
 select test.afirmar((select count(*) >= 1 and bool_and(saldo_repetido = 0 and saldo_final = saldo_queda and resuelto_por is null)
                        from public.materiales_repetidos where estado = 'UNIDO'),
   '1. los que se unieron solos no tenían saldo, y el que queda no cambió');

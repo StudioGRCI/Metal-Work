@@ -7,8 +7,8 @@
 -- Excel de Almacén con fotos (15/12) se cargó encima del catálogo de setiembre
 -- con otros códigos, y lo que ya estaba contado se contó otra vez. «Broca 1/8»
 -- (10) y «Broca 1/8 cobaltada» (10) son las mismas diez brocas, y el almacén
--- decía veinte. Y cada máquina tenía su fila (once «Esmeril 7"»), aunque cada
--- una ya está en Equipos con su código.
+-- decía veinte. Y cada máquina tenía su fila (once «Esmeril 7"»), aunque casi
+-- todas ya están en Equipos, una por una y con su código.
 --
 -- Aquí se guarda:
 --
@@ -28,9 +28,9 @@
 -- Y dos cosas de los datos:
 --
 --   · Se unen solos los que se llaman exactamente igual y uno de los dos nunca se
---     usó: las máquinas de Equipos, los ejes, el paquete de muelles y un perno. No
---     cambian ninguna cantidad. El que tuvo un movimiento o un conteo lo mira
---     Almacén, aunque hoy esté en cero.
+--     usó: las máquinas que ya están en Equipos, los ejes, el paquete de muelles y un
+--     perno. No cambian ninguna cantidad. El que tuvo un movimiento o un conteo lo
+--     mira Almacén, aunque hoy esté en cero.
 --   · Los que se parecen pero hay que mirarlos quedan «por ver», para que Almacén
 --     diga en la pantalla si son el mismo y cuánto hay. El sistema no lo adivina.
 --
@@ -600,6 +600,17 @@ select r.id, q.id, v.nota
   join public.materiales q on q.codigo = v.queda and q.activo
 on conflict do nothing;
 
+-- De estas máquinas ninguna está en Equipos (2026-12-22): sus filas del catálogo son
+-- lo único que dice cuántas hay. No se unen solas; Almacén las ve con esta nota.
+insert into public.materiales_repetidos (repetido_id, queda_id, nota)
+select x.id, x.queda, 'Ninguna de estas máquinas está en Equipos: que queden registradas ahí, para no perder cuántas hay.'
+  from (select m.id, first_value(m.id) over (partition by upper(regexp_replace(btrim(m.descripcion), '\s+', ' ', 'g')), m.unidad_medida_id
+                                             order by m.codigo) as queda
+          from public.materiales m
+         where m.activo and (m.codigo like 'EM-TA-EL-BH-%' or m.codigo like 'EM-EO-MW-MW-%' or m.codigo like 'EM-TR-EL-ST-%')) x
+ where x.id <> x.queda
+on conflict do nothing;
+
 -- ============================================================ los iguales, unidos
 -- Con el mismo nombre letra por letra, la misma unidad y uno de los dos sin ningún
 -- movimiento, conteo ni compra, y sin que nadie lo espere. El que no cumple, o el que
@@ -626,7 +637,8 @@ begin
      where upper(regexp_replace(btrim(r.descripcion), '\s+', ' ', 'g')) = upper(regexp_replace(btrim(q.descripcion), '\s+', ' ', 'g'))
        and r.unidad_medida_id = q.unidad_medida_id
     union all
-    -- Las máquinas: una fila por modelo, la del primer código. Cada máquina está en Equipos.
+    -- Las máquinas: una fila por modelo, la del primer código. Las que no están en
+    -- Equipos ya tienen su par «por ver», más arriba, y por eso no entran.
     select x.id, x.queda
       from (select m.id, m.codigo,
                    first_value(m.id) over (partition by upper(regexp_replace(btrim(m.descripcion), '\s+', ' ', 'g')), m.unidad_medida_id, m.categoria_id
