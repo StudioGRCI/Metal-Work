@@ -324,15 +324,20 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
   // Con familia: subfamilia, qué ver y la lista.
   const { familia, deLaFamilia, subsDeLaFamilia, sub, nombreSub, enLaSub, ver, orden } = elegido
   const sinClaves = (...claves: string[]) => Object.fromEntries(Object.entries(params).filter(([k]) => !claves.includes(k)))
-  const sinSub = deLaFamilia.filter((m) => m.subfamiliaId === null).length
+  // Cada subfamilia cuenta lo que se verá al tocarla, con el «Mostrar» que está
+  // puesto. La que se queda en 0 no se quita: ahí esperan los que no tienen foto.
+  const conEste = (materiales: MaterialDelInventario[]) => materiales.filter(VER_INVENTARIO[ver].cumple).length
+  const sinSub = deLaFamilia.filter((m) => m.subfamiliaId === null)
   const opcionesDeSub = [
-    { valor: null, etiqueta: `Toda la familia (${deLaFamilia.length})` },
+    { valor: null, etiqueta: `Toda la familia (${conEste(deLaFamilia)})` },
     ...subsDeLaFamilia
-      .map((s) => ({ s, n: deLaFamilia.filter((m) => m.subfamiliaId === s.id).length }))
-      .filter(({ s, n }) => n > 0 || s.id === sub)
-      .map(({ s, n }) => ({ valor: s.id, etiqueta: `${s.nombre} (${n})` })),
-    ...(sinSub > 0 || sub === SIN_SUBFAMILIA ? [{ valor: SIN_SUBFAMILIA, etiqueta: `Sin subfamilia (${sinSub})` }] : []),
+      .map((s) => ({ s, suyos: deLaFamilia.filter((m) => m.subfamiliaId === s.id) }))
+      .filter(({ s, suyos }) => suyos.length > 0 || s.id === sub)
+      .map(({ s, suyos }) => ({ valor: s.id, etiqueta: `${s.nombre} (${conEste(suyos)})` })),
+    ...(sinSub.length > 0 || sub === SIN_SUBFAMILIA ? [{ valor: SIN_SUBFAMILIA, etiqueta: `Sin subfamilia (${conEste(sinSub)})` }] : []),
   ]
+  // Los que esta misma lista tendría si ya tuvieran su foto.
+  const sinSuFoto = ver === 'con-foto' ? enLaSub.length - orden.length : 0
   // La primera es la que sale sin elegir nada, y no va en la dirección.
   const porOmision: VerInventario = sinFotos ? 'todo' : VER_POR_OMISION
   const opcionesDeVer = (Object.keys(VER_INVENTARIO) as VerInventario[])
@@ -384,7 +389,24 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
           {/* Sin `overflow-hidden`: con él, la barra de cambios no queda pegada abajo al bajar por la lista. */}
           <TarjetaCabecera
             titulo={nombreSub ? `${familia.nombre} › ${nombreSub}` : familia.nombre}
-            descripcion={orden.length === 1 ? '1 material' : `${orden.length} materiales`}
+            descripcion={
+              <>
+                {orden.length === 1 ? '1 material' : `${orden.length} materiales`}
+                {ver === 'con-foto' && ' con foto'}
+                {sinSuFoto > 0 && orden.length > 0 && (
+                  <>
+                    {' · '}
+                    <Link
+                      href={conVer('sin-foto')}
+                      className="inline-flex min-h-11 items-center font-medium text-acento hover:underline md:min-h-0 pointer-coarse:min-h-11"
+                      data-les-falta-la-foto={sinSuFoto}
+                    >
+                      {sinSuFoto === 1 ? 'a 1 le falta' : `a ${sinSuFoto} les falta`}
+                    </Link>
+                  </>
+                )}
+              </>
+            }
             // Lo de una vez va en la cabecera de la lista, no encima de ella: en el teléfono la empujaba.
             acciones={
               <>

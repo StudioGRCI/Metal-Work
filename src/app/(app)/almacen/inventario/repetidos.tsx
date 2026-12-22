@@ -31,6 +31,9 @@ export type ParPorVer = { clave: string; familia: string; queda: LadoDelPar; rep
 type Hecho = { par: ParPorVer; texto: string }
 
 const conUnidad = (n: number, unidad: string) => `${cantidad(n)}${unidad ? ` ${unidad}` : ''}`
+/** Con otra unidad, las cantidades no se pueden comparar ni sumar: hay que saberlo antes de decidir. */
+const enOtraUnidad = (a: LadoDelPar, b: LadoDelPar) =>
+  a.unidad === b.unidad ? null : `Uno se cuenta en ${a.unidad || 'una unidad sin nombre'} y el otro en ${b.unidad || 'una unidad sin nombre'}.`
 const paresEnPalabras = (n: number) => (n === 1 ? '1 par por revisar' : `${n} pares por revisar`)
 
 /**
@@ -103,13 +106,21 @@ function Par({ par, une, revisa, cuentaId, alResolver }: { par: ParPorVer; une: 
     () => alResolver(par, `«${par.queda.descripcion}» y «${par.repetido.descripcion}» son distintos: los dos siguen en el catálogo.`),
     { corrige: true, documento: `distintos:${par.clave}` },
   )
+  const unidades = enOtraUnidad(par.queda, par.repetido)
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+    // Quien solo consulta no tiene botones: la nota va debajo, y las dos columnas
+    // empiezan en el mismo sitio en todas las filas.
+    <div className={cn('grid gap-4 md:grid-cols-2', revisa && 'xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]')}>
       <Lado material={par.queda} rotulo="Quedaría" cuentaId={cuentaId} />
       <Lado material={par.repetido} rotulo="Se le uniría" cuentaId={cuentaId} />
-      {(par.nota || revisa) && (
-        <div className="space-y-2 md:col-span-2 xl:col-span-1 xl:w-64">
+      {(par.nota || unidades || revisa) && (
+        <div className={cn('space-y-2 md:col-span-2', revisa && 'xl:col-span-1 xl:w-64')}>
           {par.nota && <p className="text-xs text-texto">Antes de decidir: {par.nota.charAt(0).toLowerCase() + par.nota.slice(1)}</p>}
+          {unidades && (
+            <p className="text-xs text-texto" data-otra-unidad="">
+              {unidades}
+            </p>
+          )}
           {revisa && (
             <div className="flex flex-wrap gap-2">
               {une && (
@@ -165,9 +176,8 @@ function Lado({ material: m, rotulo, cuentaId }: { material: LadoDelPar; rotulo:
 
 /** Qué mirar para saber cuánto hay, según lo que dice cada código. */
 function pistaDelTotal(queda: LadoDelPar, repetido: LadoDelPar): string {
-  if (repetido.existencia !== 0 && queda.unidad !== repetido.unidad) {
-    return `Uno se cuenta en ${queda.unidad || 'otra unidad'} y el otro en ${repetido.unidad || 'otra unidad'}: escríbelo en ${queda.unidad || 'la del que queda'}.`
-  }
+  const unidades = enOtraUnidad(queda, repetido)
+  if (unidades) return `${unidades} Escríbelo en ${queda.unidad || 'la del que queda'}.${repetido.existencia === 0 ? ' El que se une no tiene saldo.' : ''}`
   if (repetido.existencia === 0 && queda.existencia === 0) return 'Ninguno de los dos tiene saldo.'
   if (repetido.existencia === 0 || queda.existencia === 0) return 'Solo uno de los dos tiene saldo.'
   if (repetido.existencia === queda.existencia) {
@@ -181,10 +191,16 @@ const enTexto = (n: number | null) => (n === null ? '' : String(n))
 /** La ventana que une los dos: qué código queda y cuánto hay en total. */
 function UnirLosDos({ par, abierta, setAbierta, alUnir }: { par: ParPorVer; abierta: boolean; setAbierta: (abierta: boolean) => void; alUnir: (texto: string) => void }) {
   const [elegido, setElegido] = useState(par.queda.id)
-  const [total, setTotal] = useState(() => enTexto(totalPropuesto(par.queda, par.repetido)))
-  const deQueda = elegido === par.queda.id
+  // Lo escrito va con los saldos que se miraban. Si uno cambia —se unió otro par con
+  // el mismo material, entró una compra—, deja de valer y se vuelve a pedir: con la
+  // cantidad de antes, la unión descontaba lo que acababa de entrar.
+  const [escrito, setEscrito] = useState<{ saldos: string; texto: string } | null>(null)
+  const saldos = [par.queda, par.repetido].map((m) => `${m.id}:${m.existencia}`).sort().join('|')
+  const deQueda = elegido === par.queda.id || porQueNoQueda(par.repetido, par.queda) !== null
   const queda = deQueda ? par.queda : par.repetido
   const repetido = deQueda ? par.repetido : par.queda
+  const cambioElSaldo = escrito !== null && escrito.saldos !== saldos
+  const total = escrito && !cambioElSaldo ? escrito.texto : enTexto(totalPropuesto(queda, repetido))
   const { alEnviar, enviando, error, limpiar } = useEnvio(
     unirRepetidos,
     (r) => alUnir(r.mensaje ?? `Quedó «${queda.descripcion}» (${queda.codigo}).`),
@@ -194,7 +210,7 @@ function UnirLosDos({ par, abierta, setAbierta, alUnir }: { par: ParPorVer; abie
   function elegir(material: LadoDelPar, otro: LadoDelPar) {
     setElegido(material.id)
     // En otra unidad, la cantidad escrita ya no quiere decir lo mismo.
-    if (material.unidad !== otro.unidad) setTotal(enTexto(totalPropuesto(material, otro)))
+    if (material.unidad !== otro.unidad) setEscrito(null)
   }
   function cerrar() {
     // Ya había entrado la primera vez: al volver a abrir no se repite ese aviso.
@@ -229,24 +245,25 @@ function UnirLosDos({ par, abierta, setAbierta, alUnir }: { par: ParPorVer; abie
                   key={m.id}
                   className={cn(
                     'flex min-h-11 gap-3 rounded-[var(--radius-base)] border p-3',
-                    motivo ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
-                    elegido === m.id ? 'border-acento bg-acento-suave' : 'border-borde',
+                    // Apagada por el fondo y no por la opacidad: el motivo tiene que leerse.
+                    motivo ? 'cursor-not-allowed bg-superficie-2' : 'cursor-pointer',
+                    queda.id === m.id ? 'border-acento bg-acento-suave' : 'border-borde',
                   )}
                 >
-                  <input type="radio" name="queda" value={m.id} required disabled={Boolean(motivo)} checked={elegido === m.id} onChange={() => elegir(m, otro)} className="mt-0.5" />
+                  <input type="radio" name="queda" value={m.id} required disabled={Boolean(motivo)} checked={queda.id === m.id} onChange={() => elegir(m, otro)} className="mt-0.5" />
                   <span className="min-w-0">
-                    <span className="block text-sm font-medium break-words text-texto">{m.descripcion}</span>
+                    <span className={cn('block text-sm font-medium break-words', motivo ? 'text-texto-suave' : 'text-texto')}>{m.descripcion}</span>
                     <span className="block text-xs break-words text-texto-suave">
                       <span className="tabular">{m.codigo}</span> · hay <span className="tabular">{conUnidad(m.existencia, m.unidad)}</span>
                     </span>
-                    {motivo && <span className="mt-1 block text-xs text-texto-suave">No puede quedar. {motivo}</span>}
+                    {motivo && <span className="mt-1 block text-xs text-texto">No puede quedar. {motivo}</span>}
                   </span>
                 </label>
               )
             })}
           </div>
         </fieldset>
-        <Campo etiqueta={`¿Cuánto hay en total${queda.unidad ? `, en ${queda.unidad}` : ''}?`} htmlFor={`total-${par.clave}`} requerido ayuda={pistaDelTotal(queda, repetido)} ayudaEnIcono={false}>
+        <Campo etiqueta={`¿Cuánto hay en total${queda.unidad ? `, en ${queda.unidad}` : ''}?`} htmlFor={`total-${par.clave}`} requerido ayuda={`${cambioElSaldo ? 'El saldo cambió después de que lo escribiste. ' : ''}${pistaDelTotal(queda, repetido)}`} ayudaEnIcono={false}>
           <Entrada
             id={`total-${par.clave}`}
             name="total"
@@ -257,12 +274,15 @@ function UnirLosDos({ par, abierta, setAbierta, alUnir }: { par: ParPorVer; abie
             title="De 0 en adelante, con hasta 3 decimales"
             className="tabular w-40"
             value={total}
-            onChange={(e) => setTotal(e.target.value)}
+            onChange={(e) => setEscrito({ saldos, texto: e.target.value })}
             disabled={enviando}
           />
         </Campo>
         <p className="text-sm text-texto-suave">
-          Sale del catálogo «{repetido.descripcion}» (<span className="tabular">{repetido.codigo}</span>). Lo que venga de él en una orden de compra entrará con el código que queda.
+          Sale del catálogo «{repetido.descripcion}» (<span className="tabular">{repetido.codigo}</span>).{' '}
+          {queda.unidad === repetido.unidad
+            ? 'Lo que venga de él en una orden de compra entrará con el código que queda.'
+            : 'Si viene en una orden de compra, se une cuando llegue: se cuenta en otra unidad.'}
         </p>
         <PieDeVentana error={error} enviando={enviando} texto="Unir los dos" alCancelar={cerrar} />
       </form>

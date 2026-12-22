@@ -47,7 +47,8 @@ export default async function PaginaReposicion({ searchParams }: PageProps<'/alm
 
   // El buscador filtra todo, también las cifras: buscar «disco» dice cuántos discos faltan.
   // Y con el proveedor, «aceros» dice qué comprarle de una vez. Lo ve quien ve el almacén o las compras.
-  const [lista, proveedores] = await Promise.all([reposicionDeStock(), veProveedoresDeMateriales(perfil) ? proveedoresDeMateriales() : Promise.resolve(null)])
+  const veProveedores = veProveedoresDeMateriales(perfil)
+  const [lista, proveedores] = await Promise.all([reposicionDeStock(), veProveedores ? proveedoresDeMateriales() : Promise.resolve(null)])
   const todos = lista.filter((m) => palabras.length === 0 || coincide(palabras, [m.codigo, m.descripcion, m.categoria, proveedores?.get(m.material_id)?.nombre]))
   const porReponer = todos.filter((m) => m.comprar > 0)
   const sinMinimo = todos.filter((m) => m.stock_minimo === null && m.salio_90_dias > 0)
@@ -127,6 +128,12 @@ export default async function PaginaReposicion({ searchParams }: PageProps<'/alm
       <div className="max-w-md">
         <BuscadorSimple ruta="/almacen/reposicion" etiqueta="Buscar material" marcador={proveedores ? 'Código, descripción o proveedor' : 'Código o descripción, por ejemplo disco'} />
       </div>
+
+      {veProveedores && proveedores === null && (
+        <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto" data-sin-proveedores="">
+          No se pudo leer a quién se le compra cada material{q ? ', y la búsqueda no mira el proveedor' : ''}. Recarga la pantalla para verlo.
+        </p>
+      )}
 
       {compra && porReponer.length > 0 && (
         <p className="text-sm text-texto-suave">

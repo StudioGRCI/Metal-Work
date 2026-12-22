@@ -28,13 +28,15 @@
 -- Y dos cosas de los datos:
 --
 --   · Se unen solos los que se llaman exactamente igual y uno de los dos nunca se
---     usó ni tiene saldo: las máquinas de Equipos, los cuatro ejes, el paquete de
---     muelles y un perno. No cambian ninguna cantidad.
+--     usó: las máquinas de Equipos, los ejes, el paquete de muelles y un perno. No
+--     cambian ninguna cantidad. El que tuvo un movimiento o un conteo lo mira
+--     Almacén, aunque hoy esté en cero.
 --   · Los que se parecen pero hay que mirarlos quedan «por ver», para que Almacén
 --     diga en la pantalla si son el mismo y cuánto hay. El sistema no lo adivina.
 --
 -- Deshacer una unión: devolver el material al catálogo en «Materiales» y corregir
--- su cantidad en el inventario. Su par vuelve solo a «por ver».
+-- su cantidad en el inventario. Su par vuelve solo a «por ver», y él recupera su
+-- mínimo, su compra por mayor y sus observaciones.
 
 -- ============================================================ la tabla
 create table if not exists public.materiales_repetidos (
@@ -47,6 +49,9 @@ create table if not exists public.materiales_repetidos (
   saldo_repetido numeric,
   saldo_queda    numeric,
   saldo_final    numeric,
+  -- Lo que la unión le quitó o le escribió al repetido (mínimo, compra por mayor
+  -- y observaciones), para devolvérselo si vuelve al catálogo.
+  antes          jsonb,
   resuelto_por   uuid references public.usuarios(id) on delete set null,
   resuelto_en    timestamptz,
   creado_en      timestamptz not null default now(),
@@ -108,6 +113,7 @@ declare
   v_ordenes  integer;
   v_unidad   boolean;
   v_precio   record;
+  v_antes    jsonb;
 begin
   -- Los dos, en el mismo orden para que dos uniones a la vez no se esperen una a la otra.
   perform 1 from public.materiales m where m.id in (p_repetido, p_queda) order by m.id for update;
@@ -141,11 +147,24 @@ begin
     raise exception '«%» (%) está pedido en % y sigue abierto: únelo cuando se entregue.', v_r.descripcion, v_r.codigo, v_dicho
       using errcode = 'check_violation';
   end if;
-  if exists (select 1 from public.codigo_materiales x where x.material_id = p_repetido and x.quitado_en is null)
-     or exists (select 1 from public.ot_materiales x join public.ordenes_trabajo o on o.id = x.orden_id
-                 where x.material_id = p_repetido and o.estado::text not in ('ENTREGADA', 'FACTURADA', 'ANULADA')) then
-    raise exception '«%» (%) está en la lista de materiales de una unidad en trabajo: Diseño lo cambia ahí primero.',
-      v_r.descripcion, v_r.codigo using errcode = 'check_violation';
+  -- La lista de una unidad ya entregada no se reescribe: queda con el código que
+  -- usó. La de un código que todavía no tiene su OT, sí: está por trabajarse.
+  select string_agg(distinct s.quien, ', ') into v_dicho
+    from (select x.codigo_interno as quien
+            from public.codigo_materiales x
+            cross join lateral (
+              select count(*) filter (where o.estado::text <> 'ANULADA') as suyas,
+                     count(*) filter (where o.estado::text not in ('ENTREGADA', 'FACTURADA', 'ANULADA')) as abiertas
+                from public.unidades u join public.ordenes_trabajo o on o.unidad_id = u.id
+               where public.normalizar_codigo_interno(u.codigo_interno) = public.normalizar_codigo_interno(x.codigo_interno)) c
+           where x.material_id = p_repetido and x.quitado_en is null and (c.abiertas > 0 or c.suyas = 0)
+          union
+          select 'la OT ' || o.numero
+            from public.ot_materiales x join public.ordenes_trabajo o on o.id = x.orden_id
+           where x.material_id = p_repetido and o.estado::text not in ('ENTREGADA', 'FACTURADA', 'ANULADA')) s;
+  if v_dicho is not null then
+    raise exception '«%» (%) está en la lista de materiales de %: Diseño lo cambia ahí primero.', v_r.descripcion, v_r.codigo, v_dicho
+      using errcode = 'check_violation';
   end if;
   if exists (select 1 from public.prestamos_entre_codigos x
               where x.material_id = p_repetido and x.estado in ('PENDIENTE', 'REPOSICION_PEDIDA')) then
@@ -172,6 +191,29 @@ begin
     raise exception 'De «%» (%) falta llegar una parte de %: únelo cuando llegue.', v_r.descripcion, v_r.codigo, v_dicho
       using errcode = 'check_violation';
   end if;
+  -- Lo que el conductor dejó en el almacén no cambia de material: es la evidencia
+  -- de lo que trajo. Se valida con su código y después se une.
+  select string_agg(distinct public.nombre_de_oc(c.numero, c.referencia), ', ') into v_dicho
+    from public.ingresos_pendientes_almacen i
+    join public.ordenes_compra_materiales c on c.id = i.orden_compra_id
+   where i.material_id = p_repetido and i.estado = 'PENDIENTE' and c.anulada_en is null and c.aprobacion not in ('RECHAZADA', 'ANULADA');
+  if v_dicho is not null then
+    raise exception '«%» (%) ya llegó con % y espera en «Ingresos por validar» del kardex: valídalo y después únelo.', v_r.descripcion, v_r.codigo, v_dicho
+      using errcode = 'check_violation';
+  end if;
+  -- Una compra directa lleva cada material una sola vez: si pide los dos, no se
+  -- pueden juntar sus líneas mientras una no llega.
+  select string_agg(distinct public.nombre_de_oc(c.numero, c.referencia), ', ') into v_dicho
+    from public.orden_compra_material_detalles d
+    join public.ordenes_compra_materiales c on c.id = d.orden_compra_id
+    join public.orden_compra_material_detalles o on o.orden_compra_id = d.orden_compra_id and o.material_id = p_queda
+   where d.material_id = p_repetido and d.requerimiento_detalle_id is null and o.requerimiento_detalle_id is null
+     and c.anulada_en is null and c.aprobacion not in ('RECHAZADA', 'ANULADA')
+     and not exists (select 1 from public.movimientos_materiales m where m.orden_compra_detalle_id = d.id);
+  if v_dicho is not null then
+    raise exception 'La % pide los dos, «%» y «%»: únelos cuando llegue.', v_dicho, v_r.descripcion, v_q.descripcion
+      using errcode = 'check_violation';
+  end if;
   v_unidad := v_r.unidad_medida_id = v_q.unidad_medida_id;
   select count(distinct d.orden_compra_id)::integer into v_ordenes
     from public.orden_compra_material_detalles d
@@ -195,8 +237,6 @@ begin
      where c.id = d.orden_compra_id and d.material_id = p_repetido
        and c.anulada_en is null and c.aprobacion not in ('RECHAZADA', 'ANULADA')
        and not exists (select 1 from public.movimientos_materiales m where m.orden_compra_detalle_id = d.id);
-    update public.ingresos_pendientes_almacen i set material_id = p_queda
-     where i.material_id = p_repetido and i.movimiento_id is null;
   end if;
 
   -- El precio con que se valoriza: si el que queda no tiene ninguno, el del otro.
@@ -216,13 +256,14 @@ begin
          subfamilia_id    = case when q.categoria_id = v_r.categoria_id then coalesce(q.subfamilia_id, v_r.subfamilia_id) else q.subfamilia_id end
    where q.id = p_queda;
   -- Sin mínimo: que quede en 0 no es que se acabó, y no debe avisar que hay que comprarlo.
+  -- Lo que se le quita queda en su par. Si las observaciones no caben, se corta lo de antes, no a cuál se unió.
+  v_dicho := 'Se unió a «' || v_q.descripcion || '» (' || v_q.codigo || ') el '
+             || to_char(now() at time zone 'America/Lima', 'DD/MM/YYYY') || ': era el mismo material.';
+  v_dicho := concat_ws(' · ', nullif(left(btrim(v_r.observaciones), greatest(1000 - char_length(v_dicho) - 3, 0)), ''), left(v_dicho, 1000));
+  v_antes := jsonb_build_object('stock_minimo', v_r.stock_minimo, 'compra_por_mayor', v_r.compra_por_mayor,
+                                'observaciones', v_r.observaciones, 'quedo', v_dicho);
   update public.materiales m
-     set activo = false,
-         stock_minimo = null,
-         compra_por_mayor = null,
-         observaciones = left(concat_ws(' · ', nullif(btrim(m.observaciones), ''),
-           'Se unió a «' || v_q.descripcion || '» (' || v_q.codigo || ') el '
-             || to_char(now() at time zone 'America/Lima', 'DD/MM/YYYY') || ': era el mismo material.'), 1000)
+     set activo = false, stock_minimo = null, compra_por_mayor = null, observaciones = v_dicho
    where m.id = p_repetido;
   update public.notificaciones n set leida_en = now()
    where n.origen_tabla = 'materiales' and n.origen_id = p_repetido and n.leida_en is null
@@ -234,12 +275,12 @@ begin
      and greatest(x.repetido_id, x.queda_id) = greatest(p_repetido, p_queda);
   if v_par is null then
     v_par := gen_random_uuid();
-    insert into public.materiales_repetidos (id, repetido_id, queda_id, estado, saldo_repetido, saldo_queda, saldo_final, resuelto_por, resuelto_en)
-    values (v_par, p_repetido, p_queda, 'UNIDO', v_saldo_r, v_saldo_q, p_total, p_por, now());
+    insert into public.materiales_repetidos (id, repetido_id, queda_id, estado, saldo_repetido, saldo_queda, saldo_final, antes, resuelto_por, resuelto_en)
+    values (v_par, p_repetido, p_queda, 'UNIDO', v_saldo_r, v_saldo_q, p_total, v_antes, p_por, now());
   else
     update public.materiales_repetidos x
        set repetido_id = p_repetido, queda_id = p_queda, estado = 'UNIDO',
-           saldo_repetido = v_saldo_r, saldo_queda = v_saldo_q, saldo_final = p_total,
+           saldo_repetido = v_saldo_r, saldo_queda = v_saldo_q, saldo_final = p_total, antes = v_antes,
            resuelto_por = p_por, resuelto_en = now()
      where x.id = v_par;
   end if;
@@ -309,7 +350,7 @@ begin
     -- La cantidad se decidió mirando estos saldos: si uno se movió, se mira otra vez.
     v_saldo := public.saldo_material_interno(p_repetido);
     if v_saldo <> p_saldo_repetido or public.saldo_material_interno(p_queda) <> p_saldo_queda then
-      raise exception 'El saldo de uno de los dos cambió mientras lo mirabas: recarga la pantalla y revisa cuánto hay.'
+      raise exception 'El saldo de uno de los dos cambió mientras lo mirabas: revisa cuánto hay antes de unirlos.'
         using errcode = 'check_violation';
     end if;
     v_ordenes := public.unir_repetidos_interno(p_repetido, p_queda, p_total, v_yo);
@@ -366,7 +407,9 @@ comment on function public.almacen_revisar_repetidos(uuid, uuid, boolean) is
   'Almacén (almacen.recibir) dice que dos materiales parecidos son distintos, o los devuelve a «por ver». Migración 20261230500000.';
 
 -- El repetido que alguien devuelve al catálogo («Materiales», Diseño) vuelve a
--- estar dos veces: su par vuelve a «por ver».
+-- estar dos veces: su par vuelve a «por ver», y él recupera lo que la unión le
+-- quitó (el mínimo, la compra por mayor) y deja de decir que se unió a otro. Lo
+-- que alguien le haya escrito después se respeta.
 create or replace function public.fn_repetido_vuelve_al_catalogo()
 returns trigger language plpgsql security definer set search_path to 'public' as $$
 declare
@@ -389,8 +432,13 @@ begin
   end if;
   update public.materiales_repetidos x
      set queda_id = v_queda, estado = 'POR_VER',
-         saldo_repetido = null, saldo_queda = null, saldo_final = null, resuelto_por = null, resuelto_en = null
+         saldo_repetido = null, saldo_queda = null, saldo_final = null, antes = null, resuelto_por = null, resuelto_en = null
    where x.id = v_par.id;
+  update public.materiales m
+     set stock_minimo     = coalesce(m.stock_minimo, (v_par.antes ->> 'stock_minimo')::numeric),
+         compra_por_mayor = coalesce(m.compra_por_mayor, (v_par.antes ->> 'compra_por_mayor')::numeric),
+         observaciones    = case when m.observaciones = v_par.antes ->> 'quedo' then v_par.antes ->> 'observaciones' else m.observaciones end
+   where m.id = new.id;
   return null;
 end;
 $$;
@@ -552,8 +600,8 @@ select r.id, q.id, v.nota
 on conflict do nothing;
 
 -- ============================================================ los iguales, unidos
--- Con el mismo nombre letra por letra, la misma unidad y uno de los dos sin saldo,
--- sin movimientos con saldo y sin que nadie lo espere. El que no cumple, o el que
+-- Con el mismo nombre letra por letra, la misma unidad y uno de los dos sin ningún
+-- movimiento, conteo ni compra, y sin que nadie lo espere. El que no cumple, o el que
 -- la función rechaza, se queda como está y sale en la pantalla para que lo vea
 -- Almacén. Ninguna cantidad cambia: el total es lo que ya decía el que queda.
 do $$
@@ -586,10 +634,14 @@ begin
              where m.activo and m.codigo like 'EM-%') x
      where x.id <> x.queda
   loop
-    -- Solo los que nunca se usaron: con saldo, alguien tiene que mirar cuánto hay.
+    -- Solo los que nunca se usaron: al que tuvo un movimiento, un conteo o una compra
+    -- lo mira Almacén. Y el par que ya tiene su fila, de un lado o del otro, tampoco:
+    -- volver a correr esto no deshace lo que alguien decidió.
     if public.saldo_material_interno(p.repetido) <> 0
+       or exists (select 1 from public.movimientos_materiales m where m.material_id = p.repetido)
+       or exists (select 1 from public.conteos_inventario c where c.material_id = p.repetido)
        or exists (select 1 from public.orden_compra_material_detalles d where d.material_id = p.repetido)
-       or exists (select 1 from public.materiales_repetidos x where x.repetido_id = p.repetido and x.queda_id = p.queda) then
+       or exists (select 1 from public.materiales_repetidos x where p.repetido in (x.repetido_id, x.queda_id) and p.queda in (x.repetido_id, x.queda_id)) then
       continue;
     end if;
     begin

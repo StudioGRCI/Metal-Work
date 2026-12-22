@@ -29,9 +29,12 @@ export async function proveedoresDeMateriales(): Promise<Map<string, ProveedorDe
 
 /**
  * El catálogo para comprar, con a quién se le compró cada material (pedido de
- * StudioGRCI, 2026-12-22). Si no se pudo leer, el catálogo sale igual, sin él.
+ * StudioGRCI, 2026-12-22). Si no se pudo leer, el catálogo sale igual y cada
+ * uno lo lleva en `proveedorSinLeer`: callado, parecería que nunca se compró.
  */
-export async function conSuProveedor<M extends { id: string }>(materiales: Promise<M[]>): Promise<(M & { proveedor: ProveedorDelMaterial | null })[]> {
+export async function conSuProveedor<M extends { id: string }>(
+  materiales: Promise<M[]>,
+): Promise<(M & { proveedor: ProveedorDelMaterial | null; proveedorSinLeer: boolean })[]> {
   const [lista, proveedores] = await Promise.all([materiales, proveedoresDeMateriales()])
-  return lista.map((m) => ({ ...m, proveedor: proveedores?.get(m.id) ?? null }))
+  return lista.map((m) => ({ ...m, proveedor: proveedores?.get(m.id) ?? null, proveedorSinLeer: proveedores === null }))
 }

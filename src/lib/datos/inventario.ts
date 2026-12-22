@@ -263,10 +263,16 @@ export async function familiasDelCatalogo(): Promise<{ id: string; nombre: strin
  * elección que la pantalla, para que el PDF y el Excel digan lo que se ve.
  * `null` si la familia pedida no existe o no tiene materiales activos.
  */
-export async function inventarioParaCompartir(params: Record<string, string | string[] | undefined>): Promise<InventarioDeUnaFamilia | null> {
-  const [{ materiales, sinFotos }, subfamilias] = await Promise.all([inventarioPorFamilia({ conEnCamino: false }), subfamiliasDelAlmacen()])
+export async function inventarioParaCompartir(
+  params: Record<string, string | string[] | undefined>,
+  /** El Excel lleva la columna del proveedor; el PDF no. */
+  { conProveedor }: { conProveedor: boolean },
+): Promise<InventarioDeUnaFamilia | null> {
+  const [{ materiales, sinFotos, sinProveedores }, subfamilias] = await Promise.all([inventarioPorFamilia({ conEnCamino: false }), subfamiliasDelAlmacen()])
   // Sin las fotos, «Con foto» saldría vacío y «Falta la foto», con la familia entera: mejor no compartir nada.
   if (sinFotos && pideLasFotos(esVerInventario(params.ver) ? params.ver : VER_POR_OMISION)) throw new Error('No se pudieron leer las fotos de los materiales.')
   const elegido = elegirDelInventario(materiales, subfamilias, params)
+  // Ni un Excel con esa columna vacía, ni una búsqueda que no pudo mirar el proveedor: el archivo no tendría cómo decirlo.
+  if (sinProveedores && (conProveedor || elegido.q)) throw new Error('No se pudo leer a quién se le compra cada material.')
   return elegido.familia === null ? null : elegido
 }

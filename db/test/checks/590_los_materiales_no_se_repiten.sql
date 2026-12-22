@@ -9,9 +9,12 @@
 --      hace nada; con otra cantidad, lo dice.
 --   3. Lo que se rechaza: un saldo que se movió, el que tiene la foto, un RQ
 --      abierto, una compra que llegó a medias, otra unidad con compra en camino,
---      uno inactivo, uno de oficina, una cantidad con cuatro decimales.
+--      lo que el conductor dejó y nadie validó, una compra que pide los dos, la
+--      lista de un código en trabajo, uno inactivo, uno de oficina, una cantidad
+--      con cuatro decimales.
 --   4. «Son distintos» y volver a revisarlo.
---   5. El repetido que vuelve al catálogo vuelve a «por ver».
+--   5. El repetido que vuelve al catálogo vuelve a «por ver», con su mínimo y sus
+--      observaciones de antes.
 --   6. El proveedor: el de la última orden de planta, el del Excel si nunca se
 --      compró, el heredado del repetido; nunca el de la compra de un área ni el
 --      de una orden anulada.
@@ -41,12 +44,14 @@ begin
   select id into v_otra from public.unidades_medida where activo and codigo <> 'UND' order by codigo limit 1;
   perform set_config('prueba.cat', v_cat::text, true);
   perform set_config('prueba.und', v_und::text, true);
-  foreach v in array array['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'] loop
+  foreach v in array array['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'p'] loop
     v_id := gen_random_uuid();
     perform set_config('prueba.' || v, v_id::text, true);
-    insert into public.materiales (id, codigo, descripcion, categoria_id, unidad_medida_id, stock_minimo, compra_por_mayor)
+    insert into public.materiales (id, codigo, descripcion, categoria_id, unidad_medida_id, stock_minimo, compra_por_mayor, observaciones)
     values (v_id, 'CHK590-' || upper(v), 'Broca ' || v || ' del check 590', v_cat, case when v = 'g' then v_otra else v_und end,
-            case when v = 'a' then 4 end, case when v = 'a' then 20 end);
+            case when v = 'a' then 4 end, case when v = 'a' then 20 end,
+            -- Las más largas que caben: a cuál se unió tiene que leerse igual.
+            case when v = 'a' then repeat('x', 1000) end);
   end loop;
 end $$;
 
@@ -62,6 +67,11 @@ select test.afirmar(not exists (
     select 1 from public.materiales_repetidos r join public.materiales m on m.id = r.repetido_id
      where r.estado = 'UNIDO' and (m.activo or m.observaciones not like '%Se unió a%')),
   '1. el que se unió quedó inactivo y dice a cuál');
+select test.afirmar(not exists (
+    select 1 from public.materiales_repetidos r where r.estado = 'UNIDO'
+       and (exists (select 1 from public.movimientos_materiales m where m.material_id = r.repetido_id)
+            or exists (select 1 from public.conteos_inventario c where c.material_id = r.repetido_id))),
+  '1. solo se unieron solos los que nunca se movieron ni se contaron');
 select test.afirmar(exists (select 1 from public.materiales_repetidos where estado = 'POR_VER'),
   '1. los que hay que mirar esperan a Almacén');
 
@@ -74,20 +84,29 @@ values (gen_random_uuid(), pg_temp.id('a'), 7.5, 'PEN', pg_temp.id('log'));
 do $$
 declare v text;
 begin
-  foreach v in array array['oc1', 'oc2', 'oc3', 'oc_anulada', 'oc_area'] loop
+  foreach v in array array['oc1', 'oc2', 'oc3', 'oc4', 'oc5', 'oc_anulada', 'oc_area'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
 insert into public.ordenes_compra_materiales (id, proveedor, referencia, origen, motivo, creado_por, numero, creado_en)
 values (pg_temp.id('oc1'), 'Aceros de prueba 590', 'REF-590-1', 'DIRECTA', 'Compra directa del check 590', pg_temp.id('log'), 'OC-9591-MW', now() - interval '9 days'),
        (pg_temp.id('oc2'), 'Brocas de prueba 590', 'REF-590-2', 'DIRECTA', 'Compra directa del check 590', pg_temp.id('log'), 'OC-9592-MW', now() - interval '5 days'),
-       (pg_temp.id('oc3'), 'Parcial de prueba 590', 'REF-590-3', 'DIRECTA', 'Compra directa del check 590', pg_temp.id('log'), 'OC-9593-MW', now() - interval '3 days');
+       (pg_temp.id('oc3'), 'Parcial de prueba 590', 'REF-590-3', 'DIRECTA', 'Compra directa del check 590', pg_temp.id('log'), 'OC-9593-MW', now() - interval '3 days'),
+       (pg_temp.id('oc4'), 'Conductor de prueba 590', 'REF-590-5', 'DIRECTA', 'Compra directa del check 590', pg_temp.id('log'), 'OC-9595-MW', now() - interval '2 days'),
+       (pg_temp.id('oc5'), 'Los dos de prueba 590', 'REF-590-6', 'DIRECTA', 'Compra directa del check 590', pg_temp.id('log'), 'OC-9596-MW', now() - interval '1 day');
 insert into public.ordenes_compra_materiales (id, proveedor, referencia, origen, motivo, creado_por, numero, aprobacion, anulada_en, anulada_por, motivo_anulacion)
 values (pg_temp.id('oc_anulada'), 'Anulado de prueba 590', 'REF-590-4', 'DIRECTA', 'Compra anulada del check 590', pg_temp.id('log'), 'OC-9594-MW',
         'ANULADA', now(), pg_temp.id('log'), 'Anulada en el check 590');
 insert into public.orden_compra_material_detalles (id, orden_compra_id, cantidad, material_id)
 select gen_random_uuid(), pg_temp.id(x.oc), x.n, pg_temp.id(x.m)
-  from (values ('oc1', 5, 'a'), ('oc2', 6, 'd'), ('oc3', 8, 'e'), ('oc_anulada', 1, 'f'), ('oc2', 2, 'g')) as x(oc, n, m);
+  from (values ('oc1', 5, 'a'), ('oc2', 6, 'd'), ('oc3', 8, 'e'), ('oc_anulada', 1, 'f'), ('oc2', 2, 'g'),
+               ('oc4', 7, 'l'), ('oc5', 3, 'm'), ('oc5', 2, 'n')) as x(oc, n, m);
+-- El conductor dejó `l` en el almacén y nadie lo ha validado.
+insert into public.ingresos_pendientes_almacen (orden_compra_id, orden_compra_detalle_id, material_id, cantidad, dejado_por, dejado_en)
+select d.orden_compra_id, d.id, d.material_id, d.cantidad, pg_temp.id('log'), now()
+  from public.orden_compra_material_detalles d where d.orden_compra_id = pg_temp.id('oc4');
+-- `p` está en la lista de un código que todavía no tiene su OT.
+insert into public.codigo_materiales (codigo_interno, material_id, cantidad, creado_por) values ('CHK590-CODIGO', pg_temp.id('p'), 2, pg_temp.id('dis'));
 -- De `e` llegó la mitad.
 update public.ordenes_compra_materiales set entregado_almacen_en = now(), entregado_almacen_por = pg_temp.id('log') where id = pg_temp.id('oc3');
 insert into public.movimientos_materiales (id, tipo, cantidad, registrado_por, material_id, origen, documento_referencia, cantidad_de_stock, orden_compra_detalle_id)
@@ -147,6 +166,9 @@ begin
   perform test.debe_fallar(pg_temp.unir('h', 'b', 10, 0, 10), '3. queda el que tiene la foto', 'tiene que quedar ese');
   perform test.debe_fallar(pg_temp.unir('i', 'b', 10, 0, 10), '3. con un RQ abierto se espera a que se entregue', 'sigue abierto');
   perform test.debe_fallar(pg_temp.unir('e', 'b', 14, 4, 10), '3. con una compra a medias se espera lo que falta', 'falta llegar una parte de OC-9593-MW');
+  perform test.debe_fallar(pg_temp.unir('l', 'b', 10, 0, 10), '3. lo que dejó el conductor se valida antes de unir', 'llegó con OC-9595-MW y espera en «Ingresos por validar»');
+  perform test.debe_fallar(pg_temp.unir('m', 'n', 0, 0, 0), '3. una compra que pide los dos dice cuál es', 'La OC-9596-MW pide los dos');
+  perform test.debe_fallar(pg_temp.unir('p', 'b', 10, 0, 10), '3. el de la lista de un código en trabajo lo cambia Diseño', 'está en la lista de materiales de CHK590-CODIGO');
   perform test.debe_fallar(pg_temp.unir('g', 'b', 10, 2, 10), '3. con otra unidad y una compra en camino se espera a que llegue', 'otra unidad');
 end $$;
 reset role;
@@ -198,7 +220,7 @@ begin
   perform test.debe_fallar(pg_temp.unir('d', 'a', 0, 0, 0), '2. nada se une a uno inactivo', 'ya no está activo');
 end $$;
 reset role;
-select test.afirmar((select not activo and stock_minimo is null and observaciones like '%Se unió a «Broca b del check 590» (CHK590-B)%'
+select test.afirmar((select not activo and stock_minimo is null and observaciones like '%Se unió a «Broca b del check 590» (CHK590-B)%era el mismo material.'
                        from public.materiales where id = pg_temp.id('a')), '2. el repetido queda inactivo, sin mínimo y dice a cuál se unió');
 select test.afirmar(public.saldo_material_interno(pg_temp.id('a')) = 0 and public.saldo_material_interno(pg_temp.id('b')) = 10,
   '2. las diez brocas dejan de contarse dos veces');
@@ -238,6 +260,24 @@ select test.afirmar((select ajuste = 9 and cantidad_fisica = 12.5 and saldo_ante
   and public.saldo_material_interno(pg_temp.id('b')) = 0 and public.saldo_material_interno(pg_temp.id('c')) = 12.5,
   '2. y las dos correcciones quedan a la vista');
 
+-- Lo que Almacén observó del conductor ya no espera nada: se une, y la evidencia
+-- conserva el material que trajo. Lo que falta de esa compra entra con el que queda.
+update public.ingresos_pendientes_almacen
+   set estado = 'OBSERVADO', validado_por = pg_temp.id('alm'), validado_en = now(), observacion = 'No llegó ninguna, prueba 590'
+ where orden_compra_id = pg_temp.id('oc4');
+set local role authenticated;
+do $$
+declare r record;
+begin
+  perform pg_temp.como('alm');
+  execute pg_temp.unir('l', 'n', 0, 0, 0) into r;
+  perform test.afirmar(r.codigo = 'CHK590-N' and r.ordenes = 1, '2. lo observado no traba la unión');
+end $$;
+reset role;
+select test.afirmar((select material_id = pg_temp.id('l') and estado = 'OBSERVADO' from public.ingresos_pendientes_almacen where orden_compra_id = pg_temp.id('oc4'))
+  and (select material_id = pg_temp.id('n') from public.orden_compra_material_detalles where orden_compra_id = pg_temp.id('oc4')),
+  '2. la evidencia del conductor no cambia, y lo que falta entra con el que queda');
+
 -- ============================================ 4. Son distintos
 set local role authenticated;
 do $$
@@ -262,5 +302,7 @@ select test.afirmar((select activo from public.materiales where id = pg_temp.id(
   and (select estado = 'POR_VER' and resuelto_en is null and saldo_final is null from public.materiales_repetidos
         where repetido_id = pg_temp.id('a') and queda_id = pg_temp.id('c')),
   '5. el que Diseño devuelve al catálogo vuelve a «por ver», con el que quedó al final');
+select test.afirmar((select stock_minimo = 4 and compra_por_mayor = 20 and observaciones = repeat('x', 1000) from public.materiales where id = pg_temp.id('a')),
+  '5. y recupera su mínimo, su compra por mayor y sus observaciones: ya no dice que se unió a otro');
 
 rollback;

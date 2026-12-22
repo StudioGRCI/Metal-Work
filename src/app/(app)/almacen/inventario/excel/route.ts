@@ -13,7 +13,7 @@ import { exigirPermiso } from '@/lib/sesion'
  */
 export async function GET(request: NextRequest) {
   const perfil = await exigirPermiso('almacen.ver')
-  const r = await inventarioParaCompartir(Object.fromEntries(request.nextUrl.searchParams))
+  const r = await inventarioParaCompartir(Object.fromEntries(request.nextUrl.searchParams), { conProveedor: true })
   if (!r) return NextResponse.json({ error: 'Esa familia no está en el inventario.' }, { status: 404 })
   const { familia, detalle } = queSeComparte(r)
 

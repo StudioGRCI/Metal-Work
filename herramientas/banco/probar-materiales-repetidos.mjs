@@ -5,17 +5,21 @@
  *
  *   1. El índice separa las familias con alguna foto de «Falta la foto». La
  *      familia abre con los que tienen foto, los mismos que dice la base;
- *      «Falta la foto» lista los demás, y su PDF trae solo lo que se ve. Lo
+ *      «Falta la foto» lista los demás, y su PDF trae solo lo que se ve. Cada
+ *      subfamilia cuenta lo que abre, y la lista dice a cuántos les falta. Lo
  *      buscado en todas las familias aparece tenga foto o no.
  *   2. Cada material dice su proveedor, el mismo que da la base, y se puede
  *      buscar por él.
  *   3. «Repetidos»: Almacén une un par. Si el saldo cambió mientras lo miraba,
- *      se rechaza con su motivo y no entra nada; después, tres toques en «Unir
+ *      se rechaza con su motivo, no entra nada y la cantidad se vuelve a pedir:
+ *      otro toque sin escribirla tampoco entra. Después, tres toques en «Unir
  *      los dos» dejan una unión. El repetido sale del catálogo, el otro queda
- *      con el total escrito y el kardex tiene una corrección por código.
+ *      con el total escrito y el kardex tiene una corrección por código. El
+ *      siguiente par del mismo material, abierto sin recargar, no propone la
+ *      cantidad de antes. El que va en otra unidad lo dice.
  *   4. «Son distintos» lo saca de la lista sin tocar los materiales, y «Volver a
  *      revisar» lo devuelve.
- *   5. Gerencia ve los pares sin botones. Logística no entra al inventario, pero
+ *   5. Gerencia ve los pares sin botones, con las dos columnas parejas. Logística no entra al inventario, pero
  *      ve el proveedor en Reposición y lo elige desde la línea de la OC directa.
  *      La Supervisión no recibe los proveedores.
  *   6. En 390 nada se sale de costado, y los botones miden 44 px.
@@ -143,6 +147,19 @@ for (const id of [unir.r_id, unir.q_id]) {
   const s = await saldo(id)
   if (s < 10) await sumar(id, 10 - s)
 }
+// Un tercero que también se parece al que queda: tras la primera unión, su ventana mira otro saldo.
+const [tercero] = await consulta(
+  `select m.id, m.codigo from public.materiales m
+    where m.activo and not m.de_oficina and not m.revision_almacen_pendiente and m.categoria_id = $1
+      and m.unidad_medida_id = (select unidad_medida_id from public.materiales where id = $2)
+      and not exists (select 1 from public.materiales_repetidos x where m.id in (x.repetido_id, x.queda_id))
+      and not exists (select 1 from public.material_fotos f where f.material_id = m.id and f.quitada_en is null)
+    order by m.codigo limit 1`,
+  [familia.id, unir.q_id],
+)
+if ((await saldo(tercero.id)) < 10) await sumar(tercero.id, 10 - (await saldo(tercero.id)))
+const [{ id: parDelTercero }] = await consulta(`insert into public.materiales_repetidos (repetido_id, queda_id) values ($1, $2) returning id`, [tercero.id, unir.q_id])
+const saldoDelTercero = await saldo(tercero.id)
 console.log(`Se unen: ${unir.r_codigo} → ${unir.q_codigo} (${unir.q_nombre}). Distintos: ${distinto.r_codigo} y ${distinto.q_codigo}.`)
 
 const proveedores = new Map((await consulta(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, false)`, [almacen.id]).then(() => consulta(`select * from public.proveedores_de_materiales()`))).map((p) => [p.material_id, p]))
@@ -223,6 +240,23 @@ const conFotoDeLaBase = async (con) =>
   const conProveedor = dichos.filter(([, dice]) => dice)
   comprobar(malos.length === 0 && conProveedor.length > 0, `el proveedor de cada material es el de la base (${conProveedor.length} lo tienen)${malos.length ? `: ${JSON.stringify(malos.slice(0, 3))}` : ''}`)
   await capturar(pagina, 'repetidos-02-familia-con-foto-1440')
+  // Lo que cuenta cada subfamilia es lo que abre.
+  const porSub = await consulta(
+    `select s.nombre, count(f.id)::int as n from public.materiales m join public.subfamilias_material s on s.id = m.subfamilia_id
+       left join public.material_fotos f on f.material_id = m.id and f.quitada_en is null where m.activo and m.categoria_id = $1 group by 1`,
+    [familia.id],
+  )
+  const subs = (await pagina.getByRole('group', { name: 'Qué subfamilia mostrar' }).getByRole('link').allTextContents()).map(limpio)
+  comprobar(
+    subs.includes(`Toda la familia (${conFoto.length})`) && porSub.every((x) => subs.includes(`${x.nombre} (${x.n})`)),
+    `cada subfamilia cuenta los suyos con foto (${subs.slice(0, 4).join(', ')}…)`,
+  )
+  const lesFalta = pagina.locator('[data-les-falta-la-foto]')
+  comprobar(limpio(await lesFalta.innerText()) === `a ${sinFoto.length} les falta`, `y la lista dice que a ${sinFoto.length} les falta`)
+  await Promise.all([pagina.waitForURL((u) => u.searchParams.get('ver') === 'sin-foto', { timeout: 15000 }), lesFalta.click()])
+  await pagina.locator(`tr[data-material="${sinFoto[0]}"]`).waitFor({ timeout: 15000 })
+  comprobar(mismos(await codigosEnLista(pagina), sinFoto), 'y lleva a ellos')
+  await ir(pagina, `/almacen/inventario?familia=${familia.id}`)
 
   const [codigoConProveedor] = conProveedor[0]
   const nombreDelProveedor = nombreDe(proveedores.get(idDe.get(codigoConProveedor)))
@@ -261,6 +295,11 @@ const conFotoDeLaBase = async (con) =>
   const enPantalla = await pagina.locator('li[data-par]').count()
   const cuenta = pagina.getByRole('group', { name: 'Qué mostrar' }).getByRole('link', { name: /^Repetidos/ })
   comprobar(enPantalla >= esperados[0].n && limpio(await cuenta.innerText()) === `Repetidos (${enPantalla})`, `«Repetidos» lista ${enPantalla} pares (${esperados[0].n} de la base) y la pestaña los cuenta`)
+  const [{ n: enOtra }] = await consulta(
+    `select count(*)::int as n from public.materiales_repetidos x join public.materiales r on r.id = x.repetido_id join public.materiales q on q.id = x.queda_id
+      where x.estado = 'POR_VER' and r.activo and q.activo and r.unidad_medida_id <> q.unidad_medida_id`,
+  )
+  comprobar((await pagina.locator('li[data-par] [data-otra-unidad]').count()) === enOtra, `los ${enOtra} pares que van en otra unidad lo dicen`)
   await capturar(pagina, 'repetidos-04-pares-1440')
   await par(pagina, unir).scrollIntoViewIfNeeded()
   await par(pagina, unir).locator('[data-son-el-mismo]').click()
@@ -281,11 +320,12 @@ const conFotoDeLaBase = async (con) =>
   comprobar((await rechazo.innerText()).includes('cambió mientras lo mirabas'), `si el saldo se movió, lo dice: «${limpio(await rechazo.innerText())}»`)
   comprobar((await conteos()) === antes && (await consulta(`select activo from public.materiales where id = $1`, [unir.r_id]))[0].activo, 'y no entró nada')
 
-  // Recargada: 12 y 10. No propone; se escribe, con tres toques.
-  await ir(pagina, '/almacen/inventario?vista=repetidos')
-  await par(pagina, unir).locator('[data-son-el-mismo]').click()
-  await ventana.waitFor()
-  comprobar((await total.inputValue()) === '', 'con 12 y 10 no propone: pide contar')
+  // Sin recargar: el saldo nuevo está a la vista, la cantidad se vuelve a pedir y otro toque no entra.
+  await ventana.getByText('Uno dice 10 UND y el otro 12 UND: cuenta lo que hay.').waitFor({ timeout: 15000 })
+  comprobar((await total.inputValue()) === '', 'con 10 y 12 ya no propone nada: pide contar')
+  await ventana.getByRole('button', { name: 'Unir los dos' }).click()
+  await pagina.waitForTimeout(1500)
+  comprobar((await conteos()) === antes && (await ventana.isVisible()), 'y otro toque sin escribirla no une nada')
   await total.fill('11,5')
   // Solo los del formulario: la pregunta por los avisos sale sola cada minuto.
   let envios = 0
@@ -318,6 +358,23 @@ const conFotoDeLaBase = async (con) =>
   comprobar(dice.includes(unir.q_codigo) && dice.includes('11.5'), `en su sitio queda lo que pasó: «${dice}»`)
   comprobar(limpio(await cuenta.innerText()) === `Repetidos (${enPantalla - 1})`, `y la pestaña baja a ${enPantalla - 1}`)
   await capturar(pagina, 'repetidos-06-unido-1440')
+
+  // El siguiente par del mismo material, sin recargar: el saldo que queda ya es otro.
+  await par(pagina, { q_codigo: unir.q_codigo, r_codigo: tercero.codigo }).locator('[data-son-el-mismo]').click()
+  await ventana.waitFor()
+  const pista = limpio(await ventana.innerText())
+  comprobar(
+    (await total.inputValue()) === '' && pista.includes(`Uno dice 11.5 UND y el otro ${saldoDelTercero} UND`),
+    `el otro par de ${unir.q_codigo} mira el saldo nuevo y no propone el de antes («${await total.inputValue()}»)`,
+  )
+  await total.fill('30')
+  await sumar(unir.q_id, 1)
+  await ventana.getByRole('button', { name: 'Unir los dos' }).click()
+  await ventana.getByText('El saldo cambió después de que lo escribiste.').waitFor({ timeout: 15000 })
+  comprobar((await total.inputValue()) === '' && (await saldo(unir.q_id)) === 12.5, 'lo que se escribió mirando otro saldo se vuelve a pedir, y no entró')
+  await capturar(pagina, 'repetidos-05b-saldo-cambio-1440')
+  await ventana.getByRole('button', { name: 'Cancelar' }).click()
+  await consulta(`delete from public.materiales_repetidos where id = $1 and estado = 'POR_VER'`, [parDelTercero])
 
   // 4. Son distintos, y volver a revisar.
   await par(pagina, distinto).locator('[data-son-distintos]').click()
@@ -380,6 +437,8 @@ const conFotoDeLaBase = async (con) =>
   await ir(pagina, '/almacen/inventario?vista=repetidos')
   comprobar((await pagina.locator('li[data-par]').count()) > 0, 'Gerencia ve los pares')
   comprobar((await pagina.locator('[data-son-el-mismo], [data-son-distintos]').count()) === 0, 'sin «Son el mismo» ni «Son distintos»')
+  const columnas = await pagina.locator('li[data-par]').evaluateAll((ls) => ls.map((l) => Math.round(l.querySelectorAll('[data-lado]')[1].getBoundingClientRect().x)))
+  comprobar(new Set(columnas).size === 1, `con «Se le uniría» en el mismo sitio en las ${columnas.length} filas (${[...new Set(columnas)].join(', ')})`)
   await capturar(pagina, 'repetidos-08-gerencia-1440')
   comprobar(errores.length === 0, `sin errores de consola de Gerencia (${errores.join(' | ')})`)
   await contexto.close()

@@ -309,6 +309,11 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
               No se pudieron leer las categorías y unidades para dar de alta un material: recarga la pantalla.
             </p>
           )}
+          {grupos.length > 0 && paraComprar.materiales.some((m) => m.proveedorSinLeer) && (
+            <p role="status" className="mb-4 text-sm text-aviso" data-sin-proveedores="">
+              No se pudo leer a quién se le compra cada material: la lista sigue sin su proveedor. Recarga la pantalla para verlo.
+            </p>
+          )}
           <PorComprar grupos={grupos} preseleccion={preseleccion} {...paraComprar} />
         </>
       ) : (

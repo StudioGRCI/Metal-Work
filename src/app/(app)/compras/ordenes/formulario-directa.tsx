@@ -409,6 +409,7 @@ function FormularioCompraDirecta({
   )
   const unidadDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.unidad])), [catalogo])
   const proveedorDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.proveedor ?? null])), [catalogo])
+  const sinSuProveedor = useMemo(() => new Set(catalogo.filter((m) => m.proveedorSinLeer).map((m) => m.id)), [catalogo])
   // Los de unidad por confirmar (regla 20): se compran, y Almacén la confirma al recibirlos.
   const porConfirmar = useMemo(() => new Set(catalogo.filter((m) => m.unidad_pendiente).map((m) => m.id)), [catalogo])
   function pedirAlta(clave: string, texto: string) {
@@ -711,6 +712,7 @@ function FormularioCompraDirecta({
               <ImporteDeLaLinea linea={l} conFactura={conFactura} divisa={divisa} />
               <ProveedorDeLaLinea
                 proveedor={proveedorDe.get(l.material_id) ?? null}
+                sinLeer={sinSuProveedor.has(l.material_id)}
                 elegido={proveedorId}
                 // Solo si está en el padrón de quien compra.
                 enElPadron={proveedores.find((p) => p.id === proveedorDe.get(l.material_id)?.proveedorId)}
@@ -925,14 +927,23 @@ function ImporteDeLaLinea({ linea, conFactura, divisa }: { linea: Linea; conFact
  * A quién se le compró el material de la línea (pedido de StudioGRCI,
  * 2026-12-22). Mientras la orden no tiene proveedor, se elige desde aquí.
  */
-function ProveedorDeLaLinea({ proveedor, elegido, enElPadron, alElegir }: {
+function ProveedorDeLaLinea({ proveedor, sinLeer, elegido, enElPadron, alElegir }: {
   proveedor: ProveedorDelMaterial | null
+  /** La lectura falló: se dice, para que no parezca que nunca se compró. */
+  sinLeer: boolean
   /** El de la orden, o vacío. */
   elegido: string
   enElPadron: ProveedorParaCompra | undefined
   alElegir: (p: ProveedorParaCompra) => void
 }) {
   const linea = useRef<HTMLParagraphElement>(null)
+  if (sinLeer) {
+    return (
+      <p className="text-xs text-texto-suave sm:col-span-4" data-proveedor-sin-leer="">
+        No se pudo leer a quién se le compra este material. Elige el proveedor arriba.
+      </p>
+    )
+  }
   if (!proveedor) return null
   return (
     <p ref={linea} tabIndex={-1} className="text-xs text-texto-suave outline-none sm:col-span-4" data-proveedor-de-la-linea>
@@ -943,7 +954,7 @@ function ProveedorDeLaLinea({ proveedor, elegido, enElPadron, alElegir }: {
           {' '}
           <button
             type="button"
-            className="ml-1 inline-flex min-h-11 items-center px-1 font-medium text-acento underline-offset-2 hover:underline sm:min-h-0"
+            className="ml-1 inline-flex min-h-11 items-center px-1 font-medium text-acento underline-offset-2 hover:underline md:min-h-0 pointer-coarse:min-h-11"
             aria-label={`Elegir a ${proveedor.nombre} como proveedor de la orden`}
             onClick={() => {
               alElegir(enElPadron)

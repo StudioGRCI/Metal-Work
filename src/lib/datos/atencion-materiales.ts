@@ -46,6 +46,8 @@ export type MaterialParaConteo = {
   unidad_pendiente?: boolean
   /** A quién se le compra (`conSuProveedor`): solo donde se compra. */
   proveedor?: ProveedorDelMaterial | null
+  /** No se pudo leer a quién se le compra: la pantalla lo dice en vez de callarlo. */
+  proveedorSinLeer?: boolean
 }
 
 /** Para comprar: con la regla 20 avisando, también los materiales con la unidad por confirmar. */
