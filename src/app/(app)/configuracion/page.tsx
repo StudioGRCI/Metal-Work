@@ -1,6 +1,7 @@
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Boton } from '@/components/ui/boton'
 import { Entrada } from '@/components/ui/campos'
+import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { SinDatos } from '@/components/ui/tabla'
 import {
@@ -8,7 +9,10 @@ import {
   calendarioLaboral,
   catalogosDelTaller,
 } from '@/lib/datos/configuracion'
+import { reglasALaVista } from '@/lib/datos/reglas-entre-areas'
+import { resumenDeModos } from '@/lib/dominio/reglas-entre-areas'
 import { cantidad } from '@/lib/format'
+import { PERMISO_ENTRE_AREAS } from '@/lib/navegacion'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { DiasLaborables, Feriados } from './calendario'
@@ -31,10 +35,15 @@ export default async function PaginaConfiguracion({
   // da de alta las cuentas: Diseño entra aquí por las plantillas de la ficha
   // (`configuracion.ver`) y no los ve. Es el mismo permiso que pide la política
   // de `areas` para cambiarlos.
-  const [calendario, catalogos, responsables] = await Promise.all([
+  // Las reglas entre áreas (entrega 7 del plan de áreas independientes): las
+  // cambia el administrador y las consulta Gerencia; Diseño, que entra aquí por
+  // las plantillas, no las ve.
+  const veReglas = puede(perfil, PERMISO_ENTRE_AREAS)
+  const [calendario, catalogos, responsables, reglas] = await Promise.all([
     calendarioLaboral(anio),
     catalogosDelTaller(),
     puedeEditar ? areasConResponsable() : null,
+    veReglas ? reglasALaVista() : null,
   ])
   // Las medidas de las carrocerías las lleva Diseño (migración 20261001213000):
   // Administración las ve aquí, pero ya no las corrige.
@@ -77,6 +86,28 @@ export default async function PaginaConfiguracion({
           {/* Junto al calendario, que es lo otro que el administrador lleva
               aquí: la columna de la derecha son los catálogos del taller. */}
           {responsables && <ResponsablesDeArea areas={responsables.areas} cuentas={responsables.cuentas} />}
+          {reglas && (
+            <Tarjeta data-reglas-entre-areas="">
+              <TarjetaCabecera
+                titulo="Reglas entre áreas"
+                descripcion={
+                  reglas.length === 0
+                    ? 'Todavía no hay reglas.'
+                    : `${reglas.length} reglas: ${resumenDeModos(reglas.map((r) => r.modo))}.`
+                }
+                ayuda={
+                  puedeEditar
+                    ? 'Quién espera a quién y qué hace el sistema mientras tanto: frena, espera unos días, avisa o se quita. Las cambias tú, con un motivo que queda en su historial.'
+                    : 'Quién espera a quién y qué hace el sistema mientras tanto. Las cambia solo el administrador del sistema, con un motivo que queda en su historial.'
+                }
+                acciones={
+                  <EnlaceBoton href="/configuracion/reglas-entre-areas" variante="contorno" tamano="sm">
+                    Ver las reglas
+                  </EnlaceBoton>
+                }
+              />
+            </Tarjeta>
+          )}
         </div>
 
         <div className="space-y-4">
