@@ -18,7 +18,7 @@ const formato = formatoPedido()
 const OC =
   process.env.OC ??
   enLaBaseDelBanco(
-    `select documento_nombre from public.pendientes_entre_areas where regla_codigo = 'ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA' and cerrado_en is null order by abierto_en desc limit 1`,
+    `select documento_nombre from public.pendientes_entre_areas where regla_codigo = 'ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA' and estado = 'ABIERTO' order by abierto_en desc limit 1`,
   ).trim()
 if (!OC) {
   console.error('No hay ninguna compra recibida sin la entrega de Logística: corre antes el video de Almacén.')

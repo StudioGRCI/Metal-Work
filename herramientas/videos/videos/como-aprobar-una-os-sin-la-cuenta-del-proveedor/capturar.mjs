@@ -9,7 +9,8 @@
  * queda el pendiente, que se cierra solo cuando registra la cuenta. Tesorería sigue sin pagarle sin
  * ella (eso es plata, y frena).
  *
- * Sobre un banco recién preparado: la OS-418-MW de la demostración espera la aprobación de Gerencia.
+ * Sobre un banco recién preparado: la demostración trae OS que esperan la aprobación de Gerencia; se
+ * toma la primera (u `OS=`). El número no va escrito aquí: la serie de la demostración es la de producción.
  * Su proveedor tiene cuenta en la demostración: fuera de cámara, en la base del banco, se le
  * desactiva, como el día en que Logística todavía no la registra. Se detiene si la OS ya no está por
  * aprobar. Deja la OS aprobada: rehacer el banco antes de otra corrida.
@@ -17,7 +18,13 @@
 import { abrir, cenido, cerrar, enLaBaseDelBanco, formatoPedido, tapando } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-const OS = 'OS-418-MW' // de los datos de demostración del banco
+const OS =
+  process.env.OS ??
+  enLaBaseDelBanco(`select numero from public.ordenes_servicio where aprobacion = 'POR_APROBAR' order by numero limit 1`).trim()
+if (!OS) {
+  console.error('No hay ninguna OS por aprobar: corre esta captura sobre un banco recién preparado.')
+  process.exit(1)
+}
 const MOTIVO = 'El servicio es urgente; el proveedor envía su cuenta hoy.'
 
 const [id] = enLaBaseDelBanco(`select id from public.ordenes_servicio where numero = '${OS}' and aprobacion = 'POR_APROBAR'`).split('\n').filter(Boolean)
@@ -25,7 +32,9 @@ if (!id) {
   console.error(`La ${OS} ya no está por aprobar: corre esta captura sobre un banco recién preparado.`)
   process.exit(1)
 }
-// Fuera de cámara: el proveedor sin cuenta activa, como cuando Logística todavía no la registra.
+// Fuera de cámara: el proveedor sin cuenta activa, como cuando Logística todavía no la registra. Se hace
+// por la base y no con la sesión de Logística: en la historia del video la cuenta todavía no se
+// registró, y quitarla desde su pantalla dejaría en el historial que Logística la dio de baja.
 enLaBaseDelBanco(
   `update public.proveedor_cuentas set activo = false where proveedor_id = (select proveedor_id from public.ordenes_servicio where id = '${id}')`,
 )

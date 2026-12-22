@@ -103,7 +103,7 @@ const puesto = {
       pasos: [
         'En tu Dashboard, toca la fila de «Te toca»: en Entre áreas ves la OS, el motivo de Gerencia y que te toca registrar la cuenta.',
         'Entra a **Proveedores** y busca al proveedor: su fila dice «Sin cuenta». Toca [[Editar]].',
-        'En sus cuentas bancarias, escribe el banco, el número de cuenta o CCI, el titular y la moneda, y guarda.',
+        'En sus cuentas bancarias, escribe el banco, el número de cuenta o CCI y la moneda, y el titular si no es el mismo proveedor; guarda.',
         'El pendiente se cierra solo, con sus días, y Tesorería ya puede pagar la OS.',
       ],
     },

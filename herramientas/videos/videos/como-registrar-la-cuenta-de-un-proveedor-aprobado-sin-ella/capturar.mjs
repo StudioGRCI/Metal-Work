@@ -8,8 +8,9 @@
  * una OS sin la cuenta bancaria del proveedor, y a Logística le queda registrarla. El pendiente se
  * cierra solo al guardar la cuenta, y Tesorería ya puede pagar la OS.
  *
- * Sobre un banco recién preparado: la OS-418-MW de la demostración espera la aprobación de Gerencia.
- * Fuera de cámara, en la base del banco, su proveedor pierde sus cuentas, y Gerencia la aprueba sin
+ * Sobre un banco recién preparado: la demostración trae OS que esperan la aprobación de Gerencia; se
+ * toma la que tiene abierto el pendiente de la regla 28 o, si no hay, la primera por aprobar (u `OS=`).
+ * El número no va escrito aquí: la serie de la demostración es la de producción. Fuera de cámara, en la base del banco, su proveedor pierde sus cuentas, y Gerencia la aprueba sin
  * la cuenta con su propia sesión (es el video «Cómo aprobar una OS sin la cuenta del proveedor»). Si
  * ese video ya corrió sobre este banco, parte de ahí. Deja la cuenta registrada: rehacer el banco
  * antes de otra corrida.
@@ -20,12 +21,21 @@
 import { abrir, cenido, cerrar, enLaBaseDelBanco, entrar, formatoPedido, IMPORTES, NUMEROS_LARGOS, tapando } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-const OS = 'OS-418-MW' // de los datos de demostración del banco
 const MOTIVO = 'El servicio es urgente; el proveedor envía su cuenta hoy.'
 const BANCO = 'BCP'
 const CUENTA = '1910000000000' // inventada; además sale borrosa
 
 const fila = (sql) => enLaBaseDelBanco(sql).split('\n').filter(Boolean)
+const ABIERTO_DE_LA_28 = `estado = 'ABIERTO' and regla_codigo = 'CUENTA_BANCARIA_PARA_APROBAR'`
+const [OS] = process.env.OS
+  ? [process.env.OS]
+  : fila(`select documento_nombre from public.pendientes_entre_areas where ${ABIERTO_DE_LA_28} order by abierto_en desc limit 1`).concat(
+      fila(`select numero from public.ordenes_servicio where aprobacion = 'POR_APROBAR' order by numero limit 1`),
+    )
+if (!OS) {
+  console.error('No hay ninguna OS por aprobar ni aprobada sin la cuenta: corre esta captura sobre un banco recién preparado.')
+  process.exit(1)
+}
 const [os] = fila(`select id || '|' || aprobacion || '|' || proveedor_id from public.ordenes_servicio where numero = '${OS}'`)
 if (!os) {
   console.error(`No está la ${OS}: corre esta captura sobre un banco recién preparado.`)
@@ -33,7 +43,9 @@ if (!os) {
 }
 const [idOs, aprobacion, proveedor] = os.split('|')
 
-// Fuera de cámara: el proveedor sin cuenta activa, y la OS aprobada sin ella por Gerencia.
+// Fuera de cámara: el proveedor sin cuenta activa, y la OS aprobada sin ella por Gerencia. La cuenta se quita
+// por la base y no con la sesión de Logística: en la historia del video la cuenta todavía no se
+// registró, y quitarla desde su pantalla dejaría en el historial que Logística la dio de baja.
 if (aprobacion === 'POR_APROBAR') {
   enLaBaseDelBanco(`update public.proveedor_cuentas set activo = false where proveedor_id = '${proveedor}'`)
   const gerencia = await entrar('gerencia')
@@ -47,7 +59,7 @@ if (aprobacion === 'POR_APROBAR') {
   await gerencia.pagina.context().close()
 }
 const [abierto] = fila(
-  `select count(*) from public.pendientes_entre_areas where documento_id = '${idOs}' and cerrado_en is null`,
+  `select count(*) from public.pendientes_entre_areas where documento_id = '${idOs}' and ${ABIERTO_DE_LA_28}`,
 )
 if (abierto !== '1') {
   console.error(`La ${OS} no tiene su pendiente abierto para Logística: corre esta captura sobre un banco recién preparado.`)
@@ -127,7 +139,7 @@ try {
   if (await prov.getByText('Sin cuenta', { exact: true }).count()) throw new Error('La fila sigue diciendo «Sin cuenta».')
   await tomar('07-guardada', { prov }, { arriba: prov })
 
-  const [sigue] = fila(`select count(*) from public.pendientes_entre_areas where documento_id = '${idOs}' and cerrado_en is null`)
+  const [sigue] = fila(`select count(*) from public.pendientes_entre_areas where documento_id = '${idOs}' and ${ABIERTO_DE_LA_28}`)
   if (sigue !== '0') throw new Error(`El pendiente de la ${OS} sigue abierto después de registrar la cuenta.`)
   await ir('/entre-areas')
   await principal.locator('h1').waitFor()
