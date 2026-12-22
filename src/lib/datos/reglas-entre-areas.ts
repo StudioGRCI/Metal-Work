@@ -357,3 +357,15 @@ export async function reglasALaVista(): Promise<ReglaALaVista[]> {
     cambios: porRegla.get(r.codigo) ?? [],
   }))
 }
+
+/**
+ * Solo el modo de hoy de cada regla, para la tarjeta de Configuración: sin el
+ * historial, que esa tarjeta no muestra. Si no se pudo leer, `null`: la
+ * tarjeta lo dice y el resto de Configuración se ve igual.
+ */
+export async function modosDeLasReglas(): Promise<ModoDeRegla[] | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('reglas_entre_areas').select('modo')
+  if (error) return null
+  return (data ?? []).map((r) => r.modo as ModoDeRegla)
+}

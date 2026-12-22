@@ -19,7 +19,7 @@
  *   4. En el teléfono (390) nada se sale de la pantalla. Capturas en 390 y 1440.
  *
  * Solo en el banco. Al terminar, las reglas vuelven a su modo y el historial
- * que dejó esta sonda (motivos que empiezan por «Sonda 7:») se quita, también
+ * que dejó esta corrida (motivos que empiezan por «Sonda 7 <corrida>:») se quita, también
  * si falla: en el banco, con `session_replication_role = replica`, porque la
  * base no deja borrarlo.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo),
@@ -43,7 +43,9 @@ mkdirSync(CAPTURAS, { recursive: true })
 const RUTA = '/configuracion/reglas-entre-areas'
 const QUE_AVISA = 'ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA'
 const QUE_ESPERA = 'PEDIDO_VALIDADO_PARA_ALMACEN'
-const MARCA = 'Sonda 7:'
+// Una marca por corrida: la limpieza quita solo lo de esta, no lo de otra que
+// corra a la vez contra el mismo banco.
+const MARCA = `Sonda 7 ${Date.now().toString(36)}:`
 
 const base = new pg.Client({
   host: process.env.PGHOST ?? '/tmp',
@@ -96,7 +98,7 @@ async function entrar(puesto, ancho = 1440) {
   return { pagina, contexto }
 }
 
-/** Quita lo que dejó esta sonda: el historial con su marca y el modo de las dos reglas. */
+/** Quita lo que dejó esta corrida: el historial con su marca y el modo de las dos reglas. */
 async function limpiar(antes) {
   await base.query('begin')
   await base.query("set local session_replication_role = 'replica'")
@@ -176,6 +178,62 @@ try {
     afirmar((await pagina.locator('[data-cambiar-regla]').count()) === gobernadas, `«Cambiar modo» en las ${gobernadas} que gobiernan su candado, y en ninguna otra`)
 
     const fila = pagina.locator(`[data-regla="${QUE_AVISA}"]`)
+    const modosOfrecidos = async (filaDeRegla) => {
+      await filaDeRegla.locator('[data-cambiar-regla]').click()
+      const ventana = pagina.getByRole('dialog')
+      await ventana.waitFor()
+      const valores = await ventana.locator('input[name="modo"]').evaluateAll((rs) => rs.map((r) => r.value))
+      await ventana.getByRole('button', { name: 'Cancelar' }).click()
+      await ventana.waitFor({ state: 'detached' })
+      return valores.join(',')
+    }
+    afirmar((await modosOfrecidos(fila)) === 'FRENA,AVISA', 'la que avisa ofrece solo «Frena» y «Avisa», lo aprobado')
+    afirmar(
+      (await modosOfrecidos(pagina.locator(`[data-regla="${QUE_ESPERA}"]`))) === 'FRENA,ESPERA',
+      'la que espera ofrece solo «Frena» y «Espera»',
+    )
+
+    // La acción rechaza otro modo aunque el formulario se lo mande.
+    {
+      await fila.locator('[data-cambiar-regla]').click()
+      const ventana = pagina.getByRole('dialog')
+      await ventana.waitFor()
+      // Se elige «Frena» y, ya escrito el motivo, se le cambia el valor en la
+      // página: es lo que mandaría quien arma el envío a mano.
+      await ventana.getByLabel(/^Frena/).check()
+      await ventana.getByLabel('Por qué cambia').fill(`${MARCA} un modo que la pantalla no ofrece.`)
+      await ventana.locator('input[name="modo"][value="FRENA"]').evaluate((r) => {
+        r.value = 'SE_QUITA'
+      })
+      await ventana.getByRole('button', { name: 'Guardar el cambio' }).click()
+      await ventana.getByText('lo aprobado en el plan: su candado y sus pantallas').waitFor({ timeout: 15000 })
+      const [r] = await consulta('select modo from public.reglas_entre_areas where codigo = $1', [QUE_AVISA])
+      afirmar(r.modo === 'AVISA', '«Se quita» mandado a mano se rechaza y la regla sigue en «Avisa»')
+      await ventana.getByRole('button', { name: 'Cancelar' }).click()
+      await ventana.waitFor({ state: 'detached' })
+    }
+
+    // Otra pestaña la cambió con esta ventana abierta: no se pisa.
+    {
+      await fila.locator('[data-cambiar-regla]').click()
+      const ventana = pagina.getByRole('dialog')
+      await ventana.waitFor()
+      await base.query('begin')
+      await base.query("set local session_replication_role = 'replica'")
+      await base.query("update public.reglas_entre_areas set modo = 'FRENA' where codigo = $1", [QUE_AVISA])
+      await base.query('commit')
+      await ventana.getByLabel(/^Frena/).check()
+      await ventana.getByLabel('Por qué cambia').fill(`${MARCA} desde una pestaña que no se puso al día.`)
+      await ventana.getByRole('button', { name: 'Guardar el cambio' }).click()
+      await ventana.getByText('La regla cambió desde que abriste la pantalla').waitFor({ timeout: 15000 })
+      const n = (await consulta('select count(*)::int n from public.reglas_entre_areas_cambios where motivo like $1', [`${MARCA}%`]))[0].n
+      afirmar(n === 0, 'con la regla cambiada en otra pestaña, no guarda nada y lo dice')
+      await ventana.getByRole('button', { name: 'Cancelar' }).click()
+      await ventana.waitFor({ state: 'detached' })
+      await limpiar(antes)
+      await pagina.reload({ waitUntil: 'networkidle' })
+    }
+
     const cambiarA = async (modo, motivo, toques = 1, dias = null) => {
       await fila.locator('[data-cambiar-regla]').click()
       const ventana = pagina.getByRole('dialog')
@@ -209,7 +267,13 @@ try {
     await fila.locator('[data-historial] summary').click()
     afirmar((await fila.locator('[data-historial]').innerText()).includes(motivoFrena), 'la fila muestra el motivo en su historial')
     const numero = (await consulta('select numero from public.reglas_entre_areas where codigo=$1', [QUE_AVISA]))[0].numero
-    afirmar((await pagina.locator('[data-distintas]').innerText()).startsWith(`La regla ${numero} está en otro modo`), 'arriba dice que la regla quedó distinta de lo aprobado, con su enlace')
+    const aviso = await pagina.locator('[data-distintas]').innerText()
+    afirmar(
+      aviso.startsWith('Una regla está en otro modo que el aprobado') && aviso.includes(`Regla ${numero}:`),
+      'arriba dice que la regla quedó distinta de lo aprobado, con su número y su nombre',
+    )
+    const alto = await pagina.locator('[data-distintas] a').evaluate((a) => a.getBoundingClientRect().height)
+    afirmar(alto >= 44, `su enlace se toca con el dedo (${alto} px)`)
     await pagina.locator('[data-distintas] a').click()
     afirmar(new URL(pagina.url()).hash === `#regla-${numero}`, 'y el enlace baja a su fila')
 

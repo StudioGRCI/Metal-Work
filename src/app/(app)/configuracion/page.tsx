@@ -9,7 +9,7 @@ import {
   calendarioLaboral,
   catalogosDelTaller,
 } from '@/lib/datos/configuracion'
-import { reglasALaVista } from '@/lib/datos/reglas-entre-areas'
+import { modosDeLasReglas } from '@/lib/datos/reglas-entre-areas'
 import { resumenDeModos } from '@/lib/dominio/reglas-entre-areas'
 import { cantidad } from '@/lib/format'
 import { PERMISO_ENTRE_AREAS } from '@/lib/navegacion'
@@ -43,7 +43,7 @@ export default async function PaginaConfiguracion({
     calendarioLaboral(anio),
     catalogosDelTaller(),
     puedeEditar ? areasConResponsable() : null,
-    veReglas ? reglasALaVista() : null,
+    veReglas ? modosDeLasReglas() : undefined,
   ])
   // Las medidas de las carrocerías las lleva Diseño (migración 20261001213000):
   // Administración las ve aquí, pero ya no las corrige.
@@ -86,17 +86,19 @@ export default async function PaginaConfiguracion({
           {/* Junto al calendario, que es lo otro que el administrador lleva
               aquí: la columna de la derecha son los catálogos del taller. */}
           {responsables && <ResponsablesDeArea areas={responsables.areas} cuentas={responsables.cuentas} />}
-          {reglas && (
+          {reglas !== undefined && (
             <Tarjeta data-reglas-entre-areas="">
               <TarjetaCabecera
                 titulo="Reglas entre áreas"
                 descripcion={
-                  reglas.length === 0
-                    ? 'Todavía no hay reglas.'
-                    : `${reglas.length} reglas: ${resumenDeModos(reglas.map((r) => r.modo))}.`
+                  reglas === null
+                    ? 'No se pudo leer cuántas hay: ábrelas para verlas.'
+                    : reglas.length === 0
+                      ? 'Todavía no hay reglas.'
+                      : `${reglas.length} reglas: ${resumenDeModos(reglas)}.`
                 }
                 ayuda={
-                  puedeEditar
+                  perfil.rol.codigo === 'ADMIN'
                     ? 'Quién espera a quién y qué hace el sistema mientras tanto: frena, espera unos días, avisa o se quita. Las cambias tú, con un motivo que queda en su historial.'
                     : 'Quién espera a quién y qué hace el sistema mientras tanto. Las cambia solo el administrador del sistema, con un motivo que queda en su historial.'
                 }

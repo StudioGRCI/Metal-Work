@@ -14,6 +14,7 @@ import {
   modoConSusDias,
   MOTIVO_MAXIMO,
   MOTIVO_MINIMO,
+  modosPosibles,
   ORDEN_DE_LOS_MODOS,
 } from '@/lib/dominio/reglas-entre-areas'
 import { useCursorAlRechazo, useEnvio } from '@/lib/envio'
@@ -74,6 +75,12 @@ export function CambiarRegla({
     setAbierta(true)
   }
 
+  // «Frena» y el aprobado en el plan: los dos que su candado y sus pantallas
+  // saben cumplir (`modosPosibles`). Si hoy está en otro, se muestra para
+  // dejarlo como está.
+  const posibles = modosPosibles(modoAprobado)
+  const opciones = ORDEN_DE_LOS_MODOS.filter((m) => posibles.includes(m) || m === modo)
+
   const idMotivo = `motivo-${codigo}`
   const idDias = `dias-${codigo}`
 
@@ -83,7 +90,7 @@ export function CambiarRegla({
         type="button"
         variante="secundario"
         tamano="sm"
-        aria-label={`Cambiar el modo de la regla ${numero}: ${nombre}`}
+        aria-label={`Cambiar modo de la regla ${numero}: ${nombre}`}
         onClick={abrir}
         data-cambiar-regla={codigo}
       >
@@ -104,13 +111,16 @@ export function CambiarRegla({
       >
         <form onSubmit={envio.alEnviar} className="space-y-4">
           <input type="hidden" name="codigo" value={codigo} />
+          {/* Cómo estaba al abrir: si otra pestaña la cambió entretanto, la acción no la pisa. */}
+          <input type="hidden" name="modo_visto" value={modo} />
+          <input type="hidden" name="dias_vistos" value={dias ?? ''} />
           <fieldset disabled={envio.enviando} className="min-w-0 space-y-4">
             <fieldset>
               <legend className="mb-2 text-xs font-medium text-texto-suave">
                 Modo<span className="ml-0.5 text-peligro">*</span>
               </legend>
               <div className="grid gap-2">
-                {ORDEN_DE_LOS_MODOS.map((m) => (
+                {opciones.map((m) => (
                   <label key={m} className={OPCION}>
                     <input
                       type="radio"
@@ -130,6 +140,10 @@ export function CambiarRegla({
                   </label>
                 ))}
               </div>
+              <p className="mt-2 text-xs text-texto-suave">
+                Solo «Frena» o lo aprobado en el plan: la entrega que conectó esta regla preparó su candado y sus pantallas para
+                esos dos. Otro modo pide su propia entrega.
+              </p>
             </fieldset>
 
             {elegido === 'ESPERA' && (

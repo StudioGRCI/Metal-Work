@@ -7,7 +7,15 @@ import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { reglasALaVista, type CambioDeRegla, type ReglaALaVista } from '@/lib/datos/reglas-entre-areas'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
-import { esModoDeRegla, GRUPOS_DE_REGLA, MODOS_DE_REGLA, modoConSusDias, ORDEN_DE_LOS_MODOS, resumenDeModos } from '@/lib/dominio/reglas-entre-areas'
+import {
+  esModoDeRegla,
+  GRUPOS_DE_REGLA,
+  MODOS_DE_REGLA,
+  modoConSusDias,
+  modosPosibles,
+  ORDEN_DE_LOS_MODOS,
+  resumenDeModos,
+} from '@/lib/dominio/reglas-entre-areas'
 import { fechaHora } from '@/lib/format'
 import { PERMISO_ENTRE_AREAS } from '@/lib/navegacion'
 import { exigirPermiso } from '@/lib/sesion'
@@ -57,10 +65,22 @@ export default async function PaginaReglasEntreAreas({ searchParams }: PageProps
         titulo="Reglas entre áreas"
         migas={cambia ? [{ titulo: 'Configuración', ruta: '/configuracion' }, { titulo: 'Reglas entre áreas' }] : [{ titulo: 'Entre áreas', ruta: '/entre-areas' }, { titulo: 'Reglas entre áreas' }]}
         descripcion={
-          reglas.length === 0
-            ? undefined
-            : `${reglas.length} reglas: ${resumen}.` +
-              (ultimo ? ` Último cambio: ${fechaHora(ultimo.cuando)}, la ${ultimo.regla.numero}.` : '')
+          reglas.length === 0 ? undefined : (
+            <>
+              {reglas.length} reglas: {resumen}.
+              {ultimo && (
+                <>
+                  {' '}
+                  Último cambio: {fechaHora(ultimo.cuando)}, en la{' '}
+                  {/* Sin la búsqueda: con un filtro puesto, la fila podría no estar. */}
+                  <a href={`${RUTA}#regla-${ultimo.regla.numero}`} className="text-acento underline underline-offset-2">
+                    regla {ultimo.regla.numero}
+                  </a>
+                  .
+                </>
+              )}
+            </>
+          )
         }
         ayuda={
           'Cada regla dice quién espera a quién y qué hace el sistema mientras tanto. Frena: no deja seguir hasta que el área dé su paso. Espera: frena unos días hábiles y después deja seguir con un motivo. Avisa: deja seguir con un motivo corto y el paso le queda pendiente al área. Se quita: ya no frena. ' +
@@ -73,18 +93,30 @@ export default async function PaginaReglasEntreAreas({ searchParams }: PageProps
 
       <div className="space-y-5">
         {distintas.length > 0 && (
-          <p className="rounded-[var(--radius-base)] border border-aviso/40 bg-aviso-suave px-4 py-3 text-sm text-texto" data-distintas>
-            {distintas.length === 1 ? 'La regla ' : 'Las reglas '}
-            {distintas.map((r, i) => (
-              <span key={r.codigo}>
-                {i > 0 && (i === distintas.length - 1 ? ' y ' : ', ')}
-                <a href={`#regla-${r.numero}`} className="font-medium text-acento underline underline-offset-2">
-                  {r.numero}
-                </a>
-              </span>
-            ))}{' '}
-            {distintas.length === 1 ? 'está' : 'están'} en otro modo que el aprobado en el plan.
-          </p>
+          <div className="rounded-[var(--radius-base)] border border-aviso/40 bg-aviso-suave px-4 py-3 text-sm text-texto" data-distintas>
+            <p>
+              {distintas.length === 1
+                ? 'Una regla está en otro modo que el aprobado en el plan:'
+                : `${distintas.length} reglas están en otro modo que el aprobado en el plan:`}
+            </p>
+            <ul className="mt-1">
+              {distintas.map((r) => (
+                <li key={r.codigo}>
+                  {/* Sin la búsqueda: con un filtro puesto, la fila podría no estar. */}
+                  <a
+                    href={`${RUTA}#regla-${r.numero}`}
+                    className="inline-flex min-h-11 items-center font-medium text-acento underline underline-offset-2"
+                  >
+                    Regla {r.numero}: {r.nombre}
+                  </a>
+                  <span className="text-texto-suave">
+                    {' '}
+                    · hoy {modoConSusDias(r.modo, r.dias_de_espera)}, aprobado {modoConSusDias(r.modo_aprobado, r.dias_aprobados)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {reglas.length > 0 && (
@@ -154,6 +186,7 @@ function distintaDeLoAprobado(r: ReglaALaVista) {
 /** Una regla: quién espera a quién, su modo de hoy, lo aprobado y su historial. */
 function FilaDeRegla({ regla: r, cambia }: { regla: ReglaALaVista; cambia: boolean }) {
   const hoy = MODOS_DE_REGLA[r.modo]
+  const seCambia = cambia && r.gobernada && modosPosibles(r.modo_aprobado).length > 0
   const distinta = r.gobernada && distintaDeLoAprobado(r)
   return (
     <li id={`regla-${r.numero}`} className="scroll-mt-20 grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-4 md:grid-cols-[2rem_minmax(0,1fr)_auto]" data-regla={r.codigo}>
@@ -174,11 +207,13 @@ function FilaDeRegla({ regla: r, cambia }: { regla: ReglaALaVista; cambia: boole
         </div>
 
         <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[9rem_minmax(0,1fr)]">
-          <dt className="text-xs font-medium text-texto-suave sm:pt-0.5">Hoy</dt>
-          <dd className="text-texto">{hoy.que_hace}</dd>
-
-          <dt className="text-xs font-medium text-texto-suave sm:pt-0.5">Al frenar dice</dt>
-          <dd className="text-pretty text-texto-suave">{r.que_dice}</dd>
+          {/* La que se quitó ya no frena: lo que diría no lo lee nadie. */}
+          {r.modo !== 'SE_QUITA' && (
+            <>
+              <dt className="text-xs font-medium text-texto-suave sm:pt-0.5">Cuando frena, dice</dt>
+              <dd className="text-pretty text-texto-suave">{r.que_dice}</dd>
+            </>
+          )}
 
           <dt className="text-xs font-medium text-texto-suave sm:pt-0.5">Aprobado en el plan</dt>
           <dd className="text-pretty text-texto">
@@ -187,7 +222,8 @@ function FilaDeRegla({ regla: r, cambia }: { regla: ReglaALaVista; cambia: boole
           </dd>
         </dl>
 
-        {!r.gobernada && (
+        {/* Solo a quien la cambiaría: a Gerencia, que consulta, no le dice nada. */}
+        {cambia && !r.gobernada && (
           <p className="text-xs text-texto-suave">
             {r.modo_aprobado === 'FRENA'
               ? 'Se queda frenando: no se cambia desde aquí.'
@@ -206,7 +242,7 @@ function FilaDeRegla({ regla: r, cambia }: { regla: ReglaALaVista; cambia: boole
         )}
       </div>
 
-      {cambia && r.gobernada && (
+      {seCambia && (
         <div className="col-start-2 md:col-start-3 md:row-start-1">
           <CambiarRegla
             codigo={r.codigo}

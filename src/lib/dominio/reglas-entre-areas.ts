@@ -20,13 +20,14 @@ export const MODOS_DE_REGLA: Record<ModoDeRegla, { etiqueta: string; tono: Tono;
   },
   AVISA: {
     etiqueta: 'Avisa',
-    tono: 'aviso',
+    // El ámbar queda para la excepción: la regla en otro modo que el aprobado.
+    tono: 'acento',
     que_hace: 'Deja seguir con un motivo corto. El paso le queda pendiente al área, con su aviso.',
   },
   SE_QUITA: {
     etiqueta: 'Se quita',
-    tono: 'exito',
-    que_hace: 'Ya no frena ni deja pendiente: lo hace quien registra.',
+    tono: 'neutro',
+    que_hace: 'Ya no frena ni deja pendiente.',
   },
 }
 
@@ -61,7 +62,20 @@ export const GRUPOS_DE_REGLA: { valor: GrupoDeRegla; etiqueta: string }[] = [
   { valor: 'ENTREGA_Y_OTROS', etiqueta: 'Entrega y otros' },
 ]
 
-/** El motivo del cambio, como lo pide `cambiar_regla_entre_areas`. */
+/**
+ * Los modos en que se puede poner una regla desde la pantalla: «Frena» y el
+ * aprobado en el plan. Cada entrega conectó el candado de su regla y las
+ * pantallas de sus puestos para ese par, y lo probó de ida y vuelta: en otro
+ * modo la pantalla prometería algo que el candado no cumple (una regla «por
+ * confirmar» en «Espera» frena para siempre, porque su candado no dice desde
+ * cuándo espera; «Se quita» en la 18 le quitaba a Almacén el «recibir sin la
+ * entrega»). Otro modo pide su propia entrega. Vacío si se aprobó que frene.
+ */
+export function modosPosibles(modoAprobado: ModoDeRegla): ModoDeRegla[] {
+  return modoAprobado === 'FRENA' ? [] : ['FRENA', modoAprobado]
+}
+
+/** El motivo y los días, como los pide `cambiar_regla_entre_areas`: aquí solo para la ayuda del formulario. */
 export const MOTIVO_MINIMO = 10
 export const MOTIVO_MAXIMO = 500
 export const DIAS_MAXIMOS = 30
